@@ -5,6 +5,10 @@ import TcpEngineRefines.ReportCount
 import TcpEngineRefines.Wake
 import TcpEngineRefines.Events.Abort
 import TcpEngineSpec.InnerKeep
+import TcpEngineRefines.Congestion
+import TcpEngineRefines.Timers.Finalize
+import TcpEngineRefines.Board.Clear
+import TcpEngineRefines.Events.TimeWait
 
 /-! # Retransmitting the head of the queue (RFC 9293 section 3.8.6, RFC 7323 section 2.4)
 
@@ -857,6 +861,411 @@ theorem retransmit_head_mid (W : World B S)
           uncurry_apply_pair, hpop, hi7, hpushR]
         exact heq
 
+/-! ## The retransmission timeout (RFC 6298 rules 5.4 to 5.7, RFC 5681 section 3.1) -/
+
+/-- The TCB `TcpSpec.poll`'s retransmission arm hands `retransmitHead`,
+when the choice does not clear the estimate (the engine's): the RTO backed
+off (rule 5.5) and the timer restarted (rule 5.6), the lost-SYN flag, the
+loss window (RFC 5681 section 3.1, equation 4 on a first timeout of the
+entry) and the scoreboard cleared (RFC 2018 section 5.1). -/
+def backTcb (t : TcpSpec.Tcb) (c : TcpSpec.Choice) : TcpSpec.Tcb :=
+  { t with
+    rtt := { t.rtt with rto := TcpSpec.boundRto t.rtt (2 * t.rtt.rto) },
+    retransmitAt := some (t.now + TcpSpec.boundRto t.rtt (2 * t.rtt.rto)),
+    synRetransmitted := t.synRetransmitted || t.outstanding.head?.any (fun s : TcpSpec.Sent => s.syn),
+    congestion := { TcpSpec.congestionTimeout t.congestion c (t.sndNext - t.sndUna).toNat with
+      ssthresh := if t.outstanding.head?.any (fun s => s.timeoutSent) then t.congestion.ssthresh
+        else TcpSpec.chosenThreshold c (t.sndNext - t.sndUna).toNat t.congestion.mss },
+    peerSacks := [] }
+
+/-- The head entry marked as sent by the timeout. -/
+def markOut : List TcpSpec.Sent → List TcpSpec.Sent
+  | [] => []
+  | s :: rest => { s with timeoutSent := true } :: rest
+
+/-- The TCB with its head entry marked. -/
+def markTcb (u : TcpSpec.Tcb) : TcpSpec.Tcb := { u with outstanding := markOut u.outstanding }
+
+/-- `TcpSpec.poll`'s retransmission arm, under the conditions that select it. -/
+theorem poll_timeout (t : TcpSpec.Tcb) (c : TcpSpec.Choice)
+    (h0 : ¬ (t.state = .pending ∧ TcpSpec.due t.now t.pendingUntil = true))
+    (h1 : TcpSpec.due t.now t.applicationDeadline = false)
+    (h2 : ¬ (TcpSpec.failureReady t = true ∧ TcpSpec.due t.now t.userDeadline = true))
+    (h3 : ¬ (t.state = .timeWait ∧ TcpSpec.due t.now t.timeWaitUntil = true))
+    (h4 : TcpSpec.due t.now t.retransmitAt = true ∧ t.sndUna < t.sndNext)
+    (hc : c.clearRtt = false) :
+    TcpSpec.poll t c = (markTcb (TcpSpec.retransmitHead (backTcb t c)).1,
+      (TcpSpec.retransmitHead (backTcb t c)).2) := by
+  unfold TcpSpec.poll
+  rw [ite_eq_right h0, ite_eq_right (by rw [h1]; exact Bool.false_ne_true), ite_eq_right h2,
+    ite_eq_right h3, ite_eq_left h4]
+  simp only [hc, Bool.false_eq_true, false_and, ↓reduceIte]
+  try rfl
+
+/-- The timeout keeps `Inside`: it moves no position and keeps every field
+`Inner` reads; the scoreboard it clears is the send side's only change. -/
+theorem backTcb_inside {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
+    (c' : TcpSpec.Choice) : Inside c n (backTcb t c') := by
+  obtain ⟨i, SS, YY, DD, side⟩ := h
+  exact ⟨i.keep i.wf ⟨rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl⟩ i.carried i.segments i.iss i.sack, SS, YY, DD,
+    TcpSpec.SendReach.clearSacks_side t _ side rfl⟩
+
+/-- RFC 6298 sections 2.2 to 2.5: the RTO `Tcb::rto` schedules with, from
+the estimator alone. -/
+theorem rto_of_rel {tc : control.Tcb} {a : TcpSpec.Rtt} {syn : Bool} {st : TcpSpec.State}
+    (h : RttRel tc.rtt tc.rtt_config tc.ceiling a syn st) :
+    ∃ x, tc.rto = ok x ∧ x.val = min a.rto far := by
+  have hr := h.rto
+  obtain ⟨f, hf, hfv⟩ := TableProofs.ok_of_spec far_spec
+  have hget : fictionet_core.rtt.Tcp.impl.rto tc.rtt = ok tc.rtt.rto := rfl
+  have f63 : far = 2 ^ 63 := rfl
+  have lim : RttSpec.clockLimit = 2 ^ 64 := rfl
+  rw [lim] at hr
+  have hcast : (UScalar.cast .U128 f).val = f.val := by
+    rw [UScalar.cast_val_eq]
+    exact Nat.mod_eq_of_lt (by simp only [UScalarTy.numBits]; omega)
+  unfold control.Tcb.rto
+  rw [hget, hf]
+  simp only [bind_ok, lift]
+  by_cases hgt : tc.rtt.rto > UScalar.cast .U128 f
+  · have h' : f.val < tc.rtt.rto.val := by
+      have : (UScalar.cast .U128 f).val < tc.rtt.rto.val := hgt
+      omega
+    simp only [hgt, ↓reduceIte]
+    exact ⟨f, rfl, by omega⟩
+  · have h' : tc.rtt.rto.val ≤ f.val := by
+      have : ¬ (UScalar.cast .U128 f).val < tc.rtt.rto.val := hgt
+      omega
+    simp only [hgt, ↓reduceIte]
+    refine ⟨_, rfl, ?_⟩
+    rw [UScalar.cast_val_eq]
+    rw [Nat.mod_eq_of_lt (by simp only [UScalarTy.numBits]; omega)]
+    omega
+
+/-- The relation after the timeout's TCB edit and the cleared scoreboard. -/
+theorem mid_backoff (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx) (c : TcpSpec.Choice)
+    (tc : control.Tcb) (r' : TcbRel tc (backTcb t c)) (p : send.Scoreboard SACK_WORDS)
+    (bv : BoardView p (backTcb t c)) :
+    Mid W { s with tcb := tc, peer := p } a (backTcb t c) [] fx := by
+  have b := mid.body
+  have w0 := b.window
+  have ob := mid.outlets
+  have f := mid.frame
+  obtain ⟨base, text, rv, sv, hu, hu2, htext, shape⟩ := b.send
+  exact
+    { body :=
+        { tcb := r'
+          window := ⟨w0.shape, w0.runs, w0.next, w0.ready, w0.held⟩
+          send := ⟨base, text, rv, sv, hu, hu2, htext,
+            ⟨shape.cursor, shape.packed, shape.fin, shape.quiet⟩⟩
+          gather := b.gather
+          board := bv
+          deferredLen := b.deferredLen
+          deferredFull := b.deferredFull
+          deferred := b.deferred
+          retained := b.retained
+          retainedExact := b.retainedExact
+          options := b.options
+          sentCapacity := b.sentCapacity
+          clock := b.clock
+          recvFits := b.recvFits
+          sackFits := b.sackFits }
+      outlets := ⟨ob.ip, ob.user⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv,
+        f.deferFits⟩
+      staged := mid.staged
+      releasing := mid.releasing
+      released := mid.released
+      owed := mid.owed }
+
+/-- The relation after a change of the queue alone: the ring `q` holds the
+new queue `out'`, which carries the same text, packed from the same base. -/
+theorem mid_queue (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {u : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a u [] fx)
+    {base : Int} {text : List UInt8} (rv : RangesView W s.ranges base text)
+    (hu : s.unsent.val = u.unsent.length)
+    (hu2 : u.unsent = text.drop (text.length - s.unsent.val))
+    (htext : text = u.outstanding.flatMap (·.data) ++ u.unsent)
+    (shape : SendShape base text u)
+    (out' : List TcpSpec.Sent) (q : send.SentRing SENT)
+    (view : SentView q base text out' (liveStamps u))
+    (flat : out'.flatMap (·.data) = u.outstanding.flatMap (·.data))
+    (packed : Packed base out') :
+    Mid W { s with sent := q } a { u with outstanding := out' } [] fx := by
+  have b := mid.body
+  have r := b.tcb
+  have w0 := b.window
+  have bv := b.board
+  have ob := mid.outlets
+  have f := mid.frame
+  exact
+    { body :=
+        { tcb := { r with lastSentAt := r.lastSentAt }
+          window := ⟨w0.shape, w0.runs, w0.next, w0.ready, w0.held⟩
+          send := ⟨base, text, rv, view, hu, hu2, by rw [flat]; exact htext,
+            ⟨shape.cursor, packed, shape.fin, shape.quiet⟩⟩
+          gather := b.gather
+          board := ⟨bv.words, bv.span, bv.una, bv.marked, bv.clear, bv.count⟩
+          deferredLen := b.deferredLen
+          deferredFull := b.deferredFull
+          deferred := b.deferred
+          retained := b.retained
+          retainedExact := b.retainedExact
+          options := b.options
+          sentCapacity := b.sentCapacity
+          clock := b.clock
+          recvFits := b.recvFits
+          sackFits := b.sackFits }
+      outlets := ⟨ob.ip, ob.user⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv,
+        f.deferFits⟩
+      staged := mid.staged
+      releasing := mid.releasing
+      released := mid.released
+      owed := mid.owed }
+
+theorem with_outstanding_self (u : TcpSpec.Tcb) {l : List TcpSpec.Sent} (h : u.outstanding = l) :
+    { u with outstanding := l } = u := by
+  rw [← h]
+
+/-- The timeout after its head entry's flags are read: the backed-off TCB,
+the retransmission, and the head marked. -/
+theorem timeout_rest (W : World B S)
+    (render : RenderContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {n : Nat} {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect}
+    (mid : Mid W s a t [] fx) (ins : Inside a.choice n t)
+    (room : fx.length + (TcpSpec.retransmitHead (backTcb t a.choice)).2.length ≤ 24)
+    (scale : t.sendScale < 64)
+    (count : ∀ x, t.outstanding.head? = some x → x.transmissions + 1 < 2 ^ 64)
+    (mss : t.congestion.mss ≤ 65535)
+    (repeated syn : Bool)
+    (hrep : repeated = t.outstanding.head?.any (fun x => x.timeoutSent))
+    (hsyn : syn = t.outstanding.head?.any (fun x => x.syn)) :
+    ∃ s', (do
+      let flight ← control.sub0 s.tcb.snd_next s.tcb.snd_una
+      let tn ← fictionet_core.rtt.Tcp.new s.tcb.rtt_config
+      let (rtt, _) := core.mem.replace s.tcb.rtt tn
+      let t1 ← fictionet_core.rtt.Tcp.expire s.tcb.rtt_config rtt syn
+      let i ← control.Tcb.rto { s.tcb with rtt := t1 }
+      let «at» ← control.later s.tcb.now i
+      let t2 ←
+        control.Tcb.set_deadline { s.tcb with rtt := t1 } control.RETRANSMIT (some «at»)
+      let c ← control.congestion_timeout s.tcb.congestion s.choice flight
+      let i1 ←
+        if repeated
+        then ok s.tcb.congestion.ssthresh
+        else control.chosen_threshold s.choice flight s.tcb.congestion.mss
+      let sb ← send.Scoreboard.clear s.peer
+      let self1 ←
+        rules.Tcp.retransmit_head W.asRef W.asMut W.clone W.services
+          {
+            s
+              with
+              tcb :=
+                {
+                  t2
+                    with
+                    congestion := { c with ssthresh := i1 },
+                    syn_retransmitted := (t2.syn_retransmitted || syn)
+                },
+              peer := sb
+          }
+      let o ← send.SentRing.front self1.sent
+      match o with
+      | none => ok self1
+      | some first =>
+        let sr ←
+          send.SentRing.set self1.sent 0#usize { first with timeout_sent := true }
+        ok { self1 with sent := sr }) = ok s' ∧
+      Mid W s' a (markTcb (TcpSpec.retransmitHead (backTcb t a.choice)).1) []
+        (fx ++ (TcpSpec.retransmitHead (backTcb t a.choice)).2) := by
+  have b := mid.body
+  have r := b.tcb
+  have f := mid.frame
+  have pos := ins.1.positions
+  have una : (s.tcb.snd_una.val : Int) = t.sndUna := r.sndUna
+  have nxt : (s.tcb.snd_next.val : Int) = t.sndNext := r.sndNext
+  have hmss : s.tcb.congestion.mss.val = t.congestion.mss := by
+    rw [← r.congestion]; rfl
+  -- The flight, the estimator backed off, the restarted timer.
+  obtain ⟨flight, hflight, hflightv⟩ := TableProofs.ok_of_spec
+    (sub0_spec s.tcb.snd_next s.tcb.snd_una)
+  have hflight' : flight.val = (t.sndNext - t.sndUna).toNat := by rw [hflightv]; omega
+  obtain ⟨tn, hnew, -⟩ := TableProofs.ok_of_spec
+    (RttProofs.tcp_new_spec s.tcb.rtt_config r.rtt.valid)
+  obtain ⟨t1, hexp, relt1⟩ := backoff_rel r.rtt syn
+  obtain ⟨x, hrto, hxv⟩ := rto_of_rel (tc := { s.tcb with rtt := t1 }) relt1
+  obtain ⟨at', hlater, hatv⟩ := later_spec s.tcb.now x
+  obtain ⟨tt, hset, inv, rows⟩ := set_deadline_spec { s.tcb with rtt := t1 } r.table
+    control.RETRANSMIT (by rw [retransmit_val]; omega) (some at')
+  -- RFC 5681 section 3.1: the loss window and the threshold.
+  obtain ⟨c, hct, hcv⟩ := TableProofs.ok_of_spec
+    (congestion_timeout_spec s.tcb.congestion s.choice flight (by rw [hmss]; omega))
+  obtain ⟨i1, hthr, hi1v⟩ : ∃ i1 : U64,
+      (if repeated then ok s.tcb.congestion.ssthresh
+        else control.chosen_threshold s.choice flight s.tcb.congestion.mss) = ok i1 ∧
+      i1.val = if repeated then t.congestion.ssthresh
+        else TcpSpec.chosenThreshold a.choice (t.sndNext - t.sndUna).toNat t.congestion.mss := by
+    cases repeated
+    · obtain ⟨y, hy, hyv, -⟩ := TableProofs.ok_of_spec
+        (chosen_threshold_spec s.choice flight s.tcb.congestion.mss (by rw [hmss]; omega))
+      refine ⟨y, by simp only [Bool.false_eq_true, ↓reduceIte, hy], ?_⟩
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [hyv, hflight', hmss, f.choice]
+    · refine ⟨s.tcb.congestion.ssthresh, by simp only [↓reduceIte], ?_⟩
+      simp only [↓reduceIte]
+      rw [← r.congestion]
+      rfl
+  -- RFC 2018 section 5.1: the scoreboard is cleared.
+  have bv := b.board
+  obtain ⟨sb, hclear, hsw, hsc, hsz⟩ := board_clear_spec s.peer bv.words bv.count
+  -- The engine's TCB against the backed-off spec TCB.
+  have f63 : far = 2 ^ 63 := rfl
+  have r' : TcbRel { s.tcb with
+      rtt := t1, timers := tt, congestion := { c with ssthresh := i1 },
+      syn_retransmitted := s.tcb.syn_retransmitted || syn } (backTcb t a.choice) :=
+    { r with
+      congestion := by
+        show { cong c with ssthresh := i1.val } = _
+        rw [hcv, r.congestion, hflight', hi1v, f.choice, hrep]
+        rfl
+      synRetransmitted := by
+        show (s.tcb.syn_retransmitted || syn) = (t.synRetransmitted || _)
+        rw [r.synRetransmitted, hsyn]
+      table := inv
+      pending := row_other rows (by rw [pending_val, retransmit_val]; decide) r.pending
+      application := row_other rows (by rw [application_val, retransmit_val]; decide) r.application
+      timeWait := row_other rows (by rw [time_wait_val, retransmit_val]; decide) r.timeWait
+      retransmit := row_same rows (by
+        show some at'.val = some (min (t.now + TcpSpec.boundRto t.rtt (2 * t.rtt.rto)) far)
+        have hxv' : x.val = min (TcpSpec.boundRto t.rtt (2 * t.rtt.rto)) far := hxv
+        rw [hatv, hxv', r.now]
+        congr 1
+        omega)
+      ackDue := row_other rows (by rw [ack_due_val, retransmit_val]; decide) r.ackDue
+      probe := row_other rows (by rw [probe_val, retransmit_val]; decide) r.probe
+      override := row_other rows (by rw [override_val, retransmit_val]; decide) r.override
+      keep := row_other rows (by rw [keep_val, retransmit_val]; decide) r.keep
+      rtt := by have h := relt1; rw [hsyn] at h; exact h }
+  have bv' : BoardView sb (backTcb t a.choice) :=
+    board_clear_view hsw hsc hsz bv.span bv.una rfl
+  have m1 := mid_backoff W mid a.choice _ r' sb bv'
+  -- The retransmission of the head (RFC 6298 rule 5.4).
+  obtain ⟨s2, hrh, m2⟩ := retransmit_head_mid W render m1 (backTcb_inside ins a.choice) room
+    scale count
+  -- The head is marked as sent by the timeout.
+  have b2 := m2.body
+  obtain ⟨base, text, rv, sv, hu, hu2, htext, shape⟩ := b2.send
+  have hfront := front_spec s2.sent sv.head
+  obtain ⟨-, SS, YY, DD, sideB⟩ := backTcb_inside ins a.choice
+  have side2 := (TcpSpec.SendReach.retransmitHead_side _ sideB).1
+  cases hu0 : (TcpSpec.retransmitHead (backTcb t a.choice)).1.outstanding with
+  | nil =>
+    have hre : ringEntries s2.sent = [] := by
+      have h := sv.entries
+      rw [hu0] at h
+      exact List.forall₂_nil_right_iff.mp h
+    refine ⟨s2, ?_, ?_⟩
+    · simp only [hflight, bind_ok, hnew, core.mem.replace, uncurry_apply_pair, hexp, hrto, hlater, hset, hct,
+        hthr, hclear, hrh, hfront, hre, List.head?_nil]
+    · have hm : markTcb (TcpSpec.retransmitHead (backTcb t a.choice)).1 =
+          (TcpSpec.retransmitHead (backTcb t a.choice)).1 := by
+        unfold markTcb
+        rw [hu0]
+        exact with_outstanding_self _ hu0
+      rw [hm]
+      exact m2
+  | cons x rest =>
+    have sv1 : SentView s2.sent base text (x :: rest)
+        (liveStamps (TcpSpec.retransmitHead (backTcb t a.choice)).1) := by rw [← hu0]; exact sv
+    obtain ⟨ex, exs, exrel, -, hre⟩ := List.forall₂_cons_right_iff.mp sv1.entries
+    have holds := side2.nonempty_holds (by rw [hu0]; exact List.cons_ne_nil _ _)
+    have nd := ends_nodup sv (side2.chain holds)
+    have hold : (ringEntries s2.sent)[(0#usize : Usize).val]? = some ex := by rw [hre]; rfl
+    have xrel : SentRel base text { ex with timeout_sent := true } { x with timeoutSent := true } :=
+      { exrel with timeoutSent := rfl }
+    obtain ⟨q', hset2, -, -, hv⟩ := sent_set_spec s2.sent base text _ _ sv nd 0#usize ex hold
+      { ex with timeout_sent := true } { x with timeoutSent := true } xrel rfl
+    have hlive := live_head sv1 hre nd
+    have v' : SentView q' base text ({ x with timeoutSent := true } :: rest)
+        (liveStamps (TcpSpec.retransmitHead (backTcb t a.choice)).1) := by
+      have h0 : (TcpSpec.retransmitHead (backTcb t a.choice)).1.outstanding.set
+          (0#usize : Usize).val { x with timeoutSent := true } =
+          { x with timeoutSent := true } :: rest := by
+        rw [hu0]; rfl
+      rw [h0] at hv
+      refine SentView.relive hv (fun h => ?_) sv.keyed
+      rw [hlive h, List.mem_append, List.mem_append, or_comm]
+      exact Iff.rfl
+    have m3 := mid_queue W m2 rv hu hu2 htext shape ({ x with timeoutSent := true } :: rest) q' v'
+      (by rw [hu0]; rfl) (by have h := shape.packed; rw [hu0] at h; exact h)
+    refine ⟨{ s2 with sent := q' }, ?_, ?_⟩
+    · simp only [hflight, bind_ok, hnew, core.mem.replace, uncurry_apply_pair, hexp, hrto, hlater, hset, hct,
+        hthr, hclear, hrh, hfront, hre, List.head?_cons, hset2]
+    · have hm : markTcb (TcpSpec.retransmitHead (backTcb t a.choice)).1 =
+          { (TcpSpec.retransmitHead (backTcb t a.choice)).1 with
+            outstanding := { x with timeoutSent := true } :: rest } := by
+        unfold markTcb
+        rw [hu0]
+        rfl
+      rw [hm]
+      exact m3
+
+/-- RFC 6298 rules 5.4 to 5.7 and RFC 5681 section 3.1: `timeout` is the
+retransmission arm of `TcpSpec.poll`, in the middle of an event, under the
+conditions that select the arm, over T5's `RenderContract`.
+
+Three premises beyond `TimeoutContract`, the named bounds T0 ruled on at
+03:40: the send scale below 64 and the head's transmission count (both for
+`retransmit_head_mid`), and the segment size at most 65535 (TS, Carried),
+which the loss window's arithmetic reads. -/
+theorem timeout_mid (W : World B S)
+    (render : RenderContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {n : Nat} {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect}
+    (mid : Mid W s a t [] fx) (ins : Inside a.choice n t)
+    (h0 : ¬ (t.state = .pending ∧ TcpSpec.due t.now t.pendingUntil = true))
+    (h1 : TcpSpec.due t.now t.applicationDeadline = false)
+    (h2 : ¬ (TcpSpec.failureReady t = true ∧ TcpSpec.due t.now t.userDeadline = true))
+    (h3 : ¬ (t.state = .timeWait ∧ TcpSpec.due t.now t.timeWaitUntil = true))
+    (h4 : TcpSpec.due t.now t.retransmitAt = true ∧ t.sndUna < t.sndNext)
+    (room : fx.length + (TcpSpec.poll t a.choice).2.length ≤ 24)
+    (scale : t.sendScale < 64)
+    (count : ∀ x, t.outstanding.head? = some x → x.transmissions + 1 < 2 ^ 64)
+    (mss : t.congestion.mss ≤ 65535) :
+    ∃ s', rules.Tcp.timeout W.asRef W.asMut W.clone W.services s = ok s' ∧
+      Mid W s' a (TcpSpec.poll t a.choice).1 [] (fx ++ (TcpSpec.poll t a.choice).2) := by
+  have hc : a.choice.clearRtt = false := by rw [← mid.frame.choice]; rfl
+  rw [poll_timeout t a.choice h0 h1 h2 h3 h4 hc] at room ⊢
+  obtain ⟨base0, text0, -, sv, -⟩ := mid.body.send
+  have hfront := front_spec s.sent sv.head
+  cases hout : t.outstanding with
+  | nil =>
+    have hre : ringEntries s.sent = [] := by
+      have h := sv.entries
+      rw [hout] at h
+      exact List.forall₂_nil_right_iff.mp h
+    obtain ⟨s', heq, m'⟩ := timeout_rest W render mid ins room scale count mss false false
+      (by rw [hout]; rfl) (by rw [hout]; rfl)
+    refine ⟨s', ?_, m'⟩
+    unfold rules.Tcp.timeout
+    simp only [hfront, hre, List.head?_nil, bind_ok, uncurry_apply_pair]
+    exact heq
+  | cons sp rest =>
+    have h := sv.entries
+    rw [hout] at h
+    obtain ⟨e, es, erel, -, hre⟩ := List.forall₂_cons_right_iff.mp h
+    obtain ⟨s', heq, m'⟩ := timeout_rest W render mid ins room scale count mss e.timeout_sent e.syn
+      (by rw [hout, erel.timeoutSent]; rfl) (by rw [hout, erel.syn]; rfl)
+    refine ⟨s', ?_, m'⟩
+    unfold rules.Tcp.timeout
+    simp only [hfront, hre, List.head?_cons, bind_ok, uncurry_apply_pair]
+    exact heq
+
 #print axioms retransmitHead_cons
 #print axioms splitHead_flat
 #print axioms packed_splitHead
@@ -864,5 +1273,11 @@ theorem retransmit_head_mid (W : World B S)
 #print axioms mid_resent
 #print axioms retransmit_finish
 #print axioms retransmit_head_mid
+#print axioms poll_timeout
+#print axioms backTcb_inside
+#print axioms mid_backoff
+#print axioms mid_queue
+#print axioms timeout_rest
+#print axioms timeout_mid
 
 end TcpEngineRefines
