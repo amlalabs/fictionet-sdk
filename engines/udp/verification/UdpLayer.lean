@@ -1,5 +1,5 @@
 import UdpEngineSpec
-import UdpSpecDone
+import UdpRank
 import Machine
 
 /-! # UDP as one machine of a stack
@@ -189,12 +189,12 @@ def downOut : Outlet Shell IpOutput where
     unfold ipOutput at ho ⊢
     cases hp : s.pending <;> cases hr : s.verdict <;> cases ht : s.ipTurn <;> simp_all
 
-/-! ## What UDP assumes of IP and promises it -/
+/-! ## What UDP promises IP
 
-/-- What UDP assumes of IP's inputs: what IP hands up with each one
-(`IpInput.FromIp`), within the sizes IP can carry (`ipOctets`). -/
-def BelowAssumed (addresses : List Address) (tr : List IpInput) : Prop :=
-  ∀ i ∈ tr, i.FromIp addresses ∧ (Action.ipStep (some i)).Carries ipOctets
+UDP assumes nothing of its inputs as a trace statement: what IP hands up
+(`IpInput.FromIp`) is a fact about IP's and the seam's states, which no
+`GuaranteesUp` of the seam can give from the seam's invariant alone, so it
+is proved over the stack's state instead. -/
 
 /-- A send UDP gives IP: from one of the host's addresses, of the
 destination's family (RFC 1122 4.1.3.6), and no longer than the UDP Length
@@ -229,13 +229,15 @@ def PendingOk (addresses : List Address) (s : State) : Prop :=
 
 /-- What holds in every state the machine reaches. The view of IP is the one
 it started with; the engine's bounds hold (`Bounded`: an unbound endpoint
-holds no delivery); the sends waiting or given are `SendOk` over a sound
-GET_SRCADDR; and the datagrams taken from IP and the verdicts given it, with
-the one still waiting, pair up in order, one verdict each (`Matched`). -/
+holds no delivery) and no endpoint is bound twice; the sends waiting or
+given are `SendOk` over a sound GET_SRCADDR; and the datagrams taken from IP
+and the verdicts given it, with the one still waiting, pair up in order, one
+verdict each (`Matched`). -/
 structure Reached (addresses : List Address) (ip : IpServices) (m : Shell) : Prop where
   view_addresses : m.state.addresses = addresses
   view_ip : m.state.ip = ip
   bounded : Bounded m.state
+  nodup : m.state.bound.Nodup
   sends : SourceSound ip addresses →
     PendingOk addresses m.state ∧ ∀ o, IpOutput.send o ∈ m.trace.down → SendOk addresses o
   verdicts : Matched (taken m.trace.below) (given m.trace.down ++ m.state.verdict.toList)
@@ -244,8 +246,8 @@ structure Reached (addresses : List Address) (ip : IpServices) (m : Shell) : Pro
 
 /-- The UDP machine, started with settings `c` on a host with unicast
 addresses `addresses` and IP's calls `ip`. Every input it takes and every
-item it gives is in its ghost trace. It assumes of IP what `BelowAssumed`
-says and promises IP what `DownGuaranteed` says. -/
+item it gives is in its ghost trace. It promises IP what `DownGuaranteed`
+says. -/
 def machine (c : Config) (addresses : List Address) (ip : IpServices) :
     Machines.Spec Shell IpInput Up Command IpOutput :=
   Spec.ofTransitions takeInput (fun _ i => .ipStep (some i)) (fun _ x => .userStep (some x)) tick
@@ -256,7 +258,7 @@ def machine (c : Config) (addresses : List Address) (ip : IpServices) :
     (fun _ => none)
     (fun _ => False)
     upOut downOut Shell.trace
-    (BelowAssumed addresses) (fun _ => True) (fun _ => True) (DownGuaranteed addresses ip)
+    (fun _ => True) (fun _ => True) (fun _ => True) (DownGuaranteed addresses ip)
 
 /-! ## What each step keeps -/
 
@@ -334,7 +336,7 @@ theorem Reached.step {addresses : List Address} {ip : IpServices} {m m' : Shell}
     (hsend : ∀ x, IpOutput.send x ∈ outs → o = .ip (some (.send x))) :
     Reached addresses ip m' := by
   obtain ⟨ea, ei⟩ := t.keepsView keeps
-  refine ⟨ea.trans h.view_addresses, ei.trans h.view_ip, t.bounded h.bounded,
+  refine ⟨ea.trans h.view_addresses, ei.trans h.view_ip, t.bounded h.bounded, t.nodup h.nodup,
     fun sound => ?_, ?_⟩
   · obtain ⟨pend, sent⟩ := h.sends sound
     have sound' : SourceSound m.state.ip m.state.addresses := by
@@ -383,10 +385,26 @@ theorem Reached.start (c : Config) (addresses : List Address) (ip : IpServices) 
     Reached addresses ip m := by
   obtain ⟨hs, ht⟩ := h
   refine ⟨by rw [hs]; rfl, by rw [hs]; rfl, by rw [hs]; exact start_bounded c addresses ip,
+    by rw [hs]; exact List.nodup_nil,
     fun _ => ⟨fun o ho => ?_, fun o ho => ?_⟩, ?_⟩
   · simp [hs, Config.start, initial] at ho
   · simp [ht] at ho
   · simp [hs, ht, Config.start, initial, taken, given, Matched]
+
+theorem Matched.length_eq : ∀ {ps : List Datagram} {vs : List Verdict}, Matched ps vs →
+    vs.length = ps.length
+  | [], [], _ => rfl
+  | _ :: _, _ :: _, ⟨_, h⟩ => by simp [Matched.length_eq h]
+  | [], _ :: _, h => h.elim
+  | _ :: _, [], h => h.elim
+
+/-- In every reached state UDP has given IP no more verdicts than it took
+datagrams. -/
+theorem Reached.verdicts_le {addresses : List Address} {ip : IpServices} {m : Shell}
+    (h : Reached addresses ip m) : (given m.trace.down).length ≤ (taken m.trace.below).length := by
+  have := h.verdicts.length_eq
+  simp only [List.length_append] at this
+  omega
 
 /-- The verdicts among what one pull gives IP are the observation's. -/
 theorem given_toList (o : Option IpOutput) : given o.toList = (Observation.ip o).verdictOut.toList := by
@@ -514,6 +532,7 @@ theorem machine_progress (c : Config) (addresses : List Address) (ip : IpService
 #print axioms Transition.pendingOk
 #print axioms Reached.step
 #print axioms Reached.start
+#print axioms Reached.verdicts_le
 #print axioms machine_laws
 #print axioms machine_progress
 
