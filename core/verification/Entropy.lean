@@ -778,6 +778,27 @@ theorem position_spec (inst : entropy.Generator G) (m : entropy.Stream G) :
   simp
   omega
 
+/-- `can_draw n`: whether `n` more bytes fit before the end of the keystream,
+the bound every draw is proved under (`Advances`). -/
+theorem can_draw_spec (inst : entropy.Generator G) (m : entropy.Stream G) (n : U64) :
+    entropy.Stream.can_draw inst m n = ok (decide ((view m).pos + n.val ≤ keystreamLength)) := by
+  obtain ⟨p, hp, hpv⟩ := position_spec inst m
+  have hc := counter_lt m
+  have hu : m.used.val < 2 ^ 64 := by
+    have hle : m.used.val ≤ Usize.max := by scalar_tac
+    rcases Usize.bounds_eq with h | h <;> rw [h] at hle <;>
+      simp [U32.max, U64.max, U32.numBits, U64.numBits] at hle <;> omega
+  have hn : n.val < 2 ^ 64 := by scalar_tac
+  obtain ⟨b, hb, hbv⟩ := ok_of_spec (U128.add_spec (x := p) (y := UScalar.cast .U128 n)
+    (by simp [hpv, U128.max, U128.numBits]; omega))
+  obtain ⟨k, hk, hkv⟩ : ∃ k : U128, entropy.KEYSTREAM_BYTES = ok k ∧ k.val = 2 ^ 70 :=
+    ⟨1180591620717411303424#u128, by unfold entropy.KEYSTREAM_BYTES; rfl,
+      rfl⟩
+  simp only [entropy.Stream.can_draw, hp, lift, bind_ok, hb, hk, ok.injEq,
+    decide_eq_decide]
+  rw [UScalar.le_equiv, hbv, hpv, hkv]
+  simp [view, keystreamLength]
+
 /-- The loop of `==`: from byte `i` on, the seeds are compared; at the end
 the positions are. -/
 theorem eq_loop_spec (inst : entropy.Generator G) (m n : entropy.Stream G) :
@@ -1719,5 +1740,6 @@ theorem chacha20_stream_obligations :
 
 #print axioms stream_obligations
 #print axioms chacha20_stream_obligations
+#print axioms can_draw_spec
 
 end EntropyProofs
