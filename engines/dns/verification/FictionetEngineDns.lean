@@ -73,7 +73,7 @@ public import FictionetEngineDns.Groups.message_octet
 public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.table_HandleIs
 public import FictionetEngineDns.Groups.lookup_reduce_allowed
-public import FictionetEngineDns.Groups.Dns_reduce_row
+public import FictionetEngineDns.Groups.retry_Dns_spend
 public import FictionetEngineDns.Groups.Dns_handle_in_use
 public import FictionetEngineDns.Groups.names_valid_from_loop
 public import FictionetEngineDns.Groups.lookup_servers_valid_loop
@@ -93,6 +93,9 @@ public import FictionetEngineDns.Groups.Dns_impl_lookups
 public import FictionetEngineDns.Groups.Dns_impl_connections
 public import FictionetEngineDns.Groups.Dns_impl_opening
 public import FictionetEngineDns.Groups.Dns_credit_room
+public import FictionetEngineDns.Groups.lookup_others_live_loop
+public import FictionetEngineDns.Groups.lookup_others_tried_loop
+public import FictionetEngineDns.Groups.lookup_leave_round_loop
 public import FictionetEngineDns.Groups.message_Record
 public import FictionetEngineDns.Groups.message_RECORDS
 public import FictionetEngineDns.Groups.message_Message
@@ -116,6 +119,8 @@ public import FictionetEngineDns.Groups.reply_Answers
 public import FictionetEngineDns.Groups.reply_question_fits
 public import FictionetEngineDns.Groups.reply_HeaderAction
 public import FictionetEngineDns.Groups.reply_edns_refused
+public import FictionetEngineDns.Groups.retry_Dns_restart
+public import FictionetEngineDns.Groups.retry_Dns_remove_server
 public import FictionetEngineDns.Groups.rtt_tally
 public import FictionetEngineDns.Groups.slots_Slots_remove_all_loop
 public import FictionetEngineDns.Groups.slots_shift_down_loop
