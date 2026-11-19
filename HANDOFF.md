@@ -1,12 +1,146 @@
 # HTTP/3 engine: handoff
 
 Branch `rebuild/engine-http3` in this worktree. Nothing pushed. Main
-(64c137f81d) is merged in; main had not moved at the start of round 10. The
-brief is `crm/ideas/lane-briefs-fable-20261118/http3.md` (Fable,
-2026-11-18), with the header rules of
+(64c137f81d) is merged in; main had not moved at the start or the end of
+round 11. The brief is `crm/ideas/lane-briefs-fable-20261118/http3.md`
+(Fable, 2026-11-18), with the header rules of
 `crm/ideas/rust-engines-review-fable-20261118.md` and the owner decisions in
-`crm/ideas/lane-decisions-20261118.md`. Round 10 ended at the commit that
+`crm/ideas/lane-decisions-20261118.md`. Round 11 ended at the commit that
 adds this text.
+
+## Round 11
+
+Commits:
+- 20b18d7639: `increasePush` two-sided; the pushes a CANCEL_PUSH names.
+- 1937ed3eb0: its witness run (`PushRuns.lean`).
+- 289fb0245f: `rel_unique` (brief step 2's full-state check).
+- 786ecf13ca: witness of a client's GOAWAY over a remembered push.
+
+### Inputs (spec `Event`: 56 constructors)
+
+Rust and a two-sided step theorem over `Rel` (34): sendOpportunity,
+openQpack, allocate, abandonAllocation, retireStream, opened, openFailed,
+peerOpen, prefix, frame, unknownData, decoder, malformed, finish, reset,
+stop, stopReading, cancelRequest, sendGoaway, feedback, increasePush, tick,
+transportActivity, earlyOutcome, earlyRestarted, excessive, keepalive,
+idleClose, gracefulClose, abortConnection, transportClosed, originInvalid,
+serviceUnavailable, drain. `frame` as in round 7 (no DATA, HEADERS,
+PUSH_PROMISE); its CANCEL_PUSH case is now live on a client (below). Rust
+only: none. Neither (22): retirePush, dataChunk, pushId, sectionPrefix,
+sectionRequired, sectionComplete, sectionTooLarge, encoder, resume,
+request, headers, data, finishSending, promise, openPush, cancelPush,
+cancelReceivedPush, encode, sendUnknown, openUnknown, expirePush,
+tunnelFailure.
+
+`step_representable` (`Covered`): the 34 above, `frame` restricted as in
+round 7.
+
+### Fable check of round 10
+
+No findings.
+
+### Astra findings
+
+No new finding since round 10 (the findings file's last entries are the
+1441 hourly review, verdicts in round 10). Earlier verdicts stand. HTTP3-H1
+(1441, constant-time lookup): still the constraint on step 2; the push
+table now uses the same `Rows` and `find` scan, so the same shape applies
+to it.
+
+### increasePush and the push table (RFC 9114 sections 4.6, 7.2.3, 7.2.7)
+
+- Rust: `Event::IncreasePush(u64)` (application), `Lower::MaxPushId`
+  (charge 2, mandatory), `sent_maximum_push`. `prepare_increase_push`:
+  client, control stream open, varint, no smaller than the last, below
+  `maximum_remembered_pushes`. `Push { cancelled, first_seen }` and
+  `pushes: Rows<Push, ROWS>` (declared before `rows`: the translation names
+  the type `rows.Rows`, which a field named `rows` hides). A client's
+  CANCEL_PUSH for an allowed push ID remembers the push as cancelled
+  (`cancel_remembered`); beyond the maximum, or on a server, H3_ID_ERROR.
+  `prepare_excessive` adds a client's remembered pushes against
+  `maximum_remembered_pushes`. The restart clears both. `fits` needs
+  `maximum_remembered_pushes <= ROWS`. Test
+  `push_ids_allowed_then_cancelled`.
+- Lean: `Unfilled` lost `pushIds`, `pushPermissions`, `pushes`,
+  `sentMaximumPush` (it keeps `goawayFloor`, `deferred`, `qpack`,
+  `pushCount`). `Core` gained `sentMaximumPush`, `pushesHeld` (the table in
+  order, `lookupPush`/`pushRow`), and three reachable-state facts:
+  `pushPermissions` (the IDs below the grant: no push is retired),
+  `pushGrant`, `pushRecords` (every push remembered is a client's,
+  cancelled, below the grant). `Fits.pushes`. `Push.lean`: `find_push`,
+  `push_room`, `canIncrease_iff`, `live_increase_push` (both sides, every
+  plan names `increasePush`'s successor), `cancel_push_prepared`
+  (replaces `control_cancel_push`: server H3_ID_ERROR, client
+  `putPush`). Re-proved over the live table: the client GOAWAY fold and
+  the server's peer-GOAWAY fold over `pushIds`, `originInvalid`'s fold
+  (`rejectPush_quiet`: every push is cancelled), `Drained`'s push half,
+  `ProviderNoRetainedAlias`, `serviceCovered_of_rel` and
+  `dispatch_expire_none` (no push retirable or due), `live_excessive`.
+- Open (3e): `pushRecords` and `pushPermissions` hold because no event
+  creates an uncancelled push or retires one. When `pushId`/`promise`
+  land, `pushRow` gains `stream`, `fields`, `usable`, `delivered`,
+  `repaired`, the three `rejectPush` folds need Rust loops proved against
+  the spec (they are identities today, by `rejectPush_quiet`), and
+  `retirePushCandidate`/`expire` become live. When `retirePush` lands, the
+  permissions become a Rust set (today they are the range below the grant)
+  and `canIncrease_iff` re-proved. A server's promised pushes will need
+  their own table bound (today `Fits.pushes` sizes the client's).
+
+### Witness runs (`PushRuns.lean`)
+
+From `new` through `handle`, each state in `Rel` with a named state, and
+the spec's `Run` from `initial`. `cancelled_run` continues
+`client_frames_run`: `IncreasePush 0` (MAX_PUSH_ID 0 on control stream 2,
+`pushPermissions = [0]`), then the server's CANCEL_PUSH 0 (`pushIds = [0]`,
+push 0 cancelled). `push_run`: `IncreasePush 1` refused `Invalid` with the
+engine unchanged (one remembered push allowed), then CANCEL_PUSH 1 closes
+with H3_ID_ERROR. `client_goaway_run`: the client's GOAWAY 0 instead; the
+spec's fold visits push 0 and leaves it. Concrete on the example client:
+`example_push_run`, `example_client_goaway_run`. This closes the open item
+"no witness of a client's GOAWAY".
+
+### rel_unique (brief step 2)
+
+`RelUnique.lean`: `core_unique`, `rel_unique` (the brief's statement): two
+connections related to one engine with the same negotiated facts are
+equal. New `Http3Rows.holds_unique`. Axioms propext and Quot.sound.
+
+### Gates (at 786ecf13ca)
+
+`lake build --wfail` of the whole package (5573 jobs); cargo test (32),
+clippy -D warnings, fmt, `cargo xtask aeneas core engine-http3` and
+`--check`; main's gate `cargo xtask verify engines/http3/verification`
+(`engine-http3-target/gate.sh`), record
+`engine-http3-target/verify-runs/1795048655332375691.json` names this
+worktree and 786ecf13ca with no changes. Only the axioms propext,
+Classical.choice and Quot.sound; no `axiom` in the translation.
+
+### Rule slips
+
+No-ops, nothing run or written by any: `python3 -I` on a script path that
+does not exist; `cat > /dev/null` with no input; `python3 -I -` with
+`/dev/null` as input; an empty heredoc (`cat > file <<'EOF'`, the file
+removed in the same command).
+
+### Next (round 11 update)
+
+Octet storage is still blocked: the HTTP/2 arena is not in core or main
+(64c137f81d); the coordinator must move it. In order:
+1. Rest of step 2: split `lib.rs` into modules with `Transition` sub-enums;
+   constant-time lookup with the HTTP3-H1 (1441) shape, for rows and the
+   push table; the remaining `Rel` fields (HTTP3-S1). `rel_unique` is done
+   and must keep holding.
+2. 3b once octets land, 3c, 3d (`encoder`, `encode`, `resume`; closes Fable
+   round-9 finding 1 and the `feedback` increment pin), 3e (`pushId`,
+   `promise`, `openPush`, `cancelPush`, `cancelReceivedPush`, `expirePush`,
+   `retirePush`, with the open items above). `pushId` carries no octets
+   and could go before 3b, but it makes uncancelled push rows, so it brings
+   the three `rejectPush` folds, `expirePush` and `retirePush` with it.
+3. Step 4, step 5 as below.
+
+Open, unchanged: correction 6 (`idempotent_empty`), round 5 item 3
+(`clientRequests`, `processed`), the stronger `supports`, no witness of a
+GOAWAY that rejects nothing.
 
 ## Round 10
 
