@@ -728,6 +728,13 @@ def ParametersDecode (sender : Role) (ps : List (Nat × List UInt8)) (p : Parame
        ((¬ ∃ info, VersionInformationParsed sender info value) ∧
           p.versionInformation = some .malformed))
 
+/-- RFC 9000 sections 18 and 18.2: `body` has no reading as the transport
+parameters `sender` sent: it is no parameter sequence, or a value of the
+sequence has no reading (`ParametersDecode`). Sections 7.4 and 20.1 make it
+TRANSPORT_PARAMETER_ERROR (`Step.unreadableParameters`). -/
+def Unreadable (sender : Role) (body : List UInt8) : Prop :=
+  ¬ ∃ ps p, TransportParametersEnc ps body ∧ ParametersDecode sender ps p
+
 /-- RFC 9000 section 18.2: an integer parameter has one reading. -/
 theorem integer_parameter_unique {ps : List (Nat × List UInt8)} {id field field' default : Nat}
     (h : IntegerParameter ps id field default)

@@ -315,10 +315,6 @@ theorem TranscriptBound.receiveRecord {w : Codec} {k : Crypto} {cfg : Config} {c
     rename_i delivered
     exact (TranscriptBound.bumpRead (c := { c with earlySkipEnded := true }) bound).deliver
       framing digests delivered
-  case handshakeAlert =>
-    rename_i delivered
-    exact (show TranscriptBound { c with read := bump c.read } from bound).deliver framing digests
-      delivered
   case ccs => exact bound
   case skip => exact bound
   all_goals exact TranscriptBound.abort (by assumption)

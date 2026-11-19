@@ -103,6 +103,11 @@ theorem SameButWrite.trans {a b c : State} (first : SameButWrite a b)
   unfold SameButWrite at *
   rw [second, first]
 
+/-- A server's alerts use its write key (section 6). -/
+theorem recordTraffic_alert_server {cfg : Config} (c : State) (server : cfg.side = .server) :
+    recordTraffic cfg c 21 = c.write := by
+  simp [recordTraffic, server]
+
 theorem sameButWrite_bumpWrite (cfg : Config) (c : State) (kind : UInt8) :
     SameButWrite c (bumpWrite cfg c kind) := by
   unfold SameButWrite bumpWrite
@@ -170,7 +175,7 @@ theorem Abort.exists (w : Codec) (k : Crypto) (cfg : Config)
   by_cases plain : (recordTraffic cfg c 21).epoch = .plaintext
   · refine ⟨_, Abort.alert c { c with outgoing := [] } a _ open_
       (SendRecord.plain _ 21 _ 0x0303
-        (by simpa [recordTraffic] using plain) (by decide) (by omega) (by simp)
+        plain (by decide) (by omega) (by simp)
         (by simp [SendContentOk, two]))⟩
   by_cases spent : (recordTraffic cfg c 21).sequence ≥ 2 ^ 64
   · exact ⟨_, Abort.exhausted c a plain (Or.inl spent)⟩

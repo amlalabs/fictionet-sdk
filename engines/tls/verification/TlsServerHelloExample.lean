@@ -231,6 +231,7 @@ def helloRun : Run retryCodec crypto serverConfig where
     | 3 => exact extensionsStep
     | n + 4 =>
       have h := Step.tick (w := retryCodec) (k := crypto) (cfg := serverConfig) serverExtended 0
+        (by set_option linter.unusedSimpArgs false in simp [serverExtended, serverAnswered, serverShared, serverHeard, serverStart, serverConfig, config, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, clockLimit])
       rwa [tick_idle serverExtended _ extendedTickets] at h
 
 #print axioms helloRun

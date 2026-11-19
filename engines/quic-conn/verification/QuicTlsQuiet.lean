@@ -14,7 +14,7 @@ has no position. This file states the position.
   exactly the first `p` events of the walk: the bytes TLS handed over, the
   complete messages TLS took or refused, and the secrets, in order. The trace
   fixes `p`; it is not chosen.
-* `TlsEngine.QuicTlsService.Quiet p`: after `p` events TLS owes no handshake
+* `TlsEngine.QuicTlsService.Quiet p` (TlsQuicInterface): after `p` events TLS owes no handshake
   message and every secret its state holds has been reported.
 * `TlsQuiet svc tr`: at every step that moves the clock forward on a live
   connection, the trace stands at a quiet position, and a completed TLS
@@ -28,67 +28,6 @@ Witnesses on TLS's full client walk (`handshakeService`):
 * `unsent_hello_not_quiet`: a client that lets the clock move before it takes
   the ClientHello from TLS breaks it. An idle TLS stack fails.
 -/
-
-/-! ## Moves to TLS
-
-`Quiet` and its position lemmas belong in `TlsQuicInterface.lean` and
-`TlsQuicServiceExample.lean`. They sit here, unchanged from the decision note
-(`crm/ideas/quic-handshakerun-decision-fable-20261118.md`), until the TLS lane
-moves them. -/
-
-namespace TlsEngine.QuicTlsService
-
-variable {w : Codec} (svc : QuicTlsService w)
-
-/-- After `p` events TLS has nothing for QUIC. RFC 8446 sections 4.1 to 4.4
-(flights, `LocalTurn`): no handshake message is due from this side; section
-4.6.1: "At any time after the server has received the client Finished
-message, it MAY send a NewSessionTicket message", so none is owed once
-connected. RFC 9001 section 4.1.4: "As keys at a given encryption level become
-available to TLS, TLS indicates to QUIC that reading or writing keys at that
-encryption level are available", so every secret the state holds is among the
-first `p` events. -/
-def Quiet (p : Nat) : Prop :=
-  ∃ c, svc.states[p]? = some c ∧
-    (c.failed = false → c.phase ≠ .connected → ¬ LocalTurn svc.cfg c) ∧
-    ∀ level fromClient s, levelSecret c level fromClient = some s →
-      QuicEvent.secret level fromClient s ∈ svc.events.take p
-
-end TlsEngine.QuicTlsService
-
-namespace TlsEngine.QuicExample
-
-open HandshakeExample
-
-set_option linter.unusedSimpArgs false
-
-theorem clientState1_is : clientState1.phase = .answerHello ∧ clientState1.requests = [] ∧
-    clientState1.response = none ∧ clientState1.earlyWrite = none ∧
-    clientState1.earlyRead = none ∧ clientState1.clientHandshakeSecret = [] ∧
-    clientState1.serverHandshakeSecret = [] ∧ clientState1.clientApplicationSecret = [] ∧
-    clientState1.serverApplicationSecret = [] ∧ clientState1.serverFinished = false := by
-  simp [clientState1, clientState0, shared, start, commitMessage, applyMessage, installEarly,
-    quicHello_noPsk, append]
-
-/-- RFC 8446 section 4.1.2: the fresh client owes its ClientHello. -/
-theorem handshakeService_not_quiet_zero : ¬ handshakeService.Quiet 0 := by
-  intro ⟨c, at0, turn, _⟩
-  simp only [handshakeService, handshakeStates, List.getElem?_cons_zero, Option.some.injEq] at at0
-  subst at0
-  apply turn (by simp [clientState0, shared, start]) (by simp [clientState0, shared, start])
-  simp [LocalTurn, handshakeService, clientState0, shared, start, certQuicConfig, quicConfig, config]
-
-/-- After the ClientHello is handed over, the client waits for the server and
-holds no secret. -/
-theorem handshakeService_quiet_one : handshakeService.Quiet 1 := by
-  obtain ⟨phase, requests, response, ew, er, ch, sh, ca, sa, _⟩ := clientState1_is
-  refine ⟨clientState1, by simp [handshakeService, handshakeStates], ?_, ?_⟩
-  · intro _ _
-    simp [LocalTurn, handshakeService, phase, requests, response, certQuicConfig, quicConfig, config]
-  · intro level fromClient s held
-    cases level <;> cases fromClient <;> simp [levelSecret, ew, er, ch, sh, ca, sa] at held
-
-end TlsEngine.QuicExample
 
 namespace QuicConnSpec.TlsFit
 
@@ -147,7 +86,7 @@ The service is TLS's `handshakeService`: the client walk through both
 Finished messages. Its ClientHello is the 128-byte `exampleBytes`. -/
 
 open TlsEngine.QuicExample (handshakeService)
-open QuicConnSpec.TrackedWitness (pad flushed sendOut atMost_empty)
+open QuicConnSpec.TrackedWitness (pad flushed sendOut atMost_empty clocked initial_smoothed)
 
 theorem exampleBytes_len : exampleBytes.length = 128 := by decide +kernel
 
@@ -171,16 +110,16 @@ def helloFrames : List Frame := [.crypto 0 exampleBytes] ++ pad 1032
 def h1 : Machine := exampleWritten
 def h2 : Machine := recordSend h1 .initial 0 1200 helloHdr helloFrames
 def h3 : Machine := flushed h2 1200 exampleAddress
-def h4 : Machine := { expirePaths h3 (max h3.now 1) with now := max h3.now 1 }
+def h4 : Machine := clocked h3 1
 
 /-- The state after a clock step to 1 straight from the start. -/
-def u1 : Machine := { expirePaths exampleStart (max exampleStart.now 1) with
-  now := max exampleStart.now 1 }
+def u1 : Machine := clocked exampleStart 1
 
 set_option linter.unusedSimpArgs false in
 /-- Evaluates the premises of a step on this section's concrete states. -/
 macro "hsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate,
-  h1, h2, h3, h4, u1, exampleWritten, exampleStart, exampleConfig, exampleAddress, helloHdr,
+  h1, h2, h3, h4, u1, clocked, BurstLimit, initial_smoothed, peerMaxAckDelay,
+  exampleWritten, exampleStart, exampleConfig, exampleAddress, helloHdr,
   helloFrames, exampleBytes_len, exampleBytes_ne, initial,
   List.foldl_append, frames_bytes_append, FrameBytes,
   PacketBytes, TagBytes, SampleRoom, VarintBytes,
@@ -204,7 +143,7 @@ theorem helloSend : Step h1 (.send .initial 0 1200 helloHdr helloFrames)
     (sendOut h1 .initial 0 1200 helloHdr helloFrames) h2 := by
   refine .send (after := 1) ?_ ?_ (.next (by hsimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_ ?_
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by hsimp))
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
     (.inl (by refine ⟨?_, ?_, ⟨exampleAddress, ?_, ?_⟩, ?_, ?_⟩ <;> hsimp))
   all_goals hsimp
 
@@ -212,19 +151,12 @@ theorem helloFlush : Step h2 (.flush 1200) [.datagram 1200 exampleAddress] h3 :=
   refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals hsimp
 
-theorem helloClock : Step h3 (.clock 1) [] h4 := by
-  have out : (if (h3.recoveryDeadline.isSome && decide (h3.recoveryDeadline.getD 0 ≤ max h3.now 1))
-      then [Effect.recoveryTime] else []) = [] := by hsimp
-  rw [← out]
-  exact .clock (by hsimp) (by hsimp) (by simp only [IdleDue, EffectiveIdle]; hsimp)
+theorem helloClock : Step h3 (.clock 1) [] h4 :=
+  .clock (by hsimp) (by hsimp) (by simp only [IdleDue, EffectiveIdle]; hsimp)
 
 /-- Fable's open point: `Step.clock` takes `.clock 1` straight after `initial`. -/
-theorem unsentClock : Step exampleStart (.clock 1) [] u1 := by
-  have out : (if (exampleStart.recoveryDeadline.isSome &&
-      decide (exampleStart.recoveryDeadline.getD 0 ≤ max exampleStart.now 1))
-      then [Effect.recoveryTime] else []) = [] := by hsimp
-  rw [← out]
-  exact .clock (by hsimp) (by hsimp) (by simp only [IdleDue, EffectiveIdle]; hsimp)
+theorem unsentClock : Step exampleStart (.clock 1) [] u1 :=
+  .clock (by hsimp) (by hsimp) (by simp only [IdleDue, EffectiveIdle]; hsimp)
 
 theorem example_start_ok : ∃ role aead config localId original peer token address validatedToken,
     (InitialChoice role localId original peer ∧ LocalValid config ∧

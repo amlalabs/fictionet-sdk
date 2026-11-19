@@ -326,7 +326,7 @@ theorem badAbortStep :
     Abort.alert badHeard { badHeard with outgoing := [] } 51 alertWire closed
       (SendRecord.plain (w := badCodec) (k := crypto) (cfg := pskConfig)
         { badHeard with outgoing := [] } 21 (Tls.alertG.enc ⟨2, 51⟩) 0x0303
-        (by simp [recordTraffic, epoch]) (by decide) (by decide) (Or.inl rfl)
+        (by rw [recordTraffic_alert_server _ (by simp [serverConfig])]; exact epoch) (by decide) (by decide) (Or.inl rfl)
         (by simp +decide [SendContentOk]))
   exact Step.invalidSelectedBinder badHeard (erase badHeard) pskReply (badEffects 1)
     failed closed (by simp [serverConfig]) phase pskReplyNotRetry
@@ -346,7 +346,7 @@ theorem badFlightAbortStep :
     Abort.alert badHeard { badHeard with outgoing := [] } 51 alertWire closed
       (SendRecord.plain (w := badCodec) (k := crypto) (cfg := pskConfig)
         { badHeard with outgoing := [] } 21 (Tls.alertG.enc ⟨2, 51⟩) 0x0303
-        (by simp [recordTraffic, epoch]) (by decide) (by decide) (Or.inl rfl)
+        (by rw [recordTraffic_alert_server _ (by simp [serverConfig])]; exact epoch) (by decide) (by decide) (Or.inl rfl)
         (by simp +decide [SendContentOk]))
   refine ⟨Step.invalidSelectedBinderFlight badHeard (erase badHeard) pskReply (badEffects 1)
     failed closed (by simp [serverConfig]) phase pskReplyNotRetry
