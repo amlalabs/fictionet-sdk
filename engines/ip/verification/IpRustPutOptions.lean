@@ -1,5 +1,6 @@
 import IpRustStamp
 import IpRustLinks
+import IpRustEncode
 
 /-! # The options a host sends are the spec's
 
@@ -20,12 +21,6 @@ namespace IpRust
 section Octets
 
 open FictionetSpec.Ip (byteAt natBytes overwrite slice)
-
-theorem octet_eq (b : U8) : octet b = UInt8.ofNat b.val := by
-  apply UInt8.toNat_inj.mp
-  rw [octet_toNat]
-  have := b.hBounds
-  simp at this ⊢
 
 theorem natBytes4 (x : Nat) : natBytes 4 x =
     [UInt8.ofNat (x / 16777216 % 256), UInt8.ofNat (x / 65536 % 256),
