@@ -197,13 +197,15 @@ impl DropReason {
     }
 }
 
-/// What a row speaks.
+/// What a row speaks. Handed comes first: the translation orders a match
+/// by the variants, and the first arm's plain boolean in `finished` fixes
+/// the match's type, where `!` alone would read as a proposition.
 #[derive(Clone, Copy)]
 enum Phase {
-    /// HTTP/1.1: stream events go to the engine.
-    Http,
     /// Handed over: stream events go to the application.
     Handed,
+    /// HTTP/1.1: stream events go to the engine.
+    Http,
 }
 
 /// Whether TCP still has the row's connection.
@@ -381,8 +383,6 @@ pub struct Http1Host<
     up_turn: usize,
     /// The row whose turn it is downward.
     down_turn: usize,
-    /// No row wakes before this.
-    earliest: Option<Time>,
     /// The latest time a step brought the host to.
     now: Time,
     drops: [u64; 3],
@@ -442,7 +442,6 @@ impl<
             told: None,
             up_turn: 0,
             down_turn: 0,
-            earliest: None,
             now: Time(0),
             drops: [0; 3],
         })
@@ -545,8 +544,8 @@ impl<
                 let up = Holds::<Up<http1::Event<B>>>::holds(&row.engine);
                 let down = Holds::<Down<StreamCommand<B>>>::holds(&row.engine);
                 let done = match row.phase {
-                    Phase::Http => !row.engine.live(),
                     Phase::Handed => matches!(row.link, Link::Gone),
+                    Phase::Http => !row.engine.live(),
                 };
                 done & !up & !down
             }
@@ -565,15 +564,10 @@ impl<
     /// Reads row `at` after it moved: keeps its wake, and removes it once
     /// it is finished.
     fn after(&mut self, at: usize) {
-        let wake = match self.rows.get_mut(at) {
-            Some(row) => {
-                let wake = Wake::wake(&row.engine);
-                row.wake = wake;
-                wake
-            }
+        match self.rows.get_mut(at) {
+            Some(row) => row.wake = Wake::wake(&row.engine),
             None => return,
-        };
-        self.earliest = sooner(self.earliest, wake);
+        }
         if self.finished(at) & !self.parked_for(at) {
             let _ = self.rows.remove(at);
         }
@@ -600,28 +594,99 @@ impl<
     /// RFC 9112 9.5 and RFC 9110 10.1.1: every row whose wake has come does
     /// its own work. One row cannot postpone another's.
     fn service(&mut self, now: Time) -> bool {
-        if !due(self.earliest, now) {
-            return false;
-        }
-        let mut earliest = None;
         let mut did = false;
         let mut at = 0;
         while at < ROWS {
-            let wake = match self.rows.get(at) {
-                Some(row) => row.wake,
-                None => None,
-            };
-            if due(wake, now) {
+            if due(self.wake_of(at), now) {
                 let _ = self.below(at, now, None);
                 did = true;
             }
-            if let Some(row) = self.rows.get(at) {
-                earliest = sooner(earliest, row.wake);
-            }
             at += 1;
         }
-        self.earliest = earliest;
         did
+    }
+
+    /// The earliest wake of any row.
+    const fn rows_wake(&self) -> Option<Time> {
+        let mut earliest = None;
+        let mut at = 0;
+        while at < ROWS {
+            earliest = sooner(earliest, self.wake_of(at));
+            at += 1;
+        }
+        earliest
+    }
+
+    /// The wake of row `at`, as last read.
+    const fn wake_of(&self, at: usize) -> Option<Time> {
+        match self.rows.get(at) {
+            Some(row) => row.wake,
+            None => None,
+        }
+    }
+
+    /// The pair of row `at`.
+    const fn pair_at(&self, at: usize) -> Option<SocketPair> {
+        match self.rows.key(at) {
+            Some(pair) => Some(*pair),
+            None => None,
+        }
+    }
+
+    /// Whether row `at` takes an HTTP command now.
+    fn takes_command(&self, at: usize) -> bool {
+        match self.rows.get(at) {
+            Some(row) => Room::<Down<http1::Command<B, H>>>::room(&row.engine),
+            None => false,
+        }
+    }
+
+    /// The next HTTP event of row `at`, with its pair. A hand-over makes
+    /// the row carry the stream's own events from then on.
+    fn pull_up(&mut self, at: usize) -> Option<Event<B>> {
+        let Some(pair) = self.pair_at(at) else {
+            return None;
+        };
+        match self.rows.get_mut(at) {
+            Some(row) => match Source::<Up<http1::Event<B>>>::next(&mut row.engine) {
+                Some(Up(event)) => {
+                    if matches!(event, http1::Event::HandedOff { .. }) {
+                        row.phase = Phase::Handed;
+                    }
+                    Some(Event::Http {
+                        connection: pair,
+                        event,
+                    })
+                }
+                None => None,
+            },
+            None => None,
+        }
+    }
+
+    /// The next stream command of row `at`, as a call on its pair.
+    fn pull_down(&mut self, at: usize) -> Option<TcpCommand<B>> {
+        let Some(pair) = self.pair_at(at) else {
+            return None;
+        };
+        match self.rows.get_mut(at) {
+            Some(row) => match Source::<Down<StreamCommand<B>>>::next(&mut row.engine) {
+                Some(Down(command)) => Some(TcpCommand::Call {
+                    pair,
+                    call: call_of(command),
+                }),
+                None => None,
+            },
+            None => None,
+        }
+    }
+
+    /// Whether row `at` is handed over.
+    const fn handed(&self, at: usize) -> bool {
+        match self.rows.get(at) {
+            Some(row) => matches!(row.phase, Phase::Handed),
+            None => false,
+        }
     }
 
     // ---- From the TCP host.
@@ -854,11 +919,7 @@ impl<
                     self.told = Some(Event::Unknown(connection));
                     return;
                 };
-                let room = match self.rows.get(at) {
-                    Some(row) => Room::<Down<http1::Command<B, H>>>::room(&row.engine),
-                    None => false,
-                };
-                if !room {
+                if !self.takes_command(at) {
                     self.held = Some(Command::Http {
                         connection,
                         command,
@@ -879,11 +940,7 @@ impl<
                     self.told = Some(Event::Unknown(connection));
                     return;
                 };
-                let handed = match self.rows.get(at) {
-                    Some(row) => matches!(row.phase, Phase::Handed),
-                    None => false,
-                };
-                if !handed {
+                if !self.handed(at) {
                     self.told = Some(Event::NotHandedOver(connection));
                     return;
                 }
@@ -1053,28 +1110,7 @@ impl<
             if at >= ROWS {
                 at = 0;
             }
-            let key = match self.rows.key(at) {
-                Some(pair) => Some(*pair),
-                None => None,
-            };
-            let pulled = match (key, self.rows.get_mut(at)) {
-                (Some(pair), Some(row)) => {
-                    match Source::<Up<http1::Event<B>>>::next(&mut row.engine) {
-                        Some(Up(event)) => {
-                            if matches!(event, http1::Event::HandedOff { .. }) {
-                                row.phase = Phase::Handed;
-                            }
-                            Some(Event::Http {
-                                connection: pair,
-                                event,
-                            })
-                        }
-                        None => None,
-                    }
-                }
-                _ => None,
-            };
-            if let Some(event) = pulled {
+            if let Some(event) = self.pull_up(at) {
                 self.after(at);
                 self.up_turn = at + 1;
                 return Some(Up(event));
@@ -1117,23 +1153,7 @@ impl<
             if at >= ROWS {
                 at = 0;
             }
-            let key = match self.rows.key(at) {
-                Some(pair) => Some(*pair),
-                None => None,
-            };
-            let pulled = match (key, self.rows.get_mut(at)) {
-                (Some(pair), Some(row)) => {
-                    match Source::<Down<StreamCommand<B>>>::next(&mut row.engine) {
-                        Some(Down(command)) => Some(TcpCommand::Call {
-                            pair,
-                            call: call_of(command),
-                        }),
-                        None => None,
-                    }
-                }
-                _ => None,
-            };
-            if let Some(command) = pulled {
+            if let Some(command) = self.pull_down(at) {
                 self.after(at);
                 self.down_turn = at + 1;
                 return Some(Down(command));
@@ -1259,7 +1279,7 @@ impl<
         if self.movable() | self.held_movable() {
             return Some(self.now);
         }
-        self.earliest
+        self.rows_wake()
     }
 }
 
@@ -1281,20 +1301,11 @@ impl<
         match &self.held {
             Some(Command::Connect(_)) => self.opening.is_none() & self.order.is_none(),
             Some(Command::Http { connection, .. }) => match self.rows.find(&Is(*connection)) {
-                Some(at) => match self.rows.get(at) {
-                    Some(row) => Room::<Down<http1::Command<B, H>>>::room(&row.engine),
-                    None => true,
-                },
+                Some(at) => self.takes_command(at),
                 None => true,
             },
             Some(Command::Stream { connection, .. }) => match self.rows.find(&Is(*connection)) {
-                Some(at) => match self.rows.get(at) {
-                    Some(row) => match row.phase {
-                        Phase::Handed => self.order.is_none(),
-                        Phase::Http => true,
-                    },
-                    None => true,
-                },
+                Some(at) => !self.handed(at) | self.order.is_none(),
                 None => true,
             },
             None => false,
