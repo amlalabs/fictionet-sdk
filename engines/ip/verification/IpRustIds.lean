@@ -314,6 +314,20 @@ theorem taken_ids_loop_spec {H : Usize} (now : U64) {r : fictionet_core.deque.De
 
 theorem id_draws_eq : send.ID_DRAWS = 8#u32 := by unfold send.ID_DRAWS; rfl
 
+/-- `ID_OCTETS`, the keystream `fresh_id` may read: four octets for each of
+`ID_DRAWS` draws. -/
+theorem id_octets_spec : send.ID_OCTETS = ok 32#u64 := by
+  unfold send.ID_OCTETS
+  rw [id_draws_eq]
+  obtain ⟨p, hp, hpv⟩ := ok_of_spec (U64.mul_spec (x := 4#u64)
+    (y := UScalar.cast .U64 8#u32) (by scalar_tac))
+  simp only [lift, bind_ok, hp, ok.injEq]
+  apply UScalar.eq_of_val_eq
+  rw [hpv]
+  simp
+
+theorem id_octets_val : (32#u64 : U64).val = 32 := rfl
+
 /-- The redraw loop at draw count `draws`, holding the last draw `id`: the
 spec's `drawFrom` over the draws left, or, when all are taken, the eighth
 draw. -/
@@ -475,7 +489,8 @@ theorem fresh_id_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
   have taken1 := tk (UScalar.cast .U16 first)
   rw [hfv] at taken1
   unfold send.Ip.fresh_id
-  simp only [EntropyProofs.clone_spec, bind_ok, hr1]
+  simp only [id_octets_spec, EntropyProofs.can_draw_spec, hids, id_octets_val,
+    decide_eq_true room, bind_ok, ↓reduceIte, EntropyProofs.clone_spec, hr1]
   unfold IpSpec.idChoice IpSpec.choiceOf
   rw [show (8 : Nat) = 7 + 1 from rfl, IpSpec.drawFrom]
   by_cases hit : t (IpSpec.idDraw .chacha20 ids 0) = true
@@ -551,6 +566,17 @@ theorem fresh_id_none {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
   simp only [ok.injEq] at e
   subst e
   exact IpSpec.idChoice_none out.symm
+
+/-- Past the stream's room for `ID_DRAWS` draws (its end, 2^70 octets in),
+`fresh_id` finds none and draws nothing: the run limit past which a
+non-atomic send is refused with the engine as it was. -/
+theorem fresh_id_past_end {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (source destination : U32) (protocol : U8)
+    (past : ¬ (EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength) :
+    send.Ip.fresh_id inst s source destination protocol = ok none := by
+  unfold send.Ip.fresh_id
+  simp only [id_octets_spec, EntropyProofs.can_draw_spec, id_octets_val, decide_eq_false past,
+    bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 /-! ## The stream after the datagram goes out -/
 
