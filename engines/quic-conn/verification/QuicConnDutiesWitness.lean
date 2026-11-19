@@ -236,7 +236,7 @@ it (`send_small_refused`). -/
 def small : Machine := recordSend c1 .initial 0 49 (hdr 0) chCore
 
 theorem small_datagram : small.datagram =
-    [{ space := .initial, bytes := 49, eliciting := true, pathResponse := false, challenges := [],
+    [{ space := .initial, number := 0, bytes := 49, eliciting := true, pathResponse := false, challenges := [],
        destinationId := cid, address := addr }] := by
   simp only [small]; wsimp
 

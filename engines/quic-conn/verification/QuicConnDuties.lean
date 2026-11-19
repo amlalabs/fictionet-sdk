@@ -2857,7 +2857,7 @@ theorem duty_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
   let bytes := DutyBytes s space c frames
   let header := dutyHeader s space c
   have dg : (recordSend s space (s.next space) bytes header frames).datagram =
-      [⟨space, bytes, frames.any Eliciting, false, [], c, s.peerAddress⟩] := by
+      [⟨space, s.next space, bytes, frames.any Eliciting, false, [], c, s.peerAddress⟩] := by
     by_cases cl : s.role = .client ∧ space = .handshake
     · simp [recordSend, cl, discard, empty, header, dutyHeader]
       refine ⟨fun x m => ?_, fun x m => ?_⟩ <;>
