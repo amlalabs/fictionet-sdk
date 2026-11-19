@@ -48,7 +48,7 @@ theorem take_fin_mid (W : World B S)
       ¬ (state x = .synSent ∨ state x = .synReceived) →
       Mid W { s with tcb := finTcb s.tcb i i1 x } a
         (finSpec t (state x)) rel fx := by
-    intro x hs ho
+    intro x hs _ho
     have rt : TcbRel (finTcb s.tcb i i1 x)
         (finSpec t (state x)) :=
       { r with
@@ -57,7 +57,7 @@ theorem take_fin_mid (W : World B S)
         state := rfl
         peerFin := rfl
         heldFin := fun q => by simp [finSpec, finTcb]
-        rtt := r.rtt.leave ho }
+        rtt := r.rtt.leave }
     have wt : WindowView s.window
         (finSpec t (state x)) :=
       { shape := wv.shape

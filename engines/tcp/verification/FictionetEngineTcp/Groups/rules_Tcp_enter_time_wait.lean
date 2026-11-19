@@ -10,8 +10,8 @@ public import FictionetEngineTcp.Groups.control_PROBE
 public import FictionetEngineTcp.Groups.control_OVERRIDE
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Route
-public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
