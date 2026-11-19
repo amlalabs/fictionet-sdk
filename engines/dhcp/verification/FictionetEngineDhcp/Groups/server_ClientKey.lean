@@ -52,8 +52,7 @@ def server.receive.same_key
     Source: 'engines/dhcp/src/server/receive.rs' -/
 @[rust_loop]
 def server.receive.listed_key_loop
-  (clients : Slice server.ClientKey) (key : server.ClientKey) (found : Bool)
-  (i : Std.Usize) :
+  (clients : Slice server.ClientKey) (key : server.ClientKey) (i : Std.Usize) :
   Result Bool
   := do
   let i1 := Slice.len clients
@@ -61,9 +60,11 @@ def server.receive.listed_key_loop
   then
     let ck ← Slice.index_usize clients i
     let b ← server.receive.same_key ck key
-    let i2 ← i + 1#usize
-    server.receive.listed_key_loop clients key (found || b) i2
-  else ok found
+    if b
+    then ok true
+    else let i2 ← i + 1#usize
+         server.receive.listed_key_loop clients key i2
+  else ok false
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::receive::listed_key]:
@@ -73,6 +74,6 @@ def server.receive.listed_key
   (clients : Slice server.ClientKey) (key : server.ClientKey) :
   Result Bool
   := do
-  server.receive.listed_key_loop clients key false 0#usize
+  server.receive.listed_key_loop clients key 0#usize
 
 end fictionet_engine_dhcp

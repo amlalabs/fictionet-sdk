@@ -56,7 +56,7 @@ def server.receive.checked_for_other
 @[rust_loop]
 def server.receive.checked_elsewhere_loop
   {B : Type _} (checks : Slice (server.PendingOffer B))
-  (key : server.ClientKey) (address : Std.U32) (found : Bool) (i : Std.Usize) :
+  (key : server.ClientKey) (address : Std.U32) (i : Std.Usize) :
   Result Bool
   := do
   let i1 := Slice.len checks
@@ -64,9 +64,12 @@ def server.receive.checked_elsewhere_loop
   then
     let po ← Slice.index_usize checks i
     let b ← server.receive.checked_for_other po key address
-    let i2 ← i + 1#usize
-    server.receive.checked_elsewhere_loop checks key address (found || b) i2
-  else ok found
+    if b
+    then ok true
+    else
+      let i2 ← i + 1#usize
+      server.receive.checked_elsewhere_loop checks key address i2
+  else ok false
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::server::receive::checked_elsewhere]:
@@ -77,6 +80,6 @@ def server.receive.checked_elsewhere
   (key : server.ClientKey) (address : Std.U32) :
   Result Bool
   := do
-  server.receive.checked_elsewhere_loop checks key address false 0#usize
+  server.receive.checked_elsewhere_loop checks key address 0#usize
 
 end fictionet_engine_dhcp

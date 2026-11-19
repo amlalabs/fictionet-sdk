@@ -22,7 +22,7 @@ The first decisions of a received message, for the translated
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
 open TableProofs (ok_of_spec)
-open DhcpClient (w8 w32 octs w32_eq_iff octets_eq_iff same_spec contains_spec)
+open DhcpClient (w8 w32 octs w32_eq_iff octets_eq_iff same_spec contains_spec scan_spec)
 
 namespace DhcpServer
 
@@ -53,47 +53,25 @@ theorem key_beq_comm (a b : DhcpEngineSpec.ClientKey) : (a == b) = (b == a) := b
   · have h' : b ≠ a := fun e => h e.symm
     simp [h, h']
 
-/-- The loop of `listed_key` from row `i`. -/
-theorem listed_key_loop_spec (l : Slice server.ClientKey) (k : server.ClientKey) :
-    ∀ (n : Nat) (found : Bool) (i : Usize), l.val.length - i.val ≤ n → i.val ≤ l.val.length →
-      server.receive.listed_key_loop l k found i =
-        ok (found || ((l.val.drop i.val).map key).contains (key k)) := by
-  have hlen : (Slice.len l).val = l.val.length := by simp
-  intro n
-  induction n with
-  | zero =>
-    intro found i hk hle
-    have hge : ¬ i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; omega
-    rw [server.receive.listed_key_loop]
-    simp only [hge, ↓reduceIte]
-    have : l.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
-    simp [this]
-  | succ n ih =>
-    intro found i hk hle
-    by_cases hi : i.val < l.val.length
-    · have hlt : i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; exact hi
-      obtain ⟨y, hy, hyv⟩ := ok_of_spec (Slice.index_usize_spec l i hi)
-      obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
-        (by scalar_tac))
-      have hi2' : i2.val = i.val + 1 := by rw [hi2v]; rfl
-      have hdrop : l.val.drop i.val = y :: l.val.drop (i.val + 1) := by
-        rw [List.drop_eq_getElem_cons hi, ← hyv]
-      rw [server.receive.listed_key_loop]
-      simp only [hlt, ↓reduceIte, hy, bind_ok, same_key_spec, hi2]
-      rw [ih _ i2 (by omega) (by omega), hdrop, hi2', List.map_cons, List.contains_cons,
-        Bool.or_assoc]
-      rw [key_beq_comm (key y) (key k)]
-    · have hge : ¬ i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; omega
-      rw [server.receive.listed_key_loop]
-      simp only [hge, ↓reduceIte]
-      have : l.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
-      simp [this]
+theorem contains_map_key (l : List server.ClientKey) (k : server.ClientKey) :
+    (l.map key).contains (key k) = l.any (fun y => key y == key k) := by
+  induction l with
+  | nil => rfl
+  | cons y l ih => rw [List.map_cons, List.contains_cons, List.any_cons, ih, key_beq_comm (key k) (key y)]
+
+/-- The loop of `listed_key` from row `i`: it stops at the first match. -/
+theorem listed_key_loop_spec (l : Slice server.ClientKey) (k : server.ClientKey) (i : Usize)
+    (hle : i.val ≤ l.val.length) :
+    server.receive.listed_key_loop l k i = ok (((l.val.drop i.val).map key).contains (key k)) := by
+  rw [scan_spec l (fun y => server.receive.same_key y k) _ (same_key_spec · k)
+    (server.receive.listed_key_loop l k) (fun i => by rw [server.receive.listed_key_loop]) i hle,
+    contains_map_key]
 
 /-- `listed_key`: `List.contains` on the spec keys. -/
 theorem listed_key_spec (l : Slice server.ClientKey) (k : server.ClientKey) :
     server.receive.listed_key l k = ok ((l.val.map key).contains (key k)) := by
   unfold server.receive.listed_key
-  rw [listed_key_loop_spec l k l.val.length false 0#usize (by simp) (by simp)]
+  rw [listed_key_loop_spec l k 0#usize (by simp)]
   simp
 
 /-- `registered`: RFC 2131 section 4.2 filtering of the message whose
@@ -336,115 +314,40 @@ theorem checked_for_other_spec {B : Type} (p : server.PendingOffer B) (k : serve
   · have : w32 p.address ≠ w32 a := fun e => ha ((w32_eq_iff _ _).mp e)
     simp [ha, this]
 
-/-- The loop of `bound_elsewhere` from row `i`. -/
-theorem bound_loop_spec (l : Slice server.Binding) (k : server.ClientKey) (a : U32) :
-    ∀ (n : Nat) (found : Bool) (i : Usize), l.val.length - i.val ≤ n → i.val ≤ l.val.length →
-      server.receive.bound_elsewhere_loop l k a found i =
-        ok (found || ((l.val.drop i.val).map binding).any
-          (fun b => b.active && b.address == w32 a && b.key != key k)) := by
-  have hlen : (Slice.len l).val = l.val.length := by simp
-  intro n
-  induction n with
-  | zero =>
-    intro found i hk hle
-    have hge : ¬ i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; omega
-    rw [server.receive.bound_elsewhere_loop]
-    simp only [hge, ↓reduceIte]
-    have : l.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
-    simp [this]
-  | succ n ih =>
-    intro found i hk hle
-    by_cases hi : i.val < l.val.length
-    · have hlt : i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; exact hi
-      obtain ⟨y, hy, hyv⟩ := ok_of_spec (Slice.index_usize_spec l i hi)
-      obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
-        (by scalar_tac))
-      have hi2' : i2.val = i.val + 1 := by rw [hi2v]; rfl
-      have hdrop : l.val.drop i.val = y :: l.val.drop (i.val + 1) := by
-        rw [List.drop_eq_getElem_cons hi, ← hyv]
-      rw [server.receive.bound_elsewhere_loop]
-      simp only [hlt, ↓reduceIte, hy, bind_ok, bound_to_other_spec, hi2]
-      rw [ih _ i2 (by omega) (by omega), hdrop, hi2', List.map_cons, List.any_cons,
-        Bool.or_assoc]
-    · have hge : ¬ i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; omega
-      rw [server.receive.bound_elsewhere_loop]
-      simp only [hge, ↓reduceIte]
-      have : l.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
-      simp [this]
+/-- The loop of `bound_elsewhere` from row `i`: it stops at the first
+match. -/
+theorem bound_loop_spec (l : Slice server.Binding) (k : server.ClientKey) (a : U32)
+    (i : Usize) (hle : i.val ≤ l.val.length) :
+    server.receive.bound_elsewhere_loop l k a i =
+      ok (((l.val.drop i.val).map binding).any
+        (fun b => b.active && b.address == w32 a && b.key != key k)) := by
+  rw [scan_spec l (fun y => server.receive.bound_to_other y k a) _ (bound_to_other_spec · k a)
+    (server.receive.bound_elsewhere_loop l k a)
+    (fun i => by rw [server.receive.bound_elsewhere_loop]) i hle, List.any_map]
+  rfl
 
-/-- The loop of `offered_elsewhere` from row `i`. -/
+/-- The loop of `offered_elsewhere` from row `i`: it stops at the first
+match. -/
 theorem offered_loop_spec (l : Slice server.HeldOffer) (now : U64) (k : server.ClientKey)
-    (a : U32) :
-    ∀ (n : Nat) (found : Bool) (i : Usize), l.val.length - i.val ≤ n → i.val ≤ l.val.length →
-      server.receive.offered_elsewhere_loop l now k a found i =
-        ok (found || ((l.val.drop i.val).map offer).any
-          (fun o => o.reserves && decide (now.val < o.heldUntil) && o.address == w32 a &&
-            o.key != key k)) := by
-  have hlen : (Slice.len l).val = l.val.length := by simp
-  intro n
-  induction n with
-  | zero =>
-    intro found i hk hle
-    have hge : ¬ i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; omega
-    rw [server.receive.offered_elsewhere_loop]
-    simp only [hge, ↓reduceIte]
-    have : l.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
-    simp [this]
-  | succ n ih =>
-    intro found i hk hle
-    by_cases hi : i.val < l.val.length
-    · have hlt : i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; exact hi
-      obtain ⟨y, hy, hyv⟩ := ok_of_spec (Slice.index_usize_spec l i hi)
-      obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
-        (by scalar_tac))
-      have hi2' : i2.val = i.val + 1 := by rw [hi2v]; rfl
-      have hdrop : l.val.drop i.val = y :: l.val.drop (i.val + 1) := by
-        rw [List.drop_eq_getElem_cons hi, ← hyv]
-      rw [server.receive.offered_elsewhere_loop]
-      simp only [hlt, ↓reduceIte, hy, bind_ok, offered_to_other_spec, hi2]
-      rw [ih _ i2 (by omega) (by omega), hdrop, hi2', List.map_cons, List.any_cons,
-        Bool.or_assoc]
-    · have hge : ¬ i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; omega
-      rw [server.receive.offered_elsewhere_loop]
-      simp only [hge, ↓reduceIte]
-      have : l.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
-      simp [this]
+    (a : U32) (i : Usize) (hle : i.val ≤ l.val.length) :
+    server.receive.offered_elsewhere_loop l now k a i =
+      ok (((l.val.drop i.val).map offer).any
+        (fun o => o.reserves && decide (now.val < o.heldUntil) && o.address == w32 a &&
+          o.key != key k)) := by
+  rw [scan_spec l (fun y => server.receive.offered_to_other y now k a) _
+    (offered_to_other_spec · now k a) (server.receive.offered_elsewhere_loop l now k a)
+    (fun i => by rw [server.receive.offered_elsewhere_loop]) i hle, List.any_map]
+  rfl
 
-/-- The loop of `checked_elsewhere` from row `i`, over the stored keys. -/
+/-- The loop of `checked_elsewhere` from row `i`, over the stored keys: it
+stops at the first match. -/
 theorem checked_loop_spec {B : Type} (l : Slice (server.PendingOffer B)) (k : server.ClientKey)
-    (a : U32) :
-    ∀ (n : Nat) (found : Bool) (i : Usize), l.val.length - i.val ≤ n → i.val ≤ l.val.length →
-      server.receive.checked_elsewhere_loop l k a found i =
-        ok (found || (l.val.drop i.val).any
-          (fun p => w32 p.address == w32 a && key p.key != key k)) := by
-  have hlen : (Slice.len l).val = l.val.length := by simp
-  intro n
-  induction n with
-  | zero =>
-    intro found i hk hle
-    have hge : ¬ i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; omega
-    rw [server.receive.checked_elsewhere_loop]
-    simp only [hge, ↓reduceIte]
-    have : l.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
-    simp [this]
-  | succ n ih =>
-    intro found i hk hle
-    by_cases hi : i.val < l.val.length
-    · have hlt : i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; exact hi
-      obtain ⟨y, hy, hyv⟩ := ok_of_spec (Slice.index_usize_spec l i hi)
-      obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
-        (by scalar_tac))
-      have hi2' : i2.val = i.val + 1 := by rw [hi2v]; rfl
-      have hdrop : l.val.drop i.val = y :: l.val.drop (i.val + 1) := by
-        rw [List.drop_eq_getElem_cons hi, ← hyv]
-      rw [server.receive.checked_elsewhere_loop]
-      simp only [hlt, ↓reduceIte, hy, bind_ok, checked_for_other_spec, hi2]
-      rw [ih _ i2 (by omega) (by omega), hdrop, hi2', List.any_cons, Bool.or_assoc]
-    · have hge : ¬ i < Slice.len l := by rw [UScalar.lt_equiv, hlen]; omega
-      rw [server.receive.checked_elsewhere_loop]
-      simp only [hge, ↓reduceIte]
-      have : l.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
-      simp [this]
+    (a : U32) (i : Usize) (hle : i.val ≤ l.val.length) :
+    server.receive.checked_elsewhere_loop l k a i =
+      ok ((l.val.drop i.val).any (fun p => w32 p.address == w32 a && key p.key != key k)) :=
+  scan_spec l (fun y => server.receive.checked_for_other y k a) _ (checked_for_other_spec · k a)
+    (server.receive.checked_elsewhere_loop l k a)
+    (fun i => by rw [server.receive.checked_elsewhere_loop]) i hle
 
 section Server
 
@@ -459,12 +362,9 @@ theorem available_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState
       ok (DhcpEngineSpec.available a (key k) (w32 addr)) := by
   have hkeys := h.keys
   obtain ⟨xs, -, rfl⟩ := h.queue
-  have hb := bound_loop_spec (alloc.vec.Vec.deref s.bindings) k addr s.bindings.val.length
-    false 0#usize (by simp [alloc.vec.Vec.deref]) (by simp [alloc.vec.Vec.deref])
-  have ho := offered_loop_spec (alloc.vec.Vec.deref s.offers) s.now k addr s.offers.val.length
-    false 0#usize (by simp [alloc.vec.Vec.deref]) (by simp [alloc.vec.Vec.deref])
-  have hc := checked_loop_spec (alloc.vec.Vec.deref s.checks) k addr s.checks.val.length
-    false 0#usize (by simp [alloc.vec.Vec.deref]) (by simp [alloc.vec.Vec.deref])
+  have hb := bound_loop_spec (alloc.vec.Vec.deref s.bindings) k addr 0#usize (by simp)
+  have ho := offered_loop_spec (alloc.vec.Vec.deref s.offers) s.now k addr 0#usize (by simp)
+  have hc := checked_loop_spec (alloc.vec.Vec.deref s.checks) k addr 0#usize (by simp)
   have hcheck : (s.checks.val.map (pending msg)).any
       (fun o => o.address == w32 addr && DhcpEngineSpec.clientKey o.request != key k) =
       s.checks.val.any (fun p => w32 p.address == w32 addr && key p.key != key k) := by
@@ -475,7 +375,7 @@ theorem available_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState
   have h0 : (0#usize : Usize).val = 0 := rfl
   have hd : ∀ {α : Type} (v : alloc.vec.Vec α), (alloc.vec.Vec.deref v).val = v.val :=
     fun _ => by simp [alloc.vec.Vec.deref]
-  rw [h0, List.drop_zero, hd, Bool.false_or] at hb ho hc
+  rw [h0, List.drop_zero, hd] at hb ho hc
   have hu := contains_spec (alloc.vec.Vec.deref s.unavailable) addr
   rw [hd] at hu
   have hoff : (view msg s xs).offers.any (fun o => o.reserves &&
@@ -506,3 +406,6 @@ end DhcpServer
 #print axioms DhcpServer.on_subnet_spec
 #print axioms DhcpServer.receive_pool_spec
 #print axioms DhcpServer.available_spec
+#print axioms DhcpServer.bound_loop_spec
+#print axioms DhcpServer.offered_loop_spec
+#print axioms DhcpServer.checked_loop_spec
