@@ -102,8 +102,17 @@ one Rust check (`redirect_freeing`).
   - 5, refused one octet below). Translation regenerated
   (`send_Ip_redirect_freeing_loop0`; Aeneas splits the move loop in two,
   `redirect_freeing_loop0` for an IPv4 gateway, `loop1` for IPv6).
-- `IpRustReroute.lean` sets `linter.unusedSimpArgs false` (development
-  setting, as `IpRustFail.lean`).
+- **9f485e09d2, cffaa1849c, the leaves of `redirect_refines` (new
+  `IpRustRedirect.lean`).** Rust: `redirect_freeing` tests the gateway's
+  family before counting the named routes (same behaviour, both discard;
+  the counted octets then stay within the routes' storage, so their u64
+  sum cannot overflow under `Rel`). Lean: `on_local_net4_loop_spec`,
+  `on_local_net4_spec`, `redir`, `redirected_spec`, `changes`,
+  `redirected_routes_loop_spec`, `redirTo`, `redirect_loop0_spec`,
+  `redirect_loop1_spec`. The theorem itself is next (item 1 below).
+- `IpRustReroute.lean` and `IpRustRedirect.lean` set
+  `linter.unusedSimpArgs false` (development setting, as
+  `IpRustFail.lean`).
 
 ## Fable check of round 19: verdicts
 
@@ -761,7 +770,8 @@ Re-read in round 13: the new section is the hourly review 20261118-1318 (verdict
 
 Round 20 added `advise` and `linkFailure`: the Fable round-19 finding 1
 (the taken half of `gateway_failed`, then both step theorems). Starting
-`redirect` it found and fixed a Rust over-refusal (d168da9ca5).
+`redirect` it found and fixed a Rust over-refusal (d168da9ca5) and proved
+its leaves; `redirect_refines` itself is next.
 
 Round 19 added none to the first list: it went, in the order the round
 rules set, to the three Fable round-18 findings. Finding 2 is fixed
@@ -821,29 +831,41 @@ domain (step 8).
 
 ## Next, in order
 
-1. Done in round 20: items 2d to 2g below (`IpRustReroute.lean`).
-   **Next: 2i, `redirect_refines`**, then 2h when `send_refines` exists.
-   Plan for 2i (the Rust is fixed, d168da9ca5):
-   - leaves: `send.redirected` against `Route.redirected` of the view
-     (with `Rel.routeFamily` the Rust's family test on the gateway is the
-     spec's octet test); `redirected_routes` loop (named = entries
-     `redirected`, changes = those whose gateway is not `gateway`, octets =
-     their notices); `Config.on_local_net4` against `∃ a, local4 a ∧
-     sameNet4 cfg a gateway` (`local4_spec`, `same_net4_spec` in
-     `IpRustSizes.lean`); `redirect_freeing_loop0` (IPv4 gateway) and
-     `loop1` (IPv6), each the shape of `reroute_loop_spec` with the
-     predicate `redirected r && !same r.gateway gateway`, through
-     `move_route_spec`; then `unfail_spec` for the sender;
-     `free_slot_end` for `release = END`.
-   - spec: `pathsAfterRoutes` of the redirect is `voided`-shaped (a path
-     loses its probe iff a changed entry is for it); the storage of
-     `Machine.redirect` is `m.storage` + notices - the sender's marks (new
-     gateway as long as the old, both of the family); `Fits` iff the three
-     Rust checks (rows, `fits_after(octets - mark, 0)`).
-   - `redirect_refines` (`UpperStep`): `named = 0`, family mismatch or not
-     on a local net is `redirectBad` with the engine unchanged; else taken
-     iff it fits, refusal `¬ ∃ m'` (only `Transition.redirect` is
-     admitted). Dispatch lemma `step_redirect`, `CallStep.of_redirect`.
+1. Done in round 20: items 2d to 2g below (`IpRustReroute.lean`), and
+   the leaves of 2i (`IpRustRedirect.lean`).
+   **Next: finish 2i, `redirect_refines`**, then 2h when `send_refines`
+   exists. The Rust is fixed (d168da9ca5: the freed mark; 9f485e09d2: the
+   family test before the count, so every counted notice's gateway is as
+   long as its route's and the octets stay within storage under `Rel`).
+   Done (`IpRustRedirect.lean`): `on_local_net4_spec` (the IPv4 clause of
+   `RedirectValid`), `redir`/`redirected_spec` (no hypothesis),
+   `changes`/`redirected_routes_loop_spec` (named, changed, octets =
+   `moveCharge gateway` of each changed row), `redirTo`,
+   `redirect_loop0_spec` (IPv4 gateway), `redirect_loop1_spec` (IPv6). Left:
+   - `redirected_routes_spec` from the loop (bounds: under `Rel` the named
+     and changed counts are at most `H`; the octets at most the routes'
+     storage once the gateway is of the destination's family, since every
+     named row's gateway is of the row's family, `Rel.routeFamily`).
+   - spec, with `Machine.redirect`: received = `m.received ++` the notices
+     of the changed entries (the view of `notices gateway (xs.filter
+     changes)`, as `reroute_rel` does); routes = `xs.map redirTo` (view by
+     `redirected_spec`, family of the named rows); `pathsAfterRoutes
+     m.pathMtu m.routes routes` is `clearAll (xs.filter changes)` of the
+     paths (a path loses its probe iff a changed entry is for it: the shape
+     of `pathsAfterRoutes_moves`, with "changed" for "moves"); failed =
+     `unfail_spec` of the sender (pair `(v, sender)`: `named > 0` gives a
+     row whose gateway is the sender, of family `v`); storage = `m.storage`
+     + notices - the sender's marks (`markStorage` as in
+     `gateway_failed_taken`, new gateway as long as the old). `Fits` iff
+     the Rust's rows check and `fits_after(octets - mark, 0)`.
+   - `redirect_refines` (`UpperStep`, message `.redirect (isV6
+     destination) (addr sender) (addr destination) (tos.map val) (addr
+     gateway)`): family mismatch, `named = 0`, or an IPv4 gateway on no
+     local net is `redirectBad` (`¬ RedirectValid`) with the engine
+     unchanged (`free_slot_end`); else taken iff it fits, refusal `¬ ∃ m'`
+     (with `RedirectValid`, only `Transition.redirect` is admitted).
+     `step_redirect` (`engine.Ip.step` on `.Redirect` is `send.Ip.redirect`),
+     `CallStep.of_redirect`.
 2. **The taken half of `gateway_failed`, then `advise_refines` (Fable
    round-18 finding 3), in this order** (d to g done in round 20, in
    `IpRustReroute.lean`; h and i open):
@@ -987,9 +1009,10 @@ domain (step 8).
 
 ## Open
 
-- Gate, round 20 (`engine-ip-scratch/gate-r20.log`, record
-  `engine-ip-target/verify-runs/1795051445538115381.json`, this worktree at
-  d168da9ca5): translations pass; `engines/ip/verification`,
+- Gate, round 20 (`engine-ip-scratch/gate-r20b.log`, record
+  `engine-ip-target/verify-runs/1795051995248865933.json`, this worktree at
+  cffaa1849c; an earlier run at d168da9ca5, `gate-r20.log`, gave the same
+  result): translations pass; `engines/ip/verification`,
   `engines/link/ip-verification`, `engines/udp/verification`,
   `engines/dhcp/udp-verification`, `engines/dns/verification/layers` build;
   `specs/endtoend` fails in `ControlRun.lean:36`, `:55`, `:69` and
@@ -1000,9 +1023,9 @@ domain (step 8).
 - Rule slips, round 20: one command ran `python3 - 2>/dev/null; true` with
   empty stdin, and one used an inline `python3 -I -c` to read the gate
   record (read-only, outside the repository). Neither wrote anything.
-- Remove `set_option linter.unusedSimpArgs false` from `IpRustFail.lean`
-  and `IpRustReroute.lean` and prune the simp sets once both files are
-  finished.
+- Remove `set_option linter.unusedSimpArgs false` from `IpRustFail.lean`,
+  `IpRustReroute.lean` and `IpRustRedirect.lean` and prune the simp sets
+  once the files are finished.
 
 - Gate, round 19 (`engine-ip-scratch/gate-r19.log`, record
   `engine-ip-target/verify-runs/1795049904142013151.json`, this worktree at
