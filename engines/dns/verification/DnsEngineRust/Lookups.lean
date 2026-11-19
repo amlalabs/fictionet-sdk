@@ -50,18 +50,24 @@ theorem retained_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel 
   have hr := retained_eq h xs hx
   have hmax : cfg.maxRetained ≤ U64.max := by
     rw [← h.agrees.retained]; scalar_tac
+  obtain ⟨ys, hy, -⟩ := h.asked
+  have hys := h.asked_length ys hy
   obtain ⟨n, hlen, hn⟩ := QueueProofs.len_spec st.output xs hx
-  obtain ⟨a, ha, hav⟩ := u64_add (UScalar.cast .U64 n) (UScalar.cast .U64 st.connection_count)
+  obtain ⟨m, hlenm, hm⟩ := QueueProofs.len_spec st.asked ys hy
+  obtain ⟨q, hq, hqv⟩ := u64_add (UScalar.cast .U64 n) (UScalar.cast .U64 m)
     (by rw [cast_u64, cast_u64]; omega)
+  obtain ⟨a, ha, hav⟩ := u64_add q (UScalar.cast .U64 st.connection_count)
+    (by rw [hqv, cast_u64, cast_u64, cast_u64]; omega)
   obtain ⟨b, hb, hbv⟩ := u64_add a (UScalar.cast .U64 st.opening_count)
-    (by rw [hav, cast_u64, cast_u64, cast_u64]; omega)
+    (by rw [hav, hqv, cast_u64, cast_u64, cast_u64, cast_u64]; omega)
   obtain ⟨c, hc, hcv⟩ := u64_add b st.client_credits
-    (by rw [hbv, hav, cast_u64, cast_u64, cast_u64]; omega)
+    (by rw [hbv, hav, hqv, cast_u64, cast_u64, cast_u64, cast_u64]; omega)
   refine ⟨c, ?_, ?_⟩
   · simp only [Dns.retained]
-    rw [show fictionet_core.queue.Queue.impl.len st.output = ok n from hlen]
-    simp [lift, ha, hb, hc]
-  · rw [hcv, hbv, hav, cast_u64, cast_u64, cast_u64, hn, hr]
+    rw [show fictionet_core.queue.Queue.impl.len st.output = ok n from hlen,
+      show fictionet_core.queue.Queue.impl.len st.asked = ok m from hlenm]
+    simp [lift, hq, ha, hb, hc]
+  · rw [hcv, hbv, hav, hqv, cast_u64, cast_u64, cast_u64, cast_u64, hn, hm, hr, hys]
 
 theorem reserve_spec (c : Config P X) :
     ∃ m r : U64, 2#u64 * UScalar.cast .U64 c.work_limit = ok m ∧ m + 1#u64 = ok r ∧

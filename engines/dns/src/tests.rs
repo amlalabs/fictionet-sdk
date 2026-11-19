@@ -1696,3 +1696,104 @@ fn a_udp_query_fits_512_octets_or_the_receive_size_with_opt() {
     assert!(engine.server_size_ok(&tcp, &query(0, 1, 1, none, 0, 65535), 65535));
     assert!(!engine.server_size_ok(&tcp, &query(0, 1, 1, none, 0, 0), 65536));
 }
+
+/// A held question in the table, as `keepQuestion` leaves it; `mark` is the
+/// query's first octet, to tell the rows apart.
+fn hold(engine: &mut Engine, handle: u64, route: Route, deadline: u64, mark: u8) {
+    let mut query = malformed_octets(0, 0);
+    query.0[0] = mark;
+    let row = Asked {
+        handle,
+        route,
+        query,
+        deadline,
+    };
+    assert!(engine.asked.push(row).is_ok());
+}
+
+/// The responses drained: route, the first octet of the query each
+/// answers, and its RCODE.
+fn held_replies(engine: &mut Engine) -> std::vec::Vec<(Route, u8, u16)> {
+    drain(engine)
+        .into_iter()
+        .map(|out| match out {
+            Output::Respond {
+                route,
+                origin: Origin::Query { octets, rcode },
+            } => (route, octets.0[0], rcode),
+            _ => panic!("a reply to a held question"),
+        })
+        .collect()
+}
+
+/// `Transition.answer` and `staleAnswer` (RFC 1034 section 4.3.2): the
+/// application's answer to a live, connected held question queues its
+/// reply (REFUSED: the engine holds no zone) and drops the row; any other
+/// handle, a second answer, or an expired question change nothing.
+#[test]
+fn the_application_answers_a_live_held_question_once() {
+    let mut engine = Engine::new(config()).expect("valid config");
+    let route = Route::Udp {
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40000),
+    };
+    hold(&mut engine, 3, route, 100, 0xa3);
+    hold(&mut engine, 4, route, 0, 0xa4);
+    assert_eq!(engine.retained(), 2);
+    assert!(engine.step(Input::Answer { handle: 7 }).is_none());
+    assert_eq!((engine.held(), engine.queued()), (2, 0));
+    // Handle 4 expired at 0, so it is not answered.
+    assert!(engine.step(Input::Answer { handle: 4 }).is_none());
+    assert_eq!((engine.held(), engine.queued()), (2, 0));
+    assert!(engine.step(Input::Answer { handle: 3 }).is_none());
+    assert_eq!(engine.held(), 1);
+    let replies = held_replies(&mut engine);
+    assert!(matches!(replies.as_slice(), [(r, 0xa3, REFUSED)] if r.same(&route)));
+    assert!(engine.step(Input::Answer { handle: 3 }).is_none());
+    assert_eq!((engine.held(), engine.queued()), (1, 0));
+}
+
+/// `expireAsked`, `AnswerAll` and `loseConnection` (RFC 7766 sections
+/// 6.2.1.1 and 6.2.4): a tick gives SERVFAIL to each held question past
+/// its deadline and answers the others, oldest first, touching their
+/// connection; a lost connection takes its held questions with it, with
+/// no reply.
+#[test]
+fn a_tick_expires_or_answers_every_held_question() {
+    let mut engine = Engine::new(config()).expect("valid config");
+    let udp = Route::Udp {
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40000),
+    };
+    let served = |key| Connection {
+        key,
+        local: endpoint(1, 53),
+        remote: endpoint(9, 40001),
+        client: false,
+        activity: 0,
+    };
+    engine.step(Input::Established(served(1)));
+    engine.step(Input::Established(served(2)));
+    hold(&mut engine, 0, Route::Tcp { key: 1 }, 50, 0xb0);
+    hold(&mut engine, 1, udp, 10, 0xb1);
+    hold(&mut engine, 2, Route::Tcp { key: 2 }, 50, 0xb2);
+    hold(&mut engine, 3, Route::Tcp { key: 1 }, 10, 0xb3);
+    // Connection 2 goes, and its question with it.
+    engine.step(Input::Closed { key: 2 });
+    assert_eq!((engine.held(), engine.queued()), (3, 0));
+    engine.step(Input::Tick { elapsed_ms: 20 });
+    assert_eq!(engine.held(), 0);
+    let replies = held_replies(&mut engine);
+    let expected = [
+        (udp, 0xb1, SERVFAIL),
+        (Route::Tcp { key: 1 }, 0xb3, SERVFAIL),
+    ];
+    assert_eq!(replies.len(), 3);
+    for (got, want) in replies.iter().zip(expected.iter()) {
+        assert!(got.0.same(&want.0) & (got.1 == want.1) & (got.2 == want.2));
+    }
+    assert!(replies[2].0.same(&Route::Tcp { key: 1 }) & (replies[2].1 == 0xb0));
+    assert_eq!(replies[2].2, REFUSED);
+    // The answer was a complete message on connection 1: it is activity.
+    assert_eq!(engine.connections[0].activity, 20);
+}

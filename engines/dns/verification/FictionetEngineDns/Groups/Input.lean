@@ -39,5 +39,6 @@ inductive Input (B : Type _) (S : Std.Usize) where
 | Tick : Std.U64 → Input B S
 | ReduceUdp : Std.U64 → Std.U16 → Input B S
 | Malformed : Route → B → Bool → Input B S
+| Answer : Std.U64 → Input B S
 
 end fictionet_engine_dns

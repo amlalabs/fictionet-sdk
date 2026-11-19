@@ -6,7 +6,6 @@ public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineDns.Groups.table_Test
-public import FictionetEngineDns.Groups.Origin
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,41 +23,41 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::table::queued_any]: loop 0:
+/-- [fictionet_engine_dns::table::queue_any]: loop 0:
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
 @[rust_loop]
-def table.queued_any_loop
-  {B : Type _} {K : Type _} {Q : Std.Usize} (TestKQueuedInst : table.Test K
-  (Queued B)) (output : fictionet_core.queue.Queue (Queued B) Q) (test : K)
-  (found : Bool) (left : Std.Usize) :
-  Result (Bool × (fictionet_core.queue.Queue (Queued B) Q))
+def table.queue_any_loop
+  {T : Type _} {K : Type _} {N : Std.Usize} (TestInst : table.Test K T)
+  (queue : fictionet_core.queue.Queue T N) (test : K) (found : Bool)
+  (left : Std.Usize) :
+  Result (Bool × (fictionet_core.queue.Queue T N))
   := do
   if left > 0#usize
   then
-    let (o, output1) ← fictionet_core.queue.Queue.pop output
-    let (output2, found1) ←
+    let (o, queue1) ← fictionet_core.queue.Queue.pop queue
+    let (queue2, found1) ←
       match o with
-      | none => ok (output1, found)
+      | none => ok (queue1, found)
       | some item =>
         do
-        let b ← TestKQueuedInst.test test item
-        let (_, output3) ← fictionet_core.queue.Queue.push output1 item
-        ok (output3, found || b)
+        let b ← TestInst.test test item
+        let (_, queue3) ← fictionet_core.queue.Queue.push queue1 item
+        ok (queue3, found || b)
     let left1 ← left - 1#usize
-    table.queued_any_loop TestKQueuedInst output2 test found1 left1
-  else ok (found, output)
+    table.queue_any_loop TestInst queue2 test found1 left1
+  else ok (found, queue)
 partial_fixpoint
 
-/-- [fictionet_engine_dns::table::queued_any]:
+/-- [fictionet_engine_dns::table::queue_any]:
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
-def table.queued_any
-  {B : Type _} {K : Type _} {Q : Std.Usize} (TestKQueuedInst : table.Test K
-  (Queued B)) (output : fictionet_core.queue.Queue (Queued B) Q) (test : K) :
-  Result (Bool × (fictionet_core.queue.Queue (Queued B) Q))
+def table.queue_any
+  {T : Type _} {K : Type _} {N : Std.Usize} (TestInst : table.Test K T)
+  (queue : fictionet_core.queue.Queue T N) (test : K) :
+  Result (Bool × (fictionet_core.queue.Queue T N))
   := do
-  let left ← fictionet_core.queue.Queue.impl.len output
-  table.queued_any_loop TestKQueuedInst output test false left
+  let left ← fictionet_core.queue.Queue.impl.len queue
+  table.queue_any_loop TestInst queue test false left
 
 end fictionet_engine_dns

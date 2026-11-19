@@ -176,7 +176,7 @@ theorem exhausted_run : ∃ (st0 st1 st2 st3 : WEngine) (k : U64) (why : Failure
     | Query r id q opt => simp [emitView] at ho3
     | Connect l r => simp [emitView] at ho3
     | Close k => simp [emitView] at ho3
-    | Respond rr oo => cases oo; simp [emitView, respondView, DnsEngine.malformedOutput] at ho3
+    | Respond rr oo => cases oo <;> simp [DnsEngine.serverOutput, emitView, respondView, DnsEngine.malformedOutput] at ho3
 
 /-! ## A TCP-first lookup -/
 
@@ -349,7 +349,7 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
       | Query r id q opt => simp [emitView] at ho3
       | Close k => simp [emitView] at ho3
       | Failed h w => simp [emitView] at ho3
-      | Respond rr oo => cases oo; simp [emitView, respondView, DnsEngine.malformedOutput] at ho3
+      | Respond rr oo => cases oo <;> simp [DnsEngine.serverOutput, emitView, respondView, DnsEngine.malformedOutput] at ho3
   subst ho3'
   -- Established: TCP confirms the open.
   have hest : DnsEngine.Establishment creditConfig { tcpOpened with output := [] } clientConn := by
@@ -435,7 +435,7 @@ theorem tcp_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 : WEngine) (l r : Endpoin
     | Connect l r => simp [emitView, tcpQueryOut] at ho7
     | Close k => simp [emitView, tcpQueryOut] at ho7
     | Failed h w => simp [emitView, tcpQueryOut] at ho7
-    | Respond rr oo => cases oo; simp [emitView, tcpQueryOut, respondView, DnsEngine.malformedOutput] at ho7
+    | Respond rr oo => cases oo <;> simp [DnsEngine.serverOutput, emitView, tcpQueryOut, respondView, DnsEngine.malformedOutput] at ho7
 
 /-! ## A draw that collides is used up unsent; the size fallback
 
@@ -722,7 +722,7 @@ theorem discard_steps (st7 : WEngine)
     | Connect l r => simp [emitView, retryQueryOut] at ho13
     | Close k => simp [emitView, retryQueryOut] at ho13
     | Failed h w => simp [emitView, retryQueryOut] at ho13
-    | Respond rr oo => cases oo; simp [emitView, retryQueryOut, respondView, DnsEngine.malformedOutput] at ho13
+    | Respond rr oo => cases oo <;> simp [DnsEngine.serverOutput, emitView, retryQueryOut, respondView, DnsEngine.malformedOutput] at ho13
 
 /-- The run from `Dns::new` through `tcp_run`'s seven steps and on through
 `discard_steps`: thirteen steps, each the engine's, ending in the retry on

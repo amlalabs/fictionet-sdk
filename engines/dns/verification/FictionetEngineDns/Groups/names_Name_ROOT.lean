@@ -9,7 +9,8 @@ public import FictionetEngineDns.Groups.EdnsMode
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Config
 public import FictionetEngineDns.Groups.table_OnPort
-public import FictionetEngineDns.Groups.Origin
+public import FictionetEngineDns.Groups.Asked
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
@@ -146,6 +147,7 @@ def Dns.new
                         if b
                         then
                           let q ← fictionet_core.queue.Queue.new (Queued B) Q
+                          let q1 ← fictionet_core.queue.Queue.new (Asked B) Q
                           let p ← lookup.empty S A
                           let s ←
                             slots.Slots.new L (Pending.Insts.CoreMarkerCopy S
@@ -164,6 +166,8 @@ def Dns.new
                               draw := none,
                               server_idle := none,
                               output := q,
+                              asked := q1,
+                              next_handle := 0#u64,
                               config,
                               lookups := s,
                               rtts := s1,

@@ -209,7 +209,8 @@ theorem tcp_route_loop_spec (st : Dns B L S A C Q P X) (id : U16) (fr : Route �
     (hcount : count.val ≤ S.val) :
     ∀ (n : Nat) (k : Usize), count.val - k.val = n → k.val ≤ count.val →
       ∃ o, tick.Dns.tcp_route_loop st.now st.connection_count st.opening_count
-          st.client_credits st.draw st.server_idle st.output st.config.work_limit
+          st.client_credits st.draw st.server_idle st.output st.asked st.next_handle
+          st.config.work_limit
           st.config.max_retained st.config.max_lookups st.config.udp_receive
           st.config.udp_minimum st.config.no_history st.config.retry_limit st.config.tcp_wait
           st.config.server_idle st.config.sources st.config.source_count st.config.excluded

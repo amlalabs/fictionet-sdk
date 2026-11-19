@@ -7,9 +7,8 @@ import DnsEngineRust.Rel
 invariant of the engine state alone (`Inv`) together with `s = viewOf cfg st`
 (`rel_iff`). This is the `view` of the closing `Interface.Engine`.
 
-`zones`, `asked` and `nextHandle` are read as the spec's empty values,
-as `Rel` pins them (brief correction 6): no Rust input changes them yet.
-They become views of Rust state with the server side (steps 4 and 5). -/
+`zones` is read as the spec's empty value, as `Rel` pins it (brief
+correction 6): no Rust input installs a zone before step 5. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
@@ -60,22 +59,24 @@ noncomputable def viewOf (cfg : DnsEngine.Config) (st : Dns B L S A C Q P X) : D
   { now := st.now.val
     zones := []
     lookups := (live st.lookups).map pendView
-    asked := []
+    asked := (queueContents st.asked).map askedView
     connections := (st.connections.val.take st.connection_count.val).map connView
     rtts := (live st.rtts).map rttView
     draws := (st.draw.map drawView).toList
     opening := (st.opening.val.take st.opening_count.val).map openView
     output := (queueContents st.output).map (outView cfg st.lookups.rows)
-    nextHandle := 0
+    nextHandle := st.next_handle.val
     serverIdleOverride := st.server_idle.map (fun x => x.val) }
 
 /-- `Rel` is functional: the spec state is the one the engine shows. -/
 theorem Rel.view_eq {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
     s = viewOf cfg st := by
   obtain ⟨xs, hx, hout, -⟩ := h.output
+  obtain ⟨ys, hy, hask⟩ := h.asked
   cases s
   simp only [viewOf, DnsEngine.State.mk.injEq]
-  exact ⟨h.now, h.zones, h.lookups, h.asked, h.connections, h.rtts, h.draws, h.opening,
+  exact ⟨h.now, h.zones, h.lookups, by rw [queueContents_of_holds hy]; exact hask,
+    h.connections, h.rtts, h.draws, h.opening,
     by rw [queueContents_of_holds hx]; exact hout, h.nextHandle, h.idle⟩
 
 /-- The relation's invariant on the engine state alone. -/

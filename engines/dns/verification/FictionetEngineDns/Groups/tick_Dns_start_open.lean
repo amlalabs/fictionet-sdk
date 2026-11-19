@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
 public import FictionetEngineDns.Groups.Open
-public import FictionetEngineDns.Groups.Origin
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.Dns_enqueue
 @[expose] public section

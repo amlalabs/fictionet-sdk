@@ -7,7 +7,8 @@ public import FictionetEngineDns.Groups.Route
 public import FictionetEngineDns.Groups.Connection
 public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.Config
-public import FictionetEngineDns.Groups.Origin
+public import FictionetEngineDns.Groups.Asked
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
 public import FictionetEngineDns.Groups.slots_Slots
@@ -37,8 +38,9 @@ def tick.Dns.udp_source_loop
   {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} (i : Std.U64)
   (i1 : Std.Usize) (i2 : Std.Usize) (i3 : Std.U64)
   (o : Option (Std.U16 × Std.U16)) (o1 : Option Std.U64)
-  (q : fictionet_core.queue.Queue (Queued B) Q) (c : Config P X)
-  (a : Array (Pending S A) L) (a1 : Array Std.U16 L) (i4 : Std.Usize)
+  (q : fictionet_core.queue.Queue (Queued B) Q)
+  (q1 : fictionet_core.queue.Queue (Asked B) Q) (i4 : Std.U64) (c : Config P X)
+  (a : Array (Pending S A) L) (a1 : Array Std.U16 L) (i5 : Std.Usize)
   (s : slots.Slots Rtt 1024#usize) (a2 : Array Connection C)
   (a3 : Array Open C) (id : Std.U16) (port : Std.U16) (remote : Endpoint)
   (source : Std.Usize) :
@@ -61,8 +63,10 @@ def tick.Dns.udp_source_loop
               draw := o,
               server_idle := o1,
               output := q,
+              asked := q1,
+              next_handle := i4,
               config := c,
-              lookups := { rows := a, order := a1, count := i4 },
+              lookups := { rows := a, order := a1, count := i5 },
               rtts := s,
               connections := a2,
               opening := a3
@@ -71,16 +75,16 @@ def tick.Dns.udp_source_loop
         then ok (some (Route.Udp { «from» with port } remote))
         else
           let source1 ← source + 1#usize
-          tick.Dns.udp_source_loop i i1 i2 i3 o o1 q c a a1 i4 s a2 a3 id port
-            remote source1
+          tick.Dns.udp_source_loop i i1 i2 i3 o o1 q q1 i4 c a a1 i5 s a2 a3 id
+            port remote source1
       else
         let source1 ← source + 1#usize
-        tick.Dns.udp_source_loop i i1 i2 i3 o o1 q c a a1 i4 s a2 a3 id port
-          remote source1
+        tick.Dns.udp_source_loop i i1 i2 i3 o o1 q q1 i4 c a a1 i5 s a2 a3 id
+          port remote source1
     else
       let source1 ← source + 1#usize
-      tick.Dns.udp_source_loop i i1 i2 i3 o o1 q c a a1 i4 s a2 a3 id port
-        remote source1
+      tick.Dns.udp_source_loop i i1 i2 i3 o o1 q q1 i4 c a a1 i5 s a2 a3 id
+        port remote source1
   else ok none
 partial_fixpoint
 
@@ -98,8 +102,9 @@ def tick.Dns.udp_source
     let p ← Array.index_usize self.lookups.rows slot
     let remote ← Array.index_usize p.request.servers server
     tick.Dns.udp_source_loop self.now self.connection_count self.opening_count
-      self.client_credits self.draw self.server_idle self.output self.config
-      self.lookups.rows self.lookups.order self.lookups.count self.rtts
-      self.connections self.opening id port remote 0#usize
+      self.client_credits self.draw self.server_idle self.output self.asked
+      self.next_handle self.config self.lookups.rows self.lookups.order
+      self.lookups.count self.rtts self.connections self.opening id port remote
+      0#usize
 
 end fictionet_engine_dns

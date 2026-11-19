@@ -2,10 +2,10 @@
 //! Removal keeps the order of the rest (the spec's `List.filter`), and a
 //! search reads rows in order (the spec's `List.any`). Each is written once,
 //! generic over the row test, so it is translated and proved once. The
-//! output queue gets the same two operations (`drop_outputs`,
-//! `queued_any`).
+//! queues (outputs and held questions) get the same two operations (`drop_where`,
+//! `queue_any`).
 
-use crate::{Address, Attempt, Connection, Endpoint, Open, Pending, Queued, Route};
+use crate::{Address, Asked, Attempt, Connection, Endpoint, Open, Pending, Queued, Route};
 use fictionet_core::Queue;
 
 /// A test on rows of type `T`.
@@ -139,6 +139,13 @@ impl<B> Test<Queued<B>> for Uses {
     }
 }
 
+/// A held question on connection `key` (`outstanding`, `loseConnection`).
+impl<B> Test<Asked<B>> for Uses {
+    fn test(&self, row: &Asked<B>) -> bool {
+        row.route.is_tcp(self.0)
+    }
+}
+
 /// This port.
 pub struct PortIs(pub u16);
 
@@ -249,17 +256,14 @@ impl<B> Test<Queued<B>> for QueryFor {
     }
 }
 
-/// Keep the queued outputs `test` does not pick, in order.
-pub fn drop_outputs<B, K: Test<Queued<B>>, const Q: usize>(
-    output: &mut Queue<Queued<B>, Q>,
-    test: &K,
-) {
-    let mut left = output.len();
+/// Keep the queued items `test` does not pick, in order.
+pub fn drop_where<T, K: Test<T>, const N: usize>(queue: &mut Queue<T, N>, test: &K) {
+    let mut left = queue.len();
     while left > 0 {
-        match output.pop() {
+        match queue.pop() {
             Some(item) => {
                 if !test.test(&item) {
-                    let _ = output.push(item);
+                    let _ = queue.push(item);
                 }
             }
             None => {}
@@ -268,19 +272,67 @@ pub fn drop_outputs<B, K: Test<Queued<B>>, const Q: usize>(
     }
 }
 
-/// Whether a queued output is one `test` picks. The queue goes round once
-/// and keeps its order.
-pub fn queued_any<B, K: Test<Queued<B>>, const Q: usize>(
-    output: &mut Queue<Queued<B>, Q>,
-    test: &K,
-) -> bool {
-    let mut found = false;
-    let mut left = output.len();
+/// Take out the first queued item `test` picks, if any; the others keep
+/// their order. The queue goes round once.
+pub fn take_where<T, K: Test<T>, const N: usize>(queue: &mut Queue<T, N>, test: &K) -> Option<T> {
+    let mut taken = None;
+    let mut left = queue.len();
     while left > 0 {
-        match output.pop() {
+        match queue.pop() {
+            Some(item) => taken = keep_or_take(queue, test, item, taken),
+            None => {}
+        }
+        left -= 1;
+    }
+    taken
+}
+
+/// One item of `take_where`: it becomes the taken one when it is the
+/// first `test` picks, and goes back otherwise.
+fn keep_or_take<T, K: Test<T>, const N: usize>(
+    queue: &mut Queue<T, N>,
+    test: &K,
+    item: T,
+    taken: Option<T>,
+) -> Option<T> {
+    match taken {
+        Some(first) => {
+            let _ = queue.push(item);
+            Some(first)
+        }
+        None => {
+            if test.test(&item) {
+                Some(item)
+            } else {
+                let _ = queue.push(item);
+                None
+            }
+        }
+    }
+}
+
+/// A held question with this handle that has not expired at `now`.
+pub struct LiveHandle {
+    pub handle: u64,
+    pub now: u64,
+}
+
+impl<B> Test<Asked<B>> for LiveHandle {
+    fn test(&self, row: &Asked<B>) -> bool {
+        (row.handle == self.handle) & (self.now < row.deadline)
+    }
+}
+
+/// Whether a queued item is one `test` picks. The queue goes round once
+/// and keeps its order.
+pub fn queue_any<T, K: Test<T>, const N: usize>(queue: &mut Queue<T, N>, test: &K) -> bool {
+    let mut found = false;
+    let mut left = queue.len();
+    while left > 0 {
+        match queue.pop() {
             Some(item) => {
                 found = found | test.test(&item);
-                let _ = output.push(item);
+                let _ = queue.push(item);
             }
             None => {}
         }

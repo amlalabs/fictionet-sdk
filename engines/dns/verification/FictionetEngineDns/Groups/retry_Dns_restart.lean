@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.slots_Slots
-public import FictionetEngineDns.Groups.table_drop_outputs_loop
+public import FictionetEngineDns.Groups.table_drop_where_loop
 public import FictionetEngineDns.Groups.table_QueryFor
 public import FictionetEngineDns.Groups.retry_Dns_spend
 @[expose] public section
@@ -32,9 +32,8 @@ def retry.Dns.restart
   := do
   let i ← lift (UScalar.cast .U16 slot)
   let q ←
-    table.drop_outputs
-      (table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued B) self.output
-      i
+    table.drop_where (table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued
+      B) self.output i
   let (row, index_mut_back) ← Array.index_mut_usize self.lookups.rows slot
   let a :=
     index_mut_back { row with attempt_count := 0#usize, next := self.now }

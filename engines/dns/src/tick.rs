@@ -1,7 +1,6 @@
 //! `Transition.tick`: time moves on, expired work finishes, every due
-//! lookup is serviced once (`Service`), and idle connections close
-//! (`closeIdle`). The engine holds no question for its server yet, so
-//! `AnswerAll` has nothing to answer.
+//! lookup is serviced once (`Service`), every held question is answered
+//! (`AnswerAll`), and idle connections close (`closeIdle`).
 //!
 //! Lookups are visited by list position `at`; their rows live in slot
 //! `self.lookups.slot(at)`.
@@ -25,11 +24,13 @@ impl<
     pub(crate) fn tick(&mut self, elapsed: u64) {
         self.advance(elapsed);
         self.service();
+        self.answer_all();
         self.close_idle();
     }
 
     /// `advance`: move the clock, finish every lookup past its deadline or
-    /// out of work, in order, and drop the opens past their deadline.
+    /// out of work, in order, drop the opens past their deadline, and
+    /// expire the held questions past theirs (`expireAsked`).
     fn advance(&mut self, elapsed: u64) {
         self.now += elapsed;
         let mut at = 0;
@@ -41,6 +42,7 @@ impl<
         }
         self.opening_count =
             table::remove(&mut self.opening, self.opening_count, &Expired(self.now));
+        self.expire_asked();
     }
 
     /// Finish the lookup at position `at` when its deadline has passed
@@ -70,7 +72,7 @@ impl<
         if slot < L {
             let handle = self.lookups.rows[slot].request.handle;
             let credits = 2 * self.lookups.rows[slot].remaining as u64 + 1;
-            table::drop_outputs(&mut self.output, &table::QueryFor(slot as u16));
+            table::drop_where(&mut self.output, &table::QueryFor(slot as u16));
             self.lookups.remove_at(at);
             self.client_credits -= credits;
             self.enqueue(Queued::Failed { handle, why });
@@ -429,10 +431,13 @@ impl<
         if connection.activity > self.now - idle {
             return false;
         }
+        if table::queue_any(&mut self.asked, &table::Uses(connection.key)) {
+            return false;
+        }
         if self.lookups.any(&OnTcp(connection.key)) {
             return false;
         }
-        if table::queued_any(&mut self.output, &table::Uses(connection.key)) {
+        if table::queue_any(&mut self.output, &table::Uses(connection.key)) {
             return false;
         }
         self.connection_count = table::remove(

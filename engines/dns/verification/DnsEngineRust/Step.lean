@@ -1,20 +1,21 @@
 import DnsEngineRust.CloseIdle
 import DnsEngineRust.Reduce
 import DnsEngineRust.Server
+import DnsEngineRust.Answer
 
-/-! # The translated engine refines the DNS engine spec: the client side and malformed messages
+/-! # The translated engine refines the DNS engine spec: the client side, malformed messages and held questions
 
-What is proved so far is partial. `step_refines` covers 12 of the spec's 15
-inputs (no `message`, `answer` or `replaceZones`); `malformed` is in
-`Server.lean` (`malformed_step`).
-`Rel` reads the server side (`zones`, `asked`, `nextHandle`) and a lookup's
-alias chain (`aliases`, `aliasesAt`, `seen`) as the spec's empty values,
-since no Rust input can change them yet. This is not yet
-`Interface.Obligations.refines`.
+What is proved so far is partial. `step_refines` covers 13 of the spec's 15
+inputs (no `message` or `replaceZones`); `malformed` is in `Server.lean`
+(`malformed_step`), `answer` in `Answer.lean` (`answer_step`). `Rel` reads
+the held questions and their handle counter from the engine's table; it
+reads `zones` and a lookup's alias chain (`aliases`, `aliasesAt`, `seen`) as
+the spec's empty values, since no Rust input can change them yet. This is
+not yet `Interface.Obligations.refines`.
 
-* `tick_step`: `Input::Tick` is the spec's `Transition.tick`: `advance`,
-  then `Service` over every lookup, then `AnswerAll` (nothing is asked yet),
-  then `closeIdle`.
+* `tick_step`: `Input::Tick` is the spec's `Transition.tick`: `advance`
+  (with `expireAsked`), then `Service` over every lookup, then `AnswerAll`
+  over every held question (`answer_all_spec`), then `closeIdle`.
 * `reduceUdp_step` (`Reduce.lean`): `Input::ReduceUdp` under
   `ReduceAllowed` is the spec's `reduceUdp`; `reduceUdp_refused` is the
   other side, no change where `ReduceAllowed` fails.
@@ -63,18 +64,33 @@ theorem tick_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
   have bound := (DnsEngine.Interface.reachable_memory hr).retained
   obtain ⟨st1, st2, mid, hadv, hsvc, hserv, h2, bound2⟩ :=
     advance_service_spec h bound elapsed hclock
-  have hn : KeysNodup mid :=
-    ((DnsEngine.Interface.keysSub_advance cfg s elapsed.val).trans
-      (DnsEngine.Interface.keysSub_service hserv)).nodup
+  -- After `advance` every held question is live, and it is on a connected
+  -- route (`AskedConnected`); `Service` keeps both (`sameHeld_service`).
+  have hlive : ∀ a ∈ mid.asked, DnsEngine.connected mid a.route = true ∧ mid.now < a.deadline := by
+    have hsame := DnsEngine.Interface.sameHeld_service hserv
+    obtain ⟨hc, hn, ha⟩ := DnsEngine.Interface.advance_held cfg s elapsed.val
+    intro a ham
+    rw [hsame.1] at ham
+    obtain ⟨has, hdl⟩ := ha a ham
+    refine ⟨?_, ?_⟩
+    · rw [hsame.2.2, DnsEngine.Interface.connected_congr hc]
+      exact DnsEngine.Interface.reachable_askedConnected hr a has
+    · rw [hsame.2.1, hn]
+      exact hdl
+  obtain ⟨st3, final, hans, hall, h3, bound3⟩ := answer_all_spec h2 bound2 hlive
+  have hn : KeysNodup final :=
+    (((DnsEngine.Interface.keysSub_advance cfg s elapsed.val).trans
+      (DnsEngine.Interface.keysSub_service hserv)).trans
+      (DnsEngine.Interface.keysSub_answer hall)).nodup
       (DnsEngine.Interface.reachable_keysNodup hr)
-  obtain ⟨st3, hci, h3⟩ := close_idle_spec h2 hn bound2
+  obtain ⟨st4, hci, h4⟩ := close_idle_spec h3 hn bound3
   have hK := clock_limit_val
   have hc := h.clock
   obtain ⟨room, hroom, hroomv⟩ := TableProofs.ok_of_spec
     (U64.sub_spec (x := CLOCK_LIMIT) (y := st.now) (by scalar_tac))
   have hlt : elapsed.val < room.val := by omega
-  refine ⟨st3, _, ?_, .tick s mid mid elapsed.val hserv (.done mid h2.asked), h3⟩
-  simp [Dns.step, hroom, hlt, tick.Dns.tick, hadv, hsvc, hci]
+  refine ⟨st4, _, ?_, .tick s mid final elapsed.val hserv hall, h4⟩
+  simp [Dns.step, hroom, hlt, tick.Dns.tick, hadv, hsvc, hans, hci]
 
 /-- Past the clock limit the engine refuses a tick: no output, no change.
 This is the fail-closed side of owner decision 1; `ClockFits` excludes these
@@ -150,6 +166,9 @@ theorem step_refines {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel c
       | Tcp key => exact hb.1.2
     obtain ⟨st', s', run, ht, hrel⟩ := malformed_step h r b opt hbytes room
     exact ⟨none, st', s', by simp [Dns.step, run], ht, hrel⟩
+  | Answer handle =>
+    obtain ⟨st', s', run, ht, hrel⟩ := answer_step h hr handle
+    exact ⟨none, st', s', run, ht, hrel⟩
 
 /-- A drained query is complete: for a drain that returns
 `Query { route, id, question, opt }`, the spec drains exactly the standard

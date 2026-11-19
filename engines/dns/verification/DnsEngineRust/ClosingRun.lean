@@ -137,7 +137,32 @@ theorem engine_malformed_run : ∃ (st1 st2 : Option (DnsEngine.Config × WEngin
   obtain ⟨ho2, hs2⟩ := drain_inv (x := formErrOut) (rest := []) rfl t2
   exact ⟨st1, _, rfl, ho1, hs1, rfl, ho2, by rw [hs2], r2⟩
 
+/-- With no held question, the spec's one transition on `answer` is
+`staleAnswer`: no output, no change. -/
+theorem stale_inv {s t : DnsEngine.State} {o : Option DnsEngine.Output} {handle : Nat}
+    (hs : s.asked = []) (h : DnsEngine.Transition creditConfig s (.answer handle) o t) :
+    o = none ∧ t = s := by
+  cases h with
+  | answer a hm => rw [hs] at hm; cases hm
+  | staleAnswer => exact ⟨rfl, rfl⟩
+
+/-- The closing engine takes `answer` (an application answer to handle 7,
+which names no held question) through `Covered` and `InputFits`: no output,
+no change, and the state stays in `Runs`. -/
+theorem engine_stale_answer_run : ∃ st1 : Option (DnsEngine.Config × WEngine),
+    st1 = (E.step (E.start creditConfig) (.answer 7)).2 ∧
+      (E.step (E.start creditConfig) (.answer 7)).1 = none ∧ E.view st1 = {} ∧
+      Runs 2#usize 1#usize 128#usize 257#usize 257#usize c0 creditConfig st1 := by
+  have r0 := Runs.start (L := 2#usize) (S := 1#usize) (A := 128#usize) (C := 257#usize)
+    (Q := 257#usize) (c := c0) (cfg := creditConfig)
+  have hv0 : E.view (E.start creditConfig) = {} := (rust_start creditConfig_admitted fits0).2.2
+  obtain ⟨r1, t1⟩ := engine_step r0 (.answer 7) trivial trivial (show 7 < 2^64 by decide)
+  rw [hv0] at t1
+  obtain ⟨ho1, hs1⟩ := stale_inv rfl t1
+  exact ⟨_, rfl, ho1, hs1, r1⟩
+
 end DnsEngineRust.Witness
 
 #print axioms DnsEngineRust.Witness.engine_send_run
 #print axioms DnsEngineRust.Witness.engine_malformed_run
+#print axioms DnsEngineRust.Witness.engine_stale_answer_run

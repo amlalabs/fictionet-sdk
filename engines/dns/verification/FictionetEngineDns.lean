@@ -21,6 +21,11 @@ public import FictionetEngineDns.Groups.table_PortIs
 public import FictionetEngineDns.Groups.Config_udp_delay
 public import FictionetEngineDns.Groups.Input
 public import FictionetEngineDns.Groups.Origin
+public import FictionetEngineDns.Groups.Asked
+public import FictionetEngineDns.Groups.REFUSED
+public import FictionetEngineDns.Groups.SERVFAIL
+public import FictionetEngineDns.Groups.Output
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Sent
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.Rtt
@@ -30,7 +35,7 @@ public import FictionetEngineDns.Groups.CLOCK_LIMIT
 public import FictionetEngineDns.Groups.HIGH_PORTS
 public import FictionetEngineDns.Groups.slots_Slots_new_closure
 public import FictionetEngineDns.Groups.names_Name_ROOT
-public import FictionetEngineDns.Groups.table_queued_any_loop
+public import FictionetEngineDns.Groups.table_queue_any_loop
 public import FictionetEngineDns.Groups.table_OnTcp
 public import FictionetEngineDns.Groups.table_Uses
 public import FictionetEngineDns.Groups.table_KeyIs
@@ -52,7 +57,7 @@ public import FictionetEngineDns.Groups.lookup_rotate_loop
 public import FictionetEngineDns.Groups.tick_Dns_start_open
 public import FictionetEngineDns.Groups.table_Transmission
 public import FictionetEngineDns.Groups.table_ClientTo
-public import FictionetEngineDns.Groups.table_drop_outputs_loop
+public import FictionetEngineDns.Groups.table_drop_where_loop
 public import FictionetEngineDns.Groups.table_QueryFor
 public import FictionetEngineDns.Groups.slots_shift_up_loop
 public import FictionetEngineDns.Groups.slots_Slots_slot
@@ -65,12 +70,15 @@ public import FictionetEngineDns.Groups.rtt_RttFor
 public import FictionetEngineDns.Groups.lookup_first_next_loop
 public import FictionetEngineDns.Groups.tick_Dns_expire
 public import FictionetEngineDns.Groups.table_Expired
-public import FictionetEngineDns.Groups.tick_Dns_advance_loop
-public import FictionetEngineDns.Groups.server_Dns_reply_route
 public import FictionetEngineDns.Groups.Dns_has_connection
+public import FictionetEngineDns.Groups.tick_Dns_advance_loop
+public import FictionetEngineDns.Groups.server_Dns_answer_row
+public import FictionetEngineDns.Groups.server_Dns_reply_route
 public import FictionetEngineDns.Groups.server_ServedOn
 public import FictionetEngineDns.Groups.message_octet
 public import FictionetEngineDns.Groups.message_Octets
+public import FictionetEngineDns.Groups.table_LiveHandle
+public import FictionetEngineDns.Groups.table_keep_or_take
 public import FictionetEngineDns.Groups.table_HandleIs
 public import FictionetEngineDns.Groups.lookup_reduce_allowed
 public import FictionetEngineDns.Groups.retry_Dns_spend
@@ -92,6 +100,7 @@ public import FictionetEngineDns.Groups.Dns_holds
 public import FictionetEngineDns.Groups.Dns_impl_lookups
 public import FictionetEngineDns.Groups.Dns_impl_connections
 public import FictionetEngineDns.Groups.Dns_impl_opening
+public import FictionetEngineDns.Groups.Dns_held
 public import FictionetEngineDns.Groups.Dns_credit_room
 public import FictionetEngineDns.Groups.lookup_others_live_loop
 public import FictionetEngineDns.Groups.lookup_others_tried_loop

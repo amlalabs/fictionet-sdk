@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineDns.Groups.EdnsMode
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
-public import FictionetEngineDns.Groups.Origin
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.Dns_enqueue

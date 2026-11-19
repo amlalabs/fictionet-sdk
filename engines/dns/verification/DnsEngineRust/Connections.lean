@@ -255,10 +255,56 @@ theorem uses_spec (rows : Array (Pending S A) L) (o : Queued B) (key : U64) :
           routeView, DnsEngine.Output.uses]
         congr 1
         exact decide_eq_decide.mpr ⟨fun e => by rw [e], fun e => UScalar.eq_of_val_eq e⟩
+    | Query b rcode =>
+      cases r with
+      | Udp l r => rfl
+      | Tcp k =>
+        simp only [Queued.uses, Route.is_tcp, outView, respondView, DnsEngine.serverOutput,
+          routeView, DnsEngine.Output.uses]
+        congr 1
+        exact decide_eq_decide.mpr ⟨fun e => by rw [e], fun e => UScalar.eq_of_val_eq e⟩
 
 theorem uses_test (rows : Array (Pending S A) L) (key : U64) (o : Queued B) :
     (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B).test key o =
       ok ((outView cfg rows o).uses key.val) := uses_spec rows o key
+
+/-- `Route::is_tcp` is the spec's comparison with connection `key`. -/
+theorem is_tcp_spec (r : Route) (key : U64) :
+    Route.is_tcp r key = ok (routeView r == .tcp key.val) := by
+  cases r with
+  | Udp l r => rfl
+  | Tcp k =>
+    simp only [Route.is_tcp, routeView]
+    by_cases e : k = key
+    · subst e; simp
+    · have hv : k.val ≠ key.val := fun v => e (UScalar.eq_of_val_eq v)
+      simp [e, hv]
+
+/-- A held question on connection `key` (`Uses` on the held-question
+table) is one whose route is that connection. -/
+theorem uses_asked_test (key : U64) (a : Asked B) :
+    (table.Uses.Insts.Fictionet_engine_dnsTableTestAsked B).test key a =
+      ok ((askedView a).route == .tcp key.val) := is_tcp_spec a.route key
+
+/-- The spec's filter of the held questions, read through `askedView`. -/
+theorem filter_askedView (ys : List (Asked B)) (p : DnsEngine.Asked → Bool) :
+    (ys.map askedView).filter p = (ys.filter (fun a => p (askedView a))).map askedView := by
+  rw [List.filter_map]
+  rfl
+
+/-- The held-question fields of `Rel` hold for any filter of the held
+questions with the same handle counter. -/
+theorem askedOne_filter {s : DnsEngine.State} (h : ∀ a ∈ s.asked, a.query.question.length = 1)
+    (p : DnsEngine.Asked → Bool) : ∀ a ∈ s.asked.filter p, a.query.question.length = 1 :=
+  fun a ha => h a (List.mem_of_mem_filter ha)
+
+theorem askedHandles_filter {xs : List DnsEngine.Asked} (h : (xs.map (·.handle)).Nodup)
+    (p : DnsEngine.Asked → Bool) : ((xs.filter p).map (·.handle)).Nodup :=
+  h.sublist (List.filter_sublist.map _)
+
+theorem askedBelow_filter {xs : List DnsEngine.Asked} {n : Nat} (h : ∀ a ∈ xs, a.handle < n)
+    (p : DnsEngine.Asked → Bool) : ∀ a ∈ xs.filter p, a.handle < n :=
+  fun a ha => h a (List.mem_of_mem_filter ha)
 
 /-- The spec's filter of the queued outputs, read through `outView`. -/
 theorem filter_outView (rows : Array (Pending S A) L) (xs : List (Queued B)) (p : DnsEngine.Output → Bool) :
@@ -312,15 +358,23 @@ theorem closed_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
     table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection key
     (fun row => decide (row.key = key)) (keyIs_test key) st.connections st.connection_count
     h.connectionCount
-  obtain ⟨q', rund, hq⟩ := drop_outputs_spec (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B) key
+  obtain ⟨q', rund, hq⟩ := drop_where_spec (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B) key
     st.output (fun o => (outView cfg st.lookups.rows o).uses key.val) (uses_test st.lookups.rows key) xs hx
+  obtain ⟨ys, hy, hask⟩ := h.asked
+  obtain ⟨qa, runa, hqa⟩ := drop_where_spec (table.Uses.Insts.Fictionet_engine_dnsTableTestAsked B) key
+    st.asked (fun a => (askedView a).route == .tcp key.val) (uses_asked_test key) ys hy
   obtain ⟨f, hf⟩ := lose_rows h key
   obtain ⟨sl', runl, hok', hls', hlive', hrows'⟩ := lose_all_spec h key f (fun p hp => (hf p hp).1)
-  refine ⟨{ st with connection_count := k, connections := rows', output := q', lookups := sl' }, ?_, ?_⟩
+  refine ⟨{ st with
+    connection_count := k
+    connections := rows'
+    asked := qa
+    output := q'
+    lookups := sl' }, ?_, ?_⟩
   · simp only [Dns.lose_connection]
     simp only [show table.remove Connection.Insts.CoreMarkerCopy
       table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection st.connections
-      st.connection_count key = ok (k, rows') from runc, bind_ok, rund, runl]
+      st.connection_count key = ok (k, rows') from runc, bind_ok, runa, rund, runl]
     rfl
   · have hrows : (live sl').map pendView = (s.lookups).map (loseView key.val s.now) := by
       rw [hlive', h.lookups, h.now, List.map_map, List.map_map]
@@ -329,6 +383,9 @@ theorem closed_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
       exact (hf p hm).2.1
     refine { h with
       asked := ?_
+      askedOne := askedOne_filter h.askedOne _
+      askedHandles := askedHandles_filter h.askedHandles _
+      askedBelow := askedBelow_filter h.askedBelow _
       lookupsOk := hok'
       lookups := ?_
       lookupCount := by rw [loseConnection_lookups, List.length_map]; exact h.lookupCount
@@ -339,8 +396,9 @@ theorem closed_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
       connections := ?_
       output := ?_
       keys := ?_ }
-    · show s.asked.filter _ = []
-      rw [h.asked]
+    · refine ⟨_, hqa, ?_⟩
+      show s.asked.filter (fun a => a.route != .tcp key.val) = _
+      rw [hask, filter_askedView]
       rfl
     · rw [loseConnection_lookups]
       exact hrows.symm

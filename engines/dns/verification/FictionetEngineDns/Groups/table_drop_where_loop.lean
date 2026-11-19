@@ -6,7 +6,6 @@ public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineDns.Groups.table_Test
-public import FictionetEngineDns.Groups.Origin
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,44 +23,43 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dns
-/-- [fictionet_engine_dns::table::drop_outputs]: loop 0:
+/-- [fictionet_engine_dns::table::drop_where]: loop 0:
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
 @[rust_loop]
-def table.drop_outputs_loop
-  {B : Type _} {K : Type _} {Q : Std.Usize} (TestKQueuedInst : table.Test K
-  (Queued B)) (output : fictionet_core.queue.Queue (Queued B) Q) (test : K)
-  (left : Std.Usize) :
-  Result (fictionet_core.queue.Queue (Queued B) Q)
+def table.drop_where_loop
+  {T : Type _} {K : Type _} {N : Std.Usize} (TestInst : table.Test K T)
+  (queue : fictionet_core.queue.Queue T N) (test : K) (left : Std.Usize) :
+  Result (fictionet_core.queue.Queue T N)
   := do
   if left > 0#usize
   then
-    let (o, output1) ← fictionet_core.queue.Queue.pop output
-    let output2 ←
+    let (o, queue1) ← fictionet_core.queue.Queue.pop queue
+    let queue2 ←
       match o with
-      | none => ok output1
+      | none => ok queue1
       | some item =>
         do
-        let b ← TestKQueuedInst.test test item
+        let b ← TestInst.test test item
         if b
-        then ok output1
+        then ok queue1
         else
-          let (_, output3) ← fictionet_core.queue.Queue.push output1 item
-          ok output3
+          let (_, queue3) ← fictionet_core.queue.Queue.push queue1 item
+          ok queue3
     let left1 ← left - 1#usize
-    table.drop_outputs_loop TestKQueuedInst output2 test left1
-  else ok output
+    table.drop_where_loop TestInst queue2 test left1
+  else ok queue
 partial_fixpoint
 
-/-- [fictionet_engine_dns::table::drop_outputs]:
+/-- [fictionet_engine_dns::table::drop_where]:
     Source: 'engines/dns/src/table.rs'
     Visibility: public -/
-def table.drop_outputs
-  {B : Type _} {K : Type _} {Q : Std.Usize} (TestKQueuedInst : table.Test K
-  (Queued B)) (output : fictionet_core.queue.Queue (Queued B) Q) (test : K) :
-  Result (fictionet_core.queue.Queue (Queued B) Q)
+def table.drop_where
+  {T : Type _} {K : Type _} {N : Std.Usize} (TestInst : table.Test K T)
+  (queue : fictionet_core.queue.Queue T N) (test : K) :
+  Result (fictionet_core.queue.Queue T N)
   := do
-  let left ← fictionet_core.queue.Queue.impl.len output
-  table.drop_outputs_loop TestKQueuedInst output test left
+  let left ← fictionet_core.queue.Queue.impl.len queue
+  table.drop_where_loop TestInst queue test left
 
 end fictionet_engine_dns

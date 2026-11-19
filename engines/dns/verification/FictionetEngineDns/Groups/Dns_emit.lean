@@ -3,12 +3,14 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetEngineDns.Groups.Input
-public import FictionetEngineDns.Groups.Origin
+public import FictionetEngineDns.Groups.Output
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.CLOCK_LIMIT
 public import FictionetEngineDns.Groups.names_Name_ROOT
-public import FictionetEngineDns.Groups.tick_Dns_advance_loop
+public import FictionetEngineDns.Groups.server_Dns_answer_row
 public import FictionetEngineDns.Groups.message_Octets
+public import FictionetEngineDns.Groups.table_keep_or_take
 public import FictionetEngineDns.Groups.retry_Dns_spend
 public import FictionetEngineDns.Groups.Dns_retained
 public import FictionetEngineDns.Groups.table_Between
@@ -97,6 +99,9 @@ def Dns.step
   | Input.Malformed route octets opt_present =>
     let self1 ←
       server.Dns.malformed messageOctetsInst self route octets opt_present
+    ok (none, self1)
+  | Input.Answer handle =>
+    let self1 ← server.Dns.answer self handle
     ok (none, self1)
 
 end fictionet_engine_dns

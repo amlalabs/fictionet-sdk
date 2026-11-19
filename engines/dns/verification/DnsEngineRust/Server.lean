@@ -153,27 +153,6 @@ theorem listening_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel
     · have hv : c.key.val ≠ key.val := fun v => e (UScalar.eq_of_val_eq v)
       simp [e, hv]
 
-/-- `connected`: UDP always, TCP on a live connection. -/
-theorem connected_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
-    (r : Route) :
-    server.Dns.connected st r = ok (DnsEngine.connected s (routeView r)) := by
-  cases r with
-  | Udp l rm => rfl
-  | Tcp key =>
-    simp only [server.Dns.connected, Dns.has_connection, routeView, DnsEngine.connected]
-    rw [any_spec table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection key
-      (fun row => decide (row.key = key)) (keyIs_test key) st.connections st.connection_count
-      h.connectionCount]
-    rw [h.connections, List.any_map]
-    congr 1
-    congr 1
-    funext c
-    simp only [Function.comp, connView]
-    by_cases e : c.key = key
-    · simp [e]
-    · have hv : c.key.val ≠ key.val := fun v => e (UScalar.eq_of_val_eq v)
-      simp [e, hv]
-
 /-- A whole header (12 octets) with QR clear, as the decoder reads it. -/
 theorem query_header_spec (bytes : Slice U8) :
     message.query_header bytes = ok (decide (12 ≤ (octetsView bytes).length ∧

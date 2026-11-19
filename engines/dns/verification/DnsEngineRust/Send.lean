@@ -22,7 +22,7 @@ def touchConn (key now : U64) (c : Connection) : Connection :=
 /-- The fields of an engine, as `touch`'s loop hands them back. -/
 def fieldsOf (st : Dns B L S A C Q P X) (cs : Array Connection C) :=
   (st.now, st.connection_count, st.opening_count, st.client_credits, st.draw, st.server_idle,
-    st.output, st.config, st.lookups, st.rtts, cs, st.opening)
+    st.output, st.asked, st.next_handle, st.config, st.lookups, st.rtts, cs, st.opening)
 
 theorem touch_loop_spec (key : U64) :
     ∀ (n : Nat) (st : Dns B L S A C Q P X) (k : Usize),
@@ -338,7 +338,8 @@ theorem send_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
     { agrees := h.agrees, capL := h.capL, capC := h.capC, capQ := h.capQ, capA := h.capA,
       capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait, replies := h.replies, now := h.now,
       zones := h.zones,
-      asked := h.asked, nextHandle := h.nextHandle, rttsOk := h.rttsOk, rtts := h.rtts,
+      asked := h.asked, askedOne := h.askedOne, askedHandles := h.askedHandles,
+      askedBelow := h.askedBelow, nextHandle := h.nextHandle, rttsOk := h.rttsOk, rtts := h.rtts,
       rttValues := h.rttValues, idle := h.idle,
       draws := by
         show s.draws.tail = []

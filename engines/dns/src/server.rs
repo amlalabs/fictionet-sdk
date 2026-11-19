@@ -1,11 +1,14 @@
 //! The server side (brief step 4): what the engine does with a message
-//! that arrives for one of its listeners. So far, a message the codec
-//! could not decode (`Transition.malformed`), and the size test for a
-//! decoded query (`serverSizeOk`).
+//! that arrives for one of its listeners, and the questions it holds for
+//! the application. So far: a message the codec could not decode
+//! (`Transition.malformed`), the decision for a decoded query
+//! (`server_action`), and the held questions' expiry (`expireAsked`),
+//! answers (`AnswerAll`) and the application's answer to one
+//! (`Transition.answer`).
 
 use crate::message::{self, Message, Octets};
 use crate::table::{self, Test};
-use crate::{Connection, Dns, Endpoint, Origin, Queued, Route};
+use crate::{Asked, Connection, Dns, Endpoint, Origin, Queued, REFUSED, Route, SERVFAIL};
 
 /// What a server does with a decoded query (`Dns::server_action`).
 #[allow(dead_code)]
@@ -170,6 +173,82 @@ impl<
                     Route::Tcp { .. } => ServerAction::Respond { rcode: 2 },
                 }
             }
+        }
+    }
+
+    /// `answerQuestion` then `touch`: the reply to a held question goes
+    /// back on its route, and the question leaves the table. With no zone
+    /// the plan is REFUSED with no data (`primaryAuthorityPlan` of no
+    /// zone, for the one question a held query has).
+    fn answer_row(&mut self, row: Asked<B>) {
+        let Asked { route, query, .. } = row;
+        self.enqueue(Queued::Respond {
+            route,
+            origin: Origin::Query {
+                octets: query,
+                rcode: REFUSED,
+            },
+        });
+        self.touch(route);
+    }
+
+    /// `Transition.answer` and `staleAnswer`: answer the held question
+    /// `handle` when it is live; otherwise change nothing. Its route is
+    /// connected: losing a connection drops the questions held on it
+    /// (`AskedConnected`). Handles are never reused (`nextHandle`), so at
+    /// most one row has `handle`, and taking it out is the spec's filter.
+    pub(crate) fn answer(&mut self, handle: u64) {
+        let live = table::LiveHandle {
+            handle,
+            now: self.now,
+        };
+        match table::take_where(&mut self.asked, &live) {
+            Some(row) => self.answer_row(row),
+            None => {}
+        }
+    }
+
+    /// `AnswerAll`: every held question is answered, oldest first. A tick
+    /// calls it after `expireAsked`, so each one is live, and each is on a
+    /// connected route (`AskedConnected`).
+    pub(crate) fn answer_all(&mut self) {
+        let mut left = self.asked.len();
+        while left > 0 {
+            match self.asked.pop() {
+                Some(row) => self.answer_row(row),
+                None => {}
+            }
+            left -= 1;
+        }
+    }
+
+    /// `expireAsked`: the held questions past their deadline leave the
+    /// table, in order; each still on a connected route gets SERVFAIL. The
+    /// others keep their order.
+    pub(crate) fn expire_asked(&mut self) {
+        let mut left = self.asked.len();
+        while left > 0 {
+            match self.asked.pop() {
+                Some(row) => self.expire_row(row),
+                None => {}
+            }
+            left -= 1;
+        }
+    }
+
+    /// One row of `expire_asked`.
+    fn expire_row(&mut self, row: Asked<B>) {
+        if self.now < row.deadline {
+            let _ = self.asked.push(row);
+        } else if self.connected(&row.route) {
+            let Asked { route, query, .. } = row;
+            self.enqueue(Queued::Respond {
+                route,
+                origin: Origin::Query {
+                    octets: query,
+                    rcode: SERVFAIL,
+                },
+            });
         }
     }
 

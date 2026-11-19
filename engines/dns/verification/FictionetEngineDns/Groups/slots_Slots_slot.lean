@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Route
 public import FictionetEngineDns.Groups.Failure
-public import FictionetEngineDns.Groups.Origin
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.Dns_enqueue
@@ -12,7 +12,7 @@ public import FictionetEngineDns.Groups.tick_open_choice_loop
 public import FictionetEngineDns.Groups.lookup_rotate_loop
 public import FictionetEngineDns.Groups.tick_Dns_start_open
 public import FictionetEngineDns.Groups.table_ClientTo
-public import FictionetEngineDns.Groups.table_drop_outputs_loop
+public import FictionetEngineDns.Groups.table_drop_where_loop
 public import FictionetEngineDns.Groups.table_QueryFor
 public import FictionetEngineDns.Groups.slots_shift_up_loop
 @[expose] public section
@@ -63,7 +63,7 @@ def tick.Dns.finish
     let credits ← i1 + 1#u64
     let i2 ← lift (UScalar.cast .U16 slot)
     let q ←
-      table.drop_outputs
+      table.drop_where
         (table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued B)
         self.output i2
     let s ←

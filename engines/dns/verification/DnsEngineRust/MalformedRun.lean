@@ -168,6 +168,9 @@ theorem malformed_run : ∃ (st0 st1 st2 : WEngine) (r : Route) (o : Origin (Sli
           simp only [emitView, respondView, formErrOut, DnsEngine.malformedOutput,
             DnsEngine.Output.respond.injEq] at ho2
           rw [hroute]; exact ho2.1
+        | Query b rc =>
+          simp [emitView, respondView, formErrOut, DnsEngine.malformedOutput,
+            DnsEngine.serverOutput] at ho2
       exact ⟨st0, st1, st2, rr, oo, hnew, badOctets_view, run1, h1, run2, hr, ho2, h2⟩
     | Query r id q opt => simp [emitView, formErrOut, DnsEngine.malformedOutput] at ho2
     | Connect l r => simp [emitView, formErrOut, DnsEngine.malformedOutput] at ho2

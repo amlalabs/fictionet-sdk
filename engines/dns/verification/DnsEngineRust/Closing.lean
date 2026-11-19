@@ -9,10 +9,10 @@ engine from the translated `Dns::new` and `Dns::step` (`rustEngine`) and
 proves both fields for the inputs the Rust has, under the owner's decision
 1: machine limits as an explicit hypothesis on the run.
 
-* `Covered`: the twelve spec inputs with a Rust input (`lookup`,
+* `Covered`: the thirteen spec inputs with a Rust input (`lookup`,
   `partialRead`, `established`, `closed`, `connectFailed`,
   `abortConnection`, `serverIdlePolicy`, `entropy`, `drain`, `tick`,
-  `reduceUdp`, `malformed`). `message`, `answer` and `replaceZones` are
+  `reduceUdp`, `malformed`, `answer`). `message` and `replaceZones` are
   not covered yet. The result is partial until `Covered` is removed.
 * `InputFits`: the machine limits. Handles, keys, deadlines and times
   below 2^64; at most `S` servers; addresses of 4 or 16 octets; a tick
@@ -359,22 +359,22 @@ theorem failView_encode {f : DnsEngine.DecodeFailure} (h : DnsEngine.Interface.M
 
 /-! ## Inputs -/
 
-/-- The spec inputs with a Rust input. `message`, `answer` and
-`replaceZones` have none yet (brief steps 4 and 5); the closing theorems
-are partial until this predicate is removed. -/
+/-- The spec inputs with a Rust input. `message` and `replaceZones` have
+none yet (brief steps 4 and 5); the closing theorems are partial until
+this predicate is removed. -/
 def Covered : DnsEngine.Input → Prop
   | .lookup _ | .partialRead _ | .established _ | .closed _ | .connectFailed _ _
   | .abortConnection _ | .serverIdlePolicy _ | .entropy _ _ | .drain | .tick _ | .reduceUdp _ _
-  | .malformed _ _ => True
-  | .message _ _ _ | .answer _ | .replaceZones _ => False
+  | .malformed _ _ | .answer _ => True
+  | .message _ _ _ | .replaceZones _ => False
 
 /-- The machine limits on a covered input at state `s` (owner decision 1):
 numbers below 2^64, at most `S` servers, IPv4 or IPv6 addresses, a tick
 that keeps the clock below `clockLimit` (2^62 ms), and a malformed message
 of at most 65,535 octets (`MalformedBelow`, which `InputBelow` also
-supplies). Any lookup name fits (`normName`). The three inputs without
-Rust state their limits when their Rust input lands; `Covered` excludes
-them until then. -/
+supplies). Any lookup name fits (`normName`). The two inputs without Rust
+state their limits when their Rust input lands; `Covered` excludes them
+until then. -/
 def InputFits (S : Nat) (s : DnsEngine.State) : DnsEngine.Input → Prop
   | .lookup l => LookupFits S l
   | .partialRead k => k < 2^64
@@ -388,7 +388,8 @@ def InputFits (S : Nat) (s : DnsEngine.State) : DnsEngine.Input → Prop
   | .tick elapsed => s.now + elapsed < clockLimit
   | .reduceUdp handle _ => handle < 2^64
   | .malformed r f => RouteFits r ∧ DnsEngine.Interface.MalformedBelow f
-  | .message _ _ _ | .answer _ | .replaceZones _ => True
+  | .answer handle => handle < 2^64
+  | .message _ _ _ | .replaceZones _ => True
 
 /-- The Rust input for a covered spec input. A received message's octets
 are held as a slice (`sliceOctets`). -/
@@ -405,8 +406,8 @@ noncomputable def encode (S : Usize) : (i : DnsEngine.Input) → Covered i → I
   | .tick elapsed, _ => .Tick (natU64 elapsed)
   | .reduceUdp handle size, _ => .ReduceUdp (natU64 handle) (natU16 size.val)
   | .malformed r f, _ => .Malformed (encodeRoute r) (failureOctets f) f.optPresent
+  | .answer handle, _ => .Answer (natU64 handle)
   | .message _ _ _, h => h.elim
-  | .answer _, h => h.elim
   | .replaceZones _, h => h.elim
 
 /-- The input as the engine receives it: a lookup's name normalized. -/
@@ -451,8 +452,8 @@ theorem encode_view {S : Usize} {s : DnsEngine.State} :
   | .reduceUdp handle size, _, h => by simp only [encode, inputView, normInput, natU64_val_of_lt h, fin16_natU16]
   | .malformed r f, _, h => by
     simp only [encode, inputView, normInput, routeView_encode h.1, failView_encode h.2]
+  | .answer handle, _, h => by simp only [encode, inputView, normInput, natU64_val_of_lt h]
   | .message _ _ _, hc, _ => hc.elim
-  | .answer _, hc, _ => hc.elim
   | .replaceZones _, hc, _ => hc.elim
 
 /-- A slice hands its octets over, so every encoded input meets `OctetsOk`. -/
@@ -461,8 +462,8 @@ theorem encode_octetsOk {S : Usize} : ∀ (i : DnsEngine.Input) (hc : Covered i)
   | .malformed _ _, _ => ⟨_, rfl⟩
   | .lookup _, _ | .partialRead _, _ | .established _, _ | .closed _, _ | .connectFailed _ _, _
   | .abortConnection _, _ | .serverIdlePolicy _, _ | .entropy _ _, _ | .drain, _ | .tick _, _
-  | .reduceUdp _ _, _ => trivial
-  | .message _ _ _, hc | .answer _, hc | .replaceZones _, hc => hc.elim
+  | .reduceUdp _ _, _ | .answer _, _ => trivial
+  | .message _ _ _, hc | .replaceZones _, hc => hc.elim
 
 theorem clockFits_of_inputFits {S : Nat} {s : DnsEngine.State} :
     ∀ {i : DnsEngine.Input}, InputFits S s i → ClockFits s i

@@ -252,7 +252,7 @@ theorem send_run : ∃ (st0 st1 st2 st3 st4 : WEngine) (d : Nat) (r : Route) (id
     | Failed h w =>
       simp [emitView, DnsEngine.Satisfiable.queryOut] at ho4
     | Respond rr oo =>
-      cases oo; simp [emitView, DnsEngine.Satisfiable.queryOut, respondView, DnsEngine.malformedOutput] at ho4
+      cases oo <;> simp [DnsEngine.serverOutput, emitView, DnsEngine.Satisfiable.queryOut, respondView, DnsEngine.malformedOutput] at ho4
 
 /-- The server's reply of the spec trace (`replyMsg`), held in a Rust
 message with the engine's table size (`replyMsg_fits`), received on the
@@ -388,7 +388,7 @@ theorem idle_run : ∃ (st0 st1 st2 st3 st4 : WEngine) (k : U64),
     | Query r id q opt => simp [emitView] at ho4
     | Connect l r => simp [emitView] at ho4
     | Failed h w => simp [emitView] at ho4
-    | Respond rr oo => cases oo; simp [emitView, respondView, DnsEngine.malformedOutput] at ho4
+    | Respond rr oo => cases oo <;> simp [DnsEngine.serverOutput, emitView, respondView, DnsEngine.malformedOutput] at ho4
 
 
 /-! ## A send from a state with an RTT row of 3000 ms
@@ -464,6 +464,7 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st again ∧ Reach again �
     st.draw = some (4660#u16, 50001#u16) ∧ live st.rtts = [rttRow] ∧
     again.rtts = [rttView rttRow] := by
   obtain ⟨q0, -, h0⟩ := QueueProofs.new_spec (Queued (Slice U8)) 257#usize
+  obtain ⟨qa0, -, ha0⟩ := QueueProofs.new_spec (Asked (Slice U8)) 257#usize
   obtain ⟨rt0, -, hok0, hc0, hl0⟩ := new_spec (N := 1024#usize) Rtt.Insts.CoreMarkerCopy Rtt.ZERO
     (by simp)
   have hlt : rt0.count.val < (1024#usize).val := by rw [hc0]; simp
@@ -474,7 +475,8 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st again ∧ Reach again �
   have hrtt : again.rtts = [rttView rttRow] := by
     simp only [rttView, rttRow, clientEp_view, upstreamEp_view]
     rfl
-  refine ⟨⟨3000#u64, 0#usize, 0#usize, 257#u64, some (4660#u16, 50001#u16), none, q0, config,
+  refine ⟨⟨3000#u64, 0#usize, 0#usize, 257#u64, some (4660#u16, 50001#u16), none, q0, qa0, 0#u64,
+    config,
     lookupSlots, rt, Array.repeat 257#usize Connection.ZERO, Array.repeat 257#usize Open.ZERO⟩, ?_,
     reach_again, rfl, rfl, rfl, rfl, hlive, hrtt⟩
   have hcfg : creditConfig.maxRetained = 257 ∧ creditConfig.workLimit = 128 ∧
@@ -492,7 +494,10 @@ theorem witness : ∃ st : WEngine, Rel creditConfig st again ∧ Reach again �
       replies := Or.inl (by simp [config])
       now := rfl
       zones := rfl
-      asked := rfl
+      asked := ⟨[], ha0, rfl⟩
+      askedOne := by intro a ha; rw [show again.asked = [] from rfl] at ha; cases ha
+      askedHandles := by rw [show again.asked = [] from rfl]; simp
+      askedBelow := by intro a ha; rw [show again.asked = [] from rfl] at ha; cases ha
       nextHandle := rfl
       rttsOk := hok
       rtts := by rw [hlive]; exact hrtt
@@ -602,7 +607,7 @@ theorem witness_steps : ∃ (st st1 st2 : WEngine) (d : Nat) (r : Route) (id : U
     | Connect l r => simp [emitView, againOut] at ho2
     | Close k => simp [emitView, againOut] at ho2
     | Failed h w => simp [emitView, againOut] at ho2
-    | Respond rr oo => cases oo; simp [emitView, againOut, respondView, DnsEngine.malformedOutput] at ho2
+    | Respond rr oo => cases oo <;> simp [DnsEngine.serverOutput, emitView, againOut, respondView, DnsEngine.malformedOutput] at ho2
 
 end DnsEngineRust.Witness
 

@@ -131,7 +131,8 @@ theorem start_open_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Re
   have h1 : Rel cfg st1 s1 :=
     { agrees := h.agrees, capL := h.capL, capC := h.capC, capQ := h.capQ, capA := h.capA,
       capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait, replies := h.replies, now := h.now,
-      zones := h.zones, asked := h.asked, nextHandle := h.nextHandle, rttsOk := h.rttsOk,
+      zones := h.zones, asked := h.asked, askedOne := h.askedOne, askedHandles := h.askedHandles,
+      askedBelow := h.askedBelow, nextHandle := h.nextHandle, rttsOk := h.rttsOk,
       rtts := h.rtts, rttValues := h.rttValues, idle := h.idle, draws := h.draws,
       lookupsOk := ⟨hlo.count, hlo.nodup, hlo.bound⟩
       lookups := by
@@ -232,7 +233,7 @@ theorem start_open_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Re
   · simp only [st1] at runq
     simp [tick.Dns.start_open, hoc', hdl, update_ok _ _ _ hoc, hoadd, index_ok _ _ hslotL, hpe,
       hr', Array.index_mut_usize, hc', runq, o, p2]
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · rw [hstart]; exact hq
   · rw [hstart]; rfl
   · rw [hstart]

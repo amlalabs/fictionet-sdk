@@ -10,9 +10,9 @@ stable slots), the RTT cache, the entropy draw, the connections, the
 pending opens, the idle override and the output queue are read from `st`;
 the queue through core's `QueueProofs.Holds`, with each queued query's
 question read from the lookup in its slot, and each queued response read
-through its octets (`respondView`). The server side (zones, held
-questions and their handle counter) and a lookup's alias chain have no
-Rust state yet: those fields are the spec's empty values. -/
+through its octets (`respondView`); the held questions and their handle
+counter from the held-question table. The engine holds no zone and a
+lookup no alias chain yet: those fields are the spec's empty values. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
@@ -55,10 +55,21 @@ noncomputable def failView (b : B) (opt : Bool) : DnsEngine.DecodeFailure :=
     optPresent := opt
     knownOpt := Dns.Interface.recoveredOpt DnsEngine.Interface.receiverProfile (bytesOf b) }
 
+/-- The decoded message behind a handle: what the receiver's decoder makes
+of its octets. Where they do not decode it is an empty message; no held
+row has such octets (`keepQuestion` holds a decoded query). -/
+noncomputable def msgOf (b : B) : Dns.Message :=
+  match Dns.decodeWith DnsEngine.Interface.receiverProfile (bytesOf b) with
+  | .ok m => m
+  | .error _ => ⟨Dns.decodeHeader [], [], [], [], []⟩
+
 /-- A response to send on `r`: FORMERR to a malformed message
-(`malformedOutput`), its header the octets' own. -/
+(`malformedOutput`), its header the octets' own; or the reply to a decoded
+query with an RCODE and no data (`serverOutput` with that plan and no
+zone). -/
 noncomputable def respondView (cfg : DnsEngine.Config) (r : DnsEngine.Route) : Origin B → DnsEngine.Output
   | .Malformed b opt => DnsEngine.malformedOutput cfg r (failView b opt) (Dns.decodeHeader (bytesOf b))
+  | .Query b rcode => DnsEngine.serverOutput cfg r (msgOf b) ⟨false, rcode.val, [], []⟩ []
 
 def routeView : Route → DnsEngine.Route
   | .Udp l r => .udp (epView l) (epView r)
@@ -67,6 +78,13 @@ def routeView : Route → DnsEngine.Route
 def connView (c : Connection) : DnsEngine.Connection :=
   { key := c.key.val, localEndpoint := epView c.local, remote := epView c.remote,
     client := c.client, activity := c.activity.val }
+
+/-- A held question: its handle, reply route, decoded query and deadline.
+The engine holds no zone (no Rust input installs one before brief step
+5), so the row's zone snapshot is the empty list `keepQuestion` takes
+from a state with no zone. -/
+noncomputable def askedView (a : Asked B) : DnsEngine.Asked :=
+  ⟨a.handle.val, routeView a.route, msgOf a.query, [], a.deadline.val⟩
 
 def openView (o : Open) : Dns.Endpoint × Dns.Endpoint × Nat :=
   (epView o.local, epView o.remote, o.deadline.val)
@@ -243,9 +261,17 @@ structure Rel (cfg : DnsEngine.Config) (st : Dns B L S A C Q P X) (s : DnsEngine
   checks it): the host has one, or nothing listens. -/
   replies : 0 < st.config.unicast_count.val ∨ st.config.listener_count.val = 0
   now : s.now = st.now.val
+  /-- No Rust input installs a zone before brief step 5 (`replaceZones`). -/
   zones : s.zones = []
-  asked : s.asked = []
-  nextHandle : s.nextHandle = 0
+  /-- The held questions are the table's rows, oldest first. -/
+  asked : ∃ ys, QueueProofs.Holds st.asked ys ∧ s.asked = ys.map askedView
+  /-- Each held query has one question: `keepQuestion` holds only a query
+  with no `immediateError`. -/
+  askedOne : ∀ a ∈ s.asked, a.query.question.length = 1
+  /-- Held questions have distinct handles, each below `nextHandle`. -/
+  askedHandles : (s.asked.map (·.handle)).Nodup
+  askedBelow : ∀ a ∈ s.asked, a.handle < s.nextHandle
+  nextHandle : s.nextHandle = st.next_handle.val
   rttsOk : SlotsOk st.rtts
   rtts : s.rtts = (live st.rtts).map rttView
   /-- Every remembered RTT is below the clock limit, so the retry delay
@@ -285,6 +311,7 @@ noncomputable def inputView : Input B S → DnsEngine.Input
   | .Tick elapsed => .tick elapsed.val
   | .ReduceUdp handle size => .reduceUdp handle.val (fin16 size)
   | .Malformed r b opt => .malformed (routeView r) (failView b opt)
+  | .Answer handle => .answer handle.val
 
 /-- The bound inside an `attemptsBound`: every transmission row a live
 lookup holds is in its table. -/
@@ -331,15 +358,23 @@ theorem outView_congr {cfg : DnsEngine.Config} {sl : slots.Slots (Pending S A) L
 /-- The retained credit the engine counts is the spec's `retainedCredits`. -/
 theorem retained_eq {cfg : DnsEngine.Config} {st : Dns B L S A C Q P X} {s : DnsEngine.State}
     (h : Rel cfg st s) (xs : List (Queued B)) (hx : QueueProofs.Holds st.output xs) :
-    DnsEngine.retainedCredits s =
-      xs.length + st.connection_count.val + st.opening_count.val + st.client_credits.val := by
+    DnsEngine.retainedCredits s = xs.length + s.asked.length + st.connection_count.val +
+      st.opening_count.val + st.client_credits.val := by
   obtain ⟨ys, hy, hs, _⟩ := h.output
   have := QueueProofs.holds_unique st.output xs ys hx hy
   subst this
   unfold DnsEngine.retainedCredits
-  rw [hs, h.asked, h.connections, h.opening, h.credits]
-  simp only [List.length_map, List.length_nil, take_length_le _ _ h.connectionCount,
+  rw [hs, h.connections, h.opening, h.credits]
+  simp only [List.length_map, take_length_le _ _ h.connectionCount,
     take_length_le _ _ h.openingCount]
-  omega
+
+/-- The held questions are as many as the table's rows. -/
+theorem Rel.asked_length {cfg : DnsEngine.Config} {st : Dns B L S A C Q P X} {s : DnsEngine.State}
+    (h : Rel cfg st s) (ys : List (Asked B)) (hy : QueueProofs.Holds st.asked ys) :
+    s.asked.length = ys.length := by
+  obtain ⟨zs, hz, hs⟩ := h.asked
+  have := QueueProofs.holds_unique st.asked ys zs hy hz
+  subst this
+  rw [hs, List.length_map]
 
 end DnsEngineRust
