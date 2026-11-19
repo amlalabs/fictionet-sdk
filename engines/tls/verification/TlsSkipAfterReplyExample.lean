@@ -251,7 +251,8 @@ theorem skipStep :
   exact Step.receive eRefused _ _ earlyDataRecord _ failed closed eRefused_reads
     (decodeRecord_complete _ earlyDataRecord_short)
     (ReceiveRecord.skip eRefused earlyDataRecord earlyDataRecord_skippable earlyDataRecord_short
-      (Or.inr earlyDataRecord_trial) earlyDataRecord_fits)
+      (Or.inr ⟨by rw [eRefusedIs.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, eAnswered_keys.2]; simp, earlyDataRecord_trial⟩)
+      earlyDataRecord_fits)
 
 /-- Every step of the server after its refusing EncryptedExtensions on the
 early record is the skip: no alert, no delivery, the state only counts the

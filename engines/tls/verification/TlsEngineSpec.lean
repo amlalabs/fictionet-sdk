@@ -2478,7 +2478,10 @@ application records are skipped; after a ServerHello trial decryption under
 the handshake key separates rejected early records from the client's
 handshake flight. Both rules are named by the server's reply, so a server
 that has not replied reads no record (`ReadsRecords`). The budget bounds
-work even when the rejected PSK is unknown. RFC 8446 section 4.2.10. -/
+work even when the rejected PSK is unknown. The trial needs a nonce (section
+5.3): a handshake read key whose sequence numbers are spent has no trial,
+and its record ends the connection (`ReceiveRecord.exhausted`). RFC 8446
+sections 4.2.10 and 5.3. -/
 def Skippable (cfg : Config) (c : State) (r : TLSPlaintext) : Prop :=
   cfg.side = .server ∧ c.earlyOffered = true ∧ c.earlyAccepted = false ∧
   c.clientFinished = false ∧ c.earlySkipEnded = false ∧ r.ctype = 23 ∧
@@ -2523,14 +2526,14 @@ inductive ReceiveRecord (w : Codec) (k : Crypto) (cfg : Config) :
       Abort w k cfg c a d effects → ReceiveRecord w k cfg c r d effects
   | skip (c : State) (r : TLSPlaintext) :
       Skippable cfg c r → r.fragment.length ≤ 16640 →
-      (c.serverHello = none ∨ ∀ info, k.suite c.suite = some info →
+      (c.serverHello = none ∨ c.read.sequence < 2 ^ 64 ∧ ∀ info, k.suite c.suite = some info →
         k.aeadOpen c.suite (keyBytes w k c c.read info) (nonce w k c c.read info)
           (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none) →
       c.earlySkipped + r.fragment.length ≤ cfg.earlySkipLimit →
       ReceiveRecord w k cfg c r { c with earlySkipped := c.earlySkipped + r.fragment.length } []
   | skipExceeded (c d : State) (r : TLSPlaintext) (effects : List Effect) :
       Skippable cfg c r → r.fragment.length ≤ 16640 →
-      (c.serverHello = none ∨ ∀ info, k.suite c.suite = some info →
+      (c.serverHello = none ∨ c.read.sequence < 2 ^ 64 ∧ ∀ info, k.suite c.suite = some info →
         k.aeadOpen c.suite (keyBytes w k c c.read info) (nonce w k c c.read info)
           (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none) →
       cfg.earlySkipLimit < c.earlySkipped + r.fragment.length →

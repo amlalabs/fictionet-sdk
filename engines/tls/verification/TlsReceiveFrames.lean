@@ -212,7 +212,7 @@ def ReadOutcome (w : Codec) (k : Crypto) (cfg : Config) (c : State) (r : TLSPlai
     DeliverL w k cfg (bumpRead cfg { c with earlySkipEnded := true }) kind content d effects obs ∧
     deprotected = true ∧ outcome = .deliver kind content) ∨
   (Skippable cfg c r ∧ r.fragment.length ≤ 16640 ∧
-    (c.serverHello = none ∨ ∀ info, k.suite c.suite = some info →
+    (c.serverHello = none ∨ c.read.sequence < 2 ^ 64 ∧ ∀ info, k.suite c.suite = some info →
       k.aeadOpen c.suite (keyBytes w k c c.read info) (nonce w k c c.read info)
         (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none) ∧
     c.earlySkipped + r.fragment.length ≤ cfg.earlySkipLimit ∧

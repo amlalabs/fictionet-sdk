@@ -335,7 +335,7 @@ theorem ReceiveRecord.exists (w : Codec) (k : Crypto) (cfg : Config) (framing : 
   have fresh : (readTraffic cfg c).sequence < 2 ^ 64 := by omega
   -- Skipping within or past the budget, once the record is known to be skippable.
   have skipOrFail : Skippable cfg c r → r.fragment.length ≤ 16640 →
-      (c.serverHello = none ∨ ∀ info, k.suite c.suite = some info →
+      (c.serverHello = none ∨ c.read.sequence < 2 ^ 64 ∧ ∀ info, k.suite c.suite = some info →
         k.aeadOpen c.suite (keyBytes w k c c.read info) (nonce w k c c.read info)
           (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none) →
       ∃ d effects, ReceiveRecord w k cfg c r d effects := by
@@ -400,7 +400,8 @@ theorem ReceiveRecord.exists (w : Codec) (k : Crypto) (cfg : Config) (framing : 
   | none =>
     by_cases skippable : Skippable cfg c r
     · have declined : c.earlyAccepted = false := skippable.2.2.1
-      refine skipOrFail skippable short (Or.inr ?_)
+      refine skipOrFail skippable short
+        (Or.inr ⟨by rw [← readTraffic_of_not_accepted cfg c declined]; exact fresh, ?_⟩)
       intro other found
       rw [suite] at found
       cases found
