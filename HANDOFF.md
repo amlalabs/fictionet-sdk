@@ -204,6 +204,47 @@ rustdoc passed. This packing change exposed no new wire-spec ambiguity.
 The canonical decoder's rejection of nonzero unused bits is the option
 allowed by RFC 4648 §3.5.
 
+### x86 bitwise OR for decoder packing
+
+The two ORs in the paired decoder use the sixteen-lane entry point.
+The x86 body uses Intel's POR semantics via `_mm_or_si128`. The Aeneas
+translation and baseline Arm use the same plain byte-loop definition as
+before. [The trust ledger](simd/TRUSTED.md) records the new substitution.
+The Ryzen v3 and native tests covered all 65,536 pairs in each lane and
+one million random whole-vector pairs.
+
+| Lean theorem | Statement |
+| --- | --- |
+| `SimdSpec.or_16_spec` | The translated operation returns the bitwise OR in every corresponding lane. |
+| `SimdSpec.Published.por_or` | Taking the byte lanes of the documented 128-bit POR result agrees with computing the OR in each lane. |
+
+The existing block, buffer and round-trip theorem statements are
+unchanged. Those three theorems and the new SIMD theorems depend only on
+`propext`, `Classical.choice` and `Quot.sound`. This change has no wire
+or RFC effect. The SIMD, JSON and codec meaning `lake build --wfail` runs
+passed 3,667, 4,098 and 4,334 jobs. The forced Aeneas check, baseline and
+release Rust checks, model tests, strict SIMD and JSON Clippy, formatting
+and rustdoc passed.
+
+Ryzen 9 9900X, x86-64-v3, CPU 23, Rust 1.95.0. Values are medians of
+ten interleaved Divan medians in ns. The external codec column comes
+from the same executable as the new path.
+
+| Raw bytes | Previous SDK decode | SDK decode with POR | `base64` crate decode |
+| ---: | ---: | ---: | ---: |
+| 32 | 10.57 | 10.76 | 16.79 |
+| 70 | 19.38 | 17.10 | 27.51 |
+| 82 | 21.57 | 19.37 | 29.39 |
+| 1,024 | 222.6 | 189.5 | 260.3 |
+
+Instructions per 1,024-byte decode fell from 5,446 to 5,106. The
+generated packing sequence uses `VPOR` twice and still needs
+byte shuffles and extraction for the twelve-byte store. The wide
+AND body and masks before shifts increased instruction counts.
+The integrated decoder remains above the 137 ns isolated target.
+Raw runs, disassembly and proof logs are in
+`../simd-layer-scratch/lane-op-codegen/`.
+
 ## JSON baseline profile
 
 The probe used 100 node slots at both sizes and sampled user-space cycles

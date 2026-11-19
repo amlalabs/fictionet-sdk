@@ -5,7 +5,7 @@ use crate::Bytes;
 
 #[cfg(all(not(fictionet_model), target_arch = "x86_64", target_feature = "sse2"))]
 use core::arch::x86_64::{
-    __m128i, _mm_cvtsi64_si128, _mm_cvtsi128_si64, _mm_movemask_epi8, _mm_set_epi64x,
+    __m128i, _mm_cvtsi64_si128, _mm_cvtsi128_si64, _mm_movemask_epi8, _mm_or_si128, _mm_set_epi64x,
     _mm_sll_epi32, _mm_srl_epi32, _mm_unpackhi_epi64,
 };
 
@@ -43,6 +43,11 @@ target_instructions! {
     fn mask(value: Bytes<16>) -> u64
     => ["sse2", mask_matches_plain] {
         u64::from(_mm_movemask_epi8(to_register(value)).cast_unsigned())
+    }
+
+    fn or(left: Bytes<16>, right: Bytes<16>) -> Bytes<16>
+    => ["sse2", or_matches_plain] {
+        from_register(_mm_or_si128(to_register(left), to_register(right)))
     }
 
     fn shl32<const K: u32>(value: Bytes<16>) -> Bytes<16>

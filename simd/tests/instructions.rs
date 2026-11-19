@@ -1,6 +1,6 @@
 //! The selected instruction bodies agree with their scalar definitions.
 
-use fictionet_simd::{Bytes, mask, plain, shl32_16, shr32_16, shuffle};
+use fictionet_simd::{Bytes, mask, or_16, plain, shl32_16, shr32_16, shuffle};
 use std::hint::black_box;
 
 const RANDOM_VECTORS: usize = 1_000_000;
@@ -78,6 +78,32 @@ fn mask_matches_plain() {
     }
     for _ in 0..RANDOM_VECTORS {
         check_mask(random.vector());
+    }
+}
+
+fn check_or(left: Bytes<16>, right: Bytes<16>) {
+    assert_eq!(
+        or_16(black_box(left), black_box(right)).0,
+        plain::or(left, right).0
+    );
+}
+
+#[test]
+fn or_matches_plain() {
+    let mut random = SplitMix64(5);
+    for lane in 0..16 {
+        for first in u8::MIN..=u8::MAX {
+            for second in u8::MIN..=u8::MAX {
+                let mut left = random.vector();
+                let mut right = random.vector();
+                left.0[lane] = first;
+                right.0[lane] = second;
+                check_or(left, right);
+            }
+        }
+    }
+    for _ in 0..RANDOM_VECTORS {
+        check_or(random.vector(), random.vector());
     }
 }
 

@@ -39,6 +39,20 @@ Copy the high bit of source byte `i` to destination bit `i`, leaving bits
 def pmovmskb (bytes : Lanes 16) : BitVec 32 :=
   BitVec.ofNat 32 (copyHighBits bytes 16)
 
+/-- Intel SDM Vol. 2B pp. 4-398–4-401, POR, 128-bit operation.
+Each destination bit is the logical OR of the two source bits. -/
+def por (left right : BitVec 128) : BitVec 128 :=
+  left ||| right
+
+/-- Lane zero occupies the least significant eight bits. -/
+def registerLanes (value : BitVec 128) : Lanes 16 :=
+  Vector.ofFn fun i => value.extractLsb' (8 * i.val) 8
+
+theorem por_or (left right : BitVec 128) :
+    registerLanes (por left right) = Lanes.or (registerLanes left) (registerLanes right) := by
+  ext i hi
+  simp [registerLanes, por, Lanes.or, BitVec.extractLsb'_or]
+
 /-- Intel SDM Vol. 2B pp. 4-436–4-443, PSLLD, 128-bit operation.
 The low 64 bits of the count operand select a logical left shift in each
 dword. Counts above 31 clear the destination. -/
