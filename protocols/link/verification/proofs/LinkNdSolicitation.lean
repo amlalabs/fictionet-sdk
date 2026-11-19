@@ -1,4 +1,6 @@
 import Records.Parts
+import CodecMeaning.Fields
+import CodecMeaning.RecordRead
 import FictionetProtoLink
 
 open Aeneas Aeneas.Std Result
@@ -205,6 +207,95 @@ theorem solicitation_reads (s : layout.Record ndp.fixed.Solicitation error.Flaw 
   have h := record_reads Wires fields value Refusals.flaw nothing shape s hs
   rw [show recordReads value Refusals.flaw fields nothing = wireReads from funext reads_eq] at h
   exact h
+
+local notation "Empty" =>
+  ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutLayoutASolicitationFlawRecordSolicitationFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2PutUintBe4Flaw.EMPTY
+
+theorem solicitation_opens :
+    ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairIntU32BeTupleFlawSeenPartsPairU8PairU8PairU16PairU32Tuple.OPENS =
+      ok 0#u64 := by
+  simp [ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairIntU32BeTupleFlawSeenPartsPairU8PairU8PairU16PairU32Tuple.OPENS,
+    lift, zero_shl_u32]
+
+theorem solicitation_read_sound : ReadSound (Layout).read wireReads := by
+  apply Gives.sound
+  intro bytes
+  show Gives
+    (ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutLayoutASolicitationFlawRecordSolicitationFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2PutUintBe4Flaw.read bytes) _
+  unfold ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutLayoutASolicitationFlawRecordSolicitationFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2PutUintBe4Flaw.read
+  rw [solicitation_opens, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of Wires
+    Empty
+    ((Empty).kind, ((Empty).code, ((Empty).checksum, ((Empty).reserved, ())))) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (u8_size (Empty).kind).1
+      (wires_pair_size _ _ _ _ _ _ (u8_size (Empty).code).1
+        (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+          (wires_pair_size _ _ _ _ _ _ (int32_size _ _) wires_unit_size))))
+  rw [show ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutLayoutASolicitationFlawRecordSolicitationFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe2PutUintBe4Flaw.size
+      Empty =
+      layout.record_size Wires Empty from rfl,
+    hsz, bind_ok]
+  split
+  · exact gives_none _
+  refine gives_bind
+    (pair_read_gives _ _ u8_read_sound (fun _ _ => rfl) bytes 0#usize _ fun n1 =>
+      pair_read_gives _ _ u8_read_sound (fun _ _ => rfl) bytes n1 _ fun n2 =>
+      pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes n2 _ fun n3 =>
+      pair_read_gives _ _ u32_be_read_sound (fun _ _ => rfl) bytes n3 _ fun n4 =>
+        tuple_read_gives bytes n4)
+    (gives_none _) ?_
+  rintro ⟨⟨v0, v1, v2, v3, ⟨⟩⟩, e⟩
+    ⟨n0, a0, h0, e0, n1, a1, h1, e1,
+      n2, a2, h2, e2, n3, a3, h3, e3, he⟩
+  simp only at he h0 h1 h2 h3
+  change Gives
+    (Std.bind (ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairIntU32BeTupleFlawSeenPartsPairU8PairU8PairU16PairU32Tuple.from_values
+      (v0, (v1, (v2, (v3, ()))))) fun _ => _) _
+  rw [show ndp.fixed.Solicitation.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU16BePairIntU32BeTupleFlawSeenPartsPairU8PairU8PairU16PairU32Tuple.from_values
+      (v0, (v1, (v2, (v3, ())))) =
+    ok ({ kind := v0, code := v1, checksum := v2, reserved := v3 } : ndp.fixed.Solicitation) from rfl, bind_ok]
+  refine ⟨some (({ kind := v0, code := v1, checksum := v2, reserved := v3 } : ndp.fixed.Solicitation), e), rfl, ?_⟩
+  rintro w hw
+  simp only [Option.some.injEq] at hw
+  subst hw
+  rw [← reads_eq]
+  have p0 : a0.val = n0.val + (0) := by simp at e0; omega
+  have p1 : a1.val = n0.val + (n1.val + (0)) := by omega
+  have p2 : a2.val = n0.val + (n1.val + (n2.val + (0))) := by omega
+  have total :
+      e.val = n0.val + (n1.val + (n2.val + (n3.val + (0)))) := by subst he; omega
+  rw [p0] at h1
+  rw [p1] at h2
+  rw [p2] at h3
+  have cap : e.val ≤ Usize.max := by
+    simpa only [UScalar.rMax_eq_max, UScalar.max_USize_eq] using e.hrBounds
+  rw [total] at cap ⊢
+  apply recordReads_last _ _ _ _ _ _ _ cap
+  unfold fields
+  refine readFields_plain_last _ _ _ _ _ _ _ _ _ rfl (fun _ _ => rfl)
+    v0 n0.val ?_ rfl _ _ ?_
+  · simpa only [kind, code, checksum, reserved, u8Field, u16Field, u32Field,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_zero, List.drop_drop, Nat.zero_add,
+      Nat.add_zero, Nat.add_assoc] using h0
+  refine readFields_plain_last _ _ _ _ _ _ _ _ _ rfl (fun _ _ => rfl)
+    v1 n1.val ?_ rfl _ _ ?_
+  · simpa only [kind, code, checksum, reserved, u8Field, u16Field, u32Field,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_zero, List.drop_drop, Nat.zero_add,
+      Nat.add_zero, Nat.add_assoc] using h1
+  refine readFields_plain_last _ _ _ _ _ _ _ _ _ rfl (fun _ _ => rfl)
+    v2 n2.val ?_ rfl _ _ ?_
+  · simpa only [kind, code, checksum, reserved, u8Field, u16Field, u32Field,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_zero, List.drop_drop, Nat.zero_add,
+      Nat.add_zero, Nat.add_assoc] using h2
+  refine readFields_plain_last _ _ _ _ _ _ _ _ _ rfl (fun _ _ => rfl)
+    v3 n3.val ?_ rfl _ _ ?_
+  · simpa only [kind, code, checksum, reserved, u8Field, u16Field, u32Field,
+      show (0#usize : Usize).val = 0 from rfl, List.drop_zero, List.drop_drop, Nat.zero_add,
+      Nat.add_zero, Nat.add_assoc] using h3
+  simp [readFields_nil, value, kind, code, checksum, reserved, u8Field, u16Field, u32Field]
+
+#print axioms solicitation_read_sound
 
 #print axioms shape
 #print axioms solicitation_reads
