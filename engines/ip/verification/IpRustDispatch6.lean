@@ -1724,6 +1724,251 @@ theorem problem6_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
       · simp only [↓reduceIte] at cases ⊢
         exact .inl cases
 
+
+/-! ## The arms `dispatch6` is given, and the walk's upper and problem ends -/
+
+/-- What an ICMPv6 arm of `dispatch6` gives, for the messages `kindOk`
+names (the `Icmp4Arm` form): a checked ICMPv6 message (valid for every
+specific destination) whose octets `kindOk` accepts is `Dispatched6` from
+the machine with the released reassemblies removed. -/
+def Icmp6Arm {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (kindOk : List UInt8 → Prop) : Prop :=
+  ∀ m1 (released : receive6.Released S), Released6 s m released m1 →
+    released.count.val < 2 →
+    ∀ (packet : B) (at_ : receive6.Walking) (protocol : U8) (position : Usize),
+    Input6 bytes packet at_ position → protocol.val = 58 →
+    (∀ spec, IpSpec.ValidIcmp (IpSpec.control6 (octets (bytes packet)) at_.limit.val
+      position.val at_.fragmented spec)) →
+    kindOk (FictionetSpec.Ip.slice (octets (bytes packet)) position.val
+      (at_.limit.val - position.val)) →
+    ∃ r s', receive6.Ip.dispatch6 inst s packet at_ protocol position released = ok (r, s') ∧
+      Dispatched6 bytes s m1 (octets (bytes packet)) at_.limit.val protocol.val position.val
+        at_.fragmented at_.group r s'
+
+/-- What `dispatch6` gives from `s` (the `Dispatch4Arms` form): with fewer
+than two released rows, for every upper-layer header the walk can reach,
+`Dispatched6` from the machine with the released reassemblies removed. -/
+def Dispatch6Arms {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) : Prop :=
+  ∀ m1 (released : receive6.Released S), Released6 s m released m1 →
+    released.count.val < 2 →
+    ∀ (packet : B) (at_ : receive6.Walking) (protocol : U8) (position : Usize),
+    Input6 bytes packet at_ position →
+    ∃ r s', receive6.Ip.dispatch6 inst s packet at_ protocol position released = ok (r, s') ∧
+      Dispatched6 bytes s m1 (octets (bytes packet)) at_.limit.val protocol.val position.val
+        at_.fragmented at_.group r s'
+
+/-- An upper-layer header the walk reaches lies between where it starts and
+the packet's limit. -/
+theorem walk_upper (cfg : IpSpec.Config) (p : List UInt8) (limit : Nat) (mc : Bool)
+    {pr fp : Nat} :
+    ∀ (fuel nh position field : Nat) (first : Bool), position ≤ limit →
+      IpSpec.walk cfg p limit mc fuel nh position field first = .upper pr fp →
+      position ≤ fp ∧ fp ≤ limit := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro nh position field first _ h
+    simp only [IpSpec.walk] at h
+    cases h
+  | succ fuel ih =>
+    intro nh position field first le h
+    simp only [IpSpec.walk] at h
+    repeat' split at h
+    all_goals (try (cases h; done))
+    all_goals first
+      | (cases h; done)
+      | (injection h with h1 h2; subst h1 h2; exact ⟨Nat.le_refl _, le⟩)
+      | (have hb : position + (8 + 8 * byteAt p (position + 1)) ≤ limit := (by omega)
+         obtain ⟨a, b⟩ := ih _ _ _ _ hb h
+         exact ⟨by omega, b⟩)
+      | simp_all
+
+theorem byteAt_lt256 (l : List UInt8) (k : Nat) : byteAt l k < 256 := by
+  unfold byteAt
+  cases l[k]? <;> simp
+  exact UInt8.toNat_lt _
+
+/-- A 32-bit field is below 2 ^ 32. -/
+theorem be32_field_lt (p : List UInt8) (i : Nat) : FictionetSpec.Ip.be32 p i < 2 ^ 32 := by
+  have a := byteAt_lt256 p i
+  have b := byteAt_lt256 p (i + 1)
+  have c := byteAt_lt256 p (i + 2)
+  have d := byteAt_lt256 p (i + 3)
+  simp [FictionetSpec.Ip.be32, FictionetSpec.Ip.beNat, List.range_succ]
+  omega
+
+theorem findJumbo_lt : ∀ (n : Nat) (l : List UInt8) (pos : Nat) (j : Nat × Nat),
+    l.length ≤ n → FictionetSpec.Ip.findJumboPayload pos l = some j → j.2 < 2 ^ 32
+  | 0, [], pos, j, _, h => by simp [FictionetSpec.Ip.findJumboPayload] at h
+  | 0, _ :: _, _, _, hl, _ => by simp at hl
+  | n, [], pos, j, _, h => by simp [FictionetSpec.Ip.findJumboPayload] at h
+  | n + 1, t :: rest, pos, j, hl, h => by
+    rw [FictionetSpec.Ip.findJumboPayload.eq_def] at h
+    try dsimp only at h
+    split at h
+    · exact findJumbo_lt n rest (pos + 1) j (by simp at hl; omega) h
+    · cases rest with
+      | nil => cases h
+      | cons len data =>
+        try dsimp only at h
+        split at h
+        · cases h
+        · split at h
+          · cases h
+            exact be32_field_lt data 0
+          · exact findJumbo_lt n _ _ j (by simp at hl ⊢; omega) h
+
+/-- RFC 8200 3 and RFC 2675 2: the Payload Length is 16 bits and a Jumbo
+Payload Length 32. -/
+theorem payloadLength6_lt (p : List UInt8) : IpSpec.payloadLength6 p < 2 ^ 32 := by
+  unfold IpSpec.payloadLength6 FictionetSpec.Ip.v6PacketPayloadLength
+  split
+  · cases j : FictionetSpec.Ip.v6JumboField p with
+    | none => simp
+    | some x =>
+      simp only [Option.map_some, Option.getD_some]
+      unfold FictionetSpec.Ip.v6JumboField at j
+      split at j
+      · exact findJumbo_lt _ _ _ x le_rfl j
+      · cases j
+  · have a := byteAt_lt256 p 4
+    have b := byteAt_lt256 p 5
+    simp [FictionetSpec.Ip.v6PayloadLength, FictionetSpec.Ip.be16, FictionetSpec.Ip.beNat,
+      List.range_succ]
+    omega
+
+/-- `Receive6` at a walk that reaches an upper-layer header is that header's
+dispatch. -/
+theorem receive6_upper_inv {cfg : IpSpec.Config} {s mid : IpSpec.Machine} {p : List UInt8}
+    {limit nh position field : Nat} {first lm fragmented : Bool} {pr fp : Nat}
+    (h : IpSpec.Receive6 cfg s p limit nh position field first lm fragmented mid)
+    (walked : IpSpec.walkFrom cfg p limit nh position field first = .upper pr fp) :
+    IpSpec.Dispatch6 cfg p limit pr fp fragmented lm s mid := by
+  cases h
+  all_goals simp_all
+
+/-- RFC 8200 4: a walk that reaches an upper-layer header goes to
+`dispatch6` (`Receive6.upper`); with the arms, `step6` ends the packet as the
+spec's `LowerStep`: taken when a dispatch and its drain fit, else the engine
+unchanged and the packet refused (`Admitted.congested`). -/
+theorem step6_upper {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (p0 : List UInt8) (lm : Bool) (packet : B) (at_ : receive6.Walking)
+    (released : receive6.Released S)
+    (w : Walk6 (conf s.config Q S F H) m p0 lm m1 (octets (bytes packet)) at_)
+    (rs : Released6 s m released m1) (small : released.count.val < 2) (protocol fp : Nat)
+    (walked : IpSpec.walkFrom (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+      at_.nh.val at_.position.val at_.field.val (firstOf at_.order) = .upper protocol fp)
+    (arms : Dispatch6Arms bytes inst s m) :
+    ∃ s', receive6.Ip.step6 inst s packet at_ released = ok (.Done, s') ∧
+      LowerStep bytes s m (.packet6 p0 lm) s' := by
+  obtain ⟨sl, hsl, slv⟩ := laws.read packet
+  obtain ⟨wk, hwk, wkv⟩ := walk6_spec s.config Q S F H sl at_.limit at_.nh at_.position
+    at_.field at_.order
+  rw [slv, orderFirst_firstOf, walked] at wkv
+  cases wk with
+  | Upper pr pos =>
+    simp only [walkOf, IpSpec.Walk.upper.injEq] at wkv
+    obtain ⟨prv, posv⟩ := wkv
+    obtain ⟨lo, hi⟩ := walk_upper _ _ _ _ _ _ _ _ _ w.bounded walked
+    have inside := w.inside
+    rw [octets_length] at inside
+    have inp : Input6 bytes packet at_ pos := by
+      refine ⟨by have := w.header; omega, inside, by have := w.header; omega, by omega, ?_⟩
+      rw [w.limit]
+      have := payloadLength6_lt (octets (bytes packet))
+      omega
+    obtain ⟨r, s', run, cfg', hs, out⟩ := arms m1 released rs small packet at_ pr pos inp
+    refine ⟨s', ?_, cfg', hs, ?_⟩
+    · unfold receive6.Ip.step6
+      simp [hsl, hwk, run]
+    · rw [prv, posv] at out
+      cases r with
+      | true =>
+        simp only [↓reduceIte] at out
+        obtain ⟨mid, after, d, drain, fits, rel'⟩ := out
+        have here : ReceiveAt (conf s.config Q S F H) m1 (octets (bytes packet)) at_ mid :=
+          .upper _ _ _ _ _ _ _ _ _ _ _ _ walked d
+        exact ⟨after, .accept (.packet6 m mid after p0 lm w.wf w.addressed (w.into mid here)
+          drain) (cfg' ▸ fits), rel'⟩
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at out
+        obtain ⟨hss, ⟨mid, after, d, drain⟩, none⟩ := out
+        have here : ReceiveAt (conf s.config Q S F H) m1 (octets (bytes packet)) at_ mid :=
+          .upper _ _ _ _ _ _ _ _ _ _ _ _ walked d
+        refine ⟨m, .congested trivial ⟨after, .packet6 m mid after p0 lm w.wf w.addressed
+          (w.into mid here) drain⟩ ?_, hss ▸ rel⟩
+        rintro ⟨after', tr, fits'⟩
+        cases tr with
+        | malformed6 => exact absurd w.wf ‹¬ IpSpec.WellFormed6 p0›
+        | misaddressed6 => exact absurd w.addressed ‹¬ IpSpec.Addressed6 _ p0›
+        | packet6 mid' _ _ _ _ _ receive drain' =>
+          have d' := receive6_upper_inv (w.back mid' receive) walked
+          exact none ⟨mid', after', d', drain', fits'⟩
+  | _ => simp [walkOf] at wkv
+
+/-- RFC 8200 4 and RFC 4443 3.4 (`Receive6.problem`): a walk that ends with
+a Parameter Problem raises it through `problem6`, with the released rows
+freed; `step6` ends the packet as the spec's `LowerStep`. The pointer is
+below 2 ^ 32 (`ptr`): the engine's report holds it in 32 bits. -/
+theorem step6_problem {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (p0 : List UInt8) (lm : Bool) (packet : B) (at_ : receive6.Walking)
+    (released : receive6.Released S)
+    (w : Walk6 (conf s.config Q S F H) m p0 lm m1 (octets (bytes packet)) at_)
+    (rs : Released6 s m released m1) (small : released.count.val < 2)
+    (code pointer : Nat) (exempt : Bool)
+    (walked : IpSpec.walkFrom (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+      at_.nh.val at_.position.val at_.field.val (firstOf at_.order) = .problem code pointer exempt)
+    (ptr : pointer < 2 ^ 32) :
+    ∃ s', receive6.Ip.step6 inst s packet at_ released = ok (.Done, s') ∧
+      LowerStep bytes s m (.packet6 p0 lm) s' := by
+  obtain ⟨sl, hsl, slv⟩ := laws.read packet
+  obtain ⟨wk, hwk, wkv⟩ := walk6_spec s.config Q S F H sl at_.limit at_.nh at_.position
+    at_.field at_.order
+  rw [slv, orderFirst_firstOf, walked] at wkv
+  cases wk with
+  | Problem c pt ex =>
+    simp only [walkOf, IpSpec.Walk.problem.injEq] at wkv
+    obtain ⟨cv, ptv, exv⟩ := wkv
+    have inside := w.inside
+    rw [octets_length] at inside
+    obtain ⟨r, s', run, cfg', hs, out⟩ := problem6_spec bytes laws s m m1 rel packet at_ c pt ex
+      released rs small (by have := w.header; have := w.bounded; omega) inside (by omega)
+    refine ⟨s', ?_, cfg', hs, ?_⟩
+    · unfold receive6.Ip.step6
+      simp [hsl, hwk, run]
+    · rw [cv, ptv, exv] at out
+      have here : ∀ mid, mid = (m1.report (IpSpec.mayReport6 (conf s.config Q S F H)
+          (octets (bytes packet)) at_.limit.val at_.group exempt)
+          (IpSpec.problem6 (octets (bytes packet)) at_.limit.val code pointer)) →
+          ReceiveAt (conf s.config Q S F H) m1 (octets (bytes packet)) at_ mid := by
+        rintro mid rfl
+        exact .problem _ _ _ _ _ _ _ _ _ _ _ _ walked
+      rcases out with ⟨after, drain, fits, rel'⟩ | ⟨hss, ⟨after, drain⟩, none⟩
+      · exact ⟨after, .accept (.packet6 m _ after p0 lm w.wf w.addressed
+          (w.into _ (here _ rfl)) drain) (cfg' ▸ fits), rel'⟩
+      · refine ⟨m, .congested trivial ⟨after, .packet6 m _ after p0 lm w.wf w.addressed
+          (w.into _ (here _ rfl)) drain⟩ ?_, hss ▸ rel⟩
+        rintro ⟨after', tr, fits'⟩
+        cases tr with
+        | malformed6 => exact absurd w.wf ‹¬ IpSpec.WellFormed6 p0›
+        | misaddressed6 => exact absurd w.addressed ‹¬ IpSpec.Addressed6 _ p0›
+        | packet6 mid' _ _ _ _ _ receive drain' =>
+          have back := w.back mid' receive
+          unfold ReceiveAt at back
+          have e : mid' = m1.report (IpSpec.mayReport6 (conf s.config Q S F H)
+              (octets (bytes packet)) at_.limit.val at_.group exempt)
+              (IpSpec.problem6 (octets (bytes packet)) at_.limit.val code pointer) := by
+            cases back
+            all_goals simp_all [IpSpec.Machine.drop]
+          rw [e] at drain'
+          exact none ⟨after', drain', fits'⟩
+  | _ => simp [walkOf] at wkv
+
 end Steps
 
 end IpRust
@@ -1753,3 +1998,11 @@ end IpRust
 #print axioms IpRust.dispatch6_upper
 #print axioms IpRust.report6_spec
 #print axioms IpRust.problem6_spec
+#print axioms IpRust.walk_upper
+#print axioms IpRust.byteAt_lt256
+#print axioms IpRust.be32_field_lt
+#print axioms IpRust.findJumbo_lt
+#print axioms IpRust.payloadLength6_lt
+#print axioms IpRust.receive6_upper_inv
+#print axioms IpRust.step6_upper
+#print axioms IpRust.step6_problem
