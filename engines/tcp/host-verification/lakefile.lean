@@ -20,3 +20,5 @@ package tcpHostProofs where
 
 @[default_target] lean_lib Engine
 
+@[default_target] lean_lib IpSteps
+
