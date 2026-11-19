@@ -864,6 +864,387 @@ theorem frame_of4_icmp_spec (inst : core.convert.AsRef B (Slice U8)) (next : typ
 
 end Frame
 
+/-! ## A whole IPv4 message: `transmit` with the ICMP header -/
+
+section Whole
+
+variable {B : Type} (bytes : B → List U8)
+
+/-- The engine with the head of the ICMP queue taken out and its charge
+released is related to the spec state with the head taken out. -/
+theorem pop_rel {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine}
+    (rel : Rel bytes s m) {o : engine.IcmpOutgoing B} {xs : List (engine.IcmpOutgoing B)}
+    (holds : DequeProofs.Holds s.icmp (o :: xs))
+    (q : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q) (hq : DequeProofs.Holds q xs)
+    (w : U64) (hw : w.val = s.storage.val - (1 + (outgoing bytes o).storage)) :
+    Rel bytes { s with icmp := q, storage := w }
+      { m with icmpTransmitted := xs.map (outgoing bytes) } := by
+  obtain ⟨head, -⟩ := head_view bytes rel holds
+  obtain ⟨ixs, iheld, him, iin⟩ := rel.icmp
+  have same := DequeProofs.holds_unique s.icmp ixs (o :: xs) iheld holds
+  subst same
+  have st0 := storage_pop m (outgoing bytes o) (xs.map (outgoing bytes)) head
+  have mst : m.storage = s.storage.val := rel.storage
+  have storageEq : ({ m with icmpTransmitted := xs.map (outgoing bytes) } : IpSpec.Machine).storage =
+      w.val := by
+    rw [hw, ← mst, st0]; omega
+  have fit : ({ m with icmpTransmitted := xs.map (outgoing bytes) } : IpSpec.Machine).Fits
+      (conf s.config Q S F H) := by
+    obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10⟩ := rel.fits
+    refine ⟨by rw [storageEq, hw]; rw [mst] at f1; omega, f2, f3, ?_, f5, f6, f7, f8, f9, f10⟩
+    show (xs.map (outgoing bytes)).length ≤ _
+    rw [head, List.length_cons] at f4
+    omega
+  exact
+    { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
+      errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
+      sizes := rel.sizes, received := rel.received, transmitted := rel.transmitted
+      icmp := ⟨xs, hq, rfl, fun x hx => iin x (List.mem_cons_of_mem _ hx)⟩
+      delivered := rel.delivered, slots := rel.slots, recent := rel.recent, sent := rel.sent
+      paths := rel.paths, routes := rel.routes, failed := rel.failed, controls := rel.controls
+      errors := rel.errors, storage := storageEq, fits := fit, distinct := rel.distinct
+      oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily
+      routeFamily := rel.routeFamily, oneFailed := rel.oneFailed
+      freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid
+      ids := rel.ids, issued := rel.issued }
+
+set_option maxHeartbeats 4000000 in
+/-- `transmit` for a whole IPv4 ICMP message `o`, the head of the queue:
+the ICMP header `hdr` and the message's data go out after the IPv4 header,
+and the message's charge `freed` is released in the same step. Taken, the
+spec's `emitIcmp4` successor (`Machine.sent4` from the state with the head
+taken out) through the engine's next hop fits and, once the head is popped,
+is related to the engine; the stream has moved on by the Identification's
+draws. Refused, the engine is unchanged and no successor of any datagram
+`Emits4` admits through any next hop fits. -/
+theorem transmit4_icmp_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (o : engine.IcmpOutgoing B) (xs : List (engine.IcmpOutgoing B))
+    (holds : DequeProofs.Holds s.icmp (o :: xs))
+    (h : send.Head) (body : types.Held B) (hb : HeldIn bytes body) (hdr : Array U8 8#usize)
+    (src dst : U32) (hs : h.source = .V4 src) (hd : h.destination = .V4 dst)
+    (len40 : h.options_len.val ≤ 40)
+    (req : IpSpec.Send) (rs : req.source = a4 src) (rd : req.destination = a4 dst)
+    (rtos : req.tos = h.tos.val) (rproto : req.protocol = h.protocol.val)
+    (rdf : req.dontFragment = h.dont_fragment) (df : h.dont_fragment = false)
+    (rttl : req.hopLimit.getD m.ttl = h.hop_limit.val)
+    (ropt : req.options = octets (h.options.val.take h.options_len.val))
+    (sender : ∀ e, ¬ FictionetSpec.Ip.Ipv4OptionsError (IpSpec.paddedOptions4 req) e true)
+    (hbody : req.payload = octets hdr.val ++ held bytes body)
+    (total : 20 + 4 * ((req.options.length + 3) / 4) + req.payload.length ≤ 65535)
+    (freed : U64) (hfreed : freed.val = 1 + (outgoing bytes o).storage)
+    (fresh : IpSpec.IdTaken m req h.id.val = false ∧
+      (EntropyProofs.view s.ids).pos + 4 * h.draws.val ≤ EntropySpec.keystreamLength) :
+    ∃ r s' P, send.Ip.transmit inst s h body (some hdr) freed = ok (r, s') ∧
+      s'.config = s.config ∧ HandlesStep s s' ∧ s'.icmp = s.icmp ∧ IpSpec.Emits4 m req P ∧
+      FictionetSpec.Ip.v4Identification P = h.id.val ∧
+      if r = true then
+        ∃ hop routes, IpSpec.NextHop (conf s.config Q S F H) m false req.source req.destination
+            req.tos hop routes ∧
+          (({ m with icmpTransmitted := xs.map (outgoing bytes) } : IpSpec.Machine).sent4
+            (conf s.config Q S F H) req P hop routes).Fits (conf s.config Q S F H) ∧
+          (∀ q, DequeProofs.Holds q xs → Rel bytes { s' with icmp := q }
+            (({ m with icmpTransmitted := xs.map (outgoing bytes) } : IpSpec.Machine).sent4
+              (conf s.config Q S F H) req P hop routes)) ∧
+          EntropyProofs.view s'.ids = (EntropyProofs.view s.ids).skip (4 * h.draws.val)
+      else s' = s ∧ ∀ P' hop routes, IpSpec.Emits4 m req P' →
+        IpSpec.NextHop (conf s.config Q S F H) m false req.source req.destination req.tos
+          hop routes →
+        ¬ (({ m with icmpTransmitted := xs.map (outgoing bytes) } : IpSpec.Machine).sent4
+          (conf s.config Q S F H) req P' hop routes).Fits (conf s.config Q S F H) := by
+  set m0 : IpSpec.Machine := { m with icmpTransmitted := xs.map (outgoing bytes) } with hm0
+  obtain ⟨head, oin⟩ := head_view bytes rel holds
+  have st0 : m.storage = m0.storage + (1 + (outgoing bytes o).storage) :=
+    storage_pop m (outgoing bytes o) (xs.map (outgoing bytes)) head
+  have mst : m.storage = s.storage.val := rel.storage
+  have frameFor := fun next => frame_of4_icmp_spec bytes inst.coreconvertAsRefSelfSliceU8Inst next
+    h body hb hdr s.now src dst hs hd len40 m req rel.now rs rd rtos rproto rdf rttl ropt sender
+    hbody total
+  obtain ⟨fr0, -, -, -, emits0, ident0⟩ := frameFor h.destination
+  -- The refusal for any datagram, from the refusal for one.
+  have d4 : req.destination.length = 4 := by rw [rd]; simp [a4, FictionetSpec.Ip.natBytes]
+  have defaults : ∀ g ∈ IpSpec.gateways (conf s.config Q S F H) false, g.length = 4 := by
+    intro g mem
+    rw [← gatewayList_addr s.config Q S F H] at mem
+    obtain ⟨a, am, rfl⟩ := List.mem_map.mp mem
+    rw [length_addr, gatewayList_family s.config false a am]; rfl
+  have emits0' : ∀ P, IpSpec.Emits4 m req P → IpSpec.Emits4 m0 req P := fun P e => e
+  have nh0 : ∀ hop rs, IpSpec.NextHop (conf s.config Q S F H) m false req.source
+      req.destination req.tos hop rs → IpSpec.NextHop (conf s.config Q S F H) m0 false req.source
+      req.destination req.tos hop rs := fun hop rs n => by
+    cases n with
+    | direct here => exact .direct here
+    | cached _ c found => exact .cached _ c found
+    | default _ c a u => exact .default _ c a u
+  have every : ∀ P hop routes, IpSpec.Emits4 m req P →
+      IpSpec.NextHop (conf s.config Q S F H) m false req.source req.destination req.tos hop
+        routes →
+      ¬ (m0.sent4 (conf s.config Q S F H) req P hop routes).Fits (conf s.config Q S F H) →
+      ∀ P' hop' routes', IpSpec.Emits4 m req P' →
+        IpSpec.NextHop (conf s.config Q S F H) m false req.source req.destination req.tos
+          hop' routes' →
+        ¬ (m0.sent4 (conf s.config Q S F H) req P' hop' routes').Fits (conf s.config Q S F H) :=
+    fun P hop routes e nh no P' hop' routes' e' nh' fits' =>
+      no ((IpSpec.sent4_fits_iff (s := m0) d4 rel.routeFamily defaults (emits0' P e) (emits0' P' e')
+        (nh0 _ _ nh) (nh0 _ _ nh')).mpr fits')
+  -- The next hop.
+  obtain ⟨on, ho, hop⟩ := next_hop_spec bytes inst s m rel h.source h.destination h.tos
+    (by rw [hs, hd]; rfl)
+  have src' : addr h.source = req.source := by rw [hs, rs]; rfl
+  have dst' : addr h.destination = req.destination := by rw [hd, rd]; rfl
+  have v6 : isV6 h.destination = false := by rw [hd]; rfl
+  rw [src', dst', v6, ← rtos] at hop
+  rcases on with _ | ⟨next, added⟩
+  · refine ⟨false, s, _, by unfold send.Ip.transmit; rw [ho, bind_ok], rfl, HandlesStep.refl s,
+      rfl, emits0, ident0, ?_⟩
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact ⟨trivial, fun _ _ _ _ nh => (hop (routable_of_nextHop nh)).elim⟩
+  obtain ⟨nh, nfam, nadd⟩ := hop
+  have nlen : (addr next).length = 4 := by rw [length_addr, nfam]; rfl
+  -- The frame.
+  obtain ⟨fr, hfr, fin, fnext, emits, ident⟩ := frameFor next
+  generalize hP : frameBytes bytes fr = P at emits ident
+  have fview : frame bytes fr = ⟨addr next, P⟩ := by
+    show (⟨addr fr.next_hop, frameBytes bytes fr⟩ : IpSpec.Frame) = _
+    rw [fnext, hP]
+  have plen : P.length = 20 + 4 * ((req.options.length + 3) / 4) + req.payload.length := by
+    have := emits.1; omega
+  obtain ⟨n6, hn6, hn6v⟩ := frame_charge bytes inst.coreconvertAsRefSelfSliceU8Inst fr fin
+    (by rw [fview]; show (addr next).length + P.length < 2 ^ 64; rw [nlen, plen]; omega)
+  have n6v : n6.val = 4 + P.length := by
+    rw [hn6v, fview]; show (addr next).length + P.length = _; rw [nlen]
+  -- The Identification the datagram takes.
+  have dfP : FictionetSpec.Ip.v4DF P = h.dont_fragment := by rw [emits.2.2.2.2.2.1, rdf]
+  let kk : Option engine.Key := some (.V4 src dst h.protocol h.id)
+  have hkey : send.taken_key h = ok kk := by
+    rw [taken_key_spec]; simp [hs, hd, df, kk]
+  obtain ⟨kc, hkc, hkcv⟩ := key_charge_spec kk
+  have remembered : IpSpec.remember (conf s.config Q S F H) m0 req P =
+      m0.recent ++ (kk.map (fun k => (key k, m0.now + (conf s.config Q S F H).mdl))).toList := by
+    unfold IpSpec.remember
+    rw [dfP, df]
+    simp only [Bool.false_eq_true, ↓reduceIte, kk, Option.map_some, Option.toList_some, key, rs,
+      rd, rproto, ident]
+  have recCost : IpSpec.storageList (fun e => e.1.storage)
+      (IpSpec.remember (conf s.config Q S F H) m0 req P) =
+      IpSpec.storageList (fun e => e.1.storage) m0.recent + kc.val := by
+    rw [remembered, hkcv]
+    simp [kk, IpSpec.storageList_append_one]
+  -- What the history keeps and frees.
+  obtain ⟨kept, hk, hkv⟩ : ∃ kept : U64,
+      (if s.config.discover4 = true then
+        send.kept_charge inst.coreconvertAsRefSelfSliceU8Inst fr false else ok 0#u64) = ok kept ∧
+      kept.val = if s.config.discover4 = true then
+        1 + ((frameBytes bytes fr).take (IpSpec.quoteRoom false)).length else 0 := by
+    by_cases d : s.config.discover4 = true
+    · obtain ⟨c, hc, hcv⟩ := kept_charge_spec bytes inst.coreconvertAsRefSelfSliceU8Inst fr fin
+        false
+      exact ⟨c, by simp only [d, ↓reduceIte, hc], by simp only [d, ↓reduceIte, hcv]⟩
+    · exact ⟨0#u64, by simp only [d, Bool.false_eq_true, ↓reduceIte],
+        by simp only [d, Bool.false_eq_true, ↓reduceIte]; rfl⟩
+  have keptSmall : kept.val ≤ 549 := by
+    rw [hkv]; split
+    · simp only [List.length_take, IpSpec.quoteRoom, Bool.false_eq_true, ↓reduceIte]; omega
+    · omega
+  obtain ⟨ys, hys, hmys, -, -, -⟩ := rel.sent
+  obtain ⟨ys', hys', -, c, hc, hcv⟩ := oldest_sent_charge_spec bytes inst s m rel
+  have same := DequeProofs.holds_unique s.sent ys ys' hys hys'
+  subst same
+  replace hcv : c.val = (ys.head?.map (fun q => 1 + (sentBytes bytes q).length)).getD 0 := by
+    rw [hcv]; clear hys hmys hys'; cases ys <;> rfl
+  obtain ⟨i5, hi5, hi5v⟩ := DequeProofs.len_spec s.sent ys hys
+  obtain ⟨evc, hevc, hevcv⟩ : ∃ evc : U64,
+      (if (s.config.discover4 && decide (i5 ≥ H)) = true then send.Ip.oldest_sent_charge inst s
+        else ok 0#u64) = ok evc ∧
+      evc.val = if s.config.discover4 = true ∧ H.val ≤ ys.length then
+        ((ys.head?.map (fun q => 1 + (sentBytes bytes q).length)).getD 0) else 0 := by
+    by_cases d : s.config.discover4 = true ∧ H.val ≤ ys.length
+    · have ge : i5 ≥ H := (UScalar.le_equiv _ _).mpr (by omega)
+      exact ⟨c, by simp [d.1, ge, hc], by rw [ite_yes d, hcv]⟩
+    · refine ⟨0#u64, ?_, by rw [ite_no d]; rfl⟩
+      by_cases d4' : s.config.discover4 = true
+      · have : ¬ i5 ≥ H := fun g => d ⟨d4', by have := (UScalar.le_equiv _ _).mp g; omega⟩
+        simp [d4', this]
+      · simp [d4']
+  have sentStorage : IpSpec.storageList (fun x => x.bytes.length) m0.sent ≤ m0.storage :=
+    sent_le_storage m0
+  have evcle : evc.val ≤ m0.storage := by
+    rw [hevcv]; split
+    · cases ys with
+      | nil => simp
+      | cons q rest =>
+        have e : m0.sent = m.sent := rfl
+        rw [e, hmys, List.map_cons, IpSpec.storageList_cons] at sentStorage
+        simp only [sentRow] at sentStorage
+        simp only [List.head?_cons, Option.map_some, Option.getD_some]
+        omega
+    · omega
+  obtain ⟨D, hist, hD, hcost⟩ := kept4_record bytes inst laws s m rel fr fin kept evc hkv
+    (fun ys2 h2 => by rw [DequeProofs.holds_unique s.sent ys2 ys h2 hys]; exact hevcv)
+  rw [hP] at hD hcost
+  -- The charge.
+  obtain ⟨rc, hrc, hrcv⟩ := route_charge_spec added
+  have rcle : rc.val ≤ 33 := by
+    rw [hrcv]; rcases added with _ | r
+    · simp
+    · simp only [Option.map_some, Option.getD_some, route, length_addr]
+      split <;> split <;> omega
+  have kcle : kc.val ≤ 9 := by
+    rw [hkcv]; simp [kk, key, IpSpec.Key.storage, length_a4]
+  have budget : s.config.state_budget.val < 2 ^ 64 := by scalar_tac
+  have room0 : s.storage.val ≤ s.config.state_budget.val := rel.room
+  obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (U64.add_spec (x := 1#u64) (y := n6) (by scalar_tac))
+  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (U64.add_spec (x := i2) (y := kept) (by scalar_tac))
+  obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (U64.add_spec (x := i3) (y := rc) (by scalar_tac))
+  obtain ⟨charge, hch, hchv⟩ := ok_of_spec (U64.add_spec (x := i4) (y := kc) (by scalar_tac))
+  obtain ⟨rel0, hrel0, hrel0v⟩ := ok_of_spec (U64.add_spec (x := evc) (y := freed) (by
+    have : evc.val + freed.val ≤ s.storage.val := by rw [hfreed, ← mst, st0]; omega
+    scalar_tac))
+  have rel0v : rel0.val = evc.val + freed.val := hrel0v
+  have chv : charge.val = 1 + (4 + P.length) + kept.val + rc.val + kc.val := by
+    have one : (1#u64 : U64).val = 1 := rfl
+    rw [hchv, hi4v, hi3v, hi2v, n6v, one]
+  -- The spec successor's storage.
+  have routesCost : IpSpec.storageList (fun r => r.destination.length + r.gateway.length)
+      (m0.routes ++ (added.map route).toList) =
+      IpSpec.storageList (fun r => r.destination.length + r.gateway.length) m0.routes + rc.val := by
+    rw [hrcv]; rcases added with _ | r
+    · simp
+    · simp [IpSpec.storageList_append_one]
+  have st := IpSpec.sent4_storage_sum (conf s.config Q S F H) m0 req P (addr next)
+    (m0.routes ++ (added.map route).toList)
+  rw [recCost, routesCost, nlen] at st
+  have hcost' : IpSpec.storageList (fun x => x.bytes.length)
+      (m0.record (conf s.config Q S F H) false [P]) + evc.val =
+      IpSpec.storageList (fun x => x.bytes.length) m0.sent + kept.val := hcost
+  have stv : (m0.sent4 (conf s.config Q S F H) req P (addr next)
+      (m0.routes ++ (added.map route).toList)).storage + rel0.val =
+      s.storage.val + charge.val := by
+    rw [rel0v, hfreed, chv, ← mst, st0]
+    omega
+  -- The room the engine checks is the room the successor needs.
+  obtain ⟨txs, htx, hmtx, txin⟩ := rel.transmitted
+  obtain ⟨rxs, hrx, hmr, -, -⟩ := rel.recent
+  obtain ⟨rows, hrows, hmrows⟩ := rel.routes
+  have recLen : (IpSpec.remember (conf s.config Q S F H) m0 req P).length =
+      m0.recent.length + 1 := by
+    rw [remembered]; simp [kk]
+  have bv : (conf s.config Q S F H).stateBudget = s.config.state_budget.val := rfl
+  have fitsIff : (m0.sent4 (conf s.config Q S F H) req P (addr next)
+      (m0.routes ++ (added.map route).toList)).Fits (conf s.config Q S F H) ↔
+      (s.storage.val - rel0.val + charge.val ≤ s.config.state_budget.val ∧
+        m.transmitted.length + (1#u64 : U64).val ≤ Q.val ∧
+        (kk.isSome = true → m.recent.length < min H.val 65536) ∧
+        (added.isSome = true → m.routes.length < H.val)) := by
+    obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10⟩ := rel.fits
+    have f4' : m0.icmpTransmitted.length ≤ (conf s.config Q S F H).outgoingRows := by
+      show (xs.map (outgoing bytes)).length ≤ _
+      rw [head, List.length_cons] at f4
+      omega
+    have le0 : rel0.val ≤ s.storage.val := by rw [rel0v, hfreed, ← mst, st0]; omega
+    have r0l : m0.recent.length = m.recent.length := rfl
+    have t0l : m0.routes.length = m.routes.length := rfl
+    have x0l : m0.transmitted.length = m.transmitted.length := rfl
+    constructor
+    · rintro ⟨g1, -, g3, -, -, -, g7, -, g9, -⟩
+      refine ⟨by rw [bv] at g1; omega, ?_, ?_, ?_⟩
+      · simp only [IpSpec.Machine.sent4, List.length_append, List.length_singleton] at g3
+        show _ + 1 ≤ _; exact g3
+      · intro _
+        simp only [IpSpec.Machine.sent4, recLen] at g7
+        show _ < min H.val 65536; simp only [conf] at g7; omega
+      · intro some
+        simp only [IpSpec.Machine.sent4, List.length_append] at g9
+        rcases added with _ | r
+        · simp at some
+        · simp only [Option.map_some, Option.toList_some, List.length_singleton, conf] at g9
+          omega
+    · rintro ⟨g1, g3, g7, g9⟩
+      refine ⟨by rw [bv]; omega, f2, ?_, f4', f5, f6, ?_, f8, ?_, f10⟩
+      · simp only [IpSpec.Machine.sent4, List.length_append, List.length_singleton]
+        exact g3
+      · simp only [IpSpec.Machine.sent4, recLen]
+        have := g7 rfl; simp only [conf]; omega
+      · simp only [IpSpec.Machine.sent4, List.length_append]
+        rcases added with _ | r
+        · simpa using f9
+        · have := g9 rfl; simp only [Option.map_some, Option.toList_some, List.length_singleton,
+            conf]; omega
+  have hroom := room_for_spec bytes inst s m rel charge rel0 1#u64 kk.isSome added.isSome
+    (by rw [rel0v, hfreed, ← mst, st0]; omega)
+  by_cases room : s.storage.val - rel0.val + charge.val ≤ s.config.state_budget.val ∧
+      m.transmitted.length + (1#u64 : U64).val ≤ Q.val ∧
+      (kk.isSome = true → m.recent.length < min H.val 65536) ∧
+      (added.isSome = true → m.routes.length < H.val)
+  · -- Taken.
+    have fitS := fitsIff.mpr room
+    obtain ⟨r1, r2, r3, r4⟩ := room
+    replace hroom : send.Ip.room_for inst s charge rel0 1#u64 kk.isSome added.isSome = ok true := by
+      rw [hroom]; exact congrArg ok (decide_eq_true ⟨r1, r2, r3, r4⟩)
+    obtain ⟨rts, hadd, hrts⟩ := add_route_spec inst s rows hrows added (fun sm => by
+      have := r4 sm; rw [hmrows, List.length_map] at this; exact this)
+    obtain ⟨rcq, ids', htake, hrcq, hinv, hview⟩ := take_id_spec inst
+      { s with routes := rts } rxs hrx kk h.draws
+      (fun sm => by have := r3 sm; rw [hmr, List.length_map] at this; omega) rel.ids.1
+      (fun _ => fresh.2)
+    obtain ⟨r0, qq, hpush, cases⟩ := QueueProofs.push_spec s.transmitted txs htx fr
+    rcases cases with ⟨_, rfl, htq⟩ | ⟨ge, -, -⟩
+    swap; · rw [hmtx, List.length_map] at r2; simp at r2; omega
+    have le0 : rel0.val ≤ s.storage.val := by rw [rel0v, hfreed, ← mst, st0]; omega
+    obtain ⟨v, hv, hvv⟩ := account_spec inst
+      { s with routes := rts, recent := rcq, ids := ids', sent := D, transmitted := qq } rel0 charge
+      le0 r1
+    replace hvv : v.val = s.storage.val - rel0.val + charge.val := hvv
+    refine ⟨true, { s with routes := rts, recent := rcq, ids := ids', sent := D,
+                           transmitted := qq, storage := v },
+      P, ?_, rfl, HandlesStep.of_same rfl rfl rfl rfl, rfl, emits, ident, ?_⟩
+    · unfold send.Ip.transmit
+      simp only [ho, bind_ok, is_v6_spec, v6, hfr, hkey, Bool.false_eq_true, ↓reduceIte, hk, hi5,
+        hevc, hn6, hi2, hi3, hrc, hi4, hkc, hch, hrel0, is_some_eq, hroom, hadd, htake,
+        hist { s with routes := rts, recent := rcq, ids := ids' } rfl rfl, hpush]
+      simp [hv]
+    · simp only [↓reduceIte]
+      refine ⟨addr next, m.routes ++ (added.map route).toList, nh, fitS, ?_, ?_⟩
+      · intro q hq
+        have wle : freed.val ≤ s.storage.val := by rw [hfreed, ← mst, st0]; omega
+        obtain ⟨w, -, hwv⟩ := ok_of_spec (U64.sub_spec (x := s.storage) (y := freed) wle)
+        have rel0' := pop_rel bytes rel holds q hq w (by rw [hwv.1, hfreed])
+        rw [sent4_sentOne, ← fview]
+        have tr := taken_rows bytes s m rel rxs hrx kk
+        refine sent_rel bytes { s with icmp := q, storage := w } m0 rel0' false (frame bytes fr)
+          (IpSpec.remember (conf s.config Q S F H) m0 req P) (m.routes ++ (added.map route).toList)
+          rts rcq ids' D qq v
+          ⟨rows ++ added.toList, hrts, by rw [hmrows, List.map_append]; rcases added <;> rfl⟩
+          (nh.routes_nodup rel.oneRoute) (nh.routes_family rel.routeFamily defaults)
+          ⟨_, hrcq, by rw [remembered]; exact tr.1, tr.2.1, tr.2.2⟩
+          ⟨hinv, by rw [hview]; exact rel.ids.2⟩
+          (by rw [fview]; exact hD)
+          ⟨txs ++ [fr], htq, by
+            show m.transmitted ++ [frame bytes fr] = _
+            rw [hmtx, List.map_append, List.map_singleton], by
+            intro f hf
+            rcases List.mem_append.mp hf with hf | hf
+            · exact txin f hf
+            · rw [List.mem_singleton.mp hf]; exact fin⟩
+          ?_ (by rw [fview, ← sent4_sentOne]; exact fitS)
+        rw [fview, ← sent4_sentOne, hvv]
+        show (m0.sent4 (conf s.config Q S F H) req P (addr next)
+          (m0.routes ++ (added.map route).toList)).storage = s.storage.val - rel0.val + charge.val
+        omega
+      · rw [hview]; simp [kk]
+  · -- Refused.
+    replace hroom : send.Ip.room_for inst s charge rel0 1#u64 kk.isSome added.isSome = ok false := by
+      rw [hroom]; exact congrArg ok (decide_eq_false room)
+    refine ⟨false, s, P, ?_, rfl, HandlesStep.refl s, rfl, emits, ident, ?_⟩
+    · unfold send.Ip.transmit
+      simp only [ho, bind_ok, is_v6_spec, v6, hfr, hkey, Bool.false_eq_true, ↓reduceIte, hk, hi5,
+        hevc, hn6, hi2, hi3, hrc, hi4, hkc, hch, hrel0, is_some_eq, hroom]
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      exact ⟨trivial, every P _ _ emits nh (fun f => room (fitsIff.mp f))⟩
+
+end Whole
+
 end IpRust
 
 #print axioms IpRust.anyKind_extend
@@ -876,3 +1257,5 @@ end IpRust
 #print axioms IpRust.emit_icmp_empty
 #print axioms IpRust.emit_icmp_no_route
 #print axioms IpRust.frame_of4_icmp_spec
+#print axioms IpRust.pop_rel
+#print axioms IpRust.transmit4_icmp_spec
