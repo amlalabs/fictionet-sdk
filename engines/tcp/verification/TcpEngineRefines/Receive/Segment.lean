@@ -891,7 +891,10 @@ theorem inside_synReceived {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h :
     synSent_within i.within rfl (seq_succ_le P), i.few, i.clock,
     ⟨fun hf => absurd (show t.peerFin = true from hf) (by rw [pf]; decide),
       ⟨by show ((t.unackedBytes : Nat) : Int) ≤ (P.seq.toNat : Int) + 1; omega, fun _ => zero⟩,
-      i.carried.2.2.1, i.segments, fun _ => i.iss holds, i.sack, i.deferredMore⟩⟩, S',
+      i.carried.2.2.1, i.segments, fun _ => i.iss holds, i.sack, i.deferredMore,
+      TcpSpec.negotiate_scaleWord t c P, fun _ => i.synText (Or.inl sent),
+      fun e => absurd (show TcpSpec.State.synReceived = .pending from e) (by decide),
+      i.carried.more.2.1, i.carried.more.2.2⟩⟩, S',
     max Y (P.data.length + TcpSpec.Scoreboard.optionCells P), D, ?_⟩
   exact TcpSpec.SendReach.samestate_side (synTaken t c P)
     { synTaken t c P with state := .synReceived, passive := false } (synTaken_side t c P sd)
@@ -909,6 +912,17 @@ def handshakeTcb (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (P : TcpSpec.Segment) (a
     state := if (synTaken t c P).closeQueued then .finWaitOne else .established,
     sndUna := a, sndWl2 := a, retainedSyn := none,
     outstanding := (synTaken t c P).outstanding.filter (fun s => decide (a < s.start + s.length)) }
+
+/-- An opened state is not a handshake state. -/
+theorem estab_not_syn (b : Bool) :
+    ¬ ((if b = true then TcpSpec.State.finWaitOne else .established) = .synSent ∨
+      (if b = true then TcpSpec.State.finWaitOne else .established) = .synReceived) := by
+  cases b <;> decide
+
+/-- An opened state is not PENDING. -/
+theorem estab_not_pending (b : Bool) :
+    ¬ (if b = true then TcpSpec.State.finWaitOne else .established) = .pending := by
+  cases b <;> decide
 
 /-- `handshakeTcb` is `Inside` at the event's own slack. -/
 theorem inside_handshake {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
@@ -949,7 +963,9 @@ theorem inside_handshake {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : I
     ⟨fun hf => absurd (show t.peerFin = true from hf) (by rw [pf]; decide),
       ⟨by show ((t.unackedBytes : Nat) : Int) ≤ (P.seq.toNat : Int) + 1; omega, fun _ => zero⟩,
       i.carried.2.2.1, i.segments,
-      fun _ => ⟨isb.1, by show t.iss ≤ a; have := isb.2; omega⟩, i.sack, i.deferredMore⟩⟩,
+      fun _ => ⟨isb.1, by show t.iss ≤ a; have := isb.2; omega⟩, i.sack, i.deferredMore,
+      TcpSpec.negotiate_scaleWord t c P, fun e => (estab_not_syn _ e).elim, fun e => (estab_not_pending _ e).elim,
+      i.carried.more.2.1, fun s hs => i.carried.more.2.2 s (List.mem_of_mem_filter hs)⟩⟩,
     S', max Y (P.data.length + TcpSpec.Scoreboard.optionCells P), D, ?_⟩
   exact TcpSpec.SendReach.established_side (synTaken t c P) _ a (synTaken_side t c P sd) sent lo hi
     (by show (if (synTaken t c P).closeQueued then TcpSpec.State.finWaitOne else .established) =
@@ -1241,7 +1257,11 @@ theorem inside_accept {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Insi
     ⟨fun hf => absurd (show t.peerFin = true from hf) (by rw [pf]; decide),
       ⟨i.carried.2.1.1, fun _ => zero⟩, i.carried.2.2.1, i.segments,
       fun e => absurd (show TcpSpec.holdsSequence .listen = true from e) (by decide),
-      i.sack, i.deferredMore⟩⟩, S', Y, D, ?_⟩
+      i.sack, i.deferredMore, i.scaleWord,
+      fun e => absurd (show TcpSpec.State.listen = .synSent ∨ TcpSpec.State.listen = .synReceived
+        from e) (by decide),
+      fun e => absurd (show TcpSpec.State.listen = .pending from e) (by decide),
+      i.carried.more.2.1, i.carried.more.2.2⟩⟩, S', Y, D, ?_⟩
   exact TcpSpec.SendReach.samestate_side { t with retainedSyn := none } (acceptTcb t) sd
     (by show TcpSpec.holdsSequence .listen = TcpSpec.holdsSequence t.state; rw [pend]; rfl)
     (fun e => absurd (show TcpSpec.State.listen = .synSent from e) (by decide))
@@ -1441,6 +1461,29 @@ theorem accept_pending (W : World B S)
       let s3 ← rules.Tcp.start_syn W.asRef W.asMut W.clone W.services s2 iss true
       ok (false, s3)) = _
     simp [h4, h5]
+
+/-! ## The contracts -/
+
+/-- `receive_syn_sent` is the SYN-SENT arm of `TcpSpec.receiveSegment` (RFC
+9293 section 3.10.7.3): `receive_syn_sent_text` with the text-free
+handshake queue `Tcb.Carried` gives. -/
+theorem receive_syn_sent_of (W : World B S)
+    (takeSyn : TakeSynContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (retx : RetransmitHeadContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (fin : FinishHandshakeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (data : ReceiveDataContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    ReceiveSynSentContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
+  fun s a n t fx p iss ce mid ins few sent clip fresh room =>
+    receive_syn_sent_text W takeSyn retx fin data s a n t fx p iss ce ins.1.synText mid ins few
+      sent clip fresh room
+
+/-- `accept` is the guarded core of `.accept` with the drawn ISS (RFC 9293
+section 3.10.1): `accept_pending` with the PENDING SYN `Tcb.Carried` gives. -/
+theorem accept_of (W : World B S)
+    (listenSyn : ListenSynContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    AcceptContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
+  fun s a n t mid ins few _ => accept_pending W listenSyn s a n t ins.1.pendingSyn mid ins few
+
 #print axioms syn_received_mid
 #print axioms handshake_mid
 #print axioms below_core_all
@@ -1457,5 +1500,7 @@ theorem accept_pending (W : World B S)
 #print axioms inside_accept
 #print axioms stepCore_accept
 #print axioms accept_listen_mid
+#print axioms receive_syn_sent_of
+#print axioms accept_of
 
 end TcpEngineRefines
