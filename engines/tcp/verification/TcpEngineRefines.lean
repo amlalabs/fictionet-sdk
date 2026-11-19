@@ -122,3 +122,4 @@ import TcpEngineRefines.Receive.ReportBlocks
 import TcpEngineRefines.Receive.AckNeed
 import TcpEngineRefines.Receive.ReceiveFin
 import TcpEngineRefines.Receive.DecorateSack
+import TcpEngineRefines.Trunk.FinishEffects
