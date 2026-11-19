@@ -1004,6 +1004,7 @@ fn sends_with_options_go_out_stamped_or_are_refused() {
         std::vec![130, 4, 0, 0],
         // Loose and Strict Source Routes together.
         std::vec![131, 7, 4, 192, 0, 2, 7, 137, 7, 4, 192, 0, 2, 8],
+        std::vec![137, 7, 4, 192, 0, 2, 8, 131, 7, 4, 192, 0, 2, 7],
         // A nonzero octet after End of Option List.
         std::vec![0, 0, 1, 0],
         // A Timestamp of flag 2, and a misaligned pointer.
