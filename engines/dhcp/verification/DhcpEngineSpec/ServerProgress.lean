@@ -6,7 +6,8 @@ at every reachable state, including while storage completion is pending. -/
 
 namespace DhcpEngineSpec.ServerProgress
 
-private def isPersist : ServerOutput → Bool
+/-- A durable write. -/
+def isPersist : ServerOutput → Bool
   | .persist _ _ => true
   | _ => false
 
