@@ -2,7 +2,7 @@
 
 Branch `rebuild/engine-http2`, worktree
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2`. Main
-`64c137f81d` is merged (main has not moved since; checked in round 12). Cargo target dir:
+`64c137f81d` is merged (main has not moved since; checked in round 13). Cargo target dir:
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2-target`.
 
 The brief is `crm/ideas/lane-briefs-fable-20261118/http2.md` (Fable,
@@ -150,6 +150,69 @@ Classical.choice, Quot.sound). The classify law, bottom up:
   (`run0`, `run_refused`, `run_room` with `pingClosed`), `Unique`
   (`Represents.unique`, `view`, `view_eq`), `Steps`/`Drains`/`Fail`/
   `Fits`/`Find`/`Sweep`/`Table`/`Arena`/`Starts`/`Codec`.
+
+## Round 13
+
+Fable check of round 12, one finding (`put_spec` and the `Puts` theorems
+on it are one-sided: Rust `put` past the end of scratch writes nothing and
+still returns `at + 1`):
+- Part 1, done (`978181e520`): `put_refused` (`s.val.length ≤ a.val`,
+  `a.val < Usize.max`: `put s a b = ok (n, s)` with `n.val = a.val + 1`,
+  scratch unchanged) and `put_total` (both cases in one lemma). No
+  statement was weakened; the room hypotheses of the `Puts` theorems stay.
+- Part 2, open, with `classify_request_spec` (step 3.1, last item) and the
+  `sendHeaders` step theorem (3.4): the scratch hypothesis of
+  `classify_request_spec` (at least `3 * octets + 128`) must not be a free
+  hypothesis of any step theorem. Discharge it from an engine invariant:
+  scratch length fixed at `new` to `3 * queued_output_byte_limit + 128`,
+  and `SendHeaders` field octets at most `queued_output_byte_limit`
+  (`localReady`'s `fieldBytes ≤ outputByteLimit`, checked before
+  `classify`). For received HEADERS (step 4) the decoded field list is
+  bounded by the decoder's field budget, not the output budget: size
+  scratch for the larger of the two at `new`, or state the refusal branch
+  (state unchanged, no spec step) if a list can exceed it. This bound is
+  also what keeps `origin_key` from indexing past scratch (`split_at` reads
+  `scratch[at..end]`), so it is needed for the step to be `ok` at all.
+
+Astra: `reviews-62b/findings/rebuild-engine-http2.md` is unchanged since
+14:56 (before round 11); every finding in it has a verdict below (round 11
+and "Review findings"). Nothing new to re-confirm. No Rust changed this
+round.
+
+Step 3.1, Rust half of `originKey`, continued:
+- `Http2EnginePort.lean` (`a84c037608`): `toString_num` (`ascii (toString
+  (num 0 q))` is `q` less leading zeros, or "0"; through `Nat.toDigits`),
+  `port_kind_spec` (`PortIs`: `Default` exactly when `keyB`'s
+  `defaultPort` holds, written `defaultPort http https p`; `Number f` with
+  `s[f..e]` the significant digits and `decimal p = some (num 0 s[f..e])`;
+  `Other` when `decimal p = none`), `put_decimal_spec` (writes `ascii
+  (toString v)`; `digitsFrom`, `toDigits_digitsFrom`).
+- `Http2EngineIpv6.lean` (`75af5d37b6`, `8f5345874d`): `hex_word_spec`
+  (`r.map val = hexB`), `push_word_spec` (`wordsOf`; count < 8 when it
+  appends), `splitL_one` (`splitL [c] = List.splitOn c`), `groupB`/`lastB`
+  and `ipv6SideB_split` (`ipv6SideB` of a nonempty side = `G.mapM groupB`
+  then `lastB` of the last group, when `splitL [58] z = G ++ [y]`),
+  `contains_finds`, `last_group_spec` (`LastIs`), `splitOn_last` (a side
+  at ":" = the groups before `t` ++ [last]), `CapIs` (the engine's words
+  are the spec's, or a refusal where the spec refuses or reads more than 8
+  words, which `ipv6B` refuses), `restG`, `groupsAfter`,
+  `hex_groups_loop_spec`.
+
+Next in the IPv6 chain, in order:
+1. `ipv4_words` against `ipv4B` with `CapIs` (`(ipv4B y).map (wordsOf w ++
+   ·)`): loop `at ≤ end`, `find '.'`, `digits`, `decimal_below 256`
+   (`decimal_below_spec`), `count == 4`; `splitL_one` turns `splitL [46]`
+   into `List.splitOn`, and `split_seg` (Uri) splits it at each `find`.
+2. `ipv6_side` against `ipv6SideB`: empty side; else `last_group_spec`,
+   `splitOn_last` + `splitL_one` + `splitL_map` (octet is injective,
+   `octet_inj`) give `G ++ [y]` for `ipv6SideB_split`; `hex_groups` from
+   `start` (`restG s start t` is `G` on engine octets); the last group:
+   `contains_finds` for ".", then `ipv4_words` or `hex_word` + `push_word`.
+3. `double_colon` against `splitL [58, 58]` (first "::", none from `at +
+   2`); `ipv6_words` against `ipv6B` (the three `splitL` shapes; the fill
+   loops write `left ++ replicate 0 ++ right`).
+4. `put_host` against `hostB`, `origin_key` against `keyB`, then
+   `same_key`, `authority_differs`, `request`, `classify_request_spec`.
 
 ## Round 12
 
@@ -450,19 +513,12 @@ Step 3 (`sendHeaders`, client side first), in this order:
    the request site's section test (`section_valid_request_spec`, the
    whole RFC 3986 grammar, `Http2EngineUri`). Round 12: `originKey` on
    octets (`originKey_eq`, all string work done) and, on the Rust side,
-   `normalize`, `put_copy`, `put_chars`, `split_at` (see "Round 12"). What
-   is left, in `Http2EngineOrigin.lean`:
-   - `port_kind` against `keyB`'s `defaultPort` and `decimal p`: empty port,
-     non-digits (`Port::Other`, the key is the normalized authority),
-     `significant` plus the three-digit value test against 80/443, and the
-     key's port octets: `ascii (toString k)` is the significant digits, or
-     "0" when all are zero (lemma on `Nat.toDigits 10`);
-   - `put_decimal` (both loops) writes `ascii (toString v)`;
-   - the IPv6 chain against `ipv6B`: `double_colon` against `splitL [58,
-     58]` (first occurrence and "no second one from `at + 2`"),
-     `ipv6_side` (`last_group`, `hex_groups`, `push_word`, `hex_word` =
-     `hexB`, `ipv4_words` = `ipv4B`) against `ipv6SideB` (`splitL [58]`,
-     `zipIdx`, `contains 46`), and `ipv6_words`' fill of the missing words;
+   `normalize`, `put_copy`, `put_chars`, `split_at` (see "Round 12").
+   Round 13: `put_refused`, `port_kind`, `put_decimal`, `toString_num`,
+   and of the IPv6 chain `hex_word`, `push_word`, `last_group`,
+   `hex_groups`, `ipv6SideB_split` (see "Round 13"). What is left:
+   - the rest of the IPv6 chain (`Http2EngineIpv6.lean`): `ipv4_words`,
+     `ipv6_side`, `double_colon`, `ipv6_words` (order in "Round 13");
    - `put_host` against `hostB` (`bracket` adds the "]": `(h ++ [93])`;
      `latin1 93 = [93]`), with `put_decimal` and ":" between the words;
    - `origin_key`: `normalize`, `bracket` (`n.head? == some 91`),
@@ -476,7 +532,9 @@ Step 3 (`sendHeaders`, client side first), in this order:
      HEAD), and `classify_request_spec` in `Http2EngineClassifySpec`. Its
      scratch hypothesis: at least `3 * octets + 128` (the bound `fields.rs`
      documents; each key is at most the normalized value plus 2 octets per
-     input octet plus 50).
+     input octet plus 50). It is discharged in the step theorems from the
+     engine's scratch invariant, never left free (Fable round-12 finding,
+     part 2; see "Round 13").
 2. Rust `Input::SendHeaders { stream, end_stream, octets, lengths }`
    (shared slices; `Input` gains a lifetime), the wire's field storage
    (a `Notices`-like pair of rings, octets and lengths, for
@@ -515,10 +573,11 @@ decoded fields with the same `fields::classify`, so
 responses and trailers), local sends, controls, reader/writer/HPACK
 (decoder law, HTTP2-D1/D3), the top theorem.
 
-Coverage now (spec input constructors; unchanged in rounds 10 to 12, which
+Coverage now (spec input constructors; unchanged in rounds 10 to 13, which
 spent the rounds on the classify law that `sendHeaders` and every HEADERS
 receive need first; round 11 finished its section test on requests, round
-12 the spec half of `originKey` and four of its Rust steps):
+12 the spec half of `originKey` and four of its Rust steps, round 13 the
+port half and the first half of the IPv6 chain):
 - Rust and a two-sided `StepRefines`: tick, rttEstimate, drainFields,
   drainWire, drainEvent, decoderError, compressionFailure,
   settingsTimeout, endStream, closed, tunnelConnected, ping.
