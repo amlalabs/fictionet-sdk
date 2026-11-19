@@ -4,6 +4,8 @@ public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.engine_Sent
+public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_push_over
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,7 +27,7 @@ namespace fictionet_engine_ip
     Source: 'engines/ip/src/send.rs' -/
 def send.sent_prefix
   {B : Type _} {Clause0_Draft : Type _} (bufferBufferInst : buffer.Buffer B
-  Clause0_Draft) (frame : engine.Frame B) (ipv6 : Bool) (expires : Std.U64) :
+  Clause0_Draft) (frame : engine.Frame B) (ipv6 : Bool) («at» : Std.U64) :
   Result (engine.Sent B)
   := do
   let room ← if ipv6
@@ -55,7 +57,7 @@ def send.sent_prefix
         head := frame.head,
         head_len := frame.head_len,
         body := { buf := t, span := { frame.body.span with «end» := i1 } },
-        expires
+        «at»
       }
   else
     let draft ← bufferBufferInst.draft kept
@@ -71,7 +73,19 @@ def send.sent_prefix
         head := frame.head,
         head_len := frame.head_len,
         body := { buf := t, span := { start := 0#usize, «end» := kept } },
-        expires
+        «at»
       }
+
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::keep_sent]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.Ip.keep_sent
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (frame : engine.Frame B) (ipv6 : Bool) :
+  Result (engine.Ip B Q S F H)
+  := do
+  let p ← send.sent_prefix bufferBufferInst frame ipv6 self.now
+  let (_, d) ← engine.push_over self.sent p
+  ok { self with sent := d }
 
 end fictionet_engine_ip

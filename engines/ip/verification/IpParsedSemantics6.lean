@@ -137,7 +137,7 @@ theorem ParsedPrefix6.hop_validation {cfg : Config} {p : Bytes} {limit position 
     (parsed : ParsedPrefix6 cfg p limit position field first) (hop : byteAt p 6 = 0) :
     (position = 40 ∧ field = 6) ∨
     (48 + 8 * byteAt p 41 ≤ limit ∧
-      ¬ (v6PayloadLength p = 0 ∧ jumboField6 p = none) ∧
+      ¬ (v6PayloadLength p = 0 ∧ validJumbo6 p = none) ∧
       (walkOptions (protocolConfig6 cfg) true 40 (v6PayloadLength p) 42
         (slice p 42 (6 + 8 * byteAt p 41))).stop = none) := by
   induction parsed with
@@ -180,11 +180,11 @@ theorem ParsedPrefix6.fragment_base_nonzero {cfg : Config} {p : Bytes}
       subst pos fld
       omega
     · have received := parsed.bounds.2.2.2.1
-      have nonempty : jumboField6 p ≠ none := fun h => normal ⟨zero, h⟩
+      have nonempty : validJumbo6 p ≠ none := fun h => normal ⟨zero, h⟩
       have lookup : v6JumboField p ≠ none := by
         intro none
         apply nonempty
-        simp [jumboField6, none]
+        simp [validJumbo6, v6ValidJumboField, none]
       cases found : v6JumboField p with
       | none => exact lookup found
       | some pair =>

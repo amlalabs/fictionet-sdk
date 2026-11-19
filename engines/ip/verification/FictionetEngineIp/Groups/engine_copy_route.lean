@@ -2,14 +2,24 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
+public import FictionetEngineIp.Groups.config_LOOPBACK6
 public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.engine_Route
 public import FictionetEngineIp.Groups.types_Rows
-public import FictionetEngineIp.Groups.types_Address_octets
+public import FictionetEngineIp.Groups.wire_byte_at
+public import FictionetEngineIp.Groups.types_Held_bytes
+public import FictionetEngineIp.Groups.types_Address_is_v6
+public import FictionetEngineIp.Groups.engine_multicast6
+public import FictionetEngineIp.Groups.engine_Config_own6
+public import FictionetEngineIp.Groups.engine_route_tos
 public import FictionetEngineIp.Groups.types_Address_same
-public import FictionetEngineIp.Groups.types_Rows_impl_len
-public import FictionetEngineIp.Groups.send_redirected
 public import FictionetEngineIp.Groups.types_Rows_get
+public import FictionetEngineIp.Groups.send6_send_payload_length6
+public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.send_Ip_direct
+public import FictionetEngineIp.Groups.types_Rows_impl_len
+public import FictionetEngineIp.Groups.send_Hop
 public import FictionetEngineIp.Groups.engine_NO_ADDRESS
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,60 +57,126 @@ def engine.Ip.route_at
   | some r => let r1 ← engine.copy_route r
               ok (true, r1)
 
-/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::redirected_routes]: loop 0:
-    Source: 'engines/ip/src/send.rs' -/
+/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::route]: loop 0:
+    Source: 'engines/ip/src/engine.rs' -/
 @[rust_loop]
-def send.Ip.redirected_routes_loop
+def engine.Ip.route_loop
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (sender : types.Address)
-  (destination : types.Address) (tos : Option Std.U8) (gateway : types.Address)
-  (named : Std.U64) (changes : Std.U64) (octets : Std.U64) (i : Std.Usize) :
-  Result (Std.U64 × Std.U64 × Std.U64)
+  (self : engine.Ip B Q S F H) (destination : types.Address) (tos : Std.U8)
+  (i : Std.Usize) :
+  Result (Option types.Address)
   := do
   let i1 ← types.Rows.impl.len self.routes
   if i < i1
   then
     let (present, r) ← engine.Ip.route_at bufferBufferInst self i
-    let b ← send.redirected r sender destination tos
-    let (named1, changes1, octets1) ←
-      if present && b
-      then
-        do
-        let named2 ← named + 1#u64
-        let b1 ← types.Address.same r.gateway gateway
-        let (i2, i3) ←
-          if b1
-          then ok (changes, octets)
-          else
-            do
-            let changes2 ← changes + 1#u64
-            let i4 ← types.Address.octets r.destination
-            let i5 ← 1#u64 + i4
-            let i6 ← types.Address.octets gateway
-            let i7 ← i5 + i6
-            let octets2 ← octets + i7
-            ok (changes2, octets2)
-        ok (named2, i2, i3)
-      else ok (named, changes, octets)
-    let i2 ← i + 1#usize
-    send.Ip.redirected_routes_loop bufferBufferInst self sender destination tos
-      gateway named1 changes1 octets1 i2
-  else ok (named, changes, octets)
+    let b ← engine.route_on r destination tos
+    if present && b
+    then ok (some r.gateway)
+    else
+      let i2 ← i + 1#usize
+      engine.Ip.route_loop bufferBufferInst self destination tos i2
+  else ok none
 partial_fixpoint
 
-/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::redirected_routes]:
-    Source: 'engines/ip/src/send.rs' -/
+/-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::route]:
+    Source: 'engines/ip/src/engine.rs' -/
 @[reducible]
-def send.Ip.redirected_routes
+def engine.Ip.route
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (sender : types.Address)
-  (destination : types.Address) (tos : Option Std.U8) (gateway : types.Address)
-  :
-  Result (Std.U64 × Std.U64 × Std.U64)
+  (self : engine.Ip B Q S F H) (destination : types.Address) (tos : Std.U8) :
+  Result (Option types.Address)
   := do
-  send.Ip.redirected_routes_loop bufferBufferInst self sender destination tos
-    gateway 0#u64 0#u64 0#u64 0#usize
+  engine.Ip.route_loop bufferBufferInst self destination tos 0#usize
+
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::next_hop]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.Ip.next_hop
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (source : types.Address)
+  (destination : types.Address) (tos : Std.U8) :
+  Result (Option send.Hop)
+  := do
+  let b ← send.Ip.direct bufferBufferInst self source destination
+  if b
+  then ok (some { next := destination, added := none })
+  else
+    let o ← engine.Ip.route bufferBufferInst self destination tos
+    match o with
+    | none =>
+      let b1 ← types.Address.is_v6 destination
+      let o1 ← send.Ip.default_gateway bufferBufferInst self b1
+      match o1 with
+      | none => ok none
+      | some g =>
+        let i ← engine.route_tos b1 tos
+        ok (some
+          { next := g, added := (some { destination, tos := i, gateway := g })
+          })
+    | some g => ok (some { next := g, added := none })
+
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::sendable6]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.Ip.sendable6
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (r : engine.Send B) (source : Std.U128)
+  (destination : Std.U128) (emtu : Std.U64) :
+  Result Bool
+  := do
+  let s ←
+    types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r.payload
+  let first ← wire.byte_at s 0#usize
+  let b ← engine.Config.own6 self.config source
+  if b || (((r.initializing && (source = 0#u128)) && (r.protocol = 58#u8)) &&
+    (first = 135#u8))
+  then
+    let b1 ← engine.multicast6 source
+    if b1
+    then ok false
+    else
+      if source = config.LOOPBACK6
+      then ok false
+      else
+        if destination = config.LOOPBACK6
+        then ok false
+        else
+          if (r.protocol = 58#u8) && (first < 128#u8)
+          then ok false
+          else
+            if destination = 0#u128
+            then ok false
+            else
+              let b2 ← engine.multicast6 destination
+              let i ← destination >>> 112#i32
+              let i1 ← lift (i &&& 15#u128)
+              if b2 && (i1 = 0#u128)
+              then ok false
+              else
+                let length ←
+                  send6.send_payload_length6
+                    bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r
+                let i2 ← 1#u64 <<< 32#i32
+                if length >= i2
+                then ok false
+                else
+                  let b3 ←
+                    send6.supplied_jumbo_ok
+                      bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r
+                  if b3
+                  then
+                    let i3 ← 40#u64 + length
+                    if i3 > emtu
+                    then ok false
+                    else
+                      let o ←
+                        send.Ip.next_hop bufferBufferInst self r.source
+                          r.destination r.tos
+                      ok (core.option.Option.is_some o)
+                  else ok false
+  else ok false
 
 end fictionet_engine_ip

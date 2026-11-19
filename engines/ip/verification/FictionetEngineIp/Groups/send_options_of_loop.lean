@@ -2,20 +2,11 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.engine_Send
-public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_Rows
-public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.engine_slot_storage
-public import FictionetEngineIp.Groups.types_Held_is_empty
-public import FictionetEngineIp.Groups.send_Ip_fresh_id
-public import FictionetEngineIp.Groups.send_Ip_transmit_fragments_loop0
-public import FictionetEngineIp.Groups.send_Ip_transmit_loop
-public import FictionetEngineIp.Groups.engine_Ip_emtu_s6
-public import FictionetEngineIp.Groups.options_route_rule
+public import FictionetEngineIp.Groups.types_Address_is_v6
+public import FictionetEngineIp.Groups.send_Ext6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -62,132 +53,39 @@ def send.options_of
   let out1 ← send.options_of_loop bytes out len 0#usize
   ok (out1, len)
 
-/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::send]:
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::head_of]:
     Source: 'engines/ip/src/send.rs' -/
-def send.Ip.send
+def send.Ip.head_of
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (r : engine.Send B) :
-  Result (Bool × (engine.Ip B Q S F H))
+  (self : engine.Ip B Q S F H) (r : engine.Send B) (id : Std.U16)
+  (draws : Std.U32) :
+  Result send.Head
   := do
+  let ipv6 ← types.Address.is_v6 r.destination
   let s ←
     types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r.options
-  let wanted ← send.options_of s
-  match r.source with
-  | types.Address.V4 s1 =>
-    match r.destination with
-    | types.Address.V4 d =>
-      let b ← send.Ip.sendable4 bufferBufferInst self r s1 d true
-      if b
-      then
-        if r.dont_fragment
-        then
-          let i ←
-            match r.hop_limit with
-            | none => ok self.ttl
-            | some v => ok v
-          let (a, i1) := wanted
-          send.Ip.transmit bufferBufferInst self
-            {
-              source := r.source,
-              destination := r.destination,
-              protocol := r.protocol,
-              tos := r.tos,
-              hop_limit := i,
-              dont_fragment := r.dont_fragment,
-              id := self.next_id4,
-              options := a,
-              options_len := i1
-            } r.payload none 0#u64
-        else
-          let o ← send.Ip.fresh_id bufferBufferInst self
-          match o with
-          | none => ok (false, self)
-          | some id =>
-            let (self1, i) ←
-              match r.hop_limit with
-              | none => ok (self, self.ttl)
-              | some v => ok (self, v)
-            let (a, i1) := wanted
-            send.Ip.transmit bufferBufferInst self1
-              {
-                source := r.source,
-                destination := r.destination,
-                protocol := r.protocol,
-                tos := r.tos,
-                hop_limit := i,
-                dont_fragment := r.dont_fragment,
-                id,
-                options := a,
-                options_len := i1
-              } r.payload none 0#u64
-      else
-        let b1 ← send.Ip.sendable4 bufferBufferInst self r s1 d false
-        if (¬ r.dont_fragment) && b1
-        then
-          let (self1, o, i) ←
-            match r.hop_limit with
-            | none => ok (self, none, self.ttl)
-            | some v => ok (self, r.hop_limit, v)
-          let (a, i1) := wanted
-          let h ←
-            types.Held.Insts.CoreCloneClone.clone
-              bufferBufferInst.corecloneCloneInst r.payload
-          let (b2, self2) ←
-            send.Ip.transmit_fragments bufferBufferInst self1
-              {
-                source := r.source,
-                destination := r.destination,
-                protocol := r.protocol,
-                tos := r.tos,
-                hop_limit := i,
-                dont_fragment := false,
-                id := 0#u16,
-                options := a,
-                options_len := i1
-              } h none 0#u64
-          if b2
-          then ok (true, self2)
-          else
-            engine.Ip.emit bufferBufferInst self2 (engine.Output.Refused
-              { r with hop_limit := o })
-        else engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
-    | types.Address.V6 _ =>
-      engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
-  | types.Address.V6 s1 =>
-    match r.destination with
-    | types.Address.V4 _ =>
-      engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
-    | types.Address.V6 d =>
-      let i ←
-        types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-          r.payload
-      if i > 65535#u64
-      then ok (false, self)
-      else
-        let b ←
-          types.Held.is_empty bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-            r.options
-        let b1 ← send.Ip.sendable6 bufferBufferInst self r s1 d
-        if b && b1
-        then
-          let (self1, i1) ←
-            match r.hop_limit with
-            | none => ok (self, self.hop_limit)
-            | some v => ok (self, v)
-          let a := Array.repeat 40#usize 0#u8
-          send.Ip.transmit bufferBufferInst self1
-            {
-              source := r.source,
-              destination := r.destination,
-              protocol := r.protocol,
-              tos := r.tos,
-              hop_limit := i1,
-              dont_fragment := true,
-              id := 0#u16,
-              options := a,
-              options_len := 0#usize
-            } r.payload none 0#u64
-        else engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
+  let options ← send.options_of s
+  let i ←
+    match r.hop_limit with
+    | none => if ipv6
+              then ok self.hop_limit
+              else ok self.ttl
+    | some v => ok v
+  let (a, i1) := options
+  ok
+    {
+      source := r.source,
+      destination := r.destination,
+      protocol := r.protocol,
+      tos := r.tos,
+      hop_limit := i,
+      dont_fragment := (ipv6 || r.dont_fragment),
+      id,
+      draws,
+      options := a,
+      options_len := i1,
+      ext6 := send.Ext6.None
+    }
 
 end fictionet_engine_ip

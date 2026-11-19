@@ -41,9 +41,13 @@ mod engine;
 mod options;
 mod pmtu;
 mod reassembly;
+mod reassembly6;
 mod receive;
+mod receive6;
 mod send;
+mod send6;
 mod types;
+mod walk6;
 mod wire;
 
 pub use buffer::Buffer;
@@ -53,7 +57,7 @@ pub use engine::{
     Message, Output, PathMtu, PathNotice, Reassembly, Recent, Report, Route, Send, Sent,
     TransportError, Zero,
 };
-pub use types::{Address, Chain, END, Fifo, Held, LinkCast, Links, Rows};
+pub use types::{Address, Chain, END, Held, LinkCast, Links, Rows};
 
 #[cfg(test)]
 mod tests;

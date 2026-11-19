@@ -5,8 +5,8 @@ import IpRustStarts
 `valid_spec`: the translated `config.valid c S Q F H` returns `true` exactly when
 `conf c Q S F H` meets `IpSpec.Config.Valid`, and `new_starts` puts it together
 with `new_related`: the constructor gives an engine related to the spec's
-start state exactly when the configuration is valid (and the clock is below
-2^62), and otherwise refuses. -/
+start state exactly when the configuration is valid and every table has at
+most `END` rows, at every 64-bit clock, and otherwise refuses. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -201,14 +201,21 @@ theorem source6_loop (l a : config.List U128) (n : Usize) (hn : n.val ≤ 8) :
         · exact absurd hu good
         · exact ⟨y, hy, hu⟩
 
-/-- The table checks: every queue has a row, the fragment table has one, and
-so does each table of `H` rows (recent Identifications, paths, routes,
-failed gateways and the sent history). -/
+/-- The table checks: every queue has a row, the fragment table has the 70
+rows a 576-octet datagram in 8-octet fragments needs, and each table of `H`
+rows (recent Identifications, paths, routes, failed gateways and the sent
+history) has a row. -/
 def Tables (Q F H : Usize) : Prop :=
-  Q.val ≠ 0 ∧ F.val ≠ 0 ∧ H.val ≠ 0
+  Q.val ≠ 0 ∧ 70 ≤ F.val ∧ H.val ≠ 0
 
 instance (Q F H : Usize) : Decidable (Tables Q F H) := by
   unfold Tables; infer_instance
+
+theorem min_state_budget_val : config.MIN_STATE_BUDGET.val = 2330 := by
+  unfold config.MIN_STATE_BUDGET; rfl
+
+theorem min_fragment_rows_val : config.MIN_FRAGMENT_ROWS.val = 70 := by
+  unfold config.MIN_FRAGMENT_ROWS; rfl
 
 theorem tables_spec (Q F H : Usize) :
     config.tables_valid Q F H = ok (decide (Tables Q F H)) := by
@@ -216,7 +223,7 @@ theorem tables_spec (Q F H : Usize) :
   congr 1
   rw [Bool.eq_iff_iff, decide_eq_true_iff]
   unfold Tables
-  simp [u_eq, and_assoc]
+  simp [u_eq, and_assoc, min_fragment_rows_val]
 
 /-- The checks of `config.valid`, read as numbers. -/
 def Checks (c : config.Config) (Q S F H : Usize) : Prop :=
@@ -224,6 +231,7 @@ def Checks (c : config.Config) (Q S F H : Usize) : Prop :=
   1500 ≤ c.emtu6.val ∧ c.mtu6.val ≤ c.emtu6.val ∧ c.timeout4.val ≠ 0 ∧ c.slots.val ≠ 0 ∧
   S.val ≠ 0 ∧ c.timeout4.val ≤ 60000 + c.mdl_beyond_minute.val ∧ c.default_ttl.val ≠ 0 ∧
   c.error_rate.val ≠ 0 ∧ c.error_burst.val ≠ 0 ∧ 60000 ≤ c.probe_interval.val ∧
+  2330 ≤ c.state_budget.val ∧
   (∀ age, c.pmtu_age = some age → 300000 ≤ age.val) ∧
   (∀ l ∈ listed c.local4, LocalOk c.broadcast4 l.address) ∧
   (∀ x ∈ listed c.own6, x.val / 1329227995784915872903807060280344576 ≠ 255 ∧ x.val ≠ 0) ∧
@@ -274,15 +282,17 @@ theorem valid_checks (c : config.Config) (Q S F H : Usize) :
   unfold Checks
   rw [← sv']
   have ge32 : ∀ x y : U32, (x ≥ y) = (y.val ≤ x.val) := fun x y => propext (UScalar.le_equiv _ _)
-  have le64 : ∀ x y : U64, (x ≤ y) = (x.val ≤ y.val) := fun x y => propext (UScalar.le_equiv _ _)
-  simp only [Bool.and_eq_true, decide_eq_true_eq, ge32, le64, bne_iff_ne, ne_eq, u_eq, htv,
-    hmdlv', core.option.Option.is_some, and_assoc]
+  have ge64 : ∀ x y : U64, (x ≥ y) = (y.val ≤ x.val) := fun x y => propext (UScalar.le_equiv _ _)
+  simp only [Bool.and_eq_true, decide_eq_true_eq, ge32, ge64, bne_iff_ne, ne_eq, u_eq, htv,
+    hmdlv', min_state_budget_val, core.option.Option.is_some, and_assoc]
   constructor
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19⟩
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h15, h16, h17, h18, h19⟩ <;>
+  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h0, h15, h16, h17, h18,
+      h19⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h15, h16, h17, h18, h19⟩ <;>
       scalar_tac
-  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18, h19⟩
-    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h15, h16, h17, h18, h19⟩ <;>
+  · rintro ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h0, h15, h16, h17, h18,
+      h19⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, h15, h16, h17, h18, h19⟩ <;>
       scalar_tac
 
 /-! ## The checks are the RFC limits -/
@@ -340,7 +350,7 @@ theorem anycast_conf (c : config.Config) (Q S F H : Usize) (x : U128) :
 theorem checks_valid (c : config.Config) (Q S F H : Usize) :
     Checks c Q S F H ↔ (conf c Q S F H).Valid := by
   constructor
-  · rintro ⟨m4, m6, e4, e4', e6, e6', t, sl, cap, md, ttl, rate, burst, probe, age, locs, owns,
+  · rintro ⟨m4, m6, e4, e4', e6, e6', t, sl, cap, md, ttl, rate, burst, probe, bud, age, locs, owns,
       src, rows, frags, hist⟩
     have ttlb := c.default_ttl.hBounds
     have hopb := c.default_hop_limit.hBounds
@@ -364,8 +374,10 @@ theorem checks_valid (c : config.Config) (Q S F H : Usize) :
         history := fun _ => by simp only [conf]; omega
         paths := fun _ => by simp only [conf]; omega
         fragments := by simp only [conf]; omega
+        budget := by simp only [conf, IpSpec.datagramBudget]; omega
         recent := by simp only [conf]; omega
-        routes := by simp only [conf]; omega }
+        routes := by simp only [conf]; omega
+        gateways := ⟨by simp [conf, length_a4], by simp [conf, length_a16]⟩ }
     · intro interval hi
       simp [conf] at hi
       obtain ⟨x, hx, rfl⟩ := hi
@@ -407,7 +419,8 @@ theorem checks_valid (c : config.Config) (Q S F H : Usize) :
     have burst := v.errorBurst
     simp only [conf] at t sl md ttl rate burst
     refine ⟨v.mtu4, v.mtu6, v.emtu4.1, v.emtu4.2, v.emtu6.1, v.emtu6.2, by omega,
-      by omega, by omega, md.2, by omega, by omega, by omega, v.probeInterval, ?_, ?_, ?_, ?_,
+      by omega, by omega, md.2, by omega, by omega, by omega, v.probeInterval,
+      by have b := v.budget; simp only [conf, IpSpec.datagramBudget] at b; omega, ?_, ?_, ?_, ?_,
       ?_⟩
     rotate_right
     · have rows := v.rows.1
@@ -446,7 +459,7 @@ theorem valid_spec (c : config.Config) (Q S F H : Usize) :
 
 /-- The constructor starts in the spec's start state: it returns normally on
 every configuration and clock; it gives an engine exactly when the
-configuration is valid, the clock is below 2^62 and no table has more than
+configuration is valid and no table has more than
 `END` rows, and that engine is the spec's start state
 `IpSpec.Interface.start`, which is `IpSpec.Initial`. -/
 theorem new_starts {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buffer B Draft)
@@ -456,40 +469,31 @@ theorem new_starts {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buffe
       | some s => s.config = c ∧
           IpSpec.Initial (conf c Q S F H) (IpSpec.Interface.start (conf c Q S F H) now.val) ∧
           Rel bytes s (IpSpec.Interface.start (conf c Q S F H) now.val)
-      | none => ¬ ((conf c Q S F H).Valid ∧ now.val < 2 ^ 62 ∧
+      | none => ¬ ((conf c Q S F H).Valid ∧
           Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow) := by
   obtain ⟨b, hb, hiff⟩ := valid_spec c Q S F H
   cases b with
   | true =>
-    by_cases early : now.val < 2 ^ 62
-    · by_cases small : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
-      · obtain ⟨s, hs, cfg, rel⟩ := new_related bytes inst Q S F H c now hb early small
-        exact ⟨some s, hs, cfg, IpSpec.Interface.start_initial _ (hiff.mp rfl) _, rel⟩
-      · refine ⟨none, ?_, fun h => small h.2.2⟩
-        unfold engine.Ip.new
-        rw [hb, bind_ok]
-        have late : ¬ now ≥ 4611686018427387904#u64 := by
-          intro h; have := (UScalar.le_equiv _ _).mp h; simp at this; omega
-        simp only [↓reduceIte, time_limit, late]
-        by_cases q : Q > types.END
-        · simp [q]
-        · by_cases s : S > types.END
-          · simp [q, s]
-          · have f : F > types.END := by
-              have hq : Q.val ≤ endRow := by
-                have := (UScalar.le_equiv _ _).mp (not_lt.mp q); rw [end_val] at this; exact this
-              have hs : S.val ≤ endRow := by
-                have := (UScalar.le_equiv _ _).mp (not_lt.mp s); rw [end_val] at this; exact this
-              apply (UScalar.lt_equiv _ _).mpr
-              rw [end_val]
-              omega
-            simp [q, s, f]
-    · refine ⟨none, ?_, fun h => early h.2.1⟩
+    by_cases small : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
+    · obtain ⟨s, hs, cfg, rel⟩ := new_related bytes inst Q S F H c now hb (hiff.mp rfl) small
+      exact ⟨some s, hs, cfg, IpSpec.Interface.start_initial _ (hiff.mp rfl) _, rel⟩
+    · refine ⟨none, ?_, fun h => small h.2⟩
       unfold engine.Ip.new
       rw [hb, bind_ok]
-      have late : now ≥ 4611686018427387904#u64 :=
-        (UScalar.le_equiv _ _).mpr (by simp; omega)
-      simp [time_limit, late]
+      simp only [↓reduceIte]
+      by_cases q : Q > types.END
+      · simp [q]
+      · by_cases s : S > types.END
+        · simp [q, s]
+        · have f : F > types.END := by
+            have hq : Q.val ≤ endRow := by
+              have := (UScalar.le_equiv _ _).mp (not_lt.mp q); rw [end_val] at this; exact this
+            have hs : S.val ≤ endRow := by
+              have := (UScalar.le_equiv _ _).mp (not_lt.mp s); rw [end_val] at this; exact this
+            apply (UScalar.lt_equiv _ _).mpr
+            rw [end_val]
+            omega
+          simp [q, s, f]
   | false =>
     refine ⟨none, ?_, fun h => Bool.noConfusion (hiff.mpr h.1)⟩
     unfold engine.Ip.new

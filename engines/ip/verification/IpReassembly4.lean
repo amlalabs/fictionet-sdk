@@ -532,6 +532,9 @@ theorem transition_held {cfg : Config} {s s' : Machine} {m : Message}
       refine unchanged (fun e mem _ => ?_) (by rw [clock]; simp [Machine.forgetDelivery])
       rw [slots] at mem
       simpa [Machine.forgetDelivery] using mem
+  | finishFull4 =>
+      exact unchanged (fun e mem _ => (mem_put mem).elim (·.1) (fun h => by cases h.2))
+        (Nat.le_refl _)
   | _ => exact unchanged (fun _ mem _ => mem) (Nat.le_refl _)
 
 /-- The initial state holds no reassembly. -/
@@ -1253,7 +1256,7 @@ theorem delivers_576 {cfg : Config} (valid : cfg.Valid) {s : Machine}
     obtain ⟨s', dispatch⟩ := dispatch4_total cfg (reassembledEcn4 z.header n code) out true
       z.reportable z.invoking (s.put (key4 p) none)
     exact ⟨s', Receive4.finish s s' p b (piece4 p) n z out code ok addressed clean fragmented
-      shape fits room done sized reassembled ecn dispatch⟩
+      shape fits room consistent done sized reassembled ecn dispatch⟩
   · intro s' step
     obtain ⟨out, code, reassembled, ecn, dispatch⟩ :=
       complete_delivered step ok addressed clean fragmented regular room done sized available
