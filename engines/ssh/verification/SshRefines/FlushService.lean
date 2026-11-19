@@ -245,6 +245,87 @@ theorem drop_data_prefix_spec (bi : world.Bytes B) (wi : world.World W B N M)
     exact ⟨.ChannelExtendedData r k t, by simp [step.drop_data_prefix, ht], by
       simp [msg, SshSpec.dataMsg, htv]⟩
 
+/-- The spec's cut prefix of the head of `ready` is sendable now
+(`EngineStep.splitData`'s premises on the data). -/
+def PrefixSendable (c : SshSpec.Config) (a : SshSpec.State) (peer : UInt32)
+    (kind : Option UInt32) (bytes : Ssh.Bytes) : Prop :=
+  SshSpec.splitCut c a.sendMaterial < bytes.length ∧
+    c.codec.messageSendValid
+      (SshSpec.dataMsg peer kind (bytes.take (SshSpec.splitCut c a.sendMaterial))) = true ∧
+    c.codec.sendFits a.sendMaterial
+      (SshSpec.dataMsg peer kind (bytes.take (SshSpec.splitCut c a.sendMaterial))) = true
+
+/-- The target of `EngineStep.splitData`: the cut prefix is emitted and the
+rest stays at the head of `ready`. -/
+def afterSplit (c : SshSpec.Config) (a : SshSpec.State) (peer : UInt32) (kind : Option UInt32)
+    (bytes : Ssh.Bytes) (rest : List SshSpec.Message) : SshSpec.State :=
+  SshSpec.emit { a with ready := SshSpec.dataMsg peer kind (bytes.drop (SshSpec.splitCut c a.sendMaterial)) :: rest } (SshSpec.dataMsg peer kind (bytes.take (SshSpec.splitCut c a.sendMaterial)))
+
+/-- `send_prefix` (owner decision 7): when the head of `ready` is data whose
+`splitCut` prefix is sendable, the prefix is emitted and the rest stays at
+the head in the same slot; otherwise nothing changes. -/
+theorem send_prefix_spec (bi : world.Bytes B) (wi : world.World W B N M)
+    (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
+    (s : engine.Ssh B W A N M) (wf : Wf s) (laws : Laws bi wi ai m c s.world)
+    (x : types.Msg B N) (tail : List (types.Msg B N)) (hxs : ringList s.ready = x :: tail)
+    (fits : (ringList s.output).length < s.output.slots.val.length) :
+    ∃ b s', step.Ssh.send_prefix bi wi ai s = ok (b, s') ∧
+      (b = false → s' = s ∧ ∀ peer kind bytes, msg m x = SshSpec.dataMsg peer kind bytes →
+        ¬ PrefixSendable c (view m c s) peer kind bytes) ∧
+      (b = true → Wf s' ∧ Keeps s s' ∧ ∃ peer kind bytes,
+        msg m x = SshSpec.dataMsg peer kind bytes ∧ PrefixSendable c (view m c s) peer kind bytes ∧
+        view m c s' = afterSplit c (view m c s) peer kind bytes (tail.map (msg m))) := by
+  obtain ⟨n, hn, hnv, _⟩ := laws.payloadLimit s.send_material
+  obtain ⟨k, hk, hkv⟩ := split_cut_spec n
+  have cutEq : k.val = SshSpec.splitCut c (view m c s).sendMaterial := by
+    rw [hkv, hnv]; rfl
+  have front := front_spec s.ready _ wf.ready
+  rw [hxs] at front
+  obtain ⟨r, hr, hrv⟩ := data_prefix_spec bi wi ai m c laws x k
+  cases r with
+  | none =>
+    refine ⟨false, s, by simp [step.Ssh.send_prefix, hn, hk, front, hr], fun _ => ⟨rfl, ?_⟩,
+      fun e => absurd e (by decide)⟩
+    intro peer kind bytes e ps
+    have := hrv peer kind bytes e
+    rw [cutEq] at this
+    exact absurd ps.1 (by omega)
+  | some first =>
+    obtain ⟨peer, kind, bytes, e, lt, hfirst⟩ := hrv
+    have sd := sendable_spec bi wi ai m c s laws first
+    rw [hfirst] at sd
+    cases hok : (c.codec.messageSendValid (SshSpec.dataMsg peer kind (bytes.take k.val)) &&
+        c.codec.sendFits (view m c s).sendMaterial (SshSpec.dataMsg peer kind (bytes.take k.val)))
+    · refine ⟨false, s, by simp [step.Ssh.send_prefix, hn, hk, front, hr, sd, hok],
+        fun _ => ⟨rfl, ?_⟩, fun e => absurd e (by decide)⟩
+      intro peer' kind' bytes' e' ps
+      rw [e] at e'
+      have same : peer = peer' ∧ kind = kind' ∧ bytes = bytes' := by
+        cases kind <;> cases kind' <;> simp_all [SshSpec.dataMsg]
+      obtain ⟨rfl, rfl, rfl⟩ := same
+      obtain ⟨_, v, f⟩ := ps
+      rw [← cutEq] at v f
+      simp [v, f] at hok
+    · obtain ⟨valid', fits'⟩ := Bool.and_eq_true_iff.mp hok
+      obtain ⟨back, hfm, hback⟩ := front_mut_spec s.ready x tail (by rw [← hxs]; exact wf.ready)
+      obtain ⟨x', hdrop, hx'⟩ := drop_data_prefix_spec bi wi ai m c laws x k peer kind bytes e lt
+      obtain ⟨hheld, hlen⟩ := hback x'
+      let s0 : engine.Ssh B W A N M := { s with ready := back (some x') }
+      have w0 : Wf s0 := { wf with ready := ringWf_of_holds hheld,
+                                   caps := wf.caps.keep rfl rfl rfl rfl hlen rfl rfl rfl }
+      obtain ⟨s1, he, w1, k1, v1, -, -, -, -⟩ := emit_spec bi wi ai m c s0 w0 laws fits first
+      refine ⟨true, s1, ?_, fun e => absurd e (by decide), fun _ => ⟨w1, Keeps.trans (⟨rfl, rfl⟩ : Keeps s s0) k1, peer, kind, bytes, e,
+        ⟨by rw [← cutEq]; exact lt, by rw [← cutEq]; exact valid', by rw [← cutEq]; exact fits'⟩,
+        ?_⟩⟩
+      · have he' : engine.Ssh.emit bi wi ai { s with ready := back (some x') } first = ok s1 := he
+        simp [step.Ssh.send_prefix, hn, hk, front, hr, sd, hok, hfm, hdrop, he']
+      · rw [v1, hfirst]
+        unfold afterSplit
+        rw [← cutEq]
+        congr 1
+        simp [view, s0, ringList_of_holds hheld, hx', cutEq]
+
 end SshRefines
 
 #print axioms SshRefines.sent_service_spec
+#print axioms SshRefines.send_prefix_spec
