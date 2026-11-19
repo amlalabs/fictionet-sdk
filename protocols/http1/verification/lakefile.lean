@@ -40,3 +40,9 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeFieldLine
 
 @[default_target] lean_lib Http1BridgeFieldCursor
+
+@[default_target] lean_lib Http1BridgeFieldListRef
+
+@[default_target] lean_lib Http1BridgeFieldList
+
+@[default_target] lean_lib Http1BridgeFieldMember
