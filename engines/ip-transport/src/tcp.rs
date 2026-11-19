@@ -154,9 +154,16 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
     }
 
     /// One of the TCP host's requests (the spec's `FromTcp`).
+    ///
+    /// The host's request also carries the DSCP and the receiver's limit it
+    /// had when it left the connection (T0 ruling 4). The seam spec's
+    /// `FromTcp` reads `TcpSpec.IpOutput`, which does not carry them yet, so
+    /// `ipSend` gives IP no receiver limit (`View.tcp_send_refused`) and the
+    /// negative advice TOS 0 (`Mismatch.advice_misses_route`); the seam does
+    /// the same until the TCP host spec hands them over.
     pub(crate) fn tcp_request(&mut self, output: IpOutput<B>) {
         match output {
-            IpOutput::Send { pair, request } => match request {
+            IpOutput::Send { pair, request, .. } => match request {
                 Request::Send(o) => {
                     if let Some(send) = self.segment_send(&pair, &o) {
                         self.down = Some(ip::Message::Send(send));

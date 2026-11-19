@@ -432,6 +432,7 @@ impl<const ROWS: usize> Side<ROWS> {
             if let IpOutput::Send {
                 pair,
                 request: Request::Send(sent),
+                ..
             } = output
             {
                 self.know(pair);

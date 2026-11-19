@@ -201,6 +201,8 @@ fn through(seam: &mut Seam, pair: SocketPair, s: Segment<Buf>) -> Option<ip::Mes
             ecn: 2,
             path_mtu_limit: 1500,
         }),
+        diffserv: 10,
+        receiver_limit: 576,
     };
     let mut feed = Feed(VecDeque::from([Down(request)]));
     let _ = SM::<Down<IpOutput<Buf>>>::step(seam, Time(0), &mut feed);
