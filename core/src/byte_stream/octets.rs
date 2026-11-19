@@ -136,6 +136,19 @@ impl<B: AsRef<[u8]>> Octets<B> {
             Self::Short(short) => short.bytes(),
         }
     }
+
+    /// Makes `len` the count of the octets held, keeping the octets: a
+    /// range is put inside its buffer, a short value's count inside its
+    /// places. Every value this API builds is already so.
+    pub fn normalize_bounds(&mut self) {
+        match self {
+            Self::Range(whole) => whole.normalize_bounds(),
+            Self::Short(short) => {
+                let len = short.len();
+                short.keep(len);
+            }
+        }
+    }
 }
 
 impl<B: AsRef<[u8]> + Clone> Octets<B> {
@@ -172,6 +185,18 @@ mod tests {
         assert_eq!(Rc::strong_count(&buffer), 2);
         drop(one);
         assert_eq!(Rc::strong_count(&buffer), 1);
+    }
+
+    #[test]
+    fn a_short_value_counts_at_most_its_places() {
+        for len in [0, 1, SHORT, SHORT + 1, usize::MAX] {
+            let mut short = Short::new();
+            short.len = len;
+            let mut held: Octets<Rc<[u8]>> = Octets::Short(short);
+            held.normalize_bounds();
+            assert_eq!(held.len(), len.min(SHORT));
+            assert_eq!(held.len(), held.bytes().len());
+        }
     }
 
     #[test]
