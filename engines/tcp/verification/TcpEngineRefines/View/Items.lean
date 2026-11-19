@@ -227,8 +227,18 @@ structure World (B S : Type) where
   /-- The octets a buffer shows. -/
   view : B → Slice U8
   viewed : OctetsProofs.BufferView asRef view
-  /-- A clone is the same buffer (the engine clones only to share a range). -/
-  cloned : ∀ b, clone.clone b = ok b
+  /-- A clone shows the same octets (the engine clones only to share a
+  range, and every reader goes through `view`). -/
+  cloned : ∀ b, ∃ b', clone.clone b = ok b' ∧ view b' = view b
+  /-- The buffers the engine writes into: those `buffer` hands out, and
+  what writing them gives back. -/
+  Writable : B → Prop
+  /-- Read after write: borrowing a writable buffer shows its octets, and
+  putting back octets of the same length gives a writable buffer that
+  shows them. -/
+  writeView : ∀ b, Writable b → ∃ back : Slice U8 → B,
+    asMut.as_mut b = ok (view b, back) ∧
+    ∀ x : Slice U8, x.val.length = (view b).val.length → view (back x) = x ∧ Writable (back x)
   /-- The connection the engine is bound to. -/
   pair : TcpSpec.SocketPair
   source : TcpSpec.IssSource
@@ -239,7 +249,7 @@ structure World (B S : Type) where
     seq r = TcpSpec.wireSeq ((source.forPair pair).at now.val) ∧ Serves st'
   /-- A buffer of the asked length, writable over all of it. -/
   buffer : ∀ (st : S) (len : Usize), Serves st → ∃ b st', services.buffer st len = ok (b, st') ∧
-    (view b).val.length = len.val ∧ Serves st'
+    (view b).val.length = len.val ∧ Writable b ∧ Serves st'
   /-- RFC 9293 sections 3.7.1 and 3.9.2.1: the IP option octets of a route
   (`TcpSpec.Tcb.ipOptionOctets`). -/
   optionOctets : Option (List Nat) → Nat

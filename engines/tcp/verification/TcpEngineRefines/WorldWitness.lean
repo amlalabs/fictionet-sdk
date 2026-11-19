@@ -65,12 +65,14 @@ def plainWorld (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) : World (Sl
   services := plainServices src pair
   view := id
   viewed := fun _ => rfl
-  cloned := fun _ => rfl
+  cloned := fun b => ⟨b, rfl, rfl⟩
+  Writable := fun _ => True
+  writeView := fun _ _ => ⟨id, rfl, fun _ _ => ⟨rfl, trivial⟩⟩
   pair := pair
   source := src
   Serves := fun _ => True
   iss := fun st now _ => ⟨wireIss src pair now, st, rfl, wireIss_seq src pair now, trivial⟩
-  buffer := fun st len _ => ⟨zeros len, st, rfl, by simp only [zeros, id, Slice.from_val, List.length_replicate], trivial⟩
+  buffer := fun st len _ => ⟨zeros len, st, rfl, by simp only [zeros, id, Slice.from_val, List.length_replicate], trivial, trivial⟩
   optionOctets := fun _ => 0
   options := fun st r _ => ⟨0#u32, rfl, rfl⟩
 
