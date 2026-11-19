@@ -72,7 +72,7 @@ fn cut(bencher: Bencher, size: usize) {
 
 /// A whole message checksummed using the shared SIMD layer.
 #[divan::bench(args = SIZES)]
-fn whole_simd(bencher: Bencher, size: usize) {
+fn whole_simd(bencher: Bencher<'_, '_>, size: usize) {
     let bytes = message(size);
     let expected = reference(&bytes);
     let mut wrong = 0u64;

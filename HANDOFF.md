@@ -505,13 +505,15 @@ the older codec modules. The log is
 | `820efc4be3` | Document which string work measures count scalar visits and full-block probes |
 | `8cecc8941f` | Record verification checks and the combined Mac gate failure |
 | `19eb92d5dd` | Use a uniform six-bit trailing mask for validated base64url digits |
+| `989dee2642` | Record the final packing measurements and refresh the Rust 1.95.0 bundle |
 
 ## Plain checksum measurements
 
-The checksum lane owns the kernel and its proofs at `52fd3afb8c`. This branch
-adds no checksum model or instruction bodies. These Ryzen Divan results
-use an isolated snapshot of its committed tip `b6083caf7f`, with the
-benchmark pinned to CPU 23. Each cell gives the aligned median in ns.
+The checksum lane owns the default kernel and its proofs at `52fd3afb8c`.
+The parallel path reuses the existing shuffle model. These Ryzen Divan
+results use an isolated snapshot of the default kernel at `b6083caf7f`,
+with the benchmark pinned to CPU 23. Each cell gives the aligned median
+in ns.
 
 | Input | Baseline | x86-64-v3 | Native |
 | ---: | ---: | ---: | ---: |
@@ -687,25 +689,55 @@ base64url decode measurements are above. See
    The downstream files belong to their respective lanes.
    See `../simd-layer-scratch/continuation-translation.log`.
 
-   The older `af8607628a` gate still has an empty log and is waiting for
-   slot 1. The `9f5f883039` gate previously failed on the same generated
-   imports. The checksum lane's `e7a19779b8` gate passed on its own
-   branch with record `1795048138215987000.json`.
-2. The Mac JSON-only gate for `19eb92d5dd` is queued in slot 1. Its
-   target is `protocols/json/verification/spec`, which includes
-   the SIMD proof package as a dependency. See
-   `../force-all/mac-gate-logs/19eb92d5dd1d2fdd4b8613f1f93cb59f2461e907.log`.
+   The `9f5f883039` gate failed on the same generated imports. The
+   checksum lane's `e7a19779b8` gate passed on its own branch with
+   record `1795048138215987000.json`.
+2. The launchers for `af8607628a` and `19eb92d5dd` exited without a
+   terminal status or verification record in their logs. The first
+   started its Mac invocation and the second waited for the slot.
+   The Mac wrapper passes `--since`, which adds affected targets to
+   the explicitly requested JSON package. The next meaningful gate
+   is the integrated candidate after downstream regeneration.
 3. The Rust 1.95.0 bundle for base64url and JSON is ready for the
    coordinator. The Arm checksum and instruction runs above used Rust
    1.99.0. The new Apple measurements are pending.
-4. A dry merge with the checksum lane's kernel commit `e7a19779b8`
-   merges the Rust codec source cleanly. `Cargo.lock`, `xtask/src/main.rs`
-   and generated codec groups need coordination and regeneration.
-   A dry merge with `main` at `64c137f81d` reports conflicts in `Cargo.lock`
-   and the obsolete per-crate `protocols/json/HANDOFF.md`. A dry merge
-   with candidate `5a98eb194c` also reports those two conflicts, the
-   translator registration in `xtask/src/main.rs`, and generated codec
-   modules for the root, checksum state and borrowed parser.
+4. Candidate 8q (`34e024c98b`) skipped the SIMD merge. Candidate 8r
+   (`5a98eb194c`) has the same gap. A dry merge with `main` at
+   `64c137f81d` reports conflicts in `Cargo.lock` and the retired
+   `protocols/json/HANDOFF.md`.
+
+### Candidate integration
+
+An isolated checkout at `../simd-layer-scratch/candidate-integration`
+contains the staged merge of candidate 8r (`5a98eb194c`) and
+`989dee2642`, plus the benchmark fixes below. Git merged the Rust
+checksum source cleanly. The merge
+keeps the candidate's `charon_command` helper and sets the model Rust
+flags there. It keeps the candidate's removal of the retired JSON handoff.
+Cargo rebuilt the lockfile against the merged manifests. Forced Aeneas
+regeneration and `--check` passed for `simd`, `codec` and `proto-json`.
+
+The shared checksum theorem and translated RFC example passed against
+8r's plain checksum in a 4,291-job `lake build --wfail`. All four shared
+checksum theorems use only `propext`, `Classical.choice` and `Quot.sound`.
+Rust tests passed for SIMD, JSON, codec, JOSE and HTTP signatures. The
+x86-64-v3 release benchmark tests passed after using explicit `Bencher`
+lifetimes for `whole_simd` and enabling `Bench::steady_state()` in the
+integrated JSON, base64url and SIMD checksum benchmarks. Formatting,
+strict `--no-deps` Clippy for the three crates and xtask, and the xtask
+model flags test passed. Clippy with dependencies reports eight existing
+diagnostics in `core/src/deque.rs`. The scratch index tree is
+`fcd2765d45841e96253b689c1419b9137bb17a4e`.
+
+On the integrated sources, `cargo xtask aeneas --force --check proto-link
+engine-udp` still reports drift in link's `ndp_checksum.lean` and UDP's
+`add_word.lean`. UDP's `checksum.lean` also imports the old byte group.
+The translated byte definition now lives in `checksum_Internet.lean`.
+The same check reports drift in JOSE's `FictionetProtoJose.lean` against
+the merged JSON dependency. The HTTP signatures translation matches.
+The link, UDP and JOSE owners need to regenerate their translations
+against the same merged sources before the candidate gate. Logs are in
+`../simd-layer-scratch/candidate-integration-*.log`.
 
 ## Latest local checks
 
@@ -719,3 +751,8 @@ The codec's strict Clippy run has 17 existing diagnostics in unrelated
 modules. The in-tree benchmarks still use the pinned `Bench::run` API.
 The Rust 1.95.0 bundle uses `Bench::steady_state()` from the checksum
 lane's bench-support revision.
+
+After the explicit benchmark lifetimes were added, the lane's checksum
+benchmark passed its x86-64-v3 release test and formatting check. A fresh
+forced Aeneas check matched the SIMD, codec and JSON translations. See
+`../simd-layer-scratch/continuation-bench-check.log`.
