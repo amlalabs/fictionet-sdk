@@ -448,7 +448,8 @@ pub struct TerminalMode {
 }
 
 /// RFC 4252 sections 5, 8; RFC 4254 sections 4-8: notifications to the
-/// application. `Display` holds the DEBUG text as received. `Terminal`
+/// application. `Display` holds the DEBUG text as the world's
+/// `filter_display` gives it. `Terminal`
 /// holds the known terminal modes only, as the world's `terminal_modes`
 /// reads them (unknown modes are ignored).
 pub enum Notice<B> {

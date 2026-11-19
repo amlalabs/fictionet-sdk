@@ -135,6 +135,10 @@ structure Laws (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accou
   -- in order (they fit by `Codec.terminalModes_length`).
   terminalModes : ∀ b, ∃ l, wi.terminal_modes w b = ok l ∧
     l.val.map mode = (c.codec.terminalModes (m.bytes b)).filter (fun x => c.knownTerminalMode x.1)
+  -- RFC 4253 section 11.3: a DEBUG text filtered for display (it fits by
+  -- `Codec.filterDisplay_length`).
+  filterDisplay : ∀ b, ∃ b', wi.filter_display w b = ok b' ∧
+    m.bytes b' = c.codec.filterDisplay (m.bytes b)
   environmentAllowed : ∀ label, wi.environment_allowed w label =
     ok (c.environmentAllowed (m.bytes label))
   privilegesDropped : wi.privileges_dropped w = ok c.privilegesDropped
@@ -178,11 +182,11 @@ structure Laws (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accou
       (m.accounts a u).map fun acc => { acc with password := some (m.bytes password), expired := false }
       else m.accounts a u
 /-- A translated observation as the spec's. -/
-def observation (m : Model B N M A) (c : SshSpec.Config) :
+def observation (m : Model B N M A) (_c : SshSpec.Config) :
     step.Observation B N M → SshSpec.Observation
   | .None => .none
   | .Transport o => .transport (o.map (output m))
-  | .Notice n => .notice (n.map (notice m c))
+  | .Notice n => .notice (n.map (notice m))
   | .Refused => .refused
 
 /-- A buffer's length fits in memory. -/
@@ -380,11 +384,11 @@ theorem drainNotice_refines (bi : world.Bytes B) (wi : world.World W B N M)
     rw [same]
     simpa [observation] using SshSpec.Transition.emptyNotice _ valid empty
   | cons x rest =>
-    have head : (view m c s).notices = notice m c x :: rest.map (notice m c) := by
+    have head : (view m c s).notices = notice m x :: rest.map (notice m) := by
       simp [view, hxs]
     rw [tail]
     have := SshSpec.Transition.step _ .drainNotice _ valid
-      (SshSpec.EngineStep.drainNotice _ (notice m c x) (rest.map (notice m c)) head)
+      (SshSpec.EngineStep.drainNotice _ (notice m x) (rest.map (notice m)) head)
     simpa [observation, SshSpec.observe, head] using this
 
 /-! ## Identification -/

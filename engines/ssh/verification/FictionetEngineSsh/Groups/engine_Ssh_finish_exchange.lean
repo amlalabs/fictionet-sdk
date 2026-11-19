@@ -110,7 +110,8 @@ def engine.Ssh.receive_message
   | types.Msg.Debug always text _ =>
     if always
     then
-      let (_, r) ← ring.Ring.push self.notices (types.Notice.Display text)
+      let text1 ← worldWorldInst.filter_display self.world text
+      let (_, r) ← ring.Ring.push self.notices (types.Notice.Display text1)
       ok { self with notices := r }
     else ok self
   | types.Msg.ServiceRequest _ =>

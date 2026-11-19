@@ -864,6 +864,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Msg::Unimplemented { .. } => {}
             Msg::Debug { always, text, .. } => {
                 if always {
+                    let text = self.world.filter_display(&text);
                     let _ = self.notices.push(Notice::Display { text });
                 }
             }

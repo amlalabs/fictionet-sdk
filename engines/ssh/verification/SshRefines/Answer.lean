@@ -157,7 +157,7 @@ theorem apply_request_spec (bi : world.Bytes B) (wi : world.World W B N M)
     · have e : view m c { s with notices := r1, channels := back (some (applied ch (.PtyReq term
             cols rows width height modes))) } =
           { view m c { s with channels := back (some (applied ch (.PtyReq term cols rows width
-            height modes))) } with notices := (ringList r1).map (notice m c) } := rfl
+            height modes))) } with notices := (ringList r1).map (notice m) } := rfl
       rw [e, put, ringList_of_holds hheld]
       simp only [SshSpec.applyRequest, chanReq, List.map_append, List.map_cons, List.map_nil,
         notice, d1v, d2v, knownv]
@@ -181,7 +181,7 @@ theorem apply_request_spec (bi : world.Bytes B) (wi : world.World W B N M)
     · have e : view m c { s with notices := r1, channels := back (some (applied ch (.WindowChange
             cols rows width height))) } =
           { view m c { s with channels := back (some (applied ch (.WindowChange cols rows width
-            height))) } with notices := (ringList r1).map (notice m c) } := rfl
+            height))) } with notices := (ringList r1).map (notice m) } := rfl
       rw [e, put, ringList_of_holds hheld]
       simp only [SshSpec.applyRequest, chanReq, List.map_append, List.map_cons, List.map_nil,
         notice, d1v, d2v]

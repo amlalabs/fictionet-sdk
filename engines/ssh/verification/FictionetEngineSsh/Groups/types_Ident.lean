@@ -78,6 +78,7 @@ structure world.World (Self : Type _) (B : Type _) (Self_Num : Type _)
   authorize_open : Self → B → types.ChanType B → Result Bool
   authorize_request : Self → B → types.ChanReq B → Result Bool
   terminal_modes : Self → B → Result (alloc.vec.Vec types.TerminalMode)
+  filter_display : Self → B → Result B
   environment_allowed : Self → B → Result Bool
   privileges_dropped : Self → Result Bool
   signals_supported : Self → Result Bool

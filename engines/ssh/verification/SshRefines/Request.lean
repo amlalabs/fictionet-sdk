@@ -281,7 +281,7 @@ theorem channelRequest_refines (bi : world.Bytes B) (wi : world.World W B N M)
             { view m c s with
               randomIndex := i.val
               ready := (ringList r').map (msg m)
-              notices := (ringList r1).map (notice m c) } := rfl
+              notices := (ringList r1).map (notice m) } := rfl
         rw [e, ringList_of_holds hheld, ringList_of_holds hheld1]
         simp only [SshSpec.localRequest, List.map_append, List.map_cons, List.map_nil, msg,
           chanReq, notice, chId, hiv]

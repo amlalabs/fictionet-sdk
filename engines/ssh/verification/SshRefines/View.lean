@@ -281,9 +281,9 @@ def mode (x : types.TerminalMode) : UInt8 × UInt32 := (u8 x.opcode, u32 x.argum
 
 /-- A notice. Terminal modes are the ones the engine holds, field by field
 (the world read them and left the unknown ones out, `Laws.terminalModes`).
-The DEBUG text is kept as received; its meaning is the configured display
-filter. -/
-def notice (c : SshSpec.Config) : types.Notice B → SshSpec.Notice
+The DEBUG text is the one the engine holds, which the world filtered for
+display (`Laws.filterDisplay`). -/
+def notice : types.Notice B → SshSpec.Notice
   | .Authenticated user service => .authenticated (m.bytes user) (m.bytes service)
   | .ServiceStarted service => .serviceStarted (m.bytes service)
   | .ServiceMessage service payload =>
@@ -302,7 +302,7 @@ def notice (c : SshSpec.Config) : types.Notice B → SshSpec.Notice
   | .Closed id => .closed (u32 id)
   | .Terminal id width height modes =>
       .terminal (u32 id) (width.map dimension) (height.map dimension) (modes.val.map mode)
-  | .Display text => .display (c.codec.filterDisplay (m.bytes text))
+  | .Display text => .display (m.bytes text)
   | .Disconnected reason => .disconnected (u32 reason)
 
 def inbound (p : engine.Inbound B N) : SshSpec.Inbound :=
@@ -381,8 +381,9 @@ def requestsOut (chs : List (engine.Channel B)) (id : UInt32) : List SshSpec.Pen
 
 end Values
 
-/-- The spec state a translated state stands for. -/
-def view (m : Model B N M A) (c : SshSpec.Config) (s : engine.Ssh B W A N M) : SshSpec.State where
+/-- The spec state a translated state stands for. It does not depend on the
+configuration; the parameter keeps one shape for every relation. -/
+def view (m : Model B N M A) (_c : SshSpec.Config) (s : engine.Ssh B W A N M) : SshSpec.State where
   closed := s.closed
   identificationSent := s.identification_sent
   peerIdentification := s.peer_identification.map (ident m)
@@ -414,7 +415,7 @@ def view (m : Model B N M A) (c : SshSpec.Config) (s : engine.Ssh B W A N M) : S
   transportReady := (ringList s.transport_ready).map (msg m)
   ready := (ringList s.ready).map (msg m)
   output := (ringList s.output).map (output m)
-  notices := (ringList s.notices).map (notice m c)
+  notices := (ringList s.notices).map (notice m)
 
 /-- The queues' storage, fixed when the engine is built: for each, the
 spec's bound in every reachable state (`SshSpec.Memory`). A push into one
