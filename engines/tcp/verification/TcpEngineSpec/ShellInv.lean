@@ -2,6 +2,7 @@ import TcpEngineSpec.Promises
 import TcpEngineSpec.ShellBounds
 import TcpEngineSpec.StepMoves
 import TcpEngineSpec.DuplicateAcks
+import TcpEngineSpec.CarriedStep
 
 /-!
 The machine's invariant is kept by every part of a step (Fable's

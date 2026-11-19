@@ -24,7 +24,9 @@ example : Inner ({} : Choice) 0 recoveryWitness ∧
         Tcb.WindowWf, Tcb.WindowFits, Tcb.HeldWf, Tcb.PhaseWf, beforeEstablished,
         honoredWindow, largestWindow, Allowed, Tcb.Within, innerSlack, horizon,
         Tcb.Carried, Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow,
-        Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn]
+        Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn,
+        Tcb.SendFacts, Tcb.SendOut, Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.SacksSep,
+        Tcb.AllowanceWord, Scoreboard.Sep]
   · have value : (ackAdvance recoveryWitness {} {} (2 ^ 32 + 2)).congestion.cwnd =
         horizon := by decide
     rw [value]
@@ -59,7 +61,9 @@ private theorem deliveryState_bound (bytes : List UInt8) (length : bytes.length 
         Tcb.WindowWf, Tcb.WindowFits, Tcb.HeldWf, Tcb.PhaseWf, beforeEstablished,
         honoredWindow, largestWindow, Allowed, Tcb.Within, innerSlack, horizon,
         Tcb.Carried, Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow,
-        Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn]
+        Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn,
+        Tcb.SendFacts, Tcb.SendOut, Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.SacksSep,
+        Tcb.AllowanceWord, Scoreboard.Sep]
   · norm_num [deliveryState, horizon]
   · norm_num [deliveryState, horizon]
   · norm_num [deliveryState, horizon]

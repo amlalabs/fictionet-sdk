@@ -78,6 +78,9 @@ theorem Inner.pendingSyn {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
 theorem Inner.more {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     t.More := i.carried.more
 
+theorem Inner.sendFacts {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
+    t.SendFacts := i.carried.sendFacts
+
 /-- The fields `Inner` reads that no sub-function of an event changes: the
 clock (only `advance` moves it) and the timer slack (`Allowed`). -/
 def Tcb.Frame (t u : Tcb) : Prop := u.now = t.now ∧ u.timerSlack = t.timerSlack

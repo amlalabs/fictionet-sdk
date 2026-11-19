@@ -21,7 +21,9 @@ example : Inner ({} : Choice) 0 probeFoldWitness ∧
       Tcb.WindowFits, Tcb.HeldWf, Tcb.PhaseWf, beforeEstablished, honoredWindow,
       largestWindow, Allowed, Tcb.Within, innerSlack, horizon, Tcb.Carried,
       Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow, Tcb.SackSafe, Tcb.HistOk,
-      Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn]
+      Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn,
+        Tcb.SendFacts, Tcb.SendOut, Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.SacksSep,
+        Tcb.AllowanceWord, Scoreboard.Sep]
   · intro h
     have empty := h (Or.inl rfl)
     have queue : (zeroWindowProbe probeFoldWitness).1.outstanding =
@@ -40,7 +42,9 @@ example :
       Tcb.WindowFits, Tcb.HeldWf, Tcb.PhaseWf, beforeEstablished, honoredWindow,
       largestWindow, Allowed, Tcb.Within, innerSlack, horizon, Tcb.Carried,
       Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow, Tcb.SackSafe, Tcb.HistOk,
-      Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn]
+      Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn,
+        Tcb.SendFacts, Tcb.SendOut, Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.SacksSep,
+        Tcb.AllowanceWord, Scoreboard.Sep]
   · norm_num [Tcb.MtuWord, updatePath]
 
 def dispatchEntry (t : Tcb) (c : Choice) (count : Nat) : Sent :=

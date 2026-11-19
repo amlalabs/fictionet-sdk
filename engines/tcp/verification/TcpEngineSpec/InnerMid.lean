@@ -33,7 +33,7 @@ theorem clearRetainedSyn_inner {c : Choice} {n : Nat} {u : Tcb} (i : Inner c n u
     ⟨i.carried.1, i.carried.2.1, i.carried.2.2.1, i.segments, i.iss, i.sack,
       i.deferredMore, clearRetainedSyn_scaleWord u i.scaleWord,
       clearRetainedSyn_synText u i.synText, clearRetainedSyn_pendingSyn u,
-      clearRetainedSyn_pathMtu u i.more.2.1, clearRetainedSyn_probeMtu u i.more.2⟩
+      clearRetainedSyn_pathMtu u i.more.2.1, clearRetainedSyn_probeMtu u i.more.2, i.sendFacts⟩
   exact ⟨i.wf, i.allowed, i.base, i.capacity, i.peerWindow, i.within, i.few, i.clock, carried⟩
 
 theorem clearRetainedSyn_side {S Y D : Nat} {u : Tcb} (side : Side S Y D u) :

@@ -151,7 +151,8 @@ theorem updateRecent_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
       updateRecent_synText t p i.synText,
       updateRecent_pendingSyn t p i.pendingSyn,
       CarriedFold.updateRecent_pathMtu t p i.more,
-      CarriedFold.updateRecent_probeMtu t p i.more⟩
+      CarriedFold.updateRecent_probeMtu t p i.more,
+      SendFacts.updateRecent t p i.sendFacts⟩
 
 theorem flush_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (flush t) := by
@@ -164,7 +165,8 @@ theorem flush_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
       flush_synText t .closed,
       flush_pendingSyn t .closed,
       CarriedFold.flush_pathMtu t .closed i.more.2.1,
-      CarriedFold.flush_probeMtu t .closed i.more.2.1⟩
+      CarriedFold.flush_probeMtu t .closed i.more.2.1,
+      SendFacts.flush t i.sendFacts⟩
 
 /-- `empty` is required by `returnToListen_wf`; `fin` is required by
 `returnToListen_opened`. -/
@@ -179,7 +181,8 @@ theorem returnToListen_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
       returnToListen_synText t,
       returnToListen_pendingSyn t,
       CarriedFold.returnToListen_pathMtu t i.more.2.1,
-      CarriedFold.returnToListen_probeMtu t i.more.2.1⟩
+      CarriedFold.returnToListen_probeMtu t i.more.2.1,
+      SendFacts.returnToListen t i.sendFacts⟩
 
 /-- `holds` is the sequence space premise of `enterTimeWait_stable`. -/
 theorem enterTimeWait_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
@@ -193,7 +196,8 @@ theorem enterTimeWait_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
       enterTimeWait_synText t,
       enterTimeWait_pendingSyn t,
       CarriedFold.enterTimeWait_pathMtu t i.more,
-      CarriedFold.enterTimeWait_probeMtu t i.more⟩
+      CarriedFold.enterTimeWait_probeMtu t i.more,
+      SendFacts.enterTimeWait t holds i.sendFacts⟩
 
 /-- `ready` and `held` are required by `startSyn_wf`. `fin` and `zero` are
 required by `startSyn_opened` and `startSyn_unacked`. The lower bound of
@@ -223,7 +227,8 @@ theorem startSyn_inner {c : Choice} {n : Nat} {t : Tcb} (iss : Int) (passive : B
       startSyn_synText t iss passive,
       startSyn_pendingSyn t iss passive,
       CarriedFold.startSyn_pathMtu t iss passive i.more,
-      CarriedFold.startSyn_probeMtu t iss passive i.more⟩
+      CarriedFold.startSyn_probeMtu t iss passive i.more,
+      SendFacts.startSyn t iss passive cycle.1 i.sendFacts⟩
 
 theorem receiveText_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
     (i : Inner c n t) (room : n < innerSlack) : Inner c (n + 1) (receiveText t p).1 := by
@@ -237,7 +242,8 @@ theorem receiveText_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
       receiveText_synText t p i.synText,
       receiveText_pendingSyn t p i.pendingSyn,
       CarriedFold.receiveText_pathMtu t p i.more,
-      CarriedFold.receiveText_probeMtu t p i.more⟩
+      CarriedFold.receiveText_probeMtu t p i.more,
+      SendFacts.receiveText t p i.sendFacts⟩
 
 /-- `empty` and `open_` are required by `takeFin_windowWf`; `reads` is
 required by `takeFin_opened`. -/
@@ -254,7 +260,8 @@ theorem takeFin_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
       takeFin_synText t i.synText,
       takeFin_pendingSyn t i.pendingSyn,
       CarriedFold.takeFin_pathMtu t i.more,
-      CarriedFold.takeFin_probeMtu t i.more⟩
+      CarriedFold.takeFin_probeMtu t i.more,
+      SendFacts.takeFin t i.sendFacts⟩
 
 theorem settleFin_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (settleFin t) := by
@@ -275,7 +282,8 @@ theorem settleFin_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
       settleFin_synText t i.synText,
       settleFin_pendingSyn t i.pendingSyn,
       CarriedFold.settleFin_pathMtu t i.more,
-      CarriedFold.settleFin_probeMtu t i.more⟩
+      CarriedFold.settleFin_probeMtu t i.more,
+      SendFacts.settleFin t i.sendFacts⟩
 
 theorem receiveUrgent_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
     (i : Inner c n t) : Inner c n (receiveUrgent t p).1 := by
@@ -298,7 +306,8 @@ theorem receiveData_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
       receiveData_synText t p i.synText,
       receiveData_pendingSyn t p i.pendingSyn,
       CarriedFold.receiveData_pathMtu t p i.more,
-      CarriedFold.receiveData_probeMtu t p i.more⟩
+      CarriedFold.receiveData_probeMtu t p i.more,
+      SendFacts.receiveData t p i.sendFacts⟩
 
 theorem acknowledge_inner {c : Choice} {n : Nat} {t : Tcb} (need : AckNeed)
     (i : Inner c n t) : Inner c n (acknowledge t c need).1 := by
@@ -313,7 +322,8 @@ theorem acknowledge_inner {c : Choice} {n : Nat} {t : Tcb} (need : AckNeed)
       acknowledge_synText t c need i.synText,
       acknowledge_pendingSyn t c need i.pendingSyn,
       CarriedFold.acknowledge_pathMtu t c need i.more,
-      CarriedFold.acknowledge_probeMtu t c need i.more⟩
+      CarriedFold.acknowledge_probeMtu t c need i.more,
+      SendFacts.acknowledge t c need i.sendFacts⟩
 
 theorem challenge_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (challenge t).1 := by
@@ -326,7 +336,8 @@ theorem challenge_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
       challenge_synText t i.synText,
       challenge_pendingSyn t i.pendingSyn,
       CarriedFold.challenge_pathMtu t i.more,
-      CarriedFold.challenge_probeMtu t i.more⟩
+      CarriedFold.challenge_probeMtu t i.more,
+      SendFacts.challenge t i.sendFacts⟩
 
 theorem takeTimestampSample_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : Int)
     (i : Inner c n t) : Inner c n (takeTimestampSample t p ack) := by
@@ -347,7 +358,8 @@ theorem retransmitHead_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) 
       retransmitHead_synText t i.synText,
       retransmitHead_pendingSyn t i.pendingSyn,
       CarriedFold.retransmitHead_pathMtu t i.more,
-      CarriedFold.retransmitHead_probeMtu t i.more⟩
+      CarriedFold.retransmitHead_probeMtu t i.more,
+      SendFacts.retransmitHead t i.sendFacts⟩
 
 theorem ackAdvance_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : Int)
     (i : Inner c n t) : Inner c n (ackAdvance t c p ack) := by
@@ -362,7 +374,8 @@ theorem ackAdvance_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : I
       ackAdvance_synText t c p ack i.synText,
       ackAdvance_pendingSyn t c p ack i.pendingSyn,
       CarriedFold.ackAdvance_pathMtu t c p ack i.more,
-      CarriedFold.ackAdvance_probeMtu t c p ack i.more⟩
+      CarriedFold.ackAdvance_probeMtu t c p ack i.more,
+      SendFacts.ackAdvance t c p ack i.sendFacts⟩
 
 theorem ackWindow_inner {c : Choice} {n : Nat} (t : Tcb) (p : Segment) (ack : Int)
     {u : Tcb} (i : Inner c n u) (room : n < innerSlack) :
@@ -378,7 +391,8 @@ theorem ackWindow_inner {c : Choice} {n : Nat} (t : Tcb) (p : Segment) (ack : In
       ackWindow_synText t p ack u i.synText,
       ackWindow_pendingSyn t p ack u i.pendingSyn,
       CarriedFold.ackWindow_pathMtu t p ack u i.more,
-      CarriedFold.ackWindow_probeMtu t p ack u i.more⟩
+      CarriedFold.ackWindow_probeMtu t p ack u i.more,
+      SendFacts.ackWindow t p ack u i.sendFacts⟩
 
 /-- `state` is the matching state premise of `ackFin_opened` and `ackFin_stable`. -/
 theorem ackFin_inner {c : Choice} {n : Nat} (t : Tcb) (ack : Int) {u : Tcb}
@@ -393,7 +407,8 @@ theorem ackFin_inner {c : Choice} {n : Nat} (t : Tcb) (ack : Int) {u : Tcb}
       ackFin_synText t ack u i.synText,
       ackFin_pendingSyn t ack u i.pendingSyn,
       CarriedFold.ackFin_pathMtu t ack u i.more,
-      CarriedFold.ackFin_probeMtu t ack u i.more⟩
+      CarriedFold.ackFin_probeMtu t ack u i.more,
+      SendFacts.ackFin t ack u state i.sendFacts⟩
 
 theorem reactEcn_inner {c : Choice} {n : Nat} (before : Tcb) {after : Tcb} (p : Segment)
     (i : Inner c n after) : Inner c n (reactEcn before after p) := by
@@ -408,7 +423,8 @@ theorem reactEcn_inner {c : Choice} {n : Nat} (before : Tcb) {after : Tcb} (p : 
       reactEcn_synText before after p i.synText,
       reactEcn_pendingSyn before after p i.pendingSyn,
       CarriedFold.reactEcn_pathMtu before after p i.more,
-      CarriedFold.reactEcn_probeMtu before after p i.more⟩
+      CarriedFold.reactEcn_probeMtu before after p i.more,
+      SendFacts.reactEcn before after p i.sendFacts⟩
 
 theorem sendFin_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
     (room : n < innerSlack) : Inner c (n + 1) (sendFin t).1 := by
@@ -422,7 +438,8 @@ theorem sendFin_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
       sendFin_synText t i.synText,
       sendFin_pendingSyn t i.pendingSyn,
       CarriedFold.sendFin_pathMtu t i.more,
-      CarriedFold.sendFin_probeMtu t i.more⟩
+      CarriedFold.sendFin_probeMtu t i.more,
+      SendFacts.sendFin t i.sendFacts⟩
 
 theorem dispatch_inner {c : Choice} {n : Nat} {t : Tcb} (count : Nat) (i : Inner c n t)
     (room : n < innerSlack) : Inner c (n + 1) (dispatch t c count).1 := by
@@ -437,7 +454,8 @@ theorem dispatch_inner {c : Choice} {n : Nat} {t : Tcb} (count : Nat) (i : Inner
       dispatch_synText t c count i.synText,
       dispatch_pendingSyn t c count i.pendingSyn,
       CarriedFold.dispatch_pathMtu t c count i.more,
-      CarriedFold.dispatch_probeMtu t c count i.more⟩
+      CarriedFold.dispatch_probeMtu t c count i.more,
+      SendFacts.dispatch t c count i.sendFacts⟩
 
 theorem receiveAck_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : Int)
     (i : Inner c n t) (room : n < innerSlack) : Inner c (n + 1) (receiveAck t c p ack).1 := by
@@ -452,7 +470,8 @@ theorem receiveAck_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : I
       receiveAck_synText t c p ack i.synText,
       receiveAck_pendingSyn t c p ack i.pendingSyn,
       CarriedFold.receiveAck_pathMtu t c p ack i.more,
-      CarriedFold.receiveAck_probeMtu t c p ack i.more⟩
+      CarriedFold.receiveAck_probeMtu t c p ack i.more,
+      SendFacts.receiveAck t c p ack i.sendFacts⟩
 
 theorem finishHandshake_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (finishHandshake t c) := by
@@ -469,7 +488,8 @@ theorem finishHandshake_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
       finishHandshake_synText t c i.synText,
       finishHandshake_pendingSyn t c i.pendingSyn,
       CarriedFold.finishHandshake_pathMtu t c i.more,
-      CarriedFold.finishHandshake_probeMtu t c i.more⟩
+      CarriedFold.finishHandshake_probeMtu t c i.more,
+      SendFacts.finishHandshake t c i.sendFacts⟩
 
 theorem receiveReset_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (receiveReset t).1 := by
@@ -482,7 +502,8 @@ theorem receiveReset_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
       receiveReset_synText t,
       receiveReset_pendingSyn t,
       CarriedFold.receiveReset_pathMtu t i.more.2.1,
-      CarriedFold.receiveReset_probeMtu t i.more.2.1⟩
+      CarriedFold.receiveReset_probeMtu t i.more.2.1,
+      SendFacts.receiveReset t i.sendFacts⟩
 
 theorem ackStart_inner {c : Choice} {n : Nat} {t : Tcb} (ack : Int) (i : Inner c n t) :
     Inner c n (ackStart t c ack) := by
@@ -496,7 +517,8 @@ theorem ackStart_inner {c : Choice} {n : Nat} {t : Tcb} (ack : Int) (i : Inner c
       ackStart_synText t c ack i.synText,
       ackStart_pendingSyn t c ack i.pendingSyn,
       CarriedFold.ackStart_pathMtu t c ack i.more,
-      CarriedFold.ackStart_probeMtu t c ack i.more⟩
+      CarriedFold.ackStart_probeMtu t c ack i.more,
+      SendFacts.ackStart t c ack i.sendFacts⟩
 
 theorem retainedData_inner {c : Choice} {n : Nat} (t : Tcb) (ack : Int) {u : Tcb}
     (i : Inner c n u) (room : n < innerSlack) : Inner c (n + 1) (retainedData t ack u).1 := by
@@ -511,7 +533,8 @@ theorem retainedData_inner {c : Choice} {n : Nat} (t : Tcb) (ack : Int) {u : Tcb
       retainedData_synText t ack u i.synText,
       retainedData_pendingSyn t ack u i.pendingSyn,
       CarriedFold.retainedData_pathMtu t ack u i.more,
-      CarriedFold.retainedData_probeMtu t ack u i.more⟩
+      CarriedFold.retainedData_probeMtu t ack u i.more,
+      SendFacts.retainedData t ack u i.sendFacts⟩
 
 theorem completeAck_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : Int)
     (i : Inner c n t) (room : n < innerSlack) : Inner c (n + 1) (completeAck t c p ack).1 := by
@@ -525,7 +548,8 @@ theorem completeAck_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : 
       completeAck_synText t c p ack i.synText,
       completeAck_pendingSyn t c p ack i.pendingSyn,
       CarriedFold.completeAck_pathMtu t c p ack i.more,
-      CarriedFold.completeAck_probeMtu t c p ack i.more⟩
+      CarriedFold.completeAck_probeMtu t c p ack i.more,
+      SendFacts.completeAck t c p ack i.sendFacts⟩
 
 theorem receiveAccepted_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
     (i : Inner c n t) (room : n < innerSlack) : Inner c (n + 1) (receiveAccepted t c p).1 := by
@@ -540,7 +564,8 @@ theorem receiveAccepted_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
       receiveAccepted_synText t c p i.synText,
       receiveAccepted_pendingSyn t c p i.pendingSyn,
       CarriedFold.receiveAccepted_pathMtu t c p i.more,
-      CarriedFold.receiveAccepted_probeMtu t c p i.more⟩
+      CarriedFold.receiveAccepted_probeMtu t c p i.more,
+      SendFacts.receiveAccepted t c p i.sendFacts⟩
 
 /-- `holds` is the sequence space premise of `receiveSynchronized_stable`. -/
 theorem receiveSynchronized_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ce : Bool)
@@ -559,7 +584,8 @@ theorem receiveSynchronized_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
       receiveSynchronized_synText t c p ce i.synText,
       receiveSynchronized_pendingSyn t c p ce i.pendingSyn,
       CarriedFold.receiveSynchronized_pathMtu t c p ce i.more,
-      CarriedFold.receiveSynchronized_probeMtu t c p ce i.more⟩
+      CarriedFold.receiveSynchronized_probeMtu t c p ce i.more,
+      SendFacts.receiveSynchronized t c p ce i.sendFacts⟩
 
 theorem reject_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (reject t).1 := by
@@ -572,7 +598,8 @@ theorem reject_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
       reject_synText t,
       reject_pendingSyn t,
       CarriedFold.reject_pathMtu t i.more.2.1,
-      CarriedFold.reject_probeMtu t i.more.2.1⟩
+      CarriedFold.reject_probeMtu t i.more.2.1,
+      SendFacts.reject t i.sendFacts⟩
 
 theorem abort_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (abort t).1 := by
@@ -585,7 +612,8 @@ theorem abort_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
       abort_synText t i.synText,
       abort_pendingSyn t i.pendingSyn,
       CarriedFold.abort_pathMtu t i.more,
-      CarriedFold.abort_probeMtu t i.more⟩
+      CarriedFold.abort_probeMtu t i.more,
+      SendFacts.abort t i.sendFacts⟩
 
 /-- `cycle` is required by `receiveSegment_moves`; its lower bound is
 also required by `receiveSegment_issBelow`. -/
@@ -605,7 +633,8 @@ theorem receiveSegment_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (iss
       receiveSegment_synText t c p iss ce i.synText,
       receiveSegment_pendingSyn t c p iss ce i.pendingSyn,
       CarriedFold.receiveSegment_pathMtu t c p iss ce i.more,
-      CarriedFold.receiveSegment_probeMtu t c p iss ce i.more⟩
+      CarriedFold.receiveSegment_probeMtu t c p iss ce i.more,
+      SendFacts.receiveSegment t c p iss ce cycle.1 i.sendFacts⟩
 
 theorem deliver_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (deliver t).1 := by
@@ -618,7 +647,8 @@ theorem deliver_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
       deliver_synText t i.synText,
       deliver_pendingSyn t i.pendingSyn,
       CarriedFold.deliver_pathMtu t i.more,
-      CarriedFold.deliver_probeMtu t i.more⟩
+      CarriedFold.deliver_probeMtu t i.more,
+      SendFacts.deliver t i.sendFacts⟩
 
 /-- `empty` is the empty retransmission queue premise of `zeroWindowProbe_wf`.
 `active` prevents the standalone probe from queuing text during a handshake;
@@ -636,7 +666,8 @@ theorem zeroWindowProbe_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
       zeroWindowProbe_synText t i.synText active,
       zeroWindowProbe_pendingSyn t i.pendingSyn,
       CarriedFold.zeroWindowProbe_pathMtu t i.more,
-      CarriedFold.zeroWindowProbe_probeMtu t i.more⟩
+      CarriedFold.zeroWindowProbe_probeMtu t i.more,
+      SendFacts.zeroWindowProbe t (i.sndPositions (SendShort.sending_holds t active)).2 i.sendFacts⟩
 
 theorem sendKeepAlive_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (sendKeepAlive t c).1 := by
@@ -649,7 +680,8 @@ theorem sendKeepAlive_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
       sendKeepAlive_synText t c i.synText,
       sendKeepAlive_pendingSyn t c i.pendingSyn,
       CarriedFold.sendKeepAlive_pathMtu t c i.more,
-      CarriedFold.sendKeepAlive_probeMtu t c i.more⟩
+      CarriedFold.sendKeepAlive_probeMtu t c i.more,
+      SendFacts.sendKeepAlive t c i.sendFacts⟩
 
 theorem poll_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
     (room : n < innerSlack) : Inner c (n + 1) (poll t c).1 := by
@@ -662,7 +694,8 @@ theorem poll_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
       poll_synText t c i.synText,
       poll_pendingSyn t c i.pendingSyn,
       CarriedFold.poll_pathMtu t c i.more,
-      CarriedFold.poll_probeMtu t c i.more⟩
+      CarriedFold.poll_probeMtu t c i.more,
+      SendFacts.poll t c i.sendFacts⟩
 
 theorem receiveIcmp_inner {c : Choice} {n : Nat} {t : Tcb} (e : IcmpError)
     (i : Inner c n t) : Inner c n (receiveIcmp t e).1 := by
@@ -675,7 +708,8 @@ theorem receiveIcmp_inner {c : Choice} {n : Nat} {t : Tcb} (e : IcmpError)
       receiveIcmp_synText t e i.synText,
       receiveIcmp_pendingSyn t e i.pendingSyn,
       CarriedFold.receiveIcmp_pathMtu t e i.more,
-      CarriedFold.receiveIcmp_probeMtu t e i.more⟩
+      CarriedFold.receiveIcmp_probeMtu t e i.more,
+      SendFacts.receiveIcmp t e i.sendFacts⟩
 
 /-- `bound` keeps the arbitrary path MTU within its word; CarriedFold checks
 the counterexample at one sequence cycle. -/
@@ -691,11 +725,13 @@ theorem updatePath_inner {c : Choice} {n : Nat} {t : Tcb} (mtu : Nat) (i : Inner
       updatePath_synText t mtu i.synText,
       updatePath_pendingSyn t mtu i.pendingSyn,
       CarriedFold.updatePath_pathMtu t mtu i.more bound,
-      CarriedFold.updatePath_probeMtu t mtu i.more bound⟩
+      CarriedFold.updatePath_probeMtu t mtu i.more bound,
+      SendFacts.updatePath t mtu i.sendFacts⟩
 
 /-- `plain` excludes incoming SACK options, as required by `holdAcks_sack`. -/
 theorem holdAcks_inner {c : Choice} {n : Nat} (more : Bool) (r : Tcb × List Effect × Bool)
-    (i : Inner c n r.1) (plain : SackPlain r.2.1) : Inner c n (holdAcks more r).1 := by
+    (i : Inner c n r.1) (plain : SackPlain r.2.1)
+    (sends : SendShort.Sends (SendShort.High r.1) r.2.1) : Inner c n (holdAcks more r).1 := by
   obtain ⟨rcv, snd, _, wnd, cap⟩ := holdAcks_positions more r
   exact i.keep (holdAcks_wf more r i.wf) ⟨rcv, snd, wnd, cap⟩ (holdAcks_frame more r)
     ⟨holdAcks_opened more r i.carried.1, holdAcks_unacked more r i.carried.2.1,
@@ -706,7 +742,8 @@ theorem holdAcks_inner {c : Choice} {n : Nat} (more : Bool) (r : Tcb × List Eff
       holdAcks_synText more r i.synText,
       holdAcks_pendingSyn more r i.pendingSyn,
       CarriedFold.holdAcks_pathMtu more r i.more,
-      CarriedFold.holdAcks_probeMtu more r i.more⟩
+      CarriedFold.holdAcks_probeMtu more r i.more,
+      SendFacts.holdAcks more r sends i.sendFacts⟩
 
 /-- `plain` excludes incoming SACK options, as required by `finishEffects_hist`. -/
 theorem finishEffects_inner {c : Choice} {n : Nat} (before : Tcb) {t : Tcb}
@@ -728,7 +765,8 @@ theorem finishEffects_inner {c : Choice} {n : Nat} (before : Tcb) {t : Tcb}
       finishEffects_synText before t effects i.synText,
       finishEffects_pendingSyn before t effects i.pendingSyn,
       CarriedFold.finishEffects_pathMtu before t effects i.more,
-      CarriedFold.finishEffects_probeMtu before t effects i.more⟩
+      CarriedFold.finishEffects_probeMtu before t effects i.more,
+      SendFacts.finishEffects before t effects i.sendFacts⟩
 
 /-- `plain` excludes incoming SACK options, as required by `finalize_hist`. -/
 theorem finalize_inner {c : Choice} {n : Nat} (before : Tcb) (refresh : Bool) {after : Tcb}
@@ -749,7 +787,8 @@ theorem finalize_inner {c : Choice} {n : Nat} (before : Tcb) (refresh : Bool) {a
       finalize_synText before c refresh after effects i.synText,
       finalize_pendingSyn before c refresh after effects i.pendingSyn,
       CarriedFold.finalize_pathMtu before c refresh after effects i.more,
-      CarriedFold.finalize_probeMtu before c refresh after effects i.more⟩
+      CarriedFold.finalize_probeMtu before c refresh after effects i.more,
+      SendFacts.finalize before c refresh after effects i.sendFacts⟩
 
 /-- Every core event uses at most one additional sequence cycle. -/
 theorem stepCore_inner {c : Choice} {n : Nat} {t : Tcb} (ev : Event)
@@ -766,7 +805,8 @@ theorem stepCore_inner {c : Choice} {n : Nat} {t : Tcb} (ev : Event)
       stepCore_synText t c ev i.synText,
       stepCore_pendingSyn t c ev i.pendingSyn,
       CarriedFold.stepCore_pathMtu t c ev i.more,
-      CarriedFold.stepCore_probeMtu t c ev i.more⟩
+      CarriedFold.stepCore_probeMtu t c ev i.more,
+      SendFacts.stepCore t c ev cycle.floor i.sendFacts⟩
 
 #print axioms Receives.moves
 #print axioms receiveText_moves

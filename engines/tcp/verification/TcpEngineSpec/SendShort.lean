@@ -1,6 +1,7 @@
 import TcpEngineSpec.Guarded
 import TcpEngineSpec.Invariant
 import TcpEngineSpec.Window
+import TcpEngineSpec.SendOutDef
 
 /-!
 # Short segments, sent from at least `2^32`
@@ -29,27 +30,6 @@ namespace TcpSpec
 
 set_option autoImplicit false
 set_option pp.structureInstances false
-
-/-- RFC 9293 section 3.7.1: the send MSS and the peer's MSS fit the
-16-bit MSS option. -/
-def Tcb.MssWord (t : Tcb) : Prop :=
-  t.congestion.mss ≤ 65535 ∧ ∀ m, t.peerMss = some m → m ≤ 65535
-
-/-- Every queue entry and every deferred segment carries at most 65535
-octets of text. -/
-def Tcb.TextShort (t : Tcb) : Prop :=
-  (∀ s ∈ t.outstanding, s.data.length ≤ 65535) ∧
-    ∀ p ∈ t.deferredSegments, p.data.length ≤ 65535
-
-/-- While the connection holds sequence space, or has anything outstanding
-or deferred, SND.NXT is at least `2^32`. -/
-def Tcb.SendHigh (t : Tcb) : Prop :=
-  (holdsSequence t.state = true ∨ t.outstanding ≠ [] ∨ t.deferredSegments ≠ []) →
-    2 ^ 32 ≤ t.sndNext
-
-/-- The three facts together. -/
-def Tcb.SendOut (t : Tcb) : Prop := t.MssWord ∧ t.TextShort ∧ t.SendHigh
-
 namespace SendShort
 
 /-- SND.NXT is at least `2^32`. -/

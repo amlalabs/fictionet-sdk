@@ -518,7 +518,10 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         by simp [TcpSpec.Tcb.ScaleWord, tcbOf, base, tcb],
         by simp [TcpSpec.Tcb.SynText, tcbOf, base, tcb, state],
         by simp [TcpSpec.Tcb.PendingSyn, tcbOf, base, tcb, state],
-        by simp [tcbOf, base, tcb], by simp [tcbOf, base, tcb, sentSpec]⟩
+        by simp [tcbOf, base, tcb], by simp [tcbOf, base, tcb, sentSpec],
+        by simp [TcpSpec.Tcb.SendFacts, TcpSpec.Tcb.SendOut, TcpSpec.Tcb.MssWord,
+          TcpSpec.Tcb.TextShort, TcpSpec.Tcb.SendHigh, TcpSpec.Tcb.AllowanceWord,
+          TcpSpec.Scoreboard.Sep, tcbOf, base, tcb, sentSpec, state, cong, cong0]⟩
     case wf =>
       rw [tcbEq]
       refine ⟨⟨(by simp [tcbOf, base]), (by simp [tcbOf, base])⟩,

@@ -47,7 +47,9 @@ example : Inner ({} : Choice) 0 probeWitness := by
       Tcb.WindowFits, Tcb.HeldWf, Tcb.PhaseWf, beforeEstablished, honoredWindow,
       largestWindow, Allowed, Tcb.Within, innerSlack, horizon, Tcb.Carried,
       Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow, Tcb.SackSafe,
-      Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn]
+      Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn,
+        Tcb.SendFacts, Tcb.SendOut, Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.SacksSep,
+        Tcb.AllowanceWord, Scoreboard.Sep]
 
 example : Side 1 0 0 probeWitness := by
   constructor <;>
@@ -71,7 +73,9 @@ example : Inner ({} : Choice) 0 synWitness := by
       Tcb.WindowWf, Tcb.WindowFits, Tcb.HeldWf, Tcb.PhaseWf, beforeEstablished,
       honoredWindow, largestWindow, Allowed, Tcb.Within, innerSlack, horizon,
       Tcb.Carried, Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow,
-      Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn]
+      Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn,
+        Tcb.SendFacts, Tcb.SendOut, Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.SacksSep,
+        Tcb.AllowanceWord, Scoreboard.Sep]
 
 example : Side 65535 0 0 synWitness := by
   constructor <;>
