@@ -304,6 +304,50 @@ theorem frame_charge (inst : core.convert.AsRef B (Slice U8)) (f : engine.Frame 
   simp only [ha, hc, h1, hx, h2, bind_ok]
   exact ⟨s2, rfl, by omega⟩
 
+
+/-- A bind that returns normally ran its first computation to a value. -/
+theorem ok_of_bind_ok {α β : Type} (x : Result α) (f : α → Result β) (y : β)
+    (h : (x >>= f) = ok y) : ∃ a, x = ok a ∧ f a = ok y := by
+  cases x with
+  | ret a => exact ⟨a, rfl, by simpa using h⟩
+  | vis e k => simp at h
+  | div => simp at h
+
+/-- `fits_after added freed` on a state within its budget, freeing at most
+what it holds: the state less `freed`, plus `added`, is within the budget. -/
+theorem fits_after_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (added freed : U64) (le : freed.val ≤ s.storage.val)
+    (room : s.storage.val ≤ s.config.state_budget.val) :
+    reassembly.Ip.fits_after inst s added freed =
+      ok (decide (s.storage.val - freed.val + added.val ≤ s.config.state_budget.val)) := by
+  unfold reassembly.Ip.fits_after
+  have ge : s.storage ≥ freed := (UScalar.le_equiv _ _).mpr le
+  simp only [ge, ↓reduceIte]
+  obtain ⟨after, ha, hav⟩ := ok_of_spec (UScalar.sub_spec (x := s.storage) (y := freed) le)
+  simp only [ha, bind_ok]
+  have hav' : after.val = s.storage.val - freed.val := hav.1
+  have under : ¬ after > s.config.state_budget := by
+    intro h
+    have := (UScalar.lt_equiv _ _).mp h
+    omega
+  simp only [under, ↓reduceIte]
+  obtain ⟨left, hl, hlv⟩ := ok_of_spec
+    (UScalar.sub_spec (x := s.config.state_budget) (y := after) (by omega))
+  simp only [hl, bind_ok]
+  congr 1
+  have hlv' : left.val = s.config.state_budget.val - after.val := hlv.1
+  apply Bool.eq_iff_iff.mpr
+  simp only [decide_eq_true_eq]
+  constructor
+  · intro h
+    have := (UScalar.le_equiv _ _).mp h
+    omega
+  · intro h
+    exact (UScalar.le_equiv _ _).mpr (by omega)
+
 end Charge
 
 end IpRust
+
+#print axioms IpRust.fits_after_spec
+#print axioms IpRust.ok_of_bind_ok
