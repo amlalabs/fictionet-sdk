@@ -299,3 +299,31 @@ fn trailers_end_the_message() {
     assert!(matches!(engine.stream(1).state, State::HalfClosedLocal));
     assert!(!send(&mut engine, 1, true, &trailers));
 }
+
+/// `ReceiveRoom`: room under our limit in effect, or under any limit of
+/// ours not yet acknowledged, whether it is the first, the last, or none.
+#[test]
+fn receive_room_reads_each_unacknowledged_limit() {
+    let limit = |n| Settings {
+        max_concurrent_streams: Some(n),
+        ..Settings::initial()
+    };
+    let mut engine = engine(Role::Server);
+    engine.local = limit(2);
+    while engine.unacked.pop().is_some() {}
+    assert!(engine.receive_room(1));
+    assert!(!engine.receive_room(2));
+    for n in [5, 1, 1] {
+        assert!(engine.unacked.push(limit(n)));
+    }
+    assert!(engine.receive_room(4));
+    assert!(!engine.receive_room(5));
+    while engine.unacked.pop().is_some() {}
+    for n in [1, 1, 5] {
+        assert!(engine.unacked.push(limit(n)));
+    }
+    assert!(engine.receive_room(4));
+    assert!(!engine.receive_room(5));
+    engine.local = Settings::initial();
+    assert!(engine.receive_room(5));
+}
