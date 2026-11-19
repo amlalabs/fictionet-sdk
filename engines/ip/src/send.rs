@@ -1433,10 +1433,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Some(hop) => hop,
             None => return Fragmented::Unplanned,
         };
-        let lead = match icmp {
-            Some(_) => 8u64,
-            None => 0,
-        };
+        // The ICMP header, if any, is the first eight octets of the data.
+        let lead: u64 = if icmp.is_some() { 8 } else { 0 };
         let length = lead + body.len();
         // The headers are written with Identification zero; the one drawn
         // goes in once the plan is known to have room.
@@ -1545,8 +1543,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// with the history on (`IpSpec.Machine.record` keeps the newest H).
     pub(crate) fn dropped(&self, history: bool, count: u64) -> Dropped {
         let held = self.sent.len() as u64;
-        let removed = if history & (held + count > H as u64) {
-            held + count - H as u64
+        // The history holds at most H: `H - held` never wraps, where
+        // `held + count` could.
+        let free = H as u64 - held;
+        let removed = if history & (count > free) {
+            count - free
         } else {
             0
         };
