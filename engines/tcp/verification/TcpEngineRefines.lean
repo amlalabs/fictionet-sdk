@@ -60,3 +60,7 @@ import TcpEngineRefines.Board.Clear
 import TcpEngineRefines.Events.Challenge
 import TcpEngineRefines.Events.Paws
 import TcpEngineRefines.Events.Recent
+import TcpEngineRefines.Receive.Accept
+import TcpEngineRefines.Receive.Window
+import TcpEngineRefines.Receive.Text
+import TcpEngineRefines.Receive.Reset
