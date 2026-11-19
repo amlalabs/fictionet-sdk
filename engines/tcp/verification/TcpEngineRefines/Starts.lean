@@ -65,7 +65,7 @@ theorem rttRel_start {r : rtt.Tcp} {rc : rtt.TcpConfig} {ceiling : Option U64}
     simp only [RttProofs.config, RttSpec.clockLimit]
     omega
   refine ⟨valid, ?_, rfl, (Nat.min_eq_right rtoLt).symm, (Nat.max_eq_right g).symm, minimum, ?_,
-    rfl, fun h => by simp [hs] at h, fun h => by cases h⟩
+    rfl, by simp [hs]⟩
   · refine ⟨rtoLt, by simp [RttProofs.tcp, hb], fun e h => ?_⟩
     simp only [RttProofs.tcp, he] at h
     cases h

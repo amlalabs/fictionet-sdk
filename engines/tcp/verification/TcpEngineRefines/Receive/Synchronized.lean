@@ -209,7 +209,7 @@ theorem return_to_listen_mid (W : World B S)
       unackedBytes := rfl
       unackedSegments := rfl
       timing := rfl
-      rtt := r.rtt.leave (by simp [TcpSpec.returnToListen])
+      rtt := r.rtt.leave
       tsRecent := rfl
       echoCe := rfl
       cwrPending := rfl

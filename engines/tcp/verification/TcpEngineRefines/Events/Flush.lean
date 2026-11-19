@@ -219,7 +219,7 @@ theorem flush_mid (W : World B S)
       unackedBytes := rfl
       unackedSegments := rfl
       timing := rfl
-      rtt := r.rtt.leave (by simp [TcpSpec.flush])
+      rtt := r.rtt.leave
       tsRecent := rfl
       echoCe := rfl
       cwrPending := rfl

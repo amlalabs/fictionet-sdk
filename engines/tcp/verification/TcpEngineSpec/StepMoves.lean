@@ -699,7 +699,7 @@ theorem receiveSegment_moves (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (c
         split
         · obtain ⟨rtt, timing, hs⟩ := takeTimestampSample_shape _ p a
           rw [hs]
-          obtain ⟨rtt', cong, hf⟩ := finishHandshake_shape _ c
+          obtain ⟨rtt', cong, _, hf⟩ := finishHandshake_shape _ c
           rw [hf]
           apply Receives.fresh_moves
           · apply receiveData_positions
