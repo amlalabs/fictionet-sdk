@@ -33,13 +33,14 @@ theorem http2_release {σ : Type} {ipCfg : Side → IpSpec.Config} {iss : Side �
     (d : Driver S) (outside : Nat → Prop)
     (layers : DriverLayers d ipCfg iss cfg engine) (engines : EngineContract engine)
     (edge : CanCapture d) (clock : ClockContract d) (recorder : RecorderContract d)
-    (wire : Wiring layers) (scheduled : RunsControl d chosen) (control : Controls chosen) :
+    (wire : Wiring layers) (counts : CountsFit layers) (scheduled : RunsControl d chosen)
+    (control : Controls chosen) :
     Http2EndToEnd d.executes outside ipCfg iss cfg := by
   refine ⟨admits_ingress edge, ?_, ?_⟩
   · rintro h log ⟨last, run, rfl⟩
-    obtain ⟨endpoints, stream, net⟩ := layers.paths engines wire run
+    obtain ⟨endpoints, stream, net⟩ := layers.paths engines wire counts run
     have timely : Timely {} h := clock.start ▸ clock.path run
-    exact ⟨timely, timely.ordered.1, endpoints, stream, net, wire.coupled engines run,
+    exact ⟨timely, timely.ordered.1, endpoints, stream, net, wire.coupled engines counts run,
       recorder.log run, no_egress net⟩
   · obtain ⟨s, run⟩ := scheduled
     exact ⟨chosen, d.persisted s, ⟨s, run, rfl⟩, control, recorder.log run⟩
@@ -48,10 +49,11 @@ theorem http2_release {σ : Type} {ipCfg : Side → IpSpec.Config} {iss : Side �
 theorem http2_end_to_end {σ : Type} {engine : Side → Engine σ} (d : Driver S) (outside : Nat → Prop)
     (layers : DriverLayers d Http.ipCfg Http.Transport.iss Control.config engine)
     (engines : EngineContract engine) (edge : CanCapture d) (clock : ClockContract d)
-    (recorder : RecorderContract d) (wire : Wiring layers)
+    (recorder : RecorderContract d) (wire : Wiring layers) (counts : CountsFit layers)
     (scheduled : RunsControl d Control.history) :
     Http2EndToEnd d.executes outside Http.ipCfg Http.Transport.iss Control.config :=
-  http2_release d outside layers engines edge clock recorder wire scheduled Control.controls
+  http2_release d outside layers engines edge clock recorder wire counts scheduled
+    Control.controls
 
 namespace Control
 open Http.Transport

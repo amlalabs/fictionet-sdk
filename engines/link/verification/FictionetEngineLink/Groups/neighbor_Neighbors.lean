@@ -2,8 +2,16 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
+public import FictionetCore.Groups.queue_Queue_move_to_back_loop_body
+public import FictionetCore.Groups.queue_Queue_new_closure
+public import FictionetCore.Groups.queue_Queue_pop
+public import FictionetCore.Groups.queue_Queue_push
 public import FictionetCore.Groups.table_Table
+public import FictionetEngineLink.Groups.Array_Insts_CoreCmpPartialEqArray
+public import FictionetEngineLink.Groups.neighbor_Nud
+public import FictionetEngineLink.Groups.neighbor_Nud_Insts_CoreCmpPartialEqNud_eq
 public import FictionetEngineLink.Groups.neighbor_Neighbor
+public import FictionetEngineLink.Groups.neighbor_Exact
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,5 +36,249 @@ structure neighbor.Neighbors (B : Type _) (N : Std.Usize) (Q : Std.Usize) where
   rows : fictionet_core.table.Table (Array Std.U8 16#usize) neighbor.Neighbor N
   order : fictionet_core.queue.Queue (Array Std.U8 16#usize) N
   pending : Array (fictionet_core.queue.Queue B Q) N
+
+/-- [fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::new::{closure}]
+    Source: 'engines/link/src/neighbor.rs' -/
+@[reducible]
+def neighbor.Neighbors.new.closure (B : Type _) (N : Std.Usize) (Q : Std.Usize)
+  :=
+Unit
+
+/-- [fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::new::{impl core::ops::function::FnMut<(usize,), fictionet_core::queue::Queue<B, Q>> for fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::new::{closure}<B, N, Q>}::call_mut]:
+    Source: 'engines/link/src/neighbor.rs' -/
+def
+  neighbor.Neighbors.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeQueue.call_mut
+  {B : Type _} {N : Std.Usize} {Q : Std.Usize}
+  (c : neighbor.Neighbors.new.closure B N Q) (tupled_args : Std.Usize) :
+  Result ((fictionet_core.queue.Queue B Q) × (neighbor.Neighbors.new.closure B
+    N Q))
+  := do
+  let q ← fictionet_core.queue.Queue.new B Q
+  ok (q, c)
+
+/-- [fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::new::{impl core::ops::function::FnOnce<(usize,), fictionet_core::queue::Queue<B, Q>> for fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::new::{closure}<B, N, Q>}::call_once]:
+    Source: 'engines/link/src/neighbor.rs' -/
+def
+  neighbor.Neighbors.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeQueue.call_once
+  {B : Type _} {N : Std.Usize} {Q : Std.Usize}
+  (c : neighbor.Neighbors.new.closure B N Q) (i : Std.Usize) :
+  Result (fictionet_core.queue.Queue B Q)
+  := do
+  let (q, _) ←
+    neighbor.Neighbors.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeQueue.call_mut
+      c i
+  ok q
+
+/-- Trait implementation: [fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::new::{impl core::ops::function::FnOnce<(usize,), fictionet_core::queue::Queue<B, Q>> for fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::new::{closure}<B, N, Q>}]
+    Source: 'engines/link/src/neighbor.rs' -/
+@[reducible]
+def neighbor.Neighbors.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeQueue
+  (B : Type _) (N : Std.Usize) (Q : Std.Usize) : core.ops.function.FnOnce
+  (neighbor.Neighbors.new.closure B N Q) Std.Usize (fictionet_core.queue.Queue
+  B Q) := {
+  call_once :=
+    neighbor.Neighbors.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeQueue.call_once
+}
+
+/-- Trait implementation: [fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::new::{impl core::ops::function::FnMut<(usize,), fictionet_core::queue::Queue<B, Q>> for fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::new::{closure}<B, N, Q>}]
+    Source: 'engines/link/src/neighbor.rs' -/
+@[reducible]
+def neighbor.Neighbors.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeQueue (B
+  : Type _) (N : Std.Usize) (Q : Std.Usize) : core.ops.function.FnMut
+  (neighbor.Neighbors.new.closure B N Q) Std.Usize (fictionet_core.queue.Queue
+  B Q) := {
+  FnOnceInst :=
+    neighbor.Neighbors.new.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeQueue B
+    N Q
+  call_mut :=
+    neighbor.Neighbors.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeQueue.call_mut
+}
+
+/-- [fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::new]:
+    Source: 'engines/link/src/neighbor.rs'
+    Visibility: public -/
+def neighbor.Neighbors.new
+  (B : Type _) (N : Std.Usize) (Q : Std.Usize) :
+  Result (neighbor.Neighbors B N Q)
+  := do
+  let t ←
+    fictionet_core.table.Table.new (Array Std.U8 16#usize) neighbor.Neighbor N
+  let q ← fictionet_core.queue.Queue.new (Array Std.U8 16#usize) N
+  let a ←
+    core.array.from_fn N
+      (neighbor.Neighbors.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeQueue
+      B N Q) ()
+  ok { rows := t, order := q, pending := a }
+
+/-- [fictionet_engine_link::neighbor::{impl core::default::Default for fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::default]:
+    Source: 'engines/link/src/neighbor.rs'
+    Visibility: public -/
+def neighbor.Neighbors.Insts.CoreDefaultDefault.default
+  (B : Type _) (N : Std.Usize) (Q : Std.Usize) :
+  Result (neighbor.Neighbors B N Q)
+  := do
+  neighbor.Neighbors.new B N Q
+
+/-- Trait implementation: [fictionet_engine_link::neighbor::{impl core::default::Default for fictionet_engine_link::neighbor::Neighbors<B, N, Q>}]
+    Source: 'engines/link/src/neighbor.rs' -/
+@[reducible]
+def neighbor.Neighbors.Insts.CoreDefaultDefault (B : Type _) (N : Std.Usize) (Q
+  : Std.Usize) : core.default.Default (neighbor.Neighbors B N Q) := {
+  default := neighbor.Neighbors.Insts.CoreDefaultDefault.default B N Q
+}
+
+/-- [fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::learn]:
+    Source: 'engines/link/src/neighbor.rs'
+    Visibility: public -/
+def neighbor.Neighbors.learn
+  {B : Type _} {N : Std.Usize} {Q : Std.Usize}
+  (self : neighbor.Neighbors B N Q) (address : Array Std.U8 16#usize)
+  (mac : Array Std.U8 6#usize) (router : Option Bool) (now : Std.U64) :
+  Result ((Option Std.Usize) × (neighbor.Neighbors B N Q))
+  := do
+  let o ←
+    fictionet_core.table.Table.find
+      neighbor.Exact.Insts.Fictionet_coreTableMatchesArrayU816 self.rows
+      address
+  match o with
+  | none =>
+    let b ← lift (core.option.Option.unwrap_or router false)
+    let i ← lift (core.convert.num.FromU128U64.from now)
+    let a := Array.repeat 16#usize 0#u8
+    let (r, t) ←
+      fictionet_core.table.Table.insert self.rows address
+        ({
+           mac := (some mac),
+           is_router := b,
+           nud := neighbor.Nud.Stale,
+           due := i,
+           probes := 0#u8,
+           source := a,
+           last_used := none,
+           confirmed_at := 0#u128
+         } : neighbor.Neighbor)
+    match r with
+    | core.result.Result.Ok «at» =>
+      let (r1, q) ← fictionet_core.queue.Queue.push self.order address
+      match r1 with
+      | core.result.Result.Ok _ =>
+        ok (some «at», { self with rows := t, order := q })
+      | core.result.Result.Err _ =>
+        let (_, t1) ← fictionet_core.table.Table.remove t «at»
+        ok (none, { self with rows := t1, order := q })
+    | core.result.Result.Err _ => ok (none, { self with rows := t })
+  | some «at» =>
+    let (o1, get_mut_back) ←
+      fictionet_core.table.Table.get_mut self.rows «at»
+    match o1 with
+    | none => let t := get_mut_back none
+              ok (none, { self with rows := t })
+    | some entry =>
+      let changed ←
+        match entry.mac with
+        | none => ok true
+        | some previous =>
+          core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8 previous
+            mac
+      let b ←
+        match router with
+        | none => ok entry.is_router
+        | some flag => ok flag
+      let n ← if changed
+                then ok neighbor.Nud.Stale
+                else ok entry.nud
+      let q ←
+        fictionet_core.queue.Queue.move_to_back
+          (Array.Insts.CoreCmpPartialEqArray 16#usize core.cmp.PartialEqU8)
+          self.order address
+      let t :=
+        get_mut_back (some
+          { entry with mac := (some mac), is_router := b, nud := n })
+      ok (o, { self with rows := t, order := q })
+
+/-- [fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::retain]:
+    Source: 'engines/link/src/neighbor.rs'
+    Visibility: public -/
+def neighbor.Neighbors.retain
+  {B : Type _} {N : Std.Usize} {Q : Std.Usize}
+  (self : neighbor.Neighbors B N Q) («at» : Std.Usize) (packet : B) :
+  Result ((core.result.Result Unit B) × (neighbor.Neighbors B N Q))
+  := do
+  let o ← fictionet_core.table.Table.get self.rows «at»
+  match o with
+  | none => ok (core.result.Result.Err packet, self)
+  | some _ =>
+    if «at» >= N
+    then ok (core.result.Result.Err packet, self)
+    else
+      let (q, index_mut_back) ← Array.index_mut_usize self.pending «at»
+      let (r, q1) ← fictionet_core.queue.Queue.push q packet
+      let a := index_mut_back q1
+      ok (r, { self with pending := a })
+
+/-- [fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::release]:
+    Source: 'engines/link/src/neighbor.rs'
+    Visibility: public -/
+def neighbor.Neighbors.release
+  {B : Type _} {N : Std.Usize} {Q : Std.Usize}
+  (self : neighbor.Neighbors B N Q) («at» : Std.Usize) :
+  Result ((Option B) × (neighbor.Neighbors B N Q))
+  := do
+  if «at» >= N
+  then ok (none, self)
+  else
+    let (q, index_mut_back) ← Array.index_mut_usize self.pending «at»
+    let (o, q1) ← fictionet_core.queue.Queue.pop q
+    let a := index_mut_back q1
+    ok (o, { self with pending := a })
+
+/-- [fictionet_engine_link::neighbor::{fictionet_engine_link::neighbor::Neighbors<B, N, Q>}::confirm]:
+    Source: 'engines/link/src/neighbor.rs'
+    Visibility: public -/
+def neighbor.Neighbors.confirm
+  {B : Type _} {N : Std.Usize} {Q : Std.Usize}
+  (self : neighbor.Neighbors B N Q) (address : Array Std.U8 16#usize)
+  (now : Std.U64) (reachable_time : Std.U32) :
+  Result (neighbor.Neighbors B N Q)
+  := do
+  let o ←
+    fictionet_core.table.Table.find
+      neighbor.Exact.Insts.Fictionet_coreTableMatchesArrayU816 self.rows
+      address
+  match o with
+  | none => ok self
+  | some «at» =>
+    let (o1, get_mut_back) ←
+      fictionet_core.table.Table.get_mut self.rows «at»
+    match o1 with
+    | none => let t := get_mut_back none
+              ok { self with rows := t }
+    | some entry =>
+      let b ←
+        neighbor.Nud.Insts.CoreCmpPartialEqNud.eq entry.nud
+          neighbor.Nud.Incomplete
+      if b
+      then let t := get_mut_back o1
+           ok { self with rows := t }
+      else
+        let i ← lift (core.convert.num.FromU128U64.from now)
+        let i1 ← lift (core.convert.num.FromU128U32.from reachable_time)
+        let i2 ← i + i1
+        let i3 ← lift (core.convert.num.FromU128U64.from now)
+        let q ←
+          fictionet_core.queue.Queue.move_to_back
+            (Array.Insts.CoreCmpPartialEqArray 16#usize core.cmp.PartialEqU8)
+            self.order address
+        let t :=
+          get_mut_back (some
+            {
+              entry
+                with
+                nud := neighbor.Nud.Reachable,
+                due := i2,
+                probes := 0#u8,
+                confirmed_at := i3
+            })
+        ok { self with rows := t, order := q }
 
 end fictionet_engine_link

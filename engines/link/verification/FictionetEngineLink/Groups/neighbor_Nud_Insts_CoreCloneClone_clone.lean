@@ -26,4 +26,18 @@ def neighbor.Nud.Insts.CoreCloneClone.clone
   (self : neighbor.Nud) : Result neighbor.Nud := do
   ok self
 
+/-- Trait implementation: [fictionet_engine_link::neighbor::{impl core::clone::Clone for fictionet_engine_link::neighbor::Nud}]
+    Source: 'engines/link/src/neighbor.rs' -/
+@[reducible]
+def neighbor.Nud.Insts.CoreCloneClone : core.clone.Clone neighbor.Nud := {
+  clone := neighbor.Nud.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_link::neighbor::{impl core::marker::Copy for fictionet_engine_link::neighbor::Nud}]
+    Source: 'engines/link/src/neighbor.rs' -/
+@[reducible]
+def neighbor.Nud.Insts.CoreMarkerCopy : core.marker.Copy neighbor.Nud := {
+  cloneInst := neighbor.Nud.Insts.CoreCloneClone
+}
+
 end fictionet_engine_link
