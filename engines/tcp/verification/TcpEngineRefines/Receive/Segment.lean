@@ -4,6 +4,7 @@ import TcpEngineRefines.Events.Request
 import TcpEngineRefines.Events.Below
 import TcpEngineRefines.Events.IllegalOptions
 import TcpEngineRefines.Batch
+import TcpEngineSpec.InnerKeep
 
 /-! # A segment in any state, and what IP gives (unit T14)
 
@@ -256,8 +257,373 @@ theorem receive_segment_of (W : World B S)
     obtain ⟨s', h', m'⟩ := sync s a n t fx p ce mid ins (by omega) both.1 both.2 clip room
     exact ⟨s', by simp only [rules.Tcp.receive_segment, hs]; exact h', m'⟩
 
+/-! ## `segment` -/
+
+/-- `Inside` keeps across an edit of fields it does not read: the source
+route. -/
+theorem inside_route {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
+    (r : Option (List Nat)) : Inside c n { t with sourceRoute := r } := by
+  obtain ⟨i, S', Y, D, sd⟩ := h
+  exact ⟨i.keep i.wf (TcpSpec.Kept.refl t) (TcpSpec.Tcb.Frame.refl t) i.carried i.segments i.iss
+    i.sack, S', Y, D, TcpSpec.SendReach.Side.of_view sd rfl⟩
+
+/-- `Inside` keeps across a path update (`updatePath_inner`; the send
+side's view does not read the path). -/
+theorem inside_path {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
+    (mtu : Nat) : Inside c n (TcpSpec.updatePath t mtu) := by
+  obtain ⟨i, S', Y, D, sd⟩ := h
+  exact ⟨TcpSpec.updatePath_inner mtu i, S', Y, D, TcpSpec.SendReach.Side.of_view sd rfl⟩
+
+/-- `Inside` keeps across the keep-alive reset an arrival makes. -/
+theorem inside_keep {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
+    (x : Nat) :
+    Inside c n { t with lastReceived := x, keepProbes := 0, keepAt := none } := by
+  obtain ⟨i, S', Y, D, sd⟩ := h
+  exact ⟨i.keep i.wf (TcpSpec.Kept.refl t) (TcpSpec.Tcb.Frame.refl t) i.carried i.segments i.iss
+    i.sack, S', Y, D, TcpSpec.SendReach.Side.of_view sd rfl⟩
+
+/-- RFC 9293 section 3.10.7: the arrival's own effects and TCB fit the
+contract of `receive_segment` from `Inside` at `n`; the result is `Inside`
+one cycle further. -/
+theorem inside_receive {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
+    (room : n < TcpSpec.innerSlack) (p : TcpSpec.Segment) (iss : Int) (ce : Bool)
+    (cycle : 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33) :
+    Inside c (n + 1) (TcpSpec.receiveSegment t c p iss ce).1 := by
+  obtain ⟨i, S', Y, D, sd⟩ := h
+  have sd' := TcpSpec.Side.widenY sd (le_max_left Y (p.data.length + TcpSpec.Scoreboard.optionCells p))
+  exact ⟨TcpSpec.receiveSegment_inner p iss ce i room cycle, S', _, D,
+    (TcpSpec.SendReach.receiveSegment_side t c p iss ce sd' (le_max_right _ _)).1⟩
+
+/-- The drawn ISS lies in the engine's cycle. -/
+theorem drawnIss_cycle (W : World B S) (t : TcpSpec.Tcb) :
+    2 ^ 32 ≤ drawnIss W t ∧ drawnIss W t < 2 ^ 33 := by
+  unfold drawnIss
+  have := UInt32.toNat_lt (TcpSpec.wireSeq ((W.source.forPair W.pair).at t.now))
+  omega
+
+/-- The source route an arrival leaves (`stepCore`'s `.segment`). -/
+theorem route_mid (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
+    (o : Option types.Route) :
+    Mid W { s with tcb := { s.tcb with source_route := o } } a
+      { t with sourceRoute := o.map route } rel fx := by
+  have k : Keeps t { t with sourceRoute := o.map route } := by constructor <;> rfl
+  exact mid_tcb mid { mid.body.tcb with sourceRoute := rfl } k (SendShape.keep k rfl)
+
+/-- RFC 9293 section 3.8.4 (`stepCore`'s `.segment`): an arrival restarts the
+keep-alive count and clock. -/
+theorem keep_reset_mid (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {u : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a u rel fx)
+    (v : Nat) (hv : u.now = v) :
+    ∃ tc, control.Tcb.set_deadline
+        { s.tcb with keep_probes := 0#u64, last_received := s.tcb.now } control.KEEP none = ok tc ∧
+      Mid W { s with tcb := tc } a
+        { u with lastReceived := v, keepProbes := 0, keepAt := none } rel fx := by
+  have r := mid.body.tcb
+  let x := { s.tcb with keep_probes := 0#u64, last_received := s.tcb.now }
+  let t' := { u with lastReceived := v, keepProbes := 0, keepAt := none }
+  obtain ⟨tt, htt, inv, rows⟩ := set_deadline_spec x r.table
+    control.KEEP (by unfold control.KEEP; decide) none
+  have other (k : Nat) (hn : k ≠ control.KEEP.val) :
+      row { x with timers := tt } k = row s.tcb k := by
+    simp only [row, rows, hn, ↓reduceIte, x]
+  have r' : TcbRel { x with timers := tt } t' :=
+    { r with
+      table := inv
+      keepProbes := rfl
+      lastReceived := r.now.trans hv
+      keep := by
+        unfold storedRow row
+        simp only [rows, ↓reduceIte, t', Option.map_none]
+      pending := by
+        rw [show row { x with timers := tt } control.PENDING.val = row s.tcb control.PENDING.val from
+          other _ (by unfold control.PENDING control.KEEP; decide)]
+        exact r.pending
+      application := by
+        rw [show row { x with timers := tt } control.APPLICATION.val =
+            row s.tcb control.APPLICATION.val from
+          other _ (by unfold control.APPLICATION control.KEEP; decide)]
+        exact r.application
+      timeWait := by
+        rw [show row { x with timers := tt } control.TIME_WAIT.val =
+            row s.tcb control.TIME_WAIT.val from
+          other _ (by unfold control.TIME_WAIT control.KEEP; decide)]
+        exact r.timeWait
+      retransmit := by
+        rw [show row { x with timers := tt } control.RETRANSMIT.val =
+            row s.tcb control.RETRANSMIT.val from
+          other _ (by unfold control.RETRANSMIT control.KEEP; decide)]
+        exact r.retransmit
+      ackDue := by
+        rw [show row { x with timers := tt } control.ACK_DUE.val = row s.tcb control.ACK_DUE.val from
+          other _ (by unfold control.ACK_DUE control.KEEP; decide)]
+        exact r.ackDue
+      probe := by
+        rw [show row { x with timers := tt } control.PROBE.val = row s.tcb control.PROBE.val from
+          other _ (by unfold control.PROBE control.KEEP; decide)]
+        exact r.probe
+      override := by
+        rw [show row { x with timers := tt } control.OVERRIDE.val =
+            row s.tcb control.OVERRIDE.val from
+          other _ (by unfold control.OVERRIDE control.KEEP; decide)]
+        exact r.override }
+  have k : Keeps u t' := by constructor <;> rfl
+  exact ⟨_, htt, mid_tcb mid r' k (SendShape.keep k rfl)⟩
+
+/-- The end of an arrival: `hold_acks(more)`, the batch's hold or release
+(`TcpSpec.holdAcks`). -/
+theorem hold_finish (W : World B S)
+    (hold : HoldAcksMoreContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {n : Nat} {u : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a u [] fx)
+    (ins : Inside a.choice n u) (refresh more : Bool)
+    (defer : (TcpSpec.holdAcks more (u, fx, refresh)).1.deferredSegments.length ≤ DEFER.val) :
+    ∃ s' fx', (do
+        let s4 ← rules.Tcp.hold_acks W.asRef W.asMut W.clone W.services s more
+        ok (refresh, s4)) = ok ((TcpSpec.holdAcks more (u, fx, refresh)).2.2, s') ∧
+      (TcpSpec.holdAcks more (u, fx, refresh)).2.1 =
+        (if more then [] else TcpSpec.released u) ++ fx' ∧
+      Mid W s' a (TcpSpec.holdAcks more (u, fx, refresh)).1
+        (if more then [] else TcpSpec.released u) fx' := by
+  cases more with
+  | true =>
+    obtain ⟨s', h', m'⟩ := hold s a n u fx refresh mid ins defer
+    exact ⟨s', (TcpSpec.holdAcks true (u, fx, refresh)).2.1, by simp only [h', bind_ok]; rfl,
+      by simp, by simpa using m'⟩
+  | false =>
+    obtain ⟨s', h', m', -⟩ := hold_release_mid W mid mid.releasing_zero ins.1.wf.2.2.1.1
+    exact ⟨s', fx, by simp only [h', bind_ok]; rfl, by simp [TcpSpec.holdAcks_false],
+      by simpa [TcpSpec.holdAcks_false] using m'⟩
+
+/-- The engine's test for taking the arrival's return route. -/
+def routeCond (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (x : types.Arrival B) : Bool :=
+  (decide ¬s.tcb.route_from_user = true &&
+    (core.option.Option.is_some x.return_route ||
+      decide (state s.tcb.state = state types.State.Listen)))
+
+/-- The source route the engine keeps after an arrival. -/
+def routeOf (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (x : types.Arrival B) : Option types.Route :=
+  if routeCond s x = true then x.return_route else s.tcb.source_route
+
+/-- `stepCore`'s `.segment`: the TCB with the arrival's route
+(RFC 9293 section 3.9.2.1, MUST-61). -/
+def routed (t : TcpSpec.Tcb) (a : TcpSpec.Arrival) : TcpSpec.Tcb :=
+  if !t.routeFromUser && (a.returnRoute.isSome || t.state == .listen) then
+    { t with sourceRoute := a.returnRoute } else t
+
+/-- `stepCore`'s `.segment`: the window-scale log. -/
+def scaleLog (a : TcpSpec.Arrival) : List TcpSpec.Effect :=
+  if a.segment.windowScale.any (fun n => 14 < n) then
+    [TcpSpec.Effect.scaleClamped (a.segment.windowScale.getD 0)] else []
+
+theorem routeCond_spec (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    (r : TcbRel s.tcb t) (x : types.Arrival B) :
+    routeCond s x = (!t.routeFromUser &&
+      ((arrival W.view x).returnRoute.isSome || t.state == .listen)) := by
+  unfold routeCond
+  rw [r.routeFromUser, r.state]
+  have hr : core.option.Option.is_some x.return_route =
+      (arrival W.view x).returnRoute.isSome := by
+    show _ = (x.return_route.map route).isSome
+    cases x.return_route <;> rfl
+  rw [hr]
+  cases t.routeFromUser <;> cases (arrival W.view x).returnRoute.isSome <;>
+    cases t.state <;> rfl
+
+/-- An arrival with a valid envelope, as `arrivalHold` builds it. -/
+theorem arrivalHold_valid (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (a : TcpSpec.Arrival) (iss : Int)
+    (hv : TcpSpec.validEnvelope a = true) :
+    TcpSpec.arrivalHold t c a iss =
+      ({ (TcpSpec.receiveSegment (TcpSpec.updatePath (routed t a) (routed t a).pathMtu) c a.segment
+            iss a.ce).1 with lastReceived := t.now, keepProbes := 0, keepAt := none },
+        scaleLog a ++ (TcpSpec.receiveSegment (TcpSpec.updatePath (routed t a) (routed t a).pathMtu)
+          c a.segment iss a.ce).2.1,
+        (TcpSpec.receiveSegment (TcpSpec.updatePath (routed t a) (routed t a).pathMtu) c a.segment
+          iss a.ce).2.2) := by
+  unfold TcpSpec.arrivalHold
+  simp only [hv, ↓reduceIte]
+  rfl
+
+/-- The scale notice `segment` stages (RFC 7323 section 2.3). -/
+def scaleStep (W : World B S) (s1 : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (o1 : Option U8) : Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :=
+  match o1 with
+  | none => ok s1
+  | some shift =>
+    if shift > 14#u8 then
+      rules.Tcp.tell W.asRef W.asMut W.clone W.services s1 (types.Notice.ScaleClamped shift)
+    else ok s1
+
+/-- The end of `segment`: the keep-alive reset, then the batch. -/
+def segTail (W : World B S) (x : types.Arrival B)
+    (rs : Bool × Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    Result (Bool × Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) := do
+  let tc ← control.Tcb.set_deadline
+    { rs.2.tcb with keep_probes := 0#u64, last_received := rs.2.tcb.now } control.KEEP none
+  let s4 ← rules.Tcp.hold_acks W.asRef W.asMut W.clone W.services { rs.2 with tcb := tc } x.more
+  ok (rs.1, s4)
+
+/-- `segment` past its quiet and envelope tests. -/
+theorem segment_valid_eq (W : World B S)
+    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (x : types.Arrival B)
+    (hq : rules.Tcp.quiet W.asRef W.asMut W.clone W.services s = ok false)
+    (hv : TcpSpec.validEnvelope (arrival W.view x) = true) :
+    rules.Tcp.segment W.asRef W.asMut W.clone W.services s x = (do
+      let s1 ← rules.Tcp.update_path W.asRef W.asMut W.clone W.services
+        { s with tcb := { s.tcb with source_route := routeOf s x } } s.tcb.path_mtu
+      let o1 ← rules.syn_scale x.segment
+      let s2 ← scaleStep W s1 o1
+      let rs ← rules.Tcp.receive_segment W.asRef W.asMut W.clone W.services s2 x.segment x.ce
+      segTail W x rs) := by
+  simp only [rules.Tcp.segment, hq, valid_envelope_spec W x, hv, bind_ok, Bool.false_eq_true,
+    ↓reduceIte, state_eq_spec]
+  unfold routeOf routeCond
+  split <;> simp_all <;> rfl
+
+/-- The scale log: `syn_scale` and a notice past shift 14. -/
+theorem scale_mid (W : World B S)
+    (scale : SynScaleContract W)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t : TcpSpec.Tcb} (mid : Mid W s a t [] []) (x : types.Arrival B) :
+    ∃ o1 s2, rules.syn_scale x.segment = ok o1 ∧
+      scaleStep W s o1 = ok s2 ∧
+      Mid W s2 a t [] (scaleLog (arrival W.view x)) := by
+  obtain ⟨o1, ho, hov⟩ := scale x.segment
+  refine ⟨o1, ?_⟩
+  cases o1 with
+  | none =>
+    have hw : (segment W.view x.segment).windowScale = none := by rw [← hov]; rfl
+    exact ⟨s, ho, rfl, by simpa [scaleLog, arrival, hw] using mid⟩
+  | some shift =>
+    have hw : (segment W.view x.segment).windowScale = some shift.val := by rw [← hov]; rfl
+    by_cases hs : shift > 14#u8
+    · have hs' : 14 < shift.val := hs
+      obtain ⟨s2, h2, -, m2⟩ := tell_mid W mid (types.Notice.ScaleClamped shift) (by simp)
+      exact ⟨s2, ho, by simp only [scaleStep, hs, ↓reduceIte]; exact h2,
+        by simpa [scaleLog, arrival, hw, hs', notice] using m2⟩
+    · have hs' : ¬ 14 < shift.val := hs
+      exact ⟨s, ho, by simp only [scaleStep, hs, ↓reduceIte], by simpa [scaleLog, arrival, hw, hs'] using mid⟩
+
+/-- `segment` is the guarded core of `.segment` with the drawn ISS (RFC 9293
+section 3.10.7): quiet time, the envelope, the route, the path, the scale
+log, the arrival in its state, the keep-alive reset, then the batch's hold
+or release. -/
+theorem segment_of (W : World B S)
+    (scale : SynScaleContract W)
+    (recv : ReceiveSegmentContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (hold : HoldAcksMoreContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    SegmentContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t x mid ins few clip defer
+  have r := mid.body.tcb
+  have hq := quiet_spec W s r mid.body.clock
+  by_cases hb : t.quietUntil.any (fun d => decide (t.now < d)) = true
+  · have hg : TcpSpec.guardedCore t a.choice (.segment (arrival W.view x) (drawnIss W t)) =
+        (t, [], false) := by
+      simp [TcpSpec.guardedCore, TcpSpec.quietBlocked, hb]
+    have hr : TcpSpec.guardedRelease t a.choice (.segment (arrival W.view x) (drawnIss W t)) =
+        [] := by
+      simp [TcpSpec.guardedRelease, TcpSpec.quietBlocked, hb]
+    rw [hg, hr]
+    exact ⟨s, [], by simp [rules.Tcp.segment, hq, hb], rfl, mid⟩
+  have hb' : t.quietUntil.any (fun d => decide (t.now < d)) = false := by simpa using hb
+  have hq' : rules.Tcp.quiet W.asRef W.asMut W.clone W.services s = ok false := by rw [hq, hb']
+  have hg : TcpSpec.guardedCore t a.choice (.segment (arrival W.view x) (drawnIss W t)) =
+      TcpSpec.holdAcks x.more
+        (TcpSpec.arrivalHold t a.choice (arrival W.view x) (drawnIss W t)) := by
+    rw [show x.more = (arrival W.view x).more from rfl, ← TcpSpec.stepCore_segment]
+    simp [TcpSpec.guardedCore, TcpSpec.quietBlocked, hb']
+  have hr : TcpSpec.guardedRelease t a.choice (.segment (arrival W.view x) (drawnIss W t)) =
+      (if x.more then [] else
+        TcpSpec.released (TcpSpec.arrivalHold t a.choice (arrival W.view x) (drawnIss W t)).1) := by
+    simp only [TcpSpec.guardedRelease, TcpSpec.quietBlocked, hb', Bool.false_eq_true, ↓reduceIte,
+      TcpSpec.releasedBy]
+    rfl
+  rw [hg] at defer
+  rw [hg, hr]
+  by_cases hv : TcpSpec.validEnvelope (arrival W.view x) = true
+  swap
+  · have hah : TcpSpec.arrivalHold t a.choice (arrival W.view x) (drawnIss W t) = (t, [], false) := by
+      simp [TcpSpec.arrivalHold, hv]
+    rw [hah] at defer ⊢
+    obtain ⟨s', fx', h', e', m'⟩ := hold_finish W hold mid ins false x.more defer
+    refine ⟨s', fx', ?_, e', m'⟩
+    have hv' : TcpSpec.validEnvelope (arrival W.view x) = false := by simpa using hv
+    simp only [rules.Tcp.segment, hq', valid_envelope_spec W x, hv', bind_ok, Bool.false_eq_true,
+      ↓reduceIte]
+    exact h'
+  -- The route.
+  have hcond := routeCond_spec W r x
+  have mid1 : Mid W { s with tcb := { s.tcb with source_route := routeOf s x } } a
+      (routed t (arrival W.view x)) [] [] := by
+    unfold routeOf routed
+    rw [hcond]
+    cases hc : (!t.routeFromUser && ((arrival W.view x).returnRoute.isSome || t.state == .listen))
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      have m := route_mid W mid s.tcb.source_route
+      rw [r.sourceRoute] at m
+      exact m
+    · simp only [↓reduceIte]
+      exact route_mid W mid x.return_route
+  have ins1 : Inside a.choice n (routed t (arrival W.view x)) := by
+    unfold routed
+    split
+    · exact inside_route ins _
+    · exact ins
+  have mtu1 : (routed t (arrival W.view x)).pathMtu = t.pathMtu := by
+    unfold routed; split <;> rfl
+  have now1 : (routed t (arrival W.view x)).now = t.now := by
+    unfold routed; split <;> rfl
+  -- The path.
+  obtain ⟨s1, h1, m1⟩ := update_path_mid W mid1 s.tcb.path_mtu
+  have hm : s.tcb.path_mtu.val = (routed t (arrival W.view x)).pathMtu := by rw [mtu1]; exact r.pathMtu
+  rw [hm] at m1
+  have ins2 := inside_path ins1 (routed t (arrival W.view x)).pathMtu
+  -- The scale log.
+  obtain ⟨o1, s2, ho1, h2, m2⟩ := scale_mid W scale m1 x
+  -- The arrival in its state.
+  have hiss : drawnIss W (TcpSpec.updatePath (routed t (arrival W.view x))
+      (routed t (arrival W.view x)).pathMtu) = drawnIss W t := by
+    unfold drawnIss
+    rw [show (TcpSpec.updatePath (routed t (arrival W.view x))
+      (routed t (arrival W.view x)).pathMtu).now = (routed t (arrival W.view x)).now from rfl, now1]
+  have room : (scaleLog (arrival W.view x)).length +
+      (TcpSpec.receiveSegment (TcpSpec.updatePath (routed t (arrival W.view x))
+        (routed t (arrival W.view x)).pathMtu) a.choice (segment W.view x.segment)
+        (drawnIss W (TcpSpec.updatePath (routed t (arrival W.view x))
+          (routed t (arrival W.view x)).pathMtu)) x.ce).2.1.length ≤ 24 := by
+    have h11 := (TcpSpec.receiveSegment_fx (TcpSpec.updatePath (routed t (arrival W.view x))
+        (routed t (arrival W.view x)).pathMtu) a.choice (segment W.view x.segment)
+        (drawnIss W (TcpSpec.updatePath (routed t (arrival W.view x))
+          (routed t (arrival W.view x)).pathMtu)) x.ce).length
+    have h1' : (scaleLog (arrival W.view x)).length ≤ 1 := by unfold scaleLog; split <;> simp
+    omega
+  obtain ⟨s3, h3, m3⟩ := recv s2 a n _ _ x.segment x.ce m2 ins2 few clip room
+  rw [hiss] at h3 m3
+  -- The keep-alive reset.
+  have hnow : (TcpSpec.receiveSegment (TcpSpec.updatePath (routed t (arrival W.view x))
+      (routed t (arrival W.view x)).pathMtu) a.choice (segment W.view x.segment) (drawnIss W t)
+      x.ce).1.now = t.now := by
+    rw [(TcpSpec.InnerFrame.receiveSegment_frame _ _ _ _ _).1]
+    exact now1
+  obtain ⟨tc, htc, m4⟩ := keep_reset_mid W m3 t.now hnow
+  have ins4 := inside_keep (inside_receive ins2 (by omega) (segment W.view x.segment)
+    (drawnIss W t) x.ce (drawnIss_cycle W t)) t.now
+  -- The batch.
+  rw [arrivalHold_valid _ _ _ _ hv] at defer ⊢
+  obtain ⟨s', fx', h', e', m'⟩ := hold_finish W hold m4 ins4 _ x.more defer
+  refine ⟨s', fx', ?_, e', m'⟩
+  rw [segment_valid_eq W s x hq' hv]
+  simp only [h1, ho1, h2, h3, bind_ok, segTail, htc]
+  exact h'
+
 #print axioms draw_iss_spec
 #print axioms mid_services
 #print axioms receive_segment_of
+#print axioms segment_of
 
 end TcpEngineRefines
