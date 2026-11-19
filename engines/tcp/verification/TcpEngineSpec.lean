@@ -1363,7 +1363,10 @@ def AckNeed.join : AckNeed → AckNeed → AckNeed
     responsibility for it; RCV.NXT plus RCV.WND does not move left. RFC 5681
     section 4.2 and RFC 9293 section 3.8.6.3: a segment that is out of order,
     above a gap or fills a gap is acknowledged at once, and so is every second
-    full-sized segment (2*RMSS octets, SHLD-19); other in-order text may wait. -/
+    full-sized segment (2*RMSS octets, SHLD-19); other in-order text may wait.
+    The full-sized segment count stops at 2: section 3.8.6.3 asks only
+    whether two have arrived since the last ACK, and the count is otherwise
+    unbounded while a batch holds its ACKs. -/
 def receiveText (t : Tcb) (p : Segment) : Tcb × AckNeed :=
   if !readable t.state || p.data.isEmpty then (t, .none) else
   if honoredWindow t = 0 then (t, .immediate) else
@@ -1376,7 +1379,8 @@ def receiveText (t : Tcb) (p : Segment) : Tcb × AckNeed :=
   let u := { t with
     held := rest, ready := t.ready ++ bytes, rcvNext := drained.2.1,
     rcvWindow := t.rcvWindow - bytes.length, unackedBytes := t.unackedBytes + bytes.length,
-    unackedSegments := t.unackedSegments + if t.localMss ≤ p.data.length then 1 else 0,
+    unackedSegments := t.unackedSegments +
+      if t.localMss ≤ p.data.length ∧ t.unackedSegments < 2 then 1 else 0,
     sackTrigger := if bytes.isEmpty then some start else none }
   let need := if start ≠ t.rcvNext ∨ ¬t.held.isEmpty ∨ ¬rest.isEmpty then AckNeed.immediate
     else if 2 * t.localMss ≤ u.unackedBytes ∨ 2 ≤ u.unackedSegments then .immediate else .delayable
@@ -4060,7 +4064,8 @@ private theorem rfcDrain_run : ∀ (count : Nat) (next : Int),
 private def rfcDelivered (t : Tcb) (count : Nat) : Tcb := { t with
   held := [], ready := t.ready ++ List.replicate count 0, rcvNext := t.rcvNext + count,
   rcvWindow := t.rcvWindow - count, unackedBytes := t.unackedBytes + count,
-  unackedSegments := t.unackedSegments + if t.localMss ≤ count then 1 else 0,
+  unackedSegments := t.unackedSegments +
+    if t.localMss ≤ count ∧ t.unackedSegments < 2 then 1 else 0,
   sackTrigger := none }
 
 /-- RFC 9293 section 3.10.7.4: an in-order run of zero bytes into an empty
