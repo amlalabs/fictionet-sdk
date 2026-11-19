@@ -245,9 +245,11 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           retained := rfl
           options := rfl
           sentCapacity := rfl
+          recvFits := by simp [shellB, tcbOf, tcbB, tcb]
+          sackFits := by simp [shellB, tcbOf, tcbB, tcb]
           clock := by simp [shellB, tcbOf, tcbB, tcb, TcpSpec.horizon] }
       outlets := ⟨⟨[], hip, rfl⟩, ⟨[], huser, rfl⟩⟩
-      frame := ⟨rfl, rfl, rfl, rfl, rfl, trivial, by decide⟩
+      frame := ⟨rfl, rfl, rfl, rfl, rfl, trivial, by decide, by decide⟩
       idle := ⟨rfl, rfl⟩
       owed := rfl
       stale := by

@@ -98,10 +98,13 @@ theorem advance_rel (W : World B S)
           retained := b.retained
           options := b.options
           sentCapacity := b.sentCapacity
+          recvFits := b.recvFits
+          sackFits := b.sackFits
           clock := hclock }
       outlets := ⟨rel.outlets.ip, rel.outlets.user⟩
       frame := ⟨rel.frame.pair, rel.frame.ipCapacity, rel.frame.userCapacity,
-        rel.frame.batchReserve, rel.frame.choice, rel.frame.serves, rel.frame.recv⟩
+        rel.frame.batchReserve, rel.frame.choice, rel.frame.serves,
+        rel.frame.recv, rel.frame.deferFits⟩
       idle := rel.idle
       owed := rel.owed
       stale := rel.stale
