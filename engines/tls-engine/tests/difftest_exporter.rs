@@ -10,7 +10,6 @@ use fictionet_engine_tls::transport::{Session, Transport};
 mod support;
 
 #[test]
-#[ignore = "difftest finding 1: Rust normal exporter derives without an installed master secret"]
 fn normal_exporter_requires_an_installed_master_secret() {
     // RFC 8446 section 7.5 requires exporter_master_secret; Appendix E.1.4 allows erasure.
     let mut progress = Progress::<&[u8]>::new(Side::Client);

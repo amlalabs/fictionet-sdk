@@ -12,7 +12,7 @@ fn parse<L: Layout<'static>>(bytes: &[u8]) -> Result<L::Value, L::Error> {
     let results = drive::run(L::parser(), &[bytes]).map_err(Into::into)?;
     let mut completed = results.into_iter().filter_map(|part| match part {
         Fed::Last(value) => Some(value),
-        _ => None,
+        Fed::More(_) => None,
     });
     let value = completed.next().expect("one complete structure");
     assert!(completed.next().is_none());
@@ -159,7 +159,7 @@ fn key_update_empty_early_end_and_ticket_bounds_follow_the_wire_grammar() {
     let ticket = [0, 9, 0x3a, 0x80, 0, 0, 0, 9, 0, 0, 1, 0x42, 0, 0];
     assert_eq!(
         parse::<NewSessionTicket13>(&ticket).unwrap().lifetime,
-        604800
+        604_800
     );
 }
 
