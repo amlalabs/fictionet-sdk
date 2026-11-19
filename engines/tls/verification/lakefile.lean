@@ -6,6 +6,7 @@ require protoTlsSpec from "../../../protocols/tls/verification/spec"
 require protoKeysSpec from "../../../protocols/keys/verification/spec"
 require protoX509Spec from "../../../protocols/x509/verification/spec"
 require asn1Spec from "../../../protocols/asn1/verification/spec"
+require cryptoSpec from "../../../core/verification/crypto-spec"
 
 package tlsSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -354,6 +355,15 @@ package tlsSpec where
 -- Decision 16: h3Service, a QUIC client walk that negotiates h3 (for the QUIC lane).
 @[default_target] lean_lib TlsQuicH3Hello
 @[default_target] lean_lib TlsQuicH3Example
+@[default_target] lean_lib TlsQuicH3Crypto
+@[default_target] lean_lib TlsQuicH3CryptoBase
+@[default_target] lean_lib TlsQuicH3CryptoSignature
+@[default_target] lean_lib TlsQuicH3CryptoValues
+@[default_target] lean_lib TlsQuicH3CryptoCredential
+@[default_target] lean_lib TlsQuicH3CryptoStates
+@[default_target] lean_lib TlsQuicH3CryptoKnown
+@[default_target] lean_lib TlsQuicH3CryptoChecks
+@[default_target] lean_lib TlsQuicH3CryptoFinished
 
 -- R6: quiet_client_position at a position of h3Service.
 @[default_target] lean_lib TlsQuietWalkWitness
@@ -362,7 +372,6 @@ package tlsSpec where
 @[default_target] lean_lib TlsExporterEnabled
 
 -- Decision 17: where the server twin of quiet_reachable fails as planned.
-@[default_target] lean_lib TlsQuietServer
 
 @[default_target] lean_lib TlsQuietServerWitness
 
@@ -386,3 +395,9 @@ package tlsSpec where
 
 -- Review 2307 item 13: two KeyUpdates cancel under keyedCrypto.
 @[default_target] lean_lib TlsKeyedTwoUpdates
+
+-- The client window in a QUIC mode with 0-RTT: early data refused, and the stuck case.
+@[default_target] lean_lib TlsQuietEarly
+
+-- The server Finished as an own message (server_messages_enabled, the part with no open decision).
+@[default_target] lean_lib TlsServerMessages

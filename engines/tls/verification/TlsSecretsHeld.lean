@@ -207,8 +207,8 @@ theorem Reachable.secretsHeld (supported : Supported w k cfg) {e : Endpoint}
 master secret is installed, so an exporter has a secret of `Hash.length`
 octets to expand (RFC 5869 section 2.3). -/
 theorem reachable_exporterMaster (supported : Supported w k cfg) {e : Endpoint}
-    (reach : Reachable w k cfg e) (client : e.connection.clientFinished = true)
-    (_running : e.connection.failed = false) : e.connection.exporterMaster ≠ [] := by
+    (reach : Reachable w k cfg e) (client : e.connection.clientFinished = true) :
+    e.connection.exporterMaster ≠ [] := by
   obtain ⟨_, _, connected, _⟩ := reach.windowShape
   have server : e.connection.serverFinished = true := by
     have notCert := reachable_not_clientCertificate reach

@@ -133,22 +133,41 @@ theorem shareStep :
     simp [heardIs, serverStart]
   exact Step.share serverHeard 29 heard.1 (Or.inr (Or.inr heard.2)) (by simp [serverConfig, config])
 
-theorem replyChecks :
-    Good (handshakeChecks retryCodec crypto serverConfig serverShared .server
-      (.serverHello serverReply)) ∧
-    SenderChecks retryCodec crypto serverConfig serverShared.nowMs serverShared .server
-      (.serverHello serverReply) := by
+/-- The ServerHello passes every check under the example server configuration
+with any one X.509 credential that signs with ed25519, and any ticket and
+output limits. -/
+theorem replyChecksWith {cred : Credential} {leaf : Bytes} {rest : List Bytes}
+    (chain : cred.chain = leaf :: rest) (signs : (0x0807 : UInt16) ∈ cred.schemes)
+    (x509 : cred.certificateType = 0) (tickets outputs : Nat) :
+    Good (handshakeChecks retryCodec crypto
+      { serverConfig with credentials := [cred], ticketLimit := tickets, outputLimit := outputs }
+      serverShared .server (.serverHello serverReply)) ∧
+    SenderChecks retryCodec crypto
+      { serverConfig with credentials := [cred], ticketLimit := tickets, outputLimit := outputs }
+      serverShared.nowMs serverShared .server (.serverHello serverReply) := by
   have b43 := serverReply_bodies.1
   have b51 : Tls.ExtBodyValid .sh 51 (0 :: 29 :: 0 :: 32 :: publicValue 29) := by
     simpa only [List.cons_append, List.nil_append] using serverReply_bodies.2
-  simp +decide [serverConfig, sharedIs, serverStart, SentServerHello, serverReply]
+  have usable : UsableCredential retryCodec crypto
+      { serverConfig with credentials := [cred], ticketLimit := tickets, outputLimit := outputs }
+      serverShared :=
+    single_usable rfl chain signs x509 (by simp [serverConfig, config])
+      (schemes := [0x0807]) (by simp +decide [sharedIs, serverStart]) (by decide)
+  simp +decide [serverConfig, sharedIs, serverStart, SentServerHello, serverReply] at usable ⊢
   refine ⟨⟨[⟨29, publicValue 29⟩], rfl, ⟨29, publicValue 29⟩, List.mem_singleton_self _, rfl⟩,
-    ⟨[29], rfl, List.mem_singleton_self _⟩, publicValid, fun ks h => ?_, b43, b51⟩
+    ⟨[29], rfl, List.mem_singleton_self _⟩, publicValid, fun ks h => ?_, usable, b43, b51⟩
   change some (ExtValue.shares [⟨29, publicValue 29⟩]) = some (.shares ks) at h
   cases h
   intro e he _
   rw [List.mem_singleton.mp he]
   exact publicValid
+
+theorem replyChecks :
+    Good (handshakeChecks retryCodec crypto serverConfig serverShared .server
+      (.serverHello serverReply)) ∧
+    SenderChecks retryCodec crypto serverConfig serverShared.nowMs serverShared .server
+      (.serverHello serverReply) :=
+  replyChecksWith (cred := certCredential) rfl (List.mem_singleton_self _) rfl 4 16
 
 theorem replyStep :
     Step retryCodec crypto serverConfig serverShared (helloInputs 2) serverAnswered

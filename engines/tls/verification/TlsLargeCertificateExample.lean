@@ -221,7 +221,9 @@ theorem largeReplyStep :
       (.serverHello serverReply)) ∧
       SenderChecks retryCodec crypto largeConfig largeShared.nowMs largeShared .server
         (.serverHello serverReply) := by
-    rw [same]; exact replyChecks
+    rw [same]
+    exact replyChecksWith (cred := largeCredential) (leaf := certLeaf)
+      (rest := List.replicate 819 certLeaf) rfl (List.mem_singleton_self _) rfl 0 6
   have chunk : SendChunks retryCodec crypto largeConfig largeShared
       (encode (.serverHello serverReply)) largeShared
       [.wire (recordBytes ⟨22, 0x0303, encode (.serverHello serverReply)⟩)] := by
