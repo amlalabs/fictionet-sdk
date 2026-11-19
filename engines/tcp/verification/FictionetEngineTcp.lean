@@ -124,6 +124,7 @@ public import FictionetEngineTcp.Groups.send_Sent_text_start
 public import FictionetEngineTcp.Groups.types_Payload_one
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.send_copy_into
+public import FictionetEngineTcp.Groups.send_Ranges_start_of
 public import FictionetEngineTcp.Groups.send_Ranges_slot
 public import FictionetEngineTcp.Groups.send_ring_index
 public import FictionetEngineTcp.Groups.send_Ranges_ranged
