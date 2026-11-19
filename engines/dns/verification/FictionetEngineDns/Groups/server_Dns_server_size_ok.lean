@@ -6,7 +6,7 @@ public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.server_ServedOn
 public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.message_Message
-public import FictionetEngineDns.Groups.message_Message_opt_ttl_loop
+public import FictionetEngineDns.Groups.message_Message_has_opt
 public import FictionetEngineDns.Groups.message_Message_last_question_type
 public import FictionetEngineDns.Groups.server_ServerAction
 @[expose] public section

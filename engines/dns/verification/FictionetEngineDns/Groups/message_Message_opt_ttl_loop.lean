@@ -59,15 +59,4 @@ def message.Message.opt_ttl
   let «end» ← «at» + i2
   message.Message.opt_ttl_loop self.records «at» «end»
 
-/-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::has_opt]:
-    Source: 'engines/dns/src/message.rs'
-    Visibility: public -/
-def message.Message.has_opt
-  {B : Type _} {R : Std.Usize} (OctetsInst : message.Octets B)
-  (self : message.Message B R) :
-  Result Bool
-  := do
-  let o ← message.Message.opt_ttl OctetsInst self
-  ok (core.option.Option.is_some o)
-
 end fictionet_engine_dns
