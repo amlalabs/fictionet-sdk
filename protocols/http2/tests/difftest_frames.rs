@@ -14,12 +14,12 @@
 //!   window increment), which is what the reader needs to pick the code
 //!   the RFC requires.
 //!
-//! Where h2spec checks the connection's answer (GOAWAY, RST_STREAM, a PING
+//! Where h2spec checks the connection's answer (GOAWAY, `RST_STREAM`, a PING
 //! acknowledgment), that part waits for the engine's frame input; the list
 //! of those cases is in the lane's findings file.
 
 use fictionet_codec::parse::Span;
-use fictionet_core::{Piece, Source, SM, Time};
+use fictionet_core::{Piece, SM, Source, Time};
 use fictionet_proto_http2::http2::{Error, Frame, Payload, Setting};
 
 /// The PING h2spec sends after a frame to see the connection still reads.
@@ -30,7 +30,9 @@ fn parse(bytes: &[u8]) -> (Option<Result<Frame, Error>>, usize) {
     let mut parser = Frame::parser();
     let mut input = Piece::new(bytes);
     parser.step(Time(0), &mut input);
-    let out = parser.next().map(|fed| fed.map(|fed| fed.found()));
+    let out = parser
+        .next()
+        .map(|fed| fed.map(fictionet_codec::Fed::found));
     (out, input.start())
 }
 
@@ -68,14 +70,9 @@ fn refused(frame: &[u8]) -> Error {
 
 /// A frame header and payload.
 fn frame(kind: u8, flags: u8, stream: u32, payload: &[u8]) -> Vec<u8> {
-    let length = payload.len() as u32;
-    let mut out = vec![
-        (length >> 16) as u8,
-        (length >> 8) as u8,
-        length as u8,
-        kind,
-        flags,
-    ];
+    let length = u32::try_from(payload.len()).expect("a payload below 2^24 octets");
+    let [_, high, middle, low] = length.to_be_bytes();
+    let mut out = vec![high, middle, low, kind, flags];
     out.extend_from_slice(&stream.to_be_bytes());
     out.extend_from_slice(payload);
     out
@@ -196,7 +193,7 @@ fn data_padding_up_to_the_payload_less_one() {
     let bytes = frame(0, 8, 1, &[4, 0, 0, 0, 0]);
     match accepted(&bytes).payload {
         Payload::Data { data, padding } => {
-            assert!(span(&bytes, data).is_empty());
+            assert_eq!(span(&bytes, data), b"");
             assert_eq!(span(&bytes, padding.expect("padding")).len(), 4);
         }
         other => panic!("not DATA: {other:?}"),
@@ -292,7 +289,11 @@ fn h2spec_generic_headers_plain_padded_and_prioritized() {
             assert_eq!(span(&bytes, fragment), &block);
             let priority = priority.expect("priority fields");
             assert_eq!(
-                (priority.node.exclusive, priority.node.stream, priority.weight),
+                (
+                    priority.node.exclusive,
+                    priority.node.stream,
+                    priority.weight
+                ),
                 (0, 3, 15)
             );
             assert_eq!(span(&bytes, padding.expect("padding")).len(), 2);
@@ -315,7 +316,7 @@ fn h2spec_6_2_headers_on_stream_zero() {
 #[test]
 fn h2spec_6_2_headers_pad_length_past_the_payload() {
     let block = [0x82, 0x86, 0x84];
-    let mut body = vec![block.len() as u8 + 2];
+    let mut body = vec![u8::try_from(block.len()).expect("short block") + 2];
     body.extend_from_slice(&block);
     assert_eq!(refused(&frame(1, 0x0d, 1, &body)), Error::Padding);
     // With PRIORITY, the five priority octets count against the payload.
@@ -362,7 +363,10 @@ fn h2spec_generic_priority_frames() {
 // of type PROTOCOL_ERROR."
 #[test]
 fn h2spec_6_3_priority_on_stream_zero() {
-    assert_eq!(refused(&frame(2, 0, 0, &[0x80, 0, 0, 1, 10])), Error::Stream);
+    assert_eq!(
+        refused(&frame(2, 0, 0, &[0x80, 0, 0, 1, 10])),
+        Error::Stream
+    );
 }
 
 // h2spec http2/6.3/2: length 4 ("A PRIORITY frame with a length other
@@ -430,8 +434,8 @@ fn h2spec_settings_known_and_unknown_identifiers() {
         settings(&frame(4, 0, 0, &body)),
         [(3, 100), (4, 65535), (0xff00, 1), (2, 0)]
     );
-    assert!(settings(&frame(4, 0, 0, &[])).is_empty());
-    assert!(settings(&frame(4, 1, 0, &[])).is_empty(), "an empty ACK");
+    assert_eq!(settings(&frame(4, 0, 0, &[])), []);
+    assert_eq!(settings(&frame(4, 1, 0, &[])), [], "an empty ACK");
 }
 
 // h2spec http2/6.5/1: "Receipt of a SETTINGS frame with the ACK flag set
@@ -439,13 +443,19 @@ fn h2spec_settings_known_and_unknown_identifiers() {
 // error ... FRAME_SIZE_ERROR."
 #[test]
 fn h2spec_6_5_ack_with_payload() {
-    assert_eq!(refused(&frame(4, 1, 0, &[0, 3, 0, 0, 0, 100])), Error::Length);
+    assert_eq!(
+        refused(&frame(4, 1, 0, &[0, 3, 0, 0, 0, 100])),
+        Error::Length
+    );
 }
 
 // h2spec http2/6.5/2: SETTINGS on stream 1 is a connection PROTOCOL_ERROR.
 #[test]
 fn h2spec_6_5_settings_on_a_stream() {
-    assert_eq!(refused(&frame(4, 0, 1, &[0, 3, 0, 0, 0, 100])), Error::Stream);
+    assert_eq!(
+        refused(&frame(4, 0, 1, &[0, 3, 0, 0, 0, 100])),
+        Error::Stream
+    );
 }
 
 // h2spec http2/6.5/3: length 3 ("A SETTINGS frame with a length other than
@@ -495,6 +505,34 @@ fn h2spec_6_5_2_setting_values() {
         body.extend_from_slice(&value.to_be_bytes());
         assert_eq!(settings(&frame(4, 0, 0, &body)), [(id, value)]);
     }
+}
+
+// h2spec http2/6.5.2/2 against 6.5.2/1 and 6.5.2/3: the two refusals need
+// different connection error codes. Section 6.5.2: INITIAL_WINDOW_SIZE
+// "Values above the maximum flow-control window size of 2^31-1 MUST be
+// treated as a connection error of type FLOW_CONTROL_ERROR", while an
+// ENABLE_PUSH other than 0 or 1 and a MAX_FRAME_SIZE out of range are
+// PROTOCOL_ERROR. All three come in a SETTINGS frame on stream 0, so the
+// frame header cannot tell them apart; the refusal has to.
+#[test]
+#[ignore = "difftest finding H2-1, see http2-findings.md"]
+fn h2spec_6_5_2_window_size_refusal_is_told_apart() {
+    let setting = |id: u16, value: u32| {
+        let mut body = id.to_be_bytes().to_vec();
+        body.extend_from_slice(&value.to_be_bytes());
+        refused(&frame(4, 0, 0, &body))
+    };
+    let window = setting(4, 0x8000_0000);
+    assert_ne!(
+        window,
+        setting(2, 2),
+        "INITIAL_WINDOW_SIZE against ENABLE_PUSH"
+    );
+    assert_ne!(
+        window,
+        setting(5, 16383),
+        "INITIAL_WINDOW_SIZE against MAX_FRAME_SIZE"
+    );
 }
 
 // A refused value after valid ones: the whole frame is refused (section
@@ -736,15 +774,16 @@ fn every_case_gives_the_same_answer_at_every_cut() {
             let mut parser = Frame::parser();
             let mut first = Piece::new(&bytes[..cut]);
             parser.step(Time(0), &mut first);
-            let early = parser.next().map(|fed| fed.map(|fed| fed.found()));
-            let answer = match early {
-                Some(answer) => Some(answer),
-                None => {
-                    let mut second = Piece::new(&bytes[cut..]);
-                    parser.step(Time(0), &mut second);
-                    parser.next().map(|fed| fed.map(|fed| fed.found()))
-                }
-            };
+            let early = parser
+                .next()
+                .map(|fed| fed.map(fictionet_codec::Fed::found));
+            let answer = early.or_else(|| {
+                let mut second = Piece::new(&bytes[cut..]);
+                parser.step(Time(0), &mut second);
+                parser
+                    .next()
+                    .map(|fed| fed.map(fictionet_codec::Fed::found))
+            });
             assert_eq!(format!("{answer:?}"), format!("{whole:?}"), "cut at {cut}");
         }
     }
