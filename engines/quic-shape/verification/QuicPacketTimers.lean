@@ -1,7 +1,11 @@
-import QuicPacketRetention
-import QuicPacketTransitions
-import QuicRttTimers
-import Timers
+module
+
+public import QuicPacketRetention
+public import QuicPacketTransitions
+public import QuicRttTimers
+public import Timers
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_quic_shape
@@ -297,11 +301,11 @@ attribute [local simp] castToU64Zero castToU64One castToUsizeZero castToUsizeOne
   simp [Array.update, List.getElem?_eq_getElem length]
   rfl
 
-private def noTimers : fictionet_core.timers.TimerTable 3#usize 3#usize :=
+def noTimers : fictionet_core.timers.TimerTable 3#usize 3#usize :=
   ⟨Array.repeat 3#usize 0#usize, Array.repeat 3#usize 3#usize,
     Array.repeat 3#usize 0#u64, 0#usize⟩
 
-private def beforeAck (s : PacketSpace) : PacketSpace :=
+def beforeAck (s : PacketSpace) : PacketSpace :=
   { s with
     next := 3#u64
     base := 0#u64
@@ -328,11 +332,11 @@ private def afterAck (s : PacketSpace) (number : U64) (row : Usize) : PacketSpac
     sent_outstanding := before.sent_outstanding.set row false
     sent_acknowledged := before.sent_acknowledged.set row true }
 
-private def stats : Summary := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
+def stats : Summary := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
 
-private def ackStats : Summary := { stats with acked := 1#u64, visited := 1#u64 }
+def ackStats : Summary := { stats with acked := 1#u64, visited := 1#u64 }
 
-private def configured {A : Type} (s : Connection A) (space : PacketSpace) : Connection A :=
+def configured {A : Type} (s : Connection A) (space : PacketSpace) : Connection A :=
   { s with
     application := space
     phase := .Confirmed
@@ -409,7 +413,7 @@ private theorem earlierLoss (s : PacketSpace) (streams : Streams) :
   rw [advance, PacketSpace.detect_lost_loop.eq_1]
   simp (config := { decide := true }) [afterAck, beforeAck, bind_ok, lift]
 
-private def ackThenDetect (s : PacketSpace) (streams : Streams) (number : U64) :
+def ackThenDetect (s : PacketSpace) (streams : Streams) (number : U64) :
     Result (PacketSpace × Streams × Summary) := do
   let (space, stats) ← do
     let (space, stats) ← (beforeAck s).acknowledge number stats

@@ -592,6 +592,7 @@ theorem read_ack_frame_after_validation (space : PacketSpace) (streams : Streams
       QuicShapeProofs.SameShape marked space ∧
       ackSummary.ranges.val = summary.ranges.val + 1 + fields.count.val ∧
       ackSummary.visited.val ≤ summary.visited.val + space.len.val ∧
+      ackSummary.lost = summary.lost ∧
       (QuicShapeProofs.AckConsistent space → QuicShapeProofs.Marks marked space (fun n =>
         (fields.largest.val - fields.first.val ≤ n ∧ n ≤ fields.largest.val) ∨
           RangesCover payload fields.afterFirst (fields.largest.val - fields.first.val) n
@@ -607,12 +608,12 @@ theorem read_ack_frame_after_validation (space : PacketSpace) (streams : Streams
     by simpa only [value] using ranges
   obtain ⟨parsedRanges, parsedEcn⟩ := preflight_valid payload fields.afterFirst rangeEnd frameEnd
     low fields.count ecn fields.first_inside rangeSyntax ecnTail
-  obtain ⟨⟨result, marked, ackSummary⟩, applied, shape, visited, _, _, _, _, _, exactEnd, counted, marks⟩ :=
+  obtain ⟨⟨result, marked, ackSummary⟩, applied, shape, visited, _, _, _, _, notLost, exactEnd, counted, marks⟩ :=
     TableProofs.ok_of_spec (QuicShapeProofs.read_ranges_refines space ring payload fields.afterFirst
       low fields.largest fields.count summary fields.first_inside (by omega)
       visitedFits ackedFits rangesFit)
   have appliedEnd := (exactEnd rangeEnd).mpr rangeSyntax
-  refine ⟨marked, ackSummary, shape, counted rangeEnd appliedEnd, ?_, ?_, ?_⟩
+  refine ⟨marked, ackSummary, shape, counted rangeEnd appliedEnd, ?_, notLost, ?_, ?_⟩
   · exact Nat.le_trans visited (Nat.add_le_add_left (QuicShapeProofs.below_le space _) _)
   · simpa only [value] using marks rangeEnd appliedEnd
   · change result = .Ok rangeEnd at appliedEnd
@@ -647,10 +648,12 @@ theorem read_ack_frame_to_loss (space : PacketSpace) (streams : Streams)
           space.largest_acked else fields.largest } ∧
       FinsSettled finStreams streams (fun stream => ∃ i, i < noted.len.val ∧ FinAt noted i stream) ∧
       finSummary.ranges.val = summary.ranges.val + 1 + fields.count.val ∧
+      finSummary.visited.val ≤ summary.visited.val + 2 * space.len.val ∧
+      finSummary.lost = summary.lost ∧
       space.read_ack_frame streams payload start ecn timing summary = (do
         let (space, streams, summary) ← noted.detect_lost finStreams timing.now_ms timing.loss_delay_ms finSummary
         ok (.Ok frameEnd, space, streams, summary)) := by
-  obtain ⟨marked, ackSummary, shape, counted, visited, exactMarks, prefixed⟩ :=
+  obtain ⟨marked, ackSummary, shape, counted, visited, notLost, exactMarks, prefixed⟩ :=
     read_ack_frame_after_validation space streams payload start ecn timing summary fields rangeEnd frameEnd
       firstFits sent ranges ecnTail ring visitedFits ackedFits rangesFit
   have marks := exactMarks consistent
@@ -684,12 +687,19 @@ theorem read_ack_frame_to_loss (space : PacketSpace) (streams : Streams)
     rw [shape.1]
     have size := ring.1
     omega
-  obtain ⟨⟨finStreams, finSummary⟩, finRun, settled, finFramed, _⟩ := TableProofs.ok_of_spec
+  obtain ⟨⟨finStreams, finSummary⟩, finRun, settled, finFramed, finVisits⟩ := TableProofs.ok_of_spec
     (acknowledge_fins_spec noted streams ackSummary notedRing notedRows notedEmpty finBudget)
   change finSummary = { ackSummary with visited := finSummary.visited } at finFramed
-  refine ⟨marked, noted, finStreams, finSummary, marks, notedState, settled, ?_, ?_⟩
+  refine ⟨marked, noted, finStreams, finSummary, marks, notedState, settled, ?_, ?_, ?_, ?_⟩
   · rw [finFramed]
     exact counted
+  · change finSummary.visited.val = ackSummary.visited.val +
+      (if noted.fin_packets = 0#usize then 0 else noted.len.val) at finVisits
+    have len : noted.len = space.len := by rw [notedState]; exact shape.1
+    rw [len] at finVisits
+    split at finVisits <;> omega
+  · rw [finFramed]
+    exact notLost
   · rw [prefixed, notedRun, bind_ok, finRun, bind_ok]
     rfl
 

@@ -1,5 +1,10 @@
-import QuicPacketRecovery
+module
+
+public import QuicPacketRecovery
 import Table
+import Mathlib.Tactic.IntervalCases
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_quic_shape
@@ -302,11 +307,11 @@ open QuicPacketRecovery (Event snapshot)
 
 set_option maxRecDepth 4096
 
-private def withFinCounter (s : PacketSpace) : PacketSpace := { s with fin_packets := 1#usize }
+def withFinCounter (s : PacketSpace) : PacketSpace := { s with fin_packets := 1#usize }
 
-private abbrev lost (s : PacketSpace) := QuicPacketRecovery.Witness.retained (withFinCounter s)
+abbrev lost (s : PacketSpace) := QuicPacketRecovery.Witness.retained (withFinCounter s)
 
-private abbrev acknowledged (s : PacketSpace) := QuicPacketRecovery.Witness.settled (withFinCounter s)
+abbrev acknowledged (s : PacketSpace) := QuicPacketRecovery.Witness.settled (withFinCounter s)
 
 private theorem lost_retained (s : PacketSpace) : (lost s).retire = ok (lost s) := by
   have nonempty : (0#usize : Usize) < (lost s).len := by
