@@ -1758,10 +1758,17 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → LinkCast → Mach
       (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (irregular : Irregular4 cfg s p) :
       Receive4 cfg s p b ((s.put (key4 p) none).drop .fragment p)
+  /-- The fragment joins its reassembly. It agrees with the end already known
+  (`ends`): RFC 791 3.2 and RFC 1122 3.3.2 leave an impossible end to the
+  implementation, and this host drops or abandons such a fragment
+  (`irregularDrop`, `irregularAbandon`) and never keeps it, so every kept
+  fragment ends at or before the datagram's end, as `Receive6.keep` has it.
+  `ecnConflict`, `finish` and `finishOversize` take the same premise. -/
   | keep (s p b g) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
       (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g) (fits : 20 + g.finish ≤ limit4 cfg)
       (room : Available cfg s (key4 p))
+      (ends : ∀ r, s.lookup (key4 p) = some r → EndFits r.fragments r.last g)
       (incomplete : ∀ n z, ¬ Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z) :
       Receive4 cfg s p b
         (s.put (key4 p) (some (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g))))
@@ -1770,6 +1777,7 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → LinkCast → Mach
   | ecnConflict (s p b g) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
       (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g)
+      (ends : ∀ r, s.lookup (key4 p) = some r → EndFits r.fragments r.last g)
       (conflict : ∀ code, ¬ ReassemblyEcn
         (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments code) :
       Receive4 cfg s p b ((s.put (key4 p) none).drop .conflict p)
@@ -1777,6 +1785,7 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → LinkCast → Mach
       (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g) (fits : 20 + g.finish ≤ limit4 cfg)
       (room : Available cfg s (key4 p))
+      (ends : ∀ r, s.lookup (key4 p) = some r → EndFits r.fragments r.last g)
       (done : Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z)
       (sized : z.header.length + n ≤ limit4 cfg)
       (reassembled : Reassembles (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments n out)
@@ -1789,6 +1798,7 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → LinkCast → Mach
       (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g) (fits : 20 + g.finish ≤ limit4 cfg)
       (room : Available cfg s (key4 p))
+      (ends : ∀ r, s.lookup (key4 p) = some r → EndFits r.fragments r.last g)
       (done : Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z)
       (oversize : limit4 cfg < z.header.length + n) :
       Receive4 cfg s p b ((s.put (key4 p) none).drop .size p)
@@ -6087,6 +6097,10 @@ theorem first_held : Transition RfcExamples.config RfcExamples.start
     · exact Or.inl rfl
     · decide +kernel
     · exact Or.inr (by decide +kernel)
+    · intro r found
+      have none_ : RfcExamples.start.lookup (key4 firstPacket) = none := by decide +kernel
+      rw [none_] at found
+      cases found
     · intro n z finished
       have last :
           (accumulate RfcExamples.start.now (RfcExamples.start.lookup (key4 firstPacket))
@@ -6144,6 +6158,20 @@ theorem last_delivered : Transition RfcExamples.config holding (.packet4 lastPac
     · exact Or.inl rfl
     · decide +kernel
     · exact Or.inl (by decide +kernel)
+    · intro r found
+      obtain ⟨e0, mem0, -, rfl⟩ := lookup_mem found
+      have slots : holding.slots = [(key4 firstPacket, firstHeld)] := rfl
+      rw [slots, List.mem_singleton] at mem0
+      subst mem0
+      show EndFits firstHeld.fragments firstHeld.last (piece4 lastPacket)
+      refine ⟨fun n last => ?_, fun _ old mem => ?_⟩
+      · have open_ : firstHeld.last = none := by decide +kernel
+        rw [open_] at last
+        cases last
+      · have single : firstHeld.fragments = [piece4 firstPacket] := rfl
+        rw [single, List.mem_singleton] at mem
+        subst mem
+        decide +kernel
     · rw [accumulated]; exact combined_finished
     · decide +kernel
     · rw [accumulated]; exact combined_bytes
