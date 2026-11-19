@@ -94,7 +94,7 @@ theorem clientFinishedStep :
   have decoded : ticketCodec.decode (encode (.finished finishedBytes)) =
       .message (.finished finishedBytes) [] := by decide +kernel
   apply Step.receive _ _ _ clientFinishedRecord _ failed closed
-    (by simp [ReadsRecords, pskTicketedIs.2.2.2.2.2.2.2.2.1, pskTicketed_outgoing])
+    (by simp [ReadsRecords, OwesFlight, pskTicketedIs.2.2.2.2.2.2.2.2.1, pskTicketed_outgoing])
     (by decide +kernel)
   apply ReceiveRecord.encrypted (info := info) (clear := inner 22 (encode (.finished finishedBytes)) 0)
     (content := encode (.finished finishedBytes)) (kind := 22)

@@ -642,7 +642,7 @@ theorem RoomAll.abort_cases {c : State} (supported : Supported w k cfg) (h : Roo
   | alert sealed _ wire _ nothing record => exact Or.inl ⟨nothing, sealed, wire, record, rfl⟩
   | held _ _ heldWire => exact Or.inr ⟨heldWire, rfl⟩
   | closed _ closed => rw [open_] at closed; cases closed
-  | exhausted _ protected_ spent =>
+  | exhausted _ _ protected_ spent =>
     rcases h.alert_room supported running open_ with plain | ⟨info, found, room⟩
     · exact absurd plain protected_
     · exfalso
