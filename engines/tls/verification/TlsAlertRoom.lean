@@ -580,20 +580,32 @@ theorem reachable_roomAll {e : Endpoint} (supported : Supported w k cfg)
 
 /-! ## The top theorems -/
 
-/-- RFC 8446 sections 5.5, 6.1 and 6.2: on a reachable endpoint whose write
-side is open and which has not failed, the alert key has a record left. -/
-theorem reachable_alert_room {e : Endpoint} (supported : Supported w k cfg)
-    (reach : Reachable w k cfg e) (running : e.connection.failed = false)
-    (open_ : e.connection.writeClosed = false) : AlertRoom k cfg e.connection 1 := by
-  obtain ⟨⟨s1, s2, room⟩, shape, _⟩ := reachable_roomAll supported reach
+/-- The alert key's suite is a configured one when the key is protected, on
+any state with the room invariant. -/
+theorem RoomAll.alert_suite {c : State} (h : RoomAll k cfg c)
+    (protected_ : (recordTraffic cfg c 21).epoch ≠ .plaintext) :
+    trafficSuite c (recordTraffic cfg c 21) ∈ cfg.suites := by
+  obtain ⟨⟨s1, s2, _⟩, shape, _⟩ := h
+  rcases bumpWrite_shape cfg c 21 with ⟨t, ht, rt, _⟩ | ⟨rt, _⟩
+  · rw [rt]; simp only [trafficSuite, shape.1 t ht, ↓reduceIte]; exact (s2 t ht).2
+  · rw [rt] at protected_ ⊢
+    simp only [trafficSuite, shape.2.1, ↓reduceIte]
+    exact s1 (shape.2.2.2.2.2.2 protected_)
+
+/-- RFC 8446 sections 5.5, 6.1 and 6.2: on any state with the room invariant
+whose write side is open and which has not failed, the alert key has a
+record left. -/
+theorem RoomAll.alert_room {c : State} (supported : Supported w k cfg) (h : RoomAll k cfg c)
+    (running : c.failed = false) (open_ : c.writeClosed = false) : AlertRoom k cfg c 1 := by
+  obtain ⟨⟨s1, s2, room⟩, shape, _⟩ := h
   obtain ⟨wr, er⟩ := room open_ running
-  by_cases plain : (recordTraffic cfg e.connection 21).epoch = .plaintext
+  by_cases plain : (recordTraffic cfg c 21).epoch = .plaintext
   · exact Or.inl plain
   right
-  rcases bumpWrite_shape cfg e.connection 21 with ⟨t, ht, rt, _⟩ | ⟨rt, _⟩
+  rcases bumpWrite_shape cfg c 21 with ⟨t, ht, rt, _⟩ | ⟨rt, _⟩
   · obtain ⟨_, member⟩ := s2 t ht
     obtain ⟨info, found, _⟩ := supported.2.2.2.2.2.2.2.2.2.2.1 _ member
-    have suite : trafficSuite e.connection t = e.connection.earlySuite := by
+    have suite : trafficSuite c t = c.earlySuite := by
       simp [trafficSuite, shape.1 t ht]
     refine ⟨info, by rw [rt, suite]; exact found, ?_⟩
     have := er t ht info found
@@ -602,11 +614,43 @@ theorem reachable_alert_room {e : Endpoint} (supported : Supported w k cfg)
   · rw [rt] at plain ⊢
     have member := s1 (shape.2.2.2.2.2.2 plain)
     obtain ⟨info, found, _⟩ := supported.2.2.2.2.2.2.2.2.2.2.1 _ member
-    have suite : trafficSuite e.connection e.connection.write = e.connection.suite := by
+    have suite : trafficSuite c c.write = c.suite := by
       simp [trafficSuite, shape.2.1]
     refine ⟨info, by rw [suite]; exact found, ?_⟩
     have := wr plain info found
     omega
+
+/-- RFC 8446 sections 5.5, 6.1 and 6.2: on a reachable endpoint whose write
+side is open and which has not failed, the alert key has a record left. -/
+theorem reachable_alert_room {e : Endpoint} (supported : Supported w k cfg)
+    (reach : Reachable w k cfg e) (running : e.connection.failed = false)
+    (open_ : e.connection.writeClosed = false) : AlertRoom k cfg e.connection 1 :=
+  (reachable_roomAll supported reach).alert_room supported running open_
+
+/-- Sections 5.3, 5.5 and 6.2: on a state with the room invariant whose
+write side is open and which has not failed, a fatal alert is sealed under
+the alert key when no sealed record is held, and is not sent when one is
+(decision 5). `Abort.exhausted` is never taken. -/
+theorem RoomAll.abort_cases {c : State} (supported : Supported w k cfg) (h : RoomAll k cfg c)
+    (running : c.failed = false) (open_ : c.writeClosed = false) {a : UInt8} {d : State}
+    {effects : List Effect} (abort : Abort w k cfg c a d effects) :
+    (c.outgoing.any Effect.isWire = false ∧ ∃ sealed wire,
+      SendRecord w k cfg { c with outgoing := [] } 21 (Tls.alertG.enc ⟨2, a⟩) sealed wire ∧
+      effects = [.wire wire, .log a, .failed a, .closeWrite]) ∨
+    (c.outgoing.any Effect.isWire = true ∧ effects = [.log a, .failed a, .closeWrite]) := by
+  cases abort with
+  | alert sealed _ wire _ nothing record => exact Or.inl ⟨nothing, sealed, wire, record, rfl⟩
+  | held _ _ heldWire => exact Or.inr ⟨heldWire, rfl⟩
+  | closed _ closed => rw [open_] at closed; cases closed
+  | exhausted _ protected_ spent =>
+    rcases h.alert_room supported running open_ with plain | ⟨info, found, room⟩
+    · exact absurd plain protected_
+    · exfalso
+      rcases spent with big | over
+      · have := (supported.limits (h.alert_suite protected_) found).2
+        omega
+      · have := over info found
+        omega
 
 /-- Section 6.1: a cancel sends user_canceled exactly when the alert key has
 two records left, and then keeps the write side open; otherwise it sends
@@ -649,39 +693,18 @@ theorem reachable_abort_alert {e : Endpoint} (supported : Supported w k cfg)
       ∃ wire, effects = [.wire wire, .log a, .failed a, .closeWrite]) ∨
     (e.connection.outgoing.any Effect.isWire = true ∧
       effects = [.log a, .failed a, .closeWrite]) := by
-  cases abort with
-  | alert _ _ wire _ nothing _ => exact Or.inl ⟨nothing, wire, rfl⟩
-  | held _ _ heldWire => exact Or.inr ⟨heldWire, rfl⟩
-  | closed _ closed => rw [open_] at closed; cases closed
-  | exhausted _ protected_ spent =>
-    rcases reachable_alert_room supported reach running open_ with plain | ⟨info, found, room⟩
-    · exact absurd plain protected_
-    · exfalso
-      rcases spent with big | over
-      · have member : trafficSuite e.connection (recordTraffic cfg e.connection 21) ∈ cfg.suites := by
-          obtain ⟨⟨s1, s2, _⟩, shape, _⟩ := reachable_roomAll supported reach
-          rcases bumpWrite_shape cfg e.connection 21 with ⟨t, ht, rt, _⟩ | ⟨rt, _⟩
-          · rw [rt]; simp only [trafficSuite, shape.1 t ht, ↓reduceIte]; exact (s2 t ht).2
-          · rw [rt] at protected_ ⊢
-            simp only [trafficSuite, shape.2.1, ↓reduceIte]
-            exact s1 (shape.2.2.2.2.2.2 protected_)
-        have := (supported.limits member found).2
-        omega
-      · have := over info found
-        omega
+  rcases (reachable_roomAll supported reach).abort_cases supported running open_ abort with
+    ⟨nothing, _, wire, _, shape⟩ | held
+  · exact Or.inl ⟨nothing, wire, shape⟩
+  · exact Or.inr held
 
 /-! ## Closing and canceling are always possible -/
 
 /-- The alert key's suite is a configured one when the key is protected. -/
 theorem reachable_alert_suite {e : Endpoint} (supported : Supported w k cfg)
     (reach : Reachable w k cfg e) (protected_ : (recordTraffic cfg e.connection 21).epoch ≠ .plaintext) :
-    trafficSuite e.connection (recordTraffic cfg e.connection 21) ∈ cfg.suites := by
-  obtain ⟨⟨s1, s2, _⟩, shape, _⟩ := reachable_roomAll supported reach
-  rcases bumpWrite_shape cfg e.connection 21 with ⟨t, ht, rt, _⟩ | ⟨rt, _⟩
-  · rw [rt]; simp only [trafficSuite, shape.1 t ht, ↓reduceIte]; exact (s2 t ht).2
-  · rw [rt] at protected_ ⊢
-    simp only [trafficSuite, shape.2.1, ↓reduceIte]
-    exact s1 (shape.2.2.2.2.2.2 protected_)
+    trafficSuite e.connection (recordTraffic cfg e.connection 21) ∈ cfg.suites :=
+  (reachable_roomAll supported reach).alert_suite protected_
 
 /-- Sections 5.2 and 6: a warning alert has a record on a reachable endpoint
 that has not failed and whose write side is open, sealed with zero padding

@@ -283,6 +283,11 @@ package tlsSpec where
 
 @[default_target] lean_lib TlsSkipAfterReplyExample
 
+-- Decision 5, as amended by 12: a fatal alert never crosses a gap.
+@[default_target] lean_lib TlsAbortOrder
+
+@[default_target] lean_lib TlsAbortOrderExample
+
 -- Fable's client-window message invariant and `client_messages_enabled`.
 @[default_target] lean_lib TlsClientMessages
 
