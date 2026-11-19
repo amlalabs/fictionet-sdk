@@ -90,6 +90,7 @@ public import FictionetEngineIp.Groups.types_Rows_push
 public import FictionetEngineIp.Groups.types_Rows_get
 public import FictionetEngineIp.Groups.types_Held_is_empty
 public import FictionetEngineIp.Groups.send6_send_payload_length6
+public import FictionetEngineIp.Groups.send6_chain_has_fragment_loop
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.send_Ip_direct
 public import FictionetEngineIp.Groups.types_Rows_impl_len
@@ -137,16 +138,17 @@ public import FictionetEngineIp.Groups.engine_Ip_marks_loop
 public import FictionetEngineIp.Groups.engine_Ip_failed_at_is
 public import FictionetEngineIp.Groups.send_Ip_redirect_freeing_loop
 public import FictionetEngineIp.Groups.send6_Plan6
+public import FictionetEngineIp.Groups.send6_FRAGMENT_HEADERS
+public import FictionetEngineIp.Groups.send6_Plan6_end
+public import FictionetEngineIp.Groups.send6_Plan6_start
 public import FictionetEngineIp.Groups.send6_fragment_frame6_loop
 public import FictionetEngineIp.Groups.send6_Ip_oldest_charges_loop
 public import FictionetEngineIp.Groups.send6_Ip_history_removed
 public import FictionetEngineIp.Groups.send6_QUOTE_ROOM6
-public import FictionetEngineIp.Groups.send6_FRAGMENT_HEADERS
 public import FictionetEngineIp.Groups.send6_Ip_first_needs6
 public import FictionetEngineIp.Groups.send6_Ip_id_taken6_loop
 public import FictionetEngineIp.Groups.send_ID_DRAWS
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
-public import FictionetEngineIp.Groups.send6_Ip_fragmentable6
 public import FictionetEngineIp.Groups.send_fragment_charge
 public import FictionetEngineIp.Groups.send_Dropped
 public import FictionetEngineIp.Groups.send_Ip_oldest_sent_charges_loop
