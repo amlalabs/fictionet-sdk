@@ -8,6 +8,9 @@ namespace TcpHostProofs
 
 variable {P B W : Type} {N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
 
+variable {E : Env B W} {issSource : TcpSpec.IssSource}
+
+
 /-- Host routing and service obligations. Concrete connection steps remain separate. -/
 structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice U8))
     (asMut : core.convert.AsMut B (Slice U8)) (clone : core.clone.Clone B) (world : host.World W B)
@@ -33,7 +36,7 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
           (fun l => decide (l.half_open.val < l.backlog.val)))) ∧
       ∀ r, found = some r → ∃ key l,
         listenerKey s r = some key ∧ listenerValue s r = some l
-  receive : ∀ {S : Type} (env : TcpEngineRefines.World B S), Rel env.view s h →
+  receive : ∀ {S : Type} (env : TcpEngineRefines.World B S), Rel ip E issSource env.view s h →
     ∀ now i, ip.is_local s.ip i.destination = ok true →
     TcpSpec.validEnvelope (incomingOf env.view (normalized i)).arrival = true →
     ∃ (m : Map) (cache : Option (host.SocketPair × Usize)) (listener : Option Usize),
@@ -58,7 +61,7 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
     host.TcpHost.receive ip asRef asMut clone world s now i =
       if h.protocol.quietUntil.any (fun deadline => decide (now.val < deadline)) then ok s
       else host.TcpHost.drop ip asRef asMut clone world s .NotLocal
-  invalid : ∀ {S : Type} (env : TcpEngineRefines.World B S), Rel env.view s h →
+  invalid : ∀ {S : Type} (env : TcpEngineRefines.World B S), Rel ip E issSource env.view s h →
     ∀ now i, ip.is_local s.ip i.destination = ok true →
     TcpSpec.validEnvelope (incomingOf env.view (normalized i)).arrival = false →
     host.TcpHost.receive ip asRef asMut clone world s now i =
@@ -146,19 +149,19 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
     ip.source s.ip remote tos = ok result →
     host.TcpHost.command ip asRef asMut clone world s now (.SourceAddress remote tos) =
       ok { s with answer := some (.Source remote tos result) } ∧
-    Rel view { s with answer := some (.Source remote tos result) }
+    Rel ip E issSource view { s with answer := some (.Source remote tos result) }
       { h with answer := some (.source (addressOf remote) tos.val (result.map addressOf)) }
   maxSizes : ∀ now localAddress remote tos receive send,
     ip.max_sizes s.ip localAddress remote tos = ok (receive, send) →
     host.TcpHost.command ip asRef asMut clone world s now (.MaxSizes localAddress remote tos) =
       ok { s with answer := some (.MaxSizes localAddress remote tos receive send) } ∧
-    Rel view { s with answer := some (.MaxSizes localAddress remote tos receive send) }
+    Rel ip E issSource view { s with answer := some (.MaxSizes localAddress remote tos receive send) }
       { h with answer := some (.maxSizes (addressOf localAddress) (addressOf remote)
         tos.val receive.val send.val) }
   advise : ∀ now a,
     host.TcpHost.command ip asRef asMut clone world s now (.Advise a) =
       ok { s with pending := some a, answer := some (.Advised a) } ∧
-    Rel view { s with pending := some a, answer := some (.Advised a) }
+    Rel ip E issSource view { s with pending := some a, answer := some (.Advised a) }
       { h with pending := some (adviceOf a), answer := some (.advised (adviceOf a)) }
   iss : ∀ services now,
     ∃ iss, host.Keyed.Insts.Fictionet_engine_tcpTypesServices.iss world services now =
@@ -185,8 +188,8 @@ theorem host_obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Sl
     (asMut : core.convert.AsMut B (Slice U8)) (clone : core.clone.Clone B) (world : host.World W B)
     (view : B → Slice U8)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (h : HostView) (rel : Rel view s h) :
-    Obligations ip asRef asMut clone world view s h where
+    (h : HostView) (rel : Rel ip E issSource view s h) :
+    Obligations (E := E) (issSource := issSource) ip asRef asMut clone world view s h where
   locate := locate_spec ip asRef asMut clone world s h.protocol
   find := find_spec ip asRef asMut clone world s h.protocol
   listener := listener_for_inventory_spec ip asRef asMut clone world s h rel.listeners view

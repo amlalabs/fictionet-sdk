@@ -23,7 +23,7 @@ callees' contracts as hypotheses:
   reuse (`choice` sets no `reopenTimeWait`).
 
 The leaves proved here: `draw_iss_spec` (the ISS the engine draws is
-`drawnIss`) and `mid_services` (the services value a draw leaves keeps
+`drawnIss`) and `segment_mid_services` (the services value a draw leaves keeps
 the relation).
 -/
 
@@ -37,7 +37,7 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 /-! ## Leaves -/
 
 /-- The services value after a draw keeps the relation. -/
-theorem mid_services {W : World B S}
+theorem segment_mid_services {W : World B S}
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (st : S) (h : W.Serves st) :
@@ -209,7 +209,7 @@ theorem receive_segment_of (W : World B S)
     · have sy : (segment W.view p).syn = true := by rw [segment_syn]; exact hy
       simp only [hy, sy, ↓reduceIte, TcpSpec.quiet] at room ⊢
       obtain ⟨iss, st', hd, hv, lo, hi, hst'⟩ := draw_iss_spec W s mid.body.tcb mid.frame.serves
-      have mid1 := mid_services mid st' hst'
+      have mid1 := segment_mid_services mid st' hst'
       rw [← hv] at room ⊢
       obtain ⟨s2, s3, h2, h3, m3⟩ := listenSyn _ a n t fx p iss mid1 ins (by omega) lst clip sy
         lo hi room
@@ -812,7 +812,7 @@ theorem handshake_mid (W : World B S)
 #print axioms handshake_mid
 #print axioms below_core_all
 #print axioms draw_iss_spec
-#print axioms mid_services
+#print axioms segment_mid_services
 #print axioms receive_segment_of
 #print axioms segment_of
 
