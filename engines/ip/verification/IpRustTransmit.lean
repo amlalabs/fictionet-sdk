@@ -189,9 +189,39 @@ theorem sent_prefix_spec {Draft : Type} {draft : Draft → List U8} (inst : buff
       simp only [held, tv, slv]
       simp [List.take_take]
 
+theorem sent_le_storage (m : IpSpec.Machine) :
+    IpSpec.storageList (fun p => p.bytes.length) m.sent ≤ m.storage := by
+  unfold IpSpec.Machine.storage
+  omega
+
+/-- The charge `transmit` frees when the history is full: the spec's
+storage of the oldest row, none when the history is empty. -/
+theorem oldest_sent_charge_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) :
+    ∃ xs, DequeProofs.Holds s.sent xs ∧
+      m.sent = xs.map (sentRow bytes (2 * (conf s.config Q S F H).mdl)) ∧
+      ∃ c, send.Ip.oldest_sent_charge inst s = ok c ∧
+        c.val = (match xs with | [] => 0 | p :: _ => 1 + (sentBytes bytes p).length) := by
+  obtain ⟨xs, h, hm, -, hin, -⟩ := rel.sent
+  refine ⟨xs, h, hm, ?_⟩
+  unfold send.Ip.oldest_sent_charge
+  rw [DequeProofs.get_spec _ _ h, bind_ok]
+  cases xs with
+  | nil => exact ⟨0#u64, rfl, rfl⟩
+  | cons p rest =>
+    have bound : 1 + (sentBytes bytes p).length ≤ s.storage.val := by
+      have := sent_le_storage m
+      rw [hm, rel.storage] at this
+      simp only [List.map_cons, IpSpec.storageList, Admission.charge, sentRow, List.sum_cons] at this
+      omega
+    obtain ⟨c, hc, hcv⟩ := sent_storage_spec bytes inst.coreconvertAsRefSelfSliceU8Inst p
+      (hin p (by simp)) (by scalar_tac)
+    exact ⟨c, by simpa using hc, hcv⟩
+
 end History
 
 end IpRust
 
 #print axioms IpRust.kept_charge_spec
 #print axioms IpRust.sent_prefix_spec
+#print axioms IpRust.oldest_sent_charge_spec
