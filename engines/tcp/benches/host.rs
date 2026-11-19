@@ -295,9 +295,11 @@ impl<const M: usize, const H: usize> Pair<M, H> {
             to_server: VecDeque::with_capacity(64),
             to_client: VecDeque::with_capacity(64),
         };
-        let first = this.pairs[0];
-        let delivered = this.settle(first);
-        assert_eq!(delivered, 0);
+        // Every application reads its connection's handshake notices.
+        let pairs = this.pairs.clone();
+        for p in pairs {
+            assert_eq!(this.settle(p), 0);
+        }
         this
     }
 
@@ -430,6 +432,28 @@ impl Smol {
                 tcp::State::Established
             );
         }
+        // Pair each client with the server socket that took its connection,
+        // once, so a write is read from exactly that socket.
+        let mut paired = Vec::with_capacity(n);
+        for c in &this.clients {
+            let local = this
+                .sockets
+                .get::<tcp::Socket<'_>>(*c)
+                .local_endpoint()
+                .expect("bound");
+            let server = *this
+                .servers
+                .iter()
+                .find(|s| {
+                    this.sockets
+                        .get::<tcp::Socket<'_>>(**s)
+                        .remote_endpoint()
+                        .is_some_and(|r| r.port == local.port)
+                })
+                .expect("a server for each client");
+            paired.push(server);
+        }
+        this.servers = paired;
         this
     }
 
@@ -453,15 +477,14 @@ impl Smol {
         assert_eq!(sent, 64);
         while self.poll() {}
         let mut delivered = 0;
-        for h in &self.servers {
-            let s = self.sockets.get_mut::<tcp::Socket<'_>>(*h);
-            let mut buf = [0u8; 128];
-            while let Ok(n) = s.recv_slice(&mut buf) {
-                if n == 0 {
-                    break;
-                }
-                delivered += n;
+        let s = self.sockets.get_mut::<tcp::Socket<'_>>(self.servers[i]);
+        let mut buf = [0u8; 128];
+        while let Ok(n) = s.recv_slice(&mut buf) {
+            if n == 0 {
+                break;
             }
+            assert!(buf[..n].iter().all(|&b| b == 7));
+            delivered += n;
         }
         while self.poll() {}
         delivered
