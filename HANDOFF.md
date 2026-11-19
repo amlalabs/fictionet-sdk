@@ -633,7 +633,14 @@ asked in the three refusal branches): FIXED by strengthening in 42371b4485 (see 
 - `#print axioms` of every theorem added this round: propext, Classical.choice, Quot.sound.
 - Gate: run 1 (at b9d6449a3c) failed in infrastructure ("Lake did not complete its protocol",
   empty startup.log) while I was running lake builds of the same package beside it; run 2 at
-  e1a6d70b52 with nothing else building: see the result line below.
+  e1a6d70b52 with nothing else building failed the same way (record
+  engine-ssh-target/verify-runs/1795073440617893675.json names this worktree; the Lake
+  workspace lake-workspaces/e05d9acda1ebe5dc has a one-byte startup.log). So this is not
+  interference from my builds. It fails before any Lean file is elaborated. The direct
+  `lake build --wfail` of the same package passes (above). The round 24 gate passed from a
+  different workspace (f24796f0f02c7a4c). Next round, first step: find why Lake stops in that
+  workspace (compare it with f24796f0f02c7a4c; the generated lakefile is dated 13:50), and
+  ask the coordinator before deleting anything under engine-ssh-target/lake-workspaces.
 
 ## Checks (round 25)
 - No Rust change this round and main did not move, so the round 24 Rust checks stand
@@ -716,8 +723,7 @@ asked in the three refusal branches): FIXED by strengthening in 42371b4485 (see 
 8. After the top theorem: the workspace lints (CONTRIBUTING.md exemption ends), main's
    Queue/Deque/Table for the engine's rings and slab (CROSS-H2), SSH-H3's one-pass count with
    its benchmark, and folding `answerOpen_refines` onto `open_to_channel`.
-9. Gate: see "Checks (round 26)". If run 2 failed again in Lake startup, rerun with no other
-   lake process on this worktree before anything else.
+9. Gate (first thing next round): both round 26 runs failed in Lake startup; see "Checks (round 26)".
 
 ## Decisions and spec gaps
 - Spec limits for a channel's requestsOut and forwards: none, trusted growth (brief: leave).
