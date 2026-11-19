@@ -56,7 +56,10 @@ theorem Inner.iss {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     t.IssBelow := i.carried.2.2.2.2.1
 
 theorem Inner.sack {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
-    t.SackSafe := i.carried.2.2.2.2.2
+    t.SackSafe := i.carried.2.2.2.2.2.1
+
+theorem Inner.deferredMore {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
+    t.DeferredMore := i.carried.2.2.2.2.2.2
 
 /-- The fields `Inner` reads that no sub-function of an event changes: the
 clock (only `advance` moves it) and the timer slack (`Allowed`). -/
