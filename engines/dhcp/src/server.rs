@@ -1,0 +1,522 @@
+//! The DHCP server (RFC 2131 sections 3, 4.2 and 4.3, RFC 2132, RFC 6842
+//! section 3), written from `ServerTransition` in
+//! `engines/dhcp/verification/DhcpEngineSpec.lean`. No I/O: the caller
+//! restores the committed database, hands in elapsed time and storage
+//! completions, and drains outputs one at a time.
+//!
+//! This first part holds the state, the restart, and the inputs that do
+//! not read a message: elapsed time (`ServerTransition.tick`), storage
+//! completion (`stored`) and the drain (`drainEmpty`, `drain`,
+//! `drainStore`). Received messages and probe results come next.
+//!
+//! The output queue holds at most `OUT` items. A durable write is
+//! reported as [`ServerOutput::Persist`]; the reply it guards waits in
+//! `after_stored` until the caller reports the write complete (RFC 2131
+//! section 3.1: the ACK follows the commit).
+
+use alloc::boxed::Box;
+use alloc::vec::Vec;
+
+use fictionet_core::Queue;
+
+use crate::{Codes, Duration, HostContext, LIMIT, Parameter, Received, reached};
+
+/// RFC 2131 section 4.2 and RFC 2132 section 9.14: a client's identity,
+/// opaque octets (`ClientKey`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClientKey {
+    /// Option 61.
+    ClientId(Vec<u8>),
+    /// 'htype' and 'chaddr' when there is no option 61.
+    Hw(u8, Vec<u8>),
+}
+
+/// Whether a binding is a live lease (`Binding.active`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Activity {
+    Active,
+    /// Expired or released: kept for address and parameter preference
+    /// (RFC 2131 sections 3.1, 4.3.1 and 4.3.4).
+    Inactive,
+}
+
+/// RFC 2131 sections 3.1, 3.3 and 4.3.1: a committed binding
+/// (`Binding`). Times are absolute milliseconds on the persistent clock.
+#[derive(Debug)]
+pub struct Binding {
+    pub key: ClientKey,
+    pub address: u32,
+    pub pool: usize,
+    pub committed_at: u64,
+    pub expires: Option<u64>,
+    pub renewal_time: Option<Duration>,
+    pub rebinding_time: Option<Duration>,
+    pub activity: Activity,
+    pub parameters: Vec<Parameter>,
+}
+
+/// The message type of a server reply (RFC 2131 Table 3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReplyType {
+    Offer,
+    Ack,
+    Nak,
+}
+
+/// A reply the server sends (the engine `Message` of a DHCPOFFER, DHCPACK
+/// or DHCPNAK, RFC 2131 Table 3). Fields a reply never carries (a
+/// requested address, a request list, a maximum size, a vendor class)
+/// are left out.
+#[derive(Debug)]
+pub struct Reply {
+    pub kind: ReplyType,
+    pub htype: u8,
+    pub hw_addr: Vec<u8>,
+    pub xid: u32,
+    pub broadcast: bool,
+    pub ciaddr: u32,
+    pub yiaddr: u32,
+    pub siaddr: u32,
+    pub giaddr: u32,
+    pub server_id: u32,
+    pub lease_time: Option<Duration>,
+    pub renewal_time: Option<Duration>,
+    pub rebinding_time: Option<Duration>,
+    pub client_id: Option<Vec<u8>>,
+    pub parameters: Vec<Parameter>,
+    pub server_name: Vec<u8>,
+    pub boot_file: Vec<u8>,
+    pub diagnostic: Option<Vec<u8>>,
+}
+
+/// RFC 2131 section 4.1: where a reply goes (`Dest`).
+#[derive(Debug)]
+pub struct Dest {
+    pub src_ip: u32,
+    pub dst_ip: u32,
+    pub dst_port: u16,
+    pub link_broadcast: bool,
+    /// The client's hardware address, for delivery to a host without an
+    /// address (RFC 2131 section 4.1).
+    pub link_dst: Option<Vec<u8>>,
+}
+
+/// A reply and its destination (`Send`).
+#[derive(Debug)]
+pub struct ServerSend {
+    pub reply: Reply,
+    pub dest: Dest,
+}
+
+/// Whether a held offer keeps its address from other clients
+/// (`Offer.reserves`, RFC 2131 section 4.3.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    Reserves,
+    Shares,
+}
+
+/// RFC 2131 section 4.3.1: a provisional offer (`Offer`).
+#[derive(Debug)]
+pub struct HeldOffer {
+    pub key: ClientKey,
+    pub address: u32,
+    pub pool: usize,
+    pub held_until: u64,
+    pub message: Reply,
+    pub hold: Hold,
+}
+
+/// Whether the lower layer can send to a hardware address without ARP
+/// (`Received.directUnicastPossible`, RFC 2131 section 4.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unicast {
+    Possible,
+    Impossible,
+}
+
+/// RFC 2131 section 3.1: a DISCOVER waiting for its address check
+/// (`PendingOffer`).
+#[derive(Debug)]
+pub struct PendingOffer<B> {
+    pub request: Received<B>,
+    pub interface_address: u32,
+    pub unicast: Unicast,
+    pub pool: usize,
+    pub address: u32,
+}
+
+/// RFC 2131 sections 3.1, 4.3.1, 4.3.3 and 4.3.4 (`ServerOutput`).
+#[derive(Debug)]
+pub enum ServerOutput {
+    /// Boxed: a reply is large, and the queue holds every kind of output.
+    Send(Box<ServerSend>),
+    /// Write these bindings and unavailable addresses durably, then report
+    /// [`Server::stored`].
+    Persist(Vec<Binding>, Vec<u32>),
+    CheckAddress(u32),
+    Conflict(u32),
+    NoAddress(ClientKey),
+    Released(ClientKey, u32),
+}
+
+/// RFC 2131 section 3.1: where the durable write is (`StoragePhase`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Storage {
+    /// No write outstanding.
+    Ready,
+    /// The write is queued and not yet drained.
+    Queued,
+    /// The write was drained; the reply waits for its completion.
+    Waiting,
+}
+
+/// RFC 2131 section 4.3.1: an address pool (`Pool`).
+#[derive(Debug)]
+pub struct Pool {
+    pub network: u32,
+    pub mask: u32,
+    pub addresses: Vec<u32>,
+    pub default_lease: Duration,
+    pub maximum_lease: Duration,
+    pub renewal_time: Option<Duration>,
+    pub rebinding_time: Option<Duration>,
+}
+
+/// Whether the server honors a requested lease time
+/// (`ServerConfig.honorRequestedLease`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeaseRequests {
+    Honored,
+    Ignored,
+}
+
+/// RFC 2131 sections 4.1 to 4.3.1: the server's configuration
+/// (`ServerConfig`). The output capacity is the queue's `OUT`.
+#[derive(Debug)]
+pub struct ServerConfig {
+    pub addresses: Vec<u32>,
+    pub pools: Vec<Pool>,
+    pub interface_pools: Vec<(u32, usize)>,
+    pub relay_pools: Vec<(u32, usize)>,
+    pub reachable_identifiers: Vec<(usize, Vec<u32>)>,
+    pub registered_clients: Option<Vec<ClientKey>>,
+    pub address_overrides: Vec<(ClientKey, u32)>,
+    pub probes_disabled: Vec<usize>,
+    pub renewal_authority: Vec<usize>,
+    pub offer_milliseconds: u64,
+    pub hold: Hold,
+    pub lease_requests: LeaseRequests,
+    pub client_lease_durations: Vec<(ClientKey, Duration)>,
+    pub explicit_defaults: Vec<Parameter>,
+    /// The Host Requirements parameters the server recognizes, one bit
+    /// per code (`recognizesHostParameter`).
+    pub recognized: Codes,
+    pub host: HostContext,
+    pub client_parameters: Vec<(ClientKey, Vec<Parameter>)>,
+    pub class_parameters: Vec<(Vec<u8>, Vec<Parameter>)>,
+    pub subnet_parameters: Vec<(usize, Vec<Parameter>)>,
+    pub boot_server: u32,
+    pub server_name: Vec<u8>,
+    pub boot_file: Vec<u8>,
+    pub offer_capacity: usize,
+}
+
+/// What a server call did (`ServerObservation`, with the refusal of the
+/// Interface).
+#[derive(Debug)]
+pub enum ServerObservation<B> {
+    Consumed,
+    /// The engine cannot take the input now: a received message comes
+    /// back to the caller, a probe result waits. Try again after a drain
+    /// or a storage completion.
+    Blocked(Option<Received<B>>),
+    /// No allowed transition, or past [`LIMIT`]. Nothing changed.
+    Refused,
+    /// The oldest output, if any.
+    Output(Option<ServerOutput>),
+}
+
+/// The server. Hot fields first.
+pub struct Server<B, const OUT: usize> {
+    now: u64,
+    entropy_index: u64,
+    storage: Storage,
+    after_stored: Option<ServerOutput>,
+    outputs: Queue<ServerOutput, OUT>,
+    bindings: Vec<Binding>,
+    unavailable: Vec<u32>,
+    offers: Vec<HeldOffer>,
+    checks: Vec<PendingOffer<B>>,
+    config: ServerConfig,
+}
+
+/// `serverTick`'s binding rule: a binding whose expiry has come is no
+/// longer live.
+fn expire_bindings(bindings: &mut [Binding], now: u64) {
+    let mut i = 0;
+    while i < bindings.len() {
+        if reached(now, bindings[i].expires) {
+            bindings[i].activity = Activity::Inactive;
+        }
+        i += 1;
+    }
+}
+
+/// `serverTick`'s offer rule: keep the offers still held at `now`.
+fn held_offers(offers: Vec<HeldOffer>, now: u64) -> Vec<HeldOffer> {
+    let mut kept = Vec::new();
+    for offer in offers {
+        if now < offer.held_until {
+            kept.push(offer);
+        }
+    }
+    kept
+}
+
+impl<B, const OUT: usize> Server<B, OUT> {
+    /// RFC 2131 sections 3.3 and 4: restart from the persistent clock and
+    /// the committed database (`serverInitial`): expired bindings are no
+    /// longer live. `None` when the clock is past [`LIMIT`] or the queue
+    /// has no room for one durable write and its reply.
+    pub fn new(
+        config: ServerConfig,
+        now: u64,
+        committed: Vec<Binding>,
+        unavailable: Vec<u32>,
+    ) -> Option<Self> {
+        if (now > LIMIT) | (OUT < 2) {
+            return None;
+        }
+        let mut bindings = committed;
+        expire_bindings(&mut bindings, now);
+        Some(Server {
+            now,
+            entropy_index: 0,
+            storage: Storage::Ready,
+            after_stored: None,
+            outputs: Queue::new(),
+            bindings,
+            unavailable,
+            offers: Vec::new(),
+            checks: Vec::new(),
+            config,
+        })
+    }
+
+    /// The clock reading, in milliseconds.
+    pub fn now(&self) -> u64 {
+        self.now
+    }
+
+    /// The count of entropy words drawn so far.
+    pub fn entropy_index(&self) -> u64 {
+        self.entropy_index
+    }
+
+    /// The count of queued outputs.
+    pub fn queued(&self) -> usize {
+        self.outputs.len()
+    }
+
+    /// The bindings, live and kept (RFC 2131 sections 3.1 and 4.3.1).
+    pub fn bindings(&self) -> &[Binding] {
+        &self.bindings
+    }
+
+    /// The addresses marked in use elsewhere (RFC 2131 section 4.3.3).
+    pub fn unavailable(&self) -> &[u32] {
+        &self.unavailable
+    }
+
+    /// The count of DISCOVERs waiting for an address check.
+    pub fn pending_checks(&self) -> usize {
+        self.checks.len()
+    }
+
+    /// The configuration.
+    pub fn config(&self) -> &ServerConfig {
+        &self.config
+    }
+
+    /// `ServerRoom`: room for the largest effect of one input, a durable
+    /// write and the reply behind it, counting the reply already waiting
+    /// (`len + held + 2 <= OUT`, tested without an addition that could
+    /// overflow).
+    pub fn room(&self) -> bool {
+        let held = match self.after_stored {
+            Some(_) => 1,
+            None => 0,
+        };
+        OUT >= 2 && self.outputs.len() <= OUT - 2 && held <= OUT - 2 - self.outputs.len()
+    }
+
+    /// `ServerTransition.tick`: `milliseconds` have passed (`serverTick`).
+    /// Refused, with nothing changed, when the clock would pass [`LIMIT`].
+    pub fn tick(&mut self, milliseconds: u64) -> ServerObservation<B> {
+        // Two checks: the second subtraction needs the first.
+        if self.now > LIMIT {
+            return ServerObservation::Refused;
+        }
+        if milliseconds > LIMIT - self.now {
+            return ServerObservation::Refused;
+        }
+        let now = self.now + milliseconds;
+        self.now = now;
+        expire_bindings(&mut self.bindings, now);
+        let offers = core::mem::replace(&mut self.offers, Vec::new());
+        self.offers = held_offers(offers, now);
+        ServerObservation::Consumed
+    }
+
+    /// `ServerTransition.stored`: the durable write is complete, so the
+    /// reply behind it joins the queue. Refused when no drained write is
+    /// waiting.
+    pub fn stored(&mut self) -> ServerObservation<B> {
+        match self.storage {
+            Storage::Waiting => {}
+            _ => return ServerObservation::Refused,
+        }
+        self.storage = Storage::Ready;
+        match self.after_stored.take() {
+            // The room test before the write reserved this slot.
+            Some(output) => {
+                let _ = self.outputs.push(output);
+            }
+            None => {}
+        }
+        ServerObservation::Consumed
+    }
+
+    /// `ServerTransition.drainEmpty`, `drain` and `drainStore`: the oldest
+    /// output; a durable write drained leaves the reply behind it waiting.
+    pub fn drain(&mut self) -> ServerObservation<B> {
+        let output = self.outputs.pop();
+        match output {
+            Some(ServerOutput::Persist(_, _)) => self.storage = Storage::Waiting,
+            _ => {}
+        }
+        ServerObservation::Output(output)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec;
+
+    const ADDRESS: u32 = 0xc000_020a;
+
+    fn config() -> ServerConfig {
+        ServerConfig {
+            addresses: vec![0xc000_0201],
+            pools: vec![Pool {
+                network: 0xc000_0200,
+                mask: 0xffff_ff00,
+                addresses: vec![ADDRESS],
+                default_lease: Duration::Seconds(3600),
+                maximum_lease: Duration::Seconds(7200),
+                renewal_time: None,
+                rebinding_time: None,
+            }],
+            interface_pools: vec![(0xc000_0201, 0)],
+            relay_pools: Vec::new(),
+            reachable_identifiers: vec![(0, vec![0xc000_0201])],
+            registered_clients: None,
+            address_overrides: Vec::new(),
+            probes_disabled: Vec::new(),
+            renewal_authority: Vec::new(),
+            offer_milliseconds: 60_000,
+            hold: Hold::Reserves,
+            lease_requests: LeaseRequests::Honored,
+            client_lease_durations: Vec::new(),
+            explicit_defaults: Vec::new(),
+            recognized: Codes([0; 4]),
+            host: HostContext::STANDARD,
+            client_parameters: Vec::new(),
+            class_parameters: Vec::new(),
+            subnet_parameters: Vec::new(),
+            boot_server: 0,
+            server_name: Vec::new(),
+            boot_file: Vec::new(),
+            offer_capacity: 64,
+        }
+    }
+
+    fn binding(expires: Option<u64>) -> Binding {
+        Binding {
+            key: ClientKey::Hw(1, vec![2, 0, 0, 0, 0, 1]),
+            address: ADDRESS,
+            pool: 0,
+            committed_at: 0,
+            expires,
+            renewal_time: None,
+            rebinding_time: None,
+            activity: Activity::Active,
+            parameters: Vec::new(),
+        }
+    }
+
+    type S = Server<[u8; 4], 8>;
+
+    #[test]
+    fn restart_keeps_lease_age() {
+        let s = S::new(
+            config(),
+            5_000,
+            vec![binding(Some(4_000)), binding(Some(6_000))],
+            vec![],
+        )
+        .unwrap();
+        assert!(s.bindings[0].activity == Activity::Inactive);
+        assert!(s.bindings[1].activity == Activity::Active);
+        assert!(S::new(config(), LIMIT + 1, vec![], vec![]).is_none());
+    }
+
+    #[test]
+    fn tick_expires_and_refuses_past_limit() {
+        let mut s = S::new(config(), 0, vec![binding(Some(6_000))], vec![]).unwrap();
+        assert!(matches!(s.tick(5_999), ServerObservation::Consumed));
+        assert!(s.bindings[0].activity == Activity::Active);
+        assert!(matches!(s.tick(1), ServerObservation::Consumed));
+        assert!(s.bindings[0].activity == Activity::Inactive);
+        let before = s.now();
+        assert!(matches!(s.tick(LIMIT), ServerObservation::Refused));
+        assert!(s.now() == before);
+    }
+
+    #[test]
+    fn reply_waits_for_the_write() {
+        let mut s = S::new(config(), 0, vec![], vec![]).unwrap();
+        assert!(matches!(s.stored(), ServerObservation::Refused));
+        assert!(matches!(s.drain(), ServerObservation::Output(None)));
+        // A write queued with the reply behind it, as a commit leaves them.
+        let _ = s
+            .outputs
+            .push(ServerOutput::Persist(vec![binding(None)], vec![]));
+        s.storage = Storage::Queued;
+        s.after_stored = Some(ServerOutput::Conflict(ADDRESS));
+        assert!(s.room());
+        assert!(matches!(s.stored(), ServerObservation::Refused));
+        assert!(matches!(
+            s.drain(),
+            ServerObservation::Output(Some(ServerOutput::Persist(_, _)))
+        ));
+        assert!(s.queued() == 0);
+        assert!(matches!(s.stored(), ServerObservation::Consumed));
+        assert!(s.storage == Storage::Ready);
+        assert!(matches!(
+            s.drain(),
+            ServerObservation::Output(Some(ServerOutput::Conflict(_)))
+        ));
+        assert!(matches!(s.stored(), ServerObservation::Refused));
+    }
+
+    #[test]
+    fn room_counts_the_waiting_reply() {
+        let mut s: Server<[u8; 4], 2> = Server::new(config(), 0, vec![], vec![]).unwrap();
+        assert!(s.room());
+        s.after_stored = Some(ServerOutput::Conflict(ADDRESS));
+        assert!(!s.room());
+    }
+}
