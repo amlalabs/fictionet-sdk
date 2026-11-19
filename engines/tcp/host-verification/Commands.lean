@@ -371,6 +371,24 @@ theorem iss_source_spec (keyed : Nat → Nat → U32) (key : Nat) (pair : TcpSpe
     TcpSpec.modulus SerialArithmetic.modulus SerialArithmetic.tcpBits
   congr 1
 
+/-- The actual shared hash followed by the opened connection's clock has the specified ISS value. -/
+theorem iss_hash_spec (pair : host.SocketPair) (value : W) (now : U64) :
+    (do
+      let offset ← host.TcpHost.iss_offset ip asRef asMut clone world s pair
+      let (iss, _) ← host.Keyed.Insts.Fictionet_engine_tcpTypesServices.iss world
+        (⟨value, offset⟩ : host.Keyed W) now
+      ok iss.val) =
+    (do
+      let offset ← endpoints.isn_hash entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator ()
+        s.isn_key pair.local.address pair.local.port pair.remote.address pair.remote.port
+      ok ((now.val * 250 + offset.val) % 2 ^ 32)) := by
+  rw [iss_offset_spec]
+  congr 1
+  funext offset
+  obtain ⟨iss, call, val⟩ := iss_spec world (⟨value, offset⟩ : host.Keyed W) now
+  simp only [call, bind_tc_eq, bind_ok]
+  exact congrArg ok val
+
 #print axioms source_address_spec
 #print axioms bind_spec
 #print axioms BindAllocation.fresh
@@ -387,5 +405,6 @@ theorem iss_source_spec (keyed : Nat → Nat → U32) (key : Nat) (pair : TcpSpe
 #print axioms iss_spec
 #print axioms iss_offset_spec
 #print axioms iss_source_spec
+#print axioms iss_hash_spec
 
 end TcpHostProofs
