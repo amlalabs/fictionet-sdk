@@ -1140,14 +1140,20 @@ fn copied_options(first: &[u8; 72], end: usize) -> ([u8; 40], usize) {
     (out, n)
 }
 
-/// The most data a fragment of `header` octets carries within `emtu`: a
-/// multiple of eight.
-fn fragment_room(emtu: u64, header: usize) -> u64 {
+/// The octets of data a packet of `header` octets of header holds within
+/// `emtu`.
+fn room_after(emtu: u64, header: usize) -> u64 {
     if emtu > header as u64 {
-        (emtu - header as u64) / 8 * 8
+        emtu - header as u64
     } else {
         0
     }
+}
+
+/// The most data a fragment that is not the last, of `header` octets of
+/// header, carries within `emtu`: a multiple of eight (RFC 791 3.2).
+fn fragment_room(emtu: u64, header: usize) -> u64 {
+    room_after(emtu, header) / 8 * 8
 }
 
 /// Sets Total Length, More Fragments and the offset (in octets) of the IPv4
@@ -1162,22 +1168,34 @@ fn place_fragment(out: &mut [u8; 72], end: usize, data: u64, more: bool, offset:
     put16(out, 10, sum);
 }
 
-/// A plan of fragments for `length` octets of data: the first carries
-/// `first` octets, every later one `later`, the last the rest.
+/// The fragments of `length` octets of data as RFC 791 3.2's procedure cuts
+/// them: when the whole fits after the first header (`whole` octets of
+/// room), one; otherwise the first carries `first` octets (its room cut to
+/// a multiple of eight), and each remainder goes whole when it fits after a
+/// later header (`last` octets of room), else gives up `later` octets (that
+/// room cut to a multiple of eight).
 #[derive(Clone, Copy)]
 struct Plan {
     length: u64,
+    whole: u64,
     first: u64,
     later: u64,
+    last: u64,
 }
 
 impl Plan {
     /// How many fragments the plan makes.
     fn count(&self) -> u64 {
-        if self.length <= self.first {
+        if self.length <= self.whole {
             1
         } else {
-            1 + (self.length - self.first).div_ceil(self.later)
+            let rest = self.length - self.first;
+            let over = if rest > self.last {
+                rest - self.last
+            } else {
+                0
+            };
+            2 + over.div_ceil(self.later)
         }
     }
 
@@ -1190,11 +1208,13 @@ impl Plan {
         }
     }
 
-    /// Where fragment `k` ends in the data.
+    /// Where fragment `k` ends in the data: the last ends with it.
     fn end(&self, k: u64) -> u64 {
+        if k + 1 >= self.count() {
+            return self.length;
+        }
         let size = if k == 0 { self.first } else { self.later };
-        let end = self.start(k) + size;
-        if end < self.length { end } else { self.length }
+        self.start(k) + size
     }
 }
 
@@ -1322,8 +1342,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let emtu = self.emtu_s4(source, destination, head.tos);
         let plan = Plan {
             length,
+            whole: room_after(emtu, first_end),
             first: fragment_room(emtu, first_end),
             later: fragment_room(emtu, later_end),
+            last: room_after(emtu, later_end),
         };
         // The first fragment holds the ICMP header; every one holds data.
         if (plan.first < 8) | (plan.later < 8) | (length == 0) {
@@ -1355,14 +1377,17 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         let expires = self.now + 2 * self.config.mdl();
         let mut charge = 1 + 8;
+        // Each fragment's charge from its lengths (`frame_storage`,
+        // `kept_charge`): its header and data octets, the ICMP header
+        // counted in the data of the first; the head is at most 68 octets,
+        // under the 548 the history keeps.
         let mut k = 0;
         while k < count {
-            let frame = self.fragment_frame(
-                hop.next, &first, first_end, &later, later_end, icmp, &body, plan, k,
-            );
-            charge += 1 + frame_storage(&frame);
+            let header = if k == 0 { first_end } else { later_end };
+            let wire = header as u64 + (plan.end(k) - plan.start(k));
+            charge += 1 + hop.next.octets() + wire;
             if history & (k >= new_removed) {
-                charge += kept_charge(&frame, false);
+                charge += 1 + if wire < 548 { wire } else { 548 };
             }
             k += 1;
         }

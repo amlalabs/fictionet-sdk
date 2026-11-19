@@ -133,7 +133,7 @@ public import FictionetEngineIp.Groups.send_Ip_redirect_freeing_loop
 public import FictionetEngineIp.Groups.send_Plan
 public import FictionetEngineIp.Groups.send_place_fragment
 public import FictionetEngineIp.Groups.send_Ip_fragment_frame_loop
-public import FictionetEngineIp.Groups.send_fragment_room
+public import FictionetEngineIp.Groups.send_room_after
 public import FictionetEngineIp.Groups.send_copied_options_loop0_loop0
 public import FictionetEngineIp.Groups.send_Ip_taken_ids_loop
 public import FictionetEngineIp.Groups.send_Ip_id_taken_loop
