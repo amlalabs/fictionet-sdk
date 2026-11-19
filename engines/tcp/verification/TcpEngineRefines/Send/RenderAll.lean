@@ -1094,9 +1094,8 @@ theorem span_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int} {text :
       payload W.view pl = (text.drop ((p.val : Int) - base).toNat).take c.val ∧
       PayloadExact W.view pl ∧ W.Serves st' := by
   have exact_of : ∀ pl : types.Payload B, Formed W.view pl.first → Formed W.view pl.second →
-      payload W.view pl = (text.drop ((p.val : Int) - base).toNat).take c.val →
-      PayloadExact W.view pl := fun pl h1 h2 h3 =>
-    ⟨formed_length _ _ h1, formed_length _ _ h2, by rw [h3]; simp; omega⟩
+      PayloadExact W.view pl := fun _ h1 h2 =>
+    ⟨formed_length _ _ h1, formed_length _ _ h2⟩
   by_cases hz : c = 0#u64
   · subst hz
     obtain ⟨pl, hpl, hv, h1, h2⟩ := payload_empty_ok W
@@ -1105,7 +1104,7 @@ theorem span_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int} {text :
       rw [hv]; simp
     unfold send.Ranges.span
     rw [ite_eq_left_of_eq_true _ _ (eq_true rfl), hpl, bind_ok]
-    exact ⟨pl, st, rfl, hpv, exact_of pl h1 h2 hpv, serves⟩
+    exact ⟨pl, st, rfl, hpv, exact_of pl h1 h2, serves⟩
   have hpos : 0 < c.val := by
     have : c.val ≠ 0 := fun e => hz (UScalar.eq_of_val_eq (by simp [e]))
     omega
@@ -1114,7 +1113,7 @@ theorem span_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int} {text :
   have hbv := view.base
   have hbase' : r.base.val ≤ p.val := by omega
   have hoff : ((p.val : Int) - base).toNat = p.val - r.base.val := by omega
-  rw [hoff] at hf exact_of ⊢
+  rw [hoff] at hf ⊢
   have ht := view.text
   have hbytes : r.bytes.val = text.length := view.bytes
   have hG : (gatherText r).length = r.gathered.val := by simp [gatherText]
@@ -1154,7 +1153,7 @@ theorem span_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int} {text :
     simp only [hg, ↓reduceIte, lift, bind_ok, hs]
     have hpv : payload W.view pl = (text.drop (p.val - r.base.val)).take c.val := by
       rw [hpl, hcc, hiv.1]
-    exact ⟨pl, st', rfl, hpv, exact_of pl hf1 hf2 hpv, hserv⟩
+    exact ⟨pl, st', rfl, hpv, exact_of pl hf1 hf2, hserv⟩
   · -- The text lies in the ranges.
     have hg' : p.val - r.base.val + c.val ≤ (rangesText W.view r).length := by
       have : ¬ ranged.val < i2.val := hg
@@ -1214,7 +1213,7 @@ theorem span_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int} {text :
       simp only [hc1, ↓reduceIte, hx, hpl, bind_ok]
       have hpv : payload W.view pl = (text.drop (p.val - r.base.val)).take c.val := by
         rw [hplv, hxv, hcc, htarget, List.take_append_of_le_length (by simp; omega)]
-      exact ⟨pl, st, rfl, hpv, exact_of pl hf1 hf2 hpv, serves⟩
+      exact ⟨pl, st, rfl, hpv, exact_of pl hf1 hf2, serves⟩
     · have hc1' : fl.val < c.val := by
         have : ¬ c.val ≤ (UScalar.cast .U64 fl).val := hc1
         rw [wide] at this; omega
@@ -1267,14 +1266,14 @@ theorem span_spec (W : World B S) (r : send.Ranges B SLOTS) {base : Int} {text :
               (by rw [List.length_drop, hT0]; omega),
             List.take_append_of_le_length (by rw [List.length_drop, hT0, hT1]; omega)]
           all_goals (congr 2; rw [List.length_drop, hT0]; omega)
-        exact ⟨_, st, rfl, hpv, exact_of _ hx1f hx2f hpv, serves⟩
+        exact ⟨_, st, rfl, hpv, exact_of _ hx1f hx2f, serves⟩
       · -- Copied across more ranges.
         simp only [hc2, Bool.false_eq_true, ↓reduceIte]
         obtain ⟨pl, st', hs, hpl, hf1, hf2, hserv⟩ := copied_spec W r view jj oo c st serves hl
           (by omega) hc (by omega)
         have hpv : payload W.view pl = (text.drop (p.val - r.base.val)).take c.val := by
           rw [hpl, htarget0]
-        exact ⟨pl, st', hs, hpv, exact_of pl hf1 hf2 hpv, hserv⟩
+        exact ⟨pl, st', hs, hpv, exact_of pl hf1 hf2, hserv⟩
 
 /-- `SpanContract` (`Contracts.lean`), word for word. -/
 theorem span_of (W : World B S) : SpanContract W SLOTS :=
