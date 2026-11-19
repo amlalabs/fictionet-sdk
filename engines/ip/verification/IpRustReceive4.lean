@@ -1,7 +1,5 @@
-import IpRustNextHop
-import IpRustPutOptions
+import IpRustReport
 import CodecMeaning.Checksum
-import IpLeast
 
 /-! # Receiving an IPv4 datagram: the checks before dispatch
 
@@ -19,12 +17,7 @@ these are the spec's checks:
   configuration view's (`conf`).
 * `single_host4_spec`, `may_report4_spec`: whether an error about the
   datagram may be sent is `IpSpec.mayReport4` (RFC 1122 3.2.2).
-* `reportView`, `errorSource4_iff`, `error_source4_spec`,
-  `quote_length4_spec`, `error_goes4_spec`: for an IPv4 report the engine's
-  source is one `ErrorSource` permits (none exactly when there is none), its
-  short quote is `IpSpec.shortQuote4` (the least `ErrorAction.send`
-  permits, `IpLeast.lean`), its long quote at most 548 octets, and the
-  message's charge is `9 +` the quote.
+* The error a datagram raises goes through `report` (`IpRustReport.lean`).
 * `packet4_malformed`, `packet4_misaddressed`: the two silent discards of
   `packet4` as `LowerStep`s (`Receive4.malformed`, `Receive4.misaddressed`):
   the engine is unchanged and the spec admits the drop, which leaves the
@@ -37,12 +30,6 @@ open TableProofs (ok_of_spec)
 namespace IpRust
 
 open FictionetSpec.Ip (byteAt)
-
-/-- The spec's view of how a datagram arrived. -/
-def linkCast : types.LinkCast → IpSpec.LinkCast
-  | .Unicast => .unicast
-  | .Multicast => .multicast
-  | .Broadcast => .broadcast
 
 /-! ## Reading the header -/
 
@@ -166,23 +153,6 @@ theorem well_formed4_step (p : Slice U8) :
     have : ihl.val ≤ total.val := by scalar_tac
     simp only [WellFormedResult, IpSpec.WellFormed4]
     refine ⟨⟨by scalar_tac, by omega, by omega, by omega, by omega, sum⟩, v2, v3⟩
-
-/-- Four octets at `i` read most significant first are the address `x`. -/
-theorem slice_a4 (o : List UInt8) (i : Nat) (x : U32) (hi : 4 ≤ i) (h : i + 4 ≤ o.length)
-    (hx : x.val = byteAt o i * 16777216 + byteAt o (i + 1) * 65536 + byteAt o (i + 2) * 256 +
-      byteAt o (i + 3)) :
-    FictionetSpec.Ip.slice o i 4 = a4 x := by
-  have hm : x.val < 2 ^ 32 := by scalar_tac
-  have e : FictionetSpec.Ip.slice o i 4 = FictionetSpec.Ip.slice (o.drop (i - 4)) 4 4 := by
-    simp only [FictionetSpec.Ip.slice, List.drop_drop]
-    congr 2
-    omega
-  have b : ∀ j, byteAt (o.drop (i - 4)) j = byteAt o (i - 4 + j) := by
-    intro j
-    simp [byteAt, List.getElem?_drop]
-  rw [e, a4, slice4_eq _ _ hm (by simp; omega), b, b, b, b, hx,
-    show i - 4 + 4 = i by omega, show i - 4 + 5 = i + 1 by omega,
-    show i - 4 + 6 = i + 2 by omega, show i - 4 + 7 = i + 3 by omega]
 
 /-! ## The address checks (RFC 1122 3.2.1.3, 3.3.6) -/
 
@@ -390,121 +360,6 @@ theorem packet4_misaddressed {Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
     exact ⟨rfl, rfl, HandlesStep.refl s, m,
       drop_admitted bytes rel _ _ (.misaddressed m _ _ ok_ bad), rel⟩
 
-/-! ## The ICMP error a received IPv4 datagram raises -/
-
-/-- The spec's view of a report the engine raises. -/
-def reportView (r : engine.Report B) : IpSpec.Report :=
-  { ipv6 := r.ipv6, kind := r.kind.val, code := r.code.val, pointer := r.pointer.val,
-    invoking := held bytes r.invoking }
-
-/-- RFC 1122 3.2.2: an IPv4 error is sent from an address of this host that
-defines a single host, which are exactly the addresses a datagram may be
-sent from (`Assignable`, RFC 1122 3.2.1.3). -/
-theorem errorSource4_iff (cfg : IpSpec.Config) (r : IpSpec.Report) (v4 : r.ipv6 = false)
-    (a : List UInt8) : IpSpec.ErrorSource cfg r a ↔ IpSpec.Assignable cfg false a := by
-  unfold IpSpec.ErrorSource IpSpec.Assignable IpSpec.singleHost4 IpSpec.validSource4
-    IpSpec.thisNetwork4
-  simp only [v4, Bool.false_eq_true, ↓reduceIte]
-  constructor <;> intro h <;> simp_all [Bool.and_eq_true]
-
-/-- The source `error_source` picks for an IPv4 report: one the spec
-permits, or none when the spec has none (`ErrorAction.noSource`). -/
-theorem error_source4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (r : engine.Report B)
-    (v4 : r.ipv6 = false) :
-    ∃ o, engine.Ip.error_source inst s r = ok o ∧
-      match o with
-      | some a => isV6 a = false ∧
-          IpSpec.ErrorSource (conf s.config Q S F H) (reportView bytes r) (addr a)
-      | none => ∀ a, ¬ IpSpec.ErrorSource (conf s.config Q S F H) (reportView bytes r) a := by
-  have v4' : (reportView bytes r).ipv6 = false := by simp [reportView, v4]
-  obtain ⟨o, ho, hc⟩ := first_local4_spec s.config Q S F H rel.valid
-  unfold engine.Ip.error_source
-  simp only [v4, Bool.false_eq_true, ↓reduceIte, ho, bind_ok]
-  cases o with
-  | none => exact ⟨none, rfl, fun a e => hc a ((errorSource4_iff _ _ v4' a).mp e)⟩
-  | some a => exact ⟨some (.V4 a), rfl, rfl, (errorSource4_iff _ _ v4' _).mpr hc⟩
-
-/-- The quote of an IPv4 error (`quote_length`): with `short`, the
-invoking datagram's header and eight data octets (`shortQuote4`, the least
-`ErrorAction.send` permits); otherwise up to 548 octets (576 in all). -/
-theorem quote_length4_spec {Draft : Type} {draft : Draft → List U8}
-    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft) (r : engine.Report B)
-    (v4 : r.ipv6 = false) (hin : HeldIn bytes r.invoking) (short : Bool) :
-    ∃ q, engine.quote_length inst.coreconvertAsRefSelfSliceU8Inst r short = ok q ∧
-      q.val = if short then (IpSpec.shortQuote4 (held bytes r.invoking)).length
-        else min (held bytes r.invoking).length 548 := by
-  obtain ⟨n, hn, hnv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst r.invoking hin
-  unfold engine.quote_length
-  simp only [hn, bind_ok, v4, Bool.false_eq_true, ↓reduceIte]
-  cases short with
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-    by_cases lt : n < 548#u64
-    · have : n.val < 548 := lt
-      exact ⟨n, by simp [lt], by omega⟩
-    · have : ¬ n.val < 548 := lt
-      exact ⟨548#u64, by simp [lt], by simp; omega⟩
-  | true =>
-    obtain ⟨sl, hsl, hsv⟩ := held_bytes bytes laws r.invoking hin
-    obtain ⟨b, hb, hbv⟩ := byte_at_spec sl 0#usize
-    simp only [↓reduceIte, hsl, hb, bind_ok, lift]
-    have b15 : (b &&& 15#u8).val = b.val % 16 := by
-      rw [UScalar.val_and, show (15#u8).val = 2 ^ 4 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
-    have small : b.val % 16 < 16 := Nat.mod_lt _ (by omega)
-    have c : (UScalar.cast .U64 (b &&& 15#u8)).val = b.val % 16 := by
-      rw [U8.cast_U64_val_eq, b15]
-    obtain ⟨i3, h3, v3⟩ := ok_of_spec (U64.mul_spec (x := UScalar.cast .U64 (b &&& 15#u8))
-      (y := 4#u64) (by scalar_tac))
-    obtain ⟨cap, hcap, vcap⟩ := ok_of_spec (U64.add_spec (x := i3) (y := 8#u64) (by scalar_tac))
-    simp only [h3, hcap, bind_ok]
-    have capv : cap.val = FictionetSpec.Ip.v4Ihl (held bytes r.invoking) * 4 + 8 := by
-      rw [vcap, v3, c, hbv, hsv]; rfl
-    by_cases lt : n < cap
-    · have : n.val < cap.val := lt
-      exact ⟨n, by simp [lt], by simp [IpSpec.shortQuote4]; omega⟩
-    · have : ¬ n.val < cap.val := lt
-      exact ⟨cap, by simp [lt], by simp [IpSpec.shortQuote4]; omega⟩
-
-/-- `error_goes` for an IPv4 report: none exactly when the spec has no
-source (`ErrorAction.noSource`), else the octets the queued message takes,
-`1 + 2 * 4` and the quote. -/
-theorem error_goes4_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
-    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (r : engine.Report B)
-    (v4 : r.ipv6 = false) (hin : HeldIn bytes r.invoking) (credit : U64) (short : Bool) :
-    ∃ o, engine.Ip.error_goes inst s r credit short = ok o ∧
-      match o with
-      | none => ∀ a, ¬ IpSpec.ErrorSource (conf s.config Q S F H) (reportView bytes r) a
-      | some n => ∃ a q, engine.Ip.error_source inst s r = ok (some a) ∧
-          engine.quote_length inst.coreconvertAsRefSelfSliceU8Inst r short = ok q ∧
-          n.val = 9 + q.val := by
-  obtain ⟨o, ho, hc⟩ := error_source4_spec bytes inst s m rel r v4
-  obtain ⟨q, hq, hqv⟩ := quote_length4_spec bytes laws r v4 hin short
-  have qsmall : q.val ≤ 548 := by
-    rw [hqv]
-    split
-    · simp only [IpSpec.shortQuote4, List.length_take]
-      have : FictionetSpec.Ip.v4Ihl (held bytes r.invoking) < 16 := by
-        unfold FictionetSpec.Ip.v4Ihl; omega
-      omega
-    · omega
-  unfold engine.Ip.error_goes
-  simp only [v4, Bool.false_eq_true, ↓reduceIte, ho, bind_ok]
-  cases o with
-  | none => exact ⟨none, rfl, hc⟩
-  | some a =>
-    obtain ⟨n, hn, hnv⟩ := octets_addr a
-    have four : n.val = 4 := by
-      rw [hnv]; cases a with
-      | V4 x => exact length_a4 x
-      | V6 x => simp [isV6] at hc
-    obtain ⟨i1, h1, v1⟩ := ok_of_spec (U64.mul_spec (x := 2#u64) (y := n) (by scalar_tac))
-    obtain ⟨i2, h2, v2⟩ := ok_of_spec (U64.add_spec (x := 1#u64) (y := i1) (by scalar_tac))
-    obtain ⟨i4, h4, v4'⟩ := ok_of_spec (U64.add_spec (x := i2) (y := q) (by scalar_tac))
-    simp only [hn, h1, h2, hq, h4, bind_ok]
-    exact ⟨some i4, rfl, a, q, rfl, rfl, by rw [v4', v2, v1, four]; rfl⟩
-
 end Receive
 
 end IpRust
@@ -516,7 +371,3 @@ end IpRust
 #print axioms IpRust.single_host4_spec
 #print axioms IpRust.packet4_malformed
 #print axioms IpRust.packet4_misaddressed
-#print axioms IpRust.errorSource4_iff
-#print axioms IpRust.error_source4_spec
-#print axioms IpRust.quote_length4_spec
-#print axioms IpRust.error_goes4_spec
