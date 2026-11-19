@@ -394,7 +394,7 @@ theorem redirect_moves_rel {Q S F H : Usize} (s1 : engine.Ip B Q S F H) (m : IpS
           simp only [hit.1.1.1, length_addr, fam]
         · exact rel1.routeFamily r0 h0
       oneFailed := rel1.oneFailed
-      clock := rel1.clock, recentDeadline := rel1.recentDeadline, sentDeadline := rel1.sentDeadline, valid := rel1.valid, ids := rel1.ids, issued := rel1.issued }
+      clock := rel1.clock, recentDeadline := rel1.recentDeadline, sentDeadline := rel1.sentDeadline, freshSlots := rel1.freshSlots, valid := rel1.valid, ids := rel1.ids, issued := rel1.issued }
 
 set_option maxHeartbeats 4000000 in
 /-- RFC 1122 3.2.2.2, RFC 4861 8.1 and 8.3: a Redirect, two-sided

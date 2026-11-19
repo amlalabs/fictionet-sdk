@@ -619,6 +619,10 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   /-- Every kept sent packet expires at most two maximum datagram lifetimes
   after the clock (`Machine.record` appends `now + 2 * mdl`). -/
   sentDeadline : ∀ p ∈ m.sent, p.expires ≤ m.now + 2 * (conf s.config Q S F H).mdl
+  /-- Every reassembly started at or before the clock and is not yet due
+  (`IpSpec.Fresh`; every transition keeps it, `transition_fresh`). With `clock`
+  it bounds `first + timeout`, which `slot_due` adds in u64. -/
+  freshSlots : IpSpec.Fresh (conf s.config Q S F H) m
   /-- The configuration is valid: the constructor checks it
   (`config::valid`, `checks_valid`) and no step changes it. -/
   valid : (conf s.config Q S F H).Valid
