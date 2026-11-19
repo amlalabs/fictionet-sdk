@@ -311,7 +311,7 @@ theorem spHelloStep :
     serverStart _ spRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [spRecord] using deliver)
   exact Step.receive serverStart _ (recordBytes spRecord) spRecord _
-    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig, serverStart]) (by decide +kernel) record
 
 theorem spReplyChecks :
     Good (handshakeChecks spCodec crypto pskConfig spHeard .server (.serverHello pskReply)) ∧
@@ -432,6 +432,12 @@ theorem spFinishedIs : spFinished.failed = false ∧ spFinished.readClosed = fal
     installEarly, earlyPsk, installHandshake, installApplication, setTraffic, bumpWrite, bump,
     serverStart, append, pskByIdentity, serverConfig, config]
 
+/-- Nothing the server sealed is held at the three reads of this run. -/
+theorem spFinished_outgoing : spFinished.outgoing = [] := by
+  simp +decide [spFinished, spExtended, spAnswered, spHeard, commitMessage, applyMessage,
+    installEarly, earlyPsk, installHandshake, installApplication, setTraffic, bumpWrite, bump,
+    serverStart, append, pskByIdentity, serverConfig, config]
+
 /-- The client's main Finished, as `clientFinishedRecord`. -/
 theorem spConnectedStep :
     Step spCodec crypto pskConfig spFinished (.record (recordBytes clientFinishedRecord))
@@ -441,7 +447,7 @@ theorem spConnectedStep :
   exact spReceiveStep spFinished (.finished finishedBytes) clientFinishedRecord .connected
     ⟨failed, rclosed, rcanceled, fragment, by simp [epoch, early, serverConfig, config], suite,
       by simp [sequence, early, serverConfig, config]⟩
-    (by simp [ReadsRecords, serverConfig, config])
+    (by simp [ReadsRecords, serverConfig, config, phase, spFinished_outgoing])
     (by decide +kernel)
     (by simp +decide [epoch, early])
     (by simp [bumpRead, early, phase, request, serverConfig, config])
@@ -508,6 +514,11 @@ theorem spRequestedIs : spRequested.failed = false ∧ spRequested.readClosed = 
     commitMessage, applyMessage, installEarly, earlyPsk, installHandshake, installApplication,
     setTraffic, bumpWrite, bumpRead, bump, serverStart, append, pskByIdentity, serverConfig, config]
 
+theorem spRequested_outgoing : spRequested.outgoing = [] := by
+  simp +decide [spRequested, spConnected, spRecv, spFinished, spExtended, spAnswered, spHeard,
+    commitMessage, applyMessage, installEarly, earlyPsk, installHandshake, installApplication,
+    setTraffic, bumpWrite, bumpRead, bump, serverStart, append, pskByIdentity, serverConfig, config]
+
 /-- The client's empty Certificate: the first record under the client
 application key. -/
 def spCertificateRecord : TLSPlaintext :=
@@ -522,7 +533,7 @@ theorem spCertificateStep :
     .connected
     ⟨failed, rclosed, rcanceled, fragment, by simp [epoch, early, serverConfig, config], suite,
       by simp [sequence, early, serverConfig, config]⟩
-    (by simp [ReadsRecords, serverConfig, config])
+    (by simp [ReadsRecords, serverConfig, config, phase, spRequested_outgoing])
     (by decide +kernel)
     (by simp +decide [epoch, early])
     (by simp [bumpRead, early, phase, response])
@@ -548,6 +559,13 @@ theorem spCertifiedIs : spCertified.failed = false ∧ spCertified.readClosed = 
     tickets,
     serverConfig, config]
 
+theorem spCertified_outgoing : spCertified.outgoing = [] := by
+  obtain ⟨failed, rclosed, rcanceled, _, epoch, sequence, suite, early, phase, response,
+    requests, _, tickets⟩ := spRequestedIs
+  simp +decide [spCertified, spRecv, commitMessage, applyMessage, startResponse, bumpRead, bump,
+    failed, rclosed, rcanceled, epoch, sequence, suite, early, phase, response, requests,
+    tickets, spRequested_outgoing, serverConfig, config]
+
 /-- The client's post-handshake Finished: the second record under the
 client application key. -/
 def spFinishedRecord : TLSPlaintext := ⟨23, 0x0303, inner 22 (encode (.finished finishedBytes)) 0⟩
@@ -562,7 +580,7 @@ theorem spDoneStep :
   exact spReceiveStep spCertified (.finished finishedBytes) spFinishedRecord .connected
     ⟨failed, rclosed, rcanceled, fragment, by simp [epoch, early, serverConfig, config], suite,
       by simp [sequence, early, serverConfig, config]⟩
-    (by simp [ReadsRecords, serverConfig, config])
+    (by simp [ReadsRecords, serverConfig, config, phase, spCertified_outgoing])
     (by decide +kernel)
     (by simp +decide [epoch, early])
     (by simpa [bumpRead, early, phase] using awaiting)

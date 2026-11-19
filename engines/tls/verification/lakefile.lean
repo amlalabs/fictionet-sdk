@@ -262,6 +262,37 @@ package tlsSpec where
 @[default_target] lean_lib TlsKeyStability
 @[default_target] lean_lib TlsKeyStabilityRun
 
+-- Key stability, write side (fork C).
+@[default_target] lean_lib TlsKeyStabilityWrite
+@[default_target] lean_lib TlsKeyStabilityWriteRun
+
+-- Decision 1: every reachable state fits the machine integers (fork C).
+@[default_target] lean_lib TlsMachineFits
+
+-- Check 1: the secrets (fork C).
+@[default_target] lean_lib TlsSecretBytes
+
+-- Decision 3: the service laws of `Supported`, negative checks (fork C).
+@[default_target] lean_lib TlsServiceLaws
+
+-- Decision 1: the alert key always has a record left (fork C).
+@[default_target] lean_lib TlsAlertRoom
+
+-- Decisions 11 and 12: when an endpoint reads a record.
+@[default_target] lean_lib TlsReadAdmission
+
+@[default_target] lean_lib TlsSkipAfterReplyExample
+
+-- Decision 5, as amended by 12: a fatal alert never crosses a gap.
+@[default_target] lean_lib TlsAbortOrder
+
+@[default_target] lean_lib TlsAbortOrderExample
+
+@[default_target] lean_lib TlsKeyUpdateAlertExample
+
+-- Decision 1: both cancel branches at the record boundary, by induction.
+@[default_target] lean_lib TlsCancelBoundary
+
 -- Fable's client-window message invariant and `client_messages_enabled`.
 @[default_target] lean_lib TlsClientMessages
 
@@ -270,3 +301,73 @@ package tlsSpec where
 
 -- Fable's client-window record invariant.
 @[default_target] lean_lib TlsClientRecords
+
+-- Fable's client-window record budget (`ClientRecordsInv`).
+@[default_target] lean_lib TlsClientBudget
+
+-- Fable's `client_flight_enabled`: the client's last flight goes out.
+@[default_target] lean_lib TlsClientFlight
+
+-- Witnesses for `client_flight_enabled` on `mainAuthRun`.
+@[default_target] lean_lib TlsClientFlightWitness
+
+-- RFC 8446 4.5: a client with accepted early data holds and writes under the early key.
+@[default_target] lean_lib TlsEarlyWrite
+
+-- Crypto services whose record protection depends on the key; the early-data codec.
+@[default_target] lean_lib TlsKeyedCrypto
+
+-- earlyRun: a server that accepts early data, over keyedCrypto.
+@[default_target] lean_lib TlsEarlyRunExample
+
+-- The refusal on earlyRun: a handshake-key record while early data is read.
+@[default_target] lean_lib TlsEarlyRefusalExample
+
+-- earlyRun meets KeysAgree on keys written by value.
+@[default_target] lean_lib TlsEarlyKeysExample
+
+-- earlyClientRun: a client that sends early data and cancels.
+@[default_target] lean_lib TlsEarlyClientExample
+
+-- mainCertRun: a main-handshake client Certificate, CertificateVerify and Finished.
+@[default_target] lean_lib TlsMainCertRun
+
+-- earlyFlightRun: a client sends early data, EndOfEarlyData and its Finished.
+@[default_target] lean_lib TlsEarlyFlightRun
+
+-- quiet_reachable, the client window: own QUIC events reach a quiet state.
+@[default_target] lean_lib TlsQuietClient
+@[default_target] lean_lib TlsQuietClientWitness
+
+-- The receive frames of a run (Tls.ReceiveFrame), and their totality.
+@[default_target] lean_lib TlsReceiveFrames
+
+-- The frames of earlyRun: its four received records, in order.
+@[default_target] lean_lib TlsReceiveFramesExample
+
+-- Decision 14: every installed secret is one hash long; the exporter secret.
+@[default_target] lean_lib TlsSecretsHeld
+
+-- Decision 17: the client window of quiet_reachable at a QUIC service position.
+@[default_target] lean_lib TlsQuietWalk
+
+-- Decision 16: h3Service, a QUIC client walk that negotiates h3 (for the QUIC lane).
+@[default_target] lean_lib TlsQuicH3Hello
+@[default_target] lean_lib TlsQuicH3Example
+
+-- R6: quiet_client_position at a position of h3Service.
+@[default_target] lean_lib TlsQuietWalkWitness
+
+-- Decision 14: the exporter step exists under its old premises on reachable states.
+@[default_target] lean_lib TlsExporterEnabled
+
+-- Decision 17: where the server twin of quiet_reachable fails as planned.
+@[default_target] lean_lib TlsQuietServer
+
+@[default_target] lean_lib TlsQuietServerWitness
+
+-- The sent side of the frames is total (R3).
+@[default_target] lean_lib TlsReceiveFramesSent
+
+-- R3 witness: the sent records of earlyClientRun's frames, with their keys.
+@[default_target] lean_lib TlsReceiveFramesSentExample

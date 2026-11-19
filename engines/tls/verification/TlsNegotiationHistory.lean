@@ -370,7 +370,9 @@ theorem StepL.negotiationHeld {c d : State} {input : Input} {effects : List Effe
   | ccs => exact inv.quiet rfl (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl⟩⟩) snap
   | close d _ _ _ sent =>
     exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f, NKeeps.write sent.same⟩) snap
-  | cancel d _ _ _ sent =>
+  | cancelClose d _ _ _ _ _ sent =>
+    exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f, NKeeps.write sent.same⟩) snap
+  | cancel d _ _ _ _ _ sent =>
     exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f, NKeeps.write sent.same⟩) snap
   | cleanEnd => exact inv.quiet rfl (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl⟩⟩) snap
   | truncatedEnd => exact inv.quiet rfl (fun f => by simp [erase] at f) snap
