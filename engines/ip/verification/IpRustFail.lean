@@ -554,7 +554,7 @@ theorem unfail_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draf
       distinct := rel.distinct, oneRoute := rel.oneRoute, onePath := rel.onePath
       pathFamily := rel.pathFamily, pathTimes := rel.pathTimes
       routeFamily := rel.routeFamily, oneFailed := rel.oneFailed.filter _
-      clock := rel.clock, valid := rel.valid, ids := rel.ids, issued := rel.issued }
+      clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, valid := rel.valid, ids := rel.ids, issued := rel.issued }
 
 /-! ## Refusing a gateway failure -/
 
