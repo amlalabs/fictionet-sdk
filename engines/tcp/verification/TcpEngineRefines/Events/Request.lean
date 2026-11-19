@@ -250,11 +250,13 @@ theorem request_core (W : World B S)
       Mid W s' a (TcpSpec.guardedCore t c e).1 (TcpSpec.guardedRelease t c e)
         (TcpSpec.guardedCore t c e).2.1 := by
   intro e
-  obtain ⟨p, hp, he, hx⟩ := payload_normalize_exact W syn.segment.payload exact.2.2
+  obtain ⟨p, hp, he, hf1, hf2, h1, h2⟩ := payload_normalize_spec W syn.segment.payload
+  have hx : PayloadExact W.view p := ⟨h1, h2, he ▸ exact.2.2⟩
   have ha : arrival W.view { syn with segment := { syn.segment with payload := p } } =
       arrival W.view syn := by
     simp only [arrival, segment, he]
   have h0 := request_arm W c mid { syn with segment := { syn.segment with payload := p } } wait hx
+    ⟨hf1, hf2⟩
   simp only [ha] at h0
   simp only [e, rules.Tcp.command_core, hp, bind_ok]
   exact h0
