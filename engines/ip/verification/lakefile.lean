@@ -23,6 +23,7 @@ package ipSpec where
 @[default_target] lean_lib IpReroute
 @[default_target] lean_lib IpRedirectRuns
 @[default_target] lean_lib IpLeast
+@[default_target] lean_lib IpTickLeast
 
 @[default_target] lean_lib IpRateLimit
 
@@ -139,6 +140,8 @@ package ipSpec where
 @[default_target] lean_lib IpRustTick
 @[default_target] lean_lib IpRustPortUnreachable
 @[default_target] lean_lib IpRustExpiry
+@[default_target] lean_lib IpRustLinksRemove
+@[default_target] lean_lib IpRustFreeSlot
 @[default_target] lean_lib IpRustClip
 @[default_target] lean_lib IpRustSendHead
 @[default_target] lean_lib IpRustSendOptions
