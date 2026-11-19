@@ -1,4 +1,5 @@
 import Obligations
+import Steps
 
 /-! # TCP host requirement coverage
 
@@ -18,6 +19,9 @@ It does not assert a whole-host transition refinement.
 | RFC 9293 section 3.4.1 and RFC 6528 section 3, ISS | `iss_spec`, `iss_hash_spec`: the actual shared hash followed by `Services.iss` yields `(now * 250 + hash) mod 2^32` for every `u64` clock value. `iss_source_spec` gives `wireSeq ((IssSource.forPair source pair).at now)` for every keyed pair function. This arithmetic equality is not a proof of cryptographic unpredictability. |
 | RFC 6056 section 3.3.3, ephemeral ports | `bind_spec`, `connect_port_spec`: the shared `EndpointsProofs.select_port_spec` supplies Algorithm 3's exact port and cursor, with the host's complete-pair and listener-overlap suitability predicate. |
 | IP service boundary, in UDP's layout | `source_address_spec`, `max_sizes_spec`, `advise_spec`: exact arguments and replies; advice occupies the pending slot and is acknowledged unchanged. |
+| RFC 9293 section 3.4.1, each connection's ISS (Steps.lean) | `keyed_iss`, `rowWorld`: the services a row is opened with satisfy `TcpEngineRefines.World.iss` for the host's source and the row's pair, `wireSeq ((source.forPair pair).at now)`, with no hypothesis. |
+| Host slots and reads (Steps.lean) | `answer_next_spec`, `advise_next_spec`, `wake_spec`, `service_quiet`, `retry_none`, `command_step_busy`, `command_step_take`: the answer is pulled once, advice goes to IP first, the wake is `earliest`, and a command step takes a command only with no answer, advice or held call waiting. |
+| A connection as the host steps it (Steps.lean), over `ConnRefines` | `engine_below_spec`, `engine_above_spec`, `engine_reads`: through the host's `One` source, a row's engine step is the TCP machine's `takeBelow` or `takeAbove` on what it took, and `after`'s reads (holds, wake, the next request and notice) are the machine's. Not counted until `ConnRefines` is discharged (`conn_of_events`). |
 
 All theorem names above are in `TcpHostProofs` unless qualified otherwise.
 Each new theorem prints its axioms in its defining module.
@@ -29,10 +33,19 @@ OPEN:
   constrain current occupancy, not table capacity. A successful insert
   into a larger table can exceed `HashedRel.capacity`. Therefore no
   unconditional `connect_spec` preserving that relation is asserted.
-* Whole concrete active and passive connection steps, their source-world
-  laws and their composition through `above`, `below`, and `after` await
-  the per-connection theorems. `RelOver` is the field-free extension hook;
-  no connection-step assumption is hidden in `Rel` or `Obligations`.
+* Whole concrete active and passive connection steps and their composition
+  through `above`, `below`, and `after`. The per-row pieces are in
+  Steps.lean over `ConnRefines`; the composition needs a `Rel` field
+  relating each live row's engine to a shell state (`RelOver` of its
+  `rowWorld`). No connection-step assumption is hidden in `Rel` or
+  `Obligations`.
+* The host step theorems cannot conclude a `TcpSpec.HostEngineStep` yet,
+  for two differences between `src/host/mod.rs` and `TcpSpec.Host`:
+  the Rust keeps each connection's outputs in its row and drains rows in
+  turn, while `Host.collect` moves them into one host queue that
+  `drainIp` takes from the head; and the Rust advances one connection's
+  clock when it steps it (the shell's clock), while `HostStep.tick`
+  advances every connection together. Both belong in the host engine spec.
 * `TcpSpec.Listener` does not carry backlog or half-open counts, and
   `TcpSpec.Host` has no command-answer, report, or pending-advice slots.
   `HostView` supplements the protocol records with those observations.
