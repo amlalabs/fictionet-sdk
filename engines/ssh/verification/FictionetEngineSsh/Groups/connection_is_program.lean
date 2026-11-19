@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
+public import FictionetEngineSsh.Groups.types_TerminalMode
 public import FictionetEngineSsh.Groups.types_ChanReq
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
@@ -87,10 +88,9 @@ def connection.Ssh.apply_request
     | types.ChanReq.PtyReq _ cols rows width height modes =>
       let o2 ← types.dimension cols width
       let o3 ← types.dimension rows height
-      let t ← worldBytesInst.corecloneCloneInst.clone modes
+      let v ← worldWorldInst.terminal_modes self.world modes
       let (_, r1) ←
-        ring.Ring.push self.notices (types.Notice.Terminal ch.id o2 o3 (some
-          t))
+        ring.Ring.push self.notices (types.Notice.Terminal ch.id o2 o3 v)
       let s :=
         get_mut_back (some
           {
@@ -148,7 +148,8 @@ def connection.Ssh.apply_request
       let o2 ← types.dimension cols width
       let o3 ← types.dimension rows height
       let (_, r1) ←
-        ring.Ring.push self.notices (types.Notice.Terminal ch.id o2 o3 none)
+        ring.Ring.push self.notices (types.Notice.Terminal ch.id o2 o3
+          (alloc.vec.Vec.new types.TerminalMode))
       let s :=
         get_mut_back (some
           {

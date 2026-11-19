@@ -15,10 +15,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-- `ClientTo(e)`: a connection this endpoint opened, to `e`. -/
 theorem clientTo_test (e : Endpoint) (row : Connection) :
@@ -88,7 +89,7 @@ theorem tcp_server_loop_spec (n : Usize) (rows : Array (Pending S A) L) (cs : Ar
         have : (cs.val.take n.val).any (clientOf (serverRow p k.val)) = false := hc
         simp only [this, Bool.false_eq_true, ↓reduceIte, hadd, bind_ok, hrest, Bool.false_or]
 
-theorem tcp_server_spec (st : Dns L S A C Q P X) (slot : Usize) {p : Pending S A}
+theorem tcp_server_spec (st : Dns B L S A C Q P X) (slot : Usize) {p : Pending S A}
     (hp : st.lookups.rows.val[slot.val]? = some p) (hround : p.round_count.val ≤ S.val)
     (allIn : Bool) :
     tick.Dns.tcp_server st slot allIn =
@@ -103,7 +104,7 @@ theorem tcp_server_spec (st : Dns L S A C Q P X) (slot : Usize) {p : Pending S A
 
 /-- `tcp_server` with the spec's `all` test: true exactly when some next
 server has a connection this endpoint opened. -/
-theorem tcp_server_view {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem tcp_server_view {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (slot : Usize) {p : Pending S A} (hp : st.lookups.rows.val[slot.val]? = some p)
     (hlive : p ∈ live st.lookups) :
     ∃ b, tick.Dns.tcp_server st slot (allInSpec cfg p) = ok b ∧
@@ -134,7 +135,7 @@ def connPick (cs : Array Connection C) (n : Usize) (fr : Route → Bool) (e : En
     Option U64 :=
   ((cs.val.take n.val).find? (connOk fr e)).map (·.key)
 
-theorem tcp_connection_loop_spec (st : Dns L S A C Q P X) (id : U16) (fr : Route → Bool)
+theorem tcp_connection_loop_spec (st : Dns B L S A C Q P X) (id : U16) (fr : Route → Bool)
     (hfr : ∀ r, tick.Dns.fresh st r id = ok (fr r)) (remote : Endpoint)
     (hc : st.connection_count.val ≤ C.val) :
     ∀ (m : Nat) (k : Usize), st.connection_count.val - k.val = m →
@@ -184,7 +185,7 @@ theorem tcp_connection_loop_spec (st : Dns L S A C Q P X) (id : U16) (fr : Route
           simp [hre, hfr, hf, hadd, hrest]
         · simp [hre, hadd, hrest]
 
-theorem tcp_connection_spec (st : Dns L S A C Q P X) (id : U16) (fr : Route → Bool)
+theorem tcp_connection_spec (st : Dns B L S A C Q P X) (id : U16) (fr : Route → Bool)
     (hfr : ∀ r, tick.Dns.fresh st r id = ok (fr r)) (remote : Endpoint)
     (hc : st.connection_count.val ≤ C.val) :
     tick.Dns.tcp_connection st remote id = ok (connPick st.connections st.connection_count fr remote) := by
@@ -201,18 +202,21 @@ def tcpPick (cs : Array Connection C) (n : Usize) (fr : Route → Bool) (retry :
   if isNextAt retry p allIn j then (connPick cs n fr (serverRow p j)).map fun k => (j, k)
   else none
 
-theorem tcp_route_loop_spec (st : Dns L S A C Q P X) (id : U16) (fr : Route → Bool)
+theorem tcp_route_loop_spec (st : Dns B L S A C Q P X) (id : U16) (fr : Route → Bool)
     (hfr : ∀ r, tick.Dns.fresh st r id = ok (fr r)) (hc : st.connection_count.val ≤ C.val)
     (slot : Usize) {p : Pending S A} (hp : st.lookups.rows.val[slot.val]? = some p)
     (hround : p.round_count.val ≤ S.val) (allIn : Bool) (count : Usize)
     (hcount : count.val ≤ S.val) :
     ∀ (n : Nat) (k : Usize), count.val - k.val = n → k.val ≤ count.val →
       ∃ o, tick.Dns.tcp_route_loop st.now st.connection_count st.opening_count
-          st.client_credits st.draw st.server_idle st.output st.config.work_limit
+          st.client_credits st.draw st.server_idle st.output st.asked st.next_handle
+          st.config.work_limit
           st.config.max_retained st.config.max_lookups st.config.udp_receive
           st.config.udp_minimum st.config.no_history st.config.retry_limit st.config.tcp_wait
           st.config.server_idle st.config.sources st.config.source_count st.config.excluded
-          st.config.excluded_count st.lookups.rows st.lookups.order st.lookups.count st.rtts
+          st.config.excluded_count st.config.listeners st.config.listener_count st.config.unicast
+          st.config.unicast_count st.config.server_hold_ms st.config.held_max
+          st.lookups.rows st.lookups.order st.lookups.count st.rtts
           st.connections st.opening slot allIn id st.config.retry_limit count k = ok o ∧
         o.map (fun x => (x.1.val, x.2)) =
           ((List.range count.val).drop k.val).findSome?
@@ -257,7 +261,7 @@ theorem tcp_route_loop_spec (st : Dns L S A C Q P X) (id : U16) (fr : Route → 
         · simp
         · simp [tcpPick, hk, hpick]
 
-theorem tcp_route_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem tcp_route_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (slot : Usize) {p : Pending S A} (hp : st.lookups.rows.val[slot.val]? = some p)
     (hround : p.round_count.val ≤ S.val) (allIn : Bool) (id : U16) :
     ∃ o, tick.Dns.tcp_route st slot allIn id = ok o ∧
@@ -279,7 +283,7 @@ theorem tcp_route_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel c
 draw with ID `id`: none exactly when the spec allows no send
 (`ServiceOne.discardDraw`), and a server and connection it returns is a
 send the spec allows with the `tcpWait` delay (`ServiceOne.send`). -/
-theorem tcp_route_view {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem tcp_route_view {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (slot : Usize) {p : Pending S A} (hp : st.lookups.rows.val[slot.val]? = some p)
     (hlive : p ∈ live st.lookups) (id port : U16) (hdraw : st.draw = some (id, port))
     (hdead : s.now < (pendView p).request.deadline) (hdue : (pendView p).next ≤ s.now)

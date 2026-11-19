@@ -4,6 +4,7 @@ open Lake DSL
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
+require codecMeaning from "../../../codec/verification/meaning"
 require protoIpSpec from "../../../protocols/ip/verification/spec"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
 require admissionSpec from "../../../core/verification/admission-spec"
@@ -17,6 +18,11 @@ package ipSpec where
 @[default_target] lean_lib IpAdapterPreservation
 
 @[default_target] lean_lib IpSatisfiable
+@[default_target] lean_lib IpProbeRuns
+@[default_target] lean_lib IpBudgetRuns
+@[default_target] lean_lib IpReroute
+@[default_target] lean_lib IpRedirectRuns
+@[default_target] lean_lib IpLeast
 
 @[default_target] lean_lib IpRateLimit
 
@@ -30,6 +36,9 @@ package ipSpec where
 @[default_target] lean_lib IpReassemblyOrder6
 
 @[default_target] lean_lib IpIcmpResponder
+@[default_target] lean_lib IpIcmpEncodable
+@[default_target] lean_lib IpDelivered
+@[default_target] lean_lib IpIdentification
 
 @[default_target] lean_lib IpEchoEncoded
 @[default_target] lean_lib IpEchoEncoded4
@@ -104,7 +113,39 @@ package ipSpec where
 @[default_target] lean_lib IpRustRun
 @[default_target] lean_lib IpRustCharge
 @[default_target] lean_lib IpRustLinks
+@[default_target] lean_lib IpRustLinksPush
 @[default_target] lean_lib IpRustStep
+@[default_target] lean_lib IpRustQueries
+@[default_target] lean_lib IpRustRoutes
+@[default_target] lean_lib IpRustEncode
+@[default_target] lean_lib IpRustIds
+@[default_target] lean_lib IpRustProbe
+@[default_target] lean_lib IpRustSizes
+@[default_target] lean_lib IpRustAdvise
+@[default_target] lean_lib IpRustFail
+@[default_target] lean_lib IpRustReroute
+@[default_target] lean_lib IpRustRedirect
+@[default_target] lean_lib IpRustRedirectStep
+@[default_target] lean_lib IpRustNextHop
+@[default_target] lean_lib IpRustPutOptions
+@[default_target] lean_lib IpRustReport
+@[default_target] lean_lib IpRustReport6
+@[default_target] lean_lib IpRustReceive4
+@[default_target] lean_lib IpRustOptionArms4
+@[default_target] lean_lib IpRustDeliver
+@[default_target] lean_lib IpRustDispatch4
+@[default_target] lean_lib IpRustStamp4
+@[default_target] lean_lib IpSendOptions4
+@[default_target] lean_lib IpRustTick
+@[default_target] lean_lib IpRustPortUnreachable
+@[default_target] lean_lib IpRustExpiry
+@[default_target] lean_lib IpRustClip
+@[default_target] lean_lib IpRustSendHead
+@[default_target] lean_lib IpRustSendOptions
+@[default_target] lean_lib IpRustSendable4
+@[default_target] lean_lib IpRustWriteHead
+@[default_target] lean_lib IpSend4Cost
+@[default_target] lean_lib IpRustTransmit
 
 -- Reassembly slot update and history release as they were before they used
 -- the shared Admission keyed rows, and their equivalence with them. Nothing

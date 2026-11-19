@@ -10,14 +10,14 @@ use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 use crate::Tcp;
 use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PENDING, PROBE,
-    RECEIVE_BASE, RETRANSMIT, TIME_WAIT, chosen_threshold, congestion_timeout, duplicate_ack,
-    effective_mss, holds_sequence, idle_restart, in_window, initial_window, later, lift_seq, max64,
-    min64, new_ack, older_timestamp, pick, readable, retry_below, sub0, synchronized, wire,
-    writable,
+    RECEIVE_BASE, RETRANSMIT, TIME_WAIT, Tcb, at_or_after, chosen_threshold, congestion_timeout,
+    duplicate_ack, effective_mss, holds_sequence, idle_restart, in_window, initial_window, later,
+    lift_seq, max64, min64, new_ack, older_timestamp, pick, readable, retry_below, sub0,
+    synchronized, wire, writable,
 };
 use crate::send::Sent;
 use crate::types::{
-    Arrival, Below, Command, Error, IcmpError, IpOutput, Notice, Options, Outgoing, Payload,
+    Arrival, Below, Command, Error, IcmpError, IpOutput, Notice, Options, Outgoing, Payload, Route,
     SackBlock, Segment, Services, State, Timestamps, flags,
 };
 
@@ -74,15 +74,46 @@ pub struct Before {
     pub ts_recent: Option<(u32, u64)>,
 }
 
+/// What `finalize` reads of the head of the retransmission queue
+/// (`TcpSpec.resent` and the R1 counts).
+#[derive(Clone, Copy)]
+pub struct HeadCounts {
+    /// The event sent the head entry again.
+    pub resent: bool,
+    /// Retransmissions of the head entry after the event.
+    pub count: u64,
+    /// Retransmissions of the head entry before the event.
+    pub old_count: u64,
+}
+
 fn has(flags: u8, bit: u8) -> bool {
     flags & bit != 0
 }
 
-/// RFC 9293 section 3.4 (`TcpSpec.segmentLength`).
+/// The text length past which `text_length` stops counting exactly.
+pub const LONG: u64 = 1 << 33;
+
+/// The length of a segment's text, for position arithmetic. A text of
+/// `LONG` octets or more counts as `LONG` plus its length modulo 2^32: a
+/// lifted position is within 2^31 of RCV.NXT and the honored window is
+/// below 2^32, so every window test answers for it as for its true
+/// length, SEG.SEQ + SEG.LEN keeps its wire value, and no sum with a
+/// position overflows.
+pub fn text_length<B: AsRef<[u8]>>(p: &Segment<B>) -> u64 {
+    let n = p.payload.len() as u64;
+    if n < LONG {
+        n
+    } else {
+        LONG + (n & 0xffff_ffff)
+    }
+}
+
+/// RFC 9293 section 3.4 (`TcpSpec.segmentLength`), with the text counted
+/// by `text_length`.
 pub fn segment_length<B: AsRef<[u8]>>(p: &Segment<B>) -> u64 {
     let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
     let fin = if has(p.flags, flags::FIN) { 1 } else { 0 };
-    p.payload.len() as u64 + syn + fin
+    text_length(p) + syn + fin
 }
 
 /// RFC 9293 section 3.1 (`TcpSpec.message`): a semantic segment.
@@ -284,10 +315,13 @@ impl<
     /// the held runs, so it is as many runs as fit. The window keeps the
     /// count of runs.
     fn report_count(&self, with_data: bool) -> u64 {
-        if !self.tcb.sack_peer {
+        // With no held run the count is zero whatever the budget, so the
+        // budget is worked out only when something is held.
+        let runs = self.window.runs();
+        if !self.tcb.sack_peer | (runs == 0) {
             return 0;
         }
-        min64(self.report_budget(with_data), self.window.runs())
+        min64(self.report_budget(with_data), runs)
     }
 
     /// RFC 2018 sections 4 and 8 (`TcpSpec.reportBlocks`): the triggering
@@ -302,7 +336,11 @@ impl<
         if self.window.held() == 0 {
             return (out, 0);
         }
-        let count = self.report_budget(with_data) as usize;
+        // Every block is a held run and the list holds each once, so the
+        // list is full at the budget or at the number of runs, whichever
+        // is less: the walk stops there instead of scanning the rest of
+        // the window for runs that are not there.
+        let count = self.report_count(with_data) as usize;
         let floor = self.window.next();
         let limit = self.held_limit();
         if let Some(position) = self.tcb.sack_trigger {
@@ -435,7 +473,9 @@ impl<
         self.ranges.reset(0);
         self.sent.clear();
         self.peer.clear();
-        let next = self.window.next();
+        // The window restarts at RCV.NXT, which counts a FIN the window's
+        // own cursor does not (peer_fin is cleared above).
+        let next = self.tcb.rcv_next;
         self.window.reset(next);
         self.retained_syn = None;
         self.clear_deferred();
@@ -503,77 +543,8 @@ impl<
     /// RFC 9293 sections 3.10.1 and 3.10.7.2 (`TcpSpec.startSyn`).
     fn start_syn(&mut self, iss: u64, passive: bool) {
         let now = self.tcb.now;
-        {
-            let t = &mut self.tcb;
-            t.state = if passive {
-                State::SynReceived
-            } else {
-                State::SynSent
-            };
-            t.passive = passive;
-            if t.hold_window {
-                t.rcv_window = 0;
-            } else if !passive {
-                let shift = if t.scale_enabled {
-                    if t.offered_scale < 14 {
-                        t.offered_scale
-                    } else {
-                        14
-                    }
-                } else {
-                    0
-                };
-                t.rcv_window = min64(t.receive_capacity, 65535u64 << shift);
-            }
-            if passive {
-                t.last_ack_sent = t.rcv_next;
-                t.max_rcv_right = t.rcv_next;
-            } else {
-                t.receive_scale = 0;
-                t.send_scale = 0;
-                t.ts_recent = None;
-                t.last_ack_sent = RECEIVE_BASE;
-                t.max_rcv_right = RECEIVE_BASE;
-                t.snd_wl2 = 0;
-                t.snd_wl1 = RECEIVE_BASE;
-                t.peer_mss = None;
-                t.snd_window = 0;
-                t.max_window = 0;
-                t.rcv_next = RECEIVE_BASE;
-            }
-            t.scaling &= passive;
-            t.timestamps_active &= passive;
-            t.ecn_active &= passive;
-            t.echo_ce = false;
-            t.cwr_pending = false;
-            t.congestion_end = iss;
-            t.sack_peer &= passive;
-            t.sack_history_len = 0;
-            t.sack_trigger = None;
-            t.snd_up = match t.snd_up {
-                Some(up) => Some(sub0(up, t.snd_next) + iss + 1),
-                None => None,
-            };
-            t.iss = iss;
-            t.snd_una = iss;
-            t.snd_next = iss + 1;
-            t.last_sent_at = now;
-            t.timing = Some(crate::control::Timed {
-                start: iss,
-                stop: iss + 1,
-                sent_at: now,
-            });
-            t.syn_retransmitted = false;
-            let fresh = Estimator::new(&t.rtt_config);
-            t.rtt = fresh;
-            t.congestion.ssthresh = LARGEST_WINDOW;
-            t.congestion.duplicate_acks = 0;
-            t.congestion.fast_recovery = false;
-            t.congestion.timeout_recovery = false;
-            t.congestion.limited_sent = 0;
-            t.congestion.limited_allowance = 0;
-            t.congestion.bytes_acked = 0;
-        }
+        syn_state(&mut self.tcb, passive);
+        syn_sequence(&mut self.tcb, iss, now);
         if !passive {
             self.window.reset(RECEIVE_BASE);
         }
@@ -677,7 +648,7 @@ impl<
         let t = &self.tcb;
         let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
         let first = self.rcv_lift(p.seq) + syn;
-        let length = p.payload.len() as u64;
+        let length = text_length(p);
         let mut high = min64(first + length, t.rcv_next + t.honored_window());
         if let Some(fin) = t.held_fin {
             high = min64(high, fin);
@@ -697,24 +668,24 @@ impl<
         }
         let count = min64(high - low, budget);
         let first_len = p.payload.first.len() as u64;
+        let skip = low - first;
         let mut done = 0u64;
-        if low < first + first_len {
-            let n = min64(count, first + first_len - low);
+        if skip < first_len {
+            let n = min64(count, first_len - skip);
             self.window
-                .append(p.payload.first.bytes(), (low - first) as usize, n);
+                .append(p.payload.first.bytes(), skip as usize, n);
             done = n;
         }
         if done < count {
-            let from = (low + done - first - first_len) as usize;
+            let from = (skip + done - first_len) as usize;
             self.window
                 .append(p.payload.second.bytes(), from, count - done);
         }
         count
     }
 
-    /// `TcpSpec.retainText`.
-    fn retain_text(&mut self, p: &Segment<B>) {
-        let (first, low, high, budget) = self.text_bounds(p);
+    /// `TcpSpec.retainText`, over the bounds `text_bounds` gave.
+    fn retain_text(&mut self, p: &Segment<B>, first: u64, low: u64, high: u64, budget: u64) {
         if low >= high {
             return;
         }
@@ -722,22 +693,17 @@ impl<
         if budget == 0 {
             return;
         }
-        let first_len = p.payload.first.len() as u64;
-        if low < first + first_len {
-            let stop = min64(high, first + first_len);
+        // The end of the first slice, or `high` if the first slice reaches it.
+        let end = first + min64(p.payload.first.len() as u64, high - first);
+        if low < end {
             self.window
-                .retain(p.payload.first.bytes(), first, low, stop, budget);
+                .retain(p.payload.first.bytes(), first, low, end, budget);
         }
         let used = sub0(capacity, self.window.held());
-        if (high > first + first_len) & (used > 0) {
-            let from = max64(low, first + first_len);
-            self.window.retain(
-                p.payload.second.bytes(),
-                first + first_len,
-                from,
-                high,
-                used,
-            );
+        if (high > end) & (used > 0) {
+            let from = max64(low, end);
+            self.window
+                .retain(p.payload.second.bytes(), end, from, high, used);
         }
     }
 
@@ -749,17 +715,16 @@ impl<
         if self.tcb.honored_window() == 0 {
             return AckNeed::Immediate;
         }
-        let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
-        let start = self.rcv_lift(p.seq) + syn;
         let old_next = self.tcb.rcv_next;
         let had_held = self.window.held() > 0;
+        // `first` is the position of the first octet (the spec's `start`).
         let (first, low, high, budget) = self.text_bounds(p);
         let drained = if !had_held & (low == old_next) {
             // Nothing held: what is kept from the next position on is
             // contiguous and below any held FIN, so `drain` takes all of it.
             self.append_text(p, first, low, high, budget)
         } else {
-            self.retain_text(p);
+            self.retain_text(p, first, low, high, budget);
             let held = self.window.held();
             let fin_at = match self.tcb.held_fin {
                 Some(f) => f,
@@ -775,9 +740,9 @@ impl<
         if t.local_mss <= p.payload.len() as u64 {
             t.unacked_segments += 1;
         }
-        t.sack_trigger = if drained == 0 { Some(start) } else { None };
+        t.sack_trigger = if drained == 0 { Some(first) } else { None };
         let rest = self.window.held() > 0;
-        if (start != old_next) | had_held | rest {
+        if (first != old_next) | had_held | rest {
             return AckNeed::Immediate;
         }
         let t = &self.tcb;
@@ -811,7 +776,7 @@ impl<
         let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
         let fin = has(p.flags, flags::FIN);
         let t = &self.tcb;
-        let position = self.rcv_lift(p.seq) + syn + p.payload.len() as u64;
+        let position = self.rcv_lift(p.seq) + syn + text_length(p);
         let honored = t.honored_window();
         let open = readable(t.state) & !t.peer_fin;
         let fresh = fin & open & in_window(t.rcv_next, honored, position);
@@ -883,7 +848,7 @@ impl<
         let held_fin = self.tcb.held_fin;
         let next = self.tcb.rcv_next;
         let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
-        let fin_at = self.rcv_lift(p.seq) + syn + p.payload.len() as u64;
+        let fin_at = self.rcv_lift(p.seq) + syn + text_length(p);
         self.receive_urgent(p);
         let primed =
             has(p.flags, flags::FIN) & readable(self.tcb.state) & in_window(next, honored, fin_at);
@@ -919,7 +884,9 @@ impl<
     /// RFC 5961 section 7 (`TcpSpec.challenge`).
     fn challenge(&mut self) {
         let t = &mut self.tcb;
-        let fresh = t.challenge_start + t.challenge_interval <= t.now;
+        // start + interval <= now, without the sum: total for every word.
+        let fresh =
+            (t.challenge_start <= t.now) & (t.challenge_interval <= sub0(t.now, t.challenge_start));
         let start = if fresh { t.now } else { t.challenge_start };
         let count = if fresh { 0 } else { t.challenge_count };
         t.challenge_start = start;
@@ -1076,7 +1043,48 @@ impl<
         let una = self.tcb.snd_una;
         let next = self.tcb.snd_next;
         let advanced = (una < ack) & (ack <= next);
-        // The SACK blocks inside the flight, and whether one is news.
+        let (blocks, count, fresh) = self.sack_blocks(p, una, next);
+        // RFC 5681 section 3.2 step 1: a sender using SACK (our SYN offers
+        // it whenever SACK is enabled) sends new data on a duplicate ACK only
+        // with new SACK information.
+        let allow_limited = !self.tcb.sack_enabled | fresh;
+        let duplicate = self.is_duplicate_ack(p, ack);
+        let c = if advanced {
+            new_ack(
+                self.tcb.congestion,
+                &self.choice,
+                self.tcb.byte_counting,
+                self.acked_text(ack),
+            )
+        } else if duplicate {
+            duplicate_ack(
+                self.tcb.congestion,
+                &self.choice,
+                sub0(next, una),
+                allow_limited,
+            )
+        } else {
+            self.tcb.congestion
+        };
+        let mut i = 0usize;
+        while i < count {
+            self.peer.add(blocks[i].0, blocks[i].1);
+            i += 1;
+        }
+        if advanced {
+            self.take_ack(p, una, ack);
+        }
+        self.tcb.congestion = c;
+    }
+
+    /// RFC 2018: the SACK blocks of `p` inside the flight [una, next), how
+    /// many there are, and whether one covers octets not yet covered.
+    fn sack_blocks(
+        &mut self,
+        p: &Segment<B>,
+        una: u64,
+        next: u64,
+    ) -> ([(u64, u64); 4], usize, bool) {
         let mut blocks = [(0u64, 0u64); 4];
         let mut count = 0usize;
         let mut fresh = false;
@@ -1098,50 +1106,27 @@ impl<
                 i += 1;
             }
         }
-        let using = (self.peer.count() > 0) | (count > 0);
-        let duplicate = self.is_duplicate_ack(p, ack);
-        let c = if advanced {
-            new_ack(
-                self.tcb.congestion,
-                &self.choice,
-                self.tcb.byte_counting,
-                self.acked_text(ack),
-            )
-        } else if duplicate {
-            duplicate_ack(
-                self.tcb.congestion,
-                &self.choice,
-                sub0(next, una),
-                !using | fresh,
-            )
-        } else {
-            self.tcb.congestion
-        };
-        let mut i = 0usize;
-        while i < count {
-            self.peer.add(blocks[i].0, blocks[i].1);
-            i += 1;
-        }
-        if advanced {
-            self.take_timestamp_sample(p, ack);
-            self.tcb.snd_una = ack;
-            self.tcb.congestion = c;
-            self.peer.remove(una, ack);
-            self.sent.acknowledge(ack);
-            self.ranges.release(ack);
-            self.tcb.snd_up = match self.tcb.snd_up {
-                Some(up) => {
-                    if ack < up {
-                        Some(up)
-                    } else {
-                        None
-                    }
+        (blocks, count, fresh)
+    }
+
+    /// An acknowledgment that advances SND.UNA from `una` to `ack`: its
+    /// timestamp sample, and the queues and urgent pointer it releases.
+    fn take_ack(&mut self, p: &Segment<B>, una: u64, ack: u64) {
+        self.take_timestamp_sample(p, ack);
+        self.tcb.snd_una = ack;
+        self.peer.remove(una, ack);
+        self.sent.acknowledge(ack);
+        self.ranges.release(ack);
+        self.tcb.snd_up = match self.tcb.snd_up {
+            Some(up) => {
+                if ack < up {
+                    Some(up)
+                } else {
+                    None
                 }
-                None => None,
-            };
-        } else {
-            self.tcb.congestion = c;
-        }
+            }
+            None => None,
+        };
     }
 
     /// RFC 3168 section 6.1.2 (`TcpSpec.reactEcn`), with `before` the state
@@ -1783,6 +1768,9 @@ impl<
         if short & spare {
             let tail = s.after(s.start + part.length());
             let _ = self.sent.push_front(tail);
+            // The old stamp's record is keyed by the entry's end, which the
+            // tail keeps; the prefix is stamped when it is emitted.
+            resent.ts = None;
         }
         resent.transmissions = s.transmissions + 1;
         resent.sent_at = now;
@@ -1812,7 +1800,8 @@ impl<
             t.set_deadline(PROBE, Some(later(now, interval)));
             t.probe_interval = interval;
             let probe = message(
-                wire(t.snd_next - 1),
+                // SEG.SEQ = SND.NXT - 1 modulo 2^32 (RFC 9293 3.8.4, 3.8.6.1).
+                wire(t.snd_next.wrapping_sub(1)),
                 Some(wire(t.rcv_next)),
                 0,
                 None,
@@ -1872,7 +1861,7 @@ impl<
         let at = later(t.now, t.keep_interval);
         t.set_deadline(KEEP, Some(at));
         let probe = message(
-            wire(t.snd_next - 1),
+            wire(t.snd_next.wrapping_sub(1)),
             Some(wire(t.rcv_next)),
             0,
             None,
@@ -2228,82 +2217,11 @@ impl<
     /// flag.
     pub(crate) fn command_core(&mut self, command: Command<B>) -> bool {
         match command {
-            Command::ActiveOpen { broadcast_remote } => {
-                if self.quiet() {
-                    return false;
-                }
-                if broadcast_remote {
-                    self.fail(Error::BadRemote);
-                } else if (self.tcb.state == State::Closed) | (self.tcb.state == State::Listen) {
-                    let iss = self.draw_iss();
-                    self.start_syn(iss, false);
-                } else {
-                    self.fail(Error::Exists);
-                }
-                false
-            }
-            Command::PassiveOpen => {
-                if self.tcb.state == State::Closed {
-                    self.tcb.state = State::Listen;
-                    self.tcb.passive = true;
-                    self.tell(Notice::Ok);
-                } else {
-                    self.fail(Error::Exists);
-                }
-                false
-            }
-            Command::Request { syn, wait } => {
-                if self.quiet() {
-                    return false;
-                }
-                let f = syn.segment.flags;
-                let ok = (self.tcb.state == State::Closed)
-                    & valid_envelope(&syn)
-                    & has(f, flags::SYN)
-                    & !has(f, flags::RST)
-                    & !has(f, flags::ACK);
-                if ok {
-                    self.tcb.state = State::Pending;
-                    self.retained_syn = Some(syn.segment);
-                    let at = later(self.tcb.now, wait);
-                    self.tcb.set_deadline(PENDING, Some(at));
-                    self.tell(Notice::Request);
-                } else {
-                    self.fail(Error::Invalid);
-                }
-                false
-            }
-            Command::Accept => {
-                if self.quiet() {
-                    return false;
-                }
-                if self.tcb.state != State::Pending {
-                    self.fail(Error::Invalid);
-                    return false;
-                }
-                match self.retained_syn.take() {
-                    Some(syn) => {
-                        self.tcb.state = State::Listen;
-                        self.tcb.passive = true;
-                        self.tcb.set_deadline(PENDING, None);
-                        self.receive_segment(&syn, false)
-                    }
-                    None => {
-                        self.flush(State::Closed);
-                        self.fail(Error::Invalid);
-                        self.tell(Notice::Reset);
-                        false
-                    }
-                }
-            }
-            Command::Reject => {
-                if self.tcb.state == State::Pending {
-                    self.reject();
-                } else {
-                    self.fail(Error::Invalid);
-                }
-                false
-            }
+            Command::ActiveOpen { broadcast_remote } => self.active_open(broadcast_remote),
+            Command::PassiveOpen => self.passive_open(),
+            Command::Request { syn, wait } => self.request(syn, wait),
+            Command::Accept => self.accept(),
+            Command::Reject => self.reject_request(),
             Command::Write { data, urgent } => {
                 self.write(data, urgent);
                 false
@@ -2316,136 +2234,251 @@ impl<
                 self.abort();
                 false
             }
-            Command::SetNagle(on) => {
-                self.tcb.nagle = on;
-                self.tell(Notice::Ok);
-                false
-            }
-            Command::SetThresholds { r1, r2 } => {
-                let t = &self.tcb;
-                let r2_ok = match r2 {
-                    Some(x) => (100000 <= x) & retry_below(t.rto(), t.ceiling, r1, x),
-                    None => true,
-                };
-                if (3 <= r1) & r2_ok {
-                    self.tcb.r1 = r1;
-                    self.tcb.r2 = r2;
-                    self.tell(Notice::Ok);
-                    true
-                } else {
-                    self.fail(Error::Invalid);
-                    false
-                }
-            }
-            Command::SetSynTimeout(duration) => {
-                let t = &self.tcb;
-                if (180000 <= duration) & retry_below(t.rto(), t.ceiling, t.r1, duration) {
-                    self.tcb.r2_syn = duration;
-                    self.tell(Notice::Ok);
-                    true
-                } else {
-                    self.fail(Error::Invalid);
-                    false
-                }
-            }
-            Command::SetUserTimeout(duration) => {
-                let at = later(self.tcb.now, duration);
-                self.tcb.set_deadline(APPLICATION, Some(at));
-                self.tell(Notice::Ok);
-                false
-            }
-            Command::HoldWindow(on) => {
-                let old = self.tcb.rcv_window;
-                self.tcb.hold_window = on;
-                let window = self.receive_window(self.window.ready());
-                self.tcb.rcv_window = window;
-                self.tell(Notice::Ok);
-                if old < window {
-                    self.emit_acknowledgment();
-                }
-                false
-            }
+            Command::SetNagle(on) => self.set_nagle(on),
+            Command::SetThresholds { r1, r2 } => self.set_thresholds(r1, r2),
+            Command::SetSynTimeout(duration) => self.set_syn_timeout(duration),
+            Command::SetUserTimeout(duration) => self.set_user_timeout(duration),
+            Command::HoldWindow(on) => self.hold_window(on),
             Command::SetKeepAlive {
                 on,
                 idle,
                 interval,
                 limit,
-            } => {
-                if (0 < idle) & (0 < interval) & (2 <= limit) {
-                    let t = &mut self.tcb;
-                    t.keep_alive = on;
-                    t.keep_idle = idle;
-                    t.keep_interval = interval;
-                    t.keep_limit = limit;
-                    t.set_deadline(KEEP, None);
-                    t.keep_probes = 0;
-                    self.tell(Notice::Ok);
-                } else {
-                    self.fail(Error::Invalid);
-                }
-                false
+            } => self.set_keep_alive(on, idle, interval, limit),
+            Command::SetReports(on) => self.set_reports(on),
+            Command::SetDiffserv(value) => self.set_diffserv(value),
+            Command::SetTtl(value) => self.set_ttl(value),
+            Command::SetSourceRoute(route) => self.set_source_route(route),
+            Command::Status => self.status(),
+            Command::UrgentStatus => self.urgent_status(),
+            Command::Recover => self.recover(),
+        }
+    }
+
+    // ---- Opening (RFC 9293 section 3.10.1).
+
+    fn active_open(&mut self, broadcast_remote: bool) -> bool {
+        if self.quiet() {
+            return false;
+        }
+        if broadcast_remote {
+            self.fail(Error::BadRemote);
+        } else if (self.tcb.state == State::Closed) | (self.tcb.state == State::Listen) {
+            let iss = self.draw_iss();
+            self.start_syn(iss, false);
+        } else {
+            self.fail(Error::Exists);
+        }
+        false
+    }
+
+    fn passive_open(&mut self) -> bool {
+        if self.tcb.state == State::Closed {
+            self.tcb.state = State::Listen;
+            self.tcb.passive = true;
+            self.tell(Notice::Ok);
+        } else {
+            self.fail(Error::Exists);
+        }
+        false
+    }
+
+    fn request(&mut self, syn: Arrival<B>, wait: u64) -> bool {
+        if self.quiet() {
+            return false;
+        }
+        let f = syn.segment.flags;
+        let ok = (self.tcb.state == State::Closed)
+            & valid_envelope(&syn)
+            & has(f, flags::SYN)
+            & !has(f, flags::RST)
+            & !has(f, flags::ACK);
+        if ok {
+            self.tcb.state = State::Pending;
+            self.retained_syn = Some(syn.segment);
+            let at = later(self.tcb.now, wait);
+            self.tcb.set_deadline(PENDING, Some(at));
+            self.tell(Notice::Request);
+        } else {
+            self.fail(Error::Invalid);
+        }
+        false
+    }
+
+    fn accept(&mut self) -> bool {
+        if self.quiet() {
+            return false;
+        }
+        if self.tcb.state != State::Pending {
+            self.fail(Error::Invalid);
+            return false;
+        }
+        match self.retained_syn.take() {
+            Some(syn) => {
+                self.tcb.state = State::Listen;
+                self.tcb.passive = true;
+                self.tcb.set_deadline(PENDING, None);
+                self.receive_segment(&syn, false)
             }
-            Command::SetReports(on) => {
-                self.tcb.report_errors = on;
-                self.tcb.report_delivery = on;
-                self.tell(Notice::Ok);
-                false
-            }
-            Command::SetDiffserv(value) => {
-                self.tcb.diffserv = value;
-                self.tell(Notice::Ok);
-                false
-            }
-            Command::SetTtl(value) => {
-                self.tcb.ttl = value;
-                self.tell(Notice::Ok);
-                false
-            }
-            Command::SetSourceRoute(route) => {
-                if (self.tcb.state == State::Closed) | (self.tcb.state == State::Listen) {
-                    self.tcb.source_route = Some(route);
-                    self.tcb.route_from_user = true;
-                    self.tell(Notice::Ok);
-                } else {
-                    self.fail(Error::Invalid);
-                }
-                false
-            }
-            Command::Status => {
-                if self.tcb.state == State::Closed {
-                    self.fail(Error::Nonexistent);
-                } else {
-                    let state = self.tcb.state;
-                    let send_queued = self.unsent;
-                    let receive_queued = self.window.ready();
-                    self.tell(Notice::Status {
-                        state,
-                        send_queued,
-                        receive_queued,
-                    });
-                }
-                false
-            }
-            Command::UrgentStatus => {
-                let t = &self.tcb;
-                let fin = if t.peer_fin { 1 } else { 0 };
-                let up = match t.rcv_up {
-                    Some(up) => up,
-                    None => t.rcv_next,
-                };
-                let consumed = t.rcv_next - fin - self.window.ready();
-                let left = sub0(up, consumed);
-                self.tell(Notice::Urgent(left));
-                false
-            }
-            Command::Recover => {
-                let now = self.tcb.now;
+            None => {
                 self.flush(State::Closed);
-                self.tcb.quiet_until = Some(later(now, 120000));
+                self.fail(Error::Invalid);
                 self.tell(Notice::Reset);
                 false
             }
         }
+    }
+
+    fn reject_request(&mut self) -> bool {
+        if self.tcb.state == State::Pending {
+            self.reject();
+        } else {
+            self.fail(Error::Invalid);
+        }
+        false
+    }
+
+    // ---- Settings (RFC 9293 sections 3.7.4, 3.8.3, 3.8.4 and 3.9.1).
+
+    fn set_nagle(&mut self, on: bool) -> bool {
+        self.tcb.nagle = on;
+        self.tell(Notice::Ok);
+        false
+    }
+
+    fn set_thresholds(&mut self, r1: u64, r2: Option<u64>) -> bool {
+        let t = &self.tcb;
+        let r2_ok = match r2 {
+            Some(x) => (100000 <= x) & retry_below(t.rto(), t.ceiling, r1, x),
+            None => true,
+        };
+        if (3 <= r1) & r2_ok {
+            self.tcb.r1 = r1;
+            self.tcb.r2 = r2;
+            self.tell(Notice::Ok);
+            true
+        } else {
+            self.fail(Error::Invalid);
+            false
+        }
+    }
+
+    fn set_syn_timeout(&mut self, duration: u64) -> bool {
+        let t = &self.tcb;
+        if (180000 <= duration) & retry_below(t.rto(), t.ceiling, t.r1, duration) {
+            self.tcb.r2_syn = duration;
+            self.tell(Notice::Ok);
+            true
+        } else {
+            self.fail(Error::Invalid);
+            false
+        }
+    }
+
+    fn set_user_timeout(&mut self, duration: u64) -> bool {
+        let at = later(self.tcb.now, duration);
+        self.tcb.set_deadline(APPLICATION, Some(at));
+        self.tell(Notice::Ok);
+        false
+    }
+
+    fn hold_window(&mut self, on: bool) -> bool {
+        let old = self.tcb.rcv_window;
+        self.tcb.hold_window = on;
+        let window = self.receive_window(self.window.ready());
+        self.tcb.rcv_window = window;
+        self.tell(Notice::Ok);
+        if old < window {
+            self.emit_acknowledgment();
+        }
+        false
+    }
+
+    fn set_keep_alive(&mut self, on: bool, idle: u64, interval: u64, limit: u64) -> bool {
+        if (0 < idle) & (0 < interval) & (2 <= limit) {
+            let t = &mut self.tcb;
+            t.keep_alive = on;
+            t.keep_idle = idle;
+            t.keep_interval = interval;
+            t.keep_limit = limit;
+            t.set_deadline(KEEP, None);
+            t.keep_probes = 0;
+            self.tell(Notice::Ok);
+        } else {
+            self.fail(Error::Invalid);
+        }
+        false
+    }
+
+    fn set_reports(&mut self, on: bool) -> bool {
+        self.tcb.report_errors = on;
+        self.tcb.report_delivery = on;
+        self.tell(Notice::Ok);
+        false
+    }
+
+    fn set_diffserv(&mut self, value: u8) -> bool {
+        self.tcb.diffserv = value;
+        self.tell(Notice::Ok);
+        false
+    }
+
+    fn set_ttl(&mut self, value: u8) -> bool {
+        self.tcb.ttl = value;
+        self.tell(Notice::Ok);
+        false
+    }
+
+    fn set_source_route(&mut self, route: Route) -> bool {
+        if (self.tcb.state == State::Closed) | (self.tcb.state == State::Listen) {
+            self.tcb.source_route = Some(route);
+            self.tcb.route_from_user = true;
+            self.tell(Notice::Ok);
+        } else {
+            self.fail(Error::Invalid);
+        }
+        false
+    }
+
+    // ---- Reports and recovery (RFC 9293 sections 3.10.6 and 3.4.3).
+
+    fn status(&mut self) -> bool {
+        if self.tcb.state == State::Closed {
+            self.fail(Error::Nonexistent);
+        } else {
+            let state = self.tcb.state;
+            let send_queued = self.unsent;
+            let receive_queued = self.window.ready();
+            self.tell(Notice::Status {
+                state,
+                send_queued,
+                receive_queued,
+            });
+        }
+        false
+    }
+
+    fn urgent_status(&mut self) -> bool {
+        let t = &self.tcb;
+        // RFC 9293 section 3.8.5: with no urgent pointer there is no urgent
+        // data; RCV.NXT counts the FIN, so it is not a pointer.
+        let left = match t.rcv_up {
+            Some(up) => {
+                let fin = if t.peer_fin { 1 } else { 0 };
+                sub0(up, t.rcv_next - fin - self.window.ready())
+            }
+            None => 0,
+        };
+        self.tell(Notice::Urgent(left));
+        false
+    }
+
+    fn recover(&mut self) -> bool {
+        let now = self.tcb.now;
+        self.flush(State::Closed);
+        self.tcb.quiet_until = Some(later(now, 120000));
+        self.tell(Notice::Reset);
+        false
     }
 
     /// `stepCore`'s `.write`.
@@ -2473,8 +2506,11 @@ impl<
             }
             return;
         }
+        // RFC 9293 section 3.9.1.2: refused unless `unsent + flight + length`
+        // fits the send buffer. Compared as `length` against the room left,
+        // so a write of any length cannot overflow the sum.
         let flight = sub0(self.tcb.snd_next, self.tcb.snd_una);
-        if self.unsent + flight + length > self.tcb.send_capacity {
+        if length > sub0(self.tcb.send_capacity, self.unsent + flight) {
             self.fail(Error::Resources);
             return;
         }
@@ -2614,7 +2650,7 @@ impl<
             & !has(p.flags, flags::RST)
             & !p.payload.is_empty()
             & (before.snd_window > 0)
-            & (before.snd_next <= lift_seq(before.snd_next, p.seq))
+            & at_or_after(before.snd_next, p.seq)
             & !self.sent.probe_at(p.seq)
     }
 
@@ -2628,6 +2664,13 @@ impl<
         recent: Option<(u32, u64)>,
         p: &mut Segment<B>,
     ) {
+        self.decorate_ack(stamps, recent, p);
+        self.decorate_sack(p);
+        self.decorate_flags(before, p);
+    }
+
+    /// The acknowledgment, the window and the timestamps of `decorate`.
+    fn decorate_ack(&self, stamps: bool, recent: Option<(u32, u64)>, p: &mut Segment<B>) {
         let t = &self.tcb;
         let syn = has(p.flags, flags::SYN);
         let rst = has(p.flags, flags::RST);
@@ -2655,7 +2698,14 @@ impl<
                 echo,
             });
         }
-        if syn & t.sack_enabled {
+    }
+
+    /// RFC 2018: SACK-permitted on a SYN, or the SACK blocks of `decorate`.
+    fn decorate_sack(&self, p: &mut Segment<B>) {
+        let syn = has(p.flags, flags::SYN);
+        let rst = has(p.flags, flags::RST);
+        let ack = has(p.flags, flags::ACK);
+        if syn & self.tcb.sack_enabled {
             p.options.sack_permitted = true;
         } else if !rst & ack {
             let (blocks, len) = self.report_blocks(!p.payload.is_empty());
@@ -2671,20 +2721,26 @@ impl<
                 p.options.sack_len = len as u8;
             }
         }
-        let ece = if syn {
-            if ack { t.ecn_active } else { t.ecn_enabled }
-        } else {
-            !rst & t.ecn_active & t.echo_ce
-        };
+    }
+
+    /// RFC 3168 and RFC 9293 section 3.8.5: the ECE, CWR and URG flags and
+    /// the urgent pointer of `decorate`.
+    fn decorate_flags(&self, before: &Before, p: &mut Segment<B>) {
+        let syn = has(p.flags, flags::SYN);
+        let rst = has(p.flags, flags::RST);
+        let ack = has(p.flags, flags::ACK);
+        // No borrow of the TCB is kept across the branches: Aeneas would
+        // copy every TCB field through each join.
+        let ece = self.tcb.ece_bit(syn, rst, ack);
         let cwr = if syn {
-            !ack & t.ecn_enabled
+            !ack & self.tcb.ecn_enabled
         } else {
-            t.ecn_active & t.cwr_pending & self.new_data(before, p)
+            self.tcb.ecn_active & self.tcb.cwr_pending & self.new_data(before, p)
         };
         let up = if syn | rst {
             None
         } else {
-            t.urgent_field(lift_seq(t.snd_next, p.seq))
+            self.tcb.urgent_at(p.seq)
         };
         p.flags &= !(flags::ECE | flags::CWR | flags::URG);
         if ece {
@@ -2758,27 +2814,35 @@ impl<
 
     /// `TcpSpec.enqueue` for one segment, with the settings now in force.
     fn queue_segment(&mut self, before: &Before, segment: Segment<B>) {
-        let t = &self.tcb;
-        let limit = match self.sent.find_start(segment.seq) {
-            Some(j) => match self.sent.get(j).probe_mtu {
-                Some(mtu) => mtu,
-                None => t.path_mtu,
-            },
-            None => t.path_mtu,
-        };
-        let ecn = if t.ecn_active & self.new_data(before, &segment) {
+        // No borrow of the TCB is kept across the branches: Aeneas would
+        // copy every TCB field through each join.
+        let limit = self.path_limit(segment.seq);
+        let ecn = if self.tcb.ecn_active & self.new_data(before, &segment) {
             2
         } else {
             0
         };
         let _ = self.ip.push(IpOutput::Send(Outgoing {
             segment,
-            diffserv: t.diffserv,
-            ttl: t.ttl,
-            source_route: t.source_route,
+            diffserv: self.tcb.diffserv,
+            ttl: self.tcb.ttl,
+            source_route: self.tcb.source_route,
             ecn,
             path_mtu_limit: limit as u32,
         }));
+    }
+
+    /// RFC 1191 and RFC 8201 (`TcpSpec.enqueue`'s path MTU limit): the
+    /// probe size of the first outstanding entry starting at `seq`, or
+    /// else the path MTU.
+    fn path_limit(&self, seq: u32) -> u64 {
+        match self.sent.find_start(seq) {
+            Some(j) => match self.sent.get(j).probe_mtu {
+                Some(mtu) => mtu,
+                None => self.tcb.path_mtu,
+            },
+            None => self.tcb.path_mtu,
+        }
     }
 
     /// Whether effect `i` is a segment with an ACK and text, SYN or FIN.
@@ -2870,6 +2934,15 @@ impl<
     /// RFC 6298 section 5 and RFC 9293 sections 3.8.3, 3.8.4 and 3.8.6
     /// (`TcpSpec.finalize`), then `enqueue`.
     pub(crate) fn finalize(&mut self, before: &Before, refresh: bool) {
+        let resent = self.advise(before);
+        let acked = self.finish_effects(before);
+        self.timers(before, refresh, resent, acked);
+    }
+
+    /// RFC 6298 section 5 and RFC 9293 section 3.8.3 (`TcpSpec.resent`):
+    /// whether the event sent the head entry again, and how many times the
+    /// head has been retransmitted, now and before the event.
+    fn head_counts(&self, before: &Before) -> HeadCounts {
         let head = self.sent.front();
         let count = match head {
             Some(s) => sub0(s.transmissions, 1),
@@ -2883,10 +2956,22 @@ impl<
             (Some(s), Some(s2)) => (s.start == s2.start) & (s.transmissions < s2.transmissions),
             _ => false,
         };
-        let advice = resent & (self.tcb.r1 <= count);
+        HeadCounts {
+            resent,
+            count,
+            old_count,
+        }
+    }
+
+    /// The first part of `finalize`: RFC 9293 section 3.8.3's R1 advice
+    /// after a retransmission of the head entry, and RFC 3168 section 6.1.2's
+    /// CWR after a window reduction. Returns whether the head was resent.
+    fn advise(&mut self, before: &Before) -> bool {
+        let h = self.head_counts(before);
+        let advice = h.resent & (self.tcb.r1 <= h.count);
         if advice {
             self.push_fx(Fx::NegativeAdvice);
-            if (old_count < self.tcb.r1) & self.tcb.report_delivery {
+            if (h.old_count < self.tcb.r1) & self.tcb.report_delivery {
                 self.tell(Notice::DeliveryProblem);
             }
         }
@@ -2895,39 +2980,66 @@ impl<
             self.tcb.cwr_pending = true;
             self.tcb.congestion_end = max64(self.tcb.snd_next, self.tcb.congestion_end);
         }
-        let acked = self.finish_effects(before);
-        self.timers(before, refresh, resent, acked);
+        h.resent
     }
 
     /// The timer bookkeeping of `finalize`.
     fn timers(&mut self, before: &Before, refresh: bool, resent: bool, acked: bool) {
-        let now = self.tcb.now;
-        let rto = self.tcb.rto();
         let running = self.tcb.live();
         let advanced = !holds_sequence(before.state) | (before.snd_una < self.tcb.snd_una);
         let retransmit = if !running {
             None
         } else {
-            let current = self.tcb.deadline(RETRANSMIT);
-            let recommended = if advanced | resent | current.is_none() {
-                later(now, rto)
-            } else {
-                match current {
-                    Some(at) => at,
-                    None => later(now, rto),
-                }
-            };
-            let floor = match self.sent.front() {
-                Some(s) => later(s.sent_at, rto),
-                None => later(now, rto),
-            };
-            Some(max64(floor, recommended))
+            Some(self.retransmit_at(advanced | resent))
         };
         self.tcb.set_deadline(RETRANSMIT, retransmit);
-        let r2 = self.r2_for();
         self.tcb.user_deadline = if !running {
             None
-        } else if refresh {
+        } else {
+            self.user_deadline_at(before, refresh, advanced, retransmit)
+        };
+        self.probe_and_keep(before);
+        self.override_timer(before);
+        if acked {
+            self.tcb.set_deadline(ACK_DUE, None);
+            self.tcb.unacked_bytes = 0;
+            self.tcb.unacked_segments = 0;
+        }
+    }
+
+    /// RFC 6298 section 5: the retransmission deadline of a live
+    /// connection, restarted when `restart`, never before the head entry's
+    /// last transmission plus the RTO.
+    fn retransmit_at(&self, restart: bool) -> u64 {
+        let now = self.tcb.now;
+        let rto = self.tcb.rto();
+        let current = self.tcb.deadline(RETRANSMIT);
+        let recommended = if restart | current.is_none() {
+            later(now, rto)
+        } else {
+            match current {
+                Some(at) => at,
+                None => later(now, rto),
+            }
+        };
+        let floor = match self.sent.front() {
+            Some(s) => later(s.sent_at, rto),
+            None => later(now, rto),
+        };
+        max64(floor, recommended)
+    }
+
+    /// RFC 9293 section 3.8.3: the R2 deadline of a live connection.
+    fn user_deadline_at(
+        &self,
+        before: &Before,
+        refresh: bool,
+        advanced: bool,
+        retransmit: Option<u64>,
+    ) -> Option<u64> {
+        let now = self.tcb.now;
+        let r2 = self.r2_for();
+        if refresh {
             match r2 {
                 Some(d) => {
                     let base = match retransmit {
@@ -2951,7 +3063,14 @@ impl<
             }
         } else {
             before.user_deadline
-        };
+        }
+    }
+
+    /// RFC 9293 sections 3.8.6.1 and 3.8.4: the zero-window probe and the
+    /// keep-alive deadlines.
+    fn probe_and_keep(&mut self, before: &Before) {
+        let now = self.tcb.now;
+        let rto = self.tcb.rto();
         let probe = if self.persisting() {
             match self.tcb.deadline(PROBE) {
                 Some(at) => Some(at),
@@ -2973,6 +3092,12 @@ impl<
             None
         };
         self.tcb.set_deadline(KEEP, keep);
+    }
+
+    /// RFC 9293 section 3.8.6.2.1: the override timer, armed while text
+    /// waits and the window is open.
+    fn override_timer(&mut self, before: &Before) {
+        let now = self.tcb.now;
         let stalled = (self.unsent == 0)
             | !self.tcb.sending()
             | (self.payload_limit() == 0)
@@ -2988,11 +3113,6 @@ impl<
             }
         };
         self.tcb.set_deadline(OVERRIDE, override_at);
-        if acked {
-            self.tcb.set_deadline(ACK_DUE, None);
-            self.tcb.unacked_bytes = 0;
-            self.tcb.unacked_segments = 0;
-        }
     }
 }
 
@@ -3080,4 +3200,82 @@ fn add_block(out: &mut [(u64, u64); 4], len: usize, count: usize, block: (u64, u
     }
     out[len] = block;
     len + 1
+}
+
+/// The first half of `start_syn`: the state, the receive window, and what
+/// an active open forgets of an earlier peer.
+fn syn_state(t: &mut Tcb, passive: bool) {
+    t.state = if passive {
+        State::SynReceived
+    } else {
+        State::SynSent
+    };
+    t.passive = passive;
+    if t.hold_window {
+        t.rcv_window = 0;
+    } else if !passive {
+        let shift = if t.scale_enabled {
+            if t.offered_scale < 14 {
+                t.offered_scale
+            } else {
+                14
+            }
+        } else {
+            0
+        };
+        t.rcv_window = min64(t.receive_capacity, 65535u64 << shift);
+    }
+    if passive {
+        t.last_ack_sent = t.rcv_next;
+        t.max_rcv_right = t.rcv_next;
+    } else {
+        t.receive_scale = 0;
+        t.send_scale = 0;
+        t.ts_recent = None;
+        t.last_ack_sent = RECEIVE_BASE;
+        t.max_rcv_right = RECEIVE_BASE;
+        t.snd_wl2 = 0;
+        t.snd_wl1 = RECEIVE_BASE;
+        t.peer_mss = None;
+        t.snd_window = 0;
+        t.max_window = 0;
+        t.rcv_next = RECEIVE_BASE;
+    }
+    t.scaling &= passive;
+    t.timestamps_active &= passive;
+    t.ecn_active &= passive;
+    t.echo_ce = false;
+    t.cwr_pending = false;
+    t.sack_peer &= passive;
+    t.sack_history_len = 0;
+    t.sack_trigger = None;
+}
+
+/// The second half of `start_syn`: the send sequence from `iss`, the SYN's
+/// timing, a fresh estimator and fresh congestion state.
+fn syn_sequence(t: &mut Tcb, iss: u64, now: u64) {
+    t.congestion_end = iss;
+    t.snd_up = match t.snd_up {
+        Some(up) => Some(sub0(up, t.snd_next) + iss + 1),
+        None => None,
+    };
+    t.iss = iss;
+    t.snd_una = iss;
+    t.snd_next = iss + 1;
+    t.last_sent_at = now;
+    t.timing = Some(crate::control::Timed {
+        start: iss,
+        stop: iss + 1,
+        sent_at: now,
+    });
+    t.syn_retransmitted = false;
+    let fresh = Estimator::new(&t.rtt_config);
+    t.rtt = fresh;
+    t.congestion.ssthresh = LARGEST_WINDOW;
+    t.congestion.duplicate_acks = 0;
+    t.congestion.fast_recovery = false;
+    t.congestion.timeout_recovery = false;
+    t.congestion.limited_sent = 0;
+    t.congestion.limited_allowance = 0;
+    t.congestion.bytes_acked = 0;
 }

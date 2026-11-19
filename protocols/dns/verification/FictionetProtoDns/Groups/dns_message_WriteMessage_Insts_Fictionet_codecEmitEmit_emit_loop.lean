@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
-public import FictionetProtoDns.Groups.dns_message_Chains
-public import FictionetProtoDns.Groups.dns_message_Question
 public import FictionetProtoDns.Groups.dns_message_Record
+public import FictionetProtoDns.Groups.dns_message_Question
+public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetProtoDns.Groups.dns_message_Part
 public import FictionetProtoDns.Groups.dns_message_Piece
 public import FictionetProtoDns.Groups.dns_message_Pieces_entry_closure

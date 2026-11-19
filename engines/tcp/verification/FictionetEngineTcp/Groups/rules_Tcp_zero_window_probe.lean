@@ -20,15 +20,16 @@ public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
+public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.rules_Tcp_keep_alive_eligible
 public import FictionetEngineTcp.Groups.rules_Tcp_persisting
-public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.rules_FX
+public import FictionetEngineTcp.Groups.rules_Tcp_finish_effects_loop0
 public import FictionetEngineTcp.Groups.rules_Tcp_before
-public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_SentRing_push_back
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.types_Options_absent
+public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_Tcp_emit
@@ -80,7 +81,7 @@ def rules.Tcp.zero_window_probe
     let interval ← 2#u64 * self.tcb.probe_interval
     let i1 ← control.later self.tcb.now interval
     let t ← control.Tcb.set_deadline self.tcb control.PROBE (some i1)
-    let i2 ← t.snd_next - 1#u64
+    let i2 ← lift (core.num.U64.wrapping_sub t.snd_next 1#u64)
     let i3 ← control.wire i2
     let i4 ← control.wire t.rcv_next
     let i5 ← control.Tcb.advertised { t with probe_interval := interval }

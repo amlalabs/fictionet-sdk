@@ -120,27 +120,31 @@ theorem prefix_iff (c : Http3Engine.Config) (xs : List fictionet_engine_http3.Lo
 
 theorem drained_loop_spec (h : Core c s a) (xs : List fictionet_engine_http3.Lower)
     (hxs : DequeProofs.Holds s.lower xs) (l : Usize) (hl : l.val ≤ xs.length) (extra : Nat) :
-    ∀ n (k : Usize) (app owed : U64), k.val + n = l.val →
+    ∀ n (k : Usize) (app items owed : U64), k.val + n = l.val →
       app.val = Output.applicationCharge ((xs.drop k.val).map (lower c)) →
+      items.val = Output.applicationItems ((xs.drop k.val).map (lower c)) →
       owed.val = Output.mandatoryCharge ((xs.drop k.val).map (lower c)) + extra →
-      ∃ app' owed' : U64, Http3.drained_loop s.config s.lower l app owed k = ok (app', owed') ∧
+      ∃ app' items' owed' : U64, Http3.drained_loop s.config s.lower l app items owed k = ok (app', items', owed') ∧
         app'.val = Output.applicationCharge ((xs.drop l.val).map (lower c)) ∧
+        items'.val = Output.applicationItems ((xs.drop l.val).map (lower c)) ∧
         owed'.val = Output.mandatoryCharge ((xs.drop l.val).map (lower c)) + extra := by
   intro n
   induction n with
   | zero =>
-    intro k app owed hk happ howed
+    intro k app items owed hk happ hitems howed
     unfold Http3.drained_loop
     have : ¬ k < l := by intro h'; have := (UScalar.lt_equiv _ _).mp h'; omega
     have hkl : k.val = l.val := by omega
-    exact ⟨app, owed, by simp only [this, ↓reduceIte], by rw [← hkl]; exact happ, by rw [← hkl]; exact howed⟩
+    exact ⟨app, items, owed, by simp only [this, ↓reduceIte], by rw [← hkl]; exact happ,
+      by rw [← hkl]; exact hitems, by rw [← hkl]; exact howed⟩
   | succ n ih =>
-    intro k app owed hk happ howed
+    intro k app items owed hk happ hitems howed
     unfold Http3.drained_loop
     have hlt : k < l := (UScalar.lt_equiv _ _).mpr (by omega)
     have hkl : k.val < xs.length := by omega
     have hdrop := List.drop_eq_getElem_cons hkl
     rw [hdrop, List.map_cons, app_cons] at happ
+    rw [hdrop, List.map_cons, items_cons] at hitems
     rw [hdrop, List.map_cons, man_cons] at howed
     obtain ⟨cw, hcost, hcostv⟩ := lower_charge_spec h.config h.fits.settings xs[k.val]
     simp only [hlt, ↓reduceIte, queued_spec s.lower xs hxs k, bind_ok, List.getElem?_eq_getElem hkl,
@@ -149,16 +153,19 @@ theorem drained_loop_spec (h : Core c s a) (xs : List fictionet_engine_http3.Low
     have hk1v' : k1.val = k.val + 1 := by rw [hk1v]; rfl
     unfold cost at hcostv
     by_cases hm : Output.Mandatory (lower c xs[k.val]) = true
-    · simp only [hm, ↓reduceIte] at happ howed
+    · simp only [hm, ↓reduceIte] at happ hitems howed
       obtain ⟨o2, ho2, ho2v⟩ := u64_sub owed cw (by omega)
       simp only [hm, ↓reduceIte, ho2, bind_ok, hk1]
-      obtain ⟨x, y, e, hx, hy⟩ := ih k1 app o2 (by omega) (by rw [hk1v']; omega) (by rw [hk1v', ho2v]; omega)
-      exact ⟨x, y, by rw [← e]; simp, hx, hy⟩
-    · simp only [hm, Bool.false_eq_true, ↓reduceIte] at happ howed
+      obtain ⟨x, y, z, e, hx, hy, hz⟩ := ih k1 app items o2 (by omega) (by rw [hk1v']; omega)
+        (by rw [hk1v']; omega) (by rw [hk1v', ho2v]; omega)
+      exact ⟨x, y, z, by rw [← e]; simp, hx, hy, hz⟩
+    · simp only [hm, Bool.false_eq_true, ↓reduceIte] at happ hitems howed
       obtain ⟨a2, ha2, ha2v⟩ := u64_sub app cw (by omega)
-      simp only [hm, Bool.false_eq_true, ↓reduceIte, ha2, bind_ok, hk1]
-      obtain ⟨x, y, e, hx, hy⟩ := ih k1 a2 owed (by omega) (by rw [hk1v', ha2v]; omega) (by rw [hk1v']; omega)
-      exact ⟨x, y, by rw [← e]; simp, hx, hy⟩
+      obtain ⟨i2, hi2, hi2v⟩ := u64_sub items 1#u64 (by simp; omega)
+      simp only [hm, Bool.false_eq_true, ↓reduceIte, ha2, hi2, bind_ok, hk1]
+      obtain ⟨x, y, z, e, hx, hy, hz⟩ := ih k1 a2 i2 owed (by omega) (by rw [hk1v', ha2v]; omega)
+        (by rw [hk1v', hi2v]; have h1 : (1#u64 : U64).val = 1 := rfl; omega) (by rw [hk1v']; omega)
+      exact ⟨x, y, z, by rw [← e]; simp, hx, hy, hz⟩
 
 theorem usize_to_u64 (x : Usize) : (UScalar.cast .U64 x).val = x.val := by
   rw [UScalar.cast_val_eq]
@@ -185,13 +192,17 @@ theorem drained_spec (h : Rel c s a) (xs : List fictionet_engine_http3.Lower)
     (l u : Usize) (hl : l.val ≤ xs.length) (hu : u.val ≤ ys.length) :
     ∃ ch, Http3.drained s l u = ok ch ∧
       ChargeOf ch { a with lower := a.lower.drop l.val, upper := a.upper.drop u.val } := by
-  obtain ⟨app, owed, hloop, happ, howed⟩ := drained_loop_spec h.toCore xs hxs l hl (Output.deferred a) l.val 0#usize
-    s.charge.application s.charge.mandatory (by simp) (by simp [h.application, hxa]) (by simp [h.mandatory, hxa])
+  obtain ⟨app, items, owed, hloop, happ, hitems, howed⟩ := drained_loop_spec h.toCore xs hxs l hl
+    (Output.deferred a) l.val 0#usize s.charge.application s.charge.application_items s.charge.mandatory
+    (by simp) (by simp [h.application, hxa]) (by simp [h.applicationItems, hxa]) (by simp [h.mandatory, hxa])
   have hup : s.charge.upper.val = ys.length := by rw [h.upperCharge, hya, upper_sum]
+  have hupi : s.charge.upper_items.val = ys.length := by rw [h.upperItems, hya, List.length_map]
   obtain ⟨z, hz, hzv⟩ := u64_sub s.charge.upper (UScalar.cast .U64 u) (by rw [usize_to_u64]; omega)
-  refine ⟨{ application := app, mandatory := owed, upper := z }, ?_, ?_, ?_, ?_, ?_⟩
+  obtain ⟨y, hy, hyv⟩ := u64_sub s.charge.upper_items (UScalar.cast .U64 u) (by rw [usize_to_u64]; omega)
+  refine ⟨{ application := app, application_items := items, mandatory := owed, upper := z, upper_items := y },
+    ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold Http3.drained
-    simp only [hloop, bind_ok, lift, hz]
+    simp only [hloop, bind_ok, lift, hz, hy]
     rfl
   · simp only [hxa, ← List.map_drop]; exact happ
   · show owed.val = _ + Output.deferred a
@@ -199,6 +210,9 @@ theorem drained_spec (h : Rel c s a) (xs : List fictionet_engine_http3.Lower)
   · simp only [hya, ← List.map_drop, upper_sum, List.length_drop]
     rw [hzv, usize_to_u64, hup]
   · exact quiet_of h.toCore (a' := { a with lower := a.lower.drop l.val, upper := a.upper.drop u.val }) rfl rfl
+  · simp only [hxa, ← List.map_drop]; exact hitems
+  · simp only [hya, List.length_drop, List.length_map]
+    rw [hyv, usize_to_u64, hupi]
 
 theorem drain_loop0_spec {N : Usize} (l : Usize) :
     ∀ n (k : Usize) (d : fictionet_core.deque.Deque fictionet_engine_http3.Lower N) xs,
@@ -255,10 +269,12 @@ theorem drain_commit (h : Rel c s a) (xs : List fictionet_engine_http3.Lower)
       Core c s' { a with lower := a.lower.drop l.val, upper := a.upper.drop u.val } := by
   obtain ⟨d, hd, hdh⟩ := drain_loop0_spec l l.val 0#usize s.lower xs (by simp) hl hxs
   obtain ⟨e, he, heh⟩ := drain_loop1_spec u u.val 0#usize s.upper ys (by simp) hu hys
-  obtain ⟨cA, cM, cU, _⟩ := charge
+  obtain ⟨cA, cM, cU, _, cAI, cUI⟩ := charge
   refine ⟨{ s with lower := d, upper := e, charge := ch }, ?_, rfl, { h.toCore with
     lowerHeld := ⟨xs.drop l.val, hdh, by simp [hxa, List.map_drop]⟩
     application := cA
+    applicationItems := cAI
+    upperItems := cUI
     mandatory := cM
     upperHeld := ⟨ys.drop u.val, heh, by simp [hya, List.map_drop]⟩
     upperCharge := cU

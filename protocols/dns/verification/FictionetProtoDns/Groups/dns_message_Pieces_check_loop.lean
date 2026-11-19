@@ -3,13 +3,13 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetProtoDns.Groups.dns_message_Error
-public import FictionetProtoDns.Groups.dns_message_Chains
-public import FictionetProtoDns.Groups.dns_message_Question
 public import FictionetProtoDns.Groups.dns_message_Record
-public import FictionetProtoDns.Groups.dns_message_Stage
+public import FictionetProtoDns.Groups.dns_message_Question
+public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetProtoDns.Groups.dns_message_Part
 public import FictionetProtoDns.Groups.dns_message_Pieces_entry_closure
 public import FictionetProtoDns.Groups.dns_message_DataRule_new
+public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_reset
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_end
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,34 +38,33 @@ def dns_message.Pieces.check_loop
   (self : dns_message.Pieces) (questions : Slice dns_message.Question)
   (answers : Slice dns_message.Record) (authorities : Slice dns_message.Record)
   (additionals : Slice dns_message.Record) (bytes : Slice Std.U8)
-  (chains : dns_message.Chains)
-  (valid : core.result.Result Unit dns_message.Error)
-  (parser : dns_message.ReadMessage) (last : Bool) (running : Bool) :
-  Result ((core.result.Result Unit dns_message.Error) ×
-    dns_message.ReadMessage × Bool)
+  (c : dns_message.Chains) (rm : dns_message.ReadMessage)
+  (valid : core.result.Result Unit dns_message.Error) (last : Bool)
+  (running : Bool) :
+  Result (dns_message.ReadMessage × (core.result.Result Unit
+    dns_message.Error) × Bool)
   := do
   if running
   then
     let (r, self1) ←
       dns_message.Pieces.next self questions answers authorities additionals
-        bytes chains
+        bytes c
     match r with
     | core.result.Result.Ok o =>
       match o with
       | none =>
         dns_message.Pieces.check_loop self1 questions answers authorities
-          additionals bytes chains valid parser last false
+          additionals bytes c rm valid last false
       | some piece =>
-        let (valid1, parser1, last1) ←
-          dns_message.Piece.check piece parser last bytes
+        let (valid1, rm1, last1) ←
+          dns_message.Piece.check piece rm last bytes
         let running1 ← core.result.Result.is_ok valid1
         dns_message.Pieces.check_loop self1 questions answers authorities
-          additionals bytes chains valid1 parser1 last1 running1
+          additionals bytes c rm1 valid1 last1 running1
     | core.result.Result.Err error =>
       dns_message.Pieces.check_loop self1 questions answers authorities
-        additionals bytes chains (core.result.Result.Err error) parser last
-        false
-  else ok (valid, parser, last)
+        additionals bytes c rm (core.result.Result.Err error) last false
+  else ok (rm, valid, last)
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::check]:
@@ -74,35 +73,40 @@ def dns_message.Pieces.check
   (self : dns_message.Pieces) (questions : Slice dns_message.Question)
   (answers : Slice dns_message.Record) (authorities : Slice dns_message.Record)
   (additionals : Slice dns_message.Record) (bytes : Slice Std.U8)
-  (chains : dns_message.Chains) :
-  Result (core.result.Result Unit dns_message.Error)
+  (scratch : dns_message.Scratch) :
+  Result ((core.result.Result Unit dns_message.Error) × dns_message.Scratch)
   := do
-  let parser ← dns_message.Message.parser
-  let (valid, parser1, last) ←
+  let rm ←
+    dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.reset
+      scratch.parser
+  let (rm1, valid, last) ←
     dns_message.Pieces.check_loop self questions answers authorities
-      additionals bytes chains (core.result.Result.Ok ()) parser false true
+      additionals bytes scratch.chains rm (core.result.Result.Ok ()) false true
   let cf ← core.result.Result.Insts.CoreOpsTry.branch valid
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r, _) ←
-      dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end
-        parser1
+    let (r, rm2) ←
+      dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end rm1
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue _ =>
       if last
-      then ok (core.result.Result.Ok ())
+      then ok (core.result.Result.Ok (), { scratch with parser := rm2 })
       else
         let e ←
           core.convert.IntoFrom.into
             dns_message.Error.Insts.CoreConvertFromFlaw
             fictionet_codec.error.Flaw.Cut
-        ok (core.result.Result.Err e)
+        ok (core.result.Result.Err e, { scratch with parser := rm2 })
     | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame dns_message.Error) residual
+      ok (r1, { scratch with parser := rm2 })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame dns_message.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      Unit (core.convert.FromSame dns_message.Error) residual
+    ok (r, { scratch with parser := rm1 })
 
 end fictionet_proto_dns

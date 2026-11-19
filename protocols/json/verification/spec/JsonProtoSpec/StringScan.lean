@@ -1,7 +1,6 @@
 module
 
-public import JsonProtoSpec.EscapeProgress
-public import FictionetProtoJson.Groups.lex_scan_string_loop
+public import JsonProtoSpec.StringScanFast
 
 @[expose] public section
 
@@ -72,9 +71,10 @@ theorem scan_string_loop_complete
     (room : decoded.val + bytes ≤ limit.val) :
     lex.scan_string_loop input limit start decoded prior =
       ok (.Ok (ending, combineSpelling prior bodySpelling)) := by
+  rw [scan_string_loop_eq_reference]
   induction body generalizing decoded prior with
   | close quote advance =>
-    rw [lex.scan_string_loop]
+    rw [lex.scan_string_reference_body_loop]
     simp [quote, advance, core.result.Result.Insts.CoreOpsTry.branch, combineSpelling]
   | @scalar position byte next scalar spelling size ending scalars bytes spellingTail
       head unquoted read width tail ih =>
@@ -82,7 +82,7 @@ theorem scan_string_loop_complete
     obtain ⟨sum, add, sumVal⟩ := add_exact (left := decoded) (right := size) (by omega)
     have fits : sum ≤ limit := (UScalar.le_equiv _ _).mpr (by omega)
     have restFits : sum.val + bytes ≤ limit.val := by omega
-    rw [lex.scan_string_loop]
+    rw [lex.scan_string_reference_body_loop]
     simp only [head, read, unquoted, bind_ok,
       core.result.Result.Insts.CoreOpsTry.branch, ↓reduceIte]
     dsimp only [uncurry]
@@ -116,9 +116,10 @@ theorem scan_string_loop_spec (input : Slice U8) (limit start decoded : Usize) (
         start.val < ending.val ∧ ending.val ≤ input.length ∧
           ∃ scalars size bodySpelling, StringBody input start ending scalars size bodySpelling ∧
             decoded.val + size ≤ limit.val ∧ foundSpelling = combineSpelling prior bodySpelling) := by
+  rw [scan_string_loop_eq_reference]
   induction rank : input.length - start.val using Nat.strong_induction_on generalizing start decoded prior with
   | h remaining ih =>
-    rw [lex.scan_string_loop]
+    rw [lex.scan_string_reference_body_loop]
     by_cases inside : start.val < input.length
     · have head := lexerByteInBounds input start inside
       by_cases quote : input.val[start.val] = 34#u8
@@ -149,12 +150,13 @@ theorem scan_string_loop_spec (input : Slice U8) (limit start decoded : Usize) (
             have recur := ih _ smaller next sum (combineSpelling prior spelling)
               sumFits sumConsumed rfl
             have sameCall : ∀ (p : core.result.Result (Usize × Spelling) fictionet_proto_json.Error → Prop),
-                WP.spec (lex.scan_string_loop input limit next sum (combineSpelling prior spelling)) p →
+                WP.spec (lex.scan_string_reference_body_loop input next limit sum
+                  (combineSpelling prior spelling)) p →
                 WP.spec (Std.bind (match spelling with
                   | .Canonical => ok false
                   | .Alternate => ok true) (fun alternate =>
-                    if alternate then lex.scan_string_loop input limit next sum .Alternate
-                    else lex.scan_string_loop input limit next sum prior)) p := by
+                    if alternate then lex.scan_string_reference_body_loop input next limit sum .Alternate
+                    else lex.scan_string_reference_body_loop input next limit sum prior)) p := by
               intro p h
               cases spelling <;> simpa [combineSpelling] using h
             apply sameCall

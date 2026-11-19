@@ -10,8 +10,9 @@ public import FictionetProtoJson.Groups.Node_EMPTY
 public import FictionetProtoJson.Groups.Document
 public import FictionetProtoJson.Groups.parse_byte
 public import FictionetProtoJson.Groups.parse_literal_loop
-public import FictionetProtoJson.Groups.parse_Index_push
 public import FictionetProtoJson.Groups.parse_Phase
+public import FictionetProtoJson.Groups.parse_Index_push
+public import FictionetProtoJson.Groups.parse_enter
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

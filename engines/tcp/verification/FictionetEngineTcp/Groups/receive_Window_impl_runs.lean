@@ -45,15 +45,15 @@ def rules.Tcp.report_count
   (with_data : Bool) :
   Result Std.U64
   := do
-  if self.tcb.sack_peer
-  then
+  let runs ← receive.Window.impl.runs self.window
+  if (¬ self.tcb.sack_peer) || (runs = 0#u64)
+  then ok 0#u64
+  else
     let i ←
       rules.Tcp.report_budget coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
         with_data
-    let i1 ← receive.Window.impl.runs self.window
-    control.min64 i i1
-  else ok 0#u64
+    control.min64 i runs
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::payload_limit]:
     Source: 'engines/tcp/src/rules.rs' -/

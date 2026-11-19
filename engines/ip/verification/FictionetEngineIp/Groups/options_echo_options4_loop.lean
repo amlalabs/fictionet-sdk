@@ -11,7 +11,6 @@ public import FictionetEngineIp.Groups.engine_Config_valid_source4
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.options_octets
-public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.receive_Ip_outgoing
 public import FictionetEngineIp.Groups.options_Reflected
 public import FictionetEngineIp.Groups.options_find_option4_loop
@@ -149,18 +148,11 @@ def receive.Ip.echo4
             types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
               c.header
           let (area, destination) ← options.echo_options4 s a2 a1
-          let fits ←
-            engine.Ip.emtu_s4 bufferBufferInst self a1 destination 0#u8
-          let mtu ← if fits < 65535#u64
-                      then ok fits
-                      else ok 65535#u64
           let i ← lift (UScalar.cast .U64 area.len)
           let i1 ← core.num.U64.div_ceil i 4#u64
           let i2 ← 4#u64 * i1
-          let used ← 28#u64 + i2
-          let room ← if mtu > used
-                       then mtu - used
-                       else ok 0#u64
+          let i3 ← 28#u64 + i2
+          let room ← 65535#u64 - i3
           let bytes ←
             types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
               c.bytes
@@ -176,9 +168,9 @@ def receive.Ip.echo4
                         else ok room
           let start ← c.bytes.span.start + 8#usize
           let t ← bufferBufferInst.corecloneCloneInst.clone c.bytes.buf
-          let i3 ← lift (UScalar.cast .Usize taken)
-          let i4 ← start + i3
-          let (t1, i5) ←
+          let i4 ← lift (UScalar.cast .Usize taken)
+          let i5 ← start + i4
+          let (t1, i6) ←
             if area.len = 0#usize
             then ok (t, 0#usize)
             else
@@ -198,15 +190,15 @@ def receive.Ip.echo4
               tos := 0#u8,
               hop_limit := self.ttl,
               options :=
-                { buf := t1, span := { start := 0#usize, «end» := i5 } },
+                { buf := t1, span := { start := 0#usize, «end» := i6 } },
               message :=
                 {
                   kind := 0#u8,
                   code := 0#u8,
                   rest := id_sequence,
-                  data := { buf := t, span := { start, «end» := i4 } }
+                  data := { buf := t, span := { start, «end» := i5 } }
                 },
-              fragment := false
+              fragment := true
             } release
         else
           let self1 ← reassembly.Ip.free_slot bufferBufferInst self release

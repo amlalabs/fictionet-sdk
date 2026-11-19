@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoDns.Groups.U16_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
 public import FictionetProtoDns.Groups.dns_message_Error
+public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetProtoDns.Groups.dns_message_Chains_entry
 public import FictionetProtoDns.Groups.dns_message_Message
 public import FictionetProtoDns.Groups.dns_message_Piece
@@ -63,8 +64,10 @@ def
     Source: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.Message.emitter
-  (self : dns_message.Message) (bytes : Slice Std.U8) :
-  Result (core.result.Result dns_message.WriteMessage dns_message.Error)
+  (self : dns_message.Message) (bytes : Slice Std.U8)
+  (scratch : dns_message.Scratch) :
+  Result ((core.result.Result dns_message.WriteMessage dns_message.Error) ×
+    dns_message.Scratch)
   := do
   let i := Slice.len self.questions
   let r ← U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from i
@@ -119,7 +122,7 @@ def dns_message.Message.emitter
                 match cf7 with
                 | core.ops.control_flow.ControlFlow.Continue _ =>
                   let i4 := Slice.len bytes
-                  let chains ← dns_message.Chains.new bytes i4
+                  let c ← dns_message.Chains.build scratch.chains bytes i4
                   let p ←
                     dns_message.Pieces.new
                       {
@@ -130,9 +133,10 @@ def dns_message.Message.emitter
                         authorities := val2,
                         additionals := val3
                       }
-                  let r12 ←
+                  let (r12, scratch1) ←
                     dns_message.Pieces.check p self.questions self.answers
-                      self.authorities self.additionals bytes chains
+                      self.authorities self.additionals bytes
+                      { scratch with chains := c }
                   let cf8 ← core.result.Result.Insts.CoreOpsTry.branch r12
                   match cf8 with
                   | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -143,46 +147,64 @@ def dns_message.Message.emitter
                         authorities := self.authorities,
                         additionals := self.additionals,
                         bytes,
-                        chains,
+                        chains := scratch1.chains,
                         pieces := p,
                         current := none,
                         «at» := 0#usize
-                      })
+                      }, scratch1)
                   | core.ops.control_flow.ControlFlow.Break residual =>
+                    let r13 ←
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        dns_message.WriteMessage (core.convert.FromSame
+                        dns_message.Error) residual
+                    ok (r13, scratch1)
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  let r12 ←
                     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                       dns_message.WriteMessage (core.convert.FromSame
                       dns_message.Error) residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
+                  ok (r12, scratch)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r11 ←
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                     dns_message.WriteMessage (core.convert.FromSame
                     dns_message.Error) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
+                ok (r11, scratch)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r10 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                   dns_message.WriteMessage (core.convert.FromSame
                   dns_message.Error) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
+              ok (r10, scratch)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r9 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                 dns_message.WriteMessage (core.convert.FromSame
                 dns_message.Error) residual
-          | core.ops.control_flow.ControlFlow.Break residual =>
+            ok (r9, scratch)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r8 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               dns_message.WriteMessage (core.convert.FromSame
               dns_message.Error) residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
+          ok (r8, scratch)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r6 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             dns_message.WriteMessage (core.convert.FromSame dns_message.Error)
             residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
+        ok (r6, scratch)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r4 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           dns_message.WriteMessage (core.convert.FromSame dns_message.Error)
           residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
+      ok (r4, scratch)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r2 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         dns_message.WriteMessage (core.convert.FromSame dns_message.Error)
         residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      dns_message.WriteMessage (core.convert.FromSame dns_message.Error)
-      residual
+    ok (r2, scratch)
 
 end fictionet_proto_dns

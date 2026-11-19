@@ -1,6 +1,7 @@
 module
 
 public import JsonProtoSpec.ParserWork
+import all JsonProtoSpec.ParserBounds
 
 @[expose] public section
 
@@ -58,17 +59,25 @@ theorem child_refusal_name_work {capacity : Usize} {input : Slice U8}
   | Ok pair =>
     obtain ⟨start, nameSpan⟩ := pair
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at attempt
-    obtain ⟨value, valueRead, attempt⟩ := (bind_returns _ _ _).mp attempt
-    cases value with
+    obtain ⟨parts, partsRead, attempt⟩ := (bind_returns _ _ _).mp attempt
+    cases parts with
     | Err reason =>
       simp only [bind_ok, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
         core.convert.FromSame.from] at attempt
       have a : (ok (.Err reason, index) : Result (core.result.Result parse.Cursor _ × _)) = ok (.Err error, refused) := by simpa using attempt
       have same : reason = error := core.result.Result.Err.inj (congrArg Prod.fst (ok_injective a))
+      have valueRead : parse.value input start cursor.depth limits mode = ok (.Err reason) := by
+        simp [parse.value, partsRead, core.result.Result.Insts.CoreOpsTry.branch,
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
       exact ⟨0, .value parentRead prefixRead (same ▸ valueRead), Nat.zero_le _⟩
-    | Ok node =>
+    | Ok parts =>
+      obtain ⟨kind, span⟩ := parts
+      let node : Node := { Node.EMPTY with kind, span }
+      have valueRead : parse.value input start cursor.depth limits mode = ok (.Ok node) := by
+        simp [parse.value, partsRead, core.result.Result.Insts.CoreOpsTry.branch, node]
       simp only [bind_ok] at attempt
       obtain ⟨⟨reservation, intermediate⟩, pushed, attempt⟩ := (bind_returns _ _ _).mp attempt
+      rw [push_parts_matches] at pushed
       dsimp only [uncurry] at attempt
       cases reservation with
       | Err reason =>
@@ -80,6 +89,7 @@ theorem child_refusal_name_work {capacity : Usize} {input : Slice U8}
       | Ok slot =>
         simp only [bind_ok] at attempt
         obtain ⟨chosen, predecessorRead, attempt⟩ := (bind_returns _ _ _).mp attempt
+        rw [predecessor_snapshot] at predecessorRead
         cases chosen with
         | Ok previous =>
           simp only [bind_ok] at attempt

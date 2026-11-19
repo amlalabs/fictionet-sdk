@@ -76,7 +76,7 @@ theorem decode_canonical_literal_root {capacity : Usize} {input : Slice U8}
     refine canonical_literal_node inputRoom nodeRoom (kind := .Null) (byte := 110#u8)
       (by rw [matched]; rfl) (by decide) ?_ ?_ (fun _ => .null)
     · intro node first ending rfl
-      rw [parse.value, first, bind_ok]
+      rw [parse.value, parse.value_parts, first, bind_ok]
       split <;> first | contradiction | simp [ending, core.result.Result.Insts.CoreOpsTry.branch]
     · simpa [parse.value_end, lift, text] using literal_ready matched
   · cases b
@@ -86,7 +86,7 @@ theorem decode_canonical_literal_root {capacity : Usize} {input : Slice U8}
       refine canonical_literal_node inputRoom nodeRoom (kind := .False) (byte := 102#u8)
         (by rw [matched]; rfl) (by decide) ?_ ?_ (fun _ => .false)
       · intro node first ending rfl
-        rw [parse.value, first, bind_ok]
+        rw [parse.value, parse.value_parts, first, bind_ok]
         split <;> first | contradiction | simp [ending, core.result.Result.Insts.CoreOpsTry.branch]
       · simpa [parse.value_end, lift, text] using literal_ready matched
     · let text := Aeneas.Std.Array.to_slice (Aeneas.Std.Array.make 4#usize
@@ -95,7 +95,7 @@ theorem decode_canonical_literal_root {capacity : Usize} {input : Slice U8}
       refine canonical_literal_node inputRoom nodeRoom (kind := .True) (byte := 116#u8)
         (by rw [matched]; rfl) (by decide) ?_ ?_ (fun _ => .true)
       · intro node first ending rfl
-        rw [parse.value, first, bind_ok]
+        rw [parse.value, parse.value_parts, first, bind_ok]
         split <;> first | contradiction | simp [ending, core.result.Result.Insts.CoreOpsTry.branch]
       · simpa [parse.value_end, lift, text] using literal_ready matched
 

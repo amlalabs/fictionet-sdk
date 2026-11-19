@@ -115,6 +115,30 @@ noncomputable def crypto : Crypto where
 def parseU32 (b : Bytes) : Option UInt32 :=
   if b.length = 4 then some (UInt32.ofNat (beVal b)) else none
 
+/-- RFC 4254 section 8: each decoded mode takes five octets of the stream. -/
+theorem decodeModes_length : ∀ (b : Bytes) (l : List (UInt8 × UInt32)) (e : ModesEnd),
+    decodeModes b = .ok (l, e) → l.length ≤ b.length
+  | [], l, e, h => by simp [decodeModes] at h
+  | op :: r, l, e, h => by
+    unfold decodeModes at h
+    by_cases h0 : op = 0
+    · simp only [h0, ↓reduceIte, Except.ok.injEq, Prod.mk.injEq] at h
+      rw [← h.1]; simp
+    by_cases h1 : 160 ≤ op
+    · simp only [h0, h1, ↓reduceIte, Except.ok.injEq, Prod.mk.injEq] at h
+      rw [← h.1]; simp
+    simp only [h0, h1, ↓reduceIte] at h
+    match r, h with
+    | a :: b :: c :: d :: r', h =>
+      dsimp only at h
+      rcases hd : decodeModes r' with err | ⟨l', e'⟩
+      · rw [hd] at h; simp at h
+      · rw [hd] at h
+        simp only [Except.ok.injEq, Prod.mk.injEq] at h
+        have := decodeModes_length r' l' e' hd
+        rw [← h.1]; simp; omega
+    | [], h | [_], h | [_, _], h | [_, _, _], h => simp at h
+
 noncomputable def codec : Codec where
   identificationBody := identBody
   identificationValid v := cdecide v.SendValid
@@ -124,10 +148,15 @@ noncomputable def codec : Codec where
   sendPayloadLimit _ := 32768
   receiveDataLimit := 32755
   boundPortData := encU32
+  boundPortData_length p := by simp [encU32]
   parseBoundPort := parseU32
   terminalModes b := match decodeModes b with
     | .ok (l, _) => l
     | .error _ => []
+  terminalModes_length b := by
+    cases h : decodeModes b with
+    | error _ => simp
+    | ok p => exact decodeModes_length b p.1 p.2 h
   filterDisplay b := b
 
 def algorithms : Algorithms :=
@@ -262,6 +291,20 @@ theorem offer_kexinit_valid (cookie : Bytes) (hc : cookie.length = 16) :
     rintro l (rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl) <;> decide
   · simp [offer]
 
+/-- RFC 4254 section 5.2: CHANNEL_DATA encodes in its data plus 9 octets,
+CHANNEL_EXTENDED_DATA in its data plus 13. Whether data may be sent does not
+depend on its bytes (`Msg.SendValid`), so both pieces of a cut are sendable. -/
+theorem config_data_bounds : config.DataBounds := by
+  refine ⟨fun peer kind bytes => ?_, fun peer kind bytes ok n _ _ => ?_⟩
+  · cases kind <;> simp [config, codec, dataMsg, encodeMsg, encStr, encU32, beNat,
+      Wire.length_beBytes] <;> omega
+  · have h := cdecide_iff.mp ok
+    cases kind
+    · exact ⟨cdecide_iff.mpr (by simp [dataMsg, MaySend, Msg.SendValid, senderOf]),
+        cdecide_iff.mpr (by simp [dataMsg, MaySend, Msg.SendValid, senderOf])⟩
+    · exact ⟨cdecide_iff.mpr (by simpa [dataMsg, MaySend, Msg.SendValid, senderOf] using h),
+        cdecide_iff.mpr (by simpa [dataMsg, MaySend, Msg.SendValid, senderOf] using h)⟩
+
 theorem config_valid : config.Valid := by
   refine ⟨?_, cdecide_iff.mpr config_ident_valid, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold Algorithms.Valid; simp only [config, algorithms]
@@ -294,6 +337,7 @@ theorem config_valid : config.Valid := by
   · intro u s plan hplan
     simp only [config, List.mem_cons, List.not_mem_nil, or_false] at hplan
     rcases hplan with rfl | rfl <;> decide
-  · unfold Config.TableBounds; decide
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, config_data_bounds⟩ <;>
+      (try unfold Config.TableBounds) <;> decide
 
 end SshSpec.Satisfiable

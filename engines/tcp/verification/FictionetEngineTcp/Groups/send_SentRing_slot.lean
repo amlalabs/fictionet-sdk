@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
+public import FictionetEngineTcp.Groups.control_CYCLE
 public import FictionetEngineTcp.Groups.control_wire
-public import FictionetEngineTcp.Groups.control_lift_seq
+public import FictionetEngineTcp.Groups.control_at_or_after
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
@@ -42,11 +43,39 @@ def send.SentRing.slot
   then self.head + j
   else j - room
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_start]: loop 0:
-    Source: 'engines/tcp/src/send.rs'
-    Visibility: public -/
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_start]: loop 0:
+    Source: 'engines/tcp/src/send.rs' -/
 @[rust_loop]
-def send.SentRing.find_start_loop
+def send.SentRing.scan_start_loop
+  {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32)
+  (j : Std.Usize) :
+  Result (Option Std.Usize)
+  := do
+  if j < self.len
+  then
+    let i ← send.SentRing.slot self j
+    let s ← Array.index_usize self.entries i
+    let i1 ← control.wire s.start
+    if i1 = seq
+    then ok (some j)
+    else let j1 ← j + 1#usize
+         send.SentRing.scan_start_loop self seq j1
+  else ok none
+partial_fixpoint
+
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_start]:
+    Source: 'engines/tcp/src/send.rs' -/
+@[reducible]
+def send.SentRing.scan_start
+  {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32) :
+  Result (Option Std.Usize)
+  := do
+  send.SentRing.scan_start_loop self seq 0#usize
+
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_distinct]: loop 0:
+    Source: 'engines/tcp/src/send.rs' -/
+@[rust_loop]
+def send.SentRing.find_distinct_loop
   {SENT : Std.Usize} (a : Array send.Sent SENT) (i : Std.Usize)
   (i1 : Std.Usize) (i2 : Std.Usize) (seq : Std.U32) (last : Std.Usize)
   (j : Std.Usize) :
@@ -62,9 +91,44 @@ def send.SentRing.find_start_loop
     then ok (some j)
     else
       let j1 ← j + 1#usize
-      send.SentRing.find_start_loop a i i1 i2 seq last j1
+      send.SentRing.find_distinct_loop a i i1 i2 seq last j1
   else ok none
 partial_fixpoint
+
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_distinct]:
+    Source: 'engines/tcp/src/send.rs' -/
+def send.SentRing.find_distinct
+  {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32) :
+  Result (Option Std.Usize)
+  := do
+  let s ← Array.index_usize self.entries self.head
+  let i ← control.wire s.start
+  if i = seq
+  then ok (some 0#usize)
+  else
+    let last ← self.len - 1#usize
+    let i1 ← send.SentRing.slot self last
+    let s1 ← Array.index_usize self.entries i1
+    let i2 ← control.wire s1.start
+    if i2 = seq
+    then ok (some last)
+    else
+      send.SentRing.find_distinct_loop self.entries self.head self.len
+        self.text seq last 1#usize
+
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::starts_distinct]:
+    Source: 'engines/tcp/src/send.rs' -/
+def send.SentRing.starts_distinct
+  {SENT : Std.Usize} (self : send.SentRing SENT) : Result Bool := do
+  let s ← Array.index_usize self.entries self.head
+  let i ← self.len - 1#usize
+  let i1 ← send.SentRing.slot self i
+  let s1 ← Array.index_usize self.entries i1
+  if s.start <= s1.start
+  then let i2 ← s1.start - s.start
+       let i3 ← control.CYCLE
+       ok (i2 < i3)
+  else ok false
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::find_start]:
     Source: 'engines/tcp/src/send.rs'
@@ -76,20 +140,10 @@ def send.SentRing.find_start
   if self.len = 0#usize
   then ok none
   else
-    let s ← Array.index_usize self.entries self.head
-    let i ← control.wire s.start
-    if i = seq
-    then ok (some 0#usize)
-    else
-      let last ← self.len - 1#usize
-      let i1 ← send.SentRing.slot self last
-      let s1 ← Array.index_usize self.entries i1
-      let i2 ← control.wire s1.start
-      if i2 = seq
-      then ok (some last)
-      else
-        send.SentRing.find_start_loop self.entries self.head self.len 
-          self.text seq last 1#usize
+    let b ← send.SentRing.starts_distinct self
+    if b
+    then send.SentRing.find_distinct self seq
+    else send.SentRing.scan_start self seq
 
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::get]:
     Source: 'engines/tcp/src/send.rs'
@@ -103,6 +157,57 @@ def send.SentRing.get
        Array.index_usize self.entries i
   else ok send.Sent.EMPTY
 
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::path_limit]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.Tcp.path_limit
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (seq : Std.U32) :
+  Result Std.U64
+  := do
+  let o ← send.SentRing.find_start self.sent seq
+  match o with
+  | none => ok self.tcb.path_mtu
+  | some j =>
+    let s ← send.SentRing.get self.sent j
+    match s.probe_mtu with
+    | none => ok self.tcb.path_mtu
+    | some mtu => ok mtu
+
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_probe]: loop 0:
+    Source: 'engines/tcp/src/send.rs' -/
+@[rust_loop]
+def send.SentRing.scan_probe_loop
+  {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32)
+  (j : Std.Usize) :
+  Result Bool
+  := do
+  if j < self.len
+  then
+    let i ← send.SentRing.slot self j
+    let entry ← Array.index_usize self.entries i
+    let i1 ← control.wire entry.start
+    if entry.probe && (i1 = seq)
+    then ok true
+    else let j1 ← j + 1#usize
+         send.SentRing.scan_probe_loop self seq j1
+  else ok false
+partial_fixpoint
+
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_probe]:
+    Source: 'engines/tcp/src/send.rs' -/
+@[reducible]
+def send.SentRing.scan_probe
+  {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32) :
+  Result Bool
+  := do
+  send.SentRing.scan_probe_loop self seq 0#usize
+
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::probe_at]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
@@ -110,11 +215,18 @@ def send.SentRing.probe_at
   {SENT : Std.Usize} (self : send.SentRing SENT) (seq : Std.U32) :
   Result Bool
   := do
-  let o ← send.SentRing.find_start self seq
-  match o with
-  | none => ok false
-  | some j => let s ← send.SentRing.get self j
-              ok s.probe
+  if self.len = 0#usize
+  then ok false
+  else
+    let b ← send.SentRing.starts_distinct self
+    if b
+    then
+      let o ← send.SentRing.find_distinct self seq
+      match o with
+      | none => ok false
+      | some j => let s ← send.SentRing.get self j
+                  ok s.probe
+    else send.SentRing.scan_probe self seq
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new_data]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -132,10 +244,10 @@ def rules.Tcp.new_data
   let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
   let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
   let b2 ← types.Payload.is_empty coreconvertAsRefBSliceU8Inst p.payload
-  let i ← control.lift_seq before.snd_next p.seq
-  let b3 ← send.SentRing.probe_at self.sent p.seq
-  ok ((((((¬ b) && (¬ b1)) && (¬ b2)) && (before.snd_window > 0#u64)) &&
-    (before.snd_next <= i)) && (¬ b3))
+  let b3 ← control.at_or_after before.snd_next p.seq
+  let b4 ← send.SentRing.probe_at self.sent p.seq
+  ok ((((((¬ b) && (¬ b1)) && (¬ b2)) && (before.snd_window > 0#u64)) && b3)
+    && (¬ b4))
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::queue_segment]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -150,21 +262,15 @@ def rules.Tcp.queue_segment
   (before : rules.Before) (segment : types.Segment B) :
   Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
   := do
-  let o ← send.SentRing.find_start self.sent segment.seq
-  let (t, limit) ←
-    match o with
-    | none => ok (self.tcb, self.tcb.path_mtu)
-    | some j =>
-      do
-      let s ← send.SentRing.get self.sent j
-      match s.probe_mtu with
-      | none => ok (self.tcb, self.tcb.path_mtu)
-      | some mtu => ok (self.tcb, mtu)
+  let limit ←
+    rules.Tcp.path_limit coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      segment.seq
   let b ←
     rules.Tcp.new_data coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      { self with tcb := t } before segment
-  let ecn ← if t.ecn_active && b
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      before segment
+  let ecn ← if self.tcb.ecn_active && b
               then ok 2#u8
               else ok 0#u8
   let i ← lift (UScalar.cast .U32 limit)
@@ -172,12 +278,12 @@ def rules.Tcp.queue_segment
     fictionet_core.queue.Queue.push self.ip (types.IpOutput.Send
       {
         segment,
-        diffserv := t.diffserv,
-        ttl := t.ttl,
-        source_route := t.source_route,
+        diffserv := self.tcb.diffserv,
+        ttl := self.tcb.ttl,
+        source_route := self.tcb.source_route,
         ecn,
         path_mtu_limit := i
       })
-  ok { self with tcb := t, ip := q }
+  ok { self with ip := q }
 
 end fictionet_engine_tcp

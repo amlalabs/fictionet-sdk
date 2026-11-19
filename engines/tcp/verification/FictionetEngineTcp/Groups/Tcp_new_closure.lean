@@ -2,18 +2,15 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_new_closure
-public import FictionetCore.Groups.rtt_Tcp
 public import FictionetCore.Groups.rtt_TcpConfig
-public import FictionetCore.Groups.timers_TimerTable
 public import FictionetEngineTcp.Groups.control_RECEIVE_BASE
-public import FictionetEngineTcp.Groups.control_Congestion
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.Config
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.valid
+public import FictionetEngineTcp.Groups.valid_retries
+public import FictionetEngineTcp.Groups.initial_tcb
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Scoreboard_new
 public import FictionetEngineTcp.Groups.send_SentRing_new
@@ -136,12 +133,20 @@ def Tcp.new
     DEFER))
   := do
   let i ← typesServicesInst.option_octets services config.source_route
-  let option_octets ← lift (UScalar.cast .U64 i)
-  let i1 ← lift (UScalar.cast .U64 SACK_WORDS)
-  let sack_bits ← 64#u64 * i1
+  let i1 ← lift (UScalar.cast .U64 i)
   let b ←
-    valid config option_octets SLOTS SENT sack_bits RECV RECV_WORDS IPQ USERQ
-      DEFER
+    valid config
+      {
+        option_octets := i1,
+        slots := SLOTS,
+        sent := SENT,
+        sack_words := SACK_WORDS,
+        recv := RECV,
+        recv_words := RECV_WORDS,
+        ipq := IPQ,
+        userq := USERQ,
+        defer := DEFER
+      }
   if b
   then
     let o ←
@@ -150,38 +155,25 @@ def Tcp.new
     match o with
     | none => ok none
     | some rtt_config =>
-      let rtt ← fictionet_core.rtt.Tcp.new rtt_config
-      let i2 ←
-        if config.hold_window
-        then ok 0#u64
-        else
-          if config.receive_capacity < 65535#u64
-          then ok config.receive_capacity
-          else ok 65535#u64
-      let c ← control.Congestion.new
-      let tt ← fictionet_core.timers.TimerTable.new 8#usize 8#usize
-      let a := Array.repeat 4#usize (0#u64, 0#u64)
-      let o1 ← if config.recovery
-                 then ok (some 120000#u64)
-                 else ok none
-      let i3 ← control.RECEIVE_BASE
+      let tcb ← initial_tcb config rtt_config
       let window ← receive.Window.new RECV RECV_WORDS
-      let window1 ← receive.Window.reset window i3
+      let i2 ← control.RECEIVE_BASE
+      let window1 ← receive.Window.reset window i2
       let sr ← send.SentRing.new SENT
-      let i4 ← lift (UScalar.cast .Usize config.send_capacity)
+      let i3 ← lift (UScalar.cast .Usize config.send_capacity)
       let r ←
         send.Ranges.new SLOTS coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst i4
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst i3
       let s ← send.Scoreboard.new SACK_WORDS
       let q ← fictionet_core.queue.Queue.new (types.IpOutput B) IPQ
       let q1 ← fictionet_core.queue.Queue.new (types.Notice B) USERQ
-      let a1 ←
+      let a ←
         core.array.from_fn 24#usize
           (Tcp.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx SLOTS
           SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst typesServicesInst) ()
-      let a2 ←
+      let a1 ←
         core.array.from_fn DEFER
           (Tcp.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment
           SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
@@ -189,104 +181,7 @@ def Tcp.new
           corecloneCloneInst typesServicesInst) ()
       ok (some
         {
-          tcb :=
-            {
-              snd_una := 0#u64,
-              snd_next := 0#u64,
-              rcv_next := i3,
-              now := 0#u64,
-              snd_window := 0#u64,
-              rcv_window := i2,
-              max_rcv_right := i3,
-              last_ack_sent := i3,
-              snd_wl1 := i3,
-              snd_wl2 := 0#u64,
-              congestion := c,
-              state := types.State.Closed,
-              passive := false,
-              scaling := false,
-              timestamps_active := false,
-              sack_peer := false,
-              ecn_active := false,
-              batch_pending := false,
-              peer_fin := false,
-              end_sent := false,
-              close_queued := false,
-              syn_retransmitted := false,
-              send_scale := 0#u8,
-              receive_scale := 0#u8,
-              iss := 0#u64,
-              max_window := 0#u64,
-              peer_mss := none,
-              snd_up := none,
-              rcv_up := none,
-              held_fin := none,
-              fin_seq := none,
-              delivered := 0#u64,
-              last_sent_at := 0#u64,
-              user_deadline := none,
-              timers := tt,
-              probe_interval := 1000#u64,
-              unacked_bytes := 0#u64,
-              unacked_segments := 0#u64,
-              timing := none,
-              challenge_start := 0#u64,
-              challenge_count := 0#u64,
-              rtt,
-              rtt_config,
-              ceiling := config.ceiling,
-              ts_recent := none,
-              last_peer_timestamp := none,
-              ts_last_sent := 0#u32,
-              ts_clock_start := 0#u64,
-              echo_ce := false,
-              cwr_pending := false,
-              congestion_end := 0#u64,
-              ecn_blocked_until := none,
-              sack_trigger := none,
-              sack_history := a,
-              sack_history_len := 0#usize,
-              keep_probes := 0#u64,
-              last_received := 0#u64,
-              quiet_until := o1,
-              source_route := config.source_route,
-              nagle := config.nagle,
-              hold_window := config.hold_window,
-              keep_alive := config.keep_alive,
-              report_errors := config.report_errors,
-              report_delivery := config.report_delivery,
-              route_from_user := config.route_from_user,
-              byte_counting := config.byte_counting,
-              ipv6 := config.ipv6,
-              scale_enabled := config.scale_enabled,
-              timestamps_enabled := config.timestamps_enabled,
-              ecn_enabled := config.ecn_enabled,
-              sack_enabled := config.sack_enabled,
-              ack_mitigation := config.ack_mitigation,
-              diffserv := config.diffserv,
-              ttl := config.ttl,
-              offered_scale := config.offered_scale,
-              override_timeout := config.override_timeout,
-              r1 := config.r1,
-              r2 := config.r2,
-              r2_syn := config.r2_syn,
-              challenge_limit := config.challenge_limit,
-              challenge_interval := config.challenge_interval,
-              send_capacity := config.send_capacity,
-              receive_capacity := config.receive_capacity,
-              delivery_limit := config.delivery_limit,
-              local_mss := config.local_mss,
-              mms_r := config.mms_r,
-              send_fraction := config.send_fraction,
-              receive_fraction := config.receive_fraction,
-              timer_slack := config.timer_slack,
-              initial_rto := config.initial_rto,
-              path_mtu := config.path_mtu,
-              ts_offset := config.ts_offset,
-              keep_idle := config.keep_idle,
-              keep_interval := config.keep_interval,
-              keep_limit := config.keep_limit
-            },
+          tcb,
           unsent := 0#u64,
           sent := sr,
           ranges := r,
@@ -294,9 +189,9 @@ def Tcp.new
           peer := s,
           ip := q,
           user := q1,
-          fx := a1,
+          fx := a,
           fx_len := 0#usize,
-          deferred := a2,
+          deferred := a1,
           deferred_len := 0#usize,
           releasing := 0#usize,
           retained_syn := none,
@@ -312,7 +207,8 @@ def Tcp.new
               slow_start_at_threshold := false,
               close_ok := false
             },
-          batch_reserve := config.batch_reserve
+          batch_reserve := config.batch_reserve,
+          owed := false
         })
   else ok none
 

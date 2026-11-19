@@ -3,7 +3,8 @@ module
 public import Aeneas
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.Tcp_output_room
+public import FictionetEngineTcp.Groups.Tcp_free
+public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.rules_Tcp_finish_batch
 public import FictionetEngineTcp.Groups.Tcp_dispatch_event
 public import FictionetEngineTcp.Groups.receive_Window_readable
@@ -38,14 +39,13 @@ def Tcp.settle_loop0
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (did : Bool) (going : Bool) :
-  Result ((Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) ×
-    Bool)
+  (going : Bool) :
+  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
   := do
   if going
   then
     let b ←
-      Tcp.output_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      Tcp.work_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst typesServicesInst self
     if b
     then
@@ -65,16 +65,16 @@ def Tcp.settle_loop0
             self2 count
         Tcp.settle_loop0 coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          self3 true (self3.tcb.snd_next > self2.tcb.snd_next)
+          self3 (self3.tcb.snd_next > self2.tcb.snd_next)
       else
         Tcp.settle_loop0 coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          self2 did false
+          self2 false
     else
       Tcp.settle_loop0 coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
-        did false
-  else ok (self, did)
+        false
+  else ok self
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::settle]: loop 1:
@@ -88,9 +88,8 @@ def Tcp.settle_loop1
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (did : Bool) (delivering : Bool) :
-  Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER))
+  (delivering : Bool) :
+  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
   := do
   if delivering
   then
@@ -98,7 +97,7 @@ def Tcp.settle_loop1
       Tcp.deliverable coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst typesServicesInst self
     let b1 ←
-      Tcp.output_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      Tcp.work_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst typesServicesInst self
     if b && b1
     then
@@ -108,12 +107,12 @@ def Tcp.settle_loop1
           self
       Tcp.settle_loop1 coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self1
-        true true
+        (b && b1)
     else
       Tcp.settle_loop1 coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
-        did false
-  else ok (did, self)
+        (b && b1)
+  else ok self
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::settle]:
@@ -126,28 +125,59 @@ def Tcp.settle
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-  Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER))
+  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
   := do
-  let (self1, did) ←
+  let self1 ←
     if self.tcb.batch_pending
     then
-      do
-      let self2 ←
-        Tcp.finish_batch_event coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          self
-      ok (self2, true)
-    else ok (self, false)
+      Tcp.finish_batch_event coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+    else ok self
   let (o, quiet) ←
     match self1.tcb.quiet_until with
     | none => ok (none, false)
     | some d => ok (self1.tcb.quiet_until, self1.tcb.now < d)
-  let (self2, did1) ←
+  let self2 ←
     Tcp.settle_loop0 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst
-      { self1 with tcb := { self1.tcb with quiet_until := o } } did (¬ quiet)
-  Tcp.settle_loop1 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst self2 did1 true
+      { self1 with tcb := { self1.tcb with quiet_until := o } } (¬ quiet)
+  let self3 ←
+    Tcp.settle_loop1 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self2 true
+  let b ←
+    rules.Tcp.fin_ready coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self3
+  let b1 ←
+    Tcp.deliverable coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self3
+  let b2 ←
+    Tcp.work_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self3
+  ok { self3 with owed := ((¬ b2) && (((self3.unsent > 0#u64) || b) || b1)) }
+
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::finish_step]:
+    Source: 'engines/tcp/src/lib.rs' -/
+def Tcp.finish_step
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (did : Bool) :
+  Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER))
+  := do
+  let b ←
+    Tcp.work_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst typesServicesInst self
+  if did || (self.owed && b)
+  then
+    let self1 ←
+      Tcp.settle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst typesServicesInst self
+    ok (true, self1)
+  else ok (false, self)
 
 end fictionet_engine_tcp

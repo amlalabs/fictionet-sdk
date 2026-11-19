@@ -72,7 +72,7 @@ private theorem parse_canonical_number_node {input : Slice U8} {start depth : Us
   have token : parse.value_end input start .Number depth limits .Canonical = ok (.Ok number.end) := by
     simp [parse.value_end, scanned, lex.number_spelling, spelling, parse.check_spelling,
       core.result.Result.Insts.CoreOpsTry.branch]
-  rw [parse.value, led, bind_ok]
+  rw [parse.value, parse.value_parts, led, bind_ok]
   rcases numeric with rfl | bounds
   · split
     all_goals first | contradiction | simp [token, core.result.Result.Insts.CoreOpsTry.branch]
@@ -163,7 +163,7 @@ theorem decode_canonical_string_root {capacity : Usize} {input : Slice U8}
   let node : Node := {Node.EMPTY with kind := .String, span := ⟨0#usize, ending⟩}
   have value : parse.value input 0#usize 0#usize limits .Canonical = ok (.Ok node) := by
     have canonical : parse.string input 0#usize limits .Canonical = ok (.Ok ending) := parsed
-    rw [parse.value, led, bind_ok]
+    rw [parse.value, parse.value_parts, led, bind_ok]
     split
     all_goals first
       | contradiction

@@ -139,8 +139,8 @@ def rules.Tcp.write
       else
         let flight ← control.sub0 self.tcb.snd_next self.tcb.snd_una
         let i1 ← self.unsent + flight
-        let i2 ← i1 + length
-        if i2 > self.tcb.send_capacity
+        let i2 ← control.sub0 self.tcb.send_capacity i1
+        if length > i2
         then
           rules.Tcp.fail coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst

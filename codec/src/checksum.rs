@@ -3,6 +3,9 @@
 use crate::parse::{Borrowed, Bytewise, pull};
 use fictionet_core::{Piece, SM, Source, Time};
 
+mod vector;
+pub use vector::internet_simd;
+
 /// The one's-complement checksum of big-endian words from RFC 1071.
 /// A final odd byte is padded only when reading the value.
 ///

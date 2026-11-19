@@ -8,7 +8,7 @@ public import FictionetProtoJson.Groups.lex_is_surrogate
 public import FictionetProtoJson.Groups.lex_utf8_width
 public import FictionetProtoJson.Groups.lex_BINARY64_MIN_DIGITS
 public import FictionetProtoJson.Groups.lex_accumulate_exponent
-public import FictionetProtoJson.Groups.lex_scan_string_loop
+public import JsonProtoSpec.StringPlainRun
 
 @[expose] public section
 
@@ -113,8 +113,13 @@ theorem lexerStringClosingQuote (bytes : Slice U8) (position limit decoded : Usi
       (fun outcome =>
         ∃ ending, outcome = .Ok (ending, spelling) ∧
           ending.val = position.val + 1 ∧ ending.val ≤ bytes.length) := by
-  rw [lex.scan_string_loop, lexerByteInBounds bytes position inBounds, quote]
-  simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch, ↓reduceIte]
+  have stopped := scan_plain_run_stop bytes position limit decoded
+    (fun _ plain => plain.2.2.1 quote)
+  rw [lex.scan_string_loop, stopped]
+  simp only [bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+  dsimp only [uncurry]
+  rw [lexerByteInBounds bytes position inBounds, quote]
+  simp only [bind_ok, ↓reduceIte]
   have bound := bytes.length_ineq
   apply WP.spec_bind (Usize.add_spec (x := position) (y := 1#usize) (by scalar_tac))
   intro ending hEnding
@@ -125,8 +130,10 @@ theorem lexerStringClosingQuote (bytes : Slice U8) (position limit decoded : Usi
 theorem lexerStringMissingClosingQuote (bytes : Slice U8) (position limit decoded : Usize)
     (spelling : Spelling) (atEnd : bytes.length ≤ position.val) :
     lex.scan_string_loop bytes limit position decoded spelling = .ok (.Err Error.Syntax) := by
-  rw [lex.scan_string_loop, lexerByteOutOfBounds bytes position atEnd]
-  simp [bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+  have stopped := scan_plain_run_stop bytes position limit decoded
+    (fun inside _ => Nat.not_lt.mpr atEnd inside)
+  rw [lex.scan_string_loop, stopped]
+  simp [lexerByteOutOfBounds bytes position atEnd, core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 end JsonProtoSpec

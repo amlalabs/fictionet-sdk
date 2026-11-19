@@ -3,9 +3,15 @@ module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short
 public import FictionetEngineTcp.Groups.control_min64
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.send_Ranges
+public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.send_Ranges_slot
 public import FictionetEngineTcp.Groups.send_ring_index
+public import FictionetEngineTcp.Groups.send_Sent_after
+public import FictionetEngineTcp.Groups.rules_Tcp_sample_rtt
+public import FictionetEngineTcp.Groups.send_Scoreboard_walk_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -136,5 +142,61 @@ def send.Ranges.release
     ok
       { self1 with base := i7, bytes := i9, gather_head := i4, gathered := i5 }
   else ok self1
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::take_ack]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.Tcp.take_ack
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (p : types.Segment B) (una : Std.U64) (ack : Std.U64) :
+  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  := do
+  let self1 ←
+    rules.Tcp.take_timestamp_sample coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
+      ack
+  let s ← send.Scoreboard.remove self1.peer una ack
+  let sr ← send.SentRing.acknowledge self1.sent ack
+  let r ←
+    send.Ranges.release coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst self1.ranges ack
+  match self1.tcb.snd_up with
+  | none =>
+    ok
+      {
+        self1
+          with
+          tcb := { self1.tcb with snd_una := ack },
+          sent := sr,
+          ranges := r,
+          peer := s
+      }
+  | some up =>
+    if ack < up
+    then
+      ok
+        {
+          self1
+            with
+            tcb := { self1.tcb with snd_una := ack },
+            sent := sr,
+            ranges := r,
+            peer := s
+        }
+    else
+      ok
+        {
+          self1
+            with
+            tcb := { self1.tcb with snd_una := ack, snd_up := none },
+            sent := sr,
+            ranges := r,
+            peer := s
+        }
 
 end fictionet_engine_tcp

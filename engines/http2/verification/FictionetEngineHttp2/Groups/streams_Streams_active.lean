@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.octets_Octets
-public import FictionetEngineHttp2.Groups.octets_Arena
-public import FictionetEngineHttp2.Groups.streams_Streams_reserved
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,17 +26,5 @@ def streams.Streams.active
   if «local»
   then ok self.active_local
   else ok self.active_remote
-
-/-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::counts]:
-    Source: 'engines/http2/src/lib.rs'
-    Visibility: public -/
-def Http2.counts
-  {B : Type _} (self : Http2 B) :
-  Result (Std.Usize × Std.Usize × Std.Usize)
-  := do
-  let i ← streams.Streams.active self.streams true
-  let i1 ← streams.Streams.active self.streams false
-  let i2 ← streams.Streams.reserved self.streams
-  ok (i, i1, i2)
 
 end fictionet_engine_http2

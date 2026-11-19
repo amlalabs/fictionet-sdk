@@ -80,6 +80,24 @@ impl<B: AsRef<[u8]>> Held<B> {
     pub fn is_empty(&self) -> bool {
         self.span.end <= self.span.start
     }
+
+    /// The same range cut to the buffer: an end past the buffer moves to the
+    /// buffer's end, then a start past the end moves to the end. A range
+    /// inside the buffer is unchanged; any range names the same octets after
+    /// as before (the ones of the buffer it reaches).
+    pub(crate) fn clipped(self) -> Self {
+        let n = self.buf.as_ref().len();
+        let end = if self.span.end > n { n } else { self.span.end };
+        let start = if self.span.start > end {
+            end
+        } else {
+            self.span.start
+        };
+        Held {
+            buf: self.buf,
+            span: Span { start, end },
+        }
+    }
 }
 
 /// At most `N` items in the order they were added. Removing an item keeps
@@ -198,114 +216,6 @@ impl<T, const N: usize> Rows<T, N> {
 }
 
 impl<T, const N: usize> Default for Rows<T, N> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// At most `N` items, oldest first, in a ring. The oldest can be read
-/// without taking it, which a deadline queue needs.
-pub struct Fifo<T, const N: usize> {
-    slots: [Option<T>; N],
-    head: usize,
-    len: usize,
-}
-
-impl<T, const N: usize> Fifo<T, N> {
-    pub fn new() -> Self {
-        Self {
-            slots: core::array::from_fn(|_| None),
-            head: 0,
-            len: 0,
-        }
-    }
-
-    pub fn len(&self) -> usize {
-        self.len
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.len == 0
-    }
-
-    pub fn is_full(&self) -> bool {
-        self.len >= N
-    }
-
-    /// The slot of the item `k` places after the oldest.
-    fn slot(&self, k: usize) -> usize {
-        let room = N - self.head;
-        if k < room { self.head + k } else { k - room }
-    }
-
-    /// The item `k` places after the oldest.
-    pub fn get(&self, k: usize) -> Option<&T> {
-        if k >= self.len {
-            return None;
-        }
-        if self.head >= N {
-            return None;
-        }
-        let at = self.slot(k);
-        if at >= N {
-            return None;
-        }
-        match &self.slots[at] {
-            Some(item) => Some(item),
-            None => None,
-        }
-    }
-
-    pub fn push(&mut self, item: T) -> Result<(), T> {
-        if self.len >= N {
-            return Err(item);
-        }
-        if self.head >= N {
-            return Err(item);
-        }
-        let at = self.slot(self.len);
-        if at >= N {
-            return Err(item);
-        }
-        self.slots[at] = Some(item);
-        self.len += 1;
-        Ok(())
-    }
-
-    pub fn pop(&mut self) -> Option<T> {
-        if self.len == 0 {
-            return None;
-        }
-        if self.head >= N {
-            return None;
-        }
-        let item = self.slots[self.head].take();
-        self.head += 1;
-        if self.head >= N {
-            self.head = 0;
-        }
-        self.len -= 1;
-        item
-    }
-}
-
-impl<T, const N: usize> Fifo<T, N> {
-    /// Adds `item` after the newest; when the ring is full the oldest item
-    /// goes first and is handed back. Nothing is ever refused (unless the
-    /// ring has no slot at all, `N` zero, when `item` itself comes back).
-    pub fn push_over(&mut self, item: T) -> Option<T> {
-        if N == 0 {
-            return Some(item);
-        }
-        let evicted = if self.len >= N { self.pop() } else { None };
-        match self.push(item) {
-            Ok(()) => evicted,
-            Err(item) => Some(item),
-        }
-    }
-}
-
-impl<T, const N: usize> Default for Fifo<T, N> {
     fn default() -> Self {
         Self::new()
     }

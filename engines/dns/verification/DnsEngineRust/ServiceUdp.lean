@@ -24,10 +24,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-- `sentState` queues one output and leaves the server queries, the
 connection count and the opens as they were. -/
@@ -57,7 +58,7 @@ theorem retained_sent (s s' : DnsEngine.State) (k : Nat) (hk : k < s.lookups.len
 
 /-- The live row at list position `at` is the row in its slot, and the
 spec lookup there is its view. -/
-theorem row_at {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem row_at {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (at' : Usize) (hat : at'.val < st.lookups.count.val) (slot : Usize)
     (hslot : slot.val = (st.lookups.order.val[at'.val]'(by
       rw [array_length]; have := h.lookupsOk.count; omega)).val)
@@ -89,7 +90,7 @@ theorem row_at {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
 `slot`), before its deadline and with work left, under the spec's `all`
 test: one `ServiceOne` step of the spec, from `s` to a state related to
 the engine's. Only that lookup's row changes, or it leaves the list. -/
-theorem service_udp_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+theorem service_udp_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained)
     (at' : Usize) (hat : at'.val < st.lookups.count.val) (slot : Usize)
     (hslot : slot.val = (st.lookups.order.val[at'.val]'(by

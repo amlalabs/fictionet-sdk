@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
-public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.Sending
+public import FictionetEngineHttp3.Groups.Push
 public import FictionetEngineHttp3.Groups.mandatory
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_clear
@@ -38,7 +39,12 @@ def Http3.clear_lower
       self
         with
         lower := d,
-        charge := { self.charge with application := 0#u64, mandatory := i1 }
+        charge :=
+          {
+            self.charge
+              with
+              application := 0#u64, application_items := 0#u64, mandatory := i1
+          }
     }
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::restart]:
@@ -63,10 +69,12 @@ def Http3.restart
           early_attempted := false,
           early_accepted := false
       }
+  let r1 ← rows.Rows.clear Push.Insts.CoreMarkerCopy self1.pushes
   ok
     {
       self1
         with
+        pushes := r1,
         peer_bidi := 0#u64,
         peer_uni := 0#u64,
         unknown_bytes := 0#u64,
@@ -82,7 +90,16 @@ def Http3.restart
         local_decoder := none,
         peer_control := none,
         peer_encoder := none,
-        peer_decoder := none
+        peer_decoder := none,
+        peer_settings := { fields := none, table := 0#u64, blocked := 0#u64 },
+        settings_received := false,
+        peer_goaway := none,
+        peer_maximum_push := none,
+        sent_goaway := none,
+        sent_maximum_push := none,
+        insert_count := 0#u64,
+        decoder_capacity := 0#u64,
+        encoder_capacity := 0#u64
     }
 
 end fictionet_engine_http3

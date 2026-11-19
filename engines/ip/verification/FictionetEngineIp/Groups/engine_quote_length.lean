@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.engine_Report
+public import FictionetEngineIp.Groups.engine_Quote
 public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_Held_bytes
@@ -26,7 +27,7 @@ namespace fictionet_engine_ip
     Source: 'engines/ip/src/engine.rs' -/
 def engine.quote_length
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
-  Std.U8)) (r : engine.Report B) (short : Bool) :
+  Std.U8)) (r : engine.Report B) (quote : engine.Quote) :
   Result Std.U64
   := do
   let length ← types.Held.len coreconvertAsRefBSliceU8Inst r.invoking
@@ -34,8 +35,9 @@ def engine.quote_length
     if r.ipv6
     then ok 1232#u64
     else
-      if short
-      then
+      match quote with
+      | engine.Quote.Longest => ok 548#u64
+      | engine.Quote.Shortest =>
         do
         let s ← types.Held.bytes coreconvertAsRefBSliceU8Inst r.invoking
         let i ← wire.byte_at s 0#usize
@@ -43,7 +45,6 @@ def engine.quote_length
         let i2 ← lift (UScalar.cast .U64 i1)
         let i3 ← i2 * 4#u64
         i3 + 8#u64
-      else ok 548#u64
   if length < cap
   then ok length
   else ok cap

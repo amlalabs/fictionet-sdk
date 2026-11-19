@@ -36,15 +36,24 @@ def streams.State.idle (self : streams.State) : Result Bool := do
   | streams.State.Closed => ok false
   | streams.State.Refused => ok false
 
-/-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::lookup]:
+/-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::lookup_at]:
     Source: 'engines/http2/src/lib.rs' -/
-def Http2.lookup
-  {B : Type _} (self : Http2 B) (id : Std.U32) : Result streams.Stream := do
-  let stream ← streams.Streams.get self.streams id
+def Http2.lookup_at
+  {B : Type _} (self : Http2 B) (place : streams.Place) (id : Std.U32) :
+  Result streams.Stream
+  := do
+  let stream ← streams.Streams.stored self.streams place
   let b ← streams.State.idle stream.state
   let i ← Http2.high self id
   if b && (id <= i)
   then ok { stream with state := streams.State.Closed }
   else ok stream
+
+/-- [fictionet_engine_http2::{fictionet_engine_http2::Http2<B>}::lookup]:
+    Source: 'engines/http2/src/lib.rs' -/
+def Http2.lookup
+  {B : Type _} (self : Http2 B) (id : Std.U32) : Result streams.Stream := do
+  let p ← streams.Streams.find self.streams id
+  Http2.lookup_at self p id
 
 end fictionet_engine_http2

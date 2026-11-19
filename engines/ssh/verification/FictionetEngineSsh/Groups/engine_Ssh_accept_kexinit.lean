@@ -11,7 +11,7 @@ public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
 public import FictionetEngineSsh.Groups.engine_KEY_EXCHANGE_FAILED
 public import FictionetEngineSsh.Groups.engine_chosen
-public import FictionetEngineSsh.Groups.engine_first_is
+public import FictionetEngineSsh.Groups.engine_same_first
 public import FictionetEngineSsh.Groups.types_KexInit_Insts_CoreCloneClone_clone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,11 +40,11 @@ def engine.Ssh.accept_kexinit
   (k : types.KexInit B) (payload : B) (n : types.Negotiated B) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let skip ←
-    engine.wrong_guess worldBytesInst.coreconvertAsRefSelfSliceU8Inst k n
   match self.exchange with
   | none => ok self
   | some x =>
+    let skip ←
+      engine.wrong_guess worldBytesInst.coreconvertAsRefSelfSliceU8Inst k x.own
     ok
       {
         self

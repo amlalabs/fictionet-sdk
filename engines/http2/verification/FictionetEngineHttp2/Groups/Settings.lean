@@ -107,44 +107,7 @@ inductive Transmission (B : Type _) where
   B →
   Std.U64 →
   Transmission B
+| Headers : Std.U32 → Bool → Std.U32 → Std.U64 → Transmission B
 | CloseTransport : Transmission B
-
-/-- [fictionet_engine_http2::entry_count]:
-    Source: 'engines/http2/src/lib.rs' -/
-def entry_count (role : Role) (values : Settings) : Result Std.U64 := do
-  let b ← Role.server role
-  let push ← if b
-               then ok 0#u64
-               else ok 1#u64
-  let streams ←
-    match values.max_concurrent_streams with
-    | none => ok 0#u64
-    | some _ => ok 1#u64
-  let list ←
-    match values.max_header_list_size with
-    | none => ok 0#u64
-    | some _ => ok 1#u64
-  let i ← 3#u64 + push
-  let i1 ← i + streams
-  i1 + list
-
-/-- [fictionet_engine_http2::{fictionet_engine_http2::Transmission<B>}::bytes]:
-    Source: 'engines/http2/src/lib.rs' -/
-def Transmission.bytes
-  {B : Type _} (self : Transmission B) (role : Role) : Result Std.U64 := do
-  match self with
-  | Transmission.Settings values => let i ← entry_count role values
-                                    6#u64 * i
-  | Transmission.SettingsAck => ok 0#u64
-  | Transmission.Ping _ _ => ok 8#u64
-  | Transmission.Goaway _ _ => ok 8#u64
-  | Transmission.Data _ _ padding _ length =>
-    match padding with
-    | none => ok length
-    | some pad =>
-      let i ← lift (UScalar.cast .U64 pad)
-      let i1 ← length + i
-      i1 + 1#u64
-  | Transmission.CloseTransport => ok 0#u64
 
 end fictionet_engine_http2

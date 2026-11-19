@@ -272,9 +272,11 @@ structure Received4 (cfg : Config) (c : Control) (d : Ipv4Datagram) (specific : 
   dst : d.header.dst = addr4 c.destination
 
 /-- RFC 1122 3.2.2.2: the new gateway is "on the same connected (sub-) net
-through which the Redirect arrived". -/
-def onArrivalNetwork4 (cfg : Config) (gateway : BitVec 32) : Prop :=
-  ∃ a, cfg.local4 a = true ∧ sameNet4 cfg a (natBytes 4 gateway.toNat) = true
+through which the Redirect arrived", the network of its sender `source`: one
+of the host's networks holds both. -/
+def onArrivalNetwork4 (cfg : Config) (source : List UInt8) (gateway : BitVec 32) : Prop :=
+  ∃ a, cfg.local4 a = true ∧ sameNet4 cfg a source = true ∧
+    sameNet4 cfg a (natBytes 4 gateway.toNat) = true
 
 /-- RFC 1122 3.2.2.2: "the current first-hop gateway for the specified
 destination", as far as a Redirect in `c` is concerned: its sender, when the
@@ -422,7 +424,7 @@ theorem error4_allowed {cfg : Config} {s : Machine} {c : Control} {d : Ipv4Datag
     (rule : match quotedProtocol (errorQuote c) with
       | some p => act = .toTransport p (icmp4Message c.bytes)
       | none => act = .discard) :
-    Icmp4AllowedAction (hostAddresses cfg) (onArrivalNetwork4 cfg) (currentGateway4 s c)
+    Icmp4AllowedAction (hostAddresses cfg) (onArrivalNetwork4 cfg c.source) (currentGateway4 s c)
       (addr4 specific) emtuS receivedAt transmittedAt receivedClock transmittedClock false
       echoes d (icmp4Message c.bytes) act := by
   obtain ⟨own, same, meaning, _⟩ := received4_prefix r
@@ -460,7 +462,7 @@ theorem icmp4_action_allowed {cfg : Config} {s : Machine} {c : Control} {d : Ipv
       singleHost4 cfg c.source = true ∧
       effect = { outgoing := [echoReply4 cfg s c specific id sq data] }) ∨
     ∃ act, Shows4 s c effect act ∧
-      (Icmp4AllowedAction (hostAddresses cfg) (onArrivalNetwork4 cfg) (currentGateway4 s c)
+      (Icmp4AllowedAction (hostAddresses cfg) (onArrivalNetwork4 cfg c.source) (currentGateway4 s c)
         (addr4 specific) emtuS receivedAt transmittedAt receivedClock transmittedClock false
         echoes d (icmp4Message c.bytes) act ∨
        (act = .discard ∧ Icmp4HasError c.bytes .shortQuote)) := by
@@ -569,7 +571,7 @@ theorem icmp4_action_allowed {cfg : Config} {s : Machine} {c : Control} {d : Ipv
               (if code.toNat ≥ 2 then some (byteAt q 1) else none)) = true
           · left
             intro onNet
-            exact invalid ⟨known, fun _ => onNet⟩
+            exact invalid ⟨known, fun _ => onNet, by simp [natBytes]⟩
           · right
             simp only [currentGateway4, message, addr4_destination, natBytes_addr4 _ dl, known,
               Bool.false_eq_true, ite_false]
@@ -1311,29 +1313,28 @@ theorem mayReport6_not_forbidden (cfg : Config) (p : List UInt8) (lm exempt : Bo
   · rw [notAny] at anycast; cases anycast
 
 /-! ## The Echo Reply and the received datagram (RFC 792; RFC 1122 3.2.2.6) -/
-
 /-- RFC 1122 3.2.2.6: the engine's Echo Reply has the specific-destination
 address as its source, returns the identifier and sequence number with code
-zero, and is not fragmented. "Data received in an ICMP Echo Request MUST be
+zero, and may be fragmented. "Data received in an ICMP Echo Request MUST be
 entirely included in the resulting Echo Reply. However, if sending the Echo
 Reply requires intentional fragmentation that is not implemented, the
-datagram MUST be truncated to maximum transmission size": the data is whole
-when header, ICMP header and data fit the send limit `n`, and otherwise it
-is a prefix that fills the datagram to exactly `n` octets. Without a source
-route in the request the reply goes to the request's source. These are the
-clauses of the protocol spec's `EchoReplyFor` on the reply before it is
-encoded. -/
+datagram MUST be truncated to maximum transmission size": this engine
+fragments its ICMPv4 output, so the data is whole whenever header, ICMP
+header and data fit one IPv4 datagram (65535 octets, RFC 791 3.1), and
+otherwise it is a prefix that fills the datagram to exactly 65535 octets.
+Without a source route in the request the reply goes to the request's
+source. These are the clauses of the protocol spec's `EchoReplyFor` with
+send limit 65535 on the reply before it is encoded and fragmented. -/
 theorem echo4_reply (cfg : Config) (s : Machine) (c : Control) (specific : List UInt8)
     (id sq : BitVec 16) (data : List UInt8) :
     let reply := echoReply4 cfg s c specific id sq data
     let header := 20 + 4 * ((reply.options.length + 3) / 4)
-    let n := min 65535 (emtuS4 cfg s specific reply.destination 0)
-    reply.source = specific ∧ reply.fragment = false ∧ reply.hopLimit = s.ttl ∧
+    reply.source = specific ∧ reply.fragment = true ∧ reply.hopLimit = s.ttl ∧
     ((options4 c.header).find? sourceRoute = none → reply.destination = c.source) ∧
     ∃ kept, reply.message = .v4 (.echoReply 0 id sq kept) ∧
-      (header + 8 + data.length ≤ n → kept = data) ∧
-      (¬ header + 8 + data.length ≤ n →
-        kept <+: data ∧ (header + 8 ≤ n → header + 8 + kept.length = n)) := by
+      (header + 8 + data.length ≤ 65535 → kept = data) ∧
+      (¬ header + 8 + data.length ≤ 65535 →
+        kept <+: data ∧ (header + 8 ≤ 65535 → header + 8 + kept.length = 65535)) := by
   refine ⟨rfl, rfl, rfl, fun none => by simp [echoReply4, returnRoute4, none], _, rfl, ?_, ?_⟩
   · intro fits
     exact List.take_of_length_le (by

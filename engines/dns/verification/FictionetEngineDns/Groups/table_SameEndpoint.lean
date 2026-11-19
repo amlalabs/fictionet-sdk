@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Config
 public import FictionetEngineDns.Groups.table_Test
+public import FictionetEngineDns.Groups.table_any_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,45 +43,14 @@ def table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint : table.Test
   test := table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint.test
 }
 
-/-- [fictionet_engine_dns::lookup::servers_valid]: loop 0:
-    Source: 'engines/dns/src/lookup.rs' -/
-@[rust_loop]
-def lookup.servers_valid_loop
-  {S : Std.Usize} (servers : Array Endpoint S) (count : Std.Usize)
-  («at» : Std.Usize) :
+/-- [fictionet_engine_dns::{fictionet_engine_dns::Config<P, X>}::listens]:
+    Source: 'engines/dns/src/lib.rs'
+    Visibility: public -/
+def Config.listens
+  {P : Std.Usize} {X : Std.Usize} (self : Config P X) («local» : Endpoint) :
   Result Bool
   := do
-  if «at» < count
-  then
-    if «at» < S
-    then
-      let server ← Array.index_usize servers «at»
-      let b ← Endpoint.valid server
-      if b
-      then
-        let b1 ←
-          table.any
-            table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint
-            servers «at» server
-        if b1
-        then ok false
-        else
-          let at1 ← «at» + 1#usize
-          lookup.servers_valid_loop servers count at1
-      else ok false
-    else
-      let at1 ← «at» + 1#usize
-      lookup.servers_valid_loop servers count at1
-  else ok true
-partial_fixpoint
-
-/-- [fictionet_engine_dns::lookup::servers_valid]:
-    Source: 'engines/dns/src/lookup.rs' -/
-@[reducible]
-def lookup.servers_valid
-  {S : Std.Usize} (servers : Array Endpoint S) (count : Std.Usize) :
-  Result Bool
-  := do
-  lookup.servers_valid_loop servers count 0#usize
+  table.any table.SameEndpoint.Insts.Fictionet_engine_dnsTableTestEndpoint
+    self.listeners self.listener_count «local»
 
 end fictionet_engine_dns
