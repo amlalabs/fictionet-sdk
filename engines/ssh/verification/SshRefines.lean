@@ -44,3 +44,5 @@ import SshRefines.Receive
 import SshRefines.ReceiveStep
 import SshRefines.Auth
 import SshRefines.Display
+import SshRefines.Continue
+import SshRefines.AuthResult
