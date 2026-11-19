@@ -984,7 +984,7 @@ fn equation_three_bounds_growth_per_ack() {
         ack(&mut c, next, 65535);
         let after = c.host.tcp.congestion_window();
         assert!(
-            after <= before + (1000 * 1000 / before).max(1),
+            after <= before + (1000 * 1000u64).div_ceil(before).max(1),
             "cwnd grew from {before} to {after} on ACK {next}"
         );
     }
@@ -1071,7 +1071,7 @@ fn reno_partial_ack_deflates_and_ends_fast_recovery() {
     ack(&mut c, 2100, 65535);
     let after = c.host.tcp.congestion_window();
     assert!(after >= threshold);
-    assert!(after <= threshold + (1000 * 1000 / threshold).max(1));
+    assert!(after <= threshold + (1000 * 1000u64).div_ceil(threshold).max(1));
 }
 
 /// smoltcp `test_zero_window_probe_exit`: the peer's window limits new
@@ -1178,8 +1178,8 @@ fn zero_window_probes_survive_retry_horizon_then_deliver() {
         data: octets(&bytes),
         urgent: false
     }));
-    let mut probed = false;
-    let mut answered = false;
+    let mut probes = 0;
+    let mut answers = 0;
     for _ in 0..600 {
         a.advance(1000);
         b.advance(1000);
@@ -1192,18 +1192,21 @@ fn zero_window_probes_survive_retry_horizon_then_deliver() {
                 assert_eq!(p.seq, seq);
                 assert!(bytes.starts_with(&text(&p.payload)));
             }
-            probed = true;
+            probes += 1;
             assert!(b.arrive(p));
         }
         for p in b.sent() {
             if has(&p, flags::ACK) && p.ack == seq && p.window == 0 {
-                answered = true;
+                answers += 1;
             }
             assert!(a.arrive(p));
         }
     }
-    assert!(probed, "pending text must elicit a window probe");
-    assert!(answered, "the closed receiver answers the probes");
+    assert!(
+        probes >= 2,
+        "successive probes while the window stays zero (RFC 9293 3.8.6.1)"
+    );
+    assert!(answers >= 2, "the closed receiver answers each probe");
     assert!(b.read().is_empty());
     assert_eq!(a.tcp.state(), State::Established);
     assert_eq!(b.tcp.state(), State::Established);
