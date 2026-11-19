@@ -1,9 +1,8 @@
 import IpRustSend6
 import IpRustFragmentable6
 import IpRustTransmitFragments4
-import IpRustFreshId6
 
-/-! # The pieces of `transmit_fragments6`
+/-! # The plan, frames and commit loops of `transmit_fragments6`
 
 The Rust side of an IPv6 packet in fragments (RFC 8200 4.5), as
 `transmit_fragments6` and `commit_fragments6` (`src/send6.rs`) build it:
