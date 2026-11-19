@@ -116,6 +116,28 @@ theorem lost_by_spec (space : PacketSpace) (row : Usize) (number now delay : U64
       simp only [decide_eq_true_eq, threshold, false_or, ← read]
       scalar_tac
 
+/-- An ACK through the first retained number can start no time-threshold
+wait and declare no tracked packet lost. -/
+theorem detect_lost_at_floor (space : PacketSpace) (streams : Streams) (now delay : U64)
+    (summary : Summary) (noEarlier : space.largest_acked ≤ space.base) :
+    space.detect_lost streams now delay summary =
+      ok ({ space with loss_time_ms := none }, streams, summary) := by
+  unfold PacketSpace.detect_lost
+  by_cases acked : space.acked_any = true
+  · rw [ite_eq_left acked, PacketSpace.detect_lost_loop.eq_1]
+    by_cases nonempty : (0#usize : Usize) < space.len
+    · have cast : UScalar.cast .U64 (0#usize : Usize) = 0#u64 := by
+        apply UScalar.eq_of_val_eq
+        simp [UScalar.cast_val_eq]
+      obtain ⟨number, plus, value⟩ := TableProofs.ok_of_spec
+        (U64.add_spec (x := space.base) (y := 0#u64) (by scalar_tac))
+      have base : number = space.base := UScalar.eq_of_val_eq (by scalar_tac)
+      simp only [ite_eq_left nonempty, lift, bind_ok, cast, plus, base, ite_eq_left noEarlier]
+      rfl
+    · simp only [ite_eq_right nonempty, bind_ok]
+      rfl
+  · rw [ite_eq_right acked]
+
 private theorem acknowledge_fins_loop_spec (space : PacketSpace) (streams : Streams)
     (summary : Summary) (pos : Usize) (ring : QuicShapeProofs.Ring space) (rows : FinRowsFit space)
     (inside : pos.val ≤ space.len.val) (budget : summary.visited.val + space.len.val - pos.val ≤ U64.max) :
@@ -569,6 +591,7 @@ theorem read_ack_frame_after_validation (space : PacketSpace) (streams : Streams
     ∃ marked ackSummary,
       QuicShapeProofs.SameShape marked space ∧
       ackSummary.ranges.val = summary.ranges.val + 1 + fields.count.val ∧
+      ackSummary.visited.val ≤ summary.visited.val + space.len.val ∧
       (QuicShapeProofs.AckConsistent space → QuicShapeProofs.Marks marked space (fun n =>
         (fields.largest.val - fields.first.val ≤ n ∧ n ≤ fields.largest.val) ∨
           RangesCover payload fields.afterFirst (fields.largest.val - fields.first.val) n
@@ -584,17 +607,91 @@ theorem read_ack_frame_after_validation (space : PacketSpace) (streams : Streams
     by simpa only [value] using ranges
   obtain ⟨parsedRanges, parsedEcn⟩ := preflight_valid payload fields.afterFirst rangeEnd frameEnd
     low fields.count ecn fields.first_inside rangeSyntax ecnTail
-  obtain ⟨⟨result, marked, ackSummary⟩, applied, shape, _, _, _, _, _, _, exactEnd, counted, marks⟩ :=
+  obtain ⟨⟨result, marked, ackSummary⟩, applied, shape, visited, _, _, _, _, _, exactEnd, counted, marks⟩ :=
     TableProofs.ok_of_spec (QuicShapeProofs.read_ranges_refines space ring payload fields.afterFirst
       low fields.largest fields.count summary fields.first_inside (by omega)
       visitedFits ackedFits rangesFit)
   have appliedEnd := (exactEnd rangeEnd).mpr rangeSyntax
-  refine ⟨marked, ackSummary, shape, counted rangeEnd appliedEnd, ?_, ?_⟩
+  refine ⟨marked, ackSummary, shape, counted rangeEnd appliedEnd, ?_, ?_, ?_⟩
+  · exact Nat.le_trans visited (Nat.add_le_add_left (QuicShapeProofs.below_le space _) _)
   · simpa only [value] using marks rangeEnd appliedEnd
   · change result = .Ok rangeEnd at appliedEnd
     simp (config := { autoUnfold := true }) only [read_ack_frame_after_prefix space streams payload start ecn timing summary
       fields low sub firstFits, parsedRanges, bind_ok, parsedEcn,
       ite_eq_right (show ¬ space.next ≤ fields.largest by scalar_tac), applied, appliedEnd]
+
+/-- A valid ACK frame supplies the loss walk with the exact wire ACK bits,
+largest ACK, and FIN changes. All three translated passes succeed under
+the sent-ring invariants and capacity for at most two visits per record. -/
+theorem read_ack_frame_to_loss (space : PacketSpace) (streams : Streams)
+    (payload : Slice U8) (start : Usize) (ecn : Bool) (timing : AckTiming) (summary : Summary)
+    (fields : Prefix payload start) (rangeEnd frameEnd : Usize)
+    (firstFits : fields.first ≤ fields.largest) (sent : fields.largest < space.next)
+    (ranges : Ranges payload fields.afterFirst
+      (fields.largest.val - fields.first.val) fields.count.val rangeEnd)
+    (ecnTail : EcnTail payload rangeEnd ecn frameEnd) (ring : QuicShapeProofs.Ring space)
+    (consistent : QuicShapeProofs.AckConsistent space) (rows : FinRowsFit space)
+    (emptyFin : space.fin_packets = 0#usize → ∀ i, i < space.len.val →
+      space.sent_fin.val.getD ((space.head.val + i) % 128) false = false)
+    (visitedFits : summary.visited.val + 256 ≤ U64.max)
+    (ackedFits : summary.acked.val + 256 ≤ U64.max)
+    (rangesFit : summary.ranges.val + 1 + (payload.length - fields.afterFirst.val) ≤ U64.max) :
+    ∃ marked noted finStreams finSummary,
+      QuicShapeProofs.Marks marked space (fun n =>
+        (fields.largest.val - fields.first.val ≤ n ∧ n ≤ fields.largest.val) ∨
+          RangesCover payload fields.afterFirst (fields.largest.val - fields.first.val) n
+            fields.count.val) ∧
+      noted = { marked with
+        acked_any := true
+        largest_acked := if space.acked_any && (decide (fields.largest ≤ space.largest_acked)) then
+          space.largest_acked else fields.largest } ∧
+      FinsSettled finStreams streams (fun stream => ∃ i, i < noted.len.val ∧ FinAt noted i stream) ∧
+      finSummary.ranges.val = summary.ranges.val + 1 + fields.count.val ∧
+      space.read_ack_frame streams payload start ecn timing summary = (do
+        let (space, streams, summary) ← noted.detect_lost finStreams timing.now_ms timing.loss_delay_ms finSummary
+        ok (.Ok frameEnd, space, streams, summary)) := by
+  obtain ⟨marked, ackSummary, shape, counted, visited, exactMarks, prefixed⟩ :=
+    read_ack_frame_after_validation space streams payload start ecn timing summary fields rangeEnd frameEnd
+      firstFits sent ranges ecnTail ring visitedFits ackedFits rangesFit
+  have marks := exactMarks consistent
+  obtain ⟨noted, notedRun, notedExact⟩ := TableProofs.ok_of_spec (note_largest_acked_spec marked fields.largest)
+  have notedState : noted = { marked with
+      acked_any := true
+      largest_acked := if space.acked_any && (decide (fields.largest ≤ space.largest_acked)) then
+        space.largest_acked else fields.largest } := by
+    have acked := congrArg PacketSpace.acked_any marks.frame
+    have largest := congrArg PacketSpace.largest_acked marks.frame
+    change marked.acked_any = space.acked_any at acked
+    change marked.largest_acked = space.largest_acked at largest
+    rwa [acked, largest] at notedExact
+  have notedRing : QuicShapeProofs.Ring noted := by
+    unfold QuicShapeProofs.Ring
+    rw [notedState]
+    exact shape.ring ring
+  have notedRows : FinRowsFit noted := by
+    rw [notedState, marks.frame]
+    exact rows
+  have notedEmpty (zero : noted.fin_packets = 0#usize) (i : Nat) (within : i < noted.len.val)
+      (stream : Nat) : ¬ FinAt noted i stream := by
+    rw [notedState, marks.frame] at zero within ⊢
+    exact fun hit => by
+      have bad : space.sent_fin.val.getD ((space.head.val + i) % 128) false = false :=
+        emptyFin zero i within
+      exact Bool.noConfusion (bad.symm.trans hit.1)
+  have finBudget : ackSummary.visited.val + noted.len.val ≤ U64.max := by
+    rw [notedState]
+    change ackSummary.visited.val + marked.len.val ≤ U64.max
+    rw [shape.1]
+    have size := ring.1
+    omega
+  obtain ⟨⟨finStreams, finSummary⟩, finRun, settled, finFramed, _⟩ := TableProofs.ok_of_spec
+    (acknowledge_fins_spec noted streams ackSummary notedRing notedRows notedEmpty finBudget)
+  change finSummary = { ackSummary with visited := finSummary.visited } at finFramed
+  refine ⟨marked, noted, finStreams, finSummary, marks, notedState, settled, ?_, ?_⟩
+  · rw [finFramed]
+    exact counted
+  · rw [prefixed, notedRun, bind_ok, finRun, bind_ok]
+    rfl
 
 /-- The translated frame dispatcher consumes the ACK tag and passes its
 ECN flag to the reader. The peer CID state is carried through intact. -/
@@ -646,6 +743,7 @@ theorem read_frames_first_ack_refusal (space : PacketSpace) (streams : Streams) 
 #print axioms note_largest_acked_spec
 #print axioms acknowledge_fins_spec
 #print axioms lost_by_spec
+#print axioms detect_lost_at_floor
 #print axioms skip_ecn_spec
 #print axioms read_ack_rejects_incomplete_prefix
 #print axioms read_ack_rejects_first_underflow
@@ -653,6 +751,7 @@ theorem read_frames_first_ack_refusal (space : PacketSpace) (streams : Streams) 
 #print axioms read_ack_rejects_bad_ranges
 #print axioms read_ack_rejects_bad_ecn
 #print axioms read_ack_frame_after_validation
+#print axioms read_ack_frame_to_loss
 #print axioms read_frame_ack
 #print axioms read_frames_first_ack_refusal
 
