@@ -213,18 +213,19 @@ theorem front_spec {SENT : Usize} (q : send.SentRing SENT) (hh : q.head.val < SE
     simp
 
 /-- RFC 9293 section 3.8.3: the translated `failure_ready` is the spec's
-`failureReady`, read from the front of the retransmission queue. -/
-theorem failure_ready_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
-    (rel : Rel W s a) :
+`failureReady`, read from the front of the retransmission queue. It reads
+only `Body`, so it holds in the middle of an event (`poll`). -/
+theorem failure_ready_body (W : World B S)
+    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
+    (body : Body W s t) :
     rules.Tcp.failure_ready W.asRef W.asMut W.clone W.services s =
-      ok (TcpSpec.failureReady a.engine.tcb) := by
-  obtain ⟨base, text, -, view, -⟩ := rel.body.send
-  have r1 := rel.body.tcb.r1
+      ok (TcpSpec.failureReady t) := by
+  obtain ⟨base, text, -, view, -⟩ := body.send
+  have r1 := body.tcb.r1
   unfold rules.Tcp.failure_ready TcpSpec.failureReady
   rw [front_spec s.sent view.head, bind_ok]
   have entries := view.entries
-  generalize a.engine.tcb.outstanding = out at entries ⊢
+  generalize t.outstanding = out at entries ⊢
   cases he : ringEntries s.sent with
   | nil =>
     rw [he] at entries
@@ -241,6 +242,14 @@ theorem failure_ready_spec (W : World B S)
       rw [← hrel.transmissions, ← r1]
       simp only [decide_eq_decide]
       constructor <;> intro h <;> scalar_tac
+
+/-- `failure_ready_body` between steps. -/
+theorem failure_ready_spec (W : World B S)
+    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (rel : Rel W s a) :
+    rules.Tcp.failure_ready W.asRef W.asMut W.clone W.services s =
+      ok (TcpSpec.failureReady a.engine.tcb) :=
+  failure_ready_body W s a.engine.tcb rel.body
 
 /-! ## The earliest deadline -/
 
