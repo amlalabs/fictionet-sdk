@@ -35,6 +35,7 @@ package quicShapeProofs where
 @[default_target] lean_lib QuicStreamNamesWitness
 @[default_target] lean_lib QuicStreamControl
 @[default_target] lean_lib QuicStreamControlWitness
+@[default_target] lean_lib QuicFrameArms
 
 @[default_target] lean_lib QuicStreamSend
 @[default_target] lean_lib QuicStreamRepair
