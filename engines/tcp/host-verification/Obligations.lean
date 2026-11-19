@@ -189,8 +189,8 @@ theorem host_obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Sl
     Obligations ip asRef asMut clone world view s h where
   locate := locate_spec ip asRef asMut clone world s h.protocol
   find := find_spec ip asRef asMut clone world s h.protocol
-  listener := listener_for_spec ip asRef asMut clone world s h rel.listeners view
-  receive := fun env rel => receive_route ip asRef asMut clone world s env h rel
+  listener := listener_for_inventory_spec ip asRef asMut clone world s h rel.listeners view
+  receive := fun env rel => receive_inventory_route ip asRef asMut clone world s env h rel
   nonlocal := receive_nonlocal ip asRef asMut clone world s view h rel
   invalid := fun env rel => receive_invalid ip asRef asMut clone world s env h rel
   closed := fun env => closed_report ip asMut clone world s env
