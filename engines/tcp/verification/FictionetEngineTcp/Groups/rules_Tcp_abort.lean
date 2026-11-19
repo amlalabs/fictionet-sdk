@@ -4,20 +4,20 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetEngineTcp.Groups.control_wire
 public import FictionetEngineTcp.Groups.types_State
+public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.types_Command
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Arrival
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_Tcp_finish_effects_loop0
 public import FictionetEngineTcp.Groups.rules_Tcp_before
-public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.types_Payload_empty
+public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_Tcp_emit
 public import FictionetEngineTcp.Groups.rules_Tcp_clear_deferred_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_fail
-public import FictionetEngineTcp.Groups.rules_reset_reply
+public import FictionetEngineTcp.Groups.rules_Tcp_reject
 public import FictionetEngineTcp.Groups.send_Ranges_push
 public import FictionetEngineTcp.Groups.rules_Tcp_recover
 public import FictionetEngineTcp.Groups.rules_Tcp_urgent_status
@@ -27,14 +27,14 @@ public import FictionetEngineTcp.Groups.rules_Tcp_set_ttl
 public import FictionetEngineTcp.Groups.rules_Tcp_set_diffserv
 public import FictionetEngineTcp.Groups.rules_Tcp_set_reports
 public import FictionetEngineTcp.Groups.rules_Tcp_set_keep_alive
-public import FictionetEngineTcp.Groups.rules_Tcp_acknowledgment
+public import FictionetEngineTcp.Groups.rules_Tcp_hold_window
 public import FictionetEngineTcp.Groups.rules_Tcp_set_user_timeout
 public import FictionetEngineTcp.Groups.rules_Tcp_set_syn_timeout
 public import FictionetEngineTcp.Groups.rules_Tcp_set_thresholds
 public import FictionetEngineTcp.Groups.rules_Tcp_set_nagle
 public import FictionetEngineTcp.Groups.rules_Tcp_reject_request
-public import FictionetEngineTcp.Groups.rules_syn_state
-public import FictionetEngineTcp.Groups.rules_valid_envelope
+public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState
+public import FictionetEngineTcp.Groups.rules_Tcp_request
 public import FictionetEngineTcp.Groups.rules_Tcp_passive_open
 public import FictionetEngineTcp.Groups.rules_Tcp_active_open
 @[expose] public section
@@ -52,6 +52,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::abort]:

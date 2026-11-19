@@ -45,6 +45,7 @@
 extern crate alloc;
 
 pub mod control;
+pub mod host;
 pub mod receive;
 pub mod rules;
 pub mod send;

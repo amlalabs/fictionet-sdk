@@ -1,0 +1,680 @@
+//! Many connections on two hosts that talk through these tests, and a peer
+//! the tests play by hand: listeners, SYN floods up to the backlog,
+//! ephemeral ports, TIME-WAIT, interleaved segments and closed ports. Only
+//! what RFC 9293 requires is checked, never exact bytes the RFCs leave
+//! open.
+
+use std::boxed::Box;
+use std::collections::VecDeque;
+use std::rc::Rc;
+use std::vec::Vec;
+
+use crate::{
+    Arrival, Command as Call, IpOutput as Request, Notice, Options, Payload, Route, Segment, State,
+    flags,
+};
+use fictionet_core::byte_stream::octets::Octets;
+use fictionet_core::{SM, Source, Stream, Time};
+
+use super::*;
+use index::Hashed;
+
+/// Octets the engine and the test share.
+#[derive(Clone)]
+struct Buf(Rc<[u8]>);
+
+impl AsRef<[u8]> for Buf {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl AsMut<[u8]> for Buf {
+    fn as_mut(&mut self) -> &mut [u8] {
+        match Rc::get_mut(&mut self.0) {
+            Some(bytes) => bytes,
+            None => &mut [],
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Heap;
+
+impl World<Buf> for Heap {
+    fn buffer(&mut self, len: usize) -> Buf {
+        Buf(Rc::from(std::vec![0u8; len]))
+    }
+    fn option_octets(&self, _: &Option<Route>) -> u32 {
+        0
+    }
+}
+
+struct Net {
+    local: Vec<Address>,
+}
+
+impl Ip for Net {
+    fn is_local(&self, address: &Address) -> bool {
+        self.local.iter().any(|a| a.same(address))
+    }
+    fn source(&self, remote: &Address, _: u8) -> Option<Address> {
+        self.local
+            .iter()
+            .copied()
+            .find(|a| a.is_v4() == remote.is_v4())
+    }
+    fn directed_broadcast(&self, _: &Address) -> bool {
+        false
+    }
+    fn max_sizes(&self, _: &Address, _: &Address, _: u8) -> (usize, usize) {
+        (1480, 1480)
+    }
+}
+
+type Host = TcpHost<Net, Buf, 8, 128, Heap, 256, 8, 32, 129, 8192, 128, 48, 32, 48>;
+
+const A: Address = Address::V4(0x0a00_0001);
+const B: Address = Address::V4(0x0a00_0002);
+const C: Address = Address::V4(0x0a00_0003);
+
+fn config() -> Config {
+    Config {
+        ephemeral_low: 49152,
+        ephemeral_high: 65535,
+        reset_closed: true,
+        ttl: 64,
+    }
+}
+
+fn settings() -> Settings<Heap> {
+    Settings {
+        config: crate::Config {
+            send_capacity: 8192,
+            receive_capacity: 8192,
+            ..crate::Config::default()
+        },
+        world: Heap,
+    }
+}
+
+fn host(addresses: &[Address], seed: u8) -> Box<Host> {
+    let mut entropy = Stream::new([seed; 32]);
+    let net = Net {
+        local: addresses.to_vec(),
+    };
+    Box::new(Host::new(config(), net, settings(), &mut entropy).expect("valid settings"))
+}
+
+/// Runs `test` on a thread with room for the hosts' tables.
+fn big(test: fn()) {
+    std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(test)
+        .expect("thread")
+        .join()
+        .expect("test passed");
+}
+
+struct Feed<T>(VecDeque<T>);
+
+impl<T> Source<T> for Feed<T> {
+    fn next(&mut self) -> Option<T> {
+        self.0.pop_front()
+    }
+}
+
+fn command(h: &mut Host, now: u64, c: Command<Buf>) -> Answer {
+    let mut feed = Feed(VecDeque::from([c]));
+    let _ = SM::<Command<Buf>>::step(h, Time(now), &mut feed);
+    assert!(feed.0.is_empty(), "the command was taken");
+    Source::<Answer>::next(h).expect("an answer")
+}
+
+fn listen(h: &mut Host, address: Option<Address>, port: u16, backlog: u16) -> Binding {
+    match command(
+        h,
+        0,
+        Command::Bind {
+            address,
+            port,
+            backlog,
+        },
+    ) {
+        Answer::Bound { result, .. } => result.expect("listening"),
+        _ => panic!("not a listen answer"),
+    }
+}
+
+fn connect(h: &mut Host, now: u64, port: u16, remote: Socket) -> Result<SocketPair, ConnectError> {
+    match command(
+        h,
+        now,
+        Command::Connect {
+            address: None,
+            port,
+            remote,
+        },
+    ) {
+        Answer::Connected(result) => result,
+        _ => panic!("not a connect answer"),
+    }
+}
+
+fn call(h: &mut Host, now: u64, pair: SocketPair, call: Call<Buf>) -> Result<(), CallError> {
+    match command(h, now, Command::Call { pair, call }) {
+        Answer::Called { result, .. } => result,
+        _ => panic!("not a call answer"),
+    }
+}
+
+/// A request for IP, with its connection's pair.
+struct Sent {
+    pair: SocketPair,
+    output: Request<Buf>,
+}
+
+fn arriving(sent: Sent) -> Option<IpInput<Buf>> {
+    match sent.output {
+        Request::Send(out) => Some(IpInput::Segment(Incoming {
+            source: sent.pair.local.address,
+            destination: sent.pair.remote.address,
+            source_port: sent.pair.local.port,
+            destination_port: sent.pair.remote.port,
+            arrival: Arrival {
+                segment: out.segment,
+                broadcast_destination: false,
+                source_valid: true,
+                more: false,
+                ce: false,
+                return_route: None,
+            },
+        })),
+        _ => None,
+    }
+}
+
+fn sent(h: &mut Host) -> Vec<Sent> {
+    let mut out = Vec::new();
+    while let Some(IpOutput::Send { pair, request }) = Source::<IpOutput<Buf>>::next(h) {
+        out.push(Sent {
+            pair,
+            output: request,
+        });
+    }
+    out
+}
+
+/// Everything the connection on `pair` has for its application, in order.
+fn read_all(h: &mut Host, pair: &SocketPair) -> Vec<Notice<Buf>> {
+    let mut out = Vec::new();
+    while let Some(n) = h.read(pair) {
+        out.push(n);
+    }
+    out
+}
+
+/// The text the connection on `pair` delivered.
+fn data(h: &mut Host, pair: &SocketPair) -> Vec<u8> {
+    let mut out = Vec::new();
+    for n in read_all(h, pair) {
+        if let Notice::Data(d) = n {
+            out.extend_from_slice(d.bytes());
+        }
+    }
+    out
+}
+
+fn deliver(h: &mut Host, now: u64, inputs: Vec<IpInput<Buf>>) {
+    let mut feed = Feed(VecDeque::from(inputs));
+    let _ = SM::<IpInput<Buf>>::step(h, Time(now), &mut feed);
+    assert!(feed.0.is_empty());
+}
+
+/// Moves segments both ways until neither host sends.
+fn exchange(a: &mut Host, b: &mut Host, now: u64) {
+    for _ in 0..1000 {
+        let from_a: Vec<_> = sent(a).into_iter().filter_map(arriving).collect();
+        let from_b: Vec<_> = sent(b).into_iter().filter_map(arriving).collect();
+        if from_a.is_empty() & from_b.is_empty() {
+            return;
+        }
+        deliver(b, now, from_a);
+        deliver(a, now, from_b);
+    }
+    panic!("the hosts never settled");
+}
+
+fn octets(bytes: &[u8]) -> Octets<Buf> {
+    Octets::new(Buf(Rc::from(bytes)))
+}
+
+fn peer(seq: u32, ack: Option<u32>, bits: u8, payload: &[u8]) -> Segment<Buf> {
+    Segment {
+        seq,
+        ack: ack.unwrap_or(0),
+        flags: bits | if ack.is_some() { flags::ACK } else { 0 },
+        window: 65535,
+        urgent: 0,
+        options: Options::absent(),
+        payload: if payload.is_empty() {
+            Payload::empty()
+        } else {
+            Payload::one(octets(payload))
+        },
+    }
+}
+
+fn from(source: Address, port: u16, to: Address, to_port: u16, s: Segment<Buf>) -> IpInput<Buf> {
+    IpInput::Segment(Incoming {
+        source,
+        destination: to,
+        source_port: port,
+        destination_port: to_port,
+        arrival: Arrival {
+            segment: s,
+            broadcast_destination: false,
+            source_valid: true,
+            more: false,
+            ce: false,
+            return_route: None,
+        },
+    })
+}
+
+fn mirror(p: &SocketPair) -> SocketPair {
+    SocketPair {
+        local: p.remote,
+        remote: p.local,
+    }
+}
+
+#[test]
+fn many_connections_carry_their_own_bytes() {
+    big(|| {
+        let mut a = host(&[A], 1);
+        let mut b = host(&[B], 2);
+        listen(&mut b, None, 80, 64);
+        let server = Socket {
+            address: B,
+            port: 80,
+        };
+        let mut pairs = Vec::new();
+        for _ in 0..50 {
+            pairs.push(connect(&mut a, 0, 0, server).expect("a connection"));
+        }
+        exchange(&mut a, &mut b, 0);
+        assert_eq!(a.connections(), 50);
+        assert_eq!(b.connections(), 50);
+        for p in &pairs {
+            assert_eq!(a.state(p), Some(State::Established));
+            assert_eq!(b.state(&mirror(p)), Some(State::Established));
+            let port = p.local.port;
+            assert!((49152..=65535).contains(&port));
+        }
+        // Ephemeral ports are all different (RFC 6056 section 2.2).
+        let mut ports: Vec<u16> = pairs.iter().map(|p| p.local.port).collect();
+        ports.sort_unstable();
+        ports.dedup();
+        assert_eq!(ports.len(), 50);
+        // Each connection writes its own text, interleaved on the wire.
+        for (i, p) in pairs.iter().enumerate() {
+            let text = std::format!("connection {i} says hello");
+            assert_eq!(
+                call(
+                    &mut a,
+                    1,
+                    *p,
+                    Call::Write {
+                        data: octets(text.as_bytes()),
+                        urgent: false,
+                    }
+                ),
+                Ok(())
+            );
+        }
+        exchange(&mut a, &mut b, 1);
+        for (i, p) in pairs.iter().enumerate() {
+            let text = std::format!("connection {i} says hello");
+            assert_eq!(data(&mut b, &mirror(p)), text.as_bytes());
+        }
+    });
+}
+
+#[test]
+fn listeners_on_several_ports_and_addresses() {
+    big(|| {
+        let mut b = host(&[B, C], 3);
+        listen(&mut b, Some(B), 80, 4);
+        listen(&mut b, None, 81, 4);
+        listen(&mut b, Some(C), 80, 4);
+        // A wildcard on 80 overlaps both specific ones.
+        assert_eq!(
+            command(
+                &mut b,
+                0,
+                Command::Bind {
+                    address: None,
+                    port: 80,
+                    backlog: 4,
+                }
+            ),
+            Answer::Bound {
+                address: None,
+                port: 80,
+                result: Err(BindError::InUse),
+            }
+            .clone_listen()
+        );
+        let inputs = std::vec![
+            from(A, 1000, B, 80, peer(100, None, flags::SYN, &[])),
+            from(A, 1001, C, 80, peer(200, None, flags::SYN, &[])),
+            from(A, 1002, B, 81, peer(300, None, flags::SYN, &[])),
+            from(A, 1003, C, 81, peer(400, None, flags::SYN, &[])),
+        ];
+        deliver(&mut b, 0, inputs);
+        assert_eq!(b.connections(), 4);
+        // Each SYN gets its SYN-ACK from the socket it was sent to; other
+        // requests (path discovery) may go along.
+        let out = sent(&mut b);
+        let mut answered = Vec::new();
+        for s in &out {
+            if let Request::Send(o) = &s.output {
+                assert_eq!(
+                    o.segment.flags & (flags::SYN | flags::ACK),
+                    flags::SYN | flags::ACK
+                );
+                answered.push((
+                    s.pair.local.address.same(&B),
+                    s.pair.local.port,
+                    s.pair.remote.port,
+                ));
+            }
+        }
+        answered.sort_unstable();
+        assert_eq!(
+            answered,
+            std::vec![
+                (false, 80, 1001),
+                (false, 81, 1003),
+                (true, 80, 1000),
+                (true, 81, 1002)
+            ]
+        );
+    });
+}
+
+impl Answer {
+    /// A copy, for comparing listen answers.
+    fn clone_listen(self) -> ListenAnswer {
+        match self {
+            Self::Bound {
+                address,
+                port,
+                result,
+            } => ListenAnswer(address.map(|a| a.same(&B)), port, result),
+            _ => ListenAnswer(None, 0, Err(BindError::NoRoom)),
+        }
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct ListenAnswer(Option<bool>, u16, Result<Binding, BindError>);
+
+impl PartialEq<ListenAnswer> for Answer {
+    fn eq(&self, other: &ListenAnswer) -> bool {
+        (*self).clone_listen() == *other
+    }
+}
+
+#[test]
+fn syn_flood_fills_the_backlog_then_gets_resets() {
+    big(|| {
+        let mut b = host(&[B], 4);
+        listen(&mut b, None, 80, 8);
+        let mut inputs = Vec::new();
+        for i in 0..12u16 {
+            inputs.push(from(
+                A,
+                2000 + i,
+                B,
+                80,
+                peer(1000 * u32::from(i), None, flags::SYN, &[]),
+            ));
+        }
+        // IP takes what the host sends after each segment, so each reset
+        // finds its slot free.
+        let mut out = Vec::new();
+        for input in inputs {
+            deliver(&mut b, 0, std::vec![input]);
+            out.extend(sent(&mut b));
+        }
+        assert_eq!(b.connections(), 8);
+        let syn_acks = out
+            .iter()
+            .filter(|s| matches!(&s.output, Request::Send(o) if o.segment.flags & flags::SYN != 0))
+            .count();
+        assert_eq!(syn_acks, 8);
+        // Past the backlog, a SYN is answered as no listener is: a reset
+        // acknowledging it.
+        let resets: Vec<_> = out
+            .iter()
+            .filter_map(|s| match &s.output {
+                Request::Send(o) if o.segment.flags & flags::RST != 0 => {
+                    Some((s.pair.remote.port, o.segment.ack))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            resets,
+            std::vec![(2008, 8001), (2009, 9001), (2010, 10001), (2011, 11001)]
+        );
+        assert_eq!(b.drops(DropReason::ReportWaiting), 0);
+    });
+}
+
+#[test]
+fn backlog_returns_once_the_handshake_completes() {
+    big(|| {
+        let mut a = host(&[A], 5);
+        let mut b = host(&[B], 6);
+        listen(&mut b, None, 80, 1);
+        let server = Socket {
+            address: B,
+            port: 80,
+        };
+        let first = connect(&mut a, 0, 0, server).expect("first");
+        exchange(&mut a, &mut b, 0);
+        let second = connect(&mut a, 0, 0, server).expect("second");
+        exchange(&mut a, &mut b, 0);
+        assert_eq!(b.state(&mirror(&first)), Some(State::Established));
+        assert_eq!(b.state(&mirror(&second)), Some(State::Established));
+    });
+}
+
+#[test]
+fn closed_port_answers_with_reset() {
+    big(|| {
+        let mut b = host(&[B], 7);
+        // No ACK: <SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>.
+        deliver(
+            &mut b,
+            0,
+            std::vec![from(A, 3000, B, 99, peer(500, None, flags::SYN, &[]))],
+        );
+        let out = sent(&mut b);
+        assert_eq!(out.len(), 1);
+        let Request::Send(o) = &out[0].output else {
+            panic!("a reset")
+        };
+        assert!(o.segment.flags & flags::RST != 0);
+        assert_eq!(o.segment.ack, 501);
+        assert_eq!(out[0].pair.remote.port, 3000);
+        // With ACK: <SEQ=SEG.ACK><CTL=RST>.
+        deliver(
+            &mut b,
+            0,
+            std::vec![from(A, 3000, B, 99, peer(7, Some(4242), 0, b"x"))],
+        );
+        let out = sent(&mut b);
+        let Request::Send(o) = &out[0].output else {
+            panic!("a reset")
+        };
+        assert_eq!(o.segment.seq, 4242);
+        assert_eq!(o.segment.flags & flags::ACK, 0);
+        // A reset is never answered.
+        deliver(
+            &mut b,
+            0,
+            std::vec![from(A, 3000, B, 99, peer(7, None, flags::RST, &[]))],
+        );
+        assert!(sent(&mut b).is_empty());
+        assert_eq!(b.connections(), 0);
+    });
+}
+
+#[test]
+fn a_listener_ignores_resets_and_resets_acks() {
+    big(|| {
+        let mut b = host(&[B], 8);
+        listen(&mut b, None, 80, 4);
+        deliver(
+            &mut b,
+            0,
+            std::vec![from(A, 3000, B, 80, peer(7, None, flags::RST, &[]))],
+        );
+        assert!(sent(&mut b).is_empty());
+        deliver(
+            &mut b,
+            0,
+            std::vec![from(A, 3000, B, 80, peer(7, Some(99), 0, &[]))],
+        );
+        let out = sent(&mut b);
+        assert_eq!(out.len(), 1);
+        assert_eq!(b.connections(), 0);
+    });
+}
+
+#[test]
+fn time_wait_holds_the_pair_then_frees_it() {
+    big(|| {
+        let mut a = host(&[A], 9);
+        let mut b = host(&[B], 10);
+        listen(&mut b, None, 80, 4);
+        let server = Socket {
+            address: B,
+            port: 80,
+        };
+        let pair = connect(&mut a, 0, 50000, server).expect("connection");
+        exchange(&mut a, &mut b, 0);
+        assert_eq!(call(&mut a, 1, pair, Call::Close), Ok(()));
+        exchange(&mut a, &mut b, 1);
+        assert_eq!(call(&mut b, 2, mirror(&pair), Call::Close), Ok(()));
+        exchange(&mut a, &mut b, 2);
+        assert_eq!(a.state(&pair), Some(State::TimeWait));
+        assert!(
+            read_all(&mut b, &mirror(&pair))
+                .iter()
+                .any(|n| matches!(n, Notice::Closed))
+        );
+        assert_eq!(b.connections(), 0);
+        // The pair is taken while it waits.
+        assert_eq!(
+            connect(&mut a, 3, 50000, server),
+            Err(ConnectError::Bind(BindError::InUse))
+        );
+        // After 2 MSL the connection closes and the port can be used again.
+        deliver(&mut a, 300_000, Vec::new());
+        assert!(
+            read_all(&mut a, &pair)
+                .iter()
+                .any(|n| matches!(n, Notice::Closed))
+        );
+        assert_eq!(a.state(&pair), None);
+        let again = connect(&mut a, 300_001, 50000, server).expect("the port again");
+        exchange(&mut a, &mut b, 300_001);
+        assert_eq!(a.state(&again), Some(State::Established));
+    });
+}
+
+#[test]
+fn calls_on_unknown_connections_are_answered() {
+    big(|| {
+        let mut a = host(&[A], 11);
+        let pair = SocketPair {
+            local: Socket {
+                address: A,
+                port: 1,
+            },
+            remote: Socket {
+                address: B,
+                port: 2,
+            },
+        };
+        assert_eq!(
+            call(&mut a, 0, pair, Call::Close),
+            Err(CallError::Nonexistent)
+        );
+        assert_eq!(
+            connect(
+                &mut a,
+                0,
+                0,
+                Socket {
+                    address: Address::V4(0xe000_0001),
+                    port: 80,
+                }
+            ),
+            Err(ConnectError::BadRemote)
+        );
+    });
+}
+
+fn churn_pair(i: u32) -> SocketPair {
+    SocketPair {
+        local: Socket {
+            address: A,
+            port: 80,
+        },
+        remote: Socket {
+            address: Address::V4(i),
+            port: (i % 7) as u16,
+        },
+    }
+}
+
+/// Inserts and removes pairs at random, checking every live pair is found
+/// at its row and every removed one is gone, as a map would.
+fn churn<const H: usize>(mut index: Hashed<H>, rows: usize) {
+    let mut live: Vec<(u32, usize)> = Vec::new();
+    let mut seed: u64 = 1;
+    for step in 0..20_000u32 {
+        seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+        let remove = (seed >> 33).is_multiple_of(3) && !live.is_empty() || live.len() == rows;
+        if remove {
+            let k = (seed >> 40) as usize % live.len();
+            let (i, _) = live.swap_remove(k);
+            index.remove(&churn_pair(i));
+            assert_eq!(index.find(&churn_pair(i)), None);
+        } else {
+            let row = step as usize % 1000;
+            assert!(index.insert(&churn_pair(step), row));
+            live.push((step, row));
+        }
+        for (i, row) in &live {
+            assert_eq!(index.find(&churn_pair(*i)), Some(*row));
+        }
+    }
+}
+
+#[test]
+fn hashed_index_is_a_map() {
+    churn(Hashed::<128>::empty(64, 7, 9).expect("fits"), 64);
+}
+
+#[test]
+fn hashed_index_refuses_too_few_slots() {
+    assert!(Hashed::<128>::empty(65, 7, 9).is_none());
+    assert!(Hashed::<96>::empty(8, 7, 9).is_none());
+}

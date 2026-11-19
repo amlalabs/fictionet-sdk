@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.stack_Down
-public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.Tcp_free
-public import FictionetEngineTcp.Groups.types_Arrival
+public import FictionetEngineTcp.Groups.types_Command
+public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.Tcp_room_above
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -22,6 +22,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_engine_tcp::types::Command<B>>> for fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::room]:

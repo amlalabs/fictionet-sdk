@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::Config]
     Source: 'engines/tcp/src/lib.rs'
@@ -66,81 +69,37 @@ structure Config where
   batch_reserve : Std.Usize
   ack_delay : Option Std.U64
 
+/-- [fictionet_engine_tcp::host::Settings]
+    Source: 'engines/tcp/src/host/mod.rs'
+    Visibility: public -/
+structure host.Settings (W : Type _) where
+  config : Config
+  world : W
+
 /-- [fictionet_engine_tcp::{impl core::clone::Clone for fictionet_engine_tcp::Config}::clone]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
 def Config.Insts.CoreCloneClone.clone (self : Config) : Result Config := do
   ok self
 
-/-- Trait implementation: [fictionet_engine_tcp::{impl core::clone::Clone for fictionet_engine_tcp::Config}]
-    Source: 'engines/tcp/src/lib.rs' -/
-@[reducible]
-def Config.Insts.CoreCloneClone : core.clone.Clone Config := {
-  clone := Config.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_tcp::{impl core::marker::Copy for fictionet_engine_tcp::Config}]
-    Source: 'engines/tcp/src/lib.rs' -/
-@[reducible]
-def Config.Insts.CoreMarkerCopy : core.marker.Copy Config := {
-  cloneInst := Config.Insts.CoreCloneClone
-}
-
-/-- [fictionet_engine_tcp::{impl core::default::Default for fictionet_engine_tcp::Config}::default]:
-    Source: 'engines/tcp/src/lib.rs'
+/-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::Settings<W>}::clone]:
+    Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
-def Config.Insts.CoreDefaultDefault.default : Result Config := do
-  ok
-    {
-      nagle := true,
-      override_timeout := 200#u64,
-      r1 := 3#u64,
-      r2 := (some 300000#u64),
-      r2_syn := 300000#u64,
-      report_delivery := true,
-      challenge_limit := 10#u64,
-      challenge_interval := 5000#u64,
-      offered_scale := 7#u8,
-      send_capacity := 65535#u64,
-      receive_capacity := 65535#u64,
-      delivery_limit := 16384#u64,
-      local_mss := 1460#u64,
-      mms_r := 1480#u64,
-      byte_counting := false,
-      send_fraction := (1#u64, 2#u64),
-      receive_fraction := (1#u64, 2#u64),
-      timer_slack := 100#u64,
-      ipv6 := false,
-      path_mtu := 1500#u64,
-      timestamps_enabled := true,
-      scale_enabled := true,
-      ts_offset := 0#u32,
-      initial_rto := 1000#u64,
-      granularity := 1#u64,
-      ceiling := (some 60000#u64),
-      ecn_enabled := true,
-      ack_mitigation := false,
-      sack_enabled := true,
-      diffserv := 0#u8,
-      ttl := 64#u8,
-      source_route := none,
-      route_from_user := false,
-      report_errors := true,
-      hold_window := false,
-      keep_alive := false,
-      keep_idle := 7200000#u64,
-      keep_interval := 75000#u64,
-      keep_limit := 9#u64,
-      recovery := false,
-      batch_reserve := 16#usize,
-      ack_delay := none
-    }
+def host.Settings.Insts.CoreCloneClone.clone
+  {W : Type _} (corecloneCloneInst : core.clone.Clone W)
+  (self : host.Settings W) :
+  Result (host.Settings W)
+  := do
+  let c ← Config.Insts.CoreCloneClone.clone self.config
+  let t ← corecloneCloneInst.clone self.world
+  ok { config := c, world := t }
 
-/-- Trait implementation: [fictionet_engine_tcp::{impl core::default::Default for fictionet_engine_tcp::Config}]
-    Source: 'engines/tcp/src/lib.rs' -/
+/-- Trait implementation: [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::Settings<W>}]
+    Source: 'engines/tcp/src/host/mod.rs' -/
 @[reducible]
-def Config.Insts.CoreDefaultDefault : core.default.Default Config := {
-  default := Config.Insts.CoreDefaultDefault.default
+def host.Settings.Insts.CoreCloneClone {W : Type _} (corecloneCloneInst :
+  core.clone.Clone W) : core.clone.Clone (host.Settings W) := {
+  clone := host.Settings.Insts.CoreCloneClone.clone corecloneCloneInst
 }
 
 end fictionet_engine_tcp
