@@ -1,0 +1,99 @@
+import TcpEngineRefines.Trunk
+
+/-! # Events that write only the TCB
+
+Many event cores change only `control.Tcb` and stage a notice or two
+(`passive_open`, the settings, the error answers). `Keeps t t'` lists the
+spec fields `Body` reads besides `TcbRel`: the receive window, the send
+buffer and retransmission queue, the timestamp records, the scoreboard,
+the deferred segments, the retained SYN, the option costs, the queue
+size and the clock. `mid_tcb` moves the relation in the middle of an
+event to a new engine TCB `tc` and spec TCB `t'` that keep those fields.
+
+`state_eq_spec` is the translated `PartialEq` of `types::State`, and
+`state_closed` reads it through the view.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_tcp fictionet_core
+
+namespace TcpEngineRefines
+
+variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
+
+/-- The spec fields `Body` reads besides `TcbRel`. -/
+structure Keeps (t t' : TcpSpec.Tcb) : Prop where
+  rcvNext : t'.rcvNext = t.rcvNext
+  ready : t'.ready = t.ready
+  held : t'.held = t.held
+  outstanding : t'.outstanding = t.outstanding
+  tsHistory : t'.tsHistory = t.tsHistory
+  sndUna : t'.sndUna = t.sndUna
+  sndNext : t'.sndNext = t.sndNext
+  unsent : t'.unsent = t.unsent
+  sendCapacity : t'.sendCapacity = t.sendCapacity
+  peerSacks : t'.peerSacks = t.peerSacks
+  deferredSegments : t'.deferredSegments = t.deferredSegments
+  retainedSyn : t'.retainedSyn = t.retainedSyn
+  ipOptionOctets : t'.ipOptionOctets = t.ipOptionOctets
+  sentCapacity : t'.sentCapacity = t.sentCapacity
+  now : t'.now = t.now
+
+/-- The relation in the middle of an event moves to a new engine TCB `tc`
+related to a spec TCB `t'` that keeps what the rest of `Body` reads. -/
+theorem mid_tcb {W : World B S}
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t t' : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} {tc : control.Tcb}
+    (mid : Mid W s a t rel fx) (r : TcbRel tc t') (k : Keeps t t') :
+    Mid W { s with tcb := tc } a t' rel fx := by
+  have b := mid.body
+  have o := mid.outlets
+  have f := mid.frame
+  have hl : liveStamps t' = liveStamps t := by
+    unfold liveStamps; rw [k.tsHistory, k.sndUna]
+  have hb : TcpSpec.currentBoard t' = TcpSpec.currentBoard t := by
+    unfold TcpSpec.currentBoard; rw [k.peerSacks, k.sndUna, k.sndNext]
+  have w := b.window
+  have bd := b.board
+  refine
+    { body := ⟨r, ⟨w.shape, w.runs, by rw [k.rcvNext]; exact w.next,
+          by rw [k.ready]; exact w.ready, by rw [k.held]; exact w.held⟩, ?_,
+        by rw [k.sendCapacity]; exact b.gather,
+        ⟨bd.words, by rw [k.sndNext, k.sndUna]; exact bd.span, by rw [k.sndUna]; exact bd.una,
+          by rw [k.sndUna, k.sndNext, hb]; exact bd.marked,
+          by rw [k.sndUna, k.sndNext]; exact bd.clear, bd.count⟩,
+        b.deferredLen, b.deferredFull, by rw [k.deferredSegments]; exact b.deferred,
+        by rw [k.retainedSyn]; exact b.retained, by rw [k.ipOptionOctets]; exact b.options,
+        by rw [k.sentCapacity]; exact b.sentCapacity, by rw [k.now]; exact b.clock⟩
+      outlets := ⟨o.ip, o.user⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves⟩
+      staged := mid.staged
+      releasing := mid.releasing
+      released := mid.released
+      owed := mid.owed }
+  rw [hl, k.outstanding, k.unsent]
+  exact b.send
+
+/-- The translated `PartialEq` of `types::State`. -/
+theorem state_eq_spec (x y : types.State) :
+    types.State.Insts.CoreCmpPartialEqState.eq x y = ok (decide (state x = state y)) := by
+  cases x <;> cases y <;> simp [types.State.Insts.CoreCmpPartialEqState.eq, types.State.read_discriminant, state]
+
+/-- The engine compares states as the spec does. -/
+theorem state_is {x y : types.State} {st : TcpSpec.State} (h : state x = st) :
+    types.State.Insts.CoreCmpPartialEqState.eq x y = ok (decide (st = state y)) := by
+  rw [state_eq_spec, h]
+
+/-- RFC 6298 rule 5.7 reads the state only while the handshake is open:
+`RttRel` keeps across a move to any other state. -/
+theorem RttRel.leave {r : rtt.Tcp} {cfg : rtt.TcpConfig} {ceiling : Option U64}
+    {a : TcpSpec.Rtt} {syn : Bool} {st st' : TcpSpec.State}
+    (rel : RttRel r cfg ceiling a syn st) (opened : ¬ (st' = .synSent ∨ st' = .synReceived)) :
+    RttRel r cfg ceiling a syn st' :=
+  ⟨rel.valid, rel.bounded, rel.estimate, rel.rto, rel.granularity, rel.minimum, rel.maximum,
+    rel.ceiling, rel.shortSyn, fun _ h => absurd h opened⟩
+
+#print axioms mid_tcb
+#print axioms state_eq_spec
+
+end TcpEngineRefines
