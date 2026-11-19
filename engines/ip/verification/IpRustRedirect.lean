@@ -211,8 +211,288 @@ theorem redirected_routes_loop_spec {B Draft : Type} {Q S F H : Usize}
   termination_by k => k
   decreasing_by all_goals omega
 
+
+/-! ## The moves of a Redirect -/
+
+/-- A row after a Redirect to `gateway`: a row it names whose gateway is not
+`gateway` takes it, any other stays (`IpSpec.Machine.redirect`'s map). -/
+def redirTo (sender destination : types.Address) (tos : Option U8) (gateway : types.Address)
+    (r : engine.Route) : engine.Route :=
+  if changes sender destination tos gateway r then { r with gateway := gateway } else r
+
+set_option maxHeartbeats 1000000 in
+/-- The moving scan of a Redirect to an IPv4 gateway, from row `j`, with the
+rows before `j` moved, their notices queued and charged, and their paths'
+probes voided. -/
+theorem redirect_loop0_spec {B Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (sender destination : types.Address) (tos : Option U8) (g : U32) {xs : List engine.Route}
+    {ys : List (engine.Output B)} {ps : List engine.PathMtu} (st0 : Nat)
+    (room : ys.length + (xs.filter (changes sender destination tos (.V4 g))).length ≤ Q.val)
+    (small : st0 + ((xs.filter (changes sender destination tos (.V4 g))).map
+      (moveCharge (.V4 g))).sum < 2 ^ 64) :
+    ∀ k (self : engine.Ip B Q S F H) (j : Usize),
+      RowsHolds self.routes ((xs.take j.val).map (redirTo sender destination tos (.V4 g)) ++
+        xs.drop j.val) →
+      QueueProofs.Holds self.received (ys ++ notices (.V4 g)
+        ((xs.take j.val).filter (changes sender destination tos (.V4 g)))) →
+      RowsHolds self.paths (ps.map (clearAll
+        ((xs.take j.val).filter (changes sender destination tos (.V4 g))))) →
+      self.storage.val = st0 + (((xs.take j.val).filter
+        (changes sender destination tos (.V4 g))).map (moveCharge (.V4 g))).sum →
+      xs.length - j.val = k → j.val ≤ xs.length →
+      ∃ r' q' p' st, send.Ip.redirect_freeing_loop0 inst self sender destination tos g j =
+          ok (fieldsOf { self with routes := r', received := q', paths := p', storage := st }) ∧
+        RowsHolds r' (xs.map (redirTo sender destination tos (.V4 g))) ∧
+        QueueProofs.Holds q' (ys ++ notices (.V4 g)
+          (xs.filter (changes sender destination tos (.V4 g)))) ∧
+        RowsHolds p' (ps.map (clearAll (xs.filter (changes sender destination tos (.V4 g))))) ∧
+        st.val = st0 + ((xs.filter (changes sender destination tos (.V4 g))).map
+          (moveCharge (.V4 g))).sum
+  | k, self, j, hr, hq, hp, hs, hk, hj => by
+    rw [send.Ip.redirect_freeing_loop0]
+    have hl := hr.1
+    simp only [List.length_append, List.length_map, List.length_take, List.length_drop] at hl
+    by_cases lt : j < self.routes.len
+    · have lt' : j.val < xs.length := by have := (UScalar.lt_equiv _ _).mp lt; omega
+      obtain ⟨now', next⟩ := take_drop_cons (redirTo sender destination tos (.V4 g)) xs j.val lt'
+      have h0 := hr
+      rw [now'] at h0
+      have len : ((xs.take j.val).map (redirTo sender destination tos (.V4 g))).length = j.val := by
+        simp; omega
+      have at_ : ((xs.take j.val).map (redirTo sender destination tos (.V4 g)) ++
+          xs[j.val] :: xs.drop (j.val + 1))[j.val]'(by simp; omega) = xs[j.val] := by
+        rw [List.getElem_append_right (by omega)]
+        simp [Nat.min_eq_left lt'.le]
+      have ra := route_at_spec inst { self with routes := self.routes } h0 j (by simp; omega)
+      rw [at_] at ra
+      obtain ⟨j2, hj2, hv⟩ := ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (by scalar_tac))
+      simp at hv
+      have bounds := take_filter_le (changes sender destination tos (.V4 g)) (moveCharge (.V4 g))
+        xs (j.val + 1)
+      rw [take_filter_succ (changes sender destination tos (.V4 g)) xs j.val lt'] at bounds
+      simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte]
+      rw [show engine.Ip.route_at inst self j = ok (true, xs[j.val]) from ra, bind_ok]
+      have tf := take_filter_succ (changes sender destination tos (.V4 g)) xs j.val lt'
+      by_cases hit : changes sender destination tos (.V4 g) xs[j.val] = true
+      · simp only [hit, ↓reduceIte, List.length_append, List.length_singleton, List.map_append,
+          List.map_cons, List.map_nil, List.sum_append, List.sum_cons, List.sum_nil] at bounds
+        have hql := hq.1
+        simp only [notices, List.length_append, List.length_map] at hql
+        obtain ⟨r4, q4, p4, st4, mv, h4, hq4, hp4, hs4⟩ := move_route_spec inst self h0 hq
+          (by simp only [notices, List.length_append, List.length_map]; omega) hp j
+          (by simp; omega) xs[j.val] (.V4 g) (by rw [hs]; omega)
+        have hmove : redirTo sender destination tos (.V4 g) xs[j.val] =
+            { xs[j.val] with gateway := .V4 g } := by
+          simp [redirTo, hit]
+        have sm := set_middle ((xs.take j.val).map (redirTo sender destination tos (.V4 g)))
+          (xs.drop (j.val + 1)) xs[j.val] { xs[j.val] with gateway := .V4 g }
+        rw [len] at sm
+        rw [sm, ← hmove, ← next] at h4
+        simp only [hit, ↓reduceIte] at tf
+        obtain ⟨r', q', p', st, run, hr', hq', hp', hst⟩ := redirect_loop0_spec inst sender
+          destination tos g st0 room small (k - 1)
+          { self with routes := r4, received := q4, paths := p4, storage := st4 } j2
+          (by rw [hv]; exact h4)
+          (by rw [hv, tf]; simpa [notices] using hq4)
+          (by
+            rw [hv, tf]
+            rw [List.map_map] at hp4
+            have : clearedBy xs[j.val] ∘ clearAll ((xs.take j.val).filter
+                (changes sender destination tos (.V4 g))) =
+                clearAll ((xs.take j.val).filter (changes sender destination tos (.V4 g)) ++
+                  [xs[j.val]]) := by
+              funext e; exact clearedBy_clearAll _ _ e
+            rw [this] at hp4
+            exact hp4)
+          (by
+            rw [hv, tf, hs4, hs]
+            simp [List.sum_append, moveCharge]
+            omega)
+          (by omega) (by omega)
+        refine ⟨r', q', p', st, ?_, hr', hq', hp', hst⟩
+        have hit' : redir sender destination tos xs[j.val] = true ∧
+            ¬ (isV6 xs[j.val].gateway = isV6 (.V4 g : types.Address) ∧
+              addr xs[j.val].gateway = addr (.V4 g)) := by
+          simp only [changes, Bool.and_eq_true, Bool.not_eq_true'] at hit
+          refine ⟨hit.1, ?_⟩
+          have := hit.2
+          simpa [sameAs] using this
+        simp [redirected_spec, same_spec, hit'.1, hj2]
+        split
+        · rw [mv, bind_ok]; exact run
+        · rename_i c; exact absurd (fun a b => hit'.2 ⟨a, b⟩) c
+      · have hf : changes sender destination tos (.V4 g) xs[j.val] = false := by simpa using hit
+        have hmove : redirTo sender destination tos (.V4 g) xs[j.val] = xs[j.val] := by
+          simp [redirTo, hf]
+        have h5 := h0
+        rw [← hmove, ← next] at h5
+        simp only [hf, Bool.false_eq_true, ↓reduceIte, List.append_nil] at tf
+        obtain ⟨r', q', p', st, run, hr', hq', hp', hst⟩ := redirect_loop0_spec inst sender
+          destination tos g st0 room small (k - 1) { self with routes := self.routes } j2
+          (by rw [hv]; exact h5) (by rw [hv, tf]; exact hq) (by rw [hv, tf]; exact hp)
+          (by rw [hv, tf]; exact hs) (by omega) (by omega)
+        refine ⟨r', q', p', st, ?_, hr', hq', hp', hst⟩
+        have hf' : ¬ (redir sender destination tos xs[j.val] = true ∧
+            ¬ (isV6 xs[j.val].gateway = isV6 (.V4 g : types.Address) ∧
+              addr xs[j.val].gateway = addr (.V4 g))) := by
+          intro c
+          apply hit
+          simp only [changes, c.1, Bool.true_and, Bool.not_eq_true']
+          by_contra d
+          exact c.2 (by simpa [sameAs] using d)
+        simp [redirected_spec, same_spec, hj2]
+        split
+        · rename_i c; exact absurd ⟨c.1, fun ⟨a, b⟩ => c.2 a b⟩ hf'
+        · rw [bind_ok]; exact run
+    · have ge : xs.length ≤ j.val := by
+        have : ¬ self.routes.len.val > j.val := fun e => lt ((UScalar.lt_equiv _ _).mpr e)
+        omega
+      rw [List.take_of_length_le ge] at hr hq hp hs
+      rw [List.drop_eq_nil_of_le ge, List.append_nil] at hr
+      refine ⟨self.routes, self.received, self.paths, self.storage, ?_, hr, hq, hp, hs⟩
+      simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte]
+      rfl
+  termination_by k => k
+  decreasing_by all_goals omega
+
+set_option maxHeartbeats 1000000 in
+/-- The moving scan of a Redirect to an IPv6 gateway, from row `j`, with the
+rows before `j` moved, their notices queued and charged, and their paths'
+probes voided. -/
+theorem redirect_loop1_spec {B Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (sender destination : types.Address) (tos : Option U8) (g : U128) {xs : List engine.Route}
+    {ys : List (engine.Output B)} {ps : List engine.PathMtu} (st0 : Nat)
+    (room : ys.length + (xs.filter (changes sender destination tos (.V6 g))).length ≤ Q.val)
+    (small : st0 + ((xs.filter (changes sender destination tos (.V6 g))).map
+      (moveCharge (.V6 g))).sum < 2 ^ 64) :
+    ∀ k (self : engine.Ip B Q S F H) (j : Usize),
+      RowsHolds self.routes ((xs.take j.val).map (redirTo sender destination tos (.V6 g)) ++
+        xs.drop j.val) →
+      QueueProofs.Holds self.received (ys ++ notices (.V6 g)
+        ((xs.take j.val).filter (changes sender destination tos (.V6 g)))) →
+      RowsHolds self.paths (ps.map (clearAll
+        ((xs.take j.val).filter (changes sender destination tos (.V6 g))))) →
+      self.storage.val = st0 + (((xs.take j.val).filter
+        (changes sender destination tos (.V6 g))).map (moveCharge (.V6 g))).sum →
+      xs.length - j.val = k → j.val ≤ xs.length →
+      ∃ r' q' p' st, send.Ip.redirect_freeing_loop1 inst self sender destination tos g j =
+          ok (fieldsOf { self with routes := r', received := q', paths := p', storage := st }) ∧
+        RowsHolds r' (xs.map (redirTo sender destination tos (.V6 g))) ∧
+        QueueProofs.Holds q' (ys ++ notices (.V6 g)
+          (xs.filter (changes sender destination tos (.V6 g)))) ∧
+        RowsHolds p' (ps.map (clearAll (xs.filter (changes sender destination tos (.V6 g))))) ∧
+        st.val = st0 + ((xs.filter (changes sender destination tos (.V6 g))).map
+          (moveCharge (.V6 g))).sum
+  | k, self, j, hr, hq, hp, hs, hk, hj => by
+    rw [send.Ip.redirect_freeing_loop1]
+    have hl := hr.1
+    simp only [List.length_append, List.length_map, List.length_take, List.length_drop] at hl
+    by_cases lt : j < self.routes.len
+    · have lt' : j.val < xs.length := by have := (UScalar.lt_equiv _ _).mp lt; omega
+      obtain ⟨now', next⟩ := take_drop_cons (redirTo sender destination tos (.V6 g)) xs j.val lt'
+      have h0 := hr
+      rw [now'] at h0
+      have len : ((xs.take j.val).map (redirTo sender destination tos (.V6 g))).length = j.val := by
+        simp; omega
+      have at_ : ((xs.take j.val).map (redirTo sender destination tos (.V6 g)) ++
+          xs[j.val] :: xs.drop (j.val + 1))[j.val]'(by simp; omega) = xs[j.val] := by
+        rw [List.getElem_append_right (by omega)]
+        simp [Nat.min_eq_left lt'.le]
+      have ra := route_at_spec inst { self with routes := self.routes } h0 j (by simp; omega)
+      rw [at_] at ra
+      obtain ⟨j2, hj2, hv⟩ := ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (by scalar_tac))
+      simp at hv
+      have bounds := take_filter_le (changes sender destination tos (.V6 g)) (moveCharge (.V6 g))
+        xs (j.val + 1)
+      rw [take_filter_succ (changes sender destination tos (.V6 g)) xs j.val lt'] at bounds
+      simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte]
+      rw [show engine.Ip.route_at inst self j = ok (true, xs[j.val]) from ra, bind_ok]
+      have tf := take_filter_succ (changes sender destination tos (.V6 g)) xs j.val lt'
+      by_cases hit : changes sender destination tos (.V6 g) xs[j.val] = true
+      · simp only [hit, ↓reduceIte, List.length_append, List.length_singleton, List.map_append,
+          List.map_cons, List.map_nil, List.sum_append, List.sum_cons, List.sum_nil] at bounds
+        have hql := hq.1
+        simp only [notices, List.length_append, List.length_map] at hql
+        obtain ⟨r4, q4, p4, st4, mv, h4, hq4, hp4, hs4⟩ := move_route_spec inst self h0 hq
+          (by simp only [notices, List.length_append, List.length_map]; omega) hp j
+          (by simp; omega) xs[j.val] (.V6 g) (by rw [hs]; omega)
+        have hmove : redirTo sender destination tos (.V6 g) xs[j.val] =
+            { xs[j.val] with gateway := .V6 g } := by
+          simp [redirTo, hit]
+        have sm := set_middle ((xs.take j.val).map (redirTo sender destination tos (.V6 g)))
+          (xs.drop (j.val + 1)) xs[j.val] { xs[j.val] with gateway := .V6 g }
+        rw [len] at sm
+        rw [sm, ← hmove, ← next] at h4
+        simp only [hit, ↓reduceIte] at tf
+        obtain ⟨r', q', p', st, run, hr', hq', hp', hst⟩ := redirect_loop1_spec inst sender
+          destination tos g st0 room small (k - 1)
+          { self with routes := r4, received := q4, paths := p4, storage := st4 } j2
+          (by rw [hv]; exact h4)
+          (by rw [hv, tf]; simpa [notices] using hq4)
+          (by
+            rw [hv, tf]
+            rw [List.map_map] at hp4
+            have : clearedBy xs[j.val] ∘ clearAll ((xs.take j.val).filter
+                (changes sender destination tos (.V6 g))) =
+                clearAll ((xs.take j.val).filter (changes sender destination tos (.V6 g)) ++
+                  [xs[j.val]]) := by
+              funext e; exact clearedBy_clearAll _ _ e
+            rw [this] at hp4
+            exact hp4)
+          (by
+            rw [hv, tf, hs4, hs]
+            simp [List.sum_append, moveCharge]
+            omega)
+          (by omega) (by omega)
+        refine ⟨r', q', p', st, ?_, hr', hq', hp', hst⟩
+        have hit' : redir sender destination tos xs[j.val] = true ∧
+            ¬ (isV6 xs[j.val].gateway = isV6 (.V6 g : types.Address) ∧
+              addr xs[j.val].gateway = addr (.V6 g)) := by
+          simp only [changes, Bool.and_eq_true, Bool.not_eq_true'] at hit
+          refine ⟨hit.1, ?_⟩
+          have := hit.2
+          simpa [sameAs] using this
+        simp [redirected_spec, same_spec, hit'.1, hj2]
+        split
+        · rw [mv, bind_ok]; exact run
+        · rename_i c; exact absurd (fun a b => hit'.2 ⟨a, b⟩) c
+      · have hf : changes sender destination tos (.V6 g) xs[j.val] = false := by simpa using hit
+        have hmove : redirTo sender destination tos (.V6 g) xs[j.val] = xs[j.val] := by
+          simp [redirTo, hf]
+        have h5 := h0
+        rw [← hmove, ← next] at h5
+        simp only [hf, Bool.false_eq_true, ↓reduceIte, List.append_nil] at tf
+        obtain ⟨r', q', p', st, run, hr', hq', hp', hst⟩ := redirect_loop1_spec inst sender
+          destination tos g st0 room small (k - 1) { self with routes := self.routes } j2
+          (by rw [hv]; exact h5) (by rw [hv, tf]; exact hq) (by rw [hv, tf]; exact hp)
+          (by rw [hv, tf]; exact hs) (by omega) (by omega)
+        refine ⟨r', q', p', st, ?_, hr', hq', hp', hst⟩
+        have hf' : ¬ (redir sender destination tos xs[j.val] = true ∧
+            ¬ (isV6 xs[j.val].gateway = isV6 (.V6 g : types.Address) ∧
+              addr xs[j.val].gateway = addr (.V6 g))) := by
+          intro c
+          apply hit
+          simp only [changes, c.1, Bool.true_and, Bool.not_eq_true']
+          by_contra d
+          exact c.2 (by simpa [sameAs] using d)
+        simp [redirected_spec, same_spec, hj2]
+        split
+        · rename_i c; exact absurd ⟨c.1, fun ⟨a, b⟩ => c.2 a b⟩ hf'
+        · rw [bind_ok]; exact run
+    · have ge : xs.length ≤ j.val := by
+        have : ¬ self.routes.len.val > j.val := fun e => lt ((UScalar.lt_equiv _ _).mpr e)
+        omega
+      rw [List.take_of_length_le ge] at hr hq hp hs
+      rw [List.drop_eq_nil_of_le ge, List.append_nil] at hr
+      refine ⟨self.routes, self.received, self.paths, self.storage, ?_, hr, hq, hp, hs⟩
+      simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte]
+      rfl
+  termination_by k => k
+  decreasing_by all_goals omega
 end IpRust
 
 #print axioms IpRust.on_local_net4_spec
 #print axioms IpRust.redirected_spec
 #print axioms IpRust.redirected_routes_loop_spec
+#print axioms IpRust.redirect_loop0_spec
+#print axioms IpRust.redirect_loop1_spec
