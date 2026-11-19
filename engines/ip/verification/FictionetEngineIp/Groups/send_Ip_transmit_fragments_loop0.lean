@@ -171,7 +171,7 @@ def send.Ip.transmit_fragments
         let emtu ← engine.Ip.emtu_s4 bufferBufferInst self s d head.tos
         let first_room ← send.fragment_room emtu first_end
         let later_room ← send.fragment_room emtu later_end
-        if ((first_room < 8#u64) || (later_room < 8#u64)) || (length = 0#u64)
+        if (first_room < 8#u64) || (later_room < 8#u64)
         then ok (send.Fragmented.Unplanned, self)
         else
           let i2 ← send.room_after emtu first_end
@@ -181,46 +181,52 @@ def send.Ip.transmit_fragments
           if plan.count > i4
           then ok (send.Fragmented.Unplanned, self)
           else
-            let o1 ← send.Ip.fresh_id bufferBufferInst self s d head.protocol
-            match o1 with
-            | none => ok (send.Fragmented.Busy, self)
-            | some drawn =>
-              let (i5, i6) := drawn
-              let first2 ← wire.put16 first1 4#usize i5
-              let later2 ← wire.put16 later1 4#usize i5
-              let dropped ←
-                send.Ip.dropped bufferBufferInst self self.config.discover4
-                  plan.count
-              let i7 ←
-                send.key_charge (some (engine.Key.V4 s d head.protocol i5))
-              let i8 ← send.route_charge hop.added
-              let charge ← i7 + i8
-              let (dropped1, charge1) ←
-                send.Ip.transmit_fragments_loop0 hop.next first_end later_end
-                  plan.length plan.first plan.later plan.count
-                  self.config.discover4 dropped charge 0#u64
-              let i9 ←
-                send.Ip.oldest_sent_charges bufferBufferInst self dropped1.old
-              let released ← i9 + freed
-              let b := core.option.Option.is_some hop.added
-              let b1 ←
-                send.Ip.room_for bufferBufferInst self charge1 released
-                  plan.count true b
-              if b1
-              then
-                let self1 ← send.Ip.add_route bufferBufferInst self hop.added
-                let self2 ←
-                  send.Ip.take_id bufferBufferInst self1 (some (engine.Key.V4 s
-                    d head.protocol i5)) i6
-                let self3 ←
-                  send.Ip.transmit_fragments_loop1 bufferBufferInst self2 body
-                    icmp hop.next first2 first_end later2 later_end plan.length
-                    plan.first plan.later plan.count self.config.discover4
-                    dropped1.new 0#u64
-                let self4 ←
-                  send.Ip.account bufferBufferInst self3 released charge1
-                ok (send.Fragmented.Sent, self4)
-              else ok (send.Fragmented.Busy, self)
+            if length = 0#u64
+            then ok (send.Fragmented.Busy, self)
+            else
+              let o1 ←
+                send.Ip.fresh_id bufferBufferInst self s d head.protocol
+              match o1 with
+              | none => ok (send.Fragmented.Busy, self)
+              | some drawn =>
+                let (i5, i6) := drawn
+                let first2 ← wire.put16 first1 4#usize i5
+                let later2 ← wire.put16 later1 4#usize i5
+                let dropped ←
+                  send.Ip.dropped bufferBufferInst self self.config.discover4
+                    plan.count
+                let i7 ←
+                  send.key_charge (some (engine.Key.V4 s d head.protocol i5))
+                let i8 ← send.route_charge hop.added
+                let charge ← i7 + i8
+                let (dropped1, charge1) ←
+                  send.Ip.transmit_fragments_loop0 hop.next first_end later_end
+                    plan.length plan.first plan.later plan.count
+                    self.config.discover4 dropped charge 0#u64
+                let i9 ←
+                  send.Ip.oldest_sent_charges bufferBufferInst self
+                    dropped1.old
+                let released ← i9 + freed
+                let b := core.option.Option.is_some hop.added
+                let b1 ←
+                  send.Ip.room_for bufferBufferInst self charge1 released
+                    plan.count true b
+                if b1
+                then
+                  let self1 ←
+                    send.Ip.add_route bufferBufferInst self hop.added
+                  let self2 ←
+                    send.Ip.take_id bufferBufferInst self1 (some (engine.Key.V4
+                      s d head.protocol i5)) i6
+                  let self3 ←
+                    send.Ip.transmit_fragments_loop1 bufferBufferInst self2
+                      body icmp hop.next first2 first_end later2 later_end
+                      plan.length plan.first plan.later plan.count
+                      self.config.discover4 dropped1.new 0#u64
+                  let self4 ←
+                    send.Ip.account bufferBufferInst self3 released charge1
+                  ok (send.Fragmented.Sent, self4)
+                else ok (send.Fragmented.Busy, self)
     | types.Address.V6 _ => ok (send.Fragmented.Unplanned, self)
   | types.Address.V6 _ => ok (send.Fragmented.Unplanned, self)
 
