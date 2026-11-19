@@ -7,6 +7,9 @@ public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone
+public import FictionetEngineIp.Groups.engine_Send
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
@@ -15,9 +18,11 @@ public import FictionetEngineIp.Groups.engine_push_over
 public import FictionetEngineIp.Groups.types_Address_octets
 public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
+public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.types_Rows_push
 public import FictionetEngineIp.Groups.send_Hop
 public import FictionetEngineIp.Groups.engine_copy_route
+public import FictionetEngineIp.Groups.send_beyond
 public import FictionetEngineIp.Groups.wire_put16
 public import FictionetEngineIp.Groups.send_Ext6
 public import FictionetEngineIp.Groups.options_fresh_here
@@ -27,6 +32,9 @@ public import FictionetEngineIp.Groups.send_sent_prefix
 public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
 public import FictionetEngineIp.Groups.types_Rows_is_full
 public import FictionetEngineIp.Groups.send_Ip_recent_full
+public import FictionetEngineIp.Groups.send_options_of_loop
+public import FictionetEngineIp.Groups.send_uncountable
+public import FictionetEngineIp.Groups.send6_Ip_fragmentable6
 public import FictionetEngineIp.Groups.send_Plan
 public import FictionetEngineIp.Groups.send_Ip_fragment_frame_loop
 public import FictionetEngineIp.Groups.send_Plan_new
@@ -354,5 +362,62 @@ def send.Ip.transmit_fragments
               else ok (send.Fragmented.Busy, self)
     | types.Address.V6 _ => ok (send.Fragmented.Unplanned, self)
   | types.Address.V6 _ => ok (send.Fragmented.Unplanned, self)
+
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::send]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.Ip.send
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (r : engine.Send B) :
+  Result (Bool × (engine.Ip B Q S F H))
+  := do
+  let b ← send.uncountable bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r
+  if b
+  then ok (false, self)
+  else
+    match r.source with
+    | types.Address.V4 s =>
+      match r.destination with
+      | types.Address.V4 d =>
+        let i ← engine.Ip.emtu_s4 bufferBufferInst self s d r.tos
+        let b1 ← send.Ip.sendable4 bufferBufferInst self r s d i
+        if b1
+        then
+          if r.dont_fragment
+          then
+            let head ← send.Ip.head_of bufferBufferInst self r 0#u16 0#u32
+            send.Ip.transmit bufferBufferInst self head r.payload none 0#u64
+          else
+            let o ← send.Ip.fresh_id bufferBufferInst self s d r.protocol
+            match o with
+            | none => ok (false, self)
+            | some drawn =>
+              let (i1, i2) := drawn
+              let head ← send.Ip.head_of bufferBufferInst self r i1 i2
+              send.Ip.transmit bufferBufferInst self head r.payload none 0#u64
+        else
+          let b2 ← send.Ip.sendable4 bufferBufferInst self r s d 65535#u64
+          if (¬ r.dont_fragment) && b2
+          then
+            let head ← send.Ip.head_of bufferBufferInst self r 0#u16 0#u32
+            let h ←
+              types.Held.Insts.CoreCloneClone.clone
+                bufferBufferInst.corecloneCloneInst r.payload
+            let (f, self1) ←
+              send.Ip.transmit_fragments bufferBufferInst self head h none
+                0#u64
+            match f with
+            | send.Fragmented.Sent => ok (true, self1)
+            | send.Fragmented.Busy => ok (false, self1)
+            | send.Fragmented.Unplanned =>
+              engine.Ip.emit bufferBufferInst self1 (engine.Output.Refused r)
+          else engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
+      | types.Address.V6 _ =>
+        engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
+    | types.Address.V6 s =>
+      match r.destination with
+      | types.Address.V4 _ =>
+        engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
+      | types.Address.V6 d => send6.Ip.send6 bufferBufferInst self r s d
 
 end fictionet_engine_ip
