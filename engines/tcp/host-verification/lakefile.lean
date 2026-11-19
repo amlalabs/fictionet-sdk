@@ -13,6 +13,7 @@ package tcpHostProofs where
 
 -- The connection index as a finite map.
 @[default_target] lean_lib HostIndex
+@[default_target] lean_lib HostIndexProofs
 
 -- Routing and listener lemmas: the shared layer's search is Host.listenerFor.
 @[default_target] lean_lib TcpHostSpec
