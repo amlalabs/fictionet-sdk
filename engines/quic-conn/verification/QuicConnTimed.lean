@@ -1043,6 +1043,89 @@ theorem packet_settles (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr
 #print axioms packet_settles
 #print axioms ack_by_deadline_punctual
 
+/-! ## Toward `packet_settles_by`: the timer at each clock advance -/
+
+/-- A row with no verdict, numbered below the step's next number, was there
+before the step unchanged. -/
+theorem settled_row {s t : Machine} {ev : Event} {out : List Effect} (h : Step s ev out t)
+    {sp : Space} {n : Nat} {r : Sent} (row : t.sent sp n = some r) (ua : r.acknowledged = false)
+    (ul : r.lost = false) (below : n < s.next sp) : s.sent sp n = some r := by
+  rcases Liveness.step_sent h sp n with same | gone | a | l | ⟨_, le⟩
+  · rw [← same]; exact row
+  · rw [gone] at row; cases row
+  · subst a
+    cases h
+    rw [Liveness.acknowledge_sent] at row
+    simp [setAt] at row
+    subst row
+    simp at ua
+  · subst l
+    cases h
+    rw [Liveness.lose_sent] at row
+    simp [setAt] at row
+    subst row
+    simp at ul
+  · omega
+
+/-- Along a trace, a row with no verdict numbered below `start`'s next number
+is the row `start` had. -/
+theorem rows_kept (tr : Trace) {start j : Nat} (sj : start ≤ j) (j_le : j ≤ tr.steps)
+    {sp : Space} {n : Nat} {r : Sent} (row : (tr.state j).sent sp n = some r)
+    (ua : r.acknowledged = false) (ul : r.lost = false) (below : n < (tr.state start).next sp) :
+    (tr.state start).sent sp n = some r := by
+  induction sj with
+  | refl => exact row
+  | @step j sj ih =>
+      have h := tr.step (show j < tr.steps by omega)
+      have mono := trace_next_mono tr sp sj (by omega)
+      exact ih (by omega) (settled_row h row ua ul (by omega))
+
+/-- RFC 9002 sections 6.1.2 and 6.2.1 (Appendix A.8: the loss timer takes
+priority over the PTO). With no other space holding a packet, once `base` has
+passed since `start` and nothing above the packet `number` is acknowledged, no
+time-threshold wait is pending at a live clock advance: a wait on a packet
+below `number` is over (`rows_kept`, `PeriodsWithin`), and `Urgent` forbids
+the advance while that loss is due. A wait on a packet at or above `number`
+needs an acknowledgment above `number`. -/
+theorem advance_no_loss_pending (tr : Trace) (urgent : Urgent tr)
+    {start j base number : Nat} {space : Space}
+    (periods : PeriodsWithin tr space start base) (sj : start ≤ j) (adv : Advances tr j)
+    (live : Live (tr.state j).phase)
+    (others : ∀ sp, sp ≠ space → ∀ n, ¬ SentHeld (tr.state j) (sp, n))
+    (below : number < (tr.state start).next space)
+    (noneAbove : ∀ l, number < l → (tr.state j).peerAcked space l = false)
+    (late : (tr.state start).now + base ≤ (tr.state j).now) : ¬ LossPending (tr.state j) := by
+  rintro ⟨sp, n, r, l, -, row, ua, ul, fl, pa, lt, acked⟩
+  have jlt := adv.1
+  by_cases hs : sp = space
+  case neg => exact others sp hs n ⟨r, row, ua, ul⟩
+  subst hs
+  by_cases nb : n < number
+  case neg => rw [noneAbove l (by omega)] at acked; cases acked
+  have rowStart := rows_kept tr sj (Nat.le_of_lt jlt) row ua ul (by omega)
+  have time := (timer_past (tr.reachable (show start ≤ tr.steps by omega))).2 sp n r rowStart
+  have delay := (periods j sj (Nat.le_of_lt jlt)).2
+  have due : Due (tr.state j) (.loss sp n) :=
+    ⟨live, r, row, ua, ul, fl, pa, l, lt, acked, .inr (by omega)⟩
+  exact urgent j adv (.loss sp n) trivial due (loss_enabled due)
+
+/-- RFC 9002 sections 6.2.1 and 6.2.4: at a clock advance where the PTO of
+`space` is set at `d`, the clock moves to at most `d`, or an expired PTO could
+not be acted on (`Stuck`). -/
+theorem advance_within_pto (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr)
+    {j c d : Nat} {space : Space} (adv : Advances tr j) (ev : tr.event j = .clock c)
+    (armed : PtoAt (tr.state j) space d) :
+    c ≤ d ∨ ∃ sp, Stuck tr j (.pto sp) := by
+  by_cases early : (tr.state j).now < d
+  · exact .inl (punctual j c adv.1 ev d (.pto armed) early)
+  · obtain ⟨sp, d', atSp, le', earliest⟩ := earliest_pto armed
+    have due : Due (tr.state j) (.pto sp) := ⟨d', atSp, by omega, earliest⟩
+    exact .inr ⟨sp, adv, due, urgent j adv _ trivial due⟩
+
+#print axioms rows_kept
+#print axioms advance_no_loss_pending
+#print axioms advance_within_pto
+
 
 /-! ## Idle close and retirement (RFC 9000 sections 10.1 and 10.2) -/
 
