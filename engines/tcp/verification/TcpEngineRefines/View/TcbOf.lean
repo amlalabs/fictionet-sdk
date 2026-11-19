@@ -125,6 +125,7 @@ structure TcbOk (t : control.Tcb) : Prop where
   rtt : RttRel t.rtt t.rtt_config t.ceiling (rttOf t) t.syn_retransmitted (state t.state)
   rttInitial : t.rtt_config.initial_rto.val = t.initial_rto.val
   sackHistoryLen : t.sack_history_len.val ≤ 4
+  probeInterval : t.probe_interval.val ≤ far
   sendFraction : 0 < t.send_fraction.2.val
   receiveFraction : 0 < t.receive_fraction.2.val
 
@@ -175,7 +176,7 @@ theorem tcbRel_tcbOf (base : TcpSpec.Tcb) {t : control.Tcb} (ok : TcbOk t) :
   probe := storedRow_self (ok.rows _)
   override := storedRow_self (ok.rows _)
   keep := storedRow_self (ok.rows _)
-  probeInterval := rfl
+  probeInterval := (Nat.min_eq_left ok.probeInterval).symm
   unackedBytes := rfl
   unackedSegments := rfl
   timing := rfl
