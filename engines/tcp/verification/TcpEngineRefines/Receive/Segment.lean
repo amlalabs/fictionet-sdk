@@ -642,7 +642,7 @@ theorem below_core_all (W : World B S)
     (probe : ProbePathContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (x : types.Below B) :
     BelowCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x := by
-  intro s a t mid quiet ready inner clipped defer
+  intro s a t mid quiet ready inner defer
   have ins : Inside a.choice 2 t := ⟨inner, ready.side⟩
   have rcv : t.rcvNext + 2 ^ 32 < 2 ^ 63 := by
     have w := inner.within.2
