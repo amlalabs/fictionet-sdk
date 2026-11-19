@@ -3,16 +3,16 @@ module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece_new
 public import FictionetEngineTcp.Groups.control_min64
+public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_Tcp_finish_effects_loop0
 public import FictionetEngineTcp.Groups.rules_Tcp_before
 public import FictionetEngineTcp.Groups.send_copy_into
 public import FictionetEngineTcp.Groups.rules_Tcp_receive_window
-public import FictionetEngineTcp.Groups.rules_Tcp_acknowledgment
+public import FictionetEngineTcp.Groups.rules_Tcp_emit
 public import FictionetEngineTcp.Groups.receive_Window_skip
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
