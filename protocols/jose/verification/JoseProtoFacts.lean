@@ -112,15 +112,23 @@ theorem thumbprint_input_length (encode64 : Bytes → Bytes) (key : Bytes)
   have suffix : (utf8 "\"}").length = 2 := by decide
   simp [thumbprintInput, h, prefixSize, suffix]
 
-theorem thumbprint_uses_public_members (encode64 : Bytes → Bytes) (key : Bytes)
+/-- The required members of a typed OKP object give the canonical UTF-8
+hash input, including when the object also carries a private seed. -/
+theorem thumbprint_input_uses_public_members (encode64 : Bytes → Bytes) (key : Bytes)
     (members : Object) (seed : Option Bytes) (h : JwkGrammar encode64 members key seed) :
-    thumbprintFromMembers encode64 members = some (thumbprint encode64 key) := by
+    thumbprintInputFromMembers members = some (thumbprintInput encode64 key) := by
   obtain ⟨_, kty, crv, _, _, x, _⟩ := h
   have fixedMembers : utf8 "{\"crv\":\"" ++ utf8 "Ed25519" ++ utf8 "\",\"kty\":\"" ++
       utf8 "OKP" ++ utf8 "\",\"x\":\"" = utf8 "{\"crv\":\"Ed25519\",\"kty\":\"OKP\",\"x\":\"" := by decide
-  unfold thumbprintFromMembers thumbprintInputFromMembers thumbprint thumbprintDigest thumbprintInput
+  unfold thumbprintInputFromMembers thumbprintInput
   rw [kty, crv, x]
-  change some (encode64 (CryptoSpec.sha256Digest (_ ++ encode64 key ++ utf8 "\"}"))) = _
+  change some (_ ++ encode64 key ++ utf8 "\"}") = _
   rw [fixedMembers]
+
+theorem thumbprint_uses_public_members (encode64 : Bytes → Bytes) (key : Bytes)
+    (members : Object) (seed : Option Bytes) (h : JwkGrammar encode64 members key seed) :
+    thumbprintFromMembers encode64 members = some (thumbprint encode64 key) := by
+  rw [thumbprintFromMembers, thumbprint_input_uses_public_members encode64 key members seed h]
+  rfl
 
 end JoseProtoSpec

@@ -512,9 +512,12 @@ structure EngineEnvironment (w : Codec) (k : Crypto) (cfg : Config)
   configured PSK's. -/
   clientPskHash : ∀ identity p, pskByIdentity cfg identity = some p →
     env.clientPskHash identity = p.hash
+  /-- RFC 8446 section 4.2.2: the engine keeps its state across a
+  HelloRetryRequest; it has no stateless retry mode. -/
+  statelessServer : env.statelessServer = false
 
 /-- The protocol handshake environment of an engine: `base` with the
-engine's hash functions and PSK knowledge. Its other fields (certificates,
+engine's hash functions, PSK knowledge, transport and retry mode. Its other fields (certificates,
 signatures, recognition, early-data traffic) are `base`'s. -/
 def engineEnvironment (w : Codec) (k : Crypto) (cfg : Config) (services : RecordServicesOk w k)
     (base : Tls.HandshakeEnvironment) : Tls.HandshakeEnvironment :=
@@ -528,7 +531,8 @@ def engineEnvironment (w : Codec) (k : Crypto) (cfg : Config) (services : Record
     clientPskHash := fun identity => ((pskByIdentity cfg identity).map Psk.hash).getD
       (base.clientPskHash identity)
     transport := cfg.transport
-    quicCapable := cfg.quicCapable }
+    quicCapable := cfg.quicCapable
+    statelessServer := false }
 
 /-- The client PSK hash of `engineEnvironment`. -/
 theorem engineEnvironment_clientPskHash {w : Codec} {k : Crypto} {cfg : Config}
@@ -542,7 +546,7 @@ theorem engineEnvironment_clientPskHash {w : Codec} {k : Crypto} {cfg : Config}
 theorem engineEnvironment_agrees (w : Codec) (k : Crypto) (cfg : Config)
     (services : RecordServicesOk w k) (base : Tls.HandshakeEnvironment) :
     EngineEnvironment w k cfg (engineEnvironment w k cfg services base) :=
-  ⟨rfl, rfl, rfl, rfl, engineEnvironment_clientPskHash⟩
+  ⟨rfl, rfl, rfl, rfl, engineEnvironment_clientPskHash, rfl⟩
 
 /-- Spec done check 2: RFC 8446 sections 4.1.2, 4.2.10, 4.2.11.1,
 4.2.11.2 and 8.3. The engine's server policy for the ClientHello a running

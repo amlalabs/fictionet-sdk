@@ -889,7 +889,10 @@ theorem StepL.transcriptHeld {c d : State} {input : Input} {effects : List Effec
   | close d _ _ _ sent =>
     exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
       by have := TKeeps.write sent.same; exact ⟨this.transcript, this.hash, this.phase, this.retry, this.serverHello, this.response⟩⟩) snap
-  | cancel d _ _ _ sent =>
+  | cancelClose d _ _ _ _ _ sent =>
+    exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
+      by have := TKeeps.write sent.same; exact ⟨this.transcript, this.hash, this.phase, this.retry, this.serverHello, this.response⟩⟩) snap
+  | cancel d _ _ _ _ _ sent =>
     exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
       by have := TKeeps.write sent.same; exact ⟨this.transcript, this.hash, this.phase, this.retry, this.serverHello, this.response⟩⟩) snap
   | cleanEnd => exact inv.quiet rfl (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩) snap

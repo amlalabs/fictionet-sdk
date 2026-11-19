@@ -4,6 +4,8 @@ import all JsonProtoSpec.NumberExponent
 import all JsonProtoSpec.NumberSignificand
 import all JsonProtoSpec.MantissaScan
 import all JsonProtoSpec.ExponentScan
+import all JsonProtoSpec.CanonicalNumberGrammar
+import all JsonProtoSpec.InterfaceLexical
 import JsonProtoSpec.ParserBounds
 
 namespace JsonProtoSpec
@@ -40,6 +42,38 @@ example : ∃ state, lex.scan_mantissa decimal 0#usize = ok (.Ok state) ∧
 
 private def missingFraction : Slice U8 :=
   Slice.from [49#u8, 46#u8] (by simp; scalar_tac)
+
+private def scientificToken : Slice U8 :=
+  Slice.from [45#u8, 49#u8, 46#u8, 50#u8, 53#u8, 101#u8, 45#u8, 51#u8, 93#u8]
+    (by simp; scalar_tac)
+
+set_option exponentiation.threshold 1200 in
+set_option maxRecDepth 2500 in
+/-- The actual translated scanner gives -1.25e-3 its exact decimal and
+stops before the closing array bracket. -/
+example : ∃ number,
+    lex.scan_number scientificToken 0#usize = ok (.Ok number) ∧
+    number.spelling = .Canonical ∧ number.end.val = 8 ∧
+    (match number.magnitude with
+      | .Zero => False
+      | .Nonzero => ∃ digits,
+          SignificandDigits scientificToken number.point number.last number.first digits ∧
+          Decimal.nonzero (numberNegative number.sign) (decimalDigits digits)
+            (number.exponent.val - (digits.length - 1 : Nat)) = .nonzero true 125 (-5)) := by
+  have checked := scan_canonical_number_ready scientificToken 0#usize "-1.25e-3".toList [93#u8]
+    (value := .nonzero true 125 (-5)) rfl (by decide +kernel)
+    (by
+      intro byte atHead
+      have same : 93#u8 = byte := Option.some.inj atHead
+      subst byte
+      decide) (by decide) (by decide) (by decide)
+  obtain ⟨result, scanned, number, found, spelling, ending, meaning⟩ := Runtime.ok_value checked
+  subst result
+  refine ⟨number, scanned, spelling, ending, ?_⟩
+  cases observed : number.magnitude <;> rw [observed] at meaning
+  · contradiction
+  · obtain ⟨digits, run, equal⟩ := meaning
+    exact ⟨digits, run, equal.symm⟩
 
 /-- The translated mantissa rejects a bare decimal point. -/
 example : lex.scan_mantissa missingFraction 0#usize = ok (.Err fictionet_proto_json.Error.Syntax) := by

@@ -1,3 +1,5 @@
+//! Structured Field grammar, canonicalization, and caller-buffer behavior.
+
 use fictionet_proto_httpsig::sf::{
     Bare, Error, FieldKind, Node, Value, decode_payload, parse, parse_unique_dictionary,
     round_decimal, write_bare, write_bytes, write_display, write_node, write_string,

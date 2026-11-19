@@ -6,7 +6,7 @@ public import FictionetEngineHttp1.Groups.fields_part
 public import FictionetEngineHttp1.Groups.fields_tail
 public import FictionetEngineHttp1.Groups.fields_lower
 public import FictionetEngineHttp1.Groups.fields_exact_loop
-public import FictionetEngineHttp1.Groups.fields_member_loop0
+public import FictionetEngineHttp1.Groups.fields_Quoting
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,7 +31,7 @@ def fields.name_length_loop
   (protocol : Slice Std.U8) (i : Std.Usize) : Result Std.Usize := do
   let i1 := Slice.len protocol
   let i2 ← fields.at protocol i
-  let i3 ← lift (UScalar.cast .U16 47#u8)
+  let i3 ← lift (core.convert.num.FromU16U8.from 47#u8)
   if (i < i1) && (i2 != i3)
   then let i4 ← i + 1#usize
        fields.name_length_loop protocol i4
@@ -45,7 +45,8 @@ def fields.name_length (protocol : Slice Std.U8) : Result Std.Usize := do
   fields.name_length_loop protocol 0#usize
 
 /-- [fictionet_engine_http1::fields::same_protocol]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 def fields.same_protocol
   (a : Slice Std.U8) (b : Slice Std.U8) : Result Bool := do
   let an ← fields.name_length a
@@ -59,7 +60,8 @@ def fields.same_protocol
   ok (b1 && b2)
 
 /-- [fictionet_engine_http1::fields::lists_protocol]: loop 0:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[rust_loop]
 def fields.lists_protocol_loop
   (value : Slice Std.U8) (protocol : Slice Std.U8) (found : Bool)
@@ -77,7 +79,8 @@ def fields.lists_protocol_loop
 partial_fixpoint
 
 /-- [fictionet_engine_http1::fields::lists_protocol]:
-    Source: 'engines/http1/src/fields.rs' -/
+    Source: 'engines/http1/src/fields.rs'
+    Visibility: public -/
 @[reducible]
 def fields.lists_protocol
   (value : Slice Std.U8) (protocol : Slice Std.U8) : Result Bool := do

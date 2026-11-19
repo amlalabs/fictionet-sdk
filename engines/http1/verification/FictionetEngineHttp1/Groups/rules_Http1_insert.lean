@@ -6,9 +6,9 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Work
+public import FictionetEngineHttp1.Groups.RequestTraits
 public import FictionetEngineHttp1.Groups.RequestFacts
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -63,7 +63,7 @@ def rules.Http1.insert
     let i2 ← self.pending + 1#usize
     let i3 ← lift (core.num.U64.wrapping_add self.next_number 1#u64)
     let i4 ←
-      if info.idempotent
+      if info.traits.idempotent
       then ok self.unrepeatable
       else self.unrepeatable + 1#usize
     if failed

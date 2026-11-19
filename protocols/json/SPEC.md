@@ -127,6 +127,9 @@ the translated binary64 range check to octet comparison against the
 boundary significands.
 `Runtime.document_step_bound` bounds the translated outer parser's successful
 continuations by the source length. Its rank is unread source bytes.
+`Runtime.decode_total` proves that either translated mode returns for every
+input and configuration. `Runtime.decode_loop_attempt_bound` includes the
+last finish or refusal attempt.
 
 `Runtime.link_refines` specifies the translated updates to the parent,
 child and predecessor rows when splicing an indexed child. Given an ordered
@@ -139,11 +142,75 @@ establishes the chain premises throughout a successful translated parse.
 `Runtime.document_object_names_distinct` proves that every occupied object
 in either decoder's result has a finite chain with distinct decoded names
 and a member count within the configured limit.
+`Runtime.document_array_children_ordered` establishes finite occupied array
+chains in allocation order. `Runtime.document_name_work_bound` charges the
+last-name check and the fallback comparisons along successful traces.
+`Runtime.document_refusal_name_work_bound` covers those comparisons up to and
+including a terminal refusal. Initialization refusals require no member-name
+comparisons.
+
+`scan_canonical_number_span` and `scan_general_number_span` connect exact
+translated number spans to the independent lexical functions.
+`scan_canonical_number_ready` and `scan_general_number_ready` prove the
+converse for complete number lexemes at a number boundary. The translated
+scanner consumes the lexeme and records the same exact decimal.
+`parse_string_source_tokens` proves that a translated string scan consumes
+the same UTF-8 prefix and gives the same scalar sequence as the independent
+string reader. `parse_string_ready` proves the converse under the configured
+decoded-byte budget and the I-JSON scalar rules. The proofs cover arbitrary
+mixtures of literal UTF-8, short escapes, BMP escapes and surrogate pairs.
+`Runtime.decode_canonical_number_root`, `Runtime.decode_canonical_string_root`,
+`Runtime.decode_canonical_literal_root` and `Runtime.decode_general_number_root`
+lift the independent lexical reads to public decoders for complete, bounded
+scalar inputs. Each returns a one-slot document with the same semantic value.
+
+`Runtime.decoded_value_unique` interprets each returned index as exactly
+one semantic tree. `Runtime.canonical_decoder_unambiguous` gives equality
+of semantic interpretations of the same accepted canonical wire and
+configuration. `Runtime.document_token_grammar` derives the structural grammar
+from a complete translated parse trace. `Runtime.canonical_decode_wire_grammar`
+and `Runtime.general_decode_wire_grammar` also prove that the independent UTF-8
+decoder and lexer read those exact source-order tokens from the input bytes.
+`Runtime.canonical_decode_wire_unambiguous` gives a unique independent wire
+value for a successful canonical input. `Runtime.indexed_root_within` proves
+the recursive depth, string, member and distinct-node budgets for the indexed
+value returned by either mode. `Runtime.DocumentTokens.indexed_value` connects
+the complete wire value to the returned index, up to recursive object
+permutations in general mode. `Runtime.canonical_decode_accepts` and
+`Runtime.general_decode_accepts` prove that successful public decodes satisfy
+the independent bounded profile. `Runtime.canonical_acceptance_unambiguous`
+proves agreement between independent acceptance and the returned indexed value.
+`Runtime.canonical_decode_complete` and `Runtime.general_decode_complete`
+prove the converse for all independently accepted bounded documents.
+`Runtime.acceptance_source` recovers the original UTF-8 lexemes and the
+recursive budgets.
+`Runtime.parse_value_prefix_ready` verifies the translated parser on each
+independent value opener. `Runtime.child_ready` and
+`Runtime.decode_trace_ready` build a successful machine insertion and replay
+a complete trace, respectively. The trace retains the remaining node budget
+and the object-name constraints of each open container.
 
 `renderValue` is the independent canonical serializer. It renders strings and
 decimals by their semantic values, preserves array order, and sorts members
 recursively. `RenderExamples.lean` exercises both general-to-canonical
 serialization and canonical idempotence on concrete nested values.
+`Runtime.encoder_walk_of_document` certifies finite traversal for every
+decoded index. `Runtime.document_opening_origins` supplies the original
+source reads for its local opening contracts. `Runtime.encode_decoded_value`
+proves the encoder writes the exact recursive `renderValue` bytes of the
+indexed tree when the payload fits the configured limit and caller buffer.
+It also proves the returned length and preservation of the caller's suffix.
+`Runtime.encode_decode_scalar_roundtrip` proves that the public canonical
+decoder recovers the same one-slot scalar value from the actual encoder prefix.
+`Runtime.encode_decode_roundtrip` extends the result to every finite indexed
+document. It preserves the complete value and the caller-buffer suffix when
+the canonical bytes fit the original byte limit and the output buffer.
+
+The translated scanner work proofs account for outer and interior dispatch
+reads, string visits, and the number digit and endpoint loops on both success
+and refusal. The string and number bounds sum consumed source spans and
+charge terminal refusals separately. Literal comparisons have a fixed bound
+per invocation. The handoff lists the cost measures and their bounds.
 
 `Base64.decode_alphabet_refines` proves each entry of the translated reverse
 alphabet. `Base64.decode_buffer_refines` gives the exact status and caller

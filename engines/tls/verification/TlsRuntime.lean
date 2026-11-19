@@ -87,11 +87,14 @@ def tickObs (c : State) : List Obs :=
 inductive AbortL (w : Codec) (k : Crypto) (cfg : Config) :
     State → UInt8 → State → List Effect → List Obs → Prop where
   | alert (c d : State) (a : UInt8) (wire : Bytes) :
-      c.writeClosed = false →
+      c.writeClosed = false → c.outgoing.any Effect.isWire = false →
       SendRecord w k cfg { c with outgoing := [] } 21
         (Tls.alertG.enc ⟨2, a⟩) d wire →
       AbortL w k cfg c a (erase c) [.wire wire, .log a, .failed a, .closeWrite]
         [.fatal, .sendAlert ⟨2, a⟩, .closeWrite]
+  | held (c : State) (a : UInt8) :
+      c.writeClosed = false → c.outgoing.any Effect.isWire = true →
+      AbortL w k cfg c a (erase c) [.log a, .failed a, .closeWrite] [.fatal, .closeWrite]
   | closed (c : State) (a : UInt8) :
       c.writeClosed = true → AbortL w k cfg c a (erase c) [.log a, .failed a] [.fatal]
   | exhausted (c : State) (a : UInt8) :
@@ -325,9 +328,16 @@ inductive StepL (w : Codec) (k : Crypto) (cfg : Config) :
       StepL w k cfg c .close { d with writeClosed := true }
         [.wire wire, .closeWrite] [.sendAlert ⟨1, 0⟩, .closeWrite]
   | cancel (c d : State) (wire : Bytes) :
-      c.failed = false → c.writeClosed = false →
+      c.failed = false → c.writeClosed = false → c.writeCanceled = false →
+      AlertRoom k cfg c 2 →
       SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 90⟩) d wire → c.outgoing = [] →
       StepL w k cfg c .cancel { d with writeCanceled := true } [.wire wire] [.sendAlert ⟨1, 90⟩]
+  | cancelClose (c d : State) (wire : Bytes) :
+      c.failed = false → c.writeClosed = false → c.writeCanceled = false →
+      ¬ AlertRoom k cfg c 2 →
+      SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 0⟩) d wire → c.outgoing = [] →
+      StepL w k cfg c .cancel { d with writeCanceled := true, writeClosed := true }
+        [.wire wire, .closeWrite] [.sendAlert ⟨1, 0⟩, .closeWrite]
   | cleanEnd (c : State) :
       c.readClosed = true → StepL w k cfg c .transportEnd c [] []
   | truncatedEnd (c : State) :
@@ -352,7 +362,8 @@ inductive StepL (w : Codec) (k : Crypto) (cfg : Config) :
           c.nowMs + elapsed - p.issuedAt ≤ min p.lifetime 604800 * 1000 ∧
           c.nowMs + elapsed - p.authenticationAt ≤ cfg.ticketMaterialLifetime })
   | exporter (c : State) (label : Bytes) (context : Option Bytes) (length : Nat) :
-      c.failed = false → c.clientFinished = true → 0 < label.length → label.length + 6 ≤ 255 →
+      c.failed = false → c.clientFinished = true → c.exporterMaster ≠ [] →
+      0 < label.length → label.length + 6 ≤ 255 →
       (∀ b ∈ label, 0 < b.toNat ∧ b.toNat < 128) →
       length ≤ 255 * c.hash.length →
       StepL w k cfg c (.exporter label context length) c
@@ -381,6 +392,7 @@ theorem AbortL.abort {c d : State} {a : UInt8} {effects : List Effect} {obs : Li
     (h : AbortL w k cfg c a d effects obs) : Abort w k cfg c a d effects := by
   cases h <;> first
     | (apply Abort.alert <;> assumption)
+    | (apply Abort.held <;> assumption)
     | (apply Abort.closed <;> assumption)
     | (apply Abort.exhausted <;> assumption)
 
@@ -388,6 +400,7 @@ theorem Abort.label {c d : State} {a : UInt8} {effects : List Effect}
     (h : Abort w k cfg c a d effects) : ∃ obs, AbortL w k cfg c a d effects obs := by
   cases h <;> apply Exists.intro <;> first
     | (apply AbortL.alert <;> assumption)
+    | (apply AbortL.held <;> assumption)
     | (apply AbortL.closed <;> assumption)
     | (apply AbortL.exhausted <;> assumption)
 
@@ -532,6 +545,7 @@ theorem StepL.step {c d : State} {input : Input} {effects : List Effect} {obs : 
     | (apply Step.ccs <;> assumption)
     | (apply Step.close <;> assumption)
     | (apply Step.cancel <;> assumption)
+    | (apply Step.cancelClose <;> assumption)
     | (apply Step.cleanEnd <;> assumption)
     | (apply Step.truncatedEnd <;> assumption)
     | exact Step.transportFailure _
@@ -584,6 +598,7 @@ theorem Step.label {c d : State} {input : Input} {effects : List Effect}
     | (apply StepL.ccs <;> assumption)
     | (apply StepL.close <;> assumption)
     | (apply StepL.cancel <;> assumption)
+    | (apply StepL.cancelClose <;> assumption)
     | (apply StepL.cleanEnd <;> assumption)
     | (apply StepL.truncatedEnd <;> assumption)
     | (apply StepL.exporter <;> assumption)
@@ -1390,7 +1405,7 @@ theorem AbortL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : 
     exact wireAllowed_close old (Or.inl reason)
   cases abort with
   | alert =>
-    rename_i open_ _
+    rename_i open_ _ _
     refine ⟨rfl, ?_⟩
     have open' := agree.openWire running open_
     have alertFacts := fatalFacts.pushPlain [] (.sendAlert ⟨2, a⟩) (by intro h; cases h)
@@ -1409,6 +1424,8 @@ theorem AbortL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : 
     exact Agree.erase c closeFacts
   | closed =>
     exact ⟨rfl, Agree.erase c fatalFacts⟩
+  | held =>
+    refine ⟨rfl, Agree.erase c (closeAfter _ fatalFacts ⟨_, fatalLength, fatalAt⟩)⟩
   | exhausted =>
     refine ⟨rfl, Agree.erase c (closeAfter _ fatalFacts ⟨_, fatalLength, fatalAt⟩)⟩
 
@@ -2987,7 +3004,7 @@ theorem Agree.dataAllowed {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     simp only [hs, ite_true, reduceCtorEq, false_and, or_false] at allowed
     have cf : c.clientFinished = true := by
       cases h : c.clientFinished
-      · exact absurd ⟨hs, allowed, h⟩ reads
+      · exact absurd ⟨hs, allowed, h⟩ reads.1
       · rfl
     exact Or.inl (run.clientFinished cf)
   | server =>
@@ -3039,9 +3056,8 @@ theorem ReceiveRecordL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : Stat
         rfl, rfl, rfl, rfl, rfl⟩
     refine delivered.agree (bumped _ v) (by rw [v.failed]; exact running)
       (by rw [v.readClosed]; exact reading) ?_ ext hsnap
-    unfold ReadsRecords at *
-    rw [v.serverFinished, v.clientFinished]
-    exact reads
+    unfold ReadsRecords bumpRead at *
+    split <;> exact reads
   | badHeader _ _ a _ _ faulted _ abort =>
     exact abort.agreeAt agree running (fault_errorCode (recordChecks_codes _ _ _) faulted) hsnap
   | badMac _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.agreeAt agree running (by decide) hsnap
@@ -3692,7 +3708,27 @@ theorem StepL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {input
       · exact noFail y mem
       · simp [Obs.event, Tls.RuntimeEvent.Fails, Tls.Alert.IsError, Tls.Alert.IsClosure,
           Tls.Alert.closeNotify]
-  | cancel d wire running open_ sent =>
+  | cancelClose d wire running open_ _ _ sent =>
+    have v := sent.sameView
+    have noFail := no_fails_of_running agree running
+    have alertSent := agree.sendClosure running open_ ⟨1, 0⟩ (Or.inl rfl)
+      ⟨by decide, Or.inl rfl⟩ (secretsOf { d with writeCanceled := true, writeClosed := true })
+      (d := { d with writeCanceled := true, writeClosed := true })
+      ⟨v.firstHello, v.hello, v.retry, v.phase, v.earlyOffered, v.serverFinished, v.clientFinished,
+        v.earlyAccepted, v.initialRequest, v.earlyEnded, v.updatePending, v.ticketNonces⟩ v.earlySent
+      (by simp only; rw [v.failed]; exact running) v.readClosed v.readCanceled
+      (fun _ => rfl) (fun _ => rfl)
+    rw [pushAll_cons, pushAll_cons, pushAll_nil]
+    refine alertSent.closeAfterNotify _ ⟨⟨.sendAlert ⟨1, 0⟩,
+      secretsOf { d with writeCanceled := true, writeClosed := true }⟩, ?_, ⟨1, 0⟩, rfl, rfl⟩ ?_
+    · rw [push_single _ _ _ (by intro h; cases h)]; simp [Obs.event]
+    · intro y mem
+      rw [push_single _ _ _ (by intro h; cases h)] at mem
+      rcases members_snoc mem with mem | rfl
+      · exact noFail y mem
+      · simp [Obs.event, Tls.RuntimeEvent.Fails, Tls.Alert.IsError, Tls.Alert.IsClosure,
+          Tls.Alert.closeNotify]
+  | cancel d wire running open_ _ _ sent =>
     have v := sent.sameView
     rw [pushAll_cons, pushAll_nil]
     exact agree.sendClosure running open_ ⟨1, 90⟩ (Or.inr rfl) ⟨by decide, Or.inl rfl⟩ _

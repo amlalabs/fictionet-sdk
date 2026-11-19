@@ -55,6 +55,26 @@ structure SameContainer (before after : Node) : Prop where
 
 theorem SameContainer.refl (node : Node) : SameContainer node node := ⟨rfl, rfl, rfl, rfl⟩
 
+/-- Structural updates preserve the position and kind of a value. Only a
+container's ending position can move, when its closing delimiter is read. -/
+structure SameOpening (before after : Node) : Prop where
+  kind : after.kind = before.kind
+  start : after.span.start = before.span.start
+  ending : before.kind ≠ .Object → before.kind ≠ .Array → after.span.end = before.span.end
+  first : before.kind ≠ .Object → before.kind ≠ .Array → after.first = before.first
+
+theorem SameOpening.refl (node : Node) : SameOpening node node := ⟨rfl, rfl, fun _ _ => rfl, fun _ _ => rfl⟩
+
+theorem SameOpening.trans {first middle last : Node}
+    (left : SameOpening first middle) (right : SameOpening middle last) : SameOpening first last := by
+  refine ⟨right.kind.trans left.kind, right.start.trans left.start, ?_, ?_⟩
+  · intro notObject notArray
+    exact (right.ending (left.kind.symm ▸ notObject) (left.kind.symm ▸ notArray)).trans
+      (left.ending notObject notArray)
+  · intro notObject notArray
+    exact (right.first (left.kind.symm ▸ notObject) (left.kind.symm ▸ notArray)).trans
+      (left.first notObject notArray)
+
 /-- One container may gain a member. Existing slots retain their names
 and owners. A changed sibling pointer must belong to the edited container. -/
 structure MemberFrame {capacity : Usize} (index next : parse.Index capacity) (edited : Usize) : Prop where
@@ -63,17 +83,17 @@ structure MemberFrame {capacity : Usize} (index next : parse.Index capacity) (ed
     ∃ changed, readNode next slot = ok changed ∧ changed.name = node.name ∧
       changed.parent = node.parent ∧
       (node.parent ≠ edited ∨ node.parent = NO_NODE → changed.next = node.next) ∧
-      (slot ≠ edited → SameContainer node changed)
+      (slot ≠ edited → SameContainer node changed) ∧ SameOpening node changed
 
 theorem MemberFrame.trans {capacity : Usize} {first middle last : parse.Index capacity}
     {edited : Usize} (left : MemberFrame first middle edited) (right : MemberFrame middle last edited) :
     MemberFrame first last edited := by
   refine ⟨left.length.trans right.length, ?_⟩
   intro slot node occupied read
-  obtain ⟨mid, midRead, midName, midParent, midNext, midMeta⟩ := left.read slot node occupied read
-  obtain ⟨last, lastRead, lastName, lastParent, lastNext, lastMeta⟩ :=
+  obtain ⟨mid, midRead, midName, midParent, midNext, midMeta, midOpen⟩ := left.read slot node occupied read
+  obtain ⟨last, lastRead, lastName, lastParent, lastNext, lastMeta, lastOpen⟩ :=
     right.read slot mid (occupied.trans_le left.length) midRead
-  refine ⟨last, lastRead, lastName.trans midName, lastParent.trans midParent, ?_, ?_⟩
+  refine ⟨last, lastRead, lastName.trans midName, lastParent.trans midParent, ?_, ?_, midOpen.trans lastOpen⟩
   · intro different
     exact (lastNext (midParent.symm ▸ different)).trans (midNext different)
   · intro different
@@ -85,6 +105,7 @@ theorem MemberFrame.trans {capacity : Usize} {first middle last : parse.Index ca
 inductive ParentPath {capacity : Usize} (index : parse.Index capacity) : Usize → Nat → Prop where
   | completed : ParentPath index NO_NODE 0
   | opened (occupied : slot.val < index.len.val) (read : readNode index slot = ok node)
+      (container : node.kind = .Object ∨ node.kind = .Array)
       (ancestor : ParentPath index node.parent depth) : ParentPath index slot (depth + 1)
 
 theorem ParentPath.transport {capacity : Usize} {index next : parse.Index capacity} {edited : Usize}
@@ -92,22 +113,29 @@ theorem ParentPath.transport {capacity : Usize} {index next : parse.Index capaci
     ParentPath next slot depth := by
   induction path with
   | completed => exact .completed
-  | opened occupied read _ ih =>
-    obtain ⟨changed, read, _, sameParent, _, _⟩ := frame.read _ _ occupied read
-    exact .opened (occupied.trans_le frame.length) read (sameParent ▸ ih)
+  | opened occupied read container _ ih =>
+    obtain ⟨changed, read, _, sameParent, _, _, opening⟩ := frame.read _ _ occupied read
+    exact .opened (occupied.trans_le frame.length) read (opening.kind ▸ container) (sameParent ▸ ih)
 
 theorem ParentPath.occupied {capacity : Usize} {index : parse.Index capacity} {slot : Usize}
     (path : ParentPath index slot depth) (openContainer : slot ≠ NO_NODE) : slot.val < index.len.val := by
   cases path with
   | completed => exact (openContainer rfl).elim
-  | opened occupied _ _ => exact occupied
+  | opened occupied _ _ _ => exact occupied
+
+theorem ParentPath.is_container {capacity : Usize} {index : parse.Index capacity} {slot : Usize} {node : Node}
+    (path : ParentPath index slot depth) (openContainer : slot ≠ NO_NODE)
+    (read : readNode index slot = ok node) : node.kind = .Object ∨ node.kind = .Array := by
+  cases path with
+  | completed => exact (openContainer rfl).elim
+  | opened _ found container _ => exact ok_injective (found.symm.trans read) ▸ container
 
 theorem ParentPath.exit {capacity : Usize} {index : parse.Index capacity} {slot : Usize} {node : Node}
     (path : ParentPath index slot depth) (openContainer : slot ≠ NO_NODE)
     (read : readNode index slot = ok node) : 0 < depth ∧ ParentPath index node.parent (depth - 1) := by
   cases path with
   | completed => exact (openContainer rfl).elim
-  | opened _ found ancestor =>
+  | opened _ found _ ancestor =>
     have same := ok_injective (found.symm.trans read)
     subst node
     exact ⟨by omega, by simpa using ancestor⟩
@@ -167,7 +195,7 @@ theorem IndexMembers.after_frame {capacity : Usize} {input : Slice U8} {index ne
   · have earlier : slot.val < index.len.val := by omega
     have different : slot ≠ edited := fun same => changed (.inl same)
     obtain ⟨prior, found⟩ := node_room (index := index) (earlier.trans_le before.1)
-    obtain ⟨updated, updatedRead, _, sameParent, sameNext, metadata⟩ := frame.read slot prior earlier found
+    obtain ⟨updated, updatedRead, _, sameParent, sameNext, metadata, _⟩ := frame.read slot prior earlier found
     have same := ok_injective (updatedRead.symm.trans read)
     subst updated
     have facts := metadata different
@@ -204,7 +232,7 @@ theorem IndexMembers.after_push {capacity : Usize} {input : Slice U8} {index nex
     IndexMembers input next membersMax := by
   obtain ⟨slotEq, more, bound, newRead, previousReads⟩ := push_reads pushed
   have frame : MemberFrame index next NO_NODE := ⟨by omega, fun old original occupied read =>
-    ⟨original, previousReads old original occupied read, rfl, rfl, fun _ => rfl, fun _ => .refl _⟩⟩
+    ⟨original, previousReads old original occupied read, rfl, rfl, fun _ => rfl, fun _ => .refl _, .refl _⟩⟩
   apply before.after_frame frame bound
   intro current found occupied read changed
   have currentEq : current = slot := by
@@ -231,7 +259,7 @@ theorem IndexMembers.after_link {capacity : Usize} {input : Slice U8} {index nex
     (length : next.len = index.len)
     (ownerRead : readNode index owner = ok container) (parentRead : readNode next owner = ok updated)
     (sameName : updated.name = container.name) (sameParent : updated.parent = container.parent)
-    (sameTail : updated.next = container.next)
+    (sameTail : updated.next = container.next) (opening : SameOpening container updated)
     (containerMembers : ContainerMembers input next membersMax owner updated)
     (childRead : readNode index added = ok member) (childParent : member.parent = owner)
     (inserted : ∃ successor, readNode next added = ok {member with next := successor})
@@ -253,23 +281,23 @@ theorem IndexMembers.after_link {capacity : Usize} {input : Slice U8} {index nex
     · subst slot
       have same := ok_injective (read.symm.trans ownerRead)
       subst node
-      exact ⟨updated, parentRead, sameName, sameParent, fun _ => sameTail, fun bad => (bad rfl).elim⟩
+      exact ⟨updated, parentRead, sameName, sameParent, fun _ => sameTail, fun bad => (bad rfl).elim, opening⟩
     by_cases atAdded : slot = added
     · subst slot
       have same := ok_injective (read.symm.trans childRead)
       subst node
       obtain ⟨successor, child⟩ := inserted
       exact ⟨_, child, rfl, rfl, fun different => (childOwner childParent different).elim,
-        fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+        fun _ => ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, fun _ _ => rfl, fun _ _ => rfl⟩⟩
     have stays := others slot node atOwner atAdded read
     by_cases atPrevious : previous ≠ NO_NODE ∧ slot = previous
     · rw [ite_eq_left atPrevious] at stays
       have same := ok_injective (read.symm.trans (atPrevious.2 ▸ (predInfo atPrevious.1).1))
       subst node
       exact ⟨_, stays, rfl, rfl, fun different => (childOwner (predInfo atPrevious.1).2 different).elim,
-        fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+        fun _ => ⟨rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, fun _ _ => rfl, fun _ _ => rfl⟩⟩
     · rw [ite_eq_right atPrevious] at stays
-      exact ⟨node, stays, rfl, rfl, fun _ => rfl, fun _ => .refl _⟩
+      exact ⟨node, stays, rfl, rfl, fun _ => rfl, fun _ => .refl _, .refl _⟩
   refine ⟨before.after_frame frame (length.symm ▸ before.1) ?_, frame⟩
   intro slot node occupied read changed
   rcases changed with same | outside
