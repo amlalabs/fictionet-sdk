@@ -137,9 +137,10 @@ def send.Ip.transmit_fragments
       match o with
       | none => ok (send.Fragmented.Unplanned, self)
       | some hop =>
-        let lead ← match icmp with
-                     | none => ok 0#u64
-                     | some _ => ok 8#u64
+        let b := core.option.Option.is_some icmp
+        let lead ← if b
+                     then ok 8#u64
+                     else ok 0#u64
         let i ←
           types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst body
         let length ← lead + i
@@ -207,11 +208,11 @@ def send.Ip.transmit_fragments
                   send.Ip.oldest_sent_charges bufferBufferInst self
                     dropped1.old
                 let released ← i9 + freed
-                let b := core.option.Option.is_some hop.added
-                let b1 ←
+                let b1 := core.option.Option.is_some hop.added
+                let b2 ←
                   send.Ip.room_for bufferBufferInst self charge1 released
-                    plan.count true b
-                if b1
+                    plan.count true b1
+                if b2
                 then
                   let self1 ←
                     send.Ip.add_route bufferBufferInst self hop.added
