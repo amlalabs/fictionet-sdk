@@ -58,7 +58,7 @@ theorem certSupported : Supported retryCodec crypto certConfig := by
     a20, a21, a22, ⟨groups, _, alpn⟩, _⟩ := retrySupported
   refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19,
     a20, a21, a22, ⟨groups, fun cred hc s hs => ?_, alpn⟩,
-    credentialsOk_crypto _ fun cred hc s hs => ?_⟩
+    credentialsOk_crypto _ (fun cred hc s hs => ?_), freshOk_crypto⟩
   all_goals
     simp only [certConfig, List.mem_singleton] at hc
     subst hc
@@ -109,7 +109,7 @@ theorem certSharedIs : certShared = { serverStart with
     phase := .answerHello, firstHello := some clientHello, hello := some clientHello,
     randomCounter := 3, transcript := encode (.clientHello clientHello),
     localShares := [(29, List.replicate 64 0)] } := by
-  simp [certShared, certHeardIs, serverStart, crypto]
+  simp [certShared, certHeardIs, serverStart, crypto, privateKeyLimit]
 
 def certAnswered : State :=
   commitMessage retryCodec crypto certConfig certShared .server (.serverHello serverReply)
@@ -187,7 +187,7 @@ theorem certReceiveStep :
     serverStart _ helloRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [helloRecord] using deliver)
   exact Step.receive serverStart _ (recordBytes helloRecord) helloRecord _
-    (by rfl) (by rfl) (by simp [ReadsRecords, certConfig, serverConfig]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp [ReadsRecords, certConfig, serverConfig, serverStart]) (by decide +kernel) record
 
 theorem certShareStep :
     Step retryCodec crypto certConfig certHeard (certInputs 1) certShared (certEffects 1) := by

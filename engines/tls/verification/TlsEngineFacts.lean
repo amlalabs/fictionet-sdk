@@ -151,6 +151,41 @@ theorem Emit.failed {d d' : State} {effects emitted : List Effect}
     (emit : Emit d effects d' emitted) : d'.failed = d.failed := by
   cases emit <;> rfl
 
+/-! ## The queue after an input -/
+
+@[simp] theorem queueAfter_nil (c d : State) (effects : List Effect) :
+    queueAfter c d [] effects = effects := by
+  unfold queueAfter
+  split <;> simp
+
+theorem queueAfter_of_not_fresh {c d : State} (pending effects : List Effect)
+    (h : (d.failed && !c.failed) = false) : queueAfter c d pending effects = pending ++ effects := by
+  simp [queueAfter, h]
+
+/-- The queue after an input holds only what was pending or what the step
+emitted. -/
+theorem mem_queueAfter {c d : State} {pending effects : List Effect} {x : Effect}
+    (member : x ∈ queueAfter c d pending effects) : x ∈ pending ∨ x ∈ effects := by
+  unfold queueAfter at member
+  split at member
+  · rcases List.mem_append.mp member with h | h
+    · split at h
+      · exact Or.inl (List.mem_of_mem_filter h)
+      · cases h
+    · exact Or.inr h
+  · exact List.mem_append.mp member
+
+theorem queueAfter_length_le (c d : State) (pending effects : List Effect) :
+    (queueAfter c d pending effects).length ≤ pending.length + effects.length := by
+  unfold queueAfter
+  split
+  · split
+    · simp only [List.length_append]
+      have := List.length_filter_le Effect.isWire pending
+      omega
+    · simp
+  · simp
+
 /-! ## A fatal alert always ends in the erased state -/
 
 theorem Abort.erased {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a : UInt8}
@@ -163,7 +198,8 @@ theorem Abort.length_le {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {a
 
 /-- RFC 8446 sections 5.2, 5.3 and 6.2: a fatal alert can always be issued.
 With an open write side the alert record is sent under the current key, or
-the sequence space of that key is spent; with a closed one there is nothing
+the sequence space of that key is spent, or a record sealed before it is
+still held and no alert is sent (decision 5); with a closed one there is nothing
 to send. -/
 theorem Abort.exists (w : Codec) (k : Crypto) (cfg : Config)
     (_framing : CodecFraming w) (aead : AeadServicesOk k) (c : State) (a : UInt8) :
@@ -171,9 +207,11 @@ theorem Abort.exists (w : Codec) (k : Crypto) (cfg : Config)
   by_cases closed : c.writeClosed = true
   · exact ⟨_, Abort.closed c a closed⟩
   have open_ : c.writeClosed = false := by simpa using closed
+  cases heldWire : c.outgoing.any Effect.isWire
+  case true => exact ⟨_, Abort.held c a open_ heldWire⟩
   have two : (Tls.alertG.enc ⟨2, a⟩).length = 2 := rfl
   by_cases plain : (recordTraffic cfg c 21).epoch = .plaintext
-  · refine ⟨_, Abort.alert c { c with outgoing := [] } a _ open_
+  · refine ⟨_, Abort.alert c { c with outgoing := [] } a _ open_ heldWire
       (SendRecord.plain _ 21 _ 0x0303
         plain (by decide) (by omega) (by simp)
         (by simp [SendContentOk, two]))⟩
@@ -195,10 +233,10 @@ theorem Abort.exists (w : Codec) (k : Crypto) (cfg : Config)
           trafficSuite c (recordTraffic cfg c 21) := rfl
       have innerLength : (inner 21 (Tls.alertG.enc ⟨2, a⟩) 0).length = 3 := by
         simp [inner, two]
-      refine ⟨_, Abort.alert c _ a _ open_
+      refine ⟨_, Abort.alert c _ a _ open_ heldWire
         (SendRecord.encrypted { c with outgoing := [] } 21 (Tls.alertG.enc ⟨2, a⟩) 0 info _
           (by rw [same, suite]; exact known) (by rw [same]; exact plain) (by decide)
-          (by rw [same]; omega) (by rw [same]; omega) (by intro h; cases h)
+          (by rw [same]; omega) (by rw [same, recordReserve_alert]; omega)
           (by rw [innerLength]; omega) ?_ rfl ?_
           (by simp [SendContentOk, two]))⟩
       · intro _ empty

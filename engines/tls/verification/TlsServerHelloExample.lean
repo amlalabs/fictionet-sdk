@@ -71,7 +71,7 @@ theorem sharedIs : serverShared = { serverStart with
     phase := .answerHello, firstHello := some clientHello, hello := some clientHello,
     randomCounter := 3, transcript := encode (.clientHello clientHello),
     localShares := [(29, List.replicate 64 0)] } := by
-  simp [serverShared, heardIs, serverStart, crypto]
+  simp [serverShared, heardIs, serverStart, crypto, privateKeyLimit]
 
 /-- The server after sending its ServerHello. -/
 def serverAnswered : State :=
