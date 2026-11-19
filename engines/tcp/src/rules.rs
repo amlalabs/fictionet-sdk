@@ -90,11 +90,30 @@ fn has(flags: u8, bit: u8) -> bool {
     flags & bit != 0
 }
 
-/// RFC 9293 section 3.4 (`TcpSpec.segmentLength`).
+/// The text length past which `text_length` stops counting exactly.
+pub const LONG: u64 = 1 << 33;
+
+/// The length of a segment's text, for position arithmetic. A text of
+/// `LONG` octets or more counts as `LONG` plus its length modulo 2^32: a
+/// lifted position is within 2^31 of RCV.NXT and the honored window is
+/// below 2^32, so every window test answers for it as for its true
+/// length, SEG.SEQ + SEG.LEN keeps its wire value, and no sum with a
+/// position overflows.
+pub fn text_length<B: AsRef<[u8]>>(p: &Segment<B>) -> u64 {
+    let n = p.payload.len() as u64;
+    if n < LONG {
+        n
+    } else {
+        LONG + (n & 0xffff_ffff)
+    }
+}
+
+/// RFC 9293 section 3.4 (`TcpSpec.segmentLength`), with the text counted
+/// by `text_length`.
 pub fn segment_length<B: AsRef<[u8]>>(p: &Segment<B>) -> u64 {
     let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
     let fin = if has(p.flags, flags::FIN) { 1 } else { 0 };
-    p.payload.len() as u64 + syn + fin
+    text_length(p) + syn + fin
 }
 
 /// RFC 9293 section 3.1 (`TcpSpec.message`): a semantic segment.
@@ -620,7 +639,7 @@ impl<
         let t = &self.tcb;
         let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
         let first = self.rcv_lift(p.seq) + syn;
-        let length = p.payload.len() as u64;
+        let length = text_length(p);
         let mut high = min64(first + length, t.rcv_next + t.honored_window());
         if let Some(fin) = t.held_fin {
             high = min64(high, fin);
@@ -640,24 +659,24 @@ impl<
         }
         let count = min64(high - low, budget);
         let first_len = p.payload.first.len() as u64;
+        let skip = low - first;
         let mut done = 0u64;
-        if low < first + first_len {
-            let n = min64(count, first + first_len - low);
+        if skip < first_len {
+            let n = min64(count, first_len - skip);
             self.window
-                .append(p.payload.first.bytes(), (low - first) as usize, n);
+                .append(p.payload.first.bytes(), skip as usize, n);
             done = n;
         }
         if done < count {
-            let from = (low + done - first - first_len) as usize;
+            let from = (skip + done - first_len) as usize;
             self.window
                 .append(p.payload.second.bytes(), from, count - done);
         }
         count
     }
 
-    /// `TcpSpec.retainText`.
-    fn retain_text(&mut self, p: &Segment<B>) {
-        let (first, low, high, budget) = self.text_bounds(p);
+    /// `TcpSpec.retainText`, over the bounds `text_bounds` gave.
+    fn retain_text(&mut self, p: &Segment<B>, first: u64, low: u64, high: u64, budget: u64) {
         if low >= high {
             return;
         }
@@ -665,22 +684,17 @@ impl<
         if budget == 0 {
             return;
         }
-        let first_len = p.payload.first.len() as u64;
-        if low < first + first_len {
-            let stop = min64(high, first + first_len);
+        // The end of the first slice, or `high` if the first slice reaches it.
+        let end = first + min64(p.payload.first.len() as u64, high - first);
+        if low < end {
             self.window
-                .retain(p.payload.first.bytes(), first, low, stop, budget);
+                .retain(p.payload.first.bytes(), first, low, end, budget);
         }
         let used = sub0(capacity, self.window.held());
-        if (high > first + first_len) & (used > 0) {
-            let from = max64(low, first + first_len);
-            self.window.retain(
-                p.payload.second.bytes(),
-                first + first_len,
-                from,
-                high,
-                used,
-            );
+        if (high > end) & (used > 0) {
+            let from = max64(low, end);
+            self.window
+                .retain(p.payload.second.bytes(), end, from, high, used);
         }
     }
 
@@ -692,17 +706,16 @@ impl<
         if self.tcb.honored_window() == 0 {
             return AckNeed::Immediate;
         }
-        let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
-        let start = self.rcv_lift(p.seq) + syn;
         let old_next = self.tcb.rcv_next;
         let had_held = self.window.held() > 0;
+        // `first` is the position of the first octet (the spec's `start`).
         let (first, low, high, budget) = self.text_bounds(p);
         let drained = if !had_held & (low == old_next) {
             // Nothing held: what is kept from the next position on is
             // contiguous and below any held FIN, so `drain` takes all of it.
             self.append_text(p, first, low, high, budget)
         } else {
-            self.retain_text(p);
+            self.retain_text(p, first, low, high, budget);
             let held = self.window.held();
             let fin_at = match self.tcb.held_fin {
                 Some(f) => f,
@@ -718,9 +731,9 @@ impl<
         if t.local_mss <= p.payload.len() as u64 {
             t.unacked_segments += 1;
         }
-        t.sack_trigger = if drained == 0 { Some(start) } else { None };
+        t.sack_trigger = if drained == 0 { Some(first) } else { None };
         let rest = self.window.held() > 0;
-        if (start != old_next) | had_held | rest {
+        if (first != old_next) | had_held | rest {
             return AckNeed::Immediate;
         }
         let t = &self.tcb;
@@ -754,7 +767,7 @@ impl<
         let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
         let fin = has(p.flags, flags::FIN);
         let t = &self.tcb;
-        let position = self.rcv_lift(p.seq) + syn + p.payload.len() as u64;
+        let position = self.rcv_lift(p.seq) + syn + text_length(p);
         let honored = t.honored_window();
         let open = readable(t.state) & !t.peer_fin;
         let fresh = fin & open & in_window(t.rcv_next, honored, position);
@@ -826,7 +839,7 @@ impl<
         let held_fin = self.tcb.held_fin;
         let next = self.tcb.rcv_next;
         let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
-        let fin_at = self.rcv_lift(p.seq) + syn + p.payload.len() as u64;
+        let fin_at = self.rcv_lift(p.seq) + syn + text_length(p);
         self.receive_urgent(p);
         let primed =
             has(p.flags, flags::FIN) & readable(self.tcb.state) & in_window(next, honored, fin_at);
