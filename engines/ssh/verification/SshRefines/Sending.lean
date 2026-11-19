@@ -20,7 +20,7 @@ variable {B N M A W : Type}
 
 theorem fits_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
-    (s : engine.Ssh B W A N M) (laws : Laws bi wi m c s.world) (x : types.Msg B N) :
+    (s : engine.Ssh B W A N M) (laws : Laws bi wi ai m c s.world) (x : types.Msg B N) :
     step.Ssh.fits bi wi ai s x = ok (c.codec.sendFits (view m c s).sendMaterial (msg m x)) := by
   obtain ⟨n, hn, hnv⟩ := laws.encodedSize x
   obtain ⟨l, hl, hlv, hlt⟩ := laws.payloadLimit s.send_material
@@ -35,7 +35,7 @@ theorem fits_spec (bi : world.Bytes B) (wi : world.World W B N M)
 
 theorem sendable_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
-    (s : engine.Ssh B W A N M) (laws : Laws bi wi m c s.world) (x : types.Msg B N) :
+    (s : engine.Ssh B W A N M) (laws : Laws bi wi ai m c s.world) (x : types.Msg B N) :
     step.Ssh.sendable bi wi ai s x = ok (c.codec.messageSendValid (msg m x) &&
       c.codec.sendFits (view m c s).sendMaterial (msg m x)) := by
   simp only [step.Ssh.sendable, laws.sendValid, bind_ok]

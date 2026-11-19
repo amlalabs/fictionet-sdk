@@ -31,7 +31,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4253 7, 7.1 | Process the correct optimistic guess; silently discard exactly the next packet for a wrong guess | `wrongGuess`, `receiveKexinit`, `receive` |
 | 4253 7, 7.1 | Run the correct exchange after a discarded guess | `receiveDh`, `EngineStep.flushTransport`, `ConformingRun` |
 | 4253 7.1 | Nonempty algorithm lists contain valid names in preference order; first is the guess | `offerValid`, `Codec.messageSendValid`, `Ssh.KexInit.SendValid`, `negotiate` |
-| 4253 7.1 | Generate a random cookie | `Crypto.cookie`, `Config.connection`, `draw_indices_distinct`, `Config.Valid`, `freshOffer` |
+| 4253 7.1 | Generate a random cookie | `Crypto.cookie`, `Config.connection`, `Config.Valid`, `freshOffer`; `SshDraws`: `freshOffer_cookie`, `step_randomIndex`, `run_draws_increase`, `draws_distinct` |
 | 4253 7.1 | Choose the first suitable common client key exchange and host key; disconnect on failure | `negotiate`, `receiveKexinit`, `offerValid` |
 | 4253 7.1 | Choose first common client cipher, MAC and compression separately for both directions; disconnect on failure | `firstCommon`, `negotiate`, `receiveKexinit` |
 | 4253 7.1 | first_kex_packet_follows states whether a guessed packet follows | `freshOffer`, `wrongGuess`, `receiveKexinit` |
@@ -71,7 +71,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4254 5.1 | Resource shortage fails with reason four | `channelRoom`, `Config.channelLimit`, `receiveOpen` |
 | 4254 5.2, 6.6 | Received data waits for the application at a held-segment bound | `bufferFull`, `Config.bufferLimit`, `EngineStep.process` |
 | 4254 5.2 | Support windows through 2^32-1, never increase above it | `windowLimit`, `receiveChannel`, `EngineStep.grantWindow`, `ByteStream.Credit.grant` |
-| 4254 5.2 | Advertised maximum fits receive transport; generated data fits send transport | `Config.Valid`, `Codec.channelAdvertisementFits`, `EngineStep.sendData`, `EngineStep.splitData` |
+| 4254 5.2 | Advertised maximum fits receive transport; generated data fits send transport | `Config.Valid`, `Codec.channelAdvertisementFits`, `EngineStep.sendData`, `EngineStep.splitData`, `Config.DataBounds`, `splitCut` |
 | 4254 5.3 | Return CLOSE on receiving CLOSE unless already sent | `receiveClose`, `closeChannel`, `flushService`, `ConformingRun` |
 | 4254 6.2 | Ignore zero terminal dimensions | `Ssh.terminalDimension`, `applyRequest`, `Notice.terminal` |
 | 4254 6.3.1 | X11 cookie is hexadecimal | `Codec.messageSendValid`, `Ssh.ChanReq.SendValid` |
@@ -103,7 +103,8 @@ stream. Inputs are the peer identification, authenticated and decoded protocol m
 transport errors, application commands, and ticks measured in elapsed milliseconds.
 Outputs are FIFO queues of identification/messages for the transport adapter and
 notifications for the application. `Transition` is the complete engine relation;
-`ConformingRun` also requires internal work to progress. A disabled application command
+`ConformingRun` also requires internal work, the application's answers and its reads of
+buffered data to progress (`SshReadRelease.full_wait_ends`). A disabled application command
 returns `refused`, not a peer protocol error. Queue insertion commits a send; the
 adapter drains in order.
 
@@ -239,11 +240,15 @@ def negotiate (c s : KexInit) : Option Negotiated := do
   let cs ← firstCommon c.compS2C s.compS2C
   return ⟨kex, host, ec, es, mc, ms, cc, cs⟩
 
-/-- RFC 4253 section 7.1: discard exactly the packet after a wrong guess. -/
+/-- RFC 4253 sections 7 and 7.1: discard exactly the packet after a wrong guess. "The
+guess is considered wrong if: the kex algorithm and/or the host key algorithm is guessed
+wrong (server and client have different preferred algorithm), or if any of the other
+algorithms cannot be agreed upon." The client `c` guesses its first algorithms; the
+server `s` prefers its own first ones. -/
 def wrongGuess (c s : KexInit) : Bool :=
   c.firstKexFollows && match negotiate c s with
     | none => true
-    | some n => c.kexAlgs.head? != some n.kex || c.hostKeyAlgs.head? != some n.hostKey
+    | some _ => c.kexAlgs.head? != s.kexAlgs.head? || c.hostKeyAlgs.head? != s.hostKeyAlgs.head?
 
 /-- RFC 4253 sections 8.1-8.2: the actual fixed groups, not caller-chosen primes. Group one
 is Oakley group two despite its SSH name. -/
@@ -308,8 +313,16 @@ structure Codec where
   sendPayloadLimit : Option Material → Nat
   receiveDataLimit : Nat
   boundPortData : UInt32 → Bytes
+  /-- RFC 4254 section 7.1: the response data is the uint32 port that was bound. -/
+  boundPortData_length : ∀ p, (boundPortData p).length = 4
   parseBoundPort : Bytes → Option UInt32
   terminalModes : Bytes → List (UInt8 × UInt32)
+  /-- RFC 4254 section 8: each encoded mode is an opcode byte and a uint32
+  argument, so the modes read from a string are no more than its octets. -/
+  terminalModes_length : ∀ b, (terminalModes b).length ≤ b.length
+  /-- RFC 4253 section 11.3 and RFC 4251 section 9.2: the text of an
+  always-display DEBUG message as shown, control characters removed or
+  replaced with safe sequences (so the result may be longer than the text). -/
   filterDisplay : Bytes → Bytes
 
 /-- RFC 4253 section 6.1, RFC 4254 section 5.2: use canonical encoded
@@ -369,7 +382,7 @@ structure Config where
   /-- RFC 4253 sections 7.1 and 8: this connection's index among the server's
   connections. Every random draw is indexed by the connection and by the
   connection's own draw counter (`State.randomIndex`), so two connections never
-  use the same index (`draw_indices_distinct`). -/
+  use the same index (`SshDraws.draws_distinct`). -/
   connection : Nat
   codec : Codec
   hostKey : Nat → Bytes → Bytes
@@ -472,12 +485,39 @@ def Config.TableBounds (c : Config) : Prop :=
   c.outputLimit ≤ 1048576 ∧ c.readyLimit ≤ 1048576 ∧ c.globalLimit ≤ 1048576 ∧
   c.requestLimit ≤ 1048576 ∧ c.channelLimit ≤ 1048576 ∧ c.bufferLimit ≤ 1048576
 
+/-- RFC 4254 section 5.2: a data message, ordinary (`none`) or extended with its code. -/
+def dataMsg (peer : UInt32) (kind : Option UInt32) (bytes : Bytes) : Message :=
+  match kind with
+  | none => .channelData peer bytes
+  | some code => .channelExtendedData peer code bytes
+
+/-- RFC 4254 section 5.2: CHANNEL_DATA is a byte, the recipient and the data string
+(9 octets besides the data); CHANNEL_EXTENDED_DATA adds the code (13). So a data
+message encodes in at most its data length plus 13 octets. The data is any string, so
+whether a data message may be sent does not depend on where its data is cut: both
+nonempty pieces of sendable data cut strictly inside it are sendable (owner decision 7:
+the cut of `splitData`). -/
+def Config.DataBounds (c : Config) : Prop :=
+  (∀ peer kind bytes, c.codec.encodedSize (dataMsg peer kind bytes) ≤ bytes.length + 13) ∧
+  (∀ peer kind bytes, c.codec.messageSendValid (dataMsg peer kind bytes) = true → ∀ n,
+    0 < n → n < bytes.length →
+    c.codec.messageSendValid (dataMsg peer kind (bytes.take n)) = true ∧
+    c.codec.messageSendValid (dataMsg peer kind (bytes.drop n)) = true)
+
+/-- RFC 4254 section 5.2, RFC 4253 section 6.1 (owner decision 7): where data that no
+longer fits the payload limit is cut, the largest data field the limit carries for any
+data message by `Config.DataBounds`. -/
+def splitCut (c : Config) (material : Option Material) : Nat :=
+  c.codec.sendPayloadLimit material - 13
+
 /-- RFC 4253 sections 4.2, 6-9, RFC 4252 sections 4-9, RFC 4254 section 5.2: every epoch has
 a valid allowed offer; algorithms and host keys may change at rekey, while receive
 advertisements remain valid for live channels. The normalization functions implement RFC
 4252 section 8's conversion to the local password encoding and RFC 4013 normalization at
 the storage boundary. RFC 4254 sections 5.1, 5.2 and 6.6: room for at least one channel and
-one received segment, so a local open and a data packet can each be taken. -/
+one received segment, so a local open and a data packet can each be taken. RFC 4254 section
+5.2: data encodes in at most its length plus 13 octets (`Config.DataBounds`), so the
+`splitCut` prefix of data fits every payload limit. -/
 def Config.Valid (c : Config) : Prop :=
   c.algorithms.Valid ∧ c.codec.identificationValid c.identification = true ∧
   c.identification.proto = «name» "2.0" ∧ (∀ epoch, offerValid c epoch) ∧
@@ -497,7 +537,46 @@ def Config.Valid (c : Config) : Prop :=
       (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
   0 < c.inboxLimit ∧ 0 < c.noticeLimit ∧ 0 < c.transportLimit ∧ 0 < c.outputLimit ∧
   c.requestLimit + 1 ≤ c.readyLimit ∧
-  0 < c.channelLimit ∧ 0 < c.bufferLimit ∧ c.TableBounds
+  0 < c.channelLimit ∧ 0 < c.bufferLimit ∧ c.TableBounds ∧ c.DataBounds
+
+/-- Owner decision 7: under a valid configuration the `splitCut` prefix of any data fits
+every payload limit, so a cut always sends something (at least 32755 octets). -/
+theorem Config.Valid.split_fits {c : Config} (valid : c.Valid) (material : Option Material)
+    (peer : UInt32) (kind : Option UInt32) (bytes : Bytes) :
+    c.codec.sendFits material (dataMsg peer kind (bytes.take (splitCut c material))) = true ∧
+      32755 ≤ splitCut c material := by
+  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  have l := limit material
+  have e := size.1 peer kind (bytes.take (splitCut c material))
+  have t : (bytes.take (splitCut c material)).length ≤ splitCut c material := by simp
+  unfold Codec.sendFits splitCut at *
+  constructor
+  · simp only [decide_eq_true_eq]; omega
+  · omega
+
+/-- Owner decision 7: data that does not fit whole is longer than the cut, so the
+`splitCut` prefix is a strict prefix. -/
+theorem Config.Valid.cut_lt {c : Config} (valid : c.Valid) (material : Option Material)
+    (peer : UInt32) (kind : Option UInt32) (bytes : Bytes)
+    (nofit : c.codec.sendFits material (dataMsg peer kind bytes) = false) :
+    splitCut c material < bytes.length := by
+  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  have l := limit material
+  have e := size.1 peer kind bytes
+  unfold Codec.sendFits at nofit
+  unfold splitCut
+  simp only [decide_eq_false_iff_not, Nat.not_le] at nofit
+  omega
+
+/-- Owner decision 7: both pieces of sendable data cut strictly inside it are sendable. -/
+theorem Config.Valid.cut_valid {c : Config} (valid : c.Valid) {peer : UInt32}
+    {kind : Option UInt32} {bytes : Bytes}
+    (ok : c.codec.messageSendValid (dataMsg peer kind bytes) = true) (n : Nat)
+    (pos : 0 < n) (inside : n < bytes.length) :
+    c.codec.messageSendValid (dataMsg peer kind (bytes.take n)) = true ∧
+      c.codec.messageSendValid (dataMsg peer kind (bytes.drop n)) = true := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  exact size.2 peer kind bytes ok n pos inside
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
@@ -764,7 +843,8 @@ def exchangeFields (c : Config) (s : State) (x : Exchange) (host : Bytes)
     (e f k : Int) : List Field :=
   [.string (s.peerIdentification.map c.codec.identificationBody |>.getD []), .string (c.codec.identificationBody c.identification), .string x.peerPayload, .string (c.codec.kexPayload x.own), .string host, .mpint e, .mpint f, .mpint k]
 
-/-- RFC 4253 section 8: reject out-of-range e before any exponentiation; compute f and K
+/-- RFC 4253 section 8, RFC 8268 section 4: reject e outside 1 < e < p-1 before any
+exponentiation (and fail if f is outside 1 < f < p-1); compute f and K
 with the crypto service (`Crypto.modPow`), sign H, keep the first H as
 session identifier, derive all six keys, and queue NEWKEYS. The exchange hash and
 private exponent are not delivered to applications. -/
@@ -779,13 +859,14 @@ def receiveDh (c : Config) (s : State) (e : Int) : State :=
       else if s.peerIdentification.isNone then disconnect s 2
       else
         let p := groupPrime n.kex
+        -- RFC 8268 section 4 (updating RFC 4253 section 8): 1 < e < p-1 and 1 < f < p-1.
         -- The peer's e is checked before any exponentiation.
-        if e < 1 || (p : Int) ≤ e then disconnect s 3
+        if e ≤ 1 || (p : Int) - 1 ≤ e then disconnect s 3
         else
           let q := (p - 1) / 2
           let y := c.crypto.exponent c.connection s.randomIndex q
           let f := c.crypto.modPow 2 y p
-          if f < 1 || p ≤ f then disconnect s 3
+          if f ≤ 1 || p - 1 ≤ f then disconnect s 3
           else
             let k := c.crypto.modPow e.toNat y p
             let host := c.hostKey s.sendEpoch n.hostKey
@@ -793,14 +874,6 @@ def receiveDh (c : Config) (s : State) (e : Int) : State :=
             let sid := s.sessionId.getD h
             { s with sessionId := some sid, randomIndex := s.randomIndex + 1, exchange := some { x with material := some (deriveMaterial c.crypto n k h sid) }, transportReady := s.transportReady ++
                 [.kexdhReply host f (c.crypto.sign n.hostKey host h), .newkeys] }
-
-/-- RFC 4253 sections 7.1 and 8: every draw (`freshOffer`'s cookie, `receiveDh`'s
-exponent, an X11 fake cookie) is indexed by `(c.connection, s.randomIndex)`, so the
-draws of two connections never share an index. Freshness comes from distinct
-indices, not from distinct values. -/
-theorem draw_indices_distinct {c₁ c₂ : Config} (h : c₁.connection ≠ c₂.connection)
-    (i j : Nat) : (c₁.connection, i) ≠ (c₂.connection, j) :=
-  fun eq => h (Prod.mk.inj eq).1
 
 /-- RFC 4253 sections 7.3, 9: end bookkeeping only after both independent switches.
 Authentication and higher protocol state survive unchanged. -/
@@ -1912,23 +1985,25 @@ error. This cannot be used for valid within-window data. -/
       (excess : ch.receiveWindow < bytes.length) :
       EngineStep c s .process (disconnect { s with inbox := tail } 2)
 
-  /-- RFC 4254 section 5.2: re-segment data reserved before a rekey if the   new framing
-cannot carry that whole data packet. Window reservations and   byte order are preserved;
-this is not a second reservation. -/
-  | splitData (s peer) (bytes : Bytes) (n : Nat) (tail : List Message) (kind : Option UInt32)
-      (live : s.closed = false) (serviceRoom : readyRoom c s) (positive : 0 < n ∧ n < bytes.length)
-      (head : s.ready = (match kind with
-        | none => .channelData peer bytes | some code => .channelExtendedData peer code bytes) :: tail)
-      (fits : c.codec.sendFits s.sendMaterial (match kind with
-        | none => .channelData peer (bytes.take n)
-        | some code => .channelExtendedData peer code (bytes.take n)) = true) :
-      EngineStep c s .flushService { s with ready :=
-        (match kind with
-         | none => .channelData peer (bytes.take n)
-         | some code => .channelExtendedData peer code (bytes.take n)) ::
-        (match kind with
-         | none => .channelData peer (bytes.drop n)
-         | some code => .channelExtendedData peer code (bytes.drop n)) :: tail }
+  /-- RFC 4254 section 5.2, RFC 4253 section 6.1 (owner decision 7): data reserved
+  before a rekey that the new framing cannot carry whole is sent in pieces. The step
+  sends the `splitCut` prefix, under the same conditions as `flushService`, and keeps
+  the rest at the head of `ready` in the same place, so it needs no spare entry. Window
+  reservations and byte order are preserved; this is not a second reservation. -/
+  | splitData (s peer) (bytes : Bytes) (tail : List Message) (kind : Option UInt32)
+      (live : s.closed = false) (room : outputRoom c s) (notices : noticeRoom c s)
+      (accounted : s.unaccounted = none)
+      (head : s.ready = dataMsg peer kind bytes :: tail) (allowed : maySendService s = true)
+      (whole : c.codec.messageSendValid (dataMsg peer kind bytes) = false ∨
+        c.codec.sendFits s.sendMaterial (dataMsg peer kind bytes) = false)
+      (cut : splitCut c s.sendMaterial < bytes.length)
+      (valid : c.codec.messageSendValid
+        (dataMsg peer kind (bytes.take (splitCut c s.sendMaterial))) = true)
+      (fits : c.codec.sendFits s.sendMaterial
+        (dataMsg peer kind (bytes.take (splitCut c s.sendMaterial))) = true) :
+      EngineStep c s .flushService
+        (emit { s with ready := dataMsg peer kind (bytes.drop (splitCut c s.sendMaterial)) :: tail }
+          (dataMsg peer kind (bytes.take (splitCut c s.sendMaterial))))
 
   /-- RFC 4253 sections 6.1, 11.1: an impossible non-data output is a local   transport
 failure, not permission to drop an owed reply and continue.   Locally supplied oversized
@@ -2002,9 +2077,12 @@ omitted, never earlier output. -/
       Transition c s i (observe s i)
         { t with output := s.output ++ [.close], sendSequence := s.sendSequence }
 
-/-- RFC 4253 sections 4.2, 7.1, 11.4, RFC 4254 sections 4, 5.1, 5.3-5.4: classes of
+/-- RFC 4253 sections 4.2, 7.1, 11.4, RFC 4254 sections 4, 5.1-5.4: classes of
 mandatory local work. Application acceptance versus refusal is a choice within a class,
-not a fairness demand to make both decisions. -/
+not a fairness demand to make both decisions. Reading a channel's buffered data is
+mandatory too: `process` waits on a channel whose buffer is full (`bufferFull`,
+RFC 4254 section 5.2), and only a read of that channel ends the wait. How much is
+read is the application's choice. -/
 inductive Work where
   | identify | initialExchange | process | transport | service | global
   | openReply (id : UInt32)
@@ -2012,6 +2090,7 @@ inductive Work where
   | eof (id : UInt32)
   | exitClose (id : UInt32)
   | retire (id : UInt32)
+  | read (id : UInt32)
   deriving DecidableEq
 
 /-- RFC 4253 sections 4.2, 7.1, 11.4, RFC 4254 sections 4-6: each work class is discharged
@@ -2028,6 +2107,7 @@ def workOf : Input → Option Work
   | .deliverEof id => some (.eof id)
   | .closeAfterExit id => some (.exitClose id)
   | .retire id => some (.retire id)
+  | .read id _ => some (.read id)
   | _ => none
 
 /-- RFC 4253 sections 4.2, 7.1, 9: only initial exchange is compulsory without a time/byte
@@ -2046,13 +2126,15 @@ def Run (c : Config) (states : Nat → State) (inputs : Nat → Input)
 
 /-- RFC 4253 sections 4.2, 7.1, 11.4, RFC 4254 sections 4-6: mandatory work eventually runs
 whenever it remains or becomes repeatedly possible. This rules out endless discretionary
-sends/rekeys starving required replies. Waiting for a peer to finish an exchange is not
+sends/rekeys starving required replies. The work must actually run: an input of the
+class that is refused (an application command with no enabled step, such as a read of
+zero octets) does not discharge it. Waiting for a peer to finish an exchange is not
 a local enabled action; clock advancement and draining outputs are environment duties. -/
 def ConformingRun (c : Config) (states : Nat → State) (inputs : Nat → Input)
     (observations : Nat → Observation) : Prop :=
   Run c states inputs observations ∧
   ∀ w start, (∀ after, ∃ n, start ≤ n ∧ after ≤ n ∧ workEnabled c (states n) w) →
-    ∃ n, start ≤ n ∧ workOf (inputs n) = some w
+    ∃ n, start ≤ n ∧ workOf (inputs n) = some w ∧ observations n ≠ .refused
 
 /-- RFC 4254 section 5.3: what a retirement step erases and what it keeps. The
 channel's number no longer names a channel and its pending requests are gone;

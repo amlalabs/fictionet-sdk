@@ -380,6 +380,7 @@ theorem step_global_bound (c : Config) (s t : State) (i : Input)
     t.globalIn.length ≤ c.globalLimit := by
   cases step
   case transportLost => exact within
+  case splitData => simpa only [emit] using within
   all_goals try exact process_global_bound c _ within
   all_goals try exact answerGlobal_global_bound c _ _ _ within
   all_goals try simpa only [receive_global, disconnect_global] using within

@@ -315,4 +315,13 @@ structure Related {OFFERS OUT : Usize} (c : DhcpEngineSpec.ClientConfig)
 
 end View
 
+/-- The spec state a translated client stands for is unique. -/
+theorem related_unique {B : Type} {OFFERS OUT : Usize} {c : DhcpEngineSpec.ClientConfig}
+    {msg : Received B → DhcpEngineSpec.Message} {s : Client B OFFERS OUT}
+    {a a' : DhcpEngineSpec.ClientState} (h : Related msg c s a) (h' : Related msg c s a') :
+    a = a' := by
+  obtain ⟨xs, hq, rfl⟩ := h.queue
+  obtain ⟨ys, hq', rfl⟩ := h'.queue
+  rw [QueueProofs.holds_unique s.outputs xs ys hq hq']
+
 end DhcpClient

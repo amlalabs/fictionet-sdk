@@ -247,7 +247,7 @@ theorem step_own {c : Config} {s t : State} {i : Input} (step : EngineStep c s i
   case answerRequest => exact own_svc (svc_answerRequest _ _ _ _)
   case openLocal => exact own_svc (svc_openLocal _ _ _ _)
   case channelRequest => exact own_svc (svc_localRequest _ _ _ _ _)
-  case sendData => exact own_svc (svc_sendData _ _ _ _)
+  case sendData => exact own_same rfl
   case closeChannel => exact own_svc (svc_closeChannel _ _)
   case closeAfterExit => exact own_svc (svc_closeChannel _ _)
   case read => exact own_svc (svc_readData _ _ _)

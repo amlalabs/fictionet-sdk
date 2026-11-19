@@ -14,6 +14,11 @@
 //!   fixed clock.
 //! - `send4_fragmented`: a 3000-octet send over an MTU of 1500, in three
 //!   fragments, every frame taken.
+//! - `tick`: the clock moves on an empty engine, on one holding 8
+//!   reassemblies and 256 history rows none of which is due, and on the
+//!   same engine with every row due (each reassembly reports).
+//! - `too_big4`: a Fragmentation Needed quoting a sent datagram, its
+//!   notices drained.
 //! - `reassemble4`: a 2800-octet datagram in `pieces` fragments (2 in
 //!   order, 8 last first) is reassembled, delivered, taken and released.
 //!
@@ -86,7 +91,7 @@ impl Buffer for Buf {
 
 const Q: usize = 64;
 
-type Engine = Ip<Buf, Q, 8, 16, 2048>;
+type Engine = Ip<Buf, Q, 8, 128, 2048>;
 
 const HOST4: [u8; 4] = [192, 0, 2, 1];
 const PEER4: [u8; 4] = [192, 0, 2, 7];
@@ -140,6 +145,7 @@ fn config(mtu4: u32) -> Config {
         discover6: false,
         pmtu_age: None,
         state_budget: u64::MAX / 2,
+        id_seed: [7; 32],
     }
 }
 
@@ -398,4 +404,115 @@ fn reassemble4(bencher: Bencher, pieces: usize) {
         octets += take_delivery(e);
     });
     assert_eq!(octets as u64, 2800 * calls, "every datagram reassembled");
+}
+
+/// The engine of the tick rows: fewer history rows, so a batch of filled
+/// engines made before timing stays small.
+type TickEngine = Ip<Buf, Q, 8, 128, 256>;
+
+/// The tick rows' host: discovery on, so sends keep sent rows.
+fn tick_config() -> Config {
+    let mut c = config(9000);
+    c.discover4 = true;
+    c
+}
+
+/// An engine at 0 on `c` holding every row a tick looks at: 8 reassemblies,
+/// each a first fragment of 8 data octets with an identification of its
+/// own, and its 256 history rows, each a non-atomic send of 8 octets (one
+/// recent and one sent row). Nothing is queued.
+fn filled(c: Config) -> Box<TickEngine> {
+    let mut e = Box::new(TickEngine::new(c, 0).expect("valid configuration"));
+    let payload = buf(data());
+    for _ in 0..256 {
+        assert!(e.step(Message::Send(request4(&payload, 8, false))));
+        black_box(e.take_transmitted().expect("a frame"));
+    }
+    for id in 0..8u16 {
+        let first = buf(ipv4(17, 100 + id, 0x2000, &[], &data()[..8]));
+        assert!(e.step(Message::Packet4(first, LinkCast::Unicast)));
+    }
+    e
+}
+
+/// One tick: `empty`, the clock moved by one on an engine holding nothing;
+/// `live`, the clock moved to 1000 on a filled engine, nothing due;
+/// `due`, the clock moved past every lifetime on a filled engine, so every
+/// row goes and each reassembly queues its Time Exceeded.
+#[divan::bench(args = ["empty", "live", "due"])]
+fn tick(bencher: Bencher, case: &str) {
+    match case {
+        "empty" => {
+            let mut e = engine(9000);
+            let mut now = 0u64;
+            Bench::new(bencher).case(case).run(|| {
+                now += 1;
+                assert!(black_box(&mut *e).step(Message::Tick(now)));
+            });
+        }
+        "live" => {
+            // Lifetimes of about 49 days, so every row stays live while the
+            // clock moves by one on each call.
+            let mut c = tick_config();
+            c.mdl_beyond_minute = u32::MAX - 60000;
+            c.timeout4 = u32::MAX;
+            let mut e = filled(c);
+            let before = e.storage();
+            let mut now = 0u64;
+            Bench::new(bencher).case(case).items(8 + 2 * 256).run(|| {
+                now += 1;
+                assert!(black_box(&mut *e).step(Message::Tick(now)));
+            });
+            assert_eq!(e.storage(), before, "nothing due");
+        }
+        _ => {
+            Bench::new(bencher).case(case).items(8 + 2 * 256).run_with(
+                || filled(tick_config()),
+                |mut e| {
+                    let before = e.storage();
+                    assert!(black_box(&mut *e).step(Message::Tick(240_000)));
+                    assert!(e.storage() < before, "the due rows went");
+                    e
+                },
+            );
+        }
+    }
+}
+
+/// A Fragmentation Needed (RFC 1191) from the peer quoting a datagram the
+/// host sent, with the next-hop MTU 1400: the first lowers the path's
+/// estimate, each later one finds the sent packet and the path row again.
+/// The upper queue is drained after each.
+#[divan::bench]
+fn too_big4(bencher: Bencher) {
+    let mut c = config(9000);
+    c.discover4 = true;
+    let mut e = Box::new(Engine::new(c, 0).expect("valid configuration"));
+    let payload = buf(data());
+    // With discovery on, a datagram over 576 octets needs the receiver's
+    // limit (RFC 1191 3; `receiver_limit`).
+    let mut request = request4(&payload, 1400, true);
+    request.receiver_limit = Some(1500);
+    assert!(e.step(Message::Send(request)));
+    let frame = e.take_transmitted().expect("a frame");
+    let mut quote = frame.head[..usize::from(frame.head_len)].to_vec();
+    quote.extend_from_slice(&data()[..8]);
+    let mut icmp = vec![3, 4, 0, 0, 0, 0];
+    icmp.extend_from_slice(&1400u16.to_be_bytes());
+    icmp.extend_from_slice(&quote);
+    let sum = checksum(&icmp);
+    icmp[2..4].copy_from_slice(&sum.to_be_bytes());
+    let packet = buf(ipv4(1, 9, 0, &[], &icmp));
+    assert!(e.step(Message::Packet4(packet.clone(), LinkCast::Unicast)));
+    assert!(
+        matches!(e.take_received(), Some(Output::PathMtuChanged(n)) if n.mtu == 1400),
+        "the first lowers the path to 1400"
+    );
+    Bench::new(bencher).run(|| {
+        let e = black_box(&mut *e);
+        assert!(e.step(Message::Packet4(packet.clone(), LinkCast::Unicast)));
+        while let Some(o) = e.take_received() {
+            black_box(o);
+        }
+    });
 }

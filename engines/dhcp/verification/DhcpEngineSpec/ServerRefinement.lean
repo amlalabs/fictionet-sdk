@@ -101,13 +101,32 @@ theorem remoteInform_transition_unique {o : ServerObservation} {next : ServerSta
   | busyReceive _ hbusy => exact (hbusy rfl).elim
   | fullReceive _ hfull => exact (hfull (by decide)).elim
 
+/-- The example configuration and the empty restart are in every
+implementation's domain, and so is this INFORM (its payload conforms), by
+the obligations' own `supportsRealistic`, `restoresRealistic` and
+`admitsRealistic`. -/
+theorem remoteInform_admitted {σ : Type} (impl : Interface.Server σ)
+    (h : Interface.ServerObligations exampleServer impl) :
+    impl.supports exampleServer ∧ impl.restores 0 [] [] ∧
+      impl.admits (impl.view (impl.start 0 [] [])) (.receive remoteReceived) := by
+  have restored := h.restoresRealistic 0 [] [] empty_database_sound empty_database_fits
+  refine ⟨h.supportsRealistic exampleServer_sound exampleServer_fits, restored, ?_⟩
+  rw [h.start 0 [] [] restored]
+  exact h.admitsRealistic exampleEntropy 0 [] [] [] [] _ _
+    (.nil exampleServer_sound empty_database_sound)
+    (by simp [Interface.ServerRealistic, Interface.serverTicks, Interface.serverTickOf])
+    ⟨remotePayload, remoteInform, Interface.Deliverable.of_conforms remoteInform_conforms,
+      remoteInform_projected⟩
+
 theorem every_engine_remoteInform_silent {σ : Type} (impl : Interface.Server σ)
     (h : Interface.ServerObligations exampleServer impl) :
     (impl.view (impl.step exampleEntropy (impl.start 0 [] []) (.receive remoteReceived)).2) = sv0 := by
-  have ht := h.step exampleServer_sound exampleEntropy 0 [] [] (impl.start 0 [] [])
-    (.receive remoteReceived) empty_database_sound .start
-    ⟨.consumed, sv0, by rw [h.start]; exact remoteInform_transition⟩
-  rw [h.start] at ht
+  obtain ⟨supported, restored, admitted⟩ := remoteInform_admitted impl h
+  have hstart := h.start 0 [] [] restored
+  obtain ⟨o, -, ht⟩ := h.step exampleServer_sound supported exampleEntropy 0 [] []
+    (impl.start 0 [] []) (.receive remoteReceived) empty_database_sound restored .start admitted
+    ⟨.consumed, sv0, by rw [hstart]; exact remoteInform_transition⟩
+  rw [hstart] at ht
   exact (remoteInform_transition_unique ht).2
 
 theorem remoteInform_silence_conflict (db db' : Dhcp.ServerDb) :
@@ -161,6 +180,7 @@ theorem every_engine_remoteInform_refined {σ : Type} (impl : Interface.Server �
 #print axioms remoteInform_core_reply
 #print axioms remoteInform_transition
 #print axioms remoteInform_transition_unique
+#print axioms remoteInform_admitted
 #print axioms every_engine_remoteInform_silent
 #print axioms remoteInform_silence_conflict
 #print axioms no_core_only_refinement

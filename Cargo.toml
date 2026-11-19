@@ -6,6 +6,7 @@ members = [
     "stack-bench",
     "core",
     "codec",
+    "simd",
     "protocols/*",
     "crypto",
     "fictionet",

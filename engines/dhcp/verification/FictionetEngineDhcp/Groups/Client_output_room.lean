@@ -29,9 +29,12 @@ def Client.output_room
   (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT) :
   Result Bool
   := do
-  let i ← fictionet_core.queue.Queue.impl.len self.outputs
-  let i1 ← i + 6#usize
-  ok (i1 <= OUT)
+  if OUT >= 6#usize
+  then
+    let i ← fictionet_core.queue.Queue.impl.len self.outputs
+    let i1 ← OUT - 6#usize
+    ok (i <= i1)
+  else ok false
 
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::room]:
     Source: 'engines/dhcp/src/lib.rs' -/

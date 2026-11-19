@@ -29,7 +29,7 @@ theorem kexinit_clone_spec (bi : world.Bytes B) (cl : ∀ b, bi.corecloneCloneIn
 
 theorem fresh_offer_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
-    (s : engine.Ssh B W A N M) (laws : Laws bi wi m c s.world) :
+    (s : engine.Ssh B W A N M) (laws : Laws bi wi ai m c s.world) :
     ∃ k, engine.Ssh.fresh_offer bi wi ai s = ok k ∧
       kex m k = SshSpec.freshOffer c (view m c s) := by
   obtain ⟨o, ho, hov⟩ := laws.offer s.send_epoch
@@ -41,15 +41,15 @@ theorem fresh_offer_spec (bi : world.Bytes B) (wi : world.World W B N M)
   simp only [kex, htv]
   rfl
 
-/-- The draw counter stays below 2^64: one draw per key exchange. The spec
-counts draws without bound, so this is a named hypothesis of the steps that
-begin an exchange. -/
+/-- The draw counter stays below 2^64: one draw per key exchange and one per
+X11 request sent (RFC 4254 section 6.3.1). The spec counts draws without
+bound, so this is a named hypothesis of the steps that draw. -/
 def DrawFits (a : SshSpec.State) : Prop := a.randomIndex + 1 < 2 ^ 64
 
 /-- A new exchange, with room for its KEXINIT (`Rel.kexRoom`) and its draw. -/
 theorem begin_exchange_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
-    (s : engine.Ssh B W A N M) (wf : Wf s) (laws : Laws bi wi m c s.world)
+    (s : engine.Ssh B W A N M) (wf : Wf s) (laws : Laws bi wi ai m c s.world)
     (draw : DrawFits (view m c s))
     (room : (ringList s.transport_ready).length < s.transport_ready.slots.val.length) :
     ∃ s', engine.Ssh.begin_exchange bi wi ai s = ok s' ∧ Wf s' ∧ Keeps s s' ∧
@@ -75,7 +75,7 @@ theorem begin_exchange_spec (bi : world.Bytes B) (wi : world.World W B N M)
 theorem rekey_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
-    (laws : Laws bi wi m c s.world) (draw : DrawFits a) :
+    (laws : Laws bi wi ai m c s.world) (draw : DrawFits a) :
     StepRefines bi wi ai m c .Rekey .rekey s a := by
 
   have hv := r.view

@@ -24,8 +24,8 @@ use std::rc::Rc;
 
 use fictionet_engine_ssh::{
     Accounts, AuthMethod, AuthRequest, Bytes, ChanReq, ChanType, Field, Forward, Group, Ident,
-    Input, KexInit, Method, Msg, Negotiated, Notice, Observation, Settings, Ssh, TransportOutput,
-    World,
+    Input, KexInit, Method, Msg, Negotiated, Notice, Observation, Settings, Ssh, TerminalMode,
+    TransportOutput, World,
 };
 
 #[derive(Clone)]
@@ -123,7 +123,7 @@ impl World<Buf> for Stand {
         e ^ draw
     }
     fn dh_in_range(&self, _: Group, x: &u64) -> bool {
-        *x >= 1
+        *x > 1
     }
     fn hash(&self, _: &[Field<Buf, u64>]) -> Buf {
         b(&[1; 20])
@@ -199,6 +199,12 @@ impl World<Buf> for Stand {
     }
     fn authorize_request(&self, _: &Buf, _: &ChanReq<Buf>) -> bool {
         true
+    }
+    fn terminal_modes(&self, _: &Buf) -> Vec<TerminalMode> {
+        Vec::new()
+    }
+    fn filter_display(&self, text: &Buf) -> Buf {
+        text.clone()
     }
     fn environment_allowed(&self, _: &Buf) -> bool {
         false

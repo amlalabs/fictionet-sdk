@@ -258,7 +258,7 @@ theorem decode_scalar_root {capacity : Usize} {input : Slice U8}
   have parent := (value_empty_member_links parsed).2.2.2.2
   let terminal : parse.Cursor := ⟨NO_NODE, node.span.end, 0#usize, .After⟩
   have enters : parse.enter 0#usize node 0#usize = ok terminal := by
-    cases kind : node.kind <;> simp_all [parse.enter, terminal]
+    cases kind : node.kind <;> simp_all [parse.enter, parse.enter_parts, terminal]
   have loop : parse.decode_loop input limits.input_bytes_max limits.depth_max
       limits.object_members_max limits.string_bytes_max mode index terminal = ok (.Ok index) := by
     rw [parse.decode_loop]

@@ -12,7 +12,7 @@ the received zero-fragment option semantics. Encoding the reply discharges
 the same full wire contract as an unfragmented request. -/
 theorem rebuilt4_echo_encoded (cfg : Config) (valid : cfg.Valid)
     (codec : FictionetSpec.Ip.Interface.Codec) (contract : FictionetSpec.Ip.Interface.Obligations codec)
-    (queued sending : Machine) (ttl : Ttl.Valid queued) (paths : PathMtuRowsValid cfg queued)
+    (queued sending : Machine) (ttl : Ttl.Valid queued)
     (receivedAt : Nat) (p0 : Bytes) (link : LinkCast) (specific : Bytes)
     (wellFormed : WellFormed4 p0) (addressed : Addressed4 cfg p0 link) (clean : Clean4 p0)
     (n ecn : Nat) (payload : Bytes) (length : payload.length = n)
@@ -37,13 +37,13 @@ theorem rebuilt4_echo_encoded (cfg : Config) (valid : cfg.Valid)
     let c := control4 (stampHeader4 receivedAt (some specific) header) payload true (some specific)
     ipv4Meaning (header ++ payload) = some (Reassembly4.rebuilt p0 n ecn payload) ∧
       EchoReplyFor (addr4 specific)
-        (some (min 65535 (emtuS4 cfg queued specific (returnRoute4 c).1 0)))
+        (some 65535)
         (Reassembly4.rebuilt p0 n ecn payload)
         (emittedMeaning4 sending ((echoReply4 cfg queued c specific id sq data).request body) bytes) := by
   obtain ⟨meaning, received, long, exactHeader, clear, framed, sourceRoutes, closed⟩ :=
     received4_rebuilt_routes cfg valid receivedAt p0 link specific wellFormed addressed clean
       n ecn payload length sized codeBound chosen accepted
-  refine ⟨meaning, echo4_context_encoded cfg valid codec contract queued sending ttl paths _ _ specific
+  refine ⟨meaning, echo4_context_encoded cfg valid codec contract queued sending ttl _ _ specific
     _ receivedAt received long exactHeader clear rfl framed sourceRoutes closed code id sq data body bytes
       message ?_ encoded emits hop routes route⟩
   change singleHost4 cfg (source4 (stampHeader4 receivedAt (some specific)
@@ -81,7 +81,7 @@ def RebuiltEcho4WireContract (cfg : Config) (codec : FictionetSpec.Ip.Interface.
     let c := control4 (stampHeader4 receivedAt (some specific) header) payload true (some specific)
     ipv4Meaning (header ++ payload) = some (Reassembly4.rebuilt p0 n ecn payload) ∧
       EchoReplyFor (addr4 specific)
-        (some (min 65535 (emtuS4 cfg queued specific (returnRoute4 c).1 0)))
+        (some 65535)
         (Reassembly4.rebuilt p0 n ecn payload)
         (emittedMeaning4 sending ((echoReply4 cfg queued c specific id sq data).request body) bytes)
 
@@ -91,7 +91,7 @@ theorem Obligations.rebuilt_echo4_wire_contract {State : Type} {engine : Engine 
     RebuiltEcho4WireContract cfg engine.codec (engine.view state) sending := by
   have valid := (obligations.reachable_ready cfg reachable).1
   exact rebuilt4_echo_encoded cfg valid engine.codec obligations.codec (engine.view state) sending
-    (obligations.ttl_valid cfg state reachable) (obligations.pathMtu_valid cfg reachable)
+    (obligations.ttl_valid cfg state reachable)
 
 /-- Receive4.finish queues its actual reassembled ICMP control in a machine
 whose numeric sending invariants follow from the reachable input state. -/
@@ -102,12 +102,9 @@ theorem Obligations.rebuilt_echo4_wire_contract_after_receive {State : Type} {en
     RebuiltEcho4WireContract cfg engine.codec queued sending := by
   have valid := (obligations.reachable_ready cfg reachable).1
   have ttl := obligations.ttl_valid cfg state reachable
-  have paths := obligations.pathMtu_valid cfg reachable
   have ttlSame := Ttl.receive4_ttl receive
   have queuedTtl : Ttl.Valid queued := by simpa only [Ttl.Valid, ttlSame] using ttl
-  have queuedPaths : PathMtuRowsValid cfg queued := by
-    simpa only [PathMtuRowsValid, receive4_pathMtu receive] using paths
-  exact rebuilt4_echo_encoded cfg valid engine.codec obligations.codec queued sending queuedTtl queuedPaths
+  exact rebuilt4_echo_encoded cfg valid engine.codec obligations.codec queued sending queuedTtl
 
 #print axioms Obligations.rebuilt_echo4_wire_contract
 #print axioms Obligations.rebuilt_echo4_wire_contract_after_receive

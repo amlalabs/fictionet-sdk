@@ -84,12 +84,14 @@ theorem live_open_failed (h : Rel c s a) (closed : a.closed = false) (r : fictio
         have h2 : Core c { s with closed := true, opening := none } { a with opening := none, closed := true } :=
           { h1 with closed := rfl, unfilled := by unfilled_of h.unfilled }
         refine ⟨some (.StartupFailed .Closed, ch), by simp [hch], some_of h closed ready core (Or.inr rfl)
-          ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun bnd => ?_⟩
+          ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl, ?_, ?_⟩ fun bnd => ?_⟩
         · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
         · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
         · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]; simp
+        · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.applicationItems
+        · simp only [Http3Engine.emit, hU, List.length_append]; simp [h.upperItems]
         · obtain ⟨s', hs', hc, hr⟩ := notify_core h2 (.Closed .ProviderClosed)
-            (by simpa [Http3Engine.emit, upper, cause] using bnd.2.2.1)
+            ⟨by simpa [Http3Engine.emit, upper, cause] using bnd.2.2.1, by simpa [Http3Engine.emit] using bnd.2.2.2.2.2⟩
           exact ⟨s', by simp only [Http3.commit, Http3.startup_failed]; exact hs', hc,
             by simpa [upper, cause] using hr⟩
   · have hcond : (decide (s.opening.map request = some (request r)) && decide (r.epoch = s.epoch)) = false := by
@@ -125,10 +127,12 @@ theorem live_open_failed (h : Rel c s a) (closed : a.closed = false) (r : fictio
               Http3Engine.emit { a with applicationBidi := none } [] [upper (.AllocationFailed r k)] := by
             simp [Http3Engine.allocationFailed, request_dir, hd, direction, upper]
           rw [e] at core
-          refine some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun bnd => ?_
+          refine some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl, ?_, ?_⟩ fun bnd => ?_
           · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
           · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
           · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]; simp
+          · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.applicationItems
+          · simp only [Http3Engine.emit, hU, List.length_append]; simp [h.upperItems]
           · have h1 : Core c { s with application_bidi := none } { a with applicationBidi := none } :=
               { h.toCore with
                 applicationBidi := rfl
@@ -138,17 +142,19 @@ theorem live_open_failed (h : Rel c s a) (closed : a.closed = false) (r : fictio
                   · cases hr'
                   · exact Or.inr hr') }
             obtain ⟨s', hs', hc, hr⟩ := notify_core h1 (.AllocationFailed r k)
-              (by simpa [Http3Engine.emit] using bnd.2.2.1)
+              ⟨by simpa [Http3Engine.emit] using bnd.2.2.1, by simpa [Http3Engine.emit] using bnd.2.2.2.2.2⟩
             exact ⟨s', by simp only [Http3.commit, Http3.clear_pending, hd, bind_ok]; exact hs', hc, hr⟩
         | Uni =>
           have e : Http3Engine.allocationFailed a (request r) (failure k) =
               Http3Engine.emit { a with applicationUni := none } [] [upper (.AllocationFailed r k)] := by
             simp [Http3Engine.allocationFailed, request_dir, hd, direction, upper]
           rw [e] at core
-          refine some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl⟩ fun bnd => ?_
+          refine some_of h closed ready core (Or.inl closed) ⟨?_, ?_, ?_, quiet_of h.toCore rfl rfl, ?_, ?_⟩ fun bnd => ?_
           · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.application
           · simp only [Http3Engine.emit, List.append_nil, hM]; exact h.mandatory
           · simp only [Http3Engine.emit, hU, h.upperCharge, List.map_append, List.sum_append]; simp
+          · simp only [Http3Engine.emit, List.append_nil, hA]; exact h.applicationItems
+          · simp only [Http3Engine.emit, hU, List.length_append]; simp [h.upperItems]
           · have h1 : Core c { s with application_uni := none } { a with applicationUni := none } :=
               { h.toCore with
                 applicationUni := rfl
@@ -158,7 +164,7 @@ theorem live_open_failed (h : Rel c s a) (closed : a.closed = false) (r : fictio
                   · exact Or.inl hr'
                   · cases hr') }
             obtain ⟨s', hs', hc, hr⟩ := notify_core h1 (.AllocationFailed r k)
-              (by simpa [Http3Engine.emit] using bnd.2.2.1)
+              ⟨by simpa [Http3Engine.emit] using bnd.2.2.1, by simpa [Http3Engine.emit] using bnd.2.2.2.2.2⟩
             exact ⟨s', by simp only [Http3.commit, Http3.clear_pending, hd, bind_ok]; exact hs', hc, hr⟩
     · have hcond2 : (decide ((match r.direction with | .Bidi => s.application_bidi | .Uni => s.application_uni).map
           request = some (request r)) && decide (r.epoch = s.epoch) && decide (r.ticket ≥ 3#u64)) = false := by

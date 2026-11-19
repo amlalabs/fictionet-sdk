@@ -83,7 +83,8 @@ private theorem probe_transition : ClientTransition exampleClient exampleEntropy
 clears the stale invalidation rather than only permitting such a choice. -/
 theorem actual_probe_reallocation :
     (client exampleClient).step exampleEntropy pending
-      (.probe oneSecondLease.configuration.address .clear) = (.consumed, bound) := by
+      (.probe oneSecondLease.configuration.address .clear) = (some .consumed, bound) := by
+  apply clientReport_of_step probe_transition
   apply clientStep_eq probe_transition
   intro observation next transition
   cases transition with

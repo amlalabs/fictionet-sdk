@@ -2,6 +2,7 @@
 //! channel opens, data, windows, requests and closing.
 
 use alloc::boxed::Box;
+use alloc::vec::Vec;
 
 use crate::engine::{
     Channel, Opening, PROTOCOL_ERROR, PendingGlobal, PendingRequest, Segment, Spare, Ssh,
@@ -312,8 +313,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.request_allowed(ch, r)
     }
 
-    /// Spends the X11 grant of a new X11 open.
-    fn spend_x11(&mut self, kind: &ChanType<B>, local_session: bool) {
+    /// RFC 4254 section 6.3: an X11 open spends the first unspent grant
+    /// of a session of the given side (`SshSpec.x11Grant`).
+    pub(crate) fn spend_x11(&mut self, kind: &ChanType<B>, local_session: bool) {
         let x11 = match kind {
             ChanType::X11 { .. } => true,
             _ => false,
@@ -523,7 +525,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                     id,
                     width: dimension(*cols, *width),
                     height: dimension(*rows, *height),
-                    modes: Some(modes.clone()),
+                    modes: self.world.terminal_modes(modes),
                 });
             }
             ChanReq::WindowChange {
@@ -536,7 +538,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                     id,
                     width: dimension(*cols, *width),
                     height: dimension(*rows, *height),
-                    modes: None,
+                    modes: Vec::new(),
                 });
             }
             _ => {}
@@ -671,17 +673,20 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 let port = *port;
                 let actual = if port == 0 { allocated } else { port };
                 let privileged = self.privileged();
-                let authorized = (port == 0 || port >= 1024 || privileged)
-                    && self.world.authorize_forward(&self.auth.user, addr, port);
-                if !authorized
-                    || actual == 0
-                    || (actual < 1024 && !privileged)
-                    || (port == 0 && q.want_reply && actual < 1024)
-                {
-                    return (false, B::empty());
-                }
+                // `SshSpec.forwardAuthorized`. The world is asked even when
+                // the port alone refuses; its answer is then unused. The
+                // tests are joined without short circuits, so each is made
+                // once and the refusal is one branch.
+                let may_bind = (port == 0) | (port >= 1024) | privileged;
+                let authorized =
+                    may_bind & self.world.authorize_forward(&self.auth.user, addr, port);
                 // `actual` is a u32 port; 65536 and above are refused.
-                if actual >= 65536 {
+                let refused = !authorized
+                    | (actual == 0)
+                    | (actual >= 65536)
+                    | ((actual < 1024) & !privileged)
+                    | ((port == 0) & q.want_reply & (actual < 1024));
+                if refused {
                     return (false, B::empty());
                 }
                 let granted = self.granted();
@@ -695,7 +700,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                     address: addr.clone(),
                     port: actual,
                 });
-                let data = if port == 0 && q.want_reply {
+                let data = if (port == 0) & q.want_reply {
                     self.world.bound_port_data(actual)
                 } else {
                     B::empty()

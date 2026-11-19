@@ -86,6 +86,13 @@ def phase : fictionet_engine_http2.streams.Phase → Http2Spec.Phase
 def optional (present : Bool) (value : U64) : Option Nat :=
   if present then some value.val else none
 
+/-- A kept content-length: `Beyond` is `capLength` of any value at or past
+2^64 (owner decision 1). -/
+def keptLength : fictionet_engine_http2.fields.Declared → Option Nat
+  | .Absent => none
+  | .Exactly v => some v.val
+  | .Beyond => some (2 ^ 64)
+
 def stream (s : RecordOf) : Http2Spec.Stream where
   state := state s.state
   sendWindow := s.send_window.val
@@ -104,13 +111,13 @@ def stream (s : RecordOf) : Http2Spec.Stream where
   racing := s.racing
   closedAt := s.closed_at.val
   passed := s.passed
-  declared := optional s.has_declared s.declared
+  declared := keptLength s.declared
   resetAt := optional s.has_reset_at s.reset_at
   connectRequested := s.connect_requested
   headRequested := s.head_requested
   tunnel := s.tunnel
   noContent := s.no_content
-  sendDeclared := optional s.has_send_declared s.send_declared
+  sendDeclared := keptLength s.send_declared
   sentContent := s.sent_content.val
   sendNoContent := s.send_no_content
   connectReady := s.connect_ready
@@ -129,10 +136,41 @@ def fragmentsOf (f : fictionet_engine_http2.Fragments) : Interface.Fragments whe
   payload := f.payload.val
   bytes := (f.bytes.val.take f.len.val).map octet
 
-/-- A queued transmission (`Interface.Transmission`). DATA padding is that
-many zero octets (RFC 9113 section 6.1: "Padding octets MUST be set to zero
-when sending"). -/
-def transmission (bytes : B → List UInt8) (r : fictionet_engine_http2.Role) :
+/-- The fields whose lengths are `fs`, from the octets `os`. -/
+def fieldsOf : List fictionet_engine_http2.FieldLengths → List U8 → List Hpack.Field
+  | [], _ => []
+  | f :: fs, os =>
+    ⟨(os.take f.name.val).map octet, ((os.drop f.name.val).take f.value.val).map octet⟩ ::
+      fieldsOf fs (os.drop (f.name.val + f.value.val))
+
+def fieldOctets (fs : List fictionet_engine_http2.FieldLengths) : Nat :=
+  (fs.map (fun f => f.name.val + f.value.val)).sum
+
+/-! ## The wire
+
+A queued HEADERS keeps its field list in the wire's field storage, in queue
+order: each field's lengths in `wire_fields.fields` and its name and value
+octets in `wire_fields.octets`. Every other transmission carries nothing
+there. -/
+
+/-- What a queued transmission carries in the wire's field storage: its
+fields' name and value octets, and its field count (`Transmission::carried`:
+a HEADERS keeps `fieldBytes` of its list, 32 more per field than the
+octets). -/
+def carriedW : fictionet_engine_http2.Transmission B → Nat × Nat
+  | .Headers _ _ n b => (b.val - 32 * n.val, n.val)
+  | _ => (0, 0)
+
+/-- What the queued transmissions carry together. -/
+def wireCarried (ws : List (fictionet_engine_http2.Transmission B)) : Nat × Nat :=
+  ((ws.map (fun w => (carriedW w).1)).sum, (ws.map (fun w => (carriedW w).2)).sum)
+
+/-- A queued transmission (`Interface.Transmission`), a HEADERS taking its
+field list from the front of `os` and `fs`. DATA padding is that many zero
+octets (RFC 9113 section 6.1: "Padding octets MUST be set to zero when
+sending"). -/
+def transmission (bytes : B → List UInt8) (r : fictionet_engine_http2.Role) (os : List U8)
+    (fs : List fictionet_engine_http2.FieldLengths) :
     fictionet_engine_http2.Transmission B → Interface.Transmission
   | .Settings v => .frame (.settings false ((Entries (role r) (settings v)).map protocolSetting))
   | .SettingsAck => .frame (.settings true [])
@@ -140,13 +178,35 @@ def transmission (bytes : B → List UInt8) (r : fictionet_engine_http2.Role) :
   | .Goaway last e => .frame (.goaway last.val (code e) [])
   | .Data id last padding data _ =>
     .frame (.data id.val last (padding.map (fun n => List.replicate n.val 0)) (bytes data))
+  | .Headers id last n _ => .headers id.val last (fieldsOf (fs.take n.val) os)
   | .CloseTransport => .closeTransport
 
-/-- The engine's octet count of a queued DATA frame is its handle's
-(`Transmission::Data` keeps the length the caller gave with its buffer). -/
-def lengthsAgree (bytes : B → List UInt8) : fictionet_engine_http2.Transmission B → Prop
+/-- The queued transmissions, each taking what it carries from the front. -/
+def transmissionsOf (bytes : B → List UInt8) (r : fictionet_engine_http2.Role) :
+    List (fictionet_engine_http2.Transmission B) → List U8 →
+      List fictionet_engine_http2.FieldLengths → List Interface.Transmission
+  | [], _, _ => []
+  | w :: ws, os, fs =>
+    transmission bytes r os fs w ::
+      transmissionsOf bytes r ws (os.drop (carriedW w).1) (fs.drop (carriedW w).2)
+
+/-- The engine's octet count of a queued transmission agrees with what it
+stands for: a DATA frame's is its handle's (`Transmission::Data` keeps the
+length the caller gave with its buffer); a HEADERS keeps `n` fields, all
+stored (`fs` holds the lengths from its first field on), and its count is
+their `fieldBytes`. -/
+def lengthsAgree (bytes : B → List UInt8) (fs : List fictionet_engine_http2.FieldLengths) :
+    fictionet_engine_http2.Transmission B → Prop
   | .Data _ _ _ data length => length.val = (bytes data).length
+  | .Headers _ _ n b => n.val ≤ fs.length ∧ b.val = fieldOctets (fs.take n.val) + 32 * n.val
   | _ => True
+
+/-- Every queued transmission agrees, each against the field lengths from
+its own first field on. -/
+def WireAgrees (bytes : B → List UInt8) :
+    List (fictionet_engine_http2.Transmission B) → List fictionet_engine_http2.FieldLengths → Prop
+  | [], _ => True
+  | w :: ws, fs => lengthsAgree bytes fs w ∧ WireAgrees bytes ws (fs.drop (carriedW w).2)
 
 /-! ## Notices
 
@@ -161,16 +221,6 @@ def rejection : fictionet_engine_http2.Rejection → FieldRejection
   | .IgnoredAfterGoaway => .ignoredAfterGoaway
   | .CompressionError => .compressionError
   | .ResourceLimit => .resourceLimit
-
-/-- The fields whose lengths are `fs`, from the octets `os`. -/
-def fieldsOf : List fictionet_engine_http2.FieldLengths → List U8 → List Hpack.Field
-  | [], _ => []
-  | f :: fs, os =>
-    ⟨(os.take f.name.val).map octet, ((os.drop f.name.val).take f.value.val).map octet⟩ ::
-      fieldsOf fs (os.drop (f.name.val + f.value.val))
-
-def fieldOctets (fs : List fictionet_engine_http2.FieldLengths) : Nat :=
-  (fs.map (fun f => f.name.val + f.value.val)).sum
 
 /-- RFC 9113 section 6.5.1: one setting from its six octets. -/
 def settingOf (os : List U8) : Http2Spec.Setting :=
@@ -370,16 +420,57 @@ structure Slots (t : Table) : Prop where
 /-- The slot stored for identifier `k`, if any. -/
 def slotOf (t : Table) (k : Nat) : Option Usize := (order t).find? (fun s => idOf t s = k)
 
+/-- A finite map that stores no default value. `Records.put` erases a
+default and `Records.change` filters them out, so every spec step keeps its
+maps so. Two such maps with the same lookups are equal. -/
+def FiniteNormal {V : Type} [Inhabited V] (r : Records V) : Prop :=
+  ∃ m : Std.ExtTreeMap Nat V, r = .finite m ∧ ∀ (k : Nat) (v : V), m[k]? = some v → v ≠ default
+
+theorem FiniteNormal.change {V : Type} [Inhabited V] [DecidableEq V] {r : Records V}
+    (h : ∃ m, r = .finite m) (f : Nat → V → V) : FiniteNormal (r.change f) := by
+  obtain ⟨m, rfl⟩ := h
+  refine ⟨_, rfl, fun k v hv => ?_⟩
+  rw [Std.ExtTreeMap.getElem?_filterMap'] at hv
+  cases e : m[k]? with
+  | none => rw [e] at hv; cases hv
+  | some w =>
+    rw [e] at hv
+    simp only [Option.bind_some] at hv
+    split at hv
+    · cases hv
+    · rename_i hn; cases hv; exact hn
+
+theorem FiniteNormal.put {V : Type} [Inhabited V] [DecidableEq V] {r : Records V}
+    (h : FiniteNormal r) (id : Nat) (v : V) : FiniteNormal (r.put id v) := by
+  obtain ⟨m, rfl, hn⟩ := h
+  refine ⟨_, rfl, fun k w hw => ?_⟩
+  by_cases e : v = default
+  · simp only [e, ↓reduceIte, Std.ExtTreeMap.getElem?_erase] at hw
+    split at hw
+    · cases hw
+    · exact hn k w hw
+  · simp only [e, ↓reduceIte, Std.ExtTreeMap.getElem?_insert] at hw
+    split at hw
+    · cases hw; exact e
+    · exact hn k w hw
+
+theorem FiniteNormal.empty {V : Type} [Inhabited V] :
+    FiniteNormal (.finite (∅ : Std.ExtTreeMap Nat V) : Records V) :=
+  ⟨∅, rfl, fun k v hv => by simp at hv⟩
+
+theorem FiniteNormal.finite {V : Type} [Inhabited V] {r : Records V} (h : FiniteNormal r) :
+    ∃ m, r = .finite m :=
+  let ⟨m, hm, _⟩ := h; ⟨m, hm⟩
+
 /-- The spec's records, from the table: each identifier's record is the one
-stored for it, or the default one. The spec reads records only through
-`get`, and through `keys` with default records filtered out, so how its
-finite map is normalized is not part of the relation. -/
+stored for it, or the default one, in a finite map that stores no default
+record (`FiniteNormal`), so the records are determined. -/
 def RecordsAre (t : Table) (r : Records Http2Spec.Stream) : Prop :=
-  (∃ m, r = .finite m) ∧ ∀ k : Nat, r k = ((slotOf t k).map (recordOf t)).getD {}
+  FiniteNormal r ∧ ∀ k : Nat, r k = ((slotOf t k).map (recordOf t)).getD {}
 
 /-- The spec's content, from the table and the arena, the same way. -/
 def ContentIs (t : Table) (A : Chunks) (r : Records Bytes) : Prop :=
-  (∃ m, r = .finite m) ∧
+  FiniteNormal r ∧
   ∀ k : Nat, r k = ((slotOf t k).map (fun s => (octetsOf A (heldOf t s)).map octet)).getD []
 
 /-! ## PINGs -/
@@ -458,8 +549,15 @@ structure Represents (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
     (pingKey x (pingSlot x i), pingClosedOf x (pingSlot x i)))
   authorities : a.authorities = x.authorities.val.map (fun p => (bytes p.1, bytes p.2))
   /- The queues. -/
-  wire : ∃ ws, RingHolds x.wire ws ∧ a.wire = ws.map (transmission bytes x.role) ∧
-    ∀ w ∈ ws, lengthsAgree bytes w
+  /- The wire: the queued transmissions, a HEADERS's field list in the
+     wire's field storage, which holds exactly what they carry. -/
+  wire : ∃ ws os fs, RingHolds x.wire ws ∧ OctetsHold x.wire_fields.octets os ∧
+    RingHolds x.wire_fields.fields fs ∧ a.wire = transmissionsOf bytes x.role ws os fs ∧
+    wireCarried ws = (os.length, fs.length) ∧ WireAgrees bytes ws fs
+  /- The wire's field storage holds the octet budget: a field list's
+     octets are at most its `fieldBytes`, and each field costs 32 of it. -/
+  wireFieldsRoom : x.wire_fields.octets.bytes.val.length = x.limits.output_bytes.val ∧
+    x.wire_fields.fields.slots.val.length = x.limits.output_bytes.val / 32
   events : ∃ es os fs is, RingHolds x.events es ∧ OctetsHold x.notices.octets os ∧
     RingHolds x.notices.fields fs ∧ RingHolds x.notices.ids is ∧
     a.events = noticesOf es os fs is ∧ carriedAll es fs = (os.length, fs.length, is.length)
@@ -492,6 +590,16 @@ structure Represents (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
   /- The documented maxima `new` checks (`MAX_RECORDS`): counts of
      descriptors and records stay far inside `usize`. -/
   limitsRoom : x.limits.output.val ≤ 2 ^ 20 ∧ x.limits.streams.val ≤ 2 ^ 20
+  /- The documented octet maximum `new` checks (`MAX_OCTETS`): the queued
+     octet count, which `fits` keeps within this budget, stays far inside
+     `u64` (`queuedRoom`). -/
+  outputBytesRoom : x.limits.output_bytes.val ≤ 2 ^ 28
+  /- Classifier scratch (`fields::classify` writes origin keys there), as
+     `new` allocates it: three octets per octet of the output budget, plus
+     128, the room `classify_request_sized` asks for a field list of at most
+     that many octets (`localReady` checks a local list against the budget
+     first). -/
+  scratchRoom : x.scratch.val.length = 3 * x.limits.output_bytes.val + 128
 
 /-- The receiver choices and error options this engine makes: the spec's
 defaults. One constant, used by every step theorem. -/

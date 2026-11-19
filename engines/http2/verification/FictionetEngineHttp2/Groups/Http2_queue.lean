@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.Settings
-public import FictionetEngineHttp2.Groups.octets_Arena
+public import FictionetEngineHttp2.Groups.entry_count
 public import FictionetEngineHttp2.Groups.ring_Ring_push
+public import FictionetEngineHttp2.Groups.octets_Arena
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

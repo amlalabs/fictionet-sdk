@@ -14,7 +14,7 @@ set_option maxRecDepth 4096 in
 reception wrappers establish the header and semantic request provenance. -/
 theorem echo4_context_encoded (cfg : Config) (valid : cfg.Valid)
     (codec : FictionetSpec.Ip.Interface.Codec) (contract : FictionetSpec.Ip.Interface.Obligations codec)
-    (queued sending : Machine) (ttl : Ttl.Valid queued) (paths : PathMtuRowsValid cfg queued)
+    (queued sending : Machine) (ttl : Ttl.Valid queued)
     (c : Control) (request : Ipv4Datagram) (specific header : Bytes) (receivedAt : Nat)
     (received : Received4 cfg c request specific) (long : 20 ≤ header.length)
     (exactHeader : header.length = v4Ihl header * 4)
@@ -32,16 +32,13 @@ theorem echo4_context_encoded (cfg : Config) (valid : cfg.Valid)
     (hop : Bytes) (routes : List Route)
     (route : IcmpRoute cfg sending (echoReply4 cfg queued c specific id sq data) hop routes) :
     EchoReplyFor (addr4 specific)
-      (some (min 65535 (emtuS4 cfg queued specific (returnRoute4 c).1 0))) request
+      (some 65535) request
       (emittedMeaning4 sending ((echoReply4 cfg queued c specific id sq data).request body) bytes) := by
   have specificLength := specific4_length cfg valid c.destination specific received.destinationLength received.specific
   have short := echoOptions4_received_budget queued c specific header receivedAt specificLength
     long exactHeader optionsClear context
   obtain ⟨optionsValid, security, outputRoutes⟩ := echo_wire_context queued c specific header
     receivedAt sending.now specificLength received.sourceLength long exactHeader optionsClear context
-  have minimum := emtuS4_minimum valid paths specific (returnRoute4 c).1 0
-  have room : 20 + 4 * (((echoOptions4 queued c specific).length + 3) / 4) + 8 ≤
-      min 65535 (emtuS4 cfg queued specific (returnRoute4 c).1 0) := by omega
   have destination : (emittedMeaning4 sending ((echoReply4 cfg queued c specific id sq data).request body)
       bytes).header.dst = addr4 (returnRoute4 c).1 := by
     have wire := emits
@@ -56,7 +53,7 @@ theorem echo4_context_encoded (cfg : Config) (valid : cfg.Valid)
   have returned := echo_return_route c request _ received.sourceLength received.src framed receivedRoutes
     closed sourceShort destination outputRoutes
   apply echo4_encoded_envelope cfg codec contract queued sending c request specific received code id sq data body
-    bytes message replyable ttl.1 short room encoded emits optionsValid _ returned hop routes route
+    bytes message replyable ttl.1 short encoded emits optionsValid _ returned hop routes route
   intro option member
   have absent := security option member
   cases option with

@@ -67,9 +67,9 @@ def FormerInformStep (c : ServerConfig) (s : ServerState) (r : Received)
 /-- The exact initial call consequence of the old engine obligations. -/
 def FormerInformObligation {σ : Type} (impl : Interface.Server σ) : Prop :=
   impl.view (impl.start 0 [] []) = sv0 ∧
-    FormerInformStep exampleServer (impl.view (impl.start 0 [] [])) relayReceived
-      (impl.step exampleEntropy (impl.start 0 [] []) (.receive relayReceived)).1
-      (impl.view (impl.step exampleEntropy (impl.start 0 [] []) (.receive relayReceived)).2)
+    ∃ o, (impl.step exampleEntropy (impl.start 0 [] []) (.receive relayReceived)).1 = some o ∧
+      FormerInformStep exampleServer (impl.view (impl.start 0 [] [])) relayReceived o
+        (impl.view (impl.step exampleEntropy (impl.start 0 [] []) (.receive relayReceived)).2)
 
 private def relayBytes (op : UInt8) (options : Bytes) : Bytes :=
   [op, 1, 6, 0, 18, 52, 86, 120, 0, 0, 0, 0, 192, 0, 2, 10] ++
@@ -164,7 +164,7 @@ theorem former_relayInform_transition_unique {o : ServerObservation} {next : Ser
 theorem every_former_engine_relayInform_silent {σ : Type} (impl : Interface.Server σ)
     (h : FormerInformObligation impl) :
     (impl.view (impl.step exampleEntropy (impl.start 0 [] []) (.receive relayReceived)).2) = sv0 := by
-  have ht := h.2
+  obtain ⟨_, -, ht⟩ := h.2
   rw [h.1] at ht
   exact (former_relayInform_transition_unique ht).2
 

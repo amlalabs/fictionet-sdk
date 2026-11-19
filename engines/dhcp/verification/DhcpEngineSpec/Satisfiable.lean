@@ -266,6 +266,33 @@ theorem clientStep_spec {c : ClientConfig} {r : Entropy} {s : ClientState} {a : 
   exact Classical.choose_spec (Classical.choose_spec h)
 
 open Classical in
+/-- The client step as the Interface reports it: the observation of
+`clientStep` when the action is enabled, a refusal (`none`) otherwise. -/
+noncomputable def clientReport (c : ClientConfig) (r : Entropy) (s : ClientState)
+    (a : ClientAction) : Option ClientObservation × ClientState :=
+  ((if ∃ o t, ClientTransition c r s a o t then some (clientStep c r s a).1 else none),
+    (clientStep c r s a).2)
+
+theorem clientReport_enabled {c : ClientConfig} {r : Entropy} {s : ClientState}
+    {a : ClientAction} (h : ∃ o t, ClientTransition c r s a o t) :
+    clientReport c r s a = (some (clientStep c r s a).1, (clientStep c r s a).2) := by
+  simp only [clientReport, h, ↓reduceIte]
+
+theorem clientReport_refused {c : ClientConfig} {r : Entropy} {s : ClientState}
+    {a : ClientAction} (h : ¬ ∃ o t, ClientTransition c r s a o t) :
+    clientReport c r s a = (none, s) := by
+  simp only [clientReport, clientStep, h, ↓reduceIte, ↓reduceDIte]
+
+/-- The Interface step on an enabled action: its observation, with an
+allowed transition. -/
+theorem clientReport_spec {c : ClientConfig} {r : Entropy} {s : ClientState} {a : ClientAction}
+    (h : ∃ o t, ClientTransition c r s a o t) :
+    ∃ o, (clientReport c r s a).1 = some o ∧
+      ClientTransition c r s a o (clientReport c r s a).2 := by
+  rw [clientReport_enabled h]
+  exact ⟨_, rfl, clientStep_spec h⟩
+
+open Classical in
 /-- The server step: an allowed transition when the action is enabled. -/
 noncomputable def serverStep (c : ServerConfig) (r : Entropy) (s : ServerState)
     (a : ServerAction) : ServerObservation × ServerState :=
@@ -278,6 +305,39 @@ theorem serverStep_spec {c : ServerConfig} {r : Entropy} {s : ServerState} {a : 
     ServerTransition c r s a (serverStep c r s a).1 (serverStep c r s a).2 := by
   simp only [serverStep, h, ↓reduceDIte]
   exact Classical.choose_spec (Classical.choose_spec h)
+
+open Classical in
+/-- The server step as the Interface reports it: the observation of
+`serverStep` when the action is enabled, a refusal (`none`) otherwise. -/
+noncomputable def serverReport (c : ServerConfig) (r : Entropy) (s : ServerState)
+    (a : ServerAction) : Option ServerObservation × ServerState :=
+  ((if ∃ o t, ServerTransition c r s a o t then some (serverStep c r s a).1 else none),
+    (serverStep c r s a).2)
+
+theorem serverReport_enabled {c : ServerConfig} {r : Entropy} {s : ServerState}
+    {a : ServerAction} (h : ∃ o t, ServerTransition c r s a o t) :
+    serverReport c r s a = (some (serverStep c r s a).1, (serverStep c r s a).2) := by
+  simp only [serverReport, h, ↓reduceIte]
+
+theorem serverReport_refused {c : ServerConfig} {r : Entropy} {s : ServerState}
+    {a : ServerAction} (h : ¬ ∃ o t, ServerTransition c r s a o t) :
+    serverReport c r s a = (none, s) := by
+  simp only [serverReport, serverStep, h, ↓reduceIte, ↓reduceDIte]
+
+/-- The Interface step on an enabled action: its observation, with an
+allowed transition. -/
+theorem serverReport_spec {c : ServerConfig} {r : Entropy} {s : ServerState} {a : ServerAction}
+    (h : ∃ o t, ServerTransition c r s a o t) :
+    ∃ o, (serverReport c r s a).1 = some o ∧
+      ServerTransition c r s a o (serverReport c r s a).2 := by
+  rw [serverReport_enabled h]
+  exact ⟨_, rfl, serverStep_spec h⟩
+
+/-- A computed model step on an enabled action is what the Interface reports. -/
+theorem serverReport_of_step {c : ServerConfig} {r : Entropy} {s u : ServerState}
+    {a : ServerAction} {o : ServerObservation} (en : ∃ o t, ServerTransition c r s a o t)
+    (h : serverStep c r s a = (o, u)) : serverReport c r s a = (some o, u) := by
+  rw [serverReport_enabled en, h]
 
 /-- A wire message for the client send `m` that has a conforming encoding. -/
 def ClientEncodable (m : Message) (w : Dhcp.Message) : Prop :=
@@ -315,7 +375,7 @@ def serverReceive (dec : Dhcp.Interface.Decoder) (i : Interface.Inbound) : Optio
 /-- The client implementation for `c`. -/
 noncomputable def client (c : ClientConfig) : Interface.Client ClientState where
   start := {}
-  step := clientStep c
+  step := clientReport c
   view := id
   receive := Interface.receiveWith decoder
   send := clientSend Dhcp.Interface.modelEncoder
@@ -323,7 +383,7 @@ noncomputable def client (c : ClientConfig) : Interface.Client ClientState where
 /-- The server implementation for `c`. -/
 noncomputable def server (c : ServerConfig) : Interface.Server ServerState where
   start := serverInitial
-  step := serverStep c
+  step := serverReport c
   view := id
   receive := serverReceive decoder
   send := serverSend Dhcp.Interface.modelEncoder
@@ -374,7 +434,13 @@ theorem serverSend_complete {dec : Dhcp.Interface.Decoder} {enc : Dhcp.Interface
 /-- Every obligation of the client, for every configuration. -/
 theorem client_obligations (c : ClientConfig) : Interface.ClientObligations c (client c) where
   start := rfl
-  step := fun _ _ _ _ _ en => clientStep_spec en
+  step := fun _ _ _ _ _ _ _ en => clientReport_spec en
+  refuse := fun _ _ r st a _ _ hn => by
+    show (clientReport c r st a).1 = none ∧ (clientReport c r st a).2 = st
+    rw [clientReport_refused (s := st) hn]
+    exact ⟨rfl, rfl⟩
+  supportsRealistic := fun _ _ => trivial
+  admitsRealistic := fun _ _ _ _ _ _ _ _ => trivial
   receiveSound := (Interface.receiveWith_obligations decoder_correct decoder_rejectsOpMismatch).1
   receiveConforming :=
     (Interface.receiveWith_obligations decoder_correct decoder_rejectsOpMismatch).2
@@ -383,8 +449,15 @@ theorem client_obligations (c : ClientConfig) : Interface.ClientObligations c (c
 
 /-- Every obligation of the server, for every configuration. -/
 theorem server_obligations (c : ServerConfig) : Interface.ServerObligations c (server c) where
-  start := fun _ _ _ => rfl
-  step := fun _ _ _ _ _ _ _ _ _ en => serverStep_spec en
+  start := fun _ _ _ _ => rfl
+  step := fun _ _ _ _ _ _ _ _ _ _ _ _ en => serverReport_spec en
+  refuse := fun _ _ r _ _ _ st a _ _ _ _ hn => by
+    show (serverReport c r st a).1 = none ∧ (serverReport c r st a).2 = st
+    rw [serverReport_refused (s := st) hn]
+    exact ⟨rfl, rfl⟩
+  supportsRealistic := fun _ _ => trivial
+  restoresRealistic := fun _ _ _ _ _ => trivial
+  admitsRealistic := fun _ _ _ _ _ _ _ _ _ _ _ => trivial
   receiveSound := by
     intro i x h
     obtain ⟨m, hm, rfl⟩ := Option.map_eq_some_iff.1 h
@@ -478,6 +551,15 @@ theorem exampleServer_sound : exampleServer.Sound := by
 theorem empty_database_sound : DatabaseSound 0 [] [] := by
   simp [DatabaseSound]
 
+/-- The example server configuration fits a machine (decision 1). -/
+theorem exampleServer_fits : exampleServer.Fits := by
+  simp [ServerConfig.Fits, exampleServer, Interface.ListFits, Pool.Fits, Interface.DurationFits,
+    Interface.ParametersFit]
+
+/-- The empty restored database fits a machine (decision 1). -/
+theorem empty_database_fits : Interface.DatabaseFits 0 [] [] := by
+  simp [Interface.DatabaseFits, Interface.ListFits, Interface.ExpiriesFit]
+
 /-! ### Computing the client's steps
 
 A pump at a state with no due timer does nothing. A due timer of a kind
@@ -489,6 +571,14 @@ theorem clientStep_eq {c : ClientConfig} {r : Entropy} {s : ClientState} {a : Cl
     clientStep c r s a = (o, u) := by
   obtain ⟨h1, h2⟩ := huniq _ _ (clientStep_spec ⟨o, u, hex⟩)
   exact Prod.ext h1 h2
+
+/-- The Interface step of an enabled action reports the step's
+observation. -/
+theorem clientReport_of_step {c : ClientConfig} {r : Entropy} {s : ClientState}
+    {a : ClientAction} {o : ClientObservation} {u : ClientState}
+    (hex : ClientTransition c r s a o u) (h : clientStep c r s a = (o, u)) :
+    clientReport c r s a = (some o, u) := by
+  rw [clientReport_enabled ⟨o, u, hex⟩, h]
 
 theorem timer_none {c : ClientConfig} {r : Entropy} {s t : ClientState}
     (h : timerKind c s = none) : ¬ ClientTimer c r s t := by
@@ -778,17 +868,20 @@ computed above, and together they are an accepted client execution. -/
 theorem client_example_run :
     let impl := client exampleClient
     impl.step exampleEntropy impl.start (.command (.boot (some savedLease))) =
-      (.consumed, cRebooting) ∧
-    impl.step exampleEntropy cRebooting .drain = (.output (some (.send rebootRequest)), cDrained) ∧
-    impl.step exampleEntropy cDrained (.receive ackMessage) = (.consumed, cChecking) ∧
-    impl.step exampleEntropy cChecking (.probe 0xc000020a .clear) = (.consumed, cBound) ∧
-    impl.step exampleEntropy cBound (.tick 1800000) = (.consumed, cRenewing) ∧
+      (some .consumed, cRebooting) ∧
+    impl.step exampleEntropy cRebooting .drain =
+      (some (.output (some (.send rebootRequest))), cDrained) ∧
+    impl.step exampleEntropy cDrained (.receive ackMessage) = (some .consumed, cChecking) ∧
+    impl.step exampleEntropy cChecking (.probe 0xc000020a .clear) = (some .consumed, cBound) ∧
+    impl.step exampleEntropy cBound (.tick 1800000) = (some .consumed, cRenewing) ∧
     ClientRun exampleClient exampleEntropy
       [.command (.boot (some savedLease)), .drain, .receive ackMessage,
         .probe 0xc000020a .clear, .tick 1800000]
       [.consumed, .output (some (.send rebootRequest)), .consumed, .consumed, .consumed]
       cRenewing :=
-  ⟨client_boot, client_drain, client_ack, client_probe, client_tick,
+  ⟨clientReport_of_step boot_allowed client_boot, clientReport_of_step drain_allowed client_drain,
+    clientReport_of_step ack_allowed client_ack, clientReport_of_step probe_allowed client_probe,
+    clientReport_of_step tick_allowed client_tick,
     .append (.append (.append (.append (.append (.nil exampleClient_sound) boot_allowed)
       drain_allowed) ack_allowed) probe_allowed) tick_allowed⟩
 
@@ -1355,30 +1448,39 @@ allow. -/
 theorem server_example_run :
     let impl := server exampleServer
     impl.step exampleEntropy (impl.start 0 [] []) (.receive discoverReceived) =
-      (.consumed, svChecking) ∧
+      (some .consumed, svChecking) ∧
     impl.step exampleEntropy svChecking .drain =
-      (.output (some (.checkAddress 0xc000020a)), svCheckDrained) ∧
+      (some (.output (some (.checkAddress 0xc000020a))), svCheckDrained) ∧
     ∃ d, (d = some [79, 75] ∨ d = none) ∧
       impl.step exampleEntropy svCheckDrained (.probe 0xc000020a .clear) =
-        (.consumed, svOffered d) ∧
+        (some .consumed, svOffered d) ∧
       impl.step exampleEntropy (svOffered d) .drain =
-        (.output (some (.send ⟨offerReply d, offerDest⟩)), svOfferDrained d) ∧
+        (some (.output (some (.send ⟨offerReply d, offerDest⟩))), svOfferDrained d) ∧
       ∃ reply, reply.msgType = .ack ∧ reply.yiaddr = 0xc000020a ∧
         reply.serverId = some 0xc0000201 ∧ reply.parameters = [] ∧
         impl.step exampleEntropy (svOfferDrained d) (.receive requestReceived) =
-          (.consumed, svAcking d reply) ∧
+          (some .consumed, svAcking d reply) ∧
         impl.step exampleEntropy (svAcking d reply) (.receive discoverReceived) =
-          (.blocked, svAcking d reply) ∧
+          (some .blocked, svAcking d reply) ∧
         impl.step exampleEntropy (svAcking d reply) .drain =
-          (.output (some (.persist [committedBinding reply] [])), svWaiting d reply) ∧
-        impl.step exampleEntropy (svWaiting d reply) .stored = (.consumed, svAcked d reply) ∧
+          (some (.output (some (.persist [committedBinding reply] []))), svWaiting d reply) ∧
+        impl.step exampleEntropy (svWaiting d reply) .stored =
+          (some .consumed, svAcked d reply) ∧
         impl.step exampleEntropy (svAcked d reply) .drain =
-          (.output (some (.send ⟨reply, offerDest⟩)), { svAcked d reply with outputs := [] }) := by
+          (some (.output (some (.send ⟨reply, offerDest⟩))),
+            { svAcked d reply with outputs := [] }) := by
   obtain ⟨d, hd, hoffer⟩ := server_offer
   obtain ⟨reply, hreq, h1, h2, h3, h4⟩ := server_request d hd
-  exact ⟨server_discover, server_drain_check, d, hd, hoffer, server_drain_offer d, reply, h1, h2, h3,
-    h4, hreq, server_busy d hd reply, server_drain_persist d hd reply, server_stored d reply,
-    server_drain_ack d reply⟩
+  exact ⟨serverReport_of_step ⟨_, _, discover_allowed⟩ server_discover,
+    serverReport_of_step ⟨_, _, drainCheck_allowed⟩ server_drain_check, d, hd,
+    serverReport_of_step ⟨_, _, offer_allowed d hd⟩ hoffer,
+    serverReport_of_step ⟨_, _, drainOffer_allowed d⟩ (server_drain_offer d), reply, h1, h2, h3,
+    h4, serverReport_of_step ⟨_, _, request_allowed d hd⟩ hreq,
+    serverReport_of_step ⟨_, _, busy_allowed d reply⟩ (server_busy d hd reply),
+    serverReport_of_step ⟨_, _, drainPersist_allowed d hd reply⟩
+      (server_drain_persist d hd reply),
+    serverReport_of_step ⟨_, _, stored_allowed d reply⟩ (server_stored d reply),
+    serverReport_of_step ⟨_, _, drainAck_allowed d reply⟩ (server_drain_ack d reply)⟩
 
 /-- The same run is an accepted server execution. -/
 theorem server_run :
@@ -1610,9 +1712,14 @@ theorem server_reachable_run {c : ServerConfig} {r : Entropy} {now : Nat} {commi
     ∃ acts obs, ServerRun c r now committed unavailable acts obs st := by
   induction h with
   | start => exact ⟨[], [], .nil hc hdb⟩
-  | step _ en ih =>
+  | step _ _ en ih =>
     obtain ⟨acts, obs, run⟩ := ih
     exact ⟨_, _, .append run (serverStep_spec en)⟩
+  | @refused st a _ _ dis ih =>
+    have unchanged : ((server c).step r st a).2 = st :=
+      congrArg Prod.snd (serverReport_refused (c := c) (r := r) (s := st) (a := a) dis)
+    rw [unchanged]
+    exact ih
 
 theorem server_capacity {c : ServerConfig} {r : Entropy} {now : Nat} {committed : List Binding}
     {unavailable : List IPv4} (hc : c.Sound) (hdb : DatabaseSound now committed unavailable)
@@ -1625,9 +1732,14 @@ theorem client_reachable_run {c : ClientConfig} {r : Entropy} (hc : c.Sound) {st
     (h : (client c).Reachable c r st) : ∃ acts obs, ClientRun c r acts obs st := by
   induction h with
   | start => exact ⟨[], [], .nil hc⟩
-  | step _ en ih =>
+  | step _ _ en ih =>
     obtain ⟨acts, obs, run⟩ := ih
     exact ⟨_, _, .append run (clientStep_spec en)⟩
+  | @refused st a _ _ dis ih =>
+    have unchanged : ((client c).step r st a).2 = st :=
+      congrArg Prod.snd (clientReport_refused (c := c) (r := r) (s := st) (a := a) dis)
+    rw [unchanged]
+    exact ih
 
 /-- Every state the example client reaches keeps the offer collection
 within `offerCapacity` (`ClientCapacity.offers_bounded`). -/
@@ -1671,13 +1783,49 @@ theorem server_record_capacity {c : ServerConfig} {r : Entropy} {now : Nat}
 /-- The same client step meets the engine's run-based progress contract. -/
 theorem client_correct {c : ClientConfig} (hc : c.Sound) :
     ClientCorrect c (clientStep c) :=
-  ⟨hc, fun _ _ _ _ _ _ enabled => clientStep_spec enabled⟩
+  ⟨hc, fun _ _ _ _ _ _ enabled => clientStep_spec enabled,
+    fun _ _ _ _ _ _ disabled => by simp only [clientStep, disabled, ↓reduceDIte]⟩
+
+/-- `ClientObligations.of_correct` applies to the model step: its wrapper
+is the client implementation's step, `clientReport`, so the model's
+`start`, `step` and `refuse` laws follow from `ClientCorrect` alone. -/
+theorem client_of_correct {c : ClientConfig} (hc : c.Sound) :
+    (client c).view (client c).start = {} ∧
+    (∀ r st a, (client c).Reachable c r st →
+      (∃ o t, ClientTransition c r ((client c).view st) a o t) →
+      ∃ o, ((client c).step r st a).1 = some o ∧
+        ClientTransition c r ((client c).view st) a o ((client c).view ((client c).step r st a).2)) ∧
+    ∀ r st a, (client c).Reachable c r st →
+      (¬ ∃ o t, ClientTransition c r ((client c).view st) a o t) →
+      ((client c).step r st a).1 = none ∧
+        (client c).view ((client c).step r st a).2 = (client c).view st :=
+  Interface.ClientObligations.of_correct (Interface.receiveWith decoder)
+    (clientSend Dhcp.Interface.modelEncoder) (client_correct hc)
 
 /-- The same server step meets the engine's run-based progress contract. -/
 theorem server_correct {c : ServerConfig} {now : Nat} {committed : List Binding}
     {unavailable : List IPv4} (hc : c.Sound) (hdb : DatabaseSound now committed unavailable) :
     ServerCorrect c now committed unavailable (serverStep c) :=
-  ⟨hc, hdb, fun _ _ _ _ _ _ enabled => serverStep_spec enabled⟩
+  ⟨hc, hdb, fun _ _ _ _ _ _ enabled => serverStep_spec enabled,
+    fun _ _ _ _ _ _ disabled => by simp only [serverStep, disabled, ↓reduceDIte]⟩
+
+/-- `ServerObligations.of_correct` applies to the model step: its wrapper
+is the server implementation's step, `serverReport`, so the model's
+`start`, `step` and `refuse` laws follow from `ServerCorrect` alone. -/
+theorem server_of_correct {c : ServerConfig} {now : Nat} {committed : List Binding}
+    {unavailable : List IPv4} (hc : c.Sound) (hdb : DatabaseSound now committed unavailable) :
+    (server c).view ((server c).start now committed unavailable) =
+      serverInitial now committed unavailable ∧
+    (∀ r st a, (server c).Reachable c r now committed unavailable st →
+      (∃ o t, ServerTransition c r ((server c).view st) a o t) →
+      ∃ o, ((server c).step r st a).1 = some o ∧
+        ServerTransition c r ((server c).view st) a o ((server c).view ((server c).step r st a).2)) ∧
+    ∀ r st a, (server c).Reachable c r now committed unavailable st →
+      (¬ ∃ o t, ServerTransition c r ((server c).view st) a o t) →
+      ((server c).step r st a).1 = none ∧
+        (server c).view ((server c).step r st a).2 = (server c).view st :=
+  Interface.ServerObligations.of_correct (serverReceive decoder)
+    (serverSend Dhcp.Interface.modelEncoder) (server_correct hc hdb)
 
 /-! ### Summary -/
 

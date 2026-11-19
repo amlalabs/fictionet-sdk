@@ -6,7 +6,8 @@ at every reachable state, including while storage completion is pending. -/
 
 namespace DhcpEngineSpec.ServerProgress
 
-private def isPersist : ServerOutput → Bool
+/-- A durable write. -/
+def isPersist : ServerOutput → Bool
   | .persist _ _ => true
   | _ => false
 
@@ -70,7 +71,8 @@ theorem run_storage_safe {c : ServerConfig} {r : Entropy} {now committed unavail
   | nil => simp [StorageSafe, serverInitial, serverTick]
   | append _ step ih => exact transition_storage_safe step ih
 
-private theorem drain_enabled {c : ServerConfig} {r : Entropy} {s : ServerState}
+/-- A drain is enabled at every storage-safe state. -/
+theorem drain_enabled {c : ServerConfig} {r : Entropy} {s : ServerState}
     (safe : StorageSafe s) :
     ∃ output next, ServerTransition c r s .drain (.output output) next := by
   cases queue : s.outputs with
@@ -85,6 +87,14 @@ private theorem drain_enabled {c : ServerConfig} {r : Entropy} {s : ServerState}
       exact ⟨some (.persist bindings unavailable), _, .drainStore s _ _ rest queue queued⟩
     | send | checkAddress | noAddress | conflict | released =>
       exact ⟨some _, _, .drain s _ rest queue (by intros; simp)⟩
+
+/-- A drain is enabled at the end state of every spec run. -/
+theorem drain_enabled_run {c : ServerConfig} {r : Entropy}
+    {now committed unavailable actions observations s}
+    (run : ServerRun c r now committed unavailable actions observations s) :
+    ∃ o t, ServerTransition c r s .drain o t :=
+  let ⟨_, next, drain⟩ := drain_enabled (c := c) (r := r) (run_storage_safe run)
+  ⟨_, next, drain⟩
 
 /-- From every reachable server state, drain one output (or observe an
 empty queue), then advance time. This includes queued and waiting writes;
@@ -106,26 +116,40 @@ theorem model_drain_then_tick {c : ServerConfig} {r : Entropy}
     (reachable : (Satisfiable.server c).Reachable c r now committed unavailable s)
     (milliseconds : Nat) :
     let result := (Satisfiable.server c).step r s .drain
-    ∃ output, result.1 = .output output ∧
-      ServerTransition c r s .drain result.1 result.2 ∧
+    ∃ output, result.1 = some (.output output) ∧
+      ServerTransition c r s .drain (.output output) result.2 ∧
       (Satisfiable.server c).step r result.2 (.tick milliseconds) =
-        (.consumed, serverTick result.2 milliseconds) := by
+        (some .consumed, serverTick result.2 milliseconds) := by
   obtain ⟨_, _, run⟩ := Satisfiable.server_reachable_run sound database reachable
   obtain ⟨output, next, drain⟩ := drain_enabled (run_storage_safe run)
-  have actual := Satisfiable.serverStep_spec ⟨.output output, next, drain⟩
+  have enabled : ∃ o t, ServerTransition c r s .drain o t := ⟨_, next, drain⟩
+  have actual := Satisfiable.serverStep_spec enabled
   have all : ∀ observation state, ServerTransition c r s .drain observation state →
       ∃ out, observation = .output out := by
     intro observation state step
     cases step <;> exact ⟨_, rfl⟩
   obtain ⟨out, observed⟩ := all _ _ actual
-  refine ⟨out, observed, actual, ?_⟩
-  apply Satisfiable.serverStep_eq (.tick _ milliseconds)
-  intro observation state step
-  cases step
-  exact ⟨rfl, rfl⟩
+  have reported : (Satisfiable.server c).step r s .drain =
+      (some (Satisfiable.serverStep c r s .drain).1, (Satisfiable.serverStep c r s .drain).2) :=
+    Satisfiable.serverReport_enabled enabled
+  simp only [reported]
+  refine ⟨out, by rw [observed], observed ▸ actual, ?_⟩
+  have ticked : ∃ o t, ServerTransition c r (Satisfiable.serverStep c r s .drain).2
+      (.tick milliseconds) o t := ⟨_, _, .tick _ milliseconds⟩
+  show Satisfiable.serverReport c r _ _ = _
+  rw [Satisfiable.serverReport_enabled ticked]
+  have tick : Satisfiable.serverStep c r (Satisfiable.serverStep c r s .drain).2
+      (.tick milliseconds) =
+      (.consumed, serverTick (Satisfiable.serverStep c r s .drain).2 milliseconds) := by
+    apply Satisfiable.serverStep_eq (.tick _ milliseconds)
+    intro observation state step
+    cases step
+    exact ⟨rfl, rfl⟩
+  rw [tick]
 
 #print axioms transition_storage_safe
 #print axioms run_storage_safe
+#print axioms drain_enabled_run
 #print axioms reachable_drain_then_tick
 #print axioms model_drain_then_tick
 

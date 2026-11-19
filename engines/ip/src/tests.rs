@@ -10,13 +10,14 @@ use etherparse::{
     Ipv4Slice, Ipv6Header, PacketBuilder,
 };
 
+use crate::config::MIN_STATE_BUDGET;
 use crate::engine::{
     delivered_storage, frame_storage, outgoing_storage, output_storage, slot_storage,
 };
-use crate::send::sent_storage;
+use crate::send::{beyond, sent_storage, uncountable};
 use crate::{
-    Address, Buffer, Chain, Config, END, Handle, Held, Ip, LinkCast, Links, List, Local4, Message,
-    Output, Send, Set256,
+    Address, Buffer, Chain, Config, END, Handle, Held, Ip, Key, LinkCast, Links, List, Local4,
+    Message, Output, Recent, Send, Set256,
 };
 
 #[derive(Clone, Debug)]
@@ -47,7 +48,7 @@ impl Buffer for Buf {
     }
 }
 
-type Engine = Ip<Buf, 64, 8, 64, 256>;
+type Engine = Ip<Buf, 64, 8, 128, 256>;
 
 /// xorshift64*: the tests' random source, seeded per test.
 struct Rng(u64);
@@ -129,6 +130,7 @@ fn config() -> Config {
         discover6: false,
         pmtu_age: Some(600000),
         state_budget: 1 << 30,
+        id_seed: [7; 32],
     }
 }
 
@@ -355,6 +357,12 @@ fn fragments(rng: &mut Rng, id: u16, source: [u8; 4], payload: &[u8]) -> Vec<Vec
         at = (at + step).min(payload.len());
         cuts.push(at);
     }
+    fragments_at(id, source, payload, &cuts)
+}
+
+/// The fragments of `payload` between the offsets `cuts` (from 0 to its
+/// length).
+fn fragments_at(id: u16, source: [u8; 4], payload: &[u8], cuts: &[usize]) -> Vec<Vec<u8>> {
     let mut out = Vec::new();
     for w in cuts.windows(2) {
         let part = &payload[w[0]..w[1]];
@@ -609,6 +617,46 @@ fn a_send_goes_out_as_the_spec_describes() {
 }
 
 #[test]
+fn a_send_range_past_its_buffer_sends_the_octets_it_reaches() {
+    let mut e = engine();
+    let data: Vec<u8> = (0..40).collect();
+    // (start, end) of the payload range, and the octets that go out.
+    let cases: [(usize, usize, &[u8]); 4] = [
+        (10, 100, &data[10..]),
+        (50, 100, &[]),
+        (30, 20, &[]),
+        (5, 15, &data[5..15]),
+    ];
+    for (start, end, sent) in cases {
+        let request = Send {
+            source: Address::V4(u32::from_be_bytes(HOST4)),
+            destination: Address::V4(u32::from_be_bytes([192, 0, 2, 2])),
+            protocol: 17,
+            tos: 0,
+            hop_limit: None,
+            dont_fragment: true,
+            options: Held {
+                buf: buf(Vec::new()),
+                span: fictionet_codec::parse::Span { start: 3, end: 9 },
+            },
+            payload: Held {
+                buf: buf(data.clone()),
+                span: fictionet_codec::parse::Span { start, end },
+            },
+            receiver_limit: None,
+            initializing: false,
+        };
+        assert!(e.step(Message::Send(request)));
+        let frame = e.take_transmitted().unwrap();
+        let bytes = frame_bytes(&frame);
+        let ip = Ipv4Slice::from_slice(&bytes).unwrap();
+        assert_eq!(ip.header().ihl(), 5);
+        assert_eq!(ip.payload().payload, sent);
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+#[test]
 fn non_atomic_sends_never_repeat_an_identification_within_its_lifetime() {
     // An engine with a 1024-entry history is larger than a test thread's stack.
     let run = std::thread::Builder::new()
@@ -620,7 +668,7 @@ fn non_atomic_sends_never_repeat_an_identification_within_its_lifetime() {
 
 fn fresh_identifications() {
     let mut rng = Rng(0x1d1d_0000_0000_0006);
-    let mut e: Ip<Buf, 64, 8, 64, 1024> = Ip::new(config(), 0).unwrap();
+    let mut e: Ip<Buf, 64, 8, 128, 1024> = Ip::new(config(), 0).unwrap();
     let mut seen = std::collections::HashSet::new();
     for _ in 0..800 {
         let payload = rng.sized(1, 100);
@@ -682,6 +730,98 @@ fn an_echo_request_is_answered_with_its_data() {
         }
         assert_eq!(icmp.payload(), &data[..]);
         assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// RFC 1122 3.2.2.6: an Echo Request larger than the path goes back with
+/// all of its data, in fragments, and the fragments put together are the
+/// reply.
+#[test]
+fn an_echo_request_larger_than_the_path_is_answered_whole_in_fragments() {
+    let mut rng = Rng(0xec40_0000_0000_0021);
+    let mut cfg = config();
+    cfg.mtu4 = 300;
+    let mut e: Engine = Ip::new(cfg, 0).unwrap();
+    for _ in 0..50 {
+        let id = rng.next() as u16;
+        let seq = rng.next() as u16;
+        let data = rng.sized(300, 1500);
+        let source = [192, 0, 2, 2 + rng.below(250) as u8];
+        let mut packet = Vec::new();
+        PacketBuilder::ipv4(source, HOST4, 64)
+            .icmpv4_echo_request(id, seq)
+            .write(&mut packet, &data)
+            .unwrap();
+        assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+        assert!(e.emit_icmp());
+        let mut frames = Vec::new();
+        while let Some(f) = e.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        assert!(frames.len() >= 2);
+        for f in &frames {
+            assert!(f.len() <= 300);
+        }
+        let message = tiled(&frames, 300, &[], &[]);
+        assert!(sums_to_ones(&[&message]));
+        let icmp = Icmpv4Slice::from_slice(&message).unwrap();
+        match icmp.icmp_type() {
+            Icmpv4Type::EchoReply(echo) => {
+                assert_eq!(echo.id, id);
+                assert_eq!(echo.seq, seq);
+            }
+            _ => panic!("not an echo reply"),
+        }
+        assert_eq!(icmp.payload(), &data[..]);
+        assert!(e.icmp.len() == 0);
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// A waiting message with no next hop goes back up refused, carrying the
+/// octets the engine would have sent (`Transition.emitIcmpNoRoute`): the
+/// same Echo Reply, sent where a gateway exists, has exactly that ICMP
+/// message, checksum included.
+#[test]
+fn an_unroutable_icmp_message_is_refused_with_its_encoding() {
+    let mut rng = Rng(0xec40_0000_0000_0011);
+    let mut lone = config();
+    lone.gateways4 = List::<u32>::EMPTY;
+    let mut lone = match Engine::new(lone, 0) {
+        Some(e) => e,
+        None => panic!("a valid configuration is refused"),
+    };
+    let mut routed = engine();
+    for _ in 0..100 {
+        let id = rng.next() as u16;
+        let seq = rng.next() as u16;
+        let data = rng.sized(0, 1000);
+        let source = [198, 51, 100, 1 + rng.below(250) as u8];
+        let mut packet = Vec::new();
+        PacketBuilder::ipv4(source, HOST4, 64)
+            .icmpv4_echo_request(id, seq)
+            .write(&mut packet, &data)
+            .unwrap();
+        assert!(lone.step(Message::Packet4(buf(packet.clone()), LinkCast::Unicast)));
+        assert!(routed.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+        assert!(lone.emit_icmp());
+        assert!(routed.emit_icmp());
+        assert!(lone.take_transmitted().is_none());
+        let refused = match lone.take_received() {
+            Some(Output::Refused(r)) => r,
+            _ => panic!("no refusal"),
+        };
+        // The routed reply goes off-link, so in fragments of 576 octets when
+        // larger (RFC 1122 3.3.3); put together they are the refused payload.
+        let mut frames = Vec::new();
+        while let Some(f) = routed.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        assert_eq!(refused.payload.bytes(), &tiled(&frames, 576, &[], &[])[..]);
+        assert_eq!(refused.protocol, 1);
+        assert_eq!(refused.destination, Address::V4(u32::from_be_bytes(source)));
+        assert!(sums_to_ones(&[refused.payload.bytes()]));
+        assert_eq!(recount(&mut lone), lone.storage());
     }
 }
 
@@ -913,6 +1053,7 @@ fn sends_with_options_go_out_stamped_or_are_refused() {
         std::vec![130, 4, 0, 0],
         // Loose and Strict Source Routes together.
         std::vec![131, 7, 4, 192, 0, 2, 7, 137, 7, 4, 192, 0, 2, 8],
+        std::vec![137, 7, 4, 192, 0, 2, 8, 131, 7, 4, 192, 0, 2, 7],
         // A nonzero octet after End of Option List.
         std::vec![0, 0, 1, 0],
         // A Timestamp of flag 2, and a misaligned pointer.
@@ -968,6 +1109,23 @@ fn sends_with_options_go_out_stamped_or_are_refused() {
         assert_eq!(ip.header().options(), &expected[..]);
         assert_eq!(ip.payload().payload, &[9u8; 100][..]);
         assert_eq!(recount(&mut e), e.storage());
+    }
+    // A Timestamp whose length reaches into the IHL padding: on the wire it is
+    // the option its length octet says (RFC 791 3.1), and it goes out stamped.
+    for asked in [
+        std::vec![68u8, 8, 5, 0, 0, 0, 0],
+        std::vec![68u8, 12, 5, 0, 0, 0, 0, 0, 0, 0],
+    ] {
+        assert!(e.step(Message::Send(send(&asked, [192, 0, 2, 9]))));
+        let frame = e.take_transmitted().unwrap();
+        let bytes = frame_bytes(&frame);
+        let ip = Ipv4Slice::from_slice(&bytes).unwrap();
+        let stamp = (0x8000_0000 | (now % 0x8000_0000) as u32).to_be_bytes();
+        let mut expected = asked.clone();
+        expected.resize(expected.len().div_ceil(4) * 4, 0);
+        expected[2] = 9;
+        expected[4..8].copy_from_slice(&stamp);
+        assert_eq!(ip.header().options(), &expected[..]);
     }
 }
 
@@ -1092,6 +1250,111 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
     }
 }
 
+#[test]
+fn a_probe_goes_out_only_when_the_path_allows_it() {
+    let mut cfg = config();
+    cfg.discover4 = true;
+    let mut e: Engine = Ip::new(cfg, 0).unwrap();
+    let source = Address::V4(u32::from_be_bytes(HOST4));
+    let destination = Address::V4(u32::from_be_bytes([192, 0, 2, 9]));
+    let request = |size: usize, dont_fragment: bool| {
+        let payload = std::vec![5u8; size];
+        Send {
+            source,
+            destination,
+            protocol: 17,
+            tos: 0,
+            hop_limit: None,
+            dont_fragment,
+            options: empty(),
+            payload: Held {
+                buf: buf(payload.clone()),
+                span: fictionet_codec::parse::Span {
+                    start: 0,
+                    end: payload.len(),
+                },
+            },
+            receiver_limit: Some(1500),
+            initializing: false,
+        }
+    };
+    let paths = |e: &Engine| {
+        (0..e.paths.len())
+            .map(|i| {
+                e.paths.get(i).map(|p| {
+                    (
+                        p.source,
+                        p.destination,
+                        p.tos,
+                        p.mtu,
+                        p.last_error,
+                        p.last_increase,
+                        p.last_probe,
+                        p.probe_mtu,
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+    };
+    let refused = |e: &mut Engine, size: usize, dont_fragment: bool, mtu: u32| {
+        let before = paths(e);
+        let storage = e.storage();
+        assert!(e.step(Message::Probe(request(size, dont_fragment), mtu)));
+        assert!(matches!(e.take_received(), Some(Output::Refused(_))));
+        assert!(e.take_received().is_none());
+        assert!(e.take_transmitted().is_none());
+        assert_eq!(paths(e), before);
+        assert_eq!(e.storage(), storage);
+    };
+    // No entry for the path: its estimate is the first-hop MTU, which no
+    // probe may exceed (`ProbeSendable`).
+    refused(&mut e, 1480, true, 1500);
+    // A Too Big at 0 lowers the path to 1200.
+    assert!(e.step(Message::Send(request(1000, true))));
+    let sent = frame_bytes(&e.take_transmitted().unwrap());
+    let router = [192, 0, 2, 254];
+    let packet = too_big4(router, &sent[..28], 1200);
+    assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+    while e.take_received().is_some() {}
+    // Within five minutes of the error no probe goes (RFC 1191 3).
+    refused(&mut e, 1480, true, 1500);
+    assert!(e.step(Message::Tick(300000)));
+    // A size that is not the packet's, one above the first-hop MTU, one not
+    // above the estimate, and one without Don't Fragment are refused.
+    refused(&mut e, 1000, true, 1500);
+    refused(&mut e, 1481, true, 1501);
+    refused(&mut e, 1180, true, 1200);
+    refused(&mut e, 1480, false, 1500);
+    // A 1500-octet probe goes whole, with Don't Fragment and ID 0, and the
+    // path records it; the estimate stays until it is confirmed.
+    let storage = e.storage();
+    assert!(e.step(Message::Probe(request(1480, true), 1500)));
+    assert!(e.take_received().is_none());
+    let frame = frame_bytes(&e.take_transmitted().unwrap());
+    assert_eq!(frame.len(), 1500);
+    assert_eq!(frame[6] & 0x40, 0x40);
+    assert_eq!(&frame[4..6], &[0, 0]);
+    let path = *e.paths.get(e.paths.len() - 1).unwrap();
+    assert_eq!(path.mtu, 1200);
+    assert_eq!(path.last_probe, Some(300000));
+    assert_eq!(path.probe_mtu, Some(1500));
+    assert_eq!(recount(&mut e), e.storage());
+    assert!(e.storage() >= storage);
+    // The next probe waits for the probe interval.
+    refused(&mut e, 1480, true, 1500);
+    // The transport confirms the probe: the estimate rises to it.
+    assert!(e.step(Message::ProbeSucceeded {
+        source,
+        destination,
+        tos: 0,
+        mtu: 1500,
+    }));
+    let path = *e.paths.get(e.paths.len() - 1).unwrap();
+    assert_eq!(path.mtu, 1500);
+    assert_eq!(path.probe_mtu, None);
+    assert_eq!(recount(&mut e), e.storage());
+}
+
 /// Checks the fragments `frames` of one datagram against RFC 791 3.2
 /// (`IpSpec.Fragments4`) and returns its data in order: each within `emtu`
 /// with a valid checksum, one Identification, Don't Fragment clear, More
@@ -1174,7 +1437,7 @@ fn a_large_send_goes_in_fragments() {
     // the newest four and is charged for those alone.
     let mut cfg = config();
     cfg.discover4 = true;
-    let mut small: Ip<Buf, 64, 8, 64, 4> = Ip::new(cfg, 0).unwrap();
+    let mut small: Ip<Buf, 64, 8, 128, 4> = Ip::new(cfg, 0).unwrap();
     for _ in 0..20 {
         let payload = rng.sized(1500, 9000);
         let request = Send {
@@ -1213,6 +1476,43 @@ fn a_large_send_goes_in_fragments() {
     }
 }
 
+/// The fragments follow RFC 791 3.2's procedure: the first carries its room
+/// cut to a multiple of eight, and each remainder goes whole when it fits
+/// after a later header. 97 data octets at an MTU of 70 with 20-octet headers
+/// go as 48 then 49 (not 48, 48 and 1); every length is checked against the
+/// procedure computed here.
+#[test]
+fn fragments_follow_the_rfc_791_procedure() {
+    let mut cfg = config();
+    cfg.mtu4 = 70;
+    let mut e = Engine::new(cfg, 0).unwrap();
+    for length in 51..400usize {
+        let payload = std::vec![7u8; length];
+        let request = udp_send([192, 0, 2, 9], false, &payload);
+        assert!(e.step(Message::Send(request)));
+        let mut frames = Vec::new();
+        while let Some(f) = e.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        let mut expected = std::vec![48usize];
+        let mut rest = length - 48;
+        while rest > 50 {
+            expected.push(48);
+            rest -= 48;
+        }
+        expected.push(rest);
+        let sizes: Vec<usize> = frames.iter().map(|f| f.len() - 20).collect();
+        assert_eq!(sizes, expected, "length {length}");
+        assert_eq!(tiled(&frames, 70, &[], &[]), payload);
+        if length == 97 {
+            assert_eq!(sizes, [48, 49]);
+        }
+        assert!(e.take_received().is_none());
+        assert_eq!(recount(&mut e), e.storage());
+        assert!(e.step(Message::Tick(e.now() + 10_000_000)));
+    }
+}
+
 /// An ICMP error larger than the link MTU goes in fragments
 /// (`Transition.emitIcmp4Fragments`): with an MTU of 300, a Protocol
 /// Unreachable quoting 548 octets no longer stalls the queue.
@@ -1239,7 +1539,79 @@ fn a_large_error_goes_in_fragments() {
         assert!(sums_to_ones(&[&message]));
         assert_eq!((message[0], message[1]), (3, 2));
         assert_eq!(&message[8..], &packet[..message.len() - 8]);
-        assert!(e.icmp.is_empty());
+        assert!(e.icmp.len() == 0);
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// The error builder writes the next-hop MTU of a Fragmentation Needed in
+/// the low 16 bits of the second word (RFC 1191 4) and the MTU of a Packet
+/// Too Big as the whole word, with code 0 (RFC 4443 3.2), as
+/// `IpSpec.errorMessage` and `IpSpec.IcmpEncoded` say.
+#[test]
+fn the_error_builder_writes_the_mtu_of_a_size_report() {
+    let mut rng = Rng(0x3104_0000_0000_0002);
+    for _ in 0..50 {
+        let mut e = engine();
+        let source4 = [192, 0, 2, 9];
+        let data = rng.sized(8, 64);
+        let mut packet = Vec::new();
+        PacketBuilder::ipv4(source4, HOST4, 64)
+            .write(&mut packet, IpNumber(99), &data)
+            .unwrap();
+        let mtu = rng.next() as u32;
+        let report = crate::engine::Report {
+            ipv6: false,
+            kind: 3,
+            code: 4,
+            pointer: mtu,
+            invoking: Held {
+                span: fictionet_codec::parse::Span {
+                    start: 0,
+                    end: packet.len(),
+                },
+                buf: buf(packet),
+            },
+        };
+        e.error_action(report, crate::engine::Quote::Longest);
+        assert!(e.emit_icmp());
+        let bytes = frame_bytes(&e.take_transmitted().unwrap());
+        let ip = Ipv4Slice::from_slice(&bytes).unwrap();
+        let icmp = Icmpv4Slice::from_slice(ip.payload().payload).unwrap();
+        match icmp.icmp_type() {
+            Icmpv4Type::DestinationUnreachable(
+                etherparse::icmpv4::DestUnreachableHeader::FragmentationNeeded { next_hop_mtu },
+            ) => assert_eq!(next_hop_mtu as u32, mtu & 0xffff),
+            _ => panic!("not a Fragmentation Needed"),
+        }
+        assert_eq!(recount(&mut e), e.storage());
+
+        let source6 = [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9];
+        let packet = ipv6_packet(source6, IpNumber(99), &data);
+        let mtu = rng.next() as u32;
+        let report = crate::engine::Report {
+            ipv6: true,
+            kind: 2,
+            code: rng.next() as u8,
+            pointer: mtu,
+            invoking: Held {
+                span: fictionet_codec::parse::Span {
+                    start: 0,
+                    end: packet.len(),
+                },
+                buf: buf(packet),
+            },
+        };
+        e.error_action(report, crate::engine::Quote::Longest);
+        assert!(e.emit_icmp());
+        let bytes = frame_bytes(&e.take_transmitted().unwrap());
+        let icmp = Icmpv6Slice::from_slice(&bytes[40..]).unwrap();
+        assert!(icmp.is_checksum_valid(HOST6, source6));
+        match icmp.icmp_type() {
+            Icmpv6Type::PacketTooBig { mtu: written } => assert_eq!(written, mtu),
+            _ => panic!("not a Packet Too Big"),
+        }
+        assert_eq!(icmp.code_u8(), 0);
         assert_eq!(recount(&mut e), e.storage());
     }
 }
@@ -1257,36 +1629,43 @@ fn echo_request4(id: u16, data: &[u8]) -> Vec<u8> {
 /// Room for an encoded ICMP message is room for the state after it: the
 /// message's own storage goes in the same step (`Transition.emitIcmp4` and
 /// `Admitted`). With the budget at the successor's storage it goes; one
-/// below, it stays, with the engine unchanged.
+/// below, it stays, with the engine unchanged. A delivery held first lifts
+/// both budgets above the least valid one (`MIN_STATE_BUDGET`).
 #[test]
 fn an_encoded_icmp_message_needs_room_only_for_its_successor() {
     let mut rng = Rng(0x1c40_0000_0000_0023);
     for round in 0..50 {
         let data = rng.sized(0, 200);
         let packet = echo_request4(round, &data);
+        let source = remote4(&mut rng);
+        let filler = rng.bytes(1000);
+        let pad = ipv4_datagram(&mut rng, source, IpNumber::UDP, &filler);
         // The storage after the reply is encoded, with room to spare.
         let mut wide = engine();
+        assert!(wide.step(Message::Packet4(buf(pad.clone()), LinkCast::Unicast)));
         assert!(wide.step(Message::Packet4(buf(packet.clone()), LinkCast::Unicast)));
         let waiting = wide.storage();
         assert!(wide.emit_icmp());
         let after = wide.storage();
         assert!(waiting < after);
+        assert!(MIN_STATE_BUDGET < after - 1);
         for (budget, goes) in [(after, true), (after - 1, false)] {
             let mut cfg = config();
             cfg.state_budget = budget;
             let mut e = Engine::new(cfg, 0).unwrap();
+            assert!(e.step(Message::Packet4(buf(pad.clone()), LinkCast::Unicast)));
             assert!(e.step(Message::Packet4(buf(packet.clone()), LinkCast::Unicast)));
             assert_eq!(e.storage(), waiting);
             assert_eq!(e.emit_icmp(), goes);
             if goes {
                 assert_eq!(e.storage(), after);
-                assert!(e.icmp.is_empty());
+                assert!(e.icmp.len() == 0);
                 assert_eq!(e.transmitted.len(), 1);
             } else {
                 assert_eq!(e.storage(), waiting);
                 assert_eq!(e.icmp.len(), 1);
                 assert!(e.transmitted.is_empty());
-                assert!(e.recent.is_empty());
+                assert!(e.recent.len() == 0);
             }
             assert_eq!(recount(&mut e), e.storage());
         }
@@ -1527,7 +1906,7 @@ fn port_unreachable_names_its_delivery_by_handle() {
 fn sends_at_a_fixed_clock_keep_going_past_the_history() {
     let mut cfg = config();
     cfg.discover4 = true;
-    let mut e: Ip<Buf, 64, 8, 64, 16> = Ip::new(cfg, 0).unwrap();
+    let mut e: Ip<Buf, 64, 8, 128, 16> = Ip::new(cfg, 0).unwrap();
     let payload = buf(std::vec![7u8; 1000]);
     for _ in 0..200 {
         let request = Send {
@@ -1620,6 +1999,191 @@ fn time_moves_when_its_reports_do_not_fit() {
     assert!(!e.step(Message::Tick(29_999)));
 }
 
+/// Any 64-bit clock works (owner decision 1): no time is added to, so a
+/// reassembly, an Identification and a sent packet written one MDL before
+/// 2^62, or before `u64::MAX`, each live exactly their lifetimes, the sent
+/// packet across the tick to that clock.
+#[test]
+fn rows_live_their_lifetimes_up_to_the_last_clock() {
+    let mut cfg = config();
+    cfg.discover4 = true;
+    let mdl = cfg.mdl();
+    let source = [198, 51, 100, 7];
+    let payload = std::vec![5u8; 64];
+    let parts = fragments_at(9, source, &payload, &[0, 32, 64]);
+    for last in [1u64 << 62, u64::MAX] {
+        let start = last - mdl;
+        let mut e: Engine = Ip::new(cfg, start).unwrap();
+        assert!(e.step(Message::Send(udp_send([192, 0, 2, 9], false, &[1]))));
+        assert!(e.take_transmitted().is_some());
+        assert!(e.step(Message::Packet4(buf(parts[0].clone()), LinkCast::Unicast)));
+        let rows = |e: &Engine| (e.slots.len(), e.recent.len(), e.sent.len());
+        assert_eq!(rows(&e), (1, 1, 1));
+        assert!(e.step(Message::Tick(start + 29_999)));
+        assert_eq!(rows(&e), (1, 1, 1));
+        // The reassembly's timeout: it goes with its Time Exceeded.
+        assert!(e.step(Message::Tick(start + 30_000)));
+        assert_eq!(rows(&e), (0, 1, 1));
+        assert!(e.emit_icmp());
+        let frame = e.take_transmitted().unwrap();
+        let bytes = frame_bytes(&frame);
+        let ip = Ipv4Slice::from_slice(&bytes).unwrap();
+        assert_eq!(ip.header().destination(), source);
+        // The report is a datagram of its own, with its own two rows.
+        assert_eq!(rows(&e), (0, 2, 2));
+        assert!(e.step(Message::Tick(last - 1)));
+        assert_eq!(rows(&e), (0, 2, 2));
+        // One MDL after the send its Identification is free; its sent
+        // packet lives on across the tick to `last`.
+        assert!(e.step(Message::Tick(last)));
+        assert_eq!(rows(&e), (0, 1, 2));
+        assert_eq!(e.now(), last);
+        if last < u64::MAX {
+            assert!(e.step(Message::Tick(last + 30_000 - 1)));
+            assert_eq!(rows(&e), (0, 1, 2));
+            assert!(e.step(Message::Tick(last + 30_000)));
+            assert_eq!(rows(&e), (0, 0, 2));
+            assert!(e.step(Message::Tick(last + mdl - 1)));
+            assert_eq!(rows(&e), (0, 0, 2));
+            assert!(e.step(Message::Tick(last + mdl)));
+            assert_eq!(rows(&e), (0, 0, 1));
+            assert!(e.step(Message::Tick(last + mdl + 30_000)));
+            assert_eq!(rows(&e), (0, 0, 0));
+        } else {
+            // The clock stays at its last value; time does not go back.
+            assert!(e.step(Message::Tick(last)));
+            assert!(!e.step(Message::Tick(last - 1)));
+            assert_eq!(rows(&e), (0, 1, 2));
+        }
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// `paths` paths lowered by a Too Big at 0; a one-octet send at 300000
+/// whose history row expires at 540000; with `due_slot`, a lone later
+/// fragment at 450000 whose reassembly is due at 570000 (no report: it has
+/// no offset-zero fragment); two live first fragments at 539000. Then the
+/// clock moves to 600000 with a budget `below` octets under the storage
+/// after the same tick on an engine with room for everything. Returns the
+/// engine after the tick and the storage before it.
+fn aging_tick(paths: u8, due_slot: bool, below: u64) -> (Engine, u64) {
+    let mut cfg = config();
+    cfg.discover4 = true;
+    cfg.timeout4 = 120000;
+    let send = |destination: [u8; 4], size: usize| {
+        let payload = std::vec![5u8; size];
+        Send {
+            source: Address::V4(u32::from_be_bytes(HOST4)),
+            destination: Address::V4(u32::from_be_bytes(destination)),
+            protocol: 17,
+            tos: 0,
+            hop_limit: None,
+            dont_fragment: true,
+            options: empty(),
+            payload: Held {
+                buf: buf(payload.clone()),
+                span: fictionet_codec::parse::Span {
+                    start: 0,
+                    end: payload.len(),
+                },
+            },
+            receiver_limit: Some(1500),
+            initializing: false,
+        }
+    };
+    let fillers =
+        [3u16, 4].map(|id| fragments_at(id, [192, 0, 2, 77], &[9u8; 1400], &[0, 1200, 1400]));
+    let lone = fragments_at(5, [192, 0, 2, 78], &[9u8; 16], &[0, 8, 16]);
+    let setup = |e: &mut Engine| {
+        for i in 0..paths {
+            assert!(e.step(Message::Send(send([192, 0, 2, 9 + i], 8))));
+            let sent = frame_bytes(&e.take_transmitted().unwrap());
+            let packet = too_big4([192, 0, 2, 254], &sent[..28], 1200);
+            assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+            assert!(matches!(e.take_received(), Some(Output::PathMtuChanged(_))));
+            assert!(matches!(e.take_received(), Some(Output::TransportError(_))));
+            assert!(e.take_received().is_none());
+        }
+        assert_eq!(e.paths.len(), paths as usize);
+        // The rows of those sends expire; no path is due yet.
+        assert!(e.step(Message::Tick(300000)));
+        assert!(e.sent.len() == 0);
+        assert!(e.take_received().is_none());
+        assert!(e.step(Message::Send(send([192, 0, 2, 100], 1))));
+        assert!(e.take_transmitted().is_some());
+        assert_eq!(e.sent.len(), 1);
+        assert_eq!(sent_storage(e.sent.get(0).unwrap()), 22);
+        if due_slot {
+            assert!(e.step(Message::Tick(450000)));
+            assert!(e.step(Message::Packet4(buf(lone[1].clone()), LinkCast::Unicast)));
+        }
+        assert!(e.step(Message::Tick(539000)));
+        for filler in &fillers {
+            assert!(e.step(Message::Packet4(buf(filler[0].clone()), LinkCast::Unicast)));
+        }
+        assert_eq!(e.slots.len(), 2 + due_slot as usize);
+        assert!(e.take_received().is_none());
+    };
+    let mut roomy: Engine = Ip::new(cfg, 0).unwrap();
+    setup(&mut roomy);
+    let before = roomy.storage();
+    assert!(roomy.step(Message::Tick(600000)));
+    cfg.state_budget = roomy.storage() - below;
+    let mut e: Engine = Ip::new(cfg, 0).unwrap();
+    setup(&mut e);
+    assert_eq!(e.storage(), before);
+    assert!(e.step(Message::Tick(600000)));
+    assert_eq!(e.now(), 600000);
+    assert!(e.sent.len() == 0);
+    assert_eq!(e.slots.len(), 2);
+    assert!(e.icmp.len() == 0);
+    assert_eq!(recount(&mut e), e.storage());
+    (e, before)
+}
+
+/// The aging notices `e` queued, each for an estimate of 1200.
+fn aging_notices(e: &mut Engine) -> usize {
+    let mut notices = 0;
+    while let Some(o) = e.take_received() {
+        assert!(matches!(o, Output::PathMtuProbeDue(ref n) if n.mtu == 1200));
+        notices += 1;
+    }
+    notices
+}
+
+/// `Machine.tick` releases the expired histories before it queues, so a
+/// notice fits in the storage they free. The three notices take 27 octets
+/// and the expired row frees 22: at a budget 5 octets over the storage
+/// before the tick they fill it exactly; one octet below, nothing is
+/// queued (`Transition.tickFull`) and the row is released all the same.
+#[test]
+fn aging_notices_fit_in_the_storage_the_tick_releases() {
+    let (mut fits, before) = aging_tick(3, false, 0);
+    assert_eq!(fits.config.state_budget, before + 5);
+    assert_eq!(fits.storage(), fits.config.state_budget);
+    assert_eq!(aging_notices(&mut fits), 3);
+    let (mut full, before) = aging_tick(3, false, 1);
+    assert_eq!(aging_notices(&mut full), 0);
+    assert_eq!(full.storage(), before - 22);
+}
+
+/// A due reassembly finances the aging notices of the same tick: ten
+/// notices (90 octets) fit only once the expired row and the due slot are
+/// released, and fill the budget exactly; one octet below, nothing is
+/// queued and both are released.
+#[test]
+fn aging_notices_fit_in_the_storage_a_due_slot_frees() {
+    let (mut fits, before) = aging_tick(10, true, 0);
+    let budget = fits.config.state_budget;
+    assert!(budget >= before);
+    assert!(before - 22 + 90 > budget);
+    assert_eq!(fits.storage(), budget);
+    assert_eq!(aging_notices(&mut fits), 10);
+    let (mut full, _) = aging_tick(10, true, 1);
+    assert_eq!(aging_notices(&mut full), 0);
+    assert_eq!(full.storage() + 90, budget);
+}
+
 #[test]
 fn the_queries_answer_as_the_messages_do() {
     let mut rng = Rng(0x9e7a_0000_0000_0023);
@@ -1657,7 +2221,8 @@ fn the_queries_answer_as_the_messages_do() {
 }
 
 /// `IpSpec.Config.Valid` gives every table a row, discovery on or off: the
-/// queues (RFC 1122 3.2.2.3), the fragments (RFC 1122 3.2.1.4) and the tables
+/// queues (RFC 1122 3.2.2.3), the fragments (70 rows: RFC 791 3.2, RFC 1122
+/// 3.2.1.4 and 3.3.2, a 576-octet datagram in 8-octet fragments) and the tables
 /// sized by the history (RFC 6864 4.3; RFC 1122 3.3.1.2 and 3.3.1.4).
 #[test]
 fn every_table_has_a_row() {
@@ -1665,9 +2230,384 @@ fn every_table_has_a_row() {
         let mut cfg = config();
         cfg.discover4 = discover;
         cfg.discover6 = discover;
-        assert!(Ip::<Buf, 1, 8, 1, 1>::new(cfg, 0).is_some());
-        assert!(Ip::<Buf, 0, 8, 64, 4>::new(cfg, 0).is_none());
+        assert!(Ip::<Buf, 1, 8, 70, 1>::new(cfg, 0).is_some());
+        assert!(Ip::<Buf, 1, 8, 69, 1>::new(cfg, 0).is_none());
+        assert!(Ip::<Buf, 0, 8, 128, 4>::new(cfg, 0).is_none());
         assert!(Ip::<Buf, 64, 8, 0, 4>::new(cfg, 0).is_none());
-        assert!(Ip::<Buf, 64, 8, 64, 0>::new(cfg, 0).is_none());
+        assert!(Ip::<Buf, 64, 8, 128, 0>::new(cfg, 0).is_none());
+    }
+}
+
+/// The least state budget (`IpSpec.datagramBudget`, RFC 791 3.2 and RFC
+/// 1122 3.3.2) holds a 576-octet datagram whole, and in fragments whether
+/// the first piece is short (8 octets) or long (552, the largest invoking
+/// datagram); one octet less is not a valid configuration.
+#[test]
+fn the_least_budget_holds_a_576_octet_datagram() {
+    let mut low = config();
+    low.state_budget = MIN_STATE_BUDGET - 1;
+    assert!(Engine::new(low, 0).is_none());
+    let mut cfg = config();
+    cfg.state_budget = MIN_STATE_BUDGET;
+    let mut rng = Rng(0x0576_0000_0000_0031);
+    let payload = rng.bytes(556);
+    let source = remote4(&mut rng);
+    let whole = ipv4_datagram(&mut rng, source, IpNumber::UDP, &payload);
+    assert_eq!(whole.len(), 576);
+    let shapes = [
+        std::vec![whole],
+        fragments_at(7, source, &payload, &[0, 8, 556]),
+        fragments_at(8, source, &payload, &[0, 552, 556]),
+    ];
+    for parts in shapes {
+        let mut e = Engine::new(cfg, 0).unwrap();
+        for part in parts {
+            assert!(e.step(Message::Packet4(buf(part), LinkCast::Unicast)));
+            assert!(e.storage() <= MIN_STATE_BUDGET);
+        }
+        assert_eq!(e.delivered.len(), 1);
+        match e.take_received() {
+            Some(Output::Deliver(d, _)) => assert_eq!(d.payload.bytes(), &payload[..]),
+            _ => panic!("no delivery"),
+        }
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// A non-atomic UDP send of `payload` from the host to `destination`.
+fn udp_send(destination: [u8; 4], dont_fragment: bool, payload: &[u8]) -> Send<Buf> {
+    Send {
+        source: Address::V4(u32::from_be_bytes(HOST4)),
+        destination: Address::V4(u32::from_be_bytes(destination)),
+        protocol: 17,
+        tos: 0,
+        hop_limit: Some(9),
+        dont_fragment,
+        options: empty(),
+        payload: Held {
+            buf: buf(payload.to_vec()),
+            span: fictionet_codec::parse::Span {
+                start: 0,
+                end: payload.len(),
+            },
+        },
+        receiver_limit: None,
+        initializing: false,
+    }
+}
+
+/// The Identification of the next frame out.
+fn sent_id<const H: usize>(e: &mut Ip<Buf, 64, 8, 128, H>) -> u16 {
+    let frame = e.take_transmitted().unwrap();
+    let bytes = frame_bytes(&frame);
+    Ipv4Slice::from_slice(&bytes)
+        .unwrap()
+        .header()
+        .identification()
+}
+
+/// RFC 7739 5: non-atomic Identifications are drawn from the engine's
+/// stream, not counted. The same seed gives the same draws; another seed
+/// gives others; and no Identification is the one before it plus one, as a
+/// counter's would be. Atomic datagrams carry zero (RFC 6864 4.1).
+#[test]
+fn identifications_are_drawn_from_the_seed() {
+    let ids = |seed: u8| {
+        let mut cfg = config();
+        cfg.id_seed = [seed; 32];
+        let mut e = Engine::new(cfg, 0).unwrap();
+        let mut out = Vec::new();
+        for k in 0..40u8 {
+            assert!(e.step(Message::Send(udp_send([192, 0, 2, 9], false, &[k]))));
+            out.push(sent_id(&mut e));
+        }
+        assert!(e.step(Message::Send(udp_send([192, 0, 2, 9], true, &[1]))));
+        assert_eq!(sent_id(&mut e), 0);
+        out
+    };
+    let first = ids(1);
+    assert_eq!(first, ids(1));
+    assert_ne!(first, ids(2));
+    assert!(first.windows(2).all(|w| w[1] != w[0].wrapping_add(1)));
+}
+
+/// A send refused for want of room draws nothing: after the queue drains,
+/// the retry carries the Identification a run with the same seed and no
+/// refusal gives its next send.
+#[test]
+fn a_refused_send_leaves_the_identification_stream() {
+    let fill = || {
+        let mut e = Engine::new(config(), 0).unwrap();
+        let mut k = 0u8;
+        while e.step(Message::Send(udp_send([192, 0, 2, 9], false, &[k]))) {
+            k += 1;
+        }
+        (e, k)
+    };
+    // Control: the queue fills, drains, and the next send goes.
+    let (mut control, sent) = fill();
+    while control.take_transmitted().is_some() {}
+    assert!(control.step(Message::Send(udp_send([192, 0, 2, 9], false, &[0]))));
+    let expected = sent_id(&mut control);
+    // The same, with one more refused send before the drain.
+    let (mut e, again) = fill();
+    assert_eq!(again, sent);
+    assert!(!e.step(Message::Send(udp_send([192, 0, 2, 9], false, &[0]))));
+    while e.take_transmitted().is_some() {}
+    assert!(e.step(Message::Send(udp_send([192, 0, 2, 9], false, &[0]))));
+    assert_eq!(sent_id(&mut e), expected);
+}
+
+/// RFC 6864 4.3, per tuple: with every Identification but one in use for a
+/// tuple, a send on that tuple gets the one left, and a send on another
+/// tuple gets one too. The history holds all 65536 rows the spec allows.
+#[test]
+fn the_last_free_identification_of_a_tuple_is_found() {
+    let run = std::thread::Builder::new()
+        .stack_size(1 << 30)
+        .spawn(last_free_identification)
+        .unwrap();
+    run.join().unwrap();
+}
+
+fn last_free_identification() {
+    let host = u32::from_be_bytes(HOST4);
+    let peer = [192, 0, 2, 9];
+    let free = 12345u16;
+    let fill = || {
+        let mut e: Ip<Buf, 64, 8, 128, 65536> = Ip::new(config(), 0).unwrap();
+        for id in 0..=u16::MAX {
+            if id != free {
+                let kept = Recent {
+                    key: Key::V4 {
+                        source: host,
+                        destination: u32::from_be_bytes(peer),
+                        protocol: 17,
+                        id,
+                    },
+                    at: 0,
+                };
+                assert!(e.recent.push_back(kept).is_ok());
+            }
+        }
+        e
+    };
+    let mut e = fill();
+    assert!(e.step(Message::Send(udp_send(peer, false, &[1]))));
+    assert_eq!(sent_id(&mut e), free);
+    let mut e = fill();
+    assert!(e.step(Message::Send(udp_send([192, 0, 2, 10], false, &[1]))));
+    let _ = sent_id(&mut e);
+}
+
+/// With one default gateway, negative advice moves no route and queues no
+/// notice (`IpSpec.Rerouted` leaves the entry), so a full upper queue does
+/// not stop the gateway being marked failed (`Transition.adviseNegative`).
+#[test]
+fn negative_advice_with_one_gateway_needs_no_queue_room() {
+    let mut e = engine();
+    let remote = [198, 51, 100, 7];
+    assert!(e.step(Message::Send(udp_send(remote, false, &[1]))));
+    let _ = e.take_transmitted();
+    while e.received.len() < 64 {
+        assert!(e.step(Message::SetTtl(0)));
+    }
+    let gateway = Address::V4(u32::from_be_bytes(GATEWAY4));
+    assert!(!e.failed_gateway(&gateway));
+    let before = e.storage();
+    assert!(e.step(Message::Advise {
+        positive: false,
+        local: Address::V4(u32::from_be_bytes(HOST4)),
+        remote: Address::V4(u32::from_be_bytes(remote)),
+        tos: 0,
+    }));
+    assert!(e.failed_gateway(&gateway));
+    assert_eq!(e.received.len(), 64);
+    assert_eq!(e.storage(), before + 1 + gateway.octets());
+    assert_eq!(recount(&mut e), e.storage());
+}
+
+#[test]
+fn a_redirect_to_a_gateway_of_the_other_family_is_discarded() {
+    let mut e = engine();
+    let remote = [198, 51, 100, 7];
+    let destination = Address::V4(u32::from_be_bytes(remote));
+    let gateway = Address::V4(u32::from_be_bytes(GATEWAY4));
+    assert!(e.step(Message::Send(udp_send(remote, false, &[1]))));
+    let _ = e.take_transmitted();
+    let before = e.storage();
+    assert!(e.step(Message::Redirect {
+        sender: gateway,
+        destination,
+        tos: None,
+        gateway: Address::V6(u128::from_be_bytes(HOST6) + 1),
+    }));
+    assert_eq!(e.route(&destination, 0), Some(gateway));
+    assert!(e.take_received().is_none());
+    assert_eq!(e.storage(), before);
+    let next = Address::V4(u32::from_be_bytes([192, 0, 2, 253]));
+    assert!(e.step(Message::Redirect {
+        sender: gateway,
+        destination,
+        tos: None,
+        gateway: next,
+    }));
+    assert_eq!(e.route(&destination, 0), Some(next));
+    assert!(matches!(
+        e.take_received(),
+        Some(Output::RouteChanged { gateway: g, .. }) if g == next
+    ));
+    assert_eq!(recount(&mut e), e.storage());
+}
+
+/// RFC 1122 3.2.2.2: a Redirect is discarded when its new gateway is not on
+/// the connected network it arrived through, which is its sender's. With
+/// two local networks on the one interface, a gateway on the other one is
+/// refused although it is on a local network; one on the sender's is taken.
+#[test]
+fn a_redirect_to_a_gateway_on_another_local_network_is_discarded() {
+    let mut cfg = config();
+    cfg.local4.items[1] = Local4 {
+        address: u32::from_be_bytes([198, 18, 0, 1]),
+        mask: 0xffff_ff00,
+    };
+    cfg.local4.len = 2;
+    let mut e = match Engine::new(cfg, 0) {
+        Some(e) => e,
+        None => panic!("a valid configuration is refused"),
+    };
+    let remote = [198, 51, 100, 7];
+    let destination = Address::V4(u32::from_be_bytes(remote));
+    let gateway = Address::V4(u32::from_be_bytes(GATEWAY4));
+    assert!(e.step(Message::Send(udp_send(remote, false, &[1]))));
+    let _ = e.take_transmitted();
+    let before = e.storage();
+    for elsewhere in [[198, 18, 0, 253], [203, 0, 113, 253]] {
+        assert!(e.step(Message::Redirect {
+            sender: gateway,
+            destination,
+            tos: None,
+            gateway: Address::V4(u32::from_be_bytes(elsewhere)),
+        }));
+        assert_eq!(e.route(&destination, 0), Some(gateway));
+        assert!(e.take_received().is_none());
+        assert_eq!(e.storage(), before);
+    }
+    let next = Address::V4(u32::from_be_bytes([192, 0, 2, 253]));
+    assert!(e.step(Message::Redirect {
+        sender: gateway,
+        destination,
+        tos: None,
+        gateway: next,
+    }));
+    assert_eq!(e.route(&destination, 0), Some(next));
+    assert!(matches!(
+        e.take_received(),
+        Some(Output::RouteChanged { gateway: g, .. }) if g == next
+    ));
+    assert_eq!(recount(&mut e), e.storage());
+}
+
+/// A Redirect from a gateway judged failed drops its mark
+/// (`IpSpec.Machine.redirect`), so the notice needs only the storage the
+/// mark does not free: 9 octets of notice less 5 of mark.
+#[test]
+fn a_redirect_from_a_failed_gateway_reuses_its_mark() {
+    let remote = [198, 51, 100, 7];
+    let destination = Address::V4(u32::from_be_bytes(remote));
+    let gateway = Address::V4(u32::from_be_bytes(GATEWAY4));
+    let next = Address::V4(u32::from_be_bytes([192, 0, 2, 253]));
+    let mut rng = Rng(0x0792_0000_0000_0005);
+    let source = remote4(&mut rng);
+    let filler = rng.bytes(1000);
+    let pad = ipv4_datagram(&mut rng, source, IpNumber::UDP, &filler);
+    let setup = |e: &mut Engine| {
+        assert!(e.step(Message::Send(udp_send(remote, false, &[1]))));
+        let _ = e.take_transmitted();
+        assert!(e.step(Message::Advise {
+            positive: false,
+            local: Address::V4(u32::from_be_bytes(HOST4)),
+            remote: destination,
+            tos: 0,
+        }));
+        assert!(e.failed_gateway(&gateway));
+        assert!(e.step(Message::Packet4(buf(pad.clone()), LinkCast::Unicast)));
+    };
+    let redirect = || Message::Redirect {
+        sender: gateway,
+        destination,
+        tos: None,
+        gateway: next,
+    };
+    let mut wide = engine();
+    setup(&mut wide);
+    let before = wide.storage();
+    assert!(MIN_STATE_BUDGET <= before);
+    let added = 1 + destination.octets() + next.octets() - (1 + gateway.octets());
+    for (budget, goes) in [(before + added, true), (before + added - 1, false)] {
+        let mut cfg = config();
+        cfg.state_budget = budget;
+        let mut e = Engine::new(cfg, 0).unwrap();
+        setup(&mut e);
+        assert_eq!(e.storage(), before);
+        assert_eq!(e.step(redirect()), goes);
+        if goes {
+            assert_eq!(e.route(&destination, 0), Some(next));
+            assert!(!e.failed_gateway(&gateway));
+            assert_eq!(e.storage(), budget);
+        } else {
+            assert_eq!(e.route(&destination, 0), Some(gateway));
+            assert!(e.failed_gateway(&gateway));
+            assert_eq!(e.storage(), before);
+        }
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// The size tests of a send never add two lengths in 64 bits: `beyond` is
+/// the sum compared in 128 bits, and `uncountable` says whether the refusal's
+/// charge passes `u64::MAX`, for lengths up to the largest a range declares.
+#[test]
+fn send_sizes_are_compared_without_overflow() {
+    let mut rng = Rng(0x5eed_0b16);
+    let edge = |rng: &mut Rng| match rng.below(4) {
+        0 => rng.below(70_000),
+        1 => u64::MAX - rng.below(70_000),
+        2 => (1 << 63) + rng.below(70_000) - 35_000,
+        _ => rng.next(),
+    };
+    for _ in 0..20_000 {
+        let (head, payload, limit) = (rng.below(61), edge(&mut rng), edge(&mut rng));
+        assert_eq!(
+            beyond(head, payload, limit),
+            head as u128 + payload as u128 > limit as u128
+        );
+        let options = edge(&mut rng);
+        let ipv6 = rng.below(2) == 0;
+        let address = if ipv6 { Address::V6(1) } else { Address::V4(1) };
+        let declared = |len: u64| Held {
+            buf: buf(Vec::new()),
+            span: fictionet_codec::parse::Span {
+                start: 0,
+                end: len as usize,
+            },
+        };
+        let request = Send {
+            source: address,
+            destination: address,
+            protocol: 17,
+            tos: 0,
+            hop_limit: None,
+            dont_fragment: true,
+            options: declared(options),
+            payload: declared(payload),
+            receiver_limit: None,
+            initializing: false,
+        };
+        let charge = 1
+            + 2 * address.octets() as u128
+            + request.options.len() as u128
+            + request.payload.len() as u128;
+        assert_eq!(uncountable(&request), charge > u64::MAX as u128);
     }
 }

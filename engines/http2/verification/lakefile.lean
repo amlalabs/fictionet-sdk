@@ -20,6 +20,8 @@ package http2Spec where
 @[default_target] lean_lib FictionetEngineHttp2
 -- The translated engine against the spec: the relation, the table and the steps.
 @[default_target] lean_lib Http2EngineView
+-- The queued transmissions and the field lists the wire keeps for them.
+@[default_target] lean_lib Http2EngineWire
 @[default_target] lean_lib Http2EngineArena
 @[default_target] lean_lib Http2EngineTable
 @[default_target] lean_lib Http2EngineSweep
@@ -32,8 +34,52 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineFits
 -- Every proved input in the one two-sided shape (`StepRefines`).
 @[default_target] lean_lib Http2EngineStep
+-- The field list a local HEADERS stores in the wire's field storage is the spec input's.
+@[default_target] lean_lib Http2EngineSendFields
+-- Local HEADERS against the spec: the refusals, toward `send_headers_steps`.
+@[default_target] lean_lib Http2EngineSend
+-- Local HEADERS: the octets cut at the list's end, the stream read, the site and the classification.
+@[default_target] lean_lib Http2EngineSendSite
+-- Local HEADERS: `plan` against `SendHeaders`, both sides.
+@[default_target] lean_lib Http2EngineSendPlan
+-- Local HEADERS: the pieces of `allowed` against `FrameError` (transition, sequence, length, room).
+@[default_target] lean_lib Http2EngineSendAllowed
 -- The stream table's binary search (`find`).
 @[default_target] lean_lib Http2EngineFind
+-- Changing one stored record in place (`edit`, `finish`) as the spec's `Put`.
+@[default_target] lean_lib Http2EngineEdit
+-- The local calls on one stream (`endStream`, `closed`, `tunnelConnected`), both sides.
+@[default_target] lean_lib Http2EngineLocal
+-- PINGs of ours, both sides, and `proved_steps` over every Rust input but `SendHeaders`.
+@[default_target] lean_lib Http2EnginePing
+-- The relation determines the spec state: `Represents.unique`, `view`.
+@[default_target] lean_lib Http2EngineUnique
+-- What a field list says: the translated `fields::classify`, part by part.
+@[default_target] lean_lib Http2EngineClassify
+-- The content-length a field list declares, against the spec's `contentLength`.
+@[default_target] lean_lib Http2EngineLength
+-- The section checks against the shared `HttpSemantics.sectionValid`, part by part.
+@[default_target] lean_lib Http2EngineSection
+-- The request pseudo-header fields: the URI grammar of RFC 3986, against `HttpSemantics`.
+@[default_target] lean_lib Http2EngineUri
+-- Lean's `String.splitOn` as a split of the character list.
+@[default_target] lean_lib Http2EngineSplit
+-- The spec's `originKey` on octet lists, without strings.
+@[default_target] lean_lib Http2EngineOriginSpec
+-- `fields::origin_key` against `originKey`: what each step writes into scratch.
+@[default_target] lean_lib Http2EngineOrigin
+-- The port of an origin key (`port_kind`) and hexadecimal words in scratch (`put_hex`).
+@[default_target] lean_lib Http2EnginePort
+-- The IPv6 words of a bracketed host (`ipv6_words`) against `ipv6B`.
+@[default_target] lean_lib Http2EngineIpv6
+-- The origin key of an authority (`put_host`, `origin_key`) against `hostB` and `keyB`.
+@[default_target] lean_lib Http2EngineKey
+-- `fields::classify` against the spec's `classify`, by site.
+@[default_target] lean_lib Http2EngineClassifySpec
+-- The scratch a request's origin keys take, bounded by the field list's size.
+@[default_target] lean_lib Http2EngineRoom
+-- The canonical IPv6 host (`canonicalHost`) parses back to its words.
+@[default_target] lean_lib Http2EngineHost
 -- The HPACK integer limits of the translated prefix-integer reader.
 @[default_target] lean_lib Http2EngineCodec
 @[default_target] lean_lib Http2Capacity where

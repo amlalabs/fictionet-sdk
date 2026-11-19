@@ -106,14 +106,18 @@ theorem ticket_spec (k : fictionet_engine_http3.Critical) :
 /-- The charge after one more mandatory command of charge one. -/
 theorem charge_first_mandatory (h : Core c s a) (x : Http3Engine.Lower) (ch : fictionet_engine_http3.Charge)
     (hx : Output.Mandatory x = true) (hl : Output.lower x = 1)
-    (hA : ch.application = s.charge.application) (hM : ch.mandatory.val = s.charge.mandatory.val + 1)
-    (hU : ch.upper = s.charge.upper) (a' : Http3Engine.Connection) (hlo : a'.lower = x :: a.lower)
+    (hA : ch.application = s.charge.application ∧ ch.application_items = s.charge.application_items)
+    (hM : ch.mandatory.val = s.charge.mandatory.val + 1)
+    (hU : ch.upper = s.charge.upper ∧ ch.upper_items = s.charge.upper_items)
+    (a' : Http3Engine.Connection) (hlo : a'.lower = x :: a.lower)
     (hup : a'.upper = a.upper) (hd : a'.deferredControl = a.deferredControl)
     (hq : a'.qpack = a.qpack) : ChargeOf ch a' := by
-  refine ⟨?_, ?_, ?_, quiet_of h hd hq⟩
-  · rw [hlo, app_cons, hA, h.application]; simp [hx]
+  refine ⟨?_, ?_, ?_, quiet_of h hd hq, ?_, ?_⟩
+  · rw [hlo, app_cons, hA.1, h.application]; simp [hx]
   · rw [hlo, man_cons, hM, h.mandatory, deferred_eq hd hq]; simp [hx, hl]; omega
-  · rw [hup, hU]; exact h.upperCharge
+  · rw [hup, hU.1]; exact h.upperCharge
+  · rw [hlo, items_cons, hA.2, h.applicationItems]; simp [hx]
+  · rw [hup, hU.2]; exact h.upperItems
 
 /-- `requestCritical`: ask for a critical stream ahead of queued output. -/
 theorem request_critical_core (h : Core c s a) (hn : a.restartPending = none)
@@ -141,7 +145,7 @@ theorem request_critical_core (h : Core c s a) (hn : a.restartPending = none)
     simp only [hb, hnb, List.nil_append, List.singleton_append]
     simp [r, request, lower, direction, h.epoch, htv]
   rw [e] at fit ⊢
-  obtain ⟨s', hs', hc, hr⟩ := command_first_core h0 (.RequestOpen r) ⟨fit.1, fit.2.1⟩ rfl
+  obtain ⟨s', hs', hc, hr⟩ := command_first_core h0 (.RequestOpen r) ⟨fit.1, fit.2.1, fit.2.2.2.2.1⟩ rfl
   exact ⟨s', by simp only [Http3.request_critical, ht, bind_ok]; exact hs', hc, hr⟩
 
 theorem request_critical_charge (h : Rel c s a) (hn : a.restartPending = none)
@@ -171,7 +175,7 @@ theorem flush_prepared (h : Rel c s a) (closed : a.closed = false)
   refine some_of h closed ready core (Or.inl (by rw [fC]; exact closed))
     (chargeOf_flush (charge_same h.toCore rfl rfl rfl rfl) hq) fun _ => ?_
   have b := h.bounded
-  obtain ⟨s', hs', hc, _, hr⟩ := flush_core h.toCore ⟨b.1, b.2.1⟩
+  obtain ⟨s', hs', hc, _, hr⟩ := flush_core h.toCore ⟨b.2.2.2.2.1, b.2.1⟩
   exact ⟨s', by simp only [Http3.commit]; exact hs', hc, hr⟩
 
 theorem live_send (h : Rel c s a) (closed : a.closed = false)
@@ -212,7 +216,7 @@ theorem live_send (h : Rel c s a) (closed : a.closed = false)
         simp [o1, o2, ← hov]
       have core := Http3Engine.CoreStep.startup (c := c) a
       rw [e] at core
-      have hq : (Http3Engine.requestCritical a (critical k)).qpack = { feedback := a.qpack.feedback } := by
+      have hq : (Http3Engine.requestCritical a (critical k)).qpack = { feedback := a.qpack.feedback, encoding := { capacity := a.qpack.encoding.capacity }, decoding := { insertCount := a.qpack.decoding.insertCount, capacity := a.qpack.decoding.capacity }, reportedReceived := a.qpack.decoding.insertCount } := by
         simp only [Http3Engine.requestCritical]; exact h.unfilled.qpack
       obtain ⟨ch, hch, hcharge⟩ := request_critical_charge h hn k
       obtain ⟨_, _, _, _, fC, _⟩ := flush_charges _ _ hq
@@ -221,7 +225,7 @@ theorem live_send (h : Rel c s a) (closed : a.closed = false)
           (chargeOf_flush hcharge hq) fun bnd => ?_⟩
       obtain ⟨s1, hs1, hc1, h1⟩ := request_critical_core h.toCore hn k (bounded_of_flush hq bnd)
       have b := bounded_of_flush hq bnd
-      obtain ⟨s2, hs2, hc2, _, h2⟩ := flush_core h1 (by rw [hc1]; exact ⟨b.1, b.2.1⟩)
+      obtain ⟨s2, hs2, hc2, _, h2⟩ := flush_core h1 (by rw [hc1]; exact ⟨b.2.2.2.2.1, b.2.1⟩)
       refine ⟨s2, ?_, by rw [hc2, hc1], h2⟩
       simp only [Http3.commit]
       rw [hs1, bind_ok]; exact hs2

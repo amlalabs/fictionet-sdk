@@ -2,6 +2,7 @@ module
 
 public import JsonProtoSpec.ParserReads
 public import JsonProtoSpec.PredecessorCost
+import all JsonProtoSpec.ParserBounds
 
 @[expose] public section
 
@@ -16,7 +17,7 @@ theorem enter_total {input : Slice U8} {start depth slot : Usize} {limits : fict
     (bounded : depth.val ≤ limits.depth_max.val) (nameSpan : Span) (parent : Usize) :
     WP.spec (parse.enter slot {node with «name» := nameSpan, parent} depth) (fun _ => True) := by
   have enough := value_depth_room read bounded
-  unfold parse.enter
+  unfold parse.enter parse.enter_parts
   cases kind : node.kind
   case Object | Array =>
     have room := enough (by simp [kind])
@@ -135,15 +136,19 @@ theorem child_total {capacity : Usize} {input : Slice U8} {index : parse.Index c
     obtain ⟨start, nameSpan⟩ := pair
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
     dsimp only [uncurry]
-    obtain ⟨parsed, valueRead, _⟩ := ok_value (value_total input start cursor.depth limits mode)
-    rw [valueRead, bind_ok]
+    obtain ⟨parsed, partsRead, _⟩ := ok_value (value_parts_total input start cursor.depth limits mode)
+    rw [partsRead, bind_ok]
     cases parsed with
     | Err error => simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-    | Ok node =>
+    | Ok parts =>
+      obtain ⟨kind, span⟩ := parts
+      let node : Node := { Node.EMPTY with kind, span }
+      have valueRead : parse.value input start cursor.depth limits mode = ok (.Ok node) := by
+        simp [parse.value, partsRead, core.result.Result.Insts.CoreOpsTry.branch, node]
       simp only [bind_ok]
       let member := {node with «name» := nameSpan, parent := cursor.parent}
       obtain ⟨⟨reserved, index'⟩, pushed, _⟩ := ok_value (push_total index member)
-      rw [pushed, bind_ok]
+      rw [push_parts_matches, pushed, bind_ok]
       dsimp only [uncurry]
       cases reserved with
       | Err error => simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
@@ -151,7 +156,7 @@ theorem child_total {capacity : Usize} {input : Slice U8} {index : parse.Index c
         simp only [bind_ok]
         have ⟨count, chosen, predecessorRead, earlier⟩ :=
           predecessor_after_push before occupied parentRead prefixRead pushed
-        rw [predecessorRead, bind_ok]
+        rw [predecessor_snapshot, predecessorRead, bind_ok]
         cases chosen with
         | Err error => simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
         | Ok previous =>
@@ -161,7 +166,10 @@ theorem child_total {capacity : Usize} {input : Slice U8} {index : parse.Index c
           have stillThere := beforeReads cursor.parent parent occupied parentRead
           apply WP.spec_bind (link_total stillThere stored parentBefore count (earlier previous rfl))
           intro finished _
-          exact WP.spec_bind (enter_total valueRead cursorValid.2 nameSpan cursor.parent) (by simp)
+          have entered := enter_total (slot := slot) valueRead cursorValid.2 nameSpan cursor.parent
+          unfold parse.enter at entered
+          apply WP.spec_bind entered
+          simp
 
 /-- A grammatically valid child with available storage and a permissible
 name is linked at the next free slot, and the cursor enters that value. -/
@@ -201,10 +209,21 @@ theorem child_ready {capacity : Usize} {input : Slice U8} {index : parse.Index c
   obtain ⟨following, entered, _⟩ := ok_value (enter_total parsed valid.2 nameSpan cursor.parent)
   have size := link_preserves_length linked
   refine ⟨following, next, ?_, by rw [size]; exact advanced, entered⟩
-  change Aeneas.Std.Array.index_usize index.nodes cursor.parent = ok parent at parentRead
-  dsimp only [child] at reserve
-  unfold parse.Index.child
-  simp [parentRead, identified, parsed, reserve, uncurry, chosen, linked, entered,
-    core.result.Result.Insts.CoreOpsTry.branch]
+  obtain ⟨parts, partsRead, _⟩ := ok_value (value_parts_total input start cursor.depth limits mode)
+  cases parts with
+  | Err error =>
+    simp [parse.value, partsRead, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at parsed
+  | Ok parts =>
+    obtain ⟨kind, span⟩ := parts
+    have nodeEq : { Node.EMPTY with kind, span } = node := by
+      simpa [parse.value, partsRead, core.result.Result.Insts.CoreOpsTry.branch] using parsed
+    subst node
+    change Aeneas.Std.Array.index_usize index.nodes cursor.parent = ok parent at parentRead
+    dsimp only [child] at reserve
+    unfold parse.enter at entered
+    unfold parse.Index.child
+    simp [parentRead, identified, partsRead, push_parts_matches, reserve, uncurry,
+      predecessor_snapshot, chosen, linked, entered, core.result.Result.Insts.CoreOpsTry.branch]
 
 end JsonProtoSpec.Runtime

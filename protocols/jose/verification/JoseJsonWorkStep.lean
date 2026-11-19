@@ -2,6 +2,7 @@ module
 
 public import JoseJsonWorkValue
 public import JoseJsonWorkPredecessor
+import all JsonProtoSpec.ParserBounds
 
 @[expose] public section
 
@@ -64,19 +65,31 @@ private theorem child_rounds {capacity : Usize} {input : Slice U8} {index ending
     obtain ⟨start, nameSpan⟩ := pair
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at eval
     dsimp only [uncurry] at eval
-    obtain ⟨valueResult, valueCount, valueRead, valueTrace, valueBudget, valueConsumed⟩ :=
-      value_rounds input start cursor.depth limits mode
-    rw [valueRead, bind_ok] at eval
+    -- The translated child reads the value's parts and writes them into the
+    -- reserved slot. The node built from those parts is the one `parse.value`
+    -- returns, and `push_parts_matches` makes the slot write the `push` of it.
+    obtain ⟨parts, partsRead, valueCount, valueTrace, valueBudget, valueConsumed⟩ :=
+      ok_value (value_parts_rounds input start cursor.depth limits mode)
+    rw [partsRead, bind_ok] at eval
     have prefixMoves := child_prefix_progress within prefixRead
     have prefixLocal := prefixConsumed start nameSpan rfl
-    cases valueResult with
+    cases parts with
     | Err error =>
       simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at eval
       obtain rfl := eval.1.symm
       exact ⟨_, .valueError parentRead prefixTrace valueTrace, by omega, by simp⟩
-    | Ok node =>
+    | Ok parts =>
+      obtain ⟨kind, span⟩ := parts
+      let node : Node := { Node.EMPTY with kind, span }
+      have valueRead : parse.value input start cursor.depth limits mode = ok (.Ok node) := by
+        simp only [parse.value, partsRead, bind_ok, core.result.Result.Insts.CoreOpsTry.branch, node]
+        rfl
+      change ValueRounds input start cursor.depth limits mode (.Ok node) valueCount at valueTrace
       simp only [bind_ok] at eval
       obtain ⟨⟨pushed, intermediate⟩, pushRead, eval⟩ := (bind_returns _ _ _).mp eval
+      rw [push_parts_matches] at pushRead
+      change parse.Index.push index {node with «name» := nameSpan, parent := cursor.parent} =
+        ok (pushed, intermediate) at pushRead
       dsimp only [uncurry] at eval
       have valueLocal := valueConsumed node rfl
       obtain ⟨_, valueMoves, valueWithin⟩ := value_progress valueRead
@@ -89,7 +102,7 @@ private theorem child_rounds {capacity : Usize} {input : Slice U8} {index ending
         simp only [bind_ok] at eval
         obtain ⟨predecessor, searchCount, searchRead, searchTrace, searchBudget⟩ :=
           predecessor_work_after_push before occupied parentRead prefixRead pushRead
-        rw [searchRead, bind_ok] at eval
+        rw [predecessor_snapshot, searchRead, bind_ok] at eval
         refine ⟨_, .predecessor parentRead prefixTrace valueTrace pushRead searchTrace returned, by omega, ?_⟩
         intro following okResult
         rw [okResult] at eval
@@ -100,7 +113,12 @@ private theorem child_rounds {capacity : Usize} {input : Slice U8} {index ending
           obtain ⟨_, _, eval⟩ := (bind_returns _ _ _).mp eval
           obtain ⟨entered, enterRead, eval⟩ := (bind_returns _ _ _).mp eval
           have same := core.result.Result.Ok.inj (congrArg Prod.fst (ok_injective eval))
-          have cursorAt := enter_position enterRead
+          have enterValue :
+              parse.enter slot {node with «name» := nameSpan, parent := cursor.parent} cursor.depth =
+                ok entered := by
+            rw [parse.enter]
+            exact enterRead
+          have cursorAt := enter_position enterValue
           change entered.position = node.span.end at cursorAt
           rw [← same, cursorAt]
           omega

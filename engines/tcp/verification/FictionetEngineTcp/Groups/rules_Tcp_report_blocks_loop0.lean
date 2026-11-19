@@ -18,7 +18,7 @@ public import FictionetEngineTcp.Groups.send_Ranges
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.rules_Tcp_ip_option_bytes
+public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.rules_add_block_loop
 public import FictionetEngineTcp.Groups.receive_Window_holds
 public import FictionetEngineTcp.Groups.receive_Window_next
@@ -82,7 +82,7 @@ def rules.Tcp.report_blocks_loop0
   (a1 : Array (Option (rules.Fx B)) 24#usize) (i48 : Std.Usize)
   (a2 : Array (Option (types.Segment B)) DEFER) (i49 : Std.Usize)
   (i50 : Std.Usize) (o15 : Option (types.Segment B)) (t1 : S)
-  (c1 : control.Choice) (i51 : Std.Usize)
+  (c1 : control.Choice) (i51 : Std.Usize) (b25 : Bool)
   (out : Array (Std.U64 × Std.U64) 4#usize) (len : Std.Usize)
   (count : Std.Usize) (floor : Std.U64) (limit : Std.U64) (i52 : Std.Usize) :
   Result ((Array (Std.U64 × Std.U64) 4#usize) × Std.Usize)
@@ -206,7 +206,8 @@ def rules.Tcp.report_blocks_loop0
           retained_syn := o15,
           services := t1,
           choice := c1,
-          batch_reserve := i51
+          batch_reserve := i51,
+          owed := b25
         } i52 floor limit
     let (out1, len1) ←
       match o16 with
@@ -223,7 +224,7 @@ def rules.Tcp.report_blocks_loop0
       b10 b11 i23 o10 o11 a i24 i25 i26 o12 o13 b12 b13 b14 b15 b16 b17 b18 b19
       b20 b21 b22 b23 b24 i27 i28 i29 i30 i31 o14 i32 i33 i34 i35 i36 i37 i38
       i39 p p1 i40 i41 i42 i43 i44 i45 i46 i47 sr r w s1 q q1 a1 i48 a2 i49 i50
-      o15 t1 c1 i51 out1 len1 count floor limit i53
+      o15 t1 c1 i51 b25 out1 len1 count floor limit i53
   else ok (out, len)
 partial_fixpoint
 
@@ -270,7 +271,7 @@ def rules.Tcp.report_blocks
     then ok (out, 0#usize)
     else
       let i1 ←
-        rules.Tcp.report_budget coreconvertAsRefBSliceU8Inst
+        rules.Tcp.report_count coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self with_data
       let count ← lift (UScalar.cast .Usize i1)
@@ -331,7 +332,7 @@ def rules.Tcp.report_blocks
           self.unsent self.sent self.ranges self.window self.peer self.ip
           self.user self.fx self.fx_len self.deferred self.deferred_len
           self.releasing self.retained_syn self.services self.choice
-          self.batch_reserve out1 len count floor limit 0#usize
+          self.batch_reserve self.owed out1 len count floor limit 0#usize
       rules.Tcp.report_blocks_loop1 self.window out2 len1 count limit floor
   else ok (out, 0#usize)
 

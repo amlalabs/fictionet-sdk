@@ -3,8 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.RequiredSection
+public import FictionetEngineHttp3.Groups.Sending
+public import FictionetEngineHttp3.Groups.Push
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
+public import FictionetEngineHttp3.Groups.PeerSettings
 public import FictionetEngineHttp3.Groups.Capacity
 public import FictionetEngineHttp3.Groups.Setup
 public import FictionetEngineHttp3.Groups.client
@@ -72,6 +76,12 @@ def Http3.new
     if b1
     then
       let b2 ← client config.role
+      let peer_settings ←
+        if b2 && setup.early_attempted
+        then ok setup.remembered
+        else
+          ok ({ fields := none, table := 0#u64, blocked := 0#u64 } :
+            PeerSettings)
       let r ←
         rows.Rows.new ROWS Row.Insts.CoreMarkerCopy
           {
@@ -83,11 +93,16 @@ def Http3.new
             peer_asked_rejected := false,
             receiving_abandoned := false,
             cancellation_notified := false,
-            decoding_abandoned := false
+            decoding_abandoned := false,
+            pending := Pending.Empty,
+            sending := Sending.Initial
           }
       let d ← fictionet_core.deque.Deque.new Lower LOWER
       let d1 ← fictionet_core.deque.Deque.new Upper UPPER
       let d2 ← fictionet_core.deque.Deque.new Std.U64 LOWER
+      let r1 ←
+        rows.Rows.new ROWS Push.Insts.CoreMarkerCopy
+          { cancelled := false, first_seen := 0#u64 }
       ok (some
         {
           closed := false,
@@ -97,12 +112,19 @@ def Http3.new
           now := 0#u64,
           last_activity := 0#u64,
           config,
+          pushes := r1,
           rows := r,
           lower := d,
           upper := d1,
           feedback := d2,
           charge :=
-            { application := 0#u64, mandatory := 0#u64, upper := 0#u64 },
+            {
+              application := 0#u64,
+              application_items := 0#u64,
+              mandatory := 0#u64,
+              upper := 0#u64,
+              upper_items := 0#u64
+            },
           peer_bidi := 0#u64,
           peer_uni := 0#u64,
           unknown_bytes := 0#u64,
@@ -122,7 +144,17 @@ def Http3.new
           peer_decoder := none,
           origin_usable := true,
           early_attempted := setup.early_attempted,
-          early_accepted := setup.early_accepted
+          early_accepted := setup.early_accepted,
+          remembered := setup.remembered,
+          peer_settings,
+          settings_received := false,
+          peer_goaway := none,
+          peer_maximum_push := none,
+          sent_goaway := none,
+          sent_maximum_push := none,
+          insert_count := 0#u64,
+          decoder_capacity := 0#u64,
+          encoder_capacity := 0#u64
         })
     else ok none
   else ok none

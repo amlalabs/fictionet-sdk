@@ -18,6 +18,7 @@ fictionet-core = { path = "../core" }
 fictionet-codec = { path = "../codec" }
 fictionet-crypto = { path = "../crypto" }
 fictionet-engines = { path = "../engines" }
+fictionet-simd = { path = "../simd" }
 fictionet-proto-asn1 = { path = "../protocols/asn1" }
 fictionet-proto-dhcp = { path = "../protocols/dhcp" }
 fictionet-proto-dns = { path = "../protocols/dns" }

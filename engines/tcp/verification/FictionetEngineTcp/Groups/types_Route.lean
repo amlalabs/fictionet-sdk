@@ -11,6 +11,7 @@ public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_sub0
 public import FictionetEngineTcp.Groups.control_wire
+public import FictionetEngineTcp.Groups.control_lift_signed
 public import FictionetEngineTcp.Groups.control_Congestion
 public import FictionetEngineTcp.Groups.control_Timed
 public import FictionetEngineTcp.Groups.control_limited_transmit
@@ -240,6 +241,19 @@ def control.Tcb.fresh_window
   then ok true
   else ok ((self.snd_wl1 = seq) && (self.snd_wl2 <= ack))
 
+/-- [fictionet_engine_tcp::control::{fictionet_engine_tcp::control::Tcb}::ece_bit]:
+    Source: 'engines/tcp/src/control.rs'
+    Visibility: public -/
+def control.Tcb.ece_bit
+  (self : control.Tcb) (syn : Bool) (rst : Bool) (ack : Bool) :
+  Result Bool
+  := do
+  if syn
+  then if ack
+       then ok self.ecn_active
+       else ok self.ecn_enabled
+  else ok (((¬ rst) && self.ecn_active) && self.echo_ce)
+
 /-- [fictionet_engine_tcp::control::{fictionet_engine_tcp::control::Tcb}::urgent_field]:
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
@@ -252,6 +266,25 @@ def control.Tcb.urgent_field
     then let i ← up - start
          let i1 ← control.min64 65535#u64 i
          ok (some i1)
+    else ok none
+
+/-- [fictionet_engine_tcp::control::{fictionet_engine_tcp::control::Tcb}::urgent_at]:
+    Source: 'engines/tcp/src/control.rs'
+    Visibility: public -/
+def control.Tcb.urgent_at
+  (self : control.Tcb) (s : Std.U32) : Result (Option Std.U64) := do
+  match self.snd_up with
+  | none => ok none
+  | some up =>
+    let start ← control.lift_signed self.snd_next s
+    let up1 ← lift (UScalar.hcast .I128 up)
+    if start < up1
+    then
+      let gap ← up1 - start
+      if gap < 65535#i128
+      then let i ← lift (IScalar.hcast .U64 gap)
+           ok (some i)
+      else ok (some 65535#u64)
     else ok none
 
 /-- [fictionet_engine_tcp::control::{fictionet_engine_tcp::control::Tcb}::sending]:
@@ -300,12 +333,12 @@ def control.Tcb.advance
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
 def control.Tcb.spent (self : control.Tcb) : Result Bool := do
-  let i ← control.CYCLE
-  let i1 ← i * 4#u64
-  let i2 ← control.LIMIT
-  let near ← i2 - i1
-  ok (((((((self.snd_next >= near) || (self.rcv_next >= near)) || (self.now >=
-    near)) || (self.delivered >= near)) || (self.congestion.cwnd >= near)) ||
-    (self.congestion.duplicate_acks >= near)) || (self.probe_interval >= near))
+  let i ← control.HORIZON
+  let i1 ← control.CYCLE
+  let near ← i - i1
+  let i2 ← i / 2#u64
+  ok ((((((self.snd_next >= near) || (self.rcv_next >= near)) ||
+    (self.delivered >= near)) || (self.congestion.cwnd >= near)) ||
+    (self.congestion.duplicate_acks >= near)) || (self.probe_interval >= i2))
 
 end fictionet_engine_tcp
