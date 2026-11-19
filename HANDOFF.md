@@ -619,6 +619,18 @@ Round 11 (main had not moved, `64c137f81d`):
 
 ## Verdicts
 
+Fable round-26 check (`WakeRun.lean`), handled in round 27:
+1. `wake_opening`'s conjunct `0 < 10000` compares two literals and never
+   names the lookup's `next`: confirmed. Fixed in round 27: the conjunct
+   is now `tcpOpened.lookups = [tcpOpenPending] ∧ tcpOpenPending.next <
+   10000 ∧ 10000 < tcpOpenPending.request.deadline`, so both comparisons
+   are about the one lookup of the witness state (stronger, not weaker:
+   the old literal facts follow). `#print axioms`: `propext`,
+   `Classical.choice`, `Quot.sound`.
+
+Astra file, rechecked in round 27: no section added since round 26 (last
+is the 19:50 codec note); every finding has a verdict below.
+
 Fable round-25 check (`WakeRun.lean`), handled in round 26:
 1. `wake_start` and `wake_held` never reach `lookupTime`'s open branch or
    `closeTime`, and `wake_held` (0 at time 0) would pass a `wake` that
