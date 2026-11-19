@@ -5,6 +5,7 @@ public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.wire_be16
+public import FictionetEngineIp.Groups.walk6_byte_after
 public import FictionetEngineIp.Groups.walk6_Order
 public import FictionetEngineIp.Groups.walk6_Walk
 public import FictionetEngineIp.Groups.walk6_OptionWalk
@@ -95,12 +96,15 @@ def walk6.option_step
   else
     let i ← «at» + 1#usize
     let length ← wire.byte_at p i
-    let i1 ← «at» + 2#usize
+    let i1 ← finish - «at»
     let i2 ← lift (UScalar.cast .Usize length)
-    let next ← i1 + i2
-    if finish < next
+    let i3 ← 2#usize + i2
+    if i1 < i3
     then ok (walk6.OptionStep.Done walk6.OptionWalk.Discard)
     else
+      let i4 ← «at» + 2#usize
+      let i5 ← lift (UScalar.cast .Usize length)
+      let next ← i4 + i5
       if (kind = 5#u8) && hop_by_hop
       then
         if length != 2#u8
@@ -163,37 +167,43 @@ def walk6.Config.extension_step
   :
   Result walk6.WalkStep
   := do
-  let i ← position + 1#usize
-  let i1 ← wire.byte_at p i
-  let i2 ← lift (UScalar.cast .Usize i1)
-  let i3 ← 8#usize * i2
-  let length ← 8#usize + i3
+  let i ← walk6.byte_after p position 1#usize
+  let i1 ← lift (UScalar.cast .Usize i)
+  let i2 ← 8#usize * i1
+  let length ← 8#usize + i2
   let missing ← walk6.missing_jumbo p nh order
   let bound ← if missing
                 then ok (Slice.len p)
                 else ok limit
-  let i4 ← position + length
-  if bound < i4
+  if position > bound
   then
     if missing
     then ok (walk6.WalkStep.Done (walk6.Walk.Problem 0#u8 4#usize false))
     else ok (walk6.WalkStep.Done walk6.Walk.Truncated)
   else
-    let i5 ← wire.byte_at p position
-    if nh = 43#u8
+    let i3 ← bound - position
+    if i3 < length
     then
-      let i6 ← position + 3#usize
-      let i7 ← wire.byte_at p i6
-      if i7 = 0#u8
-      then ok (walk6.WalkStep.Next i5 i4 position)
-      else
-        let i8 ← position + 2#usize
-        ok (walk6.WalkStep.Done (walk6.Walk.Problem 0#u8 i8 false))
+      if missing
+      then ok (walk6.WalkStep.Done (walk6.Walk.Problem 0#u8 4#usize false))
+      else ok (walk6.WalkStep.Done walk6.Walk.Truncated)
     else
-      let i6 ← length - 2#usize
-      let i7 ← position + 2#usize
-      let result ←
-        walk6.options6 p multicast (nh = 0#u8) self.known_option6 i6 i7 i4
-      walk6.after_options result missing (walk6.WalkStep.Next i5 i4 position)
+      let i4 ← wire.byte_at p position
+      let i5 ← position + length
+      if nh = 43#u8
+      then
+        let i6 ← position + 3#usize
+        let i7 ← wire.byte_at p i6
+        if i7 = 0#u8
+        then ok (walk6.WalkStep.Next i4 i5 position)
+        else
+          let i8 ← position + 2#usize
+          ok (walk6.WalkStep.Done (walk6.Walk.Problem 0#u8 i8 false))
+      else
+        let i6 ← length - 2#usize
+        let i7 ← position + 2#usize
+        let result ←
+          walk6.options6 p multicast (nh = 0#u8) self.known_option6 i6 i7 i5
+        walk6.after_options result missing (walk6.WalkStep.Next i4 i5 position)
 
 end fictionet_engine_ip

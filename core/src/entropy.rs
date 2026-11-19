@@ -94,6 +94,9 @@ impl Generator for ChaCha20 {
     }
 }
 
+/// The bytes in a keystream: 2^64 blocks of 64 bytes.
+const KEYSTREAM_BYTES: u128 = 1 << 70;
+
 /// An owned random stream: a seed and a position in its keystream.
 ///
 /// Cloning it keeps the next bytes drawn. The keystream ends after 2^64 blocks; a
@@ -218,6 +221,14 @@ impl<G: Generator> Stream<G> {
     const fn position(&self) -> u128 {
         self.counter as u128 * 64 + self.used as u128
     }
+
+    /// Whether `n` more bytes can be drawn: the keystream ends after 2^64
+    /// blocks of 64 bytes, and a draw past its end panics. A caller that
+    /// must not fail asks first and refuses when it cannot draw.
+    #[must_use]
+    pub const fn can_draw(&self, n: u64) -> bool {
+        self.position() + n as u128 <= KEYSTREAM_BYTES
+    }
 }
 
 /// The IEEE 754 binary64 bits of the high 53 bits of `word` divided by 2^53.
@@ -292,6 +303,20 @@ mod tests {
         let mut bytes = [0; 64];
         stream.fill(&mut bytes);
         assert_eq!(bytes, VECTOR_1);
+    }
+
+    #[test]
+    fn can_draw_answers_up_to_the_end_of_the_keystream() {
+        let mut stream = Stream::new([5; 32]);
+        assert!(stream.can_draw(u64::MAX));
+        stream.counter = u64::MAX;
+        stream.used = 32;
+        assert!(stream.can_draw(32));
+        assert!(!stream.can_draw(33));
+        let mut last = [0; 32];
+        stream.fill(&mut last);
+        assert!(stream.can_draw(0));
+        assert!(!stream.can_draw(1));
     }
 
     #[test]

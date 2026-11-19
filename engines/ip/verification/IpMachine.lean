@@ -481,3 +481,14 @@ theorem machine_progress (cfg : Config) (now : Nat) : (machine cfg now).Progress
 #print axioms machine_progress
 
 end IpSpec
+
+namespace IpSpec
+
+theorem Admitted.icmp_shorter {cfg : Config} {s after : Machine}
+    (h : Admitted cfg s .emitIcmp after) :
+    after.icmpTransmitted.length < s.icmpTransmitted.length := by
+  cases h with
+  | accept action _ => cases action <;> simp_all [Machine.emit]
+  | congested lower _ _ => cases lower
+
+end IpSpec

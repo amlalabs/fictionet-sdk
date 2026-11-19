@@ -180,6 +180,7 @@ public import FictionetCore.Groups.endpoints_Advice_Insts_CoreCmpEq_assert_field
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_quarter_round
 public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
+public import FictionetCore.Groups.entropy_KEYSTREAM_BYTES
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.entropy_unit_bits
 public import FictionetCore.Groups.entropy_Stream_random_below_loop_body

@@ -20,6 +20,7 @@ package ipSpec where
 @[default_target] lean_lib IpKeptIcmpOptions4
 @[default_target] lean_lib IpKeptSent
 @[default_target] lean_lib IpGood
+@[default_target] lean_lib IpDeadline
 
 @[default_target] lean_lib IpAdapterPreservation
 
@@ -194,17 +195,25 @@ package ipSpec where
 @[default_target] lean_lib IpRustTransmitFragments4
 @[default_target] lean_lib IpFragmentsPlanned4
 @[default_target] lean_lib IpRustReadFrame
+@[default_target] lean_lib IpRustTransmitFragments4Spec
+@[default_target] lean_lib IpRustSend4Within
 @[default_target] lean_lib IpRustSend6
 @[default_target] lean_lib IpSendJumbo6
 @[default_target] lean_lib IpRustSendJumbo6
+@[default_target] lean_lib IpFragments6Agree
 @[default_target] lean_lib IpRustReassembly6
+@[default_target] lean_lib IpRustLinksKeep
+@[default_target] lean_lib IpRustKeep
 @[default_target] lean_lib IpRustFragment4
 @[default_target] lean_lib IpRustFinish4
+@[default_target] lean_lib IpRustPacket4Step
 @[default_target] lean_lib IpRustFrame
 @[default_target] lean_lib IpRustEngine
 @[default_target] lean_lib IpRustObligations
 @[default_target] lean_lib IpRustCalls
 @[default_target] lean_lib IpMachine
+@[default_target] lean_lib IpMachineRuns
+@[default_target] lean_lib IpRustLayer
 
 -- Reassembly slot update and history release as they were before they used
 -- the shared Admission keyed rows, and their equivalence with them. Nothing
@@ -213,5 +222,8 @@ package ipSpec where
 @[default_target] lean_lib IpRustProbe4
 @[default_target] lean_lib IpRustWalk6
 @[default_target] lean_lib IpRustEmit4
+@[default_target] lean_lib IpRustEmitFragments4
 @[default_target] lean_lib IpRustDispatch6
 @[default_target] lean_lib IpRustRunLimits
+@[default_target] lean_lib IpRustDeadline
+@[default_target] lean_lib IpRustFragment6Problems

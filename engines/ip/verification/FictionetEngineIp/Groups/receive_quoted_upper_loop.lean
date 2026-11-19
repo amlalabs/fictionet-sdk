@@ -2,13 +2,24 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.engine_slot_storage
+public import FictionetEngineIp.Groups.send6_jumbo_inserted
+public import FictionetEngineIp.Groups.types_Held_is_empty
+public import FictionetEngineIp.Groups.send6_chain_has_fragment_loop
+public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.engine_copy_route
 public import FictionetEngineIp.Groups.wire_be16
+public import FictionetEngineIp.Groups.send_Ext6
+public import FictionetEngineIp.Groups.send_Ip_recent_full
+public import FictionetEngineIp.Groups.send_options_of_loop
+public import FictionetEngineIp.Groups.send6_Plan6_end
+public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -119,79 +130,132 @@ def receive.quoted_upper
   let left := Slice.len p
   receive.quoted_upper_loop p first start left
 
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::transport_error_of]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.transport_error_of
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (c : engine.Control B) (ipv6 : Bool) :
-  Result (Option (engine.Output B))
-  := do
-  let bytes ←
-    types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst c.bytes
-  let i := Slice.len bytes
-  let parsed ←
-    if i < 8#usize
-    then ok none
+/-- [fictionet_engine_ip::send6::neighbor_message6]:
+    Source: 'engines/ip/src/send6.rs' -/
+def send6.neighbor_message6
+  (protocol : Std.U8) (p : Slice Std.U8) : Result Bool := do
+  let o ← receive.quoted_upper p protocol 0#usize
+  match o with
+  | none => ok false
+  | some p1 =>
+    let (nh, «at») := p1
+    if nh != 58#u8
+    then ok false
     else
-      do
-      let q ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) bytes
-          { start := 8#usize }
-      if ipv6
-      then
-        let i1 := Slice.len q
-        let i2 ← wire.byte_at q 0#usize
-        let i3 ← i2 >>> 4#i32
-        if (i1 >= 40#usize) && (i3 = 6#u8)
-        then
-          let i4 ← wire.byte_at q 6#usize
-          receive.quoted_upper q i4 40#usize
-        else ok none
-      else
-        let i1 ← wire.byte_at q 0#usize
-        let i2 ← lift (i1 &&& 15#u8)
-        let i3 ← lift (UScalar.cast .Usize i2)
-        let ihl ← i3 * 4#usize
-        let i4 := Slice.len q
-        let i5 ← i1 >>> 4#i32
-        let i6 := Slice.len q
-        if (((i4 >= 20#usize) && (i5 = 4#u8)) && (ihl >= 20#usize)) && (ihl <=
-          i6)
-        then let i7 ← wire.byte_at q 9#usize
-             ok (some (i7, ihl))
-        else ok none
-  match parsed with
-  | none => ok none
-  | some found =>
-    let (protocol, position) := found
-    let base ← c.bytes.span.start + 8#usize
-    let t ← bufferBufferInst.corecloneCloneInst.clone c.bytes.buf
-    let i1 ← base + position
-    ok (some (engine.Output.TransportError
-      {
-        control := c,
-        protocol,
-        original_header :=
-          { buf := t, span := { start := base, «end» := i1 } },
-        quoted := { buf := t, span := { c.bytes.span with start := i1 } }
-      }))
+      let kind ← wire.byte_at p «at»
+      ok (((kind >= 133#u8) && (kind <= 137#u8)) || (kind = 148#u8))
 
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::transport_error]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.transport_error
+/-- [fictionet_engine_ip::send6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::fragmentable6]:
+    Source: 'engines/ip/src/send6.rs' -/
+def send6.Ip.fragmentable6
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (c : engine.Control B) (ipv6 : Bool)
-  (release : Std.Usize) :
+  (self : engine.Ip B Q S F H) (r : engine.Send B) (source : Std.U128)
+  (destination : Std.U128) :
+  Result Bool
+  := do
+  let b ←
+    send.Ip.sendable6 bufferBufferInst self r source destination 65575#u64
+  if b
+  then
+    let s ←
+      types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+        r.payload
+    let b1 ← send6.neighbor_message6 r.protocol s
+    if b1
+    then ok false
+    else
+      let i ←
+        types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+          r.payload
+      let total ← 40#u64 + i
+      let assured ←
+        match r.receiver_limit with
+        | none => ok 1500#u64
+        | some limit => ok (UScalar.cast .U64 limit)
+      if (total > 1500#u64) && (total > assured)
+      then ok false
+      else
+        if r.protocol = 0#u8
+        then
+          let o ← send6.supplied_jumbo s
+          let b2 := core.option.Option.is_some o
+          if b2
+          then ok false
+          else
+            if i > 65535#u64
+            then ok false
+            else
+              let b3 ← send6.chain_has_fragment r.protocol s
+              if b3
+              then ok false
+              else
+                let emtu ←
+                  engine.Ip.emtu_s6 bufferBufferInst self source destination
+                let i1 ← 40#u64 + i
+                if i1 <= emtu
+                then ok false
+                else
+                  let o1 ← send6.plan_for6 r.protocol s 0#u64 emtu
+                  match o1 with
+                  | none => ok false
+                  | some plan =>
+                    let i2 ← lift (UScalar.cast .U64 Q)
+                    ok (plan.count <= i2)
+        else
+          if i > 65535#u64
+          then ok false
+          else
+            let b2 ← send6.chain_has_fragment r.protocol s
+            if b2
+            then ok false
+            else
+              let emtu ←
+                engine.Ip.emtu_s6 bufferBufferInst self source destination
+              let i1 ← 40#u64 + i
+              if i1 <= emtu
+              then ok false
+              else
+                let o ← send6.plan_for6 r.protocol s 0#u64 emtu
+                match o with
+                | none => ok false
+                | some plan =>
+                  let i2 ← lift (UScalar.cast .U64 Q)
+                  ok (plan.count <= i2)
+  else ok false
+
+/-- [fictionet_engine_ip::send6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::send6]:
+    Source: 'engines/ip/src/send6.rs' -/
+def send6.Ip.send6
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (r : engine.Send B) (source : Std.U128)
+  (destination : Std.U128) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
-  let o ← receive.Ip.transport_error_of bufferBufferInst self c ipv6
-  match o with
-  | none =>
-    let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
-    ok (true, self1)
-  | some e => engine.Ip.emit_freeing bufferBufferInst self e release
+  let plain ←
+    types.Held.is_empty bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+      r.options
+  let i ← engine.Ip.emtu_s6 bufferBufferInst self source destination
+  let b ← send.Ip.sendable6 bufferBufferInst self r source destination i
+  if plain && b
+  then
+    let head ← send.Ip.head_of bufferBufferInst self r 0#u16 0#u32
+    let b1 ←
+      send6.jumbo_inserted bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r
+    let head1 ←
+      if b1
+      then ok { head with ext6 := send.Ext6.Jumbo }
+      else ok head
+    send.Ip.transmit bufferBufferInst self head1 r.payload none 0#u64
+  else
+    let b1 ←
+      send6.Ip.fragmentable6 bufferBufferInst self r source destination
+    if plain && b1
+    then
+      let head ← send.Ip.head_of bufferBufferInst self r 0#u16 0#u32
+      send6.Ip.transmit_fragments6 bufferBufferInst self head r.payload none
+        0#u64
+    else engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
 
 end fictionet_engine_ip
