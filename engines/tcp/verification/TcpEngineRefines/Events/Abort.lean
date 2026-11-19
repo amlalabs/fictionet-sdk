@@ -62,7 +62,7 @@ def rstSegment (i : U32) : types.Segment B :=
 theorem rst_segment_built (W : World B S) (i : U32) :
     Built W.view (rstSegment (B := B) i) := by
   simp [Built, Raw, PayloadExact, rstSegment, absentOptions, emptyPayload, emptyShort,
-    OctetsProofs.length, payload, octets]
+    OctetsProofs.length, octets]
 
 theorem rst_message (W : World B S) (i : U32) :
     rules.message W.asRef i none fictionet_proto_tcp.tcp.flags.RST none 0#u64 absentOptions
