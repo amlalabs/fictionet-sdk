@@ -1381,6 +1381,43 @@ fn plain_peer_old_block_sends_nothing() {
     assert_eq!(c.host.tcp.unsent(), before);
 }
 
+/// Supervisor R4: once a peer without SACK-permitted has reported a block,
+/// it uses SACK, so its later duplicate ACK with no block carries no new
+/// SACK information and sends no new data (RFC 5681 section 3.2 step 1).
+#[test]
+fn plain_peer_that_reported_a_block_sends_nothing_on_a_blockless_duplicate_ack() {
+    let mut c = plain_peer_flight();
+    let mut p = segment(c.peer_next, 100, flags::ACK, 65535, &[]);
+    p.options.sack_len = 1;
+    p.options.sack[0] = SackBlock {
+        left: 1100,
+        right: 2100,
+    };
+    assert!(c.host.arrive(p));
+    assert!(!data(&c.host.sent()).is_empty(), "new SACK information");
+    let before = c.host.tcp.unsent();
+    assert!(data(&ack(&mut c, 100, 65535)).is_empty());
+    assert_eq!(c.host.tcp.unsent(), before);
+}
+
+/// Supervisor R4, the other form: a peer without SACK-permitted whose
+/// duplicate ACK carries a SACK option with only a block below SND.UNA
+/// uses SACK and reports nothing new, so no new data goes out.
+#[test]
+fn plain_peer_block_below_snd_una_sends_nothing() {
+    let mut c = plain_peer_flight();
+    let before = c.host.tcp.unsent();
+    let mut p = segment(c.peer_next, 100, flags::ACK, 65535, &[]);
+    p.options.sack_len = 1;
+    p.options.sack[0] = SackBlock {
+        left: 40,
+        right: 90,
+    };
+    assert!(c.host.arrive(p));
+    assert!(data(&c.host.sent()).is_empty());
+    assert_eq!(c.host.tcp.unsent(), before);
+}
+
 /// A sender using SACK (it offered SACK-permitted,
 /// so the peer may report blocks) MUST NOT send new data on a duplicate ACK
 /// that carries no new SACK information (RFC 5681 section 3.2 step 1),

@@ -60,6 +60,7 @@ structure control.Tcb where
   scaling : Bool
   timestamps_active : Bool
   sack_peer : Bool
+  sack_reported : Bool
   ecn_active : Bool
   batch_pending : Bool
   peer_fin : Bool
