@@ -313,3 +313,13 @@ package tlsSpec where
 
 -- earlyClientRun: a client that sends early data and cancels.
 @[default_target] lean_lib TlsEarlyClientExample
+
+-- mainCertRun: a main-handshake client Certificate, CertificateVerify and Finished.
+@[default_target] lean_lib TlsMainCertRun
+
+-- earlyFlightRun: a client sends early data, EndOfEarlyData and its Finished.
+@[default_target] lean_lib TlsEarlyFlightRun
+
+-- quiet_reachable, the client window: own QUIC events reach a quiet state.
+@[default_target] lean_lib TlsQuietClient
+@[default_target] lean_lib TlsQuietClientWitness
