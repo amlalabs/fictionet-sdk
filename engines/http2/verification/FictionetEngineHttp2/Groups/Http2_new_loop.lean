@@ -7,13 +7,14 @@ public import FictionetEngineHttp2.Groups.MAX_RECORDS
 public import FictionetEngineHttp2.Groups.MAX_OCTETS
 public import FictionetEngineHttp2.Groups.Role
 public import FictionetEngineHttp2.Groups.Settings
+public import FictionetEngineHttp2.Groups.entry_count
 public import FictionetEngineHttp2.Groups.Rejection
+public import FictionetEngineHttp2.Groups.ring_Ring_push
 public import FictionetEngineHttp2.Groups.octets_Arena
 public import FictionetEngineHttp2.Groups.queue_capacity
 public import FictionetEngineHttp2.Groups.octets_CHUNK
 public import FictionetEngineHttp2.Groups.streams_INITIAL_WINDOW
 public import FictionetEngineHttp2.Groups.octets_NONE
-public import FictionetEngineHttp2.Groups.ring_Ring_push
 public import FictionetEngineHttp2.Groups.ring_Ring_with_capacity_loop
 public import FictionetEngineHttp2.Groups.octets_Arena_with_chunks_loop
 public import FictionetEngineHttp2.Groups.octets_ByteRing_with_capacity
@@ -89,14 +90,18 @@ def Http2.new
     let i2 ← lift (UScalar.cast .Usize config.receive_buffer_limit)
     let i3 ← arena_chunks i2 config.stored_stream_limit
     let a1 ← octets.Arena.with_chunks i3
-    let r1 ← ring.Ring.with_capacity Event queues
     let br ← octets.ByteRing.with_capacity output_bytes
     let i4 ← output_bytes / 32#usize
-    let r2 ← ring.Ring.with_capacity FieldLengths i4
-    let r3 ← ring.Ring.with_capacity Std.U32 config.stored_stream_limit
-    let r4 ← ring.Ring.with_capacity Std.U64 queues
-    let i5 ← lift (UScalar.cast .Usize config.field_block_limit)
-    let v1 ← alloc.vec.from_elem core.clone.CloneU8 0#u8 i5
+    let r1 ← ring.Ring.with_capacity FieldLengths i4
+    let r2 ← ring.Ring.with_capacity Event queues
+    let r3 ← ring.Ring.with_capacity FieldLengths i4
+    let r4 ← ring.Ring.with_capacity Std.U32 config.stored_stream_limit
+    let i5 ← 3#usize * output_bytes
+    let i6 ← i5 + 128#usize
+    let v1 ← alloc.vec.from_elem core.clone.CloneU8 0#u8 i6
+    let r5 ← ring.Ring.with_capacity Std.U64 queues
+    let i7 ← lift (UScalar.cast .Usize config.field_block_limit)
+    let v2 ← alloc.vec.from_elem core.clone.CloneU8 0#u8 i7
     ok (some
       {
         now := 0#u64,
@@ -133,11 +138,13 @@ def Http2.new
         streams := s1,
         arena := a1,
         wire := wire1,
-        events := r1,
-        notices := { octets := br, fields := r2, ids := r3 },
-        blocks := r4,
+        wire_fields := { octets := br, fields := r1 },
+        events := r2,
+        notices := { octets := br, fields := r3, ids := r4 },
+        scratch := v1,
+        blocks := r5,
         fragments :=
-          { bytes := v1, len := 0#usize, frames := 0#usize, payload := 0#u64 },
+          { bytes := v2, len := 0#usize, frames := 0#usize, payload := 0#u64 },
         limits :=
           {
             output := config.queued_output_limit,

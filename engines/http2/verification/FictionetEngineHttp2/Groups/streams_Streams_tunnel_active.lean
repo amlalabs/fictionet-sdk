@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.ring_Ring
 public import FictionetEngineHttp2.Groups.Rejection
+public import FictionetEngineHttp2.Groups.ring_Ring_push
 public import FictionetEngineHttp2.Groups.streams_State
 public import FictionetEngineHttp2.Groups.octets_Octets
-public import FictionetEngineHttp2.Groups.ring_Ring_push
 public import FictionetEngineHttp2.Groups.streams_State_active
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

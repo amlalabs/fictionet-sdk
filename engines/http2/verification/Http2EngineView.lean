@@ -140,12 +140,17 @@ def transmission (bytes : B → List UInt8) (r : fictionet_engine_http2.Role) :
   | .Goaway last e => .frame (.goaway last.val (code e) [])
   | .Data id last padding data _ =>
     .frame (.data id.val last (padding.map (fun n => List.replicate n.val 0)) (bytes data))
+  | .Headers id last _ _ => .headers id.val last []
   | .CloseTransport => .closeTransport
 
 /-- The engine's octet count of a queued DATA frame is its handle's
-(`Transmission::Data` keeps the length the caller gave with its buffer). -/
+(`Transmission::Data` keeps the length the caller gave with its buffer).
+A queued HEADERS takes its field list from the wire's field storage, which
+this relation does not read yet (step 3.3 of the brief): no represented
+state queues one, so no theorem here says anything about `sendHeaders`. -/
 def lengthsAgree (bytes : B → List UInt8) : fictionet_engine_http2.Transmission B → Prop
   | .Data _ _ _ data length => length.val = (bytes data).length
+  | .Headers .. => False
   | _ => True
 
 /-! ## Notices
@@ -501,6 +506,10 @@ structure Represents (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
   /- The queues. -/
   wire : ∃ ws, RingHolds x.wire ws ∧ a.wire = ws.map (transmission bytes x.role) ∧
     ∀ w ∈ ws, lengthsAgree bytes w
+  /- No queued HEADERS is represented yet (`lengthsAgree`), so the wire's
+     field storage holds nothing. Step 3.3 replaces this with the field
+     lists of the queued HEADERS, as `events` relates the notice rings. -/
+  wireFields : x.wire_fields.fields.len.val = 0 ∧ x.wire_fields.octets.len.val = 0
   events : ∃ es os fs is, RingHolds x.events es ∧ OctetsHold x.notices.octets os ∧
     RingHolds x.notices.fields fs ∧ RingHolds x.notices.ids is ∧
     a.events = noticesOf es os fs is ∧ carriedAll es fs = (os.length, fs.length, is.length)

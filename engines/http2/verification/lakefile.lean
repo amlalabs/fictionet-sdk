@@ -38,7 +38,7 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineEdit
 -- The local calls on one stream (`endStream`, `closed`, `tunnelConnected`), both sides.
 @[default_target] lean_lib Http2EngineLocal
--- PINGs of ours, both sides, and `step_refines` over every Rust input.
+-- PINGs of ours, both sides, and `proved_steps` over every Rust input but `SendHeaders`.
 @[default_target] lean_lib Http2EnginePing
 -- The relation determines the spec state: `Represents.unique`, `view`.
 @[default_target] lean_lib Http2EngineUnique

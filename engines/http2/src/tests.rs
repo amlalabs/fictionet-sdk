@@ -3,7 +3,7 @@
 use super::*;
 use alloc::vec;
 
-fn config(role: Role) -> Config<()> {
+pub(crate) fn config(role: Role) -> Config<()> {
     Config {
         role,
         ours: Settings::initial(),
@@ -20,7 +20,7 @@ fn config(role: Role) -> Config<()> {
     }
 }
 
-fn engine(role: Role) -> Http2<()> {
+pub(crate) fn engine(role: Role) -> Http2<()> {
     match Http2::new(config(role)) {
         Some(engine) => engine,
         None => panic!("a valid configuration starts"),
@@ -28,7 +28,7 @@ fn engine(role: Role) -> Http2<()> {
 }
 
 /// The transmissions queued, oldest first, emptying the queue.
-fn drain(engine: &mut Http2<()>) -> std::vec::Vec<Transmission<()>> {
+pub(crate) fn drain(engine: &mut Http2<()>) -> std::vec::Vec<Transmission<()>> {
     let mut out = std::vec::Vec::new();
     while let Some(transmission) = engine.transmission() {
         out.push(match transmission {
@@ -54,6 +54,17 @@ fn drain(engine: &mut Http2<()>) -> std::vec::Vec<Transmission<()>> {
                 padding: *padding,
                 data: (),
                 length: *length,
+            },
+            Transmission::Headers {
+                stream,
+                end,
+                fields,
+                bytes,
+            } => Transmission::Headers {
+                stream: *stream,
+                end: *end,
+                fields: *fields,
+                bytes: *bytes,
             },
             Transmission::CloseTransport => Transmission::CloseTransport,
         });
