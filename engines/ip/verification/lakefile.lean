@@ -181,6 +181,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustSendFragments4
 @[default_target] lean_lib IpRustSend6
 @[default_target] lean_lib IpRustReassembly6
+@[default_target] lean_lib IpRustFragment4
 @[default_target] lean_lib IpRustFrame
 @[default_target] lean_lib IpRustEngine
 @[default_target] lean_lib IpRustObligations
