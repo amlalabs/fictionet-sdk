@@ -36,9 +36,22 @@ def Tcb.SendHigh (t : Tcb) : Prop :=
 def Tcb.SendOut (t : Tcb) : Prop := t.MssWord ∧ t.TextShort ∧ t.SendHigh
 
 
-/-- TS2's three send facts together: `Tcb.SendOut`, the separated SACK
-scoreboard (`Tcb.SacksSep`) and `Tcb.AllowanceWord`. -/
+/-- RFC 6298 section 3 (Karn's count): no entry of the retransmission queue
+was sent more often than one before it, and each was sent at least once,
+so the head after an acknowledgment was sent at most as often as the head
+before (T0 07:44, ruling 1). -/
+def Tcb.SentOrder (t : Tcb) : Prop :=
+  t.outstanding.Pairwise (fun a b => b.transmissions ≤ a.transmissions) ∧
+    ∀ s ∈ t.outstanding, 1 ≤ s.transmissions
+
+/-- The send facts together: `Tcb.SendOut`, the separated SACK scoreboard
+(`Tcb.SacksSep`), `Tcb.AllowanceWord` and the queue's order of counts
+(`Tcb.SentOrder`). -/
 def Tcb.SendFacts (t : Tcb) : Prop :=
-  t.SendOut ∧ Scoreboard.Sep t.peerSacks ∧ t.AllowanceWord
+  t.SendOut ∧ Scoreboard.Sep t.peerSacks ∧ t.AllowanceWord ∧ t.SentOrder
+
+theorem Tcb.SendFacts.allowance {t : Tcb} (h : t.SendFacts) : t.AllowanceWord := h.2.2.1
+
+theorem Tcb.SendFacts.sentOrder {t : Tcb} (h : t.SendFacts) : t.SentOrder := h.2.2.2
 
 end TcpSpec

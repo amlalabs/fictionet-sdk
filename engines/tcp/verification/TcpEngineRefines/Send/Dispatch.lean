@@ -1048,23 +1048,21 @@ theorem may_dispatch_of (W : World B S) :
     (fun e he => (i.wf.2.2.1.2.2.2.2.1 e he).1) i.positions (by omega) count
 
 /-- `dispatch` is `TcpSpec.dispatch` (`DispatchContract`), over `render`'s
-contract and two word bounds, cwnd and the limited-transmit count; the MSS
-bound is `Tcb.Carried`'s. -/
+contract; cwnd and the limited-transmit count fit their words
+(`Tcb.WordsFit`), and the MSS bound is `Tcb.Carried`'s. -/
 theorem dispatch_of (W : World B S)
-    (render : RenderContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (cwnd : ∀ c n t, Inside c n t → t.congestion.cwnd < 2 ^ 63)
-    (lsent : ∀ c n t, Inside c n t → t.congestion.limitedSent < 2 ^ 63) :
+    (render : RenderContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     DispatchContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t fx count mid ins slack room
+  intro s a n t fx count mid ins slack words room
   have i := ins.1
   obtain ⟨SS, Y, D, side⟩ := ins.2
   have hb := inner_snd_below i
   have ord := side.order
   have hm : t.congestion.mss ≤ 65535 := i.sendFacts.1.1.1
   have hp := payloadLimit_le_mss t
-  have hc := cwnd _ _ _ ins
+  have hc := words.1
   have hr := restarted_cwnd_le t a.choice
-  have hl := lsent _ _ _ ins
+  have hl := words.2.2.2.2.1
   exact dispatch_mid W render mid ins count room slack (by omega) (by omega)
     (by rw [restarted_limitedSent]; exact hl)
 

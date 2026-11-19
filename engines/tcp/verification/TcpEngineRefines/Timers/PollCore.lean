@@ -373,7 +373,7 @@ theorem override_arm (W : World B S)
     (disp : DispatchContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {n : Nat} {t : TcpSpec.Tcb} (mid : Mid W s a t [] []) (ins : Inside a.choice n t)
-    (slack : n + 1 ≤ TcpSpec.innerSlack) :
+    (slack : n + 1 ≤ TcpSpec.innerSlack) (words : t.WordsFit) :
     ∃ idle x c i room i1 i2 count s1 tt,
       control.sub0 s.tcb.now s.tcb.last_sent_at = ok idle ∧
       control.Tcb.rto { s.tcb with user_deadline := s.tcb.user_deadline } = ok x ∧
@@ -444,6 +444,7 @@ theorem override_arm (W : World B S)
       omega
     rw [this]; rfl
   obtain ⟨s1, hs1, m1⟩ := disp _ a n u [] count mu iu slack
+    ((TcpSpec.restarted_grows t a.choice).keepFit words)
     (by simpa using (TcpSpec.dispatch_effects u a.choice count.val).trans (by norm_num))
   rw [hcnt, List.nil_append] at m1
   obtain ⟨tt, htt, r1⟩ := override_clear_rel m1.body.tcb
@@ -463,7 +464,7 @@ theorem poll_of (W : World B S)
     (zwp : ZeroWindowProbeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (disp : DispatchContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     PollContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t mid ins slack
+  intro s a n t mid ins slack words
   have r := mid.body.tcb
   have clock := mid.body.clock
   have pos := ins.1.positions
@@ -481,7 +482,7 @@ theorem poll_of (W : World B S)
   by_cases timeWait : t.state = .timeWait ∧ TcpSpec.due t.now t.timeWaitUntil = true
   · exact poll_time_wait_mid W a.choice mid rcvBound application user timeWait
   by_cases retransmit : TcpSpec.due t.now t.retransmitAt = true ∧ t.sndUna < t.sndNext
-  · obtain ⟨s', hs, m⟩ := tmo s a n t [] mid ins pending application user timeWait retransmit
+  · obtain ⟨s', hs, m⟩ := tmo s a n t [] mid ins words pending application user timeWait retransmit
       (by simp only [List.length_nil, Nat.zero_add]; omega)
     refine ⟨s', ?_, by simpa only [List.nil_append] using m⟩
     poll_head
@@ -526,7 +527,7 @@ theorem poll_of (W : World B S)
       rfl
   by_cases override : TcpSpec.due t.now t.overrideAt = true
   · obtain ⟨idle, x, c, i, room, i1, i2, count, s1, tt, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10,
-      m⟩ := override_arm W disp mid ins slack
+      m⟩ := override_arm W disp mid ins slack words.fit
     have spec : TcpSpec.poll t a.choice =
         ({ (TcpSpec.dispatch (TcpSpec.restarted t a.choice) a.choice
             (TcpSpec.ownCount t a.choice)).1 with overrideAt := none },
@@ -770,7 +771,7 @@ theorem view_mark {q q' : send.SentRing SENT} {base : Int} {text : List UInt8}
 theorem probe_path_of (W : World B S)
     (disp : DispatchContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     ProbePathContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t mtu mid ins slack small
+  intro s a n t mtu mid ins slack words small
   have r := mid.body.tcb
   have valid : rules.Tcp.mtu_valid W.asRef W.asMut W.clone W.services s mtu =
       ok (decide ((if t.ipv6 then 1280 else 68) ≤ mtu.val ∧
@@ -796,6 +797,7 @@ theorem probe_path_of (W : World B S)
   have aboveP : ∀ e ∈ P.held, P.rcvNext < e.1 := fun e he => (ins.1.wf.2.2.1.2.2.2.2.1 e he).1
   obtain ⟨lim, hlim, hlimv⟩ := payload_limit_spec W m1.body m1.frame.serves aboveP
   obtain ⟨s2, hs2, m2⟩ := disp s1 a n P [] lim m1 iP slack
+    ((TcpSpec.updatePath_grows t mtu.val).keepFit words.fit)
     (by simpa using (TcpSpec.dispatch_effects P a.choice lim.val).trans (by norm_num))
   rw [hlimv, List.nil_append] at m2
   let D := TcpSpec.dispatch P a.choice (TcpSpec.payloadLimit P)

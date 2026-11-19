@@ -911,10 +911,10 @@ scoreboard is separated. -/
 theorem backTcb_carried {t : TcpSpec.Tcb} (c' : TcpSpec.Choice) (h : t.Carried) :
     (backTcb t c').Carried := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12,
-    ⟨⟨mss, peer⟩, text, high⟩, -, -, -, apeer⟩ := h
+    ⟨⟨mss, peer⟩, text, high⟩, -, ⟨-, -, apeer⟩, order⟩ := h
   have aw := TcpSpec.congestionTimeout_allowanceWord t.congestion c' (t.sndNext - t.sndUna).toNat mss
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12,
-    ⟨⟨aw.2, peer⟩, text, high⟩, TcpSpec.Scoreboard.sep_nil, aw.1, aw.2, apeer⟩
+    ⟨⟨aw.2, peer⟩, text, high⟩, TcpSpec.Scoreboard.sep_nil, ⟨aw.1, aw.2, apeer⟩, order⟩
 
 /-- The timeout keeps `Inside`: it moves no position and keeps every field
 `Inner` reads; the scoreboard it clears is the send side's only change. -/
@@ -1286,33 +1286,34 @@ theorem timeout_mid (W : World B S)
 
 /-! ## The contracts, over `render_of` -/
 
+/-- The head's count of transmissions plus one fits the u64 word when the
+words fit (`Tcb.WordsFit`). -/
+theorem head_count_of_fit {t : TcpSpec.Tcb} (words : t.WordsFit) :
+    ∀ x, t.outstanding.head? = some x → x.transmissions + 1 < 2 ^ 64 := by
+  intro x hx
+  have := words.2.2.2.2.2.2.2 x hx
+  omega
+
 /-- `RetransmitHeadContract`, word for word, with `render_of` (unit T5) as
 the render. SND.WND.SCALE at most 14 (RFC 7323 section 2.3) is
-`Tcb.ScaleWord` in `Tcb.Carried`. The head's count of transmissions below
-the u64 limit has no bound in `Inner` (T0 05:12: it comes from the caller,
-`WordsNear`/`WordsFit`), so it stays a named premise; not counted until it
-is discharged. -/
-theorem retransmit_head_of (W : World B S)
-    (count : ∀ c n t, Inside c n t →
-      ∀ x, t.outstanding.head? = some x → x.transmissions + 1 < 2 ^ 64) :
+`Tcb.ScaleWord` in `Tcb.Carried`; the head's count of transmissions fits
+its word (`Tcb.WordsFit`). -/
+theorem retransmit_head_of (W : World B S) :
     RetransmitHeadContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t fx mid ins room
+  intro s a n t fx mid ins words room
   have sc : t.sendScale ≤ 14 := ins.1.scaleWord
-  exact retransmit_head_mid W (render_of W) mid ins room (by omega) (count _ _ _ ins)
+  exact retransmit_head_mid W (render_of W) mid ins room (by omega) (head_count_of_fit words)
 
 /-- `TimeoutContract`, word for word, with `render_of` (unit T5) as the
 render. The send scale and the congestion MSS a 16-bit value come from
 `Tcb.Carried` (`Tcb.ScaleWord`, `Tcb.SendOut`); the head's count of
-transmissions is `retransmit_head_of`'s named premise. Not counted until it
-is discharged. -/
-theorem timeout_of (W : World B S)
-    (count : ∀ c n t, Inside c n t →
-      ∀ x, t.outstanding.head? = some x → x.transmissions + 1 < 2 ^ 64) :
+transmissions from `Tcb.WordsNear`. -/
+theorem timeout_of (W : World B S) :
     TimeoutContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t fx mid ins h0 h1 h2 h3 h4 room
+  intro s a n t fx mid ins words h0 h1 h2 h3 h4 room
   have sc : t.sendScale ≤ 14 := ins.1.scaleWord
-  exact timeout_mid W (render_of W) mid ins h0 h1 h2 h3 h4 room (by omega) (count _ _ _ ins)
-    ins.1.sendFacts.1.1.1
+  exact timeout_mid W (render_of W) mid ins h0 h1 h2 h3 h4 room (by omega)
+    (head_count_of_fit words.fit) ins.1.sendFacts.1.1.1
 
 #print axioms retransmitHead_cons
 #print axioms splitHead_flat
