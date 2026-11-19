@@ -1,6 +1,7 @@
 module
 
 public import CodecMeaning.Record
+public import CodecMeaning.RecordRead
 public import CodecMeaning.Array
 public import CodecMeaning.Uint
 public import CodecMeaning.List
@@ -406,6 +407,67 @@ theorem header_reads (s : layout.Record ethernet.Header error.Flaw Seen Parts)
   exact h
 
 #print axioms header_reads
+
+theorem header_read_sound : ReadSound (HeaderLayout).read headerReads := by
+  apply Gives.sound
+  intro bytes
+  show Gives (ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.read bytes) _
+  unfold ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.read
+  have hopens : ethernet.Header.Insts.Fictionet_codecLayoutWritesPairArrayU86PairArrayU86PairIntU16BeTupleFlawSeenPartsPairArrayU86PairArrayU86PairU16Tuple.OPENS = ok 0#u64 := by
+    simp [ethernet.Header.Insts.Fictionet_codecLayoutWritesPairArrayU86PairArrayU86PairIntU16BeTupleFlawSeenPartsPairArrayU86PairArrayU86PairU16Tuple.OPENS,
+      lift, zero_shl_u32]
+  rw [hopens, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of HeaderWrites ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.EMPTY
+    (ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.EMPTY.destination, (ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.EMPTY.source,
+      (ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.EMPTY.length_type, ()))) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (array_size _).1
+      (wires_pair_size _ _ _ _ _ _ (array_size _).1
+        (wires_pair_size _ _ _ _ _ _ (int16_size _ _) wires_unit_size)))
+  rw [show ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.size ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.EMPTY =
+    layout.record_size HeaderWrites ethernet.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutArray6SeqPutArray6PutUintBe2Flaw.EMPTY from rfl, hsz, bind_ok]
+  split
+  · exact gives_none _
+  refine gives_bind
+    (pair_read_gives _ _ (array_read_sound 6#usize) (fun _ _ => rfl) bytes 0#usize _ fun n1 =>
+      pair_read_gives _ _ (array_read_sound 6#usize) (fun _ _ => rfl) bytes n1 _ fun n2 =>
+        pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes n2 _ fun n3 =>
+          tuple_read_gives bytes n3)
+    (gives_none _) ?_
+  rintro ⟨⟨v0, v1, v2, ⟨⟩⟩, e⟩ ⟨n0, a0, h0, e0, n1, a1, h1, e1, n2, a2, h2, e2, he⟩
+  change Gives (Std.bind
+    (ethernet.Header.Insts.Fictionet_codecLayoutWritesPairArrayU86PairArrayU86PairIntU16BeTupleFlawSeenPartsPairArrayU86PairArrayU86PairU16Tuple.from_values
+      (v0, (v1, (v2, ())))) fun _ => _) _
+  rw [show ethernet.Header.Insts.Fictionet_codecLayoutWritesPairArrayU86PairArrayU86PairIntU16BeTupleFlawSeenPartsPairArrayU86PairArrayU86PairU16Tuple.from_values
+    (v0, (v1, (v2, ()))) = ok ({ destination := v0, source := v1, length_type := v2 } : ethernet.Header) from rfl,
+    bind_ok]
+  refine ⟨_, rfl, ?_⟩
+  rintro w hw
+  simp only [Option.some.injEq] at hw
+  subst hw
+  simp only at h0 h1 h2 he
+  rw [← reads_eq]
+  have p0 : a0.val = n0.val := by simp at e0; omega
+  have p1 : a1.val = n0.val + n1.val := by omega
+  have pe : e.val = n0.val + n1.val + n2.val := by subst he; omega
+  rw [pe]
+  apply recordReads_last
+  · have : e.val ≤ Usize.max := by scalar_tac
+    omega
+  simp only [fields]
+  rw [Nat.add_assoc]
+  apply readFields_plain_last _ _ destination _ _ _ _ _ _ rfl (fun _ _ => rfl) v0 n0.val
+  · simpa [destination, show (0#usize : Usize).val = 0 from rfl] using h0
+  · rfl
+  apply readFields_plain_last _ _ source _ _ _ _ _ _ rfl (fun _ _ => rfl) v1 n1.val
+  · simpa [source, p0] using h1
+  · rfl
+  apply readFields_plain_last _ _ lengthType _ _ _ _ _ _ rfl (fun _ _ => rfl) v2 n2.val (m := 0)
+  · simpa [lengthType, p1, List.drop_drop, Nat.add_comm] using h2
+  · rfl
+  simp [readFields_nil, value, destination, source, lengthType]
+
+#print axioms header_read_sound
 
 
 /-! ## A list of headers -/
