@@ -248,9 +248,7 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
             simp only [engineB, engine, deferred1, taken] at hp
             have hp' : p = seg := by simpa using hp
             subst p
-            refine ⟨⟨rfl, rfl, ?_⟩, rfl, rfl⟩
-            change 4 ≤ Usize.max
-            scalar_tac
+            exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
           retained := rfl
           retainedExact := fun _ h => by cases h
           retainedFormed := fun _ h => by cases h

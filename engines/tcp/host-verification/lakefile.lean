@@ -18,6 +18,8 @@ package tcpHostProofs where
 -- Routing and listener lemmas: the shared layer's search is Host.listenerFor.
 @[default_target] lean_lib TcpHostSpec
 
+@[default_target] lean_lib RowWorld
+
 @[default_target] lean_lib Engine
 
 @[default_target] lean_lib IpSteps
