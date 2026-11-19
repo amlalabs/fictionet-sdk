@@ -13,6 +13,10 @@
     clippy::manual_range_contains,
     reason = "RangeInclusive::contains translates to an axiom"
 )]
+#![allow(
+    clippy::redundant_pattern_matching,
+    reason = "Result::is_err translates to an axiom"
+)]
 
 extern crate alloc;
 #[cfg(test)]
@@ -23,14 +27,14 @@ mod tests;
 use alloc::vec::Vec;
 use fictionet_core::Queue;
 
-mod address;
 mod arp;
+mod autoconf;
 pub mod draw;
 pub mod engine;
 pub mod layer;
 pub mod neighbor;
+pub mod ordered;
 mod routing;
-pub mod rows;
 pub mod types;
 
 pub use engine::Link;

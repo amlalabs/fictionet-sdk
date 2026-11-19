@@ -1,6 +1,5 @@
-//! Action-local functions for `LinkEngineSpec.Choices`.
+//! `LinkEngineSpec.Choices`: the bounded samples an action draws.
 use crate::types::Ip6;
-use alloc::vec::Vec;
 use fictionet_core::Stream;
 
 /// Natural draw numbers without truncating `16 * addressNumber address + k`.
@@ -20,6 +19,7 @@ impl Draw {
         let (b, j) = other.parts();
         a == b && k == j
     }
+    /// The number `16 * a + k` as its address `a` and its digit `k < 16`.
     fn parts(self) -> (Ip6, u8) {
         match self {
             Self::Address(a, k) => {
@@ -34,58 +34,61 @@ impl Draw {
         }
     }
 }
-/// `Choices.sample`: results belong to the inclusive range `0..=bound`.
+
+/// `Choices.sample`: a value in `0..=bound` for each draw number and bound.
+/// Like `Choices`, an implementation answers the same draw and bound with
+/// the same value for the whole action: `collectFor` evaluates an action's
+/// raw effects more than once with one `Choices`.
 pub trait Draws {
-    fn sample(&mut self, draw: Draw, bound: u64) -> u64;
+    fn sample(&mut self, key: Draw, bound: u64) -> u64;
 }
-impl<G: Draws> Draws for &mut G {
-    fn sample(&mut self, draw: Draw, bound: u64) -> u64 {
-        G::sample(self, draw, bound)
+/// One action's choices: a function of a 32-octet action seed, the draw
+/// number and the bound. Each sample is drawn uniformly from `0..=bound` by
+/// a `ChaCha20` stream seeded with the action seed combined with the draw's
+/// address, digit and bound. The combination is one-to-one for a fixed
+/// action seed, so different draws read different streams, and the same
+/// draw always reads the same one. Nothing is stored between samples.
+#[derive(Clone, Copy, Debug)]
+pub struct Keyed {
+    seed: [u8; 32],
+}
+impl Keyed {
+    /// The choices of the action with this seed.
+    pub const fn new(seed: [u8; 32]) -> Self {
+        Self { seed }
+    }
+    /// The next action's choices: 32 octets from the host's stream.
+    pub fn draw(stream: &mut Stream) -> Self {
+        let mut seed = [0; 32];
+        stream.fill(&mut seed);
+        Self { seed }
     }
 }
-impl Draws for Stream {
-    fn sample(&mut self, _draw: Draw, bound: u64) -> u64 {
-        if bound == u64::MAX {
-            self.random_u64()
-        } else {
-            self.random_below(bound + 1)
-        }
-    }
-}
-/// Memoized `Choices`: repeated `collectFor` evaluations use the same function.
-pub struct Sampled<G> {
-    source: G,
-    memo: Vec<(Draw, u64, u64)>,
-}
-impl<G> Sampled<G> {
-    /// Start one action's memo.
-    pub const fn new(source: G) -> Self {
-        Self {
-            source,
-            memo: Vec::new(),
-        }
-    }
-    /// Return the advanced source after the action.
-    pub fn into_source(self) -> G {
-        self.source
-    }
-}
-impl<G: Draws> Draws for Sampled<G> {
-    fn sample(&mut self, draw: Draw, bound: u64) -> u64 {
+impl Draws for Keyed {
+    fn sample(&mut self, key: Draw, bound: u64) -> u64 {
+        let (address, digit) = key.parts();
+        let mut seed = self.seed;
         let mut at = 0;
-        while at < self.memo.len() {
-            let (key, limit, value) = self.memo[at];
-            if key.same(draw) && limit == bound {
-                return value;
-            }
+        while at < 16 {
+            seed[at] ^= address[at];
             at += 1;
         }
-        let value = self.source.sample(draw, bound);
-        assert!(value <= bound, "a choice must satisfy its bound");
-        self.memo.push((draw, bound, value));
-        value
+        seed[16] ^= digit;
+        let bound_octets = bound.to_be_bytes();
+        let mut at = 0;
+        while at < 8 {
+            seed[17 + at] ^= bound_octets[at];
+            at += 1;
+        }
+        let mut stream = Stream::new(seed);
+        if bound == u64::MAX {
+            stream.random_u64()
+        } else {
+            stream.random_below(bound + 1)
+        }
     }
 }
+
 /// `reachableSample`: RFC 4861 section 6.3.2 half to three-halves of the base.
 pub fn reachable_sample(c: &mut impl Draws, base: u128) -> u128 {
     assert!(base <= u128::from(u64::MAX));

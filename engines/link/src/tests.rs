@@ -1,5 +1,5 @@
 use crate::Link;
-use crate::draw::{Draw, Draws, Sampled};
+use crate::draw::{Draw, Draws, Keyed};
 use crate::types::*;
 use alloc::{vec, vec::Vec};
 
@@ -62,7 +62,7 @@ fn datagram(body: Vec<u8>) -> Datagram<Vec<u8>> {
 }
 fn data6(s: &TestLink) -> Packet6<Vec<u8>> {
     Packet6 {
-        source: s.link_local_address(),
+        source: s.own_link_local(),
         destination: PEER,
         content: Content::Data(datagram(vec![1, 2, 3])),
         next_hop: None,
@@ -118,17 +118,17 @@ fn initial_membership() {
     assert_eq!(s.reachable_time, 15000);
     assert_eq!(s.rs_due, 0);
     assert_eq!(
-        s.link_local_address(),
+        s.own_link_local(),
         [
             0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0x36, 0x56, 0x78, 0xff, 0xfe, 0x9a, 0xbc, 0xde
         ]
     );
-    assert!(!s.assigned(s.link_local_address()));
+    assert!(!s.assigned(s.own_link_local()));
     assert_eq!(s.out.len(), 3);
     assert!(matches!(s.out.get(0),Some(Output::Listen(g)) if *g==all_nodes()));
     assert!(matches!(s.out.get(1),Some(Output::Join(g)) if *g==all_nodes()));
     assert!(
-        matches!(s.out.get(2),Some(Output::Listen(g)) if *g==crate::solicited_node(s.link_local_address()))
+        matches!(s.out.get(2),Some(Output::Listen(g)) if *g==crate::solicited_node(s.own_link_local()))
     );
 }
 
@@ -183,7 +183,7 @@ fn arp_validation() {
         destination: PEER4,
         datagram: datagram(vec![0x45]),
     };
-    s.send4(p);
+    s.send4(p, &[LOCAL4]);
     assert_eq!(s.last_arp.len(), 1);
     let invalid = ArpPacket {
         hrd: 2,
@@ -194,7 +194,7 @@ fn arp_validation() {
         tha: LOCAL_MAC,
         tpa: LOCAL4,
     };
-    s.receive_arp(&invalid);
+    s.receive_arp(&invalid, &[LOCAL4]);
     assert!(s.arp.is_empty());
     assert_eq!(s.arp_pending.len(), 1);
     s.fail_arp(PEER4);
@@ -208,7 +208,7 @@ fn arp_validation() {
     let mut c = config();
     c.ipv4.clear();
     let mut silent = TestLink::new_with(c, &mut Zero).expect("storage fits");
-    silent.receive_arp(&ArpPacket { hrd: 1, ..invalid });
+    silent.receive_arp(&ArpPacket { hrd: 1, ..invalid }, &[]);
     assert!(silent.arp.is_empty());
 }
 
@@ -310,7 +310,7 @@ fn redirects() {
         });
         let ip = IpFields {
             src: ROUTER,
-            dst: s.link_local_address(),
+            dst: s.own_link_local(),
             hop_limit: 255,
         };
         let m = NdMessage::new(NdBody::Redirect {
@@ -400,7 +400,7 @@ fn dad_collision_never_assigns_and_disables_a_hardware_derived_link_local() {
 }
 fn dad_collision() {
     let mut s = start();
-    let local = s.link_local_address();
+    let local = s.own_link_local();
     let ip = IpFields {
         src: unspecified(),
         dst: crate::solicited_node(local),
@@ -441,7 +441,7 @@ fn dad_waits_for_the_complete_final_interval_and_membership_is_shared() {
 }
 fn dad_and_membership() {
     let mut s = start();
-    let local = s.link_local_address();
+    let local = s.own_link_local();
     s.service_dad(local);
     assert_eq!(s.local_address(local).expect("tentative").dad_sent, 1);
     assert!(!s.assigned(local));
@@ -512,7 +512,7 @@ fn ra_options() {
     c.dup_addr_detect_transmits = 0;
     c.slaac_capacity = 1;
     let mut s = TestLink::new_with(c, &mut Zero).expect("storage fits");
-    let link_local = s.link_local_address();
+    let link_local = s.own_link_local();
     s.remove_address(link_local);
     let mut manual = link_local;
     manual[15] = 7;
@@ -558,7 +558,7 @@ fn capacity_refusal() {
     let mut c = config();
     c.work_capacity = 11;
     let mut s = TestLink::new_with(c, &mut Zero).expect("storage fits");
-    let local = s.link_local_address();
+    let local = s.own_link_local();
     let before = s.out.len();
     assert!(matches!(
         s.step_with(Action::Install(LocalAddress::new(PEER)), &mut Zero),
@@ -590,34 +590,83 @@ impl Draws for Counting {
     }
 }
 #[test]
-fn sampled_choices_reuse_the_same_draw_and_bound_including_aliases() {
-    let mut draws = Sampled::new(Counting { calls: 0 });
-    assert_eq!(draws.sample(Draw::Fixed(2), 1000), 1);
-    assert_eq!(draws.sample(Draw::Address([0; 16], 2), 1000), 1);
-    assert_eq!(draws.sample(Draw::Fixed(2), 3), 2);
+fn keyed_choices_answer_each_draw_number_and_bound_the_same_way() {
+    let mut draws = Keyed::new([7; 32]);
+    let fixed = draws.sample(Draw::Fixed(2), 1000);
+    assert!(fixed <= 1000);
+    assert_eq!(draws.sample(Draw::Fixed(2), 1000), fixed);
+    assert_eq!(draws.sample(Draw::Address([0; 16], 2), 1000), fixed);
+    assert!(draws.sample(Draw::Fixed(2), 3) <= 3);
     let mut high = [0; 16];
     high[0] = 255;
-    assert_eq!(draws.sample(Draw::Address(high, 2), 1000), 3);
-    assert_eq!(draws.sample(Draw::Address(high, 2), 1000), 3);
-    assert_eq!(draws.into_source().calls, 3);
+    let addressed = draws.sample(Draw::Address(high, 2), 1000);
+    assert_eq!(draws.sample(Draw::Address(high, 2), 1000), addressed);
+    assert_eq!(draws.sample(Draw::Fixed(0), 0), 0);
 }
 
 #[test]
-fn router_cursor_preserves_every_router_count_across_wrap_and_large_moduli() {
+fn router_cursor_preserves_every_supported_router_count_across_wrap() {
     assert_eq!(router_modulus(16), Some(720720));
     assert!(router_modulus(128).is_none());
     let mut small = RouterCursor::<3>::new();
-    let mut large = RouterCursor::<128>::new();
+    assert!(RouterCursor::<46>::fits());
+    assert!(!RouterCursor::<47>::fits());
+    assert!(!RouterCursor::<128>::fits());
+    let mut large = RouterCursor::<46>::new();
     for step in 0..1000 {
         for count in 1..=3 {
             assert_eq!(small.remainder(count), step % count);
         }
-        for count in 1..=128 {
+        for count in 1..=46 {
             assert_eq!(large.remainder(count), step % count);
         }
         small.advance();
         large.advance();
     }
+}
+
+#[test]
+fn constructors_reject_unrepresentable_cursors_and_action_storage_before_drawing() {
+    run(reject_unrepresentable_storage);
+}
+
+fn reject_unrepresentable_storage() {
+    type WideRouters = Link<Vec<u8>, 65, 65, 65, 130, 3, 65, 47, 32, 8257, 65, 65, 125000>;
+    assert!(TestLink::fits(&config()));
+    assert!(!WideRouters::fits(&config()));
+    let mut draws = Counting { calls: 0 };
+    assert!(WideRouters::new_with(config(), &mut draws).is_none());
+    assert!(WideRouters::new(config()).is_none());
+    assert_eq!(draws.calls, 0);
+}
+
+#[test]
+fn admission_preserves_owned_ipv4_configuration_and_its_storage() {
+    run(preserve_owned_ipv4_configuration);
+}
+
+fn preserve_owned_ipv4_configuration() {
+    let mut c = config();
+    c.work_capacity = 11;
+    c.ipv4.push([198, 51, 100, 1]);
+    let expected = c.ipv4.clone();
+    let storage = c.ipv4.as_ptr();
+    let mut link = TestLink::new_with(c, &mut Zero).expect("storage fits");
+    let action = Action::Install(LocalAddress::new(PEER));
+    assert_eq!(link.config.ipv4, expected);
+    assert_eq!(link.config.ipv4.as_ptr(), storage);
+    assert!(matches!(
+        link.step_with(action, &mut Zero),
+        Some(Output::Busy)
+    ));
+    assert_eq!(link.config.ipv4, expected);
+    assert_eq!(link.config.ipv4.as_ptr(), storage);
+    assert!(link.step_with(Action::Drain, &mut Zero).is_some());
+    assert_eq!(link.config.ipv4, expected);
+    assert_eq!(link.config.ipv4.as_ptr(), storage);
+    assert!(link.step(Action::Drain).is_some());
+    assert_eq!(link.config.ipv4, expected);
+    assert_eq!(link.config.ipv4.as_ptr(), storage);
 }
 
 #[test]
@@ -716,7 +765,7 @@ fn unsolicited_announcements_keep_flags_clear_and_share_a_persistent_cooldown() 
 }
 fn announcements() {
     let mut s = assigned();
-    let local = s.link_local_address();
+    let local = s.own_link_local();
     s.link_address_changed([2, 0, 0, 0, 0, 3], &mut Announce);
     s.service_announcement(local);
     assert_eq!(s.out.len(), 1);
@@ -745,7 +794,7 @@ fn announcements() {
         matches!(message.body,NdBody::Na {router:false,solicited:false,override_:true,target} if target==local)
     );
     assert!(
-        matches!(message.options.get(0),Some(NdOption::TargetLinkAddr(mac)) if *mac==[2,0,0,0,0,4])
+        matches!(message.options.get(0),Some(NdOption::TargetLinkAddr(mac)) if mac==[2,0,0,0,0,4])
     );
 }
 
@@ -765,7 +814,7 @@ fn shared_ra_options() {
     let address = s.make_address(p.prefix_addr);
     assert_eq!(
         crate::solicited_node(address),
-        crate::solicited_node(s.link_local_address())
+        crate::solicited_node(s.own_link_local())
     );
     assert!(
         s.step_with(Action::Nd(multicast_ip(), message, false), &mut Zero)

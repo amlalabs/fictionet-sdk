@@ -2,7 +2,7 @@
 
 use crate::draw::{Draw, Draws};
 use crate::engine::Link;
-use crate::rows::Rows;
+use crate::ordered::Rows;
 use crate::solicited_node;
 use crate::types::*;
 
@@ -15,13 +15,13 @@ pub(crate) trait OldestKey<T> {
 /// `LinkEngineSpec.oldestBy`: equal keys retain the earlier row.
 pub(crate) fn oldest_by<T: Clone, K: OldestKey<T>, const C: usize>(
     key: &K,
-    rows: &Rows<T, C>,
+    candidates: &Rows<T, C>,
 ) -> Option<T> {
     let mut oldest = None;
     let mut least = 0;
     let mut at = 0;
-    while at < rows.len() {
-        let row = rows.get(at).expect("live candidate");
+    while at < candidates.len() {
+        let row = candidates.get(at).expect("live candidate");
         let value = key.key(row);
         if oldest.is_none() || value < least {
             oldest = Some(row.clone());
@@ -88,17 +88,17 @@ impl<
     }
 
     /// `LinkEngineSpec.putNeighbor`: replace and append, RFC 4861 section 5.1.
-    pub(crate) fn put_neighbor(&mut self, neighbor: Neighbor<B, Q>) {
+    pub(crate) fn put_neighbor(&mut self, peer: Neighbor<B, Q>) {
         let mut at = 0;
         while at < self.neighbors.len() {
-            if self.neighbors.get(at).expect("live row").address == neighbor.address {
-                self.neighbors.set(at, neighbor);
+            if self.neighbors.get(at).expect("live row").address == peer.address {
+                self.neighbors.set(at, peer);
                 self.neighbors.move_to_end(at);
                 return;
             }
             at += 1;
         }
-        assert!(self.neighbors.push(neighbor).is_ok());
+        assert!(self.neighbors.push(peer).is_ok());
     }
 
     /// `LinkEngineSpec.removeRouter`: invalidate dependent routes, RFC 4861 sections 5.3 and 6.3.5.
@@ -149,14 +149,11 @@ impl<
 
     /// `LinkEngineSpec.failNeighbor`: return every waiting packet, RFC 4861 section 7.2.2.
     pub(crate) fn fail_neighbor(&mut self, address: Ip6) {
-        if let Some(neighbor) = self.neighbor(address) {
+        if let Some(peer) = self.neighbor(address) {
             let mut at = 0;
-            while at < neighbor.queue.len() {
+            while at < peer.queue.len() {
                 self.emit(
-                    Output::AddressUnreachable(
-                        neighbor.queue.get(at).expect("live row").clone(),
-                        3,
-                    ),
+                    Output::AddressUnreachable(peer.queue.get(at).expect("live row").clone(), 3),
                     false,
                 );
                 at += 1;
@@ -166,9 +163,9 @@ impl<
     }
 
     /// `LinkEngineSpec.neighborIdle`: never used or idle long enough, RFC 4861 section 5.3.
-    fn neighbor_idle(&self, neighbor: &Neighbor<B, Q>) -> bool {
+    fn neighbor_idle(&self, peer: &Neighbor<B, Q>) -> bool {
         // Both the clock and idle retention fit u64; their sum is below 2^65.
-        let last_used = neighbor.last_used;
+        let last_used = peer.last_used;
         match last_used {
             None => true,
             Some(used) => used + u128::from(self.config.idle_retention) <= u128::from(self.now),
@@ -176,10 +173,10 @@ impl<
     }
 
     /// Eligibility in `collectibleNeighbors`, RFC 4861 section 5.3.
-    fn neighbor_collectible(&self, neighbor: &Neighbor<B, Q>) -> bool {
-        neighbor.queue.is_empty()
-            && (neighbor.nud == Nud::Stale || neighbor.nud == Nud::Reachable)
-            && self.neighbor_idle(neighbor)
+    fn neighbor_collectible(&self, peer: &Neighbor<B, Q>) -> bool {
+        peer.queue.is_empty()
+            && (peer.nud == Nud::Stale || peer.nud == Nud::Reachable)
+            && self.neighbor_idle(peer)
     }
 
     /// `LinkEngineSpec.collectNeighbor`: preserve active work and cooldown, RFC 4861 section 5.3.
@@ -199,15 +196,22 @@ impl<
     fn destination_pending(&self, address: Ip6) -> bool {
         let mut at = 0;
         while at < self.neighbors.len() {
-            let neighbor = self.neighbors.get(at).expect("live row");
-            let mut queued = 0;
-            while queued < neighbor.queue.len() {
-                if neighbor.queue.get(queued).expect("live row").destination == address {
-                    return true;
-                }
-                queued += 1;
+            let peer = self.neighbors.get(at).expect("live row");
+            if Self::queue_pending(&peer.queue, address) {
+                return true;
             }
             at += 1;
+        }
+        false
+    }
+
+    fn queue_pending(queue: &Rows<Packet6<B>, Q>, address: Ip6) -> bool {
+        let mut queued = 0;
+        while queued < queue.len() {
+            if queue.get(queued).expect("live row").destination == address {
+                return true;
+            }
+            queued += 1;
         }
         false
     }
@@ -298,32 +302,39 @@ impl<
 
     /// `LinkEngineSpec.collectOne`: stable oldest eligible row, RFC 4861 section 5.3.
     pub(crate) fn collect_one(&mut self) {
+        let mut collected = false;
         if let Some(row) = oldest_by(&NeighborAge, &self.collectible_neighbors()) {
             let mut at = 0;
-            while at < self.neighbors.len() {
+            while !collected && at < self.neighbors.len() {
                 if self.neighbors.get(at).expect("live neighbor").address == row.address {
                     let _ = self.neighbors.remove(at);
-                    return;
+                    collected = true;
                 }
                 at += 1;
             }
+        }
+        if collected {
+            return;
         }
         if let Some(row) = oldest_by(&ArpExpiry, &self.collectible_arp()) {
             let mut at = 0;
-            while at < self.arp.len() {
+            while !collected && at < self.arp.len() {
                 if self.arp.get(at).expect("live ARP entry").spa == row.spa {
                     let _ = self.arp.remove(at);
-                    return;
+                    collected = true;
                 }
                 at += 1;
             }
         }
+        if collected {
+            return;
+        }
         if let Some(row) = oldest_by(&DestinationUse, &self.collectible_destinations()) {
             let mut at = 0;
-            while at < self.destinations.len() {
+            while !collected && at < self.destinations.len() {
                 if self.destinations.get(at).expect("live destination").address == row.address {
                     let _ = self.destinations.remove(at);
-                    return;
+                    collected = true;
                 }
                 at += 1;
             }
@@ -426,56 +437,56 @@ impl<
 
     /// `LinkEngineSpec.serviceNeighbor`: due NS or final failure, RFC 4861 sections 7.2.2 and 7.3.3.
     pub(crate) fn service_neighbor(&mut self, address: Ip6) {
-        let Some(mut neighbor) = self.neighbor(address) else {
+        let Some(mut peer) = self.neighbor(address) else {
             return;
         };
-        if neighbor.nud == Nud::Delay && neighbor.due <= u128::from(self.now) {
-            neighbor.nud = Nud::Probe;
-            neighbor.probes = 0;
-            neighbor.due = u128::from(self.now);
+        if peer.nud == Nud::Delay && peer.due <= u128::from(self.now) {
+            peer.nud = Nud::Probe;
+            peer.probes = 0;
+            peer.due = u128::from(self.now);
         }
         // ReachableTime is at most 3 * u64::MAX / 2; the deadline is below 2^66.
-        if neighbor.nud == Nud::Reachable
-            && neighbor.confirmed_at + self.reachable_time <= u128::from(self.now)
+        if peer.nud == Nud::Reachable
+            && peer.confirmed_at + self.reachable_time <= u128::from(self.now)
         {
-            neighbor.nud = Nud::Stale;
-            self.put_neighbor(neighbor);
-        } else if (neighbor.nud == Nud::Incomplete || neighbor.nud == Nud::Probe)
-            && neighbor.due <= u128::from(self.now)
+            peer.nud = Nud::Stale;
+            self.put_neighbor(peer);
+        } else if (peer.nud == Nud::Incomplete || peer.nud == Nud::Probe)
+            && peer.due <= u128::from(self.now)
         {
-            self.service_neighbor_solicitation(neighbor);
+            self.service_neighbor_solicitation(peer);
         }
     }
 
     /// The solicitation branch of `serviceNeighbor`, RFC 4861 sections 7.2.2 and 7.3.3.
-    fn service_neighbor_solicitation(&mut self, mut neighbor: Neighbor<B, Q>) {
-        if neighbor.probes >= 3 {
-            self.fail_neighbor(neighbor.address);
+    fn service_neighbor_solicitation(&mut self, mut peer: Neighbor<B, Q>) {
+        if peer.probes >= 3 {
+            self.fail_neighbor(peer.address);
             return;
         }
-        if !self.ns_allowed(neighbor.address) {
-            self.put_neighbor(neighbor);
+        if !self.ns_allowed(peer.address) {
+            self.put_neighbor(peer);
             return;
         }
-        let Some(source) = self.solicitation_source(neighbor.source) else {
+        let Some(source) = self.solicitation_source(peer.source) else {
             return;
         };
-        let packet = self.ns_packet(source, neighbor.address, neighbor.nud == Nud::Probe);
-        let mac = if neighbor.nud == Nud::Probe {
-            neighbor.mac
+        let packet = self.ns_packet(source, peer.address, peer.nud == Nud::Probe);
+        let mac = if peer.nud == Nud::Probe {
+            peer.mac
         } else {
             Some(multicast_mac(packet.destination))
         };
         let Some(mac) = mac else {
             return;
         };
-        self.mark_ns(neighbor.address);
+        self.mark_ns(peer.address);
         self.emit(Output::Ipv6(mac, packet), false);
         // The earlier guard establishes probes < 3; the next count fits u8.
-        neighbor.probes += 1;
+        peer.probes += 1;
         // A u64 clock plus the semantic u64 retransmission timer is below 2^65.
-        neighbor.due = u128::from(self.now) + self.retrans_timer;
-        self.put_neighbor(neighbor);
+        peer.due = u128::from(self.now) + self.retrans_timer;
+        self.put_neighbor(peer);
     }
 
     /// `LinkEngineSpec.selectRouter`: prefer resolved routers, RFC 4861 section 6.3.6.
@@ -483,12 +494,8 @@ impl<
         let mut known = 0usize;
         let mut at = 0;
         while at < self.routers.len() {
-            if let Some(neighbor) =
-                self.neighbor(self.routers.get(at).expect("live router").address)
-                && neighbor.nud != Nud::Incomplete
-            {
-                known += 1;
-            }
+            let address = self.routers.get(at).expect("live router").address;
+            known = self.count_resolved(address, known);
             at += 1;
         }
         if known == 0 {
@@ -498,9 +505,7 @@ impl<
         at = 0;
         while at < self.routers.len() {
             let address = self.routers.get(at).expect("live router").address;
-            if let Some(neighbor) = self.neighbor(address)
-                && neighbor.nud != Nud::Incomplete
-            {
+            if self.router_resolved(address) {
                 if selected == 0 {
                     return Some(address);
                 }
@@ -511,25 +516,27 @@ impl<
         None
     }
 
+    fn router_resolved(&self, address: Ip6) -> bool {
+        match self.neighbor(address) {
+            Some(peer) => peer.nud != Nud::Incomplete,
+            None => false,
+        }
+    }
+
+    fn count_resolved(&self, address: Ip6, known: usize) -> usize {
+        if self.router_resolved(address) {
+            known + 1
+        } else {
+            known
+        }
+    }
+
     /// The untried/LRU branch of `selectRouter`, RFC 4861 section 6.3.6.
     fn select_untried_router(&self) -> Option<Ip6> {
-        let mut at = 0;
-        while at < self.routers.len() {
-            let address = self.routers.get(at).expect("live router").address;
-            let mut tried = 0;
-            let mut seen = false;
-            while tried < self.router_tried.len() {
-                if *self.router_tried.get(tried).expect("live tried router") == address {
-                    seen = true;
-                }
-                tried += 1;
-            }
-            if !seen {
-                return Some(address);
-            }
-            at += 1;
+        if let Some(address) = self.first_untried_router() {
+            return Some(address);
         }
-        at = 0;
+        let mut at = 0;
         while at < self.router_tried.len() {
             let address = *self.router_tried.get(at).expect("live tried router");
             if self.has_router(address) {
@@ -538,6 +545,29 @@ impl<
             at += 1;
         }
         None
+    }
+
+    fn first_untried_router(&self) -> Option<Ip6> {
+        let mut at = 0;
+        while at < self.routers.len() {
+            let address = self.routers.get(at).expect("live router").address;
+            if !self.router_was_tried(address) {
+                return Some(address);
+            }
+            at += 1;
+        }
+        None
+    }
+
+    fn router_was_tried(&self, address: Ip6) -> bool {
+        let mut tried = 0;
+        while tried < self.router_tried.len() {
+            if *self.router_tried.get(tried).expect("live tried router") == address {
+                return true;
+            }
+            tried += 1;
+        }
+        false
     }
 
     /// `LinkEngineSpec.determineHop`: explicit on-link knowledge, RFC 4861 sections 5.1 and 5.2.
@@ -596,34 +626,34 @@ impl<
             );
             return;
         }
-        let Some(mut neighbor) = self.neighbor(hop) else {
-            let mut neighbor = Neighbor::new(hop, packet.source, self.now);
-            neighbor.is_router = self.hop_is_router(hop);
-            neighbor.last_used = Some(u128::from(self.now));
-            assert!(neighbor.queue.push(packet).is_ok());
-            self.put_neighbor(neighbor);
+        let Some(mut peer) = self.neighbor(hop) else {
+            let mut peer = Neighbor::new(hop, packet.source, self.now);
+            peer.is_router = self.hop_is_router(hop);
+            peer.last_used = Some(u128::from(self.now));
+            assert!(peer.queue.push(packet).is_ok());
+            self.put_neighbor(peer);
             self.service_neighbor(hop);
             return;
         };
-        neighbor.last_used = Some(u128::from(self.now));
-        let cached_mac = neighbor.mac;
+        peer.last_used = Some(u128::from(self.now));
+        let cached_mac = peer.mac;
         match cached_mac {
             None => {
-                self.enqueue(&mut neighbor.queue, packet);
-                self.put_neighbor(neighbor);
+                self.enqueue(&mut peer.queue, packet);
+                self.put_neighbor(peer);
                 self.service_neighbor(hop);
             }
             Some(mac) => {
                 // The clock plus ReachableTime is below 2^66; now + 5000 is below 2^65.
-                if neighbor.nud == Nud::Stale
-                    || (neighbor.nud == Nud::Reachable
-                        && neighbor.confirmed_at + self.reachable_time <= u128::from(self.now))
+                if peer.nud == Nud::Stale
+                    || (peer.nud == Nud::Reachable
+                        && peer.confirmed_at + self.reachable_time <= u128::from(self.now))
                 {
-                    neighbor.nud = Nud::Delay;
-                    neighbor.due = u128::from(self.now) + 5000;
-                    neighbor.probes = 0;
+                    peer.nud = Nud::Delay;
+                    peer.due = u128::from(self.now) + 5000;
+                    peer.probes = 0;
                 }
-                self.put_neighbor(neighbor);
+                self.put_neighbor(peer);
                 self.emit(Output::Ipv6(mac, packet), false);
             }
         }
@@ -705,24 +735,24 @@ impl<
     /// `LinkEngineSpec.learn`: install without confirming forward progress, RFC 4861 section 7.3.1.
     pub(crate) fn learn(&mut self, address: Ip6, mac: Mac, router: Option<bool>) {
         let prior = self.neighbor(address);
-        let mut neighbor = match &prior {
+        let mut peer = match &prior {
             Some(row) => row.clone(),
             None => Neighbor::new(address, unspecified(), self.now),
         };
-        let cached_mac = neighbor.mac;
+        let cached_mac = peer.mac;
         let changed = match cached_mac {
             None => true,
             Some(previous) => previous != mac,
         };
-        neighbor.mac = Some(mac);
+        peer.mac = Some(mac);
         if let Some(router) = router {
-            neighbor.is_router = router;
+            peer.is_router = router;
         }
         if prior.is_none() || changed {
-            neighbor.nud = Nud::Stale;
+            peer.nud = Nud::Stale;
         }
-        neighbor.queue.clear();
-        self.put_neighbor(neighbor);
+        peer.queue.clear();
+        self.put_neighbor(peer);
         if let Some(prior) = prior {
             self.release_assigned(&prior.queue, mac);
         }
@@ -741,41 +771,35 @@ impl<
     }
 
     /// `LinkEngineSpec.sourceMac`: choose an actual repeated SLLA, RFC 4861 section 9.
-    pub(crate) fn source_mac(message: &NdMessage, draws: &mut impl Draws) -> Option<Mac> {
+    pub(crate) fn source_mac(message: &NdMessage<B>, draws: &mut impl Draws) -> Option<Mac> {
         Self::option_mac(message, draws, true)
     }
 
     /// `LinkEngineSpec.targetMac`: choose an actual repeated TLLA, RFC 4861 section 7.2.5.
-    pub(crate) fn target_mac(message: &NdMessage, draws: &mut impl Draws) -> Option<Mac> {
+    pub(crate) fn target_mac(message: &NdMessage<B>, draws: &mut impl Draws) -> Option<Mac> {
         Self::option_mac(message, draws, false)
     }
 
     /// Ordered repeated-address sampling in `sourceMac` and `targetMac`, RFC 4861 section 9.
-    fn option_mac(message: &NdMessage, draws: &mut impl Draws, source: bool) -> Option<Mac> {
+    fn option_mac(message: &NdMessage<B>, draws: &mut impl Draws, source: bool) -> Option<Mac> {
         // At most ND_OPTIONS (8191) instances, so the count and draw bound fit u64.
         let mut count = 0u64;
-        let mut at = 0;
-        while at < message.options.len() {
-            if Self::link_option_mac(message.options.get(at).expect("live ND option"), source)
-                .is_some()
-            {
+        let mut cursor = 0;
+        while let Some(option) = message.options.next(&mut cursor) {
+            if Self::link_option_mac(&option, source).is_some() {
                 count += 1;
             }
-            at += 1;
         }
         let draw = Draw::Fixed(if source { 7 } else { 8 });
         let mut selected = draws.sample(draw, count.saturating_sub(1));
-        at = 0;
-        while at < message.options.len() {
-            if let Some(mac) =
-                Self::link_option_mac(message.options.get(at).expect("live ND option"), source)
-            {
+        cursor = 0;
+        while let Some(option) = message.options.next(&mut cursor) {
+            if let Some(mac) = Self::link_option_mac(&option, source) {
                 if selected == 0 {
                     return Some(mac);
                 }
                 selected -= 1;
             }
-            at += 1;
         }
         None
     }
@@ -790,7 +814,7 @@ impl<
     }
 
     /// `LinkEngineSpec.receiveNa`: process advertisement flags, RFC 4861 sections 7.2.5 and 7.3.3.
-    pub(crate) fn receive_na(&mut self, message: &NdMessage, draws: &mut impl Draws) {
+    pub(crate) fn receive_na(&mut self, message: &NdMessage<B>, draws: &mut impl Draws) {
         let body = message.body;
         let NdBody::Na {
             router,
@@ -801,48 +825,48 @@ impl<
         else {
             return;
         };
-        let Some(mut neighbor) = self.neighbor(target) else {
+        let Some(mut peer) = self.neighbor(target) else {
             return;
         };
-        if neighbor.is_router && !router {
+        if peer.is_router && !router {
             self.remove_router(target);
         }
         let supplied = Self::target_mac(message, draws);
-        if neighbor.nud == Nud::Incomplete {
+        if peer.nud == Nud::Incomplete {
             if let Some(mac) = supplied {
-                let waiting = neighbor.queue.clone();
-                neighbor.mac = Some(mac);
-                neighbor.is_router = router;
-                neighbor.nud = if solicited {
+                let waiting = peer.queue.clone();
+                peer.mac = Some(mac);
+                peer.is_router = router;
+                peer.nud = if solicited {
                     Nud::Reachable
                 } else {
                     Nud::Stale
                 };
                 // A u64 clock plus ReachableTime is below 2^66.
-                neighbor.due = u128::from(self.now) + self.reachable_time;
+                peer.due = u128::from(self.now) + self.reachable_time;
                 if solicited {
-                    neighbor.confirmed_at = u128::from(self.now);
+                    peer.confirmed_at = u128::from(self.now);
                 }
-                neighbor.queue.clear();
-                neighbor.probes = 0;
-                self.put_neighbor(neighbor);
+                peer.queue.clear();
+                peer.probes = 0;
+                self.put_neighbor(peer);
                 self.release_assigned(&waiting, mac);
             }
         } else {
-            self.update_resolved_na(neighbor, supplied, router, solicited, override_);
+            self.update_resolved_na(peer, supplied, router, solicited, override_);
         }
     }
 
     /// The resolved branch of `receiveNa`, RFC 4861 section 7.2.5.
     fn update_resolved_na(
         &mut self,
-        mut neighbor: Neighbor<B, Q>,
+        mut peer: Neighbor<B, Q>,
         supplied: Option<Mac>,
         router: bool,
         solicited: bool,
         override_: bool,
     ) {
-        let cached_mac = neighbor.mac;
+        let cached_mac = peer.mac;
         let changed = match supplied {
             None => false,
             Some(mac) => match cached_mac {
@@ -851,41 +875,41 @@ impl<
             },
         };
         if !override_ && changed {
-            if neighbor.nud == Nud::Reachable {
-                neighbor.nud = Nud::Stale;
-                self.put_neighbor(neighbor);
+            if peer.nud == Nud::Reachable {
+                peer.nud = Nud::Stale;
+                self.put_neighbor(peer);
             }
             return;
         }
         if let Some(mac) = supplied {
-            neighbor.mac = Some(mac);
+            peer.mac = Some(mac);
         }
-        neighbor.is_router = router;
+        peer.is_router = router;
         if solicited {
-            neighbor.nud = Nud::Reachable;
+            peer.nud = Nud::Reachable;
             // A u64 clock plus ReachableTime is below 2^66.
-            neighbor.due = u128::from(self.now) + self.reachable_time;
-            neighbor.confirmed_at = u128::from(self.now);
-            neighbor.probes = 0;
+            peer.due = u128::from(self.now) + self.reachable_time;
+            peer.confirmed_at = u128::from(self.now);
+            peer.probes = 0;
         } else if changed {
-            neighbor.nud = Nud::Stale;
+            peer.nud = Nud::Stale;
         }
-        self.put_neighbor(neighbor);
+        self.put_neighbor(peer);
     }
 
     /// `LinkEngineSpec.confirm`: confirm only resolved neighbors, RFC 4861 section 7.3.1.
     pub(crate) fn confirm(&mut self, next_hop: Ip6) {
-        let Some(mut neighbor) = self.neighbor(next_hop) else {
+        let Some(mut peer) = self.neighbor(next_hop) else {
             return;
         };
-        if neighbor.nud == Nud::Incomplete {
+        if peer.nud == Nud::Incomplete {
             return;
         }
-        neighbor.nud = Nud::Reachable;
+        peer.nud = Nud::Reachable;
         // A u64 clock plus ReachableTime is below 2^66.
-        neighbor.due = u128::from(self.now) + self.reachable_time;
-        neighbor.confirmed_at = u128::from(self.now);
-        neighbor.probes = 0;
-        self.put_neighbor(neighbor);
+        peer.due = u128::from(self.now) + self.reachable_time;
+        peer.confirmed_at = u128::from(self.now);
+        peer.probes = 0;
+        self.put_neighbor(peer);
     }
 }

@@ -2,7 +2,7 @@
 
 use crate::ArpAging;
 use crate::engine::Link;
-use crate::rows::Rows;
+use crate::ordered::Rows;
 use crate::types::*;
 
 impl<
@@ -72,7 +72,7 @@ impl<
     }
 
     /// `LinkEngineSpec.validateArpEntry`: timeout or unanswered validation, RFC 1122 section 2.3.2.1.
-    pub(crate) fn validate_arp_entry(&mut self, address: Ip4) {
+    pub(crate) fn validate_arp_entry(&mut self, address: Ip4, ipv4: &[Ip4]) {
         let Some(at) = self.arp_index(address) else {
             return;
         };
@@ -86,12 +86,12 @@ impl<
                 let _ = self.arp.remove(at);
             }
             ArpAging::Advice => {}
-            ArpAging::Poll(attempts) => self.validate_arp_poll(at, entry, attempts),
+            ArpAging::Poll(attempts) => self.validate_arp_poll(at, entry, attempts, ipv4),
         }
     }
 
     /// The poll branch of `validateArpEntry`, RFC 1122 section 2.3.2.1.
-    fn validate_arp_poll(&mut self, at: usize, mut entry: ArpEntry, attempts: u64) {
+    fn validate_arp_poll(&mut self, at: usize, mut entry: ArpEntry, attempts: u64, ipv4: &[Ip4]) {
         if entry.polls >= attempts {
             let _ = self.arp.remove(at);
             return;
@@ -99,11 +99,12 @@ impl<
         if !self.arp_allowed(entry.spa) {
             return;
         }
-        let Some(source) = self.config.ipv4.first() else {
+        if ipv4.is_empty() {
             let _ = self.arp.remove(at);
             return;
-        };
-        let request = self.arp_request(*source, entry.spa);
+        }
+        let source = ipv4[0];
+        let request = self.arp_request(source, entry.spa);
         // polls < attempts <= u64::MAX, so the next count fits u64.
         entry.polls += 1;
         // A u64 clock plus a u64 interval is less than 2^65.
@@ -139,10 +140,10 @@ impl<
     }
 
     /// Configured source membership in `send4` and `receiveArp`, RFC 826 Packet Reception.
-    fn owns4(&self, address: Ip4) -> bool {
+    fn owns4(address: Ip4, ipv4: &[Ip4]) -> bool {
         let mut at = 0;
-        while at < self.config.ipv4.len() {
-            if self.config.ipv4[at] == address {
+        while at < ipv4.len() {
+            if ipv4[at] == address {
                 return true;
             }
             at += 1;
@@ -151,7 +152,7 @@ impl<
     }
 
     /// `LinkEngineSpec.send4`: resolve IP's on-link next hop, RFC 1122 section 2.3.2.2.
-    pub(crate) fn send4(&mut self, packet: Packet4<B>) {
+    pub(crate) fn send4(&mut self, packet: Packet4<B>, ipv4: &[Ip4]) {
         if packet.datagram.len() > MAX_ETHERNET_PAYLOAD {
             self.emit(
                 Output::PacketTooLarge(false, packet.datagram.len(), MAX_ETHERNET_PAYLOAD),
@@ -159,18 +160,21 @@ impl<
             );
             return;
         }
-        if packet.destination == [255; 4] && (self.owns4(packet.source) || packet.source == [0; 4])
+        if packet.destination == [255; 4]
+            && (Self::owns4(packet.source, ipv4) || packet.source == [0; 4])
         {
             self.emit(Output::Ipv4([255; 6], packet), false);
             return;
         }
-        if !self.owns4(packet.source) {
+        if !Self::owns4(packet.source, ipv4) {
             return;
         }
         if let Some(at) = self.arp_index(packet.destination) {
             let entry = self.arp.get(at).expect("live ARP entry");
-            if self.arp_entry_usable(entry) {
-                self.emit(Output::Ipv4(entry.sha, packet), false);
+            let usable = self.arp_entry_usable(entry);
+            let mac = entry.sha;
+            if usable {
+                self.emit(Output::Ipv4(mac, packet), false);
                 return;
             }
         }
@@ -224,12 +228,12 @@ impl<
     }
 
     /// `LinkEngineSpec.receiveArp`: merge before target/opcode tests, RFC 826 Packet Reception.
-    pub(crate) fn receive_arp(&mut self, packet: &ArpPacket) {
-        if self.config.ipv4.is_empty() || packet.hrd != 1 || packet.pro != 0x0800 {
+    pub(crate) fn receive_arp(&mut self, packet: &ArpPacket, ipv4: &[Ip4]) {
+        if ipv4.is_empty() || packet.hrd != 1 || packet.pro != 0x0800 {
             return;
         }
         let merge = self.arp_index(packet.spa).is_some();
-        let targeted = self.owns4(packet.tpa);
+        let targeted = Self::owns4(packet.tpa, ipv4);
         if merge || targeted {
             self.learn_arp(packet);
             self.release_arp_waiting(packet.spa, packet.sha);

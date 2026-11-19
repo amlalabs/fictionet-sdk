@@ -7,7 +7,7 @@ use fictionet_core::{Down, Holds, Piece, Room, SM, Source, Time, Up, Wake};
 use fictionet_proto_link::{arp, ethernet, ndp};
 
 use crate::engine::Link;
-use crate::rows::Rows;
+use crate::ordered::Rows;
 use crate::types::*;
 
 /// An IP next hop, in network byte order (`LinkMachine.sendAction`).
@@ -99,7 +99,7 @@ pub enum UpItem<B> {
 }
 
 /// The client data of a transmitted Ethernet frame (`Interface.OutputFrame`).
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct WireContent<B> {
     /// A caller-owned IP datagram. When present, its header and body are
     /// the client data and the control fields are unused (RFC 894;
@@ -108,22 +108,40 @@ pub struct WireContent<B> {
     /// Encoded ARP or IPv6 discovery client data, used when `datagram` is
     /// absent. Only the first `control_len` octets are sent (RFC 826;
     /// RFC 4861 section 4).
-    pub control: [u8; 1982],
+    // The host builds at most forty IPv6 header octets, twenty four NS or
+    // NA octets and one eight octet link address option; ARP needs twenty eight.
+    pub control: [u8; 72],
     /// Number of initialized client octets in `control`, excluding the
     /// Ethernet header and padding; at most the array's length.
     pub control_len: u16,
+}
+
+/// Written out: the derived `Clone` uses `Option::clone`, an axiom in
+/// Aeneas's library.
+impl<B: Clone> Clone for WireContent<B> {
+    fn clone(&self) -> Self {
+        let datagram = match &self.datagram {
+            Some(d) => Some(d.clone()),
+            None => None,
+        };
+        Self {
+            datagram,
+            control: self.control,
+            control_len: self.control_len,
+        }
+    }
 }
 
 impl<B> WireContent<B> {
     fn data(datagram: Datagram<B>) -> Self {
         Self {
             datagram: Some(datagram),
-            control: [0; 1982],
+            control: [0; 72],
             control_len: 0,
         }
     }
 
-    const fn control(control: [u8; 1982], control_len: u16) -> Self {
+    const fn control(control: [u8; 72], control_len: u16) -> Self {
         Self {
             datagram: None,
             control,
@@ -142,39 +160,7 @@ pub struct Wire<B> {
     at: usize,
 }
 
-/// All octets of an Ethernet frame, without FCS (`Interface.OutputFrame`).
-pub struct WireOctets<'a, B> {
-    wire: &'a Wire<B>,
-    at: usize,
-}
-
-impl<B: AsRef<[u8]>> Iterator for WireOctets<'_, B> {
-    type Item = u8;
-
-    fn next(&mut self) -> Option<u8> {
-        if self.at >= self.wire.len() {
-            return None;
-        }
-        let byte = self.wire.byte(self.at);
-        self.at += 1;
-        Some(byte)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let left = self.wire.len().saturating_sub(self.at);
-        (left, Some(left))
-    }
-}
-
-impl<B: AsRef<[u8]>> ExactSizeIterator for WireOctets<'_, B> {}
-
 impl<B: AsRef<[u8]>> Wire<B> {
-    /// Every frame octet in order, including Ethernet padding (RFC 894).
-    #[must_use]
-    pub const fn octets(&self) -> WireOctets<'_, B> {
-        WireOctets { wire: self, at: 0 }
-    }
-
     /// Length without FCS, including zero padding (IEEE 802.3 clause 3).
     #[must_use]
     pub fn len(&self) -> usize {
@@ -517,12 +503,17 @@ impl<
                 let _ = self.link.step(Action::Arp(packet));
             }
         } else {
-            if kind == 0x86dd
-                && let Some((ip, message)) = self.link.decode_nd(client)
-            {
-                let _ = self.link.step(Action::Nd(ip, message, false));
-                return;
-            }
+            let bytes = if kind == 0x86dd {
+                match self.link.decode_nd(bytes, data.start, data.end) {
+                    Ok((ip, message)) => {
+                        let _ = self.link.step(Action::Nd(ip, message, false));
+                        return;
+                    }
+                    Err(bytes) => bytes,
+                }
+            } else {
+                bytes
+            };
             if let Some(input) = ethernet_input(bytes, data, kind, frame.destination) {
                 let _ = self.pending.push(UpItem::Received(input));
             }
@@ -536,10 +527,7 @@ impl<
         }
         let mut i = 0;
         while i < self.link.out.len() {
-            let wire = match self.link.out.get(i) {
-                Some(output) => on_wire(output),
-                None => true,
-            };
+            let wire = on_wire(self.link.out.get(i).expect("live output"));
             if !wire {
                 return match self.link.out.remove(i) {
                     Some(output) => Some(UpItem::Output(output)),
@@ -556,18 +544,14 @@ impl<
     fn give_down(&mut self) -> Option<Wire<B>> {
         let mut i = 0;
         while i < self.link.out.len() {
-            let wire = match self.link.out.get(i) {
-                Some(output) => self.link.transmit(output),
-                None => None,
-            };
+            let wire = self
+                .link
+                .transmit(self.link.out.get(i).expect("live output"));
             if let Some(wire) = wire {
                 let _ = self.link.out.remove(i);
                 let mut earlier = 0;
                 while earlier < i {
-                    let remove = match self.link.out.get(earlier) {
-                        Some(output) => on_wire(output),
-                        None => false,
-                    };
+                    let remove = on_wire(self.link.out.get(earlier).expect("live output"));
                     if remove {
                         self.link.out.remove(earlier);
                         i -= 1;
@@ -947,22 +931,124 @@ fn lifetime_from_wire(seconds: u32) -> Lifetime {
     }
 }
 
-/// `Link.Nd.interpret`, RFC 4861 section 4.6. Unknown options are ignored.
-fn option_from_wire(option: ndp::NdOption) -> Option<NdOption> {
-    match option {
-        ndp::NdOption::SourceLinkLayer(mac) => Some(NdOption::SourceLinkAddr(mac)),
-        ndp::NdOption::TargetLinkLayer(mac) => Some(NdOption::TargetLinkAddr(mac)),
-        ndp::NdOption::Mtu(mtu) => Some(NdOption::Mtu(mtu)),
-        ndp::NdOption::PrefixInformation(p) => Some(NdOption::PrefixInfo(PrefixInfo {
-            prefix_length: u64::from(p.prefix_len),
-            on_link: p.on_link,
-            autonomous: p.autonomous,
-            valid_lifetime: lifetime_from_wire(p.valid_lifetime),
-            preferred_lifetime: lifetime_from_wire(p.preferred_lifetime),
-            prefix_addr: p.prefix.to_be_bytes(),
-        })),
-        ndp::NdOption::RedirectedHeader(_) | ndp::NdOption::Unknown { .. } => None,
+fn receive_nd_step<R: ndp::ReceiverView>(
+    parser: &mut ndp::Message<R>,
+    input: &mut Piece<Borrowed<'_>>,
+    body: NdBody,
+    options_start: usize,
+) -> (NdBody, usize, bool) {
+    parser.step(Time(0), input);
+    match parser.next() {
+        Some(Ok(Fed::More(ndp::Event::Header(header)))) => {
+            (body_from_header(header), input.start(), true)
+        }
+        Some(Err(_)) => (body, options_start, false),
+        _ => (body, options_start, true),
     }
+}
+
+/// Decode one option from an already validated host message, retaining the
+/// codec delivery rules and prefix normalization when reading the buffer.
+/// Whether a message of this kind uses an option of type `kind`: source
+/// link address in RS and NS, target link address in NA and Redirect, and
+/// source link address, Prefix Information and MTU in RA (RFC 4861 sections
+/// 4.1 to 4.5).
+const fn option_used(body: NdBody, kind: u8) -> bool {
+    match body {
+        NdBody::Rs | NdBody::Ns(_) => kind == 1,
+        NdBody::Ra { .. } => kind == 1 || kind == 3 || kind == 5,
+        NdBody::Na { .. } | NdBody::Redirect { .. } => kind == 2,
+    }
+}
+
+pub(crate) fn next_nd_option(
+    bytes: &[u8],
+    body: NdBody,
+    configured_mtu: Option<u16>,
+    cursor: &mut usize,
+) -> Option<NdOption> {
+    while *cursor + 2 <= bytes.len() {
+        let at = *cursor;
+        let kind = bytes[at];
+        let size = usize::from(bytes[at + 1]) * 8;
+        if size == 0 || size > bytes.len() - at {
+            return None;
+        }
+        *cursor += size;
+        if !option_used(body, kind) {
+            continue;
+        }
+        let option = retained_nd_option(&bytes[at..at + size]);
+        if let Some(kept) = option
+            && option_kept(kept, configured_mtu)
+        {
+            return Some(kept);
+        }
+    }
+    None
+}
+
+/// Whether a host keeps a recognized option: an MTU only from 1280 to
+/// 1500 and no larger than a configured MTU (RFC 2464 section 2; RFC 4861
+/// section 6.3.4); a prefix only if it is not an on-link link-local
+/// prefix (RFC 4861 section 6.3.4).
+fn option_kept(option: NdOption, configured_mtu: Option<u16>) -> bool {
+    match option {
+        NdOption::Mtu(mtu) => {
+            if mtu < 1280 || mtu > 1500 {
+                return false;
+            }
+            match configured_mtu {
+                Some(limit) => mtu <= u32::from(limit),
+                None => true,
+            }
+        }
+        NdOption::PrefixInfo(prefix) => {
+            !(prefix.on_link
+                && prefix.prefix_length >= 10
+                && u128::from_be_bytes(prefix.prefix_addr) >> 118 == 0x3fa)
+        }
+        _ => true,
+    }
+}
+
+fn retained_nd_option(bytes: &[u8]) -> Option<NdOption> {
+    match bytes[0] {
+        1 | 2 if bytes.len() == 8 => {
+            let mut mac = [0; 6];
+            mac.copy_from_slice(&bytes[2..8]);
+            if bytes[0] == 1 {
+                Some(NdOption::SourceLinkAddr(mac))
+            } else {
+                Some(NdOption::TargetLinkAddr(mac))
+            }
+        }
+        5 if bytes.len() == 8 => Some(NdOption::Mtu(read_nd_word(bytes, 4))),
+        3 if bytes.len() == 32 => {
+            let mut prefix = [0; 16];
+            prefix.copy_from_slice(&bytes[16..32]);
+            let length = bytes[2];
+            let mut value = u128::from_be_bytes(prefix);
+            if length == 0 {
+                value = 0;
+            } else if length < 128 {
+                value &= u128::MAX << (128 - u32::from(length));
+            }
+            Some(NdOption::PrefixInfo(PrefixInfo {
+                prefix_length: u64::from(length),
+                on_link: bytes[3] & 0x80 != 0,
+                autonomous: bytes[3] & 0x40 != 0,
+                valid_lifetime: lifetime_from_wire(read_nd_word(bytes, 4)),
+                preferred_lifetime: lifetime_from_wire(read_nd_word(bytes, 8)),
+                prefix_addr: value.to_be_bytes(),
+            }))
+        }
+        _ => None,
+    }
+}
+
+fn read_nd_word(bytes: &[u8], at: usize) -> u32 {
+    u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
 }
 
 impl<
@@ -1004,8 +1090,8 @@ impl<
     /// Decode alone consumes no frame (`Interface.Engine.receive`).
     /// The default IPv6 layer accepts plain ICMPv6 (RFC 8200 section 4).
     #[must_use]
-    pub fn receive(&self, wire: &[u8]) -> Option<Action<B>> {
-        let frame = match ethernet::decode(wire) {
+    pub fn receive(&self, wire: B) -> Option<Action<B>> {
+        let frame = match ethernet::decode(wire.as_ref()) {
             Ok(frame) => frame,
             Err(_) => return None,
         };
@@ -1015,15 +1101,15 @@ impl<
         let payload = frame.payload;
         match payload {
             ethernet::Payload::Typed(0x0806, data) => {
-                match decode_arp(&wire[data.start..data.end]) {
+                match decode_arp(&wire.as_ref()[data.start..data.end]) {
                     Some(packet) => Some(Action::Arp(packet)),
                     None => None,
                 }
             }
             ethernet::Payload::Typed(0x86dd, data) => {
-                match self.decode_nd(&wire[data.start..data.end]) {
-                    Some((ip, message)) => Some(Action::Nd(ip, message, false)),
-                    None => None,
+                match self.decode_nd(wire, data.start, data.end) {
+                    Ok((ip, message)) => Some(Action::Nd(ip, message, false)),
+                    Err(_) => None,
                 }
             }
             _ => None,
@@ -1031,7 +1117,27 @@ impl<
     }
 
     /// `Interface.NdDelivers`, RFC 4861 sections 6.1 and 7.1.
-    fn decode_nd(&self, bytes: &[u8]) -> Option<(IpFields, NdMessage)> {
+    fn decode_nd(&self, frame: B, start: usize, end: usize) -> Result<(IpFields, NdMessage<B>), B> {
+        let parsed = self.parse_nd(&frame.as_ref()[start..end]);
+        match parsed {
+            Some((ip, body, options_start, options_end)) => Ok((
+                ip,
+                NdMessage {
+                    body,
+                    options: NdOptions::Received {
+                        frame,
+                        start: start + options_start,
+                        end: start + options_end,
+                        body,
+                        configured_mtu: self.config.manual_mtu,
+                    },
+                },
+            )),
+            None => Err(frame),
+        }
+    }
+
+    fn parse_nd(&self, bytes: &[u8]) -> Option<(IpFields, NdBody, usize, usize)> {
         let (envelope, icmp) = match envelope(bytes) {
             Some(envelope) => envelope,
             None => return None,
@@ -1040,26 +1146,18 @@ impl<
             Ok(parser) => parser,
             Err(_) => return None,
         };
-        let mut message = NdMessage::new(NdBody::Rs);
+        let mut body = NdBody::Rs;
+        let mut options_start = 0;
         let mut input = Piece::new(Borrowed(icmp));
-        while !input.is_empty() {
-            parser.step(Time(0), &mut input);
-            match parser.next() {
-                Some(Ok(Fed::More(ndp::Event::Header(header)))) => {
-                    message.body = body_from_header(header)
-                }
-                Some(Ok(Fed::More(ndp::Event::Option(option)))) => {
-                    if let Some(option) = option_from_wire(option)
-                        && message.options.push(option).is_err()
-                    {
-                        return None;
-                    }
-                }
-                Some(Err(_)) => return None,
-                _ => {}
-            }
+        let mut valid = true;
+        while valid & !input.is_empty() {
+            (body, options_start, valid) =
+                receive_nd_step(&mut parser, &mut input, body, options_start);
         }
-        if parser.end().is_err() {
+        if !valid {
+            return None;
+        }
+        if let Err(_) = parser.end() {
             return None;
         }
         match parser.next() {
@@ -1069,7 +1167,9 @@ impl<
                     dst: envelope.destination.to_be_bytes(),
                     hop_limit: envelope.hop_limit,
                 },
-                message,
+                body,
+                40 + envelope.extension_length + options_start,
+                40 + envelope.extension_length + icmp.len(),
             )),
             _ => None,
         }
@@ -1084,7 +1184,7 @@ impl<
         }
         match output {
             Output::Arp(destination, packet) => {
-                let mut bytes = [0; 1982];
+                let mut bytes = [0; 72];
                 let request = arp::Request {
                     hardware: packet.hrd,
                     protocol: packet.pro,
@@ -1151,17 +1251,17 @@ impl<
         &self,
         destination: Mac,
         packet: &Packet6<B>,
-        message: &NdMessage,
+        message: &NdMessage<B>,
     ) -> Option<Wire<B>> {
         if !self.nd_sendable(packet, message) {
             return None;
         }
-        let mut options = [0; 1982];
+        let mut options = [0; 16];
         let option_len = match encode_options(message, &mut options) {
             Some(len) => len,
             None => return None,
         };
-        let mut bytes = [0; 1982];
+        let mut bytes = [0; 72];
         let envelope = ndp::Envelope {
             source: u128::from_be_bytes(packet.source),
             destination: u128::from_be_bytes(packet.destination),
@@ -1197,31 +1297,30 @@ impl<
 
     /// Existential causing event in `LinkMachine.Sendable`, with sender
     /// duties from `Link.Nd.Encodes` (RFC 4861 sections 4 and 7.2.4).
-    fn nd_sendable(&self, packet: &Packet6<B>, message: &NdMessage) -> bool {
+    fn nd_sendable(&self, packet: &Packet6<B>, message: &NdMessage<B>) -> bool {
         if self.link_mtu < 1280 || self.link_mtu > 1500 {
             return false;
         }
         let mut slla = false;
         let mut tlla = false;
         let body = message.body;
-        let mut i = 0;
-        while i < message.options.len() {
-            match message.options.get(i) {
-                Some(NdOption::SourceLinkAddr(mac)) => {
-                    if *mac != self.config.mac {
+        let mut cursor = 0;
+        while let Some(option) = message.options.next(&mut cursor) {
+            match option {
+                NdOption::SourceLinkAddr(mac) => {
+                    if mac != self.config.mac {
                         return false;
                     }
                     slla = true;
                 }
-                Some(NdOption::TargetLinkAddr(mac)) => {
-                    if matches!(body, NdBody::Na { .. }) && *mac != self.config.mac {
+                NdOption::TargetLinkAddr(mac) => {
+                    if matches!(body, NdBody::Na { .. }) && mac != self.config.mac {
                         return false;
                     }
                     tlla = true;
                 }
                 _ => {}
             }
-            i += 1;
         }
         match body {
             NdBody::Rs => {
@@ -1353,14 +1452,10 @@ fn option_to_wire(option: NdOption) -> Option<ndp::NdOption> {
     }
 }
 
-fn encode_options(message: &NdMessage, bytes: &mut [u8]) -> Option<usize> {
+fn encode_options<B: AsRef<[u8]>>(message: &NdMessage<B>, bytes: &mut [u8]) -> Option<usize> {
     let mut used = 0;
-    let mut i = 0;
-    while i < message.options.len() {
-        let option = match message.options.get(i) {
-            Some(option) => *option,
-            None => return None,
-        };
+    let mut cursor = 0;
+    while let Some(option) = message.options.next(&mut cursor) {
         let option = match option_to_wire(option) {
             Some(option) => option,
             None => return None,
@@ -1374,7 +1469,6 @@ fn encode_options(message: &NdMessage, bytes: &mut [u8]) -> Option<usize> {
             return None;
         }
         used += count;
-        i += 1;
     }
     Some(used)
 }
@@ -1484,7 +1578,9 @@ mod tests {
 
     fn next_wire(host: &mut TestHost) -> Vec<u8> {
         let Down(wire) = Source::<Down<Wire<Vec<u8>>>>::next(host).expect("wire output");
-        let bytes: Vec<u8> = wire.octets().collect();
+        let mut wire = wire;
+        let mut bytes = alloc::vec![0; wire.len()];
+        assert_eq!(wire.emit(&mut bytes), (bytes.len(), true));
         assert!(ethernet::decode(&bytes).is_ok());
         bytes
     }
@@ -1616,7 +1712,7 @@ mod tests {
     }
 
     fn answer_neighbor_solicitation(host: &mut TestHost) {
-        let target = host.link.link_local_address();
+        let target = host.link.own_link_local();
         let mut source = [0; 16];
         source[0] = 0xfe;
         source[1] = 0x80;
@@ -1628,7 +1724,7 @@ mod tests {
         let data = client(&bytes, 0x86dd);
         let (ip, message) = host
             .link
-            .decode_nd(data)
+            .decode_nd(data.to_vec(), 0, data.len())
             .expect("NA passes codec and checksum");
         assert_eq!(ip.src, target);
         assert_eq!(ip.dst, source);
@@ -1648,7 +1744,7 @@ mod tests {
         assert_eq!(advertised, target);
         assert!(
             matches!(message.options.get(0), Some(NdOption::TargetLinkAddr(mac))
-            if *mac == host.link.config.mac)
+            if mac == host.link.config.mac)
         );
         assert!(!Holds::<Down<Wire<Vec<u8>>>>::holds(host));
     }
@@ -1697,6 +1793,161 @@ mod tests {
         assert_eq!(packet.source, [192, 0, 2, 8]);
         assert_eq!(packet.destination, [192, 0, 2, 1]);
         assert_eq!(packet.datagram.body, [2, 8]);
+    }
+
+    #[test]
+    fn received_options_retain_frame_order_and_codec_filtering() {
+        crate::tests::run(check_received_options);
+    }
+
+    fn check_received_options() {
+        let mut config = crate::tests::config();
+        config.manual_mtu = Some(1400);
+        let link = crate::tests::TestLink::new_with(config, &mut crate::tests::Zero)
+            .expect("configured storage fits");
+        let bytes = advertisement_options();
+        let address = bytes.as_ptr();
+        let Some(Action::Nd(_, message, false)) = link.receive(bytes) else {
+            panic!("valid router advertisement");
+        };
+        let NdOptions::Received {
+            frame, start, end, ..
+        } = &message.options
+        else {
+            panic!("retained received buffer");
+        };
+        assert_eq!(frame.as_ptr(), address);
+        assert!(*start < *end);
+        assert_eq!(message.options.len(), 5);
+        assert!(matches!(
+            message.options.get(0),
+            Some(NdOption::SourceLinkAddr(PEER_MAC))
+        ));
+        let Some(NdOption::PrefixInfo(prefix)) = message.options.get(1) else {
+            panic!("normalized prefix");
+        };
+        assert_eq!(prefix.prefix_length, 64);
+        assert_eq!(
+            u128::from_be_bytes(prefix.prefix_addr),
+            0x2001_0db8_u128 << 96
+        );
+        let Some(NdOption::PrefixInfo(prefix)) = message.options.get(2) else {
+            panic!("default prefix");
+        };
+        assert_eq!(prefix.prefix_addr, [0; 16]);
+        assert!(matches!(
+            message.options.get(3),
+            Some(NdOption::SourceLinkAddr([2, 0, 0, 0, 0, 3]))
+        ));
+        assert!(matches!(message.options.get(4), Some(NdOption::Mtu(1400))));
+        assert!(message.options.get(5).is_none());
+        compare_received_codec(&link, frame, &message.options);
+    }
+
+    fn advertisement_options() -> Vec<u8> {
+        let prefix = |length, address| {
+            ndp::NdOption::PrefixInformation(ndp::PrefixInformation {
+                prefix_len: length,
+                on_link: true,
+                autonomous: true,
+                valid_lifetime: 300,
+                preferred_lifetime: 200,
+                prefix: address,
+            })
+        };
+        let options = [
+            ndp::NdOption::SourceLinkLayer(PEER_MAC),
+            ndp::NdOption::TargetLinkLayer(PEER_MAC),
+            ndp::NdOption::Mtu(1200),
+            prefix(64, 0xfe80_u128 << 112),
+            prefix(64, (0x2001_0db8_u128 << 96) | 1234),
+            prefix(0, 1234),
+            ndp::NdOption::Mtu(1450),
+            ndp::NdOption::SourceLinkLayer([2, 0, 0, 0, 0, 3]),
+            ndp::NdOption::Mtu(1400),
+        ];
+        let mut bytes = std::vec![0; 256];
+        let mut used = 0;
+        for option in options {
+            let mut encoder = ndp::PutOption::new(option, &[]).expect("valid option");
+            let (length, done) = encoder.emit(&mut bytes[used..]);
+            assert!(done);
+            used += length;
+        }
+        bytes[used..used + 8].copy_from_slice(&[99, 1, 0, 0, 0, 0, 0, 0]);
+        used += 8;
+        let envelope = ndp::Envelope {
+            source: (0xfe80_u128 << 112) | 2,
+            destination: ndp::ALL_NODES,
+            hop_limit: 255,
+            extension_length: 8,
+            security_overhead: 0,
+            checksum_destination: None,
+        };
+        let header = ndp::Header::RouterAdvertisement {
+            cur_hop_limit: 64,
+            managed: false,
+            other: false,
+            router_lifetime: 100,
+            reachable_time: 0,
+            retrans_timer: 0,
+        };
+        let mut encoder =
+            ndp::PutMessage::new(envelope, header, &bytes[..used]).expect("valid advertisement");
+        let mut packet = std::vec![0; 512];
+        let (length, done) = encoder.emit(&mut packet[48..]);
+        assert!(done);
+        packet[0] = 0x60;
+        packet[4..6].copy_from_slice(&((length + 8) as u16).to_be_bytes());
+        packet[6] = 60;
+        packet[7] = 255;
+        packet[8..24].copy_from_slice(&envelope.source.to_be_bytes());
+        packet[24..40].copy_from_slice(&envelope.destination.to_be_bytes());
+        packet[40] = 58;
+        packet.truncate(48 + length + 16);
+        frame(
+            multicast_mac(envelope.destination.to_be_bytes()),
+            PEER_MAC,
+            0x86dd,
+            &packet,
+        )
+    }
+
+    fn compare_received_codec(
+        link: &crate::tests::TestLink,
+        frame: &[u8],
+        options: &NdOptions<Vec<u8>>,
+    ) {
+        let (envelope, bytes) = envelope(client(frame, 0x86dd)).expect("IPv6 envelope");
+        let mut parser = ndp::Message::receiving(envelope, link).expect("receiver");
+        let mut input = Piece::new(Borrowed(bytes));
+        let mut cursor = 0;
+        while !input.is_empty() {
+            parser.step(Time(0), &mut input);
+            if let Some(Ok(Fed::More(ndp::Event::Option(wire)))) = parser.next() {
+                let decoded = options.next(&mut cursor).expect("retained codec option");
+                match (wire, decoded) {
+                    (ndp::NdOption::SourceLinkLayer(a), NdOption::SourceLinkAddr(b)) => {
+                        assert_eq!(a, b)
+                    }
+                    (ndp::NdOption::Mtu(a), NdOption::Mtu(b)) => assert_eq!(a, b),
+                    (ndp::NdOption::PrefixInformation(a), NdOption::PrefixInfo(b)) => {
+                        assert_eq!(a.prefix, u128::from_be_bytes(b.prefix_addr));
+                        assert_eq!(u64::from(a.prefix_len), b.prefix_length);
+                        assert_eq!(a.on_link, b.on_link);
+                        assert_eq!(a.autonomous, b.autonomous);
+                        assert_eq!(lifetime_from_wire(a.valid_lifetime), b.valid_lifetime);
+                        assert_eq!(
+                            lifetime_from_wire(a.preferred_lifetime),
+                            b.preferred_lifetime
+                        );
+                    }
+                    _ => panic!("retained option follows codec order"),
+                }
+            }
+        }
+        assert!(parser.end().is_ok());
+        assert!(options.next(&mut cursor).is_none());
     }
 
     #[test]
