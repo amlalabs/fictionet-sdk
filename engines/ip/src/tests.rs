@@ -1427,6 +1427,43 @@ fn a_large_send_goes_in_fragments() {
     }
 }
 
+/// The fragments follow RFC 791 3.2's procedure: the first carries its room
+/// cut to a multiple of eight, and each remainder goes whole when it fits
+/// after a later header. 97 data octets at an MTU of 70 with 20-octet headers
+/// go as 48 then 49 (not 48, 48 and 1); every length is checked against the
+/// procedure computed here.
+#[test]
+fn fragments_follow_the_rfc_791_procedure() {
+    let mut cfg = config();
+    cfg.mtu4 = 70;
+    let mut e = Engine::new(cfg, 0).unwrap();
+    for length in 51..400usize {
+        let payload = std::vec![7u8; length];
+        let request = udp_send([192, 0, 2, 9], false, &payload);
+        assert!(e.step(Message::Send(request)));
+        let mut frames = Vec::new();
+        while let Some(f) = e.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        let mut expected = std::vec![48usize];
+        let mut rest = length - 48;
+        while rest > 50 {
+            expected.push(48);
+            rest -= 48;
+        }
+        expected.push(rest);
+        let sizes: Vec<usize> = frames.iter().map(|f| f.len() - 20).collect();
+        assert_eq!(sizes, expected, "length {length}");
+        assert_eq!(tiled(&frames, 70, &[], &[]), payload);
+        if length == 97 {
+            assert_eq!(sizes, [48, 49]);
+        }
+        assert!(e.take_received().is_none());
+        assert_eq!(recount(&mut e), e.storage());
+        assert!(e.step(Message::Tick(e.now() + 10_000_000)));
+    }
+}
+
 /// An ICMP error larger than the link MTU goes in fragments
 /// (`Transition.emitIcmp4Fragments`): with an MTU of 300, a Protocol
 /// Unreachable quoting 548 octets no longer stalls the queue.
