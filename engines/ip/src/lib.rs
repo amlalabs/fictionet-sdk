@@ -38,6 +38,7 @@ extern crate std;
 mod buffer;
 mod config;
 mod engine;
+mod layer;
 mod options;
 mod pmtu;
 mod reassembly;
@@ -58,6 +59,7 @@ pub use engine::{
     Message, Output, PathMtu, PathNotice, Reassembly, Recent, Report, Route, Send, Sent,
     TransportError, Zero,
 };
+pub use layer::{IpLayer, Link, Request};
 pub use types::{Address, Chain, END, Held, LinkCast, Links, Rows};
 
 #[cfg(test)]
