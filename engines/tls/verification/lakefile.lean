@@ -383,3 +383,6 @@ package tlsSpec where
 
 -- A held queue is not all records: the notifications of a held send.
 @[default_target] lean_lib TlsHeldNoticeExample
+
+-- Review 2307 item 13: two KeyUpdates cancel under keyedCrypto.
+@[default_target] lean_lib TlsKeyedTwoUpdates
