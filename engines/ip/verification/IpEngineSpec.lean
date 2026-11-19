@@ -667,6 +667,10 @@ def jumboFieldFrom (p : List UInt8) : Nat → Nat → Nat → Option Nat
 def jumboField6 (p : List UInt8) : Option Nat :=
   (FictionetSpec.Ip.v6JumboField p).map Prod.snd
 
+/-- The Jumbo Payload length when it is valid, above 65,535 (RFC 2675 3). -/
+def validJumbo6 (p : List UInt8) : Option Nat :=
+  (FictionetSpec.Ip.v6ValidJumboField p).map Prod.snd
+
 def payloadLength6 (p : List UInt8) : Nat :=
   FictionetSpec.Ip.v6PacketPayloadLength p
 def source6 (p : List UInt8) : List UInt8 := slice p 8 16
@@ -783,6 +787,10 @@ inductive Walk where
   otherwise "unrecognized": "discard the packet and send an ICMP Parameter Problem
   message ... Code value of 1 ... Pointer field containing the offset of the
   unrecognized value within the original packet" (4).
+* A first Hop-by-Hop header after a zero Payload Length, with no Jumbo option
+  or with a Jumbo Payload Length of at most 65,535, is read from what arrived:
+  the packet declares no valid length, and RFC 2675 3 wants Parameter Problem
+  code 0 pointing at the Payload Length or at the invalid Jumbo Payload Length.
 Every extension header is at least 8 octets, so `limit + 1` steps reach a
 result. -/
 def walk (cfg : Config) (p : List UInt8) (limit : Nat) (multicastDestination : Bool) :
@@ -799,7 +807,7 @@ def walk (cfg : Config) (p : List UInt8) (limit : Nat) (multicastDestination : B
         else .fragment position field
       else if nh = 0 ∨ nh = 60 ∨ nh = 43 then
         let length := 8 + 8 * byteAt p (position + 1)
-        let missingJumbo := first && nh == 0 && v6PayloadLength p == 0 && (jumboField6 p).isNone
+        let missingJumbo := first && nh == 0 && v6PayloadLength p == 0 && (validJumbo6 p).isNone
         if (if missingJumbo then p.length else limit) < position + length then
           if missingJumbo then .problem 0 4 false else .truncated
         else if nh = 43 then
@@ -1087,12 +1095,12 @@ def icmpErrorPacket (_cfg : Config) (p : List UInt8) (limit : Nat) : Bool :=
   | some (nh, pos) => nh == 58 && pos < limit && (byteAt p pos < 128 || byteAt p pos == 137)
   | none => false
 
-/-- With a zero base length and no Jumbo field, there is no declared payload
-bound. Preserve the received packet while diagnosing its Hop-by-Hop header
+/-- With a zero base length and no valid Jumbo field (none, or one of at most
+65,535), there is no declared payload bound. Preserve the received packet while diagnosing its Hop-by-Hop header
 (RFC 2675 section 3), including the offending option and any ICMP error that
 forbids a response (RFC 4443 sections 2.4(c), 2.4(e) and 3.4). -/
 def errorLimit6 (p : List UInt8) (limit : Nat) : Nat :=
-  if v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ jumboField6 p = none then p.length else limit
+  if v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ validJumbo6 p = none then p.length else limit
 
 /-- RFC 4443 2.4(e): no error about an ICMPv6 error or Redirect, a multicast
 destination or link-group packet except the specified exceptions, or a source
@@ -2745,7 +2753,7 @@ def quotedProtocol6 (q : List UInt8) : Option (Nat × Nat) :=
   if 40 ≤ q.length ∧ byteAt q 0 / 16 = 6 then quotedUpper q.length q (byteAt q 6) 40 else none
 
 /-- RFC 8201 4: validation uses immutable fields and quoted transport data.
-TTL, Hop Limit, header checksum, ECN, mutable options, and atomic IPv4 IDs
+The Version is one of them: a quote of the other version names nothing. TTL, Hop Limit, header checksum, ECN, mutable options, and atomic IPv4 IDs
 are deliberately not compared. A truncated quote can still validate and
 update IPv6 PMTU even when its upper-layer protocol cannot be recovered.
 The history keeps the first `quoteRoom` octets of each packet (`record`), so
@@ -2756,14 +2764,15 @@ def quoteMatches (ipv6 : Bool) (quote : List UInt8) (sent : SentPacket) : Bool :
   let q := quote.take (quoteRoom ipv6)
   sent.ipv6 == ipv6 &&
   if ipv6 then
-    40 ≤ q.length && source6 q == source6 sent.bytes && destination6 q == destination6 sent.bytes &&
+    40 ≤ q.length && byteAt q 0 / 16 == 6 &&
+      source6 q == source6 sent.bytes && destination6 q == destination6 sent.bytes &&
       payloadLength6 q == payloadLength6 sent.bytes && byteAt q 6 == byteAt sent.bytes 6 &&
       (match quotedProtocol6 q, quotedProtocol6 sent.bytes with
        | some (p, pos), some (original, start) =>
            p == original && q.drop pos == (sent.bytes.drop start).take (q.length - pos)
        | _, _ => true)
   else
-    20 ≤ q.length && 5 ≤ v4Ihl q && v4Ihl q * 4 ≤ q.length &&
+    20 ≤ q.length && 5 ≤ v4Ihl q && v4Ihl q * 4 ≤ q.length && byteAt q 0 / 16 == 4 &&
       source4 q == source4 sent.bytes &&
       (destination4 q == destination4 sent.bytes ||
         ((options4 sent.bytes).filter sourceRoute).any (fun o =>
