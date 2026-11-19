@@ -9,6 +9,7 @@ require quicConnectionProofs from "../../engines/quic-conn/verification"
 require protoHttp3Spec from "../../protocols/http3/verification/spec"
 require protoDhcpSpec from "../../protocols/dhcp/verification/spec"
 require sshProofs from "../../engines/ssh/verification"
+require protoIpSpec from "../../protocols/ip/verification/spec"
 
 package tracecheck where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -36,3 +37,6 @@ package tracecheck where
 
 @[default_target] lean_lib SshTrace where
   globs := #[.submodules `SshTrace]
+
+@[default_target] lean_lib IpTrace where
+  globs := #[.submodules `IpTrace]
