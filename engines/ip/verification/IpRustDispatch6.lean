@@ -385,7 +385,6 @@ theorem step6_quiet {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     (released : receive6.Released S)
     (w : Walk6 (conf s.config Q S F H) m p0 lm m1 (octets (bytes packet)) at_)
     (rs : Released6 s m released m1)
-    (by_limit : at_.position.val ≤ at_.limit.val) (room : at_.limit.val + 2400 ≤ Usize.max)
     (quiet : IpSpec.walkFrom (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
         at_.nh.val at_.position.val at_.field.val (firstOf at_.order) = .noNext ∨
       IpSpec.walkFrom (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
@@ -396,7 +395,7 @@ theorem step6_quiet {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
       LowerStep bytes s m (.packet6 p0 lm) s' := by
   obtain ⟨sl, hsl, slv⟩ := laws.read packet
   obtain ⟨wk, hwk, wkv⟩ := walk6_spec s.config Q S F H sl at_.limit at_.nh at_.position
-    at_.field at_.order by_limit room
+    at_.field at_.order
   rw [slv, orderFirst_firstOf] at wkv
   obtain ⟨s', hfree, rel', freed⟩ := free_released_spec bytes inst s m rel released rs.1 m1
     (rs.frees bytes inst rel)

@@ -20,8 +20,8 @@ import IpRustDispatch4
   code 0 (RFC 2675 3).
 * `walk6_spec`: the walk is `IpSpec.walkFrom`.
 
-The positions the walk computes stay below `limit` plus one header, so the
-statements ask for `limit + 2400` to be a `usize`. -/
+The walk compares lengths by subtraction and reads Hdr Ext Len through
+`byte_after`, so every statement holds for any slice and any position. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -292,7 +292,7 @@ theorem unrecognized_step (kind : U8) (at_ next : Usize) (multicast : Bool) :
 
 @[step]
 theorem jumbo_option_step (p : Slice U8) (at_ next : Usize) (hopByHop multicast : Bool)
-    (room : at_.val + 6 ≤ Usize.max) :
+    (hnext : next.val = at_.val + 2 + byteAt (octets p.val) (at_.val + 1)) :
     walk6.jumbo_option p at_ next hopByHop multicast ⦃ st => optionStepOf st =
       if ¬ hopByHop then
         (if multicast then .inr .discard else .inr (.problem at_.val false))
@@ -304,7 +304,9 @@ theorem jumbo_option_step (p : Slice U8) (at_ next : Usize) (hopByHop multicast 
   unfold walk6.jumbo_option
   cases hopByHop
   · cases multicast <;> simp [optionStepOf, optionWalkOf]
-  · obtain ⟨i, hi, iv⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
+  · have nb : next.val ≤ Usize.max := by scalar_tac
+    obtain ⟨i, hi, iv⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize)
+      (by simp; omega))
     obtain ⟨b, hb, bv⟩ := byte_at_spec p i
     have iv' : i.val = at_.val + 1 := by simpa using iv
     simp only [↓reduceIte, hi, hb, bind_ok]
@@ -323,9 +325,14 @@ theorem jumbo_option_step (p : Slice U8) (at_ next : Usize) (hopByHop multicast 
       · have : w.val ≠ 0 := by simpa [u_eq] using zero
         simp [zero, base, this, optionStepOf, optionWalkOf]
       · have : w.val = 0 := by simpa [u_eq] using zero
-        obtain ⟨j, hj, jv⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 2#usize) (by scalar_tac))
+        have six : at_.val + 6 ≤ Usize.max := by
+          have four' : byteAt (octets p.val) (at_.val + 1) = 4 := by
+            rw [← iv', ← bv]; simpa [u_eq] using four
+          omega
+        obtain ⟨j, hj, jv⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 2#usize)
+          (by simp; omega))
         have jv' : j.val = at_.val + 2 := by simpa using jv
-        obtain ⟨v, hv, vv⟩ := ok_of_spec (be32_at p j (by scalar_tac))
+        obtain ⟨v, hv, vv⟩ := ok_of_spec (be32_at p j (by omega))
         simp only [zero, base, this, hj, hv, bind_ok, Bool.false_eq_true, ↓reduceIte]
         rw [jv'] at vv
         by_cases small : v ≤ 65535#u32
@@ -339,7 +346,7 @@ theorem jumbo_option_step (p : Slice U8) (at_ next : Usize) (hopByHop multicast 
 theorem option_step_step (cfg : IpSpec.Config) (p : Slice U8) (at_ finish : Usize)
     (hopByHop multicast : Bool) (known : config.Set256)
     (hk : ∀ k, cfg.knownOption6 k = bit known k)
-    (lt : at_.val < finish.val) (room : finish.val + 260 ≤ Usize.max) :
+    (lt : at_.val < finish.val) :
     walk6.option_step p at_ finish hopByHop multicast known ⦃ st => optionStepOf st =
       optionOne cfg (octets p.val) multicast hopByHop at_.val finish.val ⦄ := by
   unfold walk6.option_step
@@ -356,22 +363,29 @@ theorem option_step_step (cfg : IpSpec.Config) (p : Slice U8) (at_ finish : Usiz
     obtain ⟨len, hlen, lv⟩ := byte_at_spec p i
     rw [iv'] at lv
     have lb : len.val < 256 := by scalar_tac
-    obtain ⟨i1, hi1, i1v⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 2#usize) (by scalar_tac))
-    have i1v' : i1.val = at_.val + 2 := by simpa using i1v
-    obtain ⟨next, hnext, nv⟩ := ok_of_spec (Usize.add_spec (x := i1)
+    have fb : finish.val ≤ Usize.max := by scalar_tac
+    obtain ⟨d, hd, dv⟩ := ok_of_spec (Usize.sub_spec (x := finish) (y := at_) (by scalar_tac))
+    obtain ⟨t, ht, tv⟩ := ok_of_spec (Usize.add_spec (x := 2#usize)
       (y := UScalar.cast .Usize len) (by simp; scalar_tac))
-    have nv' : next.val = at_.val + 2 + byteAt (octets p.val) (at_.val + 1) := by
-      simp at nv; omega
-    simp only [pad, ↓reduceIte, hi, hlen, hi1, lift, bind_ok, hnext]
-    by_cases over : finish < next
+    have tv' : t.val = 2 + byteAt (octets p.val) (at_.val + 1) := by
+      simp at tv; omega
+    simp only [pad, ↓reduceIte, hi, hlen, hd, ht, lift, bind_ok]
+    by_cases over : d < t
     · have : finish.val < at_.val + 2 + byteAt (octets p.val) (at_.val + 1) := by
-        have : finish.val < next.val := over
+        have : d.val < t.val := over
         omega
       simp [over, optionOne, k0, this, optionStepOf, optionWalkOf]
     · have fits : ¬ finish.val < at_.val + 2 + byteAt (octets p.val) (at_.val + 1) := by
-        have : ¬ finish.val < next.val := over
+        have : ¬ d.val < t.val := over
         omega
-      simp only [over, ↓reduceIte]
+      obtain ⟨i1, hi1, i1v⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 2#usize)
+        (by simp; omega))
+      have i1v' : i1.val = at_.val + 2 := by simpa using i1v
+      obtain ⟨next, hnext, nv⟩ := ok_of_spec (Usize.add_spec (x := i1)
+        (y := UScalar.cast .Usize len) (by simp; omega))
+      have nv' : next.val = at_.val + 2 + byteAt (octets p.val) (at_.val + 1) := by
+        simp at nv; omega
+      simp only [over, ↓reduceIte, hi1, hnext, bind_ok]
       by_cases alert : (kind = 5#u8) && hopByHop
       · have k5 : byteAt (octets p.val) at_.val = 5 ∧ hopByHop = true := by
           simp only [Bool.and_eq_true, decide_eq_true_eq] at alert
@@ -393,7 +407,7 @@ theorem option_step_step (cfg : IpSpec.Config) (p : Slice U8) (at_ finish : Usiz
         by_cases jumbo : kind = 194#u8
         · have k194 : byteAt (octets p.val) at_.val = 194 := by rw [← kv, jumbo]; rfl
           simp only [jumbo, ↓reduceIte]
-          have := jumbo_option_step p at_ next hopByHop multicast (by omega)
+          have := jumbo_option_step p at_ next hopByHop multicast nv'
           obtain ⟨st, hst, sv⟩ := ok_of_spec this
           rw [hst]
           simp only [WP.spec_ok]
@@ -425,8 +439,7 @@ theorem option_step_step (cfg : IpSpec.Config) (p : Slice U8) (at_ finish : Usiz
 
 /-- The options from `at_` to `finish` with `left` steps are `IpSpec.options`. -/
 theorem options6_loop_spec (cfg : IpSpec.Config) (p : Slice U8) (multicast hopByHop : Bool)
-    (known : config.Set256) (hk : ∀ k, cfg.knownOption6 k = bit known k) (finish : Usize)
-    (room : finish.val + 260 ≤ Usize.max) :
+    (known : config.Set256) (hk : ∀ k, cfg.knownOption6 k = bit known k) (finish : Usize) :
     ∀ (n : Nat) (left at_ : Usize), left.val = n →
       walk6.options6_loop p multicast hopByHop known finish left at_ ⦃ w =>
         optionWalkOf w = IpSpec.options cfg (octets p.val) multicast hopByHop n at_.val finish.val ⦄
@@ -446,13 +459,13 @@ theorem options6_loop_spec (cfg : IpSpec.Config) (p : Slice U8) (multicast hopBy
         obtain ⟨l1, hl1, l1v⟩ := ok_of_spec (Usize.sub_spec (x := left) (y := 1#usize)
           (by simp; omega))
         obtain ⟨st, hst, sv⟩ := ok_of_spec
-          (option_step_step cfg p at_ finish hopByHop multicast known hk lt room)
+          (option_step_step cfg p at_ finish hopByHop multicast known hk lt)
         simp only [hl1, hst, bind_ok]
         rw [options_succ _ _ _ _ _ _ _ lt, ← sv]
         cases st with
         | Next next =>
           simp only [optionStepOf]
-          exact options6_loop_spec cfg p multicast hopByHop known hk finish room m l1 next
+          exact options6_loop_spec cfg p multicast hopByHop known hk finish m l1 next
             (by simp at l1v; omega)
         | Done result => simp [optionStepOf]
     · have lz : left.val = 0 := by
@@ -471,11 +484,11 @@ theorem options6_loop_spec (cfg : IpSpec.Config) (p : Slice U8) (multicast hopBy
 /-- RFC 8200 4.2: the options of a header are `IpSpec.options`. -/
 theorem options6_spec (cfg : IpSpec.Config) (p : Slice U8) (multicast hopByHop : Bool)
     (known : config.Set256) (hk : ∀ k, cfg.knownOption6 k = bit known k)
-    (fuel start finish : Usize) (room : finish.val + 260 ≤ Usize.max) :
+    (fuel start finish : Usize) :
     walk6.options6 p multicast hopByHop known fuel start finish ⦃ w =>
       optionWalkOf w = IpSpec.options cfg (octets p.val) multicast hopByHop fuel.val start.val
         finish.val ⦄ :=
-  options6_loop_spec cfg p multicast hopByHop known hk finish room fuel.val fuel start rfl
+  options6_loop_spec cfg p multicast hopByHop known hk finish fuel.val fuel start rfl
 
 /-! ## The headers -/
 
@@ -531,8 +544,7 @@ theorem after_options_spec (result : walk6.OptionWalk) (missing : Bool) (next : 
     simp [walk6.after_options, walkStepOf, walkOf, optionWalkOf]
 
 /-- RFC 8200 4.5 and RFC 2675 3: a Fragment header. -/
-theorem fragment_step_spec (p : Slice U8) (limit position field : Usize)
-    (room : position.val + 8 ≤ Usize.max) :
+theorem fragment_step_spec (p : Slice U8) (limit position field : Usize) :
     ∃ st, walk6.fragment_step p limit position field = ok st ∧ walkStepOf st =
       if IpSpec.payloadLength6 (octets p.val) > 65535 then .inr (.problem 0 position.val false)
       else if limit.val < position.val + 8 then .inr .truncated
@@ -548,18 +560,29 @@ theorem fragment_step_spec (p : Slice U8) (limit position field : Usize)
     simp [big, this, walkStepOf, walkOf]
   · have nb : ¬ IpSpec.payloadLength6 (octets p.val) > 65535 := by
       rw [← nv]; exact big
-    obtain ⟨i1, hi1, i1v⟩ := ok_of_spec (Usize.add_spec (x := position) (y := 8#usize)
-      (by scalar_tac))
-    have i1v' : i1.val = position.val + 8 := by simpa using i1v
-    simp only [big, ↓reduceIte, hi1, bind_ok, nb]
-    by_cases short : limit < i1
-    · have : limit.val < position.val + 8 := by rw [← i1v']; exact short
+    have lb : limit.val ≤ Usize.max := by scalar_tac
+    simp only [big, ↓reduceIte, bind_ok, nb]
+    by_cases past : position > limit
+    · have : limit.val < position.val + 8 := by
+        have : limit.val < position.val := past
+        omega
+      simp [past, this, walkStepOf, walkOf]
+    obtain ⟨i1, hi1, i1v⟩ := ok_of_spec (Usize.sub_spec (x := limit) (y := position)
+      (by have : ¬ limit.val < position.val := past; omega))
+    simp only [past, ↓reduceIte, hi1, bind_ok]
+    by_cases short : i1 < 8#usize
+    · have : limit.val < position.val + 8 := by
+        have : i1.val < 8 := short
+        omega
       simp [short, this, walkStepOf, walkOf]
-    · have ns : ¬ limit.val < position.val + 8 := by rw [← i1v']; exact short
+    · have ns : ¬ limit.val < position.val + 8 := by
+        have : ¬ i1.val < 8 := short
+        have : ¬ limit.val < position.val := past
+        omega
       obtain ⟨i2, hi2, i2v⟩ := ok_of_spec (Usize.add_spec (x := position) (y := 2#usize)
-        (by scalar_tac))
+        (by simp; omega))
       have i2v' : i2.val = position.val + 2 := by simpa using i2v
-      obtain ⟨i3, hi3, i3v⟩ := ok_of_spec (be16_at p i2 (by scalar_tac))
+      obtain ⟨i3, hi3, i3v⟩ := ok_of_spec (be16_at p i2 (by omega))
       obtain ⟨i4, hi4, i4v⟩ := UScalar.div_spec i3 (y := 8#u16) (by decide)
       obtain ⟨i5, hi5, i5v⟩ := byte_at_spec p position
       simp only [short, ↓reduceIte, ns, hi2, hi3, hi4, hi5, bind_ok]
@@ -588,13 +611,43 @@ theorem fragment_step_spec (p : Slice U8) (limit position field : Usize)
 theorem known_conf (c : config.Config) (Q S F H : Usize) :
     ∀ k, (conf c Q S F H).knownOption6 k = bit c.known_option6 k := fun _ => rfl
 
+/-- `byte_after` is `byteAt p (at + k)`, without forming the sum. -/
+theorem byte_after_spec (p : Slice U8) (at_ k : Usize) :
+    ∃ b, walk6.byte_after p at_ k = ok b ∧ b.val = byteAt (octets p.val) (at_.val + k.val) := by
+  unfold walk6.byte_after
+  by_cases h1 : at_ < Slice.len p
+  · have h1' : at_.val < p.val.length := h1
+    obtain ⟨d, hd, dv⟩ := ok_of_spec (Usize.sub_spec (x := Slice.len p) (y := at_)
+      (by simp; omega))
+    have dv' : d.val = p.val.length - at_.val := by simp at dv; exact dv.1
+    simp only [h1, ↓reduceIte, hd, bind_ok]
+    by_cases h2 : k < d
+    · have h2' : k.val < d.val := h2
+      have hb : p.val.length ≤ Usize.max := by scalar_tac
+      obtain ⟨i3, hi3, i3v⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := k) (by omega))
+      have i3v' : i3.val = at_.val + k.val := by simpa using i3v
+      have inside : i3.val < p.val.length := by omega
+      obtain ⟨b, hb', bv⟩ := ok_of_spec (Slice.index_usize_spec p i3 inside)
+      refine ⟨b, by simp [h2, hi3, hb'], ?_⟩
+      rw [← i3v']
+      have hget : (octets p.val)[i3.val]? = some (octet b) := by
+        simp [octets, List.getElem?_map, List.getElem?_eq_getElem inside, bv]
+      simp [byteAt, hget, octet_toNat]
+    · have h2' : ¬ k.val < d.val := h2
+      refine ⟨0#u8, by simp [h2], ?_⟩
+      have : (octets p.val).length ≤ at_.val + k.val := by rw [octets_length]; omega
+      simp [byteAt, List.getElem?_eq_none this]
+  · have h1' : ¬ at_.val < p.val.length := h1
+    refine ⟨0#u8, by simp [h1], ?_⟩
+    have : (octets p.val).length ≤ at_.val + k.val := by rw [octets_length]; omega
+    simp [byteAt, List.getElem?_eq_none this]
+
 /-- RFC 8200 4.2-4.4 and RFC 2675 3: a Hop-by-Hop, Destination Options or
-Routing header, at a position by `limit`. -/
+Routing header. -/
 theorem extension_step_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8)
     (limit : Usize) (multicast : Bool) (nh : U8) (position field : Usize) (order : walk6.Order)
     (kind : nh.val = 0 ∨ nh.val = 60 ∨ nh.val = 43)
-    (place : nh.val = 0 → order = .First)
-    (by_limit : position.val ≤ limit.val) (room : limit.val + 2400 ≤ Usize.max) :
+    (place : nh.val = 0 → order = .First) :
     ∃ st, walk6.Config.extension_step c p limit multicast nh position order = ok st ∧
       walkStepOf st = walkOne (conf c Q S F H) (octets p.val) limit.val multicast nh.val
         position.val field.val (orderFirst order) := by
@@ -605,11 +658,8 @@ theorem extension_step_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8)
     rw [place a] at b
     simp [orderFirst] at b
   unfold walk6.Config.extension_step
-  obtain ⟨i, hi, iv⟩ := ok_of_spec (Usize.add_spec (x := position) (y := 1#usize)
-    (by scalar_tac))
-  have iv' : i.val = position.val + 1 := by simpa using iv
-  obtain ⟨i1, hi1, i1v⟩ := byte_at_spec p i
-  rw [iv'] at i1v
+  obtain ⟨i1, hi1, i1v⟩ := byte_after_spec p position 1#usize
+  have i1v' : i1.val = byteAt (octets p.val) (position.val + 1) := by simpa using i1v
   have b1 : i1.val < 256 := by scalar_tac
   obtain ⟨i3, hi3, i3v⟩ := ok_of_spec (Usize.mul_spec (x := 8#usize)
     (y := UScalar.cast .Usize i1) (by simp; scalar_tac))
@@ -617,100 +667,149 @@ theorem extension_step_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8)
     (by simp at i3v; scalar_tac))
   have lv' : length.val = 8 + 8 * byteAt (octets p.val) (position.val + 1) := by
     simp at i3v lv; omega
-  have lb : length.val ≤ 2048 := by
-    rw [lv']; have := byteAt_octets_lt p.val (position.val + 1); omega
-  obtain ⟨i4, hi4, i4v⟩ := ok_of_spec (Usize.add_spec (x := position) (y := length)
-    (by omega))
-  have i4v' : i4.val = position.val + (8 + 8 * byteAt (octets p.val) (position.val + 1)) := by
-    rw [i4v, lv']
-  have b1' := byteAt_octets_lt p.val (position.val + 1)
-  simp only [hi, hi1, lift, bind_ok, hi3, hlength, missing_jumbo_spec, hi4]
+  have pb : p.val.length ≤ Usize.max := by scalar_tac
+  have limb : limit.val ≤ Usize.max := by scalar_tac
+  simp only [hi1, lift, bind_ok, hi3, hlength, missing_jumbo_spec]
   unfold walkOne
   rw [ite_eq_right n59, ite_eq_right later, ite_eq_right n44, ite_eq_left kind]
-  obtain ⟨i6, hi6, i6v⟩ := ok_of_spec (Usize.sub_spec (x := length) (y := 2#usize)
-    (by simp; omega))
-  obtain ⟨i7, hi7, i7v⟩ := ok_of_spec (Usize.add_spec (x := position) (y := 2#usize)
-    (by scalar_tac))
-  have fuel : i6.val = 8 + 8 * byteAt (octets p.val) (position.val + 1) - 2 := by
-    simp at i6v; omega
-  have start : i7.val = position.val + 2 := by simpa using i7v
   have hb : decide (nh = 0#u8) = (nh.val == 0) := by
     by_cases h : nh.val = 0
     · simp [h, u_eq]
     · simp [h, u_eq]
-  obtain ⟨result, hr, rv⟩ := ok_of_spec (options6_spec (conf c Q S F H) p multicast
-    (decide (nh = 0#u8)) c.known_option6 (known_conf c Q S F H) i6 i7 i4
-    (by rw [i4v']; omega))
-  rw [fuel, start, hb] at rv
-  obtain ⟨i5, hi5, i5v⟩ := byte_at_spec p position
+  obtain ⟨i4, hi4, i4v⟩ := byte_at_spec p position
+  -- What follows the length check, from either bound.
+  have rest : ∀ (bound : Usize) (missing : Bool), position.val ≤ bound.val →
+      length.val ≤ bound.val - position.val →
+      ∃ st, (do
+          let i4 ← wire.byte_at p position
+          let i5 ← position + length
+          if nh = 43#u8 then do
+            let i6 ← position + 3#usize
+            let i7 ← wire.byte_at p i6
+            if i7 = 0#u8 then ok (walk6.WalkStep.Next i4 i5 position)
+            else do
+              let i8 ← position + 2#usize
+              ok (walk6.WalkStep.Done (walk6.Walk.Problem 0#u8 i8 false))
+          else do
+            let i6 ← length - 2#usize
+            let i7 ← position + 2#usize
+            let result ← walk6.options6 p multicast (decide (nh = 0#u8)) c.known_option6 i6 i7 i5
+            walk6.after_options result missing (walk6.WalkStep.Next i4 i5 position)) = ok st ∧
+        walkStepOf st =
+          if nh.val = 43 then
+            if byteAt (octets p.val) (position.val + 3) = 0 then
+              .inl (byteAt (octets p.val) position.val,
+                position.val + (8 + 8 * byteAt (octets p.val) (position.val + 1)), position.val)
+            else .inr (.problem 0 (position.val + 2) false)
+          else
+            match IpSpec.options (conf c Q S F H) (octets p.val) multicast (nh.val == 0)
+                (8 + 8 * byteAt (octets p.val) (position.val + 1) - 2) (position.val + 2)
+                (position.val + (8 + 8 * byteAt (octets p.val) (position.val + 1))) with
+            | .ok => if missing = true then .inr (.problem 0 4 false) else
+                .inl (byteAt (octets p.val) position.val,
+                  position.val + (8 + 8 * byteAt (octets p.val) (position.val + 1)), position.val)
+            | .discard => .inr .discard
+            | .problem pointer exempt => .inr (.problem 2 pointer exempt)
+            | .malformed pointer => .inr (.problem 0 pointer false) := by
+    intro bound missing hp hl
+    have bb : bound.val ≤ Usize.max := by scalar_tac
+    obtain ⟨i5, hi5, i5v⟩ := ok_of_spec (Usize.add_spec (x := position) (y := length)
+      (by omega))
+    have i5v' : i5.val = position.val + (8 + 8 * byteAt (octets p.val) (position.val + 1)) := by
+      rw [i5v, lv']
+    simp only [hi4, hi5, bind_ok]
+    by_cases routing : nh = 43#u8
+    · have r : nh.val = 43 := by rw [routing]; rfl
+      rw [ite_eq_left routing, ite_eq_left r]
+      obtain ⟨i6, hi6, i6v⟩ := ok_of_spec (Usize.add_spec (x := position) (y := 3#usize)
+        (by simp; omega))
+      have i6v' : i6.val = position.val + 3 := by simpa using i6v
+      obtain ⟨i7, hi7, i7v⟩ := byte_at_spec p i6
+      rw [i6v'] at i7v
+      simp only [hi6, hi7, bind_ok]
+      by_cases zero : i7 = 0#u8
+      · have : byteAt (octets p.val) (position.val + 3) = 0 := by rw [← i7v, zero]; rfl
+        rw [ite_eq_left zero, ite_eq_left this]
+        exact ⟨_, rfl, by simp [walkStepOf, i4v, i5v']⟩
+      · have : byteAt (octets p.val) (position.val + 3) ≠ 0 := by
+          rw [← i7v]; simpa [u_eq] using zero
+        rw [ite_eq_right zero, ite_eq_right this]
+        obtain ⟨j, hj, jv⟩ := ok_of_spec (Usize.add_spec (x := position) (y := 2#usize)
+          (by simp; omega))
+        simp only [hj, bind_ok]
+        exact ⟨_, rfl, by simp [walkStepOf, walkOf, jv]⟩
+    · have r : nh.val ≠ 43 := by intro h; apply routing; exact UScalar.eq_of_val_eq h
+      rw [ite_eq_right routing, ite_eq_right r]
+      obtain ⟨i6, hi6, i6v⟩ := ok_of_spec (Usize.sub_spec (x := length) (y := 2#usize)
+        (by simp; omega))
+      obtain ⟨i7, hi7, i7v⟩ := ok_of_spec (Usize.add_spec (x := position) (y := 2#usize)
+        (by simp; omega))
+      have fuel : i6.val = 8 + 8 * byteAt (octets p.val) (position.val + 1) - 2 := by
+        simp at i6v; omega
+      have start : i7.val = position.val + 2 := by simpa using i7v
+      obtain ⟨result, hr, rv⟩ := ok_of_spec (options6_spec (conf c Q S F H) p multicast
+        (decide (nh = 0#u8)) c.known_option6 (known_conf c Q S F H) i6 i7 i5)
+      rw [fuel, start, hb, i5v'] at rv
+      obtain ⟨st, hst, sv⟩ := after_options_spec result missing (.Next i4 i5 position)
+      simp only [hi6, hi7, hr, hst, bind_ok]
+      refine ⟨st, rfl, ?_⟩
+      rw [sv, rv]
+      cases missing <;> simp [walkStepOf, i4v, i5v']
   cases hm : missingJumbo (octets p.val) nh.val (orderFirst order)
   · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok]
-    by_cases over : limit < i4
+    by_cases past : position > limit
     · have over' : limit.val < position.val + (8 + 8 * byteAt (octets p.val) (position.val + 1)) := by
-        rw [← i4v']; exact over
+        have : limit.val < position.val := past
+        omega
+      rw [ite_eq_left past, ite_eq_left over']
+      exact ⟨_, rfl, rfl⟩
+    have past' : position.val ≤ limit.val := by have : ¬ limit.val < position.val := past; omega
+    obtain ⟨d, hd, dv⟩ := ok_of_spec (Usize.sub_spec (x := limit) (y := position) past')
+    rw [ite_eq_right past]
+    simp only [hd, bind_ok]
+    by_cases over : d < length
+    · have over' : limit.val < position.val + (8 + 8 * byteAt (octets p.val) (position.val + 1)) := by
+        have : d.val < length.val := over
+        omega
       rw [ite_eq_left over, ite_eq_left over']
       exact ⟨_, rfl, rfl⟩
     · have over' : ¬ limit.val <
           position.val + (8 + 8 * byteAt (octets p.val) (position.val + 1)) := by
-        rw [← i4v']; exact over
+        have : ¬ d.val < length.val := over
+        omega
       rw [ite_eq_right over, ite_eq_right over']
-      simp only [hi5, bind_ok]
-      by_cases routing : nh = 43#u8
-      · have r : nh.val = 43 := by rw [routing]; rfl
-        rw [ite_eq_left routing, ite_eq_left r]
-        obtain ⟨i8, hi8, i8v⟩ := ok_of_spec (Usize.add_spec (x := position) (y := 3#usize)
-          (by scalar_tac))
-        have i8v' : i8.val = position.val + 3 := by simpa using i8v
-        obtain ⟨i9, hi9, i9v⟩ := byte_at_spec p i8
-        rw [i8v'] at i9v
-        simp only [hi8, hi9, bind_ok]
-        by_cases zero : i9 = 0#u8
-        · have : byteAt (octets p.val) (position.val + 3) = 0 := by rw [← i9v, zero]; rfl
-          rw [ite_eq_left zero, ite_eq_left this]
-          exact ⟨_, rfl, by simp [walkStepOf, i5v, i4v']⟩
-        · have : byteAt (octets p.val) (position.val + 3) ≠ 0 := by
-            rw [← i9v]; simpa [u_eq] using zero
-          rw [ite_eq_right zero, ite_eq_right this]
-          obtain ⟨j, hj, jv⟩ := ok_of_spec (Usize.add_spec (x := position) (y := 2#usize)
-            (by scalar_tac))
-          simp only [hj, bind_ok]
-          exact ⟨_, rfl, by simp [walkStepOf, walkOf, jv]⟩
-      · have r : nh.val ≠ 43 := by intro h; apply routing; exact UScalar.eq_of_val_eq h
-        rw [ite_eq_right routing, ite_eq_right r]
-        obtain ⟨st, hst, sv⟩ := after_options_spec result false (.Next i5 i4 position)
-        simp only [hi6, hi7, hr, hst, bind_ok]
-        refine ⟨st, rfl, ?_⟩
-        rw [sv, rv, ← i4v']
-        simp [walkStepOf, i5v]
-  · have z : nh.val = 0 := by
-      simp only [missingJumbo, Bool.and_eq_true, beq_iff_eq] at hm
-      exact hm.1.1.2
-    simp only [eq_self_iff_true, ite_true, ↓reduceIte, bind_ok]
-    by_cases over : Slice.len p < i4
+      exact rest limit false past' (by have : ¬ d.val < length.val := over; omega)
+  · simp only [eq_self_iff_true, ite_true, ↓reduceIte, bind_ok]
+    by_cases past : position > Slice.len p
     · have over' : (octets p.val).length <
           position.val + (8 + 8 * byteAt (octets p.val) (position.val + 1)) := by
-        rw [octets_length, ← i4v']; exact over
+        have : p.val.length < position.val := past
+        rw [octets_length]; omega
+      rw [ite_eq_left past, ite_eq_left over']
+      exact ⟨_, rfl, rfl⟩
+    have past' : position.val ≤ (Slice.len p).val := by
+      have : ¬ p.val.length < position.val := past
+      simp; omega
+    obtain ⟨d, hd, dv⟩ := ok_of_spec (Usize.sub_spec (x := Slice.len p) (y := position) past')
+    rw [ite_eq_right past]
+    simp only [hd, bind_ok]
+    by_cases over : d < length
+    · have over' : (octets p.val).length <
+          position.val + (8 + 8 * byteAt (octets p.val) (position.val + 1)) := by
+        have : d.val < length.val := over
+        simp at dv; rw [octets_length]; omega
       rw [ite_eq_left over, ite_eq_left over']
       exact ⟨_, rfl, rfl⟩
     · have over' : ¬ (octets p.val).length <
           position.val + (8 + 8 * byteAt (octets p.val) (position.val + 1)) := by
-        rw [octets_length, ← i4v']; exact over
+        have : ¬ d.val < length.val := over
+        simp at dv; rw [octets_length]; omega
       rw [ite_eq_right over, ite_eq_right over']
-      simp only [hi5, bind_ok]
-      have r : nh.val ≠ 43 := by omega
-      have routing : ¬ nh = 43#u8 := fun h => r (by rw [h]; rfl)
-      rw [ite_eq_right routing, ite_eq_right r]
-      obtain ⟨st, hst, sv⟩ := after_options_spec result true (.Next i5 i4 position)
-      simp only [hi6, hi7, hr, hst, bind_ok]
-      refine ⟨st, rfl, ?_⟩
-      rw [sv, rv, ← i4v']
-      simp [walkStepOf, i5v]
-
+      exact rest (Slice.len p) true past' (by have : ¬ d.val < length.val := over; omega)
 
 /-- RFC 8200 4: one header of the walk is `walkOne`. -/
 theorem walk_step_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8)
-    (limit : Usize) (multicast : Bool) (nh : U8) (position field : Usize) (order : walk6.Order)
-    (by_limit : position.val ≤ limit.val) (room : limit.val + 2400 ≤ Usize.max) :
+    (limit : Usize) (multicast : Bool) (nh : U8) (position field : Usize) (order : walk6.Order) :
     ∃ st, walk6.Config.walk_step c p limit multicast nh position field order = ok st ∧
       walkStepOf st = walkOne (conf c Q S F H) (octets p.val) limit.val multicast nh.val
         position.val field.val (orderFirst order) := by
@@ -727,7 +826,7 @@ theorem walk_step_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8)
       | Later => simp [walkOne, v0, orderFirst, walkStepOf, walkOf]
       | First =>
         obtain ⟨st, hst, sv⟩ := extension_step_spec c Q S F H p limit multicast nh position field
-          .First (by omega) (fun _ => rfl) by_limit room
+          .First (by omega) (fun _ => rfl)
         subst n0
         simp only [show ¬ ((0#u8 : U8) = 44#u8) by decide, ↓reduceIte,
           show ((decide ((0#u8 : U8) = 0#u8) || decide ((0#u8 : U8) = 60#u8)) ||
@@ -739,7 +838,7 @@ theorem walk_step_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8)
       by_cases n44 : nh = 44#u8
       · have v44 : nh.val = 44 := by rw [n44]; rfl
         rw [ite_eq_left n44]
-        obtain ⟨st, hst, sv⟩ := fragment_step_spec p limit position field (by omega)
+        obtain ⟨st, hst, sv⟩ := fragment_step_spec p limit position field
         refine ⟨st, hst, ?_⟩
         rw [sv]
         simp only [walkOne, v59, first, v44, ↓reduceIte]
@@ -756,7 +855,7 @@ theorem walk_step_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8)
               simp [this]
           rw [ite_eq_left cond]
           exact extension_step_spec c Q S F H p limit multicast nh position field order
-            (by omega) (fun h => absurd h v0) by_limit room
+            (by omega) (fun h => absurd h v0)
         · have v60 : nh.val ≠ 60 := fun h => ext (.inl h)
           have v43 : nh.val ≠ 43 := fun h => ext (.inr h)
           have cond : ((decide (nh = 0#u8) || decide (nh = 60#u8)) || decide (nh = 43#u8)) =
@@ -786,38 +885,37 @@ theorem walk_step_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8)
             simp only [walkOne, v59, first, v44, ext', hup, ↓reduceIte]
             rfl
 
-/-- The walk's loop is `IpSpec.walk` with as many steps as it has left. -/
+/-- The walk's loop is `IpSpec.walk` with one step more than it has left: a
+header, then `left` more. -/
 theorem walk6_loop_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8) (limit : Usize)
-    (multicast : Bool) (room : limit.val + 2400 ≤ Usize.max) :
+    (multicast : Bool) :
     ∀ (n : Nat) (left : Usize) (header : U8) (at_ named : Usize) (place : walk6.Order),
-      left.val = n → at_.val ≤ limit.val →
-      ∃ w, walk6.Config.walk6_loop c p limit multicast left header at_ named place = ok w ∧
-        walkOf w = IpSpec.walk (conf c Q S F H) (octets p.val) limit.val multicast n header.val
-          at_.val named.val (orderFirst place)
-  | n, left, header, at_, named, place, hn, hat => by
+      left.val = n →
+      ∃ w, walk6.Config.walk6_loop place c p limit multicast left header at_ named = ok w ∧
+        walkOf w = IpSpec.walk (conf c Q S F H) (octets p.val) limit.val multicast (n + 1)
+          header.val at_.val named.val (orderFirst place)
+  | n, left, header, at_, named, place, hn => by
     rw [walk6.Config.walk6_loop]
-    by_cases go : left > 0#usize
-    · have lp : 0 < left.val := go
-      obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
-      obtain ⟨l1, hl1, l1v⟩ := ok_of_spec (Usize.sub_spec (x := left) (y := 1#usize)
-        (by simp; omega))
-      obtain ⟨st, hst, sv⟩ := walk_step_spec c Q S F H p limit multicast header at_ named place
-        hat room
-      simp only [go, ↓reduceIte, hl1, hst, bind_ok]
-      rw [walk_succ, ← sv]
-      cases st with
-      | Next nh' position' field' =>
-        have bound := (walkOne_next (by rw [← sv]; rfl)).1
-        obtain ⟨w, hw, wv⟩ := walk6_loop_spec c Q S F H p limit multicast room m l1 nh'
-          position' field' .Later (by simp at l1v; omega) bound
-        exact ⟨w, hw, by simpa [walkStepOf, walkCont, orderFirst] using wv⟩
-      | Done result => exact ⟨result, rfl, by simp [walkStepOf, walkCont]⟩
-    · have lz : left.val = 0 := by
-        have : ¬ 0 < left.val := go
-        omega
-      subst hn
-      rw [lz]
-      exact ⟨.Discard, by simp [go], by simp [IpSpec.walk, walkOf]⟩
+    obtain ⟨st, hst, sv⟩ := walk_step_spec c Q S F H p limit multicast header at_ named place
+    simp only [hst, bind_ok]
+    rw [walk_succ, ← sv]
+    cases st with
+    | Next nh' position' field' =>
+      by_cases z : left = 0#usize
+      · have nz : n = 0 := by rw [← hn, z]; rfl
+        subst nz
+        exact ⟨.Discard, by simp [z], by simp [walkStepOf, walkCont, IpSpec.walk, walkOf]⟩
+      · have lp : 0 < left.val := by
+          have : left.val ≠ 0 := fun h => z (UScalar.eq_of_val_eq h)
+          omega
+        obtain ⟨m, rfl⟩ : ∃ m, n = m + 1 := ⟨n - 1, by omega⟩
+        obtain ⟨l1, hl1, l1v⟩ := ok_of_spec (Usize.sub_spec (x := left) (y := 1#usize)
+          (by simp; omega))
+        obtain ⟨w, hw, wv⟩ := walk6_loop_spec c Q S F H p limit multicast m l1 nh'
+          position' field' .Later (by simp at l1v; omega)
+        refine ⟨w, by simp [z, hl1, hw], ?_⟩
+        simpa [walkStepOf, walkCont, orderFirst] using wv
+    | Done result => exact ⟨result, rfl, by simp [walkStepOf, walkCont]⟩
   termination_by n => n
   decreasing_by omega
 
@@ -830,18 +928,15 @@ theorem byteAt_slice_zero (p : List UInt8) (off len : Nat) (hlen : 0 < len) :
 /-- RFC 8200 4: the walk of a packet of `limit` octets from Next Header `nh`
 at `position`, named by the octet at `field`, is `IpSpec.walkFrom`. -/
 theorem walk6_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8)
-    (limit : Usize) (nh : U8) (position field : Usize) (order : walk6.Order)
-    (by_limit : position.val ≤ limit.val) (room : limit.val + 2400 ≤ Usize.max) :
+    (limit : Usize) (nh : U8) (position field : Usize) (order : walk6.Order) :
     ∃ w, walk6.Config.walk6 c p limit nh position field order = ok w ∧
       walkOf w = IpSpec.walkFrom (conf c Q S F H) (octets p.val) limit.val nh.val position.val
         field.val (orderFirst order) := by
   unfold walk6.Config.walk6
   obtain ⟨d, hd, dv⟩ := byte_at_spec p 24#usize
-  obtain ⟨left, hleft, lv⟩ := ok_of_spec (Usize.add_spec (x := limit) (y := 1#usize)
-    (by scalar_tac))
-  simp only [hd, hleft, bind_ok]
-  obtain ⟨w, hw, wv⟩ := walk6_loop_spec c Q S F H p limit (decide (d = 255#u8)) room
-    (limit.val + 1) left nh position field order (by simpa using lv) by_limit
+  simp only [hd, bind_ok]
+  obtain ⟨w, hw, wv⟩ := walk6_loop_spec c Q S F H p limit (decide (d = 255#u8))
+    limit.val limit nh position field order rfl
   refine ⟨w, hw, ?_⟩
   rw [wv]
   unfold IpSpec.walkFrom
@@ -868,6 +963,7 @@ end IpRust
 #print axioms IpRust.options6_spec
 #print axioms IpRust.missing_jumbo_spec
 #print axioms IpRust.fragment_step_spec
+#print axioms IpRust.byte_after_spec
 #print axioms IpRust.extension_step_spec
 #print axioms IpRust.walk_step_spec
 #print axioms IpRust.walk6_loop_spec
