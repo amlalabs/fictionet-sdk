@@ -1,6 +1,7 @@
 import TcpEngineRefines.Shell
 import TcpEngineSpec.Ready
 import TcpEngineSpec.Guarded
+import TcpEngineSpec.Inner
 
 /-! # The events a step runs, as hypotheses of the shell
 
@@ -86,12 +87,31 @@ def CommandCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
         Mid W s' a (TcpSpec.guardedCore t a.choice ((command W.view x).event iss)).1
           (TcpSpec.guardedRelease t a.choice ((command W.view x).event iss)) fx
 
-/-- The core of the input `x` from IP (`below_core`), the same way. -/
+/-- A segment that arrived, as the input points leave it (the core clip):
+both pieces of its payload lie inside their buffers and its lengths are
+exact. -/
+def Clipped (view : B → Slice U8) (p : types.Segment B) : Prop :=
+  Formed view p.payload.first ∧ Formed view p.payload.second ∧ PayloadExact view p.payload
+
+/-- An input from IP whose segment, if it is one, is clipped. -/
+def BelowClipped (view : B → Slice U8) : types.Below B → Prop
+  | .Segment a => Clipped view a.segment
+  | _ => True
+
+/-- The core of the input `x` from IP (`below_core`), the same way. Two
+more premises, each from the wrapper: the input is clipped (the clip runs
+at the input point, before the core), and the segments the core defers fit
+the IP capacity (the machine takes an input only with `Engine.Free` room,
+which counts the deferred segments; `Frame.deferFits` then gives each a
+slot, where the Rust would drop one that has none). -/
 def BelowCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
     (x : types.Below B) : Prop :=
   ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (t : TcpSpec.Tcb),
     Mid W s a t [] [] → s.releasing.val = 0 → TcpSpec.Ready a.choice t →
+    TcpSpec.Inner a.choice 2 t → BelowClipped W.view x →
+    (∀ iss, (TcpSpec.guardedCore t a.choice
+      ((below W.view x).event iss)).1.deferredSegments.length ≤ a.engine.ipCapacity) →
     ∃ iss, ((below W.view x).event iss).freshIss (W.source.forPair a.engine.pair) t.now ∧
       ((below W.view x).event iss).IssInCycle ∧
       ∃ s' fx, rules.Tcp.below_core W.asRef W.asMut W.clone W.services s x =
