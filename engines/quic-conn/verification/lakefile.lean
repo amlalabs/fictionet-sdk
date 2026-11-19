@@ -80,5 +80,9 @@ package quicConnectionProofs where
 -- reachable state, wake times, and the timed theorems.
 @[default_target] lean_lib QuicConnTimed
 
+-- RFC 9002 sections 6.1, 6.2.1 and 6.2.4; spec done check 6: an outstanding
+-- packet settles by a closed bound (`packet_settles_by`).
+@[default_target] lean_lib QuicConnSettle
+
 -- `Punctual` met and broken on the client of QuicConnTrackedWitness.
 @[default_target] lean_lib QuicConnTimedWitness
