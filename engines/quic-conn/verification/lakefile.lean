@@ -43,6 +43,11 @@ package quicConnectionProofs where
 -- moves forward (`TlsQuiet`), on TLS's full client walk.
 @[default_target] lean_lib QuicTlsQuiet
 
+-- The client handshake run over TLS's full client walk: `TlsQuiet` met up to
+-- the server's Finished and broken by a held Finished; why the walk cannot
+-- complete a QUIC handshake.
+@[default_target] lean_lib QuicHandshakeRun
+
 -- The packet-number decoder as it was before it used the shared
 -- SerialArithmetic.Quic.appendixCandidate, its equivalence with it, and the
 -- bridge to the shared checked decoder. Nothing imports it.
