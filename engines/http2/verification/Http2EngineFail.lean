@@ -19,7 +19,7 @@ tunnel in identifier order, and drops the open field block.
 -/
 
 open Aeneas Aeneas.Std Result
-open Http2EngineView Http2EngineArena Http2EngineTable Http2EngineSweep Http2EngineSteps
+open Http2EngineView Http2EngineArena Http2EngineTable Http2EngineSweep Http2EngineSteps Http2EngineWire
   Http2EngineStarts Http2EngineDrains
 open Http2Spec Http2Spec.Interface
 
@@ -139,11 +139,6 @@ theorem keep_spec {T : Type} (r : Fifo T) (xs : List T) (h : RingHolds r xs) (ke
 
 /-! ## The dropped octets -/
 
-/-- The spec octets of the engine's queued transmissions (`transmissionBytes`). -/
-def wireOctets (bytes : B → List UInt8) (role : fictionet_engine_http2.Role)
-    (ws : List (fictionet_engine_http2.Transmission B)) : Nat :=
-  (ws.map (fun w => transmissionBytes (Http2EngineView.transmission bytes role w))).sum
-
 theorem sum_drop_le {α : Type} (f : α → Nat) :
     ∀ (xs : List α) (n : Nat), ((xs.drop n).map f).sum ≤ (xs.map f).sum
   | [], _ => by simp
@@ -155,7 +150,7 @@ theorem sum_drop_le {α : Type} (f : α → Nat) :
 theorem bytes_after_loop_spec (bytes : B → List UInt8) (role : fictionet_engine_http2.Role)
     (wire : Fifo (fictionet_engine_http2.Transmission B))
     (ws : List (fictionet_engine_http2.Transmission B))
-    (h : RingHolds wire ws) (hagree : ∀ w ∈ ws, lengthsAgree bytes w) :
+    (h : RingHolds wire ws) (hagree : ∀ w ∈ ws, ∃ fs, lengthsAgree bytes fs w) :
     ∀ (k : Nat) (at_ : Usize) (d : U64), ws.length - at_.val = k →
       d.val + wireOctets bytes role (ws.drop at_.val) ≤ U64.max →
       ∃ n : U64, fictionet_engine_http2.bytes_after_loop wire role at_ d = ok n ∧
@@ -177,12 +172,11 @@ theorem bytes_after_loop_spec (bytes : B → List UInt8) (role : fictionet_engin
     have hlt : at_.val < ws.length := by omega
     have hc : at_ < wire.len := (UScalar.lt_equiv _ _).mpr (by rw [h.len]; exact hlt)
     have hw : wireOctets bytes role (ws.drop at_.val) =
-        transmissionBytes (Http2EngineView.transmission bytes role ws[at_.val]) +
-          wireOctets bytes role (ws.drop (at_.val + 1)) := by
+        bytesOf bytes role ws[at_.val] + wireOctets bytes role (ws.drop (at_.val + 1)) := by
       unfold wireOctets; rw [List.drop_eq_getElem_cons hlt, List.map_cons, List.sum_cons]
     rw [hw] at hb
-    obtain ⟨n1, hn1, hn1v⟩ := bytes_spec bytes role ws[at_.val]
-      (hagree _ (List.getElem_mem hlt)) (by scalar_tac)
+    obtain ⟨fs, hfs⟩ := hagree _ (List.getElem_mem hlt)
+    obtain ⟨n1, hn1, hn1v⟩ := bytes_spec bytes role ws[at_.val] fs hfs (by scalar_tac)
     have htb : fictionet_engine_http2.transmission_bytes wire role at_ = ok n1 := by
       unfold fictionet_engine_http2.transmission_bytes
       rw [get_spec wire ws h at_, List.getElem?_eq_getElem hlt]
@@ -199,7 +193,7 @@ theorem bytes_after_loop_spec (bytes : B → List UInt8) (role : fictionet_engin
 theorem bytes_after_spec (bytes : B → List UInt8) (role : fictionet_engine_http2.Role)
     (wire : Fifo (fictionet_engine_http2.Transmission B))
     (ws : List (fictionet_engine_http2.Transmission B))
-    (h : RingHolds wire ws) (hagree : ∀ w ∈ ws, lengthsAgree bytes w) (keep : Usize)
+    (h : RingHolds wire ws) (hagree : ∀ w ∈ ws, ∃ fs, lengthsAgree bytes fs w) (keep : Usize)
     (hb : wireOctets bytes role ws ≤ U64.max) :
     ∃ n : U64, fictionet_engine_http2.bytes_after wire role keep = ok n ∧
       n.val = wireOctets bytes role (ws.drop keep.val) := by
@@ -211,69 +205,118 @@ theorem bytes_after_spec (bytes : B → List UInt8) (role : fictionet_engine_htt
 
 /-! ## The wire's field storage -/
 
-/-- Represented transmissions carry no fields (`lengthsAgree`), so the
-first `keep` of them carry none. -/
+/-- What the transmission `at` places after the head carries
+(`transmission_carried`): nothing past the end of the queue. -/
+theorem transmission_carried_spec (bytes : B → List UInt8)
+    (wire : Fifo (fictionet_engine_http2.Transmission B))
+    (ws : List (fictionet_engine_http2.Transmission B))
+    (h : RingHolds wire ws) (hagree : ∀ w ∈ ws, ∃ fs, lengthsAgree bytes fs w) (at_ : Usize) :
+    ∃ (n : U32) (o : U64), fictionet_engine_http2.transmission_carried wire at_ = ok (n, o) ∧
+      n.val = (wireCarried (ws.drop at_.val |>.take 1)).2 ∧
+      o.val = (wireCarried (ws.drop at_.val |>.take 1)).1 := by
+  unfold fictionet_engine_http2.transmission_carried
+  rw [get_spec wire ws h at_]
+  by_cases hlt : at_.val < ws.length
+  · have e : (ws.drop at_.val).take 1 = [ws[at_.val]] := by
+      rw [List.drop_eq_getElem_cons hlt]; rfl
+    rw [List.getElem?_eq_getElem hlt, e]
+    obtain ⟨fs, hfs⟩ := hagree _ (List.getElem_mem hlt)
+    obtain ⟨n, o, hc, hnv, hov⟩ := Http2EngineDrains.carried_spec bytes ws[at_.val] fs hfs
+    refine ⟨n, o, by simp [hc], ?_, ?_⟩ <;> simp [wireCarried, hnv, hov]
+  · rw [List.getElem?_eq_none (by omega), List.drop_eq_nil_of_le (by omega)]
+    exact ⟨0#u32, 0#u64, by simp, rfl, rfl⟩
+
+theorem wireCarried_drop (ws : List (fictionet_engine_http2.Transmission B)) (i : Nat) :
+    wireCarried (ws.drop i) =
+      ((wireCarried ((ws.drop i).take 1)).1 + (wireCarried (ws.drop (i + 1))).1,
+        (wireCarried ((ws.drop i).take 1)).2 + (wireCarried (ws.drop (i + 1))).2) := by
+  have e := wireCarried_append ((ws.drop i).take 1) ((ws.drop i).drop 1)
+  rw [List.take_append_drop, List.drop_drop] at e
+  rw [e, Nat.add_comm i 1]
+
+/-- The fields the first `keep` queued transmissions carry, and their name
+and value octets: what they carry together (`wireCarried`). -/
 theorem fields_before_loop_spec (bytes : B → List UInt8)
     (wire : Fifo (fictionet_engine_http2.Transmission B))
     (ws : List (fictionet_engine_http2.Transmission B))
-    (h : RingHolds wire ws) (hagree : ∀ w ∈ ws, lengthsAgree bytes w) (keep : Usize) :
-    ∀ (k : Nat) (at_ : Usize), keep.val - at_.val = k →
-      fictionet_engine_http2.fields_before_loop wire keep at_ 0#usize 0#u64 =
-        ok (0#usize, 0#u64) := by
+    (h : RingHolds wire ws) (hagree : ∀ w ∈ ws, ∃ fs, lengthsAgree bytes fs w) (keep : Usize) :
+    ∀ (k : Nat) (at_ f : Usize) (o : U64), keep.val - at_.val = k →
+      f.val + (wireCarried ((ws.take keep.val).drop at_.val)).2 ≤ 2 ^ 28 →
+      o.val + (wireCarried ((ws.take keep.val).drop at_.val)).1 ≤ 2 ^ 28 →
+      ∃ (f' : Usize) (o' : U64), fictionet_engine_http2.fields_before_loop wire keep at_ f o =
+          ok (f', o') ∧
+        f'.val = f.val + (wireCarried ((ws.take keep.val).drop at_.val)).2 ∧
+        o'.val = o.val + (wireCarried ((ws.take keep.val).drop at_.val)).1 := by
   intro k
   induction k with
   | zero =>
-    intro at_ hk
+    intro at_ f o hk _ _
     rw [fictionet_engine_http2.fields_before_loop]
     have hn : ¬ at_ < keep := by intro e; have := (UScalar.lt_equiv _ _).mp e; omega
-    simp [hn]
+    have hnil : (ws.take keep.val).drop at_.val = [] := List.drop_eq_nil_of_le (by simp; omega)
+    refine ⟨f, o, by simp [hn], ?_, ?_⟩ <;> simp [hnil, wireCarried]
   | succ k ih =>
-    intro at_ hk
+    intro at_ f o hk hf ho
     rw [fictionet_engine_http2.fields_before_loop]
     have hc : at_ < keep := (UScalar.lt_equiv _ _).mpr (by omega)
-    have hcar : fictionet_engine_http2.transmission_carried wire at_ = ok (0#u32, 0#u64) := by
-      unfold fictionet_engine_http2.transmission_carried
-      rw [get_spec wire ws h at_]
-      cases e : ws[at_.val]? with
-      | none => simp
-      | some t =>
-        simpa using Http2EngineDrains.carried_spec bytes t (hagree t (List.mem_of_getElem? e))
-    have hz : (UScalar.cast .Usize (0#u32)) = 0#usize := by
-      apply UScalar.eq_of_val_eq
-      rw [UScalar.cast_val_mod_pow_of_inBounds_eq _ _ (by simp)]
-      rfl
+    obtain ⟨cn, co, hcar, hcnv, hcov⟩ := transmission_carried_spec bytes wire ws h hagree at_
+    have hone : (ws.drop at_.val).take 1 = ((ws.take keep.val).drop at_.val).take 1 := by
+      rw [List.drop_take, List.take_take]
+      congr 1; omega
+    rw [hone] at hcnv hcov
+    have hsplit := wireCarried_drop (ws.take keep.val) at_.val
+    rw [hsplit] at hf ho
+    simp only at hf ho
+    obtain ⟨f1, hf1, hf1v⟩ := usize_add f (UScalar.cast .Usize cn) (by
+      rw [Http2EngineClassify.cast_u32_usize, hcnv]; have := usize_max_ge; omega)
+    rw [Http2EngineClassify.cast_u32_usize] at hf1v
+    obtain ⟨o1, ho1, ho1v⟩ := ok_of_spec (U64.add_spec (x := o) (y := co) (by rw [hcov]; scalar_tac))
     obtain ⟨a1, ha1, ha1v⟩ := usize_add at_ 1#usize (by
       have := keep.hBounds; simp; scalar_tac)
     replace ha1v : a1.val = at_.val + 1 := by rw [ha1v]; rfl
-    obtain ⟨f1, hf1, hf1v⟩ := usize_add 0#usize 0#usize (by simp)
-    have hf1z : f1 = 0#usize := UScalar.eq_of_val_eq (by rw [hf1v]; rfl)
-    obtain ⟨o1, ho1, ho1v⟩ := ok_of_spec (U64.add_spec (x := 0#u64) (y := 0#u64) (by scalar_tac))
-    have ho1z : o1 = 0#u64 := UScalar.eq_of_val_eq (by rw [ho1v]; rfl)
-    subst hf1z ho1z
-    have hrest := ih a1 (by omega)
-    simp [hc, hcar, lift, hz, hf1, ho1, ha1, hrest]
+    obtain ⟨f', o', hrun, hf'v, ho'v⟩ := ih a1 f1 o1 (by omega)
+      (by rw [hf1v, ha1v, hcnv]; omega) (by rw [ho1v, ha1v, hcov]; omega)
+    refine ⟨f', o', ?_, ?_, ?_⟩
+    · simp only [hc, ↓reduceIte, hcar, bind_ok]
+      show (do
+        let i ← lift (UScalar.cast .Usize cn)
+        let fields1 ← f + i
+        let octets1 ← o + co
+        let at1 ← at_ + 1#usize
+        fictionet_engine_http2.fields_before_loop wire keep at1 fields1 octets1) = ok (f', o')
+      simp [lift, hf1, ho1, ha1, hrun]
+    · rw [hf'v, hf1v, ha1v, hsplit, hcnv]; simp only; omega
+    · rw [ho'v, ho1v, ha1v, hsplit, hcov]; simp only; omega
 
 theorem fields_before_spec (bytes : B → List UInt8)
     (wire : Fifo (fictionet_engine_http2.Transmission B))
     (ws : List (fictionet_engine_http2.Transmission B))
-    (h : RingHolds wire ws) (hagree : ∀ w ∈ ws, lengthsAgree bytes w) (keep : Usize) :
-    fictionet_engine_http2.fields_before wire keep = ok (0#usize, 0#u64) :=
-  fields_before_loop_spec bytes wire ws h hagree keep _ 0#usize rfl
+    (h : RingHolds wire ws) (hagree : ∀ w ∈ ws, ∃ fs, lengthsAgree bytes fs w) (keep : Usize)
+    (hb1 : (wireCarried ws).1 ≤ 2 ^ 28) (hb2 : (wireCarried ws).2 ≤ 2 ^ 28) :
+    ∃ (f : Usize) (o : U64), fictionet_engine_http2.fields_before wire keep = ok (f, o) ∧
+      f.val = (wireCarried (ws.take keep.val)).2 ∧ o.val = (wireCarried (ws.take keep.val)).1 := by
+  have hle := wireCarried_le_take ws keep.val
+  obtain ⟨f, o, hrun, hfv, hov⟩ := fields_before_loop_spec bytes wire ws h hagree keep _ 0#usize
+    0#usize 0#u64 rfl (by simp; omega) (by simp; omega)
+  exact ⟨f, o, hrun, by simpa using hfv, by simpa using hov⟩
 
-/-- Keeping nothing of an empty ring leaves it as it is. -/
-theorem keep_empty {T : Type} (r : Fifo T) (h : r.len.val = 0) :
-    fictionet_engine_http2.ring.Ring.keep r 0#usize = ok r := by
-  unfold fictionet_engine_http2.ring.Ring.keep
-  rw [fictionet_engine_http2.ring.Ring.keep_loop]
-  have hn : ¬ r.len > 0#usize := by intro e; have := (UScalar.lt_equiv _ _).mp e; simp at this; omega
-  simp [hn]
-
-theorem byte_keep_empty (r : Octets) (h : r.len.val = 0) :
-    fictionet_engine_http2.octets.ByteRing.keep r 0#usize = ok r := by
+/-- `ByteRing::keep`: every octet after the first `keep` leaves. -/
+theorem byte_keep_spec (r : Octets) (bs : List U8) (h : OctetsHold r bs) (keep : Usize) :
+    ∃ r', fictionet_engine_http2.octets.ByteRing.keep r keep = ok r' ∧
+      OctetsHold r' (bs.take keep.val) ∧ r'.bytes = r.bytes := by
   unfold fictionet_engine_http2.octets.ByteRing.keep
-  have hn : ¬ (0#usize : Usize) < r.len := by
-    intro e; have := (UScalar.lt_equiv _ _).mp e; simp at this; omega
-  simp [hn]
+  by_cases hk : keep < r.len
+  · have hv := (UScalar.lt_equiv _ _).mp hk
+    rw [h.len] at hv
+    refine ⟨{ r with len := keep }, by simp [hk], ⟨by simp; omega, by simp; have := h.fits; omega,
+      h.head, fun i hi => ?_⟩, rfl⟩
+    simp only [List.length_take] at hi
+    rw [List.getElem_take]
+    exact h.items i (by omega)
+  · have hv := (UScalar.lt_equiv keep r.len).not.mp hk
+    rw [h.len] at hv
+    refine ⟨r, by simp [hk], ?_, rfl⟩
+    rw [List.take_of_length_le (by omega)]; exact h
 
 /-! ## The stored identifiers, in order -/
 
@@ -624,7 +667,7 @@ theorem wireOctets_goaway (bytes : B → List UInt8) (role : fictionet_engine_ht
     (ws : List (fictionet_engine_http2.Transmission B)) (l : U32)
     (c : fictionet_engine_http2.ErrorCode) :
     wireOctets bytes role (ws ++ [.Goaway l c, .CloseTransport]) = wireOctets bytes role ws + 8 := by
-  simp [wireOctets, Http2EngineView.transmission, transmissionBytes, Http2.Frame.payload,
+  simp [wireOctets, bytesOf, Http2EngineView.transmission, transmissionBytes, Http2.Frame.payload,
     Http2.beBytes]
 
 /-- RFC 9113 sections 5.4.1 and 6.8: `Http2::fail` on a live connection. -/
@@ -634,20 +677,26 @@ theorem fail_spec (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
     (hcont : ContentIs x.streams x.arena r) (hget : ∀ k, r k = a.content k) :
     ∃ x', fictionet_engine_http2.Http2.fail x c = ok x' ∧
       Represents bytes x' (failed a (code c) r) := by
-  obtain ⟨ws, hws, haw, hagree⟩ := h.wire
+  obtain ⟨ws, wos, wfs, hws, hwos, hwfs, haw, hwc, hagree⟩ := h.wire
+  have hmem := agrees_mem bytes ws wfs hagree
+  have hwosl : wos.length ≤ 2 ^ 28 := by
+    have := hwos.fits; rw [h.wireFieldsRoom.1] at this; have := h.outputBytesRoom; omega
+  have hwfsl : wfs.length ≤ 2 ^ 28 := by
+    have := hwfs.fits; rw [h.wireFieldsRoom.2] at this; have := h.outputBytesRoom; omega
   obtain ⟨es, os, fs, is, hes, hos, hfs, his, hae, hca⟩ := h.events
   obtain ⟨l, hl, hlv⟩ := last_processed_spec bytes h
   -- The queued octets: the wire's, then the notices' and the blocks'.
   have hqa : queuedBytes a = wireOctets bytes x.role ws + (a.events.map noticeBytes).sum +
       a.processFields.sum := by
-    simp only [queuedBytes, haw, wireOctets, List.map_map]; rfl
+    simp only [queuedBytes, haw]
+    rw [wire_bytes bytes x.role ws wos wfs hagree (by rw [hwc])]
   have hq := h.queuedBytes
   have hroom := h.queuedRoom
   simp only [hf, Option.isNone_none, ↓reduceIte] at hroom
   -- Dropping all but the first `keep`.
   let keep : Usize := if x.preface_drained then 0#usize else 1#usize
   have hkeep : keep.val ≤ 1 := by simp only [keep]; split <;> simp
-  obtain ⟨n, hn, hnv⟩ := bytes_after_spec bytes x.role x.wire ws hws hagree keep
+  obtain ⟨n, hn, hnv⟩ := bytes_after_spec bytes x.role x.wire ws hws hmem keep
     (by have := x.queued_bytes.hBounds; scalar_tac)
   have hsplit : wireOctets bytes x.role ws =
       wireOctets bytes x.role (ws.take keep.val) + wireOctets bytes x.role (ws.drop keep.val) := by
@@ -655,25 +704,39 @@ theorem fail_spec (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
   have hle : n.val ≤ x.queued_bytes.val := by rw [hq, hqa, hnv]; omega
   obtain ⟨q1, hq1, hq1v⟩ := ok_of_spec (UScalar.sub_spec (x := x.queued_bytes) (y := n) hle)
   obtain ⟨w1, hw1, hw1h, hw1l⟩ := keep_spec x.wire ws hws keep
+  -- The kept transmissions' field lists stay in the wire's field storage.
+  have hwcle := wireCarried_le_take ws keep.val
+  rw [hwc] at hwcle
+  simp only at hwcle
+  obtain ⟨kf, ko, hfb, hkfv, hkov⟩ := fields_before_spec bytes x.wire ws hws hmem keep
+    (by rw [hwc]; exact hwosl) (by rw [hwc]; exact hwfsl)
+  obtain ⟨fr, hfr, hfrh, hfrl⟩ := keep_spec x.wire_fields.fields wfs hwfs kf
+  have hko : (UScalar.cast .Usize ko).val = ko.val := cast_usize ko (by rw [hkov]; omega)
+  obtain ⟨br, hbr, hbrh, hbrb⟩ := byte_keep_spec x.wire_fields.octets wos hwos (UScalar.cast .Usize ko)
+  rw [hko] at hbrh
+  rw [hkfv] at hfrh
+  rw [hkov] at hbrh
   have hdrop : fictionet_engine_http2.Http2.drop_wire_after x keep =
-      ok { x with queued_bytes := q1, wire := w1 } := by
-    have hz : (UScalar.cast .Usize (0#u64)) = 0#usize := by
-      apply UScalar.eq_of_val_eq
-      rw [UScalar.cast_val_mod_pow_of_inBounds_eq _ _ (by simp)]
-      rfl
-    simp [fictionet_engine_http2.Http2.drop_wire_after, hn, hq1, hw1,
-      fields_before_spec bytes x.wire ws hws hagree keep, lift, hz,
-      keep_empty _ h.wireFields.1, byte_keep_empty _ h.wireFields.2]
+      ok { x with queued_bytes := q1, wire := w1, wire_fields := ⟨br, fr⟩ } := by
+    simp [fictionet_engine_http2.Http2.drop_wire_after, hn, hq1, hw1, hfb, hfr, lift, hbr]
+  -- What the kept transmissions stand for.
+  obtain ⟨htk, hagk⟩ := transmissionsOf_take bytes x.role keep.val ws wos wfs hagree
+    (by rw [hwc]) (by rw [hwc])
+  have hwck : wireCarried (ws.take keep.val) = ((wos.take (wireCarried (ws.take keep.val)).1).length,
+      (wfs.take (wireCarried (ws.take keep.val)).2).length) := by
+    simp only [List.length_take]; rw [Nat.min_eq_left hwcle.1, Nat.min_eq_left hwcle.2]
   have hcap : 8 ≤ x.wire.slots.val.length := by rw [h.wireRoom, queueCapacity]; omega
   have htake : (ws.take keep.val).length ≤ 1 := by simp; omega
   -- GOAWAY and the close.
-  obtain ⟨q2, w2, hqu2, hq2v, hw2h, hw2l⟩ := queue_spec { x with queued_bytes := q1, wire := w1 }
-    (.Goaway l c) _ hw1h (by simp only; rw [hw1l]; omega) 8#u64 rfl
-    (by simp only; rw [hq1v.1]; scalar_tac)
+  obtain ⟨q2, w2, hqu2, hq2v, hw2h, hw2l⟩ := queue_spec
+    { x with queued_bytes := q1, wire := w1, wire_fields := ⟨br, fr⟩ }
+    (.Goaway l c) _ hw1h (by show _ < w1.slots.val.length; rw [hw1l]; omega) 8#u64 rfl
+    (by show q1.val + 8 ≤ U64.max; rw [hq1v.1, U64.max_eq]; omega)
   obtain ⟨q3, w3, hqu3, hq3v, hw3h, hw3l⟩ := queue_spec
-    { x with queued_bytes := q2, wire := w2 } .CloseTransport _ hw2h
-    (by simp only [List.length_append, List.length_singleton]; rw [hw2l, hw1l]; omega) 0#u64 rfl
-    (by simp only; rw [hq2v]; scalar_tac)
+    { x with queued_bytes := q2, wire := w2, wire_fields := ⟨br, fr⟩ } .CloseTransport _ hw2h
+    (by show _ < w2.slots.val.length; simp only [List.length_append, List.length_singleton]
+        rw [hw2l, hw1l]; omega) 0#u64 rfl
+    (by show q2.val + 0 ≤ U64.max; rw [hq2v, hq1v.1, U64.max_eq]; simp; omega)
   -- The error, then the tunnel resets.
   have hevlen : es.length + 1 + (order x.streams).length ≤ x.events.slots.val.length := by
     have ho := hb.output
@@ -688,7 +751,8 @@ theorem fail_spec (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
     rw [h.outputLimit, h.streamLimit] at ho
     rw [h.streamLimit] at hcr
     omega
-  obtain ⟨e4, hn4, he4h, he4l⟩ := notify_spec { x with queued_bytes := q3, wire := w3 }
+  obtain ⟨e4, hn4, he4h, he4l⟩ := notify_spec
+    { x with queued_bytes := q3, wire := w3, wire_fields := ⟨br, fr⟩ }
     (.Error c) es hes (by simp only; omega)
   obtain ⟨e5, he5, he5h, he5l⟩ : ∃ e5,
       (if serverB x.role then fictionet_engine_http2.streams.Streams.tunnel_resets x.streams e4
@@ -709,6 +773,7 @@ theorem fail_spec (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
   let x' : Conn B := { x with
     queued_bytes := q3
     wire := w3
+    wire_fields := ⟨br, fr⟩
     events := e5
     failure := some c
     transport_closed := true
@@ -734,11 +799,34 @@ theorem fail_spec (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
       · simp at hy
     · exact tunnelReset_plain _ _
   have hfe := fail_events bytes h c
-  have hwire : (failed a (code c) r).wire =
-      (ws.take keep.val ++ [fictionet_engine_http2.Transmission.Goaway l c, .CloseTransport]).map
-        (Http2EngineView.transmission bytes x.role) := by
-    simp only [failed, List.map_append, List.map_take, ← haw, h.prefaceDrained, keep]
-    cases x.preface_drained <;> simp [Http2EngineView.transmission, hlv]
+  -- The kept transmissions, then GOAWAY and the close, with the kept field lists.
+  obtain ⟨kept, hkept⟩ : ∃ l', l' =
+      ws.take keep.val ++ [fictionet_engine_http2.Transmission.Goaway l c, .CloseTransport] :=
+    ⟨_, rfl⟩
+  obtain ⟨kos, hkos⟩ : ∃ l', l' = wos.take (wireCarried (ws.take keep.val)).1 := ⟨_, rfl⟩
+  obtain ⟨kfs, hkfs⟩ : ∃ l', l' = wfs.take (wireCarried (ws.take keep.val)).2 := ⟨_, rfl⟩
+  rw [← hkos, ← hkfs] at htk hwck
+  rw [← hkfs] at hagk hfrh
+  rw [← hkos] at hbrh
+  have happ := transmissionsOf_append bytes x.role
+    [fictionet_engine_http2.Transmission.Goaway l c, .CloseTransport] [] [] (ws.take keep.val)
+    kos kfs hagk hwck
+  simp only [List.append_nil, ← hkept] at happ
+  have hagkept : WireAgrees bytes kept kfs := by
+    have := wireAgrees_append bytes
+      [fictionet_engine_http2.Transmission.Goaway l c, .CloseTransport] []
+      ⟨trivial, trivial, trivial⟩ (ws.take keep.val) kfs hagk (congrArg Prod.snd hwck)
+    simpa [← hkept] using this
+  have hwckept : wireCarried kept = (kos.length, kfs.length) := by
+    rw [hkept, wireCarried_append, hwck]
+    rfl
+  have hkeepw : (if a.prefaceDrained then [] else a.wire.take 1) = a.wire.take keep.val := by
+    simp only [h.prefaceDrained, keep]; cases x.preface_drained <;> simp
+  have hwire : (failed a (code c) r).wire = transmissionsOf bytes x.role kept kos kfs := by
+    rw [happ]
+    simp only [failed]
+    rw [hkeepw, haw, ← htk]
+    simp [transmissionsOf, Http2EngineView.transmission, hlv]
   have hevents : (failed a (code c) r).events =
       noticesOf (es ++ [.Error c] ++
         (if serverB x.role then resetsOf x.streams (order x.streams) else [])) os fs is := by
@@ -752,9 +840,8 @@ theorem fail_spec (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
       simp [resetsOf, noticeOf, noticeBytes, eventBytes, List.map_map, Function.comp_def]
   have hwo : ((failed a (code c) r).wire.map transmissionBytes).sum =
       wireOctets bytes x.role (ws.take keep.val) + 8 := by
-    rw [hwire, List.map_map]
-    have := wireOctets_goaway bytes x.role (ws.take keep.val) l c
-    simpa [wireOctets, Function.comp_def] using this
+    rw [hwire, wire_bytes bytes x.role kept kos kfs hagkept (by rw [hwckept])]
+    rw [hkept]; exact wireOctets_goaway bytes x.role (ws.take keep.val) l c
   have h8 : q3.val = x.queued_bytes.val - n.val + 8 := by
     rw [hq3v, hq2v, hq1v.1]; simp
   exact
@@ -764,13 +851,9 @@ theorem fail_spec (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
     transportClosed := rfl
     block := rfl
     content := hcont
-    wire := ⟨_, by simpa using hw3h, hwire, by
-      intro w hw
-      simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hw
-      rcases hw with hw | rfl | rfl
-      · exact hagree w (List.mem_of_mem_take hw)
-      · trivial
-      · trivial⟩
+    wire := ⟨kept, kos, kfs, by rw [hkept]; simpa using hw3h, hbrh, hfrh, hwire, hwckept, hagkept⟩
+    wireFieldsRoom := ⟨by show br.bytes.val.length = _; rw [hbrb]; exact h.wireFieldsRoom.1,
+      by show fr.slots.val.length = _; rw [hfrl]; exact h.wireFieldsRoom.2⟩
     events := ⟨_, os, fs, is, he5h, hos, hfs, his, hevents, by
       rw [List.append_assoc, carriedAll_append _ hplain]; exact hca⟩
     fragments := ⟨by simp [failed, x', fragmentsOf], by simp [x']⟩

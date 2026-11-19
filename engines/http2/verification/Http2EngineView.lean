@@ -129,10 +129,41 @@ def fragmentsOf (f : fictionet_engine_http2.Fragments) : Interface.Fragments whe
   payload := f.payload.val
   bytes := (f.bytes.val.take f.len.val).map octet
 
-/-- A queued transmission (`Interface.Transmission`). DATA padding is that
-many zero octets (RFC 9113 section 6.1: "Padding octets MUST be set to zero
-when sending"). -/
-def transmission (bytes : B → List UInt8) (r : fictionet_engine_http2.Role) :
+/-- The fields whose lengths are `fs`, from the octets `os`. -/
+def fieldsOf : List fictionet_engine_http2.FieldLengths → List U8 → List Hpack.Field
+  | [], _ => []
+  | f :: fs, os =>
+    ⟨(os.take f.name.val).map octet, ((os.drop f.name.val).take f.value.val).map octet⟩ ::
+      fieldsOf fs (os.drop (f.name.val + f.value.val))
+
+def fieldOctets (fs : List fictionet_engine_http2.FieldLengths) : Nat :=
+  (fs.map (fun f => f.name.val + f.value.val)).sum
+
+/-! ## The wire
+
+A queued HEADERS keeps its field list in the wire's field storage, in queue
+order: each field's lengths in `wire_fields.fields` and its name and value
+octets in `wire_fields.octets`. Every other transmission carries nothing
+there. -/
+
+/-- What a queued transmission carries in the wire's field storage: its
+fields' name and value octets, and its field count (`Transmission::carried`:
+a HEADERS keeps `fieldBytes` of its list, 32 more per field than the
+octets). -/
+def carriedW : fictionet_engine_http2.Transmission B → Nat × Nat
+  | .Headers _ _ n b => (b.val - 32 * n.val, n.val)
+  | _ => (0, 0)
+
+/-- What the queued transmissions carry together. -/
+def wireCarried (ws : List (fictionet_engine_http2.Transmission B)) : Nat × Nat :=
+  ((ws.map (fun w => (carriedW w).1)).sum, (ws.map (fun w => (carriedW w).2)).sum)
+
+/-- A queued transmission (`Interface.Transmission`), a HEADERS taking its
+field list from the front of `os` and `fs`. DATA padding is that many zero
+octets (RFC 9113 section 6.1: "Padding octets MUST be set to zero when
+sending"). -/
+def transmission (bytes : B → List UInt8) (r : fictionet_engine_http2.Role) (os : List U8)
+    (fs : List fictionet_engine_http2.FieldLengths) :
     fictionet_engine_http2.Transmission B → Interface.Transmission
   | .Settings v => .frame (.settings false ((Entries (role r) (settings v)).map protocolSetting))
   | .SettingsAck => .frame (.settings true [])
@@ -140,18 +171,35 @@ def transmission (bytes : B → List UInt8) (r : fictionet_engine_http2.Role) :
   | .Goaway last e => .frame (.goaway last.val (code e) [])
   | .Data id last padding data _ =>
     .frame (.data id.val last (padding.map (fun n => List.replicate n.val 0)) (bytes data))
-  | .Headers id last _ _ => .headers id.val last []
+  | .Headers id last n _ => .headers id.val last (fieldsOf (fs.take n.val) os)
   | .CloseTransport => .closeTransport
 
-/-- The engine's octet count of a queued DATA frame is its handle's
-(`Transmission::Data` keeps the length the caller gave with its buffer).
-A queued HEADERS takes its field list from the wire's field storage, which
-this relation does not read yet (step 3.3 of the brief): no represented
-state queues one, so no theorem here says anything about `sendHeaders`. -/
-def lengthsAgree (bytes : B → List UInt8) : fictionet_engine_http2.Transmission B → Prop
+/-- The queued transmissions, each taking what it carries from the front. -/
+def transmissionsOf (bytes : B → List UInt8) (r : fictionet_engine_http2.Role) :
+    List (fictionet_engine_http2.Transmission B) → List U8 →
+      List fictionet_engine_http2.FieldLengths → List Interface.Transmission
+  | [], _, _ => []
+  | w :: ws, os, fs =>
+    transmission bytes r os fs w ::
+      transmissionsOf bytes r ws (os.drop (carriedW w).1) (fs.drop (carriedW w).2)
+
+/-- The engine's octet count of a queued transmission agrees with what it
+stands for: a DATA frame's is its handle's (`Transmission::Data` keeps the
+length the caller gave with its buffer); a HEADERS keeps `n` fields, all
+stored (`fs` holds the lengths from its first field on), and its count is
+their `fieldBytes`. -/
+def lengthsAgree (bytes : B → List UInt8) (fs : List fictionet_engine_http2.FieldLengths) :
+    fictionet_engine_http2.Transmission B → Prop
   | .Data _ _ _ data length => length.val = (bytes data).length
-  | .Headers .. => False
+  | .Headers _ _ n b => n.val ≤ fs.length ∧ b.val = fieldOctets (fs.take n.val) + 32 * n.val
   | _ => True
+
+/-- Every queued transmission agrees, each against the field lengths from
+its own first field on. -/
+def WireAgrees (bytes : B → List UInt8) :
+    List (fictionet_engine_http2.Transmission B) → List fictionet_engine_http2.FieldLengths → Prop
+  | [], _ => True
+  | w :: ws, fs => lengthsAgree bytes fs w ∧ WireAgrees bytes ws (fs.drop (carriedW w).2)
 
 /-! ## Notices
 
@@ -166,16 +214,6 @@ def rejection : fictionet_engine_http2.Rejection → FieldRejection
   | .IgnoredAfterGoaway => .ignoredAfterGoaway
   | .CompressionError => .compressionError
   | .ResourceLimit => .resourceLimit
-
-/-- The fields whose lengths are `fs`, from the octets `os`. -/
-def fieldsOf : List fictionet_engine_http2.FieldLengths → List U8 → List Hpack.Field
-  | [], _ => []
-  | f :: fs, os =>
-    ⟨(os.take f.name.val).map octet, ((os.drop f.name.val).take f.value.val).map octet⟩ ::
-      fieldsOf fs (os.drop (f.name.val + f.value.val))
-
-def fieldOctets (fs : List fictionet_engine_http2.FieldLengths) : Nat :=
-  (fs.map (fun f => f.name.val + f.value.val)).sum
 
 /-- RFC 9113 section 6.5.1: one setting from its six octets. -/
 def settingOf (os : List U8) : Http2Spec.Setting :=
@@ -504,12 +542,15 @@ structure Represents (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
     (pingKey x (pingSlot x i), pingClosedOf x (pingSlot x i)))
   authorities : a.authorities = x.authorities.val.map (fun p => (bytes p.1, bytes p.2))
   /- The queues. -/
-  wire : ∃ ws, RingHolds x.wire ws ∧ a.wire = ws.map (transmission bytes x.role) ∧
-    ∀ w ∈ ws, lengthsAgree bytes w
-  /- No queued HEADERS is represented yet (`lengthsAgree`), so the wire's
-     field storage holds nothing. Step 3.3 replaces this with the field
-     lists of the queued HEADERS, as `events` relates the notice rings. -/
-  wireFields : x.wire_fields.fields.len.val = 0 ∧ x.wire_fields.octets.len.val = 0
+  /- The wire: the queued transmissions, a HEADERS's field list in the
+     wire's field storage, which holds exactly what they carry. -/
+  wire : ∃ ws os fs, RingHolds x.wire ws ∧ OctetsHold x.wire_fields.octets os ∧
+    RingHolds x.wire_fields.fields fs ∧ a.wire = transmissionsOf bytes x.role ws os fs ∧
+    wireCarried ws = (os.length, fs.length) ∧ WireAgrees bytes ws fs
+  /- The wire's field storage holds the octet budget: a field list's
+     octets are at most its `fieldBytes`, and each field costs 32 of it. -/
+  wireFieldsRoom : x.wire_fields.octets.bytes.val.length = x.limits.output_bytes.val ∧
+    x.wire_fields.fields.slots.val.length = x.limits.output_bytes.val / 32
   events : ∃ es os fs is, RingHolds x.events es ∧ OctetsHold x.notices.octets os ∧
     RingHolds x.notices.fields fs ∧ RingHolds x.notices.ids is ∧
     a.events = noticesOf es os fs is ∧ carriedAll es fs = (os.length, fs.length, is.length)

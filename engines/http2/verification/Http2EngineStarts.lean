@@ -626,9 +626,9 @@ theorem starts (hpack : Hpack.Limits) (bytes : B → List UInt8)
     obtain ⟨A, hA, hAh, -⟩ := with_chunks_spec ch (by rw [hchv, hrbc]; simp [chunk]; omega)
     obtain ⟨ev, hev, hevh, hevl⟩ := with_capacity_spec (T := fictionet_engine_http2.Event) q
     obtain ⟨br, hbr, hbrh, hbrl⟩ := byte_ring_spec (UScalar.cast .Usize c.queued_output_byte_limit)
-    obtain ⟨d32, hd32, -⟩ := UScalar.div_spec (UScalar.cast .Usize c.queued_output_byte_limit)
+    obtain ⟨d32, hd32, hd32v⟩ := UScalar.div_spec (UScalar.cast .Usize c.queued_output_byte_limit)
       (y := 32#usize) (by simp)
-    obtain ⟨fl, hfl, hflh, -⟩ := with_capacity_spec (T := fictionet_engine_http2.FieldLengths) d32
+    obtain ⟨fl, hfl, hflh, hfll⟩ := with_capacity_spec (T := fictionet_engine_http2.FieldLengths) d32
     obtain ⟨ids, hids, hidsh, -⟩ := with_capacity_spec (T := U32) c.stored_stream_limit
     obtain ⟨bl, hbl, hblh, hbll⟩ := with_capacity_spec (T := U64) q
     obtain ⟨fb, hfbv, -, -⟩ := ok_of_spec (alloc.vec.from_elem_spec core.clone.CloneU8 0#u8
@@ -704,8 +704,8 @@ theorem starts (hpack : Hpack.Limits) (bytes : B → List UInt8)
       pings := by simp [Initial]
       pingClosed := by simp [Initial]
       authorities := rfl
-      wire := ⟨_, hw1h, rfl, by simp [lengthsAgree]⟩
-      wireFields := ⟨by simpa using hflh.len, by simpa using hbrh.len⟩
+      wire := ⟨_, [], [], hw1h, hbrh, hflh, rfl, rfl, ⟨trivial, trivial⟩⟩
+      wireFieldsRoom := ⟨by rw [hbrl, hobc], by rw [hfll, hd32v, hobc]; rfl⟩
       events := ⟨[], [], [], [], hevh, hbrh, hflh, hidsh, rfl, rfl⟩
       processFields := ⟨[], hblh, rfl⟩
       fragments := ⟨by simp [fragmentsOf], by simp⟩

@@ -74,9 +74,11 @@ theorem Represents.unique {bytes : B → List UInt8} {x : Conn B} {a a' : Interf
     obtain rfl := ring_unique hts hts'
     exact e1.trans e1'.symm
   have fWire : a.wire = a'.wire := by
-    obtain ⟨ws, hws, e1, -⟩ := h.wire
-    obtain ⟨ws', hws', e1', -⟩ := h'.wire
+    obtain ⟨ws, os, fs, hws, hos, hfs, e1, -⟩ := h.wire
+    obtain ⟨ws', os', fs', hws', hos', hfs', e1', -⟩ := h'.wire
     obtain rfl := ring_unique hws hws'
+    obtain rfl := octets_unique hos hos'
+    obtain rfl := ring_unique hfs hfs'
     exact e1.trans e1'.symm
   have fEvents : a.events = a'.events := by
     obtain ⟨es, os, fs, is, hes, hos, hfs, his, e1, -⟩ := h.events
