@@ -258,7 +258,7 @@ theorem receiveAck_stable {t u : Tcb} (h : IssStable t u) (c : Choice) (p : Segm
     IssStable t (receiveAck u c p ack).1 := by
   have state : (ackWindow u p ack (reactEcn u (ackAdvance u c p ack) p)).state = u.state := by
     unfold ackWindow reactEcn
-    repeat' (first | exact ackAdvance_state u c p ack | split)
+    repeat' (first | exact opened_ackAdvance_state u c p ack | split)
   have hu : IssStable t (ackFin u ack (ackWindow u p ack (reactEcn u (ackAdvance u c p ack) p))) :=
     ackFin_stable (ackWindow_stable (reactEcn_stable (h.trans (ackAdvance_stable u c p ack)) u p)
       u p ack) u ack state

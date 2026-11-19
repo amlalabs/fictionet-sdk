@@ -73,6 +73,60 @@ theorem syn_awaited_of (W : World B S) :
   cases h : s.tcb.state <;> rw [h] at hst <;> simp only [state] at hst <;>
     simp [← hst, TcpSpec.synAwaited, eq]
 
+/-! ## `finish_handshake` -/
+
+/-- RFC 6298 rule 5.7 and RFC 5681 section 3.1 (`TcpSpec.finishHandshake`):
+after a lost SYN, data transmission begins with an RTO of at least three
+seconds and a congestion window of one segment, and the lost-SYN flag is
+cleared; otherwise nothing changes. The engine rebuilds the estimator's
+slot with `Tcp::new` only to move the old estimator out, then runs
+`begin_data` on it (`handshake_rel`). -/
+theorem finish_handshake_of (W : World B S) :
+    FinishHandshakeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx mid _
+  have r := mid.body.tcb
+  have hc : choice s.choice = a.choice := mid.frame.choice
+  unfold rules.Tcp.finish_handshake TcpSpec.finishHandshake
+  rw [r.synRetransmitted]
+  cases hs : t.synRetransmitted with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    exact ⟨s, rfl, mid⟩
+  | true =>
+    simp only [↓reduceIte]
+    have rel := r.rtt
+    rw [hs] at rel
+    have hh := handshake_rel (st' := t.state) rel
+    simp only [↓reduceIte] at hh
+    obtain ⟨r', hr, rel'⟩ := hh
+    obtain ⟨tn, htn, -⟩ := TableProofs.ok_of_spec (RttProofs.tcp_new_spec s.tcb.rtt_config rel.valid)
+    obtain ⟨i, hi, hiv, -⟩ := TableProofs.ok_of_spec
+      (pick_spec s.choice.one_segment 1#u64 s.tcb.congestion.mss)
+    let t' : TcpSpec.Tcb :=
+      { t with
+        rtt := { t.rtt with rto := max 3000 t.rtt.rto },
+        congestion := { t.congestion with
+          cwnd := TcpSpec.pick a.choice.oneSegment 1 t.congestion.mss },
+        synRetransmitted := false }
+    let tc : control.Tcb :=
+      { s.tcb with
+        congestion := { s.tcb.congestion with cwnd := i }
+        syn_retransmitted := false
+        rtt := r' }
+    have r'' : TcbRel tc t' :=
+      { r with
+        congestion := by
+          have hcg := r.congestion
+          show cong { s.tcb.congestion with cwnd := i } =
+            { t.congestion with cwnd := TcpSpec.pick a.choice.oneSegment 1 t.congestion.mss }
+          rw [← hcg, ← hc]
+          simp [cong, choice, hiv]
+        synRetransmitted := rfl
+        rtt := rel' }
+    have k : Keeps t t' := by constructor <;> rfl
+    refine ⟨_, ?_, mid_tcb mid r'' k (SendShape.keep k rfl)⟩
+    simp [htn, hr, hi, core.mem.replace, tc]
+
 /-! ## `return_to_listen` -/
 
 /-- RFC 9293 section 3.10.7.4 (`TcpSpec.returnToListen`): a passive
@@ -941,6 +995,7 @@ theorem receive_synchronized_of (W : World B S)
 
 
 #print axioms syn_awaited_of
+#print axioms finish_handshake_of
 #print axioms return_to_listen_mid
 #print axioms flush_fail_tell_mid
 #print axioms flush_tell_mid

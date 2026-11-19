@@ -121,9 +121,16 @@ impl<B: AsRef<[u8]>> Payload<B> {
         self.first.len() + self.second.len()
     }
 
+    /// How many octets, in a width the sum of the two parts always fits.
+    /// The engine reads this one: each part fits a `usize`, their sum need
+    /// not.
+    pub fn wide_len(&self) -> u128 {
+        self.first.len() as u128 + self.second.len() as u128
+    }
+
     /// Whether there are none.
     pub fn is_empty(&self) -> bool {
-        self.len() == 0
+        self.first.is_empty() & self.second.is_empty()
     }
 
     /// Makes each part's `len` the count of its octets, keeping the

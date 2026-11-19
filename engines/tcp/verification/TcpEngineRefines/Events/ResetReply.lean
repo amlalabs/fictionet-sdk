@@ -123,7 +123,7 @@ theorem reset_reply_built (W : World B S) (p g : types.Segment B)
       have hs := Option.some.inj (Result.ok_injective h)
       cases hs
       simp [Built, Raw, PayloadExact, resetOptions, absentOptions, emptyPayload,
-        emptyShort, OctetsProofs.length, payload, octets]
+        emptyShort, OctetsProofs.length, octets]
     · simp only [lift, bind_ok] at h
       obtain ⟨n, _, h⟩ := ReceiveBufferProofs.bind_ok_inv h
       obtain ⟨i, _, h⟩ := ReceiveBufferProofs.bind_ok_inv h
@@ -132,7 +132,7 @@ theorem reset_reply_built (W : World B S) (p g : types.Segment B)
       have hs := Option.some.inj (Result.ok_injective h)
       cases hs
       simp [Built, Raw, PayloadExact, resetOptions, absentOptions, emptyPayload,
-        emptyShort, OctetsProofs.length, payload, octets]
+        emptyShort, OctetsProofs.length, octets]
 
 /-- RFC 9293 section 3.10.7.1: the reset reply, for a segment of any length. -/
 theorem reset_reply_spec (W : World B S) (p : types.Segment B)
