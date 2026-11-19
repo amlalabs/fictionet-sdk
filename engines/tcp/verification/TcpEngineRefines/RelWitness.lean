@@ -433,7 +433,8 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           deferred := rfl
           retained := rfl
           options := rfl
-          sentCapacity := rfl }
+          sentCapacity := rfl
+          clock := by simp [shell, tcbOf, tcb, TcpSpec.horizon] }
       outlets := ⟨⟨[], hip, rfl⟩, ⟨[], huser, rfl⟩⟩
       frame := ⟨rfl, rfl, rfl, rfl, rfl, trivial⟩
       idle := ⟨rfl, rfl⟩
