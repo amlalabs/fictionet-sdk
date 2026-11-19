@@ -22,6 +22,12 @@ namespace SimdSpec
   rw [dispatch.mask]
   exact mask_spec value (by decide)
 
+/-- The translated sixteen-byte entry point computes the OR of its byte lanes. -/
+@[step] theorem or_16_spec (left right : plain.Bytes 16#usize) :
+    dispatch.or_16 left right ⦃ r => lanes r = Lanes.or (lanes left) (lanes right) ⦄ := by
+  rw [dispatch.or_16]
+  exact or_spec left right
+
 /-- The translated sixteen-byte entry point shifts each 32-bit word left. -/
 @[step] theorem shl32_16_spec (K : U32) (value : plain.Bytes 16#usize) :
     dispatch.shl32_16 K value ⦃ r => lanes r = Lanes.shl32 (lanes value) K.val ⦄ := by

@@ -96,9 +96,9 @@ fn decode_block(block: Bytes<16>) -> Option<Bytes<12>> {
     // Pack the sextet pairs into the two halfwords, then close the gap.
     let lead = simd::and(simd::shl32_16::<6>(sextets), repeated_word(0x0fc0_0fc0));
     let trail = simd::and(simd::shr32_16::<8>(sextets), repeated_word(0x00ff_003f));
-    let pairs = simd::or(lead, trail);
+    let pairs = simd::or_16(lead, trail);
     let upper = simd::and(simd::shl32_16::<12>(pairs), repeated_word(0x00ff_f000));
-    let groups = simd::or(upper, simd::shr32_16::<16>(pairs));
+    let groups = simd::or_16(upper, simd::shr32_16::<16>(pairs));
     let bytes = simd::shuffle(groups, DECODE_GATHER).0;
     Some(Bytes([
         bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7], bytes[8],

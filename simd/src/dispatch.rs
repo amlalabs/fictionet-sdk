@@ -131,6 +131,24 @@ pub fn mask(value: Bytes<16>) -> u64 {
     selected::mask(value)
 }
 
+/// Computes the bitwise OR of corresponding lanes in a sixteen-byte block.
+#[must_use]
+#[inline]
+#[allow(
+    clippy::missing_const_for_fn,
+    reason = "the instruction-backed body is not const"
+)]
+pub fn or_16(left: Bytes<16>, right: Bytes<16>) -> Bytes<16> {
+    #[cfg(all(not(fictionet_model), target_arch = "x86_64"))]
+    {
+        x86::or(left, right)
+    }
+    #[cfg(not(all(not(fictionet_model), target_arch = "x86_64")))]
+    {
+        crate::plain::or(left, right)
+    }
+}
+
 /// Shift each little-endian 32-bit word left by `K` in a sixteen-byte block.
 ///
 /// A shift of 32 bits or more clears every word.

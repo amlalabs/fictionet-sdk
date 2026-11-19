@@ -8,6 +8,8 @@ public import FictionetSimd.Groups.plain_shuffle_loop
 public import FictionetSimd.Groups.dispatch_shuffle
 public import FictionetSimd.Groups.plain_mask_loop
 public import FictionetSimd.Groups.dispatch_mask
+public import FictionetSimd.Groups.plain_or_loop
+public import FictionetSimd.Groups.dispatch_or_16
 public import FictionetSimd.Groups.plain_shl32_loop
 public import FictionetSimd.Groups.dispatch_shl32_16
 public import FictionetSimd.Groups.plain_shr32_loop
@@ -20,7 +22,6 @@ public import FictionetSimd.Groups.plain_add_loop
 public import FictionetSimd.Groups.plain_sub_loop
 public import FictionetSimd.Groups.plain_subs_loop
 public import FictionetSimd.Groups.plain_and_loop
-public import FictionetSimd.Groups.plain_or_loop
 public import FictionetSimd.Groups.plain_eq_loop
 public import FictionetSimd.Groups.plain_lt_loop
 public import FictionetSimd.Groups.plain_load

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetSimd.Groups.dispatch_FAST
 public import FictionetSimd.Groups.dispatch_mask
+public import FictionetSimd.Groups.dispatch_or_16
 public import FictionetSimd.Groups.dispatch_shl32_16
 public import FictionetSimd.Groups.dispatch_shr32_16
 public import FictionetSimd.Groups.dispatch_shuffle
@@ -161,12 +162,12 @@ def base64.decode_block
     let b12 ← fictionet_simd.dispatch.shr32_16 8#u32 sextets
     let b13 ← base64.repeated_word 16711743#u32
     let trail ← fictionet_simd.plain.and b12 b13
-    let pairs ← fictionet_simd.plain.or lead trail
+    let pairs ← fictionet_simd.dispatch.or_16 lead trail
     let b14 ← fictionet_simd.dispatch.shl32_16 12#u32 pairs
     let b15 ← base64.repeated_word 16773120#u32
     let upper ← fictionet_simd.plain.and b14 b15
     let b16 ← fictionet_simd.dispatch.shr32_16 16#u32 pairs
-    let groups ← fictionet_simd.plain.or upper b16
+    let groups ← fictionet_simd.dispatch.or_16 upper b16
     let b17 ← fictionet_simd.dispatch.shuffle groups base64.DECODE_GATHER
     let i1 ← Array.index_usize b17 0#usize
     let i2 ← Array.index_usize b17 1#usize
