@@ -66,11 +66,11 @@ private theorem recordOne (s : PacketSpace) (ring : Ring s) (room : s.len.val < 
     simpa only [new, ite_false, (pending n track).1, (pending n track).2] using And.intro ack outstanding
 
 private theorem packet_space_start : PacketSpace.new ⦃ s => Ring s ∧ s.len.val = 0 ∧
-    s.next = 0#u64 ∧ s.in_flight.val = 0 ∧ AllPending s ⦄ := by
+    s.next = 0#u64 ∧ s.in_flight.val = 0 ∧ s.fin_packets.val = 0 ∧ AllPending s ⦄ := by
   have reachable := new_space_spec
   unfold PacketSpace.new at reachable ⊢
   simp only [WP.spec_ok] at reachable ⊢
-  refine ⟨reachable.1, by simp, by simp, by simp, ?_⟩
+  refine ⟨reachable.1, by simp, by simp, by simp, by simp, ?_⟩
   intro n hn
   unfold tracked at hn
   simp at hn
@@ -104,7 +104,7 @@ public theorem ack_range_validation_run (streams : Streams) :
   · obtain ⟨r, ran, exactResult, _⟩ := TableProofs.ok_of_spec
       (validate_ack_ranges_spec twoFields 0#usize 2#u64 1#u64 (by decide))
     rw [ran, (exactResult 2#usize).mpr two_fields_valid]
-  · obtain ⟨fresh, started, ring, empty, next, flight, freshPending⟩ :=
+  · obtain ⟨fresh, started, ring, empty, next, flight, _, freshPending⟩ :=
       TableProofs.ok_of_spec packet_space_start
     obtain ⟨first, sentZero, ringOne, lenOne, nextOne, flightOne, firstPending⟩ :=
       recordOne fresh ring (by omega) (by rw [next]; decide) (by rw [flight]; scalar_tac) freshPending
@@ -165,6 +165,99 @@ public theorem ack_range_validation_run (streams : Streams) :
       simp only [Bool.false_eq_true, false_or, true_and]
       omega
 
+public def finPacket : SentStream := ⟨0#u64, 0#u64, 0#u64, true⟩
+
+/-- Starting from the translated empty packet space, send tracking records a
+FIN-only stream range. The ACK marks that packet and the translated FIN pass
+settles the stream's FIN. The stream table is supplied by the caller. -/
+public theorem ack_fin_run (streams : Streams) : ∃ fresh sent marked checked after observed,
+    PacketSpace.new = ok fresh ∧
+    fresh.record_packet 1#u64 32#u64 finPacket = ok (0#u64, sent) ∧
+    sent.mark_range 0#u64 0#u64 summary = ok (marked, checked) ∧
+    marked.acknowledge_fins streams checked = ok (after, observed) ∧
+    after.send_fin_acknowledged.val.getD 0 false = true ∧
+    after.send_fin_pending.val.getD 0 false = false ∧ observed.visited.val = 2 := by
+  obtain ⟨fresh, started, ring, empty, next, flight, noFin, _⟩ :=
+    TableProofs.ok_of_spec packet_space_start
+  obtain ⟨⟨number, sent⟩, sentRun, numberEq, sentRing, len, issued, _, head, _, _, streamRow, _, _,
+    fin, ack, finCount, _⟩ := TableProofs.ok_of_spec
+    (record_packet_spec fresh 1#u64 32#u64 finPacket ring (by omega) (by rw [next]; decide)
+      (by rw [flight]; scalar_tac) (by intro _; rw [noFin]; scalar_tac))
+  change sent.len.val = fresh.len.val + 1 at len
+  change Ring sent at sentRing
+  change number = fresh.next at numberEq
+  change sent.next.val = fresh.next.val + 1 at issued
+  change sent.head = fresh.head at head
+  have issuedOne : sent.next.val = 1 := by rw [issued, next]; rfl
+  have sentLen : sent.len.val = 1 := by omega
+  have sentBase : sent.base.val = 0 := by have := sentRing.2.2.1; omega
+  have slot : (fresh.head.val + fresh.len.val) % 128 = (sent.head.val + 0) % 128 := by
+    rw [head, empty]
+  have trackedZero : tracked sent 0 := by simp [tracked, sentBase, sentLen]
+  have zeroSlot : ackSlot sent 0 = (sent.head.val + 0) % 128 := by simp [ackSlot]
+  have initialAck : sent.sent_acknowledged.val.getD (ackSlot sent 0) false = false := by
+    simp only [zeroSlot, ← slot, List.getD, ack, Option.getD_some]
+  have consistent : AckConsistent sent := by
+    intro n track seen
+    unfold tracked at track
+    have zero : n = 0 := by omega
+    subst n
+    rw [initialAck] at seen
+    contradiction
+  obtain ⟨⟨marked, checked⟩, markRun, shape, walk, applyMark⟩ := TableProofs.ok_of_spec
+    (mark_range_refines sent sentRing 0#u64 0#u64 summary
+      (by change 128 ≤ U64.max; scalar_tac) (by change 128 ≤ U64.max; scalar_tac))
+  have marks := applyMark consistent
+  change Marks marked sent (fun n => (0 : Nat) ≤ n ∧ n ≤ 0) at marks
+  change SameShape marked sent at shape
+  have markAck : marked.sent_acknowledged.val.getD ((marked.head.val + 0) % 128) false = true := by
+    rw [shape.2.1, ← zeroSlot, marks.acked 0 trackedZero]
+    exact Or.inr ⟨le_rfl, le_rfl⟩
+  have markLen : marked.len.val = 1 := by rw [shape.1, sentLen]
+  have fins := congrArg PacketSpace.sent_fin marks.frame
+  change marked.sent_fin = sent.sent_fin at fins
+  have streamsOf := congrArg PacketSpace.sent_stream marks.frame
+  change marked.sent_stream = sent.sent_stream at streamsOf
+  have finBit : marked.sent_fin.val.getD ((marked.head.val + 0) % 128) false = true := by
+    rw [shape.2.1, ← slot, fins]
+    simp only [List.getD, fin, Option.getD_some]
+    rfl
+  have owner : (marked.sent_stream.val.getD ((marked.head.val + 0) % 128) 0#u64).val = 0 := by
+    rw [shape.2.1, ← slot, streamsOf]
+    simp only [List.getD, streamRow, Option.getD_some]
+    rfl
+  have inspect : checked.visited.val = 1 := by
+    have count := walk.1
+    change checked.visited.val = 0 + (below sent 1 - below sent 0) at count
+    simpa [below, sentBase, sentLen] using count
+  have full : marked.fin_packets.val = 1 := by
+    have count := congrArg PacketSpace.fin_packets marks.frame
+    change marked.fin_packets = sent.fin_packets at count
+    rw [count]
+    simpa [finPacket, noFin] using finCount
+  have notEmpty : marked.fin_packets ≠ 0#usize := by
+    intro zero
+    rw [zero] at full
+    contradiction
+  obtain ⟨⟨after, observed⟩, ran, settled, _, visits⟩ := TableProofs.ok_of_spec
+    (acknowledge_fins_spec marked streams checked (shape.ring sentRing) (by
+      intro i lt
+      have zero : i = 0 := by omega
+      subst i
+      exact fun _ => by rw [owner]; decide) (by
+      intro zero
+      exact (notEmpty zero).elim) (by rw [inspect, markLen]; scalar_tac))
+  have hit : ∃ i, i < marked.len.val ∧ FinAt marked i 0 :=
+    ⟨0, by omega, finBit, markAck, owner.symm⟩
+  change FinsSettled after streams (fun stream => ∃ i, i < marked.len.val ∧ FinAt marked i stream) at settled
+  refine ⟨fresh, sent, marked, checked, after, observed, started, ?_, markRun, ran, ?_, ?_, ?_⟩
+  · rw [sentRun, numberEq, next]
+  · exact (settled.acknowledged 0 (by decide)).mpr (Or.inr hit)
+  · apply Bool.eq_false_iff.mpr
+    intro pending
+    exact ((settled.pending 0 (by decide)).mp pending).2 hit
+  · simpa [notEmpty, markLen, inspect] using visits
+
 public def countsThenPing : Slice U8 := Slice.from [1#u8, 2#u8, 3#u8, 1#u8] (by scalar_tac)
 
 public def missingCe : Slice U8 :=
@@ -204,7 +297,7 @@ public theorem ack_ecn_validation_run (streams : Streams) (peer : PeerIds) :
         readOctet countsThenPing 1#usize 2#usize 2#u8 2#u64 (by decide) rfl (by decide) rfl rfl,
         readOctet countsThenPing 2#usize 3#usize 3#u8 3#u64 (by decide) rfl (by decide) rfl rfl⟩
     rw [ran, (tail _).mpr valid]
-  · obtain ⟨fresh, started, ring, empty, next, flight, pending⟩ :=
+  · obtain ⟨fresh, started, ring, empty, next, flight, _, pending⟩ :=
       TableProofs.ok_of_spec packet_space_start
     obtain ⟨sent, sentZero, _, _, _, charged, _⟩ :=
       recordOne fresh ring (by omega) (by rw [next]; decide) (by rw [flight]; scalar_tac) pending
@@ -226,4 +319,5 @@ public theorem ack_ecn_validation_run (streams : Streams) (peer : PeerIds) :
 end QuicAckSyntax.Witness
 
 #print axioms QuicAckSyntax.Witness.ack_range_validation_run
+#print axioms QuicAckSyntax.Witness.ack_fin_run
 #print axioms QuicAckSyntax.Witness.ack_ecn_validation_run

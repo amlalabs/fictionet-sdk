@@ -228,6 +228,7 @@ theorem record_packet_spec (s : PacketSpace) (time packetBytes : U64) (stream : 
       r.2.sent_offset.val[i]? = some stream.offset ∧
       r.2.sent_stream_bytes.val[i]? = some stream.length_bytes ∧
       r.2.sent_fin.val[i]? = some stream.fin ∧ r.2.sent_acknowledged.val[i]? = some false ∧
+      r.2.fin_packets.val = s.fin_packets.val + (if stream.fin then 1 else 0) ∧
       (∃ row : Usize, row.val = i ∧
         r.2.sent_acknowledged = s.sent_acknowledged.set row false ∧
         r.2.sent_outstanding = s.sent_outstanding.set row true) ⦄ := by
@@ -288,7 +289,7 @@ theorem record_sent_exact (s : PacketSpace) (hr : Ring s) (time bytes stream off
     · simp only [↓reduceIte]
       have fitsFlight := charge.mp rfl
       obtain ⟨⟨sent, next⟩, run, number, shape, len, issued, base, head, flight,
-        _, _, _, _, _, _, statuses⟩ :=
+        _, _, _, _, _, _, _, statuses⟩ :=
         TableProofs.ok_of_spec (record_packet_spec s time bytes ⟨stream, offset, 0#u64, false⟩
           hr room fresh fitsFlight (fun h => Bool.noConfusion h))
       simp only [run, bind_ok]
@@ -616,9 +617,10 @@ private theorem ackSlot_inj (s : PacketSpace) (hr : Ring s) {a b : Nat}
   unfold ackSlot at eq
   omega
 
-private theorem ack_getD_set (a : Array Bool 128#usize) (i : Nat) (row : Usize)
-    (within : i < 128) (value : Bool) :
-    (a.set row value).val.getD i false = if i = row.val then value else a.val.getD i false := by
+theorem array_getD_set {T : Type} {capacity : Usize} (a : Array T capacity) (i : Nat)
+    (row : Usize) (within : i < capacity.val) (value fallback : T) :
+    (a.set row value).val.getD i fallback =
+      if i = row.val then value else a.val.getD i fallback := by
   rw [Array.set_val_eq]
   by_cases eq : i = row.val
   · subst eq
@@ -664,18 +666,18 @@ private theorem row_marks (s : PacketSpace) (hr : Ring s) (number : Nat) (hit : 
       change space.sent_outstanding = s.sent_outstanding.set row false at out
       refine ⟨by rw [ack, out]; exact state, ?_, ?_, by omega⟩
       · intro n hn
-        rw [ack, ack_getD_set _ _ _ (within n)]
+        rw [ack, array_getD_set _ _ _ (within n)]
         simp only [same n hn]
         by_cases eq : n = number <;> simp [eq]
       · intro n hn
-        rw [out, ack_getD_set _ _ _ (within n)]
+        rw [out, array_getD_set _ _ _ (within n)]
         simp only [same n hn]
         by_cases eq : n = number <;> simp [eq]
     · rename_i settled
       obtain ⟨state, _⟩ := effect
       refine ⟨by rw [state], ?_, ?_, by rw [state]⟩
       · intro n hn
-        rw [state, ack_getD_set _ _ _ (within n)]
+        rw [state, array_getD_set _ _ _ (within n)]
         simp only [same n hn]
         by_cases eq : n = number <;> simp [eq]
       · intro n _
@@ -729,7 +731,7 @@ theorem record_sent_statuses (s : PacketSpace) (hr : Ring s) (time bytes stream 
     have oldIndex : ackSlot after n = ackSlot s n := by
       simp only [ackSlot, head, base]
     have within : ackSlot after n < 128 := Nat.mod_lt _ (by decide)
-    rw [ack, flight, ack_getD_set _ _ _ within, ack_getD_set _ _ _ within]
+    rw [ack, flight, array_getD_set _ _ _ within, array_getD_set _ _ _ within]
     simp only [same]
     rw [oldIndex]
     exact ⟨rfl, rfl⟩
