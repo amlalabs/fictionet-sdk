@@ -4,6 +4,100 @@ Branch `rebuild/simd-layer` starts from SDK main at `eaa84bddbf`.
 The crate uses fixed byte arrays and supports sixteen lanes in hardware.
 The plain implementations cover all widths admitted by each operation.
 
+## On main (candidate 8s)
+
+`4903d3283d` merges main at `f1fecf0200`. The xtask conflict keeps main's
+`charon_command` and sets the model Rust flags inside it. The generated
+codec groups and `Cargo.lock` came from main and were regenerated.
+`cargo xtask aeneas` regenerated codec, JOSE and the link, UDP, IP and
+MPTCP groups that import codec checksum groups. `cargo xtask aeneas --check`
+passes. No proof imports a removed codec group.
+
+Candidate 8s left this branch out because the SIMD prefixes and the
+optimized parser broke JOSE proofs on main. Two commits port them, and no
+existing theorem, definition or inductive changes its statement. A script
+compared every declaration in the touched files against main.
+
+| Commit | JOSE proof | What changed |
+| --- | --- | --- |
+| `7a439ac4be` | `JoseSharedBase64Encode` | `shared_encode` goes through the new `JsonProtoSpec.Base64.encode_start_continues`, then the existing `shared_encode_loop` from group 0. |
+| `7a439ac4be` | `JoseSharedBase64Decode` | `shared_decode` and `shared_decode_work` go through the new `decode_start_continues`, then the existing group-loop proofs from group 0. |
+| `7a439ac4be` | `JoseJsonWorkLexemes` | `string_rounds` rewrites with `scan_string_loop_eq_reference` and inducts on the scalar reference loop. |
+| `7a439ac4be` | `JoseJsonLexemes` | `value_initial` follows from `value_progress` and `value_end_read`. The private `value_case` helper for the old `parse.value` shape is gone. |
+| `7a439ac4be` | `JoseJsonWorkValue` | `value_rounds` lifts the new public `value_parts_rounds` through `parse.value`, using `partsNode` for the node built from the parts. |
+| `81b5d6cb5c` | `JoseJsonWorkStep` | The private `child_rounds` follows `value_parts`, `push_parts` and the parent snapshot, via the JSON lane's `push_parts_matches` and `predecessor_snapshot`. `ChildRounds` and `step_rounds` are unchanged. |
+| `81b5d6cb5c` | `JoseJwkRoundtrip` | The private JWK examples unfold `value_parts` and `enter_parts`. `step_child` derives the parts, slot write and predecessor from its unchanged hypotheses. |
+
+`decode_start_continues` and `encode_start_continues` state that resuming
+the scalar group loop where the vector start stopped returns exactly what
+the scalar loop returns from group 0. For decode that includes the status,
+the first refusal and the bytes written before it. Both follow from the
+existing `DecodePrefix` and `EncodePrefix` models, the scalar loop
+refinements and `decodeFullGroups_append` or `encodeFullGroups_append`.
+
+Work bounds. `DecodeWork` counts complete-group checks and one tail.
+Each completed vector block of sixteen symbols counts as the four group
+checks whose writes it reproduces. The trace in `shared_decode_work` is the
+scalar run that the vector prefix and the remaining loop return together.
+`string_rounds` counts entries of the scalar reference loop. Each plain byte
+the vector prefix skips counts as the reference entry that would have read
+it. Both bounds stay per quartet or per byte, at `len / 4 + 2` and
+`len - position + 1`. The vector probes themselves are bounded separately
+by `JsonProtoSpec.StringSimd.first_special_probe_bound`, at one full block
+per sixteen available bytes. No statement needed a decision.
+
+Every package passed `lake build --wfail`: SIMD 3,647 and spec 3,667,
+codec 4,232 and meaning 4,356, JSON 3,822 and spec 4,140, JOSE spec 3,607
+and JOSE 4,514, HTTP signatures 4,035 and spec 35, and AAuth 32 jobs.
+The two new JSON theorems and the 15 audited JOSE theorems depend only on
+`propext`, `Classical.choice` and `Quot.sound`. Formatting, the SIMD, JSON
+and JOSE tests in debug and x86-64-v3 release builds, and Clippy with
+`-D warnings` in both builds passed. Logs and the audit are in
+`../simd-layer-scratch/port-jose/`.
+
+The Mac gate for `81b5d6cb5c` against `f1fecf0200` passed in 2,132 s on
+slot 2 with record `1795070740047474000.json`. It rebuilt codec and its
+meaning, JSON and its spec, JOSE and its spec, HTTP signatures and its
+spec, AAuth, and the link, UDP, IP and MPTCP packages over the regenerated
+checksum groups. The SIMD packages were unchanged since the Mac last built
+them. See `../force-all/mac-gate-logs/81b5d6cb5c3a96169364e8d95136b2f31d8d089d.log`.
+This answers open item 1: the integrated candidate's downstream
+translations are regenerated and gated.
+
+### Benchmarks on main
+
+Ryzen 9 9900X, x86-64-v3, CPU 23, five passes of the in-tree `codec`
+benchmark. Other lanes' Lean builds held the load average near 24 on 24
+cores. Some passes ran 1.5 to 2 times slower than others, so the fastest
+sample is the steadier figure. Medians of the five Divan medians are in
+parentheses, in ns.
+
+| Input | SDK encode | `base64` encode | SDK decode | `base64` decode |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 B | 13.01 (19.69) | 15.60 (22.58) | 10.68 (18.02) | 18.03 (26.63) |
+| 70 B | 16.78 (26.57) | 24.61 (25.16) | 13.96 (23.19) | 28.19 (43.02) |
+| 82 B | 18.01 (18.44) | 26.10 (26.62) | 16.77 (27.19) | 31.08 (49.80) |
+| 1,024 B | 122.4 (141.4) | 218.8 (222.0) | 140.0 (142.4) | 265.3 (275.2) |
+
+| Input | SDK JSON decode | serde_json | simd-json |
+| ---: | ---: | ---: | ---: |
+| 70 B | 119.9 (124.9) | 173.9 (264.2) | 157.4 (191.1) |
+| 82 B | 139.9 (146.3) | 187.0 (298.3) | 151.8 (157.5) |
+| 1,024 B | 1,431 (1,472) | 2,841 (4,858) | 1,800 (2,157) |
+
+On the fastest samples, the SDK leads the `base64` crate, serde_json and
+simd-json at every measured size. The SDK times match this lane's earlier
+quiet runs: 122 ns encode and 140 ns decode at 1,024 bytes, against 120.6
+and 136.2. The 70-byte encode is the one exception. In passes 1 to 3 the
+SDK median led within the pass (17.10 ns against 24.77). In passes 4 and 5
+it trailed (26.72 against 25.47, and 26.57 against 25.16) while the
+`base64` crate stayed at its fast time. The lane's quiet runs measured
+16.72 ns for this case. The bimodal SDK time at 70 bytes under load is
+not yet explained and needs a run on an idle machine with instruction
+counts. serde_json and simd-json build allocated
+trees, while the SDK fills a fixed caller index. A rerun on an idle machine
+would tighten the medians. Raw runs are in `../simd-layer-scratch/port-jose/bench/`.
+
 ## Plain operations
 
 - `cargo xtask aeneas simd` generated `FictionetSimd` with zero opaque
@@ -701,10 +795,9 @@ base64url decode measurements are above. See
 3. The Rust 1.95.0 bundle for base64url and JSON is ready for the
    coordinator. The Arm checksum and instruction runs above used Rust
    1.99.0. The new Apple measurements are pending.
-4. Candidate 8q (`34e024c98b`) skipped the SIMD merge. Candidate 8r
-   (`5a98eb194c`) has the same gap. A dry merge with `main` at
-   `64c137f81d` reports conflicts in `Cargo.lock` and the retired
-   `protocols/json/HANDOFF.md`.
+4. Candidates 8q, 8r and 8s skipped the SIMD merge. This branch now
+   contains main at `f1fecf0200` with the JOSE proofs ported; see "On main
+   (candidate 8s)" above.
 
 ### Candidate integration
 
