@@ -1,7 +1,8 @@
 //! The decisions of a received message, one function per spec function of
 //! `ServerReceive` in `engines/dhcp/verification/DhcpEngineSpec.lean`:
 //! the client key test, `registered`, `receivePool`, `available`,
-//! `bindingFor` and `policyDuration`.
+//! `bindingFor`, `policyDuration`, `offerAddresses` (its head),
+//! `remaining` and `offerDuration`.
 //! `Server::receive` (the next step) calls them; until it exists they are
 //! used only by the tests and the proofs.
 #![allow(dead_code)]
@@ -261,6 +262,30 @@ pub(super) fn policy_duration(
     }
 }
 
+/// Whether `overrides` assigns any address to `key`.
+pub(super) fn overridden(overrides: &[(ClientKey, u32)], key: &ClientKey) -> bool {
+    let mut found = false;
+    let mut i = 0;
+    while i < overrides.len() {
+        found |= same_key(&overrides[i].0, key);
+        i += 1;
+    }
+    found
+}
+
+/// `remaining`: RFC 2131 section 3.3, the whole seconds left of a live
+/// lease that expires at `expires`, or an infinite lease. The seconds are
+/// taken to fit 32 bits.
+pub(super) fn remaining(now: u64, expires: Option<u64>) -> Duration {
+    match expires {
+        None => Duration::Infinity,
+        Some(t) => {
+            let left = if t > now { t - now } else { 0 };
+            Duration::Seconds((left / 1000) as u32)
+        }
+    }
+}
+
 impl<B, const OUT: usize> Server<B, OUT> {
     /// `available`: RFC 2131 sections 3.1 and 4.3.1, `address` is not
     /// marked in use, leased to another client, held for another client's
@@ -276,5 +301,161 @@ impl<B, const OUT: usize> Server<B, OUT> {
             return false;
         }
         !checked_elsewhere(&self.checks, key, address)
+    }
+
+    /// `offerAddresses`' `usable`: `address` is in `pool` and available
+    /// to `key`.
+    pub(super) fn usable(&self, pool: &Pool, key: &ClientKey, address: u32) -> bool {
+        if !crate::contains(&pool.addresses, address) {
+            return false;
+        }
+        self.available(key, address)
+    }
+
+    /// The first address the configuration assigns to `key` that is
+    /// usable from `pool`.
+    pub(super) fn override_address(&self, pool: &Pool, key: &ClientKey) -> Option<u32> {
+        let mut i = 0;
+        while i < self.config.address_overrides.len() {
+            let (named, address) = self.override_at(i, key);
+            if named && self.usable(pool, key, address) {
+                return Some(address);
+            }
+            i += 1;
+        }
+        None
+    }
+
+    /// Whether override row `i` names `key`, and its address.
+    fn override_at(&self, i: usize, key: &ClientKey) -> (bool, u32) {
+        let row = &self.config.address_overrides[i];
+        (same_key(&row.0, key), row.1)
+    }
+
+    /// The address of `key`'s binding, when it is in pool `index` and
+    /// usable from `pool` (RFC 2131 section 4.3.1, the current or
+    /// previous address).
+    pub(super) fn remembered_address(
+        &self,
+        index: usize,
+        pool: &Pool,
+        key: &ClientKey,
+    ) -> Option<u32> {
+        let row = match binding_for(&self.bindings, key) {
+            Some(j) => j,
+            None => return None,
+        };
+        let (in_pool, address) = self.binding_at(row, index);
+        if !in_pool {
+            return None;
+        }
+        if self.usable(pool, key, address) {
+            Some(address)
+        } else {
+            None
+        }
+    }
+
+    /// Whether binding row `j` is in pool `index`, and its address.
+    fn binding_at(&self, j: usize, index: usize) -> (bool, u32) {
+        let b = &self.bindings[j];
+        (b.pool == index, b.address)
+    }
+
+    /// Whether binding row `j` is live, and its expiry.
+    fn binding_life(&self, j: usize) -> (Activity, Option<u64>) {
+        let b = &self.bindings[j];
+        (b.activity, b.expires)
+    }
+
+    /// `offerDuration`: RFC 2131 section 4.3.1, the lease policy when the
+    /// client asks for a lease time or has no live binding, else what is
+    /// left of its live lease (section 3.3). Zero seconds when there is no
+    /// such pool.
+    pub(super) fn offer_duration(
+        &self,
+        index: usize,
+        key: &ClientKey,
+        lease_time: Option<Duration>,
+    ) -> Duration {
+        if index >= self.config.pools.len() {
+            return Duration::Seconds(0);
+        }
+        let pool = &self.config.pools[index];
+        match lease_time {
+            Some(_) => return policy_duration(&self.config, key, lease_time, pool),
+            None => {}
+        }
+        match binding_for(&self.bindings, key) {
+            Some(j) => {
+                let (activity, expires) = self.binding_life(j);
+                match activity {
+                    Activity::Active => return remaining(self.now, expires),
+                    Activity::Inactive => {}
+                }
+            }
+            None => {}
+        }
+        policy_duration(&self.config, key, lease_time, pool)
+    }
+
+    /// The first address of `pool` usable by `key`.
+    pub(super) fn pool_address(&self, pool: &Pool, key: &ClientKey) -> Option<u32> {
+        let mut i = 0;
+        while i < pool.addresses.len() {
+            let address = pool.addresses[i];
+            if self.usable(pool, key, address) {
+                return Some(address);
+            }
+            i += 1;
+        }
+        None
+    }
+
+    /// The head of `offerAddresses` (RFC 2131 section 4.3.1): an address
+    /// the configuration assigns to the client, else its current or
+    /// previous address, else the address it asks for, else the first
+    /// free address of the pool. `None` when there is no such pool or
+    /// none of these is usable.
+    pub(super) fn offer_address(
+        &self,
+        index: usize,
+        key: &ClientKey,
+        requested: Option<u32>,
+    ) -> Option<u32> {
+        if index >= self.config.pools.len() {
+            return None;
+        }
+        let pool = &self.config.pools[index];
+        if overridden(&self.config.address_overrides, key) {
+            return self.override_address(pool, key);
+        }
+        match self.remembered_address(index, pool, key) {
+            Some(a) => return Some(a),
+            None => {}
+        }
+        match self.requested_address(pool, key, requested) {
+            Some(a) => return Some(a),
+            None => {}
+        }
+        self.pool_address(pool, key)
+    }
+
+    /// The address the client asks for, when it is usable from `pool`.
+    pub(super) fn requested_address(
+        &self,
+        pool: &Pool,
+        key: &ClientKey,
+        requested: Option<u32>,
+    ) -> Option<u32> {
+        let a = match requested {
+            Some(a) => a,
+            None => return None,
+        };
+        if self.usable(pool, key, a) {
+            Some(a)
+        } else {
+            None
+        }
     }
 }
