@@ -36,3 +36,80 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeField
 
 @[default_target] lean_lib Http1BridgeIpDecimal
+
+@[default_target] lean_lib Http1BridgeStartVersion
+
+@[default_target] lean_lib Http1BridgeUriMirror
+
+@[default_target] lean_lib Http1BridgeTargetFacts
+
+@[default_target] lean_lib Http1BridgeIpLiteral
+
+@[default_target] lean_lib Http1BridgeUriHost
+
+@[default_target] lean_lib Http1BridgeUriHost5
+
+@[default_target] lean_lib Http1BridgeUriHost2
+
+@[default_target] lean_lib Http1BridgeUriHost3
+
+@[default_target] lean_lib Http1BridgeUriHost4
+
+@[default_target] lean_lib Http1BridgeUriStop
+
+@[default_target] lean_lib Http1BridgeUriStop4
+
+@[default_target] lean_lib Http1BridgeUriStop2
+
+@[default_target] lean_lib Http1BridgeUriStop3
+
+@[default_target] lean_lib Http1BridgeUriStop5
+
+@[default_target] lean_lib Http1BridgeUriStop6
+
+@[default_target] lean_lib Http1BridgeStartLine
+
+@[default_target] lean_lib Http1BridgeStartLineSpec
+@[default_target] lean_lib Http1BridgeFieldLine
+
+@[default_target] lean_lib Http1BridgeFieldCursor
+@[default_target] lean_lib Http1BridgeHead
+@[default_target] lean_lib Http1BridgeDecoder
+@[default_target] lean_lib Http1BridgeEncoder
+
+@[default_target] lean_lib Http1BridgeEncoderBody
+@[default_target] lean_lib Http1BridgeSend
+
+@[default_target] lean_lib Http1BridgeSendCursor
+
+@[default_target] lean_lib Http1BridgeSendValue
+
+@[default_target] lean_lib Http1BridgeSendMedia
+@[default_target] lean_lib Http1BridgeTargetWord
+
+@[default_target] lean_lib Http1BridgeTargetWord2
+
+@[default_target] lean_lib Http1BridgeTargetWord3
+
+@[default_target] lean_lib Http1BridgeStartLineRef
+
+@[default_target] lean_lib Http1BridgeStartWords
+
+@[default_target] lean_lib Http1BridgeHostValue
+@[default_target] lean_lib Http1BridgeLinesFacts
+
+@[default_target] lean_lib Http1BridgeLinesLemmas
+
+@[default_target] lean_lib Http1BridgeLinesModel
+
+@[default_target] lean_lib Http1BridgeFieldListRef
+
+@[default_target] lean_lib Http1BridgeFieldList
+
+@[default_target] lean_lib Http1BridgeFieldMember
+
+@[default_target] lean_lib Http1BridgeFieldKnown
+
+@[default_target] lean_lib Http1BridgeEncoderHead
+
+@[default_target] lean_lib Http1BridgeSendProtocol
