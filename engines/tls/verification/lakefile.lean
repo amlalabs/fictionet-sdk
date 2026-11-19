@@ -240,6 +240,9 @@ package tlsSpec where
 -- Spec done check 6: the planned client_flight_enabled, its three obstacles.
 @[default_target] lean_lib TlsFlightEnabled
 
+-- Fable's findings 4 to 6: why `Supported` has `CredentialsOk`.
+@[default_target] lean_lib TlsCredentialsOk
+
 -- A server reading accepted early data holds the early key.
 @[default_target] lean_lib TlsEarlyRead
 
