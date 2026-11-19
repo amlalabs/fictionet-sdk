@@ -43,7 +43,7 @@ def capableServerConfig : Config := { serverConfig with quicCapable := true }
 
 theorem quicSupported : Supported retryCodec crypto quicConfig := retrySupported
 
-theorem quicServerSupported : Supported retryCodec crypto quicServerConfig := retrySupported
+theorem quicServerSupported : Supported retryCodec crypto quicServerConfig := serverSupported
 
 @[local simp] theorem encode_eq' (w : Codec) (m : Body) : w.encode m = encode m := rfl
 
