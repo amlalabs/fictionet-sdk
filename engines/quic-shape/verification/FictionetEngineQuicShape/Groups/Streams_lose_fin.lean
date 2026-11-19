@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineQuicShape.Groups.STREAMS
 public import FictionetEngineQuicShape.Groups.PacketSpace
-public import FictionetEngineQuicShape.Groups.Streams
+public import FictionetEngineQuicShape.Groups.stream_control_Parameters
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

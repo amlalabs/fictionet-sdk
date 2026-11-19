@@ -176,15 +176,18 @@ theorem ack_recovery_invalid_delay (recovery : Recovery) (space : PacketSpace) (
   rw [ack_recovery_spec recovery space read before after timing fallback]
   split <;> simp [invalid]
 
-/-- A rejected packet preserves all four committed frame-processing states. -/
+/-- A rejected or discarded packet preserves all five committed
+frame-processing states. -/
 theorem read_frames_rollback (space : PacketSpace) (streams : Streams) (peer : PeerIds)
+    (link : Link) (crypto : Array U8 4096#usize)
     (recovery : Recovery) (payload : Slice U8) (context : AckContext)
-    (error : fictionet_engine_quic_shape.Error) (space' : PacketSpace) (streams' : Streams) (peer' : PeerIds) (recovery' : Recovery)
-    (ran : read_frames space streams peer recovery payload context =
-      ok (.Err error, space', streams', peer', recovery')) :
-    space' = space ∧ streams' = streams ∧ peer' = peer ∧ recovery' = recovery := by
-  exact QuicPacketTransitions.frame_error_rollback space streams peer recovery payload context
-    error space' streams' peer' recovery' ran
+    (error : ReceiveError) (space' : PacketSpace) (streams' : Streams) (peer' : PeerIds)
+    (link' : Link) (crypto' : Array U8 4096#usize) (recovery' : Recovery)
+    (ran : read_frames space streams peer link crypto recovery payload context =
+      ok (.Err error, space', streams', peer', link', crypto', recovery')) :
+    space' = space ∧ streams' = streams ∧ peer' = peer ∧ link' = link ∧ recovery' = recovery := by
+  exact QuicPacketTransitions.frame_error_rollback space streams peer link crypto recovery payload
+    context error space' streams' peer' link' crypto' recovery' ran
 
 #print axioms unacknowledged_sent_at_spec
 #print axioms ack_recovery_spec

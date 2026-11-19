@@ -32,10 +32,4 @@ structure stream.control.Lane where
   known : Std.U64
   accept : Std.U64
 
-/-- [fictionet_engine_quic_shape::stream::control::{fictionet_engine_quic_shape::stream::control::Lane}::initial]:
-    Source: 'engines/quic-shape/src/stream/control.rs' -/
-def stream.control.Lane.initial
-  (limit : Std.U64) : Result stream.control.Lane := do
-  ok { names := { next := 0#u64, limit }, known := limit, accept := limit }
-
 end fictionet_engine_quic_shape

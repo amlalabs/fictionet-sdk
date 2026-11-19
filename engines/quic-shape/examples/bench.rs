@@ -64,10 +64,18 @@ fn config(role: Role, local: u8, peer: u8) -> Config {
         active_cid_limit: 4,
         peer_bidi_limit: 4,
         peer_uni_limit: 4,
+        local_bidi_limit: 4,
+        local_uni_limit: 4,
         max_data_local: 1 << 61,
         max_data_peer: 1 << 61,
         max_stream_data_local: 1 << 61,
         max_stream_data_peer: 1 << 61,
+        send_limits: SendLimits {
+            slots: 16,
+            bytes: 65536,
+            segment: 16384,
+            backing: 65536,
+        },
         key_limit: u64::MAX,
         integrity_limit: u64::MAX,
     }

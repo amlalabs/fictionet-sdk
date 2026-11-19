@@ -1695,7 +1695,7 @@ theorem new_space_spec : PacketSpace.new ⦃ s => Ring s ∧ RangesOk s ⦄ := b
 advertised limit, in a connection whose received total is within the
 advertised MAX_DATA. -/
 def FlowOk (st : Streams) (row : Nat) : Prop :=
-  st.data_received.val ≤ st.max_data_local.val ∧
+  st.data_received.val ≤ st.control.receive_max_data.val ∧
     st.recv_high.val[row]!.val ≤ st.recv_max.val[row]!.val
 
 theorem final_size_ok_spec (st : Streams) (row : Usize) (e : U64) (fin : Bool)
@@ -1711,12 +1711,13 @@ theorem receive_at_spec (st : Streams) (row : Usize) (offset length : U64) (fin 
     (ok_ : FlowOk st row.val) :
     st.receive_at row offset length fin ⦃ r =>
       FlowOk r.2 row.val ∧ r.2.recv_max = st.recv_max ∧
-      r.2.max_data_local = st.max_data_local ∧
+      r.2.control = st.control ∧
       (∀ e, r.1 = .Err e → r.2 = st) ∧
       (∀ fresh, r.1 = .Ok fresh →
         r.2.data_received.val = st.data_received.val + fresh.val) ⦄ := by
   obtain ⟨hd, hh⟩ := ok_
   unfold Streams.receive_at
+  simp only [stream.control.Control.local_max_data]
   step as ⟨e, he⟩
   step as ⟨m, hm⟩
   split

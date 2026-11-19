@@ -722,12 +722,13 @@ theorem read_ack_frame_to_loss (space : PacketSpace) (streams : Streams)
 /-- The translated frame dispatcher consumes the ACK tag and passes its
 ECN flag to the reader. The peer CID state is carried through intact. -/
 theorem read_frame_ack (space : PacketSpace) (streams : Streams) (peer : PeerIds)
+    (link : Link) (crypto : Array U8 4096#usize)
     (walk : Walk) (payload : Slice U8) (tagAt bodyAt : Usize) (ecn : Bool) (context : AckContext)
     (tagRead : payload.index_usize tagAt = ok (if ecn then 3#u8 else 2#u8))
     (next : tagAt + 1#usize = ok bodyAt) :
-    read_frame space streams peer walk payload tagAt context = (do
+    read_frame space streams peer link crypto walk payload tagAt context = (do
       let (out, space, streams, walk) ← read_ack_step space streams walk payload bodyAt ecn context
-      ok (out, space, streams, peer, walk)) := by
+      ok (out, space, streams, peer, link, crypto, walk)) := by
   unfold read_frame
   rw [tagRead, bind_ok, next, bind_ok]
   cases ecn <;> simp (config := { decide := true })
@@ -735,6 +736,7 @@ theorem read_frame_ack (space : PacketSpace) (streams : Streams) (peer : PeerIds
 /-- The public frame walk returns the original draft on refusal of the
 first ACK frame. Both frame tags go through the same in-order loop. -/
 theorem read_frames_first_ack_refusal (space : PacketSpace) (streams : Streams) (peer : PeerIds)
+    (link : Link) (crypto : Array U8 4096#usize)
     (recovery : Recovery) (payload : Slice U8) (ecn : Bool) (context : AckContext)
     (inside : 0 < payload.length)
     (tagRead : payload.index_usize 0#usize = ok (if ecn then 3#u8 else 2#u8))
@@ -742,7 +744,8 @@ theorem read_frames_first_ack_refusal (space : PacketSpace) (streams : Streams) 
     (refused : space.read_ack_frame streams payload 1#usize ecn
       ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
         ok (.Err error, space, streams, ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩)) :
-    read_frames space streams peer recovery payload context = ok (.Err error, space, streams, peer, recovery) := by
+    read_frames space streams peer link crypto recovery payload context =
+      ok (.Err (.Close error), space, streams, peer, link, crypto, recovery) := by
   have entered : (0#usize : Usize) < Slice.len payload := by
     rw [UScalar.lt_equiv, Slice.len_val]
     exact inside
@@ -750,14 +753,15 @@ theorem read_frames_first_ack_refusal (space : PacketSpace) (streams : Streams) 
     (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
   have next : (0#usize : Usize) + 1#usize = ok 1#usize :=
     (UScalar.eq_of_val_eq advance : after = 1#usize) ▸ added
-  let walk : Walk := ⟨recovery, ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩⟩
-  have firstFrame := read_frame_ack space streams peer walk payload 0#usize 1#usize ecn
+  let walk : Walk :=
+    ⟨recovery, ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩, Responses.Fit⟩
+  have firstFrame := read_frame_ack space streams peer link crypto walk payload 0#usize 1#usize ecn
     context tagRead next
   simp (config := { autoUnfold := true }) only [read_ack_step, walk, refused, bind_ok] at firstFrame
-  change read_frame space streams peer walk payload 0#usize context =
-    ok (.Err error, space, streams, peer, walk) at firstFrame
-  have draft : read_frames_in_order space streams peer walk payload context =
-      ok (.Err error, space, streams, peer, walk) := by
+  change read_frame space streams peer link crypto walk payload 0#usize context =
+    ok (.Err error, space, streams, peer, link, crypto, walk) at firstFrame
+  have draft : read_frames_in_order space streams peer link crypto walk payload context =
+      ok (.Err error, space, streams, peer, link, crypto, walk) := by
     unfold read_frames_in_order
     rw [read_frames_in_order_loop.eq_1, ite_eq_left entered, firstFrame, bind_ok]
     rfl

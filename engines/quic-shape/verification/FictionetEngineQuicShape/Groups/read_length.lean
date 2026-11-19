@@ -4,10 +4,10 @@ public import Aeneas
 public import FictionetEngineQuicShape.Groups.PN_LIMIT
 public import FictionetEngineQuicShape.Groups.read_varint_loop
 public import FictionetEngineQuicShape.Groups.Summary
-public import FictionetEngineQuicShape.Groups.Streams
+public import FictionetEngineQuicShape.Groups.stream_control_Parameters
 public import FictionetEngineQuicShape.Groups.Error
-public import FictionetEngineQuicShape.Groups.Streams_open_row
-public import FictionetEngineQuicShape.Groups.Streams_final_size_ok
+public import FictionetEngineQuicShape.Groups.stream_ID_LIMIT
+public import FictionetEngineQuicShape.Groups.stream_control_Control_local_max_data
 public import FictionetEngineQuicShape.Groups.read_optional
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

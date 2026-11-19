@@ -25,6 +25,7 @@ namespace fictionet_engine_quic_shape
 inductive SendRefusal where
 | Closed : SendRefusal
 | UnknownStream : SendRefusal
+| Reset : SendRefusal
 | Tracking : SendRefusal
 | Unencodable : SendRefusal
 | NoRoom : SendRefusal

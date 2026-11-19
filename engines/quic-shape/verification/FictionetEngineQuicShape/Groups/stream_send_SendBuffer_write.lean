@@ -4,9 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_buffer
 public import FictionetCore.Groups.piece_Piece_len
-public import FictionetEngineQuicShape.Groups.stream_send_Entry
-public import FictionetEngineQuicShape.Groups.stream_control_SendLimits
 public import FictionetEngineQuicShape.Groups.stream_ID_LIMIT
+public import FictionetEngineQuicShape.Groups.stream_send_Entry
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

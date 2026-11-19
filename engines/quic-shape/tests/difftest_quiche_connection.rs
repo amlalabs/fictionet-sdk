@@ -61,7 +61,6 @@ fn local_stream_credit_blocks_and_then_allows_new_identifiers() {
 
 /// Ports quiche tests.rs zero_length_new_token; RFC 9000 section 19.7.
 #[test]
-#[ignore = "difftest finding PENDING: an empty NEW_TOKEN does not produce FRAME_ENCODING_ERROR"]
 fn empty_new_token_requires_frame_encoding_error() {
     let (mut client, mut server) = pair();
     let mut packet = protected_frames(&mut server, 0, &frame(7, &[0]));
@@ -73,7 +72,6 @@ fn empty_new_token_requires_frame_encoding_error() {
 
 /// Ports quiche tests.rs client_sent_new_token; RFC 9000 section 19.7.
 #[test]
-#[ignore = "difftest finding PENDING: client NEW_TOKEN does not produce PROTOCOL_VIOLATION"]
 fn client_new_token_requires_protocol_violation() {
     let (mut client, mut server) = pair();
     let mut bytes = frame(7, &[3]);
@@ -134,9 +132,13 @@ fn forgetting_old_ack_ranges_never_allows_processing_a_duplicate() {
 #[test]
 fn incoming_credit_grants_resume_the_original_stream_at_its_unsent_offset() {
     for (connection_limit, stream_limit) in [(10, 100), (100, 10), (10, 10)] {
-        let (mut client, mut server) = pair();
-        client.streams.max_data_peer = connection_limit;
-        client.streams.initial_send_max = stream_limit;
+        let (mut client, mut server) = pair_with(
+            |c| {
+                c.max_data_peer = connection_limit;
+                c.max_stream_data_peer = stream_limit;
+            },
+            |_| {},
+        );
         let row = client.streams.open_local(0).unwrap();
         let mut first = send_at(&mut client, row, b"0123456789", Time(1));
         assert!(server.receive(&mut first, Time(2)).is_ok());

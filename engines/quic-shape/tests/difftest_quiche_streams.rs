@@ -39,8 +39,7 @@ fn received_end(receiver: &Conn, end: u64, final_size: Option<u64>) {
 /// Ports quiche stream mod recv_flow_control; RFC 9000 section 4.1.
 #[test]
 fn receive_flow_control_checks_reordered_data() {
-    let (mut sender, mut receiver) = pair();
-    receiver.streams.initial_recv_max = 15;
+    let (mut sender, mut receiver) = pair_with(|_| {}, |c| c.max_stream_data_local = 15);
     accept(&mut sender, &mut receiver, 0, 5, b"world", false);
     accept(&mut sender, &mut receiver, 1, 0, b"hello", false);
     received_end(&receiver, 10, None);
@@ -92,8 +91,7 @@ fn receive_fin_cannot_end_below_received_data() {
 /// Ports quiche stream mod recv_fin_flow_control; RFC 9000 sections 4.1 and 4.5.
 #[test]
 fn receive_fin_fixes_total_flow_control_consumption() {
-    let (mut sender, mut receiver) = pair();
-    receiver.streams.initial_recv_max = 15;
+    let (mut sender, mut receiver) = pair_with(|_| {}, |c| c.max_stream_data_local = 15);
     accept(&mut sender, &mut receiver, 0, 0, b"hello", false);
     accept(&mut sender, &mut receiver, 1, 5, b"world", true);
     received_end(&receiver, 10, Some(10));
@@ -112,7 +110,6 @@ fn receive_reset(
 
 /// Ports quiche stream mod recv_fin_reset_mismatch; RFC 9000 sections 4.5 and 19.4.
 #[test]
-#[ignore = "difftest finding PENDING: RESET_STREAM reception closes with Unsupported"]
 fn reset_after_fin_cannot_change_final_size() {
     let (mut sender, mut receiver) = pair();
     accept(&mut sender, &mut receiver, 0, 0, b"hello", true);
@@ -125,7 +122,6 @@ fn reset_after_fin_cannot_change_final_size() {
 
 /// Ports quiche stream mod recv_reset_dup; RFC 9000 sections 4.5 and 19.4.
 #[test]
-#[ignore = "difftest finding PENDING: RESET_STREAM reception closes with Unsupported"]
 fn duplicate_reset_preserves_final_size_and_flow_control() {
     let (mut sender, mut receiver) = pair();
     accept(&mut sender, &mut receiver, 0, 0, b"hello", false);
@@ -137,7 +133,6 @@ fn duplicate_reset_preserves_final_size_and_flow_control() {
 
 /// Ports quiche stream mod recv_reset_change; RFC 9000 sections 4.5 and 19.4.
 #[test]
-#[ignore = "difftest finding PENDING: RESET_STREAM reception closes with Unsupported"]
 fn second_reset_cannot_change_final_size() {
     let (mut sender, mut receiver) = pair();
     accept(&mut sender, &mut receiver, 0, 0, b"hello", false);
@@ -151,7 +146,6 @@ fn second_reset_cannot_change_final_size() {
 
 /// Ports quiche stream mod recv_reset_lower_than_received; RFC 9000 sections 4.5 and 19.4.
 #[test]
-#[ignore = "difftest finding PENDING: RESET_STREAM reception closes with Unsupported"]
 fn reset_final_size_cannot_end_below_received_bytes() {
     let (mut sender, mut receiver) = pair();
     accept(&mut sender, &mut receiver, 0, 0, b"hello", false);
@@ -165,8 +159,7 @@ fn reset_final_size_cannot_end_below_received_bytes() {
 /// Ports quiche recv_buf empty_stream_frame; RFC 9000 sections 4.1 and 4.5.
 #[test]
 fn empty_stream_frames_validate_credit_and_final_size() {
-    let (mut sender, mut receiver) = pair();
-    receiver.streams.initial_recv_max = 15;
+    let (mut sender, mut receiver) = pair_with(|_| {}, |c| c.max_stream_data_local = 15);
     accept(&mut sender, &mut receiver, 0, 0, b"hello", false);
     accept(&mut sender, &mut receiver, 1, 5, b"", true);
     accept(&mut sender, &mut receiver, 2, 5, b"", true);
@@ -174,8 +167,7 @@ fn empty_stream_frames_validate_credit_and_final_size() {
     received_end(&receiver, 5, Some(5));
     rejected_final(&mut sender, &mut receiver, 6, b"", true);
 
-    let (mut sender, mut receiver) = pair();
-    receiver.streams.initial_recv_max = 15;
+    let (mut sender, mut receiver) = pair_with(|_| {}, |c| c.max_stream_data_local = 15);
     let mut packet = protected_frames(&mut sender, 0, &stream_frame(0, 16, b"", false));
     assert!(matches!(
         receiver.receive(&mut packet, Time(100)),
@@ -347,8 +339,7 @@ fn repeated_local_finish_does_not_change_final_offset() {
 /// Ports quiche stream mod send_fin_max_data_match; RFC 9000 sections 4.1 and 19.8.
 #[test]
 fn fin_can_be_sent_at_the_exact_stream_credit() {
-    let (mut sender, mut receiver) = pair();
-    sender.streams.initial_send_max = 15;
+    let (mut sender, mut receiver) = pair_with(|c| c.max_stream_data_peer = 15, |_| {});
     let row = sender.streams.open_local(0).unwrap();
     transmit(
         &mut sender,
@@ -392,8 +383,7 @@ fn split_transmissions_preserve_stream_offsets_and_content() {
 /// Ports quiche send_buf write_blocked_by_off; RFC 9000 sections 4.1 and 19.10.
 #[test]
 fn sending_waits_for_credit_and_resumes_at_the_unsent_offset() {
-    let (mut sender, mut receiver) = pair();
-    sender.streams.initial_send_max = 0;
+    let (mut sender, mut receiver) = pair_with(|c| c.max_stream_data_peer = 0, |_| {});
     let row = sender.streams.open_local(0).unwrap();
     let bytes = b"somethinghelloworld";
     let mut packet = [0; 1452];
@@ -518,9 +508,13 @@ fn repairs_keep_original_offsets_and_payload_across_owner_boundaries() {
 /// Ports quiche stream mod send_flow_control; RFC 9000 sections 4.1 and 13.3.
 #[test]
 fn retransmission_of_existing_offsets_uses_no_new_flow_control_credit() {
-    let (mut sender, mut receiver) = pair();
-    sender.streams.initial_send_max = 15;
-    sender.streams.max_data_peer = 15;
+    let (mut sender, mut receiver) = pair_with(
+        |c| {
+            c.max_stream_data_peer = 15;
+            c.max_data_peer = 15;
+        },
+        |_| {},
+    );
     let row = sender.streams.open_local(0).unwrap();
     let data = b"helloworldsomet";
     transmit(&mut sender, &mut receiver, row, data, false, 1452);
@@ -561,8 +555,7 @@ fn retransmission_of_existing_offsets_uses_no_new_flow_control_credit() {
 #[test]
 fn peer_stream_limit_checks_ordinal_including_implicit_streams() {
     for limit in [3, 5] {
-        let (mut sender, mut receiver) = pair();
-        receiver.streams.peer_bidi_limit = limit;
+        let (mut sender, mut receiver) = pair_with(|_| {}, |c| c.peer_bidi_limit = limit);
         let highest = (limit - 1) * 4;
         let mut packet =
             protected_frames(&mut sender, 0, &stream_frame(highest, 0, b"allowed", false));

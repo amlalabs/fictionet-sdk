@@ -5,7 +5,7 @@ public import FictionetEngineQuicShape.Groups.read_varint_loop
 public import FictionetEngineQuicShape.Groups.Summary
 public import FictionetEngineQuicShape.Groups.AckRead
 public import FictionetEngineQuicShape.Groups.PacketSpace
-public import FictionetEngineQuicShape.Groups.Streams
+public import FictionetEngineQuicShape.Groups.stream_control_Parameters
 public import FictionetEngineQuicShape.Groups.Error
 public import FictionetEngineQuicShape.Groups.PacketSpace_remove_head
 public import FictionetEngineQuicShape.Groups.PacketSpace_remember_loss_time

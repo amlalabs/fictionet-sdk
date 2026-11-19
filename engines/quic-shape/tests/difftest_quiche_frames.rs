@@ -2,6 +2,7 @@ mod support;
 
 use fictionet_core::Time;
 use fictionet_crypto::{Aead as CryptoAead, ChaCha20Poly1305, Sha256, quic};
+use fictionet_engine_quic_shape::stream::Direction;
 use fictionet_engine_quic_shape::*;
 use support::*;
 
@@ -9,9 +10,6 @@ fn accept(receiver: &mut Conn, sender: &mut Conn, number: u8, bytes: &[u8]) -> R
     let mut packet = protected_frames(sender, number, bytes);
     match receiver.receive(&mut packet, Time(100)) {
         Ok(received) => received,
-        Err(ReceiveError::Close(Error::Unsupported)) => {
-            panic!("valid frame rejected as unsupported")
-        }
         Err(_) => panic!("valid protected frame rejected"),
     }
 }
@@ -125,9 +123,9 @@ fn qframe_stream_too_big() {
 fn qframe_max_data() {
     let (mut client, mut server) = pair();
     accept(&mut client, &mut server, 0, &frame(0x10, &[128_318_273]));
-    assert_eq!(client.streams.max_data_peer, 128_318_273);
+    assert_eq!(client.streams.control.peer_max_data(), 128_318_273);
     accept(&mut client, &mut server, 1, &frame(0x10, &[42]));
-    assert_eq!(client.streams.max_data_peer, 128_318_273);
+    assert_eq!(client.streams.control.peer_max_data(), 128_318_273);
 }
 
 /// Ports quiche frame.rs max_stream_data and RFC 9000 section 19.10.
@@ -159,7 +157,6 @@ fn qframe_new_connection_id() {
 /// Also checks the receive property of tests.rs reset_stream_data_recvd
 /// and reset_stream_data_not_recvd; application read notifications need an API.
 #[test]
-#[ignore = "difftest finding PENDING: valid RESET_STREAM is rejected as unsupported"]
 fn qframe_reset_stream() {
     let (mut client, mut server) = pair();
     accept(&mut server, &mut client, 0, &frame(4, &[0, 21_123_767, 25]));
@@ -174,7 +171,6 @@ fn qframe_reset_stream() {
 /// Also checks the receive property of tests.rs stop_sending and stop_sending_fin;
 /// reset output and buffered FIN scheduling need an API.
 #[test]
-#[ignore = "difftest finding PENDING: valid STOP_SENDING is rejected as unsupported"]
 fn qframe_stop_sending() {
     let (mut client, mut server) = pair();
     let row = client.streams.open_local(0).unwrap();
@@ -186,7 +182,6 @@ fn qframe_stop_sending() {
 
 /// Ports quiche frame.rs max_streams_bidi and RFC 9000 section 19.11.
 #[test]
-#[ignore = "difftest finding PENDING: valid MAX_STREAMS is rejected as unsupported"]
 fn qframe_max_streams_bidi() {
     let (mut client, mut server) = pair();
     accept(&mut client, &mut server, 0, &frame(0x12, &[128_318_273]));
@@ -195,7 +190,6 @@ fn qframe_max_streams_bidi() {
 
 /// Ports quiche frame.rs max_streams_uni and RFC 9000 section 19.11.
 #[test]
-#[ignore = "difftest finding PENDING: valid MAX_STREAMS is rejected as unsupported"]
 fn qframe_max_streams_uni() {
     let (mut client, mut server) = pair();
     accept(&mut client, &mut server, 0, &frame(0x13, &[128_318_273]));
@@ -204,21 +198,19 @@ fn qframe_max_streams_uni() {
 
 /// Ports quiche frame.rs data_blocked and RFC 9000 section 19.12.
 #[test]
-#[ignore = "difftest finding PENDING: valid DATA_BLOCKED is rejected as unsupported"]
 fn qframe_data_blocked() {
     let (mut client, mut server) = pair();
-    let maximum = server.streams.max_data_local;
+    let maximum = server.streams.control.local_max_data();
     accept(&mut server, &mut client, 0, &frame(0x14, &[maximum]));
-    assert!(server.streams.max_data_local >= maximum);
+    assert!(server.streams.control.local_max_data() >= maximum);
     assert_eq!(server.streams.data_received, 0);
 }
 
 /// Ports quiche frame.rs stream_data_blocked and RFC 9000 section 19.13.
 #[test]
-#[ignore = "difftest finding PENDING: valid STREAM_DATA_BLOCKED is rejected as unsupported"]
 fn qframe_stream_data_blocked() {
     let (mut client, mut server) = pair();
-    let limit = server.streams.initial_recv_max;
+    let limit = server.streams.control.initial_limits(0).receive;
     accept(&mut server, &mut client, 0, &frame(0x15, &[0, limit]));
     let row = server.streams.find(0);
     assert!(row < STREAMS);
@@ -227,28 +219,25 @@ fn qframe_stream_data_blocked() {
 
 /// Ports quiche frame.rs streams_blocked_bidi and RFC 9000 section 19.14.
 #[test]
-#[ignore = "difftest finding PENDING: valid STREAMS_BLOCKED is rejected as unsupported"]
 fn qframe_streams_blocked_bidi() {
     let (mut client, mut server) = pair();
-    let limit = server.streams.peer_bidi_limit;
+    let limit = server.streams.control.name_limit(Direction::Bidi, false);
     accept(&mut server, &mut client, 0, &frame(0x16, &[limit]));
-    assert!(server.streams.peer_bidi_limit >= limit);
+    assert!(server.streams.control.name_limit(Direction::Bidi, false) >= limit);
 }
 
 /// Ports quiche frame.rs streams_blocked_uni and RFC 9000 section 19.14.
 #[test]
-#[ignore = "difftest finding PENDING: valid STREAMS_BLOCKED is rejected as unsupported"]
 fn qframe_streams_blocked_uni() {
     let (mut client, mut server) = pair();
-    let limit = server.streams.peer_uni_limit;
+    let limit = server.streams.control.name_limit(Direction::Uni, false);
     accept(&mut server, &mut client, 0, &frame(0x17, &[limit]));
-    assert!(server.streams.peer_uni_limit >= limit);
+    assert!(server.streams.control.name_limit(Direction::Uni, false) >= limit);
 }
 
 /// Ports quiche frame.rs connection_close and RFC 9000 sections 19.19 and 10.2.2.
 /// Also checks the close transition in tests.rs peer_error; its getter needs an API.
 #[test]
-#[ignore = "difftest finding PENDING: peer CONNECTION_CLOSE does not enter draining"]
 fn qframe_connection_close() {
     let (mut client, mut server) = pair();
     let mut packet = protected_frames(&mut server, 0, &frame(0x1c, &[0xbeef, 523_423, 0]));
@@ -259,7 +248,6 @@ fn qframe_connection_close() {
 /// Ports quiche frame.rs application_close and RFC 9000 sections 19.19 and 10.2.2.
 /// Also checks tests.rs app_peer_error; application error reporting needs an API.
 #[test]
-#[ignore = "difftest finding PENDING: peer application CONNECTION_CLOSE does not enter draining"]
 fn qframe_application_close() {
     let (mut client, mut server) = pair();
     let mut packet = protected_frames(&mut server, 0, &frame(0x1d, &[0xbeef, 0]));
@@ -269,7 +257,6 @@ fn qframe_application_close() {
 
 /// Ports quiche frame.rs handshake_done and RFC 9000 section 19.20.
 #[test]
-#[ignore = "difftest finding PENDING: client rejects a retransmitted HANDSHAKE_DONE"]
 fn qframe_handshake_done() {
     let (mut client, mut server) = pair();
     accept(&mut client, &mut server, 0, &[0x1e]);
@@ -278,7 +265,6 @@ fn qframe_handshake_done() {
 
 /// Ports quiche frame.rs new_token and RFC 9000 section 19.7.
 #[test]
-#[ignore = "difftest finding PENDING: client rejects a valid NEW_TOKEN"]
 fn qframe_new_token() {
     let (mut client, mut server) = pair();
     let token = b"a future connection token";
@@ -290,7 +276,6 @@ fn qframe_new_token() {
 
 /// Ports quiche frame.rs retire_connection_id and RFC 9000 section 19.16.
 #[test]
-#[ignore = "difftest finding PENDING: retiring an unissued CID has the wrong transport error"]
 fn qframe_retire_connection_id() {
     let (mut client, mut server) = pair();
     let mut packet = protected_frames(&mut server, 0, &frame(0x19, &[123_213]));
@@ -304,7 +289,6 @@ fn qframe_retire_connection_id() {
 /// Ports quiche frame.rs path_challenge and RFC 9000 sections 19.17 and 8.2.2.
 /// Also checks the receive property of tests.rs path_challenge; response output needs an API.
 #[test]
-#[ignore = "difftest finding PENDING: valid PATH_CHALLENGE is rejected as unsupported"]
 fn qframe_path_challenge() {
     let (mut client, mut server) = pair();
     let mut bytes = vec![0x1a];
@@ -315,7 +299,6 @@ fn qframe_path_challenge() {
 
 /// Ports quiche frame.rs path_response and RFC 9000 section 19.18.
 #[test]
-#[ignore = "difftest finding PENDING: PATH_RESPONSE is rejected with a nonstandard transport error"]
 fn qframe_path_response() {
     let (mut client, mut server) = pair();
     let mut bytes = vec![0x1b];
