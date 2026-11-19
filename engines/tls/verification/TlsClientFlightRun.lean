@@ -120,11 +120,9 @@ theorem mHeld_flight :
       ⟨mAnswered, []⟩ := by
   have release := flush_path (w := postCodec) (k := crypto) (cfg := postConfig) (by decide)
     heldEffects mHeld (by simp [mHeld, bumpWrite]) rfl
-  have queue : (if mHeldAnswered.failed && !mReleased.failed then finishedEffects
-      else [] ++ finishedEffects) = finishedEffects := by
-    split <;> simp
-  have fits : (if mHeldAnswered.failed && !mReleased.failed then finishedEffects
-      else [] ++ finishedEffects).length ≤ postConfig.outputLimit := by
+  have queue : queueAfter mReleased mHeldAnswered [] finishedEffects = finishedEffects :=
+    queueAfter_nil _ _ _
+  have fits : (queueAfter mReleased mHeldAnswered [] finishedEffects).length ≤ postConfig.outputLimit := by
     rw [queue]
     simp only [finishedEffects, messageEffects, compatibilityEffects]
     split <;> split <;> simp
@@ -162,11 +160,9 @@ theorem mFinished_flight :
     Path postCodec crypto postConfig ⟨mFinished, []⟩
       (.input (mainInputs 8) :: List.replicate (mainEffects 8).length .drain)
       (.silent :: (mainEffects 8).map fun e => .output (some e)) ⟨mAnswered, []⟩ := by
-  have queue : (if mAnswered.failed && !mFinished.failed then mainEffects 8
-      else [] ++ mainEffects 8) = mainEffects 8 := by
-    split <;> simp
-  have fits : (if mAnswered.failed && !mFinished.failed then mainEffects 8
-      else [] ++ mainEffects 8).length ≤ postConfig.outputLimit := by
+  have queue : queueAfter mFinished mAnswered [] (mainEffects 8) = mainEffects 8 :=
+    queueAfter_nil _ _ _
+  have fits : (queueAfter mFinished mAnswered [] (mainEffects 8)).length ≤ postConfig.outputLimit := by
     rw [queue]
     simp [mainEffects]
   have send := Transition.input mFinished mAnswered [] (mainEffects 8) _ mainAnswerStep fits
