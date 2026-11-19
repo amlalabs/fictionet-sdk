@@ -19,11 +19,11 @@ theorem ParsedPrefix6.root_flag {cfg : Config} {p : Bytes} {limit position field
 theorem ParsedPrefix6.root_eq {cfg : Config} {p : Bytes} {limit position field : Nat} {first : Bool}
     (_parsed : ParsedPrefix6 cfg p limit position field first)
     (declared : limit = 40 + payloadLength6 p)
-    (normal : ¬ (v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ jumboField6 p = none)) :
+    (normal : ¬ (v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ validJumbo6 p = none)) :
     ipv6Walk (protocolConfig6 cfg) p = chainAt6 cfg p limit 40 6 true := by
-  have no : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6JumboField p = none) := by
+  have no : ¬ (v6PayloadLength p = 0 ∧ v6NextHeader p = nhHopByHop ∧ v6ValidJumboField p = none) := by
     intro bad
-    exact normal ⟨bad.1, bad.2.1, by simp [jumboField6, bad.2.2]⟩
+    exact normal ⟨bad.1, bad.2.1, by simp [validJumbo6, bad.2.2]⟩
   unfold ipv6Walk
   rw [ite_eq_right no]
   simp only [chainAt6, v6NextHeader, v6Payload, declared,
@@ -34,7 +34,7 @@ theorem ParsedPrefix6.problem_header_fits {cfg : Config} {p : Bytes}
     {limit position field : Nat} {first : Bool}
     (parsed : ParsedPrefix6 cfg p limit position field first)
     (declared : limit = 40 + payloadLength6 p)
-    (normal : ¬ (v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ jumboField6 p = none))
+    (normal : ¬ (v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ validJumbo6 p = none))
     {code pointer : Nat} {exempt : Bool}
     (walked : walkFrom cfg p limit (byteAt p field) position field first = .problem code pointer exempt) :
     byteAt p 6 ≠ 0 ∨ 48 + 8 * byteAt p 41 ≤ limit := by
@@ -51,12 +51,12 @@ theorem ParsedPrefix6.problem_cause {cfg : Config} {p : Bytes}
     {limit position field : Nat} {first : Bool}
     (parsed : ParsedPrefix6 cfg p limit position field first)
     (wellFormed : WellFormed6 p) (declared : limit = 40 + payloadLength6 p)
-    (normal : ¬ (v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ jumboField6 p = none))
+    (normal : ¬ (v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ validJumbo6 p = none))
     (ordinary : payloadLength6 p ≤ 65535)
     {code pointer : Nat} {exempt : Bool}
     (walked : walkFrom cfg p limit (byteAt p field) position field first = .problem code pointer exempt) :
     ReportCause6 cfg (problem6 p limit code pointer) := by
-  have normalHere : ¬ (first = true ∧ byteAt p field = 0 ∧ v6PayloadLength p = 0 ∧ jumboField6 p = none) := by
+  have normalHere : ¬ (first = true ∧ byteAt p field = 0 ∧ v6PayloadLength p = 0 ∧ validJumbo6 p = none) := by
     rintro ⟨flag, next, base, absent⟩
     obtain ⟨pos, fld⟩ := parsed.bounds.2.2.2.2 flag
     subst pos fld
@@ -97,7 +97,7 @@ theorem ParsedPrefix6.fragment_cause {cfg : Config} {p : Bytes}
     (report : e.report = .parameterProblem code pointer) :
     ReportCause6 cfg (problem6 p limit code pointer) := by
   have base := parsed.fragment_base_nonzero named inside declared ordinary
-  have normal : ¬ (v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ jumboField6 p = none) := fun h => base h.1
+  have normal : ¬ (v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ validJumbo6 p = none) := fun h => base h.1
   have resumed := parsed.resume (by rw [named]; decide)
   have includes := resumed.includes ordinary
   have rootError : ChainHasError (ipv6Walk (protocolConfig6 cfg) p) e := by
@@ -148,7 +148,7 @@ theorem ParsedPrefix6.timeout_cause {cfg : Config} {p : Bytes}
     (lm : Bool) (src dst : Bytes) (ident : Nat) :
     ReportCause6 cfg (timeExceeded (.v6 src dst ident) (zero6of cfg p limit position field lm)) := by
   have base := parsed.fragment_base_nonzero named inside declared ordinary
-  have normal : ¬(v6PayloadLength p=0 ∧ byteAt p 6=0 ∧ jumboField6 p=none) := fun h => base h.1
+  have normal : ¬(v6PayloadLength p=0 ∧ byteAt p 6=0 ∧ validJumbo6 p = none) := fun h => base h.1
   have resumed := parsed.resume (by rw [named]; decide)
   obtain ⟨entry, member, id, shape⟩ := fragment_zero_entry cfg p limit position field
     parsed.bounds.2.2.2.1 inside ordinary zero more next queueable

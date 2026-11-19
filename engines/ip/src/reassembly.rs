@@ -187,9 +187,12 @@ pub(crate) fn free_chain<B, const F: usize>(links: &mut Links<Fragment<B>, F>, c
 }
 
 /// What the offset-zero fragment of the datagram brings: its header, the
-/// datagram an error would quote, and whether an error may be sent.
+/// octet of it that names the protocol and that protocol, the datagram an
+/// error would quote, and whether an error may be sent.
 struct First<B> {
     header: Held<B>,
+    field: usize,
+    next: u8,
     invoking: Held<B>,
     reportable: bool,
 }
@@ -496,6 +499,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if let Some(z) = zero {
             return Some(First {
                 header: z.header.clone(),
+                field: z.next_header_field as usize,
+                next: z.next_header,
                 invoking: z.invoking.clone(),
                 reportable: z.reportable,
             });
@@ -504,6 +509,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Some(r) => match &r.zero {
                 Some(z) => Some(First {
                     header: z.header.clone(),
+                    field: z.next_header_field as usize,
+                    next: z.next_header,
                     invoking: z.invoking.clone(),
                     reportable: z.reportable,
                 }),
@@ -513,10 +520,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    /// `Receive4.finish` and `finishOversize`: the datagram of `n` data
-    /// octets is complete. Its reassembly goes; the datagram, written once,
-    /// goes to its protocol. Its result is checked for room with the
-    /// reassembly's storage freed, before anything changes.
+    /// `Receive4.finish`, `finishOversize` and `Transition.finishFull4`: the
+    /// datagram of `n` data octets is complete. Its reassembly goes; the
+    /// datagram, written once, goes to its protocol. Its result is checked
+    /// for room with the reassembly's storage freed, before anything
+    /// changes; a result with no room is dropped (RFC 1122 3.2.2.3).
     fn finish4(
         &mut self,
         found: usize,
@@ -551,6 +559,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
             k += 1;
         }
+        // The protocol octet as kept with the header (`IpRustView.zero`).
+        if first.field < 60 {
+            header[first.field] = first.next;
+        }
         let source = be32(head, 12);
         let destination = be32(head, 16);
         let protocol = header[9];
@@ -580,8 +592,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 end: out_len,
             },
         };
-        // When the result does not fit, nothing changed (`Admitted.congested`).
-        let _ = self.dispatch4(
+        // When the result does not fit, nothing changed; the datagram is
+        // then dropped and its reassembly freed (`Transition.finishFull4`).
+        let taken = self.dispatch4(
             source,
             destination,
             protocol,
@@ -592,6 +605,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             true,
             found,
         );
+        if !taken {
+            self.free_slot(found);
+        }
         true
     }
 }
