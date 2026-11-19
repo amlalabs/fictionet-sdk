@@ -388,3 +388,9 @@ package tlsSpec where
 
 -- Decision 19 witnesses: a client and a server close, then read.
 @[default_target] lean_lib TlsCloseReadExample
+
+-- Fork B: review 1907 must-fix 1, the early environment of a connection.
+@[default_target] lean_lib TlsEarlyEnvironment
+
+-- Fork B: the early environment of earlyRun.
+@[default_target] lean_lib TlsEarlyEnvironmentExample
