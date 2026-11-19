@@ -125,6 +125,14 @@ impl<B: AsRef<[u8]>> Payload<B> {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
+
+    /// Makes each part's `len` the count of its octets, keeping the
+    /// octets (`Octets::normalize_bounds`). The engine calls it on every
+    /// payload it is given.
+    pub fn normalize_bounds(&mut self) {
+        self.first.normalize_bounds();
+        self.second.normalize_bounds();
+    }
 }
 
 /// Header control bits, as `fictionet_proto_tcp::tcp::flags` numbers them.
