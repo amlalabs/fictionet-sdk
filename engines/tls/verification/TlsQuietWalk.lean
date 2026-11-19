@@ -118,10 +118,10 @@ theorem QuicTlsService.kept (svc : QuicTlsService w) (services : RecordServicesO
   induction p with
   | zero =>
     intro c at_
-    obtain ⟨c0, at0, fresh⟩ := svc.fresh
+    obtain ⟨c0, at0, prepared, fits⟩ := svc.fresh
     rw [at0] at at_
     cases at_
-    exact WalkKept.fresh fresh
+    exact WalkKept.fresh (prepared.freshState fits)
   | succ p ih =>
     intro d at_
     have lt : p < svc.events.length := by
@@ -278,10 +278,36 @@ theorem freshState_not_sharesGenerated (k : Crypto) (cfg : Config) (g : UInt16)
   intro generated
   exact outside (generated (g, []) (by simp)).1
 
+/-- RFC 8446 section 4.2.8: a prepared state's shares are ones the engine
+generated for configured groups, so a QUIC mode's first state has no share
+like the one above. -/
+theorem Prepared.sharesGenerated {c : State} (prepared : Prepared w k cfg c) :
+    SharesGenerated k cfg c := by
+  induction prepared with
+  | start => intro p mem; simp [initial] at mem
+  | share _ step ih =>
+    cases step with
+    | share group _ _ configured =>
+      intro p mem
+      rcases List.mem_append.mp mem with mem | mem
+      · exact ih p (List.mem_of_mem_filter mem)
+      · rw [List.mem_singleton.mp mem]
+        exact ⟨configured, _, rfl⟩
+  | tick _ step ih =>
+    cases step
+    exact ih
+
+/-- Every walk's first state has generated shares (review 1907). -/
+theorem QuicTlsService.sharesGenerated (svc : QuicTlsService w) :
+    ∃ c, svc.states[0]? = some c ∧ SharesGenerated svc.k svc.cfg c := by
+  obtain ⟨c, at0, prepared, _⟩ := svc.fresh
+  exact ⟨c, at0, prepared.sharesGenerated⟩
+
 #print axioms QuicTlsService.kept
 #print axioms sent_secret_held
 #print axioms quiet_client_position
 #print axioms freshState_not_sharesGenerated
+#print axioms QuicTlsService.sharesGenerated
 
 end
 

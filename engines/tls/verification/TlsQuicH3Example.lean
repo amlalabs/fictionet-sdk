@@ -417,7 +417,8 @@ def h3Service : QuicTlsService h3Codec where
       subst h
       exact ⟨_, _, rfl, rfl, EventStep.secret (by simp [levelSecret, clientState7_is.2.2.2.2.2])⟩
     | i + 11, h => simp [h3Events] at h
-  fresh := ⟨clientState0, rfl, _, _, _, by decide, rfl⟩
+  fresh := ⟨clientState0, rfl, .share .start (Step.share start 29 rfl (Or.inl rfl) (by decide)),
+    by decide⟩
   completed := true
   keysFirst := by
     intro i level m ne
