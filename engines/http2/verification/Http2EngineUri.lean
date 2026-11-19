@@ -210,7 +210,8 @@ theorem decimal_below_loop_spec (o : Slice U8) (e : Usize) (limit : U64)
     ∀ (n : Nat) (value : U64) (at0 : Usize), e.val - at0.val ≤ n → at0.val ≤ e.val →
       value.val < limit.val → (seg o at0.val e.val).all isDigit = true →
       ∃ r, fictionet_engine_http2.fields.decimal_below_loop o e limit value at0 = ok r ∧
-        r.isSome = decide (num value.val (seg o at0.val e.val) < limit.val) := by
+        r.isSome = decide (num value.val (seg o at0.val e.val) < limit.val) ∧
+        ∀ v, r = some v → v.val = num value.val (seg o at0.val e.val) := by
   intro n
   induction n with
   | zero =>
@@ -242,7 +243,7 @@ theorem decimal_below_loop_spec (o : Slice U8) (e : Usize) (limit : U64)
       by_cases hover : value > i3
       · have hov : i3.val < value.val := (UScalar.lt_equiv _ _).mp hover
         simp only [hover, ↓reduceIte]
-        refine ⟨_, rfl, ?_⟩
+        refine ⟨_, rfl, ?_, by simp⟩
         rw [hi3v, hi2v] at hov
         rw [Option.isSome_none, eq_comm, decide_eq_false_iff_not, Nat.not_lt]
         omega
@@ -266,7 +267,7 @@ theorem decimal_below_loop_spec (o : Slice U8) (e : Usize) (limit : U64)
         by_cases hlim : v1 >= limit
         · have hlimv : limit.val ≤ v1.val := (UScalar.le_equiv _ _).mp hlim
           simp only [hlim, ↓reduceIte]
-          refine ⟨_, rfl, ?_⟩
+          refine ⟨_, rfl, ?_, by simp⟩
           rw [Option.isSome_none, eq_comm, decide_eq_false_iff_not, Nat.not_lt]
           omega
         · have hlimv : v1.val < limit.val := by
@@ -274,12 +275,14 @@ theorem decimal_below_loop_spec (o : Slice U8) (e : Usize) (limit : U64)
           obtain ⟨a1, ha1, ha1v⟩ := usize_add at0 1#usize (by have := e.hBounds; scalar_tac)
           have ha1v' : a1.val = at0.val + 1 := by rw [ha1v]; simp
           simp only [hlim, ↓reduceIte, ha1, bind_ok]
-          obtain ⟨r, hr, hri⟩ := ih v1 a1 (by omega) (by omega) hlimv (by rw [ha1v']; exact hd.2)
-          refine ⟨r, hr, ?_⟩
-          rw [hri, hv1v, ha1v']
+          obtain ⟨r, hr, hri, hrv⟩ := ih v1 a1 (by omega) (by omega) hlimv
+            (by rw [ha1v']; exact hd.2)
           have : value.val * 10 + (o.val[at0.val].val - 48) =
               value.val * 10 + o.val[at0.val].val - 48 := by omega
-          rw [this]
+          refine ⟨r, hr, ?_, ?_⟩
+          · rw [hri, hv1v, ha1v', this]
+          · intro v hv'
+            rw [hrv v hv', hv1v, ha1v', this]
     · have hge : at0.val = e.val := by have := (UScalar.lt_equiv at0 e).not.mp hlt; omega
       simp only [hlt, ↓reduceIte]
       refine ⟨_, rfl, ?_⟩
@@ -293,6 +296,18 @@ theorem decimal_below_spec (o : Slice U8) (a b : Usize) (limit : U64) (hab : a.v
     (hd : (seg o a.val b.val).all isDigit = true) :
     ∃ r, fictionet_engine_http2.fields.decimal_below o a b limit = ok r ∧
       r.isSome = decide (num 0 (seg o a.val b.val) < limit.val) := by
+  unfold fictionet_engine_http2.fields.decimal_below
+  obtain ⟨r, hr, hri, _⟩ :=
+    decimal_below_loop_spec o b limit hb hl _ 0#u64 a le_rfl hab (by simp; omega) hd
+  exact ⟨r, hr, hri⟩
+
+/-- `decimal_below` on a digit range returns the number `num` reads. -/
+theorem decimal_below_val (o : Slice U8) (a b : Usize) (limit : U64) (hab : a.val ≤ b.val)
+    (hb : b.val ≤ o.val.length) (hl : 10 ≤ limit.val)
+    (hd : (seg o a.val b.val).all isDigit = true) :
+    ∃ r, fictionet_engine_http2.fields.decimal_below o a b limit = ok r ∧
+      r.isSome = decide (num 0 (seg o a.val b.val) < limit.val) ∧
+      ∀ v, r = some v → v.val = num 0 (seg o a.val b.val) := by
   unfold fictionet_engine_http2.fields.decimal_below
   exact decimal_below_loop_spec o b limit hb hl _ 0#u64 a le_rfl hab (by simp; omega) hd
 
