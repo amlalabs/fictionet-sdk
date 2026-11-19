@@ -158,15 +158,27 @@ inductive Role
   | server | client
   deriving DecidableEq
 
-/-- An HTTP/1 connection as the host uses it: its machine spec, the states
-it starts in for each role, whether it still speaks HTTP (`Http1::live`),
-and which of its events hands it over (`Event::HandedOff`). -/
+/-- An HTTP/1 connection as the host uses it: its machine spec for each
+role (the HTTP/1 machine's setup names the role), the states it starts in,
+whether it still speaks HTTP (`Http1::live`), and which of its events hands
+it over (`Event::HandedOff`). A row's outlets are ranked alike for both
+roles, so the host's outlets can rank a table of rows of either role. -/
 structure Conn (C HE HC : Type) where
-  spec : Spec C StreamEvent HE HC StreamCommand
+  spec : Role → Spec C StreamEvent HE HC StreamCommand
   start : Role → C → Prop
-  start_init : ∀ {role c}, start role c → spec.init c
+  start_init : ∀ {role c}, start role c → (spec role).init c
   live : C → Prop
   handedOff : HE → Bool
+  upK : Type
+  upRank : Rank upK
+  upMeasure : C → upK
+  up_lt : ∀ {role c c' x}, (spec role).up.give c (some x) c' →
+    upRank.lt (upMeasure c') (upMeasure c)
+  downK : Type
+  downRank : Rank downK
+  downMeasure : C → downK
+  down_lt : ∀ {role c c' x}, (spec role).down.give c (some x) c' →
+    downRank.lt (downMeasure c') (downMeasure c)
 
 /-- A configured listener (`Listen`). -/
 structure Listen where
@@ -281,7 +293,7 @@ def Finished (k : Conn C HE HC) (r : Row C) : Prop :=
   (match r.phase with
     | .http => ¬ k.live r.conn
     | .handed => r.link = .gone) ∧
-  ¬ k.spec.up.holds r.conn ∧ ¬ k.spec.down.holds r.conn
+  ¬ (k.spec r.role).up.holds r.conn ∧ ¬ (k.spec r.role).down.holds r.conn
 
 /-- After slot `i` moved: its row goes once it is finished and nothing
 waits for it (`after`). -/
@@ -295,13 +307,13 @@ inductive After : State C HE HC → Nat → State C HE HC → Prop
 inductive RowBelow : State C HE HC → Nat → U64 → List StreamEvent → State C HE HC → Prop
   | missing {a i now xs} (h : a.row i = none) : RowBelow a i now xs a
   | step {a i now xs r did c' a'} (h : a.row i = some r)
-      (t : k.spec.takeBelow r.conn now xs did c')
+      (t : (k.spec r.role).takeBelow r.conn now xs did c')
       (af : After k (a.setRow i (some { r with conn := c' })) i a') : RowBelow a i now xs a'
 
 /-- The wake of slot `i`. -/
 def rowWake (k : Conn C HE HC) (a : State C HE HC) (i : Nat) : Option U64 :=
   match a.row i with
-  | some r => k.spec.wake r.conn
+  | some r => (k.spec r.role).wake r.conn
   | none => none
 
 /-- The earliest wake of any row (`rows_wake`). -/
@@ -325,7 +337,7 @@ def Movable (k : Conn C HE HC) (a : State C HE HC) : Prop :=
     match a.row i with
     | some r =>
       match r.phase with
-      | .http => k.spec.roomBelow r.conn
+      | .http => (k.spec r.role).roomBelow r.conn
       | .handed => True
     | none => True
   | _ => False
@@ -341,7 +353,7 @@ inductive Deliver : State C HE HC → U64 → Bool → State C HE HC → Prop
       (af : After k { a with parked := some (.up (.stream r.pair e)) } i a') :
       Deliver a now true a'
   | http {a now i e r a₁} (p : a.parked = some (.row i e)) (h : a.row i = some r)
-      (ph : r.phase = .http) (room : k.spec.roomBelow r.conn)
+      (ph : r.phase = .http) (room : (k.spec r.role).roomBelow r.conn)
       (b : RowBelow k { a with parked := none } i now [(split cfg.segment e).1] a₁) :
       Deliver a now true { a₁ with parked := (split cfg.segment e).2.map (.row i) }
 
@@ -458,10 +470,10 @@ inductive Exec : State C HE HC → U64 → Command HC → State C HE HC → Prop
   | httpUnknown {a now pair c} (f : a.find pair = none) :
       Exec a now (.http pair c) { a with told := some (.unknown pair) }
   | httpHeld {a now pair c i r} (f : a.find pair = some i) (h : a.row i = some r)
-      (full : ¬ k.spec.roomAbove r.conn) :
+      (full : ¬ (k.spec r.role).roomAbove r.conn) :
       Exec a now (.http pair c) { a with held := some (.http pair c) }
   | http {a now pair c i r did c' a'} (f : a.find pair = some i) (h : a.row i = some r)
-      (room : k.spec.roomAbove r.conn) (t : k.spec.takeAbove r.conn now [c] did c')
+      (room : (k.spec r.role).roomAbove r.conn) (t : (k.spec r.role).takeAbove r.conn now [c] did c')
       (af : After k (a.setRow i (some { r with conn := c' })) i a') :
       Exec a now (.http pair c) a'
   | streamUnknown {a now pair c} (f : a.find pair = none) :
@@ -520,7 +532,7 @@ def HeldMovable (k : Conn C HE HC) (a : State C HE HC) : Prop :=
   | some (.connect _) => a.opening = none ∧ a.order = none
   | some (.http pair _) =>
     match a.find pair with
-    | some i => ∃ r, a.row i = some r ∧ k.spec.roomAbove r.conn
+    | some i => ∃ r, a.row i = some r ∧ (k.spec r.role).roomAbove r.conn
     | none => True
   | some (.stream pair _) =>
     match a.find pair with
@@ -535,9 +547,9 @@ noncomputable def wake (k : Conn C HE HC) (a : State C HE HC) : Option U64 :=
 
 /-! ## Outlets -/
 
-/-- The slots' measure under an outlet of the connection. -/
-def slotMeasure {T : Type} (O : Outlet C T) (a : State C HE HC) : List (Option O.K) :=
-  a.rows.map (fun s => s.map (fun r => O.measure r.conn))
+/-- The slots' measure: each row's connection under `m`. -/
+def slotMeasure {K : Type} (m : C → K) (a : State C HE HC) : List (Option K) :=
+  a.rows.map (fun s => s.map (fun r => m r.conn))
 
 /-- `j` is the first slot, in turn from `turn` over `n` slots, where `p`
 holds (the Rust's round robin). -/
@@ -557,8 +569,8 @@ inductive GiveUp : State C HE HC → Option (Event HE) → State C HE HC → Pro
                                  trace := { a.trace with up := a.trace.up ++ [e] } }
   | row {a j r e c' a'} (np : ∀ e', a.parked ≠ some (.up e')) (nt : a.told = none)
       (first : FirstFrom a.rows.length a.upTurn
-        (fun i => ∃ r, a.row i = some r ∧ k.spec.up.holds r.conn) j)
-      (h : a.row j = some r) (g : k.spec.up.give r.conn (some e) c')
+        (fun i => ∃ r, a.row i = some r ∧ (k.spec r.role).up.holds r.conn) j)
+      (h : a.row j = some r) (g : (k.spec r.role).up.give r.conn (some e) c')
       (af : After k (a.setRow j (some { r with
           conn := c',
           phase := if k.handedOff e then .handed else r.phase })) j a') :
@@ -566,7 +578,7 @@ inductive GiveUp : State C HE HC → Option (Event HE) → State C HE HC → Pro
         { a' with upTurn := j + 1,
                   trace := { a.trace with up := a.trace.up ++ [.http r.pair e] } }
   | none {a} (np : ∀ e', a.parked ≠ some (.up e')) (nt : a.told = none)
-      (nr : ∀ i r, a.row i = some r → ¬ k.spec.up.holds r.conn) : GiveUp a none a
+      (nr : ∀ i r, a.row i = some r → ¬ (k.spec r.role).up.holds r.conn) : GiveUp a none a
 
 /-- A pull downward (`Source<Down<TcpCommand>>::next`): the abort, then the
 host's own command, then the rows' stream commands as calls, in turn. -/
@@ -580,14 +592,14 @@ inductive GiveDown : State C HE HC → Option TcpCommand → State C HE HC → P
                                    trace := { a.trace with down := a.trace.down ++ [x] } }
   | row {a j r c c' a'} (na : a.abort = none) (no : a.order = none)
       (first : FirstFrom a.rows.length a.downTurn
-        (fun i => ∃ r, a.row i = some r ∧ k.spec.down.holds r.conn) j)
-      (h : a.row j = some r) (g : k.spec.down.give r.conn (some c) c')
+        (fun i => ∃ r, a.row i = some r ∧ (k.spec r.role).down.holds r.conn) j)
+      (h : a.row j = some r) (g : (k.spec r.role).down.give r.conn (some c) c')
       (af : After k (a.setRow j (some { r with conn := c' })) j a') :
       GiveDown a (some (.call r.pair (callOf c)))
         { a' with downTurn := j + 1,
                   trace := { a.trace with down := a.trace.down ++ [.call r.pair (callOf c)] } }
   | none {a} (na : a.abort = none) (no : a.order = none)
-      (nr : ∀ i r, a.row i = some r → ¬ k.spec.down.holds r.conn) : GiveDown a none a
+      (nr : ∀ i r, a.row i = some r → ¬ (k.spec r.role).down.holds r.conn) : GiveDown a none a
 
 end Moves
 
@@ -680,12 +692,12 @@ theorem row_get {a : State C HE HC} {j : Nat} {r : Row C} (h : a.row j = some r)
     subst h
     exact List.getElem?_eq_some_iff.mp e
 
-/-- Setting the slot of row `r` to `v`, below it under outlet `O`, lowers
+/-- Setting the slot of row `r` to `v`, below it under `m`, lowers
 the slots' measure. -/
-theorem slots_lower {T : Type} (O : Outlet C T) {a : State C HE HC} {j : Nat} {r : Row C}
+theorem slots_lower {K : Type} (rk : Rank K) (m : C → K) {a : State C HE HC} {j : Nat} {r : Row C}
     (h : a.row j = some r) (v : Option (Row C))
-    (lt : optLt O.rank (v.map (fun r => O.measure r.conn)) (some (O.measure r.conn))) :
-    slotsLt O.rank (slotMeasure O (a.setRow j v)) (slotMeasure O a) := by
+    (lt : optLt rk (v.map (fun r => m r.conn)) (some (m r.conn))) :
+    slotsLt rk (slotMeasure m (a.setRow j v)) (slotMeasure m a) := by
   obtain ⟨hj, hr⟩ := row_get h
   unfold slotMeasure State.setRow
   rw [List.map_set]
@@ -693,8 +705,8 @@ theorem slots_lower {T : Type} (O : Outlet C T) {a : State C HE HC} {j : Nat} {r
 
 
 theorem up_lower {a a' : State C HE HC} {x : Event HE} (g : GiveUp k a (some x) a') :
-    (Rank.lex natRank (slotsRank k.spec.up.rank)).lt
-      (hostUp a', slotMeasure k.spec.up a') (hostUp a, slotMeasure k.spec.up a) := by
+    (Rank.lex natRank (slotsRank k.upRank)).lt
+      (hostUp a', slotMeasure k.upMeasure a') (hostUp a, slotMeasure k.upMeasure a) := by
   cases g with
   | parked h =>
     apply Prod.Lex.left
@@ -705,14 +717,14 @@ theorem up_lower {a a' : State C HE HC} {x : Event HE} (g : GiveUp k a (some x) 
   | row np nt first h g af =>
     rcases after_cases k af with e | e <;> subst e
     · apply Prod.Lex.right
-      exact slots_lower k.spec.up h _ (k.spec.up.some_lt g)
+      exact slots_lower k.upRank k.upMeasure h _ (k.up_lt g)
     · apply Prod.Lex.right
-      have lower := slots_lower k.spec.up h none trivial
+      have lower := slots_lower k.upRank k.upMeasure h none trivial
       simpa [slotMeasure, State.setRow, List.set_set, slotsRank] using lower
 
 theorem down_lower {a a' : State C HE HC} {x : TcpCommand} (g : GiveDown k a (some x) a') :
-    (Rank.lex natRank (slotsRank k.spec.down.rank)).lt
-      (hostDown a', slotMeasure k.spec.down a') (hostDown a, slotMeasure k.spec.down a) := by
+    (Rank.lex natRank (slotsRank k.downRank)).lt
+      (hostDown a', slotMeasure k.downMeasure a') (hostDown a, slotMeasure k.downMeasure a) := by
   cases g with
   | abort h =>
     apply Prod.Lex.left
@@ -723,9 +735,9 @@ theorem down_lower {a a' : State C HE HC} {x : TcpCommand} (g : GiveDown k a (so
   | row na no first h g af =>
     rcases after_cases k af with e | e <;> subst e
     · apply Prod.Lex.right
-      exact slots_lower k.spec.down h _ (k.spec.down.some_lt g)
+      exact slots_lower k.downRank k.downMeasure h _ (k.down_lt g)
     · apply Prod.Lex.right
-      have lower := slots_lower k.spec.down h none trivial
+      have lower := slots_lower k.downRank k.downMeasure h none trivial
       simpa [slotMeasure, State.setRow, List.set_set, slotsRank] using lower
 
 end Lower
@@ -753,7 +765,7 @@ def initial (cfg : Config) : State C HE HC where
 noncomputable def spec (k : Conn C HE HC) (cfg : Config) :
     Spec (State C HE HC) HostUp (Event HE) (Command HC) TcpCommand where
   init a := a = initial cfg
-  Inv a := a.rows.length = cfg.rows ∧ ∀ i r, a.row i = some r → k.spec.Inv r.conn
+  Inv a := a.rows.length = cfg.rows ∧ ∀ i r, a.row i = some r → (k.spec r.role).Inv r.conn
   takeBelow a now xs did a' := ∃ d a₁, Advance k cfg a now d a₁ ∧
     TakesBelow k cfg (a.bump now).now a₁ xs a' ∧ did = (d || !xs.isEmpty)
   takeAbove a now ws did a' := ∃ d a₁, Advance k cfg a now d a₁ ∧
@@ -763,12 +775,12 @@ noncomputable def spec (k : Conn C HE HC) (cfg : Config) :
   wake := wake k
   spent _ := False
   up :=
-    { K := Nat × List (Option k.spec.up.K)
-      rank := Rank.lex natRank (slotsRank k.spec.up.rank)
-      measure a := (hostUp a, slotMeasure k.spec.up a)
+    { K := Nat × List (Option k.upK)
+      rank := Rank.lex natRank (slotsRank k.upRank)
+      measure a := (hostUp a, slotMeasure k.upMeasure a)
       give := GiveUp k
       holds a := (∃ e, a.parked = some (.up e)) ∨ a.told ≠ none ∨
-        ∃ i r, a.row i = some r ∧ k.spec.up.holds r.conn
+        ∃ i r, a.row i = some r ∧ (k.spec r.role).up.holds r.conn
       some_lt := fun g => up_lower k g
       some_holds := by
         intro a a' x h
@@ -788,12 +800,12 @@ noncomputable def spec (k : Conn C HE HC) (cfg : Config) :
           · exact ht nt
           · exact nr i r hr holds }
   down :=
-    { K := Nat × List (Option k.spec.down.K)
-      rank := Rank.lex natRank (slotsRank k.spec.down.rank)
-      measure a := (hostDown a, slotMeasure k.spec.down a)
+    { K := Nat × List (Option k.downK)
+      rank := Rank.lex natRank (slotsRank k.downRank)
+      measure a := (hostDown a, slotMeasure k.downMeasure a)
       give := GiveDown k
       holds a := a.abort ≠ none ∨ a.order ≠ none ∨
-        ∃ i r, a.row i = some r ∧ k.spec.down.holds r.conn
+        ∃ i r, a.row i = some r ∧ (k.spec r.role).down.holds r.conn
       some_lt := fun g => down_lower k g
       some_holds := by
         intro a a' x h
@@ -814,12 +826,12 @@ noncomputable def spec (k : Conn C HE HC) (cfg : Config) :
           · exact nr i r hr holds }
   trace a := a.trace
   AssumesBelow xs := ∀ pair, ∀ run ∈ connectionsBelow pair xs,
-    k.spec.AssumesBelow (streamOf pair 0 run)
+    ∀ role, (k.spec role).AssumesBelow (streamOf pair 0 run)
   AssumesAbove ws := ∀ pair, ∃ runs : List (List HC),
-    commandsFor pair ws = runs.flatten ∧ ∀ run ∈ runs, k.spec.AssumesAbove run
-  GuaranteesUp us := ∀ pair, ∀ run ∈ connectionsUp pair us, k.spec.GuaranteesUp run
+    commandsFor pair ws = runs.flatten ∧ ∀ run ∈ runs, ∀ role, (k.spec role).AssumesAbove run
+  GuaranteesUp us := ∀ pair, ∀ run ∈ connectionsUp pair us, ∃ role, (k.spec role).GuaranteesUp run
   GuaranteesDown ds := ∀ pair, ∃ runs : List (List StreamCommand),
     callsFor pair ds = (runs.map (fun run => run.map callOf)).flatten ∧
-      ∀ run ∈ runs, k.spec.GuaranteesDown run
+      ∀ run ∈ runs, ∃ role, (k.spec role).GuaranteesDown run
 
 end Http1HostSpec
