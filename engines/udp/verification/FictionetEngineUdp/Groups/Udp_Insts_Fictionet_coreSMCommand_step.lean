@@ -3,11 +3,11 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
-public import FictionetEngineUdp.Groups.Address
+public import FictionetEngineUdp.Groups.Command
 public import FictionetEngineUdp.Groups.Ip
 public import FictionetEngineUdp.Groups.Udp
 public import FictionetEngineUdp.Groups.Udp_user_room
-public import FictionetEngineUdp.Groups.Udp_max_payload
+public import FictionetEngineUdp.Groups.Udp_command
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,18 +46,5 @@ def Udp.Insts.Fictionet_coreSMCommand.step
         Udp.command IpInst coreconvertAsRefBSliceU8Inst self command
       ok (some now, self1, inputs1)
   else ok (none, self, inputs)
-
-/-- Trait implementation: [fictionet_engine_udp::{impl fictionet_core::SM<fictionet_engine_udp::Command<B>> for fictionet_engine_udp::Udp<P, B, N, M>}]
-    Source: 'engines/udp/src/lib.rs' -/
-@[reducible]
-def Udp.Insts.Fictionet_coreSMCommand {P : Type _} {B : Type _} (N : Std.Usize)
-  (M : Std.Usize) (IpInst : Ip P) (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) : fictionet_core.SM (Udp P B N M)
-  (Command B) := {
-  step := fun {I : Type} (fictionet_coreSourcePCommandInst :
-    fictionet_core.Source I (Command B)) =>
-    Udp.Insts.Fictionet_coreSMCommand.step IpInst coreconvertAsRefBSliceU8Inst
-    fictionet_coreSourcePCommandInst
-}
 
 end fictionet_engine_udp

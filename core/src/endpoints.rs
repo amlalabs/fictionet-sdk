@@ -1,0 +1,497 @@
+//! The endpoints of one host's transport layer.
+//!
+//! The local addresses and ports applications bind, how an arrival finds
+//! its endpoint, and how a port is chosen when the application leaves it to
+//! the host (RFC 6056). UDP's bindings and TCP's listeners are both rows of [`Endpoints`]. The
+//! proofs are `core/verification/Endpoints.lean`.
+
+use crate::entropy::Generator;
+use crate::net::Address;
+use crate::table::{Matches, Table};
+
+/// What a transport reads of an address. Written here, after the rest of
+/// the crate, so the translation of everything before keeps its groups.
+impl Address {
+    /// Whether this address belongs to IPv4.
+    #[must_use]
+    pub const fn is_v4(&self) -> bool {
+        match self {
+            Self::V4(_) => true,
+            Self::V6(_) => false,
+        }
+    }
+
+    /// The same address. Written out: the derived `PartialEq` is not a
+    /// `const fn`.
+    #[must_use]
+    pub const fn same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::V4(a), Self::V4(b)) => *a == *b,
+            (Self::V6(a), Self::V6(b)) => *a == *b,
+            _ => false,
+        }
+    }
+
+    /// A multicast or limited-broadcast address: IPv4 class D (RFC 1122
+    /// 3.2.1.3) and 255.255.255.255, IPv6 `ff00::/8` (RFC 4291 2.7).
+    #[must_use]
+    pub const fn is_group(&self) -> bool {
+        match self {
+            Self::V4(a) => {
+                // Class D is 224.0.0.0 to 239.255.255.255: the top four bits
+                // are 1110.
+                if *a >> 28 == 0xe {
+                    return true;
+                }
+                *a == u32::MAX
+            }
+            Self::V6(a) => *a >> 120 == 0xff,
+        }
+    }
+}
+
+/// An endpoint: an address, or every local address (`None`), and a port.
+#[derive(Clone, Copy, Debug)]
+pub struct Binding {
+    /// Local address, or a wildcard for all local addresses.
+    pub address: Option<Address>,
+    /// Local port.
+    pub port: u16,
+}
+
+impl Binding {
+    /// The same endpoint.
+    #[must_use]
+    pub const fn same(&self, other: &Self) -> bool {
+        if self.port != other.port {
+            return false;
+        }
+        match (&self.address, &other.address) {
+            (Some(a), Some(b)) => a.same(b),
+            (None, None) => true,
+            _ => false,
+        }
+    }
+
+    /// Two endpoints on one port overlap when either is a wildcard or they
+    /// name the same address.
+    #[must_use]
+    pub const fn overlaps(&self, other: &Self) -> bool {
+        if self.port != other.port {
+            return false;
+        }
+        match (&self.address, &other.address) {
+            (Some(a), Some(b)) => a.same(b),
+            _ => true,
+        }
+    }
+}
+
+/// Written out: the derived `PartialEq` compares the `Option` field with the
+/// standard library's `Option::eq`, which Aeneas translates to an axiom.
+impl PartialEq for Binding {
+    fn eq(&self, other: &Self) -> bool {
+        self.same(other)
+    }
+}
+
+impl Eq for Binding {}
+
+/// A test for the endpoint table: the exact endpoint.
+pub struct Exact(pub Binding);
+
+impl Matches<Binding> for Exact {
+    fn matches(&self, key: &Binding) -> bool {
+        key.same(&self.0)
+    }
+}
+
+/// A test for the endpoint table: an endpoint that overlaps this one.
+pub struct Overlapping(pub Binding);
+
+impl Matches<Binding> for Overlapping {
+    fn matches(&self, key: &Binding) -> bool {
+        key.overlaps(&self.0)
+    }
+}
+
+/// Why an endpoint could not be bound.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BindError {
+    /// The requested address is absent from this host.
+    AddressNotLocal,
+    /// A binding already overlaps this endpoint.
+    InUse,
+    /// No ephemeral port is available for this address.
+    NoEphemeral,
+    /// Every one of the `N` rows is taken.
+    NoRoom,
+}
+
+/// RFC 6056 section 3.2: the ephemeral port range, `low` to `high`
+/// inclusive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PortRange {
+    /// `min_ephemeral`.
+    pub low: u16,
+    /// `max_ephemeral`.
+    pub high: u16,
+}
+
+/// RFC 6056 section 2.2, `check_suitable_port`: whether `port` may be used
+/// for the endpoint `key` describes.
+pub trait Suitable<K> {
+    /// Whether `port` is suitable.
+    fn suitable(&self, key: &K, port: u16) -> bool;
+}
+
+/// RFC 6056 section 3.3.3, Algorithm 3.
+///
+/// Tries `count` ports, the `i`-th being `low + (next + offset) mod count`
+/// with `next` counting up by one per try (32-bit, wrapping), and gives the
+/// first suitable one, or `None` (the RFC's ERROR), with `next_ephemeral`
+/// after the tries. `offset` is `F()` of the destination; Algorithm 3 with
+/// offset 0 and `next` 0 scans upward from `low`. An empty range
+/// (`low > high`) gives `None`.
+pub fn select_port<K, S: Suitable<K>>(
+    range: PortRange,
+    offset: u32,
+    next: u32,
+    suitable: &S,
+    key: &K,
+) -> (Option<u16>, u32) {
+    if range.low > range.high {
+        return (None, next);
+    }
+    let low = u32::from(range.low);
+    let count = u32::from(range.high) - low + 1;
+    let mut next = next;
+    let mut left = count;
+    while left > 0 {
+        let port = low + next.wrapping_add(offset) % count;
+        next = next.wrapping_add(1);
+        left -= 1;
+        if suitable.suitable(key, port as u16) {
+            return (Some(port as u16), next);
+        }
+    }
+    (None, next)
+}
+
+/// `N` endpoint rows, each holding a binding and a value of the transport's
+/// own (UDP: what the binding's unread datagrams take; TCP: a listener).
+pub struct Endpoints<V, const N: usize> {
+    table: Table<Binding, V, N>,
+}
+
+impl<V, const N: usize> Default for Endpoints<V, N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl<V, const N: usize> Endpoints<V, N> {
+    /// No endpoints.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            table: Table::new(),
+        }
+    }
+
+    /// The row of exactly `binding`.
+    pub fn find(&self, binding: &Binding) -> Option<usize> {
+        self.table.find(&Exact(*binding))
+    }
+
+    /// Demultiplexing: the endpoint bound to `address` and `port`, then the
+    /// wildcard on `port` (RFC 768 Fields; RFC 9293 section 3.9.1.1).
+    pub fn lookup(&self, address: &Address, port: u16) -> Option<usize> {
+        let exact = Exact(Binding {
+            address: Some(*address),
+            port,
+        });
+        match self.table.find(&exact) {
+            Some(at) => Some(at),
+            None => self.table.find(&Exact(Binding {
+                address: None,
+                port,
+            })),
+        }
+    }
+
+    /// Whether `binding` overlaps a bound endpoint.
+    pub fn conflicts(&self, binding: &Binding) -> bool {
+        self.table.find(&Overlapping(*binding)).is_some()
+    }
+
+    /// The binding in row `at`.
+    pub const fn binding(&self, at: usize) -> Option<&Binding> {
+        self.table.key(at)
+    }
+
+    /// The value in row `at`.
+    pub const fn get(&self, at: usize) -> Option<&V> {
+        self.table.get(at)
+    }
+
+    /// The value in row `at`, to change in place.
+    pub const fn get_mut(&mut self, at: usize) -> Option<&mut V> {
+        self.table.get_mut(at)
+    }
+
+    /// What a bind of `address` and `port` gets: a foreign address is
+    /// refused, a named port is granted exactly when free, and port 0 gets
+    /// the RFC 6056 Algorithm 3 choice from `range` (`offset`, `next`), or
+    /// `NoEphemeral`. Returns `next_ephemeral` after the selection.
+    pub fn bind_result(
+        &self,
+        address: Option<Address>,
+        port: u16,
+        foreign: bool,
+        range: PortRange,
+        offset: u32,
+        next: u32,
+    ) -> (Result<Binding, BindError>, u32) {
+        if foreign {
+            return (Err(BindError::AddressNotLocal), next);
+        }
+        if port != 0 {
+            let wanted = Binding { address, port };
+            if self.conflicts(&wanted) {
+                return (Err(BindError::InUse), next);
+            }
+            return (Ok(wanted), next);
+        }
+        let (found, after) = select_port(range, offset, next, self, &address);
+        match found {
+            Some(port) => (Ok(Binding { address, port }), after),
+            None => (Err(BindError::NoEphemeral), after),
+        }
+    }
+
+    /// Puts `binding` and `value` in a vacant row and returns it, or
+    /// `NoRoom` when every row is taken. The caller found the binding free.
+    ///
+    /// # Errors
+    ///
+    /// `NoRoom` when every row holds an endpoint.
+    pub fn insert(&mut self, binding: Binding, value: V) -> Result<usize, BindError> {
+        match self.table.insert(binding, value) {
+            Ok(at) => Ok(at),
+            Err(_) => Err(BindError::NoRoom),
+        }
+    }
+
+    /// Makes row `at` vacant and returns what it held.
+    pub const fn remove(&mut self, at: usize) -> Option<(Binding, V)> {
+        self.table.remove(at)
+    }
+}
+
+/// A port is suitable for an endpoint on `address` when the endpoint it
+/// makes overlaps no bound one.
+impl<V, const N: usize> Suitable<Option<Address>> for Endpoints<V, N> {
+    fn suitable(&self, key: &Option<Address>, port: u16) -> bool {
+        !self.conflicts(&Binding {
+            address: *key,
+            port,
+        })
+    }
+}
+
+/// A source of at most one item: how a host hands one input to the machine
+/// that owns it. The item stays when the machine does not take it.
+pub struct One<T>(pub Option<T>);
+
+impl<T> crate::Source<T> for One<T> {
+    fn next(&mut self) -> Option<T> {
+        self.0.take()
+    }
+}
+
+/// The longest message [`prf`] takes: two IPv6 addresses with their lengths
+/// and two ports.
+pub const PRF_MESSAGE: usize = 40;
+
+/// The keyed pseudorandom function of the entropy spec (`EntropySpec.prf`).
+///
+/// The message's length as 8 octets little-endian, then the message, cut
+/// into 8-octet little-endian words (the last padded with zeros); each word
+/// in turn keys the next step with the first 32 octets of the generator's
+/// block for that word as counter. A message longer than [`PRF_MESSAGE`] is
+/// cut there.
+pub fn prf<G: Generator>(generator: &G, key: &[u8; 32], message: &[u8]) -> [u8; 32] {
+    let length = if message.len() < PRF_MESSAGE {
+        message.len()
+    } else {
+        PRF_MESSAGE
+    };
+    let mut padded = [0u8; PRF_MESSAGE + 8];
+    let mut octet = 0;
+    while octet < 8 {
+        padded[octet] = ((length as u64) >> (8 * octet)) as u8;
+        octet += 1;
+    }
+    let mut at = 0;
+    while at < length {
+        padded[8 + at] = message[at];
+        at += 1;
+    }
+    let words = (8 + length).div_ceil(8);
+    let mut state = *key;
+    let mut done = 0;
+    while done < words {
+        let mut word: u64 = 0;
+        let mut shift = 0;
+        while shift < 8 {
+            word |= u64::from(padded[8 * done + shift]) << (8 * shift);
+            shift += 1;
+        }
+        let block = generator.block(&state, word);
+        let mut copied = 0;
+        while copied < 32 {
+            state[copied] = block[copied];
+            copied += 1;
+        }
+        done += 1;
+    }
+    state
+}
+
+/// The octets of an address as IP carries them, most significant first,
+/// after their count (the entropy spec's encoding of an address), at `at`.
+/// Returns the position after them.
+const fn put_address(out: &mut [u8; PRF_MESSAGE], at: usize, address: &Address) -> usize {
+    match address {
+        Address::V4(a) => {
+            out[at] = 4;
+            let mut i = 0;
+            while i < 4 {
+                out[at + 1 + i] = (*a >> (8 * (3 - i))) as u8;
+                i += 1;
+            }
+            at + 5
+        }
+        Address::V6(a) => {
+            out[at] = 16;
+            let mut i = 0;
+            while i < 16 {
+                out[at + 1 + i] = (*a >> (8 * (15 - i))) as u8;
+                i += 1;
+            }
+            at + 17
+        }
+    }
+}
+
+/// A port as two octets, little-endian (the entropy spec's `leBytes 2`).
+const fn put_port(out: &mut [u8; PRF_MESSAGE], at: usize, port: u16) -> usize {
+    out[at] = port as u8;
+    out[at + 1] = (port >> 8) as u8;
+    at + 2
+}
+
+/// The first four octets of a `prf` result, little-endian.
+fn first_word(bytes: &[u8; 32]) -> u32 {
+    u32::from(bytes[0])
+        | u32::from(bytes[1]) << 8
+        | u32::from(bytes[2]) << 16
+        | u32::from(bytes[3]) << 24
+}
+
+/// RFC 6528 section 3 and RFC 9293 section 3.4.1: F(localip, localport,
+/// remoteip, remoteport, secretkey) (`EntropySpec.isnHash` of
+/// `SocketPair.encode`).
+pub fn isn_hash<G: Generator>(
+    generator: &G,
+    key: &[u8; 32],
+    local: &Address,
+    local_port: u16,
+    remote: &Address,
+    remote_port: u16,
+) -> u32 {
+    let mut message = [0u8; PRF_MESSAGE];
+    let at = put_address(&mut message, 0, local);
+    let at = put_port(&mut message, at, local_port);
+    let at = put_address(&mut message, at, remote);
+    let at = put_port(&mut message, at, remote_port);
+    first_word(&prf(generator, key, &message[..at]))
+}
+
+/// RFC 6056 section 3.3.3: `F(local_IP, remote_IP, remote_port,
+/// secret_key)` (`EntropySpec.portHash` of `Destination.encode`).
+pub fn port_hash<G: Generator>(
+    generator: &G,
+    key: &[u8; 32],
+    local: &Address,
+    remote: &Address,
+    remote_port: u16,
+) -> u32 {
+    let mut message = [0u8; PRF_MESSAGE];
+    let at = put_address(&mut message, 0, local);
+    let at = put_address(&mut message, at, remote);
+    let at = put_port(&mut message, at, remote_port);
+    first_word(&prf(generator, key, &message[..at]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const fn any(port: u16) -> Binding {
+        Binding {
+            address: None,
+            port,
+        }
+    }
+
+    const RANGE: PortRange = PortRange {
+        low: 5000,
+        high: 5002,
+    };
+
+    #[test]
+    fn exact_before_wildcard() {
+        let mut e: Endpoints<u8, 4> = Endpoints::new();
+        let one = Binding {
+            address: Some(Address::V4(1)),
+            port: 80,
+        };
+        assert!(e.insert(any(80), 1).is_ok());
+        let named = e.bind_result(Some(Address::V4(1)), 80, false, RANGE, 0, 0);
+        assert_eq!(named.0, Err(BindError::InUse));
+        let at = e.table.insert(one, 2).unwrap();
+        assert_eq!(e.lookup(&Address::V4(1), 80), Some(at));
+        assert_eq!(e.lookup(&Address::V4(2), 80), Some(0));
+        assert_eq!(e.lookup(&Address::V4(2), 81), None);
+        let foreign = e.bind_result(Some(Address::V4(9)), 1, true, RANGE, 0, 0);
+        assert_eq!(foreign.0, Err(BindError::AddressNotLocal));
+    }
+
+    #[test]
+    fn ephemeral_ports_follow_algorithm_3() {
+        let mut e: Endpoints<u8, 3> = Endpoints::new();
+        assert_eq!(
+            e.bind_result(None, 0, false, RANGE, 0, 0),
+            (Ok(any(5000)), 1)
+        );
+        assert!(e.insert(any(5000), 3).is_ok());
+        // Offset 7 starts at 5000 + 7 mod 3 = 5001.
+        assert_eq!(
+            e.bind_result(None, 0, false, RANGE, 7, 0),
+            (Ok(any(5001)), 1)
+        );
+        assert!(e.insert(any(5001), 3).is_ok());
+        assert_eq!(
+            e.bind_result(None, 0, false, RANGE, 0, 0),
+            (Ok(any(5002)), 3)
+        );
+        assert!(e.insert(any(5002), 4).is_ok());
+        assert_eq!(e.insert(any(5003), 4), Err(BindError::NoRoom));
+        assert_eq!(
+            e.bind_result(None, 0, false, RANGE, 0, 0),
+            (Err(BindError::NoEphemeral), 3)
+        );
+    }
+}

@@ -2,17 +2,15 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_push
-public import FictionetCore.Groups.table_Table_get
-public import FictionetCore.Groups.table_Table_get_mut
-public import FictionetEngineUdp.Groups.Address
-public import FictionetEngineUdp.Groups.IcmpReport
+public import FictionetCore.Groups.table_Table
+public import FictionetEngineUdp.Groups.IcmpError
+public import FictionetEngineUdp.Groups.IcmpError_is_source_quench
+public import FictionetEngineUdp.Groups.Delivery
 public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.Ip
 public import FictionetEngineUdp.Groups.Udp
 public import FictionetEngineUdp.Groups.word
 public import FictionetEngineUdp.Groups.Udp_drop
-public import FictionetEngineUdp.Groups.Udp_lookup
-public import FictionetEngineUdp.Groups.Udp_unreachable
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,13 +53,13 @@ def Udp.receive_icmp
       let i4 ← Slice.index_usize quoted 3#usize
       let remote_port ← word i3 i4
       let o ←
-        Udp.lookup IpInst coreconvertAsRefBSliceU8Inst self e.local_address
+        fictionet_core.endpoints.Endpoints.lookup self.bindings e.local_address
           local_port
       match o with
       | none =>
         Udp.drop IpInst coreconvertAsRefBSliceU8Inst self DropReason.IcmpNoPort
       | some «at» =>
-        let o1 ← fictionet_core.table.Table.get self.bindings «at»
+        let o1 ← fictionet_core.endpoints.Endpoints.get self.bindings «at»
         match o1 with
         | none => ok self
         | some counts =>
@@ -77,34 +75,20 @@ def Udp.receive_icmp
             match r with
             | core.result.Result.Ok _ =>
               let (o2, get_mut_back) ←
-                fictionet_core.table.Table.get_mut self.bindings «at»
+                fictionet_core.endpoints.Endpoints.get_mut self.bindings «at»
               match o2 with
               | none =>
-                let t := get_mut_back none
+                let e1 := get_mut_back none
                 let a := index_mut_back q1
-                ok { self with bindings := t, inboxes := a }
+                ok { self with bindings := e1, inboxes := a }
               | some counts1 =>
                 let i5 ← counts1.reports + 1#usize
-                let t := get_mut_back (some { counts1 with reports := i5 })
+                let e1 := get_mut_back (some { counts1 with reports := i5 })
                 let a := index_mut_back q1
-                ok { self with bindings := t, inboxes := a }
+                ok { self with bindings := e1, inboxes := a }
             | core.result.Result.Err _ =>
               let a := index_mut_back q1
               Udp.drop IpInst coreconvertAsRefBSliceU8Inst
                 { self with inboxes := a } DropReason.Full
-
-/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::ip_input]:
-    Source: 'engines/udp/src/lib.rs' -/
-def Udp.ip_input
-  {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize} (IpInst : Ip P)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (self : Udp P B N M) (input : IpInput B) :
-  Result (Udp P B N M)
-  := do
-  match input with
-  | IpInput.Datagram p =>
-    Udp.receive IpInst coreconvertAsRefBSliceU8Inst self p
-  | IpInput.Icmp e =>
-    Udp.receive_icmp IpInst coreconvertAsRefBSliceU8Inst self e
 
 end fictionet_engine_udp

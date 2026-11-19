@@ -1,0 +1,25 @@
+[package]
+name = "fictionet-engine-tcp-host"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "The TCP host for Fictionet: listeners and connections between one IP layer and the applications of one host, with no I/O."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-core = { path = "../../core" }
+fictionet-engine-tcp = { path = "../tcp" }
+
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
+fictionet-codec = { path = "../../codec" }
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp"] }
+
+[[bench]]
+name = "route"
+harness = false

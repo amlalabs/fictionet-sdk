@@ -17,6 +17,7 @@ members = [
     "engines/modbus",
     "engines/http1",
     "engines/tcp",
+    "engines/tcp-host",
     "engines/ip",
     "engines/http2",
     "engines/http3",
