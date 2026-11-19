@@ -1154,9 +1154,7 @@ theorem sendable6_at {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
     (he : IpSpec.emtuS6 (conf s.config Q S F H) m' (a16 src) (a16 dst) = emtu.val)
     (small : (send bytes r).payload.length + 8 < 2 ^ 64)
     (jumbo : ∃ bj, send6.supplied_jumbo_ok inst.coreconvertAsRefSelfSliceU8Inst r = ok bj ∧
-      (bj = true ↔ (65535 < (send bytes r).payload.length ∧ (send bytes r).protocol = 0 →
-        IpSpec.jumboFieldFrom (send bytes r).payload (send bytes r).payload.length 2
-          (8 + 8 * byteAt (send bytes r).payload 1) = some (send bytes r).payload.length))) :
+      (bj = true ↔ IpSpec.jumboOk6 (send bytes r) = true)) :
     ∃ b, send.Ip.sendable6 inst s r src dst emtu = ok b ∧
       (b = true ∧ (send bytes r).options = [] ↔
         IpSpec.Sendable6 (conf s.config Q S F H) m' (send bytes r)) := by
@@ -1240,9 +1238,7 @@ theorem sendable6_at {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
         ((send bytes r).protocol = 58 → 128 ≤ byteAt (send bytes r).payload 0) ∧
         IpSpec.unspecified6 (send bytes r).destination = false ∧
         (send bytes r).options = [] ∧ IpSpec.sendPayloadLength6 (send bytes r) < 2 ^ 32 ∧
-        (65535 < (send bytes r).payload.length ∧ (send bytes r).protocol = 0 →
-          IpSpec.jumboFieldFrom (send bytes r).payload (send bytes r).payload.length 2
-            (8 + 8 * byteAt (send bytes r).payload 1) = some (send bytes r).payload.length) ∧
+        IpSpec.jumboOk6 (send bytes r) = true ∧
         40 + IpSpec.sendPayloadLength6 (send bytes r) ≤
           IpSpec.emtuS6 (conf s.config Q S F H) m' (send bytes r).source
             (send bytes r).destination ∧
@@ -1372,13 +1368,10 @@ theorem held_is_empty_spec (inst : core.convert.AsRef B (Slice U8)) (h : types.H
   have := hin.1
   omega
 
-/-- The clause of `Sendable6` that `supplied_jumbo_ok` decides (RFC 2675 3,
-as the spec states it today): a payload over 65,535 octets that brings its
-own Hop-by-Hop header names its length in a Jumbo option. -/
+/-- The clause of `Sendable6` that `supplied_jumbo_ok` decides (RFC 2675
+2-3, `IpSpec.jumboOk6`). -/
 def JumboClause6 (req : IpSpec.Send) : Prop :=
-  65535 < req.payload.length ∧ req.protocol = 0 →
-    IpSpec.jumboFieldFrom req.payload req.payload.length 2 (8 + 8 * byteAt req.payload 1) =
-      some req.payload.length
+  IpSpec.jumboOk6 req = true
 
 set_option maxHeartbeats 2000000 in
 /-- `send` on a `Sendable6` request from an IPv6 source to an IPv6
@@ -1487,6 +1480,63 @@ theorem send6_whole {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dra
 #print axioms IpRust.held_is_empty_spec
 #print axioms IpRust.sendable6_at
 #print axioms IpRust.send6_whole
+
+/-- Every admitted step of a `Sendable6` send is the whole packet through a
+next hop (`Transition.send6`): it is not `Sendable4`, it fits EMTU_S whole
+so `sendFragments6`'s `large` fails (RFC 8200 4.5), and it is not
+refused. -/
+theorem admitted_send6_whole {cfg : IpSpec.Config} {m m' : IpSpec.Machine} {req : IpSpec.Send}
+    (ok : IpSpec.Sendable6 cfg m req) (h : IpSpec.Admitted cfg m (.send req) m') :
+    ∃ P hop rs, IpSpec.Emits6 m req P ∧
+      IpSpec.NextHop cfg m true req.source req.destination req.tos hop rs ∧
+      m' = sentWhole6 cfg m P hop rs ∧ m'.Fits cfg := by
+  have v6 : req.ipv6 = true := ok.1
+  cases h with
+  | accept t room =>
+    cases t with
+    | send4 _ _ _ _ ok4 => rw [ok4.1] at v6; cases v6
+    | send6 _ P hop rs _ emits route => exact ⟨P, hop, rs, emits, route, rfl, room⟩
+    | sendFragments4 _ _ _ _ _ _ _ valid => rw [valid.1] at v6; cases v6
+    | sendFragments6 _ _ _ _ _ _ large =>
+      have fit := ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+      have : req.payload.length ≤ IpSpec.sendPayloadLength6 req := by
+        unfold IpSpec.sendPayloadLength6; omega
+      omega
+    | refuse _ bad => exact absurd ok bad.2
+  | congested lower => exact lower.elim
+
+set_option maxHeartbeats 2000000 in
+/-- `send` on a `Sendable6` request from an IPv6 source to an IPv6
+destination, clipped to its buffers as `step` does, is the spec's
+`UpperStep` for `Message.send`: `send6_whole`, whose busy side covers every
+admitted step by `admitted_send6_whole`. `jumbo` and `supplied` as in
+`send6_whole`, until I9's Jumbo window. -/
+theorem send6_whole_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (r : engine.Send B) (src dst : U128) (hs : r.source = .V6 src) (hd : r.destination = .V6 dst)
+    (sb : IpSpec.Sendable6 (conf s.config Q S F H) m (send bytes r))
+    (jumbo : ∀ r' : engine.Send B, SendIn bytes r' → send bytes r' = send bytes r →
+      ∃ bj, send6.supplied_jumbo_ok inst.coreconvertAsRefSelfSliceU8Inst r' = ok bj ∧
+        (bj = true ↔ JumboClause6 (send bytes r)))
+    (supplied : 65535 < (send bytes r).payload.length → (send bytes r).protocol = 0 →
+      suppliedJumbo6 (send bytes r).payload = some (send bytes r).payload.length) :
+    ∃ r' b s', engine.Send.clipped inst.coreconvertAsRefSelfSliceU8Inst r = ok r' ∧
+      send.Ip.send inst s r' = ok (b, s') ∧ UpperStep bytes s m (.send (send bytes r)) b s' := by
+  obtain ⟨r', b, s', hc, run, cfg, handles, out⟩ :=
+    send6_whole bytes inst laws s m rel r src dst hs hd sb jumbo supplied
+  refine ⟨r', b, s', hc, run, cfg, handles, ?_⟩
+  by_cases taken : b = true
+  · rw [ite_yes taken] at out ⊢
+    exact out
+  · rw [ite_no taken] at out ⊢
+    obtain ⟨same, none⟩ := out
+    refine ⟨same, fun ⟨m', adm⟩ => ?_⟩
+    obtain ⟨P, hop, rs, emits, nh, rfl, fits⟩ := admitted_send6_whole sb adm
+    exact none P hop rs emits nh fits
+
+#print axioms IpRust.admitted_send6_whole
+#print axioms IpRust.send6_whole_refines
 
 end Send6
 
