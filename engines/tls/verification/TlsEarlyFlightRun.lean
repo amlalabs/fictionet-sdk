@@ -102,7 +102,7 @@ theorem eClientFinishedStep :
     have valid := (earlyFraming.1 _ _ [] decoded).2
     exact ⟨by simp, by simpa using frameLength_encode earlyCodec _ valid.2 []⟩
   apply Step.receive _ _ _ eServerFinRecord _ failed closed
-    (by simp [ReadsRecords, server]) (decodeRecord_complete _ short)
+    (by simp [ReadsRecords, server, config, phase, cEeIs.2.2.2.1]) (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo)
     (clear := inner 22 (encode (.finished finishedBytes)) 0)
     (content := encode (.finished finishedBytes)) (kind := 22)
@@ -481,21 +481,17 @@ def efObservations : List Observation :=
 theorem eClientFinished_path :
     Path earlyCodec keyedCrypto earlyClientConfig ⟨eClientFinished, []⟩ efActions efObservations
       ⟨eClientConnected, []⟩ := by
-  have endedFailed : eClientEnded.failed = false := eClientEndedIs.1
-  have connectedFailed : eClientConnected.failed = false := eClientConnectedIs.2.2.1
   have eoed := Transition.input eClientFinished eClientEnded [] eClientEndedEffects _ eoedSendStep
     (by
-      rw [endedFailed]
+      rw [queueAfter_nil]
       simp [eClientEndedEffects, messageEffects, compatibilityEffects, earlyClientConfig, config])
   have fin := Transition.input eClientEnded eClientConnected [] eClientConnectedEffects _ finSendStep
     (by
-      rw [connectedFailed]
+      rw [queueAfter_nil]
       simp [eClientConnectedEffects, messageEffects, compatibilityEffects, earlyClientConfig,
         config]
       split <;> simp)
-  rw [endedFailed, eClientFinishedIs.1] at eoed
-  rw [connectedFailed, endedFailed] at fin
-  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, List.nil_append] at eoed fin
+  rw [queueAfter_nil] at eoed fin
   exact (Path.cons eoed (Path.drain _ _ _ _ _)).append
     (Path.cons fin (Path.drain _ _ _ _ _))
 
