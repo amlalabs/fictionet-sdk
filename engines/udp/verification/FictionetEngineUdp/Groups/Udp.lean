@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
-public import FictionetEngineUdp.Groups.Address
-public import FictionetEngineUdp.Groups.SendError
-public import FictionetEngineUdp.Groups.IcmpReport
-public import FictionetEngineUdp.Groups.Outgoing
+public import FictionetEngineUdp.Groups.Datagram
+public import FictionetEngineUdp.Groups.Answer
+public import FictionetEngineUdp.Groups.Delivery
+public import FictionetEngineUdp.Groups.Request
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Counts
 @[expose] public section
@@ -32,7 +32,7 @@ namespace fictionet_engine_udp
 structure Udp (P : Type _) (B : Type _) (N : Std.Usize) (M : Std.Usize) where
   ip : P
   config : Config
-  bindings : fictionet_core.table.Table Binding Counts N
+  bindings : fictionet_core.endpoints.Endpoints Counts N
   inboxes : Array (fictionet_core.queue.Queue (Delivery B) M) N
   answer : Option Answer
   pending : Option (Request B)

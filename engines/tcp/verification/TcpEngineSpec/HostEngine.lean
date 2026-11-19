@@ -101,6 +101,23 @@ inductive HostEngineStep (src : IssSource) : HostEngine → HostEngine → Prop 
       HostEngineStep src e { e with
         host := e.host.open fresh p.binding false p.config src choice,
         parked := e.parked.filter (fun q => q.binding != p.binding) }
+  /-- RFC 9293 section 3.10.7.3: a passive connection reset in SYN-RECEIVED
+  returns to LISTEN, and `Host.collect` restores its listener record while
+  the endpoint already listens under another name. The host engine keeps
+  one record an endpoint: the other is closed, a CLOSE in LISTEN (its
+  `.error .closing` and `.closed` are in the user queue, as `Host.command`
+  puts them there). -/
+  | release (e : HostEngine) (l : Listener) (choice : Choice)
+      (member : l ∈ e.host.listeners)
+      (other : ∃ l' ∈ e.host.listeners, l'.name ≠ l.name ∧ l'.binding = l.binding)
+      (allowed : HostChoice e.host choice)
+      (batch : ∀ c ∈ e.host.connections, c.engine.tcb.batchPending = false) :
+      HostEngineStep src e { e with host := e.host.command l.name .close src choice }
+  /-- A restored listener record on a parked endpoint: the endpoint listens
+  again, so it is no longer parked. No spec step. -/
+  | adopt (e : HostEngine) (p : Parked) (member : p ∈ e.parked)
+      (listens : e.host.listens p.binding) :
+      HostEngineStep src e { e with parked := e.parked.filter (fun q => q.binding != p.binding) }
   /-- Every other spec step, as the spec takes it: OPEN, commands, ICMP,
   path MTU, ticks, probes, recovery and draining. A recovery forgets the
   parked endpoints with the listeners. -/
@@ -122,6 +139,14 @@ theorem HostEngineStep.refines {src : IssSource} {e e' : HostEngine}
     exact .step (.receive _ i choice allowed) (.refl _)
   | unpark p fresh choice _ _ settings openAllowed =>
     exact .step (.open _ fresh p.binding false _ choice settings openAllowed) (.refl _)
+  | release l choice _ _ allowed batch =>
+    refine .step (.command _ l.name .close choice rfl allowed ?_ ?_) (.refl _)
+    · intro c _ _
+      simp [Event.freshIss]
+    · intro c hc
+      exact Or.inl (batch c hc)
+  | adopt p _ _ =>
+    exact .refl _
   | other h2 s _ =>
     exact .step s (.refl _)
 
