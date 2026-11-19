@@ -270,3 +270,6 @@ package tlsSpec where
 
 -- Fable's client-window record invariant.
 @[default_target] lean_lib TlsClientRecords
+
+-- Crypto services whose record protection depends on the key; the early-data codec.
+@[default_target] lean_lib TlsKeyedCrypto
