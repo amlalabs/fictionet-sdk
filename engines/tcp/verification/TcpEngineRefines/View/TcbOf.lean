@@ -121,6 +121,7 @@ structure TcbOk (t : control.Tcb) : Prop where
   ecnBlocked : ∀ x, t.ecn_blocked_until = some x → x.val ≤ far
   quietUntil : ∀ x, t.quiet_until = some x → x.val ≤ far
   rows : ∀ r x, row t r = some x → x ≤ far
+  probeInterval : t.probe_interval.val ≤ far
   table : TimersProofs.Inv t.timers
   rtt : RttRel t.rtt t.rtt_config t.ceiling (rttOf t) t.syn_retransmitted (state t.state)
   rttInitial : t.rtt_config.initial_rto.val = t.initial_rto.val
@@ -175,7 +176,7 @@ theorem tcbRel_tcbOf (base : TcpSpec.Tcb) {t : control.Tcb} (ok : TcbOk t) :
   probe := storedRow_self (ok.rows _)
   override := storedRow_self (ok.rows _)
   keep := storedRow_self (ok.rows _)
-  probeInterval := rfl
+  probeInterval := (Nat.min_eq_left ok.probeInterval).symm
   unackedBytes := rfl
   unackedSegments := rfl
   timing := rfl

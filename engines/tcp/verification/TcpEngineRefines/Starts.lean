@@ -149,6 +149,7 @@ theorem initial_tcb_rel (W : World B S) (SENT : Usize) (c : Config) (rc : rtt.Tc
         ecnBlocked := fun x h => by cases h
         quietUntil := by first | exact none_le | exact quiet_le
         rows := fun r x h => ?_
+        probeInterval := by simp [far]
         table := table
         rtt := rtt _
         rttInitial := cg2

@@ -279,7 +279,9 @@ structure TcbRel (t : control.Tcb) (a : TcpSpec.Tcb) : Prop where
   probe : storedRow (row t control.PROBE.val) a.probeAt
   override : storedRow (row t control.OVERRIDE.val) a.overrideAt
   keep : storedRow (row t control.KEEP.val) a.keepAt
-  probeInterval : t.probe_interval.val = a.probeInterval
+  /-- RFC 9293 section 3.8.6.1: the persist interval, stopped at `far` as
+  `Tcb::rto` stops the RTO it starts from (audit D8). -/
+  probeInterval : t.probe_interval.val = min a.probeInterval far
   unackedBytes : t.unacked_bytes.val = a.unackedBytes
   unackedSegments : t.unacked_segments.val = a.unackedSegments
   timing : t.timing.map timed = a.timing
