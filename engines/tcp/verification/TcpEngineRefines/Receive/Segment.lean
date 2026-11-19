@@ -1416,7 +1416,7 @@ theorem accept_pending (W : World B S)
     obtain ⟨iss, st', hd, hv, lo, hi, hst'⟩ := draw_iss_spec W _ m1.body.tcb m1.frame.serves
     have hiss : drawnIss W (acceptTcb t) = drawnIss W t := rfl
     rw [hiss] at hv
-    have m2 := mid_services m1 st' hst'
+    have m2 := segment_mid_services m1 st' hst'
     obtain ⟨s4, s5, h4, h5, m5⟩ := listenSyn _ a n (acceptTcb t) [] syn iss m2
       (inside_accept ins pend) (by omega) rfl clipSyn hsy lo hi
       (by simp [TcpSpec.startSyn])
