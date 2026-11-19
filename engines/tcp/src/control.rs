@@ -650,9 +650,13 @@ impl Tcb {
     }
 
     /// RFC 9293 section 3.8.6.2.1: the usable right edge, from the send
-    /// window and cwnd plus limited transmit.
+    /// window and cwnd plus limited transmit. The allowance saturates: past
+    /// a word it is above any SND.WND, so the minimum is SND.WND either way.
     pub fn usable_right(&self) -> u64 {
-        let allowance = self.congestion.cwnd + limited_transmit(&self.congestion);
+        let allowance = self
+            .congestion
+            .cwnd
+            .saturating_add(limited_transmit(&self.congestion));
         self.snd_una + min64(self.snd_window, allowance)
     }
 

@@ -202,6 +202,7 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         unfold row at h
         rw [show (tcbB tab).timers = tab from rfl, rows r] at h
         cases h
+      probeInterval := by simp [tcbB, tcb, far]
       table := table
       rtt := by
         refine ⟨?_, ?_, rfl, ?_, ?_, rfl, rfl, rfl, (fun h => ?_), (fun h => ?_)⟩
@@ -214,7 +215,6 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
       rttInitial := rfl
       sackHistoryLen := by simp [tcbB, tcb]
       tsClockRange := by simp [tcbB, tcb]
-      probeInterval := by simp [tcbB, tcb, far]
       sendFraction := by simp [tcbB, tcb]
       receiveFraction := by simp [tcbB, tcb] }
   have live : liveStamps (shellB W tab w3).engine.tcb = [(seq 77#u32, 5, 104)] := by
