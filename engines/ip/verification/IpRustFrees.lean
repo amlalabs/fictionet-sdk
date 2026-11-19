@@ -237,26 +237,18 @@ theorem fits_after_freed {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
 
 /-- `deliver` with a held row is `deliver` from the freed engine with
 `END`, a refusal leaving `s`. -/
-theorem deliver_freed {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
-    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+theorem deliver_freed {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s s1 : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
     (rel1 : Rel bytes s1 m1) (release : Usize) (fr : FreedAt inst s release s1)
-    (d : engine.Delivery B) (inside : DeliveryIn bytes d)
-    (small : 2 * (1 + (delivery bytes d).storage) < 2 ^ 64) :
+    (d : engine.Delivery B) :
     receive.Ip.deliver inst s d release = fromFreed s (receive.Ip.deliver inst s1 d types.END) := by
   obtain ⟨c, l, ch, f, v, hc, le, hfree, rfl, hv⟩ := fr
-  obtain ⟨xs, held, -, -, -⟩ := rel.received
   obtain ⟨okL, ys, holds, -, -⟩ := rel.delivered
-  obtain ⟨n, hn, hnv⟩ := delivery_charge bytes inst.coreconvertAsRefSelfSliceU8Inst d inside
-    (by omega)
-  obtain ⟨one, ho, hov⟩ := ok_of_spec (UScalar.add_spec (x := 1#u64) (y := n) (by scalar_tac))
-  have hov' : one.val = 1 + (delivery bytes d).storage := by simp at hov; omega
-  obtain ⟨two, h2, -⟩ := ok_of_spec (UScalar.mul_spec (x := 2#u64) (y := one) (by scalar_tac))
   unfold receive.Ip.deliver
-  simp only [hn, ho, h2, bind_ok, hc, slot_charge_end bytes inst _ m1 rel1,
+  simp only [bind_ok, hc, slot_charge_end bytes inst _ m1 rel1,
     free_slot_end bytes inst _ m1 rel1, hfree,
     fits_after_freed bytes inst s m rel c le l ch f v hv, fromFreed_bind, fromFreed_ite,
-    fromFreed_ok]
+    fromFreed_ok, fromFreed_uncurry]
   unfold types.Links.is_full
   simp only [bind_ok]
   by_cases tfull : s.delivered.len ≥ Q
@@ -264,12 +256,14 @@ theorem deliver_freed {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
   have troom : s.delivered.len.val < Q.val := by
     have : ¬ Q.val ≤ s.delivered.len.val := fun h => tfull ((UScalar.le_equiv _ _).mpr h)
     omega
-  obtain ⟨kept, hk, -, -⟩ := delivery_clone_spec bytes laws d inside
-  obtain ⟨row, l', c', push, -⟩ :=
-    push_back_spec s.delivered s.delivered_chain ys kept okL holds troom rel.sizes.1
-  obtain ⟨r, q, pushq, -⟩ := QueueProofs.push_spec s.received xs held
-    (.Deliver d { row := row, serial := s.next_serial })
-  simp [tfull, hk, push, pushq]
+  -- With a free row, the push succeeds for whatever the clone gives.
+  have pushes : ∀ x, ∃ row l' c', types.Links.push_back s.delivered s.delivered_chain x =
+      ok (core.result.Result.Ok row, l', c') := fun x => by
+    obtain ⟨row, l', c', push, -⟩ :=
+      push_back_spec s.delivered s.delivered_chain ys x okL holds troom rel.sizes.1
+    exact ⟨row, l', c', push⟩
+  choose row l' c' push using pushes
+  simp [tfull, push]
 
 /-- `emit_freeing` with a held row is `emit` from the freed engine, a
 refusal leaving `s`. -/
@@ -422,3 +416,6 @@ end IpRust
 #print axioms IpRust.outgoing_freed
 #print axioms IpRust.error_goes_with
 #print axioms IpRust.report_freed
+#print axioms IpRust.free_true_freed
+#print axioms IpRust.transport_error_freed
+#print axioms IpRust.echo4_freed
