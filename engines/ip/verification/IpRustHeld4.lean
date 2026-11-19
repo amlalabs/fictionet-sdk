@@ -1,5 +1,6 @@
 import IpRustWhole4
 import IpRustFreesIcmp
+import IpRustIcmpArms4
 
 /-! # `dispatch4` from the spec start state `Frees` names
 
@@ -169,6 +170,49 @@ theorem dispatch4_icmp_bad_frees {Draft : Type} {draft : Draft → List U8} {Q S
       obtain ⟨c, l, ch, f, v, -, -, -, rfl, -⟩ := freed
       exact ⟨true, _, dispatch4_icmp_bad bytes laws _ m1 rel1 inp fragmented rep icmp notEcho bad⟩
 
+/-- `dispatch4_user4` with the held row `Frees` names. -/
+theorem dispatch4_user4_frees {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (release : Usize)
+    (m1 : IpSpec.Machine) (fr : Frees s m release m1)
+    {src dst : U32} {proto : U8} {header payload invoking : types.Held B}
+    (inp : Input4 bytes src dst proto header payload invoking) (fragmented rep : Bool)
+    (icmp : proto.val = 1)
+    (kind : FictionetSpec.Ip.byteAt (held bytes payload) 0 = 0 ∨
+      FictionetSpec.Ip.byteAt (held bytes payload) 0 = 14)
+    (valid : ∀ spec, IpSpec.ValidIcmp (IpSpec.control4
+      (IpSpec.stampHeader4 m1.now spec (held bytes header)) (held bytes payload) fragmented spec)) :
+    ∃ r s', receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+        release = ok (r, s') ∧
+      Dispatched bytes s m1 (held bytes header) (held bytes payload) fragmented rep
+        (held bytes invoking) r s' :=
+  dispatch4_frees bytes inst s m rel release m1 fr src dst proto header payload invoking rep
+    fragmented fun s1 freed rel1 => by
+      obtain ⟨c, l, ch, f, v, -, -, -, rfl, -⟩ := freed
+      exact dispatch4_user4 bytes laws _ m1 rel1 inp fragmented rep icmp kind valid
+
+/-- `dispatch4_icmp_silent` with the held row `Frees` names. -/
+theorem dispatch4_icmp_silent_frees {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (release : Usize)
+    (m1 : IpSpec.Machine) (fr : Frees s m release m1)
+    {src dst : U32} {proto : U8} {header payload invoking : types.Held B}
+    (inp : Input4 bytes src dst proto header payload invoking) (fragmented rep : Bool)
+    (icmp : proto.val = 1)
+    (kind : FictionetSpec.Ip.byteAt (held bytes payload) 0 = 13 ∨
+      FictionetSpec.Ip.byteAt (held bytes payload) 0 = 17 ∨
+      FictionetSpec.Ip.byteAt (held bytes payload) 0 = 18)
+    (valid : ∀ spec, IpSpec.ValidIcmp (IpSpec.control4
+      (IpSpec.stampHeader4 m1.now spec (held bytes header)) (held bytes payload) fragmented spec)) :
+    ∃ r s', receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+        release = ok (r, s') ∧
+      Dispatched bytes s m1 (held bytes header) (held bytes payload) fragmented rep
+        (held bytes invoking) r s' :=
+  dispatch4_frees bytes inst s m rel release m1 fr src dst proto header payload invoking rep
+    fragmented fun s1 freed rel1 => by
+      obtain ⟨c, l, ch, f, v, -, -, -, rfl, -⟩ := freed
+      exact ⟨true, _, dispatch4_icmp_silent bytes laws _ m1 rel1 inp fragmented rep icmp kind valid⟩
+
 end Held
 
 end IpRust
@@ -180,3 +224,5 @@ end IpRust
 #print axioms IpRust.dispatch4_unknown_frees
 #print axioms IpRust.dispatch4_echo_group_frees
 #print axioms IpRust.dispatch4_icmp_bad_frees
+#print axioms IpRust.dispatch4_user4_frees
+#print axioms IpRust.dispatch4_icmp_silent_frees
