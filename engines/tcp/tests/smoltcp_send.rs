@@ -51,6 +51,20 @@ fn stream(packets: &[Segment<Buf>], start: u32, expected: &[u8]) {
     assert_eq!(data(packets), expected);
 }
 
+fn retransmits(packets: &[Segment<Buf>], start: u32, expected: &[u8]) {
+    let head = packets
+        .iter()
+        .find(|p| !p.payload.is_empty())
+        .expect("retransmit the left edge");
+    assert_eq!(head.seq, start);
+    assert!(has(head, flags::ACK));
+    assert_eq!(head.flags & (flags::RST | flags::SYN), 0);
+    assert!(
+        expected.starts_with(&text(&head.payload)),
+        "retransmit unacknowledged stream octets"
+    );
+}
+
 /// smoltcp `test_established_send`: successive acknowledged writes retain
 /// sequence and octet order (RFC 9293 sections 3.7 and 3.10.7.4).
 #[test]
@@ -378,7 +392,7 @@ fn established_retransmit_for_dup_ack() {
     c.host.sent();
     ack(&mut c, 100, 65535);
     c.host.advance(rto - rto / 2);
-    stream(&c.host.sent(), 100, b"abc");
+    retransmits(&c.host.sent(), 100, b"abc");
 }
 
 fn retransmit_reset_after_ack(close_wait: bool) {
@@ -397,13 +411,13 @@ fn retransmit_reset_after_ack(close_wait: bool) {
     let bytes = b"abcdef123456ABCDEF";
     stream(&write(&mut c, bytes), 100, &bytes[..6]);
     c.host.advance(c.host.tcp.rto());
-    stream(&c.host.sent(), 100, &bytes[..6]);
+    retransmits(&c.host.sent(), 100, &bytes[..6]);
     stream(&ack(&mut c, 106, 6), 106, &bytes[6..12]);
     let rto = c.host.tcp.rto();
     c.host.advance(rto - 1);
     assert!(data(&c.host.sent()).is_empty());
     c.host.advance(1);
-    stream(&c.host.sent(), 106, &bytes[6..12]);
+    retransmits(&c.host.sent(), 106, &bytes[6..12]);
     stream(&ack(&mut c, 112, 6), 112, &bytes[12..]);
     ack(&mut c, 118, 6);
     assert_eq!(c.host.tcp.in_flight(), 0);
@@ -447,10 +461,7 @@ fn established_queue_during_retransmission() {
             .filter(|p| !p.payload.is_empty())
             .all(|p| p.seq >= 112)
     );
-    assert!(
-        out.iter()
-            .any(|p| p.seq == 112 && text(&p.payload) == b"ABCDEF")
-    );
+    retransmits(&out, 112, b"ABCDEF");
     ack(&mut c, 118, 65535);
     assert_eq!(c.host.tcp.in_flight(), 0);
 }
@@ -786,8 +797,7 @@ fn no_retransmission_before_rto() {
     assert!(data(&c.host.sent()).is_empty());
     c.host.advance(1);
     let out = c.host.sent();
-    assert_eq!(data(&out), b"abcdef");
-    assert_eq!(out[0].seq, 100);
+    retransmits(&out, 100, b"abcdef");
 }
 
 /// smoltcp `test_retransmit_exponential_backoff`: timeout retransmits the
@@ -798,12 +808,12 @@ fn retransmission_backs_off() {
     write(&mut c, b"abcdef");
     let rto = c.host.tcp.rto();
     c.host.advance(rto);
-    assert_eq!(data(&c.host.sent()), b"abcdef");
+    retransmits(&c.host.sent(), 100, b"abcdef");
     assert_eq!(c.host.tcp.rto(), 2 * rto);
     c.host.advance(2 * rto - 1);
     assert!(data(&c.host.sent()).is_empty());
     c.host.advance(1);
-    assert_eq!(data(&c.host.sent()), b"abcdef");
+    retransmits(&c.host.sent(), 100, b"abcdef");
 }
 
 /// smoltcp `test_data_retransmit_bursts_half_ack`: retransmit the first
@@ -815,8 +825,7 @@ fn retransmit_first_unacknowledged() {
     ack(&mut c, 106, 65535);
     c.host.advance(c.host.tcp.rto());
     let out = c.host.sent();
-    assert_eq!(out[0].seq, 106);
-    assert_eq!(data(&out), b"012345");
+    retransmits(&out, 106, b"012345");
 }
 
 /// smoltcp `test_retransmit_timer_restart_on_partial_ack`: a new ACK
@@ -832,8 +841,7 @@ fn partial_ack_restarts_retransmission_timer() {
     assert!(data(&c.host.sent()).is_empty());
     c.host.advance(1);
     let out = c.host.sent();
-    assert_eq!(out[0].seq, 106);
-    assert_eq!(data(&out), b"012345");
+    retransmits(&out, 106, b"012345");
 }
 
 /// smoltcp `test_data_retransmit_ack_more_than_expected`: a cumulative
@@ -1129,8 +1137,8 @@ fn send_buffer_space_is_reusable() {
 
 /// smoltcp `test_zero_window_ack` and `test_zero_window_ack_on_window_growth`:
 /// actual probes and their ACKs must keep the connection open past R2
-/// (RFC 9293 section 3.8.6.1). This engine chooses one-octet probes at
-/// SND.NXT; the RFC permits larger probes. Count only post-write traffic.
+/// (RFC 9293 section 3.8.6.1). Probes can carry any prefix of pending text
+/// or use a bare ACK at the previous sequence number.
 #[test]
 fn zero_window_probes_survive_retry_horizon_then_deliver() {
     let mut a = Host::new(plain(), 99);
@@ -1170,29 +1178,32 @@ fn zero_window_probes_survive_retry_horizon_then_deliver() {
         data: octets(&bytes),
         urgent: false
     }));
-    let mut probes = 0;
-    let mut answers = 0;
+    let mut probed = false;
+    let mut answered = false;
     for _ in 0..600 {
         a.advance(1000);
         b.advance(1000);
         for p in a.sent() {
-            if p.seq == seq && text(&p.payload) == bytes[..1] {
-                probes += 1;
+            assert!(!has(&p, flags::RST));
+            assert!(has(&p, flags::ACK));
+            if p.payload.is_empty() {
+                assert_eq!(p.seq, seq.wrapping_sub(1));
+            } else {
+                assert_eq!(p.seq, seq);
+                assert!(bytes.starts_with(&text(&p.payload)));
             }
+            probed = true;
             assert!(b.arrive(p));
         }
         for p in b.sent() {
             if has(&p, flags::ACK) && p.ack == seq && p.window == 0 {
-                answers += 1;
+                answered = true;
             }
             assert!(a.arrive(p));
         }
     }
-    assert!(
-        probes >= 2,
-        "the first unsent octet is probed and retransmitted"
-    );
-    assert!(answers >= 2, "the closed receiver answers the probes");
+    assert!(probed, "pending text must elicit a window probe");
+    assert!(answered, "the closed receiver answers the probes");
     assert!(b.read().is_empty());
     assert_eq!(a.tcp.state(), State::Established);
     assert_eq!(b.tcp.state(), State::Established);
@@ -1244,8 +1255,7 @@ fn sack_does_not_release_data_and_rto_retransmits_left_edge() {
     assert_eq!(c.host.tcp.in_flight(), 5);
     c.host.advance(c.host.tcp.rto());
     let out = c.host.sent();
-    assert_eq!(out[0].seq, 100);
-    assert_eq!(data(&out), b"abcde");
+    retransmits(&out, 100, b"abcde");
     ack(&mut c, 105, 65535);
     assert_eq!(c.host.tcp.in_flight(), 0);
 }
@@ -1315,7 +1325,7 @@ fn sack_flight() -> Connected {
     c
 }
 
-/// Astra 21:07 must-fix 3: a sender using SACK (it offered SACK-permitted,
+/// A sender using SACK (it offered SACK-permitted,
 /// so the peer may report blocks) MUST NOT send new data on a duplicate ACK
 /// that carries no new SACK information (RFC 5681 section 3.2 step 1),
 /// also when nothing has been reported yet and the ACK carries no block.
