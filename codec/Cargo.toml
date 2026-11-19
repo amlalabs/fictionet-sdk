@@ -20,8 +20,15 @@ fictionet-core = { path = "../core" }
 [dev-dependencies]
 divan = "0.1"
 fictionet-bench-support = { path = "../bench-support" }
+etherparse = "0.21"
+hickory-proto = { version = "0.26.3", default-features = false, features = ["std"] }
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp"] }
 
 [[bench]]
 name = "checksum"
+harness = false
+
+[[bench]]
+name = "headers"
 harness = false
 
