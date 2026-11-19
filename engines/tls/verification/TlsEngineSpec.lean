@@ -2424,14 +2424,16 @@ def recordChecks (cfg : Config) (c : State) (r : TLSPlaintext) : Checks :=
    (((readTraffic cfg c).epoch = .plaintext → r.ctype ≠ 23), 10),
    (((readTraffic cfg c).epoch ≠ .plaintext → r.ctype = 20 ∨ r.ctype = 23), 10)]
 
-/-- Section 4.2.10 rejection: before a retry all early-data application
-records are skipped; otherwise trial decryption under the handshake key
-separates rejected early records from the client's handshake flight. The
-budget bounds work even when the rejected PSK is unknown. RFC 8446 sections 4.2.10. -/
+/-- Section 4.2.10 rejection: after a HelloRetryRequest all early-data
+application records are skipped; after a ServerHello trial decryption under
+the handshake key separates rejected early records from the client's
+handshake flight. Both rules are named by the server's reply, so a server
+that has not replied reads no record (`ReadsRecords`). The budget bounds
+work even when the rejected PSK is unknown. RFC 8446 section 4.2.10. -/
 def Skippable (cfg : Config) (c : State) (r : TLSPlaintext) : Prop :=
   cfg.side = .server ∧ c.earlyOffered = true ∧ c.earlyAccepted = false ∧
   c.clientFinished = false ∧ c.earlySkipEnded = false ∧ r.ctype = 23 ∧
-  (c.phase = .answerHello ∨ c.phase = .retryHello ∨ c.serverHello.isSome)
+  (c.phase = .retryHello ∨ c.serverHello.isSome)
 
 inductive ReceiveRecord (w : Codec) (k : Crypto) (cfg : Config) :
     State → TLSPlaintext → State → List Effect → Prop where
@@ -2569,16 +2571,18 @@ def Input.elapsed : Input → Nat
   | .tick elapsedMs => elapsedMs
   | _ => 0
 
-/-- RFC 8446 section 4.4.4: "Once a side has sent its Finished message and
-has received and validated the Finished message from its peer, it may begin
-to send and receive Application Data over the connection." A client that has
-verified the server's Finished but not yet sent its own therefore reads no
-further record: the server's 0.5-RTT data stays in the transport until the
-client's flight is out, instead of being delivered early or held here in
-unbounded storage. The server has no such window: the only data it may read
-before the client's Finished is accepted early data. -/
+/-- RFC 8446 sections 4.4.4, 4.2.10, 5.3 and 6.2. An endpoint reads no
+record in three windows, and the record stays in the transport. A client
+that has verified the server's Finished and not yet sent its own reads
+nothing (section 4.4.4). A server that holds a ClientHello and has not sent
+its reply reads nothing: both early-data skip rules of section 4.2.10 are
+named by the reply. And no endpoint reads while a record it sealed is still
+held: a peer record can require a fatal alert (section 6.2), and the alert
+must leave after the records sealed before it (section 5.3). -/
 def ReadsRecords (cfg : Config) (c : State) : Prop :=
-  ¬ (cfg.side = .client ∧ c.serverFinished = true ∧ c.clientFinished = false)
+  ¬ (cfg.side = .client ∧ c.serverFinished = true ∧ c.clientFinished = false) ∧
+  ¬ (cfg.side = .server ∧ c.phase = .answerHello) ∧
+  c.outgoing = []
 
 /-- The public engine relation. Every accepted receive originates in exactly
 one decoded record and every handshake send emits the exact transcript bytes.

@@ -2996,7 +2996,7 @@ theorem Agree.dataAllowed {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     simp only [hs, ite_true, reduceCtorEq, false_and, or_false] at allowed
     have cf : c.clientFinished = true := by
       cases h : c.clientFinished
-      · exact absurd ⟨hs, allowed, h⟩ reads
+      · exact absurd ⟨hs, allowed, h⟩ reads.1
       · rfl
     exact Or.inl (run.clientFinished cf)
   | server =>
@@ -3048,9 +3048,8 @@ theorem ReceiveRecordL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : Stat
         rfl, rfl, rfl, rfl, rfl⟩
     refine delivered.agree (bumped _ v) (by rw [v.failed]; exact running)
       (by rw [v.readClosed]; exact reading) ?_ ext hsnap
-    unfold ReadsRecords at *
-    rw [v.serverFinished, v.clientFinished]
-    exact reads
+    unfold ReadsRecords bumpRead at *
+    split <;> exact reads
   | badHeader _ _ a _ _ faulted _ abort =>
     exact abort.agreeAt agree running (fault_errorCode (recordChecks_codes _ _ _) faulted) hsnap
   | badMac _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.agreeAt agree running (by decide) hsnap
