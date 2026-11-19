@@ -408,13 +408,13 @@ theorem EarlyReadKept.step {w : Codec} {k : Crypto} {cfg : Config}
     exact kept.receiveRecord received
   case malformedRecord => exact EarlyReadKept.abort (by assumption)
   case send =>
-    rename_i sent _ _ _ _ order checked _ _ chunks _ emit
+    rename_i sent _ _ _ _ order checked _ _ chunks _ _ emit
     have same := chunks.same
     exact emit.preserve _ (fun _ _ h => h)
       ((kept.same same).commit ((nextPhase_same same _ _).trans order)
         ((earlyFacts_of_checks checked).same same))
   case sendFlight =>
-    rename_i planned sent _ _ _ _ _ _ flight _ _ emit
+    rename_i planned sent _ _ _ _ _ _ flight _ _ _ emit
     have same : SameButWrite planned (sentFlight c planned sent) := rfl
     exact emit.preserve _ (fun _ _ h => h) ((kept.localFlight flight).same same)
   case abortNegotiation => exact EarlyReadKept.abort (by assumption)
