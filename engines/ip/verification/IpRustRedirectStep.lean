@@ -225,7 +225,7 @@ theorem redirect_moves_rel {Q S F H : Usize} (s1 : engine.Ip B Q S F H) (m : IpS
       (addr gateway)).Fits (conf s1.config Q S F H))
     {xs : List engine.Route} (hm : m.routes = xs.map route)
     {ys : List (engine.Output B)} (hmq : m.received = ys.map (output bytes))
-    (hin : ∀ x ∈ ys, OutputIn bytes x) (hfresh : ∀ x ∈ ys, HandleFresh s1 x)
+    (hin : ∀ x ∈ ys, OutputIn bytes x) (hfresh : ∀ x ∈ ys, HandleFresh bytes s1 x)
     {ps : List engine.PathMtu} (hmp : m.pathMtu = ps.map path)
     (r' : types.Rows engine.Route H) (q' : fictionet_core.queue.Queue (engine.Output B) Q)
     (p' : types.Rows engine.PathMtu H) (st : U64)

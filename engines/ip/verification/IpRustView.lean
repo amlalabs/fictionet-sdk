@@ -404,12 +404,20 @@ delivery chain and carries the handle's serial. -/
 def Names {Q S F H : Usize} (s : engine.Ip B Q S F H) (h : engine.Handle) (row : Nat) : Prop :=
   row ∈ rowsOf s.delivered s.delivered_chain ∧ row = h.row.val ∧ serialOf s row = h.serial.val
 
+/-- The row `row` of the delivery table holds a delivery that reads as `d`:
+the same addresses, protocol and verdict, and ranges holding the same
+octets. The engine keeps a clone of what it hands up (`receive.rs`,
+`deliver`), and a clone of a buffer is a buffer with the same octets
+(`BufferLaws.clone`), not the same value. -/
+def HoldsAs {Q S F H : Usize} (s : engine.Ip B Q S F H) (row : Nat) (d : engine.Delivery B) :
+    Prop :=
+  ∃ d', s.delivered.items.val[row]? = some (some d') ∧ delivery bytes d' = delivery bytes d
+
 /-- A handle in the upper queue is fresh: its serial is below the next one,
 so no later delivery gets it, and the row it names, if any, holds the
 delivery it came with (it names none once that delivery is released). -/
 def HandleFresh {Q S F H : Usize} (s : engine.Ip B Q S F H) : engine.Output B → Prop
-  | .Deliver d h => h.serial.val < s.next_serial.val ∧
-      ∀ row, Names s h row → s.delivered.items.val[row]? = some (some d)
+  | .Deliver d h => h.serial.val < s.next_serial.val ∧ ∀ row, Names s h row → HoldsAs bytes s row d
   | _ => True
 
 /-- A delivery at issue: the state right after the step that queues
@@ -419,7 +427,7 @@ def HandleFresh {Q S F H : Usize} (s : engine.Ip B Q S F H) : engine.Output B �
 before it takes the `Deliver` (the handle is a row and a counted serial), and
 the queued output then names nothing. -/
 def HandleIssued {Q S F H : Usize} (s : engine.Ip B Q S F H) : engine.Output B → Prop
-  | .Deliver d h => HandleFresh s (.Deliver d h) ∧ Names s h h.row.val
+  | .Deliver d h => HandleFresh bytes s (.Deliver d h) ∧ Names s h h.row.val
   | _ => True
 
 /-- A step from `s` to `s'` keeps every handle issued before it, in both
@@ -470,10 +478,11 @@ theorem HandlesKept.of_same {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
 /-- A handle handed up with delivery `d` names, after any run of steps that
 keep handles, a row holding `d` or no row at all. -/
 theorem HandlesKept.names {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {d : engine.Delivery B}
-    {h : engine.Handle} (fresh : HandleFresh s (.Deliver d h)) (kept : HandlesKept s s')
-    (row : Nat) (n : Names s' h row) : s'.delivered.items.val[row]? = some (some d) := by
+    {h : engine.Handle} (fresh : HandleFresh bytes s (.Deliver d h)) (kept : HandlesKept s s')
+    (row : Nat) (n : Names s' h row) : HoldsAs bytes s' row d := by
   obtain ⟨lt, holds⟩ := fresh
   obtain ⟨n0, e⟩ := kept.2.1 h row lt n
+  unfold HoldsAs
   rw [e]
   exact holds row n0
 
@@ -481,13 +490,12 @@ theorem HandlesKept.names {Q S F H : Usize} {s s' : engine.Ip B Q S F H} {d : en
 it names its own row, which holds the delivery it came with, or it names
 nothing (that delivery was released). -/
 theorem HandlesKept.issued {Q S F H : Usize} {s s' : engine.Ip B Q S F H}
-    {d : engine.Delivery B} {h : engine.Handle} (issued : HandleIssued s (.Deliver d h))
+    {d : engine.Delivery B} {h : engine.Handle} (issued : HandleIssued bytes s (.Deliver d h))
     (kept : HandlesKept s s') :
-    (Names s' h h.row.val ∧ s'.delivered.items.val[h.row.val]? = some (some d)) ∨
-      ∀ row, ¬ Names s' h row := by
+    (Names s' h h.row.val ∧ HoldsAs bytes s' h.row.val d) ∨ ∀ row, ¬ Names s' h row := by
   obtain ⟨fresh, n⟩ := issued
   rcases kept.2.2 h _ fresh.1 n with n' | gone
-  · exact .inl ⟨n', kept.names fresh _ n'⟩
+  · exact .inl ⟨n', kept.names bytes fresh _ n'⟩
   · exact .inr gone
 
 /-- How one step changes the delivery chain: it keeps the chain and may add
@@ -560,7 +568,7 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   /-- Every row number fits a handle and lies below `END`. -/
   sizes : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
   received : ∃ xs, QueueProofs.Holds s.received xs ∧ m.received = xs.map (output bytes) ∧
-    (∀ o ∈ xs, OutputIn bytes o) ∧ ∀ o ∈ xs, HandleFresh s o
+    (∀ o ∈ xs, OutputIn bytes o) ∧ ∀ o ∈ xs, HandleFresh bytes s o
   transmitted : ∃ xs, QueueProofs.Holds s.transmitted xs ∧
     m.transmitted = xs.map (frame bytes) ∧ ∀ f ∈ xs, FrameIn bytes f
   icmp : ∃ xs, DequeProofs.Holds s.icmp xs ∧ m.icmpTransmitted = xs.map (outgoing bytes) ∧
