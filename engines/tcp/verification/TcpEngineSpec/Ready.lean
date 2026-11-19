@@ -1,6 +1,7 @@
 import TcpEngineSpec.StepMoves
 import TcpEngineSpec.ShellInv
 import TcpEngineSpec.Opened
+import TcpEngineSpec.IssRange
 
 /-!
 Everything a core may read of the spec state at an event's start, as one
@@ -45,14 +46,23 @@ structure Ready (c : Choice) (t : Tcb) : Prop where
   side : ∃ S Y D, SendReach.Side S Y D t
   opened : readable t.state = true → t.peerFin = false
   counts : t.Counts
+  /-- While the connection holds sequence space, its ISS is in `[2^32,
+  2^33)` and at or below SND.UNA (`Tcb.IssBelow`, kept by `step_issBelow`). -/
+  iss : t.IssBelow
 
 /-- `Ready` from the machine's invariants between the parts of a step. -/
 theorem Ready.of_mid {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine}
     (m : Mid P L c e) (st : EStamp e) (p : Positions e.tcb) (clock : e.tcb.now < horizon)
-    (opened : e.tcb.Opened) (counts : e.tcb.Counts) : Ready c e.tcb := by
+    (opened : e.tcb.Opened) (counts : e.tcb.Counts) (iss : e.tcb.IssBelow) : Ready c e.tcb := by
   obtain ⟨⟨stamped, -⟩, S, Y, side⟩ := st
   exact ⟨m.wf.1, m.allowed, p, clock, stamped.stale, ⟨S, Y, e.ipCapacity, side.1⟩,
-    opened.readable, counts⟩
+    opened.readable, counts, iss⟩
+
+/-- SND.UNA and SND.NXT are at least `2^32` while the connection holds
+sequence space. -/
+theorem Ready.sndPositions {c : Choice} {t : Tcb} (r : Ready c t)
+    (holds : holdsSequence t.state = true) : 2 ^ 32 ≤ t.sndUna ∧ 2 ^ 32 ≤ t.sndNext :=
+  ⟨r.iss.una holds, r.iss.nxt r.wf holds⟩
 
 /-- `Ready` from the spec invariants the machine carries: `opened` from
 `Tcb.Opened` and the octet count from `Tcb.Unacked` and the margin (`Within
@@ -62,9 +72,10 @@ the local MSS is a setting no event changes. -/
 theorem Ready.of_inv {P : SocketPair} {L : UInt64} {c : Choice} {e : Engine} {n : Nat}
     (m : Mid P L c e) (st : EStamp e) (p : Positions e.tcb) (clock : e.tcb.now < horizon)
     (opened : e.tcb.Opened) (unacked : e.tcb.Unacked) (near : e.tcb.Within n) (few : n ≤ 3)
-    (segments : e.tcb.unackedSegments < 2 ^ 62) (mss : e.tcb.localMss < 2 ^ 62) :
+    (segments : e.tcb.unackedSegments < 2 ^ 62) (mss : e.tcb.localMss < 2 ^ 62)
+    (iss : e.tcb.IssBelow) :
     Ready c e.tcb :=
-  Ready.of_mid m st p clock opened ⟨unacked.bytes_lt near few, segments, mss⟩
+  Ready.of_mid m st p clock opened ⟨unacked.bytes_lt near few, segments, mss⟩ iss
 
 /-! ## The clock part of a step -/
 
@@ -145,6 +156,7 @@ theorem finishEffects_plain (before t : Tcb) (es : List Effect)
 #print axioms Tcb.Unacked.bytes_lt
 #print axioms Ready.of_mid
 #print axioms Ready.of_inv
+#print axioms Ready.sndPositions
 #print axioms Clock.positions
 #print axioms finishEffects_plain
 

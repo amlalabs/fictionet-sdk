@@ -40,10 +40,11 @@ theorem command_event_plain (W : World B S)
     (x : types.Command B) (spec : PlainCommand W x)
     (core : CommandCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x) :
     CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x := by
-  intro s a P L rel near inv clear stamp off free opened counts
+  intro s a P L rel near inv clear stamp off free opened counts issBelow
   obtain ⟨b, hb, base, text, -, -, before⟩ := before_spec W s a.engine.tcb rel.body
   obtain ⟨mid, quiet⟩ := rel.mid
   have ready := TcpSpec.Ready.of_mid inv stamp rel.positions rel.body.clock opened counts
+    issBelow
   obtain ⟨iss, fresh, cycle, s1, fx, hcore, split, mid1⟩ := core s a a.engine.tcb mid quiet ready
   obtain ⟨none, plainAll⟩ := spec a.engine.tcb a.choice iss
   have plain : TcpSpec.Plain fx := by
