@@ -19,6 +19,8 @@ import TcpEngineRefines.View.Send
 import TcpEngineRefines.View.Board
 import TcpEngineRefines.Rel
 import TcpEngineRefines.PositionsKeep
+import TcpEngineRefines.ReportCount
+import TcpEngineRefines.TimerRows
 import TcpEngineRefines.Sources
 import TcpEngineRefines.WorldWitness
 import TcpEngineRefines.RetryBelow
