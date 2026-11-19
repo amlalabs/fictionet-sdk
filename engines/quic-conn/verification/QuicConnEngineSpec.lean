@@ -891,9 +891,12 @@ structure Sent where
   address : Address
 
 /-- RFC 9000 sections 8.2.1, 8.2.2, 12.2 and 14.1: a packet placed in the UDP
-datagram being built, with the PATH_CHALLENGE data it carries. -/
+datagram being built, with its packet number (RFC 9000 sections 12.3 and 13.1:
+the number the peer acknowledges, so a flush says which packets reached the
+wire) and the PATH_CHALLENGE data it carries. -/
 structure Outgoing where
   space : Space
+  number : Nat
   bytes : Nat
   eliciting : Bool
   pathResponse : Bool
@@ -2031,7 +2034,7 @@ def recordSend (s : Machine) (space : Space) (number bytes : Nat) (header : Head
     timerSet := if Tracked s frames then s.now else s.timerSet,
     burst := if Tracked s frames then s.burst + bytes else s.burst,
     datagram := s.datagram ++
-      [⟨space, bytes, eliciting, frames.any (fun f => match f with | .pathResponse _ => true | _ => false),
+      [⟨space, number, bytes, eliciting, frames.any (fun f => match f with | .pathResponse _ => true | _ => false),
         frames.filterMap (fun f => match f with | .pathChallenge data => some data | _ => none),
         header.destinationId, header.address⟩],
     datagramProbe := s.datagramProbe || (eliciting && decide (0 < s.probeBudget)) }
