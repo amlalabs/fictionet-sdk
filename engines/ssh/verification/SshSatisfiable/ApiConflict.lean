@@ -96,7 +96,7 @@ theorem legacy_protocol_conflict {σ : Type} (c : Config) (impl : Engine σ)
       | silentFailure _ _ input => simp at input) (Or.inr ⟨0, rfl⟩)
   have committed := safe last (.step reachable second) ⟨.disconnect 0 [] [], 0, 0, none⟩
   rw [finalView] at committed
-  have invalid := committed (by simp [disconnect, greeted, emit, stop, initial])
+  have invalid := committed (by simp [disconnect, greeted, emit, stop, initial, packetLimit])
   have forbidden : ¬MaySend .server (.disconnect 0 [] []) := by
     simp [MaySend, Msg.SendValid, disconnectReasonSendable]
   exact forbidden invalid

@@ -311,8 +311,8 @@ theorem step_kex {c : Config} {s t : State} {i : Input} (step : EngineStep c s i
   case receive => exact kex_receive h _
   case process => exact (svc_process _ _).kex h
   case rekey idle => exact kex_begin h idle
-  case flushTransport head _ _ _ => exact kex_flushTransport h head
-  case flushService head _ _ _ => exact kex_flushService h head
+  case flushTransport head _ _ _ _ => exact kex_flushTransport h head
+  case flushService head _ _ _ _ => exact kex_flushService h head
   case transmitted => exact kex_transmitted h _ _
   case tick => exact kex_tick h _
   case sendGeneric kind _ _ =>
@@ -328,7 +328,7 @@ theorem step_kex {c : Config} {s t : State} {i : Input} (step : EngineStep c s i
   case closeAfterExit => exact (svc_closeChannel _ _).kex h
   case read => exact (svc_readData _ _ _).kex h
   case programExit => exact (svc_reportExit _ _ _).kex h
-  case splitData peer bytes tail kind _ _ _ _ head _ _ _ _ _ =>
+  case splitData peer bytes tail kind _ _ _ _ head _ _ _ _ _ _ =>
     obtain ⟨hk, hr, hw, hf, hs⟩ := h
     rw [head] at hs
     refine ⟨hk, hr, hw, hf, ?_⟩

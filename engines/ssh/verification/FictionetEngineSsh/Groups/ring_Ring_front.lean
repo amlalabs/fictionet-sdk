@@ -10,6 +10,7 @@ public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Ring_pop
+public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
 public import FictionetEngineSsh.Groups.ring_Slab_get
 public import FictionetEngineSsh.Groups.ring_Slab_get_mut
@@ -106,28 +107,25 @@ def connection.Ssh.receive_request_reply
         let (_, r) ←
           ring.Ring.push self.notices (types.Notice.RequestResult id cr
             accepted)
-        if accepted
+        let x11 ←
+          match request with
+          | types.ChanReq.PtyReq _ _ _ _ _ _ => ok false
+          | types.ChanReq.X11Req _ _ _ _ => ok true
+          | types.ChanReq.Env _ _ => ok false
+          | types.ChanReq.Shell => ok false
+          | types.ChanReq.Exec _ => ok false
+          | types.ChanReq.Subsystem _ => ok false
+          | types.ChanReq.WindowChange _ _ _ _ => ok false
+          | types.ChanReq.XonXoff _ => ok false
+          | types.ChanReq.Signal _ => ok false
+          | types.ChanReq.ExitStatus _ => ok false
+          | types.ChanReq.ExitSignal _ _ _ _ => ok false
+          | types.ChanReq.Other _ _ => ok false
+        if x11
         then
-          connection.Ssh.apply_request worldBytesInst worldWorldInst
-            worldAccountsInst { self with notices := r, channels := s } pos
-            request
-        else
-          let x11 ←
-            match request with
-            | types.ChanReq.PtyReq _ _ _ _ _ _ => ok false
-            | types.ChanReq.X11Req _ _ _ _ => ok true
-            | types.ChanReq.Env _ _ => ok false
-            | types.ChanReq.Shell => ok false
-            | types.ChanReq.Exec _ => ok false
-            | types.ChanReq.Subsystem _ => ok false
-            | types.ChanReq.WindowChange _ _ _ _ => ok false
-            | types.ChanReq.XonXoff _ => ok false
-            | types.ChanReq.Signal _ => ok false
-            | types.ChanReq.ExitStatus _ => ok false
-            | types.ChanReq.ExitSignal _ _ _ _ => ok false
-            | types.ChanReq.Other _ _ => ok false
-          if x11
-          then
+          if accepted
+          then ok { self with notices := r, channels := s }
+          else
             let (o3, get_mut_back1) ← ring.Slab.get_mut s pos
             match o3 with
             | none =>
@@ -136,6 +134,12 @@ def connection.Ssh.receive_request_reply
             | some ch1 =>
               let s1 := get_mut_back1 (some { ch1 with x11 := none })
               ok { self with notices := r, channels := s1 }
+        else
+          if accepted
+          then
+            connection.Ssh.apply_request worldBytesInst worldWorldInst
+              worldAccountsInst { self with notices := r, channels := s } pos
+              request
           else ok { self with notices := r, channels := s }
 
 end fictionet_engine_ssh

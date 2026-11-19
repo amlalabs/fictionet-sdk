@@ -133,10 +133,12 @@ theorem grow_receiveRequestReply (c : Config) (s : State) (ch : Channel) (accept
     · extract_lets s1
       have first : Grow s s1 0 0 1 := by grow_fields
       split
-      · exact first.trans rfl (grow_applyRequest _ _ _ _)
       · split
+        · exact first.mono (Nat.le_refl _) (Nat.le_refl _) (by omega)
         · exact (first.trans rfl (grow_putChannel s1 _)).mono
             (Nat.le_refl _) (Nat.le_refl _) (by omega)
+      · split
+        · exact first.trans rfl (grow_applyRequest _ _ _ _)
         · exact first.mono (Nat.le_refl _) (Nat.le_refl _) (by omega)
 
 theorem grow_receiveChannel (c : Config) (s : State) (ch : Channel) (m : Message) {k : Nat}

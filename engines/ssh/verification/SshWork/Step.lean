@@ -121,10 +121,11 @@ def mainCounted (c : Config) (s : State) : Input → List (State × Nat)
       [processW c s, (disconnect { s with inbox := s.inbox.tail } 2, 2 * s.channels.length + 12)]
   | .rekey => [beginExchangeW c s]
   | .flushTransport =>
-      flushTransportW c s :: match s.transportReady with
+      flushTransportW c s :: (disconnect s 3, 12) :: match s.transportReady with
         | m :: _ => [(disconnect s (if 20 ≤ m.number && m.number ≤ 49 then 3 else 2), 12)]
         | [] => []
-  | .flushService => flushServiceW c s :: (disconnect s 2, 12) :: splits c s
+  | .flushService =>
+      flushServiceW c s :: (disconnect s 2, 12) :: (disconnect s 3, 12) :: splits c s
   | .transmitted epoch bytes => [transmittedW c s epoch bytes]
   | .tick elapsed => [tickW c s elapsed]
   | .banner text language =>
@@ -194,10 +195,15 @@ theorem step_counted {c : Config} {s t : State} {i : Input} (step : EngineStep c
   case transportOutputFailure m tail _ _ head _ =>
     refine ⟨(disconnect s (if 20 ≤ m.number && m.number ≤ 49 then 3 else 2), 12), main_mem ?_, rfl⟩
     simp [mainCounted, head]
+  case transportKeysSpent =>
+    exact ⟨_, main_mem (List.mem_cons_of_mem _ (List.mem_cons_self ..)), rfl⟩
   case flushService => exact ⟨_, main_mem (List.mem_cons_self ..), rfl⟩
   case outputFailure =>
     exact ⟨_, main_mem (List.mem_cons_of_mem _ (List.mem_cons_self ..)), rfl⟩
-  case splitData peer bytes tail kind _ _ _ _ head _ _ _ _ _ =>
+  case serviceKeysSpent =>
+    exact ⟨_, main_mem (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))),
+      rfl⟩
+  case splitData peer bytes tail kind _ _ _ _ head _ _ _ _ _ _ =>
     refine ⟨splitW c s peer kind bytes tail, main_mem ?_, rfl⟩
     cases kind <;> simp [mainCounted, splits, head, dataMsg]
   case transmitted => exact ⟨_, main_mem (List.mem_singleton_self _), rfl⟩
@@ -398,14 +404,16 @@ theorem main_bound {c : Config} {s : State} (valid : c.Valid) (reach : Reach c s
     · simp only [eventBound, processConfigBound]; split <;> omega
   case flushTransport =>
     simp only [mainCounted, List.mem_cons] at member
-    rcases member with rfl | rest
+    rcases member with rfl | rfl | rest
     · have := flushTransportW_work c sha s; simp only [eventBound]; omega
+    · simp only [eventBound]; omega
     · split at rest <;> simp at rest
       subst rest; simp only [eventBound]; omega
   case flushService =>
     simp only [mainCounted, List.mem_cons] at member
-    rcases member with rfl | rfl | rest
+    rcases member with rfl | rfl | rfl | rest
     · have := flushServiceW_work c sha s; simp only [eventBound]; omega
+    · simp only [eventBound]; omega
     · simp only [eventBound]; omega
     · unfold splits at rest
       simp only [eventBound]
