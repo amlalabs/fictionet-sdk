@@ -7,6 +7,7 @@ require codecProofs from "../../../codec/verification"
 require codecMeaning from "../../../codec/verification/meaning"
 require protoIpSpec from "../../../protocols/ip/verification/spec"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
+require routesProofs from "../../../core/verification/routes"
 require admissionSpec from "../../../core/verification/admission-spec"
 
 package ipSpec where
