@@ -1,3 +1,76 @@
+# QUIC complete: handoff (round 16, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r16-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
+
+## Commits
+
+- `481c714448` Liveness task 2, one commit (squash of the side branch, rebased on `15cb990154`). **The Codex QUIC engine lane rebases on this commit** (list below).
+- `e993c53c04` Fable's malformed-transport-parameters decision: `Event.unreadableParameters`, `Step.unreadableParameters`.
+- Both reached `rebuild/quic-complete` by fast-forward from `rebuild/quic-complete-task2`.
+
+Built with `lake build --wfail` at `e993c53c04`: quic-conn, quic-endpoint, quic-streams, quic-shape and specs/tracecheck, each whole. Every new theorem prints only `propext`, `Classical.choice`, `Quot.sound` (some fewer). No `sorry`, `admit`, `axiom` or `native_decide`. The tracecheck snapshot has no connection events (no `Effect.recoveryTime`, no `.recovery`).
+
+## Gate
+
+- `10234b063a` (round 15): still queued for Mac slot 1 at the end of this round; log `force-all/mac-gate-logs/10234b063a….log` is empty. It is superseded by `e993c53c04`.
+- `e993c53c04` (this round, five packages with quic-shape): started once; output in `quic-r16-scratch/gate-e993c53c04.log`, full log `force-all/mac-gate-logs/e993c53c04….log`.
+
+## Liveness task 2 (`crm/ideas/quic-liveness-task2-fable-20261118.md`): done
+
+Engine definitions changed, by name (for the Codex lane):
+
+- **`Machine`.** New: `rtt`, `ptoCount`, `lastEliciting` (per space), `timerSet`, `burst`. Gone: `pto` (now `Machine.pto`, computed) and `recoveryDeadline`.
+- **The PTO timer.** `PtoAt` / `PtoDue`: earliest space, loss time first (`LossPending`), client anti-deadlock PTO from `timerSet`, none at a server at its amplification limit.
+- **`Step.probe`.** Only at `PtoDue`, for the earliest space, with a free row. `ptoCount + 1`, `timerSet := now`.
+- **`Step.lost`.** Only by `LossCause`: a threshold (`LossAllowed`, never for an acknowledged packet) or, with the table full, `PtoLoss` (one packet, any space, `ptoCount + 1`). Sets `timerSet`.
+- **`Step.send`.** `room` keeps the last row for the owed PTO probe; `paced` keeps `burst + bytes ≤ BurstLimit` unless the packet is a probe datagram. `recordSend` writes `lastEliciting`, `timerSet`, `burst`.
+- **`FrameStep.ack`, `ackConfirms`.** `AckRecovery`: sample, backoff reset (not at an unvalidated client outside Handshake), timer.
+- **`Step.clock`.** No output; `burst := 0` when time moves.
+- **`Event.recovery window entering`.** `Step.recovery` writes only the window and the flag. `Effect.recoveryTime` gone.
+- **`discard`, `Step.retry`, path reset** as in Fable's section 1.
+- **`RecoveryContract`** deleted; `CongestionContract` over `Trace` (QuicConnDuties); `VersionNegotiatedExecution.recovery` is `.congestion`.
+- **Duties.** `Duty.pto`, `Duty.loss`, both timed.
+
+New theorems (QuicConnDuties): `step_probe_owed`, `reachable_probe_room` (`ProbeMono` now tracks every space), `reachable_key_facts` (`RowsKeyed`: a space with a row has write keys; `ClientKeyed`: a live client holds Initial or Handshake write keys until confirmed), `pto_at_keys`, `loss_enabled`, `pto_enabled` (no engine-controlled hypothesis), `reachable_window` (`WindowFacts`), `flight_zero`, `first_room_window`, `first_room_of`. Helpers `row_of_two`, `paced_of_room`, `paced_of_probe`.
+
+Witnesses: QuicConnTrackedWitness `ptoRun` (`c3_pto` 1001, `c7_pto` 3003, `c10_pto` 5005; `probe4`, `send5` the PING probe on the last row, `lost8` by `PtoLoss` with count 2, `probe10`, `send11` the ClientHello again in Initial 2; `c12_reachable`), rejected `c3_no_probe`, `c7b_no_probe` (2002 ms), `c8_no_probe` (no row), `c3_no_loss`, `burst_refused` / `burst_accepted` on the hand-built `burstFull`, `recovery_keeps`, `c3_flight`. QuicConnDutiesWitness `ackedZero` (`acked_zero_recovery`: first sample ⟨true, 40, 40, 40, 20⟩, `timerSet = 40`, backoff kept; `acked_zero_verdict`; `acked_zero_not_lost`), `retry_anti_deadlock`, `later_owed_no_row`.
+
+### Changed statements, with reasons
+
+- `Step.lost`, `Step.probe`, `Step.send`: fewer behaviors (RFC 9002 6.1, 6.2.1, 6.2.4, 7.7; the reserved row is an engine choice under 6.2.4).
+- `SendableTo`, `FirstRoom`, `ack_enabled.initialRoom`: two free rows and burst room (stronger hypotheses; `Step.send`'s `room` and `paced`). `ChallengeDuty` takes the stronger `SendableTo`.
+- `ping_send`: `can` replaced by keys, window, the row bound (one row when the space's probe is owed, else two) and `0 < probeBudget ∨ burst room`.
+- `probe_enabled`: the row is now a theorem (`reachable_probe_room`). The window conjunct stays, as `0 < probeBudget ∨ (window room ∧ burst room)`; see "Found against Fable's note".
+- `elicit_enabled`: unchanged statement over the new `Sendable`.
+- `later_owed_enabled` (QuicConnDutiesWitness) is false now and became `later_owed_no_row`: at `sentLimit = 2` with one row held the client's padded Initial ACK has no row until the PTO (Fable predicted this). `skip_one_taken` moved from `c3` to `c5` (the probe after the first expiry), since at `c3` a non-probe PING has no row.
+- `CongestionShown`/`CongestionContract` copied from Fable's text verbatim (the sample index is unconstrained, as in the old contract).
+
+### Found against Fable's note (not weakened around)
+
+1. **`probe_enabled` without the window conjunct is false.** `probeOwed = some sp` does not imply `0 < probeBudget`: eliciting sends in another space while the probe is owed spend both probe datagrams at flush (`datagramProbe`), and `probeOwed` stays. So the probe needs the window (and burst room) once the budget is spent. Kept as a hypothesis, stated as `0 < probeBudget ∨ …`.
+2. **`first_room_window` needs `kept : s.discarded .initial = false`.** Without it a client that sent a Handshake packet still satisfies `FirstOwed s .initial` vacuously, with Handshake rows in flight. Same hypothesis as `first_rows_empty`.
+3. **`ack_enabled`'s `first` cannot shrink to `HelloWritten` alone**: the burst room is not a reachable fact (`burst` is not reset by Retry). `first_room_of` gives `FirstRoom` from `kept`, the phase and the burst room.
+4. **`TimerFacts` built in part**: `keyed` and `client` (as `RowsKeyed`, `ClientKeyed`), which is what `pto_enabled` needs. `armed`, `past` and `gone` are not built; task 3 needs `armed`.
+
+## Malformed transport parameters (`crm/ideas/quic-bad-parameters-decision-fable-20261118.md`): done
+
+Re-confirmed against RFC 9000 7.4, 18, 18.2, 20.1 and RFC 9001 8.2. `Event.unreadableParameters`, `Step.unreadableParameters` (`Live`, `3 * pto ≤ period`, output `[.closed .transportParameter, .streamClosed]`, target `closing`), the `TlsProgress` arm, header rows and INTERFACE sentence. QuicConnProtocol `Unreadable`. QuicTlsFit `UnreadableFrom`, `UnreadableOn`, `unreadable_closes`, `unreadable_parameters_unfit`, `truncatedBody`/`truncated_unreadable`, `paddedBody`/`padded_unreadable`, `unreadable_step` (from `exampleStart`: the step, phase `closing`, close error 0x08). No existing proof needed a repair. Rust: the stack hands `unreadable_parameters` (no payload) before further TLS output; close code 0x08.
+
+## Verdicts
+
+- Q2-3 (loss of an acknowledged packet): fixed (`LossAllowed`, `acked_not_lost`, witness `acked_zero_not_lost`).
+- Q2-4 (PTOs need not double): fixed (`Step.probe`/`PtoLoss` raise `ptoCount`; `ptoRun` 1001 → 3003 → 5005).
+- Q2-2 malformed-body gap: closed by `e993c53c04`.
+- 1441 QUIC-H2: the higher-key case is still open (task 3); the `sentLimit = 2` lower-key case is now refused by design until the PTO (`later_owed_no_row`).
+- Others as round 15.
+
+## Not done (order for round 17)
+
+1. Liveness tasks 3 and 4 (`WakeAt`, `packet_settles_by`, `quiet_sends_bounded`); `TimerFacts.armed`/`past`; QUIC-H2's higher-key case as a timed theorem; the `PtoDue` ↔ `RttSpec.Quic.arm` equivalence in QuicConnRttEquivalence.
+2. `handshakeRun` with `handshake_tls_quiet`, `heldFinishedTrace`; S6/S4 witnesses 3 and 4 on it.
+3. The S8 liveness brief; the seal at the protection boundary (1441 QUIC-H1).
+4. Open for the owner (Fable's note): `LocalValid`'s `2 ≤ sentLimit` could become `3 ≤ sentLimit` to keep the later Initial ACK prompt.
+
 # QUIC complete: handoff (round 15, 2026-11-18)
 
 Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r15-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
