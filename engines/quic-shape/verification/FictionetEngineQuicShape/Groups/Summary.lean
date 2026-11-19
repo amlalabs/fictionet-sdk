@@ -25,7 +25,7 @@ structure Summary where
   eliciting : Bool
   stream_bytes : Std.U64
   acked : Std.U64
-  acked_eliciting : Std.U64
+  newly_eliciting : Bool
   newly : Std.U64
   lost : Std.U64
   visited : Std.U64
@@ -60,7 +60,7 @@ def Summary.new : Result Summary := do
       eliciting := false,
       stream_bytes := 0#u64,
       acked := 0#u64,
-      acked_eliciting := 0#u64,
+      newly_eliciting := false,
       newly := 0#u64,
       lost := 0#u64,
       visited := 0#u64,

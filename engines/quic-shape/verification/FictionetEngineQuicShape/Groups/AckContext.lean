@@ -27,7 +27,7 @@ namespace fictionet_engine_quic_shape
 structure AckContext where
   now_ms : Std.U64
   ack_delay_exponent : Std.U8
-  max_ack_delay : Std.U64
+  peer_max_ack_delay : Std.U64
   confirmation : fictionet_core.rtt.quic.Confirmation
   role : fictionet_core.rtt.quic.Role
   peer_validation : fictionet_core.rtt.quic.PeerValidation

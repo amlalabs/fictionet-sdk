@@ -8,7 +8,7 @@ public import FictionetEngineQuicShape.Groups.ShortPacket
 public import FictionetEngineQuicShape.Groups.SendRefusal
 public import FictionetEngineQuicShape.Groups.Connection
 public import FictionetEngineQuicShape.Groups.stream_payload_bytes
-public import FictionetEngineQuicShape.Groups.Connection_after_send
+public import FictionetEngineQuicShape.Groups.Connection_seal_failed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

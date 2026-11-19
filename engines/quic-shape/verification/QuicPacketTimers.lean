@@ -101,7 +101,7 @@ def expectedDeadline {A : Type} (s : Connection A) : Option Nat :=
       (lastSent s.application).bind fun sent =>
         let idle := (TimersProofs.specDeadline s.timers 2).getD U64.max
         probeTime (RttSpec.Quic.ptoWithin {} (QuicRttProofs.state s.recovery.rtt)
-          .application true s.max_ack_delay.val idle sent)
+          .application true s.peer_max_ack_delay.val idle sent)
     | _ => none
 
 theorem recovery_deadline_spec {A : Type} (crypto : Aead A) (s : Connection A)
@@ -136,9 +136,9 @@ theorem recovery_deadline_spec {A : Type} (crypto : Aead A) (s : Connection A)
             ok ⟨333#u64, 1#u64⟩ := rfl
         rw [← stopValue]
         obtain ⟨decision, call, exactTime⟩ := ok_of_spec (QuicRttTimers.pto_spec s.recovery.rtt
-          ⟨333#u64, 1#u64⟩ .Application true s.max_ack_delay stop sent (by decide))
+          ⟨333#u64, 1#u64⟩ .Application true s.peer_max_ack_delay stop sent (by decide))
         change RttProofs.outcome decision = RttSpec.Quic.ptoWithin {}
-          (QuicRttProofs.state s.recovery.rtt) .application true s.max_ack_delay.val stop.val sent.val
+          (QuicRttProofs.state s.recovery.rtt) .application true s.peer_max_ack_delay.val stop.val sent.val
           at exactTime
         cases idle <;> simp only [stop, Option.getD_none, Option.getD_some] at call exactTime ⊢
         all_goals
@@ -332,10 +332,10 @@ private def afterAck (s : PacketSpace) (number : U64) (row : Usize) : PacketSpac
     sent_outstanding := before.sent_outstanding.set row false
     sent_acknowledged := before.sent_acknowledged.set row true }
 
-def stats : Summary := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
+def stats : Summary := ⟨false, 0#u64, 0#u64, false, 0#u64, 0#u64, 0#u64, 0#u64⟩
 
 def ackStats (number : U64) : Summary :=
-  { stats with acked := 1#u64, acked_eliciting := 1#u64, newly := number, visited := 1#u64 }
+  { stats with acked := 1#u64, newly_eliciting := true, newly := number, visited := 1#u64 }
 
 def configured {A : Type} (s : Connection A) (space : PacketSpace) : Connection A :=
   { s with
@@ -343,7 +343,8 @@ def configured {A : Type} (s : Connection A) (space : PacketSpace) : Connection 
     phase := .Confirmed
     timers := noTimers
     recovery := ⟨⟨false, 0#u64, 0#u64, 333#u64, 167#u64, 0#u8⟩, s.recovery.timer_set⟩
-    max_ack_delay := 25#u64 }
+    local_max_ack_delay := 25#u64
+    peer_max_ack_delay := 25#u64 }
 
 private theorem ackZero (s : PacketSpace) :
     (do

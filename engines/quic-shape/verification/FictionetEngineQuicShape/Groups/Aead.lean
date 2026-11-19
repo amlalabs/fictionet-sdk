@@ -23,7 +23,7 @@ namespace fictionet_engine_quic_shape
     Visibility: public -/
 structure Aead (Self : Type _) where
   «seal» : Self → Array Std.U8 12#usize → Slice Std.U8 → Std.Usize →
-    Std.Usize → Result (Slice Std.U8)
+    Std.Usize → Result (Bool × (Slice Std.U8))
   «open» : Self → Array Std.U8 12#usize → Slice Std.U8 → Std.Usize →
     Std.Usize → Result (Bool × (Slice Std.U8))
   mask : Self → Array Std.U8 16#usize → Result (Array Std.U8 5#usize)

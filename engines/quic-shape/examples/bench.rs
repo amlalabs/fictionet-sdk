@@ -39,7 +39,9 @@ use std::hint::black_box;
 struct Null;
 
 impl Aead for Null {
-    fn seal(&self, _: &[u8; NONCE], _: &mut [u8], _: usize, _: usize) {}
+    fn seal(&self, _: &[u8; NONCE], _: &mut [u8], _: usize, _: usize) -> bool {
+        true
+    }
     fn open(&self, _: &[u8; NONCE], _: &mut [u8], _: usize, _: usize) -> bool {
         true
     }
@@ -55,7 +57,8 @@ fn config(role: Role, local: u8, peer: u8) -> Config {
         local_cid_len: 8,
         peer_cid: [peer; CID],
         peer_cid_len: 8,
-        max_ack_delay: 25,
+        local_max_ack_delay: 25,
+        peer_max_ack_delay: 25,
         ack_delay_exponent: 3,
         idle_timeout: 30_000,
         active_cid_limit: 4,

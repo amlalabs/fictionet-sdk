@@ -20,7 +20,6 @@ public import FictionetEngineQuicShape.Groups.PN_LIMIT
 public import FictionetEngineQuicShape.Groups.STREAM_OVERHEAD
 public import FictionetEngineQuicShape.Groups.NO_STREAM
 public import FictionetEngineQuicShape.Groups.State
-public import FictionetEngineQuicShape.Groups.Role
 public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.Keys
 public import FictionetEngineQuicShape.Groups.nonce
@@ -85,7 +84,7 @@ public import FictionetEngineQuicShape.Groups.read_max_data
 public import FictionetEngineQuicShape.Groups.read_max_stream_data
 public import FictionetEngineQuicShape.Groups.Walk
 public import FictionetEngineQuicShape.Groups.Opened
-public import FictionetEngineQuicShape.Groups.seal_packet
+public import FictionetEngineQuicShape.Groups.Sealed
 public import FictionetEngineQuicShape.Groups.check_short_header_loop
 public import FictionetEngineQuicShape.Groups.SendRefusal
 public import FictionetEngineQuicShape.Groups.Received
@@ -105,6 +104,7 @@ public import FictionetEngineQuicShape.Groups.stream_frame_type
 public import FictionetEngineQuicShape.Groups.stream_payload_bytes
 public import FictionetEngineQuicShape.Groups.padded_payload_loop
 public import FictionetEngineQuicShape.Groups.Connection_after_send
+public import FictionetEngineQuicShape.Groups.Connection_seal_failed
 public import FictionetEngineQuicShape.Groups.Connection_write_key_refusal
 public import FictionetEngineQuicShape.Groups.Connection_short_packet
 public import FictionetEngineQuicShape.Groups.testing_Mask

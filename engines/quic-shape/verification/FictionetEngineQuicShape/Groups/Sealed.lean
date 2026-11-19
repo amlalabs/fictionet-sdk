@@ -22,6 +22,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_quic_shape
+/-- [fictionet_engine_quic_shape::Sealed]
+    Source: 'engines/quic-shape/src/lib.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive Sealed where
+| Done : Sealed
+| KeysSpent : Sealed
+| Failed : Sealed
+
 /-- [fictionet_engine_quic_shape::seal_packet]:
     Source: 'engines/quic-shape/src/lib.rs'
     Visibility: public -/
@@ -29,17 +38,20 @@ def seal_packet
   {A : Type _} (AeadInst : Aead A) (keys1 : Keys A) (packet : Slice Std.U8)
   (pn_offset : Std.Usize) (octets : Std.Usize) (payload : Std.Usize)
   (number : Std.U64) :
-  Result (Bool × (Keys A) × (Slice Std.U8))
+  Result (Sealed × (Keys A) × (Slice Std.U8))
   := do
   if keys1.packets >= keys1.limit
-  then ok (false, keys1, packet)
+  then ok (Sealed.KeysSpent, keys1, packet)
   else
     let n ← nonce keys1.iv number
     let i ← pn_offset + octets
-    let packet1 ← AeadInst.«seal» keys1.aead n packet i payload
-    let i1 ← keys1.packets + 1#u64
-    let packet2 ←
-      apply_header_protection AeadInst keys1.aead packet1 pn_offset octets
-    ok (true, { keys1 with packets := i1 }, packet2)
+    let (b, packet1) ← AeadInst.«seal» keys1.aead n packet i payload
+    if b
+    then
+      let i1 ← keys1.packets + 1#u64
+      let packet2 ←
+        apply_header_protection AeadInst keys1.aead packet1 pn_offset octets
+      ok (Sealed.Done, { keys1 with packets := i1 }, packet2)
+    else ok (Sealed.Failed, keys1, packet1)
 
 end fictionet_engine_quic_shape
