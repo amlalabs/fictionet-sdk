@@ -834,7 +834,7 @@ theorem takeBelow_fits (src : IssSource) (c : Choice) (a a' : Engine) (x : Below
     (clear : a.previousTimeWait = none) (off : c.reopenTimeWait = false)
     (room : a.Free engineReserve.ip engineReserve.user) (take : TakeBelow src c a x a') :
     a'.Fits := by
-  obtain ⟨iss, -, rfl⟩ := take
+  obtain ⟨iss, -, -, rfl⟩ := take
   split
   · exact room_fits _ c _ (enqueue_noReopen a c a.tcb.now .finishBatch clear off)
       (finishBatch_free a c clear room)

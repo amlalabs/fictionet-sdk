@@ -30,7 +30,7 @@ theorem status_core (W : World B S)
   have r := mid.body.tcb
   have hst := state_is (y := .Closed) r.state
   by_cases closed : t.state = .closed
-  · obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Nonexistent)) (by simp)
+  · obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Nonexistent)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
     · simp only [rules.Tcp.command_core, rules.Tcp.status, hst, state, closed,
         decide_true, ↓reduceIte, bind_ok, rules.Tcp.fail, rules.Tcp.tell, hp, TcpSpec.stepCore]
@@ -40,7 +40,7 @@ theorem status_core (W : World B S)
       rw [← mid.body.window.ready]; simp [readyList]
     obtain ⟨base, text, rv, sv, unsent, rest⟩ := mid.body.send
     obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid
-      (.Notice (.Status s.tcb.state s.unsent s.window.ready)) (by simp)
+      (.Notice (.Status s.tcb.state s.unsent s.window.ready)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
     · simp only [rules.Tcp.command_core, rules.Tcp.status, hst, state, closed,
         decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok, receive.Window.impl.ready,
@@ -66,7 +66,7 @@ theorem urgent_status_core (W : World B S)
         obtain ⟨x, hx, -⟩ := (r.rcvUp p).mp h
         rw [hu] at hx
         cases hx
-    obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Urgent 0#u64)) (by simp)
+    obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Urgent 0#u64)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
     · simp only [rules.Tcp.command_core, rules.Tcp.urgent_status, hu, bind_ok]
       change (do
@@ -108,7 +108,7 @@ theorem urgent_status_core (W : World B S)
       rw [hlv]
       rw [finval] at h1
       split at h1 <;> simp_all <;> omega
-    obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Urgent left)) (by simp)
+    obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Urgent left)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
     · simp only [rules.Tcp.command_core, rules.Tcp.urgent_status, hu]
       have hfin : (if s.tcb.peer_fin then ok (1#u64) else ok (0#u64)) = ok fin := by

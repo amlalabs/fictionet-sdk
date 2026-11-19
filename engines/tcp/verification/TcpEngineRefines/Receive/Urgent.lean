@@ -157,6 +157,7 @@ theorem receive_urgent_room (W : World B S)
         (U64.sub_spec (x := ptr) (y := cons) (by omega))
       obtain ⟨s', hp, -, m'⟩ := push_fx_mid W m (.Notice (.Urgent i3))
         (by rw [this] at hroom; simp at hroom; omega)
+        (by intro p h; cases h)
       refine ⟨s', by simp only [hi3, bind_ok, rules.Tcp.tell]; exact hp, ?_⟩
       have : (P - C).toNat = i3.val := by rw [hi3v.1]; omega
       rw [this]

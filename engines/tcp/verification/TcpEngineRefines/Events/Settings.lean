@@ -36,7 +36,7 @@ theorem set_nagle_core (W : World B S)
     { r with nagle := rfl }
   have k : Keeps t { t with nagle := on } := by constructor <;> rfl
   obtain ⟨s', hp, -, m⟩ := push_fx_mid W
-    (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp)
+    (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
   refine ⟨s', ?_, ?_⟩
   · simp only [rules.Tcp.command_core, rules.Tcp.set_nagle, rules.Tcp.tell, hp,
       bind_ok, TcpSpec.stepCore]
@@ -54,7 +54,7 @@ theorem set_reports_core (W : World B S)
     { r with reportErrors := rfl, reportDelivery := rfl }
   have k : Keeps t { t with reportErrors := on, reportDelivery := on } := by constructor <;> rfl
   obtain ⟨s', hp, -, m⟩ := push_fx_mid W
-    (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp)
+    (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
   refine ⟨s', ?_, ?_⟩
   · simp only [rules.Tcp.command_core, rules.Tcp.set_reports, rules.Tcp.tell, hp,
       bind_ok, TcpSpec.stepCore]
@@ -77,7 +77,7 @@ theorem set_diffserv_core (W : World B S)
         omega }
   have k : Keeps t { t with diffserv := byte value } := by constructor <;> rfl
   obtain ⟨s', hp, -, m⟩ := push_fx_mid W
-    (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp)
+    (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
   refine ⟨s', ?_, ?_⟩
   · simp only [rules.Tcp.command_core, rules.Tcp.set_diffserv, rules.Tcp.tell, hp,
       bind_ok, TcpSpec.stepCore]
@@ -100,7 +100,7 @@ theorem set_ttl_core (W : World B S)
         omega }
   have k : Keeps t { t with ttl := byte value } := by constructor <;> rfl
   obtain ⟨s', hp, -, m⟩ := push_fx_mid W
-    (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp)
+    (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
   refine ⟨s', ?_, ?_⟩
   · simp only [rules.Tcp.command_core, rules.Tcp.set_ttl, rules.Tcp.tell, hp,
       bind_ok, TcpSpec.stepCore]
@@ -157,7 +157,7 @@ theorem set_user_timeout_core (W : World B S)
         exact r.keep }
   have k : Keeps t t' := by constructor <;> rfl
   obtain ⟨s', hp, -, m⟩ := push_fx_mid W
-    (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp)
+    (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
   refine ⟨s', ?_, ?_⟩
   · simp only [rules.Tcp.command_core, rules.Tcp.set_user_timeout, hat, htt,
       bind_ok, rules.Tcp.tell, tc, hp, TcpSpec.stepCore]
@@ -237,14 +237,14 @@ theorem set_keep_alive_core (W : World B S)
           exact r.override }
     have k : Keeps t t' := by constructor <;> rfl
     obtain ⟨s', hp, -, m⟩ := push_fx_mid W
-      (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp)
+      (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
     dsimp only [tc] at htt hp
     refine ⟨s', ?_, ?_⟩
     · simp only [rules.Tcp.command_core, rules.Tcp.set_keep_alive, test, valid,
         and_self, decide_true, ↓reduceIte, htt, bind_ok, rules.Tcp.tell, hp, TcpSpec.stepCore]
     · simpa only [TcpSpec.stepCore, valid, and_self, ↓reduceIte, TcpSpec.releasedBy,
         List.nil_append, effect, notice, t'] using m
-  · obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Invalid)) (by simp)
+  · obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Invalid)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
     · simp only [rules.Tcp.command_core, rules.Tcp.set_keep_alive, test, valid,
         decide_false, Bool.false_eq_true, ↓reduceIte, rules.Tcp.fail, rules.Tcp.tell,
@@ -271,14 +271,14 @@ theorem set_source_route_core (W : World B S)
     have k : Keeps t { t with sourceRoute := some (route r), routeFromUser := true } := by
       constructor <;> rfl
     obtain ⟨s', hp, -, m⟩ := push_fx_mid W
-      (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp)
+      (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
     · simp only [rules.Tcp.command_core, rules.Tcp.set_source_route, closed, listen,
         bind_ok, Bool.or_eq_true, decide_eq_true_eq, allowed, ↓reduceIte,
         rules.Tcp.tell, hp, TcpSpec.stepCore]
     · simpa only [TcpSpec.stepCore, Bool.or_eq_true, decide_eq_true_eq, allowed,
         ↓reduceIte, TcpSpec.releasedBy, List.nil_append, effect, notice] using m
-  · obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Invalid)) (by simp)
+  · obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Invalid)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
     · simp only [rules.Tcp.command_core, rules.Tcp.set_source_route, closed, listen,
         bind_ok, Bool.or_eq_true, decide_eq_true_eq, allowed, ↓reduceIte,

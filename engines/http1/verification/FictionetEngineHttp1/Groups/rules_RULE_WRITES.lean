@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_new_closure
-public import FictionetCore.Groups.table_Table_new_closure
+public import FictionetCore.Groups.table_Table
 public import FictionetProtoHttp1.Groups.http1_decoder_bounds
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
