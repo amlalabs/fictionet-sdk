@@ -47,6 +47,8 @@ pub struct Config {
     pub writes_first: bool,
     /// Send `close_notify` once connected and the first write is done.
     pub shuts_down: bool,
+    /// Send GREASE values (RFC 8701 section 3).
+    pub grease: Grease,
     /// Received tickets, oldest first.
     pub tickets: Mutex<Vec<Ticket>>,
 }
@@ -63,9 +65,40 @@ impl Config {
             app: App::Echo,
             writes_first: false,
             shuts_down: false,
+            grease: Grease::Off,
             tickets: Mutex::new(Vec::new()),
         }
     }
+}
+
+/// Whether the client's `ClientHello` carries GREASE values.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Grease {
+    /// No GREASE.
+    Off,
+    /// One GREASE value in each list RFC 8701 section 2 names, an empty and
+    /// a one-byte GREASE extension, and a GREASE key share; the same values
+    /// in a second `ClientHello` (section 3).
+    On,
+}
+
+/// RFC 8701 section 2: GREASE cipher suite, group, extension, version and
+/// signature algorithm values, and a PSK mode.
+const GREASE_SUITE: u16 = 0x0a0a;
+const GREASE_GROUP: u16 = 0x1a1a;
+const GREASE_EXTENSIONS: [u16; 2] = [0x2a2a, 0x3a3a];
+const GREASE_VERSION: u16 = 0x4a4a;
+const GREASE_SCHEME: u16 = 0x5a5a;
+const GREASE_MODE: u8 = 0x0b;
+
+/// `ids` as a byte list, with `grease` in front when GREASE is on.
+fn listed(ids: &[u16], grease: Grease, value: u16) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    if grease == Grease::On {
+        bytes.extend_from_slice(&value.to_be_bytes());
+    }
+    bytes.extend(ids.iter().flat_map(|id| id.to_be_bytes()));
+    bytes
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -297,35 +330,47 @@ impl Client<'_> {
 
     /// The `ClientHello`, its PSK binder over `prefix` (section 4.2.11.2).
     fn hello(&self, prefix: &[u8]) -> Vec<u8> {
+        let grease = self.config.grease;
         let mut extensions = Vec::new();
+        if grease == Grease::On {
+            extensions.extend_from_slice(&extension(GREASE_EXTENSIONS[0], &[]));
+        }
         if let Some(name) = &self.config.server_name {
             let mut entry = vec![0];
             entry.extend_from_slice(&vector(2, name.as_bytes()));
             extensions.extend_from_slice(&extension(0, &vector(2, &entry)));
         }
-        let groups: Vec<u8> = self
-            .config
-            .groups
-            .iter()
-            .flat_map(|group| group.to_be_bytes())
-            .collect();
+        let groups = listed(&self.config.groups, grease, GREASE_GROUP);
         extensions.extend_from_slice(&extension(10, &vector(2, &groups)));
-        let schemes: Vec<u8> = VERIFY_SCHEMES
-            .iter()
-            .flat_map(|scheme| scheme.to_be_bytes())
-            .collect();
+        let schemes = listed(&VERIFY_SCHEMES, grease, GREASE_SCHEME);
         extensions.extend_from_slice(&extension(13, &vector(2, &schemes)));
-        extensions.extend_from_slice(&extension(43, &vector(1, &[3, 4])));
+        let versions = listed(&[0x0304], grease, GREASE_VERSION);
+        extensions.extend_from_slice(&extension(43, &vector(1, &versions)));
         if let Some(cookie) = &self.cookie {
             extensions.extend_from_slice(&extension(44, &vector(2, cookie)));
         }
-        extensions.extend_from_slice(&extension(45, &vector(1, &[1])));
+        let modes = if grease == Grease::On {
+            vec![GREASE_MODE, 1]
+        } else {
+            vec![1]
+        };
+        extensions.extend_from_slice(&extension(45, &vector(1, &modes)));
         let mut shares = Vec::new();
+        // RFC 8701 section 3: a GREASE share has a single-byte key_exchange;
+        // a second ClientHello holds only the requested share (RFC 8446
+        // section 4.1.2).
+        if grease == Grease::On && self.retry.is_none() {
+            shares.extend_from_slice(&GREASE_GROUP.to_be_bytes());
+            shares.extend_from_slice(&vector(2, &[0]));
+        }
         for share in &self.shares {
             shares.extend_from_slice(&share.group.to_be_bytes());
             shares.extend_from_slice(&vector(2, &share.public));
         }
         extensions.extend_from_slice(&extension(51, &vector(2, &shares)));
+        if grease == Grease::On {
+            extensions.extend_from_slice(&extension(GREASE_EXTENSIONS[1], &[0]));
+        }
         // Section 4.2.11: pre_shared_key is the last extension.
         if let Some(offer) = &self.offer {
             let mut identities = vector(2, &offer.identity);
@@ -337,12 +382,7 @@ impl Client<'_> {
         let mut body = vec![3, 3];
         body.extend_from_slice(&self.random);
         body.extend_from_slice(&vector(1, &self.session));
-        let suites: Vec<u8> = self
-            .config
-            .suites
-            .iter()
-            .flat_map(|suite| suite.to_be_bytes())
-            .collect();
+        let suites = listed(&self.config.suites, grease, GREASE_SUITE);
         body.extend_from_slice(&vector(2, &suites));
         body.extend_from_slice(&vector(1, &[0]));
         body.extend_from_slice(&vector(2, &extensions));
