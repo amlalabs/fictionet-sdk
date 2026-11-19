@@ -8,8 +8,8 @@ public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoDns.Groups.U16_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
 public import FictionetProtoDns.Groups.core_result_Result_and_then
 public import FictionetProtoDns.Groups.dns_message_Error
-public import FictionetProtoDns.Groups.dns_message_name_span_step
 public import FictionetProtoDns.Groups.dns_message_Record
+public import FictionetProtoDns.Groups.dns_message_name_span_step
 public import FictionetProtoDns.Groups.dns_message_check_records_closure_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

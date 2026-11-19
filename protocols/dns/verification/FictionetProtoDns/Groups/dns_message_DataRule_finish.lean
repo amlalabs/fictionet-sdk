@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Error
-public import FictionetProtoDns.Groups.dns_message_Section
 public import FictionetProtoDns.Groups.dns_message_DataRule
-public import FictionetProtoDns.Groups.dns_message_Stage
+public import FictionetProtoDns.Groups.dns_message_Section
+public import FictionetProtoDns.Groups.dns_message_Question
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_advance_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

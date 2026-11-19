@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_Error
-public import FictionetProtoDns.Groups.dns_message_Cursor
 public import FictionetProtoDns.Groups.dns_message_Chains
+public import FictionetProtoDns.Groups.dns_message_Cursor
 public import FictionetProtoDns.Groups.dns_message_Chains_impl_last
 public import FictionetProtoDns.Groups.dns_message_Cursor_new
 @[expose] public section
