@@ -6,17 +6,27 @@
 //! cryptographic services. Positions returned by the parsers are relative
 //! to the corresponding record or reassembly buffer.
 
-// Keep error handling in the explicit match form translated by Aeneas.
-#![allow(clippy::collapsible_if, clippy::question_mark)]
+// Option question marks and mapping helpers translate to Aeneas axioms.
+// Integer TryFrom conversions translate to Aeneas axioms.
+// Lazy boolean operators before early returns duplicate the remaining translation.
+#![allow(
+    clippy::question_mark,
+    clippy::option_if_let_else,
+    clippy::cast_possible_truncation,
+    clippy::needless_bitwise_bool
+)]
 
 extern crate alloc;
 
 pub mod control;
+pub mod delivery;
 pub mod exporter;
 pub mod handshake;
 pub mod input;
 pub mod read;
 pub mod record;
+pub mod send;
+pub mod share;
 pub mod tickets;
 pub mod transport;
 pub mod write;

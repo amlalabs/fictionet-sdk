@@ -7,11 +7,16 @@ description = "Sans-I/O TLS 1.3 endpoint components."
 license = "MIT OR Apache-2.0"
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 fictionet-core = { path = "../../core" }
 fictionet-proto-tls = { path = "../../protocols/tls" }
 
 [dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
 fictionet-crypto = { path = "../../crypto" }
 
 [[bench]]

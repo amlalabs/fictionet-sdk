@@ -32,7 +32,22 @@ structure ReadProjection (cfg : TlsEngine.Config) (r : Read A S) (c : TlsEngine.
   early_key : r.early_key.isSome = c.earlyRead.isSome
   early_epoch : ∀ key, c.earlyRead = some key → key.epoch = .early
   accepted : r.early = .Accepted ↔ earlyActive cfg c
-  rejected : r.early = .Skippable ↔ rejectedWindow cfg c
+  before : r.early = .SkipBeforeServerHello ↔ rejectedWindow cfg c ∧ c.serverHello = none
+  after : r.early = .TrialAfterServerHello ↔ rejectedWindow cfg c ∧ c.serverHello.isSome
+
+theorem trial_iff_skippable {cfg : TlsEngine.Config} {r : Read A S} {c : TlsEngine.State}
+    (rep : ReadProjection cfg r c) (raw : Tls.TLSPlaintext) (outer : raw.ctype = 23)
+    (notBefore : ¬ (TlsEngine.Skippable cfg c raw ∧ c.serverHello = none)) :
+    r.early = .TrialAfterServerHello ↔ TlsEngine.Skippable cfg c raw := by
+  rw [rep.after]
+  have hasHello : TlsEngine.Skippable cfg c raw → c.serverHello.isSome := by
+    intro skip
+    cases found : c.serverHello
+    · exact (notBefore ⟨skip, found⟩).elim
+    · rfl
+  unfold rejectedWindow TlsEngine.Skippable at *
+  rw [outer]
+  tauto
 
 private theorem protection_agrees (cfg : TlsEngine.Config) (r : Read A S) (c : TlsEngine.State)
     (rep : ReadProjection cfg r c) :
@@ -48,7 +63,7 @@ private theorem protection_agrees (cfg : TlsEngine.Config) (r : Read A S) (c : T
       simp only [keyEpoch]
       cases h : Reassembly.Epoch.spec epoch <;> simp_all [protection]
   cases early : r.early with
-  | Regular | Skippable =>
+  | Regular | SkipBeforeServerHello | TrialAfterServerHello =>
     all_goals
       have off : ¬ earlyActive cfg c := fun h => by cases early.symm.trans (rep.accepted.mpr h)
       unfold earlyActive at off
@@ -66,7 +81,7 @@ private theorem protection_agrees (cfg : TlsEngine.Config) (r : Read A S) (c : T
       simp [Read.protection, early, core.option.Option.is_some, rep.early_key, key,
         TlsEngine.readTraffic, active, rep.early_epoch _ key, protection]
 
-private theorem kind_eq (header : Header) (n : U8) : byte header.kind = byte n ↔ header.kind = n := by
+theorem kind_eq (header : Header) (n : U8) : byte header.kind = byte n ↔ header.kind = n := by
   constructor
   · intro h
     exact UScalar.eq_of_val_eq (by simpa only [byte_toNat] using congrArg UInt8.toNat h)
@@ -102,21 +117,29 @@ private theorem selected_fault (cfg : TlsEngine.Config) (c : TlsEngine.State) (r
   have app : (header.kind = 23#u8) ↔ packet.ctype = 23 := by
     rw [typed]
     exact (kind_eq header 23#u8).symm
-  have reject : r.early = .Skippable ∧ header.kind = 23#u8 ↔ TlsEngine.Skippable cfg c packet := by
-    rw [rep.rejected, app]
+  have modes : r.early = .SkipBeforeServerHello ∨ r.early = .TrialAfterServerHello ↔
+      rejectedWindow cfg c := by
+    rw [rep.before, rep.after]
+    cases c.serverHello <;> simp
+  have reject : (r.early = .SkipBeforeServerHello ∨ r.early = .TrialAfterServerHello) ∧
+      header.kind = 23#u8 ↔ TlsEngine.Skippable cfg c packet := by
+    rw [modes, app]
     unfold rejectedWindow TlsEngine.Skippable
     tauto
   obtain ⟨code, checked, agrees⟩ := options_agree cfg c packet header typed size nonCcs
-  by_cases bypass : r.early = .Skippable ∧ header.kind = 23#u8
+  by_cases bypass : (r.early = .SkipBeforeServerHello ∨ r.early = .TrialAfterServerHello) ∧
+      header.kind = 23#u8
   · refine ⟨none, ?_, Or.inr (reject.mp bypass)⟩
-    simp [Read.header_fault, bypass.1, bypass.2, CIPHERTEXT_LIMIT, UScalar.lt_equiv,
-      Nat.not_lt_of_ge extent]
+    rcases bypass with ⟨early | early, application⟩ <;>
+      simp [Read.header_fault, early, application, CIPHERTEXT_LIMIT, UScalar.lt_equiv,
+        Nat.not_lt_of_ge extent]
   · have compare : Read.header_fault r header = ok code := by
       cases early : r.early with
       | Regular | Accepted => simp [Read.header_fault, early, choose, checked]
-      | Skippable =>
-        have notApp : header.kind ≠ 23#u8 := fun app => bypass ⟨early, app⟩
-        simp [Read.header_fault, early, notApp, choose, checked]
+      | SkipBeforeServerHello | TrialAfterServerHello =>
+        all_goals
+          have notApp : header.kind ≠ 23#u8 := fun application => bypass ⟨by simp [early], application⟩
+          simp [Read.header_fault, early, notApp, choose, checked]
     refine ⟨code, compare, ?_⟩
     cases code with
     | none => exact Or.inl ((TlsEngine.fault_eq_none _).mp agrees.symm)
@@ -134,7 +157,7 @@ variable {octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes}
   {other : E → TlsEngine.Effect} {cfg : TlsEngine.Config}
   {rust : Endpoint B A S P E T N} {spec : TlsEngine.Endpoint}
 
-private theorem open_projection (rep : Control.Related octets (ReadRest cfg rest) other cfg rust spec)
+theorem open_projection (rep : Control.Related octets (ReadRest cfg rest) other cfg rust spec)
     (active : spec.connection.failed = false) (opened : spec.connection.readClosed = false) :
     ∃ s, rust.read = .Open s ∧ ReadProjection cfg s.state.state.state spec.connection := by
   have live := rep.2.2.1.2
@@ -161,7 +184,7 @@ theorem receive_record_header_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) (rep : Control.Related octets (ReadRest cfg rest) other cfg rust spec)
     (keys : match rust.read with
-      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True)
     (buffer : core.convert.AsRef B (Slice U8)) (wire : fictionet_core.piece.Piece B)
     (visible : Slice U8)

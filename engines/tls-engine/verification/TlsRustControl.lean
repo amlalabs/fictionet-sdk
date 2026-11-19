@@ -54,6 +54,7 @@ def output (other : E → TlsEngine.Effect) : Output E → TlsEngine.Effect
   | .ChangeCipherSpec => .wire (CCS_RECORD.val.map byte)
   | .Exported bytes early => .exported (vecBytes bytes) early
   | .Alert alert => .wire (alertBytes alert)
+  | .Record record => .wire ((vecBytes record.buffer.bytes).take record.wire_bytes.val)
   | .Log code => .log (byte code)
   | .Protocol e => other e
 
@@ -100,7 +101,8 @@ private theorem live_ccs (cfg : TlsEngine.Config)
   have hasHello : rust.state.progress.first_hello.isSome = state.firstHello.isSome := by
     simpa using congrArg Option.isSome first
   simp [Progress.ccs_allowed, local_finished cfg state _ side client server, hasHello, closed,
-    CcsAllowed, running, Bool.and_assoc]
+    CcsAllowed, running]
+  cases state.writeClosed <;> cases state.firstHello.isSome <;> rfl
 
 private theorem ccs_allowed (rep : Related octets rest other cfg rust spec) :
     TransportSessionConnectionPTOutputN.ccs_allowed rust =
@@ -249,6 +251,7 @@ private theorem live_reads (cfg : TlsEngine.Config) (state : TlsEngine.State)
   cases h : p.side
   · simp only [h, Side.spec] at side
     simp [Progress.reads_records, TlsEngine.ReadsRecords, h, ← side, client, server]
+    cases state.serverFinished <;> rfl
   · simp only [h, Side.spec] at side
     simp [Progress.reads_records, TlsEngine.ReadsRecords, h, ← side]
 

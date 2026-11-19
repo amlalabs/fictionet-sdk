@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTls.Groups.handshake_Reassembly
-public import FictionetEngineTls.Groups.handshake_Epoch
+public import FictionetEngineTls.Groups.handshake_Reassembly_clear
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -20,28 +20,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tls
-/-- [fictionet_engine_tls::handshake::Receiver]
-    Source: 'engines/tls-engine/src/handshake.rs'
-    Visibility: public -/
-structure handshake.Receiver where
-  fragments : handshake.Reassembly
-  epoch : handshake.Epoch
-
-/-- [fictionet_engine_tls::handshake::{fictionet_engine_tls::handshake::Receiver}::new]:
-    Source: 'engines/tls-engine/src/handshake.rs'
-    Visibility: public -/
-def handshake.Receiver.new
-  (buffer : alloc.vec.Vec Std.U8) : Result handshake.Receiver := do
-  let r ← handshake.Reassembly.new buffer
-  ok { fragments := r, epoch := handshake.Epoch.Plaintext }
-
-/-- [fictionet_engine_tls::handshake::{fictionet_engine_tls::handshake::Receiver}::pending]:
-    Source: 'engines/tls-engine/src/handshake.rs'
-    Visibility: public -/
-def handshake.Receiver.pending
-  (self : handshake.Receiver) : Result (Slice Std.U8) := do
-  handshake.Reassembly.pending self.fragments
-
 /-- [fictionet_engine_tls::handshake::{fictionet_engine_tls::handshake::Receiver}::clear]:
     Source: 'engines/tls-engine/src/handshake.rs'
     Visibility: public -/
