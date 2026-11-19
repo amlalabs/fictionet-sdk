@@ -319,4 +319,52 @@ theorem represented_signature_base_write (input : signature.SignatureInput) (roo
   exact signature_input_canonical_write input root readRun context specFields specContext specInput
     values base projected resolved writes scratch scratchNodes out (by simpa only [capacityEq] using supplied) room
 
+/-- For one represented Signature-Input, successful public writes have equal
+    byte prefixes exactly when the ordered RFC component values agree. -/
+theorem represented_signature_bases_eq_iff (input : signature.SignatureInput) (root : sf.Node)
+    (specFields : SignatureBase.StructuredFields) (specInput : SignatureBase.Input)
+    (used : Usize) (items : List StructuredFields.Item) (params : StructuredFields.Parameters)
+    (read : input.nodes.val[input.index.val]? = some root)
+    (represented : InnerNodeRepresents input.input used input.nodes input.index root items params)
+    (identifiers : items.map StructuredFields.serializeItem =
+      specInput.components.map (fun c => some (SignatureBase.renderComponent c).toList))
+    (specMetadata : params = specInput.metadata.map (fun (key, value) => (key.toList, value)))
+    (left right : signature.Context) (specLeft specRight : SignatureBase.Context)
+    (leftValues rightValues : List String) (leftBase rightBase : String)
+    (leftProjected : SignatureBase.project specFields specLeft specInput = .ok leftValues)
+    (rightProjected : SignatureBase.project specFields specRight specInput = .ok rightValues)
+    (leftResolved : SignatureBase.signatureBase specFields specLeft specInput = .ok leftBase)
+    (rightResolved : SignatureBase.signatureBase specFields specRight specInput = .ok rightBase)
+    (leftCapacity rightCapacity : SignatureScratchCapacity)
+    (leftResolve : SignatureComponentResolution input left leftCapacity specFields specLeft specInput.components)
+    (rightResolve : SignatureComponentResolution input right rightCapacity specFields specRight specInput.components)
+    (leftScratch rightScratch : Slice U8) (leftNodes rightNodes : Slice sf.Node) (leftOut rightOut : Slice U8)
+    (leftSupplied : leftCapacity.fits ⟨leftScratch, leftNodes⟩)
+    (rightSupplied : rightCapacity.fits ⟨rightScratch, rightNodes⟩)
+    (leftRoom : leftBase.toList.length ≤ leftOut.val.length)
+    (rightRoom : rightBase.toList.length ≤ rightOut.val.length) :
+    ∃ leftSize leftWork leftWorkNodes leftFinal rightSize rightWork rightWorkNodes rightFinal,
+      signature.SignatureInput.write_base input left leftScratch leftNodes leftOut =
+        .ok (.Ok leftSize, leftWork, leftWorkNodes, leftFinal) ∧
+      signature.SignatureInput.write_base input right rightScratch rightNodes rightOut =
+        .ok (.Ok rightSize, rightWork, rightWorkNodes, rightFinal) ∧
+      (leftFinal.val.take leftSize.val = rightFinal.val.take rightSize.val ↔ leftValues = rightValues) := by
+  obtain ⟨leftSize, leftWork, leftWorkNodes, leftFinal, leftRun, leftChars⟩ :=
+    represented_signature_base_write input root left leftCapacity specFields specLeft specInput used items params
+      leftValues leftBase read represented identifiers specMetadata leftProjected leftResolved leftResolve
+      leftScratch leftNodes leftOut leftSupplied leftRoom
+  obtain ⟨rightSize, rightWork, rightWorkNodes, rightFinal, rightRun, rightChars⟩ :=
+    represented_signature_base_write input root right rightCapacity specFields specRight specInput used items params
+      rightValues rightBase read represented identifiers specMetadata rightProjected rightResolved rightResolve
+      rightScratch rightNodes rightOut rightSupplied rightRoom
+  refine ⟨leftSize, leftWork, leftWorkNodes, leftFinal, rightSize, rightWork, rightWorkNodes, rightFinal,
+    leftRun, rightRun, ?_⟩
+  rw [← SignatureBase.successful_base_eq_iff specFields specLeft specRight specInput leftValues rightValues
+    leftBase rightBase leftProjected rightProjected leftResolved rightResolved]
+  constructor
+  · intro same
+    exact String.toList_injective (by rw [← leftChars, ← rightChars, same])
+  · intro same
+    exact (List.map_injective_iff.mpr byte_char_injective) (by rw [leftChars, rightChars, same])
+
 end HttpsigInterface
