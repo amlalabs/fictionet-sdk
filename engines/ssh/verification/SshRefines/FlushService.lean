@@ -108,6 +108,143 @@ theorem sent_service_spec (bi : world.Bytes B) (wi : world.World W B N M)
   all_goals
     exact nothing _ rfl (fun a => by simp [msg, SshSpec.sentEffects]) (by simp [engine.sent_of])
 
+/-! ## Cutting data that no longer fits (owner decision 7) -/
+
+theorem split_cut_spec (n : Std.U64) :
+    ∃ k : Std.U64, step.split_cut n = ok k ∧ k.val = n.val - 13 := by
+  have v : step.DATA_OVERHEAD_BYTES.val = 13 := by simp only [step.DATA_OVERHEAD_BYTES]; rfl
+  unfold step.split_cut
+  by_cases h : n > step.DATA_OVERHEAD_BYTES
+  · have h' : step.DATA_OVERHEAD_BYTES.val ≤ n.val := by
+      have := (UScalar.lt_equiv _ _).mp h; omega
+    obtain ⟨k, hk, hkv⟩ := ok_of_spec (U64.sub_spec (x := n) (y := step.DATA_OVERHEAD_BYTES) h')
+    exact ⟨k, by simp [h, hk], by rw [hkv.1, v]⟩
+  · have h' : n.val ≤ 13 := by
+      have : ¬ step.DATA_OVERHEAD_BYTES.val < n.val := fun e => h ((UScalar.lt_equiv _ _).mpr e)
+      omega
+    exact ⟨0#u64, by simp [h], by simp; omega⟩
+
+/-- The data of a data message, as the spec reads it. -/
+theorem dataMsg_of {m : Model B N M A} {x : types.Msg B N} {peer : UInt32}
+    {kind : Option UInt32} {bytes : Ssh.Bytes} (e : msg m x = SshSpec.dataMsg peer kind bytes) :
+    (∃ r d, x = .ChannelData r d ∧ peer = u32 r ∧ kind = none ∧ bytes = m.bytes d) ∨
+      (∃ r k d, x = .ChannelExtendedData r k d ∧ peer = u32 r ∧ kind = some (u32 k) ∧
+        bytes = m.bytes d) := by
+  cases kind <;> cases x <;> simp_all [msg, SshSpec.dataMsg]
+
+/-- `data_prefix`: the first `cut` octets of data longer than `cut`, as the
+same kind of message; nothing for shorter data or another message. -/
+theorem data_prefix_spec (bi : world.Bytes B) (wi : world.World W B N M)
+    (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) {w : W}
+    (laws : Laws bi wi ai m c w) (x : types.Msg B N) (cut : Std.U64) :
+    ∃ r, step.data_prefix bi x cut = ok r ∧
+      match r with
+      | none => ∀ peer kind bytes, msg m x = SshSpec.dataMsg peer kind bytes →
+          bytes.length ≤ cut.val
+      | some p => ∃ peer kind bytes, msg m x = SshSpec.dataMsg peer kind bytes ∧
+          cut.val < bytes.length ∧ msg m p = SshSpec.dataMsg peer kind (bytes.take cut.val) := by
+  have b64 : ∀ u : Std.Usize, u.val < 2 ^ 64 := by
+    intro u
+    have h := u.hBounds
+    simp only [UScalarTy.Usize_numBits_eq] at h
+    rcases System.Platform.numBits_eq with e | e <;> rw [e] at h <;> omega
+  have generic : ∀ d : B, ∃ sl, bi.coreconvertAsRefSelfSliceU8Inst.as_ref d = ok sl ∧
+      sl.val.length = (m.bytes d).length ∧
+      (UScalar.cast .U64 (Slice.len sl)).val = (m.bytes d).length := by
+    intro d
+    obtain ⟨sl, hsl, hslv⟩ := laws.asRef d
+    have hl2 : sl.val.length = (m.bytes d).length := by rw [← hslv, List.length_map]
+    have hlen : (Slice.len sl).val = (m.bytes d).length := by rw [Slice.len_val]; exact hl2
+    refine ⟨sl, hsl, hl2, ?_⟩
+    rw [← hlen]
+    exact UScalar.cast_val_mod_pow_of_inBounds_eq .U64 (Slice.len sl) (by
+      have h : sl.val.length < 2 ^ 64 := b64 (Slice.len sl)
+      simp; omega)
+  have piece : ∀ d : B, cut.val < (m.bytes d).length → ∃ p,
+      bi.part d 0#usize (UScalar.cast .Usize cut) = ok p ∧ m.bytes p = (m.bytes d).take cut.val ∧
+      (lift (UScalar.cast .Usize cut) : Result Std.Usize) = ok (UScalar.cast .Usize cut) := by
+    intro d lt
+    obtain ⟨sl, _, hl2, _⟩ := generic d
+    have hb : cut.val < 2 ^ UScalarTy.Usize.numBits := by
+      have h : sl.val.length < 2 ^ UScalarTy.Usize.numBits := (Slice.len sl).hBounds
+      rw [hl2] at h
+      omega
+    have cv : (UScalar.cast .Usize cut).val = cut.val :=
+      UScalar.cast_val_mod_pow_of_inBounds_eq .Usize cut (by
+        simpa using hb)
+    obtain ⟨p, hp, hpv⟩ := laws.part d 0#usize (UScalar.cast .Usize cut) (by simp) (by omega)
+    exact ⟨p, hp, by rw [hpv, cv]; simp, rfl⟩
+  cases x
+  case ChannelData r d =>
+    obtain ⟨sl, hsl, hl2, hcast⟩ := generic d
+    by_cases short : (m.bytes d).length ≤ cut.val
+    · have le : UScalar.cast .U64 (Slice.len sl) ≤ cut := by
+        apply (UScalar.le_equiv _ _).mpr; rw [hcast]; exact short
+      refine ⟨none, by simp [step.data_prefix, hsl, lift, hl2, show ¬ cut.val < (m.bytes d).length by omega], ?_⟩
+      intro peer kind bytes e
+      rcases dataMsg_of e with ⟨r', d', ex, -, -, rfl⟩ | ⟨r', k', d', ex, -⟩
+      · cases ex; exact short
+      · cases ex
+    · have lt : cut.val < (m.bytes d).length := by omega
+      have nle : ¬ UScalar.cast .U64 (Slice.len sl) ≤ cut := by
+        intro h; have := (UScalar.le_equiv _ _).mp h; rw [hcast] at this; omega
+      obtain ⟨p, hp, hpv, hl⟩ := piece d lt
+      refine ⟨some (.ChannelData r p), by simp [step.data_prefix, hsl, lift, hl2, lt, hp], ?_⟩
+      exact ⟨u32 r, none, m.bytes d, rfl, lt, by simp [msg, SshSpec.dataMsg, hpv]⟩
+  case ChannelExtendedData r k d =>
+    obtain ⟨sl, hsl, hl2, hcast⟩ := generic d
+    by_cases short : (m.bytes d).length ≤ cut.val
+    · have le : UScalar.cast .U64 (Slice.len sl) ≤ cut := by
+        apply (UScalar.le_equiv _ _).mpr; rw [hcast]; exact short
+      refine ⟨none, by simp [step.data_prefix, hsl, lift, hl2, show ¬ cut.val < (m.bytes d).length by omega], ?_⟩
+      intro peer kind bytes e
+      rcases dataMsg_of e with ⟨r', d', ex, -⟩ | ⟨r', k', d', ex, -, -, rfl⟩
+      · cases ex
+      · cases ex; exact short
+    · have lt : cut.val < (m.bytes d).length := by omega
+      have nle : ¬ UScalar.cast .U64 (Slice.len sl) ≤ cut := by
+        intro h; have := (UScalar.le_equiv _ _).mp h; rw [hcast] at this; omega
+      obtain ⟨p, hp, hpv, hl⟩ := piece d lt
+      refine ⟨some (.ChannelExtendedData r k p), by simp [step.data_prefix, hsl, lift, hl2, lt, hp], ?_⟩
+      exact ⟨u32 r, some (u32 k), m.bytes d, rfl, lt, by simp [msg, SshSpec.dataMsg, hpv]⟩
+  all_goals
+    refine ⟨none, by simp [step.data_prefix], ?_⟩
+    intro peer kind bytes e
+    rcases dataMsg_of e with ⟨r', d', ex, -⟩ | ⟨r', k', d', ex, -⟩ <;> cases ex
+
+/-- `drop_data_prefix`: the data after the first `cut` octets, at most all of it. -/
+theorem drop_data_prefix_spec (bi : world.Bytes B) (wi : world.World W B N M)
+    (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) {w : W}
+    (laws : Laws bi wi ai m c w) (x : types.Msg B N) (cut : Std.U64) (peer : UInt32)
+    (kind : Option UInt32) (bytes : Ssh.Bytes) (e : msg m x = SshSpec.dataMsg peer kind bytes)
+    (lt : cut.val < bytes.length) :
+    ∃ x', step.drop_data_prefix bi x cut = ok x' ∧
+      msg m x' = SshSpec.dataMsg peer kind (bytes.drop cut.val) := by
+  have after : ∀ d : B, cut.val < (m.bytes d).length → ∃ t,
+      step.data_after bi d cut = ok t ∧ m.bytes t = (m.bytes d).drop cut.val := by
+    intro d lt
+    obtain ⟨sl, hsl, hslv⟩ := laws.asRef d
+    have hlen : (Slice.len sl).val = (m.bytes d).length := by
+      rw [Slice.len_val, ← hslv, List.length_map]
+    have cv : (UScalar.cast .Usize cut).val = cut.val :=
+      UScalar.cast_val_mod_pow_of_inBounds_eq .Usize cut (by
+        have h : sl.val.length < 2 ^ UScalarTy.Usize.numBits := (Slice.len sl).hBounds
+        rw [show sl.val.length = (m.bytes d).length by rw [← hslv, List.length_map]] at h
+        have hb : cut.val < 2 ^ UScalarTy.Usize.numBits := by omega
+        simpa using hb)
+    obtain ⟨t, ht, htv⟩ := laws.part d (UScalar.cast .Usize cut) (Slice.len sl)
+      (by rw [cv, hlen]; omega) (by rw [hlen])
+    refine ⟨t, by simp [step.data_after, lift, hsl, ht], ?_⟩
+    rw [htv, cv, hlen]
+    simp
+  rcases dataMsg_of e with ⟨r, d, rfl, rfl, rfl, rfl⟩ | ⟨r, k, d, rfl, rfl, rfl, rfl⟩
+  · obtain ⟨t, ht, htv⟩ := after d lt
+    exact ⟨.ChannelData r t, by simp [step.drop_data_prefix, ht], by
+      simp [msg, SshSpec.dataMsg, htv]⟩
+  · obtain ⟨t, ht, htv⟩ := after d lt
+    exact ⟨.ChannelExtendedData r k t, by simp [step.drop_data_prefix, ht], by
+      simp [msg, SshSpec.dataMsg, htv]⟩
+
 end SshRefines
 
 #print axioms SshRefines.sent_service_spec
