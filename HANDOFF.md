@@ -1,4 +1,4 @@
-# TCP engine lane: handoff (2026-11-18, round 17)
+# TCP engine lane: handoff (2026-11-18, round 18)
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
@@ -1068,6 +1068,67 @@ holds TCP-1 and TCP-2 only, both with verdicts in item 5, so none was new):
    as rounds 5 to 16, before any TCP file was checked. The coordinator
    needs to gate this tip.
 
+Round 18 (task text calls it round 16 of the chain; Fable check of round
+17 raised two statement findings, handled first; reviews-62b/findings/
+rebuild-engine-tcp.md is unchanged since 14:56 and every finding in it
+already has a verdict below, so none was new; main is still 64c137f81d,
+no merge needed; no Rust change, so the translation is unchanged):
+102. Fable finding 1 (Mid carried E10's `stale`, which fails between the
+   core and `finishEffects`: SYN-SENT keeps the SYN's record at ISS + 1 =
+   SND.UNA after the ACK of its SYN, and the first write or FIN moves
+   SND.NXT in the core). Confirmed by reading (`TcpSpec.Stamps.Pending`'s
+   `Fresh` case says the same). Fixed in 8767b0510d, by taking `stale`
+   out of what `Mid` carries: `Body` no longer has it; `Rel.stale` (over
+   `a.engine.tcb`) is a field of `Rel` only. `push_fx_mid`,
+   `head_counts_spec`, `advice_mid`, `advise_spec` are restated over the
+   new `Mid` (none read `stale`). `Rel.stale` after an event is to be
+   recovered after `finish_effects` from `EStamp` (`finishEffects_stamped`),
+   in finish_effects_spec / finalize_spec. Every Rel construction
+   (starts, up_rel, down_rel, advance_rel, established_rel) proves it.
+103. Fable finding 2 (Mid had no place for the segments `hold_acks(false)`
+   releases; `room` was false past 22 deferred segments; the docstring's
+   claim that `effects_bound` discharges `room` was wrong). Confirmed:
+   the Rust stages nothing for a release (it sets `releasing`), while the
+   spec puts `released` ahead of the event's effects. Fixed in
+   8767b0510d: `Mid W s a t rel fx` with spec effects `rel ++ fx`; `rel =
+   releasedFx W s` (the first `releasing` deferred slots as segments);
+   `Mid.releasing` (0 or `deferred_len`); `Body.deferred` reads `[]` while
+   `releasing > 0` and as before otherwise (`Rel.deferred` gives the old
+   form between steps). `advise_spec`'s room premise is over the staged
+   part only; it concludes `Mid W s' a (advised t0 t) rel (fx ++
+   adviceFx t0 t)`. New spec file `TcpEngineSpec/CoreRoom.lean`:
+   `released` (holdAcks' pending), `holdAcks_false`, `arrivalHold`,
+   `stepCore_segment`, `releasedBy t c e`, `core_room` (every event's
+   effects are `releasedBy t c e` then at most 14 of its own, from
+   `stepCore_other` and `receiveSegment_fx`) and `core_room_of` (the
+   `fx.length + 2 ≤ 24` the wrappers pass to `advise_spec`). The
+   docstring now says this, not `effects_bound`.
+104. TcbReads.lean (d5f1b47e33): `wire_spec`, `wire_spos`, `wire_rpos`
+   (control::wire is `wireSeq` of the spec position), `advertised_spec`
+   (RFC 7323 2.3; receive shift ≤ 14, from `Tcb.Wf`), `window_cap_spec`,
+   `timestamp_spec` (RFC 7323 4.1, 5.4; clock below horizon). These are the
+   reads `decorate_ack` and `finish_segment` need.
+105. Batch.lean (d5f1b47e33), the first event core: `has_syn`,
+   `hold_acks_loop1_spec` (the release loop rewrites exactly the first
+   `deferred_len` slots), `taken_relabel`, `segment_relabel`,
+   `hold_release_mid` (from `Mid W s a t [] fx` with `releasing = 0`,
+   `hold_acks(false)` gives `Mid W s' a {t with batchPending := false,
+   deferredSegments := []} (released t) fx`: also the release half of a
+   segment arrival with `more` clear), and `finish_batch_core`
+   (`rules::finish_batch` against `stepCore t c .finishBatch`, with
+   `releasedBy`, nothing staged, refresh false).
+106. #print axioms of every round-18 theorem: propext, Classical.choice,
+   Quot.sound. `lake build --wfail` of the whole package (5208 jobs)
+   passes at d5f1b47e33. No sorry, admit or native_decide (`syn_bit` uses
+   `decide +kernel` over the 256 octets).
+107. Local gate on d5f1b47e33 (engine-tcp-target/xtask.sh verify
+   engines/tcp/verification, record verify-runs/1795051485663621441.json
+   naming this commit): translations passed; Lake startup failed ("Lake did
+   not complete its protocol", during mathlib's post-update hooks); the
+   user journal shows the kernel OOM killer in fictionet-build.slice at
+   17:25:34. The same infrastructure failure as rounds 5 to 17, before any
+   TCP file was checked. The coordinator needs to gate this tip.
+
 Field table (round 2's "Done when"): every field of `control.Tcb` and of
 `Tcp`, and the line of `Rel` that covers it.
 
@@ -1215,15 +1276,22 @@ accepted configuration that meets that start's `Inv`, E10 included
 `starts_machine`, both HoldsRefines, both SourceRefines, both
 RoomRefines, `wake_spec` (WakeRefines), `next_deadline_spec` and
 Domain.lean are proved. Step 7's `time_spec` (the clock loop against
-`Clock`, TCP-S2) is proved over the hypothesis `PollEvent`, which now
-takes E10 (`EStamp`, in the machine's `Inv`; Fable round-16 finding 1).
-Step 5 has `before_spec`, `finalize_split` and `advise_spec`. Next, in
-order:
+`Clock`, TCP-S2) is proved over the hypothesis `PollEvent`, which takes
+E10 (`EStamp`, in the machine's `Inv`; Fable round-16 finding 1).
+Step 5 has `before_spec`, `finalize_split`, `advise_spec` (over the
+round-18 `Mid` with `rel`), the TCB reads (TcbReads.lean) and
+`core_room`. The first event core, `finish_batch_core`, is proved
+(Batch.lean), and `hold_release_mid` is the release half of every
+segment arrival with `more` clear. Next, in order:
 
 1. Step 5, the trunk (TcpEngineRefines/Trunk.lean). `finalize` is
    `advise` (done), `finish_effects`, `timers` (`finalize_split`):
-   - `finish_segment_spec` (is one segment of `finishEffects`'s fold:
-     `decorate` with the wire state, then the recorded fields);
+   - `decorate_ack_spec`, `decorate_sack_spec`, `decorate_flags_spec`,
+     then `finish_segment_spec` (one segment of `finishEffects`'s fold:
+     `decorate` with the wire state, then the recorded fields). The ACK,
+     window and timestamp reads are done (TcbReads.lean). The SACK part
+     needs `reportBlocks` against the window (`heldBlocks_runs`) and
+     `sackHistory`; the flags part needs `urgentField` and `newData`.
    - `queue_segment_spec` (one fold step of `enqueue`). It needs
      `find_start` = the spec's `outstanding.find? (wireSeq start ==
      seq)` and `probe_at` = its `any`. Rust searches head, last, then
@@ -1235,24 +1303,34 @@ order:
      keeps SND.WND < 2^30), but no invariant states that yet: prove a
      flight < 2^31 invariant (new spec file) or bound `sendCapacity`
      below 2^31 in `valid`/`Sized` (a spec change: ask the coordinator).
-   - `finish_effects_spec` (the Rust interleaves decorate and queue per
-     effect; the spec runs `finishEffects`, then `finalizeRest`, then the
-     `enqueue` fold. Show `timers` changes nothing `enqueue` reads:
-     `outstanding`, `ecnActive`, `pathMtu`, `diffserv`, `ttl`,
-     `sourceRoute`, `sndWindow`, `sndNext`), under `room_fits`;
+   - `finish_effects_spec`, from `Mid W s a t rel fx`: the Rust queues
+     the `releasing` deferred slots first (`rel`), then the staged `fx`,
+     decorating and queueing each in one pass; the spec runs
+     `finishEffects` on `rel ++ fx`, then `finalizeRest`, then the
+     `enqueue` fold. Show `timers` changes nothing `enqueue` reads
+     (`outstanding`, `ecnActive`, `pathMtu`, `diffserv`, `ttl`,
+     `sourceRoute`, `sndWindow`, `sndNext`), under `room_fits`. The
+     Rust's piggyback flag starts true when `releasing > 0`: check it
+     against the spec's `piggyback` over `rel ++ fx` (released segments
+     carry an ACK and are not bare, by holdAcks' filter). After it,
+     recover `Rel.stale` from `EStamp` (`finishEffects_stamped`; Fable
+     round-17 finding 1's last part), and `deferred_len = 0`,
+     `releasing = 0` give `Body.deferred` in its between-steps form.
    - `timers_spec` (is `finalizeRest`, every deadline through `stored`;
      its `resent` is the Rust flag by `finishEffects_outstanding`);
    - then `finalize_spec` from the three, and the wrappers
      `command_event_spec`, `below_event_spec`, `poll_event_spec` (its
      conclusion is `PollEvent`'s), `dispatch_event_spec`,
      `deliver_event_spec`, `finish_batch_event_spec`, each over a
-     `CommandCore`/`BelowCore`/own-event hypothesis that takes `Mid` to
-     `Mid` with `stepCore`'s result and an effect count within
-     `effects_bound` (which discharges `advise_spec`'s room premise).
-     Accept: the wrapper instantiated with `passiveOpen` and `status`
-     with no hypothesis left. Then prove `poll_event_spec : PollEvent W
-     ..` from the poll core and state `time_spec` closed (Fable
-     round-16 finding 1's remaining part).
+     `CommandCore`/`BelowCore`/own-event hypothesis that takes `Mid W s a
+     t [] []` (releasing 0) to `Mid W s' a t' rel fx` with `stepCore t c
+     e = (t', rel ++ fx, refresh)` and `rel = releasedBy t c e`; then
+     `core_room_of` gives `advise_spec`'s room. `finish_batch_core`
+     already has this form. Accept: the wrapper instantiated with
+     `passiveOpen` and `status` with no hypothesis left, and
+     `finish_batch_event_spec` from `finish_batch_core`. Then prove
+     `poll_event_spec : PollEvent W ..` from the poll core and state
+     `time_spec` closed (Fable round-16 finding 1's remaining part).
 2. Step 7, the rest of the shell (TcpEngineRefines/Shell.lean):
    `settle_spec` (is `TcpSpec.Settle`; needs reads `dispatch_count` =
    `ownCount`, `dispatch_would` = `ownWould`, `deliverable` =
@@ -1265,17 +1343,17 @@ order:
 4. The byte-stream promise (the text given up is the peer's in-order
    stream): needs the receive-stream invariant; not stated.
 5. E10 for the machine is in `Inv` (item 96; `shell_stamps` its run
-   form, item 70): every core gets
-   `Body.stale`'s spec half and `SentView.stamps`' left-to-right half for a
-   reachable state from it.
+   form, item 70): every step theorem gets `Rel.stale` and
+   `SentView.stamps`' left-to-right half for the state after the event
+   from it (`Mid` no longer carries `stale`, item 102).
 6. Round 3B: the three forks (Receive, Send, Board and RTT), each against
    the views of round 2. The Send fork also proves the rest of Astra 14:41
    TCP-H1 (item 73: the gather ring's length framed through
    push/release/reset, and a write that passes the guard fits;
    `ranges_new_view` gives the length at the start). The RTT fork's three
    RttRel cases and retry_below_spec are done.
-7. Step 6 (handshake_run), the 30 cores in the forks, the top theorem and
-   the witness runs (step 8).
+7. Step 6 (handshake_run), the other 29 cores in the forks, the top
+   theorem and the witness runs (step 8).
 
 Witness runs ("the witness run does nothing" findings): one open, Fable
 round-12 finding 2's full fix (item 80) and round-13 finding 4 (item 86),
@@ -1283,14 +1361,15 @@ the same item: a live connection reached by a run from `start_rel`
 (outstanding ≠ [], retransmit row armed, ts_recent set, window positions at
 2^32 and above), closed by the step-6 `handshake_run` and the step-8 witness
 runs once the handshake and data cores exist; then delete or demote
-`established_rel`.
+`established_rel`. Fable round 17 raised no witness-run finding.
 
-Count at the end of round 17 (unchanged from round 16): parts of Machines.Refines proved 7 of 9 (up,
+Count at the end of round 18: parts of Machines.Refines proved 7 of 9 (up,
 down, roomBelow, roomAbove, holdsUp, holdsDown, wake), plus the constructor
 `Machines.Starts` (`starts_machine`); left: the two steps (below, above),
 which need the trunk, settle, the step loops and the cores. Event cores
-proved 0 of 30; witness runs built: 0 machine runs (the start is reached
-by `start_rel`, a run of `Tcp::new` only).
+proved 1 of 30 (`finish_batch_core`, the core of `.finishBatch`); its
+step theorem waits for `finalize_spec`. Witness runs built: 0 machine runs
+(the start is reached by `start_rel`, a run of `Tcp::new` only).
 
 Do not spend time on (brief): receive-window bitmap work (stopped;
 Retain.lean is committed and builds), benchmarks, receive with no copy,
@@ -1305,6 +1384,15 @@ rebuild/lints; at round 12 it does not.
 DNS decision 6 (the draw slot) is not ours.
 
 ## Proof technique notes
+- A translated `let (o, back) ← index_mut ..; match o with ..` does not
+  reduce after `simp only [hm, bind_ok]`, and a lemma stating the same
+  `match` cannot be rewritten into it (each `match` is its own matcher
+  constant). Use `Eq.trans ?_ ih_result`, then `show` the reduced form
+  (defeq), then `cases o` and `simp` (Batch.lean, hold_acks_loop1_spec).
+- `TcpSpec.Tick` hides `Nat`'s order from omega: restate a clock bound as
+  `@LT.lt Nat instLTNat t.now ..` first (TcbReads.timestamp_spec).
+- A multi-line `{ s with .. }` inside `refine ⟨.., ?_⟩` does not parse:
+  keep it on one line.
 - `repeat` only works on the first goal; use `repeat'`. step* does not split an `if` that
   feeds a tuple bind; state that shape as its own @[step] lemma.
 - `simp only [lift, bind_ok]` first removes `lift` binds. Name step results with
