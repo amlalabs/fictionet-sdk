@@ -585,9 +585,88 @@ theorem push_spec (W : World B S) (r : send.Ranges B SLOTS) (base : Int) (text :
 
 end Push
 
+/-! ## Reset and rebase -/
+
+section Reset
+variable {B S : Type} {SLOTS : Usize}
+
+/-- `reset`'s loop drops every live range: it returns normally with no
+range left and the gather ring as it was. -/
+theorem ranges_reset_loop_spec (r : send.Ranges B SLOTS) (hh : r.head.val < SLOTS.val)
+    (hl : r.len.val ≤ SLOTS.val) :
+    ∃ a, send.Ranges.reset_loop r = ok (a, 0#usize, r.gather) := by
+  generalize hd : r.len.val = d
+  induction d generalizing r with
+  | zero =>
+    unfold send.Ranges.reset_loop
+    have : ¬ r.len > 0#usize := by
+      intro h; have : 0 < r.len.val := h; omega
+    simp only [this, ↓reduceIte]
+    have e : r.len = 0#usize := UScalar.eq_of_val_eq (by simp [hd])
+    exact ⟨_, by rw [e]⟩
+  | succ d ih =>
+    unfold send.Ranges.reset_loop
+    have hpos : r.len > 0#usize := by show 0 < r.len.val; omega
+    simp only [hpos, ↓reduceIte]
+    obtain ⟨⟨o, back⟩, hm, -, -⟩ := TableProofs.ok_of_spec
+      (Array.index_mut_usize_spec r.slots r.head (by scalar_tac))
+    obtain ⟨i, hi, hiv⟩ := TableProofs.ok_of_spec
+      (Usize.add_spec (x := r.head) (y := 1#usize) (by scalar_tac))
+    obtain ⟨i2, hi2, hi2v⟩ := TableProofs.ok_of_spec
+      (Usize.sub_spec (x := r.len) (y := 1#usize) (by scalar_tac))
+    have hiv' : i.val = r.head.val + 1 := by simpa using hiv
+    have hi2v' : i2.val = r.len.val - 1 := by simpa using hi2v.1
+    have e : ∃ i1 : Usize, (if i < SLOTS then ok i else ok 0#usize) = ok i1 ∧
+        i1.val < SLOTS.val := by
+      by_cases h : i < SLOTS
+      · exact ⟨i, by simp only [h, ↓reduceIte], h⟩
+      · exact ⟨0#usize, by simp only [h, ↓reduceIte], by simp; omega⟩
+    obtain ⟨i1, h1, h1v⟩ := e
+    simp only [hm, hi, h1, hi2, bind_ok]
+    let r1 : send.Ranges B SLOTS :=
+      { r with slots := back (core.option.Option.take o).2, head := i1, len := i2 }
+    obtain ⟨a, ha⟩ := ih r1 h1v (by show i2.val ≤ SLOTS.val; omega) (by show i2.val = d; omega)
+    exact ⟨a, ha⟩
+
+/-- `reset base`: no text is retained, from `base`, and the gather ring is
+the one allocated at setup. -/
+theorem ranges_reset_spec (W : World B S) (r : send.Ranges B SLOTS) (base0 : Int)
+    (text : List UInt8)
+    (view : RangesView W r base0 text) (b : U64) :
+    ∃ r', send.Ranges.reset W.asRef W.asMut W.clone r b = ok r' ∧
+      RangesView W r' (b.val : Int) [] ∧ r'.gather = r.gather := by
+  obtain ⟨a, ha⟩ := ranges_reset_loop_spec r view.head view.len
+  unfold send.Ranges.reset
+  simp only [ha, bind_ok]
+  refine ⟨_, rfl, ?_, rfl⟩
+  have hs : 0 < SLOTS.val := by have := view.head; omega
+  exact
+    { head := by simpa using hs
+      len := by simp
+      present := by simp [liveSlots]
+      formed := by simp [liveSlots]
+      skip := Or.inl rfl
+      gatherHead := by simp
+      gathered := by simp
+      base := rfl
+      bytes := by simp
+      text := by simp [rangesText, liveSlots, gatherText] }
+
+/-- `rebase base`: the same text from a new position. -/
+theorem ranges_rebase_spec (W : World B S) (r : send.Ranges B SLOTS) (base0 : Int)
+    (text : List UInt8)
+    (view : RangesView W r base0 text) (b : U64) :
+    ∃ r', send.Ranges.rebase W.asRef W.asMut W.clone r b = ok r' ∧
+      RangesView W r' (b.val : Int) text ∧ r'.gather = r.gather :=
+  ⟨_, rfl, { view with base := rfl }, rfl⟩
+
+end Reset
+
 #print axioms ring_index_spec
 #print axioms copy_into_spec
 #print axioms bytes_formed
 #print axioms push_spec
+#print axioms ranges_reset_spec
+#print axioms ranges_rebase_spec
 
 end TcpEngineRefines
