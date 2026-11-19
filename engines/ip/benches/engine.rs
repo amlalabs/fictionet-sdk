@@ -8,6 +8,12 @@
 //!   Timestamp, which the host stamps (RFC 1122 3.2.1.8(e)) into a copy of
 //!   the header.
 //! - `receive6`: the same over IPv6.
+//! - `receive6_extensions`: UDP after Hop-by-Hop, Destination Options and
+//!   a Routing header with no remaining segments.
+//! - `receive6_jumbo`: 70000 UDP octets in a Jumbo Payload packet.
+//! - `reassemble6`: 2800 UDP octets in two or eight IPv6 fragments, in
+//!   order or reversed. The completed buffer allocates on every call.
+//! - `too_big6`: Packet Too Big against sent history, hit or miss.
 //! - `echo4`: an ICMP Echo Request of 56 data octets is received, answered,
 //!   encoded and the reply frame taken.
 //! - `send4`: a 1400-octet send to an on-link host, the frame taken, at a
@@ -203,6 +209,59 @@ fn ipv6(next: u8, payload: &[u8]) -> Vec<u8> {
     p
 }
 
+fn checksum6(protocol: u8, payload: &[u8]) -> u16 {
+    let mut pseudo = Vec::with_capacity(40 + payload.len());
+    pseudo.extend_from_slice(&PEER6);
+    pseudo.extend_from_slice(&HOST6);
+    pseudo.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+    pseudo.extend_from_slice(&[0, 0, 0, protocol]);
+    pseudo.extend_from_slice(payload);
+    checksum(&pseudo)
+}
+
+/// Complete UDP octets, including the header and a valid IPv6 checksum.
+fn udp6(len: usize) -> Vec<u8> {
+    let mut payload = vec![0x04, 0xd2, 0x16, 0x2e, 0, 0, 0, 0];
+    let length = u16::try_from(len).unwrap_or(0);
+    payload[4..6].copy_from_slice(&length.to_be_bytes());
+    payload.extend((8..len).map(|i| i as u8));
+    let sum = checksum6(17, &payload);
+    payload[6..8].copy_from_slice(&if sum == 0 { u16::MAX } else { sum }.to_be_bytes());
+    payload
+}
+
+fn extensions6(payload: &[u8]) -> Vec<u8> {
+    let mut body = vec![60, 0, 1, 4, 0, 0, 0, 0];
+    body.extend_from_slice(&[43, 0, 1, 4, 0, 0, 0, 0]);
+    body.extend_from_slice(&[17, 0, 253, 0, 0, 0, 0, 0]);
+    body.extend_from_slice(payload);
+    ipv6(0, &body)
+}
+
+fn fragments6(payload: &[u8], pieces: usize, reverse: bool) -> Vec<Buf> {
+    let size = payload.len() / pieces / 8 * 8;
+    let mut packets: Vec<Buf> = (0..pieces)
+        .map(|k| {
+            let start = k * size;
+            let end = if k + 1 == pieces {
+                payload.len()
+            } else {
+                start + size
+            };
+            let offset = start as u16 | u16::from(k + 1 < pieces);
+            let mut body = vec![17, 0];
+            body.extend_from_slice(&offset.to_be_bytes());
+            body.extend_from_slice(&11u32.to_be_bytes());
+            body.extend_from_slice(&payload[start..end]);
+            buf(ipv6(44, &body))
+        })
+        .collect();
+    if reverse {
+        packets.reverse();
+    }
+    packets
+}
+
 fn data() -> Vec<u8> {
     (0..3000).map(|i| i as u8).collect()
 }
@@ -232,6 +291,41 @@ fn take_delivery(e: &mut Engine) -> usize {
         }
         _ => panic!("no delivery"),
     }
+}
+
+fn check_delivery(e: &mut Engine, payload: &[u8]) {
+    match e.take_received() {
+        Some(Output::Deliver(d, handle)) => {
+            assert_eq!(d.protocol, 17);
+            assert_eq!(d.payload.bytes(), payload);
+            assert!(e.step(Message::ReleaseDelivery(handle)));
+        }
+        _ => panic!("no preflight delivery"),
+    }
+    assert!(e.take_received().is_none());
+}
+
+fn deliver6(e: &mut Engine, packet: &Buf) -> usize {
+    assert!(e.step(Message::Packet6(packet.clone(), false)));
+    take_delivery(e)
+}
+
+fn receive_packet6(bencher: Bencher, name: &str, packet: Vec<u8>, payload: &[u8]) {
+    let mut e = engine(9000);
+    let packet = buf(packet);
+    assert!(e.step(Message::Packet6(packet.clone(), false)));
+    check_delivery(&mut e, payload);
+    let mut octets = 0usize;
+    let calls = Bench::new(bencher)
+        .case(name)
+        .bytes(payload.len())
+        .steady_state()
+        .run(|| octets += deliver6(black_box(&mut e), &packet));
+    assert_eq!(
+        octets as u64,
+        payload.len() as u64 * calls,
+        "every datagram delivered"
+    );
 }
 
 /// Receives `packet` and takes its delivery.
@@ -272,14 +366,100 @@ fn receive4_options(bencher: Bencher) {
 
 #[divan::bench]
 fn receive6(bencher: Bencher) {
+    let payload = udp6(1400);
+    receive_packet6(bencher, "receive6", ipv6(17, &payload), &payload);
+}
+
+#[divan::bench]
+fn receive6_extensions(bencher: Bencher) {
+    let payload = udp6(1400);
+    receive_packet6(
+        bencher,
+        "receive6_extensions",
+        extensions6(&payload),
+        &payload,
+    );
+}
+
+#[divan::bench]
+fn receive6_jumbo(bencher: Bencher) {
+    let payload = udp6(70000);
+    let mut body = vec![17, 0, 194, 4];
+    body.extend_from_slice(&((8 + payload.len()) as u32).to_be_bytes());
+    body.extend_from_slice(&payload);
+    let mut packet = ipv6(0, &body);
+    packet[4..6].fill(0);
+    receive_packet6(bencher, "receive6_jumbo", packet, &payload);
+}
+
+#[divan::bench(args = [2, 8], consts = [false, true])]
+fn reassemble6<const REVERSE: bool>(bencher: Bencher, pieces: usize) {
     let mut e = engine(9000);
-    let packet = buf(ipv6(17, &data()[..1400]));
+    let payload = udp6(2800);
+    let packets = fragments6(&payload, pieces, REVERSE);
+    for packet in &packets {
+        assert!(e.step(Message::Packet6(packet.clone(), false)));
+    }
+    check_delivery(&mut e, &payload);
     let mut octets = 0usize;
-    let calls = Bench::new(bencher).bytes(1400).run(|| {
-        assert!(black_box(&mut *e).step(Message::Packet6(packet.clone(), false)));
-        octets += take_delivery(&mut e);
-    });
-    assert_eq!(octets as u64, 1400 * calls, "every datagram delivered");
+    let calls = Bench::new(bencher)
+        .case(pieces)
+        .bytes(payload.len())
+        .run(|| {
+            let e = black_box(&mut *e);
+            for packet in &packets {
+                assert!(e.step(Message::Packet6(packet.clone(), false)));
+            }
+            octets += take_delivery(e);
+        });
+    assert_eq!(
+        octets as u64,
+        payload.len() as u64 * calls,
+        "every datagram delivered"
+    );
+}
+
+#[divan::bench(args = [true, false])]
+fn too_big6(bencher: Bencher, hit: bool) {
+    let mut c = config(9000);
+    c.discover6 = true;
+    let mut e = Box::new(Engine::new(c, 0).expect("valid configuration"));
+    let payload = buf(udp6(1400));
+    let mut request = request4(&payload, 1400, true);
+    request.source = Address::V6(u128::from_be_bytes(HOST6));
+    request.destination = Address::V6(u128::from_be_bytes(PEER6));
+    request.receiver_limit = Some(9000);
+    assert!(e.step(Message::Send(request)));
+    let frame = e.take_transmitted().expect("a sent IPv6 frame");
+    let mut quote = frame.head[..usize::from(frame.head_len)].to_vec();
+    quote.extend_from_slice(&frame.body.bytes()[..8]);
+    assert_eq!(quote[0] >> 4, 6);
+    if !hit {
+        quote[39] = 9;
+    }
+    let mut icmp = vec![2, 0, 0, 0];
+    icmp.extend_from_slice(&1400u32.to_be_bytes());
+    icmp.extend_from_slice(&quote);
+    let sum = checksum6(58, &icmp);
+    icmp[2..4].copy_from_slice(&sum.to_be_bytes());
+    let packet = buf(ipv6(58, &icmp));
+    assert!(e.step(Message::Packet6(packet.clone(), false)));
+    if hit {
+        assert!(matches!(e.take_received(), Some(Output::PathMtuChanged(n)) if n.mtu == 1400));
+        assert!(matches!(e.take_received(), Some(Output::TransportError(_))));
+    }
+    assert!(e.take_received().is_none());
+    Bench::new(bencher)
+        .case(if hit { "hit" } else { "miss" })
+        .steady_state()
+        .run(|| {
+            let e = black_box(&mut *e);
+            assert!(e.step(Message::Packet6(packet.clone(), false)));
+            if hit {
+                assert!(matches!(e.take_received(), Some(Output::TransportError(_))));
+            }
+            assert!(e.take_received().is_none());
+        });
 }
 
 #[divan::bench]
