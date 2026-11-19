@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineUdp.Groups.Outgoing
+public import FictionetEngineUdp.Groups.Verdict
 public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.Ip
 public import FictionetEngineUdp.Groups.Udp
@@ -35,6 +36,17 @@ def Udp.drop
   let i1 ← lift (core.num.U64.wrapping_add i 1#u64)
   let a ← Array.update self.drops «at» i1
   ok { self with drops := a }
+
+/-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::release]:
+    Source: 'engines/udp/src/lib.rs' -/
+def Udp.release
+  {P : Type _} {B : Type _} {N : Std.Usize} {M : Std.Usize} (IpInst : Ip P)
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (self : Udp P B N M) (reason : DropReason) :
+  Result ((Verdict B) × (Udp P B N M))
+  := do
+  let self1 ← Udp.drop IpInst coreconvertAsRefBSliceU8Inst self reason
+  ok (Verdict.Release, self1)
 
 /-- [fictionet_engine_udp::{fictionet_engine_udp::Udp<P, B, N, M>}::set_ip]:
     Source: 'engines/udp/src/lib.rs'

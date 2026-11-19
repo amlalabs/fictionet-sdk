@@ -187,7 +187,7 @@ def unSend (c : UdpSpec.Send) : Send Buf :=
   { binding := unbinding c.binding, source := c.source.map unaddr,
     destination := unaddr c.destination, destination_port := unport c.destinationPort,
     payload := sliceOf c.payload, options := sliceOf c.options, ttl := c.ttl.map unoct,
-    tos := c.tos.map unoct, id := c.id.map unport, dont_fragment := c.dontFragment,
+    tos := c.tos.map unoct, dont_fragment := c.dontFragment,
     checksum := c.checksum }
 
 def unCommand : UdpSpec.Command → Command Buf
@@ -587,16 +587,17 @@ theorem rust_sized (N M : Usize) (room : 0 < M.val) (c : UdpSpec.Config)
   UdpSpec.run_sized limit c addresses ip (rust_runs N M room c addresses ip st hs acts taken)
     within
 
-/-- From every reachable translated state, an IP input is consumed. After
-the actual three drain calls, every command is consumed and gets its own
-kind of answer. No assumption that slots are already free is needed. -/
+/-- From every reachable translated state, after the actual three drain
+calls, every input from IP and every command is consumed, and every
+command gets its own kind of answer. No assumption that slots are already
+free is needed. -/
 theorem rust_progress (N M : Usize) (room : 0 < M.val) (st : Udp Host Buf N M)
     (reachable : (rust N M).Reachable st) :
-    (∀ i, (UdpSpec.Action.ipStep (some i)).Carries Usize.max →
-      ((rust N M).step st (.ipStep (some i))).1 = .stepped true) ∧
     let after := ((rust N M).run st [.drainAnswer, .drainIp, .drainIp]).2
     UdpSpec.userRoom ((rust N M).view after) = true ∧
-      ((rust N M).view after).report = none ∧
+      ((rust N M).view after).verdict = none ∧
+      (∀ i, (UdpSpec.Action.ipStep (some i)).Carries Usize.max →
+        ((rust N M).step after (.ipStep (some i))).1 = .stepped true) ∧
       ∀ cmd, (UdpSpec.Action.userStep (some cmd)).Carries Usize.max →
         ((rust N M).step after (.userStep (some cmd))).1 = .stepped true ∧
         ((∃ b, cmd = .unbind b ∧
@@ -604,21 +605,23 @@ theorem rust_progress (N M : Usize) (room : 0 < M.val) (st : Udp Host Buf N M)
           ∃ x, ((rust N M).view ((rust N M).step after (.userStep (some cmd))).2).answer = some x ∧
             UdpSpec.Answers cmd x) := by
   have obligations := rust_obligations N M room
-  refine ⟨fun i taken => ?_, ?_⟩
+  have run := obligations.run_refines [.drainAnswer, .drainIp, .drainIp] st reachable
+    (by intro a ha; simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
+        rcases ha with rfl | rfl | rfl <;> trivial)
+  obtain ⟨free, verdict⟩ := run.drains_room
+  have reach1 := UdpSpec.Engine.Reachable.step (e := rust N M)
+    .drainAnswer (by trivial) reachable
+  have reach2 := UdpSpec.Engine.Reachable.step (e := rust N M)
+    .drainIp (by trivial) reach1
+  have reach3 := UdpSpec.Engine.Reachable.step (e := rust N M)
+    .drainIp (by trivial) reach2
+  have ipFree : UdpSpec.ipRoom ((rust N M).view
+      ((rust N M).run st [.drainAnswer, .drainIp, .drainIp]).2) = true := by
+    simp [UdpSpec.ipRoom, verdict]
+  refine ⟨free, verdict, fun i taken => ?_, fun cmd taken => ?_⟩
   · exact ((UdpSpec.ip_input_handled _ i).2 _ _
-      (obligations.refines st _ reachable taken)).1
-  · have run := obligations.run_refines [.drainAnswer, .drainIp, .drainIp] st reachable
-      (by intro a ha; simp only [List.mem_cons, List.not_mem_nil, or_false] at ha
-          rcases ha with rfl | rfl | rfl <;> trivial)
-    obtain ⟨free, report⟩ := run.drains_room
-    refine ⟨free, report, fun cmd taken => ?_⟩
-    have reach1 := UdpSpec.Engine.Reachable.step (e := rust N M)
-      .drainAnswer (by trivial) reachable
-    have reach2 := UdpSpec.Engine.Reachable.step (e := rust N M)
-      .drainIp (by trivial) reach1
-    have reach3 := UdpSpec.Engine.Reachable.step (e := rust N M)
-      .drainIp (by trivial) reach2
-    exact ((UdpSpec.command_handled _ cmd).2 _ _
+      (obligations.refines _ _ reach3 taken)).2 ipFree |>.1
+  · exact ((UdpSpec.command_handled _ cmd).2 _ _
       (obligations.refines _ _ reach3 taken)).2 free
 
 #print axioms rust_sized
@@ -643,6 +646,22 @@ theorem rust_ip_output_shape (N M : Usize) (room : 0 < M.val) (c : UdpSpec.Confi
     (rust_runs N M room c addresses ip st hs acts taken) fed
 
 #print axioms rust_ip_output_shape
+
+/-- One verdict per datagram on actual translated calls: from a start, the
+datagrams the Rust engine took from IP and the verdicts it gave IP, followed
+by the one still waiting, pair up in order, each a release or a Port
+Unreachable request for its own datagram (`UdpSpec.run_one_verdict_each`). -/
+theorem rust_one_verdict_each (N M : Usize) (room : 0 < M.val) (c : UdpSpec.Config)
+    (addresses : List UdpSpec.Address) (ip : UdpSpec.IpServices) (st : Udp Host Buf N M)
+    (hs : (rust N M).start c addresses ip = some st) (acts : List UdpSpec.Action)
+    (taken : ∀ a ∈ acts, a.Carries Usize.max) :
+    UdpSpec.Matched
+      ((List.zipWith UdpSpec.datagramIn acts ((rust N M).run st acts).1).filterMap id)
+      (((rust N M).run st acts).1.filterMap UdpSpec.Observation.verdictOut ++
+        ((rust N M).view ((rust N M).run st acts).2).verdict.toList) :=
+  UdpSpec.run_one_verdict_each c addresses ip (rust_runs N M room c addresses ip st hs acts taken)
+
+#print axioms rust_one_verdict_each
 
 /-- UDP's own rank on the Rust engine: over any list of actions from a
 start, the items the Rust calls hand out (answers, outputs for IP and keyed

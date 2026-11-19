@@ -194,9 +194,13 @@ impl Room<Down<Command<Packet>>> for UdpLayer {
 
 impl SM<Up<IpInput<Packet>>> for UdpLayer {
     fn step<I: Source<Up<IpInput<Packet>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let did = SM::<IpInput<Packet>>::step(&mut *self.udp, now, &mut UnwrapUp(inputs));
-        self.collect();
-        did
+        let mut did = false;
+        // The engine takes one datagram at a time, once its verdict is out.
+        while SM::<IpInput<Packet>>::step(&mut *self.udp, now, &mut UnwrapUp(inputs)).is_some() {
+            did = true;
+            self.collect();
+        }
+        if did { Some(now) } else { None }
     }
 }
 
@@ -547,7 +551,6 @@ impl World {
             options: Packet::new(Vec::new()),
             ttl: None,
             tos: None,
-            id: None,
             dont_fragment: true,
             checksum: true,
         })));
@@ -768,7 +771,6 @@ impl World {
             options: Packet::new(Vec::new()),
             ttl: None,
             tos: None,
-            id: None,
             dont_fragment: true,
             checksum: true,
         }))]);

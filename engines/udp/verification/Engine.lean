@@ -116,7 +116,6 @@ def reason : DropReason → UdpSpec.DropReason
   | .BadChecksum => .badChecksum
   | .Full => .full
   | .NoPort => .noPort
-  | .ReportWaiting => .reportWaiting
   | .IcmpShort => .icmpShort
   | .IcmpNoPort => .icmpNoPort
   | .SourceQuench => .sourceQuench
@@ -133,13 +132,12 @@ def slot : UdpSpec.DropReason → Nat
   | .badChecksum => 6
   | .full => 7
   | .noPort => 8
-  | .reportWaiting => 9
-  | .icmpShort => 10
-  | .icmpNoPort => 11
-  | .sourceQuench => 12
-  | .sourceWithdrawn => 13
+  | .icmpShort => 9
+  | .icmpNoPort => 10
+  | .sourceQuench => 11
+  | .sourceWithdrawn => 12
 
-theorem slot_lt (r : UdpSpec.DropReason) : slot r < 14 := by cases r <;> decide
+theorem slot_lt (r : UdpSpec.DropReason) : slot r < 13 := by cases r <;> decide
 
 theorem slot_inj (r q : UdpSpec.DropReason) (h : slot r = slot q) : r = q := by
   cases r <;> cases q <;> first | rfl | (simp [slot] at h)
@@ -304,7 +302,7 @@ theorem index_spec (r : DropReason) :
 
 theorem drop_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M)
     (r : DropReason) :
-    ∃ d : Array U64 14#usize, Udp.drop ipI asRef s r = ok { s with drops := d } ∧
+    ∃ d : Array U64 13#usize, Udp.drop ipI asRef s r = ok { s with drops := d } ∧
       (d.val[slot (reason r)]!).val = ((s.drops.val[slot (reason r)]!).val + 1) % 2 ^ 64 ∧
       ∀ q, q ≠ slot (reason r) → d.val[q]! = s.drops.val[q]! := by
   obtain ⟨i, hi, hiv⟩ := index_spec r
@@ -448,6 +446,24 @@ theorem Rel.drop (bytes : B → List UdpSpec.Octet) {s : Udp P B N M} {a : UdpSp
     rw [hdv, hdr]; simp
   · simp only [hq, ↓reduceIte]
     rw [hdo _ (fun e => hq (slot_inj _ _ e)), hdr]
+
+/-- A verdict the engine leaves for IP is the spec's. -/
+theorem Rel.setVerdict (bytes : B → List UdpSpec.Octet) {s : Udp P B N M} {a : UdpSpec.State}
+    (h : Rel bytes s a) (v : Verdict B) :
+    Rel bytes { s with verdict := some v } { a with verdict := some (verdict bytes v) } := by
+  obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, ha, ⟨hp, -, ht⟩, hdr, hrc,
+    hrw⟩ := h
+  exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, ha, ⟨hp, rfl, ht⟩, hdr, hrc, hrw⟩
+
+/-- A datagram the engine discards: the drop is counted and the verdict is
+a release, as the spec's `release (drop a r)`. -/
+theorem Rel.release (bytes : B → List UdpSpec.Octet) {s : Udp P B N M} {a : UdpSpec.State}
+    (h : Rel bytes s a) (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8)) (r : DropReason) :
+    ∃ v s', Udp.release ipI asRef s r = ok (v, s') ∧
+      Rel bytes { s' with verdict := some v } (UdpSpec.release (UdpSpec.drop a (reason r))) ∧
+      s'.ip = s.ip := by
+  obtain ⟨s', hd, hrel, hip⟩ := h.drop bytes ipI asRef r
+  exact ⟨.Release, s', by simp [Udp.release, hd], hrel.setVerdict bytes .Release, hip⟩
 
 theorem binding_inj {a b : Binding} (h : binding a = binding b) : a = b :=
   (binding_eq_iff a b).mp h
@@ -1147,7 +1163,7 @@ theorem ephemeral_loop_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8
       ∃ r, Udp.ephemeral_loop ipI asRef s.ip s.config.receive_buffer s.config.report_capacity
           s.config.ephemeral_low
           s.config.ephemeral_high s.config.report_unreachable s.config.require_checksum
-          s.bindings s.inboxes s.answer s.pending s.report s.report_turn s.drops address p = ok r ∧
+          s.bindings s.inboxes s.answer s.pending s.verdict s.verdict_turn s.drops address p = ok r ∧
         (∀ q, r = some q → p.val ≤ q.val ∧ q.val ≤ s.config.ephemeral_high.val ∧
           UdpSpec.conflicts a (binding ⟨address, q⟩) = false) ∧
         (r = none → ∀ q : U16, p.val ≤ q.val → q.val ≤ s.config.ephemeral_high.val →
@@ -1536,7 +1552,7 @@ def sendOf (bytes : B → List UdpSpec.Octet) (c : Send B) : UdpSpec.Send :=
   { binding := binding c.binding, source := c.source.map addr, destination := addr c.destination,
     destinationPort := port c.destination_port, payload := bytes c.payload,
     options := bytes c.options, ttl := c.ttl.map octet, tos := c.tos.map octet,
-    id := c.id.map port, dontFragment := c.dont_fragment, checksum := c.checksum }
+    dontFragment := c.dont_fragment, checksum := c.checksum }
 
 def sendRes : core.result.Result Address SendError → Except UdpSpec.SendError UdpSpec.Address
   | .Ok a => .ok (addr a)
@@ -1549,7 +1565,7 @@ theorem named_source_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8))
        | .Ok o => .ok (o.map addr)
        | .Err e => .error (sendError e)) = UdpSpec.namedSource (sendOf bytes c) := by
   unfold Udp.named_source UdpSpec.namedSource
-  rcases c with ⟨⟨ba, bp⟩, src, dst, dp, pl, op, ttl, tos, id, df, ck⟩
+  rcases c with ⟨⟨ba, bp⟩, src, dst, dp, pl, op, ttl, tos, df, ck⟩
   simp only [sendOf, binding]
   cases ba with
   | none => exact ⟨_, rfl, rfl⟩
@@ -1758,10 +1774,10 @@ theorem set_ip_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (h : Rel bytes s a) (p : P) (v : UdpSpec.HostView)
     (hip : IpLaw ipI p v.addresses v.services) :
     ∃ s', Udp.set_ip ipI asRef s p = ok s' ∧ Rel bytes s' (UdpSpec.setHost a v) ∧ s'.ip = p := by
-  rcases s with ⟨ip0, config, bindings, inboxes, answer, pending, report, turn, drops⟩
+  rcases s with ⟨ip0, config, bindings, inboxes, answer, pending, vd, turn, drops⟩
   have hv := h.view bytes p v
   let kept : Udp P B N M :=
-    { ip := p, config, bindings, inboxes, answer, pending, report, report_turn := turn, drops }
+    { ip := p, config, bindings, inboxes, answer, pending, verdict := vd, verdict_turn := turn, drops }
   have hpend : pending.map (request bytes) = a.pending := h.ip.1
   have same : ∀ x, a.pending = x → (∀ r, x = some r → r.withdrawn v = false) →
       UdpSpec.setHost a v = { a with addresses := v.addresses, ip := v.services } := by
@@ -1801,7 +1817,7 @@ theorem set_ip_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
           rfl
         rw [hgo]
         let gone : Udp P B N M :=
-          { ip := p, config, bindings, inboxes, answer, pending := none, report, report_turn := turn, drops }
+          { ip := p, config, bindings, inboxes, answer, pending := none, verdict := vd, verdict_turn := turn, drops }
         have hrel : Rel bytes gone
             { a with addresses := v.addresses, ip := v.services, pending := none } := by
           obtain ⟨-, hr, ht⟩ := h.ip

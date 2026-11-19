@@ -15,7 +15,7 @@ allocator, and with it a law: every handle of its type keeps at most `limit`
 octets alive (`HandleLaw`; a pool of fixed blocks of `limit` octets meets it,
 `Block`). Under that law `retained_bound` bounds all storage the translated
 engine keeps alive, in every state: every slot of every row's queue, the
-datagram waiting for a Port Unreachable report and the send waiting for IP.
+datagram a waiting Port Unreachable request names and the send waiting for IP.
 A backing shared by several handles is counted once per handle, so the
 bound is conservative. The descriptors themselves (the table, the `N`
 queues of `M` slots, the counts) are fixed by the types.
@@ -39,8 +39,13 @@ def deliveryHandles : Delivery B → List B
   | .Datagram r => [r.bytes, r.options]
   | .IcmpError e => [e.error.options, e.error.original_header, e.error.quoted]
 
-/-- The buffer handles of a datagram waiting for a Port Unreachable report. -/
+/-- The buffer handles of a datagram a Port Unreachable request names. -/
 def datagramHandles (p : Datagram B) : List B := [p.bytes, p.options]
+
+/-- The buffer handles of a verdict waiting for IP. -/
+def verdictHandles : Verdict B → List B
+  | .PortUnreachable p => datagramHandles p
+  | .Release => []
 
 /-- The buffer handles of a request waiting for IP. -/
 def requestHandles : Request B → List B
@@ -53,10 +58,10 @@ def slotHandles : Option (Delivery B) → List B
   | none => []
 
 /-- Every buffer handle the engine holds: whatever any slot of any row's
-queue holds, the waiting Port Unreachable report and the waiting request. -/
+queue holds, the datagram a waiting verdict names and the waiting request. -/
 def handles (s : Udp P B N M) : List B :=
   s.inboxes.val.flatMap (fun q => q.slots.val.flatMap slotHandles) ++
-    (match s.report with | some p => datagramHandles p | none => []) ++
+    (match s.verdict with | some v => verdictHandles v | none => []) ++
     (match s.pending with | some r => requestHandles r | none => [])
 
 /-- The storage the engine keeps alive, each handle's backing counted once
@@ -81,7 +86,7 @@ theorem flatMap_length_le {α β : Type} (l : List α) (f : α → List β) (k :
     omega
 
 /-- The engine holds at most three handles per queue slot, `N` queues of
-`M` slots, and two handles each for the waiting report and request. -/
+`M` slots, and two handles each for the waiting verdict and request. -/
 theorem handles_length (s : Udp P B N M) :
     (handles s).length ≤ 3 * (N.val * M.val) + 4 := by
   have hq : ∀ q ∈ s.inboxes.val,
@@ -91,8 +96,8 @@ theorem handles_length (s : Udp P B N M) :
     rwa [q.slots.property] at this
   have hall := flatMap_length_le s.inboxes.val _ _ hq
   rw [s.inboxes.property] at hall
-  have hr : (match s.report with | some p => datagramHandles p | none => []).length ≤ 2 := by
-    cases s.report <;> simp [datagramHandles]
+  have hr : (match s.verdict with | some v => verdictHandles v | none => []).length ≤ 2 := by
+    rcases s.verdict with _ | (p | _) <;> simp [verdictHandles, datagramHandles]
   have hp : (match s.pending with | some r => requestHandles r | none => []).length ≤ 2 := by
     rcases s.pending with _ | (o | a) <;> simp [requestHandles]
   simp only [handles, List.length_append]

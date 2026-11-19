@@ -14,8 +14,8 @@ each theorem here about runs holds of the Rust engine's runs.
    not bound hold nothing, and every diagnostic count is below 2^64. What a
    peer can make the engine hold is therefore at most
    `socketCapacity * (receiveBuffer / 8 + reportCapacity)` deliveries and one
-   datagram waiting for a Port Unreachable report, each no larger than the
-   largest input IP handed up.
+   datagram named by a waiting Port Unreachable request, each no larger than
+   the largest input IP handed up.
 2. Refinement between specs (`run_refines_protocol`,
    `datagram_outcome_allowed`): every datagram the engine spec gives an
    application is a `Udp.Receive` acceptance of a datagram IP handed up,
@@ -23,15 +23,17 @@ each theorem here about runs holds of the Rust engine's runs.
    from IP is accepted or discarded as `Udp.Receive` allows, whatever views
    the host gives (`HostFed`).
 3. Interface agreement, UDP's side (`ip_input_handled`, `command_handled`,
-   `ip_output_shape`, `report_names_input`): every input IP or an application
-   can give is taken by a transition; every output is one of the listed
-   forms, with the facts the neighbor needs. A send reaches IP only from an
-   address the host has at that moment (`ToIp`): after a view that gives up
-   an address, no datagram from it crosses to IP (RFC 2131 4.4.5).
+   `ip_output_shape`, `verdict_names_input`): every input IP or an
+   application can give is taken by a transition when its slot is free, and
+   otherwise stays with its giver; every output is one of the listed forms,
+   with the facts the neighbor needs. Each datagram leaves exactly one
+   verdict for IP. A send reaches IP only from an address the host has at
+   that moment (`ToIp`): after a view that gives up an address, no datagram
+   from it crosses to IP (RFC 2131 4.4.5).
 4. No deadlock (`reachable_progress`): from every reachable state every
-   action can be taken, an IP input is always consumed, three drains make
-   room for any command, and reading a binding makes room for any datagram
-   that fits `receiveBuffer` and for a report.
+   action can be taken, three drains make room for any input from IP and
+   any command, and reading a binding makes room for any datagram that fits
+   `receiveBuffer` and for a report.
 -/
 
 namespace UdpSpec
@@ -146,8 +148,8 @@ within `socketCapacity`, each binding's unread datagrams within
 `receiveBuffer` and its unread reports within `reportCapacity`, nothing for
 an endpoint that is not bound, and every diagnostic count within 64 bits.
 The answer, the request for IP and the datagram waiting for a Port
-Unreachable report are one slot each (`State.answer`, `State.pending`,
-`State.report`). -/
+Unreachable request are one slot each (`State.answer`, `State.pending`,
+`State.verdict`). -/
 structure Bounded (s : State) : Prop where
   table : s.bound.length ≤ s.socketCapacity
   data : ∀ b, used s b ≤ s.receiveBuffer
@@ -210,17 +212,21 @@ theorem enqueue_unbound {s : State} (h : Bounded s) {k : Binding} (mem : k ∈ s
   simp only [enqueue, hne, ite_false]
   exact h.unbound b hn
 
+theorem Bounded.release {s : State} (h : Bounded s) : Bounded (release s) :=
+  h.congr rfl rfl rfl rfl rfl h.counts
+
 theorem Bounded.receive {s : State} (h : Bounded s) (p : Datagram) : Bounded (receive s p) := by
   unfold UdpSpec.receive
   split
-  · exact h.drop _
+  · exact (h.drop _).release
   · rename_i hd hv
     dsimp only
     split
     · rename_i k hk
       split
-      · exact h.drop _
+      · exact (h.drop _).release
       · rename_i room
+        refine Bounded.release ?_
         refine ⟨h.table, fun b => ?_, fun b => ?_, enqueue_unbound h (lookup_mem hk) _, h.counts⟩
         · rw [used_enqueue_datagram]
           split
@@ -232,10 +238,8 @@ theorem Bounded.receive {s : State} (h : Bounded s) (p : Datagram) : Bounded (re
           exact h.held b
     · unfold unreachable
       split
-      · split
-        · exact h.congr rfl rfl rfl rfl rfl h.counts
-        · exact h.drop _
-      · exact h.drop _
+      · exact h.congr rfl rfl rfl rfl rfl h.counts
+      · exact (h.drop _).release
 
 theorem Bounded.receiveIcmp {s : State} (h : Bounded s) (e : IcmpError) :
     Bounded (receiveIcmp s e) := by
@@ -321,6 +325,7 @@ theorem Transition.bounded {s s' : State} {a : Action} {o : Observation}
     (t : Transition s a o s') (h : Bounded s) : Bounded s' := by
   cases t with
   | ipEmpty => exact h
+  | ipFull => exact h
   | ipInput i =>
     cases i with
     | datagram p => exact h.receive p
@@ -449,11 +454,11 @@ def Action.Within (limit : Nat) : Action → Prop
   | .ipStep (some i) => i.octets ≤ limit
   | _ => True
 
-/-- Every delivery held, and the datagram waiting for a Port Unreachable
-report, is at most `limit` octets. -/
+/-- Every delivery held, and the datagram a waiting Port Unreachable request
+names, is at most `limit` octets. -/
 structure Sized (limit : Nat) (s : State) : Prop where
   inbox : ∀ b, ∀ d ∈ s.inbox b, d.octets ≤ limit
-  report : ∀ p, s.report = some p → p.bytes.length + p.options.length ≤ limit
+  verdict : ∀ p, s.verdict = some (.portUnreachable p) → p.bytes.length + p.options.length ≤ limit
 
 theorem received_octets (p : Datagram) (h : Header) :
     (Delivery.datagram (received p h)).octets ≤ p.bytes.length + p.options.length := by
@@ -461,11 +466,14 @@ theorem received_octets (p : Datagram) (h : Header) :
   omega
 
 theorem Sized.drop {limit : Nat} {s : State} (h : Sized limit s) (r : DropReason) :
-    Sized limit (drop s r) := ⟨h.inbox, h.report⟩
+    Sized limit (drop s r) := ⟨h.inbox, h.verdict⟩
+
+theorem Sized.release {limit : Nat} {s : State} (h : Sized limit s) :
+    Sized limit (release s) := ⟨h.inbox, fun q hq => by simp [UdpSpec.release] at hq⟩
 
 theorem Sized.enqueue {limit : Nat} {s : State} (h : Sized limit s) (k : Binding) (d : Delivery)
     (hd : d.octets ≤ limit) : Sized limit (enqueue s k d) := by
-  refine ⟨fun b x hx => ?_, h.report⟩
+  refine ⟨fun b x hx => ?_, h.verdict⟩
   by_cases hb : b = k
   · simp only [UdpSpec.enqueue, hb, ite_true, List.mem_append, List.mem_singleton] at hx
     rcases hx with hx | hx
@@ -480,18 +488,16 @@ theorem Sized.ipInput {limit : Nat} {s : State} (h : Sized limit s) (i : IpInput
   | datagram p =>
     simp only [UdpSpec.ipInput, receive]
     split
-    · exact h.drop _
+    · exact (h.drop _).release
     · rename_i hd hv
       split
       · split
-        · exact h.drop _
-        · exact h.enqueue _ _ (Nat.le_trans (received_octets p hd) hi)
+        · exact (h.drop _).release
+        · exact (h.enqueue _ _ (Nat.le_trans (received_octets p hd) hi)).release
       · unfold unreachable
         split
-        · split
-          · exact ⟨h.inbox, fun q hq => by cases hq; exact hi⟩
-          · exact h.drop _
-        · exact h.drop _
+        · exact ⟨h.inbox, fun q hq => by cases hq; exact hi⟩
+        · exact (h.drop _).release
   | icmp e =>
     simp only [UdpSpec.ipInput, receiveIcmp]
     split
@@ -508,42 +514,43 @@ theorem Transition.sized {limit : Nat} {s s' : State} {a : Action} {o : Observat
     (t : Transition s a o s') (within : a.Within limit) (h : Sized limit s) : Sized limit s' := by
   cases t with
   | ipEmpty => exact h
+  | ipFull => exact h
   | ipInput i => exact h.ipInput i within
   | userEmpty => exact h
   | userFull => exact h
-  | userBind => exact ⟨h.inbox, h.report⟩
+  | userBind => exact ⟨h.inbox, h.verdict⟩
   | userUnbind b =>
-    refine ⟨fun x d hd => ?_, h.report⟩
+    refine ⟨fun x d hd => ?_, h.verdict⟩
     by_cases hx : x = b
     · simp [unbind, hx] at hd
     · simp only [unbind, hx, ite_false] at hd
       exact h.inbox x d hd
-  | userSend => exact ⟨h.inbox, h.report⟩
-  | userSource => exact ⟨h.inbox, h.report⟩
-  | userMaxSizes => exact ⟨h.inbox, h.report⟩
-  | userAdvise => exact ⟨h.inbox, h.report⟩
+  | userSend => exact ⟨h.inbox, h.verdict⟩
+  | userSource => exact ⟨h.inbox, h.verdict⟩
+  | userMaxSizes => exact ⟨h.inbox, h.verdict⟩
+  | userAdvise => exact ⟨h.inbox, h.verdict⟩
   | drainUser b =>
     unfold userOutput
     split
     · rename_i d rest hq
-      refine ⟨fun x y hy => ?_, h.report⟩
+      refine ⟨fun x y hy => ?_, h.verdict⟩
       by_cases hx : x = b
       · simp only [hx, ite_true] at hy
         exact h.inbox b y (by rw [hq]; exact List.mem_cons_of_mem _ hy)
       · simp only [hx, ite_false] at hy
         exact h.inbox x y hy
     · exact h
-  | drainAnswer => exact ⟨h.inbox, h.report⟩
+  | drainAnswer => exact ⟨h.inbox, h.verdict⟩
   | drainIp =>
     simp only [ipOutput]
     repeat' split
     all_goals first
       | exact h
-      | exact ⟨h.inbox, h.report⟩
+      | exact ⟨h.inbox, h.verdict⟩
       | exact ⟨h.inbox, fun q hq => by cases hq⟩
   | setHost v =>
     obtain ⟨-, -, -, hi, -, -, -, -, -, -, -, hr, -⟩ := setHost_keeps s v
-    exact ⟨hi ▸ h.inbox, hr ▸ h.report⟩
+    exact ⟨hi ▸ h.inbox, hr ▸ h.verdict⟩
 
 /-- Memory bound, sizes. From the start, if every input IP hands up is at
 most `limit` octets, every delivery held and the datagram waiting for a Port
@@ -612,27 +619,26 @@ theorem ipOutput_addresses (s : State) : (ipOutput s).2.addresses = s.addresses 
 /-- A datagram IP is given was the one waiting. -/
 theorem ipOutput_send (s : State) (o : Outgoing) (h : (ipOutput s).1 = some (.send o)) :
     s.pending = some (.send o) := by
-  rcases hp : s.pending with _ | q <;> rcases hr : s.report with _ | r <;>
+  rcases hp : s.pending with _ | q <;> rcases hr : s.verdict with _ | v <;>
     cases ht : s.ipTurn <;> simp [ipOutput, hp, hr, ht] at h
-  all_goals (cases q <;> simp_all [Request.output])
+  all_goals ((try cases q) <;> (try cases v) <;> simp_all [Request.output, Verdict.output])
 
-/-- A Port Unreachable request IP is given was the one waiting. -/
-theorem ipOutput_report (s : State) (p : Datagram)
-    (h : (ipOutput s).1 = some (.portUnreachable p)) : s.report = some p := by
-  rcases hp : s.pending with _ | q <;> rcases hr : s.report with _ | r <;>
+/-- A verdict IP is given was the one waiting. -/
+theorem ipOutput_verdict (s : State) (v : Verdict) (h : (ipOutput s).1 = some v.output) :
+    s.verdict = some v := by
+  rcases hp : s.pending with _ | q <;> rcases hr : s.verdict with _ | w <;>
     cases ht : s.ipTurn <;> simp [ipOutput, hp, hr, ht] at h
-  all_goals first
-    | exact congrArg some h
-    | (cases q <;> simp [Request.output] at h)
+  all_goals ((try cases q) <;> (try cases v) <;> (try cases w) <;>
+    simp_all [Request.output, Verdict.output])
 
 theorem ipOutput_pending (s : State) :
     (ipOutput s).2.pending = none ∨ (ipOutput s).2.pending = s.pending := by
-  rcases hp : s.pending with _ | q <;> rcases hr : s.report with _ | r <;>
+  rcases hp : s.pending with _ | q <;> rcases hr : s.verdict with _ | v <;>
     cases ht : s.ipTurn <;> simp [ipOutput, hp, hr, ht]
 
-theorem ipOutput_keeps_report (s : State) :
-    (ipOutput s).2.report = none ∨ (ipOutput s).2.report = s.report := by
-  rcases hp : s.pending with _ | q <;> rcases hr : s.report with _ | r <;>
+theorem ipOutput_keeps_verdict (s : State) :
+    (ipOutput s).2.verdict = none ∨ (ipOutput s).2.verdict = s.verdict := by
+  rcases hp : s.pending with _ | q <;> rcases hr : s.verdict with _ | v <;>
     cases ht : s.ipTurn <;> simp [ipOutput, hp, hr, ht]
 
 /-- Every transition shows and keeps the protocol spec's datagrams, when
@@ -646,6 +652,7 @@ theorem Transition.onWire {refuse : Bool} {s s' : State} {a : Action}
     o.OnWire refuse ∧ OnWire refuse s' := by
   cases t with
   | ipEmpty => exact ⟨trivial, h⟩
+  | ipFull => exact ⟨trivial, h⟩
   | ipInput i =>
     refine ⟨trivial, fun b r hr => ?_, fun o ho => ?_⟩
     · cases i with
@@ -719,6 +726,7 @@ theorem Transition.onWire {refuse : Bool} {s s' : State} {a : Action}
         | send o => exact h.pending o (ipOutput_send s o hout)
         | advise a => exact trivial
         | portUnreachable p => exact trivial
+        | release => exact trivial
     · rcases ipOutput_pending s with hn | hs
       · rw [hn] at ho
         cases ho
@@ -818,6 +826,7 @@ theorem Transition.onWireAt {addresses : List Address} {refuse : Bool} {s s' : S
   obtain ⟨hobs, hnext⟩ := t.onWire sound hreq fromIp h.onWire
   cases t with
   | ipEmpty => exact ⟨trivial, h⟩
+  | ipFull => exact ⟨trivial, h⟩
   | ipInput i =>
     refine ⟨trivial, fun b r hr => ?_, hnext.pending⟩
     cases i with
@@ -883,6 +892,7 @@ theorem Transition.onWireAt {addresses : List Address} {refuse : Bool} {s s' : S
       | send o => exact h.pending o (ipOutput_send s o hout)
       | advise a => exact trivial
       | portUnreachable p => exact trivial
+      | release => exact trivial
   | setHost v =>
     obtain ⟨-, -, -, hi, -⟩ := setHost_keeps s v
     exact ⟨trivial, hi ▸ h.inbox, hnext.pending⟩
@@ -990,7 +1000,7 @@ theorem datagram_outcome_allowed (addresses : List Address) (s : State) (p : Dat
   | error e =>
     obtain ⟨re, hre⟩ := UdpBridge.validate_rejects s.requireChecksum p e hv addrs
       (addresses := addresses) ha
-    exact Or.inl ⟨re, hre, by simp [receive, hv, drop]⟩
+    exact Or.inl ⟨re, hre, by simp [receive, hv, release, drop]⟩
   | ok h =>
     have hacc : Accepts s.requireChecksum p (received p h) := ⟨h, hv, rfl⟩
     obtain ⟨addrs', ha', hrecv⟩ := UdpBridge.accepts_allowed addresses _ p _ hacc hf
@@ -1017,14 +1027,19 @@ applications: they give `Command`s, take an `Answer` for each, and read
 transition, with no condition on the input; every output is one of the
 forms below, with the facts the neighbor relies on. -/
 
-/-- Every input from IP, of either kind and any content, is taken in every
-state, and taking it is the only thing the engine may do with it. -/
+/-- Every input from IP, of either kind and any content, is taken when no
+verdict waits, and taking it is then the only thing the engine may do with
+it. While a verdict waits the input stays with IP and nothing changes. -/
 theorem ip_input_handled (s : State) (i : IpInput) :
-    Transition s (.ipStep (some i)) (.stepped true) (ipInput s i) ∧
-    ∀ o s', Transition s (.ipStep (some i)) o s' → o = .stepped true ∧ s' = ipInput s i := by
-  refine ⟨.ipInput s i, fun o s' t => ?_⟩
-  cases t
-  exact ⟨rfl, rfl⟩
+    (∃ o s', Transition s (.ipStep (some i)) o s') ∧
+    ∀ o s', Transition s (.ipStep (some i)) o s' →
+      (ipRoom s = false → o = .stepped false ∧ s' = s) ∧
+      (ipRoom s = true → o = .stepped true ∧ s' = ipInput s i) := by
+  refine ⟨transition_total s _, fun o s' t => ?_⟩
+  cases t with
+  | ipFull _ busy => exact ⟨fun _ => ⟨rfl, rfl⟩, fun room => (by rw [busy] at room; cases room)⟩
+  | ipInput _ room =>
+    exact ⟨fun busy => (by rw [room] at busy; cases busy), fun _ => ⟨rfl, rfl⟩⟩
 
 /-- The answer a command gets: its own kind, naming what the command named.
 Unbinding has no answer. -/
@@ -1086,44 +1101,38 @@ def IpOutput.Sound (addresses : List Address) (Seen : Datagram → Prop) : IpOut
       8 ≤ o.bytes.length ∧ o.bytes.length ≤ lengthLimit o.destination.isV4 o.options.length
   | .advise _ => True
   | .portUnreachable p => Seen p ∧ p.replyAllowed = true ∧ broadcastOrMulticast p = false
+  | .release => True
 
 /-- What waits for IP is what `IpOutput.Sound` says, for the host's
 addresses now. -/
 structure ForIp (Seen : Datagram → Prop) (s : State) : Prop where
   pending : ∀ o, s.pending = some (.send o) → IpOutput.Sound s.addresses Seen (.send o)
-  report : ∀ p, s.report = some p → IpOutput.Sound s.addresses Seen (.portUnreachable p)
+  verdict : ∀ p, s.verdict = some (.portUnreachable p) →
+    IpOutput.Sound s.addresses Seen (.portUnreachable p)
 
 theorem datagramFor_length (c : Send) (a : Address) :
     (datagramFor c a).length = c.payload.length + 8 := by
   simp [datagramFor, octets]
 
-/-- A datagram from IP leaves the waiting Port Unreachable request as it
-was, or makes this datagram the request: only when IP allowed a reply and
-the destination was not a broadcast or multicast address. -/
-theorem receive_report (s : State) (p : Datagram) :
-    (receive s p).report = s.report ∨
-      ((receive s p).report = some p ∧ s.report = none ∧ p.replyAllowed = true ∧
-        broadcastOrMulticast p = false) := by
-  unfold receive
-  split
-  · exact Or.inl rfl
-  · dsimp only
-    split
-    · split <;> exact Or.inl rfl
-    · unfold unreachable
-      split
+/-- A Port Unreachable request a datagram leaves is for that datagram, and
+only when IP allowed a reply and the destination was not a broadcast or
+multicast address. -/
+theorem receive_port_unreachable (s : State) (p q : Datagram)
+    (h : (receive s p).verdict = some (.portUnreachable q)) :
+    q = p ∧ p.replyAllowed = true ∧ broadcastOrMulticast p = false := by
+  unfold receive at h
+  split at h
+  · cases h
+  · dsimp only at h
+    split at h
+    · split at h <;> cases h
+    · unfold unreachable at h
+      split at h
       · rename_i cond
-        split
-        · rename_i free
-          simp only [Bool.and_eq_true, Bool.not_eq_true'] at cond
-          exact Or.inr ⟨rfl, by simpa using free, cond.1.2, cond.2⟩
-        · exact Or.inl rfl
-      · exact Or.inl rfl
-
-theorem receiveIcmp_report (s : State) (e : IcmpError) : (receiveIcmp s e).report = s.report := by
-  simp only [receiveIcmp]
-  repeat' split
-  all_goals rfl
+        cases h
+        simp only [Bool.and_eq_true, Bool.not_eq_true'] at cond
+        exact ⟨rfl, cond.1.2, cond.2⟩
+      · cases h
 
 theorem Transition.forIp {Seen : Datagram → Prop} {s s' : State}
     {a : Action} {o : Observation} (t : Transition s a o s')
@@ -1132,6 +1141,7 @@ theorem Transition.forIp {Seen : Datagram → Prop} {s s' : State}
     (∀ x, o = .ip (some x) → x.Sound s.addresses Seen) ∧ ForIp Seen s' := by
   cases t with
   | ipEmpty => exact ⟨fun _ e => (by cases e), h⟩
+  | ipFull => exact ⟨fun _ e => (by cases e), h⟩
   | ipInput i =>
     have ha := (ipInput_fixed s i).1
     refine ⟨fun _ e => (by cases e), fun o ho => ?_, fun p hp => ?_⟩
@@ -1140,25 +1150,19 @@ theorem Transition.forIp {Seen : Datagram → Prop} {s s' : State}
       exact h.pending o ho
     · cases i with
       | datagram q =>
-        have hp' : (receive s q).report = some p := hp
-        rcases receive_report s q with same | ⟨new, -, allowed, single⟩
-        · rw [same] at hp'
-          rw [ha]
-          exact h.report p hp'
-        · rw [new] at hp'
-          cases hp'
-          exact ⟨seen _ rfl, allowed, single⟩
+        obtain ⟨rfl, allowed, single⟩ := receive_port_unreachable s q p hp
+        exact ⟨seen _ rfl, allowed, single⟩
       | icmp e =>
-        have hp' : (receiveIcmp s e).report = some p := hp
-        rw [receiveIcmp_report] at hp'
+        have hp' : (receiveIcmp s e).verdict = some (.portUnreachable p) := hp
+        rw [receiveIcmp_verdict] at hp'
         rw [ha]
-        exact h.report p hp'
+        exact h.verdict p hp'
   | userEmpty => exact ⟨fun _ e => (by cases e), h⟩
   | userFull => exact ⟨fun _ e => (by cases e), h⟩
-  | userBind => exact ⟨fun _ e => (by cases e), h.pending, h.report⟩
-  | userUnbind => exact ⟨fun _ e => (by cases e), h.pending, h.report⟩
+  | userBind => exact ⟨fun _ e => (by cases e), h.pending, h.verdict⟩
+  | userUnbind => exact ⟨fun _ e => (by cases e), h.pending, h.verdict⟩
   | userSend c result _ allowed =>
-    refine ⟨fun _ e => (by cases e), fun o ho => ?_, h.report⟩
+    refine ⟨fun _ e => (by cases e), fun o ho => ?_, h.verdict⟩
     cases result with
     | error e => simp [send] at ho
     | ok x =>
@@ -1173,35 +1177,37 @@ theorem Transition.forIp {Seen : Datagram → Prop} {s s' : State}
       · show (datagramFor c x).length ≤ _
         rw [datagramFor_length]
         exact fit
-  | userSource => exact ⟨fun _ e => (by cases e), h.pending, h.report⟩
-  | userMaxSizes => exact ⟨fun _ e => (by cases e), h.pending, h.report⟩
-  | userAdvise a => exact ⟨fun _ e => (by cases e), fun o ho => (by simp [advise] at ho), h.report⟩
+  | userSource => exact ⟨fun _ e => (by cases e), h.pending, h.verdict⟩
+  | userMaxSizes => exact ⟨fun _ e => (by cases e), h.pending, h.verdict⟩
+  | userAdvise a => exact ⟨fun _ e => (by cases e), fun o ho => (by simp [advise] at ho), h.verdict⟩
   | drainUser b =>
     refine ⟨fun _ e => (by cases e), ?_⟩
     unfold userOutput
     split
-    · exact ⟨h.pending, h.report⟩
+    · exact ⟨h.pending, h.verdict⟩
     · exact h
-  | drainAnswer => exact ⟨fun _ e => (by cases e), h.pending, h.report⟩
+  | drainAnswer => exact ⟨fun _ e => (by cases e), h.pending, h.verdict⟩
   | drainIp =>
     refine ⟨fun x e => ?_, fun o ho => ?_, fun p hp => ?_⟩
     · have hout : (ipOutput s).1 = some x := Observation.ip.inj e
       cases x with
       | send o => exact h.pending o (ipOutput_send s o hout)
       | advise a => exact trivial
-      | portUnreachable p => exact h.report p (ipOutput_report s p hout)
+      | portUnreachable p =>
+        exact h.verdict p (ipOutput_verdict s (.portUnreachable p) hout)
+      | release => exact trivial
     · rcases ipOutput_pending s with hn | hs
       · rw [hn] at ho
         cases ho
       · rw [hs] at ho
         rw [ipOutput_addresses]
         exact h.pending o ho
-    · rcases ipOutput_keeps_report s with hn | hs
+    · rcases ipOutput_keeps_verdict s with hn | hs
       · rw [hn] at hp
         cases hp
       · rw [hs] at hp
         rw [ipOutput_addresses]
-        exact h.report p hp
+        exact h.verdict p hp
   | setHost v =>
     obtain ⟨ha, -, -, -, -, -, -, -, -, -, -, hr, -⟩ := setHost_keeps s v
     refine ⟨fun _ e => (by cases e), fun o ho => ?_, fun p hp => ?_⟩
@@ -1218,7 +1224,7 @@ theorem Transition.forIp {Seen : Datagram → Prop} {s s' : State}
           rw [ha]
           simpa [Request.withdrawn] using hw
     · rw [hr] at hp
-      exact h.report p hp
+      exact h.verdict p hp
 
 /-- Everything a list of observations gives IP is sound for the host's
 addresses at the time it is given, from a host with view `v`. -/
@@ -1271,65 +1277,47 @@ theorem ip_output_shape (c : Config) (addresses : List Address) (ip : IpServices
   exact go _ run below.sourceSound fed (fun _ hp => hp)
     ⟨fun _ hp => (by cases hp), fun _ hp => (by cases hp)⟩
 
-/-- Check 3, the Port Unreachable request names its input. With no request
-waiting, a datagram from IP followed by two pulls of the output for IP
-shows at most one Port Unreachable request, for that datagram, and leaves
-none waiting. So IP learns, right after each datagram it hands up, whether
-UDP asks for a Port Unreachable for it. -/
-theorem report_names_input (s : State) (p : Datagram) (free : s.report = none) :
-    let s₁ := receive s p
-    let s₂ := (ipOutput s₁).2
-    let s₃ := (ipOutput s₂).2
-    s₃.report = none ∧
-    (∀ q, (ipOutput s₁).1 = some (.portUnreachable q) → q = p) ∧
-    (∀ q, (ipOutput s₂).1 = some (.portUnreachable q) → q = p) := by
-  intro s₁ s₂ s₃
-  have h1 : s₁.report = none ∨ s₁.report = some p := by
-    rcases receive_report s p with same | ⟨new, -⟩
-    · exact Or.inl (same.trans free)
-    · exact Or.inr new
-  have h2 : s₂.report = none ∨ s₂.report = some p := by
-    rcases ipOutput_keeps_report s₁ with hn | hs
-    · exact Or.inl hn
-    · rcases h1 with a | a
-      · exact Or.inl (hs.trans a)
-      · exact Or.inr (hs.trans a)
-  refine ⟨?_, fun q hq => ?_, fun q hq => ?_⟩
-  · show (ipOutput (ipOutput s₁).2).2.report = none
-    rcases hp : s₁.pending with _ | x <;> rcases hr : s₁.report with _ | r <;>
-      cases ht : s₁.ipTurn <;> simp [ipOutput, hp, hr, ht]
-  · have := ipOutput_report s₁ q hq
-    rcases h1 with a | a
-    · rw [a] at this
-      cases this
-    · rw [a] at this
-      exact (Option.some.inj this).symm
-  · have := ipOutput_report s₂ q hq
-    rcases h2 with a | a
-    · rw [a] at this
-      cases this
-    · rw [a] at this
-      exact (Option.some.inj this).symm
+/-- Check 3, each datagram has its verdict. A datagram from IP followed by
+two pulls of the output for IP shows its one verdict, a release or a Port
+Unreachable request for that very datagram, and leaves none waiting. So IP
+learns, right after each datagram it hands up, what UDP asks of it for that
+datagram. -/
+theorem verdict_names_input (s : State) (p : Datagram) :
+    (ipOutput (ipOutput (receive s p)).2).2.verdict = none ∧
+    ∃ v : Verdict, (v = .release ∨ v = .portUnreachable p) ∧
+      ((ipOutput (receive s p)).1 = some v.output ∨
+        (ipOutput (ipOutput (receive s p)).2).1 = some v.output) := by
+  obtain ⟨v, hv, hvp⟩ : ∃ v, (receive s p).verdict = some v ∧
+      (v = .release ∨ v = .portUnreachable p) := by
+    rcases receive_verdict s p with h | h
+    · exact ⟨_, h, Or.inl rfl⟩
+    · exact ⟨_, h, Or.inr rfl⟩
+  refine ⟨?_, v, hvp, ?_⟩
+  · rcases hp : (receive s p).pending with _ | x <;> cases ht : (receive s p).ipTurn <;>
+      simp [ipOutput, hp, hv, ht]
+  · rcases hp : (receive s p).pending with _ | x <;> cases ht : (receive s p).ipTurn <;>
+      simp [ipOutput, hp, hv, ht]
 
 #print axioms ip_input_handled
 #print axioms command_handled
 #print axioms ip_output_shape
-#print axioms report_names_input
+#print axioms verdict_names_input
 
 /-! ## 4. No deadlock -/
 
 /-- Pulling the answer and pulling the output for IP twice empties the
-answer slot and both IP slots: the next command is taken. -/
+answer slot and both IP slots: the next command, and the next input from
+IP, are taken. -/
 theorem drains_make_room (s : State) :
     ∃ obs t, Run s [.drainAnswer, .drainIp, .drainIp] obs t ∧ userRoom t = true ∧
-      t.report = none ∧ t.inbox = s.inbox ∧ t.bound = s.bound := by
+      t.verdict = none ∧ t.inbox = s.inbox ∧ t.bound = s.bound := by
   refine ⟨_, _, .cons (.drainAnswer s) (.cons (.drainIp _) (.cons (.drainIp _) (.nil _))), ?_⟩
   simp only [answerOutput]
   generalize hs₀ : ({ s with answer := none } : State) = s₀
   have hans : s₀.answer = none := by rw [← hs₀]
   have hinb : s₀.inbox = s.inbox := by rw [← hs₀]
   have hbound : s₀.bound = s.bound := by rw [← hs₀]
-  rcases hp : s₀.pending with _ | x <;> rcases hr : s₀.report with _ | r <;>
+  rcases hp : s₀.pending with _ | x <;> rcases hr : s₀.verdict with _ | r <;>
     cases ht : s₀.ipTurn <;>
     simp [ipOutput, userRoom, hp, hr, ht, hans, hinb, hbound]
 
@@ -1360,7 +1348,7 @@ theorem read_then_datagram (s : State) (p : Datagram) (h : Header) (b : Binding)
     (fits : (received p h).payload.length + 8 ≤ s.receiveBuffer) :
     ∃ t, Run s (List.replicate (s.inbox b).length (.drainUser b))
         ((s.inbox b).map (fun d => Observation.delivery b (some d))) t ∧
-      receive t p = enqueue t b (.datagram (received p h)) := by
+      receive t p = release (enqueue t b (.datagram (received p h))) := by
   obtain ⟨t, run, empty, hb, hc, hr, -⟩ := drain_all b (s.inbox b) s rfl
   refine ⟨t, run, bound_delivery t p h b (by rw [hc]; exact valid) ?_ ?_⟩
   · unfold lookup at found ⊢
@@ -1392,17 +1380,17 @@ theorem read_then_report (s : State) (e : IcmpError) (a b c d : Octet) (rest : L
 /-- Check 4. From every state a run from the start reaches, with valid
 settings:
 * every action can be taken (the engine never refuses to step);
-* an input from IP is always consumed;
 * pulling the answer and the output for IP twice makes room, and then every
-  command is consumed;
+  input from IP and every command is consumed;
 * reading a binding makes room for any valid datagram for it that fits
   `receiveBuffer`, and for an ICMP error report. -/
 theorem reachable_progress (c : Config) (valid : c.Valid) (addresses : List Address)
     (ip : IpServices) {acts : List Action} {obs : List Observation} {t : State}
     (run : Run (c.start addresses ip) acts obs t) :
     (∀ a, ∃ o t', Transition t a o t') ∧
-    (∀ i o t', Transition t (.ipStep (some i)) o t' → o = .stepped true) ∧
     (∃ obs' u, Run t [.drainAnswer, .drainIp, .drainIp] obs' u ∧
+      (∀ i, (∃ o u', Transition u (.ipStep (some i)) o u') ∧
+        ∀ o u', Transition u (.ipStep (some i)) o u' → o = .stepped true) ∧
       ∀ cmd, (∃ o u', Transition u (.userStep (some cmd)) o u') ∧
         ∀ o u', Transition u (.userStep (some cmd)) o u' → o = .stepped true) ∧
     (∀ p h b, validate c.requireChecksum p = .ok h →
@@ -1410,7 +1398,7 @@ theorem reachable_progress (c : Config) (valid : c.Valid) (addresses : List Addr
       (received p h).payload.length + 8 ≤ c.receiveBuffer →
       ∃ u, Run t (List.replicate (t.inbox b).length (.drainUser b))
           ((t.inbox b).map (fun d => Observation.delivery b (some d))) u ∧
-        receive u p = enqueue u b (.datagram (received p h))) ∧
+        receive u p = release (enqueue u b (.datagram (received p h)))) ∧
     (∀ e a b c' d rest k, sourceQuench e = false → e.quoted = a :: b :: c' :: d :: rest →
       lookup t e.localAddress (word a b) = some k →
       ∃ u, Run t (List.replicate (t.inbox k).length (.drainUser k))
@@ -1421,22 +1409,25 @@ theorem reachable_progress (c : Config) (valid : c.Valid) (addresses : List Addr
   have hb' : t.receiveBuffer = c.receiveBuffer := hb
   have hq' : t.reportCapacity = c.reportCapacity := hq
   have hc' : t.requireChecksum = c.requireChecksum := hc
-  refine ⟨transition_total t, fun i o t' step => (ip_input_handled t i).2 o t' step |>.1, ?_,
+  refine ⟨transition_total t, ?_,
     fun p h b ok found fits => ?_, fun e a b c' d rest k nq quoted found => ?_⟩
-  · obtain ⟨obs', u, drained, room, -⟩ := drains_make_room t
-    exact ⟨obs', u, drained, fun cmd => ⟨transition_total u _,
+  · obtain ⟨obs', u, drained, room, free, -⟩ := drains_make_room t
+    have ipRoom_u : ipRoom u = true := by simp [ipRoom, free]
+    exact ⟨obs', u, drained, fun i => ⟨transition_total u _,
+      fun o u' step => ((ip_input_handled u i).2 o u' step).2 ipRoom_u |>.1⟩,
+      fun cmd => ⟨transition_total u _,
       fun o u' step => ((command_handled u cmd).2 o u' step).2 room |>.1⟩⟩
   · exact read_then_datagram t p h b (by rw [hc']; exact ok) found (by rw [hb']; exact fits)
   · exact read_then_report t e a b c' d rest k nq quoted found (by rw [hq']; exact valid)
 
 #print axioms reachable_progress
 
-/-- Every execution of the three drains frees the command and report slots.
+/-- Every execution of the three drains frees the command and verdict slots.
 The result applies to an implementation's execution, not just an available
 choice of spec transitions. -/
 theorem Run.drains_room {s t : State} {obs : List Observation}
     (run : Run s [.drainAnswer, .drainIp, .drainIp] obs t) :
-    userRoom t = true ∧ t.report = none := by
+    userRoom t = true ∧ t.verdict = none := by
   cases run with
   | cons first rest =>
     cases first
@@ -1448,9 +1439,141 @@ theorem Run.drains_room {s t : State} {obs : List Observation}
         cases third
         cases rest
         simp only [answerOutput]
-        rcases hp : s.pending with _ | x <;> rcases hr : s.report with _ | r <;>
+        rcases hp : s.pending with _ | x <;> rcases hr : s.verdict with _ | r <;>
           cases ht : s.ipTurn <;> simp [ipOutput, userRoom]
 
 #print axioms Run.drains_room
+
+/-! ## 5. One verdict per datagram
+
+IP keeps what it holds for each datagram it hands up until UDP's verdict on
+it. Over every run from the start, the datagrams UDP took and the verdicts
+it gave IP, with the one still waiting, pair up in order: each verdict is a
+release or a Port Unreachable request for its own datagram, and every
+datagram taken has exactly one. -/
+
+/-- A verdict on datagram `p`: a release, or a Port Unreachable request for
+`p` itself. -/
+def VerdictFor (p : Datagram) (v : Verdict) : Prop := v = .release ∨ v = .portUnreachable p
+
+/-- Datagrams and verdicts pair up in order, one verdict each. -/
+def Matched : List Datagram → List Verdict → Prop
+  | [], [] => True
+  | p :: ps, v :: vs => VerdictFor p v ∧ Matched ps vs
+  | _, _ => False
+
+theorem Matched.append : ∀ {ps vs qs ws : List _}, Matched ps vs → Matched qs ws →
+    Matched (ps ++ qs) (vs ++ ws)
+  | [], [], _, _, _, h => h
+  | _ :: _, _ :: _, _, _, ⟨hv, hm⟩, h => ⟨hv, Matched.append hm h⟩
+  | [], _ :: _, _, _, h, _ => h.elim
+  | _ :: _, [], _, _, h, _ => h.elim
+
+/-- The verdict an observation gives IP, if it gives one. -/
+def Observation.verdictOut : Observation → Option Verdict
+  | .ip (some (.portUnreachable p)) => some (.portUnreachable p)
+  | .ip (some .release) => some .release
+  | _ => none
+
+/-- The datagram a step took from IP, if it took one. -/
+def datagramIn : Action → Observation → Option Datagram
+  | .ipStep (some (.datagram p)), .stepped true => some p
+  | _, _ => none
+
+/-- A pull of the output for IP either gives the waiting verdict and empties
+the slot, or gives no verdict and leaves the slot as it was. -/
+theorem ipOutput_verdictOut (s : State) :
+    (∀ v, (Observation.ip (ipOutput s).1).verdictOut = some v →
+      s.verdict = some v ∧ (ipOutput s).2.verdict = none) ∧
+    ((Observation.ip (ipOutput s).1).verdictOut = none → (ipOutput s).2.verdict = s.verdict) := by
+  rcases hp : s.pending with _ | (o | a) <;> rcases hr : s.verdict with _ | (p | _) <;>
+    cases ht : s.ipTurn <;>
+    simp [ipOutput, hp, hr, ht, Observation.verdictOut, Verdict.output, Request.output]
+
+/-- Each step keeps the pairing: a datagram taken adds its verdict to the
+slot, a pull moves the waiting verdict out, and nothing else touches it. -/
+theorem Transition.matched {s s' : State} {a : Action} {o : Observation}
+    (t : Transition s a o s') {ps : List Datagram} {vs : List Verdict}
+    (h : Matched ps (vs ++ s.verdict.toList)) :
+    Matched (ps ++ (datagramIn a o).toList)
+      (vs ++ o.verdictOut.toList ++ s'.verdict.toList) := by
+  cases t with
+  | ipEmpty => simpa [datagramIn, Observation.verdictOut] using h
+  | ipFull => simpa [datagramIn, Observation.verdictOut] using h
+  | ipInput i room =>
+    have free : s.verdict = none := by simpa [ipRoom] using room
+    rw [free] at h
+    cases i with
+    | datagram p =>
+      have hv : ∃ v, (receive s p).verdict = some v ∧ VerdictFor p v := by
+        rcases receive_verdict s p with e | e
+        · exact ⟨_, e, Or.inl rfl⟩
+        · exact ⟨_, e, Or.inr rfl⟩
+      obtain ⟨v, hv, hvp⟩ := hv
+      have : (UdpSpec.ipInput s (.datagram p)).verdict = some v := hv
+      simp only [datagramIn, Option.toList_some, Observation.verdictOut, Option.toList_none,
+        List.append_nil, this] at h ⊢
+      exact Matched.append h ⟨hvp, trivial⟩
+    | icmp e =>
+      have : (UdpSpec.ipInput s (.icmp e)).verdict = none := by
+        rw [show UdpSpec.ipInput s (.icmp e) = receiveIcmp s e from rfl, receiveIcmp_verdict, free]
+      simpa [datagramIn, Observation.verdictOut, this] using h
+  | drainIp =>
+    obtain ⟨some_, none_⟩ := ipOutput_verdictOut s
+    cases hout : (Observation.ip (ipOutput s).1).verdictOut with
+    | none =>
+      rw [none_ hout]
+      simpa [datagramIn, hout] using h
+    | some v =>
+      obtain ⟨hs, hs'⟩ := some_ v hout
+      rw [hs] at h
+      simpa [datagramIn, hout, hs'] using h
+  | drainUser b =>
+    have : (userOutput s b).2.verdict = s.verdict := by
+      unfold userOutput; split <;> rfl
+    simpa [datagramIn, Observation.verdictOut, this] using h
+  | setHost v =>
+    have := (setHost_keeps s v).2.2.2.2.2.2.2.2.2.2.2.1
+    simpa [datagramIn, Observation.verdictOut, this] using h
+  | userEmpty => simpa [datagramIn, Observation.verdictOut] using h
+  | userFull => simpa [datagramIn, Observation.verdictOut] using h
+  | userBind => simpa [datagramIn, Observation.verdictOut, bind] using h
+  | userUnbind => simpa [datagramIn, Observation.verdictOut, unbind] using h
+  | userSend => simpa [datagramIn, Observation.verdictOut, send] using h
+  | userSource => simpa [datagramIn, Observation.verdictOut, querySource] using h
+  | userMaxSizes => simpa [datagramIn, Observation.verdictOut, queryMaxSizes] using h
+  | userAdvise => simpa [datagramIn, Observation.verdictOut, advise] using h
+  | drainAnswer => simpa [datagramIn, Observation.verdictOut, answerOutput] using h
+
+theorem Run.matched {s t : State} {acts : List Action} {obs : List Observation}
+    (run : Run s acts obs t) {ps : List Datagram} {vs : List Verdict}
+    (h : Matched ps (vs ++ s.verdict.toList)) :
+    Matched (ps ++ (List.zipWith datagramIn acts obs).filterMap id)
+      (vs ++ obs.filterMap Observation.verdictOut ++ t.verdict.toList) := by
+  induction run generalizing ps vs with
+  | nil => simpa using h
+  | cons step _ ih =>
+    have := ih (step.matched h)
+    simp only [List.zipWith_cons_cons, List.filterMap_cons, List.append_assoc] at this ⊢
+    cases hd : datagramIn _ _ <;> cases hv : Observation.verdictOut _ <;>
+      simp_all
+
+/-- Check 3, one verdict per datagram. From the start, over every run, the
+datagrams UDP took from IP and the verdicts it gave IP, followed by the one
+still waiting, pair up in order: each datagram taken has exactly one
+verdict, a release or a Port Unreachable request for that datagram. -/
+theorem run_one_verdict_each (c : Config) (addresses : List Address) (ip : IpServices)
+    {acts : List Action} {obs : List Observation} {t : State}
+    (run : Run (c.start addresses ip) acts obs t) :
+    Matched ((List.zipWith datagramIn acts obs).filterMap id)
+      (obs.filterMap Observation.verdictOut ++ t.verdict.toList) := by
+  have := run.matched (ps := []) (vs := []) (by simp [Config.start, initial, Matched])
+  simpa using this
+
+#print axioms Matched.append
+#print axioms ipOutput_verdictOut
+#print axioms Transition.matched
+#print axioms Run.matched
+#print axioms run_one_verdict_each
 
 end UdpSpec

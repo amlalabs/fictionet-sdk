@@ -8,6 +8,7 @@ public import FictionetEngineUdp.Groups.Address
 public import FictionetEngineUdp.Groups.SendError
 public import FictionetEngineUdp.Groups.IcmpReport
 public import FictionetEngineUdp.Groups.Outgoing
+public import FictionetEngineUdp.Groups.Verdict
 public import FictionetEngineUdp.Groups.Ip
 public import FictionetEngineUdp.Groups.Counts
 public import FictionetEngineUdp.Groups.Overlapping
@@ -51,8 +52,8 @@ def Udp.ephemeral_loop
   (t : P) (i : Std.Usize) (i1 : Std.Usize) (port : Std.U16) (i2 : Std.U16)
   (b : Bool) (b1 : Bool) (t1 : fictionet_core.table.Table Binding Counts N)
   (a : Array (fictionet_core.queue.Queue (Delivery B) M) N) (o : Option Answer)
-  (o1 : Option (Request B)) (o2 : Option (Datagram B)) (b2 : Bool)
-  (a1 : Array Std.U64 14#usize) (address : Option Address) (port1 : Std.U16) :
+  (o1 : Option (Request B)) (o2 : Option (Verdict B)) (b2 : Bool)
+  (a1 : Array Std.U64 13#usize) (address : Option Address) (port1 : Std.U16) :
   Result (Option Std.U16)
   := do
   let b3 ←
@@ -72,8 +73,8 @@ def Udp.ephemeral_loop
         inboxes := a,
         answer := o,
         pending := o1,
-        report := o2,
-        report_turn := b2,
+        verdict := o2,
+        verdict_turn := b2,
         drops := a1
       } { address, port := port1 }
   if b3
@@ -100,7 +101,7 @@ def Udp.ephemeral
     self.config.receive_buffer self.config.report_capacity
     self.config.ephemeral_low self.config.ephemeral_high
     self.config.report_unreachable self.config.require_checksum self.bindings
-    self.inboxes self.answer self.pending self.report self.report_turn
+    self.inboxes self.answer self.pending self.verdict self.verdict_turn
     self.drops address self.config.ephemeral_low
 
 end fictionet_engine_udp

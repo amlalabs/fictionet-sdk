@@ -7,6 +7,7 @@ public import FictionetEngineUdp.Groups.Address
 public import FictionetEngineUdp.Groups.SendError
 public import FictionetEngineUdp.Groups.IcmpReport
 public import FictionetEngineUdp.Groups.Outgoing
+public import FictionetEngineUdp.Groups.Verdict
 public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Counts
 @[expose] public section
@@ -36,8 +37,8 @@ structure Udp (P : Type _) (B : Type _) (N : Std.Usize) (M : Std.Usize) where
   inboxes : Array (fictionet_core.queue.Queue (Delivery B) M) N
   answer : Option Answer
   pending : Option (Request B)
-  report : Option (Datagram B)
-  report_turn : Bool
-  drops : Array Std.U64 14#usize
+  verdict : Option (Verdict B)
+  verdict_turn : Bool
+  drops : Array Std.U64 13#usize
 
 end fictionet_engine_udp

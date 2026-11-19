@@ -61,7 +61,6 @@ fn send(from: Binding, to: Address, port: u16, data: &[u8]) -> Command<Vec<u8>> 
         options: Vec::new(),
         ttl: None,
         tos: None,
-        id: None,
         dont_fragment: false,
         checksum: true,
     })
@@ -78,8 +77,8 @@ fn wire(udp: &mut Engine) -> (Address, Address, Vec<u8>) {
     }
 }
 
-fn arrive(udp: &mut Engine, source: Address, destination: Address, bytes: Vec<u8>) {
-    let datagram = Datagram {
+fn datagram(source: Address, destination: Address, bytes: Vec<u8>) -> Datagram<Vec<u8>> {
+    Datagram {
         source,
         destination,
         specific_destination: destination,
@@ -88,9 +87,25 @@ fn arrive(udp: &mut Engine, source: Address, destination: Address, bytes: Vec<u8
         tos: 0,
         reply_allowed: true,
         directed_broadcast: false,
-    };
-    let mut one = fictionet_core::FromIter(std::iter::once(IpInput::Datagram(datagram)));
-    SM::<IpInput<Vec<u8>>>::step(udp, Time(0), &mut one);
+    }
+}
+
+/// Hands IP's datagram to the engine and takes the verdict on it.
+fn arrive(
+    udp: &mut Engine,
+    source: Address,
+    destination: Address,
+    bytes: Vec<u8>,
+) -> IpOutput<Vec<u8>> {
+    let input = IpInput::Datagram(datagram(source, destination, bytes));
+    let mut one = fictionet_core::FromIter(std::iter::once(input));
+    assert!(SM::<IpInput<Vec<u8>>>::step(udp, Time(0), &mut one).is_some());
+    Source::<IpOutput<Vec<u8>>>::next(udp).expect("a verdict on every datagram")
+}
+
+/// A datagram the engine keeps or drops is released.
+fn released(verdict: &IpOutput<Vec<u8>>) -> bool {
+    matches!(verdict, IpOutput::Release)
 }
 
 #[test]
@@ -99,16 +114,70 @@ fn diagnostic_counts_wrap_without_blocking_or_changing_other_reasons() {
     udp.drops[DropReason::FamilyMismatch.index()] = u64::MAX;
     udp.drops[DropReason::BadChecksum.index()] = 7;
 
-    arrive(&mut udp, Address::V6(1), HERE, Vec::new());
+    assert!(released(&arrive(
+        &mut udp,
+        Address::V6(1),
+        HERE,
+        Vec::new()
+    )));
 
     assert_eq!(udp.drops(DropReason::FamilyMismatch), 0);
     assert_eq!(udp.drops(DropReason::BadChecksum), 7);
     assert!(Source::<Answer>::next(&mut udp).is_none());
     assert!(Source::<IpOutput<Vec<u8>>>::next(&mut udp).is_none());
 
-    arrive(&mut udp, Address::V6(1), HERE, Vec::new());
+    assert!(released(&arrive(
+        &mut udp,
+        Address::V6(1),
+        HERE,
+        Vec::new()
+    )));
     assert_eq!(udp.drops(DropReason::FamilyMismatch), 1);
     assert_eq!(udp.drops(DropReason::BadChecksum), 7);
+}
+
+#[test]
+fn each_datagram_has_one_verdict_and_the_next_waits_for_it() {
+    let mut a = engine();
+    let mut b = engine();
+    let from = bind(&mut a, 7).expect("a free port");
+    let to = bind(&mut b, 9).expect("a free port");
+    let mut wires = Vec::new();
+    for port in [10, 9] {
+        assert!(matches!(
+            command(&mut a, send(from, THERE, port, b"abc")),
+            Some(Answer::Sent(Ok(_)))
+        ));
+        wires.push(wire(&mut a));
+    }
+    let mut inputs = fictionet_core::FromIter(
+        wires
+            .into_iter()
+            .map(|(source, destination, bytes)| {
+                IpInput::Datagram(datagram(source, destination, bytes))
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .peekable(),
+    );
+    // The first datagram is for no binding: its verdict is a Port
+    // Unreachable request for it, and the second stays with IP meanwhile.
+    assert!(SM::<IpInput<Vec<u8>>>::step(&mut b, Time(0), &mut inputs).is_some());
+    assert!(SM::<IpInput<Vec<u8>>>::step(&mut b, Time(0), &mut inputs).is_none());
+    assert!(inputs.0.peek().is_some());
+    assert!(b.read(&to).is_none());
+    match Source::<IpOutput<Vec<u8>>>::next(&mut b) {
+        Some(IpOutput::PortUnreachable(p)) => assert_eq!(p.bytes[2..4], [0, 10]),
+        _ => panic!("a Port Unreachable request for the first datagram"),
+    }
+    assert!(Source::<IpOutput<Vec<u8>>>::next(&mut b).is_none());
+    // Its verdict taken, the engine takes the second and releases it.
+    assert!(SM::<IpInput<Vec<u8>>>::step(&mut b, Time(0), &mut inputs).is_some());
+    assert!(inputs.0.peek().is_none());
+    assert!(released(
+        &Source::<IpOutput<Vec<u8>>>::next(&mut b).expect("a verdict")
+    ));
+    assert!(matches!(b.read(&to), Some(Delivery::Datagram(_))));
 }
 
 #[test]
@@ -130,7 +199,12 @@ fn a_sent_datagram_checks_with_another_stack_and_is_received() {
         .calc_checksum_ipv4_raw([s0, s1, s2, s3], [d0, d1, d2, d3], &bytes[8..])
         .expect("fits");
     assert_eq!(theirs.checksum(), expected);
-    arrive(&mut b, source, destination, bytes.clone());
+    assert!(released(&arrive(
+        &mut b,
+        source,
+        destination,
+        bytes.clone()
+    )));
     match b.read(&to) {
         Some(Delivery::Datagram(r)) => {
             assert_eq!(&r.bytes[r.data.start..r.data.end], b"abc");
@@ -140,7 +214,7 @@ fn a_sent_datagram_checks_with_another_stack_and_is_received() {
     }
     let mut bad = bytes;
     bad[9] ^= 1;
-    arrive(&mut b, source, destination, bad);
+    assert!(released(&arrive(&mut b, source, destination, bad)));
     assert!(b.read(&to).is_none());
     assert_eq!(b.drops(DropReason::BadChecksum), 1);
 }
@@ -160,7 +234,7 @@ fn a_full_binding_drops_and_a_full_table_refuses() {
             Some(Answer::Sent(Ok(_)))
         ));
         let (source, destination, bytes) = wire(&mut a);
-        arrive(&mut b, source, destination, bytes);
+        assert!(released(&arrive(&mut b, source, destination, bytes)));
     }
     assert_eq!(b.drops(DropReason::Full), 1);
     assert!(b.read(&to).is_some() && b.read(&to).is_some() && b.read(&to).is_none());
@@ -196,7 +270,7 @@ fn an_icmp_error_is_kept_when_the_data_queue_is_full_and_source_quench_is_not() 
             Some(Answer::Sent(Ok(_)))
         ));
         let (source, destination, bytes) = wire(&mut a);
-        arrive(&mut b, source, destination, bytes);
+        assert!(released(&arrive(&mut b, source, destination, bytes)));
     }
     icmp(&mut b, 4, 9);
     assert_eq!(b.drops(DropReason::SourceQuench), 1);
@@ -222,7 +296,7 @@ fn unbinding_empties_its_row_in_place_and_leaves_the_others() {
             Some(Answer::Sent(Ok(_)))
         ));
         let (source, destination, bytes) = wire(&mut a);
-        arrive(&mut b, source, destination, bytes);
+        assert!(released(&arrive(&mut b, source, destination, bytes)));
     }
     assert!(command(&mut b, Command::Unbind(first)).is_none());
     assert!(b.read(&first).is_none());
@@ -344,7 +418,11 @@ fn loop_back(udp: &mut Udp<Lease, Vec<u8>, 2, 5>) {
         directed_broadcast: false,
     };
     let mut one = fictionet_core::FromIter(std::iter::once(IpInput::Datagram(datagram)));
-    SM::<IpInput<Vec<u8>>>::step(udp, Time(0), &mut one);
+    assert!(SM::<IpInput<Vec<u8>>>::step(udp, Time(0), &mut one).is_some());
+    assert!(matches!(
+        Source::<IpOutput<Vec<u8>>>::next(udp),
+        Some(IpOutput::Release)
+    ));
 }
 
 /// The octets of one block of a pool of fixed blocks: however few octets a
@@ -404,7 +482,11 @@ fn the_receive_budget_counts_the_udp_length_and_the_block_moves_whole() {
             directed_broadcast: false,
         };
         let mut one = fictionet_core::FromIter(std::iter::once(IpInput::Datagram(datagram)));
-        SM::<IpInput<Block>>::step(&mut udp, Time(0), &mut one);
+        assert!(SM::<IpInput<Block>>::step(&mut udp, Time(0), &mut one).is_some());
+        assert!(matches!(
+            Source::<IpOutput<Block>>::next(&mut udp),
+            Some(IpOutput::Release)
+        ));
     }
     // Two UDP Lengths fit the budget of 120; two visible lengths would not.
     assert_eq!(udp.drops(DropReason::Full), 1);

@@ -86,8 +86,9 @@ observations. -/
 def run1 (bytes : B → List UdpSpec.Octet) (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8))
     (s : Udp P B N M) : Call P B → Result (Udp P B N M × List UdpSpec.Observation)
   | .ip f => do
-    let (_, s', _) ← Udp.Insts.Fictionet_coreSMIpInput.step ipI asRef f.src s f.now f.start
-    ok (s', List.replicate (f.held f.start).length (.stepped true))
+    let (_, s', after) ← Udp.Insts.Fictionet_coreSMIpInput.step ipI asRef f.src s f.now f.start
+    ok (s', UdpIpSteps.shown ((f.held f.start).length - (f.held after).length)
+      (f.held f.start).length)
   | .user f => do
     let (t, s', _) ← Udp.Insts.Fictionet_coreSMCommand.step ipI asRef f.src s f.now f.start
     ok (s', [.stepped t.isSome])
@@ -171,9 +172,12 @@ theorem run1_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     exact ⟨s', os, a', hr, hrel, by rw [hsip, hc], by rw [hsip, e1, e2]; exact hip, hrun⟩
   cases c with
   | ip f =>
-    obtain ⟨s', a', i', hs, -, -, hrel, hrun, hsip⟩ := UdpIpSteps.step_refines bytes ipI asRef hasRef
-      f.src f.held f.valid f.ordered s a h f.now f.start f.start_valid
-    exact keep rfl s' _ a' (by simp [run1, hs]) hrel hsip hrun
+    obtain ⟨s', a', i', k, hk, hs, -, he, hrel, hrun, -, hsip⟩ :=
+      UdpIpSteps.step_refines bytes ipI asRef hasRef
+        f.src f.held f.valid f.ordered s a h f.now f.start f.start_valid
+    have taken : (f.held f.start).length - (f.held i').length = k := by
+      rw [he, List.length_drop]; omega
+    exact keep rfl s' _ a' (by simp [run1, hs, taken]) hrel hsip hrun
       (fun x hx v e => by
         simp only [actionsOf, UdpIpSteps.actions, List.mem_map] at hx
         obtain ⟨y, -, rfl⟩ := hx
