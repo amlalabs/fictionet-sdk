@@ -39,7 +39,7 @@ theorem heldFrom_append (n : Nat) (l : List U64) (bytes : List U8) :
       show base + 1 + k = base + (k + 1) by omega]
     split <;> simp
 
-theorem heldFrom_clear (n : Nat) (l : List U64) (bytes : List U8) :
+theorem heldFrom_blank (n : Nat) (l : List U64) (bytes : List U8) :
     ∀ m base, (∀ i, i < m → bitOf l ((base + i) % n) = false) → heldFrom n l bytes base m = [] := by
   intro m
   induction m with
@@ -103,7 +103,7 @@ theorem skip_refines {N WORDS : Usize} (w : receive.Window N WORDS) (sh : Shape 
     show heldFrom N.val w.held.val w.bytes.val (st.val + rd.val) (N.val - rd.val) = _
     rw [show st.val + rd.val = w.start.val + w.ready.val by omega,
       show N.val - rd.val = (N.val - w.ready.val) + n.val by omega,
-      heldFrom_append, heldFrom_clear N.val w.held.val w.bytes.val n.val, List.append_nil]
+      heldFrom_append, heldFrom_blank N.val w.held.val w.bytes.val n.val, List.append_nil]
     intro i hi
     have := sh.ready_clear (w.start.val + i) (by omega) (by omega)
     rw [show w.start.val + w.ready.val + (N.val - w.ready.val) + i = w.start.val + i + N.val * 1 by
