@@ -62,16 +62,21 @@ fn finish<const VALUES: usize>(
 }
 
 const fn enter(index: usize, node: &Node, depth: usize) -> Cursor {
-    match node.kind {
+    enter_parts(index, node.kind, node.span.end, node.parent, depth)
+}
+
+#[inline]
+const fn enter_parts(index: usize, kind: Kind, end: usize, parent: usize, depth: usize) -> Cursor {
+    match kind {
         Kind::Object | Kind::Array => Cursor {
             parent: index,
-            position: node.span.end,
+            position: end,
             depth: depth + 1,
             phase: Phase::First,
         },
         _ => Cursor {
-            parent: node.parent,
-            position: node.span.end,
+            parent,
+            position: end,
             depth,
             phase: Phase::After,
         },
@@ -89,6 +94,31 @@ impl<const VALUES: usize> Index<VALUES> {
         Ok(index)
     }
 
+    #[inline]
+    const fn push_parts(
+        &mut self,
+        kind: Kind,
+        span: Span,
+        name: Span,
+        parent: usize,
+    ) -> Result<usize, Error> {
+        let index = self.len;
+        if index >= VALUES {
+            return Err(Error::ValueLimit);
+        }
+        let node = &mut self.nodes[index];
+        node.kind = kind;
+        node.span = span;
+        node.name = name;
+        node.parent = parent;
+        node.first = NO_NODE;
+        node.last = NO_NODE;
+        node.next = NO_NODE;
+        node.members = 0;
+        self.len = index + 1;
+        Ok(index)
+    }
+
     fn step(
         &mut self,
         input: &[u8],
@@ -97,8 +127,7 @@ impl<const VALUES: usize> Index<VALUES> {
         spelling: Spelling,
     ) -> Result<Cursor, Error> {
         let position = skip(input, cursor.position, spelling)?;
-        let parent = self.nodes[cursor.parent];
-        let close = match parent.kind {
+        let close = match self.nodes[cursor.parent].kind {
             Kind::Object => b'}',
             _ => b']',
         };
@@ -143,15 +172,26 @@ impl<const VALUES: usize> Index<VALUES> {
         limits: Limits,
         spelling: Spelling,
     ) -> Result<Cursor, Error> {
-        let parent = self.nodes[cursor.parent];
-        let (start, name) = child_prefix(input, &parent, position, limits, spelling)?;
-        let mut node = value(input, start, cursor.depth, limits, spelling)?;
-        node.parent = cursor.parent;
-        node.name = name;
-        let child = self.push(node)?;
-        let previous = child_predecessor(input, self, &parent, name, spelling)?;
+        let parent = &self.nodes[cursor.parent];
+        let (start, name) = child_prefix(input, parent, position, limits, spelling)?;
+        // The predecessor uses these fields from before the child is written.
+        let order = Node {
+            kind: parent.kind,
+            first: parent.first,
+            last: parent.last,
+            ..Node::EMPTY
+        };
+        let (kind, span) = value_parts(input, start, cursor.depth, limits, spelling)?;
+        let child = self.push_parts(kind, span, name, cursor.parent)?;
+        let previous = child_predecessor(input, self, &order, name, spelling)?;
         self.link(cursor.parent, child, previous);
-        Ok(enter(child, &node, cursor.depth))
+        Ok(enter_parts(
+            child,
+            kind,
+            span.end,
+            cursor.parent,
+            cursor.depth,
+        ))
     }
 
     const fn link(&mut self, parent: usize, child: usize, previous: usize) {
@@ -200,6 +240,7 @@ fn child_prefix(
     ))
 }
 
+#[inline]
 fn child_predecessor<const VALUES: usize>(
     input: &[u8],
     index: &Index<VALUES>,
@@ -237,7 +278,7 @@ fn insert_before<const VALUES: usize>(
         if child == NO_NODE {
             return Ok(previous);
         }
-        let node = index.nodes[child];
+        let node = &index.nodes[child];
         match lex::compare_strings(input, node.name.start, name_start)? {
             NameOrder::Equal => return Err(Error::DuplicateName),
             NameOrder::Before => {
@@ -256,6 +297,22 @@ fn value(
     limits: Limits,
     spelling: Spelling,
 ) -> Result<Node, Error> {
+    let (kind, span) = value_parts(input, start, depth, limits, spelling)?;
+    Ok(Node {
+        kind,
+        span,
+        ..Node::EMPTY
+    })
+}
+
+#[inline]
+fn value_parts(
+    input: &[u8],
+    start: usize,
+    depth: usize,
+    limits: Limits,
+    spelling: Spelling,
+) -> Result<(Kind, Span), Error> {
     let kind = match byte(input, start) {
         b'{' => Kind::Object,
         b'[' => Kind::Array,
@@ -267,11 +324,7 @@ fn value(
         _ => return Err(Error::Syntax),
     };
     let end = value_end(input, start, kind, depth, limits, spelling)?;
-    Ok(Node {
-        kind,
-        span: Span { start, end },
-        ..Node::EMPTY
-    })
+    Ok((kind, Span { start, end }))
 }
 
 fn value_end(
@@ -348,5 +401,46 @@ const fn byte(input: &[u8], position: usize) -> u8 {
         input[position]
     } else {
         0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Cursor, Error, Index, Kind, Limits, Node, Phase, Span, Spelling};
+
+    #[test]
+    fn predecessor_uses_snapshot_when_parent_aliases_new_slot() {
+        let mut index = Index {
+            nodes: [
+                Node {
+                    kind: Kind::Object,
+                    first: 1,
+                    last: 1,
+                    members: 1,
+                    ..Node::EMPTY
+                },
+                Node {
+                    name: Span { start: 0, end: 3 },
+                    ..Node::EMPTY
+                },
+            ],
+            len: 0,
+        };
+        let cursor = Cursor {
+            parent: 0,
+            position: 0,
+            depth: 1,
+            phase: Phase::First,
+        };
+        let limits = Limits {
+            input_bytes_max: 32,
+            depth_max: 8,
+            object_members_max: 8,
+            string_bytes_max: 8,
+        };
+        let result = index.child(br#""a":true"#, cursor, 0, limits, Spelling::Alternate);
+        assert!(matches!(result, Err(Error::DuplicateName)));
+        assert_eq!(index.len, 1);
+        assert_eq!(index.nodes[0].kind, Kind::True);
     }
 }

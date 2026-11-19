@@ -853,6 +853,7 @@ dependencies = [
  "fictionet-proto-tls",
  "fictionet-proto-udp",
  "fictionet-proto-x509",
+ "fictionet-simd",
 ]
 
 [[package]]
@@ -881,6 +882,7 @@ dependencies = [
  "divan",
  "fictionet-bench-support",
  "fictionet-core",
+ "fictionet-simd",
 ]
 
 [[package]]
@@ -1213,6 +1215,7 @@ dependencies = [
  "base64",
  "divan",
  "fictionet-bench-support",
+ "fictionet-simd",
  "serde_json",
  "simd-json",
 ]
@@ -1347,6 +1350,10 @@ dependencies = [
  "octets",
  "x509-parser",
 ]
+
+[[package]]
+name = "fictionet-simd"
+version = "0.1.0"
 
 [[package]]
 name = "fictionet-stack-bench"

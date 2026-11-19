@@ -12,7 +12,8 @@ namespace JsonProtoSpec.Runtime
 
 open Aeneas Aeneas.Std Result fictionet_proto_json
 
-/-- An invocation of the translated string scanner includes its terminal probe. -/
+/-- A translated string scanner result has a scalar trace that includes
+the terminal probe. -/
 def StringInvocation (input : Slice U8) (limit start : Usize) (visits : Nat) : Prop :=
   ∃ result, lex.scan_string input start limit = ok result ∧ StringScanTrace input limit start result visits
 
@@ -38,8 +39,8 @@ private theorem value_attempt_string_work {input : Slice U8} {limits : fictionet
     (parsed : parse.value input start depth limits mode = ok result) :
     ∃ visits, ValueAttemptStringWork input limits mode start depth result visits ∧
       visits ≤ limits.string_bytes_max.val + 2 := by
-  have stages := parsed
-  unfold parse.value at stages
+  obtain ⟨_, stages⟩ := value_parts_returned parsed
+  unfold parse.value_parts at stages
   obtain ⟨byte, dispatch, _⟩ := (bind_returns _ _ _).mp stages
   by_cases quote : byte = 34#u8
   · obtain ⟨visits, scanner, bounded⟩ := string_invocation input limits.string_bytes_max start
@@ -277,9 +278,9 @@ def RefusedDocumentStringWork (capacity : Usize) (input : Slice U8)
       TerminalStringWork input limits mode ending last error terminal ∧
       visits = rootVisits + continued + terminal
 
-/-- A refused public decode charges all string scanner attempts, including
-the root, successful child steps, and the final refused child step. The
-successful spans telescope and the terminal attempt scans at most two strings. -/
+/-- A refused public decode charges scalar reference visits for the root,
+successful child steps, and the final refused child step. The successful
+spans telescope and the terminal attempt reaches at most two strings. -/
 theorem document_refusal_string_work {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {mode : Spelling} {error : fictionet_proto_json.Error}
     (decoded : decode_with capacity input limits mode = ok (.Err error)) :

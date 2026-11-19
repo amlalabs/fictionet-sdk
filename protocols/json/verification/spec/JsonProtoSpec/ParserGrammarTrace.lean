@@ -146,7 +146,7 @@ private theorem enter_parser_grammar {capacity : Usize} {index : parse.Index cap
       ∀ tail, ∃ value, Reads .value (token :: tail) value tail 1) ∨
     (∃ container, ParentKinds index cursor.parent (container :: ancestors) ∧ cursor.phase = .First ∧
       token = container.opener) := by
-  unfold parse.enter at entered
+  unfold parse.enter parse.enter_parts at entered
   cases parsedKind : parsed.kind <;> simp only [parsedKind] at entered
   case Object | Array =>
     obtain ⟨_, _, cursorEq⟩ := (bind_returns _ _ _).mp entered

@@ -2,14 +2,15 @@
 //!
 //! The core state-machine names are at the top level (`fictionet::SM`).
 //! Parsers and encoders for each protocol are under [`proto`], the codec
-//! building blocks under [`codec`], and the protocol engines under
-//! [`engines`].
+//! building blocks under [`codec`], the protocol engines under [`engines`],
+//! and SIMD byte lanes under [`simd`].
 #![no_std]
 
 pub use fictionet_codec as codec;
 pub use fictionet_core::*;
 pub use fictionet_crypto as crypto;
 pub use fictionet_engines as engines;
+pub use fictionet_simd as simd;
 
 /// Parsers and encoders, one module per protocol message family.
 pub mod proto {
