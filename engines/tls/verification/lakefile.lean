@@ -242,3 +242,6 @@ package tlsSpec where
 
 -- A server reading accepted early data holds the early key.
 @[default_target] lean_lib TlsEarlyRead
+
+-- Every state that reads with a key name holds the same key.
+@[default_target] lean_lib TlsKeyStability
