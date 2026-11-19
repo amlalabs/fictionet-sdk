@@ -101,3 +101,6 @@ package quicConnectionProofs where
 -- RFC 9001 sections 5.3 and 5.4: the seal at the protection boundary (review
 -- 1441 QUIC-H1).
 @[default_target] lean_lib QuicConnSeal
+
+-- RFC 9000 sections 5.1.1, 5.1.2, 19.15 and 19.16: finite connection ID inventories.
+@[default_target] lean_lib QuicConnCidInventory
