@@ -1,4 +1,5 @@
 import TcpEngineSpec.Positions
+import TcpEngineSpec.IssRange
 
 /-!
 M1, the spec half (the Fable audit of 2026-11-18, decision D2): every event
@@ -17,22 +18,6 @@ from the peer (a segment).
 namespace TcpSpec
 
 set_option pp.structureInstances false
-
-/-- The ISS an event carries is the engine's representative, in the cycle
-`[2^32, 2^33)` (`draw_iss` is `CYCLE` plus the world's 32-bit ISS).
-`Event.freshIss` fixes only the ISS's wire value (RFC 9293 section 3.4.1),
-so the representative is the refinement's choice. This one keeps the ISS,
-and so SND.UNA and SND.NXT, at least `2^32` while the connection holds
-sequence space (`Tcb.IssBelow`, IssRange.lean), as the engine's sending
-positions are. -/
-def Event.IssInCycle : Event → Prop
-  | .activeOpen iss _ | .accept iss | .segment _ iss => 2 ^ 32 ≤ iss ∧ iss < 2 ^ 33
-  | _ => True
-
-/-- The events whose core moves no position. -/
-def Event.Still : Event → Bool
-  | .activeOpen .. | .accept _ | .segment .. | .dispatch _ | .poll | .probePath _ | .close => false
-  | _ => true
 
 /-- `u` has the positions of `t`: RCV.NXT, SND.NXT, SND.WND and the send
 buffer. -/

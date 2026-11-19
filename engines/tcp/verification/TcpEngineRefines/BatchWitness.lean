@@ -9,11 +9,11 @@ been shown to run with an empty release. `batch_rel` builds a `Rel` in the
 middle of a reception batch (RFC 9293 section 3.10.7.4, RFC 1122 section
 4.2.3.2): the established connection of `RelWitness.lean` at time 10, with
 the batch open and one deferred segment in slot 0. The segment is a
-retransmission of `[100, 104)` (ACK and PSH) made at time 10 by an earlier
+retransmission of wire range `[100, 104)` (ACK and PSH) made at time 10 by an earlier
 arrival of the batch, when RCV.NXT was 0 and the window 64; a later arrival
-of the batch then took two octets. So the queue entry `[100, 104)` was first
+of the batch then took two octets. So the queue entry was first
 sent at 5, last sent at 10, and has two transmissions; its timestamp record
-is still the first transmission's `(77, 5, 104)`, since the retransmission
+is still the first transmission's `(77, 5, 4294967400)`, since the retransmission
 has not been decorated yet. The deferred segment is raw: it has no option,
 as the core builds it (`decorate` adds the timestamp when it is queued).
 
@@ -59,7 +59,7 @@ def opts : types.Options :=
   { mss := none, window_scale := none, timestamps := none, sack_permitted := false,
     sack := Array.repeat 4#usize { left := 0#u32, right := 0#u32 }, sack_len := 0#u8 }
 
-/-- The deferred segment: the retransmission of `[100, 104)` with ACK and PSH
+/-- The deferred segment: the retransmission of wire range `[100, 104)` with ACK and PSH
 (flags 0x18), acknowledgment 0 and window 64, as they were when it was
 deferred. -/
 def seg : types.Segment (Slice U8) :=
@@ -70,7 +70,7 @@ def seg : types.Segment (Slice U8) :=
 def deferred1 : Array (Option (types.Segment (Slice U8))) 32#usize :=
   Array.make 32#usize (some seg :: List.replicate 31 none)
 
-/-- The queue entry `[100, 104)`: first sent at 5 with timestamp 77,
+/-- The queue entry `[4294967396, 4294967400)`: first sent at 5 with timestamp 77,
 retransmitted at 10. -/
 def entryB : send.Sent :=
   { entry with sent_at := 10#u64, transmissions := 2#u64 }
@@ -110,8 +110,8 @@ theorem ringEntriesB : ringEntries ringB = [entryB] :=
   rfl
 
 theorem sent_viewB (live : List (UInt32 × TcpSpec.Tick × Int))
-    (hl : live = [(seq 77#u32, 5, 104)]) :
-    SentView ringB 100 (gatherText ranges8) [sentSpecB] live where
+    (hl : live = [(seq 77#u32, 5, 4294967400)]) :
+    SentView ringB 4294967396 (gatherText ranges8) [sentSpecB] live where
   head := by decide
   len := by decide
   entries := by
@@ -217,7 +217,7 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
       tsClockRange := by simp [tcbB, tcb]
       sendFraction := by simp [tcbB, tcb]
       receiveFraction := by simp [tcbB, tcb] }
-  have live : liveStamps (shellB W tab w3).engine.tcb = [(seq 77#u32, 5, 104)] := by
+  have live : liveStamps (shellB W tab w3).engine.tcb = [(seq 77#u32, 5, 4294967400)] := by
     simp [liveStamps, shellB, tcbOf, baseB, base, tcbB, tcb]
   have hview : W.view = id := rfl
   have rel : Rel W (engineB tab w3 ipq userq) (shellB W tab w3) :=
@@ -228,7 +228,7 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
             show nextPos w3 + (if false = true then 1 else 0) = rposOf 4294967298#u64
             simp only [nextPos, rposOf, start3, ready3, Bool.false_eq_true, ↓reduceIte, add_zero]
             rfl
-          send := ⟨100, gatherText ranges8, ranges8_view W, sent_viewB _ live, rfl,
+          send := ⟨4294967396, gatherText ranges8, ranges8_view W, sent_viewB _ live, rfl,
             by rw [gatherText8]; rfl, by rw [gatherText8]; rfl,
             ⟨fun _ => by rw [gatherText8]; rfl,
               by simp [Packed, shellB, tcbOf, baseB, base, sentSpecB, sentSpec],
