@@ -315,10 +315,13 @@ impl<
     /// the held runs, so it is as many runs as fit. The window keeps the
     /// count of runs.
     fn report_count(&self, with_data: bool) -> u64 {
-        if !self.tcb.sack_peer {
+        // With no held run the count is zero whatever the budget, so the
+        // budget is worked out only when something is held.
+        let runs = self.window.runs();
+        if !self.tcb.sack_peer | (runs == 0) {
             return 0;
         }
-        min64(self.report_budget(with_data), self.window.runs())
+        min64(self.report_budget(with_data), runs)
     }
 
     /// RFC 2018 sections 4 and 8 (`TcpSpec.reportBlocks`): the triggering
@@ -333,7 +336,11 @@ impl<
         if self.window.held() == 0 {
             return (out, 0);
         }
-        let count = self.report_budget(with_data) as usize;
+        // Every block is a held run and the list holds each once, so the
+        // list is full at the budget or at the number of runs, whichever
+        // is less: the walk stops there instead of scanning the rest of
+        // the window for runs that are not there.
+        let count = self.report_count(with_data) as usize;
         let floor = self.window.next();
         let limit = self.held_limit();
         if let Some(position) = self.tcb.sack_trigger {
@@ -1037,7 +1044,10 @@ impl<
         let next = self.tcb.snd_next;
         let advanced = (una < ack) & (ack <= next);
         let (blocks, count, fresh) = self.sack_blocks(p, una, next);
-        let using = (self.peer.count() > 0) | (count > 0);
+        // RFC 5681 section 3.2 step 1: a sender using SACK (our SYN offers
+        // it whenever SACK is enabled) sends new data on a duplicate ACK only
+        // with new SACK information.
+        let allow_limited = !self.tcb.sack_enabled | fresh;
         let duplicate = self.is_duplicate_ack(p, ack);
         let c = if advanced {
             new_ack(
@@ -1051,7 +1061,7 @@ impl<
                 self.tcb.congestion,
                 &self.choice,
                 sub0(next, una),
-                !using | fresh,
+                allow_limited,
             )
         } else {
             self.tcb.congestion
@@ -1790,7 +1800,8 @@ impl<
             t.set_deadline(PROBE, Some(later(now, interval)));
             t.probe_interval = interval;
             let probe = message(
-                wire(t.snd_next - 1),
+                // SEG.SEQ = SND.NXT - 1 modulo 2^32 (RFC 9293 3.8.4, 3.8.6.1).
+                wire(t.snd_next.wrapping_sub(1)),
                 Some(wire(t.rcv_next)),
                 0,
                 None,
@@ -1850,7 +1861,7 @@ impl<
         let at = later(t.now, t.keep_interval);
         t.set_deadline(KEEP, Some(at));
         let probe = message(
-            wire(t.snd_next - 1),
+            wire(t.snd_next.wrapping_sub(1)),
             Some(wire(t.rcv_next)),
             0,
             None,
@@ -2449,13 +2460,15 @@ impl<
 
     fn urgent_status(&mut self) -> bool {
         let t = &self.tcb;
-        let fin = if t.peer_fin { 1 } else { 0 };
-        let up = match t.rcv_up {
-            Some(up) => up,
-            None => t.rcv_next,
+        // RFC 9293 section 3.8.5: with no urgent pointer there is no urgent
+        // data; RCV.NXT counts the FIN, so it is not a pointer.
+        let left = match t.rcv_up {
+            Some(up) => {
+                let fin = if t.peer_fin { 1 } else { 0 };
+                sub0(up, t.rcv_next - fin - self.window.ready())
+            }
+            None => 0,
         };
-        let consumed = t.rcv_next - fin - self.window.ready();
-        let left = sub0(up, consumed);
         self.tell(Notice::Urgent(left));
         false
     }

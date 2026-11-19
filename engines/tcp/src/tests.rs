@@ -504,6 +504,35 @@ fn close_from_both_sides_ends_in_closed() {
     }
 }
 
+/// RFC 9293 section 3.8.5 (MUST-33): with no urgent pointer received there
+/// is no urgent data, also after the peer's FIN (which RCV.NXT counts).
+#[test]
+fn urgent_status_after_an_ordinary_fin_reports_none() {
+    let config = plain();
+    let mut run = Run::<160>::new(config, config, CLEAN, 11);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(9);
+    run.a.to_write = data(&mut rng, 300);
+    let now = run.now;
+    run.a.write_some(now, 300);
+    let now = run.now;
+    run.a.command(now, Command::Close);
+    assert!(run.until(100, 10, |r| r.b.eof));
+    assert_eq!(run.b.read, run.a.written);
+    let first = run.b.notices.len();
+    let now = run.now;
+    run.b.command(now, Command::UrgentStatus);
+    let told: Vec<Option<u64>> = run.b.notices[first..]
+        .iter()
+        .map(|n| match n {
+            Notice::Urgent(left) => Some(*left),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(told, [Some(0)], "no urgent data");
+}
+
 #[test]
 fn abort_resets_the_peer() {
     let config = plain();
@@ -590,28 +619,58 @@ fn writes_beyond_the_send_buffer_are_refused() {
     assert_eq!(run.a.tcp.unsent() + run.a.tcp.in_flight(), before);
 }
 
-/// With the receiver's window held at zero, the sender keeps probing and
-/// the connection stays up; once the window opens, the text arrives.
+/// RFC 9293 section 3.8.6.1: count actual post-write probes and their ACKs
+/// past R2, then reopen the window. One-octet probes are this engine's
+/// choice; the RFC also permits larger probes.
 #[test]
 fn zero_window_probes_keep_the_connection_and_text_flows_after() {
     let config = plain();
-    let mut run = Run::<160>::new(config, config, CLEAN, 8);
+    let mut run = Run::<160>::new(
+        config,
+        Config {
+            hold_window: true,
+            ..config
+        },
+        CLEAN,
+        8,
+    );
     run.open();
     assert!(run.until(10, 10, established));
-    let now = run.now;
-    run.b.command(now, Command::HoldWindow(true));
-    run.round(10);
+    let syn_ack = run
+        .b
+        .sent
+        .iter()
+        .find(|p| p.flags & (flags::SYN | flags::ACK) == (flags::SYN | flags::ACK))
+        .unwrap();
+    assert_eq!(syn_ack.window, 0);
+    let seq = syn_ack.ack;
+    assert_eq!(run.a.tcp.snd_wnd(), 0);
+    let (a0, b0) = (run.a.sent.len(), run.b.sent.len());
     let mut rng = Rng(77);
     run.a.to_write = data(&mut rng, 3000);
     let now = run.now;
     run.a.write_some(now, 3000);
-    let mut probes = 0;
-    for _ in 0..40 {
+    for _ in 0..600 {
         run.round(1000);
-        probes += run.a.sent.len();
-        run.a.sent.clear();
     }
-    assert!(probes > 0, "the sender probes the closed window");
+    let probes = run.a.sent[a0..]
+        .iter()
+        .filter(|p| {
+            p.seq == seq
+                && p.payload.len() == 1
+                && p.payload.first.bytes().first() == run.a.written.first()
+        })
+        .count();
+    assert!(
+        probes >= 2,
+        "the first unsent octet is probed and retransmitted"
+    );
+    let answers = run.b.sent[b0..]
+        .iter()
+        .filter(|p| p.flags & flags::ACK != 0 && p.ack == seq && p.window == 0)
+        .count();
+    assert!(answers >= 2, "the closed receiver answers the probes");
+    assert!(run.b.read.is_empty());
     assert_eq!(run.a.tcp.state(), State::Established);
     assert_eq!(run.b.tcp.state(), State::Established);
     let now = run.now;
@@ -846,6 +905,54 @@ fn held_text_is_reported_in_sack_blocks() {
     assert!(run.b.tcp.window.runs() > 0);
     deliver_to(&mut run.a, run.now, acks);
     assert!(run.until(200, 200, |r| r.b.read.len() == 4 * 1460));
+    assert_eq!(run.b.read, run.a.written);
+}
+
+/// RFC 2018 section 4 with fewer held runs than the option space: each ACK
+/// reports every run once, the run of the latest arrival first, then the
+/// run reported before it.
+#[test]
+fn every_held_run_is_reported_once_triggering_run_first() {
+    let config = Config {
+        timestamps_enabled: false,
+        local_mss: 1000,
+        ..Config::default()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 4);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(11);
+    run.a.to_write = data(&mut rng, 4000);
+    let now = run.now;
+    run.a.write_some(now, 4000);
+    let segments = run.a.outputs();
+    assert_eq!(segments.len(), 4);
+    let span = |i: usize| {
+        let s = &segments[i];
+        (s.seq, s.seq.wrapping_add(s.payload.len() as u32))
+    };
+    let blocks = |acks: &[Segment<Buf>]| -> Vec<(u32, u32)> {
+        let ack = acks.last().expect("an ACK of held text");
+        assert_eq!(
+            ack.ack, segments[0].seq,
+            "the cumulative ACK stays at the hole"
+        );
+        (0..ack.options.sack_len as usize)
+            .map(|i| (ack.options.sack[i].left, ack.options.sack[i].right))
+            .collect()
+    };
+    deliver_to(&mut run.b, run.now, vec![segments[3].clone()]);
+    assert_eq!(blocks(&run.b.outputs()), vec![span(3)]);
+    deliver_to(&mut run.b, run.now, vec![segments[1].clone()]);
+    assert_eq!(blocks(&run.b.outputs()), vec![span(1), span(3)]);
+    assert_eq!(run.b.tcp.window.runs(), 2);
+    check_window(&run.b.tcp.window);
+    deliver_to(
+        &mut run.b,
+        run.now,
+        vec![segments[0].clone(), segments[2].clone()],
+    );
+    assert!(run.until(200, 200, |r| r.b.read.len() == 4000));
     assert_eq!(run.b.read, run.a.written);
 }
 

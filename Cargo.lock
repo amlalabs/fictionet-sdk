@@ -864,13 +864,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-checksum-bench"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-codec",
+ "internet-checksum",
+]
+
+[[package]]
 name = "fictionet-codec"
 version = "0.1.0"
 dependencies = [
  "divan",
  "fictionet-bench-support",
  "fictionet-core",
- "internet-checksum",
 ]
 
 [[package]]
@@ -1012,8 +1022,11 @@ version = "0.1.0"
 dependencies = [
  "divan",
  "fictionet-bench-support",
+ "fictionet-codec",
  "fictionet-core",
+ "fictionet-proto-ip",
  "fictionet-proto-tcp",
+ "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]

@@ -5,9 +5,6 @@ import TcpEngineRefines.Lift
 
 The reads `update_recent` makes, for its step theorem against the spec's
 `updateRecent` (`update_recent_mid`, `Events/RecentMid.lean`):
-
-- `seq_eq_iff`: two wire numbers are equal exactly when their spec
-  values are (the `==` of TS.Recent against SEG.TSval).
 - `rcv_lift_rpos_spec`: `rcv_lift` is the spec's `liftSeq` around RCV.NXT, as
   a receive position (the test of SEG.SEQ against Last.ACK.sent). The
   premise `rcvBound` places RCV.NXT where `lift_seq` lifts a wire number
@@ -21,16 +18,6 @@ open fictionet_engine_tcp fictionet_core
 namespace TcpEngineRefines
 
 variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
-
-theorem seq_eq_iff (a b : U32) : seq a = seq b ↔ a = b := by
-  constructor
-  · intro h
-    have ha : a.val < 2 ^ 32 := by scalar_tac
-    have hb : b.val < 2 ^ 32 := by scalar_tac
-    have := congrArg UInt32.toNat h
-    simp only [seq, UInt32.toNat_ofNat', Nat.mod_eq_of_lt ha, Nat.mod_eq_of_lt hb] at this
-    exact UScalar.eq_of_val_eq this
-  · intro h; rw [h]
 
 /-- `rcv_lift` is the spec's `liftSeq` around RCV.NXT, as a receive position. -/
 theorem rcv_lift_rpos_spec (W : World B S)
@@ -50,7 +37,6 @@ theorem rcv_lift_rpos_spec (W : World B S)
   exact h
 
 
-#print axioms seq_eq_iff
 #print axioms rcv_lift_rpos_spec
 
 end TcpEngineRefines
