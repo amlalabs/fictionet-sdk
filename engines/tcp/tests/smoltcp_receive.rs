@@ -257,27 +257,37 @@ fn buffer_wraparound_rx() {
 
 /// smoltcp `test_established_sack_no_overflow_on_near_max_seqnumber`:
 /// negotiated SACK handles a hole across sequence wrap (RFC 2018
-/// sections 3 and 4; RFC 9293 section 3.4). SACK generation and block
-/// count are optional; any generated block must describe the retained
-/// run, with the first covering the triggering segment.
+/// sections 3 and 4; RFC 9293 section 3.4). With SACK negotiated and room
+/// for the option, this engine reports the one out-of-order run in the
+/// ACK the segment draws: one block, the run's edges. Run twice: both
+/// edges past the wrap, then a block that straddles zero (left > right on
+/// the wire).
 #[test]
 fn established_sack_no_overflow_on_near_max_seqnumber() {
+    sack_across_wrap(u32::MAX - 4);
+    sack_across_wrap(u32::MAX - 15);
+}
+
+fn sack_across_wrap(peer_iss: u32) {
     let mut config = plain();
     config.sack_enabled = true;
     let mut options = Options::absent();
     options.sack_permitted = true;
-    let mut c = active(config, 1000, u32::MAX - 4, options);
+    let mut c = active(config, 1000, peer_iss, options);
     receive(&mut c, 10, 0, b"AAAAAAAAAA");
     assert!(c.host.read().is_empty());
     let packets = c.host.sent();
     acked(&packets, c.iss + 1, c.peer_next);
-    for p in &packets {
-        assert!(usize::from(p.options.sack_len) <= p.options.sack.len());
-        for block in p.options.sack.iter().take(p.options.sack_len as usize) {
-            assert_eq!(block.left, c.peer_next.wrapping_add(10));
-            assert_eq!(block.right, c.peer_next.wrapping_add(20));
-        }
-    }
+    let reply = packets
+        .iter()
+        .find(|p| has(p, flags::ACK) && p.options.sack_len > 0)
+        .expect("the out-of-order range must be reported");
+    assert_eq!(reply.options.sack_len, 1);
+    let block = reply.options.sack[0];
+    assert_eq!(
+        (block.left, block.right),
+        (c.peer_next.wrapping_add(10), c.peer_next.wrapping_add(20))
+    );
     receive(&mut c, 0, 0, b"0123456789");
     assert_eq!(c.host.read(), b"0123456789AAAAAAAAAA");
     acknowledged(&mut c, 20, 1);
