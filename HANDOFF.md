@@ -1,5 +1,41 @@
 # TCP engine lane: handoff (2026-11-18, round 20)
 
+## Split status (supervisor, iteration 1, 2026-11-18 19:30)
+
+The lane is split into four forks (A trunk, B receive, C send, D control
+and timers), each in `.fictionet-comp-work/engine-tcp-{a,b,c,d}` on
+`rebuild/engine-tcp-fork-{a,b,c,d}`. The board is
+`.fictionet-comp-work/tcp-split/board.md`; the section "Supervisor,
+iteration 1" has the decisions, the review and each fork's next steps.
+
+Merged tip: 3d20b09310 (all four forks). `lake build --wfail` of the whole
+package passes (5268 jobs); cargo fmt, test (24), clippy `--no-deps` and
+`cargo xtask aeneas --check engine-tcp` pass.
+
+Coverage: 33 spec events. Cores proved two-sided in the Mid -> Mid shape:
+`.finishBatch`, `.passiveOpen`, `.write`. No public step theorem yet
+(`finalize_spec` and the wrappers are not written). `refines_of_events`
+(Refine.lean) gives all nine parts of `Machines.Refines` from `Events W`;
+`Events W` is not proved. The whole-engine refinement is not proved.
+
+Open must-fix (owner in brackets; details on the board):
+- S1 [A] `Events W` cannot be proved as stated: unformed inputs, long
+  arrivals, `FinReadyRead`'s missing bound, the quiet-time guard.
+- S2 [B] `segment_length`, `acceptable`, `text_bounds` overflow u64 on a
+  long arrival; the theorems carry `small` until the Rust is fixed.
+- S3 [B] `text_bounds_spec` is against `segStart`/`textHigh`; connect them
+  to `TcpSpec.receiveText`.
+- Astra 18:34 must-fix 1 [A, D] FIN and `WindowView.next`, and `flush`;
+  2 [A] buffer write-back law; 3 [A, C] send cursor; 4 [A] guarded core;
+  5 [A] `Formed` at the port boundary; 6 [D] stamp copied on a split
+  retransmission.
+- Position bounds as one `Body` field [A] (HANDOFF item 118).
+- smoltcp scenarios [D support, then B, C, D] and the perf table [C].
+
+Mac gate: started for 3d20b09310 at 19:27, queued on slot 1. Log:
+`.fictionet-comp-work/force-all/mac-gate-logs/3d20b09310c364267ef4d6f26f399b60a24a8678.log`.
+Read it at the start of the next iteration.
+
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
 Lean builds (round 6 on): engine-tcp-target/lakep.sh [module] (lake build
