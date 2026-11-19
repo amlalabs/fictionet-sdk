@@ -9,6 +9,8 @@ HTTP/1.1 machine over its own items, and starts in it, given the contracts of
 are counted when every one is discharged.
 
 `settle_of`: `Contract.Settle` from `Contract.Advance` and `Contract.Ends`.
+`advance_of`: `Contract.Advance` from the contracts of its four branches and
+`Contract.Room`.
 -/
 
 namespace Http1Machine
@@ -142,6 +144,160 @@ theorem settle_of (adv : Contract.Advance W X PENDING USER WIRE) (ends : Contrac
     exact Or.inr ⟨rfl, rests, rfl⟩
 
 end Settle
+
+/-! ## One piece of work -/
+
+section Advance
+
+variable (W : World B H K C) (X : Codec K C ε HEAD LINES)
+
+/-- On a connection that is no longer HTTP, only giving the segment back is
+left. -/
+theorem enabled_dead {P : Setup ε} {a : Conn ε} (dead : a.core.live = false)
+    (h : Enabled P a) : a.core.handoff = none ∧ Releasable a := by
+  obtain ⟨w, guard⟩ := h
+  cases w with
+  | release => exact guard.2
+  | failed => exact absurd guard.1 (by rw [dead]; decide)
+  | tick => exact absurd guard.1.1 (by rw [dead]; decide)
+  | drive => exact absurd guard.1.1 (by rw [dead]; decide)
+  | read => exact absurd guard.1 (by rw [dead]; decide)
+
+/-- On a live connection whose stream failed, only the rule for the failure
+is left. -/
+theorem enabled_failed {P : Setup ε} {a : Conn ε} (live : a.core.live = true)
+    (failed : a.reader.below = .failed) (h : Enabled P a) : Room P a 3 0 := by
+  obtain ⟨w, guard⟩ := h
+  cases w with
+  | release => exact absurd guard.1 (by rw [live]; decide)
+  | failed => exact guard.2.2
+  | tick => exact absurd failed guard.1.2.1
+  | drive => exact absurd failed guard.1.2.1
+  | read => exact absurd failed guard.2.1
+
+/-- On a live connection whose stream has not failed, the work is the
+engine's own or reading. -/
+theorem enabled_open {P : Setup ε} {a : Conn ε} (live : a.core.live = true)
+    (open_ : a.reader.below ≠ .failed) (h : Enabled P a) :
+    Guard P a .tick ∨ Guard P a .drive ∨ Readable P a := by
+  obtain ⟨w, guard⟩ := h
+  cases w with
+  | release => exact absurd guard.1 (by rw [live]; decide)
+  | failed => exact absurd guard.2.1 open_
+  | tick => exact Or.inl guard
+  | drive => exact Or.inr (Or.inl guard)
+  | read => exact Or.inr (Or.inr guard.2.2)
+
+theorem advance_open (drive : Contract.Drive W X PENDING USER WIRE)
+    (receive : Contract.Receive W X PENDING USER WIRE)
+    {s : Engine B H K C HEAD LINES PENDING USER WIRE} {a : Conn ε} (rel : Rel W X s a)
+    (fits : Fits a.setup a) (live : a.core.live = true) (open_ : a.reader.below ≠ .failed) :
+    ∃ did s', (do
+        let (b, s₁) ← rules.Http1.drive W.asRef W.asMut W.clone W.head W.knowledge W.clock s
+        if b then ok (true, s₁)
+        else rules.Http1.receive W.asRef W.asMut W.clone W.head W.knowledge W.clock s₁) =
+          ok (did, s') ∧
+      ((did = true ∧ ∃ a', Step a.setup a a' ∧ Rel W X s' a') ∨
+       (did = false ∧ ¬ Enabled a.setup a ∧ Rel W X s' a)) := by
+  obtain ⟨d, s₁, hdrive, alt⟩ := drive s a rel fits live open_
+  rcases alt with ⟨rfl, w, a', -, guard, does, fits', rel'⟩ | ⟨rfl, noTick, noDrive, rel₁⟩
+  · exact ⟨true, s₁, by simp [hdrive], Or.inl ⟨rfl, a', ⟨w, guard, does, fits'⟩, rel'⟩⟩
+  · obtain ⟨r, s₂, hreceive, alt⟩ := receive s₁ a rel₁ fits live open_
+    rcases alt with ⟨rfl, a', readable, reads, fits', rel'⟩ | ⟨rfl, unreadable, rel₂⟩
+    · exact ⟨true, s₂, by simp [hdrive, hreceive],
+        Or.inl ⟨rfl, a', ⟨.read, ⟨live, open_, readable⟩, reads, fits'⟩, rel'⟩⟩
+    · refine ⟨false, s₂, by simp [hdrive, hreceive], Or.inr ⟨rfl, fun h => ?_, rel₂⟩⟩
+      rcases enabled_open live open_ h with g | g | g
+      · exact noTick g
+      · exact noDrive g
+      · exact unreadable g
+
+/-- `rules::Http1::advance` meets its contract when its four branches meet
+theirs. -/
+theorem advance_of (room : Contract.Room W X PENDING USER WIRE)
+    (release : Contract.Release W X PENDING USER WIRE)
+    (failed : Contract.TransportFailed W X PENDING USER WIRE)
+    (drive : Contract.Drive W X PENDING USER WIRE)
+    (receive : Contract.Receive W X PENDING USER WIRE) :
+    Contract.Advance W X PENDING USER WIRE := by
+  intro s a rel fits
+  have live : a.core.live = s.connection.live := rel.core.live
+  have below : a.reader.below = belowOf s.below := rel.below
+  cases hl : s.connection.live with
+  | false =>
+    rw [hl] at live
+    cases hh : s.handed with
+    | true =>
+      refine ⟨false, s, by unfold rules.Http1.advance; simp [hl, hh], Or.inr ⟨rfl, fun h => ?_, rel⟩⟩
+      have none := (enabled_dead live h).1
+      have some := rel.core.handoff
+      rw [none, hh] at some
+      cases some
+    | false =>
+      have none : a.core.handoff = none := by
+        have some := rel.core.handoff
+        rw [hh] at some
+        cases q : a.core.handoff with
+        | none => rfl
+        | some g => rw [q] at some; cases some
+      obtain ⟨did, s', hrelease, alt⟩ := release s a rel live none
+      have eq : rules.Http1.advance W.asRef W.asMut W.clone W.head W.knowledge W.clock s =
+          ok (did, s') := by
+        unfold rules.Http1.advance
+        simp [hl, hh, hrelease]
+      rcases alt with ⟨rfl, releasable, rel'⟩ | ⟨rfl, held, rel'⟩
+      · exact ⟨true, s', eq, Or.inl ⟨rfl, released a,
+          ⟨.release, ⟨live, none, releasable⟩, rfl, Fits.congr rfl rfl rfl fits⟩, rel'⟩⟩
+      · exact ⟨false, s', eq, Or.inr ⟨rfl, fun h => held (enabled_dead live h).2, rel'⟩⟩
+  | true =>
+    rw [hl] at live
+    cases hb : s.below with
+    | Failed =>
+      have down : a.reader.below = .failed := by rw [below, hb]; rfl
+      have same : ({ s with below := fictionet_engine_http1.Below.Failed } :
+          Engine B H K C HEAD LINES PENDING USER WIRE) = s := by rw [← hb]
+      obtain ⟨r, hroom, has⟩ := room s a rules.RULE_EVENTS 0#usize rel
+      have three : rules.RULE_EVENTS.val = 3 := by unfold rules.RULE_EVENTS; rfl
+      rw [three] at has
+      cases r with
+      | true =>
+        obtain ⟨s', a', hfailed, does, fits', rel'⟩ :=
+          failed s a rel fits ⟨live, down, has.mp rfl⟩
+        refine ⟨true, s', ?_, Or.inl ⟨rfl, a', ⟨.failed, ⟨live, down, has.mp rfl⟩, does, fits'⟩,
+          rel'⟩⟩
+        unfold rules.Http1.advance
+        simp [hl, hb, same, hroom, hfailed]
+      | false =>
+        refine ⟨false, s, ?_, Or.inr ⟨rfl, fun h => ?_, rel⟩⟩
+        · unfold rules.Http1.advance
+          simp [hl, hb, same, hroom]
+        · cases has.mpr (enabled_failed live down h)
+    | Open =>
+      have open_ : a.reader.below ≠ .failed := by
+        have e : a.reader.below = .open := by rw [below, hb]; rfl
+        rw [e]
+        intro h
+        cases h
+      have same : ({ s with below := fictionet_engine_http1.Below.Open } :
+          Engine B H K C HEAD LINES PENDING USER WIRE) = s := by rw [← hb]
+      obtain ⟨did, s', eq, alt⟩ := advance_open W X drive receive rel fits live open_
+      refine ⟨did, s', ?_, alt⟩
+      unfold rules.Http1.advance
+      simpa [hl, hb, same] using eq
+    | Ended why =>
+      have open_ : a.reader.below ≠ .failed := by
+        have e : a.reader.below = .ended (endOf why) := by rw [below, hb]; rfl
+        rw [e]
+        intro h
+        cases h
+      have same : ({ s with below := fictionet_engine_http1.Below.Ended why } :
+          Engine B H K C HEAD LINES PENDING USER WIRE) = s := by rw [← hb]
+      obtain ⟨did, s', eq, alt⟩ := advance_open W X drive receive rel fits live open_
+      refine ⟨did, s', ?_, alt⟩
+      unfold rules.Http1.advance
+      simpa [hl, hb, same] using eq
+
+end Advance
 
 /-! ## A settle after an input -/
 
@@ -571,6 +727,7 @@ theorem http1_starts_of (new_ : Contract.New W X PENDING USER WIRE) :
 end Steps
 
 #print axioms settle_of
+#print axioms advance_of
 #print axioms http1_refines_of
 #print axioms http1_starts_of
 
