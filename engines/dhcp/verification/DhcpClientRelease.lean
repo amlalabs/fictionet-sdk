@@ -149,13 +149,13 @@ theorem release_inv {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
 release then the pump; busy exactly when the spec's `busy` applies;
 refused past `LIMIT` or when the spec has no operation (no lease). -/
 theorem command_release_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
-    (hOUT : OUT.val + 6 ≤ Usize.max) {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
+    {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (hset : Settled c a) :
     ∃ ans s', Client.command inst cl einst s e Command.Release = ok (ans, s') ∧
-      ((ans = .Consumed ∧ ∃ a', DhcpEngineSpec.ClientTransition c r a (.command .release)
+      ((ans = .Consumed ∧ ∃ a', ClientTransitionFirst c r a (.command .release)
           .consumed a' ∧ Related msg c s' a' ∧ Inv msg c s' a' ∧ Settled c a') ∨
         (ans = .Busy ∧ s' = s ∧
-          DhcpEngineSpec.ClientTransition c r a (.command .release) .busy a) ∨
+          ClientTransitionFirst c r a (.command .release) .busy a) ∨
         (ans = .Refused ∧ s' = s ∧
           ((limit < a.now ∨ limit < a.entropyIndex ∨ limit < a.tries) ∨
             ∀ o t, ¬ DhcpEngineSpec.ClientOperation c r a (.command .release) o t))) := by
@@ -167,7 +167,7 @@ theorem command_release_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
   by_cases hw : s.now.val ≤ limit ∧ s.entropy_index.val ≤ limit ∧ s.tries.val ≤ limit
   · obtain ⟨hn, hix, ht⟩ := hw
     simp only [hn, hix, ht, decide_true, Bool.and_self, ↓reduceIte]
-    rw [output_room_spec h hOUT]
+    rw [output_room_spec h]
     simp only [bind_ok]
     by_cases hroom : DhcpEngineSpec.ClientOutputRoom c a
     · simp only [hroom, decide_true, ↓reduceIte]
@@ -189,14 +189,14 @@ theorem command_release_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
             hv.1] using hn) (by simpa [DhcpEngineSpec.releaseClient, DhcpEngineSpec.emitClient,
             hv.2.1] using hix) (by simpa [DhcpEngineSpec.releaseClient, DhcpEngineSpec.emitClient,
             hv.2.2] using ht)
-        obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf hOUT h1 hi1 hb
-        refine ⟨_, _, by simp [hs1, hs2], Or.inl ⟨rfl, a2, ?_, h2, hi2, settled_of_pump hp⟩⟩
+        obtain ⟨s2, hs2, a2, hp, h2, hi2⟩ := pump_spec (inst := inst) he hf h1 hi1 hb
+        refine ⟨_, _, by simp [hs1, hs2], Or.inl ⟨rfl, a2, ?_, h2, hi2, settled_of_pumpFirst hp⟩⟩
         have hal : a.lease = some (lease msg (s.fallback.val.map parameter) L) := by
           obtain ⟨xs, -, rfl⟩ := h.queue; simp [view, hL]
-        exact .step (.release (hset.pump r) hal hroom) hp
+        exact .step (.release (hset.pumpFirst r) hal hroom) hp
     · simp only [hroom, decide_false, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨.Busy, s, rfl, Or.inr (Or.inl ⟨rfl, rfl, .step (.busy (hset.pump r) hroom)
-        (hset.pump r)⟩)⟩
+      exact ⟨.Busy, s, rfl, Or.inr (Or.inl ⟨rfl, rfl, .step (.busy (hset.pumpFirst r) hroom)
+        (hset.pumpFirst r)⟩)⟩
   · have hf' : (decide (s.now.val ≤ limit) && decide (s.entropy_index.val ≤ limit) &&
         decide (s.tries.val ≤ limit)) = false := by
       simp only [Bool.and_eq_false_iff, decide_eq_false_iff_not]

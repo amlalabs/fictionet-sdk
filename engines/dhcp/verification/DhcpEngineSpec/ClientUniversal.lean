@@ -46,7 +46,7 @@ theorem generated_reachable {c : ClientConfig} {r : Entropy}
     (Satisfiable.client c).Reachable c r s := by
   induction run with
   | nil => exact .start
-  | next _ _ enabled ih => exact .step ih enabled
+  | next _ _ enabled ih => exact .step ih trivial enabled
 
 /-- Every enabled actual invocation extends every generated prefix.
 Admission therefore cannot be replaced by a chosen all-false predicate. -/
@@ -119,12 +119,16 @@ no free acceptance function is supplied by the adapter. -/
 theorem model_receive_admission {c : ClientConfig} {r : Entropy} {s : ClientState}
     {m : Message} (quiet : timerKind c s = none)
     (enabled : ∃ observation next, ClientTransition c r s (.receive m) observation next) :
-    ((Satisfiable.client c).step r s (.receive m)).1 = .consumed ↔ ClientRoom c s := by
+    ((Satisfiable.client c).step r s (.receive m)).1 = some .consumed ↔ ClientRoom c s := by
   classical
   have actual := Satisfiable.clientStep_spec enabled
+  have reported : ((Satisfiable.client c).step r s (.receive m)).1 =
+      some (Satisfiable.clientStep c r s (.receive m)).1 := by
+    show (Satisfiable.clientReport c r s (.receive m)).1 = _
+    rw [Satisfiable.clientReport_enabled enabled]
+  rw [reported, Option.some.injEq]
   constructor
   · intro consumed
-    change (Satisfiable.clientStep c r s (.receive m)).1 = .consumed at consumed
     by_contra full
     have blocked := (full_receive_blocked quiet full actual).1
     rw [consumed] at blocked

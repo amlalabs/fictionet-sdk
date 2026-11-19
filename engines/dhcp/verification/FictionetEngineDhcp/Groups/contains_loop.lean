@@ -22,22 +22,22 @@ namespace fictionet_engine_dhcp
     Source: 'engines/dhcp/src/lib.rs' -/
 @[rust_loop]
 def contains_loop
-  (list : Slice Std.U32) (x : Std.U32) (found : Bool) (i : Std.Usize) :
-  Result Bool
-  := do
+  (list : Slice Std.U32) (x : Std.U32) (i : Std.Usize) : Result Bool := do
   let i1 := Slice.len list
   if i < i1
   then
     let i2 ← Slice.index_usize list i
-    let i3 ← i + 1#usize
-    contains_loop list x (found || (i2 = x)) i3
-  else ok found
+    if i2 = x
+    then ok true
+    else let i3 ← i + 1#usize
+         contains_loop list x i3
+  else ok false
 partial_fixpoint
 
 /-- [fictionet_engine_dhcp::contains]:
     Source: 'engines/dhcp/src/lib.rs' -/
 @[reducible]
 def contains (list : Slice Std.U32) (x : Std.U32) : Result Bool := do
-  contains_loop list x false 0#usize
+  contains_loop list x 0#usize
 
 end fictionet_engine_dhcp

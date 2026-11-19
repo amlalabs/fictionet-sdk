@@ -3,7 +3,8 @@
 // explicit `match` per `Option` instead of `?`, `map` or `unwrap_or`; a
 // `match` instead of `==` on enums; plain arithmetic with an explicit
 // bound check instead of `saturating_sub`, `abs_diff` or `is_multiple_of`;
-// and one early-return check per condition.
+// one early-return check per condition; and `mem::replace` with an empty
+// value instead of `mem::take`, which Aeneas leaves opaque.
 #![allow(
     clippy::question_mark,
     clippy::collapsible_if,
@@ -18,7 +19,8 @@
     clippy::manual_abs_diff,
     clippy::manual_div_ceil,
     clippy::manual_unwrap_or,
-    clippy::redundant_pattern_matching
+    clippy::redundant_pattern_matching,
+    clippy::mem_replace_with_default
 )]
 //! The DHCP client of one interface (RFC 2131 sections 3 and 4, RFC 2132,
 //! RFC 6842 section 3), written from `ClientOperation`, `ClientPump` and
@@ -38,6 +40,8 @@
 //! `ClientTransition` does. Ordinary work stops when the output queue has
 //! no room for one more action and its three reserved deadline outputs;
 //! lease expiry, T1 and T2 never wait for room.
+//!
+//! The DHCP server is in [`server`].
 
 #[cfg(test)]
 extern crate std;
@@ -45,6 +49,8 @@ extern crate std;
 extern crate alloc;
 
 mod values;
+
+pub mod server;
 
 #[cfg(test)]
 mod tests;
@@ -214,7 +220,7 @@ impl<B> Received<B> {
 }
 
 /// RFC 2132 sections 3 to 9: a configured parameter value.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Value {
     Addr(u32),
     Addrs(Vec<u32>),
@@ -232,7 +238,7 @@ pub enum Value {
 }
 
 /// A configured parameter: an option code and its value.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Parameter {
     pub code: u8,
     pub value: Value,
@@ -655,15 +661,16 @@ fn same(a: &[u8], b: &[u8]) -> bool {
     equal
 }
 
-/// `list.contains(x)` for addresses.
+/// `list.contains(x)` for addresses, stopping at the first match.
 fn contains(list: &[u32], x: u32) -> bool {
-    let mut found = false;
     let mut i = 0;
     while i < list.len() {
-        found |= list[i] == x;
+        if list[i] == x {
+            return true;
+        }
         i += 1;
     }
-    found
+    false
 }
 
 /// Whether one of `list` holds the same octets as `x`.
@@ -1060,9 +1067,10 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         (self.now <= LIMIT) & (self.entropy_index <= LIMIT) & (self.tries <= LIMIT)
     }
 
-    /// `ClientOutputRoom`: room for one action and the reserved slots.
+    /// `ClientOutputRoom`: room for one action and the reserved slots
+    /// (`len + 6 <= OUT`, tested without an addition that could overflow).
     fn output_room(&self) -> bool {
-        self.outputs.len() + 6 <= OUT
+        OUT >= 6 && self.outputs.len() <= OUT - 6
     }
 
     /// `ClientRoom`: output room, and room for an offer while selecting.
@@ -2054,19 +2062,29 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         };
         self.entropy_index += 1;
         self.vendor_notices(&message);
-        match self.phase {
-            Phase::Requesting => self.hold_candidate(lease),
-            Phase::Rebooting => self.hold_candidate(lease),
-            _ => {
-                let configuration = lease.configuration.clone();
-                self.phase = Phase::Bound;
-                self.lease = Some(lease);
-                self.candidate = None;
-                self.next_at = None;
-                self.reboot_rejected = false;
-                self.notice(Notice::Initialized(configuration));
-            }
+        if self.awaits_check() {
+            self.hold_candidate(lease);
+        } else {
+            self.bind_ack(lease);
         }
+    }
+
+    /// Whether an accepted lease waits for its address check: the initial
+    /// ACK in REQUESTING or REBOOTING (RFC 2131 sections 3.1 and 4.4.1).
+    fn awaits_check(&self) -> bool {
+        matches!(self.phase, Phase::Requesting | Phase::Rebooting)
+    }
+
+    /// A renewing or rebinding ACK applies the lease at once (RFC 2131
+    /// section 4.4.5).
+    fn bind_ack(&mut self, lease: Lease<B>) {
+        let configuration = lease.configuration.clone();
+        self.phase = Phase::Bound;
+        self.lease = Some(lease);
+        self.candidate = None;
+        self.next_at = None;
+        self.reboot_rejected = false;
+        self.notice(Notice::Initialized(configuration));
     }
 
     /// The candidate lease waits for its address check.
@@ -2090,12 +2108,14 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         self.notice(Notice::Initialized(configuration));
     }
 
+    /// Whether the client is verifying a remembered lease (REBOOTING).
+    fn rebooting(&self) -> bool {
+        matches!(self.phase, Phase::Rebooting)
+    }
+
     /// `nakClient`.
     fn nak<E: Entropy>(&mut self, entropy: &E) {
-        match self.phase {
-            Phase::Rebooting => self.reboot_rejected = true,
-            _ => {}
-        }
+        self.reboot_rejected |= self.rebooting();
         let address = match &self.lease {
             Some(l) => Some(l.configuration.address),
             None => None,
@@ -2287,10 +2307,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
                     Observation::Refused
                 }
             }
-            Action::Receive(message) => match self.receive(entropy, message) {
-                None => Observation::Consumed,
-                Some(back) => Observation::Blocked(Some(back)),
-            },
+            Action::Receive(message) => self.receive_step(entropy, message),
             Action::Probe(address, result) => match self.probe(entropy, address, result) {
                 Answer::Consumed => Observation::Consumed,
                 Answer::Busy => Observation::Blocked(None),
@@ -2313,6 +2330,19 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
             return Observation::Refused;
         }
         Observation::Output(self.drain(entropy))
+    }
+
+    /// [`Action::Receive`]: past [`LIMIT`] the receive is `Refused` (the
+    /// message is dropped), not `Blocked`, so a blocked observation means
+    /// no room for the message.
+    fn receive_step<E: Entropy>(&mut self, entropy: &E, message: Received<B>) -> Observation<B> {
+        if !self.within() {
+            return Observation::Refused;
+        }
+        match self.receive(entropy, message) {
+            None => Observation::Consumed,
+            Some(back) => Observation::Blocked(Some(back)),
+        }
     }
 
     // Every call ends by running the timers that are due until none is or

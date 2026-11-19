@@ -920,6 +920,7 @@ dependencies = [
 name = "fictionet-engine-dhcp"
 version = "0.1.0"
 dependencies = [
+ "dhcproto",
  "divan",
  "fictionet-bench-support",
  "fictionet-core",

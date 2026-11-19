@@ -15,9 +15,14 @@ fictionet-core = { path = "../../core" }
 fictionet-proto-dhcp = { path = "../../protocols/dhcp" }
 
 [dev-dependencies]
+dhcproto = "0.15"
 divan = "0.1"
 fictionet-bench-support = { path = "../../bench-support" }
 
 [[bench]]
 name = "client"
+harness = false
+
+[[bench]]
+name = "differential"
 harness = false
