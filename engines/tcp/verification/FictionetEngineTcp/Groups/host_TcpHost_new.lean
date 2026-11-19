@@ -113,6 +113,7 @@ def host.TcpHost.new
             report := none,
             report_turn := false,
             pending := none,
+            held := none,
             located := none,
             sending := q,
             earliest := none,

@@ -48,7 +48,7 @@ def host.TcpHost.path
                  else ok 20#u64
   let i ← lift (UScalar.cast .U64 receive)
   let i1 ← lift (UScalar.cast .U64 send)
-  let i2 ← i1 + header
+  let i2 ← lift (core.num.U64.saturating_add i1 header)
   ok { ipv6 := (¬ b), mms_r := i, path_mtu := i2 }
 
 end fictionet_engine_tcp

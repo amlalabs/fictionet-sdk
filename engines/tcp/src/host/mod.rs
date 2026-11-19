@@ -260,8 +260,6 @@ pub enum ConnectError {
 pub enum CallError {
     /// No connection has the pair.
     Nonexistent,
-    /// The connection has no room for a call now; it stays with the caller.
-    Busy,
 }
 
 /// The answer to a command (UDP's `Answer`).
@@ -446,6 +444,8 @@ pub struct TcpHost<
     report_turn: bool,
     /// An application's advice waiting for IP (UDP's pending request).
     pending: Option<Advice>,
+    /// A call its connection had no room for, with its pair.
+    held: Option<(SocketPair, Call<B>)>,
     /// The pair and row last located, checked against the table's key
     /// before use, so a repeated lookup skips the hash.
     located: Option<(SocketPair, usize)>,
@@ -560,6 +560,7 @@ impl<
             report: None,
             report_turn: false,
             pending: None,
+            held: None,
             located: None,
             sending: Queue::new(),
             earliest: None,
@@ -690,7 +691,7 @@ impl<
         Path {
             ipv6,
             mms_r: receive as u64,
-            path_mtu: send as u64 + header,
+            path_mtu: (send as u64).saturating_add(header),
         }
     }
 
@@ -834,19 +835,18 @@ impl<
         taken
     }
 
-    /// Steps the connection in row `at` from above with `call`; answers
-    /// whether the call was taken.
-    fn above(&mut self, at: usize, now: Time, call: Call<B>) -> bool {
+    /// Steps the connection in row `at` from above with `call`; gives the
+    /// call back when the connection did not take it.
+    fn above(&mut self, at: usize, now: Time, call: Call<B>) -> Option<Call<B>> {
         let mut one = One(Some(Down(call)));
-        let taken = match self.connections.get_mut(at) {
-            Some(row) => {
-                let _ = SM::<Down<Call<B>>>::step(&mut row.engine, now, &mut one);
-                one.0.is_none()
-            }
-            None => false,
-        };
+        if let Some(row) = self.connections.get_mut(at) {
+            let _ = SM::<Down<Call<B>>>::step(&mut row.engine, now, &mut one);
+        }
         self.after(at);
-        taken
+        match one.0 {
+            Some(Down(back)) => Some(back),
+            None => None,
+        }
     }
 
     /// RFC 9293 section 3.10.8: every connection whose wake has come
@@ -1055,6 +1055,7 @@ impl<
         while self.sending.pop().is_some() {}
         self.report = None;
         self.pending = None;
+        self.held = None;
         self.located = None;
         self.earliest = None;
         self.quiet_until = Some(now.0.saturating_add(QUIET));
@@ -1103,6 +1104,24 @@ impl<
     fn unbind(&mut self, b: &Binding) {
         if let Some(at) = self.listeners.find(b) {
             let _ = self.listeners.remove(at);
+            self.detach(b);
+        }
+    }
+
+    /// The connections a listener on `b` made stop counting against it.
+    fn detach(&mut self, b: &Binding) {
+        let mut at = 0;
+        while at < M {
+            if let Some(row) = self.connections.get_mut(at) {
+                let made = match &row.origin {
+                    Some(origin) => origin.same(b),
+                    None => false,
+                };
+                if made {
+                    row.origin = None;
+                }
+            }
+            at += 1;
         }
     }
 
@@ -1198,6 +1217,7 @@ impl<
             let _ = self.connections.remove(at);
             return Err(ConnectError::Bind(BindError::NoRoom));
         }
+        // A new connection has room for its first call.
         let _ = self.above(
             at,
             now,
@@ -1208,18 +1228,39 @@ impl<
         Ok(pair)
     }
 
+    /// A call the connection takes is answered. One it has no room for
+    /// stays with the host (`held`), offered again on each later step until
+    /// the connection takes it; no other command is taken meanwhile, so
+    /// the caller's data is never dropped.
     fn call(&mut self, now: Time, pair: SocketPair, call: Call<B>) {
-        let result = match self.find(&pair) {
-            Some(at) => {
-                if self.above(at, now, call) {
-                    Ok(())
-                } else {
-                    Err(CallError::Busy)
+        match self.find(&pair) {
+            Some(at) => match self.above(at, now, call) {
+                None => {
+                    self.answer = Some(Answer::Called {
+                        pair,
+                        result: Ok(()),
+                    });
                 }
+                Some(back) => self.held = Some((pair, back)),
+            },
+            None => {
+                self.answer = Some(Answer::Called {
+                    pair,
+                    result: Err(CallError::Nonexistent),
+                });
             }
-            None => Err(CallError::Nonexistent),
-        };
-        self.answer = Some(Answer::Called { pair, result });
+        }
+    }
+
+    /// Offers the held call again; answers whether one was held.
+    fn retry(&mut self, now: Time) -> bool {
+        match self.held.take() {
+            Some((pair, call)) => {
+                self.call(now, pair, call);
+                true
+            }
+            None => false,
+        }
     }
 
     /// RFC 1122 4.1.4 for TCP: `GET_MAXSIZES` as IP gives it.
@@ -1329,6 +1370,9 @@ impl<
     fn step<I: Source<IpInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut did = self.service(now);
         let mut going = true;
+        if self.held.is_some() {
+            did |= self.retry(now);
+        }
         while going {
             match inputs.next() {
                 Some(input) => {
@@ -1363,8 +1407,8 @@ impl<
     for TcpHost<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let serviced = self.service(now);
-        if self.answer.is_some() | self.pending.is_some() {
+        let serviced = self.service(now) | self.retry(now);
+        if self.answer.is_some() | self.pending.is_some() | self.held.is_some() {
             return if serviced { Some(now) } else { self.earliest };
         }
         match inputs.next() {

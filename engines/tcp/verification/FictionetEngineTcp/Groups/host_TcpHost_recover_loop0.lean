@@ -146,6 +146,7 @@ def host.TcpHost.recover
       report := none,
       report_turn := b,
       pending := none,
+      held := none,
       located := none,
       sending := q,
       earliest := none,

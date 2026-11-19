@@ -29,7 +29,6 @@ namespace fictionet_engine_tcp
 @[discriminant isize]
 inductive host.CallError where
 | Nonexistent : host.CallError
-| Busy : host.CallError
 
 /-- [fictionet_engine_tcp::host::{impl core::clone::Clone for fictionet_engine_tcp::host::CallError}::clone]:
     Source: 'engines/tcp/src/host/mod.rs'
@@ -64,9 +63,7 @@ def host.CallError.Insts.CoreMarkerStructuralPartialEq :
     Visibility: public -/
 def host.CallError.Insts.CoreCmpPartialEqCallError.eq
   (self : host.CallError) (other : host.CallError) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  ok (self1 = other1)
+  ok true
 
 /-- Trait implementation: [fictionet_engine_tcp::host::{impl core::cmp::PartialEq<fictionet_engine_tcp::host::CallError> for fictionet_engine_tcp::host::CallError}]
     Source: 'engines/tcp/src/host/mod.rs' -/
