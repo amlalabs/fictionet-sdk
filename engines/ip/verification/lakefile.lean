@@ -181,11 +181,17 @@ package ipSpec where
 @[default_target] lean_lib IpRustSend4Whole
 @[default_target] lean_lib IpRustSendMixed
 @[default_target] lean_lib IpRustSendFragments4
+@[default_target] lean_lib IpCopiedOptions4
+@[default_target] lean_lib IpFragmentCharge4
+@[default_target] lean_lib IpFragmentPacket4
+@[default_target] lean_lib IpFragmentPlan4
+@[default_target] lean_lib IpRustTransmitFragments4
 @[default_target] lean_lib IpRustSend6
 @[default_target] lean_lib IpSendJumbo6
 @[default_target] lean_lib IpRustSendJumbo6
 @[default_target] lean_lib IpRustReassembly6
 @[default_target] lean_lib IpRustFragment4
+@[default_target] lean_lib IpRustFinish4
 @[default_target] lean_lib IpRustFrame
 @[default_target] lean_lib IpRustEngine
 @[default_target] lean_lib IpRustObligations
@@ -197,4 +203,5 @@ package ipSpec where
 @[default_target] lean_lib IpHistoryEquivalence
 @[default_target] lean_lib IpRustProbe4
 @[default_target] lean_lib IpRustWalk6
+@[default_target] lean_lib IpRustEmit4
 @[default_target] lean_lib IpRustDispatch6
