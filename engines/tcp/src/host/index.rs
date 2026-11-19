@@ -127,7 +127,7 @@ impl<const H: usize> Hashed<H> {
         Some(Self {
             k0,
             k1,
-            slots: [None; H],
+            slots: core::array::from_fn(|_| None),
         })
     }
 

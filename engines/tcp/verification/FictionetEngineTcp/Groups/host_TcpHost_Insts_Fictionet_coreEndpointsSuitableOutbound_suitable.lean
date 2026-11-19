@@ -26,6 +26,7 @@ public import FictionetEngineTcp.Groups.host_TcpHost_path
 public import FictionetEngineTcp.Groups.valid_retries
 public import FictionetEngineTcp.Groups.Tcp_room_above
 public import FictionetEngineTcp.Groups.host_TcpHost_iss_offset
+public import FictionetEngineTcp.Groups.host_TcpHost_quiet
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,9 +42,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::host::{impl fictionet_core::endpoints::Suitable<fictionet_engine_tcp::host::Outbound> for fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::suitable]:
@@ -241,61 +239,68 @@ def host.TcpHost.open_active
     (host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
     DEFER))
   := do
-  let (r, self1) ←
-    host.TcpHost.local_for fictionet_coreendpointsIpInst
+  let b ←
+    host.TcpHost.quiet fictionet_coreendpointsIpInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst WorldInst self address port remote
-  match r with
-  | core.result.Result.Ok «local» =>
-    let path ←
-      host.TcpHost.path fictionet_coreendpointsIpInst
+      corecloneCloneInst WorldInst self now
+  if b
+  then ok (core.result.Result.Err host.ConnectError.Resources, self)
+  else
+    let (r, self1) ←
+      host.TcpHost.local_for fictionet_coreendpointsIpInst
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst self1 { «local», remote }
-    let offset ←
-      host.TcpHost.iss_offset fictionet_coreendpointsIpInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst self1 { «local», remote }
-    let o ←
-      host.TcpHost.open fictionet_coreendpointsIpInst
-        coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst WorldInst self1 path offset
-    match o with
-    | none => ok (core.result.Result.Err host.ConnectError.Refused, self1)
-    | some engine =>
-      let (r1, t) ←
-        fictionet_core.table.Table.insert self1.connections
-          ({ «local», remote } : host.SocketPair)
-          ({
-             engine,
-             origin := none,
-             sending := false,
-             retired := false,
-             wake := none
-           } : host.Row (Tcp B (host.Keyed W) SLOTS SENT SACK_WORDS RECV
-          RECV_WORDS IPQ USERQ DEFER))
-      match r1 with
-      | core.result.Result.Ok «at» =>
-        let (b, h) ←
-          host.index.Hashed.insert self1.index { «local», remote } «at»
-        if b
-        then
-          let (_, self2) ←
-            host.TcpHost.above fictionet_coreendpointsIpInst
-              coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst WorldInst
-              { self1 with connections := t, index := h } «at» now
-              (types.Command.ActiveOpen false)
-          ok (core.result.Result.Ok { «local», remote }, self2)
-        else
-          let (_, t1) ← fictionet_core.table.Table.remove t «at»
+        corecloneCloneInst WorldInst self address port remote
+    match r with
+    | core.result.Result.Ok «local» =>
+      let path ←
+        host.TcpHost.path fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst self1 { «local», remote }
+      let offset ←
+        host.TcpHost.iss_offset fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst self1 { «local», remote }
+      let o ←
+        host.TcpHost.open fictionet_coreendpointsIpInst
+          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+          corecloneCloneInst WorldInst self1 path offset
+      match o with
+      | none => ok (core.result.Result.Err host.ConnectError.Refused, self1)
+      | some engine =>
+        let (r1, t) ←
+          fictionet_core.table.Table.insert self1.connections
+            ({ «local», remote } : host.SocketPair)
+            ({
+               engine,
+               origin := none,
+               sending := false,
+               retired := false,
+               wake := none
+             } : host.Row (Tcp B (host.Keyed W) SLOTS SENT SACK_WORDS RECV
+            RECV_WORDS IPQ USERQ DEFER))
+        match r1 with
+        | core.result.Result.Ok «at» =>
+          let (b1, h) ←
+            host.index.Hashed.insert self1.index { «local», remote } «at»
+          if b1
+          then
+            let (_, self2) ←
+              host.TcpHost.above fictionet_coreendpointsIpInst
+                coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+                corecloneCloneInst WorldInst
+                { self1 with connections := t, index := h } «at» now
+                (types.Command.ActiveOpen false)
+            ok (core.result.Result.Ok { «local», remote }, self2)
+          else
+            let (_, t1) ← fictionet_core.table.Table.remove t «at»
+            ok (core.result.Result.Err (host.ConnectError.Bind
+              fictionet_core.endpoints.BindError.NoRoom),
+              { self1 with connections := t1, index := h })
+        | core.result.Result.Err _ =>
           ok (core.result.Result.Err (host.ConnectError.Bind
             fictionet_core.endpoints.BindError.NoRoom),
-            { self1 with connections := t1, index := h })
-      | core.result.Result.Err _ =>
-        ok (core.result.Result.Err (host.ConnectError.Bind
-          fictionet_core.endpoints.BindError.NoRoom),
-          { self1 with connections := t })
-  | core.result.Result.Err e => ok (core.result.Result.Err e, self1)
+            { self1 with connections := t })
+    | core.result.Result.Err e => ok (core.result.Result.Err e, self1)
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::connect]:
     Source: 'engines/tcp/src/host/mod.rs' -/

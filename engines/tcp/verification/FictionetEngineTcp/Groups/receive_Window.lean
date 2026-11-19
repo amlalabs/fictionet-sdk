@@ -38,9 +38,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::receive::Window]
     Source: 'engines/tcp/src/receive.rs'
@@ -102,6 +99,7 @@ structure host.TcpHost (P : Type _) (B : Type _) (W : Type _) (N : Std.Usize)
   located : Option (host.SocketPair × Std.Usize)
   sending : fictionet_core.queue.Queue Std.Usize M
   earliest : Option fictionet_core.Time
+  quiet_until : Option Std.U64
   drops : Array Std.U64 6#usize
 
 end fictionet_engine_tcp

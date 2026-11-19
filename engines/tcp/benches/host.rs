@@ -212,6 +212,7 @@ fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host<
         ephemeral_low: 10000,
         ephemeral_high: 65535,
         reset_closed: true,
+        recovery: false,
         ttl: 64,
     };
     let mut entropy = Stream::new([seed; 32]);

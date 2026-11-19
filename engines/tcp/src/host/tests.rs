@@ -83,6 +83,7 @@ fn config() -> Config {
         ephemeral_low: 49152,
         ephemeral_high: 65535,
         reset_closed: true,
+        recovery: false,
         ttl: 64,
     }
 }
@@ -698,5 +699,84 @@ fn advice_goes_to_ip_as_udp_s_does() {
             Some(IpOutput::Advise(x)) if x == advice
         ));
         assert!(Source::<IpOutput<Buf>>::next(&mut *a).is_none());
+    });
+}
+
+fn recovering(addresses: &[Address], seed: u8) -> Box<Host> {
+    let mut entropy = Stream::new([seed; 32]);
+    let net = Net {
+        local: addresses.to_vec(),
+    };
+    let config = Config {
+        recovery: true,
+        ..config()
+    };
+    Box::new(Host::new(config, net, settings(), &mut entropy).expect("valid settings"))
+}
+
+#[test]
+fn quiet_time_holds_resets_and_opens_until_one_msl() {
+    big(|| {
+        let mut b = recovering(&[B], 13);
+        let syn = || from(A, 3000, B, 99, peer(500, None, flags::SYN, &[]));
+        deliver(&mut b, 119_999, std::vec![syn()]);
+        assert!(sent(&mut b).is_empty());
+        deliver(&mut b, 120_000, std::vec![syn()]);
+        let out = sent(&mut b);
+        assert_eq!(out.len(), 1);
+        let Request::Send(o) = &out[0].output else {
+            panic!("a reset")
+        };
+        assert!(o.segment.flags & flags::RST != 0);
+        assert_eq!(o.segment.ack, 501);
+
+        let mut a = recovering(&[A], 14);
+        let server = Socket {
+            address: B,
+            port: 80,
+        };
+        assert_eq!(
+            connect(&mut a, 119_999, 0, server),
+            Err(ConnectError::Resources)
+        );
+        assert_eq!(a.connections(), 0);
+        assert!(sent(&mut a).is_empty());
+        assert!(connect(&mut a, 120_000, 0, server).is_ok());
+        assert_eq!(a.connections(), 1);
+        assert!(!sent(&mut a).is_empty());
+    });
+}
+
+#[test]
+fn recover_forgets_everything_and_keeps_quiet() {
+    big(|| {
+        let mut a = host(&[A], 15);
+        let mut b = host(&[B], 16);
+        listen(&mut b, None, 80, 4);
+        let server = Socket {
+            address: B,
+            port: 80,
+        };
+        let pair = connect(&mut a, 0, 0, server).expect("a connection");
+        exchange(&mut a, &mut b, 0);
+        assert_eq!(b.connections(), 1);
+        let mut one = One(Some(Command::Recover));
+        let _ = SM::<Command<Buf>>::step(&mut *b, Time(10), &mut one);
+        assert_eq!(b.connections(), 0);
+        assert!(sent(&mut b).is_empty());
+        // Quiet until 10 + 120000: the old peer's segment gets nothing.
+        deliver(
+            &mut b,
+            120_009,
+            std::vec![from(A, pair.local.port, B, 80, peer(1, Some(1), 0, b"x"))],
+        );
+        assert!(sent(&mut b).is_empty());
+        // After it, the listener is gone too: the port is closed.
+        deliver(
+            &mut b,
+            120_010,
+            std::vec![from(A, pair.local.port, B, 80, peer(1, Some(1), 0, b"x"))],
+        );
+        assert_eq!(sent(&mut b).len(), 1);
     });
 }
