@@ -43,6 +43,7 @@ import TcpEngineRefines.QueueSegment
 import TcpEngineRefines.Send.Ranges
 import TcpEngineRefines.Send.Write
 import TcpEngineRefines.Send.Ring
+import TcpEngineRefines.Send.WriteCore
 import TcpEngineRefines.Report
 import TcpEngineRefines.Events.Keeps
 import TcpEngineRefines.Events.Open
