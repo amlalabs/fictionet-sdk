@@ -25,11 +25,12 @@ theorem opt?_eq (dm : Dns.Message) : dm.opt? = dm.additional.findSome? isOpt := 
   congr 1
 
 /-- The Rust result of the scan, `v`, against the spec's OPT: one is
-present exactly when the other is, and the extended RCODE is the high
-octet of the TTL the scan returns. -/
+present exactly when the other is, the extended RCODE is the high octet of
+the TTL the scan returns, and the version is the next octet. -/
 def OptTtl (v : Option U32) (o? : Option Dns.Opt) : Prop :=
   v.isSome = o?.isSome ∧
-    ∀ ttl o, v = some ttl → o? = some o → o.extendedRcode.val = ttl.val / 2 ^ 24
+    ∀ ttl o, v = some ttl → o? = some o → o.extendedRcode.val = ttl.val / 2 ^ 24 ∧
+      o.version.val = ttl.val / 2 ^ 16 % 2 ^ 8
 
 theorem decodeWith_header {opq : Bool} {msg : Dns.Bytes} {m : Dns.Message}
     (h : Dns.decodeWith opq msg = .ok m) : m.header = Dns.decodeHeader msg := by
@@ -166,7 +167,7 @@ theorem full_rcode_spec {B : Type} {R : Usize} {inst : message.Octets B}
     cases ho : dm.opt? with
     | none => simp [ho] at hs
     | some o =>
-      have hx := hext ttl o rfl ho
+      have hx := (hext ttl o rfl ho).1
       obtain ⟨s, hs', hsv, -⟩ := TableProofs.ok_of_spec
         (UScalar.ShiftRight_IScalar_spec ttl 24#i32 (by decide) (by decide))
       have hsv' : s.val = ttl.val / 2 ^ 24 := by

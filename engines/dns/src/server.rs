@@ -1,8 +1,9 @@
 //! The server side (brief step 4): what the engine does with a message
 //! that arrives for one of its listeners. So far, a message the codec
-//! could not decode (`Transition.malformed`).
+//! could not decode (`Transition.malformed`), and the size test for a
+//! decoded query (`serverSizeOk`).
 
-use crate::message::{self, Octets};
+use crate::message::{self, Message, Octets};
 use crate::table::{self, Test};
 use crate::{Connection, Dns, Endpoint, Origin, Queued, Route};
 
@@ -85,6 +86,34 @@ impl<
                         },
                         remote,
                     }),
+                }
+            }
+        }
+    }
+
+    /// `serverSizeOk`: a query of `size` octets on `route` is within what a
+    /// server takes. TCP frames up to 65,535 octets (RFC 7766 section 8);
+    /// a UDP query fits 512 octets (RFC 1035 section 4.2.1), or this
+    /// host's receive size when it carries OPT (RFC 6891 section 6.2.4).
+    // The query step (`Input::Message`, brief step 4) is its caller; until
+    // it lands only the tests call it.
+    #[allow(dead_code)]
+    pub(crate) fn server_size_ok<const R: usize>(
+        &self,
+        route: &Route,
+        msg: &Message<B, R>,
+        size: usize,
+    ) -> bool
+    where
+        B: Octets,
+    {
+        match *route {
+            Route::Tcp { .. } => size <= 65535,
+            Route::Udp { .. } => {
+                if msg.has_opt() {
+                    size <= self.config.udp_receive as usize
+                } else {
+                    size <= 512
                 }
             }
         }

@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.message_Record
 public import FictionetEngineDns.Groups.message_Message
-public import FictionetEngineDns.Groups.message_Message_rcode
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -70,24 +69,5 @@ def message.Message.has_opt
   := do
   let o ← message.Message.opt_ttl OctetsInst self
   ok (core.option.Option.is_some o)
-
-/-- [fictionet_engine_dns::message::{fictionet_engine_dns::message::Message<B, R>}::full_rcode]:
-    Source: 'engines/dns/src/message.rs'
-    Visibility: public -/
-def message.Message.full_rcode
-  {B : Type _} {R : Std.Usize} (OctetsInst : message.Octets B)
-  (self : message.Message B R) :
-  Result Std.U16
-  := do
-  let i ← message.Message.rcode OctetsInst self
-  let low ← lift (UScalar.cast .U16 i)
-  let o ← message.Message.opt_ttl OctetsInst self
-  match o with
-  | none => ok low
-  | some ttl =>
-    let i1 ← ttl >>> 24#i32
-    let i2 ← lift (UScalar.cast .U16 i1)
-    let i3 ← i2 * 16#u16
-    i3 + low
 
 end fictionet_engine_dns

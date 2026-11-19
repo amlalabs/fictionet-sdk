@@ -111,6 +111,10 @@ public import FictionetEngineDns.Groups.message_Message_question_count
 public import FictionetEngineDns.Groups.message_Message_size
 public import FictionetEngineDns.Groups.message_Message_label_is_loop
 public import FictionetEngineDns.Groups.message_Message_opt_ttl_loop
+public import FictionetEngineDns.Groups.message_Message_opts_up_to_two_loop
+public import FictionetEngineDns.Groups.message_Message_other_version
+public import FictionetEngineDns.Groups.message_Message_last_question_type
+public import FictionetEngineDns.Groups.message_Message_full_rcode
 public import FictionetEngineDns.Groups.names_Name_Insts_CoreCloneClone_clone
 public import FictionetEngineDns.Groups.names_Name_from_wire_loop
 public import FictionetEngineDns.Groups.names_Name_bytes
@@ -124,3 +128,4 @@ public import FictionetEngineDns.Groups.retry_Dns_remove_server
 public import FictionetEngineDns.Groups.rtt_tally
 public import FictionetEngineDns.Groups.slots_Slots_remove_all_loop
 public import FictionetEngineDns.Groups.slots_shift_down_loop
+public import FictionetEngineDns.Groups.server_Dns_server_size_ok

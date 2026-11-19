@@ -7,6 +7,7 @@ public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.message_Message
 public import FictionetEngineDns.Groups.message_Message_truncated
 public import FictionetEngineDns.Groups.message_Message_opt_ttl_loop
+public import FictionetEngineDns.Groups.message_Message_full_rcode
 public import FictionetEngineDns.Groups.reply_HeaderAction
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
