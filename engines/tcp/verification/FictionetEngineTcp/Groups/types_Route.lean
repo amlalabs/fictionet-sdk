@@ -338,8 +338,10 @@ def control.Tcb.spent (self : control.Tcb) : Result Bool := do
   let i1 ← control.CYCLE
   let near ← i - i1
   let i2 ← i / 2#u64
-  ok ((((((self.snd_next >= near) || (self.rcv_next >= near)) ||
+  ok (((((((((self.snd_next >= near) || (self.rcv_next >= near)) ||
     (self.delivered >= near)) || (self.congestion.cwnd >= near)) ||
-    (self.congestion.duplicate_acks >= near)) || (self.probe_interval >= i2))
+    (self.congestion.duplicate_acks >= near)) || (self.congestion.bytes_acked
+    >= near)) || (self.congestion.ssthresh >= near)) ||
+    (self.congestion.limited_sent >= near)) || (self.probe_interval >= i2))
 
 end fictionet_engine_tcp

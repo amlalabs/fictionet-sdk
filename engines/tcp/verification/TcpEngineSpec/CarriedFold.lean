@@ -23,7 +23,7 @@ example : Inner ({} : Choice) 0 probeFoldWitness ∧
       Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow, Tcb.SackSafe, Tcb.HistOk,
       Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn,
         Tcb.SendFacts, Tcb.SendOut, Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.SacksSep,
-        Tcb.AllowanceWord, Scoreboard.Sep]
+        Tcb.AllowanceWord, Tcb.SentOrder, Tcb.UpQueued, beforeEstablished, Scoreboard.Sep]
   · intro h
     have empty := h (Or.inl rfl)
     have queue : (zeroWindowProbe probeFoldWitness).1.outstanding =
@@ -44,7 +44,7 @@ example :
       Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow, Tcb.SackSafe, Tcb.HistOk,
       Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn,
         Tcb.SendFacts, Tcb.SendOut, Tcb.MssWord, Tcb.TextShort, Tcb.SendHigh, Tcb.SacksSep,
-        Tcb.AllowanceWord, Scoreboard.Sep]
+        Tcb.AllowanceWord, Tcb.SentOrder, Tcb.UpQueued, beforeEstablished, Scoreboard.Sep]
   · norm_num [Tcb.MtuWord, updatePath]
 
 def dispatchEntry (t : Tcb) (c : Choice) (count : Nat) : Sent :=

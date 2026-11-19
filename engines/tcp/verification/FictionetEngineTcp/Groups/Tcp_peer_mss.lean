@@ -7,6 +7,10 @@ public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.host_RECEIVER_DEFAULT_V4
+public import FictionetEngineTcp.Groups.host_receiver_default
+public import FictionetEngineTcp.Groups.Tcp_diffserv
+public import FictionetEngineTcp.Groups.Tcp_ipv6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,9 +43,9 @@ def Tcp.peer_mss
   := do
   ok self.tcb.peer_mss
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::offered_mss]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::leaving]:
     Source: 'engines/tcp/src/host/mod.rs' -/
-def host.TcpHost.offered_mss
+def host.TcpHost.leaving
   {P : Type _} {B : Type _} {W : Type _} {N : Std.Usize} {M : Std.Usize} {H :
   Std.Usize} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS : Std.Usize}
   {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize} {USERQ :
@@ -52,14 +56,25 @@ def host.TcpHost.offered_mss
   B) (WorldInst : host.World W B)
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) («at» : Std.Usize) :
-  Result (Option Std.U16)
+  Result (Std.U8 × Std.U32)
   := do
   let o ← fictionet_core.table.Table.get self.connections «at»
   match o with
-  | none => ok none
+  | none => ok (0#u8, host.RECEIVER_DEFAULT_V4)
   | some row =>
-    Tcp.peer_mss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
-      WorldInst) row.engine
+    let i ←
+      Tcp.diffserv coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
+        WorldInst) row.engine
+    let b ←
+      Tcp.ipv6 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
+        WorldInst) row.engine
+    let o1 ←
+      Tcp.peer_mss coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        corecloneCloneInst (host.Keyed.Insts.Fictionet_engine_tcpTypesServices
+        WorldInst) row.engine
+    let i1 ← host.receiver_limit b o1
+    ok (i, i1)
 
 end fictionet_engine_tcp

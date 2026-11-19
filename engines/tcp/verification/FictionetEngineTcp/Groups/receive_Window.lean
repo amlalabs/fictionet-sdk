@@ -89,7 +89,8 @@ structure host.TcpHost (P : Type _) (B : Type _) (W : Type _) (N : Std.Usize)
   settings : host.Settings W
   listeners : fictionet_core.endpoints.Endpoints host.Listener N
   connections : fictionet_core.table.Table host.SocketPair (host.Row (Tcp B
-    (host.Keyed W) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)) M
+    (host.Keyed W) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (types.Command B)) M
   index : host.index.Hashed H
   isn_key : Array Std.U8 32#usize
   port_key : Array Std.U8 32#usize
@@ -98,7 +99,7 @@ structure host.TcpHost (P : Type _) (B : Type _) (W : Type _) (N : Std.Usize)
   report : Option (host.IpOutput B)
   report_turn : Bool
   pending : Option fictionet_core.endpoints.Advice
-  held : Option (host.SocketPair × (types.Command B))
+  holding : Std.Usize
   unbinding : Option fictionet_core.endpoints.Binding
   located : Option (host.SocketPair × Std.Usize)
   sending : fictionet_core.queue.Queue Std.Usize M

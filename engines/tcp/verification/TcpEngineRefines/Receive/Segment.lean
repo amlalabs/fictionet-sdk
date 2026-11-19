@@ -136,7 +136,7 @@ theorem receive_segment_of (W : World B S)
     (sync : ReceiveSynchronizedContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (listenSyn : ListenSynContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     ReceiveSegmentContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t fx p ce mid ins few clip fresh room
+  intro s a n t fx p ce mid ins few near clip fresh room
   have off : a.choice.reopenTimeWait = false := by rw [← mid.frame.choice]; rfl
   have hst := mid.body.tcb.state
   -- Every state but LISTEN.
@@ -158,7 +158,7 @@ theorem receive_segment_of (W : World B S)
     exact ⟨s, by simp only [rules.Tcp.receive_segment, hs], by simpa using mid⟩
   case SynSent =>
     rw [hs] at hst
-    obtain ⟨s', h', m'⟩ := synSent s a n t fx p (drawnIss W t) ce mid ins (by omega)
+    obtain ⟨s', h', m'⟩ := synSent s a n t fx p (drawnIss W t) ce mid ins (by omega) near
       (by rw [← hst]; rfl) clip fresh room
     exact ⟨s', by simp only [rules.Tcp.receive_segment, hs]; exact h', m'⟩
   case Listen =>
@@ -233,7 +233,8 @@ theorem receive_segment_of (W : World B S)
     rw [hs] at hst
     rw [hst] at both
     rw [receiveSegment_synchronized t a.choice _ _ ce off both.1 both.2] at room ⊢
-    obtain ⟨s', h', m'⟩ := sync s a n t fx p ce mid ins (by omega) both.1 both.2 clip fresh room
+    obtain ⟨s', h', m'⟩ := sync s a n t fx p ce mid ins (by omega) near both.1 both.2 clip fresh
+      room
     exact ⟨s', by simp only [rules.Tcp.receive_segment, hs]; exact h', m'⟩
 
 /-! ## `segment` -/
@@ -395,6 +396,13 @@ def routed (t : TcpSpec.Tcb) (a : TcpSpec.Arrival) : TcpSpec.Tcb :=
   if !t.routeFromUser && (a.returnRoute.isSome || t.state == .listen) then
     { t with sourceRoute := a.returnRoute } else t
 
+/-- The return route grows no word. -/
+theorem routed_grows (t : TcpSpec.Tcb) (a : TcpSpec.Arrival) : t.Grows 0 (routed t a) := by
+  unfold routed
+  split
+  · exact TcpSpec.Tcb.Grows.of_same rfl (TcpSpec.Tcb.HeadLe.same (Or.inl rfl)) rfl
+  · exact TcpSpec.Tcb.Grows.of_same rfl (TcpSpec.Tcb.HeadLe.same (Or.inl rfl)) rfl
+
 /-- `stepCore`'s `.segment`: the window-scale log. -/
 def scaleLog (a : TcpSpec.Arrival) : List TcpSpec.Effect :=
   if a.segment.windowScale.any (fun n => 14 < n) then
@@ -498,7 +506,7 @@ theorem segment_of (W : World B S)
     (recv : ReceiveSegmentContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (hold : HoldAcksMoreContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     SegmentContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t x mid ins few clip fresh defer
+  intro s a n t x mid ins few near clip fresh defer
   have r := mid.body.tcb
   have hq := quiet_spec W s r mid.body.clock
   by_cases hb : t.quietUntil.any (fun d => decide (t.now < d)) = true
@@ -582,7 +590,9 @@ theorem segment_of (W : World B S)
           (routed t (arrival W.view x)).pathMtu)) x.ce).length
     have h1' : (scaleLog (arrival W.view x)).length ≤ 1 := by unfold scaleLog; split <;> simp
     omega
-  obtain ⟨s3, h3, m3⟩ := recv s2 a n _ _ x.segment x.ce m2 ins2 few clip
+  obtain ⟨s3, h3, m3⟩ := recv s2 a n _ _ x.segment x.ce m2 ins2 few
+    (((routed_grows t (arrival W.view x)).then
+      (TcpSpec.updatePath_grows _ (routed t (arrival W.view x)).pathMtu)).near near) clip
     (by unfold routed TcpSpec.updatePath; split <;> exact fresh) room
   rw [hiss] at h3 m3
   -- The keep-alive reset.
@@ -642,8 +652,8 @@ theorem below_core_all (W : World B S)
     (seg : SegmentContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (probe : ProbePathContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (x : types.Below B) :
-    BelowCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x := by
-  intro s a t mid quiet ready inner defer
+    BelowCoreNear W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x := by
+  intro s a t mid quiet ready inner near defer
   have ins : Inside a.choice 2 t := ⟨inner, ready.side⟩
   have rcv : t.rcvNext + 2 ^ 32 < 2 ^ 63 := by
     have w := inner.within.2
@@ -675,7 +685,7 @@ theorem below_core_all (W : World B S)
     have defer' := defer (drawnIss W t)
     rw [mid.frame.ipCapacity] at defer'
     obtain ⟨s', fx, h', e', m'⟩ := seg s a 2 t { arr with segment := { arr.segment with payload := p' } }
-      mid ins (by decide) clip' ready.stale (by
+      mid ins (by decide) near clip' ready.stale (by
         rw [harr]
         exact defer'.trans mid.frame.deferFits)
     rw [harr] at h' e' m'
@@ -691,7 +701,7 @@ theorem below_core_all (W : World B S)
     have iv : i.val = m.val := by
       simp only [i, UScalar.cast_val_eq, UScalarTy.numBits]
       exact Nat.mod_eq_of_lt (by have := m.hBounds; simp only [UScalarTy.numBits] at this; omega)
-    obtain ⟨s', h', m'⟩ := probe s a 2 t i mid ins (by decide)
+    obtain ⟨s', h', m'⟩ := probe s a 2 t i mid ins (by decide) near
       (by rw [iv]; have := m.hBounds; simpa [UScalarTy.numBits] using this)
     rw [iv] at m'
     have hf : (TcpSpec.stepCore t a.choice (.probePath m.val)).2.2 = false := by
@@ -897,7 +907,8 @@ theorem inside_synReceived {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h :
       i.carried.more.2.1, i.carried.more.2.2,
       ⟨⟨TcpSpec.SendShort.negotiate_mss t c P, i.sendFacts.1.2.1,
         fun _ => i.sendFacts.1.2.2 (Or.inl holds)⟩,
-        i.sendFacts.2.1, TcpSpec.negotiate_allowanceWord t c P i.sendFacts.2.2⟩⟩⟩, S',
+        i.sendFacts.2.1, TcpSpec.negotiate_allowanceWord t c P i.sendFacts.allowance,
+        i.sendFacts.sentOrder, fun _ x hx => i.sendFacts.upQueued (by rw [sent]; rfl) x hx⟩⟩⟩, S',
     max Y (P.data.length + TcpSpec.Scoreboard.optionCells P), D, ?_⟩
   exact TcpSpec.SendReach.samestate_side (synTaken t c P)
     { synTaken t c P with state := .synReceived, passive := false } (synTaken_side t c P sd)
@@ -926,6 +937,12 @@ theorem estab_not_syn (b : Bool) :
 theorem estab_not_pending (b : Bool) :
     ¬ (if b = true then TcpSpec.State.finWaitOne else .established) = .pending := by
   cases b <;> decide
+
+/-- An opened state is past the five before ESTABLISHED. -/
+theorem estab_past (b : Bool) :
+    TcpSpec.beforeEstablished (if b = true then TcpSpec.State.finWaitOne else .established) =
+      false := by
+  cases b <;> rfl
 
 /-- `handshakeTcb` is `Inside` at the event's own slack. -/
 theorem inside_handshake {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
@@ -972,7 +989,10 @@ theorem inside_handshake {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : I
       ⟨⟨TcpSpec.SendShort.negotiate_mss t c P,
         ⟨fun s hs => i.sendFacts.1.2.1.1 s (List.mem_of_mem_filter hs), i.sendFacts.1.2.1.2⟩,
         fun _ => i.sendFacts.1.2.2 (Or.inl holds)⟩,
-        i.sendFacts.2.1, TcpSpec.negotiate_allowanceWord t c P i.sendFacts.2.2⟩⟩⟩,
+        i.sendFacts.2.1, TcpSpec.negotiate_allowanceWord t c P i.sendFacts.allowance,
+        ⟨i.sendFacts.sentOrder.1.filter _,
+          fun s hs => i.sendFacts.sentOrder.2 s (List.mem_of_mem_filter hs)⟩,
+        TcpSpec.Tcb.UpQueued.of_past (estab_past _)⟩⟩⟩,
     S', max Y (P.data.length + TcpSpec.Scoreboard.optionCells P), D, ?_⟩
   exact TcpSpec.SendReach.established_side (synTaken t c P) _ a (synTaken_side t c P sd) sent lo hi
     (by show (if (synTaken t c P).closeQueued then TcpSpec.State.finWaitOne else .established) =
@@ -1081,6 +1101,7 @@ theorem receive_syn_sent_text (W : World B S)
     (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect) (p : types.Segment B) (iss : Int)
     (ce : Bool) (text : t.SynText)
     (mid : Mid W s a t [] fx) (ins : Inside a.choice n t) (few : n + 1 ≤ TcpSpec.innerSlack)
+    (near : t.WordsNear)
     (sent : t.state = .synSent) (clip : Clipped W.view p) (fresh : Fresh t)
     (room : fx.length + (TcpSpec.receiveSegment t a.choice (segment W.view p) iss ce).2.1.length
       ≤ 24) :
@@ -1134,7 +1155,10 @@ theorem receive_syn_sent_text (W : World B S)
     obtain ⟨s1, h1, m1⟩ := takeSyn s a n t fx p mid ⟨i, S', Y, D, sd⟩ (Or.inr sent) clip
     have m2 := syn_received_mid W m1 (u := synTaken t a.choice (segment W.view p)) (by exact sent)
     obtain ⟨s2, h2, m3⟩ := retx _ a n _ fx m2
-      (inside_synReceived ⟨i, S', Y, D, sd⟩ sent (segment W.view p)) room
+      (inside_synReceived ⟨i, S', Y, D, sd⟩ sent (segment W.view p))
+      (((TcpSpec.negotiate_grows t a.choice (segment W.view p)).then
+        (TcpSpec.Tcb.Grows.of_same rfl (TcpSpec.Tcb.HeadLe.same (Or.inl rfl)) rfl)).fit
+        (by norm_num) near) room
     exact ⟨s2, by simp only [h1, h2, bind_ok], m3⟩
   -- An ACK.
   simp only [hb, ↓reduceIte, Option.map_some, Option.any_some, Option.isSome_some,
@@ -1271,7 +1295,9 @@ theorem inside_accept {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Insi
       i.carried.more.2.1, i.carried.more.2.2,
       ⟨⟨i.sendFacts.1.1, i.sendFacts.1.2.1, fun hh => i.sendFacts.1.2.2 (hh.elim
         (fun e => absurd (show TcpSpec.holdsSequence .listen = true from e) (by decide))
-        Or.inr)⟩, i.sendFacts.2.1, i.sendFacts.2.2⟩⟩⟩, S', Y, D, ?_⟩
+        Or.inr)⟩, i.sendFacts.2.1, i.sendFacts.allowance, i.sendFacts.sentOrder,
+        fun _ x hx => i.sendFacts.upQueued (by rw [pend]; rfl) x hx⟩⟩⟩, S', Y, D,
+    ?_⟩
   exact TcpSpec.SendReach.samestate_side { t with retainedSyn := none } (acceptTcb t) sd
     (by show TcpSpec.holdsSequence .listen = TcpSpec.holdsSequence t.state; rw [pend]; rfl)
     (fun e => absurd (show TcpSpec.State.listen = .synSent from e) (by decide))
@@ -1483,9 +1509,9 @@ theorem receive_syn_sent_of (W : World B S)
     (fin : FinishHandshakeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (data : ReceiveDataContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     ReceiveSynSentContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
-  fun s a n t fx p iss ce mid ins few sent clip fresh room =>
+  fun s a n t fx p iss ce mid ins few near sent clip fresh room =>
     receive_syn_sent_text W takeSyn retx fin data s a n t fx p iss ce ins.1.synText mid ins few
-      sent clip fresh room
+      near sent clip fresh room
 
 /-- `accept` is the guarded core of `.accept` with the drawn ISS (RFC 9293
 section 3.10.1): `accept_pending` with the PENDING SYN `Tcb.Carried` gives. -/

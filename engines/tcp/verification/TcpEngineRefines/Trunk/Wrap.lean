@@ -106,7 +106,7 @@ theorem command_core_of (W : World B S) (x : types.Command B) (ev : TcpSpec.Even
         Mid W s' a (TcpSpec.stepCore t a.choice ev).1 (TcpSpec.releasedBy t a.choice ev)
           (TcpSpec.stepCore t a.choice ev).2.1) :
     CommandCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x := by
-  intro s a t mid _ ready
+  intro s a t mid _ ready _
   refine ⟨0, by rw [hev]; exact fresh _ _, by rw [hev]; exact cycle, ?_⟩
   obtain ⟨s', hs, m⟩ := h s a t mid ready
   rw [hev, TcpSpec.guardedCore_of_unblockable t a.choice blk,
@@ -198,7 +198,10 @@ theorem command_event_of_core (W : World B S) (x : types.Command B)
   obtain ⟨b, hb, base, text, -, -, before⟩ := before_spec W s a.engine.tcb rel.body
   obtain ⟨mid, quiet⟩ := rel.mid
   have ready := TcpSpec.Ready.of_mid inv stamp rel.positions rel.body.clock near (by norm_num)
-  obtain ⟨iss, fresh, cycle, s1, fx, hcore, split, mid1⟩ := core s a a.engine.tcb mid quiet ready
+  have inner := TcpSpec.Inner.of_mid inv rel.positions rel.body.clock near
+    (by simp [TcpSpec.innerSlack])
+  obtain ⟨iss, fresh, cycle, s1, fx, hcore, split, mid1⟩ :=
+    core s a a.engine.tcb mid quiet ready inner
   have take : TcpSpec.TakeAbove W.source a.choice a.engine (command W.view x)
       (TcpSpec.enqueue a.engine
         (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now ((command W.view x).event iss))) :=

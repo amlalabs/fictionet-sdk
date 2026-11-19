@@ -106,7 +106,7 @@ nothing queued there is nothing to take and the host is unchanged. -/
 /-- The next output to IP, and the host without it. -/
 def nextIp (h : TcpSpec.Host) : Option TcpSpec.IpOutput × TcpSpec.Host :=
   match h.ipPending with
-  | q :: _ => (q.head?, { h with ipPending := TcpSpec.dropHeadAt h.ipPending 0 })
+  | q :: _ => (q.queue.head?, { h with ipPending := TcpSpec.dropPendingIpAt h.ipPending 0 })
   | [] =>
     match h.connections.find? (fun c => !c.engine.ipQueue.isEmpty) with
     | some c => (c.engine.ipQueue.head?,

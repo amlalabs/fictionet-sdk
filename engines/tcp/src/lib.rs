@@ -577,6 +577,48 @@ impl<
         self.tcb.peer_mss
     }
 
+    /// Whether the connection runs over IPv6.
+    pub fn ipv6(&self) -> bool {
+        self.tcb.ipv6
+    }
+
+    /// RFC 9293 section 3.9.1.2: whether a write of `length` octets is one
+    /// the connection refuses now for room in its send buffer alone (a
+    /// writable state, no close queued, `unsent + flight + length` over the
+    /// send capacity; `write` in rules.rs) and takes once acknowledgments
+    /// empty the buffer: it is no longer than the whole buffer.
+    pub fn write_waits(&self, length: u64) -> bool {
+        let flight = control::sub0(self.tcb.snd_next, self.tcb.snd_una);
+        control::writable(self.tcb.state)
+            & !self.tcb.close_queued
+            & (length <= self.tcb.send_capacity)
+            & (length > control::sub0(self.tcb.send_capacity, self.unsent + flight))
+    }
+
+    /// Whether every connection made from `config` with this engine's
+    /// storage is taken by `new` whatever its path: the checks of `valid`
+    /// that do not read the path (its family, `MMS_R`, path MTU and the
+    /// option octets of its route), and the estimator's settings.
+    pub fn admits(config: &Config) -> bool {
+        let storage = Storage {
+            option_octets: 0,
+            slots: SLOTS,
+            sent: SENT,
+            sack_words: SACK_WORDS,
+            recv: RECV,
+            recv_words: RECV_WORDS,
+            ipq: IPQ,
+            userq: USERQ,
+            defer: DEFER,
+        };
+        let estimator =
+            TcpConfig::new(config.granularity, config.initial_rto, 1000, config.ceiling);
+        valid_retries(config)
+            & valid_settings(config)
+            & valid_storage(config, &storage)
+            & estimator.is_some()
+    }
+
     /// The connection's clock, in milliseconds.
     pub fn now(&self) -> u64 {
         self.tcb.now

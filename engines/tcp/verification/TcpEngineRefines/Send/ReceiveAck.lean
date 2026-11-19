@@ -432,6 +432,33 @@ theorem receiveAck_eq (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSpec.Segmen
             (TcpSpec.dispatch (ackResult t c p ack).1 c (ackCount (ackResult t c p ack).1)).2)
       else ackResult t c p ack := rfl
 
+/-- The words `ack_advance` computes with, from `Tcb.WordsFit` and the MSS
+bound of `Tcb.Carried`. -/
+theorem congestionFits_of {t : TcpSpec.Tcb} (words : t.WordsFit) (mss : t.congestion.mss ≤ 65535) :
+    CongestionFits t.congestion :=
+  ⟨by omega, words.1, words.2.2.2.1, words.2.2.1, words.2.2.2.2.2.1⟩
+
+/-- `receiveAck` up to the retransmission grows the words by two steps:
+`ackAdvance` and `reactEcn` one each, the window and the FIN none. -/
+theorem ackDone_grows (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSpec.Segment) (ack : Int)
+    (small : (t.sndNext - t.sndUna).toNat < 2 ^ 41) (mss : t.congestion.mss ≤ 65535)
+    (order : t.outstanding.Pairwise (fun a b => b.transmissions ≤ a.transmissions)) :
+    t.Grows 2 (ackDone t c p ack) :=
+  ((((TcpSpec.ackAdvance_grows t c p ack small mss order).trans
+    (TcpSpec.reactEcn_tcb_grows t _ p small (by rw [ackAdvance_mss]; exact mss))).trans
+    (TcpSpec.ackWindow_grows t p ack _)).trans (TcpSpec.ackFin_grows t ack _)).mono (by omega)
+
+/-- And with the third duplicate's retransmission, three. -/
+theorem ackResult_grows (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSpec.Segment) (ack : Int)
+    (small : (t.sndNext - t.sndUna).toNat < 2 ^ 41) (mss : t.congestion.mss ≤ 65535)
+    (order : t.outstanding.Pairwise (fun a b => b.transmissions ≤ a.transmissions)) :
+    t.Grows 3 (ackResult t c p ack).1 := by
+  have g := ackDone_grows t c p ack small mss order
+  unfold ackResult
+  split
+  · exact (g.trans (TcpSpec.retransmitHead_grows _)).mono (by omega)
+  · exact g.mono (by omega)
+
 theorem ite_of_pos {c : Prop} [Decidable c] {α : Sort _} (x y : α) (h : c) :
     (if c then x else y) = x := by simp [h]
 
@@ -457,7 +484,8 @@ theorem receive_ack_mid (W : World B S)
     (room : fx.length + (TcpSpec.receiveAck t a.choice (segment W.view p) ack.val).2.length ≤ 24)
     (holds : TcpSpec.holdsSequence t.state = true) (notSent : t.state ≠ .synSent)
     (stale : ∀ h ∈ t.tsHistory, h.2.2 ≤ t.sndUna → t.sndUna = t.sndNext)
-    (sep : TcpSpec.Scoreboard.Sep t.peerSacks) (fits : CongestionFits t.congestion) :
+    (sep : TcpSpec.Scoreboard.Sep t.peerSacks) (near : t.WordsNear)
+    (order : t.outstanding.Pairwise (fun a b => b.transmissions ≤ a.transmissions)) :
     ∃ s', rules.Tcp.receive_ack W.asRef W.asMut W.clone W.services s p ack = ok s' ∧
       Mid W s' a (TcpSpec.receiveAck t a.choice (segment W.view p) ack.val).1 []
         (fx ++ (TcpSpec.receiveAck t a.choice (segment W.view p) ack.val).2) := by
@@ -467,6 +495,16 @@ theorem receive_ack_mid (W : World B S)
   obtain ⟨S', Y, D, side⟩ := ins.2
   obtain ⟨b, hbe, hb⟩ := ack_before_spec W s r
   have hdup := is_duplicate_ack_spec W mid p exact ack
+  have hm : t.congestion.mss ≤ 65535 := ins.1.sendFacts.1.1.1
+  have fits := congestionFits_of near.fit hm
+  have small : (t.sndNext - t.sndUna).toNat < 2 ^ 41 := by
+    have hok : TcpSpec.SendReach.Ok S' Y D (TcpSpec.SendReach.view t) := side
+    have hf : (t.sndNext - t.sndUna).toNat ≤ S' + 2 := hok.flight
+    have hc : t.sendCapacity = S' := hok.cap
+    have := ins.1.capacity
+    omega
+  have gDone := ackDone_grows t a.choice (segment W.view p) ack.val small hm order
+  have gResult := ackResult_grows t a.choice (segment W.view p) ack.val small hm order
   -- `ackAdvance`.
   obtain ⟨s1, h1, mid1⟩ := ack_advance_mid W mid ins p ack exact holds stale sep fits
   have i1 := TcpSpec.ackAdvance_inner (c := a.choice) (segment W.view p) ack.val ins.1
@@ -588,6 +626,7 @@ theorem receive_ack_mid (W : World B S)
       obtain ⟨s7, h7, mid7⟩ := retransmitHead_of s6 a (n + 1)
         (ackDone t a.choice (segment W.view p) ack.val)
         (fx ++ ackEffects t a.choice (segment W.view p) ack.val) mid6 ⟨i4, S', Y, D, sd4⟩
+        (gDone.fit (by norm_num) near)
         (by simp only [List.length_append]; omega)
       refine ⟨s7, by rw [decide_eq_true hP]; exact h7, by rw [← List.append_assoc]; exact mid7,
         TcpSpec.retransmitHead_inner i4, S', Y, D,
@@ -642,6 +681,7 @@ theorem receive_ack_mid (W : World B S)
     rw [ite_of_pos _ _ hS] at room
     simp only [List.length_append] at room
     obtain ⟨s8, h8, mid8⟩ := dispatch_of s7 a (n + 1) _ _ cnt mid7 ins7 (by omega)
+      (gResult.fit (by norm_num) near)
       (by rw [hcount]; simp only [List.length_append]; omega)
     refine ⟨s8, (run _).mpr ?_, ?_⟩
     · simp only [hS, ↓reduceIte, hx, hrm, hpl, hm1, hcnt, bind_ok, h8]
@@ -657,30 +697,28 @@ theorem receive_ack_mid (W : World B S)
 /-! ## The contracts
 
 The scoreboard's ranges are separated by `Tcb.Carried`
-(`Tcb.SendFacts`'s `Scoreboard.Sep`). The congestion words lying in their
-words (`CongestionFits`) are not all in `Inner`: cwnd, bytesAcked, the
-duplicate count and limitedAllowance have no spec bound there (T0 05:12:
-they come from the caller, `WordsNear`/`WordsFit`). Until that text lands
-the contracts take `CongestionFits` of every `Inside` TCB as a named
-premise, and are not counted. -/
+(`Tcb.SendFacts`'s `Scoreboard.Sep`), and the MSS is its 16-bit value.
+The congestion words come from the caller (`Tcb.WordsFit` for
+`ack_advance`, `Tcb.WordsNear` for `receive_ack`, which grows them before
+it retransmits and sends: `ackResult_grows`), with the queue's counts in
+order (`Tcb.SentOrder`). -/
 
-/-- `AckAdvanceContract`, over `CongestionFits`. -/
-theorem ack_advance_of (W : World B S)
-    (words : ∀ c n t, Inside c n t → CongestionFits t.congestion) :
+/-- `AckAdvanceContract`, word for word. -/
+theorem ack_advance_of (W : World B S) :
     AckAdvanceContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t fx p ack mid ins exact fresh holds
-  exact ack_advance_mid W mid ins p ack exact holds fresh ins.1.sendFacts.2.1 (words _ _ _ ins)
+  intro s a n t fx p ack mid ins exact words fresh holds
+  exact ack_advance_mid W mid ins p ack exact holds fresh ins.1.sendFacts.2.1
+    (congestionFits_of words ins.1.sendFacts.1.1.1)
 
-/-- `ReceiveAckContract`, over `CongestionFits` and the contracts of
-`retransmit_head` and `dispatch`. -/
+/-- `ReceiveAckContract`, over the contracts of `retransmit_head` and
+`dispatch`. -/
 theorem receive_ack_of (W : World B S)
-    (words : ∀ c n t, Inside c n t → CongestionFits t.congestion)
     (retransmitHead_of : RetransmitHeadContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (dispatch_of : DispatchContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     ReceiveAckContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a n t fx p ack mid ins slack exact fresh holds notSent room
+  intro s a n t fx p ack mid ins slack near exact fresh holds notSent room
   exact receive_ack_mid W retransmitHead_of dispatch_of mid ins slack p ack exact room holds notSent
-    fresh ins.1.sendFacts.2.1 (words _ _ _ ins)
+    fresh ins.1.sendFacts.2.1 near ins.1.sendFacts.sentOrder.1
 
 #print axioms ack_advance_of
 #print axioms receive_ack_of
