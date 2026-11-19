@@ -98,6 +98,7 @@ inductive AbortL (w : Codec) (k : Crypto) (cfg : Config) :
   | closed (c : State) (a : UInt8) :
       c.writeClosed = true → AbortL w k cfg c a (erase c) [.log a, .failed a] [.fatal]
   | exhausted (c : State) (a : UInt8) :
+      c.writeClosed = false →
       (recordTraffic cfg c 21).epoch ≠ .plaintext →
       ((recordTraffic cfg c 21).sequence ≥ 2 ^ 64 ∨
        ∀ info, k.suite (trafficSuite c (recordTraffic cfg c 21)) = some info →
@@ -3003,20 +3004,14 @@ def DataAllowed (cfg : Config) (tr : List Tls.RuntimeStep) : Prop :=
 
 theorem Agree.dataAllowed {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     {tr : List Tls.RuntimeStep} (agree : Agree w k cfg c tr) (running : c.failed = false)
-    (reads : ReadsRecords cfg c)
     (allowed : appAllowed cfg c false ∨ earlyAllowed cfg c false) : DataAllowed cfg tr := by
   have run := agree.running running
   unfold appAllowed earlyAllowed at allowed
-  unfold ReadsRecords at reads
   simp only [Bool.false_eq_true, ite_false] at allowed
   cases hs : cfg.side with
   | client =>
     simp only [hs, ite_true, reduceCtorEq, false_and, or_false] at allowed
-    have cf : c.clientFinished = true := by
-      cases h : c.clientFinished
-      · exact absurd ⟨hs, allowed, h⟩ reads.1
-      · rfl
-    exact Or.inl (run.clientFinished cf)
+    exact Or.inl (run.clientFinished allowed.2)
   | server =>
     simp only [hs, reduceCtorEq, ite_false, true_and] at allowed
     rcases allowed with ⟨cf, _⟩ | ⟨accepted, _⟩
@@ -3027,7 +3022,7 @@ theorem DeliverL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {ki
     {bytes : Bytes} {effects : List Effect} {obs : List Obs}
     (delivered : DeliverL w k cfg c kind bytes d effects obs)
     {tr : List Tls.RuntimeStep} {snap : List Bytes} (agree : Agree w k cfg c tr)
-    (running : c.failed = false) (reading : c.readClosed = false) (reads : ReadsRecords cfg c)
+    (running : c.failed = false) (reading : c.readClosed = false)
     (ext : CodecExtensions w) (hsnap : d.failed = true → snap = []) :
     Agree w k cfg d (pushAll snap tr obs) := by
   cases delivered with
@@ -3037,7 +3032,7 @@ theorem DeliverL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {ki
     have allowed := good ((23 = 23 → appAllowed cfg c false ∨ earlyAllowed cfg c false), 10)
       (by simp [contentChecks]) rfl
     apply agree.receiveData running reading uncanceled
-      (agree.dataAllowed running reads allowed)
+      (agree.dataAllowed running allowed)
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | canceledData => exact agree
   | closure _ a _ _ zero => exact agree.peerClosure running a zero snap
@@ -3054,22 +3049,20 @@ theorem ReceiveRecordL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : Stat
     {r : TLSPlaintext} {effects : List Effect} {obs : List Obs}
     (received : ReceiveRecordL w k cfg c r d effects obs)
     {tr : List Tls.RuntimeStep} {snap : List Bytes} (agree : Agree w k cfg c tr)
-    (running : c.failed = false) (reading : c.readClosed = false) (reads : ReadsRecords cfg c)
+    (running : c.failed = false) (reading : c.readClosed = false)
     (ext : CodecExtensions w) (hsnap : d.failed = true → snap = []) :
     Agree w k cfg d (pushAll snap tr obs) := by
   have bumped : ∀ c', SameView c c' → Agree w k cfg c' tr := fun c' v => agree.otherFields v running
   cases received with
   | ccs => exact agree
   | plain _ _ _ _ _ _ _ delivered =>
-    exact delivered.agree agree running reading reads ext hsnap
+    exact delivered.agree agree running reading ext hsnap
   | encrypted _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
     have v : SameView c (bumpRead cfg { c with earlySkipEnded := true }) := by
       unfold bumpRead; split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl⟩
     refine delivered.agree (bumped _ v) (by rw [v.failed]; exact running)
-      (by rw [v.readClosed]; exact reading) ?_ ext hsnap
-    unfold ReadsRecords bumpRead at *
-    split <;> exact reads
+      (by rw [v.readClosed]; exact reading) ext hsnap
   | badHeader _ _ a _ _ faulted _ abort =>
     exact abort.agreeAt agree running (fault_errorCode (recordChecks_codes _ _ _) faulted) hsnap
   | badMac _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.agreeAt agree running (by decide) hsnap
@@ -3635,8 +3628,8 @@ theorem StepL.agree {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {input
     Agree w k cfg d (pushAll (secretsOf d) tr obs) := by
   have ext : CodecExtensions w := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   cases step with
-  | receive d wire r effects obs running reading reads _ received =>
-    exact received.agree agree running reading reads ext (received.failedSecrets running)
+  | receive d wire r effects obs running reading _ _ received =>
+    exact received.agree agree running reading ext (received.failedSecrets running)
   | malformedRecord d wire alert effects obs running _ _ decoded abort =>
     exact abort.agreeAt agree running (decodeRecord_code decoded) (failed_secrets_of_abort abort)
   | ignored => exact agree

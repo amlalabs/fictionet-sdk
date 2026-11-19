@@ -2250,6 +2250,7 @@ inductive Abort (w : Codec) (k : Crypto) (cfg : Config) :
   | closed (c : State) (a : UInt8) :
       c.writeClosed = true → Abort w k cfg c a (erase c) [.log a, .failed a]
   | exhausted (c : State) (a : UInt8) :
+      c.writeClosed = false →
       (recordTraffic cfg c 21).epoch ≠ .plaintext →
       ((recordTraffic cfg c 21).sequence ≥ 2 ^ 64 ∨
        ∀ info, k.suite (trafficSuite c (recordTraffic cfg c 21)) = some info →
@@ -2367,12 +2368,15 @@ inductive Consume (w : Codec) (k : Crypto) (cfg : Config) :
       Frame bytes frame rest → w.decode frame = .message m [] → OptionalPeerFault w k cfg c m a →
       Abort w k cfg c a d effects → Consume w k cfg c bytes d effects frame.length
 
-/-- RFC 8446 sections 4.4.4 and 4.6.2. -/
+/-- RFC 8446 sections 4.4.4 and 4.6.2. A client reads application data once
+both Finished messages are in the run (the protocol's `MainComplete`): a
+client that closed its write side before its Finished (decision 19) refuses
+the server's 0.5-RTT data. -/
 def appAllowed (cfg : Config) (c : State) (sending : Bool) : Prop :=
   if sending then
     (cfg.side = .client → c.response = none) ∧ c.updatePending = false ∧
     (if cfg.side = .server then c.serverFinished = true else c.clientFinished = true)
-  else if cfg.side = .client then c.serverFinished = true else
+  else if cfg.side = .client then c.serverFinished = true ∧ c.clientFinished = true else
     c.clientFinished = true ∧ c.response = none
 
 /-- RFC 8446 sections 4.2.10 and 4.6.3. Early records are Application Data
@@ -2604,18 +2608,28 @@ def Input.elapsed : Input → Nat
   | .tick elapsedMs => elapsedMs
   | _ => 0
 
+/-- RFC 8446 sections 4.4.4 and 4.2.10. The endpoint owes a handshake send
+that decides how the next record is read, and can still send it: a client
+between the server's Finished and its own, and a server between a
+ClientHello and its EncryptedExtensions (or HelloRetryRequest). Section 6.1:
+closing the write side does not affect the read side, so a closed write
+side ends the wait. -/
+def OwesFlight (cfg : Config) (c : State) : Prop :=
+  c.writeClosed = false ∧
+  ((cfg.side = .client ∧ c.serverFinished = true ∧ c.clientFinished = false) ∨
+   (cfg.side = .server ∧ (c.phase = .answerHello ∨ c.phase = .encryptedExtensions)))
+
 /-- RFC 8446 sections 4.4.4, 4.2.10, 5.3 and 6.2. An endpoint reads no
-record in three windows, and the record stays in the transport. A client
-that has verified the server's Finished and not yet sent its own reads
-nothing (section 4.4.4). A server that holds a ClientHello and has not sent
-its reply reads nothing: both early-data skip rules of section 4.2.10 are
-named by the reply. And no endpoint reads while a record it sealed is still
-held: a peer record can require a fatal alert (section 6.2), and the alert
-must leave after the records sealed before it (section 5.3). -/
+record while it owes a flight (`OwesFlight`), and the record stays in the
+transport: a client that has verified the server's Finished reads nothing
+before its own (section 4.4.4), and a server says how the next record is
+read (both early-data skip rules, and acceptance) only in its reply and its
+EncryptedExtensions (section 4.2.10). And no endpoint reads while a record
+it sealed is still held: a peer record can require a fatal alert (section
+6.2), and the alert must leave after the records sealed before it (section
+5.3). -/
 def ReadsRecords (cfg : Config) (c : State) : Prop :=
-  ¬ (cfg.side = .client ∧ c.serverFinished = true ∧ c.clientFinished = false) ∧
-  ¬ (cfg.side = .server ∧ c.phase = .answerHello) ∧
-  c.outgoing = []
+  ¬ OwesFlight cfg c ∧ c.outgoing = []
 
 /-- The public engine relation. Every accepted receive originates in exactly
 one decoded record and every handshake send emits the exact transcript bytes.
@@ -3598,7 +3612,7 @@ theorem serverHelloStep :
     (by simpa [peerRecord] using deliver)
   have step := Step.receive afterHello _
     (recordBytes (peerRecord (.serverHello serverHello))) (peerRecord (.serverHello serverHello)) []
-    (by rfl) (by rfl) (by simp +decide [ReadsRecords]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) record
   simpa +decide [commitMessage, applyMessage, installHandshake, append] using step
 
 theorem encryptedSteps : ∀ n ∈ [3, 4, 5, 6],
@@ -3607,21 +3621,21 @@ theorem encryptedSteps : ∀ n ∈ [3, 4, 5, 6],
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl
   · have step := receiveStep afterServerHello (.encryptedExtensions encryptedExtensions) .serverAuth
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := receiveStep afterExtensions (.certificate certificate) .serverVerify
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by
         simp +decide [peerRecord]
         decide +kernel)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := receiveStep afterCertificate (.certificateVerify verify) .serverFinished
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := receiveStep afterVerify (.finished finishedBytes) .clientStart
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     convert step using 1 <;>
       simp [commitMessage, applyMessage, installApplication, setTraffic, append, bumpRead, bump, List.append_assoc]

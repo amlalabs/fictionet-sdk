@@ -127,7 +127,7 @@ theorem eReceiveStep :
     serverStart _ earlyRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [earlyRecord] using deliver)
   exact Step.receive serverStart _ (recordBytes earlyRecord) earlyRecord _
-    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig, serverStart]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp [ReadsRecords, OwesFlight, serverConfig, serverStart]) (by decide +kernel) record
 
 theorem eReplyChecks :
     Good (handshakeChecks earlyCodec keyedCrypto earlyConfig eHeard .server
@@ -381,7 +381,7 @@ theorem eDataStep :
   have short : earlyDataRecord.fragment.length ≤ 16640 := by
     simp [earlyDataRecord, sealedUnder, keyedSeal_length, inner, earlyBytes, tagLength]
   apply Step.receive _ _ _ earlyDataRecord _ failed closed
-    (by simp [ReadsRecords, serverConfig, config, eFinishedIs.2.2.2.2.2.2.2.1,
+    (by simp [ReadsRecords, OwesFlight, serverConfig, config, eFinishedIs.2.2.2.2.2.2.2.1,
       eFinished_outgoing]) (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo) (clear := inner 23 earlyBytes 0)
     (content := earlyBytes) (kind := 23)
@@ -473,7 +473,7 @@ theorem eoedStep :
     decide
   apply Step.receive _ _ _ eoedRecord _ (by rw [fields]; exact failed)
     (by rw [fields]; exact closed)
-    (by rw [fields]; simp [ReadsRecords, serverConfig, config, client, phase, eFinished_outgoing])
+    (by rw [fields]; simp [ReadsRecords, OwesFlight, serverConfig, config, client, phase, eFinished_outgoing])
     (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo)
     (clear := inner 22 (encode .endOfEarlyData) 0) (content := encode .endOfEarlyData) (kind := 22)
@@ -577,7 +577,7 @@ theorem clientFinStep :
     have valid := (earlyFraming.1 _ _ [] decoded).2
     exact ⟨by simp, by simpa using frameLength_encode earlyCodec _ valid.2 []⟩
   apply Step.receive _ _ _ clientFinRecord _ failed closed
-    (by simp [ReadsRecords, serverConfig, config, client, (eEnded_fields s early).2.2.2.2.2.2.1,
+    (by simp [ReadsRecords, OwesFlight, serverConfig, config, client, (eEnded_fields s early).2.2.2.2.2.2.1,
       eEnded_outgoing s early]) (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo)
     (clear := inner 22 (encode (.finished finishedBytes)) 0)
