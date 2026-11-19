@@ -58,9 +58,10 @@ theorem quiet_iff {w : Codec} (svc : QuicTlsService w) (p : Nat) :
     svc.Quiet p ↔ ∃ c, svc.states[p]? = some c ∧ QuietAfter svc.cfg (svc.events.take p) c :=
   Iff.rfl
 
-/-- An event TLS produces on its own: a message handed to QUIC, or a secret. -/
+/-- An event TLS produces on its own: a message handed to QUIC, a secret, or
+an abort. -/
 def QuicEvent.Own : QuicEvent → Prop
-  | .sent _ _ | .secret _ _ _ => True
+  | .sent _ _ | .secret _ _ _ | .aborted _ => True
   | _ => False
 
 /-- Every level and direction. -/
