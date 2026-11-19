@@ -9,11 +9,11 @@ starts (`start_syn`), no SACK information survives: the spec sets
 
 - `clear_loop_spec`: the translated loop zeroes the words from `i` on and
   keeps the ones before.
-- `clear_spec`: from a bitmap whose count is its number of set bits
+- `board_clear_spec`: from a bitmap whose count is its number of set bits
   (`BoardView.count`), `clear` leaves `W` words, every bit clear, and a
   count of zero. With a zero count it does nothing, which is the same
   bitmap because no bit was set.
-- `clear_view`: the cleared scoreboard is the `BoardView` of every spec
+- `board_clear_view`: the cleared scoreboard is the `BoardView` of every spec
   TCB with no current range whose positions in flight fit the bitmap.
 -/
 
@@ -68,7 +68,7 @@ theorem bitOf_past (l : List U64) (i : Nat) (h : l.length ≤ i / 64) : bitOf l 
   simp
 
 /-- `Scoreboard::clear`: every bit clear, the count zero, the words kept. -/
-theorem clear_spec {W : Usize} (b : send.Scoreboard W) (words : b.words.val.length = W.val)
+theorem board_clear_spec {W : Usize} (b : send.Scoreboard W) (words : b.words.val.length = W.val)
     (count : b.count.val = ((List.range (64 * W.val)).filter fun i => bitOf b.words.val i).length) :
     ∃ b', send.Scoreboard.clear b = ok b' ∧ b'.words.val.length = W.val ∧ b'.count.val = 0 ∧
       ∀ i, bitOf b'.words.val i = false := by
@@ -95,7 +95,7 @@ theorem clear_spec {W : Usize} (b : send.Scoreboard W) (words : b.words.val.leng
 
 /-- A scoreboard with no bit set is the view of a spec TCB with no current
 range, when the positions in flight fit. -/
-theorem clear_view {W : Usize} {b : send.Scoreboard W} {t : TcpSpec.Tcb}
+theorem board_clear_view {W : Usize} {b : send.Scoreboard W} {t : TcpSpec.Tcb}
     (words : b.words.val.length = W.val) (count : b.count.val = 0)
     (clear : ∀ i, bitOf b.words.val i = false)
     (span : t.sndNext - t.sndUna ≤ 64 * W.val) (una : 0 ≤ t.sndUna)
@@ -110,7 +110,7 @@ theorem clear_view {W : Usize} {b : send.Scoreboard W} {t : TcpSpec.Tcb}
   count := by rw [count]; simp [clear]
 
 #print axioms board_clear_loop_spec
-#print axioms clear_spec
-#print axioms clear_view
+#print axioms board_clear_spec
+#print axioms board_clear_view
 
 end TcpEngineRefines
