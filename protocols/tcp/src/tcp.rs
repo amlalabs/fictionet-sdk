@@ -234,6 +234,7 @@ impl HeaderParser {
 }
 
 impl HeaderParser {
+    #[inline]
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         if self.at < HEADER_LEN {
             self.fixed(byte)?;
@@ -256,11 +257,75 @@ impl HeaderParser {
         Ok(())
     }
 }
+impl HeaderParser {
+    /// The fixed header's first nineteen bytes, taken from the start of
+    /// `bytes` at once, leaving the state that taking them one at a time
+    /// leaves. Gives 19, or 0 to leave the bytes to `byte`: when the parser
+    /// is full or not at its start, its header length is below twenty (it
+    /// would end inside the fixed header), `bytes` are fewer than nineteen,
+    /// or `byte` would refuse the Data Offset.
+    ///
+    /// Each field is computed by the expression `fixed` builds it with,
+    /// byte after byte (the compiler folds the shifts into one load), so
+    /// the two paths agree field for field.
+    fn fixed_run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        if self.at != 0 {
+            return 0;
+        }
+        if self.length < HEADER_LEN {
+            return 0;
+        }
+        let Some(head) = bytes.get(..FIXED_RUN) else {
+            return 0;
+        };
+        let words = head[12] >> 4;
+        if words < 5 {
+            return 0;
+        }
+        let Some(length) = usize::from(words).checked_mul(4) else {
+            return 0;
+        };
+        self.value.source =
+            (((self.value.source << 8) | u16::from(head[0])) << 8) | u16::from(head[1]);
+        self.value.destination =
+            (((self.value.destination << 8) | u16::from(head[2])) << 8) | u16::from(head[3]);
+        let mut sequence = self.value.sequence;
+        sequence = (sequence << 8) | u32::from(head[4]);
+        sequence = (sequence << 8) | u32::from(head[5]);
+        sequence = (sequence << 8) | u32::from(head[6]);
+        self.value.sequence = (sequence << 8) | u32::from(head[7]);
+        let mut acknowledgment = self.value.acknowledgment;
+        acknowledgment = (acknowledgment << 8) | u32::from(head[8]);
+        acknowledgment = (acknowledgment << 8) | u32::from(head[9]);
+        acknowledgment = (acknowledgment << 8) | u32::from(head[10]);
+        self.value.acknowledgment = (acknowledgment << 8) | u32::from(head[11]);
+        self.value.options.end = length;
+        self.value.flags = head[13];
+        self.value.window =
+            (((self.value.window << 8) | u16::from(head[14])) << 8) | u16::from(head[15]);
+        self.value.checksum =
+            (((self.value.checksum << 8) | u16::from(head[16])) << 8) | u16::from(head[17]);
+        // As byte 18 leaves it: byte 19 shifts it up a byte.
+        self.value.urgent_pointer = (self.value.urgent_pointer << 8) | u16::from(head[18]);
+        self.length = length;
+        self.at = FIXED_RUN;
+        FIXED_RUN
+    }
+}
+
+/// The bytes `fixed_run` takes: all of the fixed header but its last,
+/// which ends the header when there are no options.
+const FIXED_RUN: usize = 19;
+
 impl Bytewise for HeaderParser {
     fn full(&self) -> bool {
         self.done || self.out.is_some()
     }
 
+    #[inline]
     fn byte(&mut self, byte: u8) {
         if self.full() {
             return;
@@ -269,6 +334,12 @@ impl Bytewise for HeaderParser {
             self.done = true;
             self.out = Some(Err(error));
         }
+    }
+
+    /// The fixed header's first nineteen bytes at once when they are all
+    /// there (`fixed_run`). The bytes after them go to `byte`.
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        self.fixed_run(bytes)
     }
 }
 impl SM<u8> for HeaderParser {
@@ -485,6 +556,7 @@ pub struct OptionParser {
 }
 
 impl OptionParser {
+    #[inline]
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         match self.at {
             0 => {
@@ -633,6 +705,7 @@ impl Default for Options {
 }
 
 impl Options {
+    #[inline]
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.at = self
             .at
