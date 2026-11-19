@@ -435,6 +435,12 @@ pub enum Lower {
     },
     /// FIN on `stream` (`finish`).
     Finish(u64),
+    /// An encoder instruction on the local encoder stream `stream`
+    /// (`Lower.encoder`, RFC 9204 section 4.3).
+    Encoder {
+        stream: u64,
+        instruction: EncoderInstruction,
+    },
 }
 
 /// A notification for the application (`Upper` in the spec).
@@ -618,6 +624,9 @@ pub enum Event {
     /// The application sends one owed decoder instruction on the local
     /// decoder stream (`feedback`, RFC 9204 section 4.4).
     Feedback(DecoderInstruction),
+    /// The application sends an encoder instruction on the local encoder
+    /// stream (`encode`, RFC 9204 sections 3.2.3 and 4.3).
+    Encode(EncoderInstruction),
     /// A client allows the server push IDs up to this one (MAX_PUSH_ID,
     /// `increasePush`, RFC 9114 sections 4.6 and 7.2.7).
     IncreasePush(u64),
@@ -760,6 +769,12 @@ enum Transition {
     Nothing,
     /// The peer's encoder set the decoder's dynamic table capacity.
     Capacity(u64),
+    /// This encoder sets the peer decoder's dynamic table capacity on the
+    /// local encoder stream.
+    EncoderCapacity {
+        stream: u64,
+        capacity: u64,
+    },
     /// Ask for a critical stream ahead of queued output (`requestCritical`).
     RequestCritical(Critical),
     /// A send opportunity: ask for the next critical stream, then send the
@@ -1094,6 +1109,7 @@ fn mandatory(out: &Lower) -> bool {
         Lower::RequestOpen(request) => request.ticket < 3,
         Lower::Status { .. } => false,
         Lower::Finish(_) => false,
+        Lower::Encoder { .. } => false,
         _ => true,
     }
 }
@@ -1329,6 +1345,7 @@ fn world(event: &Event) -> bool {
         Event::SendGoaway(_) => true,
         Event::GracefulClose => true,
         Event::Feedback(_) => true,
+        Event::Encode(_) => true,
         Event::IncreasePush(_) => true,
         _ => false,
     }
@@ -1733,6 +1750,10 @@ pub struct Http3<const ROWS: usize, const LOWER: usize, const UPPER: usize> {
     /// (`qpack.decoding.capacity`, RFC 9204 section 3.2.3). Zero until a
     /// Set Dynamic Table Capacity arrives.
     decoder_capacity: u64,
+    /// The capacity this encoder set for the peer decoder's dynamic table
+    /// (`qpack.encoding.capacity`, RFC 9204 section 3.2.3). Zero until the
+    /// application sends a Set Dynamic Table Capacity.
+    encoder_capacity: u64,
 }
 
 impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWER, UPPER> {
@@ -1816,6 +1837,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             sent_maximum_push: None,
             insert_count: 0,
             decoder_capacity: 0,
+            encoder_capacity: 0,
             pushes: Rows::new(Push {
                 cancelled: false,
                 first_seen: 0,
@@ -2209,6 +2231,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Event::SendGoaway(bound) => self.prepare_send_goaway(*bound),
             Event::GracefulClose => self.prepare_graceful(),
             Event::Feedback(instruction) => self.prepare_feedback(*instruction),
+            Event::Encode(instruction) => self.prepare_encode(*instruction),
             Event::IncreasePush(push) => self.prepare_increase_push(*push),
             Event::Tick(now) => {
                 if *now < self.now {
@@ -2717,6 +2740,40 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 }
             }
             EncoderInstruction::Duplicate(_) => Some(self.error(Error::EncoderStream)),
+        }
+    }
+
+    /// `encode` (RFC 9204 sections 3.2.3 and 4.3): with the local encoder
+    /// stream open and a nonzero maximum from the peer, Set Dynamic Table
+    /// Capacity up to that maximum resizes the encoder's table and goes out
+    /// on the encoder stream. The encoder's table holds no entry (the
+    /// engine sends no insert), so a resize evicts nothing and Duplicate
+    /// names no entry: no step.
+    fn prepare_encode(&self, instruction: EncoderInstruction) -> Option<(Transition, Charge)> {
+        let stream = match self.local_encoder {
+            Some(stream) => stream,
+            None => return None,
+        };
+        let maximum = self.peer_settings.table;
+        if maximum == 0 {
+            return None;
+        }
+        match instruction {
+            EncoderInstruction::SetCapacity(capacity) => {
+                if capacity <= maximum {
+                    let charge = Charge {
+                        application: self.charge.application + 1,
+                        application_items: self.charge.application_items + 1,
+                        mandatory: self.charge.mandatory,
+                        upper: self.charge.upper,
+                        upper_items: self.charge.upper_items,
+                    };
+                    Some((Transition::EncoderCapacity { stream, capacity }, charge))
+                } else {
+                    None
+                }
+            }
+            EncoderInstruction::Duplicate(_) => None,
         }
     }
 
@@ -3654,6 +3711,13 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         match transition {
             Transition::Nothing => {}
             Transition::Capacity(capacity) => self.decoder_capacity = capacity,
+            Transition::EncoderCapacity { stream, capacity } => {
+                self.encoder_capacity = capacity;
+                self.command(Lower::Encoder {
+                    stream,
+                    instruction: EncoderInstruction::SetCapacity(capacity),
+                });
+            }
             Transition::RequestCritical(kind) => self.request_critical(kind),
             Transition::RequestStartup(kind) => {
                 self.request_critical(kind);
@@ -4313,6 +4377,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         self.sent_maximum_push = None;
         self.insert_count = 0;
         self.decoder_capacity = 0;
+        self.encoder_capacity = 0;
         self.pushes.clear();
     }
 }

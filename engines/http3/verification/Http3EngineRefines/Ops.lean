@@ -87,7 +87,10 @@ theorem status_cost (c : Http3Engine.Config) (w : U64) :
   decide +kernel
 
 theorem cost_pos (c : Http3Engine.Config) (o : fictionet_engine_http3.Lower) : 1 ≤ cost c o := by
-  cases o <;> simp [cost, Output.lower, lower, Output.frame]
+  cases o
+  all_goals first
+    | (simp [cost, Output.lower, lower, Output.frame]; done)
+    | (rename_i i; cases i <;> simp [cost, Output.lower, lower, encoderInstr])
 
 theorem app_cons (x : Http3Engine.Lower) (l : List Http3Engine.Lower) :
     Output.applicationCharge (x :: l) =
@@ -162,6 +165,7 @@ theorem lower_charge_spec (hc : ConfigRel cfg c) (hs : cfg.settings_count.val < 
     cases st
     exact ⟨14#u64, by simp [fictionet_engine_http3.lower_charge, fictionet_engine_http3.STATUS_CHARGE],
       (status_cost c w).symm⟩
+  | Encoder w i => cases i <;> exact ⟨1#u64, rfl, rfl⟩
   | _ => exact ⟨1#u64, rfl, rfl⟩
 
 theorem mandatory_spec (c : Http3Engine.Config) (o : fictionet_engine_http3.Lower) :

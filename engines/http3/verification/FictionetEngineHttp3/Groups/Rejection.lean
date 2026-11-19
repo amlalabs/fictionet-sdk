@@ -62,6 +62,7 @@ def Rejection.Insts.CoreMarkerCopy : core.marker.Copy Rejection := {
 inductive Transition where
 | Nothing : Transition
 | Capacity : Std.U64 → Transition
+| EncoderCapacity : Std.U64 → Std.U64 → Transition
 | RequestCritical : Critical → Transition
 | RequestStartup : Critical → Transition
 | Flush : Transition

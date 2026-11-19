@@ -4,6 +4,7 @@ import Http3EngineRefines.Goaway
 import Http3EngineRefines.LiveFrame
 import Http3EngineRefines.Decoder
 import Http3EngineRefines.Encoder
+import Http3EngineRefines.Encode
 import Http3EngineRefines.FeedbackOne
 import Http3EngineRefines.Sections
 import Http3EngineRefines.TooLarge
@@ -133,6 +134,10 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
   | Feedback i =>
     subst he
     obtain ⟨o, ho, hp, _⟩ := live_feedback h closed i ready
+    exact ⟨o, ho, hp⟩
+  | Encode i =>
+    subst he
+    obtain ⟨o, ho, hp, _⟩ := live_encode h closed i ready
     exact ⟨o, ho, hp⟩
   | SectionRequired w push enc =>
     subst he

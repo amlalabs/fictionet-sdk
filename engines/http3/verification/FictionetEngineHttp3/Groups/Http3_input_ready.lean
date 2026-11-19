@@ -249,6 +249,14 @@ def Http3.prepare
       if b
       then Http3.prepare_live self event
       else ok none
+  | Event.Encode _ =>
+    if self.closed
+    then ok none
+    else
+      let b ← Http3.input_ready self event
+      if b
+      then Http3.prepare_live self event
+      else ok none
   | Event.IncreasePush _ =>
     if self.closed
     then ok none

@@ -29,6 +29,7 @@ public import FictionetEngineHttp3.Groups.Http3_truncated
 public import FictionetEngineHttp3.Groups.Http3_first_settings
 public import FictionetEngineHttp3.Groups.Http3_prepare_malformed
 public import FictionetEngineHttp3.Groups.Http3_prepare_feedback
+public import FictionetEngineHttp3.Groups.Http3_prepare_encode
 public import FictionetEngineHttp3.Groups.Http3_prepare_encoder
 public import FictionetEngineHttp3.Groups.Http3_prepare_decoder
 public import FictionetEngineHttp3.Groups.Http3_prepare_unknown
@@ -117,6 +118,7 @@ def Http3.prepare_live
   | Event.SendGoaway bound => Http3.prepare_send_goaway self bound
   | Event.GracefulClose => Http3.prepare_graceful self
   | Event.Feedback instruction => Http3.prepare_feedback self instruction
+  | Event.Encode instruction => Http3.prepare_encode self instruction
   | Event.IncreasePush push => Http3.prepare_increase_push self push
   | Event.Tick now =>
     if now < self.now

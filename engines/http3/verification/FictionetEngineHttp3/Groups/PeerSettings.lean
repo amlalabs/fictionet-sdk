@@ -150,6 +150,7 @@ inductive Event where
 | SendGoaway : Std.U64 → Event
 | GracefulClose : Event
 | Feedback : DecoderInstruction → Event
+| Encode : EncoderInstruction → Event
 | IncreasePush : Std.U64 → Event
 | Tick : Std.U64 → Event
 | TransportActivity : Event

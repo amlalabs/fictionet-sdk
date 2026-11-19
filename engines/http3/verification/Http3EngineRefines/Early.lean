@@ -183,7 +183,7 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
       peer_control := none, peer_encoder := none, peer_decoder := none
       peer_settings := ⟨none, 0#u64, 0#u64⟩, settings_received := false, peer_goaway := none
       peer_maximum_push := none, sent_goaway := none, sent_maximum_push := none, pushes := p1,
-      insert_count := 0#u64, decoder_capacity := 0#u64 },
+      insert_count := 0#u64, decoder_capacity := 0#u64, encoder_capacity := 0#u64 },
       ?_, rfl, rfl, ?_⟩
   · simp only [Http3.restart, hr1, hf1, bind_ok, Http3.clear_lower, hd, hn, lift, hz, hp1]
   obtain ⟨ys, hys, hya⟩ := h.upperHeld
@@ -255,6 +255,7 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
     peerBound := by simp [Http3Engine.earlyRestarted, Http3Engine.initial, Http3Engine.peerRowCount]
     insertCount := rfl
     decoderCapacity := rfl
+    encoderCapacity := rfl
     insertBound := insertBound_zero (by rw [h.config.table]; exact h.small.tableCapacity)
     pendingRows := fun _ _ hs => by simp [Http3Engine.earlyRestarted, Http3Engine.initial] at hs
     pendingValid := fun _ _ hs => by simp [Http3Engine.earlyRestarted, Http3Engine.initial] at hs }

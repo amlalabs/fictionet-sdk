@@ -38,5 +38,6 @@ def lower_charge (out : Lower) (settings : Std.U64) : Result Std.U64 := do
   | Lower.MaxPushId _ _ => ok 2#u64
   | Lower.Status _ _ => ok STATUS_CHARGE
   | Lower.Finish _ => ok 1#u64
+  | Lower.Encoder _ _ => ok 1#u64
 
 end fictionet_engine_http3

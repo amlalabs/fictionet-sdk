@@ -51,7 +51,7 @@ theorem core_unique {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Eng
   subst ef
   have eQpack : a.qpack = a'.qpack := by
     rw [h.unfilled.qpack, h'.unfilled.qpack, hfa, hfa', h.insertCount, h'.insertCount, h.decoderCapacity,
-      h'.decoderCapacity]
+      h'.decoderCapacity, h.encoderCapacity, h'.encoderCapacity]
   -- the fields related one to one
   have eEpoch : a.epoch = a'.epoch := by rw [h.epoch, h'.epoch]
   have eOpening : a.opening = a'.opening := by rw [h.opening, h'.opening]

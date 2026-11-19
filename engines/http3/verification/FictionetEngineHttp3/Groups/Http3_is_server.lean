@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.CloseCause
+public import FictionetEngineHttp3.Groups.EncoderInstruction
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Sending
 public import FictionetEngineHttp3.Groups.Lower
@@ -73,6 +74,9 @@ def Http3.commit
   | Transition.Nothing => ok self
   | Transition.Capacity capacity =>
     ok { self with decoder_capacity := capacity }
+  | Transition.EncoderCapacity stream capacity =>
+    Http3.command { self with encoder_capacity := capacity } (Lower.Encoder
+      stream (EncoderInstruction.SetCapacity capacity))
   | Transition.RequestCritical kind => Http3.request_critical self kind
   | Transition.RequestStartup kind =>
     let self1 ← Http3.request_critical self kind

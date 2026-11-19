@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.CloseCause
+public import FictionetEngineHttp3.Groups.EncoderInstruction
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Critical
 public import FictionetEngineHttp3.Groups.Status
@@ -42,6 +43,7 @@ inductive Lower where
 | MaxPushId : Std.U64 → Std.U64 → Lower
 | Status : Std.U64 → Status → Lower
 | Finish : Std.U64 → Lower
+| Encoder : Std.U64 → EncoderInstruction → Lower
 
 /-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Lower}::clone]:
     Source: 'engines/http3/src/lib.rs'

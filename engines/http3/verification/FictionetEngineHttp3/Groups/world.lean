@@ -48,6 +48,7 @@ def world (event : Event) : Result Bool := do
   | Event.SendGoaway _ => ok true
   | Event.GracefulClose => ok true
   | Event.Feedback _ => ok true
+  | Event.Encode _ => ok true
   | Event.IncreasePush _ => ok true
   | Event.Tick _ => ok false
   | Event.TransportActivity => ok false
