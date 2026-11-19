@@ -27,7 +27,7 @@ required by this existing endpoint profile remain so.
 | 2.2, 4.2.11 | Each PSK has its fixed hash and early-data parameters. | `Psk`, `SentHello`, `selectedPsk`, `EarlyParameters` |
 | 3, 4, 6 | Lengths, vectors, handshake types and bodies have their exact wire grammar; malformed peer encodings produce decode_error. | `Tls.Grammar.Parses`, `Tls.Body.syn`, `Consume.malformed`, `Step.malformedRecord`, `recordChecks` |
 | 4.1.2 | Initial/retry ClientHello positions are enforced; legacy_version and compression are fixed; unknown offers are ignored. | `nextPhase`, `SentHello`, `helloChecks`, `extChecks` |
-| 4.1.2 | Compatibility session IDs are cached or fresh thirty-two-octet values; repeated ClientHello preserves all fields except permitted changes. | `SentHello`, `RetryHello`, `RetryOrder` |
+| 4.1.2 | Compatibility session IDs are cached or fresh thirty-two-octet values; repeated ClientHello preserves all fields except permitted changes. | `SentHello`, `RetryHello`, `RetryOrder`, `FreshOk` |
 | 4.1.3 | ServerHello echoes the session ID, chooses an offered supported suite, has zero compression and TLS 1.3 selected version. | `commonHelloChecks`, `ServerChecks`, `SentServerHello` |
 | 4.1.3, 4.1.4 | Identify HRR by its fixed random; check downgrade sentinels; no second HRR; retry makes a change and retains suite/version/group. | `Supported`, `commonHelloChecks`, `RetryChecks`, `RetryHello`, `ServerChecks`, `commitMessage` |
 | 4.2 | No duplicate, misplaced or unsolicited response extensions except HRR cookie. | `ExtensionsOk`, `Responses`, `extChecks`, `placements` |
@@ -667,16 +667,23 @@ def SharedSecretOk (group : UInt16) (secret : Bytes) : Prop :=
   (group = 259 → secret.length = 768) ∧
   (group = 260 → secret.length = 1024)
 
+/-- Engine limit on a private key-share value. RFC 8446 section 4.2.7 lists
+the groups; the largest, ffdhe8192 (RFC 7919), has 1024-octet elements, and
+the scalars of section 4.2.8.2 are at most 66 octets. -/
+def privateKeyLimit : Nat := 1024
+
 /-- RFC 8446 sections 4.2.8.1, 4.2.8.2 and 7.4: bind primitive public
 validation and agreement to the protocol's definitions, including the
 mandatory all-zero rejection. The public output obligation applies to
-generated private values rather than arbitrary byte strings. -/
+generated private values rather than arbitrary byte strings. A private
+value is at most `privateKeyLimit` octets. -/
 def GroupServicesOk (k : Crypto) (groups : List UInt16) : Prop :=
   ∀ group ∈ groups,
     (∀ peer, k.validPublic group peer = true → Tls.ShareValid group peer) ∧
     (∀ seed, Tls.SentShareValid group (k.publicKey group (k.privateKey group seed))) ∧
     (∀ privateValue peer secret, k.agree group privateValue peer = some secret →
-      Tls.ShareValid group peer ∧ SharedSecretOk group secret)
+      Tls.ShareValid group peer ∧ SharedSecretOk group secret) ∧
+    (∀ seed, (k.privateKey group seed).length ≤ privateKeyLimit)
 
 /-- RFC 8446 section 4.4.2.4: certificate signature algorithms using MD5
 ("MUST abort") or SHA-1 ("RECOMMENDED" abort, required here as SHOULDs are)
@@ -694,7 +701,11 @@ certificate service recognizes the actual protocol-spec DER syntax and
 enforces both families' PSS certificate parameters, including the PSS signing
 key's exact parameters when present. RSAE key parameters are not PSS
 parameters. X.509 path validation is the `x509` service, sound and complete
-for the X.509 path specification (RFC 8446 section 4.4.2.4). -/
+for the X.509 path specification (RFC 8446 section 4.4.2.4). The key read
+from a certificate entry is no longer than the entry: an X.509
+subjectPublicKeyInfo is a field of the certificate (RFC 5280 section
+4.1.2.7) and a raw public-key entry is the SubjectPublicKeyInfo itself
+(RFC 7250 section 3). -/
 def CertificateServicesOk (k : Crypto) (cfg : Config) : Prop :=
   (∀ bytes, k.certificateSyntax 0 bytes = true ↔ Tls.DerX509v3 bytes) ∧
   (∀ bytes, k.certificateSyntax 2 bytes = true ↔ Tls.DerSubjectPublicKeyInfo bytes) ∧
@@ -705,7 +716,8 @@ def CertificateServicesOk (k : Crypto) (cfg : Config) : Prop :=
       (if pssKeyOid then k.signerKeyParameters certificate else none)) ∧
   X509Spec.Path.TlsCertificate.ServiceOk cfg.x509 cfg.trustStore k.x509 ∧
   (∀ alg key tbs signature, cfg.x509.signature alg key tbs signature →
-    alg.algorithm ∉ weakCertificateSignatures)
+    alg.algorithm ∉ weakCertificateSignatures) ∧
+  (∀ bytes, (k.certKey bytes).length ≤ bytes.length)
 
 /-- RFC 8446 section 7.1: Codec.label serializes the complete HkdfLabel;
 expandLabel supplies the tls13 prefix before invoking it. -/
@@ -897,14 +909,19 @@ def CredentialsOk (k : Crypto) (cfg : Config) : Prop :=
       k.verify s (k.certKey leaf) content (k.sign s cred.signingKey content) = true ∧
       (k.sign s cred.signingKey content).length < 2 ^ 16
 
+/-- RFC 8446 section 4.1.2 and Appendix C.1: the entropy source returns as
+many octets as it is asked for. -/
+def FreshOk (k : Crypto) : Prop := ∀ draw length, (k.fresh draw length).length = length
+
 /-- RFC 8446 sections 4.2.3, 4.2.8, 4.4.2, 4.4.3, 4.6.3, 5.3, 5.5, 7.1, 7.4
 and 9.1, and RFC 8701 (`GreaseFree`). The `outputLimit` clause gives the
 effect queue room for everything one peer record can produce: a ticket
 effect for each ticket still storable, the two handshake completion effects,
 and the four effects of a fatal alert. Every suite's record limit leaves
 room for a full handshake flight under one key and one more record for a
-fatal alert (`handshakeRecords`), and every credential signs
-(`CredentialsOk`). -/
+fatal alert (`handshakeRecords`), every credential signs
+(`CredentialsOk`), and the entropy source returns the octets asked
+for (`FreshOk`). -/
 def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
   0x1301 ∈ cfg.suites ∧ 0x1302 ∈ cfg.suites ∧ 0x1303 ∈ cfg.suites ∧
   23 ∈ cfg.groups ∧ 29 ∈ cfg.groups ∧
@@ -920,7 +937,8 @@ def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
   w.retryRandom = Tls.helloRetryRequestRandom ∧
   (∀ label context length, w.label label context length = HkdfLabelEncoding label context length) ∧
   CodecFraming w ∧ AeadServicesOk k ∧ cfg.ticketLimit + 6 ≤ cfg.outputLimit ∧
-  RecordServicesOk w k ∧ CodecExtensions w ∧ GreaseFree cfg ∧ CredentialsOk k cfg
+  RecordServicesOk w k ∧ CodecExtensions w ∧ GreaseFree cfg ∧ CredentialsOk k cfg ∧
+  FreshOk k
 
 /-- RFC 8446 sections 4. -/
 inductive Phase where
@@ -2986,7 +3004,7 @@ noncomputable def crypto : Crypto where
   hash h _ := List.replicate h.length 0
   hmac h _ _ := List.replicate h.length 0
   expand _ _ _ length := List.replicate length 0
-  privateKey _ seed := seed
+  privateKey _ seed := seed.take privateKeyLimit
   publicKey group _ := publicValue group
   validPublic group bytes := decide (Tls.ShareValid group bytes)
   agree group _ peer := if group = 29 ∧ Tls.ShareValid group peer then
@@ -3064,12 +3082,24 @@ theorem credentialsOk_crypto (cfg : Config)
     CredentialsOk crypto cfg := fun cred hc s hs =>
   ⟨(schemes cred hc s hs).1, (schemes cred hc s hs).2, fun _ _ _ _ _ => by simp [crypto]⟩
 
+/-- The example entropy source returns zero octets, as many as asked. -/
+theorem freshOk_crypto : FreshOk crypto := fun _ _ => by simp [crypto]
+
+/-- The example's private value is the seed, cut to the engine limit. -/
+theorem privateKey_crypto (group : UInt16) (seed : Bytes) :
+    (crypto.privateKey group seed).length ≤ privateKeyLimit := by
+  simp [crypto]
+
+/-- The example's certificate key is the whole entry. -/
+theorem certKey_crypto (bytes : Bytes) : (crypto.certKey bytes).length ≤ bytes.length :=
+  Nat.le_refl _
+
 theorem supported : Supported codec crypto config := by
   simp only [Supported, config, List.mem_cons, List.not_mem_nil, or_false]
   refine ⟨by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, ?_,
     by decide, by decide, ?_, ?_, rfl, fun _ _ _ => rfl, ?_, ?_, by decide, ?_, codec_extensions,
-    by unfold GreaseFree; decide +kernel, by intro _ h; simp at h⟩
+    by unfold GreaseFree; decide +kernel, by intro _ h; simp at h, freshOk_crypto⟩
   · intro s _
     rename_i member
     rcases member with rfl | rfl | rfl
@@ -3078,7 +3108,7 @@ theorem supported : Supported codec crypto config := by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl
     all_goals
-      refine ⟨?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, privateKey_crypto _⟩
       · intro peer valid
         simpa only [crypto, decide_eq_true_eq] using valid
       · intro seed
@@ -3103,7 +3133,8 @@ theorem supported : Supported codec crypto config := by
     · constructor
       · intro bytes
         simp [crypto]
-      · refine ⟨?_, x509Service_ok x509Config trustStore, fun _ _ _ _ accepted => accepted.elim⟩
+      · refine ⟨?_, x509Service_ok x509Config trustStore, fun _ _ _ _ accepted => accepted.elim,
+          certKey_crypto⟩
         intro certificate scheme hash pssKeyOid nonAnchor
         contradiction
   · refine ⟨?_, ?_⟩
