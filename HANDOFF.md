@@ -1,5 +1,24 @@
 # engine-dhcp handoff (branch rebuild/engine-dhcp)
 
+Round 23 in one paragraph: receive step (b) begun. The first decisions
+of a received message are in `engines/dhcp/src/server/receive.rs`, one
+Rust function per spec function, and proved in
+`DhcpServerAvailable.lean` (standard axioms only): `same_key_spec` and
+`listed_key_spec` (`ClientKey` equality and `contains` on the views),
+`registered_spec`, `on_subnet_spec`, `receive_pool_spec` (`receivePool`
+from the message type, 'ciaddr', 'giaddr' and the receiving interface,
+through `subnet_pool`, `pool_of` and `allocation_pool`), and
+`available_spec` (`available` of the state a related server stands for,
+through `contains`, `bound_elsewhere`, `offered_elsewhere`,
+`checked_elsewhere`). `PendingOffer` now stores its request's client key
+(`key`), read once when the DISCOVER arrives, so availability never
+rereads option 61 per check; `Related` gains `keys` (each stored key is
+`clientKey` of its request), and `new_spec`, `tick_spec`, `stored_spec`
+and `drain_spec` carry it. `receive.rs` allows `dead_code` until
+`Server::receive` calls these functions (remove the allow then). Fable
+check of round 22: no findings. Astra file: nothing after the 18:25 note
+(verdicted in round 21). No spec change.
+
 Round 22 in one paragraph: server step (a) done. `DhcpServerView.lean`:
 the view of a translated server as a `ServerState` (keys, bindings,
 replies as engine `Message`s, `Dest`, outputs, held offers, pending
@@ -223,6 +242,12 @@ theorems take `supports`, `restores`, `admits`; new `server_refused`;
 `server_send_preserves` has no enabled premise), `ServerRefinement`
 (`remoteInform_admitted`: the domain premises come from the
 obligations' own realistic fields), `ServerAdmission`, `InformCapacity`.
+
+## Round 23 verdicts (Fable check of round 22, Astra findings)
+
+Fable check of round 22: "NO FINDINGS". Astra file re-read: no section
+after the coordinator's 18:25 note, which round 21 verdicted; nothing new
+to re-confirm.
 
 ## Round 21 verdicts (Astra findings)
 
@@ -1290,8 +1315,19 @@ several. What remains is outside the client:
       refuses past it). `new` does not check `ServerConfig.Sound`; the
       Interface's `start` does not need it (the laws assume `c.Sound`),
       and `new_of_sound` gives the start under it.
-   b. Receive, Rust then proofs, one function per spec function:
-      `receivePool`, `registered`, `available`, `offerAddresses`,
+   b. Receive, Rust then proofs, one function per spec function.
+      Done in round 23 (`src/server/receive.rs`,
+      `DhcpServerAvailable.lean`): the client key test, `registered`,
+      `onSubnet`, `receivePool`, `available`. The callers pass the key as
+      a `server::ClientKey` whose `key` view is `clientKey` of the
+      message; reading it from option 61 or 'htype'/'chaddr' (as the
+      client's `identified` reads them, `DhcpClientIdentified`) belongs
+      to `Server::receive`, which also needs its own `dhcp::Index` and
+      scratch buffer (`DhcpIndex.locate_spec` is generic over both).
+      Next: `offerAddresses` (the Rust needs only its head, the address
+      offered, and whether it is empty: return `Option<u32>` and prove it
+      is `(offerAddresses …).head?`; the rules use membership, so also
+      prove the head is a member), `bindingFor`,
       `offerDuration`/`policyDuration`, `selectParameters`
       (`firstParameters`, `lookupParameters`, `hostDefaults` from the
       client's catalog code), `optionOrder`, `serverTimers` (one entropy

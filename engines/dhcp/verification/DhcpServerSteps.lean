@@ -282,7 +282,7 @@ theorem new_spec (cfg : server.ServerConfig) (hc : Corresponds OUT cfg c) (now :
     refine ⟨some (⟨now, 0#u64, server.Storage.Ready, none, q, ⟨bs⟩, unavailable,
         alloc.vec.Vec.new server.HeldOffer, alloc.vec.Vec.new (server.PendingOffer B), cfg⟩ :
           server.Server B OUT), by simp [lift, alloc.vec.Vec.deref_mut, hbs, hq],
-      Or.inl ⟨_, rfl, by omega, by omega, ⟨hc, [], hqh, ?_⟩, ?_⟩⟩
+      Or.inl ⟨_, rfl, by omega, by omega, ⟨hc, ⟨[], hqh, ?_⟩, by simp [alloc.vec.Vec.new]⟩, ?_⟩⟩
     · simp only [view, DhcpEngineSpec.serverInitial, DhcpEngineSpec.serverTick, Nat.add_zero]
       have hv : (alloc.vec.Vec.mk bs).val = committed.val.map (expireOne now) := hbv
       rw [hv, expire_view]
@@ -340,7 +340,7 @@ theorem tick_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
     have hn' : (view msg s xs).now + ms.val ≤ limit := by simp [view]; omega
     refine ⟨_, { s with now := now', bindings := ⟨bs⟩, offers := v },
       by simp [hnow, lift, alloc.vec.Vec.deref_mut, hbs, core.mem.replace, hv],
-      Or.inl ⟨rfl, hn', .tick _ _, ⟨h.config, xs, hq, ?_⟩, ?_⟩⟩
+      Or.inl ⟨rfl, hn', .tick _ _, ⟨h.config, ⟨xs, hq, ?_⟩, h.keys⟩, ?_⟩⟩
     · exact (tick_view s xs ms.val now' ⟨bs⟩ v hnowv hbv hvv).symm
     · refine hi.step (r := r) (.tick _ _) ?_ hi.entropy ?_
       · simpa [DhcpEngineSpec.serverTick] using hn'
@@ -380,7 +380,7 @@ theorem stored_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
     | none =>
       refine ⟨_, { s with storage := server.Storage.Ready, after_stored := none },
         by simp [core.option.Option.take],
-        Or.inl ⟨rfl, hw, hst, ⟨h.config, xs, hq, ?_⟩, hinv⟩⟩
+        Or.inl ⟨rfl, hw, hst, ⟨h.config, ⟨xs, hq, ?_⟩, h.keys⟩, hinv⟩⟩
       simp [view, ha, storage]
     | some out =>
       have hlen : xs.length < OUT.val := by
@@ -391,7 +391,7 @@ theorem stored_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
       rcases hcase with ⟨-, -, hq'⟩ | ⟨hfull, -, -⟩
       · refine ⟨_, { s with storage := server.Storage.Ready, after_stored := none, outputs := q },
           by simp [core.option.Option.take, hpush],
-          Or.inl ⟨rfl, hw, hst, ⟨h.config, xs ++ [out], hq', ?_⟩, hinv⟩⟩
+          Or.inl ⟨rfl, hw, hst, ⟨h.config, ⟨xs ++ [out], hq', ?_⟩, h.keys⟩, hinv⟩⟩
         simp [view, ha, storage]
       · omega
 
@@ -412,7 +412,7 @@ theorem drain_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
   cases xs with
   | nil =>
     refine ⟨_, _, rfl, none, rfl, by simp [view], view msg s [], .drainEmpty _ (by simp [view]),
-      ⟨h.config, [], hq', rfl⟩, hi⟩
+      ⟨h.config, ⟨[], hq', rfl⟩, h.keys⟩, hi⟩
   | cons x rest =>
     have hhead : (view msg s (x :: rest)).outputs = output x :: rest.map output := by
       simp [view]
@@ -421,7 +421,7 @@ theorem drain_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
       have hqd := queued_of_head hi.safe hhead
       have hst := DhcpEngineSpec.ServerTransition.drainStore (c := c) (entropy := r) _ _ _ _
         hhead hqd
-      refine ⟨_, _, rfl, _, rfl, by simp [view], _, hst, ⟨h.config, rest, hq', ?_⟩,
+      refine ⟨_, _, rfl, _, rfl, by simp [view], _, hst, ⟨h.config, ⟨rest, hq', ?_⟩, h.keys⟩,
         hi.step hst hi.now hi.entropy ?_⟩
       · simp [view, storage]
       · have := hi.waiting
@@ -432,7 +432,8 @@ theorem drain_spec {s : server.Server B OUT} {a : DhcpEngineSpec.ServerState}
       first
       | (have hst := DhcpEngineSpec.ServerTransition.drain (c := c) (entropy := r) _ _ _
             hhead (by intro bs u; simp [output])
-         exact ⟨_, _, rfl, _, rfl, by simp [view], _, hst, ⟨h.config, rest, hq', by simp [view]⟩,
+         exact ⟨_, _, rfl, _, rfl, by simp [view], _, hst,
+           ⟨h.config, ⟨rest, hq', by simp [view]⟩, h.keys⟩,
            hi.step hst hi.now hi.entropy hi.waiting⟩)
 
 /-- `room` is `ServerRoom`: room for a durable write and its reply, after

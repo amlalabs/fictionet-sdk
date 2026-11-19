@@ -29,62 +29,6 @@ inductive server.Activity where
 | Active : server.Activity
 | Inactive : server.Activity
 
-/-- [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::Activity}::clone]:
-    Source: 'engines/dhcp/src/server.rs'
-    Visibility: public -/
-def server.Activity.Insts.CoreCloneClone.clone
-  (self : server.Activity) : Result server.Activity := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::Activity}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-def server.Activity.Insts.CoreCloneClone : core.clone.Clone server.Activity
-  := {
-  clone := server.Activity.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::Copy for fictionet_engine_dhcp::server::Activity}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-def server.Activity.Insts.CoreMarkerCopy : core.marker.Copy server.Activity
-  := {
-  cloneInst := server.Activity.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::server::Activity}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-def server.Activity.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq server.Activity := {
-}
-
-/-- [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::Activity> for fictionet_engine_dhcp::server::Activity}::eq]:
-    Source: 'engines/dhcp/src/server.rs'
-    Visibility: public -/
-def server.Activity.Insts.CoreCmpPartialEqActivity.eq
-  (self : server.Activity) (other : server.Activity) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  ok (self1 = other1)
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::Activity> for fictionet_engine_dhcp::server::Activity}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-def server.Activity.Insts.CoreCmpPartialEqActivity : core.cmp.PartialEq
-  server.Activity server.Activity := {
-  eq := server.Activity.Insts.CoreCmpPartialEqActivity.eq
-}
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::Eq for fictionet_engine_dhcp::server::Activity}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-impl_def server.Activity.Insts.CoreCmpEq : core.cmp.Eq server.Activity := {
-  partialEqInst := server.Activity.Insts.CoreCmpPartialEqActivity
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    server.Activity.Insts.CoreCmpEq
-}
-
 /-- [fictionet_engine_dhcp::server::Binding]
     Source: 'engines/dhcp/src/server.rs'
     Visibility: public -/
@@ -98,5 +42,47 @@ structure server.Binding where
   rebinding_time : Option Duration
   activity : server.Activity
   parameters : alloc.vec.Vec Parameter
+
+/-- [fictionet_engine_dhcp::server::receive::bound_to_other]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.bound_to_other
+  (b : server.Binding) (key : server.ClientKey) (address : Std.U32) :
+  Result Bool
+  := do
+  match b.activity with
+  | server.Activity.Active =>
+    if b.address != address
+    then ok false
+    else let b1 ← server.receive.same_key b.key key
+         ok (¬ b1)
+  | server.Activity.Inactive => ok false
+
+/-- [fictionet_engine_dhcp::server::receive::bound_elsewhere]: loop 0:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+@[rust_loop]
+def server.receive.bound_elsewhere_loop
+  (bindings : Slice server.Binding) (key : server.ClientKey)
+  (address : Std.U32) (found : Bool) (i : Std.Usize) :
+  Result Bool
+  := do
+  let i1 := Slice.len bindings
+  if i < i1
+  then
+    let b ← Slice.index_usize bindings i
+    let b1 ← server.receive.bound_to_other b key address
+    let i2 ← i + 1#usize
+    server.receive.bound_elsewhere_loop bindings key address (found || b1) i2
+  else ok found
+partial_fixpoint
+
+/-- [fictionet_engine_dhcp::server::receive::bound_elsewhere]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+@[reducible]
+def server.receive.bound_elsewhere
+  (bindings : Slice server.Binding) (key : server.ClientKey)
+  (address : Std.U32) :
+  Result Bool
+  := do
+  server.receive.bound_elsewhere_loop bindings key address false 0#usize
 
 end fictionet_engine_dhcp

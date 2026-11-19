@@ -4,6 +4,8 @@ public import Aeneas
 public import FictionetEngineDhcp.Groups.Duration
 public import FictionetEngineDhcp.Groups.Value
 public import FictionetEngineDhcp.Groups.Offer
+public import FictionetEngineDhcp.Groups.server_ClientKey
+public import FictionetEngineDhcp.Groups.server_Hold
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,62 +32,6 @@ inductive server.ReplyType where
 | Ack : server.ReplyType
 | Nak : server.ReplyType
 
-/-- [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::ReplyType}::clone]:
-    Source: 'engines/dhcp/src/server.rs'
-    Visibility: public -/
-def server.ReplyType.Insts.CoreCloneClone.clone
-  (self : server.ReplyType) : Result server.ReplyType := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::ReplyType}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-def server.ReplyType.Insts.CoreCloneClone : core.clone.Clone server.ReplyType
-  := {
-  clone := server.ReplyType.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::Copy for fictionet_engine_dhcp::server::ReplyType}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-def server.ReplyType.Insts.CoreMarkerCopy : core.marker.Copy server.ReplyType
-  := {
-  cloneInst := server.ReplyType.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::server::ReplyType}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-def server.ReplyType.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq server.ReplyType := {
-}
-
-/-- [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::ReplyType> for fictionet_engine_dhcp::server::ReplyType}::eq]:
-    Source: 'engines/dhcp/src/server.rs'
-    Visibility: public -/
-def server.ReplyType.Insts.CoreCmpPartialEqReplyType.eq
-  (self : server.ReplyType) (other : server.ReplyType) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  ok (self1 = other1)
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::ReplyType> for fictionet_engine_dhcp::server::ReplyType}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-def server.ReplyType.Insts.CoreCmpPartialEqReplyType : core.cmp.PartialEq
-  server.ReplyType server.ReplyType := {
-  eq := server.ReplyType.Insts.CoreCmpPartialEqReplyType.eq
-}
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::Eq for fictionet_engine_dhcp::server::ReplyType}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-impl_def server.ReplyType.Insts.CoreCmpEq : core.cmp.Eq server.ReplyType := {
-  partialEqInst := server.ReplyType.Insts.CoreCmpPartialEqReplyType
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    server.ReplyType.Insts.CoreCmpEq
-}
-
 /-- [fictionet_engine_dhcp::server::Reply]
     Source: 'engines/dhcp/src/server.rs'
     Visibility: public -/
@@ -108,5 +54,63 @@ structure server.Reply where
   server_name : alloc.vec.Vec Std.U8
   boot_file : alloc.vec.Vec Std.U8
   diagnostic : Option (alloc.vec.Vec Std.U8)
+
+/-- [fictionet_engine_dhcp::server::HeldOffer]
+    Source: 'engines/dhcp/src/server.rs'
+    Visibility: public -/
+structure server.HeldOffer where
+  key : server.ClientKey
+  address : Std.U32
+  pool : Std.Usize
+  held_until : Std.U64
+  message : server.Reply
+  hold : server.Hold
+
+/-- [fictionet_engine_dhcp::server::receive::offered_to_other]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.offered_to_other
+  (o : server.HeldOffer) (now : Std.U64) (key : server.ClientKey)
+  (address : Std.U32) :
+  Result Bool
+  := do
+  match o.hold with
+  | server.Hold.Reserves =>
+    if now >= o.held_until
+    then ok false
+    else
+      if o.address != address
+      then ok false
+      else let b ← server.receive.same_key o.key key
+           ok (¬ b)
+  | server.Hold.Shares => ok false
+
+/-- [fictionet_engine_dhcp::server::receive::offered_elsewhere]: loop 0:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+@[rust_loop]
+def server.receive.offered_elsewhere_loop
+  (offers : Slice server.HeldOffer) (now : Std.U64) (key : server.ClientKey)
+  (address : Std.U32) (found : Bool) (i : Std.Usize) :
+  Result Bool
+  := do
+  let i1 := Slice.len offers
+  if i < i1
+  then
+    let ho ← Slice.index_usize offers i
+    let b ← server.receive.offered_to_other ho now key address
+    let i2 ← i + 1#usize
+    server.receive.offered_elsewhere_loop offers now key address (found || b)
+      i2
+  else ok found
+partial_fixpoint
+
+/-- [fictionet_engine_dhcp::server::receive::offered_elsewhere]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+@[reducible]
+def server.receive.offered_elsewhere
+  (offers : Slice server.HeldOffer) (now : Std.U64) (key : server.ClientKey)
+  (address : Std.U32) :
+  Result Bool
+  := do
+  server.receive.offered_elsewhere_loop offers now key address false 0#usize
 
 end fictionet_engine_dhcp

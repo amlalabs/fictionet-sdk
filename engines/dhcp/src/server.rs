@@ -21,6 +21,8 @@ use fictionet_core::Queue;
 
 use crate::{Codes, Duration, HostContext, LIMIT, Parameter, Received, reached};
 
+mod receive;
+
 /// RFC 2131 section 4.2 and RFC 2132 section 9.14: a client's identity,
 /// opaque octets (`ClientKey`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,10 +138,12 @@ pub enum Unicast {
 }
 
 /// RFC 2131 section 3.1: a DISCOVER waiting for its address check
-/// (`PendingOffer`).
+/// (`PendingOffer`). `key` is the request's client key, read once when
+/// the DISCOVER arrives.
 #[derive(Debug)]
 pub struct PendingOffer<B> {
     pub request: Received<B>,
+    pub key: ClientKey,
     pub interface_address: u32,
     pub unicast: Unicast,
     pub pool: usize,
@@ -402,8 +406,10 @@ impl<B, const OUT: usize> Server<B, OUT> {
 
 #[cfg(test)]
 mod tests {
+    use super::receive::{receive_pool, registered};
     use super::*;
     use alloc::vec;
+    use fictionet_proto_dhcp::dhcp;
 
     const ADDRESS: u32 = 0xc000_020a;
 
@@ -510,6 +516,38 @@ mod tests {
             ServerObservation::Output(Some(ServerOutput::Conflict(_)))
         ));
         assert!(matches!(s.stored(), ServerObservation::Refused));
+    }
+
+    #[test]
+    fn pools_by_interface_relay_and_inform_address() {
+        let mut c = config();
+        c.relay_pools = vec![(0x0a00_0001, 0)];
+        let discover = dhcp::MessageType::Discover;
+        let inform = dhcp::MessageType::Inform;
+        assert!(receive_pool(&c, discover, 0, 0, 0xc000_0201) == Some(0));
+        assert!(receive_pool(&c, discover, 0, 0, 0xc000_0202).is_none());
+        assert!(receive_pool(&c, discover, 0, 0x0a00_0001, 0) == Some(0));
+        assert!(receive_pool(&c, discover, 0, 0x0a00_0002, 0xc000_0201).is_none());
+        // An INFORM with 'ciaddr' is located by its address alone.
+        assert!(receive_pool(&c, inform, ADDRESS, 0, 0).is_some());
+        assert!(receive_pool(&c, inform, 0x0a00_0005, 0, 0xc000_0201).is_none());
+        assert!(receive_pool(&c, inform, 0, 0, 0xc000_0201) == Some(0));
+    }
+
+    #[test]
+    fn availability_and_registration() {
+        let mut s = S::new(config(), 0, vec![binding(None)], vec![]).unwrap();
+        let owner = ClientKey::Hw(1, vec![2, 0, 0, 0, 0, 1]);
+        let other = ClientKey::ClientId(vec![7]);
+        assert!(s.available(&owner, ADDRESS));
+        assert!(!s.available(&other, ADDRESS));
+        assert!(s.available(&other, ADDRESS + 1));
+        s.unavailable.push(ADDRESS + 1);
+        assert!(!s.available(&owner, ADDRESS + 1));
+        assert!(registered(&s.config, &other));
+        s.config.registered_clients = Some(vec![ClientKey::ClientId(vec![7])]);
+        assert!(registered(&s.config, &other));
+        assert!(!registered(&s.config, &owner));
     }
 
     #[test]
