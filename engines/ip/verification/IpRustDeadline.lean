@@ -714,6 +714,64 @@ theorem credit_due_exact {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
     | none => rw [e] at named; cases named
     | some t => exact ⟨t, rfl, before t e⟩
 
+/-! ## The two moments together
+
+What a layer over the engine answers as its wake when nothing was pulled:
+the earlier of the deadline and the credit moment (`Machines.earliest`). -/
+
+/-- Two answers that name one moment are one answer. -/
+theorem moment_inj {a b : Option U64} (h : moment a = moment b) : a = b := by
+  cases a with
+  | none =>
+    cases b with
+    | none => rfl
+    | some y => cases h
+  | some x =>
+    cases b with
+    | none => cases h
+    | some y => rw [UScalar.eq_of_val_eq (Option.some.inj h)]
+
+/-- `Machines.earliest` is the spec's `sooner`. -/
+theorem moment_earliest (a b : Option U64) :
+    moment (Machines.earliest a b) = IpSpec.sooner (moment a) (moment b) := by
+  cases a with
+  | none => rfl
+  | some x =>
+    cases b with
+    | none => rfl
+    | some y =>
+      by_cases le : x ≤ y
+      · have lev := (UScalar.le_equiv _ _).mp le
+        simp only [Machines.earliest, le, ↓reduceIte, moment, Option.map_some, IpSpec.sooner,
+          Option.some.injEq]
+        omega
+      · have gt : y.val < x.val :=
+          Nat.lt_of_not_le (fun h => le ((UScalar.le_equiv _ _).mpr h))
+        simp only [Machines.earliest, le, ↓reduceIte, moment, Option.map_some, IpSpec.sooner,
+          Option.some.injEq]
+        omega
+
+/-- **The earlier of the engine's two moments is the earlier of the spec's,
+clipped to the 64-bit clock.** -/
+theorem wake_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) :
+    ∃ d c, wake.Ip.deadline inst s = ok d ∧ wake.Ip.credit_due inst s = ok c ∧
+      moment (Machines.earliest d c) = clip (IpSpec.sooner
+        (m.deadline (conf s.config Q S F H)) (m.creditDue (conf s.config Q S F H))) := by
+  obtain ⟨d, hd, hdv⟩ := deadline_spec bytes inst s m rel
+  obtain ⟨c, hc, hcv⟩ := credit_due_spec bytes inst s m rel
+  exact ⟨d, c, hd, hc, by rw [moment_earliest, hdv, hcv, clip_sooner]⟩
+
+/-- **The earlier of the engine's two moments has come at `now` exactly when
+`now` is not before the earlier of the spec's.** -/
+theorem wake_due {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (now : U64) :
+    ∃ d c, wake.Ip.deadline inst s = ok d ∧ wake.Ip.credit_due inst s = ok c ∧
+      (Due (Machines.earliest d c) now ↔ ¬ IpSpec.Before (IpSpec.sooner
+        (m.deadline (conf s.config Q S F H)) (m.creditDue (conf s.config Q S F H))) now.val) := by
+  obtain ⟨d, c, hd, hc, hv⟩ := wake_spec bytes inst s m rel
+  exact ⟨d, c, hd, hc, due_moment _ _ hv now⟩
+
 end Engine
 
 end IpRust
@@ -724,3 +782,5 @@ end IpRust
 #print axioms IpRust.credit_due_spec
 #print axioms IpRust.credit_due_due
 #print axioms IpRust.credit_due_exact
+#print axioms IpRust.wake_spec
+#print axioms IpRust.wake_due
