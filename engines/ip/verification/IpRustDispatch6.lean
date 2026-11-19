@@ -1,5 +1,6 @@
 import IpRustWalk6
 import IpRustReassembly6
+import IpRustPortUnreachable6
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -1478,6 +1479,251 @@ theorem dispatch6_upper {Draft : Type} {draft : Draft → List U8} {Q S F H : Us
         refine (deliver_fits_iff ?_).mpr (by simpa only [fcfg] using fit)
         exact delivery6_choice rel.valid specific specific'
 
+/-! ## Raising an IPv6 report -/
+
+set_option maxHeartbeats 1000000 in
+/-- RFC 4443 2.4, `Admitted`: `report` of an IPv6 report the engine raises,
+with no reassembly to release (`END`), from a state under `Rel`. It takes
+the report (`true`) exactly when some drain of the report fits, and then
+returns a state related to a fitting drain; otherwise it changes nothing,
+while a drain exists (the spec's congested case). The IPv6 quote is one
+length (as much as fits the minimum MTU, RFC 4443 2.4(c)), so both quote
+choices `report` tries are the same. -/
+theorem report6_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (r : engine.Report B)
+    (v6 : r.ipv6 = true) (hin : HeldIn bytes r.invoking)
+    (long : 40 ≤ (held bytes r.invoking).length) :
+    ∃ b s', receive.Ip.report inst s r types.END = ok (b, s') ∧ s'.config = s.config ∧
+      HandlesStep s s' ∧
+      if b then ∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
+          { m with errors := [reportView bytes r] } after ∧
+          after.Fits (conf s.config Q S F H) ∧ Rel bytes s' after
+      else s' = s ∧
+        (∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
+          { m with errors := [reportView bytes r] } after) ∧
+        ¬ ∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
+          { m with errors := [reportView bytes r] } after ∧ after.Fits (conf s.config Q S F H) := by
+  have rv6 : (reportView bytes r).ipv6 = true := by simp [reportView, v6]
+  obtain ⟨effL, goesL, actL, hgoesL, iffL, storL, -, sendL, fitL⟩ :=
+    error_action6_spec bytes laws s m rel r v6 hin long .Longest
+  have hgoesS : engine.Ip.error_goes inst s r s.error_credit .Shortest = ok goesL := by
+    rw [error_goes6_quote bytes laws s r v6 hin long s.error_credit .Shortest .Longest]
+    exact hgoesL
+  unfold receive.Ip.report
+  rw [slot_charge_end bytes inst s m rel, bind_ok, hgoesL, bind_ok]
+  cases goesL with
+  | none =>
+    have e : effL = {} := iffL.mp rfl
+    subst e
+    simp only [free_slot_end bytes inst s m rel, bind_ok]
+    refine ⟨true, s, rfl, rfl, HandlesStep.refl s, ?_⟩
+    simp only [↓reduceIte]
+    refine ⟨m, ?_, rel.fits, rel⟩
+    have d := drain_one rel.controls rel.errors actL
+    rwa [empty_apply] at d
+  | some L =>
+    have ne : effL ≠ {} := fun h => by have := iffL.mpr h; simp at this
+    obtain ⟨a, valid, applyL⟩ := sendL ne
+    have storL' := storL L rfl
+    rw [applyL] at storL'
+    have source_length : ∀ a, IpSpec.ErrorSource (conf s.config Q S F H) (reportView bytes r) a →
+        a.length = 16 := by
+      intro a valid
+      unfold IpSpec.ErrorSource at valid
+      simp only [rv6, ↓reduceIte] at valid
+      exact valid.1
+    have loud : ((reportView bytes r).kind = 1 → (conf s.config Q S F H).unreachable6 = true) ∧
+        1000 ≤ m.errorCredit := by
+      cases actL with
+      | send source quote valid enabled credit quoted bounded =>
+        exact ⟨fun k => enabled ⟨rv6, k⟩, credit rv6⟩
+      | limited => exact (ne rfl).elim
+      | disabled => exact (ne rfl).elim
+      | noSource => exact (ne rfl).elim
+    have drains : ∀ t, IpSpec.IcmpDrain (conf s.config Q S F H)
+        { m with errors := [reportView bytes r] } t →
+        ∃ src, IpSpec.ErrorSource (conf s.config Q S F H) (reportView bytes r) src ∧
+          t = sent6 m (reportView bytes r) src := by
+      intro t d
+      rcases IpSpec.drain_report6 _ _ t _ rv6 rel.controls rel.errors d with
+        ⟨_, ⟨k, disabled⟩ | low | absent⟩ | ⟨src, valid', -, -, ht⟩
+      · rw [loud.1 k] at disabled
+        simp at disabled
+      · have := loud.2
+        omega
+      · exact absurd valid (absent a)
+      · refine ⟨src, valid', ?_⟩
+        rw [ht]
+        rfl
+    obtain ⟨xs, ring, hm, -⟩ := rel.icmp
+    have lenv : s.icmp.len.val = xs.length := ring.1
+    have enabled : ∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
+        { m with errors := [reportView bytes r] } after :=
+      ⟨_, drain_one rel.controls rel.errors actL⟩
+    -- Any fitting drain queues one more ICMP message, which needs a row.
+    have rows : ∀ after, IpSpec.IcmpDrain (conf s.config Q S F H)
+        { m with errors := [reportView bytes r] } after → after.Fits (conf s.config Q S F H) →
+        xs.length < Q.val := by
+      intro after d f
+      obtain ⟨src, -, rfl⟩ := drains after d
+      have := f.2.2.2.1
+      simp only [sent6, List.length_append, List.length_singleton, hm,
+        List.length_map, conf] at this
+      omega
+    simp only [fictionet_core.deque.Deque.impl.len, bind_ok]
+    by_cases full : s.icmp.len ≥ Q
+    · have fullv : Q.val ≤ xs.length := by have := (UScalar.le_equiv _ _).mp full; omega
+      simp only [full, ↓reduceIte]
+      refine ⟨false, s, rfl, rfl, HandlesStep.refl s, ?_⟩
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      refine ⟨by trivial, enabled, fun ⟨after, d, f⟩ => ?_⟩
+      have := rows after d f
+      omega
+    · have roomv : xs.length < Q.val := by
+        have : ¬ Q.val ≤ s.icmp.len.val := fun h => full ((UScalar.le_equiv _ _).mpr h)
+        omega
+      have row : m.icmpTransmitted.length + 1 ≤ (conf s.config Q S F H).outgoingRows := by
+        simp only [hm, List.length_map, conf]; omega
+      simp only [full, ↓reduceIte, fits_after_none bytes inst s m rel]
+      by_cases fitsL : s.storage.val + L.val ≤ s.config.state_budget.val
+      · simp only [fitsL, decide_true, ↓reduceIte, free_slot_end bytes inst s m rel, bind_ok]
+        have fit : (effL.apply m).Fits (conf s.config Q S F H) := by
+          rw [applyL]
+          refine sent6_fits rel.fits ?_ row
+          rw [storL', rel.storage]; simp only [conf]; exact fitsL
+        obtain ⟨s', run, cfg', hs, rel'⟩ := fitL fit
+        refine ⟨true, s', by rw [run, bind_ok], cfg', hs, ?_⟩
+        simp only [↓reduceIte]
+        exact ⟨_, drain_one rel.controls rel.errors actL, fit, rel'⟩
+      · simp only [fitsL, decide_false, Bool.false_eq_true, ↓reduceIte]
+        rw [hgoesS, bind_ok]
+        simp only [fits_after_none bytes inst s m rel, fitsL, decide_false, Bool.false_eq_true,
+          ↓reduceIte]
+        refine ⟨false, s, by simp [fitsL], rfl, HandlesStep.refl s, ?_⟩
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        refine ⟨by trivial, enabled, fun ⟨t, d, f⟩ => ?_⟩
+        obtain ⟨src, valid', rfl⟩ := drains t d
+        have same : (sent6 m (reportView bytes r) src).storage =
+            (sent6 m (reportView bytes r) a).storage := by
+          rw [sent6_storage, sent6_storage, source_length src valid', source_length a valid]
+        have st := f.1
+        rw [same, storL', rel.storage] at st
+        simp only [conf] at st
+        exact fitsL st
+
+set_option maxHeartbeats 1000000 in
+/-- RFC 4443 3.4 and 2.4(e), `IpSpec.problem6`: `problem6` drops the packet
+with the released rows freed, and raises a Parameter Problem of `code` at
+`pointer` quoting the packet up to its error limit when `mayReport6` allows.
+Either the engine is related to a fitting drain of `m1` with the report
+raised (or with nothing raised, when none is allowed), or it is unchanged,
+that machine has a drain and none fits (the spec's congested case). -/
+theorem problem6_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (packet : B) (at_ : receive6.Walking) (code : U8) (pointer : Usize) (exempt : Bool)
+    (released : receive6.Released S) (rs : Released6 s m released m1)
+    (small : released.count.val < 2)
+    (header : 40 ≤ at_.limit.val) (inside : at_.limit.val ≤ (bytes packet).length)
+    (ptr : pointer.val < 2 ^ 32) :
+    ∃ r s', receive6.Ip.problem6 inst s packet at_ code pointer exempt released = ok (r, s') ∧
+      s'.config = s.config ∧ HandlesStep s s' ∧
+      ((∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
+          (m1.report (IpSpec.mayReport6 (conf s.config Q S F H) (octets (bytes packet))
+            at_.limit.val at_.group exempt)
+            (IpSpec.problem6 (octets (bytes packet)) at_.limit.val code.val pointer.val)) after ∧
+          after.Fits (conf s.config Q S F H) ∧ Rel bytes s' after) ∨
+       (s' = s ∧
+        (∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
+          (m1.report (IpSpec.mayReport6 (conf s.config Q S F H) (octets (bytes packet))
+            at_.limit.val at_.group exempt)
+            (IpSpec.problem6 (octets (bytes packet)) at_.limit.val code.val pointer.val)) after) ∧
+        ¬ ∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
+          (m1.report (IpSpec.mayReport6 (conf s.config Q S F H) (octets (bytes packet))
+            at_.limit.val at_.group exempt)
+            (IpSpec.problem6 (octets (bytes packet)) at_.limit.val code.val pointer.val)) after ∧
+          after.Fits (conf s.config Q S F H))) := by
+  obtain ⟨sl, hsl, slv⟩ := laws.read packet
+  have long : 40 ≤ sl.val.length := by rw [slv]; omega
+  obtain ⟨lim, hlim, limv⟩ := error_limit6_spec sl at_.limit
+  have mr := may_report6_spec inst s sl at_.limit lim at_.group exempt long limv
+  rw [slv] at mr limv
+  have limLe : lim.val ≤ (bytes packet).length := by
+    rw [limv]
+    unfold IpSpec.errorLimit6
+    split
+    · rw [octets_length]
+    · exact inside
+  have lim40 : 40 ≤ lim.val := by
+    rw [limv]
+    unfold IpSpec.errorLimit6
+    split
+    · rw [octets_length]; omega
+    · exact header
+  unfold receive6.Ip.problem6
+  simp only [hsl, bind_ok, hlim, mr]
+  cases allowed : IpSpec.mayReport6 (conf s.config Q S F H) (octets (bytes packet))
+      at_.limit.val at_.group exempt with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    obtain ⟨s', hfree, rel', freed⟩ := free_released_spec bytes inst s m rel released rs.1 m1
+      (rs.frees bytes inst rel)
+    refine ⟨true, s', by simp [hfree], freed.config, freed.handles, .inl ⟨m1, ?_,
+      by simpa [freed.config] using rel'.fits, rel'⟩⟩
+    simp only [IpSpec.Machine.report, Bool.false_eq_true, ↓reduceIte]
+    exact .done m1 rel'.controls rel'.errors
+  | true =>
+    simp only [↓reduceIte]
+    have cast : (UScalar.cast .U32 pointer).val = pointer.val := by
+      rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by simpa using ptr)
+    let r : engine.Report B :=
+      { ipv6 := true, kind := 4#u8, code := code, pointer := UScalar.cast .U32 pointer,
+        invoking := { buf := packet, span := { start := 0#usize, «end» := lim } } }
+    have hin : HeldIn bytes r.invoking := ⟨by simp [r], by simp only [r]; omega⟩
+    have heldv : held bytes r.invoking =
+        (octets (bytes packet)).take (IpSpec.errorLimit6 (octets (bytes packet)) at_.limit.val) := by
+      rw [← limv]
+      simp [r, held, octets, List.map_take]
+    have longR : 40 ≤ (held bytes r.invoking).length := by
+      rw [heldv, List.length_take, octets_length, ← limv]; omega
+    have view : reportView bytes r =
+        IpSpec.problem6 (octets (bytes packet)) at_.limit.val code.val pointer.val := by
+      simp only [reportView, r, cast, heldv, IpSpec.problem6]
+      rfl
+    obtain ⟨lend, settle, row, inner, fr⟩ :=
+      released_small bytes inst s m m1 rel released rs small
+    obtain ⟨s1, freed, rel1⟩ := frees_rel bytes inst s m rel row m1 fr
+    obtain ⟨l, ch, f, v, eq⟩ := Freed.of_freedAt freed
+    have fcfg := (Freed.of_freedAt freed).config
+    have mid : m1.report true
+        (IpSpec.problem6 (octets (bytes packet)) at_.limit.val code.val pointer.val) =
+        { m1 with errors := [reportView bytes r] } := by
+      rw [view]; simp [IpSpec.Machine.report, rel1.errors]
+    obtain ⟨b, t, run, cfg', hs, cases⟩ := report6_spec bytes laws s1 m1 rel1 r rfl hin longR
+    have comm := report_freed bytes inst s s1 m m1 rel rel1 row freed r
+    rw [run, fromFreed_ok] at comm
+    simp only [r] at comm
+    have handles : HandlesStep s t := by
+      rw [eq] at hs
+      exact hs
+    rw [mid]
+    simp only [lift, bind_ok, lend, inner, uncurry_apply_pair, comm, settle]
+    refine ⟨b, if b then t else s, rfl, ?_, ?_, ?_⟩
+    · cases b
+      · rfl
+      · simpa only [↓reduceIte, fcfg] using cfg'
+    · cases b
+      · exact HandlesStep.refl s
+      · exact handles
+    · rw [fcfg] at cases
+      cases b
+      · simp only [Bool.false_eq_true, ↓reduceIte] at cases ⊢
+        obtain ⟨-, enabled, none⟩ := cases
+        exact .inr ⟨by trivial, enabled, none⟩
+      · simp only [↓reduceIte] at cases ⊢
+        exact .inl cases
+
 end Steps
 
 end IpRust
@@ -1505,3 +1751,5 @@ end IpRust
 #print axioms IpRust.emit_released_spec
 #print axioms IpRust.dispatch6_ipsec
 #print axioms IpRust.dispatch6_upper
+#print axioms IpRust.report6_spec
+#print axioms IpRust.problem6_spec
