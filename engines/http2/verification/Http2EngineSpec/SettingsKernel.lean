@@ -68,6 +68,12 @@ theorem Within.same {c next : Connection} (h : Within c)
   · simpa [frame] using h.peerFrame
   · exact h.metadata.same pending times entries limit waiting
 
+/-- RFC 9113 section 6.5.3: a written frame's timer starting changes only
+    the stamps. -/
+theorem Within.stamp {c : Connection} (h : Within c) (s : State) :
+    Within (stampWritten s c) :=
+  ⟨h.header, h.pending, h.instructions, h.waiting, h.peerFrame, h.metadata.stamp s⟩
+
 theorem Within.put {c : Connection} (h : Within c) (id : Nat) (s : Stream) :
     Within (Put c id s) := h.same rfl rfl rfl rfl
 
@@ -720,7 +726,8 @@ noncomputable def kernelResult (ch : Choice) (s : State) (input : Input) : Outpu
   | .frameSizeError id fault => Advance ch c (.sizeError id fault)
   | .decoderError e => Advance {} c (.connectionError (if codeValid e then e else .internalError))
   | .compressionFailure => Advance {} c (.connectionError .compressionError)
-  | .drainWire | .drainEvent | .drainFields => ({}, c)
+  | .drainWire => ({}, stampWritten s c)
+  | .drainEvent | .drainFields => ({}, c)
 
 theorem kernelResult_engine (ch : Choice) (s : State) (input : Input) :
     (baseAdvance ch s input).engine = (kernelResult ch s input).2 := rfl
@@ -731,6 +738,7 @@ theorem good_kernelResult (ch : Choice) (s : State) (input : Input) (h : Within 
   all_goals repeat' first
     | exact good_quiet _ h {} rfl
     | exact good_quiet _ (h.same rfl rfl rfl rfl) {} rfl
+    | exact good_quiet _ (h.stamp s) {} rfl
     | (refine good_mk _ _ ?_ (by simp); exact h.same rfl rfl rfl rfl)
     | (apply good_sendSettings; exact h)
     | (apply good_receiveChecked; exact h)

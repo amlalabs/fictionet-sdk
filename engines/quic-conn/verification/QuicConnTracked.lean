@@ -264,11 +264,11 @@ theorem ack_send_ignores_table {sp : Space} {n b : Nat} {hdr : Header} {fr : Lis
   match h with
   | .send sending keys reserve skip applicationReady fresh usable nonempty version negotiated
       framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly
-      ackPiggyback closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom
+      ackPiggyback oneAck closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom
       _ responseCount doneFirst firstCrypto lastShort onePerLevel sameId packetSize permit paced _ =>
     exact ⟨_, _, .send sending keys reserve skip applicationReady fresh usable nonempty version
       negotiated framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop
-      ackOnly ackPiggyback closeContents closeLevel pathUsable oneChallenge challengeRate
+      ackOnly ackPiggyback oneAck closeContents closeLevel pathUsable oneChallenge challengeRate
       challengeRoom (fun _ inFlight => absurd inFlight (by simp [InFlight, pure]))
       responseCount doneFirst
       (fun client initial none live => firstCrypto client initial ((firstSame client initial).mp none) live)

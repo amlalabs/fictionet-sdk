@@ -25,12 +25,7 @@ def bind01QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind01ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind01ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 35006⟩
 
-theorem bind01_query : ¬ QueryConforms bind01Query := by decide +kernel
-
-theorem bind01_query_clauses : queryFailures bind01Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind01_query_without_ad_cd : QueryConforms (clearAdCd bind01Query) := by decide +kernel
+theorem bind01_query : QueryConforms bind01Query := by decide +kernel
 
 theorem bind01_reply : UdpAnswerConforms bind01Query bind01Reply := by decide +kernel
 
@@ -59,12 +54,7 @@ def bind02QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind02ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind02ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 56429⟩
 
-theorem bind02_query : ¬ QueryConforms bind02Query := by decide +kernel
-
-theorem bind02_query_clauses : queryFailures bind02Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind02_query_without_ad_cd : QueryConforms (clearAdCd bind02Query) := by decide +kernel
+theorem bind02_query : QueryConforms bind02Query := by decide +kernel
 
 theorem bind02_reply : UdpAnswerConforms bind02Query bind02Reply := by decide +kernel
 
@@ -92,12 +82,7 @@ def bind03QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind03ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind03ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 49782⟩
 
-theorem bind03_query : ¬ QueryConforms bind03Query := by decide +kernel
-
-theorem bind03_query_clauses : queryFailures bind03Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind03_query_without_ad_cd : QueryConforms (clearAdCd bind03Query) := by decide +kernel
+theorem bind03_query : QueryConforms bind03Query := by decide +kernel
 
 theorem bind03_reply : UdpAnswerConforms bind03Query bind03Reply := by decide +kernel
 
@@ -125,12 +110,7 @@ def bind04QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind04ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind04ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 51584⟩
 
-theorem bind04_query : ¬ QueryConforms bind04Query := by decide +kernel
-
-theorem bind04_query_clauses : queryFailures bind04Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind04_query_without_ad_cd : QueryConforms (clearAdCd bind04Query) := by decide +kernel
+theorem bind04_query : QueryConforms bind04Query := by decide +kernel
 
 theorem bind04_reply : UdpAnswerConforms bind04Query bind04Reply := by decide +kernel
 
@@ -158,12 +138,7 @@ def bind05QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind05ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind05ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 33654⟩
 
-theorem bind05_query : ¬ QueryConforms bind05Query := by decide +kernel
-
-theorem bind05_query_clauses : queryFailures bind05Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind05_query_without_ad_cd : QueryConforms (clearAdCd bind05Query) := by decide +kernel
+theorem bind05_query : QueryConforms bind05Query := by decide +kernel
 
 theorem bind05_reply : UdpAnswerConforms bind05Query bind05Reply := by decide +kernel
 
@@ -185,10 +160,7 @@ def bind06Chunks : List (Dir × Bytes) := [
   0x1e, 0x0b, 0x01, 0x00, 0x00, 0x00, 0x6a, 0xfd, 0xa9, 0x37, 0xa5, 0x32, 0xeb, 0x75, 0xfc, 0xf7,
   0x24, 0xb2])]
 
-theorem bind06_client : ¬ TcpClientConforms bind06Chunks := by decide +kernel
-
-theorem bind06_client_clauses : tcpClientFailures bind06Chunks =
-    [(0, DnsTrace.Clause.querySender (DnsTrace.SenderClause.z))] := by decide +kernel
+theorem bind06_client : TcpClientConforms bind06Chunks := by decide +kernel
 
 theorem bind06_server : TcpServerConforms bind06Chunks := by decide +kernel
 
@@ -217,12 +189,7 @@ def bind07QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind07ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind07ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 50932⟩
 
-theorem bind07_query : ¬ QueryConforms bind07Query := by decide +kernel
-
-theorem bind07_query_clauses : queryFailures bind07Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind07_query_without_ad_cd : QueryConforms (clearAdCd bind07Query) := by decide +kernel
+theorem bind07_query : QueryConforms bind07Query := by decide +kernel
 
 theorem bind07_reply : UdpAnswerConforms bind07Query bind07Reply := by decide +kernel
 
@@ -248,12 +215,7 @@ def bind08QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind08ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind08ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 60449⟩
 
-theorem bind08_query : ¬ QueryConforms bind08Query := by decide +kernel
-
-theorem bind08_query_clauses : queryFailures bind08Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind08_query_without_ad_cd : QueryConforms (clearAdCd bind08Query) := by decide +kernel
+theorem bind08_query : QueryConforms bind08Query := by decide +kernel
 
 theorem bind08_reply : UdpAnswerConforms bind08Query bind08Reply := by decide +kernel
 
@@ -281,12 +243,7 @@ def bind09QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind09ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind09ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 37263⟩
 
-theorem bind09_query : ¬ QueryConforms bind09Query := by decide +kernel
-
-theorem bind09_query_clauses : queryFailures bind09Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind09_query_without_ad_cd : QueryConforms (clearAdCd bind09Query) := by decide +kernel
+theorem bind09_query : QueryConforms bind09Query := by decide +kernel
 
 theorem bind09_reply : UdpAnswerConforms bind09Query bind09Reply := by decide +kernel
 
@@ -314,12 +271,7 @@ def bind10QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind10ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind10ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 34145⟩
 
-theorem bind10_query : ¬ QueryConforms bind10Query := by decide +kernel
-
-theorem bind10_query_clauses : queryFailures bind10Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind10_query_without_ad_cd : QueryConforms (clearAdCd bind10Query) := by decide +kernel
+theorem bind10_query : QueryConforms bind10Query := by decide +kernel
 
 theorem bind10_reply : UdpAnswerConforms bind10Query bind10Reply := by decide +kernel
 
@@ -347,12 +299,7 @@ def bind11QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind11ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind11ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 53804⟩
 
-theorem bind11_query : ¬ QueryConforms bind11Query := by decide +kernel
-
-theorem bind11_query_clauses : queryFailures bind11Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind11_query_without_ad_cd : QueryConforms (clearAdCd bind11Query) := by decide +kernel
+theorem bind11_query : QueryConforms bind11Query := by decide +kernel
 
 theorem bind11_reply : UdpAnswerConforms bind11Query bind11Reply := by decide +kernel
 
@@ -379,12 +326,7 @@ def bind12QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind12ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind12ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 40940⟩
 
-theorem bind12_query : ¬ QueryConforms bind12Query := by decide +kernel
-
-theorem bind12_query_clauses : queryFailures bind12Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind12_query_without_ad_cd : QueryConforms (clearAdCd bind12Query) := by decide +kernel
+theorem bind12_query : QueryConforms bind12Query := by decide +kernel
 
 theorem bind12_reply : UdpAnswerConforms bind12Query bind12Reply := by decide +kernel
 
@@ -410,12 +352,7 @@ def bind13QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind13ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind13ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 60893⟩
 
-theorem bind13_query : ¬ QueryConforms bind13Query := by decide +kernel
-
-theorem bind13_query_clauses : queryFailures bind13Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind13_query_without_ad_cd : QueryConforms (clearAdCd bind13Query) := by decide +kernel
+theorem bind13_query : QueryConforms bind13Query := by decide +kernel
 
 theorem bind13_reply : UdpAnswerConforms bind13Query bind13Reply := by decide +kernel
 
@@ -442,12 +379,7 @@ def bind14QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind14ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind14ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 52165⟩
 
-theorem bind14_query : ¬ QueryConforms bind14Query := by decide +kernel
-
-theorem bind14_query_clauses : queryFailures bind14Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind14_query_without_ad_cd : QueryConforms (clearAdCd bind14Query) := by decide +kernel
+theorem bind14_query : QueryConforms bind14Query := by decide +kernel
 
 theorem bind14_reply : UdpAnswerConforms bind14Query bind14Reply := by decide +kernel
 
@@ -472,12 +404,7 @@ def bind15QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind15ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind15ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 57880⟩
 
-theorem bind15_query : ¬ QueryConforms bind15Query := by decide +kernel
-
-theorem bind15_query_clauses : queryFailures bind15Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind15_query_without_ad_cd : QueryConforms (clearAdCd bind15Query) := by decide +kernel
+theorem bind15_query : QueryConforms bind15Query := by decide +kernel
 
 theorem bind15_reply : UdpAnswerConforms bind15Query bind15Reply := by decide +kernel
 
@@ -513,19 +440,9 @@ def bind16QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind16ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind16ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 46560⟩
 
-theorem bind16_query : ¬ QueryConforms bind16Query := by decide +kernel
+theorem bind16_query : QueryConforms bind16Query := by decide +kernel
 
-theorem bind16_query_clauses : queryFailures bind16Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind16_query_without_ad_cd : QueryConforms (clearAdCd bind16Query) := by decide +kernel
-
-theorem bind16_reply : ¬ UdpAnswerConforms bind16Query bind16Reply := by decide +kernel
-
-theorem bind16_reply_clauses : udpAnswerFailures bind16Query bind16Reply =
-    [DnsTrace.Clause.replySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind16_reply_without_ad_cd : UdpAnswerConforms (clearAdCd bind16Query) (clearAdCd bind16Reply) := by decide +kernel
+theorem bind16_reply : UdpAnswerConforms bind16Query bind16Reply := by decide +kernel
 
 theorem bind16_match : UdpReplyMatches bind16Query bind16Reply bind16QuerySrc bind16QueryDst bind16ReplySrc bind16ReplyDst := by decide +kernel
 
@@ -588,10 +505,7 @@ def bind17Chunks : List (Dir × Bytes) := [
   0xa1, 0x16, 0xe6, 0xca, 0x7b, 0x01, 0x00, 0x00, 0x00, 0x6a, 0xfd, 0xa9, 0x37, 0xa4, 0xca, 0xe5,
   0x4a, 0x66, 0xd2, 0x04, 0x42])]
 
-theorem bind17_client : ¬ TcpClientConforms bind17Chunks := by decide +kernel
-
-theorem bind17_client_clauses : tcpClientFailures bind17Chunks =
-    [(0, DnsTrace.Clause.querySender (DnsTrace.SenderClause.z))] := by decide +kernel
+theorem bind17_client : TcpClientConforms bind17Chunks := by decide +kernel
 
 theorem bind17_server : TcpServerConforms bind17Chunks := by decide +kernel
 
@@ -612,12 +526,7 @@ def bind18QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind18ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind18ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 59650⟩
 
-theorem bind18_query : ¬ QueryConforms bind18Query := by decide +kernel
-
-theorem bind18_query_clauses : queryFailures bind18Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind18_query_without_ad_cd : QueryConforms (clearAdCd bind18Query) := by decide +kernel
+theorem bind18_query : QueryConforms bind18Query := by decide +kernel
 
 theorem bind18_reply : UdpAnswerConforms bind18Query bind18Reply := by decide +kernel
 
@@ -645,9 +554,7 @@ def bind19ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 60264⟩
 theorem bind19_query : ¬ QueryConforms bind19Query := by decide +kernel
 
 theorem bind19_query_clauses : queryFailures bind19Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z), DnsTrace.Clause.queryVersion] := by decide +kernel
-
-theorem bind19_query_without_ad_cd : ¬ QueryConforms (clearAdCd bind19Query) := by decide +kernel
+    [DnsTrace.Clause.queryVersion] := by decide +kernel
 
 theorem bind19_reply : UdpAnswerConforms bind19Query bind19Reply := by decide +kernel
 
@@ -671,19 +578,12 @@ def bind20QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind20ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind20ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 43961⟩
 
-theorem bind20_query : ¬ QueryConforms bind20Query := by decide +kernel
-
-theorem bind20_query_clauses : queryFailures bind20Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind20_query_without_ad_cd : QueryConforms (clearAdCd bind20Query) := by decide +kernel
+theorem bind20_query : QueryConforms bind20Query := by decide +kernel
 
 theorem bind20_reply : ¬ UdpAnswerConforms bind20Query bind20Reply := by decide +kernel
 
 theorem bind20_reply_clauses : udpAnswerFailures bind20Query bind20Reply =
     [DnsTrace.Clause.replyRd] := by decide +kernel
-
-theorem bind20_reply_without_ad_cd : ¬ UdpAnswerConforms (clearAdCd bind20Query) (clearAdCd bind20Reply) := by decide +kernel
 
 theorem bind20_match : ¬ UdpReplyMatches bind20Query bind20Reply bind20QuerySrc bind20QueryDst bind20ReplySrc bind20ReplyDst := by decide +kernel
 
@@ -711,12 +611,7 @@ def bind21QueryDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind21ReplySrc : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 15353⟩
 def bind21ReplyDst : Endpoint := ⟨[0x7f, 0x00, 0x00, 0x01], 58389⟩
 
-theorem bind21_query : ¬ QueryConforms bind21Query := by decide +kernel
-
-theorem bind21_query_clauses : queryFailures bind21Query =
-    [DnsTrace.Clause.querySender (DnsTrace.SenderClause.z)] := by decide +kernel
-
-theorem bind21_query_without_ad_cd : QueryConforms (clearAdCd bind21Query) := by decide +kernel
+theorem bind21_query : QueryConforms bind21Query := by decide +kernel
 
 theorem bind21_reply : UdpAnswerConforms bind21Query bind21Reply := by decide +kernel
 
@@ -734,10 +629,7 @@ def bind22Chunks : List (Dir × Bytes) := [
   0x6e, 0xc9, 0x01, 0x00, 0x00, 0x00, 0x6a, 0xfd, 0xa9, 0x37, 0x2b, 0x15, 0x29, 0x29, 0x94, 0x88,
   0xae, 0x9f, 0x00, 0x0f, 0x00, 0x02, 0x00, 0x12])]
 
-theorem bind22_client : ¬ TcpClientConforms bind22Chunks := by decide +kernel
-
-theorem bind22_client_clauses : tcpClientFailures bind22Chunks =
-    [(0, DnsTrace.Clause.querySender (DnsTrace.SenderClause.z))] := by decide +kernel
+theorem bind22_client : TcpClientConforms bind22Chunks := by decide +kernel
 
 theorem bind22_server : TcpServerConforms bind22Chunks := by decide +kernel
 
@@ -756,10 +648,7 @@ def bind23Chunks : List (Dir × Bytes) := [
   0x34, 0x70, 0xff, 0x53, 0x43, 0x29, 0xc1, 0x21, 0x01, 0x00, 0x00, 0x00, 0x6a, 0xfd, 0xa9, 0x37,
   0xa5, 0x12, 0x75, 0x92, 0xeb, 0xec, 0x79, 0xb9])]
 
-theorem bind23_client : ¬ TcpClientConforms bind23Chunks := by decide +kernel
-
-theorem bind23_client_clauses : tcpClientFailures bind23Chunks =
-    [(0, DnsTrace.Clause.querySender (DnsTrace.SenderClause.z))] := by decide +kernel
+theorem bind23_client : TcpClientConforms bind23Chunks := by decide +kernel
 
 theorem bind23_server : TcpServerConforms bind23Chunks := by decide +kernel
 
@@ -1201,7 +1090,5 @@ theorem bindCrafted40_query : ¬ QueryConforms bindCrafted40Query := by decide +
 
 theorem bindCrafted40_query_clauses : queryFailures bindCrafted40Query =
     [DnsTrace.Clause.queryDecode (Dns.DecodeError.headerTooShort)] := by decide +kernel
-
-theorem bindCrafted40_query_without_ad_cd : ¬ QueryConforms (clearAdCd bindCrafted40Query) := by decide +kernel
 
 end DnsTrace.Traces.Bind

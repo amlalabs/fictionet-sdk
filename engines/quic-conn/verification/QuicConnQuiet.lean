@@ -21,15 +21,13 @@ sends few packets in a number space, whatever it chooses to do:
   back). So the packets in flight are at most the verdicts plus `sentLimit`.
 
 `quiet_sends_bounded` is that count. `quiet_numbers_bounded` turns it into a
-bound on how far the packet numbers of the space advance: each send or seal
-failure moves `next` by at most two (`Step.send`'s and `Step.sealFailure`'s
-`skip`). The bound charges the seal failures explicitly: `Step.sealFailure` is
-not tied to an attempted seal, so a quiet window alone does not keep
-`ack_enabled`'s `encodable` hypothesis (a run of failures at one clock value
-can spend the encodable range). The sends themselves are bounded by the owed
-acknowledgments, the verdicts and the table. The verdicts are the peer's (an
-acknowledgment) or bounded by the PTO backoff (`due_backoff`); bounding them is
-a separate step.
+bound on how far the packet numbers of the space advance: each send moves
+`next` by at most two (`Step.send`'s `skip`), and a failed seal closes the
+connection (`Step.sealFailure`, the supervisor's Decision 1), so a window that
+ends live holds none (`count_seal_live`). A quiet window therefore keeps `next`
+within `2 * (owed + verdicts + sentLimit)` of where it started. The verdicts
+are the peer's (an acknowledgment) or bounded by the PTO backoff
+(`due_backoff`); bounding them is a separate step.
 
 `quiet_sends_inventory` takes the owed acknowledgments at the start as their
 exact list (`OwedInventory`), so the bound is the count the state holds.
@@ -600,15 +598,8 @@ theorem step_row_credit {s t : Machine} {ev : Event} {out : List Effect} (r : Re
   | sealFailure space number =>
       cases h with
       | sealFailure =>
-          simp only [TrackedSendIn, VerdictIn, Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
-          refine Nat.le_of_eq (row_credit_extend r ?_ ?_ ?_ ?_).symm
-          · rfl
-          rotate_left
-          · rfl
-          · rfl
-          by_cases same : sp = space
-          · subst same; simp only [setAt_same]; exact Nat.le_of_lt (reserve_strict ‹Reserve _ _ _›).2.2.1
-          · simp [setAt_other _ _ _ _ same]
+          -- Decision 1: a failed seal closes the connection.
+          exact absurd live (by simp [closing, Live])
   | complete =>
       cases h
       case completeServer =>
@@ -648,8 +639,8 @@ theorem step_next {s t : Machine} {ev : Event} {out : List Effect} (h : Step s e
           have skip : number ≤ s.next space + 1 := by assumption
           have e := reserve_after ‹Reserve _ _ _›
           by_cases same : sp = space
-          · subst same; simp only [setAt_same, e]; simp [SealFailureIn]; omega
-          · simp [setAt_other _ _ _ _ same]
+          · subst same; simp only [closing, setAt_same, e]; simp [SealFailureIn]; omega
+          · simp [closing, setAt_other _ _ _ _ same]
   | packet p => exact absurd rfl (noPacket p)
   | acked =>
       cases h
@@ -737,9 +728,34 @@ theorem quiet_sends_bounded (tr : Trace) {i j : Nat} (sp : Space) (order : i ≤
   rw [cfgAt j order (Nat.le_refl j)] at creditEnd
   omega
 
+/-- A failed seal closes the connection (the engine's choice, RFC 9000
+sections 10.2 and 20.1). -/
+theorem seal_failure_not_live {s t : Machine} {sp : Space} {n : Nat} {out : List Effect}
+    (h : Step s (.sealFailure sp n) out t) : ¬ Live t.phase := by
+  cases h
+  simp [closing, Live]
+
+/-- So a window that ends live holds no seal failure. -/
+theorem count_seal_live (tr : Trace) {i j : Nat} (sp : Space) (order : i ≤ j) (j_le : j ≤ tr.steps)
+    (live : Live (tr.state j).phase) : Count tr (SealFailureIn sp) i j = 0 := by
+  induction j, order using Nat.le_induction with
+  | base => exact count_self tr _ i
+  | succ j ij ih =>
+      have prevLive : Live (tr.state j).phase :=
+        Classical.byContradiction fun d => trace_not_live tr (Nat.le_succ j) j_le d live
+      have none_ : SealFailureIn sp (tr.event j) = false := by
+        have h := tr.step (show j < tr.steps by omega)
+        cases e : tr.event j with
+        | sealFailure space number =>
+            rw [e] at h
+            exact absurd live (seal_failure_not_live h)
+        | _ => rfl
+      rw [count_succ tr _ ij, ih (by omega) prevLive, none_]
+      rfl
+
 /-- RFC 9000 sections 12.3 and 17.1: in the same window the packet numbers of
-the space advance by at most twice the sends `quiet_sends_bounded` allows and
-the seal failures. -/
+the space advance by at most twice the sends `quiet_sends_bounded` allows. No
+seal failure lies in the window (`count_seal_live`). -/
 theorem quiet_numbers_bounded (tr : Trace) {i j : Nat} (sp : Space) (order : i ≤ j)
     (j_le : j ≤ tr.steps)
     (quiet : ∀ k, i ≤ k → k < j → (∀ p, tr.event k ≠ .packet p) ∧
@@ -747,10 +763,10 @@ theorem quiet_numbers_bounded (tr : Trace) {i j : Nat} (sp : Space) (order : i �
     (live : Live (tr.state j).phase) (owed : List Nat)
     (within : ∀ n, (tr.state i).ackOwed sp n ≠ none → n ∈ owed) :
     (tr.state j).next sp ≤ (tr.state i).next sp + 2 * (owed.length +
-      Count tr (VerdictIn sp) i j + (tr.state i).config.sentLimit +
-      Count tr (SealFailureIn sp) i j) := by
+      Count tr (VerdictIn sp) i j + (tr.state i).config.sentLimit) := by
   have sends := quiet_sends_bounded tr sp order j_le quiet live owed within
   have moved := window_next tr sp order j_le (fun k a b => (quiet k a b).1)
+  have none_ := count_seal_live tr sp order j_le live
   omega
 
 /-- The owed acknowledgments of `sp`, listed once each. -/
@@ -775,6 +791,7 @@ theorem quiet_sends_inventory (tr : Trace) {i j : Nat} (sp : Space) (order : i �
 #print axioms step_next
 #print axioms quiet_sends_bounded
 #print axioms quiet_numbers_bounded
+#print axioms count_seal_live
 #print axioms quiet_sends_inventory
 
 end QuicConnSpec

@@ -14,7 +14,8 @@ open Dns
 
 /-- The clauses of `SenderRules`, in the order the spec states them. -/
 inductive SenderClause where
-  /-- RFC 1035 4.1.1: Z zero. -/
+  /-- RFC 1035 4.1.1, RFC 6895 2: the Z bit (header bit 9) zero. AD and CD
+  (bits 10 and 11, RFC 2535 6.1) are free. -/
   | z
   /-- RFC 1035 4.1.1, RFC 6891 9: a defined RCODE. -/
   | rcode
@@ -38,7 +39,7 @@ deriving DecidableEq, Repr
 
 /-- Each clause of `SenderRules` with whether it holds. -/
 def senderChecks (m : Message) : List (SenderClause × Bool) :=
-    [(.z, decide (m.header.z.val = 0)),
+    [(.z, decide (m.header.z.val < 4)),
      (.rcode, decide (m.rcode ≤ Rcode.baseLimit m.header.qr ∨
         (m.rcode = Rcode.badVers ∧ m.opt?.isSome))),
      (.ttl, decide (∀ r ∈ m.records, r.ttlRaw.val < 2 ^ 31)),
@@ -219,19 +220,5 @@ theorem senderFailures_nil_iff (m : Message) : senderFailures m = [] ↔ SenderR
   unfold senderChecks SenderClauses
   simp only [List.mem_cons, List.mem_nil_iff, or_false, forall_eq_or_imp, forall_eq,
     decide_eq_true_eq]
-
-/-! ## The AD and CD bits
-
-RFC 1035 4.1.1 calls the three header bits after RA "Z" and requires them
-zero; the spec decodes them as `Header.z` and `SenderRules` requires
-`z = 0`. RFC 2535 6.1 assigned two of them, AD (bit 10) and CD (bit 11),
-and RFC 4035 3.1.6, 3.2.2, 3.2.3 and RFC 6840 5.7, 5.9 define when they
-are set; only bit 9 is still Z (RFC 6895 2). Clearing octet 3's bits
-0x20 (AD) and 0x10 (CD) in a capture and checking the result with the
-unchanged relations shows what the capture's verdict would be if
-`SenderRules` constrained only bit 9. -/
-
-/-- The message with AD and CD cleared (octet 3, bits 0x20 and 0x10). -/
-def clearAdCd (b : Bytes) : Bytes := b.set 3 ((b.getD 3 0) &&& 0xCF)
 
 end DnsTrace

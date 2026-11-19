@@ -39,10 +39,10 @@ def rtt.quic.Quic.base_pto
   (confirmed : Bool) (cap : Std.U64) :
   Result Std.U128
   := do
-  let i ← lift (UScalar.cast .U128 self.smoothed)
-  let i1 ← lift (UScalar.cast .U128 self.variation)
+  let i ← lift (core.convert.num.FromU128U64.from self.smoothed)
+  let i1 ← lift (core.convert.num.FromU128U64.from self.variation)
   let i2 ← 4#u128 * i1
-  let i3 ← lift (UScalar.cast .U128 cfg.granularity)
+  let i3 ← lift (core.convert.num.FromU128U64.from cfg.granularity)
   let i4 ← rtt.maximum i2 i3
   let base ← i + i4
   let application ←
@@ -51,7 +51,7 @@ def rtt.quic.Quic.base_pto
     | rtt.quic.Space.Handshake => ok false
     | rtt.quic.Space.Application => ok true
   if application && confirmed
-  then let i5 ← lift (UScalar.cast .U128 cap)
+  then let i5 ← lift (core.convert.num.FromU128U64.from cap)
        base + i5
   else ok base
 

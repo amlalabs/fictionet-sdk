@@ -1,4 +1,12 @@
 #![no_std]
+#![forbid(unsafe_code)]
+// Aeneas emits axioms for integer TryFrom. The checksum deliberately
+// extracts 16-bit words, and the send path bounds the header length.
+#![allow(clippy::cast_possible_truncation)]
+// Aeneas leaves Option::map_or and Option::map_or_else opaque.
+#![allow(clippy::option_if_let_else)]
+// Aeneas leaves Option's Try and residual conversions opaque.
+#![allow(clippy::question_mark)]
 //! UDP between one IP layer and the applications of one host (RFC 768,
 //! RFC 8200 section 8.1, RFC 1122 section 4.1), written from
 //! `engines/udp/verification/UdpEngineSpec.lean`. No I/O: inputs from IP and
@@ -23,33 +31,38 @@ use fictionet_proto_udp::udp::{self, HEADER_LEN};
 /// (128 bits, RFC 8200 8.1), most significant bit first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Address {
+    /// IPv4 address in network byte order.
     V4(u32),
+    /// IPv6 address in network byte order.
     V6(u128),
 }
 
 impl Address {
-    pub fn is_v4(&self) -> bool {
+    /// Whether this address belongs to IPv4.
+    #[must_use]
+    pub const fn is_v4(&self) -> bool {
         match self {
-            Address::V4(_) => true,
-            Address::V6(_) => false,
+            Self::V4(_) => true,
+            Self::V6(_) => false,
         }
     }
 
     /// The same address.
-    pub fn same(&self, other: &Address) -> bool {
+    #[must_use]
+    pub const fn same(&self, other: &Self) -> bool {
         match (self, other) {
-            (Address::V4(a), Address::V4(b)) => *a == *b,
-            (Address::V6(a), Address::V6(b)) => *a == *b,
-            (Address::V4(_), Address::V6(_)) => false,
-            (Address::V6(_), Address::V4(_)) => false,
+            (Self::V4(a), Self::V4(b)) => *a == *b,
+            (Self::V6(a), Self::V6(b)) => *a == *b,
+            _ => false,
         }
     }
 
     /// A multicast or limited-broadcast address: IPv4 class D (RFC 1122
-    /// 3.2.1.3) and 255.255.255.255, IPv6 ff00::/8 (RFC 4291 2.7).
-    pub fn is_group(&self) -> bool {
+    /// 3.2.1.3) and 255.255.255.255, IPv6 `ff00::/8` (RFC 4291 2.7).
+    #[must_use]
+    pub const fn is_group(&self) -> bool {
         match self {
-            Address::V4(a) => {
+            Self::V4(a) => {
                 // Class D is 224.0.0.0 to 239.255.255.255: the top four bits
                 // are 1110.
                 if *a >> 28 == 0xe {
@@ -57,47 +70,49 @@ impl Address {
                 }
                 *a == u32::MAX
             }
-            Address::V6(a) => *a >> 120 == 0xff,
+            Self::V6(a) => *a >> 120 == 0xff,
         }
     }
 }
 
 /// Whether `a` and `b` are both IPv4 or both IPv6.
-fn same_family(a: &Address, b: &Address) -> bool {
+const fn same_family(a: &Address, b: &Address) -> bool {
     a.is_v4() == b.is_v4()
 }
 
 /// An endpoint: an address, or every local address (`None`), and a port.
 #[derive(Clone, Copy, Debug)]
 pub struct Binding {
+    /// Local address, or a wildcard for all local addresses.
     pub address: Option<Address>,
+    /// Local UDP port.
     pub port: u16,
 }
 
 impl Binding {
     /// The same endpoint.
-    pub fn same(&self, other: &Binding) -> bool {
+    #[must_use]
+    pub const fn same(&self, other: &Self) -> bool {
         if self.port != other.port {
             return false;
         }
         match (&self.address, &other.address) {
             (Some(a), Some(b)) => a.same(b),
             (None, None) => true,
-            (Some(_), None) => false,
-            (None, Some(_)) => false,
+            _ => false,
         }
     }
 
     /// Two endpoints on one port overlap when either is a wildcard or they
     /// name the same address.
-    pub fn overlaps(&self, other: &Binding) -> bool {
+    #[must_use]
+    pub const fn overlaps(&self, other: &Self) -> bool {
         if self.port != other.port {
             return false;
         }
         match (&self.address, &other.address) {
             (Some(a), Some(b)) => a.same(b),
-            (None, _) => true,
-            (Some(_), None) => true,
+            _ => true,
         }
     }
 }
@@ -105,184 +120,284 @@ impl Binding {
 /// Written out: the derived `PartialEq` compares the `Option` field with the
 /// standard library's `Option::eq`, which Aeneas translates to an axiom.
 impl PartialEq for Binding {
-    fn eq(&self, other: &Binding) -> bool {
+    fn eq(&self, other: &Self) -> bool {
         self.same(other)
     }
 }
 
 impl Eq for Binding {}
 
-/// A datagram IP passes up (RFC 768 IP Interface, RFC 1122 4.1.3.2,
-/// 4.1.3.5): the IP header's addresses, the specific destination, the
-/// UDP datagram as received, the IP options, the TOS, and two of IP's
-/// verdicts (see the spec's header).
+/// A UDP datagram passed up by IP.
+///
+/// See RFC 768 IP Interface and RFC 1122 sections 4.1.3.2 and 4.1.3.5
+/// for the fields IP passes to UDP.
 pub struct Datagram<B> {
+    /// Source address from the IP header.
     pub source: Address,
+    /// Destination address from the IP header.
     pub destination: Address,
+    /// Local address IP selected for delivery.
     pub specific_destination: Address,
+    /// Received UDP header and payload.
     pub bytes: B,
+    /// IP options received with the datagram.
     pub options: B,
+    /// Type of service received from IP.
     pub tos: u8,
+    /// Whether IP permits an ICMP error response.
     pub reply_allowed: bool,
+    /// Whether IP classified the destination as a directed broadcast.
     pub directed_broadcast: bool,
 }
 
 /// An ICMP error IP received about a datagram this host sent, as RFC 1122
-/// 3.4 RECV_ICMP passes it up (RFC 1122 4.1.3.3).
+/// 3.4 `RECV_ICMP` passes it up (RFC 1122 4.1.3.3).
 pub struct IcmpError<B> {
+    /// IP address of the host that sent the ICMP message.
     pub sender: Address,
+    /// Destination address of the ICMP message.
     pub destination: Address,
+    /// IP options accompanying the ICMP message.
     pub options: B,
+    /// ICMP message type.
     pub kind: u8,
+    /// ICMP message code.
     pub code: u8,
+    /// Four type-specific bytes following the ICMP checksum.
     pub rest: [u8; 4],
+    /// Quoted original IP header.
     pub original_header: B,
+    /// Local source address of the quoted datagram.
     pub local_address: Address,
+    /// Remote destination of the quoted datagram.
     pub remote: Address,
     /// The quoted octets of the original UDP datagram, from its header on.
     pub quoted: B,
 }
 
 impl<B> IcmpError<B> {
-    /// ICMPv4 Source Quench, type 4 (RFC 792). ICMPv6 has none; its type 4
+    /// `ICMPv4` Source Quench, type 4 (RFC 792). `ICMPv6` has none; its type 4
     /// is Parameter Problem (RFC 4443).
-    fn is_source_quench(&self) -> bool {
+    const fn is_source_quench(&self) -> bool {
         self.sender.is_v4() && self.kind == 4
     }
 }
 
+/// Datagrams and error notifications delivered by IP.
 pub enum IpInput<B> {
+    /// A UDP datagram received by IP.
     Datagram(Datagram<B>),
+    /// An ICMP error quoting a sent UDP datagram.
     Icmp(IcmpError<B>),
 }
 
 /// A send (RFC 768 User Interface, RFC 1122 3.4 SEND and 4.1.4).
 pub struct Send<B> {
+    /// The local endpoint on whose behalf to send.
     pub binding: Binding,
+    /// Requested source address, if specified.
     pub source: Option<Address>,
+    /// Remote IP address.
     pub destination: Address,
+    /// Remote UDP port.
     pub destination_port: u16,
+    /// UDP payload buffer.
     pub payload: B,
+    /// Options passed to IP for this datagram.
     pub options: B,
+    /// Requested time to live or hop limit, if specified.
     pub ttl: Option<u8>,
+    /// Requested type of service, if specified.
     pub tos: Option<u8>,
+    /// Requested IP identification, if specified.
     pub id: Option<u16>,
+    /// Whether IP should prohibit fragmentation.
     pub dont_fragment: bool,
+    /// Whether to compute the UDP checksum.
     pub checksum: bool,
 }
 
-/// RFC 1122 3.4 ADVISE_DELIVPROB(sense, local, remote, TOS).
+/// RFC 1122 3.4 `ADVISE_DELIVPROB(sense`, local, remote, TOS).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Advice {
+    /// Whether delivery appears possible.
     pub positive: bool,
+    /// Local address this advice concerns.
     pub local_address: Address,
+    /// Remote address this advice concerns.
     pub remote: Address,
+    /// Type of service this advice concerns.
     pub tos: u8,
 }
 
+/// One application request to the UDP engine.
 pub enum Command<B> {
     /// Port 0 asks for an ephemeral port.
     Bind {
+        /// Local address, or a wildcard for all local addresses.
         address: Option<Address>,
+        /// Requested port, or zero for an ephemeral port.
         port: u16,
     },
+    /// Close this endpoint and discard any unread deliveries.
     Unbind(Binding),
+    /// Send a datagram from a bound endpoint.
     Send(Send<B>),
-    /// GET_SRCADDR(remote, TOS).
+    /// `GET_SRCADDR(remote`, TOS).
     SourceAddress {
+        /// Remote destination for the selection.
         remote: Address,
+        /// Requested type of service.
         tos: u8,
     },
-    /// GET_MAXSIZES(local, remote, TOS).
+    /// `GET_MAXSIZES(local`, remote, TOS).
     MaxSizes {
+        /// Local address of the path.
         local_address: Address,
+        /// Remote address of the path.
         remote: Address,
+        /// Requested type of service.
         tos: u8,
     },
+    /// Pass a delivery problem indication to IP.
     Advise(Advice),
 }
 
+/// Why an endpoint could not be bound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BindError {
+    /// The requested address is absent from this host.
     AddressNotLocal,
+    /// A binding already overlaps this endpoint.
     InUse,
+    /// No ephemeral port is available for this address.
     NoEphemeral,
     /// Every one of the `N` binding rows is taken.
     NoRoom,
 }
 
+/// Why an application datagram could not be sent.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SendError {
+    /// The named endpoint has no binding.
     NotBound,
+    /// The requested source differs from the bound address.
     SourceMismatch,
+    /// The datagram and options exceed the applicable length limit.
     TooLong,
+    /// An IPv6 datagram requires a checksum.
     ChecksumRequired,
+    /// The source and destination belong to different IP families.
     FamilyMismatch,
+    /// The requested source is absent from this host.
     SourceNotLocal,
+    /// IP could not select a local source.
     NoSourceAddress,
 }
 
+/// The result of an application command.
 #[derive(Clone, Copy, Debug)]
 pub enum Answer {
+    /// Result of a bind request.
     Bound {
+        /// Requested local address.
         address: Option<Address>,
+        /// Requested port.
         port: u16,
+        /// Established binding or the bind error.
         result: Result<Binding, BindError>,
     },
+    /// A queued send's chosen source address or the failure.
     Sent(Result<Address, SendError>),
+    /// Result of a source address request.
     Source {
+        /// Requested remote destination.
         remote: Address,
+        /// Requested type of service.
         tos: u8,
+        /// Selected local address, if IP found one.
         result: Option<Address>,
     },
+    /// Payload limits reported for an IP path.
     MaxSizes {
+        /// Local address of the path.
         local_address: Address,
+        /// Remote address of the path.
         remote: Address,
+        /// Requested type of service.
         tos: u8,
+        /// Maximum UDP payload length in bytes for reception.
         receive: usize,
+        /// Maximum UDP payload length in bytes for transmission.
         send: usize,
     },
+    /// The delivery problem indication queued for IP.
     Advised(Advice),
 }
 
 /// A datagram for an application: `data` is the span of its data in
 /// `bytes`, the datagram as IP gave it.
 pub struct Received<B> {
+    /// Remote source address from the IP header.
     pub source: Address,
+    /// Source port from the UDP header.
     pub source_port: u16,
+    /// Destination address from the IP header.
     pub destination: Address,
+    /// Local address selected by IP for delivery.
     pub specific_destination: Address,
+    /// Destination port from the UDP header.
     pub destination_port: u16,
+    /// Received UDP header and payload.
     pub bytes: B,
+    /// Payload span in the received datagram.
     pub data: Span,
+    /// IP options received with the datagram.
     pub options: B,
+    /// Type of service received from IP.
     pub tos: u8,
+    /// Whether a UDP checksum was present and verified.
     pub checksummed: bool,
 }
 
 /// An ICMP error with the ports read from the quoted UDP header.
 pub struct IcmpReport<B> {
+    /// ICMP error supplied by IP.
     pub error: IcmpError<B>,
+    /// Original UDP source port.
     pub local_port: u16,
+    /// Original UDP destination port.
     pub remote_port: u16,
 }
 
+/// One datagram or ICMP error queued for a bound endpoint.
 pub enum Delivery<B> {
+    /// A validated UDP datagram.
     Datagram(Received<B>),
+    /// An ICMP error for a datagram sent from this endpoint.
     IcmpError(IcmpReport<B>),
 }
 
 /// One datagram for IP: its addresses, the UDP header and the data, and
 /// what RFC 1122 4.1.4 passes to IP as given.
 pub struct Outgoing<B> {
+    /// Local source address selected for the datagram.
     pub source: Address,
+    /// Remote IP address.
     pub destination: Address,
+    /// Encoded UDP header ready for IP transmission.
     pub header: [u8; HEADER_LEN],
+    /// UDP payload buffer.
     pub payload: B,
+    /// Options passed to IP for this datagram.
     pub options: B,
+    /// Requested time to live or hop limit, if specified.
     pub ttl: Option<u8>,
+    /// Requested type of service, if specified.
     pub tos: Option<u8>,
+    /// Requested IP identification, if specified.
     pub id: Option<u16>,
+    /// Whether IP should prohibit fragmentation.
     pub dont_fragment: bool,
 }
 
@@ -291,28 +406,43 @@ enum Request<B> {
     Advise(Advice),
 }
 
+/// A request the UDP engine passes down to IP.
 pub enum IpOutput<B> {
+    /// Send this UDP datagram.
     Send(Outgoing<B>),
+    /// Update IP with this delivery problem indication.
     Advise(Advice),
     /// RFC 1122 4.1.3.1: ask IP to send ICMP Port Unreachable for this
     /// datagram.
     PortUnreachable(Datagram<B>),
 }
 
-/// Why a datagram, ICMP error or report was discarded; each is counted.
+/// Reason the engine discarded a datagram, ICMP error, or report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropReason {
+    /// The datagram's addresses belong to different IP families.
     FamilyMismatch,
+    /// The source address names a multicast or broadcast group.
     InvalidSource,
+    /// The datagram is shorter than the UDP header.
     Short,
+    /// The UDP length is invalid or exceeds the received bytes.
     BadLength,
+    /// An IPv6 datagram omitted its required checksum.
     Ipv6ZeroChecksum,
+    /// An IPv4 datagram omitted a checksum required by configuration.
     NoChecksum,
+    /// The checksum did not match the datagram.
     BadChecksum,
+    /// A binding has no capacity for this delivery.
     Full,
+    /// No endpoint accepted the datagram and the engine did not request a report.
     NoPort,
+    /// An earlier Port Unreachable request is still pending.
     ReportWaiting,
+    /// The ICMP quote does not include both UDP ports.
     IcmpShort,
+    /// No endpoint matches the quoted UDP source.
     IcmpNoPort,
     /// RFC 6633 5: "UDP endpoints MUST silently discard received ICMP
     /// Source Quench messages".
@@ -324,22 +454,22 @@ pub enum DropReason {
 }
 
 impl DropReason {
-    fn index(self) -> usize {
+    const fn index(self) -> usize {
         match self {
-            DropReason::FamilyMismatch => 0,
-            DropReason::InvalidSource => 1,
-            DropReason::Short => 2,
-            DropReason::BadLength => 3,
-            DropReason::Ipv6ZeroChecksum => 4,
-            DropReason::NoChecksum => 5,
-            DropReason::BadChecksum => 6,
-            DropReason::Full => 7,
-            DropReason::NoPort => 8,
-            DropReason::ReportWaiting => 9,
-            DropReason::IcmpShort => 10,
-            DropReason::IcmpNoPort => 11,
-            DropReason::SourceQuench => 12,
-            DropReason::SourceWithdrawn => 13,
+            Self::FamilyMismatch => 0,
+            Self::InvalidSource => 1,
+            Self::Short => 2,
+            Self::BadLength => 3,
+            Self::Ipv6ZeroChecksum => 4,
+            Self::NoChecksum => 5,
+            Self::BadChecksum => 6,
+            Self::Full => 7,
+            Self::NoPort => 8,
+            Self::ReportWaiting => 9,
+            Self::IcmpShort => 10,
+            Self::IcmpNoPort => 11,
+            Self::SourceQuench => 12,
+            Self::SourceWithdrawn => 13,
         }
     }
 }
@@ -350,9 +480,9 @@ impl DropReason {
 pub trait Ip {
     /// Whether `address` is one of this host's unicast addresses.
     fn is_local(&self, address: &Address) -> bool;
-    /// GET_SRCADDR(remote, TOS): a local address of the remote's family.
+    /// `GET_SRCADDR(remote`, TOS): a local address of the remote's family.
     fn source(&self, remote: &Address, tos: u8) -> Option<Address>;
-    /// GET_MAXSIZES(local, remote, TOS): MMS_R and MMS_S.
+    /// `GET_MAXSIZES(local`, remote, TOS): `MMS_R` and `MMS_S`.
     fn max_sizes(&self, local: &Address, remote: &Address, tos: u8) -> (usize, usize);
 }
 
@@ -367,6 +497,7 @@ pub struct Config {
     pub report_capacity: usize,
     /// Where port 0 binds pick from, inside 1024..65535 (RFC 6056 3.2).
     pub ephemeral_low: u16,
+    /// Last ephemeral port, inclusive.
     pub ephemeral_high: u16,
     /// Ask IP for Port Unreachable (RFC 1122 4.1.3.1, a SHOULD).
     pub report_unreachable: bool,
@@ -495,9 +626,8 @@ fn header(bytes: &[u8]) -> Result<udp::Header, DropReason> {
     parser.step(Time(0), &mut Piece::new(first));
     match parser.next() {
         Some(Ok(Fed::Last(found))) => Ok(found),
-        Some(Ok(Fed::More(_))) => Err(DropReason::Short),
         Some(Err(_)) => Err(DropReason::BadLength),
-        None => Err(DropReason::Short),
+        Some(Ok(Fed::More(_))) | None => Err(DropReason::Short),
     }
 }
 
@@ -537,15 +667,17 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
     }
 
     /// How many discards were counted under `reason`, modulo 2^64.
-    pub fn drops(&self, reason: DropReason) -> u64 {
+    pub const fn drops(&self, reason: DropReason) -> u64 {
         self.drops[reason.index()]
     }
 
-    fn drop(&mut self, reason: DropReason) {
+    const fn drop(&mut self, reason: DropReason) {
         let at = reason.index();
         self.drops[at] = self.drops[at].wrapping_add(1);
     }
 
+    /// Updates the engine's view of IP.
+    ///
     /// The host's addresses or IP's services changed, as when an address is
     /// acquired or a DHCP lease ends: from now on the engine asks `ip`. The
     /// host and IP own this view and give it here before any later send. A
@@ -558,8 +690,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         self.ip = ip;
         let kept = match &self.pending {
             Some(Request::Send(o)) => self.ip.is_local(&o.source),
-            Some(Request::Advise(_)) => true,
-            None => true,
+            _ => true,
         };
         if kept {
             return;
@@ -569,7 +700,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
     }
 
     /// Whether a command can be taken: none waits, and no answer waits.
-    fn user_room(&self) -> bool {
+    const fn user_room(&self) -> bool {
         if self.pending.is_some() {
             return false;
         }
@@ -659,16 +790,15 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             Ok(found) => found,
             Err(reason) => return self.drop(reason),
         };
-        let at = match self.lookup(&p.specific_destination, found.destination) {
-            Some(at) => at,
-            None => return self.unreachable(p),
+        let Some(at) = self.lookup(&p.specific_destination, found.destination) else {
+            return self.unreachable(p);
         };
         let length = usize::from(found.length);
         let receive_buffer = self.config.receive_buffer;
-        let used = match self.bindings.get(at) {
-            Some(counts) => counts.used,
-            None => return,
+        let Some(counts) = self.bindings.get(at) else {
+            return;
         };
+        let used = counts.used;
         if receive_buffer - used < length {
             return self.drop(DropReason::Full);
         }
@@ -710,15 +840,14 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         }
         let local_port = word(quoted[0], quoted[1]);
         let remote_port = word(quoted[2], quoted[3]);
-        let at = match self.lookup(&e.local_address, local_port) {
-            Some(at) => at,
-            None => return self.drop(DropReason::IcmpNoPort),
+        let Some(at) = self.lookup(&e.local_address, local_port) else {
+            return self.drop(DropReason::IcmpNoPort);
         };
         let report_capacity = self.config.report_capacity;
-        let reports = match self.bindings.get(at) {
-            Some(counts) => counts.reports,
-            None => return,
+        let Some(counts) = self.bindings.get(at) else {
+            return;
         };
+        let reports = counts.reports;
         if reports >= report_capacity {
             return self.drop(DropReason::Full);
         }
@@ -764,9 +893,9 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
     }
 
     /// A named address that is not one of this host's.
-    fn foreign(&self, address: &Option<Address>) -> bool {
+    fn foreign(&self, address: Option<Address>) -> bool {
         match address {
-            Some(a) => !self.ip.is_local(a),
+            Some(a) => !self.ip.is_local(&a),
             None => false,
         }
     }
@@ -774,7 +903,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
     /// A named port is granted exactly when free; port 0 gets the first
     /// free ephemeral port.
     fn bind_result(&self, address: Option<Address>, port: u16) -> Result<Binding, BindError> {
-        if self.foreign(&address) {
+        if self.foreign(address) {
             return Err(BindError::AddressNotLocal);
         }
         if port != 0 {
@@ -821,7 +950,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
 
     /// The source address a send names: the binding's when it names one (a
     /// send naming another is refused), else the one the send names.
-    fn named_source(c: &Send<B>) -> Result<Option<Address>, SendError> {
+    const fn named_source(c: &Send<B>) -> Result<Option<Address>, SendError> {
         match (&c.binding.address, &c.source) {
             (Some(a), Some(b)) => {
                 if a.same(b) {
@@ -841,7 +970,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
     }
 
     /// A named source must be of the destination's family and local (RFC
-    /// 1122 4.1.3.6); an unspecified one is IP's GET_SRCADDR (4.1.3.5).
+    /// 1122 4.1.3.6); an unspecified one is IP's `GET_SRCADDR` (4.1.3.5).
     fn choose_source(&self, c: &Send<B>) -> Result<Address, SendError> {
         match Self::named_source(c)? {
             Some(a) => {
@@ -861,7 +990,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
     }
 
     /// The UDP Length with the options fits the IP length field of the
-    /// destination's family, and fits MMS_S (RFC 791 3.1, RFC 8200 3, RFC
+    /// destination's family, and fits `MMS_S` (RFC 791 3.1, RFC 8200 3, RFC
     /// 1122 3.3.3).
     fn fits(&self, c: &Send<B>, source: &Address) -> bool {
         let length = c.payload.as_ref().len();
@@ -949,20 +1078,12 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         self.answer = Some(Answer::Sent(result));
     }
 
-    /// RFC 1122 4.1.4: GET_MAXSIZES in UDP payload octets, capped by the
+    /// RFC 1122 4.1.4: `GET_MAXSIZES` in UDP payload octets, capped by the
     /// length fields.
-    #[expect(
-        clippy::implicit_saturating_sub,
-        reason = "Aeneas's library has no theorem for saturating_sub; the two cases are proved as written"
-    )]
-    fn max_payload(v4: bool, size: usize) -> usize {
+    const fn max_payload(v4: bool, size: usize) -> usize {
         let field: usize = if v4 { 65535 - 20 } else { 65535 };
         let capped = if size < field { size } else { field };
-        if capped < HEADER_LEN {
-            0
-        } else {
-            capped - HEADER_LEN
-        }
+        capped.saturating_sub(HEADER_LEN)
     }
 
     fn command(&mut self, command: Command<B>) {
@@ -1000,10 +1121,6 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
     }
 
     /// The next delivery for binding `b`, in arrival order.
-    #[expect(
-        clippy::question_mark,
-        reason = "Aeneas has no model of the ? operator on Option"
-    )]
     pub fn read(&mut self, b: &Binding) -> Option<Delivery<B>> {
         let Some(at) = self.bindings.find(&Exact(*b)) else {
             return None;

@@ -45,8 +45,8 @@ def serial.quic_truncate
     let o ← serial.packet_window octets
     match o with
     | none => ok none
-    | some n => let i1 ← number % n
-                ok (some i1)
+    | some window => let i1 ← number % window
+                     ok (some i1)
 
 /-- [fictionet_core::serial::decode_next]:
     Source: 'core/src/serial.rs' -/
@@ -61,26 +61,26 @@ def serial.decode_next
     let o ← serial.packet_window octets
     match o with
     | none => ok none
-    | some n =>
-      if truncated >= n
+    | some window =>
+      if truncated >= window
       then ok none
       else
-        let i1 ← next / n
-        let i2 ← i1 * n
+        let i1 ← next / window
+        let i2 ← i1 * window
         let candidate ← i2 + truncated
-        let half ← n / 2#u64
+        let half ← window / 2#u64
         let i3 ← candidate + half
         if i3 <= next
         then
-          let i4 ← candidate + n
+          let i4 ← candidate + window
           if i4 < i
           then ok (some i4)
           else
             let i5 ← next + half
             if i5 < candidate
             then
-              if n <= candidate
-              then let i6 ← candidate - n
+              if window <= candidate
+              then let i6 ← candidate - window
                    ok (some i6)
               else if candidate >= i
                    then ok none
@@ -92,8 +92,8 @@ def serial.decode_next
           let i4 ← next + half
           if i4 < candidate
           then
-            if n <= candidate
-            then let i5 ← candidate - n
+            if window <= candidate
+            then let i5 ← candidate - window
                  ok (some i5)
             else if candidate >= i
                  then ok none
