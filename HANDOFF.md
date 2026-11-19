@@ -407,6 +407,34 @@ check and rustdoc passed again. The SIMD and codec meaning Lean packages
 passed 3,665 and 4,332 jobs. See the `container-*` logs and
 `lean-json-container-pinned.log` in `../simd-layer-scratch/`.
 
+The merge of JSON lane tip `e4e014518d` ports readiness and refusal
+proofs to the optimized parser's translated field reads and slot writes.
+The scalar scanner trace now follows `scan_string_loop_eq_reference`.
+It counts scalar reference visits, including the terminal probe on
+refusal. The hardware scan reads full blocks and can look beyond the
+decoded-byte budget before handing control to the scalar path. The
+trace's decoded-byte budget is a bound on those reference visits.
+
+| Lean theorem in `JsonProtoSpec.Runtime` | Statement |
+| --- | --- |
+| `canonical_decode_iff` | The bounded canonical grammar accepts the bytes with a given value exactly when the translated decoder succeeds and assigns that value to the root. |
+| `general_decode_iff` | Some value satisfies the bounded general grammar exactly when the translated general decoder succeeds. |
+| `encode_decode_roundtrip` | A canonical decoded document emits the canonical rendering into a sufficiently large caller buffer, preserves the suffix and decodes back to the same indexed value. |
+| `document_string_work`, `document_refusal_string_work` | Accepted and refused document traces bound the string scanner's scalar reference visits. |
+| `document_number_work`, `document_refusal_number_work` | Accepted and refused document traces bound the number scanner's loop visits and byte reads. |
+
+The nested `{"a":[null]}` example decodes at three nodes, depth two and
+exact byte and member limits. It encodes into a 13-byte buffer, preserves
+the thirteenth byte and decodes to the same value. No public theorem
+statement or RFC grammar changed in the integration. The JSON spec
+passed all 4,140 jobs with `lake build --wfail`. The eight declarations
+in `../simd-layer-scratch/lean-json-complete-axioms.log` use only
+`propext`, `Classical.choice` and `Quot.sound`. Format, baseline Rust
+tests, strict SIMD and JSON Clippy, rustdoc and the Aeneas translation
+check passed. The gate's required theorems include the new JSON
+acceptance and round trip, exact SIMD scan stop, shared-layer checksum
+refinement and work partition, and bitwise OR refinement.
+
 ## Commits
 
 | Commit | Change |
@@ -600,9 +628,13 @@ also passed.
    `codec/verification/meaning`, `simd`, `simd/verification/spec`,
    `proto-json` and `protocols/json/verification/spec`. Its log is
    `../force-all/mac-gate-logs/af8607628a2e4c880d71e9b6751d116874aa64b4.log`.
-   The previous gate for `9f5f883039` acquired its Mac slot and has its
-   own run log. Both services continue independently of this session.
-   The 8q and 8r candidates lack the SIMD verification targets.
+   The earlier gate for `9f5f883039` verified the SIMD and JSON packages
+   and the codec translation check. The full gate exited 1. Lake tried
+   to open two deleted generated checksum groups in `codec/verification`.
+   The same run found translation drift in the link protocol and UDP
+   engine. Record `1795046531298393000.json` names the Mac slot 1 SDK
+   checkout at commit `9f5f883039`. Full output is in
+   `../force-all/mac-gate-logs/9f5f883039c22544f1a8b29f4133351956af3926.log`.
 2. The Rust 1.95.0 bundle for base64url and JSON is ready for the
    coordinator. The Arm checksum and instruction runs above used Rust
    1.99.0. The new Apple measurements are pending.
@@ -610,8 +642,5 @@ also passed.
    codec source cleanly. The conflicts are in the two lane handoffs
    at the root, `xtask/src/main.rs` and generated codec groups.
    A dry merge with `main` at `64c137f81d` reports conflicts in `Cargo.lock`
-   and the obsolete per-crate `protocols/json/HANDOFF.md`.
-   JSON lane tip `8bd6b561dc` adds complete acceptance and nested round-trip
-   proofs. Its child readiness proof follows the JSON lane's original
-   `parse.Index.child` translation, so a future merge needs the same
-   translated field-read and slot-write bridge as the previous proof merge.
+   and the obsolete per-crate `protocols/json/HANDOFF.md`. Both findings
+   refer to the branch before the complete JSON proof integration.

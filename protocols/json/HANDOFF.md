@@ -86,6 +86,29 @@
   at `6a57732d7c974a91de600b952cc8747c474fccc0`. It reports zero translation
   axioms and zero theorem axioms. Cargo refreshed the root lockfile during the
   checks. That generated change was removed after the gate.
+- The recursive wire-to-index proof passed both private Lean builds, Cargo
+  tests and benchmark smoke cases, Clippy, formatting, Cargo doc and forced
+  Aeneas regeneration and check. Gate record
+  `proto-json-target/verify-runs/1795043541252195745.json` identifies
+  `cf729801b7`, this worktree and the private Aeneas library. It reports zero
+  translation and theorem axioms. Cargo refreshed the root lockfile during the
+  gate.
+- The scalar-completeness and parser-readiness checkpoint passed private
+  Lean builds, Cargo tests and benchmark smoke cases, Clippy, rustfmt, Cargo
+  doc and forced Aeneas regeneration and check. Gate record
+  `proto-json-target/verify-runs/1795045025534378309.json` identifies
+  `e54bf25d1e`, this worktree and the private library. The gate reports zero
+  translation and theorem axioms.
+- The complete grammar and scanner accounting checkpoint passed all nine
+  Rust tests and benchmark smoke cases, strict Clippy, rustfmt, Cargo doc,
+  forced Aeneas generation and the forced translation check. The private
+  specification build completed 4,014 jobs. The private translation build
+  completed 3,747 jobs with the existing packages-directory manifest warning.
+  Gate record `proto-json-target/verify-runs/1795046567470587736.json` names
+  this worktree, proof revision `52ab7ba284` and the private Aeneas library
+  at `6a57732d7c974a91de600b952cc8747c474fccc0`. It reports zero translation
+  and theorem axioms. The generated root lockfile update was removed after
+  verification.
 
 ## Theorems
 
@@ -163,6 +186,25 @@
 | `Runtime.DocumentTokens.scalar_value` | For either mode, a scalar meaning of the actual input token trace equals the value in the returned root slot. |
 | `Runtime.ChildInsertion.lists`, `Runtime.ChildList.agrees`, `Runtime.DocumentTokens.indexed_value` | A translated insertion appends in wire order for arrays and canonical objects. A general object insertion may permute children. The complete trace recovers the wire value from the returned index with exactly those recursive order rules. |
 | `Runtime.canonical_decode_accepts`, `Runtime.general_decode_accepts`, `Runtime.canonical_acceptance_unambiguous` | Successful public decodes satisfy the full independent bounded profile. Any acceptance of the same canonical bytes under the profile gives the same value as any interpretation of the returned canonical index. |
+| `canonical_tokens_source`, `general_tokens_source`, `Runtime.acceptance_source` | Independent acceptance supplies exact source lexemes with decoded scalars, number boundaries, whitespace and recursive resource budgets. |
+| `Runtime.lexed_next_ready`, `Runtime.lexed_end_ready`, `Runtime.delimiter_ready`, `Runtime.parse_value_prefix_ready` | Translated skips, delimiters and every valid value opener advance to the same unread UTF-8 suffix. String and container readiness require their local bounds. |
+| `Runtime.child_predecessor_ready`, `Runtime.child_ready`, `Runtime.step_child_ready`, `Runtime.step_comma_ready`, `Runtime.step_close_ready`, `Runtime.decode_trace_ready` | A fresh decoded name with the required order selects a predecessor. With capacity, a valid child step occupies exactly one new slot. Delimiter steps advance to the next phase or enclosing container. A finite complete translated trace returns the corresponding index through the public decoder. |
+| `Runtime.scalar_acceptance_complete` | Every independently accepted bounded scalar decodes in the selected mode to one occupied slot with the exact specified value. This includes permitted surrounding whitespace in general mode. |
+| `Runtime.decode_acceptance_complete`, `Runtime.canonical_decode_complete`, `Runtime.general_decode_complete` | Any independent bounded acceptance yields a finite successful translated run. Its index gives the same value in canonical mode and a recursively equivalent value in general mode. The trace is built by decreasing unread token count while preserving the remaining capacity and member-name constraints. |
+| `Runtime.canonical_decode_iff`, `Runtime.general_decode_iff`, `Runtime.decode_refines_ijson` | Public success agrees exactly with bounded acceptance in each profile. Successful decoding of the original bytes satisfies mandatory I-JSON requirements. |
+| `canonical_render_document`, `Runtime.indexed_root_renderable_decimals`, `Runtime.rendered_document_accepts`, `Runtime.encode_decode_roundtrip` | The canonical grammar reads the rendering of every indexed value, with exact decimals. If the bytes fit, the translated encoder writes the canonical rendering, preserves the buffer suffix and canonical decoding of the returned prefix recovers that same complete value. |
+| `Runtime.decode_dispatch_reads_bound`, `Runtime.decode_loop_child_prefix_reads_bound` | On either result, the initial skip, outer skips and dispatch, and final attempt take at most `2N + 2` byte-reader calls. Interior object-prefix skips and colon reads in the loop take at most the unread length plus two, including the last refusal. |
+| `Runtime.scan_string_trace`, `Runtime.StringScanTrace.work`, `Runtime.document_string_work`, `Runtime.document_refusal_string_work` | The translated quoted-string scanner tracks opening, scalar and terminal visits. Across the full document they total at most `N` on success and `N + 2*(S+2)` on refusal, with `S` the decoded string limit. |
+| `scan_number_work`, `scan_number_success_work`, `Runtime.document_number_work`, `Runtime.document_refusal_number_work` | The translated number loops count integer, fraction, exponent and endpoint comparison visits and their reads. Across full inputs, success takes at most `8N` visits and `10N` reads. Refusal takes at most `12N+4` visits and `15N` reads. |
+| `Runtime.literal_work_spec`, `Runtime.value_end_literal_work` | Translated literal reads compare at most five input/reference octet pairs per value, including a terminal mismatch. Input truncation before the loop uses zero comparisons. |
+
+`N` is the input length in bytes. These bounds account for work at the
+listed call sites. Numeric byte-read counts include reference bytes for
+endpoint comparisons and leave up to seven fixed scanner-wrapper probes
+per number outside the count. String counts are scanner dispatch attempts.
+UTF-8 continuation and hexadecimal reads inside a scalar attempt remain
+separate from that dispatch count. The implementation bounds those reads
+by the UTF-8 width and the four-hex-digit escape width.
 
 The independent spec examples cover a nested canonical object, escaped and
 literal Unicode, disallowed scalar values, duplicate names, exponent
@@ -197,6 +239,13 @@ that its indexed value is the empty array and the exact encoder payload is
 `[]`, and that the same decoder refuses `[` with `Syntax`. Its source trace
 contains exactly the opening and closing bracket tokens. The independent
 bounded profile and the translated index both give the empty array value.
+The same module proves that the general decoder accepts `\tnull\r` and
+stores the null value in exactly one occupied slot.
+`NestedTranslatedExamples.lean` proves that canonical `{"a":[null]}`
+decodes with a two-container depth limit, one-member limit, a one-byte
+decoded string limit and three slots. Re-encoding writes 12 bytes into a
+13-byte buffer, preserves the following byte, and canonical decoding
+recovers the same indexed document.
 `GeneralNumberRootExamples.lean` proves that the public general decoder reads
 `-12.50E+01` as exact −125 and `-0.000E+999` as zero, each in one occupied slot.
 
@@ -352,6 +401,24 @@ existing scalar kernel retains its verified partial-output behavior. The
 repeat logs, both Linux assembly targets and LLVM remarks are under
 `proto-json-target/codegen-review`.
 
+The recursive agreement continuation reused the same release executable,
+CPU and Divan settings. Canonical encoding of the 70-byte object took
+59.61 ns. Divan again measured zero Fictionet allocations. The raw log
+is `proto-json-target/bench-comparison-index-acceptance.log`.
+
+| JSON input | Fictionet general | Fictionet canonical | serde_json | simd-json |
+| ---: | ---: | ---: | ---: | ---: |
+| 70 B | 200.1 ns | 198.9 ns | 178.3 ns | 148.0 ns |
+| 82 B | 211.4 ns | — | 192.7 ns | 159.2 ns |
+| 1,024 B | 2.443 µs | 2.414 µs | 2.782 µs | 1.939 µs |
+
+| Raw bytes | Fictionet encode | Base64 encode | Fictionet decode | Base64 decode |
+| ---: | ---: | ---: | ---: | ---: |
+| 32 B | 19.07 ns | 15.07 ns | 21.25 ns | 18.58 ns |
+| 70 B | 33.93 ns | 23.75 ns | 36.74 ns | 29.08 ns |
+| 82 B | 38.64 ns | 24.85 ns | 42.36 ns | 31.43 ns |
+| 1,024 B | 405.5 ns | 216.5 ns | 443.0 ns | 272.8 ns |
+
 ## Continuation commits
 
 | Commit | Change |
@@ -387,15 +454,13 @@ repeat logs, both Linux assembly targets and LLVM remarks are under
 | `d755de0c29` | Verify the general wire grammar and rerun the reference benchmarks. |
 | `e7c303b7ef` | Prove depth, string, member and distinct-node bounds on the returned value. |
 | `8a0dc5036d` | Connect the grammar's scalar value to the returned index and check an exact array token trace. |
+| `cf729801b7` | Prove recursive wire-to-index agreement, bounded acceptance soundness and canonical uniqueness across the interface. |
+| `e54bf25d1e` | Prove scalar completeness and the translated reads and mutations used in a successful trace. |
+| `8bd6b561dc` | Prove full bounded decoder completeness, recursive canonical rendering and redecoding, and a nested translated round trip at exact limits. |
+| `52ab7ba284` | Account for scanner work on both accepted and refused runs and state the public grammar equivalences. |
 
 ## Open
 
-1. Prove public decoder completeness for all accepted inputs in the
-   independent bounded grammar. Then compose with exact recursive encoder
-   emission to prove nested canonical redecoding when the bytes fit. The
-   scalar round trip and concrete empty-array round trip are proved.
-2. Complete end-to-end scanner operation accounting. Outer attempt counts and
-   member-name comparison work, including terminal refusals, are proved.
-3. The workspace glob includes the crate without a members edit. Cargo
+1. The workspace glob includes the crate without a members edit. Cargo
    generates a lockfile entry for the new member. The root lockfile is outside
    this lane's permitted change scope.
