@@ -126,7 +126,8 @@ theorem mid_peer {W : World B S}
     { body := ⟨{ r with sndUna := r.sndUna }, ⟨w.shape, w.runs, w.next, w.ready, w.held⟩,
         ⟨base, text, rv, sv, hu, hu2, htext,
           ⟨c.cursor, c.packed, c.fin, c.quiet⟩⟩, b.gather, bv, b.deferredLen,
-        b.deferredFull, b.deferred, b.retained, b.retainedExact, b.options, b.sentCapacity,
+        b.deferredFull, b.deferred, b.deferredExact, b.retained, b.retainedExact,
+        b.retainedFormed, b.options, b.sentCapacity,
         b.clock, b.recvFits, b.sackFits⟩
       outlets := ⟨o.ip, o.user⟩
       frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves,
@@ -513,6 +514,7 @@ theorem receive_ack_mid (W : World B S)
   obtain ⟨w, hw, hwv⟩ := wire_spos ack ack.val rfl
   obtain ⟨s5, h5, tcb5, mid5⟩ := push_fx_mid W mid4 (.PathAck w) (by
     unfold ackEffects at roomE; simp only [List.length_append, List.length_cons] at roomE; omega)
+    (fun _ h => by cases h)
   have he5 : effect W.view (rules.Fx.PathAck w) = TcpSpec.Effect.pathAck (TcpSpec.wireSeq ack.val) := by
     simp only [effect, hwv]
   rw [he5] at mid5
@@ -652,6 +654,39 @@ theorem receive_ack_mid (W : World B S)
     · rw [hR, ite_of_neg _ _ hS]
       exact mid7
 
+/-! ## The contracts
+
+The two facts `Inside` does not carry yet, each ruled at 03:40 to go into
+it (TS): the scoreboard's ranges are separated (`Carried`), and the
+congestion words lie in their words (`congestion.mss ≤ 65535` in `Carried`,
+cwnd and the duplicate count below the margin in `Inner`, bytesAcked and
+limitedAllowance below their spec bounds). Until then the contracts are
+proved over `AckFacts` of every `Inside` TCB, and are not counted. -/
+
+/-- The facts the two contracts read beyond `Inside`. -/
+def AckFacts (t : TcpSpec.Tcb) : Prop :=
+  TcpSpec.Scoreboard.Sep t.peerSacks ∧ CongestionFits t.congestion
+
+/-- `AckAdvanceContract`, over `AckFacts`. -/
+theorem ack_advance_of (W : World B S)
+    (facts : ∀ c n t, Inside c n t → AckFacts t) :
+    AckAdvanceContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx p ack mid ins exact fresh holds
+  exact ack_advance_mid W mid ins p ack exact holds fresh (facts _ _ _ ins).1 (facts _ _ _ ins).2
+
+/-- `ReceiveAckContract`, over `AckFacts` and the contracts of
+`retransmit_head` and `dispatch`. -/
+theorem receive_ack_of (W : World B S)
+    (facts : ∀ c n t, Inside c n t → AckFacts t)
+    (retransmitHead_of : RetransmitHeadContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (dispatch_of : DispatchContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    ReceiveAckContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
+  intro s a n t fx p ack mid ins slack exact fresh holds notSent room
+  exact receive_ack_mid W retransmitHead_of dispatch_of mid ins slack p ack exact room holds notSent
+    fresh (facts _ _ _ ins).1 (facts _ _ _ ins).2
+
+#print axioms ack_advance_of
+#print axioms receive_ack_of
 #print axioms new_ack_wide
 #print axioms duplicate_ack_wide
 #print axioms mid_peer
