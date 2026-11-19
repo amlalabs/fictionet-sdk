@@ -10,7 +10,8 @@ allocates (Fable round-12 finding, part 2):
 - `keyRoom_le`: an origin key and the normalized authority before it take
   at most `3 * |v| + 52` octets (`pn_length`: percent-normalization never
   grows; `hostB_length`: at most two octets per octet, or the 49 octets of
-  an IPv6 literal, whose words are 16-bit, `ipv6B_lt`; `keyB_length`: the
+  an IPv6 literal, whose words are 16-bit, `ipv6B_lt`, so at most four
+  hexadecimal digits each; `keyB_length`: the
   port adds ":" and at most its own digits, `decimal_toString_le`).
 - `requestRoom_of`: the ":authority" value and a Host value are two
   different fields, so their octets are distinct octets of the list
@@ -323,7 +324,7 @@ theorem colonWords_length (l : List Nat) (h : ∀ y ∈ l, y < 65536) :
   | nil => simp [colonWords]
   | cons y l ih =>
     rw [colonWords_cons, List.length_cons, List.length_append, List.length_cons]
-    have h1 := toString_le y 5 (by omega) (by have := h y List.mem_cons_self; omega)
+    have h1 := (Http2EnginePort.hexText_length y (h y List.mem_cons_self)).2
     have h2 := ih (fun z hz => h z (List.mem_cons_of_mem _ hz))
     omega
 
@@ -340,7 +341,7 @@ theorem hostB_length (x : List UInt8) : (hostB x).length ≤ 2 * x.length + 49 :
       · simp at h8
       · simp only []
         rw [ascii_append, ascii_append, ascii_open, ascii_close, ascii_intercalate]
-        have h1 := toString_le w0 5 (by omega) (by have := hlt w0 List.mem_cons_self; omega)
+        have h1 := (Http2EnginePort.hexText_length w0 (hlt w0 List.mem_cons_self)).2
         have h2 := colonWords_length rest (fun z hz => hlt z (List.mem_cons_of_mem _ hz))
         simp only [List.length_cons] at h8
         simp only [List.length_append, List.length_singleton]

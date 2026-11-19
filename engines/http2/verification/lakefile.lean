@@ -56,7 +56,7 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineOriginSpec
 -- `fields::origin_key` against `originKey`: what each step writes into scratch.
 @[default_target] lean_lib Http2EngineOrigin
--- The port of an origin key (`port_kind`) and decimal numbers in scratch (`put_decimal`).
+-- The port of an origin key (`port_kind`) and hexadecimal words in scratch (`put_hex`).
 @[default_target] lean_lib Http2EnginePort
 -- The IPv6 words of a bracketed host (`ipv6_words`) against `ipv6B`.
 @[default_target] lean_lib Http2EngineIpv6
@@ -66,6 +66,8 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineClassifySpec
 -- The scratch a request's origin keys take, bounded by the field list's size.
 @[default_target] lean_lib Http2EngineRoom
+-- The canonical IPv6 host (`canonicalHost`) parses back to its words.
+@[default_target] lean_lib Http2EngineHost
 -- The HPACK integer limits of the translated prefix-integer reader.
 @[default_target] lean_lib Http2EngineCodec
 @[default_target] lean_lib Http2Capacity where

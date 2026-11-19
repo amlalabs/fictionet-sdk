@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineHttp2.Groups.fields_put
 public import FictionetEngineHttp2.Groups.fields_ipv6_words_loop0
-public import FictionetEngineHttp2.Groups.fields_put_decimal_loop0
+public import FictionetEngineHttp2.Groups.fields_put_hex_loop0
 public import FictionetEngineHttp2.Groups.fields_put_char
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,7 +40,7 @@ def fields.put_host_loop
         ok (scratch2, out2)
       else ok (scratch, out)
     let i ← Array.index_usize words k
-    let (out2, scratch2) ← fields.put_decimal scratch1 out1 i
+    let (out2, scratch2) ← fields.put_hex scratch1 out1 i
     let k1 ← k + 1#usize
     fields.put_host_loop scratch2 words out2 k1
   else ok (scratch, out)

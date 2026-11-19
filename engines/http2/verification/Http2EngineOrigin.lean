@@ -5,7 +5,7 @@ import Http2EngineOriginSpec
 
 The engine writes the origin key of a `:authority` or Host value into
 caller scratch (`fields.rs`, `origin_key`): first the normalized authority
-(`normalize`), then the key (`put_host`, `put_decimal`, `put_copy`). This
+(`normalize`), then the key (`put_host`, `put_hex`, `put_copy`). This
 file proves what each step writes, against the octet form of the spec's
 `originKey` in `Http2EngineOriginSpec` (`keyB`).
 

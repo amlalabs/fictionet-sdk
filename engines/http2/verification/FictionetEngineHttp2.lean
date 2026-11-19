@@ -57,7 +57,8 @@ public import FictionetEngineHttp2.Groups.fields_hex_value
 public import FictionetEngineHttp2.Groups.fields_last_group_loop
 public import FictionetEngineHttp2.Groups.fields_ipv4_words_loop
 public import FictionetEngineHttp2.Groups.fields_ipv6_words_loop0
-public import FictionetEngineHttp2.Groups.fields_put_decimal_loop0
+public import FictionetEngineHttp2.Groups.fields_hex_char
+public import FictionetEngineHttp2.Groups.fields_put_hex_loop0
 public import FictionetEngineHttp2.Groups.fields_put_char
 public import FictionetEngineHttp2.Groups.fields_put_host_loop
 public import FictionetEngineHttp2.Groups.fields_normalize_loop

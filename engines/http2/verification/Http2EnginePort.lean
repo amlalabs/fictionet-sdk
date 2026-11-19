@@ -1,7 +1,7 @@
 import Http2EngineOrigin
 import Http2EngineLength
 
-/-! # The port of an origin key, and decimal numbers in scratch
+/-! # The port of an origin key, and hexadecimal words in scratch
 
 RFC 3986 section 6.2.3, the port half of `originKey` (`keyB` in
 `Http2EngineOriginSpec`): an empty port or the scheme's default port is
@@ -12,8 +12,9 @@ port that is not a number leaves the key as the whole normalized authority.
   string less its leading zeros, or "0" when nothing is left.
 - `port_kind_spec`: `fields::port_kind` against `keyB`'s `defaultPort`
   and `decimal p` (`PortIs`).
-- `put_decimal_spec`: `fields::put_decimal` writes `ascii (toString v)`,
-  as `keyB`'s IPv6 words need.
+- `put_hex_spec`: `fields::put_hex` writes `ascii (hexText v)` (RFC 4291
+  section 2.2), as `keyB`'s IPv6 words need; `hexText_length`: a 16-bit
+  word takes one to four digits.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -246,171 +247,237 @@ theorem port_kind_spec (s : Slice U8) (port e : Usize) (http https : Bool)
       refine ⟨_, rfl, ?_, hdec⟩
       simp [defaultPort, hne, hdec]
 
-/-! ## `put_decimal`: `toString` of a number into scratch -/
+/-! ## `put_hex`: `hexText` of a number into scratch -/
 
-/-- The decimal digits of `v` from place `10 ^ j` down to the units. -/
-def digitsFrom : Nat → Nat → List Nat
-  | 0, v => [v % 10]
-  | j + 1, v => digitsFrom j (v / 10) ++ [v % 10]
+/-- The hexadecimal digits of `v` from place `16 ^ j` down to the units. -/
+def hexFrom : Nat → Nat → List Nat
+  | 0, v => [v % 16]
+  | j + 1, v => hexFrom j (v / 16) ++ [v % 16]
 
-theorem digitsFrom_top : ∀ (j v : Nat),
-    digitsFrom (j + 1) v = (v / 10 ^ (j + 1) % 10) :: digitsFrom j v
-  | 0, v => by simp [digitsFrom]
+theorem hexFrom_top : ∀ (j v : Nat),
+    hexFrom (j + 1) v = (v / 16 ^ (j + 1) % 16) :: hexFrom j v
+  | 0, v => by simp [hexFrom]
   | j + 1, v => by
-    rw [digitsFrom, digitsFrom_top j (v / 10), digitsFrom, Nat.div_div_eq_div_mul,
-      Nat.pow_succ 10 (j + 1), Nat.mul_comm 10 (10 ^ (j + 1))]
+    rw [hexFrom, hexFrom_top j (v / 16), hexFrom, Nat.div_div_eq_div_mul,
+      Nat.pow_succ 16 (j + 1), Nat.mul_comm 16 (16 ^ (j + 1))]
     rfl
 
-theorem digitsFrom_length : ∀ (j v : Nat), (digitsFrom j v).length = j + 1
+theorem hexFrom_length : ∀ (j v : Nat), (hexFrom j v).length = j + 1
   | 0, _ => rfl
-  | j + 1, v => by rw [digitsFrom, List.length_append, digitsFrom_length j]; rfl
+  | j + 1, v => by rw [hexFrom, List.length_append, hexFrom_length j]; rfl
 
-theorem digitsFrom_lt :∀ (j v : Nat), ∀ d ∈ digitsFrom j v, d < 10
-  | 0, v => by simp [digitsFrom]; omega
+theorem hexFrom_lt : ∀ (j v : Nat), ∀ d ∈ hexFrom j v, d < 16
+  | 0, v => by simp [hexFrom]; omega
   | j + 1, v => by
     intro d hd
-    simp only [digitsFrom, List.mem_append, List.mem_singleton] at hd
+    simp only [hexFrom, List.mem_append, List.mem_singleton] at hd
     rcases hd with hd | rfl
-    · exact digitsFrom_lt j _ d hd
+    · exact hexFrom_lt j _ d hd
     · omega
 
-/-- `toString v` has the digits of `v` from its highest place `10 ^ j`. -/
-theorem toDigits_digitsFrom : ∀ (j v : Nat), (10 ^ j ≤ v ∨ j = 0) → v < 10 ^ (j + 1) →
-    Nat.toDigits 10 v = (digitsFrom j v).map Nat.digitChar
+/-- The digits read back in base 16 are the number. -/
+theorem hexFrom_value : ∀ (j v : Nat), v < 16 ^ (j + 1) →
+    (hexFrom j v).foldl (fun n d => 16 * n + d) 0 = v
+  | 0, v, h => by simp [hexFrom]; omega
+  | j + 1, v, h => by
+    rw [hexFrom, List.foldl_append, hexFrom_value j (v / 16) (by
+      rw [Nat.div_lt_iff_lt_mul (by omega), ← Nat.pow_succ]; exact h)]
+    simp only [List.foldl_cons, List.foldl_nil]
+    omega
+
+/-- `Nat.toDigits 16 v` has the digits of `v` from its highest place `16 ^ j`. -/
+theorem toDigits_hexFrom : ∀ (j v : Nat), (16 ^ j ≤ v ∨ j = 0) → v < 16 ^ (j + 1) →
+    Nat.toDigits 16 v = (hexFrom j v).map Nat.digitChar
   | 0, v, _, h => by
     simp only [Nat.zero_add, Nat.pow_one] at h
-    simp [digitsFrom, Nat.toDigits_of_lt_base h, Nat.mod_eq_of_lt h]
+    simp [hexFrom, Nat.toDigits_of_lt_base h, Nat.mod_eq_of_lt h]
   | j + 1, v, hlo, hhi => by
-    have hlo' : 10 ^ (j + 1) ≤ v := by rcases hlo with h | h; exact h; omega
-    have h10 : 10 ≤ v := le_trans (by
-      rw [Nat.pow_succ]; have : 1 ≤ 10 ^ j := Nat.one_le_pow _ _ (by omega); omega) hlo'
-    rw [Nat.toDigits_of_base_le (by omega) h10, digitsFrom, List.map_append]
-    rw [toDigits_digitsFrom j (v / 10) (Or.inl ?_) ?_]
+    have hlo' : 16 ^ (j + 1) ≤ v := by rcases hlo with h | h; exact h; omega
+    have h16 : 16 ≤ v := le_trans (by
+      rw [Nat.pow_succ]; have : 1 ≤ 16 ^ j := Nat.one_le_pow _ _ (by omega); omega) hlo'
+    rw [Nat.toDigits_of_base_le (by omega) h16, hexFrom, List.map_append]
+    rw [toDigits_hexFrom j (v / 16) (Or.inl ?_) ?_]
     · rfl
     · rw [Nat.le_div_iff_mul_le (by omega), ← Nat.pow_succ]; exact hlo'
     · rw [Nat.div_lt_iff_lt_mul (by omega), ← Nat.pow_succ]; exact hhi
 
-/-- The octets `put_decimal` writes for the digits `ds`. -/
-def digitOctets (ds : List Nat) : List UInt8 := ds.map (fun d => UInt8.ofNat (48 + d))
+/-- Every number has a highest hexadecimal place. -/
+theorem hex_place : ∀ v : Nat, ∃ j, (16 ^ j ≤ v ∨ j = 0) ∧ v < 16 ^ (j + 1) := by
+  intro v
+  induction v using Nat.strong_induction_on with
+  | _ v ih =>
+    by_cases h : v < 16
+    · exact ⟨0, Or.inr rfl, by simpa using h⟩
+    · obtain ⟨j, hlo, hhi⟩ := ih (v / 16) (by omega)
+      refine ⟨j + 1, Or.inl ?_, ?_⟩
+      · rcases hlo with hlo | rfl
+        · rw [Nat.pow_succ]
+          have := (Nat.le_div_iff_mul_le (by omega : 0 < 16)).mp hlo
+          exact this
+        · simp; omega
+      · rw [Nat.pow_succ]
+        exact (Nat.div_lt_iff_lt_mul (by omega)).mp hhi
 
-theorem enc_digits : ∀ ds : List Nat, (∀ d ∈ ds, d < 10) →
-    ds.flatMap (fun d => String.utf8EncodeChar (Nat.digitChar d)) = digitOctets ds
+/-- The octet `hexText` writes for a digit below 16: "0" to "9", "a" to "f". -/
+def hexOctet (d : Nat) : UInt8 := UInt8.ofNat (if d < 10 then 48 + d else 87 + d)
+
+/-- The octets `put_hex` writes for the digits `ds`. -/
+def hexOctets (ds : List Nat) : List UInt8 := ds.map hexOctet
+
+theorem enc_hexChar (d : Nat) (h : d < 16) :
+    String.utf8EncodeChar (Nat.digitChar d) = [hexOctet d] := by
+  have : d = 0 ∨ d = 1 ∨ d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 ∨ d = 6 ∨ d = 7 ∨ d = 8 ∨ d = 9 ∨
+      d = 10 ∨ d = 11 ∨ d = 12 ∨ d = 13 ∨ d = 14 ∨ d = 15 := by
+    omega
+  rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl <;> decide
+
+theorem enc_hexs : ∀ ds : List Nat, (∀ d ∈ ds, d < 16) →
+    ds.flatMap (fun d => String.utf8EncodeChar (Nat.digitChar d)) = hexOctets ds
   | [], _ => rfl
   | d :: ds, h => by
-    rw [List.flatMap_cons, enc_digitChar d (h d List.mem_cons_self),
-      enc_digits ds (fun x hx => h x (List.mem_cons_of_mem _ hx))]
+    rw [List.flatMap_cons, enc_hexChar d (h d List.mem_cons_self),
+      enc_hexs ds (fun x hx => h x (List.mem_cons_of_mem _ hx))]
     rfl
 
-theorem ascii_digitsFrom (j v : Nat) (hlo : 10 ^ j ≤ v ∨ j = 0) (hhi : v < 10 ^ (j + 1)) :
-    Http2Spec.Interface.ascii (toString v) = digitOctets (digitsFrom j v) := by
-  rw [ascii_toString, toDigits_digitsFrom j v hlo hhi, List.flatMap_map]
-  exact enc_digits _ (digitsFrom_lt j v)
+theorem ascii_hexFrom (j v : Nat) (hlo : 16 ^ j ≤ v ∨ j = 0) (hhi : v < 16 ^ (j + 1)) :
+    Http2Spec.Interface.ascii (Http2Spec.Interface.hexText v) = hexOctets (hexFrom j v) := by
+  rw [Http2Spec.Interface.hexText, ascii_ofList, toDigits_hexFrom j v hlo hhi, List.flatMap_map]
+  exact enc_hexs _ (hexFrom_lt j v)
+
+/-- A 16-bit word takes one to four hexadecimal digits. -/
+theorem hexText_length (v : Nat) (h : v < 65536) :
+    1 ≤ (Http2Spec.Interface.ascii (Http2Spec.Interface.hexText v)).length ∧
+      (Http2Spec.Interface.ascii (Http2Spec.Interface.hexText v)).length ≤ 4 := by
+  obtain ⟨j, hlo, hhi⟩ := hex_place v
+  rw [ascii_hexFrom j v hlo hhi, hexOctets, List.length_map, hexFrom_length]
+  refine ⟨by omega, ?_⟩
+  rcases hlo with hlo | hlo
+  · by_contra hc
+    have : 16 ^ 4 ≤ 16 ^ j := Nat.pow_le_pow_right (by omega) (by omega)
+    omega
+  · omega
 
 theorem u64_max_v : U64.max = 18446744073709551615 := by simp [U64.max, U64.numBits]
 
-theorem put_decimal_loop0_spec (value : U64) (hv : value.val < 2 ^ 32) :
-    ∀ (n : Nat) (place : U64) (j : Nat), value.val + 1 - place.val ≤ n → place.val = 10 ^ j →
-      (10 ^ j ≤ value.val ∨ j = 0) →
-      ∃ (r : U64) (J : Nat), fictionet_engine_http2.fields.put_decimal_loop0 value place = ok r ∧
-        r.val = 10 ^ J ∧ (10 ^ J ≤ value.val ∨ J = 0) ∧ value.val < 10 ^ (J + 1) := by
+theorem hex_char_spec (d : U8) (h : d.val < 16) :
+    ∃ c, fictionet_engine_http2.fields.hex_char d = ok c ∧ octet c = hexOctet d.val := by
+  unfold fictionet_engine_http2.fields.hex_char
+  have h8 : U8.max = 255 := by simp [U8.max, U8.numBits]
+  by_cases hd : d < 10#u8
+  · have hv : d.val < 10 := by simpa [UScalar.lt_equiv] using hd
+    obtain ⟨c, hc, hcv⟩ := ok_of_spec (UScalar.add_spec (x := d) (y := 48#u8) (by simp [h8]; omega))
+    refine ⟨c, by simp only [hd, ↓reduceIte, hc], ?_⟩
+    apply UInt8.toNat_inj.mp
+    rw [octet_toNat, hcv]
+    simp [hexOctet, hv]; omega
+  · have hv : ¬ d.val < 10 := by simpa [UScalar.lt_equiv] using hd
+    obtain ⟨c, hc, hcv⟩ := ok_of_spec (UScalar.add_spec (x := d) (y := 87#u8) (by simp [h8]; omega))
+    refine ⟨c, by simp only [hd, ↓reduceIte, hc], ?_⟩
+    apply UInt8.toNat_inj.mp
+    rw [octet_toNat, hcv]
+    simp [hexOctet, hv]; omega
+
+theorem put_hex_loop0_spec (value : U64) (hv : value.val < 2 ^ 32) :
+    ∀ (n : Nat) (place : U64) (j : Nat), value.val + 1 - place.val ≤ n → place.val = 16 ^ j →
+      (16 ^ j ≤ value.val ∨ j = 0) →
+      ∃ (r : U64) (J : Nat), fictionet_engine_http2.fields.put_hex_loop0 value place = ok r ∧
+        r.val = 16 ^ J ∧ (16 ^ J ≤ value.val ∨ J = 0) ∧ value.val < 16 ^ (J + 1) := by
   intro n
   induction n using Nat.strong_induction_on with
   | _ n ih =>
     intro place j hn hp hlo
-    rw [fictionet_engine_http2.fields.put_decimal_loop0]
+    rw [fictionet_engine_http2.fields.put_hex_loop0]
     have hpv : place.val ≤ value.val ∨ j = 0 := by rw [hp]; exact hlo
     have hp1 : 1 ≤ place.val := by rw [hp]; exact Nat.one_le_pow _ _ (by omega)
     have hple : place.val ≤ value.val + 1 := by rcases hpv with h | h <;> [omega; (subst h; simp at hp; omega)]
-    obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.mul_spec (x := place) (y := 10#u64)
+    obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.mul_spec (x := place) (y := 16#u64)
       (by simp [u64_max_v]; omega))
-    have hiv' : i.val = place.val * 10 := by simpa using hiv
+    have hiv' : i.val = place.val * 16 := by simpa using hiv
     simp only [hi, bind_ok]
     by_cases hle : i ≤ value
-    · have hlev : place.val * 10 ≤ value.val := by rw [← hiv']; exact (UScalar.le_equiv _ _).mp hle
+    · have hlev : place.val * 16 ≤ value.val := by rw [← hiv']; exact (UScalar.le_equiv _ _).mp hle
       simp only [hle, ↓reduceIte]
       exact ih (value.val + 1 - i.val) (by omega) i (j + 1) le_rfl
         (by rw [hiv', hp, Nat.pow_succ]) (Or.inl (by rw [Nat.pow_succ, ← hp]; exact hlev))
-    · have hgt : value.val < place.val * 10 := by
+    · have hgt : value.val < place.val * 16 := by
         have := (UScalar.le_equiv i value).not.mp hle; omega
       simp only [hle, ↓reduceIte]
       exact ⟨place, j, rfl, hp, hlo, by rw [Nat.pow_succ, ← hp]; exact hgt⟩
 
-/-- One turn of `put_decimal`'s second loop: the digit at `place`. -/
-theorem put_decimal_head (value place : U64) (out : Usize) (s : Slice U8) (hp : 0 < place.val)
+/-- One turn of `put_hex`'s second loop: the digit at `place`. -/
+theorem put_hex_head (value place : U64) (out : Usize) (s : Slice U8) (hp : 0 < place.val)
     (hroom : out.val < s.val.length) :
     ∃ (b : U8) (n1 : Usize) (s1 : Slice U8) (place1 : U64),
-      fictionet_engine_http2.fields.put_decimal_loop1 s value place out =
-        fictionet_engine_http2.fields.put_decimal_loop1 s1 value place1 n1 ∧
-      octet b = UInt8.ofNat (48 + value.val / place.val % 10) ∧ place1.val = place.val / 10 ∧
+      fictionet_engine_http2.fields.put_hex_loop1 s value place out =
+        fictionet_engine_http2.fields.put_hex_loop1 s1 value place1 n1 ∧
+      octet b = hexOctet (value.val / place.val % 16) ∧ place1.val = place.val / 16 ∧
       n1.val = out.val + 1 ∧ Wrote s s1 out.val [b] := by
-  rw [fictionet_engine_http2.fields.put_decimal_loop1]
+  rw [fictionet_engine_http2.fields.put_hex_loop1]
   have hgt : place > 0#u64 := by rw [gt_iff_lt, UScalar.lt_equiv]; simpa using hp
   obtain ⟨i, hi, hiv⟩ := UScalar.div_spec value (y := place) (by omega)
-  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.rem_spec i (y := 10#u64) (by simp))
-  have hi1' : i1.val = value.val / place.val % 10 := by rw [hi1v, hiv]; simp
-  have hlt : i1.val < 10 := by rw [hi1']; omega
+  obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (UScalar.rem_spec i (y := 16#u64) (by simp))
+  have hi1' : i1.val = value.val / place.val % 16 := by rw [hi1v, hiv]; simp
+  have hlt : i1.val < 16 := by rw [hi1']; omega
   have hc : (UScalar.cast .U8 i1).val = i1.val := by
     rw [UScalar.cast_val_eq]; simp; omega
-  have h8 : U8.max = 255 := by simp [U8.max, U8.numBits]
-  obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (UScalar.add_spec (x := UScalar.cast .U8 i1) (y := 48#u8)
-    (by simp only [hc]; simp [h8]; omega))
+  obtain ⟨i3, hi3, hi3v⟩ := hex_char_spec (UScalar.cast .U8 i1) (by rw [hc]; exact hlt)
   obtain ⟨n1, s1, hp1, hn1, w1⟩ := put_spec s out i3 hroom
-  obtain ⟨p1, hp1', hp1v⟩ := UScalar.div_spec place (y := 10#u64) (by simp)
+  obtain ⟨p1, hp1', hp1v⟩ := UScalar.div_spec place (y := 16#u64) (by simp)
   refine ⟨i3, n1, s1, p1, ?_, ?_, by rw [hp1v]; simp, by simpa using hn1, w1⟩
   · simp only [hgt, ↓reduceIte, hi, bind_ok, hi1, lift, hi3, hp1, hp1']
     rfl
-  · apply UInt8.toNat_inj.mp
-    rw [octet_toNat, hi3v, hc, hi1']
-    simp; omega
+  · rw [hi3v, hc, hi1']
 
-theorem put_decimal_loop1_spec (value : U64) :
-    ∀ (j : Nat) (place : U64) (out : Usize) (s : Slice U8), place.val = 10 ^ j →
+theorem put_hex_loop1_spec (value : U64) :
+    ∀ (j : Nat) (place : U64) (out : Usize) (s : Slice U8), place.val = 16 ^ j →
       out.val + (j + 1) ≤ s.val.length →
-      ∃ w, Puts (fictionet_engine_http2.fields.put_decimal_loop1 s value place out) s out.val w ∧
-        w.map octet = digitOctets (digitsFrom j value.val) := by
+      ∃ w, Puts (fictionet_engine_http2.fields.put_hex_loop1 s value place out) s out.val w ∧
+        w.map octet = hexOctets (hexFrom j value.val) := by
   intro j
   induction j with
   | zero =>
     intro place out s hp hroom
     obtain ⟨b, n1, s1, p1, he, hb, hp1, hn1, w1⟩ :=
-      put_decimal_head value place out s (by rw [hp]; simp) (by omega)
-    rw [he, fictionet_engine_http2.fields.put_decimal_loop1]
+      put_hex_head value place out s (by rw [hp]; simp) (by omega)
+    rw [he, fictionet_engine_http2.fields.put_hex_loop1]
     have hz : ¬ p1 > 0#u64 := by
       rw [gt_iff_lt, UScalar.lt_equiv]; simp [hp1, hp]
     simp only [hz, ↓reduceIte]
     refine ⟨[b], ⟨n1, s1, rfl, by simpa using hn1, w1⟩, ?_⟩
-    simp [hb, hp, digitOctets, digitsFrom]
+    simp [hb, hp, hexOctets, hexFrom]
   | succ j ih =>
     intro place out s hp hroom
     obtain ⟨b, n1, s1, p1, he, hb, hp1, hn1, w1⟩ :=
-      put_decimal_head value place out s (by rw [hp]; exact Nat.pow_pos (by omega))
+      put_hex_head value place out s (by rw [hp]; exact Nat.pow_pos (by omega))
         (by omega)
-    have hp1' : p1.val = 10 ^ j := by rw [hp1, hp, Nat.pow_succ]; simp
+    have hp1' : p1.val = 16 ^ j := by rw [hp1, hp, Nat.pow_succ]; simp
     obtain ⟨w, ⟨n2, s2, hr, hn2, w2⟩, hw⟩ := ih p1 n1 s1 hp1' (by rw [w1.1, hn1]; omega)
     rw [he]
     refine ⟨b :: w, ⟨n2, s2, hr, by rw [hn2, hn1]; simp; omega,
       wrote_cons s s1 s2 _ _ _ w1 (by rw [← hn1]; exact w2)⟩, ?_⟩
-    rw [List.map_cons, hw, hb, digitsFrom_top, ← hp]
+    rw [List.map_cons, hw, hb, hexFrom_top, ← hp]
     rfl
 
-/-- RFC 3986 section 6.2.3 and `canonicalHost`: `put_decimal` writes
-`ascii (toString v)`. -/
-theorem put_decimal_spec (s : Slice U8) (a : Usize) (v : U32)
-    (hroom : a.val + (Http2Spec.Interface.ascii (toString v.val)).length ≤ s.val.length) :
-    ∃ w, Puts (fictionet_engine_http2.fields.put_decimal s a v) s a.val w ∧
-      w.map octet = Http2Spec.Interface.ascii (toString v.val) := by
-  unfold fictionet_engine_http2.fields.put_decimal
+/-- RFC 4291 section 2.2 and `canonicalHost`: `put_hex` writes
+`ascii (hexText v)`. -/
+theorem put_hex_spec (s : Slice U8) (a : Usize) (v : U32)
+    (hroom : a.val + (Http2Spec.Interface.ascii (Http2Spec.Interface.hexText v.val)).length ≤
+      s.val.length) :
+    ∃ w, Puts (fictionet_engine_http2.fields.put_hex s a v) s a.val w ∧
+      w.map octet = Http2Spec.Interface.ascii (Http2Spec.Interface.hexText v.val) := by
+  unfold fictionet_engine_http2.fields.put_hex
   have hc : (UScalar.cast .U64 v).val = v.val := by
     rw [UScalar.cast_val_eq]; have := v.hBounds; simp at this ⊢; omega
   have hv : (UScalar.cast .U64 v).val < 2 ^ 32 := by
     rw [hc]; have := v.hBounds; simpa using this
-  obtain ⟨r, J, hr, hrv, hlo, hhi⟩ := put_decimal_loop0_spec _ hv _ 1#u64 0 le_rfl (by simp)
+  obtain ⟨r, J, hr, hrv, hlo, hhi⟩ := put_hex_loop0_spec _ hv _ 1#u64 0 le_rfl (by simp)
     (Or.inr rfl)
   rw [hc] at hlo hhi
-  have hasc := ascii_digitsFrom J v.val hlo hhi
-  have hlen : (Http2Spec.Interface.ascii (toString v.val)).length = J + 1 := by
-    rw [hasc, digitOctets, List.length_map, digitsFrom_length]
-  obtain ⟨w, hw, hwm⟩ := put_decimal_loop1_spec _ J r a s hrv (by omega)
+  have hasc := ascii_hexFrom J v.val hlo hhi
+  have hlen : (Http2Spec.Interface.ascii (Http2Spec.Interface.hexText v.val)).length = J + 1 := by
+    rw [hasc, hexOctets, List.length_map, hexFrom_length]
+  obtain ⟨w, hw, hwm⟩ := put_hex_loop1_spec _ J r a s hrv (by omega)
   simp only [lift, hr, bind_ok]
   refine ⟨w, hw, ?_⟩
   rw [hwm, hasc, hc]
@@ -419,4 +486,4 @@ end Http2EnginePort
 
 #print axioms Http2EnginePort.toString_num
 #print axioms Http2EnginePort.port_kind_spec
-#print axioms Http2EnginePort.put_decimal_spec
+#print axioms Http2EnginePort.put_hex_spec

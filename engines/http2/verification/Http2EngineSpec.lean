@@ -3807,11 +3807,21 @@ def ipv6Words (s : String) : Option (List Nat) := do
     else none
   | _ => none
 
+/-- RFC 4291 section 2.2, form 1, as RFC 3986 section 3.2.2 reads it: one
+    16-bit piece of an IPv6 address in lowercase hexadecimal, no leading
+    zero. The piece is read back as hexadecimal (`hexWord`), so the rendered
+    host is the same address to any later reader, such as the certificate
+    check of `ReuseAllowed`. -/
+def hexText (n : Nat) : String := String.ofList (Nat.toDigits 16 n)
+
+/-- An IPv6 literal is written as its eight pieces (`hexText`), so every
+    spelling of one address, compressed, expanded, or with an embedded IPv4
+    address, has one canonical form, which parses back to the same pieces. -/
 def canonicalHost (host : String) : String :=
   if host.startsWith "[" && host.endsWith "]" then
     let inner := String.ofList (host.toList.drop 1 |>.dropLast)
     match ipv6Words inner with
-    | some words => "[" ++ String.intercalate ":" (words.map toString) ++ "]"
+    | some words => "[" ++ String.intercalate ":" (words.map hexText) ++ "]"
     | none => host
   else host
 
