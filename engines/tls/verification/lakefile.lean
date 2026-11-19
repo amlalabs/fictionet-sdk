@@ -377,3 +377,9 @@ package tlsSpec where
 
 -- Decision 19 witnesses: a client and a server close, then read.
 @[default_target] lean_lib TlsCloseReadExample
+
+-- R8: own actions reach an endpoint that reads (client half).
+@[default_target] lean_lib TlsReadReachable
+
+-- A held queue is not all records: the notifications of a held send.
+@[default_target] lean_lib TlsHeldNoticeExample
