@@ -111,7 +111,7 @@ theorem certRequestStep :
       · intro fs h
         obtain ⟨d, found, _⟩ := h
         simp [serverRequest, Tls.findExt, Tls.ExtType.oidFilters] at found)
-    serverRequest_encodable chunk
+    serverRequest_encodable chunk chunk.one_record
     (by simp only [certExtended, bumpWrite_outgoing, certAnswered, certShared, certHeard,
       commitMessage_outgoing]; rfl) _ _ (Emit.all _ _)
 

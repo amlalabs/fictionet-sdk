@@ -729,21 +729,22 @@ end QuicTlsService
 /-! ## The walk is the stream engine's message transition -/
 
 /-- Every `.sent` step is the message part of the stream engine's
-`Step.send` on the same state: with any record chunking of the message from
-a state that can write and holds nothing, the stream engine takes the same
-send to the same committed state. -/
+`Step.send` on the same state: with any record chunking of the message in
+the fewest records, from a state that can write and holds nothing, the
+stream engine takes the same send to the same committed state. -/
 theorem EventStep.sent_step {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {level : Level}
     {m : Body} (step : EventStep w k cfg c (.sent level m) d) :
     ∃ p, d = commitMessage w k cfg c cfg.side m p ∧
       ∀ sent effects, c.writeClosed = false → c.writeCanceled = false → c.outgoing = [] →
         SendChunks w k cfg c (w.encode m) sent effects →
+        effects.length ≤ ((w.encode m).length + 16383) / 16384 →
         Step w k cfg c (.send m) (commitMessage w k cfg sent cfg.side m p)
           (effects ++ compatibilityEffects w cfg c [m] ++ messageEffects w k cfg c cfg.side m) := by
   cases step with
   | sent running order checked senderOk enc _ _ =>
-    exact ⟨_, rfl, fun sent effects open_ live quiet chunks =>
-      Step.send c sent m _ effects running open_ live order checked senderOk enc chunks quiet _ _
-        (Emit.all _ _)⟩
+    exact ⟨_, rfl, fun sent effects open_ live quiet chunks fewest =>
+      Step.send c sent m _ effects running open_ live order checked senderOk enc chunks fewest
+        quiet _ _ (Emit.all _ _)⟩
 
 /-- Every `.took` step is the stream engine's `ReceiveHandshake.accept` of
 the same message in the same state, ending a record. -/

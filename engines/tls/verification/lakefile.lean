@@ -240,5 +240,33 @@ package tlsSpec where
 -- Spec done check 6: the planned client_flight_enabled, its three obstacles.
 @[default_target] lean_lib TlsFlightEnabled
 
+-- Fable's findings 4 to 6: why `Supported` has `CredentialsOk`.
+@[default_target] lean_lib TlsCredentialsOk
+
+-- The client window: write flags, records per message, the window invariants.
+@[default_target] lean_lib TlsClientWindow
+
+-- Witnesses of the client window on mainAuthRun.
+@[default_target] lean_lib TlsClientFlightRun
+
+-- Accepted early data and a main-handshake CertificateRequest exclude each other.
+@[default_target] lean_lib TlsNoEarlyRequest
+
+-- Which Finished messages each phase has seen.
+@[default_target] lean_lib TlsWindowShape
+
 -- A server reading accepted early data holds the early key.
 @[default_target] lean_lib TlsEarlyRead
+
+-- Every state that reads with a key name holds the same key.
+@[default_target] lean_lib TlsKeyStability
+@[default_target] lean_lib TlsKeyStabilityRun
+
+-- Fable's client-window message invariant and `client_messages_enabled`.
+@[default_target] lean_lib TlsClientMessages
+
+-- `client_messages_enabled`: the client's last flight has its messages.
+@[default_target] lean_lib TlsClientEnabled
+
+-- Fable's client-window record invariant.
+@[default_target] lean_lib TlsClientRecords

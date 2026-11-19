@@ -116,10 +116,10 @@ theorem Later.step {w : Codec} {k : Crypto} {cfg : Config}
     exact h.receiveRecord received
   case malformedRecord => exact Later.abort (by assumption) h
   case send =>
-    rename_i chunks _ emit
+    rename_i chunks _ _ emit
     exact emit.preserve _ (fun _ _ h => h) (h.same chunks.same).commit
   case sendFlight =>
-    rename_i planned sent _ _ _ _ _ _ flight _ _ emit
+    rename_i planned sent _ _ _ _ _ _ flight _ _ _ emit
     have same : SameButWrite planned (sentFlight c planned sent) := rfl
     exact emit.preserve _ (fun _ _ h => h) ((h.localFlight flight).same same)
   case abortNegotiation => exact Later.abort (by assumption) h
