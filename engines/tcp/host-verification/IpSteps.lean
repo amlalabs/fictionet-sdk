@@ -127,6 +127,8 @@ theorem lookup_row {V : Type} {N : Usize} (t : endpoints.Endpoints V N)
 
 variable {P B W : Type} {N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
 
+variable {E : Env B W} {issSource : TcpSpec.IssSource}
+
 variable (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice U8))
   (asMut : core.convert.AsMut B (Slice U8)) (clone : core.clone.Clone B) (world : host.World W B)
   (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
@@ -155,20 +157,20 @@ theorem drop_spec (r : host.DropReason) :
     array_read s.drops (dropIndex r) (dropIndex_bound r), lift,
     array_write s.drops (dropIndex r) _ (dropIndex_bound r)]
 
-theorem drop_preserves (view : B → Slice U8) (h : HostView) (rel : Rel view s h)
+theorem drop_preserves (view : B → Slice U8) (h : HostView) (rel : Rel E issSource view s h)
     (reason : host.DropReason) :
-    ∃ s', host.TcpHost.drop ip asRef asMut clone world s reason = ok s' ∧ Rel view s' h := by
+    ∃ s', host.TcpHost.drop ip asRef asMut clone world s reason = ok s' ∧ Rel E issSource view s' h := by
   rw [drop_spec ip asRef asMut clone world s reason]
   exact ⟨_, rfl, rel.bookkeeping view s h s.located _⟩
 
-theorem quiet_spec (view : B → Slice U8) (h : HostView) (rel : Rel view s h) (now : Time) :
+theorem quiet_spec (view : B → Slice U8) (h : HostView) (rel : Rel E issSource view s h) (now : Time) :
     host.TcpHost.quiet ip asRef asMut clone world s now =
       ok (h.protocol.quietUntil.any (fun deadline => decide (now.val < deadline))) := by
   rw [← rel.protocol_quiet view s h]
   cases he : s.quiet_until <;> simp [host.TcpHost.quiet, he, UScalar.lt_equiv]
 
 /-- A non-local envelope either meets the quiet gate or changes only its drop counter. -/
-theorem receive_nonlocal (view : B → Slice U8) (h : HostView) (rel : Rel view s h)
+theorem receive_nonlocal (view : B → Slice U8) (h : HostView) (rel : Rel E issSource view s h)
     (now : Time) (i : host.Incoming B) (isLocal : ip.is_local s.ip i.destination = ok false) :
     host.TcpHost.receive ip asRef asMut clone world s now i =
       if h.protocol.quietUntil.any (fun deadline => decide (now.val < deadline)) then ok s
@@ -603,7 +605,7 @@ theorem envelope_spec {S : Type} (env : TcpEngineRefines.World B S) (i : host.In
 
 /-- An invalid local envelope changes only its drop counter, unless the host is quiet. -/
 theorem receive_invalid {S : Type} (env : TcpEngineRefines.World B S) (h : HostView)
-    (rel : Rel env.view s h) (now : Time) (i : host.Incoming B)
+    (rel : Rel E issSource env.view s h) (now : Time) (i : host.Incoming B)
     (isLocal : ip.is_local s.ip i.destination = ok true)
     (invalid : TcpSpec.validEnvelope (incomingOf env.view (normalized i)).arrival = false) :
     host.TcpHost.receive ip asRef asMut clone world s now i =
@@ -623,7 +625,7 @@ theorem receive_invalid {S : Type} (env : TcpEngineRefines.World B S) (h : HostV
 
 /-- The host dispatches to the live pair's row, the listener with room, or CLOSED. -/
 theorem receive_inventory_route {S : Type} (env : TcpEngineRefines.World B S) (h : HostView)
-    (rel : Rel env.view s h) (now : Time) (i : host.Incoming B)
+    (rel : Rel E issSource env.view s h) (now : Time) (i : host.Incoming B)
     (isLocal : ip.is_local s.ip i.destination = ok true)
     (valid : TcpSpec.validEnvelope (incomingOf env.view (normalized i)).arrival = true) :
     ∃ (m : Map) (cache : Option (host.SocketPair × Usize)) (listener : Option Usize),
@@ -689,7 +691,7 @@ theorem receive_inventory_route {S : Type} (env : TcpEngineRefines.World B S) (h
 /-- Both searches agree in both directions with the engine host. The
 quiet, locality and validity gates precede all three dispatch branches. -/
 theorem receive_route {S : Type} (env : TcpEngineRefines.World B S) (h : HostView)
-    (rel : Rel env.view s h) (now : Time) (i : host.Incoming B)
+    (rel : Rel E issSource env.view s h) (now : Time) (i : host.Incoming B)
     (clock : now.val = h.engine.host.now) (localDestination : Bool)
     (isLocal : ip.is_local s.ip i.destination = ok localDestination) :
     ∃ (m : Map) (cache : Option (host.SocketPair × Usize)) (listener : Option Usize),
@@ -784,7 +786,7 @@ theorem receive_route {S : Type} (env : TcpEngineRefines.World B S) (h : HostVie
 /-- The three envelope gates preserve the relation and take the spec's
 unchanged receive step. Locality is the external IP service's meaning. -/
 theorem receive_ignored {S : Type} (env : TcpEngineRefines.World B S) (h : HostView)
-    (rel : Rel env.view s h) (now : Time) (i : host.Incoming B)
+    (rel : Rel E issSource env.view s h) (now : Time) (i : host.Incoming B)
     (clock : now.val = h.engine.host.now)
     (locality : ip.is_local s.ip i.destination =
       ok (decide (addressOf i.destination ∈ h.engine.host.addresses)))
@@ -793,7 +795,7 @@ theorem receive_ignored {S : Type} (env : TcpEngineRefines.World B S) (h : HostV
       h.engine.host.quietUntil.any (fun d => decide (h.engine.host.now < d)) = true)
     (src : TcpSpec.IssSource) :
     ∃ s', host.TcpHost.receive ip asRef asMut clone world s now i = ok s' ∧
-      Rel env.view s' h ∧
+      Rel E issSource env.view s' h ∧
       h.engine.host.receive (incomingOf env.view i) src {} = h.engine.host ∧
       TcpSpec.HostEngineStep src h.engine h.engine := by
   have spec := ignored_engine_step h.engine (incomingOf env.view i) src (by
@@ -912,7 +914,7 @@ theorem syn_masks (flags : U8)
   exact ⟨by simpa [rst] using hr, by simpa [ack] using ha, by simpa [syn] using hs⟩
 
 /-- A SYN for a retained pair is counted without changing the host engine. -/
-theorem listen_syn_retained (view : B → Slice U8) (h : HostView) (rel : Rel view s h) (now : Time)
+theorem listen_syn_retained (view : B → Slice U8) (h : HostView) (rel : Rel E issSource view s h) (now : Time)
     (i : host.Incoming B) (r : Usize) (b : endpoints.Binding)
     (binding : listenerKey s r = some b)
     (rst : i.arrival.segment.flags.val.testBit 2 = false)
@@ -921,7 +923,7 @@ theorem listen_syn_retained (view : B → Slice U8) (h : HostView) (rel : Rel vi
     ∀ m, ConnRel s h.engine.host m →
       m.row ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩ ≠ none →
       ∃ s', host.TcpHost.listen_segment ip asRef asMut clone world s now r i = ok s' ∧
-        host.TcpHost.drop ip asRef asMut clone world s .Retained = ok s' ∧ Rel view s' h := by
+        host.TcpHost.drop ip asRef asMut clone world s .Retained = ok s' ∧ Rel E issSource view s' h := by
   intro m conn retained
   obtain ⟨hr, ha, hs⟩ := syn_masks i.arrival.segment.flags rst ack syn
   have bindingCall : endpoints.Endpoints.binding s.listeners r = ok (some b) := by

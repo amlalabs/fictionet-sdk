@@ -100,6 +100,10 @@ theorem fill_listener_nonoverlap (rows : List (Option (endpoints.Binding × host
 
 variable {P B W : Type} {N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
 
+variable {E : Env B W} {issSource : TcpSpec.IssSource}
+
+local notation "Rel" => TcpHostProofs.Rel E issSource
+
 variable (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice U8))
   (asMut : core.convert.AsMut B (Slice U8)) (clone : core.clone.Clone B) (world : host.World W B)
   (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
