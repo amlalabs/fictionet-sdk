@@ -5,6 +5,7 @@ public import FictionetProtoX509.Groups.core_option_Option_Insts_CoreCmpPartialE
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,12 +32,12 @@ def x509.Get.boolean_check
   (self : x509.Get) (p : Option x509.Kind) (parent_index : Option Std.Usize) :
   Result ((core.result.Result Unit x509.Error) × x509.Get)
   := do
-  let (p1, default_written) ←
-    match p with
-    | none => ok (none, false)
-    | some k =>
-      do
-      let b ←
+  let b ←
+    match self.first with
+    | 0#uscalar =>
+      match p with
+      | none => ok false
+      | some k =>
         match k with
         | x509.Kind.Certificate => ok false
         | x509.Kind.TbsCertificate => ok false
@@ -83,8 +84,8 @@ def x509.Get.boolean_check
         | x509.Kind.RelativeName => ok false
         | x509.Kind.OtherValue => ok false
         | x509.Kind.Raw => ok false
-      ok (p, b)
-  if (self.first = 0#u8) && default_written
+    | _ => ok false
+  if b
   then ok (core.result.Result.Err x509.Error.Value, self)
   else
     if self.first = 0#u8
@@ -105,11 +106,10 @@ def x509.Get.boolean_check
           ok (core.result.Result.Err x509.Error.Shape,
             { self with frames := a })
         | some parent =>
-          let b ←
+          let b1 ←
             core.option.Option.Insts.CoreCmpPartialEqOption.eq
-              x509.Kind.Insts.CoreCmpPartialEqKind p1 (some
-              x509.Kind.Extension)
-          let i ← if b
+              x509.Kind.Insts.CoreCmpPartialEqKind p (some x509.Kind.Extension)
+          let i ← if b1
                     then ok 2#u8
                     else ok 1#u8
           let i1 ← lift (parent.flags ||| i)

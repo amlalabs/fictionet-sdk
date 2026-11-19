@@ -6,7 +6,9 @@ use crate::{Piece, Source};
 /// The most octets a `Short` holds.
 pub const SHORT: usize = 64;
 
-/// At most `SHORT` octets, held in place. A machine with no buffer of its
+/// At most `SHORT` octets, held in place.
+///
+/// A machine with no buffer of its
 /// own sends its short runs in these: HTTP/1 a chunk-size line, the CRLF
 /// after a chunk, the last chunk, a 100 response and an error response.
 #[derive(Clone, Copy)]
@@ -23,7 +25,8 @@ impl Default for Short {
 
 impl Short {
     /// No octets.
-    pub fn new() -> Self {
+    #[must_use]
+    pub const fn new() -> Self {
         Self {
             len: 0,
             octets: [0; SHORT],
@@ -31,16 +34,19 @@ impl Short {
     }
 
     /// How many octets it holds.
-    pub fn len(&self) -> usize {
+    #[must_use]
+    pub const fn len(&self) -> usize {
         self.len
     }
 
     /// Whether it holds none.
-    pub fn is_empty(&self) -> bool {
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
         self.len == 0
     }
 
     /// The octets held.
+    #[must_use]
     pub fn bytes(&self) -> &[u8] {
         match self.octets.get(..self.len) {
             Some(bytes) => bytes,
@@ -49,18 +55,18 @@ impl Short {
     }
 
     /// All `SHORT` places, to write into before `keep` says how many count.
-    pub fn room(&mut self) -> &mut [u8] {
+    pub const fn room(&mut self) -> &mut [u8] {
         &mut self.octets
     }
 
     /// Says the first `len` places hold octets; at most `SHORT`.
-    pub fn keep(&mut self, len: usize) {
+    pub const fn keep(&mut self, len: usize) {
         self.len = if len < SHORT { len } else { SHORT };
     }
 
     /// The octets from `start` up to `end`, as their own `Short`.
-    fn part(&self, start: usize, end: usize) -> Short {
-        let mut out = Short::new();
+    fn part(&self, start: usize, end: usize) -> Self {
+        let mut out = Self::new();
         let stop = if end < self.len { end } else { self.len };
         let mut from = start;
         let mut to = 0usize;
@@ -85,26 +91,28 @@ impl Short {
 /// owner of the same octets and copies none.
 #[derive(Clone)]
 pub enum Octets<B> {
+    /// A range of a buffer the world made, sharing that buffer.
     Range(Piece<B>),
+    /// A few octets held in the item itself.
     Short(Short),
 }
 
 impl<B: AsRef<[u8]>> Octets<B> {
     /// All of `bytes`.
     pub fn new(bytes: B) -> Self {
-        Octets::Range(Piece::new(bytes))
+        Self::Range(Piece::new(bytes))
     }
 
     /// How many octets.
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize {
         match self {
-            Octets::Range(whole) => whole.len(),
-            Octets::Short(short) => short.len(),
+            Self::Range(whole) => whole.len(),
+            Self::Short(short) => short.len(),
         }
     }
 
     /// Whether there are none.
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
@@ -116,32 +124,33 @@ impl<B: AsRef<[u8]>> Octets<B> {
     /// must also bound allocation overhead and any storage hidden by `B`.
     pub fn backing_len(&self) -> usize {
         match self {
-            Octets::Range(whole) => whole.buffer().as_ref().len(),
-            Octets::Short(_) => 0,
+            Self::Range(whole) => whole.buffer().as_ref().len(),
+            Self::Short(_) => 0,
         }
     }
 
     /// The octets.
     pub fn bytes(&self) -> &[u8] {
         match self {
-            Octets::Range(whole) => whole.as_ref(),
-            Octets::Short(short) => short.bytes(),
+            Self::Range(whole) => whole.as_ref(),
+            Self::Short(short) => short.bytes(),
         }
     }
 }
 
 impl<B: AsRef<[u8]> + Clone> Octets<B> {
     /// The octets from `start` up to `end` of these, sharing the buffer.
-    pub fn part(&self, start: usize, end: usize) -> Octets<B> {
+    #[must_use]
+    pub fn part(&self, start: usize, end: usize) -> Self {
         match self {
-            Octets::Range(whole) => {
+            Self::Range(whole) => {
                 let mut range = whole.clone();
                 Source::<u8>::skip(&mut range, start);
                 let length = if start < end { end - start } else { 0 };
                 range.truncate(length);
-                Octets::Range(range)
+                Self::Range(range)
             }
-            Octets::Short(short) => Octets::Short(short.part(start, end)),
+            Self::Short(short) => Self::Short(short.part(start, end)),
         }
     }
 }

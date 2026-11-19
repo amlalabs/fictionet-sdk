@@ -129,23 +129,53 @@ def asn1.Check.time_mark
   := do
   match byte with
   | 46#uscalar =>
-    let b ← asn1.Rules.Insts.CoreCmpPartialEqRules.eq rules asn1.Rules.Ber
-    if ((self.time_phase != 0#u8) || utc) || (¬ (b || (byte = 46#u8)))
+    if self.time_phase != 0#u8
     then ok (core.result.Result.Err asn1.Error.Time, self)
-    else ok (core.result.Result.Ok (), { self with time_phase := 1#u8 })
+    else
+      if utc
+      then ok (core.result.Result.Err asn1.Error.Time, self)
+      else
+        let b ←
+          asn1.Rules.Insts.CoreCmpPartialEqRules.eq rules asn1.Rules.Der
+        if b
+        then
+          if byte = 44#u8
+          then ok (core.result.Result.Err asn1.Error.Time, self)
+          else ok (core.result.Result.Ok (), { self with time_phase := 1#u8 })
+        else ok (core.result.Result.Ok (), { self with time_phase := 1#u8 })
   | 44#uscalar =>
-    let b ← asn1.Rules.Insts.CoreCmpPartialEqRules.eq rules asn1.Rules.Ber
-    if ((self.time_phase != 0#u8) || utc) || (¬ (b || (byte = 46#u8)))
+    if self.time_phase != 0#u8
     then ok (core.result.Result.Err asn1.Error.Time, self)
-    else ok (core.result.Result.Ok (), { self with time_phase := 1#u8 })
+    else
+      if utc
+      then ok (core.result.Result.Err asn1.Error.Time, self)
+      else
+        let b ←
+          asn1.Rules.Insts.CoreCmpPartialEqRules.eq rules asn1.Rules.Der
+        if b
+        then
+          if byte = 44#u8
+          then ok (core.result.Result.Err asn1.Error.Time, self)
+          else ok (core.result.Result.Ok (), { self with time_phase := 1#u8 })
+        else ok (core.result.Result.Ok (), { self with time_phase := 1#u8 })
   | 90#uscalar =>
     if self.time_phase > 1#u8
     then ok (core.result.Result.Err asn1.Error.Time, self)
     else
-      let b ← asn1.Rules.Insts.CoreCmpPartialEqRules.eq rules asn1.Rules.Der
-      if (self.time_phase = 1#u8) && ((self.fraction = 0#usize) || (b &&
-        (self.last = 48#u8)))
-      then ok (core.result.Result.Err asn1.Error.Time, self)
+      if self.time_phase = 1#u8
+      then
+        if self.fraction = 0#usize
+        then ok (core.result.Result.Err asn1.Error.Time, self)
+        else
+          let b ←
+            asn1.Rules.Insts.CoreCmpPartialEqRules.eq rules asn1.Rules.Der
+          if b
+          then
+            if self.last = 48#u8
+            then ok (core.result.Result.Err asn1.Error.Time, self)
+            else
+              ok (core.result.Result.Ok (), { self with time_phase := 3#u8 })
+          else ok (core.result.Result.Ok (), { self with time_phase := 3#u8 })
       else ok (core.result.Result.Ok (), { self with time_phase := 3#u8 })
   | 43#uscalar =>
     let b ←

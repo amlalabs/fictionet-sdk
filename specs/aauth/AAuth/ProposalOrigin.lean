@@ -193,6 +193,9 @@ private theorem poll_keeps_approval_rows (p : Profile) (api : Interface f)
       split at accepted
       · exact filtered ((congrArg PersonServer.approvals
           (congrArg Prod.fst (Except.ok.inj accepted))).symm)
+      split at accepted
+      · exact filtered ((congrArg PersonServer.approvals
+          (congrArg Prod.fst (Except.ok.inj accepted))).symm)
       cases decided : approval.status with
       | none =>
         simp only [decided, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at accepted
@@ -222,10 +225,11 @@ private theorem poll_keeps_approval_rows (p : Profile) (api : Interface f)
               simp only [issued, pure, Except.pure, Except.ok.injEq, Prod.mk.injEq] at accepted
               exact filtered ((congrArg PersonServer.approvals accepted.1).symm)
 
-private theorem revocation_keeps_approval_rows (p : Profile) (api : Interface f)
+private theorem revocation_keeps_loaded_proposals (p : Profile) (api : Interface f)
     (before after : PersonServer f p) (now : Time) (req : Request f) (notice : Revocation)
-    (accepted : receivePersonServerRevocation p api before now req notice = .ok after) :
-    after.approvals = before.approvals := by
+    (accepted : receivePersonServerRevocation p api before now req notice = .ok after)
+    (loaded : ∀ row ∈ before.approvals.rows, row.Loaded api) :
+    ∀ row ∈ after.approvals.rows, row.Loaded api := by
   simp only [receivePersonServerRevocation, receivePersonServerRevocationScanning,
     revocation_unmetered, bind, Except.bind] at accepted
   cases endpoint : p.personRevokeEndpoint with
@@ -244,7 +248,12 @@ private theorem revocation_keeps_approval_rows (p : Profile) (api : Interface f)
         all_goals
           split at accepted
           · contradiction
-          · exact (congrArg PersonServer.approvals (Except.ok.inj accepted)).symm
+          · have rows := (congrArg (fun ps => ps.approvals.rows) (Except.ok.inj accepted)).symm
+            intro row present
+            rw [rows] at present
+            obtain ⟨old, member, rfl⟩ := List.mem_map.mp present
+            dsimp only [Approval.withdraw]
+            split <;> exact loaded old member
 
 theorem person_step_keeps_loaded_proposals (p : Profile) (api : Interface f)
     (before : PersonServer f p) (s : Stamp) (req : Request f)
@@ -281,10 +290,9 @@ theorem person_step_keeps_loaded_proposals (p : Profile) (api : Interface f)
       split at action
       · contradiction
       · rename_i updated updatedBy
-        have rows := revocation_keeps_approval_rows p api live updated s.now req notice updatedBy
         have same : updated = after := congrArg Prod.fst (Except.ok.inj action)
         subst after
-        simpa only [rows] using liveLoaded
+        exact revocation_keeps_loaded_proposals p api live updated s.now req notice updatedBy liveLoaded
     all_goals contradiction
 
 /-- At the fetch boundary the adapter must deliver the authenticated reply

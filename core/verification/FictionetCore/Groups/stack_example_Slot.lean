@@ -9,6 +9,8 @@ public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Holds
+public import FictionetCore.Groups.stack_Up_constructor
+public import FictionetCore.Groups.stack_Down_constructor
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -99,9 +101,10 @@ def stack.example.Slot.Insts.Fictionet_coreSourceUpU8.next
   (self : stack.example.Slot) :
   Result ((Option (stack.Up Std.U8)) × stack.example.Slot)
   := do
-  match self.up with
-  | none => ok (none, self)
-  | some byte => ok (some byte, { self with up := none })
+  let o ←
+    core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleTUp Std.U8)
+      self.up (stack.Up.constructor)
+  ok (o, { self with up := none })
 
 /-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}]
     Source: 'core/src/stack/example.rs' -/
@@ -120,9 +123,10 @@ def stack.example.Slot.Insts.Fictionet_coreSourceDownU8.next
   (self : stack.example.Slot) :
   Result ((Option (stack.Down Std.U8)) × stack.example.Slot)
   := do
-  match self.down with
-  | none => ok (none, self)
-  | some byte => ok (some byte, { self with down := none })
+  let o ←
+    core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleTDown Std.U8)
+      self.down (stack.Down.constructor)
+  ok (o, { self with down := none })
 
 /-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Slot}]
     Source: 'core/src/stack/example.rs' -/

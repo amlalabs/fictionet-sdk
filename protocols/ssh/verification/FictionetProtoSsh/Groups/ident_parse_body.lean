@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoSsh.Groups.ident_NotNul
 public import FictionetProtoSsh.Groups.ident_NotMinus
 public import FictionetProtoSsh.Groups.ident_NotSpace
-public import FictionetProtoSsh.Groups.ident_VersionChar
+public import FictionetProtoSsh.Groups.ident_version_character
 public import FictionetProtoSsh.Groups.ident_IdentError
 public import FictionetProtoSsh.Groups.ident_Ident
 public import FictionetProtoSsh.Groups.ident_is_one_99

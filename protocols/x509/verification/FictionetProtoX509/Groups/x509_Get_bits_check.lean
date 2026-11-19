@@ -6,6 +6,7 @@ public import FictionetProtoX509.Groups.core_num_U8_trailing_zeros
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,7 +39,13 @@ def x509.Get.bits_check
     if self.first > 7#u8
     then ok (core.result.Result.Err x509.Error.Value)
     else
-      if (self.length = 1#usize) && (self.first != 0#u8)
+      let b ←
+        match self.length.val with
+        | 1 => if 1#u8 <= self.first
+               then ok true
+               else ok false
+        | _ => ok false
+      if b
       then ok (core.result.Result.Err x509.Error.Value)
       else
         let i ← lift (core.convert.num.FromU32U8.from self.first)
@@ -46,21 +53,74 @@ def x509.Get.bits_check
         let o ← core.num.U8.checked_shr core.num.U8.MAX i1
         let mask ← lift (core.option.Option.unwrap_or o 0#u8)
         let i2 ← lift (self.last &&& mask)
-        if (self.length > 1#usize) && (i2 != 0#u8)
+        let b1 ←
+          if 2#usize <= self.length
+          then if 1#u8 <= i2
+               then ok true
+               else ok false
+          else ok false
+        if b1
         then ok (core.result.Result.Err x509.Error.Value)
         else
-          let b ←
-            x509.Kind.Insts.CoreCmpPartialEqKind.eq frame.kind
-              x509.Kind.KeyUsage
-          if b && (¬ self.nonzero)
+          let b2 ←
+            match frame.kind with
+            | x509.Kind.Certificate => ok false
+            | x509.Kind.TbsCertificate => ok false
+            | x509.Kind.Crl => ok false
+            | x509.Kind.TbsCertList => ok false
+            | x509.Kind.RevokedCertificate => ok false
+            | x509.Kind.AlgorithmIdentifier => ok false
+            | x509.Kind.PublicKeyInfo => ok false
+            | x509.Kind.Name => ok false
+            | x509.Kind.Rdn => ok false
+            | x509.Kind.Attribute => ok false
+            | x509.Kind.Value => ok false
+            | x509.Kind.Time => ok false
+            | x509.Kind.Validity => ok false
+            | x509.Kind.Extension => ok false
+            | x509.Kind.Extensions => ok false
+            | x509.Kind.BasicConstraints => ok false
+            | x509.Kind.KeyUsage =>
+              if self.bit_string.nonzero
+              then ok false
+              else ok true
+            | x509.Kind.ReasonFlags => ok false
+            | x509.Kind.ExtendedKeyUsage => ok false
+            | x509.Kind.GeneralName => ok false
+            | x509.Kind.SubjectAltName => ok false
+            | x509.Kind.IssuerAltName => ok false
+            | x509.Kind.SubjectKeyIdentifier => ok false
+            | x509.Kind.AuthorityKeyIdentifier => ok false
+            | x509.Kind.DistributionPoint => ok false
+            | x509.Kind.DistributionPointName => ok false
+            | x509.Kind.CrlDistributionPoints => ok false
+            | x509.Kind.AccessDescription => ok false
+            | x509.Kind.AuthorityInfoAccess => ok false
+            | x509.Kind.CrlNumber => ok false
+            | x509.Kind.CrlReason => ok false
+            | x509.Kind.Oid => ok false
+            | x509.Kind.Integer => ok false
+            | x509.Kind.Bits => ok false
+            | x509.Kind.Boolean => ok false
+            | x509.Kind.Octets => ok false
+            | x509.Kind.Version => ok false
+            | x509.Kind.ExplicitVersion => ok false
+            | x509.Kind.CertificateExtensions => ok false
+            | x509.Kind.CrlExtensions => ok false
+            | x509.Kind.Revoked => ok false
+            | x509.Kind.GeneralNames => ok false
+            | x509.Kind.RelativeName => ok false
+            | x509.Kind.OtherValue => ok false
+            | x509.Kind.Raw => ok false
+          if b2
           then ok (core.result.Result.Err x509.Error.Value)
           else
-            let b1 ←
+            let b3 ←
               x509.Kind.Insts.CoreCmpPartialEqKind.eq frame.kind x509.Kind.Bits
-            if b1
+            if b3
             then ok (core.result.Result.Ok ())
             else
-              if self.bits_past_limit
+              if self.bit_string.past_limit
               then ok (core.result.Result.Err x509.Error.Value)
               else
                 if self.length <= 1#usize

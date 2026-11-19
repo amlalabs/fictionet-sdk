@@ -12,10 +12,31 @@ namespace QuicRttAck
 def packetRows (rows : List (Option (U64 × rtt.quic.Packet))) : List RttSpec.Quic.Packet :=
   rows.filterMap fun row => row.map (fun entry => packet entry.1 entry.2)
 
+/-- The spec's `delayedForKeys` a translated `Keys` stands for. -/
+def keysView : rtt.quic.Keys → Bool
+  | .Available => false
+  | .Awaited => true
+
+/-- The spec's `confirmed` a translated `Confirmation` stands for. -/
+def confirmationView : rtt.quic.Confirmation → Bool
+  | .Unconfirmed => false
+  | .Confirmed => true
+
+/-- The spec's `client` a translated `Role` stands for. -/
+def clientView : rtt.quic.Role → Bool
+  | .Client => true
+  | .Server => false
+
+/-- The spec's `peerValidated` a translated `PeerValidation` stands for. -/
+def peerValidationView : rtt.quic.PeerValidation → Bool
+  | .Pending => false
+  | .Complete => true
+
 def observation {N : Usize} (ack : rtt.quic.Ack N) : RttSpec.Quic.Ack :=
   ⟨space ack.space, ack.path.val, ack.largest.val, packetRows ack.newly.rows.val,
-    ack.received_at.val, ack.processed_at.val, ack.delayed_for_keys, ack.confirmed,
-    ack.delay.val, ack.max_ack_delay.val, ack.client, ack.peer_validated⟩
+    ack.received_at.val, ack.processed_at.val, keysView ack.keys,
+    confirmationView ack.confirmation, ack.delay.val, ack.max_ack_delay.val,
+    clientView ack.role, peerValidationView ack.peer_validation⟩
 
 def timing (top : rtt.quic.Top) : Nat × Nat × Nat := (top.number.val, top.path.val, top.sent_at.val)
 
@@ -107,7 +128,17 @@ theorem sample_spec {N : Usize} (ack : rtt.quic.Ack N) (acknowledged : rtt.quic.
       | none => simp [spec_ok]
       | some found =>
         simp only [Option.map_some, timing]
-        step* by scalar_tac
+        have confirmationCases :
+            ack.confirmation = .Unconfirmed ∨ ack.confirmation = .Confirmed := by
+          cases ack.confirmation <;> simp
+        have keysCases : ack.keys = .Available ∨ ack.keys = .Awaited := by
+          cases ack.keys <;> simp
+        rcases confirmationCases with hconfirmation | hconfirmation <;>
+          rcases keysCases with hkeys | hkeys
+        all_goals
+          simp only [hconfirmation, hkeys, confirmationView, keysView, Bool.not_false,
+            Bool.not_true, Bool.false_and, Bool.and_self, Bool.and_false]
+          step* by scalar_tac
         all_goals simp_all [UScalar.eq_equiv]
 
 theorem sample_update_spec (before : rtt.quic.Quic) (policies : rtt.quic.Choice)
@@ -131,7 +162,8 @@ theorem receive_spec {N : Usize} (before : rtt.quic.Quic)
   obtain ⟨summary, hf, hfv⟩ := TableProofs.ok_of_spec (stats_spec ack)
   obtain ⟨measured, hm, hmv⟩ := TableProofs.ok_of_spec (sample_spec ack summary hfv)
   obtain ⟨next, hn, hnv⟩ := TableProofs.ok_of_spec
-    (sample_update_spec before policies ack.space ack.confirmed measured ack.delay ack.max_ack_delay)
+    (sample_update_spec before policies ack.space (confirmationView ack.confirmation) measured
+      ack.delay ack.max_ack_delay)
   have anyNew : summary.top.isSome = !(RttSpec.Quic.newlyAcknowledged (observation ack)).isEmpty := by
     have h := congrArg (fun s => s.2.isSome) hfv
     simp only [stats, Option.isSome_map] at h
@@ -140,32 +172,44 @@ theorem receive_spec {N : Usize} (before : rtt.quic.Quic)
   unfold rtt.quic.Quic.receive
   rw [hf]
   simp only [bind_ok]
-  rw [hm]
-  simp only [bind_ok]
-  rw [hn]
-  simp only [bind_ok]
   unfold RttSpec.Quic.receive
   rw [← hmv, QuicRttFacts.count_form, ← anyNew]
   simp only [observation]
-  clear hf hfv hm hmv hn anyNew
-  cases measured with
-  | none =>
-    simp only [Option.map_none] at hnv ⊢
-    rw [← hnv]
-    by_cases hclient : ack.client = true <;> by_cases hpeer : ack.peer_validated = true <;>
-      cases hany : summary.top <;>
-      simp_all [spec_ok, state, core.option.Option.is_some]
-  | some value =>
-    simp only [Option.map_some]
-    dsimp only at hnv
-    have sameCount : next.count.val = before.count.val := by
-      have hc := congrArg RttSpec.Quic.State.count hnv
-      simpa only [state, QuicRttFacts.update_count] using hc
-    rw [← hnv]
-    clear hnv
-    by_cases hclient : ack.client = true <;> by_cases hpeer : ack.peer_validated = true <;>
-      cases hany : summary.top <;>
-      simp_all [spec_ok, state, core.option.Option.is_some]
+  clear hf hfv hmv anyNew
+  cases hconfirmation : ack.confirmation <;>
+    simp only [hconfirmation, confirmationView] at hn hnv ⊢
+  all_goals
+    rw [hm]
+    simp only [bind_ok]
+    rw [hn]
+    simp only [bind_ok]
+    clear hm hn
+    cases measured with
+    | none =>
+      simp only [Option.map_none] at hnv ⊢
+      rw [← hnv]
+      have roleCases : ack.role = .Client ∨ ack.role = .Server := by
+        cases ack.role <;> simp
+      have peerCases : ack.peer_validation = .Pending ∨ ack.peer_validation = .Complete := by
+        cases ack.peer_validation <;> simp
+      rcases roleCases with hrole | hrole <;> rcases peerCases with hpeer | hpeer <;>
+        cases hany : summary.top <;>
+        simp_all [spec_ok, state, core.option.Option.is_some, clientView, peerValidationView]
+    | some value =>
+      simp only [Option.map_some]
+      dsimp only at hnv
+      have sameCount : next.count.val = before.count.val := by
+        have hc := congrArg RttSpec.Quic.State.count hnv
+        simpa only [state, QuicRttFacts.update_count] using hc
+      rw [← hnv]
+      clear hnv
+      have roleCases : ack.role = .Client ∨ ack.role = .Server := by
+        cases ack.role <;> simp
+      have peerCases : ack.peer_validation = .Pending ∨ ack.peer_validation = .Complete := by
+        cases ack.peer_validation <;> simp
+      rcases roleCases with hrole | hrole <;> rcases peerCases with hpeer | hpeer <;>
+        cases hany : summary.top <;>
+        simp_all [spec_ok, state, core.option.Option.is_some, clientView, peerValidationView]
 
 theorem observation_representable {N : Usize} (ack : rtt.quic.Ack N) :
     (observation ack).Representable := by
