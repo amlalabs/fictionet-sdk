@@ -85,9 +85,10 @@ the spec's `flush`. -/
 theorem flush_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
-    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) (recv : RECV.val < 2 ^ 32) :
+    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) :
     ∃ s', rules.Tcp.flush W.asRef W.asMut W.clone W.services s .Closed = ok s' ∧
       Mid W s' a (TcpSpec.flush t) [] fx := by
+  have recv := mid.frame.recv
   have idle := mid.releasing_zero
   have b := mid.body
   have r := b.tcb
@@ -258,12 +259,12 @@ section 3.4.2); the user is told the connection was reset. -/
 theorem recover_core (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
-    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) (recv : RECV.val < 2 ^ 32) :
+    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) :
     ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s .Recover =
         ok ((TcpSpec.stepCore t c .recover).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c .recover).1 (TcpSpec.releasedBy t c .recover)
         (TcpSpec.stepCore t c .recover).2.1 := by
-  obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound recv
+  obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound
   obtain ⟨u, hu, huv⟩ := later_spec s.tcb.now 120000#u64
   have r1 := m1.body.tcb
   have now : s.tcb.now.val = t.now := mid.body.tcb.now

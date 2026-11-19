@@ -119,7 +119,7 @@ reset, the connection is flushed to CLOSED, and the application hears
 theorem reject_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] [])
-    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) (recv : RECV.val < 2 ^ 32)
+    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63)
     (synExact : ∀ x, s.retained_syn = some x → PayloadExact W.view x.payload) :
     ∃ s', rules.Tcp.reject W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.reject t).1 [] (TcpSpec.reject t).2 := by
@@ -131,7 +131,7 @@ theorem reject_mid (W : World B S)
     simp only [Option.map_none] at hret
     rw [hret]
     have mid' : Mid W { s with retained_syn := none } a t [] [] := by rw [← hs]; exact mid
-    obtain ⟨s1, h1, m1⟩ := flush_mid W mid' rcvBound recv
+    obtain ⟨s1, h1, m1⟩ := flush_mid W mid' rcvBound
     obtain ⟨s2, h2, -, m2⟩ := fail_mid W m1 .Refused (by simp)
     obtain ⟨s3, h3, -, m3⟩ := tell_mid W m2 .Reset (by simp)
     exact ⟨s3, by rw [reject_none_eq W s hs]; simp only [h1, h2, h3, bind_ok], by simpa [error, notice] using m3⟩
@@ -140,7 +140,7 @@ theorem reject_mid (W : World B S)
     simp only [Option.map_some] at hret
     rw [hret]
     have mid' : Mid W { s with retained_syn := some syn } a t [] [] := by rw [← hs]; exact mid
-    obtain ⟨s1, h1, m1⟩ := flush_mid W mid' rcvBound recv
+    obtain ⟨s1, h1, m1⟩ := flush_mid W mid' rcvBound
     obtain ⟨o, ho, hov⟩ := reset_reply_spec W syn (synExact syn hs)
     have hfx : (Option.toList (some (segment W.view syn))).flatMap TcpSpec.resetReply =
         (o.map fun x => effect W.view (.Segment x)).toList := by
@@ -164,13 +164,13 @@ theorem reject_mid (W : World B S)
 theorem flush_then_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] [])
-    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) (recv : RECV.val < 2 ^ 32) (x y : types.Notice B) :
+    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) (x y : types.Notice B) :
     ∃ s', (do
         let s1 ← rules.Tcp.flush W.asRef W.asMut W.clone W.services s .Closed
         let s2 ← rules.Tcp.tell W.asRef W.asMut W.clone W.services s1 x
         rules.Tcp.tell W.asRef W.asMut W.clone W.services s2 y) = ok s' ∧
       Mid W s' a (TcpSpec.flush t) [] [notice W.view x, notice W.view y] := by
-  obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound recv
+  obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound
   obtain ⟨s2, h2, -, m2⟩ := tell_mid W m1 x (by simp)
   obtain ⟨s3, h3, -, m3⟩ := tell_mid W m2 y (by simp)
   exact ⟨s3, by simp only [h1, h2, h3, bind_ok], by simpa using m3⟩
@@ -179,7 +179,7 @@ theorem flush_then_mid (W : World B S)
 theorem abort_mid (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] [])
-    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) (recv : RECV.val < 2 ^ 32)
+    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63)
     (synExact : ∀ x, s.retained_syn = some x → PayloadExact W.view x.payload) :
     ∃ s', rules.Tcp.abort W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.abort t).1 [] (TcpSpec.abort t).2 := by
@@ -199,7 +199,7 @@ theorem abort_mid (W : World B S)
       Mid W s' a (TcpSpec.flush t) []
         [.segment (TcpSpec.message (seq := TcpSpec.wireSeq t.sndNext) (rst := true)),
           .error .reset, .reset] := by
-    obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound recv
+    obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound
     obtain ⟨s2, h2, -, m2⟩ := emit_mid W m1 (rstSegment i) (by simp)
     obtain ⟨s3, h3, -, m3⟩ := fail_mid W m2 .Reset (by simp)
     obtain ⟨s4, h4, -, m4⟩ := tell_mid W m3 .Reset (by simp)
@@ -212,14 +212,14 @@ theorem abort_mid (W : World B S)
     simp only []
   · obtain ⟨s1, h1, -, m1⟩ := fail_mid W mid .Nonexistent (by simp)
     exact ⟨s1, h1, by simpa [error] using m1⟩
-  · exact reject_mid W mid rcvBound recv synExact
-  · obtain ⟨s', h, m⟩ := flush_then_mid W mid rcvBound recv (.Error .Reset) .Reset
+  · exact reject_mid W mid rcvBound synExact
+  · obtain ⟨s', h, m⟩ := flush_then_mid W mid rcvBound (.Error .Reset) .Reset
     exact ⟨s', by simpa [rules.Tcp.fail] using h, by simpa [notice, error] using m⟩
-  · obtain ⟨s', h, m⟩ := flush_then_mid W mid rcvBound recv (.Error .Reset) .Reset
+  · obtain ⟨s', h, m⟩ := flush_then_mid W mid rcvBound (.Error .Reset) .Reset
     exact ⟨s', by simpa [rules.Tcp.fail] using h, by simpa [notice, error] using m⟩
   all_goals first
     | exact sync
-    | (obtain ⟨s', h, m⟩ := flush_then_mid W mid rcvBound recv .Ok .Closed
+    | (obtain ⟨s', h, m⟩ := flush_then_mid W mid rcvBound .Ok .Closed
        exact ⟨s', h, by simpa [notice] using m⟩)
 
 /-- The `.reset` command (ABORT, RFC 9293 section 3.10.5), Mid -> Mid
@@ -227,13 +227,13 @@ against `TcpSpec.stepCore`. -/
 theorem abort_core (W : World B S)
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
-    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) (recv : RECV.val < 2 ^ 32)
+    (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63)
     (synExact : ∀ x, s.retained_syn = some x → PayloadExact W.view x.payload) :
     ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s .Abort =
         ok ((TcpSpec.stepCore t c .reset).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c .reset).1 (TcpSpec.releasedBy t c .reset)
         (TcpSpec.stepCore t c .reset).2.1 := by
-  obtain ⟨s', h, m⟩ := abort_mid W mid rcvBound recv synExact
+  obtain ⟨s', h, m⟩ := abort_mid W mid rcvBound synExact
   refine ⟨s', ?_, ?_⟩
   · simp only [rules.Tcp.command_core, h, bind_ok, TcpSpec.stepCore, TcpSpec.quiet]
   · simp only [TcpSpec.stepCore, TcpSpec.quiet, TcpSpec.releasedBy]
