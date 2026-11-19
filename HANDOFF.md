@@ -2,7 +2,7 @@
 
 Branch `rebuild/engine-http2`, worktree
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2`. Main
-`64c137f81d` is merged (main has not moved since; checked in round 14). Cargo target dir:
+`64c137f81d` is merged (main has not moved since; checked in round 15). Cargo target dir:
 `/home/souvik/Projects/amlalabs/.fictionet-comp-work/engine-http2-target`.
 
 The brief is `crm/ideas/lane-briefs-fable-20261118/http2.md` (Fable,
@@ -61,7 +61,7 @@ host, IPv4, IPv6, IPvFuture, CONNECT authority), content-length, and the
   Every pair of slices is a list, so the future `Input::SendHeaders`
   needs no refusal for bad encodings.
 - Origin keys are written byte for byte as the spec's `originKey` makes
-  them (UTF-8 of `uriString`, decimal IPv6 words, `toString` port) into
+  them (UTF-8 of `uriString`, hexadecimal IPv6 words (`hexText`, since round 15), `toString` port) into
   caller scratch: per value the normalized authority then its key, at
   most 3 octets per input octet plus 50. The engine allocates
   `3 * queued_output_byte_limit + 128` at `new` when it gains the caller
@@ -150,6 +150,69 @@ Classical.choice, Quot.sound). The classify law, bottom up:
   (`run0`, `run_refused`, `run_room` with `pingClosed`), `Unique`
   (`Represents.unique`, `view`, `view_eq`), `Steps`/`Drains`/`Fail`/
   `Fits`/`Find`/`Sweep`/`Table`/`Arena`/`Starts`/`Codec`.
+
+## Round 15
+
+Fable check of round 14: no findings.
+
+Astra: `rebuild-engine-http2.md` gained a section at 17:26 (hourly review
+1709). Verdicts:
+- 1709 HTTP2-H1 (must-fix: `canonicalHost` wrote IPv6 words in decimal;
+  the key goes to the certificate check of `ReuseAllowed` and
+  `AuthoritiesChecked`, `Http2EngineSpec.lean` §9.1.1, and "[::a]" became
+  "[0:0:0:0:0:0:0:10]", which an IPv6 reader takes as word 16):
+  confirmed against `canonicalHost` and `fields::put_host`/`put_decimal`.
+  Fixed in `8946ab77b7`:
+  - Spec: `hexText n = String.ofList (Nat.toDigits 16 n)` (RFC 4291
+    section 2.2, lowercase, no leading zero) in `canonicalHost`. This moves
+    the spec closer to the RFC text form; `specs/endtoend` H2 libraries
+    build (6570 jobs).
+  - Rust: `put_hex` and `hex_char` replace `put_decimal`.
+  - Proofs: `put_hex_spec` (`Http2EnginePort`, through `hexFrom`,
+    `toDigits_hexFrom`, `ascii_hexFrom`, `hex_char_spec`),
+    `hexText_length` (one to four digits for a 16-bit word); `hostB`,
+    `put_host_words_spec`, `put_host_spec` restated on `hexText`;
+    `colonWords_length`/`hostB_length` use `hexText_length` (bounds
+    unchanged).
+  - New `Http2EngineHost.lean`: `canonicalHost_parses` (if `ipv6Words
+    (uriString y) = some ws` then `ipv6Words (String.intercalate ":"
+    (ws.map hexText)) = some ws`), and `ipv6B_render` on octets for any
+    eight 16-bit words. The embedded-IPv4 path is covered: those two
+    words are written in hex like the others and read back as hex groups.
+    Equal spellings of one address still give one key (the text depends
+    only on the words). No statement was weakened.
+- 1709 CROSS-H1 (export the run prefix and call equations in witness
+  conclusions): direction for step 3.5's run; `run0` already states the
+  popped heads. No change now.
+
+1441 HTTP2-H1 (`Beyond` content-length), re-examined this round. The
+reviewer's fix (a), keeping an oversized value's digits in stream-owned
+storage, does not fit this engine: the spec's budgets (`fits`,
+`Memory.Bounded`) count stored records, not their declared lengths, and a
+record keeps its `declared` after its HEADERS leave the wire. The digits of
+every live record would need storage the spec never charges, bounded only
+by header bytes admitted over the connection's life, so no allocation at
+`new` holds them and a received HEADERS cannot be refused. Rejected as
+infeasible. The fix is (b), under owner decision 1 ("clocks and counters
+may move to machine integers ... HTTP/2"): the engine spec keeps
+`declared`/`sendDeclared` as `min n 2^64` and `received`/`sentContent` as
+64-bit counters, with a bridge lemma that `Length` then agrees with the
+exact value (a counter below 2^64 is at most any declared value at or
+past 2^64 and never equal to it). It changes `Stream` counters that spec
+theorems read (`Http2EngineSpec.lean:501`, `:509`, `Length` at `:810`,
+`:1559`, `:1599`, `:1618`), so it goes to the spec owner, or Fable, as the
+decision-1 change for HTTP/2. Still open; it blocks the `sendHeaders` step
+theorem, not the Rust plumbing.
+
+Checks at `8946ab77b7`: `lake build --wfail` (4541 jobs), `cargo xtask
+aeneas --check` (unchanged after regeneration), cargo test (33 passed),
+clippy (`--no-deps`, `-D warnings`), fmt, and `specs/endtoend`'s H2
+libraries. Every `#print axioms` in the changed files is propext,
+Classical.choice, Quot.sound.
+
+No input was added to the proved list this round: the brief and the round
+header put a confirmed must-fix review finding before new work, and its
+fix took a spec change, a Rust change and new proofs.
 
 ## Round 14
 
@@ -509,6 +572,18 @@ New this round (hourly review 20261118-1318):
 
 ## Gate
 
+Round 15 ran main's gate locally (`gate.sh verify`, record
+`engine-http2-target/verify-runs/1795054971877514493.json`, which names
+this worktree at `8946ab77b7`): every translation passed, then the kernel
+OOM killer stopped the gate's scope at 18:24:21 (journal:
+`run-p3931041-i96183512.scope ... oom-kill`) during Lake startup
+("mathlib: running post-update hooks"), so `engines/http2/verification`
+and the three spec packages after it are reported as not passed. Same
+machine limit as rounds 9 to 14. The round's own checks are in "Round 15";
+this round changed `Http2EngineSpec.lean`, so `specs/endtoend`'s H2
+libraries were rebuilt and pass. A gate that completes needs the
+coordinator's routing.
+
 Round 14 ran main's gate locally (`gate.sh verify`, record
 `engine-http2-target/verify-runs/1795052713747182066.json`, which names
 this worktree at `ee8db573b6`): every translation passed (unchanged), then
@@ -621,11 +696,13 @@ Step 3 (`sendHeaders`, client side first), in this order:
    classify theorems follows from the field bytes being at most the
    output budget (2^28); so does `hroom` of `section_valid_request_spec`.
    Waits on a decision: the `Beyond` content-length representation (Astra
-   1441 HTTP2-H1, confirmed; see "Round 11"): digits in stream-owned
-   storage, or a saturating `declared`/`sendDeclared` in the engine spec
-   under decision 1. A send-only refusal does not cover received HEADERS.
-   Settle it with the spec owner (or Fable) before the step theorem; the
-   Rust `Input::SendHeaders` plumbing and wire storage do not depend on it.
+   1441 HTTP2-H1, confirmed; see "Round 15"): digits in stream-owned
+   storage do not fit a fixed allocation (rejected in round 15), so the
+   fix is a saturating `declared`/`sendDeclared` with 64-bit content
+   counters in the engine spec under decision 1. A send-only refusal does
+   not cover received HEADERS. The spec owner (or Fable) makes that spec
+   change before the step theorem; the Rust `Input::SendHeaders` plumbing
+   and wire storage do not depend on it.
 3. `Represents.wire` over the new storage; re-prove `drain_wire`, `fail`,
    `ping`, `starts`, `unique` for it.
 4. `send_headers_steps`, two-sided through `of_local`.
@@ -645,9 +722,9 @@ decoded fields with the same `fields::classify`, so
 responses and trailers), local sends, controls, reader/writer/HPACK
 (decoder law, HTTP2-D1/D3), the top theorem.
 
-Coverage now (spec input constructors; unchanged in rounds 10 to 14, which
-spent the rounds on the classify law that `sendHeaders` and every HEADERS
-receive need first; round 14 finished it):
+Coverage now (spec input constructors; unchanged in rounds 10 to 15. Rounds 10 to 14
+spent on the classify law that `sendHeaders` and every HEADERS
+receive need first, finished in round 14; round 15 fixed Astra 1709 HTTP2-H1):
 - Rust and a two-sided `StepRefines`: tick, rttEstimate, drainFields,
   drainWire, drainEvent, decoderError, compressionFailure,
   settingsTimeout, endStream, closed, tunnelConnected, ping.
