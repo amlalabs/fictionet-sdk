@@ -1,6 +1,9 @@
 //! The selected instruction bodies agree with their scalar definitions.
 
-use fictionet_simd::{Bytes, mask, or_16, plain, shl32_16, shr32_16, shuffle};
+use fictionet_simd::{
+    Bytes, add_16, and_16, eq_16, lt_16, mask, or_16, plain, shl32_16, shr32_16, shuffle, sub_16,
+    subs_16,
+};
 use std::hint::black_box;
 
 const RANDOM_VECTORS: usize = 1_000_000;
@@ -78,6 +81,162 @@ fn mask_matches_plain() {
     }
     for _ in 0..RANDOM_VECTORS {
         check_mask(random.vector());
+    }
+}
+
+fn check_add(left: Bytes<16>, right: Bytes<16>) {
+    assert_eq!(
+        add_16(black_box(left), black_box(right)).0,
+        plain::add(left, right).0
+    );
+}
+
+#[test]
+fn add_matches_plain() {
+    let mut random = SplitMix64(6);
+    for lane in 0..16 {
+        for first in u8::MIN..=u8::MAX {
+            for second in u8::MIN..=u8::MAX {
+                let mut left = random.vector();
+                let mut right = random.vector();
+                left.0[lane] = first;
+                right.0[lane] = second;
+                check_add(left, right);
+            }
+        }
+    }
+    for _ in 0..RANDOM_VECTORS {
+        check_add(random.vector(), random.vector());
+    }
+}
+
+fn check_sub(left: Bytes<16>, right: Bytes<16>) {
+    assert_eq!(
+        sub_16(black_box(left), black_box(right)).0,
+        plain::sub(left, right).0
+    );
+}
+
+#[test]
+fn sub_matches_plain() {
+    let mut random = SplitMix64(7);
+    for lane in 0..16 {
+        for first in u8::MIN..=u8::MAX {
+            for second in u8::MIN..=u8::MAX {
+                let mut left = random.vector();
+                let mut right = random.vector();
+                left.0[lane] = first;
+                right.0[lane] = second;
+                check_sub(left, right);
+            }
+        }
+    }
+    for _ in 0..RANDOM_VECTORS {
+        check_sub(random.vector(), random.vector());
+    }
+}
+
+fn check_subs(left: Bytes<16>, right: Bytes<16>) {
+    assert_eq!(
+        subs_16(black_box(left), black_box(right)).0,
+        plain::subs(left, right).0
+    );
+}
+
+#[test]
+fn subs_matches_plain() {
+    let mut random = SplitMix64(8);
+    for lane in 0..16 {
+        for first in u8::MIN..=u8::MAX {
+            for second in u8::MIN..=u8::MAX {
+                let mut left = random.vector();
+                let mut right = random.vector();
+                left.0[lane] = first;
+                right.0[lane] = second;
+                check_subs(left, right);
+            }
+        }
+    }
+    for _ in 0..RANDOM_VECTORS {
+        check_subs(random.vector(), random.vector());
+    }
+}
+
+fn check_and(left: Bytes<16>, right: Bytes<16>) {
+    assert_eq!(
+        and_16(black_box(left), black_box(right)).0,
+        plain::and(left, right).0
+    );
+}
+
+#[test]
+fn and_matches_plain() {
+    let mut random = SplitMix64(9);
+    for lane in 0..16 {
+        for first in u8::MIN..=u8::MAX {
+            for second in u8::MIN..=u8::MAX {
+                let mut left = random.vector();
+                let mut right = random.vector();
+                left.0[lane] = first;
+                right.0[lane] = second;
+                check_and(left, right);
+            }
+        }
+    }
+    for _ in 0..RANDOM_VECTORS {
+        check_and(random.vector(), random.vector());
+    }
+}
+
+fn check_eq(left: Bytes<16>, right: Bytes<16>) {
+    assert_eq!(
+        eq_16(black_box(left), black_box(right)).0,
+        plain::eq(left, right).0
+    );
+}
+
+#[test]
+fn eq_matches_plain() {
+    let mut random = SplitMix64(10);
+    for lane in 0..16 {
+        for first in u8::MIN..=u8::MAX {
+            for second in u8::MIN..=u8::MAX {
+                let mut left = random.vector();
+                let mut right = random.vector();
+                left.0[lane] = first;
+                right.0[lane] = second;
+                check_eq(left, right);
+            }
+        }
+    }
+    for _ in 0..RANDOM_VECTORS {
+        check_eq(random.vector(), random.vector());
+    }
+}
+
+fn check_lt(left: Bytes<16>, right: Bytes<16>) {
+    assert_eq!(
+        lt_16(black_box(left), black_box(right)).0,
+        plain::lt(left, right).0
+    );
+}
+
+#[test]
+fn lt_matches_plain() {
+    let mut random = SplitMix64(11);
+    for lane in 0..16 {
+        for first in u8::MIN..=u8::MAX {
+            for second in u8::MIN..=u8::MAX {
+                let mut left = random.vector();
+                let mut right = random.vector();
+                left.0[lane] = first;
+                right.0[lane] = second;
+                check_lt(left, right);
+            }
+        }
+    }
+    for _ in 0..RANDOM_VECTORS {
+        check_lt(random.vector(), random.vector());
     }
 }
 

@@ -2,23 +2,22 @@
 module
 public import Aeneas
 public import FictionetSimd.Groups.dispatch_FAST
+public import FictionetSimd.Groups.dispatch_add_16
+public import FictionetSimd.Groups.dispatch_and_16
+public import FictionetSimd.Groups.dispatch_eq_16
+public import FictionetSimd.Groups.dispatch_lt_16
 public import FictionetSimd.Groups.dispatch_mask
 public import FictionetSimd.Groups.dispatch_or_16
 public import FictionetSimd.Groups.dispatch_shl32_16
 public import FictionetSimd.Groups.dispatch_shr32_16
 public import FictionetSimd.Groups.dispatch_shuffle
+public import FictionetSimd.Groups.dispatch_sub_16
+public import FictionetSimd.Groups.dispatch_subs_16
 public import FictionetSimd.Groups.plain_Bytes
-public import FictionetSimd.Groups.plain_add_loop
-public import FictionetSimd.Groups.plain_and_loop
-public import FictionetSimd.Groups.plain_eq_loop
 public import FictionetSimd.Groups.plain_load
-public import FictionetSimd.Groups.plain_lt_loop
-public import FictionetSimd.Groups.plain_or_loop
 public import FictionetSimd.Groups.plain_shr32_loop
 public import FictionetSimd.Groups.plain_splat
 public import FictionetSimd.Groups.plain_store
-public import FictionetSimd.Groups.plain_sub_loop
-public import FictionetSimd.Groups.plain_subs_loop
 public import FictionetProtoJson.Groups.base64_ENCODE_GATHER
 public import FictionetProtoJson.Groups.base64_ENCODE_OFFSETS
 public import FictionetProtoJson.Groups.base64_LOW_CLASS
@@ -65,26 +64,26 @@ def base64.encode_block
   let groups ← fictionet_simd.dispatch.shuffle block base64.ENCODE_GATHER
   let b ← fictionet_simd.dispatch.shr32_16 18#u32 groups
   let b1 ← base64.repeated_word 63#u32
-  let first ← fictionet_simd.plain.and b b1
+  let first ← fictionet_simd.dispatch.and_16 b b1
   let b2 ← fictionet_simd.dispatch.shr32_16 4#u32 groups
   let b3 ← base64.repeated_word 16128#u32
-  let second ← fictionet_simd.plain.and b2 b3
+  let second ← fictionet_simd.dispatch.and_16 b2 b3
   let b4 ← fictionet_simd.dispatch.shl32_16 10#u32 groups
   let b5 ← base64.repeated_word 4128768#u32
-  let third ← fictionet_simd.plain.and b4 b5
+  let third ← fictionet_simd.dispatch.and_16 b4 b5
   let b6 ← fictionet_simd.dispatch.shl32_16 24#u32 groups
   let b7 ← base64.repeated_word 1056964608#u32
-  let fourth ← fictionet_simd.plain.and b6 b7
-  let b8 ← fictionet_simd.plain.or first second
-  let b9 ← fictionet_simd.plain.or third fourth
-  let sextets ← fictionet_simd.plain.or b8 b9
+  let fourth ← fictionet_simd.dispatch.and_16 b6 b7
+  let b8 ← fictionet_simd.dispatch.or_16 first second
+  let b9 ← fictionet_simd.dispatch.or_16 third fourth
+  let sextets ← fictionet_simd.dispatch.or_16 b8 b9
   let b10 ← fictionet_simd.plain.splat 16#usize 51#u8
-  let b11 ← fictionet_simd.plain.subs sextets b10
+  let b11 ← fictionet_simd.dispatch.subs_16 sextets b10
   let b12 ← fictionet_simd.plain.splat 16#usize 25#u8
-  let b13 ← fictionet_simd.plain.lt b12 sextets
-  let reduced ← fictionet_simd.plain.sub b11 b13
+  let b13 ← fictionet_simd.dispatch.lt_16 b12 sextets
+  let reduced ← fictionet_simd.dispatch.sub_16 b11 b13
   let b14 ← fictionet_simd.dispatch.shuffle base64.ENCODE_OFFSETS reduced
-  fictionet_simd.plain.add sextets b14
+  fictionet_simd.dispatch.add_16 sextets b14
 
 /-- [fictionet_proto_json::base64::encode_blocks]: loop 0:
     Source: 'protocols/json/src/base64.rs' -/
@@ -139,33 +138,33 @@ def base64.decode_block
   := do
   let b ← fictionet_simd.plain.shr32 4#u32 block
   let b1 ← fictionet_simd.plain.splat 16#usize 15#u8
-  let high ← fictionet_simd.plain.and b b1
+  let high ← fictionet_simd.dispatch.and_16 b b1
   let b2 ← fictionet_simd.dispatch.shuffle base64.LOW_CLASS block
   let b3 ← fictionet_simd.dispatch.shuffle base64.HIGH_CLASS high
-  let «class» ← fictionet_simd.plain.and b2 b3
+  let «class» ← fictionet_simd.dispatch.and_16 b2 b3
   let b4 ← fictionet_simd.plain.splat 16#usize 127#u8
-  let b5 ← fictionet_simd.plain.add «class» b4
+  let b5 ← fictionet_simd.dispatch.add_16 «class» b4
   let i ← fictionet_simd.dispatch.mask b5
   if i != 0#u64
   then ok none
   else
     let offsets ← fictionet_simd.dispatch.shuffle base64.DECODE_OFFSETS high
     let b6 ← fictionet_simd.plain.splat 16#usize 95#u8
-    let b7 ← fictionet_simd.plain.eq block b6
+    let b7 ← fictionet_simd.dispatch.eq_16 block b6
     let b8 ← fictionet_simd.plain.splat 16#usize 33#u8
-    let underscore ← fictionet_simd.plain.and b7 b8
-    let b9 ← fictionet_simd.plain.add block offsets
-    let sextets ← fictionet_simd.plain.add b9 underscore
+    let underscore ← fictionet_simd.dispatch.and_16 b7 b8
+    let b9 ← fictionet_simd.dispatch.add_16 block offsets
+    let sextets ← fictionet_simd.dispatch.add_16 b9 underscore
     let b10 ← fictionet_simd.dispatch.shl32_16 6#u32 sextets
     let b11 ← base64.repeated_word 264245184#u32
-    let lead ← fictionet_simd.plain.and b10 b11
+    let lead ← fictionet_simd.dispatch.and_16 b10 b11
     let b12 ← fictionet_simd.dispatch.shr32_16 8#u32 sextets
     let b13 ← base64.repeated_word 4128831#u32
-    let trail ← fictionet_simd.plain.and b12 b13
+    let trail ← fictionet_simd.dispatch.and_16 b12 b13
     let pairs ← fictionet_simd.dispatch.or_16 lead trail
     let b14 ← fictionet_simd.dispatch.shl32_16 12#u32 pairs
     let b15 ← base64.repeated_word 16773120#u32
-    let upper ← fictionet_simd.plain.and b14 b15
+    let upper ← fictionet_simd.dispatch.and_16 b14 b15
     let b16 ← fictionet_simd.dispatch.shr32_16 16#u32 pairs
     let groups ← fictionet_simd.dispatch.or_16 upper b16
     let b17 ← fictionet_simd.dispatch.shuffle groups base64.DECODE_GATHER
