@@ -1030,18 +1030,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fictionet-engine-tcp-host"
-version = "0.1.0"
-dependencies = [
- "divan",
- "fictionet-bench-support",
- "fictionet-codec",
- "fictionet-core",
- "fictionet-engine-tcp",
- "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
-]
-
-[[package]]
 name = "fictionet-engine-tcp-shape"
 version = "0.1.0"
 dependencies = [

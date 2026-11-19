@@ -2,22 +2,10 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_max64
-public import FictionetEngineTcp.Groups.control_KEEP
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.control_effective_mss
-public import FictionetEngineTcp.Groups.types_Route
-public import FictionetEngineTcp.Groups.types_Error
-public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.types_Arrival
+public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_Tcp_ip_option_bytes
-public import FictionetEngineTcp.Groups.rules_FX
-public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
-public import FictionetEngineTcp.Groups.rules_Tcp_quiet
-public import FictionetEngineTcp.Groups.rules_syn_scale
-public import FictionetEngineTcp.Groups.rules_syn_state
-public import FictionetEngineTcp.Groups.rules_valid_envelope
-public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,6 +21,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::update_path]:
@@ -90,72 +81,5 @@ def rules.Tcp.update_path
                 congestion := { self.tcb.congestion with mss }, path_mtu := mtu
             }
       }
-
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::segment]:
-    Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.segment
-  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
-  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
-  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
-  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
-  B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (arrival : types.Arrival B) :
-  Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER))
-  := do
-  let b ←
-    rules.Tcp.quiet coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self
-  if b
-  then ok (false, self)
-  else
-    let b1 ← rules.valid_envelope arrival
-    if b1
-    then
-      let b2 := core.option.Option.is_some arrival.return_route
-      let b3 ←
-        types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-          types.State.Listen
-      let o ←
-        if (¬ self.tcb.route_from_user) && (b2 || b3)
-        then ok arrival.return_route
-        else ok self.tcb.source_route
-      let self1 ←
-        rules.Tcp.update_path coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          { self with tcb := { self.tcb with source_route := o } }
-          self.tcb.path_mtu
-      let o1 ← rules.syn_scale arrival.segment
-      let self2 ←
-        match o1 with
-        | none => ok self1
-        | some shift =>
-          if shift > 14#u8
-          then
-            rules.Tcp.tell coreconvertAsRefBSliceU8Inst
-              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-              self1 (types.Notice.ScaleClamped shift)
-          else ok self1
-      let (refresh, self3) ←
-        rules.Tcp.receive_segment coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          self2 arrival.segment arrival.ce
-      let t ←
-        control.Tcb.set_deadline
-          { self3.tcb with keep_probes := 0#u64, last_received := self3.tcb.now
-          } control.KEEP none
-      let self4 ←
-        rules.Tcp.hold_acks coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          { self3 with tcb := t } arrival.more
-      ok (refresh, self4)
-    else
-      let self1 ←
-        rules.Tcp.hold_acks coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          self arrival.more
-      ok (false, self1)
 
 end fictionet_engine_tcp

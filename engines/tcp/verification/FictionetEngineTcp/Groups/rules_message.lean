@@ -2,23 +2,15 @@
 module
 public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
-public import FictionetProtoTcp.Groups.tcp_flags_FIN
-public import FictionetProtoTcp.Groups.tcp_flags_PSH
-public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetProtoTcp.Groups.tcp_flags_URG
-public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_wire
-public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_Payload
 public import FictionetEngineTcp.Groups.types_SackBlock
-public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.types_Options_absent
-public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
-public import FictionetEngineTcp.Groups.send_Sent_text_start
-public import FictionetEngineTcp.Groups.send_Ranges_locate_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,6 +26,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_engine_tcp
 /-- [fictionet_engine_tcp::rules::message]:
@@ -75,69 +70,23 @@ def rules.message
       payload
     }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::render]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::acknowledgment]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.render
+def rules.Tcp.acknowledgment
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (s : send.Sent) :
-  Result ((types.Segment B) × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS
-    IPQ USERQ DEFER))
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+  Result (types.Segment B)
   := do
-  let b ←
-    types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
-      types.State.SynSent
-  let ack ←
-    if b
-    then ok none
-    else do
-         let i ← control.wire self.tcb.rcv_next
-         ok (some i)
-  let window ←
-    if s.syn
-    then control.min64 65535#u64 self.tcb.rcv_window
-    else control.Tcb.advertised self.tcb
-  let urgent ←
-    if s.syn
-    then ok none
-    else control.Tcb.urgent_field self.tcb s.start
-  let options ← types.Options.absent
-  let options1 ←
-    if s.syn
-    then
-      do
-      let i ← lift (UScalar.cast .U16 self.tcb.local_mss)
-      let o ←
-        if self.tcb.scale_enabled && (b || self.tcb.scaling)
-        then ok (some self.tcb.offered_scale)
-        else ok options.window_scale
-      ok { options with mss := (some i), window_scale := o }
-    else ok options
-  let bits ←
-    if s.syn
-    then ok (0#u8 ||| fictionet_proto_tcp.tcp.flags.SYN)
-    else ok 0#u8
-  let bits1 ←
-    if s.fin
-    then ok (bits ||| fictionet_proto_tcp.tcp.flags.FIN)
-    else ok bits
-  let bits2 ←
-    if s.psh
-    then ok (bits1 ||| fictionet_proto_tcp.tcp.flags.PSH)
-    else ok bits1
-  let seq ← control.wire s.start
-  let i ← send.Sent.text_start s
-  let (payload, t) ←
-    send.Ranges.span coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self.ranges i s.len self.services
-  let s1 ←
-    rules.message coreconvertAsRefBSliceU8Inst seq ack bits2 urgent window
-      options1 payload
-  ok (s1, { self with services := t })
+  let i ← control.wire self.tcb.snd_next
+  let i1 ← control.wire self.tcb.rcv_next
+  let i2 ← control.Tcb.advertised self.tcb
+  let o ← types.Options.absent
+  let p ← types.Payload.empty coreconvertAsRefBSliceU8Inst
+  rules.message coreconvertAsRefBSliceU8Inst i (some i1) 0#u8 none i2 o p
 
 end fictionet_engine_tcp
