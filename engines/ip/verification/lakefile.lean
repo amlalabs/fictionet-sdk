@@ -15,6 +15,7 @@ package ipSpec where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib IpEngineSpec
+@[default_target] lean_lib IpGood
 
 @[default_target] lean_lib IpAdapterPreservation
 
