@@ -103,6 +103,10 @@ package quicConnectionProofs where
 -- RFC 9000 section 10.2: closing ends at the deadline the clock reaches.
 @[default_target] lean_lib QuicConnRetirement
 
+-- RFC 9002 sections 6.1.2 and 6.2.4: a loss by the time threshold after the
+-- probe's acknowledgment, with `packet_settles_by` applied (`lossyRun`).
+@[default_target] lean_lib QuicConnLossyWitness
+
 -- RFC 9000 section 13.2.1, RFC 9002 section 6.2.4: a client's owed Initial ACK at
 -- the smallest table (review 1441 QUIC-H2).
 @[default_target] lean_lib QuicConnInitialAck
