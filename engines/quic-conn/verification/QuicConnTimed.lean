@@ -1126,6 +1126,98 @@ theorem advance_within_pto (tr : Trace) (urgent : Urgent tr) (punctual : Punctua
 #print axioms advance_no_loss_pending
 #print axioms advance_within_pto
 
+/-- The last ack-eliciting send time of `sp` is kept or forgotten. -/
+def LastKept (s t : Machine) (sp : Space) : Prop :=
+  t.lastEliciting sp = s.lastEliciting sp ∨ t.lastEliciting sp = none
+
+theorem LastKept.trans {s m t : Machine} {sp : Space} (a : LastKept s m sp) (b : LastKept m t sp) :
+    LastKept s t sp := by
+  rcases b with b | b
+  · unfold LastKept; rw [b]; exact a
+  · exact .inr b
+
+theorem LastKept.of_eq {s m t : Machine} {sp : Space} (e : m.lastEliciting sp = s.lastEliciting sp)
+    (k : LastKept m t sp) : LastKept s t sp := LastKept.trans (Or.inl e) k
+
+theorem last_of_view {s t : Machine} (v : TimerView t = TimerView s) (sp : Space) :
+    LastKept s t sp :=
+  .inl (congrFun (congrArg (fun x => x.2.2.2) v) sp)
+
+theorem last_discard {s y : Machine} {sp : Space} (e : y.lastEliciting sp = s.lastEliciting sp)
+    (x : Space) : LastKept s (QuicConnSpec.discard y x) sp := by
+  by_cases hs : sp = x
+  · subst hs; exact .inr (by simp [QuicConnSpec.discard])
+  · exact .inl (by simp [QuicConnSpec.discard, setAt_other _ _ _ _ hs, e])
+
+theorem frame_last {s t : Machine} {p : Packet} {frame : Frame} {out : List Effect}
+    (h : FrameStep s p frame out t) (sp : Space) : LastKept s t sp := by
+  cases h
+  case ackConfirms => exact last_discard rfl _
+  case handshakeDone => exact last_discard rfl _
+  all_goals exact .inl rfl
+
+theorem frames_last {s t : Machine} {p : Packet} {frames : List Frame} {out : List Effect}
+    (h : Frames s p frames (.ok out t)) (sp : Space) : LastKept s t sp := by
+  generalize result : Outcome.ok out t = outcome at h
+  induction h generalizing out t with
+  | nil => cases result; exact .inl rfl
+  | stop => cases result; exact .inl rfl
+  | cons _ frame _ ih =>
+      cases result
+      exact (frame_last frame sp).trans (ih rfl)
+  | later => cases result
+  | fail => cases result
+
+/-- RFC 9002 Appendix A.5: only an ack-eliciting send of `sp` sets its last
+ack-eliciting send time; every other step keeps it or forgets it. -/
+theorem step_last_eliciting {s t : Machine} {ev : Event} {out : List Effect}
+    (h : Step s ev out t) (sp : Space) :
+    LastKept s t sp ∨ ∃ number bytes header frames,
+      ev = .send sp number bytes header frames ∧ frames.any Eliciting = true := by
+  by_cases isSend : ∃ space number bytes header frames, ev = .send space number bytes header frames
+  · obtain ⟨space, number, bytes, header, frames, rfl⟩ := isSend
+    by_cases el : frames.any Eliciting = true ∧ sp = space
+    · obtain ⟨el, rfl⟩ := el
+      exact .inr ⟨number, bytes, header, frames, rfl, el⟩
+    left
+    have keep : (if Tracked s frames && frames.any Eliciting then
+        setAt s.lastEliciting space (some s.now) else s.lastEliciting) sp = s.lastEliciting sp := by
+      split
+      · rename_i c
+        have hs : sp ≠ space := fun e => el ⟨by simp_all, e⟩
+        exact setAt_other _ _ _ _ hs
+      · rfl
+    cases h with
+    | send =>
+        simp only [recordSend]
+        split
+        · exact last_discard keep _
+        · exact .inl keep
+    | exhaust => exact .inl rfl
+    | keysExhausted => exact .inl rfl
+  cases h
+  case send => exact absurd ⟨_, _, _, _, _, rfl⟩ isSend
+  case receive frames _ _ =>
+    have inner := LastKept.of_eq
+      (congrFun (congrArg (fun x => x.2.2.2) (apply_generation_timer_view _ _)) sp)
+      (frames_last frames sp)
+    left
+    show LastKept s (creditNew s _ (observePath _ _ _)) sp
+    simp only [creditNew, observePath]
+    split
+    · exact inner.trans (last_discard rfl _)
+    · exact inner
+  case acked => exact .inl (.inl (congrFun (congrArg (fun x => x.2.2.2) (acknowledge_timer_view _ _ _)) sp))
+  case lost => exact .inl (.inl (congrFun (congrArg (fun x => x.2.2.2) (lose_timer_view _ _)) sp))
+  case retry =>
+    by_cases i : sp = .initial
+    · subst i; exact .inl (.inr (by simp))
+    · exact .inl (.inl (by simp [setAt_other _ _ _ _ i]))
+  case completeServer => exact .inl (last_discard rfl _)
+  all_goals exact .inl (.inl rfl)
+
+#print axioms step_last_eliciting
+
 
 /-! ## Idle close and retirement (RFC 9000 sections 10.1 and 10.2) -/
 
