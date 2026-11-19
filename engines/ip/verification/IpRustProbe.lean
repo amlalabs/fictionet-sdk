@@ -781,7 +781,7 @@ theorem raise_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft
           cases ht
           exact rel.clock
       routeFamily := rel.routeFamily, oneFailed := rel.oneFailed
-      clock := rel.clock, valid := rel.valid, ids := rel.ids, issued := rel.issued }
+      clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, valid := rel.valid, ids := rel.ids, issued := rel.issued }
 
 theorem route_tos_spec (v : Bool) (t : U8) :
     engine.route_tos v t = ok (if v then 0#u8 else t) := by
