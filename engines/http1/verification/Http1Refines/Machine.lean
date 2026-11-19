@@ -483,7 +483,9 @@ def Nexts (P : Setup ε) (a a' : Conn ε) : Prop :=
 * `extra`: a client with no request outstanding looks at the octets and
   closes; they are not taken.
 * `step`: the reader takes some of the held octets, the codec reports at most
-  one thing, and a message that ended gives way to the next. -/
+  one thing, and a message that ended gives way to the next. In a body it
+  runs only once the content kept earlier was given (`carry`). A step does
+  something: it takes an octet, reports, or ends a message. -/
 inductive Reads (P : Setup ε) : Conn ε → Conn ε → Prop
   | release {a : Conn ε} {h : Held} : a.reader.held = some h → userOctets a = 0 →
       parked a = 0 →
@@ -506,9 +508,11 @@ inductive Reads (P : Setup ε) : Conn ε → Conn ε → Prop
       a.core.pending = [] → a.reader.started = false → a.reader.held = some h →
       d ≠ [] → d <+: h.unread → Lowers P (arrive a d) (.extra d) a' → Reads P a a'
   | step {a a₁ a₂ : Conn ε} {h : Held} {d : Octets} {said again started : Bool} :
-      (a.core.read = .head ∨ ∃ rd, a.core.read = .body rd) → a.reader.held = some h →
+      (a.core.read = .head ∨ ∃ rd, a.core.read = .body rd) →
+      (∀ rd, a.core.read = .body rd → a.reader.carry = []) → a.reader.held = some h →
       d <+: h.unread → Reported P (consumed (arrive a d) d.length) said a₁ →
       (a₂ = a₁ ∨ Nexts P a₁ a₂) → (again = true → said = true) →
+      (d = [] → said = false → Nexts P a₁ a₂) →
       Reads P a { a₂ with reader := { a₂.reader with again := again, started := started } }
 
 /-! ## What is enabled -/
