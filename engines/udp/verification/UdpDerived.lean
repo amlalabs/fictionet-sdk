@@ -10,6 +10,7 @@ translates to an axiom) and is `Binding::same`, so it is equality too. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines
+open fictionet_core.net.header fictionet_core.endpoints
 
 namespace UdpDerived
 
