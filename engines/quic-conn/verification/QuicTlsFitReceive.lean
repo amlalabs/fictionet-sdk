@@ -431,7 +431,7 @@ noncomputable def refusalService (level : TlsEngine.Level) (bytes : List UInt8) 
       subst h
       exact ⟨_, _, rfl, rfl, .refused rfl refused⟩
     | _ + 1, h => simp at h⟩
-  fresh := ⟨freshTls, rfl, _, _, _, rfl⟩
+  fresh := ⟨freshTls, rfl, _, _, _, by decide, rfl⟩
   completed := false
   keysFirst := by
     intro i l m _

@@ -92,6 +92,7 @@ def keyUpdateRun : Run codec crypto config where
     | 8 => exact keyUpdateStep
     | n + 9 =>
       have h := Step.tick (w := codec) (k := crypto) (cfg := config) keyUpdated 0
+        (by set_option linter.unusedSimpArgs false in simp [keyUpdated, connected, afterFinished, afterVerify, afterCertificate, afterExtensions, afterServerHello, afterHello, shared, start, keyUpdateBumped, config, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, clockLimit])
       rwa [tick_idle keyUpdated _ keyUpdatedTickets] at h
 
 #print axioms keyUpdateRun

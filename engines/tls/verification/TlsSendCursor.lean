@@ -236,7 +236,8 @@ theorem writeTraffic_bumpWrite (cfg : Config) (c : State) :
     obtain ⟨side, offered, retry, ended, some⟩ := early
     obtain ⟨t, ht⟩ := Option.isSome_iff_exists.mp some
     simp [side, offered, retry, ended, ht]
-  · have early' : ¬ ((22 : UInt8) ≠ 21 ∧ cfg.side = .client ∧ c.earlyOffered = true ∧
+  · have early' : ¬ (((22 : UInt8) ≠ 21 ∨ (cfg.side = .client ∧ c.earlyAccepted = true)) ∧
+        cfg.side = .client ∧ c.earlyOffered = true ∧
         c.retry = none ∧ c.earlyEnded = false ∧ c.earlyWrite.isSome) := fun h => early h.2
     have hb : bumpWrite cfg c 22 = { c with write := bump c.write } := by
       unfold bumpWrite; simp only [early', ↓reduceIte]
@@ -244,6 +245,13 @@ theorem writeTraffic_bumpWrite (cfg : Config) (c : State) :
     unfold writeTraffic
     dsimp only
     simp only [early, ↓reduceIte]
+
+/-- `bumpWrite` moves exactly the key `recordTraffic` seals a record of
+that kind with, alerts included (section 5.3; Appendices A.1 and A.2). -/
+theorem recordTraffic_bumpWrite (cfg : Config) (c : State) (kind : UInt8) :
+    recordTraffic cfg (bumpWrite cfg c kind) kind = bump (recordTraffic cfg c kind) := by
+  unfold recordTraffic bumpWrite writeTraffic
+  cases hw : c.earlyWrite <;> split_ifs <;> simp_all
 
 /-- The suite a record is sealed under does not move with the counters. -/
 theorem trafficSuite_bumpWrite (cfg : Config) (c : State) (kind : UInt8) (t : Traffic) :

@@ -44,6 +44,9 @@ theorem control_taken {w : Codec} {k : Crypto} {cfg : Config}
     cases event <;> simp only [controlInput, Option.some.injEq, reduceCtorEq] at mapped
     all_goals cases mapped
     all_goals trivial) room
+    (fun elapsed tick => by
+      cases event <;> simp only [controlInput, Option.some.injEq, reduceCtorEq] at mapped <;>
+        (subst mapped; cases tick))
 
 /-- A transport's normal end and its truncation have the same TLS input.
 Only a previously processed close_notify can establish clean TLS EOF. -/

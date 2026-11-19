@@ -14,7 +14,7 @@ has no position. This file states the position.
   exactly the first `p` events of the walk: the bytes TLS handed over, the
   complete messages TLS took or refused, and the secrets, in order. The trace
   fixes `p`; it is not chosen.
-* `TlsEngine.QuicTlsService.Quiet p`: after `p` events TLS owes no handshake
+* `TlsEngine.QuicTlsService.Quiet p` (TlsQuicInterface): after `p` events TLS owes no handshake
   message and every secret its state holds has been reported.
 * `TlsQuiet svc tr`: at every step that moves the clock forward on a live
   connection, the trace stands at a quiet position, and a completed TLS
@@ -28,67 +28,6 @@ Witnesses on TLS's full client walk (`handshakeService`):
 * `unsent_hello_not_quiet`: a client that lets the clock move before it takes
   the ClientHello from TLS breaks it. An idle TLS stack fails.
 -/
-
-/-! ## Moves to TLS
-
-`Quiet` and its position lemmas belong in `TlsQuicInterface.lean` and
-`TlsQuicServiceExample.lean`. They sit here, unchanged from the decision note
-(`crm/ideas/quic-handshakerun-decision-fable-20261118.md`), until the TLS lane
-moves them. -/
-
-namespace TlsEngine.QuicTlsService
-
-variable {w : Codec} (svc : QuicTlsService w)
-
-/-- After `p` events TLS has nothing for QUIC. RFC 8446 sections 4.1 to 4.4
-(flights, `LocalTurn`): no handshake message is due from this side; section
-4.6.1: "At any time after the server has received the client Finished
-message, it MAY send a NewSessionTicket message", so none is owed once
-connected. RFC 9001 section 4.1.4: "As keys at a given encryption level become
-available to TLS, TLS indicates to QUIC that reading or writing keys at that
-encryption level are available", so every secret the state holds is among the
-first `p` events. -/
-def Quiet (p : Nat) : Prop :=
-  ∃ c, svc.states[p]? = some c ∧
-    (c.failed = false → c.phase ≠ .connected → ¬ LocalTurn svc.cfg c) ∧
-    ∀ level fromClient s, levelSecret c level fromClient = some s →
-      QuicEvent.secret level fromClient s ∈ svc.events.take p
-
-end TlsEngine.QuicTlsService
-
-namespace TlsEngine.QuicExample
-
-open HandshakeExample
-
-set_option linter.unusedSimpArgs false
-
-theorem clientState1_is : clientState1.phase = .answerHello ∧ clientState1.requests = [] ∧
-    clientState1.response = none ∧ clientState1.earlyWrite = none ∧
-    clientState1.earlyRead = none ∧ clientState1.clientHandshakeSecret = [] ∧
-    clientState1.serverHandshakeSecret = [] ∧ clientState1.clientApplicationSecret = [] ∧
-    clientState1.serverApplicationSecret = [] ∧ clientState1.serverFinished = false := by
-  simp [clientState1, clientState0, shared, start, commitMessage, applyMessage, installEarly,
-    quicHello_noPsk, append]
-
-/-- RFC 8446 section 4.1.2: the fresh client owes its ClientHello. -/
-theorem handshakeService_not_quiet_zero : ¬ handshakeService.Quiet 0 := by
-  intro ⟨c, at0, turn, _⟩
-  simp only [handshakeService, handshakeStates, List.getElem?_cons_zero, Option.some.injEq] at at0
-  subst at0
-  apply turn (by simp [clientState0, shared, start]) (by simp [clientState0, shared, start])
-  simp [LocalTurn, handshakeService, clientState0, shared, start, certQuicConfig, quicConfig, config]
-
-/-- After the ClientHello is handed over, the client waits for the server and
-holds no secret. -/
-theorem handshakeService_quiet_one : handshakeService.Quiet 1 := by
-  obtain ⟨phase, requests, response, ew, er, ch, sh, ca, sa, _⟩ := clientState1_is
-  refine ⟨clientState1, by simp [handshakeService, handshakeStates], ?_, ?_⟩
-  · intro _ _
-    simp [LocalTurn, handshakeService, phase, requests, response, certQuicConfig, quicConfig, config]
-  · intro level fromClient s held
-    cases level <;> cases fromClient <;> simp [levelSecret, ew, er, ch, sh, ca, sa] at held
-
-end TlsEngine.QuicExample
 
 namespace QuicConnSpec.TlsFit
 

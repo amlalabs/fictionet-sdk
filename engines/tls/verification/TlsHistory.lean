@@ -1117,11 +1117,8 @@ theorem ReceiveRecordL.replays {c d : State} {r : TLSPlaintext} {effects : List 
     have f : (bumpRead cfg { c with earlySkipEnded := true }).failed = c.failed := by
       unfold bumpRead; split <;> rfl
     exact delivered.replays ext retryRandom (rep.keep v f) (f.trans running) snap
-  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
-    exact delivered.replays ext retryRandom (rep.keep (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) rfl) running snap
   | badHeader _ _ _ _ _ _ _ abort => exact abort.replays rep snap
-  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
-  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
+  | badMac _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
   | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap
   | skip => (refine rep.quiet ?_ ?_ snap; rfl; exact (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
   | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.replays rep snap

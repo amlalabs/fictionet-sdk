@@ -92,12 +92,8 @@ theorem Later.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}
     rename_i delivered
     exact Later.deliver (Later.bumpRead (cfg := cfg) (c := { c with earlySkipEnded := true }) h)
       delivered
-  case handshakeAlert =>
-    rename_i delivered
-    exact Later.deliver (c := { c with read := bump c.read }) h delivered
   case badHeader => exact Later.abort (by assumption) h
   case badMac => exact Later.abort (by assumption) h
-  case badHandshakeAlert => exact Later.abort (by assumption) h
   case badInner => exact Later.abort (by assumption) h
   case skipExceeded => exact Later.abort (by assumption) h
   case exhausted => exact Later.abort (by assumption) h
@@ -336,7 +332,7 @@ theorem LabeledRun.secondClientHelloOk {w : Codec} {k : Crypto} {cfg : Config}
     (r : LabeledRun w k cfg) (pskLimits : PskLimits cfg) {n : Nat} {ch : ClientHello}
     {hrr : ServerHello} (input : SendsHello (r.inputs n) ch)
     (retried : Tls.historyRetry (hist (r.trace n)) = some hrr) :
-    ∃ m ch1, m < n ∧ SendsHello (r.inputs m) ch1 ∧
+    ∃ m ch1, m < n ∧ SendsHello (r.inputs m) ch1 ∧ Tls.headHello (r.trace m) = none ∧
       (Tls.historyClientHellos (hist (r.trace n))).head? = some ch1 ∧
       Tls.SecondClientHelloOk
         (senderPolicy w k cfg r.supported.records (r.states m).nowMs (some ch1))
@@ -361,7 +357,7 @@ theorem LabeledRun.secondClientHelloOk {w : Codec} {k : Crypto} {cfg : Config}
       cases fy
   have ok1 := SentHello.clientHelloOk r.supported (r.sharesGenerated m) firstM retryM
     checkedM sentM encodableM
-  exact ⟨m, ch1, lt, sendsM, head, SentHello.secondClientHelloOk r.supported
+  exact ⟨m, ch1, lt, sendsM, noneM, head, SentHello.secondClientHelloOk r.supported
     (r.sharesGenerated n) first retry facts (run.firstOffer ch1 first client) ok1
     (r.toRun.nowMs_mono (Nat.le_of_lt lt)) checked sent encodable⟩
 

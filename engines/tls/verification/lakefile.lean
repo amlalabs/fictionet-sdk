@@ -65,6 +65,21 @@ package tlsSpec where
 -- Parser completeness for the record and alert decoders.
 @[default_target] lean_lib TlsCompleteness
 
+-- Parser completeness for the handshake decoder: exact or rejected.
+@[default_target] lean_lib TlsHandshakeCompleteness
+
+-- Spec done check 2: the run's record keys by protocol name.
+@[default_target] lean_lib TlsRunKeys
+
+-- Accepted early data: client alert key, early runs.
+@[default_target] lean_lib TlsEarlyDataExample
+
+-- Decision 1: the clock stays below 2^64.
+@[default_target] lean_lib TlsClock
+
+-- Protected records are opened under readTraffic or not delivered.
+@[default_target] lean_lib TlsReceiveOpened
+
 -- The interface TLS provides to QUIC (RFC 9001).
 @[default_target] lean_lib TlsQuicInterface
 
@@ -199,3 +214,31 @@ package tlsSpec where
 
 -- The client Certificate event on real runs.
 @[default_target] lean_lib TlsClientCertificateExample
+
+-- Spec done check 2: sender events by log index, the client policy and the ticket ages of a run.
+@[default_target] lean_lib TlsEventIndex
+
+-- Spec done check 2: every own message of a run meets Tls.SentHandshakeEventOk.
+@[default_target] lean_lib TlsSentEventsRun
+
+-- The receive-side twin of CommitPoint: where a peer message was checked.
+@[default_target] lean_lib TlsReceivePoint
+
+-- LabeledRun.sentEventsOk on cvRun, retryRun, ticketRun and certRun.
+@[default_target] lean_lib TlsSentEventsExample
+
+-- A client Certificate in the main handshake: mainAuthRun.
+@[default_target] lean_lib TlsMainAuthExample
+
+-- A received Finished checked against the run's keys: cvRun, mainAuthRun.
+@[default_target] lean_lib TlsReceivePointExample
+
+@[default_target] lean_lib TlsServerFinishedExample
+
+@[default_target] lean_lib TlsServerPostAuthExample
+
+-- Spec done check 6: the planned client_flight_enabled, its three obstacles.
+@[default_target] lean_lib TlsFlightEnabled
+
+-- A server reading accepted early data holds the early key.
+@[default_target] lean_lib TlsEarlyRead

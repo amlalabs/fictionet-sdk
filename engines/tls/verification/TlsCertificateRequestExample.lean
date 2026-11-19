@@ -150,6 +150,7 @@ def requestRun : Run retryCodec crypto certConfig where
     | 4 => exact certRequestStep
     | n + 5 =>
       have h := Step.tick (w := retryCodec) (k := crypto) (cfg := certConfig) certRequested 0
+        (by set_option linter.unusedSimpArgs false in simp [certRequested, certExtended, certAnswered, certShared, certHeard, serverStart, serverConfig, config, certConfig, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, clockLimit])
       rwa [tick_idle certRequested _ certRequestedTickets] at h
 
 theorem _root_.TlsEngine.StepL.request_events {w : Codec} {k : Crypto} {cfg : Config} {c d : State}

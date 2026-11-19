@@ -176,7 +176,8 @@ def eventsRejects (events : List QuicEvent) (level : Level) (bytes : Bytes) : Op
 shares and clock time only (`Step.share`, `Step.tick`). No message has been
 sent or taken, no traffic secret exists, and neither Finished is done. -/
 def FreshState (c : State) : Prop :=
-  ∃ now shares counter, c = { nowMs := now, localShares := shares, randomCounter := counter }
+  ∃ now shares counter, now < clockLimit ∧
+    c = { nowMs := now, localShares := shares, randomCounter := counter }
 
 /-- RFC 9001: what a QUIC mode of this engine must provide: a walk of the
 engine (crypto `k`, configuration `cfg`) from a fresh state, and the
@@ -576,7 +577,7 @@ theorem Walk.peerFinished_taken {w : Codec} {k : Crypto} {cfg : Config} {states 
     intro c hc done
     rw [start] at hc
     cases hc
-    obtain ⟨_, _, _, rfl⟩ := fresh
+    obtain ⟨_, _, _, _, rfl⟩ := fresh
     simp [peerFinished] at done
   | succ n ih =>
     intro d hd done
@@ -751,6 +752,29 @@ theorem EventStep.took_receive {w : Codec} {k : Crypto} {cfg : Config} {c d : St
     ReceiveHandshake w k cfg c m [] d (messageEffects w k cfg c cfg.side.peer m) := by
   cases step with
   | took _ order checked _ _ => exact ReceiveHandshake.accept c m [] _ order checked (fun _ => rfl)
+
+/-! ## Nothing owed to QUIC (moved from the QUIC lane's QuicTlsQuiet.lean,
+unchanged, crm/ideas/quic-handshakerun-decision-fable-20261118.md) -/
+
+namespace QuicTlsService
+
+variable {w : Codec} (svc : QuicTlsService w)
+
+/-- After `p` events TLS has nothing for QUIC. RFC 8446 sections 4.1 to 4.4
+(flights, `LocalTurn`): no handshake message is due from this side; section
+4.6.1: "At any time after the server has received the client Finished
+message, it MAY send a NewSessionTicket message", so none is owed once
+connected. RFC 9001 section 4.1.4: "As keys at a given encryption level become
+available to TLS, TLS indicates to QUIC that reading or writing keys at that
+encryption level are available", so every secret the state holds is among the
+first `p` events. -/
+def Quiet (p : Nat) : Prop :=
+  ∃ c, svc.states[p]? = some c ∧
+    (c.failed = false → c.phase ≠ .connected → ¬ LocalTurn svc.cfg c) ∧
+    ∀ level fromClient s, levelSecret c level fromClient = some s →
+      QuicEvent.secret level fromClient s ∈ svc.events.take p
+
+end QuicTlsService
 
 /-! ## A service that meets every obligation -/
 
