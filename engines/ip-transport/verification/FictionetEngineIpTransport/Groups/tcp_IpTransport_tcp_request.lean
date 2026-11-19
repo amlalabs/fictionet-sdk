@@ -38,7 +38,7 @@ def tcp.IpTransport.tcp_request
   Result (IpTransport B V P H)
   := do
   match output with
-  | fictionet_engine_tcp.host.IpOutput.Send pair request =>
+  | fictionet_engine_tcp.host.IpOutput.Send pair request _ _ =>
     match request with
     | fictionet_engine_tcp.types.IpOutput.Send o =>
       let (o1, self1) ←
