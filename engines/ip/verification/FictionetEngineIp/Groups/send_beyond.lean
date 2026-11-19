@@ -52,17 +52,14 @@ def send.Ip.sendable4
   let s ←
     types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r.payload
   let kind ← wire.byte_at s 0#usize
-  let ttl_zero ←
-    match r.hop_limit with
-    | none => ok false
-    | some v => ok (v = 0#u8)
+  let i1 ← lift (core.option.Option.unwrap_or r.hop_limit 1#u8)
   let b1 ← engine.Config.valid_source4 self.config source
-  let i1 ← destination >>> 24#i32
+  let i2 ← destination >>> 24#i32
   let b2 ← engine.loopback4 destination
   if (((((b || (r.initializing && (i = 0#u32))) && b1) && (¬ ((r.protocol =
     1#u8) && (((((kind = 3#u8) || (kind = 4#u8)) || (kind = 5#u8)) || (kind =
-    11#u8)) || (kind = 12#u8))))) && (i1 != 0#u32)) && (¬ b2)) && (¬
-    ttl_zero)
+    11#u8)) || (kind = 12#u8))))) && (i2 != 0#u32)) && (¬ b2)) && (¬ (i1 =
+    0#u8))
   then
     let s1 ←
       types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
@@ -77,14 +74,12 @@ def send.Ip.sendable4
       let cap ← if emtu < 65535#u64
                   then ok emtu
                   else ok 65535#u64
-      let assured ←
-        match r.receiver_limit with
-        | none => ok 576#u64
-        | some v => ok (UScalar.cast .U64 v)
-      let i2 ← lift (UScalar.cast .U64 «end»)
-      let b3 ← send.beyond i2 payload cap
-      let i3 ← lift (UScalar.cast .U64 «end»)
-      let b4 ← send.beyond i3 payload assured
+      let i3 ← lift (core.option.Option.unwrap_or r.receiver_limit 576#u32)
+      let assured ← lift (UScalar.cast .U64 i3)
+      let i4 ← lift (UScalar.cast .U64 «end»)
+      let b3 ← send.beyond i4 payload cap
+      let i5 ← lift (UScalar.cast .U64 «end»)
+      let b4 ← send.beyond i5 payload assured
       if b3 || (self.config.discover4 && b4)
       then ok false
       else

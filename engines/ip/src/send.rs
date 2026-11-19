@@ -278,10 +278,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let kind = byte_at(r.payload.bytes(), 0);
         let icmp_error = (r.protocol == 1)
             & ((kind == 3) | (kind == 4) | (kind == 5) | (kind == 11) | (kind == 12));
-        let ttl_zero = match r.hop_limit {
-            Some(v) => v == 0,
-            None => false,
-        };
+        // No TTL of zero (RFC 1122 3.2.1.7); without one the configured TTL
+        // goes, never zero.
+        let ttl_zero = r.hop_limit.unwrap_or(1) == 0;
         let addresses = local
             & self.config.valid_source4(source)
             & !icmp_error
@@ -297,10 +296,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
         let payload = r.payload.len();
         let cap = if emtu < 65535 { emtu } else { 65535 };
-        let assured = match r.receiver_limit {
-            Some(v) => v as u64,
-            None => 576,
-        };
+        // RFC 1122 3.3.3: a datagram over 576 octets only with the receiver's
+        // assurance.
+        let assured = r.receiver_limit.unwrap_or(576) as u64;
         if beyond(end as u64, payload, cap)
             | (self.config.discover4 & beyond(end as u64, payload, assured))
         {
