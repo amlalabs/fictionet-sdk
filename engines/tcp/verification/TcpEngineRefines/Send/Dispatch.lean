@@ -1010,8 +1010,10 @@ theorem dispatch_mid (W : World B S)
           deferredLen := b.deferredLen
           deferredFull := b.deferredFull
           deferred := b.deferred
+          deferredExact := b.deferredExact
           retained := b.retained
           retainedExact := b.retainedExact
+          retainedFormed := b.retainedFormed
           options := b.options
           sentCapacity := b.sentCapacity
           clock := b.clock
@@ -1029,11 +1031,11 @@ theorem dispatch_mid (W : World B S)
     rw [U64.max_eq] at b2'
     simp only [sentEnd, sentLength, e, send.Sent.EMPTY, Bool.false_eq_true, ↓reduceIte, add_zero]
     omega
-  obtain ⟨seg, s1, hseg, hsegv, -, -, m2⟩ :=
+  obtain ⟨seg, s1, hseg, hsegv, hexact, hraw, m2⟩ :=
     render { s with tcb := tc, unsent := i4, sent := q' } a (n + 1) U fx base text e sp m1
       ⟨insU1, SU, YU, DU, sideU⟩ rv erel hend
   have roomE : fx.length < 24 := by simp at room; omega
-  obtain ⟨s2, hemit, -, m3⟩ := emit_mid W m2 seg roomE
+  obtain ⟨s2, hemit, -, m3⟩ := emit_mid W m2 seg roomE ⟨hexact, hraw⟩
   obtain ⟨s3, hfin, m4⟩ := send_fin_room W m3 sideU posU.sendWindow posU.scale (by
     simp only [List.length_append, List.length_singleton]
     simp only [List.length_cons] at room
