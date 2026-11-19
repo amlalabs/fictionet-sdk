@@ -532,6 +532,7 @@ theorem total_replace_le {m : Machine} {id : Nat} {s t : Stream} {f : Stream →
     (member : m.streams id = some s) (grows : f s ≤ f t) :
     total m f ≤ total (replace m id t) f := by
   unfold total
+  apply Nat.add_le_add_right
   apply Finset.sum_le_sum
   intro i _
   by_cases h : i = id
@@ -542,8 +543,9 @@ theorem total_replace_le {m : Machine} {id : Nat} {s t : Stream} {f : Stream →
 theorem fitted_of_same {m m' : Machine} (f : Fitted m)
     (h1 : m'.localParameters = m.localParameters) (h2 : m'.receiveWindow = m.receiveWindow)
     (h3 : m'.connectionWindow = m.connectionWindow) (h4 : m'.sendLimits = m.sendLimits)
-    (h5 : m'.streams = m.streams) (h6 : m'.receiveMaxData = m.receiveMaxData) : Fitted m' := by
-  have sum : total m' released = total m released := by unfold total; rw [h5]
+    (h5 : m'.streams = m.streams) (h6 : m'.receiveMaxData = m.receiveMaxData)
+    (h7 : m'.retiredTotal = m.retiredTotal) : Fitted m' := by
+  have sum : total m' released = total m released := by unfold total; rw [h5, h7]
   refine ⟨?_, ?_, ?_⟩
   · rw [h1, h2, h3, h4]
     exact f.configured
@@ -583,7 +585,7 @@ theorem openThrough_fitted {m : Machine} (f : Fitted m) (id : Nat) : Fitted (ope
         exact (initial_fits f.configured j).machine rfl rfl
       · cases hu
   · have same : total (openThrough m id) released = total m released := by
-      apply total_congr
+      refine total_congr (m := m) (m' := openThrough m id) (f := released) ?_ rfl
       intro i
       cases h : m.streams i with
       | some s => simp [openThrough, h]
@@ -644,16 +646,28 @@ theorem receiveFrame_fitted {c : Choice} {m m' : Machine} {f : Frame} {out : Lis
     (b : Bounded m) (fm : Fitted m) (h : receiveFrame c m f = .ok (m', out)) : Fitted m' := by
   cases f with
   | stream id offset bytes fin =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact fm
+    by_cases invalid : offset + bytes.length ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split at h
     · cases h
     · rename_i p s events prepared
-      obtain ⟨pb, member, -⟩ := prepare_bounded b prepared
+      obtain ⟨pb, member, -⟩ := prepare_bounded b retired prepared
       have pf := prepare_fitted fm prepared
       exact commit_fitted pf member
         (fun t ht => receiveData_fits ht (pf.streams id s member) (pb.streams id s member)) h
   | resetStream id error size =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> exact fm
+    by_cases invalid : error ≥ bound ∨ size ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split_ifs at h with ignored
     · simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, -⟩ := h
@@ -661,17 +675,22 @@ theorem receiveFrame_fitted {c : Choice} {m m' : Machine} {f : Frame} {out : Lis
     · split at h
       · cases h
       · rename_i p s events prepared
-        obtain ⟨pb, member, -⟩ := prepare_bounded b prepared
+        obtain ⟨pb, member, -⟩ := prepare_bounded b retired prepared
         have pf := prepare_fitted fm prepared
         exact commit_fitted pf member
           (fun t ht => receiveReset_fits ht (pf.streams id s member) (pb.streams id s member)) h
   | stopSending id error =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact fm
+    simp only [receiveFrame, ite_eq_right retired] at h
     split_ifs at h with large
     split at h
     · cases h
     · rename_i p s events prepared
-      obtain ⟨pb, member, -⟩ := prepare_bounded b prepared
+      obtain ⟨pb, member, -⟩ := prepare_bounded b retired prepared
       have pf := prepare_fitted fm prepared
       have sf := pf.streams id s member
       have outcome :
@@ -692,12 +711,17 @@ theorem receiveFrame_fitted {c : Choice} {m m' : Machine} {f : Frame} {out : Lis
       · exact replace_fitted pf member (sf.of rfl rfl rfl rfl
           (sendFootprints_sublist rfl (fun _ h => h) (fun h => h)) sf.credit sf.readDelivered) (le_refl _)
   | maxStreamData id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      exact fm
+    simp only [receiveFrame, ite_eq_right retired] at h
     split_ifs at h with large
     split at h
     · cases h
     · rename_i p s events prepared
-      obtain ⟨pb, member, -⟩ := prepare_bounded b prepared
+      obtain ⟨pb, member, -⟩ := prepare_bounded b retired prepared
       have pf := prepare_fitted fm prepared
       have sf := pf.streams id s member
       simp only [Except.ok.injEq, Prod.mk.injEq] at h
@@ -705,7 +729,10 @@ theorem receiveFrame_fitted {c : Choice} {m m' : Machine} {f : Frame} {out : Lis
       exact replace_fitted pf member (sf.of rfl rfl rfl rfl
         (sendFootprints_sublist rfl (fun _ h => h) (fun h => h)) sf.credit sf.readDelivered) (le_refl _)
   | streamDataBlocked id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> exact fm
+    simp only [receiveFrame, ite_eq_right retired] at h
     split_ifs at h with large ignored
     · simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨rfl, -⟩ := h
@@ -721,13 +748,13 @@ theorem receiveFrame_fitted {c : Choice} {m m' : Machine} {f : Frame} {out : Lis
     split_ifs at h with large
     simp only [Except.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, -⟩ := h
-    exact fitted_of_same fm rfl rfl rfl rfl rfl rfl
+    exact fitted_of_same fm rfl rfl rfl rfl rfl rfl rfl
   | maxStreams dir maximum =>
     simp only [receiveFrame] at h
     split_ifs at h with large
     simp only [Except.ok.injEq, Prod.mk.injEq] at h
     obtain ⟨rfl, -⟩ := h
-    exact fitted_of_same fm rfl rfl rfl rfl rfl rfl
+    exact fitted_of_same fm rfl rfl rfl rfl rfl rfl rfl
   | dataBlocked maximum =>
     simp only [receiveFrame] at h
     split_ifs at h with large
@@ -751,7 +778,7 @@ theorem input_fitted (c : Choice) {m : Machine} (f : Frame) (b : Bounded m) (fm 
       exact receiveFrame_fitted b fm (show receiveFrame c m f = .ok (result.1, result.2) from ok)
     · split_ifs
       · exact fm
-      · exact fitted_of_same fm rfl rfl rfl rfl rfl rfl
+      · exact fitted_of_same fm rfl rfl rfl rfl rfl rfl rfl
 
 theorem acknowledge_fitted {m : Machine} (f : Frame) (fm : Fitted m) :
     Fitted (acknowledge m f) := by
@@ -825,8 +852,8 @@ theorem acknowledge_fitted {m : Machine} (f : Frame) (fm : Fitted m) :
         have sf := fm.streams id s member
         exact replace_fitted fm member (sf.of rfl rfl rfl rfl
           (sendFootprints_sublist rfl (fun _ h => h) (fun h => h)) sf.credit sf.readDelivered) (le_refl _)
-    | maxData maximum => exact fitted_of_same fm rfl rfl rfl rfl rfl rfl
-    | maxStreams dir maximum => exact fitted_of_same fm rfl rfl rfl rfl rfl rfl
+    | maxData maximum => exact fitted_of_same fm rfl rfl rfl rfl rfl rfl rfl
+    | maxStreams dir maximum => exact fitted_of_same fm rfl rfl rfl rfl rfl rfl rfl
     | dataBlocked maximum => exact fm
     | streamDataBlocked id maximum => exact fm
     | streamsBlocked dir maximum => exact fm
@@ -874,28 +901,33 @@ theorem step_fitted {m m' : Machine} {a : Action} {e : List Effect}
     obtain ⟨tf, grows⟩ := streamStep_fits step (f.streams _ _ member) (b.streams _ _ member)
     exact replace_fitted f member tf grows
   | «open» live kind credit name =>
-    exact fitted_of_same (openThrough_fitted f _) rfl rfl rfl rfl rfl rfl
-  | blocked live kind limit => exact fitted_of_same f rfl rfl rfl rfl rfl rfl
-  | cancelOpen => exact fitted_of_same f rfl rfl rfl rfl rfl rfl
+    exact fitted_of_same (openThrough_fitted f _) rfl rfl rfl rfl rfl rfl rfl
+  | blocked live kind limit => exact fitted_of_same f rfl rfl rfl rfl rfl rfl rfl
+  | cancelOpen => exact fitted_of_same f rfl rfl rfl rfl rfl rfl rfl
   | notifyWriteBlocked live member waiting blocked first =>
     have sf := f.streams _ _ member
     exact replace_fitted f member (sf.of rfl rfl rfl rfl
       (sendFootprints_sublist rfl (fun _ h => h) (fun h => h)) sf.credit sf.readDelivered) (le_refl _)
-  | accept live kind => exact fitted_of_same f rfl rfl rfl rfl rfl rfl
+  | accept live kind => exact fitted_of_same f rfl rfl rfl rfl rfl rfl rfl
   | maxData live range window =>
     refine ⟨f.configured, fun id s hs => (f.streams id s hs).machine rfl rfl, ?_⟩
     exact max_le f.connection window
-  | maxStreams live kind range => exact fitted_of_same f rfl rfl rfl rfl rfl rfl
+  | maxStreams live kind range accepted room => exact fitted_of_same f rfl rfl rfl rfl rfl rfl rfl
   | dataBlocked live atLimit waiting => exact f
   | streamsBlocked live kind atLimit waiting => exact f
-  | retire live member send receive first =>
-    have sf := f.streams _ _ member
-    exact replace_fitted f member (sf.of rfl rfl rfl rfl
-      (sendFootprints_sublist rfl (fun _ h => h) (fun h => h)) sf.credit sf.readDelivered) (le_refl _)
-  | closed => exact fitted_of_same f rfl rfl rfl rfl rfl rfl
+  | retire live member send receive =>
+    refine ⟨f.configured, ?_, ?_⟩
+    · intro j u hu
+      simp only [Function.update_apply] at hu
+      split_ifs at hu
+      exact (f.streams j u hu).machine rfl rfl
+    · change m.receiveMaxData ≤ total _ released + m.connectionWindow.toNat
+      rw [total_retire (b.names.keyed _ _ member).2.1 member]
+      exact f.connection
+  | closed => exact fitted_of_same f rfl rfl rfl rfl rfl rfl rfl
   | acknowledge => exact acknowledge_fitted _ f
   | lost => exact lose_fitted _ f
-  | tick => exact fitted_of_same f rfl rfl rfl rfl rfl rfl
+  | tick => exact fitted_of_same f rfl rfl rfl rfl rfl rfl rfl
 
 /-- RFC 9000 sections 4.1 and 21.7: every reachable state is fitted. -/
 theorem reachable_fitted {m : Machine} (r : Reachable m) : Fitted m := by
@@ -1067,31 +1099,23 @@ theorem connection_held_bound (r : Reachable m) :
       ≤ m.connectionWindow.toNat := by
   have f := reachable_fitted r
   have b := reachable_bounded r
-  have per : ∀ i,
-      ((m.streams i).map
-          (fun s => Set.ncard {j | released s ≤ j ∧ (s.receiveBytes j).isSome})).getD 0 +
-        ((m.streams i).map released).getD 0 ≤ ((m.streams i).map (·.high)).getD 0 := by
-    intro i
-    cases member : m.streams i with
-    | none => simp
-    | some s =>
-      simp only [Option.map_some, Option.getD_some]
-      have sb := b.streams i s member
-      have relHigh := released_le_high sb
-      have sub : {j | released s ≤ j ∧ (s.receiveBytes j).isSome} ⊆
-          (Finset.Ico (released s) s.high : Set Nat) := by
-        rintro j ⟨lo, present⟩
-        obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp present
-        simp only [Finset.coe_Ico, Set.mem_Ico]
-        exact ⟨lo, sb.buffered j x hx⟩
-      have held := Set.ncard_le_ncard sub (Finset.finite_toSet _)
-      rw [Set.ncard_coe_finset, Nat.card_Ico] at held
-      omega
+  have per : ∀ s, StreamBounded s →
+      Set.ncard {j | released s ≤ j ∧ (s.receiveBytes j).isSome} + released s ≤ s.high := by
+    intro s sb
+    have relHigh := released_le_high sb
+    have sub : {j | released s ≤ j ∧ (s.receiveBytes j).isSome} ⊆
+        (Finset.Ico (released s) s.high : Set Nat) := by
+      rintro j ⟨lo, present⟩
+      obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp present
+      simp only [Finset.coe_Ico, Set.mem_Ico]
+      exact ⟨lo, sb.buffered j x hx⟩
+    have held := Set.ncard_le_ncard sub (Finset.finite_toSet _)
+    rw [Set.ncard_coe_finset, Nat.card_Ico] at held
+    omega
   have key : total m (fun s => Set.ncard {i | released s ≤ i ∧ (s.receiveBytes i).isSome}) +
       total m released ≤ total m (·.high) := by
-    unfold total
-    rw [← Finset.sum_add_distrib]
-    exact Finset.sum_le_sum (fun i _ => per i)
+    rw [← total_add b]
+    exact total_le b per
   have hr := b.received
   unfold received at hr
   have connection := f.connection
@@ -1135,7 +1159,11 @@ theorem beyond_window_fails {c : Choice} {offset : Nat} {bytes : List UInt8} {fi
     rw [ite_eq_right (by omega), ite_eq_right notSend]
     simp [member]
   have failed : ∃ e, receiveFrame c m (.stream id offset bytes fin) = .error e := by
-    simp only [receiveFrame, prepared]
+    have active : ¬ RetiredName m id false := by
+      rintro ⟨_, _, _, empty⟩
+      rw [member] at empty
+      cases empty
+    simp only [receiveFrame, ite_eq_right active, prepared]
     unfold receiveData
     split_ifs <;> exact ⟨_, rfl⟩
   exact ⟨failed, violation⟩

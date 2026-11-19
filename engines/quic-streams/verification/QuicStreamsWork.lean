@@ -132,7 +132,14 @@ theorem receiveFrame_work {c : Choice} {m m' : Machine} {f : Frame} {e : List Ef
     (h : receiveFrame c m f = .ok (m', e)) : e.length + peerNames m ≤ 3 + peerNames m' := by
   cases f with
   | stream id offset bytes fin =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      simp [peerNames]
+    by_cases invalid : offset + bytes.length ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split at h
     · cases h
     · rename_i p s events prepared
@@ -140,7 +147,12 @@ theorem receiveFrame_work {c : Choice} {m m' : Machine} {f : Frame} {e : List Ef
       have := prepare_work prepared
       omega
   | resetStream id error size =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> simp [peerNames]
+    by_cases invalid : error ≥ bound ∨ size ≥ bound
+    · simp [receiveFrame, invalid] at h
+    simp only [receiveFrame, ite_eq_right retired, ite_eq_right invalid] at h
     split at h
     · cases h; simp
     · split at h
@@ -150,7 +162,12 @@ theorem receiveFrame_work {c : Choice} {m m' : Machine} {f : Frame} {e : List Ef
         have := prepare_work prepared
         omega
   | stopSending id error =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      simp [peerNames]
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · split at h
@@ -169,7 +186,12 @@ theorem receiveFrame_work {c : Choice} {m m' : Machine} {f : Frame} {e : List Ef
             simp only [List.length_append, replace_peerNames]
             split <;> simp <;> omega
   | maxStreamData id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id true
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h
+      cases h
+      simp [peerNames]
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · split at h
@@ -180,7 +202,10 @@ theorem receiveFrame_work {c : Choice} {m m' : Machine} {f : Frame} {e : List Ef
         simp only [replace_peerNames]
         omega
   | streamDataBlocked id maximum =>
-    simp only [receiveFrame] at h
+    by_cases retired : RetiredName m id false
+    · simp only [receiveFrame, ite_eq_left retired] at h
+      split_ifs at h <;> cases h <;> simp [peerNames]
+    simp only [receiveFrame, ite_eq_right retired] at h
     split at h
     · cases h
     · split at h
@@ -276,7 +301,7 @@ theorem step_work {m m' : Machine} {a : Action} {e : List Effect}
   | maxStreams => simp [peerNames]
   | dataBlocked => simp
   | streamsBlocked => simp
-  | retire => simp [replace_peerNames]
+  | retire => simp [peerNames]
   | closed => split <;> simp [peerNames]
   | acknowledge => simp [acknowledge_peerNames]
   | lost =>

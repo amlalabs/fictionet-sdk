@@ -206,7 +206,7 @@ theorem step_room_or_eliciting (r : Reachable s) (h : Step s ev out t)
         (s.config.sentLimit -
           (if frames.any Eliciting = true ∧ s.probeOwed = some k.1 then 1 else 2)) := by
       match h with
-      | .send (room := room) .. => exact room both.1 both.2
+      | .send ok _ => exact ok.room both.1 both.2
       | .exhaust .. => exact absurd at_ notOld
       | .keysExhausted .. => exact absurd at_ notOld
     by_cases probe : frames.any Eliciting = true ∧ s.probeOwed = some k.1
@@ -262,18 +262,25 @@ theorem ack_send_ignores_table {sp : Space} {n b : Nat} {hdr : Header} {fr : Lis
     (ready : FlushOk (recordSend { s with sent := table } sp n b hdr fr)) :
     ∃ out' t', Step { s with sent := table } (.send sp n b hdr fr) out' t' := by
   match h with
-  | .send sending keys reserve skip applicationReady fresh usable nonempty version negotiated
-      framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly
-      ackPiggyback oneAck closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom
-      _ responseCount doneFirst firstCrypto lastShort onePerLevel sameId packetSize permit paced _ =>
-    exact ⟨_, _, .send sending keys reserve skip applicationReady fresh usable nonempty version
-      negotiated framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop
-      ackOnly ackPiggyback oneAck closeContents closeLevel pathUsable oneChallenge challengeRate
-      challengeRoom (fun _ inFlight => absurd inFlight (by simp [InFlight, pure]))
-      responseCount doneFirst
-      (fun client initial none live => firstCrypto client initial ((firstSame client initial).mp none) live)
-      lastShort onePerLevel sameId packetSize permit
-      (fun _ inFlight => absurd inFlight (by simp [InFlight, pure])) (.inl ready)⟩
+  | .send ok _ =>
+    exact ⟨_, _, .send
+      { sending := ok.sending, keys := ok.keys, reserve := ok.reserve, skip := ok.skip,
+        applicationReady := ok.applicationReady, fresh := ok.fresh, usable := ok.usable,
+        nonempty := ok.nonempty, version := ok.version, negotiated := ok.negotiated,
+        framesValid := ok.framesValid, encoded := ok.encoded, oldLevel := ok.oldLevel,
+        headerOk := ok.headerOk, path := ok.path, preferredId := ok.preferredId,
+        closingRate := ok.closingRate, noAckLoop := ok.noAckLoop, ackOnly := ok.ackOnly,
+        ackPiggyback := ok.ackPiggyback, oneAck := ok.oneAck, closeContents := ok.closeContents,
+        closeLevel := ok.closeLevel, pathUsable := ok.pathUsable, oneChallenge := ok.oneChallenge,
+        challengeRate := ok.challengeRate, challengeRoom := ok.challengeRoom,
+        room := fun _ inFlight => absurd inFlight (by simp [InFlight, pure]),
+        responseCount := ok.responseCount, doneFirst := ok.doneFirst,
+        firstCrypto := fun client initial none live =>
+          ok.firstCrypto client initial ((firstSame client initial).mp none) live,
+        lastShort := ok.lastShort, onePerLevel := ok.onePerLevel, sameId := ok.sameId,
+        packetSize := ok.packetSize, permit := ok.permit,
+        paced := fun _ inFlight => absurd inFlight (by simp [InFlight, pure]) }
+      (.inl ready)⟩
   | .exhaust live exhausted => exact ⟨_, _, .exhaust live exhausted⟩
   | .keysExhausted retained spent => exact ⟨_, _, .keysExhausted retained spent⟩
 

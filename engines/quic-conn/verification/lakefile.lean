@@ -150,3 +150,14 @@ package quicConnectionProofs where
 
 -- A smaller owed Initial acknowledgment can remain unsent past the bound.
 @[default_target] lean_lib QuicConnAckStarve
+
+-- RFC 9002 Appendix A.7 and A.10: what reads a settled row (Decision 13), and a
+-- late ACK of a lost row that leaves the timer and the backoff.
+@[default_target] lean_lib QuicConnFreshRow
+
+-- Decision 12: the refusal arms (a duplicate of a processed packet, an ACK
+-- packet at a receive limit).
+@[default_target] lean_lib QuicConnRefusedArms
+-- Two Handshake probes after the Initial space is gone: the backoff keeps
+-- each increment across the Handshake sends.
+@[default_target] lean_lib QuicHandshakeProbe

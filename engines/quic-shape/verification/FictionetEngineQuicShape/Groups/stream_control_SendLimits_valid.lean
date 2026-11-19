@@ -36,8 +36,14 @@ def stream.control.Parameters.fits
   Result Bool
   := do
   let b ← stream.control.SendLimits.valid config.send
-  ok (((((self.bidi_local <= config.receive_window) && (self.bidi_remote <=
+  let i ← Array.index_usize config.live_capacity 0#usize
+  let i1 ← Array.index_usize config.live_capacity 1#usize
+  let i2 ← Array.index_usize config.live_capacity 2#usize
+  let i3 ← Array.index_usize config.live_capacity 3#usize
+  ok (((((((((self.bidi_local <= config.receive_window) && (self.bidi_remote <=
     config.receive_window)) && (self.uni <= config.receive_window)) &&
-    (self.max_data <= config.connection_window)) && b)
+    (self.max_data <= config.connection_window)) && b) && (self.streams_bidi <=
+    i)) && (self.streams_bidi <= i1)) && (self.streams_uni <= i2)) &&
+    (self.streams_uni <= i3))
 
 end fictionet_engine_quic_shape

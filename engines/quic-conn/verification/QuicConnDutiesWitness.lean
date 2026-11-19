@@ -254,10 +254,10 @@ theorem small_not_flushable : ¬ FlushOk small := by
 /-- No packet can complete `small`: the only keys are Initial ones and the
 datagram already holds an Initial packet. -/
 theorem small_not_coalescable : ¬ Coalescable small := by
-  rintro ⟨space, number, after, bytes, header, frames, _, keys, _, _, _, _, _, _, _, _, _, _, _, _, _,
-    _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, onePerLevel, _⟩
+  rintro ⟨space, number, after, bytes, header, frames, ok, _⟩
+  have keys := ok.keys
   cases space with
-  | initial => obtain ⟨q, mem, sp⟩ := small_initial; exact onePerLevel q mem sp
+  | initial => obtain ⟨q, mem, sp⟩ := small_initial; exact ok.onePerLevel q mem sp
   | handshake => simp only [small] at keys; wsimp at keys
   | application => simp only [small] at keys; wsimp at keys
 
@@ -266,9 +266,17 @@ that refuses it. -/
 theorem send_small_if_padded (padded : FlushOk small ∨ Coalescable small) :
     Step c1 (.send .initial 0 49 (hdr 0) chCore) (sendOut c1 .initial 0 49 (hdr 0) chCore)
       small := by
-  refine .send (after := 1) ?_ ?_ (.next (by wsimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_ ?_
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by wsimp))
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ padded
+  refine Step.send (after := 1)
+    { sending := ?_, keys := ?_, reserve := (.next (by wsimp) (by decide) (fun _ => rfl)),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := (fun _ _ => atMost_empty _ (by wsimp)), responseCount := ?_, doneFirst := ?_,
+      firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_, packetSize := ?_,
+      permit := ?_, paced := ?_ }
+    padded
   all_goals wsimp
 
 /-- RFC 9000 section 14.1: the current rule refuses the 49-byte send. -/
@@ -297,15 +305,16 @@ theorem small_initial_stuck : Due small .flush ∧ (¬ ∃ bytes out t, Step sma
         have big := clientInitial (by simp only [small]; wsimp) (by rw [small_datagram]; simp)
         rw [size, small_datagram] at big
         simp at big
-  · rintro ⟨space, number, bytes, header, frames, out, t, h, ok⟩
+  · rintro ⟨space, number, bytes, header, frames, out, t, h, flushOk⟩
     cases h with
-    | send _ keys _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ onePerLevel =>
+    | send ok _ =>
+        have keys := ok.keys
         cases space with
-        | initial => obtain ⟨q, mem, sp⟩ := small_initial; exact onePerLevel q mem sp
+        | initial => obtain ⟨q, mem, sp⟩ := small_initial; exact ok.onePerLevel q mem sp
         | handshake => simp only [small] at keys; wsimp at keys
         | application => simp only [small] at keys; wsimp at keys
-    | exhaust _ _ => exact ok.1 rfl
-    | keysExhausted _ _ => exact ok.1 rfl
+    | exhaust _ _ => exact flushOk.1 rfl
+    | keysExhausted _ _ => exact flushOk.1 rfl
 
 #print axioms stalled_not_urgent
 #print axioms ack_urgent
@@ -330,11 +339,19 @@ as Initial 2 is a step. (At `c3` a PING that is not a probe has no row: the
 last row is kept for the probe.) -/
 theorem skip_one_taken : ∃ out t, Step c5 (.send .initial 2 1200 (hdr 2) pingFrames) out t := by
   refine ⟨sendOut c5 .initial 2 1200 (hdr 2) pingFrames, recordSend c5 .initial 2 1200 (hdr 2) pingFrames, ?_⟩
-  apply Step.send (after := 3) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> wsimp))
-    (reserve := .next (by wsimp) (by decide) (fun h => by wsimp at h))
-    (room := fun _ _ => AtMost.le (by wsimp) (atMost_single (a := (Space.initial, 0))
+  refine Step.send (after := 3)
+    { sending := ?_, keys := ?_, reserve := .next (by wsimp) (by decide) (fun h => by wsimp at h),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ _ => AtMost.le (by wsimp) (atMost_single (a := (Space.initial, 0))
       fun ⟨sp, k⟩ ⟨r, at_, _, _⟩ => by
-        cases sp <;> by_cases k0 : k = 0 <;> wsimp at at_ ⊢ <;> simp_all))
+        cases sp <;> by_cases k0 : k = 0 <;> wsimp at at_ ⊢ <;> simp_all),
+      responseCount := ?_, doneFirst := ?_, firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_,
+      sameId := ?_, packetSize := ?_, permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> wsimp))
   all_goals first | (wsimp; done) | (wsimp; intro higher; cases higher <;> simp)
 
 /-- Skipping two (Initial 3) is refused now. `Reserve`, the rule before
@@ -546,10 +563,18 @@ set_option maxHeartbeats 2000000 in
 theorem amp_exact_taken : Step ampExact (.send .initial 0 39 (shdr 0) (ackTo 0))
     (sendOut ampExact .initial 0 39 (shdr 0) (ackTo 0))
     (recordSend ampExact .initial 0 39 (shdr 0) (ackTo 0)) := by
-  apply Step.send (after := 1)
-    (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> (try simp only [ampExact]) <;> ssimp))
-    (reserve := .next (by (try simp only [ampExact]); ssimp) (by decide) (fun _ => rfl))
-    (room := fun _ inFlight => absurd inFlight (by ssimp))
+  refine Step.send (after := 1)
+    { sending := ?_, keys := ?_,
+      reserve := .next (by (try simp only [ampExact]); ssimp) (by decide) (fun _ => rfl),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ inFlight => absurd inFlight (by ssimp), responseCount := ?_, doneFirst := ?_,
+      firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_, packetSize := ?_,
+      permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> (try simp only [ampExact]) <;> ssimp))
   all_goals first | ((try simp only [ampExact]); ssimp; done) |
     ((try simp only [ampExact]); ssimp; intro higher; (cases higher <;> simp); done) |
     ((try simp only [ampExact]); ssimp; omega) | ((try simp only [ampExact]); ssimp; exact ⟨1, by simp⟩) |
@@ -560,9 +585,9 @@ theorem amp_exact_taken : Step ampExact (.send .initial 0 39 (shdr 0) (ackTo 0))
 theorem amp_short_refused (h : Step ampShort (.send .initial 0 bytes (shdr 0) (ackTo 0)) out t) :
     False := by
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize permit _ =>
-    have charged : bytes = 39 := packetSize.2.2.1.1.trans ack_to_zero_bytes
-    have amp := permit.1 (by simp [ampShort, ampExact])
+  | send ok _ =>
+    have charged : bytes = 39 := ok.packetSize.2.2.1.1.trans ack_to_zero_bytes
+    have amp := ok.permit.1 (by simp [ampShort, ampExact])
     simp only [ampShort, ampExact, charged] at amp
     omega
   | exhaust _ exhausted => simp only [ampShort, ampExact] at exhausted; ssimp at exhausted
@@ -576,8 +601,8 @@ theorem two_byte_length_no_step (out : List Effect) (t : Machine) :
     ¬ Step ampExact (.send .initial 0 40 (shdr 0) (ackTo 0)) out t := by
   intro h
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize _ _ =>
-    have charged : (40 : Nat) = 39 := packetSize.2.2.1.1.trans ack_to_zero_bytes
+  | send ok _ =>
+    have charged : (40 : Nat) = 39 := ok.packetSize.2.2.1.1.trans ack_to_zero_bytes
     omega
   | exhaust _ exhausted => simp only [ampExact] at exhausted; ssimp at exhausted
   | keysExhausted _ spent =>
@@ -947,8 +972,8 @@ theorem later_owed_no_row (frames : List Frame) (inFlight : InFlight frames) :
     have one := z [(Space.initial, 0)] (by simp) (by simpa using later_owed_held.1)
     simp at one
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ room =>
-    have r := room (by lsimp) inFlight
+  | send ok _ =>
+    have r := ok.room (by lsimp) inFlight
     have owed : laterOwed.probeOwed = none := by lsimp
     have limit : laterOwed.config.sentLimit = 2 := by lsimp
     simp only [owed, reduceCtorEq, and_false, ↓reduceIte, limit] at r
@@ -1019,10 +1044,10 @@ theorem ack_frame :
       a1f := by
   refine FrameStep.ack (ranges := [(0, 0)]) (rtt := firstSample) (count := a1.ptoCount)
     (armed := a1.now) (by asimp) (by asimp) (fun n cov => by asimp at cov ⊢; omega) ⟨.inl ?_, .inl ?_⟩
-  · refine ⟨40, ⟨0, 0, [], rec0, rfl, by asimp, by asimp, by asimp, by asimp,
-      0, rec0, by asimp, by asimp, by asimp, by asimp, by asimp⟩, ?_⟩
+  · refine ⟨40, ⟨0, 0, [], rec0, rfl, ⟨by asimp, by asimp, rfl, rfl, by asimp⟩, by asimp, by asimp,
+      0, rec0, ⟨by asimp, by asimp, rfl, rfl, by asimp⟩, by asimp, by asimp⟩, ?_⟩
     exact RttUpdate.first (by asimp; decide)
-  · refine ⟨⟨0, by asimp, by asimp, by asimp⟩, rfl, .inr ⟨?_, rfl⟩⟩
+  · refine ⟨⟨0, rec0, by asimp, by asimp, rfl, rfl, by asimp⟩, rfl, .inr ⟨?_, rfl⟩⟩
     rintro (⟨server | confirmed | ⟨n, acked⟩⟩ | handshake)
     · asimp at server
     · asimp at confirmed
@@ -1153,9 +1178,17 @@ theorem erecv0 : ∃ out, Step e0 (.packet p0) out e1 := by
 
 theorem esendA0 : Step e1 (.send .initial 0 39 (shdr 0) (ackTo 0))
     (sendOut e1 .initial 0 39 (shdr 0) (ackTo 0)) e2 := by
-  apply Step.send (after := 1) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> esimp))
-    (reserve := .next (by esimp) (by decide) (fun _ => rfl))
-    (room := fun _ inFlight => absurd inFlight (by esimp))
+  refine Step.send (after := 1)
+    { sending := ?_, keys := ?_, reserve := .next (by esimp) (by decide) (fun _ => rfl), skip := ?_,
+      applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ inFlight => absurd inFlight (by esimp), responseCount := ?_, doneFirst := ?_,
+      firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_, packetSize := ?_,
+      permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> esimp))
   all_goals first | (esimp; done) | (esimp; intro higher; (cases higher <;> simp); done) | (esimp; omega) | (esimp; exact ⟨1, by simp⟩) | (esimp; exact ⟨2, by simp⟩)
 
 theorem esflush0 : Step e2 (.flush 39) [.datagram 39 addr] e3 := by
@@ -1174,9 +1207,17 @@ theorem erecv1 : ∃ out, Step e3 (.packet p1) out e4 := by
 set_option maxHeartbeats 2000000 in
 theorem esendA1 : Step e4 (.send .initial 1 39 (shdr 1) (ackTo 1))
     (sendOut e4 .initial 1 39 (shdr 1) (ackTo 1)) e5 := by
-  apply Step.send (after := 2) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> esimp))
-    (reserve := .next (by esimp) (by decide) (fun h => by esimp at h))
-    (room := fun _ inFlight => absurd inFlight (by esimp))
+  refine Step.send (after := 2)
+    { sending := ?_, keys := ?_, reserve := .next (by esimp) (by decide) (fun h => by esimp at h),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ inFlight => absurd inFlight (by esimp), responseCount := ?_, doneFirst := ?_,
+      firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_, packetSize := ?_,
+      permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> esimp))
   all_goals first | (esimp; done) | (esimp; intro higher; (cases higher <;> simp); done) | (esimp; omega) | (esimp; exact ⟨1, by simp⟩) | (esimp; exact ⟨2, by simp⟩)
 
 theorem esflush1 : Step e5 (.flush 39) [.datagram 39 addr] e6 := by

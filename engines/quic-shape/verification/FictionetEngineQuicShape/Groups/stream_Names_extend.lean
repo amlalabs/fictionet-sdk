@@ -39,16 +39,29 @@ def stream.Names.extend
     Visibility: public -/
 def stream.control.Control.transmit_max_streams
   (self : stream.control.Control) (dir : stream.Direction) (maximum : Std.U64)
-  :
+  (live : Std.U64) :
   Result (Bool × stream.control.Control)
   := do
   if self.closed
   then ok (false, self)
   else
     let kind ← stream.control.Control.kind self dir false
-    let (l, index_mut_back) ← Array.index_mut_usize self.lanes kind
-    let (b, n) ← stream.Names.extend l.names maximum
-    let a := index_mut_back { l with names := n }
-    ok (b, { self with lanes := a })
+    let lane ← Array.index_usize self.lanes kind
+    if maximum > lane.accept
+    then ok (false, self)
+    else
+      let capacity ← Array.index_usize self.config.live_capacity kind
+      if live > capacity
+      then ok (false, self)
+      else
+        let i ← lift (core.num.U64.saturating_sub maximum lane.names.next)
+        let i1 ← capacity - live
+        if i > i1
+        then ok (false, self)
+        else
+          let (l, index_mut_back) ← Array.index_mut_usize self.lanes kind
+          let (b, n) ← stream.Names.extend l.names maximum
+          let a := index_mut_back { l with names := n }
+          ok (b, { self with lanes := a })
 
 end fictionet_engine_quic_shape
