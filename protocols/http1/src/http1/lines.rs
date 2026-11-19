@@ -392,7 +392,8 @@ impl Scanner {
     /// a trailer section within its limit.
     fn may_end(&self, bounds: &Bounds) -> bool {
         if !self.started {
-            return !self.bare;
+            // A head counted whole is past its limit at this CR already.
+            return !self.bare & !bounds.whole;
         }
         if bounds.counts_end {
             return false;
