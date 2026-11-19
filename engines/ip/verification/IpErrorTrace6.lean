@@ -157,6 +157,7 @@ theorem transition_slotPrefixes6_of_arrival {cfg : Config} {s after : Machine} {
     exact slotPrefixes6_of_slots (Reassembly6.icmpDrain_slots handled)
       (slotPrefixes6_tick now saved)
   | tickFull => exact slotPrefixes6_expire _ saved
+  | finishFull4 => exact slotPrefixes6_drop _ _ (slotPrefixes6_put_none _ saved)
   | portUnreachable4 after p b d i wf context handled =>
     apply slotPrefixes6_of_slots (Reassembly6.icmpDrain_slots handled)
     exact slotPrefixes6_report _ _ saved

@@ -183,10 +183,10 @@ theorem receive6_whole {cfg : Config} {s s' : Machine} {p : List UInt8}
       fits room clean done sized reassembled ecn rest ih =>
     obtain ⟨after, before, inside⟩ :=
       Reassembly6.walk_fragment cfg p limit _ _ _ _ _ _ fld walked
-    have slot := slotOk_accumulate ok (key6 p fp) (piece6 p limit fp)
-        (zeroIf6 cfg p limit fp f lm (piece6 p limit fp)) (piece6_ecn p limit fp)
+    have slot := zeroOk_accumulate ok (key6 p fp) (piece6 p limit fp)
+      (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))
       (zeroIf6_ok cfg lm (piece6 p limit fp) (by omega) before inside lim)
-    obtain ⟨start, named, _, _⟩ := slot.1 z done.2.2
+    obtain ⟨start, named, _, _⟩ := slot z done.2.2
     change 40 ≤ z.header.length at start
     have length : (rebuildEcn6 z out code).length = z.header.length + n := by
       rw [Reassembly6.rebuildEcn6_length, reassembled.1]
