@@ -7,6 +7,7 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_Command
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.host_TcpHost_advance
 public import FictionetEngineTcp.Groups.host_TcpHost_service_loop
 public import FictionetEngineTcp.Groups.host_TcpHost_call
 public import FictionetEngineTcp.Groups.host_TcpHost_max_sizes
@@ -45,35 +46,40 @@ def host.TcpHost.Insts.Fictionet_coreSMCommand.step
   Result ((Option fictionet_core.Time) × (host.TcpHost P B W N M H SLOTS SENT
     SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) × I)
   := do
-  let (b, self1) ←
-    host.TcpHost.service fictionet_coreendpointsIpInst
+  let (now1, self1) ←
+    host.TcpHost.advance fictionet_coreendpointsIpInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst WorldInst self now
-  let (b1, self2) ←
+  let (b, self2) ←
+    host.TcpHost.service fictionet_coreendpointsIpInst
+      coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      corecloneCloneInst WorldInst self1 now1
+  let (b1, self3) ←
     host.TcpHost.retry fictionet_coreendpointsIpInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst WorldInst self1 now
-  let b2 := core.option.Option.is_some self2.answer
-  let b3 := core.option.Option.is_some self2.pending
-  let b4 := core.option.Option.is_some self2.held
-  if (b2 || b3) || b4
+      corecloneCloneInst WorldInst self2 now1
+  let b2 := core.option.Option.is_some self3.answer
+  let b3 := core.option.Option.is_some self3.pending
+  let b4 := core.option.Option.is_some self3.held
+  let b5 := core.option.Option.is_some self3.unbinding
+  if ((b2 || b3) || b4) || b5
   then
     if b || b1
-    then ok (some now, self2, inputs)
-    else ok (self2.earliest, self2, inputs)
+    then ok (some now1, self3, inputs)
+    else ok (self3.earliest, self3, inputs)
   else
     let (o, inputs1) ← fictionet_coreSourceICommandInst.next inputs
     match o with
     | none =>
       if b || b1
-      then ok (some now, self2, inputs1)
-      else ok (self2.earliest, self2, inputs1)
+      then ok (some now1, self3, inputs1)
+      else ok (self3.earliest, self3, inputs1)
     | some command =>
-      let self3 ←
+      let self4 ←
         host.TcpHost.command fictionet_coreendpointsIpInst
           coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-          corecloneCloneInst WorldInst self2 now command
-      ok (some now, self3, inputs1)
+          corecloneCloneInst WorldInst self3 now1 command
+      ok (some now1, self4, inputs1)
 
 /-- Trait implementation: [fictionet_engine_tcp::host::{impl fictionet_core::SM<fictionet_engine_tcp::host::Command<B>> for fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}]
     Source: 'engines/tcp/src/host/mod.rs' -/
