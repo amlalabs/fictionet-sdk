@@ -74,3 +74,6 @@ import TcpEngineRefines.Receive.Reset
 import TcpEngineRefines.TimerReads
 import TcpEngineRefines.Receive.Append
 import TcpEngineRefines.Receive.TextSpec
+import TcpEngineRefines.Receive.RetainFold
+import TcpEngineRefines.Receive.RetainText
+import TcpEngineRefines.Receive.RetainView
