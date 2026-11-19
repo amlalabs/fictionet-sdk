@@ -417,14 +417,19 @@ theorem authorityM_full (hip : IpLitAgrees) (s : Bytes) :
       · simp only [authOf]
         rw [he]
 
+#print axioms spanPct_of_len
+#print axioms authEnd_not_pct
 #print axioms leadGo_end
 #print axioms leadM_end
+#print axioms pctLen_of_span
 #print axioms authorityM_of_valid
 #print axioms authorityM_of_scan
+#print axioms index_lt_of_some
 #print axioms hostPortM_end_le
 #print axioms authorityM_end_le
 #print axioms digitRun_len
 #print axioms hostPortM_of_lead
+#print axioms drop_of_index
 #print axioms scan_of_authorityM
 #print axioms authorityM_full
 
