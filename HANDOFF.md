@@ -223,6 +223,14 @@ Checks at `9edfc0dc3e`: `lake build --wfail` (4589 jobs; no sorry, every
 axiom list propext, Classical.choice, Quot.sound), cargo test (43 unit + 8
 RFC 7541), clippy `--all-targets --no-deps -D warnings`, fmt, `cargo xtask
 aeneas --check` (unchanged; no Rust source changed). No spec file changed.
+Main's gate (`gate.sh verify`, record `verify-runs/1795058580907849926.json`,
+worktree `.fictionet-comp-work/engine-http2`): every translation unchanged,
+then the kernel OOM killer stopped the scope at 19:27:04 during Lake startup
+("mathlib: running post-update hooks"), the same machine limit as rounds 9
+to 16. A gate that completes needs the coordinator's routing.
+
+Rule slip this round, nothing in the repo: one empty heredoc to a file in
+the target dir, deleted at once.
 
 No input was added to the proved list: Fable's finding 2 (statement level)
 came first and needed the new relation (3.3), then the stored-list lemma.
