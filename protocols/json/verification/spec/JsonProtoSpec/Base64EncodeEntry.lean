@@ -45,6 +45,41 @@ private theorem encodeFullGroups_length (input : List U8) (output : List Nat)
   | succ count ih =>
     simp [encodeFullGroups, ih, encodeGroup]
 
+/-- The vector start leaves the buffer the scalar loop would leave after
+the same complete blocks. Resuming the scalar loop where the vector start
+stopped therefore returns exactly what the scalar loop returns from the
+first group. -/
+theorem encode_start_continues (input output : Slice U8) (groups : Usize)
+    (groupsVal : groups.val = input.val.length / 3)
+    (outputRoom : groups.val * 4 ≤ output.val.length) :
+    base64.encode_start input output groups ⦃ (next : Usize) (initial : Slice U8) =>
+      next.val ≤ groups.val ∧ next.val % 4 = 0 ∧
+        base64.encode_loop input initial groups next =
+          base64.encode_loop input output groups 0#usize ⦄ := by
+  apply WP.spec_mono (encode_start_refines encode_block_refines input output groups groupsVal
+    outputRoom)
+  rintro ⟨next, initial⟩ ⟨_, nextBound, multiple, initialLength, prefixWrites⟩
+  have zero : (0#usize : Usize).val = 0 := rfl
+  rw [zero, Nat.sub_zero] at multiple prefixWrites
+  refine ⟨nextBound, multiple, ?_⟩
+  have inputRoom : groups.val * 3 ≤ input.val.length := by omega
+  have returned {α : Type} {call : Result α} {p : α → Prop}
+      (spec : WP.spec call p) : ∃ value, call = ok value ∧ p value := by
+    cases call <;> simp_all
+  obtain ⟨resumed, resumedRun, resumedBytes⟩ :=
+    returned (encode_groups_loop_refines input initial groups next inputRoom (by omega))
+  obtain ⟨scalar, scalarRun, scalarBytes⟩ :=
+    returned (encode_groups_loop_refines input output groups 0#usize inputRoom outputRoom)
+  rw [resumedRun, scalarRun]
+  have combine := encodeFullGroups_append input.val (output.val.map UScalar.val) 0 next.val
+    (groups.val - next.val)
+  rw [Nat.zero_add, Nat.add_sub_of_le nextBound] at combine
+  rw [prefixWrites, ← combine] at resumedBytes
+  rw [zero, Nat.sub_zero] at scalarBytes
+  have same : resumed.val.map UScalar.val = scalar.val.map UScalar.val :=
+    resumedBytes.trans scalarBytes.symm
+  rw [Slice.ext _ _ (List.map_injective_iff.mpr (fun _ _ equal => UScalar.eq_of_val_eq equal) same)]
+
 /-- The translated encoder checks capacity before writing, returns the exact
 encoded length, and changes only the bytes prescribed by the groups and tail. -/
 theorem encode_buffer_refines (input output : Slice U8) :

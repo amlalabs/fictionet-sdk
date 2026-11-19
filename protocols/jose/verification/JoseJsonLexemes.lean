@@ -50,42 +50,16 @@ private theorem successful_value_end {input : Slice U8} {limits : Limits} {start
           using read
       exact ⟨number, scan, exactEnd⟩
 
-private theorem value_case {input : Slice U8} {limits : Limits} {start depth : Usize} {kind : Kind}
-    {node : Node}
-    (read : (show Result (core.result.Result Node fictionet_proto_json.Error) from do
-      let result ← parse.value_end input start kind depth limits .Alternate
-      let flow ← core.result.Result.Insts.CoreOpsTry.branch result
-      match flow with
-      | .Continue ending => ok (.Ok { Node.EMPTY with kind, span := ⟨start, ending⟩ })
-      | .Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Node (core.convert.FromSame fictionet_proto_json.Error) residual) = ok (.Ok node)) :
-    ValueRead input limits node ∧ node.name = parse.NO_NAME ∧ node.parent = NO_NODE ∧
-      node.first = NO_NODE ∧ node.last = NO_NODE ∧ node.next = NO_NODE ∧ node.members = 0#usize := by
-  obtain ⟨result, ended, read⟩ := (bound_ok _ _ _).mp read
-  cases result with
-  | Err error =>
-      simp [core.result.Result.Insts.CoreOpsTry.branch,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at read
-  | Ok ending =>
-    have same : { Node.EMPTY with kind, span := ⟨start, ending⟩ } = node := by
-      simpa [core.result.Result.Insts.CoreOpsTry.branch] using read
-    subst node
-    refine ⟨successful_value_end ended, by rw [Node.EMPTY, parse.NO_NAME], ?_⟩
-    simp [Node.EMPTY]
-
+/-- The translated value reader builds its node from the parts it reads, so
+an accepted node is the empty node with the selected kind and exact span. -/
 theorem value_initial {input : Slice U8} {limits : Limits} {start depth : Usize} {node : Node}
     (read : parse.value input start depth limits .Alternate = ok (.Ok node)) :
     ValueRead input limits node ∧ node.name = parse.NO_NAME ∧ node.parent = NO_NODE ∧
       node.first = NO_NODE ∧ node.last = NO_NODE ∧ node.next = NO_NODE ∧ node.members = 0#usize := by
-  unfold parse.value at read
-  obtain ⟨head, _, read⟩ := (bound_ok _ _ _).mp read
-  split at read <;> try exact value_case read
-  split at read
-  · split at read
-    · exact value_case read
-    · simp at read
-  · simp at read
+  have ended := value_end_read read
+  rw [(value_progress read).1]
+  refine ⟨successful_value_end ended, by rw [Node.EMPTY, parse.NO_NAME], ?_⟩
+  simp [Node.EMPTY]
 
 /-- A node first produced by the translated value reader has exact
 string and number spans and has no assigned member name. -/
