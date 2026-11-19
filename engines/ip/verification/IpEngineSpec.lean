@@ -3098,6 +3098,10 @@ def probeEntry (cfg : Config) (s : Machine) (req : Send) (mtu : Nat) : PathMtu :
     (if req.ipv6 then cfg.mtu6 else cfg.mtu4)
   { e with lastProbe := some s.now, probeMtu := some mtu }
 
+/-- A probe of size `mtu` is a packet of exactly `mtu` octets on the wire
+(RFC 1191 3, RFC 8201 4), as `Emits4` and `Emits6` lay it out: for IPv6 that
+counts the Jumbo Hop-by-Hop header a send inserts (RFC 2675 2-3,
+`sendPayloadLength6`). -/
 def ProbeSendable (cfg : Config) (s : Machine) (req : Send) (mtu : Nat) : Prop :=
   ProbeAllowed cfg s req.ipv6 req.source req.destination req.tos ∧
   mtu ≤ (if req.ipv6 then cfg.mtu6 else cfg.mtu4) ∧
@@ -3105,7 +3109,7 @@ def ProbeSendable (cfg : Config) (s : Machine) (req : Send) (mtu : Nat) : Prop :
     (if req.ipv6 then cfg.mtu6 else cfg.mtu4)).mtu < mtu ∧
   (if req.ipv6 then
     Sendable6 cfg (s.setPathMtu true req.source req.destination req.tos mtu) req ∧
-      mtu = 40 + req.payload.length
+      mtu = 40 + sendPayloadLength6 req
    else
     Sendable4 cfg (s.setPathMtu false req.source req.destination req.tos mtu) req ∧
       req.dontFragment = true ∧ mtu = 20 + 4 * ((req.options.length + 3) / 4) + req.payload.length)
