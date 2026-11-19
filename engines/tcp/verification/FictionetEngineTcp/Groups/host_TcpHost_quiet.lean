@@ -149,14 +149,14 @@ def host.TcpHost.receive
           let (b4, self2) ←
             host.TcpHost.below fictionet_coreendpointsIpInst
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst WorldInst self1 «at» now (some
+              corecloneCloneInst WorldInst self1 «at» now
               (types.Below.Segment
               {
                 incoming.arrival
                   with
                   broadcast_destination :=
                     (incoming.arrival.broadcast_destination || b2)
-              }))
+              })
           if b4
           then ok self2
           else

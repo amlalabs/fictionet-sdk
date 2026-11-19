@@ -2948,6 +2948,30 @@ def Conforms (E : EntropySpec.Engine) (srcOf : EntropySpec.Seed → IssSource)
 
 /-! ## Host records and local address selection -/
 
+/-- RFC 1191 section 3.1 and RFC 8200 section 5: the largest datagram the
+    connection's receiver permits, the IP and TCP headers of its family
+    plus the MSS its SYN offered, or the family's default SendMSS when it
+    offered none (RFC 9293 section 3.7.1; `effectiveMss`'s defaults). -/
+def Tcb.receiverLimit (t : Tcb) : Nat :=
+  (if t.ipv6 then 60 else 40) + t.peerMss.getD (if t.ipv6 then 1220 else 536)
+
+/-- What IP is handed with an output that leaves the host: the output, the
+    DSCP of the route it concerns (RFC 1122 sections 3.3.1.2 and 3.3.1.4,
+    RFC 2474 section 3) and the receiver's permission
+    (`Tcb.receiverLimit`). The connection engine's `IpOutput` carries
+    neither; the host adds them where an output leaves its source. -/
+structure Handed where
+  output : IpOutput
+  diffserv : UInt8
+  receiverLimit : Nat
+
+/-- One pending source of outputs to IP, in its order, with the DSCP and
+    receiver's permission it had when it was made (`Handed`). -/
+structure PendingIp where
+  diffserv : UInt8
+  receiverLimit : Nat
+  queue : List IpOutput
+
 /-- RFC 9293 sections 3.9.1.1 and 3.7: the IP service selects a local
     source before the first SYN. MMS values include transport headers and
     exclude IP headers; path MTU includes IP headers. Values for a variable
@@ -2995,7 +3019,7 @@ structure Host where
   now : Tick := 0
   listeners : List Listener := []
   connections : List Connection := []
-  ipPending : List (List IpOutput) := []
+  ipPending : List PendingIp := []
   userPending : List (List (Nat × Effect)) := []
   quietUntil : Option Tick := none
   /-- The output capacities and batch reserve of every connection engine
@@ -3017,11 +3041,12 @@ def SourceSound (h : Host) : Prop :=
 def Host.nameUsed (h : Host) («name» : Nat) : Bool :=
   h.listeners.any (fun l => l.name == «name») || h.connections.any (fun c => c.name == «name»)
 
-/-- A source's remaining outputs to IP, as one new pending queue. -/
-def Host.pendIp (h : Host) (q : List IpOutput) : Host :=
+/-- A source's remaining outputs to IP, as one new pending queue, with the
+    DSCP and receiver's permission they leave with. -/
+def Host.pendIp (h : Host) (diffserv : UInt8) (receiverLimit : Nat) (q : List IpOutput) : Host :=
   match q with
   | [] => h
-  | _ => { h with ipPending := h.ipPending ++ [q] }
+  | _ => { h with ipPending := h.ipPending ++ [⟨diffserv, receiverLimit, q⟩] }
 
 /-- A source's remaining results for applications, as one new pending queue. -/
 def Host.pendUser (h : Host) (q : List (Nat × Effect)) : Host :=
@@ -3044,12 +3069,14 @@ def Host.configured (h : Host) (pair : SocketPair) (config : Tcb) : Tcb :=
 
 /-- RFC 9293 sections 3.9 and 3.10: a connection keeps its queues while it
     holds a TCB; when its record goes (CLOSED, or back to LISTEN), what it
-    still has to give becomes one pending queue for each side. A passive
-    reset restores the original listener and its pending user calls. -/
+    still has to give becomes one pending queue for each side, the IP one
+    with the connection's DSCP and receiver's permission. A passive reset
+    restores the original listener and its pending user calls. -/
 def Host.collect (h : Host) (c : Connection) : Host :=
   let conns := h.connections.filter (fun old => old.name != c.name)
   let h := if c.engine.tcb.state = .closed || c.engine.tcb.state = .listen then
-      (({ h with connections := conns } : Host).pendIp c.engine.ipQueue).pendUser
+      (({ h with connections := conns } : Host).pendIp c.engine.tcb.diffserv
+        c.engine.tcb.receiverLimit c.engine.ipQueue).pendUser
         (c.engine.userQueue.map (fun e => (c.name, e)))
     else { h with connections := conns ++ [c] }
   if c.engine.tcb.state = .listen then
@@ -3154,7 +3181,9 @@ def Host.receive (h : Host) (i : Incoming) (iss : Int) (choice : Choice) : Host 
           ipCapacity := h.engineIpCapacity, userCapacity := h.engineUserCapacity,
           batchReserve := h.engineBatchReserve }
       let result := enqueue e (step e.tcb choice h.now (.segment a iss))
-      h.pendIp result.ipQueue
+      -- A closed port's reset leaves with DSCP 0 and the permission of a
+      -- receiver in the segment's family that offered no MSS.
+      h.pendIp 0 ({ ipv6 := i.destination.isV6 } : Tcb).receiverLimit result.ipQueue
 
 /-- RFC 9293 section 3.10.2: SEND on a listener with a specified remote
     becomes active OPEN, preserving queued RECEIVE and SEND calls. -/
@@ -3214,6 +3243,16 @@ def dropHeadAt {α : Type} : List (List α) → Nat → List (List α)
     | rest => rest :: qs
   | q :: qs, n + 1 => q :: dropHeadAt qs n
 
+/-- `dropHeadAt` for pending IP sources: drop the head of the `i`-th
+queue, which keeps its DSCP and receiver's permission; a queue that
+empties goes. -/
+def dropPendingIpAt : List PendingIp → Nat → List PendingIp
+  | [], _ => []
+  | p :: ps, 0 => match p.queue.drop 1 with
+    | [] => ps
+    | rest => { p with queue := rest } :: ps
+  | p :: ps, n + 1 => p :: dropPendingIpAt ps n
+
 /-- The connection named `«name»` with `f` applied to its engine. -/
 def Host.mapConnection (h : Host) («name» : Nat) (f : Engine → Engine) : Host :=
   { h with connections := h.connections.map (fun c =>
@@ -3222,7 +3261,7 @@ def Host.mapConnection (h : Host) («name» : Nat) (f : Engine → Engine) : Hos
 /-- Every output to IP the host holds: each connection's queue and each
     pending queue. -/
 def Host.queuedIp (h : Host) : List IpOutput :=
-  (h.connections.map (·.engine.ipQueue)).flatten ++ h.ipPending.flatten
+  (h.connections.map (·.engine.ipQueue)).flatten ++ (h.ipPending.map (·.queue)).flatten
 
 /-- Freshness for the socket pair resolved by active OPEN. -/
 def Host.OpenFresh (h : Host) (src : IssSource) (binding : Binding) (active : Bool)
@@ -3309,12 +3348,15 @@ inductive HostStep (src : IssSource) : Host → Host → Prop where
       HostStep src h (h.collect { c with
         engine := enqueue c.engine (step c.engine.tcb choice c.engine.tcb.now .illegalOptions) })
   /-- RFC 9293 section 3.9: IP takes the next output of any live
-  connection; which connection goes next is the stepper's choice. -/
+  connection; which connection goes next is the stepper's choice. IP is
+  handed the head of `c.engine.ipQueue` with `c.engine.tcb.diffserv` and
+  `c.engine.tcb.receiverLimit`, read at the drain (`Handed`). -/
   | drainIp (h : Host) (c : Connection) (member : c ∈ h.connections) :
       HostStep src h (h.mapConnection c.name (fun e => { e with ipQueue := e.ipQueue.drop 1 }))
-  /-- IP takes the next output of the `i`-th pending queue. -/
+  /-- IP takes the next output of the `i`-th pending queue, handed with that
+  source's DSCP and receiver's permission (`Handed`). -/
   | drainIpPending (h : Host) (i : Nat) (lt : i < h.ipPending.length) :
-      HostStep src h { h with ipPending := dropHeadAt h.ipPending i }
+      HostStep src h { h with ipPending := dropPendingIpAt h.ipPending i }
   /-- The application takes the next result of any live connection. -/
   | drainUser (h : Host) (c : Connection) (member : c ∈ h.connections) :
       HostStep src h (h.mapConnection c.name (fun e => { e with userQueue := e.userQueue.drop 1 }))

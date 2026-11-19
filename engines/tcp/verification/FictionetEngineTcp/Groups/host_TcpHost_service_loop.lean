@@ -55,10 +55,10 @@ def host.TcpHost.service_loop
       if b
       then
         do
-        let (_, self2) ←
-          host.TcpHost.below fictionet_coreendpointsIpInst
+        let self2 ←
+          host.TcpHost.tick fictionet_coreendpointsIpInst
             coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-            corecloneCloneInst WorldInst self «at» now none
+            corecloneCloneInst WorldInst self «at» now
         ok (self2, true)
       else ok (self, did)
     let o1 ←
