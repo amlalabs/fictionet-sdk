@@ -1,5 +1,6 @@
 import TcpEngineSpec.InnerFrame
 import TcpEngineSpec.InnerSide
+import TcpEngineSpec.CarriedFold
 
 /-!
 `Inner` contracts for calls made during an event.
@@ -145,7 +146,12 @@ theorem updateRecent_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
     ⟨updateRecent_opened t p i.carried.1, updateRecent_unacked t p i.carried.2.1,
       by rw [updateRecent_localMss]; exact i.carried.2.2.1,
       updateRecent_segments t p i.segments, (updateRecent_stable t p).below i.iss,
-      updateRecent_sackSafe t p i.sack, updateRecent_deferredMore t p i.deferredMore⟩
+      updateRecent_sackSafe t p i.sack, updateRecent_deferredMore t p i.deferredMore,
+      updateRecent_scaleWord t p i.scaleWord,
+      updateRecent_synText t p i.synText,
+      updateRecent_pendingSyn t p i.pendingSyn,
+      CarriedFold.updateRecent_pathMtu t p i.more,
+      CarriedFold.updateRecent_probeMtu t p i.more⟩
 
 theorem flush_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (flush t) := by
@@ -153,7 +159,12 @@ theorem flush_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     ⟨flush_opened t .closed, flush_unacked t .closed i.carried.2.1,
       by rw [flush_localMss]; exact i.carried.2.2.1,
       flush_segments t .closed, (flush_stable t).below i.iss,
-      flush_sackSafe t .closed, flush_deferredMore t .closed⟩
+      flush_sackSafe t .closed, flush_deferredMore t .closed,
+      flush_scaleWord t .closed,
+      flush_synText t .closed,
+      flush_pendingSyn t .closed,
+      CarriedFold.flush_pathMtu t .closed i.more.2.1,
+      CarriedFold.flush_probeMtu t .closed i.more.2.1⟩
 
 /-- `empty` is required by `returnToListen_wf`; `fin` is required by
 `returnToListen_opened`. -/
@@ -163,7 +174,12 @@ theorem returnToListen_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
     ⟨returnToListen_opened t fin, returnToListen_unacked t i.carried.2.1,
       by rw [returnToListen_localMss]; exact i.carried.2.2.1,
       returnToListen_segments t, (returnToListen_stable t).below i.iss,
-      returnToListen_sackSafe t, returnToListen_deferredMore t⟩
+      returnToListen_sackSafe t, returnToListen_deferredMore t,
+      returnToListen_scaleWord t,
+      returnToListen_synText t,
+      returnToListen_pendingSyn t,
+      CarriedFold.returnToListen_pathMtu t i.more.2.1,
+      CarriedFold.returnToListen_probeMtu t i.more.2.1⟩
 
 /-- `holds` is the sequence space premise of `enterTimeWait_stable`. -/
 theorem enterTimeWait_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
@@ -172,7 +188,12 @@ theorem enterTimeWait_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
     ⟨enterTimeWait_opened t, enterTimeWait_unacked t i.carried.2.1,
       by rw [enterTimeWait_localMss]; exact i.carried.2.2.1,
       enterTimeWait_segments t i.segments, (enterTimeWait_stable t holds).below i.iss,
-      enterTimeWait_sackSafe t i.sack, enterTimeWait_deferredMore t i.deferredMore⟩
+      enterTimeWait_sackSafe t i.sack, enterTimeWait_deferredMore t i.deferredMore,
+      enterTimeWait_scaleWord t i.scaleWord,
+      enterTimeWait_synText t,
+      enterTimeWait_pendingSyn t,
+      CarriedFold.enterTimeWait_pathMtu t i.more,
+      CarriedFold.enterTimeWait_probeMtu t i.more⟩
 
 /-- `ready` and `held` are required by `startSyn_wf`. `fin` and `zero` are
 required by `startSyn_opened` and `startSyn_unacked`. The lower bound of
@@ -197,7 +218,12 @@ theorem startSyn_inner {c : Choice} {n : Nat} {t : Tcb} (iss : Int) (passive : B
       by rw [startSyn_localMss]; exact i.carried.2.2.1,
       startSyn_segments t iss passive i.segments, startSyn_issBelow t iss passive cycle.1,
       startSyn_sackSafe t iss passive i.sack,
-      startSyn_deferredMore t iss passive i.deferredMore⟩
+      startSyn_deferredMore t iss passive i.deferredMore,
+      startSyn_scaleWord t iss passive i.scaleWord,
+      startSyn_synText t iss passive,
+      startSyn_pendingSyn t iss passive,
+      CarriedFold.startSyn_pathMtu t iss passive i.more,
+      CarriedFold.startSyn_probeMtu t iss passive i.more⟩
 
 theorem receiveText_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
     (i : Inner c n t) (room : n < innerSlack) : Inner c (n + 1) (receiveText t p).1 := by
@@ -206,7 +232,12 @@ theorem receiveText_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
     ⟨receiveText_opened t p i.carried.1, receiveText_unacked t p i.carried.2.1,
       by rw [receiveText_localMss]; exact i.carried.2.2.1,
       receiveText_segments t p i.segments, (receiveText_stable (IssStable.refl t) p).below i.iss,
-      receiveText_sackSafe t p i.sack, receiveText_deferredMore t p i.deferredMore⟩
+      receiveText_sackSafe t p i.sack, receiveText_deferredMore t p i.deferredMore,
+      receiveText_scaleWord t p i.scaleWord,
+      receiveText_synText t p i.synText,
+      receiveText_pendingSyn t p i.pendingSyn,
+      CarriedFold.receiveText_pathMtu t p i.more,
+      CarriedFold.receiveText_probeMtu t p i.more⟩
 
 /-- `empty` and `open_` are required by `takeFin_windowWf`; `reads` is
 required by `takeFin_opened`. -/
@@ -218,7 +249,12 @@ theorem takeFin_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
     ⟨takeFin_opened t reads, takeFin_unacked t i.carried.2.1,
       by rw [takeFin_localMss]; exact i.carried.2.2.1,
       takeFin_segments t i.segments, (takeFin_stable (IssStable.refl t)).below i.iss,
-      takeFin_sackSafe t i.sack, takeFin_deferredMore t i.deferredMore⟩
+      takeFin_sackSafe t i.sack, takeFin_deferredMore t i.deferredMore,
+      takeFin_scaleWord t i.scaleWord,
+      takeFin_synText t i.synText,
+      takeFin_pendingSyn t i.pendingSyn,
+      CarriedFold.takeFin_pathMtu t i.more,
+      CarriedFold.takeFin_probeMtu t i.more⟩
 
 theorem settleFin_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (settleFin t) := by
@@ -234,7 +270,12 @@ theorem settleFin_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     ⟨settleFin_opened t i.carried.1, settleFin_unacked t i.carried.2.1,
       by rw [settleFin_localMss]; exact i.carried.2.2.1,
       settleFin_segments t i.segments, (settleFin_stable (IssStable.refl t)).below i.iss,
-      settleFin_sackSafe t i.sack, settleFin_deferredMore t i.deferredMore⟩
+      settleFin_sackSafe t i.sack, settleFin_deferredMore t i.deferredMore,
+      settleFin_scaleWord t i.scaleWord,
+      settleFin_synText t i.synText,
+      settleFin_pendingSyn t i.pendingSyn,
+      CarriedFold.settleFin_pathMtu t i.more,
+      CarriedFold.settleFin_probeMtu t i.more⟩
 
 theorem receiveUrgent_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
     (i : Inner c n t) : Inner c n (receiveUrgent t p).1 := by
@@ -252,7 +293,12 @@ theorem receiveData_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
     ⟨receiveData_opened t p i.carried.1, receiveData_unacked t p i.carried.2.1,
       by rw [receiveData_localMss]; exact i.carried.2.2.1,
       receiveData_segments t p i.segments, (receiveData_stable (IssStable.refl t) p).below i.iss,
-      receiveData_sackSafe t p i.sack, receiveData_deferredMore t p i.deferredMore⟩
+      receiveData_sackSafe t p i.sack, receiveData_deferredMore t p i.deferredMore,
+      receiveData_scaleWord t p i.scaleWord,
+      receiveData_synText t p i.synText,
+      receiveData_pendingSyn t p i.pendingSyn,
+      CarriedFold.receiveData_pathMtu t p i.more,
+      CarriedFold.receiveData_probeMtu t p i.more⟩
 
 theorem acknowledge_inner {c : Choice} {n : Nat} {t : Tcb} (need : AckNeed)
     (i : Inner c n t) : Inner c n (acknowledge t c need).1 := by
@@ -262,7 +308,12 @@ theorem acknowledge_inner {c : Choice} {n : Nat} {t : Tcb} (need : AckNeed)
       by rw [acknowledge_localMss]; exact i.carried.2.2.1,
       acknowledge_segments t c need i.segments,
       (acknowledge_stable (IssStable.refl t) c need).below i.iss,
-      acknowledge_sackSafe t c need i.sack, acknowledge_deferredMore t c need i.deferredMore⟩
+      acknowledge_sackSafe t c need i.sack, acknowledge_deferredMore t c need i.deferredMore,
+      acknowledge_scaleWord t c need i.scaleWord,
+      acknowledge_synText t c need i.synText,
+      acknowledge_pendingSyn t c need i.pendingSyn,
+      CarriedFold.acknowledge_pathMtu t c need i.more,
+      CarriedFold.acknowledge_probeMtu t c need i.more⟩
 
 theorem challenge_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (challenge t).1 := by
@@ -270,7 +321,12 @@ theorem challenge_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     ⟨challenge_opened t i.carried.1, challenge_unacked t i.carried.2.1,
       by rw [challenge_localMss]; exact i.carried.2.2.1,
       challenge_segments t i.segments, (challenge_stable t).below i.iss,
-      challenge_sackSafe t i.sack, challenge_deferredMore t i.deferredMore⟩
+      challenge_sackSafe t i.sack, challenge_deferredMore t i.deferredMore,
+      challenge_scaleWord t i.scaleWord,
+      challenge_synText t i.synText,
+      challenge_pendingSyn t i.pendingSyn,
+      CarriedFold.challenge_pathMtu t i.more,
+      CarriedFold.challenge_probeMtu t i.more⟩
 
 theorem takeTimestampSample_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : Int)
     (i : Inner c n t) : Inner c n (takeTimestampSample t p ack) := by
@@ -286,16 +342,27 @@ theorem retransmitHead_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) 
     ⟨retransmitHead_opened t i.carried.1, retransmitHead_unacked t i.carried.2.1,
       by rw [retransmitHead_localMss]; exact i.carried.2.2.1,
       retransmitHead_segments t i.segments, (retransmitHead_stable (IssStable.refl t)).below i.iss,
-      retransmitHead_sackSafe t i.sack, retransmitHead_deferredMore t i.deferredMore⟩
+      retransmitHead_sackSafe t i.sack, retransmitHead_deferredMore t i.deferredMore,
+      retransmitHead_scaleWord t i.scaleWord,
+      retransmitHead_synText t i.synText,
+      retransmitHead_pendingSyn t i.pendingSyn,
+      CarriedFold.retransmitHead_pathMtu t i.more,
+      CarriedFold.retransmitHead_probeMtu t i.more⟩
 
 theorem ackAdvance_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : Int)
     (i : Inner c n t) : Inner c n (ackAdvance t c p ack) := by
   exact i.keep (ackAdvance_wf t c p ack i.wf)
-    (ackAdvance_positions t c p ack i.wf.2.1.1).1 (ackAdvance_frame t c p ack)
+    (ackAdvance_positions t c p ack i.wf.2.1.1).1
+    (ackAdvance_frame t c p ack)
     ⟨ackAdvance_opened t c p ack i.carried.1, ackAdvance_unacked t c p ack i.carried.2.1,
       by rw [ackAdvance_localMss]; exact i.carried.2.2.1,
       ackAdvance_segments t c p ack i.segments, (ackAdvance_stable t c p ack).below i.iss,
-      ackAdvance_sackSafe t c p ack i.sack, ackAdvance_deferredMore t c p ack i.deferredMore⟩
+      ackAdvance_sackSafe t c p ack i.sack, ackAdvance_deferredMore t c p ack i.deferredMore,
+      ackAdvance_scaleWord t c p ack i.scaleWord,
+      ackAdvance_synText t c p ack i.synText,
+      ackAdvance_pendingSyn t c p ack i.pendingSyn,
+      CarriedFold.ackAdvance_pathMtu t c p ack i.more,
+      CarriedFold.ackAdvance_probeMtu t c p ack i.more⟩
 
 theorem ackWindow_inner {c : Choice} {n : Nat} (t : Tcb) (p : Segment) (ack : Int)
     {u : Tcb} (i : Inner c n u) (room : n < innerSlack) :
@@ -306,7 +373,12 @@ theorem ackWindow_inner {c : Choice} {n : Nat} (t : Tcb) (p : Segment) (ack : In
       by rw [ackWindow_localMss]; exact i.carried.2.2.1,
       ackWindow_segments t p ack u i.segments,
       (ackWindow_stable (IssStable.refl u) t p ack).below i.iss,
-      ackWindow_sackSafe t p ack u i.sack, ackWindow_deferredMore t p ack u i.deferredMore⟩
+      ackWindow_sackSafe t p ack u i.sack, ackWindow_deferredMore t p ack u i.deferredMore,
+      ackWindow_scaleWord t p ack u i.scaleWord,
+      ackWindow_synText t p ack u i.synText,
+      ackWindow_pendingSyn t p ack u i.pendingSyn,
+      CarriedFold.ackWindow_pathMtu t p ack u i.more,
+      CarriedFold.ackWindow_probeMtu t p ack u i.more⟩
 
 /-- `state` is the matching state premise of `ackFin_opened` and `ackFin_stable`. -/
 theorem ackFin_inner {c : Choice} {n : Nat} (t : Tcb) (ack : Int) {u : Tcb}
@@ -316,7 +388,12 @@ theorem ackFin_inner {c : Choice} {n : Nat} (t : Tcb) (ack : Int) {u : Tcb}
       by rw [ackFin_localMss]; exact i.carried.2.2.1,
       ackFin_segments t ack u i.segments,
       (ackFin_stable (IssStable.refl u) t ack state).below i.iss, ackFin_sackSafe t ack u i.sack,
-      ackFin_deferredMore t ack u i.deferredMore⟩
+      ackFin_deferredMore t ack u i.deferredMore,
+      ackFin_scaleWord t ack u i.scaleWord,
+      ackFin_synText t ack u i.synText,
+      ackFin_pendingSyn t ack u i.pendingSyn,
+      CarriedFold.ackFin_pathMtu t ack u i.more,
+      CarriedFold.ackFin_probeMtu t ack u i.more⟩
 
 theorem reactEcn_inner {c : Choice} {n : Nat} (before : Tcb) {after : Tcb} (p : Segment)
     (i : Inner c n after) : Inner c n (reactEcn before after p) := by
@@ -326,7 +403,12 @@ theorem reactEcn_inner {c : Choice} {n : Nat} (before : Tcb) {after : Tcb} (p : 
       by rw [reactEcn_localMss]; exact i.carried.2.2.1,
       reactEcn_segments before after p i.segments,
       (reactEcn_stable (IssStable.refl after) before p).below i.iss,
-      reactEcn_sackSafe before after p i.sack, reactEcn_deferredMore before after p i.deferredMore⟩
+      reactEcn_sackSafe before after p i.sack, reactEcn_deferredMore before after p i.deferredMore,
+      reactEcn_scaleWord before after p i.scaleWord,
+      reactEcn_synText before after p i.synText,
+      reactEcn_pendingSyn before after p i.pendingSyn,
+      CarriedFold.reactEcn_pathMtu before after p i.more,
+      CarriedFold.reactEcn_probeMtu before after p i.more⟩
 
 theorem sendFin_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
     (room : n < innerSlack) : Inner c (n + 1) (sendFin t).1 := by
@@ -335,7 +417,12 @@ theorem sendFin_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
     ⟨sendFin_opened t i.carried.1, sendFin_unacked t i.carried.2.1,
       by rw [sendFin_localMss]; exact i.carried.2.2.1,
       sendFin_segments t i.segments, (sendFin_stable (IssStable.refl t)).below i.iss,
-      sendFin_sackSafe t i.sack, sendFin_deferredMore t i.deferredMore⟩
+      sendFin_sackSafe t i.sack, sendFin_deferredMore t i.deferredMore,
+      sendFin_scaleWord t i.scaleWord,
+      sendFin_synText t i.synText,
+      sendFin_pendingSyn t i.pendingSyn,
+      CarriedFold.sendFin_pathMtu t i.more,
+      CarriedFold.sendFin_probeMtu t i.more⟩
 
 theorem dispatch_inner {c : Choice} {n : Nat} {t : Tcb} (count : Nat) (i : Inner c n t)
     (room : n < innerSlack) : Inner c (n + 1) (dispatch t c count).1 := by
@@ -345,7 +432,12 @@ theorem dispatch_inner {c : Choice} {n : Nat} {t : Tcb} (count : Nat) (i : Inner
       by rw [dispatch_localMss]; exact i.carried.2.2.1,
       dispatch_segments t c count i.segments,
       (dispatch_stable (IssStable.refl t) c count).below i.iss, dispatch_sackSafe t c count i.sack,
-      dispatch_deferredMore t c count i.deferredMore⟩
+      dispatch_deferredMore t c count i.deferredMore,
+      dispatch_scaleWord t c count i.scaleWord,
+      dispatch_synText t c count i.synText,
+      dispatch_pendingSyn t c count i.pendingSyn,
+      CarriedFold.dispatch_pathMtu t c count i.more,
+      CarriedFold.dispatch_probeMtu t c count i.more⟩
 
 theorem receiveAck_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : Int)
     (i : Inner c n t) (room : n < innerSlack) : Inner c (n + 1) (receiveAck t c p ack).1 := by
@@ -355,7 +447,12 @@ theorem receiveAck_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : I
       by rw [receiveAck_localMss]; exact i.carried.2.2.1,
       receiveAck_segments t c p ack i.segments,
       (receiveAck_stable (IssStable.refl t) c p ack).below i.iss,
-      receiveAck_sackSafe t c p ack i.sack, receiveAck_deferredMore t c p ack i.deferredMore⟩
+      receiveAck_sackSafe t c p ack i.sack, receiveAck_deferredMore t c p ack i.deferredMore,
+      receiveAck_scaleWord t c p ack i.scaleWord,
+      receiveAck_synText t c p ack i.synText,
+      receiveAck_pendingSyn t c p ack i.pendingSyn,
+      CarriedFold.receiveAck_pathMtu t c p ack i.more,
+      CarriedFold.receiveAck_probeMtu t c p ack i.more⟩
 
 theorem finishHandshake_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (finishHandshake t c) := by
@@ -367,7 +464,12 @@ theorem finishHandshake_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
       by rw [finishHandshake_localMss]; exact i.carried.2.2.1,
       finishHandshake_segments t c i.segments,
       (finishHandshake_stable (IssStable.refl t) c).below i.iss,
-      finishHandshake_sackSafe t c i.sack, finishHandshake_deferredMore t c i.deferredMore⟩
+      finishHandshake_sackSafe t c i.sack, finishHandshake_deferredMore t c i.deferredMore,
+      finishHandshake_scaleWord t c i.scaleWord,
+      finishHandshake_synText t c i.synText,
+      finishHandshake_pendingSyn t c i.pendingSyn,
+      CarriedFold.finishHandshake_pathMtu t c i.more,
+      CarriedFold.finishHandshake_probeMtu t c i.more⟩
 
 theorem receiveReset_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (receiveReset t).1 := by
@@ -375,7 +477,12 @@ theorem receiveReset_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     ⟨receiveReset_opened t i.carried.1, receiveReset_unacked t i.carried.2.1,
       by rw [receiveReset_localMss]; exact i.carried.2.2.1,
       receiveReset_segments t, (receiveReset_stable t).below i.iss,
-      receiveReset_sackSafe t, receiveReset_deferredMore t⟩
+      receiveReset_sackSafe t, receiveReset_deferredMore t,
+      receiveReset_scaleWord t,
+      receiveReset_synText t,
+      receiveReset_pendingSyn t,
+      CarriedFold.receiveReset_pathMtu t i.more.2.1,
+      CarriedFold.receiveReset_probeMtu t i.more.2.1⟩
 
 theorem ackStart_inner {c : Choice} {n : Nat} {t : Tcb} (ack : Int) (i : Inner c n t) :
     Inner c n (ackStart t c ack) := by
@@ -384,7 +491,12 @@ theorem ackStart_inner {c : Choice} {n : Nat} {t : Tcb} (ack : Int) (i : Inner c
     ⟨ackStart_opened t c ack i.carried.1, ackStart_unacked t c ack i.carried.2.1,
       by rw [ackStart_localMss]; exact i.carried.2.2.1,
       ackStart_segments t c ack i.segments, (ackStart_stable t c ack).below i.iss,
-      ackStart_sackSafe t c ack i.sack, ackStart_deferredMore t c ack i.deferredMore⟩
+      ackStart_sackSafe t c ack i.sack, ackStart_deferredMore t c ack i.deferredMore,
+      ackStart_scaleWord t c ack i.scaleWord,
+      ackStart_synText t c ack i.synText,
+      ackStart_pendingSyn t c ack i.pendingSyn,
+      CarriedFold.ackStart_pathMtu t c ack i.more,
+      CarriedFold.ackStart_probeMtu t c ack i.more⟩
 
 theorem retainedData_inner {c : Choice} {n : Nat} (t : Tcb) (ack : Int) {u : Tcb}
     (i : Inner c n u) (room : n < innerSlack) : Inner c (n + 1) (retainedData t ack u).1 := by
@@ -394,7 +506,12 @@ theorem retainedData_inner {c : Choice} {n : Nat} (t : Tcb) (ack : Int) {u : Tcb
       by rw [retainedData_localMss]; exact i.carried.2.2.1,
       retainedData_segments t ack u i.segments,
       (retainedData_stable (IssStable.refl u) t ack).below i.iss,
-      retainedData_sackSafe t ack u i.sack, retainedData_deferredMore t ack u i.deferredMore⟩
+      retainedData_sackSafe t ack u i.sack, retainedData_deferredMore t ack u i.deferredMore,
+      retainedData_scaleWord t ack u i.scaleWord,
+      retainedData_synText t ack u i.synText,
+      retainedData_pendingSyn t ack u i.pendingSyn,
+      CarriedFold.retainedData_pathMtu t ack u i.more,
+      CarriedFold.retainedData_probeMtu t ack u i.more⟩
 
 theorem completeAck_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : Int)
     (i : Inner c n t) (room : n < innerSlack) : Inner c (n + 1) (completeAck t c p ack).1 := by
@@ -403,7 +520,12 @@ theorem completeAck_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ack : 
     ⟨completeAck_opened t c p ack i.carried.1, completeAck_unacked t c p ack i.carried.2.1,
       by rw [completeAck_localMss]; exact i.carried.2.2.1,
       completeAck_segments t c p ack i.segments, (completeAck_stable t c p ack).below i.iss,
-      completeAck_sackSafe t c p ack i.sack, completeAck_deferredMore t c p ack i.deferredMore⟩
+      completeAck_sackSafe t c p ack i.sack, completeAck_deferredMore t c p ack i.deferredMore,
+      completeAck_scaleWord t c p ack i.scaleWord,
+      completeAck_synText t c p ack i.synText,
+      completeAck_pendingSyn t c p ack i.pendingSyn,
+      CarriedFold.completeAck_pathMtu t c p ack i.more,
+      CarriedFold.completeAck_probeMtu t c p ack i.more⟩
 
 theorem receiveAccepted_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
     (i : Inner c n t) (room : n < innerSlack) : Inner c (n + 1) (receiveAccepted t c p).1 := by
@@ -413,7 +535,12 @@ theorem receiveAccepted_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
       by rw [receiveAccepted_localMss]; exact i.carried.2.2.1,
       receiveAccepted_segments t c p i.segments,
       (receiveAccepted_stable (IssStable.refl t) c p).below i.iss,
-      receiveAccepted_sackSafe t c p i.sack, receiveAccepted_deferredMore t c p i.deferredMore⟩
+      receiveAccepted_sackSafe t c p i.sack, receiveAccepted_deferredMore t c p i.deferredMore,
+      receiveAccepted_scaleWord t c p i.scaleWord,
+      receiveAccepted_synText t c p i.synText,
+      receiveAccepted_pendingSyn t c p i.pendingSyn,
+      CarriedFold.receiveAccepted_pathMtu t c p i.more,
+      CarriedFold.receiveAccepted_probeMtu t c p i.more⟩
 
 /-- `holds` is the sequence space premise of `receiveSynchronized_stable`. -/
 theorem receiveSynchronized_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (ce : Bool)
@@ -427,7 +554,12 @@ theorem receiveSynchronized_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment)
       receiveSynchronized_segments t c p ce i.segments,
       (receiveSynchronized_stable t c p ce holds).below i.iss,
       receiveSynchronized_sackSafe t c p ce i.sack,
-      receiveSynchronized_deferredMore t c p ce i.deferredMore⟩
+      receiveSynchronized_deferredMore t c p ce i.deferredMore,
+      receiveSynchronized_scaleWord t c p ce i.scaleWord,
+      receiveSynchronized_synText t c p ce i.synText,
+      receiveSynchronized_pendingSyn t c p ce i.pendingSyn,
+      CarriedFold.receiveSynchronized_pathMtu t c p ce i.more,
+      CarriedFold.receiveSynchronized_probeMtu t c p ce i.more⟩
 
 theorem reject_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (reject t).1 := by
@@ -435,7 +567,12 @@ theorem reject_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     ⟨reject_opened t, reject_unacked t i.carried.2.1,
       by rw [reject_localMss]; exact i.carried.2.2.1,
       reject_segments t, (reject_stable t).below i.iss,
-      reject_sackSafe t, reject_deferredMore t⟩
+      reject_sackSafe t, reject_deferredMore t,
+      reject_scaleWord t,
+      reject_synText t,
+      reject_pendingSyn t,
+      CarriedFold.reject_pathMtu t i.more.2.1,
+      CarriedFold.reject_probeMtu t i.more.2.1⟩
 
 theorem abort_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (abort t).1 := by
@@ -443,7 +580,12 @@ theorem abort_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     ⟨abort_opened t i.carried.1, abort_unacked t i.carried.2.1,
       by rw [abort_localMss]; exact i.carried.2.2.1,
       abort_segments t i.segments, (abort_stable t).below i.iss,
-      abort_sackSafe t i.sack, abort_deferredMore t i.deferredMore⟩
+      abort_sackSafe t i.sack, abort_deferredMore t i.deferredMore,
+      abort_scaleWord t i.scaleWord,
+      abort_synText t i.synText,
+      abort_pendingSyn t i.pendingSyn,
+      CarriedFold.abort_pathMtu t i.more,
+      CarriedFold.abort_probeMtu t i.more⟩
 
 /-- `cycle` is required by `receiveSegment_moves`; its lower bound is
 also required by `receiveSegment_issBelow`. -/
@@ -458,7 +600,12 @@ theorem receiveSegment_inner {c : Choice} {n : Nat} {t : Tcb} (p : Segment) (iss
       receiveSegment_segments t c p iss ce i.segments,
       receiveSegment_issBelow t c p iss ce i.iss cycle.1,
       receiveSegment_sackSafe t c p iss ce i.sack,
-      receiveSegment_deferredMore t c p iss ce i.deferredMore⟩
+      receiveSegment_deferredMore t c p iss ce i.deferredMore,
+      receiveSegment_scaleWord t c p iss ce i.scaleWord,
+      receiveSegment_synText t c p iss ce i.synText,
+      receiveSegment_pendingSyn t c p iss ce i.pendingSyn,
+      CarriedFold.receiveSegment_pathMtu t c p iss ce i.more,
+      CarriedFold.receiveSegment_probeMtu t c p iss ce i.more⟩
 
 theorem deliver_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (deliver t).1 := by
@@ -466,18 +613,30 @@ theorem deliver_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     ⟨deliver_opened t i.carried.1, deliver_unacked t i.carried.2.1,
       by rw [deliver_localMss]; exact i.carried.2.2.1,
       deliver_segments t i.segments, (deliver_stable t).below i.iss,
-      deliver_sackSafe t i.sack, deliver_deferredMore t i.deferredMore⟩
+      deliver_sackSafe t i.sack, deliver_deferredMore t i.deferredMore,
+      deliver_scaleWord t i.scaleWord,
+      deliver_synText t i.synText,
+      deliver_pendingSyn t i.pendingSyn,
+      CarriedFold.deliver_pathMtu t i.more,
+      CarriedFold.deliver_probeMtu t i.more⟩
 
-/-- `empty` is the empty retransmission queue premise of `zeroWindowProbe_wf`. -/
+/-- `empty` is the empty retransmission queue premise of `zeroWindowProbe_wf`.
+`active` prevents the standalone probe from queuing text during a handshake;
+CarriedFold checks the SYN-SENT counterexample. -/
 theorem zeroWindowProbe_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
-    (room : n < innerSlack) (empty : t.outstanding = []) :
+    (room : n < innerSlack) (empty : t.outstanding = []) (active : sending t = true) :
     Inner c (n + 1) (zeroWindowProbe t).1 := by
   exact i.move room (zeroWindowProbe_wf t i.wf empty)
     ((zeroWindowProbe_adv t).moves i.wf i.positions) (zeroWindowProbe_frame t)
     ⟨zeroWindowProbe_opened t i.carried.1, zeroWindowProbe_unacked t i.carried.2.1,
       by rw [zeroWindowProbe_localMss]; exact i.carried.2.2.1,
       zeroWindowProbe_segments t i.segments, (zeroWindowProbe_stable t).below i.iss,
-      zeroWindowProbe_sackSafe t i.sack, zeroWindowProbe_deferredMore t i.deferredMore⟩
+      zeroWindowProbe_sackSafe t i.sack, zeroWindowProbe_deferredMore t i.deferredMore,
+      zeroWindowProbe_scaleWord t i.scaleWord,
+      zeroWindowProbe_synText t i.synText active,
+      zeroWindowProbe_pendingSyn t i.pendingSyn,
+      CarriedFold.zeroWindowProbe_pathMtu t i.more,
+      CarriedFold.zeroWindowProbe_probeMtu t i.more⟩
 
 theorem sendKeepAlive_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     Inner c n (sendKeepAlive t c).1 := by
@@ -485,7 +644,12 @@ theorem sendKeepAlive_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     ⟨sendKeepAlive_opened t c i.carried.1, sendKeepAlive_unacked t c i.carried.2.1,
       by rw [sendKeepAlive_localMss]; exact i.carried.2.2.1,
       sendKeepAlive_segments t c i.segments, (sendKeepAlive_stable t c).below i.iss,
-      sendKeepAlive_sackSafe t c i.sack, sendKeepAlive_deferredMore t c i.deferredMore⟩
+      sendKeepAlive_sackSafe t c i.sack, sendKeepAlive_deferredMore t c i.deferredMore,
+      sendKeepAlive_scaleWord t c i.scaleWord,
+      sendKeepAlive_synText t c i.synText,
+      sendKeepAlive_pendingSyn t c i.pendingSyn,
+      CarriedFold.sendKeepAlive_pathMtu t c i.more,
+      CarriedFold.sendKeepAlive_probeMtu t c i.more⟩
 
 theorem poll_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
     (room : n < innerSlack) : Inner c (n + 1) (poll t c).1 := by
@@ -493,7 +657,12 @@ theorem poll_inner {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
     ⟨poll_opened t c i.carried.1, poll_unacked t c i.carried.2.1,
       by rw [poll_localMss]; exact i.carried.2.2.1,
       poll_segments t c i.segments, (poll_stable t c).below i.iss,
-      poll_sackSafe t c i.sack, poll_deferredMore t c i.deferredMore⟩
+      poll_sackSafe t c i.sack, poll_deferredMore t c i.deferredMore,
+      poll_scaleWord t c i.scaleWord,
+      poll_synText t c i.synText,
+      poll_pendingSyn t c i.pendingSyn,
+      CarriedFold.poll_pathMtu t c i.more,
+      CarriedFold.poll_probeMtu t c i.more⟩
 
 theorem receiveIcmp_inner {c : Choice} {n : Nat} {t : Tcb} (e : IcmpError)
     (i : Inner c n t) : Inner c n (receiveIcmp t e).1 := by
@@ -501,16 +670,28 @@ theorem receiveIcmp_inner {c : Choice} {n : Nat} {t : Tcb} (e : IcmpError)
     ⟨receiveIcmp_opened t e i.carried.1, receiveIcmp_unacked t e i.carried.2.1,
       by rw [receiveIcmp_localMss]; exact i.carried.2.2.1,
       receiveIcmp_segments t e i.segments, (receiveIcmp_stable t e).below i.iss,
-      receiveIcmp_sackSafe t e i.sack, receiveIcmp_deferredMore t e i.deferredMore⟩
+      receiveIcmp_sackSafe t e i.sack, receiveIcmp_deferredMore t e i.deferredMore,
+      receiveIcmp_scaleWord t e i.scaleWord,
+      receiveIcmp_synText t e i.synText,
+      receiveIcmp_pendingSyn t e i.pendingSyn,
+      CarriedFold.receiveIcmp_pathMtu t e i.more,
+      CarriedFold.receiveIcmp_probeMtu t e i.more⟩
 
-theorem updatePath_inner {c : Choice} {n : Nat} {t : Tcb} (mtu : Nat) (i : Inner c n t) :
+/-- `bound` keeps the arbitrary path MTU within its word; CarriedFold checks
+the counterexample at one sequence cycle. -/
+theorem updatePath_inner {c : Choice} {n : Nat} {t : Tcb} (mtu : Nat) (i : Inner c n t) (bound : mtu < 2 ^ 32) :
     Inner c n (updatePath t mtu) := by
   exact i.keep (updatePath_wf t mtu i.wf) (updatePath_kept t mtu) (updatePath_frame t mtu)
     ⟨updatePath_opened t mtu i.carried.1, updatePath_unacked t mtu i.carried.2.1,
       by rw [updatePath_localMss]; exact i.carried.2.2.1,
       updatePath_segments t mtu i.segments,
       by exact i.iss,
-      updatePath_sackSafe t mtu i.sack, updatePath_deferredMore t mtu i.deferredMore⟩
+      updatePath_sackSafe t mtu i.sack, updatePath_deferredMore t mtu i.deferredMore,
+      updatePath_scaleWord t mtu i.scaleWord,
+      updatePath_synText t mtu i.synText,
+      updatePath_pendingSyn t mtu i.pendingSyn,
+      CarriedFold.updatePath_pathMtu t mtu i.more bound,
+      CarriedFold.updatePath_probeMtu t mtu i.more bound⟩
 
 /-- `plain` excludes incoming SACK options, as required by `holdAcks_sack`. -/
 theorem holdAcks_inner {c : Choice} {n : Nat} (more : Bool) (r : Tcb × List Effect × Bool)
@@ -520,7 +701,12 @@ theorem holdAcks_inner {c : Choice} {n : Nat} (more : Bool) (r : Tcb × List Eff
     ⟨holdAcks_opened more r i.carried.1, holdAcks_unacked more r i.carried.2.1,
       by rw [holdAcks_localMss]; exact i.carried.2.2.1,
       holdAcks_segments more r i.segments, (holdAcks_stable more r).below i.iss,
-      (holdAcks_sack more r i.sack plain).1, holdAcks_deferredMore more r i.deferredMore⟩
+      (holdAcks_sack more r i.sack plain).1, holdAcks_deferredMore more r i.deferredMore,
+      holdAcks_scaleWord more r i.scaleWord,
+      holdAcks_synText more r i.synText,
+      holdAcks_pendingSyn more r i.pendingSyn,
+      CarriedFold.holdAcks_pathMtu more r i.more,
+      CarriedFold.holdAcks_probeMtu more r i.more⟩
 
 /-- `plain` excludes incoming SACK options, as required by `finishEffects_hist`. -/
 theorem finishEffects_inner {c : Choice} {n : Nat} (before : Tcb) {t : Tcb}
@@ -537,7 +723,12 @@ theorem finishEffects_inner {c : Choice} {n : Nat} (before : Tcb) {t : Tcb}
       ⟨finishEffects_hist before t effects plain i.wf.2.2.1.heldNear i.hist,
         by unfold Tcb.DeferredNoSack; rw [(finishEffects_deferred before t effects).1];
            exact i.sack.2⟩,
-      finishEffects_deferredMore before t effects i.deferredMore⟩
+      finishEffects_deferredMore before t effects i.deferredMore,
+      finishEffects_scaleWord before t effects i.scaleWord,
+      finishEffects_synText before t effects i.synText,
+      finishEffects_pendingSyn before t effects i.pendingSyn,
+      CarriedFold.finishEffects_pathMtu before t effects i.more,
+      CarriedFold.finishEffects_probeMtu before t effects i.more⟩
 
 /-- `plain` excludes incoming SACK options, as required by `finalize_hist`. -/
 theorem finalize_inner {c : Choice} {n : Nat} (before : Tcb) (refresh : Bool) {after : Tcb}
@@ -553,7 +744,12 @@ theorem finalize_inner {c : Choice} {n : Nat} (before : Tcb) (refresh : Bool) {a
       finalize_segments before c refresh after effects i.segments,
       (finalize_stable before c refresh after effects).below i.iss,
       ⟨sack.1, by unfold Tcb.DeferredNoSack; rw [sack.2]; exact i.sack.2⟩,
-      finalize_deferredMore before c refresh after effects i.deferredMore⟩
+      finalize_deferredMore before c refresh after effects i.deferredMore,
+      finalize_scaleWord before c refresh after effects i.scaleWord,
+      finalize_synText before c refresh after effects i.synText,
+      finalize_pendingSyn before c refresh after effects i.pendingSyn,
+      CarriedFold.finalize_pathMtu before c refresh after effects i.more,
+      CarriedFold.finalize_probeMtu before c refresh after effects i.more⟩
 
 /-- Every core event uses at most one additional sequence cycle. -/
 theorem stepCore_inner {c : Choice} {n : Nat} {t : Tcb} (ev : Event)
@@ -565,7 +761,12 @@ theorem stepCore_inner {c : Choice} {n : Nat} {t : Tcb} (ev : Event)
     ⟨stepCore_opened t c ev i.carried.1, stepCore_unacked t c ev i.wf i.carried.2.1,
       by rw [stepCore_localMss]; exact i.carried.2.2.1,
       stepCore_segments t c ev i.segments, stepCore_issBelow t c ev i.iss cycle,
-      stepCore_sackSafe t c ev i.sack, stepCore_deferredMore t c ev i.deferredMore⟩
+      stepCore_sackSafe t c ev i.sack, stepCore_deferredMore t c ev i.deferredMore,
+      stepCore_scaleWord t c ev i.scaleWord,
+      stepCore_synText t c ev i.synText,
+      stepCore_pendingSyn t c ev i.pendingSyn,
+      CarriedFold.stepCore_pathMtu t c ev i.more,
+      CarriedFold.stepCore_probeMtu t c ev i.more⟩
 
 #print axioms Receives.moves
 #print axioms receiveText_moves

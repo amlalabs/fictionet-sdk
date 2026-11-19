@@ -44,8 +44,9 @@ theorem Clock.stamp {c : Choice} {n : Nat} {e e' : Engine} {target : Tick} {did 
 
 theorem TakeBelow.stamp {src : IssSource} {c : Choice} {a a' : Engine} {x : Below}
     (take : TakeBelow src c a x a') (off : c.reopenTimeWait = false) (h : Mid P L c a)
-    (room : a.Free engineReserve.ip engineReserve.user) (st : EStamp a) : EStamp a' := by
-  have m' := take.mid off h room
+    (near : a.tcb.Within 2) (room : a.Free engineReserve.ip engineReserve.user)
+    (st : EStamp a) : EStamp a' := by
+  have m' := take.mid off h near room
   obtain ⟨iss, -, -, rfl⟩ := take
   split
   · rename_i first
@@ -57,9 +58,10 @@ theorem TakeBelow.stamp {src : IssSource} {c : Choice} {a a' : Engine} {x : Belo
 
 theorem TakeAbove.stamp {src : IssSource} {c : Choice} {a a' : Engine} {x : Command}
     (take : TakeAbove src c a x a') (off : c.reopenTimeWait = false) (h : Mid P L c a)
-    (clear : a.tcb.Clear) (room : a.Free engineReserve.ip engineReserve.user) (st : EStamp a) :
+    (clear : a.tcb.Clear) (near : a.tcb.Within 2)
+    (room : a.Free engineReserve.ip engineReserve.user) (st : EStamp a) :
     EStamp a' := by
-  have m' := (take.mid off h clear room).1
+  have m' := (take.mid off h clear near room).1
   obtain ⟨iss, -, -, rfl⟩ := take
   exact st.queue m'.fits
 
@@ -68,7 +70,9 @@ theorem Takes.stampBelow {src : IssSource} {c : Choice} {a a' : Engine} {xs : Li
     (h : Mid P L c a) (st : EStamp a) : EStamp a' := by
   induction takes with
   | nil => exact st
-  | cons room take _ ih => exact ih (take.mid off h room.2.free) (take.stamp off h room.2.free st)
+  | cons room take _ ih =>
+    have near := (Engine.within_of_live room.1).mono (show 0 ≤ 2 by norm_num)
+    exact ih (take.mid off h near room.2.free) (take.stamp off h near room.2.free st)
 
 theorem Takes.stampAbove {src : IssSource} {c : Choice} {a a' : Engine} {ws : List Command}
     (takes : Takes engineReserve (TakeAbove src c) a ws a') (off : c.reopenTimeWait = false)
@@ -76,8 +80,9 @@ theorem Takes.stampAbove {src : IssSource} {c : Choice} {a a' : Engine} {ws : Li
   induction takes with
   | nil => exact st
   | cons room take _ ih =>
-    obtain ⟨m, c'⟩ := take.mid off h clear room.2.free
-    exact ih m c' (take.stamp off h clear room.2.free st)
+    have near := (Engine.within_of_live room.1).mono (show 0 ≤ 2 by norm_num)
+    obtain ⟨m, c'⟩ := take.mid off h clear near room.2.free
+    exact ih m c' (take.stamp off h clear near room.2.free st)
 
 theorem Sends.stamp {c : Choice} {e e' : Engine} (sends : Sends engineReserve c e e')
     (off : c.reopenTimeWait = false) (h : Mid P L c e) (clear : e.tcb.Clear) (st : EStamp e) :
@@ -132,12 +137,12 @@ theorem StepWith.stamp {X : Type} {room : Shell → Prop} {T : Engine → X → 
     {s s₁ : Shell} {now : U64} {xs : List X} {did : Bool}
     (h : StepWith engineReserve room T s now xs did s₁) (off : s.choice.reopenTimeWait = false)
     (mid : Mid P L s.choice s.engine) (clear : s.engine.tcb.Clear)
-    (roomOf : room s → s.engine.Room engineReserve)
+    (roomOf : room s → ¬ s.engine.Spent ∧ s.engine.Room engineReserve)
     (takesMid : ∀ {e₁ e₂ : Engine} {x : X} {rest : List X}, Mid P L s.choice e₁ → e₁.tcb.Clear →
-      e₁.Free engineReserve.ip engineReserve.user →
+      e₁.tcb.Within 2 → e₁.Free engineReserve.ip engineReserve.user →
       (∃ m, T e₁ x m ∧ Takes engineReserve T m rest e₂) → Mid P L s.choice e₂)
     (takes : ∀ {e₁ e₂ : Engine} {x : X} {rest : List X}, Mid P L s.choice e₁ → e₁.tcb.Clear →
-      e₁.Free engineReserve.ip engineReserve.user → EStamp e₁ →
+      e₁.tcb.Within 2 → e₁.Free engineReserve.ip engineReserve.user → EStamp e₁ →
       (∃ m, T e₁ x m ∧ Takes engineReserve T m rest e₂) → EStamp e₂)
     (st : EStamp s.engine) : EStamp s₁.engine := by
   obtain ⟨ticked, e₁, e₂, clock, taken, yes, no⟩ := h
@@ -151,8 +156,11 @@ theorem StepWith.stamp {X : Type} {room : Shell → Prop} {T : Engine → X → 
       exact ⟨⟨m₁, fun _ => c₁⟩, st₁⟩
     | cons x rest =>
       obtain ⟨r, more⟩ := taken
-      have free := clock_keeps_room mid.clear off (roomOf r) clock
-      exact ⟨⟨takesMid m₁ c₁ free more, fun e => by cases e⟩, takes m₁ c₁ free st₁ more⟩
+      have free := clock_keeps_room mid.clear off (roomOf r).2 clock
+      have near := (clock.within off mid clear
+        ((Engine.within_of_live (roomOf r).1).mono (by norm_num))).mono (show 1 ≤ 2 by norm_num)
+      exact ⟨⟨takesMid m₁ c₁ near free more, fun e => by cases e⟩,
+        takes m₁ c₁ near free st₁ more⟩
   by_cases ran : ticked = true ∨ xs ≠ [] ∨ (s.owed = true ∧ e₂.WorkRoom engineReserve)
   · exact ((yes ran).2).stamp off m₂.1.1 m₂.2
   · obtain ⟨-, rfl⟩ := no ran

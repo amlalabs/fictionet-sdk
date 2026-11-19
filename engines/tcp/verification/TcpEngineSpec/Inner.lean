@@ -26,6 +26,11 @@ moves inside one event; a composite sub-function with its own `Moves` lemma
 absent: the unrestricted sub-function contracts do not all preserve it.
 `InnerSide` gives a checked counterexample and the additional preservation
 lemmas for the functions that do.
+
+Delivery and congestion windows cannot share that bound under these contracts:
+delivery can release more than a sequence cycle, and recovery can copy an
+unbounded slow-start threshold into the congestion window.
+`InnerWordsCounterexample` checks both starting states and resulting violations.
 -/
 
 namespace TcpSpec
@@ -59,7 +64,19 @@ theorem Inner.sack {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
     t.SackSafe := i.carried.2.2.2.2.2.1
 
 theorem Inner.deferredMore {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
-    t.DeferredMore := i.carried.2.2.2.2.2.2
+    t.DeferredMore := i.carried.more.1
+
+theorem Inner.scaleWord {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
+    t.ScaleWord := i.carried.scaleWord
+
+theorem Inner.synText {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
+    t.SynText := i.carried.synText
+
+theorem Inner.pendingSyn {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
+    t.PendingSyn := i.carried.pendingSyn
+
+theorem Inner.more {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t) :
+    t.More := i.carried.more
 
 /-- The fields `Inner` reads that no sub-function of an event changes: the
 clock (only `advance` moves it) and the timer slack (`Allowed`). -/
@@ -116,8 +133,8 @@ theorem Inner.sndPositions {c : Choice} {n : Nat} {t : Tcb} (i : Inner c n t)
 
 /-- More slack, up to the limit. -/
 theorem Inner.mono {c : Choice} {n m : Nat} {t : Tcb} (i : Inner c n t) (le : n ≤ m)
-    (few : m ≤ innerSlack) : Inner c m t :=
-  { i with within := i.within.mono le, few }
+    (few : m ≤ innerSlack) : Inner c m t := by
+  exact { i with within := i.within.mono le, few := few }
 
 theorem Inner.up {c : Choice} {n m : Nat} {t : Tcb} (i : Inner c n t) (le : n ≤ m)
     (few : m ≤ innerSlack) : Inner c m t := i.mono le few
@@ -138,51 +155,28 @@ theorem Inner.of_ready {c : Choice} {t : Tcb} {n : Nat} (r : Ready c t) (near : 
   ⟨r.wf, r.allowed, r.positions.base, r.positions.sendCapacity, r.positions.peerWindow, near, few,
     r.clock, carried⟩
 
-/-- A sub-function that moves no position keeps `Inner` at the same slack. -/
+/-- A sub-function that keeps the positions keeps `Inner` at the same slack. -/
 theorem Inner.keep {c : Choice} {n : Nat} {t u : Tcb} (i : Inner c n t) (wf : u.Wf) (k : Kept t u)
     (frame : t.Frame u) (carried : u.Carried) : Inner c n u := by
   obtain ⟨rcv, snd, wnd, cap⟩ := k
   refine ⟨wf, ?_, by rw [rcv]; exact i.base, by rw [cap]; exact i.capacity,
     by rw [wnd]; exact i.peerWindow, i.within.congr rcv snd, i.few, by rw [frame.1]; exact i.clock,
     carried⟩
-  intro d hd
-  rw [frame.2]
-  exact i.allowed d hd
+  · intro d hd
+    rw [frame.2]
+    exact i.allowed d hd
 
 /-- A sub-function that moves the positions by at most one cycle keeps
 `Inner` with one more cycle of slack. -/
 theorem Inner.move {c : Choice} {n : Nat} {t u : Tcb} (i : Inner c n t) (room : n < innerSlack)
     (wf : u.Wf) (m : Moves t u) (frame : t.Frame u) (carried : u.Carried) :
     Inner c (n + 1) u := by
-  have w := i.within
-  unfold Tcb.Within at w
-  rw [horizon_margin] at w
-  have next : ((n + 1 : Nat) : Int) * 2 ^ 32 = (n : Int) * 2 ^ 32 + 2 ^ 32 := by
-    push_cast; ring
-  have spread : (0 : Int) ≤ (n : Int) * 2 ^ 32 := by positivity
-  have lw : (largestWindow : Int) = 65535 * 2 ^ 14 := by norm_num [largestWindow]
-  have rcv := m.rcv
-  have snd := m.snd
-  rw [lw] at rcv
-  have rcvB : u.rcvNext ≤ t.rcvNext + 2 ^ 32 ∨ u.rcvNext ≤ 2 ^ 32 + 65535 * 2 ^ 14 + 1 := by
-    rcases le_total (t.rcvNext + 2 ^ 32) (2 ^ 32 + 65535 * 2 ^ 14 + 1) with h | h
-    · rw [max_eq_right h] at rcv; exact Or.inr rcv
-    · rw [max_eq_left h] at rcv; exact Or.inl rcv
-  have sndB : u.sndNext ≤ t.sndNext + 2 ^ 32 ∨ u.sndNext ≤ 2 ^ 33 := by
-    rcases le_total (t.sndNext + 2 ^ 32) (2 ^ 33) with h | h
-    · rw [max_eq_right h] at snd; exact Or.inr snd
-    · rw [max_eq_left h] at snd; exact Or.inl snd
-  have within : u.Within (n + 1) := by
-    unfold Tcb.Within
-    rw [horizon_margin, next]
-    constructor
-    · rcases sndB with h | h <;> omega
-    · rcases rcvB with h | h <;> omega
+  have within := i.within.move m
   refine ⟨wf, ?_, m.base, by rw [m.sendCapacity]; exact i.capacity, m.sndWindow, within, room,
     by rw [frame.1]; exact i.clock, carried⟩
-  intro d hd
-  rw [frame.2]
-  exact i.allowed d hd
+  · intro d hd
+    rw [frame.2]
+    exact i.allowed d hd
 
 #print axioms Positions.of_within
 #print axioms Inner.positions
