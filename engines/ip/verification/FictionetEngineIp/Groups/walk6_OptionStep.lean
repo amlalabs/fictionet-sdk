@@ -8,7 +8,7 @@ public import FictionetEngineIp.Groups.wire_be16
 public import FictionetEngineIp.Groups.walk6_Order
 public import FictionetEngineIp.Groups.walk6_Walk
 public import FictionetEngineIp.Groups.walk6_OptionWalk
-public import FictionetEngineIp.Groups.walk6_jumbo_absent
+public import FictionetEngineIp.Groups.walk6_jumbo_unbounded
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
