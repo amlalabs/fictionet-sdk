@@ -845,6 +845,13 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             self.free_slot(release);
             return true;
         }
+        // RFC 792: the Gateway Internet Address is an IPv4 address; RFC 4861
+        // 4.5: the Target Address is an IPv6 address. A gateway of the other
+        // family names no next hop for the destination.
+        if gateway.is_v6() != destination.is_v6() {
+            self.free_slot(release);
+            return true;
+        }
         if let Address::V4(g) = gateway {
             if !self.config.on_local_net4(g) {
                 self.free_slot(release);

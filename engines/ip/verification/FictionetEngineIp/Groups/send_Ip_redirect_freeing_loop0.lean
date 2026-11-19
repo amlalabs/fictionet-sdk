@@ -20,6 +20,7 @@ public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Fifo
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_Config_same_net4
 public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.types_END
@@ -149,43 +150,99 @@ def send.Ip.redirect_freeing
     let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
     ok (true, self1)
   else
-    match gateway with
-    | types.Address.V4 g =>
-      let b ← engine.Config.on_local_net4 self.config g
-      if b
-      then
-        let i ← lift (UScalar.cast .Usize changes)
-        let i1 ← fictionet_core.queue.Queue.impl.len self.received
-        let i2 ← Q - i1
-        if i > i2
+    let b ← types.Address.is_v6 gateway
+    let b1 ← types.Address.is_v6 destination
+    if b != b1
+    then
+      let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
+      ok (true, self1)
+    else
+      match gateway with
+      | types.Address.V4 g =>
+        let b2 ← engine.Config.on_local_net4 self.config g
+        if b2
+        then
+          let i ← lift (UScalar.cast .Usize changes)
+          let i1 ← fictionet_core.queue.Queue.impl.len self.received
+          let i2 ← Q - i1
+          if i > i2
+          then ok (false, self)
+          else
+            let i3 ← engine.Ip.slot_charge bufferBufferInst self release
+            let b3 ← reassembly.Ip.fits_after bufferBufferInst self octets i3
+            if b3
+            then
+              let self1 ←
+                reassembly.Ip.free_slot bufferBufferInst self release
+              let (i4, i5, i6, i7, s, i8, i9, q, q1, f, l, c, a, i10, l1, c1,
+                l2, f1, f2, r, r1, r2, c2) ←
+                send.Ip.redirect_freeing_loop0 bufferBufferInst self1 sender
+                  destination tos g 0#usize
+              let self2 ←
+                engine.Ip.unfail bufferBufferInst
+                  {
+                    now := i4,
+                    storage := i5,
+                    ttl := i6,
+                    hop_limit := i7,
+                    ids := s,
+                    error_credit := i8,
+                    error_send_credit := i9,
+                    received := q,
+                    transmitted := q1,
+                    icmp := f,
+                    delivered := l,
+                    delivered_chain := c,
+                    serials := a,
+                    next_serial := i10,
+                    slots := l1,
+                    slot_chain := c1,
+                    fragments := l2,
+                    recent := f1,
+                    sent := f2,
+                    paths := r,
+                    routes := r1,
+                    failed := r2,
+                    config := c2
+                  } sender
+              ok (true, self2)
+            else ok (false, self)
+        else
+          let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
+          ok (true, self1)
+      | types.Address.V6 i =>
+        let i1 ← lift (UScalar.cast .Usize changes)
+        let i2 ← fictionet_core.queue.Queue.impl.len self.received
+        let i3 ← Q - i2
+        if i1 > i3
         then ok (false, self)
         else
-          let i3 ← engine.Ip.slot_charge bufferBufferInst self release
-          let b1 ← reassembly.Ip.fits_after bufferBufferInst self octets i3
-          if b1
+          let i4 ← engine.Ip.slot_charge bufferBufferInst self release
+          let b2 ← reassembly.Ip.fits_after bufferBufferInst self octets i4
+          if b2
           then
             let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
-            let (i4, i5, i6, i7, s, i8, i9, q, q1, f, l, c, a, i10, l1, c1, l2,
-              f1, f2, r, r1, r2, c2) ←
-              send.Ip.redirect_freeing_loop0 bufferBufferInst self1 sender
-                destination tos g 0#usize
+            let (i5, i6, i7, i8, s, i9, i10, q, q1, f, l, c, a, i11, l1, c1,
+              l2, f1, f2, r, r1, r2, c2) ←
+              send.Ip.redirect_freeing_loop1 bufferBufferInst self1 sender
+                destination tos i 0#usize
             let self2 ←
               engine.Ip.unfail bufferBufferInst
                 {
-                  now := i4,
-                  storage := i5,
-                  ttl := i6,
-                  hop_limit := i7,
+                  now := i5,
+                  storage := i6,
+                  ttl := i7,
+                  hop_limit := i8,
                   ids := s,
-                  error_credit := i8,
-                  error_send_credit := i9,
+                  error_credit := i9,
+                  error_send_credit := i10,
                   received := q,
                   transmitted := q1,
                   icmp := f,
                   delivered := l,
                   delivered_chain := c,
                   serials := a,
-                  next_serial := i10,
+                  next_serial := i11,
                   slots := l1,
                   slot_chain := c1,
                   fragments := l2,
@@ -198,54 +255,6 @@ def send.Ip.redirect_freeing
                 } sender
             ok (true, self2)
           else ok (false, self)
-      else
-        let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
-        ok (true, self1)
-    | types.Address.V6 i =>
-      let i1 ← lift (UScalar.cast .Usize changes)
-      let i2 ← fictionet_core.queue.Queue.impl.len self.received
-      let i3 ← Q - i2
-      if i1 > i3
-      then ok (false, self)
-      else
-        let i4 ← engine.Ip.slot_charge bufferBufferInst self release
-        let b ← reassembly.Ip.fits_after bufferBufferInst self octets i4
-        if b
-        then
-          let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
-          let (i5, i6, i7, i8, s, i9, i10, q, q1, f, l, c, a, i11, l1, c1, l2,
-            f1, f2, r, r1, r2, c2) ←
-            send.Ip.redirect_freeing_loop1 bufferBufferInst self1 sender
-              destination tos i 0#usize
-          let self2 ←
-            engine.Ip.unfail bufferBufferInst
-              {
-                now := i5,
-                storage := i6,
-                ttl := i7,
-                hop_limit := i8,
-                ids := s,
-                error_credit := i9,
-                error_send_credit := i10,
-                received := q,
-                transmitted := q1,
-                icmp := f,
-                delivered := l,
-                delivered_chain := c,
-                serials := a,
-                next_serial := i11,
-                slots := l1,
-                slot_chain := c1,
-                fragments := l2,
-                recent := f1,
-                sent := f2,
-                paths := r,
-                routes := r1,
-                failed := r2,
-                config := c2
-              } sender
-          ok (true, self2)
-        else ok (false, self)
 
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::redirect]:
     Source: 'engines/ip/src/send.rs' -/
