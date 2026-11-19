@@ -310,6 +310,7 @@ ambiguity or deviation required a change to either protocol grammar.
 | `JsonProtoSpec.StringSimd.special_mask_spec` | Bit `i` is set exactly when byte `i` is special. |
 | `JsonProtoSpec.StringSimd.first_special_spec` | Bytes up to the returned position form a plain prefix, and any advance stays inside the input. |
 | `JsonProtoSpec.StringSimd.first_special_exact` | The translated scan returns that plain prefix and stops at its first marked byte in a full block or at the boundary before a partial tail. |
+| `JsonProtoSpec.StringSimd.first_special_probe_bound` | The scan checks at most one full block per sixteen available bytes. A short tail needs one additional load attempt and no mask. |
 | `JsonProtoSpec.StringSimd.vector_plain_prefix_spec` | The prefix advances position and decoded count by the same number of plain bytes within the remaining budget. |
 | `JsonProtoSpec.reference_advance_plain` | The translated reference takes exactly the same continuation after a legal plain run, with its decoded count increased by the run length. |
 | `JsonProtoSpec.scan_plain_run_eq_loop`, `scan_string_loop_eq_reference` | The translated paths agree with their scalar references at every state, including errors and spelling. |
@@ -328,6 +329,9 @@ The exact stop proof carries the number of skipped full blocks through the
 translated loop. The existing step theorem is its plain-prefix corollary.
 The full JSON build passed all 4,096 jobs after the proof change. Both
 theorems use only `propext`, `Classical.choice` and `Quot.sound`.
+The full-block probe bound passed the combined 4,140-job JSON build and
+uses the same foundations. It derives its count from the exact stopping
+condition of each translated scan.
 
 Divan results on Ryzen at x86-64-v3, in ns. Each cell gives the fastest
 sample and median from the same run.
@@ -434,6 +438,10 @@ tests, strict SIMD and JSON Clippy, rustdoc and the Aeneas translation
 check passed. The gate's required theorems include the new JSON
 acceptance and round trip, exact SIMD scan stop, shared-layer checksum
 refinement and work partition, and bitwise OR refinement.
+The x86-64-v3 hardware and model release tests passed again. Strict
+codec Clippy with `--no-deps` reports 17 pre-existing diagnostics in
+the older codec modules. The log is
+`../simd-layer-scratch/complete-integration-codec-clippy.log`.
 
 ## Commits
 
@@ -458,6 +466,7 @@ refinement and work partition, and bitwise OR refinement.
 | `37647db2e1` | JSON container wire agreement and bounded acceptance |
 | `9f5f883039` | Exact stop condition for the translated SIMD scan |
 | `af8607628a` | Bitwise OR for x86 base64url decoder packing |
+| `b61e4d562f` | JSON grammar equivalence, recursive round trip and scanner accounting on the optimized parser |
 
 ## Plain checksum measurements
 
@@ -623,10 +632,12 @@ also passed.
 
 ## Open, in order
 
-1. The Mac gate for `af8607628a` is waiting for its slot in user service
-   `fictionet-simd-gate-af8607628a`. It covers `codec`,
+1. The Mac gate for `b61e4d562f` is queued on slot 2 in user service
+   `fictionet-simd-gate-b61e4d562f`. It covers `codec`,
    `codec/verification/meaning`, `simd`, `simd/verification/spec`,
    `proto-json` and `protocols/json/verification/spec`. Its log is
+   `../force-all/mac-gate-logs/b61e4d562f7d1e5f278e7b09f715eda3a4a55861.log`.
+   The prior gate for `af8607628a` is still waiting for slot 1. Its log is
    `../force-all/mac-gate-logs/af8607628a2e4c880d71e9b6751d116874aa64b4.log`.
    The earlier gate for `9f5f883039` verified the SIMD and JSON packages
    and the codec translation check. The full gate exited 1. Lake tried
@@ -638,9 +649,8 @@ also passed.
 2. The Rust 1.95.0 bundle for base64url and JSON is ready for the
    coordinator. The Arm checksum and instruction runs above used Rust
    1.99.0. The new Apple measurements are pending.
-3. A dry merge with checksum lane tip `3edec2e290` merges the Rust
-   codec source cleanly. The conflicts are in the two lane handoffs
-   at the root, `xtask/src/main.rs` and generated codec groups.
+3. A dry merge with the checksum lane's kernel commit `e7a19779b8`
+   merges the Rust codec source cleanly. `Cargo.lock`, `xtask/src/main.rs`
+   and generated codec groups need coordination and regeneration.
    A dry merge with `main` at `64c137f81d` reports conflicts in `Cargo.lock`
-   and the obsolete per-crate `protocols/json/HANDOFF.md`. Both findings
-   refer to the branch before the complete JSON proof integration.
+   and the obsolete per-crate `protocols/json/HANDOFF.md`.
