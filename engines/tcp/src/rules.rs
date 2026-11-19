@@ -12,8 +12,8 @@ use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PENDING, PROBE,
     RECEIVE_BASE, RETRANSMIT, TIME_WAIT, Tcb, at_or_after, chosen_threshold, congestion_timeout,
     duplicate_ack, effective_mss, holds_sequence, idle_restart, in_window, initial_window, later,
-    lift_seq, max64, min64, new_ack, older_timestamp, pick, readable, retry_below, sub0,
-    synchronized, wire, writable,
+    lift_seq, lift_signed, max64, min64, new_ack, older_timestamp, pick, readable, retry_below,
+    sub0, synchronized, wire, writable,
 };
 use crate::send::Sent;
 use crate::types::{
@@ -1604,7 +1604,7 @@ impl<
         }
         if t.timestamps_active & (t.timestamp() == t.ts_last_sent) {
             let cap = max64(1, t.window_cap());
-            if t.snd_next + count > t.ts_clock_start + cap {
+            if (t.snd_next + count) as i128 - t.ts_clock_start > cap as i128 {
                 return false;
             }
         }
@@ -2797,7 +2797,7 @@ impl<
         }
         if p.options.timestamps.is_some() {
             if stamp != t.ts_last_sent {
-                t.ts_clock_start = lift_seq(t.snd_next, p.seq);
+                t.ts_clock_start = lift_signed(t.snd_next, p.seq);
             }
             t.ts_last_sent = stamp;
         }
