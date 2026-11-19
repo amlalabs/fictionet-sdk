@@ -13,7 +13,7 @@ public import FictionetEngineTls.Groups.record_zero_loop
 public import FictionetEngineTls.Groups.record_nonce
 public import FictionetEngineTls.Groups.record_content_ok
 public import FictionetEngineTls.Groups.record_write_header
-public import FictionetEngineTls.Groups.record_Traffic_write_available
+public import FictionetEngineTls.Groups.record_write_reserve
 public import FictionetEngineTls.Groups.record_ProtectError
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

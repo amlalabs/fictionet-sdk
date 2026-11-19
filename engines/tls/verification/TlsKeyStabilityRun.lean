@@ -181,6 +181,10 @@ theorem StepL.readOut {c d : State} {input : Input} {effects : List Effect} {obs
     refine Or.inr (ReadLike.move (ReadLike.trans
       (ReadLike.ofSame (SendRecord.same ‹SendRecord _ _ _ _ _ _ _ _›)) ?_) _)
     exact rl
+  case cancelClose =>
+    refine Or.inr (ReadLike.move (ReadLike.trans
+      (ReadLike.ofSame (SendRecord.same ‹SendRecord _ _ _ _ _ _ _ _›)) ?_) _)
+    exact rl
   case cancel =>
     refine Or.inr (ReadLike.move (ReadLike.trans
       (ReadLike.ofSame (SendRecord.same ‹SendRecord _ _ _ _ _ _ _ _›)) ?_) _)

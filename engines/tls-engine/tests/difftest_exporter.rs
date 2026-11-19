@@ -1,3 +1,5 @@
+//! Differential checks of the TLS exporter against RFC 8446 section 7.5.
+
 use fictionet_core::Source;
 use fictionet_engine_tls::control::{Connection, Output, Progress, Side};
 use fictionet_engine_tls::exporter::Exporters;

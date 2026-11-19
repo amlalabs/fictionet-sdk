@@ -14,6 +14,26 @@ theorem messageBelow_optCount {m : Dns.Message} {size : Nat} (h : MessageBelow m
   obtain ⟨_, _, _, hd⟩ := h
   exact decodeWith_optCount hd
 
+/-- RFC 1035 4.1.1, RFC 2535 6.1: the engine's responses carry the Z field
+zero, so Z, AD and CD are all clear. This endpoint validates nothing (RFC
+4035 3.1.6, 3.2.3), so it never sets AD. -/
+theorem responseMessage_z (cfg : Config) (q : Dns.Message) (p : AnswerPlan) :
+    (responseMessage cfg q p).header.z = 0 := rfl
+
+/-- RFC 1035 4.1.1: the engine's queries carry the Z field zero, so AD and
+CD are clear too (RFC 6840 5.7 and RFC 4035 4.6 allow either in a query). -/
+theorem queryMessage_z (a : Attempt) : (queryMessage a).header.z = 0 := rfl
+
+/-- A header whose Z field is zero has AD and CD clear. -/
+theorem ad_cd_of_z {h : Dns.Header} (hz : h.z = 0) : h.ad = false ∧ h.cd = false := by
+  simp [Dns.Header.ad, Dns.Header.cd, hz]
+
+/-- RFC 4035 3.1.6, 3.2.3: a message with Z zero meets the AD rule whatever
+the server considers authentic. -/
+theorem adResponseRule_of_z (authentic : Dns.RR → Prop) {m : Dns.Message}
+    (hz : m.header.z = 0) : Dns.AdResponseRule authentic m :=
+  Dns.adResponseRule_of_ad_false authentic (ad_cd_of_z hz).1
+
 theorem responseMessage_opt (cfg : Config) (q : Dns.Message) (p : AnswerPlan) :
     (responseMessage cfg q p).opt? = q.opt?.map (fun o =>
       ⟨cfg.udpReceive, ⟨p.rcode / 16 % 256, Nat.mod_lt _ (by decide)⟩, 0, o.dnssecOk, 0, []⟩) := by

@@ -1,11 +1,14 @@
-use fictionet_core::{ChaCha20, Generator, Source};
+//! Private share preparation and entropy consumption.
+
+use fictionet_core::{ChaCha20, Generator, Source, Stream};
 use fictionet_engine_tls::control::{Connection, Output, Progress, Side};
 use fictionet_engine_tls::delivery::Receive;
+use fictionet_engine_tls::exporter::Exporters;
 use fictionet_engine_tls::handshake::Receiver;
 use fictionet_engine_tls::read::{EarlyReception, Read, ReadKey};
 use fictionet_engine_tls::record::WriteKey;
 use fictionet_engine_tls::send::SendState;
-use fictionet_engine_tls::share::{Draws, HelloState, Phase, PrivateShare, Shares};
+use fictionet_engine_tls::share::{HelloState, Phase, PrivateShare, Shares};
 use fictionet_engine_tls::tickets::Tickets;
 use fictionet_engine_tls::transport::{Effect, ReadState, Session, Transport};
 use fictionet_engine_tls::write::{EarlyWrite, Write};
@@ -27,7 +30,7 @@ impl PrivateShare<Key> for Derive {
     }
 }
 
-type Send = Write<(), Read<(), Receive<SendState<HelloState<ChaCha20, Key>>>>>;
+type Send = Write<(), Read<(), Receive<SendState<HelloState<Stream, Key>>>>>;
 type Endpoint = Transport<Session<Connection<Vec<u8>, Send>, (), 0>, Output<()>, 6>;
 
 const SEED: [u8; 32] = [42; 32];
@@ -36,7 +39,7 @@ fn endpoint(phase: Phase) -> Endpoint {
     let hello = HelloState {
         phase,
         shares: Shares::new(&[23, 29, 23]),
-        draws: Draws::new(ChaCha20, SEED),
+        entropy: Stream::new(SEED),
     };
     let directions = Write {
         key: WriteKey::Plaintext,
@@ -66,7 +69,7 @@ fn endpoint(phase: Phase) -> Endpoint {
     let session = Session {
         state: Connection {
             progress: Progress::new(Side::Client),
-            exporters: Default::default(),
+            exporters: Exporters::default(),
             state: directions,
         },
         tickets: Tickets::new(),

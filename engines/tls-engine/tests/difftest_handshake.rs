@@ -1,3 +1,5 @@
+//! Differential checks of handshake framing against rustls at every split.
+
 use fictionet_engine_tls::handshake::{Epoch, MessageFragment, Receiver};
 use fictionet_proto_tls::body::{self, Body};
 use rustls::internal::msgs::codec::Codec;

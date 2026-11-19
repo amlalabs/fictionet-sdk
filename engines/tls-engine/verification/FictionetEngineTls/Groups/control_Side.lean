@@ -84,9 +84,14 @@ def control.Progress.local_finished
     Source: 'engines/tls-engine/src/control.rs' -/
 def control.Progress.ccs_allowed
   {B : Type _} (self : control.Progress B) : Result Bool := do
-  let b := core.option.Option.is_some self.first_hello
-  let b1 ← control.Progress.local_finished self
-  ok (((¬ self.write_closed) && b) && (¬ b1))
+  if self.write_closed
+  then ok false
+  else
+    let b := core.option.Option.is_some self.first_hello
+    if b
+    then let b1 ← control.Progress.local_finished self
+         ok (¬ b1)
+    else ok false
 
 /-- [fictionet_engine_tls::control::{fictionet_engine_tls::control::Progress<B>}::reads_records]:
     Source: 'engines/tls-engine/src/control.rs' -/
@@ -94,7 +99,9 @@ def control.Progress.reads_records
   {B : Type _} (self : control.Progress B) : Result Bool := do
   match self.side with
   | control.Side.Client =>
-    ok ((¬ self.server_finished) || self.client_finished)
+    if self.server_finished
+    then ok self.client_finished
+    else ok true
   | control.Side.Server => ok true
 
 /-- [fictionet_engine_tls::control::{fictionet_engine_tls::control::Progress<B>}::peer_ccs_window]:
@@ -106,6 +113,8 @@ def control.Progress.peer_ccs_window
     | control.Side.Client => ok self.server_finished
     | control.Side.Server => ok self.client_finished
   let b := core.option.Option.is_some self.first_hello
-  ok (b && (¬ peer_finished))
+  if b
+  then ok (¬ peer_finished)
+  else ok false
 
 end fictionet_engine_tls

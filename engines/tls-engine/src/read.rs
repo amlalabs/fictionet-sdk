@@ -29,11 +29,11 @@ pub enum ReadKey<A> {
 pub enum EarlyReception {
     /// Process records with the regular direction.
     Regular,
-    /// Prefer the accepted early key until EndOfEarlyData.
+    /// Prefer the accepted early key until `EndOfEarlyData`.
     Accepted,
-    /// Discard rejected early application records before ServerHello.
+    /// Discard rejected early application records before `ServerHello`.
     SkipBeforeServerHello,
-    /// After ServerHello, try the handshake key before discarding a record.
+    /// After `ServerHello`, try the handshake key before discarding a record.
     TrialAfterServerHello,
 }
 
@@ -94,7 +94,7 @@ pub struct ReadyRecord<B> {
 
 impl<B> ReadyRecord<B> {
     /// The type, length and key of the staged content.
-    pub fn content(&self) -> &RecordContent {
+    pub const fn content(&self) -> &RecordContent {
         &self.content
     }
 
@@ -155,7 +155,7 @@ pub struct RecordPreview<B> {
 
 impl<B> RecordPreview<B> {
     /// The type, length and key of the staged content.
-    pub fn content(&self) -> &RecordContent {
+    pub const fn content(&self) -> &RecordContent {
         &self.content
     }
 
@@ -202,7 +202,7 @@ enum BodyCheck {
 }
 
 impl<A, S> Read<A, S> {
-    fn protection(&self) -> Protection {
+    const fn protection(&self) -> Protection {
         let early = self.early;
         if matches!(early, EarlyReception::Accepted) & self.early_key.is_some() {
             return Protection::Ciphertext;
@@ -213,7 +213,7 @@ impl<A, S> Read<A, S> {
         }
     }
 
-    fn header_fault(&self, header: Header) -> Option<u8> {
+    const fn header_fault(&self, header: Header) -> Option<u8> {
         let early = self.early;
         if matches!(
             early,
@@ -225,10 +225,10 @@ impl<A, S> Read<A, S> {
             }
             return None;
         }
-        header_fault(header, self.protection())
+        header_fault(header, &self.protection())
     }
 
-    fn skip_before_server_hello(&mut self, header: Header) -> EarlyRecord {
+    const fn skip_before_server_hello(&mut self, header: Header) -> EarlyRecord {
         let early = self.early;
         if matches!(early, EarlyReception::SkipBeforeServerHello) & (header.kind == 23) {
             return self.spend_skip_budget(header.length);
@@ -236,13 +236,12 @@ impl<A, S> Read<A, S> {
         EarlyRecord::ForDelivery
     }
 
-    fn spend_skip_budget(&mut self, ciphertext_bytes: usize) -> EarlyRecord {
-        let skipped = match self
+    const fn spend_skip_budget(&mut self, ciphertext_bytes: usize) -> EarlyRecord {
+        let Some(skipped) = self
             .early_skipped_bytes
             .checked_add(ciphertext_bytes as u64)
-        {
-            Some(skipped) => skipped,
-            None => return EarlyRecord::LimitExceeded,
+        else {
+            return EarlyRecord::LimitExceeded;
         };
         if skipped > self.early_skip_limit_bytes {
             return EarlyRecord::LimitExceeded;
@@ -306,7 +305,7 @@ impl<A: Aead, S> Read<A, S> {
     }
 }
 
-fn inner_alert(error: ProtectError) -> u8 {
+const fn inner_alert(error: ProtectError) -> u8 {
     match error {
         ProtectError::Overflow => 22,
         ProtectError::SequenceLimit => 80,
@@ -314,7 +313,7 @@ fn inner_alert(error: ProtectError) -> u8 {
     }
 }
 
-fn header_fault(header: Header, protection: Protection) -> Option<u8> {
+const fn header_fault(header: Header, protection: &Protection) -> Option<u8> {
     match protection {
         Protection::Plaintext => {
             if header.length > PLAINTEXT_LIMIT {
@@ -353,9 +352,8 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
     }
 
     fn receive_content_header(&mut self, header: Header, wire: Piece<B>) -> RecordIntake<B> {
-        let description = match self.content_header_fault(header) {
-            Some(code) => code,
-            None => return RecordIntake::Body { header, wire },
+        let Some(description) = self.content_header_fault(header) else {
+            return RecordIntake::Body { header, wire };
         };
         if self.abort(description) {
             RecordIntake::Taken
@@ -364,14 +362,14 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
         }
     }
 
-    fn content_header_fault(&self, header: Header) -> Option<u8> {
+    const fn content_header_fault(&self, header: Header) -> Option<u8> {
         match self.read_state() {
             ReadState::Open(s) => s.state.state.state.header_fault(header),
             ReadState::Closed(_) | ReadState::Failed => None,
         }
     }
 
-    /// Consume rejected early application records before ServerHello. The
+    /// Consume rejected early application records before `ServerHello`. The
     /// remaining checked bodies go to decryption or cleartext processing.
     pub fn receive_record_before_open(&mut self, wire: Piece<B>) -> RecordIntake<B>
     where

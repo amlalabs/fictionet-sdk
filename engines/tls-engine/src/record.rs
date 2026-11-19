@@ -3,29 +3,46 @@
 use alloc::{vec, vec::Vec};
 use fictionet_core::Piece;
 
+/// Number of octets in the outer record header.
 pub const HEADER: usize = 5;
+/// Number of octets in a record protection nonce.
 pub const NONCE: usize = 12;
-pub const PLAINTEXT_LIMIT: usize = 16384;
-pub const INNER_LIMIT: usize = 16385;
-pub const CIPHERTEXT_LIMIT: usize = 16640;
+/// Maximum plaintext content length in octets.
+pub const PLAINTEXT_LIMIT: usize = 16_384;
+/// Maximum protected plaintext length, including its content type, in octets.
+pub const INNER_LIMIT: usize = 16_385;
+/// Maximum ciphertext fragment length in octets.
+pub const CIPHERTEXT_LIMIT: usize = 16_640;
+/// Maximum cipher expansion in octets.
 pub const EXPANSION_LIMIT: usize = 255;
 
+/// The outer envelope of a complete TLS record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Header {
+    /// The outer content type.
     pub kind: u8,
+    /// The legacy record version.
     pub version: u16,
+    /// Fragment length after the header, in octets.
     pub length: usize,
 }
 
+/// A record envelope that cannot be framed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameError {
+    /// The declared fragment exceeds the ciphertext limit.
     Overflow,
+    /// The input length differs from the complete declared record length.
     Length,
 }
 
 /// Decodes the outer envelope of one complete record. The receiver checks
 /// content type, plaintext size and handshake state after framing.
-pub fn decode(wire: &[u8]) -> Result<Header, FrameError> {
+///
+/// # Errors
+/// Returns a length error for an incomplete or overlong record, or an
+/// overflow error when the declared fragment exceeds the ciphertext limit.
+pub const fn decode(wire: &[u8]) -> Result<Header, FrameError> {
     if wire.len() < HEADER {
         return Err(FrameError::Length);
     }
@@ -43,8 +60,10 @@ pub fn decode(wire: &[u8]) -> Result<Header, FrameError> {
     })
 }
 
-/// A keyed in-place record cipher. The first five octets are additional
-/// data. `seal` encrypts the next `inner` octets and writes the configured
+/// A keyed in-place record cipher.
+///
+/// The first five octets are additional data. `seal` encrypts the next
+/// `inner` octets and writes the configured
 /// expansion immediately after them. `open` authenticates the same extent
 /// and decrypts those octets on success. Authentication failure leaves the
 /// buffer intact, so the receiver can try a different traffic key when the
@@ -53,46 +72,75 @@ pub trait Aead {
     /// Length added by this installed cipher and suite.
     fn expansion(&self) -> usize;
 
+    /// Encrypt the inner plaintext and append its authentication tag.
     fn seal(&self, nonce: &[u8; NONCE], wire: &mut [u8], inner: usize);
+    /// Authenticate and decrypt the inner plaintext, preserving input on failure.
     fn open(&self, nonce: &[u8; NONCE], wire: &mut [u8], inner: usize) -> bool;
 }
 
 /// A key's write budget. A full sequence space allows the last u64 nonce
 /// and records exhaustion separately, so the next call cannot wrap it.
 pub enum UsageLimit {
+    /// Limit the record count while retaining the content type's alert reserve.
     Records(u64),
+    /// Use the full sequence space while retaining the content type's alert reserve.
     SequenceSpace,
 }
 
+/// Records retained after writing an alert, handshake, or application record.
+#[must_use]
+pub const fn write_reserve(kind: u8) -> u64 {
+    match kind {
+        21 => 0,
+        22 => 1,
+        _ => 2,
+    }
+}
+
+/// A record that cannot be protected or opened.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProtectError {
+    /// The outer record envelope is invalid.
     Frame(FrameError),
+    /// The key's record or sequence budget is exhausted.
     SequenceLimit,
+    /// The content type or its content length is invalid.
     RecordType,
+    /// The supplied buffer cannot hold the protected record.
     Room,
+    /// Plaintext, padding or ciphertext exceeds its protocol limit.
     Overflow,
+    /// Authentication failed or the ciphertext cannot contain its tag.
     BadMac,
+    /// The authenticated plaintext contains no nonzero content type.
     AllZero,
 }
 
+/// Authenticated content remaining after removal of padding and content type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Opened {
+    /// The authenticated inner content type.
     pub kind: u8,
+    /// The plaintext content length in octets.
     pub content: usize,
 }
 
+/// An encoded alert for the current write protection.
 pub enum AlertRecord {
+    /// A complete plaintext alert record.
     Plaintext([u8; 7]),
+    /// A complete encrypted alert record.
     Protected(Vec<u8>),
 }
 
-/// Reusable send storage with room for any TLSCiphertext record.
+/// Reusable send storage with room for any `TLSCiphertext` record.
 pub struct SendBuffer {
     bytes: Vec<u8>,
 }
 
 impl SendBuffer {
     /// Allocate one record buffer for repeated use by the transport.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             bytes: vec![0; HEADER + CIPHERTEXT_LIMIT],
@@ -114,24 +162,29 @@ pub struct WireRecord {
 
 impl WireRecord {
     /// The complete TLS record, including the authenticated header.
+    #[must_use]
     pub fn wire(&self) -> &[u8] {
         &self.buffer.bytes[..self.wire_bytes]
     }
 
     /// Recover the send buffer once the wire record has left the transport.
+    #[must_use]
     pub fn recycle(self) -> SendBuffer {
         self.buffer
     }
 }
 
-/// The regular write direction. Alerts always use this direction, even
-/// while a separate early-data write key is installed.
+/// The regular write direction, used for alerts unless an accepted early
+/// write key is active.
 pub enum WriteKey<A> {
+    /// Alerts are sent without encryption before keys are installed.
     Plaintext,
+    /// Alerts are encrypted with the installed regular traffic key.
     Protected(Traffic<A>),
 }
 
 impl<A: Aead> WriteKey<A> {
+    /// Encode an alert, returning none when the traffic key has no budget.
     pub fn alert(&mut self, level: u8, description: u8) -> Option<AlertRecord> {
         match self {
             Self::Plaintext => Some(AlertRecord::Plaintext([21, 3, 3, 0, 2, level, description])),
@@ -152,6 +205,7 @@ pub struct Traffic<A> {
 }
 
 impl<A: Aead> Traffic<A> {
+    /// Install a key at sequence zero, rejecting excessive cipher expansion.
     pub fn new(aead: A, iv: [u8; NONCE], write_limit: UsageLimit) -> Option<Self> {
         let expansion = aead.expansion();
         if expansion > EXPANSION_LIMIT {
@@ -167,7 +221,8 @@ impl<A: Aead> Traffic<A> {
         })
     }
 
-    pub fn next_sequence(&self) -> Option<u64> {
+    /// The next record sequence number, or none after sequence exhaustion.
+    pub const fn next_sequence(&self) -> Option<u64> {
         if self.exhausted {
             None
         } else {
@@ -206,7 +261,7 @@ impl<A: Aead> Traffic<A> {
         }
     }
 
-    pub(crate) fn advance(&mut self) {
+    pub(crate) const fn advance(&mut self) {
         if self.sequence == u64::MAX {
             self.exhausted = true;
         } else {
@@ -214,7 +269,8 @@ impl<A: Aead> Traffic<A> {
         }
     }
 
-    pub fn write_available(&self, kind: u8) -> bool {
+    /// Whether the key can send this content type while preserving alert room.
+    pub const fn write_available(&self, kind: u8) -> bool {
         if self.exhausted {
             return false;
         }
@@ -223,13 +279,17 @@ impl<A: Aead> Traffic<A> {
                 if self.sequence >= limit {
                     return false;
                 }
-                kind != 23 || self.sequence + 1 < limit
+                write_reserve(kind) < limit - self.sequence
             }
-            UsageLimit::SequenceSpace => kind != 23 || self.sequence < u64::MAX,
+            UsageLimit::SequenceSpace => self.sequence <= u64::MAX - write_reserve(kind),
         }
     }
 
     /// Seals the content already at `record[HEADER..HEADER + content]`.
+    ///
+    /// # Errors
+    /// Returns an error for an exhausted key, invalid content type or size,
+    /// excessive padding, or insufficient buffer room. Refusal changes nothing.
     pub fn seal(
         &mut self,
         kind: u8,
@@ -266,6 +326,10 @@ impl<A: Aead> Traffic<A> {
     /// Opens one protected outer record, authenticating its received header.
     /// The content at `record[HEADER..HEADER + opened.content]` can be kept
     /// as a range of the same buffer.
+    ///
+    /// # Errors
+    /// Returns an error for invalid framing or content type, sequence exhaustion,
+    /// authentication failure, excessive plaintext, or a missing inner type.
     pub fn open(&mut self, wire: &mut [u8]) -> Result<Opened, ProtectError> {
         let header = match decode(wire) {
             Ok(header) => header,
@@ -274,10 +338,7 @@ impl<A: Aead> Traffic<A> {
         if header.kind != 23 {
             return Err(ProtectError::RecordType);
         }
-        let opened = match self.inspect_ciphertext(wire, header.length) {
-            Ok(opened) => opened,
-            Err(error) => return Err(error),
-        };
+        let opened = self.inspect_ciphertext(wire, header.length)?;
         self.advance();
         Ok(opened)
     }
@@ -314,6 +375,10 @@ impl<A: Aead> Traffic<A> {
 
     /// Same operation on an owned range. Successful opening narrows the
     /// range to the plaintext content with no copy or clone of its owner.
+    ///
+    /// # Errors
+    /// Returns the opening error and the entire original buffer range. Its
+    /// bytes may have been decrypted before an inner plaintext error was found.
     pub fn open_owned<B: AsRef<[u8]> + AsMut<[u8]>>(
         &mut self,
         mut wire: Piece<B>,
@@ -328,7 +393,7 @@ impl<A: Aead> Traffic<A> {
     }
 }
 
-fn write_header(wire: &mut [u8], kind: u8, version: u16, length: usize) {
+const fn write_header(wire: &mut [u8], kind: u8, version: u16, length: usize) {
     wire[0] = kind;
     wire[1] = (version >> 8) as u8;
     wire[2] = version as u8;
@@ -336,7 +401,7 @@ fn write_header(wire: &mut [u8], kind: u8, version: u16, length: usize) {
     wire[4] = length as u8;
 }
 
-fn content_ok(kind: u8, content: usize) -> bool {
+const fn content_ok(kind: u8, content: usize) -> bool {
     match kind {
         21 => content == 2,
         22 => content != 0,
@@ -345,7 +410,7 @@ fn content_ok(kind: u8, content: usize) -> bool {
     }
 }
 
-fn plaintext_content_ok(kind: u8, content: usize) -> bool {
+const fn plaintext_content_ok(kind: u8, content: usize) -> bool {
     match kind {
         20 => content == 1,
         21 => content == 2,
@@ -356,7 +421,11 @@ fn plaintext_content_ok(kind: u8, content: usize) -> bool {
 
 /// Places a plaintext header in front of content already in `record`.
 /// The caller selects the version from the connection's sending rules.
-pub fn seal_plaintext(
+///
+/// # Errors
+/// Returns an error for invalid content type or length, excessive plaintext,
+/// or insufficient buffer room.
+pub const fn seal_plaintext(
     kind: u8,
     version: u16,
     wire: &mut [u8],
@@ -377,7 +446,8 @@ pub fn seal_plaintext(
 }
 
 /// Left-pad the sequence with zeros and XOR it into the static IV.
-pub fn nonce(iv: &[u8; NONCE], sequence: u64) -> [u8; NONCE] {
+#[must_use]
+pub const fn nonce(iv: &[u8; NONCE], sequence: u64) -> [u8; NONCE] {
     let mut out = *iv;
     out[4] ^= (sequence >> 56) as u8;
     out[5] ^= (sequence >> 48) as u8;
@@ -390,7 +460,7 @@ pub fn nonce(iv: &[u8; NONCE], sequence: u64) -> [u8; NONCE] {
     out
 }
 
-fn zero(wire: &mut [u8], from: usize, to: usize) {
+const fn zero(wire: &mut [u8], from: usize, to: usize) {
     let mut at = from;
     while at < to {
         wire[at] = 0;
@@ -398,7 +468,7 @@ fn zero(wire: &mut [u8], from: usize, to: usize) {
     }
 }
 
-fn content_end(wire: &[u8], low: usize, end: usize) -> usize {
+const fn content_end(wire: &[u8], low: usize, end: usize) -> usize {
     let mut at = end;
     while at > low {
         if wire[at - 1] != 0 {
@@ -407,4 +477,81 @@ fn content_end(wire: &[u8], low: usize, end: usize) -> usize {
         at -= 1;
     }
     at
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Aead, HEADER, NONCE, ProtectError, Traffic, UsageLimit};
+
+    struct NoCipher;
+
+    impl Aead for NoCipher {
+        fn expansion(&self) -> usize {
+            0
+        }
+
+        fn seal(&self, _: &[u8; NONCE], _: &mut [u8], _: usize) {}
+
+        fn open(&self, _: &[u8; NONCE], _: &mut [u8], _: usize) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn final_nonces_preserve_handshake_and_alert_room() {
+        for (limit, start, end) in [
+            (UsageLimit::Records(u64::MAX), u64::MAX - 3, Some(u64::MAX)),
+            (UsageLimit::SequenceSpace, u64::MAX - 2, None),
+        ] {
+            let mut traffic = Traffic::new(NoCipher, [0; NONCE], limit).unwrap();
+            traffic.sequence = start;
+            let mut wire = [0xA5; HEADER + 4];
+            assert!(traffic.seal(23, &mut wire, 1, 0).is_ok());
+            let before = wire;
+            for kind in [23, 255] {
+                assert_eq!(
+                    traffic.seal(kind, &mut wire, 1, 0),
+                    Err(ProtectError::SequenceLimit)
+                );
+                assert_eq!(wire, before);
+                assert_eq!(traffic.next_sequence(), Some(start + 1));
+            }
+            assert!(traffic.seal(22, &mut wire, 1, 0).is_ok());
+            let before = wire;
+            assert_eq!(
+                traffic.seal(22, &mut wire, 1, 0),
+                Err(ProtectError::SequenceLimit)
+            );
+            assert_eq!(wire, before);
+            assert_eq!(traffic.next_sequence(), Some(start + 2));
+            assert!(traffic.seal(21, &mut wire, 2, 0).is_ok());
+            assert_eq!(traffic.next_sequence(), end);
+            let before = wire;
+            for kind in [21, 22, 23, 255] {
+                assert!(!traffic.write_available(kind));
+                assert_eq!(
+                    traffic.seal(kind, &mut wire, 2, 0),
+                    Err(ProtectError::SequenceLimit)
+                );
+                assert_eq!(wire, before);
+                assert_eq!(traffic.next_sequence(), end);
+            }
+        }
+    }
+
+    #[test]
+    fn empty_record_budget_never_writes() {
+        let mut traffic = Traffic::new(NoCipher, [0; NONCE], UsageLimit::Records(0)).unwrap();
+        let mut wire = [0xA5; HEADER + 4];
+        let before = wire;
+        for kind in [21, 22, 23, 255] {
+            assert!(!traffic.write_available(kind));
+            assert_eq!(
+                traffic.seal(kind, &mut wire, 2, 0),
+                Err(ProtectError::SequenceLimit)
+            );
+            assert_eq!(wire, before);
+            assert_eq!(traffic.next_sequence(), Some(0));
+        }
+    }
 }

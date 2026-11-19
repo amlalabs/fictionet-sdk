@@ -380,7 +380,7 @@ def eventBound (c : Config) (s : Connection) : Event → Nat
   | .peerOpen _ => 29
   | .prefix _ _ _ => 8
   | .pushId _ _ => c.maximumRememberedPushes + 36
-  | .frame _ f _ _ _ => stateBound c s + 7 * frameEntries f
+  | .frame _ f _ _ _ => stateBound c s + 7 * frameEntries f + settingsEntries f * settingsEntries f
   | .sectionPrefix _ _ _ => 14
   | .sectionRequired _ _ _ => 4 * rowLimit c + 20
   | .sectionComplete _ sec _ _ _ => stateBound c s + 2 * sec.lines.length
@@ -461,7 +461,7 @@ theorem counted_bound {c : Config} {s : Connection} (reach : Reach c s) (e : Eve
     simp only [counted, List.mem_singleton] at member; subst member
     have work := receiveFrameW_work c s id (.data bytes) false false false c.fieldMax
       (advertised_fieldMax reach.valid) reach.catalog reach.shape
-    simp only [frameEntries, sectionDecodeWork] at work
+    simp only [frameEntries, settingsEntries, sectionDecodeWork] at work
     simp only [eventBound, stateBound]
     omega
   | encoder id i =>

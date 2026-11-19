@@ -530,6 +530,95 @@ theorem protected_close_witness :
         closed, readOpen, rfl, pop, Option.some.inj observed⟩
   · exact (blocked _ legal).elim
 
+private def cancelSequence (last : Bool) : U64 :=
+  if last then 16777215#u64 else 16777214#u64
+
+/-- Stage the connected client with one or two records left on its application
+key. The translated cancel uses the matching alert, leaves the read half open
+and refuses a second cancel with the complete endpoint unchanged. -/
+theorem protected_cancel_witness (last : Bool) :
+    let seq := cancelSequence last
+    let c := { connected with write := { connected.write with sequence := seq.val } }
+    ∃ (session : Session (Connection Own (write.Write Unit Unit)) Unit 4#usize)
+      (initial next : Alerts.Endpoint Own Unit Unit Unit Unit 4#usize 16#usize)
+      (final : TlsEngine.Endpoint) (wire : Tls.Bytes),
+      Transport.new (Output Unit) 16#usize session 0#u64 = ok (some initial) ∧
+      write.TransportSessionConnectionBWritePTOutputN.cancel fixtureAead initial = ok (true, next) ∧
+      TlsEngine.Transition codec crypto config ⟨c, []⟩ (.input .cancel) .silent final ∧
+      final.connection.writeCanceled = true ∧ final.connection.writeClosed = last ∧
+      final.connection.readClosed = false ∧
+      final.output = .wire wire :: (if last then [.closeWrite] else []) ∧
+      (∃ effects, QueueProofs.Holds next.output effects ∧
+        effects.map (TransportProofs.effect (output fixtureEffect)) = final.output) ∧
+      write.TransportSessionConnectionBWritePTOutputN.cancel fixtureAead next = ok (false, next) := by
+  dsimp only
+  let seq := cancelSequence last
+  let c := { connected with write := { connected.write with sequence := seq.val } }
+  let dir : record.Traffic Unit :=
+    ⟨(), Array.repeat 12#usize 0#u8, seq, .Records fixtureRecordLimit, 0#usize, false⟩
+  let keys := { initialExporters with normal := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
+  let rest : Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
+    fun _ cache state => cache.len.val = state.tickets.length
+  let rel := Alerts.WriteRep codec crypto fixtureAead config rest
+  obtain ⟨cache, _, size⟩ := setupTickets
+  let session : Session (Connection Own (write.Write Unit Unit)) Unit 4#usize :=
+    ⟨⟨⟨.Client, some heldHello, true, true, false⟩, keys, ⟨.Protected dir, false, (), .Unavailable⟩⟩, cache⟩
+  have live : Live view rel config session c := by
+    refine ⟨rfl, congrArg some hello_view, rfl, rfl, rfl,
+      ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun h => (h rfl).elim⟩,
+      ⟨TlsEngine.HandshakeExample.info, by change TlsEngine.Epoch.application false ≠ .plaintext; decide,
+        rfl, rfl, rfl, rfl, rfl, fixture_seals⟩, rfl, size⟩
+  obtain ⟨queue, created, empty⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
+  let initial : Alerts.Endpoint Own Unit Unit Unit Unit 4#usize 16#usize :=
+    ⟨.Open session, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
+  have rep : Related view rel fixtureEffect config initial ⟨c, []⟩ :=
+    ⟨rfl, by decide, ⟨rfl, rfl, rfl, live⟩, [], empty, rfl, TransportProofs.cursor_starts _⟩
+  have room : TlsEngine.AlertRoom crypto config c 2 ↔ last = false := by
+    change (_root_.Or (TlsEngine.Epoch.application false = .plaintext)
+      (∃ info, some TlsEngine.HandshakeExample.info = some info ∧ seq.val + 2 ≤ info.recordLimit)) ↔ _
+    cases last <;> simp [seq, cancelSequence, TlsEngine.HandshakeExample.info]
+  let code : UInt8 := if last then 0 else 90
+  let d := TlsEngine.bumpWrite config c 21
+  let wire := codec.recordBytes ⟨23, 771, [1, code, 21]⟩
+  have record : TlsEngine.SendRecord codec crypto config c 21 [1, code] d wire := by
+    apply TlsEngine.SendRecord.encrypted c 21 [1, code] 0 TlsEngine.HandshakeExample.info [1, code, 21]
+    all_goals first | rfl | (cases last <;> decide +kernel) | simp [TlsEngine.SendContentOk]
+  have enabled : ∃ target, TlsEngine.Transition codec crypto config ⟨c, []⟩ (.input .cancel) .silent target := by
+    cases last with
+    | false => exact ⟨_, .input _ _ [] _ _ (.cancel c d wire rfl rfl rfl (room.mpr rfl) record rfl) (by decide)⟩
+    | true => exact ⟨_, .input _ _ [] _ _ (.cancelClose c d wire rfl rfl rfl (fun h => by cases room.mp h)
+        record rfl) (by decide)⟩
+  have aead : TlsEngine.AeadServicesOk crypto :=
+    supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  rcases Alerts.cancel_step codec crypto services aead fixtureAead rep with
+    ⟨next, final, ran, step, relation⟩ | ⟨_, blocked⟩
+  · have shape : final.connection.writeCanceled = true ∧ final.connection.writeClosed = last ∧
+        final.connection.readClosed = false ∧
+        ∃ bytes, final.output = .wire bytes :: (if last then [.closeWrite] else []) := by
+      cases step with
+      | input _ _ _ _ _ moved _ =>
+        cases moved with
+        | cancel _ _ _ _ _ enough sent _ =>
+          cases room.mp enough
+          rcases sent.frame with h | h <;> rw [h] <;> exact ⟨rfl, rfl, rfl, _, rfl⟩
+        | cancelClose _ _ _ _ _ short sent _ =>
+          cases last with
+          | false => exact (short (room.mpr rfl)).elim
+          | true => rcases sent.frame with h | h <;> rw [h] <;> exact ⟨rfl, rfl, rfl, _, rfl⟩
+    obtain ⟨canceled, closed, readOpen, bytes, effects⟩ := shape
+    rcases Alerts.cancel_step codec crypto services aead fixtureAead relation with
+      ⟨_, _, _, again, _⟩ | ⟨refused, _⟩
+    · cases again with
+      | input _ _ _ _ _ moved _ =>
+        cases moved <;> simp_all
+    · obtain ⟨items, held, mapped, _⟩ := relation.2.2.2
+      exact ⟨session, initial, next, final, bytes, by simp [initial, Transport.new, SendCursor.new, created],
+        ran, step, canceled, closed, readOpen, effects, ⟨items, held, mapped.symm⟩, refused⟩
+  · obtain ⟨target, legal⟩ := enabled
+    exact (blocked target legal).elim
+
+#print axioms protected_cancel_witness
+
 private def sliceRef : core.convert.AsRef Own (Slice U8) := ⟨fun wire => ok wire⟩
 
 private def sliceMut : core.convert.AsMut Own (Slice U8) := ⟨fun wire => ok (wire, id)⟩
@@ -1125,7 +1214,7 @@ theorem interleaved_alert_witness :
     | exhausted _ protected_ _ => exact (protected_ rfl).elim
     | alert _ _ _ _ sent =>
       cases sent with
-      | encrypted _ _ _ _ protected_ _ _ _ _ _ _ _ _ _ => exact (protected_ rfl).elim
+      | encrypted _ _ _ _ protected_ _ _ _ _ _ _ _ _ => exact (protected_ rfl).elim
       | plain version _ _ _ permitted _ =>
         rcases permitted with rfl | ⟨_, _, wrong, _⟩
         · decide +kernel
@@ -1741,15 +1830,12 @@ theorem spec_early_application_at_counter_limit (sent : Nat) (next : sent + 1 = 
   have sealed : TlsEngine.SendRecord earlySendCodec crypto cfg c 23 [42]
       (TlsEngine.bumpWrite cfg c 23) wire := by
     refine .encrypted c 23 [42] 0 TlsEngine.HandshakeExample.info [42, 23] rfl ?_ (by decide)
-      ?_ ?_ ?_ (by decide) (by decide) rfl (by decide) (by simp [TlsEngine.SendContentOk])
+      ?_ ?_ (by decide) (by decide) rfl (by decide) (by simp [TlsEngine.SendContentOk])
     · change TlsEngine.Epoch.early ≠ .plaintext
       decide
     · change 0 < (2 : Nat) ^ 64
       decide
-    · change 0 < 16777216
-      decide
-    · intro _
-      change 1 < 16777216
+    · change 2 < 16777216
       decide
   have permission : TlsEngine.earlyAllowed cfg c true := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
   have budget : c.earlySent + [42].length ≤ TlsEngine.earlyLimit earlySendCodec cfg c := by

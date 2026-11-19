@@ -151,13 +151,14 @@ private theorem send_bounds (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : 
     (suite : k.suite (TlsEngine.trafficSuite c (TlsEngine.recordTraffic cfg c 23)) = some info)
     (sent : TlsEngine.SendRecord w k cfg c 23 payload d wire) :
     payload.length ≤ 16384 ∧ (TlsEngine.recordTraffic cfg c 23).sequence < info.recordLimit ∧
-      (TlsEngine.recordTraffic cfg c 23).sequence + 1 < info.recordLimit := by
+      (TlsEngine.recordTraffic cfg c 23).sequence + 2 < info.recordLimit := by
   cases sent with
   | plain _ _ nonApp _ _ _ => exact (nonApp rfl).elim
-  | encrypted _ actual _ picked _ _ _ used reserve size _ _ _ _ =>
+  | encrypted _ actual _ picked _ _ _ reserve size _ _ _ _ =>
     cases Option.some.inj (picked.symm.trans suite)
     have length : payload.length + 1 ≤ 16385 := by simp [TlsEngine.inner] at size; omega
-    exact ⟨by omega, used, reserve rfl⟩
+    simp only [TlsEngine.recordReserve_application] at reserve
+    exact ⟨by omega, by omega, reserve⟩
 
 /-- The protected send supplies a spec record with the actual cipher output.
 If it refuses, no padded or unpadded spec record can be sent for these bytes. -/
@@ -192,7 +193,7 @@ theorem seal_record {A : Type} (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     obtain ⟨width, used, reserve⟩ := send_bounds w k cfg c d (bytes payload) wire info suite sent
     apply refuse
     exact ⟨by simpa [bytes, Slice.length] using width,
-      by simp [Sequence.permits, seq, budget, used, reserve]⟩
+      by simp [Sequence.permits, seq, budget, used, reserve, byte]⟩
   | Ok record =>
     obtain ⟨small, permit, capacity, length, advanced, cipherEq, ivEq, limitEq, expansionEq, transmitted⟩ := outcome
     let content := bytes payload
@@ -217,8 +218,7 @@ theorem seal_record {A : Type} (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     rw [exactWire]
     refine .encrypted c 23 content 0 info ciphertext suite epoch (by decide)
       (by simpa only [seq] using permitted_sequence key permit)
-      (by simpa only [seq, budget] using permit.1)
-      (fun _ => by simpa only [seq, budget] using permit.2 rfl)
+      (by simpa [seq, budget, byte] using permit.2)
       (by omega) (by simp) ?_ (by omega) (by simp [TlsEngine.SendContentOk])
     simp [ciphertext, encrypt, header, innerLen, t]
 
@@ -285,7 +285,7 @@ theorem protect_selected (w : Codec) (k : Crypto) (cfg : Config) (c : State) (in
     intro d wire sent
     cases sent with
     | plain _ _ nonApp _ _ _ => exact nonApp rfl
-    | encrypted _ _ _ _ protected_ _ _ _ _ _ _ _ _ _ => exact protected_ rep
+    | encrypted _ _ _ _ protected_ _ _ _ _ _ _ _ _ => exact protected_ rep
   | Protected old =>
     have agreement : Alerts.DirectionRep w k inst (.Protected old) c (TlsEngine.recordTraffic cfg c 23) := selected ▸ rep
     obtain ⟨restore, picked, unchanged, replaced⟩ := picked_key inst tx old selected

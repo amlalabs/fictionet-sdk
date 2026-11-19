@@ -1,6 +1,9 @@
+//! Application record sending and early traffic budgets.
+
 use fictionet_core::{Piece, Source};
 use fictionet_engine_tls::control::{Connection, Output, Progress, Side};
 use fictionet_engine_tls::delivery::Receive;
+use fictionet_engine_tls::exporter::Exporters;
 use fictionet_engine_tls::handshake::Receiver;
 use fictionet_engine_tls::read::{EarlyReception, Read, ReadKey};
 use fictionet_engine_tls::record::{
@@ -41,7 +44,7 @@ fn endpoint(early: EarlyWrite<Tag>, update_pending: bool, records: u64) -> Endpo
         Session {
             state: Connection {
                 progress,
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: Write {
                     key: WriteKey::Protected(key(81, records)),
                     canceled: false,
@@ -90,8 +93,34 @@ fn regular_sequence(endpoint: &Endpoint) -> Option<u64> {
 }
 
 #[test]
+fn application_retains_two_records_for_alerts() {
+    for records in [0, 1, 2, 3] {
+        let mut tls = endpoint(EarlyWrite::Unavailable, false, records);
+        let payload = Piece::new(vec![42]);
+        let owner = payload.buffer().as_ptr();
+        match tls.application(payload, SendBuffer::new()) {
+            Ok(()) => {
+                assert_eq!(records, 3);
+                assert_eq!(regular_sequence(&tls), Some(1));
+                assert!(matches!(
+                    tls.next(),
+                    Some(Effect::Protocol(Output::Record(_)))
+                ));
+            }
+            Err((payload, _)) => {
+                assert!(records < 3);
+                assert_eq!(payload.as_ref(), [42]);
+                assert_eq!(payload.buffer().as_ptr(), owner);
+                assert_eq!(regular_sequence(&tls), Some(0));
+            }
+        }
+        assert!(tls.next().is_none());
+    }
+}
+
+#[test]
 fn application_defers_at_full_fifo_and_reuses_the_same_record_backing() {
-    let mut tls = endpoint(EarlyWrite::Unavailable, false, 3);
+    let mut tls = endpoint(EarlyWrite::Unavailable, false, 4);
     for code in 0..6 {
         assert!(tls.emit(Output::Log(code)).is_ok());
     }

@@ -57,13 +57,20 @@ pub struct Print<W> {
 }
 
 impl<W: fmt::Write> Print<W> {
-    pub fn new(out: W) -> Self {
+    /// A printer that writes to `out`, starting with no indent.
+    pub const fn new(out: W) -> Self {
         Self {
             out,
             depth: 0,
             sound: Ok(()),
         }
     }
+    /// The writer, with every line printed so far.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first [`fmt::Error`] that writing to `out` gave. The
+    /// printer writes nothing more after that error.
     pub fn finish(self) -> Result<W, fmt::Error> {
         match self.sound {
             Ok(()) => Ok(self.out),
@@ -89,7 +96,7 @@ impl<W: fmt::Write> Print<W> {
         let mut count = 0usize;
         loop {
             if let Some(slot) = digits.get_mut(count) {
-                *slot = (number % radix) as u8;
+                *slot = (number % radix).to_le_bytes()[0];
             }
             count = count.saturating_add(1);
             number /= radix;
@@ -160,7 +167,7 @@ impl<W: fmt::Write> Print<W> {
             }
             Value::Flag(flag) => self.text(if flag { "yes" } else { "no" }),
             Value::Word(word) => self.text(word),
-            Value::Bytes(bytes) if bytes.is_empty() => self.text("(none)"),
+            Value::Bytes([]) => self.text("(none)"),
             Value::Bytes(bytes) => {
                 let mut at = 0usize;
                 while at < bytes.len() && self.sound.is_ok() {
