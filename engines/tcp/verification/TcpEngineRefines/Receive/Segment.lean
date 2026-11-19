@@ -666,10 +666,7 @@ theorem below_core_all (W : World B S)
         arrival W.view arr := by
       unfold arrival
       rw [hseg]
-    have total : (payload W.view p').length ≤ Usize.max := by
-      rw [he]
-      exact clipped.2.2.2.2
-    have clip' : Clipped W.view { arr.segment with payload := p' } := ⟨f1, f2, l1, l2, total⟩
+    have clip' : Clipped W.view { arr.segment with payload := p' } := ⟨f1, f2, l1, l2⟩
     have defer' := defer (drawnIss W t)
     rw [mid.frame.ipCapacity] at defer'
     obtain ⟨s', fx, h', e', m'⟩ := seg s a 2 t { arr with segment := { arr.segment with payload := p' } }
