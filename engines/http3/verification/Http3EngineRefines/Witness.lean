@@ -41,8 +41,9 @@ theorem afterStartup_bounded {c : Http3Engine.Config} (n : Http3Engine.Negotiate
     (floor : Output.Floor c cap) : Output.Bounded cap (afterStartup c n) := by
   have fl := floor.1
   unfold Output.startupCharge at fl
-  refine ⟨?_, ?_, ?_, ?_⟩ <;>
-    simp [Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.Mandatory, Output.lower,
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [Output.applicationCharge, Output.mandatoryCharge, Output.applicationItems, Admission.charge,
+      Output.Mandatory, Output.lower,
       Output.deferred, Http3Engine.flushFeedback, Http3Engine.requestStartup, Http3Engine.requestCritical,
       Http3Engine.nextCritical, Http3Engine.initial, Http3Engine.criticalRequest, Http3Engine.Critical.ticket,
       Http3Engine.Lower.epochBarrier, Http3Engine.outstandingStorage]
@@ -126,7 +127,7 @@ theorem taken_of_step {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER} {a 
   obtain ⟨res, s'⟩ := out
   cases res with
   | Ok u =>
-    obtain ⟨a', st, rel⟩ := hd
+    obtain ⟨-, a', st, rel⟩ := hd
     rw [unique a' st] at rel
     exact ⟨s', ho, rel⟩
   | Err r =>
@@ -135,17 +136,47 @@ theorem taken_of_step {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER} {a 
     · rw [unique a' st] at unb
       exact absurd bounded unb
 
+/-- One taken step whose spec successor `a1` is named by the step theorem
+itself (`prepare_live` returned this plan for it), for steps with wire
+choices, where the spec has more than one successor: from a related live
+state, an input `InputReady` admits whose successor is within the
+capacity is taken to a state related to `a1`. -/
+theorem handle_taken {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER} {a a1 : Http3Engine.Connection}
+    {ev : fictionet_engine_http3.Event} {e : Http3Engine.Event} {t : fictionet_engine_http3.Transition}
+    {ch : fictionet_engine_http3.Charge} (h : Rel c s a) (closed : a.closed = false) (he : EventRel ev e)
+    (lv : Live ev) (ready : Http3Engine.InputReady c a e)
+    (hp : Http3.prepare_live s ev = ok (some (t, ch))) (charge : ChargeOf ch a1)
+    (commit : Within ch (capacity s.config) →
+      ∃ s', Http3.commit s t = ok s' ∧ s'.config = s.config ∧ Rel c s' a1)
+    (bounded : Output.Bounded (capacity s.config) a1) :
+    ∃ s', Http3.handle s ev = ok (.Ok (), s') ∧ Rel c s' a1 := by
+  have hc : s.closed = false := by rw [← h.closed]; exact closed
+  obtain ⟨b, hb, hbi⟩ := input_ready_spec h.toCore he
+  have hbt : b = true := hbi.mpr ready
+  subst hbt
+  have hprep : Http3.prepare s ev = ok (some (t, ch)) := by
+    cases ev with
+    | Drain l u => exact absurd lv (by simp [Live])
+    | _ => simp only [Http3.prepare, hc, Bool.false_eq_true, ↓reduceIte, hb, bind_ok, hp]
+  have wi : Within ch (capacity s.config) := (within_iff charge).mpr bounded
+  obtain ⟨s', hs', -, rel⟩ := commit wi
+  obtain ⟨r, hr, hri⟩ := reserve_spec s ch
+  have hrt : r = true := hri.mpr wi
+  subst hrt
+  exact ⟨s', by simp [Http3.handle, hprep, hr, hs'], rel⟩
+
 /-- The witness run: `new`, the startup turn, the provider's drain. Every
 step is taken, and the engine's run is the spec's `Run` from `initial`. -/
 theorem witness_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config} (hc : ConfigRel cfg c)
     (n : Http3Engine.Negotiated) (setup : fictionet_engine_http3.Setup)
     (attempted : n.earlyAttempted = setup.early_attempted) (accepted : n.earlyAccepted = setup.early_accepted)
+    (remembered : n.remembered.getD {} = settings setup.remembered)
     (s : Engine ROWS LOWER UPPER) (started : Http3.new ROWS LOWER UPPER cfg setup = ok (some s)) :
     ∃ s1 s2, Http3.handle s .SendOpportunity = ok (.Ok (), s1) ∧
-      Http3.handle s1 (.Drain 1#u64 0#u64) = ok (.Ok (), s2) ∧
+      Http3.handle s1 (.Drain 1#u64 0#u64) = ok (.Ok (), s2) ∧ s2.config = cfg ∧
       Rel c s2 (afterDrain c n) ∧
       Http3Engine.Run c (Http3Engine.initial c n) [.sendOpportunity, .drain 1 0] (afterDrain c n) := by
-  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted
+  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n setup attempted accepted remembered
   rw [started] at ho
   simp only [ok.injEq] at ho
   subst ho
@@ -156,7 +187,10 @@ theorem witness_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Confi
     (startup_step c n) (fun _ st => Http3Engine.Interface.startup_successor st) b1
   obtain ⟨s2, h2, rel2⟩ := taken_of_step rel1 (ev := .Drain 1#u64 0#u64) rfl
     (drain_step c n) (fun _ st => drain_successor c n st) (afterDrain_bounded n rel1.bounded)
-  exact ⟨s1, s2, h1, h2, rel2,
+  have c2 : s2.config = cfg :=
+    (handle_config rel1 (ev := .Drain 1#u64 0#u64) rfl h2).trans
+      ((handle_config rel (ev := .SendOpportunity) rfl h1).trans hcfg)
+  exact ⟨s1, s2, h1, h2, c2, rel2,
     .cons _ _ _ _ _ (startup_step c n) (.cons _ _ _ _ _ (drain_step c n) (.nil _))⟩
 
 
@@ -165,15 +199,18 @@ theorem witness_run {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Confi
 The spec's example client (`Examples.config`: two local settings, a field
 section limit of 16384, three unidirectional streams), with mandatory
 capacity 11 (the floor: eight startup items, two settings, one decoder
-instruction) and upper capacity 16386 (one advertised field delivery and a
-tunnel notice). `new` returns an engine, and the witness run goes through. -/
+instruction), upper capacity 16386 in 16 notification slots (one advertised
+field delivery and a tunnel notice), and an application budget of two units
+in one command slot (the floor's request open, with a unit to spare, so an
+allocation refused for its slot is not refused for its charge). `new`
+returns an engine, and the witness run goes through. -/
 
 def exampleConfig : fictionet_engine_http3.Config where
   role := .Client
   decoder_required := false
   settings_count := 2#u64
   field_max := 16384#u64
-  capacity := { lower := 0#u64, upper := 16386#u64, outstanding := 0#u64, mandatory := 11#u64 }
+  capacity := { lower := 2#u64, upper := 16386#u64, outstanding := 0#u64, mandatory := 11#u64, lower_items := 1#u64, upper_items := 16#u64 }
   max_bidirectional := 0#u64
   bidirectional_credit := 0#u64
   max_unidirectional := 3#u64
@@ -184,6 +221,8 @@ def exampleConfig : fictionet_engine_http3.Config where
   maximum_unknown_bytes := 1024#u64
   maximum_local_streams := 1024#u64
   idempotent_empty := false
+  table_capacity_bytes := 0#u64
+  blocked_streams_max := 0#u64
 
 theorem exampleConfig_rel : ConfigRel exampleConfig Http3Engine.Examples.config where
   role := rfl
@@ -200,12 +239,14 @@ theorem exampleConfig_rel : ConfigRel exampleConfig Http3Engine.Examples.config 
   unknownBytes := rfl
   localStreams := rfl
   idempotent := by simp [Http3Engine.Examples.config, exampleConfig]
+  table := by decide
+  blocked := by decide
 
 /-- `new` returns the example engine at the sizes the configuration needs. -/
-theorem example_new : ∃ s : Engine 1030#usize 11#usize 16386#usize,
-    Http3.new 1030#usize 11#usize 16386#usize exampleConfig ⟨false, false⟩ = ok (some s) := by
-  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := 1030#usize) (LOWER := 11#usize) (UPPER := 16386#usize)
-    exampleConfig_rel Http3Engine.Examples.negotiated ⟨false, false⟩ rfl rfl
+theorem example_new : ∃ s : Engine 1030#usize 12#usize 16#usize,
+    Http3.new 1030#usize 12#usize 16#usize exampleConfig noSetup = ok (some s) := by
+  obtain ⟨o, ho, hs⟩ := new_starts (ROWS := 1030#usize) (LOWER := 12#usize) (UPPER := 16#usize)
+    exampleConfig_rel Http3Engine.Examples.negotiated noSetup rfl rfl examples_remembered
   cases o with
   | some s => exact ⟨s, ho⟩
   | none =>
@@ -213,24 +254,27 @@ theorem example_new : ∃ s : Engine 1030#usize 11#usize 16386#usize,
     apply hs
     refine ⟨?_, ?_, ?_, ?_⟩
     · simp [ScalarValid, Http3Engine.Examples.config]
-    · exact ⟨by decide, by decide, by decide, by decide⟩
-    · refine ⟨?_, ?_⟩
+    · exact ⟨by decide, by decide, by decide, by decide, by decide⟩
+    · refine ⟨?_, ?_, ?_, by decide, by decide⟩
       · simp [Output.startupCharge, capacity, exampleConfig, Http3Engine.Examples.config]
       · simp only [Output.receiveCharge, capacity, exampleConfig]
         decide
-    · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩
+      · simp only [Output.receiveItems, capacity, exampleConfig]
+        decide
+    · exact ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
+        by decide⟩
 
 /-- The witness run on the example engine. -/
-theorem example_run : ∃ (s s1 s2 : Engine 1030#usize 11#usize 16386#usize),
-    Http3.new 1030#usize 11#usize 16386#usize exampleConfig ⟨false, false⟩ = ok (some s) ∧
+theorem example_run : ∃ (s s1 s2 : Engine 1030#usize 12#usize 16#usize),
+    Http3.new 1030#usize 12#usize 16#usize exampleConfig noSetup = ok (some s) ∧
     Http3.handle s .SendOpportunity = ok (.Ok (), s1) ∧
     Http3.handle s1 (.Drain 1#u64 0#u64) = ok (.Ok (), s2) ∧
     Http3Engine.Run Http3Engine.Examples.config
       (Http3Engine.initial Http3Engine.Examples.config Http3Engine.Examples.negotiated)
       [.sendOpportunity, .drain 1 0] (afterDrain Http3Engine.Examples.config Http3Engine.Examples.negotiated) := by
   obtain ⟨s, hs⟩ := example_new
-  obtain ⟨s1, s2, h1, h2, _, run⟩ := witness_run exampleConfig_rel Http3Engine.Examples.negotiated
-    ⟨false, false⟩ rfl rfl s hs
+  obtain ⟨s1, s2, h1, h2, _, _, run⟩ := witness_run exampleConfig_rel Http3Engine.Examples.negotiated
+    noSetup rfl rfl examples_remembered s hs
   exact ⟨s, s1, s2, hs, h1, h2, run⟩
 
 #print axioms example_run

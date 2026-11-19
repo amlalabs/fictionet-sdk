@@ -2,10 +2,10 @@
 //! Removal keeps the order of the rest (the spec's `List.filter`), and a
 //! search reads rows in order (the spec's `List.any`). Each is written once,
 //! generic over the row test, so it is translated and proved once. The
-//! output queue gets the same two operations (`drop_outputs`,
-//! `queued_any`).
+//! queues (outputs and held questions) get the same two operations (`drop_where`,
+//! `queue_any`).
 
-use crate::{Attempt, Connection, Endpoint, Open, Pending, Queued, Route};
+use crate::{Address, Asked, Attempt, Connection, Endpoint, Open, Pending, Queued, Route};
 use fictionet_core::Queue;
 
 /// A test on rows of type `T`.
@@ -91,6 +91,36 @@ impl Test<Endpoint> for SameEndpoint {
     }
 }
 
+/// An endpoint on this port.
+pub struct OnPort(pub u16);
+
+impl Test<Endpoint> for OnPort {
+    fn test(&self, row: &Endpoint) -> bool {
+        row.port == self.0
+    }
+}
+
+/// An endpoint whose address is none of the first `count` of `unicast`.
+pub struct Foreign<const P: usize> {
+    pub unicast: [Address; P],
+    pub count: usize,
+}
+
+impl<const P: usize> Test<Endpoint> for Foreign<P> {
+    fn test(&self, row: &Endpoint) -> bool {
+        !any(&self.unicast, self.count, &AddressOf(*row))
+    }
+}
+
+/// The address of this endpoint.
+pub struct AddressOf(pub Endpoint);
+
+impl Test<Address> for AddressOf {
+    fn test(&self, row: &Address) -> bool {
+        row.is_of(&self.0)
+    }
+}
+
 /// A lookup with this handle.
 pub struct HandleIs(pub u64);
 
@@ -103,9 +133,16 @@ impl<const S: usize, const A: usize> Test<Pending<S, A>> for HandleIs {
 /// An output that writes on connection `key` (`Output.uses`).
 pub struct Uses(pub u64);
 
-impl Test<Queued> for Uses {
-    fn test(&self, row: &Queued) -> bool {
+impl<B> Test<Queued<B>> for Uses {
+    fn test(&self, row: &Queued<B>) -> bool {
         row.uses(self.0)
+    }
+}
+
+/// A held question on connection `key` (`outstanding`, `loseConnection`).
+impl<B> Test<Asked<B>> for Uses {
+    fn test(&self, row: &Asked<B>) -> bool {
+        row.route.is_tcp(self.0)
     }
 }
 
@@ -204,28 +241,34 @@ impl<const S: usize, const A: usize> Test<Pending<S, A>> for OnTcp {
     }
 }
 
-/// A queued query of the lookup in slot `slot` (`clearQueries`).
-pub struct QueryFor(pub u16);
-
-impl Test<Queued> for QueryFor {
-    fn test(&self, row: &Queued) -> bool {
+/// A queued query of one of this lookup's transmissions in flight: the
+/// same route and ID (`clearQueries`).
+impl<B, const S: usize, const A: usize> Test<Queued<B>> for Pending<S, A> {
+    fn test(&self, row: &Queued<B>) -> bool {
         match row {
-            Queued::Query { slot, .. } => *slot == self.0,
+            Queued::Query { route, id, .. } => {
+                let key = Transmission {
+                    route: *route,
+                    id: *id,
+                };
+                any(&self.attempts, self.attempt_count, &key)
+            }
             Queued::Connect { .. } => false,
             Queued::Close { .. } => false,
             Queued::Failed { .. } => false,
+            Queued::Respond { .. } => false,
         }
     }
 }
 
-/// Keep the queued outputs `test` does not pick, in order.
-pub fn drop_outputs<K: Test<Queued>, const Q: usize>(output: &mut Queue<Queued, Q>, test: &K) {
-    let mut left = output.len();
+/// Keep the queued items `test` does not pick, in order.
+pub fn drop_where<T, K: Test<T>, const N: usize>(queue: &mut Queue<T, N>, test: &K) {
+    let mut left = queue.len();
     while left > 0 {
-        match output.pop() {
+        match queue.pop() {
             Some(item) => {
                 if !test.test(&item) {
-                    let _ = output.push(item);
+                    let _ = queue.push(item);
                 }
             }
             None => {}
@@ -234,19 +277,67 @@ pub fn drop_outputs<K: Test<Queued>, const Q: usize>(output: &mut Queue<Queued, 
     }
 }
 
-/// Whether a queued output is one `test` picks. The queue goes round once
-/// and keeps its order.
-pub fn queued_any<K: Test<Queued>, const Q: usize>(
-    output: &mut Queue<Queued, Q>,
-    test: &K,
-) -> bool {
-    let mut found = false;
-    let mut left = output.len();
+/// Take out the first queued item `test` picks, if any; the others keep
+/// their order. The queue goes round once.
+pub fn take_where<T, K: Test<T>, const N: usize>(queue: &mut Queue<T, N>, test: &K) -> Option<T> {
+    let mut taken = None;
+    let mut left = queue.len();
     while left > 0 {
-        match output.pop() {
+        match queue.pop() {
+            Some(item) => taken = keep_or_take(queue, test, item, taken),
+            None => {}
+        }
+        left -= 1;
+    }
+    taken
+}
+
+/// One item of `take_where`: it becomes the taken one when it is the
+/// first `test` picks, and goes back otherwise.
+fn keep_or_take<T, K: Test<T>, const N: usize>(
+    queue: &mut Queue<T, N>,
+    test: &K,
+    item: T,
+    taken: Option<T>,
+) -> Option<T> {
+    match taken {
+        Some(first) => {
+            let _ = queue.push(item);
+            Some(first)
+        }
+        None => {
+            if test.test(&item) {
+                Some(item)
+            } else {
+                let _ = queue.push(item);
+                None
+            }
+        }
+    }
+}
+
+/// A held question with this handle that has not expired at `now`.
+pub struct LiveHandle {
+    pub handle: u64,
+    pub now: u64,
+}
+
+impl<B> Test<Asked<B>> for LiveHandle {
+    fn test(&self, row: &Asked<B>) -> bool {
+        (row.handle == self.handle) & (self.now < row.deadline)
+    }
+}
+
+/// Whether a queued item is one `test` picks. The queue goes round once
+/// and keeps its order.
+pub fn queue_any<T, K: Test<T>, const N: usize>(queue: &mut Queue<T, N>, test: &K) -> bool {
+    let mut found = false;
+    let mut left = queue.len();
+    while left > 0 {
+        match queue.pop() {
             Some(item) => {
                 found = found | test.test(&item);
-                let _ = output.push(item);
+                let _ = queue.push(item);
             }
             None => {}
         }

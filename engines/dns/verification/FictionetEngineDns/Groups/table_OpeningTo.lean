@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDns.Groups.Endpoint
+public import FictionetEngineDns.Groups.Open
 public import FictionetEngineDns.Groups.table_Test
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

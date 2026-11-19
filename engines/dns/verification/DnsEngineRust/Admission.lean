@@ -11,10 +11,11 @@ open Aeneas Aeneas.Std Result
 open fictionet_engine_dns
 
 set_option linter.unusedSimpArgs false
+set_option linter.unusedSectionVars false
 
 namespace DnsEngineRust
 
-variable {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
+variable {B : Type} [ob : message.Octets B] {L S A C Q P X : Usize} {cfg : DnsEngine.Config}
 
 /-! ## Servers: valid and distinct -/
 
@@ -217,7 +218,7 @@ theorem lookup_valid_iff (s : DnsEngine.State) (l : DnsEngine.Lookup)
 
 /-! ## Handles -/
 
-theorem handle_in_use_spec {st : Dns L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (k : U64) :
+theorem handle_in_use_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) (k : U64) :
     Dns.handle_in_use st k = ok (decide (∃ p ∈ s.lookups, p.request.handle = k.val)) := by
   have hany := any_slots_spec (Pending.Insts.CoreMarkerCopy S A)
     (table.HandleIs.Insts.Fictionet_engine_dnsTableTestPending S A) k

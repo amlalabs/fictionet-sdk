@@ -7,6 +7,7 @@ public import FictionetEngineHttp2.Groups.Settings
 public import FictionetEngineHttp2.Groups.ring_Ring
 public import FictionetEngineHttp2.Groups.Rejection
 public import FictionetEngineHttp2.Groups.octets_ByteRing
+public import FictionetEngineHttp2.Groups.WireFields
 public import FictionetEngineHttp2.Groups.Fragments
 public import FictionetEngineHttp2.Groups.Ping
 public import FictionetEngineHttp2.Groups.Block
@@ -75,8 +76,10 @@ structure Http2 (B : Type _) where
   streams : streams.Streams
   arena : octets.Arena
   wire : ring.Ring (Transmission B)
+  wire_fields : WireFields
   events : ring.Ring Event
   notices : Notices
+  scratch : alloc.vec.Vec Std.U8
   blocks : ring.Ring Std.U64
   fragments : Fragments
   limits : Limits

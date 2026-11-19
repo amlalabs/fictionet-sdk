@@ -53,7 +53,7 @@ private theorem parse_general_number_node {input : Slice U8} {start depth : Usiz
   have token : parse.value_end input start .Number depth limits .Alternate = ok (.Ok number.end) := by
     simp [parse.value_end, scanned, lex.number_spelling, parse.check_spelling,
       core.result.Result.Insts.CoreOpsTry.branch]
-  rw [parse.value, led, bind_ok]
+  rw [parse.value, parse.value_parts, led, bind_ok]
   rcases numeric with rfl | bounds
   · split
     all_goals first | contradiction | simp [token, core.result.Result.Insts.CoreOpsTry.branch]

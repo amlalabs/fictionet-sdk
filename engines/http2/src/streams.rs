@@ -13,6 +13,7 @@
 //! each side, reserved streams, records that may retire), so opening a
 //! stream and sweeping an idle table cost no scan.
 
+use crate::fields::Declared;
 use crate::octets::{Arena, Octets};
 use crate::ring::Ring;
 use crate::{Event, Sweep};
@@ -93,7 +94,7 @@ impl Phase {
         }
     }
 
-    fn initial(self) -> bool {
+    pub(crate) fn initial(self) -> bool {
         match self {
             Phase::Initial => true,
             _ => false,
@@ -107,7 +108,9 @@ pub const INITIAL_WINDOW: i64 = 65535;
 /// One stream's record, the spec's `Stream`, field for field. Counters
 /// are octets; the windows are signed (RFC 9113 section 6.9.2). An
 /// optional count is a value with a flag saying it is present
-/// (`declared` is `Some(declared)` when `has_declared`).
+/// (`reset_at` is `Some(reset_at)` when `has_reset_at`). A kept
+/// content-length is a `Declared`: `Beyond` is the spec's `capLength`
+/// of a value at or past 2^64 (owner decision 1).
 #[derive(Clone, Copy)]
 pub struct Stream {
     pub send_window: i64,
@@ -117,11 +120,9 @@ pub struct Stream {
     pub owed: u64,
     pub sent_content: u64,
     pub closed_at: u64,
-    pub declared: u64,
-    pub send_declared: u64,
+    pub declared: Declared,
+    pub send_declared: Declared,
     pub reset_at: u64,
-    pub has_declared: bool,
-    pub has_send_declared: bool,
     pub has_reset_at: bool,
     pub state: State,
     pub send_phase: Phase,
@@ -154,11 +155,9 @@ impl Stream {
             owed: 0,
             sent_content: 0,
             closed_at: 0,
-            declared: 0,
-            send_declared: 0,
+            declared: Declared::Absent,
+            send_declared: Declared::Absent,
             reset_at: 0,
-            has_declared: false,
-            has_send_declared: false,
             has_reset_at: false,
             state: State::Idle,
             send_phase: Phase::Initial,
@@ -178,24 +177,6 @@ impl Stream {
             send_no_content: false,
             connect_ready: false,
             peer_saw: false,
-        }
-    }
-
-    /// RFC 9113 section 8.1.1: the content-length received, if any.
-    pub fn declared(&self) -> Option<u64> {
-        if self.has_declared {
-            Some(self.declared)
-        } else {
-            None
-        }
-    }
-
-    /// The content-length sent, if any.
-    pub fn send_declared(&self) -> Option<u64> {
-        if self.has_send_declared {
-            Some(self.send_declared)
-        } else {
-            None
         }
     }
 
@@ -220,7 +201,7 @@ impl Stream {
             & (self.owed == 0)
             & (self.sent_content == 0)
             & (self.closed_at == 0);
-        let options = self.has_declared | self.has_send_declared | self.has_reset_at;
+        let options = self.declared.present() | self.send_declared.present() | self.has_reset_at;
         let phases = self.send_phase.initial() & self.recv_phase.initial();
         let flags = self.send_awaits_positive
             | self.requested
@@ -273,7 +254,7 @@ pub(crate) struct Streams {
 
 /// Where an identifier is in the order array, or would go. Opening a
 /// stream (HEADERS, PUSH_PROMISE) is the first reader of `Before`.
-#[allow(dead_code)]
+#[derive(Clone, Copy)]
 pub(crate) enum Place {
     At(usize),
     Before(usize),
@@ -376,9 +357,9 @@ impl Streams {
         Place::Before(low)
     }
 
-    /// The stored record of `id`, or the default one.
-    pub(crate) fn get(&self, id: u32) -> Stream {
-        match self.find(id) {
+    /// The stored record at `place` (from `find`), or the default one.
+    pub(crate) fn stored(&self, place: Place) -> Stream {
+        match place {
             Place::At(at) => self.records[self.order[at]],
             Place::Before(_) => Stream::new(),
         }

@@ -459,7 +459,7 @@ theorem good_sendHeaders (c : Connection) (id : Nat) (last : Bool) (f : Fields) 
         else ((HandleFrame {} c .send id (.headers last)).1,
           Put (HandleFrame {} c .send id (.headers last)).2 id
             { Lookup (HandleFrame {} c .send id (.headers last)).2 id with
-              sendDeclared := if empty || tunnel then none else length
+              sendDeclared := if empty || tunnel then none else length.map capLength
               sendNoContent := empty
               tunnel := tunnel })) := by
     intro length empty tunnel

@@ -38,24 +38,25 @@ private theorem numeric_dispatch_scan {input : Slice U8} {limits : fictionet_pro
     unfold parse.value_end at ending
     obtain ⟨scanned, scan, _⟩ := (bind_returns _ _ _).mp ending
     exact ⟨scanned, scan⟩
-  rw [parse.value, dispatch, bind_ok] at parsed
-  split at parsed
+  obtain ⟨_, parts⟩ := value_parts_returned parsed
+  rw [parse.value_parts, dispatch, bind_ok] at parts
+  split at parts
   all_goals try (solve | exfalso; revert numeric; unfold NumberDispatch; decide)
   case h_8 =>
     rcases numeric with minus | ⟨lower, upper⟩
     · subst byte
       contradiction
-    · rw [ite_eq_left lower, ite_eq_left upper] at parsed
-      exact fromEnding ((bind_returns _ _ _).mp parsed).choose_spec.1
-  exact fromEnding ((bind_returns _ _ _).mp parsed).choose_spec.1
+    · rw [ite_eq_left lower, ite_eq_left upper] at parts
+      exact fromEnding ((bind_returns _ _ _).mp parts).choose_spec.1
+  exact fromEnding ((bind_returns _ _ _).mp parts).choose_spec.1
 
 private theorem value_attempt_number_work {input : Slice U8} {limits : fictionet_proto_json.Limits}
     {mode : Spelling} {start depth : Usize}
     (parsed : parse.value input start depth limits mode = ok result) :
     ∃ visits reads, ValueAttemptNumberWork input limits mode start depth result visits reads ∧
       visits ≤ 4 * (input.length + 1) ∧ reads ≤ 5 * input.length := by
-  have stages := parsed
-  unfold parse.value at stages
+  obtain ⟨_, stages⟩ := value_parts_returned parsed
+  unfold parse.value_parts at stages
   obtain ⟨byte, dispatch, _⟩ := (bind_returns _ _ _).mp stages
   by_cases numeric : NumberDispatch byte
   · obtain ⟨_, scanned⟩ := numeric_dispatch_scan dispatch numeric parsed

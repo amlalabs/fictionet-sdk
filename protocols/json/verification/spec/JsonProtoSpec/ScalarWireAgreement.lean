@@ -57,7 +57,7 @@ theorem DocumentTokens.scalar_value {capacity : Usize} {input : Slice U8}
   have ⟨noObject, noArray⟩ := meaning.noncontainer
   have parent := (value_empty_member_links read).2.2.2.2
   have exited : cursor.parent = NO_NODE := by
-    unfold parse.enter at entered
+    unfold parse.enter parse.enter_parts at entered
     cases kind : root.kind <;> simp only [kind] at entered
     case Object => exact (noObject kind).elim
     case Array => exact (noArray kind).elim

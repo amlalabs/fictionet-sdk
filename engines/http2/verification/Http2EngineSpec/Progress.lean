@@ -68,24 +68,40 @@ theorem drainFields_step (o : Options) (s : State) :
   have other : (Input.drainFields == Input.drainWire) = false := by decide
   simp [live, other]
 
-/-- RFC 9113 section 6.5.3: the clock is always accepted. It queues nothing,
-    and on a connection that has not failed it moves by the whole amount. -/
-theorem tick_step (o : Options) (s : State) (ms : Nat) :
+/-- RFC 9113 section 6.5.3: a tick is always accepted on a failed
+    connection, and on a live one when it stays inside the 64-bit clock
+    (`clockMax`, owner decision 1). It queues nothing, and on a connection
+    that has not failed it moves by the whole amount. -/
+theorem tick_step (o : Options) (s : State) (ms : Nat)
+    (room : s.engine.failure = none → s.engine.now + ms ≤ clockMax) :
     admitted o s (.tick ms) = true ∧
     (advance o s (.tick ms)).wire = s.wire ∧
     (advance o s (.tick ms)).events = s.events ∧
     (advance o s (.tick ms)).processFields = s.processFields ∧
     (s.engine.failure = none → (advance o s (.tick ms)).engine.now = s.engine.now + ms) := by
-  refine ⟨by simp [admitted, Input.localSubmission], ?_⟩
   by_cases live : s.engine.failure = none
-  · simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted,
-      baseAdvance, enqueue, Advance, live, emittedError]
+  · have fits := room live
+    refine ⟨by simp [admitted, Input.localSubmission, live, fits], ?_⟩
+    simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted,
+      baseAdvance, enqueue, Advance, live, emittedError, fits]
   · have failed : s.engine.failure.isSome = true := by
       cases h : s.engine.failure with
       | none => exact absurd h live
       | some _ => rfl
+    refine ⟨by simp [admitted, Input.localSubmission, failed], ?_⟩
     simp [advance, admitted, Input.localSubmission, proposed, Input.peerDriven, attempted,
       baseAdvance, enqueue, Advance, live, failed, emittedError]
+
+/-- Owner decision 1, fail closed: on a live connection, a tick that would
+    carry the clock past `clockMax` is refused under every option set and
+    changes nothing. -/
+theorem tick_refused (o : Options) (s : State) (ms : Nat) (live : s.engine.failure = none)
+    (past : clockMax < s.engine.now + ms) :
+    admitted o s (.tick ms) = false ∧ advance o s (.tick ms) = s := by
+  have out : Input.supported s (.tick ms) = false := by
+    simp [Input.supported, live]; omega
+  have no : admitted o s (.tick ms) = false := by simp only [admitted, out, Bool.false_and]
+  exact ⟨no, by simp [advance, no]⟩
 
 /-- Anything that steps as the spec says: an engine meeting its obligations
     at reachable states, or the spec transition itself at any state. -/
@@ -218,7 +234,8 @@ theorem Stepper.drain_all {σ : Type} (m : Stepper σ) (s : σ) (h : m.ok s) :
     empty, and a connection that has not failed has its clock moved by the
     whole tick. Nothing is assumed about what the queues held or about any
     later input fitting. -/
-theorem Stepper.drain_then_tick {σ : Type} (m : Stepper σ) (s : σ) (h : m.ok s) (ms : Nat) :
+theorem Stepper.drain_then_tick {σ : Type} (m : Stepper σ) (s : σ) (h : m.ok s) (ms : Nat)
+    (room : (m.view s).engine.failure = none → (m.view s).engine.now + ms ≤ clockMax) :
     m.accepts s (drains (m.view s) ++ [.tick ms]) ∧
     (m.view (m.run s (drains (m.view s) ++ [.tick ms]))).wire = [] ∧
     (m.view (m.run s (drains (m.view s) ++ [.tick ms]))).events = [] ∧
@@ -229,15 +246,16 @@ theorem Stepper.drain_then_tick {σ : Type} (m : Stepper σ) (s : σ) (h : m.ok 
   have d := m.drain_all s h
   have hd := m.ok_run s (drains (m.view s)) h
   obtain ⟨o, accepted, advanced⟩ := m.submits (m.run s (drains (m.view s))) (.tick ms) hd
+  have same := d.2.2.2.2
+  simp only [clock, Prod.mk.injEq] at same
   have t := tick_step o (m.view (m.run s (drains (m.view s)))) ms
+    (by rw [same.1, same.2]; exact room)
   simp only [Stepper.run_append, Stepper.accepts_append, Stepper.accepts, Stepper.run, and_true]
   refine ⟨⟨d.1, accepted.symm.trans t.1⟩, ?_, ?_, ?_, ?_⟩
   · rw [← advanced, t.2.1, d.2.1]
   · rw [← advanced, t.2.2.1, d.2.2.1]
   · rw [← advanced, t.2.2.2.1, d.2.2.2.1]
   · intro live
-    have same := d.2.2.2.2
-    simp only [clock, Prod.mk.injEq] at same
     rw [← advanced, t.2.2.2.2 (by rw [same.1]; exact live), same.2]
 
 /-- The spec transition itself, under any fixed receiver options, at any state. -/
@@ -263,21 +281,23 @@ theorem engineStepper_run {σ : Type} (e : Engine σ) (h : Obligations e) (cfg :
   | cons i is ih => exact ih _
 
 /-- No deadlock, for the spec: from any state at all, draining and then
-    ticking is accepted step by step. -/
-theorem drain_then_tick (o : Options) (s : State) (ms : Nat) :
+    ticking inside the 64-bit clock is accepted step by step. -/
+theorem drain_then_tick (o : Options) (s : State) (ms : Nat)
+    (room : s.engine.failure = none → s.engine.now + ms ≤ clockMax) :
     (specStepper o).accepts s (drains s ++ [.tick ms]) ∧
     ((specStepper o).run s (drains s ++ [.tick ms])).wire = [] ∧
     ((specStepper o).run s (drains s ++ [.tick ms])).events = [] ∧
     ((specStepper o).run s (drains s ++ [.tick ms])).processFields = [] ∧
     (s.engine.failure = none →
       ((specStepper o).run s (drains s ++ [.tick ms])).engine.now = s.engine.now + ms) :=
-  (specStepper o).drain_then_tick s trivial ms
+  (specStepper o).drain_then_tick s trivial ms room
 
 /-- No deadlock, for every engine that meets the obligations: from any
     reachable state it accepts one drain per queued item and then the tick,
     ends with nothing queued, and a live connection's clock has moved. -/
 theorem reachable_drain_then_tick {σ : Type} (e : Engine σ) (h : Obligations e) (cfg : Config)
-    (s : σ) (reachable : e.Reachable cfg s) (ms : Nat) :
+    (s : σ) (reachable : e.Reachable cfg s) (ms : Nat)
+    (room : (e.view s).engine.failure = none → (e.view s).engine.now + ms ≤ clockMax) :
     (engineStepper e h cfg).accepts s (drains (e.view s) ++ [.tick ms]) ∧
     (e.view (e.run s (drains (e.view s) ++ [.tick ms]))).wire = [] ∧
     (e.view (e.run s (drains (e.view s) ++ [.tick ms]))).events = [] ∧
@@ -285,22 +305,24 @@ theorem reachable_drain_then_tick {σ : Type} (e : Engine σ) (h : Obligations e
     ((e.view s).engine.failure = none →
       (e.view (e.run s (drains (e.view s) ++ [.tick ms]))).engine.now =
         (e.view s).engine.now + ms) := by
-  have r := (engineStepper e h cfg).drain_then_tick s reachable ms
+  have r := (engineStepper e h cfg).drain_then_tick s reachable ms room
   rw [engineStepper_run] at r
   exact r
 
 /-- Storage and protocol readiness jointly permit a local submission.
     A storage-only promise was false for flow-starved DATA. -/
 theorem ready_fitting_accepted (o : Options) (s : State) (i : Input)
-    (ready : localReady o s i = true)
+    (inside : i.supported s = true) (ready : localReady o s i = true)
     (fit : fits s (proposed o s i) = true) : admitted o s i = true := by
-  simp [admitted, ready, fit]
+  simp only [admitted, inside, ready, fit, Bool.and_self, Bool.or_true]
 
 /-- Inputs that are not local calls are never refused: received frames,
-    reader errors, the clock, timers, transport loss, drains and retirement. -/
+    reader errors, the clock inside its 64 bits, timers, transport loss,
+    drains and retirement. -/
 theorem other_accepted (o : Options) (s : State) (i : Input)
-    (other : i.localSubmission = false) : admitted o s i = true := by
-  simp [admitted, other]
+    (inside : i.supported s = true)
+    (other : i.localSubmission = false) : admitted o s i = true :=
+  admitted_of_not_local o s i inside other
 
 /-- A drained live connection that is within its budgets accepts a PING: one
     descriptor, no new stream record, no field fragment. -/
@@ -379,7 +401,7 @@ theorem drained_ping_with_byte_room (o : Options) (s : State) (bytes : Bytes)
   have ready : localReady o s (.ping bytes) = true := by
     simp [localReady, baseAdvance, eight, kernel, enqueue, HandleFrame, Ignored,
       FrameError, AcceptFrame, MaxWindow, transmission, live, open_, CarriesFields]
-  have accepted := ready_fitting_accepted o s _ ready fit
+  have accepted := ready_fitting_accepted o s _ rfl ready fit
   refine ⟨accepted, ?_⟩
   simp only [advance, accepted, ↓reduceIte, proposed, Input.peerDriven,
     Bool.false_and, Bool.false_eq_true, result, sweep_wire]

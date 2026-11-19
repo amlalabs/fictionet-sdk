@@ -7,10 +7,15 @@ public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
 public import FictionetCodec.Groups.view_Value
+public import FictionetProtoDns.Groups.dns_message_Error
 public import FictionetProtoDns.Groups.dns_message_Header
-public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_Section
-public import FictionetProtoDns.Groups.dns_message_Stage
+public import FictionetProtoDns.Groups.dns_message_Record
+public import FictionetProtoDns.Groups.dns_message_Question
+public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_reset
+public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_end
+public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_coreSMU8
+public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_coreSourceResultFedEventError
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -127,5 +132,25 @@ def dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.show
       dns_message.show_record_data fictionet_codecviewViewInst record
         name_span.end place view4
     fictionet_codecviewViewInst.close view5
+
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_message::Event, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::ReadMessage}]
+    Source: 'protocols/dns/src/dns/message.rs' -/
+@[reducible]
+def dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError :
+  fictionet_codec.parse.Parse dns_message.ReadMessage dns_message.Event
+  dns_message.Error := {
+  fictionet_coreSMSelfU8Inst :=
+    dns_message.ReadMessage.Insts.Fictionet_coreSMU8
+  fictionet_coreSourceSelfResultFedSelf_ErrorInst :=
+    dns_message.ReadMessage.Insts.Fictionet_coreSourceResultFedEventError
+  «end» :=
+    dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end
+  reset :=
+    dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.reset
+  «show» := fun {V : Type} (fictionet_codecviewViewInst :
+    fictionet_codec.view.View V) =>
+    dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.show
+    fictionet_codecviewViewInst
+}
 
 end fictionet_proto_dns

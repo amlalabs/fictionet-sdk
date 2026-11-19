@@ -77,3 +77,17 @@ fn cut(bencher: Bencher<'_, '_>, size: usize) {
         });
     assert_eq!(wrong, 0, "every checksum matched the reference");
 }
+
+/// A whole message checksummed using the shared SIMD layer.
+#[divan::bench(args = SIZES)]
+fn whole_simd(bencher: Bencher<'_, '_>, size: usize) {
+    let bytes = message(size);
+    let expected = reference(&bytes);
+    let mut wrong = 0u64;
+    Bench::new(bencher).case(size).bytes(size).run(|| {
+        if fictionet_codec::checksum::internet_simd(black_box(&bytes)) != expected {
+            wrong += 1;
+        }
+    });
+    assert_eq!(wrong, 0, "every checksum matched the reference");
+}

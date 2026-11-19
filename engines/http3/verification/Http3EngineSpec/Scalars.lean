@@ -530,7 +530,7 @@ noncomputable def next (state : Connection) : Event → Option Connection
 noncomputable def receiver (upper : Nat) : Engine Connection where
   start := initial
   supports _ := True
-  capacity := fun _ => ⟨64, upper, 0, 64⟩
+  capacity := fun _ => ⟨64, upper, 0, 64, 64, upper⟩
   prepare := fun state event => (next state event).map fun after =>
     { lowerAdded := after.lower.drop state.lower.length
       upperAdded := after.upper.drop state.upper.length
@@ -596,18 +596,18 @@ theorem goaway_step : (receiver 1).step connection (.frame 2 (.goaway 64) false 
   simp only [Engine.step, Engine.submit, receiver, next, goaway_result, Option.map_some,
     Option.getD_some, id_eq]
   simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.deferred,
-    Output.upper, outstandingStorage, connection, putStream, initial, emit]
+    Output.upper, Output.applicationItems, outstandingStorage, connection, putStream, initial, emit]
 
 theorem goaway_pending : (receiver 0).step connection (.frame 2 (.goaway 64) false false false) = none := by
   simp only [Engine.step, Engine.submit, receiver, next, goaway_result, Option.map_some, id_eq]
   simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.deferred,
-    Output.upper, outstandingStorage, connection, putStream, initial, emit]
+    Output.upper, Output.applicationItems, outstandingStorage, connection, putStream, initial, emit]
 
 theorem frame_error_step : (receiver 1).step connection (error 2) =
     some (connectionError connection .frame) := by
   simp [Engine.step, Engine.submit, receiver, next, error, faultResult,
     Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.deferred,
-    Output.upper, Output.lower, Output.Mandatory, List.filter_cons, outstandingStorage, connection, putStream, initial, connectionError, emit]
+    Output.upper, Output.lower, Output.Mandatory, Output.applicationItems, List.filter_cons, outstandingStorage, connection, putStream, initial, connectionError, emit]
 
 def truncated := { cursor with framed := (1, Http3Spec.Streaming.FrameReader.payloadState 7 1) }
 def truncatedCandidate := { truncated with framed := (1, Http3Spec.Streaming.FrameReader.payloadState 7 0), payload := { Http3Spec.Streaming.Payload.start .single with header := .tail 0x40 [] } }

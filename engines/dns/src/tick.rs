@@ -1,15 +1,15 @@
 //! `Transition.tick`: time moves on, expired work finishes, every due
-//! lookup is serviced once (`Service`), and idle connections close
-//! (`closeIdle`). The engine holds no question for its server yet, so
-//! `AnswerAll` has nothing to answer.
+//! lookup is serviced once (`Service`), every held question is answered
+//! (`AnswerAll`), and idle connections close (`closeIdle`).
 //!
 //! Lookups are visited by list position `at`; their rows live in slot
 //! `self.lookups.slot(at)`.
 
-use crate::table::{self, ClientTo, Expired, KeyIs, OnTcp, OpeningTo, PortTaken};
-use crate::{Attempt, Config, Dns, Endpoint, Failure, Open, Pending, Queued, Route, Rtt, lookup};
+use crate::table::{self, ClientTo, Expired, KeyIs, OpeningTo, PortTaken};
+use crate::{Attempt, Config, Dns, Endpoint, Failure, Open, Pending, Queued, Route, lookup};
 
 impl<
+    B,
     const L: usize,
     const S: usize,
     const A: usize,
@@ -17,19 +17,20 @@ impl<
     const Q: usize,
     const P: usize,
     const X: usize,
-> Dns<L, S, A, C, Q, P, X>
+> Dns<B, L, S, A, C, Q, P, X>
 {
-    /// `Transition.tick`. It becomes `Input::Tick` once its refinement
-    /// proof is done; until then only the tests call it.
-    #[allow(dead_code, reason = "Input::Tick waits for its refinement proof")]
+    /// `Transition.tick`, for an elapsed time that keeps the clock below
+    /// `CLOCK_LIMIT` (`Input::Tick` checks it).
     pub(crate) fn tick(&mut self, elapsed: u64) {
         self.advance(elapsed);
         self.service();
+        self.answer_all();
         self.close_idle();
     }
 
     /// `advance`: move the clock, finish every lookup past its deadline or
-    /// out of work, in order, and drop the opens past their deadline.
+    /// out of work, in order, drop the opens past their deadline, and
+    /// expire the held questions past theirs (`expireAsked`).
     fn advance(&mut self, elapsed: u64) {
         self.now += elapsed;
         let mut at = 0;
@@ -41,6 +42,7 @@ impl<
         }
         self.opening_count =
             table::remove(&mut self.opening, self.opening_count, &Expired(self.now));
+        self.expire_asked();
     }
 
     /// Finish the lookup at position `at` when its deadline has passed
@@ -62,15 +64,15 @@ impl<
         false
     }
 
-    /// `finish` with a failure: drop the lookup's queued queries
-    /// (`clearQueries`: they are the queries naming its slot), release it
-    /// and its credits, and queue its result.
-    fn finish(&mut self, at: usize, why: Failure) {
+    /// `finish` with a failure: drop the queued queries of the lookup's
+    /// transmissions (`clearQueries`: by route and ID), release it and its
+    /// credits, and queue its result.
+    pub(crate) fn finish(&mut self, at: usize, why: Failure) {
         let slot = self.lookups.slot(at);
         if slot < L {
             let handle = self.lookups.rows[slot].request.handle;
             let credits = 2 * self.lookups.rows[slot].remaining as u64 + 1;
-            table::drop_outputs(&mut self.output, &table::QueryFor(slot as u16));
+            table::drop_where(&mut self.output, &self.lookups.rows[slot]);
             self.lookups.remove_at(at);
             self.client_credits -= credits;
             self.enqueue(Queued::Failed { handle, why });
@@ -146,22 +148,6 @@ impl<
             }
             Route::Tcp { .. } => self.config.tcp_wait,
         }
-    }
-
-    /// The RTT cache's prediction for `local`'s address and `remote`: the
-    /// newest row for the pair, or `no_history`.
-    fn predicted(&self, local: &Endpoint, remote: &Endpoint) -> u64 {
-        let at = self.rtts.find(&RttFor {
-            local: *local,
-            remote: *remote,
-        });
-        if at < self.rtts.count {
-            let slot = self.rtts.slot(at);
-            if slot < crate::RTT_ROWS {
-                return self.rtts.rows[slot].value;
-            }
-        }
-        self.config.no_history as u64
     }
 
     /// A next server and source address for which the draw `(id, port)`
@@ -385,17 +371,18 @@ impl<
             self.client_credits -= 2;
             self.touch(route);
             self.draw = None;
+            let question = self.question(slot as u16);
             self.enqueue(Queued::Query {
                 route,
                 id,
-                slot: slot as u16,
+                question,
                 opt,
             });
         }
     }
 
     /// `touch`: a complete message on a connection is activity now.
-    fn touch(&mut self, route: Route) {
+    pub(crate) fn touch(&mut self, route: Route) {
         match route {
             Route::Tcp { key } => {
                 let mut at = 0;
@@ -431,24 +418,14 @@ impl<
             return false;
         }
         let connection = self.connections[at];
-        let idle = if connection.client {
-            0
-        } else {
-            match self.server_idle {
-                Some(milliseconds) => milliseconds,
-                None => self.config.server_idle,
-            }
-        };
+        let idle = self.idle_ms(connection.client);
         if idle > self.now {
             return false;
         }
         if connection.activity > self.now - idle {
             return false;
         }
-        if self.lookups.any(&OnTcp(connection.key)) {
-            return false;
-        }
-        if table::queued_any(&mut self.output, &table::Uses(connection.key)) {
+        if self.outstanding(connection.key) {
             return false;
         }
         self.connection_count = table::remove(
@@ -543,16 +520,4 @@ enum OpenChoice {
     Wait,
     Open { local: Endpoint, remote: Endpoint },
     Nothing,
-}
-
-/// The RTT row for a query from `local`'s address to `remote` (`rttKey`).
-struct RttFor {
-    local: Endpoint,
-    remote: Endpoint,
-}
-
-impl table::Test<Rtt> for RttFor {
-    fn test(&self, row: &Rtt) -> bool {
-        row.is_for(&self.local, &self.remote)
-    }
 }

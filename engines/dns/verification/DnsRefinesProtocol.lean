@@ -790,23 +790,21 @@ theorem classify_adCdDisregarded (cfg : Config) (now : Nat) (p : Pending) :
   rfl
 
 /-- RFC 2181 section 9: a reply with TC set is never used as an answer. The
-engine queries again over TCP, or, when the reply's channel already had
-TCP's limit and no larger one exists, reports the size failure. -/
+engine queries again over TCP, or, when the reply came over TCP and no
+larger channel exists, reports the size failure. -/
 theorem classify_tc (cfg : Config) (now : Nat) (p : Pending) (m : Message)
     (h : m.header.tc = true) :
     (classify cfg now p m = .tcp ∨ classify cfg now p m = .finish (.failed .truncated)) ∧
     Dns.TcReplyHandling m (stageLimit p) false
       (if classify cfg now p m = .tcp then some 65535 else none) := by
   have hsize : p.udpSize.val < 65536 := p.udpSize.isLt
-  by_cases hfull : (p.tcp || (p.edns && p.udpSize.val == 65535)) = true
-  · have hc : classify cfg now p m = .finish (.failed .truncated) := by
-      simp only [classify, h, ite_true, hfull]
+  cases ht : p.tcp with
+  | true =>
+    have hc : classify cfg now p m = .finish (.failed .truncated) := by
+      simp only [classify, h, ite_true, ht]
     have hlimit : stageLimit p = 65535 := by
-      unfold stageLimit queryOpt
-      cases htcp : p.tcp
-      · simp only [htcp, Bool.false_or, Bool.and_eq_true, beq_iff_eq] at hfull
-        simp [hfull.1, Dns.Opt.payloadSize, hfull.2]
-      · simp
+      unfold stageLimit
+      simp [ht]
     refine ⟨Or.inr hc, ?_⟩
     rw [hc, hlimit]
     refine ⟨by decide, ?_, ?_⟩
@@ -814,12 +812,13 @@ theorem classify_tc (cfg : Config) (now : Nat) (p : Pending) (m : Message)
       simp at hn
     · intro _
       exact ⟨rfl, fun hlt => absurd hlt (by decide)⟩
-  · have hc : classify cfg now p m = .tcp := by
-      simp only [classify, h, ite_true, hfull]
+  | false =>
+    have hc : classify cfg now p m = .tcp := by
+      simp only [classify, h, ite_true, ht]
       rfl
     have hlimit : stageLimit p ≤ 65535 := by
       unfold stageLimit queryOpt
-      cases p.tcp <;> cases p.edns <;> simp [Dns.Opt.payloadSize] <;> omega
+      cases p.edns <;> simp [ht, Dns.Opt.payloadSize] <;> omega
     refine ⟨Or.inl hc, ?_⟩
     rw [hc]
     refine ⟨hlimit, ?_, ?_⟩

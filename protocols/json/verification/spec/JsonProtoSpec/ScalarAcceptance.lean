@@ -62,7 +62,7 @@ theorem scalar_acceptance_complete {capacity : Usize} {input : Slice U8} {limits
     cases read : root.kind <;> first
       | exact (notObject read).elim
       | exact (notArray read).elim
-      | simp only [cursor, parent]
+      | simp only [parse.enter_parts, cursor, parent]
   have trailingSkip := lexed_end_ready trailing (value_progress parsed).2.2 remaining
   have decoded := decode_trace_ready (mode := mode) inputRoom leading parsed
     (show parse.Index.push initial root = ok (.Ok 0#usize, index) from reserved) entered
