@@ -1,5 +1,5 @@
 import IpRustKeep6Released
-import IpRustIcmpArms6
+import IpRustEcho6
 
 /-! # `packet6`'s step theorem: the walk and its loop
 
@@ -541,18 +541,52 @@ theorem step6_goes {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     · exact .inl ⟨s', done, low⟩
     · exact .inr again
 
+/-! ## The Echo Request arm -/
+
+/-- The Echo Request arm for a packet with a Jumbo Payload (RFC 2675), past
+40 + 65,535 octets: open. The reply's data would not fit the engine's
+drafts (`OutgoingIn`, `maxDraft`), and the spec keeps it whole; it waits on
+I0's ruling (ledger, 12:05). -/
+def Echo6Jumbo {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) : Prop :=
+  ∀ m1 (released : receive6.Released S), Released6 s m released m1 →
+    released.count.val < 2 →
+    ∀ (packet : B) (at_ : receive6.Walking) (protocol : U8) (position : Usize),
+    Input6 bytes packet at_ position → protocol.val = 58 →
+    (∀ spec, IpSpec.ValidIcmp (IpSpec.control6 (octets (bytes packet)) at_.limit.val
+      position.val at_.fragmented spec)) →
+    byteAt (FictionetSpec.Ip.slice (octets (bytes packet)) position.val
+      (at_.limit.val - position.val)) 0 = 128 →
+    40 + 65535 < at_.limit.val →
+    ∃ r s', receive6.Ip.dispatch6 inst s packet at_ protocol position released = ok (r, s') ∧
+      Dispatched6 bytes s m1 (octets (bytes packet)) at_.limit.val protocol.val position.val
+        at_.fragmented at_.group r s'
+
+/-- The Echo Request arm (`dispatch6_echo6`), with the jumbogram case open
+(`Echo6Jumbo`). -/
+theorem echo6_arm {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (jumbo : Echo6Jumbo bytes inst s m) :
+    Icmp6Arm bytes inst s m (fun b => byteAt b 0 = 128) := by
+  intro m1 released rs small packet at_ protocol position inp icmp valid kind
+  by_cases long : 40 + 65535 < at_.limit.val
+  · exact jumbo m1 released rs small packet at_ protocol position inp icmp valid kind long
+  · exact dispatch6_echo6 bytes laws s m m1 rel packet at_ protocol position released rs small
+      inp icmp valid kind (by omega)
+
 /-! ## The step theorem, over the open rows -/
 
 /-- `packet6` takes every IPv6 packet and is a spec step, with the Echo
-Request and Packet Too Big arms (`Icmp6Arm`), the open rows of a Fragment
-header (`Fragment6Open`) and the turns with two or more completed
-reassemblies on the way (`Nested6Open`) taken as given. -/
+Request to a jumbogram (`Echo6Jumbo`), the Packet Too Big arm (`Icmp6Arm`),
+the open row of a Fragment header (`Fragment6Open`) and the turns with two
+or more completed reassemblies on the way (`Nested6Open`) taken as given. -/
 theorem packet6_refines_of_open {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
     (kept : IpSpec.Kept (conf s.config Q S F H) m) (b : B) (group : Bool)
     (serial : s.next_serial.val + 1 < 2 ^ 64)
-    (echo6 : Icmp6Arm bytes inst s m (fun b => byteAt b 0 = 128))
+    (jumbo6 : Echo6Jumbo bytes inst s m)
     (tooBig6 : Icmp6Arm bytes inst s m (fun b => byteAt b 0 = 2 ∧
       (conf s.config Q S F H).discover6 = true))
     (rows : Fragment6Open bytes inst s m) (nested : Nested6Open bytes inst s m) :
@@ -560,7 +594,8 @@ theorem packet6_refines_of_open {Draft : Type} {draft : Draft → List U8} {Q S 
       LowerStep bytes s m (.packet6 (octets (bytes b)) group) s' :=
   packet6_of_steps bytes laws s m rel
     (step6_goes bytes laws s m rel kept
-      (dispatch6_arms bytes laws s m rel serial kept.pathNormal echo6 tooBig6) rows nested)
+      (dispatch6_arms bytes laws s m rel serial kept.pathNormal
+        (echo6_arm bytes laws s m rel jumbo6) tooBig6) rows nested)
     b group
 
 end Packet6
@@ -575,4 +610,5 @@ end IpRust
 #print axioms IpRust.fragment6_goes_clean
 #print axioms IpRust.fragment6_goes
 #print axioms IpRust.step6_goes
+#print axioms IpRust.echo6_arm
 #print axioms IpRust.packet6_refines_of_open
