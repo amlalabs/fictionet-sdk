@@ -83,7 +83,7 @@ required by this existing endpoint profile remain so.
 | 7.1, B.4 | Bind the suite's HKDF hash to the protocol assignment; use fixed HKDF labels and transcript cutoffs; derive early, handshake, application, exporter and resumption secrets at the specified stages. | `RecordServicesOk.suiteHash`, `ReceiveHandshake.suite_hash`, `HkdfLabelEncoding`, `Supported`, `extract`, `expandLabel`, `derive`, `installEarly`, `installHandshake`, `installApplication`, `resumptionForTicket` |
 | 7.2, 7.3 | Update traffic secret using traffic upd; derive key/IV from the current directional secret. | `commitMessage`, `keyBytes`, `nonce` |
 | 7.4.1, 7.4.2 | Preserve the full FFDHE/ECDHE shared-secret width, including leading zeros; reject all-zero X25519/X448. | `SharedSecretOk`, `GroupServicesOk`, `ServerChecks`, `agreement` |
-| 7.5 | Use exporter_master_secret unless early use is explicitly requested; absent and empty contexts are equivalent. | `Input.exporter`, `Input.earlyExporter`, `exporter`, `Step.exporter`, `Step.earlyExporter` |
+| 7.5 | Use exporter_master_secret unless early use is explicitly requested, and only once it is installed; absent and empty contexts are equivalent. | `Input.exporter`, `Input.earlyExporter`, `exporter`, `Step.exporter`, `Step.earlyExporter`, `exporter_enabled` |
 | 9.1 | Support required AES-GCM, RSA and ECDSA schemes and secp256r1. | `Supported` |
 | 9.2 | Implement mandatory extensions; signatures/groups accompany non-PSK hellos; groups and shares occur together; server rejects missing requirements. | `Tls.MandatoryExt`, `Tls.Recognition`, `helloChecks`, `extChecks` |
 | 9.3 | Support advertised parameters and ignore unknown offers and ticket extensions. | `Supported`, `SentHello`, `ServerChecks`, `extChecks`, `interpreted` |
@@ -2728,7 +2728,8 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
           c.nowMs + elapsed - p.issuedAt ≤ min p.lifetime 604800 * 1000 ∧
           c.nowMs + elapsed - p.authenticationAt ≤ cfg.ticketMaterialLifetime } []
   | exporter (c : State) (label : Bytes) (context : Option Bytes) (length : Nat) :
-      c.failed = false → c.clientFinished = true → 0 < label.length → label.length + 6 ≤ 255 →
+      c.failed = false → c.clientFinished = true → c.exporterMaster ≠ [] →
+      0 < label.length → label.length + 6 ≤ 255 →
       (∀ b ∈ label, 0 < b.toNat ∧ b.toNat < 128) →
       length ≤ 255 * c.hash.length →
       Step w k cfg c (.exporter label context length) c

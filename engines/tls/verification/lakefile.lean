@@ -344,3 +344,24 @@ package tlsSpec where
 
 -- The frames of earlyRun: its four received records, in order.
 @[default_target] lean_lib TlsReceiveFramesExample
+
+-- Decision 14: every installed secret is one hash long; the exporter secret.
+@[default_target] lean_lib TlsSecretsHeld
+
+-- Decision 17: the client window of quiet_reachable at a QUIC service position.
+@[default_target] lean_lib TlsQuietWalk
+
+-- Decision 16: h3Service, a QUIC client walk that negotiates h3 (for the QUIC lane).
+@[default_target] lean_lib TlsQuicH3Hello
+@[default_target] lean_lib TlsQuicH3Example
+
+-- R6: quiet_client_position at a position of h3Service.
+@[default_target] lean_lib TlsQuietWalkWitness
+
+-- Decision 14: the exporter step exists under its old premises on reachable states.
+@[default_target] lean_lib TlsExporterEnabled
+
+-- Decision 17: where the server twin of quiet_reachable fails as planned.
+@[default_target] lean_lib TlsQuietServer
+
+@[default_target] lean_lib TlsQuietServerWitness
