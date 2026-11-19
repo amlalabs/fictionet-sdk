@@ -6,8 +6,7 @@ import TcpEngineRefines.Events.IllegalOptions
 
 Each input's core (`Events/Below.lean`, `Events/IllegalOptions.lean`)
 meets `BelowCore`. `below_event_of_core` (Trunk/Wrap.lean) then gives the
-input's public step theorem `BelowEventAt`. None of these inputs is a
-segment, so the clip's premise is `True`.
+input's public step theorem `BelowEventAt`.
 
 - `icmp_contract`: an ICMP error (RFC 9293 section 3.9.2.2, RFC 1122
   section 4.2.3.9).
@@ -57,7 +56,7 @@ theorem icmp_event (W : World B S)
     (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (e : types.IcmpError) :
     BelowEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.Icmp e) :=
-  below_event_of_core W _ fin (icmp_contract W e) trivial
+  below_event_of_core W _ fin (icmp_contract W e)
 
 /-- RFC 1191 and RFC 8201: the translated path MTU is the machine's step
 for it. -/
@@ -65,14 +64,14 @@ theorem path_mtu_event (W : World B S)
     (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (mtu : U32) :
     BelowEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.PathMtu mtu) :=
-  below_event_of_core W _ fin (path_mtu_contract W mtu) trivial
+  below_event_of_core W _ fin (path_mtu_contract W mtu)
 
 /-- RFC 9293 section 3.1 (MUST-7): the translated drop of a segment with an
 illegal option length is the machine's step for it. -/
 theorem illegal_options_event (W : World B S)
     (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     BelowEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .IllegalOptions :=
-  below_event_of_core W _ fin (illegal_options_contract W) trivial
+  below_event_of_core W _ fin (illegal_options_contract W)
 
 #print axioms icmp_event
 #print axioms path_mtu_event
