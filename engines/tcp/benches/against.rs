@@ -41,7 +41,7 @@ use std::rc::Rc;
 use std::sync::Mutex;
 
 use divan::{Bencher, counter::BytesCount};
-use fictionet_bench_support::Counter;
+use fictionet_bench_support::{Counter, Counts};
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
@@ -1255,19 +1255,9 @@ fn control(bencher: Bencher, case: Control) {
             counter.disable();
             counts.push(counter.read());
         }
-        counts.sort_unstable();
-        let instructions = if counts.is_empty() {
-            "unavailable".to_owned()
-        } else {
-            format!(
-                "{} [{}..{}]",
-                (counts[(counts.len() - 1) / 2] + counts[counts.len() / 2]) / 2,
-                counts[0],
-                counts[counts.len() - 1]
-            )
-        };
         ROWS.lock().unwrap().push(format!(
-            "replay control {case}: instructions {instructions}; counted {}/20",
+            "replay control {case}: {}; counted {}/20",
+            spread(&counts),
             counts.len()
         ));
     }
@@ -1301,20 +1291,10 @@ fn record<P: Pair>(name: &str, case: Case) {
         retransmissions.push(input.pair.link().retransmissions);
         packets.push(input.pair.link().packets);
     }
-    counts.sort_unstable();
     retransmissions.sort_unstable();
-    let count = if counts.is_empty() {
-        "unavailable".to_owned()
-    } else {
-        format!(
-            "{} [{}..{}]",
-            (counts[(counts.len() - 1) / 2] + counts[counts.len() / 2]) / 2,
-            counts[0],
-            counts[counts.len() - 1]
-        )
-    };
     ROWS.lock().unwrap().push(format!(
-        "replay {name} {case}: instructions {count}; counted {}/20; retransmissions {:?}..{:?}; packets {:?}..{:?}",
+        "replay {name} {case}: {}; counted {}/20; retransmissions {:?}..{:?}; packets {:?}..{:?}",
+        spread(&counts),
         counts.len(),
         retransmissions.first(),
         retransmissions.last(),
@@ -1342,21 +1322,41 @@ fn record_engine(case: Case) {
         let counter = ENGINE.take().expect("the engine counter");
         counts.push(counter.read());
     }
-    counts.sort_unstable();
-    let count = if counts.is_empty() {
-        "unavailable".to_owned()
-    } else {
-        format!(
-            "{} [{}..{}]",
-            (counts[(counts.len() - 1) / 2] + counts[counts.len() / 2]) / 2,
-            counts[0],
-            counts[counts.len() - 1]
-        )
-    };
     ROWS.lock().unwrap().push(format!(
-        "replay fictionet-engine {case}: instructions {count}; counted {}/20",
+        "replay fictionet-engine {case}: {}; counted {}/20",
+        median_range(
+            "instructions",
+            counts.iter().map(|c| c.instructions).collect()
+        ),
         counts.len()
     ));
+}
+
+/// The median and range of each count over the replays, as
+/// `instructions M [least..most]; cycles M [..]; stlf M [..]`.
+fn spread(counts: &[Counts]) -> String {
+    let all = |pick: fn(&Counts) -> Option<u64>| counts.iter().filter_map(pick).collect();
+    format!(
+        "{}; {}; {}",
+        median_range("instructions", all(|c| Some(c.instructions))),
+        median_range("cycles", all(|c| c.cycles)),
+        median_range("stlf", all(|c| c.store_forward_failures)),
+    )
+}
+
+/// `name M [least..most]` over `values`.
+fn median_range(name: &str, mut values: Vec<u64>) -> String {
+    if values.is_empty() {
+        return format!("{name} unavailable");
+    }
+    values.sort_unstable();
+    let n = values.len();
+    format!(
+        "{name} {} [{}..{}]",
+        (values[(n - 1) / 2] + values[n / 2]) / 2,
+        values[0],
+        values[n - 1]
+    )
 }
 
 /// A fourth replay, on fresh pairs, that counts allocations: every one the

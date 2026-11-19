@@ -16,11 +16,18 @@
 //!   `proc_pid_rusage`, which needs no rights; it reads a little higher.
 //!   Elsewhere, or where the kernel refuses the counter, the table says so
 //!   and the benchmarks still run;
+//! - beside each instruction count, the cycles of the same calls, and on
+//!   AMD Zen 3 and later the loads that waited on a store they could not
+//!   forward from (`ls_bad_status2.stli_other`). Instructions do not show
+//!   time spent waiting: copying a large value and reading it back soon
+//!   after costs few instructions and many cycles. A change that saves
+//!   instructions has made the work faster only if the cycles fall too.
+//!   Cycles grow with machine load, so compare them on an idle core;
 //! - throughput: [`Bench::bytes`] and [`Bench::items`] give divan a counter,
 //!   so it shows bytes or items per second.
 //!
-//! [`Counter`] is the instruction counter itself, for a benchmark that
-//! counts parts of one call apart (each layer of a stack, say).
+//! [`Counter`] is the counter itself, for a benchmark that counts parts of
+//! one call apart (each layer of a stack, say); it reads [`Counts`].
 //!
 //! # Adding a benchmark
 //!
@@ -108,18 +115,37 @@ pub fn main() {
     println!();
     match Counter::open() {
         None => println!("Instructions per call: no counter here."),
-        Some(_) => println!("Instructions per call ({}):", Counter::WHAT),
+        Some(_) => println!(
+            "Instructions, cycles and store-forwarding failures per call ({}; - where not counted):",
+            Counter::WHAT
+        ),
     }
     let width = rows.iter().map(|row| row.name.len()).max().unwrap_or(0);
+    println!(
+        "  {:width$}  {:>14}  {:>14}  {:>10}  instructions per unit",
+        "", "instructions", "cycles", "stlf"
+    );
     for row in rows.iter() {
         let Some(per_call) = row.per_call else {
             println!("  {:width$}  not counted", row.name);
             continue;
         };
-        print!("  {:width$}  {per_call:>14.1}", row.name);
+        let column = |count: Option<f64>, width: usize| {
+            count.map_or_else(|| format!("{:>width$}", "-"), |c| format!("{c:>width$.1}"))
+        };
+        print!(
+            "  {:width$}  {:>14.1}  {}  {}",
+            row.name,
+            per_call.instructions,
+            column(per_call.cycles, 14),
+            column(per_call.store_forward_failures, 10),
+        );
         match row.unit {
             Some((unit, count)) if count > 0 => {
-                println!("  {:>10.3} per {unit}", per_call / as_float(count));
+                println!(
+                    "  {:>10.3} per {unit}",
+                    per_call.instructions / as_float(count)
+                );
             }
             _ => println!(),
         }
@@ -139,7 +165,7 @@ const fn as_float(count: u64) -> f64 {
 /// One benchmark's line in the instruction table.
 struct Row {
     name: String,
-    per_call: Option<f64>,
+    per_call: Option<counts::PerCall>,
     unit: Option<(&'static str, u64)>,
 }
 
@@ -231,7 +257,7 @@ impl<'a, 'b> Bench<'a, 'b> {
         let per_call = if testing() {
             None
         } else {
-            instructions::per_call(|counter, n| {
+            counts::per_call(|counter, n| {
                 counter.enable();
                 counted(n);
                 counter.disable();
@@ -277,7 +303,7 @@ impl<'a, 'b> Bench<'a, 'b> {
         let per_call = if testing() {
             None
         } else {
-            instructions::per_call(|counter, n| {
+            counts::per_call(|counter, n| {
                 let mut left = n;
                 while left > 0 {
                     let take = left.min(BATCH);
@@ -304,7 +330,7 @@ impl<'a, 'b> Bench<'a, 'b> {
         calls
     }
 
-    fn record<F>(&self, per_call: Option<f64>) {
+    fn record<F>(&self, per_call: Option<counts::PerCall>) {
         let mut name = benchmark_name::<F>();
         if !self.case.is_empty() {
             name.push(' ');
@@ -376,7 +402,7 @@ fn testing() -> bool {
     !bench
 }
 
-pub use instructions::Counter;
+pub use counts::{Counter, Counts};
 
 /// The allocations this thread has made so far, reallocations included:
 /// subtract two readings to count the allocations of a part of one call.
@@ -485,17 +511,66 @@ mod tests {
     }
 }
 
-mod instructions {
+mod counts {
     use super::{Duration, Instant, as_float};
 
     /// How long one counted loop runs: long enough that the counter's own
     /// start and stop are lost in it.
     const LOOP: Duration = Duration::from_millis(20);
 
-    /// Instructions per call of `run(counter, n)`, which makes `n` calls and
-    /// has the counter running only while they run: the least of three
-    /// loops, each long enough to take [`LOOP`].
-    pub fn per_call(mut run: impl FnMut(&Counter, u64)) -> Option<f64> {
+    /// What a [`Counter`] counted: instructions always, cycles and
+    /// store-to-load forwarding failures where the machine counts them.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct Counts {
+        /// Instructions retired.
+        pub instructions: u64,
+        /// Core cycles: the time the work took, in the core's own clock.
+        /// Unlike instructions, they grow with machine load and with what
+        /// the instructions wait for (memory, a store a load must wait on).
+        pub cycles: Option<u64>,
+        /// Loads that could not take their value from an older store and
+        /// waited for it to reach the cache (AMD Zen 3 and later,
+        /// `ls_bad_status2.stli_other`). A copy of a large value read back
+        /// soon after it is written shows here.
+        pub store_forward_failures: Option<u64>,
+    }
+
+    impl Counts {
+        /// The least of each count over `self` and `other`.
+        fn least(self, other: Self) -> Self {
+            Self {
+                instructions: self.instructions.min(other.instructions),
+                cycles: least(self.cycles, other.cycles),
+                store_forward_failures: least(
+                    self.store_forward_failures,
+                    other.store_forward_failures,
+                ),
+            }
+        }
+    }
+
+    fn least(a: Option<u64>, b: Option<u64>) -> Option<u64> {
+        match (a, b) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            _ => a.or(b),
+        }
+    }
+
+    /// The counts of one call, averaged over a loop of calls.
+    #[derive(Clone, Copy, Debug)]
+    pub struct PerCall {
+        /// Instructions per call.
+        pub instructions: f64,
+        /// Cycles per call, where counted.
+        pub cycles: Option<f64>,
+        /// Store-to-load forwarding failures per call, where counted.
+        pub store_forward_failures: Option<f64>,
+    }
+
+    /// Counts per call of `run(counter, n)`, which makes `n` calls and has
+    /// the counter running only while they run: for each count, the least
+    /// of three loops, each long enough to take [`LOOP`].
+    pub fn per_call(mut run: impl FnMut(&Counter, u64)) -> Option<PerCall> {
         let counter = Counter::open()?;
         run(&counter, 1);
         let mut calls = 1u64;
@@ -507,13 +582,20 @@ mod instructions {
             }
             calls *= 2;
         }
-        let mut least = u64::MAX;
+        let mut fewest: Option<Counts> = None;
         for _ in 0..3 {
             counter.reset();
             run(&counter, calls);
-            least = least.min(counter.read());
+            let counts = counter.read();
+            fewest = Some(fewest.map_or(counts, |f| f.least(counts)));
         }
-        Some(as_float(least) / as_float(calls))
+        let fewest = fewest?;
+        let per = |count: u64| as_float(count) / as_float(calls);
+        Some(PerCall {
+            instructions: per(fewest.instructions),
+            cycles: fewest.cycles.map(per),
+            store_forward_failures: fewest.store_forward_failures.map(per),
+        })
     }
 
     #[cfg(target_os = "linux")]
@@ -532,6 +614,8 @@ mod instructions {
     )]
     mod linux {
         use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+
+        use super::Counts;
 
         /// The first 64 bytes of `struct perf_event_attr`
         /// (`PERF_ATTR_SIZE_VER0`); the kernel takes the rest as zero.
@@ -554,7 +638,12 @@ mod instructions {
         const PERF_ATTR_SIZE_VER0: u32 = 64;
         const _: () = assert!(size_of::<Attributes>() == PERF_ATTR_SIZE_VER0 as usize);
         const PERF_TYPE_HARDWARE: u32 = 0;
+        const PERF_TYPE_RAW: u32 = 4;
+        const PERF_COUNT_HW_CPU_CYCLES: u64 = 0;
         const PERF_COUNT_HW_INSTRUCTIONS: u64 = 1;
+        /// AMD's `ls_bad_status2.stli_other`: event 0x24, unit mask 0x02.
+        const AMD_STLI_OTHER: u64 = 0x24 | (0x02 << 8);
+        const PERF_FORMAT_GROUP: u64 = 1 << 3;
         const DISABLED: u64 = 1 << 0;
         const EXCLUDE_KERNEL: u64 = 1 << 5;
         const EXCLUDE_HV: u64 = 1 << 6;
@@ -562,11 +651,77 @@ mod instructions {
         const ENABLE: libc::c_ulong = 0x2400;
         const DISABLE: libc::c_ulong = 0x2401;
         const RESET: libc::c_ulong = 0x2403;
+        /// Applies an `ioctl` to every event of the leader's group.
+        const PERF_IOC_FLAG_GROUP: libc::c_ulong = 1;
 
-        /// A counter of this thread's user-space instructions, stopped
-        /// until [`Counter::enable`].
+        /// Opens one event on this thread's user space, in `group` when
+        /// given (as its leader otherwise, stopped), or `None` where the
+        /// kernel refuses it.
+        fn open_event(kind: u32, config: u64, group: Option<&OwnedFd>) -> Option<OwnedFd> {
+            let leader = if group.is_none() { DISABLED } else { 0 };
+            let attributes = Attributes {
+                kind,
+                size: PERF_ATTR_SIZE_VER0,
+                config,
+                sample_period: 0,
+                sample_type: 0,
+                read_format: PERF_FORMAT_GROUP,
+                flags: leader | EXCLUDE_KERNEL | EXCLUDE_HV,
+                wakeup_events: 0,
+                bp_type: 0,
+                config1: 0,
+            };
+            // SAFETY: the attributes live across the call and their size
+            // field gives their length; pid 0 and cpu -1 count this thread
+            // on any CPU, and the group descriptor, if any, is open.
+            let fd = unsafe {
+                libc::syscall(
+                    libc::SYS_perf_event_open,
+                    &raw const attributes,
+                    0 as libc::pid_t,
+                    -1 as libc::c_int,
+                    group.map_or(-1, AsRawFd::as_raw_fd),
+                    PERF_FLAG_FD_CLOEXEC,
+                )
+            };
+            // A refusal is -1; a descriptor is an int.
+            let fd = libc::c_int::try_from(fd).ok().filter(|&fd| fd >= 0)?;
+            // SAFETY: the kernel gave this descriptor to us alone.
+            Some(unsafe { OwnedFd::from_raw_fd(fd) })
+        }
+
+        /// Whether this CPU has `ls_bad_status2.stli_other`: AMD family
+        /// 19h (Zen 3 and 4) and later. A raw event means something else on
+        /// another CPU, so it is opened only here.
+        fn counts_store_forwarding() -> bool {
+            let Ok(info) = std::fs::read_to_string("/proc/cpuinfo") else {
+                return false;
+            };
+            let field = |name: &str| {
+                info.lines()
+                    .find(|line| line.split(':').next().map(str::trim) == Some(name))
+                    .and_then(|line| line.split(':').nth(1))
+                    .map(str::trim)
+            };
+            field("vendor_id") == Some("AuthenticAMD")
+                && field("cpu family")
+                    .and_then(|family| family.parse::<u32>().ok())
+                    .is_some_and(|family| family >= 0x19)
+        }
+
+        /// A counter of this thread's user space, stopped until
+        /// [`Counter::enable`].
+        ///
+        /// It counts instructions, and cycles and store-forwarding
+        /// failures where the kernel and CPU count them. The events are
+        /// one group, so they run over the same instructions.
         pub struct Counter {
-            fd: OwnedFd,
+            /// Instructions, the group's leader.
+            leader: OwnedFd,
+            /// Cycles, in the group.
+            cycles: Option<OwnedFd>,
+            /// Store-to-load forwarding failures, in the group.
+            store_forward_failures: Option<OwnedFd>,
         }
 
         impl Counter {
@@ -576,48 +731,26 @@ mod instructions {
             /// A stopped counter, or `None` where the kernel refuses one.
             #[must_use]
             pub fn open() -> Option<Self> {
-                let attributes = Attributes {
-                    kind: PERF_TYPE_HARDWARE,
-                    size: PERF_ATTR_SIZE_VER0,
-                    config: PERF_COUNT_HW_INSTRUCTIONS,
-                    sample_period: 0,
-                    sample_type: 0,
-                    read_format: 0,
-                    flags: DISABLED | EXCLUDE_KERNEL | EXCLUDE_HV,
-                    wakeup_events: 0,
-                    bp_type: 0,
-                    config1: 0,
+                let leader = open_event(PERF_TYPE_HARDWARE, PERF_COUNT_HW_INSTRUCTIONS, None)?;
+                let cycles =
+                    open_event(PERF_TYPE_HARDWARE, PERF_COUNT_HW_CPU_CYCLES, Some(&leader));
+                let store_forward_failures = if counts_store_forwarding() {
+                    open_event(PERF_TYPE_RAW, AMD_STLI_OTHER, Some(&leader))
+                } else {
+                    None
                 };
-                // SAFETY: the attributes live across the call and their
-                // size field gives their length; pid 0 and cpu -1 count
-                // this thread on any CPU.
-                let fd = unsafe {
-                    libc::syscall(
-                        libc::SYS_perf_event_open,
-                        &raw const attributes,
-                        0 as libc::pid_t,
-                        -1 as libc::c_int,
-                        -1 as libc::c_int,
-                        PERF_FLAG_FD_CLOEXEC,
-                    )
-                };
-                // A refusal is -1; a descriptor is an int.
-                let Ok(fd) = libc::c_int::try_from(fd) else {
-                    return None;
-                };
-                if fd < 0 {
-                    return None;
-                }
-                // SAFETY: the kernel gave this descriptor to us alone.
                 Some(Self {
-                    fd: unsafe { OwnedFd::from_raw_fd(fd) },
+                    leader,
+                    cycles,
+                    store_forward_failures,
                 })
             }
 
             fn control(&self, request: libc::c_ulong) {
                 // SAFETY: a perf event descriptor takes these requests with
-                // no argument.
-                let done = unsafe { libc::ioctl(self.fd.as_raw_fd(), request, 0) };
+                // a flags argument.
+                let done =
+                    unsafe { libc::ioctl(self.leader.as_raw_fd(), request, PERF_IOC_FLAG_GROUP) };
                 assert_eq!(done, 0, "perf event ioctl {request:#x}");
             }
 
@@ -636,28 +769,38 @@ mod instructions {
                 self.control(RESET);
             }
 
-            /// The count so far.
+            /// The counts so far.
             ///
             /// # Panics
             ///
-            /// If the kernel does not give the count's eight bytes.
+            /// If the kernel does not give one count for each event.
             #[must_use]
-            pub fn read(&self) -> u64 {
-                let mut count = 0u64;
-                // SAFETY: with no read format bits the kernel writes one u64.
-                let read = unsafe {
-                    libc::read(
-                        self.fd.as_raw_fd(),
-                        (&raw mut count).cast(),
-                        size_of::<u64>(),
-                    )
-                };
-                assert_eq!(
-                    usize::try_from(read).ok(),
-                    Some(size_of::<u64>()),
-                    "perf event read"
-                );
-                count
+            pub fn read(&self) -> Counts {
+                // A group read: the number of events, then their counts in
+                // the order they joined (the leader first).
+                let mut group = [0u64; 4];
+                let events = 1
+                    + usize::from(self.cycles.is_some())
+                    + usize::from(self.store_forward_failures.is_some());
+                let want = (1 + events) * size_of::<u64>();
+                // SAFETY: the buffer holds four u64s and the kernel writes
+                // at most `want` bytes of them.
+                let read =
+                    unsafe { libc::read(self.leader.as_raw_fd(), group.as_mut_ptr().cast(), want) };
+                assert_eq!(usize::try_from(read).ok(), Some(want), "perf event read");
+                assert_eq!(group[0], events as u64, "one count per event");
+                let mut next = group[1..=events].iter().copied();
+                let instructions = next.next().unwrap_or(0);
+                let cycles = self.cycles.as_ref().and_then(|_| next.next());
+                let store_forward_failures = self
+                    .store_forward_failures
+                    .as_ref()
+                    .and_then(|_| next.next());
+                Counts {
+                    instructions,
+                    cycles,
+                    store_forward_failures,
+                }
             }
         }
     }
@@ -667,11 +810,13 @@ mod instructions {
     mod macos {
         use std::cell::Cell;
 
-        /// The instructions this process has retired, user and kernel, as
-        /// `proc_pid_rusage` reports them: no rights needed. Apple silicon
-        /// counts them; an Intel Mac reports zero, and then there is no
-        /// counter.
-        fn retired() -> Option<u64> {
+        use super::Counts;
+
+        /// The instructions and cycles this process has run so far, user
+        /// and kernel, as `proc_pid_rusage` reports them: no rights needed.
+        /// Apple silicon counts them; an Intel Mac reports zero, and then
+        /// there is no counter.
+        fn retired() -> Option<(u64, u64)> {
             // SAFETY: an all-zero rusage_info_v4 is a valid value of it.
             let mut info: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
             // SAFETY: the buffer is a rusage_info_v4, the flavor asked for,
@@ -686,16 +831,16 @@ mod instructions {
             if done != 0 {
                 return None;
             }
-            Some(info.ri_instructions)
+            Some((info.ri_instructions, info.ri_cycles))
         }
 
-        /// The process's retired instructions between `enable` and
+        /// The process's instructions and cycles between `enable` and
         /// `disable`, added up. It counts every thread and the kernel's
         /// work for the process, the call that reads it included, so it
         /// reads a little above the Linux counter on the same work.
         pub struct Counter {
-            started: Cell<u64>,
-            total: Cell<u64>,
+            started: Cell<(u64, u64)>,
+            total: Cell<(u64, u64)>,
         }
 
         impl Counter {
@@ -706,41 +851,53 @@ mod instructions {
             #[must_use]
             pub fn open() -> Option<Self> {
                 match retired() {
-                    Some(0) | None => None,
+                    Some((0, _)) | None => None,
                     Some(_) => Some(Self {
-                        started: Cell::new(0),
-                        total: Cell::new(0),
+                        started: Cell::new((0, 0)),
+                        total: Cell::new((0, 0)),
                     }),
                 }
             }
 
             /// Starts counting.
             pub fn enable(&self) {
-                self.started.set(retired().unwrap_or(0));
+                self.started.set(retired().unwrap_or((0, 0)));
             }
 
-            /// Stops counting; the count stays.
+            /// Stops counting; the counts stay.
             pub fn disable(&self) {
-                let now = retired().unwrap_or(0);
-                let counted = now.saturating_sub(self.started.get());
-                self.total.set(self.total.get() + counted);
+                let (instructions, cycles) = retired().unwrap_or((0, 0));
+                let (from_instructions, from_cycles) = self.started.get();
+                let (total_instructions, total_cycles) = self.total.get();
+                self.total.set((
+                    total_instructions + instructions.saturating_sub(from_instructions),
+                    total_cycles + cycles.saturating_sub(from_cycles),
+                ));
             }
 
-            /// Sets the count to zero.
+            /// Sets the counts to zero.
             pub fn reset(&self) {
-                self.total.set(0);
+                self.total.set((0, 0));
             }
 
-            /// The count so far.
+            /// The counts so far. The Mac counts no store-forwarding
+            /// failures here.
             #[must_use]
-            pub fn read(&self) -> u64 {
-                self.total.get()
+            pub fn read(&self) -> Counts {
+                let (instructions, cycles) = self.total.get();
+                Counts {
+                    instructions,
+                    cycles: Some(cycles),
+                    store_forward_failures: None,
+                }
             }
         }
     }
 
     #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     mod elsewhere {
+        use super::Counts;
+
         /// No instruction counter off Linux: `open` gives `None`.
         pub enum Counter {}
 
@@ -769,9 +926,9 @@ mod instructions {
                 match *self {}
             }
 
-            /// The count so far.
+            /// The counts so far.
             #[must_use]
-            pub fn read(&self) -> u64 {
+            pub fn read(&self) -> Counts {
                 match *self {}
             }
         }
