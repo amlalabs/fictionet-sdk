@@ -130,7 +130,9 @@ public import FictionetEngineTls.Groups.send_ConnectionBWriteAReadAReceiveSendSt
 public import FictionetEngineTls.Groups.share_PrivateShare
 public import FictionetEngineTls.Groups.share_Phase
 public import FictionetEngineTls.Groups.share_ShareSlot
-public import FictionetEngineTls.Groups.share_Draws
+public import FictionetEngineTls.Groups.share_Entropy
+public import FictionetEngineTls.Groups.fictionet_core_entropy_Stream_Insts_Fictionet_engine_tlsShareEntropy_draw
+public import FictionetEngineTls.Groups.share_HelloState
 public import FictionetEngineTls.Groups.tickets_Lifetime
 public import FictionetEngineTls.Groups.tickets_Tickets_new
 public import FictionetEngineTls.Groups.tickets_Tickets_get

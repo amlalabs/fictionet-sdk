@@ -951,6 +951,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-tls"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-crypto",
+ "fictionet-proto-tls",
+]
+
+[[package]]
 name = "fictionet-engine-tls-shape"
 version = "0.1.0"
 dependencies = [

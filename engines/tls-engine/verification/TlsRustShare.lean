@@ -29,35 +29,34 @@ abbrev MayPrepare (p : TlsEngine.Phase) : Prop := p = .start ∨ p = .retryHello
 theorem phase_agrees (p : share.Phase) : p.can_prepare_share = ok (decide (MayPrepare (Phase.spec p))) := by
   cases p <;> rfl
 
-/-- The core generator's block belongs to this TLS draw index. The seed
-and generator remain private to the caller and fixed for the connection. -/
-def DrawAgreement (inst : fictionet_core.entropy.Generator G) (k : TlsEngine.Crypto) (draws : Draws G) : Prop :=
-  ∀ index, inst.block draws.generator draws.seed index ⦃ out =>
-    out.val.map byte = k.fresh index.val 64 ⦄
+/-- The entropy source serves the spec's draw at its own position. `position`
+counts the TLS draws the source has served; the engine stores no counter, and
+the spec's `randomCounter` is this position, unbounded. The law is stated for
+one source state: a source with a finite keystream meets it while its next
+block fits. -/
+def DrawAgreement (inst : Entropy R) (k : TlsEngine.Crypto) (position : R → Nat) (source : R) : Prop :=
+  inst.draw source ⦃ out =>
+    out.1.val.map byte = k.fresh (position source) 64 ∧ position out.2 = position source + 1 ⦄
 
-/-- Draw one full block, using its index exactly once. At the last
-representable next index, refuse unchanged instead of wrapping. -/
-theorem draw_agrees (inst : fictionet_core.entropy.Generator G) (k : TlsEngine.Crypto) (draws : Draws G)
-    (agreement : DrawAgreement inst k draws) : Draws.draw inst draws ⦃ out =>
-    match out.1 with
-    | none => out.2 = draws ∧ draws.next.val + 1 = 2 ^ 64
-    | some fresh => fresh.val.map byte = k.fresh draws.next.val 64 ∧
-        ∃ next, out.2 = { draws with next } ∧ next.val = draws.next.val + 1 ⦄ := by
-  unfold Draws.draw
-  split
-  · next max =>
-    apply (WP.spec_ok _).mpr
-    refine ⟨rfl, ?_⟩
-    rw [max]
-    rfl
-  · next below =>
-    obtain ⟨block, generated, law⟩ := ok_of_spec (agreement draws.next)
-    have maximum : core.num.U64.MAX.val = U64.max := by rw [U64.max_eq]; rfl
-    have notLast : draws.next.val ≠ U64.max := fun eq => below (UScalar.eq_of_val_eq (eq.trans maximum.symm))
-    have fits : draws.next.val + (1#u64).val ≤ U64.max := by scalar_tac
-    obtain ⟨next, bumped, count⟩ := ok_of_spec (U64.add_spec (x := draws.next) (y := 1#u64) fits)
-    rw [generated, bind_ok, bumped, bind_ok]
-    exact (WP.spec_ok _).mpr ⟨law, next, rfl, count⟩
+/-- Core's keystream as the source: a draw is the next 64 keystream octets,
+and the stream advances by 64, whenever they fit in the keystream. -/
+theorem stream_draw (inst : fictionet_core.entropy.Generator G) (gen : EntropySpec.Generator) (g : G)
+    (computes : EntropyProofs.Computes inst gen g) (m : fictionet_core.entropy.Stream G)
+    (inv : EntropyProofs.Inv gen g m)
+    (fits : (EntropyProofs.view m).pos + 64 ≤ EntropySpec.keystreamLength) :
+    ∃ block next, (fictionet_core.entropy.Stream.Insts.Fictionet_engine_tlsShareEntropy inst).draw m =
+        ok (block, next) ∧ EntropyProofs.Inv gen g next ∧
+      EntropyProofs.view next = (EntropyProofs.view m).skip 64 ∧
+      block.val = gen.window (EntropyProofs.view m).seed (EntropyProofs.view m).pos 64 := by
+  have filled := EntropyProofs.fill_spec inst gen g computes m inv (Array.to_slice (Array.repeat 64#usize 0#u8))
+  have size : (Array.to_slice (Array.repeat 64#usize 0#u8)).val.length = 64 := by simp [Array.to_slice]
+  rw [size, ite_eq_left fits] at filled
+  obtain ⟨next, out, ran, kept, moved, octets⟩ := filled
+  refine ⟨Array.from_slice (Array.repeat 64#usize 0#u8) out, next, ?_, kept, moved, ?_⟩
+  · simp [
+      fictionet_core.entropy.Stream.Insts.Fictionet_engine_tlsShareEntropy.draw, lift,
+      Array.to_slice_mut, ran]
+  · rw [Array.from_slice_val _ _ (by rw [octets]; simp), octets]
 
 private theorem indexed {A : Type _} (v : alloc.vec.Vec A) (i : Usize) (inside : i.val < v.val.length) :
     alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice A) v i = ok v.val[i.val] := by
@@ -162,12 +161,12 @@ private theorem shift_erase (xs : List Usize) (used i : Nat) (inside : i + 1 < u
 the scan removes its old position and stops at the final position. -/
 private theorem shift_order (v : alloc.vec.Vec Usize) (used atIndex : Usize)
     (position : atIndex.val < used.val) (bound : used.val ≤ v.val.length) :
-    ∃ order last, Shares.store_loop v used atIndex = ok (order, last) ∧
+    ∃ order last, Shares.move_to_end_loop atIndex used v = ok (last, order) ∧
       order.val.length = v.val.length ∧ last.val + 1 = used.val ∧
       order.val.take last.val = (v.val.take used.val).eraseIdx atIndex.val := by
   have maximum : v.val.length ≤ Usize.max := v.property
   obtain ⟨next, moved, nextVal⟩ := increment atIndex (by omega)
-  rw [Shares.store_loop, moved, bind_ok]
+  rw [Shares.move_to_end_loop, moved, bind_ok]
   by_cases shift : next.val < used.val
   · have room : next.val < v.val.length := by omega
     have first : atIndex.val < v.val.length := by omega
@@ -238,58 +237,96 @@ private theorem position_agrees (table : Shares K) (slot : Usize) (bound : table
   rw [Shares.position, located]
   exact (WP.spec_ok _).mpr (by simpa [order] using correct)
 
+/-- Moving a prepared slot keeps the slots and the count. Its index leaves
+its place in the ordered view and goes to the end; all other indices keep
+their order. -/
+private theorem move_to_end_agrees {K : Type} (table : Shares K) (slot : Usize)
+    (bound : table.prepared.val ≤ table.order.val.length) (present : slot ∈ order table) :
+    Shares.move_to_end table slot ⦃ next =>
+      next.slots = table.slots ∧ next.prepared = table.prepared ∧
+      next.order.val.length = table.order.val.length ∧
+      order next = (order table).erase slot ++ [slot] ⦄ := by
+  obtain ⟨pos, located, val⟩ := ok_of_spec (position_agrees table slot bound)
+  have count : (order table).length = table.prepared.val := by simp [order, Nat.min_eq_left bound]
+  have hit := List.idxOf_lt_length_of_mem present
+  rw [← val, count] at hit
+  obtain ⟨shifted, last, shiftedCall, extent, finalIndex, contents⟩ :=
+    shift_order table.order table.prepared pos hit bound
+  have lastRoom : last.val < shifted.val.length := by omega
+  have erased : (table.order.val.take table.prepared.val).eraseIdx pos.val = (order table).erase slot := by
+    change (order table).eraseIdx pos.val = _
+    rw [val, List.erase_eq_eraseIdx_of_idxOf]
+    rfl
+  unfold Shares.move_to_end
+  rw [located, bind_ok, shiftedCall, bind_ok]
+  change (do
+    let a ← alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Usize) shifted last
+    ok ({ table with order := a.2 slot } : Shares K)) ⦃ _ => _ ⦄
+  rw [mutable_slot shifted last lastRoom, bind_ok]
+  apply (WP.spec_ok _).mpr
+  refine ⟨rfl, rfl, by simpa only [alloc.vec.Vec.set_val_eq, List.length_set] using extent, ?_⟩
+  change ((shifted.set last slot).val.take table.prepared.val) = _
+  rw [alloc.vec.Vec.set_val_eq, ← finalIndex,
+    List.take_succ_eq_append_getElem (by rwa [List.length_set]), List.take_set_of_le (Nat.le_refl _),
+    List.getElem_set_self, contents, erased]
+
+/-- Appending writes the slot after the prepared prefix and counts it. -/
+private theorem append_agrees {K : Type} (table : Shares K) (slot : Usize)
+    (free : table.prepared.val < table.order.val.length) :
+    Shares.append table slot ⦃ next =>
+      next.slots = table.slots ∧ next.order.val.length = table.order.val.length ∧
+      next.prepared.val ≤ next.order.val.length ∧ order next = order table ++ [slot] ⦄ := by
+  have maximum : table.order.val.length ≤ Usize.max := table.order.property
+  obtain ⟨used, countCall, count⟩ := increment table.prepared (by omega)
+  unfold Shares.append
+  rw [mutable_slot table.order table.prepared free, bind_ok]
+  change (do
+    let i ← table.prepared + 1#usize
+    ok ({ table with order := table.order.set table.prepared slot, prepared := i } : Shares K)) ⦃ _ => _ ⦄
+  rw [countCall, bind_ok]
+  apply (WP.spec_ok _).mpr
+  refine ⟨rfl, by simp, ?_, ?_⟩
+  · simp [count]; omega
+  · change ((table.order.set table.prepared slot).val.take used.val) = _
+    rw [alloc.vec.Vec.set_val_eq, count, List.take_succ_eq_append_getElem (by rwa [List.length_set]),
+      List.take_set_of_le (Nat.le_refl _), List.getElem_set_self]
+    rfl
+
 /-- A store replaces only the selected physical key. Its index moves to
-the end of the ordered view and all other indices keep their order. -/
+the end of the ordered view and all other indices keep their order. A
+first key is appended without a scan; `occupied` is the table's own
+record of which slots hold a key. -/
 theorem store_agrees {K : Type} (table : Shares K) (slot : Usize) (key : K)
     (valid : slot.val < table.slots.val.length) (bound : table.prepared.val ≤ table.order.val.length)
-    (available : slot ∉ order table → table.prepared.val < table.order.val.length) :
+    (available : slot ∉ order table → table.prepared.val < table.order.val.length)
+    (occupied : (table.slots.val[slot.val].key).isSome ↔ slot ∈ order table) :
     Shares.store table slot key ⦃ next =>
       next.slots = table.slots.set slot { table.slots.val[slot.val] with key := some key } ∧
       next.order.val.length = table.order.val.length ∧ next.prepared.val ≤ next.order.val.length ∧
       order next = (order table).erase slot ++ [slot] ⦄ := by
-  obtain ⟨pos, located, val⟩ := ok_of_spec (position_agrees table slot bound)
-  have count : (order table).length = table.prepared.val := by simp [order, Nat.min_eq_left bound]
-  have update : ∃ used, (if pos = table.prepared then table.prepared + 1#usize else ok table.prepared) = ok used ∧
-      pos.val < used.val ∧ used.val ≤ table.order.val.length ∧
-      (table.order.val.take used.val).eraseIdx pos.val = (order table).erase slot := by
-    by_cases missing : slot ∈ order table
-    · have hit := List.idxOf_lt_length_of_mem missing
-      rw [← val, count] at hit
-      have already : pos ≠ table.prepared := by scalar_tac
-      refine ⟨table.prepared, by simp [already], hit, bound, ?_⟩
-      change (order table).eraseIdx pos.val = _
-      rw [val, List.erase_eq_eraseIdx_of_idxOf]
-      rfl
-    · have absent := (List.idxOf_eq_length_iff.mpr missing : (order table).idxOf slot = (order table).length)
-      have follows : pos.val = table.prepared.val := val.trans (absent.trans count)
-      have fresh : pos = table.prepared := UScalar.eq_of_val_eq follows
-      have maxLen : table.order.val.length ≤ Usize.max := table.order.property
-      obtain ⟨used, appended, add⟩ := increment table.prepared (by have := available missing; omega)
-      have fits : used.val ≤ table.order.val.length := by have := available missing; omega
-      refine ⟨used, by simp [fresh, appended], by omega, fits, ?_⟩
-      have cap : (table.order.val.take used.val).length = used.val := by simp [Nat.min_eq_left fits]
-      have last : pos.val + 1 = used.val := by omega
-      rw [List.eraseIdx_eq_take_drop_succ, last, List.drop_of_length_le cap.le, List.append_nil, List.take_take,
-        Nat.min_eq_left (by omega : pos.val ≤ used.val), follows]
-      exact (List.erase_of_not_mem missing).symm
-  obtain ⟨used, budget, capacity, bounded, erased⟩ := update
-  obtain ⟨shifted, last, shiftedCall, extent, finalIndex, contents⟩ :=
-    shift_order table.order used pos capacity bounded
-  have lastRoom : last.val < shifted.val.length := by omega
   unfold Shares.store
-  rw [located, bind_ok, budget, bind_ok, shiftedCall, bind_ok]
-  change (do
-    let a ← alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Usize) shifted last
-    let b ← alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice (ShareSlot K)) table.slots slot
-    ok (⟨b.2 { b.1 with key := some key }, a.2 slot, used⟩ : Shares K)) ⦃ _ => _ ⦄
-  rw [mutable_slot shifted last lastRoom, bind_ok, mutable_slot table.slots slot valid, bind_ok]
-  apply (WP.spec_ok _).mpr
-  refine ⟨rfl, by simpa only [alloc.vec.Vec.set_val_eq, List.length_set] using extent, ?_, ?_⟩
-  · simpa only [alloc.vec.Vec.set_val_eq, List.length_set, extent] using bounded
-  · change ((shifted.set last slot).val.take used.val) = _
-    rw [alloc.vec.Vec.set_val_eq, ← finalIndex,
-      List.take_succ_eq_append_getElem (by rwa [List.length_set]), List.take_set_of_le (Nat.le_refl _),
-      List.getElem_set_self, contents, erased]
+  rw [indexed table.slots slot valid, bind_ok]
+  cases stored : table.slots.val[slot.val].key with
+  | some held =>
+    have present : slot ∈ order table := occupied.mp (by simp [stored])
+    obtain ⟨moved, call, sameSlots, samePrepared, extent, reordered⟩ :=
+      ok_of_spec (move_to_end_agrees table slot bound present)
+    simp only [core.option.Option.is_none, Option.isNone_some, Bool.false_eq_true, ↓reduceIte, call, bind_ok]
+    rw [sameSlots, mutable_slot table.slots slot valid, bind_ok]
+    apply (WP.spec_ok _).mpr
+    refine ⟨rfl, extent, ?_, reordered⟩
+    rw [extent, samePrepared]
+    exact bound
+  | none =>
+    have vacant : slot ∉ order table := fun present => by simpa [stored] using occupied.mpr present
+    obtain ⟨appended, call, sameSlots, extent, room, reordered⟩ :=
+      ok_of_spec (append_agrees table slot (available vacant))
+    simp only [core.option.Option.is_none, Option.isNone_none, ↓reduceIte, call, bind_ok]
+    rw [sameSlots, mutable_slot table.slots slot valid, bind_ok]
+    apply (WP.spec_ok _).mpr
+    refine ⟨rfl, extent, room, ?_⟩
+    change order appended = _
+    rw [reordered, List.erase_of_not_mem vacant]
 
 structure Storage (table : Shares K) : Prop where
   extent : table.order.val.length = table.slots.val.length
@@ -443,8 +480,11 @@ private theorem prepared_update {K : Type} (keyBytes : K → Tls.Bytes) (cfg : T
     (inside : slot.val < table.slots.val.length) (key : K) :
     Shares.store table slot key ⦃ next =>
       TableRep keyBytes cfg next (expected.filter (fun p => p.1 != wireGroup group) ++ [(wireGroup group, keyBytes key)]) ⦄ := by
+  have occupied : (table.slots.val[slot.val].key).isSome ↔ slot ∈ order table := by
+    rw [← rep.occupied slot]
+    simp [privateAt, List.getElem?_eq_getElem inside, Option.isSome_map]
   obtain ⟨next, ran, slots, extent, bound, inserted⟩ := ok_of_spec
-    (store_agrees table slot key inside rep.storage.used (storage_room table rep.storage slot inside))
+    (store_agrees table slot key inside rep.storage.used (storage_room table rep.storage slot inside) occupied)
   obtain ⟨rows, catalog, names⟩ := updated_rows table next slot key inside slots
   have first : ∀ g i, FirstSlot next g i ↔ FirstSlot table g i := by
     intro g i
@@ -531,38 +571,38 @@ private theorem prepared_update {K : Type} (keyBytes : K → Tls.Bytes) (cfg : T
         have unequalIndex : i.val ≠ slot.val := fun eq => same (UScalar.eq_of_val_eq eq)
         simp [Option.filter, unequalGroup, unequalIndex]
 
-def Fits (c : TlsEngine.State) : Prop := c.randomCounter + 1 < 2 ^ 64
-
 def preparedState (k : TlsEngine.Crypto) (c : TlsEngine.State) (group : UInt16) : TlsEngine.State :=
   { c with localShares := c.localShares.filter (fun p => p.1 != group) ++
       [(group, k.privateKey group (k.fresh c.randomCounter 64))]
            randomCounter := c.randomCounter + 1 }
 
-structure HelloRep (keyBytes : K → Tls.Bytes) (cfg : TlsEngine.Config) (rust : HelloState G K)
-    (c : TlsEngine.State) : Prop where
+/-- The hello state stands for the spec state: the phase, the prepared keys
+in order, and the source's position as the spec's draw index. -/
+structure HelloRep (keyBytes : K → Tls.Bytes) (cfg : TlsEngine.Config) (position : R → Nat)
+    (rust : HelloState R K) (c : TlsEngine.State) : Prop where
   phase : Phase.spec rust.phase = c.phase
   shares : TableRep keyBytes cfg rust.shares c.localShares
-  draws : rust.draws.next.val = c.randomCounter
+  draws : position rust.entropy = c.randomCounter
 
 def ShareService (inst : PrivateShare S K) (k : TlsEngine.Crypto) (service : S)
     (keyBytes : K → Tls.Bytes) : Prop :=
   ∀ group fresh, inst.private_key service group fresh ⦃ key =>
     keyBytes key = k.privateKey (wireGroup group) (fresh.val.map byte) ⦄
 
-/-- At a live hello phase a configured group is prepared exactly once.
-Refusal preserves the table, phase, and entropy state, and one of the
-guards in the restricted step is false. -/
-theorem prepare_local {G K S : Type} (gen : fictionet_core.entropy.Generator G) (inst : PrivateShare S K)
-    (k : TlsEngine.Crypto) (cfg : TlsEngine.Config) (rust : HelloState G K) (c : TlsEngine.State)
-    (keyBytes : K → Tls.Bytes) (rep : HelloRep keyBytes cfg rust c)
-    (entropy : DrawAgreement gen k rust.draws) (service : S) (crypto : ShareService inst k service keyBytes)
-    (group : U16) :
-    HelloState.prepare gen inst rust service group ⦃ out =>
+/-- At a live hello phase a configured group is prepared exactly once, with
+the source's one next block. Refusal preserves the table, phase, and
+source, and one of the guards of the spec step is false. -/
+theorem prepare_local {R K S : Type} (source : Entropy R) (inst : PrivateShare S K)
+    (k : TlsEngine.Crypto) (cfg : TlsEngine.Config) (position : R → Nat) (rust : HelloState R K)
+    (c : TlsEngine.State) (keyBytes : K → Tls.Bytes) (rep : HelloRep keyBytes cfg position rust c)
+    (entropy : DrawAgreement source k position rust.entropy) (service : S)
+    (crypto : ShareService inst k service keyBytes) (group : U16) :
+    HelloState.prepare source inst rust service group ⦃ out =>
       if out.1 then
-        MayPrepare c.phase ∧ wireGroup group ∈ cfg.groups ∧ Fits c ∧
-          HelloRep keyBytes cfg out.2 (preparedState k c (wireGroup group)) ∧
-          out.2.draws.generator = rust.draws.generator ∧ out.2.draws.seed = rust.draws.seed
-      else out.2 = rust ∧ ¬ (MayPrepare c.phase ∧ wireGroup group ∈ cfg.groups ∧ Fits c) ⦄ := by
+        MayPrepare c.phase ∧ wireGroup group ∈ cfg.groups ∧
+          HelloRep keyBytes cfg position out.2 (preparedState k c (wireGroup group)) ∧
+          ∃ block, source.draw rust.entropy = ok (block, out.2.entropy)
+      else out.2 = rust ∧ ¬ (MayPrepare c.phase ∧ wireGroup group ∈ cfg.groups) ⦄ := by
   unfold HelloState.prepare
   rw [phase_agrees, rep.phase, bind_ok]
   by_cases may : MayPrepare c.phase
@@ -576,7 +616,7 @@ theorem prepare_local {G K S : Type} (gen : fictionet_core.entropy.Generator G) 
   | none =>
     apply (WP.spec_ok _).mpr
     refine ⟨rfl, fun h => ?_⟩
-    obtain ⟨i, named⟩ := member.mp h.2.1
+    obtain ⟨i, named⟩ := member.mp h.2
     by_cases inside : i < rust.shares.slots.val.length
     · exact meaning i inside (by simpa [groupAt, List.getElem?_eq_getElem inside] using named)
     · simp [groupAt, List.getElem?_eq_none_iff.mpr (Nat.le_of_not_gt inside)] at named
@@ -584,47 +624,32 @@ theorem prepare_local {G K S : Type} (gen : fictionet_core.entropy.Generator G) 
     obtain ⟨inside, named, earlier⟩ := meaning
     have selected := primary_of_lookup rust.shares group slot inside named earlier
     have configured := member.mpr ⟨_, selected.1⟩
-    obtain ⟨⟨drawn, updated⟩, drew, shape⟩ := ok_of_spec (draw_agrees gen k rust.draws entropy)
+    obtain ⟨⟨fresh, after⟩, drew, freshEq, count⟩ := ok_of_spec entropy
+    obtain ⟨key, derived, material⟩ := ok_of_spec (crypto group fresh)
+    obtain ⟨table, stored, preserved⟩ := ok_of_spec
+      (prepared_update keyBytes cfg rust.shares c.localShares rep.shares slot group selected inside key)
+    have materialEq : keyBytes key = k.privateKey (wireGroup group) (k.fresh c.randomCounter 64) := by
+      rw [material, freshEq, rep.draws]
+    have updatedTable : TableRep keyBytes cfg table (preparedState k c (wireGroup group)).localShares := by
+      simpa [preparedState, materialEq] using preserved
     change (do
-      let pair ← Draws.draw gen rust.draws
-      match pair.1 with
-      | none => ok (false, { rust with draws := pair.2 })
-      | some fresh => do
-        let key ← inst.private_key service group fresh
-        let table ← rust.shares.store slot key
-        ok (true, { rust with shares := table, draws := pair.2 })) ⦃ _ => _ ⦄
-    rw [drew, bind_ok]
-    cases drawn with
-    | none =>
-      obtain ⟨rfl, limit⟩ := shape
-      have cannot : ¬ Fits c := by simp [Fits, ← rep.draws, limit]
-      simp [configured, cannot]
-    | some fresh =>
-      obtain ⟨freshEq, after, rfl, count⟩ := shape
-      obtain ⟨key, derived, material⟩ := ok_of_spec (crypto group fresh)
-      obtain ⟨table, stored, preserved⟩ := ok_of_spec
-        (prepared_update keyBytes cfg rust.shares c.localShares rep.shares slot group selected inside key)
-      have countFits : Fits c := by
-        unfold Fits
-        rw [← rep.draws, ← count]
-        exact after.lt_succ_max
-      have materialEq : keyBytes key = k.privateKey (wireGroup group) (k.fresh c.randomCounter 64) := by
-        rw [material, freshEq, rep.draws]
-      have updatedTable : TableRep keyBytes cfg table (preparedState k c (wireGroup group)).localShares := by
-        simpa [preparedState, materialEq] using preserved
-      simp only [derived, bind_ok, stored]
-      exact (WP.spec_ok _).mpr ⟨trivial, configured, countFits,
-        ⟨rep.phase, updatedTable, count.trans (by rw [rep.draws]; rfl)⟩, rfl, rfl⟩
+      let pair ← source.draw rust.entropy
+      let key ← inst.private_key service group pair.1
+      let table ← rust.shares.store slot key
+      ok (true, { rust with shares := table, entropy := pair.2 })) ⦃ _ => _ ⦄
+    rw [drew, bind_ok, derived, bind_ok, stored, bind_ok]
+    exact (WP.spec_ok _).mpr ⟨trivial, configured,
+      ⟨rep.phase, updatedTable, count.trans (by rw [rep.draws]; rfl)⟩, fresh, rfl⟩
 
 open control delivery read send transport write
 
-abbrev Directions (A G K : Type) := ApplicationSend.Directions A (HelloState G K)
-abbrev Endpoint (B A G K P E : Type) (T N : Usize) :=
-  Transport (Session (Connection B (Directions A G K)) P T) (Output E) N
+abbrev Directions (A R K : Type) := ApplicationSend.Directions A (HelloState R K)
+abbrev Endpoint (B A R K P E : Type) (T N : Usize) :=
+  Transport (Session (Connection B (Directions A R K)) P T) (Output E) N
 
-private def hello (tx : Directions A G K) : HelloState G K := tx.state.state.handshake.handshake
+private def hello (tx : Directions A R K) : HelloState R K := tx.state.state.handshake.handshake
 
-private def withHello (tx : Directions A G K) (hello : HelloState G K) : Directions A G K :=
+private def withHello (tx : Directions A R K) (hello : HelloState R K) : Directions A R K :=
   { tx with state := { tx.state with state := { tx.state.state with handshake :=
       { tx.state.state.handshake with handshake := hello } } } }
 
@@ -639,11 +664,11 @@ private theorem no_prepare (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : T
     | share _ active phase configured => exact excluded ⟨active, phase, configured⟩
 
 variable {octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes}
-  {rest : Directions A G K → tickets.Tickets P T → TlsEngine.State → Prop} {other : E → TlsEngine.Effect}
-  {cfg : TlsEngine.Config} {rust : Endpoint B A G K P E T N} {spec : TlsEngine.Endpoint}
+  {rest : Directions A R K → tickets.Tickets P T → TlsEngine.State → Prop} {other : E → TlsEngine.Effect}
+  {cfg : TlsEngine.Config} {rust : Endpoint B A R K P E T N} {spec : TlsEngine.Endpoint}
 
-private def withLive (rust : Endpoint B A G K P E T N)
-    (session : Session (Connection B (Directions A G K)) P T) : Endpoint B A G K P E T N :=
+private def withLive (rust : Endpoint B A R K P E T N)
+    (session : Session (Connection B (Directions A R K)) P T) : Endpoint B A R K P E T N :=
   { rust with read := match rust.read with
     | .Open _ => .Open session
     | .Closed _ => .Closed session
@@ -651,9 +676,9 @@ private def withLive (rust : Endpoint B A G K P E T N)
 
 private theorem prepared_relation (k : TlsEngine.Crypto) (group : UInt16)
     (rep : Control.Related octets rest other cfg rust spec)
-    (session : Session (Connection B (Directions A G K)) P T)
+    (session : Session (Connection B (Directions A R K)) P T)
     (live : rust.read = .Open session ∨ rust.read = .Closed session)
-    (result : HelloState G K)
+    (result : HelloState R K)
     (keep : rest session.state.state session.tickets spec.connection →
       rest (withHello session.state.state result) session.tickets (preparedState k spec.connection group)) :
     Control.Related octets rest other cfg
@@ -667,34 +692,36 @@ private theorem prepared_relation (k : TlsEngine.Crypto) (group : UInt16)
     exact ⟨active, closed, side, first, client, server, writeClosed, exports, keep component⟩
 
 /-- Both sides of preparing a share at the public endpoint call. The
-taken side emits no effect and advances the entropy index once. The
-refused side preserves the endpoint and excludes every spec transition
-inside the explicit run domain for the next draw. -/
+taken side emits no effect, takes the source's next block, and is the spec
+step to the prepared state. The refused side preserves the endpoint and no
+spec transition exists. There is no domain premise on the draw index: the
+engine stores none, and the spec's `randomCounter` is unbounded. -/
 theorem prepare_share_step {S : Type} (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
-    (gen : fictionet_core.entropy.Generator G) (inst : PrivateShare S K)
+    (source : Entropy R) (inst : PrivateShare S K) (position : R → Nat)
     (rep : Control.Related octets rest other cfg rust spec) (service : S) (group : U16)
     (keyBytes : K → Tls.Bytes) (crypto : ShareService inst k service keyBytes)
     (held : ∀ tx cache, rest tx cache spec.connection →
-      HelloRep keyBytes cfg (hello tx) spec.connection ∧ DrawAgreement gen k (hello tx).draws)
+      HelloRep keyBytes cfg position (hello tx) spec.connection ∧
+        DrawAgreement source k position (hello tx).entropy)
     (keep : ∀ tx cache next, rest tx cache spec.connection →
-      HelloRep keyBytes cfg next (preparedState k spec.connection (wireGroup group)) →
-      next.draws.generator = (hello tx).draws.generator → next.draws.seed = (hello tx).draws.seed →
+      HelloRep keyBytes cfg position next (preparedState k spec.connection (wireGroup group)) →
+      (∃ block, source.draw (hello tx).entropy = ok (block, next.entropy)) →
       rest (withHello tx next) cache (preparedState k spec.connection (wireGroup group))) :
     let ran := TransportSessionConnectionBWriteAReadAReceiveSendStateHelloStatePTOutputN.prepare_share
-      gen inst rust service group
-    (∃ next, ran = ok (true, next) ∧ Fits spec.connection ∧
+      source inst rust service group
+    (∃ next, ran = ok (true, next) ∧
       TlsEngine.Transition w k cfg spec (.input (.prepareShare (wireGroup group))) .silent
         ⟨preparedState k spec.connection (wireGroup group), spec.output⟩ ∧
       Control.Related octets rest other cfg next ⟨preparedState k spec.connection (wireGroup group), spec.output⟩) ∨
-    (ran = ok (false, rust) ∧ (Fits spec.connection → ∀ next,
-      ¬ TlsEngine.Transition w k cfg spec (.input (.prepareShare (wireGroup group))) .silent next)) := by
+    (ran = ok (false, rust) ∧ ∀ next,
+      ¬ TlsEngine.Transition w k cfg spec (.input (.prepareShare (wireGroup group))) .silent next) := by
   dsimp only
   have live := rep.2.2.1.2
   cases status : rust.read with
   | Failed =>
     have erased : spec.connection = TlsEngine.erase spec.connection := by simpa only [status] using live
     have dead : spec.connection.failed = true := congrArg TlsEngine.State.failed erased
-    refine Or.inr ⟨?_, fun _ => no_prepare w k cfg _ spec (by simp [dead])⟩
+    refine Or.inr ⟨?_, no_prepare w k cfg _ spec (by simp [dead])⟩
     simp [TransportSessionConnectionBWriteAReadAReceiveSendStateHelloStatePTOutputN.prepare_share, Transport.live_mut, status]
   | Open session | Closed session =>
     all_goals
@@ -702,88 +729,105 @@ theorem prepare_share_step {S : Type} (w : TlsEngine.Codec) (k : TlsEngine.Crypt
       have present : rust.read = .Open session ∨ rust.read = .Closed session := by simp [status]
       obtain ⟨current, entropy⟩ := held _ _ live.2.2.2.2.2.2.2.2
       obtain ⟨⟨take, changed⟩, ran, result⟩ := ok_of_spec
-        (prepare_local gen inst k cfg (hello session.state.state) spec.connection keyBytes current entropy service crypto group)
+        (prepare_local source inst k cfg position (hello session.state.state) spec.connection keyBytes
+          current entropy service crypto group)
       simp only [hello] at ran
       cases take with
       | false =>
         obtain ⟨unchanged, reason⟩ : changed = hello session.state.state ∧ _ := result
         subst changed
         have same : withLive rust session = rust := by unfold withLive; rw [status]; cases rust; simp_all
-        refine Or.inr ⟨?_, fun fits => no_prepare w k cfg _ spec (fun h => reason ⟨h.2.1, h.2.2, fits⟩)⟩
+        refine Or.inr ⟨?_, no_prepare w k cfg _ spec (fun h => reason ⟨h.2.1, h.2.2⟩)⟩
         unfold withLive at same
         simp [TransportSessionConnectionBWriteAReadAReceiveSendStateHelloStatePTOutputN.prepare_share,
           Transport.live_mut, status, ran, hello] at same ⊢
         exact same
       | true =>
-        obtain ⟨may, groupReady, fits, now, generator, seed⟩ := result
+        obtain ⟨may, groupReady, now, drawn⟩ := result
         let next := withLive rust { session with state := { session.state with state := withHello session.state.state changed } }
         have step := TlsEngine.Step.share (w := w) (k := k) (cfg := cfg) spec.connection
           (wireGroup group) live.1 may groupReady
-        refine Or.inl ⟨next, ?_, fits, ?_, prepared_relation k _ rep session present changed
-          (fun before => keep _ _ _ before now generator seed)⟩
+        refine Or.inl ⟨next, ?_, ?_, prepared_relation k _ rep session present changed
+          (fun before => keep _ _ _ before now drawn)⟩
         · simp [TransportSessionConnectionBWriteAReadAReceiveSendStateHelloStatePTOutputN.prepare_share,
             Transport.live_mut, status, ran, next, withLive, withHello]
         · simpa [preparedState, live.1] using
             (TlsEngine.Transition.input _ _ spec.output [] _ step
               (by simpa [live.1] using Control.pending_bound rep))
 
-/-- The current raw transition admits another prepare operation at the last
-machine index. The run used by the Rust refinement must bound this draw. -/
-theorem spec_prepare_at_limit (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine.Config)
-    (group : UInt16) (configured : group ∈ cfg.groups) :
-    let c : TlsEngine.State := { (TlsEngine.initial cfg).connection with randomCounter := 2 ^ 64 - 1 }
-    ∃ d, TlsEngine.Transition w k cfg ⟨c, []⟩ (.input (.prepareShare group)) .silent d ∧
-      d.connection.randomCounter = 2 ^ 64 := by
-  dsimp only
-  let c : TlsEngine.State := { (TlsEngine.initial cfg).connection with randomCounter := 2 ^ 64 - 1 }
-  have moved := TlsEngine.Step.share (w := w) (k := k) c group rfl (.inl rfl) configured
-  refine ⟨_, .input _ _ [] [] _ moved (by simp), ?_⟩
-  change (2 ^ 64 - 1) + 1 = (2 : Nat) ^ 64
-  decide
-
 section Witness
 
 open TlsEngine.HandshakeExample (codec config crypto supported)
+open EntropyProofs (view)
 
 private abbrev PrivateKey := Array U8 64#usize
-private abbrev ExampleSession := Session (Connection Unit (Directions Empty Unit PrivateKey)) Unit 4#usize
-private abbrev ExampleEndpoint := Endpoint Unit Empty Unit PrivateKey Unit Unit 4#usize 16#usize
+private abbrev Source := fictionet_core.entropy.Stream Unit
+private abbrev ExampleSession := Session (Connection Unit (Directions Empty Source PrivateKey)) Unit 4#usize
+private abbrev ExampleEndpoint := Endpoint Unit Empty Source PrivateKey Unit Unit 4#usize 16#usize
 
 private def seed := Array.repeat 32#usize 42#u8
 private def gen := fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+private def source : Entropy Source := fictionet_core.entropy.Stream.Insts.Fictionet_engine_tlsShareEntropy gen
 private def privateShare : PrivateShare Unit PrivateKey := ⟨fun _ _ fresh => ok fresh⟩
 private def keyOctets (p : PrivateKey) : Tls.Bytes := p.val.map byte
 
+/-- The keystream serves 64 octets per TLS draw. -/
+private def position (m : Source) : Nat := (view m).pos / 64
+
+/-- Draw `index` is the 64 keystream octets after `index` earlier draws. -/
 private noncomputable def witnessCrypto : TlsEngine.Crypto :=
   { crypto with fresh := fun index bytes =>
-    ((EntropySpec.Generator.chacha20.block (EntropyProofs.seedOf seed) index).map byte).take bytes }
+    ((EntropySpec.Generator.chacha20.window (EntropyProofs.seedOf seed) (64 * index) 64).map byte).take bytes }
 
-private theorem seeded_draw (draws : Draws Unit) (known : draws.seed = seed) : DrawAgreement gen witnessCrypto draws := by
-  intro index
-  obtain ⟨block, call, exactBlock⟩ := EntropyProofs.chacha20_computes.1 draws.seed index
-  have ran : gen.block draws.generator draws.seed index = ok block := call
-  rw [ran]
-  apply (WP.spec_ok _).mpr
-  rw [known] at exactBlock
-  have size : (EntropySpec.Generator.chacha20.block (EntropyProofs.seedOf seed) index.val).length = 64 :=
-    (congrArg List.length exactBlock).symm.trans (by simp)
-  simp [exactBlock, witnessCrypto, size]
+/-- The stream is core's ChaCha20 keystream of the witness seed, at a draw
+boundary. -/
+private def StreamAt (m : Source) : Prop :=
+  EntropyProofs.Inv EntropySpec.Generator.chacha20 () m ∧
+    view m = ⟨EntropyProofs.seedOf seed, 64 * position m⟩
+
+private theorem seeded_draw (m : Source) (here : StreamAt m)
+    (fits : 64 * position m + 64 ≤ EntropySpec.keystreamLength) :
+    DrawAgreement source witnessCrypto position m ∧
+      ∀ block next, source.draw m = ok (block, next) → StreamAt next := by
+  obtain ⟨block, next, ran, kept, moved, octets⟩ :=
+    stream_draw gen EntropySpec.Generator.chacha20 () EntropyProofs.chacha20_computes m here.1
+      (by rw [here.2]; exact fits)
+  rw [here.2] at moved octets
+  have advanced : position next = position m + 1 := by
+    simp only [position, moved, EntropySpec.Stream.skip]
+    omega
+  refine ⟨?_, fun b n drew => ?_⟩
+  · change source.draw m ⦃ _ => _ ⦄
+    rw [show source.draw m = ok (block, next) from ran]
+    apply (WP.spec_ok _).mpr
+    refine ⟨?_, advanced⟩
+    simp [witnessCrypto, octets]
+  · have same : next = n := by
+      have := ran.symm.trans drew
+      simp only [ok.injEq, Prod.mk.injEq] at this
+      exact this.2
+    subst same
+    refine ⟨kept, ?_⟩
+    rw [moved, advanced]
+    simp only [EntropySpec.Stream.skip, Nat.mul_succ]
 
 private def fixtureGroups : Slice U16 := Slice.from [23#u16, 29#u16] (by scalar_tac)
 
-/-- From the translated TLS constructor, prepare X25519 on the default
-client using core's translated ChaCha20 entropy, increment the draw index
-and keep the FIFO unchanged. -/
+/-- From the translated TLS constructor and core's translated ChaCha20
+stream, prepare X25519 on the default client. The share is the stream's
+first 64 octets, the stream moves to the next draw, and the FIFO is
+unchanged. -/
 theorem prepare_share_witness :
     TlsEngine.Supported codec witnessCrypto config ∧
-    ∃ (table : Shares PrivateKey) (session live : ExampleSession) (start next : ExampleEndpoint),
+    ∃ (stream : Source) (table : Shares PrivateKey) (session live : ExampleSession) (start next : ExampleEndpoint),
+      fictionet_core.entropy.Stream.with_generator gen () seed = ok stream ∧
       Shares.new PrivateKey fixtureGroups = ok table ∧
       Transport.new (Output Unit) 16#usize session 0#u64 = ok (some start) ∧
       TransportSessionConnectionBWriteAReadAReceiveSendStateHelloStatePTOutputN.prepare_share
-        gen privateShare start () 29#u16 = ok (true, next) ∧
+        source privateShare start () 29#u16 = ok (true, next) ∧
       TlsEngine.Transition codec witnessCrypto config (TlsEngine.initial config) (.input (.prepareShare 29))
         .silent ⟨preparedState witnessCrypto (TlsEngine.initial config).connection 29, []⟩ ∧
-      next.read = .Open live ∧ (hello live.state.state).draws.next.val = 1 ∧
+      next.read = .Open live ∧ position (hello live.state.state).entropy = 1 ∧
       keys keyOctets (hello live.state.state).shares = [(29, witnessCrypto.fresh 0 64)] := by
   refine ⟨?_, ?_⟩
   · have original : TlsEngine.RecordServicesOk codec crypto :=
@@ -797,26 +841,29 @@ theorem prepare_share_witness :
     simpa only [TlsEngine.Supported, TlsEngine.GroupServicesOk, TlsEngine.CertificateServicesOk,
       TlsEngine.AeadServicesOk, TlsEngine.CredentialsOk, witnessCrypto] using supported
   let origin := TlsEngine.initial config
+  obtain ⟨stream, seeded, streamInv, streamView⟩ :=
+    EntropyProofs.with_generator_spec gen EntropySpec.Generator.chacha20 () EntropyProofs.chacha20_computes seed
+  have startAt : StreamAt stream := ⟨streamInv, by simp [streamView, position, EntropySpec.Stream.new]⟩
+  have startPosition : position stream = 0 := by simp [position, streamView, EntropySpec.Stream.new]
   obtain ⟨table, created, empty⟩ := ok_of_spec (shares_start keyOctets config fixtureGroups rfl)
   obtain ⟨rows, _, _⟩ := TableProofs.new_spec Unit Unit 4#usize
   obtain ⟨timers, _, _⟩ := TimersProofs.new_spec 4#usize 4#usize
   obtain ⟨fragments, _, _⟩ := ok_of_spec (Reassembly.starts (alloc.vec.Vec.new U8))
-  let draws : Draws Unit := ⟨(), seed, 0#u64⟩
-  let initialHello : HelloState Unit PrivateKey := ⟨.Start, table, draws⟩
+  let initialHello : HelloState Source PrivateKey := ⟨.Start, table, stream⟩
   let exports : exporter.Exporters := ⟨⟨.Sha256, none⟩, ⟨.Sha256, none⟩⟩
-  let rx : Read Empty (Receive (SendState (HelloState Unit PrivateKey))) :=
+  let rx : Read Empty (Receive (SendState (HelloState Source PrivateKey))) :=
     ⟨.Plaintext, none, .Regular, 0#u64, 0#u64,
       ⟨⟨fragments, .Plaintext⟩, false, false, false, 0#u64, 0#u64, ⟨false, 0#u64, initialHello⟩⟩⟩
   let session : ExampleSession := ⟨⟨⟨.Client, none, false, false, false⟩, exports,
     ⟨.Plaintext, false, rx, .Unavailable⟩⟩, ⟨rows, timers, Array.repeat 4#usize 0#usize, 0#usize⟩⟩
   let octets : fictionet_core.byte_stream.octets.Octets Unit → Tls.Bytes := fun _ => []
   let other : Unit → TlsEngine.Effect := fun _ => .log 0
-  let rest : Directions Empty Unit PrivateKey → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
-    fun tx cache c => HelloRep keyOctets config (hello tx) c ∧ (hello tx).draws.seed = seed ∧
+  let rest : Directions Empty Source PrivateKey → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
+    fun tx cache c => HelloRep keyOctets config position (hello tx) c ∧ StreamAt (hello tx).entropy ∧
       cache.len.val = c.tickets.length
   have live : Control.Live octets rest config session origin.connection := by
     refine ⟨rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, ?_, ?_⟩,
-      ⟨rfl, empty, rfl⟩, rfl, rfl⟩
+      ⟨rfl, empty, startPosition⟩, startAt, rfl⟩
     · intro h; cases h
     · intro h; exact (h rfl).elim
   obtain ⟨start, built, _, rep⟩ := TransportProofs.transport_starts (N := 16#usize)
@@ -824,25 +871,35 @@ theorem prepare_share_witness :
   have derive : ShareService privateShare witnessCrypto () keyOctets := by
     intro group fresh
     exact (WP.spec_ok _).mpr rfl
-  have keep : ∀ tx table after, rest tx table origin.connection →
-      HelloRep keyOctets config after (preparedState witnessCrypto origin.connection 29) →
-      after.draws.generator = (hello tx).draws.generator → after.draws.seed = (hello tx).draws.seed →
-      rest (withHello tx after) table (preparedState witnessCrypto origin.connection 29) := by
-    intro tx table after tracked afterRep _ same
-    exact ⟨afterRep, same.trans tracked.2.1, tracked.2.2⟩
-  have step := prepare_share_step codec witnessCrypto gen privateShare rep () 29#u16 keyOctets derive
-    (fun tx table held => ⟨held.1, seeded_draw (hello tx).draws held.2.1⟩) keep
-  have fits : Fits origin.connection := by
-    change 0 + 1 < (2 : Nat) ^ 64
+  have room : ∀ m : Source, position m = origin.connection.randomCounter →
+      64 * position m + 64 ≤ EntropySpec.keystreamLength := by
+    intro m here
+    rw [here]
+    change 64 * 0 + 64 ≤ 64 * 2 ^ 64
     decide
-  rcases step with ⟨next, ran, _, moved, related⟩ | ⟨_, refused⟩
+  have held : ∀ tx table, rest tx table origin.connection →
+      HelloRep keyOctets config position (hello tx) origin.connection ∧
+        DrawAgreement source witnessCrypto position (hello tx).entropy :=
+    fun tx table tracked =>
+      ⟨tracked.1, (seeded_draw _ tracked.2.1 (room _ tracked.1.draws)).1⟩
+  have keep : ∀ tx table after, rest tx table origin.connection →
+      HelloRep keyOctets config position after (preparedState witnessCrypto origin.connection 29) →
+      (∃ block, source.draw (hello tx).entropy = ok (block, after.entropy)) →
+      rest (withHello tx after) table (preparedState witnessCrypto origin.connection 29) := by
+    intro tx table after tracked afterRep ⟨block, drew⟩
+    exact ⟨afterRep, (seeded_draw _ tracked.2.1 (room _ tracked.1.draws)).2 block _ drew, tracked.2.2⟩
+  have step := prepare_share_step codec witnessCrypto source privateShare position rep () 29#u16 keyOctets
+    derive held keep
+  rcases step with ⟨next, ran, moved, related⟩ | ⟨_, refused⟩
   · have state := related.2.2.1.2
     cases status : next.read with
     | Open live =>
       simp only [status] at state
-      have tracked : HelloRep keyOctets config (hello live.state.state) (preparedState witnessCrypto origin.connection 29) :=
+      have tracked : HelloRep keyOctets config position (hello live.state.state)
+          (preparedState witnessCrypto origin.connection 29) :=
         state.2.2.2.2.2.2.2.2.1
-      exact ⟨table, session, live, start, next, created, built, ran, moved, status, tracked.draws, tracked.shares.retained⟩
+      exact ⟨stream, table, session, live, start, next, seeded, created, built, ran, moved, status,
+        tracked.draws, tracked.shares.retained⟩
     | Closed _ =>
       simp only [status] at state
       cases state.2.1
@@ -850,14 +907,14 @@ theorem prepare_share_witness :
       simp only [status] at state
       have failed := congrArg TlsEngine.State.failed state
       cases failed
-  · exact (refused fits _ (.input _ _ [] [] _ (.share _ 29 rfl (.inl rfl) (by decide)) (by simp))).elim
+  · exact (refused _ (.input _ _ [] [] _ (.share _ 29 rfl (.inl rfl) (by decide)) (by simp))).elim
 
 end Witness
 
-#print axioms draw_agrees
+#print axioms stream_draw
 #print axioms slot_agrees
+#print axioms store_agrees
 #print axioms prepare_share_step
-#print axioms spec_prepare_at_limit
 #print axioms prepare_share_witness
 
 end TlsRust.Share
