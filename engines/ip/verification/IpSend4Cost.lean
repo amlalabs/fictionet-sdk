@@ -1,4 +1,5 @@
 import IpEngineSpec
+import IpReroute
 
 /-! # Every whole IPv4 send of a request costs the same
 
@@ -146,8 +147,75 @@ theorem sent4_fits_iff {cfg : Config} {s : Machine} {req : Send}
   exact sent4_fits_same cfg s req p q h1 h2 r1 r2 (emits4_same_length ep eq) (l1.trans l2.symm)
     (ep.2.2.2.2.2.1.trans eq.2.2.2.2.2.1.symm) rows cost
 
+/-- A next hop keeps one route cache entry per family, destination and TOS:
+a new entry is added only when none matches (`NextHop.default`'s
+`absent`). -/
+theorem NextHop.routes_nodup {cfg : Config} {s : Machine} {ipv6 : Bool}
+    {src dst hop : List UInt8} {tos : Nat} {rs : List Route}
+    (h : NextHop cfg s ipv6 src dst tos hop rs)
+    (one : (s.routes.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup) :
+    (rs.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup := by
+  cases h with
+  | direct => exact one
+  | cached => exact one
+  | default g _ absent _ =>
+    have none : ∀ r ∈ s.routes, r.on ipv6 dst tos = false := by
+      intro r hr
+      simp only [Machine.route, Option.map_eq_none_iff, List.find?_eq_none] at absent
+      simpa using absent r hr
+    rw [List.map_append, List.nodup_append]
+    refine ⟨one, by simp, ?_⟩
+    intro a ha b hb e
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp ha
+    simp only [List.map_cons, List.map_nil, List.mem_singleton] at hb
+    subst hb
+    have := none r hr
+    simp only [Prod.mk.injEq] at e
+    simp [Route.on, e.1, e.2.1, e.2.2] at this
+
+/-- A next hop keeps every route cache gateway an address of its entry's
+family when the defaults are. -/
+theorem NextHop.routes_family {cfg : Config} {s : Machine} {ipv6 : Bool}
+    {src dst hop : List UInt8} {tos : Nat} {rs : List Route}
+    (h : NextHop cfg s ipv6 src dst tos hop rs)
+    (fam : ∀ r ∈ s.routes, r.gateway.length = if r.ipv6 then 16 else 4)
+    (defaults : ∀ g ∈ gateways cfg ipv6, g.length = if ipv6 then 16 else 4) :
+    ∀ r ∈ rs, r.gateway.length = if r.ipv6 then 16 else 4 := by
+  cases h with
+  | direct => exact fam
+  | cached => exact fam
+  | default g _ _ usable =>
+    intro r hr
+    rcases List.mem_append.mp hr with hr | hr
+    · exact fam r hr
+    · rw [List.mem_singleton.mp hr]
+      exact defaults _ usable.1
+
+/-- The storage of `sent4`: the frame, the history, the recent
+Identifications and the route cache as they become. -/
+theorem sent4_storage_sum (cfg : Config) (s : Machine) (req : Send) (p hop : List UInt8)
+    (rs : List Route) :
+    (s.sent4 cfg req p hop rs).storage + storageList (fun p => p.bytes.length) s.sent +
+        storageList (fun e => e.1.storage) s.recent +
+        storageList (fun r => r.destination.length + r.gateway.length) s.routes =
+      s.storage + (1 + (hop.length + p.length)) +
+        storageList (fun p => p.bytes.length) (s.record cfg false [p]) +
+        storageList (fun e => e.1.storage) (remember cfg s req p) +
+        storageList (fun r => r.destination.length + r.gateway.length) rs := by
+  simp only [Machine.storage, Machine.sent4, storageList_append_one, Frame.nextHop, Frame.bytes]
+  omega
+
+/-- A Don't Fragment datagram takes no Identification (RFC 6864 4.1). -/
+theorem remember_df {cfg : Config} {s : Machine} {req : Send} {p : List UInt8}
+    (df : v4DF p = true) : remember cfg s req p = s.recent := by
+  simp [remember, df]
+
 end IpSpec
 
 #print axioms IpSpec.sent4_fits_same
 #print axioms IpSpec.nextHop4_same
 #print axioms IpSpec.sent4_fits_iff
+#print axioms IpSpec.NextHop.routes_nodup
+#print axioms IpSpec.NextHop.routes_family
+#print axioms IpSpec.sent4_storage_sum
+#print axioms IpSpec.remember_df

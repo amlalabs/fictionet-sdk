@@ -22,7 +22,9 @@ public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.types_Links_get
+public import FictionetEngineIp.Groups.receive6_Released
 public import FictionetEngineIp.Groups.types_Links_impl_next
+public import FictionetEngineIp.Groups.receive6_Released_holds_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -131,5 +133,20 @@ def reassembly.Ip.slot_of
     self.slot_chain.head self.slot_chain.tail self.slot_chain.len
     self.fragments self.recent self.sent self.paths self.routes self.failed
     self.config key self.slot_chain.head 0#usize
+
+/-- [fictionet_engine_ip::reassembly6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::live_slot]:
+    Source: 'engines/ip/src/reassembly6.rs' -/
+def reassembly6.Ip.live_slot
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (key : engine.Key)
+  (released : receive6.Released S) :
+  Result Std.Usize
+  := do
+  let found ← reassembly.Ip.slot_of bufferBufferInst self key
+  let b ← receive6.Released.holds released found
+  if b
+  then ok types.END
+  else ok found
 
 end fictionet_engine_ip

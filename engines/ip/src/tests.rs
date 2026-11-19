@@ -50,6 +50,13 @@ impl Buffer for Buf {
 
 type Engine = Ip<Buf, 64, 8, 128, 256>;
 
+// The IPv6 receive properties (`receive6.rs`, `walk6.rs`, `reassembly6.rs`,
+// `too_big6`), with the helpers above.
+mod ipv6;
+mod ipv6_send;
+// The deadline properties (`wake.rs`).
+mod wake;
+
 /// xorshift64*: the tests' random source, seeded per test.
 struct Rng(u64);
 
@@ -546,6 +553,43 @@ fn an_unfinished_datagram_expires_with_time_exceeded() {
     }
 }
 
+/// A datagram completed while the upper queue is full has no room for its
+/// result: it is dropped and its reassembly freed (`Transition.finishFull4`,
+/// RFC 1122 3.2.2.3). With room the same datagram is delivered.
+#[test]
+fn a_finished_datagram_without_room_is_dropped_and_freed() {
+    let mut rng = Rng(0x0f11_0000_0000_0077);
+    for round in 0..40 {
+        let full = round % 2 == 0;
+        let mut e = engine();
+        let payload = rng.sized(40, 1000);
+        let source = remote4(&mut rng);
+        let cut = 8 * (1 + rng.below(4) as usize);
+        let parts = fragments_at(round as u16, source, &payload, &[0, cut, payload.len()]);
+        assert!(e.step(Message::Packet4(buf(parts[1].clone()), LinkCast::Unicast)));
+        assert_eq!(e.slots.len(), 1);
+        if full {
+            while e.received.len() < 64 {
+                assert!(e.step(Message::SetTtl(0)));
+            }
+        }
+        let queued = e.received.len();
+        assert!(e.step(Message::Packet4(buf(parts[0].clone()), LinkCast::Unicast)));
+        assert!(e.slots.is_empty());
+        assert!(e.fragments.is_empty());
+        assert_eq!(recount(&mut e), e.storage());
+        if full {
+            assert_eq!(e.received.len(), queued);
+        } else {
+            assert_eq!(e.received.len(), queued + 1);
+            match e.take_received() {
+                Some(Output::Deliver(d, _)) => assert_eq!(d.payload.bytes(), &payload[..]),
+                _ => panic!("no delivery"),
+            }
+        }
+    }
+}
+
 #[test]
 fn a_send_goes_out_as_the_spec_describes() {
     let mut rng = Rng(0x5e4d_0000_0000_0005);
@@ -613,6 +657,54 @@ fn a_send_goes_out_as_the_spec_describes() {
         assert_eq!(h.header_checksum(), h.to_header().calc_header_checksum());
         assert_eq!(ip.payload().payload, &payload[..]);
         assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// Either link-local endpoint keeps the packet on the link (RFC 3927 2.6.2).
+#[test]
+fn link_local_sends_bypass_the_gateway_and_route_cache() {
+    let host = [192, 0, 2, 10];
+    let link_local = [169, 254, 1, 2];
+    let link_local_source = [169, 254, 1, 10];
+    let remote = [8, 8, 8, 8];
+    let mut cfg = config();
+    cfg.local4.items[0].address = u32::from_be_bytes(host);
+    cfg.local4.items[1] = Local4 {
+        address: u32::from_be_bytes(link_local_source),
+        mask: 0xffff_0000,
+    };
+    cfg.local4.len = 2;
+    let mut e = Engine::new(cfg, 0).unwrap();
+    assert_eq!(e.routes.len(), 0);
+
+    for (source, destination, hop, routes) in [
+        (host, link_local, link_local, 0),
+        (link_local_source, remote, remote, 0),
+        (host, remote, GATEWAY4, 1),
+        (link_local_source, remote, remote, 1),
+    ] {
+        let mut request = udp_send(destination, true, &[1, 2, 3]);
+        request.source = Address::V4(u32::from_be_bytes(source));
+        assert!(e.step(Message::Send(request)));
+        let frame = e.take_transmitted().unwrap();
+        assert_eq!(frame.next_hop, Address::V4(u32::from_be_bytes(hop)));
+        assert_eq!(e.routes.len(), routes);
+        assert!(e.take_transmitted().is_none());
+    }
+
+    // A Strict Source Route has the same directly reachable first hop.
+    for (source, destination) in [(host, link_local), (link_local_source, remote)] {
+        let mut request = udp_send(destination, true, &[1, 2, 3]);
+        request.source = Address::V4(u32::from_be_bytes(source));
+        request.options = Held {
+            buf: buf(std::vec![137, 7, 4, 192, 0, 2, 7]),
+            span: fictionet_codec::parse::Span { start: 0, end: 7 },
+        };
+        assert!(e.step(Message::Send(request)));
+        let frame = e.take_transmitted().unwrap();
+        assert_eq!(frame.next_hop, Address::V4(u32::from_be_bytes(destination)));
+        assert_eq!(e.routes.len(), 1);
+        assert!(e.take_transmitted().is_none());
     }
 }
 
@@ -1067,7 +1159,7 @@ fn sends_with_options_go_out_stamped_or_are_refused() {
         assert!(matches!(e.take_received(), Some(Output::Refused(_))));
         assert!(e.take_transmitted().is_none());
     }
-    // A Strict Source Route only to a connected destination.
+    // A Strict Source Route with an ordinary off-link first hop is refused.
     let strict = [137, 7, 4, 192, 0, 2, 7];
     assert!(e.step(Message::Send(send(&strict, [198, 51, 100, 7]))));
     assert!(matches!(e.take_received(), Some(Output::Refused(_))));
@@ -1229,6 +1321,23 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
     assert_eq!(estimate(&e), 68);
     assert!(matches!(e.take_received(), Some(Output::TransportError(_))));
     assert!(e.take_received().is_none());
+    // The Version is immutable (RFC 8201 4): a quote of the sent packet with
+    // any other version names nothing, and the same quote with version 4
+    // does.
+    for version in 0u8..16 {
+        let mut other: Engine = Ip::new(cfg, 0).unwrap();
+        assert!(other.step(Message::Send(request())));
+        assert!(other.take_transmitted().is_some());
+        let mut quote = sent[..28].to_vec();
+        quote[0] = (quote[0] & 15) | (version << 4);
+        assert!(other.step(Message::Packet4(
+            buf(too_big4(router, &quote, 600)),
+            LinkCast::Unicast
+        )));
+        assert_eq!(estimate(&other), if version == 4 { 600 } else { 1500 });
+        while other.take_received().is_some() {}
+        assert_eq!(recount(&mut other), other.storage());
+    }
     // A quote of the whole 1020-octet packet, longer than the 548 octets
     // the history keeps, is compared on those 548: it names the packet even
     // when an octet past them differs, and not when one inside them does.
@@ -1510,6 +1619,131 @@ fn fragments_follow_the_rfc_791_procedure() {
         assert!(e.take_received().is_none());
         assert_eq!(recount(&mut e), e.storage());
         assert!(e.step(Message::Tick(e.now() + 10_000_000)));
+    }
+}
+
+/// A send the host can fragment is never refused (`IpSpec.Fragmentable4`,
+/// `Transition.refuse`): at MTU 100 with discovery on and the sent history
+/// full, 120 data octets go as RFC 791 3.2's two fragments (80 and 40 data
+/// octets) when the budget holds them. With one octet less the send waits:
+/// `step` returns false, the engine is unchanged and nothing is handed back
+/// refused.
+#[test]
+fn a_fragmentable_send_waits_for_room() {
+    let mut cfg = config();
+    cfg.mtu4 = 100;
+    cfg.discover4 = true;
+    let fill = |e: &mut Engine| {
+        for k in 0..256usize {
+            let small = udp_send([192, 0, 2, 9], true, &std::vec![1u8; k % 9]);
+            assert!(e.step(Message::Send(small)));
+            assert!(e.take_transmitted().is_some());
+        }
+        assert_eq!(e.sent.len(), 256);
+    };
+    let payload = std::vec![7u8; 120];
+    let mut roomy: Engine = Ip::new(cfg, 0).unwrap();
+    fill(&mut roomy);
+    let before = roomy.storage();
+    assert!(roomy.step(Message::Send(udp_send([192, 0, 2, 9], false, &payload))));
+    let after = roomy.storage();
+    for (budget, taken) in [(after, true), (after - 1, false)] {
+        cfg.state_budget = budget;
+        let mut e: Engine = Ip::new(cfg, 0).unwrap();
+        fill(&mut e);
+        assert_eq!(e.storage(), before);
+        let recent = e.recent.len();
+        let step = e.step(Message::Send(udp_send([192, 0, 2, 9], false, &payload)));
+        assert_eq!(step, taken, "budget {budget}");
+        let mut frames = Vec::new();
+        while let Some(f) = e.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        assert!(e.take_received().is_none());
+        if taken {
+            let sizes: Vec<usize> = frames.iter().map(|f| f.len()).collect();
+            assert_eq!(sizes, [100, 60]);
+            assert_eq!(tiled(&frames, 100, &[], &[]), payload);
+            assert_eq!(e.recent.len(), recent + 1);
+        } else {
+            assert!(frames.is_empty());
+            assert_eq!(e.storage(), before);
+            assert_eq!(e.recent.len(), recent);
+            assert_eq!(e.sent.len(), 256);
+        }
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// A fragmentable send whose plan has more fragments than the transmit
+/// queue has rows can never go, so it is refused (`IpSpec.Fragmentable4`
+/// counts the rows; RFC 1122 3.4: SEND may return an error), while a plan
+/// of exactly as many fragments as rows goes. MTU 100: 80 data octets a
+/// fragment, so 64 * 80 octets make 64 fragments and one more octet 65.
+#[test]
+fn a_send_with_more_fragments_than_rows_is_refused() {
+    let mut cfg = config();
+    cfg.mtu4 = 100;
+    for (length, goes) in [(64 * 80, true), (64 * 80 + 1, false)] {
+        let mut e: Engine = Ip::new(cfg, 0).unwrap();
+        let payload = std::vec![5u8; length];
+        let taken = e.step(Message::Send(udp_send([192, 0, 2, 9], false, &payload)));
+        assert!(taken, "length {length}");
+        let mut frames = Vec::new();
+        while let Some(f) = e.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        if goes {
+            assert_eq!(frames.len(), 64);
+            assert_eq!(tiled(&frames, 100, &[], &[]), payload);
+            assert!(e.take_received().is_none());
+        } else {
+            assert!(frames.is_empty());
+            assert!(matches!(e.take_received(), Some(Output::Refused(_))));
+            assert_eq!(e.recent.len(), 0);
+        }
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// An ICMP message whose plan has more fragments than the transmit queue
+/// has rows can never go, so it goes back up refused with the queue emptied
+/// (`Transition.emitIcmpTooMany`), while a plan of exactly as many
+/// fragments as rows goes. MTU 100: 80 data octets a fragment, so an Echo
+/// Reply of 64 * 80 octets makes 64 fragments and one more octet 65.
+#[test]
+fn an_icmp_message_with_more_fragments_than_rows_is_refused() {
+    let mut cfg = config();
+    cfg.mtu4 = 100;
+    for (length, goes) in [(64 * 80, true), (64 * 80 + 1, false)] {
+        let mut e: Engine = Ip::new(cfg, 0).unwrap();
+        let data = std::vec![7u8; length - 8];
+        assert!(e.step(Message::Packet4(
+            buf(echo_request4(3, &data)),
+            LinkCast::Unicast
+        )));
+        assert_eq!(e.icmp.len(), 1);
+        assert!(e.emit_icmp(), "length {length}");
+        let mut frames = Vec::new();
+        while let Some(f) = e.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        if goes {
+            assert_eq!(frames.len(), 64);
+            let message = tiled(&frames, 100, &[], &[]);
+            assert_eq!(message.len(), length);
+            assert_eq!(&message[8..], &data[..]);
+            assert!(e.take_received().is_none());
+        } else {
+            assert!(frames.is_empty());
+            match e.take_received() {
+                Some(Output::Refused(r)) => assert_eq!(r.payload.len(), length as u64),
+                _ => panic!("not refused"),
+            }
+            assert_eq!(e.recent.len(), 0);
+        }
+        assert_eq!(e.icmp.len(), 0);
+        assert_eq!(recount(&mut e), e.storage());
     }
 }
 
@@ -1860,9 +2094,15 @@ fn deliveries_stop_at_the_last_serial() {
     assert_eq!(held.len(), 1);
     assert_eq!(held[0].serial, u64::MAX - 1);
     assert!(e.step(Message::ReleaseDelivery(held[0])));
-    // Every serial is spent: the packet is taken and nothing is handed up.
-    assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+    // Every serial is spent: no received packet is taken, IPv4 or IPv6,
+    // and the engine is as it was.
+    assert_eq!(e.next_serial, u64::MAX);
+    assert!(!e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+    let packet6 = ipv6_packet(HOST6, IpNumber::UDP, &payload);
+    assert!(!e.step(Message::Packet6(buf(packet6), false)));
+    assert_eq!(e.next_serial, u64::MAX);
     assert!(e.take_received().is_none());
+    assert!(e.take_transmitted().is_none());
     assert_eq!(e.storage(), 0);
 }
 
@@ -2609,5 +2849,76 @@ fn send_sizes_are_compared_without_overflow() {
             + request.options.len() as u128
             + request.payload.len() as u128;
         assert_eq!(uncountable(&request), charge > u64::MAX as u128);
+    }
+}
+
+/// `IpSpec.quotedUpper` with `p.len() + 1` steps, its sums taken in 128
+/// bits.
+fn quoted_upper_model(p: &[u8], first: u8, start: usize) -> Option<(u8, usize)> {
+    let length = p.len() as u128;
+    let (mut nh, mut position) = (first, start as u128);
+    for _ in 0..=p.len() {
+        if matches!(nh, 0 | 43 | 60 | 51) {
+            if position + 2 > length {
+                return None;
+            }
+            let units = p[position as usize + 1] as u128;
+            let size = if nh == 51 {
+                4 * (units + 2)
+            } else {
+                8 * (units + 1)
+            };
+            if nh == 51 && (size < 12 || size % 8 != 0) {
+                return None;
+            }
+            if position + size > length {
+                return None;
+            }
+            nh = p[position as usize];
+            position += size;
+        } else if nh == 44 {
+            let at = position as usize;
+            if position + 8 > length || u16::from_be_bytes([p[at + 2], p[at + 3]]) / 8 != 0 {
+                return None;
+            }
+            nh = p[at];
+            position += 8;
+        } else if nh == 50 || nh == 59 {
+            return None;
+        } else {
+            return Some((nh, position as usize));
+        }
+    }
+    None
+}
+
+/// The walk of a quoted IPv6 header chain compares every bound without a
+/// sum that can pass `usize::MAX`: it agrees with the spec's walk for any
+/// start, including starts near `usize::MAX`, where `position + 2` and
+/// `position + size` would overflow.
+#[test]
+fn quoted_upper_walks_without_overflow() {
+    let mut rng = Rng(0x0907_ed09);
+    let kinds = [0u8, 43, 60, 51, 44, 50, 59, 6, 17, 58];
+    for _ in 0..50_000 {
+        let length = rng.below(120) as usize;
+        let mut p = rng.bytes(length);
+        for octet in p.iter_mut() {
+            match rng.below(4) {
+                0 => *octet = kinds[rng.below(kinds.len() as u64) as usize],
+                1 => *octet = rng.below(3) as u8,
+                _ => {}
+            }
+        }
+        let first = kinds[rng.below(kinds.len() as u64) as usize];
+        let start = match rng.below(4) {
+            0 => usize::MAX - rng.below(16) as usize,
+            1 => length + rng.below(4) as usize,
+            _ => rng.below(length as u64 + 1) as usize,
+        };
+        assert_eq!(
+            crate::receive::quoted_upper(&p, first, start),
+            quoted_upper_model(&p, first, start)
+        );
     }
 }

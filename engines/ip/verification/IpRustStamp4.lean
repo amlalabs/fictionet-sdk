@@ -347,7 +347,8 @@ theorem stamped4_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
     (exact : (held bytes header).length = FictionetSpec.Ip.v4Ihl (held bytes header) * 4)
     (clean : IpSpec.optionsFault4 (held bytes header) = none) :
     ∃ h', receive.Ip.stamped4 inst s header spec = ok h' ∧ HeldIn bytes h' ∧
-      held bytes h' = IpSpec.stampHeader4 s.now.val (optAddr spec) (held bytes header) := by
+      held bytes h' = IpSpec.stampHeader4 s.now.val (optAddr spec) (held bytes header) ∧
+      (held bytes h').length = (held bytes header).length := by
   obtain ⟨me, specEq⟩ : ∃ me : Option U32, spec = me.map types.Address.V4 := by
     cases spec with
     | none => exact ⟨none, rfl⟩
@@ -383,7 +384,7 @@ theorem stamped4_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
       simp [hn, hh, e, hneeded', lift]
   cases needed with
   | false =>
-    refine ⟨header, by simpa using run, hin, ?_⟩
+    refine ⟨header, by simpa using run, hin, ?_, rfl⟩
     rw [addrEq, ← hv, unchanged rfl]
   | true =>
     obtain ⟨d, hd, hdv⟩ := laws.fresh e (by
@@ -398,12 +399,14 @@ theorem stamped4_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
     obtain ⟨t, ht, htv⟩ := laws.finish d2
     have tlen : (bytes t).length = e.val := by rw [htv, hd2len, d1v, ← hl]
     let out : types.Held B := { buf := t, span := { start := 0#usize, «end» := e } }
-    refine ⟨out, ?_, ?_, ?_⟩
+    refine ⟨out, ?_, ?_, ?_, ?_⟩
     · rw [run]
       simp [hd, hd1, hd2, ht, out]
     · exact ⟨by simp [out], by simp [out, tlen]⟩
     · have outv : held bytes out = octets (bytes t) := by simp [out, held, ← tlen]
       rw [outv, htv, hd2v, addrEq, hv]
+    · have outv : held bytes out = octets (bytes t) := by simp [out, held, ← tlen]
+      rw [outv, octets_length, tlen, ev]
 
 end
 

@@ -11,12 +11,10 @@ public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.types_END
-public import FictionetEngineIp.Groups.engine_slot_storage
-public import FictionetEngineIp.Groups.receive_quoted_upper_loop
-public import FictionetEngineIp.Groups.types_Links_is_full
-public import FictionetEngineIp.Groups.receive_Ip_may_report6
-public import FictionetEngineIp.Groups.receive_Ip_spec_dest6
+public import FictionetEngineIp.Groups.receive6_Released
+public import FictionetEngineIp.Groups.receive6_Released_innermost
+public import FictionetEngineIp.Groups.pmtu_Ip_path_entry
+public import FictionetEngineIp.Groups.receive6_known_icmp6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -97,103 +95,41 @@ def receive.icmp_checksum_ok
     let i8 ← fictionet_codec.checksum.Internet.value sum2
     ok (i8 = 0#u16)
 
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::dispatch6]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.dispatch6
+/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::control6]:
+    Source: 'engines/ip/src/receive6.rs' -/
+def receive6.Ip.control6
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (packet : B) (limit : Std.Usize)
-  (protocol : Std.U8) (position : Std.Usize) (group : Bool) (source : Std.U128)
-  (destination : Std.U128) :
+  (self : engine.Ip B Q S F H) (c : engine.Control B) (source : Std.U128)
+  (destination : Std.U128) (released : receive6.Released S) :
   Result (Bool × (engine.Ip B Q S F H))
   := do
-  let spec ← receive.Ip.spec_dest6 bufferBufferInst self destination
-  let t ← bufferBufferInst.corecloneCloneInst.clone packet
-  if protocol = 58#u8
+  let s ←
+    types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst c.bytes
+  let kind ← wire.byte_at s 0#usize
+  if (kind >= 133#u8) && (kind <= 137#u8)
   then
-    let s ←
-      types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-        { buf := t, span := { start := position, «end» := limit } }
-    let kind ← wire.byte_at s 0#usize
-    let s1 ← bufferBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
-    let i ← wire.byte_at s1 7#usize
-    if (kind >= 133#u8) && (kind <= 137#u8)
+    if c.fragment_header
     then
-      engine.Ip.emit bufferBufferInst self (engine.Output.Neighbor
-        {
-          source := (types.Address.V6 source),
-          destination := (types.Address.V6 destination),
-          hop_limit := i,
-          fragment_header := false,
-          spec_dest := spec,
-          header :=
-            { buf := t, span := { start := 0#usize, «end» := position } },
-          bytes :=
-            { buf := t, span := { start := position, «end» := limit } }
-        })
+      let self1 ← receive6.Ip.free_released bufferBufferInst self released
+      ok (true, self1)
     else
-      let checked ← receive.icmp_checksum_ok s (some (source, destination))
-      if checked
-      then
-        let i1 ←
-          types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-            { buf := t, span := { start := position, «end» := limit } }
-        if i1 < 8#u64
-        then ok (true, self)
-        else
-          if ((((((kind < 128#u8) || (kind = 128#u8)) || (kind = 129#u8)) ||
-            (kind = 130#u8)) || (kind = 131#u8)) || (kind = 132#u8)) || (kind =
-            143#u8)
-          then
-            receive.Ip.icmp6 bufferBufferInst self
-              {
-                source := (types.Address.V6 source),
-                destination := (types.Address.V6 destination),
-                hop_limit := i,
-                fragment_header := false,
-                spec_dest := spec,
-                header :=
-                  { buf := t, span := { start := 0#usize, «end» := position }
-                  },
-                bytes :=
-                  { buf := t, span := { start := position, «end» := limit } }
-              }
-          else ok (true, self)
-      else ok (true, self)
+      receive6.Ip.emit_released bufferBufferInst self (engine.Output.Neighbor
+        c) released
   else
-    let s ← bufferBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
-    let reportable ←
-      receive.Ip.may_report6 bufferBufferInst self s limit group false
-    if (protocol = 50#u8) || (protocol = 51#u8)
+    let i ←
+      types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst c.bytes
+    let b ← receive6.known_icmp6 kind
+    if (i >= 8#u64) && b
     then
-      engine.Ip.emit bufferBufferInst self (engine.Output.Ipsec
-        {
-          source := (types.Address.V6 source),
-          destination := (types.Address.V6 destination),
-          protocol,
-          spec_dest := spec,
-          reportable,
-          header :=
-            { buf := t, span := { start := 0#usize, «end» := position } },
-          payload :=
-            { buf := t, span := { start := position, «end» := limit } },
-          invoking :=
-            { buf := packet, span := { start := 0#usize, «end» := limit } }
-        })
+      let b1 ← receive.icmp_checksum_ok s (some (source, destination))
+      if b1
+      then receive6.Ip.icmp6 bufferBufferInst self c kind released
+      else
+        let self1 ← receive6.Ip.free_released bufferBufferInst self released
+        ok (true, self1)
     else
-      receive.Ip.deliver bufferBufferInst self
-        {
-          source := (types.Address.V6 source),
-          destination := (types.Address.V6 destination),
-          protocol,
-          spec_dest := spec,
-          reportable,
-          header :=
-            { buf := t, span := { start := 0#usize, «end» := position } },
-          payload :=
-            { buf := t, span := { start := position, «end» := limit } },
-          invoking :=
-            { buf := packet, span := { start := 0#usize, «end» := limit } }
-        } types.END
+      let self1 ← receive6.Ip.free_released bufferBufferInst self released
+      ok (true, self1)
 
 end fictionet_engine_ip

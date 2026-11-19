@@ -28,6 +28,8 @@ namespace fictionet_engine_ip
     Source: 'engines/ip/src/reassembly.rs' -/
 structure reassembly.First (B : Type _) where
   header : types.Held B
+  field : Std.Usize
+  next : Std.U8
   invoking : types.Held B
   reportable : Bool
 
@@ -52,17 +54,33 @@ def reassembly.Ip.first_of
         let h ←
           types.Held.Insts.CoreCloneClone.clone
             bufferBufferInst.corecloneCloneInst z.header
+        let i ← lift (UScalar.cast .Usize z.next_header_field)
         let h1 ←
           types.Held.Insts.CoreCloneClone.clone
             bufferBufferInst.corecloneCloneInst z.invoking
-        ok (some { header := h, invoking := h1, reportable := z.reportable })
+        ok (some
+          {
+            header := h,
+            field := i,
+            next := z.next_header,
+            invoking := h1,
+            reportable := z.reportable
+          })
   | some z =>
     let h ←
       types.Held.Insts.CoreCloneClone.clone bufferBufferInst.corecloneCloneInst
         z.header
+    let i ← lift (UScalar.cast .Usize z.next_header_field)
     let h1 ←
       types.Held.Insts.CoreCloneClone.clone bufferBufferInst.corecloneCloneInst
         z.invoking
-    ok (some { header := h, invoking := h1, reportable := z.reportable })
+    ok (some
+      {
+        header := h,
+        field := i,
+        next := z.next_header,
+        invoking := h1,
+        reportable := z.reportable
+      })
 
 end fictionet_engine_ip

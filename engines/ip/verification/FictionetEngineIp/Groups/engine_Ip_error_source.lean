@@ -15,8 +15,16 @@ public import FictionetEngineIp.Groups.engine_outgoing_storage
 public import FictionetEngineIp.Groups.engine_Config_first_local4
 public import FictionetEngineIp.Groups.engine_Config_own6
 public import FictionetEngineIp.Groups.engine_Config_anycast6
+public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
+public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.wire_be128
+public import FictionetEngineIp.Groups.receive6_Released
+public import FictionetEngineIp.Groups.walk6_error_limit6
+public import FictionetEngineIp.Groups.receive6_Ip_settle_loop
+public import FictionetEngineIp.Groups.receive6_Released_innermost
+public import FictionetEngineIp.Groups.receive6_Walking
+public import FictionetEngineIp.Groups.receive_Ip_may_report6
 public import FictionetEngineIp.Groups.engine_quote_length
 public import FictionetEngineIp.Groups.engine_error_message
 @[expose] public section
@@ -260,5 +268,86 @@ def engine.Ip.error_goes
           quote
       let i4 ← i2 + i3
       ok (some i4)
+
+/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::report]:
+    Source: 'engines/ip/src/receive.rs' -/
+def receive.Ip.report
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (r : engine.Report B) (release : Std.Usize) :
+  Result (Bool × (engine.Ip B Q S F H))
+  := do
+  let freed ← engine.Ip.slot_charge bufferBufferInst self release
+  let o ←
+    engine.Ip.error_goes bufferBufferInst self r self.error_credit
+      engine.Quote.Longest
+  match o with
+  | none =>
+    let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
+    ok (true, self1)
+  | some octets =>
+    let i ← fictionet_core.deque.Deque.impl.len self.icmp
+    if i >= Q
+    then ok (false, self)
+    else
+      let b ← reassembly.Ip.fits_after bufferBufferInst self octets freed
+      if b
+      then
+        let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
+        let self2 ←
+          engine.Ip.error_action bufferBufferInst self1 r engine.Quote.Longest
+        ok (true, self2)
+      else
+        let o1 ←
+          engine.Ip.error_goes bufferBufferInst self r self.error_credit
+            engine.Quote.Shortest
+        match o1 with
+        | none => ok (false, self)
+        | some octets1 =>
+          let b1 ←
+            reassembly.Ip.fits_after bufferBufferInst self octets1 freed
+          if b1
+          then
+            let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
+            let self2 ←
+              engine.Ip.error_action bufferBufferInst self1 r
+                engine.Quote.Shortest
+            ok (true, self2)
+          else ok (false, self)
+
+/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::problem6]:
+    Source: 'engines/ip/src/receive6.rs' -/
+def receive6.Ip.problem6
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (packet : B) («at» : receive6.Walking)
+  (code : Std.U8) (pointer : Std.Usize) (exempt : Bool)
+  (released : receive6.Released S) :
+  Result (Bool × (engine.Ip B Q S F H))
+  := do
+  let p ← bufferBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
+  let limit ← walk6.error_limit6 p «at».limit
+  let b ←
+    receive.Ip.may_report6 bufferBufferInst self p limit «at».group exempt
+  if b
+  then
+    let i ← lift (UScalar.cast .U32 pointer)
+    let (lent, self1) ← receive6.Ip.lend bufferBufferInst self released
+    let i1 ← receive6.Released.innermost released
+    let (taken, self2) ←
+      receive.Ip.report bufferBufferInst self1
+        {
+          ipv6 := true,
+          kind := 4#u8,
+          code,
+          pointer := i,
+          invoking :=
+            { buf := packet, span := { start := 0#usize, «end» := limit } }
+        } i1
+    let self3 ← receive6.Ip.settle bufferBufferInst self2 taken lent released
+    ok (taken, self3)
+  else
+    let self1 ← receive6.Ip.free_released bufferBufferInst self released
+    ok (true, self1)
 
 end fictionet_engine_ip
