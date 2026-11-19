@@ -20,6 +20,8 @@ pub struct Host {
     pub addresses: Vec<Address>,
     pub mms_r: usize,
     pub mms_s: usize,
+    /// Addresses IP knows as directed broadcasts (RFC 1122 3.2.1.3).
+    pub broadcasts: Vec<Address>,
 }
 
 impl Host {
@@ -28,6 +30,7 @@ impl Host {
             addresses: addresses.to_vec(),
             mms_r: 65535,
             mms_s: 65535,
+            broadcasts: Vec::new(),
         }
     }
 }
@@ -44,6 +47,9 @@ impl Ip for Host {
     }
     fn max_sizes(&self, _: &Address, _: &Address, _: u8) -> (usize, usize) {
         (self.mms_r, self.mms_s)
+    }
+    fn directed_broadcast(&self, address: &Address) -> bool {
+        self.broadcasts.iter().any(|a| a.same(address))
     }
 }
 
@@ -70,7 +76,7 @@ pub fn octets(a: &Address) -> Vec<u8> {
 
 pub type Engine = Udp<Host, Vec<u8>, 16, 64>;
 
-pub fn config() -> Config {
+pub const fn config() -> Config {
     Config {
         receive_buffer: 256,
         report_capacity: 4,
@@ -174,7 +180,7 @@ pub fn wire(o: &Outgoing<Vec<u8>>) -> Vec<u8> {
     bytes
 }
 
-pub fn datagram(source: Address, destination: Address, bytes: Vec<u8>) -> Datagram<Vec<u8>> {
+pub const fn datagram(source: Address, destination: Address, bytes: Vec<u8>) -> Datagram<Vec<u8>> {
     Datagram {
         source,
         destination,
@@ -253,7 +259,7 @@ pub fn rfc_checksum(source: &Address, destination: &Address, udp: &[u8]) -> u16 
         sum += u32::from(w);
         sum = (sum & 0xffff) + (sum >> 16);
     }
-    !(sum as u16)
+    !u16::try_from(sum).expect("folded to 16 bits")
 }
 
 /// The checksum field RFC 768 says to transmit: the computed value, or all
@@ -272,7 +278,7 @@ pub fn build(
     ports: (u16, u16),
     payload: &[u8],
 ) -> Vec<u8> {
-    let length = (payload.len() + 8) as u16;
+    let length = u16::try_from(payload.len() + 8).expect("a UDP length");
     let mut bytes = Vec::with_capacity(payload.len() + 8);
     bytes.extend_from_slice(&ports.0.to_be_bytes());
     bytes.extend_from_slice(&ports.1.to_be_bytes());
@@ -307,7 +313,7 @@ pub fn pattern(len: usize, seed: u64) -> Vec<u8> {
             x ^= x << 13;
             x ^= x >> 7;
             x ^= x << 17;
-            (x >> 24) as u8
+            x.to_be_bytes()[4]
         })
         .collect()
 }
