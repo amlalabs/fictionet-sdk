@@ -1,6 +1,7 @@
 import TlsMachineFits
 import TlsClientBudget
 import TlsKeyStabilityWriteRun
+import TlsClientFlight
 
 /-! # Decision 1: the alert key always has a record left
 
@@ -206,6 +207,463 @@ theorem RoomInv.commit (supported : Supported w k cfg) (h : RoomInv k cfg c)
 
 end Commit
 
+/-! ## Records -/
+
+/-- Counter moves keep the suites and the flags. -/
+theorem RoomInv.same {c d : State} (h : RoomInv k cfg c) (same : SameButWrite c d)
+    (early : ∀ t, d.earlyWrite = some t → ∃ u, c.earlyWrite = some u)
+    (room : c.writeClosed = false → c.failed = false →
+      (d.write.epoch ≠ .plaintext → ∀ info, k.suite c.suite = some info →
+        d.write.sequence < info.recordLimit) ∧
+      (∀ t, d.earlyWrite = some t → ∀ info, k.suite c.earlySuite = some info →
+        t.sequence < info.recordLimit)) :
+    RoomInv k cfg d := by
+  obtain ⟨s1, s2, _⟩ := h
+  rw [same]
+  refine ⟨s1, fun t ht => ?_, room⟩
+  obtain ⟨u, hu⟩ := early t ht
+  exact s2 u hu
+
+/-- Section 5.5: a protected record leaves `recordReserve kind` records under
+its key; an alert of a cancel leaves one more (`AlertRoom k cfg c 2`). So the
+key it bumps stays below its limit. -/
+theorem RoomInv.sendRecord {c d : State} {kind : UInt8} {bytes wire : Bytes}
+    (h : RoomInv k cfg c) (shape : WriteShape cfg c) (sent : SendRecord w k cfg c kind bytes d wire)
+    (alert : kind = 21 → AlertRoom k cfg c 2) : RoomInv k cfg d := by
+  cases sent with
+  | plain => exact h
+  | encrypted _ info _ found protected_ _ _ reserve =>
+    have room : (recordTraffic cfg c kind).sequence + 1 < info.recordLimit := by
+      by_cases a : kind = 21
+      · subst a
+        rcases alert rfl with plain | ⟨info', found', two⟩
+        · exact absurd plain protected_
+        · rw [found] at found'
+          cases found'
+          omega
+      · have : 1 ≤ recordReserve kind := by unfold recordReserve; simp [a]; split <;> omega
+        omega
+    have roomC := h.2.2
+    have earlyEpoch := shape.1
+    have writeEpoch := shape.2.1
+    rcases bumpWrite_shape cfg c kind with ⟨t, ht, rt, eq⟩ | ⟨rt, eq⟩
+    · refine h.same (sameButWrite_bumpWrite cfg c kind) (fun _ _ => ⟨t, ht⟩) ?_
+      intro closed running
+      obtain ⟨wr, _⟩ := roomC closed running
+      refine ⟨fun p info' f => by rw [eq] at p ⊢; exact wr p info' f, fun t' ht' info' f => ?_⟩
+      rw [eq] at ht'
+      simp only [Option.some.injEq] at ht'
+      subst ht'
+      have te : t.epoch = .early := earlyEpoch t ht
+      rw [rt] at found protected_ room
+      have suite : trafficSuite c t = c.earlySuite := by simp [trafficSuite, te]
+      rw [suite, f] at found
+      cases found
+      rw [bump_sequence _ protected_]
+      exact room
+    · refine h.same (sameButWrite_bumpWrite cfg c kind)
+        (fun t ht => by rw [eq] at ht; exact ⟨t, ht⟩) ?_
+      intro closed running
+      obtain ⟨_, er⟩ := roomC closed running
+      refine ⟨fun p info' f => ?_, fun t ht => by rw [eq] at ht; exact er t ht⟩
+      rw [rt] at found protected_ room
+      have suite : trafficSuite c c.write = c.suite := by simp [trafficSuite, writeEpoch]
+      rw [suite, f] at found
+      cases found
+      rw [eq]
+      show (bump c.write).sequence < _
+      rw [bump_sequence _ protected_]
+      exact room
+
+theorem RoomInv.sendChunks {c d : State} {bytes : Bytes} {effects : List Effect}
+    (h : RoomInv k cfg c) (shape : WriteShape cfg c) (sent : SendChunks w k cfg c bytes d effects) :
+    RoomInv k cfg d ∧ WriteShape cfg d := by
+  induction sent with
+  | done => exact ⟨h, shape⟩
+  | more _ _ _ _ _ _ _ _ record _ ih =>
+    exact ih (h.sendRecord shape record (fun h22 => absurd h22 (by decide)))
+      ((record.writeLike.move False).shape shape)
+
+/-! ## With the write shape and the client's record shape -/
+
+/-- `RoomInv` with the two shapes its proof reads: `WriteShape` (the epochs
+of the write keys and the phase of a protected one) and the client's
+`RecordsShape` (its hello offers configured suites). -/
+def RoomAll (k : Crypto) (cfg : Config) (c : State) : Prop :=
+  RoomInv k cfg c ∧ WriteShape cfg c ∧ RecordsShape cfg c
+
+theorem writeShape_erase (c : State) : WriteShape cfg (erase c) := by
+  simp [WriteShape, TlsEngine.erase, IsApp]
+
+theorem RoomAll.erase (c : State) : RoomAll k cfg (erase c) :=
+  ⟨RoomInv.erase c, writeShape_erase c, RecordsShape.erase cfg c⟩
+
+theorem RoomAll.abort {c d : State} {a : UInt8} {effects : List Effect}
+    (abort : Abort w k cfg c a d effects) : RoomAll k cfg d := by
+  rw [abort.erased]
+  exact RoomAll.erase c
+
+theorem nextPhase_client_serverHello {c : State} {sh : ServerHello} :
+    nextPhase w c .client (.serverHello sh) = none := by
+  cases h : c.phase <;> simp [nextPhase, h]
+
+theorem nextPhase_server_clientHello {c : State} {ch : ClientHello} :
+    nextPhase w c .server (.clientHello ch) = none := by
+  cases h : c.phase <;> simp [nextPhase, h]
+
+/-- An own message: a ServerHello is sent with a configured suite
+(`SentServerHello`), and an early_data offer with a configured PSK suite. -/
+theorem suiteFacts_own {c : State} {m : Body} (checked : Good (handshakeChecks w k cfg c cfg.side m))
+    (sender : SenderChecks w k cfg c.nowMs c cfg.side m) : SuiteFacts w cfg m := by
+  refine ⟨?_, fun ch q hm hq has _ => ?_⟩
+  · rintro sh rfl _
+    exact sender.1.2.1
+  · subst hm
+    exact ((shapeFacts_of_checks checked (fun _ => sender)).2 rfl ch rfl).2 has q hq
+
+/-- A peer message: a client receives a ServerHello whose suite its own
+hello offered, from configured suites; nothing else installs a key. -/
+theorem suiteFacts_peer {c : State} {m : Body} {p : Phase} (shape : RecordsShape cfg c)
+    (order : nextPhase w c cfg.side.peer m = some p)
+    (checked : Good (handshakeChecks w k cfg c cfg.side.peer m)) : SuiteFacts w cfg m := by
+  refine ⟨?_, fun ch q hm _ _ client => ?_⟩
+  · rintro sh rfl _
+    cases side : cfg.side
+    · obtain ⟨offered, _⟩ := shape side
+      have inHello := (shapeFacts_of_checks checked (fun own => absurd own (Side.peer_ne _))).1 sh rfl
+      unfold helloOf at inHello
+      cases hh : c.hello with
+      | none => rw [hh] at inHello; simp at inHello
+      | some ch => rw [hh] at inHello; exact offered ch hh _ inHello
+    · rw [side] at order
+      simp [Side.peer, nextPhase_client_serverHello] at order
+  · subst hm
+    rw [client] at order
+    simp [Side.peer, nextPhase_server_clientHello] at order
+
+theorem RoomAll.commit {c : State} {s : Side} {m : Body} {p : Phase} (supported : Supported w k cfg)
+    (h : RoomAll k cfg c) (order : nextPhase w c s m = some p)
+    (checked : Good (handshakeChecks w k cfg c s m)) (sender : s = cfg.side → SenderChecks w k cfg c.nowMs c s m)
+    (facts : SuiteFacts w cfg m) : RoomAll k cfg (commitMessage w k cfg c s m p) :=
+  ⟨h.1.commit supported h.2.1 order (commitFacts_of_checks checked) facts,
+    commitW_shape order h.2.1, h.2.2.commit order (shapeFactsK_of_checks checked sender)⟩
+
+theorem RoomAll.localFlight {c d : State} {messages : List Body} {effects : List Effect}
+    (supported : Supported w k cfg) (h : RoomAll k cfg c)
+    (flight : LocalFlight w k cfg c messages d effects) : RoomAll k cfg d := by
+  induction flight with
+  | last _ _ _ order checked sender _ =>
+    exact h.commit supported order checked (fun _ => sender) (suiteFacts_own checked sender)
+  | more _ _ _ _ _ _ _ order checked sender _ _ ih =>
+    exact ih (h.commit supported order checked (fun _ => sender) (suiteFacts_own checked sender))
+
+theorem RoomAll.consume {c d : State} {bytes : Bytes} {effects : List Effect} {work : Nat}
+    (supported : Supported w k cfg) (h : RoomAll k cfg c)
+    (consumed : Consume w k cfg c bytes d effects work) : RoomAll k cfg d := by
+  induction consumed with
+  | empty c => exact h
+  | «prefix» c bytes _ _ => exact h
+  | message _ _ _ _ _ _ _ _ _ _ _ _ received _ ih =>
+    cases received
+    have checked := ‹Good (handshakeChecks _ _ _ _ _ _)›
+    have order := ‹nextPhase _ _ _ _ = some _›
+    exact ih (h.commit supported order checked (fun own => absurd own (Side.peer_ne _))
+      (suiteFacts_peer h.2.2 order checked))
+  | malformed _ _ _ _ _ _ _ _ abort => exact RoomAll.abort abort
+  | unknown _ _ _ _ _ _ _ _ abort => exact RoomAll.abort abort
+  | rejected _ _ _ _ _ _ _ _ _ _ _ abort => exact RoomAll.abort abort
+  | boundary _ _ _ _ _ _ _ _ _ _ _ abort => exact RoomAll.abort abort
+  | optional _ _ _ _ _ _ _ _ _ _ _ abort => exact RoomAll.abort abort
+
+/-- Reading moves only read keys. -/
+theorem RoomAll.read {c d : State} (h : RoomAll k cfg c) (fields : d = { c with
+    read := d.read, earlyRead := d.earlyRead, earlySkipEnded := d.earlySkipEnded }) :
+    RoomAll k cfg d := by
+  obtain ⟨⟨s1, s2, room⟩, shape, rshape⟩ := h
+  rw [fields]
+  exact ⟨⟨s1, s2, room⟩, shape, rshape⟩
+
+theorem RoomAll.deliver {c d : State} {kind : UInt8} {bytes : Bytes} {effects : List Effect}
+    (supported : Supported w k cfg) (h : RoomAll k cfg c)
+    (delivered : Deliver w k cfg c kind bytes d effects) : RoomAll k cfg d := by
+  cases delivered
+  case handshake => exact h.consume supported ‹_›
+  case fatal => exact RoomAll.erase c
+  case rejected => exact RoomAll.abort ‹_›
+  all_goals exact h
+
+theorem RoomAll.bumpRead {c : State} (h : RoomAll k cfg c) : RoomAll k cfg (TlsEngine.bumpRead cfg c) := by
+  unfold TlsEngine.bumpRead
+  split <;> exact h
+
+theorem RoomAll.receiveRecord {c d : State} {r : TLSPlaintext} {effects : List Effect}
+    (supported : Supported w k cfg) (h : RoomAll k cfg c)
+    (received : ReceiveRecord w k cfg c r d effects) : RoomAll k cfg d := by
+  cases received
+  case plain => exact h.deliver supported ‹_›
+  case encrypted =>
+    have hs : RoomAll k cfg { c with earlySkipEnded := true } := h
+    exact hs.bumpRead.deliver supported ‹_›
+  case badHeader => exact RoomAll.abort ‹_›
+  case badMac => exact RoomAll.abort ‹_›
+  case badInner => exact RoomAll.abort ‹_›
+  case skipExceeded => exact RoomAll.abort ‹_›
+  case exhausted => exact RoomAll.abort ‹_›
+  all_goals exact h
+
+theorem LocalFlight.writeClosed {c d : State} {messages : List Body} {effects : List Effect}
+    (flight : LocalFlight w k cfg c messages d effects) : d.writeClosed = c.writeClosed := by
+  induction flight with
+  | last => exact commit_writeClosed ..
+  | more _ _ _ _ _ _ _ _ _ _ _ _ ih => exact ih.trans (commit_writeClosed ..)
+
+/-- Sections 5.1 and 5.3: a flight keeps its planned keys, or, under a key
+it did not change, the counters its records moved. -/
+theorem RoomAll.sentFlight {c planned sent : State} {messages : List Body}
+    {semantic wire : List Effect} {bytes : Bytes} (supported : Supported w k cfg)
+    (h : RoomAll k cfg c) (running : c.failed = false)
+    (flight : LocalFlight w k cfg c messages planned semantic)
+    (chunks : SendChunks w k cfg c bytes sent wire) :
+    RoomAll k cfg (sentFlight c planned sent) := by
+  have hp := h.localFlight supported flight
+  obtain ⟨hs, _⟩ := h.1.sendChunks h.2.1 chunks
+  obtain ⟨obs, flightL⟩ := flight.label
+  have mv := flightL.writeMove running
+  obtain ⟨⟨p1, p2, proom⟩, _, _⟩ := hp
+  obtain ⟨_, _, sroom⟩ := hs
+  have sameS := chunks.same
+  have move := chunks.counters
+  refine ⟨⟨p1, fun t ht => ?_, fun closed failed => ?_⟩,
+    (WriteMove.sentFlight mv chunks.writeLike running).shape h.2.1,
+    RecordsShape.flightSent h.2.2 (h.localFlight supported flight).2.2 move⟩
+  · unfold TlsEngine.sentFlight at ht
+    dsimp only at ht
+    split at ht
+    · rename_i plannedSome
+      obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp plannedSome
+      exact p2 u hu
+    · cases ht
+  · have closedP : planned.writeClosed = false := closed
+    have failedP : planned.failed = false := failed
+    have closedC : c.writeClosed = false := by rw [← flight.writeClosed]; exact closedP
+    have closedS : sent.writeClosed = false := by
+      have := sameS; unfold SameButWrite at this; rw [this]; exact closedC
+    have failedS : sent.failed = false := by rw [chunks.failed]; exact running
+    obtain ⟨pw, pe⟩ := proom closedP failedP
+    obtain ⟨sw, se⟩ := sroom closedS failedS
+    refine ⟨?_, ?_⟩
+    · have wEq : (TlsEngine.sentFlight c planned sent).write =
+          if planned.write.epoch = c.write.epoch then sent.write else planned.write := rfl
+      have sEq : (TlsEngine.sentFlight c planned sent).suite = planned.suite := rfl
+      rw [wEq, sEq]
+      split
+      · rename_i epochs
+        intro protected_ info found
+        have protC : c.write.epoch ≠ .plaintext := by rw [← move.2.1]; exact protected_
+        have past : PastHello c := h.2.1.2.2.2.2.2.2 protC
+        have suite : planned.suite = c.suite := (mv.main h.2.1 past).2.1
+        have suiteS : sent.suite = c.suite := by
+          have := sameS; unfold SameButWrite at this; rw [this]
+        rw [suite, ← suiteS] at found
+        exact sw protected_ info found
+      · exact pw
+    · intro t ht info found
+      unfold TlsEngine.sentFlight at ht
+      dsimp only at ht
+      split at ht
+      · rename_i plannedSome
+        split at ht
+        · rename_i cSome
+          -- section 4.5: a client holding an early write key sends EndOfEarlyData
+          -- alone, which drops the key, so the planned state has none.
+          exfalso
+          obtain ⟨u, hu⟩ := Option.isSome_iff_exists.mp cSome
+          have client := (h.1.2.1 u hu).1
+          obtain ⟨m, rest, rfl⟩ := List.exists_cons_of_ne_nil flight.ne_nil
+          obtain ⟨q, order⟩ := flight.head_order
+          have eoed := own_early_eoed h.2.2 client cSome (by rw [← client]; exact order)
+          subst eoed
+          obtain ⟨q', _, _, eq⟩ := flight.boundary_head rfl
+          have cleared := commit_earlyWrite_cleared (w := w) (k := k) (cfg := cfg) (c := c)
+            (s := cfg.side) (p := q') (m := .endOfEarlyData) (Or.inr (Or.inl rfl))
+          rw [eq, cleared] at plannedSome
+          cases plannedSome
+        · exact pe t ht info found
+      · cases ht
+
+theorem RoomAll.emit {d d' : State} {effects emitted : List Effect} (h : RoomAll k cfg d)
+    (emit : Emit d effects d' emitted) : RoomAll k cfg d' := by
+  cases emit
+  · exact h
+  · exact h
+
+/-- One record: the room it leaves, the write shape and the client's record
+shape all survive it. -/
+theorem RoomAll.sendRecord {c d : State} {kind : UInt8} {bytes wire : Bytes}
+    (h : RoomAll k cfg c) (sent : SendRecord w k cfg c kind bytes d wire)
+    (alert : kind = 21 → AlertRoom k cfg c 2) : RoomAll k cfg d :=
+  ⟨h.1.sendRecord h.2.1 sent alert, (sent.writeLike.move False).shape h.2.1, h.2.2.move sent.counters⟩
+
+/-- Section 6.1: after close_notify the write side is closed, so the room
+of its keys no longer matters. -/
+theorem RoomAll.closeWrite {c d : State} {kind : UInt8} {bytes wire : Bytes}
+    (h : RoomAll k cfg c) (sent : SendRecord w k cfg c kind bytes d wire) (canceled : Bool) :
+    RoomAll k cfg { d with writeCanceled := canceled, writeClosed := true } := by
+  obtain ⟨⟨s1, s2, _⟩, shape, rshape⟩ := h
+  have same := sent.same
+  have move := sent.counters
+  refine ⟨⟨?_, fun t ht => ?_, fun closed => by cases closed⟩,
+    (show WriteShape cfg d from (sent.writeLike.move False).shape shape),
+    (show RecordsShape cfg d from rshape.move move)⟩
+  · unfold SameButWrite at same
+    rw [same]; exact s1
+  · obtain ⟨u, hu, _⟩ := move.2.2.1 t ht
+    unfold SameButWrite at same
+    have : d.earlySuite = c.earlySuite := by rw [same]
+    show cfg.side = .client ∧ d.earlySuite ∈ cfg.suites
+    rw [this]
+    exact s2 u hu
+
+/-! ## Every step -/
+
+theorem RoomAll.step {c d : State} {input : Input} {effects : List Effect}
+    (supported : Supported w k cfg) (h : RoomAll k cfg c) (step : Step w k cfg c input d effects) :
+    RoomAll k cfg d := by
+  cases step
+  case receive => exact h.receiveRecord supported ‹_›
+  case malformedRecord => exact RoomAll.abort ‹_›
+  case send sent m phase _ _ _ _ _ _ _ _ chunks _ _ emit =>
+    obtain ⟨room, shape⟩ := h.1.sendChunks h.2.1 chunks
+    have same := chunks.same
+    have hs : RoomAll k cfg sent := ⟨room, shape, h.2.2.move chunks.counters⟩
+    unfold SameButWrite at same
+    have order' : nextPhase w sent cfg.side m = some phase := by
+      rw [same]; exact ‹nextPhase w c cfg.side m = some phase›
+    have checked' : Good (handshakeChecks w k cfg sent cfg.side m) := by
+      rw [same]; exact ‹Good (handshakeChecks w k cfg c cfg.side m)›
+    have sender' : SenderChecks w k cfg sent.nowMs sent cfg.side m := by
+      rw [same]; exact ‹SenderChecks w k cfg c.nowMs c cfg.side m›
+    exact (hs.commit supported order' checked' (fun _ => sender')
+      (suiteFacts_own checked' sender')).emit emit
+  case sendFlight =>
+    exact (h.sentFlight supported ‹_› ‹LocalFlight _ _ _ _ _ _ _› ‹SendChunks _ _ _ _ _ _ _›).emit
+      ‹Emit _ _ _ _›
+  case abortNegotiation => exact RoomAll.abort ‹_›
+  case invalidSelectedBinder => exact RoomAll.abort ‹_›
+  case invalidSelectedBinderFlight => exact RoomAll.abort ‹_›
+  case application =>
+    exact h.sendRecord ‹SendRecord _ _ _ _ _ _ _ _› (fun k21 => absurd k21 (by decide))
+  case earlyApplication _ _ _ _ _ _ _ record _ =>
+    have after := h.sendRecord record (fun k21 => absurd k21 (by decide))
+    exact after
+  case close d _ _ _ record _ =>
+    exact h.closeWrite record d.writeCanceled
+  case cancelClose => exact h.closeWrite ‹SendRecord _ _ _ _ _ _ _ _› true
+  case cancel _ _ _ _ _ room record _ =>
+    have after := h.sendRecord record (fun _ => room)
+    exact after
+  case truncatedEnd => exact RoomAll.erase c
+  case transportFailure => exact RoomAll.erase c
+  case internalFailure => exact RoomAll.abort ‹_›
+  all_goals exact h
+
+theorem reachable_roomAll {e : Endpoint} (supported : Supported w k cfg)
+    (reach : Reachable w k cfg e) : RoomAll k cfg e.connection := by
+  induction reach with
+  | initial =>
+    exact ⟨RoomInv.start k cfg _, by simp [WriteShape, IsApp, initial], RecordsShape.start cfg _⟩
+  | step _ transition ih =>
+    cases transition with
+    | input c d pending effects value step _ => exact ih.step supported step
+    | drain => exact ih
+    | empty => exact ih
+
+/-! ## The top theorems -/
+
+/-- RFC 8446 sections 5.5, 6.1 and 6.2: on a reachable endpoint whose write
+side is open and which has not failed, the alert key has a record left. -/
+theorem reachable_alert_room {e : Endpoint} (supported : Supported w k cfg)
+    (reach : Reachable w k cfg e) (running : e.connection.failed = false)
+    (open_ : e.connection.writeClosed = false) : AlertRoom k cfg e.connection 1 := by
+  obtain ⟨⟨s1, s2, room⟩, shape, _⟩ := reachable_roomAll supported reach
+  obtain ⟨wr, er⟩ := room open_ running
+  by_cases plain : (recordTraffic cfg e.connection 21).epoch = .plaintext
+  · exact Or.inl plain
+  right
+  rcases bumpWrite_shape cfg e.connection 21 with ⟨t, ht, rt, _⟩ | ⟨rt, _⟩
+  · obtain ⟨_, member⟩ := s2 t ht
+    obtain ⟨info, found, _⟩ := supported.2.2.2.2.2.2.2.2.2.2.1 _ member
+    have suite : trafficSuite e.connection t = e.connection.earlySuite := by
+      simp [trafficSuite, shape.1 t ht]
+    refine ⟨info, by rw [rt, suite]; exact found, ?_⟩
+    have := er t ht info found
+    rw [rt]
+    omega
+  · rw [rt] at plain ⊢
+    have member := s1 (shape.2.2.2.2.2.2 plain)
+    obtain ⟨info, found, _⟩ := supported.2.2.2.2.2.2.2.2.2.2.1 _ member
+    have suite : trafficSuite e.connection e.connection.write = e.connection.suite := by
+      simp [trafficSuite, shape.2.1]
+    refine ⟨info, by rw [suite]; exact found, ?_⟩
+    have := wr plain info found
+    omega
+
+/-- Section 6.1: a cancel sends user_canceled exactly when the alert key has
+two records left, and then keeps the write side open; otherwise it sends
+close_notify alone and closes it. So the two constructors never both apply. -/
+theorem Step.cancel_cases {c d : State} {effects : List Effect}
+    (step : Step w k cfg c .cancel d effects) :
+    (AlertRoom k cfg c 2 ∧ ∃ d' wire, SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 90⟩) d' wire ∧
+      d = { d' with writeCanceled := true } ∧ effects = [.wire wire]) ∨
+    (¬ AlertRoom k cfg c 2 ∧ ∃ d' wire, SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 0⟩) d' wire ∧
+      d = { d' with writeCanceled := true, writeClosed := true } ∧
+      effects = [.wire wire, .closeWrite]) := by
+  cases step with
+  | cancel d' wire _ _ _ room record _ => exact Or.inl ⟨room, d', wire, record, rfl, rfl⟩
+  | cancelClose d' wire _ _ _ room record _ => exact Or.inr ⟨room, d', wire, record, rfl, rfl⟩
+
+theorem Step.cancel_exclusive {c d d' : State} {effects effects' : List Effect}
+    (first : Step w k cfg c .cancel d effects) (second : Step w k cfg c .cancel d' effects') :
+    effects.length = effects'.length := by
+  rcases first.cancel_cases with ⟨room, _, _, _, _, rfl⟩ | ⟨room, _, _, _, _, rfl⟩ <;>
+    rcases second.cancel_cases with ⟨room', _, _, _, _, rfl⟩ | ⟨room', _, _, _, _, rfl⟩
+  all_goals first | rfl | exact absurd room room' | exact absurd room' room
+
+/-- Section 6.2: a fatal alert from a reachable endpoint whose write side is
+open is sent on the wire; the key is never spent (`Abort.exhausted` is never
+taken). -/
+theorem reachable_abort_alert {e : Endpoint} (supported : Supported w k cfg)
+    (reach : Reachable w k cfg e) (running : e.connection.failed = false)
+    (open_ : e.connection.writeClosed = false) {a : UInt8} {d : State} {effects : List Effect}
+    (abort : Abort w k cfg e.connection a d effects) :
+    ∃ wire, effects = [.wire wire, .log a, .failed a, .closeWrite] := by
+  cases abort with
+  | alert _ _ wire _ _ => exact ⟨wire, rfl⟩
+  | closed _ closed => rw [open_] at closed; cases closed
+  | exhausted _ protected_ spent =>
+    rcases reachable_alert_room supported reach running open_ with plain | ⟨info, found, room⟩
+    · exact absurd plain protected_
+    · exfalso
+      rcases spent with big | over
+      · have member : trafficSuite e.connection (recordTraffic cfg e.connection 21) ∈ cfg.suites := by
+          obtain ⟨⟨s1, s2, _⟩, shape, _⟩ := reachable_roomAll supported reach
+          rcases bumpWrite_shape cfg e.connection 21 with ⟨t, ht, rt, _⟩ | ⟨rt, _⟩
+          · rw [rt]; simp only [trafficSuite, shape.1 t ht, ↓reduceIte]; exact (s2 t ht).2
+          · rw [rt] at protected_ ⊢
+            simp only [trafficSuite, shape.2.1, ↓reduceIte]
+            exact s1 (shape.2.2.2.2.2.2 protected_)
+        have := (supported.limits member found).2
+        omega
+      · have := over info found
+        omega
+
+#print axioms reachable_roomAll
+#print axioms reachable_alert_room
+#print axioms Step.cancel_cases
+#print axioms Step.cancel_exclusive
+#print axioms reachable_abort_alert
+
 end
 
 end TlsEngine
+
