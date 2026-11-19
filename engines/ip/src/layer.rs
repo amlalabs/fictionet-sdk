@@ -21,12 +21,25 @@
 //! state takes it. A packet the engine refuses is dropped: that happens only
 //! once the delivery serials have run out.
 //!
-//! A held request waits as long as the engine refuses it. The engine
-//! refuses for good a send or a probe whose frames and whose refusal both
-//! pass the storage budget, a Port Unreachable whose link metadata does not
-//! match its delivery, and negative advice against a full table of failed
-//! gateways. The layer does not tell those from a request that waits for
-//! room, so they hold the upper side for good.
+//! A held request waits as long as the engine refuses it. The layer does
+//! not tell a request that waits for room from one the engine refuses for
+//! good, so the second kind holds the upper side for good. The engine's
+//! spec has such requests today (unit I16 lists them and closes them in the
+//! spec and the engine, not here):
+//!
+//! - a send or a probe whose frames and whose refusal both pass the storage
+//!   budget;
+//! - a Port Unreachable whose link metadata or family does not fit its
+//!   delivery;
+//! - negative advice against a full table of failed gateways;
+//! - a send, a probe or an ICMP message to a new remote destination once
+//!   the route cache is full;
+//! - a Redirect or negative advice that moves more routes than the upper
+//!   queue has rows;
+//! - any request once the route, path and failed-gateway caches fill the
+//!   budget;
+//! - anything behind an ICMP message at the head of its queue that the
+//!   budget cannot hold once encoded, or that is too large to send.
 //!
 //! The wake is the next value of the clock. The engine has no deadline of
 //! its own to read, and a later clock is the one thing a step with no input
