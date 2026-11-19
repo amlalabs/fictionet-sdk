@@ -135,6 +135,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustRoutes
 @[default_target] lean_lib IpRustEncode
 @[default_target] lean_lib IpRustIds
+@[default_target] lean_lib IpRustFreshId6
 @[default_target] lean_lib IpRustProbe
 @[default_target] lean_lib IpRustSizes
 @[default_target] lean_lib IpRustAdvise
