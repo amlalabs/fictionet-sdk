@@ -891,6 +891,23 @@ pub enum Outcome {
     Full,
 }
 
+/// One encoder instruction with the octets `Decoder::read` read it from.
+/// Only `read` makes one, so the instruction's string positions always name
+/// those octets.
+#[derive(Clone, Copy)]
+pub struct ParsedInstruction<'a> {
+    bytes: &'a [u8],
+    instruction: Instruction,
+}
+
+impl ParsedInstruction<'_> {
+    /// The instruction.
+    #[must_use]
+    pub const fn instruction(&self) -> Instruction {
+        self.instruction
+    }
+}
+
 /// QPACK_ENCODER_STREAM_ERROR, a connection error (section 4.3, 7.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EncoderStreamError;
@@ -982,7 +999,7 @@ impl Decoder {
         let mut at = 0;
         while at < bytes.len() {
             match read_instruction(bytes, at, self.limits) {
-                Ok(found) => match self.apply(bytes, found.0) {
+                Ok(found) => match self.apply_read(bytes, found.0) {
                     Ok(()) => at = found.1,
                     Err(error) => return Err(error),
                 },
@@ -993,18 +1010,49 @@ impl Decoder {
         Ok(at)
     }
 
+    /// Section 4.3 (`Qpack.parseEncoderInstr`): the encoder instruction at
+    /// `at` in `bytes`, read under this decoder's limits, and the position
+    /// after it. `Truncated` when `at` is past the octets.
+    ///
+    /// # Errors
+    ///
+    /// The reason the octets at `at` are not an instruction.
+    pub fn read<'a>(
+        &self,
+        bytes: &'a [u8],
+        at: usize,
+    ) -> Result<(ParsedInstruction<'a>, usize), Fail> {
+        if at >= bytes.len() {
+            return Err(Fail::Truncated);
+        }
+        match read_instruction(bytes, at, self.limits) {
+            Ok(found) => Ok((
+                ParsedInstruction {
+                    bytes,
+                    instruction: found.0,
+                },
+                found.1,
+            )),
+            Err(fail) => Err(fail),
+        }
+    }
+
     /// Sections 3.2.2, 3.2.3 and 4.3 (`Qpack.applyEncoderInstr`): one
-    /// instruction that `read_instruction` read from `bytes`. An error
-    /// leaves the table as it was, so a caller that takes one instruction
-    /// per event can refuse it whole; `encoder_stream` applies a run of
-    /// them.
+    /// instruction `read` gave. An error leaves the decoder as it was, so a
+    /// caller that takes one instruction per event can refuse it whole;
+    /// `encoder_stream` applies a run of them.
     ///
     /// # Errors
     ///
     /// QPACK_ENCODER_STREAM_ERROR when the instruction names no entry, sets
     /// a capacity above the maximum, or inserts an entry larger than the
     /// capacity, or when no dynamic table was allowed.
-    pub fn apply(
+    pub fn apply(&mut self, parsed: ParsedInstruction<'_>) -> Result<(), EncoderStreamError> {
+        self.apply_read(parsed.bytes, parsed.instruction)
+    }
+
+    /// `apply` on an instruction `read_instruction` read from `bytes`.
+    fn apply_read(
         &mut self,
         bytes: &[u8],
         instruction: Instruction,

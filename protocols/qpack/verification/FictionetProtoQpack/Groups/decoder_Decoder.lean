@@ -28,6 +28,7 @@ public import FictionetProtoQpack.Groups.decoder_base_of
 public import FictionetProtoQpack.Groups.decoder_Excess
 public import FictionetProtoQpack.Groups.decoder_Held
 public import FictionetProtoQpack.Groups.decoder_Outcome
+public import FictionetProtoQpack.Groups.decoder_ParsedInstruction
 public import FictionetProtoQpack.Groups.decoder_EncoderStreamError
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -227,10 +228,9 @@ def decoder.Decoder.set_capacity
     let t ← fictionet_proto_hpack.table.Table.evict_to self.table i1
     ok (core.result.Result.Ok (), { self with table := t, capacity := i1 })
 
-/-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder}::apply]:
-    Source: 'protocols/qpack/src/decoder.rs'
-    Visibility: public -/
-def decoder.Decoder.apply
+/-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder}::apply_read]:
+    Source: 'protocols/qpack/src/decoder.rs' -/
+def decoder.Decoder.apply_read
   (self : decoder.Decoder) (bytes : Slice Std.U8)
   (instruction : decoder.Instruction) :
   Result ((core.result.Result Unit decoder.EncoderStreamError) ×
@@ -281,7 +281,7 @@ def decoder.Decoder.encoder_stream_loop
     match r with
     | core.result.Result.Ok found =>
       let (i1, at1) := found
-      let (r1, self1) ← decoder.Decoder.apply self bytes i1
+      let (r1, self1) ← decoder.Decoder.apply_read self bytes i1
       match r1 with
       | core.result.Result.Ok _ =>
         decoder.Decoder.encoder_stream_loop self1 bytes at1
@@ -305,6 +305,35 @@ def decoder.Decoder.encoder_stream
     decoder.Decoder)
   := do
   decoder.Decoder.encoder_stream_loop self bytes 0#usize
+
+/-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder}::read]:
+    Source: 'protocols/qpack/src/decoder.rs'
+    Visibility: public -/
+def decoder.Decoder.read
+  (self : decoder.Decoder) (bytes : Slice Std.U8) («at» : Std.Usize) :
+  Result (core.result.Result (decoder.ParsedInstruction × Std.Usize)
+    decoder.Fail)
+  := do
+  let i := Slice.len bytes
+  if «at» >= i
+  then ok (core.result.Result.Err decoder.Fail.Truncated)
+  else
+    let r ← decoder.read_instruction bytes «at» self.limits
+    match r with
+    | core.result.Result.Ok found =>
+      let (i1, i2) := found
+      ok (core.result.Result.Ok ({ bytes, instruction := i1 }, i2))
+    | core.result.Result.Err fail1 => ok (core.result.Result.Err fail1)
+
+/-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder}::apply]:
+    Source: 'protocols/qpack/src/decoder.rs'
+    Visibility: public -/
+def decoder.Decoder.apply
+  (self : decoder.Decoder) (parsed : decoder.ParsedInstruction) :
+  Result ((core.result.Result Unit decoder.EncoderStreamError) ×
+    decoder.Decoder)
+  := do
+  decoder.Decoder.apply_read self parsed.bytes parsed.instruction
 
 /-- [fictionet_proto_qpack::decoder::{fictionet_proto_qpack::decoder::Decoder}::resolve_absolute]:
     Source: 'protocols/qpack/src/decoder.rs' -/
