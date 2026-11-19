@@ -193,6 +193,51 @@ theorem serve_query_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : R
     exact ⟨st', _, by simp [server.Dns.write_action, hrr, hkeep], specAct_keep hqr hfull hroute hact,
       hrel⟩
 
+/-- The other side of `serve_query_spec`'s handle premise: at the handle
+counter's machine limit (owner decision 1), a query the spec holds
+(`specAct` is `keep`, so `Receive.question` applies on the reply route)
+is dropped by the engine with no reply and no change. Stated through
+`serve_query` itself, its decision and its reply route, at the level the
+query step uses; `message_refused` lifts it to `Dns.step` once
+`Input::Message` lands, with `nextHandle + 1 < 2^64` in `InputFits`. -/
+theorem serve_query_refused {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
+    (route : Route) {R : Usize} {m : message.Message B R} {dm : Dns.Message} {n : Nat}
+    (hm : MessageFits ob m dm n) (hqr : dm.header.qr = false) (size : Usize)
+    (hmax : st.next_handle = core.num.U64.MAX)
+    (hkeep : specAct cfg s (routeView route) dm size.val
+      (decide (cfg.maxPending ≤ s.asked.length)) = .keep) :
+    server.Dns.serve_query ob st route m size = ok st ∧
+      ∃ reply, DnsEngine.ServerRoute cfg (routeView route) (routeView reply) ∧
+        DnsEngine.Receive cfg (routeView route) dm size.val s
+          (DnsEngine.keepQuestion cfg s (routeView reply) dm) := by
+  obtain ⟨ys, hy, hask⟩ := h.asked
+  have hys := h.asked_length ys hy
+  obtain ⟨k, hlen, hk⟩ := QueueProofs.len_spec st.asked ys hy
+  have hcast := cast_u64 k
+  have hheld := cast_u64_u32 st.config.held_max
+  let full : Bool := decide (UScalar.cast .U64 k >= UScalar.cast .U64 st.config.held_max)
+  have hfull : full = true ↔ cfg.maxPending ≤ s.asked.length := by
+    simp only [full, decide_eq_true_eq, ge_iff_le]
+    rw [UScalar.le_equiv, hcast, hheld, h.agrees.maxPending, hk, hys]
+  have hfull' : full = decide (cfg.maxPending ≤ s.asked.length) := by
+    cases hf : full <;> simp_all
+  obtain ⟨a, ha, hav⟩ := server_action_spec h route hm size full
+  have hact : specAct cfg s (routeView route) dm size.val full = .keep := by
+    rw [hfull']; exact hkeep
+  have hrun : server.Dns.serve_query ob st route m size =
+      server.Dns.write_action st route a m.octets := by
+    simp only [server.Dns.serve_query]
+    rw [show fictionet_core.queue.Queue.impl.len st.asked = ok k from hlen]
+    simp [lift, full] at ha ⊢
+    simp [ha]
+  have hak : a = .Keep := by
+    cases a <;> simp_all [actView]
+  have hl := specAct_listening (s := s) (by rw [hact]; simp)
+  obtain ⟨reply, hrr, hroute⟩ := reply_route_spec h route hl
+  refine ⟨?_, reply, hroute, specAct_keep hqr hfull hroute hact⟩
+  rw [hrun, hak]
+  simp [server.Dns.write_action, hrr, keep_question_refused st reply m.octets hmax]
+
 end DnsEngineRust
 
 #print axioms DnsEngineRust.msgOf_of_fits
@@ -200,3 +245,4 @@ end DnsEngineRust
 #print axioms DnsEngineRust.keep_question_spec
 #print axioms DnsEngineRust.serve_query_spec
 #print axioms DnsEngineRust.keep_question_refused
+#print axioms DnsEngineRust.serve_query_refused
