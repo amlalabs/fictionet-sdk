@@ -322,7 +322,8 @@ theorem laws_worldOf (c : SshSpec.Config) (valid : c.Valid) (supported : Support
   authorizeForward := fun _ _ _ => rfl
   listenerMatches := fun _ _ => rfl
   portAvailable := fun _ _ _ => rfl
-  boundPortData := fun _ fits => ⟨_, rfl, Octets.of_val fits⟩
+  boundPortData := fun port => ⟨_, rfl, Octets.of_val (by
+    rw [c.codec.boundPortData_length]; scalar_tac)⟩
   parseBoundPort := fun _ => ⟨_, rfl, by
     have same : u32 ∘ u32Of = id := funext u32_u32Of
     rw [Option.map_map, same, Option.map_id]
