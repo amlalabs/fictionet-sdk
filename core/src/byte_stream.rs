@@ -1,6 +1,8 @@
-//! Bytes of a stream put back in order, and the credit a flow-control window
-//! allows. The spec is `core/verification/byte-stream-spec` (library
-//! `ByteStream`); `core/verification/CreditProofs.lean` and
+//! Bytes of a stream put back in order, and flow-control credit.
+//!
+//! `ReceiveBuffer` holds the bytes of a stream and gives them back in
+//! order. `Credit` is the account of what a flow-control window allows.
+//! The spec is `core/verification/byte-stream-spec` (library `ByteStream`); `core/verification/CreditProofs.lean` and
 //! `core/verification/ReceiveBufferProofs.lean` prove this code meets it.
 //!
 //! Offsets and counts are documented to stay below 2^62 (QUIC's limit, RFC
@@ -27,7 +29,7 @@ pub mod service;
 pub enum OnConflict {
     /// Keep the first copy (RFC 9000 section 2.2).
     KeepFirst,
-    /// Refuse the segment (RFC 9000 section 2.2, PROTOCOL_VIOLATION).
+    /// Refuse the segment (RFC 9000 section 2.2, `PROTOCOL_VIOLATION`).
     Refuse,
 }
 
@@ -43,22 +45,27 @@ pub enum OnOverflow {
 /// The receiver's choices for one segment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Choice {
+    /// What to do when the segment differs from a byte already held.
     pub conflict: OnConflict,
+    /// What to do when the segment reaches past the right edge.
     pub overflow: OnOverflow,
 }
 
 /// Why a segment was refused. The buffer is unchanged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
+    /// The segment reached past the right edge under `OnOverflow::Refuse`.
     Overflow,
+    /// The segment differed from a held byte under `OnConflict::Refuse`.
     Conflict,
 }
 
 /// Slots per word of the held bitmap.
 const WORD_BITS: usize = 64;
 
-/// `N` slots for the stream offsets `[base, base + N)`. A segment's bytes go
-/// to their slots; the reader takes the bytes from `base` up to the first
+/// `N` slots for the stream offsets `[base, base + N)`.
+///
+/// A segment's bytes go to their slots; the reader takes the bytes from `base` up to the first
 /// gap, in order. Taking frees slots at the far end, so the right edge never
 /// moves left. `WORDS` is the number of words in the held bitmap: `N` must be
 /// `64 * WORDS`.
@@ -77,7 +84,7 @@ pub struct ReceiveBuffer<const N: usize, const WORDS: usize> {
 }
 
 /// The bits `[at, at + n)` of a word, for `at + n <= 64`.
-fn bits(at: usize, n: usize) -> u64 {
+const fn bits(at: usize, n: usize) -> u64 {
     let ones = if n < WORD_BITS {
         (1u64 << n) - 1
     } else {
@@ -87,31 +94,77 @@ fn bits(at: usize, n: usize) -> u64 {
 }
 
 /// How many of `left` slots from slot `at` on lie in `at`'s word.
-fn chunk(at: usize, left: usize) -> usize {
+const fn chunk(at: usize, left: usize) -> usize {
     let room = WORD_BITS - at % WORD_BITS;
     if left < room { left } else { room }
 }
 
-/// How many of the low `n` bits of `x` are set before the first clear one.
-fn low_ones(x: u64, n: usize) -> usize {
-    let low = bits(0, n);
-    if x & low == low {
-        return n;
-    }
+/// The words of `words` OR-ed together. The loop has no exit, so the
+/// compiler ORs many words per instruction.
+const fn or_words(words: &[u64]) -> u64 {
+    let mut seen = 0;
     let mut i = 0;
-    while i < n {
-        if (x >> i) & 1 == 0 {
+    while i < words.len() {
+        seen |= words[i];
+        i += 1;
+    }
+    seen
+}
+
+/// How many words from the start of `words` have every bit set.
+const fn full_words(words: &[u64]) -> usize {
+    let mut i = 0;
+    while i < words.len() {
+        if words[i] != u64::MAX {
             return i;
         }
         i += 1;
     }
-    n
+    i
+}
+
+/// How many of the low `n` bits of `x` are set before the first clear one.
+const fn low_ones(x: u64, n: usize) -> usize {
+    let low = bits(0, n);
+    if x & low == low {
+        return n;
+    }
+    // A gap right at the start, as when a segment arrives out of order.
+    if x & 1 == 0 {
+        return 0;
+    }
+    // A bit below `n` is clear: halve the search six times to find the
+    // first one.
+    let (count, rest) = skip_ones(0, x, 32);
+    let (count, rest) = skip_ones(count, rest, 16);
+    let (count, rest) = skip_ones(count, rest, 8);
+    let (count, rest) = skip_ones(count, rest, 4);
+    let (count, rest) = skip_ones(count, rest, 2);
+    let (count, _) = skip_ones(count, rest, 1);
+    count
+}
+
+/// One halving step of `low_ones`: when the low `width` bits of `rest` are
+/// all set, counts them and shifts them out.
+const fn skip_ones(count: usize, rest: u64, width: usize) -> (usize, u64) {
+    let ones = bits(0, width);
+    if rest & ones == ones {
+        (count + width, rest >> width)
+    } else {
+        (count, rest)
+    }
 }
 
 impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
     /// An empty buffer whose reader starts at offset `base`.
+    ///
+    /// # Panics
+    ///
+    /// If `N` is not `WORDS` times the bits of a word: one bit of `held`
+    /// marks each byte.
+    #[must_use]
     pub fn new(base: u64) -> Self {
-        assert!(N == WORDS * WORD_BITS);
+        assert_eq!(N, WORDS * WORD_BITS);
         Self {
             bytes: [0; N],
             held: [0; WORDS],
@@ -134,33 +187,37 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
     }
 
     /// The first offset not yet received.
-    pub fn frontier(&self) -> u64 {
+    #[must_use]
+    pub const fn frontier(&self) -> u64 {
         self.base + self.readable_len as u64
     }
 
     /// The first offset the buffer cannot hold.
-    pub fn right_edge(&self) -> u64 {
+    #[must_use]
+    pub const fn right_edge(&self) -> u64 {
         self.right_edge
     }
 
     /// The free space past the frontier.
-    pub fn window(&self) -> u64 {
+    #[must_use]
+    pub const fn window(&self) -> u64 {
         (N - self.readable_len) as u64
     }
 
     /// The slot `j` places after the head, wrapping at the end.
-    fn slot(&self, j: usize) -> usize {
+    const fn slot(&self, j: usize) -> usize {
         let room = N - self.head;
         if j < room { self.head + j } else { j - room }
     }
 
     /// Whether slot `place` holds a byte.
-    fn holds(&self, place: usize) -> bool {
+    const fn holds(&self, place: usize) -> bool {
         (self.held[place / WORD_BITS] >> (place % WORD_BITS)) & 1 == 1
     }
 
     /// The byte held at stream offset `at`.
-    pub fn get(&self, at: u64) -> Option<u8> {
+    #[must_use]
+    pub const fn get(&self, at: u64) -> Option<u8> {
         if at < self.base {
             return None;
         }
@@ -176,7 +233,7 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
     }
 
     /// Whether `length` bytes at `offset` reach past the right edge.
-    fn overflows(&self, offset: u64, length: u64) -> bool {
+    const fn overflows(&self, offset: u64, length: u64) -> bool {
         if length == 0 {
             return false;
         }
@@ -189,7 +246,7 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
     /// The part of `length` bytes at `offset` that has slots: how many bytes
     /// of the segment to skip, the first slot (counted from the head), and
     /// how many bytes.
-    fn overlap(&self, offset: u64, length: u64) -> (usize, usize, usize) {
+    const fn overlap(&self, offset: u64, length: u64) -> (usize, usize, usize) {
         if offset >= self.right_edge {
             return (0, 0, 0);
         }
@@ -215,7 +272,7 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
     /// Whether one of the `n` held slots from `at` on, those whose bit in
     /// `held` is set (bit `i` for slot `at + i`), holds a byte other than
     /// the one at `from + i` in `data`.
-    fn differs(&self, data: &[u8], from: usize, at: usize, n: usize, held: u64) -> bool {
+    const fn differs(&self, data: &[u8], from: usize, at: usize, n: usize, held: u64) -> bool {
         let mut i = 0;
         while i < n {
             if (held >> i) & 1 == 1 {
@@ -284,7 +341,7 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
 
     /// Puts bytes of `data` from `from` on into those of the `n` slots from
     /// `at` on whose bit in `held` is clear (bit `i` for slot `at + i`).
-    fn store_gaps(&mut self, data: &[u8], from: usize, at: usize, n: usize, held: u64) {
+    const fn store_gaps(&mut self, data: &[u8], from: usize, at: usize, n: usize, held: u64) {
         let mut i = 0;
         while i < n {
             if (held >> i) & 1 == 0 {
@@ -295,9 +352,9 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
     }
 
     /// Puts the bytes of `data` from `from` on into the empty slots among
-    /// `[start, start + len)`, a word at a time; an empty stretch is one
-    /// copy. Held bytes stay.
-    fn store_run(&mut self, data: &[u8], from: usize, start: usize, len: usize) {
+    /// `[start, start + len)`, a word at a time; an empty word's stretch is
+    /// one copy. Held bytes stay, and so do the held bits.
+    fn store_words(&mut self, data: &[u8], from: usize, start: usize, len: usize) {
         let mut k = 0;
         while k < len {
             let at = start + k;
@@ -310,8 +367,54 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
             } else if word & mask != mask {
                 self.store_gaps(data, from + k, at, n, word >> bit);
             }
-            self.held[at / WORD_BITS] = word | mask;
             k += n;
+        }
+    }
+
+    /// The held bits of the slots `[start, start + len)`, for `0 < len`,
+    /// OR-ed over their words: zero exactly when none of them holds a byte.
+    fn held_bits(&self, start: usize, len: usize) -> u64 {
+        let end = start + len;
+        let first = start / WORD_BITS;
+        let last = (end - 1) / WORD_BITS;
+        let lo = start % WORD_BITS;
+        if first == last {
+            self.held[first] & bits(lo, len)
+        } else {
+            let edges = (self.held[first] & bits(lo, WORD_BITS - lo))
+                | (self.held[last] & bits(0, end - last * WORD_BITS));
+            edges | or_words(&self.held[first + 1..last])
+        }
+    }
+
+    /// Marks the slots `[start, start + len)` held, for `0 < len`: the
+    /// partial words at the ends through masks, the words between whole.
+    fn mark(&mut self, start: usize, len: usize) {
+        let end = start + len;
+        let first = start / WORD_BITS;
+        let last = (end - 1) / WORD_BITS;
+        let lo = start % WORD_BITS;
+        if first == last {
+            self.held[first] |= bits(lo, len);
+        } else {
+            self.held[first] |= bits(lo, WORD_BITS - lo);
+            self.held[first + 1..last].fill(u64::MAX);
+            self.held[last] |= bits(0, end - last * WORD_BITS);
+        }
+    }
+
+    /// Puts the bytes of `data` from `from` on into the empty slots among
+    /// `[start, start + len)` and marks them held. Held bytes stay. When
+    /// none is held, which is every in-order segment, the bytes go in one
+    /// copy.
+    fn store_run(&mut self, data: &[u8], from: usize, start: usize, len: usize) {
+        if len > 0 {
+            if self.held_bits(start, len) == 0 {
+                self.bytes[start..start + len].copy_from_slice(&data[from..from + len]);
+            } else {
+                self.store_words(data, from, start, len);
+            }
+            self.mark(start, len);
         }
     }
 
@@ -328,15 +431,41 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
         self.store_run(data, skip + room, 0, count - room);
     }
 
-    /// Moves `readable_len` over the held slots after it, a word at a time.
+    /// The slots from `at`, the first of a word, that are held in whole
+    /// words, up to the end of the ring and to `left` slots.
+    fn full_run(&self, at: usize, left: usize) -> usize {
+        let room = N - at;
+        let span = if left < room { left } else { room };
+        let first = at / WORD_BITS;
+        full_words(&self.held[first..first + span / WORD_BITS]) * WORD_BITS
+    }
+
+    /// Moves `readable_len` over the held slots after it: whole words at a
+    /// time where it can, else up to the first gap in its word.
     fn advance(&mut self) {
         while self.readable_len < N {
             let at = self.slot(self.readable_len);
-            let n = chunk(at, N - self.readable_len);
-            let ones = low_ones(self.held[at / WORD_BITS] >> (at % WORD_BITS), n);
-            self.readable_len += ones;
-            if ones < n {
-                return;
+            let left = N - self.readable_len;
+            let n = chunk(at, left);
+            let word = self.held[at / WORD_BITS] >> (at % WORD_BITS);
+            // `word` has every bit set only when `at` starts a full word.
+            let whole = if word == u64::MAX {
+                if n == WORD_BITS {
+                    self.full_run(at, left)
+                } else {
+                    0
+                }
+            } else {
+                0
+            };
+            if whole > 0 {
+                self.readable_len += whole;
+            } else {
+                let ones = low_ones(word, n);
+                self.readable_len += ones;
+                if ones < n {
+                    return;
+                }
             }
         }
     }
@@ -344,15 +473,22 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
     /// A segment: `data` at stream offset `offset`. Bytes already taken and
     /// bytes past the right edge are dropped, and held bytes stay, unless the
     /// choices refuse the segment; then nothing changes.
+    ///
+    /// # Errors
+    ///
+    /// `Refusal::Overflow` when `choice.overflow` is `OnOverflow::Refuse` and
+    /// the segment reaches past the right edge. `Refusal::Conflict` when
+    /// `choice.conflict` is `OnConflict::Refuse` and a byte of the segment
+    /// differs from the byte held at its offset.
     pub fn insert(&mut self, choice: Choice, offset: u64, data: &[u8]) -> Result<(), Refusal> {
         let length = data.len() as u64;
-        if let OnOverflow::Refuse = choice.overflow {
+        if matches!(choice.overflow, OnOverflow::Refuse) {
             if self.overflows(offset, length) {
                 return Err(Refusal::Overflow);
             }
         }
         let (skip, first, count) = self.overlap(offset, length);
-        if let OnConflict::Refuse = choice.conflict {
+        if matches!(choice.conflict, OnConflict::Refuse) {
             if self.conflicts(data, skip, first, count) {
                 return Err(Refusal::Conflict);
             }
@@ -364,6 +500,7 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
 
     /// The first `n` readable bytes, or all of them if fewer, in order: the
     /// part up to the end of the slots, then the part from their start.
+    #[must_use]
     pub fn readable(&self, n: u64) -> (&[u8], &[u8]) {
         let count = if n < self.readable_len as u64 {
             n as usize
@@ -377,14 +514,21 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
         (&self.bytes[self.head..N], &self.bytes[0..count - room])
     }
 
-    /// Frees the slots `[start, start + len)`, a word at a time.
+    /// Frees the slots `[start, start + len)`: the partial words at the ends
+    /// through masks, the words between whole.
     fn release_run(&mut self, start: usize, len: usize) {
-        let mut k = 0;
-        while k < len {
-            let at = start + k;
-            let n = chunk(at, len - k);
-            self.held[at / WORD_BITS] &= !bits(at % WORD_BITS, n);
-            k += n;
+        if len > 0 {
+            let end = start + len;
+            let first = start / WORD_BITS;
+            let last = (end - 1) / WORD_BITS;
+            let lo = start % WORD_BITS;
+            if first == last {
+                self.held[first] &= !bits(lo, len);
+            } else {
+                self.held[first] &= !bits(lo, WORD_BITS - lo);
+                self.held[first + 1..last].fill(0);
+                self.held[last] &= !bits(0, end - last * WORD_BITS);
+            }
         }
     }
 
@@ -411,7 +555,7 @@ impl<const N: usize, const WORDS: usize> ReceiveBuffer<N, WORDS> {
 }
 
 /// How an HTTP/2 sender settles RFC 9113 section 6.9.1 against section 6.9.2
-/// for an empty DATA frame with END_STREAM while its window is held back.
+/// for an empty DATA frame with `END_STREAM` while its window is held back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EmptyEndStream {
     /// Section 6.9.1 governs: the frame may be sent.
@@ -430,27 +574,32 @@ pub struct Credit {
 
 impl Credit {
     /// An account allowing `limit` with nothing counted.
-    pub fn new(limit: i64) -> Credit {
-        Credit { limit, used: 0 }
+    #[must_use]
+    pub const fn new(limit: i64) -> Self {
+        Self { limit, used: 0 }
     }
 
     /// The total the receiver allows.
-    pub fn limit(&self) -> i64 {
+    #[must_use]
+    pub const fn limit(&self) -> i64 {
         self.limit
     }
 
     /// The total counted.
-    pub fn used(&self) -> u64 {
+    #[must_use]
+    pub const fn used(&self) -> u64 {
         self.used
     }
 
     /// What is left: `limit - used`.
-    pub fn available(&self) -> i128 {
+    #[must_use]
+    pub const fn available(&self) -> i128 {
         self.limit as i128 - self.used as i128
     }
 
     /// What may still be sent: nothing while `available` is not positive.
-    pub fn usable(&self) -> u64 {
+    #[must_use]
+    pub const fn usable(&self) -> u64 {
         let left = self.available();
         if left <= 0 {
             return 0;
@@ -459,25 +608,28 @@ impl Credit {
     }
 
     /// Whether `n` more fit.
-    pub fn allows(&self, n: u64) -> bool {
+    #[must_use]
+    pub const fn allows(&self, n: u64) -> bool {
         self.used as i128 + n as i128 <= self.limit as i128
     }
 
     /// Counts `n`. `None` when the count would pass `u64::MAX`.
-    pub fn charge(self, n: u64) -> Option<Credit> {
+    #[must_use]
+    pub const fn charge(self, n: u64) -> Option<Self> {
         if n > u64::MAX - self.used {
             return None;
         }
-        Some(Credit {
+        Some(Self {
             limit: self.limit,
             used: self.used + n,
         })
     }
 
     /// Counts up to the offset `stop`: the largest offset counts.
-    pub fn charge_to(self, stop: u64) -> Credit {
+    #[must_use]
+    pub const fn charge_to(self, stop: u64) -> Self {
         if stop > self.used {
-            return Credit {
+            return Self {
                 limit: self.limit,
                 used: stop,
             };
@@ -489,7 +641,8 @@ impl Credit {
     /// connection counts how far the stream's count grew. Returns the
     /// connection and the stream after. `None` when the connection's count
     /// would pass `u64::MAX`.
-    pub fn charge_stream(conn: Credit, stream: Credit, stop: u64) -> Option<(Credit, Credit)> {
+    #[must_use]
+    pub const fn charge_stream(conn: Self, stream: Self, stop: u64) -> Option<(Self, Self)> {
         let growth = if stop > stream.used {
             stop - stream.used
         } else {
@@ -502,14 +655,16 @@ impl Credit {
     }
 
     /// Whether more was counted than allowed.
-    pub fn violated(&self) -> bool {
+    #[must_use]
+    pub const fn violated(&self) -> bool {
         (self.limit as i128) < self.used as i128
     }
 
     /// Takes `limit` if it is larger.
-    pub fn raise(self, limit: i64) -> Credit {
+    #[must_use]
+    pub const fn raise(self, limit: i64) -> Self {
         if limit > self.limit {
-            return Credit {
+            return Self {
                 limit,
                 used: self.used,
             };
@@ -518,8 +673,9 @@ impl Credit {
     }
 
     /// Takes `limit` as it is.
-    pub fn set_limit(self, limit: i64) -> Credit {
-        Credit {
+    #[must_use]
+    pub const fn set_limit(self, limit: i64) -> Self {
+        Self {
             limit,
             used: self.used,
         }
@@ -527,7 +683,12 @@ impl Credit {
 
     /// Adds `more` to the window. `None` when the window would pass `max`,
     /// or the limit would pass `i64::MAX`.
-    pub fn grant(self, more: u64, max: u64) -> Option<Credit> {
+    #[must_use]
+    #[allow(
+        clippy::cast_lossless,
+        reason = "From<u64> for i128 is an axiom in Aeneas's library"
+    )]
+    pub const fn grant(self, more: u64, max: u64) -> Option<Self> {
         if (max as i128) < self.available() + more as i128 {
             return None;
         }
@@ -535,7 +696,7 @@ impl Credit {
         if limit > i64::MAX as i128 {
             return None;
         }
-        Some(Credit {
+        Some(Self {
             limit: limit as i64,
             used: self.used,
         })
@@ -543,7 +704,12 @@ impl Credit {
 
     /// Moves the window by `new - old`. `None` when the window would pass
     /// `max`, or the limit would leave the range of `i64`.
-    pub fn shift(self, old: u64, new: u64, max: u64) -> Option<Credit> {
+    #[must_use]
+    #[allow(
+        clippy::cast_lossless,
+        reason = "From<u64> for i128 is an axiom in Aeneas's library"
+    )]
+    pub const fn shift(self, old: u64, new: u64, max: u64) -> Option<Self> {
         let change = new as i128 - old as i128;
         if (max as i128) < self.available() + change {
             return None;
@@ -555,23 +721,25 @@ impl Credit {
         if limit < i64::MIN as i128 {
             return None;
         }
-        Some(Credit {
+        Some(Self {
             limit: limit as i64,
             used: self.used,
         })
     }
 
     /// Whether an HTTP/2 sender's window is held back after a change.
-    /// Only an accepted WINDOW_UPDATE leaving positive credit clears the
+    /// Only an accepted `WINDOW_UPDATE` leaving positive credit clears the
     /// remembered negative window. Pass `window_update` only for that event.
-    pub fn awaits_positive(&self, was: bool, window_update: bool) -> bool {
+    #[must_use]
+    pub const fn awaits_positive(&self, was: bool, window_update: bool) -> bool {
         let left = self.available();
         (left < 0) | (was & !(window_update & (left > 0)))
     }
 
     /// Whether an HTTP/2 sender may send a DATA frame of `n` octets, with
-    /// END_STREAM when `last`.
-    pub fn may_send(
+    /// `END_STREAM` when `last`.
+    #[must_use]
+    pub const fn may_send(
         &self,
         reading: EmptyEndStream,
         awaits_positive: bool,
@@ -587,8 +755,13 @@ impl Credit {
     }
 
     /// Whether a receiver may treat a DATA frame of `n` octets, with
-    /// END_STREAM when `last`, as a flow-control violation.
-    pub fn exceeded_by(&self, n: u64, last: bool) -> bool {
+    /// `END_STREAM` when `last`, as a flow-control violation.
+    #[must_use]
+    #[allow(
+        clippy::cast_lossless,
+        reason = "From<u64> for i128 is an axiom in Aeneas's library"
+    )]
+    pub const fn exceeded_by(&self, n: u64, last: bool) -> bool {
         !((n == 0) & last) & (self.available() < n as i128)
     }
 }

@@ -73,7 +73,7 @@ def shown (d : NetworkSpec.DropNote) : NetworkSpec.Bytes × NetworkSpec.DropReas
 
 /-- Earliest due first, first taken among equals: `Due::before`. -/
 def dueLt (a b : net.Due Packet) : Bool :=
-  decide (a.due.val < b.due.val ∨ (a.due.val = b.due.val ∧ a.ordinal.val < b.ordinal.val))
+  decide (a.deadline.val < b.deadline.val ∨ (a.deadline.val = b.deadline.val ∧ a.ordinal.val < b.ordinal.val))
 
 /-- First taken first: `Head::before`. -/
 def headLt (a b : net.Head) : Bool := decide (a.ordinal.val < b.ordinal.val)
@@ -85,7 +85,7 @@ def deliveryOf (d : net.Delivery Packet) : NetworkSpec.VisibleDelivery :=
 
 /-- A scheduled row: occurrence number, bytes, due time. -/
 def dueRow (d : net.Due Packet) : Nat × NetworkSpec.Bytes × Nat × Nat :=
-  (d.ordinal.val, bytesOf d.packet, d.due.val, d.source.val)
+  (d.ordinal.val, bytesOf d.packet, d.deadline.val, d.source.val)
 
 /-- A waiting row: occurrence number, bytes, the time due by the links. -/
 def waitRow (w : net.Waiting Packet) : Nat × NetworkSpec.Bytes × Nat × Nat :=
@@ -106,7 +106,7 @@ structure LaneInv (s : NetworkSpec.State) (t : Nat) (l : net.Lane Packet) (first
   heap : Heap dueLt l.rows.val l.scheduled.val
   rows : ((contents l.rows.val l.scheduled.val).map dueRow).Perm ((dueOf s t).map dueModel)
   held : l.held.val = NetworkSpec.occupancy s t
-  first : first.map (·.val) = (get l.rows.val 0).map (fun d => d.due.val)
+  first : first.map (·.val) = (get l.rows.val 0).map (fun d => d.deadline.val)
 
 /-- A pair's rows stand for the model's rows held between its ports, in the
 order taken, and `edge` (the pair's key in `edges`) is the next start or

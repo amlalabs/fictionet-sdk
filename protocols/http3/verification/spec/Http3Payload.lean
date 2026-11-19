@@ -136,7 +136,7 @@ theorem feed_source (state : State) (input : Bytes) :
     · have source := state.header.feed_suffix input
       cases fed : state.header.feed input with
       | more next => exact ⟨input, (List.append_nil input).symm⟩
-      | value number rest => exact (show VarintResult.Suffix input (.value number rest) from fed ▸ source)
+      | value number rest => exact (show Wire.Varint.Result.Suffix input (.value number rest) from fed ▸ source)
 
 theorem pending_retains (state : State) (input : Bytes) (h : state.pending.isSome = true) :
     feed state input = (state, input) := by simp [feed, h]
@@ -220,7 +220,7 @@ theorem ElementRun.meaning {mode : Mode} {identifier : Option Nat} {header : Var
     have meaning := header.feed_meaning input valid
     rw [element_value called] at meaning
     apply decodeVarint_prefix
-    simpa only [VarintResult.Meaning, source, List.append_assoc] using meaning
+    simpa only [Wire.Varint.Result.Meaning, source, List.append_assoc] using meaning
   | @more header next input accepted number called later ih =>
     have meaning := header.feed_meaning input valid
     rw [element_more called] at meaning
@@ -238,7 +238,7 @@ theorem ElementRun.nonempty {mode : Mode} {identifier : Option Nat}
 theorem ElementRun.single {accepted : Bytes} {number : Nat}
     (run : ElementRun .single none .first accepted number) : exactlyOneVarint accepted = some number := by
   have meaning := run.meaning trivial
-  simp only [Varint.prefix, List.nil_append] at meaning
+  simp only [Wire.Varint.Partial.prefix, List.nil_append] at meaning
   unfold exactlyOneVarint
   rw [meaning]
 
@@ -246,7 +246,7 @@ theorem ElementRun.prefix {accepted future : Bytes} {number : Nat}
     (run : ElementRun .prefix none .first accepted number) :
     decodeVarint (accepted ++ future) = some (number, future) := by
   have meaning := run.meaning trivial
-  simp only [Varint.prefix, List.nil_append] at meaning
+  simp only [Wire.Varint.Partial.prefix, List.nil_append] at meaning
   simpa only [List.nil_append] using decodeVarint_append meaning future
 
 inductive SettingsRun : Bytes → List Setting → Prop where
@@ -275,7 +275,7 @@ theorem SettingsRun.meaning_aux {bytes : Bytes} {parameters : List Setting}
     have idNonempty := identifierRun.nonempty
     have idMeaning := identifierRun.meaning trivial
     have valueMeaning := valueRun.meaning trivial
-    simp only [Varint.prefix, List.nil_append] at idMeaning valueMeaning
+    simp only [Wire.Varint.Partial.prefix, List.nil_append] at idMeaning valueMeaning
     cases fuel with
     | zero => simp at enough
     | succ fuel =>

@@ -24,28 +24,8 @@ noncomputable section
 namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}]
     Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
-def x509.Put.new.closure := Std.Usize
-
-/-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}::call_once]:
-    Source: 'protocols/x509/src/x509.rs' -/
-def
-  x509.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1SpanBool.call_once
-  (c : x509.Put.new.closure) (tupled_args : fictionet_codec.parse.Span) :
-  Result Bool
-  := do
-  if tupled_args.start <= tupled_args.end
-  then ok (tupled_args.end <= c)
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{impl core::ops::function::FnOnce<(&'_2 fictionet_codec::parse::Span,), bool> for fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Put<'a>}::new::{closure}<'a, '_1, '_2, '_3>}]
-    Source: 'protocols/x509/src/x509.rs' -/
-@[reducible]
-def x509.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1SpanBool :
-  core.ops.function.FnOnce x509.Put.new.closure fictionet_codec.parse.Span Bool
-  := {
-  call_once :=
-    x509.Put.new.closure.Insts.CoreOpsFunctionFnOnceTupleShared1SpanBool.call_once
-}
+def x509.Put.new.closure :=
+  Slice Std.U8 × Slice Std.U8 × Array fictionet_codec.parse.Span 10#usize ×
+  Std.Usize
 
 end fictionet_proto_x509

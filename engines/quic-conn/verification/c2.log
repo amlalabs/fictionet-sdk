@@ -1,0 +1,29 @@
+Running as unit: run-p1311639-i89325207.scope; invocation ID: 94011894ab524f45be0fec8b258f8a20
+ℹ [3/40] Replayed SerialArithmetic
+info: SerialArithmetic.lean:496:0: 'SerialArithmetic.twoBitExample' does not depend on any axioms
+info: SerialArithmetic.lean:497:0: 'SerialArithmetic.eightBitExample' does not depend on any axioms
+info: SerialArithmetic.lean:498:0: 'SerialArithmetic.dnsBoundaries' depends on axioms: [propext]
+info: SerialArithmetic.lean:499:0: 'SerialArithmetic.transportBoundaries' does not depend on any axioms
+info: SerialArithmetic.lean:500:0: 'SerialArithmetic.invalidSerialInputs' does not depend on any axioms
+info: SerialArithmetic.lean:501:0: 'SerialArithmetic.quicExamples' does not depend on any axioms
+info: SerialArithmetic.lean:502:0: 'SerialArithmetic.quicBoundaries' does not depend on any axioms
+info: SerialArithmetic.lean:503:0: 'SerialArithmetic.quicTieChoices' depends on axioms: [propext, Quot.sound]
+info: SerialArithmetic.lean:504:0: 'SerialArithmetic.canonicalAllowed' depends on axioms: [propext]
+info: SerialArithmetic.lean:505:0: 'SerialArithmetic.appendixClosest' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: SerialArithmetic.lean:506:0: 'SerialArithmetic.decodedClosest' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: SerialArithmetic.lean:507:0: 'SerialArithmetic.sampleDecodingAllowed' depends on axioms: [propext, Classical.choice, Quot.sound]
+ℹ [36/40] Replayed RttSpec.Reference
+info: RttSpec/Reference.lean:693:0: 'RttSpec.Tcp.select_lawful' depends on axioms: [propext]
+info: RttSpec/Reference.lean:694:0: 'RttSpec.Tcp.karn' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: RttSpec/Reference.lean:695:0: 'RttSpec.Tcp.bound_limits' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: RttSpec/Reference.lean:696:0: 'RttSpec.Tcp.timeout_conservative' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: RttSpec/Reference.lean:697:0: 'RttSpec.Tcp.timeout_limits' depends on axioms: [propext, Classical.choice, Quot.sound]
+info: RttSpec/Reference.lean:698:0: 'RttSpec.Tcp.check_accepts' depends on axioms: [propext]
+info: RttSpec/Reference.lean:699:0: 'RttSpec.Quic.adjusted_floor' depends on axioms: [propext, Quot.sound]
+info: RttSpec/Reference.lean:700:0: 'RttSpec.Quic.sample_requires_eliciting' depends on axioms: [propext]
+info: RttSpec/Reference.lean:701:0: 'RttSpec.Quic.update_minimum' depends on axioms: [propext]
+info: RttSpec/Reference.lean:702:0: 'RttSpec.Quic.pto_doubles' depends on axioms: [propext]
+info: RttSpec/Reference.lean:703:0: 'RttSpec.Quic.pto_granularity' depends on axioms: [propext, Quot.sound]
+info: RttSpec/Reference.lean:704:0: 'RttSpec.Quic.pto_positive' depends on axioms: [propext, Quot.sound]
+✔ [38/40] Built QuicConnEngineSpec (26s)
+Build completed successfully (40 jobs).

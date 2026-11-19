@@ -50,7 +50,7 @@ enum Outcome {
 }
 
 impl Outcome {
-    fn label(self) -> &'static str {
+    const fn label(self) -> &'static str {
         match self {
             Self::Landed => "LANDED",
             Self::Failed => "FAILED",
@@ -153,7 +153,7 @@ struct State {
 }
 
 impl State {
-    fn next(&mut self) -> u64 {
+    const fn next(&mut self) -> u64 {
         self.sequence += 1;
         self.sequence
     }
@@ -189,7 +189,7 @@ impl State {
                     Machine::Local => 8.0,
                     Machine::E2b(_) => 20.0,
                 },
-                budget: (packages as f64).sqrt().max(1.0),
+                budget: count(packages).sqrt().max(1.0),
                 retry_after: 0,
             });
         }
@@ -198,6 +198,16 @@ impl State {
             .find(|performance| performance.machine == machine)
             .expect("performance")
     }
+}
+
+/// A count of packages as a float, for the scheduler's budgets and
+/// per-package times.
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "package counts stay far below 2^53, below which every integer is exact in f64"
+)]
+const fn count(packages: usize) -> f64 {
+    packages as f64
 }
 
 #[derive(Clone)]
@@ -241,8 +251,8 @@ fn lock(path: &Path, wait: bool) -> Result<Lease> {
         file.lock()?;
     } else {
         file.try_lock().map_err(|error| match error {
-            std::fs::TryLockError::WouldBlock => Error::from(io::ErrorKind::WouldBlock),
-            std::fs::TryLockError::Error(error) => error,
+            fs::TryLockError::WouldBlock => Error::from(io::ErrorKind::WouldBlock),
+            fs::TryLockError::Error(error) => error,
         })?;
     }
     Ok(Lease(Some(file)))
@@ -279,14 +289,15 @@ impl Store {
             .parent()
             .ok_or_else(|| Error::other("no repository"))?
             .to_owned();
-        let directory = env::var_os("FICTIONET_CI_DIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
+        let directory = env::var_os("FICTIONET_CI_DIR").map_or_else(
+            || {
                 repository
                     .parent()
                     .expect("repository parent")
                     .join(".fictionet-comp-work/land")
-            });
+            },
+            PathBuf::from,
+        );
         fs::create_dir_all(directory.join("ci/attempts"))?;
         fs::create_dir_all(directory.join("done"))?;
         Ok(Self {
@@ -413,7 +424,7 @@ fn valid_target(target: &str) -> bool {
             .any(|part| part == std::path::Component::ParentDir)
 }
 
-pub(super) fn main() -> ExitCode {
+pub fn main() -> ExitCode {
     match command() {
         Ok(code) => ExitCode::from(code),
         Err(error) => {
@@ -597,8 +608,11 @@ fn import(store: &Store, state: &mut State) -> Result<()> {
     for entry in fs::read_dir(queue)? {
         let entry = entry?;
         let name = entry.file_name().to_string_lossy().into_owned();
-        let held = name.ends_with(".hold");
-        if !held && !name.ends_with(".req") && !name.ends_with(".solo") {
+        let extension = Path::new(&name)
+            .extension()
+            .and_then(|extension| extension.to_str());
+        let held = extension == Some("hold");
+        if !matches!(extension, Some("hold" | "req" | "solo")) {
             continue;
         }
         let id = name
@@ -638,22 +652,7 @@ fn import(store: &Store, state: &mut State) -> Result<()> {
             .map_err(Error::other)?
             .as_millis();
         store.log(format!("imported {id}, parked {held}, commit {}", commit.0))?;
-        let result = store.directory.join("done").join(format!("{id}.result"));
-        let imported_state = if result.exists() {
-            let message = fs::read_to_string(result)?;
-            let outcome = match message.lines().next() {
-                Some("LANDED") => Outcome::Landed,
-                Some("FAILED") => Outcome::Failed,
-                Some("CONFLICT") => Outcome::Conflict,
-                Some("CANCELLED") => Outcome::Cancelled,
-                _ => return Err(Error::other("unrecognized legacy result")),
-            };
-            RequestState::Finished { outcome, message }
-        } else if held {
-            RequestState::Held
-        } else {
-            RequestState::Queued
-        };
+        let imported_state = legacy_state(store, &id, held)?;
         state.requests.push(Request {
             id,
             reference: reference.into(),
@@ -669,6 +668,28 @@ fn import(store: &Store, state: &mut State) -> Result<()> {
         .requests
         .sort_by(|one, other| (one.submitted, &one.id).cmp(&(other.submitted, &other.id)));
     Ok(())
+}
+
+/// The state of an imported legacy request: finished if the shell lander
+/// left a result file for it, otherwise parked or queued.
+fn legacy_state(store: &Store, id: &str, held: bool) -> Result<RequestState> {
+    let result = store.directory.join("done").join(format!("{id}.result"));
+    if !result.exists() {
+        return Ok(if held {
+            RequestState::Held
+        } else {
+            RequestState::Queued
+        });
+    }
+    let message = fs::read_to_string(result)?;
+    let outcome = match message.lines().next() {
+        Some("LANDED") => Outcome::Landed,
+        Some("FAILED") => Outcome::Failed,
+        Some("CONFLICT") => Outcome::Conflict,
+        Some("CANCELLED") => Outcome::Cancelled,
+        _ => return Err(Error::other("unrecognized legacy result")),
+    };
+    Ok(RequestState::Finished { outcome, message })
 }
 
 #[derive(Default)]
@@ -691,6 +712,48 @@ struct Crate {
 #[derive(Deserialize)]
 struct Dependency {
     path: Option<PathBuf>,
+}
+
+impl Workspace {
+    /// The workspace's crates and their dependencies, from `cargo metadata`.
+    fn read(root: &Path) -> Result<Self> {
+        let output = Command::new("cargo")
+            .current_dir(root)
+            .args([
+                "metadata",
+                "--no-deps",
+                "--locked",
+                "--offline",
+                "--format-version",
+                "1",
+            ])
+            .output()?;
+        if !output.status.success() {
+            return Err(Error::other(format!(
+                "cannot inspect Rust rebuild graph: {}",
+                String::from_utf8_lossy(&output.stderr)
+            )));
+        }
+        serde_json::from_slice(&output.stdout).map_err(Error::other)
+    }
+}
+
+/// Extends each package's downstream set with the downstream sets of the
+/// packages in it, until nothing changes.
+fn close(downstream: &mut BTreeMap<Package, BTreeSet<Package>>) {
+    loop {
+        let previous = downstream.clone();
+        for reached in downstream.values_mut() {
+            for package in reached.clone() {
+                if let Some(more) = previous.get(&package) {
+                    reached.extend(more.iter().cloned());
+                }
+            }
+        }
+        if previous == *downstream {
+            break;
+        }
+    }
 }
 
 impl Graph {
@@ -722,25 +785,7 @@ impl Graph {
                 }
             }
         }
-        let output = Command::new("cargo")
-            .current_dir(root)
-            .args([
-                "metadata",
-                "--no-deps",
-                "--locked",
-                "--offline",
-                "--format-version",
-                "1",
-            ])
-            .output()?;
-        if !output.status.success() {
-            return Err(Error::other(format!(
-                "cannot inspect Rust rebuild graph: {}",
-                String::from_utf8_lossy(&output.stderr)
-            )));
-        }
-        let workspace: Workspace = serde_json::from_slice(&output.stdout).map_err(Error::other)?;
-        for krate in workspace.packages {
+        for krate in Workspace::read(root)?.packages {
             let folder = krate
                 .manifest_path
                 .parent()
@@ -764,19 +809,7 @@ impl Graph {
                 downstream.entry(package).or_default().insert(verification);
             }
         }
-        loop {
-            let previous = downstream.clone();
-            for reached in downstream.values_mut() {
-                for package in reached.clone() {
-                    if let Some(more) = previous.get(&package) {
-                        reached.extend(more.iter().cloned());
-                    }
-                }
-            }
-            if previous == downstream {
-                break;
-            }
-        }
+        close(&mut downstream);
         Ok(Self { roots, downstream })
     }
 
@@ -862,12 +895,12 @@ fn select(
             continue;
         }
         let cost = graph.footprint(owned);
-        let first = *anchor.get_or_insert(cost.len().max(1));
+        let first = *anchor.get_or_insert_with(|| cost.len().max(1));
         let merged: BTreeSet<_> = footprint.union(&cost).cloned().collect();
         if !selected.is_empty()
             && (cost.len() > first * 2
                 || cost.len() * 2 < first
-                || merged.len() as f64 > budget.max(first as f64))
+                || count(merged.len()) > budget.max(count(first)))
         {
             continue;
         }
@@ -907,7 +940,8 @@ fn split(batch: &Batch, failed: &BTreeSet<Package>) -> (Vec<String>, Vec<String>
 
 fn partition(state: &mut State, index: usize, batch: &Batch, failed: &BTreeSet<Package>) {
     let (one, two) = split(batch, failed);
-    for requests in [one, two].into_iter().rev() {
+    // Each half goes in at the same index, so the first half goes in last.
+    for requests in [two, one] {
         let number = state.next();
         for request in &mut state.requests {
             if requests.contains(&request.id) {
@@ -965,9 +999,10 @@ fn complete(state: &mut State, index: usize, receipt: Receipt, timestamp: u128) 
     }
     match receipt.result {
         Verification::Passed => {
-            performance.seconds_per_package = performance.seconds_per_package * 0.7
-                + receipt.seconds / batch.footprint.max(1) as f64 * 0.3;
-            performance.budget += (batch.footprint as f64).sqrt();
+            let per_package = receipt.seconds / count(batch.footprint.max(1));
+            performance.seconds_per_package =
+                per_package.mul_add(0.3, performance.seconds_per_package * 0.7);
+            performance.budget += count(batch.footprint).sqrt();
             state.batches[index].state = BatchState::Verified {
                 candidate: receipt
                     .candidate
@@ -1054,7 +1089,10 @@ fn resume(store: &Store, attempt: &Attempt) -> Result<()> {
                 result: Verification::Infrastructure(
                     "worker exited without a receipt; verification interruption recorded".into(),
                 ),
-                seconds: (now() - attempt.started) as f64 / 1000.0,
+                seconds: Duration::from_millis(
+                    u64::try_from(now() - attempt.started).map_err(Error::other)?,
+                )
+                .as_secs_f64(),
             },
         )?;
         store.log(format!(
@@ -1147,30 +1185,14 @@ fn recover(store: &Store, state: &mut State, base: &Commit) -> Result<()> {
 
 fn schedule(store: &Store, state: &mut State, cache: &mut Option<(Commit, Graph)>) -> Result<()> {
     let base = resolve(&store.repository, "main")?;
-    if !state
-        .requests
-        .iter()
-        .any(|request| request.state == RequestState::Queued)
-        && !state.batches.iter().any(|batch| {
-            matches!(
-                batch.state,
-                BatchState::Waiting | BatchState::Reverify { .. }
-            )
-        })
-    {
+    if !has_work(state) {
         return store.save(state);
     }
-    let mut machines = vec![
-        Machine::Mac,
-        Machine::Local,
-        Machine::E2b(0),
-        Machine::E2b(1),
-    ];
-    machines.retain(|machine| !state.batches.iter().any(|batch| matches!(&batch.state, BatchState::Running(attempt) if attempt.machine == *machine)));
+    let mut machines = free_machines(state);
     if machines.is_empty() {
         return store.save(state);
     }
-    if !cache.as_ref().is_some_and(|(known, _)| *known == base) {
+    if cache.as_ref().is_none_or(|(known, _)| *known != base) {
         *cache = Some((base.clone(), Graph::read(&store.repository, &base)?));
     }
     let graph = &cache.as_ref().expect("graph").1;
@@ -1200,84 +1222,129 @@ fn schedule(store: &Store, state: &mut State, cache: &mut Option<(Commit, Graph)
             matches!(batch.state, BatchState::Waiting) && !batch.avoid.contains(&machine)
                 || matches!(batch.state, BatchState::Reverify { machine: preferred, .. } if preferred == machine)
         });
-        let index = match waiting {
-            Some(index) => index,
-            None => {
-                let budget = state.performance(machine, graph.roots.len()).budget;
-                let ids = select(state, graph, &ownership, budget);
-                if ids.is_empty() {
-                    continue;
-                }
-                let number = state.next();
-                let mut owned = BTreeMap::new();
-                let mut impact = BTreeMap::new();
-                let mut footprint = BTreeSet::new();
-                for request in &mut state.requests {
-                    if ids.contains(&request.id) {
-                        request.state = RequestState::Running(number);
-                        footprint.extend(graph.footprint(&ownership[&request.id]));
-                        impact.insert(request.id.clone(), graph.footprint(&ownership[&request.id]));
-                        owned.insert(request.id.clone(), ownership[&request.id].clone());
-                    }
-                }
-                state.batches.push(Batch {
-                    number,
-                    requests: ids,
-                    ownership: owned,
-                    impact,
-                    footprint: footprint.len().max(1),
-                    base: base.clone(),
-                    state: BatchState::Waiting,
-                    avoid: BTreeSet::new(),
-                });
-                state.batches.len() - 1
-            }
+        let Some(index) = waiting.or_else(|| form_batch(state, graph, &ownership, &base, machine))
+        else {
+            continue;
         };
-        let number = state.next();
-        let batch = &state.batches[index];
-        let candidate = match &batch.state {
-            BatchState::Reverify { candidate, .. } => Some(candidate.clone()),
-            _ => None,
-        };
-        let attempt = Attempt {
-            number,
-            batch: batch.number,
-            machine,
-            base: batch.base.clone(),
-            commits: batch
-                .requests
-                .iter()
-                .map(|id| state.request(id).commit.clone())
-                .collect(),
-            targets: batch
-                .requests
-                .iter()
-                .flat_map(|id| state.request(id).targets.iter().cloned())
-                .collect(),
-            candidate,
-            started: now(),
-        };
-        state.batches[index].state = BatchState::Running(attempt.clone());
-        store.save(state)?;
-        store.log(format!(
-            "dispatch batch {} attempt {number} on {}, {} requests footprint {}",
-            state.batches[index].number,
-            machine.name(),
-            state.batches[index].requests.len(),
-            state.batches[index].footprint
-        ))?;
-        if let Err(error) = launch(store, &attempt) {
-            write_json(
-                &store.attempt_path(number, "result"),
-                &Receipt {
-                    candidate: None,
-                    result: Verification::Infrastructure(error.to_string()),
-                    seconds: 0.0,
-                },
-            )?;
-        }
+        dispatch(store, state, index, machine)?;
     }
     store.save(state)
+}
+
+/// Whether a request is queued or a batch waits to be verified.
+fn has_work(state: &State) -> bool {
+    state
+        .requests
+        .iter()
+        .any(|request| request.state == RequestState::Queued)
+        || state.batches.iter().any(|batch| {
+            matches!(
+                batch.state,
+                BatchState::Waiting | BatchState::Reverify { .. }
+            )
+        })
+}
+
+/// The machines that run no attempt now.
+fn free_machines(state: &State) -> Vec<Machine> {
+    let mut machines = vec![
+        Machine::Mac,
+        Machine::Local,
+        Machine::E2b(0),
+        Machine::E2b(1),
+    ];
+    machines.retain(|machine| !state.batches.iter().any(|batch| matches!(&batch.state, BatchState::Running(attempt) if attempt.machine == *machine)));
+    machines
+}
+
+/// Forms a new waiting batch from the queued requests that `select` picks
+/// within the machine's budget, and returns its index. `None` if it picks
+/// none.
+fn form_batch(
+    state: &mut State,
+    graph: &Graph,
+    ownership: &BTreeMap<String, BTreeSet<Package>>,
+    base: &Commit,
+    machine: Machine,
+) -> Option<usize> {
+    let budget = state.performance(machine, graph.roots.len()).budget;
+    let ids = select(state, graph, ownership, budget);
+    if ids.is_empty() {
+        return None;
+    }
+    let number = state.next();
+    let mut owned = BTreeMap::new();
+    let mut impact = BTreeMap::new();
+    let mut footprint = BTreeSet::new();
+    for request in &mut state.requests {
+        if ids.contains(&request.id) {
+            request.state = RequestState::Running(number);
+            footprint.extend(graph.footprint(&ownership[&request.id]));
+            impact.insert(request.id.clone(), graph.footprint(&ownership[&request.id]));
+            owned.insert(request.id.clone(), ownership[&request.id].clone());
+        }
+    }
+    state.batches.push(Batch {
+        number,
+        requests: ids,
+        ownership: owned,
+        impact,
+        footprint: footprint.len().max(1),
+        base: base.clone(),
+        state: BatchState::Waiting,
+        avoid: BTreeSet::new(),
+    });
+    Some(state.batches.len() - 1)
+}
+
+/// Starts a new attempt at the batch on the machine. The attempt is saved
+/// before its worker starts; a worker that cannot start leaves an
+/// infrastructure receipt.
+fn dispatch(store: &Store, state: &mut State, index: usize, machine: Machine) -> Result<()> {
+    let number = state.next();
+    let batch = &state.batches[index];
+    let candidate = match &batch.state {
+        BatchState::Reverify { candidate, .. } => Some(candidate.clone()),
+        _ => None,
+    };
+    let attempt = Attempt {
+        number,
+        batch: batch.number,
+        machine,
+        base: batch.base.clone(),
+        commits: batch
+            .requests
+            .iter()
+            .map(|id| state.request(id).commit.clone())
+            .collect(),
+        targets: batch
+            .requests
+            .iter()
+            .flat_map(|id| state.request(id).targets.iter().cloned())
+            .collect(),
+        candidate,
+        started: now(),
+    };
+    state.batches[index].state = BatchState::Running(attempt.clone());
+    store.save(state)?;
+    store.log(format!(
+        "dispatch batch {} attempt {number} on {}, {} requests footprint {}",
+        state.batches[index].number,
+        machine.name(),
+        state.batches[index].requests.len(),
+        state.batches[index].footprint
+    ))?;
+    if let Err(error) = launch(store, &attempt) {
+        write_json(
+            &store.attempt_path(number, "result"),
+            &Receipt {
+                candidate: None,
+                result: Verification::Infrastructure(error.to_string()),
+                seconds: 0.0,
+            },
+        )?;
+    }
+    Ok(())
 }
 
 fn land(store: &Store, state: &mut State, backend: &mut impl Backend) -> Result<()> {
@@ -1302,7 +1369,7 @@ fn land(store: &Store, state: &mut State, backend: &mut impl Backend) -> Result<
                 Machine::E2b(_) => Machine::Mac,
                 other => *other,
             };
-            state.batches[0].base = main.clone();
+            state.batches[0].base = main;
             // Keep the candidate for the same warm backend; it merges new main.
             state.batches[0].state = BatchState::Reverify {
                 candidate: candidate.clone(),
@@ -1342,10 +1409,11 @@ mod tests {
 
     impl Fixture {
         pub(super) fn new() -> Result<Self> {
-            let target = env::var_os("CARGO_TARGET_DIR")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target"));
             static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            let target = env::var_os("CARGO_TARGET_DIR").map_or_else(
+                || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../target"),
+                PathBuf::from,
+            );
             let root = target.join(format!(
                 "ci-test-{}-{}-{}",
                 std::process::id(),
@@ -1676,7 +1744,7 @@ mod tests {
             landed: Vec::new(),
         };
         land(&fixture.store, &mut state, &mut backend)?;
-        assert!(backend.landed.is_empty());
+        assert_eq!(backend.landed, [] as [Commit; 0]);
         assert_eq!(state.batches[0].base, commit(2));
         assert!(
             matches!(&state.batches[0].state, BatchState::Reverify { candidate, machine: Machine::Mac } if *candidate == commit(30))
@@ -1715,7 +1783,7 @@ mod tests {
             machine: Machine::E2b(0),
         };
         land(&fixture.store, &mut state, &mut backend)?;
-        assert!(backend.landed.is_empty());
+        assert_eq!(backend.landed, [] as [Commit; 0]);
         state.batches[0].state = BatchState::Verified {
             candidate: commit(30),
             machine: Machine::Mac,
@@ -1788,7 +1856,7 @@ mod tests {
         pass(&mut state, 0, commit(30))?;
         assert!(state.history[0].budget > initial);
         let grown = state.history[0].budget;
-        let mut failed = super::tests::state(4);
+        let mut failed = self::state(4);
         failed.history = state.history;
         complete(
             &mut failed,

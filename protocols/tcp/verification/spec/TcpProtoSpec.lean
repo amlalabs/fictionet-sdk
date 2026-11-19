@@ -1,4 +1,5 @@
 import EntropySpec
+import SerialArithmetic
 
 /-!
 # TCP segment format and options, specified from the RFCs
@@ -286,15 +287,23 @@ def beBytes (w n : Nat) : Bytes :=
   (List.range w).map fun i => UInt8.ofNat (n / 256 ^ (w - 1 - i))
 
 /-- Modular "less than" on 32-bit numbers, RFC 7323 §5.2: `s < t` if
-`0 < (t - s) < 2^31`, computed in unsigned 32-bit arithmetic. RFC 9293 §3.4
-compares sequence numbers the same way. -/
-def lt32 (s t : UInt32) : Bool := 0 < (t - s).toNat && (t - s).toNat < 2 ^ 31
+`0 < (t - s) < 2^31`. RFC 9293 §3.4 compares sequence numbers the same way.
+This is the shared RFC 1982 §3.2 classification at the TCP width; antipodal
+values, half a cycle apart, are neither less nor greater here
+(`TcpProtoSpec.SerialEquivalence.lt32_eq`: the earlier unsigned 32-bit
+formula). -/
+def lt32 (s t : UInt32) : Bool :=
+  decide (SerialArithmetic.classify SerialArithmetic.tcpBits s.toNat t.toNat = some .less)
 
 /-- `s ≤ t` in the same modular order. -/
 def le32 (s t : UInt32) : Bool := s == t || lt32 s t
 
-/-- `lo ≤ x < lo + n` in sequence space (RFC 9293 §3.4, modular). -/
-def inRange32 (lo : UInt32) (n : Nat) (x : UInt32) : Bool := (x - lo).toNat < n
+/-- `lo ≤ x < lo + n` in sequence space (RFC 9293 §3.4, modular): the shared
+forward distance from `lo` to `x` is below `n`. A length of a whole cycle or
+more holds every value; for lengths up to one cycle this is the shared
+`inWindow` (`TcpProtoSpec.SerialEquivalence.inRange32_inWindow`). -/
+def inRange32 (lo : UInt32) (n : Nat) (x : UInt32) : Bool :=
+  (SerialArithmetic.distance SerialArithmetic.tcpBits lo.toNat x.toNat).any (· < n)
 
 /-! ## Control bits (RFC 9293 §3.1) -/
 

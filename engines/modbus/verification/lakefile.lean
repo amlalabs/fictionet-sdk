@@ -3,6 +3,7 @@ open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
+require admissionSpec from "../../../core/verification/admission-spec"
 require protoModbus from "../../../protocols/modbus/verification"
 require protoModbusSpec from "../../../protocols/modbus/verification/spec"
 require tcpSpec from "../../tcp/verification"
@@ -40,3 +41,7 @@ package modbusEngineSpec where
 @[default_target] lean_lib ModbusProgress
 
 @[default_target] lean_lib ModbusDriver
+
+-- The opened rule with its freshness premise as written before it used the
+-- shared Admission.Unused, and its equivalence with it. Nothing imports it.
+@[default_target] lean_lib ModbusIdsEquivalence

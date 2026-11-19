@@ -8,10 +8,7 @@ theorem PushBound.retireStream {c : Config} {state : Connection} (valid : PushBo
 theorem PushBound.retirePush {c : Config} {state : Connection} (valid : PushBound c state)
     (push : Nat) : PushBound c (Http3Engine.retirePush state push) := by
   intro client other previous found stream
-  simp only [Http3Engine.retirePush] at found
-  split at found
-  · cases found
-  · exact valid client other previous found stream
+  exact valid client other previous (Admission.of_clearAt_eq_some found).2 stream
 
 theorem PushBound.afterSendSection {c : Config} {state : Connection} (valid : PushBound c state)
     (id : Nat) (sec : Section) : PushBound c (Http3Engine.afterSendSection c state id sec) := by

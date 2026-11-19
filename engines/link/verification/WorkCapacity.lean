@@ -92,22 +92,22 @@ theorem removeRouter_below (s : State) (a : Ip6) : Below (removeRouter s a) s :=
   constructor <;> simp only [removeRouter]
   all_goals first
   | rfl
-  | exact List.length_filter_le _ _
+  | exact Admission.length_eraseKey_le _ _ _
 
 theorem removeNeighbor_below (s : State) (a : Ip6) : Below (removeNeighbor s a) s := by
   constructor <;> simp only [removeNeighbor]
   all_goals first
   | rfl
-  | exact List.length_filter_le _ _
+  | exact Admission.length_eraseKey_le _ _ _
   | (intro key member; simp only [nsReservations, List.mem_eraseDups, List.mem_append,
-        List.mem_map, List.mem_filter] at member ⊢; aesop)
+        List.mem_map] at member ⊢; aesop)
 
 theorem failNeighbor_below (s : State) (a : Ip6) : Below (failNeighbor s a) s := by
   exact (removeNeighbor_below _ _).trans (fold_below _ (fun s p => emit_below s (.addressUnreachable p 3)) _ _)
 
 theorem markArp_below (s : State) (a : Bytes) (reserved : a ∈ arpReservations s) :
     Below (markArp s a) s := by
-  constructor <;> simp only [markArp]
+  constructor <;> simp only [markArp_eq]
   all_goals first
   | rfl
   | (intro key member; simp only [arpReservations, List.mem_eraseDups, List.mem_append,
@@ -116,7 +116,7 @@ theorem markArp_below (s : State) (a : Bytes) (reserved : a ∈ arpReservations 
 
 theorem markNs_below (s : State) (a : Ip6) (reserved : a ∈ nsReservations s) :
     Below (markNs s a) s := by
-  constructor <;> simp only [markNs]
+  constructor <;> simp only [markNs_eq]
   all_goals first
   | rfl
   | (intro key member; simp only [nsReservations, List.mem_eraseDups, List.mem_append,
@@ -129,7 +129,7 @@ theorem putNeighbor_below (s : State) (n : Neighbor)
   have shorter : (s.neighbors.filter (fun x => x.address != n.address)).length < s.neighbors.length := by
     apply List.length_filter_lt_length_iff_exists.mpr
     exact ⟨old, member, by simp [same]⟩
-  constructor <;> simp only [putNeighbor]
+  constructor <;> simp only [putNeighbor_eq]
   all_goals first
   | rfl
   | (simp only [List.length_append, List.length_cons, List.length_nil]; omega)
@@ -137,7 +137,7 @@ theorem putNeighbor_below (s : State) (n : Neighbor)
         List.mem_map, List.mem_filter, List.mem_cons, List.not_mem_nil, or_false] at found ⊢; aesop)
 
 theorem expireHistory_below (s : State) : Below (expireHistory s) s := by
-  constructor <;> simp only [expireHistory]
+  constructor <;> simp only [expireHistory_eq]
   all_goals first
   | rfl
   | (intro key member; simp only [arpReservations, List.mem_eraseDups, List.mem_append,
@@ -398,7 +398,7 @@ theorem markNa_below (s : State) (a : Ip6) (time : Nat) (reserved : a ∈ naRese
 
 theorem serviceAnnouncement_below (s : State) (target : Ip6) :
     Below (serviceAnnouncement s target) s := by
-  unfold serviceAnnouncement
+  rw [serviceAnnouncement_eq]
   split
   · exact Below.refl _
   · rename_i a found
@@ -467,7 +467,7 @@ theorem moveDelayed_reserve (s : State) (d : Delayed) (owed : List Delayed) (n :
     workReserve (pending (putNeighbor s n) owed) ≤ workReserve (pending s (d :: owed)) := by
   have keys : nsReservations (pending (putNeighbor s n) owed) ⊆ nsReservations (pending s (d :: owed)) := by
     intro key member
-    simp only [pending, putNeighbor, nsReservations, List.mem_eraseDups,
+    simp only [pending, putNeighbor_eq, nsReservations, List.mem_eraseDups,
       List.mem_append, List.mem_map, List.mem_filter, List.mem_cons, List.not_mem_nil, or_false] at member ⊢
     aesop
   have keyLength : (nsReservations (pending (putNeighbor s n) owed)).length ≤
@@ -477,10 +477,10 @@ theorem moveDelayed_reserve (s : State) (d : Delayed) (owed : List Delayed) (n :
   have combined : (pending (putNeighbor s n) owed).neighbors.length +
       (pending (putNeighbor s n) owed).delayed.length ≤
       (pending s (d :: owed)).neighbors.length + (pending s (d :: owed)).delayed.length := by
-    simp only [pending, putNeighbor, List.length_append, List.length_cons, List.length_nil]
+    simp only [pending, putNeighbor_eq, List.length_append, List.length_cons, List.length_nil]
     omega
   have scaled := Nat.mul_le_mul_right (s.config.queueCapacity + 1) combined
-  simp only [workReserve, pending, putNeighbor, arpReservations, naReservations,
+  simp only [workReserve, pending, putNeighbor_eq, arpReservations, naReservations,
     List.length_append, List.length_cons, List.length_nil] at keyLength scaled ⊢
   omega
 

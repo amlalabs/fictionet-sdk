@@ -390,6 +390,10 @@ theorem Inv.step {w : Codec} {k : Crypto} {cfg : Config}
     have record := ‹SendRecord _ _ _ _ _ _ _ _›
     obtain ⟨known, closed, rest⟩ := inv.same record.same
     exact ⟨known, closed, rest⟩
+  case cancelClose =>
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
+    obtain ⟨known, closed, rest⟩ := inv.same record.same
+    exact ⟨known, closed, rest⟩
   case cancel =>
     have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := inv.same record.same
@@ -591,6 +595,10 @@ theorem Step.outgoing {w : Codec} {k : Crypto} {cfg : Config}
     rw [record.same]
     exact Or.inl (Or.inl rfl)
   case close =>
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
+    rw [record.same]
+    exact Or.inl (Or.inl rfl)
+  case cancelClose =>
     have record := ‹SendRecord _ _ _ _ _ _ _ _›
     rw [record.same]
     exact Or.inl (Or.inl rfl)

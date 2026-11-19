@@ -43,7 +43,8 @@ theorem candidate_bound (symbol : Nat) (bits : List Bool) (valid : symbol < 256)
       have width := table entry (List.mem_of_getElem? found)
       have compared := prefix_bound (codeBits entry.1 entry.2) bits
       have dropped := Nat.min_le_left entry.2 bits.length
-      have codeLength : (codeBits entry.1 entry.2).length = entry.2 := by simp [codeBits]
+      have codeLength : (codeBits entry.1 entry.2).length = entry.2 :=
+        Fictionet.Spec.Huffman.length_bitsOf _ _
       rw [codeLength] at compared
       simp only
       omega
@@ -95,9 +96,9 @@ theorem symbols_bound (fuel : Nat) (bits : List Bool) :
 theorem decoded_symbols_length (fuel : Nat) (bits : List Bool) :
     (readSymbols fuel bits).length ≤ fuel := by
   induction fuel generalizing bits with
-  | zero => simp [readSymbols]
+  | zero => simp [readSymbols, Fictionet.Spec.Huffman.readOctets]
   | succ fuel ih =>
-      simp only [readSymbols]
+      simp only [readSymbols, Fictionet.Spec.Huffman.readOctets]
       split
       · simp only [List.length_cons]; exact Nat.succ_le_succ (ih _)
       · simp
@@ -141,8 +142,8 @@ def huffman (input : Bytes) : Nat :=
 /-- Includes malformed strings: the candidate is re-encoded and compared
 with the original input on both success and failure. -/
 theorem huffman_bound (input : Bytes) : huffman input ≤ 2060000 * input.length + 103 := by
-  have bitLength : (bytesBits input).length = 8 * input.length := by
-    simp [bytesBits, codeBits, List.map_const', List.sum_replicate_nat, Nat.mul_comm]
+  have bitLength : (bytesBits input).length = 8 * input.length :=
+    Fictionet.Spec.Huffman.length_octetsBits input
   have scan := symbols_bound (bytesBits input).length (bytesBits input)
   have decoded := decoded_symbols_length (bytesBits input).length (bytesBits input)
   have encoded := encode_bound (readSymbols (bytesBits input).length (bytesBits input))

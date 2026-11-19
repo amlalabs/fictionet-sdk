@@ -4,12 +4,30 @@ open Lake DSL
 require protoHttp3Spec from "../../../protocols/http3/verification/spec"
 require protoQpackSpec from "../../../protocols/qpack/verification/spec"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
+require admissionSpec from "../../../core/verification/admission-spec"
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require coreProofs from "../../../core/verification"
 
 package httpThreeSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib Http3EngineSpec
+-- The Aeneas translation of engines/http3/src and its refinement of the
+-- engine spec.
+@[default_target] lean_lib FictionetEngineHttp3
+
+@[default_target] lean_lib Http3EngineRefines where
+  globs := #[.andSubmodules `Http3EngineRefines]
+-- The definitions the shared admission algebra replaced, kept as they were,
+-- and their equivalence with the shared ones.
+@[default_target] lean_lib Http3AdmissionEquivalence
+-- The QPACK table definitions the one shared table replaced, kept as they
+-- were, their equivalence with it, and the representation bijection.
+@[default_target] lean_lib Http3QpackEquivalence
+-- Row retirement as it was before it used the shared erasure, and its
+-- equivalence with it.
+@[default_target] lean_lib Http3RetirementEquivalence
 @[default_target] lean_lib Http3EngineStreaming where
   roots := #[`Http3EngineSpec.Streaming]
 @[default_target] lean_lib Http3EngineSatisfiable where
@@ -30,6 +48,14 @@ package httpThreeSpec where
 
 @[default_target] lean_lib Http3EngineRetirement where
   roots := #[`Http3EngineSpec.Retirement]
+
+-- Spec done check 5: work per input byte or event, and the reachable row
+-- bound it uses.
+@[default_target] lean_lib Http3EngineWork where
+  roots := #[`Http3EngineSpec.TableWork, `Http3EngineSpec.RowBudget, `Http3EngineSpec.RowBudgetRun,
+    `Http3EngineSpec.StepWork, `Http3EngineSpec.StepWorkFrames, `Http3EngineSpec.StepWorkInput,
+    `Http3EngineSpec.StepWorkEvents, `Http3EngineSpec.StepWorkWhole, `Http3EngineSpec.StepWorkSending,
+    `Http3EngineSpec.StepWorkStep, `Http3EngineSpec.PushPermissionRun]
 
 @[default_target] lean_lib Http3EngineRefinement where
   roots := #[`Http3EngineSpec.WireParsing, `Http3EngineSpec.QpackRefinement,

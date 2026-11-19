@@ -1,49 +1,53 @@
+//! Modbus TCP connection and transaction state: picking a fresh
+//! transaction identifier, reserving and releasing one, and opening and
+//! closing a connection.
+
+use divan::Bencher;
+use fictionet_bench_support::Bench;
 use fictionet_engine_modbus::{ClientPending, Connection, Connections, Role};
 use std::hint::black_box;
 
-fn cpu_ns() -> u64 {
-    std::fs::read_to_string("/proc/thread-self/schedstat")
-        .expect("Linux thread CPU accounting")
-        .split_whitespace()
-        .next()
-        .expect("CPU time field")
-        .parse()
-        .expect("nanosecond count")
-}
-
-fn measure(name: &str, mut call: impl FnMut()) {
-    let iterations = 5_000_000;
-    for _ in 0..10_000 {
-        call();
-    }
-    let start = cpu_ns();
-    for _ in 0..iterations {
-        call();
-    }
-    let elapsed = cpu_ns() - start;
-    println!(
-        "{name}: {iterations} calls, {elapsed} CPU ns, {:.3} CPU ns/call",
-        elapsed as f64 / iterations as f64
-    );
-}
-
 fn main() {
-    let mut empty: ClientPending<()> = ClientPending::new();
-    let mut busy: ClientPending<()> = ClientPending::new();
-    for connection in 0..16 {
-        assert_eq!(busy.reserve(connection, ()), Some(connection as u16));
-    }
-    measure("fresh identifier empty", || {
-        black_box(black_box(&empty).fresh_tid(black_box(0)));
-    });
-    measure("fresh identifier sixteen pending", || {
-        black_box(black_box(&busy).fresh_tid(black_box(0)));
-    });
-    measure("reserve and release", || {
-        let tid = black_box(&mut empty).reserve(0, ()).unwrap();
-        black_box(black_box(&mut empty).release(tid));
-    });
+    fictionet_bench_support::main();
+}
 
+/// A fresh identifier from an empty table, or from one with all sixteen
+/// identifiers pending.
+#[divan::bench(args = ["empty", "sixteen pending"])]
+fn fresh_identifier(bencher: Bencher, pending: &str) {
+    let mut table: ClientPending<()> = ClientPending::new();
+    let expected = if pending == "empty" {
+        0
+    } else {
+        for connection in 0..16 {
+            assert_eq!(table.reserve(connection, ()), Some(connection as u16));
+        }
+        16
+    };
+    let mut wrong = 0u64;
+    Bench::new(bencher).steady_state().case(pending).run(|| {
+        if black_box(black_box(&table).fresh_tid(black_box(0))) != expected {
+            wrong += 1;
+        }
+    });
+    assert_eq!(wrong, 0, "every call found the expected identifier");
+}
+
+#[divan::bench]
+fn reserve_and_release(bencher: Bencher) {
+    let mut table: ClientPending<()> = ClientPending::new();
+    let mut released = 0u64;
+    let calls = Bench::new(bencher).steady_state().run(|| {
+        let tid = black_box(&mut table).reserve(0, ()).unwrap();
+        if black_box(black_box(&mut table).release(tid)) {
+            released += 1;
+        }
+    });
+    assert_eq!(released, calls, "every reserved identifier was released");
+}
+
+#[divan::bench]
+fn open_and_close_connection(bencher: Bencher) {
     let mut connections: Connections<16> = Connections::new();
     let template = Connection {
         id: 0,
@@ -53,13 +57,18 @@ fn main() {
         role: Role::Server,
     };
     let mut next = 0;
-    measure("open and close connection", || {
+    let mut cycled = 0u64;
+    let calls = Bench::new(bencher).steady_state().run(|| {
         let connection = Connection {
             id: next,
             ..template
         };
-        black_box(black_box(&mut connections).opened(connection));
-        black_box(black_box(&mut connections).closed(next));
+        let opened = black_box(black_box(&mut connections).opened(connection));
+        let closed = black_box(black_box(&mut connections).closed(next));
+        if opened & closed {
+            cycled += 1;
+        }
         next += 1;
     });
+    assert_eq!(cycled, calls, "every connection opened and closed");
 }

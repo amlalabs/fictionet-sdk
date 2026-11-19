@@ -136,6 +136,10 @@ theorem Later.step {w : Codec} {k : Crypto} {cfg : Config}
     have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := h.same record.same
     exact after
+  case cancelClose =>
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
+    have after := h.same record.same
+    exact after
   case cancel =>
     have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := h.same record.same

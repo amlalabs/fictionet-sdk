@@ -106,9 +106,11 @@ noncomputable def crypto : Crypto where
   sha1 fs := toyPrims.sha1 (encodeFields fs)
   sign alg _ h := signWith alg h
   verify alg key fs sig := cdecide (AuthSigVerifies toyPrims alg key sig (encodeFields fs))
-  cookie i := toyHash 16 [UInt8.ofNat i, UInt8.ofNat (i / 256)]
-  fakeX11Cookie _ := nm "00112233445566778899aabbccddeeff"
-  exponent i q := 1 + i % (q - 1)
+  cookie k i := toyHash 16 (UInt8.ofNat i :: UInt8.ofNat (i / 256) :: List.replicate k 0)
+  fakeX11Cookie _ _ := nm "00112233445566778899aabbccddeeff"
+  exponent _ i q := 1 + i % (q - 1)
+  modPow b e p := b ^ e % p
+  modPow_eq _ _ _ := rfl
 
 def parseU32 (b : Bytes) : Option UInt32 :=
   if b.length = 4 then some (UInt32.ofNat (beVal b)) else none
@@ -139,6 +141,7 @@ noncomputable def config : Config where
   algorithms := algorithms
   offer _ := offer
   crypto := crypto
+  connection := 0
   codec := codec
   hostKey _ alg := hostKeyOf alg
   accounts u := if u = alice then some aliceAccount else none
@@ -170,6 +173,13 @@ noncomputable def config : Config where
   portAvailable _ _ _ := true
   receiveWindow := 65536
   receiveMaxPacket := 32755
+  -- One channel, one held segment, one undecided channel request and one
+  -- undecided global request, so the session reaches every one of these
+  -- limits (`Limits`, `RequestLimits`).
+  globalLimit := 1
+  requestLimit := 1
+  channelLimit := 1
+  bufferLimit := 1
 
 /-! ## Services -/
 
@@ -284,6 +294,6 @@ theorem config_valid : config.Valid := by
   · intro u s plan hplan
     simp only [config, List.mem_cons, List.not_mem_nil, or_false] at hplan
     rcases hplan with rfl | rfl <;> decide
-  · decide
+  · unfold Config.TableBounds; decide
 
 end SshSpec.Satisfiable

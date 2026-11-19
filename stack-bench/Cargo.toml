@@ -1,0 +1,28 @@
+[package]
+name = "fictionet-stack-bench"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "The whole-stack benchmark: an application's message down through the composed layers and back."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-bench-support = { path = "../bench-support" }
+fictionet-codec = { path = "../codec" }
+fictionet-core = { path = "../core" }
+fictionet-engine-http1 = { path = "../engines/http1" }
+fictionet-engine-udp = { path = "../engines/udp" }
+fictionet-proto-http1 = { path = "../protocols/http1" }
+fictionet-proto-ip = { path = "../protocols/ip" }
+fictionet-proto-link = { path = "../protocols/link" }
+
+[dev-dependencies]
+divan = "0.1"
+
+[[bench]]
+name = "stack"
+harness = false

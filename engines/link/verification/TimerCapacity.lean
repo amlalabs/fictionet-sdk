@@ -60,7 +60,7 @@ theorem serviceArp_out (s : State) (p : Packet4) :
 theorem serviceArp_neighbors (s : State) (p : Packet4) :
     (serviceArp s p).neighbors = s.neighbors := by
   simp only [serviceArp]
-  split_ifs <;> simp [emit, markArp]
+  split_ifs <;> simp [emit, markArp_eq]
 
 theorem validateArpEntry_out (s : State) (a : Bytes) :
     (validateArpEntry s a).out.length ≤ s.out.length + 1 := by
@@ -68,7 +68,7 @@ theorem validateArpEntry_out (s : State) (a : Bytes) :
   split
   all_goals try split_ifs
   all_goals try split
-  all_goals simp_all [emit, markArp]
+  all_goals simp_all [emit, markArp_eq]
 
 theorem validateArpEntry_neighbors (s : State) (a : Bytes) :
     (validateArpEntry s a).neighbors = s.neighbors := by
@@ -76,7 +76,7 @@ theorem validateArpEntry_neighbors (s : State) (a : Bytes) :
   split
   all_goals try split_ifs
   all_goals try split
-  all_goals simp_all [emit, markArp]
+  all_goals simp_all [emit, markArp_eq]
 
 theorem expireAddress_out (s : State) (a : Ip6) :
     (expireAddress s a).out.length ≤ s.out.length + 2 := by
@@ -102,14 +102,14 @@ theorem serviceRs_neighbors (s : State) :
 
 theorem serviceAnnouncement_out (s : State) (a : Ip6) :
     (serviceAnnouncement s a).out.length ≤ s.out.length + 1 := by
-  simp only [serviceAnnouncement]
+  simp only [serviceAnnouncement_eq]
   split
   all_goals try split_ifs
   all_goals simp_all [emit]
 
 theorem serviceAnnouncement_neighbors (s : State) (a : Ip6) :
     (serviceAnnouncement s a).neighbors = s.neighbors := by
-  simp only [serviceAnnouncement]
+  simp only [serviceAnnouncement_eq]
   split
   all_goals try split_ifs
   all_goals simp_all [emit]
@@ -121,7 +121,7 @@ theorem serviceDad_out (s : State) (a : Ip6) :
   all_goals try split_ifs
   all_goals first
   | exact reportAssigned_out _ _
-  | simp_all [emit, markNs]
+  | simp_all [emit, markNs_eq]
 
 theorem fold_emit_out (s : State) (xs : List Packet6) :
     (xs.foldl (fun acc p => emit acc (.addressUnreachable p 3)) s).out.length =
@@ -185,7 +185,7 @@ theorem serviceNeighbor_out (s : State) (a : Ip6) (q : Nat)
 
 theorem enqueue_length_le (q : Nat) (xs : List Packet6) (p : Packet6) :
     (enqueue q xs p).length ≤ q := by
-  simp only [enqueue, List.length_drop, List.length_append, List.length_singleton]
+  simp only [enqueue_eq, List.length_drop, List.length_append, List.length_singleton]
   omega
 
 theorem queues_putNeighbor (s : State) (n : Neighbor) (q : Nat)
@@ -193,7 +193,7 @@ theorem queues_putNeighbor (s : State) (n : Neighbor) (q : Nat)
     (new : n.queue.length ≤ q) :
     ∀ m ∈ (putNeighbor s n).neighbors, m.queue.length ≤ q := by
   intro m member
-  simp only [putNeighbor, List.mem_append, List.mem_filter, List.mem_singleton] at member
+  simp only [putNeighbor_eq, List.mem_append, List.mem_filter, List.mem_singleton] at member
   rcases member with member | rfl
   · exact old m member.1
   · exact new
@@ -241,7 +241,7 @@ theorem serviceDad_neighbors (s : State) (a : Ip6) :
   simp only [serviceDad]
   split
   all_goals try split_ifs
-  all_goals simp_all [reportAssigned, emit, markNs]
+  all_goals simp_all [reportAssigned, emit, markNs_eq]
 
 theorem queues_serviceDad (s : State) (a : Ip6) (q : Nat)
     (old : ∀ m ∈ s.neighbors, m.queue.length ≤ q) :
@@ -342,7 +342,7 @@ theorem queues_sendToHop (s : State) (p : Packet6) (hop : Ip6)
         simp only [n, List.length_singleton]
         omega
       have safe := queues_putNeighbor s n s.config.queueCapacity old qn
-      simpa only [putNeighbor] using
+      simpa only [putNeighbor_eq] using
         queues_serviceNeighbor (putNeighbor s n) hop s.config.queueCapacity safe
     · rename_i n found
       have qn := old n (List.mem_of_find?_eq_some found)
@@ -352,7 +352,7 @@ theorem queues_sendToHop (s : State) (p : Packet6) (hop : Ip6)
         have qnew : n'.queue.length ≤ s.config.queueCapacity := by
           simpa only [n'] using enqueue_length_le s.config.queueCapacity n.queue p
         have safe := queues_putNeighbor s n' s.config.queueCapacity old qnew
-        simpa only [putNeighbor] using
+        simpa only [putNeighbor_eq] using
           queues_serviceNeighbor (putNeighbor s n') hop s.config.queueCapacity safe
       · simp only [emit]
         apply queues_putNeighbor
@@ -365,7 +365,7 @@ theorem sendToHop_announcements (s : State) (p : Packet6) (hop : Ip6) :
   split
   · rfl
   · split
-    · simpa only [putNeighbor] using
+    · simpa only [putNeighbor_eq] using
         (LinkWorkCapacity.serviceNeighbor_below (putNeighbor s
           { address := hop, source := p.source, due := s.now,
             queue := [p],
@@ -375,7 +375,7 @@ theorem sendToHop_announcements (s : State) (p : Packet6) (hop : Ip6) :
     · rename_i n found
       split
       ·
-        simpa only [putNeighbor] using
+        simpa only [putNeighbor_eq] using
           (LinkWorkCapacity.serviceNeighbor_below (putNeighbor s
             { n with queue := enqueue s.config.queueCapacity n.queue p,
                      lastUsed := some s.now }) hop).announcements

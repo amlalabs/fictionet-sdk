@@ -198,7 +198,7 @@ theorem Abort.exists (w : Codec) (k : Crypto) (cfg : Config)
       refine ⟨_, Abort.alert c _ a _ open_
         (SendRecord.encrypted { c with outgoing := [] } 21 (Tls.alertG.enc ⟨2, a⟩) 0 info _
           (by rw [same, suite]; exact known) (by rw [same]; exact plain) (by decide)
-          (by rw [same]; omega) (by rw [same]; omega) (by intro h; cases h)
+          (by rw [same]; omega) (by rw [same, recordReserve_alert]; omega)
           (by rw [innerLength]; omega) ?_ rfl ?_
           (by simp [SendContentOk, two]))⟩
       · intro _ empty

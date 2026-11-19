@@ -282,6 +282,9 @@ theorem Counters.step (fits : cfg.Fits) {c d : State} {input : Input} {effects :
   case close =>
     have after := h.sendRecord ‹SendRecord _ _ _ _ _ _ _ _›
     exact after
+  case cancelClose =>
+    have after := h.sendRecord ‹SendRecord _ _ _ _ _ _ _ _›
+    exact after
   case cancel =>
     have after := h.sendRecord ‹SendRecord _ _ _ _ _ _ _ _›
     exact after

@@ -173,7 +173,7 @@ theorem handshakeKeyed_abort {kind : UInt8} {content : Bytes}
       { eFinished with outgoing := [] } 21 (Tls.alertG.enc ⟨2, 20⟩) 0 earlyInfo _
       (by rw [plain]; simp [trafficSuite, epoch, suite, keyedCrypto]; exact ⟨_, rfl, rfl⟩)
       (by rw [plain, epoch]; simp) (by decide)
-      (by rw [plain, sequence]; decide) (by rw [plain, sequence]; decide) (by decide)
+      (by rw [plain, sequence]; decide) (by rw [plain, sequence]; decide)
       (by decide) (by decide) rfl
       (by simp [keyedCrypto, keyedSeal_length, inner, Tls.alertG, tagLength])
       (by simp [SendContentOk, Tls.alertG])

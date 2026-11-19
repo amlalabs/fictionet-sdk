@@ -310,7 +310,7 @@ theorem put_none_shorter {s : Machine} {k : Key} (present : s.lookup k ≠ none)
   | none => exact False.elim (present found)
   | some r =>
     obtain ⟨e, member, key, _⟩ := lookup_mem found
-    simp only [Machine.put, List.append_nil]
+    simp only [Machine.put_eq, List.append_nil]
     apply List.length_filter_lt_length_iff_exists.mpr
     exact ⟨e, member, by simp [key]⟩
 

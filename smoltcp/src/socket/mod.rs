@@ -2,6 +2,7 @@
 
 use crate::time::Instant;
 
+/// The TCP socket, its state and its options.
 pub mod tcp;
 
 /// Gives an indication on the next time the socket should be polled.

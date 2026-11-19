@@ -1,11 +1,16 @@
-//! Route lookup with normal IPv4 subnets or hostile IPv6 ties and aggregate
-//! checks. Run `cargo bench -p fictionet-core --bench routes -- normal 1000000
-//! 256` or choose `hostile`. Measure process CPU time or instruction counts
-//! on the executable; zero iterations measure setup alone.
+//! Route lookup with normal IPv4 subnets, or hostile IPv6 ties and
+//! aggregate checks, in tables of 64, 256 and 1024 rows. One call is one
+//! lookup.
 
+use divan::Bencher;
+use fictionet_bench_support::Bench;
 use fictionet_core::Source;
 use fictionet_core::routes::{Action, Address, Prefix, Route, Router};
 use std::hint::black_box;
+
+fn main() {
+    fictionet_bench_support::main();
+}
 
 #[derive(Clone, Copy)]
 struct List<'a, T>(&'a [T]);
@@ -18,19 +23,38 @@ impl<T: Copy> Source<T> for List<'_, T> {
     }
 }
 
-fn run<const N: usize>(hostile: bool, iterations: u64) {
-    let address6 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
+const ADDRESS6: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
+
+/// IPv4 subnets 10.0.n.0/24, one per row, under one 10.0.0.0/8 aggregate;
+/// each lookup goes to the next subnet.
+#[divan::bench(consts = [64, 256, 1024])]
+fn normal<const N: usize>(bencher: Bencher<'_, '_>) {
+    lookups::<N>(bencher, false);
+}
+
+/// Every row the same IPv6 /128, under 64 aggregates of every length
+/// covering it; every lookup is for that address.
+#[divan::bench(consts = [64, 256, 1024])]
+fn hostile<const N: usize>(bencher: Bencher<'_, '_>) {
+    lookups::<N>(bencher, true);
+}
+
+fn lookups<const N: usize>(bencher: Bencher<'_, '_>, hostile: bool) {
     let rows: [Route<usize>; N] = std::array::from_fn(|index| Route {
         prefix: if hostile {
-            Prefix::new(Address::V6(address6), 128).unwrap()
+            Prefix::new(Address::V6(ADDRESS6), 128).unwrap()
         } else {
-            Prefix::new(Address::V4(0x0a00_0000 + (index as u32) * 256), 24).unwrap()
+            Prefix::new(
+                Address::V4(0x0a00_0000 + u32::try_from(index).unwrap() * 256),
+                24,
+            )
+            .unwrap()
         },
         action: Action::Forward(index),
     });
     let generated: [Prefix; 64] = std::array::from_fn(|index| {
         if hostile {
-            Prefix::new(Address::V6(address6), index as u8).unwrap()
+            Prefix::new(Address::V6(ADDRESS6), u8::try_from(index).unwrap()).unwrap()
         } else {
             Prefix::new(Address::V4(0x0a00_0000), 8).unwrap()
         }
@@ -42,61 +66,39 @@ fn run<const N: usize>(hostile: bool, iterations: u64) {
     };
     let router: Router<usize, _, N> =
         Router::configure(List(aggregates), &mut List(&rows)).unwrap();
-    let mut checksum = 0u64;
-    for iteration in 0..iterations {
-        let destination = if hostile {
-            Address::V6(address6)
+    let destination = |iteration: u64| {
+        if hostile {
+            Address::V6(ADDRESS6)
         } else {
-            Address::V4(0x0a00_0001 + ((iteration % N as u64) as u32) * 256)
-        };
-        if let Some(Route {
-            action: Action::Forward(hop),
-            ..
-        }) = black_box(&router).lookup(black_box(destination))
-        {
-            checksum = checksum.wrapping_add(hop as u64 + 1);
+            Address::V4(0x0a00_0001 + u32::try_from(iteration % N as u64).unwrap() * 256)
         }
-    }
-    println!(
-        "{}: {iterations} lookups, {N} rows, {} aggregates, checksum {}",
-        if hostile { "hostile" } else { "normal" },
-        aggregates.len(),
-        black_box(checksum)
-    );
-}
-
-fn measure(hostile: bool, iterations: u64, rows: usize) {
-    match rows {
-        64 => run::<64>(hostile, iterations),
-        256 => run::<256>(hostile, iterations),
-        1024 => run::<1024>(hostile, iterations),
-        _ => panic!("choose 64, 256 or 1024 rows"),
-    }
-}
-
-fn main() {
-    let mut arguments = std::env::args().skip(1).filter(|arg| arg != "--bench");
-    match arguments.next().as_deref() {
-        None => {
-            for rows in [64, 256, 1024] {
-                measure(false, 100_000, rows);
-                measure(true, 100_000, rows);
+    };
+    // The hop each lookup should find: subnet n for normal, the first of
+    // the tied rows for hostile.
+    let expected = |iteration: u64| {
+        if hostile {
+            0
+        } else {
+            usize::try_from(iteration % N as u64).unwrap()
+        }
+    };
+    let mut iteration = 0u64;
+    let mut checksum = 0u64;
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(if hostile { "hostile" } else { "normal" })
+        .run(|| {
+            let found = black_box(&router).lookup(black_box(destination(iteration)));
+            if let Some(Route {
+                action: Action::Forward(hop),
+                ..
+            }) = found
+            {
+                checksum = checksum.wrapping_add(hop as u64 + 1);
             }
-        }
-        Some(mode) => {
-            assert!(matches!(mode, "normal" | "hostile"));
-            let iterations = arguments
-                .next()
-                .expect("provide ITERATIONS")
-                .parse()
-                .expect("ITERATIONS must be an integer");
-            let rows = arguments
-                .next()
-                .expect("provide ROWS")
-                .parse()
-                .expect("ROWS must be an integer");
-            assert!(arguments.next().is_none());
-            measure(mode == "hostile", iterations, rows);
-        }
-    }
+            iteration += 1;
+        });
+    assert_eq!(calls, iteration);
+    let wanted = (0..iteration).fold(0u64, |sum, i| sum.wrapping_add(expected(i) as u64 + 1));
+    assert_eq!(checksum, wanted, "every lookup found its row");
 }

@@ -8,31 +8,18 @@ theorem TableOrder.evicted_removed {table : Table} (valid : TableOrder table)
   rw [valid.evicted_indices] at removed
   obtain ⟨entry, taken, identity⟩ := List.mem_map.mp removed
   refine ⟨entry, List.mem_of_mem_take taken, identity, ?_⟩
-  have suffix := fit_entries_suffix capacity table.entries
   have distinct : (table.entries.take (table.entries.length - (fitEntries capacity table.entries).length) ++
       table.entries.drop (table.entries.length - (fitEntries capacity table.entries).length)).Nodup := by
     rw [List.take_append_drop]
     exact valid.distinct
   intro retained
-  rw [List.suffix_iff_eq_drop.mp suffix] at retained
+  rw [fitEntries, Admission.trimOldest_eq_drop, ← fitEntries] at retained
   exact List.disjoint_left.mp distinct.disjoint taken retained
 
 theorem fit_entries_append (entries : List Entry) (entry : Entry) (capacity : Nat)
     (fits : entry.size ≤ capacity) :
-    fitEntries capacity (entries ++ [entry]) = fitEntries (capacity - entry.size) entries ++ [entry] := by
-  induction entries with
-  | nil => simp [fitEntries, fits]
-  | cons first rest ih =>
-      have same : ((first :: (rest ++ [entry])).map Entry.size).sum ≤ capacity ↔
-          ((first :: rest).map Entry.size).sum ≤ capacity - entry.size := by
-        simp only [List.map_cons, List.map_append, List.map_nil, List.sum_cons,
-          List.sum_append, List.sum_nil, Nat.add_zero]
-        omega
-      simp only [List.cons_append, fitEntries]
-      by_cases within : ((first :: rest).map Entry.size).sum ≤ capacity - entry.size
-      · rw [ite_eq_left (same.mpr within), ite_eq_left within]
-        rfl
-      · rw [ite_eq_right (fun h => within (same.mp h)), ite_eq_right within, ih]
+    fitEntries capacity (entries ++ [entry]) = fitEntries (capacity - entry.size) entries ++ [entry] :=
+  Admission.trimOldest_append_of_le Entry.size entries fits
 
 theorem encoding_resize_eviction {state : QpackState} (ordered : TableOrder state.encoding)
     {capacity : Nat} (safe : EvictionAllowed state (state.encoding.resize capacity))

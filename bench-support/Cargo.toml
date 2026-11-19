@@ -1,0 +1,17 @@
+[package]
+name = "fictionet-bench-support"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "What every Fictionet benchmark shares: divan, allocation counts and instruction counts."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+divan = "0.1"
+
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
+libc = "0.2"

@@ -47,6 +47,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "allocator-api2"
+version = "0.2.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "683d7910e743518b0e34f1186f92494becacb047c7b6bf616c96772180fef923"
+
+[[package]]
 name = "anstyle"
 version = "1.0.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -122,6 +128,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd307490d624467aa6f74b0eabb77633d1f758a7b25f12bceb0b22e08d9726f6"
 
 [[package]]
+name = "base64"
+version = "0.23.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
+
+[[package]]
 name = "base64ct"
 version = "1.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -133,7 +145,7 @@ version = "0.72.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "993776b509cfb49c750f11b8f07a46fa23e0a1386ffc01fb1e7d343efc387895"
 dependencies = [
- "bitflags",
+ "bitflags 2.13.2",
  "cexpr",
  "clang-sys",
  "itertools",
@@ -182,6 +194,12 @@ dependencies = [
 
 [[package]]
 name = "bitflags"
+version = "1.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bef38d45163c2f1dde094a7dfd33ccf595c92905c8f8f4fdc18d06fb1037718a"
+
+[[package]]
+name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
@@ -206,11 +224,11 @@ dependencies = [
 
 [[package]]
 name = "boring"
-version = "5.5.0"
+version = "5.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a3b3f402e3438173549c546e23b7fdd94d6f699b6e96ee10140edabcfc43dcfa"
+checksum = "7227623e47342428b893b9401d85cae09c4656aecaae524206652e8f6a6246c4"
 dependencies = [
- "bitflags",
+ "bitflags 2.13.2",
  "boring-sys",
  "foreign-types",
  "libc",
@@ -539,6 +557,37 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9377eb110cece2e9431deb8d7d2ec8c116510b896741f9f2bf02b352147aa2a6"
 
 [[package]]
+name = "defmt"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e4a0795ac740cb54d7b3775c9c17345f6aaecf884c01733b39d6017738e0e3e1"
+dependencies = [
+ "bitflags 1.3.2",
+ "defmt-macros",
+]
+
+[[package]]
+name = "defmt-macros"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "840bb056bd99c495c9188198a258ab787c79f306d864db3e6e8451442d6d8366"
+dependencies = [
+ "defmt-parser",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.9",
+]
+
+[[package]]
+name = "defmt-parser"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "71958f69fb2de856c5dd51ac9377e986ca1aa5919f931bf5395a807277f889a0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "der"
 version = "0.7.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -807,15 +856,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-bench-support"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "libc",
+]
+
+[[package]]
 name = "fictionet-codec"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-core",
+ "internet-checksum",
 ]
 
 [[package]]
 name = "fictionet-core"
 version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
+]
 
 [[package]]
 name = "fictionet-crypto"
@@ -827,6 +891,7 @@ dependencies = [
  "chacha20poly1305",
  "divan",
  "ed25519-dalek",
+ "fictionet-bench-support",
  "fictionet-core",
  "hkdf",
  "hmac",
@@ -840,18 +905,71 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-dhcp"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-core",
+ "fictionet-proto-dhcp",
+]
+
+[[package]]
+name = "fictionet-engine-dns"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+]
+
+[[package]]
 name = "fictionet-engine-http1"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "fictionet-proto-http1",
 ]
 
 [[package]]
+name = "fictionet-engine-http2"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-codec",
+ "fictionet-core",
+ "fictionet-proto-hpack",
+ "fictionet-proto-huffman",
+]
+
+[[package]]
+name = "fictionet-engine-http3"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-core",
+]
+
+[[package]]
+name = "fictionet-engine-ip"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "etherparse",
+ "fictionet-bench-support",
+ "fictionet-codec",
+ "fictionet-core",
+]
+
+[[package]]
 name = "fictionet-engine-link"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-core",
  "fictionet-proto-link",
 ]
@@ -860,21 +978,74 @@ dependencies = [
 name = "fictionet-engine-modbus"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-core",
+]
+
+[[package]]
+name = "fictionet-engine-mptcp"
+version = "0.1.0"
+dependencies = [
+ "fictionet-codec",
+ "fictionet-proto-mptcp",
+ "fictionet-proto-tcp",
+]
+
+[[package]]
+name = "fictionet-engine-quic-shape"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+]
+
+[[package]]
+name = "fictionet-engine-ssh"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+]
+
+[[package]]
+name = "fictionet-engine-tcp"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-core",
+ "fictionet-proto-tcp",
 ]
 
 [[package]]
 name = "fictionet-engine-tcp-shape"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-core",
+ "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
+]
+
+[[package]]
+name = "fictionet-engine-tls"
+version = "0.1.0"
+dependencies = [
+ "fictionet-core",
+ "fictionet-crypto",
+ "fictionet-proto-tls",
 ]
 
 [[package]]
 name = "fictionet-engine-tls-shape"
 version = "0.1.0"
 dependencies = [
+ "boring",
+ "divan",
+ "fictionet-bench-support",
  "fictionet-core",
+ "rcgen",
+ "ring",
+ "rustls",
 ]
 
 [[package]]
@@ -899,7 +1070,7 @@ dependencies = [
  "rcgen",
  "rmodbus",
  "rustls",
- "smoltcp",
+ "smoltcp 0.14.0",
 ]
 
 [[package]]
@@ -921,6 +1092,8 @@ name = "fictionet-proto-dhcp"
 version = "0.1.0"
 dependencies = [
  "dhcproto",
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "octets",
@@ -951,6 +1124,8 @@ dependencies = [
 name = "fictionet-proto-http1"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "fictionet-proto-modbus",
@@ -980,15 +1155,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-proto-httpsig"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
+]
+
+[[package]]
 name = "fictionet-proto-huffman"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "hpack",
  "httlib-huffman",
  "octets",
- "rustix",
 ]
 
 [[package]]
@@ -1000,6 +1184,27 @@ dependencies = [
  "fictionet-core",
  "octets",
  "pnet_packet",
+]
+
+[[package]]
+name = "fictionet-proto-jose"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-crypto",
+ "fictionet-proto-json",
+]
+
+[[package]]
+name = "fictionet-proto-json"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "divan",
+ "fictionet-bench-support",
+ "serde_json",
+ "simd-json",
 ]
 
 [[package]]
@@ -1021,7 +1226,9 @@ dependencies = [
 name = "fictionet-proto-link"
 version = "0.1.0"
 dependencies = [
+ "divan",
  "etherparse",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "octets",
@@ -1032,6 +1239,8 @@ dependencies = [
 name = "fictionet-proto-modbus"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "rmodbus",
@@ -1050,9 +1259,10 @@ dependencies = [
 name = "fictionet-proto-prefix-int"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
- "rustix",
 ]
 
 [[package]]
@@ -1081,6 +1291,8 @@ dependencies = [
 name = "fictionet-proto-ssh"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "octets",
@@ -1127,10 +1339,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-stack-bench"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-codec",
+ "fictionet-core",
+ "fictionet-engine-http1",
+ "fictionet-engine-udp",
+ "fictionet-proto-http1",
+ "fictionet-proto-ip",
+ "fictionet-proto-link",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48"
+
+[[package]]
+name = "float-cmp"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b09cf3155332e944990140d967ff5eceb70df778b34f77d8075db46e4704e6d8"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
+name = "foldhash"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "foreign-types"
@@ -1268,6 +1510,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "halfbrown"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c7ed2f2edad8a14c8186b847909a41fbb9c3eafa44f88bd891114ed5019da09"
+dependencies = [
+ "hashbrown 0.16.1",
+]
+
+[[package]]
+name = "hash32"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47d60b12902ba28e2730cd37e95b8c9223af2808df9e902d4df49588d1470606"
+dependencies = [
+ "byteorder",
+]
+
+[[package]]
+name = "hashbrown"
+version = "0.16.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
+dependencies = [
+ "allocator-api2",
+ "equivalent",
+ "foldhash",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1347,12 +1618,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "heapless"
+version = "0.9.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "25ba4bd83f9415b58b4ed8dc5714c76e626a105be4646c02630ad730ad3b5aa4"
+dependencies = [
+ "hash32",
+ "stable_deref_trait",
+]
+
+[[package]]
 name = "hickory-proto"
 version = "0.26.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "12b92608f679a6fa515dd1d15c1ff89443026e391200a2c840c7afcba482893d"
 dependencies = [
- "bitflags",
+ "bitflags 2.13.2",
  "data-encoding",
  "idna",
  "ipnet",
@@ -1535,7 +1816,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
 dependencies = [
  "equivalent",
- "hashbrown",
+ "hashbrown 0.17.1",
 ]
 
 [[package]]
@@ -1546,6 +1827,12 @@ checksum = "3b5cf4372d022092674a83b8febf5865f7a573cc0c5baec5e49c879b6a20978f"
 dependencies = [
  "hybrid-array",
 ]
+
+[[package]]
+name = "internet-checksum"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fc6d6206008e25125b1f97fbe5d309eb7b85141cf9199d52dbd3729a1584dd16"
 
 [[package]]
 name = "intrusive-collections"
@@ -1972,6 +2259,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
 
 [[package]]
+name = "pem"
+version = "4.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d354a98a3d1251555de99e8fdd8afda05573c31b82f59063a7b0a29b5527f120"
+dependencies = [
+ "base64",
+ "serde_core",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2304,6 +2601,7 @@ version = "0.14.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8774e05a7d0de114588e6a28fe7e71694b82614ed569d86d8b389dfbc98b8ad8"
 dependencies = [
+ "pem",
  "ring",
  "rustls-pki-types",
  "time",
@@ -2440,7 +2738,7 @@ version = "1.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
 dependencies = [
- "bitflags",
+ "bitflags 2.13.2",
  "errno",
  "libc",
  "linux-raw-sys",
@@ -2486,6 +2784,12 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "ryu"
+version = "1.0.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "same-file"
@@ -2637,6 +2941,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "simd-json"
+version = "0.19.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e8f2e4d523646f7da6dde3983bd18ede0babc21c258ab708b3dd93ea0259719d"
+dependencies = [
+ "halfbrown",
+ "simdutf8",
+ "value-trait",
+]
+
+[[package]]
 name = "simd_cesu8"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2675,6 +2990,20 @@ name = "smoltcp"
 version = "0.14.0"
 dependencies = [
  "byteorder",
+ "managed",
+]
+
+[[package]]
+name = "smoltcp"
+version = "0.14.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b6f8b28ad56c6e35524a37dd492af5d1a47e31e1a4d175cd12f89c075f01980f"
+dependencies = [
+ "bitflags 1.3.2",
+ "byteorder",
+ "cfg-if",
+ "defmt",
+ "heapless",
  "managed",
 ]
 
@@ -2965,6 +3294,18 @@ dependencies = [
  "getrandom 0.4.3",
  "js-sys",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "value-trait"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "545a3d7089f11f1741d12963c057adf9443fc24325110a6a6daf582e825fd51b"
+dependencies = [
+ "float-cmp",
+ "halfbrown",
+ "itoa",
+ "ryu",
 ]
 
 [[package]]

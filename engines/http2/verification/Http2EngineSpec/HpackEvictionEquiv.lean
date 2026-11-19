@@ -5,41 +5,15 @@ namespace Hpack.Work
 /-- A table that already fits loses no entry under the prefix pass. -/
 theorem eviction_keeps_fitting (limit : Nat) (table : List Field)
     (fits : tableSize table ≤ limit) : evictTo limit table = table := by
-  induction table generalizing limit with
-  | nil => rfl
-  | cons field rest ih =>
-    have sizes : entrySize field + tableSize rest ≤ limit := fits
-    have head : entrySize field ≤ limit := by omega
-    have tail : tableSize rest ≤ limit - entrySize field := by omega
-    simp only [evictTo, evictPrefix, head, ↓reduceIte]
-    change field :: evictTo (limit - entrySize field) rest = field :: rest
-    rw [ih _ tail]
+  rw [evictTo_eq_keepNewest]
+  exact Admission.keepNewest_of_charge_le entrySize fits
 
 /-- While a table is over capacity, removing its oldest entry does not
     change the selected longest fitting newest-first prefix. -/
 theorem eviction_dropLast (limit : Nat) (table : List Field)
     (over : limit < tableSize table) : evictTo limit table.dropLast = evictTo limit table := by
-  induction table generalizing limit with
-  | nil => simp [tableSize] at over
-  | cons field rest ih =>
-    cases rest with
-    | nil =>
-      have large : ¬ entrySize field ≤ limit := by
-        simp only [tableSize, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-          Nat.add_zero] at over
-        omega
-      simp [evictTo, evictPrefix, large]
-    | cons next tail =>
-      rw [List.dropLast_cons_cons]
-      by_cases fits : entrySize field ≤ limit
-      · have remainder : limit - entrySize field < tableSize (next :: tail) := by
-          change limit < entrySize field + tableSize (next :: tail) at over
-          omega
-        simp only [evictTo, evictPrefix, fits, ↓reduceIte]
-        change field :: evictTo (limit - entrySize field) (next :: tail).dropLast =
-          field :: evictTo (limit - entrySize field) (next :: tail)
-        rw [ih _ remainder]
-      · simp [evictTo, evictPrefix, fits]
+  rw [evictTo_eq_keepNewest, evictTo_eq_keepNewest]
+  exact Admission.keepNewest_dropLast entrySize over
 
 /-- The original oldest-entry loop and the single prefix pass select the
     same table for arbitrary inputs whenever the loop has enough fuel. -/

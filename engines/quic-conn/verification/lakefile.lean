@@ -3,6 +3,8 @@ open Lake DSL
 
 require protoQuicSpec from "../../../protocols/quic/verification/spec"
 require protoTlsSpec from "../../../protocols/tls/verification/spec"
+require tlsSpec from "../../tls/verification"
+require sharedRttSpec from "../../../core/verification/rtt-spec"
 
 package quicConnectionProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -14,3 +16,52 @@ package quicConnectionProofs where
 @[default_target] lean_lib QuicConnProgress
 @[default_target] lean_lib QuicConnMemory
 @[default_target] lean_lib QuicConnProtocol
+
+-- RFC 9001: the connection's side of the TLS interface
+-- (engines/tls/verification/TlsQuicInterface.lean) and their agreement.
+@[default_target] lean_lib QuicTlsFit
+
+-- RFC 9001 section 4.1.3: runs that receive and deliver a real CRYPTO message.
+@[default_target] lean_lib QuicTlsFitReceive
+
+-- RFC 9001 section 5: packet protection as named contracts, composed with
+-- packet number encoding and core's serial decoder.
+@[default_target] lean_lib QuicProtection
+
+-- RFC 9002: the sent history the timed recovery theorems build on.
+@[default_target] lean_lib QuicRecoveryLiveness
+
+-- Spec done check 6: the duties, the urgency contract over finite traces, and
+-- the first timed theorems.
+@[default_target] lean_lib QuicConnDuties
+
+-- The duties on real traces: an engine that does nothing breaks `Urgent`, an
+-- answering server meets it, and a client Initial datagram `Step.flush` refuses.
+@[default_target] lean_lib QuicConnDutiesWitness
+
+-- The packet-number decoder as it was before it used the shared
+-- SerialArithmetic.Quic.appendixCandidate, its equivalence with it, and the
+-- bridge to the shared checked decoder. Nothing imports it.
+@[default_target] lean_lib QuicConnSerialEquivalence
+
+-- Spec done check 1: the whole-connection memory bound.
+@[default_target] lean_lib QuicConnBound
+
+-- RFC 9002 sections 2 and 7: which sent packets get a row.
+@[default_target] lean_lib QuicConnTracked
+
+-- RFC 9002 sections 2, 6.2.4 and 7; RFC 9000 section 10.2.1: runs with a full
+-- table, a close at the limit, and ACK-only packets that take no row.
+@[default_target] lean_lib QuicConnTrackedWitness
+
+-- Spec done check 5: the work bound.
+@[default_target] lean_lib QuicConnWork
+
+-- The bound admits ordinary traffic.
+@[default_target] lean_lib QuicConnBoundExample
+
+-- The RTT state, initial RTT and PTO period as they were before they used
+-- the shared RttSpec.Quic, their equivalence with it, and the bridges from the
+-- shared estimator update and key-discard reset to the engine's own relations.
+-- Nothing imports it.
+@[default_target] lean_lib QuicConnRttEquivalence
