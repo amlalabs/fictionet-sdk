@@ -3,11 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetCore.Groups.table_Table
-public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetEngineUdp.Groups.Delivery
 public import FictionetEngineUdp.Groups.Udp
+public import FictionetEngineUdp.Groups.Udp_take
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,32 +38,7 @@ def Udp.read
   match o with
   | none => ok (none, self)
   | some «at» =>
-    let (q, index_mut_back) ← Array.index_mut_usize self.inboxes «at»
-    let (o1, q1) ← fictionet_core.queue.Queue.pop q
-    match o1 with
-    | none => let a := index_mut_back q1
-              ok (none, { self with inboxes := a })
-    | some delivery =>
-      let (o2, get_mut_back) ←
-        fictionet_core.endpoints.Endpoints.get_mut self.bindings «at»
-      match o2 with
-      | none =>
-        let e := get_mut_back none
-        let a := index_mut_back q1
-        ok (o1, { self with bindings := e, inboxes := a })
-      | some counts =>
-        match delivery with
-        | Delivery.Datagram r =>
-          let i ← r.data.end - r.data.start
-          let i1 ← i + fictionet_proto_udp.udp.HEADER_LEN
-          let i2 ← counts.used - i1
-          let e := get_mut_back (some { counts with used := i2 })
-          let a := index_mut_back q1
-          ok (o1, { self with bindings := e, inboxes := a })
-        | Delivery.IcmpError _ =>
-          let i ← counts.reports - 1#usize
-          let e := get_mut_back (some { counts with reports := i })
-          let a := index_mut_back q1
-          ok (o1, { self with bindings := e, inboxes := a })
+    Udp.take fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst self
+      «at»
 
 end fictionet_engine_udp

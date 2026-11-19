@@ -5,12 +5,12 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetProtoUdp.Groups.udp_Header
-public import FictionetEngineUdp.Groups.same_family
 public import FictionetEngineUdp.Groups.Datagram
-public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.Udp
-public import FictionetEngineUdp.Groups.checksum
+public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.header
+public import FictionetEngineUdp.Groups.checksum
+public import FictionetEngineUdp.Groups.same_family
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

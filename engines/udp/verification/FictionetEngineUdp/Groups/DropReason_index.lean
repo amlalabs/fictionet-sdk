@@ -32,10 +32,9 @@ def DropReason.index (self : DropReason) : Result Std.Usize := do
   | DropReason.BadChecksum => ok 6#usize
   | DropReason.Full => ok 7#usize
   | DropReason.NoPort => ok 8#usize
-  | DropReason.ReportWaiting => ok 9#usize
-  | DropReason.IcmpShort => ok 10#usize
-  | DropReason.IcmpNoPort => ok 11#usize
-  | DropReason.SourceQuench => ok 12#usize
-  | DropReason.SourceWithdrawn => ok 13#usize
+  | DropReason.IcmpShort => ok 9#usize
+  | DropReason.IcmpNoPort => ok 10#usize
+  | DropReason.SourceQuench => ok 11#usize
+  | DropReason.SourceWithdrawn => ok 12#usize
 
 end fictionet_engine_udp
