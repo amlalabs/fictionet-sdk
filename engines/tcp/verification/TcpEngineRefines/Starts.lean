@@ -341,18 +341,21 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
     simp only [bind_ok, ↓reduceIte, hrc, ht, hw, hrb, hw', hq, hr, hbd, hipq, huserq, hfx, hdf]
     refine ⟨_, rfl, ⟨⟨trel, wview,
       ⟨0, [], rview, qview, rfl, rfl, by simp [startOf, TcpSpec.initial],
-        by intro h; simp [startOf, TcpSpec.initial, TcpSpec.holdsSequence] at h⟩, ?_, bview, by simp,
+        ⟨by intro h; simp [startOf, TcpSpec.initial, TcpSpec.holdsSequence] at h, trivial,
+          by simp [startOf, TcpSpec.initial], fun _ => by simp [startOf, TcpSpec.initial]⟩⟩,
+        ?_, bview, by simp,
       by simp, by simp [taken, startOf, TcpSpec.initial], rfl, rfl, rfl,
       by simp [startOf, TcpSpec.initial, TcpSpec.horizon]⟩,
       ⟨⟨[], ipv, rfl⟩, ⟨[], userv, rfl⟩⟩,
-      ⟨rfl, rfl, rfl, rfl, choice_new c, serves⟩, ⟨rfl, rfl⟩, rfl, ?_, ?_⟩, ?_⟩
+      ⟨rfl, rfl, rfl, rfl, choice_new c, serves, rs⟩, ⟨rfl, rfl⟩, rfl, ?_, ?_⟩, ?_⟩
     · rw [rlen, hcast]
       rfl
     · intro h hh
       simp [startOf, TcpSpec.initial] at hh
     · obtain ⟨-, -, -, sz⟩ := a
       have cap := sz.send.1
-      refine ⟨by simp [startOf, TcpSpec.initial], ?_, by simp [startOf, TcpSpec.initial],
+      refine ⟨by simp [startOf, TcpSpec.initial], by simp [startOf, TcpSpec.initial], ?_,
+        by simp [startOf, TcpSpec.initial],
         by simpa [startOf, TcpSpec.initial, specConfig] using cap, ?_,
         by simp [startOf, TcpSpec.initial]⟩
       · show TcpSpec.honoredWindow (TcpSpec.initial (specConfig W SENT.val c) c.recovery) < 2 ^ 32
