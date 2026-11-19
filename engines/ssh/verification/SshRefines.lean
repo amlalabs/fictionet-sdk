@@ -60,3 +60,4 @@ import SshRefines.ReceiveClose
 import SshRefines.GlobalReply
 import SshRefines.ChannelNotice
 import SshRefines.ReceiveChannel
+import SshRefines.ConnectionMessage
