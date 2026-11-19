@@ -635,6 +635,55 @@ private theorem decode_groups_refines (input output : Slice U8) (groups group : 
   simpa only [base64.decode_groups] using
     decode_groups_loop_refines input output groups group inputRoom outputRoom
 
+private theorem slice_eq_of_values {left right : Slice U8}
+    (same : left.val.map UScalar.val = right.val.map UScalar.val) : left = right :=
+  Slice.ext _ _ (List.map_injective_iff.mpr (fun _ _ equal => UScalar.eq_of_val_eq equal) same)
+
+private theorem returned {α : Type} {call : Result α} {p : α → Prop}
+    (spec : WP.spec call p) : ∃ value, call = ok value ∧ p value := by
+  cases call <;> simp_all
+
+/-- The vector start leaves the buffer the scalar loop would leave after
+the same complete blocks. Resuming the scalar loop where the vector start
+stopped therefore returns exactly what the scalar loop returns from the
+first group, including the first refusal and the bytes written before it. -/
+theorem decode_start_continues (input output : Slice U8) (groups : Usize)
+    (groupsVal : groups.val = input.val.length / 4)
+    (outputRoom : groups.val * 3 ≤ output.val.length) :
+    base64.decode_start input output groups ⦃ (next : Usize) (initial : Slice U8) =>
+      next.val ≤ groups.val ∧ next.val % 4 = 0 ∧
+        base64.decode_groups input initial groups next =
+          base64.decode_groups input output groups 0#usize ⦄ := by
+  apply WP.spec_mono (decode_start_refines decode_block_refines input output groups groupsVal
+    outputRoom)
+  rintro ⟨next, initial⟩ ⟨_, nextBound, multiple, initialLength, prefixWrites⟩
+  have zero : (0#usize : Usize).val = 0 := rfl
+  rw [zero, Nat.sub_zero] at multiple prefixWrites
+  refine ⟨nextBound, multiple, ?_⟩
+  have inputRoom : groups.val * 4 ≤ input.val.length := by omega
+  obtain ⟨⟨resumedStatus, resumed⟩, resumedRun, resumedSpec⟩ :=
+    returned (decode_groups_refines input initial groups next inputRoom (by omega))
+  obtain ⟨⟨scalarStatus, scalar⟩, scalarRun, scalarSpec⟩ :=
+    returned (decode_groups_refines input output groups 0#usize inputRoom outputRoom)
+  rw [resumedRun, scalarRun]
+  have combine :
+      decodeFullGroups input.val (output.val.map UScalar.val) (0#usize : Usize).val
+          (groups.val - (0#usize : Usize).val) =
+        decodeFullGroups input.val (initial.val.map UScalar.val) next.val
+          (groups.val - next.val) := by
+    have split := decodeFullGroups_append input.val (output.val.map UScalar.val) 0 next.val
+      (groups.val - next.val)
+    rw [Nat.add_sub_of_le nextBound, prefixWrites] at split
+    rw [zero, Nat.sub_zero, split]
+    simp
+  have resumedStatusEq := resumedSpec.1
+  have resumedBytes := resumedSpec.2
+  have scalarStatusEq := scalarSpec.1
+  have scalarBytes := scalarSpec.2
+  rw [combine] at scalarStatusEq scalarBytes
+  rw [resumedStatusEq, scalarStatusEq,
+    slice_eq_of_values (resumedBytes.trans scalarBytes.symm)]
+
 private def decodeTailBytes (input : List U8) (output : List Nat) (read write : Nat) :
     core.result.Result Unit base64.Error × List Nat :=
   let d := fun i => input[i]?.bind (fun byte => digit byte.val)
