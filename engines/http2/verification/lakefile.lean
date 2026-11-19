@@ -64,6 +64,8 @@ package http2Spec where
 @[default_target] lean_lib Http2EngineKey
 -- `fields::classify` against the spec's `classify`, by site.
 @[default_target] lean_lib Http2EngineClassifySpec
+-- The scratch a request's origin keys take, bounded by the field list's size.
+@[default_target] lean_lib Http2EngineRoom
 -- The HPACK integer limits of the translated prefix-integer reader.
 @[default_target] lean_lib Http2EngineCodec
 @[default_target] lean_lib Http2Capacity where
