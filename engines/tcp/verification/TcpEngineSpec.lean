@@ -122,6 +122,7 @@ The IP discovery services still require separate implementations.
 | 7323 §5.7 | Provide path discovery whenever PAWS is supported | `PathMtuIntegrated`, `HostPathMtuIntegrated`, `PathMtuService` |
 | 2018 §2 | SACK permission is confined to SYN | `render`, `decorate` |
 | 2018 §4 | SACK reporting requires peer permission | `acknowledgment`, `reportBlocks`, `Tcb.sackPeer` |
+| 5681 §3.2 | A peer that reports SACK blocks uses SACK, with or without SACK-permitted | `ackAdvance`, `Tcb.sackReported` |
 | 2018 §4 | First block contains the triggering segment unless ACK advanced | `receiveText`, `reportBlocks`, `Tcb.sackTrigger` |
 | 2018 §§5–5.1 | Timeout resends the leftmost data independently of earlier SACKs | `poll`, `retransmitHead` |
 | 2018 §5.1 | Preserve congestion control when using SACK | `receiveAck`, `duplicateAck`, `congestionTimeout` |
@@ -882,6 +883,7 @@ structure Tcb where
   ecnBlockedUntil : Option Tick := none
   sackEnabled : Bool := true
   sackPeer : Bool := false
+  sackReported : Bool := false
   sackHistory : List (Int × Int) := []
   sackTrigger : Option Int := none
   peerSacks : List (Int × Int) := []
@@ -1202,6 +1204,7 @@ def flush (t : Tcb) (state : State := .closed) : Tcb :=
     deferredSegments := [], batchPending := false, keepAt := none, keepProbes := 0,
     scaling := false, sendScale := 0, receiveScale := 0, timestampsActive := false,
     tsRecent := none, tsHistory := [], peerSacks := [], sackHistory := [], sackPeer := false,
+    sackReported := false,
     echoCe := false, cwrPending := false, ecnActive := false, ecnBlockedUntil := none }
 
 /-- RFC 9293 section 3.10.7.4, second and fourth steps, SYN-RECEIVED: a
@@ -1227,6 +1230,7 @@ def returnToListen (t : Tcb) : Tcb :=
     unackedBytes := 0, unackedSegments := 0, timing := none,
     scaling := false, sendScale := 0, receiveScale := 0, timestampsActive := false,
     tsRecent := none, tsHistory := [], peerSacks := [], sackHistory := [], sackPeer := false,
+    sackReported := false,
     echoCe := false, cwrPending := false, ecnActive := false, ecnBlockedUntil := none }
 
 /-- RFC 9293 sections 3.6 (MUST-13), 3.3.1 and 3.10.8: TIME-WAIT holds the
@@ -1270,7 +1274,8 @@ def startSyn (t : Tcb) (iss : Int) (passive : Bool) : Tcb × List Effect :=
     sndWindow := if passive then t.sndWindow else 0,
     maxWindow := if passive then t.maxWindow else 0,
     rcvNext := if passive then t.rcvNext else 0,
-    sackPeer := passive && t.sackPeer, peerSacks := [], sackHistory := [], sackTrigger := none,
+    sackPeer := passive && t.sackPeer, sackReported := false, peerSacks := [], sackHistory := [],
+    sackTrigger := none,
     iss, sndUna := iss, sndNext := iss + 1, outstanding := [s], lastSentAt := t.now,
     timing := some ⟨iss, iss + 1, t.now⟩, synRetransmitted := false,
     sndUp := t.sndUp.map (fun up => up - t.sndNext + (iss + 1)),
@@ -1595,6 +1600,10 @@ def currentBoard (t : Tcb) : List (Int × Int) :=
 def newSackInfo (board sacks : List (Int × Int)) : Bool :=
   sacks.any (fun b => !board.any (fun old => decide (old.1 ≤ b.1 ∧ b.2 ≤ old.2)))
 
+/-- RFC 2018 section 3: the segment carries a SACK option. -/
+def sackOption (p : Segment) : Bool :=
+  p.options.any (fun | .sack _ => true | _ => false)
+
 /-- RFC 6675 section 3: record each reported block in the scoreboard. -/
 def recordSacks (board sacks : List (Int × Int)) : List (Int × Int) :=
   sacks.foldl (fun acc b => addBlock b acc) board
@@ -1615,8 +1624,10 @@ def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
   -- SACK off we do not use it. A peer that sent SACK-permitted (`sackPeer`) uses it.
   -- A peer that did not may still report blocks: our SYN offers SACK-permitted whenever
   -- `sackEnabled`, and RFC 2018 section 4 lets any receiver of that option send SACK.
-  -- Only its duplicate ACKs with no block go out as from a peer without SACK.
-  let allowLimited := !t.sackEnabled || freshSack || (!t.sackPeer && sacks.isEmpty)
+  -- Such a peer uses SACK once it has sent a SACK option (`sackReported`, this ACK's
+  -- included); until then its duplicate ACKs count as from a peer without SACK.
+  let reported := t.sackReported || sackOption p
+  let allowLimited := !t.sackEnabled || freshSack || (!t.sackPeer && !reported)
   let recorded := recordSacks board sacks
   let c := if advanced then newAck t.congestion choice t.byteCounting (ackedText t ack)
     else if isDuplicateAck t p ack then
@@ -1625,13 +1636,13 @@ def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
   if advanced then
     let sampled := takeTimestampSample t p ack
     { sampled with
-      sndUna := ack, congestion := c,
+      sndUna := ack, congestion := c, sackReported := reported,
       peerSacks := recorded.filter (fun b => decide (ack < b.2)),
       outstanding := (t.outstanding.filter (fun s => decide (ack < s.start + s.length))).map
         (fun s => s.after ack),
       sndUp := t.sndUp.filter (fun up => decide (ack < up)),
       tsHistory := t.tsHistory.filter (fun h => decide (ack < h.2.2)) }
-  else { t with congestion := c, peerSacks := recorded }
+  else { t with congestion := c, peerSacks := recorded, sackReported := reported }
 
 /-- RFC 9293 section 3.10.7.4, fifth step: if SND.UNA =< SEG.ACK =< SND.NXT and
     the segment is not stale, update the send window. The persist timer of
@@ -3480,6 +3491,28 @@ example : (receiveAck
       congestion := { cwnd := 2, mss := 1, initial := 1 } } {}
     (message (ack := some 10) (window := 100) (options := [.sack [⟨11, 12⟩]])) 10).1.sndNext
       = 12 := by
+  decide +kernel
+
+/-- RFC 5681 section 3.2 step 1: the same peer, once it has reported a block, uses SACK,
+    so its later duplicate ACK with no block sends no new data. -/
+example : (receiveAck
+    { state := .established, sndUna := 10, sndNext := 12, sndWindow := 100,
+      outstanding := [{ start := 10, data := [1, 2] }], unsent := [3], sackEnabled := true,
+      sackPeer := false, sackReported := true, peerSacks := [(11, 12)],
+      congestion := { cwnd := 2, mss := 1, initial := 1 } } {}
+    (message (ack := some 10) (window := 100)) 10).1.sndNext = 12 := by
+  decide +kernel
+
+/-- RFC 5681 section 3.2 step 1: a peer without SACK-permitted whose duplicate ACK carries
+    a SACK option with only a block below SND.UNA uses SACK and reports nothing new: no new
+    data goes out, and the option is remembered. -/
+example :
+    let u := (receiveAck
+      { state := .established, sndUna := 10, sndNext := 11, sndWindow := 100,
+        outstanding := [{ start := 10, data := [1] }], unsent := [2], sackEnabled := true,
+        sackPeer := false, congestion := { cwnd := 1, mss := 1, initial := 1 } } {}
+      (message (ack := some 10) (window := 100) (options := [.sack [⟨4, 9⟩]])) 10).1
+    u.sndNext = 11 ∧ u.sackReported = true := by
   decide +kernel
 
 /-- RFC 9293 section 3.10.7.4: SYN completion replaces stale window-update variables. -/

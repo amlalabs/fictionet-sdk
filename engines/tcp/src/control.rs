@@ -434,6 +434,8 @@ pub struct Tcb {
     pub scaling: bool,
     pub timestamps_active: bool,
     pub sack_peer: bool,
+    /// The peer has sent a SACK option on this connection (`Tcb.sackReported`).
+    pub sack_reported: bool,
     pub ecn_active: bool,
     pub batch_pending: bool,
     pub peer_fin: bool,

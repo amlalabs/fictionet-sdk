@@ -376,7 +376,7 @@ theorem history_loop_spec
     B) (typesServicesInst : types.Services S B) (i : Std.U64) (i1 : Std.U64)
     (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64) (i5 : Std.U64) (i6 : Std.U64)
     (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64) (c : control.Congestion)
-    (s : types.State) (b : Bool) (b1 : Bool) (b2 : Bool) (b3 : Bool) (b4 : Bool)
+    (s : types.State) (b : Bool) (b1 : Bool) (b2 : Bool) (b3 : Bool) (bsr : Bool) (b4 : Bool)
     (b5 : Bool) (b6 : Bool) (b7 : Bool) (b8 : Bool) (b9 : Bool) (i10 : Std.U8)
     (i11 : Std.U8) (i12 : Std.U64) (i13 : Std.U64) (o : Option Std.U16)
     (o1 : Option Std.U64) (o2 : Option Std.U64) (o3 : Option Std.U64)
@@ -418,7 +418,7 @@ theorem history_loop_spec
       ∃ out' len', rules.Tcp.report_blocks_loop0
         coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst i i1 i2
-        i3 i4 i5 i6 i7 i8 i9 c s b b1 b2 b3 b4 b5 b6 b7 b8 b9 i10 i11 i12 i13 o
+        i3 i4 i5 i6 i7 i8 i9 c s b b1 b2 b3 bsr b4 b5 b6 b7 b8 b9 i10 i11 i12 i13 o
         o1 o2 o3 o4 i14 i15 o5 tt i16 i17 i18 o6 i19 i20 t tc o7 o8 o9 i21 i22
         b10 b11 i23 o10 o11 a i24 i25 i26 o12 o13 b12 b13 b14 b15 b16 b17 b18 b19
         b20 b21 b22 b23 b24 i27 i28 i29 i30 i31 o14 i32 i33 i34 i35 i36 i37 i38
@@ -635,7 +635,7 @@ theorem report_blocks_spec {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS I
         _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
         _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
         _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+        _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
         count fl lm t v hflv hl' r.sackHistoryLen lt (firstOf t)
         s.tcb.sack_history_len.val out1 len1 0#usize (by simp) (by simp) hlen1
         (by rw [hv1]; simp)

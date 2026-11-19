@@ -465,6 +465,7 @@ impl<
         t.ts_recent = None;
         t.sack_history_len = 0;
         t.sack_peer = false;
+        t.sack_reported = false;
         t.echo_ce = false;
         t.cwr_pending = false;
         t.ecn_active = false;
@@ -516,6 +517,7 @@ impl<
         t.ts_recent = None;
         t.sack_history_len = 0;
         t.sack_peer = false;
+        t.sack_reported = false;
         t.echo_ce = false;
         t.cwr_pending = false;
         t.ecn_active = false;
@@ -1049,9 +1051,11 @@ impl<
         // RFC 5681 section 3.2 step 1: a sender using SACK sends new data on
         // a duplicate ACK only with new SACK information. A peer without
         // SACK-permitted may still report blocks (RFC 2018 section 4: our
-        // SYN offers it whenever SACK is enabled); only its blockless
-        // duplicate ACKs are treated as from a peer without SACK.
-        let allow_limited = !self.tcb.sack_enabled | fresh | (!self.tcb.sack_peer & (count == 0));
+        // SYN offers it whenever SACK is enabled); it is treated as a peer
+        // without SACK only while it has sent no SACK option, this one
+        // included.
+        let reported = self.tcb.sack_reported | (p.options.sack_len != 0);
+        let allow_limited = !self.tcb.sack_enabled | fresh | (!self.tcb.sack_peer & !reported);
         let duplicate = self.is_duplicate_ack(p, ack);
         let c = if advanced {
             new_ack(
@@ -1079,6 +1083,7 @@ impl<
             self.take_ack(p, una, ack);
         }
         self.tcb.congestion = c;
+        self.tcb.sack_reported = reported;
     }
 
     /// RFC 2018: the SACK blocks of `p` inside the flight [una, next), how
@@ -3283,6 +3288,7 @@ fn syn_state(t: &mut Tcb, passive: bool) {
     t.echo_ce = false;
     t.cwr_pending = false;
     t.sack_peer &= passive;
+    t.sack_reported = false;
     t.sack_history_len = 0;
     t.sack_trigger = None;
 }
