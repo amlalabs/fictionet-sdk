@@ -245,17 +245,169 @@ theorem securityOk_of_options {A B : List UInt8} {fuelA fuelB : Nat}
     rw [same]
     exact security _ (List.mem_map.mpr ⟨other, otherMember, rfl⟩)
 
-/-- `Fragments4` fixes a fragment's options as `optionList` reads them, which
-stops at a type octet with no length octet after it. A first fragment of a
-request with one Record Route option, whose wire area is `[7, 7, 4, 0, 0, 0,
-0, 0]`, may carry `[7, 7, 4, 0, 0, 0, 0, 130]` instead: the same option list,
-but the area does not frame (RFC 791 3.1). -/
-example : options4 ([76] ++ List.replicate 19 0 ++ [7, 7, 4, 0, 0, 0, 0, 130]) =
-    optionList 40 [7, 7, 4, 0, 0, 0, 0, 0] := by decide +kernel
+/-! ## The option area of a kept IPv4 fragment -/
 
-example : FictionetSpec.Ip.Ipv4OptionsError
-    ((header4 ([76] ++ List.replicate 19 0 ++ [7, 7, 4, 0, 0, 0, 0, 130])).drop 20)
-    (.optionNoLength 27) true := Or.inl (by decide +kernel)
+/-- A fragment whose option area does not frame. `optionList` stops at a type
+octet with no length octet after it, so this header has the options of a
+request with one Record Route option (wire area `[7, 7, 4, 0, 0, 0, 0, 0]`),
+but its area breaks RFC 791 3.1. -/
+def unframedFragment : List UInt8 := [76] ++ List.replicate 19 0 ++ [7, 7, 4, 0, 0, 0, 0, 130]
+
+theorem unframedFragment_options :
+    options4 unframedFragment = optionList 40 [7, 7, 4, 0, 0, 0, 0, 0] := by decide +kernel
+
+/-- Such a fragment is not a `Fragments4` packet: every fragment's option
+area is one a sender may write. -/
+theorem unframedFragment_not_fragments4 (cfg : Config) (s : Machine) (req : Send) (id : Nat)
+    (packets : List (List UInt8)) (mem : unframedFragment ∈ packets) :
+    ¬ Fragments4 cfg s req id packets := by
+  intro fragments
+  obtain ⟨-, -, -, each, -⟩ := fragments
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, sender, -⟩ := each unframedFragment mem
+  exact sender (.optionNoLength 27) (Or.inl (by decide +kernel))
+
+/-- An area with no sender error frames. -/
+theorem framed_of_sender {area : List UInt8}
+    (valid : ∀ e, ¬ FictionetSpec.Ip.Ipv4OptionsError area e true) :
+    (FictionetSpec.Ip.frameIpv4Options 20 area).error = none := by
+  cases found : (FictionetSpec.Ip.frameIpv4Options 20 area).error with
+  | none => rfl
+  | some e => exact absurd (Or.inl found) (valid e)
+
+/-- Every fragment `Fragments4` admits of a request whose options meet
+`SendOptions4` keeps, cut to the quote room, a header whose option area breaks
+no sender rule (the conjunct of `Fragments4`) and carries only assigned
+Security levels: its options are the original ones or the copied ones (RFC
+791 3.2), and the wire area has only assigned levels. -/
+theorem fragments4_sentOptions {cfg : Config} {s : Machine} {req : Send} {id : Nat}
+    {packets : List (List UInt8)} (fragments : Fragments4 cfg s req id packets)
+    (ok : SendOptions4 s req) (small : req.options.length ≤ 40) :
+    ∀ q ∈ packets, SentOptions4Ok (q.take (quoteRoom false)) := by
+  intro q mem
+  obtain ⟨-, -, -, each, -⟩ := fragments
+  obtain ⟨well, -, -, -, -, -, -, -, -, -, -, -, options, sender, -⟩ := each q mem
+  obtain ⟨-, -, five, ihlTotal, totalLength, -⟩ := well
+  have room : quoteRoom false = 548 := rfl
+  have ihlSmall : v4Ihl q < 16 := Nat.mod_lt _ (by decide)
+  have ihl : v4Ihl (q.take (quoteRoom false)) = v4Ihl q := by
+    unfold v4Ihl
+    rw [room, Reassembly4.byteAt_take _ _ 0 (by omega)]
+  have header : header4 (q.take (quoteRoom false)) = header4 q := by
+    unfold header4
+    rw [ihl, room, List.take_take]
+    congr 1
+    omega
+  have areaLength : ((header4 q).drop 20).length ≤ v4Ihl q * 4 := by
+    simp only [header4, List.length_drop, List.length_take]
+    omega
+  refine ⟨by rw [ihl]; omega, ?_, ?_, ?_⟩
+  · rw [ihl, List.length_take, room]
+    omega
+  · rw [header]; exact sender
+  · rw [header]
+    have wireLength : (wireOptions4 s req).length ≤ 40 := by rw [ok.1]; omega
+    refine securityOk_of_options wireLength areaLength (framed_of_sender ok.2.1)
+      (framed_of_sender sender) ?_ ok.2.2
+    intro o found
+    change o ∈ options4 q at found
+    rw [options] at found
+    split at found
+    · exact found
+    · exact List.mem_of_mem_filter found
+
+/-- The source of a queued IPv4 message sent in fragments is four octets: every
+fragment is well formed and names it. -/
+theorem fragments4_source {cfg : Config} {s : Machine} {req : Send} {id : Nat}
+    {packets : List (List UInt8)} (fragments : Fragments4 cfg s req id packets) :
+    req.source.length = 4 := by
+  obtain ⟨-, nonempty, -, each, -⟩ := fragments
+  obtain ⟨q, mem⟩ := List.exists_mem_of_ne_nil packets nonempty
+  obtain ⟨⟨long, -⟩, -, -, -, src, -⟩ := each q mem
+  rw [← src]
+  simp only [source4, FictionetSpec.Ip.slice, List.length_take, List.length_drop]
+  omega
+
+/-! ## `Kept.sentOptions4` is kept -/
+
+/-- What `Kept.sentOptions4` says of a machine. -/
+def SentOptions4 (m : Machine) : Prop := ∀ p ∈ m.sent, p.ipv6 = false → SentOptions4Ok p.bytes
+
+theorem record_sentOptions4 (cfg : Config) (s : Machine) (ipv6 : Bool)
+    (packets : List (List UInt8)) (old : SentOptions4 s)
+    (new : ipv6 = false → ∀ q ∈ packets, SentOptions4Ok (q.take (quoteRoom false))) :
+    ∀ p ∈ s.record cfg ipv6 packets, p.ipv6 = false → SentOptions4Ok p.bytes := by
+  intro p mem family
+  rcases Machine.record_mem mem with mem | ⟨same, q, qMem, eq⟩
+  · exact old p mem family
+  · rw [family] at same
+    subst same
+    rw [eq]
+    exact new rfl q qMem
+
+theorem transition_sentOptions4 {cfg : Config} {s after : Machine} {msg : Message}
+    (h : Transition cfg s msg after) (icmp : IcmpOptions4 s) (old : SentOptions4 s) :
+    SentOptions4 after := by
+  cases h with
+  | packet4 =>
+      rename_i middle p b receive handled
+      unfold SentOptions4
+      rw [icmpDrain_sent handled, receive4_sent receive]
+      exact old
+  | packet6 =>
+      rename_i middle p lm ok addressed receive handled
+      unfold SentOptions4
+      rw [icmpDrain_sent handled, receive6_sent receive]
+      exact old
+  | tick =>
+      unfold SentOptions4
+      rw [icmpDrain_sent ‹IcmpDrain _ _ _›, Machine.tick_eq]
+      intro p mem
+      exact old p (List.mem_of_mem_filter mem)
+  | tickFull =>
+      unfold SentOptions4
+      rw [Machine.expire_eq]
+      intro p mem
+      exact old p (List.mem_of_mem_filter mem)
+  | portUnreachable4 | portUnreachable6 =>
+      unfold SentOptions4
+      rw [icmpDrain_sent ‹IcmpDrain _ _ _›, Machine.report_sent]
+      exact old
+  | send4 _ bytes _ _ ok emits =>
+      refine record_sentOptions4 _ _ _ _ old fun _ q mem => ?_
+      rw [List.mem_singleton.mp mem]
+      exact send4_sentOptions ok emits
+  | probe4 _ _ bytes _ _ family allowed emits =>
+      refine record_sentOptions4 _ _ _ _ old fun _ q mem => ?_
+      rw [List.mem_singleton.mp mem]
+      exact probe4_sentOptions family allowed emits
+  | emitIcmp4 o rest payload bytes _ _ head family encoded emits =>
+      refine record_sentOptions4 _ _ _ _ old fun _ q mem => ?_
+      rw [List.mem_singleton.mp mem]
+      exact emitIcmp4_sentOptions family (icmp o (by rw [head]; exact List.mem_cons_self ..)) emits
+  | emitIcmp4Fragments o rest payload packets id _ _ head family encoded fragment fragments =>
+      refine record_sentOptions4 _ _ _ _ old fun _ => ?_
+      obtain ⟨small, v4⟩ := icmp o (by rw [head]; exact List.mem_cons_self ..)
+      obtain ⟨valid, security, -⟩ := v4 family
+      exact fragments4_sentOptions fragments
+        ((sendOptions4_iff s (o.request payload) (fragments4_source fragments) small).mpr
+          ⟨valid, security⟩) small
+  | sendFragments4 _ _ _ _ _ family enabled valid fragments =>
+      refine record_sentOptions4 _ _ _ _ old fun _ => ?_
+      obtain ⟨-, -, -, -, -, -, -, -, -, -, -, small, options, -⟩ := valid
+      exact fragments4_sentOptions fragments options small
+  | send6 | emitIcmp6 | emitIcmp6Fragments | probe6 | sendFragments6 =>
+      exact record_sentOptions4 _ _ _ _ old (fun family => by cases family)
+  | _ => exact old
+
+theorem admitted_sentOptions4 {cfg : Config} {s after : Machine} {msg : Message}
+    (h : Admitted cfg s msg after) (icmp : IcmpOptions4 s) (old : SentOptions4 s) :
+    SentOptions4 after := by
+  cases h with
+  | accept action => exact transition_sentOptions4 action icmp old
+  | congested => exact old
+
+theorem sentOptions4_start (cfg : Config) (now : Nat) : SentOptions4 (start cfg now) := by
+  simp [SentOptions4, Interface.start]
 
 end IpSpec
 
@@ -268,3 +420,8 @@ end IpSpec
 #print axioms IpSpec.probe4_sentOptions
 #print axioms IpSpec.emitIcmp4_sentOptions
 #print axioms IpSpec.securityOk_of_options
+#print axioms IpSpec.unframedFragment_not_fragments4
+#print axioms IpSpec.fragments4_sentOptions
+#print axioms IpSpec.transition_sentOptions4
+#print axioms IpSpec.admitted_sentOptions4
+#print axioms IpSpec.sentOptions4_start
