@@ -162,7 +162,7 @@ theorem request_taken_mid (W : World B S)
         unfold storedRow row at h ⊢
         rw [keep_val] at h ⊢
         rw [rows]; exact h
-      rtt := r.rtt.leave (by simp [t1]) }
+      rtt := r.rtt.leave }
   have k : Keeps t t1 := by constructor <;> rfl
   have m1 := mid_tcb mid r' k (SendShape.keep k (by simp [t1, closed, TcpSpec.holdsSequence]))
   have m2 := retain_mid m1 (some syn.segment) (fun y h => by cases h; exact exact)

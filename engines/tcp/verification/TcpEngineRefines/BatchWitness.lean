@@ -205,13 +205,12 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
       probeInterval := by simp [tcbB, tcb, far]
       table := table
       rtt := by
-        refine ⟨?_, ?_, rfl, ?_, ?_, rfl, rfl, rfl, (fun h => ?_), (fun h => ?_)⟩
+        refine ⟨?_, ?_, rfl, ?_, ?_, rfl, rfl, rfl, ?_⟩
         · simp [RttProofs.config, tcbB, tcb, RttSpec.Tcp.Config.Valid]
         · simp [RttProofs.tcp, tcbB, tcb, RttSpec.FiniteTcp.State.Bounded, RttSpec.clockLimit]
         · simp [rttOf, tcbB, tcb, RttSpec.clockLimit]
         · simp [rttOf, tcbB, tcb]
-        · simp [tcbB, tcb] at h
-        · simp [tcbB, tcb] at h
+        · rfl
       rttInitial := rfl
       sackHistoryLen := by simp [tcbB, tcb]
       tsClockRange := by simp [tcbB, tcb]

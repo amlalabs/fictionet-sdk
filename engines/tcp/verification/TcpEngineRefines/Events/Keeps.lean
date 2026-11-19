@@ -157,14 +157,14 @@ theorem state_is {x y : types.State} {st : TcpSpec.State} (h : state x = st) :
     types.State.Insts.CoreCmpPartialEqState.eq x y = ok (decide (st = state y)) := by
   rw [state_eq_spec, h]
 
-/-- RFC 6298 rule 5.7 reads the state only while the handshake is open:
-`RttRel` keeps across a move to any other state. -/
+/-- No field of `RttRel` reads the state:
+`RttRel` keeps across a move to any state. -/
 theorem RttRel.leave {r : rtt.Tcp} {cfg : rtt.TcpConfig} {ceiling : Option U64}
     {a : TcpSpec.Rtt} {syn : Bool} {st st' : TcpSpec.State}
-    (rel : RttRel r cfg ceiling a syn st) (opened : ¬ (st' = .synSent ∨ st' = .synReceived)) :
+    (rel : RttRel r cfg ceiling a syn st) :
     RttRel r cfg ceiling a syn st' :=
   ⟨rel.valid, rel.bounded, rel.estimate, rel.rto, rel.granularity, rel.minimum, rel.maximum,
-    rel.ceiling, rel.shortSyn, fun _ h => absurd h opened⟩
+    rel.ceiling, rel.shortSyn⟩
 
 #print axioms mid_body
 #print axioms mid_tcb

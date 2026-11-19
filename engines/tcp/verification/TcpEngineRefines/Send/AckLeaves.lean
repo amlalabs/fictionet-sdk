@@ -846,7 +846,7 @@ theorem ack_fin_mid (W : World B S)
         have r' : TcbRel { s.tcb with state := .FinWaitTwo } { u with state := .finWaitTwo } :=
           { r with
             state := rfl
-            rtt := r.rtt.leave (by simp) }
+            rtt := r.rtt.leave }
         have k : Keeps u { u with state := .finWaitTwo } := by constructor <;> rfl
         exact mid_tcb mid r' k (SendShape.keep k (by rw [st, ← hs]; rfl))
       · exact ⟨s, rfl, mid⟩

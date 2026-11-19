@@ -417,13 +417,12 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
       probeInterval := by simp [tcb, far]
       table := table
       rtt := by
-        refine ⟨?_, ?_, rfl, ?_, ?_, rfl, rfl, rfl, (fun h => ?_), (fun h => ?_)⟩
+        refine ⟨?_, ?_, rfl, ?_, ?_, rfl, rfl, rfl, ?_⟩
         · simp [RttProofs.config, tcb, RttSpec.Tcp.Config.Valid]
         · simp [RttProofs.tcp, tcb, RttSpec.FiniteTcp.State.Bounded, RttSpec.clockLimit]
         · simp [rttOf, tcb, RttSpec.clockLimit]
         · simp [rttOf, tcb]
-        · simp [tcb] at h
-        · simp [tcb] at h
+        · rfl
       rttInitial := rfl
       sackHistoryLen := by simp [tcb]
       tsClockRange := by simp [tcb]
