@@ -670,23 +670,6 @@ theorem leb128_run_eq_byte (s : leb128.Leb128) (r : Slice U8) :
         (byteMeaning leb128.Leb128.Insts.Fictionet_codecParseBytewise) s (r.val.take n.val) = (t, []) :=
   default_run_eq_byte _ _ s r
 
-theorem array_run_eq_byte (N : Usize) (s : parse.ReadArray N) (r : Slice U8) :
-    ∃ n t, (parse.ReadArray.Insts.Fictionet_codecParseBytewise N).run s r = ok (n, t) ∧
-      n.val ≤ r.val.length ∧
-      feed (fullMeaning (parse.ReadArray.Insts.Fictionet_codecParseBytewise N))
-        (byteMeaning (parse.ReadArray.Insts.Fictionet_codecParseBytewise N))
-        s (r.val.take n.val) = (t, []) :=
-  default_run_eq_byte _ _ s r
-
-theorem uint_run_eq_byte {E T : Type} (N : Usize) (endian : parse.Endian E)
-    (number : parse.Number T) (s : parse.Uint E T N) (r : Slice U8) :
-    ∃ n t, (parse.Uint.Insts.Fictionet_codecParseBytewise N endian number).run s r = ok (n, t) ∧
-      n.val ≤ r.val.length ∧
-      feed (fullMeaning (parse.Uint.Insts.Fictionet_codecParseBytewise N endian number))
-        (byteMeaning (parse.Uint.Insts.Fictionet_codecParseBytewise N endian number))
-        s (r.val.take n.val) = (t, []) :=
-  default_run_eq_byte _ _ s r
-
 theorem array_byte_total (N : Usize) (s : parse.ReadArray N) (b : U8) :
     ∃ t, parse.ReadArray.Insts.Fictionet_codecParseBytewise.byte s b = ok t := by
   by_cases hs : s.given = true <;> by_cases hh : s.have >= N
@@ -698,23 +681,38 @@ theorem array_byte_total (N : Usize) (s : parse.ReadArray N) (b : U8) :
   · exact ⟨_, rfl⟩
   · split <;> exact ⟨_, rfl⟩
 
+theorem array_full_eq (N : Usize) (s : parse.ReadArray N) :
+    parse.ReadArray.Insts.Fictionet_codecParseBytewise.full s =
+      ok (fullMeaning (parse.ReadArray.Insts.Fictionet_codecParseBytewise N) s) :=
+  fullMeaning_spec (parse.ReadArray.Insts.Fictionet_codecParseBytewise N) (fun s => by
+    change ∃ b, parse.ReadArray.Insts.Fictionet_codecParseBytewise.full s = ok b
+    simp only [parse.ReadArray.Insts.Fictionet_codecParseBytewise.full]
+    split <;> exact ⟨_, rfl⟩) s
+
+/-- `ReadArray::run` gives the bytes one at a time while the array fills. -/
+theorem array_run_eq_byte (N : Usize) (s : parse.ReadArray N) (r : Slice U8) :
+    ∃ n t, (parse.ReadArray.Insts.Fictionet_codecParseBytewise N).run s r = ok (n, t) ∧
+      n.val ≤ r.val.length ∧
+      feed (fullMeaning (parse.ReadArray.Insts.Fictionet_codecParseBytewise N))
+        (byteMeaning (parse.ReadArray.Insts.Fictionet_codecParseBytewise N))
+        s (r.val.take n.val) = (t, []) :=
+  byte_loop_run_eq _ _ _ _ (array_full_eq N)
+    (byteMeaning_spec (parse.ReadArray.Insts.Fictionet_codecParseBytewise N) (array_byte_total N))
+    parse.ReadArray.Insts.Fictionet_codecParseBytewise.run_loop
+    (fun s r t g => by rw [parse.ReadArray.Insts.Fictionet_codecParseBytewise.run_loop]; rfl) s r
+
 theorem array_lawful (N : Usize) :
     Lawful (parse.ReadArray.Insts.Fictionet_codecParseBytewise N)
       (fullMeaning (parse.ReadArray.Insts.Fictionet_codecParseBytewise N))
-      (byteMeaning (parse.ReadArray.Insts.Fictionet_codecParseBytewise N)) := by
-  apply lawful_default
-  · apply fullMeaning_spec
-    intro s
-    simp only [parse.ReadArray.Insts.Fictionet_codecParseBytewise.full]
-    split <;> exact ⟨_, rfl⟩
-  · exact array_byte_total N
-  · rfl
+      (byteMeaning (parse.ReadArray.Insts.Fictionet_codecParseBytewise N)) :=
+  ⟨array_full_eq N,
+    byteMeaning_spec (parse.ReadArray.Insts.Fictionet_codecParseBytewise N) (array_byte_total N),
+    fun s r _ => array_run_eq_byte N s r⟩
 
 #print axioms ber_length_run_eq_byte
 #print axioms ber_base128_run_eq_byte
 #print axioms leb128_run_eq_byte
 #print axioms array_run_eq_byte
-#print axioms uint_run_eq_byte
 
 section BerLength
 
@@ -845,16 +843,34 @@ theorem uint_lawful :
     Lawful (parse.Uint.Insts.Fictionet_codecParseBytewise N endian number)
       (fullMeaning (parse.Uint.Insts.Fictionet_codecParseBytewise N endian number))
       (byteMeaning (parse.Uint.Insts.Fictionet_codecParseBytewise N endian number)) := by
-  apply lawful_default
-  · apply fullMeaning_spec
-    intro s
-    change ∃ b, parse.Uint.Insts.Fictionet_codecParseBytewise.full endian number s = ok b
-    unfold parse.Uint.Insts.Fictionet_codecParseBytewise.full
-    repeat' first | exact ⟨_, rfl⟩ | split
-  · exact uint_byte_total N endian number push_total max_total narrow_total
-  · rfl
+  have hfull : ∀ s, parse.Uint.Insts.Fictionet_codecParseBytewise.full endian number s =
+      ok (fullMeaning (parse.Uint.Insts.Fictionet_codecParseBytewise N endian number) s) :=
+    fun s => fullMeaning_spec (parse.Uint.Insts.Fictionet_codecParseBytewise N endian number)
+      (fun s => by
+        change ∃ b, parse.Uint.Insts.Fictionet_codecParseBytewise.full endian number s = ok b
+        unfold parse.Uint.Insts.Fictionet_codecParseBytewise.full
+        repeat' first | exact ⟨_, rfl⟩ | split) s
+  have hbyte := byteMeaning_spec (parse.Uint.Insts.Fictionet_codecParseBytewise N endian number)
+    (uint_byte_total N endian number push_total max_total narrow_total)
+  exact ⟨hfull, hbyte, fun s r _ => byte_loop_run_eq _ _ _ _ hfull hbyte
+    (parse.Uint.Insts.Fictionet_codecParseBytewise.run_loop endian number)
+    (fun s r t g => by rw [parse.Uint.Insts.Fictionet_codecParseBytewise.run_loop]; rfl) s r⟩
+
+/-- `Uint::run` gives the bytes one at a time while the number fills. -/
+theorem uint_run_eq_byte (s : parse.Uint E T N) (r : Slice U8) :
+    ∃ n t, (parse.Uint.Insts.Fictionet_codecParseBytewise N endian number).run s r = ok (n, t) ∧
+      n.val ≤ r.val.length ∧
+      feed (fullMeaning (parse.Uint.Insts.Fictionet_codecParseBytewise N endian number))
+        (byteMeaning (parse.Uint.Insts.Fictionet_codecParseBytewise N endian number))
+        s (r.val.take n.val) = (t, []) := by
+  have hl := uint_lawful N endian number push_total max_total narrow_total
+  exact byte_loop_run_eq _ _ _ _ hl.full_eq hl.byte_eq
+    (parse.Uint.Insts.Fictionet_codecParseBytewise.run_loop endian number)
+    (fun s r t g => by rw [parse.Uint.Insts.Fictionet_codecParseBytewise.run_loop]; rfl) s r
 
 end Unsigned
+
+#print axioms uint_run_eq_byte
 
 
 theorem count_of_total (v : U64) : ∃ o, parse.count_of v = ok o := by

@@ -1,6 +1,7 @@
 module
 
 public import FictionetCodec
+public import Library
 
 /-! The translated driver refines the bytewise specification on ordered
 sources. The specification is independent of input cuts. -/
@@ -169,6 +170,76 @@ theorem lawful_default {P : Type} (PI : parse.Bytewise P) (full : P → Bool)
   run_eq s r _ := by
     rw [run_default]
     exact default_run_eq_byte full (byteMeaning PI) s r
+
+/-- A `run` written as a loop that gives the parser one byte at a time
+while it is not full and bytes are left, as `Uint` and `ReadArray` have it,
+takes a prefix and leaves the parser as `byte` on each byte would. `loop` is
+the loop the translation writes, given by its unfolding equation. -/
+theorem byte_loop_run_eq {P : Type} (fullF : P → Result Bool) (byteF : P → U8 → Result P)
+    (full : P → Bool) (byte : P → U8 → P)
+    (hfull : ∀ s, fullF s = ok (full s)) (hbyte : ∀ s b, byteF s b = ok (byte s b))
+    (loop : P → Slice U8 → Usize → Bool → Result (Usize × P))
+    (hloop : ∀ s r t g, loop s r t g =
+      if g then do
+        let o ← core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) r t
+        match o with
+        | none => loop s r t false
+        | some b => do
+          let s1 ← byteF s b
+          let t1 ← t + 1#usize
+          let c ← fullF s1
+          loop s1 r t1 (¬ c)
+      else ok (t, s))
+    (s : P) (r : Slice U8) :
+    ∃ n s1, (do let c ← fullF s; loop s r 0#usize (¬ c)) = ok (n, s1) ∧
+      n.val ≤ r.val.length ∧ feed full byte s (r.val.take n.val) = (s1, []) := by
+  have hr := r.property
+  have key : ∀ k (t : Usize) (s' : P), r.val.length - t.val = k → t.val ≤ r.val.length →
+      feed full byte s (r.val.take t.val) = (s', []) →
+      ∃ n s1, loop s' r t (¬ full s') = ok (n, s1) ∧
+        n.val ≤ r.val.length ∧ feed full byte s (r.val.take n.val) = (s1, []) := by
+    intro k
+    induction k with
+    | zero =>
+      intro t s' hk ht hf
+      by_cases hs' : full s' = true
+      · exact ⟨t, s', by rw [hloop]; simp [hs'], ht, hf⟩
+      · have hget : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) r t =
+            ok none := by
+          simp [core.slice.Slice.get, core.slice.index.Usize.get, Slice.getElem?_Usize_eq]
+          omega
+        refine ⟨t, s', ?_, ht, hf⟩
+        rw [hloop]
+        simp only [hs', Bool.false_eq_true, not_false_eq_true, decide_true, ↓reduceIte, hget,
+          bind_ok]
+        rw [hloop]
+        simp
+    | succ k ih =>
+      intro t s' hk ht hf
+      by_cases hs' : full s' = true
+      · exact ⟨t, s', by rw [hloop]; simp [hs'], ht, hf⟩
+      · have hlt : t.val < r.val.length := by omega
+        have hget : core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice U8) r t =
+            ok (some r.val[t.val]) := by
+          simp [core.slice.Slice.get, core.slice.index.Usize.get, Slice.getElem?_Usize_eq,
+            List.getElem?_eq_getElem hlt]
+        obtain ⟨t1, ht1, ht1v⟩ : ∃ t1 : Usize, t + 1#usize = ok t1 ∧ t1.val = t.val + 1 := by
+          have h1 : t.val + (1#usize).val ≤ Usize.max := by scalar_tac
+          obtain ⟨z, hz, hzv⟩ := Library.ok_of_spec (Usize.add_spec h1)
+          exact ⟨z, hz, by rw [hzv]; simp⟩
+        have hf1 : feed full byte s (r.val.take t1.val) = (byte s' r.val[t.val], []) := by
+          rw [ht1v, List.take_succ_eq_append_getElem hlt]
+          rw [feed_append full byte s s' _ _ hf]
+          simp [feed, hs']
+        obtain ⟨n, s1, hl, hn, hfn⟩ :=
+          ih t1 (byte s' r.val[t.val]) (by omega) (by omega) hf1
+        refine ⟨n, s1, ?_, hn, hfn⟩
+        rw [hloop]
+        simp only [hs', Bool.false_eq_true, not_false_eq_true, decide_true, ↓reduceIte, hget,
+          bind_ok, hbyte, ht1, hfull]
+        exact hl
+  obtain ⟨n, s1, hl, hn, hfn⟩ := key _ 0#usize s rfl (by simp) (by simp [feed])
+  exact ⟨n, s1, by simp only [hfull, bind_ok]; exact hl, hn, hfn⟩
 
 /-- `Lawful`, on the states `inv` holds of, which bytes keep. A parser that
 is lawful only on the states its input can reach (a `Record`) is lawful on

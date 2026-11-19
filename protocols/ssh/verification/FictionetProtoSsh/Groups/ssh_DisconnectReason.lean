@@ -1296,91 +1296,92 @@ def ssh.DisconnectReason.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
           | ssh.DisconnectReason.CODEC.At.HostNotAllowedToConnect =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.HostNotAllowedToConnect bytes
             ok ({ self.parts with HostNotAllowedToConnect := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.ProtocolError =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.ProtocolError bytes
             ok ({ self.parts with ProtocolError := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.KeyExchangeFailed =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.KeyExchangeFailed bytes
             ok ({ self.parts with KeyExchangeFailed := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.MacError =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default self.parts.MacError
-                bytes
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
+                self.parts.MacError bytes
             ok ({ self.parts with MacError := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.CompressionError =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.CompressionError bytes
             ok ({ self.parts with CompressionError := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.ServiceNotAvailable =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.ServiceNotAvailable bytes
             ok ({ self.parts with ServiceNotAvailable := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.ProtocolVersionNotSupported =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.ProtocolVersionNotSupported bytes
             ok ({ self.parts with ProtocolVersionNotSupported := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.HostKeyNotVerifiable =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.HostKeyNotVerifiable bytes
             ok ({ self.parts with HostKeyNotVerifiable := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.ConnectionLost =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.ConnectionLost bytes
             ok ({ self.parts with ConnectionLost := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.ByApplication =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.ByApplication bytes
             ok ({ self.parts with ByApplication := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.TooManyConnections =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.TooManyConnections bytes
             ok ({ self.parts with TooManyConnections := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.AuthCancelledByUser =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.AuthCancelledByUser bytes
             ok ({ self.parts with AuthCancelledByUser := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.NoMoreAuthMethodsAvailable =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.NoMoreAuthMethodsAvailable bytes
             ok ({ self.parts with NoMoreAuthMethodsAvailable := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.IllegalUserName =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.IllegalUserName bytes
             ok ({ self.parts with IllegalUserName := ra }, count1)
           | ssh.DisconnectReason.CODEC.At.Other =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default self.parts.Other bytes
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
+                self.parts.Other bytes
             ok ({ self.parts with Other := ra }, count1)
         ok (self.at, p1, i)
     if count != 0#usize

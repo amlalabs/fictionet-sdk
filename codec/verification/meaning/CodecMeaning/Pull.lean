@@ -104,6 +104,74 @@ theorem Parser.pull_from {P α ε I : Type} (m : Parser P α ε) {s0 s : P}
     ⟨fun t ht => h.full_eq t ht, fun t ht => h.byte_eq t ht,
       fun t ht r hf => h.run_eq t ht hf r, fun _ ht b => ht.byte b⟩ hI s hs now i hi
 
+/-- A `run` written as a loop over a step that takes a first piece of the
+bytes left (a record's `run_field`), until a step takes none: from a state
+the parser reaches, where each step takes bytes as `feed` does, the loop
+takes a prefix and leaves the parser as `feed` would. `loop` is the loop the
+translation writes, given by its unfolding equation. -/
+theorem Parser.chunk_loop {P α ε : Type} (m : Parser P α ε) (s0 : P)
+    (step : P → Slice U8 → Result (Usize × P))
+    (hstep : ∀ t, m.Reach s0 t → ∀ r : Slice U8, ∃ n t1, step t r = ok (n, t1) ∧
+      n.val ≤ r.val.length ∧ m.feed t (r.val.take n.val) = (t1, []))
+    (loop : P → Slice U8 → Usize → Bool → Result (Usize × P))
+    (hloop : ∀ s r t g, loop s r t g =
+      if g then do
+        let s' ← parse.rest r t
+        let (c, s1) ← step s s'
+        let t1 ← lift (core.num.Usize.saturating_add t c)
+        loop s1 r t1 (c != 0#usize)
+      else ok (t, s))
+    (t : P) (ht : m.Reach s0 t) (r : Slice U8) :
+    ∃ n t1, loop t r 0#usize true = ok (n, t1) ∧ n.val ≤ r.val.length ∧
+      m.feed t (r.val.take n.val) = (t1, []) := by
+  have hr := r.property
+  have key : ∀ k (u : Usize) (s' : P), r.val.length - u.val = k → u.val ≤ r.val.length →
+      m.Reach s0 s' → m.feed t (r.val.take u.val) = (s', []) →
+      ∃ n t1, loop s' r u true = ok (n, t1) ∧ n.val ≤ r.val.length ∧
+        m.feed t (r.val.take n.val) = (t1, []) := by
+    intro k
+    induction k using Nat.strong_induction_on with
+    | _ k ih =>
+      intro u s' hk hu hs' hf
+      obtain ⟨piece, hget, hpv⟩ := rest_spec r u
+      obtain ⟨c, s1, hst, hc, hfc⟩ := hstep s' hs' piece
+      rw [hpv, List.length_drop] at hc
+      have hsum : (core.num.Usize.saturating_add u c).val = u.val + c.val := by
+        have := Library.usize_sat_add_val u c
+        rw [this]; omega
+      have hf1 : m.feed t (r.val.take (u.val + c.val)) = (s1, []) := by
+        rw [← List.take_append_drop u.val (r.val.take (u.val + c.val)), List.take_take,
+          Nat.min_eq_left (by omega), List.drop_take]
+        rw [m.feed_append_eq _ _ hf]
+        rw [hpv] at hfc
+        rw [show u.val + c.val - u.val = c.val by omega]
+        exact hfc
+      have hs1 : m.Reach s0 s1 := m.reach_of_feed hs' hfc
+      by_cases hz : c = 0#usize
+      · subst hz
+        refine ⟨core.num.Usize.saturating_add u 0#usize, s1, ?_, by rw [hsum]; simp; omega,
+          by rw [hsum]; simpa using hf1⟩
+        rw [hloop]
+        simp only [↓reduceIte, hget, hst, lift, bind_ok]
+        change loop s1 r (core.num.Usize.saturating_add u 0#usize) (0#usize != 0#usize) = _
+        rw [hloop]
+        simp
+      · have hcpos : 0 < c.val := by
+          rcases Nat.eq_zero_or_pos c.val with h0 | h0
+          · exact absurd (UScalar.eq_of_val_eq (by simpa using h0)) hz
+          · exact h0
+        obtain ⟨n, t1, hl, hn, hfn⟩ := ih (r.val.length - (u.val + c.val)) (by omega)
+          (core.num.Usize.saturating_add u c) s1 (by rw [hsum]) (by rw [hsum]; omega) hs1
+          (by rw [hsum]; exact hf1)
+        refine ⟨n, t1, ?_, hn, hfn⟩
+        rw [hloop]
+        simp only [↓reduceIte, hget, hst, lift, bind_ok]
+        change loop s1 r (core.num.Usize.saturating_add u c) (c != 0#usize) = _
+        have hne : (c != 0#usize) = true := by simpa using hz
+        rw [hne]
+        exact hl
+  exact key _ 0#usize t rfl (by simp) ht (by simp [Parser.feed, CodecInputProofs.feed])
+
 section Piece
 
 variable {B : Type} (view : B → Slice U8)

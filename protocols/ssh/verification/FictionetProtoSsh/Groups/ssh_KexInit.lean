@@ -3049,8 +3049,8 @@ def ssh.Message.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
           | ssh.Message.CODEC.At.NewKeys =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default self.parts.NewKeys
-                bytes
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
+                self.parts.NewKeys bytes
             ok ({ self.parts with NewKeys := ra }, count1)
           | ssh.Message.CODEC.At.Other =>
             do

@@ -88,6 +88,53 @@ def parse.Uint.Insts.Fictionet_codecParseBytewise.byte
           }
     else ok { self with so_far := i1, «have» := i2 }
 
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::run]: loop 0:
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+@[rust_loop]
+def parse.Uint.Insts.Fictionet_codecParseBytewise.run_loop
+  {E : Type _} {T : Type _} {N : Std.Usize} (EndianInst : parse.Endian E)
+  (NumberInst : parse.Number T) (self : parse.Uint E T N)
+  (bytes : Slice Std.U8) (taken : Std.Usize) (going : Bool) :
+  Result (Std.Usize × (parse.Uint E T N))
+  := do
+  if going
+  then
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
+        taken
+    match o with
+    | none =>
+      parse.Uint.Insts.Fictionet_codecParseBytewise.run_loop EndianInst
+        NumberInst self bytes taken false
+    | some byte =>
+      let self1 ←
+        parse.Uint.Insts.Fictionet_codecParseBytewise.byte EndianInst
+          NumberInst self byte
+      let taken1 ← taken + 1#usize
+      let b ←
+        parse.Uint.Insts.Fictionet_codecParseBytewise.full EndianInst
+          NumberInst self1
+      parse.Uint.Insts.Fictionet_codecParseBytewise.run_loop EndianInst
+        NumberInst self1 bytes taken1 (¬ b)
+  else ok (taken, self)
+partial_fixpoint
+
+/-- [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}::run]:
+    Source: 'codec/src/parse.rs'
+    Visibility: public -/
+def parse.Uint.Insts.Fictionet_codecParseBytewise.run
+  {E : Type _} {T : Type _} {N : Std.Usize} (EndianInst : parse.Endian E)
+  (NumberInst : parse.Number T) (self : parse.Uint E T N)
+  (bytes : Slice Std.U8) :
+  Result (Std.Usize × (parse.Uint E T N))
+  := do
+  let b ←
+    parse.Uint.Insts.Fictionet_codecParseBytewise.full EndianInst NumberInst
+      self
+  parse.Uint.Insts.Fictionet_codecParseBytewise.run_loop EndianInst NumberInst
+    self bytes 0#usize (¬ b)
+
 /-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Bytewise for fictionet_codec::parse::Uint<E, T, N>}]
     Source: 'codec/src/parse.rs' -/
 @[reducible]
@@ -98,7 +145,8 @@ def parse.Uint.Insts.Fictionet_codecParseBytewise {E : Type _} {T : Type _} (N
     NumberInst
   byte := parse.Uint.Insts.Fictionet_codecParseBytewise.byte EndianInst
     NumberInst
-  run := parse.Bytewise.run.default
+  run := parse.Uint.Insts.Fictionet_codecParseBytewise.run EndianInst
+    NumberInst
 }
 
 /-- [fictionet_codec::parse::{impl fictionet_core::SM<u8> for fictionet_codec::parse::Uint<E, T, N>}::step]:

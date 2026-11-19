@@ -562,8 +562,8 @@ def
           | ssh.authentication.Message.CODEC.At.Success =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default self.parts.Success
-                bytes
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
+                self.parts.Success bytes
             ok ({ self.parts with Success := ra }, count1)
         ok (self.at, p1, i)
     if count != 0#usize

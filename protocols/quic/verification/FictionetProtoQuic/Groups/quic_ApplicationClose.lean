@@ -3303,13 +3303,14 @@ def quic.Frame.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
           | quic.Frame.CODEC.At.Padding =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default self.parts.Padding
-                bytes
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
+                self.parts.Padding bytes
             ok ({ self.parts with Padding := ra }, count1)
           | quic.Frame.CODEC.At.Ping =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default self.parts.Ping bytes
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
+                self.parts.Ping bytes
             ok ({ self.parts with Ping := ra }, count1)
           | quic.Frame.CODEC.At.Ack =>
             do
@@ -3508,7 +3509,7 @@ def quic.Frame.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
           | quic.Frame.CODEC.At.HandshakeDone =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.HandshakeDone bytes
             ok ({ self.parts with HandshakeDone := ra }, count1)
         ok (self.at, p1, i)

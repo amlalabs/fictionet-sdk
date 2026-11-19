@@ -1241,7 +1241,7 @@ def ssh_connection.Message.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
           | ssh_connection.Message.CODEC.At.RequestFailure =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.RequestFailure bytes
             ok ({ self.parts with RequestFailure := ra }, count1)
           | ssh_connection.Message.CODEC.At.ChannelOpen =>

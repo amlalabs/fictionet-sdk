@@ -600,8 +600,8 @@ def tls.TrustedAuthority.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
           | tls.TrustedAuthority.CODEC.At.KeyHash =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default self.parts.KeyHash
-                bytes
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
+                self.parts.KeyHash bytes
             ok ({ self.parts with KeyHash := ra }, count1)
           | tls.TrustedAuthority.CODEC.At.Name =>
             do
@@ -613,7 +613,7 @@ def tls.TrustedAuthority.CODEC.Parser.Insts.Fictionet_codecParseBytewise.run
           | tls.TrustedAuthority.CODEC.At.CertificateHash =>
             do
             let (count1, ra) ←
-              fictionet_codec.parse.Bytewise.run.default
+              fictionet_codec.parse.ReadArray.Insts.Fictionet_codecParseBytewise.run
                 self.parts.CertificateHash bytes
             ok ({ self.parts with CertificateHash := ra }, count1)
         ok (self.at, p1, i)
