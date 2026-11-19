@@ -32,7 +32,7 @@ theorem sample_rtt_mid (W : World B S)
   have k : Keeps t { t with rtt := TcpSpec.sampleRtt t.rtt sample.val } := by
     constructor <;> rfl
   refine ⟨{ s with tcb := { s.tcb with rtt := o } }, ?_,
-    mid_tcb mid r' k (SendCursor.keep k fun h => h)⟩
+    mid_tcb mid r' k (SendShape.keep k rfl)⟩
   unfold rules.Tcp.sample_rtt
   simp [hn, ho, core.mem.replace]
 

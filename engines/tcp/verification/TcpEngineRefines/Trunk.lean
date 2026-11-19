@@ -215,7 +215,7 @@ theorem Rel.mid {W : World B S}
   exact
     ⟨{ body := rel.body
        outlets := ⟨o.ip, o.user⟩
-       frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves⟩
+       frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv⟩
        staged := staged
        releasing := Or.inl rel.idle.2
        released := released
@@ -297,7 +297,7 @@ theorem push_fx_mid (W : World B S)
     { body := ⟨b.tcb, b.window, b.send, b.gather, b.board, b.deferredLen, b.deferredFull,
         b.deferred, b.retained, b.options, b.sentCapacity, b.clock⟩
       outlets := ⟨o.ip, o.user⟩
-      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv⟩
       staged := ⟨by simp only; omega, hfull full, by rw [ht, hfx, List.map_append]; rfl⟩
       releasing := mid.releasing
       released := mid.released
@@ -480,7 +480,9 @@ theorem advise_spec (W : World B S)
                        rw [hiv, ← nx, ← ce]
                        omega }
             window := ⟨w.shape, w.runs, w.next, w.ready, w.held⟩
-            send := b1.send
+            send := by
+              obtain ⟨base, text, rv, sv, hu, hu2, htext, c⟩ := b1.send
+              exact ⟨base, text, rv, sv, hu, hu2, htext, ⟨c.cursor, c.packed, c.fin, c.quiet⟩⟩
             gather := b1.gather
             board := ⟨q.words, q.span, q.una, q.marked, q.clear, q.count⟩
             deferredLen := b1.deferredLen
@@ -492,7 +494,7 @@ theorem advise_spec (W : World B S)
             clock := b1.clock }
         outlets := ⟨m1.outlets.ip, m1.outlets.user⟩
         frame := ⟨m1.frame.pair, m1.frame.ipCapacity, m1.frame.userCapacity, m1.frame.batchReserve,
-          m1.frame.choice, m1.frame.serves⟩
+          m1.frame.choice, m1.frame.serves, m1.frame.recv⟩
         staged := m1.staged
         releasing := m1.releasing
         released := m1.released
