@@ -81,4 +81,188 @@ theorem before_spec (W : World B S)
 
 #print axioms before_spec
 
+/-! ## `finalize`, in three parts
+
+`TcpSpec.finalize before c refresh after effects` is, in order: the R1
+advice and the CWR mark (`advised`, `adviceFx`), `finishEffects` of the
+result, and the timers of the rest (`finalizeRest`). `finalize_split`
+proves the spec function is exactly this composition. The Rust runs the
+same three parts (`Tcp::advise`, `finish_effects`, `timers`). -/
+
+/-- RFC 9293 section 3.8.3 (R1): `finalize` advises IP after a
+retransmission of the head entry once it has been sent R1 times. -/
+def adviceOf (before after : TcpSpec.Tcb) : Bool :=
+  TcpSpec.resent before after &&
+    decide (after.r1 ≤ (after.outstanding.head?.map (fun s => s.transmissions - 1)).getD 0)
+
+/-- The negative advice `finalize` adds. -/
+def adviceIp (before after : TcpSpec.Tcb) : List TcpSpec.Effect :=
+  if adviceOf before after then [.negativeAdvice] else []
+
+/-- The delivery problem `finalize` reports, the first time R1 is reached. -/
+def adviceUser (before after : TcpSpec.Tcb) : List TcpSpec.Effect :=
+  if adviceOf before after &&
+      decide ((before.outstanding.head?.map (fun s => s.transmissions - 1)).getD 0 < after.r1) &&
+      after.reportDelivery then [.deliveryProblem]
+  else []
+
+/-- The effects `finalize` adds after the event's own. -/
+def adviceFx (before after : TcpSpec.Tcb) : List TcpSpec.Effect :=
+  adviceIp before after ++ adviceUser before after
+
+/-- RFC 3168 section 6.1.2: the TCB `finalize` hands `finishEffects`, with
+CWR pending after a window reduction. -/
+def advised (before after : TcpSpec.Tcb) : TcpSpec.Tcb :=
+  let reduced := after.ecnActive && decide (after.congestion.cwnd < before.congestion.cwnd)
+  { after with
+    cwrPending := after.cwrPending || reduced,
+    congestionEnd := if reduced then max after.sndNext after.congestionEnd else after.congestionEnd }
+
+/-- The rest of `TcpSpec.finalize`, after `finishEffects` returned
+`decorated`. Its `resent` reads the queue after `finishEffects`, which leaves the
+queue as the event left it (`finishEffects_outstanding`). -/
+def finalizeRest (before : TcpSpec.Tcb) (c : TcpSpec.Choice) (refresh : Bool)
+    (decorated : TcpSpec.Tcb × List TcpSpec.Effect) : TcpSpec.Tcb × List TcpSpec.Effect :=
+  let after := decorated.1
+  let effects := decorated.2
+  let running := TcpSpec.live after
+  let advanced := !TcpSpec.holdsSequence before.state || decide (before.sndUna < after.sndUna)
+  let acked := effects.any (TcpSpec.carriesAck after.rcvNext)
+  let recommended := if advanced || TcpSpec.resent before after || after.retransmitAt.isNone then
+      after.now + after.rtt.rto
+    else after.retransmitAt.getD (after.now + after.rtt.rto)
+  let recommended := max (TcpSpec.timerFloor after) recommended
+  let retransmitAt := if !running then none
+    else match c.retransmitDeadline with
+      | some d => some (max recommended d)
+      | none => some recommended
+  ({ after with
+     retransmitAt,
+     userDeadline := if !running then none
+       else if refresh then
+         (TcpSpec.r2For after).map (fun duration =>
+           max after.now (retransmitAt.getD after.now) + duration)
+       else if advanced || before.userDeadline.isNone then
+         (TcpSpec.r2For after).map (fun duration =>
+           (after.outstanding.head?.map (fun s => s.firstSentAt)).getD after.now + duration)
+       else before.userDeadline,
+     probeAt := if TcpSpec.persisting after then after.probeAt.or (some (after.now + after.rtt.rto))
+       else none,
+     probeInterval := if before.probeAt.isNone then after.rtt.rto else after.probeInterval,
+     keepAt := if TcpSpec.keepAliveEligible after then
+       after.keepAt.or (some (after.lastReceived + after.keepIdle)) else none,
+     overrideAt := if after.unsent.isEmpty || !TcpSpec.sending after ||
+         TcpSpec.payloadLimit after = 0 ||
+         decide (after.sndUna +
+           (min after.sndWindow (after.congestion.cwnd + TcpSpec.limitedTransmit after.congestion) :
+             Nat) ≤ after.sndNext) then none
+       else if after.overrideAt.isNone || decide (before.sndNext < after.sndNext) then
+         some (after.now + after.overrideTimeout)
+       else after.overrideAt,
+     ackDue := if acked then none else after.ackDue,
+     unackedBytes := if acked then 0 else after.unackedBytes,
+     unackedSegments := if acked then 0 else after.unackedSegments }, effects)
+
+/-- `TcpSpec.finalize` is the advice, then `finishEffects`, then the rest. -/
+theorem finalize_split (before : TcpSpec.Tcb) (c : TcpSpec.Choice) (refresh : Bool)
+    (after : TcpSpec.Tcb) (effects : List TcpSpec.Effect) :
+    TcpSpec.finalize before c refresh after effects =
+      finalizeRest before c refresh
+        (TcpSpec.finishEffects before (advised before after) (effects ++ adviceFx before after)) := by
+  rw [adviceFx, ← List.append_assoc]
+  rfl
+
+theorem foldl_keeps {α β : Type} (P : α → Prop) (f : α → β → α) (hf : ∀ a b, P a → P (f a b)) :
+    ∀ (l : List β) (a : α), P a → P (l.foldl f a)
+  | [], _, h => h
+  | b :: l, a, h => foldl_keeps P f hf l (f a b) (hf a b h)
+
+/-- `finishEffects` leaves the retransmission queue as the event left it:
+it decorates segments and records what they announce, nothing more. -/
+theorem finishEffects_outstanding (before t : TcpSpec.Tcb) (effects : List TcpSpec.Effect) :
+    (TcpSpec.finishEffects before t effects).1.outstanding = t.outstanding := by
+  unfold TcpSpec.finishEffects
+  refine foldl_keeps (fun acc : TcpSpec.Tcb × List TcpSpec.Effect => acc.1.outstanding = t.outstanding)
+    _ ?_ _ (t, []) rfl
+  intro acc e h
+  cases e <;> exact h
+
+
+/-! ## Staging an effect (`push_fx`) -/
+
+theorem take_set_succ {α : Type} (l : List α) (i : Nat) (v : α) (lt : i < l.length) :
+    (l.set i v).take (i + 1) = l.take i ++ [v] := by
+  rw [List.set_eq_take_append_cons_drop]
+  simp only [lt, ↓reduceIte]
+  rw [List.take_append]
+  have : (l.take i).length = i := by simp; omega
+  rw [this, Nat.add_sub_cancel_left, List.take_of_length_le (by omega)]
+  simp
+
+/-- `push_fx` with room stages `x` after the effects staged so far. -/
+theorem push_fx_spec (W : World B S)
+    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (x : rules.Fx B)
+    (lt : s.fx_len.val < 24) :
+    ∃ l : Usize, l.val = s.fx_len.val + 1 ∧
+      rules.Tcp.push_fx W.asRef W.asMut W.clone W.services s x =
+        ok { s with fx := s.fx.set s.fx_len (some x), fx_len := l } := by
+  have len : s.fx.length = 24 := by simp [s.fx.property]
+  have h : s.fx_len < rules.FX := by unfold rules.FX; scalar_tac
+  have h24 : s.fx_len < 24#usize := by scalar_tac
+  obtain ⟨l, hl, hlv⟩ := TableProofs.ok_of_spec (Usize.add_spec (x := s.fx_len) (y := 1#usize)
+    (by scalar_tac))
+  refine ⟨l, by rw [hlv]; rfl, ?_⟩
+  unfold rules.Tcp.push_fx
+  obtain ⟨⟨o, back⟩, hm, -, hb⟩ := TableProofs.ok_of_spec
+    (Array.index_mut_usize_spec s.fx s.fx_len (by rw [len]; exact lt))
+  obtain ⟨a1, ha1, ha1v⟩ := TableProofs.ok_of_spec
+    (Array.update_spec (back o) s.fx_len (some x) (by rw [hb]; simp [len, lt]))
+  have ea : a1 = s.fx.set s.fx_len (some x) := by
+    rw [ha1v, hb, Array.eq_iff]
+    simp only [Array.set_val_eq, List.set_set]
+  simp only [h, ↓reduceIte, hm, bind_ok, hl]
+  simp [massert, h24, ha1, ea]
+
+/-- The staged effects after a push: the ones before, then `x`. -/
+theorem taken_set {α : Type} {N : Usize} (a : Array (Option α) N) (len l : Usize) (x : α)
+    (lt : len.val < N.val) (hl : l.val = len.val + 1) :
+    taken (a.set len (some x)) l = taken a len ++ [x] ∧
+      ((∀ o ∈ a.val.take len.val, o.isSome) →
+        ∀ o ∈ (a.set len (some x)).val.take l.val, o.isSome) := by
+  have hlen : len.val < a.val.length := by rw [a.property]; exact lt
+  have e : (a.set len (some x)).val.take l.val = a.val.take len.val ++ [some x] := by
+    rw [hl, Array.set_val_eq, take_set_succ _ _ _ hlen]
+  refine ⟨?_, fun full o ho => ?_⟩
+  · unfold taken
+    rw [e, List.filterMap_append]
+    simp
+  · rw [e] at ho
+    rcases List.mem_append.mp ho with ho | ho
+    · exact full o ho
+    · simp at ho; rw [ho]; rfl
+
+/-- The relation in the middle of an event keeps across a push with room. -/
+theorem push_fx_mid (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t fx) (x : rules.Fx B)
+    (room : fx.length < 24) :
+    ∃ s', rules.Tcp.push_fx W.asRef W.asMut W.clone W.services s x = ok s' ∧
+      s'.tcb = s.tcb ∧ Mid W s' a t (fx ++ [effect W.view x]) := by
+  obtain ⟨le, full, hfx⟩ := mid.staged
+  have flen : fx.length = s.fx_len.val := by
+    rw [hfx, List.length_map]; exact taken_length _ _ (by simpa using le) full
+  obtain ⟨l, hl, hpush⟩ := push_fx_spec W s x (by omega)
+  obtain ⟨ht, hfull⟩ := taken_set s.fx s.fx_len l x (by simp; omega) hl
+  refine ⟨_, hpush, rfl, ?_⟩
+  have b := mid.body
+  have o := mid.outlets
+  have f := mid.frame
+  exact
+    { body := ⟨b.tcb, b.window, b.send, b.gather, b.stale, b.board, b.deferredLen, b.deferredFull,
+        b.deferred, b.retained, b.options, b.sentCapacity, b.clock⟩
+      outlets := ⟨o.ip, o.user⟩
+      frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves⟩
+      staged := ⟨by simp only; omega, hfull full, by rw [ht, hfx, List.map_append]; rfl⟩
+      owed := mid.owed }
+
 end TcpEngineRefines
