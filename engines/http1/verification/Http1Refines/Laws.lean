@@ -4,8 +4,9 @@ import Http1Refines.Machine
 # The HTTP/1.1 machine keeps its laws (`Http1Machine.laws`)
 
 `Machines.Spec.Laws` for `Http1Machine.spec`: the ghost trace records exactly
-what each step took and each pull gave, and every reachable state is within
-the machine's capacity (`Fits`) with everything given so far as promised.
+what each step took and each pull gave; no step changes the setup; and every
+reachable state is within the machine's capacity (`Fits`) with everything
+given so far as promised.
 -/
 
 namespace Http1Machine
@@ -19,50 +20,63 @@ variable {ε : Type} {P : Setup ε}
 
 /-! ## What the pieces of a step leave alone -/
 
-theorem AppliesWith.frame {sf : SendFacts} {a a' : Conn ε} {i : Input} {es : List Entry}
-    (h : AppliesWith P sf a i es a') : a'.reader = a.reader ∧ a'.trace = a.trace := by
-  obtain ⟨t, us, kept, outs, w', -, -, -, -, -, -, -, rfl⟩ := h
-  exact ⟨rfl, rfl⟩
+/-- A piece of a step that gives and takes nothing and keeps the setup. -/
+def Kept (a a' : Conn ε) : Prop := a'.trace = a.trace ∧ a'.setup = a.setup
 
-theorem Lowers.trace {a a' : Conn ε} {i : Input} (h : Lowers P a i a') : a'.trace = a.trace := by
+theorem Kept.refl (a : Conn ε) : Kept a a := ⟨rfl, rfl⟩
+
+theorem Kept.trans {a b c : Conn ε} (h₁ : Kept a b) (h₂ : Kept b c) : Kept a c :=
+  ⟨h₂.1.trans h₁.1, h₂.2.trans h₁.2⟩
+
+theorem Follows.frame {sf : SendFacts} {a a' : Conn ε} {wait : Bool} {t : State}
+    {es : List Entry} (h : Follows P sf a wait t es a') :
+    a'.reader = a.reader ∧ Kept a a' := by
+  obtain ⟨us, kept, outs, w', -, -, -, -, -, rfl⟩ := h
+  exact ⟨rfl, rfl, rfl⟩
+
+theorem AppliesWith.frame {sf : SendFacts} {a a' : Conn ε} {i : Input} {es : List Entry}
+    (h : AppliesWith P sf a i es a') : a'.reader = a.reader ∧ Kept a a' := by
+  obtain ⟨t, -, -, follows⟩ := h
+  exact follows.frame
+
+theorem Lowers.kept {a a' : Conn ε} {i : Input} (h : Lowers P a i a') : Kept a a' := by
   obtain ⟨-, es, a₁, applies, rfl⟩ := h
   exact applies.frame.2
 
-theorem UpTo.trace {a a' : Conn ε} (h : UpTo P a a') : a'.trace = a.trace := by
+theorem UpTo.kept {a a' : Conn ε} (h : UpTo P a a') : Kept a a' := by
   rcases h with rfl | ⟨i, lowers⟩
-  · rfl
-  · exact lowers.trace
+  · exact Kept.refl _
+  · exact lowers.kept
 
-theorem Reported.trace {a a' : Conn ε} {said : Bool} (h : Reported P a said a') :
-    a'.trace = a.trace := by
+theorem Reported.frame {a a' : Conn ε} {said : Bool} (h : Reported P a said a') : Kept a a' := by
   cases h with
-  | nothing => rfl
-  | input _ lowers => exact lowers.trace
-  | kept _ _ => rfl
-  | content _ _ _ lowers => exact lowers.trace
+  | nothing => exact Kept.refl _
+  | input _ lowers => exact lowers.kept
+  | kept _ _ => exact ⟨rfl, rfl⟩
+  | content _ _ _ lowers => exact lowers.kept
 
-theorem Nexts.trace {a a' : Conn ε} (h : Nexts P a a') : a'.trace = a.trace := by
+theorem Nexts.kept {a a' : Conn ε} (h : Nexts P a a') : Kept a a' := by
   obtain ⟨side, rest, -, -, -, -, rfl⟩ := h
-  rfl
+  exact ⟨rfl, rfl⟩
 
-theorem Reads.trace {a a' : Conn ε} (h : Reads P a a') : a'.trace = a.trace := by
+theorem Reads.kept {a a' : Conn ε} (h : Reads P a a') : Kept a a' := by
   cases h with
-  | release _ _ _ _ => rfl
-  | eof _ _ _ first second => exact second.trace.trans first.trace
-  | carry _ _ _ lowers => exact lowers.trace
-  | discard _ _ _ lowers => exact lowers.trace
-  | extra _ _ _ _ _ _ lowers => exact lowers.trace
+  | release _ _ _ _ => exact ⟨rfl, rfl⟩
+  | eof _ _ _ first second => exact Kept.trans first.kept second.kept
+  | carry _ _ _ lowers => exact lowers.kept
+  | discard _ _ _ lowers => exact lowers.kept
+  | extra _ _ _ _ _ _ lowers => exact lowers.kept
   | step _ _ _ reported next _ =>
     rcases next with rfl | next
-    · exact reported.trace
-    · exact next.trace.trans reported.trace
+    · exact reported.frame
+    · exact Kept.trans reported.frame next.kept
 
-theorem Does.trace {a a' : Conn ε} {w : Work} (h : Does P a w a') : a'.trace = a.trace := by
+theorem Does.kept {a a' : Conn ε} {w : Work} (h : Does P a w a') : Kept a a' := by
   cases w with
   | release =>
     have e : a' = released a := h
     rw [e]
-    rfl
+    exact ⟨rfl, rfl⟩
   | failed =>
     obtain ⟨es, a₁, applies, rfl⟩ := h
     exact applies.frame.2
@@ -72,15 +86,14 @@ theorem Does.trace {a a' : Conn ε} {w : Work} (h : Does P a w a') : a'.trace = 
   | drive =>
     obtain ⟨es, applies⟩ := h
     exact applies.frame.2
-  | read => exact Reads.trace h
+  | read => exact Reads.kept h
 
-theorem Run.keeps {a a' : Conn ε} (h : Run P a a') :
-    a'.trace = a.trace ∧ (Fits P a → Fits P a') := by
+theorem Run.keeps {a a' : Conn ε} (h : Run P a a') : Kept a a' ∧ (Fits P a → Fits P a') := by
   induction h with
-  | rest => exact ⟨rfl, id⟩
+  | rest => exact ⟨Kept.refl _, id⟩
   | step first _ ih =>
     obtain ⟨w, -, does, fits⟩ := first
-    exact ⟨ih.1.trans does.trace, fun _ => ih.2 fits⟩
+    exact ⟨Kept.trans does.kept ih.1, fun _ => ih.2 fits⟩
 
 /-- `Fits` reads only the two queues and the pending exchanges. -/
 theorem Fits.congr {a b : Conn ε} (ups : b.ups = a.ups) (downs : b.downs = a.downs)
@@ -91,102 +104,110 @@ theorem Fits.congr {a b : Conn ε} (ups : b.ups = a.ups) (downs : b.downs = a.do
 
 theorem Take.frame (P : Setup ε) (a : Conn ε) (x : StreamEvent) :
     (Take P a x).core = a.core ∧ (Take P a x).ups = a.ups ∧ (Take P a x).downs = a.downs ∧
-      (Take P a x).trace = a.trace := by
+      Kept a (Take P a x) := by
   cases x with
   | data span =>
     simp only [Take]
-    split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+    split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
   | ended why =>
     simp only [Take]
-    split <;> exact ⟨rfl, rfl, rfl, rfl⟩
-  | readFailed why => exact ⟨rfl, rfl, rfl, rfl⟩
-  | writeFailed why => exact ⟨rfl, rfl, rfl, rfl⟩
-  | failed why => exact ⟨rfl, rfl, rfl, rfl⟩
-  | writeFinished => exact ⟨rfl, rfl, rfl, rfl⟩
-  | closed => exact ⟨rfl, rfl, rfl, rfl⟩
-
-/-- The invariant moves to a state that fits and has given nothing more. -/
-theorem Inv.of {a b : Conn ε} (inv : Inv P a) (fits : Fits P b)
-    (up : b.trace.up = a.trace.up) (down : b.trace.down = a.trace.down) : Inv P b := by
-  refine ⟨fits, ?_, ?_⟩
-  · rw [up]
-    exact inv.2.1
-  · rw [down]
-    exact inv.2.2
+    split <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | readFailed why => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | writeFailed why => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | failed why => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | writeFinished => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  | closed => exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-! ## One input -/
 
 theorem moves_below {a a' : Conn ε} {now : U64} {x : StreamEvent} {o : List Unit}
     (h : Moves P a (.below now x) o a') :
-    a'.trace = { a.trace with below := a.trace.below ++ [x] } ∧ (Inv P a → Inv P a') := by
+    a'.trace = { a.trace with below := a.trace.below ++ [x] } ∧ a'.setup = a.setup ∧
+      (Fits P a → Fits P a') := by
   obtain ⟨a₁, ⟨run, -⟩, rfl⟩ := h
   have frame := Take.frame P (timed a now) x
-  have kept : a₁.trace = a.trace := run.keeps.1.trans frame.2.2.2
-  refine ⟨?_, fun inv => ?_⟩
+  have kept : Kept a a₁ := Kept.trans (Kept.trans ⟨rfl, rfl⟩ frame.2.2.2) run.keeps.1
+  refine ⟨?_, kept.2, fun fits => ?_⟩
   · show ({ a₁.trace with below := a₁.trace.below ++ [x] } : Trace _ _ _ _) = _
-    rw [kept]
-  · have fits : Fits P a₁ :=
-      run.keeps.2 (Fits.congr frame.2.1 frame.2.2.1 (congrArg State.pending frame.1) inv.1)
-    exact Inv.of inv (Fits.congr rfl rfl rfl fits)
-      (congrArg Trace.up kept : a₁.trace.up = a.trace.up)
-      (congrArg Trace.down kept : a₁.trace.down = a.trace.down)
+    rw [kept.1]
+  · exact Fits.congr rfl rfl rfl (run.keeps.2
+      (Fits.congr frame.2.1 frame.2.2.1 (congrArg State.pending frame.1) fits))
 
-theorem Commands.trace {b a' : Conn ε} {c : Cmd} (h : Commands P b c a') :
-    a'.trace = b.trace := by
+theorem Commands.kept {b a' : Conn ε} {c : Cmd} (h : Commands P b c a') : Kept b a' := by
   obtain ⟨-, ⟨-, rfl⟩ | ⟨sf, i, es, -, applies⟩ | ⟨-, -, rfl⟩⟩ := h
-  · rfl
+  · exact ⟨rfl, rfl⟩
   · exact applies.frame.2
-  · rfl
+  · exact ⟨rfl, rfl⟩
 
 theorem moves_above {a a' : Conn ε} {now : U64} {c : Cmd} {o : List Unit}
     (h : Moves P a (.above now c) o a') :
-    a'.trace = { a.trace with above := a.trace.above ++ [c] } ∧ (Inv P a → Inv P a') := by
+    a'.trace = { a.trace with above := a.trace.above ++ [c] } ∧ a'.setup = a.setup ∧
+      (Fits P a → Fits P a') := by
   obtain ⟨a₁, commands, rfl⟩ := h
-  have kept : a₁.trace = a.trace := commands.trace
-  refine ⟨?_, fun inv => ?_⟩
-  · show ({ a₁.trace with above := a₁.trace.above ++ [c] } : Trace _ _ _ _) = _
-    rw [kept]
-  · exact Inv.of inv (Fits.congr rfl rfl rfl commands.1)
-      (congrArg Trace.up kept : a₁.trace.up = a.trace.up)
-      (congrArg Trace.down kept : a₁.trace.down = a.trace.down)
+  have kept : Kept a a₁ := Kept.trans ⟨rfl, rfl⟩ commands.kept
+  refine ⟨?_, kept.2, fun _ => Fits.congr rfl rfl rfl commands.1⟩
+  show ({ a₁.trace with above := a₁.trace.above ++ [c] } : Trace _ _ _ _) = _
+  rw [kept.1]
 
 theorem tick_keeps {a a' : Conn ε} {now : U64} {did : Bool} (h : Tick P a now did a') :
-    a'.trace = a.trace ∧ (Inv P a → Inv P a') := by
+    Kept a a' ∧ (Fits P a → Fits P a') := by
   rcases h with ⟨-, -, run, -⟩ | ⟨-, -, rfl⟩
-  · have kept : a'.trace = a.trace := run.keeps.1
-    exact ⟨kept, fun inv => Inv.of inv (run.keeps.2 (Fits.congr rfl rfl rfl inv.1))
-      (congrArg Trace.up kept) (congrArg Trace.down kept)⟩
-  · exact ⟨rfl, fun inv => Inv.of inv (Fits.congr rfl rfl rfl inv.1) rfl rfl⟩
+  · exact ⟨Kept.trans ⟨rfl, rfl⟩ run.keeps.1,
+      fun fits => run.keeps.2 (Fits.congr rfl rfl rfl fits)⟩
+  · exact ⟨⟨rfl, rfl⟩, fun fits => Fits.congr rfl rfl rfl fits⟩
 
 /-! ## A whole step -/
 
 theorem takes_below {room : Conn ε → Prop} {a a' : Conn ε} {now : U64} {xs : List StreamEvent}
-    {did : Bool} (h : Spec.Takes (Moves P) In.below room (Tick P) now a xs did a') :
-    a'.trace = { a.trace with below := a.trace.below ++ xs } ∧ (Inv P a → Inv P a') := by
+    {did : Bool}
+    (h : Spec.Takes (fun a => Moves a.setup a) In.below room (fun a => Tick a.setup a) now
+      a xs did a') :
+    a'.trace = { a.trace with below := a.trace.below ++ xs } ∧ a'.setup = a.setup ∧
+      (Fits a.setup a → Fits a.setup a') := by
   induction h with
   | done tick =>
-    refine ⟨?_, (tick_keeps tick).2⟩
-    rw [(tick_keeps tick).1]
+    have k := tick_keeps tick
+    refine ⟨?_, k.1.2, k.2⟩
+    rw [k.1.1]
     simp
   | take _ move _ ih =>
     have first := moves_below move
-    refine ⟨?_, fun inv => ih.2 (first.2 inv)⟩
+    rw [first.2.1] at ih
+    refine ⟨?_, ih.2.1, fun fits => ih.2.2 (first.2.2 fits)⟩
     rw [ih.1, first.1]
     simp
 
 theorem takes_above {room : Conn ε → Prop} {a a' : Conn ε} {now : U64} {cs : List Cmd}
-    {did : Bool} (h : Spec.Takes (Moves P) In.above room (Tick P) now a cs did a') :
-    a'.trace = { a.trace with above := a.trace.above ++ cs } ∧ (Inv P a → Inv P a') := by
+    {did : Bool}
+    (h : Spec.Takes (fun a => Moves a.setup a) In.above room (fun a => Tick a.setup a) now
+      a cs did a') :
+    a'.trace = { a.trace with above := a.trace.above ++ cs } ∧ a'.setup = a.setup ∧
+      (Fits a.setup a → Fits a.setup a') := by
   induction h with
   | done tick =>
-    refine ⟨?_, (tick_keeps tick).2⟩
-    rw [(tick_keeps tick).1]
+    have k := tick_keeps tick
+    refine ⟨?_, k.1.2, k.2⟩
+    rw [k.1.1]
     simp
   | take _ move _ ih =>
     have first := moves_above move
-    refine ⟨?_, fun inv => ih.2 (first.2 inv)⟩
+    rw [first.2.1] at ih
+    refine ⟨?_, ih.2.1, fun fits => ih.2.2 (first.2.2 fits)⟩
     rw [ih.1, first.1]
     simp
+
+/-- The invariant moves to a state with the same setup that fits and has
+given nothing more. -/
+theorem Inv.step {a b : Conn ε} (inv : Inv P a) (setup : b.setup = a.setup)
+    (fits : Fits a.setup a → Fits a.setup b) (up : b.trace.up = a.trace.up)
+    (down : b.trace.down = a.trace.down) : Inv P b := by
+  obtain ⟨e, f, ups, downs⟩ := inv
+  subst e
+  refine ⟨setup, fits f, ?_, ?_⟩
+  · rw [up]
+    exact ups
+  · rw [down]
+    exact downs
 
 /-! ## Pulls -/
 
@@ -210,9 +231,9 @@ theorem sum_drop_le (us : List Up) : ((us.drop 1).map Up.octets).sum ≤ (us.map
 
 theorem inv_give_up {a a' : Conn ε} {o : Option Up} (inv : Inv P a) (h : upOut.give a o a') :
     Inv P a' := by
-  obtain ⟨⟨f1, f2, f3, f4, f5⟩, ups, downs⟩ := inv
+  obtain ⟨e, ⟨f1, f2, f3, f4, f5⟩, ups, downs⟩ := inv
   obtain ⟨rfl, rfl⟩ := h
-  refine ⟨⟨?_, f2, ?_, f4, f5⟩, ?_, downs⟩
+  refine ⟨e, ⟨?_, f2, ?_, f4, f5⟩, ?_, downs⟩
   · show (a.ups.drop 1).length ≤ P.lim.user
     rw [List.length_drop]
     omega
@@ -287,23 +308,25 @@ theorem giveDown_no_abort (segment : Nat) (es : List Entry) :
     | close => intro h; cases h
 
 theorem inv_give_down {a a' : Conn ε} {o : Option StreamCommand} (inv : Inv P a)
-    (h : (downOut P).give a o a') : Inv P a' := by
-  obtain ⟨⟨f1, f2, f3, f4, f5⟩, ups, downs⟩ := inv
+    (h : downOut.give a o a') : Inv P a' := by
+  obtain ⟨e, ⟨f1, f2, f3, f4, f5⟩, ups, downs⟩ := inv
+  subst e
   obtain ⟨rfl, rfl⟩ := h
-  have keeps := giveDown_keeps P.lim.segment a.downs
-  refine ⟨⟨f1, ?_, f3, ?_, f5⟩, ups, ?_⟩
-  · show (giveDown P.lim.segment a.downs).2.length - 1 ≤ P.lim.wire
-    have : a.downs.length - 1 ≤ P.lim.wire := f2
+  have keeps := giveDown_keeps a.setup.lim.segment a.downs
+  refine ⟨rfl, ⟨f1, ?_, f3, ?_, f5⟩, ups, ?_⟩
+  · show (giveDown a.setup.lim.segment a.downs).2.length - 1 ≤ a.setup.lim.wire
+    have : a.downs.length - 1 ≤ a.setup.lim.wire := f2
     have := keeps.1
     omega
-  · show ((giveDown P.lim.segment a.downs).2.map Entry.charge).sum ≤ P.lim.wireOctets
+  · show ((giveDown a.setup.lim.segment a.downs).2.map Entry.charge).sum ≤
+      a.setup.lim.wireOctets
     exact Nat.le_trans keeps.2.1 f4
   · intro d mem
-    have mem' : d ∈ a.trace.down ++ (giveDown P.lim.segment a.downs).1.toList := mem
+    have mem' : d ∈ a.trace.down ++ (giveDown a.setup.lim.segment a.downs).1.toList := mem
     rcases List.mem_append.mp mem' with old | new
     · exact downs d old
-    · have given : (giveDown P.lim.segment a.downs).1 = some d := by
-        cases q : (giveDown P.lim.segment a.downs).1 with
+    · have given : (giveDown a.setup.lim.segment a.downs).1 = some d := by
+        cases q : (giveDown a.setup.lim.segment a.downs).1 with
         | none => rw [q] at new; cases new
         | some v =>
           rw [q] at new
@@ -318,7 +341,8 @@ theorem inv_give_down {a a' : Conn ε} {o : Option StreamCommand} (inv : Inv P a
 /-! ## The laws -/
 
 theorem start_inv (P : Setup ε) : Inv P (start P) := by
-  refine ⟨⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩, ?_, ?_⟩
+  refine ⟨rfl, ⟨Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _, Nat.zero_le _⟩,
+    ?_, ?_⟩
   · intro u mem
     cases mem
   · intro d mem
@@ -340,11 +364,19 @@ theorem laws (P : Setup ε) : (spec P).Laws where
   inv_init := by
     rintro a rfl
     exact start_inv P
-  inv_takeBelow inv h := (takes_below h).2 inv
-  inv_takeAbove inv h := (takes_above h).2 inv
+  inv_takeBelow := by
+    intro a now xs did a' inv h
+    have k := takes_below h
+    exact inv.step k.2.1 k.2.2
+      (by rw [k.1]) (by rw [k.1])
+  inv_takeAbove := by
+    intro a now ws did a' inv h
+    have k := takes_above h
+    exact inv.step k.2.1 k.2.2
+      (by rw [k.1]) (by rw [k.1])
   inv_giveUp inv h := inv_give_up inv h
   inv_giveDown inv h := inv_give_down inv h
-  guarantees inv := ⟨inv.2.1, inv.2.2⟩
+  guarantees inv := ⟨inv.2.2.1, inv.2.2.2⟩
 
 #print axioms laws
 

@@ -107,13 +107,24 @@ inductive Shows : UserOut → Up → Prop
       Shows (.repeatWithoutExpect n original) (.repeatWithoutExpect n)
   | closed : Shows .closed .closed
 
+/-- The framing a command names for the body of its message. The codings
+that stay on the content are in the head's fields. -/
+inductive Framing where
+  | none
+  | tunnel
+  | switched
+  | chunked
+  | untilClose
+  | length (n : Nat)
+  deriving DecidableEq, Repr
+
 /-- The parts of a request command, before the encoder has read them. -/
 structure RawRequest where
   method : Octets
   target : Octets
   version : Version
   fields : List Field
-  kind : BodyKind
+  kind : Framing
   wait : Bool
   targetUri : Octets
   toProxy : Bool
@@ -128,7 +139,7 @@ structure RawResponse where
   status : Nat
   reason : Octets
   fields : List Field
-  kind : BodyKind
+  kind : Framing
   drain : Bool
   getLength : Option Nat
   acceptable : Octets
@@ -219,8 +230,9 @@ structure Limits where
 
 /-- What a connection is set up with. `sf` holds the sender facts of the
 messages the engine writes on its own (100 and error responses). `reads` and
-`answers` say which request or response the parts of a command stand for, and
-`protocols` the list an Upgrade value names; the codec fixes all three. -/
+`answers` say which request or response, framed how, the parts of a command
+stand for, and `protocols` the list an Upgrade value names; the codec fixes
+all three. -/
 structure Setup (ε : Type) where
   cfg : Config
   facts : ApplicationFacts
@@ -231,8 +243,8 @@ structure Setup (ε : Type) where
   lim : Limits
   server : Bool
   recovery : Option Recovery
-  reads : RawRequest → Request → Prop
-  answers : RawResponse → Response → Prop
+  reads : RawRequest → Request → BodyKind → Prop
+  answers : RawResponse → Response → BodyKind → Prop
   protocols : Octets → List Octets
 
 /-! ## State -/
@@ -265,11 +277,13 @@ structure Reader where
   started : Bool := false
   carry : Octets := []
 
-/-- The machine's state. `core` is the engine spec's state with its two
-queues left empty: the queues are `ups` and `downs`, in the form the
-application and the stream are given them. `writing` is the encoder's state
-in the message being written. -/
+/-- The machine's state. `setup` is what the connection was set up with; no
+step changes it. `core` is the engine spec's state with its two queues left
+empty: the queues are `ups` and `downs`, in the form the application and the
+stream are given them. `writing` is the encoder's state in the message being
+written. -/
 structure Conn (ε : Type) where
+  setup : Setup ε
   core : State
   writing : Option ε := none
   ups : List Up := []
@@ -371,23 +385,29 @@ inductive Written (P : Setup ε) (sf : SendFacts) (s : State) (wait : Bool) :
       Written P sf s wait none outs rest w' →
       Written P sf s wait w (.close :: outs) (.close :: rest) w'
 
-/-- The shell makes one move of the engine spec on input `i`: the connection
-is HTTP; the move's application outputs are queued as the events that show
-them; the writes it left in the queue stay (`kept`), and the ones it queued
-(`NewWrites`) follow as the entries `es` the encoder gives for them. -/
-def AppliesWith (P : Setup ε) (sf : SendFacts) (a : Conn ε) (i : Input) (es : List Entry)
-    (a' : Conn ε) : Prop :=
-  ∃ t us kept outs w',
-    a.core.live = true ∧ Move P.cfg P.facts a.http i t ∧
+/-- The shell follows the engine spec's state from `a.http` to `t`: the
+application outputs `t` holds are queued as the events that show them; the
+writes left in the queue stay (`kept`), and the ones queued (`NewWrites`)
+follow as the entries `es` the encoder gives for them. -/
+def Follows (P : Setup ε) (sf : SendFacts) (a : Conn ε) (wait : Bool) (t : State)
+    (es : List Entry) (a' : Conn ε) : Prop :=
+  ∃ us kept outs w',
     List.Forall₂ Shows t.user us ∧
     NewWrites a.http t outs ∧ t.transport = kept.map Entry.shadow ++ outs ∧
     kept.Sublist a.downs ∧
-    Written P sf a.http (commandWait i) a.writing outs es w' ∧
+    Written P sf a.http wait a.writing outs es w' ∧
     a' = { a with
       core := { t with user := [], transport := [] }
       writing := w'
       ups := a.ups ++ us
       downs := kept ++ es }
+
+/-- The shell makes one move of the engine spec on input `i`: the connection
+is HTTP, and the shell follows the move. -/
+def AppliesWith (P : Setup ε) (sf : SendFacts) (a : Conn ε) (i : Input) (es : List Entry)
+    (a' : Conn ε) : Prop :=
+  ∃ t, a.core.live = true ∧ Move P.cfg P.facts a.http i t ∧
+    Follows P sf a (commandWait i) t es a'
 
 /-- The lower layer gives the input the codec offers next for the octets
 taken so far, and the shell makes its move. -/
@@ -622,17 +642,17 @@ sender facts its head is encoded with: the connection's, with what the
 command says of this message. Content is one piece of at least one octet and
 at most the configured size. -/
 inductive Asks (P : Setup ε) : Cmd → SendFacts → Command → Prop
-  | request {raw : RawRequest} {r : Request} : P.reads raw r →
+  | request {raw : RawRequest} {r : Request} {kind : BodyKind} : P.reads raw r kind →
       Asks P (.request raw)
         { P.sf with toProxy := raw.toProxy, serverRejectedHigherVersion := raw.rejectedHigher }
-        (.request r raw.kind raw.wait)
-  | response {raw : RawResponse} {r : Response} : P.answers raw r →
+        (.request r kind raw.wait)
+  | response {raw : RawResponse} {r : Response} {kind : BodyKind} : P.answers raw r kind →
       Asks P (.response raw)
         { P.sf with
           getLength := fun _ => raw.getLength
           upgradeAcceptable := P.protocols raw.acceptable
           clientNeedsDowngrade := fun _ => raw.needsDowngrade }
-        (.response r raw.kind raw.drain)
+        (.response r kind raw.drain)
   | content (span : Span) : 0 < span.bytes.length → span.bytes.length ≤ P.lim.piece →
       Asks P (.content span) P.sf (.content span.bytes)
   | finish : Asks P .finish P.sf (.finish [])
@@ -729,7 +749,7 @@ def upOut : Outlet (Conn ε) Up where
     | nil => simp [q] at h
     | cons y ys => simp
   none_same := by
-    rintro ⟨core, writing, ups, downs, reader, tr⟩ _ ⟨h, rfl⟩
+    rintro ⟨setup, core, writing, ups, downs, reader, tr⟩ _ ⟨h, rfl⟩
     cases ups with
     | nil => simp
     | cons y ys => simp at h
@@ -785,32 +805,33 @@ theorem giveDown_none {segment : Nat} {es rest : List Entry}
     | close => simp [giveDown] at h
 
 /-- A pull of the writes for the stream. -/
-def downOut (P : Setup ε) : Outlet (Conn ε) StreamCommand where
+def downOut : Outlet (Conn ε) StreamCommand where
   K := Nat
   rank := ⟨(· < ·), Nat.lt_wfRel.wf, Nat.lt_trans⟩
   measure a := downSize a.downs
-  give a o a' := o = (giveDown P.lim.segment a.downs).1 ∧
+  give a o a' := o = (giveDown a.setup.lim.segment a.downs).1 ∧
     a' = { a with
-      downs := (giveDown P.lim.segment a.downs).2
+      downs := (giveDown a.setup.lim.segment a.downs).2
       trace := { a.trace with down := a.trace.down ++ o.toList } }
   holds a := a.downs ≠ []
   some_lt := by
     rintro a _ x ⟨h, rfl⟩
-    exact giveDown_lt P.lim.segmentRoom (Prod.ext h.symm rfl)
+    exact giveDown_lt a.setup.lim.segmentRoom (Prod.ext h.symm rfl)
   some_holds := by
     rintro a _ x ⟨h, -⟩ empty
     rw [empty] at h
     simp [giveDown] at h
   none_same := by
-    rintro ⟨core, writing, ups, downs, reader, tr⟩ _ ⟨h, rfl⟩
-    obtain ⟨e₁, e₂⟩ := giveDown_none (Prod.ext h.symm rfl : giveDown P.lim.segment downs = (none, _))
+    rintro ⟨setup, core, writing, ups, downs, reader, tr⟩ _ ⟨h, rfl⟩
+    obtain ⟨e₁, e₂⟩ :=
+      giveDown_none (Prod.ext h.symm rfl : giveDown setup.lim.segment downs = (none, _))
     subst e₁
     simp [giveDown]
 
 /-! ## The machine -/
 
 /-- A connection just established (RFC 9112 9.1). -/
-def start (P : Setup ε) : Conn ε := { core := initial P.server P.recovery }
+def start (P : Setup ε) : Conn ε := { setup := P, core := initial P.server P.recovery }
 
 /-- What the machine promises of each event it gives the application:
 content is within the octet budget of the application queue. -/
@@ -825,19 +846,23 @@ def Promised (P : Setup ε) : StreamCommand → Prop
   | .abort => False
   | _ => True
 
-/-- Every reachable state is within the machine's capacity, and everything
-given so far is as promised. -/
+/-- Every reachable state has the setup it started with, is within the
+machine's capacity, and has given only what was promised. -/
 def Inv (P : Setup ε) (a : Conn ε) : Prop :=
-  Fits P a ∧ (∀ u ∈ a.trace.up, u.Promised P) ∧ (∀ d ∈ a.trace.down, Promised P d)
+  a.setup = P ∧ Fits P a ∧ (∀ u ∈ a.trace.up, u.Promised P) ∧
+    (∀ d ∈ a.trace.down, Promised P d)
 
-/-- The HTTP/1.1 machine. A handed-over connection takes nothing more from
-the stream, for good (`spent`); its queued events stay drainable. -/
+/-- The HTTP/1.1 machine set up with `P`. Each step, room and wake reads the
+setup from the state, which starts as `P` and never changes, so one relation
+to a translated engine serves every setup. A handed-over connection takes
+nothing more from the stream, for good (`spent`); its queued events stay
+drainable. -/
 noncomputable def spec (P : Setup ε) :
     Machines.Spec (Conn ε) StreamEvent Up Cmd StreamCommand :=
-  Spec.ofTransitions (Moves P) In.below In.above (Tick P)
-    (fun a => a = start P) (Inv P) RoomBelow (TakesCommand P) (wake P)
-    (fun a => a.core.handoff ≠ none) upOut (downOut P) (fun a => a.trace)
-    (fun _ => True) (fun _ => True)
+  Spec.ofTransitions (fun a => Moves a.setup a) In.below In.above (fun a => Tick a.setup a)
+    (fun a => a = start P) (Inv P) RoomBelow (fun a => TakesCommand a.setup a)
+    (fun a => wake a.setup a) (fun a => a.core.handoff ≠ none) upOut downOut
+    (fun a => a.trace) (fun _ => True) (fun _ => True)
     (fun us => ∀ u ∈ us, u.Promised P) (fun ds => ∀ d ∈ ds, Promised P d)
 
 end Http1Machine
