@@ -250,7 +250,10 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         intro h hh le
         simp only [shellB, tcbOf, baseB, base, List.mem_singleton] at hh
         subst hh
-        simp [shellB, tcbOf, tcbB, tcb] at le }
+        simp [shellB, tcbOf, tcbB, tcb] at le
+      positions := by
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          simp [shellB, tcbOf, baseB, base, tcbB, tcb, rposOf, TcpSpec.honoredWindow] }
   -- The part of `Inv` that holds between two inputs.
   have keys : (heldList w3).map Prod.fst = [4 - 2 ^ 32, 5 - 2 ^ 32] := by
     simp only [heldList, start3, ready3, held3]

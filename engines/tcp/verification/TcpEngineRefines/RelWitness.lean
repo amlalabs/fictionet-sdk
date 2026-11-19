@@ -455,7 +455,10 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         intro h hh le
         simp only [shell, tcbOf, base, List.mem_singleton] at hh
         subst hh
-        simp [shell, tcbOf, tcb] at le }
+        simp [shell, tcbOf, tcb] at le
+      positions := by
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          simp [shell, tcbOf, base, tcb, rposOf, TcpSpec.honoredWindow] }
   have keys : (heldList w3).map Prod.fst = [4 - 2 ^ 32, 5 - 2 ^ 32] := by
     simp only [heldList, start3, ready3, held3]
     show (heldFrom 64 [48#u64] w3.bytes.val 2 62).map Prod.fst = _
