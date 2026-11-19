@@ -1243,4 +1243,52 @@ theorem handshake_ends_by (tr : Trace) {n m limit base : Nat} (order : n ≤ m) 
 #print axioms idle_closes_by
 #print axioms handshake_ends_by
 
+/-! ## Every outstanding packet has a timer (task 4) -/
+
+/-- A pending time-threshold wait is a wake time. -/
+theorem loss_pending_wake {s : Machine} (lp : LossPending s) : ∃ d, WakeAt s d := by
+  obtain ⟨_, _, _, _, _, row, ua, ul, fl, pa, lt, acked⟩ := lp
+  exact ⟨_, .lossTime row ua ul fl pa lt acked⟩
+
+/-- An eligible space has a PTO time, unless the loss timer or the
+amplification limit holds it. -/
+theorem eligible_wake {s : Machine} (r : Reachable s) (live : Live s.phase) {space : Space}
+    (elig : PtoEligible s space) : AmplificationBlocked s ∨ ∃ d, WakeAt s d := by
+  by_cases blocked : AmplificationBlocked s
+  · exact .inl blocked
+  by_cases lp : LossPending s
+  · exact .inr (loss_pending_wake lp)
+  obtain ⟨n, rec, e, ua, ul, el⟩ := elig.2.1
+  obtain ⟨last, hl, -, -⟩ := timer_armed r e ua ul el
+  exact .inr ⟨_, .pto ⟨live, blocked, lp, .inl ⟨elig, last, hl, rfl⟩⟩⟩
+
+/-- RFC 9002 section 6.2.1: an outstanding ack-eliciting packet has a timer.
+`AmplificationBlocked` (section 6.2.2.1) is the only escape; a pending loss
+time is a wake (`WakeAt.lossTime`). -/
+theorem outstanding_has_wake {s : Machine} (r : Reachable s) (live : Live s.phase)
+    {space : Space} {number : Nat} {record : Sent}
+    (out : Liveness.Outstanding s space number record) (kept : s.discarded space = false)
+    (eligible : space = .application → s.phase = .confirmed) :
+    AmplificationBlocked s ∨ ∃ d, WakeAt s d := by
+  obtain ⟨row, ua, ul, el⟩ := out
+  exact eligible_wake r live ⟨kept, ⟨number, record, row, ua, ul, el⟩, eligible⟩
+
+/-- RFC 9002 section 6.2.2.1: a client that has no proof the server validated
+its address has a timer, even with nothing in flight (the anti-deadlock PTO). -/
+theorem handshake_has_wake {s : Machine} (r : Reachable s) (live : Live s.phase)
+    (client : s.role = .client) (waiting : ¬ PeerValidated s) : ∃ d, WakeAt s d := by
+  have notBlocked : ¬ AmplificationBlocked s := fun b => by rw [b.1] at client; cases client
+  by_cases some_ : ∃ sp, PtoEligible s sp
+  · obtain ⟨sp, elig⟩ := some_
+    rcases eligible_wake r live elig with b | w
+    · exact absurd b notBlocked
+    · exact w
+  by_cases lp : LossPending s
+  · exact loss_pending_wake lp
+  exact ⟨_, .pto (space := if s.writeKeys .handshake = true then .handshake else .initial)
+    ⟨live, notBlocked, lp, .inr ⟨waiting, fun other e => some_ ⟨other, e⟩, rfl, rfl⟩⟩⟩
+
+#print axioms outstanding_has_wake
+#print axioms handshake_has_wake
+
 end QuicConnSpec
