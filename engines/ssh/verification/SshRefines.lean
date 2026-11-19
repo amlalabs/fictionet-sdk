@@ -57,3 +57,4 @@ import SshRefines.ReceiveData
 import SshRefines.QueueRequest
 import SshRefines.RequestReply
 import SshRefines.ReceiveClose
+import SshRefines.GlobalReply
