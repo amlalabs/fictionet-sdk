@@ -102,6 +102,6 @@ structure host.TcpHost (P : Type _) (B : Type _) (W : Type _) (N : Std.Usize)
   sending : fictionet_core.queue.Queue Std.Usize M
   earliest : Option fictionet_core.Time
   quiet_until : Option Std.U64
-  drops : Array Std.U64 6#usize
+  drops : Array Std.U64 8#usize
 
 end fictionet_engine_tcp

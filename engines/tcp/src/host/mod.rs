@@ -339,8 +339,8 @@ pub enum DropReason {
     /// RFC 9293 section 3.10.7: an invalid envelope (a broadcast or
     /// multicast destination, an invalid source).
     Invalid,
-    /// The connection had no room for the segment; to TCP it is a segment
-    /// lost on the way.
+    /// The connection had no room for the segment, or the host no row for a
+    /// new connection; to TCP it is a segment lost on the way.
     Full,
     /// A reset for a closed port could not be queued: one waits.
     ReportWaiting,
@@ -349,6 +349,11 @@ pub enum DropReason {
     /// A segment to a listener that LISTEN ignores (RST, or neither SYN nor
     /// ACK).
     Ignored,
+    /// A SYN for a pair whose last connection still holds what its
+    /// application has not read.
+    Retained,
+    /// A SYN whose path gives settings the connection refuses.
+    Refused,
 }
 
 impl DropReason {
@@ -360,6 +365,8 @@ impl DropReason {
             Self::ReportWaiting => 3,
             Self::NoConnection => 4,
             Self::Ignored => 5,
+            Self::Retained => 6,
+            Self::Refused => 7,
         }
     }
 }
@@ -456,7 +463,7 @@ pub struct TcpHost<
     /// RFC 9293 section 3.4.3: no segment is taken and no connection
     /// opened before this time (`TcpSpec.Host.quietUntil`).
     quiet_until: Option<u64>,
-    drops: [u64; 6],
+    drops: [u64; 8],
 }
 
 /// RFC 9293 section 3.4.3: the quiet time, one MSL (`TcpSpec`: `seconds
@@ -565,7 +572,7 @@ impl<
             sending: Queue::new(),
             earliest: None,
             quiet_until: if config.recovery { Some(QUIET) } else { None },
-            drops: [0; 6],
+            drops: [0; 8],
         })
     }
 
@@ -924,15 +931,18 @@ impl<
             None => return,
         };
         let pair = incoming.pair();
+        // A SYN the host has no room for is not taken: to TCP it is a
+        // segment lost on the way, and the peer retransmits it
+        // (`TcpSpec.HostEngine`: no step).
         if self.index.find(&pair).is_some() {
             // The pair's last connection is closed but its application has
             // not read its end yet: no new connection on the pair until then.
-            return self.closed(incoming);
+            return self.drop(DropReason::Retained);
         }
         let path = self.path(&pair);
         let offset = self.iss_offset(&pair);
         let Some(engine) = self.open(&path, offset) else {
-            return self.closed(incoming);
+            return self.drop(DropReason::Refused);
         };
         let row = Row {
             engine,
@@ -942,11 +952,11 @@ impl<
             wake: None,
         };
         let Ok(made) = self.connections.insert(pair, row) else {
-            return self.closed(incoming);
+            return self.drop(DropReason::Full);
         };
         if !self.index.insert(&pair, made) {
             let _ = self.connections.remove(made);
-            return self.closed(incoming);
+            return self.drop(DropReason::Full);
         }
         if let Some(listener) = self.listeners.get_mut(at) {
             listener.half_open += 1;
