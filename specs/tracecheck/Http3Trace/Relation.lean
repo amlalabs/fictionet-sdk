@@ -41,14 +41,71 @@ instance (b : Bool) (fs : List Frame) : Decidable (ControlFramesOk b fs) := by
       | _ => False) := by cases f <;> infer_instance
   infer_instance
 
-def MessageFramesOk (fs : List Frame) : Prop :=
-  let known := fs.filter fun f => match f with | .unknown .. => false | _ => true
-  (known.head?.map (·.type)) = some FrameType.headers ∧
-  ∀ f ∈ known.drop 1, f.type = FrameType.data
+/-- The message one direction of a request stream carries (RFC 9114 §4.1):
+"A client sends an HTTP request on a request stream"; "A server sends zero or
+more interim HTTP responses on the same stream as the request, followed by a
+single final HTTP response". -/
+inductive MessageSide where
+  | request
+  | response
+deriving DecidableEq, Repr
 
-instance (fs : List Frame) : Decidable (MessageFramesOk fs) := by
-  unfold MessageFramesOk
+def Stream.messageSide (s : Stream) : MessageSide :=
+  if s.fromServer then .response else .request
+
+def isHeadersFrame (f : Frame) : Bool := f.type == FrameType.headers
+
+def isDataFrame (f : Frame) : Bool := f.type == FrameType.data
+
+/-- What follows a message's header section (RFC 9114 §4.1): "optionally, the
+content, if present, sent as a series of DATA frames, and optionally, the
+trailer section, if present, sent as a single HEADERS frame". Nothing follows
+the trailer section: "a HEADERS or DATA frame after the trailing HEADERS frame,
+is considered invalid". -/
+def ContentThenTrailers (fs : List Frame) : Prop :=
+  let trailers := fs.dropWhile isDataFrame
+  trailers.length ≤ 1 ∧ ∀ f ∈ trailers, isHeadersFrame f = true
+
+instance (fs : List Frame) : Decidable (ContentThenTrailers fs) := by
+  unfold ContentThenTrailers
   infer_instance
+
+/-- The frame sequence of one direction of a request stream (RFC 9114 §4.1),
+over the known frame types; "Frames of unknown types ... MAY be sent on a
+request or push stream before, after, or interleaved with other frames", so
+they are left out first.
+
+* A request: its header section as a single HEADERS frame, then
+  `ContentThenTrailers`. "A client MUST send only a single request on a given
+  stream", and interim messages are responses only, so exactly one HEADERS
+  frame leads.
+* A response: one or more HEADERS frames, then `ContentThenTrailers`. "A
+  response MAY consist of multiple messages when and only when one or more
+  interim responses (1xx ...) precede a final response", and "Interim
+  responses do not contain content or trailer sections", so each interim
+  response is one HEADERS frame before the final one.
+
+Limit: field sections are not QPACK-decoded here, so a HEADERS frame's
+`:status` is not read. The checker cannot tell an interim response from a
+final one, or a final response from trailers: a response of HEADERS frames
+alone is accepted whichever they are, and the rule that every leading
+HEADERS frame but the last is a 1xx response (RFC 9110 §15.2) is not checked.
+The same sequence over decoded field sections is `HttpSemantics.MessageTail`
+with `HttpSemantics.ResponseSequence`, and the engine's `msgFrame`; both need
+the decoded fields, so this checker states the frame-type part on its own.
+PUSH_PROMISE, which a server may interleave with a response only once the
+client allowed pushes with MAX_PUSH_ID (§4.1, §4.6), is outside this checker
+and rejected here, as before. -/
+def MessageFramesOk (side : MessageSide) (fs : List Frame) : Prop :=
+  let known := fs.filter fun f => match f with | .unknown .. => false | _ => true
+  match side with
+  | .request => known.head?.map isHeadersFrame = some true ∧ ContentThenTrailers (known.drop 1)
+  | .response => known.takeWhile isHeadersFrame ≠ [] ∧
+      ContentThenTrailers (known.dropWhile isHeadersFrame)
+
+instance (side : MessageSide) (fs : List Frame) : Decidable (MessageFramesOk side fs) := by
+  unfold MessageFramesOk
+  cases side <;> infer_instance
 
 def StreamScopeOk (ss : List Stream) (s : Stream) : Prop :=
   if s.id % 4 ≥ 2 then
@@ -85,7 +142,7 @@ instance (ss : List Stream) (s : Stream) : Decidable (StreamScopeOk ss s) := by
 def FramesOk (s : Stream) (data : Bytes) (control : Bool) : Prop :=
   match decodeFrames data with
   | none => False
-  | some fs => (if control then ControlFramesOk s.fromServer fs else MessageFramesOk fs) ∧
+  | some fs => (if control then ControlFramesOk s.fromServer fs else MessageFramesOk s.messageSide fs) ∧
       ∀ f ∈ fs, SendableFrame f
 
 instance (s : Stream) (data : Bytes) (control : Bool) : Decidable (FramesOk s data control) := by

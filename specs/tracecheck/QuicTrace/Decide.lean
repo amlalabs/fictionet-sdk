@@ -10,6 +10,10 @@ instance (r : Role) (id : Nat) : Decidable (RecvOnly r id) := by
   unfold RecvOnly
   infer_instance
 
+instance (r : Role) (id : Nat) : Decidable (SendOnly r id) := by
+  unfold SendOnly
+  infer_instance
+
 instance (n m : Nat) (rs : List AckRange) : Decidable (AckNegative n m rs) :=
   inferInstanceAs (Decidable (∃ iv ∈ ackIntervals n m rs, iv.1 < 0))
 

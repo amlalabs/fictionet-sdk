@@ -11,6 +11,7 @@ require protoDhcpSpec from "../../protocols/dhcp/verification/spec"
 require sshProofs from "../../engines/ssh/verification"
 require protoUdpSpec from "../../protocols/udp/verification/spec"
 require http1Spec from "../../protocols/http1/verification/spec"
+require protoIpSpec from "../../protocols/ip/verification/spec"
 
 package tracecheck where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -43,3 +44,5 @@ package tracecheck where
   globs := #[.submodules `UdpTrace]
 @[default_target] lean_lib Http1Trace where
   globs := #[.submodules `Http1Trace]
+@[default_target] lean_lib IpTrace where
+  globs := #[.submodules `IpTrace]
