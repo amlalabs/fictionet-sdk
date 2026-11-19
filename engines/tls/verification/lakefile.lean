@@ -278,6 +278,21 @@ package tlsSpec where
 -- Decision 1: the alert key always has a record left (fork C).
 @[default_target] lean_lib TlsAlertRoom
 
+-- Decisions 11 and 12: when an endpoint reads a record.
+@[default_target] lean_lib TlsReadAdmission
+
+@[default_target] lean_lib TlsSkipAfterReplyExample
+
+-- Decision 5, as amended by 12: a fatal alert never crosses a gap.
+@[default_target] lean_lib TlsAbortOrder
+
+@[default_target] lean_lib TlsAbortOrderExample
+
+@[default_target] lean_lib TlsKeyUpdateAlertExample
+
+-- Decision 1: both cancel branches at the record boundary, by induction.
+@[default_target] lean_lib TlsCancelBoundary
+
 -- Fable's client-window message invariant and `client_messages_enabled`.
 @[default_target] lean_lib TlsClientMessages
 
@@ -329,3 +344,30 @@ package tlsSpec where
 
 -- The frames of earlyRun: its four received records, in order.
 @[default_target] lean_lib TlsReceiveFramesExample
+
+-- Decision 14: every installed secret is one hash long; the exporter secret.
+@[default_target] lean_lib TlsSecretsHeld
+
+-- Decision 17: the client window of quiet_reachable at a QUIC service position.
+@[default_target] lean_lib TlsQuietWalk
+
+-- Decision 16: h3Service, a QUIC client walk that negotiates h3 (for the QUIC lane).
+@[default_target] lean_lib TlsQuicH3Hello
+@[default_target] lean_lib TlsQuicH3Example
+
+-- R6: quiet_client_position at a position of h3Service.
+@[default_target] lean_lib TlsQuietWalkWitness
+
+-- Decision 14: the exporter step exists under its old premises on reachable states.
+@[default_target] lean_lib TlsExporterEnabled
+
+-- Decision 17: where the server twin of quiet_reachable fails as planned.
+@[default_target] lean_lib TlsQuietServer
+
+@[default_target] lean_lib TlsQuietServerWitness
+
+-- The sent side of the frames is total (R3).
+@[default_target] lean_lib TlsReceiveFramesSent
+
+-- R3 witness: the sent records of earlyClientRun's frames, with their keys.
+@[default_target] lean_lib TlsReceiveFramesSentExample

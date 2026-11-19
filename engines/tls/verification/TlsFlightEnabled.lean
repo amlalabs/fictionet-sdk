@@ -45,9 +45,8 @@ theorem Run.reachable_of_fits {w : Codec} {k : Crypto} {cfg : Config} (r : Run w
   | n + 1, fits => by
     have prev := Run.reachable_of_fits r n (fun i lt => fits i (by omega))
     have few := fits n (by omega)
-    have queue : (if (r.states (n + 1)).failed && !(r.states n).failed then r.effects n
-        else [] ++ r.effects n) = r.effects n := by
-      split <;> simp
+    have queue : queueAfter (r.states n) (r.states (n + 1)) [] (r.effects n) = r.effects n :=
+      queueAfter_nil _ _ _
     have t := Transition.input (r.states n) (r.states (n + 1)) [] (r.effects n) (r.inputs n)
       (r.step n) (by rw [queue]; exact few)
     rw [queue] at t
@@ -251,9 +250,7 @@ theorem mFinished_reachable : Reachable postCodec crypto postConfig ⟨mFinished
 
 theorem mHeld_reachable : Reachable postCodec crypto postConfig ⟨mHeld, []⟩ := by
   have t := Transition.input mFinished mHeld [] [] _ heldStep (by simp)
-  have same : (if mHeld.failed && !mFinished.failed then ([] : List Effect) else [] ++ []) = [] := by
-    split <;> rfl
-  rw [same] at t
+  rw [queueAfter_nil] at t
   exact Reachable.step mFinished_reachable t
 
 /-- The planned statement of tls.md (correction 2), for one configuration. -/

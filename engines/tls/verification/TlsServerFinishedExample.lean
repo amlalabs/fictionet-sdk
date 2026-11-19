@@ -50,6 +50,13 @@ theorem pskTicketedIs : pskTicketed.failed = false ∧ pskTicketed.readClosed = 
     bumpWrite, bump, serverStart, append, pskByIdentity, pskHello, externalPsk, pskReply, ticket,
     helloOf, Has, findExt]
 
+/-- The server's flight has left: nothing it sealed is held. -/
+theorem pskTicketed_outgoing : pskTicketed.outgoing = [] := by
+  simp +decide [pskTicketed, pskFinished, pskExtended, pskAnswered, pskHeard, commitMessage,
+    applyMessage, installEarly, earlyPsk, installHandshake, installApplication, setTraffic,
+    bumpWrite, bump, serverStart, append, pskByIdentity, pskHello, externalPsk, pskReply, ticket,
+    helloOf, Has, findExt]
+
 /-- Opening the record bumps the client handshake read sequence. -/
 theorem pskRead_eq : pskRead = { pskTicketed with earlySkipEnded := true, read := bump pskTicketed.read } := by
   unfold pskRead bumpRead
@@ -87,7 +94,8 @@ theorem clientFinishedStep :
   have decoded : ticketCodec.decode (encode (.finished finishedBytes)) =
       .message (.finished finishedBytes) [] := by decide +kernel
   apply Step.receive _ _ _ clientFinishedRecord _ failed closed
-    (by simp [ReadsRecords]) (by decide +kernel)
+    (by simp [ReadsRecords, pskTicketedIs.2.2.2.2.2.2.2.2.1, pskTicketed_outgoing])
+    (by decide +kernel)
   apply ReceiveRecord.encrypted (info := info) (clear := inner 22 (encode (.finished finishedBytes)) 0)
     (content := encode (.finished finishedBytes)) (kind := 22)
   · simp +decide [recordChecks, goodNil, goodCons, epoch, early]

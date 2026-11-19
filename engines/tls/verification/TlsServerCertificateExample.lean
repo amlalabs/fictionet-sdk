@@ -187,7 +187,7 @@ theorem certReceiveStep :
     serverStart _ helloRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [helloRecord] using deliver)
   exact Step.receive serverStart _ (recordBytes helloRecord) helloRecord _
-    (by rfl) (by rfl) (by simp [ReadsRecords, certConfig, serverConfig]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp [ReadsRecords, certConfig, serverConfig, serverStart]) (by decide +kernel) record
 
 theorem certShareStep :
     Step retryCodec crypto certConfig certHeard (certInputs 1) certShared (certEffects 1) := by

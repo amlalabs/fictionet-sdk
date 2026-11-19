@@ -405,9 +405,11 @@ theorem ReceiveRecord.exists (w : Codec) (k : Crypto) (cfg : Config) (framing : 
       exact ⟨_, _, ReceiveRecord.badMac c _ r info effects good application suite plain skippable
         opened abort⟩
 
-/-- RFC 8446 section 4.4.4: an endpoint reads a record unless it is a client
-between the server's Finished and its own (`ReadsRecords`), or it has stopped
-reading, in which case the record is ignored. -/
+/-- RFC 8446 sections 4.4.4, 4.2.10, 5.3 and 6.2: an endpoint reads a record
+unless it is in one of the windows of `ReadsRecords` (a client between the
+server's Finished and its own, a server that owes its hello reply, or any
+endpoint holding a record it sealed), or it has stopped reading, in which
+case the record is ignored. -/
 def Reading (cfg : Config) (c : State) : Prop :=
   ReadsRecords cfg c ∨ (c.failed = true ∨ c.readClosed = true)
 
@@ -499,7 +501,7 @@ theorem Path.drain (w : Codec) (k : Crypto) (cfg : Config) (c : State) (pending 
   | cons effect rest ih => exact Path.cons (Transition.drain c effect rest) ih
 
 /-- Whether the endpoint reads this arrival now: every arrival except a
-record that a client owing its Finished leaves in the transport. -/
+record it leaves in the transport (`ReadsRecords`). -/
 def ReadsArrival (cfg : Config) (c : State) : Input → Prop
   | .record _ => Reading cfg c
   | _ => True
@@ -522,10 +524,8 @@ theorem reachable_takes_arrival {w : Codec} {k : Crypto} {cfg : Config}
     intro d effects step few
     refine ⟨_, Transition.input c d pending effects input step ?_⟩
     simp only at space
-    split
-    · omega
-    · simp only [List.length_append]
-      omega
+    have := queueAfter_length_le c d pending effects
+    omega
   cases arrives with
   | record wire =>
     obtain ⟨d, effects, step⟩ := Step.record_exists framing aead inv reads wire
@@ -590,18 +590,20 @@ theorem reachable_no_deadlock {w : Codec} {k : Crypto} {cfg : Config}
         ⟨erase c, effects⟩ := by
       have t := Transition.input c (erase c) [] effects .internalFailure
         (Step.internalFailure c (erase c) effects running abort)
-        (by simp only [TlsEngine.erase, running, Bool.not_false, Bool.and_true, ite_true]; omega)
-      simpa [TlsEngine.erase, running] using t
+        (by rw [queueAfter_nil]; omega)
+      simpa [queueAfter_nil] using t
     obtain ⟨wire, rfl⟩ : ∃ wire, input = .record wire := by
       cases input
       case record wire => exact ⟨wire, rfl⟩
       all_goals exact absurd trivial reads
     have taken : Transition w k cfg ⟨erase c, effects⟩ (.input (.record wire)) .silent
         ⟨erase c, effects⟩ := by
+      have notFresh : ((erase c).failed && !(erase c).failed) = false := by simp [TlsEngine.erase]
       have t := Transition.input (w := w) (k := k) (cfg := cfg) (erase c) (erase c) effects []
         (.record wire)
-        (Step.ignored (erase c) wire (Or.inl rfl)) (by simp [TlsEngine.erase]; omega)
-      simpa [TlsEngine.erase] using t
+        (Step.ignored (erase c) wire (Or.inl rfl))
+        (by rw [queueAfter_of_not_fresh _ _ notFresh]; simp; omega)
+      simpa [queueAfter_of_not_fresh _ _ notFresh] using t
     refine ⟨⟨erase c, effects⟩, ?_⟩
     simp only [owed, reads, ite_false, List.map_cons, List.map_nil]
     have tail := Path.cons failing (Path.cons taken (Path.nil _))
