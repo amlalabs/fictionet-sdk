@@ -77,11 +77,15 @@ theorem read_used {σ : Type} (e : Engine σ) (h : Obligations e)
     exact Nat.min_le_left _ _
 
 /-- A read from any transport is a peer input and does not wait on local
-    submission capacity. The count concerns the actual framing prefix. -/
+    submission capacity. The count concerns the actual framing prefix.
+    Owner decision 1: a DATA frame read must keep its stream's 64-bit
+    content count below 2^64 (`fit`, the decision's run hypothesis); every
+    other frame read has no count to keep. -/
 theorem read_admitted {σ : Type} {e : Engine σ} (h : Obligations e)
     (cfg : Config) (s : σ) (reachable : e.Reachable cfg s)
     (bytes : Bytes) (input : Input) (used : Nat)
-    (read : e.read s bytes = some (input, used)) :
+    (read : e.read s bytes = some (input, used))
+    (fit : input.countsFit (e.view s)) :
     0 < used ∧ (e.step s input).1 = true := by
   have shape : 0 < used ∧
       (input.localSubmission = false ∧ input.supported (e.view s) = true) := by
@@ -101,7 +105,10 @@ theorem read_admitted {σ : Type} {e : Engine σ} (h : Obligations e)
       refine ⟨?_, ?_⟩
       · rcases wire.2 with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> omega
       · cases decoded with
-        | ok frame => rcases report with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩ <;> exact ⟨rfl, rfl⟩
+        | ok frame =>
+          rcases report with ⟨_, rfl, _⟩ | ⟨_, rfl, _⟩
+          · exact ⟨rfl, rfl⟩
+          · exact ⟨rfl, (Input.supported_receive _ _ _).mpr fit⟩
         | error violation =>
           obtain ⟨rfl, _⟩ := report
           unfold violationInput
@@ -138,11 +145,12 @@ def receiveOctets (e : Engine σ) (s : σ) (offset : Nat) (bytes : Bytes) :
 theorem receiveOctets_reports_prefix {σ : Type} {e : Engine σ} (h : Obligations e)
     (cfg : Config) (s : σ) (reachable : e.Reachable cfg s) (offset : Nat)
     (bytes : Bytes) (input : Input) (used : Nat)
-    (read : e.read s bytes = some (input, used)) :
+    (read : e.read s bytes = some (input, used))
+    (fit : input.countsFit (e.view s)) :
     receiveOctets e s offset bytes =
       some ⟨(e.step s input).2, receipt (e.view s) bytes offset used⟩ ∧
       0 < used ∧ used ≤ bytes.length := by
-  obtain ⟨positive, accepted⟩ := read_admitted h cfg s reachable bytes input used read
+  obtain ⟨positive, accepted⟩ := read_admitted h cfg s reachable bytes input used read fit
   exact ⟨by simp [receiveOctets, read, accepted], positive,
     read_used e h cfg s reachable bytes input used read⟩
 

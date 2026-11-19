@@ -95,17 +95,20 @@ theorem frame_input_nonlocal {limits : Hpack.Limits} {ctx next : Hpack.Ctx}
   | ok frame =>
     rcases selected with ⟨_, rfl, _⟩ | ⟨fields, rfl, _⟩ <;> rfl
 
-/-- Every input produced from a real read is an accepted RFC engine step.
-    This includes bad magic, early header rejection and HPACK errors, and
-    transfers only the consumed prefix of the received octets. -/
+/-- Every input produced from a real read is an accepted RFC engine step,
+    while a DATA frame keeps its stream's 64-bit content count below 2^64
+    (`fit`, owner decision 1's run hypothesis). This includes bad magic,
+    early header rejection and HPACK errors, and transfers only the
+    consumed prefix of the received octets. -/
 theorem read_submission {σ : Type} {e : Engine σ} (h : Obligations e)
     (cfg : Config) (s : σ) (reachable : e.Reachable cfg s)
     (bytes : Bytes) (input : Input) (used : Nat)
-    (read : e.read s bytes = some (input, used)) :
+    (read : e.read s bytes = some (input, used))
+    (fit : input.countsFit (e.view s)) :
     0 < used ∧ used ≤ bytes.length ∧ (e.step s input).1 = true ∧
     Submission (e.view s) input true (e.view (e.step s input).2) ∧
     Step (e.view s) input (e.view (e.step s input).2) := by
-  obtain ⟨positive, taken⟩ := Reading.read_admitted h cfg s reachable bytes input used read
+  obtain ⟨positive, taken⟩ := Reading.read_admitted h cfg s reachable bytes input used read fit
   have within := Reading.read_used e h cfg s reachable bytes input used read
   obtain ⟨options, accepted, advanced⟩ := h.step cfg s input reachable
   exact ⟨positive, within, taken, ⟨options, accepted.trans taken, advanced⟩,
