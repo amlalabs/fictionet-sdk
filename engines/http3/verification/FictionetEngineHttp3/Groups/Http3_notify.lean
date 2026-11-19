@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Error
-public import FictionetEngineHttp3.Groups.RequiredSection
+public import FictionetEngineHttp3.Groups.Sending
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.Rejection

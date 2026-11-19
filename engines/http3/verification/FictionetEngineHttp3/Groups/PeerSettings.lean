@@ -139,6 +139,7 @@ inductive Event where
   Option Std.U64 →
   fictionet_proto_qpack.qpack.Prefix →
   Event
+| SectionTooLarge : Std.U64 → Std.U64 → Event
 | Finish : Std.U64 → Event
 | Reset : Std.U64 → Error → Event
 | Stop : Std.U64 → Error → Event

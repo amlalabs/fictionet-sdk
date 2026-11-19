@@ -5,6 +5,7 @@ import Http3EngineRefines.LiveFrame
 import Http3EngineRefines.Decoder
 import Http3EngineRefines.FeedbackOne
 import Http3EngineRefines.Sections
+import Http3EngineRefines.TooLarge
 
 /-! # Every live event
 
@@ -136,6 +137,9 @@ theorem live_prepared (h : Rel c s a) (closed : a.closed = false) {ev : fictione
     subst he
     obtain ⟨o, ho, hp, _⟩ := live_section_prefix h closed w push p ready
     exact ⟨o, ho, hp⟩
+  | SectionTooLarge w m =>
+    subst he
+    exact live_section_too_large h closed w m ready
   | IncreasePush push =>
     subst he
     obtain ⟨o, ho, hp, _⟩ := live_increase_push h closed push ready

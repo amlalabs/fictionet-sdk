@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
-public import FictionetEngineHttp3.Groups.RequiredSection
+public import FictionetEngineHttp3.Groups.Sending
 public import FictionetEngineHttp3.Groups.PeerSettings
 public import FictionetEngineHttp3.Groups.Opportunity
 public import FictionetEngineHttp3.Groups.holds_some

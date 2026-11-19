@@ -190,7 +190,8 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
   obtain ⟨r, hr, hrh⟩ := Http3Rows.new_spec ROWS fictionet_engine_http3.Row.Insts.CoreMarkerCopy
     { kind := .Ignored, «local» := false, receiving_open := false, sending_open := false,
       settings_seen := false, peer_asked_rejected := false, receiving_abandoned := false,
-      cancellation_notified := false, decoding_abandoned := false, pending := .Empty }
+      cancellation_notified := false, decoding_abandoned := false, pending := .Empty,
+      sending := .Initial }
   obtain ⟨d, hd, hdh⟩ := DequeProofs.new_spec fictionet_engine_http3.Lower LOWER
   obtain ⟨d1, hd1, hd1h⟩ := DequeProofs.new_spec fictionet_engine_http3.Upper UPPER
   obtain ⟨d2, hd2, hd2h⟩ := DequeProofs.new_spec U64 LOWER

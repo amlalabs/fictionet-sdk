@@ -210,7 +210,7 @@ theorem section_required_to (h : Rel c s a) (closed : a.closed = false)
     (hids : a.streamIds = rs.map (·.1.val)) (hst : ∀ id, a.streams id = lookup rs id)
     (k : Usize) (hk : k.val < rs.length) (w : U64) (hw : rs[k.val].1 = w)
     (hreq : kind rs[k.val].2.kind = .request) (hro : rs[k.val].2.receiving_open = true)
-    (hab : rs[k.val].2.receiving_abandoned = false) (hpe : pendingOf rs[k.val].2.pending = [])
+    (hab : rs[k.val].2.receiving_abandoned = false ∧ rs[k.val].2.sending = .Initial) (hpe : pendingOf rs[k.val].2.pending = [])
     (push : Option U64) (enc : U64)
     (hrecv : Http3Engine.receiveSectionRequired c a w.val (push.map (·.val)) enc.val =
       match Http3Engine.reconstructRequired (Http3Engine.settingsValues c.localSettings).table
@@ -428,7 +428,7 @@ theorem live_section_required (h : Rel c s a) (closed : a.closed = false) (w : U
       · exact hreq (by simpa [row] using e)
       · cases hkd : rs[k.val].2.kind <;> simp [row, hkd, kind] at e
   simp only [hreq, decide_true, ↓reduceIte]
-  obtain ⟨server, hab⟩ := request_row_facts h.toCore hs hreq hro
+  obtain ⟨server, hab, hsd⟩ := request_row_facts h.toCore hs hreq hro
   have hsrc : ∃ row, a.streams w.val = some row ∧ Http3Engine.FramedSource row :=
     ⟨_, hs, by simp [Http3Engine.FramedSource, row, hro, hreq]⟩
   have cstep := Http3Engine.CoreStep.sectionRequired (c := c) a w.val _ enc.val hpb hsrc hready
@@ -462,7 +462,7 @@ theorem live_section_required (h : Rel c s a) (closed : a.closed = false) (w : U
       simp only [Http3Engine.receiveSectionRequired, hs, row, hro, hreq, hab]
       simp [Http3Engine.placementError]
       rfl
-    obtain ⟨p, hp, hpre⟩ := section_required_to h closed ready rs hrs hnd hids hst k hk w hw hreq hro hab hpe
+    obtain ⟨p, hp, hpre⟩ := section_required_to h closed ready rs hrs hnd hids hst k hk w hw hreq hro ⟨hab, hsd⟩ hpe
       none enc hrecv cstep
     exact ⟨some p, by simp [hp], hpre.prepared, fun q hq => by cases hq; exact hpre⟩
 

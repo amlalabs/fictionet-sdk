@@ -38,6 +38,7 @@ def world (event : Event) : Result Bool := do
   | Event.Decoder _ _ => ok false
   | Event.SectionRequired _ _ _ => ok false
   | Event.SectionPrefix _ _ _ => ok false
+  | Event.SectionTooLarge _ _ => ok false
   | Event.Finish _ => ok false
   | Event.Reset _ _ => ok false
   | Event.Stop _ _ => ok false

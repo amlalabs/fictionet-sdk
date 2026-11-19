@@ -261,6 +261,7 @@ def fromRust : fictionet_engine_http3.Event → Option Http3Engine.Event
   | .Decoder stream i => some (.decoder stream.val (decoderInstr i))
   | .SectionRequired stream push enc => some (.sectionRequired stream.val (push.map (·.val)) enc.val)
   | .SectionPrefix stream push p => some (.sectionPrefix stream.val (push.map (·.val)) (prefixOf p))
+  | .SectionTooLarge stream minimum => some (.sectionTooLarge stream.val minimum.val)
   | .Frame _ _ _ => none
   | .Finish stream => some (.finish stream.val)
   | .Reset stream err => some (.reset stream.val (error err))

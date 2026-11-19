@@ -5617,13 +5617,16 @@ of a field section prefix is such an integer too (RFC 9204 section
 2^64 - 1 delivers only prefixes in the domain (`readPrefix_inDomain`), and
 refuses a larger one with the error RFC 9204 section 7.4 names for a value
 past an implementation's limit, an input in the domain with a core step
-(`sectionPrefix_overLimit`). -/
+(`sectionPrefix_overLimit`). The size an oversized section needs is a sum
+the reader keeps; one past 64 bits steps exactly as 2^64 - 1 does
+(`sectionTooLarge_saturate`), so a reader that saturates loses nothing. -/
 def InDomain : Event → Prop
   | .tick milliseconds => milliseconds < 2 ^ 64
   | .decoder _ (.sectionAck stream) | .decoder _ (.streamCancel stream) => stream < 2 ^ 64
   | .decoder _ (.insertCountIncrement increment) => increment < 2 ^ 64
   | .sectionRequired _ _ encoded => encoded < 2 ^ 64
   | .sectionPrefix _ _ pfx => pfx.delta < 2 ^ 64
+  | .sectionTooLarge _ minimum => minimum < 2 ^ 64
   | _ => True
 
 theorem decoder_inDomain {id : Nat} {i : DecoderInstr} (h : decoderValue i < 2 ^ 64) :

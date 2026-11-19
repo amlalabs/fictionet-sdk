@@ -85,7 +85,7 @@ theorem local_core (h : Core c s a) (rs : Entries) (hnd : (rs.map (·.1.val)).No
     a'.streamIds.countP (Http3Engine.localStreamId c) + slots.countP Option.isNone = 3 ∧
     (∀ id r, a'.streams id = some r → r.kind = .request → c.role = .server) ∧
     (∀ id r, a'.streams id = some r → r.kind = .request →
-      id % 4 < 2 ∧ Http3Engine.localStreamId c id = false ∧ (r.receivingOpen = true → r.receiving = {})) ∧
+      id % 4 < 2 ∧ Http3Engine.localStreamId c id = false ∧ (r.receivingOpen = true → r.receiving = {} ∧ r.sending = {})) ∧
     (Http3Engine.peerRowCount c a' true ≤ c.maxBidirectional ∧
       Http3Engine.peerRowCount c a' false ≤ c.maxUnidirectional) ∧
     (∀ id r, a'.streams id = some r → Http3Engine.localStreamId c id = true →
@@ -149,9 +149,9 @@ theorem local_core (h : Core c s a) (rs : Entries) (hnd : (rs.map (·.1.val)).No
 
 /-- The row of a local critical stream. -/
 def criticalRow : fictionet_engine_http3.Critical → fictionet_engine_http3.Row
-  | .Control => ⟨.Control, true, false, true, true, false, false, false, false, .Empty⟩
-  | .Encoder => ⟨.Encoder, true, false, true, false, false, false, false, false, .Empty⟩
-  | .Decoder => ⟨.Decoder, true, false, true, false, false, false, false, false, .Empty⟩
+  | .Control => ⟨.Control, true, false, true, true, false, false, false, false, .Empty, .Initial⟩
+  | .Encoder => ⟨.Encoder, true, false, true, false, false, false, false, false, .Empty, .Initial⟩
+  | .Decoder => ⟨.Decoder, true, false, true, false, false, false, false, false, .Empty, .Initial⟩
 
 /-- `startup` of the control stream: its row, then its type and SETTINGS
 ahead of everything queued. -/
@@ -212,7 +212,7 @@ theorem control_commit (h : Core c s a) (hn : a.restartPending = none) (w : U64)
     rw [hadd, bind_ok, hs2, bind_ok]; exact hs3
   · convert h3 using 1
     simp [Http3Engine.startup, hb, hnb, h.unfilled.deferred, Http3Engine.putStream, lower, critical,
-      criticalRow, row, kind, Http3Engine.Critical.type]
+      criticalRow, row, kind, Http3Engine.Critical.type, sendingOf]
 
 /-- `startup` of a QPACK stream: its row, then its type after everything
 queued. -/
@@ -266,7 +266,7 @@ theorem qpack_commit (h : Core c s a) (k : fictionet_engine_http3.Critical) (hk 
       simp only [Http3.startup]
       rw [hadd, bind_ok]; exact hs2
     · convert h2 using 1
-      simp [Http3Engine.startup, Http3Engine.emit, Http3Engine.putStream, lower, critical, criticalRow, row, kind,
+      simp [Http3Engine.startup, Http3Engine.emit, Http3Engine.putStream, lower, critical, criticalRow, row, kind, sendingOf,
         Http3Engine.Critical.type]
   | Decoder =>
     have miss' : a.localDecoder = none := by
@@ -307,7 +307,7 @@ theorem qpack_commit (h : Core c s a) (k : fictionet_engine_http3.Critical) (hk 
       simp only [Http3.startup]
       rw [hadd, bind_ok]; exact hs2
     · convert h2 using 1
-      simp [Http3Engine.startup, Http3Engine.emit, Http3Engine.putStream, lower, critical, criticalRow, row, kind,
+      simp [Http3Engine.startup, Http3Engine.emit, Http3Engine.putStream, lower, critical, criticalRow, row, kind, sendingOf,
         Http3Engine.Critical.type]
 
 theorem settings_cost (h : Core c s a) (w : U64) :

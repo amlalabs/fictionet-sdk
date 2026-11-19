@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.RequiredSection
+public import FictionetEngineHttp3.Groups.Sending
 public import FictionetEngineHttp3.Groups.Push
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
@@ -93,7 +94,8 @@ def Http3.new
             receiving_abandoned := false,
             cancellation_notified := false,
             decoding_abandoned := false,
-            pending := Pending.Empty
+            pending := Pending.Empty,
+            sending := Sending.Initial
           }
       let d ← fictionet_core.deque.Deque.new Lower LOWER
       let d1 ← fictionet_core.deque.Deque.new Upper UPPER

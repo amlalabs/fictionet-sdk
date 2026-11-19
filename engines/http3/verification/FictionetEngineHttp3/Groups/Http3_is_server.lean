@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.CloseCause
 public import FictionetEngineHttp3.Groups.Error
-public import FictionetEngineHttp3.Groups.RequiredSection
+public import FictionetEngineHttp3.Groups.Sending
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
 public import FictionetEngineHttp3.Groups.Rejection
@@ -193,5 +193,7 @@ def Http3.commit
   | Transition.SectionPrefix «at» row =>
     let r ← rows.Rows.set Row.Insts.CoreMarkerCopy self.rows «at» row
     ok { self with rows := r }
+  | Transition.TooLarge «at» stream row abandon =>
+    Http3.too_large self «at» stream row abandon
 
 end fictionet_engine_http3

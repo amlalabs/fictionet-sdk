@@ -5,6 +5,7 @@ public import FictionetEngineHttp3.Groups.Direction
 public import FictionetEngineHttp3.Groups.CloseCause
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Critical
+public import FictionetEngineHttp3.Groups.Status
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,6 +40,8 @@ inductive Lower where
 | StreamCancel : Std.U64 → Std.U64 → Lower
 | Goaway : Std.U64 → Std.U64 → Lower
 | MaxPushId : Std.U64 → Std.U64 → Lower
+| Status : Std.U64 → Status → Lower
+| Finish : Std.U64 → Lower
 
 /-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Lower}::clone]:
     Source: 'engines/http3/src/lib.rs'

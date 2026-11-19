@@ -270,6 +270,27 @@ pub struct Row {
     /// The field section begun on this stream whose body the provider
     /// still holds (`pending`).
     pub pending: Pending,
+    /// What the response half has sent (`sending`).
+    pub sending: Sending,
+}
+
+/// How far a row's sending half has got (`sending`, RFC 9114 section 4.1).
+#[derive(Clone, Copy, Debug)]
+pub enum Sending {
+    /// Nothing is sent (phase `initial`).
+    Initial,
+    /// A whole message is sent (phase `finished`, complete): here the 431
+    /// response to an oversized request (`oversizedHeaders`).
+    Finished,
+}
+
+/// A response status the engine sends on its own (RFC 9114 section 4.3.2).
+#[derive(Clone, Copy, Debug)]
+pub enum Status {
+    /// 431 (Request Header Fields Too Large, RFC 6585 section 5): the
+    /// request's field section passes the limit this endpoint advertised
+    /// (RFC 9114 section 4.2.2).
+    FieldsTooLarge,
 }
 
 /// The field section a request stream has begun and not finished
@@ -394,6 +415,15 @@ pub enum Lower {
         stream: u64,
         push: u64,
     },
+    /// A HEADERS frame on request stream `stream` whose field section is
+    /// the one literal `:status` line of `status` (`statusFields`,
+    /// `literalSection`; RFC 9114 section 4.3.2).
+    Status {
+        stream: u64,
+        status: Status,
+    },
+    /// FIN on `stream` (`finish`).
+    Finish(u64),
 }
 
 /// A notification for the application (`Upper` in the spec).
@@ -533,6 +563,14 @@ pub enum Event {
         stream: u64,
         push: Option<u64>,
         prefix: Prefix,
+    },
+    /// The QPACK reader found that the section begun on `stream` needs at
+    /// least `minimum` octets of the field section size limit, more than
+    /// this endpoint advertised (`sectionTooLarge`, RFC 9114 section
+    /// 4.2.2). A reader whose sum passes 64 bits delivers `u64::MAX`.
+    SectionTooLarge {
+        stream: u64,
+        minimum: u64,
     },
     Finish(u64),
     Reset {
@@ -871,6 +909,15 @@ enum Transition {
         at: usize,
         row: Row,
     },
+    /// The request at `at` is refused as too large (`oversizedHeaders`):
+    /// it becomes `row`, the 431 response, FIN and STOP_SENDING go out,
+    /// and a Stream Cancellation is owed when `abandon`.
+    TooLarge {
+        at: usize,
+        stream: u64,
+        row: Row,
+        abandon: bool,
+    },
 }
 
 /// Whether a stream direction is unidirectional.
@@ -1026,9 +1073,20 @@ fn startup_prefix<const N: usize>(lower: &Deque<Lower, N>) -> usize {
 fn mandatory(out: &Lower) -> bool {
     match out {
         Lower::RequestOpen(request) => request.ticket < 3,
+        Lower::Status { .. } => false,
+        Lower::Finish(_) => false,
         _ => true,
     }
 }
+
+/// The charge of the 431 response (`Output.lower`): the command, the
+/// frame, the section, and its one literal line of `:status` (7 octets)
+/// and `431` (3 octets).
+const STATUS_CHARGE: u64 = 14;
+
+/// The least size a field line counts toward the field section limit: its
+/// name and value, plus 32 (RFC 9114 section 4.2.2).
+const LINE_MINIMUM: u64 = 32;
 
 /// One for a set flag, else zero.
 fn one_if(flag: bool) -> u64 {
@@ -1042,6 +1100,7 @@ fn lower_charge(out: &Lower, settings: u64) -> u64 {
         Lower::Settings { .. } => 2 + settings,
         Lower::Goaway { .. } => 2,
         Lower::MaxPushId { .. } => 2,
+        Lower::Status { .. } => STATUS_CHARGE,
         _ => 1,
     }
 }
@@ -1267,6 +1326,7 @@ fn peer_input(event: &Event) -> bool {
         Event::Decoder { .. } => true,
         Event::SectionRequired { .. } => true,
         Event::SectionPrefix { .. } => true,
+        Event::SectionTooLarge { .. } => true,
         Event::Finish(_) => true,
         Event::Reset { .. } => true,
         Event::Stop { .. } => true,
@@ -1691,6 +1751,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 cancellation_notified: false,
                 decoding_abandoned: false,
                 pending: Pending::Empty,
+                sending: Sending::Initial,
             }),
             lower: Deque::new(),
             upper: Deque::new(),
@@ -2108,6 +2169,9 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 push,
                 prefix,
             } => self.prepare_section_prefix(*stream, *push, *prefix),
+            Event::SectionTooLarge { stream, minimum } => {
+                self.prepare_section_too_large(*stream, *minimum)
+            }
             Event::Finish(stream) => self.prepare_finish(*stream),
             Event::Reset { stream, error } => self.prepare_reset(*stream, *error),
             Event::Stop { stream, error } => self.prepare_stop(*stream, *error),
@@ -3016,6 +3080,58 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         Some((Transition::SectionPrefix { at, row }, self.charge))
     }
 
+    /// `CoreStep.sectionTooLarge`: the section begun on a request row
+    /// needs `minimum` octets of the field section limit this endpoint
+    /// advertised, and more than it allows (RFC 9114 sections 4.2.2 and
+    /// 10.5.1). Every field line counts at least 32 octets, so a sum below
+    /// 32 names no section. A section is begun only on a server's request
+    /// row that still receives and has sent nothing, so the refusal is the
+    /// 431 response (`oversizedHeaders`): the row ends both halves, the
+    /// response, FIN and STOP_SENDING with H3_NO_ERROR go out, and the
+    /// decoder owes a Stream Cancellation when the table is in use
+    /// (`abandon`, RFC 9204 section 4.4.2).
+    fn prepare_section_too_large(&self, stream: u64, minimum: u64) -> Option<(Transition, Charge)> {
+        if (minimum <= self.config.field_max) | (minimum < LINE_MINIMUM) {
+            return None;
+        }
+        let at = match self.rows.find(stream) {
+            Some(at) => at,
+            None => return None,
+        };
+        let found = self.rows.get(at);
+        if !found.receiving_open {
+            return None;
+        }
+        match found.pending {
+            Pending::Started(_) => {}
+            Pending::Empty => return None,
+            Pending::Required(_) => return None,
+        }
+        let abandon = self.config.decoder_required & !found.decoding_abandoned;
+        let row = Row {
+            receiving_open: false,
+            sending_open: false,
+            decoding_abandoned: found.decoding_abandoned | abandon,
+            pending: Pending::Empty,
+            sending: Sending::Finished,
+            ..found
+        };
+        let charge = Charge {
+            application: self.charge.application + (STATUS_CHARGE + 1),
+            application_items: self.charge.application_items + 2,
+            mandatory: self.charge.mandatory + (1 + one_if(abandon)),
+            upper: self.charge.upper,
+            upper_items: self.charge.upper_items,
+        };
+        let transition = Transition::TooLarge {
+            at,
+            stream,
+            row,
+            abandon,
+        };
+        Some((transition, charge))
+    }
+
     /// `cancelStream` of a request row whose FIN arrived before its HEADERS
     /// (`processFinish`, phase `initial`). Only a server has request rows,
     /// so the code is H3_REQUEST_INCOMPLETE, never H3_REQUEST_REJECTED: the
@@ -3529,6 +3645,12 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
             Transition::PushCancelled { at, push } => self.cancel_remembered(at, push),
             Transition::SectionRequired { at, row } => self.rows.set(at, row),
             Transition::SectionPrefix { at, row } => self.rows.set(at, row),
+            Transition::TooLarge {
+                at,
+                stream,
+                row,
+                abandon,
+            } => self.too_large(at, stream, row, abandon),
             Transition::Truncated { at, row } => {
                 self.rows.set(at, row);
                 self.connection_error(Error::Frame);
@@ -3755,6 +3877,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                 cancellation_notified: false,
                 decoding_abandoned: false,
                 pending: Pending::Empty,
+                sending: Sending::Initial,
             },
         );
     }
@@ -3835,6 +3958,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                     cancellation_notified: false,
                     decoding_abandoned: false,
                     pending: Pending::Empty,
+                    sending: Sending::Initial,
                 },
             );
             self.peer_bidi += 1;
@@ -3852,6 +3976,7 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
                     cancellation_notified: false,
                     decoding_abandoned: false,
                     pending: Pending::Empty,
+                    sending: Sending::Initial,
                 },
             );
             self.peer_uni += 1;
@@ -4000,6 +4125,25 @@ impl<const ROWS: usize, const LOWER: usize, const UPPER: usize> Http3<ROWS, LOWE
         if abandon {
             self.owe_cancellation(stream);
         }
+        self.command(Lower::Stop {
+            stream,
+            error: Error::NoError,
+        });
+    }
+
+    /// `oversizedHeaders` on the request row at `at`: the decoder owes a
+    /// Stream Cancellation when `abandon`, then the 431 response, FIN, and
+    /// STOP_SENDING with H3_NO_ERROR go out (RFC 9114 section 4.2.2).
+    fn too_large(&mut self, at: usize, stream: u64, row: Row, abandon: bool) {
+        self.rows.set(at, row);
+        if abandon {
+            self.owe_cancellation(stream);
+        }
+        self.command(Lower::Status {
+            stream,
+            status: Status::FieldsTooLarge,
+        });
+        self.command(Lower::Finish(stream));
         self.command(Lower::Stop {
             stream,
             error: Error::NoError,

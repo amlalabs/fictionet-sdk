@@ -215,7 +215,7 @@ theorem peer_row_core (h : Core c s a) (w : U64) (hpeer : Http3Engine.localStrea
   unfold Http3Engine.PeerOpenCredit at credit
   rw [peerRowCount_eq] at credit hpb0 hpu0
   by_cases hd : w.val % 4 < 2
-  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Request, false, true, true, false, false, false, false, false, .Empty⟩ room
+  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Request, false, true, true, false, false, false, false, false, .Empty, .Initial⟩ room
     simp only [hd, decide_true, ↓reduceIte] at credit
     have hmb := u64_val_lt s.config.max_bidirectional
     rw [h.config.maxBidirectional] at credit
@@ -225,11 +225,11 @@ theorem peer_row_core (h : Core c s a) (w : U64) (hpeer : Http3Engine.localStrea
       rw [hr']
       simp only [bind_ok, hpb]
       rfl
-    · have := peer_core h rs hnd hids hst w ⟨.Request, false, true, true, false, false, false, false, false, .Empty⟩ habs hpeer credit'
-        (by simp [hd, peerRow, row, kind]) server r' hh pb s.peer_uni
+    · have := peer_core h rs hnd hids hst w ⟨.Request, false, true, true, false, false, false, false, false, .Empty, .Initial⟩ habs hpeer credit'
+        (by simp [hd, peerRow, row, kind, sendingOf]) server r' hh pb s.peer_uni
         (by simp [hd, hpbv]) (by simp [hd])
-      simpa [hd, peerRow, row, kind] using this
-  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Prefix, false, true, false, false, false, false, false, false, .Empty⟩ room
+      simpa [hd, peerRow, row, kind, sendingOf] using this
+  · obtain ⟨r', hr', hh, _⟩ := push_rows h rs hrs hnd hids hst w habs ⟨.Prefix, false, true, false, false, false, false, false, false, .Empty, .Initial⟩ room
     simp only [hd, decide_false, ↓reduceIte] at credit
     have hmu := u64_val_lt s.config.max_unidirectional
     rw [h.config.maxUnidirectional] at credit
@@ -239,10 +239,10 @@ theorem peer_row_core (h : Core c s a) (w : U64) (hpeer : Http3Engine.localStrea
       rw [hr']
       simp only [bind_ok, hpu]
       rfl
-    · have := peer_core h rs hnd hids hst w ⟨.Prefix, false, true, false, false, false, false, false, false, .Empty⟩ habs hpeer credit'
-        (by simp [hd, peerRow, row, kind]) server r' hh s.peer_bidi pu
+    · have := peer_core h rs hnd hids hst w ⟨.Prefix, false, true, false, false, false, false, false, false, .Empty, .Initial⟩ habs hpeer credit'
+        (by simp [hd, peerRow, row, kind, sendingOf]) server r' hh s.peer_bidi pu
         (by simp [hd]) (by simp [hd, hpuv])
-      simpa [hd, peerRow, row, kind] using this
+      simpa [hd, peerRow, row, kind, sendingOf] using this
 
 theorem peer_credit_spec (h : Core c s a) (bidi : Bool) :
     Http3.peer_credit s bidi = ok (decide (Http3Engine.peerRowCount c a bidi <

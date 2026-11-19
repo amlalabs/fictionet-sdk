@@ -14,6 +14,10 @@ public import FictionetEngineHttp3.Groups.Critical
 public import FictionetEngineHttp3.Groups.Kind
 public import FictionetEngineHttp3.Groups.StartedSection
 public import FictionetEngineHttp3.Groups.RequiredSection
+public import FictionetEngineHttp3.Groups.Sending
+public import FictionetEngineHttp3.Groups.Status
+public import FictionetEngineHttp3.Groups.Pending_Insts_CoreCloneClone_clone
+public import FictionetEngineHttp3.Groups.RequiredSection_Insts_CoreCloneClone_clone
 public import FictionetEngineHttp3.Groups.StartedSection_Insts_CoreCloneClone_clone
 public import FictionetEngineHttp3.Groups.blocked_by
 public import FictionetEngineHttp3.Groups.has_pending
@@ -39,6 +43,8 @@ public import FictionetEngineHttp3.Groups.names_request
 public import FictionetEngineHttp3.Groups.names_discard
 public import FictionetEngineHttp3.Groups.queued
 public import FictionetEngineHttp3.Groups.mandatory
+public import FictionetEngineHttp3.Groups.STATUS_CHARGE
+public import FictionetEngineHttp3.Groups.LINE_MINIMUM
 public import FictionetEngineHttp3.Groups.one_if
 public import FictionetEngineHttp3.Groups.lower_charge
 public import FictionetEngineHttp3.Groups.is_qpack
@@ -123,6 +129,7 @@ public import FictionetEngineHttp3.Groups.Http3_prepare_cancel_request
 public import FictionetEngineHttp3.Groups.Http3_prepare_stop_reading
 public import FictionetEngineHttp3.Groups.Http3_prepare_stop
 public import FictionetEngineHttp3.Groups.Http3_prepare_abort
+public import FictionetEngineHttp3.Groups.Http3_prepare_section_too_large
 public import FictionetEngineHttp3.Groups.Http3_prepare_section_prefix
 public import FictionetEngineHttp3.Groups.Http3_section_required
 public import FictionetEngineHttp3.Groups.Http3_section_placement

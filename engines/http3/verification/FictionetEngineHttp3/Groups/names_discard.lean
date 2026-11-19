@@ -40,6 +40,8 @@ def names_discard
     | Lower.StreamCancel _ _ => ok false
     | Lower.Goaway _ _ => ok false
     | Lower.MaxPushId _ _ => ok false
+    | Lower.Status _ _ => ok false
+    | Lower.Finish _ => ok false
 
 /-- [fictionet_engine_http3::names]:
     Source: 'engines/http3/src/lib.rs' -/
@@ -57,5 +59,7 @@ def names (out : Option Lower) (target : Lower) : Result Bool := do
   | Lower.StreamCancel _ _ => ok false
   | Lower.Goaway _ _ => ok false
   | Lower.MaxPushId _ _ => ok false
+  | Lower.Status _ _ => ok false
+  | Lower.Finish _ => ok false
 
 end fictionet_engine_http3

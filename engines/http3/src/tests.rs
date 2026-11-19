@@ -411,7 +411,7 @@ impl Events {
 
     fn event(&mut self, seen: &[OpenRequest]) -> Event {
         let stream = self.below(24);
-        match self.below(30) {
+        match self.below(31) {
             0 => Event::SendOpportunity,
             1 => Event::OpenQpack(match self.below(3) {
                 0 => Critical::Control,
@@ -509,6 +509,10 @@ impl Events {
                     sign: self.below(2) == 0,
                     delta_base: self.below(3),
                 },
+            },
+            29 => Event::SectionTooLarge {
+                stream,
+                minimum: self.below(200),
             },
             _ => Event::ServiceUnavailable,
         }
@@ -746,6 +750,58 @@ fn section_prefix_continues_the_section() {
     assert!(engine.take(section(0, 0)));
     assert!(engine.take(prefix(0, 0, true, 0)));
     assert!(closed_with(&mut engine, Error::Decompression));
+}
+
+/// RFC 9114 section 4.2.2: a request whose field section passes the
+/// advertised limit gets a 431 response, FIN and STOP_SENDING, and the
+/// stream ends both halves. A size within the limit, or below one field
+/// line's 32, names no oversized section.
+#[test]
+fn section_too_large_answers_431() {
+    let too_large = |minimum| Event::SectionTooLarge { stream: 0, minimum };
+    let mut engine = started(Role::Server, 3);
+    assert!(engine.take(Event::PeerOpen(0)));
+    let _ = lower_all(&mut engine);
+    // No section begun, or only its count: refused.
+    assert!(!engine.take(too_large(101)));
+    assert!(engine.take(section(0, 0)));
+    assert!(!engine.take(too_large(101)));
+    assert!(engine.take(prefix(0, 0, false, 0)));
+    let before = show(&mut engine);
+    // Within the limit of 100: refused.
+    assert!(!engine.take(too_large(100)));
+    assert_eq!(show(&mut engine), before);
+    assert!(engine.take(too_large(101)));
+    let commands = lower_all(&mut engine);
+    assert!(matches!(
+        commands.as_slice(),
+        [
+            Lower::Status {
+                stream: 0,
+                status: Status::FieldsTooLarge
+            },
+            Lower::Finish(0),
+            Lower::Stop {
+                stream: 0,
+                error: Error::NoError
+            }
+        ]
+    ));
+    // The stream no longer receives.
+    assert!(!engine.take(too_large(101)));
+    assert!(!engine.take(section(0, 0)));
+
+    let mut small = config(Role::Server);
+    small.field_max = 10;
+    let mut engine = Engine::new(small, ESTABLISHED).expect("valid configuration");
+    assert!(engine.take(Event::SendOpportunity));
+    let request = request_in(&lower_all(&mut engine));
+    assert!(engine.take(Event::Opened { request, stream: 3 }));
+    assert!(engine.take(Event::PeerOpen(0)));
+    assert!(engine.take(section(0, 0)));
+    assert!(engine.take(prefix(0, 0, false, 0)));
+    assert!(!engine.take(too_large(31)));
+    assert!(engine.take(too_large(32)));
 }
 
 /// RESET_STREAM on a request stream tells the application the request was

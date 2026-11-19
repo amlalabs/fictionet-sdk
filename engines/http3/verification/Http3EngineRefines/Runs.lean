@@ -477,7 +477,7 @@ theorem peer_cancelled {c : Http3Engine.Config} (server : c.role = .server) :
     Http3Engine.peerCode c requestRow .requestCancelled = .requestCancelled := by
   obtain ⟨e, he, hpc⟩ := peer_code_spec (c := c) server engineRequestRow rfl .RequestCancelled 268#u64 rfl
   have hrow : row engineRequestRow = requestRow := by
-    simp [row, kind, requestRow, engineRequestRow]
+    simp [row, kind, requestRow, engineRequestRow, sendingOf]
   rw [hrow] at hpc
   unfold fictionet_engine_http3.peer_code at he
   simp at he

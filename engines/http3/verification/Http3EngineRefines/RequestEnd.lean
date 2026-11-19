@@ -84,14 +84,18 @@ theorem putStream_putStream (a : Http3Engine.Connection) (w : Nat) (r r' : Http3
 abandoned. -/
 theorem request_row_facts (h : Core c s a) {w : Nat} {v : fictionet_engine_http3.Row}
     (hs : a.streams w = some (row v)) (hk : kind v.kind = .request) (ho : v.receiving_open = true) :
-    c.role = .server ∧ v.receiving_abandoned = false := by
+    c.role = .server ∧ v.receiving_abandoned = false ∧ v.sending = .Initial := by
   have hkr : (row v).kind = .request := by simpa [row] using hk
   refine ⟨h.clientRequests w _ hs hkr, ?_⟩
   obtain ⟨_, _, hrecv⟩ := h.requestsOpen w _ hs hkr
-  have := hrecv (by simpa [row] using ho)
-  cases hb : v.receiving_abandoned
-  · rfl
-  · simp [row, hb] at this
+  obtain ⟨hr, hd⟩ := hrecv (by simpa [row] using ho)
+  refine ⟨?_, ?_⟩
+  · cases hb : v.receiving_abandoned
+    · rfl
+    · simp [row, hb] at hr
+  · cases hb : v.sending
+    · rfl
+    · simp [row, hb, sendingOf] at hd
 
 /-! ## FIN before HEADERS -/
 
