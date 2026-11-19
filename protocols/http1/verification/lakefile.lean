@@ -44,6 +44,7 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeTargetFacts
 
 @[default_target] lean_lib Http1BridgeIpLiteral
+
 @[default_target] lean_lib Http1BridgeUriHost
 
 @[default_target] lean_lib Http1BridgeUriHost5
@@ -53,3 +54,15 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeUriHost3
 
 @[default_target] lean_lib Http1BridgeUriHost4
+
+@[default_target] lean_lib Http1BridgeUriStop
+
+@[default_target] lean_lib Http1BridgeUriStop4
+
+@[default_target] lean_lib Http1BridgeUriStop2
+
+@[default_target] lean_lib Http1BridgeUriStop3
+
+@[default_target] lean_lib Http1BridgeUriStop5
+
+@[default_target] lean_lib Http1BridgeUriStop6
