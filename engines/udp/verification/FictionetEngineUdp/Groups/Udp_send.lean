@@ -2,13 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetEngineUdp.Groups.Send
 public import FictionetEngineUdp.Groups.Answer
 public import FictionetEngineUdp.Groups.Request
 public import FictionetEngineUdp.Groups.Udp
 public import FictionetEngineUdp.Groups.header
-public import FictionetEngineUdp.Groups.Udp_send_result
+public import FictionetEngineUdp.Groups.Send
 public import FictionetEngineUdp.Groups.Udp_header_for
+public import FictionetEngineUdp.Groups.Udp_send_result
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

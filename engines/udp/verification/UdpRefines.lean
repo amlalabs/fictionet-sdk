@@ -16,7 +16,7 @@ messages as the spec's values. Bytes the caller owns (`B`) are read through
 Proved here so far: the address and endpoint tests (`is_v4_spec`,
 `same_spec`, `same_family_spec`, `is_group_spec`, `binding_same_spec`,
 `overlaps_spec`), the command room (`user_room_spec`), and two whole
-transitions of the spec, for every state: `drainAnswer` (`answer_next_refines`)
+transitions of the spec, for every state: `drainAnswer` (`answer_next_spec`)
 and `drainIp` (`ip_next_refines`).
 -/
 
@@ -211,8 +211,9 @@ theorem user_room_spec {P B : Type} {N M : Usize} (ip : Ip P)
   cases s.pending <;> cases s.answer <;> rfl
 
 /-- `drainAnswer`: the answer waiting is given, and none waits after. -/
-theorem answer_next_spec {P B : Type} {N M : Usize} (s : Udp P B N M) :
-    Udp.Insts.Fictionet_coreSourceAnswer.next s = ok (s.answer, { s with answer := none }) := by
+theorem answer_next_spec {P B : Type} {N M : Usize} (ip : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M) :
+    Udp.impl.answer ip asRef s = ok (s.answer, { s with answer := none }) := by
   rfl
 
 /-- What the engine has for IP, as the spec state holds it: the waiting
@@ -225,14 +226,15 @@ def IpRel {P B : Type} {N M : Usize} (bytes : B → List UdpSpec.Octet) (s : Udp
 /-- `drainIp`, for every state: the engine gives IP what the spec's
 `ipOutput` gives, and is left as the spec is left. Only the waiting
 request, the waiting report and the turn change. -/
-theorem ip_next_refines {P B : Type} {N M : Usize} (bytes : B → List UdpSpec.Octet)
+theorem ip_next_refines {P B : Type} {N M : Usize} (ip : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (bytes : B → List UdpSpec.Octet)
     (s : Udp P B N M) (a : UdpSpec.State) (h : IpRel bytes s a) :
-    ∃ o s', Udp.Insts.Fictionet_coreSourceIpOutput.next s = ok (o, s') ∧
+    ∃ o s', Udp.Insts.Fictionet_coreSourceDownIpOutput.next ip asRef s = ok (o, s') ∧
       o.map (ipOutput bytes) = (UdpSpec.ipOutput a).1 ∧
       IpRel bytes s' (UdpSpec.ipOutput a).2 ∧
       s' = { s with pending := s'.pending, report := s'.report, report_turn := s'.report_turn } := by
   obtain ⟨hp, hr, ht⟩ := h
-  rcases s with ⟨ip, config, bindings, inboxes, answer, pending, report, turn, drops⟩
+  rcases s with ⟨ipv, config, bindings, inboxes, answer, pending, report, turn, row, drops⟩
   simp only at hp hr ht
   rcases a with ⟨addresses, ips, bound, cap, inbox, rb, rcap, eph, ru, rc, ans, apending, areport, aturn,
     adrops⟩

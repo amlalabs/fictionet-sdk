@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.table_Table
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
-public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Counts
+public import FictionetEngineUdp.Groups.Config
 public import FictionetEngineUdp.Groups.Udp
 public import FictionetEngineUdp.Groups.Udp_new_closure_Insts_CoreOpsFunctionFnMutTupleUsizeQueueDeliveryM
 @[expose] public section
@@ -69,6 +69,7 @@ def Udp.new
                 pending := none,
                 report := none,
                 report_turn := false,
+                next_row := 0#usize,
                 drops := a1
               })
 

@@ -66,7 +66,7 @@ theorem conflicts_work (_ip : Ip P) (_buf : core.convert.AsRef B (Slice U8))
 /-- A trace of the translated IP loop: each constructor is one source
 poll, and each nonempty poll performs precisely one translated ip_input. -/
 inductive IpTrace (ip : Ip P) (buf : core.convert.AsRef B (Slice U8))
-    (src : fictionet_core.Source I (IpInput B)) :
+    (src : fictionet_core.Source I (fictionet_core.stack.Up (IpInput B))) :
     I → Udp P B N M → Bool → Udp P B N M → I → Bool → Nat → Prop where
   | empty {i j s took} (poll : src.next i = ok (none, j)) :
       IpTrace ip buf src i s took s j took 1
@@ -76,21 +76,21 @@ inductive IpTrace (ip : Ip P) (buf : core.convert.AsRef B (Slice U8))
       IpTrace ip buf src i s took t k result (n + 1)
 
 theorem IpTrace.exec {ip : Ip P} {buf : core.convert.AsRef B (Slice U8)}
-    {src : fictionet_core.Source I (IpInput B)} {i j : I} {s t : Udp P B N M}
+    {src : fictionet_core.Source I (fictionet_core.stack.Up (IpInput B))} {i j : I} {s t : Udp P B N M}
     {took result : Bool} {n : Nat}
     (h : IpTrace ip buf src i s took t j result n) :
-    Udp.Insts.Fictionet_coreSMIpInput.step_loop ip buf src i s took = ok (t, j, result) := by
+    Udp.Insts.Fictionet_coreSMUpIpInput.step_loop ip buf src i s took = ok (t, j, result) := by
   induction h with
-  | empty poll => rw [Udp.Insts.Fictionet_coreSMIpInput.step_loop]; simp [poll]
+  | empty poll => rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop]; simp [poll]
   | input poll call _ ih =>
-    rw [Udp.Insts.Fictionet_coreSMIpInput.step_loop]
+    rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop]
     simpa [poll, call] using ih
 
 /-- Exactly inputs.length + 1 source polls: no rescans or empty polls
 between datagrams, and a final poll even for an initially empty batch. -/
 theorem ip_loop_work (bytes : B → List UdpSpec.Octet) (ip : Ip P)
     (buf : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw buf bytes)
-    (src : fictionet_core.Source I (IpInput B)) (held : I → List (IpInput B))
+    (src : fictionet_core.Source I (fictionet_core.stack.Up (IpInput B))) (held : I → List (IpInput B))
     (valid : I → Prop) (ordered : UdpIpSteps.Ordered src held valid)
     (xs : List (IpInput B)) :
     ∀ (s : Udp P B N M) (a : UdpSpec.State), Rel bytes s a →
@@ -117,12 +117,12 @@ theorem ip_loop_work (bytes : B → List UdpSpec.Octet) (ip : Ip P)
 the exact cost of its source polls. Empty batches are covered too. -/
 theorem ip_step_work_bound (bytes : B → List UdpSpec.Octet) (ip : Ip P)
     (buf : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw buf bytes)
-    (src : fictionet_core.Source I (IpInput B)) (held : I → List (IpInput B))
+    (src : fictionet_core.Source I (fictionet_core.stack.Up (IpInput B))) (held : I → List (IpInput B))
     (valid : I → Prop) (ordered : UdpIpSteps.Ordered src held valid)
     (s : Udp P B N M) (a : UdpSpec.State) (rel : Rel bytes s a)
     (bounded : UdpSpec.Bounded a) (i : I) (hi : valid i) (now : fictionet_core.Time) :
     ∃ t b j w,
-      Udp.Insts.Fictionet_coreSMIpInput.step ip buf src s now i =
+      Udp.Insts.Fictionet_coreSMUpIpInput.step ip buf src s now i =
         ok ((if (held i).isEmpty then none else some now), t, j) ∧
       Rel bytes t b ∧
       UdpSpec.WorkRun M.val a (UdpIpSteps.actions bytes (held i))
@@ -139,7 +139,7 @@ theorem ip_step_work_bound (bytes : B → List UdpSpec.Octet) (ip : Ip P)
     Function.comp_def, UdpSpec.Action.workOctets] at bound
   generalize UdpSpec.eventBudget M.val a + 17 * a.addresses.length = K at bound ⊢
   refine ⟨t, b, j, w, ?_, rel', wrun, ?_⟩
-  · simp only [Udp.Insts.Fictionet_coreSMIpInput.step, trace.exec, bind_ok, Bool.false_or]
+  · simp only [Udp.Insts.Fictionet_coreSMUpIpInput.step, trace.exec, bind_ok, Bool.false_or]
     cases (held i).isEmpty <;> rfl
   · simp only [Nat.add_mul, Nat.mul_add, Nat.one_mul, Nat.mul_one]
     omega

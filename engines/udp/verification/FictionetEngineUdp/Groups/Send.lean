@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
+public import FictionetEngineUdp.Groups.checksum
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

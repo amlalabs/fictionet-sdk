@@ -4,8 +4,9 @@ public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetEngineUdp.Groups.IpInput
+public import FictionetCore.Groups.stack_Up
 public import FictionetEngineUdp.Groups.Udp
+public import FictionetEngineUdp.Groups.IpInput
 public import FictionetEngineUdp.Groups.Udp_ip_input
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -24,45 +25,47 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_udp
-/-- [fictionet_engine_udp::{impl fictionet_core::SM<fictionet_engine_udp::IpInput<B>> for fictionet_engine_udp::Udp<P, B, N, M>}::step]: loop 0:
-    Source: 'engines/udp/src/lib.rs'
+/-- [fictionet_engine_udp::layer::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_engine_udp::IpInput<B>>> for fictionet_engine_udp::Udp<P, B, N, M>}::step]: loop 0:
+    Source: 'engines/udp/src/layer.rs'
     Visibility: public -/
 @[rust_loop]
-def Udp.Insts.Fictionet_coreSMIpInput.step_loop
+def Udp.Insts.Fictionet_coreSMUpIpInput.step_loop
   {P : Type _} {B : Type _} {I : Type _} {N : Std.Usize} {M : Std.Usize}
   (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (fictionet_coreSourceIIpInputInst : fictionet_core.Source I (IpInput B))
-  (inputs : I) (self : Udp P B N M) (took : Bool) :
+  (fictionet_coreSourceIUpIpInputInst : fictionet_core.Source I
+  (fictionet_core.stack.Up (IpInput B))) (inputs : I) (self : Udp P B N M)
+  (took : Bool) :
   Result ((Udp P B N M) × I × Bool)
   := do
-  let (o, inputs1) ← fictionet_coreSourceIIpInputInst.next inputs
+  let (o, inputs1) ← fictionet_coreSourceIUpIpInputInst.next inputs
   match o with
   | none => ok (self, inputs1, took)
-  | some input =>
+  | some u =>
     let self1 ←
       Udp.ip_input fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-        self input
-    Udp.Insts.Fictionet_coreSMIpInput.step_loop fictionet_coreendpointsIpInst
-      coreconvertAsRefBSliceU8Inst fictionet_coreSourceIIpInputInst inputs1
+        self u
+    Udp.Insts.Fictionet_coreSMUpIpInput.step_loop fictionet_coreendpointsIpInst
+      coreconvertAsRefBSliceU8Inst fictionet_coreSourceIUpIpInputInst inputs1
       self1 true
 partial_fixpoint
 
-/-- [fictionet_engine_udp::{impl fictionet_core::SM<fictionet_engine_udp::IpInput<B>> for fictionet_engine_udp::Udp<P, B, N, M>}::step]:
-    Source: 'engines/udp/src/lib.rs'
+/-- [fictionet_engine_udp::layer::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_engine_udp::IpInput<B>>> for fictionet_engine_udp::Udp<P, B, N, M>}::step]:
+    Source: 'engines/udp/src/layer.rs'
     Visibility: public -/
-def Udp.Insts.Fictionet_coreSMIpInput.step
+def Udp.Insts.Fictionet_coreSMUpIpInput.step
   {P : Type _} {B : Type _} {I : Type _} {N : Std.Usize} {M : Std.Usize}
   (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (fictionet_coreSourceIIpInputInst : fictionet_core.Source I (IpInput B))
-  (self : Udp P B N M) (now : fictionet_core.Time) (inputs : I) :
+  (fictionet_coreSourceIUpIpInputInst : fictionet_core.Source I
+  (fictionet_core.stack.Up (IpInput B))) (self : Udp P B N M)
+  (now : fictionet_core.Time) (inputs : I) :
   Result ((Option fictionet_core.Time) × (Udp P B N M) × I)
   := do
   let (self1, inputs1, took) ←
-    Udp.Insts.Fictionet_coreSMIpInput.step_loop fictionet_coreendpointsIpInst
-      coreconvertAsRefBSliceU8Inst fictionet_coreSourceIIpInputInst inputs self
-      false
+    Udp.Insts.Fictionet_coreSMUpIpInput.step_loop fictionet_coreendpointsIpInst
+      coreconvertAsRefBSliceU8Inst fictionet_coreSourceIUpIpInputInst inputs
+      self false
   if took
   then ok (some now, self1, inputs1)
   else ok (none, self1, inputs1)

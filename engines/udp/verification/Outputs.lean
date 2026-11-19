@@ -36,23 +36,25 @@ theorem drops_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   rw [← he, Nat.mod_eq_of_lt hlt]
 
 /-- Draining an answer preserves the full state relation. -/
-theorem answer_refines (bytes : B → List UdpSpec.Octet) (s : Udp P B N M)
+theorem answer_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M)
     (a : UdpSpec.State) (h : Rel bytes s a) :
-    ∃ o s', Udp.Insts.Fictionet_coreSourceAnswer.next s = ok (o, s') ∧
+    ∃ o s', Udp.impl.answer ipI asRef s = ok (o, s') ∧
       o.map answerOf = (UdpSpec.answerOutput a).1 ∧
       Rel bytes s' (UdpSpec.answerOutput a).2 ∧ s'.ip = s.ip := by
-  refine ⟨s.answer, { s with answer := none }, answer_next_spec s, h.answer, ?_, rfl⟩
+  refine ⟨s.answer, { s with answer := none }, answer_next_spec ipI asRef s, h.answer, ?_, rfl⟩
   obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, _, hip, hd, hrc, hrw⟩ := h
   exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, rfl, hip, hd, hrc, hrw⟩
 
 /-- Draining IP preserves the binding queues, settings and counters as
 well as the waiting outputs and their turn. -/
-theorem ip_refines (bytes : B → List UdpSpec.Octet) (s : Udp P B N M)
+theorem ip_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M)
     (a : UdpSpec.State) (h : Rel bytes s a) :
-    ∃ o s', Udp.Insts.Fictionet_coreSourceIpOutput.next s = ok (o, s') ∧
+    ∃ o s', Udp.Insts.Fictionet_coreSourceDownIpOutput.next ipI asRef s = ok (o, s') ∧
       o.map (ipOutput bytes) = (UdpSpec.ipOutput a).1 ∧
       Rel bytes s' (UdpSpec.ipOutput a).2 ∧ s'.ip = s.ip := by
-  obtain ⟨o, s', hs, ho, hip, he⟩ := ip_next_refines bytes s a h.ip
+  obtain ⟨o, s', hs, ho, hip, he⟩ := ip_next_refines ipI asRef bytes s a h.ip
   refine ⟨o, s', hs, ho, ?_, by rw [he]⟩
   have ha : (UdpSpec.ipOutput a).2 =
       { a with

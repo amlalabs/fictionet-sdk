@@ -3,12 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
-public import FictionetEngineUdp.Groups.Datagram
-public import FictionetEngineUdp.Groups.Answer
 public import FictionetEngineUdp.Groups.Delivery
-public import FictionetEngineUdp.Groups.Request
-public import FictionetEngineUdp.Groups.Config
+public import FictionetEngineUdp.Groups.Answer
 public import FictionetEngineUdp.Groups.Counts
+public import FictionetEngineUdp.Groups.Config
+public import FictionetEngineUdp.Groups.Request
+public import FictionetEngineUdp.Groups.Datagram
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,6 +38,7 @@ structure Udp (P : Type _) (B : Type _) (N : Std.Usize) (M : Std.Usize) where
   pending : Option (Request B)
   report : Option (Datagram B)
   report_turn : Bool
+  next_row : Std.Usize
   drops : Array Std.U64 14#usize
 
 end fictionet_engine_udp
