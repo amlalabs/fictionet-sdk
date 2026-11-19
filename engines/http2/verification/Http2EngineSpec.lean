@@ -815,12 +815,20 @@ def Length (declared : Option Nat) (received bytes : Nat) (last : Bool) : Bool :
 /-- Owner decision 1 (2026-11-18: "clocks and counters may move to machine
     integers ... HTTP/2"), the content-length a stream record keeps: the
     declared value, or 2^64 for any value at or past it. The engine counts
-    content (`received`, `sentContent`) in 64 bits, so a count stays below
-    2^64, and below that every declared value at or past 2^64 compares the
-    same way (`length_capped`); RFC 9110 section 8.6 has recipients of a
-    large Content-Length guard the same overflow. The value itself is
-    still checked exactly where it is read from the fields (a message that
-    ends at its HEADERS must declare zero, RFC 9113 section 8.1.1). -/
+    content (`received`, `sentContent`) in 64 bits, and the supported domain
+    keeps each count below 2^64 (`Interface.Input.supported`); below that
+    every declared value at or past 2^64 compares the same way
+    (`length_capped`). RFC 9110 section 8.6 has recipients of a large
+    Content-Length guard the same overflow. The value itself is still
+    checked exactly where it is read from the fields (a message that ends
+    at its HEADERS must declare zero, RFC 9113 section 8.1.1).
+
+    The three places that keep a length (`Sized`, `SemanticHeaders`,
+    `SendHeaders`) take the keeping function as `keep`, `capLength` by
+    default, and so does every function from them up to
+    `Interface.advance`. With `keep := id` the spec keeps the declared
+    value exactly; `Capped.advance_capped` shows the two agree, read through
+    the cap, on every supported input. -/
 def capLength (n : Nat) : Nat := min n (2 ^ 64)
 
 /-- `Length` on a kept (capped) content-length agrees with `Length` on the
@@ -1573,7 +1581,8 @@ noncomputable def Informational (ch : Choice) (c : Connection) (id : Nat) (endSt
    content, so a nonzero n makes it malformed ("does not equal the sum of
    the DATA frame payload lengths"). On trailers, or a stream that is not
    live, the value bounds nothing and the block is processed as done. -/
-noncomputable def Sized (ch : Choice) (c : Connection) (id : Nat) (e : Bool) (n : Nat) : Output × Connection :=
+noncomputable def Sized (ch : Choice) (c : Connection) (id : Nat) (e : Bool) (n : Nat)
+    (keep : Nat → Nat := capLength) : Output × Connection :=
   let s := Lookup c id
   if !(s.state == .idle || (RfcState s.state != .closed && s.recvPhase == .initial)) then
     HandleFrame ch c .receive id (.headers e)
@@ -1582,7 +1591,7 @@ noncomputable def Sized (ch : Choice) (c : Connection) (id : Nat) (e : Bool) (n 
     let (o, c') := HandleFrame ch c .receive id (.headers e)
     let s' := Lookup c' id
     if c'.failure.isNone && s'.state != .idle && RfcState s'.state != .closed then
-      (o, Put c' id { s' with declared := some (capLength n) })
+      (o, Put c' id { s' with declared := some (keep n) })
     else (o, c')
 
 /- RFC 9113 sections 8.1, 8.1.1, 8.3, 8.4 and 8.5: these are semantic
@@ -1594,7 +1603,7 @@ noncomputable def Sized (ch : Choice) (c : Connection) (id : Nat) (e : Bool) (n 
    CONNECT's authority, absent scheme/path and successful TCP establishment
    are checked before entering tunnel mode; non-2xx responses remain HTTP. -/
 noncomputable def SemanticHeaders (ch : Choice) (c : Connection) (id : Nat)
-    (last : Bool) (f : Fields) : Output × Connection :=
+    (last : Bool) (f : Fields) (keep : Nat → Nat := capLength) : Output × Connection :=
   let s := Lookup c id
   match f with
   | .request head connect length =>
@@ -1603,7 +1612,7 @@ noncomputable def SemanticHeaders (ch : Choice) (c : Connection) (id : Nat)
     else
       let (o, c') := match length with
         | none => HandleFrame ch c .receive id (.headers last)
-        | some n => Sized ch c id last n
+        | some n => Sized ch c id last n keep
       if (Lookup c' id).failed || c'.failure.isSome || Ignored c .receive id (.headers last) then (o, c')
       else (o, Put c' id { Lookup c' id with headRequested := head, connectRequested := connect })
   | .response status length =>
@@ -1616,13 +1625,13 @@ noncomputable def SemanticHeaders (ch : Choice) (c : Connection) (id : Nat)
       let (o, c') := if empty || tunnel then HandleFrame ch c .receive id (.headers last)
         else match length with
           | none => HandleFrame ch c .receive id (.headers last)
-          | some n => Sized ch c id last n
+          | some n => Sized ch c id last n keep
       if (Lookup c' id).failed || c'.failure.isSome || RfcState s.state == .closed ||
           Ignored c .receive id (.headers last) then (o, c')
       else (o, Put c' id { (Lookup c' id) with
         noContent := empty
         tunnel := tunnel
-        declared := if empty || tunnel then none else length.map capLength })
+        declared := if empty || tunnel then none else length.map keep })
   | .trailers pseudo =>
     if pseudo || s.recvPhase != .body || !last then MalformedHeaders ch c id last
     else HandleFrame ch c .receive id (.headers last)
@@ -1634,14 +1643,14 @@ noncomputable def SemanticHeaders (ch : Choice) (c : Connection) (id : Nat)
    The proxy signals a completed outbound TCP connection before a 2xx CONNECT
    response. DATA and FIN are then relayed in order via the tunnel events. -/
 noncomputable def SendHeaders (c : Connection) (id : Nat) (last : Bool)
-    (f : Fields) : Output × Connection :=
+    (f : Fields) (keep : Nat → Nat := capLength) : Output × Connection :=
   let s := Lookup c id
   let send (length : Option Nat) (empty tunnel : Bool) :=
     if (last && !empty && !tunnel && length.any (· != 0)) then ({}, c) else
     let (o, c') := HandleFrame {} c .send id (.headers last)
     if o.wire.isEmpty then (o, c') else
       (o, Put c' id { (Lookup c' id) with
-        sendDeclared := if empty || tunnel then none else length.map capLength
+        sendDeclared := if empty || tunnel then none else length.map keep
         sendNoContent := empty
         tunnel := tunnel })
   match f with
@@ -1664,18 +1673,19 @@ noncomputable def SendHeaders (c : Connection) (id : Nat) (last : Bool)
     else HandleFrame {} c .send id (.headers last)
   | _ => ({}, c)
 
-noncomputable def Complete (ch : Choice) (c : Connection) (id : Nat) (b : Block) (f : Fields) : Output × Connection :=
+noncomputable def Complete (ch : Choice) (c : Connection) (id : Nat) (b : Block) (f : Fields)
+    (keep : Nat → Nat := capLength) : Output × Connection :=
   match b, f with
   | _, .more => ({}, c)
   | .headers _ e, .done => HandleFrame ch c .receive id (.headers e)
-  | .headers _ e, .sized n => Sized ch c id e n
+  | .headers _ e, .sized n => Sized ch c id e n keep
   | .promise _ p, .sized _ => HandleFrame ch c .receive id (.pushPromise p)
   | .headers _ e, .informational st => Informational ch c id e st
   | .headers _ e, .malformed => MalformedHeaders ch c id e
   | .promise _ p, .done => HandleFrame ch c .receive id (.pushPromise p)
   | .promise _ p, .informational _ | .promise _ p, .malformed => MalformedPromise ch c id p
   | .headers _ e, .request _ _ _ | .headers _ e, .response _ _
-  | .headers _ e, .trailers _ => SemanticHeaders ch c id e f
+  | .headers _ e, .trailers _ => SemanticHeaders ch c id e f keep
   | .promise _ p, .request head connect length =>
     if connect || length.any (· != 0) then MalformedPromise ch c id p
     else
@@ -1697,14 +1707,15 @@ noncomputable def Complete (ch : Choice) (c : Connection) (id : Nat) (b : Block)
    middle of a field block ... MUST be treated as a connection error ... of
    type PROTOCOL_ERROR" (5.5): an unknown frame outside a block is
    discarded with no other effect, and inside one fails the connection. -/
-noncomputable def Assemble (ch : Choice) (c : Connection) (d : Direction) (id : Nat) (m : Message) : Output × Connection :=
+noncomputable def Assemble (ch : Choice) (c : Connection) (d : Direction) (id : Nat) (m : Message)
+    (keep : Nat → Nat := capLength) : Output × Connection :=
   if d == .send then HandleFrame {} c d id m else
   match c.block, m with
   | some b, .continuation f =>
     if b.stream == id then
       match f with
       | .more => ({}, c)
-      | _ => Complete ch { c with block := none } id b f
+      | _ => Complete ch { c with block := none } id b f keep
     else Fail c .protocolError
   | some _, _ => Fail c .protocolError
   | none, .continuation _ => Fail c .protocolError
@@ -1717,12 +1728,12 @@ noncomputable def Assemble (ch : Choice) (c : Connection) (d : Direction) (id : 
     match f with
     | .more =>
       if id == 0 then Fail c .protocolError else ({}, { c with block := some (.headers id e) })
-    | _ => Complete ch c id (.headers id e) f
+    | _ => Complete ch c id (.headers id e) f keep
   | none, .pushPromiseFrame p f =>
     match f with
     | .more =>
       if id == 0 then Fail c .protocolError else ({}, { c with block := some (.promise id p) })
-    | _ => Complete ch c id (.promise id p) f
+    | _ => Complete ch c id (.promise id p) f keep
   | none, m => HandleFrame ch c .receive id m
 
 /- RFC 9113 sections 4.2, 6.1 and 6.3. A received frame whose length is
@@ -1950,16 +1961,17 @@ def SnapshotCompatible (c : Connection) (v : Settings) : Bool :=
    before closing a connection", and "a receiver of a GOAWAY that has no
    more use for the connection SHOULD still send a GOAWAY frame before
    terminating the connection" (6.8): finish sends one if none was sent. -/
-noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Output × Connection := by
+noncomputable def Advance (ch : Choice) (c : Connection) (input : Input)
+    (keep : Nat → Nat := capLength) : Output × Connection := by
   classical
   exact if c.failure.isSome then ({}, c) else
     match input with
     | .frame d id m =>
-      if d == .send then (if c.transportClosed then ({}, c) else Assemble ch c d id m)
+      if d == .send then (if c.transportClosed then ({}, c) else Assemble ch c d id m keep)
       else if c.transportClosed then ({}, c)
-      else if c.prefaceReceived then Assemble ch c d id m
+      else if c.prefaceReceived then Assemble ch c d id m keep
       else match m with
-        | .settings _ => Assemble ch { c with prefaceReceived := true } d id m
+        | .settings _ => Assemble ch { c with prefaceReceived := true } d id m keep
         | _ => Fail c .protocolError
     | .sizeError id f =>
       -- RFC 9113 sections 3.4 and 4.3: it is not the peer's preface
@@ -2005,7 +2017,7 @@ noncomputable def Advance (ch : Choice) (c : Connection) (input : Input) : Outpu
       else ({}, c)
     | .pause => ({}, c)
     | .sendHeaders id last fields =>
-      if c.transportClosed then ({}, c) else SendHeaders c id last fields
+      if c.transportClosed then ({}, c) else SendHeaders c id last fields keep
     | .tick ms => ({}, { c with now := c.now + ms })
     | .settingsTimeout =>
       if !c.transportClosed && c.settingsSentAt.head?.any
@@ -4318,7 +4330,7 @@ def enqueue (s : State) (input : Input) (c' : Connection) (new : List Transmissi
 /-- RFC 9113 sections 8.4.1 and 10.5: classify a bad push on the promised
     stream, or reject excess reservations without claiming a concurrency error. -/
 noncomputable def receive (ch : Choice) (s : State) (f : Frame)
-    (decoded : Option (List Field)) : Output × Connection :=
+    (decoded : Option (List Field)) (keep : Nat → Nat := capLength) : Output × Connection :=
   let c := s.engine
   let bad := decoded.any (fun fs => !validPromise s fs)
   let action := received c f decoded
@@ -4336,7 +4348,7 @@ noncomputable def receive (ch : Choice) (s : State) (f : Frame)
       .continuation _ complete _ => complete
     | _ => false
   let (o, c') := if needsDecoded && decoded.isNone && c.prefaceReceived && !c.transportClosed && c.failure.isNone then
-      Fail c .compressionError else Advance ch c action
+      Fail c .compressionError else Advance ch c action keep
   let newReservations := (c'.streams.keys c'.remoteHigh).filter
     (fun id => (c'.streams id).state == .reservedRemote && (c.streams id).state != .reservedRemote)
   if c'.failure.isSome || reservedCount c' ≤ c.reservedLimit then (o, c') else
@@ -4368,11 +4380,11 @@ theorem fragmentSize_eq (f : Frame) : fragmentSize f = (fragmentBytes f).length 
     Noncanonical typed values that cannot be a decoded frame are protocol
     errors. Optional nonzero-padding violations remain receiver choices. -/
 noncomputable def receiveChecked (ch : Choice) (s : State) (f : Frame)
-    (decoded : Option (List Field)) : Output × Connection :=
+    (decoded : Option (List Field)) (keep : Nat → Nat := capLength) : Output × Connection :=
   let h := f.header
   let limit := (ReceiveLimits s.engine).maxFrameSize
   if h.inRange && decide (h.length ≤ limit) &&
-      decide (Http2.decodeFrame h f.payload = some f) then receive ch s f decoded
+      decide (Http2.decodeFrame h f.payload = some f) then receive ch s f decoded keep
   else
     let required := (Http2.Interface.frameViolations limit h f.payload).filter (·.mandatory)
     let violation := (required.find? (fun v => decide (v.scope = .connection))).orElse
@@ -4380,10 +4392,10 @@ noncomputable def receiveChecked (ch : Choice) (s : State) (f : Frame)
     match violation with
     | some v =>
       match v.scope, Http2.FrameType.ofNat h.type with
-      | .stream id, .data => Advance ch s.engine (.sizeError id (.data h.length))
-      | .stream id, .priority => Advance ch s.engine (.sizeError id .priority)
-      | _, _ => Advance ch s.engine (.connectionError v.code)
-    | none => Advance ch s.engine (.connectionError .protocolError)
+      | .stream id, .data => Advance ch s.engine (.sizeError id (.data h.length)) keep
+      | .stream id, .priority => Advance ch s.engine (.sizeError id .priority) keep
+      | _, _ => Advance ch s.engine (.connectionError v.code) keep
+    | none => Advance ch s.engine (.connectionError .protocolError) keep
 
 /-- RFC 9113 section 6.5.3: the transport has taken the head of the wire
     queue. When it is a SETTINGS frame of ours, its acknowledgment timer
@@ -4420,45 +4432,46 @@ theorem writtenStamps_length (s : State) (c : Connection)
 
 /-- RFC 9113 sections 4 through 8: append obligations to queues; a read of
     application data cannot suppress SETTINGS/PING processing or field decoding. -/
-noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input) : State :=
+noncomputable def baseAdvance (ch : Choice) (s : State) (input : Input)
+    (keep : Nat → Nat := capLength) : State :=
   let c := s.engine
   let result : Output × Connection := match input with
-    | .receive f decoded => receiveChecked ch s f decoded
+    | .receive f decoded => receiveChecked ch s f decoded keep
     | .sendHeaders id last fs =>
-      Advance {} c (.sendHeaders id last (classify c true id false fs))
+      (Advance {} c (.sendHeaders id last (classify c true id false fs)) keep)
     | .sendData id last padding data =>
       if padding.all (fun p => p.length < 256 && p.all (· == 0)) then
-        Advance {} c (.frame .send id (.data data.length (paddingSize padding) last)) else ({}, c)
+        (Advance {} c (.frame .send id (.data data.length (paddingSize padding) last)) keep) else ({}, c)
     | .pushPromise id p fs =>
       if classify c true id true fs == .malformed || !validPromise s fs then ({}, c) else
-      let (o, c') := Advance {} c (.frame .send id (.pushPromise p))
+      let (o, c') := (Advance {} c (.frame .send id (.pushPromise p)) keep)
       if o.wire.contains (.frame id (.pushPromise p)) then
         (o, Put c' p { c'.streams p with headRequested := one fs ":method" == some (ascii "HEAD") })
       else (o, c')
     | .priority id p =>
       if p.dependency ≤ MaxWindow && p.weight < 256 then
-        Advance {} c (.frame .send id (.priority p.dependency)) else ({}, c)
-    | .windowUpdate id n => Advance {} c (.frame .send id (.windowUpdate n))
-    | .reset id e => if codeValid e then Advance {} c (.frame .send id (.reset e)) else ({}, c)
-    | .ping bytes => if bytes.length == 8 then Advance {} c (.frame .send 0 (.ping (pingKey bytes))) else ({}, c)
+        (Advance {} c (.frame .send id (.priority p.dependency)) keep) else ({}, c)
+    | .windowUpdate id n => (Advance {} c (.frame .send id (.windowUpdate n)) keep)
+    | .reset id e => if codeValid e then (Advance {} c (.frame .send id (.reset e)) keep) else ({}, c)
+    | .ping bytes => if bytes.length == 8 then (Advance {} c (.frame .send 0 (.ping (pingKey bytes))) keep) else ({}, c)
     | .extension _ _ _ _ => ({}, c)
     | .settings entries => sendSettings c entries
-    | .deliver id n => Advance {} c (.deliver id n)
-    | .endStream id => Advance {} c (.endStream id)
-    | .closed id => Advance {} c (.closed id)
-    | .tick ms => Advance {} c (.tick ms)
+    | .deliver id n => (Advance {} c (.deliver id n) keep)
+    | .endStream id => (Advance {} c (.endStream id) keep)
+    | .closed id => (Advance {} c (.closed id) keep)
+    | .tick ms => (Advance {} c (.tick ms) keep)
     | .rttEstimate ms => ({}, { c with rtt := ms })
-    | .settingsTimeout => Advance {} c .settingsTimeout
-    | .shutdown last => Advance {} c (.shutdown last)
-    | .finish => Advance {} c .finish
-    | .terminate => Advance {} c .terminate
-    | .transportLost => Advance {} c .transportLost
-    | .tunnelConnected id => Advance {} c (.tunnelConnected id)
-    | .tunnelFailed id => Advance {} c (.tunnelFailed id)
-    | .frameSizeError id fault => Advance ch c (.sizeError id fault)
+    | .settingsTimeout => (Advance {} c .settingsTimeout keep)
+    | .shutdown last => (Advance {} c (.shutdown last) keep)
+    | .finish => (Advance {} c .finish keep)
+    | .terminate => (Advance {} c .terminate keep)
+    | .transportLost => (Advance {} c .transportLost keep)
+    | .tunnelConnected id => (Advance {} c (.tunnelConnected id) keep)
+    | .tunnelFailed id => (Advance {} c (.tunnelFailed id) keep)
+    | .frameSizeError id fault => (Advance ch c (.sizeError id fault) keep)
     | .decoderError e =>
-      Advance {} c (.connectionError (if codeValid e then e else .internalError))
-    | .compressionFailure => Advance {} c (.connectionError .compressionError)
+      (Advance {} c (.connectionError (if codeValid e then e else .internalError)) keep)
+    | .compressionFailure => (Advance {} c (.connectionError .compressionError) keep)
     | .drainWire => ({}, stampWritten s c)
     | .drainEvent | .drainFields => ({}, c)
   let (o, c') := result
@@ -4612,11 +4625,12 @@ def rejectedHead (s base : State) (input : Input) : Option Notice := do
     emitted batch, then enqueue it. Past queued messages retain their bytes.
     The two-stage graceful server shutdown waits at least one RTT before
     lowering its initial maximum last-stream identifier. Error GOAWAY is immediate. -/
-noncomputable def attempted (options : Options) (s : State) (input : Input) : State := by
+noncomputable def attempted (options : Options) (s : State) (input : Input)
+    (keep : Nat → Nat := capLength) : State := by
   classical
   exact
     match input with
-    | .drainWire | .drainEvent | .drainFields => baseAdvance options.receiver s input
+    | .drainWire | .drainEvent | .drainFields => baseAdvance options.receiver s input keep
     | _ =>
       let c := s.engine
       let gracefulBlocked := match input with
@@ -4643,7 +4657,7 @@ noncomputable def attempted (options : Options) (s : State) (input : Input) : St
             wire := o.wire.map (transmission input)
             events := o.events.map (fun e => Notice.mk e none [])
             processFields := [] }
-        else baseAdvance options.receiver { s with wire := [], events := [], processFields := [] } input
+        else baseAdvance options.receiver { s with wire := [], events := [], processFields := [] } input keep
       let errors := base.wire.filterMap emittedError
       let selected := options.reportCode.filter (fun e => !errors.isEmpty &&
         (e == .protocolError || e == .internalError || errors.contains e ||
@@ -4715,12 +4729,34 @@ def clockMax : Nat := 2 ^ 64 - 1
     tick that would carry the running clock past `clockMax`, or a round-trip
     estimate above it, is outside the domain; the engine refuses it and
     changes nothing (`admitted`: fail closed). A failed connection's clock
-    has stopped (`attempted`), so every tick is inside there. Every other
-    input is inside. -/
+    has stopped (`attempted`), so every tick is inside there. The content
+    counters of a stream record (`sentContent`, `received`) are 64-bit too:
+    a DATA frame, sent or received, whose content would bring its stream's
+    count to 2^64 is outside (2^64 octets on one stream; the decision's
+    "clocks and counters below 2^64"). Below that bound a kept
+    content-length reads the same capped or not (`Capped.advance_capped`).
+    Every other input is inside. -/
 @[simp] def Input.supported (s : State) : Input → Bool
   | .tick ms => s.engine.failure.isSome || decide (s.engine.now + ms ≤ clockMax)
   | .rttEstimate ms => decide (ms ≤ clockMax)
+  | .sendData id _ _ data => decide ((s.engine.streams id).sentContent + data.length < 2 ^ 64)
+  | .receive (.data id _ _ bytes) _ => decide ((s.engine.streams id).received + bytes.length < 2 ^ 64)
   | _ => true
+
+/-- Owner decision 1, the content counts alone: a DATA frame, sent or
+    received, keeps its stream's 64-bit count below 2^64. The run
+    hypothesis the decision states ("the clock and counters stay below
+    2^64") for an input that counts content. -/
+def Input.countsFit (s : State) : Input → Prop
+  | .sendData id _ _ data => (s.engine.streams id).sentContent + data.length < 2 ^ 64
+  | .receive (.data id _ _ bytes) _ => (s.engine.streams id).received + bytes.length < 2 ^ 64
+  | _ => True
+
+/-- A received frame is inside the domain exactly when its content fits
+    the count. -/
+theorem Input.supported_receive (s : State) (f : Frame) (d : Option (List Field)) :
+    (Input.receive f d).supported s = true ↔ (Input.receive f d).countsFit s := by
+  cases f <;> simp [Input.supported, Input.countsFit]
 
 /-- RFC 9113 sections 4.3 and 10.5: pending output descriptors, including
     notices and completed field blocks. This counts descriptors, not payload
@@ -4885,8 +4921,9 @@ def overflowed (s : State) (rejected : Option (Nat × Nat) := none) : State :=
     connection (`overflowed`); on a connection that has already failed or
     lost its transport it changes nothing. Local calls are refused by
     `admitted` instead. -/
-noncomputable def proposed (options : Options) (s : State) (input : Input) : State :=
-  let candidate := attempted options s input
+noncomputable def proposed (options : Options) (s : State) (input : Input)
+    (keep : Nat → Nat := capLength) : State :=
+  let candidate := attempted options s input keep
   if input.peerDriven && !fits s candidate then
     if s.engine.failure.isNone && !s.engine.transportClosed then
       overflowed s ((headerRange s input).map fun (id, _, _, octets) => (id, octets))
@@ -4898,7 +4935,8 @@ noncomputable def proposed (options : Options) (s : State) (input : Input) : Sta
     exhausting a send window is backpressure, not a successful call that
     discards its content. Inspect the new batch alone, so a previously queued
     frame cannot make a blocked submission look ready. -/
-noncomputable def localReady (options : Options) (s : State) (input : Input) : Bool :=
+noncomputable def localReady (options : Options) (s : State) (input : Input)
+    (keep : Nat → Nat := capLength) : Bool :=
   let fieldsFit : Bool := match input with
     | .sendHeaders _ _ fields | .pushPromise _ _ fields => decide (fieldBytes fields ≤ s.outputByteLimit)
     | _ => true
@@ -4907,7 +4945,7 @@ noncomputable def localReady (options : Options) (s : State) (input : Input) : B
   | .sendHeaders .. | .sendData .. | .pushPromise .. | .priority ..
   | .windowUpdate .. | .reset .. | .ping .. | .extension .. | .settings .. =>
     !(baseAdvance options.receiver { s with wire := [], events := [], processFields := [] }
-      input).wire.isEmpty
+      input keep).wire.isEmpty
   | _ => true
 
 /-- RFC 9113 sections 5.2 and 10.5: reserve the complete effects of a local call
@@ -4915,9 +4953,11 @@ noncomputable def localReady (options : Options) (s : State) (input : Input) : B
     pending output, so empty extension frames alone exceeded every bound.
     Flow, stream and frame constraints also return busy when a frame cannot
     be queued. The refusal leaves input ownership unchanged. -/
-noncomputable def admitted (options : Options) (s : State) (input : Input) : Bool :=
+noncomputable def admitted (options : Options) (s : State) (input : Input)
+    (keep : Nat → Nat := capLength) : Bool :=
   input.supported s &&
-    (!input.localSubmission || (localReady options s input && fits s (proposed options s input)))
+    (!input.localSubmission ||
+      (localReady options s input keep && fits s (proposed options s input keep)))
 
 theorem admitted_fits (options : Options) (s : State) (input : Input)
     (isLocal : input.localSubmission = true) (accepted : admitted options s input = true) :
@@ -4947,8 +4987,9 @@ theorem admitted_of_not_local (options : Options) (s : State) (input : Input)
 /-- RFC 9113 sections 5.2.2 and 10.5: a busy local call changes no state.
     All admitted calls retain the protocol transition and all its effects,
     and end with the engine's own retirement of finished streams (`sweep`). -/
-noncomputable def advance (options : Options) (s : State) (input : Input) : State :=
-  if admitted options s input then sweep (proposed options s input) else s
+noncomputable def advance (options : Options) (s : State) (input : Input)
+    (keep : Nat → Nat := capLength) : State :=
+  if admitted options s input keep then sweep (proposed options s input keep) else s
 
 /-- RFC 9113 section 10.5: whether the engine accepted a call, together
     with its complete transition. False is an API busy refusal and consumes

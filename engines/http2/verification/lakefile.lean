@@ -106,6 +106,11 @@ package http2Spec where
   roots := #[`Http2EngineSpec.Agreement]
 @[default_target] lean_lib Http2Refines where
   roots := #[`Http2EngineSpec.Refines]
+-- The capped content-length against the exact one (owner decision 1).
+@[default_target] lean_lib Http2Capped where
+  roots := #[`Http2EngineSpec.Capped]
+@[default_target] lean_lib Http2CappedInterface where
+  roots := #[`Http2EngineSpec.CappedInterface]
 @[default_target] lean_lib Http2Resources where
   roots := #[`Http2EngineSpec.Resources]
 @[default_target] lean_lib Http2Backpressure where

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
+public import FictionetEngineUdp.Groups.checksum
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,7 +32,6 @@ structure Send (B : Type _) where
   options : B
   ttl : Option Std.U8
   tos : Option Std.U8
-  id : Option Std.U16
   dont_fragment : Bool
   checksum : Bool
 
