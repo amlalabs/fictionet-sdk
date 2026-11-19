@@ -1,3 +1,80 @@
+# QUIC complete: handoff (round 18, 2026-11-18)
+
+Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r18-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
+
+## Commits
+
+- `9672012f54` (the coordinator's, before this round's work): round 16 gate line.
+- `b96049f35e` Hourly review 1709 QUIC-H1 and QUIC-H2; `retirement_by`, `idle_closes_by`, `handshake_ends_by`; `TimeFair`, `retirement_progress`, `idle_ends` deleted.
+- `f812c1d392` `Urgent` on `punctualRun` (`urgent_run`), `sleepyRun` (`sleepy_not_urgent`).
+- `10ff12225f` `rows_kept`, `advance_no_loss_pending`, `advance_within_pto` (toward `packet_settles_by`).
+- `9705eb173d` `outstanding_has_wake`, `handshake_has_wake` (task 4).
+
+Built with `lake build --wfail`: quic-conn whole and quic-streams whole at `b96049f35e` (the only commit that changes an engine definition); QuicConnTimedWitness and QuicConnTimed at the later commits. quic-endpoint, quic-shape and specs/tracecheck import nothing from quic-conn. Every new theorem prints only `propext`, `Classical.choice`, `Quot.sound` (some fewer). No `sorry`, `admit`, `axiom` or `native_decide`.
+
+## Gates
+
+- `e993c53c04` (round 16): stopped by the coordinator at 17:30 before it ran (superseded).
+- `13adb5e2fd` (round 17): still queued on Mac slot 1 at the end of this round (log empty). Not killed, so no new gate was started (one gate of mine at a time).
+- Next gate: this round's tip, with the five packages, once `13adb5e2fd` finishes.
+
+## Hourly review 20261118-1709, re-confirmed and fixed
+
+- **QUIC-H1: confirmed, fixed.** `discard` set `ptoCount := 0` and `timerSet := now` every time. `recordSend` calls `discard target .initial` on every client Handshake send, the receive step calls it on every server Handshake packet, and HANDSHAKE_DONE (its `complete` premise admits `.confirmed`) on every repeat. So a Handshake probe paid for by `Step.probe`'s `ptoCount + 1` lost the increment at its own send. Fix (RFC 9002 6.2.1 "the PTO backoff MUST be increased"; A.11 OnPacketNumberSpaceDiscarded runs once): a space already discarded keeps `ptoCount` and `timerSet`; `.recoveryDiscard` is emitted only when the space was not yet discarded (send, receive, HANDSHAKE_DONE). New: `send_frames_backoff`, `discard_again_recovery`, `send_keeps_backoff` (a send keeps the backoff unless it is the client's first Handshake send). Not done: the reviewer's concrete reached witness (Initial-only `ptoRun` extended with a Handshake probe sequence and successive counts) needs a run that installs Handshake keys, which is `handshakeRun`'s.
+- **QUIC-H2: confirmed, fixed.** `CongestionShown tr n` took `(tr.state sample).rtt.sampled = true` at any index, including past `steps`, where `tr.state` is unconstrained. Now: `sample < n`, the estimator has no sample at `sample` and has one at every state up to `n` (so step `sample` takes the first sample, which only an ACK frame's `RttUpdate` does, with no reset in between), and `PersistentCongestion` uses `(tr.state sample).now`. RFC 9002 7.6.2 ("SHOULD NOT start until there is at least one RTT sample", adopted). New: `congestion_shown_prefix` (two traces agreeing on states `0..n` give the same judgment), `congestion_shown_sample` (the sample step precedes the first lost packet's send time). Not done: the paired concrete witness (a loss interval before the first sample and one after).
+
+## Task 3: what is built this round
+
+- `retirement_by` (RFC 9000 10.2): from a retiring state with deadline `d` and `now ≤ d`, every later state past `d` is closed. Changed against Fable's sketch: adds `early : (tr.state n).now ≤ d` (weaker statement, one more hypothesis). It should follow from a reachable invariant (a retiring state's clock is at or before its deadline: `closing` and `draining` set the deadline from now, and a clock step past it is `expire`), which is not proved yet; once it is, `early` can go.
+- `idle_closes_by` (RFC 9000 10.1, RFC 9002 6.2.1), `handshake_ends_by`: as sketched, with `moved`. Helpers `trace_not_live`, `last_clock_step`.
+- `TimeFair`, `retirement_progress`, `idle_ends` deleted (no other users).
+- `urgent_run`: `punctualRun` meets `Urgent`; `punctual_flush_met` (the flush duty met before the first clock step); `settled_c3`, `settled_d1`.
+- `sleepyRun`, `sleepy_not_urgent`: through the PTO at 1001 (`d2_c4`: the punctual path reaches the tracked witness's `c4`), then `.clock 1002` with no probe.
+- Toward `packet_settles_by` (Fable's order): `settled_row`, `rows_kept`; `advance_no_loss_pending`; `advance_within_pto`.
+
+## `packet_settles_by`: found against Fable's sketch
+
+The sketch is false as stated. `LossPending` ranges over every space, and `PtoAt` needs `¬ LossPending` (RFC 9002 A.8, SetLossDetectionTimer: a loss time in any space replaces the PTO). A server with Initial and Handshake packets in flight can keep the loss timer set indefinitely: it keeps sending Handshake packets and the peer acknowledges every other one, so at each clock advance some Handshake packet waits on its time threshold. The Initial PTO then never fires and the Initial packet never resolves, with no `Stuck` step and no amplification block. Fable's argument covers only the packets below the one in question, in its own space. So the theorem needs a hypothesis that no other space holds a packet over the window (`others`, as in `advance_no_loss_pending`), which holds after confirmation (Initial and Handshake discarded, RFC 9001 4.9.2) and on a client before Handshake keys. That is a weaker statement, required by RFC 9002 A.8.
+
+Plan for the closed bound, with the pieces built: after `start.now + base`, at every clock advance (no escape, nothing above the packet acknowledged) the clock moves to at most `lastEliciting + PtoPeriod … ptoCount` (`advance_no_loss_pending`, `advance_within_pto`), and an acknowledgment above the packet resolves it within `base` (`settle_from`). So between two ack-eliciting sends of the space the clock advances at most `base * 2 ^ ptoCount`. What remains: (1) a lemma that `lastEliciting space` changes only at an ack-eliciting send of the space (or goes to `none`); (2) bounding `ptoCount` over the window by `c + 2 * k`, which needs the table-room argument (after a `PtoLoss` no non-probe send takes the freed row, so the next expiry probes); (3) the assembly by induction on the number of sends. Without (2), the provable bound takes the backoff bound over the window as a hypothesis.
+
+## Task 4: built
+
+- `outstanding_has_wake` (RFC 9002 6.2.1): `AmplificationBlocked` is the only escape. `handshake_has_wake` (6.2.2.1). Helpers `loss_pending_wake`, `eligible_wake`. No missing timer found.
+
+## Changed statements
+
+- `discard` (engine definition): keeps `ptoCount`, `timerSet` for a space already discarded. Fewer behaviors; RFC 9002 6.2.1, A.11.
+- `Step.send`, `Step.receive`, `FrameStep.handshakeDone` outputs: `.recoveryDiscard` only on the first discard. Fewer effects; RFC 9002 A.11.
+- `CongestionShown`: stronger (sample bound to a real first-sample step in the prefix); RFC 9002 7.6.2.
+- `retirement_by`: `early` hypothesis added (see above; to be removed by the retiring-deadline invariant).
+- `packet_settles_by`: not built; needs `others` (RFC 9002 A.8), see above.
+
+## Engine definitions changed (for the Codex QUIC engine lane)
+
+- `discard`: `ptoCount := if s.discarded space then s.ptoCount else 0`, `timerSet := if s.discarded space then s.timerSet else s.now`. Rust: run OnPacketNumberSpaceDiscarded (backoff and timer reset) only on the first discard of a space; later Handshake sends, server Handshake receives and repeated HANDSHAKE_DONE leave the backoff alone.
+- `Step.send` output: `.recoveryDiscard .initial` only when `s.role = .client ∧ space = .handshake ∧ s.discarded .initial = false`.
+- `Step.receive` output: `.recoveryDiscard .initial` only when `s.role = .server ∧ p.space = .handshake ∧ s.discarded .initial = false`.
+- `FrameStep.handshakeDone` output: `.recoveryConfirmed :: (if s.discarded .handshake then [] else [.recoveryDiscard .handshake])`.
+- `CongestionShown` (QuicConnDuties, the controller's contract): the sample is a real step before `n`.
+- Rebase point for the engine lane: `b96049f35e`.
+
+## Verdicts
+
+- 1709 QUIC-H1: fixed (above). 1709 QUIC-H2: fixed (above).
+- 1441 QUIC-H2, higher-key case: still open.
+- Others as round 17.
+
+## Not done (order for round 19)
+
+1. `packet_settles_by`: the three remaining pieces above, with `others`. Then `quiet_sends_bounded`; `lossyRun`, `silentRun`; the spec header's check 6 line.
+2. Task 4: `due_at_wake`, `settle_exists`, the interface fields.
+3. 1441 QUIC-H2's higher-key case.
+4. `handshakeRun` (merge TLS `b75eac67aa` and the checked walk `3ce2061eb7` first; new `Supported` proofs once TLS lands its definition commit), with the 1709 QUIC-H1 Handshake-probe witness; S6/S4 witnesses 3 and 4.
+5. The S8 brief; the seal at the protection boundary.
+6. 1709 QUIC-H2's paired congestion witness.
+7. Open for the owner: `LocalValid`'s `2 ≤ sentLimit` → `3 ≤ sentLimit` (the 1709 reviewer notes this would remove the configuration under review without proving the higher-key guarantee).
+
 # QUIC complete: handoff (round 17, 2026-11-18)
 
 Same branch and worktree. Nothing pushed. Scratch, logs, commit messages: `.fictionet-comp-work/quic-r17-scratch/` (`lean.sh <pkg> <abs log> [targets]`).
