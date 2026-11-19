@@ -1175,7 +1175,7 @@ theorem request_transmits (after : IpSpec.Machine)
   case sendFragments4 fragments _ _ =>
     simp only [ne_eq, List.append_eq_nil_iff, List.map_eq_nil_iff, not_and]
     exact fun _ => fragments.2.1
-  case sendFragments6 fragments _ =>
+  case sendFragments6 fragments _ _ =>
     simp only [ne_eq, List.append_eq_nil_iff, List.map_eq_nil_iff, not_and]
     exact fun _ => fragments.2.2.2.1
   case refuse bad _ _ => exact absurd request_sendable bad.1
