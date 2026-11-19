@@ -1478,8 +1478,7 @@ theorem encode_icmp4_whole {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffe
     (clean : IpSpec.thisNetwork4 (a4 d) = false ∧ IpSpec.loopback4 (a4 d) = false)
     (whole : 20 + 4 * (((held bytes o.options).length + 3) / 4) +
       (8 + (held bytes o.message.data).length) ≤
-        IpSpec.emtuS4 (conf s.config Q S F H) m (a4 sa) (a4 d) o.tos.val)
-    (room : (EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength) :
+        IpSpec.emtuS4 (conf s.config Q S F H) m (a4 sa) (a4 d) o.tos.val) :
     ∃ c hdr body a len charge,
       send.Ip.fresh_id inst s sa d 1#u8 = ok c ∧
       IpSpec.IcmpEncoded (outgoing bytes o) (octets hdr.val ++ held bytes o.message.data) ∧
@@ -1516,10 +1515,14 @@ theorem encode_icmp4_whole {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffe
   obtain ⟨y, hy, hyv⟩ := shift24 d
   have notBad : ¬ ((decide (y = 0#u32) || IpSpec.loopback4 (a4 d)) = true) := by
     rw [this_zero d y hyv, clean.1, clean.2]; simp
-  obtain ⟨c, hc, -⟩ := fresh_id_spec inst bytes s m rel sa d 1#u8
-    ((outgoing bytes o).request []) (by simp [IpSpec.IcmpOutgoing.request, outgoing, hs, addr])
-    (by simp [IpSpec.IcmpOutgoing.request, outgoing, hd, addr])
-    (by simp [IpSpec.IcmpOutgoing.request, outgoing_ipv6, hd, isV6]) room
+  obtain ⟨c, hc⟩ : ∃ c, send.Ip.fresh_id inst s sa d 1#u8 = ok c := by
+    by_cases room : (EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength
+    · obtain ⟨c, hc, -⟩ := fresh_id_spec inst bytes s m rel sa d 1#u8
+        ((outgoing bytes o).request []) (by simp [IpSpec.IcmpOutgoing.request, outgoing, hs, addr])
+        (by simp [IpSpec.IcmpOutgoing.request, outgoing, hd, addr])
+        (by simp [IpSpec.IcmpOutgoing.request, outgoing_ipv6, hd, isV6]) room
+      exact ⟨c, hc⟩
+    · exact ⟨none, fresh_id_past_end inst s sa d 1#u8 room⟩
   obtain ⟨hdr, hhdr, enc⟩ := icmp_header_spec bytes laws o oin
   obtain ⟨sl, hsl, hslv⟩ := held_bytes bytes laws o.options oin.1
   obtain ⟨a, len, ha, l40, hav⟩ := options_of_spec sl
@@ -1582,7 +1585,7 @@ theorem emit_icmp_whole4 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
   have clean := route0.2.2 v4
   rw [vd] at clean
   obtain ⟨c, hdr, body, a, len, charge, hc, enc, hbv, hbin, l40, aopts, chargev, henc⟩ :=
-    encode_icmp4_whole bytes inst laws s m rel o oin o40 sa d hs hd clean whole room
+    encode_icmp4_whole bytes inst laws s m rel o oin o40 sa d hs hd clean whole
   have get0 : fictionet_core.deque.Deque.get s.icmp 0#usize = ok (some o) := by
     rw [DequeProofs.get_spec s.icmp (o :: xs) holds]; rfl
   have tl : send.Ip.first_too_large inst s = ok false := by

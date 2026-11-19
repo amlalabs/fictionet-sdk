@@ -153,11 +153,14 @@ theorem oldest_sent_charges_spec {Draft : Type} {Q S F H : Usize} (inst : buffer
     using oldest_sent_charges_loop_spec bytes inst s ys h inside n hn 0#usize 0#u64
       (by simp) (by simpa using small)
 
-private theorem fragment_charge_bound (next : types.Address) (wire : U64) (kept : Bool)
-    (small : wire.val + 566 < 2 ^ 64) :
-    ∃ c, send.fragment_charge next wire kept false = ok c ∧
+/-- A fragment's charge (`fragment_charge`): its transmit queue row and,
+when the history keeps it, the prefix a quote covers (`IpSpec.quoteRoom`
+of its family). -/
+theorem fragment_charge_any (next : types.Address) (wire : U64) (kept ipv6 : Bool)
+    (small : wire.val + 1250 < 2 ^ 64) :
+    ∃ c, send.fragment_charge next wire kept ipv6 = ok c ∧
       c.val = 1 + (addr next).length + wire.val +
-        (if kept then 1 + min wire.val 548 else 0) := by
+        (if kept then 1 + min wire.val (IpSpec.quoteRoom ipv6) else 0) := by
   obtain ⟨a, ha, av⟩ := octets_addr next
   have al : (addr next).length ≤ 16 := by rw [length_addr]; split <;> omega
   obtain ⟨x, hx, xv⟩ := add_ok 1#u64 a (by simp; omega)
@@ -166,22 +169,30 @@ private theorem fragment_charge_bound (next : types.Address) (wire : U64) (kept 
   · refine ⟨row, by simp [send.fragment_charge, ha, hx, hr], ?_⟩
     simp only [rv, xv, av]; simp
   · obtain ⟨y, hy, yv⟩ := add_ok row 1#u64 (by simp; simp at xv; omega)
-    let w : U64 := if wire < 548#u64 then wire else 548#u64
-    have wv : w.val = min wire.val 548 := by
+    let room : U64 := if ipv6 then 1232#u64 else 548#u64
+    have roomv : room.val = IpSpec.quoteRoom ipv6 := by
+      cases ipv6 <;> rfl
+    let w : U64 := if wire < room then wire else room
+    have wv : w.val = min wire.val (IpSpec.quoteRoom ipv6) := by
       dsimp only [w]
       split <;> rename_i hc
       · have := (UScalar.lt_equiv _ _).mp hc
-        simp at this
+        rw [roomv] at this
         exact (Nat.min_eq_left (by omega)).symm
-      · have hc' : ¬ wire.val < 548 := by simpa only [UScalar.lt_equiv, UScalar.ofNatCore_val_eq] using hc
-        simp; omega
+      · have hc' : ¬ wire.val < room.val := fun e => hc ((UScalar.lt_equiv _ _).mpr e)
+        rw [roomv] at hc' ⊢
+        omega
+    have wb : w.val ≤ 1232 := by
+      rw [wv]; have : IpSpec.quoteRoom ipv6 ≤ 1232 := by cases ipv6 <;> decide
+      omega
     obtain ⟨c, hc, cv⟩ := add_ok y w (by simp at xv yv; omega)
     refine ⟨c, ?_, ?_⟩
-    · simp only [send.fragment_charge, ha, hx, hr, bind_ok, Bool.false_eq_true,
-        ↓reduceIte, hy]
-      have pick : (if wire < 548#u64 then ok wire else ok 548#u64) = ok w := by
+    · simp only [send.fragment_charge, ha, hx, hr, bind_ok, ↓reduceIte, hy]
+      have pickRoom : (if ipv6 then ok 1232#u64 else ok 548#u64 : Result U64) = ok room := by
+        dsimp [room]; split <;> rfl
+      have pick : (if wire < room then ok wire else ok room : Result U64) = ok w := by
         dsimp [w]; split <;> rfl
-      rw [pick, bind_ok, hc]
+      rw [pickRoom, bind_ok, pick, bind_ok, hc]
     · simp only [cv, yv, rv, xv, av, wv]; simp; omega
 
 /-- An IPv4 fragment's charge (`fragment_charge`, ipv6 false). -/
@@ -190,7 +201,7 @@ theorem fragment_charge_spec (next : types.Address) (wire : U64) (kept : Bool)
     ∃ c, send.fragment_charge next wire kept false = ok c ∧
       c.val = 1 + (addr next).length + wire.val +
         (if kept then 1 + min wire.val 548 else 0) := by
-  exact fragment_charge_bound next wire kept (by omega)
+  exact fragment_charge_any next wire kept false (by omega)
 
 /-- The charge loop of `transmit_fragments` from fragment `k`: the dropped
 rows pass through and every fragment `j` from `k` on adds its charge, its
@@ -256,12 +267,12 @@ theorem transmit_fragments_loop0_spec (next : types.Address) (fe le : Usize) (L 
       have wv : wire.val = (if k.val = 0 then fe.val else le.val) +
           (IpSpec.planEnd L.val F.val T.val c.val k.val - IpSpec.planStart F.val T.val k.val) := by
         rw [wirev, headerVal, lenv.1, env, stv]
-      have wb : wire.val + 566 < 2 ^ 64 := by rw [wirev, usize_cast64, lenv.1]; omega
-      obtain ⟨cost, hcost, cv⟩ := fragment_charge_bound next wire
-        (history && (k >= d.new)) wb
+      have wb : wire.val + 1250 < 2 ^ 64 := by rw [wirev, usize_cast64, lenv.1]; omega
+      obtain ⟨cost, hcost, cv⟩ := fragment_charge_any next wire
+        (history && (k >= d.new)) false wb
       have kept : (history && (k >= d.new)) = true ↔ history ∧ d.new.val ≤ k.val := by
         simp only [Bool.and_eq_true, decide_eq_true_eq, ge_iff_le, UScalar.le_equiv]
-      simp only [kept, wv] at cv
+      simp only [kept, wv, IpSpec.quoteRoom, Bool.false_eq_true, ↓reduceIte] at cv
       obtain ⟨charge1, hcharge, chargev⟩ := add_ok charge cost (by omega)
       obtain ⟨k1, hk1, k1v⟩ := ok_of_spec (U64.add_spec (x := k) (y := 1#u64) (by scalar_tac))
       have kv : k1.val = k.val + 1 := by simpa using k1v
@@ -287,6 +298,6 @@ end IpRust
 #print axioms IpRust.dropped_spec
 #print axioms IpRust.oldest_sent_charges_loop_spec
 #print axioms IpRust.oldest_sent_charges_spec
-#print axioms IpRust.fragment_charge_bound
+#print axioms IpRust.fragment_charge_any
 #print axioms IpRust.fragment_charge_spec
 #print axioms IpRust.transmit_fragments_loop0_spec

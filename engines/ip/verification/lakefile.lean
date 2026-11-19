@@ -223,6 +223,12 @@ package ipSpec where
 @[default_target] lean_lib IpRustWalk6
 @[default_target] lean_lib IpRustEmit4
 @[default_target] lean_lib IpRustEmitFragments4
+@[default_target] lean_lib IpRustEmit6
+@[default_target] lean_lib IpRustCommitFragments6
+@[default_target] lean_lib IpRustSentFragments6
+@[default_target] lean_lib IpRustEmitFragments6
+@[default_target] lean_lib IpRustIcmpFragments6
+@[default_target] lean_lib IpRustEmitIcmp
 @[default_target] lean_lib IpRustDispatch6
 @[default_target] lean_lib IpRustIcmpArms6
 @[default_target] lean_lib IpRustRunLimits
