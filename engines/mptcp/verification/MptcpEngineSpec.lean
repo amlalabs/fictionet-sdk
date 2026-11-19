@@ -2638,8 +2638,9 @@ def SynchronizedAccepts (t : TcpSpec.Tcb) (p : TcpSpec.Segment) : Prop :=
 `TcpSpec.receiveSegment` sees it, with choice `c` and the event's `iss`)
 takes segment `p` past its checks. A SYN that reopens TIME-WAIT passes when
 `TcpSpec.canReopen` allows it. A listener takes a SYN without RST or ACK
-(§3.10.7.2). In SYN-SENT an acceptable ACK is required; then a RST at
-`rcvNext` with an ACK resets, and a SYN passes when its ACK, if any,
+(§3.10.7.2). In SYN-SENT an acceptable ACK is required; then a RST with
+an ACK resets (its ACK acknowledges our SYN; RCV.NXT is not known yet, so
+its sequence number is not checked), and a SYN passes when its ACK, if any,
 acknowledges our SYN (§3.10.7.3). A synchronized state passes what
 `SynchronizedAccepts` passes. A closed or pending socket takes nothing
 (§3.10.7.1); it answers with a RST. `receiveSegment_dropped` proves that TCP
@@ -2654,7 +2655,7 @@ def SegmentAccepts (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSpec.Segment) 
   | .synSent =>
     (p.ack.map (TcpSpec.liftSeq t.sndUna)).any (fun a => decide (a ≤ t.iss ∨ t.sndNext < a)) = false ∧
     if p.rst = true then
-      (p.ack.map (TcpSpec.liftSeq t.sndUna)).isSome = true ∧ TcpSpec.liftSeq t.rcvNext p.seq = t.rcvNext
+      (p.ack.map (TcpSpec.liftSeq t.sndUna)).isSome = true
     else p.syn = true ∧ ∀ a ∈ p.ack.map (TcpSpec.liftSeq t.sndUna), t.sndUna < a
   | _ => SynchronizedAccepts t p
 
