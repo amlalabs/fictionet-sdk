@@ -442,19 +442,26 @@ fn stamp_fresh(out: &mut [u8; 72], at: usize, now: u64, me: u32) {
     }
 }
 
-/// `IpSpec.wireOptions4`: writes `asked` into `out` from octet 20, zero
-/// padded to a multiple of four octets, with every Timestamp in which
-/// nothing is recorded stamped at `now` with `me`. The walk covers the
-/// padding too: an option's length octet, not the octets asked, says where
-/// it ends on the wire (RFC 791 3.1). Returns where the header ends.
+/// `IpSpec.paddedOptions4`: writes `asked` into `out` from octet 20, zero
+/// padded to a multiple of four octets. Returns where the header ends.
 /// `asked` holds at most 40 octets.
-pub(crate) fn put_options4(out: &mut [u8; 72], asked: &[u8], now: u64, me: u32) -> usize {
+pub(crate) fn pad_options4(out: &mut [u8; 72], asked: &[u8]) -> usize {
     let end = 20 + asked.len().div_ceil(4) * 4;
     let mut k = 0;
     while k < end - 20 {
         out[20 + k] = byte_at(asked, k);
         k += 1;
     }
+    end
+}
+
+/// `IpSpec.wireOptions4`: the padded area (`pad_options4`) with every
+/// Timestamp in which nothing is recorded stamped at `now` with `me`. The
+/// walk covers the padding too: an option's length octet, not the octets
+/// asked, says where it ends on the wire (RFC 791 3.1). Returns where the
+/// header ends. `asked` holds at most 40 octets.
+pub(crate) fn put_options4(out: &mut [u8; 72], asked: &[u8], now: u64, me: u32) -> usize {
+    let end = pad_options4(out, asked);
     let mut at = 20;
     while at < end {
         if fresh_here(&out[..], at, end) {
