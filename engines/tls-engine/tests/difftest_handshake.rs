@@ -65,7 +65,8 @@ fn fragmented_client_hello_is_accepted_by_both_implementations() {
         let mut acceptor = rustls::server::Acceptor::default();
         let mut receiver = Receiver::new(Vec::new());
         for (index, fragment) in [&wire[..split], &wire[split..]].into_iter().enumerate() {
-            let mut record = vec![22, 3, 3, (fragment.len() >> 8) as u8, fragment.len() as u8];
+            let [high, low] = u16::try_from(fragment.len()).unwrap().to_be_bytes();
+            let mut record = vec![22, 3, 3, high, low];
             record.extend_from_slice(fragment);
             assert_eq!(
                 acceptor.read_tls(&mut record.as_slice()).unwrap(),

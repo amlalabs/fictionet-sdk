@@ -3,6 +3,7 @@
 use fictionet_core::{Piece, Source, Time, byte_stream::octets::Octets};
 use fictionet_engine_tls::control::{Connection, Output, Progress, Side};
 use fictionet_engine_tls::delivery::{ContentStep, Receive, Received};
+use fictionet_engine_tls::exporter::Exporters;
 use fictionet_engine_tls::handshake::{Epoch, Receiver};
 use fictionet_engine_tls::read::{EarlyReception, Read, ReadKey};
 use fictionet_engine_tls::record::{
@@ -31,9 +32,14 @@ fn records_interoperate_at_boundaries_and_across_sequence_octets() {
     let mut tx = traffic();
     let mut rx = traffic();
     for sequence in 0..520 {
-        let size = [0, 1, 15, 16, 17, 64, 1460, 16383, 16384][sequence as usize % 9];
-        let payload: Vec<u8> = (0..size).map(|i| (i as u8).wrapping_mul(17)).collect();
-        let padding = [0, 1, 15, 255, 16384 - size][sequence as usize % 5].min(16384 - size);
+        let index = usize::try_from(sequence).unwrap();
+        let size = [0, 1, 15, 16, 17, 64, 1460, 16383, 16384][index % 9];
+        let payload: Vec<u8> = (0u8..=255)
+            .cycle()
+            .take(size)
+            .map(|i| i.wrapping_mul(17))
+            .collect();
+        let padding = [0, 1, 15, 255, 16384 - size][index % 5].min(16384 - size);
         let mut wire = vec![0; HEADER + size + padding + 17];
         wire[HEADER..HEADER + size].copy_from_slice(&payload);
         let count = tx.seal(23, &mut wire, size, padding).unwrap();
@@ -106,7 +112,7 @@ fn endpoint(protected: bool, hello: bool, finished: bool) -> Endpoint {
         Session {
             state: Connection {
                 progress,
-                exporters: Default::default(),
+                exporters: Exporters::default(),
                 state: Write {
                     key: if protected {
                         WriteKey::Protected(traffic())
@@ -231,7 +237,8 @@ fn ciphertext_header_body_and_tag_corruption_emit_bad_record_mac() {
 fn protect_raw(inner: &[u8]) -> Vec<u8> {
     let size = inner.len() + 16;
     let mut wire = vec![0; HEADER + size];
-    wire[..HEADER].copy_from_slice(&[23, 3, 3, (size >> 8) as u8, size as u8]);
+    let [high, low] = u16::try_from(size).unwrap().to_be_bytes();
+    wire[..HEADER].copy_from_slice(&[23, 3, 3, high, low]);
     wire[HEADER..HEADER + inner.len()].copy_from_slice(inner);
     aead::RustCrypto::new(&KEY).seal(&IV, &mut wire, inner.len());
     wire
@@ -305,7 +312,7 @@ fn compatibility_ccs_has_a_window_and_exact_payload() {
     ] {
         for payload in [vec![], vec![0], vec![1], vec![2], vec![1, 1]] {
             let mut endpoint = endpoint(protected, hello, finished);
-            let mut wire = vec![20, 3, 3, 0, payload.len() as u8];
+            let mut wire = vec![20, 3, 3, 0, u8::try_from(payload.len()).unwrap()];
             wire.extend_from_slice(&payload);
             receive(&mut endpoint, wire);
             if hello && !finished && payload == [1] {
@@ -330,7 +337,8 @@ fn outer_record_limits_and_unexpected_types_emit_the_required_alerts() {
         (true, 255, 1, 10),
     ] {
         let mut wire = vec![0; HEADER + size];
-        wire[..HEADER].copy_from_slice(&[kind, 3, 3, (size >> 8) as u8, size as u8]);
+        let [high, low] = u16::try_from(size).unwrap().to_be_bytes();
+        wire[..HEADER].copy_from_slice(&[kind, 3, 3, high, low]);
         let mut endpoint = endpoint(protected, true, false);
         receive(&mut endpoint, wire);
         failure(&mut endpoint, alert, protected);
@@ -373,7 +381,7 @@ fn error_alerts_are_fatal_regardless_of_received_level() {
             while let Some(effect) = endpoint.next() {
                 match effect {
                     Effect::Protocol(Output::Protocol(Received::PeerAlert(code))) => {
-                        peer = Some(code)
+                        peer = Some(code);
                     }
                     Effect::Failed(_) => failed = true,
                     Effect::Protocol(Output::Alert(_)) => {
@@ -426,7 +434,7 @@ fn ticket_retention_caps_even_an_excessive_advertised_lifetime() {
         material_lifetime_ms: u64::MAX,
     };
     assert_eq!(tickets.insert(7, &lifetime), Ok(true));
-    tickets.expire(Time(604800001));
+    tickets.expire(Time(604_800_001));
     assert_eq!(tickets.get(0), None);
     assert_eq!(tickets.next_expiry(), None);
 }

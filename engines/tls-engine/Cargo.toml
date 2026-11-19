@@ -18,6 +18,7 @@ fictionet-proto-tls = { path = "../../protocols/tls" }
 divan = "0.1"
 fictionet-bench-support = { path = "../../bench-support" }
 fictionet-crypto = { path = "../../crypto" }
+fictionet-codec = { path = "../../codec" }
 ring = "=0.17.14"
 rcgen = { version = "=0.14.10", default-features = false, features = ["ring", "pem"] }
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }

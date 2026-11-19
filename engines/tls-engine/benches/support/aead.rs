@@ -1,6 +1,6 @@
 use fictionet_crypto::{Aead as CryptoAead, Aes128Gcm};
 use fictionet_engine_tls::record::{Aead, HEADER, NONCE};
-use ring::aead::{AES_128_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
+use ring::aead::{AES_128_GCM, Aad, Algorithm, LessSafeKey, Nonce, UnboundKey};
 
 pub const KEY: [u8; 16] = [
     0x17, 0x42, 0x2d, 0xda, 0x59, 0x6e, 0xd5, 0xd9, 0xac, 0xd8, 0x90, 0xe3, 0xc6, 0x3f, 0x50, 0x51,
@@ -68,8 +68,12 @@ pub struct Ring {
 
 impl Ring {
     pub fn new(key: &[u8; 16]) -> Self {
+        Self::with_algorithm(&AES_128_GCM, key)
+    }
+
+    pub fn with_algorithm(algorithm: &'static Algorithm, key: &[u8]) -> Self {
         Self {
-            key: LessSafeKey::new(UnboundKey::new(&AES_128_GCM, key).unwrap()),
+            key: LessSafeKey::new(UnboundKey::new(algorithm, key).unwrap()),
         }
     }
 }
