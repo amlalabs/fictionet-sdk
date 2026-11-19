@@ -122,6 +122,7 @@ theorem reset_reply_mid (W : World B S)
   | none => exact ⟨s, by simp [ho], by simpa using mid⟩
   | some g =>
     obtain ⟨s1, h1, -, m1⟩ := emit_mid W mid g (by simp at room; omega)
+      (reset_reply_built W p g ho)
     exact ⟨s1, by simp [ho, h1], by simpa [effect] using m1⟩
 
 /-- `receive_segment` is `TcpSpec.receiveSegment` with the drawn ISS
@@ -238,8 +239,8 @@ route. -/
 theorem inside_route {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
     (r : Option (List Nat)) : Inside c n { t with sourceRoute := r } := by
   obtain ⟨i, S', Y, D, sd⟩ := h
-  exact ⟨i.keep i.wf (TcpSpec.Kept.refl t) (TcpSpec.Tcb.Frame.refl t) i.carried i.segments i.iss
-    i.sack, S', Y, D, TcpSpec.SendReach.Side.of_view sd rfl⟩
+  exact ⟨i.keep i.wf (TcpSpec.Kept.refl t) (TcpSpec.Tcb.Frame.refl t) i.carried, S', Y, D,
+    TcpSpec.SendReach.Side.of_view sd rfl⟩
 
 /-- `Inside` keeps across a path update (`updatePath_inner`; the send
 side's view does not read the path). -/
@@ -253,8 +254,8 @@ theorem inside_keep {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside
     (x : Nat) :
     Inside c n { t with lastReceived := x, keepProbes := 0, keepAt := none } := by
   obtain ⟨i, S', Y, D, sd⟩ := h
-  exact ⟨i.keep i.wf (TcpSpec.Kept.refl t) (TcpSpec.Tcb.Frame.refl t) i.carried i.segments i.iss
-    i.sack, S', Y, D, TcpSpec.SendReach.Side.of_view sd rfl⟩
+  exact ⟨i.keep i.wf (TcpSpec.Kept.refl t) (TcpSpec.Tcb.Frame.refl t) i.carried, S', Y, D,
+    TcpSpec.SendReach.Side.of_view sd rfl⟩
 
 /-- RFC 9293 section 3.10.7: the arrival's own effects and TCB fit the
 contract of `receive_segment` from `Inside` at `n`; the result is `Inside`
