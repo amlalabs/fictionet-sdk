@@ -332,3 +332,6 @@ package tlsSpec where
 
 -- Decision 14: every installed secret is one hash long; the exporter secret.
 @[default_target] lean_lib TlsSecretsHeld
+
+-- Decision 17: the client window of quiet_reachable at a QUIC service position.
+@[default_target] lean_lib TlsQuietWalk
