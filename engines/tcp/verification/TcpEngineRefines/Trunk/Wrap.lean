@@ -15,7 +15,9 @@ event's public step theorem, over the finalizer's contract
 - `command_event_of_core`: `CommandEventAt` for a command whose core meets
   `CommandCore`.
 - `finish_batch_event`: `FinishBatchEvent`, the end of a reception batch:
-  `hold_acks(false)` is the spec's `holdAcks false`.
+  `hold_acks(false)` is the spec's `holdAcks false`, over the machine's
+  margin `MidMargin` until `TcpSpec.Mid` carries it
+  (`finish_batch_within` is the same from any margin inside the slack).
 - `below_event_of_core`: `BelowEventAt`, an input from IP. Anything but a
   segment first ends a pending batch (`finish_batch_event`), then the
   input's core runs, as `TcpSpec.TakeBelow` says.
@@ -211,13 +213,30 @@ theorem command_event_of_core (W : World B S) (x : types.Command B)
   exact hfin
 
 
-/-- RFC 9293 section 3.10.7.4 and RFC 1122 section 4.2.3.2: the translated
-end of a reception batch is the machine's step for it, over the
-finalizer's contract. -/
-theorem finish_batch_event (W : World B S)
-    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-    FinishBatchEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
-  intro s a P L rel inv stamp off _
+/-- The machine's margin between events (T0 03:40 (b), the spec service's
+item): every engine `Mid` holds is at most three sequence cycles past
+`Spent`'s margin. `finish_batch_event` takes it as a premise until
+`TcpSpec.Mid` carries it; it is then `fun _ _ _ _ h => h.within`. -/
+def MidMargin : Prop :=
+  ∀ (P : TcpSpec.SocketPair) (L : UInt64) (c : TcpSpec.Choice) (e : TcpSpec.Engine),
+    TcpSpec.Mid P L c e → e.tcb.Within 3
+
+/-- The end of a reception batch from an engine whose positions lie
+within `n` cycles of the margin, `n` inside the slack: the translated
+`finish_batch_event` is the machine's step, over the finalizer's contract.
+The end of a batch moves no position, so the core's TCB keeps the margin
+the event starts with. -/
+theorem finish_batch_within (W : World B S)
+    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {P : TcpSpec.SocketPair} {L : UInt64} {n : Nat}
+    (rel : Rel W s a) (inv : TcpSpec.Mid P L a.choice a.engine) (stamp : TcpSpec.EStamp a.engine)
+    (off : a.choice.reopenTimeWait = false) (near : a.engine.tcb.Within n)
+    (few : n ≤ TcpSpec.innerSlack) :
+    ∃ s', Tcp.finish_batch_event W.asRef W.asMut W.clone W.services s = ok s' ∧
+      Rel W s' { a with
+        engine := TcpSpec.enqueue a.engine
+          (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now .finishBatch) } := by
   set t := a.engine.tcb with ht
   obtain ⟨b, hb, base, text, -, -, before⟩ := before_spec W s t rel.body
   obtain ⟨mid, quiet⟩ := rel.mid
@@ -237,14 +256,15 @@ theorem finish_batch_event (W : World B S)
   have mss := TcpSpec.stepCore_localMss t a.choice .finishBatch
   have segments := TcpSpec.stepCore_segments t a.choice .finishBatch carried.2.2.2.1
   have issBelow := TcpSpec.stepCore_issBelow t a.choice .finishBatch carried.2.2.2.2.1 trivial
-  have sack := TcpSpec.stepCore_sackSafe t a.choice .finishBatch carried.2.2.2.2.2
+  have sack := TcpSpec.stepCore_sackSafe t a.choice .finishBatch carried.2.2.2.2.2.1
+  have more := TcpSpec.stepCore_deferredMore t a.choice .finishBatch carried.2.2.2.2.2.2
   have sides := TcpSpec.SendReach.stepCore_side t a.choice .finishBatch side.1 trivial
-  rw [hstep] at wf opened unacked mss segments issBelow sack sides
+  rw [hstep] at wf opened unacked mss segments issBelow sack more sides
   have settled : Settled (TcpSpec.guardedCore t a.choice .finishBatch).1 := by
     rw [core]
     exact ⟨wf, rel.positions.congr wf rfl rfl rfl rfl rfl, rel.body.clock,
-      ⟨opened, unacked, by rw [mss]; exact carried.2.2.1, segments, issBelow, sack⟩,
-      segments, issBelow, sack, _, _, _, sides.1⟩
+      ⟨opened, unacked, by rw [mss]; exact carried.2.2.1, segments, issBelow, sack, more⟩,
+      segments, issBelow, sack, near.mono few, _, _, _, sides.1⟩
   have ended := inv.endBatch off
   have stamped := TcpSpec.EStamp.queue (c := a.choice) (time := t.now) (ev := .finishBatch)
     stamp ended.1.fits
@@ -257,6 +277,17 @@ theorem finish_batch_event (W : World B S)
   unfold Tcp.finish_batch_event rules.Tcp.finish_batch
   simp only [hb, bind_ok, hhold]
   exact hfin
+
+/-- RFC 9293 section 3.10.7.4 and RFC 1122 section 4.2.3.2: the translated
+end of a reception batch is the machine's step for it, over the
+finalizer's contract and the machine's margin. -/
+theorem finish_batch_event (W : World B S)
+    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (margin : MidMargin) :
+    FinishBatchEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
+  fun _ a P L rel inv stamp off _ =>
+    finish_batch_within W fin rel inv stamp off (margin P L a.choice a.engine inv)
+      (by simp [TcpSpec.innerSlack])
 
 /-- The input's own part of `below_event` (`before`, `below_core`,
 `finalize`), from an engine with no batch to end first. -/
@@ -315,10 +346,8 @@ theorem below_event_of_core (W : World B S) (x : types.Below B)
   have flag : s.tcb.batch_pending = a.engine.tcb.batchPending := rel.body.tcb.batchPending
   by_cases ended : (a.engine.tcb.batchPending && !(below W.view x).isSegment) = true
   · -- The batch ends first.
-    have pending : a.engine.tcb.batchPending = true := by
-      simp only [Bool.and_eq_true] at ended
-      exact ended.1
-    obtain ⟨s1, hs1, rel1⟩ := finish_batch_event W fin s a P L rel inv stamp off pending
+    obtain ⟨s1, hs1, rel1⟩ := finish_batch_within W fin rel inv stamp off near
+      (by simp [TcpSpec.innerSlack])
     have endB := inv.endBatch off
     have tcb1 : (TcpSpec.enqueue a.engine
         (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now .finishBatch)).tcb =
@@ -362,6 +391,7 @@ theorem below_event_of_core (W : World B S) (x : types.Below B)
 #print axioms settled_guarded
 #print axioms finalize_core
 #print axioms command_event_of_core
+#print axioms finish_batch_within
 #print axioms finish_batch_event
 #print axioms below_rest
 #print axioms below_event_of_core
