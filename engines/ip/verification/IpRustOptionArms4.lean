@@ -168,7 +168,7 @@ theorem refuse4_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize
     (link : types.LinkCast) (ok_ : IpSpec.WellFormed4 (octets (bytes packet)))
     (ihl total : Usize) (hihl : ihl.val = FictionetSpec.Ip.v4Ihl (octets (bytes packet)) * 4)
     (htotal : total.val = FictionetSpec.Ip.v4TotalLength (octets (bytes packet)))
-    (kind code : U8) (pointer : Usize) (raised : Raised4 kind.val code.val)
+    (kind code : U8) (pointer : Usize)
     (small : pointer.val < 2 ^ 32) :
     ∃ s', receive.Ip.refuse4 inst s packet total ihl link kind code pointer = ok (true, s') ∧
       s'.config = s.config ∧ HandlesStep s s' ∧
@@ -229,7 +229,7 @@ theorem refuse4_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize
         { m with errors := [reportView bytes r] } := by
       rw [view]; simp [IpSpec.Machine.report, rel.errors]
     obtain ⟨b, s', run, cfg', hs, cases⟩ :=
-      report_spec bytes laws s m rel r rfl raised hin long
+      report_spec bytes laws s m rel r rfl hin long
     rw [mid]
     simp only [lift, bind_ok, ↓reduceIte]
     simp only [r] at run
@@ -333,7 +333,7 @@ theorem packet4_badOption {Draft : Type} {draft : Draft → List U8} {Q S F H : 
     have pv : ptr.val = k := by simpa using hrv
     have small := options_fault4_small sl ihl ihl60 h20 _ hr ptr rfl
     obtain ⟨s', run, cfg', hs, out⟩ := refuse4_spec bytes laws s m rel packet link ok_ ihl total
-      hihl htotal 12#u8 0#u8 ptr (Or.inr (Or.inl rfl)) (by omega)
+      hihl htotal 12#u8 0#u8 ptr (by omega)
     refine ⟨s', ?_, ?_⟩
     · unfold receive.Ip.packet4
       have ne20 : ihl.val ≠ 20 := by simpa [u_eq] using not20
@@ -379,7 +379,7 @@ theorem packet4_routeFailed {Draft : Type} {draft : Draft → List U8} {Q S F H 
   have ro := route_open4_spec sl ihl hihl' h20 hlen (by rw [hv]; exact sound)
   rw [hv, open_] at ro
   obtain ⟨s', run, cfg', hs, out⟩ := refuse4_spec bytes laws s m rel packet link ok_ ihl total
-    hihl htotal 3#u8 5#u8 0#usize (Or.inr (Or.inr ⟨rfl, by decide⟩)) (by simp)
+    hihl htotal 3#u8 5#u8 0#usize (by simp)
   refine ⟨s', ?_, ?_⟩
   · unfold receive.Ip.packet4
     have ne20 : ihl.val ≠ 20 := by simpa [u_eq] using not20

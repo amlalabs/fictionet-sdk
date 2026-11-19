@@ -337,10 +337,10 @@ whole state return. -/
 def fieldsOf {Q S F H : Usize} (s : engine.Ip B Q S F H) :
     U64 × U64 × U8 × U8 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 ×
       U64 × U64 × fictionet_core.queue.Queue (engine.Output B) Q ×
-      fictionet_core.queue.Queue (engine.Frame B) Q × types.Fifo (engine.IcmpOutgoing B) Q ×
+      fictionet_core.queue.Queue (engine.Frame B) Q × fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q ×
       types.Links (engine.Delivery B) Q × types.Chain × Array U64 Q × U64 ×
       types.Links (engine.Reassembly B) S × types.Chain × types.Links (engine.Fragment B) F ×
-      types.Fifo engine.Recent H × types.Fifo (engine.Sent B) H × types.Rows engine.PathMtu H ×
+      fictionet_core.deque.Deque engine.Recent H × fictionet_core.deque.Deque (engine.Sent B) H × types.Rows engine.PathMtu H ×
       types.Rows engine.Route H × types.Rows types.Address H × config.Config :=
   (s.now, s.storage, s.ttl, s.hop_limit, s.ids, s.error_credit, s.error_send_credit,
     s.received, s.transmitted, s.icmp, s.delivered, s.delivered_chain, s.serials,
@@ -552,9 +552,9 @@ theorem unfail_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draf
         fits.2.2.2.2.2.2.1, fits.2.2.2.2.2.2.2.1, fits.2.2.2.2.2.2.2.2.1,
         le_trans len fits.2.2.2.2.2.2.2.2.2⟩
       distinct := rel.distinct, oneRoute := rel.oneRoute, onePath := rel.onePath
-      pathFamily := rel.pathFamily, pathTimes := rel.pathTimes
+      pathFamily := rel.pathFamily
       routeFamily := rel.routeFamily, oneFailed := rel.oneFailed.filter _
-      clock := rel.clock, recentDeadline := rel.recentDeadline, sentDeadline := rel.sentDeadline, freshSlots := rel.freshSlots, valid := rel.valid, ids := rel.ids, issued := rel.issued }
+      freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid, ids := rel.ids, issued := rel.issued }
 
 /-! ## Refusing a gateway failure -/
 

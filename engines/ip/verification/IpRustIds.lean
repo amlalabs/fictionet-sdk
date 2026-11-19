@@ -27,42 +27,6 @@ namespace IpRust
 
 variable {B : Type}
 
-/-! ## The ring of recent Identifications -/
-
-/-- Entry `k` of a ring that holds `xs`. -/
-theorem fifo_get_spec {T : Type} {N : Usize} {f : types.Fifo T N} {xs : List T}
-    (h : FifoHolds f xs) (k : Usize) (lt : k.val < xs.length) :
-    types.Fifo.get f k = ok (some xs[k.val]) := by
-  obtain ⟨hl, hn, ⟨hh, -⟩, hk⟩ := h
-  have head := hh (by omega)
-  have at_ := hk k.val lt
-  unfold types.Fifo.get types.Fifo.slot
-  have past : ¬ k ≥ f.len := fun e => by have := (UScalar.le_equiv _ _).mp e; omega
-  have inN : ¬ f.head ≥ N := fun e => by have := (UScalar.le_equiv _ _).mp e; omega
-  obtain ⟨room, hroom, hrv, -⟩ := ok_of_spec (Usize.sub_spec (x := N) (y := f.head) (by omega))
-  simp only [past, inN, ↓reduceIte, hroom, bind_ok]
-  by_cases near : k < room
-  · have nv := (UScalar.lt_equiv _ _).mp near
-    obtain ⟨p, hp, hpv⟩ := ok_of_spec (Usize.add_spec (x := f.head) (y := k) (by scalar_tac))
-    have pN : ¬ p ≥ N := fun e => by have := (UScalar.le_equiv _ _).mp e; omega
-    have pos : QueueProofs.pos N.val f.head.val k.val = p.val := by
-      unfold QueueProofs.pos; rw [ite_yes (by omega)]; omega
-    rw [pos] at at_
-    obtain ⟨x, hx, e⟩ := index_ok f.slots p (by omega)
-    rw [e] at at_
-    cases at_
-    simp only [near, ↓reduceIte, hp, bind_ok, pN, hx]
-  · have nv : ¬ k.val < room.val := fun e => near ((UScalar.lt_equiv _ _).mpr e)
-    obtain ⟨p, hp, hpv⟩ := ok_of_spec (Usize.sub_spec (x := k) (y := room) (by omega))
-    have pN : ¬ p ≥ N := fun e => by have := (UScalar.le_equiv _ _).mp e; omega
-    have pos : QueueProofs.pos N.val f.head.val k.val = p.val := by
-      unfold QueueProofs.pos; rw [ite_no (by omega)]; omega
-    rw [pos] at at_
-    obtain ⟨x, hx, e⟩ := index_ok f.slots p (by omega)
-    rw [e] at at_
-    cases at_
-    simp only [near, ↓reduceIte, hp, bind_ok, pN, hx]
-
 /-! ## The bitmap of live Identifications -/
 
 /-- Bit `id` of a map of 65536 bits in 1024 words. -/
@@ -141,40 +105,40 @@ theorem skip_zero (ids : EntropySpec.Stream) : ids.skip 0 = ids := by
 
 /-- Entry `e` of `recent` makes Identification `id` live for the tuple, as
 `id_taken` and `taken_ids` test it. -/
-def liveHit (now : Nat) (source destination : U32) (protocol : U8) (id : Nat)
+def liveHit (now life : Nat) (source destination : U32) (protocol : U8) (id : Nat)
     (e : engine.Recent) : Bool :=
   match e.key with
   | .V4 s d p i => decide (s = source) && decide (d = destination) && decide (p = protocol) &&
-      decide (i.val = id) && decide (now < e.expires.val)
+      decide (i.val = id) && decide (now < e.at.val + life)
   | .V6 .. => false
 
 theorem a4_iff (x y : U32) : a4 x = a4 y ↔ x = y := ⟨a4_inj, fun h => h ▸ rfl⟩
 
 /-- `liveHit` is the spec's test on the entry's view. -/
-theorem liveHit_spec (now : Nat) (source destination : U32) (protocol : U8) (id : Nat)
+theorem liveHit_spec (now life : Nat) (source destination : U32) (protocol : U8) (id : Nat)
     (e : engine.Recent) :
-    liveHit now source destination protocol id e =
-      (decide ((key e.key, e.expires.val).1 =
+    liveHit now life source destination protocol id e =
+      (decide ((recentRow life e).1 =
           IpSpec.Key.v4 (a4 source) (a4 destination) protocol.val id) &&
-        decide (now < (key e.key, e.expires.val).2)) := by
+        decide (now < (recentRow life e).2)) := by
   rcases e with ⟨k, x⟩
   cases k with
   | V4 s d p i =>
     have pv : p.val = protocol.val ↔ p = protocol := ⟨UScalar.eq_of_val_eq, fun h => h ▸ rfl⟩
-    simp only [liveHit, key, IpSpec.Key.v4.injEq, a4_iff, pv]
+    simp only [liveHit, recentRow, key, IpSpec.Key.v4.injEq, a4_iff, pv]
     by_cases e1 : s = source <;> by_cases e2 : d = destination <;> by_cases e3 : p = protocol <;>
-      simp [e1, e2, e3]
-  | V6 s d i => simp [liveHit, key]
+      (simp [e1, e2, e3]; try rfl)
+  | V6 s d i => simp [liveHit, recentRow, key]
 
 /-- Under `Rel`, the spec's live Identifications of the tuple are the
 entries of `recent` that `liveHit` finds. -/
 theorem idTaken_eq {Q S F H : Usize} {s : engine.Ip B Q S F H}
     {m : IpSpec.Machine} {xs : List engine.Recent}
-    (hm : m.recent = xs.map (fun e : engine.Recent => (key e.key, e.expires.val)))
+    {life : Nat} (hm : m.recent = xs.map (recentRow life))
     (now : m.now = s.now.val) (source destination : U32) (protocol : U8) (req : IpSpec.Send)
     (hs : req.source = a4 source) (hd : req.destination = a4 destination)
     (hp : req.protocol = protocol.val) (id : Nat) :
-    IpSpec.IdTaken m req id = xs.any (liveHit s.now.val source destination protocol id) := by
+    IpSpec.IdTaken m req id = xs.any (liveHit s.now.val life source destination protocol id) := by
   unfold IpSpec.IdTaken
   rw [hm, List.any_map, now, hs, hd, hp]
   congr 1
@@ -182,24 +146,26 @@ theorem idTaken_eq {Q S F H : Usize} {s : engine.Ip B Q S F H}
   rw [Function.comp_apply, liveHit_spec]
 
 /-- The `id_taken` loop from entry `k`. -/
-theorem id_taken_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H) {xs : List engine.Recent}
-    (h : FifoHolds s.recent xs) (source destination : U32) (protocol : U8) (id : U16) :
+theorem id_taken_loop_spec {H : Usize} (now : U64) {r : fictionet_core.deque.Deque engine.Recent H}
+    {xs : List engine.Recent}
+    (h : DequeProofs.Holds r xs) (source destination : U32) (protocol : U8) (id : U16) (life : U64) :
     ∀ n (k : Usize), xs.length - k.val = n → k.val ≤ xs.length →
-      send.Ip.id_taken_loop s source destination protocol id k =
-        ok ((xs.drop k.val).any (liveHit s.now.val source destination protocol id.val))
+      send.Ip.id_taken_loop now r source destination protocol id life k =
+        ok ((xs.drop k.val).any (liveHit now.val life.val source destination protocol id.val))
   | n, k, hn, hk => by
     rw [send.Ip.id_taken_loop]
     have hl := h.1
-    by_cases lt : k < s.recent.len
+    by_cases lt : k < r.len
     · have lt' : k.val < xs.length := by have := (UScalar.lt_equiv _ _).mp lt; omega
-      have get := fifo_get_spec h k lt'
+      have get : fictionet_core.deque.Deque.get r k = ok (some xs[k.val]) := by
+        rw [DequeProofs.get_spec _ _ h, List.getElem?_eq_getElem lt']
       have drop : xs.drop k.val = xs[k.val] :: xs.drop (k.val + 1) := List.drop_eq_getElem_cons lt'
       obtain ⟨k2, hk2, hv⟩ := ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
       simp at hv
-      have rest := id_taken_loop_spec s h source destination protocol id (n - 1) k2
+      have rest := id_taken_loop_spec now h source destination protocol id life (n - 1) k2
         (by omega) (by omega)
       rw [hv] at rest
-      simp only [types.Fifo.impl.len, bind_ok, lt, ↓reduceIte, get, drop, List.any_cons, hk2, rest]
+      simp only [fictionet_core.deque.Deque.impl.len, bind_ok, lt, ↓reduceIte, get, drop, List.any_cons, hk2, rest]
       rcases xs[k.val] with ⟨key, x⟩
       cases key with
       | V4 s' d p i =>
@@ -207,13 +173,13 @@ theorem id_taken_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H) {xs : Lis
         simp only [liveHit, iv]
         by_cases e1 : s' = source <;> by_cases e2 : d = destination <;>
           by_cases e3 : p = protocol <;> by_cases e4 : i = id <;>
-          by_cases e5 : s.now.val < x.val <;>
-          simp [e1, e2, e3, e4, e5, UScalar.lt_equiv]
+          by_cases e5 : now.val < x.val + life.val <;>
+          simp [e1, e2, e3, e4, e5, passed_spec]
       | V6 => simp [liveHit]
     · have ge : xs.length ≤ k.val := by
-        have : ¬ s.recent.len.val > k.val := fun e => lt ((UScalar.lt_equiv _ _).mpr e)
+        have : ¬ r.len.val > k.val := fun e => lt ((UScalar.lt_equiv _ _).mpr e)
         omega
-      simp only [types.Fifo.impl.len, bind_ok, lt, ↓reduceIte, List.drop_eq_nil_of_le ge,
+      simp only [fictionet_core.deque.Deque.impl.len, bind_ok, lt, ↓reduceIte, List.drop_eq_nil_of_le ge,
         List.any_nil]
   termination_by n => n
   decreasing_by omega
@@ -239,36 +205,37 @@ theorem bitAt_zero (id : Nat) : bitAt (Std.Array.repeat 1024#usize 0#u64) id = f
 
 /-- The `taken_ids` loop from entry `k` sets the bit of every Identification
 an entry from `k` on makes live. -/
-theorem taken_ids_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
-    {xs : List engine.Recent} (h : FifoHolds s.recent xs) (source destination : U32)
-    (protocol : U8) :
+theorem taken_ids_loop_spec {H : Usize} (now : U64) {r : fictionet_core.deque.Deque engine.Recent H}
+    {xs : List engine.Recent} (h : DequeProofs.Holds r xs) (source destination : U32)
+    (protocol : U8) (life : U64) :
     ∀ n (k : Usize) (taken : Std.Array U64 1024#usize), xs.length - k.val = n →
       k.val ≤ xs.length →
-      ∃ t, send.Ip.taken_ids_loop s source destination protocol taken k = ok t ∧
+      ∃ t, send.Ip.taken_ids_loop now r source destination protocol life taken k = ok t ∧
         ∀ id, id < 65536 → bitAt t id =
-          (bitAt taken id || (xs.drop k.val).any (liveHit s.now.val source destination protocol id))
+          (bitAt taken id || (xs.drop k.val).any (liveHit now.val life.val source destination protocol id))
   | n, k, taken, hn, hk => by
     rw [send.Ip.taken_ids_loop]
     have hl := h.1
-    by_cases lt : k < s.recent.len
+    by_cases lt : k < r.len
     · have lt' : k.val < xs.length := by have := (UScalar.lt_equiv _ _).mp lt; omega
-      have get := fifo_get_spec h k lt'
+      have get : fictionet_core.deque.Deque.get r k = ok (some xs[k.val]) := by
+        rw [DequeProofs.get_spec _ _ h, List.getElem?_eq_getElem lt']
       have drop : xs.drop k.val = xs[k.val] :: xs.drop (k.val + 1) := List.drop_eq_getElem_cons lt'
       obtain ⟨k2, hk2, hv⟩ := ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
       simp at hv
       -- The rest of the loop, from the map after entry `k`.
       have tail : ∀ t1 : Std.Array U64 1024#usize,
           (∀ id, id < 65536 → bitAt t1 id =
-            (bitAt taken id || liveHit s.now.val source destination protocol id xs[k.val])) →
-          ∃ t, send.Ip.taken_ids_loop s source destination protocol t1 k2 = ok t ∧
+            (bitAt taken id || liveHit now.val life.val source destination protocol id xs[k.val])) →
+          ∃ t, send.Ip.taken_ids_loop now r source destination protocol life t1 k2 = ok t ∧
             ∀ id, id < 65536 → bitAt t id = (bitAt taken id ||
-              (xs.drop k.val).any (liveHit s.now.val source destination protocol id)) := by
+              (xs.drop k.val).any (liveHit now.val life.val source destination protocol id)) := by
         intro t1 bits1
-        obtain ⟨t, ht, bits⟩ := taken_ids_loop_spec s h source destination protocol (n - 1) k2 t1
+        obtain ⟨t, ht, bits⟩ := taken_ids_loop_spec now h source destination protocol life (n - 1) k2 t1
           (by omega) (by omega)
         exact ⟨t, ht, fun id lt => by
           rw [bits id lt, bits1 id lt, hv, drop, List.any_cons, Bool.or_assoc]⟩
-      simp only [types.Fifo.impl.len, bind_ok, lt, ↓reduceIte, get, hk2]
+      simp only [fictionet_core.deque.Deque.impl.len, bind_ok, lt, ↓reduceIte, get, hk2]
       clear get drop
       revert tail
       rcases xs[k.val] with ⟨key, x⟩
@@ -277,7 +244,7 @@ theorem taken_ids_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
       | V4 s' d p i1 =>
         by_cases match3 : s' = source ∧ d = destination ∧ p = protocol
         · obtain ⟨e1, e2, e3⟩ := match3
-          by_cases live : s.now.val < x.val
+          by_cases live : now.val < x.val + life.val
           · have hi1 : i1.val < 65536 := by scalar_tac
             obtain ⟨i2, hi2, hi2v⟩ := shr16 i1 6#i32 (by decide) (by decide)
             have six : (6#i32).val.toNat = 6 := rfl
@@ -299,7 +266,8 @@ theorem taken_ids_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
               exact Nat.mod_eq_of_lt hp
             obtain ⟨i6, hi6, e6⟩ := index_ok taken (UScalar.cast .Usize i2) (by rw [wv]; simp; omega)
             have upd := update_ok taken (UScalar.cast .Usize i2) (i6 ||| i5) (by rw [wv]; simp; omega)
-            have gt : x > s.now := (UScalar.lt_equiv _ _).mpr live
+            have gt : engine.passed x life now = ok false := by
+              rw [passed_spec]; simp only [ok.injEq, decide_eq_false_iff_not]; omega
             obtain ⟨t, ht, bits⟩ := tail (taken.set (UScalar.cast .Usize i2) (i6 ||| i5)) (by
               intro id lt
               rw [bitAt_set _ _ _ _ (by rw [wv]; omega), wv]
@@ -317,9 +285,10 @@ theorem taken_ids_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
                 have : ¬ i1.val = id := fun e => same (by rw [e])
                 simp [this])
             refine ⟨t, ?_, bits⟩
-            simp only [e1, e2, e3, decide_true, Bool.and_self, ↓reduceIte, gt,
+            simp only [e1, e2, e3, decide_true, Bool.and_self, ↓reduceIte, gt, Bool.false_eq_true,
               hi2, lift, bind_ok, hi5, hi6, upd, ht]
-          · have : ¬ x > s.now := fun e => live ((UScalar.lt_equiv _ _).mp e)
+          · have : engine.passed x life now = ok true := by
+              rw [passed_spec]; simp only [ok.injEq, decide_eq_true_eq]; omega
             obtain ⟨t, ht, bits⟩ := tail taken (fun id _ => by simp [liveHit, live])
             refine ⟨t, ?_, bits⟩
             simp only [e1, e2, e3, decide_true, Bool.and_self, ↓reduceIte, this, bind_ok, ht]
@@ -334,10 +303,10 @@ theorem taken_ids_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
         obtain ⟨t, ht, bits⟩ := tail taken (fun id _ => by simp [liveHit])
         exact ⟨t, by simp only [bind_ok, ht], bits⟩
     · have ge : xs.length ≤ k.val := by
-        have : ¬ s.recent.len.val > k.val := fun e => lt ((UScalar.lt_equiv _ _).mpr e)
+        have : ¬ r.len.val > k.val := fun e => lt ((UScalar.lt_equiv _ _).mpr e)
         omega
       refine ⟨taken, ?_, fun id _ => by simp [List.drop_eq_nil_of_le ge]⟩
-      simp only [types.Fifo.impl.len, bind_ok, lt, ↓reduceIte]
+      simp only [fictionet_core.deque.Deque.impl.len, bind_ok, lt, ↓reduceIte]
   termination_by n => n
   decreasing_by omega
 
@@ -452,26 +421,27 @@ theorem fresh_id_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
     ∃ o, send.Ip.fresh_id inst s source destination protocol = ok o ∧
       o.map (fun r => (r.1.val, r.2.val)) =
         IpSpec.idChoice .chacha20 (EntropyProofs.view s.ids) (IpSpec.IdTaken m req) := by
-  obtain ⟨xs, hf, hm, -⟩ := rel.recent
+  obtain ⟨xs, hf, hm, -, -⟩ := rel.recent
+  obtain ⟨L, hL, hLv⟩ := recent_life_spec s.config Q S F H
   have tk := idTaken_eq hm rel.now source destination protocol req hs hd hp
   have hm0 := rel.ids.1
   generalize IpSpec.IdTaken m req = t at tk ⊢
   generalize hids : EntropyProofs.view s.ids = ids at room ⊢
   obtain ⟨first, m1, hr1, hfv, hm1, at1⟩ := draw16_spec ids 0 s.ids hm0
     (by rw [hids, Nat.mul_zero, skip_zero]) (by omega)
-  have taken1 := id_taken_loop_spec s hf source destination protocol (UScalar.cast .U16 first)
+  have taken1 := id_taken_loop_spec s.now hf source destination protocol (UScalar.cast .U16 first) L
     xs.length 0#usize (by simp) (by simp)
   rw [show (0#usize : Usize).val = 0 from rfl, List.drop_zero] at taken1
-  rw [← tk, hfv] at taken1
+  rw [hLv, ← tk, hfv] at taken1
   unfold send.Ip.fresh_id
   simp only [EntropyProofs.clone_spec, bind_ok, hr1]
   unfold IpSpec.idChoice IpSpec.choiceOf
   rw [show (8 : Nat) = 7 + 1 from rfl, IpSpec.drawFrom]
   by_cases hit : t (IpSpec.idDraw .chacha20 ids 0) = true
-  · obtain ⟨tm, htm, tbits⟩ := taken_ids_loop_spec s hf source destination protocol xs.length
+  · obtain ⟨tm, htm, tbits⟩ := taken_ids_loop_spec s.now hf source destination protocol L xs.length
       0#usize (Std.Array.repeat 1024#usize 0#u64) (by simp) (by simp)
     simp only [show (0#usize : Usize).val = 0 from rfl, List.drop_zero, bitAt_zero, Bool.false_or,
-      ← tk] at tbits
+      hLv, ← tk] at tbits
     obtain ⟨r, hr, out⟩ := redraw_loop_spec ids room tm t tbits 7 1#u32
       (UScalar.cast .U16 first) m1 rfl (by simp) (by simp) hm1 at1 (by rw [hfv]; rfl)
     rw [show (8 : Nat) - (1#u32 : U32).val = 7 from rfl, show (1#u32 : U32).val = 1 from rfl]
@@ -485,7 +455,7 @@ theorem fresh_id_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
       obtain ⟨o1, o2, o3⟩ := out
       simp only at o1 o2 o3
       refine ⟨some (rid, rdraws), ?_, ?_⟩
-      · simp [hit, lift, send.Ip.id_taken, taken1, send.Ip.taken_ids, htm, red, o3]
+      · simp [hit, lift, send.Ip.id_taken, hL, taken1, send.Ip.taken_ids, htm, red, o3]
       · simp [hit, e, o1, o2]
     · rename_i e
       obtain ⟨o1, o2, o3⟩ := out
@@ -495,13 +465,13 @@ theorem fresh_id_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
       rw [o1, show 65536 - (1#u32 : U32).val = 65535 from rfl,
         show (1#u32 : U32).val = 1 from rfl] at oout
       refine ⟨o.map (fun v => (v, rdraws)), ?_, ?_⟩
-      · cases o <;> simp [hit, lift, send.Ip.id_taken, taken1, send.Ip.taken_ids, htm, red, o3,
+      · cases o <;> simp [hit, lift, send.Ip.id_taken, hL, taken1, send.Ip.taken_ids, htm, red, o3,
           send.first_free_after, ho]
       · simp only [hit, ↓reduceIte, e, ← oout]
         cases o <;> simp [o2]
   · simp only [Bool.not_eq_true] at hit
     refine ⟨some (UScalar.cast .U16 first, 1#u32), ?_, ?_⟩
-    · simp [hit, lift, send.Ip.id_taken, taken1]
+    · simp [hit, lift, send.Ip.id_taken, hL, taken1]
     · simp [hit, hfv]
 
 /-- A non-atomic datagram carrying the Identification `fresh_id` chose meets
