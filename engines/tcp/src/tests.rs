@@ -590,28 +590,58 @@ fn writes_beyond_the_send_buffer_are_refused() {
     assert_eq!(run.a.tcp.unsent() + run.a.tcp.in_flight(), before);
 }
 
-/// With the receiver's window held at zero, the sender keeps probing and
-/// the connection stays up; once the window opens, the text arrives.
+/// RFC 9293 section 3.8.6.1: count actual post-write probes and their ACKs
+/// past R2, then reopen the window. One-octet probes are this engine's
+/// choice; the RFC also permits larger probes.
 #[test]
 fn zero_window_probes_keep_the_connection_and_text_flows_after() {
     let config = plain();
-    let mut run = Run::<160>::new(config, config, CLEAN, 8);
+    let mut run = Run::<160>::new(
+        config,
+        Config {
+            hold_window: true,
+            ..config
+        },
+        CLEAN,
+        8,
+    );
     run.open();
     assert!(run.until(10, 10, established));
-    let now = run.now;
-    run.b.command(now, Command::HoldWindow(true));
-    run.round(10);
+    let syn_ack = run
+        .b
+        .sent
+        .iter()
+        .find(|p| p.flags & (flags::SYN | flags::ACK) == (flags::SYN | flags::ACK))
+        .unwrap();
+    assert_eq!(syn_ack.window, 0);
+    let seq = syn_ack.ack;
+    assert_eq!(run.a.tcp.snd_wnd(), 0);
+    let (a0, b0) = (run.a.sent.len(), run.b.sent.len());
     let mut rng = Rng(77);
     run.a.to_write = data(&mut rng, 3000);
     let now = run.now;
     run.a.write_some(now, 3000);
-    let mut probes = 0;
-    for _ in 0..40 {
+    for _ in 0..600 {
         run.round(1000);
-        probes += run.a.sent.len();
-        run.a.sent.clear();
     }
-    assert!(probes > 0, "the sender probes the closed window");
+    let probes = run.a.sent[a0..]
+        .iter()
+        .filter(|p| {
+            p.seq == seq
+                && p.payload.len() == 1
+                && p.payload.first.bytes().first() == run.a.written.first()
+        })
+        .count();
+    assert!(
+        probes >= 2,
+        "the first unsent octet is probed and retransmitted"
+    );
+    let answers = run.b.sent[b0..]
+        .iter()
+        .filter(|p| p.flags & flags::ACK != 0 && p.ack == seq && p.window == 0)
+        .count();
+    assert!(answers >= 2, "the closed receiver answers the probes");
+    assert!(run.b.read.is_empty());
     assert_eq!(run.a.tcp.state(), State::Established);
     assert_eq!(run.b.tcp.state(), State::Established);
     let now = run.now;
