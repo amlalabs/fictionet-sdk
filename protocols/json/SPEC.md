@@ -206,6 +206,12 @@ decoder recovers the same one-slot scalar value from the actual encoder prefix.
 document. It preserves the complete value and the caller-buffer suffix when
 the canonical bytes fit the original byte limit and the output buffer.
 
+The translated scanner work proofs account for outer and interior dispatch
+reads, string visits, and the number digit and endpoint loops on both success
+and refusal. The string and number bounds sum consumed source spans and
+charge terminal refusals separately. Literal comparisons have a fixed bound
+per invocation. The handoff lists the cost measures and their bounds.
+
 `Base64.decode_alphabet_refines` proves each entry of the translated reverse
 alphabet. `Base64.decode_buffer_refines` gives the exact status and caller
 buffer effects for the translated decoder. When the framing and capacity

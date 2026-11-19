@@ -344,4 +344,30 @@ theorem general_decode_complete {capacity : Usize} {input : Slice U8} {limits : 
   obtain ⟨returned, indexed, spec, found, agreement⟩ := general_decode_accepts decoded
   exact ⟨document, indexed, decoded, found, accepts_unique spec accepted ▸ agreement⟩
 
+/-- A bounded wire is accepted by the translated canonical decoder with
+the specified value exactly when the independent canonical profile accepts it. -/
+theorem canonical_decode_iff {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
+    {value : Value} :
+    Canonical (profileLimits limits capacity) (inputByteArray input) value ↔
+      ∃ document, decode_canonical capacity input limits = ok (.Ok document) ∧
+        IndexedValue input document.index 0#usize value := by
+  constructor
+  · exact canonical_decode_complete
+  · rintro ⟨document, decoded, meaning⟩
+    obtain ⟨actual, accepted, indexed⟩ := canonical_decode_accepts decoded
+    exact indexed.unique meaning ▸ accepted
+
+/-- A bounded wire has an independent general-profile interpretation
+exactly when the translated public general decoder succeeds. -/
+theorem general_decode_iff {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits} :
+    (∃ value, General (profileLimits limits capacity) (inputByteArray input) value) ↔
+      ∃ document, fictionet_proto_json.decode capacity input limits = ok (.Ok document) := by
+  constructor
+  · rintro ⟨value, accepted⟩
+    obtain ⟨document, _, decoded, _, _⟩ := general_decode_complete accepted
+    exact ⟨document, decoded⟩
+  · rintro ⟨document, decoded⟩
+    obtain ⟨value, _, accepted, _, _⟩ := general_decode_accepts decoded
+    exact ⟨value, accepted⟩
+
 end JsonProtoSpec.Runtime

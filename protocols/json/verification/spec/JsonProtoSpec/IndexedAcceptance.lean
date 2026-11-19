@@ -99,6 +99,22 @@ theorem general_decode_accepts {capacity : Usize} {input : Slice U8} {limits : f
   exact ⟨wire, indexed, ⟨decode_wire_size decoded, text, tokens, utf8, lexed, grammar,
     count, bounded, agreement.fits_general 0 count fits⟩, found, agreement⟩
 
+/-- Successful public decoding in either mode satisfies the mandatory
+I-JSON requirements on the original bytes, including decoded-name uniqueness. -/
+theorem decode_refines_ijson {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
+    {mode : Spelling} {document : fictionet_proto_json.Document capacity}
+    (decoded : decode_with capacity input limits mode = ok (.Ok document)) :
+    ∃ rfc, Rfc.IJsonText (inputByteArray input) rfc := by
+  cases mode with
+  | Canonical =>
+    obtain ⟨_, accepted, _⟩ := canonical_decode_accepts decoded
+    obtain ⟨rfc, text, _⟩ := accepts_refines_ijson accepted
+    exact ⟨rfc, text⟩
+  | Alternate =>
+    obtain ⟨_, _, accepted, _, _⟩ := general_decode_accepts decoded
+    obtain ⟨rfc, text, _⟩ := accepts_refines_ijson accepted
+    exact ⟨rfc, text⟩
+
 /-- Recover the independently accepted source tokens and recursive budgets
 in the form needed to construct a translated parser run. -/
 theorem acceptance_source {capacity : Usize} {input : Slice U8} {limits : fictionet_proto_json.Limits}
