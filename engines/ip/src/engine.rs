@@ -975,8 +975,20 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// engine is as it was (busy, or an input the engine does not take).
     pub fn step(&mut self, message: Message<B>) -> bool {
         match message {
-            Message::Packet4(bytes, link) => self.packet4(bytes, link),
-            Message::Packet6(bytes, group) => self.packet6(bytes, group),
+            // Every delivery takes a serial (`Handle`); with none left, a
+            // received packet is not taken and nothing changes.
+            Message::Packet4(bytes, link) => {
+                if self.next_serial == u64::MAX {
+                    return false;
+                }
+                self.packet4(bytes, link)
+            }
+            Message::Packet6(bytes, group) => {
+                if self.next_serial == u64::MAX {
+                    return false;
+                }
+                self.packet6(bytes, group)
+            }
             Message::LinkFailure(failure) => self.link_failure(failure),
             Message::Tick(now) => self.tick(now),
             Message::Send(request) => self.send(request.clipped()),

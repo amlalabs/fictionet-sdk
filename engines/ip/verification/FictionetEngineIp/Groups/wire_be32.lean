@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.engine_Send
-public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_Held_bytes
+public import FictionetEngineIp.Groups.send6_chain_has_fragment_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,6 +42,67 @@ def wire.be32 (p : Slice Std.U8) (i : Std.Usize) : Result Std.U32 := do
   let i11 ← c <<< 8#i32
   let i12 ← lift (i10 ||| i11)
   ok (i12 ||| d)
+
+/-- [fictionet_engine_ip::send6::supplied_options6]: loop 0:
+    Source: 'engines/ip/src/send6.rs' -/
+@[rust_loop]
+def send6.supplied_options6_loop
+  (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize) (jumbo : Bool)
+  :
+  Result (Option Bool)
+  := do
+  if «at» < «end»
+  then
+    let kind ← Slice.index_usize p «at»
+    if kind = 0#u8
+    then
+      let at1 ← «at» + 1#usize
+      send6.supplied_options6_loop p «end» at1 jumbo
+    else
+      let i ← «end» - «at»
+      if i < 2#usize
+      then ok none
+      else
+        let i1 ← «at» + 1#usize
+        let i2 ← Slice.index_usize p i1
+        let length ← lift (UScalar.cast .Usize i2)
+        let i3 ← i - 2#usize
+        if length > i3
+        then ok none
+        else
+          if kind = 194#u8
+          then
+            let i4 ← «at» % 4#usize
+            let i5 := Slice.len p
+            if ((jumbo || (length != 4#usize)) || (i4 != 2#usize)) || (i5 <=
+              65535#usize)
+            then ok none
+            else
+              let i6 ← «at» + 2#usize
+              let i7 ← wire.be32 p i6
+              let i8 ← lift (UScalar.cast .Usize i7)
+              let i9 := Slice.len p
+              if i8 != i9
+              then ok none
+              else
+                let i10 ← 2#usize + length
+                let at1 ← «at» + i10
+                send6.supplied_options6_loop p «end» at1 true
+          else
+            let i4 ← 2#usize + length
+            let at1 ← «at» + i4
+            send6.supplied_options6_loop p «end» at1 jumbo
+  else ok (some jumbo)
+partial_fixpoint
+
+/-- [fictionet_engine_ip::send6::supplied_options6]:
+    Source: 'engines/ip/src/send6.rs' -/
+@[reducible]
+def send6.supplied_options6
+  (p : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize) :
+  Result (Option Bool)
+  := do
+  send6.supplied_options6_loop p «end» start false
 
 /-- [fictionet_engine_ip::send6::jumbo_field_from]: loop 0:
     Source: 'engines/ip/src/send6.rs' -/
@@ -107,15 +168,30 @@ def send6.supplied_jumbo_ok
   Std.U8)) (r : engine.Send B) :
   Result Bool
   := do
-  let length ← types.Held.len coreconvertAsRefBSliceU8Inst r.payload
-  if (length <= 65535#u64) || (r.protocol != 0#u8)
-  then ok true
+  let p ← types.Held.bytes coreconvertAsRefBSliceU8Inst r.payload
+  let i := Slice.len p
+  let b ← send6.chain_has_fragment r.protocol p
+  if (i > 65535#usize) && b
+  then ok false
   else
-    let s ← types.Held.bytes coreconvertAsRefBSliceU8Inst r.payload
-    let o ← send6.supplied_jumbo s
-    match o with
-    | none => ok false
-    | some value => let i ← lift (UScalar.cast .U64 value)
-                    ok (i = length)
+    if r.protocol != 0#u8
+    then ok true
+    else
+      if i > 65535#usize
+      then
+        let i1 ← Slice.index_usize p 1#usize
+        let i2 ← lift (UScalar.cast .Usize i1)
+        let i3 ← 8#usize * i2
+        let «end» ← 8#usize + i3
+        let i4 := Slice.len p
+        if «end» > i4
+        then ok false
+        else
+          let o ← send6.supplied_options6 p 2#usize «end»
+          match o with
+          | none => ok false
+          | some jumbo => ok jumbo
+      else let o ← send6.supplied_jumbo p
+           ok (core.option.Option.is_none o)
 
 end fictionet_engine_ip
