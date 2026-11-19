@@ -189,6 +189,7 @@ noncomputable def worldOf (c : SshSpec.Config) : world.World Unit Octets Int Ssh
   authorize_request := fun _ user r => ok (c.authorizeRequest user.val (chanReq (modelOf c) r))
   terminal_modes := fun _ b => ok (vecOf (((c.codec.terminalModes b.val).filter
     (fun x => c.knownTerminalMode x.1)).map fun x => ⟨u8Of x.1, u32Of x.2⟩))
+  filter_display := fun _ b => ok (.of (c.codec.filterDisplay b.val))
   environment_allowed := fun _ label => ok (c.environmentAllowed label.val)
   privileges_dropped := fun _ => ok c.privilegesDropped
   signals_supported := fun _ => ok c.signalsSupported
@@ -316,6 +317,8 @@ theorem laws_worldOf (c : SshSpec.Config) (valid : c.Valid) (supported : Support
         id := funext fun _ => rfl
     rw [vecOf_val short, List.map_map, same, List.map_id]
     rfl⟩
+  filterDisplay := fun b =>
+    ⟨_, rfl, Octets.of_val (le_trans (c.codec.filterDisplay_length b.val) b.property)⟩
   environmentAllowed := fun _ => rfl
   privilegesDropped := rfl
   signalsSupported := rfl

@@ -317,6 +317,9 @@ structure Codec where
   argument, so the modes read from a string are no more than its octets. -/
   terminalModes_length : ∀ b, (terminalModes b).length ≤ b.length
   filterDisplay : Bytes → Bytes
+  /-- RFC 4253 section 11.3: filtering a DEBUG message's text for display
+  leaves characters out and adds none. -/
+  filterDisplay_length : ∀ b, (filterDisplay b).length ≤ b.length
 
 /-- RFC 4253 section 6.1, RFC 4254 section 5.2: use canonical encoded
 payload size and the adapter's actual payload capacity. This is not an

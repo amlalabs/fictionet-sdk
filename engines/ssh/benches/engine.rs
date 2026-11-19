@@ -203,6 +203,9 @@ impl World<Buf> for Stand {
     fn terminal_modes(&self, _: &Buf) -> Vec<TerminalMode> {
         Vec::new()
     }
+    fn filter_display(&self, text: &Buf) -> Buf {
+        text.clone()
+    }
     fn environment_allowed(&self, _: &Buf) -> bool {
         false
     }

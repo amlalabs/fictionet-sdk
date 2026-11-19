@@ -184,7 +184,7 @@ theorem read_refines (bi : world.Bytes B) (wi : world.World W B N M)
                 [.data (channel m ch).localId (g.code.map u32) ((m.bytes g.bytes).take n.val)] } := by
           have e : view m c { s with notices := r', channels := back (some ch') } =
               { view m c { s with channels := back (some ch') } with
-                notices := (ringList r').map (notice m c) } := rfl
+                notices := (ringList r').map (notice m) } := rfl
           rw [e, put, ringList_of_holds hheld, chId, whole, List.take_length]
           have cw : channel m ch' = { channel m ch with buffered := tl.map (segment m) } := by
             simp only [channel, ch', ringList_of_holds hheld1]
@@ -228,7 +228,7 @@ theorem read_refines (bi : world.Bytes B) (wi : world.World W B N M)
                 [.data (channel m ch).localId (g.code.map u32) ((m.bytes g.bytes).take n.val)] } := by
           have e : view m c { s with notices := r', channels := back (some ch') } =
               { view m c { s with channels := back (some ch') } with
-                notices := (ringList r').map (notice m c) } := rfl
+                notices := (ringList r').map (notice m) } := rfl
           rw [e, put, ringList_of_holds hheld, chId]
           have cw : channel m ch' = { channel m ch with buffered :=
               (g.code.map u32, (m.bytes g.bytes).drop n.val) :: tl.map (segment m) } := by

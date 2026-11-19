@@ -277,6 +277,17 @@ impl World<Buf> for TestWorld {
         }
         out
     }
+    /// RFC 4253 section 11.3: control characters are left out, except
+    /// line breaks and tabs.
+    fn filter_display(&self, text: &Buf) -> Buf {
+        let shown: Vec<u8> = text
+            .as_ref()
+            .iter()
+            .copied()
+            .filter(|&c| c >= 0x20 && c != 0x7f || c == b'\n' || c == b'\r' || c == b'\t')
+            .collect();
+        b(&shown)
+    }
     fn environment_allowed(&self, _: &Buf) -> bool {
         true
     }
@@ -796,6 +807,37 @@ fn userauth(e: &mut Engine, password: &[u8]) {
         })),
     );
     step(e, Input::Process);
+}
+
+#[test]
+fn debug_text_is_filtered_before_display() {
+    let mut e = engine();
+    keyed(&mut e);
+    notices(&mut e);
+    receive(
+        &mut e,
+        Msg::Debug {
+            always: true,
+            text: b(b"ok\x1b[2Jdone"),
+            lang: b(b""),
+        },
+    );
+    receive(
+        &mut e,
+        Msg::Debug {
+            always: false,
+            text: b(b"hidden"),
+            lang: b(b""),
+        },
+    );
+    let shown: Vec<Vec<u8>> = notices(&mut e)
+        .iter()
+        .filter_map(|n| match n {
+            Notice::Display { text } => Some(text.as_ref().to_vec()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(shown, vec![b"ok[2Jdone".to_vec()]);
 }
 
 #[test]

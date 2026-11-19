@@ -345,7 +345,7 @@ theorem deliverEof_refines (bi : world.Bytes B) (wi : world.World W B N M)
           notices := (view m c s).notices ++ [.eof (channel m ch).localId] } := by
       have e : view m c { s with notices := r', channels := back (some ch') } =
           { view m c { s with channels := back (some ch') } with
-            notices := (ringList r').map (notice m c) } := rfl
+            notices := (ringList r').map (notice m) } := rfl
       rw [e, put, ringList_of_holds hheld, chId]
       simp only [List.map_append, List.map_cons, List.map_nil]
       rfl

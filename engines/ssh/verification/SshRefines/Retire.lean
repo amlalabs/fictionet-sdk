@@ -288,7 +288,7 @@ theorem retire_refines (bi : world.Bytes B) (wi : world.World W B N M)
             channels := (slabList o').map (channel m)
             requestsIn := requestsIn m (slabList o')
             requestsOut := requestsOut m (slabList o')
-            notices := (ringList r').map (notice m c) } := rfl
+            notices := (ringList r').map (notice m) } := rfl
       rw [e, chans, ringList_of_holds hheld, list]
       simp only [List.map_append, List.map_cons, List.map_nil]
       congr 1

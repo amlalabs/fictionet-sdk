@@ -158,6 +158,7 @@ noncomputable def codec : Codec where
     | error _ => simp
     | ok p => exact decodeModes_length b p.1 p.2 h
   filterDisplay b := b
+  filterDisplay_length _ := Nat.le_refl _
 
 def algorithms : Algorithms :=
   ⟨[group1, group14], [nm "ssh-dss", nm "ssh-rsa"],

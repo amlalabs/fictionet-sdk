@@ -142,6 +142,10 @@ pub trait World<B> {
     /// modes `Config.knownTerminalMode` knows, in order (RFC 4254 section
     /// 8: unknown modes are ignored).
     fn terminal_modes(&self, modes: &B) -> alloc::vec::Vec<TerminalMode>;
+    /// `Codec.filterDisplay` of an always-display DEBUG message's text
+    /// (RFC 4253 section 11.3: the text is filtered before it is shown). The
+    /// result is no longer than the text (`Codec.filterDisplay_length`).
+    fn filter_display(&self, text: &B) -> B;
     /// `Config.environmentAllowed`.
     fn environment_allowed(&self, label: &B) -> bool;
     /// `Config.privilegesDropped`.

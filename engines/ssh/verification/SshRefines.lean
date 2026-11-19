@@ -39,3 +39,4 @@ import SshRefines.Flush
 import SshRefines.SentService
 import SshRefines.SentChannel
 import SshRefines.FlushService
+import SshRefines.Negotiate
