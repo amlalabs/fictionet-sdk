@@ -18,6 +18,7 @@ pub mod handshake;
 pub mod input;
 pub mod read;
 pub mod record;
+pub mod send;
 pub mod tickets;
 pub mod transport;
 pub mod write;

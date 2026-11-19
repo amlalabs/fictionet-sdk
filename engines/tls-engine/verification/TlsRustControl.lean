@@ -54,6 +54,7 @@ def output (other : E → TlsEngine.Effect) : Output E → TlsEngine.Effect
   | .ChangeCipherSpec => .wire (CCS_RECORD.val.map byte)
   | .Exported bytes early => .exported (vecBytes bytes) early
   | .Alert alert => .wire (alertBytes alert)
+  | .Record record => .wire ((vecBytes record.buffer.bytes).take record.wire_bytes.val)
   | .Log code => .log (byte code)
   | .Protocol e => other e
 

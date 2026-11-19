@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 use fictionet_core::{Piece, byte_stream::octets::Octets};
 
 use crate::exporter::Exporters;
-use crate::record::{self, AlertRecord, FrameError, Header};
+use crate::record::{self, AlertRecord, FrameError, Header, WireRecord};
 use crate::transport::{ReadState, Session, Transport};
 
 #[derive(Clone, Copy)]
@@ -34,7 +34,7 @@ impl<B> Progress<B> {
         }
     }
 
-    fn local_finished(&self) -> bool {
+    pub(crate) fn local_finished(&self) -> bool {
         match self.side {
             Side::Client => self.client_finished,
             Side::Server => self.server_finished,
@@ -78,6 +78,8 @@ pub enum Output<E> {
         early: bool,
     },
     Alert(AlertRecord),
+    /// A sealed application record whose backing can be used for another send.
+    Record(WireRecord),
     Log(u8),
     Protocol(E),
 }

@@ -86,6 +86,44 @@ pub enum AlertRecord {
     Protected(Vec<u8>),
 }
 
+/// Reusable send storage with room for any TLSCiphertext record.
+pub struct SendBuffer {
+    bytes: Vec<u8>,
+}
+
+impl SendBuffer {
+    /// Allocate one record buffer for repeated use by the transport.
+    pub fn new() -> Self {
+        Self {
+            bytes: vec![0; HEADER + CIPHERTEXT_LIMIT],
+        }
+    }
+}
+
+impl Default for SendBuffer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A sealed record stored in its reusable send buffer.
+pub struct WireRecord {
+    buffer: SendBuffer,
+    wire_bytes: usize,
+}
+
+impl WireRecord {
+    /// The complete TLS record, including the authenticated header.
+    pub fn wire(&self) -> &[u8] {
+        &self.buffer.bytes[..self.wire_bytes]
+    }
+
+    /// Recover the send buffer once the wire record has left the transport.
+    pub fn recycle(self) -> SendBuffer {
+        self.buffer
+    }
+}
+
 /// The regular write direction. Alerts always use this direction, even
 /// while a separate early-data write key is installed.
 pub enum WriteKey<A> {
@@ -147,6 +185,24 @@ impl<A: Aead> Traffic<A> {
         match self.seal(21, &mut wire, 2, 0) {
             Ok(_) => Some(AlertRecord::Protected(wire)),
             Err(_) => unreachable!("the alert fits an available traffic key"),
+        }
+    }
+
+    pub(crate) fn protect_application(
+        &mut self,
+        mut buffer: SendBuffer,
+        payload: &[u8],
+    ) -> Result<WireRecord, SendBuffer> {
+        if payload.len() > PLAINTEXT_LIMIT {
+            return Err(buffer);
+        }
+        if !self.write_available(23) {
+            return Err(buffer);
+        }
+        buffer.bytes[HEADER..HEADER + payload.len()].copy_from_slice(payload);
+        match self.seal(23, &mut buffer.bytes, payload.len(), 0) {
+            Ok(wire_bytes) => Ok(WireRecord { buffer, wire_bytes }),
+            Err(_) => unreachable!("the application payload fits the available key and buffer"),
         }
     }
 

@@ -5,6 +5,7 @@ import TlsRustEarlySkip
 import TlsRustRecordPreview
 import TlsRustCloseReceive
 import TlsRustApplicationReceive
+import TlsRustApplicationSend
 import TlsTicketExample
 import Timers
 
@@ -386,6 +387,8 @@ theorem early_exporter_witness : ExportWitness ticketCodec pskConfig pskHeard tr
   · exact .earlyExporter pskHeard _ _ _ active (by rw [earlySecret]; decide) (by decide)
       (by decide) (by decide) (by rw [earlyHash]; decide)
 
+private def fixtureRecordLimit : U64 := 16777216#u64
+
 private def fixtureAead : record.Aead Unit where
   expansion _ := ok 0#usize
   «seal» _ _ wire _ := ok wire
@@ -435,14 +438,14 @@ Zero padding is removed while the final zero in the application data stays. -/
 theorem padded_application_open_witness :
     let iv := Array.repeat 12#usize 0#u8
     ∃ (dir next : record.Traffic Unit) (opened : record.Opened) (clear : Slice U8),
-      record.Traffic.new fixtureAead () iv (.Records 1024#u64) = ok (some dir) ∧
+      record.Traffic.new fixtureAead () iv (.Records fixtureRecordLimit) = ok (some dir) ∧
       record.Traffic.open fixtureAead dir paddedApplication = ok (.Ok opened, next, clear) ∧
       byte opened.kind = 23 ∧ opened.content.val = 2 ∧
       TlsRust.Open.segment clear 5 (5 + opened.content.val) = [42, 0] ∧ Sequence.count next = 1 := by
   let iv := Array.repeat 12#usize 0#u8
-  let dir : record.Traffic Unit := ⟨(), iv, 0#u64, .Records 1024#u64, 0#usize, false⟩
-  have built : record.Traffic.new fixtureAead () iv (.Records 1024#u64) = ok (some dir) := by
-    simpa [dir] using Sequence.new_expansion fixtureAead () iv (.Records 1024#u64) 0#usize rfl
+  let dir : record.Traffic Unit := ⟨(), iv, 0#u64, .Records fixtureRecordLimit, 0#usize, false⟩
+  have built : record.Traffic.new fixtureAead () iv (.Records fixtureRecordLimit) = ok (some dir) := by
+    simpa [dir] using Sequence.new_expansion fixtureAead () iv (.Records fixtureRecordLimit) 0#usize rfl
   obtain ⟨header, ran, kind, extent⟩ := padded_header
   obtain ⟨⟨outcome, next, clear⟩, opened, check⟩ := TableProofs.ok_of_spec
     (TlsRust.Open.open_ciphertext fixtureAead dir (fun _ _ wire => some wire) fixture_opens
@@ -464,7 +467,7 @@ theorem protected_close_witness :
     ∃ (dir : record.Traffic Unit)
       (initial next drained : Alerts.Endpoint Own Unit Unit Unit Unit 4#usize 16#usize)
       (out : transport.Effect (Output Unit)) (wire : Tls.Bytes) (final : TlsEngine.Endpoint),
-      record.Traffic.new fixtureAead () iv (.Records 1024#u64) = ok (some dir) ∧
+      record.Traffic.new fixtureAead () iv (.Records fixtureRecordLimit) = ok (some dir) ∧
       write.TransportSessionConnectionBWritePTOutputN.close fixtureAead initial = ok (true, next) ∧
       TlsEngine.Transition codec crypto config ⟨connected, []⟩ (.input .close) .silent final ∧
       final.connection.writeClosed = true ∧ final.connection.readClosed = false ∧
@@ -472,9 +475,9 @@ theorem protected_close_witness :
       Transport.Insts.Fictionet_coreSourceEffect.next next = ok (some out, drained) ∧
       TransportProofs.effect (output fixtureEffect) out = .wire wire := by
   let iv := Array.repeat 12#usize 0#u8
-  let dir : record.Traffic Unit := ⟨(), iv, 0#u64, .Records 1024#u64, 0#usize, false⟩
-  have built : record.Traffic.new fixtureAead () iv (.Records 1024#u64) = ok (some dir) := by
-    simpa [dir] using Sequence.new_expansion fixtureAead () iv (.Records 1024#u64) 0#usize rfl
+  let dir : record.Traffic Unit := ⟨(), iv, 0#u64, .Records fixtureRecordLimit, 0#usize, false⟩
+  have built : record.Traffic.new fixtureAead () iv (.Records fixtureRecordLimit) = ok (some dir) := by
+    simpa [dir] using Sequence.new_expansion fixtureAead () iv (.Records fixtureRecordLimit) 0#usize rfl
   let keys : exporter.Exporters := { initialExporters with normal := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
   let progress : Progress Own := ⟨.Client, some heldHello, true, true, false⟩
   let otherState : Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
@@ -540,15 +543,15 @@ and includes the data's final zero octet before the inner type octet. -/
 theorem padded_owned_application_witness :
     let iv := Array.repeat 12#usize 0#u8
     ∃ (dir next : record.Traffic Unit) (tag : U8) (payload : fictionet_core.piece.Piece Own) (v : Slice U8),
-      record.Traffic.new fixtureAead () iv (.Records 1024#u64) = ok (some dir) ∧
+      record.Traffic.new fixtureAead () iv (.Records fixtureRecordLimit) = ok (some dir) ∧
       record.Traffic.open_owned fixtureAead sliceRef sliceMut dir ownedApplication = ok (.Ok (tag, payload), next) ∧
       byte tag = 23 ∧ payload.start.val = 6 ∧ payload.end.val = 8 ∧
       fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef payload = ok v ∧
       bytes v = [42, 0] ∧ Sequence.count next = 1 := by
   let iv := Array.repeat 12#usize 0#u8
-  let dir : record.Traffic Unit := ⟨(), iv, 0#u64, .Records 1024#u64, 0#usize, false⟩
-  have built : record.Traffic.new fixtureAead () iv (.Records 1024#u64) = ok (some dir) := by
-    simpa [dir] using Sequence.new_expansion fixtureAead () iv (.Records 1024#u64) 0#usize rfl
+  let dir : record.Traffic Unit := ⟨(), iv, 0#u64, .Records fixtureRecordLimit, 0#usize, false⟩
+  have built : record.Traffic.new fixtureAead () iv (.Records fixtureRecordLimit) = ok (some dir) := by
+    simpa [dir] using Sequence.new_expansion fixtureAead () iv (.Records fixtureRecordLimit) 0#usize rfl
   let borrow : TlsRust.Owned.BufferBorrow sliceRef sliceMut ownedApplication.bytes :=
     ⟨backing, id, rfl, rfl, fun _ _ => rfl⟩
   obtain ⟨header, decoded, type, extent⟩ := padded_header
@@ -869,7 +872,7 @@ theorem protected_application_receive_witness :
         Sequence.count traffic = 1 ∧ after.read.sequence = connected.read.sequence + 1 := by
   dsimp only
   let iv := Array.repeat 12#usize 0#u8
-  let key : record.Traffic Unit := ⟨(), iv, 0#u64, .Records 1024#u64, 0#usize, false⟩
+  let key : record.Traffic Unit := ⟨(), iv, 0#u64, .Records fixtureRecordLimit, 0#usize, false⟩
   let input := ownedApplication
   let c := connected
   let after := RecordIntake.deliveryState config c .Regular
@@ -1034,6 +1037,109 @@ theorem protected_application_receive_witness :
 
 #print axioms protected_application_receive_witness
 
+private abbrev AppSendMachine := ApplicationSend.Endpoint Own Unit Unit Unit Unit 4#usize 16#usize
+
+private def outgoingApplication : Slice U8 := Slice.from [42#u8, 0#u8] (by scalar_tac)
+
+/-- Run a local application send through the translated constructor, the
+public application entry point and drain on the connected client fixture. -/
+theorem application_send_witness :
+    let owner : fictionet_core.piece.Piece Own := ⟨outgoingApplication, 0#usize, 2#usize⟩
+    ∃ (session : Session (Connection Own (ApplicationSend.Directions Unit Unit)) Unit 4#usize)
+      (start next drained : AppSendMachine) (buffer : record.SendBuffer) (wire : Tls.Bytes)
+      (out : transport.Effect (Output Unit)),
+      Transport.new (Output Unit) 16#usize session 0#u64 = ok (some start) ∧
+      record.SendBuffer.new = ok buffer ∧
+      send.TransportSessionConnectionBWriteAReadAReceiveSendStatePTOutputN.application
+        sliceRef fixtureAead start owner buffer = ok (.Ok (), next) ∧
+      TlsEngine.Transition codec crypto config ⟨connected, []⟩ (.input (.application [42, 0])) .silent
+        ⟨TlsEngine.bumpWrite config connected 23, [.wire wire]⟩ ∧
+      Transport.Insts.Fictionet_coreSourceEffect.next next = ok (some out, drained) ∧
+      TransportProofs.effect (output fixtureEffect) out = .wire wire := by
+  dsimp only
+  let owner : fictionet_core.piece.Piece Own := ⟨outgoingApplication, 0#usize, 2#usize⟩
+  have visible : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref sliceRef owner =
+      ok outgoingApplication := by
+    simp [fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref, sliceRef, owner,
+      core.slice.Slice.get, core.slice.index.SliceIndexRangeUsizeSlice.get, UScalar.le_equiv, outgoingApplication]
+  let key : record.Traffic Unit := ⟨(), Array.repeat 12#usize 0#u8, 0#u64, .Records fixtureRecordLimit, 0#usize, false⟩
+  obtain ⟨cache, _, size⟩ := setupTickets
+  obtain ⟨fragments, _, _⟩ := TableProofs.ok_of_spec (Reassembly.starts (alloc.vec.Vec.new U8))
+  let rx : read.Read Unit (delivery.Receive (send.SendState Unit)) :=
+    ⟨.Plaintext, none, .Regular, 0#u64, 0#u64,
+      ⟨⟨fragments, .Plaintext⟩, false, false, false, 0#u64, 0#u64, ⟨false, 0#u64, ()⟩⟩⟩
+  let keys : exporter.Exporters := { initialExporters with normal := ⟨.Sha256, some (fixtureDigest .Sha256)⟩ }
+  let session : Session (Connection Own (ApplicationSend.Directions Unit Unit)) Unit 4#usize :=
+    ⟨⟨⟨.Client, some heldHello, true, true, false⟩, keys, ⟨.Protected key, false, rx, .Unavailable⟩⟩, cache⟩
+  let rest : ApplicationSend.Directions Unit Unit → tickets.Tickets Unit 4#usize → TlsEngine.State → Prop :=
+    fun tx table c => table.len.val = c.tickets.length ∧ tx.early = .Unavailable ∧
+      ∃ installed, tx.key = .Protected installed ∧ Sequence.count installed = c.write.sequence
+  have live : Live view rest config session connected := by
+    exact ⟨rfl, congrArg some hello_view, rfl, rfl, rfl,
+      ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun h => (h rfl).elim⟩, size, rfl, key, rfl, rfl⟩
+  obtain ⟨queue, made, held⟩ := QueueProofs.new_spec (transport.Effect (Output Unit)) 16#usize
+  let start : AppSendMachine := ⟨.Open session, 0#u64, queue, ⟨alloc.vec.Vec.new _, 0#usize⟩⟩
+  have built : Transport.new (Output Unit) 16#usize session 0#u64 = ok (some start) := by
+    simp [Transport.new, made, SendCursor.new, start]
+  have rep : Related view rest fixtureEffect config start ⟨connected, []⟩ :=
+    ⟨rfl, by decide, ⟨rfl, rfl, rfl, live⟩, [], held, rfl, TransportProofs.cursor_starts _⟩
+  have admit : ApplicationSend.Admission codec config session.state connected := by
+    refine ⟨rfl, rfl, rfl, ?_, rfl, ?_⟩
+    · simp [session, show connected.earlyOffered = false from rfl]
+    · rfl
+  have cipher : Alerts.DirectionRep codec crypto fixtureAead
+      (ApplicationSend.selectedKey session.state.state) connected (TlsEngine.recordTraffic config connected 23) :=
+    ⟨TlsEngine.HandshakeExample.info, by decide, rfl, rfl, rfl, rfl, rfl, fixture_seals⟩
+  have keeps : ∀ prior after table, rest prior table connected →
+      ApplicationSend.Advanced .Regular (bytes outgoingApplication) connected prior after →
+      rest after table (ApplicationSend.target config connected .Regular (bytes outgoingApplication)) := by
+    rintro prior after table ⟨cache, early, installed, regular, counted⟩
+      ⟨old, next, selected, nonce, _, _, _, _, rfl⟩
+    have same : old = installed := by simpa [ApplicationSend.selectedKey, early, regular] using selected.symm
+    subst old
+    refine ⟨cache, by simp [ApplicationSend.replaceKey, early], next, by simp [ApplicationSend.replaceKey, early], ?_⟩
+    exact nonce.trans (by rw [counted]; rfl)
+  have oneLive (s : Session (Connection Own (ApplicationSend.Directions Unit Unit)) Unit 4#usize)
+      (status : start.read = .Open s ∨ start.read = .Closed s) : s = session := by
+    rcases status with same | impossible
+    · exact (ReadState.Open.inj same).symm
+    · cases impossible
+  have aead : TlsEngine.AeadServicesOk crypto := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  obtain ⟨buffer, created, room⟩ := TableProofs.ok_of_spec ApplicationSend.buffer_starts
+  have verified := ApplicationSend.send_step codec crypto fixtureAead services aead rep .Regular
+    (fun s h => by rw [oneLive s h]; exact admit) (fun s h => by rw [oneLive s h]; exact cipher)
+    sliceRef owner outgoingApplication visible buffer room keeps
+  let d := TlsEngine.bumpWrite config connected 23
+  let wire : Tls.Bytes := [23, 3, 3, 0, 3, 42, 0, 23]
+  have recordLegal : TlsEngine.SendRecord codec crypto config connected 23 [42, 0] d wire := by
+    apply TlsEngine.SendRecord.encrypted connected 23 [42, 0] 0 TlsEngine.HandshakeExample.info [42, 0, 23]
+    all_goals first | rfl | decide +kernel | simp [TlsEngine.SendContentOk]
+  have appLegal : TlsEngine.appAllowed config connected true := by
+    exact ⟨fun _ => rfl, rfl, rfl⟩
+  have legal : TlsEngine.Transition codec crypto config ⟨connected, []⟩ (.input (.application [42, 0])) .silent
+      ⟨d, [.wire wire]⟩ := by
+    exact .input _ _ _ _ _ (.application _ _ _ _ rfl rfl rfl appLegal recordLegal rfl) (by decide)
+  rcases verified with ⟨next, final, ran, step, related⟩ | ⟨_, refused⟩
+  · have shape : ∃ wire, final = ⟨d, [.wire wire]⟩ := by
+      cases step with
+      | input _ _ _ _ _ moved _ =>
+        cases moved with
+        | application _ _ _ _ _ _ _ record _ =>
+          cases record with
+          | plain _ _ bad _ _ _ => exact (bad rfl).elim
+          | encrypted => exact ⟨_, rfl⟩
+    obtain ⟨actualWire, rfl⟩ := shape
+    obtain ⟨value, drained, _, drainedCall, observed, _⟩ := TransportProofs.drain_step
+      (Live view rest config) (output fixtureEffect) codec crypto config next _ related
+    have observedWire := TlsEngine.Observation.output.inj (drain_head observed)
+    cases value with
+    | none => cases observedWire
+    | some out => exact ⟨session, start, next, drained, buffer, actualWire, out,
+        built, created, ran, step, drainedCall, Option.some.inj observedWire⟩
+  · exact (refused _ legal).elim
+
+#print axioms application_send_witness
+
 private def protectedCloseWire : Slice U8 :=
   Slice.from [23#u8, 3#u8, 3#u8, 0#u8, 4#u8, 1#u8, 0#u8, 21#u8, 0#u8] (by scalar_tac)
 
@@ -1061,7 +1167,7 @@ theorem protected_close_receive_witness :
   let header : record.Header := ⟨23#u8, 771#u16, 4#usize⟩
   let content : read.RecordContent := ⟨21#u8, 2#usize, .Application false, .Regular⟩
   let iv := Array.repeat 12#usize 0#u8
-  let key : record.Traffic Unit := ⟨(), iv, 0#u64, .Records 1024#u64, 0#usize, false⟩
+  let key : record.Traffic Unit := ⟨(), iv, 0#u64, .Records fixtureRecordLimit, 0#usize, false⟩
   let after := RecordIntake.deliveryState config connected .Regular
   obtain ⟨cache, _, ticketsEmpty⟩ := setupTickets
   obtain ⟨fragments, _, fragmentEmpty⟩ := TableProofs.ok_of_spec (Reassembly.starts (alloc.vec.Vec.new U8))
