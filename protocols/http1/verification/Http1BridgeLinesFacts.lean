@@ -184,6 +184,29 @@ def bareVerdict (B : LB) (ls : List Bytes) (t : Bytes) : Out :=
     .bareLFOver
   else .bareLF
 
+/-- The verdict when the octets, `n` of them, end with the CRLF of line `l`
+after the lines `ls0`. -/
+def closeVerdict (B : LB) (ls0 : List Bytes) (l : Bytes) (n : Nat) : Option Out :=
+  if started B ls0 then
+    if l.isEmpty then
+      let counted := (if B.countsEnd then n else n - 2) - sec B ls0
+      some (if counted > B.maxSection then .doneOver n else .done n)
+    else if lineOver B ls0 l then some .tooLarge
+    else if size B (ls0 ++ [l]) [] > B.maxSection then some .tooLarge
+    else none
+  else if !started B (ls0 ++ [l]) then none
+  else if B.words then (flaw B l).map .start
+  else if size B (ls0 ++ [l]) [] > B.maxSection then some .tooLarge
+  else none
+
+/-- The verdict when the octets cut into lines `ls` and the unfinished line
+`t`, not empty. -/
+def openVerdict (B : LB) (ls : List Bytes) (t : Bytes) : Option Out :=
+  if started B ls || B.whole then
+    if size B ls t > B.maxSection then some .tooLarge else none
+  else if B.words then (flaw B (open_ t)).map .start
+  else none
+
 /-- Whether the octets `s`, as a prefix of the section, settle it, and how.
 `none` when they do not. Meant for the shortest prefix that does: then the
 octet that settles it is the last. -/
@@ -195,25 +218,9 @@ def verdictAt (B : LB) (s : Bytes) : Option Out :=
     | none => none
   | some (ls, t) =>
     if t.isEmpty && !ls.isEmpty then
-      -- the last octet ends line `l`
-      let l := ls.getLast!
-      let ls0 := ls.dropLast
-      if started B ls0 then
-        if l.isEmpty then
-          let n := s.length
-          let counted := (if B.countsEnd then n else n - 2) - sec B ls0
-          some (if counted > B.maxSection then .doneOver n else .done n)
-        else if lineOver B ls0 l then some .tooLarge
-        else if size B ls [] > B.maxSection then some .tooLarge
-        else none
-      else if !started B ls then none
-      else if B.words then (flaw B l).map .start
-      else if size B ls [] > B.maxSection then some .tooLarge
-      else none
-    else if started B ls || B.whole then
-      if size B ls t > B.maxSection then some .tooLarge else none
-    else if B.words then (flaw B (open_ t)).map .start
-    else none
+      -- the last octet ends the last line
+      closeVerdict B ls.dropLast ls.getLast! s.length
+    else openVerdict B ls t
 
 /-- The verdict when no prefix of `s` settles the section: the unfinished
 field line is over its limit, or nothing is settled yet. -/
