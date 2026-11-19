@@ -23,17 +23,6 @@ section Send6Within
 
 variable {B : Type} (bytes : B → List U8)
 
-/-- A step with a run limit is a step with any limit that implies it. -/
-theorem Within.mono {lim lim' : Prop} (imp : lim' → lim) {Q S F H : Usize}
-    {s s' : engine.Ip B Q S F H} {m : IpSpec.Machine} {msg : IpSpec.Message} {t : Bool}
-    (w : Within bytes lim s m msg t s') : Within bytes lim' s m msg t s' := by
-  obtain ⟨cfg, hs, out⟩ := w
-  refine ⟨cfg, hs, ?_⟩
-  cases t
-  · simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
-    exact ⟨out.1, fun l => out.2 (imp l)⟩
-  · simpa using out
-
 /-- Past the stream's room for an Identification's draws,
 `transmit_fragments6` finds no Identification (`fresh_id6_past_end`) and
 sends nothing, with the engine as it was. -/
@@ -248,7 +237,7 @@ theorem send_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
       ∃ b s', engine.Ip.step inst s (.Send r) = ok (b, s') ∧
         Within bytes (Limits s) s m (.send (send bytes r)) (taken (.Send r) b) s' := by
     intro lim imp ⟨r', b, s', hc, run, w⟩
-    exact ⟨b, s', by simp only [engine.Ip.step, hc, bind_ok]; exact run, w.mono bytes imp⟩
+    exact ⟨b, s', by simp only [engine.Ip.step, hc, bind_ok]; exact run, w.mono imp⟩
   cases hs : r.source with
   | V4 src =>
     cases hd : r.destination with
@@ -269,7 +258,6 @@ end Send6Within
 
 end IpRust
 
-#print axioms IpRust.Within.mono
 #print axioms IpRust.transmit_fragments6_past_end
 #print axioms IpRust.send6_fragments_within
 #print axioms IpRust.send6_within

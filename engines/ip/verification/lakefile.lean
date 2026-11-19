@@ -245,6 +245,5 @@ package ipSpec where
 @[default_target] lean_lib IpRustFreshId6
 @[default_target] lean_lib IpFragmentsPlanned6
 @[default_target] lean_lib IpRustFrame6
-@[default_target] lean_lib IpRustCommit6
 @[default_target] lean_lib IpRustTransmitFragments6
 @[default_target] lean_lib IpRustSend6Within

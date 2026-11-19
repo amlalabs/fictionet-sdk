@@ -1,4 +1,7 @@
-import IpRustCommit6
+import IpRustCommitFragments6
+import IpRustSentFragments6
+import IpRustFrame6
+import IpRustFreshId6
 
 /-! # `transmit_fragments6` meets its contract
 
@@ -11,7 +14,9 @@ planned fragments (`fragment_frame6_spec`), which `Fragments6` admits and
 `Planned6` names (`planned_fragments6`); its charge is the storage the
 spec's `sentFragments6` successor adds (`fragments6_storage`), so its room
 check is that successor's `Fits`, the same for every choice on the plan
-(`sentFragments6_fits_iff`). -/
+(`sentFragments6_fits_iff`). The charge and frame loops, the storage and
+the successor's relation are the lemmas an ICMPv6 message in fragments
+uses too (`IpRustCommitFragments6.lean`, `IpRustSentFragments6.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -24,112 +29,6 @@ namespace IpRust
 section Transmit6
 
 variable {B : Type} (bytes : B → List U8)
-
-/-- The storage of the spec's `sentFragments6` successor, with the oldest
-`old` rows the history drops counted back: the old storage, each packet's
-transmit queue row, the prefixes the history keeps of all but the first
-`new` packets (with discovery on), the Identification taken and the route
-cache as it becomes. -/
-theorem fragments6_storage (cfg : IpSpec.Config) (m : IpSpec.Machine) (req : IpSpec.Send)
-    (id : Nat) (packets : List (List UInt8)) (hop : List UInt8) (rs : List IpSpec.Route)
-    (ys : List (engine.Sent B)) (life : Nat) (hmys : m.sent = ys.map (sentRow bytes life))
-    (hy : ys.length ≤ cfg.historyRows) (old new : Nat)
-    (hold : old = min (if cfg.discover6 = true then
-      ys.length + packets.length - cfg.historyRows else 0) ys.length)
-    (hnew : new = (if cfg.discover6 = true then
-      ys.length + packets.length - cfg.historyRows else 0) - old) :
-    (sentFragments6 cfg m req id packets hop rs).storage +
-        ((ys.take old).map (fun p => 1 + (sentBytes bytes p).length)).sum +
-        IpSpec.storageList (fun r => r.destination.length + r.gateway.length) m.routes =
-      m.storage + (packets.map (fun p => 1 + (hop.length + p.length))).sum +
-        (if cfg.discover6 = true then
-          ((packets.drop new).map (fun p => 1 + min p.length (IpSpec.quoteRoom true))).sum
-          else 0) +
-        (1 + (IpSpec.Key.v6 req.source req.destination id).storage) +
-        IpSpec.storageList (fun r => r.destination.length + r.gateway.length) rs := by
-  have base := IpSpec.sentFragments6_storage_sum cfg m req id packets hop rs
-  have sentSum : IpSpec.storageList (fun p => p.bytes.length) m.sent =
-      (ys.map (fun p => 1 + (sentBytes bytes p).length)).sum := by
-    rw [hmys, storageList_sum, List.map_map]; rfl
-  have split : (ys.map (fun p => 1 + (sentBytes bytes p).length)).sum =
-      ((ys.take old).map (fun p => 1 + (sentBytes bytes p).length)).sum +
-        ((ys.drop old).map (fun p => 1 + (sentBytes bytes p).length)).sum := by
-    rw [← List.sum_append, ← List.map_append, List.take_append_drop]
-  have txSum : IpSpec.storageList (fun p => hop.length + p.length) packets =
-      (packets.map (fun p => 1 + (hop.length + p.length))).sum := storageList_sum _ _
-  have recSum : IpSpec.storageList (fun p => p.bytes.length) (m.record cfg true packets) =
-      ((ys.drop old).map (fun p => 1 + (sentBytes bytes p).length)).sum +
-        (if cfg.discover6 = true then
-          ((packets.drop new).map (fun p => 1 + min p.length (IpSpec.quoteRoom true))).sum
-          else 0) := by
-    unfold IpSpec.Machine.record
-    by_cases d : cfg.discover6 = true
-    · simp only [↓reduceIte, d] at hold hnew ⊢
-      have ly : (m.sent).length = ys.length := by rw [hmys, List.length_map]
-      rw [IpSpec.keepNewest_split _ _ _ (by rw [ly]; exact hy)]
-      simp only [List.length_map, ly, ← hold, ← hnew]
-      rw [storageList_sum, List.map_append, List.sum_append, hmys, ← List.map_drop,
-        List.map_map, ← List.map_drop, List.map_map]
-      congr 1
-      apply congrArg
-      apply List.map_congr_left
-      intro p _
-      simp [sentRow, Nat.min_comm]
-    · simp only [Bool.false_eq_true, ↓reduceIte, d] at hold hnew ⊢
-      simp only [Nat.min_eq_left (Nat.zero_le _)] at hold
-      rw [hold, List.drop_zero, ← sentSum]
-      omega
-  rw [sentSum, split, txSum, recSum] at base
-  omega
-
-/-- The engine after a send in fragments is related to the spec state of
-`sentFragments6`: the frames queued, the history recorded, the
-Identification taken for one MDL and the route cache as given. -/
-theorem sentFragments6_rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
-    (rel : Rel bytes s m) (req : IpSpec.Send) (id : Nat) (packets : List (List UInt8))
-    (hop : List UInt8) (rs : List IpSpec.Route) (rts : types.Rows engine.Route H)
-    (rc : fictionet_core.deque.Deque engine.Recent H)
-    (ids : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-    (snt : fictionet_core.deque.Deque (engine.Sent B) H)
-    (tx : fictionet_core.queue.Queue (engine.Frame B) Q) (v : U64)
-    (hr : ∃ xs, RowsHolds rts xs ∧ rs = xs.map route)
-    (oneRoute : (rs.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup)
-    (routeFamily : ∀ r ∈ rs, r.gateway.length = if r.ipv6 then 16 else 4)
-    (hrec : ∃ xs, DequeProofs.Holds rc xs ∧
-      m.recent ++ [(IpSpec.Key.v6 req.source req.destination id,
-        m.now + (conf s.config Q S F H).mdl)] = xs.map (recentRow (conf s.config Q S F H).mdl) ∧
-      xs.Pairwise (fun a b => a.at.val ≤ b.at.val) ∧ ∀ e ∈ xs, e.at.val ≤ s.now.val)
-    (hids : EntropyProofs.Inv EntropySpec.Generator.chacha20 () ids ∧
-      (EntropyProofs.view ids).seed = EntropyProofs.seedOf s.config.id_seed)
-    (hsent : ∃ ys, DequeProofs.Holds snt ys ∧
-      m.record (conf s.config Q S F H) true packets =
-        ys.map (sentRow bytes (2 * (conf s.config Q S F H).mdl)) ∧
-      ys.Pairwise (fun a b => a.at.val ≤ b.at.val) ∧ (∀ p ∈ ys, SentIn bytes p) ∧
-      ∀ p ∈ ys, p.at.val ≤ s.now.val)
-    (ht : ∃ xs, QueueProofs.Holds tx xs ∧
-      m.transmitted ++ packets.map (fun p => ⟨hop, p⟩) = xs.map (frame bytes) ∧
-      ∀ f ∈ xs, FrameIn bytes f)
-    (hv : (sentFragments6 (conf s.config Q S F H) m req id packets hop rs).storage = v.val)
-    (fit : (sentFragments6 (conf s.config Q S F H) m req id packets hop rs).Fits
-      (conf s.config Q S F H)) :
-    Rel bytes
-      { s with routes := rts, recent := rc, ids := ids, sent := snt, transmitted := tx,
-               storage := v }
-      (sentFragments6 (conf s.config Q S F H) m req id packets hop rs) := by
-  have life : max (conf s.config Q S F H).mdl 60000 = (conf s.config Q S F H).mdl := by
-    simp only [conf]; omega
-  exact
-  { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
-    errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
-    sizes := rel.sizes, received := rel.received, transmitted := ht
-    icmp := rel.icmp, delivered := rel.delivered, slots := rel.slots
-    recent := by simpa only [sentFragments6, life] using hrec
-    sent := hsent, paths := rel.paths, routes := hr
-    failed := rel.failed, controls := rel.controls, errors := rel.errors
-    storage := hv, fits := fit, distinct := rel.distinct
-    oneRoute := oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily
-    routeFamily := routeFamily, oneFailed := rel.oneFailed, freshSlots := rel.freshSlots
-    zeroHeaders := rel.zeroHeaders, valid := rel.valid, issued := rel.issued, ids := hids }
 
 set_option maxHeartbeats 16000000 in
 /-- `commit_fragments6` on the plan of a request the host can fragment, under
@@ -276,26 +175,38 @@ theorem commit_fragments6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.B
   obtain ⟨base, hbase, basev⟩ := add_ok kc rc (by
     rw [kcv', IpSpec.Key.storage, rs, rd, length_a16, length_a16]; omega)
   have costBound : ((List.range' 0 (c - 0)).map
-      (cost6 hp.next k C c L s.config.discover6 d.new.val)).sum ≤ c * 66900 := by
-    have bound := sum_map_bound (cost6 hp.next k C c L s.config.discover6 d.new.val)
+      (cost6 (addr hp.next).length k L C c (fun j => s.config.discover6 = true ∧ d.new.val ≤ j))).sum ≤ c * 66900 := by
+    have bound := sum_map_bound (cost6 (addr hp.next).length k L C c (fun j => s.config.discover6 = true ∧ d.new.val ≤ j))
       (List.range' 0 (c - 0)) 66900 (by
         intro j hj
         rw [List.mem_range'] at hj
         obtain ⟨lt, le, rm, st8⟩ := facts j (by omega)
         have w : 48 + k + ((if j + 1 = c then L else (j + 1) * C) - j * C) < 65575 := by omega
-        unfold cost6
+        unfold cost6 planEnd6
+        simp only [IpSpec.quoteRoom, ↓reduceIte]
         have := length_addr hp.next
         generalize 48 + k + ((if j + 1 = c then L else (j + 1) * C) - j * C) = wl at *
         split at this <;> split <;> omega)
     simpa only [List.length_range', Nat.sub_zero] using bound
+  have Cbound : C < 2 ^ 32 := by
+    rw [← hC]
+    have := Nat.div_mul_le_self (IpSpec.plan6Room E k) 8
+    simp only [IpSpec.plan6Chunk, IpSpec.plan6Room] at this ⊢
+    omega
   obtain ⟨charge, hcharge, chargev⟩ := commit_fragments6_loop0_spec hp.next pl.«prefix» pl.field
-    pl.length pl.chunk pl.count s.config.discover6 d k C c L pk pc pn pL
-    (by omega) c65 (fun j hj => ⟨(facts j hj).1, (facts j hj).2.1⟩) L65 0#u64 base (by simp)
-    (by simp only [show (0#u64 : U64).val = 0 from rfl]; rw [basev]
+    pl.length pl.chunk pl.count s.config.discover6 d (by rw [pn]; omega) (by rw [pc]; exact Cbound)
+    (by rw [pk]; omega)
+    (fun j hj => by
+      rw [pn] at hj
+      rw [pL, pc, pn]
+      exact ⟨Nat.le_of_lt (facts j hj).1, (facts j hj).2.1⟩)
+    (by rw [pL]; exact L65) 0#u64 base (by simp)
+    (by simp only [show (0#u64 : U64).val = 0 from rfl]; rw [basev, pk, pL, pc, pn]
         have kc33 : kc.val = 33 := by
           rw [kcv', IpSpec.Key.storage, rs, rd, length_a16, length_a16]
         have := Nat.mul_le_mul_right 66900 c65; omega)
-  simp only [UScalar.ofNatCore_val_eq, Nat.sub_zero, ← List.range_eq_range'] at chargev
+  simp only [UScalar.ofNatCore_val_eq, Nat.sub_zero, ← List.range_eq_range', pk, pL, pc, pn]
+    at chargev
   rw [basev] at chargev
   have oldle : d.old.val ≤ ys.length := by rw [dov]; exact Nat.min_le_right _ _
   have oldCost : ((ys.take d.old.val).map
@@ -342,12 +253,13 @@ theorem commit_fragments6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.B
     simp only [Function.comp_apply]
     rw [packetLength j (List.mem_range.mp (List.mem_of_mem_drop hj))]
     rfl
-  have costSum : ((List.range c).map (cost6 hp.next k C c L s.config.discover6 d.new.val)).sum =
+  have costSum : ((List.range c).map (cost6 (addr hp.next).length k L C c (fun j => s.config.discover6 = true ∧ d.new.val ≤ j))).sum =
       (packets.map (fun p => 1 + ((addr hp.next).length + p.length))).sum +
         (if s.config.discover6 = true then ((packets.drop d.new.val).map
           (fun p => 1 + min p.length (IpSpec.quoteRoom true))).sum else 0) := by
     rw [txCosts, keptCosts]
-    unfold cost6
+    unfold cost6 planEnd6
+    simp only [IpSpec.quoteRoom, ↓reduceIte]
     rw [sum_add]
     congr 1
     by_cases history : s.config.discover6 = true
@@ -445,10 +357,9 @@ theorem commit_fragments6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.B
       s.config.discover6 d.new h.source h.destination h.protocol h.tos h.hop_limit
       h.dont_fragment h.id h.draws h.options h.options_len id frs
       (fun jj hj => (hfrs jj.val (by rw [← pn]; exact hj)).1 jj rfl)
-      (fun j hj => (hfrs j (by rw [← pn]; exact hj)).2.1) pl.count.val 0#u64
-      { s with routes := rts, recent := rcq, ids := ids' } txs ys (by simp) (by simp) htx
-      (by simpa using r2) hys
-    simp only [UScalar.ofNatCore_val_eq, Nat.sub_zero, ← List.range_eq_range', pn] at hq bps
+      (fun j hj => (hfrs j (by rw [← pn]; exact hj)).2.1)
+      { s with routes := rts, recent := rcq, ids := ids' } txs ys htx r2 hys
+    simp only [pn] at hq bps
     have psRows : ps.map (sentRow bytes (2 * (conf s.config Q S F H).mdl)) =
         (ps.map (sentBytes bytes)).map (fun bs =>
           (⟨true, bs, m.now + 2 * (conf s.config Q S F H).mdl⟩ : IpSpec.SentPacket)) := by
@@ -542,7 +453,8 @@ theorem commit_fragments6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.B
           rw [hmxs, List.map_append]; rcases hp.added <;> rfl⟩
         (nh.routes_nodup rel.oneRoute) (nh.routes_family rel.routeFamily (by
           simpa using defaults))
-        ⟨_, hrcq, by simpa only [Option.map_some, Option.toList_some, key, rs, rd] using taken.1,
+        ⟨_, hrcq, by
+          simpa only [Option.map_some, Option.toList_some, key, rs, rd, mdl_max] using taken.1,
           taken.2.1, taken.2.2⟩
         ⟨hinv, by rw [hview]; exact rel.ids.2⟩
         ⟨_, hD, recordRows, order.drop, fun p hp' =>
@@ -638,7 +550,5 @@ end Transmit6
 
 end IpRust
 
-#print axioms IpRust.fragments6_storage
-#print axioms IpRust.sentFragments6_rel
 #print axioms IpRust.commit_fragments6_spec
 #print axioms IpRust.transmit_fragments6_spec
