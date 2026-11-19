@@ -416,4 +416,129 @@ theorem prefixed_frame6_spec {Draft : Type} (inst : buffer.Buffer B Draft)
 
 end Draft
 
+section Frame
+
+variable {B : Type} (bytes : B → List U8)
+
+theorem nb2_word (x : Nat) : natBytes 2 x = [UInt8.ofNat (x / 256 % 256), UInt8.ofNat (x % 256)] := by
+  rw [nb2_eq]; simp
+
+set_option maxHeartbeats 4000000 in
+/-- Frame `j` of a send's plan (`fragment_frame6`, no ICMP header) holds the
+planned fragment `fragment6Packet`: the plan's Per-Fragment headers, its
+offset and M flag, the Identification of the Fragment header in `first`,
+and the piece from `j * chunk` to its end. -/
+theorem fragment_frame6_spec {Draft : Type} (inst : buffer.Buffer B Draft)
+    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft) (first : send.Head)
+    (next : types.Address) (body : types.Held B) (hb : HeldIn bytes body) (plan : send6.Plan6)
+    (j : U64) (src dst : U128) (id : U32) (hs : first.source = .V6 src)
+    (hd : first.destination = .V6 dst) (hext : first.ext6 = .Fragment id)
+    (req : IpSpec.Send) (rs : req.source = a16 src) (rd : req.destination = a16 dst)
+    (rtos : req.tos = first.tos.val) (rproto : req.protocol = first.protocol.val)
+    (rpay : req.payload = held bytes body) (k f C c : Nat) (pk : plan.«prefix».val = k)
+    (pf : plan.field.val = f) (pc : plan.chunk.val = C) (pn : plan.count.val = c)
+    (kf : (k = 0 ∧ f = 0) ∨ f + 8 ≤ k) (hj : j.val < c)
+    (hlen : (held bytes body).length ≤ 65535) (pl : k + plan.length.val = (held bytes body).length)
+    (st en : Nat) (hst : st = j.val * C)
+    (hen : en = if j.val + 1 = c then plan.length.val else (j.val + 1) * C)
+    (lt : st < en) (le : en ≤ plan.length.val) (st8 : st % 8 = 0)
+    (small : 48 + k + (en - st) ≤ 65575) :
+    ∃ fr, send6.fragment_frame6 inst first next none body plan j = ok fr ∧ FrameIn bytes fr ∧
+      fr.next_hop = next ∧
+      frameBytes bytes fr = fragment6Packet req first.hop_limit.val k f id.val st en
+        (decide (j.val + 1 < c)) := by
+  have cL : plan.length.val ≤ 65535 := by omega
+  -- The piece's start and end, and the offset word.
+  obtain ⟨a, ha, hav⟩ := ok_of_spec (U64.mul_spec (x := j) (y := plan.chunk) (by
+    have : j.val * C ≤ 65535 := by omega
+    rw [pc]; scalar_tac))
+  have av : a.val = st := by rw [hav, pc, hst]
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := j) (y := 1#u64) (by scalar_tac))
+  have iv : i.val = j.val + 1 := by simpa using hiv
+  obtain ⟨b, hb', bv⟩ : ∃ b : U64, send6.Plan6.«end» plan j = ok b ∧ b.val = en := by
+    unfold send6.Plan6.«end»
+    rw [hi, bind_ok]
+    by_cases last : j.val + 1 = c
+    · have e : i = plan.count := UScalar.eq_of_val_eq (by rw [iv, pn, last])
+      refine ⟨plan.length, by simp [e], ?_⟩
+      rw [hen, ite_yes last]
+    · have ne : ¬ i = plan.count := fun e => last (by rw [← pn, ← e, iv])
+      obtain ⟨p, hp, hpv⟩ := ok_of_spec (U64.mul_spec (x := i) (y := plan.chunk) (by
+        have : (j.val + 1) * C ≤ 65535 := by rw [hen, ite_no last] at le; omega
+        rw [iv, pc]; scalar_tac))
+      refine ⟨p, by simp [ne, hp], ?_⟩
+      rw [hpv, iv, pc, hen, ite_no last]
+  obtain ⟨fl, hfl, flv⟩ : ∃ fl : U16,
+      (if i < plan.count then ok 1#u16 else ok 0#u16 : Result U16) = ok fl ∧
+        fl.val = if decide (j.val + 1 < c) then 1 else 0 := by
+    by_cases m : j.val + 1 < c
+    · have : i < plan.count := (UScalar.lt_equiv _ _).mpr (by rw [iv, pn]; exact m)
+      exact ⟨1#u16, by simp [this], by simp [m]⟩
+    · have : ¬ i < plan.count := fun h => m (by have := (UScalar.lt_equiv _ _).mp h; omega)
+      exact ⟨0#u16, by simp [this], by simp [m]⟩
+  have offv : (((UScalar.cast .U16 a) &&& 65528#u16) ||| fl).val =
+      st + if decide (j.val + 1 < c) then 1 else 0 := by
+    rw [offset_word a (by omega) (by rw [av]; exact st8) fl (by rw [flv]; split <;> omega), av,
+      flv]
+  unfold send6.fragment_frame6
+  simp only [send6.Plan6.start, ha, hb', hi, hs, hd, bind_ok, hfl, lift]
+  show ∃ fr, (if plan.«prefix» > 0#u64 then send6.prefixed_frame6 inst first src dst next body plan
+      a b ((UScalar.cast .U16 a &&& 65528#u16) ||| fl) else _) = ok fr ∧ _
+  by_cases pre : k = 0
+  swap
+  · -- Per-Fragment headers: the frame of its own.
+    have kpos : plan.«prefix» > 0#u64 := (UScalar.lt_equiv _ _).mpr (by rw [pk]; simp; omega)
+    rw [ite_yes kpos]
+    have kf' : f + 8 ≤ k := by omega
+    obtain ⟨fr, run, fin, nx, octs⟩ := prefixed_frame6_spec bytes inst laws first src dst next
+      body hb plan a b ((UScalar.cast .U16 a &&& 65528#u16) ||| fl) id hext k f pk pf kf' (by omega) (by rw [bv]; omega) hlen
+      (by unfold maxDraft; rw [av, bv]; omega)
+    refine ⟨fr, run, fin, nx, ?_⟩
+    rw [octs, av, bv, nb2_word, offv]
+    unfold fragment6Packet
+    simp only [rs, rd, rtos, rproto, rpay, pre, ↓reduceIte, List.cons_append, List.nil_append]
+  · -- No Per-Fragment headers: the head written inline and a span of the body.
+    have npos : ¬ plan.«prefix» > 0#u64 := fun g => by
+      have := (UScalar.lt_equiv _ _).mp g; simp at this; omega
+    rw [ite_no npos]
+    subst pre
+    have f0 : f = 0 := by omega
+    subst f0
+    obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (U64.sub_spec (x := b) (y := a) (by omega))
+    have c4 : (UScalar.cast .Usize i3).val = en - st := by
+      rw [cast_usize_small _ (by omega), hi3v.1, av, bv]
+    obtain ⟨h1, hw, hhead⟩ := write_head6_frag_spec first src dst (UScalar.cast .Usize i3) id hext
+      (by omega)
+    obtain ⟨h2, hp2, pp2⟩ := put16_spec h1 42#usize ((UScalar.cast .U16 a &&& 65528#u16) ||| fl)
+      (by simp)
+    have h48 := hhead _ h2 pp2
+    obtain ⟨z1, hz1, z1v⟩ := sat_sub_spec a 0#u64
+    obtain ⟨z2, hz2, z2v⟩ := sat_sub_spec b 0#u64
+    simp only [show (0#u64 : U64).val = 0 from rfl, Nat.sub_zero, av, bv] at z1v z2v
+    obtain ⟨t, i7, i9, ht, h7, h9, hin, hheld⟩ := body_part bytes inst laws body hb z1 z2
+      (by omega) (by rw [z2v]; omega) (by omega)
+    have c5 : (UScalar.cast .U8 (48#usize : Usize)).val = 48 := by
+      rw [cast_u8_small _ (by simp)]; rfl
+    refine ⟨⟨next, h2, UScalar.cast .U8 (48#usize : Usize), ⟨t, ⟨i7, i9⟩⟩⟩, ?_,
+      ⟨by rw [c5]; omega, hin⟩, rfl, ?_⟩
+    · simp only [hi3, lift, bind_ok, hw, hp2, hz1, hz2, ht, h7, h9]
+      simp
+      rw [hp2, bind_ok]
+    · show octets (h2.val.take (UScalar.cast .U8 (48#usize : Usize)).val) ++ held bytes _ = _
+      rw [c5, hheld, z1v, z2v, octets, List.map_take, ← octets, h48, c4, nb2_word, offv]
+      unfold fragment6Packet
+      simp only [rs, rd, rtos, rproto, rpay, ite_yes, List.take_zero, List.set_nil,
+        List.append_nil, Nat.zero_add]
+      simp only [List.append_assoc, List.cons_append, List.singleton_append]
+      rw [show en - st + 8 = 8 + (en - st) by omega]
+      rfl
+
+end Frame
+
 end IpRust
+
+#print axioms IpRust.write_head6_frag_spec
+#print axioms IpRust.write_head6_none_spec
+#print axioms IpRust.offset_word
+#print axioms IpRust.prefixed_frame6_spec
+#print axioms IpRust.fragment_frame6_spec
