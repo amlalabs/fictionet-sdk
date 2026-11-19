@@ -336,9 +336,9 @@ const USAGE: &str = "cargo xtask ci-server\n\
         cargo xtask ci-release <request> | ci-cancel <request>\n\
         See xtask/README.md for the persistent merge queue.\n\
         \n\
-        cargo xtask aeneas [--check] [--force] [core] [codec] [proto-<name>] [engine-<name>]...\n\
-        Translate fictionet-core, fictionet-codec and every crate under protocols/ and engines/ whole,\n\
-        each once, or only the crates named. A crate's Lean imports the modules of the\n\
+        cargo xtask aeneas [--check] [--force] [core] [codec] [simd] [proto-<name>] [engine-<name>]...\n\
+        Translate core, codec, simd, and every crate under protocols/ and engines/,\n\
+        or only the crates named. A crate's Lean imports the modules of the\n\
         crates it uses; nothing is copied. Four crates translate at a time.\n\
         Each translation is an umbrella over <Module>.Groups.<first-declaration>.\n\
         Existing umbrella imports keep working; proofs can import individual groups.\n\
@@ -674,10 +674,10 @@ fn dependencies(manifest: &str) -> Vec<String> {
         .collect()
 }
 
-/// Core, codec and every crate under `protocols/` and `engines/`, each with
+/// Core, codec, SIMD and every crate under `protocols/` and `engines/`, each with
 /// the crates it uses, read from the manifests.
 fn translations(root: &Path) -> io::Result<Vec<Translation>> {
-    let mut folders = vec![PathBuf::from("core"), PathBuf::from("codec")];
+    let mut folders = ["core", "codec", "simd"].map(PathBuf::from).to_vec();
     for parent in ["protocols", "engines"] {
         let mut children = Vec::new();
         for entry in fs::read_dir(root.join(parent))? {
@@ -1284,7 +1284,9 @@ fn translate_crate(
 fn charon_command(run: &Run<'_>, output: &Path, translation: &Translation, llbc: &Path) -> Command {
     let Translation { name, folder, uses } = translation;
     let mut extract = scoped(&run.charon, "8G");
+    let (flags, model_flags) = model_rustflags(|name| env::var_os(name));
     extract
+        .env(flags, model_flags)
         .current_dir(run.root.join(folder))
         .env("TMPDIR", output)
         .args([
@@ -1440,6 +1442,27 @@ fn extract_llbc(
     Ok((extracted, false))
 }
 
+/// Select the plain SIMD bodies in every target crate. Charon applies its
+/// `--rustc-arg` only to the selected crate, so pass this through Cargo.
+fn model_rustflags(variable: impl Fn(&str) -> Option<OsString>) -> (&'static str, OsString) {
+    const MODEL: &str = "--cfg=fictionet_model";
+    if let Some(mut flags) = variable("CARGO_ENCODED_RUSTFLAGS") {
+        if !flags.is_empty() {
+            flags.push("\u{1f}");
+        }
+        flags.push(MODEL);
+        return ("CARGO_ENCODED_RUSTFLAGS", flags);
+    }
+    let mut flags = variable("RUSTFLAGS")
+        .or_else(|| variable("CARGO_BUILD_RUSTFLAGS"))
+        .unwrap_or_default();
+    if !flags.is_empty() {
+        flags.push(" ");
+    }
+    flags.push(MODEL);
+    ("RUSTFLAGS", flags)
+}
+
 /// Environment variables through which Cargo or rustc change what Charon
 /// compiles.
 const CARGO_ENVIRONMENT: [&str; 11] = [
@@ -1509,7 +1532,14 @@ fn charon_inputs(
     digest.file(&cargo_home.join("config"))?;
     for name in CARGO_ENVIRONMENT {
         digest.text(name);
-        match variable(name) {
+        let value = extract
+            .get_envs()
+            .find(|(key, _)| *key == name)
+            .map_or_else(
+                || variable(name),
+                |(_, value)| value.map(OsStr::to_os_string),
+            );
+        match value {
             Some(value) => {
                 digest.bytes(b"set");
                 digest.text(value);
@@ -2921,6 +2951,42 @@ mod tests {
     }
 
     #[test]
+    fn model_flags_keep_cargos_environment_precedence() {
+        let mut environment = HashMap::new();
+        let flags = |environment: &HashMap<&str, &str>| {
+            model_rustflags(|name| environment.get(name).map(OsString::from))
+        };
+        let expected = |name: &'static str, value: &str| (name, OsString::from(value));
+        assert_eq!(
+            flags(&environment),
+            expected("RUSTFLAGS", "--cfg=fictionet_model")
+        );
+        environment.insert("CARGO_BUILD_RUSTFLAGS", "-C opt-level=1");
+        assert_eq!(
+            flags(&environment),
+            expected("RUSTFLAGS", "-C opt-level=1 --cfg=fictionet_model")
+        );
+        environment.insert("RUSTFLAGS", "-C target-cpu=x86-64-v3");
+        assert_eq!(
+            flags(&environment),
+            expected("RUSTFLAGS", "-C target-cpu=x86-64-v3 --cfg=fictionet_model")
+        );
+        environment.insert("CARGO_ENCODED_RUSTFLAGS", "-C\u{1f}target-cpu=native");
+        assert_eq!(
+            flags(&environment),
+            expected(
+                "CARGO_ENCODED_RUSTFLAGS",
+                "-C\u{1f}target-cpu=native\u{1f}--cfg=fictionet_model"
+            )
+        );
+        environment.insert("CARGO_ENCODED_RUSTFLAGS", "");
+        assert_eq!(
+            flags(&environment),
+            expected("CARGO_ENCODED_RUSTFLAGS", "--cfg=fictionet_model")
+        );
+    }
+
+    #[test]
     fn aeneas_is_skipped_only_when_every_input_matches() {
         let inputs = |command: &str, uses: &[(&str, Option<&[u8]>)]| Inputs {
             command: command.to_owned(),
@@ -3091,7 +3157,7 @@ mod tests {
         fs::create_dir_all(root.join("engines"))?;
         write(
             &root.join("Cargo.toml"),
-            "[workspace]\nmembers = [\"core\", \"codec\", \"protocols/consumer\"]\nresolver = \"3\"\n",
+            "[workspace]\nmembers = [\"core\", \"codec\", \"simd\", \"protocols/consumer\"]\nresolver = \"3\"\n",
         )?;
         write(
             &root.join("rust-toolchain.toml"),
@@ -3099,6 +3165,7 @@ mod tests {
         )?;
         for (folder, name, dependencies, source) in [
             ("core", "core", "", "pub fn zero() -> u8 { 0 }\n"),
+            ("simd", "simd", "", "pub fn zero() -> u8 { 0 }\n"),
             (
                 "codec",
                 "codec",
@@ -3184,7 +3251,7 @@ mod tests {
         commit()?;
         let (crates, folders) =
             verification_targets(&root, unrelated, Some(OsStr::new(&generated_commit)))?;
-        assert_eq!(crates.len(), 3);
+        assert_eq!(crates.len(), 4);
         assert_eq!(folders.len(), packages.len());
         assert!(verification_targets(&root, Vec::new(), Some(OsStr::new("missing-ref"))).is_err());
         fs::remove_file(message)?;

@@ -89,11 +89,11 @@ private theorem value_end_total (input : Slice U8) (start depth : Usize) (kind :
     simp only [lift, bind_ok]
     exact WP.spec_mono (literal_spec _ _ _ literalStart) (fun _ _ => trivial)
 
-/-- Reading a value from any byte offset yields a node or an explicit Rust
-error. A start at or past the end returns syntax refusal. -/
-theorem value_total (input : Slice U8) (start depth : Usize) (limits : fictionet_proto_json.Limits)
-    (mode : Spelling) : WP.spec (parse.value input start depth limits mode) (fun _ => True) := by
-  unfold parse.value
+/-- Reading the fields for a value at any offset returns a typed result. -/
+theorem value_parts_total (input : Slice U8) (start depth : Usize)
+    (limits : fictionet_proto_json.Limits) (mode : Spelling) :
+    WP.spec (parse.value_parts input start depth limits mode) (fun _ => True) := by
+  unfold parse.value_parts
   apply WP.spec_bind (parser_byte_spec input start)
   intro byte read
   by_cases inside : start.val < input.length
@@ -112,8 +112,23 @@ theorem value_total (input : Slice U8) (start depth : Usize) (limits : fictionet
     rw [absent, Option.getD_none] at read
     subst byte
     change WP.spec (ok (core.result.Result.Err fictionet_proto_json.Error.Syntax :
-      core.result.Result Node fictionet_proto_json.Error)) (fun _ => True)
+      core.result.Result (Kind × Span) fictionet_proto_json.Error)) (fun _ => True)
     simp
+
+/-- Reading a value from any byte offset yields a node or an explicit Rust
+error. A start at or past the end returns syntax refusal. -/
+theorem value_total (input : Slice U8) (start depth : Usize) (limits : fictionet_proto_json.Limits)
+    (mode : Spelling) : WP.spec (parse.value input start depth limits mode) (fun _ => True) := by
+  unfold parse.value
+  apply WP.spec_bind (value_parts_total input start depth limits mode)
+  intro result _
+  cases result with
+  | Err _ =>
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  | Ok parts =>
+    obtain ⟨kind, span⟩ := parts
+    simp [core.result.Result.Insts.CoreOpsTry.branch]
 
 /-- Reading a member prefix finishes with a name and colon, a direct array
 position, or a Rust error. -/

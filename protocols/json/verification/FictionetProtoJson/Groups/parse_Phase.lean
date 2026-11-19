@@ -5,12 +5,13 @@ public import FictionetProtoJson.Groups.Error
 public import FictionetProtoJson.Groups.Kind
 public import FictionetProtoJson.Groups.Spelling
 public import FictionetProtoJson.Groups.Limits
+public import FictionetProtoJson.Groups.Node_EMPTY
 public import FictionetProtoJson.Groups.parse_byte
 public import FictionetProtoJson.Groups.parse_literal_loop
 public import FictionetProtoJson.Groups.parse_insert_before_loop
 public import FictionetProtoJson.Groups.parse_NO_NAME
 public import FictionetProtoJson.Groups.parse_Index_link
-public import FictionetProtoJson.Groups.parse_Index_push
+public import FictionetProtoJson.Groups.parse_Index_push_parts
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,19 +45,20 @@ structure parse.Cursor where
   depth : Std.Usize
   phase : parse.Phase
 
-/-- [fictionet_proto_json::parse::enter]:
+/-- [fictionet_proto_json::parse::enter_parts]:
     Source: 'protocols/json/src/parse.rs' -/
-def parse.enter
-  (index : Std.Usize) (node : Node) (depth : Std.Usize) :
+def parse.enter_parts
+  (index : Std.Usize) (kind : Kind) («end» : Std.Usize) (parent : Std.Usize)
+  (depth : Std.Usize) :
   Result parse.Cursor
   := do
-  match node.kind with
+  match kind with
   | Kind.Object =>
     let i ← depth + 1#usize
     ok
       {
         parent := index,
-        position := node.span.end,
+        position := «end»,
         depth := i,
         phase := parse.Phase.First
       }
@@ -65,50 +67,20 @@ def parse.enter
     ok
       {
         parent := index,
-        position := node.span.end,
+        position := «end»,
         depth := i,
         phase := parse.Phase.First
       }
   | Kind.String =>
-    ok
-      {
-        parent := node.parent,
-        position := node.span.end,
-        depth,
-        phase := parse.Phase.After
-      }
+    ok { parent, position := «end», depth, phase := parse.Phase.After }
   | Kind.Number =>
-    ok
-      {
-        parent := node.parent,
-        position := node.span.end,
-        depth,
-        phase := parse.Phase.After
-      }
+    ok { parent, position := «end», depth, phase := parse.Phase.After }
   | Kind.Null =>
-    ok
-      {
-        parent := node.parent,
-        position := node.span.end,
-        depth,
-        phase := parse.Phase.After
-      }
+    ok { parent, position := «end», depth, phase := parse.Phase.After }
   | Kind.False =>
-    ok
-      {
-        parent := node.parent,
-        position := node.span.end,
-        depth,
-        phase := parse.Phase.After
-      }
+    ok { parent, position := «end», depth, phase := parse.Phase.After }
   | Kind.True =>
-    ok
-      {
-        parent := node.parent,
-        position := node.span.end,
-        depth,
-        phase := parse.Phase.After
-      }
+    ok { parent, position := «end», depth, phase := parse.Phase.After }
 
 /-- [fictionet_proto_json::parse::{fictionet_proto_json::parse::Index<VALUES>}::child]:
     Source: 'protocols/json/src/parse.rs' -/
@@ -124,23 +96,29 @@ def parse.Index.child
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let (start, «name») := val
-    let r1 ← parse.value input start cursor.depth limits spelling
+    let r1 ← parse.value_parts input start cursor.depth limits spelling
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let (kind, span) := val1
       let (r2, self1) ←
-        parse.Index.push self { val1 with «name», parent := cursor.parent }
+        parse.Index.push_parts self kind span «name» cursor.parent
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue val2 =>
-        let r3 ← parse.child_predecessor input self1 parent «name» spelling
+        let r3 ←
+          parse.child_predecessor input self1
+            {
+              Node.EMPTY
+                with
+                kind := parent.kind, first := parent.first, last := parent.last
+            } «name» spelling
         let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
         match cf3 with
         | core.ops.control_flow.ControlFlow.Continue val3 =>
           let self2 ← parse.Index.link self1 cursor.parent val2 val3
           let c ←
-            parse.enter val2 { val1 with «name», parent := cursor.parent }
-              cursor.depth
+            parse.enter_parts val2 kind span.end cursor.parent cursor.depth
           ok (core.result.Result.Ok c, self2)
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r4 ←
@@ -202,9 +180,9 @@ def parse.Index.step
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let parent ← Array.index_usize self.nodes cursor.parent
+    let n ← Array.index_usize self.nodes cursor.parent
     let close ←
-      match parent.kind with
+      match n.kind with
       | Kind.Object => ok 125#u8
       | Kind.Array => ok 93#u8
       | Kind.String => ok 93#u8

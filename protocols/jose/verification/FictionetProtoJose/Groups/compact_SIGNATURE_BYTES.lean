@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_jose
-
 /-- [fictionet_proto_jose::compact::SIGNATURE_BYTES]
     Source: 'protocols/jose/src/compact.rs'
     Visibility: public -/

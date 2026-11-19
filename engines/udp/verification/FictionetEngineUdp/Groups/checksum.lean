@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
-public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_byte
-public import FictionetCodec.Groups.checksum_add
+public import FictionetCodec.Groups.checksum_Internet_new
 public import FictionetEngineUdp.Groups.Address
 public import FictionetEngineUdp.Groups.add_word
 @[expose] public section
