@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetEngineDns.Groups.names_Name
 public import FictionetEngineDns.Groups.Failure
-public import FictionetEngineDns.Groups.Origin
+public import FictionetEngineDns.Groups.Output
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.Dns_handle_in_use
 public import FictionetEngineDns.Groups.lookup_begin
@@ -36,10 +36,13 @@ def Dns.retained
   := do
   let i ← fictionet_core.queue.Queue.impl.len self.output
   let i1 ← lift (UScalar.cast .U64 i)
-  let i2 ← lift (UScalar.cast .U64 self.connection_count)
-  let i3 ← i1 + i2
-  let i4 ← lift (UScalar.cast .U64 self.opening_count)
-  let fixed ← i3 + i4
+  let i2 ← fictionet_core.queue.Queue.impl.len self.asked
+  let i3 ← lift (UScalar.cast .U64 i2)
+  let queues ← i1 + i3
+  let i4 ← lift (UScalar.cast .U64 self.connection_count)
+  let i5 ← queues + i4
+  let i6 ← lift (UScalar.cast .U64 self.opening_count)
+  let fixed ← i5 + i6
   fixed + self.client_credits
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::lookup_room]:

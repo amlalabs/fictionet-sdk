@@ -1,4 +1,4 @@
-import DnsEngineRust.Refines
+import DnsEngineRust.Held
 
 /-! # Tick, part 1: finishing a lookup
 
@@ -193,7 +193,7 @@ theorem keep_iff {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg s
   | Connect l r => rfl
   | Close k => rfl
   | Failed hd w => rfl
-  | Respond r o => cases o; rfl
+  | Respond r o => cases o <;> rfl
 
 /-! ## `finish` -/
 
@@ -285,7 +285,7 @@ theorem finish_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
     apply Nat.mod_eq_of_lt
     have : o.val < 2 ^ 16 := by scalar_tac
     simpa using this
-  obtain ⟨q', hdrop, hq'⟩ := drop_outputs_spec (table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued B)
+  obtain ⟨q', hdrop, hq'⟩ := drop_where_spec (table.QueryFor.Insts.Fictionet_engine_dnsTableTestQueued B)
     o st.output (queryFor o) (queryFor_test o) xs hx
   obtain ⟨sl', hrem, hok', hrows', _, hls', hlive'⟩ :=
     remove_at_spec (Pending.Insts.CoreMarkerCopy S A) st.lookups hl at' hat
@@ -458,7 +458,8 @@ theorem expire_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
 /-- Every field of the engine, as `advance`'s loop returns them. -/
 def parts (st : Dns B L S A C Q P X) :=
   (st.now, st.connection_count, st.opening_count, st.client_credits, st.draw, st.server_idle,
-    st.output, st.config, st.lookups.rows, st.lookups.order, st.lookups.count, st.rtts,
+    st.output, st.asked, st.next_handle, st.config, st.lookups.rows, st.lookups.order,
+    st.lookups.count, st.rtts,
     st.connections, st.opening)
 
 theorem take_eraseIdx_self {α : Type} (l : List α) (i : Nat) (hi : i < l.length) :
@@ -549,20 +550,13 @@ theorem foldl_finishOne_now (ps : List DnsEngine.Pending) (s : DnsEngine.State) 
   | nil => rfl
   | cons p ps ih => rw [List.foldl_cons, ih, finishOne_now]
 
-/-- With no held server question, `expireAsked` changes nothing. -/
+/-- Dropping opens keeps the retained credit within what it was. -/
 theorem retained_opening_filter (x : DnsEngine.State) (q : Dns.Endpoint × Dns.Endpoint × Nat → Bool) :
     DnsEngine.retainedCredits { x with opening := x.opening.filter q } ≤ DnsEngine.retainedCredits x := by
   unfold DnsEngine.retainedCredits
   have := List.length_filter_le q x.opening
   simp only
   omega
-
-theorem expireAsked_nil (c : DnsEngine.Config) (x : DnsEngine.State) (hx : x.asked = []) :
-    DnsEngine.expireAsked c x = x := by
-  unfold DnsEngine.expireAsked
-  rw [hx]
-  cases x
-  simp_all
 
 theorem expired_test (now : U64) (row : Open) :
     table.Expired.Insts.Fictionet_engine_dnsTableTestOpen.test now row =
@@ -571,7 +565,8 @@ theorem expired_test (now : U64) (row : Open) :
   congr 1
 
 /-- `tick::Dns::advance`: the clock moves on by `elapsed`, every expired
-lookup finishes in list order, and the opens past their deadline go, as
+lookup finishes in list order, the opens past their deadline go, and the
+held questions past theirs expire (`expire_asked_spec`), as
 the spec's `advance` says. The clock stays below `CLOCK_LIMIT`
 (`hclock`): it is the driver's, a trusted input. -/
 theorem advance_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
@@ -601,8 +596,9 @@ theorem advance_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel c
     table.Expired.Insts.Fictionet_engine_dnsTableTestOpen st'.now
     (fun row => decide (row.deadline.val ≤ st'.now.val)) (expired_test st'.now) st'.opening
     st'.opening_count h'.openingCount
-  have hadv : DnsEngine.advance cfg s elapsed.val =
-      { F with opening := F.opening.filter fun (_, _, deadline) => F.now < deadline } := by
+  -- `O` is the state after the opens past their deadline go.
+  let O : DnsEngine.State := { F with opening := F.opening.filter fun (_, _, deadline) => F.now < deadline }
+  have hadv : DnsEngine.advance cfg s elapsed.val = DnsEngine.expireAsked cfg O := by
     unfold DnsEngine.advance
     have hG : F = (timed.lookups.filter fun p => decide (p.request.deadline ≤ timed.now) ||
         p.remaining == 0).foldl (fun acc p => DnsEngine.finish acc p (.failed
@@ -611,11 +607,8 @@ theorem advance_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel c
       rw [hmap]
       rfl
     dsimp only
-    rw [← hG, expireAsked_nil _ _ (by show F.asked = []; exact h'.asked)]
-  refine ⟨{ st' with opening_count := k, opening := rows' }, ?_, ?_, ?_⟩
-  · simp only [tick.Dns.advance, hi, bind_ok, run, parts]
-    simp [runr]
-  · rw [hadv]
+    rw [← hG]
+  have hO : Rel cfg { st' with opening_count := k, opening := rows' } O := by
     refine { h' with
       openingCount := hk.trans h'.openingCount
       opening := ?_ }
@@ -628,8 +621,11 @@ theorem advance_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel c
     by_cases e : row.deadline.val ≤ st'.now.val
     · simp [e]
     · simp [e]; omega
-  · rw [hadv]
-    exact (retained_opening_filter _ _).trans hret'
+  obtain ⟨st'', rune, he, hrete⟩ := expire_asked_spec hO ((retained_opening_filter _ _).trans hret')
+  refine ⟨st'', ?_, by rw [hadv]; exact he, by rw [hadv]; exact hrete⟩
+  simp only [tick.Dns.advance, hi, bind_ok, run, parts]
+  simp [runr]
+  exact rune
 
 end DnsEngineRust
 

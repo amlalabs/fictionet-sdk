@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Connection
 public import FictionetEngineDns.Groups.table_any_loop
-public import FictionetEngineDns.Groups.Origin
+public import FictionetEngineDns.Groups.Queued
 public import FictionetEngineDns.Groups.Attempt
 public import FictionetEngineDns.Groups.slots_Slots
 public import FictionetEngineDns.Groups.table_OnTcp
@@ -11,7 +11,7 @@ public import FictionetEngineDns.Groups.table_Uses
 public import FictionetEngineDns.Groups.table_KeyIs
 public import FictionetEngineDns.Groups.table_remove_loop
 public import FictionetEngineDns.Groups.Dns_enqueue
-public import FictionetEngineDns.Groups.table_drop_outputs_loop
+public import FictionetEngineDns.Groups.table_drop_where_loop
 public import FictionetEngineDns.Groups.Dns_has_connection
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -104,14 +104,21 @@ def Dns.lose_connection
       table.KeyIs.Insts.Fictionet_engine_dnsTableTestConnection
       self.connections self.connection_count key
   let q ←
-    table.drop_outputs (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B)
+    table.drop_where (table.Uses.Insts.Fictionet_engine_dnsTableTestAsked B)
+      self.asked key
+  let q1 ←
+    table.drop_where (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B)
       self.output key
   let s ← lookup.lose_all self.lookups key self.now
   ok
     {
       self
         with
-        connection_count := i, output := q, lookups := s, connections := a
+        connection_count := i,
+        output := q1,
+        asked := q,
+        lookups := s,
+        connections := a
     }
 
 /-- [fictionet_engine_dns::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::abort_connection]:

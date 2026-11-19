@@ -304,7 +304,8 @@ theorem udp_source_loop_spec (st : Dns B L S A C Q P X) (id port : U16) (fr : Ro
     ∀ (n : Nat) (k : Usize), st.config.source_count.val - k.val = n →
       k.val ≤ st.config.source_count.val →
       tick.Dns.udp_source_loop st.now st.connection_count st.opening_count st.client_credits
-          st.draw st.server_idle st.output st.config st.lookups.rows st.lookups.order
+          st.draw st.server_idle st.output st.asked st.next_handle st.config st.lookups.rows
+          st.lookups.order
           st.lookups.count st.rtts st.connections st.opening id port remote k =
         ok ((((sourceRows st.config).drop k.val).find? (srcOk fr port remote)).map
           (mkRoute port remote)) := by
@@ -380,7 +381,8 @@ theorem udp_route_loop_spec (st : Dns B L S A C Q P X) (id port : U16) (fr : Rou
     (hcount : count.val ≤ S.val) :
     ∀ (n : Nat) (k : Usize), count.val - k.val = n → k.val ≤ count.val →
       ∃ o, tick.Dns.udp_route_loop st.now st.connection_count st.opening_count
-          st.client_credits st.draw st.server_idle st.output st.config.work_limit
+          st.client_credits st.draw st.server_idle st.output st.asked st.next_handle
+          st.config.work_limit
           st.config.max_retained st.config.max_lookups st.config.udp_receive
           st.config.udp_minimum st.config.no_history st.config.retry_limit st.config.tcp_wait
           st.config.server_idle st.config.sources st.config.source_count st.config.excluded

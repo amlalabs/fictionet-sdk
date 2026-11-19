@@ -161,7 +161,7 @@ theorem port_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 st9 st10 : PEngine) 
       | Connect l r => simp [emitView, DnsEngine.Satisfiable.queryOut] at ho4
       | Close k => simp [emitView, DnsEngine.Satisfiable.queryOut] at ho4
       | Failed h w => simp [emitView, DnsEngine.Satisfiable.queryOut] at ho4
-      | Respond rr oo => cases oo; simp [emitView, DnsEngine.Satisfiable.queryOut, respondView, DnsEngine.malformedOutput] at ho4
+      | Respond rr oo => cases oo <;> simp [DnsEngine.serverOutput, emitView, DnsEngine.Satisfiable.queryOut, respondView, DnsEngine.malformedOutput] at ho4
   -- Lookup 8 for the same name, while lookup 7 is in flight.
   obtain ⟨o5, st5, s5, run5, t5, h5, r5⟩ := step_refines h4 r4 (.Lookup requestB) trivial trivial
   rw [show inputView (.Lookup requestB : Input (Slice U8) 1#usize) = .lookup extraLookup by
@@ -242,7 +242,7 @@ theorem port_run : ∃ (st0 st1 st2 st3 st4 st5 st6 st7 st8 st9 st10 : PEngine) 
     | Connect l r => simp [emitView, secondOut] at ho10
     | Close k => simp [emitView, secondOut] at ho10
     | Failed h w => simp [emitView, secondOut] at ho10
-    | Respond rr oo => cases oo; simp [emitView, secondOut, respondView, DnsEngine.malformedOutput] at ho10
+    | Respond rr oo => cases oo <;> simp [DnsEngine.serverOutput, emitView, secondOut, respondView, DnsEngine.malformedOutput] at ho10
 
 end DnsEngineRust.PortRun
 

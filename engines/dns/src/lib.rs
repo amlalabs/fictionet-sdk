@@ -434,6 +434,12 @@ pub enum Input<B, const S: usize> {
         octets: B,
         opt_present: bool,
     },
+    /// The application answers the held question `handle`
+    /// (`Transition.answer`, RFC 1034 section 4.3.2); a handle that names
+    /// no live, connected question changes nothing (`staleAnswer`).
+    Answer {
+        handle: u64,
+    },
 }
 
 /// What a response answers (`Origin`). The octets are handed back with
@@ -442,7 +448,31 @@ pub enum Origin<B> {
     /// A received message the codec could not decode: its octets and
     /// whether it carried OPT. The reply is FORMERR (`malformedOutput`).
     Malformed { octets: B, opt_present: bool },
+    /// A decoded query: its octets and the reply's RCODE, with no answer
+    /// or authority data and no additional addresses (`serverOutput` with
+    /// that plan and no zone).
+    Query { octets: B, rcode: u16 },
 }
+
+/// A query the server holds until it is answered (`Asked`, RFC 7766
+/// section 6.2.1.1): its handle, the route the reply goes back on, the
+/// query's octets and when it expires. The engine holds no zone yet, so
+/// the row's zone snapshot is empty.
+pub(crate) struct Asked<B> {
+    pub(crate) handle: u64,
+    pub(crate) route: Route,
+    pub(crate) query: B,
+    pub(crate) deadline: u64,
+}
+
+/// RFC 1035 section 4.1.1: RCODE 5, REFUSED. With no zone the server is
+/// authoritative for nothing, so every held question is refused
+/// (`primaryAuthorityPlan` of no zone).
+pub(crate) const REFUSED: u16 = 5;
+
+/// RFC 1035 section 4.1.1: RCODE 2, SERVFAIL, for a held question that
+/// expires (`expireAsked`).
+pub(crate) const SERVFAIL: u16 = 2;
 
 /// One output (`Output`), as `Dns::step` hands it over: complete, with
 /// nothing left to read from the engine.
@@ -629,6 +659,14 @@ pub struct Dns<
     draw: Option<(u16, u16)>,
     server_idle: Option<u64>,
     output: Queue<Queued<B>, Q>,
+    /// The held questions (`asked`), oldest first. Every one is counted in
+    /// `retainedCredits`, so they fit the `Q` rows the output queue has.
+    asked: Queue<Asked<B>, Q>,
+    /// The handle the next held question gets (`nextHandle`).
+    // Its writer is `keepQuestion`, the query step's `question` branch
+    // (`Input::Message`, brief step 4); until that lands it stays 0.
+    #[allow(dead_code)]
+    next_handle: u64,
     config: Config<P, X>,
     /// The outstanding lookups (`lookups`), in stable slots.
     lookups: Slots<Pending<S, A>, L>,
@@ -713,6 +751,8 @@ impl<
             draw: None,
             server_idle: None,
             output: Queue::new(),
+            asked: Queue::new(),
+            next_handle: 0,
             config,
             lookups: Slots::new(lookup::empty()),
             rtts: Slots::new(Rtt::ZERO),
@@ -794,6 +834,10 @@ impl<
                 self.malformed(route, octets, opt_present);
                 None
             }
+            Input::Answer { handle } => {
+                self.answer(handle);
+                None
+            }
         }
     }
 
@@ -849,11 +893,16 @@ impl<
         self.opening_count
     }
 
-    /// `retainedCredits`: queued outputs, connections, opens and the
-    /// credits reserved by live lookups.
+    /// Held questions.
+    pub fn held(&self) -> usize {
+        self.asked.len()
+    }
+
+    /// `retainedCredits`: queued outputs, held questions, connections,
+    /// opens and the credits reserved by live lookups.
     pub fn retained(&self) -> u64 {
-        let fixed =
-            self.output.len() as u64 + self.connection_count as u64 + self.opening_count as u64;
+        let queues = self.output.len() as u64 + self.asked.len() as u64;
+        let fixed = queues + self.connection_count as u64 + self.opening_count as u64;
         fixed + self.client_credits
     }
 
@@ -912,15 +961,17 @@ impl<
         }
     }
 
-    /// `loseConnection`: drop the connection, its unsent writes, and
-    /// reschedule the lookups that had a transmission on it.
+    /// `loseConnection`: drop the connection, the questions held on it,
+    /// its unsent writes, and reschedule the lookups that had a
+    /// transmission on it.
     fn lose_connection(&mut self, key: u64) {
         self.connection_count = table::remove(
             &mut self.connections,
             self.connection_count,
             &table::KeyIs(key),
         );
-        table::drop_outputs(&mut self.output, &table::Uses(key));
+        table::drop_where(&mut self.asked, &table::Uses(key));
+        table::drop_where(&mut self.output, &table::Uses(key));
         lookup::lose_all(&mut self.lookups, key, self.now);
     }
 

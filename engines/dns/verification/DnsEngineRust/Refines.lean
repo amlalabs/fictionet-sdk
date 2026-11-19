@@ -366,6 +366,7 @@ theorem new_starts (c : Config P X) :
   have hK : CLOCK_LIMIT.val = clockLimit := by simp [CLOCK_LIMIT, clockLimit]
   by_cases hacc : Accepts L S A C Q c
   · obtain ⟨q, hq, hqh⟩ := QueueProofs.new_spec (Queued B) Q
+    obtain ⟨qa, hqa, hqah⟩ := QueueProofs.new_spec (Asked B) Q
     have hacc' := hacc
     obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17, h18,
       h19, h20, h21, h23, h24, htab⟩ := hacc'
@@ -404,9 +405,9 @@ theorem new_starts (c : Config P X) :
     have e21 : ¬ 64512 ≤ t.val := by omega
     have e23 : ¬ P.val < c.listener_count.val := by omega
     have e24 : ¬ P.val < c.unicast_count.val := by omega
-    refine ⟨some ⟨0#u64, 0#usize, 0#usize, 0#u64, none, none, q, c, sl, rt,
+    refine ⟨some ⟨0#u64, 0#usize, 0#usize, 0#u64, none, none, q, qa, 0#u64, c, sl, rt,
       Array.repeat C Connection.ZERO, Array.repeat C Open.ZERO⟩, ?_, hacc, ?_⟩
-    · simp [Dns.new, lift, hC, hQ, hL, hA, hE, hW, hM, hP, hK, hk, ht, hq, hp, hsl, hrt,
+    · simp [Dns.new, lift, hC, hQ, hL, hA, hE, hW, hM, hP, hK, hk, ht, hq, hqa, hp, hsl, hrt,
         e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15, e16, e17, e18, e19,
         e20, e21, e23, e24, e25]
     · intro cfg hag
@@ -414,7 +415,8 @@ theorem new_starts (c : Config P X) :
         rw [hag.excluded, List.length_map, List.length_take, array_length]; omega
       exact ⟨hag, (by rw [← hag.lookups]; exact h5), (by rw [← hag.retained]; exact h6),
         (by rw [← hag.retained]; exact h7), (by rw [← hag.work]; exact h9), h8,
-        (by rw [hex, ← hag.lookups, ← hag.work]; exact h21), (by simp), h16, h25, rfl, rfl, rfl, rfl,
+        (by rw [hex, ← hag.lookups, ← hag.work]; exact h21), (by simp), h16, h25, rfl, rfl,
+        ⟨[], hqah, rfl⟩, (by simp), (by simp), (by simp), rfl,
         hrtok, (by simp [hrtl]), (by simp [hrtl]), rfl, rfl,
         hslok, (by simp [hsll]), (by simp), (by intro p hp; simp [hsll] at hp), (by simp),
         (by simp [DnsEngine.clientCredits]), (by simp), (by simp), (by simp), (by simp),
@@ -455,10 +457,11 @@ theorem new_starts (c : Config P X) :
             let b ← Config.tables_valid c
             if b then do
             let q ← fictionet_core.queue.Queue.new (Queued B) Q
+            let qa ← fictionet_core.queue.Queue.new (Asked B) Q
             let p ← lookup.empty S A
             let s ← slots.Slots.new L (Pending.Insts.CoreMarkerCopy S A) p
             let s1 ← slots.Slots.new 1024#usize Rtt.Insts.CoreMarkerCopy Rtt.ZERO
-            ok (some (⟨0#u64, 0#usize, 0#usize, 0#u64, none, none, q, c, s, s1,
+            ok (some (⟨0#u64, 0#usize, 0#usize, 0#u64, none, none, q, qa, 0#u64, c, s, s1,
               Array.repeat C Connection.ZERO, Array.repeat C Open.ZERO⟩ : Dns B L S A C Q P X))
             else ok none)
               = ok r) := by

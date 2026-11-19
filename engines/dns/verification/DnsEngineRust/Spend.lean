@@ -92,7 +92,8 @@ theorem rel_set_row {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
     { agrees := h.agrees, capL := h.capL, capC := h.capC, capQ := h.capQ, capA := h.capA,
       capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait,
       replies := h.replies, now := h.now,
-      zones := h.zones, asked := h.asked, nextHandle := h.nextHandle, rttsOk := h.rttsOk,
+      zones := h.zones, asked := h.asked, askedOne := h.askedOne, askedHandles := h.askedHandles,
+      askedBelow := h.askedBelow, nextHandle := h.nextHandle, rttsOk := h.rttsOk,
       rtts := h.rtts, rttValues := h.rttValues, idle := h.idle, draws := h.draws,
       lookupsOk := ⟨hlo.count, hlo.nodup, hlo.bound⟩
       lookups := by
@@ -242,7 +243,8 @@ theorem rel_clear_row {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel 
     { agrees := h.agrees, capL := h.capL, capC := h.capC, capQ := h.capQ, capA := h.capA,
       capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait,
       replies := h.replies, now := h.now,
-      zones := h.zones, asked := h.asked, nextHandle := h.nextHandle, rttsOk := h.rttsOk,
+      zones := h.zones, asked := h.asked, askedOne := h.askedOne, askedHandles := h.askedHandles,
+      askedBelow := h.askedBelow, nextHandle := h.nextHandle, rttsOk := h.rttsOk,
       rtts := h.rtts, rttValues := h.rttValues, idle := h.idle, draws := h.draws,
       lookupsOk := ⟨hlo.count, hlo.nodup, hlo.bound⟩
       lookups := by

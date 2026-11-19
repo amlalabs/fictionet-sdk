@@ -163,7 +163,8 @@ theorem usize_not_lt_of_val {x y : Usize} (h : y.val ≤ x.val) : ¬ x < y := by
 /-- The engine fields `service`'s loop hands back. -/
 def loopOut (st : Dns B L S A C Q P X) :=
   (st.now, st.connection_count, st.opening_count, st.client_credits, st.draw, st.server_idle,
-    st.output, st.config, st.lookups.rows, st.lookups.order, st.lookups.count, st.rtts,
+    st.output, st.asked, st.next_handle, st.config, st.lookups.rows, st.lookups.order,
+    st.lookups.count, st.rtts,
     st.connections, st.opening)
 
 /-- `service`'s loop from list position `at`: the spec services the rows

@@ -36,7 +36,7 @@ impl<
     /// queries leave the queue (`clearQueries`), it has no transmission in
     /// flight, and it is due now.
     fn restart(&mut self, slot: usize) {
-        table::drop_outputs(&mut self.output, &QueryFor(slot as u16));
+        table::drop_where(&mut self.output, &QueryFor(slot as u16));
         let row = &mut self.lookups.rows[slot];
         row.attempt_count = 0;
         row.next = self.now;
