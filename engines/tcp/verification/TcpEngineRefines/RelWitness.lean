@@ -438,11 +438,6 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           send := ⟨100, gatherText ranges8, ranges8_view W, sent_view _ live, rfl,
             by rw [gatherText8]; rfl⟩
           gather := by show (alloc.vec.Vec.val ring8).length = (8#u64 : U64).val; decide
-          stale := by
-            intro h hh le
-            simp only [shell, tcbOf, base, List.mem_singleton] at hh
-            subst hh
-            simp [shell, tcbOf, tcb] at le
           board := board_view _ rfl rfl rfl
           deferredLen := by show (0#usize : Usize).val ≤ (32#usize : Usize).val; decide
           deferredFull := by intro o ho; simp [engine] at ho
@@ -454,7 +449,12 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
       outlets := ⟨⟨[], hip, rfl⟩, ⟨[], huser, rfl⟩⟩
       frame := ⟨rfl, rfl, rfl, rfl, rfl, trivial⟩
       idle := ⟨rfl, rfl⟩
-      owed := rfl }
+      owed := rfl
+      stale := by
+        intro h hh le
+        simp only [shell, tcbOf, base, List.mem_singleton] at hh
+        subst hh
+        simp [shell, tcbOf, tcb] at le }
   have keys : (heldList w3).map Prod.fst = [4 - 2 ^ 32, 5 - 2 ^ 32] := by
     simp only [heldList, start3, ready3, held3]
     show (heldFrom 64 [48#u64] w3.bytes.val 2 62).map Prod.fst = _

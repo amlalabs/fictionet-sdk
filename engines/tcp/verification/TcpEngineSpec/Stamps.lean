@@ -8,7 +8,7 @@ RFC 7323 section 4 and RFC 6298 section 3. The spec keeps the timestamps it
 sent in `Tcb.tsHistory`, one record per retransmission-queue entry end
 (`finishEffects`, `entryEnd`). Check 5 proved the keys distinct, at most
 `S + 2` of them and at most SND.NXT (`Side.tsNodup`, `tsLen`, `tsUpper`).
-This file proves the two facts the engine relation needs (`Rel.Body.stale`
+This file proves the two facts the engine relation needs (`Rel.stale`
 and `SentView.stamps` in `TcpEngineRefines/Rel.lean`), in every state of
 every run with decoded arrivals (`run_stamps`):
 
@@ -1486,7 +1486,7 @@ theorem run_stamped {src : IssSource} (r : Run src) (decoded : r.Decoded) (n : N
 /-- Spec issue E10, in every reachable state: a timestamp record at or below
 SND.UNA exists only while SND.UNA = SND.NXT, and every record above SND.UNA
 is the end of a retransmission-queue entry (RFC 7323 section 4, RFC 6298
-section 3). These are `Rel.Body.stale` and the left-to-right half of
+section 3). These are `Rel.stale` and the left-to-right half of
 `SentView.stamps` (`TcpEngineRefines/Rel.lean`). -/
 theorem run_stamps {src : IssSource} (r : Run src) (decoded : r.Decoded) (n : Nat) :
     (∀ h ∈ (r.state n).tcb.tsHistory, h.2.2 ≤ (r.state n).tcb.sndUna →

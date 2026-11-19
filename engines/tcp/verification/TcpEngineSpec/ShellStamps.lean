@@ -13,7 +13,7 @@ on the arrivals.
 
 RFC 7323 section 4 and RFC 6298 section 3: a record at or below SND.UNA
 exists only while SND.UNA = SND.NXT, and every record above SND.UNA is the
-end of a retransmission-queue entry. These are `Rel.Body.stale` and the
+end of a retransmission-queue entry. These are `Rel.stale` and the
 left-to-right half of `SentView.stamps` (`TcpEngineRefines/Rel.lean`).
 -/
 

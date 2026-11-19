@@ -20,7 +20,9 @@ It is the one relation every step theorem of the engine keeps
 `Rel` holds no `Wf` or `Fits`: those come with the machine's `Inv` in each
 step theorem. It does hold the clock bound (`Body.clock`), because the
 wake (`WakeRefines`) has the relation as its only premise. `Mid` is the relation in the middle of an
-event: the spec TCB so far, and the effects staged so far in `fx`.
+event: the spec TCB so far, the deferred segments the event released, and
+the effects staged so far in `fx`. `Body` is what both share; E10's
+`stale` is only in `Rel` (it fails in the middle of an event).
 
 The receive window's held text is the spec's `held` up to order: the spec
 does not fix the order of `held` (`Tcb.HeldWf` keeps its keys distinct),
@@ -31,9 +33,12 @@ queue entry, keyed by the entry's end. The spec keeps a list and drops
 records at or below SND.UNA only at its next transmission with a found
 entry end (`finishEffects`), so after SYN-SENT takes the ACK of its SYN the
 SYN's record (key ISS + 1) stays until the first data or FIN is sent.
-`SentView` relates the records above SND.UNA; `stale` says a record at or
-below SND.UNA exists only while SND.UNA = SND.NXT, when no ACK can advance
-SND.UNA, so `takeTimestampSample` never reads one.
+`SentView` relates the records above SND.UNA; `Rel.stale` says a record at
+or below SND.UNA exists only while SND.UNA = SND.NXT, when no ACK can
+advance SND.UNA, so `takeTimestampSample` never reads one. Between the
+event's core and `finishEffects` that can fail (the first send after the
+handshake moves SND.NXT before the prune), so it is a between-steps fact
+only, recovered after `finishEffects` from `EStamp`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -69,13 +74,15 @@ structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   (`Ranges::new(send_capacity)`) and never resized: a write the spec takes
   fits it even once every range slot is taken (Astra TCP-H1, 14:41). -/
   gather : s.ranges.gather.val.length = t.sendCapacity
-  /-- Spec issue E10: a record at or below SND.UNA exists only while
-  SND.UNA = SND.NXT. -/
-  stale : ∀ h ∈ t.tsHistory, h.2.2 ≤ t.sndUna → t.sndUna = t.sndNext
   board : BoardView s.peer t
   deferredLen : s.deferred_len.val ≤ DEFER.val
   deferredFull : ∀ o ∈ s.deferred.val.take s.deferred_len.val, o.isSome
-  deferred : t.deferredSegments = (taken s.deferred s.deferred_len).map (segment W.view)
+  /-- The deferred segments of a reception batch. Once `hold_acks(false)`
+  releases them (`releasing > 0`, in the middle of an event) the spec has
+  moved them to the event's effects (`TcpSpec.holdAcks false`) and its list
+  is empty; `Mid.released` relates them there. -/
+  deferred : t.deferredSegments =
+    if s.releasing.val = 0 then (taken s.deferred s.deferred_len).map (segment W.view) else []
   retained : t.retainedSyn = s.retained_syn.map (segment W.view)
   /-- RFC 9293 sections 3.7.1 and 3.9.2.1: the world's option costs. -/
   options : t.ipOptionOctets = W.optionOctets
@@ -113,18 +120,45 @@ structure Rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS
   /-- Between steps nothing is staged and no range is being released. -/
   idle : s.fx_len.val = 0 ∧ s.releasing.val = 0
   owed : s.owed = a.owed
+  /-- Spec issue E10, between steps: a record at or below SND.UNA exists
+  only while SND.UNA = SND.NXT. It does not hold in the middle of an event
+  (the spec prunes records only in `finishEffects`; `TcpSpec.Stamps.Pending`
+  is the mid-event form), so `Mid` does not carry it. -/
+  stale : ∀ h ∈ a.engine.tcb.tsHistory, h.2.2 ≤ a.engine.tcb.sndUna →
+    a.engine.tcb.sndUna = a.engine.tcb.sndNext
+
+/-- The deferred segments `hold_acks(false)` has released, as spec effects
+(their ACK and window already rewritten). -/
+def releasedFx (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    List TcpSpec.Effect :=
+  (taken s.deferred s.releasing).map (fun x => .segment (segment W.view x))
 
 /-- The middle of a transition: `a` is the machine state before the event,
-`t` the spec TCB so far, `fx` the effects so far (oldest first). The
-queues are still `a`'s; the effects reach them at `enqueue`. -/
+`t` the spec TCB so far, and the spec's effects so far (oldest first) are
+`rel ++ fx`: `rel` the deferred segments the event released
+(`TcpSpec.holdAcks false`, the first `releasing` deferred slots, which
+`finish_effects` queues first), `fx` the effects staged in `fx` after
+them. The queues are still `a`'s; the effects reach them at `enqueue`. -/
 structure Mid (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (a : TcpSpec.Shell) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect) : Prop where
+    (a : TcpSpec.Shell) (t : TcpSpec.Tcb) (rel fx : List TcpSpec.Effect) : Prop where
   body : Body W s t
   outlets : Outlets W s a
   frame : Frame W s a
   staged : s.fx_len.val ≤ 24 ∧ (∀ o ∈ s.fx.val.take s.fx_len.val, o.isSome) ∧
     fx = (taken s.fx s.fx_len).map (effect W.view)
+  /-- `hold_acks(false)` releases every deferred slot at once. -/
+  releasing : s.releasing.val = 0 ∨ s.releasing.val = s.deferred_len.val
+  released : rel = releasedFx W s
   owed : s.owed = a.owed
+
+/-- Between steps the spec's deferred segments are the engine's. -/
+theorem Rel.deferred {W : World B S}
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    (rel : Rel W s a) :
+    a.engine.tcb.deferredSegments = (taken s.deferred s.deferred_len).map (segment W.view) := by
+  have h := rel.body.deferred
+  simp only [rel.idle.2, ↓reduceIte] at h
+  exact h
 
 /-! ## The machine over the engine's items -/
 
