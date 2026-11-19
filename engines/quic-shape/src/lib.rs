@@ -40,8 +40,8 @@
 extern crate alloc;
 
 use fictionet_core::rtt::quic::{
-    Ack as RttAck, Choice as RttChoice, Config as RttConfig, Packet as RttPacket, Quic as Rtt,
-    decode_ack_delay,
+    Ack as RttAck, Choice as RttChoice, Config as RttConfig, Confirmation, Keys as KeyWait,
+    Packet as RttPacket, PeerValidation, Quic as Rtt, decode_ack_delay,
 };
 use fictionet_core::rtt::{TimerOutcome, quic::Space as RttSpace};
 use fictionet_core::{Table, Time, TimerTable, serial};
@@ -101,11 +101,9 @@ pub enum State {
     Closed,
 }
 
-/// RFC 9000 section 17.1: the role, which fixes stream ID bit 0.
-pub enum Role {
-    Client,
-    Server,
-}
+/// RFC 9000 section 2.1: the role fixes stream ID bit 0. It is core's role,
+/// which RFC 9002's recovery reads too.
+pub use fictionet_core::rtt::quic::Role;
 
 /// An AEAD and header protection cipher keyed for one direction. The
 /// contract, for the packet layout `header || payload || tag` held in
@@ -379,11 +377,12 @@ pub struct AckContext {
     pub ack_delay_exponent: u8,
     /// The peer's max_ack_delay in milliseconds.
     pub max_ack_delay: u64,
-    pub confirmed: bool,
-    pub client: bool,
-    /// A client knows the server validated its address (RFC 9002 Appendix
-    /// A.8, PeerCompletedAddressValidation).
-    pub peer_validated: bool,
+    /// Whether the handshake is confirmed (RFC 9001 section 4.1.2).
+    pub confirmation: Confirmation,
+    pub role: Role,
+    /// Whether a client knows the server validated its address (RFC 9002
+    /// Appendix A.8, PeerCompletedAddressValidation).
+    pub peer_validation: PeerValidation,
 }
 
 /// RFC 9002 sections 5 and 6.2: the RTT estimates with the PTO backoff
@@ -461,12 +460,12 @@ fn ack_recovery(
         newly: &newly,
         received_at: timing.now_ms,
         processed_at: timing.now_ms,
-        delayed_for_keys: false,
-        confirmed: timing.confirmed,
+        keys: KeyWait::Available,
+        confirmation: timing.confirmation,
         delay,
         max_ack_delay: timing.max_ack_delay,
-        client: timing.client,
-        peer_validated: timing.peer_validated,
+        role: timing.role,
+        peer_validation: timing.peer_validation,
     };
     let choice = RttChoice {
         ignore_initial_delay: false,
@@ -2130,10 +2129,7 @@ impl<A: Aead> Connection<A> {
             Role::Client => 0,
             Role::Server => 1,
         };
-        let role = match config.role {
-            Role::Client => Role::Client,
-            Role::Server => Role::Server,
-        };
+        let role = config.role;
         let streams = Streams {
             id: [0; STREAMS],
             open: [false; STREAMS],
@@ -2211,17 +2207,17 @@ impl<A: Aead> Connection<A> {
     /// against at `now`. This connection is confirmed, so the client knows
     /// the server validated its address (RFC 9002 Appendix A.8).
     fn ack_context(&self, now: Time) -> AckContext {
-        let client = match self.role {
-            Role::Client => true,
-            Role::Server => false,
+        let (confirmation, peer_validation) = match self.phase {
+            State::Confirmed => (Confirmation::Confirmed, PeerValidation::Complete),
+            _ => (Confirmation::Unconfirmed, PeerValidation::Pending),
         };
         AckContext {
             now_ms: now.0,
             ack_delay_exponent: self.peer_ack_delay_exponent,
             max_ack_delay: self.max_ack_delay,
-            confirmed: self.confirmed(),
-            client,
-            peer_validated: self.confirmed(),
+            confirmation,
+            role: self.role,
+            peer_validation,
         }
     }
 

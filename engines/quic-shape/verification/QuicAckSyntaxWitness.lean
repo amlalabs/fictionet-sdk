@@ -35,7 +35,7 @@ private def ackFields : Prefix truncated 0#usize where
   countRead := readOctet truncated 2#usize 3#usize 1#u8 1#u64 (by decide) rfl (by decide) rfl rfl
   firstRead := readOctet truncated 3#usize 4#usize 0#u8 0#u64 (by decide) rfl (by decide) rfl rfl
 
-public def timing : AckContext := ⟨2#u64, 3#u8, 25#u64, true, true, true⟩
+public def timing : AckContext := ⟨2#u64, 3#u8, 25#u64, .Confirmed, .Client, .Complete⟩
 public def summary : Summary := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
 
 private def AllPending (s : PacketSpace) : Prop :=

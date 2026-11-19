@@ -3,12 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_quic_Config
 public import FictionetCore.Groups.rtt_quic_Quic_new
+public import FictionetCore.Groups.rtt_quic_Role
 public import FictionetCore.Groups.timers_TimerTable
 public import FictionetEngineQuicShape.Groups.CID
 public import FictionetEngineQuicShape.Groups.STREAMS
 public import FictionetEngineQuicShape.Groups.CIDS
 public import FictionetEngineQuicShape.Groups.State
-public import FictionetEngineQuicShape.Groups.Role
 public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.Keys
 public import FictionetEngineQuicShape.Groups.PacketSpace
@@ -71,14 +71,12 @@ def Connection.new
             if i > i1
             then ok none
             else
-              let (r, local_bit) ←
+              let (role, local_bit) ←
                 match config.role with
-                | Role.Client => ok (Role.Client, 0#u64)
-                | Role.Server => ok (Role.Server, 1#u64)
-              let role ←
-                match r with
-                | Role.Client => ok Role.Client
-                | Role.Server => ok Role.Server
+                | fictionet_core.rtt.quic.Role.Client =>
+                  ok (fictionet_core.rtt.quic.Role.Client, 0#u64)
+                | fictionet_core.rtt.quic.Role.Server =>
+                  ok (fictionet_core.rtt.quic.Role.Server, 1#u64)
               let a := Array.repeat 16#usize 0#u64
               let a1 := Array.repeat 16#usize false
               let a2 := Array.repeat 16#usize 0#u64

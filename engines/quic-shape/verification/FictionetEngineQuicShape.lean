@@ -20,7 +20,6 @@ public import FictionetEngineQuicShape.Groups.PN_LIMIT
 public import FictionetEngineQuicShape.Groups.STREAM_OVERHEAD
 public import FictionetEngineQuicShape.Groups.NO_STREAM
 public import FictionetEngineQuicShape.Groups.State
-public import FictionetEngineQuicShape.Groups.Role
 public import FictionetEngineQuicShape.Groups.Aead
 public import FictionetEngineQuicShape.Groups.Keys
 public import FictionetEngineQuicShape.Groups.nonce
@@ -94,6 +93,7 @@ public import FictionetEngineQuicShape.Groups.Connection
 public import FictionetEngineQuicShape.Groups.keys
 public import FictionetEngineQuicShape.Groups.Connection_live
 public import FictionetEngineQuicShape.Groups.Connection_loss_delay
+public import FictionetEngineQuicShape.Groups.Connection_ack_context
 public import FictionetEngineQuicShape.Groups.Connection_confirmed
 public import FictionetEngineQuicShape.Groups.Connection_arm_ack_before
 public import FictionetEngineQuicShape.Groups.Connection_close
