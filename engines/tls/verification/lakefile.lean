@@ -313,3 +313,7 @@ package tlsSpec where
 
 -- earlyFlightRun: a client sends early data, EndOfEarlyData and its Finished.
 @[default_target] lean_lib TlsEarlyFlightRun
+
+-- quiet_reachable, the client window: own QUIC events reach a quiet state.
+@[default_target] lean_lib TlsQuietClient
+@[default_target] lean_lib TlsQuietClientWitness
