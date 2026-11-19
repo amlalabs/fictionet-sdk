@@ -1625,8 +1625,7 @@ theorem problem6_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
     (packet : B) (at_ : receive6.Walking) (code : U8) (pointer : Usize) (exempt : Bool)
     (released : receive6.Released S) (rs : Released6 s m released m1)
     (small : released.count.val < 2)
-    (header : 40 ≤ at_.limit.val) (inside : at_.limit.val ≤ (bytes packet).length)
-    (ptr : pointer.val < 2 ^ 32) :
+    (header : 40 ≤ at_.limit.val) (inside : at_.limit.val ≤ (bytes packet).length) :
     ∃ r s', receive6.Ip.problem6 inst s packet at_ code pointer exempt released = ok (r, s') ∧
       s'.config = s.config ∧ HandlesStep s s' ∧
       ((∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
@@ -1675,8 +1674,8 @@ theorem problem6_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
     exact .done m1 rel'.controls rel'.errors
   | true =>
     simp only [↓reduceIte]
-    have cast : (UScalar.cast .U32 pointer).val = pointer.val := by
-      rw [UScalar.cast_val_eq]; exact Nat.mod_eq_of_lt (by simpa using ptr)
+    have cast : (UScalar.cast .U32 pointer).val = pointer.val % 2 ^ 32 := by
+      rw [UScalar.cast_val_eq]; rfl
     let r : engine.Report B :=
       { ipv6 := true, kind := 4#u8, code := code, pointer := UScalar.cast .U32 pointer,
         invoking := { buf := packet, span := { start := 0#usize, «end» := lim } } }
@@ -1784,20 +1783,6 @@ theorem walk_upper (cfg : IpSpec.Config) (p : List UInt8) (limit : Nat) (mc : Bo
          exact ⟨by omega, b⟩)
       | simp_all
 
-theorem byteAt_lt256 (l : List UInt8) (k : Nat) : byteAt l k < 256 := by
-  unfold byteAt
-  cases l[k]? <;> simp
-  exact UInt8.toNat_lt _
-
-/-- A 32-bit field is below 2 ^ 32. -/
-theorem be32_field_lt (p : List UInt8) (i : Nat) : FictionetSpec.Ip.be32 p i < 2 ^ 32 := by
-  have a := byteAt_lt256 p i
-  have b := byteAt_lt256 p (i + 1)
-  have c := byteAt_lt256 p (i + 2)
-  have d := byteAt_lt256 p (i + 3)
-  simp [FictionetSpec.Ip.be32, FictionetSpec.Ip.beNat, List.range_succ]
-  omega
-
 theorem findJumbo_lt : ∀ (n : Nat) (l : List UInt8) (pos : Nat) (j : Nat × Nat),
     l.length ≤ n → FictionetSpec.Ip.findJumboPayload pos l = some j → j.2 < 2 ^ 32
   | 0, [], pos, j, _, h => by simp [FictionetSpec.Ip.findJumboPayload] at h
@@ -1816,7 +1801,7 @@ theorem findJumbo_lt : ∀ (n : Nat) (l : List UInt8) (pos : Nat) (j : Nat × Na
         · cases h
         · split at h
           · cases h
-            exact be32_field_lt data 0
+            exact be32_lt data 0
           · exact findJumbo_lt n _ _ j (by simp at hl ⊢; omega) h
 
 /-- RFC 8200 3 and RFC 2675 2: the Payload Length is 16 bits and a Jumbo
@@ -1911,8 +1896,7 @@ theorem step6_upper {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
 
 /-- RFC 8200 4 and RFC 4443 3.4 (`Receive6.problem`): a walk that ends with
 a Parameter Problem raises it through `problem6`, with the released rows
-freed; `step6` ends the packet as the spec's `LowerStep`. The pointer is
-below 2 ^ 32 (`ptr`): the engine's report holds it in 32 bits. -/
+freed; `step6` ends the packet as the spec's `LowerStep`. -/
 theorem step6_problem {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
@@ -1922,8 +1906,7 @@ theorem step6_problem {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
     (rs : Released6 s m released m1) (small : released.count.val < 2)
     (code pointer : Nat) (exempt : Bool)
     (walked : IpSpec.walkFrom (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
-      at_.nh.val at_.position.val at_.field.val (firstOf at_.order) = .problem code pointer exempt)
-    (ptr : pointer < 2 ^ 32) :
+      at_.nh.val at_.position.val at_.field.val (firstOf at_.order) = .problem code pointer exempt) :
     ∃ s', receive6.Ip.step6 inst s packet at_ released = ok (.Done, s') ∧
       LowerStep bytes s m (.packet6 p0 lm) s' := by
   obtain ⟨sl, hsl, slv⟩ := laws.read packet
@@ -1937,7 +1920,7 @@ theorem step6_problem {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
     have inside := w.inside
     rw [octets_length] at inside
     obtain ⟨r, s', run, cfg', hs, out⟩ := problem6_spec bytes laws s m m1 rel packet at_ c pt ex
-      released rs small (by have := w.header; have := w.bounded; omega) inside (by omega)
+      released rs small (by have := w.header; have := w.bounded; omega) inside
     refine ⟨s', ?_, cfg', hs, ?_⟩
     · unfold receive6.Ip.step6
       simp [hsl, hwk, run]
@@ -1999,8 +1982,6 @@ end IpRust
 #print axioms IpRust.report6_spec
 #print axioms IpRust.problem6_spec
 #print axioms IpRust.walk_upper
-#print axioms IpRust.byteAt_lt256
-#print axioms IpRust.be32_field_lt
 #print axioms IpRust.findJumbo_lt
 #print axioms IpRust.payloadLength6_lt
 #print axioms IpRust.receive6_upper_inv
