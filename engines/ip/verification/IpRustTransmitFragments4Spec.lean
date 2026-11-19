@@ -7,7 +7,10 @@ import IpRustReadFrame
 `transmit_fragments4_spec` discharges `IpRust.TransmitFragments4`
 (`IpRustSendFragments4.lean`), the contract of `send.Ip.transmit_fragments`
 on RFC 791 3.2's plan for any ICMP header and any storage freed in the same
-step. `send4_refines` is then `send4_refines_of` over it.
+step, from `transmit_fragments4_any`, which also says what it does past the
+stream's room for an Identification: it sends nothing and answers `Busy` or
+`Unplanned`.
+`send4_within` (`IpRustSend4Within.lean`) is every IPv4 send over it.
 
 The engine `transmit_fragments` runs on is the related engine with another
 ICMP queue and more storage; its reads do not look at either
@@ -212,11 +215,66 @@ theorem emtu_s4_lt {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draf
     have := v.hBounds
     simp at this ⊢; omega
 
+/-- `TransmitFragments4` with the stream's room as a case, not a premise:
+inside it, the contract's answer; past it (the run limit), `transmit_fragments`
+sends nothing and leaves the engine as it was, answering `Busy`, or
+`Unplanned` for a datagram the host cannot fragment. -/
+def TransmitFragments4Any : Prop :=
+  ∀ {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft) {draft : Draft → List U8},
+    BufferLaws bytes inst draft →
+  ∀ (s s0 : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
+  ∀ (freed : U64), s0 = { s with icmp := s0.icmp, storage := s0.storage } →
+    s0.storage.val = s.storage.val + freed.val →
+  ∀ (h : send.Head) (body : types.Held B), HeldIn bytes body →
+  ∀ (icmp : Option (Array U8 8#usize)) (src dst : U32),
+    h.source = .V4 src → h.destination = .V4 dst → h.options_len.val ≤ 40 →
+  ∀ (req : IpSpec.Send), req.source = a4 src → req.destination = a4 dst →
+    req.tos = h.tos.val → req.protocol = h.protocol.val → req.dontFragment = false →
+    req.hopLimit.getD m.ttl = h.hop_limit.val →
+    req.options = octets (h.options.val.take h.options_len.val) →
+    (∀ e, ¬ FictionetSpec.Ip.Ipv4OptionsError (IpSpec.paddedOptions4 req) e true) →
+    req.payload = (icmp.map (fun a => octets a.val)).getD [] ++ held bytes body →
+    20 + 4 * ((req.options.length + 3) / 4) + req.payload.length ≤ 65535 →
+  ∃ r s', send.Ip.transmit_fragments inst s0 h body icmp freed = ok (r, s') ∧
+    s'.config = s.config ∧ s'.icmp = s0.icmp ∧ HandlesStep s0 s' ∧
+    ((EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength →
+      match r with
+      | .Sent => ∃ id packets hop routes draws,
+          IpSpec.Fragments4 (conf s.config Q S F H) m req id packets ∧
+          packets.map (fun p => (FictionetSpec.Ip.v4Ihl p * 4, (IpSpec.piece4 p).start,
+            (IpSpec.piece4 p).finish)) =
+            IpSpec.fragmentPlan4 (conf s.config Q S F H) m req req.payload.length ∧
+          IpSpec.NextHop (conf s.config Q S F H) m false req.source req.destination req.tos
+            hop routes ∧
+          (m.sentFragments4 (conf s.config Q S F H) req id packets hop routes).Fits
+            (conf s.config Q S F H) ∧
+          Rel bytes { s' with icmp := s.icmp }
+            (m.sentFragments4 (conf s.config Q S F H) req id packets hop routes) ∧
+          IpSpec.idChoice .chacha20 (EntropyProofs.view s.ids) (IpSpec.IdTaken m req) =
+            some (id, draws) ∧
+          EntropyProofs.view s'.ids = (EntropyProofs.view s.ids).skip (4 * draws)
+      | .Busy => s' = s0 ∧ IpSpec.Plannable4 (conf s.config Q S F H) m req ∧
+          ∀ id packets hop routes, IpSpec.Fragments4 (conf s.config Q S F H) m req id packets →
+            packets.map (fun p => (FictionetSpec.Ip.v4Ihl p * 4, (IpSpec.piece4 p).start,
+              (IpSpec.piece4 p).finish)) =
+              IpSpec.fragmentPlan4 (conf s.config Q S F H) m req req.payload.length →
+            IpSpec.NextHop (conf s.config Q S F H) m false req.source req.destination req.tos
+              hop routes →
+            ¬ (m.sentFragments4 (conf s.config Q S F H) req id packets hop routes).Fits
+              (conf s.config Q S F H)
+      | .Unplanned => s' = s0 ∧ (¬ IpSpec.Plannable4 (conf s.config Q S F H) m req ∨
+          ¬ IpSpec.Routable (conf s.config Q S F H) m false req.source req.destination req.tos)) ∧
+    (¬ (EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength →
+      s' = s0 ∧ r ≠ .Sent ∧
+      (r = .Unplanned → ¬ IpSpec.Plannable4 (conf s.config Q S F H) m req ∨
+        ¬ IpSpec.Routable (conf s.config Q S F H) m false req.source req.destination req.tos))
+
 set_option maxHeartbeats 16000000 in
-/-- `transmit_fragments` meets its contract (`TransmitFragments4`). -/
-theorem transmit_fragments4_spec : TransmitFragments4 bytes := by
+/-- `transmit_fragments` inside the stream's room and past it
+(`TransmitFragments4Any`). -/
+theorem transmit_fragments4_any : TransmitFragments4Any bytes := by
   intro Draft Q S F H inst draft laws s s0 m rel freed hs0 hst h body hb icmp src dst hs hd len40
-    req rs rd rtos rproto rdf rttl ropt sender hpay total room
+    req rs rd rtos rproto rdf rttl ropt sender hpay total
   obtain ⟨X, Y, rfl⟩ : ∃ X Y, s0 = { s with icmp := X, storage := Y } := ⟨_, _, hs0⟩
   simp only at hst
   -- The request.
@@ -255,7 +313,7 @@ theorem transmit_fragments4_spec : TransmitFragments4 bytes := by
   simp only [hs, hd, next_hop_frame, ho, bind_ok]
   rcases o with _ | hp
   · exact ⟨.Unplanned, { s with icmp := X, storage := Y }, rfl, rfl, rfl, HandlesStep.refl _,
-      rfl, .inr hop⟩
+      fun _ => ⟨rfl, .inr hop⟩, fun _ => ⟨rfl, nofun, fun _ => .inr hop⟩⟩
   obtain ⟨nh, nfam, nadd⟩ := hop
   have nlen : (addr hp.next).length = 4 := by rw [length_addr, nfam]; rfl
   -- The data and its length.
@@ -338,8 +396,10 @@ theorem transmit_fragments4_spec : TransmitFragments4 bytes := by
   swap
   · have cnd : fr1.val < 8 ∨ fr2.val < 8 := by omega
     simp only [cnd, ↓reduceIte]
+    have no : ¬ IpSpec.Plannable4 (conf s.config Q S F H) m req :=
+      fun pl => rooms ⟨(plannable_iff.mp pl).1, (plannable_iff.mp pl).2.1⟩
     exact ⟨.Unplanned, { s with icmp := X, storage := Y }, rfl, rfl, rfl, HandlesStep.refl _,
-      rfl, .inl (fun pl => rooms ⟨(plannable_iff.mp pl).1, (plannable_iff.mp pl).2.1⟩)⟩
+      fun _ => ⟨rfl, .inl no⟩, fun _ => ⟨rfl, nofun, fun _ => .inl no⟩⟩
   have cnd : ¬ (fr1.val < 8 ∨ fr2.val < 8) := by omega
   simp only [cnd, ↓reduceIte]
   -- The plan.
@@ -360,16 +420,18 @@ theorem transmit_fragments4_spec : TransmitFragments4 bytes := by
   -- At most Q fragments.
   by_cases many : Q.val < c.val
   · simp only [many, ↓reduceIte]
+    have no : ¬ IpSpec.Plannable4 (conf s.config Q S F H) m req :=
+      fun pl => by have := (plannable_iff.mp pl).2.2; rw [count] at this; omega
     exact ⟨.Unplanned, { s with icmp := X, storage := Y }, rfl, rfl, rfl, HandlesStep.refl _,
-      rfl, .inl (fun pl => by have := (plannable_iff.mp pl).2.2; rw [count] at this; omega)⟩
+      fun _ => ⟨rfl, .inl no⟩, fun _ => ⟨rfl, nofun, fun _ => .inl no⟩⟩
   simp only [many, ↓reduceIte]
   have plannable : IpSpec.Plannable4 (conf s.config Q S F H) m req :=
     plannable_iff.mpr ⟨rooms.1, rooms.2, by rw [count]; omega⟩
   -- An empty datagram has no fragments.
   by_cases zero : len = 0#u64
   · simp only [zero, ↓reduceIte]
-    refine ⟨.Busy, { s with icmp := X, storage := Y }, rfl, rfl, rfl, HandlesStep.refl _, rfl,
-      plannable, ?_⟩
+    refine ⟨.Busy, { s with icmp := X, storage := Y }, rfl, rfl, rfl, HandlesStep.refl _,
+      fun _ => ⟨rfl, plannable, ?_⟩, fun _ => ⟨rfl, nofun, nofun⟩⟩
     intro id' packets' hop' routes' frag _ _ _
     have L0 : req.payload.length = 0 := by rw [← lenv', zero]; rfl
     obtain ⟨_, ne, _, each, _⟩ := frag
@@ -382,14 +444,19 @@ theorem transmit_fragments4_spec : TransmitFragments4 bytes := by
     rw [← lenv']
     have : len.val ≠ 0 := fun e => zero (UScalar.eq_of_val_eq (by simpa using e))
     omega
-  -- The Identification.
+  -- The Identification. Past the stream's room `fresh_id` finds none: Busy, unchanged.
+  by_cases room : (EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength
+  swap
+  · simp only [fresh_id_frame, fresh_id_past_end inst s src dst h.protocol room, bind_ok]
+    exact ⟨.Busy, { s with icmp := X, storage := Y }, rfl, rfl, rfl, HandlesStep.refl _,
+      fun inside => absurd inside room, fun _ => ⟨rfl, nofun, nofun⟩⟩
   obtain ⟨fo, hfo, fov⟩ := fresh_id_spec inst bytes s m rel src dst h.protocol req rs rd rproto
     room
   simp only [fresh_id_frame, hfo, bind_ok]
   rcases fo with _ | ⟨id, draws⟩
   · have all := fresh_id_none inst bytes s m rel src dst h.protocol req rs rd rproto room hfo
-    refine ⟨.Busy, { s with icmp := X, storage := Y }, rfl, rfl, rfl, HandlesStep.refl _, rfl,
-      plannable, ?_⟩
+    refine ⟨.Busy, { s with icmp := X, storage := Y }, rfl, rfl, rfl, HandlesStep.refl _,
+      fun _ => ⟨rfl, plannable, ?_⟩, fun past => absurd room (by omega)⟩
     intro id' packets' hop' routes' frag _ _ _
     have taken := all id' frag.1
     obtain ⟨_, _, fresh, _⟩ := frag
@@ -838,7 +905,7 @@ theorem transmit_fragments4_spec : TransmitFragments4 bytes := by
     refine ⟨.Sent, { s with
       icmp := X, storage := v, routes := rts, recent := rcq
       ids := ids', transmitted := q, sent := D }, ?_, rfl, rfl,
-      HandlesStep.of_same rfl rfl rfl rfl, ?_⟩
+      HandlesStep.of_same rfl rfl rfl rfl, fun _ => ?_, fun past => absurd room (by omega)⟩
     · simp only [uncurry_apply_pair, hp1, hp2, hdropped, hkc, hrc, hbase, hcharge, hold, hreleased,
         is_some_eq, hroom, hadd, htake, hloop, hv, bind_ok, ↓reduceIte]
     · refine ⟨id.val, packets, frag, planned, addr hp.next, routes, nh, fitS,
@@ -880,25 +947,21 @@ theorem transmit_fragments4_spec : TransmitFragments4 bytes := by
         charge released c true hp.added.isSome = ok false := by
       rw [hroom]; exact congrArg ok (decide_eq_false fit)
     refine ⟨.Busy, { s with icmp := X, storage := Y }, ?_, rfl, rfl,
-      HandlesStep.refl _, rfl, plannable, ?_⟩
+      HandlesStep.refl _, fun _ => ⟨rfl, plannable, ?_⟩, fun past => absurd room (by omega)⟩
     · simp only [uncurry_apply_pair, hp1, hp2, hdropped, hkc, hrc, hbase, hcharge, hold, hreleased,
         is_some_eq, hroom, bind_ok, Bool.false_eq_true, ↓reduceIte]
     · intro id' packets' hop' routes' frag' planned' nh' fit'
       exact fit (fitsIff.mp ((IpSpec.sentFragments4_fits_iff d4 rel.routeFamily defaults
         frag frag' planned planned' nh nh').mpr fit'))
 
-/-- `send` on any request from an IPv4 source to an IPv4 destination, clipped
-to its buffers as `step` does: the spec's `UpperStep` for `Message.send`,
-under `Rel` and the stream's room for the eight draws of an Identification.
-No contract is left: `transmit_fragments`' is `transmit_fragments4_spec`. -/
-theorem send4_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (r : engine.Send B) (src dst : U32) (hs : r.source = .V4 src) (hd : r.destination = .V4 dst)
-    (room : (EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength) :
-    ∃ r' b s', engine.Send.clipped inst.coreconvertAsRefSelfSliceU8Inst r = ok r' ∧
-      send.Ip.send inst s r' = ok (b, s') ∧ UpperStep bytes s m (.send (send bytes r)) b s' :=
-  send4_refines_of bytes (transmit_fragments4_spec bytes) inst laws s m rel r src dst hs hd room
+/-- `transmit_fragments` meets its contract (`TransmitFragments4`). -/
+theorem transmit_fragments4_spec : TransmitFragments4 bytes := by
+  intro Draft Q S F H inst draft laws s s0 m rel freed hs0 hst h body hb icmp src dst hs hd len40
+    req rs rd rtos rproto rdf rttl ropt sender hpay total room
+  obtain ⟨r, s', run, cfg, icmp', handles, inside, -⟩ := transmit_fragments4_any bytes inst laws
+    s s0 m rel freed hs0 hst h body hb icmp src dst hs hd len40 req rs rd rtos rproto rdf rttl
+    ropt sender hpay total
+  exact ⟨r, s', run, cfg, icmp', handles, inside room⟩
 
 end Contract
 
@@ -907,5 +970,5 @@ end IpRust
 #print axioms IpRust.room_after_spec
 #print axioms IpRust.fragment_room_spec
 #print axioms IpRust.fragments_storage
+#print axioms IpRust.transmit_fragments4_any
 #print axioms IpRust.transmit_fragments4_spec
-#print axioms IpRust.send4_refines

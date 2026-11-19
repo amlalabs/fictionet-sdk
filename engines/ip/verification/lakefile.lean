@@ -196,6 +196,7 @@ package ipSpec where
 @[default_target] lean_lib IpFragmentsPlanned4
 @[default_target] lean_lib IpRustReadFrame
 @[default_target] lean_lib IpRustTransmitFragments4Spec
+@[default_target] lean_lib IpRustSend4Within
 @[default_target] lean_lib IpRustSend6
 @[default_target] lean_lib IpSendJumbo6
 @[default_target] lean_lib IpRustSendJumbo6

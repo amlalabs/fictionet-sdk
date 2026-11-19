@@ -1,7 +1,7 @@
 import IpRustSend4Whole
 import IpRustDeliver
 
-/-! # An IPv4 send in fragments, and every IPv4 send
+/-! # The contract of an IPv4 send in fragments
 
 `TransmitFragments4` is the contract of `send.Ip.transmit_fragments` on RFC
 791 3.2's one plan (`IpSpec.fragmentPlan4`), for any eight octets `icmp`
@@ -19,11 +19,8 @@ replace). It says:
 * `Unplanned`: the engine is unchanged and the request is not `Plannable4`
   or has no next hop.
 
-`send4_fragments_refines_of`: given the contract, `send` on an IPv4 request
-with Don't Fragment clear that is not `Sendable4` is the spec's `UpperStep`.
-`send4_refines_of`: with the two arms already proved (`send4_df_refines`,
-`send4_whole_refines`), every IPv4 send. Both take the stream's room for
-the eight draws of an Identification, as `send4_whole_refines` does. -/
+`transmit_fragments4_spec` (`IpRustTransmitFragments4Spec.lean`) discharges
+it; `send4_within` (`IpRustSend4Within.lean`) is every IPv4 send over it. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -218,186 +215,9 @@ theorem head_options (r : engine.Send B)
   rw [hopts]
   exact (List.take_of_length_le o40).symm
 
-set_option maxHeartbeats 4000000 in
-/-- `send` on any request from an IPv4 source to an IPv4 destination with
-Don't Fragment clear that is not `Sendable4`, clipped to its buffers as
-`step` does, given the contract of `transmit_fragments`: the spec's
-`UpperStep` for `Message.send`, under `Rel` and the stream's room for the
-eight draws of an Identification. -/
-theorem send4_fragments_refines_of (tf : TransmitFragments4 bytes) {Draft : Type}
-    {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (r : engine.Send B) (src dst : U32) (hs : r.source = .V4 src) (hd : r.destination = .V4 dst)
-    (df : r.dont_fragment = false)
-    (nsb : ¬ IpSpec.Sendable4 (conf s.config Q S F H) m (send bytes r))
-    (room : (EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength) :
-    ∃ r' b s', engine.Send.clipped inst.coreconvertAsRefSelfSliceU8Inst r = ok r' ∧
-      send.Ip.send inst s r' = ok (b, s') ∧ UpperStep bytes s m (.send (send bytes r)) b s' := by
-  -- Clip the request to its buffers.
-  obtain ⟨o, ho, _⟩ := held_clipped_spec bytes inst laws r.options
-  obtain ⟨p, hp, _⟩ := held_clipped_spec bytes inst laws r.payload
-  obtain ⟨r', hc, hin, hsame, -⟩ := send_clipped_spec bytes inst laws r
-  have hr' : r' = { r with options := o, payload := p } := by
-    unfold engine.Send.clipped at hc
-    simp only [ho, hp, bind_ok, ok.injEq] at hc
-    exact hc.symm
-  have hs' : r'.source = .V4 src := by rw [hr']; exact hs
-  have hd' : r'.destination = .V4 dst := by rw [hr']; exact hd
-  have df' : r'.dont_fragment = false := by rw [hr']; exact df
-  refine ⟨r', ?_⟩
-  rw [← hsame] at nsb ⊢
-  clear hr' ho hp
-  have v4 : (send bytes r').ipv6 = false := by simp [send, hd', isV6]
-  have dfs : (send bytes r').dontFragment = false := by simp [send, df']
-  have not6 : ¬ IpSpec.Sendable6 (conf s.config Q S F H) m (send bytes r') :=
-    fun h6 => absurd h6.1 (by rw [v4]; simp)
-  have rsrc : (send bytes r').source = a4 src := by simp [send, hs', addr]
-  have rdst : (send bytes r').destination = a4 dst := by simp [send, hd', addr]
-  have budget : s.config.state_budget.val < 2 ^ 64 := by
-    have := s.config.state_budget.hBounds; simpa using this
-  have bv : (conf s.config Q S F H).stateBudget = s.config.state_budget.val := rfl
-  have refusedStorage := refused_storage_eq bytes r'
-  have heldO : (send bytes r').options = held bytes r'.options := rfl
-  have heldP : (send bytes r').payload = held bytes r'.payload := rfl
-  have hu := uncountable_spec bytes inst.coreconvertAsRefSelfSliceU8Inst r' hin
-  have setTos : (send bytes r').tos = r'.tos.val := rfl
-  by_cases big : 2 ^ 64 ≤ 1 + (output bytes (.Refused r')).storage
-  · -- Uncountable: busy, and the spec admits nothing.
-    refine ⟨false, s, hc, by unfold send.Ip.send; rw [hu]; simp only [decide_eq_true big, bind_ok, ↓reduceIte], rfl, HandlesStep.refl s, ?_⟩
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    refine ⟨trivial, fun ⟨m', adm⟩ => ?_⟩
-    rcases IpSpec.admitted_send4_fragments v4 nsb adm with ⟨ok, -⟩ | ⟨-, rfl, fits⟩
-    · obtain ⟨o40, -, size⟩ := sendable4_facts ok
-      rw [heldO] at o40; rw [heldP] at size
-      have l1 := length_addr r'.source
-      have l2 := length_addr r'.destination
-      rw [refusedStorage] at big
-      split at l1 <;> split at l2 <;> omega
-    · have := fits.1
-      rw [storage_emit, rel.storage, bv] at this
-      simp only [output] at big
-      omega
-  · have small : (output bytes (.Refused r')).storage < 2 ^ 64 := by omega
-    have big' : ¬ 18446744073709551616 ≤ 1 + (output bytes (.Refused r')).storage := big
-    obtain ⟨emtu, b1, he, hb1, hiff⟩ := sendable4_whole bytes inst laws s m rel r' hin src dst hs' hd'
-    have b1f : b1 = false := by
-      cases hb : b1
-      · rfl
-      · exact absurd (hiff.mp hb) nsb
-    obtain ⟨b2, hb2, hiff2⟩ := sendable4_set bytes inst laws s m rel r' hin src dst hs' hd'
-      65535#u64
-    rw [← rsrc, ← rdst, ← setTos] at hiff2
-    -- The refusal, when the request cannot be fragmented.
-    have refused : ¬ IpSpec.Fragmentable4 (conf s.config Q S F H) m (send bytes r') →
-        ∃ t s', engine.Ip.emit inst s (engine.Output.Refused r') = ok (t, s') ∧
-          UpperStep bytes s m (.send (send bytes r')) t s' := by
-      intro notF
-      obtain ⟨c, hch, hcv⟩ := output_charge bytes laws (.Refused r') hin small
-      obtain ⟨t, s', run, cfg, handles, out⟩ := emit_spec bytes inst s m rel (.Refused r') c hch
-        hcv (by omega) hin trivial
-      refine ⟨t, s', run, cfg, handles, ?_⟩
-      by_cases taken : t = true
-      · rw [ite_yes taken] at out ⊢
-        obtain ⟨fits, rel'⟩ := out
-        exact ⟨_, IpSpec.Admitted.accept (IpSpec.Transition.refuse m _ ⟨nsb, not6⟩ notF
-          (fun f => absurd f.1 (by rw [v4]; simp))) fits,
-          rel'⟩
-      · rw [ite_no taken] at out ⊢
-        obtain ⟨same, nofit⟩ := out
-        refine ⟨same, fun ⟨m', adm⟩ => ?_⟩
-        rcases IpSpec.admitted_send4_fragments v4 nsb adm with
-          ⟨ok, _, _, _, _, fr, pl, -, rfl, fits⟩ | ⟨-, rfl, fits⟩
-        · exact notF ⟨v4, dfs, ok, IpSpec.sendFragments4_plannable nsb ok fr pl fits⟩
-        · exact nofit fits
-    cases hb2v : b2
-    · -- Not fragmentable: refused, when the refusal fits.
-      have notF : ¬ IpSpec.Fragmentable4 (conf s.config Q S F H) m (send bytes r') :=
-        fun f => absurd (hiff2.mpr f.2.2.1) (by rw [hb2v]; simp)
-      obtain ⟨t, s', run, up⟩ := refused notF
-      refine ⟨t, s', hc, ?_, up⟩
-      unfold send.Ip.send; rw [hu]
-      simp [big', hs', hd', he, hb1, b1f, hb2, hb2v, run]
-    · have sb2 := hiff2.mp hb2v
-      obtain ⟨o40, sender, total⟩ := sendable4_facts sb2
-      obtain ⟨h, hh, hsrc, hdst, hproto, htos, hhop, -, -, -, hlen, hopts⟩ :=
-        head_of4_spec bytes inst laws s r' hin dst hd' 0#u16 0#u32
-      obtain ⟨pl, hpl, hspan, hbuf⟩ := held_clone_spec bytes laws r'.payload
-      have plIn : HeldIn bytes pl := by
-        unfold HeldIn; rw [hspan, hbuf]; exact hin.2
-      have plHeld : held bytes pl = held bytes r'.payload := by
-        unfold held; rw [hspan, hbuf]
-      have rttl : (send bytes r').hopLimit.getD m.ttl = h.hop_limit.val := by
-        rw [hhop, rel.ttl]; simp only [send]; cases r'.hop_limit <;> rfl
-      obtain ⟨f, s', run, cfg, icmpSame, handles, out⟩ := tf inst laws s s m rel 0#u64 rfl
-        (by simp) h pl plIn none src dst (by rw [hsrc, hs']) (by rw [hdst, hd']) hlen
-        (send bytes r') rsrc rdst (by rw [htos]; rfl) (by rw [hproto]; rfl) dfs rttl
-        (head_options bytes r' h o40 hopts) sender
-        (by show _ = [] ++ _; rw [plHeld]; rfl) total room
-      have sameIcmp : { s' with icmp := s.icmp } = s' := by rw [← icmpSame]
-      rcases f with _ | _ | _
-      · -- Sent.
-        obtain ⟨id, packets, hop, routes, -, fr, pl', nh, fits, rel', -⟩ := out
-        rw [sameIcmp] at rel'
-        have go : send.Ip.send inst s r' = ok (true, s') := by
-          unfold send.Ip.send; rw [hu]
-          simp [big', hs', hd', he, hb1, b1f, hb2, hb2v, df', hh, hpl, run]
-        refine ⟨true, s', hc, go, cfg, handles, ?_⟩
-        simp only [↓reduceIte]
-        exact ⟨_, IpSpec.Admitted.accept (IpSpec.Transition.sendFragments4 m _ id packets hop
-          routes v4 dfs sb2 fr pl' nh) fits, rel'⟩
-      · -- Busy: the request is fragmentable, so never refused, and no fragments fit.
-        obtain ⟨hss, plannable, none⟩ := out
-        have go : send.Ip.send inst s r' = ok (false, s') := by
-          unfold send.Ip.send; rw [hu]
-          simp [big', hs', hd', he, hb1, b1f, hb2, hb2v, df', hh, hpl, run]
-        rw [hss] at go
-        refine ⟨false, s, hc, go, rfl, HandlesStep.refl s, ?_⟩
-        simp only [Bool.false_eq_true, ↓reduceIte]
-        refine ⟨trivial, fun ⟨m', adm⟩ => ?_⟩
-        rcases IpSpec.admitted_send4_fragments v4 nsb adm with
-          ⟨-, id, packets, hop, rs, fr, pl', nh, rfl, fits⟩ | ⟨notF, -⟩
-        · exact none id packets hop rs fr pl' nh fits
-        · exact notF ⟨v4, dfs, sb2, plannable⟩
-      · -- Unplanned: the request cannot be fragmented, so it is refused.
-        obtain ⟨hss, unplanned⟩ := out
-        have go : send.Ip.send inst s r' = engine.Ip.emit inst s' (engine.Output.Refused r') := by
-          unfold send.Ip.send; rw [hu]
-          simp [big', hs', hd', he, hb1, b1f, hb2, hb2v, df', hh, hpl, run]
-        rw [hss] at go
-        have notF : ¬ IpSpec.Fragmentable4 (conf s.config Q S F H) m (send bytes r') := by
-          rintro ⟨-, -, ok, plannable⟩
-          rcases unplanned with no | no
-          · exact no plannable
-          · exact no ((routable_routes rfl _ _ _ _).mp ok.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2)
-        obtain ⟨t, s', run', up⟩ := refused notF
-        exact ⟨t, s', hc, by rw [go]; exact run', up⟩
-
-/-- `send` on any request from an IPv4 source to an IPv4 destination, clipped
-to its buffers as `step` does, given the contract of `transmit_fragments`:
-the spec's `UpperStep` for `Message.send`, under `Rel` and the stream's room
-for the eight draws of an Identification. -/
-theorem send4_refines_of (tf : TransmitFragments4 bytes) {Draft : Type}
-    {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (r : engine.Send B) (src dst : U32) (hs : r.source = .V4 src) (hd : r.destination = .V4 dst)
-    (room : (EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength) :
-    ∃ r' b s', engine.Send.clipped inst.coreconvertAsRefSelfSliceU8Inst r = ok r' ∧
-      send.Ip.send inst s r' = ok (b, s') ∧ UpperStep bytes s m (.send (send bytes r)) b s' := by
-  cases df : r.dont_fragment
-  · by_cases sb : IpSpec.Sendable4 (conf s.config Q S F H) m (send bytes r)
-    · obtain ⟨r', b, s', hc, run, up, -⟩ :=
-        send4_whole_refines bytes inst laws s m rel r src dst hs hd df sb room
-      exact ⟨r', b, s', hc, run, up⟩
-    · exact send4_fragments_refines_of bytes tf inst laws s m rel r src dst hs hd df sb room
-  · exact send4_df_refines bytes inst laws s m rel r src dst hs hd df
-
 end SendFragments4
 
 end IpRust
 
 #print axioms IpSpec.admitted_send4_fragments
 #print axioms IpSpec.sendFragments4_plannable
-#print axioms IpRust.send4_fragments_refines_of
-#print axioms IpRust.send4_refines_of

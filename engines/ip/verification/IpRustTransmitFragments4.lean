@@ -10,7 +10,7 @@ import IpCopiedOptions4
 `transmit_fragments4_spec` discharges `IpRust.TransmitFragments4`: the
 contract of `send.Ip.transmit_fragments`, stated once for any ICMP header
 and any storage freed in the same step (`IpRustSendFragments4.lean`).
-`send4_refines` is then `send4_refines_of` over it.
+`send4_within` (`IpRustSend4Within.lean`) is then every IPv4 send over it.
 
 The pieces, in order:
 
