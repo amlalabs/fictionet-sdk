@@ -102,10 +102,11 @@ def BelowCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ D
           (TcpSpec.guardedRelease t a.choice ((below W.view x).event iss)) fx
 
 /-- The public step theorem of one command `x`: `CommandEvent` at `x`,
-with the two spec invariants `TcpSpec.Ready` needs beyond the machine's
-`Mid` and `EStamp` (`Opened`, `Counts`; fork S's finding 2). They leave
-this statement once the machine's `Inv` carries them, and `CommandEvent`
-is then `∀ x, CommandEventAt W x`. -/
+with the one spec fact `TcpSpec.Ready` needs beyond the machine's `Mid`
+(which carries `Opened`, `Unacked` and the MSS, decision 4) and `EStamp`:
+at most two full-sized segments counted for the delayed ACK. It leaves this
+statement once `Mid` carries it too (the segment-count lemma, fork B), and
+`CommandEvent` is then `∀ x, CommandEventAt W x`. -/
 def CommandEventAt (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
     (x : types.Command B) : Prop :=
   ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
@@ -113,7 +114,7 @@ def CommandEventAt (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ US
     Rel W s a → a.engine.tcb.Within 1 → TcpSpec.Mid P L a.choice a.engine →
     a.engine.tcb.Clear → TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
     a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user →
-    a.engine.tcb.Opened → a.engine.tcb.Counts →
+    a.engine.tcb.unackedSegments ≤ 2 →
     ∃ s' e', Tcp.command_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
       TcpSpec.TakeAbove W.source a.choice a.engine (command W.view x) e' ∧
       Rel W s' { a with engine := e' }
