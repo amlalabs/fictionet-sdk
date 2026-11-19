@@ -11,6 +11,20 @@ what the scheduler owes it.
   in flight has a last ack-eliciting send time no earlier than that packet
   (RFC 9002 Appendix A.5), and every recorded time is at or before now.
   `reachable_timer_facts`, and its two halves `timer_armed` and `timer_past`.
+* `WakeAt`, one constructor per time gate of `Step` and `Due`, and the
+  scheduler's contract `Punctual`: the clock never passes a wake time it has
+  not stopped at. `punctual_ack`: `AckPunctual` is part of it, so
+  `ack_by_deadline_punctual` is `ack_by_deadline` under `Punctual`.
+* `pto_fires` (RFC 9002 sections 6.2.1, 6.2.4): under `Urgent` and `Punctual`
+  a PTO time is acted on, moved, or stuck before the clock passes it.
+* `loss_detected` (RFC 9002 sections 6.1, 7.4): under `Urgent` an allowed
+  loss is declared at its clock value, unless a packet from the peer (or a
+  Retry) first leaves it no longer allowed.
+* `packet_settles` (RFC 9002 section 6.1): under `Urgent`, `Punctual`, the
+  path's count `AcksOneOf` and `PeriodsWithin`, an outstanding packet is
+  resolved once the clock is `delay + base` past each of `k` later
+  ack-eliciting sends of its space (`settle_from` is the step from one
+  acknowledged later packet).
 -/
 
 namespace QuicConnSpec
@@ -374,5 +388,657 @@ theorem timer_past {s : Machine} (r : Reachable s) :
 #print axioms reachable_timer_facts
 #print axioms timer_armed
 #print axioms timer_past
+
+
+/-! ## Wake times and the scheduler's contract -/
+
+/-- The times at which a duty or a step can become possible with no input but
+the clock. Each constructor is a time gate of `Step` or of `Due`. -/
+inductive WakeAt (s : Machine) : Nat → Prop where
+  /-- RFC 9000 section 13.2.1: an owed acknowledgment's deadline. -/
+  | ack {space : Space} {number d : Nat} (owed : s.ackOwed space number = some d) : WakeAt s d
+  /-- RFC 9002 section 6.2.1: a PTO time (`PtoAt`). -/
+  | pto {space : Space} {d : Nat} (armed : PtoAt s space d) : WakeAt s d
+  /-- RFC 9002 section 6.1.2: the time threshold of an in-flight packet sent
+  before an acknowledged one (`LossAllowed`). -/
+  | lossTime {space : Space} {number later : Nat} {record : Sent}
+      (sent : s.sent space number = some record) (unacked : record.acknowledged = false)
+      (kept : record.lost = false) (flight : InFlight record.frames)
+      (open_ : s.peerAcked space number = false) (above : number < later)
+      (acked : s.peerAcked space later = true) : WakeAt s (record.time + LossDelay s.rtt)
+  /-- RFC 9000 section 10.1: the idle timeout (`IdleDue` is strict, so the
+  first idle time is one past the period). -/
+  | idle {timeout : Nat} (live : Live s.phase) (effective : EffectiveIdle s = some timeout) :
+      WakeAt s (s.idleStart + max timeout (3 * s.pto) + 1)
+  /-- RFC 9000 section 10.2: the end of the closing or draining period. -/
+  | closed {d : Nat} (retiring : Retiring s.phase) (deadline : s.closeDeadline = some d) : WakeAt s d
+  /-- RFC 9002 section 7.7: the burst allowance returns when time moves. -/
+  | burst (spent : 0 < s.burst) : WakeAt s (s.now + 1)
+  /-- RFC 9000 section 10.2.1: the next CONNECTION_CLOSE sent in reply
+  (`Step.send`'s `closingRate`, `Step.replayClose`). -/
+  | closeResponse {time : Nat} (at_ : s.closeResponseAt = some time) :
+      WakeAt s (time + s.config.closeResponseInterval)
+  /-- RFC 9000 section 8.2.1, engine choice: the next PATH_CHALLENGE on a path
+  (`Step.send`'s `challengeRate`). -/
+  | challenge {address : Address} {time : Nat} (at_ : s.challengeAt address = some time) :
+      WakeAt s (time + s.pto * 2 ^ (s.challengeCount address - 1))
+  /-- RFC 9000 sections 8.2.4 and 9.3.2: a path validation deadline
+  (`expirePaths`, `Step.abandon`). -/
+  | validation {address : Address} {d : Nat} (deadline : s.validationDeadline address = some d) :
+      WakeAt s d
+  /-- RFC 9001 section 6.1: old keys may go once time has passed the first
+  packet under the new ones (`Step.dropOldKeys`). -/
+  | oldKeys {time : Nat} (at_ : s.newKeysReceivedAt = some time) : WakeAt s (time + 1)
+  /-- RFC 9001 section 6.5: previous keys are kept for three PTOs (`expirePaths`). -/
+  | oldKeysKept {time : Nat} (at_ : s.newKeysReceivedAt = some time) :
+      WakeAt s (time + 3 * s.pto)
+  /-- RFC 9001 section 6.5: the next key update waits three PTOs after the
+  acknowledgment (`UpdatePermitted`). -/
+  | keyUpdate {time : Nat} (at_ : s.updateAcknowledgedAt = some time) :
+      WakeAt s (time + 3 * s.pto)
+
+/-- The scheduler's contract: the clock never passes a wake time it has not
+stopped at. Not covered: a clock that runs late. -/
+def Punctual (tr : Trace) : Prop :=
+  ∀ k now, k < tr.steps → tr.event k = .clock now →
+    ∀ d, WakeAt (tr.state k) d → (tr.state k).now < d → now ≤ d
+
+/-- `AckPunctual` (QuicConnDuties) is the acknowledgment part of `Punctual`. -/
+theorem punctual_ack {tr : Trace} (p : Punctual tr) : AckPunctual tr :=
+  fun k now lt ev _ _ d owed early => p k now lt ev d (.ack owed) early
+
+/-- RFC 9000 section 13.2.1: `ack_by_deadline` under `Urgent` and `Punctual`. -/
+theorem ack_by_deadline_punctual (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr)
+    {n deadline number : Nat} {space : Space} (n_le : n ≤ tr.steps)
+    (owed : (tr.state n).ackOwed space number = some deadline)
+    (early : (tr.state n).now ≤ deadline) :
+    ∀ m, n ≤ m → m ≤ tr.steps → deadline < (tr.state m).now →
+      ∃ k, n ≤ k ∧ k < m ∧ (tr.state k).now ≤ deadline ∧
+        (Meets (tr.state k) (.ack space number) (tr.event k) (tr.output k) ∨
+          (tr.state (k + 1)).discarded space = true ∨ ¬ Live (tr.state (k + 1)).phase ∨
+          Stuck tr k (.ack space number)) :=
+  ack_by_deadline tr urgent (punctual_ack punctual) n_le owed early
+
+/-! ## The PTO fires (RFC 9002 sections 6.2.1 and 6.2.4) -/
+
+/-- A least witness, by induction on a bound (no choice of a least element in a
+definition). -/
+theorem exists_least (P : Nat → Prop) (h : ∃ n, P n) : ∃ x, P x ∧ ∀ y, y < x → ¬ P y := by
+  classical
+  obtain ⟨n, hn⟩ := h
+  have bound : ∀ b n, n ≤ b → P n → ∃ x, P x ∧ ∀ y, y < x → ¬ P y := by
+    intro b
+    induction b with
+    | zero =>
+        intro n le hn
+        exact ⟨n, hn, fun y lt => absurd lt (by omega)⟩
+    | succ b ih =>
+        intro n le hn
+        by_cases lower : ∃ y, y < n ∧ P y
+        · obtain ⟨y, yn, py⟩ := lower
+          exact ih y (by omega) py
+        · exact ⟨n, hn, fun y yn py => lower ⟨y, yn, py⟩⟩
+  exact bound n n (Nat.le_refl _) hn
+
+/-- RFC 9002 section 6.2.1: some space has the earliest PTO time. -/
+theorem earliest_pto {s : Machine} {space : Space} {d : Nat} (at_ : PtoAt s space d) :
+    ∃ sp d', PtoAt s sp d' ∧ d' ≤ d ∧ ∀ other x, PtoAt s other x → d' ≤ x := by
+  obtain ⟨x, ⟨o, ho⟩, least⟩ := exists_least (fun x => ∃ o, PtoAt s o x) ⟨d, space, at_⟩
+  refine ⟨o, x, ho, ?_, fun other y h => ?_⟩
+  · exact Nat.le_of_not_lt fun lt => least d lt ⟨space, at_⟩
+  · exact Nat.le_of_not_lt fun lt => least y lt ⟨other, h⟩
+
+/-- RFC 9002 sections 6.2.1 and 6.2.4: a PTO time is acted on before the clock
+passes it. Under `Urgent` and `Punctual`, before the clock moves past `d` some
+step at or before `d` meets an expired PTO (a probe, or a PTO loss), or the PTO
+time `d` of `space` stops holding (an acknowledgment, a send, a discard, the
+end of the connection), or time moved on while an expired PTO could not be
+acted on (`Stuck`). The expiry served may be another space's: RFC 9002 section
+6.2.1, "the timer MUST be set to the earlier value". -/
+theorem pto_fires (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr) {n d : Nat}
+    {space : Space} (armed : PtoAt (tr.state n) space d)
+    (early : (tr.state n).now ≤ d) :
+    ∀ m, n ≤ m → m ≤ tr.steps → d < (tr.state m).now →
+      ∃ k, n ≤ k ∧ k < m ∧ (tr.state k).now ≤ d ∧
+        ((∃ sp, Meets (tr.state k) (.pto sp) (tr.event k) (tr.output k)) ∨
+          ¬ PtoAt (tr.state (k + 1)) space d ∨ ∃ sp, Stuck tr k (.pto sp)) := by
+  classical
+  intro m nm m_le late
+  have claim : ∀ j, n ≤ j → j ≤ m →
+      (∃ k, n ≤ k ∧ k < j ∧ (tr.state k).now ≤ d ∧
+        ((∃ sp, Meets (tr.state k) (.pto sp) (tr.event k) (tr.output k)) ∨
+          ¬ PtoAt (tr.state (k + 1)) space d ∨ ∃ sp, Stuck tr k (.pto sp))) ∨
+      (PtoAt (tr.state j) space d ∧ (tr.state j).now ≤ d) := by
+    intro j nj
+    induction nj with
+    | refl => intro _; exact .inr ⟨armed, early⟩
+    | @step j nj ih =>
+      have nj : n ≤ j := nj
+      intro jm
+      rcases ih (by omega) with found | ⟨atJ, nowJ⟩
+      · obtain ⟨k, nk, kj, rest⟩ := found
+        exact .inl ⟨k, nk, by omega, rest⟩
+      have jlt : j < tr.steps := by omega
+      have h := tr.step jlt
+      by_cases meets : ∃ sp, Meets (tr.state j) (.pto sp) (tr.event j) (tr.output j)
+      · exact .inl ⟨j, nj, by omega, nowJ, .inl meets⟩
+      by_cases at' : PtoAt (tr.state (j + 1)) space d
+      case neg => exact .inl ⟨j, nj, by omega, nowJ, .inr (.inl at')⟩
+      rcases step_now h with same | ⟨c, ev, tnow⟩
+      · exact .inr ⟨at', by rw [same]; exact nowJ⟩
+      by_cases fits : max (tr.state j).now c ≤ d
+      · exact .inr ⟨at', by rw [tnow]; exact fits⟩
+      have forward : (tr.state j).now < c := by
+        rcases Nat.le_total c (tr.state j).now with lec | lec
+        · rw [Nat.max_eq_left lec] at fits; omega
+        · rw [Nat.max_eq_right lec] at fits; omega
+      have reached : d ≤ (tr.state j).now := by
+        apply Nat.le_of_not_lt
+        intro before
+        have := punctual j c jlt ev d (.pto atJ) before
+        exact fits (Nat.max_le.mpr ⟨nowJ, this⟩)
+      obtain ⟨sp, d', atSp, le', earliest⟩ := earliest_pto atJ
+      have due : Due (tr.state j) (.pto sp) := ⟨d', atSp, by omega, earliest⟩
+      have adv : Advances tr j := ⟨jlt, c, ev, forward⟩
+      exact .inl ⟨j, nj, by omega, nowJ,
+        .inr (.inr ⟨sp, adv, due, urgent j adv _ trivial due⟩)⟩
+  rcases claim m nm (Nat.le_refl _) with found | ⟨_, nowM⟩
+  · exact found
+  · omega
+
+/-! ## Peer-controlled fields -/
+
+/-- The fields only the peer's packets (and a Retry) change. -/
+def PeerView (s : Machine) := (s.peerAcked, s.rtt)
+
+theorem acknowledge_peer_view (s : Machine) (space : Space) (frames : List Frame) :
+    PeerView (acknowledge s space frames) = PeerView s := by
+  unfold acknowledge
+  induction frames generalizing s with
+  | nil => rfl
+  | cons frame frames ih =>
+      rw [List.foldl_cons, ih]
+      cases frame <;> rfl
+
+theorem lose_peer_view (s : Machine) (record : Sent) : PeerView (lose s record) = PeerView s := by
+  unfold lose
+  generalize record.frames = frames
+  induction frames generalizing s with
+  | nil => rfl
+  | cons frame frames ih =>
+      rw [List.foldl_cons, ih]
+      cases frame <;> rfl
+
+theorem send_frames_peer_view (address : Address) (s : Machine) (frames : List Frame) :
+    PeerView (frames.foldl (sendFrameState address) s) = PeerView s := by
+  induction frames generalizing s with
+  | nil => rfl
+  | cons frame frames ih =>
+      rw [List.foldl_cons, ih]
+      cases frame <;> rfl
+
+theorem record_send_peer_view (s : Machine) (space : Space) (number bytes : Nat) (header : Header)
+    (frames : List Frame) : PeerView (recordSend s space number bytes header frames) = PeerView s := by
+  have base := send_frames_peer_view header.address s frames
+  simp only [recordSend]
+  split
+  · exact base
+  · exact base
+
+/-- A step that is not a packet from the peer and not a Retry keeps what the
+peer acknowledged and the RTT estimate. -/
+theorem step_peer_view {s t : Machine} {ev : Event} {out : List Effect} (h : Step s ev out t)
+    (np : ∀ p, ev ≠ .packet p) (nr : ∀ peer token, ev ≠ .retry peer token) :
+    PeerView t = PeerView s := by
+  cases h
+  case acked => exact acknowledge_peer_view _ _ _
+  case lost => exact lose_peer_view _ _
+  case send => exact record_send_peer_view _ _ _ _ _ _
+  all_goals first | rfl | exact absurd rfl (np _) | exact absurd rfl (nr _ _)
+
+theorem frame_peer_acked {s t : Machine} {p : Packet} {f : Frame} {out : List Effect}
+    (h : FrameStep s p f out t) {sp : Space} {n : Nat} (acked : s.peerAcked sp n = true) :
+    t.peerAcked sp n = true := by
+  cases h
+  case ack =>
+    show setAt s.peerAcked _ _ sp n = true
+    unfold setAt
+    split
+    · rename_i e; subst e; simp [acked]
+    · exact acked
+  case ackConfirms =>
+    show setAt s.peerAcked _ _ sp n = true
+    unfold setAt
+    split
+    · rename_i e; subst e; simp [acked]
+    · exact acked
+  all_goals exact acked
+
+theorem frames_peer_acked {s t : Machine} {p : Packet} {frames : List Frame} {out : List Effect}
+    (h : Frames s p frames (.ok out t)) {sp : Space} {n : Nat} (acked : s.peerAcked sp n = true) :
+    t.peerAcked sp n = true := by
+  generalize result : Outcome.ok out t = outcome at h
+  induction h generalizing out t with
+  | nil => cases result; exact acked
+  | stop => cases result; exact acked
+  | cons _ frame _ ih =>
+      cases result
+      exact ih (frame_peer_acked frame acked) rfl
+  | later => cases result
+  | fail => cases result
+
+theorem apply_generation_peer (s : Machine) (p : Packet) :
+    (applyGeneration s p).peerAcked = s.peerAcked := by
+  unfold applyGeneration
+  split
+  · rfl
+  · split <;> rfl
+
+theorem credit_new_peer (s : Machine) (p : Packet) (t : Machine) :
+    (creditNew s p t).peerAcked = t.peerAcked := rfl
+
+theorem observe_peer (y : Machine) (p : Packet) (m : Bool) :
+    (observePath y p m).peerAcked = y.peerAcked := rfl
+
+theorem record_receive_peer (y : Machine) (p : Packet) (v : Bool) :
+    (recordReceive y p v).peerAcked = y.peerAcked := rfl
+
+theorem acknowledge_peer_acked (x : Machine) (sp : Space) (fs : List Frame) :
+    (acknowledge x sp fs).peerAcked = x.peerAcked :=
+  congrArg Prod.fst (acknowledge_peer_view x sp fs)
+
+theorem lose_peer_acked (x : Machine) (r : Sent) : (lose x r).peerAcked = x.peerAcked :=
+  congrArg Prod.fst (lose_peer_view x r)
+
+theorem record_send_peer_acked (x : Machine) (space : Space) (number bytes : Nat) (header : Header)
+    (frames : List Frame) :
+    (recordSend x space number bytes header frames).peerAcked = x.peerAcked :=
+  congrArg Prod.fst (record_send_peer_view x space number bytes header frames)
+
+theorem discard_peer (y : Machine) (sp : Space) :
+    (QuicConnSpec.discard y sp).peerAcked = y.peerAcked := rfl
+
+/-- RFC 9002 Appendix A.7: what the peer acknowledged stays acknowledged. -/
+theorem step_peer_acked {s t : Machine} {ev : Event} {out : List Effect} (h : Step s ev out t)
+    {sp : Space} {n : Nat} (acked : s.peerAcked sp n = true) : t.peerAcked sp n = true := by
+  cases h
+  case receive =>
+    rw [credit_new_peer, observe_peer]
+    have inner := frames_peer_acked ‹Frames _ _ _ (.ok _ _)›
+      (show (applyGeneration s _).peerAcked sp n = true by rw [apply_generation_peer]; exact acked)
+    split
+    · rw [discard_peer, record_receive_peer]; exact inner
+    · rw [record_receive_peer]; exact inner
+  case acked => rw [acknowledge_peer_acked]; exact acked
+  case lost => rw [lose_peer_acked]; exact acked
+  case send => rw [record_send_peer_acked]; exact acked
+  all_goals exact acked
+
+/-! ## Losses are declared at once (RFC 9002 sections 6.1 and 7.4) -/
+
+/-- A packet has its verdict, or it is gone with its space, or the connection
+ended. -/
+def PacketResolved (tr : Trace) (j : Nat) (space : Space) (number : Nat) : Prop :=
+  tr.event j = .acked space number ∨ tr.event j = .lost space number ∨
+    (tr.state (j + 1)).sent space number = none ∨ ¬ Live (tr.state (j + 1)).phase
+
+/-- A row stays as it is, is forgotten, or gets its verdict at its own event. -/
+theorem step_row {s t : Machine} {ev : Event} {out : List Effect} (r : Reachable s)
+    (h : Step s ev out t) {sp : Space} {n : Nat} {rec : Sent} (row : s.sent sp n = some rec) :
+    t.sent sp n = some rec ∨ t.sent sp n = none ∨ ev = .acked sp n ∨ ev = .lost sp n := by
+  rcases Liveness.step_sent h sp n with same | gone | a | l | ⟨_, le⟩
+  · exact .inl (same ▸ row)
+  · exact .inr (.inl gone)
+  · exact .inr (.inr (.inl a))
+  · exact .inr (.inr (.inr l))
+  · have := (reachable_flight r).below sp n le
+    rw [this] at row; cases row
+
+/-- RFC 9002 sections 6.1 and 7.4: a loss is declared at the clock value at
+which it is allowed. Under `Urgent`, before the clock moves forward some step at
+that clock value resolves the packet, or a packet from the peer (or a Retry)
+leaves the loss no longer allowed: it acknowledges the packet, which makes its
+verdict due, or a new RTT sample moves the time threshold (RFC 9002 Appendix
+A.7 runs loss detection after the RTT update). No clock step can pass an
+allowed loss (`loss_enabled`). -/
+theorem loss_detected (tr : Trace) (urgent : Urgent tr) {n number : Nat} {space : Space}
+    (due : Due (tr.state n) (.loss space number)) :
+    ∀ m, n ≤ m → m ≤ tr.steps → (tr.state n).now < (tr.state m).now →
+      ∃ j, n ≤ j ∧ j < m ∧ (tr.state j).now = (tr.state n).now ∧
+        (PacketResolved tr j space number ∨
+          ((∃ p, tr.event j = .packet p) ∨ (∃ peer token, tr.event j = .retry peer token)) ∧
+            ¬ Due (tr.state (j + 1)) (.loss space number)) := by
+  classical
+  intro m nm m_le later
+  have claim : ∀ j, n ≤ j → j ≤ m →
+      (∃ i, n ≤ i ∧ i < j ∧ (tr.state i).now = (tr.state n).now ∧
+        (PacketResolved tr i space number ∨
+          ((∃ p, tr.event i = .packet p) ∨ (∃ peer token, tr.event i = .retry peer token)) ∧
+            ¬ Due (tr.state (i + 1)) (.loss space number))) ∨
+      (Due (tr.state j) (.loss space number) ∧ (tr.state j).now = (tr.state n).now) := by
+    intro j nj
+    induction nj with
+    | refl => intro _; exact .inr ⟨due, rfl⟩
+    | @step j nj ih =>
+      have nj : n ≤ j := nj
+      intro jm
+      rcases ih (by omega) with found | ⟨dueJ, nowJ⟩
+      · obtain ⟨i, ni, ij, rest⟩ := found
+        exact .inl ⟨i, ni, by omega, rest⟩
+      have jlt : j < tr.steps := by omega
+      have h := tr.step jlt
+      by_cases res : PacketResolved tr j space number
+      · exact .inl ⟨j, nj, by omega, nowJ, .inl res⟩
+      by_cases peer : (∃ p, tr.event j = .packet p) ∨ (∃ peer token, tr.event j = .retry peer token)
+      · have same : (tr.state (j + 1)).now = (tr.state j).now := by
+          rcases step_now h with same | ⟨c, ev, _⟩
+          · exact same
+          · rcases peer with ⟨p, e⟩ | ⟨peer, token, e⟩ <;> rw [e] at ev <;> cases ev
+        by_cases due' : Due (tr.state (j + 1)) (.loss space number)
+        · exact .inr ⟨due', same.trans nowJ⟩
+        · exact .inl ⟨j, nj, by omega, nowJ, .inr ⟨peer, due'⟩⟩
+      have np : ∀ p, tr.event j ≠ .packet p := fun p e => peer (.inl ⟨p, e⟩)
+      have nr : ∀ peer token, tr.event j ≠ .retry peer token := fun a b e => peer (.inr ⟨a, b, e⟩)
+      have view := step_peer_view h np nr
+      simp only [PeerView, Prod.mk.injEq] at view
+      obtain ⟨pa, rt⟩ := view
+      obtain ⟨live, rec, row, allowed⟩ := dueJ
+      have row' : (tr.state (j + 1)).sent space number = some rec := by
+        rcases step_row (tr.reachable (Nat.le_of_lt jlt)) h row with r' | gone | a | l
+        · exact r'
+        · exact absurd (.inr (.inr (.inl gone))) res
+        · exact absurd (.inl a) res
+        · exact absurd (.inr (.inl l)) res
+      have live' : Live (tr.state (j + 1)).phase := by
+        refine Classical.byContradiction fun dead => ?_; exact res (.inr (.inr (.inr dead)))
+      have keep : (tr.state (j + 1)).now = (tr.state j).now →
+          Due (tr.state (j + 1)) (.loss space number) := by
+        intro nw
+        obtain ⟨a, b, c, d, lat, lt, pl, th⟩ := allowed
+        exact ⟨live', rec, row', a, b, c, by rw [pa]; exact d, lat, lt, by rw [pa]; exact pl,
+          by rw [rt, nw]; exact th⟩
+      rcases step_now h with same | ⟨c, ev, tnow⟩
+      · exact .inr ⟨keep same, same.trans nowJ⟩
+      by_cases forward : (tr.state j).now < c
+      · have adv : Advances tr j := ⟨jlt, c, ev, forward⟩
+        have dueJ : Due (tr.state j) (.loss space number) := ⟨live, rec, row, allowed⟩
+        exact absurd (loss_enabled dueJ) (urgent j adv _ trivial dueJ)
+      · have nw : (tr.state (j + 1)).now = (tr.state j).now := by
+          rw [tnow, Nat.max_eq_left (by omega)]
+        exact .inr ⟨keep nw, nw.trans nowJ⟩
+  rcases claim m nm (Nat.le_refl _) with found | ⟨_, nowM⟩
+  · exact found
+  · omega
+
+/-! ## An outstanding packet settles (RFC 9002 section 6.1) -/
+
+/-- The clock never runs back along a trace. -/
+theorem trace_now_mono (tr : Trace) {i j : Nat} (ij : i ≤ j) (j_le : j ≤ tr.steps) :
+    (tr.state i).now ≤ (tr.state j).now := by
+  induction ij with
+  | refl => exact Nat.le_refl _
+  | @step j ij ih =>
+      have h := tr.step (show j < tr.steps by omega)
+      rcases step_now h with same | ⟨c, _, tnow⟩
+      · rw [same]; exact ih (by omega)
+      · rw [tnow]; exact Nat.le_trans (ih (by omega)) (Nat.le_max_left _ _)
+
+/-- An ack-eliciting packet of `space`, numbered `number`, is sent and
+transmitted at step `i`. (Fable's sketch reads only the output; the event is
+added so the number can be read off the step.) -/
+def ElicitingAt (tr : Trace) (space : Space) (i number : Nat) : Prop :=
+  i < tr.steps ∧ ∃ bytes header frames, tr.event i = .send space number bytes header frames ∧
+    Effect.transmit space number bytes header frames ∈ tr.output i ∧ frames.any Eliciting = true
+
+/-- The path and the peer, counted: of any `k` ack-eliciting packets of `space`
+sent from step `start` on, one is acknowledged no later than `delay` after the
+last of them was sent. -/
+def AcksOneOf (tr : Trace) (space : Space) (start k delay : Nat) : Prop :=
+  ∀ sends : List (Nat × Nat), sends.length = k → sends.Pairwise (fun a b => a.1 < b.1) →
+    (∀ p ∈ sends, start ≤ p.1 ∧ ElicitingAt tr space p.1 p.2) →
+    ∀ m, m ≤ tr.steps → (∀ p ∈ sends, (tr.state p.1).now + delay < (tr.state m).now) →
+      ∃ p ∈ sends, (tr.state m).peerAcked space p.2 = true
+
+/-- The recovery periods from `start` on stay within `base`. -/
+def PeriodsWithin (tr : Trace) (space : Space) (start base : Nat) : Prop :=
+  ∀ i, start ≤ i → i ≤ tr.steps →
+    PtoPeriod (tr.state i).rtt space (decide ((tr.state i).phase = .confirmed))
+      (peerMaxAckDelay (tr.state i)) 0 ≤ base ∧ LossDelay (tr.state i).rtt ≤ base
+
+/-- A transmitted send is numbered at or above the space's next number. -/
+theorem sent_at_next {s t : Machine} {space : Space} {number bytes : Nat} {header : Header}
+    {frames : List Frame} {out : List Effect}
+    (h : Step s (.send space number bytes header frames) out t)
+    (tx : Effect.transmit space number bytes header frames ∈ out) : s.next space ≤ number := by
+  cases h with
+  | send _ _ reserve => exact (reserve_strict reserve).2.1
+  | exhaust => simp at tx
+  | keysExhausted => simp at tx
+
+theorem trace_next_mono (tr : Trace) (space : Space) {i j : Nat} (ij : i ≤ j) (j_le : j ≤ tr.steps) :
+    (tr.state i).next space ≤ (tr.state j).next space := by
+  induction ij with
+  | refl => exact Nat.le_refl _
+  | @step j ij ih =>
+      exact Nat.le_trans (ih (by omega)) (step_numbers (tr.step (show j < tr.steps by omega)) space)
+
+/-- From `start`, a row stays as it was and the connection stays live, or some
+step resolves the packet first. -/
+theorem row_tracked (tr : Trace) {start i number : Nat} {space : Space} {record : Sent}
+    (si : start ≤ i) (i_le : i ≤ tr.steps)
+    (row : (tr.state start).sent space number = some record) (live : Live (tr.state start).phase) :
+    (∃ j, start ≤ j ∧ j < i ∧ PacketResolved tr j space number) ∨
+      ((tr.state i).sent space number = some record ∧ Live (tr.state i).phase) := by
+  classical
+  induction si with
+  | refl => exact .inr ⟨row, live⟩
+  | @step i si ih =>
+      rcases ih (by omega) with found | ⟨rowI, liveI⟩
+      · obtain ⟨j, sj, ji, res⟩ := found
+        exact .inl ⟨j, sj, by omega, res⟩
+      have ilt : i < tr.steps := by omega
+      by_cases res : PacketResolved tr i space number
+      · exact .inl ⟨i, si, by omega, res⟩
+      have h := tr.step ilt
+      refine .inr ⟨?_, Classical.byContradiction fun dead => res (.inr (.inr (.inr dead)))⟩
+      rcases step_row (tr.reachable (Nat.le_of_lt ilt)) h rowI with r' | gone | a | l
+      · exact r'
+      · exact absurd (.inr (.inr (.inl gone))) res
+      · exact absurd (.inl a) res
+      · exact absurd (.inr (.inl l)) res
+
+/-- RFC 9002 section 6.1: once a later packet of the space is acknowledged, the
+packet resolves before the clock passes its time threshold, bounded by `base`.
+At the last clock step before `m`, the verdict is due (the packet itself was
+acknowledged) or, by `Punctual` at the time threshold (`WakeAt.lossTime`), the
+loss is; `Urgent` forbids that step. -/
+theorem settle_from (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr)
+    {start base i m number later : Nat} {space : Space} {record : Sent}
+    (periods : PeriodsWithin tr space start base) (si : start ≤ i) (im : i ≤ m) (m_le : m ≤ tr.steps)
+    (row : (tr.state i).sent space number = some record) (live : Live (tr.state i).phase)
+    (ua : record.acknowledged = false) (ul : record.lost = false) (flight : InFlight record.frames)
+    (above : number < later) (acked : (tr.state i).peerAcked space later = true)
+    (late : record.time + base < (tr.state m).now) (moved : (tr.state i).now < (tr.state m).now) :
+    ∃ j, i ≤ j ∧ j < m ∧ PacketResolved tr j space number := by
+  classical
+  have claim : ∀ j, i ≤ j → j ≤ m →
+      (∃ x, i ≤ x ∧ x < j ∧ PacketResolved tr x space number) ∨
+      ((tr.state j).sent space number = some record ∧ Live (tr.state j).phase ∧
+        (tr.state j).peerAcked space later = true) := by
+    intro j ij
+    induction ij with
+    | refl => intro _; exact .inr ⟨row, live, acked⟩
+    | @step j ij ih =>
+      intro jm
+      rcases ih (by omega) with found | ⟨rowJ, liveJ, ackJ⟩
+      · obtain ⟨x, ix, xj, res⟩ := found
+        exact .inl ⟨x, ix, by omega, res⟩
+      have jlt : j < tr.steps := by omega
+      by_cases res : PacketResolved tr j space number
+      · exact .inl ⟨j, ij, by omega, res⟩
+      have h := tr.step jlt
+      refine .inr ⟨?_, Classical.byContradiction fun dead => res (.inr (.inr (.inr dead))), step_peer_acked h ackJ⟩
+      rcases step_row (tr.reachable (Nat.le_of_lt jlt)) h rowJ with r' | gone | a | l
+      · exact r'
+      · exact absurd (.inr (.inr (.inl gone))) res
+      · exact absurd (.inl a) res
+      · exact absurd (.inr (.inl l)) res
+  refine Classical.byContradiction fun hno => ?_
+  have inv : ∀ j, i ≤ j → j ≤ m →
+      (tr.state j).sent space number = some record ∧ Live (tr.state j).phase ∧
+        (tr.state j).peerAcked space later = true := fun j ij jm =>
+    (claim j ij jm).resolve_left fun ⟨x, ix, xj, res⟩ => hno ⟨x, ix, by omega, res⟩
+  -- The first state at the final clock value.
+  have ex : ∃ q, i ≤ q ∧ (tr.state q).now = (tr.state m).now := ⟨m, im, rfl⟩
+  obtain ⟨q, qSpec, qMin⟩ : ∃ q, (i ≤ q ∧ (tr.state q).now = (tr.state m).now) ∧
+      ∀ y, y < q → ¬ (i ≤ y ∧ (tr.state y).now = (tr.state m).now) :=
+    exists_least (fun q => i ≤ q ∧ (tr.state q).now = (tr.state m).now) ex
+  have qm : q ≤ m := by
+    refine Classical.byContradiction fun gt => ?_
+    exact qMin m (by omega) ⟨im, rfl⟩
+  have iq : i < q := by
+    rcases Nat.lt_or_ge i q with lt | ge
+    · exact lt
+    · have : q = i := by omega
+      rw [this] at qSpec; omega
+  have before : (tr.state (q - 1)).now ≠ (tr.state m).now := fun e =>
+    qMin (q - 1) (by omega) ⟨by omega, e⟩
+  have stepLt : q - 1 < tr.steps := by omega
+  have h := tr.step stepLt
+  rw [show q - 1 + 1 = q by omega] at h
+  have mono := trace_now_mono tr (show q - 1 ≤ m by omega) m_le
+  rcases step_now h with same | ⟨c, ev, tnow⟩
+  · exact before (by rw [← same]; exact qSpec.2)
+  have forward : (tr.state (q - 1)).now < c := by
+    have : max (tr.state (q - 1)).now c = (tr.state m).now := by rw [← tnow]; exact qSpec.2
+    omega
+  have cEq : c = (tr.state m).now := by
+    have : max (tr.state (q - 1)).now c = (tr.state m).now := by rw [← tnow]; exact qSpec.2
+    omega
+  have adv : Advances tr (q - 1) := ⟨stepLt, c, ev, forward⟩
+  obtain ⟨rowQ, liveQ, ackQ⟩ := inv (q - 1) (by omega) (by omega)
+  cases own : (tr.state (q - 1)).peerAcked space number with
+  | true =>
+      have due : Due (tr.state (q - 1)) (.verdict space number) := ⟨liveQ, record, rowQ, own, ua⟩
+      exact urgent (q - 1) adv (.verdict space number) trivial due (verdict_enabled due)
+  | false =>
+      have wake : WakeAt (tr.state (q - 1)) (record.time + LossDelay (tr.state (q - 1)).rtt) :=
+        .lossTime rowQ ua ul flight own above ackQ
+      have bound := (periods (q - 1) (by omega) (by omega)).2
+      have reached : record.time + LossDelay (tr.state (q - 1)).rtt ≤ (tr.state (q - 1)).now := by
+        apply Nat.le_of_not_lt
+        intro early
+        have := punctual (q - 1) c stepLt ev _ wake early
+        omega
+      have due : Due (tr.state (q - 1)) (.loss space number) :=
+        ⟨liveQ, record, rowQ, ua, ul, flight, own, later, above, ackQ, .inr reached⟩
+      exact urgent (q - 1) adv (.loss space number) trivial due (loss_enabled due)
+
+
+/-- RFC 9002 section 6.1: an outstanding packet does not outlive `k` later
+ack-eliciting packets of its space. Under `Urgent` and `Punctual`, with the
+path's count (`AcksOneOf`) and the periods bounded by `base`, once the clock is
+past `delay + base` after each of the `k` sends, some step has resolved the
+packet: an acknowledgment of one of them makes it lost by the time threshold,
+or acknowledged, before the clock passes that threshold. -/
+theorem packet_settles (tr : Trace) (urgent : Urgent tr) (punctual : Punctual tr)
+    {start k delay base number : Nat} {space : Space} {record : Sent}
+    (path : AcksOneOf tr space start k delay) (periods : PeriodsWithin tr space start base)
+    (start_le : start ≤ tr.steps)
+    (outstanding : Liveness.Outstanding (tr.state start) space number record)
+    (sends : List (Nat × Nat)) (count : sends.length = k)
+    (ordered : sends.Pairwise (fun a b => a.1 < b.1))
+    (later : ∀ p ∈ sends, start ≤ p.1 ∧ ElicitingAt tr space p.1 p.2) :
+    ∀ m, m ≤ tr.steps → (∀ p ∈ sends, (tr.state p.1).now + delay + base < (tr.state m).now) →
+      ∃ j, start ≤ j ∧ j < m ∧ PacketResolved tr j space number := by
+  classical
+  intro m m_le past
+  obtain ⟨row, ua, ul, el⟩ := outstanding
+  have flight := Liveness.eliciting_in_flight el
+  have pastDelay : ∀ p ∈ sends, (tr.state p.1).now + delay < (tr.state m).now :=
+    fun p hp => by have := past p hp; omega
+  obtain ⟨p0, hp0, -⟩ := path sends count ordered later m m_le pastDelay
+  have p0start := (later p0 hp0).1
+  have p0lt := (later p0 hp0).2.1
+  have startM : start < m := by
+    refine Classical.byContradiction fun ge => ?_
+    have := trace_now_mono tr p0start (Nat.le_of_lt p0lt)
+    have := trace_now_mono tr (show m ≤ start by omega) start_le
+    have := past p0 hp0
+    omega
+  by_cases live : Live (tr.state start).phase
+  case neg =>
+    exact ⟨start, Nat.le_refl _, startM,
+      .inr (.inr (.inr (step_not_live (tr.step (by omega)) live)))⟩
+  -- The first step from `start` at which every send is `delay` in the past.
+  have ex : ∃ x, start ≤ x ∧ ∀ p ∈ sends, (tr.state p.1).now + delay < (tr.state x).now :=
+    ⟨m, by omega, pastDelay⟩
+  obtain ⟨x, xSpec, xMin⟩ : ∃ x, (start ≤ x ∧ ∀ p ∈ sends, (tr.state p.1).now + delay <
+      (tr.state x).now) ∧ ∀ y, y < x → ¬ (start ≤ y ∧ ∀ p ∈ sends, (tr.state p.1).now + delay <
+      (tr.state y).now) :=
+    exists_least (fun x => start ≤ x ∧ ∀ p ∈ sends, (tr.state p.1).now + delay < (tr.state x).now) ex
+  have xm : x ≤ m := by
+    refine Classical.byContradiction fun gt => ?_
+    exact xMin m (by omega) ⟨by omega, pastDelay⟩
+  have sx : start < x := by
+    rcases Nat.lt_or_ge start x with lt | ge
+    · exact lt
+    · have xs : x = start := by omega
+      have := xSpec.2 p0 hp0
+      rw [xs] at this
+      have := trace_now_mono tr p0start (Nat.le_of_lt p0lt)
+      omega
+  -- Before `x`, some send is not yet `delay` in the past.
+  obtain ⟨p1, hp1, notYet⟩ : ∃ p ∈ sends, (tr.state (x - 1)).now ≤ (tr.state p.1).now + delay := by
+    refine Classical.byContradiction fun none_ => ?_
+    apply xMin (x - 1) (by omega)
+    refine ⟨by omega, fun p hp => ?_⟩
+    apply Nat.lt_of_not_le
+    intro le
+    exact none_ ⟨p, hp, le⟩
+  have xlt : x - 1 < tr.steps := by omega
+  have h := tr.step xlt
+  rw [show x - 1 + 1 = x by omega] at h
+  -- So step `x - 1` moves the clock, and keeps what the peer acknowledged.
+  have clockStep : ∃ c, tr.event (x - 1) = .clock c := by
+    rcases step_now h with same | ⟨c, ev, _⟩
+    · have := xSpec.2 p1 hp1
+      omega
+    · exact ⟨c, ev⟩
+  obtain ⟨c, ev⟩ := clockStep
+  have view := step_peer_view h (fun p e => by rw [ev] at e; cases e)
+    (fun a b e => by rw [ev] at e; cases e)
+  simp only [PeerView, Prod.mk.injEq] at view
+  obtain ⟨p2, hp2, ackX⟩ := path sends count ordered later x (by omega) xSpec.2
+  have ackI : (tr.state (x - 1)).peerAcked space p2.2 = true := by rw [← view.1]; exact ackX
+  -- The acknowledged send is numbered above the packet.
+  have above : number < p2.2 := by
+    obtain ⟨p2start, p2lt, bytes, header, frames, sendEv, tx, -⟩ := later p2 hp2
+    have st := tr.step p2lt
+    rw [sendEv] at st
+    have atNext := sent_at_next st tx
+    have mono := trace_next_mono tr space p2start (Nat.le_of_lt p2lt)
+    have below : number < (tr.state start).next space := by
+      apply Nat.lt_of_not_le
+      intro le
+      have := (reachable_flight (tr.reachable start_le)).below space number le
+      rw [this] at row; cases row
+    omega
+  rcases row_tracked tr (show start ≤ x - 1 by omega) (by omega) row live with
+    ⟨j, sj, jx, res⟩ | ⟨rowI, liveI⟩
+  · exact ⟨j, sj, by omega, res⟩
+  have timeStart := (timer_past (tr.reachable start_le)).2 space number record row
+  have p1lt := (later p1 hp1).2.1
+  have nowP1 := trace_now_mono tr (later p1 hp1).1 (Nat.le_of_lt p1lt)
+  have late1 := past p1 hp1
+  obtain ⟨j, ij, jm, res⟩ := settle_from tr urgent punctual periods (show start ≤ x - 1 by omega)
+    (show x - 1 ≤ m by omega) m_le rowI liveI ua ul flight above ackI (by omega) (by omega)
+  exact ⟨j, by omega, jm, res⟩
+
+#print axioms pto_fires
+#print axioms loss_detected
+#print axioms settle_from
+#print axioms packet_settles
+#print axioms ack_by_deadline_punctual
 
 end QuicConnSpec
