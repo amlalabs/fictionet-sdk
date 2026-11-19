@@ -41,3 +41,5 @@ import TcpEngineRefines.Send.Lookup
 import TcpEngineRefines.DecorateFlags
 import TcpEngineRefines.QueueSegment
 import TcpEngineRefines.Report
+import TcpEngineRefines.Receive.Accept
+import TcpEngineRefines.Receive.Window
