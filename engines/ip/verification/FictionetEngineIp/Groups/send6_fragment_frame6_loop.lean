@@ -7,6 +7,8 @@ public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.wire_put16
 public import FictionetEngineIp.Groups.send_Ext6
 public import FictionetEngineIp.Groups.send6_Plan6
+public import FictionetEngineIp.Groups.send6_Plan6_end
+public import FictionetEngineIp.Groups.send6_Plan6_start
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
