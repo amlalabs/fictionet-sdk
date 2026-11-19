@@ -7,6 +7,18 @@ use crate::message::{self, Message, Octets};
 use crate::table::{self, Test};
 use crate::{Connection, Dns, Endpoint, Origin, Queued, Route};
 
+/// What a server does with a decoded query (`Dns::server_action`).
+#[allow(dead_code)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum ServerAction {
+    /// Nothing: not for a listener, too large, or dropped when full.
+    Drop,
+    /// Reply at once with this RCODE and no data.
+    Respond { rcode: u16 },
+    /// Hold the question until it is answered (`keepQuestion`).
+    Keep,
+}
+
 /// A connection with key `key` that a peer opened to one of these
 /// listeners (`listening` for TCP).
 struct ServedOn<const P: usize> {
@@ -114,6 +126,48 @@ impl<
                     size <= self.config.udp_receive as usize
                 } else {
                     size <= 512
+                }
+            }
+        }
+    }
+
+    /// What a server does with a decoded query (QR clear) on `route`,
+    /// given whether the held questions already fill `maxPending` (`full`):
+    /// the `qr = false` constructors of `Receive`. A message not for a
+    /// listener (`notForServer`) or too large (`serverOversize`) is
+    /// dropped. One with an immediate error gets that RCODE (`error`). A
+    /// query to answer is kept (`question`), or, when the held questions
+    /// are full, dropped over UDP (`busyUdpDrop`) and refused with
+    /// SERVFAIL over TCP (`busy`), which may not silently omit a pipelined
+    /// query (RFC 7766 section 6.2.1.1).
+    // The query step (`Input::Message`, brief step 4) is its caller; until
+    // it lands only the tests call it.
+    #[allow(dead_code)]
+    pub(crate) fn server_action<const R: usize>(
+        &self,
+        route: &Route,
+        msg: &Message<B, R>,
+        size: usize,
+        full: bool,
+    ) -> ServerAction
+    where
+        B: Octets,
+    {
+        if !self.listening(route) {
+            return ServerAction::Drop;
+        }
+        if !self.server_size_ok(route, msg, size) {
+            return ServerAction::Drop;
+        }
+        match msg.immediate_error() {
+            Some(rcode) => ServerAction::Respond { rcode },
+            None => {
+                if !full {
+                    return ServerAction::Keep;
+                }
+                match *route {
+                    Route::Udp { .. } => ServerAction::Drop,
+                    Route::Tcp { .. } => ServerAction::Respond { rcode: 2 },
                 }
             }
         }

@@ -3,9 +3,12 @@ module
 public import Aeneas
 public import FictionetEngineDns.Groups.Route
 public import FictionetEngineDns.Groups.slots_Slots
+public import FictionetEngineDns.Groups.server_ServedOn
 public import FictionetEngineDns.Groups.message_Octets
 public import FictionetEngineDns.Groups.message_Message
 public import FictionetEngineDns.Groups.message_Message_opt_ttl_loop
+public import FictionetEngineDns.Groups.message_Message_last_question_type
+public import FictionetEngineDns.Groups.server_ServerAction
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,5 +44,34 @@ def server.Dns.server_size_ok
       ok (size <= i)
     else ok (size <= 512#usize)
   | Route.Tcp _ => ok (size <= 65535#usize)
+
+/-- [fictionet_engine_dns::server::{fictionet_engine_dns::Dns<B, L, S, A, C, Q, P, X>}::server_action]:
+    Source: 'engines/dns/src/server.rs' -/
+def server.Dns.server_action
+  {B : Type _} {L : Std.Usize} {S : Std.Usize} {A : Std.Usize} {C : Std.Usize}
+  {Q : Std.Usize} {P : Std.Usize} {X : Std.Usize} {R : Std.Usize}
+  (messageOctetsInst : message.Octets B) (self : Dns B L S A C Q P X)
+  (route : Route) (msg : message.Message B R) (size : Std.Usize) (full : Bool)
+  :
+  Result server.ServerAction
+  := do
+  let b ← server.Dns.listening self route
+  if b
+  then
+    let b1 ← server.Dns.server_size_ok messageOctetsInst self route msg size
+    if b1
+    then
+      let o ← message.Message.immediate_error messageOctetsInst msg
+      match o with
+      | none =>
+        if full
+        then
+          match route with
+          | Route.Udp _ _ => ok server.ServerAction.Drop
+          | Route.Tcp _ => ok (server.ServerAction.Respond 2#u16)
+        else ok server.ServerAction.Keep
+      | some rcode => ok (server.ServerAction.Respond rcode)
+    else ok server.ServerAction.Drop
+  else ok server.ServerAction.Drop
 
 end fictionet_engine_dns
