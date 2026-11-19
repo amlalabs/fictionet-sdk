@@ -837,13 +837,16 @@ theorem fragment4_held {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
       hd.last.map (·.val) = (m.lookup (key (.V4 src dst pr idn))).bind (·.last) ∧
       hd.has_zero = ((m.lookup (key (.V4 src dst pr idn))).bind (·.zero)).isSome ∧
       (S.val ≤ found.val ↔ m.lookup (key (.V4 src dst pr idn)) = none) ∧
-      Frees s m found (m.put (key (.V4 src dst pr idn)) none) := by
-  obtain ⟨okS, xs, holdS, okF, inSlots, -⟩ := rel.slots
+      Frees s m found (m.put (key (.V4 src dst pr idn)) none) ∧
+      (∃ ro, types.Links.get s.slots found = ok ro ∧
+        (ro.bind (·.zero)).map (zero bytes) = (m.lookup (key (.V4 src dst pr idn))).bind (·.zero) ∧
+        ∀ r, ro = some r → ReassemblyIn bytes r) := by
+  obtain ⟨okS, xs, holdS, okF, inSlots, rin⟩ := rel.slots
   obtain ⟨found, hfound, where_⟩ := slot_of_v4 bytes inst s m xs okS holdS inSlots src dst pr idn
   rcases where_ with ⟨rfl, absent⟩ | ⟨p, hp, hpm, hrow, hkey, kp, look⟩
   · have big : types.END ≥ S := end_ge rel
     refine ⟨types.END, reassembly.NO_HOLD, [], hfound, ?_, ?_, by simp, by simp, by simp,
-      by simp, ?_, ?_, ?_, ?_, ?_⟩
+      by simp, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [reassembly.Ip.hold, links_get_end s.slots _ big]
     · simpa [reassembly.NO_HOLD] using chainHolds_empty s.fragments rel.sizes.2.2
     · simp [absent]
@@ -857,6 +860,7 @@ theorem fragment4_held {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
       simp only [IpSpec.Machine.lookup, Option.map_eq_none_iff, List.find?_eq_none,
         beq_iff_eq] at none_
       exact none_ e he same
+    · refine ⟨none, links_get_end s.slots _ big, by simp [absent], by simp⟩
   · obtain ⟨r, hr, hv⟩ := holdS.items p hp
     rw [hrow] at hr
     cases hr
@@ -874,7 +878,7 @@ theorem fragment4_held {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
       rw [ej]
       exact List.mem_map.mpr ⟨f, perm.symm.mem_iff.mp hf, rfl⟩
     refine ⟨found, reassembly.Hold.mk xs[p].fragments xs[p].last xs[p].zero.isSome,
-      fs, hfound, ?_, holdF, inside, sorted, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      fs, hfound, ?_, holdF, inside, sorted, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [reassembly.Ip.hold, links_get_some s.slots found rS xs[p] hv, reassembly.hold_of,
         core.option.Option.is_some]
     · intro f hf
@@ -890,6 +894,10 @@ theorem fragment4_held {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
       simp only [reduceCtorEq, iff_false, Nat.not_le]
       exact rS
     · exact .inr ⟨p, _, hrow, by rw [List.getElem?_eq_getElem hpm]; simp [kp], rfl⟩
+    · refine ⟨some xs[p], links_get_some s.slots found rS xs[p] hv, ?_, ?_⟩
+      · rw [look, ej]; simp [slot]
+      · rintro r ⟨⟩
+        exact rin _ (List.getElem_mem hp)
 
 /-! ## What `scan` finds, in the spec's terms -/
 
@@ -1085,7 +1093,7 @@ theorem fragment4_setup {Draft : Type} {draft : Draft → List U8} {Q S F H : Us
     ∃ (sl : Slice U8) (flags : U16) (start : U32) (length : Usize) (finish : U32)
       (src dst : U32) (pr : U8) (idn : U16) (found : Usize) (hd : reassembly.Hold)
       (fs : List (engine.Fragment B)) (i13 : U8) (sc : reassembly.Scan),
-      inst.coreconvertAsRefSelfSliceU8Inst.as_ref packet = ok sl ∧
+      inst.coreconvertAsRefSelfSliceU8Inst.as_ref packet = ok sl ∧ sl.val = bytes packet ∧
       wire.be16 sl 6#usize = ok flags ∧
       ((flags &&& 8192#u16) != 0#u16) = FictionetSpec.Ip.v4MF (octets (bytes packet)) ∧
       UScalar.cast .U32 (flags &&& 8191#u16) * 8#u32 = ok start ∧
@@ -1107,6 +1115,10 @@ theorem fragment4_setup {Draft : Type} {draft : Draft → List U8} {Q S F H : Us
       hd.has_zero = ((m.lookup (IpSpec.key4 (octets (bytes packet)))).bind (·.zero)).isSome ∧
       (S.val ≤ found.val ↔ m.lookup (IpSpec.key4 (octets (bytes packet))) = none) ∧
       Frees s m found (m.put (IpSpec.key4 (octets (bytes packet))) none) ∧
+      (∃ ro, types.Links.get s.slots found = ok ro ∧
+        (ro.bind (·.zero)).map (zero bytes) =
+          (m.lookup (IpSpec.key4 (octets (bytes packet)))).bind (·.zero) ∧
+        ∀ r, ro = some r → ReassemblyIn bytes r) ∧
       (∀ n, n ≤ sc.reach.val ↔ ∀ pos, pos < n →
         ∃ f ∈ heldFrags m (octets (bytes packet)) ++ [IpSpec.piece4 (octets (bytes packet))],
           f.start ≤ pos ∧ pos < f.finish) ∧
@@ -1122,8 +1134,8 @@ theorem fragment4_setup {Draft : Type} {draft : Draft → List U8} {Q S F H : Us
     hlen, lengthV, hfin, finishV, hsrc, hdst, hpr, hidn, hk⟩ :=
     fragment4_front bytes laws s packet ihl total link call
   obtain ⟨found, hd, fs, hfound, hhold, holdF, inside, sorted, ends, ecns, perm, lastV, zeroV,
-    foundV, frees⟩ := fragment4_held bytes inst s m rel codes fragmentEnd src dst pr idn
-  rw [hk] at perm lastV zeroV foundV frees
+    foundV, frees, row0⟩ := fragment4_held bytes inst s m rel codes fragmentEnd src dst pr idn
+  rw [hk] at perm lastV zeroV foundV frees row0
   have long : 20 ≤ sl.val.length := by
     have := call.wf.1; rw [← hv, octets_length] at this; exact this
   obtain ⟨i13, hi13, hi13v⟩ := ok_of_spec
@@ -1142,9 +1154,9 @@ theorem fragment4_setup {Draft : Type} {draft : Draft → List U8} {Q S F H : Us
     (UScalar.cast .U64 start) (UScalar.cast .U64 finish) (i13 &&& 3#u8)
   have gc : (IpSpec.piece4 (octets (bytes packet))).ecn < 4 := by
     simp only [IpSpec.piece4]; omega
-  refine ⟨sl, flags, start, length, finish, src, dst, pr, idn, found, hd, fs, i13, sc, hsl, hf,
+  refine ⟨sl, flags, start, length, finish, src, dst, pr, idn, found, hd, fs, i13, sc, hsl, hv, hf,
     more, hstart, hlen, hfin, hsrc, hdst, hpr, hidn, hfound, hhold, hi13, hscan, startV, lengthV,
-    finishV, hk, holdF, perm, lastV, zeroV, foundV, frees, ?_, ?_, ?_⟩
+    finishV, hk, holdF, perm, lastV, zeroV, foundV, frees, row0, ?_, ?_, ?_⟩
   · intro n
     rw [reachV, c64, c64, startV, finishV]
     exact scan_reach_iff bytes fs sorted _ perm _ n
@@ -1163,8 +1175,7 @@ last fragment not at it, or a last fragment before data already held,
 theorem fragment4_irregularEnd {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (codes : ∀ e ∈ m.slots, ∀ f ∈ e.2.fragments, f.ecn < 4)
-    (fragmentEnd : ∀ e ∈ m.slots, ∀ f ∈ e.2.fragments, f.finish ≤ 65535)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m)
     (packet : B) (ihl total : Usize)
     (link : types.LinkCast) (call : Fragment4Call bytes s packet ihl total link)
     (aligned : IpSpec.Aligned (IpSpec.piece4 (octets (bytes packet))))
@@ -1173,10 +1184,10 @@ theorem fragment4_irregularEnd {Draft : Type} {draft : Draft → List U8} {Q S F
     (r : IpSpec.Reassembly) (held : m.lookup (IpSpec.key4 (octets (bytes packet))) = some r)
     (bad : ¬ IpSpec.EndFits r.fragments r.last (IpSpec.piece4 (octets (bytes packet)))) :
     Fragment4Step bytes inst s m packet ihl total link := by
-  obtain ⟨sl, flags, start, length, finish, src, dst, pr, idn, found, hd, fs, i13, sc, hsl, hf,
+  obtain ⟨sl, flags, start, length, finish, src, dst, pr, idn, found, hd, fs, i13, sc, hsl, hv, hf,
     more, hstart, hlen, hfin, hsrc, hdst, hpr, hidn, hfound, hhold, hi13, hscan, startV, lengthV,
-    finishV, hk, holdF, perm, lastV, zeroV, foundV, frees, reachV, endV, seenV⟩ :=
-    fragment4_setup bytes laws s m rel codes fragmentEnd packet ihl total link call
+    finishV, hk, holdF, perm, lastV, zeroV, foundV, frees, row0, reachV, endV, seenV⟩ :=
+    fragment4_setup bytes laws s m rel kept.ecn kept.fragmentEnd packet ihl total link call
   obtain ⟨r8, h8, h8v⟩ := ok_of_spec (UScalar.rem_spec length (y := 8#usize) (by simp))
   obtain ⟨c1, t, lim, ht, hlim, tle⟩ := shape_ok s _ length r8 finish h8v lengthV finishV aligned fits
   obtain ⟨k, hk', -⟩ := slot_limit_spec inst s
@@ -1288,8 +1299,7 @@ frees it with its fragments and storage. -/
 theorem fragment4_ecnConflict {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (codes : ∀ e ∈ m.slots, ∀ f ∈ e.2.fragments, f.ecn < 4)
-    (fragmentEnd : ∀ e ∈ m.slots, ∀ f ∈ e.2.fragments, f.finish ≤ 65535)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m)
     (packet : B) (ihl total : Usize)
     (link : types.LinkCast) (call : Fragment4Call bytes s packet ihl total link)
     (aligned : IpSpec.Aligned (IpSpec.piece4 (octets (bytes packet))))
@@ -1302,10 +1312,10 @@ theorem fragment4_ecnConflict {Draft : Type} {draft : Draft → List U8} {Q S F 
       (accumulated4 (conf s.config Q S F H) m (octets (bytes packet)) (linkCast link)).fragments
         code) :
     Fragment4Step bytes inst s m packet ihl total link := by
-  obtain ⟨sl, flags, start, length, finish, src, dst, pr, idn, found, hd, fs, i13, sc, hsl, hf,
+  obtain ⟨sl, flags, start, length, finish, src, dst, pr, idn, found, hd, fs, i13, sc, hsl, hv, hf,
     more, hstart, hlen, hfin, hsrc, hdst, hpr, hidn, hfound, hhold, hi13, hscan, startV, lengthV,
-    finishV, hk, holdF, perm, lastV, zeroV, foundV, frees, reachV, endV, seenV⟩ :=
-    fragment4_setup bytes laws s m rel codes fragmentEnd packet ihl total link call
+    finishV, hk, holdF, perm, lastV, zeroV, foundV, frees, row0, reachV, endV, seenV⟩ :=
+    fragment4_setup bytes laws s m rel kept.ecn kept.fragmentEnd packet ihl total link call
   obtain ⟨r8, h8, h8v⟩ := ok_of_spec (UScalar.rem_spec length (y := 8#usize) (by simp))
   obtain ⟨c1, t, lim, ht, hlim, tle⟩ := shape_ok s _ length r8 finish h8v lengthV finishV aligned fits
   obtain ⟨k, hk', hkv⟩ := slot_limit_spec inst s
@@ -1324,7 +1334,7 @@ theorem fragment4_ecnConflict {Draft : Type} {draft : Draft → List U8} {Q S F 
     rw [← accumulated4_fragments (conf s.config Q S F H) m _ (linkCast link)]
     by_contra no
     obtain ⟨code, ok⟩ := IpSpec.reassemblyEcn_available _
-      (accumulated4_codes _ m _ _ codes) no
+      (accumulated4_codes _ m _ _ kept.ecn) no
     exact conflict code ok
   -- The engine frees the reassembly: the spec's machine without it.
   obtain ⟨s1, ⟨c, l, ch, f, v, -, -, hfree, hs1, -⟩, rel1⟩ :=
@@ -1355,6 +1365,81 @@ theorem fragment4_ecnConflict {Draft : Type} {draft : Draft → List U8} {Q S F 
         rw [← eq mf]; exact Nat.not_lt.mpr (noneAfter mf)
       simp [le', eq mf, mixed, hfree, notFull]
     · simp [Nat.not_lt.mpr le, mixed, hfree, notFull]
+
+/-! ## The offset-zero record and `finish4`'s size test -/
+
+/-- What `fragment4` reads to build the offset-zero record (`IpSpec.zero4of`):
+the datagram `may_report4` checks (`datagram4`), a clone of the packet, and
+whether it came by link-layer broadcast or multicast. -/
+theorem zero_parts {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (packet : B) (sl : Slice U8) (hv : sl.val = bytes packet)
+    (ihl total : Usize) (link : types.LinkCast)
+    (call : Fragment4Call bytes s packet ihl total link) :
+    ∃ s1 t lk, core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice U8) sl
+        { «end» := total } = ok s1 ∧
+      receive.Ip.may_report4 inst s s1 ihl link =
+        ok (IpSpec.mayReport4 (conf s.config Q S F H) (IpSpec.datagram4 (octets (bytes packet)))
+          (linkCast link)) ∧
+      inst.corecloneCloneInst.clone packet = ok t ∧ bytes t = bytes packet ∧
+      core.cmp.PartialEq.ne.trait_default types.LinkCast.Insts.CoreCmpPartialEqLinkCast link
+        types.LinkCast.Unicast = ok lk ∧
+      lk = (linkCast link != .unicast) := by
+  obtain ⟨len20, -, -, -, totalLen, -⟩ := call.wf
+  obtain ⟨s1, hs1, hs1v, -⟩ := ok_of_spec
+    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := total } sl
+      (by simp [Slice.length, hv]; rw [call.total]; rw [← octets_length]; exact totalLen))
+  have d1 : octets s1.val = IpSpec.datagram4 (octets (bytes packet)) := by
+    rw [hs1v, hv]
+    simp [octets, List.slice, IpSpec.datagram4, call.total, List.map_take]
+  have long1 : 20 ≤ s1.val.length := by
+    rw [← octets_length, d1, IpSpec.datagram4, List.length_take]
+    have := call.wf.2.2.2.1
+    have := call.wf.2.2.1
+    omega
+  have ihl1 : ihl.val = FictionetSpec.Ip.v4Ihl (octets s1.val) * 4 := by
+    rw [d1, ihl_datagram4 _ call.wf]; exact call.ihl
+  have mr := may_report4_spec (B := B) inst s s1 ihl link long1 ihl1
+  rw [d1] at mr
+  obtain ⟨t, ht, htv⟩ := laws.clone packet
+  refine ⟨s1, t, linkCast link != .unicast,
+    by simp [core.slice.index.Slice.index, hs1], mr, ht, htv, ?_, rfl⟩
+  cases link <;>
+    simp [core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default,
+      types.LinkCast.Insts.CoreCmpPartialEqLinkCast.eq, types.LinkCast.read_discriminant,
+      linkCast]
+
+/-- `finish4` with an offset-zero header too long for the datagram frees the
+reassembly and takes the fragment (`Receive4.finishOversize`). -/
+theorem finish4_oversize {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (found : Usize) (piece : engine.Fragment B)
+    (zero : Option (engine.Zero B)) (n : U32) (sc : reassembly.Scan)
+    (first : reassembly.First B) (hfirst : reassembly.Ip.first_of inst s found zero = ok (some first))
+    (head : Slice U8)
+    (hhead : types.Held.bytes inst.coreconvertAsRefSelfSliceU8Inst first.header = ok head)
+    (small : head.val.length ≤ 60)
+    (big : IpSpec.limit4 (conf s.config Q S F H) < head.val.length + n.val) :
+    reassembly.Ip.finish4 inst s found piece zero n sc =
+      (do let s1 ← reassembly.Ip.free_slot inst s found; ok (true, s1)) := by
+  obtain ⟨lim, hlim, hlimv⟩ := limit4_spec s.config Q S F H
+  have c1 : (UScalar.cast .U64 (Slice.len head)).val = head.val.length := by
+    rw [UScalar.cast_val_eq]; simp [Slice.len]; omega
+  have c2 : (UScalar.cast .U64 n).val = n.val := by
+    rw [UScalar.cast_val_eq]; have := n.hBounds; simp at this ⊢; omega
+  obtain ⟨sum, hsum, hsumv⟩ := ok_of_spec
+    (UScalar.add_spec (x := UScalar.cast .U64 (Slice.len head)) (y := UScalar.cast .U64 n)
+      (by rw [c1, c2]; have := n.hBounds; scalar_tac))
+  have over : lim.val < sum.val := by rw [hsumv, c1, c2, hlimv]; exact big
+  unfold reassembly.Ip.finish4
+  simp [hfirst, hhead, lift, hsum, hlim, over]
+
+/-- Mixing CE with Not-ECT leaves no codepoint for the reassembly (RFC 3168
+5.3): a reassembly with a codepoint does not mix them. -/
+theorem not_mixed {fragments : List IpSpec.Fragment} {code : Nat}
+    (ok : IpSpec.ReassemblyEcn fragments code) :
+    ¬ (0 ∈ fragments.map IpSpec.Fragment.ecn ∧ 3 ∈ fragments.map IpSpec.Fragment.ecn) := by
+  rintro ⟨zero, ce⟩
+  exact (ok.2.1 ce).1 zero
 
 end Fragment4
 
