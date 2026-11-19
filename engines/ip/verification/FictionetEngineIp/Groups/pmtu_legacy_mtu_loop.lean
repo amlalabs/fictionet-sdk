@@ -178,8 +178,8 @@ def pmtu.Ip.too_big4
           error
       let charge ← i7 + i8
       let i9 ← fictionet_core.queue.Queue.impl.len self.received
-      let i10 ← i9 + outputs
-      if i10 > Q
+      let i10 ← Q - i9
+      if outputs > i10
       then ok (false, self)
       else
         let b ← types.Rows.is_full self.paths

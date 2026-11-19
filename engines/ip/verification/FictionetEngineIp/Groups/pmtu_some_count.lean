@@ -74,8 +74,8 @@ def pmtu.Ip.put_estimate
     pmtu.output_charge bufferBufferInst.coreconvertAsRefSelfSliceU8Inst error
   let charge ← i2 + i3
   let i4 ← fictionet_core.queue.Queue.impl.len self.received
-  let i5 ← i4 + outputs
-  if i5 > Q
+  let i5 ← Q - i4
+  if outputs > i5
   then ok (false, self)
   else
     let b ← types.Rows.is_full self.paths
