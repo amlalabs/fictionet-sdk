@@ -675,15 +675,6 @@ struct Side {
 /// UDP on the seam: its octets are ranges of the seam's buffers.
 type UdpHost = udp_engine::Udp<Net, Piece<Buf>, 4, 8>;
 
-/// The seam's inputs for UDP, as UDP takes them.
-struct LiftedUdp<'a>(&'a mut Seam);
-
-impl Source<udp_engine::IpInput<Piece<Buf>>> for LiftedUdp<'_> {
-    fn next(&mut self) -> Option<udp_engine::IpInput<Piece<Buf>>> {
-        Source::<Up<udp_engine::IpInput<Piece<Buf>>>>::next(self.0).map(|Up(x)| x)
-    }
-}
-
 /// The seam's inputs for the host, as the host takes them.
 struct Lifted<'a>(&'a mut Seam);
 
@@ -772,11 +763,12 @@ impl Side {
         }
         // UDP's requests down through the seam into IP.
         while self.seam.room_above() {
-            let Some(request) = Source::<udp_engine::IpOutput<Piece<Buf>>>::next(&mut *self.udp)
+            let Some(request) =
+                Source::<Down<udp_engine::IpOutput<Piece<Buf>>>>::next(&mut *self.udp)
             else {
                 break;
             };
-            let mut feed = Feed(VecDeque::from([Down(request)]));
+            let mut feed = Feed(VecDeque::from([request]));
             let _ = SM::<Down<udp_engine::IpOutput<Piece<Buf>>>>::step(
                 &mut *self.seam,
                 Time(now),
@@ -804,10 +796,10 @@ impl Side {
             assert!(self.seam.tcp_up.is_empty(), "the host takes every input");
         }
         if Holds::<Up<udp_engine::IpInput<Piece<Buf>>>>::holds(&*self.seam) {
-            let _ = SM::<udp_engine::IpInput<Piece<Buf>>>::step(
+            let _ = SM::<Up<udp_engine::IpInput<Piece<Buf>>>>::step(
                 &mut *self.udp,
                 Time(now),
-                &mut LiftedUdp(&mut self.seam),
+                &mut *self.seam,
             );
             assert!(self.seam.udp_up.is_none(), "UDP takes every input");
         }
@@ -1000,13 +992,15 @@ fn datagram(port: u16, payload: &[u8]) -> Vec<u8> {
 }
 
 fn udp_bind(side: &mut Side, port: u16) -> Binding {
-    let mut feed = Feed(VecDeque::from([udp_engine::Command::Bind {
+    let mut feed = Feed(VecDeque::from([Down(udp_engine::Command::Bind {
         address: None,
         port,
-    }]));
-    let _ = SM::<udp_engine::Command<Piece<Buf>>>::step(&mut *side.udp, Time(0), &mut feed);
-    match Source::<udp_engine::Answer>::next(&mut *side.udp) {
-        Some(udp_engine::Answer::Bound { result, .. }) => result.expect("bound"),
+    })]));
+    let _ = SM::<Down<udp_engine::Command<Piece<Buf>>>>::step(&mut *side.udp, Time(0), &mut feed);
+    match Source::<Up<udp_engine::HostUp<Piece<Buf>>>>::next(&mut *side.udp) {
+        Some(Up(udp_engine::HostUp::Answer(udp_engine::Answer::Bound { result, .. }))) => {
+            result.expect("bound")
+        }
         _ => panic!("not a bind answer"),
     }
 }

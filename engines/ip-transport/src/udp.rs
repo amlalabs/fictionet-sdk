@@ -4,6 +4,7 @@
 
 use fictionet_core::Piece;
 use fictionet_core::endpoints::Ip;
+use fictionet_core::net::Address;
 use fictionet_engine_ip as ip;
 use fictionet_engine_ip::{Buffer, LinkCast};
 use fictionet_engine_udp::{Datagram, IcmpError, IpInput, IpOutput, Outgoing};
@@ -94,12 +95,10 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
 
     /// RFC 768 and RFC 1122 3.4 SEND (`UdpIpBoundary.send`): a datagram as
     /// IP's send. Its header and payload become one buffer; its options
-    /// stay a range of UDP's. A send that names an Identification has none
-    /// (A1's decision (U-b): UDP's engine drops `id`).
-    fn datagram_send(o: &Outgoing<Piece<B>>) -> Option<ip::Send<B>> {
-        if o.id.is_some() {
-            return None;
-        }
+    /// stay a range of UDP's. IP picks the Identification (UDP names none).
+    /// A send from the IPv4 address 0.0.0.0 is an initializing host's
+    /// (RFC 1122 3.2.1.3 (a); the spec's `initializingOf`).
+    fn datagram_send(o: &Outgoing<Piece<B>>) -> ip::Send<B> {
         let payload = o.payload.as_ref();
         let length = o.header.len() + payload.len();
         let mut draft = B::draft(length);
@@ -112,7 +111,7 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
             Some(tos) => tos,
             None => 0,
         };
-        Some(ip::Send {
+        ip::Send {
             source: ip_address(&o.source),
             destination: ip_address(&o.destination),
             protocol: wire::UDP,
@@ -122,8 +121,8 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
             options: crate::held(o.options.buffer(), start, start + options),
             payload: crate::held(&bytes, 0, length),
             receiver_limit: None,
-            initializing: false,
-        })
+            initializing: matches!(o.source, Address::V4(0)),
+        }
     }
 
     /// One of UDP's requests (the spec's `fromUdp`). A verdict frees the
@@ -131,11 +130,7 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
     /// datagrams.
     pub(crate) fn udp_request(&mut self, output: IpOutput<Piece<B>>) {
         match output {
-            IpOutput::Send(o) => {
-                if let Some(send) = Self::datagram_send(&o) {
-                    self.down = Some(ip::Message::Send(send));
-                }
-            }
+            IpOutput::Send(o) => self.down = Some(ip::Message::Send(Self::datagram_send(&o))),
             IpOutput::Advise(advice) => self.down = Some(crate::advise(&advice)),
             IpOutput::PortUnreachable(_) => {
                 if let Some(w) = self.held.pop() {
@@ -144,6 +139,11 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
                     } else {
                         ip::Message::PortUnreachable4(w.handle, LinkCast::Unicast)
                     });
+                }
+            }
+            IpOutput::Release => {
+                if let Some(w) = self.held.pop() {
+                    self.down = Some(ip::Message::ReleaseDelivery(w.handle));
                 }
             }
         }
