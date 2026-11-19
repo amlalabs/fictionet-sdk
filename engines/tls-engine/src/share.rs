@@ -1,7 +1,7 @@
 //! Local key-share preparation before a hello (RFC 8446 sections 4.1 and 4.2.8).
 
 use alloc::{vec, vec::Vec};
-use fictionet_core::Generator;
+use fictionet_core::{Generator, Stream};
 
 use crate::control::{Connection, Output};
 use crate::delivery::Receive;
@@ -123,59 +123,64 @@ impl<K> Shares<K> {
         found
     }
 
-    fn store(&mut self, slot: usize, key: K) {
+    /// Move a prepared slot's index from its place in the order to the end.
+    fn move_to_end(&mut self, slot: usize) {
         let mut index = self.position(slot);
-        if index == self.prepared {
-            self.prepared += 1;
-        }
-        while index + 1 < self.prepared {
-            self.order[index] = self.order[index + 1];
+        let prepared = self.prepared;
+        let order = &mut self.order;
+        while index + 1 < prepared {
+            order[index] = order[index + 1];
             index += 1;
         }
-        self.order[index] = slot;
+        order[index] = slot;
+    }
+
+    /// Put a slot that holds no key at the end of the order.
+    fn append(&mut self, slot: usize) {
+        self.order[self.prepared] = slot;
+        self.prepared += 1;
+    }
+
+    /// Store a key in its slot. A first key appends the slot to the order
+    /// without a scan; a replacement moves the slot's index to the end.
+    fn store(&mut self, slot: usize, key: K) {
+        if self.slots[slot].key.is_none() {
+            self.append(slot);
+        } else {
+            self.move_to_end(slot);
+        }
         self.slots[slot].key = Some(key);
     }
 }
 
-/// One entropy block per logical TLS draw, using the core generator.
-/// The next block index is the endpoint's entropy counter.
-pub struct Draws<G> {
-    generator: G,
-    seed: [u8; 32],
-    next: u64,
+/// The connection's entropy source. It owns its position: each call returns
+/// the next 64-octet block, one block per logical TLS draw, and the engine
+/// keeps no draw counter of its own.
+pub trait Entropy {
+    /// The next block of the connection's entropy.
+    fn draw(&mut self) -> [u8; 64];
 }
 
-impl<G: Generator> Draws<G> {
-    /// Start the independent draw sequence for one connection.
-    pub fn new(generator: G, seed: [u8; 32]) -> Self {
-        Self {
-            generator,
-            seed,
-            next: 0,
-        }
-    }
-
-    fn draw(&mut self) -> Option<[u8; 64]> {
-        if self.next == u64::MAX {
-            return None;
-        }
-        let block = self.generator.block(&self.seed, self.next);
-        self.next += 1;
-        Some(block)
+/// Core's keystream as a TLS entropy source, one 64-octet block per draw.
+impl<G: Generator> Entropy for Stream<G> {
+    fn draw(&mut self) -> [u8; 64] {
+        let mut block = [0; 64];
+        self.fill(&mut block);
+        block
     }
 }
 
-/// The hello phase, prepared TLS group keys, and the endpoint's entropy draws.
-pub struct HelloState<G, K> {
+/// The hello phase, prepared TLS group keys, and the endpoint's entropy.
+pub struct HelloState<R, K> {
     /// The current handshake phase.
     pub phase: Phase,
     /// Group keys held until hello negotiation commits.
     pub shares: Shares<K>,
     /// Connection entropy used for local protocol actions.
-    pub draws: Draws<G>,
+    pub entropy: R,
 }
 
-impl<G: Generator, K> HelloState<G, K> {
+impl<R: Entropy, K> HelloState<R, K> {
     fn prepare<S: PrivateShare<K>>(&mut self, service: &S, group: u16) -> bool {
         if !self.phase.can_prepare_share() {
             return false;
@@ -183,21 +188,19 @@ impl<G: Generator, K> HelloState<G, K> {
         let Some(slot) = self.shares.slot(group) else {
             return false;
         };
-        let Some(fresh) = self.draws.draw() else {
-            return false;
-        };
+        let fresh = self.entropy.draw();
         self.shares.store(slot, service.private_key(group, &fresh));
         true
     }
 }
 
-type ShareDirections<A, G, K> = Write<A, Read<A, Receive<SendState<HelloState<G, K>>>>>;
+type ShareDirections<A, R, K> = Write<A, Read<A, Receive<SendState<HelloState<R, K>>>>>;
 
-impl<B, A, G: Generator, K, P, E, const T: usize, const N: usize>
-    Transport<Session<Connection<B, ShareDirections<A, G, K>>, P, T>, Output<E>, N>
+impl<B, A, R: Entropy, K, P, E, const T: usize, const N: usize>
+    Transport<Session<Connection<B, ShareDirections<A, R, K>>, P, T>, Output<E>, N>
 {
     /// Prepare or replace a key share, consuming one entropy block and no
-    /// output slots. Refusal preserves the endpoint and its entropy index.
+    /// output slots. Refusal preserves the endpoint and draws nothing.
     pub fn prepare_share<S: PrivateShare<K>>(&mut self, service: &S, group: u16) -> bool {
         let Some(session) = self.live_mut() else {
             return false;
@@ -217,39 +220,55 @@ impl<B, A, G: Generator, K, P, E, const T: usize, const N: usize>
 mod tests {
     use super::*;
 
-    #[derive(Clone, Copy, PartialEq, Eq)]
-    struct DrawIndex;
+    /// A source whose block carries the number of draws before it.
+    struct Counting {
+        drawn: u64,
+    }
 
-    impl Generator for DrawIndex {
-        fn block(&self, _: &[u8; 32], counter: u64) -> [u8; 64] {
+    impl Entropy for Counting {
+        fn draw(&mut self) -> [u8; 64] {
             let mut out = [0; 64];
-            out[..8].copy_from_slice(&counter.to_be_bytes());
+            out[..8].copy_from_slice(&self.drawn.to_be_bytes());
+            self.drawn += 1;
             out
         }
     }
 
-    impl PrivateShare<u64> for DrawIndex {
+    struct FirstWord;
+
+    impl PrivateShare<u64> for FirstWord {
         fn private_key(&self, _: u16, fresh: &[u8; 64]) -> u64 {
             u64::from_be_bytes(fresh[..8].try_into().unwrap())
         }
     }
 
-    fn hello() -> HelloState<DrawIndex, u64> {
+    fn hello() -> HelloState<Counting, u64> {
         HelloState {
             phase: Phase::Start,
             shares: Shares::new(&[29, 23, 29]),
-            draws: Draws::new(DrawIndex, [0; 32]),
+            entropy: Counting { drawn: 0 },
         }
+    }
+
+    #[test]
+    fn first_keys_append_in_preparation_order() {
+        let mut state = hello();
+        assert!(state.prepare(&FirstWord, 23));
+        assert!(state.prepare(&FirstWord, 29));
+        assert_eq!(&state.shares.order[..2], [1, 0]);
+        assert_eq!(state.shares.prepared, 2);
+        assert_eq!(state.shares.get(23), Some(&0));
+        assert_eq!(state.shares.get(29), Some(&1));
     }
 
     #[test]
     fn replacement_keeps_the_slot_and_moves_its_index_to_the_end() {
         let mut state = hello();
-        assert!(state.prepare(&DrawIndex, 29));
-        assert!(state.prepare(&DrawIndex, 23));
+        assert!(state.prepare(&FirstWord, 29));
+        assert!(state.prepare(&FirstWord, 23));
         let preceding_key = core::ptr::from_ref(state.shares.get(23).unwrap());
         assert_eq!(&state.shares.order[..2], [0, 1]);
-        assert!(state.prepare(&DrawIndex, 29));
+        assert!(state.prepare(&FirstWord, 29));
         assert_eq!(&state.shares.order[..2], [1, 0]);
         assert_eq!(state.shares.prepared, 2);
         assert_eq!(state.shares.slots[2].key, None);
@@ -259,25 +278,28 @@ mod tests {
             core::ptr::from_ref(state.shares.get(23).unwrap()),
             preceding_key
         );
-        assert_eq!(state.draws.next, 3);
+        assert_eq!(state.entropy.drawn, 3);
     }
 
     #[test]
-    fn each_refusal_preserves_share_order_and_entropy() {
+    fn each_refusal_preserves_share_order_and_draws_nothing() {
         let mut state = hello();
-        assert!(!state.prepare(&DrawIndex, 42));
-        assert_eq!(state.draws.next, 0);
+        assert!(!state.prepare(&FirstWord, 42));
+        assert_eq!(state.entropy.drawn, 0);
         state.phase = Phase::Connected;
-        assert!(!state.prepare(&DrawIndex, 29));
-        assert_eq!(state.draws.next, 0);
-        state.phase = Phase::RetryHello;
-        state.draws.next = u64::MAX - 1;
-        assert!(state.prepare(&DrawIndex, 23));
-        assert!(!state.prepare(&DrawIndex, 23));
-        assert!(!state.prepare(&DrawIndex, 29));
-        assert_eq!(state.draws.next, u64::MAX);
-        assert_eq!(state.shares.prepared, 1);
-        assert_eq!(state.shares.get(23), Some(&(u64::MAX - 1)));
+        assert!(!state.prepare(&FirstWord, 29));
+        assert_eq!(state.entropy.drawn, 0);
+        assert_eq!(state.shares.prepared, 0);
         assert_eq!(state.shares.get(29), None);
+    }
+
+    #[test]
+    fn the_engine_does_not_refuse_at_the_source_position() {
+        let mut state = hello();
+        state.phase = Phase::RetryHello;
+        state.entropy.drawn = u64::MAX - 1;
+        assert!(state.prepare(&FirstWord, 23));
+        assert_eq!(state.shares.get(23), Some(&(u64::MAX - 1)));
+        assert_eq!(state.entropy.drawn, u64::MAX);
     }
 }

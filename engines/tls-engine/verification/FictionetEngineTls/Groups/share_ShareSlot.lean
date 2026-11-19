@@ -147,26 +147,55 @@ def share.Shares.position
   share.Shares.position_loop self.order self.prepared slot 0#usize
     self.prepared
 
-/-- [fictionet_engine_tls::share::{fictionet_engine_tls::share::Shares<K>}::store]: loop 0:
+/-- [fictionet_engine_tls::share::{fictionet_engine_tls::share::Shares<K>}::move_to_end]: loop 0:
     Source: 'engines/tls-engine/src/share.rs' -/
 @[rust_loop]
-def share.Shares.store_loop
-  (v : alloc.vec.Vec Std.Usize) (i : Std.Usize) (index : Std.Usize) :
-  Result ((alloc.vec.Vec Std.Usize) × Std.Usize)
+def share.Shares.move_to_end_loop
+  (index : Std.Usize) (prepared : Std.Usize) (order : alloc.vec.Vec Std.Usize)
+  :
+  Result (Std.Usize × (alloc.vec.Vec Std.Usize))
   := do
-  let i1 ← index + 1#usize
-  if i1 < i
+  let i ← index + 1#usize
+  if i < prepared
   then
-    let i2 ←
-      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize) v
-        i1
+    let i1 ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice Std.Usize)
+        order i
     let (_, index_mut_back) ←
       alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.Usize)
-        v index
-    let v1 := index_mut_back i2
-    share.Shares.store_loop v1 i i1
-  else ok (v, index)
+        order index
+    let order1 := index_mut_back i1
+    share.Shares.move_to_end_loop i prepared order1
+  else ok (index, order)
 partial_fixpoint
+
+/-- [fictionet_engine_tls::share::{fictionet_engine_tls::share::Shares<K>}::move_to_end]:
+    Source: 'engines/tls-engine/src/share.rs' -/
+def share.Shares.move_to_end
+  {K : Type _} (self : share.Shares K) (slot : Std.Usize) :
+  Result (share.Shares K)
+  := do
+  let index ← share.Shares.position self slot
+  let (index1, order) ←
+    share.Shares.move_to_end_loop index self.prepared self.order
+  let (_, index_mut_back) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.Usize)
+      order index1
+  let order1 := index_mut_back slot
+  ok { self with order := order1 }
+
+/-- [fictionet_engine_tls::share::{fictionet_engine_tls::share::Shares<K>}::append]:
+    Source: 'engines/tls-engine/src/share.rs' -/
+def share.Shares.append
+  {K : Type _} (self : share.Shares K) (slot : Std.Usize) :
+  Result (share.Shares K)
+  := do
+  let (_, index_mut_back) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.Usize)
+      self.order self.prepared
+  let i ← self.prepared + 1#usize
+  let v := index_mut_back slot
+  ok { self with order := v, prepared := i }
 
 /-- [fictionet_engine_tls::share::{fictionet_engine_tls::share::Shares<K>}::store]:
     Source: 'engines/tls-engine/src/share.rs' -/
@@ -174,20 +203,18 @@ def share.Shares.store
   {K : Type _} (self : share.Shares K) (slot : Std.Usize) (key : K) :
   Result (share.Shares K)
   := do
-  let index ← share.Shares.position self slot
-  let i ←
-    if index = self.prepared
-    then self.prepared + 1#usize
-    else ok self.prepared
-  let (v, index1) ← share.Shares.store_loop self.order i index
-  let (_, index_mut_back) ←
-    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice Std.Usize) v
-      index1
-  let (ss, index_mut_back1) ←
+  let ss ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice (share.ShareSlot
+      K)) self.slots slot
+  let b := core.option.Option.is_none ss.key
+  let self1 ←
+    if b
+    then share.Shares.append self slot
+    else share.Shares.move_to_end self slot
+  let (ss1, index_mut_back) ←
     alloc.vec.Vec.index_mut (core.slice.index.SliceIndexUsizeSlice
-      (share.ShareSlot K)) self.slots slot
-  let v1 := index_mut_back1 { ss with key := (some key) }
-  let v2 := index_mut_back slot
-  ok { slots := v1, order := v2, prepared := i }
+      (share.ShareSlot K)) self1.slots slot
+  let v := index_mut_back { ss1 with key := (some key) }
+  ok { self1 with slots := v }
 
 end fictionet_engine_tls
