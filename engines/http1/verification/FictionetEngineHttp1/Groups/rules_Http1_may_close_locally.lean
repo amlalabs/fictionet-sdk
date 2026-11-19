@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,6 +35,8 @@ def rules.Http1.may_close_locally
   (self : Http1 B H K C HEAD LINES PENDING USER WIRE) :
   Result Bool
   := do
-  ok ((¬ self.server) || (self.errors = 0#usize))
+  if self.server
+  then ok (self.errors = 0#usize)
+  else ok true
 
 end fictionet_engine_http1

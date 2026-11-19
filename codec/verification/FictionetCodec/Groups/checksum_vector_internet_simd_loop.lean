@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_vector_BATCH_BYTES
 public import FictionetCodec.Groups.checksum_vector_quad_sum
-public import FictionetCodec.Groups.checksum_fold_to_16_loop
+public import FictionetCodec.Groups.checksum_fold_to_16
 public import FictionetCodec.Groups.checksum_add
 public import FictionetCodec.Groups.checksum_Internet
 @[expose] public section

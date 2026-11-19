@@ -15,8 +15,7 @@ Each connection keeps amplification counts (RFC 9000 8.1) for at most
 `BindingBounded.note`), whatever source addresses the peer puts on its datagrams.
 
 Not covered, because the specification still lets them grow (see the report):
-`State.issued` (the history of every issued connection ID, RFC 9000 5.1 and
-10.3.2), notices, pending authenticated frames, and byte sizes of retained
+notices, pending authenticated frames, and byte sizes of retained
 datagrams and tokens. `State.now` and `State.next` are single numbers. This is
 not the complete memory check.
 -/
@@ -28,11 +27,11 @@ configuration, then any sequence of `Step`. `history` says the accepted-token
 memory handed over from the previous run fits the configured storage. -/
 inductive Reachable (crypto : Crypto) (port : ConnectionPort) : State → Prop where
   | start (instanceId : Nat) (config : Config) (selection : Selection)
-      (issued usedTokens : List (Bytes × Nat)) (clientUsedTokens : List Bytes)
+      (usedTokens : List (Bytes × Nat)) (clientUsedTokens : List Bytes)
       (clientTokensFull : Bool)
       (now next resetRemaining : Nat) (valid : ConfigValid config)
       (history : usedTokens.length ≤ config.replayCapacity) :
-      Reachable crypto port (initialState instanceId config selection issued usedTokens
+      Reachable crypto port (initialState instanceId config selection usedTokens
         clientUsedTokens clientTokensFull now next resetRemaining)
   | step {s after : State} {action : Action} {output : Output} :
       Reachable crypto port s → Step crypto port s action output after →
@@ -805,11 +804,11 @@ theorem step_bounded {crypto : Crypto} {port : ConnectionPort} {s after : State}
   | ignore _ => exact beforeInput_bounded h
 
 theorem initial_bounded (instanceId : Nat) (config : Config) (selection : Selection)
-    (issued usedTokens : List (Bytes × Nat)) (clientUsedTokens : List Bytes)
+    (usedTokens : List (Bytes × Nat)) (clientUsedTokens : List Bytes)
     (clientTokensFull : Bool)
     (now next resetRemaining : Nat) (valid : ConfigValid config)
     (history : usedTokens.length ≤ config.replayCapacity) :
-    Bounded (initialState instanceId config selection issued usedTokens clientUsedTokens clientTokensFull
+    Bounded (initialState instanceId config selection usedTokens clientUsedTokens clientTokensFull
       now next resetRemaining) := by
   refine {
       admission := by simp [initialState]
@@ -830,13 +829,13 @@ theorem initial_bounded (instanceId : Nat) (config : Config) (selection : Select
     omega
 
 /-- Every reachable state satisfies the proved collection-count limits.
-The handoff queues, issued-ID history and byte sizes are separate
+The handoff queues and byte sizes are separate
 remaining memory obligations; this is not the full spec-done check. -/
 theorem reachable_bounded {crypto : Crypto} {port : ConnectionPort} {s : State}
     (reachable : Reachable crypto port s) : Bounded s := by
   induction reachable with
-  | start instanceId config selection issued usedTokens clientUsedTokens full now next budget valid history =>
-    exact initial_bounded instanceId config selection issued usedTokens clientUsedTokens full now next
+  | start instanceId config selection usedTokens clientUsedTokens full now next budget valid history =>
+    exact initial_bounded instanceId config selection usedTokens clientUsedTokens full now next
       budget valid history
   | step _ step ih => exact step_bounded step ih
 

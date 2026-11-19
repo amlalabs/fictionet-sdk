@@ -5,10 +5,10 @@ public import FictionetCore.Groups.table_Table_get
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Work
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Sending
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.RequestTraits
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.SendClose
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_RULE_WRITES
 public import FictionetEngineHttp1.Groups.rules_Http1_room
 public import FictionetEngineHttp1.Groups.rules_RULE_EVENTS
@@ -109,7 +109,7 @@ def rules.Http1.own_work
             | Read.Paused => ok (Read.Paused, false)
             | Read.Discard => ok (Read.Discard, true)
             | Read.Ended => ok (Read.Ended, false)
-          if self.peer_ended || b1
+          if self.connection.peer_ended || b1
           then ok (some rules.Own.FinishServer)
           else
             let b2 ←
@@ -125,7 +125,7 @@ def rules.Http1.own_work
           if b1
           then ok (some rules.Own.SendError)
           else
-            if exchange.continue_due
+            if exchange.expect.continue_due
             then ok (some rules.Own.ContinueNow)
             else
               let b2 ←
@@ -162,7 +162,7 @@ def rules.Http1.own_work
               | Read.Paused => ok (Read.Paused, false)
               | Read.Discard => ok (Read.Discard, true)
               | Read.Ended => ok (Read.Ended, false)
-            if self.peer_ended || b1
+            if self.connection.peer_ended || b1
             then ok (some rules.Own.FinishServer)
             else
               let b2 ←
@@ -178,7 +178,7 @@ def rules.Http1.own_work
             if b1
             then ok (some rules.Own.SendError)
             else
-              if exchange.continue_due
+              if exchange.expect.continue_due
               then ok (some rules.Own.ContinueNow)
               else
                 let b2 ←
@@ -216,7 +216,7 @@ def rules.Http1.own_work
                 | Read.Paused => ok (Read.Paused, false)
                 | Read.Discard => ok (Read.Discard, true)
                 | Read.Ended => ok (Read.Ended, false)
-              if self.peer_ended || b1
+              if self.connection.peer_ended || b1
               then ok (some rules.Own.FinishServer)
               else
                 let b2 ←
@@ -232,7 +232,7 @@ def rules.Http1.own_work
               if b1
               then ok (some rules.Own.SendError)
               else
-                if exchange.continue_due
+                if exchange.expect.continue_due
                 then ok (some rules.Own.ContinueNow)
                 else
                   let b2 ←
@@ -268,7 +268,7 @@ def rules.Http1.own_work
             | Read.Paused => ok (Read.Paused, false)
             | Read.Discard => ok (Read.Discard, true)
             | Read.Ended => ok (Read.Ended, false)
-          if self.peer_ended || b1
+          if self.connection.peer_ended || b1
           then ok (some rules.Own.FinishServer)
           else
             let b2 ←
@@ -284,7 +284,7 @@ def rules.Http1.own_work
           if b1
           then ok (some rules.Own.SendError)
           else
-            if exchange.continue_due
+            if exchange.expect.continue_due
             then ok (some rules.Own.ContinueNow)
             else
               let b2 ←

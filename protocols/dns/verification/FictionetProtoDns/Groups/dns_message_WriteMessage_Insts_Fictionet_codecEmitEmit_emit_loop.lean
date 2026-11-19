@@ -7,7 +7,7 @@ public import FictionetProtoDns.Groups.dns_message_Question
 public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_Part
 public import FictionetProtoDns.Groups.dns_message_Piece
-public import FictionetProtoDns.Groups.dns_message_Pieces_entry
+public import FictionetProtoDns.Groups.dns_message_Pieces_entry_closure
 public import FictionetProtoDns.Groups.dns_message_Piece_copy
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -34,50 +34,49 @@ namespace fictionet_proto_dns
     Visibility: public -/
 @[rust_loop]
 def dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop
-  (s : Slice dns_message.Question) (s1 : Slice dns_message.Record)
-  (s2 : Slice dns_message.Record) (s3 : Slice dns_message.Record)
-  (s4 : Slice Std.U8) (c : dns_message.Chains) (p : dns_message.Pieces)
-  (o : Option dns_message.Piece) (i : Std.Usize) (out : Slice Std.U8)
-  (written : Std.Usize) (running : Bool) (done1 : Bool) :
-  Result (dns_message.Pieces × (Option dns_message.Piece) × Std.Usize ×
-    (Slice Std.U8) × Std.Usize × Bool)
+  (o : Option dns_message.Piece) (s : Slice dns_message.Question)
+  (s1 : Slice dns_message.Record) (s2 : Slice dns_message.Record)
+  (s3 : Slice dns_message.Record) (s4 : Slice Std.U8) (c : dns_message.Chains)
+  (p : dns_message.Pieces) (i : Std.Usize) (out : Slice Std.U8)
+  (written : Std.Usize) :
+  Result (Std.Usize × Bool × dns_message.Pieces × (Option dns_message.Piece)
+    × Std.Usize × (Slice Std.U8))
   := do
-  if running
-  then
-    let (o1, o2) := core.option.Option.take o
-    let (p1, o3, i1, piece) ←
-      match o1 with
-      | none =>
-        do
-        let (r, p2) ← dns_message.Pieces.next p s s1 s2 s3 s4 c
-        let o4 ←
-          match r with
-          | core.result.Result.Ok piece1 => ok piece1
-          | core.result.Result.Err _ => ok none
-        ok (p2, o2, 0#usize, o4)
-      | some _ => ok (p, o2, i, o1)
-    match piece with
-    | none =>
-      dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop s s1 s2
-        s3 s4 c p1 o3 i1 out written false true
-    | some piece1 =>
-      let (copied, out1) ← dns_message.Piece.copy piece1 s4 i1 out written
-      match copied with
-      | none =>
-        dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop s s1
-          s2 s3 s4 c p1 o3 i1 out1 written false true
-      | some p2 =>
-        let (take, complete) := p2
-        let i2 ← lift (core.num.Usize.saturating_add i1 take)
-        let written1 ← lift (core.num.Usize.saturating_add written take)
-        if complete
-        then
-          dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop s s1
-            s2 s3 s4 c p1 o3 i2 out1 written1 running done1
-        else
-          dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop s s1
-            s2 s3 s4 c p1 piece i2 out1 written1 false done1
-  else ok (p, o, i, out, written, done1)
+  let (o1, o2) := core.option.Option.take o
+  match o1 with
+  | none =>
+    let (r, p1) ← dns_message.Pieces.next p s s1 s2 s3 s4 c
+    match r with
+    | core.result.Result.Ok piece =>
+      match piece with
+      | none => ok (written, true, p1, o2, 0#usize, out)
+      | some piece1 =>
+        let (o3, out1) ← dns_message.Piece.copy piece1 s4 0#usize out written
+        match o3 with
+        | none => ok (written, true, p1, o2, 0#usize, out1)
+        | some p2 =>
+          let (take, complete) := p2
+          let i1 ← lift (core.num.Usize.saturating_add 0#usize take)
+          let written1 ← lift (core.num.Usize.saturating_add written take)
+          if complete
+          then
+            dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop o2
+              s s1 s2 s3 s4 c p1 i1 out1 written1
+          else ok (written1, false, p1, piece, i1, out1)
+    | core.result.Result.Err _ => ok (written, true, p1, o2, 0#usize, out)
+  | some piece =>
+    let (o3, out1) ← dns_message.Piece.copy piece s4 i out written
+    match o3 with
+    | none => ok (written, true, p, o2, i, out1)
+    | some p1 =>
+      let (take, complete) := p1
+      let i1 ← lift (core.num.Usize.saturating_add i take)
+      let written1 ← lift (core.num.Usize.saturating_add written take)
+      if complete
+      then
+        dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop o2 s
+          s1 s2 s3 s4 c p i1 out1 written1
+      else ok (written1, false, p, o1, i1, out1)
 partial_fixpoint
 
 /-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteMessage<'_0>}::emit]:
@@ -87,12 +86,11 @@ def dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit
   (self : dns_message.WriteMessage) (out : Slice Std.U8) :
   Result ((Std.Usize × Bool) × dns_message.WriteMessage × (Slice Std.U8))
   := do
-  let (p, o, i, out1, written, done1) ←
+  let (i, b, p, o, i1, out1) ←
     dns_message.WriteMessage.Insts.Fictionet_codecEmitEmit.emit_loop
-      self.questions self.answers self.authorities self.additionals self.bytes
-      self.chains self.pieces self.current self.at out 0#usize true false
-  ok ((written, done1), { self with pieces := p, current := o, «at» := i },
-    out1)
+      self.current self.questions self.answers self.authorities
+      self.additionals self.bytes self.chains self.pieces self.at out 0#usize
+  ok ((i, b), { self with pieces := p, current := o, «at» := i1 }, out1)
 
 /-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::emit::Emit for fictionet_proto_dns::dns_message::WriteMessage<'_0>}]
     Source: 'protocols/dns/src/dns/message.rs' -/

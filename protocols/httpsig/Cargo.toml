@@ -1,0 +1,28 @@
+[package]
+name = "fictionet-proto-httpsig"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "HTTP Structured Fields and HTTP Message Signature bases."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "deny"
+unused_qualifications = "deny"
+rust_2018_idioms = { level = "deny", priority = -1 }
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fuzzing)"] }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+
+[dev-dependencies]
+divan = "0.1"
+fictionet-bench-support = { path = "../../bench-support" }
+
+[[bench]]
+name = "structured"
+harness = false

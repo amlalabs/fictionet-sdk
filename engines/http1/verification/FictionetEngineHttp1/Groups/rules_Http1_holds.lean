@@ -8,8 +8,8 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Refusal
-public import FictionetEngineHttp1.Groups.Receiving
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ReceiveBoundary
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.rules_Http1_emit
 public import FictionetEngineHttp1.Groups.rules_Http1_active
 @[expose] public section
@@ -82,7 +82,13 @@ def rules.Http1.receive_data
             {
               exchange
                 with
-                info := { exchange.info with continue_due := false }
+                info :=
+                  {
+                    exchange.info
+                      with
+                      expect :=
+                        { exchange.info.expect with continue_due := false }
+                  }
             }))
       else ok self.exchanges
     if rd.discard
@@ -98,10 +104,7 @@ def rules.Http1.receive_data
       then ok (false, { self with exchanges := t })
       else
         let space ← self.config.user_octets - self.user_octets
-        let length ←
-          if span.start < span.end
-          then span.end - span.start
-          else ok 0#usize
+        let length ← lift (core.num.Usize.saturating_sub span.end span.start)
         let count ← if length < space
                       then ok length
                       else ok space

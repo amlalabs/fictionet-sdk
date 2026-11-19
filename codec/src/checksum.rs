@@ -19,12 +19,15 @@ pub struct Internet {
 }
 
 impl Internet {
+    /// A checksum over no bytes yet.
+    #[must_use]
     pub const fn new() -> Self {
         Self { sum: 0, odd: None }
     }
 
     /// Reading the checksum leaves a pending high byte available for pairing.
     #[inline]
+    #[must_use]
     pub fn value(&self) -> u16 {
         match self.odd {
             Some(high) => !add(self.sum, u16::from(high) << 8),
@@ -71,23 +74,228 @@ impl Bytewise for Internet {
                 at = 1;
             }
         }
-        // Eight bytes at a time, as one 64-bit word with its carry added
-        // back: 2^64 is 1 more than a multiple of 2^16 - 1, so this sum
-        // folds to the sum of the 16-bit words (RFC 1071 section 2(C)).
-        let mut words = bytes[at..].chunks_exact(8);
-        let mut sum = u64::from(self.sum);
-        while let Some(word) = words.next() {
-            sum = add_wide(sum, wide_word(word));
-        }
-        self.sum = fold_to_16(sum);
-        let rest = words.remainder();
-        let mut i = 0usize;
-        while let Some(&byte) = rest.get(i) {
+        let rest = &bytes[at..];
+        self.sum = add(self.sum, swapped(fold_to_16(total_le(rest))));
+        // `total_le` leaves out an odd last byte; it waits for its low byte.
+        if let Some(&byte) = rest.get(rest.len() - rest.len() % 2) {
             self.byte(byte);
-            i = i.saturating_add(1);
         }
         bytes.len()
     }
+}
+
+/// The bytes `total_le` sums at once: 2^30, so under 2^27 words.
+const BLOCK_BYTES: usize = 1_073_741_824;
+
+/// Below this many bytes `total_le` and `internet` take `sum_short`, chains
+/// of adds with carry as Linux has them, instead of the vector loop, whose
+/// main step is 128 bytes on x86-64-v3 and 64 on aarch64. `sum_short`
+/// covers every length below 72. On the M4 the chain beat the vector loop
+/// at 64 bytes (1.48 against 3.31 ns), so aarch64 takes it below 72 too.
+const SHORT_BYTES: usize = 72;
+
+/// The sum of the little-endian 16-bit words of `bytes`, an odd last byte
+/// left out, as a number that folds as that sum does.
+///
+/// Little-endian words give the sum of the big-endian words with its two
+/// bytes swapped (RFC 1071 section 2(B)); `swapped` puts them back after
+/// the fold.
+#[inline]
+fn total_le(bytes: &[u8]) -> u64 {
+    if bytes.len() < SHORT_BYTES {
+        sum_short(bytes)
+    } else {
+        total_blocks(bytes)
+    }
+}
+
+/// A short run in chains of adds with carry, as Linux sums one on x86-64
+/// (`csum_partial`): 64 bytes in one chain when they are there, or else
+/// 40, and exactly 40, an IPv6 header, done there; then `sum_rest`. One
+/// chain of eight words beat DPDK's vector step at 64 bytes, where 40, 16
+/// and 8 did not. Every length below 72 is covered: after 64 bytes fewer
+/// than 8 are left, after 40 fewer than 32.
+#[inline]
+fn sum_short(bytes: &[u8]) -> u64 {
+    if let Some(span) = span_at(bytes, 0, 64) {
+        return sum_rest(bytes, add_words(0, span, 8), 64);
+    }
+    match span_at(bytes, 0, 40) {
+        Some(span) => {
+            let sum = add_words(0, span, 5);
+            if bytes.len() == 40 {
+                sum
+            } else {
+                sum_rest(bytes, sum, 40)
+            }
+        }
+        None => sum_rest(bytes, 0, 0),
+    }
+}
+
+/// `sum` and the bytes of a short run from `at`, fewer than 64 of them:
+/// 32, 16 and 8 bytes, each one chain of adds with carry, then the last 4
+/// and 2 bytes.
+#[inline]
+fn sum_rest(bytes: &[u8], sum: u64, at: usize) -> u64 {
+    let mut sum = sum;
+    let mut at = at;
+    if let Some(span) = span_at(bytes, at, 32) {
+        sum = add_words(sum, span, 4);
+        at += 32;
+    }
+    if let Some(span) = span_at(bytes, at, 16) {
+        sum = add_words(sum, span, 2);
+        at += 16;
+    }
+    if let Some(span) = span_at(bytes, at, 8) {
+        sum = add_words(sum, span, 1);
+        at += 8;
+    }
+    if let Some(quad) = span_at(bytes, at, 4) {
+        let mut tail = le_quad(quad);
+        if let Some(pair) = span_at(bytes, at + 4, 2) {
+            tail += le_pair(pair);
+        }
+        sum = add_wide(sum, tail);
+    } else if let Some(pair) = span_at(bytes, at, 2) {
+        sum = add_wide(sum, le_pair(pair));
+    }
+    sum
+}
+
+/// Two bytes as one little-endian number.
+#[inline]
+fn le_pair(pair: &[u8]) -> u64 {
+    u64::from(u16::from_le_bytes([byte_in(pair, 0), byte_in(pair, 1)]))
+}
+
+/// `sum` and the first `count` 8-byte words of `span` in one chain of adds
+/// with carry, the last carry added back: with `count` known, one `adc`
+/// per word on x86-64 and one `adcs` on aarch64.
+#[inline]
+fn add_words(sum: u64, span: &[u8], count: usize) -> u64 {
+    let mut total = sum;
+    let mut carry = false;
+    let mut word = 0usize;
+    while word < count {
+        (total, carry) = add_carry(total, le_word_at(span, 8 * word), carry);
+        word += 1;
+    }
+    with_carry(total, carry)
+}
+
+/// A sum with the carry out of it added back. Never wraps: a chain that
+/// starts with no carry never ends with all ones and a carry.
+#[inline]
+const fn with_carry(sum: u64, carry: bool) -> u64 {
+    sum.wrapping_add(if carry { 1 } else { 0 })
+}
+
+/// `sum + word + carry` as a 64-bit sum and the carry out of it.
+#[inline]
+const fn add_carry(sum: u64, word: u64, carry: bool) -> (u64, bool) {
+    let (first, over) = sum.overflowing_add(word);
+    let (total, again) = first.overflowing_add(if carry { 1 } else { 0 });
+    (total, over | again)
+}
+
+/// Any number of bytes in blocks: a block holds fewer than 2^32 eight-byte
+/// words, so `sum_le` cannot overflow on it, and each block adds its folded
+/// sum. Below 2^63.
+#[allow(clippy::chunks_exact_to_as_chunks, clippy::while_let_on_iterator)]
+#[inline]
+fn total_blocks(bytes: &[u8]) -> u64 {
+    let mut blocks = bytes.chunks_exact(BLOCK_BYTES);
+    let mut total = sum_le(blocks.remainder());
+    while let Some(block) = blocks.next() {
+        total += u64::from(fold_to_16(sum_le(block)));
+    }
+    total
+}
+
+/// The sum of the little-endian 16-bit words of a block of at most 2^30
+/// bytes, an odd last byte left out. It is below 2^61.
+///
+/// Each architecture takes the loop its vector unit runs fastest; both are
+/// compiled, translated and proved, and `cfg!` picks one.
+#[inline]
+fn sum_le(bytes: &[u8]) -> u64 {
+    if cfg!(target_arch = "aarch64") {
+        sum_le_widened(bytes)
+    } else {
+        sum_le_halves(bytes)
+    }
+}
+
+/// Four bytes at a time as a 32-bit word added into a 64-bit sum: on
+/// aarch64 one widening add (`uaddw`) per four lanes, the form Apple's
+/// cores run fastest.
+#[allow(clippy::chunks_exact_to_as_chunks, clippy::while_let_on_iterator)]
+#[inline]
+fn sum_le_widened(bytes: &[u8]) -> u64 {
+    let mut quads = bytes.chunks_exact(4);
+    let mut sum = 0u64;
+    while let Some(quad) = quads.next() {
+        sum = sum.wrapping_add(le_quad(quad));
+    }
+    let mut pairs = quads.remainder().chunks_exact(2);
+    while let Some(pair) = pairs.next() {
+        sum += u64::from(u16::from_le_bytes([byte_in(pair, 0), byte_in(pair, 1)]));
+    }
+    sum
+}
+
+/// Eight bytes at a time as a 64-bit word: `full` adds the words wrapping
+/// at 2^64 and `high` adds their high halves, so `full - high * 2^32` is
+/// the exact sum of their low halves, and the sum of the low and high
+/// halves folds as the 16-bit words do (2^32 is 1 more than a multiple of
+/// 2^16 - 1). Each word costs one shift and two adds, with no carry
+/// between words: the fastest form on x86-64, with SSE2 or AVX2.
+#[allow(clippy::chunks_exact_to_as_chunks, clippy::while_let_on_iterator)]
+#[inline]
+fn sum_le_halves(bytes: &[u8]) -> u64 {
+    let mut words = bytes.chunks_exact(8);
+    let mut full = 0u64;
+    let mut high = 0u64;
+    while let Some(word) = words.next() {
+        let value = le_word(word);
+        full = full.wrapping_add(value);
+        high = high.wrapping_add(value >> 32);
+    }
+    let mut sum = full.wrapping_sub(high << 32) + high;
+    let mut pairs = words.remainder().chunks_exact(2);
+    while let Some(pair) = pairs.next() {
+        sum += u64::from(u16::from_le_bytes([byte_in(pair, 0), byte_in(pair, 1)]));
+    }
+    sum
+}
+
+/// The eight bytes from `at` as one little-endian 64-bit word, for a span
+/// known to hold them.
+#[inline]
+fn le_word_at(span: &[u8], at: usize) -> u64 {
+    match span_at(span, at, 8) {
+        Some(word) => le_word(word),
+        None => 0,
+    }
+}
+
+/// Eight bytes as one little-endian 64-bit word: a chunk from
+/// `chunks_exact(8)`, read with one load.
+#[inline]
+fn le_word(word: &[u8]) -> u64 {
+    match <[u8; 8]>::try_from(word) {
+        Ok(bytes) => u64::from_le_bytes(bytes),
+        Err(_) => 0,
+    }
+}
+
+/// A 16-bit sum of little-endian words as the sum of the same words
+/// big-endian: its two bytes swapped.
+#[inline]
+const fn swapped(sum: u16) -> u16 {
+    sum.rotate_left(8)
 }
 
 impl SM<u8> for Internet {
@@ -99,50 +307,67 @@ impl SM<u8> for Internet {
 
 /// The checksum of a complete message; a correctly checksummed message gives zero.
 #[inline]
+#[must_use]
 pub fn internet(bytes: &[u8]) -> u16 {
-    let mut state = Internet::new();
-    state.step(Time(0), &mut Piece::new(Borrowed(bytes)));
-    state.value()
+    if bytes.len() < SHORT_BYTES {
+        complement(bytes, sum_short(bytes))
+    } else {
+        internet_long(bytes)
+    }
 }
 
-/// Eight bytes as one big-endian 64-bit word: the bytes of a chunk from
-/// `chunks_exact(8)`.
+/// `internet` from `SHORT_BYTES` on, out of line, so the short path saves
+/// no registers for the vector loop.
+#[inline(never)]
+fn internet_long(bytes: &[u8]) -> u16 {
+    complement(bytes, total_blocks(bytes))
+}
+
+/// The checksum from `total`, the sum of the even part of `bytes`.
 #[inline]
-fn wide_word(word: &[u8]) -> u64 {
-    u64::from_be_bytes([
-        byte_in(word, 0),
-        byte_in(word, 1),
-        byte_in(word, 2),
-        byte_in(word, 3),
-        byte_in(word, 4),
-        byte_in(word, 5),
-        byte_in(word, 6),
-        byte_in(word, 7),
-    ])
+fn complement(bytes: &[u8], total: u64) -> u16 {
+    let mut total = total;
+    // An odd last byte is the high byte of a word whose low byte is zero:
+    // little-endian, the byte itself.
+    if let Some(&byte) = bytes.get(bytes.len() - bytes.len() % 2) {
+        total = add_wide(total, u64::from(byte));
+    }
+    !swapped(fold_to_16(total))
 }
 
 /// The one's-complement sum of two 64-bit words: their sum with the carry
 /// added back.
 #[inline]
-fn add_wide(sum: u64, word: u64) -> u64 {
+const fn add_wide(sum: u64, word: u64) -> u64 {
     let (total, carry) = sum.overflowing_add(word);
     if carry { total + 1 } else { total }
 }
 
+/// Four bytes as one little-endian number.
+#[inline]
+fn le_quad(quad: &[u8]) -> u64 {
+    match <[u8; 4]>::try_from(quad) {
+        Ok(bytes) => u64::from(u32::from_le_bytes(bytes)),
+        Err(_) => 0,
+    }
+}
+
 /// The one's-complement sum of two words: their sum with the carry added back.
 #[inline]
-fn add(sum: u16, word: u16) -> u16 {
+const fn add(sum: u16, word: u16) -> u16 {
     let (total, carry) = sum.overflowing_add(word);
     if carry { total + 1 } else { total }
 }
 
 /// Folds every carry above 16 bits back in, as RFC 1071 section 4.1 does.
+/// Adding a number to itself with its halves swapped leaves, in the high
+/// half, the one's-complement sum of the halves: their sum with the carry
+/// out of the low half added back. Once from 64 bits to 32, once from 32
+/// to 16.
 #[inline]
-fn fold_to_16(mut sum: u64) -> u16 {
-    while sum >> 16 != 0 {
-        sum = (sum & 0xffff) + (sum >> 16);
-    }
-    sum as u16
+const fn fold_to_16(sum: u64) -> u16 {
+    let half = (sum.wrapping_add(sum.rotate_left(32)) >> 32) as u32;
+    (half.wrapping_add(half.rotate_left(16)) >> 16) as u16
 }
 
 /// A reflected CRC, initialized with all ones and complemented on reading.
@@ -187,10 +412,14 @@ impl<const POLY: u32> Crc<POLY> {
         tables
     };
 
+    /// A CRC over no bytes yet, its register all ones.
+    #[must_use]
     pub const fn new() -> Self {
         Self { state: !0 }
     }
 
+    /// The CRC of the bytes so far: the register, complemented.
+    #[must_use]
     pub const fn value(&self) -> u32 {
         !self.state
     }
@@ -267,6 +496,7 @@ fn entry(table: &[u32; 256], index: u32) -> u32 {
 
 /// The IEEE checksum of a complete message.
 #[inline]
+#[must_use]
 pub fn crc32(bytes: &[u8]) -> u32 {
     let mut state = Crc32::new();
     state.step(Time(0), &mut Piece::new(Borrowed(bytes)));
@@ -275,6 +505,7 @@ pub fn crc32(bytes: &[u8]) -> u32 {
 
 /// The Castagnoli checksum of a complete message.
 #[inline]
+#[must_use]
 pub fn crc32c(bytes: &[u8]) -> u32 {
     let mut state = Crc32c::new();
     state.step(Time(0), &mut Piece::new(Borrowed(bytes)));

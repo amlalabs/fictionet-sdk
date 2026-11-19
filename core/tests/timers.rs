@@ -1,7 +1,10 @@
+//! The timer table against a map of pending deadlines, over seeded
+//! operations and every capacity, with its refusals.
+
 use fictionet_core::{Time, TimerArmError, TimerTable};
 use std::collections::BTreeMap;
 
-fn random(state: &mut u64) -> u64 {
+const fn random(state: &mut u64) -> u64 {
     *state ^= state.wrapping_shl(13);
     *state ^= state.wrapping_shr(7);
     *state ^= state.wrapping_shl(17);

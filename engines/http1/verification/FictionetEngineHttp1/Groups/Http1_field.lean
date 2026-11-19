@@ -6,7 +6,7 @@ public import FictionetProtoHttp1.Groups.http1_decoder_Field
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,10 +42,13 @@ def Http1.field
   | none =>
     fictionet_proto_http1.http1.decoder.Decoder.field self.decoder index
   | some count =>
-    if (index >= count) || (index >= LINES)
+    if index >= count
     then ok none
     else
-      let source ← Array.index_usize self.field_rows index
-      fictionet_proto_http1.http1.decoder.Decoder.field self.decoder source
+      if index >= LINES
+      then ok none
+      else
+        let source ← Array.index_usize self.field_rows index
+        fictionet_proto_http1.http1.decoder.Decoder.field self.decoder source
 
 end fictionet_engine_http1
