@@ -349,11 +349,33 @@ pending, nothing taken or given. -/
 def Init (config : Config) (h : Host) : Prop :=
   (∃ c, h.link = initial config c) ∧ h.pending = [] ∧ h.trace = ⟨[], [], [], []⟩
 
+/-- Every frame is one a sender may emit for some Ethernet request (IEEE
+802.3 clause 3; IEEE 802.1Q clause 9): addresses, Length/Type, client data
+and permitted pad, within the frame capacity. -/
+def Framed (frames : List Bytes) : Prop := ∀ w ∈ frames, ∃ r, Link.Eth.Encodes r w
+
+/-- A frame `OutputFrame` allows is an Ethernet frame. -/
+theorem outputFrame_framed {s : State} {layer : Link.Nd.Ipv6Layer} {cause : Link.Nd.Cause}
+    {o : Output} {wire : Bytes} (h : OutputFrame s layer cause o wire) :
+    ∃ r, Link.Eth.Encodes r wire := by
+  unfold OutputFrame at h
+  split at h
+  · obtain ⟨r, -, -, -, e⟩ := h
+    exact ⟨r, e⟩
+  · obtain ⟨r, -, -, -, -, e⟩ := h
+    exact ⟨r, e⟩
+  · split at h
+    · obtain ⟨r, -, -, -, -, -, e⟩ := h
+      exact ⟨r, e⟩
+    · obtain ⟨_, _, _, r, _, _, _, _, _, e⟩ := h
+      exact ⟨r, e.2.2.2.1⟩
+  · exact h.elim
+
 /-- The link host as a two-way machine, for the IPv6 providers `layer` and
 the configuration `config`. -/
 def spec (layer : Link.Nd.Ipv6Layer) (config : Config) : Spec Host Bytes Up Command Bytes where
   init := Init config
-  Inv _ := True
+  Inv h := Framed h.trace.down
   takeBelow := Step (TakeFrame layer)
   takeAbove := Step TakeCommand
   roomBelow := room
@@ -366,7 +388,7 @@ def spec (layer : Link.Nd.Ipv6Layer) (config : Config) : Spec Host Bytes Up Comm
   AssumesBelow _ := True
   AssumesAbove _ := True
   GuaranteesUp _ := True
-  GuaranteesDown _ := True
+  GuaranteesDown := Framed
 
 /-! ## Laws -/
 
@@ -431,12 +453,34 @@ theorem spec_laws (layer : Link.Nd.Ipv6Layer) (config : Config) : (spec layer co
     cases g with
     | frame => rfl
     | none => simp
-  inv_init := fun _ => trivial
-  inv_takeBelow := fun _ _ => trivial
-  inv_takeAbove := fun _ _ => trivial
-  inv_giveUp := fun _ _ => trivial
-  inv_giveDown := fun _ _ => trivial
-  guarantees := fun _ => ⟨trivial, trivial⟩
+  inv_init := fun i => by
+    show Framed _
+    rw [i.2.2]
+    intro w m
+    cases m
+  inv_takeBelow := fun inv s => by
+    show Framed _
+    rw [step_below s]
+    exact inv
+  inv_takeAbove := fun inv s => by
+    show Framed _
+    rw [step_above s]
+    exact inv
+  inv_giveUp := fun inv g => by
+    cases g with
+    | pending => exact inv
+    | output => exact inv
+    | none => exact inv
+  inv_giveDown := fun inv g => by
+    cases g with
+    | frame _ _ f =>
+      intro w m
+      rcases List.mem_append.mp m with old | new
+      · exact inv w old
+      · rw [List.mem_singleton.mp new]
+        exact outputFrame_framed f
+    | none => exact inv
+  guarantees := fun inv => ⟨trivial, inv⟩
 
 #print axioms spec_laws
 
