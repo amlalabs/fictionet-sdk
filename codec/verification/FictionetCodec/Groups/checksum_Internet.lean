@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_fold_to_16
 public import FictionetCodec.Groups.checksum_add
-public import FictionetCodec.Groups.checksum_swapped
 public import FictionetCodec.Groups.checksum_SHORT_BYTES
+public import FictionetCodec.Groups.checksum_swapped
+public import FictionetCodec.Groups.checksum_Run
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -43,11 +44,10 @@ def checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
     let i1 ← checksum.add self.sum i
     ok { sum := i1, odd := o1 }
 
-/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]:
-    Source: 'codec/src/checksum.rs'
-    Visibility: public -/
-def checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-  (self : checksum.Internet) (bytes : Slice Std.U8) :
+/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::take]:
+    Source: 'codec/src/checksum.rs' -/
+def checksum.Internet.take
+  (self : checksum.Internet) (bytes : Slice Std.U8) (how : checksum.Run) :
   Result (Std.Usize × checksum.Internet)
   := do
   let b := core.option.Option.is_some self.odd
@@ -69,7 +69,7 @@ def checksum.Internet.Insts.Fictionet_codecParseBytewise.run
     core.slice.index.Slice.index
       (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) bytes
       { start := «at» }
-  let i ← checksum.total_le rest
+  let i ← checksum.total_le rest how
   let i1 ← checksum.fold_to_16 i
   let i2 ← checksum.swapped i1
   let i3 ← checksum.add self1.sum i2
@@ -87,6 +87,26 @@ def checksum.Internet.Insts.Fictionet_codecParseBytewise.run
         { self1 with sum := i3 } byte
   let i8 := Slice.len bytes
   ok (i8, self2)
+
+/-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::take_long]:
+    Source: 'codec/src/checksum.rs' -/
+def checksum.Internet.take_long
+  (self : checksum.Internet) (bytes : Slice Std.U8) :
+  Result (Std.Usize × checksum.Internet)
+  := do
+  checksum.Internet.take self bytes checksum.Run.Blocks
+
+/-- [fictionet_codec::checksum::{impl fictionet_codec::parse::Bytewise for fictionet_codec::checksum::Internet}::run]:
+    Source: 'codec/src/checksum.rs'
+    Visibility: public -/
+def checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+  (self : checksum.Internet) (bytes : Slice Std.U8) :
+  Result (Std.Usize × checksum.Internet)
+  := do
+  let i := Slice.len bytes
+  if i < checksum.SHORT_BYTES
+  then checksum.Internet.take self bytes checksum.Run.Short
+  else checksum.Internet.take_long self bytes
 
 /-- [fictionet_codec::checksum::{fictionet_codec::checksum::Internet}::value]:
     Source: 'codec/src/checksum.rs'

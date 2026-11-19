@@ -55,6 +55,7 @@ public import FictionetCodec.Groups.checksum_vector_BATCH_BYTES
 public import FictionetCodec.Groups.checksum_vector_quad_sum
 public import FictionetCodec.Groups.checksum_fold_to_16
 public import FictionetCodec.Groups.checksum_add
+public import FictionetCodec.Groups.checksum_SHORT_BYTES
 public import FictionetCodec.Groups.checksum_swapped
 public import FictionetCodec.Groups.checksum_byte_in
 public import FictionetCodec.Groups.checksum_le_word
@@ -68,12 +69,14 @@ public import FictionetCodec.Groups.checksum_with_carry
 public import FictionetCodec.Groups.checksum_add_words_loop
 public import FictionetCodec.Groups.checksum_add_wide
 public import FictionetCodec.Groups.checksum_le_pair
-public import FictionetCodec.Groups.checksum_SHORT_BYTES
+public import FictionetCodec.Groups.checksum_Run
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_vector_internet_simd_loop
 public import FictionetCodec.Groups.checksum_Internet_Insts_CoreCloneClone_clone
 public import FictionetCodec.Groups.checksum_Internet_new
 public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_full
+public import FictionetCodec.Groups.checksum_Run_Insts_CoreCloneClone_clone
+public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_coreSMU8_step
 public import FictionetCodec.Groups.checksum_complement
 public import FictionetCodec.Groups.checksum_Crc
 public import FictionetCodec.Groups.checksum_entry
