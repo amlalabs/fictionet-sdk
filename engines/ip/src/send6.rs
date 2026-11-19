@@ -11,7 +11,7 @@ use fictionet_core::Stream;
 
 use crate::buffer::Buffer;
 use crate::engine::{Frame, Ip, Key, Output, Recent, Send, passed, push_over};
-use crate::send::{Ext6, Head, ID_DRAWS, sent_prefix};
+use crate::send::{Ext6, Head, ID_DRAWS, ID_OCTETS, sent_prefix};
 use crate::types::{Address, Held};
 use crate::wire::{byte_at, put16, put32, put128};
 
@@ -267,8 +267,13 @@ impl<B, const Q: usize, const S: usize, const F: usize, const H: usize> Ip<B, Q,
     /// A Fragment Identification for the pair from the identification
     /// stream (RFC 7739 5), with the draws it took: a draw not in use, after
     /// at most `ID_DRAWS` draws the first value after the last draw not in
-    /// use. The stream moves on only when the packet goes out.
+    /// use. None when the stream cannot give `ID_DRAWS` more draws (its end,
+    /// 2^70 octets in: a run limit, past which the send is refused, as for
+    /// `fresh_id`). The stream moves on only when the packet goes out.
     fn fresh_id6(&self, source: u128, destination: u128) -> Option<(u32, u32)> {
+        if !self.ids.can_draw(ID_OCTETS) {
+            return None;
+        }
         let mut ids: Stream = self.ids.clone();
         let mut draws = 0;
         let mut id = 0;
