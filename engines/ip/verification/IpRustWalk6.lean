@@ -612,7 +612,7 @@ theorem known_conf (c : config.Config) (Q S F H : Usize) :
     ∀ k, (conf c Q S F H).knownOption6 k = bit c.known_option6 k := fun _ => rfl
 
 /-- `byte_after` is `byteAt p (at + k)`, without forming the sum. -/
-theorem byte_after_spec (p : Slice U8) (at_ k : Usize) :
+theorem byte_after_read (p : Slice U8) (at_ k : Usize) :
     ∃ b, walk6.byte_after p at_ k = ok b ∧ b.val = byteAt (octets p.val) (at_.val + k.val) := by
   unfold walk6.byte_after
   by_cases h1 : at_ < Slice.len p
@@ -658,7 +658,7 @@ theorem extension_step_spec (c : config.Config) (Q S F H : Usize) (p : Slice U8)
     rw [place a] at b
     simp [orderFirst] at b
   unfold walk6.Config.extension_step
-  obtain ⟨i1, hi1, i1v⟩ := byte_after_spec p position 1#usize
+  obtain ⟨i1, hi1, i1v⟩ := byte_after_read p position 1#usize
   have i1v' : i1.val = byteAt (octets p.val) (position.val + 1) := by simpa using i1v
   have b1 : i1.val < 256 := by scalar_tac
   obtain ⟨i3, hi3, i3v⟩ := ok_of_spec (Usize.mul_spec (x := 8#usize)
@@ -963,7 +963,7 @@ end IpRust
 #print axioms IpRust.options6_spec
 #print axioms IpRust.missing_jumbo_spec
 #print axioms IpRust.fragment_step_spec
-#print axioms IpRust.byte_after_spec
+#print axioms IpRust.byte_after_read
 #print axioms IpRust.extension_step_spec
 #print axioms IpRust.walk_step_spec
 #print axioms IpRust.walk6_loop_spec
