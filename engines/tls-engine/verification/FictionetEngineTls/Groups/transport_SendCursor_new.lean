@@ -10,7 +10,7 @@ public import FictionetEngineTls.Groups.transport_ReadState
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.write_FatalAlert
-public import FictionetEngineTls.Groups.transport_Transport_push_terminal
+public import FictionetEngineTls.Groups.transport_push_terminal
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,20 +58,17 @@ def write.TransportSessionConnectionBWritePTOutputN.finish_abort
     | write.FatalAlert.Wire alert1 =>
       do
       let output2 ←
-        transport.Transport.push_terminal self output
-          (transport.Effect.Protocol (control.Output.Alert alert1))
+        transport.push_terminal output (transport.Effect.Protocol
+          (control.Output.Alert alert1))
       ok (output2, true)
   let output2 ←
-    transport.Transport.push_terminal self output1 (transport.Effect.Protocol
+    transport.push_terminal output1 (transport.Effect.Protocol
       (control.Output.Log description))
   let output3 ←
-    transport.Transport.push_terminal self output2 (transport.Effect.Failed
-      description)
+    transport.push_terminal output2 (transport.Effect.Failed description)
   let output4 ←
     if close
-    then
-      transport.Transport.push_terminal self output3
-        transport.Effect.CloseWrite
+    then transport.push_terminal output3 transport.Effect.CloseWrite
     else ok output3
   let sc ← transport.SendCursor.new (control.Output E)
   ok

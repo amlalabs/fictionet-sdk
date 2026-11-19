@@ -11,7 +11,7 @@ use crate::write::{EarlyWrite, Write};
 
 /// Handshake state and the write guards that are changed by handshake messages.
 pub struct SendState<S> {
-    /// A received KeyUpdate requires a response before sending application data.
+    /// A received `KeyUpdate` requires a response before sending application data.
     pub key_update_pending: bool,
     /// Application octets already sent under the early traffic key by early sends.
     pub early_sent_bytes: u64,
@@ -50,7 +50,7 @@ impl<A: Aead, S> Directions<A, S> {
 }
 
 impl<B, A: Aead, S> Connection<B, Directions<A, S>> {
-    fn regular_application_allowed(&self) -> bool {
+    const fn regular_application_allowed(&self) -> bool {
         if matches!(self.progress.side, Side::Client) & self.state.state.state.auth_response_pending
         {
             return false;
@@ -58,7 +58,7 @@ impl<B, A: Aead, S> Connection<B, Directions<A, S>> {
         self.progress.local_finished()
     }
 
-    fn early_written(&self, bytes: usize) -> Option<u64> {
+    const fn early_written(&self, bytes: usize) -> Option<u64> {
         if matches!(self.progress.side, Side::Server) {
             return None;
         }
@@ -96,7 +96,7 @@ impl<B, A: Aead, S> Connection<B, Directions<A, S>> {
         &mut self,
         payload: &[u8],
         buffer: SendBuffer,
-        application: Application,
+        application: &Application,
     ) -> Result<WireRecord, SendBuffer> {
         if self.progress.write_closed
             | self.state.canceled
@@ -120,29 +120,38 @@ impl<B: AsRef<[u8]>, A: Aead, S, P, E, const T: usize, const N: usize>
     Transport<Session<Connection<B, Directions<A, S>>, P, T>, Output<E>, N>
 {
     /// Send one application record. A refusal returns both owners unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns the payload and send buffer when writing is unavailable or the queue is full.
     pub fn application(
         &mut self,
         payload: Piece<B>,
         buffer: SendBuffer,
     ) -> Result<(), (Piece<B>, SendBuffer)> {
-        self.send_application(payload, buffer, Application::Regular)
+        self.send_application(payload, buffer, &Application::Regular)
     }
 
     /// Send one 0-RTT application record from the selected PSK's byte budget.
     /// A refusal returns both owners unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns both owners when early writing is unavailable, its byte budget is exhausted,
+    /// or the output queue is full.
     pub fn early_application(
         &mut self,
         payload: Piece<B>,
         buffer: SendBuffer,
     ) -> Result<(), (Piece<B>, SendBuffer)> {
-        self.send_application(payload, buffer, Application::Early)
+        self.send_application(payload, buffer, &Application::Early)
     }
 
     fn send_application(
         &mut self,
         payload: Piece<B>,
         buffer: SendBuffer,
-        application: Application,
+        application: &Application,
     ) -> Result<(), (Piece<B>, SendBuffer)> {
         if !self.outgoing.is_empty() {
             return Err((payload, buffer));

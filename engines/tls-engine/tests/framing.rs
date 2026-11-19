@@ -1,3 +1,5 @@
+//! TLS record framing and handshake reassembly boundaries.
+
 use fictionet_core::{Piece, Source};
 use fictionet_engine_tls::handshake::{
     Epoch, Error, Fragment, MessageFragment, Reassembly, Receiver, ends_record,
@@ -136,9 +138,9 @@ fn whole_and_fragmented_messages_have_the_same_bytes() {
         assert_eq!(input.pending(), data);
         assert_eq!(input.next(&[], 0), Err(Error::Undrained));
         input.clear();
-        assert!(input.pending().is_empty());
+        assert_eq!(input.pending(), []);
         assert_eq!(input.next(&data, 0), Ok(Fragment::Direct { end: 8 }));
-        assert!(input.pending().is_empty());
+        assert_eq!(input.pending(), []);
     }
 }
 
@@ -165,7 +167,7 @@ fn header_precedes_body_storage_and_boundary_follows_decoding() {
         input.next(&[20, 0, 0, 1, 7, 8], 0),
         Ok(Fragment::Direct { end: 5 })
     );
-    assert!(input.pending().is_empty());
+    assert_eq!(input.pending(), []);
     assert_eq!(input.next(&[20, 0], 0), Ok(Fragment::Pending));
     assert_eq!(
         input.next(&[0, 1, 7, 8], 0),

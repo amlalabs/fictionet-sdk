@@ -11,6 +11,7 @@ public import FictionetEngineTls.Groups.handshake_Epoch_same
 public import FictionetEngineTls.Groups.handshake_HEADER
 public import FictionetEngineTls.Groups.handshake_Error
 public import FictionetEngineTls.Groups.handshake_Fragment
+public import FictionetEngineTls.Groups.handshake_Reassembly_start_fragment
 public import FictionetEngineTls.Groups.handshake_ends_record
 public import FictionetEngineTls.Groups.handshake_MessageFragment
 @[expose] public section

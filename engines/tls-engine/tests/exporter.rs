@@ -1,3 +1,5 @@
+//! TLS exporter derivation and refusal behavior.
+
 use fictionet_core::{Holds, Source};
 use fictionet_crypto::{Sha256, Sha384, tls13};
 use fictionet_engine_tls::control::{Connection, Output, Progress, Side};

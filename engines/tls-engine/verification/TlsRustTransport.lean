@@ -6,6 +6,12 @@ import TlsClock
 open Aeneas Aeneas.Std Result
 open fictionet_engine_tls transport
 
+-- The queue operation no longer takes the unused transport receiver.
+abbrev fictionet_engine_tls.transport.Transport.push_terminal
+    {S : Type _} {E : Type _} {N : Usize} (_rust : Transport S E N)
+    (q : fictionet_core.queue.Queue (Effect E) N) (item : Effect E) :=
+  transport.push_terminal q item
+
 namespace TlsRust.TransportProofs
 
 variable {S E : Type} {N : Usize}
@@ -89,7 +95,7 @@ theorem push_terminal (rust : Transport S E N) (q : fictionet_core.queue.Queue (
     ∃ q', Transport.push_terminal rust q item = ok q' ∧ QueueProofs.Holds q' (items ++ [item]) := by
   obtain ⟨r, q', push, success | full⟩ := QueueProofs.push_spec q items held item
   · obtain ⟨_, rfl, held'⟩ := success
-    exact ⟨q', by simp [Transport.push_terminal, push], held'⟩
+    exact ⟨q', by simp [Transport.push_terminal, transport.push_terminal, push], held'⟩
   · omega
 
 private theorem empty_queue (rust : Transport S E N) (space : 6 ≤ N.val)

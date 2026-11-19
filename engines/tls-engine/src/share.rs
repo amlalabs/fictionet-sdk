@@ -18,19 +18,19 @@ pub trait PrivateShare<K> {
 
 /// The endpoint's current handshake phase.
 pub enum Phase {
-    /// Waiting for the first ClientHello to be sent or received.
+    /// Waiting for the first `ClientHello` to be sent or received.
     Start,
-    /// The server owes its first response to a ClientHello.
+    /// The server owes its first response to a `ClientHello`.
     AnswerHello,
-    /// A HelloRetryRequest requires another ClientHello.
+    /// A `HelloRetryRequest` requires another `ClientHello`.
     RetryHello,
-    /// The server owes EncryptedExtensions.
+    /// The server owes `EncryptedExtensions`.
     EncryptedExtensions,
     /// The server chooses its authentication path.
     ServerAuth,
     /// The server owes its Certificate.
     ServerCertificate,
-    /// The server owes its CertificateVerify.
+    /// The server owes its `CertificateVerify`.
     ServerVerify,
     /// The server owes its Finished.
     ServerFinished,
@@ -38,7 +38,7 @@ pub enum Phase {
     ClientStart,
     /// The client owes its Certificate.
     ClientCertificate,
-    /// The client owes its CertificateVerify.
+    /// The client owes its `CertificateVerify`.
     ClientVerify,
     /// The client owes its Finished.
     ClientFinished,
@@ -47,7 +47,7 @@ pub enum Phase {
 }
 
 impl Phase {
-    fn can_prepare_share(&self) -> bool {
+    const fn can_prepare_share(&self) -> bool {
         matches!(self, Self::Start | Self::RetryHello | Self::AnswerHello)
     }
 }
@@ -67,6 +67,7 @@ pub struct Shares<K> {
 
 impl<K> Shares<K> {
     /// Allocate one stable slot per configured group before receiving input.
+    #[must_use]
     pub fn new(groups: &[u16]) -> Self {
         let mut slots = Vec::with_capacity(groups.len());
         let mut index = 0;
@@ -99,6 +100,7 @@ impl<K> Shares<K> {
     }
 
     /// Retrieve a prepared private key by its named group.
+    #[must_use]
     pub fn get(&self, group: u16) -> Option<&K> {
         let Some(index) = self.slot(group) else {
             return None;

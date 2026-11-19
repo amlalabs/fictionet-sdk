@@ -7,14 +7,17 @@ use crate::{
     transport::{ReadState, Session, Transport},
 };
 
+/// Hash selected by the negotiated cipher suite.
 #[derive(Clone, Copy)]
 pub enum Hash {
+    /// SHA-256 with a 32-byte output.
     Sha256,
+    /// SHA-384 with a 48-byte output.
     Sha384,
 }
 
 impl Hash {
-    fn output_len(self) -> usize {
+    const fn output_len(self) -> usize {
         match self {
             Self::Sha256 => 32,
             Self::Sha384 => 48,
@@ -22,13 +25,16 @@ impl Hash {
     }
 }
 
+/// Digest or secret with the negotiated hash's output length.
 pub enum Digest {
+    /// SHA-256 output.
     Sha256([u8; 32]),
+    /// SHA-384 output.
     Sha384([u8; 48]),
 }
 
 impl Digest {
-    fn bytes(&self) -> &[u8] {
+    const fn bytes(&self) -> &[u8] {
         match self {
             Self::Sha256(digest) => digest,
             Self::Sha384(digest) => digest,
@@ -40,8 +46,11 @@ impl Digest {
 /// output; `expand` returns exactly the requested output length. Both
 /// perform HKDF-Expand-Label with the TLS 1.3 label prefix.
 pub trait Hkdf {
+    /// Hashes the supplied octets.
     fn hash(&self, hash: Hash, bytes: &[u8]) -> Digest;
+    /// Expands a TLS label to one digest.
     fn expand_digest(&self, hash: Hash, secret: &[u8], label: &[u8], context: &[u8]) -> Digest;
+    /// Expands a TLS label to the requested number of bytes.
     fn expand(
         &self,
         hash: Hash,
@@ -52,18 +61,26 @@ pub trait Hkdf {
     ) -> Vec<u8>;
 }
 
+/// Installed exporter secret and its hash algorithm.
 pub struct ExportKey {
+    /// Negotiated hash algorithm.
     pub hash: Hash,
+    /// Secret when the corresponding exporter is available.
     pub secret: Option<Digest>,
 }
 
+/// Normal and early exporter secrets for one connection.
 pub struct Exporters {
+    /// Exporter for the completed main handshake.
     pub normal: ExportKey,
+    /// Exporter for early data.
     pub early: ExportKey,
 }
 
 impl Exporters {
-    pub fn new() -> Self {
+    /// Creates exporter slots with no installed secrets.
+    #[must_use]
+    pub const fn new() -> Self {
         Self {
             normal: ExportKey {
                 hash: Hash::Sha256,
@@ -83,7 +100,7 @@ impl Default for Exporters {
     }
 }
 
-fn label_ascii(label: &[u8]) -> bool {
+const fn label_ascii(label: &[u8]) -> bool {
     let mut at = 0;
     while at < label.len() {
         let byte = label[at];
@@ -180,8 +197,9 @@ impl<B, S, P, E, const T: usize, const N: usize>
             return None;
         }
         match self.read_state() {
-            ReadState::Open(session) => session.state.export(crypto, early, label, context, len),
-            ReadState::Closed(session) => session.state.export(crypto, early, label, context, len),
+            ReadState::Open(session) | ReadState::Closed(session) => {
+                session.state.export(crypto, early, label, context, len)
+            }
             ReadState::Failed => None,
         }
     }
@@ -196,9 +214,8 @@ impl<B, S, P, E, const T: usize, const N: usize>
         context: Option<&[u8]>,
         len: usize,
     ) -> bool {
-        let bytes = match self.export_value(crypto, early, label, context, len) {
-            Some(bytes) => bytes,
-            None => return false,
+        let Some(bytes) = self.export_value(crypto, early, label, context, len) else {
+            return false;
         };
         self.emit(Output::Exported { bytes, early }).is_ok()
     }

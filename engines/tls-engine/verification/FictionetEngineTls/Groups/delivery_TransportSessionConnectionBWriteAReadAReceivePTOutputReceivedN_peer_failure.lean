@@ -17,7 +17,7 @@ public import FictionetEngineTls.Groups.delivery_Receive_application_allowed
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.read_ReadKey
 public import FictionetEngineTls.Groups.record_WriteKey
-public import FictionetEngineTls.Groups.transport_Transport_push_terminal
+public import FictionetEngineTls.Groups.transport_push_terminal
 public import FictionetEngineTls.Groups.transport_SendCursor_new
 public import FictionetEngineTls.Groups.transport_Transport_live_mut
 public import FictionetEngineTls.Groups.read_PreviewResult
@@ -25,7 +25,7 @@ public import FictionetEngineTls.Groups.read_Protection
 public import FictionetEngineTls.Groups.read_RecordPreview_payload
 public import FictionetEngineTls.Groups.read_RecordPreview_impl_content
 public import FictionetEngineTls.Groups.read_RecordPreview_defer
-public import FictionetEngineTls.Groups.handshake_Fragment
+public import FictionetEngineTls.Groups.handshake_Reassembly_start_fragment
 public import FictionetEngineTls.Groups.transport_Transport_output_room
 public import FictionetEngineTls.Groups.read_ReadyRecord
 public import FictionetEngineTls.Groups.delivery_TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN_push_received
@@ -66,16 +66,14 @@ def
     fictionet_core.queue.Queue.new (transport.Effect (control.Output
       (delivery.Received B))) N
   let queue1 ←
-    transport.Transport.push_terminal self queue (transport.Effect.Protocol
+    transport.push_terminal queue (transport.Effect.Protocol
       (control.Output.Protocol (delivery.Received.PeerAlert description)))
   let queue2 ←
-    transport.Transport.push_terminal self queue1 (transport.Effect.Protocol
+    transport.push_terminal queue1 (transport.Effect.Protocol
       (control.Output.Log description))
   let queue3 ←
-    transport.Transport.push_terminal self queue2 (transport.Effect.Failed
-      description)
-  let queue4 ←
-    transport.Transport.push_terminal self queue3 transport.Effect.CloseWrite
+    transport.push_terminal queue2 (transport.Effect.Failed description)
+  let queue4 ← transport.push_terminal queue3 transport.Effect.CloseWrite
   let sc ← transport.SendCursor.new (control.Output (delivery.Received B))
   ok
     {
