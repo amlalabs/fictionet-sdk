@@ -175,6 +175,7 @@ package ipSpec where
 @[default_target] lean_lib IpSend4Whole
 @[default_target] lean_lib IpRustSend4Whole
 @[default_target] lean_lib IpRustSendMixed
+@[default_target] lean_lib IpRustSend6
 @[default_target] lean_lib IpRustFrame
 @[default_target] lean_lib IpRustEngine
 
