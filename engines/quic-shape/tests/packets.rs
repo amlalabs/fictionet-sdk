@@ -1545,3 +1545,15 @@ fn local_and_peer_max_ack_delay_are_used_apart() {
     assert!(client.receive(&mut packet, Time(30)).is_ok());
     assert_eq!(client.timers.deadline(ACK_TIMER), Some(Time(40)));
 }
+
+/// RFC 9001 Appendix A.2: the client Initial IV with packet number 2.
+#[test]
+fn nonce_matches_rfc9001_appendix_a() {
+    let iv = [
+        0xfa, 0x04, 0x4b, 0x2f, 0x42, 0xa3, 0xfd, 0x3b, 0x46, 0xfb, 0x25, 0x5c,
+    ];
+    let expected = [
+        0xfa, 0x04, 0x4b, 0x2f, 0x42, 0xa3, 0xfd, 0x3b, 0x46, 0xfb, 0x25, 0x5e,
+    ];
+    assert_eq!(nonce(&iv, 2), expected);
+}
