@@ -2610,6 +2610,41 @@ large upper-layer send unless the request already supplies Hop-by-Hop. -/
 def sendPayloadLength6 (req : Send) : Nat :=
   req.payload.length + (if req.payload.length > 65535 ∧ req.protocol ≠ 0 then 8 else 0)
 
+/-- The options of the Hop-by-Hop header a request brings, from `position`
+to `finish`: `some` whether a Jumbo option is among them, when every option
+lies within `finish` and a Jumbo option is one a sender may write (RFC 2675
+2: Opt Data Len 4, alignment 4n+2, naming the payload length, which passes
+65,535; at most one, as `Ipv6Encodes` asks); `none` otherwise. -/
+def suppliedOptions6 (p : List UInt8) : Nat → Nat → Nat → Bool → Option Bool
+  | 0, position, finish, seen => if finish ≤ position then some seen else none
+  | fuel + 1, position, finish, seen =>
+    if finish ≤ position then some seen
+    else if byteAt p position = 0 then suppliedOptions6 p fuel (position + 1) finish seen
+    else if finish < position + 2 + byteAt p (position + 1) then none
+    else if byteAt p position = 194 then
+      if seen = true ∨ byteAt p (position + 1) ≠ 4 ∨ position % 4 ≠ 2 ∨ p.length ≤ 65535 ∨
+          be32 p (position + 2) ≠ p.length then none
+      else suppliedOptions6 p fuel (position + 6) finish true
+    else suppliedOptions6 p fuel (position + 2 + byteAt p (position + 1)) finish seen
+
+/-- RFC 2675 2-3 at the send boundary, for a request that brings its own
+Hop-by-Hop header (protocol 0). With a payload past 65,535 octets the header
+lies whole in the payload, every option inside it, with one Jumbo option a
+sender may write (`suppliedOptions6`). With a shorter payload the packet's
+Payload Length is not zero, so the header has no Jumbo option a receiver
+finds ("IPv6 Payload Length != 0 and Jumbo Payload option present" is an
+error). A payload past 65,535 octets, whoever brings its Jumbo option, has no
+Fragment header in its extension chain ("Fragment header present" is an
+error). -/
+def jumboOk6 (req : Send) : Bool :=
+  (!(65535 < req.payload.length) || !FictionetSpec.Ip.chainHasFragment req.protocol req.payload) &&
+  (req.protocol != 0 ||
+    (if 65535 < req.payload.length then
+      8 + 8 * byteAt req.payload 1 ≤ req.payload.length &&
+        suppliedOptions6 req.payload req.payload.length 2 (8 + 8 * byteAt req.payload 1) false ==
+          some true
+     else (jumboFieldFrom req.payload req.payload.length 2 (8 + 8 * byteAt req.payload 1)).isNone))
+
 /-- RFC 8200 3 and 5: a packet no larger than the path allows (`emtuS6`). The source is the
 node's own unicast address, or unspecified while it has none (RFC 4862 5.4);
 never multicast (RFC 4291 2.7). The unspecified address is never a destination
@@ -2626,8 +2661,7 @@ def Sendable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   unspecified6 req.destination = false ∧
   (∀ v, req.hopLimit = some v → v ≤ 255) ∧ req.tos ≤ 255 ∧ req.protocol ≤ 255 ∧
   req.options = [] ∧ sendPayloadLength6 req < 2^32 ∧
-  (req.payload.length > 65535 ∧ req.protocol = 0 →
-    jumboFieldFrom req.payload req.payload.length 2 (8 + 8 * byteAt req.payload 1) = some req.payload.length) ∧
+  jumboOk6 req = true ∧
   40 + sendPayloadLength6 req ≤ emtuS6 cfg s req.source req.destination ∧
   Routable cfg s true req.source req.destination req.tos ∧
   scopeZero6 req.destination = false
@@ -3139,6 +3173,41 @@ def Fragmentable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   Sendable4 cfg (s.setPathMtu false req.source req.destination req.tos 65535) req ∧
   Plannable4 cfg s req
 
+/-- RFC 8200 4.5: the fewest fragments that carry `length` octets at EMTU_S
+`emtu`. A fragment that is not the last carries a multiple of eight octets
+after the IPv6 and Fragment headers, so at most `(emtu - 48) / 8 * 8`; the
+last carries at most `emtu - 48`. -/
+def fragmentCount6 (emtu length : Nat) : Nat :=
+  if length ≤ emtu - 48 then 1
+  else 1 + (length - (emtu - 48) + ((emtu - 48) / 8 * 8 - 1)) / ((emtu - 48) / 8 * 8)
+
+/-- A request the host can send in fragments (`Transition.sendFragments6`):
+IPv6, too large for EMTU_S whole, sendable but for its size (`Sendable6`
+with the path at 65,575 octets), no Neighbor Discovery message (RFC 6980 5),
+over 1,500 octets only when the receiver takes it (RFC 8200 5), no Jumbo
+option of its own and at most 65,535 octets (`Fragments6`), and fragments
+that can exist: some octets to send, a fragment that is not the last holds
+eight octets or more, the first fragment holds the upper-layer header, and
+the fewest fragments fit in the transmit queue's rows. Such a request is
+never refused (`Transition.refuse`): when its fragments do not fit, it
+waits. -/
+def Fragmentable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
+  req.ipv6 = true ∧
+  emtuS6 cfg s req.source req.destination < 40 + req.payload.length ∧
+  Sendable6 cfg (s.setPathMtu true req.source req.destination req.tos 65575) req ∧
+  (req.protocol = 58 → ¬ (133 ≤ byteAt req.payload 0 ∧ byteAt req.payload 0 ≤ 137)) ∧
+  (1500 < 40 + req.payload.length → 40 + req.payload.length ≤ req.receiverLimit.getD 1500) ∧
+  (req.protocol = 0 → jumboFieldFrom req.payload req.payload.length 2
+    (8 + 8 * byteAt req.payload 1) = none) ∧
+  0 < req.payload.length ∧ req.payload.length ≤ 65535 ∧
+  8 ≤ (emtuS6 cfg s req.source req.destination - 48) / 8 * 8 ∧
+  (if req.protocol = 6 then max (cfg.upperHeader 6) (4 * (byteAt req.payload 12 / 16))
+   else cfg.upperHeader req.protocol) ≤
+    (if req.payload.length ≤ emtuS6 cfg s req.source req.destination - 48 then req.payload.length
+     else (emtuS6 cfg s req.source req.destination - 48) / 8 * 8) ∧
+  fragmentCount6 (emtuS6 cfg s req.source req.destination) req.payload.length ≤
+    cfg.transmittedRows
+
 /-- The source fragmenter's semantic contract specialized to a packet without
 extension headers before its upper-layer message. The fragment bytes use the
 existing IP projections; offsets cover the complete original payload without
@@ -3288,6 +3357,29 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
   | tickFull (s now) (later : s.now ≤ now)
       (full : ¬ ∃ after, IcmpDrain cfg (s.tick cfg now) after ∧ after.Fits cfg) :
       Transition cfg s (.tick now) (s.expire cfg now)
+  /-- A finished IPv4 datagram the host has no room for. Some reassembly the
+  RFCs allow (`Reassembles`, `ReassemblyEcn`) has a result whose handling
+  fits no budget or table, so the host discards the datagram and frees its
+  reassembly resources: RFC 791 3.2 step (16) frees them, and RFC 1122
+  3.2.2.3 names "a shortage of reassembly buffers or other resources" as a
+  reason to discard. No ICMP error, as for `Receive4.full`. The successor
+  only removes a reassembly, so it fits whenever the state before did. -/
+  | finishFull4 (s middle p b g n z out code) (ok : WellFormed4 p)
+      (addressed : Addressed4 cfg p b) (clean : Clean4 p)
+      (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
+      (shape : Shaped4 (piece4 p) g) (fits : 20 + g.finish ≤ limit4 cfg)
+      (room : Available cfg s (key4 p))
+      (ends : ∀ r, s.lookup (key4 p) = some r → EndFits r.fragments r.last g)
+      (done : Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z)
+      (sized : z.header.length + n ≤ limit4 cfg)
+      (reassembled : Reassembles
+        (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments n out)
+      (ecn : ReassemblyEcn
+        (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments code)
+      (dispatch : Dispatch4 cfg (reassembledEcn4 z.header n code) out true z.reportable
+        z.invoking (s.put (key4 p) none) middle)
+      (full : ¬ ∃ after, IcmpDrain cfg middle after ∧ after.Fits cfg) :
+      Transition cfg s (.packet4 p b) ((s.put (key4 p) none).drop .capacity p)
   | portUnreachable4 (s after p b d i) (valid : WellFormed4 p ∧ Addressed4 cfg p b)
       (context : s.delivered[i]? = some d ∧ d.ipv6 = false ∧ d.invoking = datagram4 p)
       (handled : IcmpDrain cfg
@@ -3416,7 +3508,10 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
           transmitted := s.transmitted ++ packets.map (fun p => ⟨hop, p⟩), routes := routes
           recent := s.recent ++ [(Key.v4 req.source req.destination req.protocol id, s.now + cfg.mdl)]
           sent := s.record cfg false packets }
+  /-- RFC 8200 4.5: a source fragments "a packet that is too large to fit in
+  the MTU of the path"; one that fits goes whole (`send6`). -/
   | sendFragments6 (s req id packets hop routes) (family : req.ipv6 = true)
+      (large : emtuS6 cfg s req.source req.destination < 40 + req.payload.length)
       (valid : Sendable6 cfg (s.setPathMtu true req.source req.destination req.tos 65575) req)
       (nd : req.protocol = 58 → ¬ (133 ≤ byteAt req.payload 0 ∧ byteAt req.payload 0 ≤ 137))
       (assured : 1500 < 40 + req.payload.length →
@@ -3430,10 +3525,10 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
           sent := s.record cfg true packets }
   /-- A send that can go neither whole nor in fragments goes back refused (RFC
   1122 3.4: SEND may return an error indication). The host fragments locally
-  (RFC 1122 3.3.3), so a request it can fragment (`Fragmentable4`) is never
+  (RFC 1122 3.3.3), so a request it can fragment (`Fragmentable4`, `Fragmentable6`) is never
   refused: when its fragments do not fit, it waits. -/
   | refuse (s req) (bad : ¬ Sendable4 cfg s req ∧ ¬ Sendable6 cfg s req)
-      (whole : ¬ Fragmentable4 cfg s req) :
+      (whole : ¬ Fragmentable4 cfg s req) (whole6 : ¬ Fragmentable6 cfg s req) :
       Transition cfg s (.send req) (s.emit (.refused req))
   /-- RFC 1122 3.2.1.7: the TTL "MUST be configurable" and never zero. -/
   | setTtl (s v) (ok : 0 < v ∧ v ≤ 255) :
@@ -4119,6 +4214,7 @@ theorem transition_fresh {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {m 
   | tickFull =>
       rename_i later _
       exact fresh_expire fresh later
+  | finishFull4 => exact fresh_of_keeps valid fresh (keeps_drop (keeps_put_none _ _) _ _)
   | portUnreachable4 =>
       rename_i p b d i validity context handled
       have base : Keeps s ((s.forgetDelivery i).report d.reportable
@@ -4271,6 +4367,7 @@ theorem transition_distinct {cfg : Config} {s s' : Machine} {m : Message}
       rw [SlotsDistinct, icmpDrain_slots handled]
       exact distinct_filter (fun e => !due cfg _ e) rfl d
   | tickFull => exact distinct_filter (fun e => !due cfg _ e) rfl d
+  | finishFull4 => exact distinct_of_slots rfl (distinct_put _ _ _ d)
   | portUnreachable4 =>
       rename_i handled
       exact distinct_of_slots ((icmpDrain_slots handled).trans
@@ -5572,6 +5669,7 @@ theorem shortRecordRoute_not_delivered {after : Machine}
     unfold Addressed4
     decide +kernel
   cases taken
+  case finishFull4 => exact absurd ‹Clean4 shortRecordRoute› dirty
   rename_i middle received drained
   cases received <;> try contradiction
   all_goals try

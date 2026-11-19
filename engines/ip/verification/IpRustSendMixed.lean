@@ -33,7 +33,7 @@ theorem admitted_send_mixed {cfg : Config} {m m' : Machine} {req : Send}
     | send4 _ _ _ _ ok => exact absurd ok (n4 m)
     | send6 _ _ _ _ ok => exact absurd ok (n6 m)
     | sendFragments4 _ _ _ _ _ _ _ valid => exact absurd valid (n4 _)
-    | sendFragments6 _ _ _ _ _ _ valid => exact absurd valid (n6 _)
+    | sendFragments6 _ _ _ _ _ _ _ valid => exact absurd valid (n6 _)
     | refuse => exact ⟨rfl, room⟩
   | congested lower => exact lower.elim
 
@@ -46,6 +46,13 @@ theorem refusable_mixed {cfg : Config} {m : Machine} {req : Send}
   ⟨⟨fun ok => by obtain ⟨_, s4, d4, _⟩ := ok; omega,
     fun ok => by obtain ⟨_, s16, d16, _⟩ := ok; omega⟩,
    fun f => by obtain ⟨_, _, ⟨_, s4, d4, _⟩, _⟩ := f; omega⟩
+
+/-- Nor `Fragmentable6`, which asks `Sendable6` of it. -/
+theorem not_fragmentable6_mixed {cfg : Config} {m : Machine} {req : Send}
+    (mixed : (req.source.length = 4 ∧ req.destination.length = 16) ∨
+      (req.source.length = 16 ∧ req.destination.length = 4)) :
+    ¬ Fragmentable6 cfg m req :=
+  fun f => by obtain ⟨_, _, ⟨_, s16, d16, _⟩, _⟩ := f; omega
 
 end IpSpec
 
@@ -110,7 +117,8 @@ theorem send_mixed_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffe
       · rw [ite_yes taken] at out ⊢
         obtain ⟨fits, rel'⟩ := out
         obtain ⟨bad, whole⟩ := IpSpec.refusable_mixed (cfg := conf s.config Q S F H) (m := m) lens
-        exact ⟨_, IpSpec.Admitted.accept (IpSpec.Transition.refuse m _ bad whole) fits, rel'⟩
+        exact ⟨_, IpSpec.Admitted.accept (IpSpec.Transition.refuse m _ bad whole
+          (IpSpec.not_fragmentable6_mixed lens)) fits, rel'⟩
       · rw [ite_no taken] at out ⊢
         obtain ⟨same, nofit⟩ := out
         refine ⟨same, fun ⟨m', adm⟩ => ?_⟩

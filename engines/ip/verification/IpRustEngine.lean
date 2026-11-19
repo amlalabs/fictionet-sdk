@@ -44,7 +44,12 @@ what the machine can hold. A configuration is one this engine was built
 from, with tables whose row numbers fit a handle. A clock is below 2^64. A
 message is one the caller can hold as a Rust message (`lower` gives one),
 in a state inside the run limits (`Limits`: the delivery serial has not
-reached its last value). The two queue drains are taken in every state. -/
+reached its last value). The two queue drains are taken in every state.
+
+**The lowering the closing theorem is counted at** is `lowerAll`: for a spec
+message that some Rust message reads as, one such Rust message. With it
+`takes` says: inside the run limits, and some Rust message reads as this
+spec message (`lowerAll_some`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -88,6 +93,37 @@ def label : engine.Message B → Option IpSpec.Message
 message reads back as that message. -/
 def Faithful (lower : IpSpec.Message → Option (engine.Message B)) : Prop :=
   ∀ msg x, lower msg = some x → label bytes x = some msg
+
+/-- The lowering of every spec message that some Rust message reads as: one
+such Rust message. -/
+noncomputable def lowerAll (msg : IpSpec.Message) : Option (engine.Message B) :=
+  open Classical in
+  if h : ∃ x, label bytes x = some msg then some (Classical.choose h) else none
+
+theorem lowerAll_faithful : Faithful bytes (lowerAll bytes) := by
+  intro msg x h
+  unfold lowerAll at h
+  split at h
+  · rename_i e
+    simp only [Option.some.injEq] at h
+    rw [← h]
+    exact Classical.choose_spec e
+  · cases h
+
+/-- `lowerAll` gives a Rust message exactly for the spec messages some Rust
+message reads as. -/
+theorem lowerAll_some (msg : IpSpec.Message) :
+    (∃ x, lowerAll bytes msg = some x) ↔ ∃ x, label bytes x = some msg := by
+  constructor
+  · rintro ⟨x, h⟩
+    exact ⟨x, lowerAll_faithful bytes msg x h⟩
+  · intro e
+    refine ⟨Classical.choose e, ?_⟩
+    unfold lowerAll
+    split
+    · rfl
+    · rename_i h
+      exact absurd e h
 
 /-- Whether the engine took a message, from the flag `step` returns. A link
 failure is always taken (`link_failure_refines`). -/

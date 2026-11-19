@@ -551,6 +551,43 @@ fn an_unfinished_datagram_expires_with_time_exceeded() {
     }
 }
 
+/// A datagram completed while the upper queue is full has no room for its
+/// result: it is dropped and its reassembly freed (`Transition.finishFull4`,
+/// RFC 1122 3.2.2.3). With room the same datagram is delivered.
+#[test]
+fn a_finished_datagram_without_room_is_dropped_and_freed() {
+    let mut rng = Rng(0x0f11_0000_0000_0077);
+    for round in 0..40 {
+        let full = round % 2 == 0;
+        let mut e = engine();
+        let payload = rng.sized(40, 1000);
+        let source = remote4(&mut rng);
+        let cut = 8 * (1 + rng.below(4) as usize);
+        let parts = fragments_at(round as u16, source, &payload, &[0, cut, payload.len()]);
+        assert!(e.step(Message::Packet4(buf(parts[1].clone()), LinkCast::Unicast)));
+        assert_eq!(e.slots.len(), 1);
+        if full {
+            while e.received.len() < 64 {
+                assert!(e.step(Message::SetTtl(0)));
+            }
+        }
+        let queued = e.received.len();
+        assert!(e.step(Message::Packet4(buf(parts[0].clone()), LinkCast::Unicast)));
+        assert!(e.slots.is_empty());
+        assert!(e.fragments.is_empty());
+        assert_eq!(recount(&mut e), e.storage());
+        if full {
+            assert_eq!(e.received.len(), queued);
+        } else {
+            assert_eq!(e.received.len(), queued + 1);
+            match e.take_received() {
+                Some(Output::Deliver(d, _)) => assert_eq!(d.payload.bytes(), &payload[..]),
+                _ => panic!("no delivery"),
+            }
+        }
+    }
+}
+
 #[test]
 fn a_send_goes_out_as_the_spec_describes() {
     let mut rng = Rng(0x5e4d_0000_0000_0005);
@@ -2055,9 +2092,15 @@ fn deliveries_stop_at_the_last_serial() {
     assert_eq!(held.len(), 1);
     assert_eq!(held[0].serial, u64::MAX - 1);
     assert!(e.step(Message::ReleaseDelivery(held[0])));
-    // Every serial is spent: the packet is taken and nothing is handed up.
-    assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+    // Every serial is spent: no received packet is taken, IPv4 or IPv6,
+    // and the engine is as it was.
+    assert_eq!(e.next_serial, u64::MAX);
+    assert!(!e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+    let packet6 = ipv6_packet(HOST6, IpNumber::UDP, &payload);
+    assert!(!e.step(Message::Packet6(buf(packet6), false)));
+    assert_eq!(e.next_serial, u64::MAX);
     assert!(e.take_received().is_none());
+    assert!(e.take_transmitted().is_none());
     assert_eq!(e.storage(), 0);
 }
 
@@ -2804,5 +2847,76 @@ fn send_sizes_are_compared_without_overflow() {
             + request.options.len() as u128
             + request.payload.len() as u128;
         assert_eq!(uncountable(&request), charge > u64::MAX as u128);
+    }
+}
+
+/// `IpSpec.quotedUpper` with `p.len() + 1` steps, its sums taken in 128
+/// bits.
+fn quoted_upper_model(p: &[u8], first: u8, start: usize) -> Option<(u8, usize)> {
+    let length = p.len() as u128;
+    let (mut nh, mut position) = (first, start as u128);
+    for _ in 0..=p.len() {
+        if matches!(nh, 0 | 43 | 60 | 51) {
+            if position + 2 > length {
+                return None;
+            }
+            let units = p[position as usize + 1] as u128;
+            let size = if nh == 51 {
+                4 * (units + 2)
+            } else {
+                8 * (units + 1)
+            };
+            if nh == 51 && (size < 12 || size % 8 != 0) {
+                return None;
+            }
+            if position + size > length {
+                return None;
+            }
+            nh = p[position as usize];
+            position += size;
+        } else if nh == 44 {
+            let at = position as usize;
+            if position + 8 > length || u16::from_be_bytes([p[at + 2], p[at + 3]]) / 8 != 0 {
+                return None;
+            }
+            nh = p[at];
+            position += 8;
+        } else if nh == 50 || nh == 59 {
+            return None;
+        } else {
+            return Some((nh, position as usize));
+        }
+    }
+    None
+}
+
+/// The walk of a quoted IPv6 header chain compares every bound without a
+/// sum that can pass `usize::MAX`: it agrees with the spec's walk for any
+/// start, including starts near `usize::MAX`, where `position + 2` and
+/// `position + size` would overflow.
+#[test]
+fn quoted_upper_walks_without_overflow() {
+    let mut rng = Rng(0x0907_ed09);
+    let kinds = [0u8, 43, 60, 51, 44, 50, 59, 6, 17, 58];
+    for _ in 0..50_000 {
+        let length = rng.below(120) as usize;
+        let mut p = rng.bytes(length);
+        for octet in p.iter_mut() {
+            match rng.below(4) {
+                0 => *octet = kinds[rng.below(kinds.len() as u64) as usize],
+                1 => *octet = rng.below(3) as u8,
+                _ => {}
+            }
+        }
+        let first = kinds[rng.below(kinds.len() as u64) as usize];
+        let start = match rng.below(4) {
+            0 => usize::MAX - rng.below(16) as usize,
+            1 => length + rng.below(4) as usize,
+            _ => rng.below(length as u64 + 1) as usize,
+        };
+        assert_eq!(
+            crate::receive::quoted_upper(&p, first, start),
+            quoted_upper_model(&p, first, start)
+        );
     }
 }

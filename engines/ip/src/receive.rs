@@ -71,16 +71,24 @@ pub(crate) fn icmp_checksum_ok(bytes: &[u8], pseudo: Option<(u128, u128)>) -> bo
 }
 
 /// Where the structural walk of an IPv6 header chain reaches an upper-layer
-/// header (`IpSpec.quotedUpper`): its protocol and offset.
+/// header (`IpSpec.quotedUpper`): its protocol and offset. No sum is formed
+/// that could pass `usize::MAX`: the walk takes `p.len() + 1` steps, counted
+/// as a step and then one of `p.len()` more, and every bound is tested
+/// against the octets left after `position`.
 pub(crate) fn quoted_upper(p: &[u8], first: u8, start: usize) -> Option<(u8, usize)> {
     let mut nh = first;
     let mut position = start;
-    let mut fuel = p.len() + 1;
-    while fuel > 0 {
-        fuel -= 1;
+    let mut left = p.len();
+    loop {
+        // The octets from `position` on; none once `position` is past the end.
+        let room = if position > p.len() {
+            0
+        } else {
+            p.len() - position
+        };
         let options = (nh == 0) | (nh == 43) | (nh == 60);
         if options | (nh == 51) {
-            if position + 2 > p.len() {
+            if room < 2 {
                 return None;
             }
             let units = p[position + 1] as usize;
@@ -97,13 +105,13 @@ pub(crate) fn quoted_upper(p: &[u8], first: u8, start: usize) -> Option<(u8, usi
                     return None;
                 }
             }
-            if position + size > p.len() {
+            if size > room {
                 return None;
             }
             nh = p[position];
             position += size;
         } else if nh == 44 {
-            if position + 8 > p.len() {
+            if room < 8 {
                 return None;
             }
             if be16(p, position + 2) / 8 != 0 {
@@ -116,8 +124,11 @@ pub(crate) fn quoted_upper(p: &[u8], first: u8, start: usize) -> Option<(u8, usi
         } else {
             return Some((nh, position));
         }
+        if left == 0 {
+            return None;
+        }
+        left -= 1;
     }
-    None
 }
 
 impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> Ip<B, Q, S, F, H> {

@@ -134,7 +134,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         at: Walking,
         fp: usize,
         field: usize,
-        released: Released<S>,
+        released: &Released<S>,
     ) -> Next6<B, S> {
         let p = packet.as_ref();
         let word = be16(p, fp + 2);
@@ -170,7 +170,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 return Next6::Again {
                     packet,
                     at: rest,
-                    released,
+                    released: *released,
                 };
             }
             // The first fragment lacks the headers through the upper-layer
@@ -182,7 +182,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         // Larger than EMTU_R (`oversizeDrop`).
         if 40 + finish as u64 > self.config.emtu6 as u64 {
-            self.free_released(&released);
+            self.free_released(released);
             return Next6::Done;
         }
         self.queue6(packet, at, fp, field, released)
@@ -215,7 +215,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         at: Walking,
         fp: usize,
         field: usize,
-        released: Released<S>,
+        released: &Released<S>,
     ) -> Next6<B, S> {
         let p = packet.as_ref();
         let key = Key::V6 {
@@ -223,16 +223,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             destination: be128(p, 24),
             id: be32(p, fp + 4),
         };
-        let found = self.live_slot(&key, &released);
+        let found = self.live_slot(&key, released);
         if found >= S {
             let held_slots = self.slot_chain.len - released.count;
             if held_slots >= self.slot_limit() {
-                self.free_released(&released);
+                self.free_released(released);
                 return Next6::Done;
             }
         }
         if self.abandoned_at(found) {
-            self.free_released(&released);
+            self.free_released(released);
             return Next6::Done;
         }
         let word = be16(p, fp + 2);
@@ -249,11 +249,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             &p[data_start..at.limit],
         ) {
             Collision::Duplicate => {
-                self.free_released(&released);
+                self.free_released(released);
                 return Next6::Done;
             }
             Collision::Overlap => {
-                self.free_released(&released);
+                self.free_released(released);
                 self.abandon6(found);
                 return Next6::Done;
             }
@@ -268,12 +268,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             code,
         );
         if !ends_fit(held, s.held_end, finish, more) {
-            self.free_released(&released);
+            self.free_released(released);
             return Next6::Done;
         }
         // RFC 3168 5.3: CE with Not-ECT gives the packet up (`ecnConflict`).
         if (s.seen & 0b1001) == 0b1001 {
-            self.free_released(&released);
+            self.free_released(released);
             self.free_slot(found);
             return Next6::Done;
         }
@@ -366,7 +366,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         zero: Option<Zero<B>>,
         last: Option<u32>,
         after: usize,
-        released: Released<S>,
+        released: &Released<S>,
     ) {
         if released.count == 0 {
             let _ = self.keep(found, key, piece, zero, last, after);
@@ -384,11 +384,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         } else {
             0
         };
-        let freed = self.released_charge(&released);
+        let freed = self.released_charge(released);
         if !self.fits_after(added, replaced + freed) {
             return;
         }
-        self.free_released(&released);
+        self.free_released(released);
         let _ = self.keep(found, key, piece, zero, last, after);
     }
 
@@ -405,12 +405,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         zero: Option<Zero<B>>,
         n: u32,
         ecn: u8,
-        released: Released<S>,
+        released: &Released<S>,
     ) -> Next6<B, S> {
         let first = match self.first6(found, &zero) {
             Some(first) => first,
             None => {
-                self.free_released(&released);
+                self.free_released(released);
                 return Next6::Done;
             }
         };
@@ -419,7 +419,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let out_len = hl + n as usize;
         // `finishTooLong`.
         if (hl - 40 + n as usize > 65535) | (out_len as u64 > self.config.emtu6 as u64) {
-            self.free_released(&released);
+            self.free_released(released);
             self.free_slot(found);
             return Next6::Done;
         }
