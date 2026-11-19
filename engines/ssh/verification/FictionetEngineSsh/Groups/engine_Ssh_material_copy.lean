@@ -55,6 +55,7 @@ def engine.Ssh.emit
     engine.Ssh.material_copy worldBytesInst worldWorldInst worldAccountsInst
       self self.send_material
   let i ← lift (core.num.U32.wrapping_add self.send_sequence 1#u32)
+  let i1 ← self.sent_under_keys + 1#u64
   let (_, r) ←
     ring.Ring.push self.output (types.TransportOutput.Packet
       {
@@ -67,7 +68,10 @@ def engine.Ssh.emit
     {
       self
         with
-        send_sequence := i, unaccounted := (some self.send_epoch), output := r
+        send_sequence := i,
+        unaccounted := (some self.send_epoch),
+        sent_under_keys := i1,
+        output := r
     }
 
 end fictionet_engine_ssh

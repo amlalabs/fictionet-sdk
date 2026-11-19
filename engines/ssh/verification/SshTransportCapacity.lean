@@ -160,7 +160,7 @@ theorem step_transport_bound {c : Config} {s t : State} {i : Input}
     unfold transportRoom at room
     exact count.trans (by omega)
   case rekey => rw [begin_nonKex]; exact bounded
-  case flushTransport m tail _ _ _ _ head _ _ _ =>
+  case flushTransport m tail _ _ _ _ head _ _ _ _ =>
     simp only [flushTransport, head]
     have next := sent_nonKex c (emit { s with transportReady := tail } m) m
     apply next.trans
@@ -168,7 +168,7 @@ theorem step_transport_bound {c : Config} {s t : State} {i : Input}
       rw [head, List.countP_cons]
       omega
     exact count.trans bounded
-  case flushService m tail _ _ _ _ head _ _ _ =>
+  case flushService m tail _ _ _ _ head _ _ _ _ =>
     simp only [flushService, head]
     exact (sent_nonKex c _ m).trans bounded
   case tick => exact (tick_nonKex c s _).trans bounded

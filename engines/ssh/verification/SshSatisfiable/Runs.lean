@@ -192,12 +192,16 @@ theorem step_eq {c : Config} {s t : State} {i : Input} (hv : c.Valid) (hs : Engi
   exact congrArg some (Prod.ext h1 (Prod.ext rfl h2))
 
 theorem flush_det {c : Config} {s : State} {m : Message} {tail : List Message}
-    (hhead : s.transportReady = m :: tail) (hvalid : c.codec.messageSendValid m = true)
+    (hhead : s.transportReady = m :: tail) (hfresh : keysSpent s = false)
+    (hvalid : c.codec.messageSendValid m = true)
     (hfits : c.codec.sendFits s.sendMaterial m = true) :
     ∀ t', EngineStep c s .flushTransport t' → t' = flushTransport c s := by
   intro t' h
   cases h
   case flushTransport => rfl
+  case transportKeysSpent spent =>
+    rw [hfresh] at spent
+    cases spent
   case transportOutputFailure m' tail' _ _ head bad =>
     rw [hhead] at head
     cases head
@@ -249,8 +253,8 @@ theorem kex_fits : config.codec.sendFits st3.sendMaterial (.kexinit (freshOffer 
 /-- The server sends its KEXINIT, stamped with sequence 0, epoch 0 and no
 keys (RFC 4253 sections 6.4, 7.1). -/
 theorem step4 : impl.step (config, st3) .flushTransport = some (.none, (config, st4)) :=
-  step_eq config_valid (.flushTransport _ _ [] rfl (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl st3_ready rfl kex_valid kex_fits)
-    (unique_of_det (flush_det st3_ready kex_valid kex_fits) rfl (by simp) (by simp)
+  step_eq config_valid (.flushTransport _ _ [] rfl (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl st3_ready (by decide +kernel) rfl kex_valid kex_fits)
+    (unique_of_det (flush_det st3_ready (by decide +kernel) kex_valid kex_fits) rfl (by simp) (by simp)
       (by decide +kernel))
 
 theorem st4_output : st4.output =
@@ -335,9 +339,9 @@ noncomputable def st9 : State := SshSpec.transmitted config st8 0 replyBytes
 noncomputable def st10 : State := SshSpec.flushTransport config st9
 
 theorem step8 : impl.step (config, st7) .flushTransport = some (.none, (config, st8)) :=
-  step_eq config_valid (.flushTransport _ _ _ rfl (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) (by decide +kernel) st7_ready (by decide +kernel)
+  step_eq config_valid (.flushTransport _ _ _ rfl (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) (by decide +kernel) st7_ready (by decide +kernel) (by decide +kernel)
       reply_valid reply_fits)
-    (unique_of_det (flush_det st7_ready reply_valid reply_fits) rfl (by simp) (by simp)
+    (unique_of_det (flush_det st7_ready (by decide +kernel) reply_valid reply_fits) rfl (by simp) (by simp)
       (by decide +kernel))
 
 theorem step9 : impl.step (config, st8) (.transmitted 0 replyBytes) = some (.none, (config, st9)) :=
@@ -353,9 +357,9 @@ theorem newkeys_fits : config.codec.sendFits st9.sendMaterial .newkeys = true :=
 
 /-- The server sends NEWKEYS with the old keys (RFC 4253 section 7.3). -/
 theorem step10 : impl.step (config, st9) .flushTransport = some (.none, (config, st10)) :=
-  step_eq config_valid (.flushTransport _ _ _ rfl (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) (by decide +kernel) st9_ready (by decide +kernel)
+  step_eq config_valid (.flushTransport _ _ _ rfl (by unfold outputRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) (by decide +kernel) st9_ready (by decide +kernel) (by decide +kernel)
       newkeys_valid newkeys_fits)
-    (unique_of_det (flush_det st9_ready newkeys_valid newkeys_fits) rfl (by simp) (by simp)
+    (unique_of_det (flush_det st9_ready (by decide +kernel) newkeys_valid newkeys_fits) rfl (by simp) (by simp)
       (by decide +kernel))
 
 /-- RFC 4253 section 7.3: after its NEWKEYS the server sends with the new

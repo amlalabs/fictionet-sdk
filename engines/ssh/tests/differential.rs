@@ -1365,10 +1365,10 @@ fn ask_remote_forward(e: &mut Engine, request: GlobalReq<Buf>) {
     messages(e);
 }
 
-/// RFC 4254 sections 7.1 and 7.2: a candidate duplicate-forward policy comparison.
-/// The RFC does not require acceptance of a subsequent forwarded open.
+/// RFC 4254 sections 7.1 and 7.2: a refused duplicate forward leaves the earlier
+/// granted one. OpenSSH's sshd keeps the first listener when a second bind of the
+/// same port fails, so its forwarded opens must still be offered.
 #[test]
-#[ignore = "c: RFC 4254 section 7.2 requires rejecting unsolicited ports, not accepting every requested port"]
 fn duplicate_forward_failure_preserves_existing_grant() {
     let mut e = connected();
     ask_remote_forward(
@@ -2057,10 +2057,10 @@ fn unsolicited_x11_is_rejected() {
     )));
 }
 
-/// RFC 4254 section 6.3.1: a candidate single-connection X11 receiver policy comparison.
-/// The single-connection restriction constrains the forwarding sender.
+/// RFC 4254 section 6.3.1: "No more connections will be forwarded after the first."
+/// A single-connection grant spent by an X11 open that arrives before the request's
+/// CHANNEL_SUCCESS stays spent.
 #[test]
-#[ignore = "c: RFC 4254 section 6.3.1 constrains the forwarding sender, without requiring receiver rejection here"]
 fn x11_success_reply_does_not_restore_spent_single_grant() {
     let mut e = connected();
     accepted(&mut e, Input::OpenLocal(Box::new(ChanType::Session)));
@@ -2670,13 +2670,14 @@ fn closing_session_does_not_close_direct_tcp_channel() {
 
 /// RFC 4251 section 9.3.3: sequence numbers must not wrap without changing keys.
 #[test]
-#[ignore = "b: Rust and Lean allow generic packets to reuse a sequence under unchanged keys during stalled rekey; RFC 4251 section 9.3.3"]
 fn stalled_rekey_cannot_wrap_sequence_under_unchanged_keys() {
     let mut e = connected();
     accepted(&mut e, Input::Rekey);
     messages(&mut e);
     // Seed a sequence already used under these keys, compressing the preceding packets.
-    e.transmitted += (u64::from(u32::MAX) + 1) * 64;
+    let compressed = (1u64 << 32) - u64::from(e.send_sequence);
+    e.transmitted += compressed * 64;
+    e.sent_under_keys += compressed;
     e.send_sequence = 0;
     accepted(&mut e, Input::SendGeneric(Msg::Ignore { data: b(b"") }));
     let epoch = e.send_epoch;
@@ -2687,7 +2688,9 @@ fn stalled_rekey_cannot_wrap_sequence_under_unchanged_keys() {
     );
     // Compress a full cycle of generic packets while the peer withholds its KEXINIT.
     // Accounting cannot start another exchange while this one remains active.
-    e.transmitted += (u64::from(u32::MAX) - 1) * 64;
+    let compressed = u64::from(u32::MAX) - u64::from(e.send_sequence);
+    e.transmitted += compressed * 64;
+    e.sent_under_keys += compressed;
     e.send_sequence = u32::MAX;
     let mut out = Vec::new();
     for _ in 0..2 {
@@ -2698,5 +2701,68 @@ fn stalled_rekey_cannot_wrap_sequence_under_unchanged_keys() {
         !out.iter().any(
             |o| matches!(o, TransportOutput::Packet(p) if p.sequence == 0 && p.epoch == epoch)
         )
+    );
+}
+
+/// RFC 4251 section 9.3.3: while the peer withholds its KEXINIT, the last sequence
+/// number left under the current keys carries DISCONNECT KEY_EXCHANGE_FAILED (RFC 4253
+/// section 11.1), and no packet repeats a sequence number under those keys.
+#[test]
+fn stalled_rekey_spends_last_sequence_on_disconnect() {
+    let mut e = connected();
+    accepted(&mut e, Input::Rekey);
+    messages(&mut e);
+    let epoch = e.send_epoch;
+    // The first sequence number stamped under these keys.
+    let first = e.send_sequence.wrapping_sub(e.sent_under_keys as u32);
+    // Compress generic packets until two sequence numbers are left under these keys.
+    let compressed = (1u64 << 32) - 2 - e.sent_under_keys;
+    e.transmitted += compressed * 64;
+    e.sent_under_keys += compressed;
+    e.send_sequence = e.send_sequence.wrapping_add(compressed as u32);
+    let mut out = Vec::new();
+    for _ in 0..3 {
+        e.step(Input::SendGeneric(Msg::Ignore { data: b(b"") }));
+        out.extend(flush(&mut e));
+    }
+    let sent: Vec<_> = out
+        .iter()
+        .filter_map(|o| match o {
+            TransportOutput::Packet(p) if p.epoch == epoch => Some(p),
+            _ => None,
+        })
+        .collect();
+    assert!(sent.iter().all(|p| p.sequence != first));
+    assert!(
+        sent.windows(2)
+            .all(|w| w[1].sequence == w[0].sequence.wrapping_add(1))
+    );
+    assert!(matches!(
+        sent.last().map(|p| &p.message),
+        Some(Msg::Disconnect { reason: 3, .. })
+    ));
+    assert!(e.closed);
+}
+
+/// RFC 4251 section 9.3.2: "rekeying SHOULD happen after 2**28 packets at the very
+/// most". The seed adds packets but no bytes, so only the packet count can start the
+/// exchange.
+#[test]
+fn rekey_begins_after_two_to_the_28_packets() {
+    let mut e = connected();
+    let compressed = (1u64 << 28) - 2 - e.sent_under_keys;
+    e.sent_under_keys += compressed;
+    e.send_sequence = e.send_sequence.wrapping_add(compressed as u32);
+    accepted(&mut e, Input::SendGeneric(Msg::Ignore { data: b(b"") }));
+    assert!(
+        !messages(&mut e)
+            .iter()
+            .any(|m| matches!(m, Msg::Kexinit(_)))
+    );
+    accepted(&mut e, Input::SendGeneric(Msg::Ignore { data: b(b"") }));
+    assert!(
+        messages(&mut e)
+            .iter()
+            .any(|m| matches!(m, Msg::Kexinit(_)))
     );
 }

@@ -63,6 +63,7 @@ structure engine.Ssh (B : Type _) (W : Type _) (A : Type _) (Clause0_Num :
   send_epoch : Std.U64
   receive_epoch : Std.U64
   transmitted : Std.U64
+  sent_under_keys : Std.U64
   now : Std.U64
   key_since : Std.U64
   random_index : Std.U64

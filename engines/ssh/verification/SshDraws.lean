@@ -753,12 +753,12 @@ theorem step_draws {c : Config} {s t : State} {i : Input} (step : EngineStep c s
     exact (receive_drawsAt c s p).step (f := fun c => SshSpec.receive c s p) live
       fun _ _ _ => .receive s p live identified ours room
   case rekey => exact Or.inl (Or.inl rfl)
-  case flushTransport m tail live room notices accounted head allowed valid fits =>
+  case flushTransport m tail live room notices accounted head fresh allowed valid fits =>
     exact (flushTransport_drawsAt c s).step (f := fun c => flushTransport c s) live
-      fun _ _ _ => .flushTransport s m tail live room notices accounted head allowed valid fits
-  case flushService m tail live room notices accounted head allowed valid fits =>
+      fun _ _ _ => .flushTransport s m tail live room notices accounted head fresh allowed valid fits
+  case flushService m tail live room notices accounted head fresh allowed valid fits =>
     exact (flushService_drawsAt c s).step (f := fun c => flushService c s) live
-      fun _ _ _ => .flushService s m tail live room notices accounted head allowed valid fits
+      fun _ _ _ => .flushService s m tail live room notices accounted head fresh allowed valid fits
   case transmitted epoch bytes live pending =>
     exact (transmitted_drawsAt c s epoch bytes).step (f := fun c => transmitted c s epoch bytes)
       live fun _ _ _ => .transmitted s epoch bytes live pending
@@ -805,6 +805,8 @@ theorem step_draws {c : Config} {s t : State} {i : Input} (step : EngineStep c s
   case splitData => no_draw EngineStep.splitData
   case outputFailure => no_draw EngineStep.outputFailure
   case transportOutputFailure => no_draw EngineStep.transportOutputFailure
+  case transportKeysSpent => no_draw EngineStep.transportKeysSpent
+  case serviceKeysSpent => no_draw EngineStep.serviceKeysSpent
 
 /-- Turns a step whose result reads draws only at the current counter into the
 same step under a source that agrees there. -/
@@ -871,6 +873,8 @@ theorem step_draws_local {c : Config} {s t : State} {i : Input} (step : EngineSt
   case splitData => same_step EngineStep.splitData
   case outputFailure => same_step EngineStep.outputFailure
   case transportOutputFailure => same_step EngineStep.transportOutputFailure
+  case transportKeysSpent => same_step EngineStep.transportKeysSpent
+  case serviceKeysSpent => same_step EngineStep.serviceKeysSpent
 
 /-- A step that reads no draw has a step under every source, its premises unchanged. -/
 macro "enabled " n:ident : tactic =>
@@ -890,10 +894,10 @@ theorem step_enabled {c : Config} {s t : State} {i : Input} (step : EngineStep c
   cases step
   case receive p live identified ours room => exact ⟨_, .receive s p live identified ours room⟩
   case rekey live ours idle => exact ⟨_, .rekey s live ours idle⟩
-  case flushTransport m tail live room notices accounted head allowed valid fits =>
-    exact ⟨_, .flushTransport s m tail live room notices accounted head allowed valid fits⟩
-  case flushService m tail live room notices accounted head allowed valid fits =>
-    exact ⟨_, .flushService s m tail live room notices accounted head allowed valid fits⟩
+  case flushTransport m tail live room notices accounted head fresh allowed valid fits =>
+    exact ⟨_, .flushTransport s m tail live room notices accounted head fresh allowed valid fits⟩
+  case flushService m tail live room notices accounted head fresh allowed valid fits =>
+    exact ⟨_, .flushService s m tail live room notices accounted head fresh allowed valid fits⟩
   case transmitted epoch bytes live pending => exact ⟨_, .transmitted s epoch bytes live pending⟩
   case tick elapsed live => exact ⟨_, .tick s elapsed live⟩
   case channelRequest ch reply request live room notices known allowed confirmed no yes valid fits =>
@@ -934,6 +938,8 @@ theorem step_enabled {c : Config} {s t : State} {i : Input} (step : EngineStep c
   case splitData => enabled EngineStep.splitData
   case outputFailure => enabled EngineStep.outputFailure
   case transportOutputFailure => enabled EngineStep.transportOutputFailure
+  case transportKeysSpent => enabled EngineStep.transportKeysSpent
+  case serviceKeysSpent => enabled EngineStep.serviceKeysSpent
 
 /-- The same for every transition, with no draw source excepted: a transition
 from `s` reads draws only at `(c.connection, s.randomIndex)`. A refusal is

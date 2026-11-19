@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
-public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
@@ -10,7 +9,6 @@ public import FictionetEngineSsh.Groups.types_Packet
 public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.ring_Ring_push
-public import FictionetEngineSsh.Groups.engine_Ssh_material_copy
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -105,25 +103,5 @@ def engine.Ssh.stop
         inbox := r,
         notices := r4
     }
-
-/-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::disconnect]:
-    Source: 'engines/ssh/src/engine.rs' -/
-def engine.Ssh.disconnect
-  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
-  {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
-  : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
-  world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
-  (reason : Std.U32) :
-  Result (engine.Ssh B W A Clause1_Num Clause1_Material)
-  := do
-  let self1 ←
-    if self.identification_sent
-    then
-      do
-      let t ← worldBytesInst.empty
-      engine.Ssh.emit worldBytesInst worldWorldInst worldAccountsInst self
-        (types.Msg.Disconnect reason t t)
-    else ok self
-  engine.Ssh.stop worldBytesInst worldWorldInst worldAccountsInst self1 reason
 
 end fictionet_engine_ssh

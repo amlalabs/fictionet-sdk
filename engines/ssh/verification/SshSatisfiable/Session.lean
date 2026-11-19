@@ -130,14 +130,19 @@ theorem flush_service_step (s : State) (m : Message) (tail : List Message)
     (live : s.closed = false) (room : outputRoom config s) (notices : noticeRoom config s) (accounted : s.unaccounted = none)
     (head : s.ready = m :: tail) (allowed : maySendService s = true)
     (valid : config.codec.messageSendValid m = true) (fits : config.codec.sendFits s.sendMaterial m = true)
-    (notData : isDataMsg m = false) (stillLive : (SshSpec.flushService config s).closed = false) :
+    (notData : isDataMsg m = false) (stillLive : (SshSpec.flushService config s).closed = false)
+    (fresh : keysSpent s = false := by decide +kernel) :
     impl.step (config, s) .flushService = some (.none, (config, SshSpec.flushService config s)) := by
-  have hs := EngineStep.flushService s m tail live room notices accounted head allowed valid fits
+  have hs := EngineStep.flushService s m tail live room notices accounted head fresh allowed valid
+    fits
   apply step_eq config_valid hs
   apply unique_enabled hs ?_ (by simp) (by simp) stillLive
   intro t ht
   cases ht with
   | flushService => rfl
+  | serviceKeysSpent _ _ _ _ spent =>
+    rw [fresh] at spent
+    cases spent
   | splitData _ _ _ kind _ _ _ _ other =>
     rw [head] at other
     cases kind <;> simp_all [isDataMsg, dataMsg]

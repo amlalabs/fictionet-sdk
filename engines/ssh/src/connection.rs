@@ -761,6 +761,20 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
     }
 
+    /// Removes the newest requested remote forwarding equal to `address`
+    /// and `port` (`SshSpec.eraseNewest`): the record of the request a reply
+    /// answers. An equal record granted earlier stays.
+    fn drop_newest_remote_forward(&mut self, address: &B, port: u32) {
+        let mut pos = self.remote_forwards.len();
+        while pos > 0 {
+            pos -= 1;
+            if self.remote_forward_is(pos, address, port) {
+                let _ = self.remote_forwards.remove(pos);
+                return;
+            }
+        }
+    }
+
     /// RFC 4254 sections 4, 7.1 (`SshSpec.receiveGlobalReply`).
     #[inline(never)]
     fn receive_global_reply(&mut self, success: bool, data: B) {
@@ -786,7 +800,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         };
         if forward {
             if !success {
-                self.drop_remote_forwards(&addr, port);
+                self.drop_newest_remote_forward(&addr, port);
             } else if port == 0 {
                 match parsed {
                     None => self.disconnect(PROTOCOL_ERROR),
@@ -794,7 +808,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                         if actual < 1024 || actual >= 65536 {
                             self.disconnect(PROTOCOL_ERROR);
                         } else {
-                            self.drop_remote_forwards(&addr, port);
+                            self.drop_newest_remote_forward(&addr, port);
                             self.remote_forwards.push(Forward {
                                 address: addr,
                                 port: actual,
@@ -891,18 +905,22 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             request: request.clone(),
             accepted,
         });
-        if accepted {
-            self.apply_request(pos, &request);
-        } else {
-            let x11 = match &*request {
-                ChanReq::X11Req { .. } => true,
-                _ => false,
-            };
-            if x11 {
+        let x11 = match &*request {
+            ChanReq::X11Req { .. } => true,
+            _ => false,
+        };
+        if x11 {
+            // RFC 4254 section 6.3.1: the grant was set when the request was
+            // sent (`sent_channel_request`), and an X11 open may arrive
+            // before this reply. Success leaves the grant, spent or not;
+            // failure withdraws it.
+            if !accepted {
                 if let Some(ch) = self.channels.get_mut(pos) {
                     ch.x11 = None;
                 }
             }
+        } else if accepted {
+            self.apply_request(pos, &request);
         }
     }
 

@@ -133,10 +133,10 @@ theorem step_ready_bound {c : Config} {s t : State} {i : Input}
   cases step
   case receive => exact (receive_ready c s _).trans bounded
   case process room _ _ _ => exact (grow_process c s requests).ready.trans room
-  case flushTransport m tail _ _ _ _ head _ _ _ =>
+  case flushTransport m tail _ _ _ _ head _ _ _ _ =>
     simp only [flushTransport, head]
     exact (sent_ready c _ m).trans bounded
-  case flushService m tail _ _ _ _ head _ _ _ =>
+  case flushService m tail _ _ _ _ head _ _ _ _ =>
     simp only [flushService, head]
     apply (sent_ready c _ m).trans
     rw [head, List.length_cons] at bounded
@@ -173,7 +173,7 @@ theorem step_ready_bound {c : Config} {s t : State} {i : Input}
     dsimp only
     split <;> simp
   case read => unfold readData; split <;> exact bounded
-  case splitData peer bytes tail kind _ _ _ _ head _ _ _ _ _ =>
+  case splitData peer bytes tail kind _ _ _ _ head _ _ _ _ _ _ =>
     rw [head, List.length_cons] at bounded
     simpa only [emit, List.length_cons] using bounded
   all_goals first

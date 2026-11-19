@@ -5,11 +5,12 @@ public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
-public import FictionetEngineSsh.Groups.ring_Ring_pop
+public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
 public import FictionetEngineSsh.Groups.types_number_DISCONNECT
 public import FictionetEngineSsh.Groups.ring_Ring_front
 public import FictionetEngineSsh.Groups.engine_KEY_EXCHANGE_FAILED
+public import FictionetEngineSsh.Groups.engine_Ssh_keys_spent
 public import FictionetEngineSsh.Groups.engine_Ssh_sent_newkeys
 public import FictionetEngineSsh.Groups.engine_Ssh_transport_send_allowed
 public import FictionetEngineSsh.Groups.step_Observation
@@ -58,41 +59,51 @@ def step.Ssh.on_flush_transport
         let ok1 ←
           step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
             self m
-        if ok1
+        let b1 ←
+          engine.Ssh.keys_spent worldBytesInst worldWorldInst worldAccountsInst
+            self
+        if b1
         then
-          let b1 ←
-            step.Ssh.output_room worldBytesInst worldWorldInst
-              worldAccountsInst self
-          if b1
+          let self1 ←
+            engine.Ssh.disconnect worldBytesInst worldWorldInst
+              worldAccountsInst self engine.KEY_EXCHANGE_FAILED
+          ok (some step.Observation.None, self1)
+        else
+          if ok1
           then
             let b2 ←
-              step.Ssh.notice_room worldBytesInst worldWorldInst
+              step.Ssh.output_room worldBytesInst worldWorldInst
                 worldAccountsInst self
             if b2
             then
               let b3 ←
-                engine.Ssh.transport_send_allowed worldBytesInst worldWorldInst
-                  worldAccountsInst self number
+                step.Ssh.notice_room worldBytesInst worldWorldInst
+                  worldAccountsInst self
               if b3
               then
-                let self1 ←
-                  engine.Ssh.flush_transport worldBytesInst worldWorldInst
-                    worldAccountsInst self
-                ok (some step.Observation.None, self1)
+                let b4 ←
+                  engine.Ssh.transport_send_allowed worldBytesInst
+                    worldWorldInst worldAccountsInst self number
+                if b4
+                then
+                  let self1 ←
+                    engine.Ssh.flush_transport worldBytesInst worldWorldInst
+                      worldAccountsInst self
+                  ok (some step.Observation.None, self1)
+                else ok (none, self)
               else ok (none, self)
             else ok (none, self)
-          else ok (none, self)
-        else
-          let reason ←
-            if 20#u8 <= number
-            then
-              if number <= 49#u8
-              then ok engine.KEY_EXCHANGE_FAILED
+          else
+            let reason ←
+              if 20#u8 <= number
+              then
+                if number <= 49#u8
+                then ok engine.KEY_EXCHANGE_FAILED
+                else ok engine.PROTOCOL_ERROR
               else ok engine.PROTOCOL_ERROR
-            else ok engine.PROTOCOL_ERROR
-          let self1 ←
-            engine.Ssh.disconnect worldBytesInst worldWorldInst
-              worldAccountsInst self reason
-          ok (some step.Observation.None, self1)
+            let self1 ←
+              engine.Ssh.disconnect worldBytesInst worldWorldInst
+                worldAccountsInst self reason
+            ok (some step.Observation.None, self1)
 
 end fictionet_engine_ssh

@@ -3,7 +3,8 @@ import SshRefines.Kex
 /-! # Byte accounting and the rekey rule
 
 `rekey_due_spec`: the translated test is `SshSpec.rekeyDue` (RFC 4253
-section 9: a gigabyte or an hour under the current keys).
+section 9, RFC 4251 section 9.3.2: a gigabyte, 2^28 packets or an hour under the
+current keys).
 `transmitted_refines`: the adapter's report of a stamped packet's wire size,
 as a whole step. -/
 
@@ -23,6 +24,8 @@ theorem rekey_due_spec (bi : world.Bytes B) (wi : world.World W B N M)
   have rb : engine.REKEY_BYTES.val = 1073741824 := by simp only [engine.REKEY_BYTES]; rfl
   have rm : engine.REKEY_MILLISECONDS.val = 3600000 := by
     simp only [engine.REKEY_MILLISECONDS]; rfl
+  have rp : engine.REKEY_PACKETS.val = SshSpec.rekeyPackets := by
+    simp only [engine.REKEY_PACKETS, SshSpec.rekeyPackets]; rfl
   unfold engine.Ssh.rekey_due SshSpec.rekeyDue
   cases hm : s.send_material with
   | none => simp [view, hm, core.option.Option.is_none]
@@ -36,6 +39,13 @@ theorem rekey_due_spec (bi : world.Bytes B) (wi : world.World W B N M)
     · have : ¬ 1073741824 ≤ s.transmitted.val := by
         intro h; exact ht ((UScalar.le_equiv _ _).mpr (by omega))
       simp only [ht, ↓reduceIte, this, decide_false, Bool.false_or]
+      by_cases hp : s.sent_under_keys >= engine.REKEY_PACKETS
+      · have : SshSpec.rekeyPackets ≤ s.sent_under_keys.val := by
+          have := (UScalar.le_equiv _ _).mp hp; omega
+        simp [hp, this]
+      have : ¬ SshSpec.rekeyPackets ≤ s.sent_under_keys.val := by
+        intro h; exact hp ((UScalar.le_equiv _ _).mpr (by omega))
+      simp only [hp, ↓reduceIte, this, decide_false, Bool.false_or]
       by_cases hn : s.now >= s.key_since
       · have hle : s.key_since.val ≤ s.now.val := (UScalar.le_equiv _ _).mp hn
         obtain ⟨d, hd, hdv⟩ := ok_of_spec (U64.sub_spec (x := s.now) (y := s.key_since) hle)

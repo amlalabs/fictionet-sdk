@@ -136,6 +136,7 @@ def engine.Ssh.new
                       send_epoch := 0#u64,
                       receive_epoch := 0#u64,
                       transmitted := 0#u64,
+                      sent_under_keys := 0#u64,
                       now := 0#u64,
                       key_since := 0#u64,
                       random_index := 0#u64,

@@ -12,7 +12,9 @@ each arm needs are asked only for the messages that use them.
 whole is sent from its own slot, the `splitCut` prefix first.
 
 `flushService_refines`, both sides: `EngineStep.flushService` (a head sent
-whole, `flush_whole`), `splitData` (the cut prefix), `outputFailure` (a
+whole, `flush_whole`), `splitData` (the cut prefix), `serviceKeysSpent`
+(only the last sequence number under the current keys is left, RFC 4251
+section 9.3.3), `outputFailure` (a
 non-data head the codec cannot send), and no step otherwise (closed, empty,
 or the send conditions `SendOpen` fail). A data head whose cut prefix is not
 sendable cannot occur: data in the service queue is sendable in every
@@ -285,7 +287,8 @@ theorem send_prefix_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
     (s : engine.Ssh B W A N M) (wf : Wf s) (laws : Laws bi wi ai m c s.world)
     (x : types.Msg B N) (tail : List (types.Msg B N)) (hxs : ringList s.ready = x :: tail)
-    (fits : (ringList s.output).length < s.output.slots.val.length) :
+    (fits : (ringList s.output).length < s.output.slots.val.length)
+    (count : s.sent_under_keys.val < SshSpec.packetLimit) :
     ∃ b s', step.Ssh.send_prefix bi wi ai s = ok (b, s') ∧
       (b = false → s' = s ∧ ∀ peer kind bytes, msg m x = SshSpec.dataMsg peer kind bytes →
         ¬ PrefixSendable c (view m c s) peer kind bytes) ∧
@@ -330,7 +333,7 @@ theorem send_prefix_spec (bi : world.Bytes B) (wi : world.World W B N M)
       let s0 : engine.Ssh B W A N M := { s with ready := back (some x') }
       have w0 : Wf s0 := { wf with ready := ringWf_of_holds hheld,
                                    caps := wf.caps.keep rfl rfl rfl rfl hlen rfl rfl rfl }
-      obtain ⟨s1, he, w1, k1, v1, -, -, -, -⟩ := emit_spec bi wi ai m c s0 w0 laws fits first
+      obtain ⟨s1, he, w1, k1, v1, -, -, -, -⟩ := emit_spec bi wi ai m c s0 w0 laws fits first count
       refine ⟨true, s1, ?_, fun e => absurd e (by decide), fun _ => ⟨w1, Keeps.trans (⟨rfl, rfl⟩ : Keeps s s0) k1, peer, kind, bytes, e,
         ⟨by rw [← cutEq]; exact lt, by rw [← cutEq]; exact valid', by rw [← cutEq]; exact fits'⟩,
         ?_⟩⟩
@@ -421,19 +424,24 @@ theorem flush_whole (bi : world.Bytes B) (wi : world.World W B N M)
     (live : (view m c s).closed = false)
     (hok : (c.codec.messageSendValid (msg m x) &&
         c.codec.sendFits (view m c s).sendMaterial (msg m x)) = true)
+    (hks : SshSpec.keysSpent (view m c s) = false)
     (hstep : step.Ssh.step bi wi ai s .FlushService = step.Ssh.send_service bi wi ai s true) :
     StepRefines bi wi ai m c .FlushService .flushService s (view m c s) := by
   have wf := r.wf
   have ag := r.agrees
   obtain ⟨valid', fits'⟩ := Bool.and_eq_true_iff.mp hok
+  have count := count_of_fresh hks
   by_cases go : SendOpen c (view m c s)
   case neg =>
     refine not_taken (by rw [hstep]; exact send_service_shut bi wi ai m c s wf ag true go) ?_
     rintro ⟨t, st⟩
     cases st with
-    | flushService _ _ _ room notices accounted _ allowed _ _ =>
+    | serviceKeysSpent _ _ _ _ spent =>
+      rw [hks] at spent
+      cases spent
+    | flushService _ _ _ room notices accounted _ _ allowed _ _ =>
       exact go ⟨room, notices, accounted, allowed⟩
-    | splitData _ _ _ _ _ room notices accounted _ allowed _ _ _ _ =>
+    | splitData _ _ _ _ _ room notices accounted _ _ allowed _ _ _ _ =>
       exact go ⟨room, notices, accounted, allowed⟩
     | outputFailure m' tail' _ head' bad _ _ =>
       rw [head] at head'
@@ -462,7 +470,7 @@ theorem flush_whole (bi : world.Bytes B) (wi : world.World W B N M)
   rw [← ag.outputLimit] at co
   rw [← ag.noticeLimit] at cn
   obtain ⟨s1, he, w1, k1, v1, n1, _, o1, l1⟩ := emit_spec bi wi ai m c s0 w0 laws
-    (by simp only [s0]; omega) x
+    (by simp only [s0]; omega) x count
   have hv1 : view m c s1 =
       SshSpec.emit { view m c s with ready := tail.map (msg m) } (msg m x) := by
     rw [v1]
@@ -516,7 +524,7 @@ theorem flush_whole (bi : world.Bytes B) (wi : world.World W B N M)
     w2 (k2.settings.trans k1.settings) (k2.world.trans k1.world) ?_
   have st := SshSpec.Transition.step _ .flushService _ valid
     (SshSpec.EngineStep.flushService (view m c s) (msg m x) (tail.map (msg m)) live room notices
-      accounted head allowed valid' fits')
+      accounted head hks allowed valid' fits')
   have after : view m c s2 = SshSpec.flushService c (view m c s) := by
     rw [v2, hv1]
     simp only [SshSpec.flushService, head]
@@ -551,6 +559,20 @@ theorem flushService_refines (bi : world.Bytes B) (wi : world.World W B N M)
   rw [hxs] at front
   have sd := sendable_spec bi wi ai m c s laws x
   have hcf : s.closed = false := by simpa using hc
+  have ksp := keys_spent_spec bi wi ai m c s
+  cases hks : SshSpec.keysSpent (view m c s)
+  case true =>
+    -- RFC 4251 section 9.3.3: the last sequence number carries the DISCONNECT.
+    obtain ⟨b, hb⟩ : ∃ b, step.is_data x = ok b := by cases x <;> exact ⟨_, rfl⟩
+    obtain ⟨s', h, w', k, v⟩ := disconnect_live bi wi ai r hcf laws engine.KEY_EXCHANGE_FAILED
+    refine taken (s' := s') (obs := .None) r
+      (by simp [step.Ssh.step, step.Ssh.on_flush_service, hc, front, hb, sd, ksp, hks, h])
+      w' k.settings k.world ?_
+    have st := SshSpec.Transition.step _ .flushService _ valid
+      (SshSpec.EngineStep.serviceKeysSpent (view m c s) (msg m x) (tail.map (msg m)) live head
+        hks)
+    rw [v, key_exchange_failed]
+    simpa [observation, SshSpec.observe] using st
   by_cases hd : ∃ peer kind bytes, msg m x = SshSpec.dataMsg peer kind bytes
   case neg =>
     have isd := is_data_not hd
@@ -559,7 +581,7 @@ theorem flushService_refines (bi : world.Bytes B) (wi : world.World W B N M)
     · -- RFC 4253 sections 6.1, 11.1: a service message the codec cannot send.
       obtain ⟨s', h, w', k, v⟩ := disconnect_live bi wi ai r hcf laws engine.PROTOCOL_ERROR
       refine taken (s' := s') (obs := .None) r
-        (by simp [step.Ssh.step, step.Ssh.on_flush_service, hc, front, isd, sd, hok, h])
+        (by simp [step.Ssh.step, step.Ssh.on_flush_service, hc, front, isd, sd, ksp, hks, hok, h])
         w' k.settings k.world ?_
       have bad : c.codec.messageSendValid (msg m x) = false ∨
           c.codec.sendFits (view m c s).sendMaterial (msg m x) = false := by
@@ -569,15 +591,15 @@ theorem flushService_refines (bi : world.Bytes B) (wi : world.World W B N M)
           (fun r d e => hd ⟨r, none, d, e⟩) (fun r k d e => hd ⟨r, some k, d, e⟩))
       rw [v, protocol_error]
       simpa [observation, SshSpec.observe] using st
-    · exact flush_whole bi wi ai m c valid s r laws fitsA x tail hxs head live hok
-        (by simp [step.Ssh.step, step.Ssh.on_flush_service, hc, front, isd, sd, hok])
+    · exact flush_whole bi wi ai m c valid s r laws fitsA x tail hxs head live hok hks
+        (by simp [step.Ssh.step, step.Ssh.on_flush_service, hc, front, isd, sd, ksp, hks, hok])
   case pos =>
     have isd := is_data_of hd
     cases hok : (c.codec.messageSendValid (msg m x) &&
         c.codec.sendFits (view m c s).sendMaterial (msg m x))
     · -- RFC 4254 section 5.2 (owner decision 7): data the framing no longer carries whole.
       have hstep : step.Ssh.step bi wi ai s .FlushService = step.Ssh.send_service bi wi ai s false := by
-        simp [step.Ssh.step, step.Ssh.on_flush_service, hc, front, isd, sd, hok]
+        simp [step.Ssh.step, step.Ssh.on_flush_service, hc, front, isd, sd, ksp, hks, hok]
       have whole : c.codec.messageSendValid (msg m x) = false ∨
           c.codec.sendFits (view m c s).sendMaterial (msg m x) = false := by
         cases h1 : c.codec.messageSendValid (msg m x) <;> simp_all
@@ -586,12 +608,15 @@ theorem flushService_refines (bi : world.Bytes B) (wi : world.World W B N M)
         refine not_taken (by rw [hstep]; exact send_service_shut bi wi ai m c s wf ag false go) ?_
         rintro ⟨t, st⟩
         cases st with
-        | flushService m' tail' _ room notices accounted head' allowed v f =>
+        | serviceKeysSpent _ _ _ _ spent =>
+          rw [hks] at spent
+          cases spent
+        | flushService m' tail' _ room notices accounted head' _ allowed v f =>
           rw [head] at head'
           obtain ⟨rfl, -⟩ := List.cons.inj head'
           rw [v, f] at hok
           simp at hok
-        | splitData _ _ _ _ _ room notices accounted _ allowed _ _ _ _ =>
+        | splitData _ _ _ _ _ room notices accounted _ _ allowed _ _ _ _ =>
           exact go ⟨room, notices, accounted, allowed⟩
         | outputFailure m' tail' _ head' _ notData notExt =>
           rw [head] at head'
@@ -612,7 +637,7 @@ theorem flushService_refines (bi : world.Bytes B) (wi : world.World W B N M)
       have co := wf.caps.output
       rw [← ag.outputLimit] at co
       obtain ⟨b, s', hsp, hfalse, htrue⟩ := send_prefix_spec bi wi ai m c s wf laws x tail hxs
-        (by omega)
+        (by omega) (count_of_fresh hks)
       have hgate : step.Ssh.send_service bi wi ai s false =
           (if b then ok (some step.Observation.None, s') else ok (none, s')) := by
         simp [step.Ssh.send_service, ors, ro, nrs, rn, hun, mss, allowed, hsp]
@@ -645,11 +670,11 @@ theorem flushService_refines (bi : world.Bytes B) (wi : world.World W B N M)
         rw [e] at head whole
         have st := SshSpec.Transition.step _ .flushService _ valid
           (SshSpec.EngineStep.splitData (view m c s) peer bytes (tail.map (msg m)) kind live room
-            notices accounted head allowed whole cut v' f')
+            notices accounted head hks allowed whole cut v' f')
         rw [hv']
         simpa [observation, SshSpec.observe, afterSplit] using st
-    · exact flush_whole bi wi ai m c valid s r laws fitsA x tail hxs head live hok
-        (by simp [step.Ssh.step, step.Ssh.on_flush_service, hc, front, isd, sd, hok])
+    · exact flush_whole bi wi ai m c valid s r laws fitsA x tail hxs head live hok hks
+        (by simp [step.Ssh.step, step.Ssh.on_flush_service, hc, front, isd, sd, ksp, hks, hok])
 
 end SshRefines
 

@@ -44,6 +44,8 @@ The protocol table gives each underlying wire requirement in detail.
 | 4253 8 | Do not send or accept DH values outside 1 through p-1 | `receiveDh`, `Crypto.exponent`, `Crypto.modPow`, `Config.Valid` |
 | 4253 8 | Apply the signature to H, not its unhashed input | `receiveDh`, `exchangeFields`, `Crypto.sign` |
 | 4253 9 | Respond to a new KEXINIT, preserve the server role | `receiveKexinit`, `beginExchange`, `ConformingRun` |
+| 4251 9.3.2 | Rekey after 2^28 packets at the very most (SHOULD, kept as the engine's rule) | `rekeyPackets`, `rekeyDue` |
+| 4251 9.3.3 | Rekey before the sequence numbers wrap; never repeat a sequence number under one set of keys | `packetLimit`, `keysSpent`, `emit`, `disconnect`, `EngineStep.transportKeysSpent`, `EngineStep.serviceKeysSpent`; `SshSequences`: `run_stamps_distinct` |
 | 4253 10 | Reject unsupported/forbidden services by disconnecting; otherwise send SERVICE_ACCEPT | `process`, `flushService`, `ConformingRun` |
 | 4253 11.1 | Process DISCONNECT and accept/send no further protocol data | `receive`, `stop`, `disconnect`, `EngineStep` |
 | 4253 11.2 | Understand and ignore IGNORE after identification | `receive` |
@@ -735,6 +737,8 @@ structure State where
   now : Nat := 0
   keySince : Nat := 0
   transmitted : Nat := 0
+  /-- RFC 4251 section 9.3.3: packets stamped under the current sending keys. -/
+  sentUnderKeys : Nat := 0
   unaccounted : Option Nat := none
   service : Option Bytes := none
   auth : Authentication := {}
@@ -771,10 +775,26 @@ def beginExchange (c : Config) (s : State) : State :=
     transportReady := s.transportReady ++ [.kexinit k]
   }
 
-/-- RFC 4253 section 9: after a gigabyte or hour, initiate as soon as there is no active
-exchange. Rekeying does not clear channels or authentication. -/
+/-- RFC 4251 section 9.3.2: "rekeying SHOULD happen after 2**28 packets at the very most". -/
+def rekeyPackets : Nat := 2 ^ 28
+
+/-- RFC 4251 section 9.3.3: "peers MUST rekey before a wrap of the sequence numbers". The
+packets one set of sending keys may stamp: the next would repeat a sequence number under
+them, since the sequence wraps after 2^32 packets and rekeying never resets it (RFC 4253
+section 6.4). -/
+def packetLimit : Nat := 2 ^ 32
+
+/-- RFC 4253 section 9, RFC 4251 section 9.3.2: after a gigabyte, an hour or 2^28 packets,
+initiate as soon as there is no active exchange. Rekeying does not clear channels or
+authentication. -/
 def rekeyDue (s : State) : Bool :=
-  s.sendMaterial.isSome && (1073741824 ≤ s.transmitted || 3600000 ≤ s.now - s.keySince)
+  s.sendMaterial.isSome && (1073741824 ≤ s.transmitted || rekeyPackets ≤ s.sentUnderKeys ||
+    3600000 ≤ s.now - s.keySince)
+
+/-- RFC 4251 section 9.3.3: only the last sequence number under the current sending keys is
+left. It is kept for the DISCONNECT that ends a connection whose peer did not complete the
+exchange in time (`EngineStep.transportKeysSpent`, `EngineStep.serviceKeysSpent`). -/
+def keysSpent (s : State) : Bool := packetLimit ≤ s.sentUnderKeys + 1
 
 /-- RFC 4253 sections 7.1, 7.3, 9: send and receive gates are independent. -/
 def maySendService (s : State) : Bool :=
@@ -813,17 +833,21 @@ def stop (s : State) (reason : UInt32) : State :=
   }
 
 /-- RFC 4253 sections 6.4, 7.3: append a packet under current outgoing keys. UInt32 addition
-wraps exactly after 2^32 packets; rekey never resets it. -/
+wraps exactly after 2^32 packets; rekey never resets it. Every caller stamps only while
+`sentUnderKeys < packetLimit` (RFC 4251 section 9.3.3). -/
 def emit (s : State) (m : Message) : State :=
   { s with
     sendSequence := s.sendSequence + 1,
+    sentUnderKeys := s.sentUnderKeys + 1,
     unaccounted := some s.sendEpoch,
     output := s.output ++ [.packet ⟨m, s.sendSequence, s.sendEpoch, s.sendMaterial⟩]
   }
 
-/-- RFC 4253 sections 10, 11.1: an explicit farewell is supported. -/
+/-- RFC 4253 sections 10, 11.1: an explicit farewell is supported. It is stamped only while
+a sequence number is left under the current keys (RFC 4251 section 9.3.3). -/
 def disconnect (s : State) (reason : UInt32) : State :=
-  stop (if s.identificationSent then emit s (.disconnect reason [] []) else s) reason
+  stop (if s.identificationSent && decide (s.sentUnderKeys < packetLimit) then
+    emit s (.disconnect reason [] []) else s) reason
 
 /-- RFC 4253 sections 7.1, 9: preserve our outstanding offer on crossed KEXINIT; send a
 reply only if we have not already started this exchange. -/
@@ -1170,7 +1194,9 @@ def requestAllowed (c : Config) (ch : Channel) (r : ChanReq) : Bool :=
 /-- RFC 4254 sections 6.2-6.10: applying an accepted request updates only the session's
 state. Unknown terminal modes are ignored; specified known modes are passed to the
 terminal service, which retains all other defaults. A zero dimension is reported as
-unspecified, and characters take precedence over pixels (sections 6.2, 6.7). -/
+unspecified, and characters take precedence over pixels (sections 6.2, 6.7). The X11 arm
+is reached only for the peer's request: our own request's grant is set when it is sent
+(`receiveRequestReply`). -/
 def applyRequest (c : Config) (s : State) (ch : Channel) (r : ChanReq) : State :=
   let ch := { ch with started := ch.started || Ssh.isProgramReq r }
   let s := putChannel s ch
@@ -1260,9 +1286,16 @@ def forwardResult (c : Config) (s : State) (q : PendingGlobal) (accepted : Bool)
       else (s, false, [])
   | .other .. => (s, false, [])
 
+/-- The list without its newest entry equal to `f`: the record of the request a reply
+answers. Records are added when a request is sent (`sentEffects`), so an equal record
+granted earlier stays. -/
+def eraseNewest (fs : List Forward) (f : Forward) : List Forward := (fs.reverse.erase f).reverse
+
 /-- RFC 4254 sections 4, 7.1: match replies to the oldest reply-wanted request. Cancel
 permissions only after its reply, allowing in-flight opens. An allocated port is learned
-from the response to a zero-port request. -/
+from the response to a zero-port request. A failed request drops only its own record: a
+server that refuses a duplicate forward (OpenSSH's sshd keeps the first listener when the
+second bind fails) still forwards the port granted earlier. -/
 def receiveGlobalReply (c : Config) (s : State) (success : Bool) (data : Bytes) : State :=
   match s.globalOut with
   | [] => disconnect s 2
@@ -1270,7 +1303,7 @@ def receiveGlobalReply (c : Config) (s : State) (success : Bool) (data : Bytes) 
     let s := { s with globalOut := tail, notices := s.notices ++ [.globalResult q.request success data] }
     match q.request with
     | .tcpipForward addr port =>
-      let previous := s.remoteForwards.filter (fun f => f != ⟨addr, port⟩)
+      let previous := eraseNewest s.remoteForwards ⟨addr, port⟩
       if !success then { s with remoteForwards := previous }
       else if port = 0 then
         match c.codec.parseBoundPort data with
@@ -1312,7 +1345,10 @@ def receiveOpenFailure (s : State) (localId reason : UInt32) : State :=
   else disconnect s 2
 
 /-- RFC 4254 sections 4, 5.4, 6.5: replies match requests per channel, and even an untrusted
-peer cannot successfully start a second program. -/
+peer cannot successfully start a second program. RFC 4254 section 6.3.1: the grant of our
+own X11 request was set when it was sent (`sentEffects`), and the peer's X11 open may
+arrive before this reply; success leaves the grant, spent or not ("No more connections will
+be forwarded after the first"), and failure withdraws it. -/
 def receiveRequestReply (c : Config) (s : State) (ch : Channel) (accepted : Bool) : State :=
   match s.requestsOut ch.localId with
   | [] => disconnect s 2
@@ -1323,10 +1359,9 @@ def receiveRequestReply (c : Config) (s : State) (ch : Channel) (accepted : Bool
         requestsOut := fun id => if id = ch.localId then tail else s.requestsOut id,
         notices := s.notices ++ [.requestResult ch.localId q.request accepted]
       }
-      if accepted then applyRequest c s ch q.request
-      else match q.request with
-        | .x11Req .. => putChannel s { ch with x11 := none }
-        | _ => s
+      match q.request with
+      | .x11Req .. => if accepted then s else putChannel s { ch with x11 := none }
+      | r => if accepted then applyRequest c s ch r else s
 
 /-- RFC 4254 sections 4, 5.4: bound undecided channel requests at their
 failure response. A zero capacity refuses at once; false want-reply produces
@@ -1466,6 +1501,7 @@ def sentEffects (c : Config) (s : State) (m : Message) : State :=
       sendMaterial := x.material,
       keySince := s.now,
       transmitted := 0,
+      sentUnderKeys := 0,
       exchange := some { x with sentNewkeys := true }
     }
   | .userauthSuccess =>
@@ -1855,18 +1891,33 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (notices : noticeRoom c s)
       (accounted : s.unaccounted = none)
       (head : s.transportReady = m :: tail)
+      (fresh : keysSpent s = false)
       (allowed : transportSendAllowed s m = true)
       (valid : c.codec.messageSendValid m = true)
       (fits : c.codec.sendFits s.sendMaterial m = true) :
       EngineStep c s .flushTransport (flushTransport c s)
+  /-- RFC 4251 section 9.3.3: "peers MUST rekey before a wrap of the sequence numbers".
+  When only the last sequence number under the current keys is left (the peer did not
+  complete the exchange `rekeyDue` began, after 2^28 packets), a waiting transport message
+  is not sent: the last number carries DISCONNECT KEY_EXCHANGE_FAILED (RFC 4253 section
+  11.1) and the connection ends. -/
+  | transportKeysSpent (s m tail) (live : s.closed = false)
+      (accounted : s.unaccounted = none)
+      (head : s.transportReady = m :: tail) (spent : keysSpent s = true) :
+      EngineStep c s .flushTransport (disconnect s 3)
   | flushService (s m tail) (live : s.closed = false)
       (room : outputRoom c s)
       (notices : noticeRoom c s)
       (accounted : s.unaccounted = none)
-      (head : s.ready = m :: tail) (allowed : maySendService s = true)
+      (head : s.ready = m :: tail) (fresh : keysSpent s = false)
+      (allowed : maySendService s = true)
       (valid : c.codec.messageSendValid m = true)
       (fits : c.codec.sendFits s.sendMaterial m = true) :
       EngineStep c s .flushService (flushService c s)
+  /-- RFC 4251 section 9.3.3: as `transportKeysSpent`, for a waiting service message. -/
+  | serviceKeysSpent (s m tail) (live : s.closed = false)
+      (head : s.ready = m :: tail) (spent : keysSpent s = true) :
+      EngineStep c s .flushService (disconnect s 3)
   | transmitted (s epoch bytes) (live : s.closed = false) (pending : s.unaccounted = some epoch) :
       EngineStep c s (.transmitted epoch bytes) (transmitted c s epoch bytes)
   | tick (s elapsed) (live : s.closed = false) :
@@ -1993,7 +2044,8 @@ error. This cannot be used for valid within-window data. -/
   | splitData (s peer) (bytes : Bytes) (tail : List Message) (kind : Option UInt32)
       (live : s.closed = false) (room : outputRoom c s) (notices : noticeRoom c s)
       (accounted : s.unaccounted = none)
-      (head : s.ready = dataMsg peer kind bytes :: tail) (allowed : maySendService s = true)
+      (head : s.ready = dataMsg peer kind bytes :: tail) (fresh : keysSpent s = false)
+      (allowed : maySendService s = true)
       (whole : c.codec.messageSendValid (dataMsg peer kind bytes) = false ∨
         c.codec.sendFits s.sendMaterial (dataMsg peer kind bytes) = false)
       (cut : splitCut c s.sendMaterial < bytes.length)

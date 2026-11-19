@@ -107,28 +107,27 @@ theorem receive_request_reply_spec (bi : world.Bytes B) (wi : world.World W B N 
   rw [specHead]
   have good2 : (accepted && Ssh.isProgramReq (chanReq m q.request) && (channel m ch).started) = false := good
   simp only [good2, Bool.false_eq_true, ↓reduceIte]
-  cases accepted
-  case true =>
-    obtain ⟨s3, h3, wf3, set3, world3, -, -, view3⟩ :=
-      apply_request_spec bi wi ai m c s2 wf2 laws (key := pos) held1
-        (by change (ringList r2).length < r2.slots.val.length
-            rw [ringList_of_holds hh2, hl2, List.length_append]; simp; omega) q.request
-    refine ⟨s3, ?_, wf3, ⟨set3, world3⟩, ?_⟩
-    · have g : Ssh.isProgramReq (chanReq m q.request) = true → ch.started = false := by
-        intro h; simpa [h] using good
-      by_cases hp : Ssh.isProgramReq (chanReq m q.request) = true
-      · simp [SlabProofs.get_spec, hs, hfront, prog, hget, hpop, chanReq_clone laws, hp2, hp]
-        split
-        · next h => simp [g hp] at h
-        · exact h3
-      · simp [SlabProofs.get_spec, hs, hfront, prog, hget, hpop, chanReq_clone laws, hp2, hp]
-        exact h3
-    · rw [view3, view2]; rfl
-  case false =>
-    have hs1 : slotItem (back (some ch1)) pos.val = some ch1 := by unfold slotItem; rw [held1]
-    obtain ⟨want, req⟩ := q
-    cases req
-    case X11Req single proto cookie screen =>
+  have hs1 : slotItem (back (some ch1)) pos.val = some ch1 := by unfold slotItem; rw [held1]
+  have g : accepted = true → Ssh.isProgramReq (chanReq m q.request) = true →
+      ch.started = false := by
+    intro ha h; simpa [ha, h] using good
+  obtain ⟨want, req⟩ := q
+  have applied := apply_request_spec bi wi ai m c s2 wf2 laws (key := pos) held1
+    (by change (ringList r2).length < r2.slots.val.length
+        rw [ringList_of_holds hh2, hl2, List.length_append]; simp; omega) req
+  cases req
+  case X11Req single proto cookie screen =>
+    clear applied
+    cases accepted
+    case true =>
+      -- RFC 4254 section 6.3.1: the grant set when the request was sent stays.
+      refine ⟨s2, ?_, wf2, ⟨rfl, rfl⟩, ?_⟩
+      · simp [SlabProofs.get_spec, hs, hfront, prog, hget, hpop, chanReq_clone laws, hp2, chanReq,
+          Ssh.isProgramReq]
+        rfl
+      · rw [view2]
+        rfl
+    case false =>
       obtain ⟨back2, hget2, hback2⟩ := get_mut_spec (back (some ch1)) pos
       rw [hs1] at hget2
       dsimp only [ch1] at hget2
@@ -140,16 +139,31 @@ theorem receive_request_reply_spec (bi : world.Bytes B) (wi : world.World W B N 
       refine ⟨{ s2 with channels := back2 (some ch2) }, ?_, wf3, ⟨rfl, rfl⟩, ?_⟩
       · simp [SlabProofs.get_spec, hs, hfront, hget, hpop, chanReq_clone laws, hp2, hget2]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · rw [put2, view2]
         simp only [chanReq, Bool.false_eq_true, ↓reduceIte]
         rfl
-    all_goals
+  all_goals
+    cases accepted
+    case true =>
+      obtain ⟨s3, h3, wf3, set3, world3, -, -, view3⟩ := applied
+      refine ⟨s3, ?_, wf3, ⟨set3, world3⟩, ?_⟩
+      · simp [SlabProofs.get_spec, hs, hfront, prog, hget, hpop, chanReq_clone laws, hp2, chanReq,
+          Ssh.isProgramReq]
+        first
+          | exact h3
+          | (split
+             · next h => exact absurd h (by simp [g rfl rfl])
+             · exact h3)
+      · rw [view3, view2]
+        rfl
+    case false =>
+      clear applied
       refine ⟨s2, ?_, wf2, ⟨rfl, rfl⟩, ?_⟩
       · simp [SlabProofs.get_spec, hs, hfront, hget, hpop, chanReq_clone laws, hp2]
         rfl
       · rw [view2]
-        simp only [chanReq, Bool.false_eq_true, ↓reduceIte]
+        rfl
 
 end SshRefines
 

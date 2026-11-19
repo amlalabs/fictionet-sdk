@@ -376,8 +376,10 @@ theorem svc_receiveRequestReply (c : Config) (s : State) (ch : Channel) (accepte
     · exact svc_disconnect _ _
     · dsimp only
       split
-      · exact Svc.trans (by svc_fields) (svc_applyRequest _ _ _ _)
       · split <;> svc_fields
+      · split
+        · exact Svc.trans (by svc_fields) (svc_applyRequest _ _ _ _)
+        · svc_fields
 
 theorem svc_receiveChannel (c : Config) (s : State) (ch : Channel) (m : Message) :
     Svc s (receiveChannel c s ch m) := by
