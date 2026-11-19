@@ -5,7 +5,6 @@ public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.queue_Queue
-public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
@@ -24,14 +23,14 @@ public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Address_octets
 public import FictionetEngineIp.Groups.types_Address_is_v6
-public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.engine_copy_path
+public import FictionetEngineIp.Groups.engine_Notices
 public import FictionetEngineIp.Groups.engine_Ip_slot_due
-public import FictionetEngineIp.Groups.engine_Ip_refill
-public import FictionetEngineIp.Groups.engine_Ip_due_reports_loop
 public import FictionetEngineIp.Groups.engine_Ip_sent_charge
 public import FictionetEngineIp.Groups.engine_recent_storage
+public import FictionetEngineIp.Groups.engine_Ip_refill
+public import FictionetEngineIp.Groups.engine_Expiry
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -256,14 +255,15 @@ partial_fixpoint
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::aging_due]:
     Source: 'engines/ip/src/engine.rs' -/
-@[reducible]
 def engine.Ip.aging_due
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
   (self : engine.Ip B Q S F H) (now : Std.U64) :
-  Result (Std.Usize × Std.U64)
+  Result engine.Notices
   := do
-  engine.Ip.aging_due_loop bufferBufferInst self now 0#usize 0#u64 0#usize
+  let (notices, octets) ←
+    engine.Ip.aging_due_loop bufferBufferInst self now 0#usize 0#u64 0#usize
+  ok { notices, octets }
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::tick]:
     Source: 'engines/ip/src/engine.rs' -/
@@ -279,51 +279,22 @@ def engine.Ip.tick
     let self1 ← engine.Ip.expire_recent bufferBufferInst self now
     let self2 ← engine.Ip.expire_sent bufferBufferInst self1 now
     let aging ← engine.Ip.aging_due bufferBufferInst self2 now
-    let long ←
-      engine.Ip.due_reports bufferBufferInst self2 now engine.Quote.Longest
-    let shortest ←
-      engine.Ip.due_reports bufferBufferInst self2 now engine.Quote.Shortest
-    let (i, i1) := aging
-    let i2 ← fictionet_core.queue.Queue.impl.len self2.received
-    let i3 ← Q - i2
-    let (i4, i5, i6) := long
-    let i7 ← fictionet_core.deque.Deque.impl.len self2.icmp
-    let i8 ← Q - i7
-    let i9 ← i1 + i5
-    let b ← reassembly.Ip.fits_after bufferBufferInst self2 i9 i6
-    let (_, i10, i11) := shortest
-    let i12 ← i1 + i10
-    let b1 ← reassembly.Ip.fits_after bufferBufferInst self2 i12 i11
+    let reports ← engine.Ip.tick_reports bufferBufferInst self2 now aging
     let elapsed ← now - self2.now
-    let i13 ←
+    let i ←
       engine.Ip.refill bufferBufferInst self2 self2.error_credit elapsed
-    let i14 ←
-      engine.Ip.refill bufferBufferInst { self2 with error_credit := i13 }
+    let i1 ←
+      engine.Ip.refill bufferBufferInst { self2 with error_credit := i }
         self2.error_send_credit elapsed
-    if ((i <= i3) && (i4 <= i8)) && b
-    then
-      let self3 ←
-        engine.Ip.expire_slots bufferBufferInst
-          { self2 with now, error_credit := i13, error_send_credit := i14 } now
-          (engine.Reports.Send engine.Quote.Longest)
+    let self3 ←
+      engine.Ip.expire_slots bufferBufferInst
+        { self2 with now, error_credit := i, error_send_credit := i1 } now
+        reports
+    match reports with
+    | engine.Reports.Send _ =>
       let self4 ←
         engine.Ip.announce_aging bufferBufferInst self3 self2.now now
       ok (true, self4)
-    else
-      if ((i <= i3) && (i4 <= i8)) && b1
-      then
-        let self3 ←
-          engine.Ip.expire_slots bufferBufferInst
-            { self2 with now, error_credit := i13, error_send_credit := i14 }
-            now (engine.Reports.Send engine.Quote.Shortest)
-        let self4 ←
-          engine.Ip.announce_aging bufferBufferInst self3 self2.now now
-        ok (true, self4)
-      else
-        let self3 ←
-          engine.Ip.expire_slots bufferBufferInst
-            { self2 with now, error_credit := i13, error_send_credit := i14 }
-            now engine.Reports.Silent
-        ok (true, self3)
+    | engine.Reports.Silent => ok (true, self3)
 
 end fictionet_engine_ip

@@ -36,8 +36,8 @@ The translated `tick` (`src/engine.rs`) against `IpSpec.Machine.tick` and
   caller offers, no reassembly due by then is held (RFC 1122 3.3.2, RFC 8200
   4.5), on either side of `tick`/`tickFull`.
 
-Next, for `tick_refines`: the slot expiry
-(`due_reports`, `expire_slots`) over `error_action`, and `tick_least`.
+Next, for `tick_refines`: the slot expiry (`tick_reports`,
+`due_reports`, `expire_slots`) over `error_action`, and `tick_least`.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -541,14 +541,15 @@ theorem aging_due_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     (self : engine.Ip B Q S F H) {ys : List engine.PathMtu} (h : RowsHolds self.paths ys)
     (now : U64) (m : IpSpec.Machine) (hm : m.now = self.now.val)
     (small : pathCharges (agingDue (conf self.config Q S F H) m now.val ys) ≤ U64.max) :
-    ∃ r : Usize × U64, engine.Ip.aging_due inst self now = ok r ∧
-      r.1.val = (agingDue (conf self.config Q S F H) m now.val ys).length ∧
-      r.2.val = pathCharges (agingDue (conf self.config Q S F H) m now.val ys) := by
+    ∃ r : engine.Notices, engine.Ip.aging_due inst self now = ok r ∧
+      r.notices.val = (agingDue (conf self.config Q S F H) m now.val ys).length ∧
+      r.octets.val = pathCharges (agingDue (conf self.config Q S F H) m now.val ys) := by
   have le : (agingDue (conf self.config Q S F H) m now.val ys).length ≤ ys.length :=
     List.length_filter_le _ _
-  obtain ⟨r, run, r1, r2⟩ := aging_due_loop_spec inst self h now m hm _ 0#usize 0#usize 0#u64
+  obtain ⟨⟨n, o⟩, run, r1, r2⟩ := aging_due_loop_spec inst self h now m hm _ 0#usize 0#usize 0#u64
     rfl (by simp) (by simp; omega) (by simp; omega)
-  exact ⟨r, run, by simpa using r1, by simpa using r2⟩
+  exact ⟨{ notices := n, octets := o }, by simp [engine.Ip.aging_due, run],
+    by simpa using r1, by simpa using r2⟩
 
 /-- The due notices are among the entries: their charge is at most the
 entries' (`Machine.storage` counts the entries, so it fits). -/

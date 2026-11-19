@@ -1668,7 +1668,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// The aging notices due from the clock at `now`: how many, and their
     /// octets.
-    fn aging_due(&self, now: u64) -> (usize, u64) {
+    fn aging_due(&self, now: u64) -> Notices {
         let mut notices = 0usize;
         let mut octets = 0u64;
         let mut i = 0;
@@ -1681,7 +1681,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
             i += 1;
         }
-        (notices, octets)
+        Notices { notices, octets }
     }
 
     /// Queues the aging notice of every path due between `old` and `now`.
@@ -1719,13 +1719,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         self.expire_recent(now);
         self.expire_sent(now);
         let aging = self.aging_due(now);
-        let long = self.due_reports(now, Quote::Longest);
-        let shortest = self.due_reports(now, Quote::Shortest);
-        let notice_rows = aging.0 <= Q - self.received.len();
-        let report_rows = long.0 <= Q - self.icmp.len();
-        let rows = notice_rows & report_rows;
-        let fits_long = rows & self.fits_after(aging.1 + long.1, long.2);
-        let fits_short = rows & self.fits_after(aging.1 + shortest.1, shortest.2);
+        let reports = self.tick_reports(now, aging);
         // Credits refill first: the drain of the reports reads them.
         let elapsed = now - self.now;
         self.error_credit = self.refill(self.error_credit, elapsed);
@@ -1736,16 +1730,35 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         // reassembly it replaces (its quote is a prefix of the kept
         // datagram), so the storage never rises above where it was until the
         // notices, which the preflight fits in what is left.
-        if fits_long {
-            self.expire_slots(now, Reports::Send(Quote::Longest));
-            self.announce_aging(old, now);
-        } else if fits_short {
-            self.expire_slots(now, Reports::Send(Quote::Shortest));
-            self.announce_aging(old, now);
-        } else {
-            self.expire_slots(now, Reports::Silent);
+        self.expire_slots(now, reports);
+        match reports {
+            Reports::Send(_) => self.announce_aging(old, now),
+            Reports::Silent => {}
         }
         true
+    }
+
+    /// What a tick to `now` sends for its due reassemblies, with the aging
+    /// notices `aging` (`Transition.tick` with the longest quotes that fit,
+    /// else `tickFull`): the longest quotes when the reports and notices fit
+    /// with them, else the shortest when those fit, else nothing. The
+    /// shortest are sized only when the longest do not fit.
+    fn tick_reports(&self, now: u64, aging: Notices) -> Reports {
+        let long = self.due_reports(now, Quote::Longest);
+        let notice_rows = aging.notices <= Q - self.received.len();
+        let report_rows = long.reports <= Q - self.icmp.len();
+        if !(notice_rows & report_rows) {
+            return Reports::Silent;
+        }
+        if self.fits_after(aging.octets + long.added, long.freed) {
+            return Reports::Send(Quote::Longest);
+        }
+        let shortest = self.due_reports(now, Quote::Shortest);
+        if self.fits_after(aging.octets + shortest.added, shortest.freed) {
+            Reports::Send(Quote::Shortest)
+        } else {
+            Reports::Silent
+        }
     }
 
     /// `min(full, credit + elapsed * rate)` without overflow.
@@ -1859,7 +1872,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// For the reassemblies due at `now`: how many reports go out, the
     /// octets they add with the quotes `quote` says, and the octets their
     /// removal frees.
-    fn due_reports(&self, now: u64, quote: Quote) -> (usize, u64, u64) {
+    fn due_reports(&self, now: u64, quote: Quote) -> DueReports {
         let mut reports = 0usize;
         let mut added = 0u64;
         let mut freed = 0u64;
@@ -1881,7 +1894,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             row = self.slots.next(row);
             k += 1;
         }
-        (reports, added, freed)
+        DueReports {
+            reports,
+            added,
+            freed,
+        }
     }
 
     /// `expiry` of the reassembly in row `row`.
@@ -2206,6 +2223,23 @@ pub(crate) fn quote_length<B: AsRef<[u8]>>(r: &Report<B>, quote: Quote) -> u64 {
         }
     };
     if length < cap { length } else { cap }
+}
+
+/// The aging notices a tick queues (`IpSpec.pmtuAgeDue`): how many, and the
+/// octets they are charged.
+#[derive(Clone, Copy)]
+pub(crate) struct Notices {
+    pub(crate) notices: usize,
+    pub(crate) octets: u64,
+}
+
+/// The reassemblies a tick removes, with one quote length: how many
+/// reports go out, the octets they add, and the octets the removals free.
+#[derive(Clone, Copy)]
+pub(crate) struct DueReports {
+    pub(crate) reports: usize,
+    pub(crate) added: u64,
+    pub(crate) freed: u64,
 }
 
 /// What a due reassembly frees and sends (`IpSpec.Machine.tick`).
