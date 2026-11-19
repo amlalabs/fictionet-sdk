@@ -234,6 +234,9 @@ client, under the supported domain of decision 1. -/
 /-- The server's restart, clock, storage completion and drain. -/
 @[default_target] lean_lib DhcpServerSteps
 
+/-- A received message's client key, registration, pool and address availability. -/
+@[default_target] lean_lib DhcpServerAvailable
+
 -- The recommended retransmission delay as it was before it used the shared
 -- TimersSpec.Dhcp.retransmitDelay, its equivalence with it, and the bridge to
 -- the shared randomized exponential backoff. Nothing imports it.

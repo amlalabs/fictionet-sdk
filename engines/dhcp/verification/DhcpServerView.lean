@@ -187,11 +187,14 @@ def view {OUT : Usize} (s : server.Server B OUT) (xs : List server.ServerOutput)
 
 /-- The translated state `s` stands for the spec state `a` under the spec
 configuration `c`: its configuration is `c`, and its queue holds the
-outputs `a` lists. Nothing else is pinned. -/
+outputs `a` lists, and each address check keeps its request's client key
+(`PendingOffer.key`, read once when the DISCOVER arrived). Nothing else
+is pinned. -/
 structure Related {OUT : Usize} (c : DhcpEngineSpec.ServerConfig)
     (s : server.Server B OUT) (a : DhcpEngineSpec.ServerState) : Prop where
   config : Corresponds OUT s.config c
   queue : ∃ xs, QueueProofs.Holds s.outputs xs ∧ a = view msg s xs
+  keys : ∀ p ∈ s.checks.val, key p.key = DhcpEngineSpec.clientKey (msg p.request)
 
 end View
 

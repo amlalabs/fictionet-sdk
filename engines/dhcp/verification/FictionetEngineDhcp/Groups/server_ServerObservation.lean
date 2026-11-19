@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
 public import FictionetEngineDhcp.Groups.Notice
-public import FictionetEngineDhcp.Groups.server_ServerOutput
+public import FictionetEngineDhcp.Groups.server_Dest
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

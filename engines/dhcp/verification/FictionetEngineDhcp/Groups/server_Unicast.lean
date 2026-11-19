@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineDhcp.Groups.Received
+public import FictionetEngineDhcp.Groups.server_ClientKey
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,68 +28,55 @@ inductive server.Unicast where
 | Possible : server.Unicast
 | Impossible : server.Unicast
 
-/-- [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::Unicast}::clone]:
-    Source: 'engines/dhcp/src/server.rs'
-    Visibility: public -/
-def server.Unicast.Insts.CoreCloneClone.clone
-  (self : server.Unicast) : Result server.Unicast := do
-  ok self
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::clone::Clone for fictionet_engine_dhcp::server::Unicast}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-def server.Unicast.Insts.CoreCloneClone : core.clone.Clone server.Unicast := {
-  clone := server.Unicast.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::Copy for fictionet_engine_dhcp::server::Unicast}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-def server.Unicast.Insts.CoreMarkerCopy : core.marker.Copy server.Unicast := {
-  cloneInst := server.Unicast.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::marker::StructuralPartialEq for fictionet_engine_dhcp::server::Unicast}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-def server.Unicast.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq server.Unicast := {
-}
-
-/-- [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::Unicast> for fictionet_engine_dhcp::server::Unicast}::eq]:
-    Source: 'engines/dhcp/src/server.rs'
-    Visibility: public -/
-def server.Unicast.Insts.CoreCmpPartialEqUnicast.eq
-  (self : server.Unicast) (other : server.Unicast) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  ok (self1 = other1)
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::PartialEq<fictionet_engine_dhcp::server::Unicast> for fictionet_engine_dhcp::server::Unicast}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-def server.Unicast.Insts.CoreCmpPartialEqUnicast : core.cmp.PartialEq
-  server.Unicast server.Unicast := {
-  eq := server.Unicast.Insts.CoreCmpPartialEqUnicast.eq
-}
-
-/-- Trait implementation: [fictionet_engine_dhcp::server::{impl core::cmp::Eq for fictionet_engine_dhcp::server::Unicast}]
-    Source: 'engines/dhcp/src/server.rs' -/
-@[reducible]
-impl_def server.Unicast.Insts.CoreCmpEq : core.cmp.Eq server.Unicast := {
-  partialEqInst := server.Unicast.Insts.CoreCmpPartialEqUnicast
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    server.Unicast.Insts.CoreCmpEq
-}
-
 /-- [fictionet_engine_dhcp::server::PendingOffer]
     Source: 'engines/dhcp/src/server.rs'
     Visibility: public -/
 structure server.PendingOffer (B : Type _) where
   request : Received B
+  key : server.ClientKey
   interface_address : Std.U32
   unicast : server.Unicast
   pool : Std.Usize
   address : Std.U32
+
+/-- [fictionet_engine_dhcp::server::receive::checked_for_other]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.checked_for_other
+  {B : Type _} (p : server.PendingOffer B) (key : server.ClientKey)
+  (address : Std.U32) :
+  Result Bool
+  := do
+  if p.address != address
+  then ok false
+  else let b ← server.receive.same_key p.key key
+       ok (¬ b)
+
+/-- [fictionet_engine_dhcp::server::receive::checked_elsewhere]: loop 0:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+@[rust_loop]
+def server.receive.checked_elsewhere_loop
+  {B : Type _} (checks : Slice (server.PendingOffer B))
+  (key : server.ClientKey) (address : Std.U32) (found : Bool) (i : Std.Usize) :
+  Result Bool
+  := do
+  let i1 := Slice.len checks
+  if i < i1
+  then
+    let po ← Slice.index_usize checks i
+    let b ← server.receive.checked_for_other po key address
+    let i2 ← i + 1#usize
+    server.receive.checked_elsewhere_loop checks key address (found || b) i2
+  else ok found
+partial_fixpoint
+
+/-- [fictionet_engine_dhcp::server::receive::checked_elsewhere]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+@[reducible]
+def server.receive.checked_elsewhere
+  {B : Type _} (checks : Slice (server.PendingOffer B))
+  (key : server.ClientKey) (address : Std.U32) :
+  Result Bool
+  := do
+  server.receive.checked_elsewhere_loop checks key address false 0#usize
 
 end fictionet_engine_dhcp
