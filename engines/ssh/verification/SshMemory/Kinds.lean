@@ -183,7 +183,7 @@ theorem step_kinds {c : Config} {s t : State} {i : Input} (step : EngineStep c s
   case answerRequest => exact (svc_answerRequest _ _ _ _).kinds h
   case openLocal => exact (svc_openLocal _ _ _ _).kinds h
   case channelRequest => exact (svc_localRequest _ _ _ _ _).kinds h
-  case sendData => exact (svc_sendData _ _ _ _).kinds h
+  case sendData => exact kinds_same rfl h
   case closeChannel => exact (svc_closeChannel _ _).kinds h
   case closeAfterExit => exact (svc_closeChannel _ _).kinds h
   case read => exact (svc_readData _ _ _).kinds h

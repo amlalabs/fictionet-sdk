@@ -486,9 +486,15 @@ def dataMsg (peer : UInt32) (kind : Option UInt32) (bytes : Bytes) : Message :=
 
 /-- RFC 4254 section 5.2: CHANNEL_DATA is a byte, the recipient and the data string
 (9 octets besides the data); CHANNEL_EXTENDED_DATA adds the code (13). So a data
-message encodes in at most its data length plus 13 octets. -/
+message encodes in at most its data length plus 13 octets. The data is any string, so
+whether a data message may be sent does not depend on where its data is cut: both the
+prefix and the rest of sendable data are sendable (owner decision 7: the cut of
+`splitData`). -/
 def Config.DataBounds (c : Config) : Prop :=
-  ∀ peer kind bytes, c.codec.encodedSize (dataMsg peer kind bytes) ≤ bytes.length + 13
+  (∀ peer kind bytes, c.codec.encodedSize (dataMsg peer kind bytes) ≤ bytes.length + 13) ∧
+  (∀ peer kind bytes, c.codec.messageSendValid (dataMsg peer kind bytes) = true → ∀ n,
+    c.codec.messageSendValid (dataMsg peer kind (bytes.take n)) = true ∧
+    c.codec.messageSendValid (dataMsg peer kind (bytes.drop n)) = true)
 
 /-- RFC 4254 section 5.2, RFC 4253 section 6.1 (owner decision 7): where data that no
 longer fits the payload limit is cut, the largest data field the limit carries for any
@@ -533,12 +539,35 @@ theorem Config.Valid.split_fits {c : Config} (valid : c.Valid) (material : Optio
       32755 ≤ splitCut c material := by
   obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
   have l := limit material
-  have e := size peer kind (bytes.take (splitCut c material))
+  have e := size.1 peer kind (bytes.take (splitCut c material))
   have t : (bytes.take (splitCut c material)).length ≤ splitCut c material := by simp
   unfold Codec.sendFits splitCut at *
   constructor
   · simp only [decide_eq_true_eq]; omega
   · omega
+
+/-- Owner decision 7: data that does not fit whole is longer than the cut, so the
+`splitCut` prefix is a strict prefix. -/
+theorem Config.Valid.cut_lt {c : Config} (valid : c.Valid) (material : Option Material)
+    (peer : UInt32) (kind : Option UInt32) (bytes : Bytes)
+    (nofit : c.codec.sendFits material (dataMsg peer kind bytes) = false) :
+    splitCut c material < bytes.length := by
+  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  have l := limit material
+  have e := size.1 peer kind bytes
+  unfold Codec.sendFits at nofit
+  unfold splitCut
+  simp only [decide_eq_false_iff_not, Nat.not_le] at nofit
+  omega
+
+/-- Owner decision 7: both pieces of cut sendable data are sendable. -/
+theorem Config.Valid.cut_valid {c : Config} (valid : c.Valid) {peer : UInt32}
+    {kind : Option UInt32} {bytes : Bytes}
+    (ok : c.codec.messageSendValid (dataMsg peer kind bytes) = true) (n : Nat) :
+    c.codec.messageSendValid (dataMsg peer kind (bytes.take n)) = true ∧
+      c.codec.messageSendValid (dataMsg peer kind (bytes.drop n)) = true := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  exact size.2 peer kind bytes ok n
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
 direction's NEWKEYS. Local roles never change. -/
