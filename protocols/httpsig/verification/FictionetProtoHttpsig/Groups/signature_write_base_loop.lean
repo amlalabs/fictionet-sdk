@@ -6,13 +6,13 @@ public import FictionetProtoHttpsig.Groups.sf_NONE
 public import FictionetProtoHttpsig.Groups.sf_serialize_node_at
 public import FictionetProtoHttpsig.Groups.signature_Error
 public import FictionetProtoHttpsig.Groups.signature_append
-public import FictionetProtoHttpsig.Groups.signature_Scratch
 public import FictionetProtoHttpsig.Groups.signature_Fields
 public import FictionetProtoHttpsig.Groups.signature_Field
 public import FictionetProtoHttpsig.Groups.signature_Error_Insts_CoreConvertFromError_from
-public import FictionetProtoHttpsig.Groups.signature_value_write_derived
+public import FictionetProtoHttpsig.Groups.signature_Component
 public import FictionetProtoHttpsig.Groups.signature_SignatureInput
-public import FictionetProtoHttpsig.Groups.signature_component_flag
+public import FictionetProtoHttpsig.Groups.signature_Scratch
+public import FictionetProtoHttpsig.Groups.signature_value_write_derived
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

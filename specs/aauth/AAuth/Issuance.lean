@@ -86,15 +86,19 @@ theorem poll_approval_refines_issuance (p : Profile) (api : Interface f)
           | true => simp [revoked, pure, Except.pure] at issued
           | false =>
             simp only [revoked, Bool.false_eq_true, ite_false] at issued
+            have originalLive : isLive s.now approval.presentedExpiry = true := by
+              cases h : isLive s.now approval.presentedExpiry with
+              | false => simp [h, pure, Except.pure] at issued
+              | true => rfl
+            simp only [originalLive] at issued
             cases decided : approval.status with
             | none => simp [decided, pure, Except.pure] at issued
             | some decision =>
               cases decision with
               | deny => simp [decided, pure, Except.pure] at issued
               | approve =>
-                cases originalLive : isLive s.now approval.presentedExpiry <;>
-                  cases challengeLive : isLive s.now approval.challenge.common.exp <;>
-                  simp [decided, originalLive, challengeLive, pure, Except.pure] at issued
+                cases challengeLive : isLive s.now approval.challenge.common.exp <;>
+                  simp [decided, challengeLive, pure, Except.pure] at issued
                 cases referenced : approval.challenge.r3 with
                 | none => simp [referenced, throw, throwThe, MonadExceptOf.throw] at issued
                 | some ref =>
@@ -112,6 +116,27 @@ theorem poll_approval_refines_issuance (p : Profile) (api : Interface f)
                       withdrawal⟩
                     intro row retained
                     simpa using (List.mem_filter.mp retained).2
+
+/-- R3 §10.2 returns a terminal error on an authenticated poll after the
+    presented auth token expires, including while consent is still pending. -/
+theorem poll_expired_presented_retires (p : Profile) (api : Interface f)
+    (ps : PersonServer f p) (s : Stamp) (req : Request f) (pending : Name)
+    (agent : AgentClaims) (approval : Approval f)
+    (shape : ¬ (req.method ≠ .get ∨ req.rawBody.isSome ∨ req.target.path ≠ pending))
+    (credential : validatePersonServerAgent p api ps s.now req .optional = .ok agent)
+    (selected : ps.approvals.find (fun row => row.pending == pending) = some approval)
+    (owner : approval.owner = agent.key) (subject : approval.ownerSubject = agent.sub)
+    (withdrawal : approval.withdrawal = none)
+    (unrevoked : isRevoked ps.revoked s.now approval.challenge.common.ref = false)
+    (expired : ¬ future s.now approval.presentedExpiry) :
+    pollApproval p api ps s req pending =
+      .ok ({ps with approvals := ps.approvals.keep fun row => row.pending != pending},
+        .failed .expiredPresentedToken) := by
+  have expiredCheck : isLive s.now approval.presentedExpiry = false := by
+    simpa [isLive, future] using expired
+  simp [pollApproval, pollApprovalScanning, agent_credential_unmetered,
+    shape, bind, Except.bind, credential, selected, owner, subject, withdrawal, unrevoked,
+    expiredCheck, pure, Except.pure]
 
 theorem person_poll_issuance_refines (p : Profile) (api : Interface f)
     (ps after : PersonServer f p) (s : Stamp) (req : Request f) (pending : Name)
