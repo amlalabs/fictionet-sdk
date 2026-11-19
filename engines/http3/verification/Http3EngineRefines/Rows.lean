@@ -400,6 +400,21 @@ theorem remove_iff (inst : core.marker.Copy V) (r : rows.Rows V N) (xs : List (U
     rw [List.eraseIdx_of_length_le (by omega)]
     exact h
 
+/-- A table holds one list. -/
+theorem holds_unique (r : rows.Rows V N) (xs ys : List (U64 × V)) (hx : Holds r xs) (hy : Holds r ys) :
+    xs = ys := by
+  have hl : xs.length = ys.length := by rw [← hx.1, ← hy.1]
+  apply List.ext_getElem hl
+  intro k h1 h2
+  obtain ⟨x, hxo, hxi, hxv⟩ := hx.2.2.2.2 k h1
+  obtain ⟨y, hyo, hyi, hyv⟩ := hy.2.2.2.2 k h2
+  rw [hxo] at hyo
+  cases hyo
+  have e1 := hxi.symm.trans hyi
+  have e2 := hxv.symm.trans hyv
+  simp only [Option.some.injEq] at e1 e2
+  exact Prod.ext e1 e2
+
 theorem clear_spec (inst : core.marker.Copy V) (r : rows.Rows V N) (xs : List (U64 × V))
     (h : Holds r xs) : ∃ r', rows.Rows.clear inst r = ok r' ∧ Holds r' [] :=
   ⟨_, rfl, rfl, by simp, h.2.2.1, h.2.2.2.1, fun k hk => by simp at hk⟩
