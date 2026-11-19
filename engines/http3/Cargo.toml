@@ -12,6 +12,7 @@ unsafe_code = "forbid"
 
 [dependencies]
 fictionet-core = { path = "../../core" }
+fictionet-proto-qpack = { path = "../../protocols/qpack" }
 
 [dev-dependencies]
 divan = "0.1"

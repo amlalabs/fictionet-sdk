@@ -733,7 +733,7 @@ theorem live_send_goaway (h : Rel c s a) (closed : a.closed = false) (bound : U6
 /-! ## A peer request stream after GOAWAY -/
 
 /-- A new request row (`peerOpen`). -/
-def engineRequestRow : fictionet_engine_http3.Row := ⟨.Request, false, true, true, false, false, false, false, false⟩
+def engineRequestRow : fictionet_engine_http3.Row := ⟨.Request, false, true, true, false, false, false, false, false, .Empty⟩
 
 theorem engineRequestRow_row : row engineRequestRow = ({ kind := .request, isLocal := false } : Http3Engine.Stream) := rfl
 

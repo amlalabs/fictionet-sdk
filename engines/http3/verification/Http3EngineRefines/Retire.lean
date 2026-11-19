@@ -50,23 +50,24 @@ theorem is_server_spec (h : Core c s a) : Http3.is_server s = ok (decide (c.role
 
 theorem retirable_spec (v : fictionet_engine_http3.Row) (server : Prop) [Decidable server] :
     fictionet_engine_http3.row_retirable v (decide server) = ok (decide (v.receiving_open = false ∧
+      pendingOf v.pending = [] ∧
       v.sending_open = false ∧ ¬ (kind v.kind = .control ∨ kind v.kind = .encoder ∨ kind v.kind = .decoder) ∧
       (server ∨ v.cancellation_notified = true ∨ kind v.kind = .ignored))) := by
   unfold fictionet_engine_http3.row_retirable
-  rw [critical_kind_spec, is_ignored_spec]
+  rw [critical_kind_spec, is_ignored_spec, has_pending_spec]
   by_cases hsv : server <;> cases hr : v.receiving_open <;> cases hs : v.sending_open <;>
-    cases hk : v.kind <;> cases hn : v.cancellation_notified <;> simp [kind, hsv]
+    cases hk : v.kind <;> cases hn : v.cancellation_notified <;> cases hp : v.pending <;> simp [kind, hsv]
 
 /-- `Retirable`, for a row of the engine. -/
 theorem retirable_iff (h : Core c s a) (w : Nat) (v : fictionet_engine_http3.Row)
     (hs : a.streams w = some (row v)) :
-    Http3Engine.Retirable c a w ↔ (v.receiving_open = false ∧ v.sending_open = false ∧
+    Http3Engine.Retirable c a w ↔ (v.receiving_open = false ∧ pendingOf v.pending = [] ∧ v.sending_open = false ∧
       ¬ (kind v.kind = .control ∨ kind v.kind = .encoder ∨ kind v.kind = .decoder) ∧
       (c.role = .server ∨ v.cancellation_notified = true ∨ kind v.kind = .ignored)) := by
   constructor
-  · rintro ⟨r, hr, hro, hso, _, hc, he, hd, hsv, _⟩
+  · rintro ⟨r, hr, hro, hso, hpe, hc, he, hd, hsv, _⟩
     rw [hs] at hr; cases hr
-    refine ⟨hro, hso, ?_, ?_⟩
+    refine ⟨hro, by simpa [row] using hpe, hso, ?_, ?_⟩
     · rintro (e | e | e)
       · exact hc e
       · exact he e
@@ -76,8 +77,8 @@ theorem retirable_iff (h : Core c s a) (w : Nat) (v : fictionet_engine_http3.Row
       · cases hb : v.receiving_abandoned <;> simp [row, hb] at e
       · exact Or.inr (Or.inl (by simpa [row] using e))
       · exact Or.inr (Or.inr e)
-  · rintro ⟨hro, hso, hnc, hsv⟩
-    refine ⟨row v, hs, hro, hso, rfl, fun e => hnc (Or.inl e), fun e => hnc (Or.inr (Or.inl e)),
+  · rintro ⟨hro, hpe, hso, hnc, hsv⟩
+    refine ⟨row v, hs, hro, hso, by simpa [row] using hpe, fun e => hnc (Or.inl e), fun e => hnc (Or.inr (Or.inl e)),
       fun e => hnc (Or.inr (Or.inr e)), ?_, streams_mem h hs⟩
     rcases hsv with e | e | e
     · exact Or.inl e
@@ -188,6 +189,11 @@ theorem retire_core (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.row
           (Admission.eraseKey id rs[k.val].1.val a.streamIds).countP (peerPred c false) ≤ _
         rw [eraseKey_filter]
         exact ⟨by omega, by omega⟩)
+      (fun id r hs hp => by
+        simp only [Admission.clearAt] at hs
+        split at hs
+        · cases hs
+        · exact h.pendingRows id r hs hp)
   refine ⟨{ s with rows := r', peer_bidi := pb, peer_uni := pu }, ?_, rfl, rfl, hcore⟩
   unfold Http3.retire
   rw [Http3Rows.id_spec _ s.rows rs hrs k hk, bind_ok, hr', bind_ok, hm2, bind_ok, hp', bind_ok, hm4,
@@ -218,17 +224,19 @@ theorem live_retire (h : Rel c s a) (closed : a.closed = false) (w : U64)
     obtain ⟨hk, hw, hs⟩ := hm
     simp only [Http3Rows.get_spec _ s.rows rs hrs k hk, bind_ok, is_server_spec h.toCore, retirable_spec]
     have hiff := retirable_iff h.toCore w.val rs[k.val].2 hs
-    by_cases hgo : rs[k.val].2.receiving_open = false ∧ rs[k.val].2.sending_open = false ∧
+    by_cases hgo : rs[k.val].2.receiving_open = false ∧ pendingOf rs[k.val].2.pending = [] ∧
+        rs[k.val].2.sending_open = false ∧
         ¬ (kind rs[k.val].2.kind = .control ∨ kind rs[k.val].2.kind = .encoder ∨
           kind rs[k.val].2.kind = .decoder) ∧
         (c.role = .server ∨ rs[k.val].2.cancellation_notified = true ∨ kind rs[k.val].2.kind = .ignored)
     · simp only [hgo, not_false_eq_true, and_self, decide_true, ↓reduceIte]
       have cstep := Http3Engine.CoreStep.retireStream (c := c) a w.val (hiff.mpr hgo)
-      obtain ⟨s', hs', hc, hch, hr⟩ := retire_core h.toCore rs hrs hnd hids hst k hk hgo.2.2.1
+      obtain ⟨s', hs', hc, hch, hr⟩ := retire_core h.toCore rs hrs hnd hids hst k hk hgo.2.2.2.1
       rw [hw] at hr
       exact ⟨_, rfl, some_of h closed ready cstep (Or.inl closed)
         (charge_same h.toCore rfl rfl rfl rfl) fun _ => ⟨s', by simp only [Http3.commit]; exact hs', hc, hr⟩⟩
-    · have hd : decide (rs[k.val].2.receiving_open = false ∧ rs[k.val].2.sending_open = false ∧
+    · have hd : decide (rs[k.val].2.receiving_open = false ∧ pendingOf rs[k.val].2.pending = [] ∧
+          rs[k.val].2.sending_open = false ∧
           ¬ (kind rs[k.val].2.kind = .control ∨ kind rs[k.val].2.kind = .encoder ∨
             kind rs[k.val].2.kind = .decoder) ∧
           (c.role = .server ∨ rs[k.val].2.cancellation_notified = true ∨ kind rs[k.val].2.kind = .ignored)) = false :=

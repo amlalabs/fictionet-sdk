@@ -132,6 +132,7 @@ inductive Event where
 | Malformed : Std.U64 → Fault → Event
 | Frame : Std.U64 → PeerFrame → Bool → Event
 | Decoder : Std.U64 → DecoderInstruction → Event
+| SectionRequired : Std.U64 → Option Std.U64 → Std.U64 → Event
 | Finish : Std.U64 → Event
 | Reset : Std.U64 → Error → Event
 | Stop : Std.U64 → Error → Event

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Direction
-public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.RequiredSection
 public import FictionetEngineHttp3.Groups.Push
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
@@ -72,5 +72,6 @@ structure Http3 (ROWS : Std.Usize) (LOWER : Std.Usize) (UPPER : Std.Usize)
   peer_maximum_push : Option Std.U64
   sent_goaway : Option Std.U64
   sent_maximum_push : Option Std.U64
+  insert_count : Std.U64
 
 end fictionet_engine_http3

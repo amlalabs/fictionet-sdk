@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.RequiredSection
 public import FictionetEngineHttp3.Groups.Http3
 public import FictionetEngineHttp3.Groups.rows_Rows_push
 @[expose] public section
@@ -41,7 +42,8 @@ def Http3.peer_row
           peer_asked_rejected := false,
           receiving_abandoned := false,
           cancellation_notified := false,
-          decoding_abandoned := false
+          decoding_abandoned := false,
+          pending := Pending.Empty
         }
     let i ← self.peer_bidi + 1#u64
     ok { self with rows := r, peer_bidi := i }
@@ -57,7 +59,8 @@ def Http3.peer_row
           peer_asked_rejected := false,
           receiving_abandoned := false,
           cancellation_notified := false,
-          decoding_abandoned := false
+          decoding_abandoned := false,
+          pending := Pending.Empty
         }
     let i ← self.peer_uni + 1#u64
     ok { self with rows := r, peer_uni := i }

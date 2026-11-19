@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Error
-public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.RequiredSection
 public import FictionetEngineHttp3.Groups.Charge
 public import FictionetEngineHttp3.Groups.Rejection
 public import FictionetEngineHttp3.Groups.mandatory
@@ -76,7 +76,8 @@ def Http3.prepare_cancel_request
                     (self.config.decoder_required
                     &&
                     (¬
-                    found.decoding_abandoned)))
+                    found.decoding_abandoned))),
+                pending := Pending.Empty
             }
             {
               reset := found.sending_open,

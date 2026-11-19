@@ -70,6 +70,8 @@ structure Config where
   maximum_unknown_bytes : Std.U64
   maximum_local_streams : Std.U64
   idempotent_empty : Bool
+  table_capacity_bytes : Std.U64
+  blocked_streams_max : Std.U64
 
 /-- [fictionet_engine_http3::{impl core::clone::Clone for fictionet_engine_http3::Config}::clone]:
     Source: 'engines/http3/src/lib.rs'

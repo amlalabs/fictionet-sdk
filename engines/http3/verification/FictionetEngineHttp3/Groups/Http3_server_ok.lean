@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.RequiredSection
 public import FictionetEngineHttp3.Groups.Push
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.Upper
@@ -91,7 +92,8 @@ def Http3.new
             peer_asked_rejected := false,
             receiving_abandoned := false,
             cancellation_notified := false,
-            decoding_abandoned := false
+            decoding_abandoned := false,
+            pending := Pending.Empty
           }
       let d ← fictionet_core.deque.Deque.new Lower LOWER
       let d1 ← fictionet_core.deque.Deque.new Upper UPPER
@@ -147,7 +149,8 @@ def Http3.new
           peer_goaway := none,
           peer_maximum_push := none,
           sent_goaway := none,
-          sent_maximum_push := none
+          sent_maximum_push := none,
+          insert_count := 0#u64
         })
     else ok none
   else ok none

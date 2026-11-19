@@ -35,6 +35,7 @@ theorem set_type_rows (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.r
     (fun hl => by
       have := h.localCritical _ _ hold hl
       simp [row, hp] at this)
+    (fun hq => absurd (held_empty h hnd hst k.val hk (by rw [hp]; simp)) (by simpa using hq))
 
 theorem set_type_spec (s : Engine ROWS LOWER UPPER) (k : Usize) (w : U64) (K : fictionet_engine_http3.Kind)
     (v : fictionet_engine_http3.Row) (hv : fictionet_engine_http3.rows.Rows.get fictionet_engine_http3.Row.Insts.CoreMarkerCopy s.rows k = ok v)

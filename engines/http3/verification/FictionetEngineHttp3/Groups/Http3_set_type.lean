@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineHttp3.Groups.Error
 public import FictionetEngineHttp3.Groups.Kind
+public import FictionetEngineHttp3.Groups.RequiredSection
 public import FictionetEngineHttp3.Groups.Lower
 public import FictionetEngineHttp3.Groups.rows_Rows
 public import FictionetEngineHttp3.Groups.Http3

@@ -109,25 +109,77 @@ def kind : fictionet_engine_http3.Kind → Http3Engine.Kind
   | .PushPrefix => .pushPrefix
   | .Ignored => .ignored
 
+/-- The Required Insert Count of a section begun. -/
+def requiredSection (r : fictionet_engine_http3.RequiredSection) : Http3Engine.RequiredSection :=
+  ⟨r.encoded.val, r.required.val, r.arrival.val, r.push.map (·.val)⟩
+
+/-- The whole prefix of a section begun. -/
+def startedSection (h : fictionet_engine_http3.StartedSection) : Http3Engine.StartedSection :=
+  ⟨⟨h.encoded.val, h.sign, h.delta.val⟩, h.required.val, h.base.val, h.arrival.val, h.push.map (·.val)⟩
+
+/-- The section a row has begun, as the spec's pending list. -/
+@[simp] def pendingOf : fictionet_engine_http3.Pending → List Http3Engine.Pending
+  | .Empty => []
+  | .Required r => [.required (requiredSection r)]
+  | .Started h => [.started (startedSection h)]
+
 /-- A row: the fields the engine keeps, every other field initial. -/
 def row (r : fictionet_engine_http3.Row) : Http3Engine.Stream :=
   { kind := kind r.kind, isLocal := r.«local», receivingOpen := r.receiving_open,
     sendingOpen := r.sending_open, settingsSeen := r.settings_seen,
     peerAskedRejected := r.peer_asked_rejected,
     receiving := if r.receiving_abandoned then { phase := .abandoned } else {},
-    cancellationNotified := r.cancellation_notified, decodingAbandoned := r.decoding_abandoned }
+    cancellationNotified := r.cancellation_notified, decodingAbandoned := r.decoding_abandoned,
+    pending := pendingOf r.pending }
+
+theorem pending_empty {p : fictionet_engine_http3.Pending} (h : pendingOf p = []) : p = .Empty := by
+  cases p <;> simp_all
 
 theorem kind_inj {k k' : fictionet_engine_http3.Kind} (h : kind k = kind k') : k = k' := by
   cases k <;> cases k' <;> simp_all [kind]
 
+theorem u64_val_inj {x y : U64} (h : x.val = y.val) : x = y := UScalar.eq_of_val_eq h
+
+theorem push_inj {p q : Option U64} (h : p.map (·.val) = q.map (·.val)) : p = q := by
+  cases p <;> cases q <;> simp_all
+  exact u64_val_inj h
+
+theorem push_map_iff {p q : Option U64} : p.map (·.val) = q.map (·.val) ↔ p = q :=
+  ⟨push_inj, fun h => by rw [h]⟩
+
+theorem pendingOf_inj {p q : fictionet_engine_http3.Pending} (h : pendingOf p = pendingOf q) : p = q := by
+  cases p with
+  | Empty => cases q <;> simp_all [pendingOf]
+  | Required r =>
+    cases q with
+    | Required r' =>
+      obtain ⟨e, rq, ar, pu⟩ := r
+      obtain ⟨e', rq', ar', pu'⟩ := r'
+      simp only [pendingOf, requiredSection, List.cons.injEq, Http3Engine.Pending.required.injEq,
+        Http3Engine.RequiredSection.mk.injEq, and_true] at h
+      obtain ⟨h1, h2, h3, h4⟩ := h
+      rw [u64_val_inj h1, u64_val_inj h2, u64_val_inj h3, push_inj h4]
+    | _ => simp_all [pendingOf]
+  | Started s =>
+    cases q with
+    | Started s' =>
+      obtain ⟨e, sg, d, rq, b, ar, pu⟩ := s
+      obtain ⟨e', sg', d', rq', b', ar', pu'⟩ := s'
+      simp only [pendingOf, startedSection, List.cons.injEq, Http3Engine.Pending.started.injEq,
+        Http3Engine.StartedSection.mk.injEq, Qpack.Interface.Prefix.mk.injEq, and_true] at h
+      obtain ⟨⟨h1, h2, h3⟩, h4, h5, h6, h7⟩ := h
+      rw [u64_val_inj h1, h2, u64_val_inj h3, u64_val_inj h4, u64_val_inj h5, u64_val_inj h6, push_inj h7]
+    | _ => simp_all [pendingOf]
+
 /-- The spec row names the engine row. -/
 theorem row_inj {v v' : fictionet_engine_http3.Row} (h : row v = row v') : v = v' := by
-  obtain ⟨k, l, ro, so, ss, par, ra, cn, da⟩ := v
-  obtain ⟨k', l', ro', so', ss', par', ra', cn', da'⟩ := v'
+  obtain ⟨k, l, ro, so, ss, par, ra, cn, da, pe⟩ := v
+  obtain ⟨k', l', ro', so', ss', par', ra', cn', da', pe'⟩ := v'
   have hk := kind_inj (congrArg Http3Engine.Stream.kind h)
   have hph := congrArg (fun r => r.receiving.phase) h
+  have hpe := pendingOf_inj (congrArg Http3Engine.Stream.pending h)
   simp only [row, Http3Engine.Stream.mk.injEq] at h
-  subst hk
+  subst hk hpe
   cases ra <;> cases ra' <;> simp_all
 
 def lower (c : Http3Engine.Config) : fictionet_engine_http3.Lower → Http3Engine.Lower
@@ -205,6 +257,8 @@ def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
   | .Frame stream f duplicates, e =>
       ∃ v excess repair, FrameRel f v ∧ e = .frame stream.val v duplicates excess repair
   | .Decoder stream i, e => e = .decoder stream.val (decoderInstr i)
+  | .SectionRequired stream push encoded, e =>
+      e = .sectionRequired stream.val (push.map (·.val)) encoded.val
   | .Finish stream, e => e = .finish stream.val
   | .Reset stream err, e => e = .reset stream.val (error err)
   | .Stop stream err, e => e = .stop stream.val (error err)
@@ -248,6 +302,10 @@ structure ConfigRel (cfg : fictionet_engine_http3.Config) (c : Http3Engine.Confi
   /-- A request with no fields may be retried (`RetrySafe` of a row this
   engine keeps). -/
   idempotent : cfg.idempotent_empty = true ↔ c.http.idempotent []
+  /-- The local SETTINGS_QPACK_MAX_TABLE_CAPACITY and
+  SETTINGS_QPACK_BLOCKED_STREAMS (RFC 9204 section 5). -/
+  table : (Http3Engine.settingsValues c.localSettings).table = cfg.table_capacity_bytes.val
+  blocked : (Http3Engine.settingsValues c.localSettings).blocked = cfg.blocked_streams_max.val
 
 /-- The output capacity of a translated configuration. -/
 def capacity (cfg : fictionet_engine_http3.Config) : Http3Engine.Interface.Output.Capacity :=
@@ -278,6 +336,7 @@ structure Small (cfg : fictionet_engine_http3.Config) : Prop where
   maxBidirectional : cfg.max_bidirectional.val < 2 ^ 62
   maxUnidirectional : cfg.max_unidirectional.val < 2 ^ 62
   localStreams : cfg.maximum_local_streams.val < 2 ^ 62
+  tableCapacity : cfg.table_capacity_bytes.val < 2 ^ 62
 
 /-! ## The rows -/
 
@@ -413,6 +472,19 @@ structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine R
   (`controlFrame`, CANCEL_PUSH) below the grant. -/
   pushRecords : ∀ id p, a.pushes id = some p →
     c.role = .client ∧ p.cancelled = true ∧ id < Http3Engine.grantedPushes a
+  /-- The decoder's insert count (RFC 9204 section 3.2.4) is the initial
+  one, as `Unfilled.qpack` says of the spec's: no encoder instruction is
+  read yet. `insertCount_rel` relates the two. -/
+  insertZero : s.insert_count.val = 0
+  /-- A section is begun only on a request row that still receives:
+  every transition that ends the receiving half forgets it. -/
+  pendingRows : ∀ id r, a.streams id = some r → r.pending ≠ [] →
+    r.kind = .request ∧ r.receivingOpen = true
+
+/-- The decoder's insert count, on both sides. -/
+theorem insertCount_rel {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LOWER UPPER}
+    {a : Http3Engine.Connection} (h : Core c s a) : a.qpack.decoding.insertCount = s.insert_count.val := by
+  rw [h.insertZero, h.unfilled.qpack]
 
 /-- `Core` and the capacity bound: a reachable state. -/
 structure Rel {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS LOWER UPPER)

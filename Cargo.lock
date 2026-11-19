@@ -921,6 +921,7 @@ dependencies = [
  "divan",
  "fictionet-bench-support",
  "fictionet-core",
+ "fictionet-proto-qpack",
 ]
 
 [[package]]

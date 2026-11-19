@@ -39,7 +39,7 @@ theorem start_supported {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} (n :
 /-- The spec's default configuration is supported by the 1030/12/16
 build. -/
 theorem example_supported : Supported 1030#usize 12#usize 16#usize Http3Engine.Examples.config := by
-  refine ⟨exampleConfig, exampleConfig_rel, ⟨by decide, by decide, by decide, by decide⟩, ⟨?_, ?_, ?_, by decide, by decide⟩,
+  refine ⟨exampleConfig, exampleConfig_rel, ⟨by decide, by decide, by decide, by decide, by decide⟩, ⟨?_, ?_, ?_, by decide, by decide⟩,
     ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
       by decide⟩⟩
   · simp [Output.startupCharge, capacity, exampleConfig, Http3Engine.Examples.config]
@@ -50,7 +50,7 @@ theorem example_supported : Supported 1030#usize 12#usize 16#usize Http3Engine.E
 
 /-- The example server is supported by the 110/27/16 build. -/
 theorem example_server_supported : Supported 110#usize 27#usize 16#usize serverConfig := by
-  refine ⟨exampleServerConfig, exampleServerConfig_rel, ⟨by decide, by decide, by decide, by decide⟩,
+  refine ⟨exampleServerConfig, exampleServerConfig_rel, ⟨by decide, by decide, by decide, by decide, by decide⟩,
     ⟨?_, ?_, ?_, by decide, by decide⟩, ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide, by decide,
       by decide⟩⟩
   · simp [Output.startupCharge, capacity, exampleServerConfig, serverConfig, Http3Engine.Examples.config]

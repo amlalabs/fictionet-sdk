@@ -30,7 +30,8 @@ variable {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} {s : Engine ROWS LO
 def rejectRow (v : fictionet_engine_http3.Row) (abandon : Bool) : fictionet_engine_http3.Row :=
   { v with
     receiving_open := false, sending_open := false, peer_asked_rejected := true,
-    cancellation_notified := true, decoding_abandoned := v.decoding_abandoned || abandon }
+    cancellation_notified := true, decoding_abandoned := v.decoding_abandoned || abandon,
+    pending := .Empty }
 
 /-- The commands of a rejection: RESET_STREAM, then STOP_SENDING, each for
 an open half. -/
@@ -205,7 +206,7 @@ theorem reject_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.r
   obtain ⟨_, hloc, _⟩ := h.requestsOpen _ _ hold (by simpa [row] using hreq)
   obtain ⟨r', hr', h1⟩ := set_core h rs hrs hnd hids hst k hk (rejectRow v abandon)
     (by simp [rejectRow, hv]) (fun _ e => by simp [rejectRow] at e)
-    (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl)
+    (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl) (fun hp => by simp [rejectRow] at hp)
   obtain ⟨fA, fM, fU, _, fAI, fUI⟩ := fit
   obtain ⟨hl, hu, hd, _, _⟩ := rejected_parts a w.val v abandon
   obtain ⟨cA, cM⟩ := reject_charges a.lower w.val v

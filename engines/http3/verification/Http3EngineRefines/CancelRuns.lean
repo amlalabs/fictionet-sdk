@@ -242,7 +242,7 @@ def tableServerConfig : Http3Engine.Config :=
   { serverConfig with localSettings := [⟨1, 34⟩, ⟨6, 16384⟩] }
 
 def exampleTableServerConfig : fictionet_engine_http3.Config :=
-  { exampleServerConfig with decoder_required := true }
+  { exampleServerConfig with decoder_required := true, table_capacity_bytes := 34#u64 }
 
 theorem exampleTableServerConfig_rel : ConfigRel exampleTableServerConfig tableServerConfig where
   role := rfl
@@ -261,6 +261,8 @@ theorem exampleTableServerConfig_rel : ConfigRel exampleTableServerConfig tableS
   idempotent := by
     simp [Http3Engine.Examples.config, tableServerConfig, serverConfig, exampleTableServerConfig,
       exampleServerConfig]
+  table := by decide
+  blocked := by decide
 
 theorem example_table_server_new : ∃ s : Engine 110#usize 27#usize 16#usize,
     Http3.new 110#usize 27#usize 16#usize exampleTableServerConfig noSetup = ok (some s) := by
@@ -273,7 +275,7 @@ theorem example_table_server_new : ∃ s : Engine 110#usize 27#usize 16#usize,
     apply hs
     refine ⟨?_, ?_, ?_, ?_⟩
     · simp [ScalarValid, tableServerConfig, serverConfig, Http3Engine.Examples.config]
-    · exact ⟨by decide, by decide, by decide, by decide⟩
+    · exact ⟨by decide, by decide, by decide, by decide, by decide⟩
     · refine ⟨?_, ?_, ?_, by decide, by decide⟩
       · simp [Output.startupCharge, capacity, exampleTableServerConfig, exampleServerConfig, tableServerConfig]
       · simp only [Output.receiveCharge, capacity, exampleTableServerConfig, exampleServerConfig]

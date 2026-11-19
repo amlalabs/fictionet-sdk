@@ -64,6 +64,8 @@ fn config() -> Config {
         maximum_unknown_bytes: u64::MAX / 2,
         maximum_local_streams: 8,
         idempotent_empty: false,
+        table_capacity_bytes: 4096,
+        blocked_streams_max: 1,
     }
 }
 

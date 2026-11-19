@@ -100,7 +100,7 @@ told; `abandon` says a Stream Cancellation becomes owed. -/
 def cancelRow (v : fictionet_engine_http3.Row) (abandon : Bool) : fictionet_engine_http3.Row :=
   { v with
     receiving_open := false, sending_open := false, cancellation_notified := true,
-    decoding_abandoned := v.decoding_abandoned || abandon }
+    decoding_abandoned := v.decoding_abandoned || abandon, pending := .Empty }
 
 /-- The spec state after FIN before HEADERS on request row `w`, before the
 notice: the row, the RESET_STREAM of an open sending half, and the owed
@@ -174,13 +174,14 @@ theorem cancelled_closed (a : Http3Engine.Connection) (w : Nat) (v : fictionet_e
 taken nothing: `cancelled`. -/
 theorem finish_request_eq (server : c.role = .server) {w : Nat} {v : fictionet_engine_http3.Row}
     (hs : a.streams w = some (row v)) (hk : kind v.kind = .request) (ho : v.receiving_open = true)
-    (hab : v.receiving_abandoned = false) (retry : Bool) (hretry : retry = true ↔ c.http.idempotent []) :
+    (hab : v.receiving_abandoned = false) (hpe : pendingOf v.pending = []) (retry : Bool)
+    (hretry : retry = true ↔ c.http.idempotent []) :
     Http3Engine.receiveFinish c a w =
       cancelled a w v (decide (Http3Engine.DecoderRequired c) && !v.decoding_abandoned) retry := by
   classical
   have hkr : (row v).kind = .request := by simpa [row] using hk
   have hfin : Http3Engine.receiveFinish c a w = Http3Engine.processFinish c a w (row v) := by
-    simp [Http3Engine.receiveFinish, hs, row, ho]
+    simp [Http3Engine.receiveFinish, hs, row, ho, pending_empty hpe]
   rw [hfin]
   have hpf : Http3Engine.processFinish c a w (row v) =
       Http3Engine.cancelStream c (Http3Engine.putStream a w { row v with receivingOpen := false }) w
@@ -241,7 +242,7 @@ theorem cancel_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.r
   obtain ⟨_, hloc, _⟩ := h.requestsOpen _ _ hold (by simpa [row] using hreq)
   obtain ⟨r', hr', h1⟩ := set_core h rs hrs hnd hids hst k hk (cancelRow v abandon)
     (by simp [cancelRow, hv]) (fun _ e => by simp [cancelRow] at e)
-    (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl)
+    (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl) (fun hp => by simp [cancelRow] at hp)
   obtain ⟨fA, fM, fU, _, fAI, fUI⟩ := fit
   rw [cancelled_lower] at fA fAI
   rw [cancelled_lower, cancelled_deferred] at fM
@@ -345,7 +346,7 @@ theorem prepare_cancel_spec (h : Rel c s a) (k : Usize) (w : U64) (v : fictionet
 def abortRow (v : fictionet_engine_http3.Row) (abandon : Bool) : fictionet_engine_http3.Row :=
   { v with
     receiving_open := false, receiving_abandoned := true,
-    decoding_abandoned := v.decoding_abandoned || abandon }
+    decoding_abandoned := v.decoding_abandoned || abandon, pending := .Empty }
 
 /-- The spec state after RESET_STREAM on a server's request row `w`, before
 the notice. -/
@@ -430,7 +431,7 @@ theorem abort_commit (h : Core c s a) (rs : Entries) (hrs : Http3Rows.Holds s.ro
   obtain ⟨_, hloc, _⟩ := h.requestsOpen _ _ hold (by simpa [row] using hreq)
   obtain ⟨r', hr', h1⟩ := set_core h rs hrs hnd hids hst k hk (abortRow v abandon)
     (by simp [abortRow, hv]) (fun _ e => by simp [abortRow] at e)
-    (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl)
+    (fun hl => by rw [← hw] at hl; rw [hloc] at hl; cases hl) (fun hp => by simp [abortRow] at hp)
   obtain ⟨_, fM, fU, _, _, fUI⟩ := fit
   simp only [aborted, deferred_emit, abortedMid_deferred] at fM
   simp only [aborted, Http3Engine.emit, List.append_nil, abortedMid_lower, abortedMid_upper] at fM fU fUI

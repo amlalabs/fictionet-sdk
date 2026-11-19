@@ -36,6 +36,7 @@ def peer_input (event : Event) : Result Bool := do
   | Event.Malformed _ _ => ok true
   | Event.Frame _ _ _ => ok true
   | Event.Decoder _ _ => ok true
+  | Event.SectionRequired _ _ _ => ok true
   | Event.Finish _ => ok true
   | Event.Reset _ _ => ok true
   | Event.Stop _ _ => ok true

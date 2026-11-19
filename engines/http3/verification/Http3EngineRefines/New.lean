@@ -57,9 +57,10 @@ theorem fits_spec {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config}
       cfg.capacity.upper.val < 2 ^ 62 ∧ cfg.capacity.lower_items.val < 2 ^ 62 ∧
       cfg.capacity.upper_items.val < 2 ^ 62 ∧ cfg.settings_count.val < 2 ^ 62 ∧
       cfg.field_max.val < 2 ^ 62 ∧ cfg.max_bidirectional.val < 2 ^ 62 ∧
-      cfg.max_unidirectional.val < 2 ^ 62 ∧ cfg.maximum_local_streams.val < 2 ^ 62
-  · obtain ⟨h1, h2, h3, h1i, h3i, h4, h5, h6, h7, h8⟩ := hs
-    have hcond : ((((((((((cfg.capacity.lower <= fictionet_engine_http3.VARINT_MAX) &&
+      cfg.max_unidirectional.val < 2 ^ 62 ∧ cfg.maximum_local_streams.val < 2 ^ 62 ∧
+      cfg.table_capacity_bytes.val < 2 ^ 62
+  · obtain ⟨h1, h2, h3, h1i, h3i, h4, h5, h6, h7, h8, h9⟩ := hs
+    have hcond : (((((((((((cfg.capacity.lower <= fictionet_engine_http3.VARINT_MAX) &&
         (cfg.capacity.mandatory <= fictionet_engine_http3.VARINT_MAX)) &&
         (cfg.capacity.upper <= fictionet_engine_http3.VARINT_MAX)) &&
         (cfg.capacity.lower_items <= fictionet_engine_http3.VARINT_MAX)) &&
@@ -68,7 +69,8 @@ theorem fits_spec {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config}
         (cfg.field_max <= fictionet_engine_http3.VARINT_MAX)) &&
         (cfg.max_bidirectional <= fictionet_engine_http3.VARINT_MAX)) &&
         (cfg.max_unidirectional <= fictionet_engine_http3.VARINT_MAX)) &&
-        (cfg.maximum_local_streams <= fictionet_engine_http3.VARINT_MAX)) = true := by
+        (cfg.maximum_local_streams <= fictionet_engine_http3.VARINT_MAX)) &&
+        (cfg.table_capacity_bytes <= fictionet_engine_http3.VARINT_MAX)) = true := by
       simp only [Bool.and_eq_true, decide_eq_true_eq, u64_le, hv]; omega
     simp only [hcond, ↓reduceIte]
     obtain ⟨i, hi, hiv⟩ := u64_add cfg.settings_count 9#u64 (by simp; omega)
@@ -91,11 +93,11 @@ theorem fits_spec {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config}
       Output.openCharge, capacity, hc.settings, hf, n1]
     constructor
     · rintro ⟨⟨⟨⟨⟨m, u⟩, ui⟩, lo⟩, li⟩, ⟨⟨l, up⟩, rw⟩, pu⟩
-      refine ⟨⟨h5, h6, h7, h8⟩, ⟨by omega, by omega, ui, lo, li⟩,
+      refine ⟨⟨h5, h6, h7, h8, h9⟩, ⟨by omega, by omega, ui, lo, li⟩,
         ⟨by omega, pu, l, up, h1, h2, h3, h1i, h3i, h4⟩⟩
     · rintro ⟨_, ⟨m, u, ui, lo, li⟩, f⟩
       refine ⟨⟨⟨⟨⟨by omega, by omega⟩, ui⟩, lo⟩, li⟩, ⟨⟨f.lower, f.upper⟩, by have := f.rows; omega⟩, f.pushes⟩
-  · have hcond : ((((((((((cfg.capacity.lower <= fictionet_engine_http3.VARINT_MAX) &&
+  · have hcond : (((((((((((cfg.capacity.lower <= fictionet_engine_http3.VARINT_MAX) &&
         (cfg.capacity.mandatory <= fictionet_engine_http3.VARINT_MAX)) &&
         (cfg.capacity.upper <= fictionet_engine_http3.VARINT_MAX)) &&
         (cfg.capacity.lower_items <= fictionet_engine_http3.VARINT_MAX)) &&
@@ -104,7 +106,8 @@ theorem fits_spec {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config}
         (cfg.field_max <= fictionet_engine_http3.VARINT_MAX)) &&
         (cfg.max_bidirectional <= fictionet_engine_http3.VARINT_MAX)) &&
         (cfg.max_unidirectional <= fictionet_engine_http3.VARINT_MAX)) &&
-        (cfg.maximum_local_streams <= fictionet_engine_http3.VARINT_MAX)) = false := by
+        (cfg.maximum_local_streams <= fictionet_engine_http3.VARINT_MAX)) &&
+        (cfg.table_capacity_bytes <= fictionet_engine_http3.VARINT_MAX)) = false := by
       rw [Bool.eq_false_iff]; intro e
       simp only [Bool.and_eq_true, decide_eq_true_eq, u64_le, hv] at e
       exact hs (by omega)
@@ -113,7 +116,7 @@ theorem fits_spec {cfg : fictionet_engine_http3.Config} {c : Http3Engine.Config}
     simp only [Bool.false_eq_true, false_iff]
     rintro ⟨sm, _, f⟩
     exact hs ⟨f.capacityLower, f.capacityMandatory, f.capacityUpper, f.lowerItems, f.upperItems, f.settings,
-      sm.fieldMax, sm.maxBidirectional, sm.maxUnidirectional, sm.localStreams⟩
+      sm.fieldMax, sm.maxBidirectional, sm.maxUnidirectional, sm.localStreams, sm.tableCapacity⟩
 
 /-- What `new` decided, on both sides: an engine related to `initial`, with
 its configuration's capacity at the floor and its scalars valid, or none
@@ -187,7 +190,7 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
   obtain ⟨r, hr, hrh⟩ := Http3Rows.new_spec ROWS fictionet_engine_http3.Row.Insts.CoreMarkerCopy
     { kind := .Ignored, «local» := false, receiving_open := false, sending_open := false,
       settings_seen := false, peer_asked_rejected := false, receiving_abandoned := false,
-      cancellation_notified := false, decoding_abandoned := false }
+      cancellation_notified := false, decoding_abandoned := false, pending := .Empty }
   obtain ⟨d, hd, hdh⟩ := DequeProofs.new_spec fictionet_engine_http3.Lower LOWER
   obtain ⟨d1, hd1, hd1h⟩ := DequeProofs.new_spec fictionet_engine_http3.Upper UPPER
   obtain ⟨d2, hd2, hd2h⟩ := DequeProofs.new_spec U64 LOWER
@@ -270,6 +273,8 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
     requestsOpen := fun _ _ hs => by simp [Http3Engine.initial] at hs
     peerBound := by simp [Http3Engine.initial, Http3Engine.peerRowCount]
     localCritical := fun _ _ hs => by simp [Http3Engine.initial] at hs
+    insertZero := rfl
+    pendingRows := fun _ _ hs => by simp [Http3Engine.initial] at hs
     bounded := by
       simp [Output.Bounded, Http3Engine.initial, Output.applicationCharge, Output.mandatoryCharge, Output.applicationItems,
         Admission.charge, Output.deferred, Http3Engine.outstandingStorage] }
