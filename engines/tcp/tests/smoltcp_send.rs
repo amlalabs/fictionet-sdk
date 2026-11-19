@@ -637,6 +637,59 @@ fn sack_flight() -> Connected {
     c
 }
 
+/// A connection with SACK on here, to a peer whose SYN carried no
+/// SACK-permitted, with text queued behind a full flight.
+fn plain_peer_flight() -> Connected {
+    let mut c = active(
+        Config {
+            sack_enabled: true,
+            nagle: false,
+            ..plain()
+        },
+        99,
+        5000,
+        Options {
+            mss: Some(1000),
+            ..Options::absent()
+        },
+    );
+    write(&mut c, &[7; 8000]);
+    assert!(c.host.tcp.unsent() > 0, "text waits behind cwnd");
+    c
+}
+
+/// Supervisor R1: the MUST NOT of RFC 5681 section 3.2 step 1 binds a
+/// sender using SACK. Against a peer that did not send SACK-permitted, a
+/// blockless duplicate ACK sends one new segment (step 1's SHOULD).
+#[test]
+fn plain_peer_duplicate_ack_sends_one_new_segment() {
+    let mut c = plain_peer_flight();
+    let before = c.host.tcp.unsent();
+    let out = data(&ack(&mut c, 100, 65535));
+    assert_eq!(out.len(), 1000, "one full segment of new data");
+    assert_eq!(c.host.tcp.unsent(), before - 1000);
+}
+
+/// RFC 2018 section 4 lets a peer that did not send SACK-permitted still
+/// report blocks (our SYN offered it). Once it does, its duplicate ACKs
+/// with no new SACK information send no new data (RFC 5681 section 3.2).
+#[test]
+fn plain_peer_old_block_sends_nothing() {
+    let mut c = plain_peer_flight();
+    let mut p = segment(c.peer_next, 100, flags::ACK, 65535, &[]);
+    p.options.sack_len = 1;
+    p.options.sack[0] = SackBlock {
+        left: 1100,
+        right: 2100,
+    };
+    assert!(c.host.arrive(p.clone()));
+    c.host.sent();
+    let before = c.host.tcp.unsent();
+    assert!(c.host.arrive(p));
+    assert!(data(&c.host.sent()).is_empty());
+    assert_eq!(c.host.tcp.unsent(), before);
+}
+
 /// Astra 21:07 must-fix 3: a sender using SACK (it offered SACK-permitted,
 /// so the peer may report blocks) MUST NOT send new data on a duplicate ACK
 /// that carries no new SACK information (RFC 5681 section 3.2 step 1),
