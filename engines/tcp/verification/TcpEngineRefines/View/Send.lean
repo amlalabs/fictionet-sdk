@@ -38,6 +38,15 @@ def gatherText {B : Type} {SLOTS : Usize} (r : send.Ranges B SLOTS) : List UInt8
   (List.range r.gathered.val).map fun i =>
     octet (r.gather.val.getD ((r.gather_head.val + i) % r.gather.val.length) 0#u8)
 
+/-- An `Octets` value lies inside its storage: a range's `start ≤ end ≤`
+the buffer's length, a short value's `len` inside its array. Every value
+core's API builds is formed (`Piece`'s fields are private and its
+constructors keep them so); the Lean type also admits values that are not,
+whose `len` is not the length of their `octets`. -/
+def Formed {B : Type} (view : B → Slice U8) : byte_stream.octets.Octets B → Prop
+  | .Range p => p.start.val ≤ p.end.val ∧ p.end.val ≤ (view p.bytes).val.length
+  | .Short s => s.len.val ≤ s.octets.val.length
+
 /-- The ranges then the gather ring hold `text`, from sending position `base`. -/
 structure RangesView {B S : Type} {SLOTS : Usize} (W : World B S) (r : send.Ranges B SLOTS)
     (base : Int) (text : List UInt8) : Prop where
@@ -45,10 +54,13 @@ structure RangesView {B S : Type} {SLOTS : Usize} (W : World B S) (r : send.Rang
   len : r.len.val ≤ SLOTS.val
   /-- Every live slot holds a range. -/
   present : ∀ o ∈ liveSlots r, o.isSome
+  /-- Every live range lies inside its buffer, so its `len` is its length. -/
+  formed : ∀ o ∈ liveSlots r, ∀ x, o = some x → Formed W.view x
   /-- The released prefix lies inside the oldest range. -/
   skip : r.skip.val = 0 ∨ ∃ o, (liveSlots r).head? = some (some o) ∧
     r.skip.val < (octets W.view o).length
-  gatherHead : r.gather_head.val < r.gather.val.length ∨ r.gathered.val = 0
+  /-- `ring_index` subtracts the head from the length. -/
+  gatherHead : r.gather_head.val ≤ r.gather.val.length
   gathered : r.gathered.val ≤ r.gather.val.length
   base : (r.base.val : Int) = base
   bytes : r.bytes.val = text.length

@@ -227,7 +227,7 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
             simp only [nextPos, rposOf, start3, ready3]
             rfl
           send := ⟨100, gatherText ranges8, ranges8_view W, sent_viewB _ live, rfl,
-            by rw [gatherText8]; rfl⟩
+            by rw [gatherText8]; rfl, by rw [gatherText8]; rfl⟩
           gather := by show (alloc.vec.Vec.val ring8).length = (8#u64 : U64).val; decide
           board := board_view _ rfl rfl rfl
           deferredLen := by show (1#usize : Usize).val ≤ (32#usize : Usize).val; decide
