@@ -179,6 +179,34 @@ def FreshState (c : State) : Prop :=
   ∃ now shares counter, now < clockLimit ∧
     c = { nowMs := now, localShares := shares, randomCounter := counter }
 
+/-- Review 1907: where a QUIC mode's first state comes from. It is the
+engine's initial state after `.prepareShare` and `.tick` inputs only, each
+taken by the engine's own `Step` with no effect. So every key share is one
+the engine generated for a configured group (RFC 8446 section 4.2.8), which
+`FreshState` alone does not say. -/
+inductive Prepared (w : Codec) (k : Crypto) (cfg : Config) : State → Prop
+  | start : Prepared w k cfg (initial cfg).connection
+  | share {c d : State} {group : UInt16} : Prepared w k cfg c →
+      Step w k cfg c (.prepareShare group) d [] → Prepared w k cfg d
+  | tick {c d : State} {elapsed : Nat} : Prepared w k cfg c →
+      Step w k cfg c (.tick elapsed) d [] → Prepared w k cfg d
+
+/-- A prepared state with its clock below the limit is fresh. -/
+theorem Prepared.freshState {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    (prepared : Prepared w k cfg c) (fits : c.nowMs < clockLimit) : FreshState c := by
+  induction prepared with
+  | start => exact ⟨cfg.startTimeMs, [], 0, fits, rfl⟩
+  | share _ step ih =>
+    cases step with
+    | share _ _ _ _ =>
+      obtain ⟨now, shares, counter, _, rfl⟩ := ih fits
+      exact ⟨now, _, _, fits, rfl⟩
+  | tick _ step ih =>
+    cases step with
+    | tick _ lt =>
+      obtain ⟨now, shares, counter, _, rfl⟩ := ih (by omega)
+      exact ⟨_, shares, counter, fits, by simp⟩
+
 /-- RFC 9001: what a QUIC mode of this engine must provide: a walk of the
 engine (crypto `k`, configuration `cfg`) from a fresh state, and the
 obligations below on it. `completed` is whether it reported the handshake
@@ -189,11 +217,12 @@ structure QuicTlsService (w : Codec) where
   states : List State
   events : List QuicEvent
   walk : Walk w k cfg states events
-  /-- The walk starts in a fresh state: the engine's initial state after key
-  shares and clock time only, so no message, no traffic secret and no
-  Finished (section 4.1.4: keys become available as the handshake
-  advances). -/
-  fresh : ∃ c, states[0]? = some c ∧ FreshState c
+  /-- The walk starts in a prepared state: the engine's initial state after
+  its own key-share and clock steps only, so no message, no traffic secret
+  and no Finished (section 4.1.4: keys become available as the handshake
+  advances), and every share generated for a configured group. The clock
+  is below the engine's limit. -/
+  fresh : ∃ c, states[0]? = some c ∧ Prepared w k cfg c ∧ c.nowMs < clockLimit
   completed : Bool
   /-- Section 4.1.4: a level's key is reported before a message uses it. -/
   keysFirst : ∀ (i : Nat) (level : Level) (m : Body), level ≠ .initial →
