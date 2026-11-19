@@ -1,10 +1,13 @@
 //! Path MTU Discovery on a received IPv4 Too Big report (RFC 1191 3, 5,
-//! 6.2-6.4; `IpSpec.receivedPmtu`, `reportReceived`, `quoteMatches`).
+//! 6.2-6.4) and IPv6 Packet Too Big (RFC 8201 4, 5; `IpSpec.receivedPmtu`,
+//! `reportReceived`, `quoteMatches`).
 
 use crate::buffer::Buffer;
 use crate::engine::{Control, Ip, Output, PathMtu, PathNotice, Sent, output_storage, route_tos};
+use crate::receive::quoted_upper;
 use crate::types::Address;
-use crate::wire::{be16, be32, byte_at};
+use crate::walk6::payload_length6;
+use crate::wire::{be16, be32, be128, byte_at};
 
 /// The octets of an IPv4 packet a quote can cover and the history keeps
 /// (`IpSpec.quoteRoom false`, RFC 1812 4.3.2.3: 576 less two headers).
@@ -208,7 +211,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 source,
                 destination,
                 tos: route_tos(destination.is_v6(), tos),
-                mtu: self.config.mtu4,
+                mtu: if destination.is_v6() {
+                    self.config.mtu6
+                } else {
+                    self.config.mtu4
+                },
                 last_error: None,
                 last_increase: None,
                 last_probe: None,
@@ -276,6 +283,233 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         let error = self.transport_error_of(c, false);
         let added = if at >= H {
             1 + source.octets() + destination.octets()
+        } else {
+            0
+        };
+        let notice_charge = if noticed {
+            1 + notice.source.octets() + notice.destination.octets()
+        } else {
+            0
+        };
+        let outputs = noticed as usize + some_count(&error);
+        let charge = added + notice_charge + output_charge(&error);
+        if self.received.len() + outputs > Q {
+            return false;
+        }
+        if (at >= H) & self.paths.is_full() {
+            return false;
+        }
+        if !self.fits_after(charge, self.slot_charge(release)) {
+            return false;
+        }
+        self.free_slot(release);
+        if at < H {
+            let _ = self.paths.remove(at);
+        }
+        let _ = self.paths.push(updated);
+        if noticed {
+            let _ = self.received.push(Output::PathMtuChanged(notice));
+        }
+        if let Some(e) = error {
+            let _ = self.received.push(e);
+        }
+        self.storage += charge;
+        true
+    }
+}
+
+/// The octets of an IPv6 packet a quote can cover and the history keeps
+/// (`IpSpec.quoteRoom true`, RFC 4443 2.4(c): 1280 less two headers).
+const QUOTE_ROOM6: usize = 1232;
+
+/// The octets a kept IPv6 sent packet holds, in one array: its headers,
+/// then its body, `QUOTE_ROOM6` at most (`SentPacket.bytes`).
+fn sent_octets6<B: AsRef<[u8]>>(p: &Sent<B>) -> ([u8; QUOTE_ROOM6], usize) {
+    let mut out = [0u8; QUOTE_ROOM6];
+    let held = sent_len(p);
+    let n = if held < QUOTE_ROOM6 {
+        held
+    } else {
+        QUOTE_ROOM6
+    };
+    let mut k = 0;
+    while k < n {
+        out[k] = sent_at(p, k);
+        k += 1;
+    }
+    (out, n)
+}
+
+/// `q` from `from` equals `sent` from `start` over the octets `q` has
+/// there, which `sent` must hold (`q.drop pos == (sent.drop start).take ..`).
+fn same_after(q: &[u8], from: usize, sent: &[u8], start: usize) -> bool {
+    let wanted = if from < q.len() { q.len() - from } else { 0 };
+    let available = if start < sent.len() {
+        sent.len() - start
+    } else {
+        0
+    };
+    if available < wanted {
+        return false;
+    }
+    let mut k = 0;
+    let mut same = true;
+    while k < wanted {
+        same &= q[from + k] == sent[start + k];
+        k += 1;
+    }
+    same
+}
+
+/// `IpSpec.quotedProtocol6`: the upper-layer protocol and offset of a
+/// quoted IPv6 packet.
+fn quoted_protocol6(x: &[u8]) -> Option<(u8, usize)> {
+    if x.len() < 40 {
+        return None;
+    }
+    if x[0] >> 4 != 6 {
+        return None;
+    }
+    quoted_upper(x, x[6], 40)
+}
+
+/// `IpSpec.quoteMatches true q p`: the quoted IPv6 packet `q`, cut to the
+/// octets the history keeps, names the kept sent octets `sent` by the
+/// addresses, the Payload Length, the Next Header and the quoted
+/// upper-layer octets (RFC 8201 4).
+fn quote_matches6(q: &[u8], sent: &[u8]) -> bool {
+    if (q.len() < 40) | (sent.len() < 40) {
+        return false;
+    }
+    let mut k = 8;
+    let mut same = true;
+    while k < 40 {
+        same &= q[k] == sent[k];
+        k += 1;
+    }
+    if !same {
+        return false;
+    }
+    if q[6] != sent[6] {
+        return false;
+    }
+    if payload_length6(q) != payload_length6(sent) {
+        return false;
+    }
+    let quoted = match quoted_protocol6(q) {
+        Some(found) => found,
+        None => return true,
+    };
+    let original = match quoted_protocol6(sent) {
+        Some(found) => found,
+        None => return true,
+    };
+    if quoted.0 != original.0 {
+        return false;
+    }
+    same_after(q, quoted.1, sent, original.1)
+}
+
+impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> Ip<B, Q, S, F, H> {
+    /// The oldest kept sent packet the IPv6 quote `q` names, as its index
+    /// in the history (`s.sent.find? (quoteMatches true q)`); `H` when none.
+    fn sent_named6(&self, q: &[u8]) -> usize {
+        let cut = if q.len() > QUOTE_ROOM6 {
+            &q[..QUOTE_ROOM6]
+        } else {
+            q
+        };
+        let mut i = 0;
+        let mut found = H;
+        while i < self.sent.len() {
+            if found == H {
+                if self.sent_matches6(i, cut) {
+                    found = i;
+                }
+            }
+            i += 1;
+        }
+        found
+    }
+
+    /// Whether the kept sent packet at `i` is an IPv6 one `q` names.
+    fn sent_matches6(&self, i: usize, q: &[u8]) -> bool {
+        let kept = match self.sent.get(i) {
+            Some(p) => {
+                if !p.ipv6 {
+                    return false;
+                }
+                sent_octets6(p)
+            }
+            None => return false,
+        };
+        quote_matches6(q, &kept.0[..kept.1])
+    }
+
+    /// An ICMPv6 Packet Too Big with discovery on, `c` its control
+    /// (`IcmpAction.error6`, `reportReceived`, `receivedPmtu`). A report
+    /// below 1280 octets, or one whose quote names no kept sent packet, is
+    /// discarded (RFC 8201 4). Otherwise the path's estimate becomes
+    /// max(1280, min(estimate, reported)); its last error is now and its
+    /// probe is forgotten; the path goes last; a lower estimate is noticed
+    /// (`pathMtuChanged`); the transport error follows. Returns whether the
+    /// result fit; when it did not, nothing changed.
+    pub(crate) fn too_big6(&mut self, c: Control<B>, release: usize) -> bool {
+        let bytes = c.bytes.bytes();
+        let reported = be32(bytes, 4) as u64;
+        let q = if bytes.len() >= 8 {
+            &bytes[8..]
+        } else {
+            &bytes[..0]
+        };
+        if reported < 1280 {
+            self.free_slot(release);
+            return true;
+        }
+        if self.sent_named6(q) >= H {
+            self.free_slot(release);
+            return true;
+        }
+        let source = Address::V6(be128(q, 8));
+        let destination = Address::V6(be128(q, 24));
+        let at = self.path_index(&source, &destination, 0);
+        let entry = self.path_entry(at, source, destination, 0);
+        let old = entry.mtu as u64;
+        let lower = if reported < old { reported } else { old };
+        let reduced = if lower > 1280 { lower } else { 1280 };
+        let updated = PathMtu {
+            source: entry.source,
+            destination: entry.destination,
+            tos: entry.tos,
+            mtu: reduced as u32,
+            last_error: Some(self.now),
+            last_increase: entry.last_increase,
+            last_probe: entry.last_probe,
+            probe_mtu: None,
+        };
+        let error = self.transport_error_of(c, true);
+        self.put_estimate(at, updated, reduced < old, error, release)
+    }
+
+    /// Commits a lowered estimate `updated` for the path at `at` (`H`: a
+    /// new path), with its notice when `noticed` and the transport error,
+    /// when it all fits once the reassembly in row `release` is removed.
+    fn put_estimate(
+        &mut self,
+        at: usize,
+        updated: PathMtu,
+        noticed: bool,
+        error: Option<Output<B>>,
+        release: usize,
+    ) -> bool {
+        let notice = PathNotice {
+            source: updated.source,
+            destination: updated.destination,
+            tos: updated.tos,
+            mtu: updated.mtu,
+        };
+        let added = if at >= H {
+            1 + updated.source.octets() + updated.destination.octets()
         } else {
             0
         };

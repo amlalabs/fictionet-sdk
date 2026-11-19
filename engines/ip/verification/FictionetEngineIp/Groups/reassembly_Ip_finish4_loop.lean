@@ -2,18 +2,28 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
+public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.engine_Fragment
 public import FictionetEngineIp.Groups.engine_Zero
+public import FictionetEngineIp.Groups.types_LinkCast
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.engine_Config_limit4
 public import FictionetEngineIp.Groups.engine_slot_storage
+public import FictionetEngineIp.Groups.wire_be16
 public import FictionetEngineIp.Groups.wire_be32
-public import FictionetEngineIp.Groups.receive_Ip_spec_dest4
-public import FictionetEngineIp.Groups.reassembly_First
 public import FictionetEngineIp.Groups.reassembly_Ip_slot_fragments
 public import FictionetEngineIp.Groups.types_Links_impl_next
+public import FictionetEngineIp.Groups.types_Links_get_mut
+public import FictionetEngineIp.Groups.reassembly_Ip_slot_is
+public import FictionetEngineIp.Groups.reassembly_NO_HOLD
+public import FictionetEngineIp.Groups.reassembly_Ip_slot_limit
 public import FictionetEngineIp.Groups.reassembly_Scan
+public import FictionetEngineIp.Groups.reassembly_Piece
+public import FictionetEngineIp.Groups.receive_Ip_spec_dest4
+public import FictionetEngineIp.Groups.receive_Ip_may_report4
+public import FictionetEngineIp.Groups.types_LinkCast_Insts_CoreCmpPartialEqLinkCast
+public import FictionetEngineIp.Groups.reassembly_First
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -131,5 +141,240 @@ def reassembly.Ip.finish4
           { buf := whole, span := { start := ihl, «end» := out_len } }
           first.invoking first.reportable true found
       ok (true, self1)
+
+/-- [fictionet_engine_ip::reassembly::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::fragment4]:
+    Source: 'engines/ip/src/reassembly.rs' -/
+def reassembly.Ip.fragment4
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (packet : B) (ihl : Std.Usize)
+  (total : Std.Usize) (link : types.LinkCast) :
+  Result (Bool × (engine.Ip B Q S F H))
+  := do
+  let p ← bufferBufferInst.coreconvertAsRefSelfSliceU8Inst.as_ref packet
+  let flags ← wire.be16 p 6#usize
+  let i ← lift (flags &&& 8192#u16)
+  let i1 ← lift (flags &&& 8191#u16)
+  let i2 ← lift (UScalar.cast .U32 i1)
+  let start ← i2 * 8#u32
+  let length ← total - ihl
+  let i3 ← lift (UScalar.cast .U32 length)
+  let finish ← start + i3
+  let i4 ← wire.be32 p 12#usize
+  let i5 ← wire.be32 p 16#usize
+  let i6 ← Slice.index_usize p 9#usize
+  let i7 ← wire.be16 p 4#usize
+  let found ←
+    reassembly.Ip.slot_of bufferBufferInst self (engine.Key.V4 i4 i5 i6 i7)
+  let i8 ← length % 8#usize
+  if (i != 0#u16) && (i8 != 0#usize)
+  then ok (true, self)
+  else
+    let i9 ← lift (UScalar.cast .U64 finish)
+    let i10 ← 20#u64 + i9
+    let i11 ← engine.Config.limit4 self.config
+    if i10 > i11
+    then ok (true, self)
+    else
+      let i12 ← reassembly.Ip.slot_limit bufferBufferInst self
+      if (found >= S) && (self.slot_chain.len >= i12)
+      then ok (true, self)
+      else
+        let held ← reassembly.Ip.hold bufferBufferInst self found
+        let i13 ← Slice.index_usize p 1#usize
+        let code ← lift (i13 &&& 3#u8)
+        let i14 ← lift (UScalar.cast .U64 start)
+        let i15 ← lift (UScalar.cast .U64 finish)
+        let s ←
+          reassembly.scan bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+            self.fragments held.chain i14 i15 code
+        match held.last with
+        | none =>
+          let i16 ← lift (UScalar.cast .U64 finish)
+          if (¬ (i != 0#u16)) && (s.held_end > i16)
+          then ok (true, self)
+          else
+            let i17 ← lift (s.seen &&& 9#u8)
+            if i17 = 9#u8
+            then
+              let self1 ← reassembly.Ip.free_slot bufferBufferInst self found
+              ok (true, self1)
+            else
+              let zero ←
+                if start = 0#u32
+                then
+                  do
+                  let s1 ←
+                    core.slice.index.Slice.index
+                      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
+                      { «end» := total }
+                  let reportable ←
+                    receive.Ip.may_report4 bufferBufferInst self s1 ihl link
+                  let t ← bufferBufferInst.corecloneCloneInst.clone packet
+                  let b ←
+                    core.cmp.PartialEq.ne.trait_default
+                      types.LinkCast.Insts.CoreCmpPartialEqLinkCast link
+                      types.LinkCast.Unicast
+                  ok (some
+                    ({
+                       header :=
+                         {
+                           buf := t,
+                           span := { start := 0#usize, «end» := ihl }
+                         },
+                       next_header_field := 9#u32,
+                       next_header := i6,
+                       invoking :=
+                         {
+                           buf := t,
+                           span := { start := 0#usize, «end» := total }
+                         },
+                       reportable,
+                       link_group := b
+                     } : engine.Zero B))
+                else ok none
+              let last ← if i != 0#u16
+                           then ok none
+                           else ok (some finish)
+              let has_zero ←
+                match zero with
+                | none => ok held.has_zero
+                | some _ => ok true
+              let i18 ← lift (UScalar.cast .U32 held.chain.len)
+              match last with
+              | none =>
+                reassembly.Ip.keep bufferBufferInst self found (engine.Key.V4
+                  i4 i5 i6 i7)
+                  {
+                    start,
+                    more := (i != 0#u16),
+                    ecn := code,
+                    arrival := i18,
+                    data :=
+                      {
+                        buf := packet,
+                        span := { start := ihl, «end» := total }
+                      }
+                  } zero none s.after
+              | some n =>
+                let i19 ← lift (UScalar.cast .U64 n)
+                if (s.reach >= i19) && has_zero
+                then
+                  reassembly.Ip.finish4 bufferBufferInst self found
+                    {
+                      start,
+                      more := (i != 0#u16),
+                      ecn := code,
+                      arrival := i18,
+                      data :=
+                        {
+                          buf := packet,
+                          span := { start := ihl, «end» := total }
+                        }
+                    } zero n s
+                else
+                  reassembly.Ip.keep bufferBufferInst self found (engine.Key.V4
+                    i4 i5 i6 i7)
+                    {
+                      start,
+                      more := (i != 0#u16),
+                      ecn := code,
+                      arrival := i18,
+                      data :=
+                        {
+                          buf := packet,
+                          span := { start := ihl, «end» := total }
+                        }
+                    } zero last s.after
+        | some n =>
+          if finish > n
+          then ok (true, self)
+          else
+            if (¬ (i != 0#u16)) && (finish != n)
+            then ok (true, self)
+            else
+              let i16 ← lift (UScalar.cast .U64 finish)
+              if (¬ (i != 0#u16)) && (s.held_end > i16)
+              then ok (true, self)
+              else
+                let i17 ← lift (s.seen &&& 9#u8)
+                if i17 = 9#u8
+                then
+                  let self1 ←
+                    reassembly.Ip.free_slot bufferBufferInst self found
+                  ok (true, self1)
+                else
+                  let zero ←
+                    if start = 0#u32
+                    then
+                      do
+                      let s1 ←
+                        core.slice.index.Slice.index
+                          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
+                          p { «end» := total }
+                      let reportable ←
+                        receive.Ip.may_report4 bufferBufferInst self s1 ihl
+                          link
+                      let t ←
+                        bufferBufferInst.corecloneCloneInst.clone packet
+                      let b ←
+                        core.cmp.PartialEq.ne.trait_default
+                          types.LinkCast.Insts.CoreCmpPartialEqLinkCast link
+                          types.LinkCast.Unicast
+                      ok (some
+                        ({
+                           header :=
+                             {
+                               buf := t,
+                               span := { start := 0#usize, «end» := ihl }
+                             },
+                           next_header_field := 9#u32,
+                           next_header := i6,
+                           invoking :=
+                             {
+                               buf := t,
+                               span := { start := 0#usize, «end» := total }
+                             },
+                           reportable,
+                           link_group := b
+                         } : engine.Zero B))
+                    else ok none
+                  let n1 ← if i != 0#u16
+                             then ok n
+                             else ok finish
+                  let has_zero ←
+                    match zero with
+                    | none => ok held.has_zero
+                    | some _ => ok true
+                  let i18 ← lift (UScalar.cast .U32 held.chain.len)
+                  let i19 ← lift (UScalar.cast .U64 n1)
+                  if (s.reach >= i19) && has_zero
+                  then
+                    reassembly.Ip.finish4 bufferBufferInst self found
+                      {
+                        start,
+                        more := (i != 0#u16),
+                        ecn := code,
+                        arrival := i18,
+                        data :=
+                          {
+                            buf := packet,
+                            span := { start := ihl, «end» := total }
+                          }
+                      } zero n1 s
+                  else
+                    reassembly.Ip.keep bufferBufferInst self found
+                      (engine.Key.V4 i4 i5 i6 i7)
+                      {
+                        start,
+                        more := (i != 0#u16),
+                        ecn := code,
+                        arrival := i18,
+                        data :=
+                          {
+                            buf := packet,
+                            span := { start := ihl, «end» := total }
+                          }
+                      } zero (some n1) s.after
 
 end fictionet_engine_ip
