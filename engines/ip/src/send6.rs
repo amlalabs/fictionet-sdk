@@ -319,8 +319,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if !self.sendable6(r, source, destination, 65575) {
             return false;
         }
-        let first = byte_at(r.payload.bytes(), 0);
-        if (r.protocol == 58) & (first >= 133) & (first <= 137) {
+        if neighbor_message6(r.protocol, r.payload.bytes()) {
             return false;
         }
         let total = 40 + r.payload.len();
@@ -339,15 +338,17 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if r.payload.len() > 65535 {
             return false;
         }
-        // RFC 8200 4.5: only a packet too large for EMTU_S, in a plan of
-        // fragments within it, with no more fragments than the transmit
-        // queue has rows.
+        // RFC 8200 4.5: no Fragment header among the request's own.
+        if chain_has_fragment(r.protocol, r.payload.bytes()) {
+            return false;
+        }
+        // Only a packet too large for EMTU_S, in a plan of fragments within
+        // it, with no more fragments than the transmit queue has rows.
         let emtu = self.emtu_s6(source, destination);
         if 40 + r.payload.len() <= emtu {
             return false;
         }
-        let needs = Self::first_needs6(r.protocol, r.payload.bytes());
-        match plan6(emtu, r.payload.len(), needs) {
+        match plan_for6(r.protocol, r.payload.bytes(), 0, emtu) {
             Some(plan) => plan.count <= Q as u64,
             None => false,
         }
@@ -362,20 +363,6 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
         let jumbo = if size > 65535 { 8 } else { 0 };
         40 + jumbo + size <= self.emtu_s6(source, destination)
-    }
-
-    /// The octets of upper-layer header the first fragment must carry
-    /// (`Fragments6`: TCP's Data Offset, else the configured size: UDP and
-    /// ICMPv6 8, others none).
-    fn first_needs6(protocol: u8, body: &[u8]) -> u64 {
-        if protocol == 6 {
-            let offset = 4 * (byte_at(body, 12) >> 4) as u64;
-            return if offset > 20 { offset } else { 20 };
-        }
-        if (protocol == 17) | (protocol == 58) {
-            return 8;
-        }
-        0
     }
 
     /// `Transition.sendFragments6` and `emitIcmp6Fragments` (RFC 8200 4.5):
@@ -410,10 +397,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             Some(_) => 8u64,
             None => 0,
         };
-        let length = lead + body.len();
         let emtu = self.emtu_s6(source, destination);
-        let needs = Self::first_needs6(head.protocol, body.bytes());
-        let plan = match plan6(emtu, length, needs) {
+        let plan = match plan_for6(head.protocol, body.bytes(), lead, emtu) {
             Some(plan) => plan,
             None => return false,
         };
@@ -444,7 +429,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         while k < plan.count {
             // Its headers and data octets, the ICMP header counted in the
             // data of the first (`frame_storage`, `kept_charge`).
-            let wire = FRAGMENT_HEADERS + plan.end(k) - plan.start(k);
+            let wire = FRAGMENT_HEADERS + plan.prefix + plan.end(k) - plan.start(k);
             charge += 1 + hop.next.octets() + wire;
             if history & (k >= removed.1) {
                 charge += 1 + if wire < QUOTE_ROOM6 {
@@ -526,10 +511,15 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 }
 
-/// The fragments of `length` octets: `count` of them, each but the last
-/// `chunk` octets (a multiple of eight), the last the rest.
+/// The fragments of a packet (`IpSpec.fragmentPlan6`): the `prefix` octets
+/// of Per-Fragment headers the request brings repeat in every fragment, the
+/// last of them at `field` (its Next Header becomes 44); the `length`
+/// octets after them go in `count` fragments, each but the last `chunk`
+/// octets (a multiple of eight), the last the rest.
 #[derive(Clone, Copy)]
 struct Plan6 {
+    prefix: u64,
+    field: u64,
     length: u64,
     chunk: u64,
     count: u64,
@@ -549,19 +539,19 @@ impl Plan6 {
     }
 }
 
-/// RFC 8200 4.5 (`IpSpec.plan6`): the fragments of `length` octets at
-/// EMTU_S `emtu`, as few as there can be. Each but the last carries
-/// `chunk`, the largest multiple of eight that fits after the IPv6 and
-/// Fragment headers; the last carries the rest, up to all that fits, so
+/// RFC 8200 4.5 (`IpSpec.fragmentPlan6`): the fragments of `length` octets
+/// after `prefix` octets of Per-Fragment headers at EMTU_S `emtu`, as few
+/// as there can be. Each but the last carries `chunk`, the largest multiple
+/// of eight that fits after the IPv6 header, the Per-Fragment headers and
+/// the Fragment header; the last carries the rest, up to all that fits, so
 /// `count` is 1 when `length` fits one fragment and otherwise 1 + the
-/// chunks the rest needs. None when no fragment carries eight octets,
-/// there is nothing to send, or the first fragment cannot hold the
-/// upper-layer header's `needs` octets.
-fn plan6(emtu: u64, length: u64, needs: u64) -> Option<Plan6> {
-    if emtu <= FRAGMENT_HEADERS {
+/// chunks the rest needs. None when no fragment carries eight octets or
+/// there is nothing to send.
+fn plan6(emtu: u64, prefix: u64, field: u64, length: u64) -> Option<Plan6> {
+    if emtu <= FRAGMENT_HEADERS + prefix {
         return None;
     }
-    let last_room = emtu - FRAGMENT_HEADERS;
+    let last_room = emtu - FRAGMENT_HEADERS - prefix;
     let chunk = last_room / 8 * 8;
     if (chunk < 8) | (length == 0) {
         return None;
@@ -571,21 +561,145 @@ fn plan6(emtu: u64, length: u64, needs: u64) -> Option<Plan6> {
     } else {
         1 + (length - last_room).div_ceil(chunk)
     };
-    let first_len = if count == 1 { length } else { chunk };
-    if first_len < needs {
-        return None;
-    }
     Some(Plan6 {
+        prefix,
+        field,
         length,
         chunk,
         count,
     })
 }
 
-/// Fragment `k` of `plan`: the IPv6 and Fragment headers of `first` with
-/// this fragment's Payload Length, offset and M flag, the ICMP header in
-/// the first, then its range of `body`.
-fn fragment_frame6<B: Clone>(
+/// RFC 8200 4.5 (`IpSpec.Fragmentable6`'s plan): the plan for `body` sent
+/// with Next Header `protocol` after `lead` octets of ICMP header, at EMTU_S
+/// `emtu`. The Per-Fragment headers are the request's own
+/// (`per_fragment6`); the first fragment must hold every header through the
+/// upper-layer header (RFC 7112 5, `walk6::headers_end`), which an ICMP
+/// header in `lead` does.
+fn plan_for6(protocol: u8, body: &[u8], lead: u64, emtu: u64) -> Option<Plan6> {
+    let (prefix, field) = match per_fragment6(body, protocol) {
+        Some(split) => split,
+        None => return None,
+    };
+    let length = lead + body.len() as u64 - prefix as u64;
+    let plan = match plan6(emtu, prefix as u64, field as u64, length) {
+        Some(plan) => plan,
+        None => return None,
+    };
+    if lead == 0 {
+        let next = if prefix == 0 { protocol } else { body[field] };
+        let first = prefix + plan.end(0) as usize;
+        if !crate::walk6::headers_end(body, first, next, prefix) {
+            return None;
+        }
+    }
+    Some(plan)
+}
+
+/// RFC 8200 4.5 (`IpSpec.perFragment6`): the Per-Fragment headers a request
+/// brings at the front of its payload with Next Header `protocol`: "all
+/// headers up to and including the Routing header if present, else the
+/// Hop-by-Hop Options header if present, else no extension headers". The
+/// walk passes Hop-by-Hop (first only), Destination Options and Routing
+/// headers; the result is the offset after the Per-Fragment headers and the
+/// offset of the last of them, both zero when there are none. None when a
+/// header runs past the payload or Hop-by-Hop is not first.
+fn per_fragment6(p: &[u8], protocol: u8) -> Option<(usize, usize)> {
+    let mut nh = protocol;
+    let mut at = 0;
+    let mut end = 0;
+    let mut field = 0;
+    let mut fuel = p.len() + 1;
+    while fuel > 0 {
+        fuel -= 1;
+        match split_step6(p, nh, at, end, field) {
+            SplitStep::Next {
+                nh: next,
+                at: position,
+                end: finish,
+                field: last,
+            } => {
+                nh = next;
+                at = position;
+                end = finish;
+                field = last;
+            }
+            SplitStep::Done(result) => return result,
+        }
+    }
+    None
+}
+
+/// One header of `per_fragment6`'s walk: the next one, or the result.
+#[derive(Clone, Copy)]
+enum SplitStep {
+    Next {
+        nh: u8,
+        at: usize,
+        end: usize,
+        field: usize,
+    },
+    Done(Option<(usize, usize)>),
+}
+
+/// The header `nh` at `at` of `per_fragment6`'s walk, with the Per-Fragment
+/// headers so far ending at `end`, the last at `field`. Hop-by-Hop is only
+/// at the front (`at` zero).
+fn split_step6(p: &[u8], nh: u8, at: usize, end: usize, field: usize) -> SplitStep {
+    if (nh == 0) & (at != 0) {
+        return SplitStep::Done(None);
+    }
+    if !((nh == 0) | (nh == 43) | (nh == 60)) {
+        return SplitStep::Done(Some((end, field)));
+    }
+    if p.len() < at + 2 {
+        return SplitStep::Done(None);
+    }
+    let size = 8 + 8 * p[at + 1] as usize;
+    if p.len() < at + size {
+        return SplitStep::Done(None);
+    }
+    if nh == 60 {
+        return SplitStep::Next {
+            nh: p[at],
+            at: at + size,
+            end,
+            field,
+        };
+    }
+    SplitStep::Next {
+        nh: p[at],
+        at: at + size,
+        end: at + size,
+        field: at,
+    }
+}
+
+/// RFC 6980 5 (`IpSpec.neighborMessage6`): the request is a Neighbor
+/// Discovery message (types 133 to 137) or a Certification Path
+/// Solicitation (148), behind whatever extension headers it brings, which
+/// a node must not fragment.
+fn neighbor_message6(protocol: u8, p: &[u8]) -> bool {
+    match crate::receive::quoted_upper(p, protocol, 0) {
+        Some((nh, at)) => {
+            if nh != 58 {
+                return false;
+            }
+            let kind = byte_at(p, at);
+            ((kind >= 133) & (kind <= 137)) | (kind == 148)
+        }
+        None => false,
+    }
+}
+
+/// Fragment `k` of `plan`: the IPv6 header with this fragment's Payload
+/// Length, the Per-Fragment headers with the last one's Next Header 44, the
+/// Fragment header with the offset, the M flag and the Next Header those
+/// headers named, the ICMP header in the first, then its range of the
+/// octets after the Per-Fragment headers. With no Per-Fragment headers the
+/// headers go inline and the range is a span of `body`; with some, the
+/// frame is written whole into a buffer of its own.
+fn fragment_frame6<B: Buffer>(
     first: &Head,
     next: Address,
     icmp: Option<[u8; 8]>,
@@ -600,6 +714,21 @@ fn fragment_frame6<B: Clone>(
         (Address::V6(s), Address::V6(d)) => (s, d),
         _ => (0, 0),
     };
+    let flags = if more { 1u16 } else { 0 };
+    let offset = (start as u16 & 0xfff8) | flags;
+    if plan.prefix > 0 {
+        return prefixed_frame6(
+            first,
+            source,
+            destination,
+            next,
+            body,
+            plan,
+            start,
+            end,
+            offset,
+        );
+    }
     let mut head = [0u8; 72];
     let mut head_len = write_head6(
         &mut head,
@@ -608,8 +737,7 @@ fn fragment_frame6<B: Clone>(
         destination,
         (end - start) as usize,
     );
-    let flags = if more { 1u16 } else { 0 };
-    put16(&mut head, 42, (start as u16 & 0xfff8) | flags);
+    put16(&mut head, 42, offset);
     let lead = match icmp {
         Some(_) => 8u64,
         None => 0,
@@ -635,6 +763,73 @@ fn fragment_frame6<B: Clone>(
             span: Span {
                 start: body.span.start + from as usize,
                 end: body.span.start + to as usize,
+            },
+        },
+    }
+}
+
+/// A fragment of a request with Per-Fragment headers (no ICMP header): the
+/// whole frame in a buffer of its own, `head_len` zero.
+#[allow(clippy::too_many_arguments)]
+fn prefixed_frame6<B: Buffer>(
+    first: &Head,
+    source: u128,
+    destination: u128,
+    next: Address,
+    body: &Held<B>,
+    plan: Plan6,
+    start: u64,
+    end: u64,
+    offset: u16,
+) -> Frame<B> {
+    let prefix = plan.prefix as usize;
+    let field = plan.field as usize;
+    let data = (end - start) as usize;
+    let total = 48 + prefix + data;
+    let bytes = body.bytes();
+    // The IPv6 header: Next Header the request's protocol, Payload Length
+    // the Per-Fragment headers, the Fragment header and the data.
+    let plain = Head {
+        source: first.source,
+        destination: first.destination,
+        protocol: first.protocol,
+        tos: first.tos,
+        hop_limit: first.hop_limit,
+        dont_fragment: false,
+        id: 0,
+        draws: 0,
+        options: [0; 40],
+        options_len: 0,
+        ext6: Ext6::None,
+    };
+    let mut ip = [0u8; 72];
+    let _ = write_head6(&mut ip, &plain, source, destination, prefix + 8 + data);
+    // The Fragment header, written after the IPv6 header in `ip` and copied
+    // after the Per-Fragment headers.
+    ip[40] = bytes[field];
+    ip[41] = 0;
+    put16(&mut ip, 42, offset);
+    let id = match first.ext6 {
+        Ext6::Fragment(id) => id,
+        _ => 0,
+    };
+    put32(&mut ip, 44, id);
+    let mut draft = B::draft(total);
+    B::write(&mut draft, 0, &ip[..40]);
+    B::write(&mut draft, 40, &bytes[..prefix]);
+    B::write(&mut draft, 40 + field, &[44]);
+    B::write(&mut draft, 40 + prefix, &ip[40..48]);
+    let from = prefix + start as usize;
+    B::write(&mut draft, 48 + prefix, &bytes[from..from + data]);
+    Frame {
+        next_hop: next,
+        head: [0; 72],
+        head_len: 0,
+        body: Held {
+            buf: B::seal(draft),
+            span: Span {
+                start: 0,
+                end: total,
             },
         },
     }
