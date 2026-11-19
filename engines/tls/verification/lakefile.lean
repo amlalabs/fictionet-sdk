@@ -281,6 +281,8 @@ package tlsSpec where
 -- Decisions 11 and 12: when an endpoint reads a record.
 @[default_target] lean_lib TlsReadAdmission
 
+@[default_target] lean_lib TlsSkipAfterReplyExample
+
 -- Fable's client-window message invariant and `client_messages_enabled`.
 @[default_target] lean_lib TlsClientMessages
 

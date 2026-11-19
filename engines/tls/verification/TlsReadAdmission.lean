@@ -65,4 +65,40 @@ theorem held_no_readL {c d : State} {wire : Bytes} {effects : List Effect} {obs 
     ¬ StepL w k cfg c (.record wire) d effects obs :=
   fun step => held (step.record_reads running reading).2.2
 
+/-- RFC 8446 section 4.2.10, the rule after a ServerHello: a skippable
+record within the budget that the handshake read key does not open is
+skipped, and nothing else happens to it. -/
+theorem ReceiveRecord.skipped_of_trial {c d : State} {r : TLSPlaintext} {info : SuiteInfo}
+    {effects : List Effect} (skippable : Skippable cfg c r) (short : r.fragment.length ≤ 16640)
+    (suite : k.suite c.suite = some info) (keyed : c.read.epoch ≠ .plaintext)
+    (inRange : c.read.sequence < 2 ^ 64)
+    (fails : k.aeadOpen c.suite (keyBytes w k c c.read info) (nonce w k c c.read info)
+      (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none)
+    (fits : c.earlySkipped + r.fragment.length ≤ cfg.earlySkipLimit)
+    (step : ReceiveRecord w k cfg c r d effects) :
+    d = { c with earlySkipped := c.earlySkipped + r.fragment.length } ∧ effects = [] := by
+  have traffic : readTraffic cfg c = c.read := by simp [readTraffic, skippable.2.2.1]
+  have outer : r.ctype = 23 := skippable.2.2.2.2.2.1
+  cases step with
+  | ccs _ ccs _ => rw [outer] at ccs; cases ccs
+  | plain _ _ _ _ _ plain _ => rw [traffic] at plain; exact absurd plain keyed
+  | encrypted _ _ info' clear _ _ _ _ _ suite' _ _ opened =>
+    rw [suite] at suite'
+    cases suite'
+    rw [traffic, fails] at opened
+    cases opened
+  | badHeader _ _ _ _ _ which _ =>
+    rcases which with notSkip | long
+    · exact absurd skippable notSkip
+    · omega
+  | badMac _ _ _ _ _ _ _ _ notSkip _ _ => exact absurd skippable notSkip
+  | badInner _ _ info' clear _ _ _ _ suite' opened =>
+    rw [suite] at suite'
+    cases suite'
+    rw [traffic, fails] at opened
+    cases opened
+  | skip => exact ⟨rfl, rfl⟩
+  | skipExceeded _ _ _ _ _ _ over _ => omega
+  | exhausted _ _ _ spent _ => rw [traffic] at spent; omega
+
 end TlsEngine
