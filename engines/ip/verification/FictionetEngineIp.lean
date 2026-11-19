@@ -166,7 +166,7 @@ public import FictionetEngineIp.Groups.walk6_be32_before_loop
 public import FictionetEngineIp.Groups.walk6_Order
 public import FictionetEngineIp.Groups.walk6_Walk
 public import FictionetEngineIp.Groups.walk6_OptionWalk
-public import FictionetEngineIp.Groups.walk6_jumbo_absent
+public import FictionetEngineIp.Groups.walk6_jumbo_unbounded
 public import FictionetEngineIp.Groups.walk6_OptionStep
 public import FictionetEngineIp.Groups.walk6_fragment_step
 public import FictionetEngineIp.Groups.receive6_Released
