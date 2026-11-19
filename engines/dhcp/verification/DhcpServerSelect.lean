@@ -16,10 +16,14 @@ codes. This file shows the two agree.
   binding's (less the pool's Host Requirements defaults), the client's,
   the class's and the subnet's parameters, every requested or non
   configuration code taken.
-* Rust side: `explicit_default_spec`, `requested_value_spec`,
-  `take_requested_spec`, `take_first_spec`, the three table lookups and
+* Rust side: `explicit_default_loop_spec`, `requested_value_spec`,
+  `take_code_spec`, `take_one_spec`, `take_requested_loop_spec`,
+  `take_first_loop_spec`, the three table lookups and
   `select_parameters_spec`: `select_parameters` is `selectParameters`
-  under `Corresponds`. -/
+  under `Corresponds`.
+* `select_nodup`: the selection's codes are distinct; with it,
+  `option_order_spec`: `option_order` is `optionOrder` (RFC 2132 sections
+  3.3 and 9.8, the subnet mask before the router option). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_dhcp
@@ -960,8 +964,245 @@ theorem select_parameters_spec {OUT : Usize} {cfg : server.ServerConfig}
       ← List.filter_append, ← List.filter_append, ← List.filter_append, fresh_of_filter, ha0]
     rfl
 
+/-! ### The selection's codes are distinct -/
+
+/-- The codes of `selectParameters` are distinct: the requested values'
+codes are requested, the others' are not, and each pass keeps the first
+of each code. -/
+theorem select_nodup (c : DhcpEngineSpec.ServerConfig) (existing : List DhcpEngineSpec.Parameter)
+    (m : DhcpEngineSpec.Message) (pool : Nat) :
+    ((DhcpEngineSpec.selectParameters c existing m pool).map (·.code)).Nodup := by
+  rw [select_fresh, List.map_append, List.nodup_append]
+  refine ⟨fresh_nodup _ _, fresh_nodup _ _, ?_⟩
+  intro a ha b hb e
+  obtain ⟨q, hq, rfl⟩ := List.mem_map.mp ha
+  obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hb
+  have h1 := (mem_fresh hq).1
+  have h2 := (mem_fresh hr).2
+  rw [List.mem_filterMap] at h1
+  obtain ⟨code, hcode, hv⟩ := h1
+  have hqc : q.code = code := requestedValue_code (c := c) (pool := pool) hv
+  rw [← e, hqc, Bool.or_eq_false_iff] at h2
+  have : (m.prl.getD []).contains code = true := List.elem_iff.mpr hcode
+  rw [h2.1] at this
+  exact Bool.false_ne_true this
+
+/-! ### Option order -/
+
+theorem has_code_loop_spec (ps : Slice Parameter) (code : U8) :
+    ∀ (n : Nat) (i : Usize), ps.val.length - i.val ≤ n → i.val ≤ ps.val.length →
+      server.reply.has_code_loop ps code i =
+        ok (((ps.val.drop i.val).map parameter).any (fun q => q.code == w8 code)) := by
+  have hlen : (Slice.len ps).val = ps.val.length := by simp
+  intro n
+  induction n with
+  | zero =>
+    intro i hk hle
+    have hge : ¬ i < Slice.len ps := by rw [UScalar.lt_equiv, hlen]; omega
+    have : ps.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
+    rw [server.reply.has_code_loop]; simp [hge, this]
+  | succ n ih =>
+    intro i hk hle
+    by_cases hi : i.val < ps.val.length
+    · have hlt : i < Slice.len ps := by rw [UScalar.lt_equiv, hlen]; exact hi
+      obtain ⟨y, hy, hyv⟩ := ok_of_spec (Slice.index_usize_spec ps i hi)
+      have hdrop : ps.val.drop i.val = y :: ps.val.drop (i.val + 1) := by
+        rw [List.drop_eq_getElem_cons hi, ← hyv]
+      rw [server.reply.has_code_loop, hdrop]
+      by_cases hs : y.code = code
+      · have e : ((parameter y).code == w8 code) = true := by simp [parameter, hs]
+        simp [hlt, hy, hs, e]
+      · obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
+          (by scalar_tac))
+        have hi2' : i2.val = i.val + 1 := by rw [hi2v]; rfl
+        have e : ((parameter y).code == w8 code) = false := by
+          simp only [parameter, beq_eq_false_iff_ne, ne_eq, w8_eq_iff]; exact hs
+        simp only [hlt, ↓reduceIte, hy, bind_ok, hs, hi2, List.map_cons, List.any_cons, e,
+          Bool.false_or]
+        rw [ih i2 (by omega) (by omega), hi2']
+    · have hge : ¬ i < Slice.len ps := by rw [UScalar.lt_equiv, hlen]; omega
+      have : ps.val.drop i.val = [] := List.drop_eq_nil_of_le (by omega)
+      rw [server.reply.has_code_loop]; simp [hge, this]
+
+/-- Where `position` finds a code: nowhere from `i` on, or at an index
+from `i` on with that code. -/
+def Found (ps : Slice Parameter) (code : U8) (i : Nat) : Option Usize → Prop
+  | none => ∀ q ∈ ps.val.drop i, q.code ≠ code
+  | some j => i ≤ j.val ∧ ∃ h : j.val < ps.val.length, (ps.val[j.val]'h).code = code
+
+theorem position_loop_spec (ps : Slice Parameter) (code : U8) :
+    ∀ (n : Nat) (i : Usize), ps.val.length - i.val ≤ n → i.val ≤ ps.val.length →
+      ∃ r, server.reply.position_loop ps code i = ok r ∧ Found ps code i.val r := by
+  have hlen : (Slice.len ps).val = ps.val.length := by simp
+  have hend : ∀ i : Usize, ps.val.length ≤ i.val →
+      ∃ r, server.reply.position_loop ps code i = ok r ∧ Found ps code i.val r := by
+    intro i hge
+    have hge' : ¬ i < Slice.len ps := by rw [UScalar.lt_equiv, hlen]; omega
+    have : ps.val.drop i.val = [] := List.drop_eq_nil_of_le hge
+    refine ⟨none, ?_, ?_⟩
+    · rw [server.reply.position_loop]; simp only [hge', ↓reduceIte]
+    · simp [Found, this]
+  intro n
+  induction n with
+  | zero => intro i hk _; exact hend i (by omega)
+  | succ n ih =>
+    intro i hk hle
+    by_cases hi : i.val < ps.val.length
+    · have hlt : i < Slice.len ps := by rw [UScalar.lt_equiv, hlen]; exact hi
+      obtain ⟨y, hy, hyv⟩ := ok_of_spec (Slice.index_usize_spec ps i hi)
+      by_cases hs : y.code = code
+      · refine ⟨some i, ?_, Nat.le_refl _, hi, ?_⟩
+        · rw [server.reply.position_loop]; simp [hlt, hy, hs]
+        · rw [← hyv]; exact hs
+      · obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (Usize.add_spec (x := i) (y := 1#usize)
+          (by scalar_tac))
+        have hi2' : i2.val = i.val + 1 := by rw [hi2v]; rfl
+        obtain ⟨r, hr, hf⟩ := ih i2 (by omega) (by omega)
+        refine ⟨r, ?_, ?_⟩
+        · rw [server.reply.position_loop]
+          simp only [hlt, ↓reduceIte, hy, bind_ok, hs, hi2]
+          exact hr
+        · have hdrop : ps.val.drop i.val = y :: ps.val.drop (i.val + 1) := by
+            rw [List.drop_eq_getElem_cons hi, ← hyv]
+          cases r with
+          | none =>
+            intro q hq
+            rw [hdrop] at hq
+            rcases List.mem_cons.mp hq with hq | hq
+            · rw [hq]; exact hs
+            · rw [hi2'] at hf; exact hf q hq
+          | some j =>
+            obtain ⟨h1, h2⟩ := hf
+            exact ⟨by omega, h2⟩
+    · exact hend i (by omega)
+
+theorem set_swap {α : Type} (A B : List α) (a x : α) :
+    ((A ++ a :: x :: B).set A.length x).set (A.length + 1) a = A ++ x :: a :: B := by
+  simp [List.set_append_right]
+
+/-- `to_front` from `j`: the element after the first `j` moves to the
+front. -/
+theorem to_front_loop_spec :
+    ∀ (n : Nat) (j : Usize) (s : Slice Parameter) (A B : List Parameter) (x : Parameter),
+      j.val = n → s.val = A ++ x :: B → A.length = j.val →
+      ∃ s', server.reply.to_front_loop s j = ok s' ∧ s'.val = x :: A ++ B := by
+  intro n
+  induction n with
+  | zero =>
+    intro j s A B x hj hs hA
+    have hA0 : A = [] := List.length_eq_zero_iff.mp (by omega)
+    have hj0 : ¬ j > 0#usize := by
+      rw [gt_iff_lt, UScalar.lt_equiv]; simp; omega
+    refine ⟨s, ?_, ?_⟩
+    · rw [server.reply.to_front_loop]; simp only [hj0, ↓reduceIte]
+    · rw [hs, hA0]; rfl
+  | succ n ih =>
+    intro j s A B x hj hs hA
+    have hpos : j > 0#usize := by rw [gt_iff_lt, UScalar.lt_equiv]; simp; omega
+    obtain ⟨A', a, rfl⟩ : ∃ A' a, A = A' ++ [a] := by
+      cases A using List.reverseRecOn with
+      | nil => simp at hA; omega
+      | append_singleton A' a _ => exact ⟨A', a, rfl⟩
+    have hA' : A'.length = n := by simp at hA; omega
+    obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.sub_spec (x := j) (y := 1#usize) (by simp; omega))
+    have hi' : i.val = n := by rw [hiv.1]; simp; omega
+    have hsv : s.val = A' ++ a :: x :: B := by rw [hs]; simp
+    have hlt1 : i.val < s.val.length := by rw [hsv]; simp; omega
+    have hlt2 : j.val < s.val.length := by rw [hsv]; simp; omega
+    obtain ⟨av, hav, havv⟩ := ok_of_spec (Slice.index_usize_spec s i hlt1)
+    obtain ⟨bv, hbv, hbvv⟩ := ok_of_spec (Slice.index_usize_spec s j hlt2)
+    have hav' : av = a := by
+      rw [havv]; simp only [hsv, hi']
+      rw [List.getElem_append_right (by omega)]; simp [hA']
+    have hbv' : bv = x := by
+      rw [hbvv]; simp only [hsv, hj]
+      rw [List.getElem_append_right (by omega)]; simp [hA']
+    obtain ⟨s1, hs1, hs1v⟩ := ok_of_spec (Slice.update_spec s i bv hlt1)
+    have hlt3 : j.val < s1.length := by
+      rw [hs1v, Slice.set_length]; exact hlt2
+    obtain ⟨s2, hs2, hs2v⟩ := ok_of_spec (Slice.update_spec s1 j av hlt3)
+    have hs2val : s2.val = A' ++ x :: (a :: B) := by
+      rw [hs2v, Slice.set_val_eq, hs1v, Slice.set_val_eq, hsv, hav', hbv', hi', hj, ← hA',
+        set_swap]
+    obtain ⟨s', hs', hs'v⟩ := ih i s2 A' (a :: B) x hi' hs2val (by omega)
+    refine ⟨s', ?_, ?_⟩
+    · rw [server.reply.to_front_loop]
+      simp [hpos, hi, core.slice.Slice.swap, hav, hbv, hs1, hs2, hs']
+    · rw [hs'v]; simp
+
+/-- `option_order` is `optionOrder` on a selection with distinct codes
+(`select_nodup`). -/
+theorem option_order_spec (ps : Slice Parameter)
+    (hnd : ((ps.val.map parameter).map (·.code)).Nodup) :
+    ∃ s', server.reply.option_order ps = ok s' ∧
+      s'.val.map parameter = DhcpEngineSpec.optionOrder (ps.val.map parameter) := by
+  have h3 := has_code_loop_spec ps 3#u8 _ 0#usize (Nat.le_refl _) (by simp)
+  have h00 : (0#usize : Usize).val = 0 := rfl
+  rw [h00, List.drop_zero] at h3
+  have hw3 : w8 3#u8 = 3 := rfl
+  have hw1 : w8 1#u8 = 1 := rfl
+  rw [hw3] at h3
+  unfold server.reply.option_order server.reply.has_code server.reply.position
+    server.reply.to_front DhcpEngineSpec.optionOrder
+  rw [h3, bind_ok]
+  cases hb : (ps.val.map parameter).any (fun q => q.code == 3)
+  · exact ⟨ps, by simp, by simp⟩
+  · obtain ⟨r, hr, hf⟩ := position_loop_spec ps 1#u8 _ 0#usize (Nat.le_refl _) (by simp)
+    simp only [↓reduceIte, hr, bind_ok]
+    cases r with
+    | none =>
+      refine ⟨ps, rfl, ?_⟩
+      have hno : ∀ q ∈ ps.val.map parameter, (q.code == 1) = false := by
+        intro q hq
+        obtain ⟨p, hp, rfl⟩ := List.mem_map.mp hq
+        have := hf p (by rw [h00, List.drop_zero]; exact hp)
+        simp only [parameter, beq_eq_false_iff_ne, ne_eq, ← hw1, w8_eq_iff]
+        exact this
+      rw [List.filter_eq_nil_iff.mpr (fun q hq => by have := hno q hq; simpa using this),
+        List.filter_eq_self.mpr (fun q hq => by have := hno q hq; simpa using this)]
+      rfl
+    | some j =>
+      obtain ⟨-, hj, hjc⟩ := hf
+      set x := ps.val[j.val]'hj
+      have hsplit : ps.val = ps.val.take j.val ++ x :: ps.val.drop (j.val + 1) := by
+        conv_lhs => rw [← List.take_append_drop j.val ps.val]
+        rw [List.drop_eq_getElem_cons hj]
+      obtain ⟨s', hs', hs'v⟩ := to_front_loop_spec j.val j ps (ps.val.take j.val)
+        (ps.val.drop (j.val + 1)) x rfl hsplit (by simp; omega)
+      refine ⟨s', hs', ?_⟩
+      have hx : (parameter x).code = 1 := by simp [parameter, hjc, hw1]
+      have hothers : ∀ q ∈ (ps.val.take j.val ++ ps.val.drop (j.val + 1)).map parameter,
+          q.code ≠ 1 := by
+        intro q hq e
+        rw [hsplit, List.map_append, List.map_cons, List.map_append, List.map_cons] at hnd
+        rw [List.nodup_middle] at hnd
+        apply (List.nodup_cons.mp hnd).1
+        rw [hx, ← e, ← List.map_append]
+        exact List.mem_map_of_mem (by simpa [List.map_append] using hq)
+      have hneq : ∀ L, L ⊆ (ps.val.take j.val ++ ps.val.drop (j.val + 1)).map parameter →
+          L.filter (fun p => p.code == 1) = [] ∧ L.filter (fun p => p.code != 1) = L := by
+        intro L hL
+        refine ⟨List.filter_eq_nil_iff.mpr (fun q hq => ?_),
+          List.filter_eq_self.mpr (fun q hq => ?_)⟩
+        · simpa using hothers q (hL hq)
+        · simpa using hothers q (hL hq)
+      have hT := hneq ((ps.val.take j.val).map parameter) (by
+        intro q hq; rw [List.map_append]; exact List.mem_append_left _ hq)
+      have hD := hneq ((ps.val.drop (j.val + 1)).map parameter) (by
+        intro q hq; rw [List.map_append]; exact List.mem_append_right _ hq)
+      rw [hs'v]
+      conv_rhs => rw [hsplit]
+      simp only [List.map_cons, List.map_append, List.filter_append, List.filter_cons, hx,
+        beq_self_eq_true, ↓reduceIte, hT.1, hT.2, hD.1, hD.2, List.nil_append]
+      simp
+
 end Rust
 
+#print axioms select_nodup
+#print axioms has_code_loop_spec
+#print axioms position_loop_spec
+#print axioms to_front_loop_spec
+#print axioms option_order_spec
 #print axioms select_fresh
 #print axioms requested_value_spec
 #print axioms take_code_spec
