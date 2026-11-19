@@ -88,6 +88,11 @@ theorem dispatchSent_inner {c : Choice} {n : Nat} {t : Tcb} (count : Nat)
     ⟨rfl, rfl⟩
     ⟨i.carried.1, i.carried.2.1, i.carried.2.2.1, i.segments,
       fun _ => iss, i.sack, dispatchSent_deferredMore t c count i.deferredMore⟩
+    (by
+      change (idleRestart t.congestion c (t.now - t.lastSentAt) t.rtt.rto).duplicateAcks ≤
+        t.congestion.duplicateAcks + 1
+      rw [idleRestart_duplicateAcks]
+      exact Nat.le_succ _)
 
 #print axioms dispatch_eq_sent
 #print axioms dispatchSent_wf

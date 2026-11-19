@@ -344,7 +344,7 @@ noncomputable def shell (src : IssSource) (k : Reserve) (start : Shell) :
     s.engine.tcb.deliveryLimit = start.engine.tcb.deliveryLimit ∧
     (∀ o ∈ s.engine.ipQueue ++ s.trace.down, o.Promised start.engine.pair) ∧
     (∀ u ∈ s.engine.userQueue ++ s.trace.up, u.Promised start.engine.tcb.deliveryLimit) ∧
-    EStamp s.engine ∧ s.engine.tcb.Carried
+    EStamp s.engine ∧ s.engine.tcb.Carried ∧ PositionLimits s.engine.tcb ∧ s.engine.tcb.Within 3
   takeBelow s now xs did s' :=
     ∃ s₁, StepWith k (fun s => ¬ s.engine.Spent ∧ s.engine.Room k) (TakeBelow src s.choice)
       s now xs did s₁ ∧ s' = { s₁ with trace := { s.trace with below := s.trace.below ++ xs } }

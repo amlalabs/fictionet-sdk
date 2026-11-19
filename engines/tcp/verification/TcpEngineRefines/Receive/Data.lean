@@ -866,6 +866,18 @@ theorem hold_acks_more_eq (W : World B S)
   unfold rules.Tcp.hold_acks loopFrom
   rfl
 
+/-- A deferred segment comes from a staged segment. -/
+theorem heldDefer_some (view : B → Slice U8) (x : rules.Fx B) (p : types.Segment B)
+    (h : heldDefer view x = some p) : x = .Segment p := by
+  cases x with
+  | Segment q =>
+    by_cases c : (heldKeep (.segment (segment view q)) ||
+        TcpSpec.bareAck (.segment (segment view q))) = true
+    · simp [heldDefer, c] at h
+    · simp only [heldDefer, c, Bool.false_eq_true, ↓reduceIte, Option.some.injEq] at h
+      rw [h]
+  | _ => cases h
+
 /-- A list whose entries are all present is its present items. -/
 theorem all_some {α : Type} (l : List (Option α)) (h : ∀ o ∈ l, o.isSome) :
     l = (l.filterMap id).map some := by
@@ -898,11 +910,12 @@ theorem hold_more_mid (W : World B S)
   have bd := mid.body
   have quiet := mid.releasing_zero
   have r := bd.tcb
-  obtain ⟨hlen, hall, hfx⟩ := mid.staged
+  obtain ⟨hlen, hall, hfx, hbuilt⟩ := mid.staged
   set L := taken s.fx s.fx_len with hLdef
   have hL : s.fx.val.take s.fx_len.val = L.map some := all_some _ hall
   set D0 := taken s.deferred s.deferred_len with hD0
-  have hD : s.deferred.val.take s.deferred_len.val = D0.map some := all_some _ bd.deferredFull
+  have hD : s.deferred.val.take s.deferred_len.val = D0.map some :=
+    all_some _ (bd.deferredFull quiet)
   have hdl : s.deferred_len.val = D0.length := by
     have h := congrArg List.length hD
     have ld : s.deferred.val.length = DEFER.val := by simp [s.deferred.property]
@@ -941,6 +954,10 @@ theorem hold_more_mid (W : World B S)
     unfold taken
     rw [h2', tdef, hseg, List.filterMap_map]
     simp
+  have htk : taken a1' kept' = L.filter (fun x => heldKeep (effect W.view x)) := by
+    unfold taken; rw [h1']; simp
+  have htd : taken a2' d' = D0 ++ L.filterMap (heldDefer W.view) := by
+    unfold taken; rw [h2']; simp
   have hkept24 : kept'.val ≤ 24 := by
     rw [hk']
     exact (List.length_filter_le _ _).trans (by omega)
@@ -986,14 +1003,25 @@ theorem hold_more_mid (W : World B S)
           bd.gather,
           ⟨bd.board.words, bd.board.span, bd.board.una, bd.board.marked, bd.board.clear,
             bd.board.count⟩,
-          hd'le, hfull2,
+          hd'le, fun _ => hfull2,
           by simp only [quiet, ↓reduceIte]; exact hdef,
-          bd.retained, bd.retainedExact, bd.options, bd.sentCapacity, bd.clock, bd.recvFits,
+          (by
+            intro p hp
+            rw [htd] at hp
+            rcases List.mem_append.mp hp with h | h
+            · exact bd.deferredExact p h
+            · obtain ⟨x, hx, hxp⟩ := List.mem_filterMap.mp h
+              rw [heldDefer_some W.view x p hxp] at hx
+              exact hbuilt p hx),
+          bd.retained, bd.retainedExact, bd.retainedFormed, bd.options,
+          bd.sentCapacity, bd.clock, bd.recvFits,
           bd.sackFits⟩
         outlets := ⟨o.ip, o.user⟩
         frame := ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves,
           f.recv, f.deferFits⟩
-        staged := ⟨hkept24, hfull1, hkeep⟩
+        staged := ⟨hkept24, hfull1, hkeep, fun p hp => by
+          rw [htk] at hp
+          exact hbuilt p (List.mem_of_mem_filter hp)⟩
         releasing := Or.inl quiet
         released := by simp [releasedFx, taken, quiet]
         owed := mid.owed }
