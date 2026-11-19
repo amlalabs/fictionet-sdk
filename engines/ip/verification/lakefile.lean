@@ -164,6 +164,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustSend4
 @[default_target] lean_lib IpSend4Whole
 @[default_target] lean_lib IpRustSend4Whole
+@[default_target] lean_lib IpRustSendMixed
 
 -- Reassembly slot update and history release as they were before they used
 -- the shared Admission keyed rows, and their equivalence with them. Nothing
