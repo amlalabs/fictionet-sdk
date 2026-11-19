@@ -361,8 +361,18 @@ impl Client<'_> {
         hello
     }
 
-    fn server_hello(&mut self, wire: &[u8], hello: &ServerHello) -> Result<(), u8> {
-        let body = &wire[4..];
+    /// The version checks of a `ServerHello` or `HelloRetryRequest`; gives its
+    /// extensions.
+    fn hello_version(
+        &mut self,
+        body: &[u8],
+        hello: &ServerHello,
+    ) -> Result<Vec<(u16, Vec<u8>)>, u8> {
+        // Appendix D.5: a hello with legacy_version 0x0300 is refused;
+        // otherwise the field is ignored (section 4.2.1).
+        if hello.legacy_version == 0x0300 {
+            return Err(70);
+        }
         // Section 4.1.3: the echoed session and the null compression.
         if hello.session.of(body) != Some(&self.session[..]) || hello.compression != 0 {
             return Err(47);
@@ -379,6 +389,12 @@ impl Client<'_> {
             return Err(70);
         };
         parse::<SelectedVersion>(version).map_err(|_| 47u8)?;
+        Ok(found)
+    }
+
+    fn server_hello(&mut self, wire: &[u8], hello: &ServerHello) -> Result<(), u8> {
+        let body = &wire[4..];
+        let found = self.hello_version(body, hello)?;
         // Section 4.1.3: a suite the client offered; after a retry, the same.
         let Some(selected) =
             suite(hello.suite).filter(|_| self.config.suites.contains(&hello.suite))
