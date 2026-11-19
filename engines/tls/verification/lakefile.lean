@@ -276,3 +276,6 @@ package tlsSpec where
 
 -- Fable's `client_flight_enabled`: the client's last flight goes out.
 @[default_target] lean_lib TlsClientFlight
+
+-- Witnesses for `client_flight_enabled` on `mainAuthRun`.
+@[default_target] lean_lib TlsClientFlightWitness
