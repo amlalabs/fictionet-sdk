@@ -43,12 +43,13 @@ impl<C: Cipher> Real<C> {
 }
 
 impl<C: Cipher> Aead for Real<C> {
-    fn seal(&self, nonce: &[u8; NONCE], packet: &mut [u8], header: usize, payload: usize) {
+    fn seal(&self, nonce: &[u8; NONCE], packet: &mut [u8], header: usize, payload: usize) -> bool {
         let (aad, rest) = packet.split_at_mut(header);
         let (data, tail) = rest.split_at_mut(payload);
         let mut tag = [0u8; TAG];
-        self.cipher.seal(nonce, aad, data, &mut tag).unwrap();
+        let sealed = self.cipher.seal(nonce, aad, data, &mut tag).is_ok();
         tail[..TAG].copy_from_slice(&tag);
+        sealed
     }
 
     fn open(&self, nonce: &[u8; NONCE], packet: &mut [u8], header: usize, payload: usize) -> bool {
@@ -104,7 +105,10 @@ fn a5_chacha20_short_header_seals_to_the_published_packet() {
         hex("e0459b3474bdd0e46d417eb0")
     );
     let mut packet = a5_unprotected();
-    assert!(seal_packet(&mut keys, &mut packet, 1, 3, 1, A5_NUMBER));
+    assert!(matches!(
+        seal_packet(&mut keys, &mut packet, 1, 3, 1, A5_NUMBER),
+        Sealed::Done
+    ));
     assert_eq!(packet, hex(A5_PROTECTED));
     assert_eq!(
         header_sample(&packet, 1).to_vec(),
@@ -249,7 +253,8 @@ fn config(role: Role, local: u8, peer: u8) -> Config {
         local_cid_len: 8,
         peer_cid: [peer; CID],
         peer_cid_len: 8,
-        max_ack_delay: 25,
+        local_max_ack_delay: 25,
+        peer_max_ack_delay: 25,
         ack_delay_exponent: 3,
         idle_timeout: 30_000,
         active_cid_limit: 4,
