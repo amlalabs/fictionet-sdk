@@ -272,8 +272,10 @@ Checks at the round tip: `lake build --wfail` (4643 jobs; every new axiom
 list within propext, Classical.choice, Quot.sound; no sorry/axiom/
 native_decide), cargo test (43 unit + 8 RFC 7541), clippy `--all-targets
 --no-deps -D warnings`, fmt, `cargo xtask aeneas` then `--check`
-(unchanged), `specs/endtoend` H2 libraries (the spec changed). Gate: see
-the commit.
+(unchanged), `specs/endtoend` H2 libraries (the spec changed). Main's gate
+passed at `27322e7744` (record `verify-runs/1795072289481533333.json`, this
+worktree): every translation, `engines/http2/verification`, `specs/agreement`,
+`specs/endtoend`, `specs/tracecheck`.
 
 No input was added to the proved list: the Fable finding came first and
 its fix took a spec change, a Rust record change, and re-proofs.
