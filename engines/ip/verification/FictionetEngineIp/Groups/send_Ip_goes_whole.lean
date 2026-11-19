@@ -12,12 +12,12 @@ public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_outgoing_storage
 public import FictionetEngineIp.Groups.engine_loopback4
-public import FictionetEngineIp.Groups.types_Fifo_slot
-public import FictionetEngineIp.Groups.send_ID_DRAWS
+public import FictionetEngineIp.Groups.types_Fifo_get
 public import FictionetEngineIp.Groups.send_Head
+public import FictionetEngineIp.Groups.send_options_of_loop
+public import FictionetEngineIp.Groups.send_ID_DRAWS
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.engine_Ip_emtu_s6
-public import FictionetEngineIp.Groups.send_options_of_loop
 public import FictionetEngineIp.Groups.send_icmp_header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

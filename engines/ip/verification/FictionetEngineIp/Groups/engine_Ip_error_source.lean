@@ -13,8 +13,8 @@ public import FictionetEngineIp.Groups.engine_outgoing_storage
 public import FictionetEngineIp.Groups.engine_Config_first_local4
 public import FictionetEngineIp.Groups.engine_Config_own6
 public import FictionetEngineIp.Groups.engine_Config_anycast6
-public import FictionetEngineIp.Groups.types_Fifo_slot
 public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.types_Fifo_slot
 public import FictionetEngineIp.Groups.wire_be128
 public import FictionetEngineIp.Groups.engine_quote_length
 @[expose] public section

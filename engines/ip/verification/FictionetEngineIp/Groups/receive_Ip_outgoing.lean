@@ -14,9 +14,9 @@ public import FictionetEngineIp.Groups.engine_Config_anycast6
 public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.engine_slot_storage
+public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.types_Fifo_slot
 public import FictionetEngineIp.Groups.types_Fifo_impl_len
-public import FictionetEngineIp.Groups.wire_be32
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

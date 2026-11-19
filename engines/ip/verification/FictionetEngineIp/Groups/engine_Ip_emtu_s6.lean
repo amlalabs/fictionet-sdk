@@ -2,18 +2,22 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.config_LOOPBACK6
 public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.engine_Send
+public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_len
-public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.engine_multicast6
-public import FictionetEngineIp.Groups.engine_Config_own6
 public import FictionetEngineIp.Groups.engine_Config_on_link6_loop
-public import FictionetEngineIp.Groups.engine_Ip_route_loop
+public import FictionetEngineIp.Groups.engine_slot_storage
+public import FictionetEngineIp.Groups.types_Held_is_empty
+public import FictionetEngineIp.Groups.engine_copy_route
+public import FictionetEngineIp.Groups.options_route_rule
+public import FictionetEngineIp.Groups.send_Ip_transmit_loop
+public import FictionetEngineIp.Groups.send_options_of_loop
+public import FictionetEngineIp.Groups.send_ID_DRAWS
 public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
+public import FictionetEngineIp.Groups.send_Ip_transmit_fragments_loop0
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,58 +54,70 @@ def engine.Ip.emtu_s6
     else ok 1280#u64
   | some v => ok (UScalar.cast .U64 v)
 
-/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::sendable6]:
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::send]:
     Source: 'engines/ip/src/send.rs' -/
-def send.Ip.sendable6
+def send.Ip.send
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (r : engine.Send B) (source : Std.U128)
-  (destination : Std.U128) :
-  Result Bool
+  (self : engine.Ip B Q S F H) (r : engine.Send B) :
+  Result (Bool × (engine.Ip B Q S F H))
   := do
-  let s ←
-    types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r.payload
-  let first ← wire.byte_at s 0#usize
-  let b ← engine.Config.own6 self.config source
-  if b || (((r.initializing && (source = 0#u128)) && (r.protocol = 58#u8)) &&
-    (first = 135#u8))
-  then
-    let b1 ← engine.multicast6 source
-    if b1
-    then ok false
-    else
-      if source = config.LOOPBACK6
-      then ok false
-      else
-        if destination = config.LOOPBACK6
-        then ok false
+  match r.source with
+  | types.Address.V4 s =>
+    match r.destination with
+    | types.Address.V4 d =>
+      let i ← engine.Ip.emtu_s4 bufferBufferInst self s d r.tos
+      let b ← send.Ip.sendable4 bufferBufferInst self r s d i
+      if b
+      then
+        if r.dont_fragment
+        then
+          let head ← send.Ip.head_of bufferBufferInst self r 0#u16 0#u32
+          send.Ip.transmit bufferBufferInst self head r.payload none 0#u64
         else
-          if (r.protocol = 58#u8) && (first < 128#u8)
-          then ok false
-          else
-            if destination = 0#u128
-            then ok false
-            else
-              let b2 ← engine.multicast6 destination
-              let i ← destination >>> 112#i32
-              let i1 ← lift (i &&& 15#u128)
-              if b2 && (i1 = 0#u128)
-              then ok false
-              else
-                let i2 ←
-                  types.Held.len
-                    bufferBufferInst.coreconvertAsRefSelfSliceU8Inst 
-                    r.payload
-                let i3 ← 40#u64 + i2
-                let i4 ←
-                  engine.Ip.emtu_s6 bufferBufferInst self source destination
-                if i3 > i4
-                then ok false
-                else
-                  let o ←
-                    send.Ip.next_hop bufferBufferInst self r.source
-                      r.destination r.tos
-                  ok (core.option.Option.is_some o)
-  else ok false
+          let o ← send.Ip.fresh_id bufferBufferInst self s d r.protocol
+          match o with
+          | none => ok (false, self)
+          | some drawn =>
+            let (i1, i2) := drawn
+            let head ← send.Ip.head_of bufferBufferInst self r i1 i2
+            send.Ip.transmit bufferBufferInst self head r.payload none 0#u64
+      else
+        let b1 ← send.Ip.sendable4 bufferBufferInst self r s d 65535#u64
+        if (¬ r.dont_fragment) && b1
+        then
+          let head ← send.Ip.head_of bufferBufferInst self r 0#u16 0#u32
+          let h ←
+            types.Held.Insts.CoreCloneClone.clone
+              bufferBufferInst.corecloneCloneInst r.payload
+          let (b2, self1) ←
+            send.Ip.transmit_fragments bufferBufferInst self head h none 0#u64
+          if b2
+          then ok (true, self1)
+          else engine.Ip.emit bufferBufferInst self1 (engine.Output.Refused r)
+        else engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
+    | types.Address.V6 _ =>
+      engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
+  | types.Address.V6 s =>
+    match r.destination with
+    | types.Address.V4 _ =>
+      engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
+    | types.Address.V6 d =>
+      let i ←
+        types.Held.len bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+          r.payload
+      if i > 65535#u64
+      then ok (false, self)
+      else
+        let b ←
+          types.Held.is_empty bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+            r.options
+        let i1 ← engine.Ip.emtu_s6 bufferBufferInst self s d
+        let b1 ← send.Ip.sendable6 bufferBufferInst self r s d i1
+        if b && b1
+        then
+          let head ← send.Ip.head_of bufferBufferInst self r 0#u16 0#u32
+          send.Ip.transmit bufferBufferInst self head r.payload none 0#u64
+        else engine.Ip.emit bufferBufferInst self (engine.Output.Refused r)
 
 end fictionet_engine_ip

@@ -11,10 +11,9 @@ public import FictionetEngineIp.Groups.engine_loopback4
 public import FictionetEngineIp.Groups.engine_Config_local4_loop
 public import FictionetEngineIp.Groups.engine_Config_valid_source4
 public import FictionetEngineIp.Groups.engine_Config_same_net4
-public import FictionetEngineIp.Groups.engine_Ip_route_loop
+public import FictionetEngineIp.Groups.engine_copy_route
 public import FictionetEngineIp.Groups.options_option_end
 public import FictionetEngineIp.Groups.options_put_options4_loop0
-public import FictionetEngineIp.Groups.engine_Ip_known_mtu_loop
 public import FictionetEngineIp.Groups.options_strict_route4_loop
 public import FictionetEngineIp.Groups.options_nonzero_loop
 public import FictionetEngineIp.Groups.options_security_level
@@ -167,7 +166,7 @@ def send.Ip.sendable4
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
   (self : engine.Ip B Q S F H) (r : engine.Send B) (source : Std.U32)
-  (destination : Std.U32) (whole : Bool) :
+  (destination : Std.U32) (emtu : Std.U64) :
   Result Bool
   := do
   let b ← engine.Config.local4 self.config source
@@ -213,12 +212,6 @@ def send.Ip.sendable4
                       bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
                       r.payload
                   let length ← i2 + i3
-                  let emtu ←
-                    if whole
-                    then
-                      engine.Ip.emtu_s4 bufferBufferInst self source
-                        destination r.tos
-                    else ok 65535#u64
                   let cap ←
                     if emtu < 65535#u64
                     then ok emtu
@@ -264,12 +257,6 @@ def send.Ip.sendable4
                         bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
                         r.payload
                     let length ← i3 + i4
-                    let emtu ←
-                      if whole
-                      then
-                        engine.Ip.emtu_s4 bufferBufferInst self source
-                          destination r.tos
-                      else ok 65535#u64
                     let cap ←
                       if emtu < 65535#u64
                       then ok emtu
@@ -320,12 +307,6 @@ def send.Ip.sendable4
                     bufferBufferInst.coreconvertAsRefSelfSliceU8Inst 
                     r.payload
                 let length ← i2 + i3
-                let emtu ←
-                  if whole
-                  then
-                    engine.Ip.emtu_s4 bufferBufferInst self source destination
-                      r.tos
-                  else ok 65535#u64
                 let cap ← if emtu < 65535#u64
                             then ok emtu
                             else ok 65535#u64
@@ -370,12 +351,6 @@ def send.Ip.sendable4
                       bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
                       r.payload
                   let length ← i3 + i4
-                  let emtu ←
-                    if whole
-                    then
-                      engine.Ip.emtu_s4 bufferBufferInst self source
-                        destination r.tos
-                    else ok 65535#u64
                   let cap ←
                     if emtu < 65535#u64
                     then ok emtu
