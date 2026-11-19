@@ -40,3 +40,5 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeSend
 
 @[default_target] lean_lib Http1BridgeSendCursor
+
+@[default_target] lean_lib Http1BridgeSendValue
