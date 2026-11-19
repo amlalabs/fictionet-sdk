@@ -245,6 +245,40 @@ The integrated decoder remains above the 137 ns isolated target.
 Raw runs, disassembly and proof logs are in
 `../simd-layer-scratch/lane-op-codegen/`.
 
+### Uniform mask for validated digits
+
+At `19eb92d5dd`, the decoder uses the same six-bit mask for both
+trailing sextets in each word. The class check guarantees each sextet
+fits in six bits before packing begins.
+`JsonProtoSpec.Base64.Simd.decodeTrail_masks_eq` proves the two masks
+give equal results whenever all sixteen sextets fit. The translated
+`decode_block_reduces` derives that precondition from the class check.
+The packing reference and `decodePacked_word` still cover arbitrary
+32-bit inputs. All twenty existing public theorem declarations in the
+affected modules have identical statements. The new theorem, the block
+reduction and refinement, the buffer refinement, and the round trip
+depend only on `propext`, `Classical.choice` and `Quot.sound`.
+The wire grammar, refusal order and SIMD trust ledger are unchanged.
+
+Ryzen 9 9900X, CPU 23, Rust 1.95.0, x86-64-v3. Values are medians of ten
+interleaved Divan medians, in ns. The external codec column is from the
+same executable as the uniform-mask path.
+
+| Raw bytes | Previous SDK decode | Uniform-mask SDK decode | `base64` crate decode |
+| ---: | ---: | ---: | ---: |
+| 32 | 10.45 | 10.23 | 16.95 |
+| 70 | 16.84 | 14.29 | 27.51 |
+| 82 | 19.41 | 17.18 | 29.44 |
+| 1,024 | 177.6 | 138.8 | 262.8 |
+
+At 1,024 bytes the fastest sample was 136.2 ns, against the isolated
+probe's 137.0 ns target. Retired instructions fell from 5,106 to 4,511.
+The trailing mask now stays in vector registers without the byte
+extraction, insertion and blend sequence that the original mask induced.
+The existing differential test exercises every byte in every decode
+lane, and the RFC examples and canonical-tail refusals passed again.
+Logs and disassembly are in `../simd-layer-scratch/continuation-perf/`.
+
 ## JSON baseline profile
 
 The probe used 100 node slots at both sizes and sampled user-space cycles
@@ -469,6 +503,8 @@ the older codec modules. The log is
 | `b61e4d562f` | JSON grammar equivalence, recursive round trip and scanner accounting on the optimized parser |
 | `0681bb2828` | Bound the translated scanner's full-block probes by the available input |
 | `820efc4be3` | Document which string work measures count scalar visits and full-block probes |
+| `8cecc8941f` | Record verification checks and the combined Mac gate failure |
+| `19eb92d5dd` | Use a uniform six-bit trailing mask for validated base64url digits |
 
 ## Plain checksum measurements
 
@@ -600,12 +636,12 @@ with aligned input.
 
 ## MBP bundle
 
-`../simd-layer-mbp-rust-1.95-por.tar.gz` is the source-only workspace
+`../simd-layer-mbp-rust-1.95-final.tar.gz` is the source-only workspace
 for the coordinator's M2 Max run. Extract it and run `bash run.sh` from
-the extracted `simd-layer-mbp-rust-1.95-por` directory. The command
+the extracted `simd-layer-mbp-rust-1.95-final` directory. The command
 selects Rust 1.95.0, tests the instruction bodies and JSON codec, and
 records the base64url and JSON comparisons in `results/`. The same
-fixtures run on the SIMD branch at `af8607628a` and the SDK baseline
+fixtures run on the SIMD branch at `19eb92d5dd` and the SDK baseline
 `991fb214a6`. The dependencies provide the `base64`, `serde_json` and
 `simd-json` comparison cases.
 Both runs use the checksum lane's benchmark support and check the SDK
@@ -613,28 +649,23 @@ JSON and base64url benchmarks with `Bench::steady_state()`.
 `bash run.sh --checksum` also runs the checksum differential tests and
 repeats the prior publication comparison ten times.
 The archive SHA-256 is
-`f537617f677b55f5231dee92e66ffd0b6f21174ea64964a89a3f72db36c2aaa1`.
-The SIMD, JSON and checksum Rust sources are identical at `af8607628a`
-and `820efc4be3`. The later commits add Lean proofs and documentation.
-The extracted archive passed the default and optional checksum cases on
-x86-64-v3 with Rust 1.95.0. Its workspace passed a locked
-`aarch64-apple-darwin` check of all targets. The new OR entry point uses
-the plain definition on Arm, where the instruction-backed shuffle and
-mask are the same as in the previous archive. The prior decoder
-revisions remain available in `../simd-layer-mbp-rust-1.95-paired.tar.gz`
-and `../simd-layer-mbp-rust-1.95.tar.gz`.
+`a2dc092a64e43dffd5634404ea85d03fae259f47f61c0987906b7cd8b6df530c`.
+The archive includes source, the locked manifest and the benchmark
+runner. On Arm the OR and word shifts use the plain definitions. Earlier
+decoder revisions remain available in
+`../simd-layer-mbp-rust-1.95-por.tar.gz` and
+`../simd-layer-mbp-rust-1.95-paired.tar.gz`.
 
-The benchmark bundle's final Ryzen run at 1,024 bytes measured 119.4 ns
-for base64url encode and 210.1 ns for the base64 crate. JSON decode
-medians were 1,312 ns for the SDK, 3,003 ns for `serde_json` and 1,741 ns
-for `simd-json`. The ten-run decoder comparison is above. Logs are in
-`../simd-layer-scratch/lane-op-codegen/`.
-
-The final SDK checkout passed formatting and strict Clippy for SIMD and
-JSON, their release model tests, `cargo xtask aeneas --check codec simd
-proto-json` and all three private-library `lake build --wfail` runs.
-The x86-64-v3 release build of SIMD, JSON and codec and the codec tests
-also passed.
+The extracted archive passed `bash run.sh --checksum` in a fresh Cargo
+target at x86-64-v3 with Rust 1.95.0. The locked workspace also passed
+`cargo check --workspace --all-targets --target aarch64-apple-darwin`.
+At 1,024 bytes, the x86 bundle run measured median JSON decode times of
+1,322 ns for the SDK, 2,424 ns for the earlier SDK, 2,753 ns for
+`serde_json` and 1,761 ns for `simd-json`. Base64url encode measured
+120.6 ns for the SDK and 217.6 ns for the `base64` crate. The interleaved
+base64url decode measurements are above. See
+`../simd-layer-scratch/continuation-perf/bundle-fresh-linux.log` and
+`../simd-layer-scratch/continuation-perf/bundle-fresh-arm.log`.
 
 ## Open, in order
 
@@ -660,23 +691,30 @@ also passed.
    slot 1. The `9f5f883039` gate previously failed on the same generated
    imports. The checksum lane's `e7a19779b8` gate passed on its own
    branch with record `1795048138215987000.json`.
-2. The Rust 1.95.0 bundle for base64url and JSON is ready for the
+2. The Mac JSON-only gate for `19eb92d5dd` is queued in slot 1. Its
+   target is `protocols/json/verification/spec`, which includes
+   the SIMD proof package as a dependency. See
+   `../force-all/mac-gate-logs/19eb92d5dd1d2fdd4b8613f1f93cb59f2461e907.log`.
+3. The Rust 1.95.0 bundle for base64url and JSON is ready for the
    coordinator. The Arm checksum and instruction runs above used Rust
    1.99.0. The new Apple measurements are pending.
-3. A dry merge with the checksum lane's kernel commit `e7a19779b8`
+4. A dry merge with the checksum lane's kernel commit `e7a19779b8`
    merges the Rust codec source cleanly. `Cargo.lock`, `xtask/src/main.rs`
    and generated codec groups need coordination and regeneration.
    A dry merge with `main` at `64c137f81d` reports conflicts in `Cargo.lock`
-   and the obsolete per-crate `protocols/json/HANDOFF.md`.
+   and the obsolete per-crate `protocols/json/HANDOFF.md`. A dry merge
+   with candidate `5a98eb194c` also reports those two conflicts, the
+   translator registration in `xtask/src/main.rs`, and generated codec
+   modules for the root, checksum state and borrowed parser.
 
 ## Latest local checks
 
-At `820efc4be3`, the private-library `lake build --wfail` runs passed
-3,667 SIMD, 4,140 JSON and 4,334 codec meaning jobs. Scoped formatting,
-all-feature tests, strict SIMD and JSON Clippy, Rust documentation and
-the forced Aeneas check for the three lane crates passed.
-See `../simd-layer-scratch/continuation-lean.log` and
-`../simd-layer-scratch/continuation-rust.log`.
+At `19eb92d5dd`, the private-library `lake build --wfail` runs passed
+3,667 SIMD, 4,140 JSON and 4,334 codec meaning jobs. The forced Aeneas
+check passed for `codec`, `simd` and `proto-json`. SIMD and JSON passed
+formatting, all-feature baseline and x86-64-v3 release tests, release
+model tests, strict baseline and x86-64-v3 Clippy, and rustdoc with
+warnings denied. See `../simd-layer-scratch/continuation-perf/`.
 The codec's strict Clippy run has 17 existing diagnostics in unrelated
 modules. The in-tree benchmarks still use the pinned `Bench::run` API.
 The Rust 1.95.0 bundle uses `Bench::steady_state()` from the checksum
