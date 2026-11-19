@@ -4,7 +4,7 @@
 mod support;
 
 use fictionet_engine_tcp::{
-    Command, Config, Error, Notice, Options, SackBlock, Segment, State, flags,
+    Command, Config, Error, Notice, Options, SackBlock, Segment, State, Timestamps, flags,
 };
 use support::*;
 
@@ -38,6 +38,701 @@ fn ack(c: &mut Connected, next: u32, window: u16) -> Vec<Segment<Buf>> {
 
 fn data(packets: &[Segment<Buf>]) -> Vec<u8> {
     packets.iter().flat_map(|p| text(&p.payload)).collect()
+}
+
+fn stream(packets: &[Segment<Buf>], start: u32, expected: &[u8]) {
+    let mut next = start;
+    for p in packets.iter().filter(|p| !p.payload.is_empty()) {
+        assert_eq!(p.seq, next, "contiguous stream sequence space");
+        assert!(has(p, flags::ACK));
+        assert_eq!(p.flags & (flags::RST | flags::SYN), 0);
+        next = next.wrapping_add(p.payload.len() as u32);
+    }
+    assert_eq!(data(packets), expected);
+}
+
+/// smoltcp `test_established_send`: successive acknowledged writes retain
+/// sequence and octet order (RFC 9293 sections 3.7 and 3.10.7.4).
+#[test]
+fn established_send() {
+    let mut c = connected(1000, false);
+    stream(&write(&mut c, b"abcdef"), 100, b"abcdef");
+    ack(&mut c, 106, 65535);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+    stream(&write(&mut c, b"foobar"), 106, b"foobar");
+    ack(&mut c, 112, 65535);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+    assert_eq!(c.host.tcp.unsent(), 0);
+}
+
+/// smoltcp `test_established_send_no_ack_send`: disabled Nagle permits
+/// successive short writes with earlier text in flight (RFC 9293 section 3.7.4).
+#[test]
+fn established_send_no_ack_send() {
+    let mut c = connected(1000, false);
+    stream(&write(&mut c, b"abcdef"), 100, b"abcdef");
+    stream(&write(&mut c, b"foobar"), 106, b"foobar");
+    ack(&mut c, 112, 65535);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+}
+
+/// smoltcp `test_established_send_buf_gt_win`: queued bytes beyond the
+/// peer's right edge stay unsent (RFC 9293 section 3.8.6).
+#[test]
+fn established_send_buf_gt_win() {
+    let mut c = connected(16, false);
+    ack(&mut c, 100, 16);
+    let bytes: Vec<u8> = (0..32).collect();
+    let out = write(&mut c, &bytes);
+    stream(&out, 100, &bytes[..16]);
+    assert!(
+        out.iter()
+            .all(|p| p.seq - 100 + p.payload.len() as u32 <= 16)
+    );
+    stream(&ack(&mut c, 116, 16), 116, &bytes[16..]);
+    ack(&mut c, 132, 16);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+}
+
+/// smoltcp `test_established_send_window_shrink`: tolerate a shrinking
+/// window, ACK received text, and defer new data outside it (RFC 9293
+/// sections 3.8.6 and 3.10.7.4).
+#[test]
+fn established_send_window_shrink() {
+    let mut c = connected(1000, false);
+    stream(&write(&mut c, b"abcdef"), 100, b"abcdef");
+    assert!(
+        c.host
+            .arrive(segment(c.peer_next, 100, flags::ACK, 3, b"xyzxyz"))
+    );
+    let mut out = c.host.sent();
+    out.extend(write(&mut c, b"foobar"));
+    assert!(data(&out).is_empty());
+    assert!(
+        out.iter()
+            .any(|p| has(p, flags::ACK) && p.ack == c.peer_next + 6)
+    );
+    assert_eq!(c.host.read(), b"xyzxyz");
+    assert_eq!(c.host.tcp.in_flight(), 6);
+    c.peer_next += 6;
+    stream(&ack(&mut c, 106, 1000), 106, b"foobar");
+    ack(&mut c, 112, 1000);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+}
+
+/// smoltcp `test_established_send_wrap`: sequence arithmetic wraps
+/// modulo 2^32 without altering stream bytes (RFC 9293 section 3.4).
+#[test]
+fn established_send_wrap() {
+    let mut c = active(
+        Config {
+            nagle: false,
+            ..plain()
+        },
+        u32::MAX - 2,
+        5000,
+        Options {
+            mss: Some(2),
+            ..Options::absent()
+        },
+    );
+    stream(&write(&mut c, b"abc"), u32::MAX - 1, b"abc");
+    ack(&mut c, 1, 65535);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+    stream(&write(&mut c, b"def"), 1, b"def");
+}
+
+/// smoltcp `test_established_no_ack`: an established segment without
+/// ACK is discarded before its text is processed (RFC 9293 section 3.10.7.4).
+#[test]
+fn established_no_ack() {
+    let mut c = connected(1000, false);
+    write(&mut c, b"local");
+    assert!(c.host.arrive(segment(c.peer_next, 105, 0, 65535, b"peer")));
+    assert!(c.host.read().is_empty());
+    assert_eq!(c.host.tcp.in_flight(), 5);
+    assert_eq!(c.host.tcp.state(), State::Established);
+    assert!(c.host.sent().iter().all(|p| !has(p, flags::RST)));
+}
+
+/// smoltcp `test_established_bad_ack`: old ACKs cannot release text;
+/// ACKs beyond SND.NXT draw the current ACK and are dropped (RFC 9293
+/// section 3.10.7.4, fifth step; RFC 5961 section 5.2).
+#[test]
+fn established_bad_ack() {
+    let mut c = connected(1000, false);
+    write(&mut c, b"abcdef");
+    ack(&mut c, 98, 65535);
+    assert_eq!(c.host.tcp.in_flight(), 6);
+    let out = ack(&mut c, 110, 65535);
+    assert!(
+        out.iter()
+            .any(|p| has(p, flags::ACK) && p.seq == 106 && p.ack == c.peer_next)
+    );
+    assert!(out.iter().all(|p| !has(p, flags::RST)));
+    assert_eq!(c.host.tcp.in_flight(), 6);
+    ack(&mut c, 106, 65535);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+}
+
+fn options_connection(remote_mss: u16, path_mtu: u64, nagle: bool) -> Connected {
+    active(
+        Config {
+            timestamps_enabled: true,
+            ts_offset: 1,
+            path_mtu,
+            nagle,
+            ..plain()
+        },
+        99,
+        5000,
+        Options {
+            mss: Some(remote_mss),
+            timestamps: Some(Timestamps {
+                value: 100,
+                echo: 0,
+            }),
+            ..Options::absent()
+        },
+    )
+}
+
+fn timestamp_ack(c: &mut Connected, next: u32, window: u16) -> Vec<Segment<Buf>> {
+    let mut p = segment(c.peer_next, next, flags::ACK, window, &[]);
+    p.options.timestamps = Some(Timestamps {
+        value: 100,
+        echo: c.host.now as u32,
+    });
+    assert!(c.host.arrive(p));
+    c.host.sent()
+}
+
+fn options_payload_bound(remote_mss: u16, path_mtu: u64) {
+    let mut c = options_connection(remote_mss, path_mtu, false);
+    let bytes: Vec<u8> = (0..200).map(|i| (i % 251) as u8).collect();
+    let mut out = write(&mut c, &bytes);
+    let mut next = 100;
+    let mut delivered = Vec::new();
+    for _ in 0..200 {
+        let part = data(&out);
+        assert!(!part.is_empty(), "queued data must make progress");
+        stream(
+            &out,
+            next,
+            &bytes[delivered.len()..delivered.len() + part.len()],
+        );
+        for p in out.iter().filter(|p| !p.payload.is_empty()) {
+            assert!(p.options.timestamps.is_some());
+            // Ten timestamp bytes require at least two padding bytes:
+            // the complete TCP header ends on a four-byte boundary.
+            assert!(p.payload.len() + 12 <= usize::from(remote_mss));
+            assert!(p.payload.len() as u64 + 20 + 20 + 12 <= path_mtu);
+        }
+        next = next.wrapping_add(part.len() as u32);
+        delivered.extend(part);
+        out = timestamp_ack(&mut c, next, 65535);
+        if delivered.len() == bytes.len() {
+            break;
+        }
+    }
+    assert_eq!(delivered, bytes);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+    assert_eq!(c.host.tcp.unsent(), 0);
+}
+
+/// smoltcp `test_established_options_reduce_payload_when_local_mss_limited`:
+/// peer MSS minus TCP options bounds payload (RFC 9293 section 3.7.1).
+#[test]
+fn established_options_reduce_payload_when_local_mss_limited() {
+    options_payload_bound(64, 1500);
+}
+
+/// smoltcp `test_established_options_reduce_payload_when_remote_mss_limited`:
+/// path MTU minus IP and TCP headers bounds payload (RFC 9293 section 3.7.1).
+#[test]
+fn established_options_reduce_payload_when_remote_mss_limited() {
+    options_payload_bound(9999, 104);
+}
+
+/// smoltcp `test_established_tiny_mss_with_options_makes_progress`: a tiny
+/// MSS that fits timestamps plus text must progress without exceeding
+/// MSS (RFC 9293 section 3.7.1). The source's ten-byte offer cannot fit
+/// padded TS plus data and must not be clamped upward to send oversized
+/// segments. Thirteen bytes allow the corresponding progress check.
+#[test]
+fn established_tiny_mss_with_options_makes_progress() {
+    let mut c = options_connection(10, 1500, false);
+    let out = write(&mut c, b"abcdef");
+    assert!(out.iter().all(|p| p.payload.is_empty()));
+    assert_eq!(c.host.tcp.unsent() + c.host.tcp.in_flight(), 6);
+    assert_eq!(c.host.tcp.state(), State::Established);
+    assert!(!c.host.was_told(|n| matches!(n, Notice::Reset)));
+    options_payload_bound(13, 1500);
+}
+
+/// smoltcp `test_established_send_fin`: close follows queued octets in
+/// sequence space, with or without piggybacking (RFC 9293 section 3.10.4).
+#[test]
+fn established_send_fin() {
+    let mut c = connected(1000, false);
+    let mut out = write(&mut c, b"abcdef");
+    assert!(c.host.command(Command::Close));
+    out.extend(c.host.sent());
+    stream(&out, 100, b"abcdef");
+    assert!(
+        out.iter()
+            .any(|p| has(p, flags::FIN | flags::ACK) && p.seq + p.payload.len() as u32 == 106)
+    );
+    assert_eq!(c.host.tcp.state(), State::FinWaitOne);
+    ack(&mut c, 107, 65535);
+    assert_eq!(c.host.tcp.state(), State::FinWaitTwo);
+}
+
+/// smoltcp `test_data_retransmit_bursts`: a multi-segment flight loses
+/// its head; RTO resends the earliest unacknowledged segment (RFC 6298 section 5.4).
+#[test]
+fn data_retransmit_bursts() {
+    let mut c = connected(6, false);
+    stream(&write(&mut c, b"abcdef012345"), 100, b"abcdef012345");
+    c.host.advance(c.host.tcp.rto());
+    let out = c.host.sent();
+    let head = out
+        .iter()
+        .find(|p| !p.payload.is_empty())
+        .expect("retransmit head");
+    assert_eq!(head.seq, 100);
+    assert_eq!(text(&head.payload), b"abcdef"[..head.payload.len()]);
+    ack(&mut c, 112, 65535);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+}
+
+/// smoltcp `test_data_retransmit_bursts_half_ack_close`: a partial ACK
+/// before RTO preserves the unacknowledged suffix and FIN (RFC 6298 section
+/// 5.4; RFC 9293 section 3.10.4).
+#[test]
+fn data_retransmit_bursts_half_ack_close() {
+    let mut c = connected(6, false);
+    write(&mut c, b"abcdef012345");
+    assert!(c.host.command(Command::Close));
+    c.host.sent();
+    ack(&mut c, 106, 6);
+    c.host.advance(c.host.tcp.rto());
+    let out = c.host.sent();
+    let head = out
+        .iter()
+        .find(|p| !p.payload.is_empty())
+        .expect("retransmit suffix");
+    assert_eq!(head.seq, 106);
+    assert_eq!(text(&head.payload), b"012345"[..head.payload.len()]);
+    let mut out = ack(&mut c, 112, 6);
+    c.host.advance(c.host.tcp.rto());
+    out.extend(c.host.sent());
+    assert!(
+        out.iter()
+            .any(|p| has(p, flags::FIN) && p.seq + p.payload.len() as u32 == 112)
+    );
+    ack(&mut c, 113, 6);
+    assert_eq!(c.host.tcp.state(), State::FinWaitTwo);
+}
+
+/// smoltcp `test_send_data_after_syn_ack_retransmit`: a lost SYN-ACK
+/// does not prevent established data transmission (RFC 9293 section 3.10.7.4).
+#[test]
+fn send_data_after_syn_ack_retransmit() {
+    let mut h = Host::new(
+        Config {
+            nagle: false,
+            ..plain()
+        },
+        99,
+    );
+    assert!(h.command(Command::PassiveOpen));
+    assert!(h.arrive(segment(5000, 0, flags::SYN, 65535, &[])));
+    h.sent();
+    h.advance(h.tcp.rto());
+    assert!(
+        h.sent()
+            .iter()
+            .any(|p| has(p, flags::SYN | flags::ACK) && p.seq == 99 && p.ack == 5001)
+    );
+    assert!(h.arrive(segment(5001, 100, flags::ACK, 65535, &[])));
+    assert_eq!(h.tcp.state(), State::Established);
+    let mut c = Connected {
+        host: h,
+        iss: 99,
+        peer_next: 5001,
+    };
+    stream(&write(&mut c, b"abcdef"), 100, b"abcdef");
+    ack(&mut c, 106, 65535);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+}
+
+/// smoltcp `test_established_retransmit_for_dup_ack`: an ACK of no new
+/// text does not restart the RTO (RFC 6298 section 5.3).
+#[test]
+fn established_retransmit_for_dup_ack() {
+    let mut c = connected(1000, false);
+    write(&mut c, b"abc");
+    let rto = c.host.tcp.rto();
+    c.host.advance(rto / 2);
+    c.host.sent();
+    ack(&mut c, 100, 65535);
+    c.host.advance(rto - rto / 2);
+    stream(&c.host.sent(), 100, b"abc");
+}
+
+fn retransmit_reset_after_ack(close_wait: bool) {
+    let mut c = connected(6, false);
+    if close_wait {
+        assert!(
+            c.host
+                .arrive(segment(c.peer_next, 100, flags::FIN | flags::ACK, 6, &[]))
+        );
+        c.peer_next += 1;
+        c.host.sent();
+        assert_eq!(c.host.tcp.state(), State::CloseWait);
+    } else {
+        ack(&mut c, 100, 6);
+    }
+    let bytes = b"abcdef123456ABCDEF";
+    stream(&write(&mut c, bytes), 100, &bytes[..6]);
+    c.host.advance(c.host.tcp.rto());
+    stream(&c.host.sent(), 100, &bytes[..6]);
+    stream(&ack(&mut c, 106, 6), 106, &bytes[6..12]);
+    let rto = c.host.tcp.rto();
+    c.host.advance(rto - 1);
+    assert!(data(&c.host.sent()).is_empty());
+    c.host.advance(1);
+    stream(&c.host.sent(), 106, &bytes[6..12]);
+    stream(&ack(&mut c, 112, 6), 112, &bytes[12..]);
+    ack(&mut c, 118, 6);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+    assert_eq!(c.host.tcp.unsent(), 0);
+}
+
+/// smoltcp `test_established_retransmit_reset_after_ack`: ACK progress
+/// releases the next window and restarts RTO (RFC 6298 sections 5.2 and 5.3).
+#[test]
+fn established_retransmit_reset_after_ack() {
+    retransmit_reset_after_ack(false);
+}
+
+/// smoltcp `test_close_wait_retransmit_reset_after_ack`: receive EOF
+/// leaves the send stream and RTO operational (RFC 9293 section 3.10.2;
+/// RFC 6298 section 5.3).
+#[test]
+fn close_wait_retransmit_reset_after_ack() {
+    retransmit_reset_after_ack(true);
+}
+
+/// smoltcp `test_established_queue_during_retransmission`: a cumulative
+/// ACK after a head retransmission removes the covered queued segments;
+/// the next timeout retransmits only the remaining hole (RFC 6298 section 5.4).
+#[test]
+fn established_queue_during_retransmission() {
+    let mut c = connected(6, false);
+    stream(
+        &write(&mut c, b"abcdef123456ABCDEF"),
+        100,
+        b"abcdef123456ABCDEF",
+    );
+    c.host.advance(c.host.tcp.rto());
+    let out = c.host.sent();
+    assert!(out.iter().any(|p| p.seq == 100 && !p.payload.is_empty()));
+    let mut out = ack(&mut c, 112, 65535);
+    c.host.advance(c.host.tcp.rto());
+    out.extend(c.host.sent());
+    assert!(
+        out.iter()
+            .filter(|p| !p.payload.is_empty())
+            .all(|p| p.seq >= 112)
+    );
+    assert!(
+        out.iter()
+            .any(|p| p.seq == 112 && text(&p.payload) == b"ABCDEF")
+    );
+    ack(&mut c, 118, 65535);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+}
+
+/// smoltcp `test_fast_retransmit_dup_acks_counter`: duplicate ACKs past
+/// a small counter's range must not prevent recovery and subsequent
+/// independent loss detection (RFC 5681 section 3.2).
+#[test]
+fn fast_retransmit_dup_acks_counter() {
+    let mut c = connected(1000, false);
+    write(&mut c, b"abc");
+    let mut out = Vec::new();
+    for _ in 0..260 {
+        out.extend(ack(&mut c, 100, 65535));
+    }
+    assert!(
+        out.iter()
+            .any(|p| p.seq == 100 && text(&p.payload) == b"abc")
+    );
+    ack(&mut c, 103, 65535);
+    stream(&write(&mut c, b"def"), 103, b"def");
+    for _ in 0..2 {
+        assert!(data(&ack(&mut c, 103, 65535)).is_empty());
+    }
+    assert!(
+        ack(&mut c, 103, 65535)
+            .iter()
+            .any(|p| p.seq == 103 && text(&p.payload) == b"def")
+    );
+    ack(&mut c, 106, 65535);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+}
+
+/// smoltcp `test_fast_retransmit_zero_window`: the third ACK changes
+/// the window and is not a duplicate ACK (RFC 5681 section 2); it must
+/// not cause fast retransmit or new out-of-window data.
+#[test]
+fn fast_retransmit_zero_window() {
+    let mut c = connected(1000, false);
+    write(&mut c, b"abc");
+    for _ in 0..2 {
+        ack(&mut c, 100, 65535);
+    }
+    assert!(data(&ack(&mut c, 100, 0)).is_empty());
+    assert_eq!(c.host.tcp.snd_wnd(), 0);
+    assert_eq!(c.host.tcp.state(), State::Established);
+    assert!(data(&write(&mut c, b"def")).is_empty());
+}
+
+/// smoltcp `test_psh_transmit`: two writes form one ordered stream;
+/// PSH does not consume sequence space or fix packet boundaries
+/// (RFC 9293 sections 3.9.1.2 and 3.7).
+#[test]
+fn psh_transmit() {
+    let mut c = connected(6, false);
+    let mut out = write(&mut c, b"abcdef");
+    out.extend(write(&mut c, b"123456"));
+    stream(&out, 100, b"abcdef123456");
+    assert!(out.iter().all(|p| p.payload.len() <= 6));
+    ack(&mut c, 112, 65535);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+}
+
+/// smoltcp `test_fill_peer_window`: packetization respects the peer
+/// window and MSS while sending queued text (RFC 9293 sections 3.7.1 and 3.8.6).
+#[test]
+fn fill_peer_window() {
+    let mut c = connected(6, false);
+    ack(&mut c, 100, 18);
+    let out = write(&mut c, b"abcdef123456!@#$%^extra");
+    stream(&out, 100, b"abcdef123456!@#$%^");
+    assert!(
+        out.iter()
+            .all(|p| p.payload.len() <= 6 && p.seq - 100 + p.payload.len() as u32 <= 18)
+    );
+    stream(&ack(&mut c, 118, 18), 118, b"extra");
+}
+
+/// smoltcp `test_nagle_works_with_reduced_payload_from_options`: the
+/// effective full segment includes option overhead (RFC 9293 sections
+/// 3.7.1 and 3.7.4), so Nagle must not hold that segment behind a short write.
+#[test]
+fn nagle_works_with_reduced_payload_from_options() {
+    let mut c = options_connection(64, 1500, true);
+    stream(&write(&mut c, b"abcdef"), 100, b"abcdef");
+    let out = write(&mut c, &[7; 54]);
+    assert!(
+        !data(&out).is_empty(),
+        "a full effective segment may leave with text in flight"
+    );
+    for p in &out {
+        assert!(p.payload.len() + 12 <= 64);
+        assert!(p.options.timestamps.is_some());
+    }
+    let part = data(&out);
+    stream(&out, 106, &[7; 54][..part.len()]);
+    let rest = timestamp_ack(&mut c, 106 + part.len() as u32, 65535);
+    assert_eq!([part, data(&rest)].concat(), [7; 54]);
+}
+
+/// smoltcp `test_final_packet_in_stream_doesnt_wait_for_nagle`: close
+/// eventually sends the short tail before FIN (RFC 9293 sections 3.10.4
+/// and 3.8.6.2.1); immediate flushing is an implementation choice.
+#[test]
+fn final_packet_in_stream_doesnt_wait_for_nagle() {
+    let mut c = connected(6, true);
+    let mut out = write(&mut c, b"abcdef0");
+    assert!(c.host.command(Command::Close));
+    out.extend(c.host.sent());
+    let acknowledged = 100 + data(&out).len() as u32;
+    out.extend(ack(&mut c, acknowledged, 65535));
+    stream(&out, 100, b"abcdef0");
+    assert!(
+        out.iter()
+            .any(|p| has(p, flags::FIN) && p.seq + p.payload.len() as u32 == 107)
+    );
+    ack(&mut c, 108, 65535);
+    assert_eq!(c.host.tcp.state(), State::FinWaitTwo);
+}
+
+const PROBE_TEXT: &[u8] = b"abcdef123456!@#$%^";
+
+fn probing(window_update: bool) -> Connected {
+    let mut c = connected(6, false);
+    if window_update {
+        ack(&mut c, 100, 6);
+        stream(&write(&mut c, PROBE_TEXT), 100, &PROBE_TEXT[..6]);
+        ack(&mut c, 106, 0);
+    } else {
+        ack(&mut c, 100, 0);
+        assert!(data(&write(&mut c, PROBE_TEXT)).is_empty());
+    }
+    assert_eq!(c.host.tcp.snd_wnd(), 0);
+    c
+}
+
+fn next_probe(c: &mut Connected, base: u32) -> (u64, Vec<Segment<Buf>>) {
+    let start = c.host.now;
+    let deadline = c
+        .host
+        .tcp
+        .wake_at()
+        .expect("persist must schedule a probe")
+        .0;
+    assert!(deadline > start);
+    c.host.advance(deadline - start);
+    let out = c.host.sent();
+    assert!(!out.is_empty(), "the persist deadline sends a probe");
+    for p in &out {
+        assert!(!has(p, flags::RST));
+        assert!(has(p, flags::ACK));
+        assert_eq!(p.ack, c.peer_next);
+        if !p.payload.is_empty() {
+            let offset = p.seq.wrapping_sub(100) as usize;
+            assert!(offset >= base.wrapping_sub(100) as usize);
+            assert!(offset + p.payload.len() <= PROBE_TEXT.len());
+            assert_eq!(
+                text(&p.payload),
+                PROBE_TEXT[offset..offset + p.payload.len()]
+            );
+        }
+    }
+    assert_eq!(c.host.tcp.state(), State::Established);
+    (deadline, out)
+}
+
+/// smoltcp `test_zero_window_probe_enter_on_win_update`: a window
+/// update closing the window with queued data starts probing (RFC 9293 section 3.8.6.1).
+#[test]
+fn zero_window_probe_enter_on_win_update() {
+    let mut c = probing(true);
+    next_probe(&mut c, 106);
+    assert!(c.host.tcp.unsent() + c.host.tcp.in_flight() > 0);
+}
+
+/// smoltcp `test_zero_window_probe_enter_on_send`: writing into a zero
+/// window starts probing without discarding the stream (RFC 9293 section 3.8.6.1).
+#[test]
+fn zero_window_probe_enter_on_send() {
+    let mut c = probing(false);
+    next_probe(&mut c, 100);
+    assert!(c.host.tcp.unsent() + c.host.tcp.in_flight() > 0);
+}
+
+/// smoltcp `test_zero_window_probe_exit_ack`: an ACK covering probe
+/// data and reopening the window resumes at the new left edge
+/// (RFC 9293 sections 3.8.6.1 and 3.10.7.4).
+#[test]
+fn zero_window_probe_exit_ack() {
+    let mut c = probing(false);
+    let (_, probe) = next_probe(&mut c, 100);
+    let next = probe
+        .iter()
+        .filter(|p| !p.payload.is_empty())
+        .map(|p| p.seq + p.payload.len() as u32)
+        .max()
+        .unwrap_or(100);
+    let mut out = ack(&mut c, next, 1000);
+    for _ in 0..PROBE_TEXT.len() {
+        let end = out
+            .iter()
+            .filter(|p| !p.payload.is_empty())
+            .map(|p| p.seq + p.payload.len() as u32)
+            .max()
+            .unwrap_or(next);
+        let response = ack(&mut c, end, 1000);
+        out.extend(response);
+        if c.host.tcp.unsent() == 0 && c.host.tcp.in_flight() == 0 {
+            break;
+        }
+    }
+    stream(&out, next, &PROBE_TEXT[(next - 100) as usize..]);
+    assert_eq!(c.host.tcp.unsent(), 0);
+    assert_eq!(c.host.tcp.in_flight(), 0);
+}
+
+fn probe_backoff(reply: bool) {
+    let mut c = probing(false);
+    let mut previous_time = None;
+    let mut previous_interval = None;
+    for i in 0..4 {
+        let (time, _) = next_probe(&mut c, 100);
+        // The initial delay is not an interval between successive probes.
+        if let Some(before) = previous_time {
+            let interval = time - before;
+            if let Some(earlier) = previous_interval {
+                assert!(
+                    interval > earlier,
+                    "probe intervals must back off: {earlier} then {interval}"
+                );
+            }
+            previous_interval = Some(interval);
+        }
+        previous_time = Some(time);
+        if reply && i < 2 {
+            assert!(data(&ack(&mut c, 100, 0)).is_empty());
+            assert_eq!(c.host.tcp.state(), State::Established);
+        }
+    }
+    assert!(
+        !c.host
+            .was_told(|n| matches!(n, Notice::Reset | Notice::Closed))
+    );
+}
+
+/// smoltcp `test_zero_window_probe_backoff_nack_reply`: nonadvancing
+/// zero-window replies do not prevent increasing probe intervals or
+/// close the connection (RFC 9293 section 3.8.6.1).
+#[test]
+fn zero_window_probe_backoff_nack_reply() {
+    probe_backoff(true);
+}
+
+/// smoltcp `test_zero_window_probe_backoff_no_reply`: lost replies leave
+/// probing active with increasing intervals (RFC 9293 section 3.8.6.1).
+#[test]
+fn zero_window_probe_backoff_no_reply() {
+    probe_backoff(false);
+}
+
+/// smoltcp `test_zero_window_probe_shift`: a probe acknowledged while
+/// the window stays zero shifts subsequent probing past acknowledged
+/// octets (RFC 9293 sections 3.8.6.1 and 3.10.7.4).
+#[test]
+fn zero_window_probe_shift() {
+    let mut c = probing(false);
+    let (_, first) = next_probe(&mut c, 100);
+    let next = first
+        .iter()
+        .filter(|p| !p.payload.is_empty())
+        .map(|p| p.seq + p.payload.len() as u32)
+        .max()
+        .unwrap_or(100);
+    ack(&mut c, next, 0);
+    let (_, second) = next_probe(&mut c, next);
+    assert!(second.iter().any(|p| if p.payload.is_empty() {
+        p.seq == next.wrapping_sub(1)
+    } else {
+        p.seq == next
+    }));
+    assert_eq!(c.host.tcp.snd_wnd(), 0);
+    assert_eq!(c.host.tcp.state(), State::Established);
 }
 
 /// smoltcp `test_data_retransmit`: delivery is cumulative and an ACK frees
@@ -251,20 +946,40 @@ fn byte_counting_bounds_growth_per_window() {
     );
 }
 
-/// The same run with equation (3) (`byte_counting: false`, the default):
-/// RFC 5681 section 3.1 lets a TCP use equation (3) on every ACK of new
-/// data ("Another common formula that a TCP MAY use"), and under ACK
-/// division it grows more than one SMSS per window. The section's "MUST NOT
-/// be increased by more than SMSS bytes per RTT" is stated for the byte
-/// counting method; section 5 RECOMMENDS byte counting against ACK division.
+/// smoltcp `test_congestion_window_limits_data_in_flight`: RFC 5681
+/// section 3.1 equation (3) bounds each ACK's congestion-avoidance growth;
+/// a quotient of zero may be rounded up to one byte.
 #[test]
-#[ignore = "(c) RFC 5681 section 3.1 permits equation (3) (MAY), which exceeds one SMSS per window under ACK division; byte_counting: true gives the RECOMMENDED bound (byte_counting_bounds_growth_per_window)"]
-fn equation_three_bounds_growth_per_window() {
-    let (window, after) = divided_acks(false);
-    assert!(
-        after <= window + 1000,
-        "cwnd grew from {window} to {after} within one window of divided ACKs"
+fn equation_three_bounds_growth_per_ack() {
+    let mut c = active(
+        Config {
+            nagle: false,
+            byte_counting: false,
+            ..plain()
+        },
+        99,
+        5000,
+        Options {
+            mss: Some(1000),
+            ..Options::absent()
+        },
     );
+    write(&mut c, &[7; 4000]);
+    for _ in 0..3 {
+        ack(&mut c, 100, 65535);
+    }
+    ack(&mut c, 4100, 65535);
+    let window = c.host.tcp.congestion_window();
+    write(&mut c, &vec![7; window as usize]);
+    for next in (4200..=4100 + window as u32).step_by(100) {
+        let before = c.host.tcp.congestion_window();
+        ack(&mut c, next, 65535);
+        let after = c.host.tcp.congestion_window();
+        assert!(
+            after <= before + (1000 * 1000 / before).max(1),
+            "cwnd grew from {before} to {after} on ACK {next}"
+        );
+    }
 }
 
 /// smoltcp `test_fast_retransmit_after_triple_duplicate_ack` and
@@ -332,19 +1047,23 @@ fn advancing_ack_resets_duplicate_count() {
     assert_eq!(data(&ack(&mut c, 103, 65535)), b"def");
 }
 
-/// smoltcp `test_fast_retransmit_after_triple_duplicate_ack`, extended to
-/// NewReno partial ACKs (RFC 6582 section 3 step 3). The engine implements
-/// Reno's full recovery exit on any new ACK; RFC 5681 permits that choice.
+/// smoltcp `test_fast_retransmit_after_triple_duplicate_ack`: RFC 5681
+/// section 3.2 step 6 deflates cwnd to ssthresh on the first new ACK,
+/// including a partial ACK. A subsequent new ACK uses congestion avoidance.
 #[test]
-#[ignore = "(c) a smoltcp choice the RFC permits: Reno exits on a partial ACK; NewReno is an alternative, RFC 5681 section 3.2 and RFC 6582 section 3"]
-fn newreno_partial_ack_retransmits_next_hole() {
+fn reno_partial_ack_deflates_and_ends_fast_recovery() {
     let mut c = connected(1000, false);
     write(&mut c, &[7; 4000]);
     for _ in 0..3 {
         ack(&mut c, 100, 65535);
     }
-    let out = ack(&mut c, 1100, 65535);
-    assert!(out.iter().any(|p| p.seq == 1100 && !p.payload.is_empty()));
+    let threshold = c.host.tcp.congestion_window() - 3 * 1000;
+    ack(&mut c, 1100, 65535);
+    assert_eq!(c.host.tcp.congestion_window(), threshold);
+    ack(&mut c, 2100, 65535);
+    let after = c.host.tcp.congestion_window();
+    assert!(after >= threshold);
+    assert!(after <= threshold + (1000 * 1000 / threshold).max(1));
 }
 
 /// smoltcp `test_zero_window_probe_exit`: the peer's window limits new
@@ -493,47 +1212,6 @@ fn zero_window_probes_survive_retry_horizon_then_deliver() {
     }
     assert_eq!(b.read(), bytes);
     assert_eq!(a.tcp.in_flight(), 0);
-}
-
-/// smoltcp `test_fast_retransmit_after_triple_duplicate_ack`, with incoming
-/// SACK (RFC 2018 section 5; RFC 6675 section 2). Two adjacent blocks and
-/// their union carry identical coverage. A SACK-based loss detector must
-/// not count the union as fresh information. This engine keeps a scoreboard
-/// for limited transmit but still uses RFC 5681 section 2's ordinary ACK
-/// counting for Reno; that RFC permits this alternative. Its retransmitter
-/// does not skip SACKed octets, so no skip assertion is made (RFC 2018
-/// section 5 allows other retransmission strategies and reneging on RTO).
-#[test]
-#[ignore = "(c) a smoltcp choice the RFC permits: ordinary Reno duplicate ACK counting is permitted by RFC 5681 section 2; RFC 6675 section 2 defines a different SACK recovery algorithm"]
-fn equivalent_sack_coverage_is_not_a_fresh_loss_event() {
-    let mut c = active(
-        Config {
-            sack_enabled: true,
-            nagle: false,
-            ..plain()
-        },
-        99,
-        5000,
-        Options {
-            sack_permitted: true,
-            ..Options::absent()
-        },
-    );
-    assert_eq!(data(&write(&mut c, b"abcde")), b"abcde");
-    let mut report = |blocks: &[(u32, u32)]| {
-        let mut p = segment(c.peer_next, 100, flags::ACK, 65535, &[]);
-        for (i, &(left, right)) in blocks.iter().enumerate() {
-            p.options.sack[i] = SackBlock { left, right };
-        }
-        p.options.sack_len = blocks.len() as u8;
-        assert!(c.host.arrive(p));
-        c.host.sent()
-    };
-    assert!(data(&report(&[(101, 102)])).is_empty());
-    assert!(data(&report(&[(101, 103), (103, 105)])).is_empty());
-    // Only two ACKs carried previously un-SACKed octets. The union report
-    // itself must not turn those two fresh reports into a third loss event.
-    assert!(data(&report(&[(101, 105)])).is_empty());
 }
 
 /// smoltcp `test_data_retransmit`, with peer SACK: selective ACKs must not
