@@ -1,0 +1,208 @@
+use crate::indexed::object;
+use crate::json::member_eq;
+use crate::{
+    Error, JsonBase64, JsonLimits, JsonObject, Kind, PUBLIC_KEY_BYTES, SIGNATURE_BYTES, Span,
+    decode_jws,
+};
+
+/// Capacity-bounded Ed25519 verification supplied by the caller.
+///
+/// This operation must implement the `PureEdDSA` verification contract with
+/// the RFC 8032 Ed25519 parameters.
+pub trait VerifyEd25519 {
+    /// Returns whether this signature is valid for the supplied key and message.
+    fn verify(
+        public_key: &[u8; PUBLIC_KEY_BYTES],
+        message: &[u8],
+        signature: &[u8; SIGNATURE_BYTES],
+    ) -> Verification;
+}
+
+/// The signature verifier's result.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Verification {
+    /// The signature verified.
+    Valid,
+    /// The signature failed verification.
+    Invalid,
+}
+
+/// Checks an already parsed protected header against a caller-selected JWT type.
+///
+/// Both the algorithm and the explicit type are compared exactly.
+/// This profile has no critical extensions and uses base64url payloads.
+///
+/// # Errors
+///
+/// Returns an error if the algorithm, type or extensions are unsupported.
+pub fn check_header<J: JsonObject>(
+    doc: &J,
+    source: &[u8],
+    expected_type: &[u8],
+) -> Result<(), Error> {
+    if !member_eq(doc, source, b"alg", b"Ed25519") {
+        return Err(Error::Algorithm);
+    }
+    if expected_type.is_empty() {
+        return Err(Error::Type);
+    }
+    if !member_eq(doc, source, b"typ", expected_type) {
+        return Err(Error::Type);
+    }
+    if let Some(_value) = doc.member(source, b"crit") {
+        return Err(Error::Critical);
+    }
+    if let Some(_value) = doc.member(source, b"b64") {
+        return Err(Error::Critical);
+    }
+    Ok(())
+}
+
+/// Source spans of registered JWT claim values. Missing claims are allowed; applications
+/// decide which claims to require and when a value is acceptable.
+#[derive(Clone, Copy, Debug)]
+pub struct RegisteredClaims {
+    /// Issuer string.
+    pub iss: Option<Span>,
+    /// Subject string.
+    pub sub: Option<Span>,
+    /// Audience string or array of strings.
+    pub aud: Option<Span>,
+    /// Expiration `NumericDate`.
+    pub exp: Option<Span>,
+    /// Not-before `NumericDate`.
+    pub nbf: Option<Span>,
+    /// Issued-at `NumericDate`.
+    pub iat: Option<Span>,
+    /// JWT identifier string.
+    pub jti: Option<Span>,
+}
+
+fn optional_string<J: JsonObject>(
+    doc: &J,
+    source: &[u8],
+    key: &[u8],
+) -> Result<Option<Span>, Error> {
+    let Some(value) = doc.member(source, key) else {
+        return Ok(None);
+    };
+    match doc.kind(value) {
+        Kind::String => Ok(Some(doc.span(value))),
+        _ => Err(Error::Json),
+    }
+}
+
+fn optional_date<J: JsonObject>(doc: &J, source: &[u8], key: &[u8]) -> Result<Option<Span>, Error> {
+    let Some(value) = doc.member(source, key) else {
+        return Ok(None);
+    };
+    match doc.kind(value) {
+        Kind::Number => Ok(Some(doc.span(value))),
+        _ => Err(Error::Json),
+    }
+}
+
+fn audience<J: JsonObject>(doc: &J, source: &[u8]) -> Result<Option<Span>, Error> {
+    let Some(value) = doc.member(source, b"aud") else {
+        return Ok(None);
+    };
+    match doc.kind(value) {
+        Kind::String => Ok(Some(doc.span(value))),
+        Kind::Array => {
+            if doc.strings(value) {
+                Ok(Some(doc.span(value)))
+            } else {
+                Err(Error::Json)
+            }
+        }
+        _ => Err(Error::Json),
+    }
+}
+
+/// Projects registered claims from an already parsed JWT claims object.
+///
+/// `StringOrURI` semantics and the audience, date and replay checks belong
+/// to the caller's claims policy. `NumericDate` spelling is preserved.
+///
+/// # Errors
+///
+/// Returns an error if any present registered claim has the wrong JSON kind.
+pub fn parse_claims<J: JsonObject>(doc: &J, source: &[u8]) -> Result<RegisteredClaims, Error> {
+    Ok(RegisteredClaims {
+        iss: optional_string(doc, source, b"iss")?,
+        sub: optional_string(doc, source, b"sub")?,
+        aud: audience(doc, source)?,
+        exp: optional_date(doc, source, b"exp")?,
+        nbf: optional_date(doc, source, b"nbf")?,
+        iat: optional_date(doc, source, b"iat")?,
+        jti: optional_string(doc, source, b"jti")?,
+    })
+}
+
+/// Output buffers and reusable JSON workspace for typed JWS verification.
+pub struct Workspace<'a> {
+    /// Receives the protected header, then remains available to the caller.
+    pub header: &'a mut [u8],
+    /// Receives the payload, then remains available to the caller.
+    pub payload: &'a mut [u8],
+    /// JSON bounds for the protected header and claims.
+    pub json_limits: JsonLimits,
+}
+
+/// Decodes a JWS, checks its protected header, then verifies the signature
+/// over the original protected header and payload segments.
+///
+/// The public key must come from the caller's trust policy. On success, returns the decoded
+/// payload size in bytes.
+///
+/// # Errors
+///
+/// Returns an error when decoding, header checks or verification fail.
+pub fn verify_jws<const VALUES: usize, V: VerifyEd25519>(
+    wire: &[u8],
+    expected_type: &[u8],
+    public_key: &[u8; PUBLIC_KEY_BYTES],
+    workspace: &mut Workspace<'_>,
+) -> Result<usize, Error> {
+    let decoded = decode_jws::<JsonBase64>(wire, workspace.header, workspace.payload)?;
+    let header = &workspace.header[..decoded.header_bytes];
+    let document = object::<VALUES>(header, workspace.json_limits)?;
+    check_header(&document, header, expected_type)?;
+    let verdict = V::verify(public_key, &wire[..decoded.signing_end], &decoded.signature);
+    match verdict {
+        Verification::Valid => Ok(decoded.payload_bytes),
+        Verification::Invalid => Err(Error::Signature),
+    }
+}
+
+/// The payload length and value spans in its JSON claims object.
+#[derive(Clone, Copy, Debug)]
+pub struct VerifiedJwt {
+    /// Length of the original decoded claims JSON.
+    pub payload_bytes: usize,
+    /// The registered claims projected from that JSON.
+    pub claims: RegisteredClaims,
+}
+
+/// Verifies a typed JWT and parses its registered claims. On success the
+/// claim spans index the decoded payload. Apply the application's
+/// claims policy before using the JWT for authorization.
+///
+/// # Errors
+///
+/// Returns an error on an invalid typed JWS or malformed registered claims.
+pub fn verify_jwt<const VALUES: usize, V: VerifyEd25519>(
+    wire: &[u8],
+    expected_type: &[u8],
+    public_key: &[u8; PUBLIC_KEY_BYTES],
+    workspace: &mut Workspace<'_>,
+) -> Result<VerifiedJwt, Error> {
+    let payload_bytes = verify_jws::<VALUES, V>(wire, expected_type, public_key, workspace)?;
+    let payload = &workspace.payload[..payload_bytes];
+    let document = object::<VALUES>(payload, workspace.json_limits)?;
+    let claims = parse_claims(&document, payload)?;
+    Ok(VerifiedJwt {
+        payload_bytes,
+        claims,
+    })
+}

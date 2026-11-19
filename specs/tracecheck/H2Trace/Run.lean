@@ -1,4 +1,4 @@
-import Http2EngineSpec.Framing
+import H2Trace.FastHpack
 
 /-!
 # What a captured HTTP/2 connection must satisfy
@@ -18,7 +18,10 @@ So a capture conforms when everything the endpoint sent was allowed and
 everything it received is something a conforming endpoint must accept.
 
 `check` decides this by computing each step's successor state, and
-`check_sound` proves that `check` returning `true` gives the run.
+`check_sound` proves that `check` returning `true` gives the run. It
+decodes HPACK with `fastHpackDecoder`, which is proved equal to
+`rfcHpackDecoder` (`fastHpackDecoder_eq`) and is much cheaper for the
+kernel to evaluate.
 -/
 
 namespace H2Trace
@@ -87,16 +90,16 @@ def compressionOk (c : Conn) (f : Frame) (later : Bytes) : Bool :=
   | none => true
   | some fragment =>
     let block := c.sendPrefix f ++ fragment
-    if f.endsBlock then rfcHpackDecoder c.encoderLog block
-    else rfcHpackDecoder c.encoderLog (block ++ later)
+    if f.endsBlock then fastHpackDecoder c.encoderLog block
+    else fastHpackDecoder c.encoderLog (block ++ later)
 
 /-- `ReceiveAllowedAt` for the two non-error responses, as a Boolean. -/
 def allowedAt (c : Conn) (h : FrameHeader) (p : Bytes) (view : Settings) : Response → Bool
   | .accept f => !c.discardable h.streamId &&
-      (receiveViolationsAt rfcHpackDecoder env₀ c h p view).all (fun v => !v.mandatory) &&
+      (receiveViolationsAt fastHpackDecoder env₀ c h p view).all (fun v => !v.mandatory) &&
       decide (decodeFrame h p = some f)
   | .discard => c.discardable h.streamId &&
-      (frameLevelViolations rfcHpackDecoder c h p (some view)).all
+      (frameLevelViolations fastHpackDecoder c h p (some view)).all
         (fun v => !(v.mandatory && v.scope == .connection))
   | _ => false
 
@@ -105,13 +108,13 @@ theorem allowedAt_sound {c : Conn} {h : FrameHeader} {p : Bytes} {view : Setting
     ReceiveAllowedAt rfcHpackDecoder env₀ c h p view r := by
   cases r with
   | accept f =>
-    simp only [allowedAt, Bool.and_eq_true, Bool.not_eq_true', List.all_eq_true,
-      decide_eq_true_eq] at hr
+    simp only [allowedAt, fastHpackDecoder_eq, Bool.and_eq_true, Bool.not_eq_true',
+      List.all_eq_true, decide_eq_true_eq] at hr
     obtain ⟨⟨hd, hv⟩, hf⟩ := hr
     refine ⟨hd, fun v hv' => ?_, hf⟩
     simpa using hv v hv'
   | discard =>
-    simp only [allowedAt, Bool.and_eq_true, List.all_eq_true] at hr
+    simp only [allowedAt, fastHpackDecoder_eq, Bool.and_eq_true, List.all_eq_true] at hr
     obtain ⟨hd, hv⟩ := hr
     refine ⟨hd, fun v hv' hm => ?_⟩
     have := hv v hv'
@@ -140,7 +143,7 @@ def check : Conn → List Obs → Bool
     | some (h, p), some f =>
       let r := acceptance c h f
       recvOk c bs h p r &&
-        check (((c.observeSettings rfcHpackDecoder env₀ h p r).afterRecv h p r).sendAll []) rest
+        check (((c.observeSettings fastHpackDecoder env₀ h p r).afterRecv h p r).sendAll []) rest
     | _, _ => false
 
 /-- The relation: each observation, read as its event in the current state,
@@ -159,6 +162,7 @@ def ServerConforms (obs : List Obs) : Prop := Conforms (Conn.init .server) obs
 theorem compressionOk_sound {c : Conn} {f : Frame} {later : Bytes}
     (h : compressionOk c f later = true) : SendCompressionValid c f := by
   unfold compressionOk at h
+  rw [fastHpackDecoder_eq] at h
   unfold SendCompressionValid
   cases hf : f.fragment with
   | none => trivial
@@ -187,7 +191,7 @@ theorem check_sound : ∀ (c : Conn) (obs : List Obs), check c obs = true → Co
     unfold check at h
     split at h
     · rename_i hd p f hph hf
-      simp only [Bool.and_eq_true] at h
+      simp only [Bool.and_eq_true, fastHpackDecoder_eq] at h
       obtain ⟨hr, hrest⟩ := h
       refine ⟨.recv bs (acceptance c hd f) [], _, env₀, ?_, ?_, check_sound _ rest hrest⟩
       · simp [eventOf, hph, hf]

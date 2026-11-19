@@ -81,7 +81,7 @@ def Released (m : net.Network Packet) (n pair target extra at' : Nat) (lane : ne
     ds.map dueRow = (freed hold.rows.val hold.len.val at').map (dueVal (tval m.now) extra) ∧
     RInv u128Lt m'.firsts n ∧
     (∀ j, j ≠ target → keyOf m'.firsts j = keyOf m.firsts j) ∧
-    (keyOf m'.firsts target).map (·.val) = (get l'.rows.val 0).map (fun d => d.due.val) ∧
+    (keyOf m'.firsts target).map (·.val) = (get l'.rows.val 0).map (fun d => d.deadline.val) ∧
     m'.holds.val = m.holds.val.set pair h' ∧ h'.len = hold.len ∧ h'.next = hold.next ∧
     h'.rows.val.length = hold.rows.val.length ∧
     m'.config = m.config ∧ m'.edges = m.edges ∧ m'.drops_due = m.drops_due ∧
@@ -125,7 +125,7 @@ theorem schedule_at (m : net.Network Packet) (target : Usize) (row : net.Due Pac
           (contents lane.rows.val lane.scheduled.val ++ [row]) ∧
         RInv u128Lt m'.firsts n ∧
         (∀ j, keyOf m'.firsts j =
-          if j = target.val then (get l'.rows.val 0).map (fun d => d.due) else keyOf m.firsts j) ∧
+          if j = target.val then (get l'.rows.val 0).map (fun d => d.deadline) else keyOf m.firsts j) ∧
         m'.config = m.config ∧ m'.holds = m.holds ∧ m'.edges = m.edges ∧
         m'.drops_due = m.drops_due ∧ m'.dropping = m.dropping ∧ m'.«at» = m.«at» ∧
         m'.now = m.now ∧ m'.held = m.held ∧ m'.taken = m.taken ∧
@@ -157,7 +157,7 @@ theorem release_loop_spec (pair : Usize) (extra : U64) (target : Usize) (n : Nat
       Heap dueLt lane.rows.val lane.scheduled.val →
       lane.scheduled.val + (hold.len.val - at'.val) ≤ Usize.max →
       RInv u128Lt m.firsts n →
-      (keyOf m.firsts target.val).map (·.val) = (get lane.rows.val 0).map (fun d => d.due.val) →
+      (keyOf m.firsts target.val).map (·.val) = (get lane.rows.val 0).map (fun d => d.deadline.val) →
       Fits (freed hold.rows.val hold.len.val at'.val) →
       net.Network.release_loop m pair extra target at' ⦃ x =>
         Released m n pair.val target.val extra.val at'.val lane hold (ofParts x) ⦄ := by
@@ -277,7 +277,7 @@ theorem release_loop_spec (pair : Usize) (extra : U64) (target : Usize) (n : Nat
           (by rw [S7 target.val, iteT rfl, Option.map_map]; rfl) base1)
         rintro x ⟨l', ds, h', L1, L2, L3, LR, L4, L5, L6, L7, L8, L9, H1, H2, H3, H4,
           F1, F2, F3, F4, F5, F6, F7, F8, F9, F10⟩
-        refine ⟨l', { packet := w.packet, source := w.source, ordinal := w.ordinal, due := due } :: ds, h', ?_, L2.trans S2,
+        refine ⟨l', { packet := w.packet, source := w.source, ordinal := w.ordinal, deadline := due } :: ds, h', ?_, L2.trans S2,
           ?_, ?_, L4, ?_, ?_, L7, ?_, L9, ?_, H2.trans q1, H3.trans q2, ?_, F1.trans S8, F2.trans S10,
           F3.trans S11, F4.trans S12, F5.trans S13, F6.trans S14, F7.trans S15, F8.trans S16,
           F9.trans S17, F10.trans S18⟩
@@ -310,7 +310,7 @@ theorem release_spec (m : net.Network Packet) (pair : Usize) (extra : U64) (n : 
     (room : lane.scheduled.val + hold.len.val ≤ Usize.max)
     (firsts : RInv u128Lt m.firsts n)
     (first : (keyOf m.firsts (m.config.windows.pairs.val[pair.val]).to.val).map (·.val) =
-      (get lane.rows.val 0).map (fun d => d.due.val))
+      (get lane.rows.val 0).map (fun d => d.deadline.val))
     (base : Fits (freed hold.rows.val hold.len.val 0)) :
     net.Network.release m pair extra ⦃ m' =>
       ∃ (l' : net.Lane Packet) (ds : List (net.Due Packet)) (h' : net.Hold Packet),
@@ -324,7 +324,7 @@ theorem release_spec (m : net.Network Packet) (pair : Usize) (extra : U64) (n : 
         RInv u128Lt m'.firsts n ∧
         (∀ j, j ≠ (m.config.windows.pairs.val[pair.val]).to.val → keyOf m'.firsts j = keyOf m.firsts j) ∧
         (keyOf m'.firsts (m.config.windows.pairs.val[pair.val]).to.val).map (·.val) =
-          (get l'.rows.val 0).map (fun d => d.due.val) ∧
+          (get l'.rows.val 0).map (fun d => d.deadline.val) ∧
         m'.holds.val = m.holds.val.set pair.val h' ∧ h'.len.val = 0 ∧ h'.next = hold.next ∧
         h'.rows.val.length = hold.rows.val.length ∧
         m'.config = m.config ∧ m'.edges = m.edges ∧ m'.drops_due = m.drops_due ∧

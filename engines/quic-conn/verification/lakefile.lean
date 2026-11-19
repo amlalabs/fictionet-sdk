@@ -96,6 +96,25 @@ package quicConnectionProofs where
 -- `Punctual` met and broken on the client of QuicConnTrackedWitness.
 @[default_target] lean_lib QuicConnTimedWitness
 
+-- RFC 9000 section 10.1; RFC 9002 sections 6.2.1 and 6.2.4: a client that hears
+-- nothing closes at its idle timeout (`silentRun`, `fullRun`).
+@[default_target] lean_lib QuicConnSilentWitness
+
+-- RFC 9000 section 10.2: closing ends at the deadline the clock reaches.
+@[default_target] lean_lib QuicConnRetirement
+
+-- RFC 9002 sections 6.1.2 and 6.2.4: a loss by the time threshold after the
+-- probe's acknowledgment, with `packet_settles_by` applied (`lossyRun`).
+@[default_target] lean_lib QuicConnLossyWitness
+
+-- RFC 9000 sections 12.2 and 13.1: packets counted when a flush puts them on
+-- the wire, and acknowledgments counted when they arrive.
+@[default_target] lean_lib QuicConnWire
+
+-- RFC 9000 section 12.2, RFC 9002 section 6: `packet_settles_by` with the path
+-- premise at the wire; a built packet leaves before the clock moves.
+@[default_target] lean_lib QuicConnWireSettle
+
 -- RFC 9000 section 13.2.1, RFC 9002 section 6.2.4: a client's owed Initial ACK at
 -- the smallest table (review 1441 QUIC-H2).
 @[default_target] lean_lib QuicConnInitialAck
@@ -113,3 +132,18 @@ package quicConnectionProofs where
 
 -- RFC 9000 sections 5.1.1, 5.1.2, 19.15 and 19.16: finite connection ID inventories.
 @[default_target] lean_lib QuicConnCidInventory
+
+-- Supervisor Decision 1: a failed seal closes the connection, once.
+@[default_target] lean_lib QuicConnSealFailure
+
+-- RFC 9002 section 6.3: an accepted Retry resets recovery and drops the
+-- datagram being built; the runs from `c5` and `c6`.
+@[default_target] lean_lib QuicConnRetry
+
+-- The client handshake prefix at any table of at least two rows, and the owed
+-- Initial ACK sent and flushed before the clock moves.
+@[default_target] lean_lib QuicHandshakePrefix
+
+-- RFC 9002 sections 6.2.1 and 6.3: the PTO after an accepted Retry counts from
+-- the Retry, then from the first Initial sent after it.
+@[default_target] lean_lib QuicConnRetryTimer

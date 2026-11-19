@@ -569,7 +569,7 @@ theorem serviceOne_send_inv {cfg : Config} {p : Pending} {s t : State}
   | send => rename_i e a d ha; exact ⟨e, a, d, ha, rfl⟩
   | awaitEntropy => rename_i hd _; exact absurd hd hdraw
   | discardDraw => rename_i hn'; exact absurd hallowed hn'
-  | «open» => rename_i ht _ _ _ _; rw [htcp] at ht; cases ht
+  | «open» => rename_i ht _ _ _ _ _; rw [htcp] at ht; cases ht
   | waitingOpen => rename_i ht _ _ _; rw [htcp] at ht; cases ht
   | exhaustedServers =>
     rename_i hn'
@@ -1026,7 +1026,7 @@ theorem sentAttempt_allowedW (w : Nat) (hw : 0 < w) :
     Iff.rfl
   refine ⟨⟨List.mem_singleton.mpr rfl, show (0 : Nat) < 30000 by decide,
     show (0 : Nat) ≤ 0 by decide, hw, hnext.mpr (by decide), rfl, rfl, rfl, ⟨?_, ?_⟩, rfl, rfl,
-    ⟨source, List.mem_singleton.mpr rfl, rfl⟩, by decide,
+    ⟨source, List.mem_singleton.mpr rfl, rfl⟩, by decide, by decide,
     show RetryDelay modelConfig [] _ _ 7500 by unfold RetryDelay; decide⟩, drawPort, [], rfl, rfl⟩
   · intro other ho old hold
     simp only [afterEntropyW, List.mem_singleton] at ho
@@ -1099,7 +1099,7 @@ twice the 5-second default prediction. -/
 theorem sentAttempt_delay {d : Nat}
     (h : SendAllowed modelConfig afterEntropy pending0 upstream sentAttempt d) : d ≤ 10000 := by
   obtain ⟨⟨_, _, _, _, _, _, _, _, _, hroute⟩, _⟩ := h
-  obtain ⟨_, _, _, _, hdelay⟩ := hroute
+  obtain ⟨_, _, _, _, _, hdelay⟩ := hroute
   exact Nat.le_trans hdelay.2 (by decide)
 
 /-- The lookup, the entropy draw, the tick that sends and the drain. -/
@@ -1150,7 +1150,11 @@ theorem clientPrefix (h : Obligations impl host) :
 entropy slot remains available. A second lookup is refused directly; it cannot
 grow the queue or prevent the first lookup from transmitting. -/
 def creditConfig : Config :=
-  { modelConfig with maxRetained := 257, maxRetainedPositive := by decide }
+  { modelConfig with
+    maxRetained := 257
+    maxRetainedPositive := by decide
+    maxLookups := 2
+    maxLookupsPositive := by decide }
 
 def extraLookup : Lookup := { lookupReq with handle := 8 }
 
@@ -1390,7 +1394,7 @@ theorem retryAttempt_allowed {d : Nat} (hd : d ≤ 10000) :
     decide
   refine ⟨⟨List.mem_singleton.mpr rfl, show (10000 : Nat) < 30000 by decide,
     show 0 + d ≤ 10000 by omega, show 0 < 128 - 1 by decide, hnext, rfl, rfl, rfl, ⟨?_, ?_⟩, rfl, rfl,
-    ⟨source, List.mem_singleton.mpr rfl, rfl⟩, by decide, show RetryDelay modelConfig [] _ _ 7500 by
+    ⟨source, List.mem_singleton.mpr rfl, rfl⟩, by decide, by decide, show RetryDelay modelConfig [] _ _ 7500 by
       unfold RetryDelay; decide⟩, drawPort2, [], rfl, rfl⟩
   · intro other ho old hold hroute
     simp only [beforeRetry, List.mem_singleton] at ho
@@ -1691,7 +1695,7 @@ step applies. -/
 theorem serviceOne_open_inv {cfg : Config} {p : Pending} {s t : State} {l e : Endpoint}
     (hp : p ∈ s.lookups) (hn : p.next ≤ s.now) (htcp : p.tcp = true) (hconn : s.connections = [])
     (hopen : s.opening = []) (hdraws : s.draws = []) (hsrc : cfg.sources = [l])
-    (hnext : ∀ x, NextServer cfg p x ↔ x = e) (h : ServiceOne cfg p s t) :
+    (hfam : SameFamily l e) (hnext : ∀ x, NextServer cfg p x ↔ x = e) (h : ServiceOne cfg p s t) :
     t = startOpen cfg s p l e := by
   cases h with
   | absent => rename_i hn'; exact absurd hp hn'
@@ -1703,7 +1707,7 @@ theorem serviceOne_open_inv {cfg : Config} {p : Pending} {s t : State} {l e : En
     exact absurd hs (no_shape_unconnected hconn htcp)
   | discardDraw => rename_i hd _ _; rw [hdraws] at hd; cases hd
   | «open» =>
-    rename_i l' e' _ _ _ hns hl' _ _
+    rename_i l' e' _ _ _ hns hl' _ _ _
     rw [hsrc, List.mem_singleton] at hl'
     rw [hl', (hnext e').mp hns]
   | waitingOpen => rename_i _ _ _ _ _ _ ho; simp [hasOpening, hopen] at ho
@@ -1712,7 +1716,7 @@ theorem serviceOne_open_inv {cfg : Config} {p : Pending} {s t : State} {l e : En
     rename_i hor
     rcases hor with ht | hs
     · rw [htcp] at ht; cases ht
-    · rw [hsrc] at hs; cases hs
+    · exact absurd ⟨e, l, (hnext e).mpr rfl, by rw [hsrc]; exact List.mem_singleton.mpr rfl, hfam⟩ hs
   | busyConnection => rename_i _ _ _ _ _ hc _; simp [hasConnection, hconn] at hc
 
 /-- A due lookup with a draw in hand, whose every next server has a
@@ -1729,7 +1733,7 @@ theorem serviceOne_sendConnected_inv {cfg : Config} {p : Pending} {s t : State}
   | send => rename_i e a d ha; exact ⟨e, a, d, ha, rfl⟩
   | awaitEntropy => rename_i hd _; exact absurd hd hdraw
   | discardDraw => rename_i hn'; exact absurd hallowed hn'
-  | «open» => rename_i _ e _ _ _ hns _ hhc _; rw [(hconn e hns).1] at hhc; cases hhc
+  | «open» => rename_i _ e _ _ _ hns _ _ hhc _; rw [(hconn e hns).1] at hhc; cases hhc
   | waitingOpen => rename_i e _ _ _ hns hhc _; rw [(hconn e hns).1] at hhc; cases hhc
   | exhaustedServers =>
     rename_i hn'
@@ -1895,6 +1899,7 @@ theorem tcRun (h : Obligations impl host) :
     obtain ⟨ho, mid, final, hs, ha, rfl⟩ := tick_inv ht
     rw [show advance modelConfig afterTc 0 = afterTc by decide] at hs
     have hmid := serviceOne_open_inv (List.mem_singleton.mpr rfl) (by decide) rfl rfl rfl rfl rfl
+      (by decide)
       pendingTc_next (service_one_inv hs)
     subst hmid
     rw [answerAll_nil_inv rfl ha]
@@ -2317,7 +2322,7 @@ end Readers
 SERVFAIL and NOTIMP answers carry the header and the question and nothing
 else (RFC 1035 section 4.1.1). -/
 
-theorem bare_sender (hd : Header) (qs : List Question) (hz : hd.z.val = 0)
+theorem bare_sender (hd : Header) (qs : List Question) (hz : hd.z.val < 4)
     (hr : hd.rcode.val ≤ Dns.Rcode.refused) (hqs : hd.opcode.val = 0 → qs.length ≤ 1) :
     Dns.SenderRules ⟨hd, qs, [], [], []⟩ := by
   have hlimit : Dns.Rcode.refused ≤ Dns.Rcode.baseLimit hd.qr := by cases hd.qr <;> decide
@@ -2326,7 +2331,7 @@ theorem bare_sender (hd : Header) (qs : List Question) (hz : hd.z.val = 0)
 
 theorem bare_responseTo {q : Message} (hq : q.opt? = none) (hd : Header) (qs : List Question)
     (hqr : hd.qr = true) (hid : hd.id = q.header.id) (hop : hd.opcode = q.header.opcode)
-    (hrd : hd.rd = q.header.rd) (hz : hd.z.val = 0) (hr : hd.rcode.val ≤ Dns.Rcode.refused)
+    (hrd : hd.rd = q.header.rd) (hz : hd.z.val < 4) (hr : hd.rcode.val ≤ Dns.Rcode.refused)
     (hqs : hd.opcode.val = 0 → qs.length ≤ 1) :
     Dns.ResponseTo q ⟨hd, qs, [], [], []⟩ := by
   refine ⟨hqr, hid, hop, hrd, fun _ => rfl, ?_, ?_, bare_sender hd qs hz hr hqs⟩
@@ -3293,7 +3298,7 @@ theorem manyFull_response : Dns.ResponseTo manyQuery manyFull := by
       rw [(fields a ha).2.2, (fields b hb).2.2]
     · rw [records]; exact manyAddresses_distinct
     all_goals simp [manyFull, Dns.Message.additionalRRs]
-  · refine ⟨rfl, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨(show (0 : Nat) < 4 by decide), by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro r hr; rw [records] at hr; rw [(fields r hr).2.2]; decide
     · intro r hr; rw [records] at hr; simp [Dns.RRType.isQueryOnly, (fields r hr).1]
     · intro r hr ht; rw [records] at hr; rw [(fields r hr).1] at ht; cases ht

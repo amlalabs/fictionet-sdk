@@ -95,7 +95,10 @@ theorem own_dh (c : Config) (s : State) (e : Int) : OwnStep c s (receiveDh c s e
           · try dsimp only
             split
             · exact own_disconnect c s 3
-            · exact own_with hx rfl rfl
+            · try dsimp only
+              split
+              · exact own_disconnect c s 3
+              · exact own_with hx rfl rfl
 
 theorem own_kexinit (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
     OwnStep c s (receiveKexinit c s k payload) := by

@@ -29,13 +29,43 @@ def encodeChoice (policies : RttSpec.Quic.Choice) : rtt.quic.Choice :=
 def encodePacket (record : RttSpec.Quic.Packet) : U64 × rtt.quic.Packet :=
   ⟨word .U64 record.number, ⟨word .U64 record.path, word .U64 record.sentAt, record.eliciting⟩⟩
 
+def encodeKeys : Bool → rtt.quic.Keys
+  | false => .Available
+  | true => .Awaited
+
+def encodeConfirmation : Bool → rtt.quic.Confirmation
+  | false => .Unconfirmed
+  | true => .Confirmed
+
+def encodeRole : Bool → rtt.quic.Role
+  | true => .Client
+  | false => .Server
+
+def encodePeerValidation : Bool → rtt.quic.PeerValidation
+  | false => .Pending
+  | true => .Complete
+
+theorem keys_roundtrip (delayed : Bool) : QuicRttAck.keysView (encodeKeys delayed) = delayed := by
+  cases delayed <;> rfl
+
+theorem confirmation_roundtrip (confirmed : Bool) :
+    QuicRttAck.confirmationView (encodeConfirmation confirmed) = confirmed := by
+  cases confirmed <;> rfl
+
+theorem role_roundtrip (client : Bool) : QuicRttAck.clientView (encodeRole client) = client := by
+  cases client <;> rfl
+
+theorem peer_validation_roundtrip (validated : Bool) :
+    QuicRttAck.peerValidationView (encodePeerValidation validated) = validated := by
+  cases validated <;> rfl
+
 def encodeAck (ack : RttSpec.Quic.Ack) : Option (Σ N : Usize, rtt.quic.Ack N) :=
   match encodeRows (ack.newly.map encodePacket) with
   | some ⟨_, newly⟩ =>
     some ⟨_, ⟨encodeSpace ack.space, word .U64 ack.path, word .U64 ack.largest,
       newly, word .U64 ack.receivedAt, word .U64 ack.processedAt,
-      ack.delayedForKeys, ack.confirmed, word .U128 ack.delay, word .U64 ack.maxAckDelay,
-      ack.client, ack.peerValidated⟩⟩
+      encodeKeys ack.delayedForKeys, encodeConfirmation ack.confirmed, word .U128 ack.delay,
+      word .U64 ack.maxAckDelay, encodeRole ack.client, encodePeerValidation ack.peerValidated⟩⟩
   | none => none
 
 def encodeCandidates (candidates : List RttSpec.Quic.TimerCandidate) :
@@ -125,13 +155,15 @@ theorem ack_encoding (ack : RttSpec.Quic.Ack) (fits : ack.Representable) :
     (by simpa only [List.length_map] using newlyLength)
   let view : rtt.quic.Ack N :=
     ⟨encodeSpace ack.space, word .U64 ack.path, word .U64 ack.largest, newly,
-      word .U64 ack.receivedAt, word .U64 ack.processedAt, ack.delayedForKeys, ack.confirmed,
-      word .U128 ack.delay, word .U64 ack.maxAckDelay, ack.client, ack.peerValidated⟩
+      word .U64 ack.receivedAt, word .U64 ack.processedAt, encodeKeys ack.delayedForKeys,
+      encodeConfirmation ack.confirmed, word .U128 ack.delay, word .U64 ack.maxAckDelay,
+      encodeRole ack.client, encodePeerValidation ack.peerValidated⟩
   refine ⟨N, view, ?_, ?_⟩
   · simp only [encodeAck, hn, view]
   · have newlyRound := packets_roundtrip ack.newly newly hnv newlyFits
     cases ack
-    simp_all [view, QuicRttAck.observation, word_val, space_roundtrip,
+    simp_all [view, QuicRttAck.observation, word_val, space_roundtrip, keys_roundtrip,
+      confirmation_roundtrip, role_roundtrip, peer_validation_roundtrip,
       RttSpec.clockLimit, Nat.mod_eq_of_lt]
 
 theorem candidates_encoding (candidates : List RttSpec.Quic.TimerCandidate)

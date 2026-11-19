@@ -71,7 +71,8 @@ partial_fixpoint
     Source: 'protocols/dns/src/dns/message.rs' -/
 def dns_message.NameScan.finish_name
   (self : dns_message.NameScan) (suffix : Std.U8)
-  (lengths : Array Std.U8 16384#usize) :
+  (lengths : Array Std.U8 16384#usize)
+  (labels : Array (Std.U16 × Std.U8) 128#usize) :
   Result ((core.result.Result Bool dns_message.Error) × (Array Std.U8
     16384#usize))
   := do
@@ -80,7 +81,7 @@ def dns_message.NameScan.finish_name
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let s ← lift (Array.to_slice self.labels)
+    let s ← lift (Array.to_slice labels)
     let o1 ←
       core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice
         (Std.U16 × Std.U8)) s { «end» := self.have }

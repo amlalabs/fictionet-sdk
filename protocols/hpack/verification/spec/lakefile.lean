@@ -16,3 +16,10 @@ package protoHpackSpec where
 -- The table size the core admission spec's charge replaced, kept as it was,
 -- and its equivalence with the shared one.
 @[default_target] lean_lib HpackTableEquivalence
+
+-- The decoding context, block processing and the decoder relation
+-- (RFC 7541 sections 2 to 4 and 6), moved here from the HTTP/2 engine spec.
+@[default_target] lean_lib HpackDecodeSpec
+
+-- A decoder function, proved to decide `Decodes` (strict).
+@[default_target] lean_lib HpackReference

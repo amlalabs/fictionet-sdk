@@ -3,11 +3,13 @@
 use crate::emit::Emit;
 use crate::parse::{byte_at, last_byte, rest};
 
+/// Text is not base64 under the chosen [`Padding`] rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotBase64;
 
 /// The value of a base64 digit.
-pub fn digit(c: u8) -> Option<u8> {
+#[must_use]
+pub const fn digit(c: u8) -> Option<u8> {
     match c {
         b'A'..=b'Z' => Some(c.wrapping_sub(b'A')),
         b'a'..=b'z' => Some(c.wrapping_sub(b'a').wrapping_add(26)),
@@ -19,7 +21,8 @@ pub fn digit(c: u8) -> Option<u8> {
 }
 
 /// The base64 symbol for the low six bits.
-pub fn symbol(value: u8) -> u8 {
+#[must_use]
+pub const fn symbol(value: u8) -> u8 {
     match value & 63 {
         v @ 0..=25 => b'A'.wrapping_add(v),
         v @ 26..=51 => b'a'.wrapping_add(v.wrapping_sub(26)),
@@ -29,10 +32,17 @@ pub fn symbol(value: u8) -> u8 {
     }
 }
 
+/// How strictly [`is_valid`] and [`Decode`] treat the `=` padding at the
+/// end of base64 text (RFC 4648 section 3.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Padding {
+    /// The padding may be left out. Text that has it is a multiple of four
+    /// bytes long.
     Optional,
+    /// The text is a multiple of four bytes long, padded where needed.
     Required,
+    /// As `Required`, and the unused bits of the last digit are zero
+    /// (RFC 4648 section 3.5).
     Canonical,
 }
 
@@ -51,6 +61,7 @@ fn body(text: &[u8]) -> &[u8] {
 }
 
 /// Check the alphabet, padding, and unused bits under the chosen rules.
+#[must_use]
 pub fn is_valid(text: &[u8], padding: Padding) -> bool {
     let body = body(text);
     let padded = body.len() != text.len();
@@ -74,6 +85,8 @@ pub fn is_valid(text: &[u8], padding: Padding) -> bool {
     valid
 }
 
+/// Writes borrowed bytes as base64 text, padded with `=` to a multiple of
+/// four bytes (RFC 4648 section 4).
 #[derive(Clone, Copy, Debug)]
 pub struct Encode<'a> {
     pub(crate) rest: &'a [u8],
@@ -82,6 +95,8 @@ pub struct Encode<'a> {
 }
 
 impl<'a> Encode<'a> {
+    /// An encoder with all of `data` left to write.
+    #[must_use]
     pub const fn new(data: &'a [u8]) -> Self {
         Self {
             rest: data,
@@ -90,6 +105,9 @@ impl<'a> Encode<'a> {
         }
     }
 
+    /// The length of the base64 text for `len` bytes, padding included, or
+    /// `None` if it does not fit a `usize`.
+    #[must_use]
     pub const fn encoded_len(len: usize) -> Option<usize> {
         len.div_ceil(3).checked_mul(4)
     }
@@ -119,14 +137,13 @@ impl Emit for Encode<'_> {
                     None => exhausted = true,
                 }
             }
-            if !exhausted {
-                if let Some(&digit) = self.group.get(usize::from(self.at)) {
-                    if let Some(slot) = out.get_mut(written) {
-                        *slot = digit;
-                        self.at = self.at.saturating_add(1);
-                        written = written.saturating_add(1);
-                    }
-                }
+            if !exhausted
+                && let Some(&digit) = self.group.get(usize::from(self.at))
+                && let Some(slot) = out.get_mut(written)
+            {
+                *slot = digit;
+                self.at = self.at.saturating_add(1);
+                written = written.saturating_add(1);
             }
         }
         (written, self.at >= 4 && self.rest.is_empty())
@@ -140,6 +157,8 @@ fn padded_byte(bytes: &[u8], at: usize) -> u8 {
     }
 }
 
+/// Writes the bytes that borrowed base64 text stands for. The text is
+/// checked when the decoder is made.
 #[derive(Clone, Copy, Debug)]
 pub struct Decode<'a> {
     pub(crate) rest: &'a [u8],
@@ -149,6 +168,12 @@ pub struct Decode<'a> {
 }
 
 impl<'a> Decode<'a> {
+    /// A decoder with all the bytes `text` stands for left to write.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NotBase64`] when [`is_valid`] refuses `text` under
+    /// `padding`.
     pub fn new(text: &'a [u8], padding: Padding) -> Result<Self, NotBase64> {
         if !is_valid(text, padding) {
             return Err(NotBase64);
@@ -168,10 +193,14 @@ impl<'a> Decode<'a> {
         })
     }
 
+    /// The count of decoded bytes left to write.
+    #[must_use]
     pub const fn len(&self) -> usize {
         self.left
     }
 
+    /// Whether no decoded bytes are left to write.
+    #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.left == 0
     }
