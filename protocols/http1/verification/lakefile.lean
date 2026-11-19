@@ -39,3 +39,5 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1BridgeEncoder
 
+
+@[default_target] lean_lib Http1BridgeEncoderBody
