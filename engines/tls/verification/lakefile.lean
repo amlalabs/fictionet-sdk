@@ -307,3 +307,6 @@ package tlsSpec where
 
 -- earlyClientRun: a client that sends early data and cancels.
 @[default_target] lean_lib TlsEarlyClientExample
+
+-- mainCertRun: a main-handshake client Certificate, CertificateVerify and Finished.
+@[default_target] lean_lib TlsMainCertRun
