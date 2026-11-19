@@ -13,6 +13,7 @@ fn config(role: Role, local: u8, peer: u8) -> Config {
         peer_cid: [peer; CID],
         peer_cid_len: 8,
         max_ack_delay: 25,
+        ack_delay_exponent: 3,
         idle_timeout: 30_000,
         active_cid_limit: 4,
         peer_bidi_limit: 4,
@@ -52,8 +53,12 @@ fn data(len: usize) -> Vec<u8> {
 }
 
 fn send(conn: &mut Conn, row: usize, bytes: &[u8]) -> Vec<u8> {
+    send_at(conn, row, bytes, Time(10))
+}
+
+fn send_at(conn: &mut Conn, row: usize, bytes: &[u8], now: Time) -> Vec<u8> {
     let mut packet = vec![0u8; 1452];
-    match conn.send_stream(&mut packet, row, bytes, false, Time(10)) {
+    match conn.send_stream(&mut packet, row, bytes, false, now) {
         Ok(total) => {
             packet.truncate(total);
             packet
@@ -111,12 +116,20 @@ fn partial_ack_keeps_pto_anchored_to_the_last_send() {
                 .is_ok()
         );
     }
+    // RFC 9002 sections 5.3 and 6.2.1 before any sample: smoothed_rtt 333,
+    // rttvar 167, PTO 333 + 4 * 167 + max_ack_delay 25 = 1026 after the last
+    // send at 20.
     assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(1046)));
     let mut packet = protected_frames(&mut server, 0, &ack_frame(0, 0, &[]));
     let receipt = client.receive(&mut packet, Time(100)).ok().unwrap();
     assert_eq!(receipt.summary.acked, 1);
     assert_eq!(receipt.summary.lost, 0);
-    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(1046)));
+    // The ACK newly acknowledges its largest packet, sent at 10: the first
+    // sample is 90, so smoothed_rtt 90 and rttvar 45 (section 5.3), and the
+    // PTO is 90 + 4 * 45 + 25 = 295, still from the last send at 20.
+    assert_eq!(client.recovery.rtt.latest_rtt(), Some(90));
+    assert_eq!(client.recovery.timer_set, 100);
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(315)));
     assert_eq!(client.timers.deadline(IDLE_TIMER), Some(Time(30_100)));
 
     let mut packet = protected_frames(&mut server, 1, &ack_frame(1, 0, &[]));
@@ -138,22 +151,30 @@ fn time_threshold_takes_priority_over_pto_even_after_another_send() {
     }
     assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(1056)));
     let mut packet = protected_frames(&mut server, 0, &ack_frame(1, 0, &[]));
-    let receipt = client.receive(&mut packet, Time(100)).ok().unwrap();
+    let receipt = client.receive(&mut packet, Time(200)).ok().unwrap();
+    // Packet 1, sent at 20, gives the first sample, 180: the time threshold
+    // is 180 + 180 / 8 = 202 (RFC 9002 section 6.1.2). Packet 0, sent at 10,
+    // is not yet that old, so its loss time 212 is the timer (Appendix A.8).
     assert_eq!(receipt.summary.lost, 0);
     assert!(client.application.sent_outstanding[client.application.slot(0)]);
-    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(384)));
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(212)));
 
     assert!(
         client
-            .send_stream(&mut output, row, &[7], false, Time(120))
+            .send_stream(&mut output, row, &[7], false, Time(205))
             .is_ok()
     );
-    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(384)));
-    let mut packet = protected_frames(&mut server, 1, &ack_frame(2, 0, &[]));
-    let receipt = client.receive(&mut packet, Time(384)).ok().unwrap();
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(212)));
+    // A repeated ACK of packet 1 acknowledges nothing new, so the estimates
+    // stay (Appendix A.7), and at 212 packet 0 meets the time threshold.
+    let mut packet = protected_frames(&mut server, 1, &ack_frame(1, 0, &[]));
+    let receipt = client.receive(&mut packet, Time(212)).ok().unwrap();
+    assert_eq!(receipt.summary.acked, 0);
     assert_eq!(receipt.summary.lost, 1);
+    assert_eq!(client.recovery.timer_set, 212);
     assert!(!client.application.sent_outstanding[client.application.slot(0)]);
-    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(1146)));
+    // The PTO, from the last send at 205: 180 + 4 * 90 + 25 = 565.
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(770)));
 }
 
 #[test]
@@ -308,7 +329,9 @@ fn protected_ack_settles_owned_bytes_before_repair_selection() {
     let bytes = &[17_u8, 34, 51, 68];
     let mut recovery = OwnedRecovery::new(row, bytes);
     let _ = send(&mut client, row, &bytes[..2]);
-    let _ = send(&mut client, row, &bytes[2..]);
+    // Sent late enough that the RTT sample of its ACK (100 ms, RFC 9002
+    // section 5.1) puts the first packet past the time threshold.
+    let _ = send_at(&mut client, row, &bytes[2..], Time(900));
 
     let mut packet = protected_frames(&mut server, 0, &ack_frame(1, 0, &[]));
     let Ok(received) = client.receive_with_recovery(&mut packet, Time(1000), &mut recovery) else {
@@ -399,6 +422,9 @@ fn protected_ack_in_rejected_packet_does_not_reach_send_owners() {
         Err(ReceiveError::Close(Error::Unsupported))
     ));
     assert!(recovery.verdicts.is_empty());
+    // The ACK frame's RTT sample and timer reset are not kept either.
+    assert_eq!(client.recovery.rtt.latest_rtt(), None);
+    assert_eq!(client.recovery.timer_set, 10);
     assert_eq!(recovery.sends.repair(0, 4, 4), bytes);
     assert!(client.application.sent_outstanding[0]);
 }
@@ -416,7 +442,7 @@ fn protected_repair_resumes_after_the_packet_budget_and_keeps_the_final_offset()
             .is_ok()
     );
     assert_eq!(
-        client.application.record_sent(10, 30, NO_STREAM, 0),
+        client.application.record_sent(900, 30, NO_STREAM, 0),
         Some(1)
     );
     client.streams.max_data_peer = client.streams.data_sent;
@@ -468,13 +494,13 @@ fn protected_repair_resumes_after_the_packet_budget_and_keeps_the_final_offset()
 }
 
 #[test]
-fn later_ack_in_same_packet_settles_earlier_loss_before_retirement() {
+fn later_ack_in_same_packet_comes_before_loss_detection() {
     let (mut client, mut server) = pair();
     let row = client.streams.open_local(0).unwrap();
     let bytes = &[17_u8, 34, 51, 68];
     let mut recovery = OwnedRecovery::new(row, bytes);
     let _ = send(&mut client, row, &bytes[..2]);
-    let _ = send(&mut client, row, &bytes[2..]);
+    let _ = send_at(&mut client, row, &bytes[2..], Time(900));
 
     let mut frames = ack_frame(1, 0, &[]);
     frames.extend(ack_frame(0, 0, &[]));
@@ -483,7 +509,11 @@ fn later_ack_in_same_packet_settles_earlier_loss_before_retirement() {
         panic!("protected ACKs refused");
     };
     assert_eq!(received.summary.ranges, 2);
-    assert_eq!(received.summary.lost, 1);
+    // The first frame alone would leave packet 0 past the time threshold
+    // (sample 100, threshold 112). Losses are detected after every frame of
+    // the packet (RFC 9002 Appendix A.7), and by then the second frame has
+    // acknowledged packet 0, so nothing is lost (`LossAllowed`).
+    assert_eq!(received.summary.lost, 0);
     assert_eq!(recovery.verdicts.len(), 2);
     for (packet_number, event) in recovery.verdicts.iter().enumerate() {
         assert_eq!(event.packet_number, packet_number as u64);
@@ -504,7 +534,7 @@ fn late_ack_in_a_separate_packet_settles_owned_bytes_once() {
     let mut packet = [0; 128];
     assert!(
         client
-            .send_stream(&mut packet, row, b"cd", true, Time(10))
+            .send_stream(&mut packet, row, b"cd", true, Time(900))
             .is_ok()
     );
     let mut packets = [
@@ -544,12 +574,15 @@ fn only_a_successful_send_under_pressure_reclaims_a_lost_slot() {
     let row = client.streams.open_local(0).unwrap();
     let bytes = [b'x'; SENT_SLOTS];
     let mut recovery = OwnedRecovery::new(row, &bytes);
-    for byte in &bytes {
-        let _ = send(&mut client, row, std::slice::from_ref(byte));
+    // The last packet goes out late, so its ACK's RTT sample (100 ms) puts
+    // the two packets below the packet threshold past the time threshold.
+    for (index, byte) in bytes.iter().enumerate() {
+        let now = if index + 1 == SENT_SLOTS { 900 } else { 10 };
+        let _ = send_at(&mut client, row, std::slice::from_ref(byte), Time(now));
     }
     let mut packet = [0; 128];
     assert!(matches!(
-        client.send_stream(&mut packet, row, b"y", false, Time(11)),
+        client.send_stream(&mut packet, row, b"y", false, Time(901)),
         Err(SendRefusal::Tracking)
     ));
     assert_eq!(packet, [0; 128]);
@@ -1369,4 +1402,36 @@ fn chosen_packet_number_lengths_are_minimal_and_sufficient() {
         }
     }
     assert_eq!(packet_number_octets(false, 0, 1 << 32), 0);
+}
+
+#[test]
+fn ack_frames_update_the_estimates_in_order_with_their_ack_delay() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let _ = send_at(&mut client, row, &[1], Time(10));
+    let _ = send_at(&mut client, row, &[2], Time(20));
+    // One packet with two ACK frames, each newly acknowledging its largest.
+    // The second carries ACK Delay 10,000, which the peer's exponent 3
+    // scales to 80,000 microseconds, 80 ms (RFC 9000 section 19.3).
+    let mut frames = ack_frame(0, 0, &[]);
+    let mut second = vec![0u8; 16];
+    second[0] = 0x02;
+    let mut at = write_varint(&mut second, 1, 1);
+    at = write_varint(&mut second, at, 10_000);
+    at = write_varint(&mut second, at, 0);
+    at = write_varint(&mut second, at, 0);
+    second.truncate(at);
+    frames.extend(second);
+    let mut packet = protected_frames(&mut server, 0, &frames);
+    let receipt = client.receive(&mut packet, Time(100)).ok().unwrap();
+    assert_eq!(receipt.summary.acked, 2);
+    // RFC 9002 section 5.3. The first frame's sample, 90, initializes the
+    // estimates. The second's, 80, lowers min_rtt to 80; on a confirmed
+    // connection its delay is capped at max_ack_delay 25, and 80 + 25 > 80,
+    // so the sample is used unadjusted: smoothed (7 * 90 + 80) / 8 = 88,
+    // rttvar (3 * 45 + 10) / 4 = 36.
+    assert_eq!(client.recovery.rtt.latest_rtt(), Some(80));
+    assert_eq!(client.recovery.rtt.minimum_rtt(), Some(80));
+    assert_eq!(client.recovery.rtt.smoothed_rtt(), 88);
+    assert_eq!(client.recovery.rtt.rtt_variation(), 36);
 }

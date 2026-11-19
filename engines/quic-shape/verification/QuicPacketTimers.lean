@@ -100,7 +100,7 @@ def expectedDeadline {A : Type} (s : Connection A) : Option Nat :=
     | .Confirmed =>
       (lastSent s.application).bind fun sent =>
         let idle := (TimersProofs.specDeadline s.timers 2).getD U64.max
-        probeTime (RttSpec.Quic.ptoWithin {} (QuicRttProofs.state s.rtt)
+        probeTime (RttSpec.Quic.ptoWithin {} (QuicRttProofs.state s.recovery.rtt)
           .application true s.max_ack_delay.val idle sent)
     | _ => none
 
@@ -135,10 +135,10 @@ theorem recovery_deadline_spec {A : Type} (crypto : Aead A) (s : Connection A)
         have defaultConfig : fictionet_core.rtt.quic.Config.Insts.CoreDefaultDefault.default =
             ok ⟨333#u64, 1#u64⟩ := rfl
         rw [← stopValue]
-        obtain ⟨decision, call, exactTime⟩ := ok_of_spec (QuicRttTimers.pto_spec s.rtt
+        obtain ⟨decision, call, exactTime⟩ := ok_of_spec (QuicRttTimers.pto_spec s.recovery.rtt
           ⟨333#u64, 1#u64⟩ .Application true s.max_ack_delay stop sent (by decide))
         change RttProofs.outcome decision = RttSpec.Quic.ptoWithin {}
-          (QuicRttProofs.state s.rtt) .application true s.max_ack_delay.val stop.val sent.val
+          (QuicRttProofs.state s.recovery.rtt) .application true s.max_ack_delay.val stop.val sent.val
           at exactTime
         cases idle <;> simp only [stop, Option.getD_none, Option.getD_some] at call exactTime ⊢
         all_goals
@@ -332,23 +332,24 @@ private def afterAck (s : PacketSpace) (number : U64) (row : Usize) : PacketSpac
     sent_outstanding := before.sent_outstanding.set row false
     sent_acknowledged := before.sent_acknowledged.set row true }
 
-def stats : Summary := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
+def stats : Summary := ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩
 
-def ackStats : Summary := { stats with acked := 1#u64, visited := 1#u64 }
+def ackStats (number : U64) : Summary :=
+  { stats with acked := 1#u64, acked_eliciting := 1#u64, newly := number, visited := 1#u64 }
 
 def configured {A : Type} (s : Connection A) (space : PacketSpace) : Connection A :=
   { s with
     application := space
     phase := .Confirmed
     timers := noTimers
-    rtt := ⟨false, 0#u64, 0#u64, 333#u64, 167#u64, 0#u8⟩
+    recovery := ⟨⟨false, 0#u64, 0#u64, 333#u64, 167#u64, 0#u8⟩, s.recovery.timer_set⟩
     max_ack_delay := 25#u64 }
 
 private theorem ackZero (s : PacketSpace) :
     (do
       let (space, stats) ← (beforeAck s).acknowledge 0#u64 stats
       let space ← space.note_largest_acked 0#u64
-      ok (space, stats)) = ok (afterAck s 0#u64 0#usize, ackStats) := by
+      ok (space, stats)) = ok (afterAck s 0#u64 0#usize, ackStats 0#u64) := by
   simp (config := { decide := true }) [PacketSpace.acknowledge, PacketSpace.slot, SENT_SLOTS,
     Array.index_mut_usize, PacketSpace.release, PacketSpace.note_largest_acked,
     beforeAck, afterAck, stats, ackStats, lift, bind_ok]
@@ -357,31 +358,31 @@ private theorem ackOne (s : PacketSpace) :
     (do
       let (space, stats) ← (beforeAck s).acknowledge 1#u64 stats
       let space ← space.note_largest_acked 1#u64
-      ok (space, stats)) = ok (afterAck s 1#u64 1#usize, ackStats) := by
+      ok (space, stats)) = ok (afterAck s 1#u64 1#usize, ackStats 1#u64) := by
   simp (config := { decide := true }) [PacketSpace.acknowledge, PacketSpace.slot, SENT_SLOTS,
     Array.index_mut_usize, PacketSpace.release, PacketSpace.note_largest_acked,
     beforeAck, afterAck, stats, ackStats, lift, bind_ok]
 
 private theorem noEarlierLoss (s : PacketSpace) (streams : Streams) :
-    (afterAck s 0#u64 0#usize).detect_lost streams 100#u64 374#u64 ackStats =
-      ok (afterAck s 0#u64 0#usize, streams, ackStats) := by
+    (afterAck s 0#u64 0#usize).detect_lost streams 100#u64 374#u64 (ackStats 0#u64) =
+      ok (afterAck s 0#u64 0#usize, streams, ackStats 0#u64) := by
   unfold PacketSpace.detect_lost
   simp only [show (afterAck s 0#u64 0#usize).acked_any = true from rfl, ↓reduceIte]
   rw [PacketSpace.detect_lost_loop.eq_1]
   simp (config := { decide := true }) [afterAck, beforeAck, lift, bind_ok]
 
 private theorem earlierLoss (s : PacketSpace) (streams : Streams) :
-    (afterAck s 1#u64 1#usize).detect_lost streams 100#u64 374#u64 ackStats =
+    (afterAck s 1#u64 1#usize).detect_lost streams 100#u64 374#u64 (ackStats 1#u64) =
       ok ({ afterAck s 1#u64 1#usize with loss_time_ms := some 384#u64 },
-        streams, { ackStats with visited := 2#u64 }) := by
+        streams, { ackStats 1#u64 with visited := 2#u64 }) := by
   unfold PacketSpace.detect_lost
   rw [ite_eq_left (show (afterAck s 1#u64 1#usize).acked_any = true from rfl)]
   have advance : PacketSpace.detect_lost_loop
       { afterAck s 1#u64 1#usize with loss_time_ms := none }
-      streams 100#u64 374#u64 ackStats 0#usize =
+      streams 100#u64 374#u64 (ackStats 1#u64) 0#usize =
         PacketSpace.detect_lost_loop
           { afterAck s 1#u64 1#usize with loss_time_ms := some 384#u64 }
-          streams 100#u64 374#u64 { ackStats with visited := 2#u64 } 1#usize := by
+          streams 100#u64 374#u64 { ackStats 1#u64 with visited := 2#u64 } 1#usize := by
     rw [PacketSpace.detect_lost_loop.eq_1]
     have candidate := remember_loss_time_spec
       { afterAck s 1#u64 1#usize with loss_time_ms := none } 0#usize 374#u64 (by decide)
@@ -460,14 +461,16 @@ private theorem armsAt {A : Type} (crypto : Aead A) (s : Connection A) (space : 
     have same : d.val = time.val := by simpa using view
     exact ⟨after, ran, (UScalar.eq_of_val_eq same) ▸ observe⟩
 
-/-- Three retained sends at 10, 20 and 30 ms. An ACK of packet 0 at
-100 ms leaves the 1056 ms PTO intact. An ACK of packet 1 instead leaves
-packet 0 eligible for time-threshold loss at 384 ms, which takes priority. -/
+/-- Separate marking and loss detection with three retained sends at
+10, 20 and 30 ms and an explicit 374 ms loss threshold. With the initial
+RTT estimates, timer selection after marking packet zero chooses the
+1056 ms PTO. Marking packet one instead leaves packet zero eligible for
+loss at 384 ms, which takes priority. -/
 theorem partial_ack_deadlines_run {A : Type} (crypto : Aead A) (s : Connection A) :
     ∃ ptoState lossState before afterPto afterLoss,
-      ackThenDetect s.application s.streams 0#u64 = ok (ptoState, s.streams, ackStats) ∧
+      ackThenDetect s.application s.streams 0#u64 = ok (ptoState, s.streams, ackStats 0#u64) ∧
       ackThenDetect s.application s.streams 1#u64 =
-        ok (lossState, s.streams, { ackStats with visited := 2#u64 }) ∧
+        ok (lossState, s.streams, { ackStats 1#u64 with visited := 2#u64 }) ∧
       (configured s (beforeAck s.application)).rearm_loss crypto = ok before ∧
       before.timers.deadline LOSS_TIMER = ok (some 1056#u64) ∧
       (configured s ptoState).rearm_loss crypto = ok afterPto ∧

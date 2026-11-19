@@ -56,6 +56,7 @@ fn config(role: Role, local: u8, peer: u8) -> Config {
         peer_cid: [peer; CID],
         peer_cid_len: 8,
         max_ack_delay: 25,
+        ack_delay_exponent: 3,
         idle_timeout: 30_000,
         active_cid_limit: 4,
         peer_bidi_limit: 4,

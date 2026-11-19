@@ -48,29 +48,37 @@ def Connection.after_send
     if stream.fin
     then Streams.sent_fin self.streams row
     else ok self.streams
-  let (r, s1, ps2, ps3, ps4, o, o1, o2, o3, o4, o5, b, a, i1, pi, s2, tt, q,
-    i2, i3, o6, i4, i5, b1) ←
+  let (r, s1, ps2, ps3, ps4, o, o1, o2, o3, o4, o5, b, a, i1, pi, s2, tt, r1,
+    i2, i3, o6, i4, i5, i6, b1) ←
     if self.idle_armed_by_send
     then
       ok (self.role, self.phase, self.initial, self.handshake, ps1,
         self.initial_read, self.initial_write, self.handshake_read,
         self.handshake_write, self.application_read, self.application_write,
         self.key_phase, self.local_cid, self.local_cid_len, self.peer_ids, s,
-        self.timers, self.rtt, self.auth_failures, self.integrity_limit,
-        self.close_error, self.max_ack_delay, self.idle_timeout,
+        self.timers, { self.recovery with timer_set := now },
+        self.auth_failures, self.integrity_limit, self.close_error,
+        self.max_ack_delay, self.peer_ack_delay_exponent, self.idle_timeout,
         self.idle_armed_by_send)
     else
       do
       let self1 ←
         Connection.restart_idle AeadInst
-          { self with application := ps1, streams := s } now
+          {
+            self
+              with
+              application := ps1,
+              streams := s,
+              recovery := { self.recovery with timer_set := now }
+          } now
       ok (self1.role, self1.phase, self1.initial, self1.handshake,
         self1.application, self1.initial_read, self1.initial_write,
         self1.handshake_read, self1.handshake_write, self1.application_read,
         self1.application_write, self1.key_phase, self1.local_cid,
         self1.local_cid_len, self1.peer_ids, self1.streams, self1.timers,
-        self1.rtt, self1.auth_failures, self1.integrity_limit,
-        self1.close_error, self1.max_ack_delay, self1.idle_timeout, true)
+        self1.recovery, self1.auth_failures, self1.integrity_limit,
+        self1.close_error, self1.max_ack_delay, self1.peer_ack_delay_exponent,
+        self1.idle_timeout, true)
   let self1 ←
     Connection.rearm_loss AeadInst
       {
@@ -91,12 +99,13 @@ def Connection.after_send
         peer_ids := pi,
         streams := s2,
         timers := tt,
-        rtt := q,
+        recovery := r1,
         auth_failures := i2,
         integrity_limit := i3,
         close_error := o6,
         max_ack_delay := i4,
-        idle_timeout := i5,
+        peer_ack_delay_exponent := i5,
+        idle_timeout := i6,
         idle_armed_by_send := b1
       }
   ok (total, self1)

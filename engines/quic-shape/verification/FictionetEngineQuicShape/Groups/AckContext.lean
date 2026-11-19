@@ -18,10 +18,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_quic_shape
-/-- [fictionet_engine_quic_shape::AckTiming]
-    Source: 'engines/quic-shape/src/lib.rs' -/
-structure AckTiming where
+/-- [fictionet_engine_quic_shape::AckContext]
+    Source: 'engines/quic-shape/src/lib.rs'
+    Visibility: public -/
+structure AckContext where
   now_ms : Std.U64
-  loss_delay_ms : Std.U64
+  ack_delay_exponent : Std.U8
+  max_ack_delay : Std.U64
+  confirmed : Bool
+  client : Bool
+  peer_validated : Bool
 
 end fictionet_engine_quic_shape

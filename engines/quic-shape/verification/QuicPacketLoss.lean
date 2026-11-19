@@ -438,7 +438,7 @@ open QuicAckSyntax QuicShapeProofs
 /-- A valid ACK returns the exact cursor, ACK marks, FIN settlements and
 threshold recovery state, including the cached deadline and all counters. -/
 theorem read_ack_frame_spec (space : PacketSpace) (streams : Streams)
-    (payload : Slice U8) (start : Usize) (ecn : Bool) (timing : AckTiming) (summary : Summary)
+    (payload : Slice U8) (start : Usize) (ecn : Bool) (now delay : U64) (summary : Summary)
     (fields : Prefix payload start) (rangeEnd frameEnd : Usize)
     (firstFits : fields.first ≤ fields.largest) (sent : fields.largest < space.next)
     (ranges : Ranges payload fields.afterFirst
@@ -450,7 +450,8 @@ theorem read_ack_frame_spec (space : PacketSpace) (streams : Streams)
     (visitedFits : summary.visited.val + 384 ≤ U64.max)
     (ackedFits : summary.acked.val + 256 ≤ U64.max)
     (lostFits : summary.lost.val + 128 ≤ U64.max)
-    (rangesFit : summary.ranges.val + 1 + (payload.length - fields.afterFirst.val) ≤ U64.max) :
+    (rangesFit : summary.ranges.val + 1 + (payload.length - fields.afterFirst.val) ≤ U64.max)
+    (elicitingFits : summary.acked_eliciting.val + 256 ≤ U64.max) :
     ∃ marked noted finStreams finSummary,
       Marks marked space (fun n =>
         (fields.largest.val - fields.first.val ≤ n ∧ n ≤ fields.largest.val) ∨
@@ -462,35 +463,67 @@ theorem read_ack_frame_spec (space : PacketSpace) (streams : Streams)
           space.largest_acked else fields.largest } ∧
       FinsSettled finStreams streams (fun stream => ∃ i, i < noted.len.val ∧ FinAt noted i stream) ∧
       finSummary.ranges.val = summary.ranges.val + 1 + fields.count.val ∧
-      let (after, ready, observed) := reference noted finStreams timing.now_ms timing.loss_delay_ms finSummary
-      space.read_ack_frame streams payload start ecn timing summary = ok (.Ok frameEnd, after, ready, observed) := by
+      let (after, ready, observed) := reference noted finStreams now delay finSummary
+      (do
+        let (out, marked, ready, stats) ← space.read_ack_frame streams payload start ecn summary
+        match out with
+        | .Err error => ok (core.result.Result.Err error, marked, ready, stats)
+        | .Ok read =>
+          let (after, ready, stats) ← marked.detect_lost ready now delay stats
+          ok (core.result.Result.Ok read.end, after, ready, stats)) =
+            ok (core.result.Result.Ok frameEnd, after, ready, observed) := by
   obtain ⟨marked, noted, fins, counters, marks, notedExact, settled, rangeCount, visits, losses, decoded⟩ :=
-    read_ack_frame_to_loss space streams payload start ecn timing summary fields rangeEnd frameEnd
-      firstFits sent ranges ecnTail ring consistent rows emptyFin (by omega) ackedFits rangesFit
+    read_ack_frame_to_loss space streams payload start ecn now delay summary fields rangeEnd frameEnd
+      firstFits sent ranges ecnTail ring consistent rows emptyFin (by omega) ackedFits rangesFit elicitingFits
   refine ⟨marked, noted, fins, counters, marks, notedExact, settled, rangeCount, ?_⟩
   have notedRing : Ring noted := by rw [notedExact]; exact marks.shape.ring ring
   have occupancy := ring.1
   have sameLen : noted.len = space.len := by rw [notedExact]; exact marks.shape.1
   have scanBound : scanEnd noted ≤ space.len.val := by rw [← sameLen]; exact Nat.min_le_left ..
-  rw [decoded, detect_lost_spec noted fins timing.now_ms timing.loss_delay_ms counters notedRing
-    (by omega) (by rw [losses]; omega), bind_ok]
-  rfl
+  rw [detect_lost_spec noted fins now delay counters notedRing
+    (by omega) (by rw [losses]; omega), bind_ok] at decoded
+  generalize reference noted fins now delay counters = output at decoded ⊢
+  rcases output with ⟨after, ready, observed⟩
+  convert decoded using 1 <;> congr 1
 
 #print axioms read_ack_frame_spec
+
+/-- The public ACK reader detects losses and retires the same exact draft. -/
+theorem read_ack_spec (space : PacketSpace) (streams : Streams)
+    (payload : Slice U8) (start : Usize) (ecn : Bool) (now delay : U64) (summary : Summary)
+    (read : AckRead) (marked after : PacketSpace) (ackStreams ready : Streams)
+    (ackSummary stats : Summary)
+    (decoded : space.read_ack_frame streams payload start ecn summary =
+      ok (.Ok read, marked, ackStreams, ackSummary))
+    (lossRead : marked.detect_lost ackStreams now delay ackSummary = ok (after, ready, stats))
+    (ring : Ring after) (fins : QuicPacketRetention.FinCount after) :
+    ∃ retained, space.read_ack streams payload start ecn now delay summary =
+      ok (.Ok read.end, retained, ready, stats) ∧ QuicPacketRetention.Pruned after retained := by
+  obtain ⟨retained, retired, pruned⟩ := ok_of_spec (QuicPacketRetention.retire_spec after ring fins)
+  exact ⟨retained, by simp [PacketSpace.read_ack, decoded, lossRead, retired], pruned⟩
+
+#print axioms read_ack_spec
 
 /-- A payload containing just one successful ACK commits the resulting
 draft, retires acknowledged prefix rows, and carries the peer CID table through. -/
 theorem read_frames_ack_only (space : PacketSpace) (streams : Streams) (peer : PeerIds)
-    (payload : Slice U8) (ecn : Bool) (now delay : U64)
+    (recovery : Recovery) (payload : Slice U8) (ecn : Bool) (context : AckContext)
+    (marked : PacketSpace) (ackStreams : Streams) (walk : Walk) (read : AckRead) (delay : U64)
     (after : PacketSpace) (ready : Streams) (stats : Summary)
     (inside : 0 < payload.length)
     (tag : payload.index_usize 0#usize = ok (if ecn then 3#u8 else 2#u8))
-    (decoded : space.read_ack_frame streams payload 1#usize ecn ⟨now, delay⟩
-      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
-        ok (.Ok (Slice.len payload), after, ready, stats))
-    (rangeCount : stats.ranges ≠ 0#u64) (ring : Ring after)
+    (decoded : space.read_ack_frame streams payload 1#usize ecn
+      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ =
+        ok (.Ok { read with «end» := Slice.len payload }, marked, ackStreams, walk.summary))
+    (recovered : ack_recovery recovery marked { read with «end» := Slice.len payload }
+      ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ walk.summary context = ok walk.recovery)
+    (delayRead : rtt_loss_delay walk.recovery.rtt = ok delay)
+    (lossRead : marked.detect_lost ackStreams context.now_ms delay walk.summary = ok (after, ready, stats))
+    (rangeCount : walk.summary.ranges ≠ 0#u64) (ring : Ring after)
     (fins : QuicPacketRetention.FinCount after) :
-    ∃ retained, read_frames space streams peer payload now delay = ok (.Ok stats, retained, ready, peer) ∧
+    ∃ retained, read_frames space streams peer recovery payload context =
+      ok (.Ok stats, retained, ready, peer,
+        { walk.recovery with timer_set := if stats.lost != walk.summary.lost then context.now_ms else walk.recovery.timer_set }) ∧
       QuicPacketRetention.Pruned after retained := by
   have entered : (0#usize : Usize) < Slice.len payload := by
     rw [UScalar.lt_equiv, Slice.len_val]
@@ -499,18 +532,23 @@ theorem read_frames_ack_only (space : PacketSpace) (streams : Streams) (peer : P
     (Usize.add_spec (x := 0#usize) (y := 1#usize) (by scalar_tac))
   have nextExact : (0#usize : Usize) + 1#usize = ok 1#usize :=
     (UScalar.eq_of_val_eq advanced : next = 1#usize) ▸ added
-  have frame := read_frame_ack space streams peer payload 0#usize 1#usize ecn
-    ⟨now, delay⟩ ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩ tag nextExact
-  rw [decoded, bind_ok] at frame
-  change _ = ok (core.result.Result.Ok (Slice.len payload), after, ready, peer, stats) at frame
+  let initialWalk : Walk := ⟨recovery, ⟨false, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64, 0#u64⟩⟩
+  let finished : Walk := ⟨{ walk.recovery with
+    timer_set := if stats.lost != walk.summary.lost then context.now_ms else walk.recovery.timer_set }, stats⟩
+  have frame := read_frame_ack space streams peer initialWalk payload 0#usize 1#usize ecn
+    context tag nextExact
+  simp (config := { autoUnfold := true }) only [read_ack_step, initialWalk, decoded, bind_ok, recovered] at frame
+  change read_frame space streams peer initialWalk payload 0#usize context =
+    ok (core.result.Result.Ok (Slice.len payload), marked, ackStreams, peer, walk) at frame
   obtain ⟨retained, retired, pruned⟩ := ok_of_spec (QuicPacketRetention.retire_spec after ring fins)
-  have last : read_frames_in_order_loop after ready peer payload now delay stats (Slice.len payload) =
-      ok (.Ok stats, retained, ready, peer) := by
+  have last : read_frames_in_order_loop marked ackStreams peer walk payload context (Slice.len payload) =
+      ok (.Ok (), retained, ready, peer, finished) := by
     rw [read_frames_in_order_loop.eq_1, ite_eq_right (lt_irrefl _)]
-    simp [rangeCount, retired]
-  have ordered : read_frames_in_order space streams peer payload now delay = ok (.Ok stats, retained, ready, peer) := by
+    simp [rangeCount, delayRead, lossRead, retired, finished]
+    split <;> simp_all
+  have ordered : read_frames_in_order space streams peer initialWalk payload context =
+      ok (.Ok (), retained, ready, peer, finished) := by
     unfold read_frames_in_order
-    simp only [Summary.new, bind_ok]
     rw [read_frames_in_order_loop.eq_1, ite_eq_left entered, frame, bind_ok]
     exact last
   have nonempty : core.slice.Slice.is_empty payload = ok false := by
@@ -518,7 +556,9 @@ theorem read_frames_ack_only (space : PacketSpace) (streams : Streams) (peer : P
   refine ⟨retained, ?_, pruned⟩
   unfold read_frames
   rw [nonempty, bind_ok]
-  cases ecn <;> simp (config := { autoUnfold := true, decide := true }) only [tag, bind_ok, ordered, ↓reduceIte]
+  dsimp only [initialWalk] at ordered
+  cases ecn <;> simp (config := { autoUnfold := true, decide := true }) only [tag, bind_ok, Summary.new, ↓reduceIte] <;>
+    rw [ordered, bind_ok] <;> rfl
 
 #print axioms read_frames_ack_only
 
