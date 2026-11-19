@@ -44,7 +44,7 @@ theorem takes_iff (address : Address) (port : UInt16) (l : Listener) :
     takes address port l = true ↔
       l.binding.port = port ∧ (l.binding.address = some address ∨ l.binding.address = none) := by
   unfold takes
-  cases h : l.binding.address <;> simp [h, eq_comm]
+  cases l.binding.address <;> simp
 
 /-- Two listeners that both take a segment overlap. -/
 theorem overlap_of_takes {address : Address} {port : UInt16} {a b : Listener}
@@ -80,13 +80,9 @@ theorem lookup_eq_listenerFor (h : Host) (i : Incoming) (ok : ListenersOk h.list
     lookup h.listeners i.destination i.pair.localSocket.port = h.listenerFor i := by
   have hfor : h.listenerFor i = h.listeners.find? (takes i.destination i.pair.localSocket.port) := by
     unfold Host.listenerFor
-    congr 1
-    funext l
-    have hr := ok.2 l
-    unfold takes
-    by_cases m : l ∈ h.listeners
-    · simp [hr m]
-    · cases hl : l.binding.remote <;> simp
+    apply List.find?_congr
+    intro l hl
+    simp [takes, ok.2 l hl]
   rw [hfor]
   have one : h.listeners.Pairwise (fun a b =>
       ¬ (takes i.destination i.pair.localSocket.port a = true ∧
