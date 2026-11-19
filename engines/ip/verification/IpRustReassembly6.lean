@@ -1611,6 +1611,134 @@ theorem collision_spec {Draft : Type} {draft : Draft → List U8} {F : Usize}
           · rw [List.mem_singleton.mp h'] at h; exact absurd h o
   exact walk fs.length 0#usize chain.head false (by simp) (by simp) (by simp) (by simp)
 
+/-! ## `queue6`: the rows of a queueable fragment -/
+
+theorem be32_any (p : Slice U8) (i : Usize) (hi : i.val + 3 ≤ Usize.max) :
+    wire.be32 p i ⦃ v => v.val = byteAt (octets p.val) i.val * 16777216 +
+      byteAt (octets p.val) (i.val + 1) * 65536 + byteAt (octets p.val) (i.val + 2) * 256 +
+      byteAt (octets p.val) (i.val + 3) ⦄ := by
+  unfold wire.be32
+  step*
+  have h1 := i1.hBounds; have h3 := i3.hBounds; have h5 := i5.hBounds; have h7 := i7.hBounds
+  simp only [UScalar.val_or]
+  rw [i12_post, UScalar.val_or, i10_post, UScalar.val_or, i8_post, i9_post, i11_post,
+    a_post, b_post, c_post, d_post, cast8_32, cast8_32, cast8_32, cast8_32,
+    small_shift _ _ (by simpa using h1) (by omega), small_shift _ _ (by simpa using h3) (by omega),
+    small_shift _ _ (by simpa using h5) (by omega),
+    bytes4_or _ _ _ _ (by simpa using h3) (by simpa using h5) (by simpa using h7),
+    i1_post, i3_post, i5_post, i7_post, i2_post, i4_post, i6_post]
+
+/-- A fragment that passes RFC 8200 4.5's checks and fits EMTU_R is queued. -/
+theorem fragment6_queues {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
+    {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S}
+    (call : Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released)
+    (queueable : IpSpec.Queueable (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+      fp.val)
+    (fits : IpSpec.Fits6 (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val fp.val) :
+    reassembly6.Ip.fragment6 inst s packet at_ fp field released =
+      reassembly6.Ip.queue6 inst s packet at_ fp field released := by
+  obtain ⟨room, inside, small, f40⟩ := call.sizes
+  obtain ⟨sl, two, eight, finish, nh, hv, twov, eightv, finishv, nhv, front⟩ :=
+    fragment6_front bytes laws s packet at_ fp field released room inside small f40
+  obtain ⟨aligned, short, headers, notWhole⟩ := queueable
+  have len := piece6_length (octets (bytes packet)) at_.limit.val fp.val
+    (by rw [octets_length]; exact inside)
+  have a1 : ¬ (IpSpec.fragMore (octets (bytes packet)) fp.val = true ∧
+      (at_.limit.val - (fp.val + 8)) % 8 ≠ 0) := by
+    rintro ⟨more, odd⟩
+    have := aligned (by rw [piece6_more]; exact more)
+    rw [len] at this
+    exact odd this
+  have fits' : ¬ s.config.emtu6.val < 40 + finish.val := by
+    unfold IpSpec.Fits6 at fits
+    rw [finishv]
+    simp only [conf] at fits
+    omega
+  rw [front, ite_eq_right a1, ite_eq_right (by rw [← finishv] at short; omega)]
+  by_cases o : IpSpec.fragOffset (octets (bytes packet)) fp.val = 0
+  · have more : IpSpec.fragMore (octets (bytes packet)) fp.val = true := by
+      cases h : IpSpec.fragMore (octets (bytes packet)) fp.val
+      · exact absurd ⟨o, h⟩ notWhole
+      · rfl
+    have hl : at_.limit.val ≤ sl.val.length := by rw [hv]; exact inside
+    rw [ite_eq_left o, ite_eq_left more,
+      headers_included_spec s.config Q S F H sl at_.limit fp hl small room, hv, headers o,
+      bind_ok, ite_eq_left rfl, ite_eq_right fits']
+  · rw [ite_eq_right o, ite_eq_right fits']
+
+/-- What `queue6` reads first: the fragment's key (RFC 8200 4.5: Source,
+Destination, Identification), and the live row of that key in the walk's
+spec state. -/
+theorem queue6_front {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
+    {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S}
+    (call : Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released) :
+    ∃ (sl : Slice U8) (a b : U128) (four : Usize) (i : U32),
+      inst.coreconvertAsRefSelfSliceU8Inst.as_ref packet = ok sl ∧ sl.val = bytes packet ∧
+      wire.be128 sl 8#usize = ok a ∧ wire.be128 sl 24#usize = ok b ∧
+      fp + 4#usize = ok four ∧ wire.be32 sl four = ok i ∧
+      key (.V6 a b i) = IpSpec.key6 (octets (bytes packet)) fp.val := by
+  obtain ⟨room, inside, small, f40⟩ := call.sizes
+  obtain ⟨sl, hsl, hv⟩ := laws.read packet
+  have len : 40 ≤ sl.val.length := by rw [hv]; omega
+  obtain ⟨a, ha, hav⟩ := be128_spec sl 8#usize (by simp) (by simp; omega)
+  obtain ⟨b, hb, hbv⟩ := be128_spec sl 24#usize (by simp) (by simp; omega)
+  obtain ⟨four, hfour, hfourv⟩ := ok_of_spec (Usize.add_spec (x := fp) (y := 4#usize)
+    (by scalar_tac))
+  have fourv : four.val = fp.val + 4 := by simpa using hfourv
+  obtain ⟨i, hi, hiv⟩ := ok_of_spec (be32_any sl four (by rw [fourv]; scalar_tac))
+  refine ⟨sl, a, b, four, i, hsl, hv, ha, hb, hfour, hi, ?_⟩
+  have e1 : a16 a = IpSpec.source6 (octets (bytes packet)) := by rw [hav, hv]; rfl
+  have e2 : a16 b = IpSpec.destination6 (octets (bytes packet)) := by rw [hbv, hv]; rfl
+  have e3 : i.val = IpSpec.fragId (octets (bytes packet)) fp.val := by
+    rw [hiv, fourv, hv]
+    unfold IpSpec.fragId
+    simp only [FictionetSpec.Ip.be32, FictionetSpec.Ip.beNat, List.range_succ]
+    simp
+    omega
+  show IpSpec.Key.v6 (a16 a) (a16 b) i.val = _
+  rw [e1, e2, e3]
+  rfl
+
+/-- RFC 8200 4.5, RFC 1122 3.2.2.3 (`Receive6.full`): a fragment of a new
+packet with every reassembly slot of the walk's spec state taken is
+dropped; the walk ends with the released rows freed. -/
+theorem fragment6_full {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
+    {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S}
+    (call : Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released)
+    (queueable : IpSpec.Queueable (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+      fp.val)
+    (fits : IpSpec.Fits6 (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val fp.val)
+    (absent : m1.lookup (IpSpec.key6 (octets (bytes packet)) fp.val) = none)
+    (occupied : (conf s.config Q S F H).slots ≤ m1.slots.length) :
+    Fragment6Done bytes inst s m p0 lm packet at_ fp field released := by
+  refine fragment6_drop_of bytes call (.full _ _ _ _ _ _ _ _ _ fp.val field.val
+    call.walked queueable fits absent occupied) (fun s' hs' => ?_)
+  rw [fragment6_queues bytes laws call queueable fits]
+  obtain ⟨sl, a, b, four, i, hsl, hv, ha, hb, hfour, hi, hk⟩ := queue6_front bytes laws call
+  obtain ⟨found, hfound, where_⟩ :=
+    live_slot_spec bytes inst s m m1 call.rel released call.released (.V6 a b i)
+  rw [hk] at where_
+  obtain ⟨ks, -, -, lenEq⟩ := Released6.keys bytes call.rel call.released
+  have chainLen : s.slot_chain.len.val = m.slots.length := by
+    obtain ⟨-, xs, holdS, -, inSlots, -⟩ := call.rel.slots
+    rw [holdS.length, inSlots.length_eq]
+  rcases where_ with ⟨big, -⟩ | ⟨below, -, r, e, -, -, live, -⟩
+  · have ge : found ≥ S := (UScalar.le_equiv _ _).mpr big
+    obtain ⟨held, hheld, hheldv⟩ := ok_of_spec (Usize.sub_spec (x := s.slot_chain.len)
+      (y := released.count) (by omega))
+    obtain ⟨lim, hlim, hlimv⟩ := slot_limit_spec inst s
+    have full : held ≥ lim := (UScalar.le_equiv _ _).mpr (by rw [hlimv, hheldv.1]; omega)
+    unfold reassembly6.Ip.queue6
+    simp only [hsl, bind_ok, ha, hb, hfour, hi, hfound, ge, ↓reduceIte, hheld, hlim, full, hs']
+  · rw [absent] at live
+    cases live
+
 end Reassembly6
 
 end IpRust
@@ -1627,3 +1755,4 @@ end IpRust
 #print axioms IpRust.slot_of_any
 #print axioms IpRust.holds_spec
 #print axioms IpRust.live_slot_spec
+#print axioms IpRust.fragment6_full
