@@ -4,6 +4,7 @@ public import FictionetCore
 public import Table
 public import RttSpec
 public import RttFacts
+import all Aeneas.Std.Scalar.SaturatingOps
 
 @[expose] public section
 
@@ -37,6 +38,19 @@ def event : rtt.TcpTimerEvent → RttSpec.Tcp.TimerEvent
   | .Acknowledgment newData outstanding => .acknowledgment newData outstanding
   | .RestartedAfterExpiry => .restartedAfterExpiry
 
+/-- `u128::from` on a `u64` is the zero-extending cast `as u128`. -/
+theorem from_u64 (x : U64) : core.convert.num.FromU128U64.from x = UScalar.cast .U128 x := rfl
+
+/-- `saturating_sub` is natural-number (truncated) subtraction. -/
+theorem saturating_sub_val (a b : U128) :
+    (core.num.U128.saturating_sub a b).val = a.val - b.val := by
+  simp only [core.num.U128.saturating_sub, UScalar.saturating_sub, UScalar.val,
+    BitVec.toNat_ofNat, Nat.zero_max]
+  exact Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ _) a.bv.isLt)
+
+/-- `div_ceil` rounds up: it is `(a + b - 1) / b`. -/
+theorem ceilDiv_eq (a b : Nat) : a ⌈/⌉ b = (a + b - 1) / b := Nat.ceilDiv_eq_add_pred_div a b
+
 theorem minimum_spec (a b : U128) :
     rtt.minimum a b ⦃ result => result.val = min a.val b.val ⦄ := by
   unfold rtt.minimum
@@ -50,12 +64,8 @@ theorem maximum_spec (a b : U128) :
 theorem subtract_spec (a b : U128) :
     rtt.subtract a b ⦃ result => result.val = a.val - b.val ⦄ := by
   unfold rtt.subtract
-  split
-  · simp only [spec_ok]; scalar_tac
-  · obtain ⟨result, hr, hv, _⟩ := TableProofs.ok_of_spec
-      (U128.sub_spec (x := a) (y := b) (by scalar_tac))
-    rw [hr]
-    simpa only [spec_ok] using hv
+  simp only [spec_ok]
+  exact saturating_sub_val a b
 
 theorem first_spec (value : U64) :
     rtt.first value ⦃ result => estimate result = RttSpec.Precision.first value.val ⦄ := by
@@ -90,11 +100,11 @@ theorem next_spec (before : rtt.Estimate) (value : U64)
   simp only [RttSpec.Precision.Estimate.Bounded, estimate, interval,
     RttSpec.Precision.endpointLimit, RttSpec.Precision.scale] at bounded
   unfold rtt.next
-  simp only [rtt.SCALE]
+  simp only [rtt.SCALE, from_u64]
   step* by scalar_tac
   all_goals simp_all [estimate, interval, RttSpec.Precision.next,
     RttSpec.Precision.average, RttSpec.Precision.point, RttSpec.Precision.deviation,
-    RttSpec.Precision.scale, RttSpec.ceilDiv]
+    RttSpec.Precision.scale, RttSpec.ceilDiv, ceilDiv_eq]
 
 theorem limit_duration_spec (cfg : rtt.TcpConfig) (duration : U128) :
     rtt.limit_duration cfg duration ⦃ result =>
@@ -102,7 +112,7 @@ theorem limit_duration_spec (cfg : rtt.TcpConfig) (duration : U128) :
         | none => max cfg.minimum.val duration.val
         | some cap => min cap.val (max cfg.minimum.val duration.val)) ⦄ := by
   unfold rtt.limit_duration
-  simp only [rtt.HORIZON]
+  simp only [rtt.HORIZON, from_u64]
   cases cfg.maximum <;> step* by scalar_tac
   all_goals simp_all [RttSpec.clockLimit]
 
@@ -115,11 +125,11 @@ theorem timeout_spec (cfg : rtt.TcpConfig) (bounds : rtt.Estimate)
   simp only [RttSpec.Precision.Estimate.Bounded, estimate, interval,
     RttSpec.Precision.endpointLimit, RttSpec.Precision.scale] at bounded
   unfold rtt.timeout
-  simp only [rtt.SCALE]
+  simp only [rtt.SCALE, from_u64]
   step* by scalar_tac
   all_goals cases h : cfg.maximum <;>
     simp_all [RttSpec.Precision.timeout, config, estimate, interval,
-      RttSpec.Precision.scale, RttSpec.ceilDiv]
+      RttSpec.Precision.scale, RttSpec.ceilDiv, ceilDiv_eq]
 
 theorem config_new_spec (granularity initial floor : U64) (ceiling : Option U64) :
     rtt.TcpConfig.new granularity initial floor ceiling ⦃ result =>
@@ -244,6 +254,23 @@ theorem deadline_spec (time : U128) (idle : U64) :
 
 attribute [local step] deadline_spec
 
+/-- `running.map(|time| deadline(u128::from(time), idle))` is the match it replaced. -/
+theorem timer_map (running : Option U64) (idle : U64) :
+    core.option.Option.map rtt.Tcp.timer.closure.Insts.CoreOpsFunctionFnOnceTupleU64TimerOutcome
+      running idle =
+    (match running with
+    | none => ok none
+    | some time => do
+      let i ← lift (UScalar.cast .U128 time)
+      let «to» ← rtt.deadline i idle
+      ok (some «to»)) := by
+  cases running with
+  | none => rfl
+  | some time =>
+    simp only [core.option.Option.map, lift, bind_ok,
+      rtt.Tcp.timer.closure.Insts.CoreOpsFunctionFnOnceTupleU64TimerOutcome.call_once, from_u64]
+    rfl
+
 theorem tcp_timer_spec (before : rtt.Tcp) (running : Option U64) (now idle : U64)
     (action : rtt.TcpTimerEvent) (bounded : (tcp before).Bounded) :
     rtt.Tcp.timer before running now idle action ⦃ result => result.map outcome =
@@ -251,6 +278,7 @@ theorem tcp_timer_spec (before : rtt.Tcp) (running : Option U64) (now idle : U64
   have bound := bounded.1
   simp only [tcp, RttSpec.clockLimit] at bound
   unfold rtt.Tcp.timer
+  simp only [from_u64, timer_map]
   cases action <;> cases running <;> step* +splitIte by scalar_tac
   all_goals simp_all [RttSpec.FiniteTcp.timer, RttSpec.Tcp.timer, event, tcp]
 
@@ -266,7 +294,7 @@ theorem tcp_smoothed_spec (before : rtt.Tcp) (bounded : (tcp before).Bounded) :
       RttSpec.Precision.endpointLimit, RttSpec.Precision.scale] at hb
     simp only [rtt.SCALE]
     step* by scalar_tac
-    all_goals simp_all [tcp, estimate, interval, RttSpec.ceilDiv, RttSpec.Precision.scale]
+    all_goals simp_all [tcp, estimate, interval, RttSpec.ceilDiv, ceilDiv_eq, RttSpec.Precision.scale]
     all_goals scalar_tac
 
 theorem eligible_matches_spec (test : rtt.Eligible) (observation : rtt.TcpSample) :

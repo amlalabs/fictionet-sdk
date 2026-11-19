@@ -154,7 +154,7 @@ theorem held_execution_has_prior_approval (history : ServerHistory api initial e
     ∃ (a : AuthClaims f) (job : Job f),
       PriorApproval entries s.now a job none api ∧ value = api.execute job.call ∧
       usedGrant after.jobs a.common.ref = true := by
-  obtain ⟨token, a, g, _, job, key, verified, grant, _, _, _, _, allowed, _, _, _, result, spent⟩ :=
+  obtain ⟨token, a, g, _, job, key, verified, grant, _, _, _, _, allowed, _, _, _, result, spent, _⟩ :=
     held_poll_execution_refines p api final.resource after s req pending value poll executed
   exact ⟨a, job, history.bind_approval _ s.now req token a g job none
     (origin token key) clock verified grant allowed, result, spent⟩
@@ -173,7 +173,7 @@ theorem retried_execution_has_prior_approval (history : ServerHistory api initia
     (executed : final.resource.step p api s req = (after, .result (.executed value))) :
     ∃ job : Job f, PriorApproval entries s.now a job (some call) api ∧ value = api.execute call ∧
       usedGrant after.jobs a.common.ref = true := by
-  obtain ⟨_, job, _, _, _, allowed, _, _, _, result, spent⟩ :=
+  obtain ⟨_, job, _, _, _, allowed, _, _, _, result, spent, _⟩ :=
     retried_call_execution_refines p api final.resource after s req call token a g value invoke
       key verified grant perCall executed
   exact ⟨job, history.bind_approval _ s.now req token a g job (some call) origin clock

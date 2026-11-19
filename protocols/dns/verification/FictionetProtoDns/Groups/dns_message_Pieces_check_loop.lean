@@ -8,7 +8,7 @@ public import FictionetProtoDns.Groups.dns_message_Question
 public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_Stage
 public import FictionetProtoDns.Groups.dns_message_Part
-public import FictionetProtoDns.Groups.dns_message_Pieces_entry
+public import FictionetProtoDns.Groups.dns_message_Pieces_entry_closure
 public import FictionetProtoDns.Groups.dns_message_DataRule_new
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_end
 @[expose] public section

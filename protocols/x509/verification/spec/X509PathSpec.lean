@@ -286,6 +286,9 @@ certificate_revoked and certificate_unknown). -/
 inductive Failure where
   | pathInput | certificate | issuer | signature | validity | revoked | revocation
   | nameConstraints | policy | mapping | ca | pathLength | keyUsage
+  /-- Not a path failure: a path validates, but its target fails the TLS
+  peer's reference identity or key usage (`TlsCertificate.Authenticated`). -/
+  | identity
   deriving DecidableEq, Repr
 
 /-- Section 6.1.3(a)(3): the failure for a status that is not good. -/

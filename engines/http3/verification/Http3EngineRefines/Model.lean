@@ -1,0 +1,358 @@
+import Http3EngineSpec
+import FictionetEngineHttp3
+import Deque
+import Http3EngineRefines.Rows
+
+/-! # The translated HTTP/3 engine as a spec state
+
+What each value of the Aeneas translation of `engines/http3/src` means in
+`Http3EngineSpec` (namespace `Http3Engine`), and the relation `Rel` between
+a translated engine and a spec `Connection`.
+
+The glue is conversion only. Identities and counters are the spec's
+naturals; a stream row's fields the engine does not keep are the spec's
+initial values. `Lower.Settings` names the configuration's local SETTINGS,
+which the spec writes out in the command (`.frame id (.settings
+c.localSettings)`).
+
+`Rel` relates every field of the spec connection. The fields no event of
+this engine changes yet (pushes, GOAWAY, deferred control frames, the QPACK
+tables and counts, peer SETTINGS and the push maxima) are related to their
+initial values in `Unfilled`; the transitions that change them are not
+written. The owed QPACK feedback is the engine's `feedback` deque. `Rel`
+also carries the facts about reachable states the refinement uses: the
+queue charges and the capacity bound (`Output.Bounded`), the counts, no
+epoch barrier outside a restart, a client has no request row, and a request
+row still receiving has taken nothing. -/
+
+open Aeneas Aeneas.Std Result
+
+namespace Http3EngineRefines
+
+abbrev Engine (ROWS LOWER UPPER : Usize) := fictionet_engine_http3.Http3 ROWS LOWER UPPER
+
+/-! ## Values -/
+
+def role : fictionet_engine_http3.Role → Http3Spec.Role
+  | .Client => .client
+  | .Server => .server
+
+def direction : fictionet_engine_http3.Direction → Http3Stream.Direction
+  | .Bidi => .bidi
+  | .Uni => .uni
+
+def request (r : fictionet_engine_http3.OpenRequest) : Http3Stream.OpenRequest :=
+  ⟨r.epoch.val, r.ticket.val, direction r.direction⟩
+
+def failure : fictionet_engine_http3.OpenFailure → Http3Stream.OpenFailure
+  | .Closed => .closed
+  | .Exhausted => .exhausted
+
+def cause : fictionet_engine_http3.CloseCause → Http3Stream.CloseCause
+  | .Application code => .application code.val
+  | .Transport code => .transport code.val
+  | .Tls alert => .tls alert.val
+  | .IdleTimeout => .idleTimeout
+  | .HandshakeFailure => .handshakeFailure
+  | .LocalExhaustion => .localExhaustion
+  | .ProviderClosed => .providerClosed
+
+def error : fictionet_engine_http3.Error → Http3Engine.Error
+  | .NoError => .noError
+  | .General => .general
+  | .Internal => .internal
+  | .StreamCreation => .streamCreation
+  | .ClosedCritical => .closedCritical
+  | .FrameUnexpected => .frameUnexpected
+  | .Frame => .frame
+  | .ExcessiveLoad => .excessiveLoad
+  | .Id => .id
+  | .Settings => .settings
+  | .MissingSettings => .missingSettings
+  | .RequestRejected => .requestRejected
+  | .RequestCancelled => .requestCancelled
+  | .RequestIncomplete => .requestIncomplete
+  | .Message => .message
+  | .Connect => .connect
+  | .VersionFallback => .versionFallback
+  | .Decompression => .decompression
+  | .EncoderStream => .encoderStream
+  | .DecoderStream => .decoderStream
+  | .Unknown code => .unknown code.val
+
+def scope : fictionet_engine_http3.Scope → Http3Engine.Scope
+  | .Stream => .stream
+  | .Connection => .connection
+
+/-- A fault the byte reader found. -/
+def fault (f : fictionet_engine_http3.Fault) : Http3Engine.Fault := ⟨error f.error, scope f.scope⟩
+
+def critical : fictionet_engine_http3.Critical → Http3Engine.Critical
+  | .Control => .control
+  | .Encoder => .encoder
+  | .Decoder => .decoder
+
+def kind : fictionet_engine_http3.Kind → Http3Engine.Kind
+  | .Prefix => .prefix
+  | .Request => .request
+  | .Control => .control
+  | .Encoder => .encoder
+  | .Decoder => .decoder
+  | .PushPrefix => .pushPrefix
+  | .Ignored => .ignored
+
+/-- A row: the fields the engine keeps, every other field initial. -/
+def row (r : fictionet_engine_http3.Row) : Http3Engine.Stream :=
+  { kind := kind r.kind, isLocal := r.«local», receivingOpen := r.receiving_open,
+    sendingOpen := r.sending_open, settingsSeen := r.settings_seen,
+    peerAskedRejected := r.peer_asked_rejected,
+    receiving := if r.receiving_abandoned then { phase := .abandoned } else {},
+    cancellationNotified := r.cancellation_notified, decodingAbandoned := r.decoding_abandoned }
+
+def lower (c : Http3Engine.Config) : fictionet_engine_http3.Lower → Http3Engine.Lower
+  | .RequestOpen r => .requestOpen (request r)
+  | .Prefix stream k => .prefix stream.val (critical k).type
+  | .Settings stream => .frame stream.val (.settings c.localSettings)
+  | .Reset stream e => .reset stream.val (error e)
+  | .Stop stream e => .stop stream.val (error e)
+  | .Close e => .close (error e)
+  | .Shutdown k => .shutdown (cause k)
+  | .Keepalive => .keepalive
+  | .DiscardEarly old new => .discardEarly old.val new.val
+  | .StreamCancel decoder stream => .decoder decoder.val (.streamCancel stream.val)
+
+def upper : fictionet_engine_http3.Upper → Http3Engine.Upper
+  | .Allocated r stream => .allocated (request r) stream.val
+  | .AllocationFailed r reason => .allocationFailed (request r) (failure reason)
+  | .Closed k => .closed (cause k)
+  | .Fallback => .fallback
+  | .NewConnection => .newConnection
+  | .Cancelled stream e retry => .cancelled stream.val (error e) retry
+  | .RequestAborted stream => .requestAborted stream.val
+
+/-- An owed Stream Cancellation, as the spec's feedback list holds it. -/
+def owed (stream : U64) : Http3Engine.DecoderInstr × Nat := (.streamCancel stream.val, 0)
+
+/-- A translated event is a spec event. Unknown stream octets are named by
+their count: any spec octets of that length. -/
+def EventRel : fictionet_engine_http3.Event → Http3Engine.Event → Prop
+  | .SendOpportunity, e => e = .sendOpportunity
+  | .OpenQpack k, e => e = .openQpack (critical k)
+  | .Allocate d, e => e = .allocate (direction d)
+  | .AbandonAllocation d stream, e => e = .abandonAllocation (direction d) stream.val
+  | .RetireStream stream, e => e = .retireStream stream.val
+  | .Opened r stream, e => e = .opened (request r) stream.val
+  | .OpenFailed r reason, e => e = .openFailed (request r) (failure reason)
+  | .PeerOpen stream, e => e = .peerOpen stream.val
+  | .Prefix stream k stop, e => e = .prefix stream.val k.val stop
+  | .UnknownData stream length, e =>
+      ∃ bytes : Http3Engine.Bytes, bytes.length = length.val ∧ e = .unknownData stream.val bytes
+  | .Malformed stream f, e => e = .malformed stream.val (fault f)
+  | .Finish stream, e => e = .finish stream.val
+  | .Reset stream err, e => e = .reset stream.val (error err)
+  | .Stop stream err, e => e = .stop stream.val (error err)
+  | .StopReading stream, e => e = .stopReading stream.val
+  | .CancelRequest stream err, e => e = .cancelRequest stream.val (error err)
+  | .Tick now, e => e = .tick now.val
+  | .TransportActivity, e => e = .transportActivity
+  | .EarlyOutcome epoch accepted, e => e = .earlyOutcome epoch.val accepted
+  | .EarlyRestarted old new, e => e = .earlyRestarted old.val new.val
+  | .Excessive, e => e = .excessive
+  | .Keepalive, e => e = .keepalive
+  | .IdleClose, e => e = .idleClose
+  | .AbortConnection, e => e = .abortConnection
+  | .TransportClosed k, e => e = .transportClosed (cause k)
+  | .OriginInvalid, e => e = .originInvalid
+  | .ServiceUnavailable, e => e = .serviceUnavailable
+  | .Drain l u, e => e = .drain l.val u.val
+
+/-- The translated configuration is the spec configuration's scalars. The
+spec's HTTP services, settings list and static table are the owner's; the
+engine keeps how many local settings there are, whether they advertise a
+dynamic table, and the field section size they advertise. -/
+structure ConfigRel (cfg : fictionet_engine_http3.Config) (c : Http3Engine.Config) : Prop where
+  role : c.role = role cfg.role
+  decoder : cfg.decoder_required = decide (Http3Engine.DecoderRequired c)
+  settings : c.localSettings.length = cfg.settings_count.val
+  fieldMax : c.fieldMax = cfg.field_max.val
+  maxBidirectional : c.maxBidirectional = cfg.max_bidirectional.val
+  bidirectionalCredit : c.bidirectionalCredit = cfg.bidirectional_credit.val
+  maxUnidirectional : c.maxUnidirectional = cfg.max_unidirectional.val
+  unidirectionalCredit : c.unidirectionalCredit = cfg.unidirectional_credit.val
+  pushWait : c.pushWaitMilliseconds = cfg.push_wait.val
+  idleTimeout : c.idleTimeoutMilliseconds = cfg.idle_timeout.val
+  rememberedPushes : c.maximumRememberedPushes = cfg.maximum_remembered_pushes.val
+  unknownBytes : c.maximumUnknownBytes = cfg.maximum_unknown_bytes.val
+  localStreams : c.maximumLocalStreams = cfg.maximum_local_streams.val
+  /-- A request with no fields may be retried (`RetrySafe` of a row this
+  engine keeps). -/
+  idempotent : cfg.idempotent_empty = true ↔ c.http.idempotent []
+
+/-- The output capacity of a translated configuration. -/
+def capacity (cfg : fictionet_engine_http3.Config) : Http3Engine.Interface.Output.Capacity :=
+  ⟨cfg.capacity.lower.val, cfg.capacity.upper.val, cfg.capacity.outstanding.val,
+    cfg.capacity.mandatory.val⟩
+
+/-- What `new` checked (`fits`): the types hold every row and item the
+configuration admits, and no charge sum overflows. -/
+structure Fits (ROWS LOWER UPPER : Usize) (cfg : fictionet_engine_http3.Config) : Prop where
+  rows : cfg.max_bidirectional.val + cfg.max_unidirectional.val + cfg.maximum_local_streams.val + 3 ≤ ROWS.val
+  lower : cfg.capacity.lower.val + cfg.capacity.mandatory.val ≤ LOWER.val
+  upper : cfg.capacity.upper.val ≤ UPPER.val
+  capacityLower : cfg.capacity.lower.val < 2 ^ 62
+  capacityMandatory : cfg.capacity.mandatory.val < 2 ^ 62
+  capacityUpper : cfg.capacity.upper.val < 2 ^ 62
+  settings : cfg.settings_count.val < 2 ^ 62
+
+/-! ## The rows -/
+
+abbrev Entries := List (U64 × fictionet_engine_http3.Row)
+
+/-- The row a stream identity names. -/
+def lookup (rs : Entries) (id : Nat) : Option Http3Engine.Stream :=
+  (rs.find? fun p => p.1.val == id).map fun p => row p.2
+
+/-- The spec's request rows: the count the engine keeps as `messages`. -/
+def isRequest (a : Http3Engine.Connection) (id : Nat) : Bool :=
+  match a.streams id with
+  | some r => r.kind == .request
+  | none => false
+
+/-- The number of local critical streams not yet open. -/
+def unopened (a : Http3Engine.Connection) : Nat :=
+  [a.localControl, a.localEncoder, a.localDecoder].countP Option.isNone
+
+/-! ## The relation -/
+
+/-- The spec fields no event of this engine changes yet, at the values
+`initial` gives them. -/
+structure Unfilled (c : Http3Engine.Config) (a : Http3Engine.Connection) : Prop where
+  pushIds : a.pushIds = []
+  pushPermissions : a.pushPermissions = []
+  pushes : ∀ push, a.pushes push = none
+  peerSettings : a.peerSettings = (Http3Engine.initial c a.negotiated).peerSettings
+  settingsReceived : a.settingsReceived = false
+  sentGoaway : a.sentGoaway = none
+  goawayFloor : a.goawayFloor = 0
+  peerGoaway : a.peerGoaway = none
+  deferred : a.deferredControl = []
+  sentMaximumPush : a.sentMaximumPush = none
+  peerMaximumPush : a.peerMaximumPush = none
+  /-- Every QPACK field but the owed feedback (`Core.feedbackHeld`). -/
+  qpack : a.qpack = { feedback := a.qpack.feedback }
+  pushCount : a.pushCount = 0
+
+/-- The translated engine `s` is the spec connection `a` under configuration
+`c`, before the capacity check: everything but `Output.Bounded`. -/
+structure Core {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS LOWER UPPER)
+    (a : Http3Engine.Connection) : Prop where
+  config : ConfigRel s.config c
+  fits : Fits ROWS LOWER UPPER s.config
+  /-- The capacity meets the spec's floor (`new` checked it; the
+  configuration never changes). -/
+  floor : Http3Engine.Interface.Output.Floor c (capacity s.config)
+  closed : a.closed = s.closed
+  restart : a.restartPending = s.restart_pending.map (·.val)
+  early : a.earlyPending = s.early_pending
+  earlyAttempted : a.negotiated.earlyAttempted = s.early_attempted
+  earlyAccepted : a.negotiated.earlyAccepted = s.early_accepted
+  now : a.now = s.now.val
+  lastActivity : a.lastActivity = s.last_activity.val
+  epoch : a.epoch = s.epoch.val
+  opening : a.opening = s.opening.map request
+  applicationBidi : a.applicationBidi = s.application_bidi.map request
+  applicationUni : a.applicationUni = s.application_uni.map request
+  availableBidi : a.availableBidi = s.available_bidi.map (·.val)
+  availableUni : a.availableUni = s.available_uni.map (·.val)
+  ticket : a.nextOpenTicket = if s.tickets_spent then Http3Stream.counterBound else s.next_ticket.val
+  ticketFloor : 3 ≤ a.nextOpenTicket
+  localControl : a.localControl = s.local_control.map (·.val)
+  localEncoder : a.localEncoder = s.local_encoder.map (·.val)
+  localDecoder : a.localDecoder = s.local_decoder.map (·.val)
+  peerControl : a.peerControl = s.peer_control.map (·.val)
+  peerEncoder : a.peerEncoder = s.peer_encoder.map (·.val)
+  peerDecoder : a.peerDecoder = s.peer_decoder.map (·.val)
+  originUsable : a.originUsable = s.origin_usable
+  unknownBytes : a.unknownBytes = s.unknown_bytes.val
+  /-- The provider commands, front first, and their charges. -/
+  lowerHeld : ∃ xs, DequeProofs.Holds s.lower xs ∧ a.lower = xs.map (lower c)
+  application : s.charge.application.val = Http3Engine.Interface.Output.applicationCharge a.lower
+  /-- The mandatory charge counts the owed feedback (`Output.deferred`). -/
+  mandatory : s.charge.mandatory.val =
+    Http3Engine.Interface.Output.mandatoryCharge a.lower + Http3Engine.Interface.Output.deferred a
+  /-- The streams owed a Stream Cancellation, oldest first. -/
+  feedbackHeld : ∃ ids, DequeProofs.Holds s.feedback ids ∧ a.qpack.feedback = ids.map owed
+  /-- The notifications, oldest first, and their charge. -/
+  upperHeld : ∃ ys, DequeProofs.Holds s.upper ys ∧ a.upper = ys.map upper
+  upperCharge : s.charge.upper.val = (a.upper.map Http3Engine.Interface.Output.upper).sum
+  /-- The rows, in the spec's order. -/
+  rowsHeld : ∃ rs, Http3Rows.Holds s.rows rs ∧ (rs.map (·.1.val)).Nodup ∧
+    a.streamIds = rs.map (·.1.val) ∧ ∀ id, a.streams id = lookup rs id
+  peerBidi : s.peer_bidi.val = Http3Engine.peerRowCount c a true
+  peerUni : s.peer_uni.val = Http3Engine.peerRowCount c a false
+  /-- Every local row is a critical stream's. -/
+  localRows : Http3Engine.localRowSlots c a = 3
+  unfilled : Unfilled c a
+  /-- Facts of every reachable state. -/
+  barriers : a.restartPending = none → ∀ out ∈ a.lower, out.epochBarrier = false
+  restartClient : a.restartPending ≠ none → c.role = .client
+  openingTicket : ∀ r, a.opening = some r → r.ticket < 3 ∧ r.direction = .uni
+  pendingTicket : ∀ r, a.applicationBidi = some r ∨ a.applicationUni = some r → 3 ≤ r.ticket
+  clientRequests : ∀ id r, a.streams id = some r → r.kind = .request → c.role = .server
+  /-- A request row is a peer's bidirectional stream, and while it still
+  receives it has taken nothing (receiving phase `initial`). -/
+  requestsOpen : ∀ id r, a.streams id = some r → r.kind = .request →
+    id % 4 < 2 ∧ Http3Engine.localStreamId c id = false ∧ (r.receivingOpen = true → r.receiving = {})
+  /-- Peer rows stay within the stream credit granted (`PeerOpenCredit`). -/
+  peerBound : Http3Engine.peerRowCount c a true ≤ c.maxBidirectional ∧
+    Http3Engine.peerRowCount c a false ≤ c.maxUnidirectional
+  /-- Every local row is a critical stream's. -/
+  localCritical : ∀ id r, a.streams id = some r → Http3Engine.localStreamId c id = true →
+    r.kind = .control ∨ r.kind = .encoder ∨ r.kind = .decoder
+
+/-- `Core` and the capacity bound: a reachable state. -/
+structure Rel {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS LOWER UPPER)
+    (a : Http3Engine.Connection) : Prop extends Core c s a where
+  bounded : Http3Engine.Interface.Output.Bounded (capacity s.config) a
+
+/-! ## The two sides of a step -/
+
+/-- The charge `prepare` computes is every term of `Output.Bounded` for `a`:
+the application share of the commands, their mandatory share with the
+deferred duties (`Output.deferred`), and the notifications; no section is
+retained, which the engine keeps no counter for. -/
+def ChargeOf (ch : fictionet_engine_http3.Charge) (a : Http3Engine.Connection) : Prop :=
+  ch.application.val = Http3Engine.Interface.Output.applicationCharge a.lower ∧
+  ch.mandatory.val = Http3Engine.Interface.Output.mandatoryCharge a.lower +
+    Http3Engine.Interface.Output.deferred a ∧
+  ch.upper.val = (a.upper.map Http3Engine.Interface.Output.upper).sum ∧
+  Http3Engine.outstandingStorage a.qpack.outstanding = 0
+
+/-- What `reserve` checks: the charge is within the capacity. -/
+def Within (ch : fictionet_engine_http3.Charge) (cap : Http3Engine.Interface.Output.Capacity) : Prop :=
+  ch.application.val ≤ cap.lower ∧ ch.mandatory.val ≤ cap.mandatory ∧ ch.upper.val ≤ cap.upper
+
+/-- For the charge of a state, `reserve`'s check is `Output.Bounded`. -/
+theorem within_iff {ch : fictionet_engine_http3.Charge} {a : Http3Engine.Connection}
+    {cap : Http3Engine.Interface.Output.Capacity} (hc : ChargeOf ch a) :
+    Within ch cap ↔ Http3Engine.Interface.Output.Bounded cap a := by
+  obtain ⟨hA, hM, hU, hO⟩ := hc
+  unfold Within Http3Engine.Interface.Output.Bounded
+  rw [hA, hM, hU, hO]
+  simp only [Nat.zero_le, and_true]
+
+/-- What `prepare` decided, on both sides. `none`: the spec has no step for
+the event. `some`: the
+spec steps to a connection whose queue charge `prepare` computed, and when
+that charge is within the capacity (what `reserve` checks), `commit` makes
+the step to a related state. With `within_iff`, the charge is within the
+capacity exactly when the spec's successor is `Output.Bounded`. -/
+def Prepared {ROWS LOWER UPPER : Usize} (c : Http3Engine.Config) (s : Engine ROWS LOWER UPPER)
+    (a : Http3Engine.Connection) (e : Http3Engine.Event) :
+    Option (fictionet_engine_http3.Transition × fictionet_engine_http3.Charge) → Prop
+  | none => ¬ ∃ a', Http3Engine.Step c a e a'
+  | some (t, ch) => ∃ a', Http3Engine.Step c a e a' ∧ ChargeOf ch a' ∧
+      (Within ch (capacity s.config) →
+        ∃ s', fictionet_engine_http3.Http3.commit s t = ok s' ∧ s'.config = s.config ∧ Rel c s' a')
+
+end Http3EngineRefines

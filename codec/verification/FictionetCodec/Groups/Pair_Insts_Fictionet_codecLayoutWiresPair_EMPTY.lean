@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.layout_Layout
-public import FictionetCodec.Groups.layout_Wires
+public import FictionetCodec.Groups.layout_FieldPlace
 public import FictionetCodec.Groups.layout_field_name
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_shifted
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_length

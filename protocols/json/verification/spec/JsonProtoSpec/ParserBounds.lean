@@ -44,7 +44,7 @@ theorem push_room
     change len.val ≤ capacity.val
     omega
 
-private theorem bind_returns {α β : Type} (call : Result α) (rest : α → Result β)
+theorem bind_returns {α β : Type} (call : Result α) (rest : α → Result β)
     (value : β) : (do let arg ← call; rest arg) = ok value ↔
       ∃ arg, call = ok arg ∧ rest arg = ok value := by
   change Std.bind call rest = ok value ↔ _
@@ -74,7 +74,7 @@ private theorem bind_returns {α β : Type} (call : Result α) (rest : α → Re
       congrArg Prod.fst (ok_injective same)
     cases different
 
-private theorem advance_value {position ending : Usize}
+theorem advance_value {position ending : Usize}
     (advance : position + 1#usize = ok ending) : ending.val = position.val + 1 := by
   have arithmetic := UScalar.add_equiv position 1#usize
   rw [advance] at arithmetic
@@ -144,16 +144,26 @@ theorem container_at_depth_limit (input : Slice U8) (position depth : Usize) (ki
     parse.value_end input position kind depth limits spelling = ok (.Err .DepthLimit) := by
   rcases container with rfl | rfl <;> simp [parse.value_end, full]
 
-/-- Each successful child insertion occupies one previously unused slot. -/
-theorem child_progress {capacity : Usize} {index next : parse.Index capacity}
+/-- A successful child step reads the prefix and value, reserves a slot,
+finds the predecessor, links the node, and enters the new value. -/
+theorem child_stages {capacity : Usize} {index next : parse.Index capacity}
     {input : Slice U8} {cursor following : parse.Cursor} {position : Usize}
     {limits : fictionet_proto_json.Limits} {spelling : Spelling}
     (inserted : parse.Index.child index input cursor position limits spelling =
       ok (.Ok following, next)) :
-    next.len.val = index.len.val + 1 ∧ next.len.val ≤ capacity.val := by
+    ∃ parent start memberName node slot intermediate previous,
+      Aeneas.Std.Array.index_usize index.nodes cursor.parent = ok parent ∧
+      parse.child_prefix input parent position limits spelling = ok (.Ok (start, memberName)) ∧
+      parse.value input start cursor.depth limits spelling = ok (.Ok node) ∧
+      parse.Index.push index {node with «name» := memberName, parent := cursor.parent} =
+        ok (.Ok slot, intermediate) ∧
+      parse.child_predecessor input intermediate parent memberName spelling = ok (.Ok previous) ∧
+      parse.Index.link intermediate cursor.parent slot previous = ok next ∧
+      parse.enter slot {node with «name» := memberName, parent := cursor.parent} cursor.depth =
+        ok following := by
   unfold parse.Index.child at inserted
-  obtain ⟨parent, _, parsed⟩ := (bind_returns _ _ _).mp inserted
-  obtain ⟨childStart, _, parsed⟩ := (bind_returns _ _ _).mp parsed
+  obtain ⟨parent, parentRead, parsed⟩ := (bind_returns _ _ _).mp inserted
+  obtain ⟨childStart, prefixRead, parsed⟩ := (bind_returns _ _ _).mp parsed
   cases childStart with
   | Err e =>
       simp [core.result.Result.Insts.CoreOpsTry.branch,
@@ -162,7 +172,7 @@ theorem child_progress {capacity : Usize} {index next : parse.Index capacity}
     obtain ⟨start, memberName⟩ := childStart
     dsimp only [uncurry] at parsed
     simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at parsed
-    obtain ⟨value, _, rest⟩ := (bind_returns _ _ _).mp parsed
+    obtain ⟨value, valueRead, rest⟩ := (bind_returns _ _ _).mp parsed
     cases value with
     | Err e =>
         simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at rest
@@ -175,17 +185,31 @@ theorem child_progress {capacity : Usize} {index next : parse.Index capacity}
           simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at rest
       | Ok child =>
         simp only [bind_ok] at rest
-        obtain ⟨predecessor, _, rest⟩ := (bind_returns _ _ _).mp rest
+        obtain ⟨predecessor, found, rest⟩ := (bind_returns _ _ _).mp rest
         cases predecessor with
         | Err e =>
             simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at rest
         | Ok previous =>
           simp only [bind_ok] at rest
           obtain ⟨linked, link, rest⟩ := (bind_returns _ _ _).mp rest
-          obtain ⟨entered, _, returned⟩ := (bind_returns _ _ _).mp rest
-          have nextEq : linked = next := congrArg Prod.snd (ok_injective returned)
-          rw [← nextEq, link_preserves_length link]
-          exact pushed_node_bound push
+          obtain ⟨entered, enter, returned⟩ := (bind_returns _ _ _).mp rest
+          have pair := ok_injective returned
+          have sameIndex : linked = next := congrArg Prod.snd pair
+          have sameCursor : entered = following :=
+            core.result.Result.Ok.inj (congrArg Prod.fst pair)
+          exact ⟨parent, start, memberName, node, child, intermediate, previous, parentRead,
+            prefixRead, valueRead, push, found, sameIndex ▸ link, sameCursor ▸ enter⟩
+
+/-- Each successful child insertion occupies one previously unused slot. -/
+theorem child_progress {capacity : Usize} {index next : parse.Index capacity}
+    {input : Slice U8} {cursor following : parse.Cursor} {position : Usize}
+    {limits : fictionet_proto_json.Limits} {spelling : Spelling}
+    (inserted : parse.Index.child index input cursor position limits spelling =
+      ok (.Ok following, next)) :
+    next.len.val = index.len.val + 1 ∧ next.len.val ≤ capacity.val := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, pushed, _, linked, _⟩ := child_stages inserted
+  rw [link_preserves_length linked]
+  exact pushed_node_bound pushed
 
 /-- A successful structural step either preserves the node count or adds one
 node within capacity. -/
@@ -230,7 +254,7 @@ private theorem returns_admissible {α : Type} (value : α) (property : Prop) :
 
 end
 
-private theorem finish_preserves_index {capacity : Usize} {index final : parse.Index capacity}
+theorem finish_preserves_index {capacity : Usize} {index final : parse.Index capacity}
     {input : Slice U8} {position : Usize} {spelling : Spelling}
     (finished : parse.finish input index position spelling = ok (.Ok final)) : final = index := by
   unfold parse.finish at finished
@@ -290,24 +314,31 @@ theorem decode_loop_node_bound {capacity : Usize} (input : Slice U8)
         obtain ⟨remaining, within⟩ := ih next following final within rest
         exact ⟨Nat.le_trans monotone remaining, within⟩
 
-/-- A successful parse contains a root and stays within the fixed node capacity
-in either spelling mode. -/
-theorem decode_node_bound {capacity : Usize} {input : Slice U8}
+/-- The decoder skips the leading whitespace, reads the root, installs it in
+an empty index and enters it before running the outer loop. -/
+theorem decode_initial_stages {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {spelling : Spelling} {final : parse.Index capacity}
     (decoded : parse.decode capacity input limits spelling = ok (.Ok final)) :
-    1 ≤ final.len.val ∧ final.len.val ≤ capacity.val := by
+    ∃ start root slot index cursor,
+      parse.skip input 0#usize spelling = ok (.Ok start) ∧
+      parse.value input start 0#usize limits spelling = ok (.Ok root) ∧
+      parse.Index.push ⟨Aeneas.Std.Array.repeat capacity Node.EMPTY, 0#usize⟩ root =
+        ok (.Ok slot, index) ∧
+      parse.enter 0#usize root 0#usize = ok cursor ∧
+      parse.decode_loop input limits.input_bytes_max limits.depth_max limits.object_members_max
+        limits.string_bytes_max spelling index cursor = ok (.Ok final) := by
   unfold parse.decode at decoded
   dsimp only at decoded
   split at decoded
   · exact (failed_not_success decoded).elim
-  · obtain ⟨skipped, _, decoded⟩ := (bind_returns _ _ _).mp decoded
+  · obtain ⟨skipped, skippedRead, decoded⟩ := (bind_returns _ _ _).mp decoded
     cases skipped with
     | Err e =>
         simp [core.result.Result.Insts.CoreOpsTry.branch,
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at decoded
     | Ok start =>
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at decoded
-      obtain ⟨parsed, _, decoded⟩ := (bind_returns _ _ _).mp decoded
+      obtain ⟨parsed, valueRead, decoded⟩ := (bind_returns _ _ _).mp decoded
       cases parsed with
       | Err e =>
           simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at decoded
@@ -320,18 +351,28 @@ theorem decode_node_bound {capacity : Usize} {input : Slice U8}
             simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at decoded
         | Ok slot =>
           simp only [bind_ok] at decoded
-          obtain ⟨cursor, _, loop⟩ := (bind_returns _ _ _).mp decoded
-          obtain ⟨count, within⟩ := pushed_node_bound push
-          have result := decode_loop_node_bound input limits spelling index cursor final within loop
-          simpa [count] using result
+          obtain ⟨cursor, enter, loop⟩ := (bind_returns _ _ _).mp decoded
+          exact ⟨start, root, slot, index, cursor, skippedRead, valueRead, push, enter, loop⟩
 
-/-- Either public decoding mode produces an index with an occupied root and
-at most the configured number of occupied slots. -/
-theorem document_node_bound {capacity : Usize} {input : Slice U8}
+/-- A successful parse contains a root and stays within the fixed node capacity
+in either spelling mode. -/
+theorem decode_node_bound {capacity : Usize} {input : Slice U8}
+    {limits : fictionet_proto_json.Limits} {spelling : Spelling} {final : parse.Index capacity}
+    (decoded : parse.decode capacity input limits spelling = ok (.Ok final)) :
+    1 ≤ final.len.val ∧ final.len.val ≤ capacity.val := by
+  obtain ⟨_, _, _, index, cursor, _, _, pushed, _, loop⟩ := decode_initial_stages decoded
+  obtain ⟨count, within⟩ := pushed_node_bound pushed
+  have result := decode_loop_node_bound input limits spelling index cursor final within loop
+  simpa [count] using result
+
+/-- A public decode uses the same source, limits and index as the internal
+parse represented by its returned document. -/
+theorem document_parse_result {capacity : Usize} {input : Slice U8}
     {limits : fictionet_proto_json.Limits} {spelling : Spelling}
     {document : fictionet_proto_json.Document capacity}
     (decoded : decode_with capacity input limits spelling = ok (.Ok document)) :
-    1 ≤ document.index.len.val ∧ document.index.len.val ≤ capacity.val := by
+    document.input = input ∧ document.limits = limits ∧
+      parse.decode capacity input limits spelling = ok (.Ok document.index) := by
   unfold decode_with at decoded
   obtain ⟨parsed, parseResult, decoded⟩ := (bind_returns _ _ _).mp decoded
   cases parsed with
@@ -341,6 +382,15 @@ theorem document_node_bound {capacity : Usize} {input : Slice U8}
   | Ok final =>
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at decoded
       rw [← core.result.Result.Ok.inj (ok_injective decoded)]
-      exact decode_node_bound parseResult
+      exact ⟨rfl, rfl, parseResult⟩
+
+/-- Either public decoding mode produces an index with an occupied root and
+at most the configured number of occupied slots. -/
+theorem document_node_bound {capacity : Usize} {input : Slice U8}
+    {limits : fictionet_proto_json.Limits} {spelling : Spelling}
+    {document : fictionet_proto_json.Document capacity}
+    (decoded : decode_with capacity input limits spelling = ok (.Ok document)) :
+    1 ≤ document.index.len.val ∧ document.index.len.val ≤ capacity.val :=
+  decode_node_bound (document_parse_result decoded).2.2
 
 end JsonProtoSpec.Runtime

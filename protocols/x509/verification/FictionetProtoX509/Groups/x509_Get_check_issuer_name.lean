@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
-public import FictionetProtoX509.Groups.x509_Frame
+public import FictionetProtoX509.Groups.x509_PendingChecks
 public import FictionetProtoX509.Groups.x509_Get_kind_and_slot
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

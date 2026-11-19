@@ -1,0 +1,42 @@
+[package]
+name = "fictionet-engine-ssh"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "The SSH server engine for Fictionet: transport, user authentication and connection layers above a packet adapter, with no I/O."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+# Explicit matches and nested ifs are the shapes Aeneas translates. The
+# replacements these lints suggest (`?` on Option, `RangeInclusive::contains`,
+# `slice::first`, `saturating_sub`, match guards) translate to axioms or to
+# joined branches, so the plain comparisons stay.
+question_mark = "allow"
+manual_range_contains = "allow"
+get_first = "allow"
+implicit_saturating_sub = "allow"
+collapsible_match = "allow"
+# A boxed message part is moved on, not reboxed.
+boxed_local = "allow"
+collapsible_if = "allow"
+collapsible_else_if = "allow"
+manual_map = "allow"
+new_without_default = "allow"
+len_without_is_empty = "allow"
+too_many_arguments = "allow"
+large_enum_variant = "allow"
+type_complexity = "allow"
+nonminimal_bool = "allow"
+match_like_matches_macro = "allow"
+needless_range_loop = "allow"
+
+[dependencies]
+fictionet-core = { path = "../../core" }
+
+[[bench]]
+name = "engine"
+harness = false

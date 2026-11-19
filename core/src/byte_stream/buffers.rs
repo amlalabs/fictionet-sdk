@@ -4,7 +4,9 @@
 use super::octets::Octets;
 use crate::Queue;
 
-/// A bounded queue of owned ranges. `capacity` counts visible octets;
+/// A bounded queue of owned ranges.
+///
+/// `capacity` counts visible octets;
 /// `backing` bounds the full exposed buffer of each retained range. Together
 /// with `SLOTS` this bounds both queued bytes and pinned backing storage.
 /// The world's buffer contract accounts for allocation overhead and storage
@@ -19,6 +21,7 @@ pub struct Buffers<B, const SLOTS: usize> {
 
 impl<B: AsRef<[u8]>, const SLOTS: usize> Buffers<B, SLOTS> {
     /// An empty queue. One maximum-size segment must fit its byte budget.
+    #[must_use]
     pub fn new(capacity: usize, segment: usize, backing: usize) -> Option<Self> {
         if (SLOTS == 0) | (segment == 0) | (segment > capacity) {
             return None;
@@ -34,33 +37,40 @@ impl<B: AsRef<[u8]>, const SLOTS: usize> Buffers<B, SLOTS> {
 
     /// Reserves enough room for any next range within the configured
     /// segment and backing limits, without inspecting that range.
-    pub fn room(&self) -> bool {
+    pub const fn room(&self) -> bool {
         (self.queue.len() < SLOTS) & (self.charged <= self.capacity - self.segment)
     }
 
     /// The number of retained ranges.
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize {
         self.queue.len()
     }
 
     /// Whether no range is retained.
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.queue.is_empty()
     }
 
     /// Visible octets retained by this queue.
-    pub fn charged(&self) -> usize {
+    pub const fn charged(&self) -> usize {
         self.charged
     }
 
     /// The largest range the neighboring producer may offer.
-    pub fn segment_limit(&self) -> usize {
+    pub const fn segment_limit(&self) -> usize {
         self.segment
     }
 
     /// Accepts a whole range or returns it unchanged. The exact size check
     /// can admit a short range even when `room` cannot promise the largest
     /// permitted next range. Empty ranges consume no descriptor.
+    ///
+    /// # Errors
+    ///
+    /// Returns `span` unchanged, and the queue unchanged, when it is empty,
+    /// longer than the segment limit, keeps alive more backing storage than
+    /// the backing limit, does not fit in the capacity left, or finds all
+    /// `SLOTS` slots taken.
     pub fn push(&mut self, span: Octets<B>) -> Result<(), Octets<B>> {
         let size = span.len();
         if (size == 0)

@@ -177,8 +177,8 @@ theorem ReceiveHandshake.client_extensions {w : Codec} {k : Crypto} {cfg : Confi
     apply extChecks_protocol supported.extensions (place := .ch) (sent := none) (cookie := false) _ member known
     intro check membership
     apply checked check
-    simp only [handshakeChecks, messageChecks, helloChecks, List.mem_append]
-    exact Or.inr (Or.inl (Or.inl membership))
+    simp only [handshakeChecks, messageChecks, helloChecks, List.mem_append, membership, true_or,
+      or_true]
 
 /-- A received ALPN selection is exactly one name from the actual offered
 list. The engine's universal negotiation check cannot be satisfied by a
@@ -196,8 +196,8 @@ theorem ReceiveHandshake.alpn {w : Codec} {k : Crypto} {cfg : Config}
     have extensions : Good (extChecks w .ee es (some (helloOf c).exts)) := by
       intro check membership
       apply checked check
-      simp only [handshakeChecks, messageChecks, eeChecks, List.mem_append]
-      exact Or.inr (Or.inl membership)
+      simp only [handshakeChecks, messageChecks, eeChecks, List.mem_append, membership, true_or,
+        or_true]
     obtain ⟨value, parsed, named⟩ := extChecks_found supported.extensions extensions (by decide) found
     cases value <;> simp only [ExtValue.Parses] at parsed
     all_goals try { simp at parsed }

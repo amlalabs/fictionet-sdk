@@ -1,0 +1,43 @@
+import Lake
+open Lake DSL
+
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require coreProofs from "../../../core/verification"
+require protoTls from "../../../protocols/tls/verification"
+require tlsSpec from "../../tls/verification"
+
+package tlsRustProofs where
+  packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
+  leanOptions := #[⟨`warningAsError, true⟩]
+
+@[default_target] lean_lib FictionetEngineTls
+
+@[default_target] lean_lib TlsRustRecord
+
+@[default_target] lean_lib TlsRustSequence
+
+@[default_target] lean_lib TlsRustSeal
+
+@[default_target] lean_lib TlsRustTickets
+
+@[default_target] lean_lib TlsRustTransport
+
+@[default_target] lean_lib TlsRustControl
+
+@[default_target] lean_lib TlsRustControlWitness
+
+@[default_target] lean_lib TlsRustExporter
+
+@[default_target] lean_lib TlsRustReassembly
+
+@[default_target] lean_lib TlsRustAlerts
+
+@[default_target] lean_lib TlsRustReceive
+
+@[default_target] lean_lib TlsRustOpen
+
+@[default_target] lean_lib TlsRustFlush
+
+@[default_target] lean_lib TlsRustOwned
+
+@[default_target] lean_lib TlsRustReadHeader

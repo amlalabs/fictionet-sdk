@@ -17,6 +17,7 @@ impl<T, const N: usize> Default for Queue<T, N> {
 
 impl<T, const N: usize> Queue<T, N> {
     /// An empty queue.
+    #[must_use]
     pub fn new() -> Self {
         Self {
             slots: core::array::from_fn(|_| None),
@@ -26,16 +27,20 @@ impl<T, const N: usize> Queue<T, N> {
     }
 
     /// The count of items held.
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize {
         self.len
     }
 
     /// Whether the queue holds no item.
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.len == 0
     }
 
     /// Puts `item` after the newest, or hands it back when the queue is full.
+    ///
+    /// # Errors
+    ///
+    /// Returns `item` when the queue already holds `N` items.
     pub fn push(&mut self, item: T) -> Result<(), T> {
         if self.len >= N {
             return Err(item);
@@ -53,7 +58,7 @@ impl<T, const N: usize> Queue<T, N> {
     }
 
     /// Takes the oldest item out.
-    pub fn pop(&mut self) -> Option<T> {
+    pub const fn pop(&mut self) -> Option<T> {
         if self.len == 0 {
             return None;
         }
@@ -71,7 +76,7 @@ impl<T, const N: usize> Queue<T, N> {
 
     /// Move the first matching item to the back and discard later matches.
     /// When no item matches, the queue keeps the same logical order.
-    pub fn move_to_back(&mut self, target: T)
+    pub fn move_to_back(&mut self, target: &T)
     where
         T: PartialEq,
     {
@@ -79,7 +84,7 @@ impl<T, const N: usize> Queue<T, N> {
         let mut remaining = self.len();
         while remaining > 0 {
             if let Some(item) = self.pop() {
-                if item == target {
+                if item == *target {
                     if selected.is_none() {
                         selected = Some(item);
                     }

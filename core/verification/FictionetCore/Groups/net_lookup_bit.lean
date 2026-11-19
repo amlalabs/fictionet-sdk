@@ -42,7 +42,7 @@ def net.lookup.grow_loop.body
   Result (ControlFlow ((alloc.vec.Vec net.lookup.Node) × Std.Usize × Std.U32)
     ((alloc.vec.Vec net.lookup.Node) × Std.Usize))
   := do
-  let i ← lift (UScalar.cast .U32 length)
+  let i ← lift (core.convert.num.FromU32U8.from length)
   if «at» < i
   then
     let side ← net.lookup.bit aligned «at»
@@ -94,7 +94,7 @@ def net.lookup.Routing.add
   let v ← alloc.vec.Vec.push self.added («prefix», port)
   match «prefix».address with
   | net.header.Address.V4 network =>
-    let i ← lift (UScalar.cast .U128 network)
+    let i ← lift (core.convert.num.FromU128U32.from network)
     let i1 ← i <<< 96#i32
     let v1 ← net.lookup.grow self.v4 i1 «prefix».length port
     ok { self with added := v, v4 := v1 }

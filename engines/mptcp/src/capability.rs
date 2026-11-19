@@ -1,0 +1,137 @@
+//! MP_CAPABLE key derivation (RFC 8684 §3.1).
+
+/// A key's SHA-256 token and initial data sequence number.
+pub struct KeyIdentity {
+    /// Leftmost 32 bits of the digest, used to route MP_JOIN SYNs.
+    pub token: u32,
+    /// Rightmost 64 bits of the digest, used as the data sequence origin.
+    pub idsn: u64,
+}
+
+// RFC 6234 §5.1.
+const ROUND: [u32; 64] = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+struct State {
+    a: u32,
+    b: u32,
+    c: u32,
+    d: u32,
+    e: u32,
+    f: u32,
+    g: u32,
+    h: u32,
+}
+
+const INITIAL: State = State {
+    a: 0x6a09e667,
+    b: 0xbb67ae85,
+    c: 0x3c6ef372,
+    d: 0xa54ff53a,
+    e: 0x510e527f,
+    f: 0x9b05688c,
+    g: 0x1f83d9ab,
+    h: 0x5be0cd19,
+};
+
+#[inline]
+fn extend_word(words: &[u32; 64], index: usize) -> u32 {
+    let x = words[index - 15];
+    let y = words[index - 2];
+    let sigma_0 = x.rotate_right(7) ^ x.rotate_right(18) ^ (x >> 3u32);
+    let sigma_1 = y.rotate_right(17) ^ y.rotate_right(19) ^ (y >> 10u32);
+    words[index - 16]
+        .wrapping_add(sigma_0)
+        .wrapping_add(words[index - 7])
+        .wrapping_add(sigma_1)
+}
+
+fn extend(words: &mut [u32; 64]) {
+    let mut index = 16;
+    while index < 64 {
+        words[index] = extend_word(words, index);
+        index += 1;
+    }
+}
+
+impl State {
+    #[inline]
+    fn round(self, constant: u32, word: u32) -> Self {
+        let sigma_1 = self.e.rotate_right(6) ^ self.e.rotate_right(11) ^ self.e.rotate_right(25);
+        let choose = (self.e & self.f) ^ ((!self.e) & self.g);
+        let t1 = self
+            .h
+            .wrapping_add(sigma_1)
+            .wrapping_add(choose)
+            .wrapping_add(constant)
+            .wrapping_add(word);
+        let sigma_0 = self.a.rotate_right(2) ^ self.a.rotate_right(13) ^ self.a.rotate_right(22);
+        let majority = (self.a & self.b) ^ (self.a & self.c) ^ (self.b & self.c);
+        Self {
+            a: t1.wrapping_add(sigma_0).wrapping_add(majority),
+            b: self.a,
+            c: self.b,
+            d: self.c,
+            e: self.d.wrapping_add(t1),
+            f: self.e,
+            g: self.f,
+            h: self.g,
+        }
+    }
+
+    fn rounds(mut self, words: &[u32; 64]) -> Self {
+        let mut index = 0;
+        while index < 64 {
+            self = self.round(ROUND[index], words[index]);
+            index += 1;
+        }
+        self
+    }
+}
+
+#[inline]
+fn padded_key(key: u64) -> [u32; 64] {
+    // SHA-256 parses the 8-octet key as two network-order words.
+    let mut words = [0; 64];
+    words[0] = (key >> 32u32) as u32;
+    words[1] = key as u32;
+    words[2] = 0x80000000;
+    words[15] = 64;
+    words
+}
+
+/// Hash a key in network byte order once to derive both MP_CAPABLE fields.
+pub fn key_identity(key: u64) -> KeyIdentity {
+    let mut words = padded_key(key);
+    extend(&mut words);
+    let hashed = INITIAL.rounds(&words);
+    let hi = INITIAL.g.wrapping_add(hashed.g);
+    let lo = INITIAL.h.wrapping_add(hashed.h);
+    KeyIdentity {
+        token: INITIAL.a.wrapping_add(hashed.a),
+        idsn: (u64::from(hi) << 32u32) | u64::from(lo),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::key_identity;
+
+    #[test]
+    fn hashes_the_network_order_key() {
+        let first = key_identity(0);
+        assert_eq!(first.token, 0xaf5570f5);
+        assert_eq!(first.idsn, 0xe5b2_328d_e0e8_3dfc);
+        let second = key_identity(0x0123456789abcdef);
+        assert_eq!(second.token, 0x55c53f5d);
+        assert_eq!(second.idsn, 0x5707_62cd_38be_9818);
+    }
+}
