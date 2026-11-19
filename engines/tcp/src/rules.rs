@@ -2690,24 +2690,21 @@ impl<
     /// RFC 3168 and RFC 9293 section 3.8.5: the ECE, CWR and URG flags and
     /// the urgent pointer of `decorate`.
     fn decorate_flags(&self, before: &Before, p: &mut Segment<B>) {
-        let t = &self.tcb;
         let syn = has(p.flags, flags::SYN);
         let rst = has(p.flags, flags::RST);
         let ack = has(p.flags, flags::ACK);
-        let ece = if syn {
-            if ack { t.ecn_active } else { t.ecn_enabled }
-        } else {
-            !rst & t.ecn_active & t.echo_ce
-        };
+        // No borrow of the TCB is kept across the branches: Aeneas would
+        // copy every TCB field through each join.
+        let ece = self.tcb.ece_bit(syn, rst, ack);
         let cwr = if syn {
-            !ack & t.ecn_enabled
+            !ack & self.tcb.ecn_enabled
         } else {
-            t.ecn_active & t.cwr_pending & self.new_data(before, p)
+            self.tcb.ecn_active & self.tcb.cwr_pending & self.new_data(before, p)
         };
         let up = if syn | rst {
             None
         } else {
-            t.urgent_field(lift_seq(t.snd_next, p.seq))
+            self.tcb.urgent_field(lift_seq(self.tcb.snd_next, p.seq))
         };
         p.flags &= !(flags::ECE | flags::CWR | flags::URG);
         if ece {

@@ -564,6 +564,21 @@ impl Tcb {
         (self.snd_wl1 == seq) & (self.snd_wl2 <= ack)
     }
 
+    /// RFC 3168 section 6.1: the ECE bit of an outgoing segment
+    /// (`TcpSpec.decorateFlags`). A SYN offers ECN, a SYN-ACK accepts it,
+    /// and any other segment echoes a CE mark while ECN is in use.
+    pub fn ece_bit(&self, syn: bool, rst: bool, ack: bool) -> bool {
+        if syn {
+            if ack {
+                self.ecn_active
+            } else {
+                self.ecn_enabled
+            }
+        } else {
+            !rst & self.ecn_active & self.echo_ce
+        }
+    }
+
     /// RFC 9293 section 3.8.5 (`TcpSpec.urgentField`).
     pub fn urgent_field(&self, start: u64) -> Option<u64> {
         match self.snd_up {

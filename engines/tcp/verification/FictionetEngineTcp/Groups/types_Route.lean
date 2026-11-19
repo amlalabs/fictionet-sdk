@@ -240,6 +240,19 @@ def control.Tcb.fresh_window
   then ok true
   else ok ((self.snd_wl1 = seq) && (self.snd_wl2 <= ack))
 
+/-- [fictionet_engine_tcp::control::{fictionet_engine_tcp::control::Tcb}::ece_bit]:
+    Source: 'engines/tcp/src/control.rs'
+    Visibility: public -/
+def control.Tcb.ece_bit
+  (self : control.Tcb) (syn : Bool) (rst : Bool) (ack : Bool) :
+  Result Bool
+  := do
+  if syn
+  then if ack
+       then ok self.ecn_active
+       else ok self.ecn_enabled
+  else ok (((¬ rst) && self.ecn_active) && self.echo_ce)
+
 /-- [fictionet_engine_tcp::control::{fictionet_engine_tcp::control::Tcb}::urgent_field]:
     Source: 'engines/tcp/src/control.rs'
     Visibility: public -/
