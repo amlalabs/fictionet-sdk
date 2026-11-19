@@ -136,7 +136,6 @@ fn frames(e: &mut Engine) -> Vec<Vec<u8>> {
 /// in fragments, every one within 1280 octets, and the reply's data comes
 /// back whole.
 #[test]
-#[ignore = "difftest finding 3, see board"]
 fn a_large_echo_reply6_goes_in_fragments() {
     let mut e = Engine::new(config(), 0).expect("valid configuration");
     // Check the request is well formed: a small one is answered whole.
@@ -165,7 +164,6 @@ fn a_large_echo_reply6_goes_in_fragments() {
 /// fits must not wait behind it for ever (RFC 4443 4.2: "Every node MUST
 /// implement an ICMPv6 Echo responder function").
 #[test]
-#[ignore = "difftest finding 3, see board"]
 fn an_unsendable_echo_reply6_does_not_block_later_ones() {
     let mut e = Engine::new(config(), 0).expect("valid configuration");
     assert!(e.step(Message::Packet6(echo_request6(1400, 1), false)));

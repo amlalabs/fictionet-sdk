@@ -34,7 +34,6 @@ fn check_option_error(next: u8, option: u8, destination: u128, error: bool) {
 /// "00 - skip over this option and continue processing the header."
 /// RFC 4443 §4.2: "Every node MUST implement an ICMPv6 Echo responder function".
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 8200 option skipping must reach Echo; Packet6 returned false"]
 fn hop_by_hop_unknown_skip_option_reaches_echo() {
     let mut e = engine(config());
     receive6(&mut e, option_packet(0, 0x1e, HOST6), false);
@@ -49,7 +48,6 @@ fn hop_by_hop_unknown_skip_option_reaches_echo() {
 /// smoltcp src/iface/interface/tests/ipv6.rs:193; RFC 8200 §4.2:
 /// "01 - discard the packet."
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 8200 requires consuming and discarding action 01; Packet6 returned false"]
 fn hop_by_hop_unknown_discard_option_is_silent() {
     for destination in [HOST6, ALL6] {
         check_option_error(0, 0x5e, destination, false);
@@ -59,7 +57,6 @@ fn hop_by_hop_unknown_discard_option_is_silent() {
 /// smoltcp src/iface/interface/tests/ipv6.rs:225; RFC 8200 §4.2:
 /// "10 - discard the packet and, regardless of whether or not the packet's Destination Address was a multicast address, send an ICMP Parameter Problem, Code 2".
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 8200 action 10 requires code two for either destination; Packet6 returned false"]
 fn hop_by_hop_option_error_includes_multicast() {
     for destination in [HOST6, ALL6] {
         check_option_error(0, 0x9e, destination, true);
@@ -69,7 +66,6 @@ fn hop_by_hop_option_error_includes_multicast() {
 /// smoltcp src/iface/interface/tests/ipv6.rs:280; RFC 8200 §4.2:
 /// "11 - discard the packet and, only if the packet's Destination Address was not a multicast address, send an ICMP Parameter Problem, Code 2".
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 8200 action 11 requires a unicast error; Packet6 returned false"]
 fn hop_by_hop_option_error_excludes_multicast() {
     check_option_error(0, 0xde, HOST6, true);
     check_option_error(0, 0xde, ALL6, false);
@@ -135,7 +131,6 @@ fn unknown_next_header_multicast_has_no_error() {
 /// "Pointer field containing the offset of the unrecognized value within the original packet."
 /// RFC 4443 §2.4(c): "MUST include as much of the IPv6 offending (invoking) packet ... as possible" within the minimum MTU.
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 8200 requires an error at the extension Next Header field; Packet6 returned false"]
 fn unknown_next_header_pointer_names_the_field() {
     for extension in [false, true] {
         let mut e = engine(config());

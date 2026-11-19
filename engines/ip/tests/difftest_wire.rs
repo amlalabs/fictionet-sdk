@@ -135,7 +135,6 @@ fn corrupt_icmpv6_echo_is_silently_discarded() {
 /// "A node receiving this ICMPv6 message MUST notify the upper-layer process if the relevant process can be identified".
 /// RFC 8201 §4: "it must reduce its estimate of the PMTU for the relevant path".
 #[test]
-#[ignore = "difftest finding 2, see board: RFC 4443 requires Packet Too Big notification; discovery enabled returned false"]
 fn packet_too_big_is_reported_with_discovery_on_or_off() {
     for discovery in [false, true] {
         let mut c = config();
@@ -200,7 +199,6 @@ fn truncated_error_quotes_are_bounded_and_do_not_panic() {
 /// smoltcp src/wire/ipv6fragment.rs:218,231; RFC 6946 §4:
 /// "A received atomic fragment should be 'reassembled' from the contents of that sole fragment."
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 6946 requires processing the atomic fragment; Packet6 returned false"]
 fn atomic_ipv6_fragment_is_delivered_whole() {
     let mut e = engine(config());
     let data = udp6(b"atomic IPv6 data");
@@ -211,7 +209,6 @@ fn atomic_ipv6_fragment_is_delivered_whole() {
 /// smoltcp src/wire/ipv6fragment.rs:218,231; RFC 8200 §4.5:
 /// "At the destination, fragment packets are reassembled into their original, unfragmented form".
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 8200 requires reassembling IPv6 fragments; Packet6 returned false"]
 fn two_ipv6_fragments_are_reassembled() {
     let data = udp6(b"two IPv6 pieces with a UDP header");
     for order in [[0, 1], [1, 0]] {
@@ -228,7 +225,6 @@ fn two_ipv6_fragments_are_reassembled() {
 /// RFC 8200 §4.2: "The Pad1 option is used to insert 1 octet of padding";
 /// "The PadN option is used to insert two or more octets of padding".
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 8200 requires processing padded options headers; Packet6 returned false"]
 fn pad_options_are_skipped_in_hop_and_destination_headers() {
     for next in [0, 60] {
         let mut e = engine(config());
@@ -243,7 +239,6 @@ fn pad_options_are_skipped_in_hop_and_destination_headers() {
 /// smoltcp src/wire/ipv6routing.rs:569; RFC 8200 §4.4:
 /// "If Segments Left is zero, the node must ignore the Routing header and proceed to process the next header".
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 8200 requires ignoring the exhausted Routing header; Packet6 returned false"]
 fn unknown_routing_type_with_no_segments_is_ignored() {
     let mut e = engine(config());
     let data = udp6(b"routing type ignored");
@@ -256,7 +251,6 @@ fn unknown_routing_type_with_no_segments_is_ignored() {
 /// smoltcp src/wire/ipv6routing.rs:569; RFC 8200 §4.4:
 /// "If Segments Left is non-zero, the node must discard the packet and send an ICMP Parameter Problem, Code 0" pointing to "the unrecognized Routing Type."
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 8200 requires Routing Type Parameter Problem; Packet6 returned false"]
 fn unknown_routing_type_with_segments_reports_type_pointer() {
     let mut e = engine(config());
     let mut ext = vec![17, 0, 253, 1, 0, 0, 0, 0];
@@ -270,7 +264,6 @@ fn unknown_routing_type_with_segments_reports_type_pointer() {
 /// "Options ... as described in Section 4.2."
 /// §4.2 requires skip, silent discard, or code 2 according to the high two bits of Option Type.
 #[test]
-#[ignore = "difftest finding 1, see board: RFC 8200 requires Destination Options processing; Packet6 returned false"]
 fn destination_options_apply_the_option_action_bits() {
     for option in [0x1e, 0x5e, 0x9e, 0xde] {
         for destination in [HOST6, ALL6] {
