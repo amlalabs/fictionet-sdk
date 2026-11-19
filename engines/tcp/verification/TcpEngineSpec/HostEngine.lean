@@ -19,6 +19,10 @@ whose backlog is full is parked: it is not a spec listener record, so a SYN
 to its endpoint finds none, and it is opened again (a passive OPEN) once
 one of its connections leaves SYN-RECEIVED.
 
+A SYN the host has no room for (no free connection row, or the pair's last
+connection still holding what its application has not read) is not taken:
+to TCP it is a segment lost on the way, and no step at all.
+
 `HostEngineStep.refines`: every step of the host engine is one or two
 `HostStep`s of the spec host it carries.
 -/
@@ -51,13 +55,20 @@ inductive HostSteps (src : IssSource) : Host → Host → Prop where
   | step {h h₁ h₂ : Host} (first : HostStep src h h₁) (rest : HostSteps src h₁ h₂) :
       HostSteps src h h₂
 
+/-- Whether the spec's receive kept a listener on `b`: no connection was
+made from it. -/
+def Host.listens (h : Host) (b : Binding) : Prop := ∃ l ∈ h.listeners, l.binding = b
+
 /-- The host engine's steps. -/
 inductive HostEngineStep (src : IssSource) : HostEngine → HostEngine → Prop where
-  /-- A segment that does not make a connection from a listener: the spec's
-  receive (a connection's segment, a closed port, a dropped segment). -/
+  /-- A segment that makes no connection from a listener: the spec's
+  receive as it is (a connection's segment; a closed port; a segment the
+  spec drops for its destination, envelope or quiet time; a reset, an
+  acknowledgment or other text LISTEN answers and stays listening). -/
   | receive (e : HostEngine) (i : Incoming) (choice : Choice)
       (allowed : HostChoice e.host choice)
-      (noListener : e.host.connectionFor i ≠ none ∨ e.host.listenerFor i = none) :
+      (keeps : ∀ l, e.host.connectionFor i = none → e.host.listenerFor i = some l →
+        (e.host.receive i src choice).listens l.binding) :
       HostEngineStep src e { e with host := e.host.receive i src choice }
   /-- RFC 9293 sections 3.9.1.1 and 3.10.7.2: a SYN to a listener whose
   backlog still has room after it: the spec's receive makes the connection,
@@ -66,6 +77,7 @@ inductive HostEngineStep (src : IssSource) : HostEngine → HostEngine → Prop 
   | accept (e : HostEngine) (i : Incoming) (choice : Choice) (l : Listener) (fresh : Nat)
       (allowed : HostChoice e.host choice)
       (noConn : e.host.connectionFor i = none) (found : e.host.listenerFor i = some l)
+      (made : ¬ (e.host.receive i src choice).listens l.binding)
       (room : (e.host.receive i src choice).halfOpen l.binding < e.backlog l.binding)
       (settings : ValidConfig (e.config l.binding))
       (openAllowed : Allowed (e.config l.binding) choice) :
@@ -76,6 +88,7 @@ inductive HostEngineStep (src : IssSource) : HostEngine → HostEngine → Prop 
   | fill (e : HostEngine) (i : Incoming) (choice : Choice) (l : Listener)
       (allowed : HostChoice e.host choice)
       (noConn : e.host.connectionFor i = none) (found : e.host.listenerFor i = some l)
+      (made : ¬ (e.host.receive i src choice).listens l.binding)
       (full : e.backlog l.binding ≤ (e.host.receive i src choice).halfOpen l.binding) :
       HostEngineStep src e { e with
         host := e.host.receive i src choice,
@@ -102,10 +115,10 @@ theorem HostEngineStep.refines {src : IssSource} {e e' : HostEngine}
   cases s with
   | receive i choice allowed _ =>
     exact .step (.receive _ i choice allowed) (.refl _)
-  | accept i choice l fresh allowed _ _ _ settings openAllowed =>
+  | accept i choice l fresh allowed _ _ _ _ settings openAllowed =>
     exact .step (.receive _ i choice allowed)
       (.step (.open _ fresh l.binding false _ choice settings openAllowed) (.refl _))
-  | fill i choice l allowed _ _ _ =>
+  | fill i choice l allowed _ _ _ _ =>
     exact .step (.receive _ i choice allowed) (.refl _)
   | unpark p fresh choice _ _ settings openAllowed =>
     exact .step (.open _ fresh p.binding false _ choice settings openAllowed) (.refl _)
