@@ -131,7 +131,7 @@ private theorem application_regular (w : Codec) (k : Crypto) (cfg : Config) (c :
     · simp [app, Meaning, contentChecks, fault, noFragment, reading, notEarly, byte]
   cases opened with
   | Early => exact (ordinary rfl).elim
-  | Plaintext | Regular | HandshakeAlert =>
+  | Plaintext | Regular =>
     simpa only [Receive.classify_application, bind_ok, Bool.false_eq_true, ite_false] using normal
 
 private theorem application_early (w : Codec) (k : Crypto) (cfg : Config) (c : State)
@@ -275,22 +275,19 @@ private theorem end_skip (inst : Aead A) (rx : Read A (Receive S)) :
     ReadAReceive.end_skip inst rx = ok (endSkip rx) := by
   cases mode : rx.early <;> simp [ReadAReceive.end_skip, endSkip, mode]
 
-/-- Regular receive commits the selected sequence and closes the skip
-window. Handshake alert fallback commits the same direction while leaving
-the early key and skip window intact. -/
+/-- Regular receive commits the selected sequence and closes the skip window. -/
 theorem commit_regular (inst : Aead A) (rx : Read A (Receive S)) (epoch : handshake.Epoch)
     (key : Traffic A) (installed : rx.key = .Protected epoch key)
     (available : key.exhausted = false) :
     ∃ advanced,
       ReadAReceive.commit inst rx .Regular = ok (endSkip { rx with key := .Protected epoch advanced }) ∧
-      ReadAReceive.commit inst rx .HandshakeAlert = ok { rx with key := .Protected epoch advanced } ∧
       Sequence.count advanced = Sequence.count key + 1 ∧ advanced.aead = key.aead ∧
       advanced.iv = key.iv ∧ advanced.write_limit = key.write_limit ∧
       advanced.expansion = key.expansion := by
   obtain ⟨_, ran, advanced, rfl, count, cipher, iv, limit, expansion⟩ :=
     ok_of_spec (advance_regular inst rx epoch key installed available)
   exact ⟨advanced, by simp [ReadAReceive.commit, ran, end_skip],
-    by simp [ReadAReceive.commit, ran], count, cipher, iv, limit, expansion⟩
+    count, cipher, iv, limit, expansion⟩
 
 /-- An early record commits only its early traffic key and closes the skip
 window. The regular traffic key is preserved even at nonce exhaustion. -/

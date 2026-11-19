@@ -99,7 +99,5 @@ def delivery.ReadAReceive.commit
       let traffic1 ← record.Traffic.advance recordAeadInst traffic
       delivery.ReadAReceive.end_skip recordAeadInst
         { self with early_key := (some traffic1) }
-  | read.OpenedWith.HandshakeAlert =>
-    delivery.ReadAReceive.advance_regular recordAeadInst self
 
 end fictionet_engine_tls

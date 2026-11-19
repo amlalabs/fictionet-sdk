@@ -36,55 +36,12 @@ inductive read.BodyCheck where
 | RejectedEarly : read.BodyCheck
 | Fatal : Std.U8 → read.BodyCheck
 
-/-- [fictionet_engine_tls::read::{fictionet_engine_tls::read::Read<A, S>}::inspect_handshake_alert]:
-    Source: 'engines/tls-engine/src/read.rs' -/
-def read.Read.inspect_handshake_alert
-  {A : Type _} {S : Type _} (recordAeadInst : record.Aead A)
-  (self : read.Read A S) (ciphertext_bytes : Std.Usize) (wire : Slice Std.U8) :
-  Result (read.BodyCheck × (Slice Std.U8))
-  := do
-  match self.key with
-  | read.ReadKey.Plaintext => ok (read.BodyCheck.Fatal 20#u8, wire)
-  | read.ReadKey.Protected e traffic =>
-    match e with
-    | handshake.Epoch.Plaintext => ok (read.BodyCheck.Fatal 20#u8, wire)
-    | handshake.Epoch.Early => ok (read.BodyCheck.Fatal 20#u8, wire)
-    | handshake.Epoch.Handshake =>
-      let (r, wire1) ←
-        record.Traffic.inspect_ciphertext recordAeadInst traffic wire
-          ciphertext_bytes
-      match r with
-      | core.result.Result.Ok opened =>
-        if opened.kind = 21#u8
-        then
-          ok (read.BodyCheck.Ready
-            {
-              kind := opened.kind,
-              content_bytes := opened.content,
-              epoch := handshake.Epoch.Handshake,
-              opened_with := read.OpenedWith.HandshakeAlert
-            }, wire1)
-        else ok (read.BodyCheck.Fatal 10#u8, wire1)
-      | core.result.Result.Err pe =>
-        match pe with
-        | record.ProtectError.Frame _ => ok (read.BodyCheck.Fatal 20#u8, wire1)
-        | record.ProtectError.SequenceLimit =>
-          ok (read.BodyCheck.Fatal 20#u8, wire1)
-        | record.ProtectError.RecordType =>
-          ok (read.BodyCheck.Fatal 20#u8, wire1)
-        | record.ProtectError.Room => ok (read.BodyCheck.Fatal 20#u8, wire1)
-        | record.ProtectError.Overflow =>
-          ok (read.BodyCheck.Fatal 22#u8, wire1)
-        | record.ProtectError.BadMac => ok (read.BodyCheck.Fatal 20#u8, wire1)
-        | record.ProtectError.AllZero => ok (read.BodyCheck.Fatal 10#u8, wire1)
-    | handshake.Epoch.Application _ => ok (read.BodyCheck.Fatal 20#u8, wire)
-
 /-- [fictionet_engine_tls::read::{fictionet_engine_tls::read::Read<A, S>}::inspect_early]:
     Source: 'engines/tls-engine/src/read.rs' -/
 def read.Read.inspect_early
-  {A : Type _} {S : Type _} (recordAeadInst : record.Aead A)
-  (self : read.Read A S) (key : record.Traffic A)
-  (ciphertext_bytes : Std.Usize) (wire : Slice Std.U8) :
+  {A : Type _} (S : Type _) (recordAeadInst : record.Aead A)
+  (key : record.Traffic A) (ciphertext_bytes : Std.Usize) (wire : Slice Std.U8)
+  :
   Result (read.BodyCheck × (Slice Std.U8))
   := do
   let (r, wire1) ←
@@ -115,9 +72,7 @@ def read.Read.inspect_early
     | record.ProtectError.Overflow =>
       let i ← read.inner_alert record.ProtectError.Overflow
       ok (read.BodyCheck.Fatal i, wire1)
-    | record.ProtectError.BadMac =>
-      read.Read.inspect_handshake_alert recordAeadInst self ciphertext_bytes
-        wire1
+    | record.ProtectError.BadMac => ok (read.BodyCheck.Fatal 20#u8, wire1)
     | record.ProtectError.AllZero =>
       let i ← read.inner_alert record.ProtectError.AllZero
       ok (read.BodyCheck.Fatal i, wire1)
@@ -196,7 +151,7 @@ def read.Read.inspect_body
     match self.early_key with
     | none => read.Read.inspect_regular recordAeadInst self header wire
     | some key =>
-      read.Read.inspect_early recordAeadInst self key header.length wire
+      read.Read.inspect_early S recordAeadInst key header.length wire
   | read.EarlyReception.SkipBeforeServerHello =>
     read.Read.inspect_regular recordAeadInst self header wire
   | read.EarlyReception.TrialAfterServerHello =>

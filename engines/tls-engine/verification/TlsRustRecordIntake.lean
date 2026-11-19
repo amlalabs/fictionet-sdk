@@ -22,16 +22,14 @@ inductive ReadKeys (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine
     r.key = .Protected epoch traffic →
     ReadBody.KeyAgreement w k inst c c.read info traffic →
     ¬ (cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false) → ReadKeys w k cfg inst c r
-  | early (early regular : Traffic A) (readEarly : TlsEngine.Traffic) (info : TlsEngine.SuiteInfo) :
-    r.key = .Protected .Handshake regular → r.early_key = some early → c.earlyRead = some readEarly →
+  | early (early : Traffic A) (readEarly : TlsEngine.Traffic) (info : TlsEngine.SuiteInfo) :
+    r.early_key = some early → c.earlyRead = some readEarly →
     ReadBody.KeyAgreement w k inst c readEarly info early →
-    ReadBody.KeyAgreement w k inst c c.read info regular →
     (cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false) → ReadKeys w k cfg inst c r
 
 def deliveryState (cfg : TlsEngine.Config) (c : TlsEngine.State) : OpenedWith → TlsEngine.State
   | .Plaintext => c
   | .Regular | .Early => TlsEngine.bumpRead cfg { c with earlySkipEnded := true }
-  | .HandshakeAlert => { c with read := TlsEngine.bump c.read }
 
 /-- An owned ready record provides exactly the bytes and prestate consumed
 by the spec's content-delivery relation. -/
@@ -85,7 +83,7 @@ theorem receive_record_for_delivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (keep : ∀ prev cache c value, rest prev cache c →
       rest (countWrite prev value) cache { c with earlySkipped := value.val })
     (writeKeys : match rust.read with
-      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True)
     (readKeys : ∀ s, rust.read = .Open s → ReadKeys w k cfg inst spec.connection s.state.state.state)
     (reader : core.convert.AsRef B (Slice U8)) (writer : core.convert.AsMut B (Slice U8))
@@ -135,7 +133,7 @@ theorem receive_record_for_delivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
         (body : ReadBody.Inspected inst s.state.state.state header held.wire ready.content part) :
         InspectedRecord inst reader rust wire held.wire ready part :=
       ⟨header, s, ran, openRust, visibleLimit, body⟩
-    have writeKey : Alerts.WriteKeyRep w k inst s.state.state.key spec.connection := by
+    have writeKey : Alerts.WriteKeyRep w k inst cfg s.state.state spec.connection := by
       simpa only [openRust] using writeKeys
     cases readKeys s openRust with
     | plaintext key earlyOff epoch =>
@@ -178,13 +176,13 @@ theorem receive_record_for_delivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
           simpa only [selection, deliveryState] using delivers
         exact ⟨same, part, ⟨raw, payload, decoded, extract, owns, start, actual, taken⟩,
           inspected body part openedBody⟩
-    | early early regular readEarly info key earlyKey earlySpec earlyAgreement regularAgreement accepts =>
+    | early early readEarly info earlyKey earlySpec earlyAgreement accepts =>
       have protected_ : (TlsEngine.readTraffic cfg spec.connection).epoch ≠ .plaintext := by
         simp [TlsEngine.readTraffic, accepts.1, accepts.2.1, accepts.2.2, earlySpec,
           projection.early_epoch _ earlySpec]
       obtain ⟨outer, good⟩ := protected_checks spec.connection raw protected_ nonCcsRaw limit passed
       obtain ⟨ready, next, staged, meaning⟩ := ReadBody.receive_checked_early w k inst services aead rep s openRust
-        writeKey early regular readEarly info key earlyKey earlySpec earlyAgreement regularAgreement reader writer
+        writeKey early readEarly info earlyKey earlySpec earlyAgreement reader writer
         wire held raw decoded header extent good outer active opened reads accepts
       refine ⟨ready, next, by simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_record_for_delivery,
         ran, staged], ?_⟩
@@ -200,9 +198,6 @@ theorem receive_record_for_delivery (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
           cases selection : body.content.opened_with with
           | Plaintext | Regular => simp only [selection] at delivers
           | Early => simp only [selection] at delivers; simpa only [selection, deliveryState] using delivers.2
-          | HandshakeAlert =>
-            simp only [selection] at delivers
-            simpa only [selection, deliveryState, delivers.2.1] using delivers.2.2
         exact ⟨same, part, ⟨raw, payload, decoded, extract, owns, start, actual, taken⟩,
           inspected body part openedBody⟩
 

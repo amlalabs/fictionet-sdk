@@ -72,8 +72,6 @@ pub enum OpenedWith {
     Regular,
     /// The record authenticated with the accepted early key.
     Early,
-    /// An alert authenticated with the regular handshake fallback key.
-    HandshakeAlert,
 }
 
 /// A checked record's content and protection.
@@ -258,7 +256,7 @@ impl<A: Aead, S> Read<A, S> {
     fn inspect_body(&self, header: Header, wire: &mut [u8]) -> BodyCheck {
         match self.early {
             EarlyReception::Accepted => match &self.early_key {
-                Some(key) => self.inspect_early(key, header.length, wire),
+                Some(key) => Self::inspect_early(key, header.length, wire),
                 None => self.inspect_regular(header, wire),
             },
             _ => self.inspect_regular(header, wire),
@@ -294,12 +292,7 @@ impl<A: Aead, S> Read<A, S> {
         }
     }
 
-    fn inspect_early(
-        &self,
-        key: &Traffic<A>,
-        ciphertext_bytes: usize,
-        wire: &mut [u8],
-    ) -> BodyCheck {
+    fn inspect_early(key: &Traffic<A>, ciphertext_bytes: usize, wire: &mut [u8]) -> BodyCheck {
         match key.inspect_ciphertext(wire, ciphertext_bytes) {
             Ok(opened) => BodyCheck::Ready(RecordContent {
                 kind: opened.kind,
@@ -307,29 +300,8 @@ impl<A: Aead, S> Read<A, S> {
                 epoch: Epoch::Early,
                 opened_with: OpenedWith::Early,
             }),
-            Err(ProtectError::BadMac) => self.inspect_handshake_alert(ciphertext_bytes, wire),
+            Err(ProtectError::BadMac) => BodyCheck::Fatal(20),
             Err(error) => BodyCheck::Fatal(inner_alert(error)),
-        }
-    }
-
-    fn inspect_handshake_alert(&self, ciphertext_bytes: usize, wire: &mut [u8]) -> BodyCheck {
-        let ReadKey::Protected {
-            epoch: Epoch::Handshake,
-            traffic,
-        } = &self.key
-        else {
-            return BodyCheck::Fatal(20);
-        };
-        match traffic.inspect_ciphertext(wire, ciphertext_bytes) {
-            Ok(opened) if opened.kind == 21 => BodyCheck::Ready(RecordContent {
-                kind: opened.kind,
-                content_bytes: opened.content,
-                epoch: Epoch::Handshake,
-                opened_with: OpenedWith::HandshakeAlert,
-            }),
-            Ok(_) | Err(ProtectError::AllZero) => BodyCheck::Fatal(10),
-            Err(ProtectError::Overflow) => BodyCheck::Fatal(22),
-            Err(_) => BodyCheck::Fatal(20),
         }
     }
 }

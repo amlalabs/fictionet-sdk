@@ -12,7 +12,7 @@ use fictionet_engine_tls::record::{
 };
 use fictionet_engine_tls::tickets::Tickets;
 use fictionet_engine_tls::transport::{Effect, ReadState, Session, Transport};
-use fictionet_engine_tls::write::{RecordIntake, Write};
+use fictionet_engine_tls::write::{EarlyWrite, RecordIntake, Write};
 
 #[test]
 fn unauthenticated_read_end_replaces_pending_output() {
@@ -186,6 +186,7 @@ fn endpoint_with_progress(key: WriteKey<NoCipher>, progress: Progress<&'static [
                 progress,
                 exporters: Default::default(),
                 state: Write {
+                    early: EarlyWrite::Unavailable,
                     key,
                     canceled: false,
                     state: (),
@@ -211,6 +212,7 @@ fn header_endpoint(key: ReadKey<NoCipher>, early: EarlyReception) -> HeaderEndpo
                 progress: Progress::new(Side::Server),
                 exporters: Default::default(),
                 state: Write {
+                    early: EarlyWrite::Unavailable,
                     key: WriteKey::Plaintext,
                     canceled: false,
                     state: Read {
@@ -280,6 +282,7 @@ fn protected_endpoint(early: EarlyReception, early_key: Option<u8>) -> Protected
                 progress: Progress::new(Side::Server),
                 exporters: Default::default(),
                 state: Write {
+                    early: EarlyWrite::Unavailable,
                     key: WriteKey::Plaintext,
                     canceled: false,
                     state: Read {
@@ -321,6 +324,7 @@ fn content_endpoint(early: EarlyReception, early_key: Option<u8>, epoch: Epoch) 
                 progress,
                 exporters: Default::default(),
                 state: Write {
+                    early: EarlyWrite::Unavailable,
                     key: WriteKey::Plaintext,
                     canceled: false,
                     state: Read {
@@ -455,10 +459,10 @@ fn early_application_commits_only_the_early_nonce_and_enforces_its_byte_limit() 
 }
 
 #[test]
-fn fallback_close_waits_for_both_slots_and_commits_the_handshake_key() {
+fn early_close_waits_for_both_slots_and_commits_the_early_key() {
     let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
     fill_content_queue(&mut tls);
-    let record = KeyTag(81).record(&[1, 0], 21, 2);
+    let record = KeyTag(42).record(&[1, 0], 21, 2);
     let mut wire = Piece::new(record.clone());
     let mut scratch = RecordScratch::new();
     for expected in 0..2 {
@@ -479,7 +483,7 @@ fn fallback_close_waits_for_both_slots_and_commits_the_handshake_key() {
         ContentStep::Taken(_)
     ));
     assert!(matches!(tls.read_state(), ReadState::Closed(_)));
-    assert_eq!(read_sequences(&tls), (Some(1), Some(0)));
+    assert_eq!(read_sequences(&tls), (Some(0), Some(1)));
     for expected in 2..6 {
         assert!(
             matches!(tls.next(), Some(Effect::Protocol(Output::Log(code))) if code == expected)
@@ -497,10 +501,10 @@ fn fallback_close_waits_for_both_slots_and_commits_the_handshake_key() {
 }
 
 #[test]
-fn fallback_fatal_alert_replaces_a_full_queue() {
+fn early_fatal_alert_replaces_a_full_queue() {
     let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
     fill_content_queue(&mut tls);
-    let wire = Piece::new(KeyTag(81).record(&[1, 40], 21, 2));
+    let wire = Piece::new(KeyTag(42).record(&[1, 40], 21, 2));
 
     assert!(matches!(
         tls.receive_content(wire, RecordScratch::new()),
@@ -521,13 +525,13 @@ fn fallback_fatal_alert_replaces_a_full_queue() {
 }
 
 #[test]
-fn fallback_user_canceled_still_reads_a_later_close_notify() {
+fn early_user_canceled_still_reads_a_later_close_notify() {
     let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
-    let canceled = Piece::new(KeyTag(81).record(&[1, 90], 21, 2));
+    let canceled = Piece::new(KeyTag(42).record(&[1, 90], 21, 2));
     let ContentStep::Taken(scratch) = tls.receive_content(canceled, RecordScratch::new()) else {
-        panic!("the handshake key authenticates user_canceled");
+        panic!("the early key authenticates user_canceled");
     };
-    assert_eq!(read_sequences(&tls), (Some(1), Some(0)));
+    assert_eq!(read_sequences(&tls), (Some(0), Some(1)));
     assert!(matches!(tls.read_state(), ReadState::Open(_)));
     assert!(matches!(
         tls.next(),
@@ -538,15 +542,15 @@ fn fallback_user_canceled_still_reads_a_later_close_notify() {
     let ContentStep::Taken(scratch) = tls.receive_content(data, scratch) else {
         panic!("early data after user_canceled is still authenticated");
     };
-    assert_eq!(read_sequences(&tls), (Some(1), Some(1)));
+    assert_eq!(read_sequences(&tls), (Some(0), Some(2)));
     assert!(tls.next().is_none());
 
-    let closed = Piece::new(KeyTag(81).record(&[1, 0], 21, 2));
+    let closed = Piece::new(KeyTag(42).record(&[1, 0], 21, 2));
     assert!(matches!(
         tls.receive_content(closed, scratch),
         ContentStep::Taken(_)
     ));
-    assert_eq!(read_sequences(&tls), (Some(2), Some(1)));
+    assert_eq!(read_sequences(&tls), (Some(0), Some(3)));
     assert!(matches!(tls.read_state(), ReadState::Closed(_)));
     assert!(matches!(
         tls.next(),
@@ -560,56 +564,28 @@ fn fallback_user_canceled_still_reads_a_later_close_notify() {
 }
 
 #[test]
-fn accepted_early_uses_the_handshake_key_only_for_alerts() {
-    let mut tls = protected_endpoint(EarlyReception::Accepted, Some(42));
-    let mut owned = vec![0xfa];
-    owned.extend(KeyTag(81).record(&[1, 0], 21, 1));
-    owned.push(0xfb);
-    let mut backing = Piece::new(owned);
-    Source::<u8>::skip(&mut backing, 1);
-    backing.truncate(10);
-    let owner = backing.buffer().as_ptr();
-    let RecordDelivery::Ready(ready) = tls.receive_record_for_delivery(backing) else {
-        panic!("the handshake fallback should open the alert");
-    };
-    let (content, payload) = ready.into_content();
-    assert!(matches!(content.opened_with, OpenedWith::HandshakeAlert));
-    assert!(matches!(content.epoch, Epoch::Handshake));
-    assert_eq!(content.kind, 21);
-    assert_eq!(payload.start(), 6);
-    assert_eq!(payload.as_ref(), [1, 0]);
-    assert_eq!(payload.buffer().as_ptr(), owner);
-    assert_eq!(payload.buffer()[0], 0xfa);
-    assert_eq!(payload.buffer()[11], 0xfb);
-    let ReadState::Open(live) = tls.read_state() else {
-        panic!("opening stages the alert before delivery");
-    };
-    let read = &live.state.state.state;
-    let ReadKey::Protected { traffic, .. } = &read.key else {
-        panic!("the regular key is still installed");
-    };
-    assert_eq!(traffic.next_sequence(), Some(0));
-    assert_eq!(read.early_key.as_ref().unwrap().next_sequence(), Some(0));
-
-    let application = Piece::new(KeyTag(42).record(&[7], 23, 0));
-    let RecordDelivery::Ready(ready) = tls.receive_record_for_delivery(application) else {
-        panic!("the early key should open the application data");
-    };
-    assert!(matches!(ready.content().opened_with, OpenedWith::Early));
-    assert_eq!(ready.into_content().1.as_ref(), [7]);
-
-    let wrong_kind = Piece::new(KeyTag(81).record(&[7], 23, 0));
+fn accepted_early_rejects_handshake_key_alert_with_bad_record_mac() {
+    let mut tls = content_endpoint(EarlyReception::Accepted, Some(42), Epoch::Handshake);
+    fill_content_queue(&mut tls);
+    let alert = Piece::new(KeyTag(81).record(&[1, 0], 21, 1));
     assert!(matches!(
-        tls.receive_record_for_delivery(wrong_kind),
-        RecordDelivery::Taken
+        tls.receive_content(alert, RecordScratch::new()),
+        ContentStep::Taken(_)
     ));
     assert!(matches!(tls.read_state(), ReadState::Failed));
     assert!(matches!(
         tls.next(),
         Some(Effect::Protocol(Output::Alert(AlertRecord::Plaintext([
-            21, 3, 3, 0, 2, 2, 10
+            21, 3, 3, 0, 2, 2, 20
         ]))))
     ));
+    assert!(matches!(
+        tls.next(),
+        Some(Effect::Protocol(Output::Log(20)))
+    ));
+    assert!(matches!(tls.next(), Some(Effect::Failed(20))));
+    assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
+    assert!(tls.next().is_none());
 }
 
 #[test]
@@ -653,7 +629,7 @@ fn preview_defers_with_the_original_ciphertext_and_reuses_the_owner() {
     for value in 0..6 {
         assert!(tls.emit(Output::Protocol(value)).is_ok());
     }
-    let encrypted = KeyTag(81).record(&[1, 0], 21, 3);
+    let encrypted = KeyTag(42).record(&[1, 0], 21, 3);
     let mut bytes = vec![0xfa];
     bytes.extend_from_slice(&encrypted);
     bytes.push(0xfb);
@@ -662,13 +638,10 @@ fn preview_defers_with_the_original_ciphertext_and_reuses_the_owner() {
     wire.truncate(encrypted.len());
     let backing = wire.buffer().as_ptr();
     let PreviewResult::Ready(preview) = tls.preview_record(wire, RecordScratch::new()) else {
-        panic!("handshake-key fallback must stage the alert");
+        panic!("the early key must stage the alert");
     };
     assert!(!tls.output_room(1));
-    assert!(matches!(
-        preview.content().opened_with,
-        OpenedWith::HandshakeAlert
-    ));
+    assert!(matches!(preview.content().opened_with, OpenedWith::Early));
     assert_eq!(preview.payload(), [1, 0]);
 
     let (retry, scratch) = preview.defer();
@@ -683,7 +656,7 @@ fn preview_defers_with_the_original_ciphertext_and_reuses_the_owner() {
         panic!("the original record must authenticate on retry");
     };
     let (content, payload, _) = preview.into_content();
-    assert!(matches!(content.opened_with, OpenedWith::HandshakeAlert));
+    assert!(matches!(content.opened_with, OpenedWith::Early));
     assert_eq!(payload.as_ref(), [1, 0]);
     assert_eq!(payload.buffer().as_ptr(), backing);
     assert_eq!(payload.buffer()[0], 0xfa);
@@ -860,6 +833,72 @@ fn cancel_and_close_preserve_fifo_and_close_only_the_write_half() {
     assert!(matches!(t.next(), Some(Effect::Protocol(Output::Log(80)))));
     assert!(matches!(t.next(), Some(Effect::Failed(80))));
     assert!(t.next().is_none());
+}
+
+#[test]
+fn client_alerts_switch_to_the_accepted_early_write_key() {
+    for accepted in [false, true] {
+        let regular = Traffic::new(KeyTag(81), [0; NONCE], UsageLimit::Records(2)).unwrap();
+        let early = Box::new(Traffic::new(KeyTag(42), [0; NONCE], UsageLimit::Records(1)).unwrap());
+        let early = if accepted {
+            EarlyWrite::Accepted(early)
+        } else {
+            EarlyWrite::Offered(early)
+        };
+        let mut tls = Transport::<_, Output<()>, 6>::new(
+            Session {
+                state: Connection {
+                    progress: Progress::<Vec<u8>>::new(Side::Client),
+                    exporters: Default::default(),
+                    state: Write {
+                        key: WriteKey::Protected(regular),
+                        canceled: false,
+                        state: (),
+                        early,
+                    },
+                },
+                tickets: Tickets::<(), 0>::new(),
+            },
+            0,
+        )
+        .unwrap();
+        let selected = if accepted { KeyTag(42) } else { KeyTag(81) };
+        assert!(tls.cancel());
+        assert!(
+            matches!(tls.next(), Some(Effect::Protocol(Output::Alert(AlertRecord::Protected(wire))))
+            if wire == selected.record(&[1, 90], 21, 0))
+        );
+        let ReadState::Open(session) = tls.read_state() else {
+            panic!("user_canceled leaves the read half open");
+        };
+        let WriteKey::Protected(regular) = &session.state.state.key else {
+            panic!("the regular key is retained");
+        };
+        assert_eq!(regular.next_sequence(), Some(u64::from(!accepted)));
+        match &session.state.state.early {
+            EarlyWrite::Accepted(key) | EarlyWrite::Offered(key) => {
+                assert_eq!(key.next_sequence(), Some(u64::from(accepted)));
+            }
+            EarlyWrite::Unavailable => panic!("the early key is retained"),
+        }
+        assert_eq!(tls.close(), !accepted);
+        if accepted {
+            assert!(tls.internal_failure());
+            assert!(matches!(
+                tls.next(),
+                Some(Effect::Protocol(Output::Log(80)))
+            ));
+            assert!(matches!(tls.next(), Some(Effect::Failed(80))));
+            assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
+        } else {
+            assert!(
+                matches!(tls.next(), Some(Effect::Protocol(Output::Alert(AlertRecord::Protected(wire))))
+                if wire == selected.record(&[1, 0], 21, 0))
+            );
+            assert!(matches!(tls.next(), Some(Effect::CloseWrite)));
+        }
+        assert!(tls.next().is_none());
+    }
 }
 
 #[test]

@@ -29,6 +29,7 @@ public import FictionetEngineTls.Groups.record_UsageLimit
 public import FictionetEngineTls.Groups.record_Aead
 public import FictionetEngineTls.Groups.read_EarlyReception
 public import FictionetEngineTls.Groups.read_ReadKey
+public import FictionetEngineTls.Groups.write_EarlyWrite
 public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.write_RecordIntake
 public import FictionetEngineTls.Groups.write_FatalAlert

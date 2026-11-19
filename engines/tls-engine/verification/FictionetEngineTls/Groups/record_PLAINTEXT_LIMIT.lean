@@ -6,6 +6,7 @@ public import FictionetEngineTls.Groups.record_AlertRecord
 public import FictionetEngineTls.Groups.record_HEADER
 public import FictionetEngineTls.Groups.record_UsageLimit
 public import FictionetEngineTls.Groups.record_Aead
+public import FictionetEngineTls.Groups.write_EarlyWrite
 public import FictionetEngineTls.Groups.record_WriteKey
 public import FictionetEngineTls.Groups.write_FatalAlert
 public import FictionetEngineTls.Groups.record_zero_loop
@@ -139,6 +140,27 @@ def record.WriteKey.alert
       record.Traffic.protect_alert AeadInst direction level description
     ok (o, record.WriteKey.Protected direction1)
 
+/-- [fictionet_engine_tls::write::{fictionet_engine_tls::write::Write<A, S>}::alert]:
+    Source: 'engines/tls-engine/src/write.rs' -/
+def write.Write.alert
+  {A : Type _} {S : Type _} (recordAeadInst : record.Aead A)
+  (self : write.Write A S) (level : Std.U8) (description : Std.U8) :
+  Result ((Option record.AlertRecord) × (write.Write A S))
+  := do
+  match self.early with
+  | write.EarlyWrite.Unavailable =>
+    let (o, wk) ←
+      record.WriteKey.alert recordAeadInst self.key level description
+    ok (o, { self with key := wk })
+  | write.EarlyWrite.Offered _ =>
+    let (o, wk) ←
+      record.WriteKey.alert recordAeadInst self.key level description
+    ok (o, { self with key := wk })
+  | write.EarlyWrite.Accepted traffic =>
+    let (o, traffic1) ←
+      record.Traffic.protect_alert recordAeadInst traffic level description
+    ok (o, { self with early := (write.EarlyWrite.Accepted traffic1) })
+
 /-- [fictionet_engine_tls::write::{fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, S>>}::fatal_alert]:
     Source: 'engines/tls-engine/src/write.rs' -/
 def write.ConnectionBWrite.fatal_alert
@@ -149,14 +171,9 @@ def write.ConnectionBWrite.fatal_alert
   if self.progress.write_closed
   then ok (write.FatalAlert.Closed, self)
   else
-    let (o, wk) ←
-      record.WriteKey.alert recordAeadInst self.state.key 2#u8 description
+    let (o, w) ← write.Write.alert recordAeadInst self.state 2#u8 description
     match o with
-    | none =>
-      ok (write.FatalAlert.Exhausted,
-        { self with state := { self.state with key := wk } })
-    | some alert =>
-      ok (write.FatalAlert.Wire alert,
-        { self with state := { self.state with key := wk } })
+    | none => ok (write.FatalAlert.Exhausted, { self with state := w })
+    | some alert => ok (write.FatalAlert.Wire alert, { self with state := w })
 
 end fictionet_engine_tls

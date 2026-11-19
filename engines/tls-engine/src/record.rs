@@ -137,7 +137,7 @@ impl<A: Aead> Traffic<A> {
         }
     }
 
-    fn protect_alert(&mut self, level: u8, description: u8) -> Option<AlertRecord> {
+    pub(crate) fn protect_alert(&mut self, level: u8, description: u8) -> Option<AlertRecord> {
         if !self.write_available(21) {
             return None;
         }

@@ -12,11 +12,6 @@ namespace TlsRust.Tick
 64-bit clock from zero covers about 584 million years. -/
 def ClockFits (c : State) (elapsed : U64) : Prop := c.nowMs + elapsed.val < 2 ^ 64
 
-def TickTransition (w : Codec) (k : Crypto) (cfg : Config)
-    (before : Endpoint) (elapsed : U64) (after : Endpoint) : Prop :=
-  ClockFits before.connection elapsed ∧
-    Transition w k cfg before (.input (.tick elapsed.val)) .silent after
-
 def advanced (cfg : Config) (c : State) (elapsed : U64) : State :=
   let now := c.nowMs + elapsed.val
   { c with nowMs := now
@@ -27,11 +22,11 @@ def Live (project : P → Psk) (rest : S → State → Prop) (cfg : Config)
   rest rust.state spec ∧ CacheRep project cfg rust.tickets spec.tickets
 
 private theorem advance_spec (w : Codec) (k : Crypto) (cfg : Config) (before : Endpoint)
-    (elapsed : U64) (capacity : before.output.length ≤ cfg.outputLimit) :
+    (elapsed : U64) (domain : ClockFits before.connection elapsed) (capacity : before.output.length ≤ cfg.outputLimit) :
     Transition w k cfg before (.input (.tick elapsed.val)) .silent
       ⟨advanced cfg before.connection elapsed, before.output⟩ := by
   have step : TlsEngine.Step w k cfg before.connection (.tick elapsed.val) (advanced cfg before.connection elapsed) [] :=
-    .tick _ _
+    .tick _ _ domain
   have continues : ((advanced cfg before.connection elapsed).failed && !before.connection.failed) = false := by
     change (before.connection.failed && !before.connection.failed) = false
     cases before.connection.failed <;> rfl
@@ -41,7 +36,7 @@ variable {S P E : Type} {T N : Usize}
 
 /-- The public clock call takes every in-domain tick and applies the exact
 ordered ticket filter. An out-of-domain tick preserves the entire endpoint
-and admits no domain-restricted spec transition. The other live state
+and admits no spec transition. The other live state
 components supply their own preservation law for advancing time and expiry. -/
 theorem step (project : P → Psk) (rest : S → State → Prop) (proto : E → TlsEngine.Effect)
     (w : Codec) (k : Crypto) (cfg : Config) (before : Endpoint)
@@ -49,9 +44,9 @@ theorem step (project : P → Psk) (rest : S → State → Prop) (proto : E → 
     (rep : TransportProofs.Represents (Live project rest cfg) proto cfg rust before)
     (clockRest : ∀ s c, rest s c → rest s (advanced cfg c elapsed)) :
     ∃ taken next, TransportSessionEN.tick rust elapsed = ok (taken, next) ∧
-      if taken then ∃ after, TickTransition w k cfg before elapsed after ∧
+      if taken then ∃ after, Transition w k cfg before (.input (.tick elapsed.val)) .silent after ∧
         TransportProofs.Represents (Live project rest cfg) proto cfg next after
-      else next = rust ∧ ∀ after, ¬ TickTransition w k cfg before elapsed after := by
+      else next = rust ∧ ∀ after, ¬ Transition w k cfg before (.input (.tick elapsed.val)) .silent after := by
   have time := rep.2.2.1.1
   have largest : U64.max = 2 ^ 64 - 1 := by rw [U64.max_eq]; decide
   by_cases domain : ClockFits before.connection elapsed
@@ -68,7 +63,7 @@ theorem step (project : P → Psk) (rest : S → State → Prop) (proto : E → 
         change before.connection.nowMs + elapsed.val = now.val
         omega
       have advancedClock : before.connection.nowMs + elapsed.val = now.val := exactTime
-      have move := advance_spec w k cfg before elapsed (Control.pending_bound rep)
+      have move := advance_spec w k cfg before elapsed domain (Control.pending_bound rep)
       have expireLive (session : Session S P T) (active : Live project rest cfg session before.connection) :
           ∃ cache, tickets.Tickets.expire session.tickets now = ok cache ∧
             Live project rest cfg { session with tickets := cache } after := by
@@ -80,14 +75,14 @@ theorem step (project : P → Psk) (rest : S → State → Prop) (proto : E → 
       | Failed =>
         obtain ⟨next, target, ran, spec, related⟩ := TransportProofs.tick_erased_step
           (Live project rest cfg) proto w k cfg rust before rep status elapsed fits
-        exact ⟨true, next, ran, target, ⟨domain, spec⟩, related⟩
+        exact ⟨true, next, ran, target, spec, related⟩
       | Open session =>
         have active := rep.2.2.1.2
         simp only [status] at active
         obtain ⟨cache, expired, live⟩ := expireLive session active.2.2
         let next := { rust with now_ms := now, read := .Open { session with tickets := cache } }
         exact ⟨true, next, by simp [TransportSessionEN.tick, clock, status, expired, lift, next],
-          ⟨after, before.output⟩, ⟨domain, move⟩, rep.1, rep.2.1,
+          ⟨after, before.output⟩, move, rep.1, rep.2.1,
           ⟨exactTime, active.1, active.2.1, live⟩, rep.2.2.2⟩
       | Closed session =>
         have active := rep.2.2.1.2
@@ -95,12 +90,13 @@ theorem step (project : P → Psk) (rest : S → State → Prop) (proto : E → 
         obtain ⟨cache, expired, live⟩ := expireLive session active.2.2
         let next := { rust with now_ms := now, read := .Closed { session with tickets := cache } }
         exact ⟨true, next, by simp [TransportSessionEN.tick, clock, status, expired, lift, next],
-          ⟨after, before.output⟩, ⟨domain, move⟩, rep.1, rep.2.1,
+          ⟨after, before.output⟩, move, rep.1, rep.2.1,
           ⟨exactTime, active.1, active.2.1, live⟩, rep.2.2.2⟩
   · have overflow : U64.max < rust.now_ms.val + elapsed.val := by
       unfold ClockFits at domain
       omega
-    exact ⟨false, rust, TransportProofs.tick_clock_refuses rust elapsed overflow, rfl, fun _ step => domain step.1⟩
+    obtain ⟨ran, refuses⟩ := TransportProofs.tick_overflow_refused _ _ w k cfg rust before rep elapsed overflow
+    exact ⟨false, rust, ran, rfl, refuses⟩
 
 /-- The translated endpoint wakes at the first representable invalidity
 of any spec ticket. Erasing the live state also erases its wake. -/
@@ -138,7 +134,7 @@ theorem tick_wake_witness :
       Transport.new Unit 16#usize ⟨true, full⟩ 0#u64 = ok (some start) ∧
       TransportSessionEN.Insts.Fictionet_coreWake.wake start = ok (some 2#u64) ∧
       TransportSessionEN.tick start 2#u64 = ok (true, next) ∧
-      TickTransition codec crypto config ⟨ticketed, []⟩ 2#u64 target ∧
+      Transition codec crypto config ⟨ticketed, []⟩ (.input (.tick 2)) .silent target ∧
       target.connection.tickets = [] ∧ TransportSessionEN.Insts.Fictionet_coreWake.wake next = ok none := by
   obtain ⟨empty, full, created, populated, cacheRep⟩ := insert_ticket_witness
   let session : Session Bool Unit 1#usize := ⟨true, full⟩
@@ -173,12 +169,12 @@ theorem tick_wake_witness :
   obtain ⟨taken, next, executed, outcome⟩ := step project rest effect codec crypto config before start 2#u64 rep restAdvance
   cases taken
   case false =>
-    exact (outcome.2 _ ⟨domain, advance_spec codec crypto config before 2#u64 (by decide)⟩).elim
+    exact (outcome.2 _ (advance_spec codec crypto config before 2#u64 domain (by decide))).elim
   case true =>
     obtain ⟨target, move, related⟩ := outcome
     have gone : target.connection.tickets = [] := by
       have expected : target = ⟨advanced config ticketed 2#u64, []⟩ := by
-        have transition := move.2
+        have transition := move
         change Transition codec crypto config ⟨ticketed, []⟩ (.input (.tick 2)) .silent target at transition
         cases transition with
         | input _ _ _ _ _ advancedState _ => cases advancedState; rfl
@@ -197,8 +193,36 @@ theorem tick_wake_witness :
 
 end Witness
 
+/-- A translated endpoint started at the last millisecond refuses a
+one-millisecond advance, preserving every field of the endpoint. -/
+theorem tick_limit_witness :
+    let cfg := { TlsEngine.HandshakeExample.config with startTimeMs := 2 ^ 64 - 1 }
+    let last := 18446744073709551615#u64
+    cfg.Fits ∧ ∃ (cache : tickets.Tickets Unit 1#usize)
+      (start : Transport (Session Unit Unit 1#usize) Unit 16#usize),
+      tickets.Tickets.new Unit 1#usize = ok cache ∧
+      Transport.new Unit 16#usize ⟨(), cache⟩ last = ok (some start) ∧
+      TransportSessionEN.tick start 1#u64 = ok (false, start) ∧
+      ∀ after, ¬ Transition TlsEngine.HandshakeExample.codec TlsEngine.HandshakeExample.crypto cfg
+        (TlsEngine.initial cfg) (.input (.tick 1)) .silent after := by
+  dsimp only
+  let cfg := { TlsEngine.HandshakeExample.config with startTimeMs := 2 ^ 64 - 1 }
+  let last := 18446744073709551615#u64
+  let live := fun (_ : Session Unit Unit 1#usize) (c : State) => c.tickets = []
+  let effect := fun (_ : Unit) => TlsEngine.Effect.closeWrite
+  obtain ⟨cache, _, created, _, _⟩ := TicketProofs.insert_ticket_witness
+  obtain ⟨start, built, _, rep⟩ := TransportProofs.transport_starts (N := 16#usize)
+    live effect cfg ⟨(), cache⟩ last rfl rfl (by decide) rfl
+  have clock := rep.2.2.1.1
+  change cfg.startTimeMs = start.now_ms.val at clock
+  have overflow : U64.max < start.now_ms.val + (1#u64).val := by rw [← clock, U64.max_eq]; decide
+  have refused := TransportProofs.tick_overflow_refused live effect TlsEngine.HandshakeExample.codec
+    TlsEngine.HandshakeExample.crypto cfg start (TlsEngine.initial cfg) rep 1#u64 overflow
+  exact ⟨⟨by decide⟩, cache, start, created, built, refused.1, refused.2⟩
+
 #print axioms step
 #print axioms wake
 #print axioms tick_wake_witness
+#print axioms tick_limit_witness
 
 end TlsRust.Tick

@@ -1,15 +1,38 @@
 //! Directional TLS alerts and fatal erasure (RFC 8446, section 6).
 
+use alloc::boxed::Box;
 use fictionet_core::{Piece, Queue};
 
 use crate::control::{Connection, FramedRecord, Output};
-use crate::record::{Aead, AlertRecord, HEADER, Header, WriteKey};
+use crate::record::{Aead, AlertRecord, HEADER, Header, Traffic, WriteKey};
 use crate::transport::{Effect, ReadState, SendCursor, Session, Transport};
 
 pub struct Write<A, S> {
     pub key: WriteKey<A>,
     pub canceled: bool,
     pub state: S,
+    /// Early traffic key and the peer's early-data decision.
+    pub early: EarlyWrite<A>,
+}
+
+/// Client early write direction. Only clients using early data allocate a key.
+/// Acceptance lasts until EndOfEarlyData.
+pub enum EarlyWrite<A> {
+    /// There is no active early write direction.
+    Unavailable,
+    /// Early application records can use this key while awaiting the decision.
+    Offered(Box<Traffic<A>>),
+    /// The peer accepted early data and reads alerts under this key too.
+    Accepted(Box<Traffic<A>>),
+}
+
+impl<A: Aead, S> Write<A, S> {
+    fn alert(&mut self, level: u8, description: u8) -> Option<AlertRecord> {
+        match &mut self.early {
+            EarlyWrite::Accepted(traffic) => traffic.protect_alert(level, description),
+            _ => self.key.alert(level, description),
+        }
+    }
 }
 
 enum FatalAlert {
@@ -39,7 +62,7 @@ impl<B, A: Aead, S> Connection<B, Write<A, S>> {
         if self.progress.write_closed {
             return None;
         }
-        let alert = match self.state.key.alert(1, description) {
+        let alert = match self.state.alert(1, description) {
             Some(alert) => alert,
             None => return None,
         };
@@ -55,7 +78,7 @@ impl<B, A: Aead, S> Connection<B, Write<A, S>> {
         if self.progress.write_closed {
             return FatalAlert::Closed;
         }
-        match self.state.key.alert(2, description) {
+        match self.state.alert(2, description) {
             Some(alert) => FatalAlert::Wire(alert),
             None => FatalAlert::Exhausted,
         }
@@ -111,7 +134,7 @@ impl<B, A: Aead, S, P, E, const T: usize, const N: usize>
     }
 
     /// Accept an incoming record envelope and terminate on an admitted
-    /// framing error, using the regular write direction for the fatal alert.
+    /// framing error, using the current alert write direction for the fatal alert.
     pub fn receive_envelope(&mut self, wire: Piece<B>) -> RecordIntake<B>
     where
         B: AsRef<[u8]>,

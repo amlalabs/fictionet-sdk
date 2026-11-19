@@ -164,7 +164,6 @@ impl<A: Aead, S> Read<A, Receive<S>> {
                 }
                 self.end_skip();
             }
-            OpenedWith::HandshakeAlert => self.advance_regular(),
         }
     }
 
