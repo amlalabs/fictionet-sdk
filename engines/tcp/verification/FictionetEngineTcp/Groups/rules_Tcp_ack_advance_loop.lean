@@ -100,8 +100,9 @@ def rules.Tcp.ack_advance
       then
         do
         let i ← control.sub0 self.tcb.snd_next self.tcb.snd_una
-        control.duplicate_ack self1.tcb.congestion self1.choice i ((¬
-          self1.tcb.sack_enabled) || fresh)
+        control.duplicate_ack self1.tcb.congestion self1.choice i (((¬
+          self1.tcb.sack_enabled) || fresh) || ((¬ self1.tcb.sack_peer) &&
+          (count = 0#usize)))
       else ok self1.tcb.congestion
   let s ← rules.Tcp.ack_advance_loop self1.peer blocks count 0#usize
   if (self.tcb.snd_una < ack) && (ack <= self.tcb.snd_next)

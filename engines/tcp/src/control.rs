@@ -378,14 +378,17 @@ pub fn effective_mss(
 /// The spec's `retryDuration`, compared with a bound without building the
 /// sum past it: whether `rto` and its successive backoffs, `count` of
 /// them, add up to less than `bound`. Once the backoff stops growing the
-/// remaining terms are equal and counted at once.
-pub fn retry_below(rto: u64, ceiling: Option<u64>, count: u64, bound: u64) -> bool {
+/// remaining terms are equal and counted at once. The RTO is the
+/// estimator's own, in 128 bits (core stops it at 2^64): with a 64-bit
+/// bound, stopping there never changes the answer
+/// (`TcpSpec.retryDuration_clip`).
+pub fn retry_below(rto: u128, ceiling: Option<u64>, count: u64, bound: u64) -> bool {
     let bound = bound as u128;
     let mut sum: u128 = 0;
-    let mut current = rto as u128;
+    let mut current = rto;
     let mut left = count;
     while left > 0 {
-        if sum + current >= bound {
+        if sum.saturating_add(current) >= bound {
             return false;
         }
         let next = bound_rto_wide(ceiling, 2 * current);
@@ -462,7 +465,7 @@ pub struct Tcb {
     pub ts_recent: Option<(u32, u64)>,
     pub last_peer_timestamp: Option<u32>,
     pub ts_last_sent: u32,
-    pub ts_clock_start: u64,
+    pub ts_clock_start: i128,
     pub echo_ce: bool,
     pub cwr_pending: bool,
     pub congestion_end: u64,
@@ -650,9 +653,13 @@ impl Tcb {
     }
 
     /// RFC 9293 section 3.8.6.2.1: the usable right edge, from the send
-    /// window and cwnd plus limited transmit.
+    /// window and cwnd plus limited transmit. The allowance saturates: past
+    /// a word it is above any SND.WND, so the minimum is SND.WND either way.
     pub fn usable_right(&self) -> u64 {
-        let allowance = self.congestion.cwnd + limited_transmit(&self.congestion);
+        let allowance = self
+            .congestion
+            .cwnd
+            .saturating_add(limited_transmit(&self.congestion));
         self.snd_una + min64(self.snd_window, allowance)
     }
 

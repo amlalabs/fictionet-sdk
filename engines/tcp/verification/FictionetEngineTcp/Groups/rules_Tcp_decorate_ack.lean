@@ -6,12 +6,14 @@ public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_wire
+public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_Before
 public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.rules_Tcp_decorate_flags
 public import FictionetEngineTcp.Groups.rules_Tcp_decorate_sack_loop
 @[expose] public section
@@ -115,5 +117,34 @@ def rules.Tcp.decorate
   rules.Tcp.decorate_flags coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
     before p2
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::finish_segment]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.Tcp.finish_segment
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (before : rules.Before) (p : types.Segment B) :
+  Result ((Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) ×
+    (types.Segment B))
+  := do
+  let rst ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
+  let b ← control.holds_sequence self.tcb.state
+  let (before1, stamps, recent) ←
+    if rst && (¬ b)
+    then ok (before, before.timestamps_active, before.ts_recent)
+    else ok (before, self.tcb.timestamps_active, self.tcb.ts_recent)
+  let p1 ←
+    rules.Tcp.decorate coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      before1 stamps recent p
+  let self1 ←
+    rules.Tcp.record_segment coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p1
+  ok (self1, p1)
 
 end fictionet_engine_tcp
