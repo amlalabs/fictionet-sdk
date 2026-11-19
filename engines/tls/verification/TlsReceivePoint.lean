@@ -108,6 +108,7 @@ theorem DeliverL.receiveAt {c d : State} {kind : UInt8} {bytes : Bytes} {effects
   cases h with
   | handshake _ _ _ _ _ _ _ consumed => exact consumed.receiveAt
   | rejected _ _ _ _ _ _ _ _ abort => intro j e at_; rw [abort.noEvents] at at_; simp at at_
+  | canceledRejected _ _ _ _ _ _ _ _ _ abort => intro j e at_; rw [abort.noEvents] at at_; simp at at_
   | _ => intro j e at_; simp [obsEvents] at at_
 
 theorem bumpRead_secrets (c : State) :

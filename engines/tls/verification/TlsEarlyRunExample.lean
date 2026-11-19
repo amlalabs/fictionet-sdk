@@ -399,7 +399,8 @@ theorem eDataStep :
     have checks : Good (contentChecks earlyCodec earlyConfig eDataRead 23 earlyBytes) := by
       have allowed := eData_early
       rw [eDataRead_eq] at allowed ⊢
-      simp only [contentChecks, goodNil, goodCons, allowed, or_true, true_implies]
+      simp only [contentChecks, shapeChecks, List.cons_append, List.nil_append, goodNil,
+        goodCons, allowed, or_true, true_implies]
       simp +decide [fragment, earlyLimit, received, hello, earlyPsk, pskByIdentity]
     exact Deliver.application _ _ checks canceled'
 

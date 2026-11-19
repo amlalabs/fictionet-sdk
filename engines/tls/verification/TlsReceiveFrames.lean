@@ -186,7 +186,7 @@ for a record of `bytes` ciphertext octets, within its configured bound. -/
 def SkipsEarly (cfg : Config) (c : State) (bytes : Nat) : Prop :=
   cfg.side = .server ∧ c.earlyOffered = true ∧ c.earlyAccepted = false ∧
   c.clientFinished = false ∧ c.earlySkipEnded = false ∧
-  (c.phase = .answerHello ∨ c.phase = .retryHello ∨ c.serverHello.isSome) ∧
+  (c.phase = .retryHello ∨ c.serverHello.isSome) ∧
   c.earlySkipped + bytes ≤ cfg.earlySkipLimit
 
 /-- RFC 8446 sections 5.1 to 5.3 and 4.2.10: what one record read delivered

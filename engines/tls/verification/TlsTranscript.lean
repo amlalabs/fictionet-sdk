@@ -301,6 +301,7 @@ theorem TranscriptBound.deliver {w : Codec} {k : Crypto} {cfg : Config} {c d : S
     exact bound.consume framing digests consumed
   case fatal => exact TranscriptBound.erase c
   case rejected => exact TranscriptBound.abort (by assumption)
+  case canceledRejected => exact TranscriptBound.abort (by assumption)
   all_goals exact bound
 
 theorem TranscriptBound.receiveRecord {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
