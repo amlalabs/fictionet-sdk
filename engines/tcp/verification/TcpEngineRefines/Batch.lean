@@ -244,6 +244,7 @@ theorem hold_release_mid (W : World B S)
             · simp [h0, taken]
             · simp [h0]
           retained := b.retained
+          retainedExact := b.retainedExact
           options := b.options
           sentCapacity := b.sentCapacity
           recvFits := b.recvFits
