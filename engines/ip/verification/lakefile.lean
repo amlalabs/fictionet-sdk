@@ -1,6 +1,9 @@
 import Lake
 open Lake DSL
 
+require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
+require coreProofs from "../../../core/verification"
+require codecProofs from "../../../codec/verification"
 require protoIpSpec from "../../../protocols/ip/verification/spec"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
 require admissionSpec from "../../../core/verification/admission-spec"
@@ -87,6 +90,21 @@ package ipSpec where
 @[default_target] lean_lib IpAdmissionEquivalence
 
 @[default_target] lean_lib IpAddressView
+
+-- The translated Rust engine (cargo xtask aeneas engine-ip).
+@[default_target] lean_lib FictionetEngineIp
+
+-- The translated engine against the spec.
+@[default_target] lean_lib IpRustView
+@[default_target] lean_lib IpRustSettings
+@[default_target] lean_lib IpRustStarts
+@[default_target] lean_lib IpRustValid
+@[default_target] lean_lib IpRustOptions
+@[default_target] lean_lib IpRustStamp
+@[default_target] lean_lib IpRustRun
+@[default_target] lean_lib IpRustCharge
+@[default_target] lean_lib IpRustLinks
+@[default_target] lean_lib IpRustStep
 
 -- Reassembly slot update and history release as they were before they used
 -- the shared Admission keyed rows, and their equivalence with them. Nothing

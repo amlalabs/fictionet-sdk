@@ -33,13 +33,14 @@ def req (t : Turn) := Reply.requestFor (bytes t)
 def packet (t : Turn) := Reply.packetFor (bytes t) (id t)
 def transmitted (t : Turn) : IpSpec.Frame := ⟨peer.addr, packet t⟩
 def received (s : IpSpec.Machine) (t : Turn) := s.deliver (delivery (sample t))
-def released (s : IpSpec.Machine) (t : Turn) := (received s t).forgetDelivery (delivery (sample t))
+/-- The turn's delivery is released from the position `deliver` appended it at. -/
+def released (s : IpSpec.Machine) (t : Turn) := (received s t).forgetDelivery s.delivered.length
 
 def finish (s : IpSpec.Machine) (t : Turn) : IpSpec.Machine :=
   let r := released s t
   { r with transmitted := r.transmitted ++ [transmitted t],
            recent := IpSpec.remember ipConfig r (req t) (packet t),
-           sent := r.sent ++ [⟨false, packet t, r.now + 2 * ipConfig.mdl⟩] }
+           sent := r.record ipConfig false [packet t] }
 
 def before : Turn → IpSpec.Machine
   | .first => IpSpec.RfcExamples.start
@@ -52,7 +53,7 @@ theorem receive_step (t : Turn) :
 
 theorem release_step (t : Turn) : IpSpec.Transition ipConfig (received (before t) t)
     (.releaseDelivery (delivery (sample t))) (released (before t) t) :=
-  .releaseDelivery _ _ (List.mem_append_right _ (List.mem_singleton.mpr rfl))
+  .releaseDelivery _ _ _ (by simp [received, IpSpec.Machine.deliver])
 
 private theorem options (t : Turn) : IpSpec.SendOptions4 (released (before t) t) (req t) := by
   have empty : IpSpec.wireOptions4 (released (before t) t) (req t) = [] := by cases t <;> rfl

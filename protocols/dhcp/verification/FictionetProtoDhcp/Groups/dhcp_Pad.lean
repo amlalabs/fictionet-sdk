@@ -55,44 +55,44 @@ def dhcp.Area.Insts.Fictionet_codecParseBytewise.run
   (self : dhcp.Area) (bytes : Slice Std.U8) :
   Result (Std.Usize × dhcp.Area)
   := do
-  let p ← dhcp.Area.pads self bytes
-  let (i, self1) ← dhcp.Area.one self bytes p
-  let a ← p + i
-  if a = p
-  then ok (a, self1)
+  let after_pads ← dhcp.Area.pads self bytes
+  let (i, self1) ← dhcp.Area.one self bytes after_pads
+  let after_first ← after_pads + i
+  if after_first = after_pads
+  then ok (after_first, self1)
   else
-    let (i1, self2) ← dhcp.Area.one self1 bytes a
-    let b ← a + i1
-    if b = a
-    then ok (b, self2)
+    let (i1, self2) ← dhcp.Area.one self1 bytes after_first
+    let after_second ← after_first + i1
+    if after_second = after_first
+    then ok (after_second, self2)
     else
-      let (i2, self3) ← dhcp.Area.one self2 bytes b
-      let c ← b + i2
-      if c = b
-      then ok (c, self3)
+      let (i2, self3) ← dhcp.Area.one self2 bytes after_second
+      let after_third ← after_second + i2
+      if after_third = after_second
+      then ok (after_third, self3)
       else
-        let (i3, self4) ← dhcp.Area.one self3 bytes c
-        let d ← c + i3
-        if d = c
-        then ok (d, self4)
+        let (i3, self4) ← dhcp.Area.one self3 bytes after_third
+        let after_fourth ← after_third + i3
+        if after_fourth = after_third
+        then ok (after_fourth, self4)
         else
-          let (i4, self5) ← dhcp.Area.one self4 bytes d
-          let e ← d + i4
-          if e = d
-          then ok (e, self5)
+          let (i4, self5) ← dhcp.Area.one self4 bytes after_fourth
+          let after_fifth ← after_fourth + i4
+          if after_fifth = after_fourth
+          then ok (after_fifth, self5)
           else
-            let (i5, self6) ← dhcp.Area.one self5 bytes e
-            let f ← e + i5
-            if f = e
-            then ok (f, self6)
+            let (i5, self6) ← dhcp.Area.one self5 bytes after_fifth
+            let after_sixth ← after_fifth + i5
+            if after_sixth = after_fifth
+            then ok (after_sixth, self6)
             else
-              let (i6, self7) ← dhcp.Area.one self6 bytes f
-              let g ← f + i6
-              if g = f
-              then ok (g, self7)
+              let (i6, self7) ← dhcp.Area.one self6 bytes after_sixth
+              let after_seventh ← after_sixth + i6
+              if after_seventh = after_sixth
+              then ok (after_seventh, self7)
               else
-                let (i7, self8) ← dhcp.Area.one self7 bytes g
-                let a1 ← g + i7
-                ok (a1, self8)
+                let (i7, self8) ← dhcp.Area.one self7 bytes after_seventh
+                let after_first1 ← after_seventh + i7
+                ok (after_first1, self8)
 
 end fictionet_proto_dhcp

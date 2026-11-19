@@ -14,13 +14,13 @@
 use alloc::vec::Vec;
 
 /// The order of a heap: whether `self` comes out before `other`.
-pub(crate) trait Before {
+pub trait Before {
     fn before(&self, other: &Self) -> bool;
 }
 
 /// Puts `item` in row `at` of a store whose rows from `at` on are vacant,
 /// growing the store by one row when `at` is its length.
-pub(crate) fn place<T>(rows: &mut Vec<Option<T>>, at: usize, item: T) {
+pub fn place<T>(rows: &mut Vec<Option<T>>, at: usize, item: T) {
     if at < rows.len() {
         rows[at] = Some(item);
     } else {
@@ -30,7 +30,7 @@ pub(crate) fn place<T>(rows: &mut Vec<Option<T>>, at: usize, item: T) {
 
 /// Adds `item` to the heap of the first `len` rows, which then has
 /// `len + 1` rows.
-pub(crate) fn push<T: Before>(rows: &mut Vec<Option<T>>, len: usize, item: T) {
+pub fn push<T: Before>(rows: &mut Vec<Option<T>>, len: usize, item: T) {
     place(rows, len, item);
     let mut at = len;
     while at > 0 {
@@ -45,25 +45,25 @@ pub(crate) fn push<T: Before>(rows: &mut Vec<Option<T>>, len: usize, item: T) {
 
 /// Takes the least item out of the heap of the first `len` rows, which
 /// then has `len - 1` rows.
-pub(crate) fn pop<T: Before>(rows: &mut [Option<T>], len: usize) -> Option<T> {
+pub fn pop<T: Before>(rows: &mut [Option<T>], len: usize) -> Option<T> {
     if len == 0 {
         return None;
     }
     let last = len - 1;
     swap(rows, 0, last);
-    let least = rows[last].take();
+    let taken = rows[last].take();
     let rest = last;
     let mut at = 0;
     // `2 * at + 1 < rest`, written so it cannot overflow.
     while at < rest / 2 {
         let child = smaller(rows, rest, 2 * at + 1);
         if !earlier(rows, child, at) {
-            return least;
+            return taken;
         }
         swap(rows, at, child);
         at = child;
     }
-    least
+    taken
 }
 
 /// Of the children `left` and `left + 1` in a heap of `len` rows, the one
@@ -82,10 +82,7 @@ fn smaller<T: Before>(rows: &[Option<T>], len: usize, left: usize) -> usize {
 
 /// Whether row `a` holds an item that comes out before row `b`'s.
 fn earlier<T: Before>(rows: &[Option<T>], a: usize, b: usize) -> bool {
-    let first = match &rows[a] {
-        Some(item) => item,
-        None => return false,
-    };
+    let Some(first) = &rows[a] else { return false };
     match &rows[b] {
         Some(second) => first.before(second),
         None => true,
@@ -110,7 +107,7 @@ impl Before for u128 {
 /// A fixed set of ids `0..n`, each with a key or none, kept in a heap by
 /// key: the id with the least key is known at once, and setting or
 /// clearing one id's key moves one id along one path.
-pub(crate) struct Ranked<K> {
+pub struct Ranked<K> {
     /// The ids that have a key: a heap by key in the first `len` rows.
     order: Vec<usize>,
     len: usize,
@@ -151,19 +148,18 @@ impl<K: Copy + Before> Ranked<K> {
     /// Gives `id` the key `key`, in place of any key it had.
     pub(crate) fn set(&mut self, id: usize, key: K) {
         self.keys[id] = Some(key);
-        let at = match self.rows[id] {
-            Some(at) => at,
-            None => {
-                let at = self.len;
-                if at < self.order.len() {
-                    self.order[at] = id;
-                } else {
-                    self.order.push(id);
-                }
-                self.rows[id] = Some(at);
-                self.len += 1;
-                at
+        let at = if let Some(at) = self.rows[id] {
+            at
+        } else {
+            let at = self.len;
+            if at < self.order.len() {
+                self.order[at] = id;
+            } else {
+                self.order.push(id);
             }
+            self.rows[id] = Some(at);
+            self.len += 1;
+            at
         };
         let at = self.up(at);
         self.down(at);
@@ -226,9 +222,8 @@ impl<K: Copy + Before> Ranked<K> {
 
     /// Whether the key of the id in row `a` comes before that in row `b`.
     fn earlier(&self, a: usize, b: usize) -> bool {
-        let first = match &self.keys[self.order[a]] {
-            Some(key) => key,
-            None => return false,
+        let Some(first) = &self.keys[self.order[a]] else {
+            return false;
         };
         match &self.keys[self.order[b]] {
             Some(second) => first.before(second),

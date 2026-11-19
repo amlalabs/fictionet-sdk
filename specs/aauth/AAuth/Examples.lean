@@ -1,6 +1,6 @@
 module
 
-public import AAuth.Agent
+public import AAuth.Trace
 
 namespace AAuth.Examples
 
@@ -13,6 +13,7 @@ public def sender : Key := ⟨40, .ed25519⟩
 public def otherSender : Key := ⟨41, .ed25519⟩
 private def serverKey : Key := ⟨42, .ed25519⟩
 private def providerKey : Key := ⟨43, .ed25519⟩
+private def resourceKey : Key := ⟨44, .ed25519⟩
 private def identity : Identity := ⟨personServer, 50, none, none⟩
 
 private def classRef : R3Ref := ⟨60, 61⟩
@@ -168,12 +169,13 @@ private def validDocument (d : Document fixture) : Prop :=
 private def interface : Interface fixture :=
   { validIssuer := fun i => i = provider ∨ i = personServer ∨ i = resource
     issuerOK := fun _ => inferInstance
-    jwkOK := fun k => k = sender ∨ k = otherSender ∨ k = serverKey ∨ k = providerKey
+    jwkOK := fun k => k = sender ∨ k = otherSender ∨ k = serverKey ∨ k = providerKey ∨ k = resourceKey
     keyOK := fun _ => inferInstance
     supports := fun a => a = .ed25519
     supportsAlgorithm := fun _ => inferInstance
     authenticJwt := fun j => j.jose = claimsFields j.claims
     jwtOK := fun _ => inferInstance
+    joseEq := inferInstance
     authenticHttp
     httpOK := fun k r => by unfold authenticHttp; split <;> infer_instance
     authenticBody
@@ -181,6 +183,7 @@ private def interface : Interface fixture :=
     actorKey := fun id metadata kid =>
       if id = personServer ∧ metadata = .person ∧ kid = serverKey.id then some serverKey
       else if id = provider ∧ metadata = .agent ∧ kid = providerKey.id then some providerKey
+      else if id = resource ∧ metadata = .resource ∧ kid = resourceKey.id then some resourceKey
       else none
     thumbprint := Key.id
     signedResource := fun c => claimsFields (.resource c)
@@ -276,6 +279,24 @@ private def beginPerCall (delivery : Delivery) (api : Interface fixture := inter
       | throw .invalidInput
   return (resourceState, awaitPerson, issue)
 
+public def repeatResourceTokenRequest : Except Error (Name × Name) := do
+  let (resourceState, awaitPerson, issue) ← beginPerCall .hold202
+  let (queued, .pending first) := PersonServer.step profile (withResourceFetch resourceState 21) {}
+    ⟨21, 0, 110, 132⟩ issue | throw .invalidInput
+  let (waiting, none) ← agentPersonReply profile interface (config sender) 22 awaitPerson
+    (.pending first) | throw .invalidInput
+  let (_, some (.person poll)) ← agentPoll (config sender) 24 waiting | throw .invalidInput
+  let approved := queued.decide 23 first.location .approve
+  let (retired, .issued _ _ _) := PersonServer.step profile interface approved
+    ⟨24, 133, 110, 0⟩ poll | throw .missingGrant
+  let (_, .pending second) := PersonServer.step profile (withResourceFetch resourceState 25)
+    retired ⟨25, 0, 110, 134⟩ issue | throw .invalidInput
+  return (first.location, second.location)
+
+set_option maxRecDepth 4096 in
+public theorem redeemed_resource_token_can_queue_another_approval :
+    repeatResourceTokenRequest = .ok (132, 134) := by rfl
+
 private def prepare (delivery : Delivery) (api : Interface fixture := interface) :
     Except Error Prepared := do
   let (resourceState, awaitPerson, issue) ← beginPerCall delivery api
@@ -341,23 +362,66 @@ public def replay : Except Error Unit := do
 set_option maxRecDepth 4096 in
 public theorem replayed_grant_is_gone : replay = .error .gone := by rfl
 
-public def retainedReplay (delivery : Delivery) : Except Error Result := do
+private def retainedPresentation (delivery : Delivery)
+    (selectToken : Jwt fixture → Except Error (Jwt fixture)) : Except Error Result := do
   let p ← prepare delivery
   let draft := {profile with retry := .retainedResult}
   let state : Resource fixture draft :=
     ⟨p.resourceState.jobs, p.resourceState.revoked, p.resourceState.subjects⟩
   let (completed, first) := Resource.step draft interface state ⟨27, 0, 0, 0⟩ p.request
   let .result (.executed _) := first | throw .invalidInput
-  let fresh ← signAgentRequest (config sender) 28 p.grant p.request
-  let (_, reply) := Resource.step draft interface completed ⟨28, 0, 0, 0⟩ fresh
-  let .result result := reply | throw .invalidInput
-  return result
+  let token ← selectToken p.grant
+  let fresh ← signAgentRequest (config sender) 28 token p.request
+  let .auth _ ← validateResourceCredential draft interface completed 28 fresh token
+    | throw .invalidJwt
+  match (Resource.step draft interface completed ⟨28, 0, 0, 0⟩ fresh).2 with
+  | .result result => return result
+  | .failed error => throw error
+  | _ => throw .invalidInput
+
+public def retainedReplay (delivery : Delivery) : Except Error Result :=
+  retainedPresentation delivery pure
 
 set_option maxRecDepth 4096 in
 public theorem held_grant_replay_returns_result : retainedReplay .hold202 = .ok (.retained 72) := by rfl
 
 set_option maxRecDepth 4096 in
 public theorem retried_grant_replay_returns_result : retainedReplay .retry401 = .ok (.retained 72) := by rfl
+
+public def retainedWithReusedJti (delivery : Delivery) : Except Error Result :=
+  retainedPresentation delivery fun original => do
+    let .auth claims := original.claims | throw .invalidJwt
+    let changed := {claims with common := {claims.common with iat := 25}}
+    let second := fixtureToken (.auth changed)
+    if changed.common.ref ≠ claims.common.ref ∨ original.jose = second.jose then throw .invalidJwt
+    return second
+
+set_option maxRecDepth 4096 in
+public theorem distinct_token_with_same_jti_cannot_recover_result :
+    retainedWithReusedJti .hold202 = .error .gone ∧
+    retainedWithReusedJti .retry401 = .error .gone := by
+  exact ⟨rfl, rfl⟩
+
+public def replayAfterRetention : Except Error Unit := do
+  let prepared ← prepare .retry401
+  let draft := {profile with retry := .retainedResult}
+  let state : Resource fixture draft :=
+    ⟨prepared.resourceState.jobs, prepared.resourceState.revoked, prepared.resourceState.subjects⟩
+  let (completed, .result (.executed _)) :=
+    state.step draft interface ⟨27, 0, 0, 0⟩ prepared.request | throw .invalidInput
+  let unrelated := {prepared.request with signature := none}
+  let later ← Servers.run draft interface {now := 27, resource := completed}
+    [(⟨88, 0, 0, 0⟩, .tick), (⟨89, 0, 0, 0⟩, .deliver (.resource unrelated))]
+  let fresh ← signAgentRequest (config sender) 90 prepared.grant prepared.request
+  let token ← jwtKey fresh
+  let .auth _ ← validateResourceCredential draft interface later.resource 90 fresh token
+    | throw .invalidJwt
+  match (later.resource.step draft interface ⟨90, 0, 0, 0⟩ fresh).2 with
+  | .failed error => throw error
+  | _ => pure ()
+
+set_option maxRecDepth 4096 in
+public theorem replay_stays_consumed_after_result_retention : replayAfterRetention = .error .gone := by rfl
 
 public def latePoll : Except Error Unit := do
   let p ← prepare .hold202
@@ -473,6 +537,42 @@ public def revokedAgentRequest : Except Error Unit := do
 set_option maxRecDepth 4096 in
 public theorem person_server_rejects_revoked_agent : revokedAgentRequest = .error .revokedJwt := by rfl
 
+public def withdrawnApproval (cause : Withdrawal) : Except Error (Error × Error) := do
+  let (resourceState, awaitPerson, issue) ← beginPerCall .hold202
+  let .agent agent := agentToken.claims | throw .invalidJwt
+  let starting := {agent.common with jti := 201, exp := 23}
+  let shortLived := fixtureToken (.agent {agent with common := starting})
+  let issue ← signAgentRequest (config sender) 21 shortLived issue
+  let (queued, pending) := PersonServer.step profile (withResourceFetch resourceState 21) {}
+    ⟨21, 0, 110, 132⟩ issue
+  let (waiting, none) ← agentPersonReply profile interface (config sender) 22 awaitPerson pending
+    | throw .invalidInput
+  let .issue request := issue.body | throw .invalidInput
+  let (id, metadata, key, revoked) := match cause with
+    | .agentToken => (provider, Metadata.agent, providerKey, starting)
+    | .resourceToken => (resource, Metadata.resource, resourceKey, request.challenge.claims.common)
+  let some target := profile.personRevokeEndpoint | throw .invalidInput
+  let body : Body fixture := .revoke ⟨revoked.jti, revoked.exp⟩
+  let unsigned : Request fixture := ⟨.post, target, none, some (bodyFields body), none, body⟩
+  let notice := { unsigned with signature := some (signed key 22 (.server id metadata key.id) unsigned) }
+  let approved := queued.decide 22 132 .approve
+  let (withdrawn, .revoked) := PersonServer.step profile interface approved {now := 22} notice
+    | throw .invalidInput
+  let (_, some (.person poll)) ← agentPoll (config sender) 24 waiting | throw .invalidInput
+  let (retired, .failed reason) := PersonServer.step profile interface withdrawn {now := 24} poll
+    | throw .invalidInput
+  let (_, .failed again) := PersonServer.step profile interface retired {now := 25} poll
+    | throw .invalidInput
+  return (reason, again)
+
+set_option maxRecDepth 4096 in
+public theorem renewed_agent_cannot_redeem_withdrawn_approval :
+    withdrawnApproval .agentToken = .ok (.revokedAgentToken, .gone) := by rfl
+
+set_option maxRecDepth 4096 in
+public theorem withdrawn_resource_challenge_retires_pending_approval :
+    withdrawnApproval .resourceToken = .ok (.revokedResourceToken, .gone) := by rfl
+
 public def expiredResourceChallenge : Except Error Error := do
   let (resourceState, _, issue) ← beginPerCall .hold202
   let delayed ← signAgentRequest (config sender) 320 agentToken issue
@@ -497,6 +597,26 @@ set_option maxRecDepth 4096 in
 public theorem expired_challenge_gets_token_endpoint_error :
     expiredResourceChallenge = .ok .expiredResourceToken ∧
       expiredChallengeAfterApproval = .ok .expiredResourceToken := by
+  exact ⟨rfl, rfl⟩
+
+public def expiredPresentedAtIssue (audience : Name) : Except Error Error := do
+  let (_, _, request) ← beginPerCall .hold202
+  let .issue original := request.body | throw .invalidInput
+  let .auth claims := original.presented.claims | throw .invalidPresentedToken
+  let presented := fixtureToken (.auth { claims with
+    common := { claims.common with exp := 22 }
+    bound := { claims.bound with aud := audience } })
+  let issue := {original with presented}
+  let request ← signAgentRequest (config sender) 22 agentToken
+    { request with body := .issue issue, rawBody := some (issueFields issue) }
+  let (_, .failed error) := PersonServer.step profile interface {} {now := 22} request
+    | throw .invalidInput
+  return error
+
+set_option maxRecDepth 4096 in
+public theorem expired_presented_token_requires_other_checks_to_pass :
+    expiredPresentedAtIssue resource = .ok .expiredPresentedToken ∧
+      expiredPresentedAtIssue 31 = .ok .invalidPresentedToken := by
   exact ⟨rfl, rfl⟩
 
 end AAuth.Examples

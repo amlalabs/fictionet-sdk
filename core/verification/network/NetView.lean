@@ -36,7 +36,7 @@ def targetOf (cfg : net.setup.Config) (pair : Nat) : Nat :=
 /-- The packets in a link's heap: bytes, port and due time. -/
 def laneRows (port : Nat) (l : net.Lane Packet) : List (NetworkSpec.Bytes × Nat × Option Nat) :=
   ((l.rows.val.take l.scheduled.val).filterMap id).map
-    (fun d => (bytesOf d.packet, port, some d.due.val))
+    (fun d => (bytesOf d.packet, port, some d.deadline.val))
 
 /-- The packets a pair holds, with no due time. -/
 def holdRows (cfg : net.setup.Config) (pair : Nat) (h : net.Hold Packet) :

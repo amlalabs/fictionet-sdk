@@ -37,15 +37,21 @@ def tls.mark_extension
   let o ←
     core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U64) s
       index
-  match o with
-  | none => ok (core.result.Result.Err tls.Error.Value, seen)
-  | some word =>
-    let i3 ← lift (word &&& bit)
+  let r ← core.option.Option.ok_or o tls.Error.Value
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let i3 ← lift (val &&& bit)
     if i3 != 0#u64
     then ok (core.result.Result.Err tls.Error.DuplicateExtension, seen)
     else
-      let i4 ← lift (word ||| bit)
+      let i4 ← lift (val ||| bit)
       let seen1 ← Array.update seen index i4
       ok (core.result.Result.Ok (), seen1)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame tls.Error) residual
+    ok (r1, seen)
 
 end fictionet_proto_tls

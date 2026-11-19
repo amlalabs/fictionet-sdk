@@ -37,7 +37,7 @@ const H0: [u32; 5] = [
 ];
 
 /// RFC 6234 5.1: f(t; B, C, D) + K(t).
-fn round_mix(t: usize, b: u32, c: u32, d: u32) -> u32 {
+const fn round_mix(t: usize, b: u32, c: u32, d: u32) -> u32 {
     if t < 20 {
         ((b & c) ^ (!b & d)).wrapping_add(0x5a82_7999)
     } else if t < 40 {
@@ -50,15 +50,19 @@ fn round_mix(t: usize, b: u32, c: u32, d: u32) -> u32 {
 }
 
 /// RFC 6234 6.1 steps 1 to 4: H(i) from H(i-1) and one block.
+#[allow(
+    clippy::many_single_char_names,
+    reason = "the names RFC 6234 6.1 gives"
+)]
 fn compress(h: &mut [u32; 5], block: &[u8; 64]) {
     let mut w = [0u32; 80];
     let mut t = 0;
     while t < 16 {
         let at = 4 * t;
-        w[t] = block[at] as u32 * 0x100_0000
-            + block[at + 1] as u32 * 0x1_0000
-            + block[at + 2] as u32 * 0x100
-            + block[at + 3] as u32;
+        w[t] = u32::from(block[at]) * 0x100_0000
+            + u32::from(block[at + 1]) * 0x1_0000
+            + u32::from(block[at + 2]) * 0x100
+            + u32::from(block[at + 3]);
         t += 1;
     }
     while t < 80 {
