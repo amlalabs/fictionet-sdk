@@ -46,7 +46,7 @@ theorem TakeBelow.stamp {src : IssSource} {c : Choice} {a a' : Engine} {x : Belo
     (take : TakeBelow src c a x a') (off : c.reopenTimeWait = false) (h : Mid P L c a)
     (room : a.Free engineReserve.ip engineReserve.user) (st : EStamp a) : EStamp a' := by
   have m' := take.mid off h room
-  obtain ⟨iss, -, rfl⟩ := take
+  obtain ⟨iss, -, -, rfl⟩ := take
   split
   · rename_i first
     simp only [first, ↓reduceIte] at m'
@@ -60,7 +60,7 @@ theorem TakeAbove.stamp {src : IssSource} {c : Choice} {a a' : Engine} {x : Comm
     (clear : a.tcb.Clear) (room : a.Free engineReserve.ip engineReserve.user) (st : EStamp a) :
     EStamp a' := by
   have m' := (take.mid off h clear room).1
-  obtain ⟨iss, -, rfl⟩ := take
+  obtain ⟨iss, -, -, rfl⟩ := take
   exact st.queue m'.fits
 
 theorem Takes.stampBelow {src : IssSource} {c : Choice} {a a' : Engine} {xs : List Below}

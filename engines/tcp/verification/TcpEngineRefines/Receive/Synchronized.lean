@@ -209,7 +209,7 @@ theorem return_to_listen_mid (W : World B S)
       unackedBytes := rfl
       unackedSegments := rfl
       timing := rfl
-      rtt := r.rtt.leave (by simp [TcpSpec.returnToListen])
+      rtt := r.rtt.leave
       tsRecent := rfl
       echoCe := rfl
       cwrPending := rfl
@@ -893,7 +893,7 @@ theorem receive_synchronized_of (W : World B S)
         constructor <;> rfl
       exact ⟨_, _, rfl, mid_tcb m1 r' k (SendShape.keep k rfl),
         ⟨⟨iu.wf, iu.allowed, iu.base, iu.capacity, iu.peerWindow, iu.within, iu.few, iu.clock,
-          iu.carried, iu.segments, iu.iss, iu.sack⟩, S', Y', D', su.of_view rfl⟩, rfl⟩
+          iu.carried⟩, S', Y', D', su.of_view rfl⟩, rfl⟩
     · rw [if_fails he, if_fails he]
       exact ⟨s1, _, rfl, m1, ⟨iu, S', Y', D', su⟩, rfl⟩
   have huS : u.state = t.state := by
