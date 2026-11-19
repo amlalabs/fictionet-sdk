@@ -23,10 +23,16 @@ sends few packets in a number space, whatever it chooses to do:
 `quiet_sends_bounded` is that count. `quiet_numbers_bounded` turns it into a
 bound on how far the packet numbers of the space advance: each send or seal
 failure moves `next` by at most two (`Step.send`'s and `Step.sealFailure`'s
-`skip`). This is the bound behind `ack_enabled`'s `encodable` hypothesis:
-without packets from the peer, the connection cannot walk its own numbers out
-of the encodable range. The verdicts are the peer's (an acknowledgment) or
-bounded by the PTO backoff (`due_backoff`); bounding them is a separate step.
+`skip`). The bound charges the seal failures explicitly: `Step.sealFailure` is
+not tied to an attempted seal, so a quiet window alone does not keep
+`ack_enabled`'s `encodable` hypothesis (a run of failures at one clock value
+can spend the encodable range). The sends themselves are bounded by the owed
+acknowledgments, the verdicts and the table. The verdicts are the peer's (an
+acknowledgment) or bounded by the PTO backoff (`due_backoff`); bounding them is
+a separate step.
+
+`quiet_sends_inventory` takes the owed acknowledgments at the start as their
+exact list (`OwedInventory`), so the bound is the count the state holds.
 -/
 
 namespace QuicConnSpec
@@ -747,6 +753,21 @@ theorem quiet_numbers_bounded (tr : Trace) {i j : Nat} (sp : Space) (order : i �
   have moved := window_next tr sp order j_le (fun k a b => (quiet k a b).1)
   omega
 
+/-- The owed acknowledgments of `sp`, listed once each. -/
+def OwedInventory (s : Machine) (sp : Space) (ids : List Nat) : Prop :=
+  ids.Nodup ∧ ∀ n, n ∈ ids ↔ s.ackOwed sp n ≠ none
+
+/-- `quiet_sends_bounded` with the owed acknowledgments at `i` as the exact
+list the state holds. -/
+theorem quiet_sends_inventory (tr : Trace) {i j : Nat} (sp : Space) (order : i ≤ j)
+    (j_le : j ≤ tr.steps)
+    (quiet : ∀ k, i ≤ k → k < j → (∀ p, tr.event k ≠ .packet p) ∧
+      ∀ peer token, tr.event k ≠ .retry peer token)
+    (live : Live (tr.state j).phase) {ids : List Nat} (inventory : OwedInventory (tr.state i) sp ids) :
+    Count tr (SendIn sp) i j ≤
+      ids.length + Count tr (VerdictIn sp) i j + (tr.state i).config.sentLimit :=
+  quiet_sends_bounded tr sp order j_le quiet live ids (fun n hn => (inventory.2 n).mpr hn)
+
 #print axioms reachable_discarded_keys
 #print axioms discarded_no_rows
 #print axioms step_owed_left
@@ -754,5 +775,6 @@ theorem quiet_numbers_bounded (tr : Trace) {i j : Nat} (sp : Space) (order : i �
 #print axioms step_next
 #print axioms quiet_sends_bounded
 #print axioms quiet_numbers_bounded
+#print axioms quiet_sends_inventory
 
 end QuicConnSpec
