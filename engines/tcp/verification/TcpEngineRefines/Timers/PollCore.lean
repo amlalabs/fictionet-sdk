@@ -1,4 +1,5 @@
 import TcpEngineRefines.Contracts
+import TcpEngineRefines.Trunk.Own
 import TcpEngineRefines.Timers.PollKeep
 import TcpEngineRefines.Timers.Finalize
 import TcpEngineRefines.Timers.Rto
@@ -150,6 +151,7 @@ theorem zero_window_probe_of (W : World B S)
     obtain ⟨seg, hseg, hv⟩ :=
       keep_probe_spec W { s with tcb := { s.tcb with timers := tt, probe_interval := iv } } r2 scale
     obtain ⟨s', hemit, -, m'⟩ := emit_mid W m1 seg room1
+      (keep_probe_built W { s with tcb := { s.tcb with timers := tt, probe_interval := iv } } seg hseg)
     refine ⟨s', ?_, ?_⟩
     · unfold rules.Tcp.zero_window_probe
       simp only [hi, hb, bind_ok, hz, hp]
@@ -320,8 +322,10 @@ theorem zero_window_probe_of (W : World B S)
             deferredLen := b.deferredLen
             deferredFull := b.deferredFull
             deferred := b.deferred
+            deferredExact := b.deferredExact
             retained := b.retained
             retainedExact := b.retainedExact
+            retainedFormed := b.retainedFormed
             options := b.options
             sentCapacity := b.sentCapacity
             clock := b.clock
@@ -335,7 +339,7 @@ theorem zero_window_probe_of (W : World B S)
         released := mid.released
         owed := mid.owed }
     have iU : Inside a.choice (n + 1) U := by
-      have inner := TcpSpec.zeroWindowProbe_inner ins.1 (by omega) empty
+      have inner := TcpSpec.zeroWindowProbe_inner ins.1 (by omega) empty sendg
       have sd := (TcpSpec.SendReach.zeroWindowProbe_side t side sendg).1
       rw [hspec] at inner sd
       exact ⟨inner, SS, Y, D, sd⟩
@@ -344,9 +348,9 @@ theorem zero_window_probe_of (W : World B S)
         (if send.Sent.EMPTY.fin then 1 else 0)) < 2 ^ 64
       simp only [send.Sent.EMPTY, Bool.false_eq_true, ↓reduceIte, add_zero]
       exact endFits
-    obtain ⟨seg, s2, hr, hsegv, -, -, m2⟩ := render _ a (n + 1) U fx base text e sp m1 iU rv erel
+    obtain ⟨seg, s2, hr, hsegv, hexact, hraw, m2⟩ := render _ a (n + 1) U fx base text e sp m1 iU rv erel
       endLt
-    obtain ⟨s3, hemit, -, m3⟩ := emit_mid W m2 seg room1
+    obtain ⟨s3, hemit, -, m3⟩ := emit_mid W m2 seg room1 ⟨hexact, hraw⟩
     refine ⟨s3, ?_, ?_⟩
     · unfold rules.Tcp.zero_window_probe
       simp only [hi, hb, bind_ok, hz, hp]
@@ -362,18 +366,6 @@ theorem zero_window_probe_of (W : World B S)
 #print axioms zero_window_probe_of
 
 /-! ## The override arm (RFC 9293 section 3.8.6.2.1) -/
-
-/-- The idle restart reads the RTO only against an idle time below `far`,
-so the engine's capped RTO gives the spec's restart. -/
-theorem idleRestart_capped (c : TcpSpec.Congestion) (ch : TcpSpec.Choice) (idle rto : Nat)
-    (lt : idle < far) :
-    TcpSpec.idleRestart c ch idle (min rto far) = TcpSpec.idleRestart c ch idle rto := by
-  unfold TcpSpec.idleRestart
-  by_cases h1 : idle > rto
-  · have h2 : idle > min rto far := by omega
-    rw [ite_eq_left h2, ite_eq_left h1]
-  · have h2 : ¬ idle > min rto far := by omega
-    rw [ite_eq_right h2, ite_eq_right h1]
 
 /-- The override arm: the idle restart, the count both windows and one
 segment allow, `dispatch` (T6's contract), and the override timer stops. -/
@@ -421,7 +413,7 @@ theorem override_arm (W : World B S)
     rw [hidlev, f63]
     omega
   have hcong : cong c = (TcpSpec.restarted t a.choice).congestion := by
-    rw [hcv, r.congestion, mid.frame.choice, hxv, idleRestart_capped _ _ _ _ idleLt, hidlev,
+    rw [hcv, r.congestion, mid.frame.choice, hxv, idle_restart_capped _ _ _ _ idleLt, hidlev,
       r.now, r.lastSentAt]
     rfl
   let u := TcpSpec.restarted t a.choice
@@ -429,10 +421,7 @@ theorem override_arm (W : World B S)
     { r with congestion := hcong }
   have k : Keeps t u := by constructor <;> rfl
   have mu := mid_tcb mid ru k (fun base text sh => SendShape.keep k rfl base text sh)
-  have iu : Inside a.choice n u := by
-    obtain ⟨SS, Y, D, side⟩ := ins.2
-    exact ⟨ins.1.keep ins.1.wf (TcpSpec.Kept.refl t) (TcpSpec.Tcb.Frame.refl t) ins.1.carried
-      ins.1.segments ins.1.iss ins.1.sack, SS, Y, D, side.of_view rfl⟩
+  have iu : Inside a.choice n u := ins.restarted a.choice
   have above : ∀ e ∈ u.held, u.rcvNext < e.1 := fun e he => (ins.1.wf.2.2.1.2.2.2.2.1 e he).1
   obtain ⟨i1, hi1, hi1v⟩ := payload_limit_spec W mu.body mu.frame.serves above
   obtain ⟨i, hi, hiv⟩ := usable_right_spec ru pos.sendWindow
@@ -803,7 +792,7 @@ theorem probe_path_of (W : World B S)
   let P := TcpSpec.updatePath t mtu.val
   have iP : Inside a.choice n P := by
     obtain ⟨SS, Y, D, side⟩ := ins.2
-    exact ⟨TcpSpec.updatePath_inner mtu.val ins.1, SS, Y, D, side.of_view rfl⟩
+    exact ⟨TcpSpec.updatePath_inner mtu.val ins.1 small, SS, Y, D, side.of_view rfl⟩
   have aboveP : ∀ e ∈ P.held, P.rcvNext < e.1 := fun e he => (ins.1.wf.2.2.1.2.2.2.2.1 e he).1
   obtain ⟨lim, hlim, hlimv⟩ := payload_limit_spec W m1.body m1.frame.serves aboveP
   obtain ⟨s2, hs2, m2⟩ := disp s1 a n P [] lim m1 iP slack
@@ -867,8 +856,10 @@ theorem probe_path_of (W : World B S)
           deferredLen := b2.deferredLen
           deferredFull := b2.deferredFull
           deferred := b2.deferred
+          deferredExact := b2.deferredExact
           retained := b2.retained
           retainedExact := b2.retainedExact
+          retainedFormed := b2.retainedFormed
           options := b2.options
           sentCapacity := b2.sentCapacity
           clock := b2.clock
