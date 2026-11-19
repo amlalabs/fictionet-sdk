@@ -10,7 +10,11 @@ from the message type, 'ciaddr', 'giaddr' and the receiving interface,
 through `subnet_pool`, `pool_of` and `allocation_pool`), and
 `available_spec` (`available` of the state a related server stands for,
 through `contains`, `bound_elsewhere`, `offered_elsewhere`,
-`checked_elsewhere`). `PendingOffer` now stores its request's client key
+`checked_elsewhere`). Second commit: `binding_for` and `policy_duration`
+in the same Rust module, proved in `DhcpServerPolicy.lean`:
+`binding_for_spec` (the row of `bindingFor` in the state a related
+server stands for) and `policy_duration_spec` (`policyDuration`, through
+`configured_duration` and `zero_seconds`). `PendingOffer` now stores its request's client key
 (`key`), read once when the DISCOVER arrives, so availability never
 rereads option 61 per check; `Related` gains `keys` (each stored key is
 `clientKey` of its request), and `new_spec`, `tick_spec`, `stored_spec`
@@ -1324,11 +1328,23 @@ several. What remains is outside the client:
       client's `identified` reads them, `DhcpClientIdentified`) belongs
       to `Server::receive`, which also needs its own `dhcp::Index` and
       scratch buffer (`DhcpIndex.locate_spec` is generic over both).
+      Also done in round 23 (`DhcpServerPolicy.lean`): `bindingFor`
+      (`binding_for` returns the row) and `policyDuration`.
       Next: `offerAddresses` (the Rust needs only its head, the address
       offered, and whether it is empty: return `Option<u32>` and prove it
       is `(offerAddresses …).head?`; the rules use membership, so also
-      prove the head is a member), `bindingFor`,
-      `offerDuration`/`policyDuration`, `selectParameters`
+      prove the head is a member; use `binding_for_spec` for the
+      remembered address and `available_spec` for `usable`). Then
+      `remaining` and `offerDuration`. Open point found in round 23:
+      `remaining now (some t)` is `.seconds ((t - now) / 1000)`, and
+      `Binding.Fits` only bounds a restored `t` by 2^64, so the seconds
+      can pass 2^32 and do not fit `Duration::Seconds(u32)`. Decide
+      before writing it: either bound restored expiries in
+      `DatabaseFits` (decision 1 allows machine limits in the domain),
+      or have the Rust carry such a remaining lease another way; a
+      reply's lease time on the wire is 32 bits (RFC 2132 section 9.2)
+      in any case. Then the rest, in order:
+      `selectParameters`
       (`firstParameters`, `lookupParameters`, `hostDefaults` from the
       client's catalog code), `optionOrder`, `serverTimers` (one entropy
       word), `replyBase`, `serverDestination` (and `ReplyRoute`'s

@@ -406,7 +406,7 @@ impl<B, const OUT: usize> Server<B, OUT> {
 
 #[cfg(test)]
 mod tests {
-    use super::receive::{receive_pool, registered};
+    use super::receive::{binding_for, policy_duration, receive_pool, registered};
     use super::*;
     use alloc::vec;
     use fictionet_proto_dhcp::dhcp;
@@ -548,6 +548,27 @@ mod tests {
         s.config.registered_clients = Some(vec![ClientKey::ClientId(vec![7])]);
         assert!(registered(&s.config, &other));
         assert!(!registered(&s.config, &owner));
+    }
+
+    #[test]
+    fn lease_policy() {
+        let mut c = config();
+        let key = ClientKey::ClientId(vec![7]);
+        let pool = &config().pools[0];
+        let asked = |d| policy_duration(&c, &key, d, pool);
+        assert!(asked(None) == Duration::Seconds(3600));
+        assert!(asked(Some(Duration::Seconds(0))) == Duration::Seconds(3600));
+        assert!(asked(Some(Duration::Seconds(60))) == Duration::Seconds(60));
+        assert!(asked(Some(Duration::Infinity)) == Duration::Seconds(7200));
+        c.lease_requests = LeaseRequests::Ignored;
+        assert!(
+            policy_duration(&c, &key, Some(Duration::Seconds(60)), pool) == Duration::Seconds(3600)
+        );
+        c.client_lease_durations = vec![(ClientKey::ClientId(vec![7]), Duration::Seconds(5))];
+        assert!(policy_duration(&c, &key, None, pool) == Duration::Seconds(5));
+        let bs = vec![binding(None)];
+        assert!(binding_for(&bs, &key).is_none());
+        assert!(binding_for(&bs, &ClientKey::Hw(1, vec![2, 0, 0, 0, 0, 1])) == Some(0));
     }
 
     #[test]
