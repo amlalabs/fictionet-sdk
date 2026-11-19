@@ -126,39 +126,7 @@ theorem rel_set_row {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
         omega
       connectionCount := h.connectionCount, connections := h.connections,
       openingCount := h.openingCount, opening := h.opening
-      output := by
-        obtain ⟨xs, hx, hs, hlv⟩ := h.output
-        have hsame : ∀ i ∈ liveSlots st.lookups,
-            ((st.lookups.rows.set slot p2).val[i.val]?).map currentView =
-              (st.lookups.rows.val[i.val]?).map currentView := by
-          intro i _
-          rw [Array.set_val_eq, List.getElem?_set]
-          by_cases hi : slot.val = i.val
-          · rw [← hi, hrowp]
-            simp [array_length, hslotL, hcv]
-          · simp [hi]
-        refine ⟨xs, hx, ?_, ?_⟩
-        · show s.output = xs.map (outView cfg (st.lookups.rows.set slot p2))
-          rw [hs, outView_congr hsame xs hlv]
-        · intro q hq
-          have := hlv q hq
-          cases q with
-          | Query r' id' slot' opt' =>
-            obtain ⟨hin, q, hq, hk⟩ := this
-            refine ⟨hin, ?_⟩
-            show ∃ q', (st.lookups.rows.set slot p2).val[slot'.val]? = some q' ∧ _
-            rw [Array.set_val_eq, List.getElem?_set]
-            by_cases hi : slot.val = slot'.val
-            · rw [← hi] at hq
-              rw [hrowp] at hq
-              cases hq
-              refine ⟨p2, by simp [← hi, array_length, hslotL], ?_⟩
-              rw [hatt]; exact hk
-            · exact ⟨q, by simp [hi, hq], hk⟩
-          | Connect _ _ => trivial
-          | Close _ => trivial
-          | Failed _ _ => trivial
-          | Respond _ _ => trivial
+      output := h.output
       keys := by
         show (attemptKeys (s.lookups.set at'.val R)).Nodup
         rw [attemptKeys_set_same s.lookups at'.val hlen R hR]
@@ -183,9 +151,9 @@ theorem attemptKeys_set_nil (l : List DnsEngine.Pending) (k : Nat) (hk : k < l.l
 
 /-- Writing a row with no transmission, that keeps its request and its
 current name, with `RowOk` and the credits following its work, and
-dropping the queued queries naming its slot (`o`) keeps `Rel` with the
-spec's `clearQueries` of the old row and the lookups rewritten at its
-position. -/
+dropping the queued queries of the old row's transmissions keeps `Rel`
+with the spec's `clearQueries` of the old row and the lookups rewritten at
+its position. -/
 theorem rel_clear_row {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s)
     (at' : Usize) (hat : at'.val < st.lookups.count.val) (slot : Usize)
     (hslot : slot.val = (st.lookups.order.val[at'.val]'(by
@@ -195,9 +163,9 @@ theorem rel_clear_row {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel 
     (hnone : p2.attempt_count.val = 0) (hrow2 : RowOk cfg p2) (c' : U64)
     (hc : c'.val + DnsEngine.pendingCredits (pendView p) =
       st.client_credits.val + DnsEngine.pendingCredits (pendView p2))
-    (o : U16) (ho : o.val = slot.val) (q' : fictionet_core.queue.Queue (Queued B) Q)
+    (q' : fictionet_core.queue.Queue (Queued B) Q)
     (hq : ∀ xs, QueueProofs.Holds st.output xs →
-      QueueProofs.Holds q' (xs.filter fun y => !queryFor o y)) :
+      QueueProofs.Holds q' (xs.filter fun y => !queryOf p y)) :
     Rel cfg { st with
         client_credits := c'
         output := q'
@@ -209,12 +177,6 @@ theorem rel_clear_row {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel 
   obtain ⟨hslotL, hpe, hrowp, hlen, hsp⟩ := row_at h at' hat slot hslot hp
   have hatN : at'.val < st.lookups.order.val.length := by
     rw [array_length]; have := hlo.count; omega
-  have hoe : o = st.lookups.order.val[at'.val]'hatN :=
-    UScalar.eq_of_val_eq (by rw [ho, hslot])
-  have hls : (liveSlots st.lookups)[at'.val]? = some o := by
-    rw [hoe]
-    simp only [liveSlots, List.getElem?_take, hat, ↓reduceIte, List.getElem?_eq_getElem hatN]
-  have hpo : st.lookups.rows.val[o.val]? = some p := by rw [ho]; exact hrowp
   let R := pendView p2
   let st1 : Dns B L S A C Q P X :=
     { st with
@@ -225,20 +187,8 @@ theorem rel_clear_row {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel 
     live_set_at hlo at'.val hat slot hslot p2
   have hRnil : R.attempts = [] := by simp [R, pendView, hnone]
   have hcv : currentView p2 = currentView p := by simp [currentView, hreq, hcur]
-  obtain ⟨xs, hx, hs, hlv⟩ := h.output
-  have hkeep : ∀ y ∈ xs, keepQuery (pendView p) (outView cfg st.lookups.rows y) = !queryFor o y :=
-    fun y hy => keep_iff h at'.val hat hls hpo y (hlv y hy)
-  have hsame : ∀ i ∈ liveSlots st.lookups,
-      ((st.lookups.rows.set slot p2).val[i.val]?).map currentView =
-        (st.lookups.rows.val[i.val]?).map currentView := by
-    intro i _
-    rw [Array.set_val_eq, List.getElem?_set]
-    by_cases hi : slot.val = i.val
-    · rw [← hi, hrowp]
-      simp [array_length, hslotL, hcv]
-    · simp [hi]
-  let ys := xs.filter fun y => !queryFor o y
-  have hylv : ∀ y ∈ ys, QueryLive st.lookups y := fun y hy => hlv y (List.mem_of_mem_filter hy)
+  obtain ⟨xs, hx, hs⟩ := h.output
+  let ys := xs.filter fun y => !queryOf p y
   exact
     { agrees := h.agrees, capL := h.capL, capC := h.capC, capQ := h.capQ, capA := h.capA,
       capS := h.capS, ports := h.ports, clock := h.clock, tcpWait := h.tcpWait, hold := h.hold,
@@ -278,27 +228,11 @@ theorem rel_clear_row {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel 
       connectionCount := h.connectionCount, connections := h.connections,
       openingCount := h.openingCount, opening := h.opening
       output := by
-        refine ⟨ys, hq xs hx, ?_, ?_⟩
-        · show s.output.filter (keepQuery (pendView p)) =
-            ys.map (outView cfg (st.lookups.rows.set slot p2))
-          rw [hs, filter_outView, outView_congr hsame ys hylv]
-          congr 1
-          exact List.filter_congr fun y hy => hkeep y hy
-        · intro y hy
-          have hyl := hylv y hy
-          have hyq := (List.mem_filter.mp hy).2
-          cases y with
-          | Query r id x opt =>
-            obtain ⟨hx', p', hp', hk⟩ := hyl
-            have hxo : x.val ≠ slot.val := by
-              intro e
-              have : x = o := UScalar.eq_of_val_eq (by rw [e, ho])
-              simp [queryFor, this] at hyq
-            refine ⟨hx', p', ?_, hk⟩
-            show (st.lookups.rows.set slot p2).val[x.val]? = some p'
-            rw [Array.set_val_eq, List.getElem?_set]
-            simp [Ne.symm hxo, hp']
-          | _ => trivial
+        refine ⟨ys, hq xs hx, ?_⟩
+        show s.output.filter (keepQuery (pendView p)) = ys.map (outView cfg)
+        rw [hs, filter_outView]
+        congr 1
+        exact List.filter_congr fun y _ => keep_iff p y
       keys := by
         show (attemptKeys (s.lookups.set at'.val R)).Nodup
         exact h.keys.sublist (attemptKeys_set_nil s.lookups at'.val hlen R hRnil) }

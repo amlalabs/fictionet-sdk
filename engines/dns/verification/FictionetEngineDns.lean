@@ -59,7 +59,7 @@ public import FictionetEngineDns.Groups.tick_Dns_start_open
 public import FictionetEngineDns.Groups.table_Transmission
 public import FictionetEngineDns.Groups.table_ClientTo
 public import FictionetEngineDns.Groups.table_drop_where_loop
-public import FictionetEngineDns.Groups.table_QueryFor
+public import FictionetEngineDns.Groups.Pending_Insts_Fictionet_engine_dnsTableTestQueued_test
 public import FictionetEngineDns.Groups.slots_shift_up_loop
 public import FictionetEngineDns.Groups.slots_Slots_slot
 public import FictionetEngineDns.Groups.tick_has_route_loop
@@ -94,7 +94,6 @@ public import FictionetEngineDns.Groups.table_Between
 public import FictionetEngineDns.Groups.lookup_lose
 public import FictionetEngineDns.Groups.Dns_established
 public import FictionetEngineDns.Groups.Dns_entropy
-public import FictionetEngineDns.Groups.Dns_emit
 public import FictionetEngineDns.Groups.Dns_impl_now
 public import FictionetEngineDns.Groups.Dns_queued
 public import FictionetEngineDns.Groups.Dns_holds

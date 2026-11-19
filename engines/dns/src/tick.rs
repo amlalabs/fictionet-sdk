@@ -64,15 +64,15 @@ impl<
         false
     }
 
-    /// `finish` with a failure: drop the lookup's queued queries
-    /// (`clearQueries`: they are the queries naming its slot), release it
-    /// and its credits, and queue its result.
+    /// `finish` with a failure: drop the queued queries of the lookup's
+    /// transmissions (`clearQueries`: by route and ID), release it and its
+    /// credits, and queue its result.
     pub(crate) fn finish(&mut self, at: usize, why: Failure) {
         let slot = self.lookups.slot(at);
         if slot < L {
             let handle = self.lookups.rows[slot].request.handle;
             let credits = 2 * self.lookups.rows[slot].remaining as u64 + 1;
-            table::drop_where(&mut self.output, &table::QueryFor(slot as u16));
+            table::drop_where(&mut self.output, &self.lookups.rows[slot]);
             self.lookups.remove_at(at);
             self.client_credits -= credits;
             self.enqueue(Queued::Failed { handle, why });
@@ -371,10 +371,11 @@ impl<
             self.client_credits -= 2;
             self.touch(route);
             self.draw = None;
+            let question = self.question(slot as u16);
             self.enqueue(Queued::Query {
                 route,
                 id,
-                slot: slot as u16,
+                question,
                 opt,
             });
         }

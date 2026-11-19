@@ -96,13 +96,13 @@ theorem outstanding_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : R
   obtain ⟨qa, runa, hqa⟩ := queue_any_spec (table.Uses.Insts.Fictionet_engine_dnsTableTestAsked B)
     key st.asked (fun a => (askedView a).route == .tcp key.val) (uses_asked_test key) zs hz
   have ha : Rel cfg { st with asked := qa } s := { h with asked := ⟨zs, hqa, hask⟩ }
-  obtain ⟨xs, hx, hs, hl⟩ := h.output
-  have hxs : xs.any (fun o => (outView cfg st.lookups.rows o).uses key.val) =
+  obtain ⟨xs, hx, hs⟩ := h.output
+  have hxs : xs.any (fun o => (outView cfg o).uses key.val) =
       s.output.any (DnsEngine.Output.uses key.val) := by
     rw [hs, List.any_map]; rfl
   obtain ⟨q', runq, hq'⟩ := queue_any_spec (table.Uses.Insts.Fictionet_engine_dnsTableTestQueued B)
-    key st.output (fun o => (outView cfg st.lookups.rows o).uses key.val)
-    (uses_test st.lookups.rows key) xs hx
+    key st.output (fun o => (outView cfg o).uses key.val)
+    (uses_test key) xs hx
   have hlook := lookups_onTcp_spec h key
   cases hb0 : s.asked.any (fun a => a.route == .tcp key.val) with
   | true =>
@@ -115,7 +115,7 @@ theorem outstanding_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : R
   | false =>
     exact ⟨s.output.any (DnsEngine.Output.uses key.val), q', qa,
       by simp [wake.Dns.outstanding, runa, hzs, hb0, hlook, hb, runq, hxs],
-      by simp, { ha with output := ⟨xs, hq', hs, hl⟩ }⟩
+      by simp, { ha with output := ⟨xs, hq', hs⟩ }⟩
 
 /-- The branch at the top of `close_if_idle`, through `idle_ms`. -/
 theorem close_if_idle_unfold (st : Dns B L S A C Q P X) (at' : Usize) (hat : at'.val < C.val) :
@@ -249,7 +249,7 @@ theorem close_if_idle_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h :
     dsimp only at hr
     have := h.capQ
     omega
-  obtain ⟨q'', runq', hq''⟩ := enqueue_spec h2 (.Close row.key) trivial room
+  obtain ⟨q'', runq', hq''⟩ := enqueue_spec h2 (.Close row.key) room
   refine ⟨true, { st with connection_count := k, output := q'', asked := qa, connections := rows' },
     hget, ?_, ?_, fun _ => ?_, fun e => absurd e.symm nope⟩
   · simp [hgt', hi, hact, hact', runo, runr, runq']

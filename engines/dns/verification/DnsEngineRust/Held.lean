@@ -149,13 +149,13 @@ theorem expire_asked_loop_spec (st0 : Dns B L S A C Q P X) (conn : Route → Boo
         · omega
 
 /-- The spec's expired outputs, read through `askedView` and `outView`. -/
-theorem expired_view (rows : Array (Pending S A) L) (s : DnsEngine.State) (now : U64)
+theorem expired_view (s : DnsEngine.State) (now : U64)
     (hnow : s.now = now.val) (conn : Route → Bool)
     (hconn : ∀ r, conn r = DnsEngine.connected s (routeView r)) (ys : List (Asked B)) :
     ((ys.map askedView).filter fun a => decide (a.deadline ≤ s.now)).filterMap
         (fun a => if DnsEngine.connected s a.route then
           some (DnsEngine.serverOutput cfg a.route a.query ⟨false, 2, [], []⟩ []) else none) =
-      (ys.filterMap (expiredOut now conn)).map (outView cfg rows) := by
+      (ys.filterMap (expiredOut now conn)).map (outView cfg) := by
   induction ys with
   | nil => rfl
   | cons a ys ih =>
@@ -191,7 +191,7 @@ theorem expire_asked_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : 
     (bound : DnsEngine.retainedCredits s ≤ cfg.maxRetained) :
     ∃ st', server.Dns.expire_asked st = ok st' ∧ Rel cfg st' (DnsEngine.expireAsked cfg s) ∧
       DnsEngine.retainedCredits (DnsEngine.expireAsked cfg s) ≤ cfg.maxRetained := by
-  obtain ⟨xs, hx, hs, hlive⟩ := h.output
+  obtain ⟨xs, hx, hs⟩ := h.output
   obtain ⟨ys, hy, hask⟩ := h.asked
   have hr := retained_eq h xs hx
   have hys := h.asked_length ys hy
@@ -206,9 +206,9 @@ theorem expire_asked_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : 
     st.output n (by simpa using hy) hx hn (by omega)
   have hnow : s.now = st.now.val := h.now
   have hout : (DnsEngine.expireAsked cfg s).output =
-      (xs ++ ys.filterMap (expiredOut st.now conn)).map (outView cfg st.lookups.rows) := by
+      (xs ++ ys.filterMap (expiredOut st.now conn)).map (outView cfg) := by
     show s.output ++ _ = _
-    rw [hs, hask, List.map_append, expired_view st.lookups.rows s st.now hnow conn (fun _ => rfl)]
+    rw [hs, hask, List.map_append, expired_view s st.now hnow conn (fun _ => rfl)]
   have hasked : (DnsEngine.expireAsked cfg s).asked =
       (ys.filter fun a => decide (st.now.val < a.deadline.val)).map askedView := by
     show s.asked.filter _ = _
@@ -222,17 +222,7 @@ theorem expire_asked_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : 
       askedOne := askedOne_filter h.askedOne _
       askedHandles := askedHandles_filter h.askedHandles _
       askedBelow := askedBelow_filter h.askedBelow _
-      output := ⟨_, ho, hout, ?_⟩ }
-    intro o ho'
-    rcases List.mem_append.mp ho' with hm | hm
-    · exact hlive o hm
-    · obtain ⟨a, -, ha'⟩ := List.mem_filterMap.mp hm
-      unfold expiredOut at ha'
-      split at ha'
-      · cases ha'
-      · split at ha'
-        · cases ha'; trivial
-        · cases ha'
+      output := ⟨_, ho, hout⟩ }
   · have hle := expiredOut_length st.now conn ys
     have hsplit := filter_split_length (fun a : Asked B => decide (st.now.val < a.deadline.val)) ys
     have hconn' : s.connections.length = st.connection_count.val := by

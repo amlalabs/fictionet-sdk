@@ -71,8 +71,8 @@ theorem answer_row_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Re
       Rel cfg st' (DnsEngine.touch (DnsEngine.enqueue s
         (DnsEngine.serverOutput cfg (askedView row).route (askedView row).query
           ⟨false, 5, [], []⟩ [])) (askedView row).route) := by
-  obtain ⟨q', run, h1⟩ := enqueue_spec h (.Respond row.route (.Query row.query REFUSED)) trivial room
-  have hout : outView cfg st.lookups.rows (.Respond row.route (.Query row.query REFUSED)) =
+  obtain ⟨q', run, h1⟩ := enqueue_spec h (.Respond row.route (.Query row.query REFUSED)) room
+  have hout : outView cfg (.Respond row.route (.Query row.query REFUSED)) =
       DnsEngine.serverOutput cfg (askedView row).route (askedView row).query ⟨false, 5, [], []⟩ [] := by
     simp [outView, respondView, askedView, refused_val]
   rw [hout] at h1

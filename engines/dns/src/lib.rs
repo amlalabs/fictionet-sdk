@@ -511,15 +511,16 @@ pub enum Output<B> {
     },
 }
 
-/// One output in the queue. A query names the slot of its lookup instead
-/// of holding the question: a lookup's queued queries leave the queue
-/// before it finishes or changes its question, so the slot holds that
-/// lookup until the drain copies the question into the `Output`.
+/// One output in the queue. A query holds its own question, as the spec's
+/// queued message does: a reply can answer a transmission while its query
+/// is still queued (`consumeAttempt`), and that query then stays queued
+/// after its lookup finishes or its slot is reused (`clearQueries` drops by
+/// route and ID, `table`'s `Test<Queued>` for `Pending`).
 pub(crate) enum Queued<B> {
     Query {
         route: Route,
         id: u16,
-        slot: u16,
+        question: Question,
         opt: Option<u16>,
     },
     Connect {
@@ -548,6 +549,27 @@ impl<B> Queued<B> {
             Queued::Close { .. } => false,
             Queued::Failed { .. } => false,
             Queued::Respond { route, .. } => route.is_tcp(key),
+        }
+    }
+
+    /// The output this queued one stands for.
+    fn emit(self) -> Output<B> {
+        match self {
+            Queued::Query {
+                route,
+                id,
+                question,
+                opt,
+            } => Output::Query {
+                route,
+                id,
+                question,
+                opt,
+            },
+            Queued::Connect { local, remote } => Output::Connect { local, remote },
+            Queued::Close { key } => Output::Close { key },
+            Queued::Failed { handle, why } => Output::Failed { handle, why },
+            Queued::Respond { route, origin } => Output::Respond { route, origin },
         }
     }
 }
@@ -773,8 +795,8 @@ impl<
         })
     }
 
-    /// The current question of the lookup in slot `slot`: what a queued
-    /// `Queued::Query` with that slot asks.
+    /// The current question of the lookup in slot `slot`: what a query it
+    /// sends now asks.
     fn question(&self, slot: u16) -> Question {
         let at = slot as usize;
         if at >= L {
@@ -836,7 +858,7 @@ impl<
             }
             Input::Drain => match self.output.pop() {
                 None => None,
-                Some(queued) => Some(self.emit(queued)),
+                Some(queued) => Some(queued.emit()),
             },
             Input::Malformed {
                 route,
@@ -850,28 +872,6 @@ impl<
                 self.answer(handle);
                 None
             }
-        }
-    }
-
-    /// The output a queued one stands for: a query gets the question of
-    /// its lookup, copied now, while the slot still holds that lookup.
-    fn emit(&self, queued: Queued<B>) -> Output<B> {
-        match queued {
-            Queued::Query {
-                route,
-                id,
-                slot,
-                opt,
-            } => Output::Query {
-                route,
-                id,
-                question: self.question(slot),
-                opt,
-            },
-            Queued::Connect { local, remote } => Output::Connect { local, remote },
-            Queued::Close { key } => Output::Close { key },
-            Queued::Failed { handle, why } => Output::Failed { handle, why },
-            Queued::Respond { route, origin } => Output::Respond { route, origin },
         }
     }
 

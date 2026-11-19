@@ -378,42 +378,7 @@ theorem send_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
         rw [hc'v', h.credits]; omega
       connectionCount := h.connectionCount, connections := h.connections,
       openingCount := h.openingCount, opening := h.opening
-      output := by
-        obtain ⟨xs, hx, hs, hlv⟩ := h.output
-        have hsame : ∀ i ∈ liveSlots st.lookups,
-            ((st.lookups.rows.set slot p2).val[i.val]?).map currentView =
-              (st.lookups.rows.val[i.val]?).map currentView := by
-          intro i _
-          rw [Array.set_val_eq, List.getElem?_set]
-          by_cases hi : slot.val = i.val
-          · rw [← hi, hrowp]
-            simp [array_length, hslotL, currentView, hreq, hcur]
-          · simp [hi]
-        refine ⟨xs, hx, ?_, ?_⟩
-        · show s.output = xs.map (outView cfg (st.lookups.rows.set slot p2))
-          rw [hs, outView_congr hsame xs hlv]
-        · intro o ho
-          have := hlv o ho
-          cases o with
-          | Query r' id' slot' opt' =>
-            obtain ⟨hin, q, hq, hk⟩ := this
-            refine ⟨hin, ?_⟩
-            show ∃ q', (st.lookups.rows.set slot p2).val[slot'.val]? = some q' ∧ _
-            rw [Array.set_val_eq, List.getElem?_set]
-            by_cases hi : slot.val = slot'.val
-            · rw [← hi] at hq
-              rw [hrowp] at hq
-              cases hq
-              refine ⟨p2, by simp [← hi, array_length, hslotL], ?_⟩
-              rw [hview']
-              show _ ∈ R.attempts.map attemptKey
-              rw [hR, hsp, List.map_append]
-              exact List.mem_append_left _ hk
-            · exact ⟨q, by simp [hi, hq], hk⟩
-          | Connect _ _ => trivial
-          | Close _ => trivial
-          | Failed _ _ => trivial
-          | Respond _ _ => trivial
+      output := h.output
       keys := by
         show (attemptKeys (s.lookups.set at'.val R)).Nodup
         rw [(attemptKeys_set_perm s.lookups at'.val hlen R _ hR).nodup_iff]
@@ -432,30 +397,22 @@ theorem send_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
     have := (st.lookups.order.val[at'.val]'(by
       rw [array_length]; have := hlo.count; omega)).hBounds
     simpa using this
-  have hlive2 : QueryLive (B := B) ({ st1 with connections := cs } : Dns B L S A C Q P X).lookups
-      ((.Query r id (UScalar.cast .U16 slot) opt : Queued B)) := by
-    refine ⟨by rw [hs16, ← hget]; exact List.getElem_mem hl, p2, ?_, ?_⟩
-    · show (st.lookups.rows.set slot p2).val[(UScalar.cast .U16 slot).val]? = some p2
-      rw [Array.set_val_eq, show (UScalar.cast .U16 slot).val = slot.val by
-        rw [hs16, hslot]]
-      simp [array_length, hslotL]
-    · rw [hview']
-      show _ ∈ R.attempts.map attemptKey
-      exact List.mem_map.mpr ⟨udpAttempt s p r id, by simp [R, sentRow], rfl⟩
+  obtain ⟨qn, hqn, hqnv⟩ := question_spec ({ st1 with connections := cs } : Dns B L S A C Q P X)
+    (UScalar.cast .U16 slot)
   have room : ∀ xs, QueueProofs.Holds ({ st1 with connections := cs } : Dns B L S A C Q P X).output
       xs → xs.length < Q.val := by
     intro xs hx
     have := retained_eq h xs hx
     have := h.capQ
     omega
-  obtain ⟨q', runq, hq⟩ := enqueue_spec h2 _ hlive2 room
-  have hout : outView (B := B) cfg ({ st1 with connections := cs } : Dns B L S A C Q P X).lookups.rows
-      (.Query r id (UScalar.cast .U16 slot) opt) =
+  obtain ⟨q', runq, hq⟩ := enqueue_spec h2 (.Query r id qn opt) room
+  have hout : outView (B := B) cfg (.Query r id qn opt) =
       .query (udpAttempt s p r id).route (DnsEngine.queryMessage (udpAttempt s p r id)) := by
     show DnsEngine.Output.query (routeView r) (DnsEngine.queryMessage ⟨routeView r, fin16 id,
-      slotQuestion (st.lookups.rows.set slot p2) (UScalar.cast .U16 slot), optView opt, 0⟩) = _
-    have hq16 : slotQuestion (st.lookups.rows.set slot p2) (UScalar.cast .U16 slot) =
-        (pendView p).current := by
+      questionView qn, optView opt, 0⟩) = _
+    have hq16 : questionView qn = (pendView p).current := by
+      rw [hqnv]
+      show slotQuestion (st.lookups.rows.set slot p2) (UScalar.cast .U16 slot) = _
       unfold slotQuestion
       rw [Array.set_val_eq, show (UScalar.cast .U16 slot).val = slot.val by rw [hs16, hslot]]
       simp [array_length, hslotL, currentView, pendView, hreq, hcur]
@@ -476,10 +433,10 @@ theorem send_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg 
     rw [← hmap]
     rfl
   refine ⟨{ ({ st1 with connections := cs } : Dns B L S A C Q P X) with output := q' }, ?_, ?_, ?_⟩
-  · simp only [st0, st1, opt] at htouch runq hrec
+  · simp only [st0, st1, opt] at htouch runq hrec hqn
     cases hed : p.edns <;> simp only [hed, Bool.false_eq_true, ↓reduceIte] at htouch runq hrec <;>
       simp [tick.Dns.send, hslotL', index_ok _ _ hslotL, hpe, Array.index_mut_usize, hc', hed,
-        hrec, htouch, lift, runq] <;> simp [st0, st1]
+        hrec, htouch, lift, hqn, runq] <;> simp [st0, st1]
   · rw [hsent, ← hout]; exact hq
   · rw [hsent]
     simp only [DnsEngine.enqueue, touch_lookups]

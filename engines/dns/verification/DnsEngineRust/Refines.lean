@@ -41,7 +41,7 @@ theorem begin_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
     (room : DnsEngine.LookupRoom cfg s) (l : Lookup S) (hnd : (lookupView l).servers.Nodup)
     (hfresh : ∀ p ∈ s.lookups, p.request.handle ≠ (lookupView l).handle) :
     ∃ st', Dns.begin st l = ok st' ∧ Rel cfg st' (DnsEngine.beginLookup cfg s (lookupView l)) := by
-  obtain ⟨xs, hx, hs, hlive⟩ := h.output
+  obtain ⟨xs, hx, hs⟩ := h.output
   have hr := retained_eq h xs hx
   obtain ⟨room1, room⟩ := room
   have hlen : s.lookups.length ≤ DnsEngine.clientCredits s.lookups := credits_length _
@@ -70,7 +70,7 @@ theorem begin_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
     rows := ?_
     handles := ?_
     credits := ?_
-    output := ⟨xs, hx, ?_, ?_⟩
+    output := ⟨xs, hx, hs⟩
     keys := ?_ }⟩
   · simp [Dns.begin, hfree, hjL', Array.index_mut_usize, index_ok _ _ hjL,
       hp, htake, lift, hmul, hres, hcr]
@@ -107,16 +107,6 @@ theorem begin_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg
       Admission.charge_singleton, DnsEngine.pendingCredits]
     rw [hcrv, hresv, h.credits, hw]
     rfl
-  · show s.output = xs.map (outView cfg sl'.rows)
-    rw [hs]
-    refine (outView_congr (sl := st.lookups) (fun i hi => by rw [hsame i hi]) xs hlive).symm
-  · intro o ho
-    have hl := hlive o ho
-    cases o with
-    | Query r id slot opt =>
-      obtain ⟨hi, p, hp, ha⟩ := hl
-      exact ⟨by rw [hls']; exact List.mem_append_left _ hi, p, by rw [hsame slot hi]; exact hp, ha⟩
-    | _ => trivial
   · simp only [DnsEngine.beginLookup, attemptKeys, List.flatMap_append, List.flatMap_cons,
       List.flatMap_nil, List.map_nil, List.append_nil]
     exact h.keys
@@ -142,7 +132,7 @@ theorem lookup_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
       | false =>
         have hnot : ¬ DnsEngine.Lookup.Valid s (lookupView l) := by
           rw [lookup_valid_iff s _ hfresh]; exact fun hv => by simpa using hbv.mpr hv
-        obtain ⟨q', hq, hrel⟩ := enqueue_spec h (.Failed l.handle .BadRequest) trivial
+        obtain ⟨q', hq, hrel⟩ := enqueue_spec h (.Failed l.handle .BadRequest)
           (output_room h hroom')
         refine ⟨none, _, _, ?_, .badLookup s _ hnot hfresh hroom, hrel⟩
         rw [hpre]
@@ -151,7 +141,7 @@ theorem lookup_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
         have hvalid : DnsEngine.Lookup.Valid s (lookupView l) :=
           (lookup_valid_iff s _ hfresh).mpr (hbv.mp rfl)
         by_cases hdead : l.deadline ≤ st.now
-        · obtain ⟨q', hq, hrel⟩ := enqueue_spec h (.Failed l.handle .Timeout) trivial
+        · obtain ⟨q', hq, hrel⟩ := enqueue_spec h (.Failed l.handle .Timeout)
             (output_room h hroom')
           have hd : (lookupView l).deadline ≤ s.now := by
             rw [h.now]; show l.deadline.val ≤ st.now.val; scalar_tac
@@ -172,7 +162,7 @@ theorem lookup_step {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cf
 /-- The engine holds an output to drain exactly when the spec state does. -/
 theorem holds_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : Rel cfg st s) :
     Dns.holds st = ok (decide (s.output ≠ [])) := by
-  obtain ⟨xs, hx, hs, _⟩ := h.output
+  obtain ⟨xs, hx, hs⟩ := h.output
   simp only [Dns.holds, QueueProofs.is_empty_spec st.output xs hx, bind_ok, hs]
   cases xs <;> simp
 
@@ -426,7 +416,7 @@ theorem new_starts (c : Config P X) :
         hrtok, (by simp [hrtl]), (by simp [hrtl]), rfl, rfl,
         hslok, (by simp [hsll]), (by simp), (by intro p hp; simp [hsll] at hp), (by simp),
         (by simp [DnsEngine.clientCredits]), (by simp), (by simp), (by simp), (by simp),
-        ⟨[], hqh, rfl, by simp⟩, by simp [attemptKeys]⟩
+        ⟨[], hqh, rfl⟩, by simp [attemptKeys]⟩
   · refine ⟨none, ?_, hacc⟩
     unfold Accepts at hacc
     by_cases e1 : c.work_limit.val = 0

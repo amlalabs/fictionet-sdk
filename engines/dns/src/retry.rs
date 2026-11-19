@@ -8,7 +8,7 @@
 //! (`self.lookups.slot(at)`). The reply step (`Input::Message`, brief step
 //! 4) is the caller; until it lands only the tests call these.
 
-use crate::table::{self, QueryFor};
+use crate::table;
 use crate::{Dns, Failure, lookup};
 
 impl<
@@ -36,7 +36,7 @@ impl<
     /// queries leave the queue (`clearQueries`), it has no transmission in
     /// flight, and it is due now.
     fn restart(&mut self, slot: usize) {
-        table::drop_where(&mut self.output, &QueryFor(slot as u16));
+        table::drop_where(&mut self.output, &self.lookups.rows[slot]);
         let row = &mut self.lookups.rows[slot];
         row.attempt_count = 0;
         row.next = self.now;

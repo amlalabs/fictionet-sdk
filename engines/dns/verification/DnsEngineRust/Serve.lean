@@ -177,8 +177,8 @@ theorem serve_query_spec {st : Dns B L S A C Q P X} {s : DnsEngine.State} (h : R
       have := retained_eq h xs hx
       unfold DnsEngine.CreditRoom at hret
       omega
-    obtain ⟨q', henq, hrel⟩ := enqueue_spec h (.Respond reply (.Query m.octets c)) trivial roomQ
-    have hout : outView cfg st.lookups.rows (.Respond reply (.Query m.octets c)) =
+    obtain ⟨q', henq, hrel⟩ := enqueue_spec h (.Respond reply (.Query m.octets c)) roomQ
+    have hout : outView cfg (.Respond reply (.Query m.octets c)) =
         DnsEngine.serverOutput cfg (routeView reply) dm ⟨false, c.val, [], []⟩ [] := by
       simp [outView, respondView, hdm]
     rw [hout] at hrel
