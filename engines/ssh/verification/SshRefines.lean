@@ -32,3 +32,4 @@ import SshRefines.Open
 import SshRefines.Request
 import SshRefines.Answer
 import SshRefines.Ordered
+import SshRefines.OpenLocal
