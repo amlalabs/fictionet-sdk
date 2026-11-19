@@ -480,6 +480,166 @@ theorem client_flight_enabled {w : Codec} {k : Crypto} {cfg : Config} {e : Endpo
 
 #print axioms client_flight_enabled
 
+/-! ## A flight that starts with a chosen Certificate -/
+
+/-- After a client's Certificate, at `.clientVerify` or `.clientFinished`,
+the rest of a client flight is `{CertificateVerify*} Finished`. -/
+theorem ClientFlight.after_certificate {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {flight : List Body} (shape : ClientFlight flight) (client : cfg.side = .client)
+    (own : OwnMessages w k cfg c flight d)
+    (phase : c.phase = .clientVerify ∨ c.phase = .clientFinished) (cert : Certificate) :
+    ClientFlight (.certificate cert :: flight) ∧
+      ∀ m ∈ flight, (∃ v, m = .finished v) ∨ ∃ cv, m = .certificateVerify cv := by
+  have noCert : ∀ (x : Certificate) (p : Phase), nextPhase w c cfg.side (.certificate x) ≠ some p := by
+    intro x p order
+    rw [client] at order
+    rcases phase with h | h <;> simp [nextPhase, h] at order
+  match flight, shape, own with
+  | [.finished _], _, _ => exact ⟨trivial, by simp⟩
+  | [.certificateVerify _, .finished _], _, _ => exact ⟨trivial, by simp⟩
+  | [.certificate x, .finished _], _, .cons order _ _ _ _ => exact absurd order (noCert x _)
+  | [.certificate x, .certificateVerify _, .finished _], _, .cons order _ _ _ _ =>
+    exact absurd order (noCert x _)
+
+/-- CertificateVerify and Finished leave the own certificate alone. -/
+theorem OwnMessages.ownCertificate {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {messages : List Body} (own : OwnMessages w k cfg c messages d)
+    (kinds : ∀ m ∈ messages, (∃ v, m = .finished v) ∨ ∃ cv, m = .certificateVerify cv) :
+    d.ownCertificate = c.ownCertificate := by
+  induction own with
+  | nil => rfl
+  | @cons c d m p rest _ _ _ _ _ ih =>
+    rw [ih (fun x hx => kinds x (List.mem_cons_of_mem _ hx)),
+      commitMessage_proj State.ownCertificate (fun _ _ => rfl) (fun _ _ _ => rfl)]
+    rcases kinds m (List.mem_cons_self ..) with ⟨v, rfl⟩ | ⟨cv, rfl⟩
+    · simp only [applyMessage]
+      split
+      · rfl
+      · split
+        · unfold installApplication setTraffic; dsimp only; split <;> rfl
+        · unfold setTraffic; dsimp only; split <;> rfl
+    · simp only [applyMessage]
+      split <;> rfl
+
+/-- Fable's `client_flight_enabled_with`. RFC 8446 sections 4.4.2 and
+4.4.3: a client that the server asked for a certificate, with a Certificate
+it may send (`LocalFlight`'s own premises for a first message), sends its
+last flight starting with that Certificate, then the CertificateVerify the
+Certificate promised when it is not empty (`CredentialsOk` signs it), then
+its Finished, by its own actions alone. -/
+theorem client_flight_enabled_with {w : Codec} {k : Crypto} {cfg : Config} {e : Endpoint}
+    (supported : Supported w k cfg) (reach : Reachable w k cfg e)
+    (owes : ClientOwes cfg e.connection) (cert : Certificate) (phase : Phase)
+    (order : nextPhase w e.connection .client (.certificate cert) = some phase)
+    (checks : Good (handshakeChecks w k cfg e.connection .client (.certificate cert)))
+    (sender : SentCertificate w k cfg e.connection .client cert)
+    (encodable : w.encodable (.certificate cert)) :
+    ∃ actions observations e' rest,
+      Path w k cfg e actions observations e' ∧ (∀ a ∈ actions, Own a) ∧
+      ClientFlight (.certificate cert :: rest) ∧
+      sends actions = [.sendFlight (.certificate cert :: rest)] ∧
+      e'.connection.failed = false ∧ e'.connection.clientFinished = true ∧
+      e'.connection.ownCertificate = some cert ∧
+      e'.connection.outgoing = [] ∧ e'.output = [] := by
+  obtain ⟨c, out⟩ := e
+  have owesCopy := owes
+  obtain ⟨client, server, own, running, _⟩ := owesCopy
+  have drained := Path.drain w k cfg c out
+  have flushed := flush_path (w := w) (k := k) supported.room c.outgoing c running rfl
+  have quietPath := drained.append flushed
+  have reach0 := quietPath.reachable reach
+  let c0 : State := { c with outgoing := [] }
+  have owes0 : ClientOwes cfg c0 := owes
+  have order0 : nextPhase w c0 .client (.certificate cert) = some phase := order
+  have checks0 : Good (handshakeChecks w k cfg c0 .client (.certificate cert)) := checks
+  have sender0 : SentCertificate w k cfg c0 .client cert := sender
+  -- the window: only `.clientStart` has a Certificate, without early data
+  obtain ⟨windowAt, responseAt⟩ := reachable_window reach0 server own
+  have window : c0.phase = .clientStart ∨ c0.phase = .clientVerify ∨ c0.phase = .clientFinished :=
+    windowAt
+  have response : c0.response = none := responseAt
+  have start : c0.phase = .clientStart := by
+    rcases window with h | h | h
+    · exact h
+    all_goals (simp [nextPhase, h] at order0)
+  have refused : c0.earlyAccepted = false := by
+    have := order0
+    simp only [nextPhase, start] at this
+    split at this
+    · rename_i cond; exact cond.1
+    · cases this
+  have done : ¬ (c0.earlyAccepted = true ∧ c0.earlyEnded = false) := by simp [refused]
+  have afterPhase : phase = .clientVerify ∨ phase = .clientFinished := by
+    have := order0
+    simp only [nextPhase, start] at this
+    split at this
+    · simp only [Option.some.injEq] at this
+      subst this
+      split <;> simp
+    · cases this
+  -- the Certificate
+  let d1 := commitMessage w k cfg c0 .client (.certificate cert) phase
+  have one : OwnMessages w k cfg c0 [.certificate cert] d1 := by
+    show OwnMessages w k cfg c0 [.certificate cert] (commitMessage w k cfg c0 .client (.certificate cert) phase)
+    rw [← client]
+    exact .cons (by rw [client]; exact order0) (by rw [client]; exact checks0)
+      (by rw [client]; exact sender0) encodable (.nil _)
+  have ne : c0.phase ≠ .connected := by simp [start]
+  have kept : MessagesKept w k cfg d1 :=
+    (reach0.messagesKept).commit order0 (messageFacts_of_checks checks0 (fun _ => sender0))
+  have d1Phase : d1.phase = phase := rfl
+  have d1Accepted : d1.earlyAccepted = false := by
+    show (commitMessage w k cfg c0 .client (.certificate cert) phase).earlyAccepted = false
+    rw [commit_earlyAccepted]; exact refused
+  have d1Response : d1.response = none := by
+    show (commitMessage w k cfg c0 .client (.certificate cert) phase).response = none
+    rw [commitMessage_proj State.response (fun _ _ => rfl) (fun _ _ _ => rfl)]
+    simp only [applyMessage, ne, ↓reduceIte]
+    split <;> exact response
+  have d1Own : d1.ownCertificate = some cert := by
+    show (commitMessage w k cfg c0 .client (.certificate cert) phase).ownCertificate = some cert
+    rw [commitMessage_proj State.ownCertificate (fun _ _ => rfl) (fun _ _ _ => rfl)]
+    simp [applyMessage, ne, client]
+  have d1Owes : d1.serverFinished = true ∧ d1.clientFinished = false := by
+    refine ⟨?_, ?_⟩
+    · show (commitMessage w k cfg c0 .client (.certificate cert) phase).serverFinished = true
+      rw [commit_serverFinished]; exact server
+    · show (commitMessage w k cfg c0 .client (.certificate cert) phase).clientFinished = false
+      rw [commit_clientFinished]; exact own
+  have d1Failed : d1.failed = false := by
+    show (commitMessage w k cfg c0 .client (.certificate cert) phase).failed = false
+    rw [commit_failed]; exact running
+  obtain ⟨_, _, contexts, kind, promise⟩ := kept
+  have inv : ClientMessagesInv w k cfg d1 := by
+    refine ⟨?_, d1Response, ?_, ?_, ?_, contexts, kind, promise client⟩
+    · rw [d1Phase]; rcases afterPhase with h | h <;> simp [h]
+    · intro a; rw [d1Accepted] at a; cases a
+    · intro a; rw [d1Accepted] at a; cases a
+    · intro _; rw [d1Phase]; rcases afterPhase with h | h <;> simp [h]
+  -- the rest of the flight
+  obtain ⟨rest, d, shape, messages, finished, failed⟩ :=
+    client_messages_enabled supported inv client d1Owes d1Failed
+  have d1Done : ¬ (d1.earlyAccepted = true ∧ d1.earlyEnded = false) := by simp [d1Accepted]
+  simp only [d1Done, ↓reduceIte, List.nil_append] at messages
+  obtain ⟨whole, kinds⟩ := shape.after_certificate client messages
+    (by rw [d1Phase]; exact afterPhase) cert
+  obtain ⟨actions, observations, e', path, owned, sent, same, outgoing, output⟩ :=
+    flight_path supported reach0 owes0 rfl done whole (one.append messages)
+  refine ⟨_, _, e', rest, quietPath.append path, ?_, whole, ?_, ?_, ?_, ?_, outgoing, output⟩
+  · intro a member
+    rcases List.mem_append.mp member with member | member
+    · rcases List.mem_append.mp member with member | member
+      · exact own_drains _ a member
+      · exact own_flushes _ a member
+    · exact owned a member
+  · rw [sends_append, sends_append, sends_drains, sends_flushes, sent]
+    rfl
+  · rw [same]; exact failed
+  · rw [same]; exact finished
+  · rw [same, messages.ownCertificate kinds, d1Own]
+
+#print axioms client_flight_enabled_with
+
 end
 
 end TlsEngine
