@@ -1,8 +1,44 @@
-# engine-ssh handoff (2026-11-18, end of round 19; "round 11" of the 2026-11-18 chain)
+# engine-ssh handoff (2026-11-18, end of round 20; "round 12" of the 2026-11-18 chain)
 
 Branch rebuild/engine-ssh. Work follows crm/ideas/lane-briefs-fable-20261118/ssh.md (Fable,
 2026-11-18) in its order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch
 of the same name (2026-11-15) is kept as rebuild/engine-ssh-20261115.
+
+## Done in round 20
+Main did not move (64c137f81d, already merged). Fable check of round 19: no findings. Review
+findings: reviews-62b/findings/rebuild-engine-ssh.md has no section newer than the 14:41
+hourly review; every finding already has a verdict below. No Rust change. Axioms of every new
+theorem: propext, Classical.choice, Quot.sound.
+- 9935757e31, SshRefines/Dh.lean (the DH answer that receive and flushTransport share):
+  `group_of_spec` (the group's prime is `SshSpec.groupPrime`), `session_or_spec`,
+  `dh_reply_spec` (KEY_EXCHANGE_FAILED exactly when e or f is out of range, RFC 8268 section
+  4; otherwise host key, f, signature, session identifier and keys are the spec's),
+  `receiveDh_answers`, `receiveDh_bad`, `answer_dh_spec`, `receive_dh_spec` (every branch of
+  `SshSpec.receiveDh`: held, answered, protocol error). The spec's intermediate values are
+  named in `namespace Dh` (prime, secret, ours, shared, host, hash, session, signature,
+  answered). Machine limits of an answer (owner decision 1): `Dh.AnswerFits` (draw counter,
+  identification bodies, our KEXINIT payload, host key, signature fit), asked only when the
+  spec answers (`Dh.Answers`).
+- 8fa1ed231b, spec side (SshMemory, this lane's package): `SshSpec.Memory.transportKind`
+  (KEXINIT, KEXDH_REPLY, NEWKEYS, UNIMPLEMENTED, IGNORE, DEBUG) and `reachable_kinds`: the
+  transport queue holds nothing else in any reachable state (induction over every
+  transition). `Svc` gained the matching sixth conjunct; `svc_transport` takes the appended
+  message's kind (`genericSend_kind`). Why: the Rust `sent_effects` of a global or channel
+  request pushes into fixed rings; with `reachable_kinds` a transport flush only sends a
+  transport message. SshEngineSpec.lean is unchanged; specs/endtoend imports no SshMemory file.
+- d1a788b3ee, SshRefines/Flush.lean: `finish_exchange_spec`, `sent_newkeys_spec`,
+  `sent_reply_spec`, `sent_kexinit_spec` (a held KEXDH_INIT is answered through
+  `receive_dh_spec`), `sent_nothing_spec`, `sent_transport_spec` (every transport message),
+  `transport_number_spec`, `Rel.dhRoom` and `Rel.kexinitFresh` (room for the reply and NEWKEYS
+  from `KexOk` and `TransportBounded`), `Dh.HeldFits.answer`, and **`flushTransport_refines`**,
+  both sides: `EngineStep.flushTransport`, `transportOutputFailure` (reason 3 for 20..49, else
+  2), and no step (closed, unaccounted, empty, no output or notice room, held back by the
+  exchange). Hypotheses: `valid`, `Rel`, `Laws`, and two machine limits of decision 1 on the
+  spec state: `Dh.HeldFits c a` (answering a held KEXDH_INIT) and `EpochFits a`
+  (`a.sendEpoch + 1 < 2^64`). Both go to the closing run hypothesis.
+- 5ec9a0961c, SshRefines/SentService.lean (toward flushService): `sent_pause_spec`,
+  `sent_disconnect_spec`, `sent_success_spec`, `sent_failure_spec` (both branches;
+  `FailureFits`: the failure counter below 2^64, asked only without partial success).
 
 ## Done in round 19
 Main did not move (64c137f81d, already merged). Axioms of every new theorem: propext,
@@ -189,6 +225,7 @@ the view has no decode/filter inside (`Laws.terminalModes`); (2) Ordered `remove
 next check: the DEBUG `Display` notice has the same shape finding 1 had (the view applies
 `c.codec.filterDisplay`); fix it the same way (a world `filter_display`, with a codec length
 law if the filter keeps the length) before `receive_refines`, which is where it is pushed.
+Check of round 19 (before round 20): no findings.
 
 ## Verdicts on review findings
 - SSH-1, SSH-2, SSH-3 (Astra): confirmed and fixed in round 6 (e9e8bbf7a7); round 7 narrowed
@@ -241,6 +278,20 @@ law if the filter keeps the length) before `receive_refines`, which is where it 
   request ring popped and written back (`answerRequest_refines`). Ring `push_front` not done.
 - Round 18: reviews-62b/findings/rebuild-engine-ssh.md has no section newer than the 14:41
   hourly review; every finding in it has a verdict above.
+- Round 20: the findings file still has no section newer than the 14:41 hourly review; every
+  finding has a verdict above. The check5 `Config.channelLimit` reconciliation stands (one
+  definition, done in round 13).
+
+## Checks at 5ec9a0961c (round 20)
+- Rust unchanged. cargo test, clippy -D warnings, fmt and `cargo xtask aeneas --check`: pass.
+- `lake build --wfail` of the whole package: 4364 jobs, pass. `#print axioms` of
+  `flushTransport_refines`, `sent_transport_spec`, `receive_dh_spec`, `reachable_kinds`,
+  `sent_success_spec`, `sent_failure_spec`: propext, Classical.choice, Quot.sound only.
+- SshEngineSpec.lean unchanged; specs/endtoend imports no SshMemory or SshRefines file.
+- Gate (gate.sh, local, private Aeneas of this worktree, at 5ec9a0961c): FAILED in
+  infrastructure before building, as in rounds 13 to 19: "Lake did not complete its protocol;
+  Lake failed", startup.log empty. Record verify-runs/1795052326764689643.json names this
+  worktree's private Aeneas (engine-ssh/gate-aeneas). Needs the coordinator.
 
 ## Checks at 67fde6d20c (round 19)
 - cargo test, clippy -D warnings, fmt, `cargo xtask aeneas` and `--check`: pass.
@@ -310,61 +361,72 @@ law if the filter keeps the length) before `receive_refines`, which is where it 
   Needs the coordinator.
 
 ## Spec inputs (33)
-- Rust and a two-sided step theorem (29): identify, preamble, peerIdentification,
+- Rust and a two-sided step theorem (30): identify, preamble, peerIdentification,
   invalidIdentification, transportError, transportLost, disconnect, transmitted, rekey, tick,
   sendGeneric, banner, drainTransport, drainNotice, endOutput, grantWindow, sendData,
   deliverEof, read, programExit, closeChannel, closeAfterExit, retire, globalRequest,
-  answerOpen, channelRequest, answerRequest, openLocal, answerGlobal.
-- Rust only (4): receive, process, flushTransport, flushService.
+  answerOpen, channelRequest, answerRequest, openLocal, answerGlobal, flushTransport (round 20).
+- Rust only (3): receive, process, flushService.
 - Neither: none.
 
 ## Next, in the brief's order
 1. Correction 4 leftovers: the Fable round 12 finding 4 witness runs (with steps 4 and 5).
-   `Fits` premises of `Laws` are discharged in the step proofs (the hash is 20 octets by
-   `Config.Valid`; a host key, signature or KEXINIT payload needs a machine-limit run
-   hypothesis of decision 1 beside `TickFits`/`ReportFits`/`DrawFits`, or a `Supported`
-   field when the configuration computes it, as round 17 did for the fake X11 cookie). The
-   `Laws.part` range is shown at each caller (done for step.rs read, `read_refines`;
-   connection.rs:563 and step.rs split_data remain).
+   flushTransport is now proved, so the transmitted and banner witnesses and the rekey-due
+   tick witness wait only on receive (a run with send keys needs the peer's KEXINIT,
+   KEXDH_INIT and NEWKEYS received). `Fits` premises of `Laws`: identBody, kexPayload, hostKey
+   and sign are now discharged in `dh_reply_spec` from `Dh.AnswerFits`/`Dh.HeldFits` (decision
+   1, on the spec state). The `Laws.part` range at connection.rs:563 (process) and step.rs
+   split_data (flushService) remains.
 2. Shared layer leftovers: Ring `push_front_spec` (flushService's split); the
    `spare.len + channels.len ≤ channel_limit` bound in `Wf` (only if a proof needs a recycle
    push to succeed); push lemmas per fixed ring from the spec's reachable bound (as
-   `Rel.room`, Bounds.lean:30); `remote_port` and `drop_remote_forwards` (receive side; the
-   local-listener loops of AnswerGlobal.lean are the pattern). Done in round 19: Ordered
-   `remove` for every position; `local_forward`, `granted`, `drop_local_forwards`;
-   `allocate`, `x11_grant`, `spend_x11` (reuse `spend_x11_spec` for the peer's X11 open in
-   process).
-3. Commands: all 15 channel commands are proved (round 19 closed openLocal and answerGlobal).
-   Patterns: OpenLocal.lean (a loop over a slab's order with `key_at_spec`; a loop with the
-   whole state exploded into arguments, stated on `s.field` arguments, the struct literal is
-   `s` by eta), AnswerGlobal.lean (a strong induction for a remove-until-absent loop; a
-   translated Boolean test equal to the spec's by `generalize` of each atom and `cases`),
-   Answer.lean, Open.lean, Request.lean. Lessons from round 19: `simp [hc]` with
-   `hc : ¬ s.closed = true` rewrites `s.closed` inside every struct literal, so state the
-   world-call lemmas after `simp only [hcf] at h` or pass `eta`; a struct instance continued
-   on a new line needs its fields at a column at or right of the first field; a Rust `||`/`&&`
-   chain of early returns translates into one copied continuation per test: join the tests
-   with `|`/`&` into one Boolean first (as `forward_result`, `x11_grant_at`).
-4. Transport: `sent_effects_spec`, `flushTransport_refines`, `flushService_refines` (taken
-   side and `outputFailure`; the refusal side needs owner decision 7, which is approved in
-   lane-decisions-20261118.md: the cut is fixed from the payload limit with a data-size law in
-   `Config.Valid`, as an engine-spec choice citing RFC 4254 5.2, not in the protocol spec),
-   then receive. Process after that. Then closing (brief step 7, with the machine limits as a
-   run hypothesis per owner decision 1, approved), then the adapter (E2E-4, owner decision 9:
-   after the engine).
+   `Rel.room`, `Rel.dhRoom`); `remote_port` and `drop_remote_forwards` (receive side; the
+   local-listener loops of AnswerGlobal.lean are the pattern).
+3. Commands: all 15 channel commands are proved. Lessons (rounds 19, 20): `simp [hc]` with
+   `hc : ¬ s.closed = true` rewrites `s.closed` inside every struct literal, so pass an `eta`
+   lemma for the literal (Flush.lean, the taken branch); `simp [h]` with `h : x.field = v`
+   rewrites inside an `{ x with .. }` literal too, so state the Rust equation with the literal
+   on both sides and rewrite it to the state afterwards (Dh.lean, `receive_dh_spec`); a
+   struct instance continued on a new line needs its fields at one column; Aeneas tuple
+   `let (a, b) ← ..` needs full `simp`, so pick the literal result as the witness and prove
+   the equation `by simp`; `case` tags after `cases m <;> simp at hm` can mismatch, so prefer
+   `all_goals first | ...`; an `exact f (g rfl h)` can unify the wrong implicit, so give
+   `(s := s)` or use `refine f ?_; exact ..`.
+4. Transport, in order:
+   - flushService: the remaining `sentEffects` arms of service messages: GlobalRequest
+     (`sent_global`: `global_out` push, room from the spec's pending-global accounting,
+     `pending_global_replies_spec` in Global.lean, and `remote_forwards` Ordered push with a
+     `Usize` machine limit), ChannelRequest (`sent_channel_request`: `live_by_peer`,
+     `channel_at`/`get_mut` write-back, `requests_out.push_growing`, X11 flags), ChannelClose,
+     ChannelOpen (`mark_open_sent`, openings slab `get_mut` by number), ChannelOpenConfirmation
+     (`find_channel`, notice push). Done: pause, disconnect, success, failure
+     (SentService.lean); the transport arms (Flush.lean). Then `sent_service_spec` (all
+     service messages; `ready.all nonKex` from `reachable_ready_nonKex`), then
+     `flushService_refines`: taken side, `outputFailure`, and the refusal side, which needs
+     owner decision 7 (approved): fix the `splitData` cut from the payload limit with a
+     data-size law in `Config.Valid` (engine spec, citing RFC 4254 5.2), with `push_front_spec`
+     and the split lemma (SSH-S2).
+   - Before receive, fix the DEBUG `Display` notice the way terminal modes were fixed (a world
+     `filter_display`, a codec length law if the filter keeps the length).
+   - receive: `receive_kexinit_spec` (against `receiveKexinit`, `Ssh.chooseFirst`), reuse
+     `receive_dh_spec` (its room: `Rel.dhRoom`; its machine limits: `Dh.AnswerFits` on the
+     state after the sequence bump), `receive_newkeys_spec` (reuse `finish_exchange_spec`),
+     then `receive_refines`. Process after that; it needs `userFits` for `normalize_user`.
+   - Closing (brief step 7): one run hypothesis gathering TickFits, ReportFits, DrawFits,
+     EpochFits, FailureFits, Dh.HeldFits, Dh.AnswerFits, cookieFits, userFits and
+     forwardsFit (owner decision 1), with the horizon and the default configuration and
+     witnesses meeting it. Then the adapter (E2E-4, owner decision 9: after the engine).
 5. Open finding items: Fable check of round 16 finding 1 (the channel run, see above); the
    rekey-due tick witness; the run_example extensions and the transmitted and banner
    witnesses; E2E-4; W-4; the rest of SSH-H1 (14:41: `read_most` derived from the Rust
    transition, the two-read witness).
-6. Waits on the owner: RFC 4254 erratum 3878 (SSH-D1) only. Earlier handoffs also listed the
-   flushService refusal side and the brief's decision 2 (machine bounds) as waiting; both are
-   decided in lane-decisions-20261118.md (decisions 7 and 1), so they are work, not waits.
+6. Waits on the owner: RFC 4254 erratum 3878 (SSH-D1) only.
 7. specs/endtoend should state that composed connections have different
    `Config.connection` (the hypothesis `draws_distinct` leaves to the composition). That
    package belongs to another lane.
-8. For the coordinator: the local gate's Lake infrastructure failure (rounds 13 to 19, see checks).
+8. For the coordinator: the local gate's Lake infrastructure failure (rounds 13 to 20, see
+   checks).
 9. Benchmarks unchanged (receive 862, flood 825, send 679 instructions per message).
-
 
 ## Decisions and spec gaps
 - Spec limits for a channel's requestsOut and forwards: none, trusted growth (brief: leave).
@@ -383,6 +445,12 @@ the same `userFits` for `normalize_user`. The closing step (brief step 7) gather
 the run hypothesis; the remaining guarded `Laws` fields (identBody, kexPayload, hostKey, sign,
 negotiated, plans, normalizeUser, normalizePassword, changePrompt, fakeX11Cookie) are discharged
 the same way where a step proof calls them.
+Round 20: `flushTransport_refines` takes `Dh.HeldFits c a` (answering a held KEXDH_INIT: the draw
+counter and the reply's byte strings) and `EpochFits a` (`a.sendEpoch + 1 < 2^64`);
+`receive_dh_spec` takes `Dh.AnswerFits` (the same limits, asked only when the spec answers);
+`sent_failure_spec` takes `FailureFits` (the failure counter, only without partial success).
+With these, identBody, kexPayload, hostKey and sign are discharged where the DH answer calls
+them.
 
 ## Rules followed and tooling notes
 Lean under systemd-run --slice=fictionet-lean.slice MemoryMax=20G; cargo MemoryMax=12G;
