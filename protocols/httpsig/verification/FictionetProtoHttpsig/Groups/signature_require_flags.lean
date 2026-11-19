@@ -2,14 +2,6 @@
 module
 public import Aeneas
 public import FictionetProtoHttpsig.Groups.signature_Error
-public import FictionetProtoHttpsig.Groups.signature_REQ
-public import FictionetProtoHttpsig.Groups.signature_KEY
-public import FictionetProtoHttpsig.Groups.signature_SF
-public import FictionetProtoHttpsig.Groups.signature_BS
-public import FictionetProtoHttpsig.Groups.signature_TR
-public import FictionetProtoHttpsig.Groups.signature_Derived
-public import FictionetProtoHttpsig.Groups.signature_NAME
-public import FictionetProtoHttpsig.Groups.signature_valid_field_name_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -38,47 +30,5 @@ def signature.require_flags
   if i1 != 0#u8
   then ok (core.result.Result.Err signature.Error.Invalid)
   else ok (core.result.Result.Ok ())
-
-/-- [fictionet_proto_httpsig::signature::validate_component]:
-    Source: 'protocols/httpsig/src/signature.rs' -/
-def signature.validate_component
-  («name» : Slice Std.U8) (flags : Std.U8) :
-  Result (core.result.Result Unit signature.Error)
-  := do
-  let d ← signature.derived «name»
-  match d with
-  | signature.Derived.Field =>
-    let b ← signature.valid_field_name «name»
-    if b
-    then
-      let i ← lift (flags &&& signature.BS)
-      if i != 0#u8
-      then
-        let i1 ← lift (signature.REQ ||| signature.TR)
-        let i2 ← lift (i1 ||| signature.BS)
-        signature.require_flags flags i2
-      else
-        let i1 ← lift (signature.REQ ||| signature.TR)
-        let i2 ← lift (i1 ||| signature.SF)
-        let i3 ← lift (i2 ||| signature.KEY)
-        signature.require_flags flags i3
-    else ok (core.result.Result.Err signature.Error.Invalid)
-  | signature.Derived.Unknown =>
-    ok (core.result.Result.Err signature.Error.Invalid)
-  | signature.Derived.Method => signature.require_flags flags signature.REQ
-  | signature.Derived.Uri => signature.require_flags flags signature.REQ
-  | signature.Derived.Authority => signature.require_flags flags signature.REQ
-  | signature.Derived.Scheme => signature.require_flags flags signature.REQ
-  | signature.Derived.Target => signature.require_flags flags signature.REQ
-  | signature.Derived.Path => signature.require_flags flags signature.REQ
-  | signature.Derived.Query => signature.require_flags flags signature.REQ
-  | signature.Derived.QueryParam =>
-    let i ← lift (flags &&& signature.NAME)
-    if i = 0#u8
-    then ok (core.result.Result.Err signature.Error.Invalid)
-    else
-      let i1 ← lift (signature.REQ ||| signature.NAME)
-      signature.require_flags flags i1
-  | signature.Derived.Status => signature.require_flags flags 0#u8
 
 end fictionet_proto_httpsig

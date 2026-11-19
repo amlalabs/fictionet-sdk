@@ -3,8 +3,16 @@ module
 import all JoseBase64
 import all JsonProtoSpec.Base64
 import JoseProtoFacts
+import all JoseWireAgreement
+import all JsonProtoSpec.CanonicalWireTrace
+import all JsonProtoSpec.Grammar
+import all JsonProtoSpec.IndexedFits
+import all JsonProtoSpec.Interface
+import all JsonProtoSpec.InterfaceLexical
+import all JsonProtoSpec.Lexical
+import all JsonProtoSpec.Rfc
 
-open Aeneas.Std Wire JoseProtoSpec
+open Aeneas Aeneas.Std Wire JoseProtoSpec
 
 namespace JoseProtoExamples
 
@@ -76,10 +84,89 @@ theorem exp_checked_at_expiration (uri : Bytes → Prop) :
   have h := valid.2.2.2.1 (7201 / 4 : Rat) (by rfl)
   exact (lt_irrefl _ h)
 
-private def rawHeader : Bytes := utf8 "{\"\\u0061lg\":\"Ed25519\",\"typ\":\"aa-agent+jwt\"}"
+private def headerText := "{\"\\u0061lg\":\"Ed25519\",\"typ\":\"aa-agent+jwt\"}"
+private def rawHeader : Bytes := utf8 headerText
+private def headerTokens : List JsonProtoSpec.Token :=
+  [.leftBrace, .string "alg".toList, .colon, .string "Ed25519".toList, .comma,
+    .string "typ".toList, .colon, .string "aa-agent+jwt".toList, .rightBrace]
+private def headerMembers : List (List Char × JsonProtoSpec.Value) :=
+  [("alg".toList, .string "Ed25519".toList), ("typ".toList, .string "aa-agent+jwt".toList)]
+
+private theorem header_document : JsonProtoSpec.Document headerTokens (.object headerMembers) :=
+  ⟨_, .object (.firstMember .string (.moreMembers .string .closeMembers))⟩
+
+set_option maxRecDepth 3000 in
+private theorem header_lexed : JsonProtoSpec.generalTokens headerText.toList = some headerTokens := by
+  decide +kernel
+
 private def rawClaims : Bytes :=
   utf8 ("{\"iss\":\"issuer\",\"sub\":\"guest\",\"aud\":[\"proxy\"],\"exp\":1800.25," ++
     "\"nbf\":1700,\"iat\":1700,\"jti\":\"once\"}")
+
+set_option maxRecDepth 3000 in
+theorem openssl_protected_fields_from_wire :
+    JoseCodec.WireJsonObject JoseCodec.headerJsonValue rawHeader parsedHeader.reverse ∧
+      HeaderGrammar jwtType parsedHeader.reverse := by
+  refine ⟨⟨headerText, headerTokens, headerMembers, by decide +kernel, header_lexed, header_document, rfl⟩, ?_⟩
+  · unfold HeaderGrammar NamesUnique
+    decide
+
+private def headerSource : Slice U8 := Slice.from rawHeader (by
+  have size : rawHeader.length ≤ 64 := by decide +kernel
+  scalar_tac)
+private def headerExpected : Slice U8 := Slice.from jwtType (by
+  have size : jwtType.length ≤ 12 := by decide +kernel
+  scalar_tac)
+private def headerLimits : fictionet_proto_json.Limits := ⟨64#usize, 1#usize, 2#usize, 12#usize⟩
+
+set_option maxRecDepth 3000 in
+private theorem header_bounded : JoseCodec.BoundedWireObject 3#usize headerLimits headerSource headerMembers := by
+  let limits := JsonProtoSpec.Runtime.profileLimits headerLimits 3#usize
+  have fitsString (chars : List Char) (size : JsonProtoSpec.stringBytes chars ≤ limits.stringBytesMax)
+      (ascii : chars.all (fun c => decide (c.toNat < 128)) = true) : JsonProtoSpec.FitsString limits chars := by
+    refine ⟨size, fun scalar member => ?_⟩
+    have small : scalar.toNat < 128 := of_decide_eq_true (List.all_eq_true.mp ascii scalar member)
+    unfold JsonProtoSpec.interoperableScalar JsonProtoSpec.Rfc.InteroperableScalar
+    omega
+  refine ⟨by decide +kernel, headerText, headerTokens, by decide +kernel, header_lexed, header_document,
+    3, by decide +kernel, ?_⟩
+  refine .object (by decide +kernel) (by decide +kernel) (by decide +kernel) (by simp)
+    (.cons ?_ (.string ?_) (.cons ?_ (.string ?_) .nil)) <;>
+    exact fitsString _ (by decide +kernel) (by decide +kernel)
+
+/-- The translated parser and header checker accept the escaped header
+from the signed fixture at exactly three JSON slots and two members. -/
+theorem openssl_protected_header_translated :
+    ∃ snapshot, fictionet_proto_jose.indexed.object 3#usize headerSource headerLimits =
+      Result.ok (.Ok snapshot) ∧
+      fictionet_proto_jose.jwt.check_header
+        (fictionet_proto_jose.indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject 3#usize)
+        snapshot headerSource headerExpected = Result.ok (.Ok ()) := by
+  have accepted : HeaderGrammar headerExpected.val (JoseCodec.headerJsonMembers headerMembers) :=
+    openssl_protected_fields_from_wire.2
+  obtain ⟨_, _, decoded, indexed, grammar⟩ :=
+    JoseCodec.typed_header_iff_wire.mpr ⟨_, header_bounded, accepted⟩
+  obtain ⟨snapshot, parsed⟩ := JoseCodec.translated_object_of_meaning decoded indexed
+  have ascii : JoseAsciiAgreement.IsAscii headerExpected.val := .of_all (by decide +kernel)
+  obtain ⟨_, _, decoded', indexed', checked⟩ := JoseCodec.snapshot_json_header parsed ascii
+  rw [JoseCodec.decoded_object_members_unique decoded' decoded indexed' indexed] at checked
+  exact ⟨snapshot, parsed, checked.mpr grammar⟩
+
+set_option exponentiation.threshold 1200 in
+set_option maxRecDepth 3000 in
+theorem wire_duplicate_claim_refused :
+    ∃ fields, JoseCodec.WireJsonObject JoseCodec.claimJsonValue
+        (utf8 "{\"exp\":0,\"\\u0065xp\":1}") fields ∧ readClaims fields = none := by
+  let text := "{\"exp\":0,\"\\u0065xp\":1}"
+  let tokens : List JsonProtoSpec.Token :=
+    [.leftBrace, .string "exp".toList, .colon, .number .zero, .comma,
+      .string "exp".toList, .colon, .number (.nonzero false 1 0), .rightBrace]
+  let members : List (List Char × JsonProtoSpec.Value) :=
+    [("exp".toList, .number .zero), ("exp".toList, .number (.nonzero false 1 0))]
+  refine ⟨[(utf8 "exp", .number 0), (utf8 "exp", .number 1)],
+    ⟨text, tokens, members, by decide +kernel, by decide +kernel, ?_, ?_⟩, by decide⟩
+  · exact ⟨_, .object (.firstMember .number (.moreMembers .number .closeMembers))⟩
+  · decide +kernel
 
 private def signedBytes : Bytes :=
   utf8 ("eyJcdTAwNjFsZyI6IkVkMjU1MTkiLCJ0eXAiOiJhYS1hZ2VudCtqd3QifQ." ++
@@ -98,6 +185,89 @@ set_option maxHeartbeats 20000000 in
 theorem openssl_signature :
     CryptoSpec.ed25519Verify false CryptoSpec.ed25519Test1Pub signedBytes signature = true := by
   decide +kernel
+
+set_option maxRecDepth 32768 in
+theorem openssl_compact_validation :
+    ∃ payload, CompactValidation (fun encoded bytes => encoded = base64url bytes)
+      (fun bytes members => bytes = rawHeader ∧ members = parsedHeader) .reject
+      (· = utf8 "Ed25519") (fun _ => False)
+      (fun _ message sig => CryptoSpec.ed25519Verify false CryptoSpec.ed25519Test1Pub message sig = true)
+      (compact base64url rawHeader rawClaims signature) payload := by
+  let parse (bytes : Bytes) := if bytes = rawHeader then some parsedHeader else none
+  apply validJws_refines (parseObject := parse) base64url_no_dot (fun _ => rfl)
+  · intro bytes members parsed
+    unfold parse at parsed
+    split at parsed
+    · exact ⟨by assumption, (Option.some.inj parsed).symm⟩
+    · cases parsed
+  · refine ⟨by decide, rawHeader, rawClaims, signature, parsedHeader, rfl, by decide +kernel,
+      by simp [parse], (readHeader_iff .. |>.mp protected_header_accepts).1, ?_⟩
+    rw [openssl_signing_input]
+    exact openssl_signature
+
+set_option maxRecDepth 32768 in
+theorem openssl_direct_signed_jwt_validation :
+    DirectSignedJwtValidation (fun encoded bytes => encoded = base64url bytes)
+      (fun bytes members => bytes = rawHeader ∧ members = parsedHeader)
+      (fun bytes members => bytes = rawClaims ∧ members = values) .reject .reject
+      (· = utf8 "Ed25519") (fun _ => False)
+      (fun _ message sig => CryptoSpec.ed25519Verify false CryptoSpec.ed25519Test1Pub message sig = true)
+      (fun _ => False) (utf8 "proxy") 1700 0 0
+      (compact base64url rawHeader rawClaims signature) projected := by
+  refine ⟨rawClaims, values, values, ?_, ⟨rfl, rfl⟩, by decide +kernel,
+    (readClaims_iff ..).mp all_registered_claims, ?_⟩
+  · refine ⟨base64url rawHeader, base64url rawClaims, base64url signature, rawHeader, signature,
+      parsedHeader, parsedHeader, base64url_no_dot _, base64url_no_dot _, base64url_no_dot _,
+      rfl, rfl, ⟨rfl, rfl⟩, by decide, ?_, rfl, rfl, ?_⟩
+    · exact header_refines ((readHeader_iff ..).mp protected_header_accepts).1
+    · have absent : lookup (utf8 "cty") parsedHeader = none := by decide
+      refine ⟨by simp [DirectJwtContent, absent], ?_⟩
+      change CryptoSpec.ed25519Verify false CryptoSpec.ed25519Test1Pub
+        (signingInput base64url rawHeader rawClaims) signature = true
+      rw [openssl_signing_input]
+      exact openssl_signature
+  · apply claims_valid_zero_leeway
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro issuer found
+      have same : utf8 "issuer" = issuer := Option.some.inj found
+      subst issuer
+      unfold StringOrURI
+      have noColon : (58#u8 : Wire.Byte) ∉ utf8 "issuer" := by decide
+      exact fun colon => noColon colon
+    · intro subject found
+      have same : utf8 "guest" = subject := Option.some.inj found
+      subst subject
+      unfold StringOrURI
+      have noColon : (58#u8 : Wire.Byte) ∉ utf8 "guest" := by decide
+      exact fun colon => noColon colon
+    · intro audience found
+      have same : [utf8 "proxy"] = audience := Option.some.inj found
+      subst audience
+      refine ⟨by simp, ?_⟩
+      intro recipient present
+      have same : recipient = utf8 "proxy" := List.mem_singleton.mp present
+      subst recipient
+      unfold StringOrURI
+      have noColon : (58#u8 : Wire.Byte) ∉ utf8 "proxy" := by decide
+      exact fun colon => noColon colon
+    · intro expiration found
+      have same : (7201 / 4 : Rat) = expiration := Option.some.inj found
+      subst expiration
+      decide +kernel
+    · intro notBefore found
+      have same : (1700 : Rat) = notBefore := Option.some.inj found
+      subst notBefore
+      decide +kernel
+
+theorem rfc_nested_type_dispatches_before_claims :
+    ¬ DirectJwtContent ((utf8 "cty", .text (utf8 "Application/JwT")) :: parsedHeader) := by
+  have contentType : lookup (utf8 "cty")
+      ((utf8 "cty", .text (utf8 "Application/JwT")) :: parsedHeader) =
+      some (.text (utf8 "Application/JwT")) := by decide
+  have nested : jwtMediaType (utf8 "Application/JwT") := by
+    unfold jwtMediaType
+    decide
+  simp [DirectJwtContent, contentType, nested]
 
 private def rfcPublicJwk : Object :=
   [(utf8 "x", .text (utf8 "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo")),

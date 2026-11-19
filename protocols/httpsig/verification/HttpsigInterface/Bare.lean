@@ -130,24 +130,6 @@ private theorem bare_bytes (input : Slice U8) (reader : sf.Reader) (rest : List 
       rw [StructuredFields.bare.eq_3] at spec
       split at spec <;> simp_all [Option.bind_eq_some_iff]
 
-private abbrev TokenBranch (c : U8) : Prop :=
-  c.val ∉ ([34, 37, 45, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 63, 64] : List Nat)
-
-private theorem token_dispatch (input : Slice U8) (reader : sf.Reader) (c : U8)
-    (peek : sf.Reader.peek reader input = .ok c) (branch : TokenBranch c) :
-    sf.Reader.bare reader input = (do
-      let (r, next) ← sf.Reader.token reader input
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | .Continue span => Result.ok (.Ok (.Token span), next)
-      | .Break residual =>
-        let error ← core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          sf.Bare (core.convert.FromSame sf.Error) residual
-        .ok (error, next)) := by
-  simp only [sf.Reader.bare, peek, bind_ok]
-  unfold TokenBranch at branch
-  split <;> first | rfl | exact (branch (by decide)).elim
-
 private theorem token_model (c : U8) (rest : List U8) (branch : TokenBranch c) :
     StructuredFields.bare (charOf c :: rest.map charOf) =
       (fun pair => (.token pair.1, pair.2)) <$> StructuredFields.token (charOf c :: rest.map charOf) := by
@@ -321,20 +303,6 @@ private theorem bare_boolean (input : Slice U8) (reader : sf.Reader) (rest : Lis
     obtain ⟨truth, rfl⟩ := boolean_kind _ _ _ spec
     rw [spec] at correct
     cases truth <;> exact ⟨_, correct.1, trivial, correct.2⟩
-
-private theorem bare_branches (c : U8) :
-    TokenBranch c ∨ (charOf c = '-' ∨ StructuredFields.digits (charOf c) = true) ∨
-      c = 34#u8 ∨ c = 37#u8 ∨ c = 58#u8 ∨ c = 63#u8 ∨ c = 64#u8 := by
-  let octet (i : Fin 256) : U8 := U8.ofNatCore i.val i.isLt
-  have checked : ∀ i : Fin 256,
-      TokenBranch (octet i) ∨ (charOf (octet i) = '-' ∨ StructuredFields.digits (charOf (octet i)) = true) ∨
-      octet i = 34#u8 ∨ octet i = 37#u8 ∨ octet i = 58#u8 ∨ octet i = 63#u8 ∨ octet i = 64#u8 := by
-    decide +kernel
-  let i : Fin 256 := ⟨c.val, by scalar_tac⟩
-  have eq : octet i = c := by
-    apply UScalar.eq_imp
-    simp [octet, i]
-  simpa only [eq] using checked i
 
 /-- For every in-bounds input cursor, the translated Bare Item parser agrees
     with RFC 9651 on acceptance, the semantic value and its exact suffix.
