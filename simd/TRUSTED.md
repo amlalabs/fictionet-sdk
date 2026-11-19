@@ -17,12 +17,15 @@ body. The Aeneas translation sees the plain operations.
 | `shr32` | `x86_64` | `sse2` | `shr32_matches_plain` | PSRLD | [Intel SDM Vol. 2B pp. 4-460–4-466][intel] | 2026-11-18, Ryzen 9 9900X, x86-64-v3 and native |
 | `shuffle` | `aarch64` | `neon` | `shuffle_matches_plain` | AND, TBL | [Arm ISA Guide D6.225][arm] | 2026-11-18, Apple M2 Max, Rust 1.99.0, baseline Arm |
 | `mask` | `aarch64` | `neon` | `mask_matches_plain` | USHR, USHL, ADDV on each half | [Arm ISA Guide D6.273, D6.271, D6.6][arm] | 2026-11-18, Apple M2 Max, Rust 1.99.0, baseline Arm |
+| `or` | `aarch64` | `neon` | `or_matches_plain` | ORR | [Arm ISA Guide, ORR (vector, register)][arm] | pending |
+| `shl32` | `aarch64` | `neon` | `shl32_matches_plain` | USHL by a duplicated count | [Arm ISA Guide D6.271][arm] | pending |
+| `shr32` | `aarch64` | `neon` | `shr32_matches_plain` | USHL by a duplicated negative count | [Arm ISA Guide D6.271][arm] | pending |
 
 The tests run the public operation compiled for the target and compare it
 with the plain operation. For the SDK release level, run
 `RUSTFLAGS="-C target-cpu=x86-64-v3" cargo test --release -p fictionet-simd --test instructions`.
 Use `-C target-cpu=native` for a second Ryzen run and the default target
-flags on Apple silicon. Arm selects the plain bitwise OR and word shifts.
+flags on Apple silicon.
 
 ## Path choices
 
