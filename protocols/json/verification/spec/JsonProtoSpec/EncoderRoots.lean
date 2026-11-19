@@ -52,24 +52,6 @@ theorem decoded_scalar_root {capacity : Usize} {input : Slice U8} {limits : fict
   rw [final]
   exact located
 
-private theorem number_value_scan {input : Slice U8} {start ending depth : Usize}
-    {limits : fictionet_proto_json.Limits} {mode : Spelling}
-    (accepted : parse.value_end input start .Number depth limits mode = ok (.Ok ending)) :
-    ∃ number, lex.scan_number input start = ok (.Ok number) ∧ number.end = ending := by
-  unfold parse.value_end at accepted
-  obtain ⟨scanned, read, accepted⟩ := (bind_returns _ _ _).mp accepted
-  cases scanned with
-  | Err error =>
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
-  | Ok number =>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] at accepted
-    obtain ⟨spelling, _, accepted⟩ := (bind_returns _ _ _).mp accepted
-    cases mode <;> cases spelling <;>
-      simp [parse.check_spelling,
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
-    all_goals exact ⟨number, read, accepted⟩
-
 /-- A decoded root number encodes to the independent serializer's bytes
 for the exact decimal that was scanned, in either decoding mode. -/
 theorem encode_decoded_number_root {capacity : Usize} {input : Slice U8}

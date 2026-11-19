@@ -11,9 +11,9 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.fields_part
-public import FictionetEngineHttp1.Groups.fields_Facts
+public import FictionetEngineHttp1.Groups.fields_ConnectionOptions
 public import FictionetEngineHttp1.Groups.Clock
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 public import FictionetEngineHttp1.Groups.Http1_octets
 public import FictionetEngineHttp1.Groups.rules_Http1_info
 public import FictionetEngineHttp1.Groups.rules_Http1_hand_over
@@ -114,13 +114,18 @@ def rules.Http1.response_head
         fictionet_proto_http1http1sendKnowledgeInst ClockInst self
     let modern ←
       fictionet_proto_http1.http1.start.Version.at_least_11 head.version
+    let faulty ←
+      if facts.coded
+      then ok (head.version.minor = 0#u8)
+      else ok false
     if head.status = 101#u16
     then
       let b ←
         rules.Http1.selects_offered coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
           fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-      if ((exchange.upgrade && facts.upgrade) && facts.protocols) && b
+      if ((exchange.upgrade && facts.connection.upgrade) && facts.protocols) &&
+        b
       then
         rules.Http1.client_upgrade coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
@@ -130,15 +135,20 @@ def rules.Http1.response_head
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
           fictionet_proto_http1http1sendKnowledgeInst ClockInst self
     else
-      if (head.status >= 100#u16) && (head.status <= 199#u16)
+      let b ←
+        if 100#u16 <= head.status
+        then if head.status <= 199#u16
+             then ok true
+             else ok false
+        else ok false
+      if b
       then
         rules.Http1.client_interim coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
           fictionet_proto_http1http1sendKnowledgeInst ClockInst self
-          head.status modern facts.close (facts.coded && (head.version.minor =
-          0#u8))
+          head.status modern facts.connection.close faulty
       else
-        let (bk, b) ←
+        let (bk, b1) ←
           match head.kind with
           | fictionet_proto_http1.http1.head.BodyKind.None =>
             ok (fictionet_proto_http1.http1.head.BodyKind.None, false)
@@ -152,14 +162,14 @@ def rules.Http1.response_head
             ok (fictionet_proto_http1.http1.head.BodyKind.UntilClose, false)
           | fictionet_proto_http1.http1.head.BodyKind.Length _ =>
             ok (head.kind, false)
-        if b
+        if b1
         then
           rules.Http1.client_tunnel coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
             fictionet_proto_http1http1sendKnowledgeInst ClockInst self
             head.status
         else
-          let b1 ←
+          let b2 ←
             match head.after with
             | fictionet_proto_http1.http1.head.After.Next => ok false
             | fictionet_proto_http1.http1.head.After.Tunnel => ok false
@@ -168,7 +178,7 @@ def rules.Http1.response_head
           rules.Http1.client_final coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst fieldsHeadInst
             fictionet_proto_http1http1sendKnowledgeInst ClockInst self exchange
-            head.status bk modern ((b1 || facts.close) || (facts.coded &&
-            (head.version.minor = 0#u8))) facts.close
+            head.status bk modern ((b2 || facts.connection.close) || faulty)
+            facts.connection.close
 
 end fictionet_engine_http1

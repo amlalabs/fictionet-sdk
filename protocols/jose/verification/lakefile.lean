@@ -37,6 +37,7 @@ package joseProto where
 @[default_target] lean_lib JoseIndexedHeader
 @[default_target] lean_lib JoseIndexedClaims
 @[default_target] lean_lib JoseJsonNames
+@[default_target] lean_lib JoseJsonStringWire
 @[default_target] lean_lib JoseJsonLexemes
 @[default_target] lean_lib JoseDecodedIndex
 @[default_target] lean_lib JoseNumericDate
@@ -49,3 +50,17 @@ package joseProto where
 @[default_target] lean_lib JoseJsonProgress
 @[default_target] lean_lib JoseJsonTotal
 @[default_target] lean_lib JoseJwkRoundtrip
+@[default_target] lean_lib JoseNumericDateAgreement
+@[default_target] lean_lib JoseJsonWire
+@[default_target] lean_lib JoseWireRoot
+@[default_target] lean_lib JoseTypedCompact
+@[default_target] lean_lib JoseWireAgreement
+@[default_target] lean_lib JoseJsonWorkLexemes
+@[default_target] lean_lib JoseJsonWorkPrefix
+@[default_target] lean_lib JoseJsonWorkPredecessor
+@[default_target] lean_lib JoseJsonWorkNumber
+@[default_target] lean_lib JoseJsonWorkValue
+@[default_target] lean_lib JoseJsonWorkStep
+@[default_target] lean_lib JoseJsonWorkTotal
+@[default_target] lean_lib JoseVerificationProgress
+@[default_target] lean_lib JoseJwkProgress
