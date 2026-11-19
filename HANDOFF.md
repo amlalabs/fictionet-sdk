@@ -1,5 +1,61 @@
 # IP engine lane: handoff
 
+## Split status (supervisor, iteration 1, 2026-11-18)
+
+The lane is split into three forks with a supervisor that merges, reviews
+and relays. The board is
+`/home/souvik/Projects/amlalabs/.fictionet-comp-work/ip-split/board.md`.
+This split replaces the fork assignment further down in this file (which
+gave probes to fork A): fork A has `send`, fork B has `packet4` and
+`packet6`, fork C has `tick`, `emitIcmp`, `probe`, `portUnreachable4` and
+`portUnreachable6`.
+
+Merged in iteration 1: fork B (def29017c4), fork A (eb37ff670c), fork C
+(9229f4c0ea), then the translation regenerated once from the merged Rust.
+The merged tip with new proofs is 53941951d0. On it: cargo test (36),
+clippy `-D warnings`, fmt, `cargo xtask aeneas --check`, and
+`lake build --wfail` of `engines/ip/verification` (5700 jobs) all pass.
+
+Coverage (19 spec inputs), unchanged by iteration 1:
+
+- Rust and a two-sided step theorem (11): `setTtl`, `setHopLimit`,
+  `takeReceived`, `takeTransmitted`, `releaseDelivery`, `sourceFor`,
+  `probeSucceeded`, `maxSizes`, `advise`, `linkFailure`, `redirect`.
+- Rust only (8): `send`, `packet4`, `packet6`, `tick`, `emitIcmp`, `probe`,
+  `portUnreachable4`, `portUnreachable6`. `probe` is real Rust now
+  (a2379385bc), no longer a stub. `packet4` has two arms proved two-sided
+  (`packet4_malformed`, `packet4_misaddressed`).
+- The whole-engine refinement theorem is not proved.
+
+Open must-fix items (each fork re-confirms its own before fixing; the
+details are on the board under "Supervisor, iteration 1"):
+
+1. Fork A: `Rel` needs deadline bounds on `recent` and `sent`
+   (`recentDeadline`, `sentDeadline`). Without them a send from an
+   arbitrary related state cannot keep the expiry order.
+2. Fork A: `Held::clipped` at `Ip::step` for `Send` and `Probe`, so the
+   step theorems hold for every public input with no `SendIn` premise.
+3. Fork A: `header_end4_spec` for every input. The 136 and 137 clauses of
+   `Sendable4` read the options as asked and the Rust reads the padded
+   area; the proof must cover options that cross the asked end.
+4. Fork A, then fork C: a Jumbo send with a Hop-by-Hop header the caller
+   supplies (protocol 0) is refused by `sendable6` and by `probe_sendable`
+   where the spec takes it (RFC 2675 2 and 3).
+5. Fork C: `tick` decides whether the notices and reports fit before it
+   releases the expired Identifications and sent packets, so it can drop a
+   Path MTU aging notice that fits.
+6. Fork C: `Rel` needs `IpSpec.Fresh` for the reassemblies (`freshSlots`);
+   `slot_due` adds `r.first + timeout` in u64 with no bound on `first`.
+7. Fork B: `RedirectValid` takes an IPv4 gateway on any local subnet. RFC
+   1122 3.2.2.2 asks for the subnet the Redirect arrived through.
+
+Gate: started on the Mac for 53941951d0 with `engines/ip/verification`,
+`engines/link/ip-verification`, `engines/udp/verification` and
+`engines/dhcp/udp-verification`. It was waiting for Mac slot 2 when this
+was written. The log is
+`force-all/mac-gate-logs/53941951d090a7bc316e85d85fa849e147ef63c9.log`;
+the next iteration reads it and records the result here.
+
 Branch `rebuild/engine-ip` in this worktree. The brief is
 `fictionet/crm/ideas/lane-briefs-fable-20261118/ip.md` (Fable, 2026-11-18).
 It replaces the IP section of `rust-engines-review-fable-20261118.md`; that
