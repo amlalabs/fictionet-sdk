@@ -154,8 +154,36 @@ theorem mHeld_flight_facts :
   · simp [sends, heldFlightActions, heldEffects, finishedEffects]
   · simp [mAnswered, mPlanned, mResponding, sentFlight]
 
+/-- Witness 2 of Fable's decision: at `⟨mFinished, []⟩` (`mainAuthRun.states
+8`) the run's own step 8 sends the client's whole flight, the empty
+Certificate and the Finished, and draining its effects reaches
+`⟨mAnswered, []⟩`. -/
+theorem mFinished_flight :
+    Path postCodec crypto postConfig ⟨mFinished, []⟩
+      (.input (mainInputs 8) :: List.replicate (mainEffects 8).length .drain)
+      (.silent :: (mainEffects 8).map fun e => .output (some e)) ⟨mAnswered, []⟩ := by
+  have queue : (if mAnswered.failed && !mFinished.failed then mainEffects 8
+      else [] ++ mainEffects 8) = mainEffects 8 := by
+    split <;> simp
+  have fits : (if mAnswered.failed && !mFinished.failed then mainEffects 8
+      else [] ++ mainEffects 8).length ≤ postConfig.outputLimit := by
+    rw [queue]
+    simp [mainEffects]
+  have send := Transition.input mFinished mAnswered [] (mainEffects 8) _ mainAnswerStep fits
+  rw [queue] at send
+  exact Path.cons send (Path.drain postCodec crypto postConfig mAnswered (mainEffects 8))
+
+theorem mFinished_flight_facts :
+    sends (.input (mainInputs 8) :: List.replicate (mainEffects 8).length .drain) =
+        [.sendFlight [.certificate mainCertificate, .finished finishedBytes]] ∧
+      ClientFlight [.certificate mainCertificate, .finished finishedBytes] := by
+  refine ⟨?_, trivial⟩
+  simp [sends, mainInputs]
+
 #print axioms mHeld_flight
 #print axioms mHeld_flight_facts
+#print axioms mFinished_flight
+#print axioms mFinished_flight_facts
 
 end
 
