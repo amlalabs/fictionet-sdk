@@ -22,6 +22,7 @@ public import FictionetEngineIp.Groups.engine_PathNotice
 public import FictionetEngineIp.Groups.types_Address_Insts_CoreCmpPartialEqAddress_eq
 public import FictionetEngineIp.Groups.engine_PathNotice_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetEngineIp.Groups.engine_Send
+public import FictionetEngineIp.Groups.types_Held_clipped
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.types_Address_Insts_CoreCloneClone_clone

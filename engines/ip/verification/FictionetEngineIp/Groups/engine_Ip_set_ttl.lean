@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
+public import FictionetEngineIp.Groups.types_Held_clipped
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_LinkCast
 public import FictionetEngineIp.Groups.types_Rows
@@ -74,9 +75,16 @@ def engine.Ip.step
   | engine.Message.LinkFailure failure =>
     engine.Ip.link_failure bufferBufferInst self failure
   | engine.Message.Tick now => engine.Ip.tick bufferBufferInst self now
-  | engine.Message.Send request => send.Ip.send bufferBufferInst self request
+  | engine.Message.Send request =>
+    let s ←
+      engine.Send.clipped bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+        request
+    send.Ip.send bufferBufferInst self s
   | engine.Message.Probe request mtu =>
-    send.Ip.probe bufferBufferInst self request mtu
+    let s ←
+      engine.Send.clipped bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+        request
+    send.Ip.probe bufferBufferInst self s mtu
   | engine.Message.PortUnreachable4 handle link =>
     receive.Ip.port_unreachable4 bufferBufferInst self handle link
   | engine.Message.PortUnreachable6 handle group =>
