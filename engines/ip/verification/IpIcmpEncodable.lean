@@ -1,4 +1,5 @@
 import IpEngineSpec
+import IpIcmpResponder
 
 /-! # Every ICMP message the engine queues has exactly one encoding
 
@@ -408,12 +409,6 @@ theorem reachable_queued {cfg : Config} {now : Nat} {s : Machine} (run : Run cfg
   fun o h => ((run_ready run (start_ready cfg now)).encodable o h).1
 
 /-! ## At most one encoding -/
-
-theorem byteAt_lt (b : List UInt8) (i : Nat) : byteAt b i < 256 := by
-  unfold byteAt
-  cases b[i]? with
-  | none => simp
-  | some x => simpa using x.toNat_lt
 
 /-- The type octet a decoded message stands for. -/
 def kind4 : Icmp4Message → Nat

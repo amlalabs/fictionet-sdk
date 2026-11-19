@@ -202,6 +202,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustKeep
 @[default_target] lean_lib IpRustFragment4
 @[default_target] lean_lib IpRustFinish4
+@[default_target] lean_lib IpRustPacket4Step
 @[default_target] lean_lib IpRustFrame
 @[default_target] lean_lib IpRustEngine
 @[default_target] lean_lib IpRustObligations
