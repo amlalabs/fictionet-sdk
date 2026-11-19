@@ -160,6 +160,7 @@ public import FictionetEngineSsh.Groups.engine_Ssh_accept_kexinit
 public import FictionetEngineSsh.Groups.engine_Ssh_session_or
 public import FictionetEngineSsh.Groups.engine_Ssh_exchange_material
 public import FictionetEngineSsh.Groups.engine_Ssh_finish_exchange
+public import FictionetEngineSsh.Groups.engine_Ssh_queue_inbound
 public import FictionetEngineSsh.Groups.engine_Ssh_mark_open_sent
 public import FictionetEngineSsh.Groups.ring_Ring_push_growing
 public import FictionetEngineSsh.Groups.engine_Ssh_sent_global
