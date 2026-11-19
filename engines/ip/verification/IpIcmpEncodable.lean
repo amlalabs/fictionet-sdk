@@ -387,6 +387,8 @@ theorem transition_ready {cfg : Config} {s s' : Machine} {m : Message}
     exact ⟨fun o ho => r.encodable o (by rw [head]; exact List.mem_cons_of_mem _ ho), r.coded⟩
   | emitIcmpTooMany _ rest _ _ _ head =>
     exact ⟨fun o ho => r.encodable o (by rw [head]; exact List.mem_cons_of_mem _ ho), r.coded⟩
+  | emitIcmpTooLarge _ rest _ _ _ head =>
+    exact ⟨fun o ho => r.encodable o (by rw [head]; exact List.mem_cons_of_mem _ ho), r.coded⟩
   | _ => exact r.grows (grows_same rfl rfl)
 
 /-- `IcmpReady` holds in every state a run reaches from one where it holds. -/
