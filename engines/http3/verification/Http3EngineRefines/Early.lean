@@ -253,7 +253,8 @@ theorem restart_core (h : Core c s a) (hcl : s.closed = false) (client : c.role 
     requestsOpen := fun _ _ hs => by simp [Http3Engine.earlyRestarted, Http3Engine.initial] at hs
     localCritical := fun _ _ hs => by simp [Http3Engine.earlyRestarted, Http3Engine.initial] at hs
     peerBound := by simp [Http3Engine.earlyRestarted, Http3Engine.initial, Http3Engine.peerRowCount]
-    insertZero := rfl
+    insertCount := rfl
+    insertBound := insertBound_zero (by rw [h.config.table]; exact h.small.tableCapacity)
     pendingRows := fun _ _ hs => by simp [Http3Engine.earlyRestarted, Http3Engine.initial] at hs
     pendingValid := fun _ _ hs => by simp [Http3Engine.earlyRestarted, Http3Engine.initial] at hs }
 

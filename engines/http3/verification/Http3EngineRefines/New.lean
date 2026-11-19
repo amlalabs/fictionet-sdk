@@ -273,7 +273,8 @@ theorem new_starts {ROWS LOWER UPPER : Usize} {cfg : fictionet_engine_http3.Conf
     requestsOpen := fun _ _ hs => by simp [Http3Engine.initial] at hs
     peerBound := by simp [Http3Engine.initial, Http3Engine.peerRowCount]
     localCritical := fun _ _ hs => by simp [Http3Engine.initial] at hs
-    insertZero := rfl
+    insertCount := rfl
+    insertBound := insertBound_zero (by rw [hc.table]; exact sm.tableCapacity)
     pendingRows := fun _ _ hs => by simp [Http3Engine.initial] at hs
     pendingValid := fun _ _ hs => by simp [Http3Engine.initial] at hs
     bounded := by

@@ -99,7 +99,7 @@ theorem decoder_charges (d : Nat) (fs : List (Http3Engine.DecoderInstr × Nat)) 
 charge, the mandatory charge with the deferred duties, the notifications and
 the retained sections stay. -/
 theorem flush_charges (b : Http3Engine.Connection) (fs : List (Http3Engine.DecoderInstr × Nat))
-    (hb : b.qpack = { feedback := fs }) :
+    {k : Nat} (hb : b.qpack = { feedback := fs, decoding := { insertCount := k }, reportedReceived := k }) :
     Output.applicationCharge (Http3Engine.flushFeedback b).lower = Output.applicationCharge b.lower ∧
       Output.mandatoryCharge (Http3Engine.flushFeedback b).lower + Output.deferred (Http3Engine.flushFeedback b) =
         Output.mandatoryCharge b.lower + Output.deferred b ∧
@@ -128,7 +128,7 @@ theorem flush_charges (b : Http3Engine.Connection) (fs : List (Http3Engine.Decod
         omega
 
 theorem chargeOf_flush {ch : fictionet_engine_http3.Charge} {b : Http3Engine.Connection}
-    {fs : List (Http3Engine.DecoderInstr × Nat)} (hc : ChargeOf ch b) (hb : b.qpack = { feedback := fs }) :
+    {fs : List (Http3Engine.DecoderInstr × Nat)} (hc : ChargeOf ch b) {k : Nat} (hb : b.qpack = { feedback := fs, decoding := { insertCount := k }, reportedReceived := k }) :
     ChargeOf ch (Http3Engine.flushFeedback b) := by
   obtain ⟨fA, fM, fU, fO, _, _⟩ := flush_charges b fs hb
   obtain ⟨cA, cM, cU, _, cAI, cUI⟩ := hc
@@ -137,7 +137,7 @@ theorem chargeOf_flush {ch : fictionet_engine_http3.Charge} {b : Http3Engine.Con
   rw [fO]; rfl
 
 theorem bounded_of_flush {cap : Output.Capacity} {b : Http3Engine.Connection}
-    {fs : List (Http3Engine.DecoderInstr × Nat)} (hb : b.qpack = { feedback := fs })
+    {fs : List (Http3Engine.DecoderInstr × Nat)} {k : Nat} (hb : b.qpack = { feedback := fs, decoding := { insertCount := k }, reportedReceived := k })
     (bnd : Output.Bounded cap (Http3Engine.flushFeedback b)) : Output.Bounded cap b := by
   obtain ⟨fA, fM, fU, _, _, _⟩ := flush_charges b fs hb
   obtain ⟨b1, b2, b3, _, b5, b6⟩ := bnd
@@ -209,7 +209,10 @@ theorem flush_core (h : Core c s a)
       unfold fictionet_engine_http3.move_feedback
       rw [hn, bind_ok]; exact hrun
     -- the spec's flush
-    have hqa : a.qpack = { feedback := ids.map owed } := by rw [hq, hfa]
+    set ic := a.qpack.decoding.insertCount with hic
+    have hqa : a.qpack =
+        { feedback := ids.map owed, decoding := { insertCount := ic }, reportedReceived := ic } := by
+      rw [hq, hfa]
     have runs : Http3.flush_feedback s = ok { s with lower := lo', feedback := fb' } := by
       unfold Http3.flush_feedback; rw [hd]; simp [run]
     cases ids with
@@ -232,7 +235,7 @@ theorem flush_core (h : Core c s a)
         | nil => intro r; rfl
         | cons j js ih => intro r; simp only [List.map_cons, List.foldl_cons, hf]; exact ih r
       have e : Http3Engine.flushFeedback a =
-          { a with lower := a.lower ++ (cancels d (i :: rest)).map (lower c), qpack := { feedback := [] } } := by
+          { a with lower := a.lower ++ (cancels d (i :: rest)).map (lower c), qpack := { a.qpack with feedback := [] } } := by
         unfold Http3Engine.flushFeedback
         rw [hld]
         dsimp only
@@ -253,7 +256,8 @@ theorem flush_core (h : Core c s a)
           rw [Output.mandatoryCharge_append, cancels_mandatory, h.mandatory, hdef]
           simp [Output.deferred, h.unfilled.deferred]
         feedbackHeld := ⟨[], hf', rfl⟩
-        unfilled := { h.unfilled with qpack := rfl }
+        unfilled := { h.unfilled with qpack := by rw [hq] }
+        insertCount := h.insertCount
         barriers := by
           intro hr out hout
           simp only [List.mem_append] at hout

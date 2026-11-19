@@ -229,7 +229,6 @@ theorem section_required_to (h : Rel c s a) (closed : a.closed = false)
       PreparedTo c s a e p (Http3Engine.receiveSectionRequired c a w.val (push.map (·.val)) enc.val) := by
   set v := rs[k.val].2 with hv
   have hins := insertCount_rel h.toCore
-  have hz := h.insertZero
   have hcap := h.config.table
   have hcapb := h.small.tableCapacity
   obtain ⟨me, hme, hmev⟩ := UScalar.div_spec s.config.table_capacity_bytes (y := 32#u64) (by simp)
@@ -237,7 +236,7 @@ theorem section_required_to (h : Rel c s a) (closed : a.closed = false)
     rw [hmev, hcap]; rfl
   obtain ⟨r, hr, hrv⟩ := QpackProtoRefines.required_insert_count_spec enc me s.insert_count
     (Http3Engine.settingsValues c.localSettings).table hmev'
-    (by rw [hz, hmev]; simp [U64.max, U64.numBits]; omega)
+    (by rw [hmev']; exact h.insertBound)
   unfold Http3.section_required
   rw [hme, bind_ok, hr, bind_ok]
   rw [← hins] at hrv

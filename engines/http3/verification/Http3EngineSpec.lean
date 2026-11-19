@@ -5612,8 +5612,12 @@ requires decoding up to 62 bits, so a reader that stops at 64 bits loses
 nothing an encoder must be able to send. The encoded Required Insert Count
 of a field section prefix is such an integer too (RFC 9204 section
 4.5.1.1); a valid one is at most twice the table's entry count, far below
-2^64. The Delta Base after it (section 4.5.1.2) is the same kind of
-prefixed integer, held to 64 bits likewise. -/
+2^64 (`sectionRequired_saturate`). The Delta Base after it (section
+4.5.1.2) is the same kind of prefixed integer. A reader whose limit is
+2^64 - 1 delivers only prefixes in the domain (`readPrefix_inDomain`), and
+refuses a larger one with the error RFC 9204 section 7.4 names for a value
+past an implementation's limit, an input in the domain with a core step
+(`sectionPrefix_overLimit`). -/
 def InDomain : Event → Prop
   | .tick milliseconds => milliseconds < 2 ^ 64
   | .decoder _ (.sectionAck stream) | .decoder _ (.streamCancel stream) => stream < 2 ^ 64
@@ -5666,6 +5670,66 @@ theorem sectionRequired_saturate_inDomain (id : Nat) (push : Option Nat) :
     InDomain (.sectionRequired id push (2 ^ 64 - 1)) := by
   show 2 ^ 64 - 1 < 2 ^ 64
   omega
+
+/-- The reader's side of the `sectionPrefix` clause of `InDomain`, first
+half: a field section prefix read with a Delta Base limit below 2^64 is in
+the domain. Both counts are at most their uses' limits. -/
+theorem readPrefix_le (lim : Qpack.Limits) {bytes rest : Bytes} {p : Qpack.Interface.Prefix}
+    (h : Qpack.Interface.readPrefix lim bytes = .ok (p, rest)) :
+    p.encodedRequired ≤ lim.maxValue .requiredInsertCount ∧ p.delta ≤ lim.maxValue .deltaBase := by
+  cases bytes with
+  | nil => simp [Qpack.Interface.readPrefix] at h
+  | cons b0 r0 =>
+    simp only [Qpack.Interface.readPrefix] at h
+    cases first : Qpack.readInt lim .requiredInsertCount 8 b0 r0 with
+    | error e => rw [first] at h; cases h
+    | ok v =>
+      obtain ⟨enc, r1⟩ := v
+      rw [first] at h
+      simp only at h
+      cases r1 with
+      | nil => cases h
+      | cons b1 r2 =>
+        simp only at h
+        cases second : Qpack.readInt lim .deltaBase 7 b1 r2 with
+        | error e => rw [second] at h; cases h
+        | ok w =>
+          obtain ⟨delta, r⟩ := w
+          rw [second] at h
+          simp only [Except.ok.injEq, Prod.mk.injEq] at h
+          obtain ⟨rfl, -⟩ := h
+          exact ⟨readInt_le lim _ (by decide) b0 r0 first, readInt_le lim _ (by decide) b1 r2 second⟩
+
+theorem readPrefix_inDomain (lim : Qpack.Limits) (cap : lim.maxValue .deltaBase < 2 ^ 64)
+    {bytes rest : Bytes} {p : Qpack.Interface.Prefix}
+    (h : Qpack.Interface.readPrefix lim bytes = .ok (p, rest)) (id : Nat) (push : Option Nat) :
+    InDomain (.sectionPrefix id push p) := by
+  show p.delta < 2 ^ 64
+  have := (readPrefix_le lim h).2
+  omega
+
+/-- The reader's side of the `sectionPrefix` clause of `InDomain`, second
+half. A Delta Base of 2^64 or more is past a reader whose limit is
+2^64 - 1, which RFC 9204 section 4.1.1 permits (it requires 62 bits). RFC
+9204 section 7.4 makes such a value a stream error of type
+QPACK_DECOMPRESSION_FAILED, which RFC 9114 section 8 lets an endpoint treat
+as a connection error; the section reader delivers it as `Sections.fault`,
+`.malformed id ⟨.decompression, .connection⟩`, as `fieldInput` does for a
+section that does not read. Wherever the spec could take the prefix on a
+message row, that input is in the domain and has a core step, to the
+connection closed with QPACK_DECOMPRESSION_FAILED. -/
+theorem sectionPrefix_overLimit {c : Config} {s s' : Connection} {id : Nat} {push : Option Nat}
+    {pfx : Qpack.Interface.Prefix} (step : CoreStep c s (.sectionPrefix id push pfx) s')
+    (message : ∀ r, s.streams id = some r → r.kind = .request ∨ ∃ p, r.kind = .push p) :
+    InDomain (.malformed id ⟨.decompression, .connection⟩) ∧
+      CoreStep c s (.malformed id ⟨.decompression, .connection⟩) (connectionError s .decompression) := by
+  refine ⟨trivial, ?_⟩
+  cases step with
+  | sectionPrefix _ _ _ _ ready =>
+    obtain ⟨row, _, found, reading, _⟩ := ready
+    have core := CoreStep.malformed (c := c) s id ⟨.decompression, .connection⟩
+      ⟨row, found, Or.inr (Or.inr (Or.inr ⟨rfl, message row found⟩))⟩ false ⟨row, found, reading⟩
+    simpa [faultResult] using core
 
 theorem fieldInput_inDomain (a : Adapter) (c : Config) (s : Connection) (id : Nat) (r : Stream)
     (f : Frame) (bytes : Bytes) : InDomain (fieldInput a c s id r f bytes) := by
