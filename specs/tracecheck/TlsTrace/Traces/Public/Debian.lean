@@ -2465,6 +2465,6 @@ def debianBadname : List Record := List.flatten [debianBadnameG0]
 
 theorem debianBadname_verdict : ¬ Conforms debianBadname := by decide +kernel
 theorem debianBadname_failures :
-    failures debianBadname = [TlsTrace.Failure.incompleteHandshake, TlsTrace.Failure.missingCloseAlert true] := by decide +kernel
+    failures debianBadname = [TlsTrace.Failure.plaintextAlertAfterServerHello 7, TlsTrace.Failure.incompleteHandshake, TlsTrace.Failure.missingCloseAlert true] := by decide +kernel
 
 end TlsTrace.Traces.Public.Debian

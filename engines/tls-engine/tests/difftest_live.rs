@@ -14,7 +14,7 @@ use fictionet_engine_tls::control::Output;
 use fictionet_engine_tls::delivery::ContentStep;
 use fictionet_engine_tls::handshake::Epoch;
 use fictionet_engine_tls::read::EarlyReception;
-use fictionet_engine_tls::record::{AlertRecord, SendBuffer};
+use fictionet_engine_tls::record::{AlertRecord, HEADER, SendBuffer};
 use fictionet_engine_tls::transport::{Effect, ReadState};
 use fictionet_proto_tls::body::Body;
 use live_support::*;
@@ -343,6 +343,69 @@ fn observed_key_updates_reset_each_direction_and_end_their_records() {
                 assert!(updates.iter().any(|message| message.record >= start));
             }
         }
+    }
+}
+
+/// RFC 8446 section 6: "alert messages are encrypted as specified by the
+/// current connection state". A client that gives up on the server's
+/// certificate has the client handshake key from the `ServerHello` on, so its
+/// fatal alert is a protected record, which the server opens with that key.
+/// OpenSSL 3.0.13 sends it unprotected (see the TLS `OBSERVED.md`). The
+/// component crate has no handshake layer to check the certificate, so the
+/// test stands in for it, and the abort is the public `internal_failure`.
+#[test]
+fn client_abort_after_the_server_certificate_is_protected() {
+    for suite in SUITES {
+        let configs = Configs::new(suite, false, false, 0);
+        let mut pair = configs.connect(&configs.server);
+        let hello = pair.drain(CLIENT);
+        assert_eq!(hello.len(), 1);
+        pair.deliver(SERVER, &hello[0]);
+        let mut observer = Observer::new(suite, SERVER);
+        observer.first_hello = Some(hello[0][HEADER..].to_vec());
+        let mut certificate = false;
+        for wire in pair.drain(SERVER) {
+            if wire[0] == 20 {
+                continue;
+            }
+            for message in observer.record(wire).messages {
+                match message.body {
+                    Body::ServerHello(_) => {
+                        observer.install(pair.log.secret(SERVER, true), Epoch::Handshake);
+                    }
+                    Body::Certificate(_) => certificate = true,
+                    _ => (),
+                }
+            }
+        }
+        assert!(certificate, "the server's flight carries its Certificate");
+        let mut client = handshake_endpoint(
+            suite,
+            CLIENT,
+            hello[0][HEADER..].to_vec(),
+            &pair.log.secret(CLIENT, true),
+            &pair.log.secret(SERVER, true),
+        );
+        assert!(client.internal_failure());
+        let Some(Effect::Protocol(Output::Alert(AlertRecord::Protected(record)))) = client.next()
+        else {
+            panic!("the abort alert is protected")
+        };
+        assert_eq!(record[0], 23, "outer content type application_data");
+        assert!(matches!(
+            client.next(),
+            Some(Effect::Protocol(Output::Log(80)))
+        ));
+        assert!(matches!(client.next(), Some(Effect::Failed(80))));
+        assert!(matches!(client.next(), Some(Effect::CloseWrite)));
+        assert!(client.next().is_none());
+        let mut wire = record.as_slice();
+        assert_eq!(pair.server.read_tls(&mut wire).unwrap(), record.len());
+        assert_eq!(
+            pair.server.process_new_packets().unwrap_err(),
+            rustls::Error::AlertReceived(rustls::AlertDescription::InternalError),
+            "the server opens the alert under the client handshake key"
+        );
     }
 }
 

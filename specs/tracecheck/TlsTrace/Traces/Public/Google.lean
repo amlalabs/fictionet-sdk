@@ -1429,6 +1429,6 @@ def googleBadname : List Record := List.flatten [googleBadnameG0]
 
 theorem googleBadname_verdict : ¬ Conforms googleBadname := by decide +kernel
 theorem googleBadname_failures :
-    failures googleBadname = [TlsTrace.Failure.unopened 5, TlsTrace.Failure.incompleteHandshake, TlsTrace.Failure.missingCloseAlert true] := by decide +kernel
+    failures googleBadname = [TlsTrace.Failure.plaintextAlertAfterServerHello 4, TlsTrace.Failure.unopened 5, TlsTrace.Failure.incompleteHandshake, TlsTrace.Failure.missingCloseAlert true] := by decide +kernel
 
 end TlsTrace.Traces.Public.Google

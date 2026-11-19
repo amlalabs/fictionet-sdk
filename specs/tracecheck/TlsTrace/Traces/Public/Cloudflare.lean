@@ -1507,6 +1507,6 @@ def cloudflareBadname : List Record := List.flatten [cloudflareBadnameG0]
 
 theorem cloudflareBadname_verdict : ¬ Conforms cloudflareBadname := by decide +kernel
 theorem cloudflareBadname_failures :
-    failures cloudflareBadname = [TlsTrace.Failure.unopened 5, TlsTrace.Failure.incompleteHandshake, TlsTrace.Failure.missingCloseAlert true] := by decide +kernel
+    failures cloudflareBadname = [TlsTrace.Failure.plaintextAlertAfterServerHello 4, TlsTrace.Failure.unopened 5, TlsTrace.Failure.incompleteHandshake, TlsTrace.Failure.missingCloseAlert true] := by decide +kernel
 
 end TlsTrace.Traces.Public.Cloudflare
