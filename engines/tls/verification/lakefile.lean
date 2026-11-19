@@ -269,6 +269,9 @@ package tlsSpec where
 -- Decision 1: every reachable state fits the machine integers (fork C).
 @[default_target] lean_lib TlsMachineFits
 
+-- Check 1: the secrets (fork C).
+@[default_target] lean_lib TlsSecretBytes
+
 -- Fable's client-window message invariant and `client_messages_enabled`.
 @[default_target] lean_lib TlsClientMessages
 
