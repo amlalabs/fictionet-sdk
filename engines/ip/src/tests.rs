@@ -551,6 +551,43 @@ fn an_unfinished_datagram_expires_with_time_exceeded() {
     }
 }
 
+/// A datagram completed while the upper queue is full has no room for its
+/// result: it is dropped and its reassembly freed (`Transition.finishFull4`,
+/// RFC 1122 3.2.2.3). With room the same datagram is delivered.
+#[test]
+fn a_finished_datagram_without_room_is_dropped_and_freed() {
+    let mut rng = Rng(0x0f11_0000_0000_0077);
+    for round in 0..40 {
+        let full = round % 2 == 0;
+        let mut e = engine();
+        let payload = rng.sized(40, 1000);
+        let source = remote4(&mut rng);
+        let cut = 8 * (1 + rng.below(4) as usize);
+        let parts = fragments_at(round as u16, source, &payload, &[0, cut, payload.len()]);
+        assert!(e.step(Message::Packet4(buf(parts[1].clone()), LinkCast::Unicast)));
+        assert_eq!(e.slots.len(), 1);
+        if full {
+            while e.received.len() < 64 {
+                assert!(e.step(Message::SetTtl(0)));
+            }
+        }
+        let queued = e.received.len();
+        assert!(e.step(Message::Packet4(buf(parts[0].clone()), LinkCast::Unicast)));
+        assert!(e.slots.is_empty());
+        assert!(e.fragments.is_empty());
+        assert_eq!(recount(&mut e), e.storage());
+        if full {
+            assert_eq!(e.received.len(), queued);
+        } else {
+            assert_eq!(e.received.len(), queued + 1);
+            match e.take_received() {
+                Some(Output::Deliver(d, _)) => assert_eq!(d.payload.bytes(), &payload[..]),
+                _ => panic!("no delivery"),
+            }
+        }
+    }
+}
+
 #[test]
 fn a_send_goes_out_as_the_spec_describes() {
     let mut rng = Rng(0x5e4d_0000_0000_0005);
