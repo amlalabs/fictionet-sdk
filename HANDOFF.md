@@ -1,8 +1,29 @@
-# engine-ssh handoff (2026-11-18, end of round 18; "round 10" of the 2026-11-18 chain)
+# engine-ssh handoff (2026-11-18, end of round 19; "round 11" of the 2026-11-18 chain)
 
 Branch rebuild/engine-ssh. Work follows crm/ideas/lane-briefs-fable-20261118/ssh.md (Fable,
 2026-11-18) in its order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch
 of the same name (2026-11-15) is kept as rebuild/engine-ssh-20261115.
+
+## Done in round 19
+Main did not move (64c137f81d, already merged). Axioms of every new theorem: propext,
+Classical.choice, Quot.sound.
+- afead177f0, Fable check of round 18 (both statement-level, both fixed by strengthening):
+  1. Terminal modes: `World::terminal_modes` (new) returns the known modes only, in order;
+     `Notice::Terminal` holds `Vec<TerminalMode>` and the view maps it field by field
+     (`View.mode`, no spec function inside). `Laws.terminalModes` (no premise): the result is
+     `(c.codec.terminalModes b).filter (c.knownTerminalMode ·.1)`. It fits by the new codec
+     law `Codec.terminalModes_length` (RFC 4254 section 8: each mode is an opcode byte and a
+     uint32), proved for the example codec (`decodeModes_length`). `worldOf`/`laws_worldOf`
+     answer it. specs/endtoend builds unchanged.
+  2. `OrderedProofs.remove_outside` (a position past the last item: `none`, list kept) and
+     `remove_any` (every position: `xs[pos]?` and `xs.eraseIdx pos`).
+- 9457fba5fc, brief step 3, openLocal: Rust `on_open_local` now calls `spend_x11` (one copy
+  of the grant loop). SshRefines/OpenLocal.lean: `channel_room_spec`, `number_used_spec`,
+  `allocate_loop_spec`, `allocate_spec` (= `SshSpec.allocate`, core `Admission.firstFree`),
+  `x11_grant_at_spec`, `x11_grant_loop_spec`, `x11_grant_spec` (= `SshSpec.x11Grant` at its
+  key), `spend_x11_spec` (view = `spent`, the X11 part of openLocal and receiveOpen),
+  `outgoing_loop_spec`, `outgoing_open_allowed_spec`, `openLocal_refines` (`valid`, `Rel`,
+  `Laws`; both sides).
 
 ## Done in round 18
 Main did not move (64c137f81d, already merged). No Rust or spec change. Axioms of every new
@@ -254,12 +275,12 @@ cookie field.
   Needs the coordinator.
 
 ## Spec inputs (33)
-- Rust and a two-sided step theorem (27): identify, preamble, peerIdentification,
+- Rust and a two-sided step theorem (28): identify, preamble, peerIdentification,
   invalidIdentification, transportError, transportLost, disconnect, transmitted, rekey, tick,
   sendGeneric, banner, drainTransport, drainNotice, endOutput, grantWindow, sendData,
   deliverEof, read, programExit, closeChannel, closeAfterExit, retire, globalRequest,
-  answerOpen, channelRequest, answerRequest.
-- Rust only (6): receive, process, flushTransport, flushService, answerGlobal, openLocal.
+  answerOpen, channelRequest, answerRequest, openLocal.
+- Rust only (5): receive, process, flushTransport, flushService, answerGlobal.
 - Neither: none.
 
 ## Next, in the brief's order
