@@ -1,24 +1,11 @@
 import TcpEngineSpec.InnerFrame
+import TcpEngineSpec.CarriedFold
 import TcpEngineSpec.SendSide
 
 namespace TcpSpec
 
 set_option autoImplicit false
 set_option pp.structureInstances false
-
-def dispatchEntry (t : Tcb) (c : Choice) (count : Nat) : Sent :=
-  let u := restarted t c
-  { start := u.sndNext, data := u.unsent.take count,
-    psh := decide (count = u.unsent.length), firstSentAt := u.now, sentAt := u.now }
-
-def dispatchSent (t : Tcb) (c : Choice) (count : Nat) : Tcb :=
-  let u := restarted t c
-  { u with
-    sndNext := u.sndNext + count, unsent := u.unsent.drop count, lastSentAt := u.now,
-    outstanding := u.outstanding ++ [dispatchEntry t c count],
-    congestion := { u.congestion with
-      limitedSent := u.congestion.limitedSent + beyondCwnd u count },
-    timing := u.timing.or (some ⟨u.sndNext, u.sndNext + count, u.now⟩) }
 
 theorem dispatch_eq_sent (t : Tcb) (c : Choice) (count : Nat)
     (send : sending (restarted t c) = true) (may : mayDispatch (restarted t c) count) :
@@ -87,12 +74,10 @@ theorem dispatchSent_inner {c : Choice} {n : Nat} {t : Tcb} (count : Nat)
   exact i.move room (dispatchSent_wf t c count i.wf may) (adv.moves i.wf i.positions)
     ⟨rfl, rfl⟩
     ⟨i.carried.1, i.carried.2.1, i.carried.2.2.1, i.segments,
-      fun _ => iss, i.sack, dispatchSent_deferredMore t c count i.deferredMore⟩
-    (by
-      change (idleRestart t.congestion c (t.now - t.lastSentAt) t.rtt.rto).duplicateAcks ≤
-        t.congestion.duplicateAcks + 1
-      rw [idleRestart_duplicateAcks]
-      exact Nat.le_succ _)
+      fun _ => iss, i.sack, dispatchSent_deferredMore t c count i.deferredMore,
+      dispatchSent_scaleWord t c count i.scaleWord, dispatchSent_synText t c count send,
+      dispatchSent_pendingSyn t c count i.pendingSyn,
+      dispatchSent_pathMtu t c count i.more.2.1, dispatchSent_probeMtu t c count i.more.2⟩
 
 #print axioms dispatch_eq_sent
 #print axioms dispatchSent_wf
