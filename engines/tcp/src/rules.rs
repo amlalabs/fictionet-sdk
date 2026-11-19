@@ -2390,7 +2390,9 @@ impl<
         let window = self.receive_window(self.window.ready());
         self.tcb.rcv_window = window;
         self.tell(Notice::Ok);
-        if old < window {
+        // RFC 9293 sections 3.10.7.1 and 3.4.3: only a synchronized
+        // connection sends the update ACK.
+        if synchronized(self.tcb.state) & (old < window) {
             self.emit_acknowledgment();
         }
         false
