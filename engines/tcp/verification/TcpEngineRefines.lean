@@ -125,5 +125,6 @@ import TcpEngineRefines.Receive.ReceiveFin
 import TcpEngineRefines.Receive.DecorateSack
 import TcpEngineRefines.Trunk.FinishEffects
 import TcpEngineRefines.Contracts
+import TcpEngineRefines.Send.ReceiveAck
 import TcpEngineRefines.Trunk.FinishSegment
 import TcpEngineRefines.Receive.Data
