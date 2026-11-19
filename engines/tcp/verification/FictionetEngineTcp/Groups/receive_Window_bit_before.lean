@@ -12,7 +12,6 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
 public import FictionetEngineTcp.Groups.send_mask
 public import FictionetEngineTcp.Groups.receive_Window_impl_held
-public import FictionetEngineTcp.Groups.rules_Tcp_text_bounds
 public import FictionetEngineTcp.Groups.send_ones
 public import FictionetEngineTcp.Groups.receive_Window_set_bits_loop0_loop0
 public import FictionetEngineTcp.Groups.receive_Window_affected
@@ -120,12 +119,10 @@ def rules.Tcp.retain_text
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (p : types.Segment B) :
+  (p : types.Segment B) (first : Std.U64) (low : Std.U64) (high : Std.U64)
+  (budget : Std.U64) :
   Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
   := do
-  let (first, low, high, budget) ←
-    rules.Tcp.text_bounds coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
   if low >= high
   then ok self
   else

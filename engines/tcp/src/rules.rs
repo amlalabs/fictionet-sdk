@@ -675,9 +675,8 @@ impl<
         count
     }
 
-    /// `TcpSpec.retainText`.
-    fn retain_text(&mut self, p: &Segment<B>) {
-        let (first, low, high, budget) = self.text_bounds(p);
+    /// `TcpSpec.retainText`, over the bounds `text_bounds` gave.
+    fn retain_text(&mut self, p: &Segment<B>, first: u64, low: u64, high: u64, budget: u64) {
         if low >= high {
             return;
         }
@@ -707,17 +706,16 @@ impl<
         if self.tcb.honored_window() == 0 {
             return AckNeed::Immediate;
         }
-        let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
-        let start = self.rcv_lift(p.seq) + syn;
         let old_next = self.tcb.rcv_next;
         let had_held = self.window.held() > 0;
+        // `first` is the position of the first octet (the spec's `start`).
         let (first, low, high, budget) = self.text_bounds(p);
         let drained = if !had_held & (low == old_next) {
             // Nothing held: what is kept from the next position on is
             // contiguous and below any held FIN, so `drain` takes all of it.
             self.append_text(p, first, low, high, budget)
         } else {
-            self.retain_text(p);
+            self.retain_text(p, first, low, high, budget);
             let held = self.window.held();
             let fin_at = match self.tcb.held_fin {
                 Some(f) => f,
@@ -733,9 +731,9 @@ impl<
         if t.local_mss <= p.payload.len() as u64 {
             t.unacked_segments += 1;
         }
-        t.sack_trigger = if drained == 0 { Some(start) } else { None };
+        t.sack_trigger = if drained == 0 { Some(first) } else { None };
         let rest = self.window.held() > 0;
-        if (start != old_next) | had_held | rest {
+        if (first != old_next) | had_held | rest {
             return AckNeed::Immediate;
         }
         let t = &self.tcb;
