@@ -177,26 +177,32 @@ impl<B: Octets, const R: usize> Message<B, R> {
         None
     }
 
-    /// An authority row of TYPE `kind`. The `at < R` test keeps the index
-    /// in bounds; it never fails on a decoded message, whose rows all fit a
-    /// table of `RECORDS` rows.
-    fn authority_has(&self, kind: u16) -> bool {
+    /// A referral: AA clear, NS (TYPE 2) in the authority section and no
+    /// SOA (TYPE 6) there. It is read from NS and SOA, never from RA (RFC
+    /// 1034 section 4.3.1, RFC 2308 section 2.2). One pass over the
+    /// authority rows, stopping at an SOA; the end is kept within the
+    /// table, which a decoded message never exceeds.
+    pub fn referral(&self) -> bool {
+        if self.authoritative() {
+            return false;
+        }
         let mut at = self.answers as usize;
-        let end = at + self.authorities as usize;
+        let mut end = at + self.authorities as usize;
+        if end > R {
+            end = R;
+        }
+        let mut ns = false;
         while at < end {
-            if at < R && self.records[at].kind == kind {
-                return true;
+            let kind = self.records[at].kind;
+            if kind == 6 {
+                return false;
+            }
+            if kind == 2 {
+                ns = true;
             }
             at += 1;
         }
-        false
-    }
-
-    /// A referral: NS (TYPE 2) in the authority section, no SOA (TYPE 6),
-    /// and AA clear. It is read from NS and SOA, never from RA (RFC 1034
-    /// section 4.3.1, RFC 2308 section 2.2).
-    pub fn referral(&self) -> bool {
-        self.authority_has(2) && !self.authority_has(6) && !self.authoritative()
+        ns
     }
 
     /// The message carries OPT (RFC 6891 section 6.1.1).
