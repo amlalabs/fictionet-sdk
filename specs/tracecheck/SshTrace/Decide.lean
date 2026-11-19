@@ -102,10 +102,10 @@ private instance (k : KexInit) : Decidable k.SendValid :=
             k.compC2S, k.compS2C], l ≠ [] ∧ ∀ n ∈ l, validAlgName n = true) ∧
     (∀ l ∈ [k.langC2S, k.langS2C], ∀ n ∈ l, validLangTag n = true ∧ n ≠ []) ∧ k.reserved = 0))
 
-private instance (k : KexInit) (side : Side) : Decidable (MaySendIn dhContext side (.kexinit k)) :=
+instance (ctx : Ctx) (k : KexInit) (side : Side) : Decidable (MaySendIn ctx side (.kexinit k)) :=
   inferInstanceAs (Decidable (((senderOf (.kexinit k) = none ∨
     senderOf (.kexinit k) = some side) ∧ k.SendValid) ∧
-    decodeMsg dhContext (encodeMsg (.kexinit k)) = .ok (.kexinit k)))
+    decodeMsg ctx (encodeMsg (.kexinit k)) = .ok (.kexinit k)))
 
 private theorem rsaBlob_iff (key : Bytes) :
     PublicKeyBlobOk (nm "ssh-rsa") key ↔
