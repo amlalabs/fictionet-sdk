@@ -173,11 +173,9 @@ theorem step_ready_bound {c : Config} {s t : State} {i : Input}
     dsimp only
     split <;> simp
   case read => unfold readData; split <;> exact bounded
-  case splitData bytes n tail kind _ room _ head _ =>
-    unfold readyRoom at room
-    rw [head, List.length_cons] at room
-    simp only [List.length_cons]
-    omega
+  case splitData peer bytes tail kind _ _ _ _ head _ _ _ _ _ =>
+    rw [head, List.length_cons] at bounded
+    simpa only [emit, List.length_cons] using bounded
   all_goals first
     | exact bounded
     | (rw [disconnect_ready]; exact Nat.zero_le _)

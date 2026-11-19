@@ -86,7 +86,7 @@ theorem is_none_spec (sl : Slice Std.U8) :
 /-- `active_is_none` is `SshSpec.activeService` being none. -/
 theorem active_is_none_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
-    (s : engine.Ssh B W A N M) (laws : Laws bi wi m c s.world) :
+    (s : engine.Ssh B W A N M) (laws : Laws bi wi ai m c s.world) :
     engine.Ssh.active_is_none bi wi ai s =
       ok (SshSpec.activeService (view m c s)).isNone := by
   unfold engine.Ssh.active_is_none SshSpec.activeService
@@ -107,7 +107,7 @@ theorem decide_eq_beq (x y : Ssh.Bytes) : decide (x = y) = (x == y) := by
 /-- `connection_active` is `SshSpec.connectionActive`. -/
 theorem connection_active_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
-    (s : engine.Ssh B W A N M) (laws : Laws bi wi m c s.world) :
+    (s : engine.Ssh B W A N M) (laws : Laws bi wi ai m c s.world) :
     engine.Ssh.connection_active bi wi ai s =
       ok (SshSpec.connectionActive (view m c s)) := by
   unfold engine.Ssh.connection_active SshSpec.connectionActive SshSpec.activeService

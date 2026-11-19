@@ -276,10 +276,14 @@ def dimension : types.Dimension → Ssh.TerminalDimension
   | .Characters v => .characters (u32 v)
   | .Pixels v => .pixels (u32 v)
 
-/-- A notice. The DEBUG text and terminal modes are kept as received; their
-meaning is the configured display filter and terminal-mode reader, with the
-unknown modes left out (`SshSpec.applyRequest`). -/
-def notice (c : SshSpec.Config) : types.Notice B → SshSpec.Notice
+/-- RFC 4254 section 8: a terminal mode, its opcode and argument. -/
+def mode (x : types.TerminalMode) : UInt8 × UInt32 := (u8 x.opcode, u32 x.argument)
+
+/-- A notice. Terminal modes are the ones the engine holds, field by field
+(the world read them and left the unknown ones out, `Laws.terminalModes`).
+The DEBUG text is the one the engine holds, which the world filtered for
+display (`Laws.filterDisplay`). -/
+def notice : types.Notice B → SshSpec.Notice
   | .Authenticated user service => .authenticated (m.bytes user) (m.bytes service)
   | .ServiceStarted service => .serviceStarted (m.bytes service)
   | .ServiceMessage service payload =>
@@ -297,11 +301,8 @@ def notice (c : SshSpec.Config) : types.Notice B → SshSpec.Notice
   | .Eof id => .eof (u32 id)
   | .Closed id => .closed (u32 id)
   | .Terminal id width height modes =>
-      .terminal (u32 id) (width.map dimension) (height.map dimension)
-        (match modes with
-         | none => []
-         | some b => (c.codec.terminalModes (m.bytes b)).filter (fun x => c.knownTerminalMode x.1))
-  | .Display text => .display (c.codec.filterDisplay (m.bytes text))
+      .terminal (u32 id) (width.map dimension) (height.map dimension) (modes.val.map mode)
+  | .Display text => .display (m.bytes text)
   | .Disconnected reason => .disconnected (u32 reason)
 
 def inbound (p : engine.Inbound B N) : SshSpec.Inbound :=
@@ -380,8 +381,9 @@ def requestsOut (chs : List (engine.Channel B)) (id : UInt32) : List SshSpec.Pen
 
 end Values
 
-/-- The spec state a translated state stands for. -/
-def view (m : Model B N M A) (c : SshSpec.Config) (s : engine.Ssh B W A N M) : SshSpec.State where
+/-- The spec state a translated state stands for. It does not depend on the
+configuration; the parameter keeps one shape for every relation. -/
+def view (m : Model B N M A) (_c : SshSpec.Config) (s : engine.Ssh B W A N M) : SshSpec.State where
   closed := s.closed
   identificationSent := s.identification_sent
   peerIdentification := s.peer_identification.map (ident m)
@@ -413,7 +415,7 @@ def view (m : Model B N M A) (c : SshSpec.Config) (s : engine.Ssh B W A N M) : S
   transportReady := (ringList s.transport_ready).map (msg m)
   ready := (ringList s.ready).map (msg m)
   output := (ringList s.output).map (output m)
-  notices := (ringList s.notices).map (notice m c)
+  notices := (ringList s.notices).map (notice m)
 
 /-- The queues' storage, fixed when the engine is built: for each, the
 spec's bound in every reachable state (`SshSpec.Memory`). A push into one
@@ -478,6 +480,20 @@ structure Wf (s : engine.Ssh B W A N M) : Prop where
   spare : RingWf s.spare
   spareSlots : s.spare.slots.val.length = s.settings.channel_limit.val
   spares : ∀ x ∈ ringList s.spare, SpareReady s.settings x
+  /-- RFC 4254 section 5.1: a channel and a pending open never hold the same
+  local number, so the slot an open leaves is free for its channel. -/
+  disjoint : ∀ ch ∈ slabList s.channels, ∀ o ∈ slabList s.openings, ch.id ≠ o.id
+
+/-- Writing a channel with the same number over place `k` keeps the
+channels' numbers apart from the opens'. -/
+theorem disjoint_set {chs : List (engine.Channel B)} {os : List (engine.Opening B)}
+    (d : ∀ ch ∈ chs, ∀ o ∈ os, ch.id ≠ o.id) {k : Nat} (hk : k < chs.length)
+    {ch' : engine.Channel B} (same : ch'.id = chs[k].id) :
+    ∀ ch ∈ chs.set k ch', ∀ o ∈ os, ch.id ≠ o.id := by
+  intro ch mem o mo
+  rcases List.mem_or_eq_of_mem_set mem with old | rfl
+  · exact d ch old o mo
+  · rw [same]; exact d _ (List.getElem_mem hk) o mo
 
 /-- The engine's numeric settings are the configuration's numbers. -/
 structure Agrees (st : engine.Settings) (c : SshSpec.Config) : Prop where

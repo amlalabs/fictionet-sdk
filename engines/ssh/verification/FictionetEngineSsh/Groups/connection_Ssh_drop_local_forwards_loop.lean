@@ -86,322 +86,43 @@ def connection.Ssh.forward_result
       let privileged ←
         connection.Ssh.privileged worldBytesInst worldWorldInst
           worldAccountsInst self
-      let (self1, authorized) ←
-        if port = 0#u32
+      let b ←
+        worldWorldInst.authorize_forward self.world self.auth.user addr port
+      if ((((¬ ((((port = 0#u32) || (port >= 1024#u32)) || privileged) && b))
+        || (actual = 0#u32)) || (actual >= 65536#u32)) || ((actual < 1024#u32)
+        && (¬ privileged))) || (((port = 0#u32) && q.want_reply) && (actual <
+        1024#u32))
+      then let t ← worldBytesInst.empty
+           ok ((false, t), self)
+      else
+        let granted ←
+          connection.Ssh.granted worldBytesInst worldWorldInst
+            worldAccountsInst self
+        let s := alloc.vec.Vec.deref granted
+        let b1 ← worldWorldInst.port_available self.world s addr actual
+        if b1
         then
-          do
-          let authorized1 ←
-            worldWorldInst.authorize_forward self.world self.auth.user addr
-              port
-          ok (self, authorized1)
-        else
-          if port >= 1024#u32
-          then
-            do
-            let authorized1 ←
-              worldWorldInst.authorize_forward self.world self.auth.user addr
-                port
-            ok (self, authorized1)
+          let o ←
+            connection.Ssh.local_forward worldBytesInst worldWorldInst
+              worldAccountsInst self addr actual
+          let b2 := core.option.Option.is_some o
+          if b2
+          then let t ← worldBytesInst.empty
+               ok ((false, t), self)
           else
-            if privileged
+            let t ← worldBytesInst.corecloneCloneInst.clone addr
+            let o1 ←
+              ring.Ordered.push self.local_forwards
+                ({ address := t, port := actual } : world.Forward B)
+            if (port = 0#u32) && q.want_reply
             then
-              do
-              let authorized1 ←
-                worldWorldInst.authorize_forward self.world self.auth.user addr
-                  port
-              ok (self, authorized1)
-            else ok (self, false)
-      if authorized
-      then
-        if actual = 0#u32
-        then let t ← worldBytesInst.empty
-             ok ((false, t), self1)
-        else
-          if actual < 1024#u32
-          then
-            if privileged
-            then
-              if port = 0#u32
-              then
-                if q.want_reply
-                then
-                  if actual < 1024#u32
-                  then let t ← worldBytesInst.empty
-                       ok ((false, t), self1)
-                  else
-                    if actual >= 65536#u32
-                    then let t ← worldBytesInst.empty
-                         ok ((false, t), self1)
-                    else
-                      let granted ←
-                        connection.Ssh.granted worldBytesInst worldWorldInst
-                          worldAccountsInst self1
-                      let s := alloc.vec.Vec.deref granted
-                      let b ←
-                        worldWorldInst.port_available self1.world s addr actual
-                      if b
-                      then
-                        let o ←
-                          connection.Ssh.local_forward worldBytesInst
-                            worldWorldInst worldAccountsInst self1 addr actual
-                        let b1 := core.option.Option.is_some o
-                        if b1
-                        then
-                          let t ← worldBytesInst.empty
-                          ok ((false, t), self1)
-                        else
-                          let t ←
-                            worldBytesInst.corecloneCloneInst.clone addr
-                          let o1 ←
-                            ring.Ordered.push self1.local_forwards
-                              ({ address := t, port := actual } : world.Forward
-                              B)
-                          if port = 0#u32
-                          then
-                            if q.want_reply
-                            then
-                              let data ←
-                                worldWorldInst.bound_port_data self1.world
-                                  actual
-                              ok ((true, data),
-                                { self1 with local_forwards := o1 })
-                            else
-                              let data ← worldBytesInst.empty
-                              ok ((true, data),
-                                { self1 with local_forwards := o1 })
-                          else
-                            let data ← worldBytesInst.empty
-                            ok ((true, data),
-                              { self1 with local_forwards := o1 })
-                      else
-                        let t ← worldBytesInst.empty
-                        ok ((false, t), self1)
-                else
-                  if actual >= 65536#u32
-                  then let t ← worldBytesInst.empty
-                       ok ((false, t), self1)
-                  else
-                    let granted ←
-                      connection.Ssh.granted worldBytesInst worldWorldInst
-                        worldAccountsInst self1
-                    let s := alloc.vec.Vec.deref granted
-                    let b ←
-                      worldWorldInst.port_available self1.world s addr actual
-                    if b
-                    then
-                      let o ←
-                        connection.Ssh.local_forward worldBytesInst
-                          worldWorldInst worldAccountsInst self1 addr actual
-                      let b1 := core.option.Option.is_some o
-                      if b1
-                      then
-                        let t ← worldBytesInst.empty
-                        ok ((false, t), self1)
-                      else
-                        let t ← worldBytesInst.corecloneCloneInst.clone addr
-                        let o1 ←
-                          ring.Ordered.push self1.local_forwards
-                            ({ address := t, port := actual } : world.Forward
-                            B)
-                        if port = 0#u32
-                        then
-                          if q.want_reply
-                          then
-                            let data ←
-                              worldWorldInst.bound_port_data self1.world actual
-                            ok ((true, data),
-                              { self1 with local_forwards := o1 })
-                          else
-                            let data ← worldBytesInst.empty
-                            ok ((true, data),
-                              { self1 with local_forwards := o1 })
-                        else
-                          let data ← worldBytesInst.empty
-                          ok ((true, data),
-                            { self1 with local_forwards := o1 })
-                    else let t ← worldBytesInst.empty
-                         ok ((false, t), self1)
-              else
-                if actual >= 65536#u32
-                then let t ← worldBytesInst.empty
-                     ok ((false, t), self1)
-                else
-                  let granted ←
-                    connection.Ssh.granted worldBytesInst worldWorldInst
-                      worldAccountsInst self1
-                  let s := alloc.vec.Vec.deref granted
-                  let b ←
-                    worldWorldInst.port_available self1.world s addr actual
-                  if b
-                  then
-                    let o ←
-                      connection.Ssh.local_forward worldBytesInst
-                        worldWorldInst worldAccountsInst self1 addr actual
-                    let b1 := core.option.Option.is_some o
-                    if b1
-                    then let t ← worldBytesInst.empty
-                         ok ((false, t), self1)
-                    else
-                      let t ← worldBytesInst.corecloneCloneInst.clone addr
-                      let o1 ←
-                        ring.Ordered.push self1.local_forwards
-                          ({ address := t, port := actual } : world.Forward B)
-                      if port = 0#u32
-                      then
-                        if q.want_reply
-                        then
-                          let data ←
-                            worldWorldInst.bound_port_data self1.world actual
-                          ok ((true, data),
-                            { self1 with local_forwards := o1 })
-                        else
-                          let data ← worldBytesInst.empty
-                          ok ((true, data),
-                            { self1 with local_forwards := o1 })
-                      else
-                        let data ← worldBytesInst.empty
-                        ok ((true, data), { self1 with local_forwards := o1 })
-                  else let t ← worldBytesInst.empty
-                       ok ((false, t), self1)
-            else let t ← worldBytesInst.empty
-                 ok ((false, t), self1)
-          else
-            if port = 0#u32
-            then
-              if q.want_reply
-              then
-                if actual < 1024#u32
-                then let t ← worldBytesInst.empty
-                     ok ((false, t), self1)
-                else
-                  if actual >= 65536#u32
-                  then let t ← worldBytesInst.empty
-                       ok ((false, t), self1)
-                  else
-                    let granted ←
-                      connection.Ssh.granted worldBytesInst worldWorldInst
-                        worldAccountsInst self1
-                    let s := alloc.vec.Vec.deref granted
-                    let b ←
-                      worldWorldInst.port_available self1.world s addr actual
-                    if b
-                    then
-                      let o ←
-                        connection.Ssh.local_forward worldBytesInst
-                          worldWorldInst worldAccountsInst self1 addr actual
-                      let b1 := core.option.Option.is_some o
-                      if b1
-                      then
-                        let t ← worldBytesInst.empty
-                        ok ((false, t), self1)
-                      else
-                        let t ← worldBytesInst.corecloneCloneInst.clone addr
-                        let o1 ←
-                          ring.Ordered.push self1.local_forwards
-                            ({ address := t, port := actual } : world.Forward
-                            B)
-                        if port = 0#u32
-                        then
-                          if q.want_reply
-                          then
-                            let data ←
-                              worldWorldInst.bound_port_data self1.world actual
-                            ok ((true, data),
-                              { self1 with local_forwards := o1 })
-                          else
-                            let data ← worldBytesInst.empty
-                            ok ((true, data),
-                              { self1 with local_forwards := o1 })
-                        else
-                          let data ← worldBytesInst.empty
-                          ok ((true, data),
-                            { self1 with local_forwards := o1 })
-                    else let t ← worldBytesInst.empty
-                         ok ((false, t), self1)
-              else
-                if actual >= 65536#u32
-                then let t ← worldBytesInst.empty
-                     ok ((false, t), self1)
-                else
-                  let granted ←
-                    connection.Ssh.granted worldBytesInst worldWorldInst
-                      worldAccountsInst self1
-                  let s := alloc.vec.Vec.deref granted
-                  let b ←
-                    worldWorldInst.port_available self1.world s addr actual
-                  if b
-                  then
-                    let o ←
-                      connection.Ssh.local_forward worldBytesInst
-                        worldWorldInst worldAccountsInst self1 addr actual
-                    let b1 := core.option.Option.is_some o
-                    if b1
-                    then let t ← worldBytesInst.empty
-                         ok ((false, t), self1)
-                    else
-                      let t ← worldBytesInst.corecloneCloneInst.clone addr
-                      let o1 ←
-                        ring.Ordered.push self1.local_forwards
-                          ({ address := t, port := actual } : world.Forward B)
-                      if port = 0#u32
-                      then
-                        if q.want_reply
-                        then
-                          let data ←
-                            worldWorldInst.bound_port_data self1.world actual
-                          ok ((true, data),
-                            { self1 with local_forwards := o1 })
-                        else
-                          let data ← worldBytesInst.empty
-                          ok ((true, data),
-                            { self1 with local_forwards := o1 })
-                      else
-                        let data ← worldBytesInst.empty
-                        ok ((true, data), { self1 with local_forwards := o1 })
-                  else let t ← worldBytesInst.empty
-                       ok ((false, t), self1)
+              let data ← worldWorldInst.bound_port_data self.world actual
+              ok ((true, data), { self with local_forwards := o1 })
             else
-              if actual >= 65536#u32
-              then let t ← worldBytesInst.empty
-                   ok ((false, t), self1)
-              else
-                let granted ←
-                  connection.Ssh.granted worldBytesInst worldWorldInst
-                    worldAccountsInst self1
-                let s := alloc.vec.Vec.deref granted
-                let b ←
-                  worldWorldInst.port_available self1.world s addr actual
-                if b
-                then
-                  let o ←
-                    connection.Ssh.local_forward worldBytesInst worldWorldInst
-                      worldAccountsInst self1 addr actual
-                  let b1 := core.option.Option.is_some o
-                  if b1
-                  then let t ← worldBytesInst.empty
-                       ok ((false, t), self1)
-                  else
-                    let t ← worldBytesInst.corecloneCloneInst.clone addr
-                    let o1 ←
-                      ring.Ordered.push self1.local_forwards
-                        ({ address := t, port := actual } : world.Forward B)
-                    if port = 0#u32
-                    then
-                      if q.want_reply
-                      then
-                        let data ←
-                          worldWorldInst.bound_port_data self1.world actual
-                        ok ((true, data), { self1 with local_forwards := o1 })
-                      else
-                        let data ← worldBytesInst.empty
-                        ok ((true, data), { self1 with local_forwards := o1 })
-                    else
-                      let data ← worldBytesInst.empty
-                      ok ((true, data), { self1 with local_forwards := o1 })
-                else let t ← worldBytesInst.empty
-                     ok ((false, t), self1)
-      else let t ← worldBytesInst.empty
-           ok ((false, t), self1)
+              let data ← worldBytesInst.empty
+              ok ((true, data), { self with local_forwards := o1 })
+        else let t ← worldBytesInst.empty
+             ok ((false, t), self)
     | types.GlobalReq.CancelTcpipForward addr port =>
       let o ←
         connection.Ssh.local_forward worldBytesInst worldWorldInst

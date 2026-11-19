@@ -33,7 +33,7 @@ theorem is_generic_spec (m : Model B N M A) (x : types.Msg B N) :
 theorem sendGeneric_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
-    (laws : Laws bi wi m c s.world) (x : types.Msg B N) :
+    (laws : Laws bi wi ai m c s.world) (x : types.Msg B N) :
     StepRefines bi wi ai m c (.SendGeneric x) (.sendGeneric (msg m x)) s a := by
   have hv := r.view
   subst hv
@@ -107,7 +107,7 @@ theorem is_version_2_spec (sl : Slice Std.U8) :
 theorem peerIdentification_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
-    (laws : Laws bi wi m c s.world) (v : types.Ident B) :
+    (laws : Laws bi wi ai m c s.world) (v : types.Ident B) :
     StepRefines bi wi ai m c (.PeerIdentification v) (.peerIdentification (ident m v)) s a := by
   have hv := r.view
   subst hv
@@ -227,7 +227,7 @@ theorem success_waiting_spec (bi : world.Bytes B) (wi : world.World W B N M)
 /-- `in_userauth` is the started service being "ssh-userauth". -/
 theorem in_userauth_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
-    (s : engine.Ssh B W A N M) (laws : Laws bi wi m c s.world) :
+    (s : engine.Ssh B W A N M) (laws : Laws bi wi ai m c s.world) :
     step.Ssh.in_userauth bi wi ai s =
       ok (decide ((view m c s).service = some (SshSpec.«name» "ssh-userauth"))) := by
   cases hs : s.service with
@@ -240,7 +240,7 @@ theorem in_userauth_spec (bi : world.Bytes B) (wi : world.World W B N M)
 theorem banner_refines (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config) (valid : c.Valid)
     (s : engine.Ssh B W A N M) (a : SshSpec.State) (r : Rel m c s a)
-    (laws : Laws bi wi m c s.world) (text lang : B) :
+    (laws : Laws bi wi ai m c s.world) (text lang : B) :
     StepRefines bi wi ai m c (.Banner text lang) (.banner (m.bytes text) (m.bytes lang)) s a := by
   have hv := r.view
   subst hv
