@@ -303,7 +303,7 @@ theorem absoluteM_sound (hip : IpLitAgrees) {s : Bytes}
               rcases am with ⟨ui, hs, hh, ae⟩
               simp only [ham, Option.some.injEq] at ha
               subst a
-              have hle := authorityM_end_le hip ham
+              have hle := authorityM_end_le ham
               change ae ≤ r2.length at hle
               have hb : schemeLen (x :: r) + 3 + ae ≤ (x :: r).length := by
                 have hlen := congrArg List.length hdr2

@@ -202,7 +202,7 @@ theorem index_lt_of_some {s : Bytes} {n : Nat} {x : Http1Spec.Byte}
   rw [List.getElem?_eq_none (by omega)] at h
   cases h
 
-theorem hostPortM_end_le (hip : IpLitAgrees) {s : Bytes} {q : Nat × Nat × Nat × Bool}
+theorem hostPortM_end_le {s : Bytes} {q : Nat × Nat × Nat × Bool}
     (hq : hostPortM s = some q) : q.2.2.1 ≤ s.length := by
   unfold hostPortM at hq
   cases hh : hostLen s with
@@ -210,7 +210,7 @@ theorem hostPortM_end_le (hip : IpLitAgrees) {s : Bytes} {q : Nat × Nat × Nat 
   | some n =>
     rw [hh] at hq
     simp only at hq
-    have hn := hostLen_le hip hh
+    have hn := hostLen_le _ _ hh
     split at hq
     · rename_i hc
       have hi := index_lt_of_some hc
@@ -222,7 +222,7 @@ theorem hostPortM_end_le (hip : IpLitAgrees) {s : Bytes} {q : Nat × Nat × Nat 
     · cases hq
       exact hn
 
-theorem authorityM_end_le (hip : IpLitAgrees) {s : Bytes} {q : Bool × Nat × Nat × Nat}
+theorem authorityM_end_le {s : Bytes} {q : Bool × Nat × Nat × Nat}
     (hq : authorityM s = some q) : q.2.2.2 ≤ s.length := by
   unfold authorityM at hq
   split at hq
@@ -232,7 +232,7 @@ theorem authorityM_end_le (hip : IpLitAgrees) {s : Bytes} {q : Bool × Nat × Na
       rw [hh] at hq
       simp only [Option.map_some, Option.some.injEq] at hq
       subst q
-      exact hostPortM_end_le hip hh
+      exact hostPortM_end_le hh
   · cases hl : leadM s with
     | mk e cd =>
       obtain ⟨c, d⟩ := cd
@@ -253,7 +253,7 @@ theorem authorityM_end_le (hip : IpLitAgrees) {s : Bytes} {q : Bool × Nat × Na
           rw [hh] at hq
           simp only [Option.map_some, Option.some.injEq] at hq
           subst q
-          have hb := hostPortM_end_le hip hh
+          have hb := hostPortM_end_le hh
           simp only [List.length_drop] at hb
           simp only
           omega
