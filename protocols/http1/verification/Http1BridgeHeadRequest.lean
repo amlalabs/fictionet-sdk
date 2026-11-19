@@ -1,0 +1,303 @@
+import Http1BridgeHead
+
+/-! # Bridge: `head.rs`, a whole request head
+
+`request_head` on a head that the scanner read to its end (`Extent::Whole`,
+or `Extent::WholeOver` when its field section is over the header limit) gives
+the outcome the reference gives for it: `judgeHead` (RFC 9112 2.2, 3, 3.2, 5,
+6.3; RFC 9110 5.4, 9.3.6, 4.2), in its order. `request_head_whole` says so.
+
+What the other files read is taken in the reference's words, as in
+`Http1BridgeHead.lean`: the request-line (`start.rs`: `valid` is whether
+`parseRequestLine` reads the start-line, and `LineAgrees` on what it reads),
+the field section (`field_section` here, `field.rs` for each line: the
+section's flags are `wsColonLine` and `hasFoldB` over the lines, and the lines
+read as fields exactly when `parseFieldsStrict` reads them), the framing
+(`framing_spec` over `field.rs`), and the Host rules (`host_ok_spec`). -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_proto_http1 fictionet_codec
+open Http1Spec Http1Spec.Ref
+open Http1Spec.Interface (DecoderConfig)
+
+set_option autoImplicit false
+
+namespace Http1Bridge.Head
+
+/-- A translated verdict is the reference's outcome: a delivered head where
+the reference decodes one, the same error where it refuses. -/
+def VerdictAgrees {α : Type} : http1.head.Verdict → Except RequestError α → Prop
+  | .Head, .ok _ => True
+  | .Rejected e, .error e' => requestErr e = e'
+  | _, _ => False
+
+/-! ## The request-line, moved into the head -/
+
+/-- `request_words`: the form and version of the request-line go into the
+head (and the method and target spans when it read as three words). -/
+theorem request_words_spec (read : http1.head.RequestHead) (line : http1.start.RequestLine)
+    (base : Usize) :
+    ∃ read', http1.head.request_words read line base = ok read' ∧
+      read'.version = line.version ∧ read'.form = line.target.form ∧
+      read'.kind = read.kind ∧ read'.codings = read.codings := by
+  unfold http1.head.request_words http1.head.span
+  cases line.words <;> simp [lift]
+
+/-! ## The Host rules (RFC 9112 3.2) -/
+
+/-- `host_ok`: the Host rules a server enforces (`hostOkB`). It reads how many
+Host lines the section has (`ln`, the number of values `valuesOf` gives) and,
+when there is one, `uri::host_value` on that line's value, which the bridge of
+`uri.rs` gives as `hostValueB` of the value. -/
+theorem host_ok_spec (bytes : Slice U8) (rows : Slice http1.lines.Row)
+    («section» : http1.head.Section) (version : http1.start.Version) (fs : List Field)
+    (ln : Usize) (hln : http1.head.lines_of «section» http1.field.HOST = ok ln)
+    (hlnv : ln.val = (valuesOf fs (str "Host")).length)
+    (hone : ∀ x, valuesOf fs (str "Host") = [x] →
+      ∃ fi line, http1.head.first_of «section» http1.field.HOST = ok fi ∧
+        http1.lines.row rows (core.num.Usize.wrapping_sub fi 1#usize) = ok line ∧
+        http1.uri.host_value bytes (UScalar.cast .Usize line.value_start)
+          (UScalar.cast .Usize line.value_end) = ok (hostValueB x)) :
+    http1.head.host_ok bytes rows «section» version = ok (hostOkB (specVersion version) fs) := by
+  unfold http1.head.host_ok hostOkB countOf
+  rw [hln]
+  simp only [bind_ok]
+  generalize hv : valuesOf fs (str "Host") = vs at hlnv hone
+  match vs, hlnv, hone with
+  | [], hlnv, _ =>
+    have h0 : ln = 0#usize := UScalar.eq_of_val_eq (by simpa using hlnv)
+    simp [h0, at_least_11_eq]
+  | [x], hlnv, hone =>
+    have h0 : ln ≠ 0#usize := fun e => by rw [e] at hlnv; simp at hlnv
+    have h1 : ln = 1#usize := UScalar.eq_of_val_eq (by simpa using hlnv)
+    obtain ⟨fi, line, hfi, hrow, hhv⟩ := hone x rfl
+    subst h1
+    simp [hfi, hrow, hhv, lift]
+  | x :: y :: t, hlnv, _ =>
+    have h0 : ln ≠ 0#usize := fun e => by rw [e] at hlnv; simp at hlnv
+    have h1 : ln ≠ 1#usize := fun e => by rw [e] at hlnv; simp at hlnv
+    simp only [h0, h1, ↓reduceIte, bne_iff_ne, ne_eq, not_false_eq_true]
+    simp
+
+/-! ## The facts of a head that decodes -/
+
+/-- `request_facts` writes the closing, Connection, Upgrade, Expect and host
+facts and leaves the version, the body kind and the codings as they were. It
+returns as long as the field readers it calls return, which the bridge of
+`field.rs` proves for every index. -/
+theorem request_facts_keeps (bytes : Slice U8) (rows : Slice http1.lines.Row)
+    («section» : http1.head.Section) (line : http1.start.RequestLine) (base : Usize)
+    (read : http1.head.RequestHead)
+    (hconn : ∀ i, ∃ o, http1.field.connection bytes rows i false = ok o)
+    (hupg : ∀ i, ∃ b, http1.field.upgrade bytes rows i = ok b)
+    (hexp : ∀ i, ∃ e, http1.field.expect bytes rows i false = ok e) :
+    ∃ read', http1.head.request_facts bytes rows «section» line base read = ok read' ∧
+      read'.version = read.version ∧ read'.kind = read.kind ∧ read'.codings = read.codings := by
+  unfold http1.head.request_facts
+  simp only [lines_of_spec, first_of_spec, is_10_eq, bind_ok]
+  obtain ⟨o, ho⟩ := hconn (UScalar.cast .Usize («section».first.val[http1.field.CONNECTION.val]?.getD 0#u32))
+  obtain ⟨b, hb⟩ := hupg (UScalar.cast .Usize («section».first.val[http1.field.UPGRADE.val]?.getD 0#u32))
+  obtain ⟨e, he⟩ := hexp (UScalar.cast .Usize («section».first.val[http1.field.EXPECT.val]?.getD 0#u32))
+  rw [ho]
+  simp only [bind_ok]
+  obtain ⟨p, hp⟩ : ∃ p, http1.head.persists o line.version = ok p := by
+    unfold http1.head.persists
+    simp only [at_least_11_eq, is_10_eq, bind_ok]
+    cases o.close <;> cases (specVersion line.version).atLeast11 <;> simp
+  rw [hp, hb, he]
+  simp only [bind_ok]
+  cases line.target.form <;>
+    simp [http1.head.host_field, http1.head.span, row_eq, lift] <;>
+    (try split) <;> simp
+
+/-- An outcome that is an error when there is one, else `x`. -/
+def liftErr {α ε : Type} (x : α) : Option ε → Except ε α
+  | some e => .error e
+  | none => .ok x
+
+theorem liftErr_none {α ε : Type} (x : α) : (liftErr x none : Except ε α) = .ok x := rfl
+
+theorem liftErr_ite {α ε : Type} (x : α) (c : Bool) (e : ε) (o : Option ε) :
+    (if c = true then Except.error e else liftErr x o) =
+      liftErr x (if c = true then some e else o) := by
+  cases c <;> rfl
+
+/-! ## `request_head` on a whole head -/
+
+/-- `request_head` on a head the scanner read to its end gives `judgeHead`'s
+outcome. `tooLarge` is whether its field section is over the header limit
+(`Extent::WholeOver`). The hypotheses are what the other files read, in the
+reference's words:
+* the start-line was read (`started`) and is `start`, empty exactly when its
+  two ends meet; `request_line` reads it as `line`, valid exactly when
+  `parseRequestLine` reads it, and as `parseRequestLine` reads it
+  (`LineAgrees`); the target is long exactly as `targetLongB` says;
+* `field_section` reads the field lines `fls` as `«section»`, with whitespace
+  before a colon and an obs-fold exactly as `wsColonLine` and `hasFoldB` say,
+  and every line a field line exactly when `parseFieldsStrict` reads them;
+* on a head that decodes to `rl` and `fs`: `framing` agrees with `framingF`
+  (`framing_spec`), and `host_ok` gives `hostOkB` (`host_ok_spec`);
+* the field readers `request_facts` calls return;
+* the limits are the configuration's. -/
+theorem request_head_whole (bytes : Slice U8) (lines : http1.lines.Scanner)
+    (rows : Slice http1.lines.Row) (config : http1.head.Config) (extent : http1.head.Extent)
+    (read : http1.head.RequestHead) (cfg : DecoderConfig) (tooLarge : Bool)
+    (start : Bytes) (fls : List Bytes)
+    (first : Slice U8) (line : http1.start.RequestLine)
+    («section» : http1.head.Section) (rows1 : Slice http1.lines.Row)
+    (hext : extent = if tooLarge then .WholeOver else .Whole)
+    (hstarted : lines.started = true)
+    (hnamed : (lines.start.end != lines.start.start) = !start.isEmpty)
+    (hfirst : http1.class.part bytes (UScalar.cast .Usize lines.start.start)
+      (UScalar.cast .Usize lines.start.end) = ok first)
+    (hline : http1.start.request_line first (!lines.start.bare_cr) = ok line)
+    (hvalid : line.valid = (parseRequestLine start).isSome)
+    (hagree : ∀ rl, parseRequestLine start = some rl → LineAgrees line rl)
+    (hlong : (line.words &&
+        decide ((core.num.Usize.wrapping_sub line.target_end line.target_start).val >
+          config.limits.max_target.val)) = targetLongB cfg.limits.maxTarget start)
+    (hsec : http1.head.field_section bytes rows lines.count = ok («section», rows1))
+    (hws : «section».ws_colon = fls.any wsColonLine)
+    (hfold : («section».fold && !«section».bare_cr) = hasFoldB fls)
+    (hfields : (!(«section».bad || «section».ws_colon || «section».continuation)) =
+      (parseFieldsStrict fls).isSome)
+    (hframing : ∀ rl fs, decodeHead start fls = some (rl, fs) →
+      ∃ framed, http1.head.framing bytes rows1 «section» true false config.max_content =
+        ok framed ∧ FramedAgrees cfg.choices.maxContent cfg.understood framed fs
+          (framingF cfg.choices ⟨true, [], 200, fs⟩))
+    (hhost : ∀ rl fs, decodeHead start fls = some (rl, fs) →
+      http1.head.host_ok bytes rows1 «section» line.version = ok (hostOkB rl.version fs))
+    (hconn : ∀ i, ∃ o, http1.field.connection bytes rows1 i false = ok o)
+    (hupg : ∀ i, ∃ b, http1.field.upgrade bytes rows1 i = ok b)
+    (hexp : ∀ i, ∃ e, http1.field.expect bytes rows1 i false = ok e)
+    (hmethod : config.limits.max_method.val = cfg.limits.maxMethod) :
+    ∃ v rows' read', http1.head.request_head bytes lines rows config extent read =
+        ok (v, rows', read') ∧ VerdictAgrees v (judgeHead cfg tooLarge start fls) := by
+  obtain ⟨read1, hr1, hv1, -, -⟩ := request_words_spec http1.head.RequestHead.EMPTY line
+    (UScalar.cast .Usize lines.start.start)
+  obtain ⟨r, hr, hrm⟩ := settled_spec line «section» config.limits
+    (lines.start.end != lines.start.start) true start fls cfg.limits.maxTarget hnamed hlong hws hfold
+  simp only [Bool.true_and] at hrm
+  unfold http1.head.request_head
+  have hnb : (decide ¬ lines.start.bare_cr = true) = !lines.start.bare_cr := by
+    cases lines.start.bare_cr <;> rfl
+  simp only [http1.lines.Scanner.impl.started, hstarted, lift, bind_ok, hfirst, hnb, hline,
+    ↓reduceIte, hr1, Bool.true_and]
+  cases tooLarge <;> subst hext <;>
+    simp only [↓reduceIte, bind_ok, Bool.false_eq_true, hsec, Aeneas.Std.uncurry_apply_pair] <;>
+    simp only [hr, bind_ok] <;>
+    unfold judgeHead <;> dsimp only <;>
+    generalize targetLongB cfg.limits.maxTarget start = t at hrm ⊢ <;>
+    generalize (!start.isEmpty && fls.any wsColonLine) = w at hrm ⊢ <;>
+    generalize (!start.isEmpty && hasFoldB fls) = f at hrm ⊢ <;>
+    cases r <;> cases t <;> cases w <;> cases f <;>
+    simp only [Option.map_some, Option.map_none, ↓reduceIte, Bool.false_eq_true,
+      reduceCtorEq, Option.some.injEq] at hrm ⊢ <;>
+    try exact ⟨_, _, _, rfl, by simp [VerdictAgrees, hrm]⟩
+  all_goals
+    have hf2 : (decide ¬((«section».bad || «section».ws_colon || «section».continuation) = true)) =
+        (parseFieldsStrict fls).isSome := by
+      rw [← hfields]
+      cases («section».bad || «section».ws_colon || «section».continuation) <;> rfl
+    rw [hvalid, hf2]
+    unfold decodeHead
+    cases hp : parseRequestLine start with
+    | none => simp [VerdictAgrees, requestErr]
+    | some rl =>
+      cases hq : parseFieldsStrict fls with
+      | none => simp [VerdictAgrees, requestErr]
+      | some fs =>
+        have hd : decodeHead start fls = some (rl, fs) := by simp [decodeHead, hp, hq]
+        obtain ⟨framed, hfr, hfa⟩ := hframing rl fs hd
+        have hla := hagree rl hp
+        simp only [Option.isSome_some, Bool.and_self, ↓reduceIte, Option.map_some, hfr,
+          hhost rl fs hd, bind_ok]
+        rw [framingF_request cfg.choices [] 0 fs]
+        generalize framingF cfg.choices ⟨true, [], 200, fs⟩ = fr at hfa ⊢
+        have hk0 := hfa.kind
+        cases hk : framed.kind with
+        | Ok kind =>
+          rw [hk] at hk0
+          cases fr with
+          | error e' => simp [KindResultAgrees] at hk0
+          | ok k' =>
+          have hfe : ({ framed with kind := .Ok kind } : http1.head.Framed) = framed := by
+            cases framed; simp only at hk; subst hk; rfl
+          obtain ⟨read3, hr3, hv3, -, -⟩ := request_facts_keeps bytes rows1 «section» line
+            (UScalar.cast .Usize lines.start.start)
+            { read1 with kind := kind, codings := framed.codings } hconn hupg hexp
+          obtain ⟨o1, ho1, ho1m⟩ := exact_error_spec cfg.choices.maxContent cfg.understood
+            framed fs (.ok k') hfa (hostOkB rl.version fs)
+          simp only [Aeneas.Std.uncurry_apply_pair, hfe, hr3, ho1, bind_ok]
+          cases o1 with
+          | some err =>
+            simp only [Option.map_some] at ho1m
+            cases hh : hostOkB rl.version fs <;> simp [hh, VerdictAgrees] at ho1m ⊢
+            exact ho1m
+          | none =>
+            simp only [Option.map_none] at ho1m
+            cases hh : hostOkB rl.version fs <;> simp [hh] at ho1m
+            try simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+            first
+            | (simp [VerdictAgrees, requestErr]; done)
+            | obtain ⟨o2, ho2, ho2m⟩ := other_error_spec cfg read3 line framed config.limits rl fs
+                (.ok k') hla (by rw [hv3, hv1]) hfa hmethod
+              simp only [ho2, bind_ok]
+              simp only [connectPortBad, httpHostBad, lengthOver] at ho2m
+              simp only [← liftErr_none, liftErr_ite]
+              cases o2 with
+              | none =>
+                refine ⟨_, _, _, rfl, ?_⟩
+                have h0 : VerdictAgrees http1.head.Verdict.Head
+                    (liftErr (rl, fs, k') (none : Option RequestError)) := trivial
+                convert h0 using 2
+                exact ho2m.symm.trans (Option.map_none requestErr)
+              | some e2 =>
+                refine ⟨_, _, _, rfl, ?_⟩
+                have h0 : VerdictAgrees (http1.head.Verdict.Rejected e2)
+                    (liftErr (rl, fs, k') (some (requestErr e2))) := rfl
+                convert h0 using 2
+                exact ho2m.symm.trans (Option.map_some e2 requestErr)
+        | Err e =>
+          rw [hk] at hk0
+          cases fr with
+          | ok k' => simp [KindResultAgrees] at hk0
+          | error e' =>
+          simp only [KindResultAgrees] at hk0
+          subst hk0
+          have hfe : ({ framed with kind := .Err e } : http1.head.Framed) = framed := by
+            cases framed; simp only at hk; subst hk; rfl
+          obtain ⟨read3, hr3, hv3, -, -⟩ := request_facts_keeps bytes rows1 «section» line
+            (UScalar.cast .Usize lines.start.start)
+            { read1 with codings := framed.codings } hconn hupg hexp
+          obtain ⟨o1, ho1, ho1m⟩ := exact_error_spec cfg.choices.maxContent cfg.understood
+            framed fs (.error (framingErr e)) hfa (hostOkB rl.version fs)
+          simp only [Aeneas.Std.uncurry_apply_pair, hfe, hr3, ho1, bind_ok]
+          cases o1 with
+          | some err =>
+            simp only [Option.map_some] at ho1m
+            cases hh : hostOkB rl.version fs <;> cases hx : framingExact (framingErr e) <;>
+              simp [hh, hx, VerdictAgrees] at ho1m ⊢ <;> exact ho1m
+          | none =>
+            simp only [Option.map_none] at ho1m
+            cases hh : hostOkB rl.version fs <;> cases hx : framingExact (framingErr e) <;>
+              simp [hh, hx] at ho1m
+            try simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+            first
+            | (simp [VerdictAgrees, requestErr]; done)
+            | obtain ⟨o2, ho2, ho2m⟩ := other_error_spec cfg read3 line framed config.limits rl fs
+                (.error (framingErr e)) hla (by rw [hv3, hv1]) hfa hmethod
+              simp only [ho2]
+              cases o2 with
+              | none => simp at ho2m
+              | some e2 =>
+                simp only [Option.map_some, Option.some.injEq] at ho2m
+                simp [VerdictAgrees, ho2m]
+
+#print axioms liftErr_ite
+#print axioms request_words_spec
+#print axioms host_ok_spec
+#print axioms request_facts_keeps
+#print axioms request_head_whole
+
+end Http1Bridge.Head

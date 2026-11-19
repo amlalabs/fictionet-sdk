@@ -40,3 +40,7 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeHead
 
 @[default_target] lean_lib Http1BridgeHeadSection
+
+@[default_target] lean_lib Http1BridgeHeadRequest
+
+@[default_target] lean_lib Http1BridgeHeadResponse
