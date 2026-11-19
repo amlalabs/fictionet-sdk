@@ -196,6 +196,23 @@ theorem first_special_exact (input : Slice U8) (start : Usize) :
       PlainPrefix input start stop ∧ StopReason input start stop ⦄ :=
   first_special_loop_spec input start
 
+/-- The full-block probes are the clear blocks crossed plus the final marked
+block, when present. A short tail adds one failed load and no mask operation. -/
+theorem first_special_probe_bound (input : Slice U8) (start : Usize) :
+    lex.first_special input start ⦃ stop =>
+      ∃ blocks : Nat, blocks ≤ (input.val.length - start.val) / 16 ∧
+        ((stop.val = start.val + 16 * blocks ∧ input.val.length < stop.val + 16) ∨
+          (0 < blocks ∧ start.val + 16 * (blocks - 1) ≤ stop.val ∧
+            stop.val < start.val + 16 * blocks ∧ ¬ Plain input.val[stop.val]!.bv)) ⦄ := by
+  apply WP.spec_mono (first_special_exact input start)
+  intro stop walked
+  rcases walked.2 with ⟨cleared, ending, short⟩ | ⟨cleared, lower, upper, fits, marked⟩
+  · have within := walked.1.2.1
+    have bounded : cleared ≤ (input.val.length - start.val) / 16 := by
+      by_cases zero : cleared = 0 <;> omega
+    exact ⟨cleared, bounded, Or.inl ⟨ending, short⟩⟩
+  · exact ⟨cleared + 1, by omega, Or.inr ⟨by omega, by omega, upper, marked⟩⟩
+
 /-- The translated scan skips only plain bytes and stays within the input
 whenever it advances. -/
 @[step] theorem first_special_spec (input : Slice U8) (start : Usize) :
