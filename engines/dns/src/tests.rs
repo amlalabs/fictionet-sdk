@@ -2047,6 +2047,82 @@ fn flat_names_compare_without_case_label_by_label() {
 }
 
 #[test]
+fn a_flat_name_is_valid_with_short_labels_and_255_octets_at_most() {
+    let mut long = std::vec![0xee];
+    long.push(64);
+    long.extend_from_slice(&[b'a'; 64]);
+    long.push(0);
+    assert!(!zones::valid_name(&long, 1));
+    assert_eq!(zones::name_end(&long, 1), long.len());
+    let mut edge = std::vec![0xee];
+    edge.push(63);
+    edge.extend_from_slice(&[b'a'; 63]);
+    edge.push(0);
+    assert!(zones::valid_name(&edge, 1));
+    assert_eq!(zones::name_end(&edge, 1), edge.len());
+    // Four labels of 63 octets and one of 1: 4 * 64 + 2 + 1 = 259 octets.
+    // Three of 63 and one of 61: 3 * 64 + 62 + 1 = 255, the most allowed.
+    for (last, valid) in [(61usize, true), (62, false)] {
+        let mut name = std::vec![];
+        for _ in 0..3 {
+            name.push(63);
+            name.extend_from_slice(&[b'b'; 63]);
+        }
+        name.push(last as u8);
+        name.extend(core::iter::repeat_n(b'c', last));
+        name.push(0);
+        assert_eq!(zones::valid_name(&name, 0), valid);
+        assert_eq!(zones::name_end(&name, 0), name.len());
+    }
+    assert!(zones::valid_name(Name::ROOT.bytes(), 0));
+    // A name the octets cut off before its root is not valid.
+    assert!(!zones::valid_name(&[3, b'w', b'w', b'w'], 0));
+}
+
+/// One record in the zone set's layout: owner, TYPE, CLASS, TTL, a
+/// 4-octet RDATA length, RDATA.
+fn zone_record(owner: &Name, kind: u16, class: u16, ttl: u32, rdata: &[u8]) -> std::vec::Vec<u8> {
+    let mut out = owner.bytes().to_vec();
+    out.extend_from_slice(&kind.to_be_bytes());
+    out.extend_from_slice(&class.to_be_bytes());
+    out.extend_from_slice(&ttl.to_be_bytes());
+    out.extend_from_slice(&(rdata.len() as u32).to_be_bytes());
+    out.extend_from_slice(rdata);
+    out
+}
+
+#[test]
+fn a_zone_record_has_a_valid_owner_the_zone_class_a_ttl_and_a_data_type() {
+    let origin = name(&[b"example", b"com"]);
+    let www = name(&[b"WWW", b"example", b"com"]);
+    let check = |owner: &Name, kind: u16, class: u16, ttl: u32| {
+        let mut octets = origin.bytes().to_vec();
+        let at = octets.len();
+        octets.extend(zone_record(owner, kind, class, ttl, &[192, 0, 2, 1]));
+        zones::record_fields_ok(&octets, at, 0, 1)
+    };
+    assert!(check(&www, 1, 1, 3600));
+    assert!(check(&origin, 2, 1, 0x7fff_ffff));
+    assert!(!check(&name(&[b"www", b"example", b"org"]), 1, 1, 3600));
+    assert!(!check(&www, 1, 3, 3600));
+    assert!(!check(&www, 1, 1, 0x8000_0000));
+    assert!(!check(&www, 41, 1, 3600));
+    for meta in 251..=255 {
+        assert!(!check(&www, meta, 1, 3600));
+    }
+    assert!(check(&www, 250, 1, 3600));
+    assert!(check(&www, 256, 1, 3600));
+    // An owner with a 64-octet label is not valid.
+    let mut octets = origin.bytes().to_vec();
+    let at = octets.len();
+    octets.push(64);
+    octets.extend_from_slice(&[b'a'; 64]);
+    octets.extend_from_slice(origin.bytes());
+    octets.extend_from_slice(&[0, 1, 0, 1, 0, 0, 0, 60, 0, 0, 0, 0]);
+    assert!(!zones::record_fields_ok(&octets, at, 0, 1));
+}
+
+#[test]
 fn a_flat_name_is_below_its_ancestors_only() {
     let www = name(&[b"www", b"Example", b"com"]);
     let cases = [

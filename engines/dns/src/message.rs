@@ -74,7 +74,7 @@ pub(crate) fn octet(bytes: &[u8], at: usize) -> u8 {
 }
 
 /// The two octets at `at` as a big-endian number, 0 past the end.
-fn be16(bytes: &[u8], at: usize) -> u16 {
+pub(crate) fn be16(bytes: &[u8], at: usize) -> u16 {
     ((octet(bytes, at) as u16) << 8) | (octet(bytes, at + 1) as u16)
 }
 
