@@ -204,3 +204,4 @@ package ipSpec where
 @[default_target] lean_lib IpRustProbe4
 @[default_target] lean_lib IpRustWalk6
 @[default_target] lean_lib IpRustEmit4
+@[default_target] lean_lib IpRustDispatch6
