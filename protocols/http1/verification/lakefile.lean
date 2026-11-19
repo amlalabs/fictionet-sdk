@@ -53,4 +53,6 @@ package protoHttp1 where
 
 @[default_target] lean_lib Http1BridgeFieldCodings
 
+@[default_target] lean_lib Http1BridgeFieldLength
+
 @[default_target] lean_lib Http1BridgeFieldTe
