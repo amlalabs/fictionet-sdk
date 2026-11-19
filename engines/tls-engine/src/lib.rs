@@ -19,6 +19,7 @@ pub mod input;
 pub mod read;
 pub mod record;
 pub mod send;
+pub mod share;
 pub mod tickets;
 pub mod transport;
 pub mod write;
