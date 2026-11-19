@@ -8,6 +8,8 @@ import TcpEngineSpec.InnerKeep
 import TcpEngineSpec.Agreement
 import TcpEngineRefines.Clip
 import TcpEngineSpec.SynText
+import TcpEngineSpec.PendingSyn
+import TcpEngineSpec.InnerMid
 import TcpEngineRefines.Timers.TakeSample
 
 /-! # A segment in any state, and what IP gives (unit T14)
@@ -1210,6 +1212,234 @@ theorem receive_syn_sent_text (W : World B S)
   simp only [h1, hs1, core.option.Option.take, Aeneas.Std.uncurry, bind_ok]
   simp only [h2, hite, hsr, h4, h5, h6, Aeneas.Std.uncurry, h7, bind_ok]
 
+
+/-! ## `accept`
+
+RFC 9293 section 3.10.1: an accepted request is processed as a SYN in
+LISTEN. The engine takes the retained SYN out first; the spec processes it
+from the PENDING TCB with LISTEN's fields. Once the SYN is taken both
+retain it again (`synTaken`), so the two meet. -/
+
+/-- The TCB `accept` hands `receive_segment`: LISTEN, passive, no PENDING
+deadline, the SYN taken out. -/
+def acceptTcb (t : TcpSpec.Tcb) : TcpSpec.Tcb :=
+  { t with state := .listen, passive := true, pendingUntil := none, retainedSyn := none }
+
+/-- `acceptTcb` is `Inside` at the same slack. -/
+theorem inside_accept {c : TcpSpec.Choice} {n : Nat} {t : TcpSpec.Tcb} (h : Inside c n t)
+    (pend : t.state = .pending) : Inside c n (acceptTcb t) := by
+  obtain ⟨i0, S', Y, D, sd0⟩ := h
+  have pf : t.peerFin = false := i0.carried.1.noFin (by rw [pend]; rfl)
+  have i := TcpSpec.clearRetainedSyn_inner i0
+  have sd := TcpSpec.clearRetainedSyn_side sd0
+  have zero : t.unackedBytes = 0 := i0.carried.2.1.2 (by rw [pend]; rfl)
+  refine ⟨⟨⟨i.wf.1, i.wf.2.1, i.wf.2.2.1,
+      ⟨fun _ => i0.wf.2.2.2.1 (by rw [pend]; rfl),
+        fun e => absurd (show TcpSpec.State.listen = .synSent from e) (by decide)⟩⟩,
+    fun d hd => i.allowed d hd, i.base, i.capacity, i.peerWindow, i.within, i.few, i.clock,
+    ⟨fun hf => absurd (show t.peerFin = true from hf) (by rw [pf]; decide),
+      ⟨i.carried.2.1.1, fun _ => zero⟩, i.carried.2.2.1, i.segments,
+      fun e => absurd (show TcpSpec.holdsSequence .listen = true from e) (by decide),
+      i.sack, i.deferredMore⟩⟩, S', Y, D, ?_⟩
+  exact TcpSpec.SendReach.samestate_side { t with retainedSyn := none } (acceptTcb t) sd
+    (by show TcpSpec.holdsSequence .listen = TcpSpec.holdsSequence t.state; rw [pend]; rfl)
+    (fun e => absurd (show TcpSpec.State.listen = .synSent from e) (by decide))
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
+
+/-- The `.accept` core of a PENDING TCB whose retained SYN is a SYN with no
+RST and no ACK: the LISTEN SYN arm of `TcpSpec.receiveSegment`. -/
+theorem stepCore_accept (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (iss : Int) (P : TcpSpec.Segment)
+    (pend : t.state = .pending) (hret : t.retainedSyn = some P) (hs : P.syn = true)
+    (hr : P.rst = false) (ha : P.ack = none) :
+    TcpSpec.stepCore t c (.accept iss) =
+      TcpSpec.quiet (TcpSpec.startSyn (synTaken (acceptTcb t) c P) iss true) := by
+  simp only [TcpSpec.stepCore]
+  rw [ite_eq_left pend]
+  simp only [hret]
+  unfold TcpSpec.receiveSegment
+  simp only [reduceCtorEq, false_and, ↓reduceIte, hr, ha, Option.isSome_none,
+    Bool.false_eq_true, hs]
+  rfl
+
+/-- `accept` moves the engine to LISTEN with the SYN taken out. -/
+theorem accept_listen_mid (W : World B S)
+    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {t : TcpSpec.Tcb} (mid : Mid W s a t [] []) (pend : t.state = .pending) :
+    ∃ tt, control.Tcb.set_deadline { s.tcb with state := .Listen, passive := true }
+        control.PENDING none = ok { s.tcb with state := .Listen, passive := true, timers := tt } ∧
+      Mid W
+        { s with
+          tcb := { s.tcb with state := .Listen, passive := true, timers := tt }
+          retained_syn := none } a (acceptTcb t) [] [] := by
+  have r := mid.body.tcb
+  obtain ⟨tt, h1, i1, r1⟩ := set_deadline_spec { s.tcb with state := .Listen, passive := true }
+    r.table control.PENDING (by rw [pending_val]; omega) none
+  have rows : ∀ n, TimersProofs.specDeadline tt n = if n = 0 then none else row s.tcb n := by
+    intro n
+    simp only [r1, pending_val, Option.map_none, row]
+  let t1 : TcpSpec.Tcb := { t with state := .listen, passive := true, pendingUntil := none }
+  have r' : TcbRel { s.tcb with state := .Listen, passive := true, timers := tt } t1 :=
+    { r with
+      state := rfl
+      passive := rfl
+      table := i1
+      pending := by
+        unfold storedRow row
+        rw [pending_val, rows]
+        simp [t1]
+      application := by
+        have h := r.application
+        unfold storedRow row at h ⊢
+        rw [application_val] at h ⊢
+        rw [rows]; exact h
+      timeWait := by
+        have h := r.timeWait
+        unfold storedRow row at h ⊢
+        rw [time_wait_val] at h ⊢
+        rw [rows]; exact h
+      retransmit := by
+        have h := r.retransmit
+        unfold storedRow row at h ⊢
+        rw [retransmit_val] at h ⊢
+        rw [rows]; exact h
+      ackDue := by
+        have h := r.ackDue
+        unfold storedRow row at h ⊢
+        rw [ack_due_val] at h ⊢
+        rw [rows]; exact h
+      probe := by
+        have h := r.probe
+        unfold storedRow row at h ⊢
+        rw [probe_val] at h ⊢
+        rw [rows]; exact h
+      override := by
+        have h := r.override
+        unfold storedRow row at h ⊢
+        rw [override_val] at h ⊢
+        rw [rows]; exact h
+      keep := by
+        have h := r.keep
+        unfold storedRow row at h ⊢
+        rw [keep_val] at h ⊢
+        rw [rows]; exact h
+      rtt := r.rtt.leave }
+  have k : Keeps t t1 := by constructor <;> rfl
+  have m1 := mid_tcb mid r' k (SendShape.keep k (by simp [t1, pend, TcpSpec.holdsSequence]))
+  exact ⟨tt, h1, retain_mid m1 none (by simp) (by simp)⟩
+
+/-- `receive_segment` in LISTEN on a SYN with no RST and no ACK. -/
+theorem receive_segment_listen_syn (W : World B S)
+    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (p : types.Segment B)
+    (ce : Bool) (hs : s.tcb.state = .Listen) (hr : p.flags.val.testBit 2 = false)
+    (ha : p.flags.val.testBit 4 = false) (hy : p.flags.val.testBit 1 = true) :
+    rules.Tcp.receive_segment W.asRef W.asMut W.clone W.services s p ce = (do
+      let (iss, s1) ← rules.Tcp.draw_iss W.asRef W.asMut W.clone W.services s
+      let s2 ← rules.Tcp.take_syn W.asRef W.asMut W.clone W.services s1 p
+      let s3 ← rules.Tcp.start_syn W.asRef W.asMut W.clone W.services s2 iss true
+      ok (false, s3)) := by
+  simp only [rules.Tcp.receive_segment, hs, has_rst, has_ack, has_syn, hr, ha, hy, bind_ok,
+    Bool.false_eq_true, ↓reduceIte]
+
+/-- RFC 9293 section 3.10.1 (`accept`), for a TCB whose PENDING SYN is a
+SYN with no RST and no ACK (`Tcb.PendingSyn`, TS2's fact, not yet in
+`Tcb.Carried`): quiet time blocks it; outside PENDING it is invalid; a
+PENDING connection with no SYN closes; otherwise the SYN is processed as
+in LISTEN with the drawn ISS (`ListenSynContract`). -/
+theorem accept_pending (W : World B S)
+    (listenSyn : ListenSynContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (n : Nat) (t : TcpSpec.Tcb) (shape : t.PendingSyn)
+    (mid : Mid W s a t [] []) (ins : Inside a.choice n t) (few : n + 4 ≤ TcpSpec.innerSlack) :
+    ∃ s', rules.Tcp.accept W.asRef W.asMut W.clone W.services s =
+        ok ((TcpSpec.guardedCore t a.choice (.accept (drawnIss W t))).2.2, s') ∧
+      Mid W s' a (TcpSpec.guardedCore t a.choice (.accept (drawnIss W t))).1 []
+        (TcpSpec.guardedCore t a.choice (.accept (drawnIss W t))).2.1 := by
+  have r := mid.body.tcb
+  have hq := quiet_spec W s r mid.body.clock
+  by_cases hb : t.quietUntil.any (fun d => decide (t.now < d)) = true
+  · have hg : TcpSpec.guardedCore t a.choice (.accept (drawnIss W t)) = (t, [], false) := by
+      simp [TcpSpec.guardedCore, TcpSpec.quietBlocked, hb]
+    rw [hg]
+    exact ⟨s, by simp [rules.Tcp.accept, hq, hb], mid⟩
+  have hb' : t.quietUntil.any (fun d => decide (t.now < d)) = false := by simpa using hb
+  have hg : TcpSpec.guardedCore t a.choice (.accept (drawnIss W t)) =
+      TcpSpec.stepCore t a.choice (.accept (drawnIss W t)) := by
+    simp [TcpSpec.guardedCore, TcpSpec.quietBlocked, hb']
+  rw [hg]
+  have hne : core.cmp.PartialEq.ne.trait_default types.State.Insts.CoreCmpPartialEqState
+      s.tcb.state types.State.Pending = ok (decide ¬ (t.state = .pending)) := by
+    simp [core.cmp.PartialEq.ne.trait_default, core.cmp.PartialEq.ne.default,
+      state_is r.state, state]
+    congr
+  have rcvBound := ins.1.positions.rcvHigh
+  by_cases pend : t.state = .pending
+  swap
+  · have e : TcpSpec.stepCore t a.choice (.accept (drawnIss W t)) =
+        (t, [.error .invalid], false) := by
+      simp [TcpSpec.stepCore, pend]
+    rw [e]
+    obtain ⟨s', hs, -, hm⟩ := fail_mid W mid .Invalid (by simp)
+    have hneT : core.cmp.PartialEq.ne.trait_default types.State.Insts.CoreCmpPartialEqState
+        s.tcb.state types.State.Pending = ok true := by rw [hne]; simp [pend]
+    exact ⟨s', by simp [rules.Tcp.accept, hq, hb', hneT, hs], by simpa [error] using hm⟩
+  have hneF : core.cmp.PartialEq.ne.trait_default types.State.Insts.CoreCmpPartialEqState
+      s.tcb.state types.State.Pending = ok false := by rw [hne, pend]; rfl
+  have hret0 := mid.body.retained
+  cases hso : s.retained_syn with
+  | none =>
+    rw [hso] at hret0
+    have e : TcpSpec.stepCore t a.choice (.accept (drawnIss W t)) =
+        (TcpSpec.flush t, [.error .invalid, .reset], false) := by
+      simp [TcpSpec.stepCore, pend, hret0]
+    rw [e]
+    have hs0 : ({ s with retained_syn := none } :
+        Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) = s := by
+      rw [← hso]
+    obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound
+    obtain ⟨s2, h2, -, m2⟩ := fail_mid W m1 .Invalid (by simp)
+    obtain ⟨s3, h3, -, m3⟩ := tell_mid W m2 .Reset (by simp)
+    refine ⟨s3, ?_, by simpa [error, notice] using m3⟩
+    simp only [rules.Tcp.accept, hq, hb', hneF, hso, core.option.Option.take,
+      Aeneas.Std.uncurry, bind_ok, Bool.false_eq_true, ↓reduceIte]
+    rw [hs0]
+    simp only [h1, h2, h3, bind_ok]
+  | some syn =>
+    rw [hso] at hret0
+    have hret : t.retainedSyn = some (segment W.view syn) := by simpa using hret0
+    obtain ⟨hsy, hrs, hak⟩ := shape pend _ hret
+    rw [stepCore_accept t a.choice _ _ pend hret hsy hrs hak]
+    simp only [TcpSpec.quiet]
+    obtain ⟨tt, h1, m1⟩ := accept_listen_mid W mid pend
+    have clipSyn : Clipped W.view syn :=
+      ⟨(mid.body.retainedFormed syn hso).1, (mid.body.retainedFormed syn hso).2,
+        mid.body.retainedExact syn hso⟩
+    obtain ⟨iss, st', hd, hv, lo, hi, hst'⟩ := draw_iss_spec W _ m1.body.tcb m1.frame.serves
+    have hiss : drawnIss W (acceptTcb t) = drawnIss W t := rfl
+    rw [hiss] at hv
+    have m2 := mid_services m1 st' hst'
+    obtain ⟨s4, s5, h4, h5, m5⟩ := listenSyn _ a n (acceptTcb t) [] syn iss m2
+      (inside_accept ins pend) (by omega) rfl clipSyn hsy lo hi
+      (by simp [TcpSpec.startSyn])
+    rw [← hv]
+    refine ⟨s5, ?_, by simpa using m5⟩
+    have fr : syn.flags.val.testBit 2 = false := by rw [← segment_rst W.view syn]; exact hrs
+    have fa : syn.flags.val.testBit 4 = false := by
+      have := segment_ack W.view syn
+      rw [hak] at this
+      simpa using this.symm
+    have fy : syn.flags.val.testBit 1 = true := by rw [← segment_syn W.view syn]; exact hsy
+    simp only [rules.Tcp.accept, hq, hb', hneF, hso, core.option.Option.take,
+      Aeneas.Std.uncurry, bind_ok, Bool.false_eq_true, ↓reduceIte, h1]
+    rw [receive_segment_listen_syn W _ syn false rfl fr fa fy]
+    simp only [hd, bind_ok]
+    show (do
+      let s2 ← rules.Tcp.take_syn W.asRef W.asMut W.clone W.services
+        { { s with
+              tcb := { s.tcb with state := .Listen, passive := true, timers := tt }
+              retained_syn := none } with services := st' } syn
+      let s3 ← rules.Tcp.start_syn W.asRef W.asMut W.clone W.services s2 iss true
+      ok (false, s3)) = _
+    simp [h4, h5]
 #print axioms syn_received_mid
 #print axioms handshake_mid
 #print axioms below_core_all
@@ -1222,5 +1452,9 @@ theorem receive_syn_sent_text (W : World B S)
 #print axioms inside_handshake
 #print axioms handshake_eq
 #print axioms receiveSegment_synSent
+#print axioms accept_pending
+#print axioms inside_accept
+#print axioms stepCore_accept
+#print axioms accept_listen_mid
 
 end TcpEngineRefines
