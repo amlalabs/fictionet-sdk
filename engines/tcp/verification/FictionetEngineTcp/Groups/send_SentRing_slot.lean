@@ -157,6 +157,28 @@ def send.SentRing.get
        Array.index_usize self.entries i
   else ok send.Sent.EMPTY
 
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::path_limit]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.Tcp.path_limit
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (seq : Std.U32) :
+  Result Std.U64
+  := do
+  let o ← send.SentRing.find_start self.sent seq
+  match o with
+  | none => ok self.tcb.path_mtu
+  | some j =>
+    let s ← send.SentRing.get self.sent j
+    match s.probe_mtu with
+    | none => ok self.tcb.path_mtu
+    | some mtu => ok mtu
+
 /-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::scan_probe]: loop 0:
     Source: 'engines/tcp/src/send.rs' -/
 @[rust_loop]
@@ -240,21 +262,15 @@ def rules.Tcp.queue_segment
   (before : rules.Before) (segment : types.Segment B) :
   Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
   := do
-  let o ← send.SentRing.find_start self.sent segment.seq
-  let (t, limit) ←
-    match o with
-    | none => ok (self.tcb, self.tcb.path_mtu)
-    | some j =>
-      do
-      let s ← send.SentRing.get self.sent j
-      match s.probe_mtu with
-      | none => ok (self.tcb, self.tcb.path_mtu)
-      | some mtu => ok (self.tcb, mtu)
+  let limit ←
+    rules.Tcp.path_limit coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      segment.seq
   let b ←
     rules.Tcp.new_data coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      { self with tcb := t } before segment
-  let ecn ← if t.ecn_active && b
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      before segment
+  let ecn ← if self.tcb.ecn_active && b
               then ok 2#u8
               else ok 0#u8
   let i ← lift (UScalar.cast .U32 limit)
@@ -262,12 +278,12 @@ def rules.Tcp.queue_segment
     fictionet_core.queue.Queue.push self.ip (types.IpOutput.Send
       {
         segment,
-        diffserv := t.diffserv,
-        ttl := t.ttl,
-        source_route := t.source_route,
+        diffserv := self.tcb.diffserv,
+        ttl := self.tcb.ttl,
+        source_route := self.tcb.source_route,
         ecn,
         path_mtu_limit := i
       })
-  ok { self with tcb := t, ip := q }
+  ok { self with ip := q }
 
 end fictionet_engine_tcp
