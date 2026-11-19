@@ -8,9 +8,9 @@ public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.engine_loopback4
-public import FictionetEngineIp.Groups.engine_Config_same_net4
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.engine_copy_route
+public import FictionetEngineIp.Groups.send_Ip_reachable4
 public import FictionetEngineIp.Groups.options_option_end
 public import FictionetEngineIp.Groups.send_Ip_transmit_loop
 public import FictionetEngineIp.Groups.send_options_of_loop
@@ -80,7 +80,7 @@ def send.Ip.icmp_routable
             (core.slice.index.SliceIndexRangeFullSlice Std.U8)) area1 ()
         let i1 ← 20#usize + len
         let b1 ← options.strict_route4 s2 i1
-        let b2 ← engine.Config.connected4 self.config s d
+        let b2 ← send.Ip.reachable4 bufferBufferInst self s d
         if b1 && (¬ b2)
         then ok false
         else

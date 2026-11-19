@@ -620,6 +620,54 @@ fn a_send_goes_out_as_the_spec_describes() {
     }
 }
 
+/// Either link-local endpoint keeps the packet on the link (RFC 3927 2.6.2).
+#[test]
+fn link_local_sends_bypass_the_gateway_and_route_cache() {
+    let host = [192, 0, 2, 10];
+    let link_local = [169, 254, 1, 2];
+    let link_local_source = [169, 254, 1, 10];
+    let remote = [8, 8, 8, 8];
+    let mut cfg = config();
+    cfg.local4.items[0].address = u32::from_be_bytes(host);
+    cfg.local4.items[1] = Local4 {
+        address: u32::from_be_bytes(link_local_source),
+        mask: 0xffff_0000,
+    };
+    cfg.local4.len = 2;
+    let mut e = Engine::new(cfg, 0).unwrap();
+    assert_eq!(e.routes.len(), 0);
+
+    for (source, destination, hop, routes) in [
+        (host, link_local, link_local, 0),
+        (link_local_source, remote, remote, 0),
+        (host, remote, GATEWAY4, 1),
+        (link_local_source, remote, remote, 1),
+    ] {
+        let mut request = udp_send(destination, true, &[1, 2, 3]);
+        request.source = Address::V4(u32::from_be_bytes(source));
+        assert!(e.step(Message::Send(request)));
+        let frame = e.take_transmitted().unwrap();
+        assert_eq!(frame.next_hop, Address::V4(u32::from_be_bytes(hop)));
+        assert_eq!(e.routes.len(), routes);
+        assert!(e.take_transmitted().is_none());
+    }
+
+    // A Strict Source Route has the same directly reachable first hop.
+    for (source, destination) in [(host, link_local), (link_local_source, remote)] {
+        let mut request = udp_send(destination, true, &[1, 2, 3]);
+        request.source = Address::V4(u32::from_be_bytes(source));
+        request.options = Held {
+            buf: buf(std::vec![137, 7, 4, 192, 0, 2, 7]),
+            span: fictionet_codec::parse::Span { start: 0, end: 7 },
+        };
+        assert!(e.step(Message::Send(request)));
+        let frame = e.take_transmitted().unwrap();
+        assert_eq!(frame.next_hop, Address::V4(u32::from_be_bytes(destination)));
+        assert_eq!(e.routes.len(), 1);
+        assert!(e.take_transmitted().is_none());
+    }
+}
+
 #[test]
 fn a_send_range_past_its_buffer_sends_the_octets_it_reaches() {
     let mut e = engine();
@@ -1071,7 +1119,7 @@ fn sends_with_options_go_out_stamped_or_are_refused() {
         assert!(matches!(e.take_received(), Some(Output::Refused(_))));
         assert!(e.take_transmitted().is_none());
     }
-    // A Strict Source Route only to a connected destination.
+    // A Strict Source Route with an ordinary off-link first hop is refused.
     let strict = [137, 7, 4, 192, 0, 2, 7];
     assert!(e.step(Message::Send(send(&strict, [198, 51, 100, 7]))));
     assert!(matches!(e.take_received(), Some(Output::Refused(_))));
