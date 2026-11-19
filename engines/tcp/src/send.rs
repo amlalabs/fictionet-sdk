@@ -187,17 +187,27 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
         if position < self.base {
             return None;
         }
-        let mut offset = (position - self.base) + self.skip as u64;
+        // Offsets count from the first retained octet: the oldest range's
+        // released prefix is skipped by starting it at `skip`, never added
+        // to the position (which could overflow).
+        let mut offset = position - self.base;
         let mut j = 0;
         while j < self.len {
-            let length = self.range_len(j) as u64;
+            let start = self.start_of(j);
+            let length = (self.range_len(j) - start) as u64;
             if offset < length {
-                return Some((j, offset as usize));
+                return Some((j, start + offset as usize));
             }
             offset -= length;
             j += 1;
         }
         None
+    }
+
+    /// Where the retained octets of range `j` start in it: after the
+    /// released prefix for the oldest, at zero for the others.
+    fn start_of(&self, j: usize) -> usize {
+        if j == 0 { self.skip } else { 0 }
     }
 
     /// The octets at `[position, position + count)` of range `j` from
@@ -300,10 +310,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
     /// on into the front of `out`. Returns how many it copied.
     fn ranges_into(&self, out: &mut [u8], from: u64, count: usize) -> usize {
         let mut written = 0usize;
-        let mut offset = from + self.skip as u64;
+        let mut offset = from;
         let mut j = 0usize;
         while (written < count) & (j < self.len) {
-            let length = self.range_len(j) as u64;
+            let start = self.start_of(j);
+            let length = (self.range_len(j) - start) as u64;
             if offset < length {
                 let at = self.slot(j);
                 written += match &self.slots[at] {
@@ -311,7 +322,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
                         out,
                         written,
                         octets.bytes(),
-                        offset as usize,
+                        start + offset as usize,
                         count - written,
                     ),
                     None => 0,

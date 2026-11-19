@@ -71,15 +71,15 @@ TCB the event starts from) to `u` (the TCB after it):
   and a FIN (RFC 9293 sections 3.4, 3.10.7.2 to 3.10.7.4); it is never below
   the spec's 0;
 - SND.NXT moves at most one cycle (a window of text, a SYN and a FIN; RFC
-  9293 section 3.8.1), or starts afresh at an ISS inside one cycle plus one
-  (an OPEN, `startSyn`);
+  9293 section 3.8.1), or starts afresh at an ISS plus one, the ISS in the
+  engine's cycle `[2^32, 2^33)` (an OPEN, `startSyn`; `Event.IssInCycle`);
 - SND.WND is at most `largestWindow` (a 16-bit window shifted by at most
   14, RFC 7323 section 2.3);
 - the send buffer is a setting, unchanged. -/
 structure Moves (e u : Tcb) : Prop where
   rcv : u.rcvNext ≤ max (e.rcvNext + 2 ^ 32) (2 ^ 32 + (largestWindow : Int) + 1)
   base : 0 ≤ u.rcvNext
-  snd : u.sndNext ≤ max (e.sndNext + 2 ^ 32) (2 ^ 32)
+  snd : u.sndNext ≤ max (e.sndNext + 2 ^ 32) (2 ^ 33)
   sndWindow : u.sndWindow ≤ largestWindow
   sendCapacity : u.sendCapacity = e.sendCapacity
 
@@ -145,8 +145,8 @@ theorem positions_step {t u : Tcb} {n : Nat} (near : t.Within n) (few : n ≤ 2)
     rcases le_total (t.rcvNext + 2 ^ 32) (2 ^ 32 + 65535 * 2 ^ 14 + 1) with h | h
     · rw [max_eq_right h] at rcv; exact Or.inr rcv
     · rw [max_eq_left h] at rcv; exact Or.inl rcv
-  have sndB : u.sndNext ≤ t.sndNext + 2 ^ 32 ∨ u.sndNext ≤ 2 ^ 32 := by
-    rcases le_total (t.sndNext + 2 ^ 32) (2 ^ 32) with h | h
+  have sndB : u.sndNext ≤ t.sndNext + 2 ^ 32 ∨ u.sndNext ≤ 2 ^ 33 := by
+    rcases le_total (t.sndNext + 2 ^ 32) (2 ^ 33) with h | h
     · rw [max_eq_right h] at snd; exact Or.inr snd
     · rw [max_eq_left h] at snd; exact Or.inl snd
   refine ⟨⟨m.base, ?_, by omega, scale, cap, ?_, ?_, by rw [lwN]; exact wnd⟩, ?_, ?_⟩
