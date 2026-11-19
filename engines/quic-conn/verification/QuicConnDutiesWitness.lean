@@ -39,14 +39,9 @@ theorem server_start : ∃ role aead config localId original peer token address 
   ⟨.server, .aes128Gcm, cfg, own, cid, [], [], addr, true,
     ⟨by simp [InitialChoice, cid, own], cfg_valid, fun h => by cases h⟩, rfl⟩
 
-/-- The output of `Step.clock` at `s` for the time `now`. -/
-def clockOut (s : Machine) (now : Nat) : List Effect :=
-  if (s.recoveryDeadline.isSome && decide (s.recoveryDeadline.getD 0 ≤ max s.now now))
-  then [.recoveryTime] else []
-
 /-- The state after `Step.clock`. -/
 def ticked (s : Machine) (now : Nat) : Machine :=
-  { expirePaths s (max s.now now) with now := max s.now now }
+  clocked s now
 
 theorem s1_now : s1.now = 0 := by ssimp
 
@@ -54,7 +49,7 @@ theorem s1_owed : s1.ackOwed .initial 0 = some 0 := by ssimp
 
 theorem s1_live : Live s1.phase := by ssimp
 
-theorem clock1 : Step s1 (.clock 1) (clockOut s1 1) (ticked s1 1) :=
+theorem clock1 : Step s1 (.clock 1) [] (ticked s1 1) :=
   .clock (by ssimp) (by ssimp) (by simp only [IdleDue, EffectiveIdle]; ssimp)
 
 /-! ## `stalledRun` -/
@@ -64,7 +59,7 @@ noncomputable def stalledRun : Trace where
   steps := 2
   state n := if n = 0 then s0 else if n = 1 then s1 else ticked s1 1
   event n := if n = 0 then .packet p0 else .clock 1
-  output n := if n = 0 then Classical.choose recv0 else clockOut s1 1
+  output n := if n = 0 then Classical.choose recv0 else []
   start := by simpa using server_start
   valid n lt := by
     match n, lt with
@@ -106,9 +101,9 @@ noncomputable def ackOutput : Nat → List Effect
   | 5 => [.datagram 39 addr]
   | 6 => Classical.choose recv2 | 7 => sendOut s7 .initial 2 39 (shdr 2) (ackTo 2)
   | 8 => [.datagram 39 addr]
-  | _ => clockOut s9 1
+  | _ => []
 
-theorem clock9 : Step s9 (.clock 1) (clockOut s9 1) (ticked s9 1) :=
+theorem clock9 : Step s9 (.clock 1) [] (ticked s9 1) :=
   .clock (by ssimp) (by ssimp) (by simp only [IdleDue, EffectiveIdle]; ssimp)
 
 /-- The server answers three client Initial packets with ACK-only packets,
@@ -182,6 +177,16 @@ theorem s9_settled : SettledOn Duty.Timed s9 := by
   | process sp n => obtain ⟨_, mem⟩ := due; ssimp at mem
   | stream => exact absurd ‹Duty.Timed (.stream _)› id
   | elicit => exact absurd ‹Duty.Timed (.elicit _)› id
+  | pto sp =>
+      -- No row, so no space is eligible; a server has validated its peer's
+      -- address, so no anti-deadlock PTO (RFC 9002 section 6.2.2.1).
+      obtain ⟨d, ⟨_, _, _, own | anti⟩, _⟩ := due
+      · obtain ⟨⟨_, ⟨n, r, e, _⟩, _⟩, _⟩ := own
+        rw [s9_sent_none] at e; cases e
+      · exact absurd (.inl (by ssimp)) anti.1
+  | loss sp n =>
+      obtain ⟨_, record, sent, _⟩ := due
+      rw [s9_sent_none] at sent; cases sent
 
 theorem ack_event_clock {k now : Nat} (lt : k < 10) (ev : ackEvent k = .clock now) : k = 9 := by
   match k, lt with
@@ -208,7 +213,7 @@ theorem ack_applied : ∃ k, 1 ≤ k ∧ k < 10 ∧ (ackTrace.state k).now ≤ 0
       ¬ Live (ackTrace.state (k + 1)).phase ∨ Stuck ackTrace k (.ack .initial 0)) :=
   ack_by_deadline ackTrace ack_urgent ack_punctual (n := 1) (by decide) s1_owed (by
     change s1.now ≤ 0; rw [s1_now]) 10 (by decide) (Nat.le_refl _) (by
-    change 0 < (ticked s9 1).now; simp [ticked])
+    change 0 < (ticked s9 1).now; simp [ticked, clocked])
 
 /-- The step that meets it: step 1 sends `ACK 0`. -/
 theorem ack_step_named :
@@ -263,7 +268,7 @@ theorem send_small_if_padded (padded : FlushOk small ∨ Coalescable small) :
       small := by
   refine .send (after := 1) ?_ ?_ (.next (by wsimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_ ?_
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by wsimp))
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ padded
+    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ padded
   all_goals wsimp
 
 /-- RFC 9000 section 14.1: the current rule refuses the 49-byte send. -/
@@ -319,10 +324,12 @@ Hand-built states (`gapState`, `ecnFullState`, `lateState`, `pendingTop`) are
 not proved reachable: the first three need more steps than a witness can
 have (2^30, 2^62, 2^63 ms), and `pendingTop` waits for a 1-RTT run. -/
 
-/-- Decision 1, part B: `c3` has used Initial 0, so its next number is 1. The
-client may skip one number: Initial 2 is a step. -/
-theorem skip_one_taken : ∃ out t, Step c3 (.send .initial 2 1200 (hdr 2) pingFrames) out t := by
-  refine ⟨sendOut c3 .initial 2 1200 (hdr 2) pingFrames, recordSend c3 .initial 2 1200 (hdr 2) pingFrames, ?_⟩
+/-- Decision 1, part B: `c5` (after the first PTO expiry of `ptoRun`) has used
+Initial 0, so its next number is 1. The client may skip one number: its probe
+as Initial 2 is a step. (At `c3` a PING that is not a probe has no row: the
+last row is kept for the probe.) -/
+theorem skip_one_taken : ∃ out t, Step c5 (.send .initial 2 1200 (hdr 2) pingFrames) out t := by
+  refine ⟨sendOut c5 .initial 2 1200 (hdr 2) pingFrames, recordSend c5 .initial 2 1200 (hdr 2) pingFrames, ?_⟩
   apply Step.send (after := 3) (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> wsimp))
     (reserve := .next (by wsimp) (by decide) (fun h => by wsimp at h))
     (room := fun _ _ => AtMost.le (by wsimp) (atMost_single (a := (Space.initial, 0))
@@ -713,7 +720,9 @@ def r4 : Machine :=
     sealed := setAt c3.sealed .initial 0, sent := setAt c3.sent .initial (fun _ => none),
     initialSealed := setAt c3.initialSealed c3.config.startVersion 0,
     initialFailures := setAt c3.initialFailures c3.config.startVersion 0,
-    inFlight := c3.inFlight - SpaceFlight c3 .initial, recoveryDeadline := none }
+    inFlight := c3.inFlight - SpaceFlight c3 .initial,
+    rtt := initialRtt, ptoCount := 0, timerSet := c3.now,
+    lastEliciting := setAt c3.lastEliciting .initial none }
 
 /-- The server's Initial 0 after the Retry: from the Retry's connection ID, to
 the client's ID, with a PING. -/
@@ -731,6 +740,7 @@ noncomputable def noHello : Machine := received c0 q0 c0
 /-- Evaluates the premises on the states of `firstRun`. -/
 macro "fsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate,
   owedFirst, noHello, r4, q0, retryPeer, shortToken, c3, c2, c1, c0, initial, hdr, chFrames, chCore, hello,
+  BurstLimit, initial_smoothed, peerMaxAckDelay,
   cfg, addr, cid, own, recordSend, flushed, received, creditNew, creditBytes, Known, observePath,
   recordReceive, applyGeneration, discard, Live, Retiring, KeysSpent, Unusable, SendFrame,
   FrameAllowed, WellFormedFrame, OldLevelFrame, UsableDestination, ActivePeer, PeerCid,
@@ -746,6 +756,31 @@ macro "fsimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-Li
 theorem retry3 : Step c3 (.retry retryPeer shortToken) [.recoveryDiscard .initial] r4 :=
   .retry (by wsimp) (by wsimp) (by wsimp) (by wsimp) (by simp [shortToken]) (by simp [retryPeer])
     (by wsimp; decide) (by rw [show c3.localId = own by wsimp]; decide) (by wsimp)
+
+/-- RFC 9002 sections 6.2.2.1 and 6.3: after the Retry the backoff is reset and
+no packet is in flight, so no space is eligible for a PTO, and the client's
+anti-deadlock PTO runs from the Retry: `timerSet + InitialPto` (witness 6). -/
+theorem retry_anti_deadlock :
+    r4.ptoCount = 0 ∧ (∀ sp, ¬ PtoEligible r4 sp) ∧ PtoAt r4 .initial (r4.timerSet + InitialPto) := by
+  have none_ : ∀ sp n, r4.sent sp n = none := fun sp n => by cases sp <;> fsimp
+  have noElig : ∀ sp, ¬ PtoEligible r4 sp := fun sp ⟨_, ⟨n, r, e, _⟩, _⟩ => by
+    rw [none_] at e; cases e
+  refine ⟨by fsimp, noElig, ?_⟩
+  unfold PtoAt AmplificationBlocked LossPending
+  refine ⟨by fsimp, ?_, ?_, .inr ⟨?_, noElig, by fsimp, ?_⟩⟩
+  · rintro ⟨server, -⟩
+    fsimp at server
+  · rintro ⟨_, _, _, _, _, e, _⟩
+    rw [none_] at e
+    cases e
+  · rintro (server | confirmed | ⟨n, acked⟩)
+    · fsimp at server
+    · fsimp at confirmed
+    · fsimp at acked
+  · have rtt : r4.rtt = initialRtt := by fsimp
+    have count : r4.ptoCount = 0 := by fsimp
+    rw [rtt, count]
+    rfl
 
 theorem recvQ0 : ∃ out, Step r4 (.packet q0) out owedFirst := by
   have frames : Frames (applyGeneration r4 q0) q0 q0.frames (.ok [] r4) := by
@@ -777,7 +812,7 @@ theorem owed_first_enabled : Enabled owedFirst (.ack .initial 0) := by
       (fun _ ne => absurd rfl ne)
       ⟨fun _ => by fsimp, fun _ acked _ => by fsimp at acked⟩
       (fun _ => ⟨by simp only [HelloWritten]; fsimp,
-        ⟨.inl (by fsimp; omega), atMost_empty _ (fun sp k => by cases sp <;> fsimp)⟩⟩)
+        ⟨.inl (by fsimp; omega), atMost_empty _ (fun sp k => by cases sp <;> fsimp), by fsimp⟩⟩)
       (fun _ _ nf => absurd fo nf) with e | p | spent
   · exact e
   · exfalso
@@ -895,38 +930,144 @@ theorem later_owed_due : Due laterOwed (.ack .initial 0) ∧ ¬ FirstOwed laterO
   have := none_ 0
   lsimp at this
 
-/-- The ACK is enabled at `laterOwed`, by `ack_enabled` with every hypothesis
-discharged on the reached state; `initialRoom` holds with the one free row. -/
-theorem later_owed_enabled : Enabled laterOwed (.ack .initial 0) := by
-  obtain ⟨due, nf⟩ := later_owed_due
-  rcases ack_enabled later_owed_reachable due (by lsimp) (by lsimp)
-      ⟨retryPeer, fun _ _ => by simp only [AckPath, AckBytes]; lsimp⟩
-      (by lsimp)
-      (fun _ ne => absurd rfl ne)
-      ⟨fun _ => by lsimp, fun _ acked _ => by lsimp at acked⟩
-      (fun fo => absurd fo nf)
-      (fun _ _ _ => ⟨.inl (by lsimp), by
-        have keys : ¬ (laterOwed.writeKeys .handshake = true ∨
-            laterOwed.writeKeys .application = true) := by lsimp
-        have limit : laterOwed.config.sentLimit = 2 := by lsimp
-        simp only [keys, ↓reduceIte, limit]
-        exact later_owed_held.2⟩) with e | p | spent
-  · exact e
-  · exfalso
-    obtain ⟨_, _, _, h, result, rfl⟩ := p
-    cases h with
-    | streamProcessed _ pending => lsimp at pending
-    | streamError _ pending => lsimp at pending
-  · exfalso
-    obtain ⟨spent, -⟩ := spent
-    lsimp at spent
+/-- Refused now: no in-flight packet leaves `laterOwed`. No probe is owed, so
+`Step.send`'s `room` asks two free rows of a table of two with one held: the
+last row is kept for a PTO probe (engine choice under RFC 9002 section 6.2.4).
+A client's Initial ACK is padded to 1200 bytes and so in flight, so the ACK
+waits for the PTO and goes out with the probe (`ackPiggyback`). The duty is
+still due (`later_owed_due`). With `sentLimit ≥ 3` the row is there. -/
+theorem later_owed_no_row (frames : List Frame) (inFlight : InFlight frames) :
+    ¬ ∃ out t, Step laterOwed (.send space number bytes header frames) out t := by
+  rintro ⟨out, t, h⟩
+  have none_ : ¬ AtMost (SentHeld laterOwed) 0 := fun z => by
+    have one := z [(Space.initial, 0)] (by simp) (by simpa using later_owed_held.1)
+    simp at one
+  cases h with
+  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ room =>
+    have r := room (by lsimp) inFlight
+    have owed : laterOwed.probeOwed = none := by lsimp
+    have limit : laterOwed.config.sentLimit = 2 := by lsimp
+    simp only [owed, reduceCtorEq, and_false, ↓reduceIte, limit] at r
+    exact none_ r
+  | exhaust _ exhausted => cases space <;> lsimp at exhausted
+  | keysExhausted _ spent =>
+    obtain ⟨sp, keys, spentKeys, _⟩ := spent
+    cases sp <;> lsimp at keys spentKeys
+
+/-! ## `ackedZero`: the peer acknowledges Initial 0 (RFC 9002 sections 5, 6.1 and 6.2.1)
+
+Witness 4 of Fable's task 2. `c3` has sent its ClientHello in Initial 0 at 0
+ms. At 40 ms a server Initial arrives with an ACK of Initial 0. The ACK frame
+takes the first RTT sample (40 ms), sets the timer, and leaves the PTO backoff
+alone: "a client does not reset the PTO backoff factor on receiving
+acknowledgments in Initial packets" (RFC 9002 section 6.2.1). Initial 0 then
+has a verdict step (`.acked`), and no loss step: a packet the peer has
+acknowledged is never declared lost (review finding Q2-3). -/
+
+/-- An ACK of Initial 0. -/
+def ackZero : Frame := .ack 0 0 0 [] none
+
+/-- The server's Initial 0, to the client's ID, with the ACK. -/
+def qa : Packet := { q1 with frames := [ackZero] }
+
+/-- `c3` at 40 ms. -/
+def a1 : Machine := clocked c3 40
+
+/-- RFC 9002 section 5.3: the first sample sets latest, min and smoothed RTT
+to it and rttvar to half of it. -/
+def firstSample : Rtt := ⟨true, 40, 40, 40, 20⟩
+
+/-- The peer's acknowledgments after the ACK frame (`FrameStep.ack`). -/
+def ackedTable : Space → Nat → Bool :=
+  setAt a1.peerAcked .initial (fun n => a1.peerAcked .initial n ||
+    (([(0, 0)] : List (Nat × Nat)).any (fun range => decide (range.1 ≤ n ∧ n ≤ range.2)) &&
+      decide (n < a1.next .initial)))
+
+/-- The state after the ACK frame. -/
+def a1f : Machine :=
+  { a1 with peerAcked := ackedTable, updateAcknowledgedAt := updateAckTime a1 .initial [(0, 0)],
+            rtt := firstSample, ptoCount := a1.ptoCount, timerSet := a1.now }
+
+noncomputable def ackedZero : Machine := received a1 qa a1f
+
+/-- `lsimp` with the states of `ackedZero`. -/
+macro "asimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate,
+  ackedZero, a1f, ackedTable, a1, qa, ackZero, firstSample, clocked, q1, rec0, retryPeer, c3, c2, c1, c0, initial,
+  hdr, chFrames, chCore, hello, cfg, addr, cid, own, recordSend, flushed, received, creditNew,
+  creditBytes, Known, observePath, recordReceive, applyGeneration, discard, Live, Retiring, expirePaths,
+  KeysSpent, Unusable, FrameAllowed, WellFormedFrame, InFlight, CountsInFlight, Eliciting, SentHeld,
+  setAt, usableCid, sendFrameState, Tracked, Space.rank, SpaceFlight, ImmediateAck, Expected,
+  WindowFloor, ackDue, countEcn, Routable, PacketVersionAllowed, AcceptsDestination, DecodeNumber,
+  SerialArithmetic.Quic.appendixCandidate, SerialArithmetic.Quic.window,
+  SerialArithmetic.Quic.quicLimit, FrameCost, Fresh, ClientToken, SmallInitial, OldKeysAfterNew,
+  MigrationAllowed, ReceiveFull, EcnFull, WindowBlocked, CarriesStreamFrame, ChallengeFrames,
+  ChosenId, AckIntervals, AckTail, AckTailValid, AckRanges, Covers, IdleDue, EffectiveIdle, updateAckTime,
+  List.range_succ, List.range_zero] $[$loc]?)
+
+theorem clockA : Step c3 (.clock 40) [] a1 :=
+  .clock (by asimp) (by asimp) (by simp only [IdleDue, EffectiveIdle]; asimp)
+
+/-- RFC 9000 section 19.3 and RFC 9002 sections 5 and 6.2.1: the ACK frame of
+Initial 0 is a step, with the first sample and the client's kept backoff. -/
+theorem ack_frame :
+    FrameStep a1 qa (.ack 0 0 0 [] none)
+      [.recoveryAck .initial [(0, 0)] (0 * 2^((a1.parameters.map (·.ackDelayExponent)).getD 3) / 1000) none]
+      a1f := by
+  refine FrameStep.ack (ranges := [(0, 0)]) (rtt := firstSample) (count := a1.ptoCount)
+    (armed := a1.now) (by asimp) (by asimp) (fun n cov => by asimp at cov ⊢; omega) ⟨.inl ?_, .inl ?_⟩
+  · refine ⟨40, ⟨0, 0, [], rec0, rfl, by asimp, by asimp, by asimp, by asimp,
+      0, rec0, by asimp, by asimp, by asimp, by asimp, by asimp⟩, ?_⟩
+    exact RttUpdate.first (by asimp; decide)
+  · refine ⟨⟨0, by asimp, by asimp, by asimp⟩, rfl, .inr ⟨?_, rfl⟩⟩
+    rintro (⟨server | confirmed | ⟨n, acked⟩⟩ | handshake)
+    · asimp at server
+    · asimp at confirmed
+    · asimp at acked
+    · cases handshake
+
+theorem recvA : ∃ out, Step a1 (.packet qa) out ackedZero := by
+  have frames : Frames (applyGeneration a1 qa) qa qa.frames
+      (.ok ([Effect.recoveryAck .initial [(0, 0)]
+        (0 * 2^((a1.parameters.map (·.ackDelayExponent)).getD 3) / 1000) none] ++ []) a1f) := by
+    have gen : applyGeneration a1 qa = a1 := by asimp
+    rw [gen]
+    exact .cons (by asimp) ack_frame .nil
+  exact ⟨_, .receive (validates := false) (migrate := false) (by asimp)
+    (by asimp; exact ⟨0, by simp [ActiveLocal, LocalCid, setAt]; rfl⟩) rfl (by asimp)
+    rfl (by asimp) (by asimp) (by asimp) (by asimp) (by asimp)
+    (by asimp) rfl (by intro full; asimp at full) frames (fun h => by cases h)
+    (by asimp)⟩
+
+theorem acked_zero_reachable : Reachable ackedZero := by
+  obtain ⟨_, q⟩ := recvA
+  exact .step (.step c3_reachable clockA) q
+
+/-- RFC 9002 section 5.3: the first sample, 40 ms after the send; the timer is
+set at the ACK (Appendix A.7); the client's backoff is kept (section 6.2.1). -/
+theorem acked_zero_recovery :
+    ackedZero.rtt = firstSample ∧ ackedZero.timerSet = 40 ∧ ackedZero.ptoCount = c3.ptoCount := by
+  refine ⟨by asimp, by asimp, by asimp⟩
+
+/-- Initial 0 has its verdict step. -/
+theorem acked_zero_verdict : ∃ out t, Step ackedZero (.acked .initial 0) out t :=
+  ⟨_, _, .acked (record := rec0) (by asimp) (by asimp) (by asimp) rfl⟩
+
+/-- Rejected: a loss of a packet the peer acknowledged (witness 4, finding Q2-3). -/
+theorem acked_zero_not_lost : ¬ ∃ out t, Step ackedZero (.lost .initial 0) out t :=
+  fun ⟨_, _, h⟩ => acked_not_lost h (by asimp)
+
+#print axioms acked_zero_reachable
+#print axioms acked_zero_recovery
+#print axioms acked_zero_verdict
+#print axioms acked_zero_not_lost
 
 #print axioms later_owed_reachable
 #print axioms later_owed_held
 #print axioms later_owed_old_room_fails
 #print axioms later_owed_due
-#print axioms later_owed_enabled
+#print axioms later_owed_no_row
 #print axioms retry3
+#print axioms retry_anti_deadlock
 #print axioms owed_first_reachable
 #print axioms owed_first_due
 #print axioms owed_first_enabled
@@ -966,6 +1107,7 @@ noncomputable def e6 : Machine := flushed e5 39 addr
 /-- `ssimp` on the states of `elicitRun`. -/
 macro "esimp" loc:(Lean.Parser.Tactic.location)? : tactic => `(tactic| simp [-List.reduceReplicate, e6, e5,
   e4, e3, e2, e1, e0f, e0, ecfg, s6, received, p0, p1, cpkt, shdr, ackTo, initial,
+  BurstLimit, initial_smoothed, peerMaxAckDelay,
   chCore, hello, cfg, addr, cid, own, TlsFit.rxCrypto, creditNew, creditBytes, Known,
   observePath, recordReceive, applyGeneration, discard, recordSend, flushed, Live, Retiring,
   KeysSpent, Unusable, SendFrame, FrameAllowed, WellFormedFrame, OldLevelFrame, UsableDestination,
@@ -1069,7 +1211,7 @@ so it is padded to 1200 bytes (RFC 9000 section 14.1). -/
 theorem elicit_run_enabled : Enabled e6 (.elicit .initial) := by
   rcases elicit_enabled e6_reachable elicit_due (by esimp)
       ⟨by esimp, by esimp, by esimp, by esimp, by esimp, .inl (by esimp),
-        ⟨[], by esimp, by esimp⟩, atMost_empty _ (fun sp k => by cases sp <;> esimp)⟩
+        ⟨[], by esimp, by esimp⟩, atMost_empty _ (fun sp k => by cases sp <;> esimp), by esimp⟩
       ⟨[], fun _ _ => by simp only [AckPath, ProbeBytes]; esimp⟩ (by esimp)
       (fun h => by esimp at h)
       ⟨fun _ => by esimp, fun _ acked _ => by esimp at acked⟩

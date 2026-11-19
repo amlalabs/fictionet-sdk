@@ -69,3 +69,9 @@ package quicConnectionProofs where
 -- shared estimator update and key-discard reset to the engine's own relations.
 -- Nothing imports it.
 @[default_target] lean_lib QuicConnRttEquivalence
+
+-- RFC 9002 section 2: bytes in flight are the rows of the sent table.
+@[default_target] lean_lib QuicConnFlight
+
+-- RFC 9002 sections 6.1 and 6.2: first facts about the timer state.
+@[default_target] lean_lib QuicConnTimer

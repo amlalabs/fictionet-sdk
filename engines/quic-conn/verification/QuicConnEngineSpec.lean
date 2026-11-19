@@ -33,7 +33,7 @@ assumed, not proved.
 | 9000 7.5 | Buffer at least four kilobytes of out-of-order CRYPTO; handshake overflow closes unless expanded | `initial`, `BeyondWindow`, `CryptoRoom` (out-of-order and in-order bytes each within the configured buffer, at least 4096 bytes by `LocalValid`), `CryptoFull`, `FrameFail.crypto`, `crypto_minimum` |
 | 9000 7.5 | Acknowledge packets even when CRYPTO is discarded after completion | `FrameStep.cryptoDiscard`, `Step.receive`, `Duty.ack` (QuicConnDuties) |
 | 9000 8, 8.1 | Three-times anti-amplification bound; count all uniquely attributed datagram bytes before processing | `Step.datagram`, `SendPermit`, `Step.flush`; across forgetting an address: `forgetAddress`, `Step.forgetAddress` |
-| 9000 8.1 | Client PTO sends Handshake if keys exist, otherwise a padded Initial | `RecoveryContract.antiDeadlock`, `Duty.probe` (QuicConnDuties), `Step.probe`, `Step.flush` |
+| 9000 8.1 | Client PTO sends Handshake if keys exist, otherwise a padded Initial | `PtoAt` (anti-deadlock disjunct), `Duty.probe` (QuicConnDuties), `Step.probe`, `Step.flush` |
 | 9000 8.2.1 | Unpredictable challenge bytes; pad challenge datagrams unless allowance prevents it | Padding: `ExpansionBlocked`, `Step.flush`; challenge data never used before on any address: `SendFrame`. Unpredictable: assumed external contract on the data the sender chooses, not stated in Lean; entropy spec `pathChallengeData` (core/verification/entropy-spec/EntropySpec.lean) states the draw |
 | 9000 8.2.1 | Do not discard a valid PATH_CHALLENGE or PATH_RESPONSE because its datagram is small | `SmallInitial`, `MayDiscard`, `Step.receive` |
 | 9000 8.2.2 | Prompt single response with identical challenge bytes on the incoming path | `FrameStep.pathChallenge`, `SendFrame`, `sendFrameState`, `Duty.response`, `ResponseCarried` (QuicConnDuties) |
@@ -44,7 +44,7 @@ assumed, not proved.
 | 9000 9.3 | Migrate only on fresh authenticated non-probing traffic; keep path identity and validation | `observePath`, `Step.receive` |
 | 9000 9.3.2 | Revert to last validated address on validation failure; retain that address as recovery state | `Step.abandon`, `expirePaths`, `Machine.lastValidated` |
 | 9000 9.3.3 | Revalidate the previously active path on apparent migration | `observePath`, `ChallengeDuty` |
-| 9000 9.4 | Old-path packets do not affect new congestion accounting; reset congestion and RTT except allowed same-IP port changes | `CurrentBytes`, `ResetChoice`, `validatePath`, `RecoveryContract.reset` |
+| 9000 9.4 | Old-path packets do not affect new congestion accounting; reset congestion and RTT except allowed same-IP port changes | `CurrentBytes`, `ResetChoice`, `validatePath`, `observePath` |
 | 9000 9.4 | Path-validation timers no more aggressive than PTO | `SendFrame`, `ChallengeDuty`, `expirePaths` |
 | 9000 9.5 | Never reuse destination ID across paths except authenticated NAT rebinding | `IdOnPath`, `SendFrame`, `Step.send`; an address is forgotten only when no ID sent to it is usable: `Evictable` |
 | 9000 9.6.1, 9.6.2; 21.5.3 | Validate preferred address before non-probing migration; retain original path on failure | `Step.preferred`, `validatePath`, `expirePaths`, `SendFrame` |
@@ -70,7 +70,7 @@ assumed, not proved.
 | 9000 13.2.5 | Exclude uncontrolled host delay from ACK Delay | `AckDelay` (the measured delay, capped at the field's largest value: the section 13.2.5 SHOULD), `SendFrame`, `ack_delay_fits` |
 | 9000 13.3 | Retransmit HANDSHAKE_DONE until ACK; retransmit outstanding CRYPTO, ID and token information | `Duty.done`, `Duty.crypto`, `Duty.retire`, `Duty.announce`, `Duty.token` (QuicConnDuties), `lose`, `acknowledge` |
 | 9000 13.3 | Accept stale control frames; stream reset retransmission is immutable at stream boundary | `FrameStep`, `StreamFrame` |
-| 9000 13.3; 9002 7 | Loss invokes congestion control | `RecoveryContract`, `Step.lost`, `Effect.recoveryReset` |
+| 9000 13.3; 9002 7 | Loss invokes congestion control | `CongestionContract` (QuicConnDuties), `Step.lost`, `Effect.recoveryReset` |
 | 9000 13.4.1 | ECN feedback even when not sending ECN; counts per successfully processed packet and number space | `countEcn`, `recordReceive`, `SendFrame` |
 | 9000 14 | Stop ordinary traffic on paths below twelve hundred bytes; do not close merely on undersized received datagram | `Step.minimumMtuFailed`, `SendPermit`, `MayDiscard` |
 | 9000 14 | Datagrams never fragmented at the IP layer; IPv4 DF set where possible | endpoint `QuicEndpointSpec.UdpSendOk`, `QuicEndpointSpec.DontFragmentPossible` (premise of endpoint `Operation.network`, `Operation.networkControl`, `Operation.resetOutput`) |
@@ -110,24 +110,24 @@ assumed, not proved.
 | 9001 8.2 | Send transport parameter extension; close on its absence | `Step.configure`, `Step.missingParameters`, `BoundaryContract.configured`, `BoundaryContract.configuredSecrets` |
 | 9001 8.3 | Client never sends EndOfEarlyData; server rejects CRYPTO in 0-RTT | `TlsSendOk`, `TlsContract.sends`; protocol `FrameViolation.notPermitted` |
 | 9001 8.4 | Client never requests TLS middlebox compatibility mode (empty legacy_session_id); server treats a ClientHello with a nonempty legacy_session_id as PROTOCOL_VIOLATION (SHOULD, required) | `TlsSendOk`, `TlsContract.sends`, `TlsReceiveViolation`, `TlsContract.violation`, `EndsNow` |
-| 9002 5.1 | RTT sample only for newly ACKed eliciting packets, using largest ACKed send time | `RttSample`, `RecoveryContract.estimator` |
+| 9002 2, 7, B.2 | Bytes in flight are the outstanding in-flight rows | `FlightBytes`, `reachable_flight` (QuicConnFlight) |
+| 9002 5.1, 5.3 | RTT sample only for newly ACKed eliciting packets; estimator updated at the ACK frame | `RttSample`, `RttUpdate`, `AckRecovery`, `FrameStep.ack` |
 | 9002 5.2 | First min RTT equals sample; every later minimum is the lesser of old minimum and sample | `RttUpdate.first`, `RttUpdate.later`, `RttUpdate.skip` (DISAGREEMENT with the section 5.3 MAY to ignore a sample; see `RttUpdate`) |
-| 9002 5.3 | Cap confirmed ACK Delay; never subtract below min RTT; initialize and update estimator in prescribed order | `RttUpdate`, `RecoveryContract.initialEstimate`, `RecoveryContract.estimator` |
-| 9002 6.1 | Loss needs a later ACK in same number space; use packet or time threshold | `LossAllowed`, `RecoveryContract.loss` |
+| 9002 5.3 | Cap confirmed ACK Delay; never subtract below min RTT; initialize and update estimator in prescribed order | `RttUpdate`, `initialRtt`, `Machine.rtt` |
+| 9002 5.3, 6.3; 9000 9.4 | Estimator reset on a path reset and on Retry | `validatePath`, `observePath`, `Step.retry` |
+| 9002 6.1, 7.4 | Loss needs a later ACK in the space and a threshold; never for an acknowledged packet | `LossAllowed`, `LossCause`, `Step.lost`, `Duty.loss` (QuicConnDuties) |
 | 9002 6.1.2 | Time loss threshold no smaller than local granularity | `LossDelay` |
-| 9002 6.2 | PTO expiry alone marks nothing lost, except the section 6.2.4 alternative of declaring in-flight packets lost instead of probing | `RecoveryContract.loss`, `RecoveryContract.fires` |
+| 9002 6.1.2 | A pending loss time blocks the PTO | `LossPending`, `PtoAt` |
 | 9002 6.2.1 | PTO at least granularity; exponential backoff doubles periods; application ACK Delay only after confirmation | `PtoPeriod` |
-| 9002 6.2.1 | Arm eligible PTO, omit application delay before confirmation; exponential backoff persists until ACK | `PtoPeriod`, `RecoveryContract.pto`, `RecoveryContract.ptoArmed`, `RecoveryContract` |
-| 9002 6.2.1 | Never arm application PTO before confirmation; ACK-only traffic does not start PTO | `ElicitingInFlight`, `RecoveryContract` |
-| 9002 6.2.2; 6.3 | Reset PTO and loss timers when Initial or Handshake keys are discarded; after a Retry reset loss recovery state, including timers | `discard` (clears the timer), `RecoveryContract.discardReset`, `ResetDeadline` (after a key discard any PTO backoff; after `Step.retry` none) |
-| 9002 6.2.2.1 | Server PTO unarmed when amplification prevents sending; client anti-deadlock probe until validated | `RecoveryContract.ptoAmplification`, `RecoveryContract.ptoArmed`, `RecoveryContract` |
-| 9002 6.2.4 | Expired PTO sends an eliciting probe in the indicated space, or the explicitly allowed loss alternative; PTO alone never closes | `Duty.probe`, `probe_sent` (QuicConnDuties), `RecoveryContract.loss`, `RecoveryContract` |
+| 9002 6.2.1 | PTO from the last ack-eliciting send; earliest space; backoff doubles at expiry, resets at an ACK except at an unvalidated client | `PtoAt`, `PtoDue`, `PtoEligible`, `AckRecovery`, `Step.probe` |
+| 9002 6.2.2; 6.3 | Timers reset on key discard and Retry | `discard`, `Step.retry` |
+| 9002 6.2.2.1 | No server PTO at the amplification limit; client anti-deadlock PTO | `AmplificationBlocked`, `PeerValidated`, `PtoAt` |
+| 9002 6.2.4 | Expired PTO owes a probe, or marks a packet lost when the table has no row | `Step.probe`, `PtoLoss`, `Duty.pto`, `Duty.probe` (QuicConnDuties) |
 | 9002 6.4 | Key discard removes recovery and flight state | `discard`, `OutstandingBytes`, `SpaceFlight` |
-| 9002 7, 7.5 | Congestion controls in-flight bytes except PTO probes; probes still count and obey amplification | `SendPermit`, `FlightBytes`, `Step.probe`, `Step.send`, `RecoveryContract` |
+| 9002 7, 7.5 | Congestion controls in-flight bytes except PTO probes; probes still count and obey amplification | `SendPermit`, `FlightBytes`, `Step.probe`, `Step.send` |
 | 9002 7.3.1, 7.3.2, 7.3.3 | Reference NewReno: leave slow start on loss, halve on recovery entry, additive increase; section 7 permits other controllers | `RenoAckWindow`, `RenoLossWindow` |
-| 9002 7.4 | Never ignore loss of packets sent after the earliest acknowledged one in their space | `RecoveryContract.unignored`, `LossAllowed` |
-| 9002 7.6.2 | Persistent congestion reduces window to minimum | `PersistentCongestion`, `PersistentWindow`, `RecoveryContract.persistent` |
-| 9002 7.7 | Pace or limit bursts, to the initial window at one clock value plus one millisecond of pacing | `RecoveryContract.paced`, `FlightSentFrom`, `FlightSent` |
+| 9002 7.6.2 | Persistent congestion reduces the window to the minimum | `PersistentCongestion`, `PersistentWindow`, `CongestionContract` (QuicConnDuties) |
+| 9002 7.7 | Bursts limited to the initial window plus one millisecond of pacing | `BurstLimit`, `Machine.burst`, `Step.send` (`paced`) |
 | 9368 2.2, 2.3 | Explicitly compatible supported offered selection; convert entire actual first flight and abort if conversion fails | `CompatibleSelection`, `CompatibleFirstFlight`, `Step.convert`, `Step.conversionFailed` |
 | 9368 3, 4, 8; 9369 4 | Send and validate authenticated version information, malformed and downgrade errors, and legacy fallback | `LocalVersionInformation`, `PeerVersionError`, `Step.parameters`, `Step.badParameters` |
 | 9368 6; 9369 7 | Compatible ALPN; fresh application negotiation on incompatible restart | `LocalValid`, `Restart`, `VersionNegotiatedExecution` (QuicConnDuties) |
@@ -159,7 +159,7 @@ and probe requests; monotone clock ticks in milliseconds. Outputs are ordered
 queues of packets and UDP datagrams, TLS byte deliveries, stream frames,
 application notifications, endpoint token requests and recovery notifications.
 `Step` appends its effect list to the output queue; consuming that queue does
-not change protocol state. `Run` together with `RecoveryContract`,
+not change protocol state. `Run` together with `CongestionContract` (QuicConnDuties),
 `BoundaryContract` and `TlsContract` defines the safety of a connection; the
 duties and their urgency contract over finite traces (`Urgent`, `Eager`,
 QuicConnDuties.lean) define its liveness. `EndpointExecution` (QuicConnDuties)
@@ -204,9 +204,11 @@ the resulting decoded metadata, not an invitation to decrypt before completion.
 This specification has no dependency on a Rust translation. Packet protection
 and TLS authentication are input facts, not implementations of cryptography:
 a packet event says which key generation authenticated it, and TLS events say
-which secrets and which handshake outcome TLS produced. Recovery is a
-neighboring machine: its notifications are constrained below (RecoveryContract)
-and its RTT estimator and controller are given as reference definitions.
+which secrets and which handshake outcome TLS produced. The RTT estimator,
+the PTO and loss detection are part of `Machine` (RFC 9002 Appendix A.3). The
+congestion controller is a neighboring machine: its window reports are
+constrained by `Step.recovery` and `CongestionContract` (QuicConnDuties), and
+the reference controller is given as definitions.
 Stream frames are delivered to the stream machine without interpreting them.
 Times and durations are milliseconds. ACK Delay alone is a wire quantity in
 microseconds scaled by ack_delay_exponent, converted on delivery to recovery.
@@ -257,7 +259,7 @@ Left out, with reasons:
   included whenever IP supplies ECN metadata; peer counts reach recovery.
 * Bursts above the initial window on a path known to absorb them (RFC 9002
   section 7.7 MAY): this engine has no such knowledge of a path, so it limits
-  bursts as the section's SHOULD says (`RecoveryContract.paced`).
+  bursts as the section's SHOULD says (`BurstLimit`, `Step.send`'s `paced`).
 * Extension frames (DATAGRAM, ACK frequency) are defined by other documents.
   Versions one and two and RFC 9368 negotiation are included.
 * Stream, flow-control and stream-limit frames: the stream machine.
@@ -894,6 +896,62 @@ structure Outgoing where
   destinationId : List UInt8
   address : Address
 
+/-- RFC 9002 section 5: the path-wide RTT quantities consumed by loss
+detection (Appendix A.3: latest_rtt, min_rtt, smoothed_rtt, rttvar). -/
+structure Rtt where
+  sampled : Bool
+  latest : Nat
+  minimum : Nat
+  smoothed : Nat
+  variance : Nat
+
+/-- RFC 9002 section 4.1: a packet number space, as the shared RTT
+specification (core's `rtt-spec`) names it. -/
+def Space.shared : Space → RttSpec.Quic.Space
+  | .initial => .initial
+  | .handshake => .handshake
+  | .application => .application
+
+/-- The shared RTT state, `RttSpec.Quic.State`, of these estimates with PTO
+backoff `count`. This engine keeps the backoff apart from the estimates. -/
+def Rtt.shared (rtt : Rtt) (count : Nat) : RttSpec.Quic.State :=
+  { sampled := rtt.sampled, latest := rtt.latest, minimum := rtt.minimum,
+    smoothed := rtt.smoothed, variation := rtt.variance, count }
+
+/-- The estimates of a shared RTT state, without its backoff. -/
+def Rtt.ofShared (state : RttSpec.Quic.State) : Rtt :=
+  ⟨state.sampled, state.latest, state.minimum, state.smoothed, state.variation⟩
+
+/-- RFC 9002 sections 6.1.2 and 6.2.2: the shared RTT configuration this
+engine uses, a 333 ms initial RTT and a 1 ms timer granularity. -/
+def rttConfig : RttSpec.Quic.Config := {}
+
+/-- RFC 9002 sections 5.3 and 6.2.2: "the initial RTT SHOULD be set to 333
+milliseconds", with rttvar half of it rounded up to the millisecond (section
+5.3). It is the shared `RttSpec.Quic.initial`. -/
+def initialRtt : Rtt := Rtt.ofShared (RttSpec.Quic.initial rttConfig)
+
+/-- RFC 9002 sections 6.2.1 and 6.2.2: PTO includes ACK delay only for
+Application data after confirmation, and backs off exponentially. It is the
+shared `RttSpec.Quic.pto` with this engine's granularity. -/
+def PtoPeriod (rtt : Rtt) (space : Space) (confirmed : Bool) (maxAckDelay count : Nat) : Nat :=
+  RttSpec.Quic.pto rttConfig (rtt.shared count) space.shared confirmed maxAckDelay
+
+theorem Space.shared_eq_application (space : Space) :
+    space.shared = .application ↔ space = .application := by
+  cases space <;> simp [Space.shared]
+
+/-- RFC 9002 section 6.2.2: the initial RTT "results in handshakes starting
+with a PTO of 1 second" approximately. Millisecond rounding gives 1001 ms.
+This is the current PTO until
+the first RTT sample. -/
+def InitialPto : Nat := PtoPeriod initialRtt .initial false 0 0
+
+/-- RFC 9002 section 7.2: the recommended initial window in terms of the
+sender's maximum datagram size. -/
+def InitialWindow (maxDatagram : Nat) : Nat :=
+  min (10 * maxDatagram) (max (2 * maxDatagram) 14720)
+
 /-- RFC 9000 sections 5, 7, 8, 10, 12 and 13; RFC 9001 sections 4, 5 and 6:
 connection state. `received` is a monotone history, even when an implementation
 evicts records; `receiveFloor` allows bounded duplicate suppression. Peer
@@ -1008,7 +1066,6 @@ structure Machine where
   now : Nat
   idleStart : Nat
   idleArmed : Bool
-  pto : Nat
   closeDeadline : Option Nat
   closeError : Error
   closeReason : List UInt8
@@ -1021,12 +1078,35 @@ structure Machine where
   pathTooSmall : Address → Bool := fun _ => false
   window : Nat
   inFlight : Nat
-  recoveryDeadline : Option Nat
   recoveryCredit : Bool
   probeOwed : Option Space
   probeBudget : Nat
   datagram : List Outgoing
   datagramProbe : Bool
+  /-- RFC 9002 Appendix A.3: latest_rtt, min_rtt, smoothed_rtt and rttvar. -/
+  rtt : Rtt := initialRtt
+  /-- RFC 9002 Appendix A.3: pto_count. -/
+  ptoCount : Nat := 0
+  /-- RFC 9002 Appendix A.3: time_of_last_ack_eliciting_packet. -/
+  lastEliciting : Space → Option Nat := fun _ => none
+  /-- RFC 9002 Appendix A.8: when the loss detection timer was last set
+  (SetLossDetectionTimer). The anti-deadlock PTO of section 6.2.2.1 runs from
+  it ("now() + duration"). -/
+  timerSet : Nat := 0
+  /-- RFC 9002 section 7.7: the bytes counted in flight that were sent at the
+  current clock value. -/
+  burst : Nat := 0
+
+/-- RFC 9000 section 18.2: the peer's max_ack_delay, 25 ms until its transport
+parameters are known. -/
+def peerMaxAckDelay (s : Machine) : Nat := (s.parameters.map (·.maxAckDelay)).getD 25
+
+/-- RFC 9000 sections 10.1 and 10.2; RFC 9001 sections 6.1 and 6.5: "the
+current PTO", the PTO period of RFC 9002 section 6.2.1 without the backoff.
+max_ack_delay counts only after confirmation, when the Application Data timer
+may be set; before, this is the Initial and Handshake period. -/
+def Machine.pto (s : Machine) : Nat :=
+  PtoPeriod s.rtt .application (decide (s.phase = .confirmed)) (peerMaxAckDelay s) 0
 
 /-- RFC 9368 sections 4 and 8: the legacy substitution is only for an
 absent server parameter after a restart into version one. -/
@@ -1344,7 +1424,6 @@ inductive Effect where
   | recoveryDiscard (space : Space)
   | recoveryHandshakeKeys
   | recoveryConfirmed
-  | recoveryTime
   | recoveryReset
   | requestToken (address : Address)
   | requestConnectionId
@@ -1388,7 +1467,7 @@ inductive Event where
   | sealFailure (space : Space) (number : Nat)
   | close (error : Error) (reason : List UInt8)
   | alert (alert : Nat)
-  | recovery (deadline : Option Nat) (window flight pto : Nat) (entering : Bool)
+  | recovery (window : Nat) (entering : Bool)
   | acked (space : Space) (number : Nat)
   | lost (space : Space) (number : Nat)
   | probe (space : Space)
@@ -1427,9 +1506,10 @@ def recordFailure (s : Machine) (p : Packet) : Machine :=
 /-- RFC 9001 section 4.9; RFC 9002 section 6.4: remove keys and pending
 retransmissions without resetting the space's packet number counter. RFC 9002
 section 6.2.2: "When Initial or Handshake keys are discarded, the PTO and loss
-detection timers MUST be reset": the timer is cleared, so a deadline armed for
-the discarded space cannot fire, and recovery reports a new one
-(`RecoveryContract.discardReset`). -/
+detection timers MUST be reset": the discarded space's last ack-eliciting send time is cleared and the timer is
+set again from the spaces that remain (`PtoAt`). Engine choice (RFC 9002
+Appendix A.11, OnPacketNumberSpaceDiscarded): the PTO backoff returns to zero;
+section 6.2.2 itself only requires the reset of the timers. -/
 def discard (s : Machine) (space : Space) : Machine :=
   { s with readKeys := setAt s.readKeys space false,
            writeKeys := setAt s.writeKeys space false,
@@ -1438,7 +1518,8 @@ def discard (s : Machine) (space : Space) : Machine :=
            inFlight := s.inFlight - SpaceFlight s space,
            ackOwed := setAt s.ackOwed space (fun _ => none),
            probeOwed := if s.probeOwed = some space then none else s.probeOwed,
-           recoveryDeadline := none }
+           lastEliciting := setAt s.lastEliciting space none,
+           ptoCount := 0, timerSet := s.now }
 
 /-- RFC 9000 section 10.2: entering closing records the close to send and a
 deadline. "These states SHOULD persist for at least three times the current
@@ -1934,68 +2015,16 @@ def recordSend (s : Machine) (space : Space) (number bytes : Nat) (header : Head
     idleArmed := s.idleArmed || eliciting,
     probeOwed := if s.probeOwed = some space ∧ eliciting then none else s.probeOwed,
     recoveryCredit := if Tracked s frames then false else s.recoveryCredit,
+    lastEliciting := if Tracked s frames && eliciting then setAt s.lastEliciting space (some s.now)
+      else s.lastEliciting,
+    timerSet := if Tracked s frames then s.now else s.timerSet,
+    burst := if Tracked s frames then s.burst + bytes else s.burst,
     datagram := s.datagram ++
       [⟨space, bytes, eliciting, frames.any (fun f => match f with | .pathResponse _ => true | _ => false),
         frames.filterMap (fun f => match f with | .pathChallenge data => some data | _ => none),
         header.destinationId, header.address⟩],
     datagramProbe := s.datagramProbe || (eliciting && decide (0 < s.probeBudget)) }
   if s.role = .client ∧ space = .handshake then discard target .initial else target
-
-/-- RFC 9002 section 5: the path-wide RTT quantities consumed by loss
-detection. These belong to the recovery neighbor, not the connection's storage. -/
-structure Rtt where
-  sampled : Bool
-  latest : Nat
-  minimum : Nat
-  smoothed : Nat
-  variance : Nat
-
-/-- RFC 9002 section 4.1: a packet number space, as the shared RTT
-specification (core's `rtt-spec`) names it. -/
-def Space.shared : Space → RttSpec.Quic.Space
-  | .initial => .initial
-  | .handshake => .handshake
-  | .application => .application
-
-/-- The shared RTT state, `RttSpec.Quic.State`, of these estimates with PTO
-backoff `count`. This engine keeps the backoff apart from the estimates. -/
-def Rtt.shared (rtt : Rtt) (count : Nat) : RttSpec.Quic.State :=
-  { sampled := rtt.sampled, latest := rtt.latest, minimum := rtt.minimum,
-    smoothed := rtt.smoothed, variation := rtt.variance, count }
-
-/-- The estimates of a shared RTT state, without its backoff. -/
-def Rtt.ofShared (state : RttSpec.Quic.State) : Rtt :=
-  ⟨state.sampled, state.latest, state.minimum, state.smoothed, state.variation⟩
-
-/-- RFC 9002 sections 6.1.2 and 6.2.2: the shared RTT configuration this
-engine uses, a 333 ms initial RTT and a 1 ms timer granularity. -/
-def rttConfig : RttSpec.Quic.Config := {}
-
-/-- RFC 9002 sections 5.3 and 6.2.2: "the initial RTT SHOULD be set to 333
-milliseconds", with rttvar half of it rounded up to the millisecond (section
-5.3). It is the shared `RttSpec.Quic.initial`. -/
-def initialRtt : Rtt := Rtt.ofShared (RttSpec.Quic.initial rttConfig)
-
-/-- RFC 9002 sections 6.2.1 and 6.2.2: PTO includes ACK delay only for
-Application data after confirmation, and backs off exponentially. It is the
-shared `RttSpec.Quic.pto` with this engine's granularity. -/
-def PtoPeriod (rtt : Rtt) (space : Space) (confirmed : Bool) (maxAckDelay count : Nat) : Nat :=
-  RttSpec.Quic.pto rttConfig (rtt.shared count) space.shared confirmed maxAckDelay
-
-theorem Space.shared_eq_application (space : Space) :
-    space.shared = .application ↔ space = .application := by
-  cases space <;> simp [Space.shared]
-
-/-- RFC 9002 section 6.2.2: the initial RTT "results in handshakes starting
-with a PTO of 1 second" approximately. Millisecond rounding gives 1001 ms.
-This is the current PTO until
-the recovery neighbor first reports one. -/
-def InitialPto : Nat := PtoPeriod initialRtt .initial false 0 0
-
-/-- RFC 9002 section 7.2: the recommended initial window in terms of the
-sender's maximum datagram size. -/
-def InitialWindow (maxDatagram : Nat) : Nat :=
-  min (10 * maxDatagram) (max (2 * maxDatagram) 14720)
 
 /-- RFC 9000 sections 5.1.2 and 19.15: add a peer connection ID, with the
 endpoint's prefix semantics (`QuicEndpointSpec.PeerUpdate`, `Retirements`).
@@ -2106,10 +2135,10 @@ def initial (role : Role) (aead : Aead) (config : Local) (localId original peer 
     pathEpoch := 0,
     receivedBytes := fun _ => 0, sentBytes := fun _ => 0,
     validated := fun a => (role == .client || validatedToken) && a == address, now := 0,
-    idleStart := 0, idleArmed := false, pto := InitialPto,
+    idleStart := 0, idleArmed := false,
     closeDeadline := none, closeError := .noError, closeReason := [],
     closePending := false, donePending := false, maxDatagram := 1200,
-    window := InitialWindow 1200, inFlight := 0, recoveryDeadline := none, recoveryCredit := false,
+    window := InitialWindow 1200, inFlight := 0, recoveryCredit := false,
     probeOwed := none, probeBudget := 0, datagram := [], datagramProbe := false }
 
 /-- RFC 9000 sections 5.1 and 7.2; RFC 9001 section 5.2: a client's first
@@ -2176,7 +2205,8 @@ def validatePath (s : Machine) (address : Address) (data : List UInt8) (reset : 
            pathEpoch := if reset then s.pathEpoch + 1 else s.pathEpoch,
            window := if reset then InitialWindow (DatagramLimit s address) else s.window,
            inFlight := if reset then 0 else s.inFlight,
-           recoveryCredit := if reset then false else s.recoveryCredit }
+           recoveryCredit := if reset then false else s.recoveryCredit,
+           rtt := if reset then initialRtt else s.rtt }
 
 /-- RFC 9000 sections 9, 9.3 and 9.3.3: what a processed packet from a peer
 address teaches the connection. "An endpoint MUST perform path validation
@@ -2197,6 +2227,7 @@ def observePath (s : Machine) (p : Packet) (migrate : Bool) : Machine :=
     pathEpoch := if reset then s.pathEpoch + 1 else s.pathEpoch,
     window := if reset then InitialWindow (DatagramLimit s p.source) else s.window,
     inFlight := if reset then 0 else s.inFlight,
+    rtt := if reset then initialRtt else s.rtt,
     maxDatagram := if migrate then DatagramLimit s p.source else s.maxDatagram,
     validationDeadline := fun a =>
       if start a
@@ -2247,6 +2278,185 @@ def updateAckTime (s : Machine) (space : Space) (ranges : List (Nat × Nat)) : O
     | none => s.updateAcknowledgedAt
   else s.updateAcknowledgedAt
 
+/-- RFC 9002 sections 5.1 to 5.3: an RTT sample updates the estimator. The
+first sample initializes it. Later samples update the unadjusted minimum; the
+ACK delay MAY be ignored for Initial packets (`ignoreInitial`), is used
+unclamped before confirmation (the SHOULD to ignore max_ack_delay), is clamped
+to max_ack_delay after confirmation, and is never subtracted below min_rtt.
+rttvar is computed from the old smoothed_rtt, as in the verified RFC Editor
+correction to section 5.3 and Appendix A.7 (the printed section 5.3 uses the
+new one); this is the shared `RttSpec.Quic.update`. Before confirmation a sample MAY be ignored when the
+adjustment would undercut min_rtt (`skip`): the skip leaves smoothed_rtt and
+rttvar unchanged, but min_rtt still takes the sample.
+DISAGREEMENT between two RFC 9002 sentences, not resolved by the RFC: section
+5.3 says an endpoint "MAY ignore RTT samples if adjusting the RTT sample for
+acknowledgment delay causes the sample to be less than the min_rtt", which
+reads as ignoring the whole sample, min_rtt included; section 5.2 says
+"min_rtt MUST be set to the lesser of min_rtt and latest_rtt (Section 5.1) on
+all other samples", with no exception for ignored ones. `skip` takes the
+reading that meets the MUST, which removes the alternative of leaving min_rtt
+unchanged on an ignored sample. Until the owner decides, that alternative is
+an open question, not a settled rule. -/
+inductive RttUpdate : Rtt → Space → Nat → Nat → Nat → Bool → Rtt → Prop where
+  | first (fresh : rtt.sampled = false) :
+      RttUpdate rtt space sample delay maxAckDelay confirmed ⟨true, sample, sample, sample, sample / 2⟩
+  | later (sampled : rtt.sampled = true)
+      (ignore : ignoreInitial = true → space = .initial)
+      (choice : used = if ignoreInitial then 0 else if confirmed then min delay maxAckDelay else delay) :
+      RttUpdate rtt space sample delay maxAckDelay confirmed
+        (let minimum := min rtt.minimum sample
+         let adjusted := if minimum + used ≤ sample then sample - used else sample
+         let smoothed := (7 * rtt.smoothed + adjusted) / 8
+         { sampled := true, latest := sample, minimum, smoothed,
+           variance := (3 * rtt.variance + (rtt.smoothed - adjusted) + (adjusted - rtt.smoothed)) / 4 })
+  | skip (sampled : rtt.sampled = true) (unconfirmed : confirmed = false)
+      (undercut : sample < min rtt.minimum sample + delay) :
+      RttUpdate rtt space sample delay maxAckDelay confirmed
+        { rtt with latest := sample, minimum := min rtt.minimum sample }
+
+/-- RFC 9002 section 5.1: an ACK frame whose ranges this connection passed to
+recovery yields an RTT sample when "the largest acknowledged packet number is
+newly acknowledged, and at least one of the newly acknowledged packets was
+ack-eliciting"; "An RTT sample MUST NOT be generated on receiving an ACK frame
+that does not newly acknowledge at least one ack-eliciting packet". The sample
+is "latest_rtt = ack_time - send_time_of_largest_acked". The largest
+acknowledged number is the top of the first range (section 19.3 of RFC 9000).
+"Packets sent on other paths do not contribute RTT samples to the current path"
+(section 5.3; RFC 9000 section 9.4), so the largest acknowledged packet is of
+the current congestion epoch. Newly acknowledged means not acknowledged by an
+earlier ACK frame (`peerAcked`). -/
+def RttSample (s : Machine) (space : Space) (ranges : List (Nat × Nat)) (sample : Nat) : Prop :=
+  ∃ low largest rest record, ranges = (low, largest) :: rest ∧
+    s.sent space largest = some record ∧ s.peerAcked space largest = false ∧
+    record.epoch = s.pathEpoch ∧ sample = s.now - record.time ∧
+    ∃ number eliciting, Covers ranges number ∧ s.sent space number = some eliciting ∧
+      s.peerAcked space number = false ∧ eliciting.frames.any Eliciting = true
+      ∧ eliciting.epoch = s.pathEpoch
+
+/-- RFC 9002 sections 6.1.1 and 6.1.2: recommended packet threshold three,
+time threshold nine eighths of the larger RTT, and at least 1 ms granularity. -/
+def LossDelay (rtt : Rtt) : Nat := max (9 * max rtt.latest rtt.smoothed / 8) 1
+
+/-- RFC 9002 section 6.1: "A packet is declared lost if it meets all of the
+following conditions: The packet is unacknowledged, in flight, and was sent
+prior to an acknowledged packet. The packet was sent kPacketThreshold packets
+before an acknowledged packet (Section 6.1.1), or it was sent long enough in
+the past (Section 6.1.2)." `peerAcked` is set when the ACK frame is processed,
+before the verdicts are pulled, so the order of verdicts does not manufacture
+a later acknowledgment. A packet the peer has acknowledged is not lost. -/
+def LossAllowed (s : Machine) (space : Space) (number : Nat) (record : Sent) : Prop :=
+  record.acknowledged = false ∧ record.lost = false ∧ InFlight record.frames ∧
+  s.peerAcked space number = false ∧
+  ∃ later, number < later ∧ s.peerAcked space later = true ∧
+    (number + 3 ≤ later ∨ record.time + LossDelay s.rtt ≤ s.now)
+
+/-- RFC 9002 Appendix A.7 (newly_acked_packets): the ACK ranges cover a sent
+packet number that no earlier ACK frame covered. -/
+def NewlyAcked (s : Machine) (space : Space) (ranges : List (Nat × Nat)) : Prop :=
+  ∃ n, Covers ranges n ∧ n < s.next space ∧ s.peerAcked space n = false
+
+/-- RFC 9002 section 6.2.2.1 and Appendix A.8 (PeerCompletedAddressValidation):
+a server's peer needs none; a client knows the server validated its address
+once a Handshake packet of its own is acknowledged or the handshake is
+confirmed. -/
+def PeerValidated (s : Machine) : Prop :=
+  s.role = .server ∨ s.phase = .confirmed ∨ ∃ n, s.peerAcked .handshake n = true
+
+/-- RFC 9002 sections 5.1 to 5.3 and 6.2.1; Appendix A.7 (OnAckReceived): the
+sender state after an ACK frame of `space` with these ranges and decoded
+delay. The estimator takes a sample exactly when the frame yields one
+(`RttSample`, `RttUpdate`). An ACK that newly acknowledges a packet sets the
+timer again, and resets the PTO backoff unless "the client is unsure if the
+server has validated the client's address" (A.7); section 6.2.1: "a client
+does not reset the PTO backoff factor on receiving acknowledgments in Initial
+packets". Address validation is read after the frame: a newly acknowledged
+Handshake packet completes it. An ACK that newly acknowledges nothing changes
+none of this (A.7: "Nothing to do if there are no newly acked packets"). -/
+def AckRecovery (s : Machine) (space : Space) (ranges : List (Nat × Nat)) (delay : Nat)
+    (rtt : Rtt) (count armed : Nat) : Prop :=
+  ((∃ sample, RttSample s space ranges sample ∧
+      RttUpdate s.rtt space sample delay (peerMaxAckDelay s) (decide (s.phase = .confirmed)) rtt) ∨
+    ((¬ ∃ sample, RttSample s space ranges sample) ∧ rtt = s.rtt)) ∧
+  ((NewlyAcked s space ranges ∧ armed = s.now ∧
+      ((PeerValidated s ∨ space = .handshake) ∧ count = 0 ∨
+        ¬ (PeerValidated s ∨ space = .handshake) ∧ count = s.ptoCount)) ∨
+    (¬ NewlyAcked s space ranges ∧ armed = s.timerSet ∧ count = s.ptoCount))
+
+/-- RFC 9002 section 6.2.2.1 and Appendix A.8: "If no additional data can be
+sent, the server's PTO timer MUST NOT be armed until datagrams have been
+received from the client." -/
+def AmplificationBlocked (s : Machine) : Prop :=
+  s.role = .server ∧ s.validated s.peerAddress = false ∧
+    3 * s.receivedBytes s.peerAddress ≤ s.sentBytes s.peerAddress
+
+/-- RFC 9002 section 6.2.1: an ack-eliciting packet of the space is in flight. -/
+def ElicitingIn (s : Machine) (space : Space) : Prop :=
+  ∃ number record, s.sent space number = some record ∧ record.acknowledged = false ∧
+    record.lost = false ∧ record.frames.any Eliciting = true
+
+/-- RFC 9002 section 6.2.1 and Appendix A.8 (GetPtoTimeAndSpace): a space
+whose PTO timer may be set: its keys are kept, an ack-eliciting packet of it
+is in flight, and "An endpoint MUST NOT set its PTO timer for the Application
+Data packet number space until the handshake is confirmed." -/
+def PtoEligible (s : Machine) (space : Space) : Prop :=
+  s.discarded space = false ∧ ElicitingIn s space ∧ (space = .application → s.phase = .confirmed)
+
+/-- RFC 9002 section 6.1.2 and Appendix A.8: a packet in flight waits on the
+time threshold (loss_time is set), so the timer is the loss timer and no PTO
+is set. -/
+def LossPending (s : Machine) : Prop :=
+  ∃ space number record later, s.discarded space = false ∧ s.sent space number = some record ∧
+    record.acknowledged = false ∧ record.lost = false ∧ InFlight record.frames ∧
+    s.peerAcked space number = false ∧ number < later ∧ s.peerAcked space later = true
+
+/-- RFC 9002 sections 6.2.1 and 6.2.2.1; Appendix A.8 (GetPtoTimeAndSpace,
+SetLossDetectionTimer): the PTO of `space` falls due at `d`. Either the space
+may have a timer, and `d` is its last ack-eliciting send time plus the
+backed-off period; or no space may, the client has no proof that the server
+validated its address, and `d` is one backed-off period after the timer was
+last set, in the Handshake space when Handshake keys are installed and the
+Initial space otherwise. A relation: nothing is chosen. -/
+def PtoAt (s : Machine) (space : Space) (d : Nat) : Prop :=
+  Live s.phase ∧ ¬ AmplificationBlocked s ∧ ¬ LossPending s ∧
+  ((PtoEligible s space ∧ ∃ last, s.lastEliciting space = some last ∧
+      d = last + PtoPeriod s.rtt space (decide (s.phase = .confirmed)) (peerMaxAckDelay s) s.ptoCount) ∨
+   (¬ PeerValidated s ∧ (∀ other, ¬ PtoEligible s other) ∧
+      space = (if s.writeKeys .handshake = true then .handshake else .initial) ∧
+      d = s.timerSet + PtoPeriod s.rtt space false 0 s.ptoCount))
+
+/-- RFC 9002 sections 6.2.1 and 6.2.4: the PTO timer has expired for `space`.
+Section 6.2.1: "When ack-eliciting packets in multiple packet number spaces
+are in flight, the timer MUST be set to the earlier value", so the space of
+the expiry is one whose time is earliest. -/
+def PtoDue (s : Machine) (space : Space) : Prop :=
+  ∃ d, PtoAt s space d ∧ d ≤ s.now ∧ ∀ other d', PtoAt s other d' → d ≤ d'
+
+/-- RFC 9002 section 6.2.4: "Alternatively, instead of sending an
+ack-eliciting packet, the sender MAY mark any packets still in flight as
+lost." Engine choice: the alternative is taken only when an expired PTO finds
+the table without a row for the probe, and it marks one packet, of any space. -/
+def PtoLoss (s : Machine) (space : Space) (number : Nat) (record : Sent) : Prop :=
+  record.acknowledged = false ∧ record.lost = false ∧ InFlight record.frames ∧
+  s.peerAcked space number = false ∧ (∃ timer, PtoDue s timer) ∧
+  ¬ AtMost (SentHeld s) (s.config.sentLimit - 1)
+
+/-- RFC 9002 sections 6.1 and 6.2.4: why a packet is declared lost, with the
+PTO backoff after it. A threshold loss (`LossAllowed`) leaves the backoff. The
+PTO alternative (`PtoLoss`) spends the expiry, so the backoff doubles (section
+6.2.1: "When a PTO timer expires, the PTO backoff MUST be increased"). -/
+def LossCause (s : Machine) (space : Space) (number : Nat) (record : Sent) (count : Nat) : Prop :=
+  LossAllowed s space number record ∧ count = s.ptoCount ∨
+  PtoLoss s space number record ∧ count = s.ptoCount + 1
+
+/-- RFC 9002 section 7.7: "Senders MUST either use pacing or limit such
+bursts. Senders SHOULD limit bursts to the initial congestion window",
+adopted. Times are whole milliseconds, so packets sent at one clock value have
+no delay between them: at one clock value the sender transmits at most the
+initial window plus what pacing at the section's rate sends in one
+millisecond, "rate = N * congestion_window / smoothed_rtt" with N = 5/4. -/
+def BurstLimit (s : Machine) : Nat :=
+  InitialWindow s.maxDatagram + 5 * s.window / (4 * max 1 s.rtt.smoothed)
+
 /-- RFC 9000 sections 12.5, 13.2.6 and 19; RFC 9001 sections 4.1 and 4.1.2:
 processing one frame of a fresh authenticated packet. CRYPTO data at a
 previously installed level "MUST NOT contain data that extends past the end of
@@ -2278,18 +2488,23 @@ inductive FrameStep : Machine → Packet → Frame → List Effect → Machine �
   largest_acked_packet does; it gives no RTT sample, since `RttSample` needs a
   row, and RFC 9002 5.1 only forbids samples. -/
   | ack (expanded : ranges = AckIntervals largest first encodedRanges) (valid : AckRanges ranges)
-      (sent : ∀ n, Covers ranges n → n < s.next p.space) :
+      (sent : ∀ n, Covers ranges n → n < s.next p.space)
+      (recovery : AckRecovery s p.space ranges
+        (delay * 2^((s.parameters.map (·.ackDelayExponent)).getD 3) / 1000) rtt count armed) :
       FrameStep s p (.ack largest delay first encodedRanges ecn)
         [.recoveryAck p.space ranges
           (delay * 2^((s.parameters.map (·.ackDelayExponent)).getD 3) / 1000) ecn]
         { s with peerAcked := setAt s.peerAcked p.space (fun n => s.peerAcked p.space n ||
             (ranges.any (fun range => decide (range.1 ≤ n ∧ n ≤ range.2)) &&
               decide (n < s.next p.space))),
-                 updateAcknowledgedAt := updateAckTime s p.space ranges }
+                 updateAcknowledgedAt := updateAckTime s p.space ranges,
+                 rtt := rtt, ptoCount := count, timerSet := armed }
   | ackConfirms (expanded : ranges = AckIntervals largest first encodedRanges) (valid : AckRanges ranges)
       (sent : ∀ n, Covers ranges n → n < s.next p.space) (client : s.role = .client)
       (active : s.phase = .active) (level : p.space = .application)
-      (oneRtt : ∃ n record, Covers ranges n ∧ s.sent .application n = some record) :
+      (oneRtt : ∃ n record, Covers ranges n ∧ s.sent .application n = some record)
+      (recovery : AckRecovery s p.space ranges
+        (delay * 2^((s.parameters.map (·.ackDelayExponent)).getD 3) / 1000) rtt count armed) :
       FrameStep s p (.ack largest delay first encodedRanges ecn)
         [.recoveryAck p.space ranges
           (delay * 2^((s.parameters.map (·.ackDelayExponent)).getD 3) / 1000) ecn,
@@ -2300,7 +2515,8 @@ inductive FrameStep : Machine → Packet → Frame → List Effect → Machine �
             updateAcknowledgedAt := updateAckTime s p.space ranges,
             peerAcked := setAt s.peerAcked p.space (fun n => s.peerAcked p.space n ||
               (ranges.any (fun range => decide (range.1 ≤ n ∧ n ≤ range.2)) &&
-                decide (n < s.next p.space))) } .handshake)
+                decide (n < s.next p.space))),
+            rtt := rtt, ptoCount := count, timerSet := armed } .handshake)
   | newToken (client : s.role = .client) (nonempty : token ≠ []) :
       FrameStep s p (.newToken token) [.token token] s
   | newConnectionId (nonzero : s.peerId ≠ [])
@@ -2806,7 +3022,8 @@ def Coalescable (s : Machine) : Prop :=
     ((∃ data, Frame.pathChallenge data ∈ frames) →
       s.challenges.length < s.config.responseLimit) ∧
     (Live s.phase → InFlight frames →
-      AtMost (SentHeld s) (s.config.sentLimit - (if frames.any Eliciting then 1 else 2))) ∧
+      AtMost (SentHeld s) (s.config.sentLimit -
+        (if frames.any Eliciting = true ∧ s.probeOwed = some space then 1 else 2))) ∧
     (∀ data, (frames.filter (· == .pathResponse data)).length ≤
       (s.pathResponses.filter (· == (header.address, data))).length) ∧
     (s.donePending = true → space = .application →
@@ -2823,6 +3040,8 @@ def Coalescable (s : Machine) : Prop :=
       (s.datagram.map (·.bytes)).sum + bytes ≤ s.pathMtu header.address ∧
       (s.datagram.map (·.bytes)).sum + bytes ≤ (s.parameters.map (·.maxUdpPayload)).getD 65527) ∧
     SendPermit s header.address bytes frames ∧
+    (Live s.phase → InFlight frames → ¬ (frames.any Eliciting = true ∧ 0 < s.probeBudget) →
+      s.burst + bytes ≤ BurstLimit s) ∧
     FlushOk (recordSend s space number bytes header frames)
 
 /-- RFC 9000 sections 10, 12, 13, 14 and 17; RFC 9001 sections 4, 5 and 6; RFC
@@ -2864,9 +3083,9 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   | clock (retained : s.phase ≠ .closed)
       (notDue : ¬ (Retiring s.phase ∧ ∃ d, s.closeDeadline = some d ∧ d ≤ max s.now now))
       (notIdle : ¬ IdleDue s (max s.now now)) :
-      Step s (.clock now)
-        (if (s.recoveryDeadline.isSome && decide (s.recoveryDeadline.getD 0 ≤ max s.now now))
-         then [.recoveryTime] else []) { expirePaths s (max s.now now) with now := max s.now now }
+      Step s (.clock now) []
+        { expirePaths s (max s.now now) with now := max s.now now,
+                                              burst := if s.now < now then 0 else s.burst }
   | expire (retiring : Retiring s.phase) (deadline : s.closeDeadline = some d)
       (due : d ≤ max s.now now) :
       Step s (.clock now) [] { silence s with now := max s.now now }
@@ -3174,11 +3393,13 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       -- RFC 9002 section 2: a live connection tracks at most `sentLimit`
       -- outstanding packets and sends no further in-flight one without room.
       -- Close and ACK-only packets are not tracked (`recordSend`, `Tracked`).
-      -- An in-flight packet that is not ack-eliciting (ACK and PADDING) leaves
-      -- one row free, so a full table always holds an ack-eliciting packet
-      -- whose PTO is armed.
+      -- Engine choice (RFC 9002 section 6.2.4: "a sender MUST send at least one
+      -- ack-eliciting packet in the packet number space as a probe"): the last
+      -- row is kept for the owed PTO probe, so the engine's own data cannot
+      -- take the room a probe needs.
       (room : Live s.phase → InFlight frames →
-        AtMost (SentHeld s) (s.config.sentLimit - (if frames.any Eliciting then 1 else 2)))
+        AtMost (SentHeld s) (s.config.sentLimit -
+          (if frames.any Eliciting = true ∧ s.probeOwed = some space then 1 else 2)))
       (responseCount : ∀ data, (frames.filter (· == .pathResponse data)).length ≤
         (s.pathResponses.filter (· == (header.address, data))).length)
       -- RFC 9001 section 4.1.2: HANDSHAKE_DONE is sent "as soon as the
@@ -3204,6 +3425,11 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
         (s.datagram.map (·.bytes)).sum + bytes ≤ s.pathMtu header.address ∧
         (s.datagram.map (·.bytes)).sum + bytes ≤ (s.parameters.map (·.maxUdpPayload)).getD 65527)
       (permit : SendPermit s header.address bytes frames)
+      -- RFC 9002 section 7.7: bursts are limited (`BurstLimit`). Section 7.5:
+      -- "Probe packets MUST NOT be blocked by the congestion controller", so
+      -- a PTO probe is exempt; its bytes still count (`recordSend`).
+      (paced : Live s.phase → InFlight frames →
+        ¬ (frames.any Eliciting = true ∧ 0 < s.probeBudget) → s.burst + bytes ≤ BurstLimit s)
       -- RFC 9000 sections 8.2.1, 12.2 and 14.1: a packet leaves its datagram
       -- either ready to flush (PADDING in this packet, or none needed) or
       -- completable by a later coalesced packet the state allows. Without
@@ -3262,13 +3488,11 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- RFC 9001 section 6.6: spent keys that cannot be updated end the connection.
   | keysExhausted (retained : s.phase ≠ .closed) (spent : Unusable s) :
       Step s (.send space number bytes header frames) [.silent .keys, .streamClosed] (silence s)
-  -- RFC 9002 sections 6.2.1 and 7: recovery reports its timer, window, flight,
-  -- current PTO, and whether a recovery period has just begun.
-  | recovery (live : Live s.phase) (minimum : 2 * s.maxDatagram ≤ window)
-      (accounting : flight = FlightBytes s) :
-      Step s (.recovery deadline window flight pto entering) []
-        { s with recoveryDeadline := deadline, window := window, inFlight := flight, pto := pto,
-                 recoveryCredit := entering }
+  -- RFC 9002 section 7: the congestion controller, the one replaceable part
+  -- of the sender, reports its window and whether a recovery period has just
+  -- begun (section 7.3.2). Section 7.2: the window is at least two datagrams.
+  | recovery (live : Live s.phase) (minimum : 2 * s.maxDatagram ≤ window) :
+      Step s (.recovery window entering) [] { s with window := window, recoveryCredit := entering }
   -- RFC 9000 section 9.4: packets of an earlier congestion epoch give the
   -- controller no feedback and no longer count in flight.
   -- RFC 9002 Appendix A.7: only newly acknowledged packets are processed, so
@@ -3283,19 +3507,30 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
           sent := setAt s.sent space
             (setAt (s.sent space) number (some { record with acknowledged := true })) }
           space record.frames)
+  -- RFC 9002 section 6.1: loss by the packet or the time threshold; section
+  -- 6.2.4: or, in place of a probe the table has no row for, at an expired
+  -- PTO (`LossCause`). Appendix A.7 and A.9: the timer is set again after
+  -- loss detection and after an expiry.
   | lost (live : Live s.phase) (sent : s.sent space number = some record)
-      (unacked : record.acknowledged = false) (once : record.lost = false) :
+      (unacked : record.acknowledged = false) (once : record.lost = false)
+      (cause : LossCause s space number record count) :
       Step s (.lost space number)
         (if record.epoch = s.pathEpoch then [.feedback space number false] else [])
         (lose { s with
           inFlight := s.inFlight - CurrentBytes s record,
           sent := setAt s.sent space
-            (setAt (s.sent space) number (some { record with lost := true })) } record)
-  -- RFC 9002 sections 6.2.1 and 6.2.4: no Application PTO before confirmation;
-  -- a PTO owes one ack-eliciting probe and allows two probe datagrams.
+            (setAt (s.sent space) number (some { record with lost := true })),
+          ptoCount := count, timerSet := s.now } record)
+  -- RFC 9002 sections 6.2.1 and 6.2.4: when the PTO timer expires
+  -- (`PtoDue`), the backoff doubles, one ack-eliciting probe is owed in the
+  -- space and two probe datagrams are allowed. The probe needs a row (`room`);
+  -- with none, `Step.lost` with `PtoLoss` is the step.
   | probe (live : Live s.phase) (keys : s.writeKeys space = true)
-      (confirmation : space = .application → s.phase = .confirmed) :
-      Step s (.probe space) [] { s with probeOwed := some space, probeBudget := 2 }
+      (expired : PtoDue s space)
+      (room : AtMost (SentHeld s) (s.config.sentLimit - 1)) :
+      Step s (.probe space) []
+        { s with probeOwed := some space, probeBudget := 2,
+                 ptoCount := s.ptoCount + 1, timerSet := s.now }
   -- RFC 9000 sections 7.2, 8.1.2, 17.2.5.1 and 17.2.5.2: at most one Retry,
   -- before any server packet, with a nonempty token and a Source Connection ID
   -- different from the Destination Connection ID of the client's Initial ("A
@@ -3321,7 +3556,9 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
           sealed := setAt s.sealed .initial 0, sent := setAt s.sent .initial (fun _ => none),
           initialSealed := setAt s.initialSealed s.config.startVersion 0,
           initialFailures := setAt s.initialFailures s.config.startVersion 0,
-          inFlight := s.inFlight - SpaceFlight s .initial, recoveryDeadline := none }
+          inFlight := s.inFlight - SpaceFlight s .initial,
+          rtt := initialRtt, ptoCount := 0, timerSet := s.now,
+          lastEliciting := setAt s.lastEliciting .initial none }
   -- RFC 9000 section 17.2.5.2: a Retry that fails any of these conditions is
   -- discarded.
   | noRetry (retained : s.phase ≠ .closed)
@@ -4267,13 +4504,16 @@ now: it is live, holds usable write keys, has room under amplification for that
 address, the window or a PTO probe admits it, and it holds an active peer
 connection ID it may use toward that address. Without one, "it will not be able
 to send anything on the new path until the peer provides one" (section 9.3).
-It also has room to track one more outstanding packet (`Step.send`'s `room`). -/
+It also has room to track one more outstanding packet while keeping the row
+reserved for a PTO probe (`Step.send`'s `room`, RFC 9002 section 6.2.4), and
+room under the burst limit for a full-sized packet (`Step.send`'s `paced`, RFC
+9002 section 7.7). -/
 def SendableTo (s : Machine) (space : Space) (address : Address) : Prop :=
   Live s.phase ∧ s.writeKeys space = true ∧ ¬ KeysSpent s space ∧ ¬ Unusable s ∧
   (s.validated address = false → s.sentBytes address + 1200 ≤ 3 * s.receivedBytes address) ∧
   (s.inFlight + 1200 ≤ s.window ∨ 0 < s.probeBudget) ∧
   (∃ cid, UsableDestination s cid ∧ IdOnPath s cid address) ∧
-  AtMost (SentHeld s) (s.config.sentLimit - 1)
+  AtMost (SentHeld s) (s.config.sentLimit - 2) ∧ s.burst + 1200 ≤ BurstLimit s
 
 /-- The same, to the current peer address. -/
 def Sendable (s : Machine) (space : Space) : Prop := SendableTo s space s.peerAddress
@@ -4921,74 +5161,6 @@ theorem done_packet_resolves (step : Step s (.packet p) out t)
   case closingPeer phase => simp_all
   case drainingPacket phase => simp_all
 
-/-- RFC 9002 sections 5.1 to 5.3: an RTT sample updates the estimator. The
-first sample initializes it. Later samples update the unadjusted minimum; the
-ACK delay MAY be ignored for Initial packets (`ignoreInitial`), is used
-unclamped before confirmation (the SHOULD to ignore max_ack_delay), is clamped
-to max_ack_delay after confirmation, and is never subtracted below min_rtt.
-rttvar is computed from the old smoothed_rtt, as in the verified RFC Editor
-correction to section 5.3 and Appendix A.7 (the printed section 5.3 uses the
-new one); this is the shared `RttSpec.Quic.update`. Before confirmation a sample MAY be ignored when the
-adjustment would undercut min_rtt (`skip`): the skip leaves smoothed_rtt and
-rttvar unchanged, but min_rtt still takes the sample.
-DISAGREEMENT between two RFC 9002 sentences, not resolved by the RFC: section
-5.3 says an endpoint "MAY ignore RTT samples if adjusting the RTT sample for
-acknowledgment delay causes the sample to be less than the min_rtt", which
-reads as ignoring the whole sample, min_rtt included; section 5.2 says
-"min_rtt MUST be set to the lesser of min_rtt and latest_rtt (Section 5.1) on
-all other samples", with no exception for ignored ones. `skip` takes the
-reading that meets the MUST, which removes the alternative of leaving min_rtt
-unchanged on an ignored sample. Until the owner decides, that alternative is
-an open question, not a settled rule. -/
-inductive RttUpdate : Rtt → Space → Nat → Nat → Nat → Bool → Rtt → Prop where
-  | first (fresh : rtt.sampled = false) :
-      RttUpdate rtt space sample delay maxAckDelay confirmed ⟨true, sample, sample, sample, sample / 2⟩
-  | later (sampled : rtt.sampled = true)
-      (ignore : ignoreInitial = true → space = .initial)
-      (choice : used = if ignoreInitial then 0 else if confirmed then min delay maxAckDelay else delay) :
-      RttUpdate rtt space sample delay maxAckDelay confirmed
-        (let minimum := min rtt.minimum sample
-         let adjusted := if minimum + used ≤ sample then sample - used else sample
-         let smoothed := (7 * rtt.smoothed + adjusted) / 8
-         { sampled := true, latest := sample, minimum, smoothed,
-           variance := (3 * rtt.variance + (rtt.smoothed - adjusted) + (adjusted - rtt.smoothed)) / 4 })
-  | skip (sampled : rtt.sampled = true) (unconfirmed : confirmed = false)
-      (undercut : sample < min rtt.minimum sample + delay) :
-      RttUpdate rtt space sample delay maxAckDelay confirmed
-        { rtt with latest := sample, minimum := min rtt.minimum sample }
-
-/-- RFC 9002 section 5.1: an ACK frame whose ranges this connection passed to
-recovery yields an RTT sample when "the largest acknowledged packet number is
-newly acknowledged, and at least one of the newly acknowledged packets was
-ack-eliciting"; "An RTT sample MUST NOT be generated on receiving an ACK frame
-that does not newly acknowledge at least one ack-eliciting packet". The sample
-is "latest_rtt = ack_time - send_time_of_largest_acked". The largest
-acknowledged number is the top of the first range (section 19.3 of RFC 9000).
-"Packets sent on other paths do not contribute RTT samples to the current path"
-(section 5.3; RFC 9000 section 9.4), so the largest acknowledged packet is of
-the current congestion epoch. Newly acknowledged means not acknowledged by an
-earlier ACK frame (`peerAcked`). -/
-def RttSample (s : Machine) (space : Space) (ranges : List (Nat × Nat)) (sample : Nat) : Prop :=
-  ∃ low largest rest record, ranges = (low, largest) :: rest ∧
-    s.sent space largest = some record ∧ s.peerAcked space largest = false ∧
-    record.epoch = s.pathEpoch ∧ sample = s.now - record.time ∧
-    ∃ number eliciting, Covers ranges number ∧ s.sent space number = some eliciting ∧
-      s.peerAcked space number = false ∧ eliciting.frames.any Eliciting = true
-      ∧ eliciting.epoch = s.pathEpoch
-
-/-- RFC 9002 sections 6.1.1 and 6.1.2: recommended packet threshold three,
-time threshold nine eighths of the larger RTT, and at least 1 ms granularity. -/
-def LossDelay (rtt : Rtt) : Nat := max (9 * max rtt.latest rtt.smoothed / 8) 1
-
-/-- RFC 9002 section 6.1: loss requires an unacknowledged packet in flight
-and an acknowledged later packet in the same space, plus either threshold.
-peerAcked is set when the ACK reaches recovery, before its notifications are
-pulled, so the notification order does not manufacture a later acknowledgment. -/
-def LossAllowed (s : Machine) (rtt : Rtt) (space : Space) (number : Nat) (record : Sent) : Prop :=
-  record.acknowledged = false ∧ record.lost = false ∧ InFlight record.frames ∧
-  ∃ later, number < later ∧ s.peerAcked space later = true ∧
-    (number + 3 ≤ later ∨ record.time + LossDelay rtt ≤ s.now)
-
 /-- RFC 9002 sections 7.3.1 and 7.3.2: reference only. The example NewReno
 controller does not grow while application-limited or for packets sent before
 recovery began; otherwise growth follows slow start or congestion avoidance.
@@ -5008,7 +5180,7 @@ def RenoLossWindow (window maxDatagram : Nat) (alreadyRecovering : Bool) : Nat :
 three unbacked-off PTO durations, uses max_ack_delay regardless of space,
 contains two lost ack-eliciting packets after the first RTT sample, and contains
 no acknowledged packet between their send times. The window reduction it
-requires is a duty of the recovery neighbor (`RecoveryContract.persistent`). -/
+requires is a duty of the recovery neighbor (`CongestionContract`, QuicConnDuties). -/
 def PersistentCongestion (s : Machine) (rtt : Rtt) (firstSample maxAckDelay start finish : Nat) : Prop :=
   firstSample < start ∧ start < finish ∧
   3 * (rtt.smoothed + max (4 * rtt.variance) 1 + maxAckDelay) < finish - start ∧
@@ -5023,249 +5195,6 @@ def PersistentCongestion (s : Machine) (rtt : Rtt) (firstSample maxAckDelay star
 /-- RFC 9002 section 7.6.2: "When persistent congestion is declared, the
 sender's congestion window MUST be reduced to the minimum congestion window". -/
 def PersistentWindow (maxDatagram window : Nat) : Prop := window = 2 * maxDatagram
-
-/-- RFC 9002 sections 7.6.1 and 7.6.2: at step `n` the sent history shows
-persistent congestion. The first RTT sample is taken at a step whose estimates
-are sampled, and its time is that step's clock; the duration uses the peer's
-max_ack_delay (25 ms by default, RFC 9000 section 18.2) "regardless of" space. -/
-def CongestionShown (run : Run) (estimates : Nat → Rtt) (n : Nat) : Prop :=
-  ∃ sample start finish, (estimates sample).sampled = true ∧
-    PersistentCongestion (run.state n) (estimates n) (run.state sample).now
-      (((run.state n).parameters.map (·.maxAckDelay)).getD 25 ) start finish
-
-/-- RFC 9002 section 6.2.1: an ack-eliciting packet in flight in a space whose
-PTO timer may be set: "When an ack-eliciting packet is transmitted, the sender
-schedules a timer", never for Application data before confirmation, and not
-for a space whose keys are discarded (section 6.4). -/
-def ElicitingInFlight (s : Machine) : Prop :=
-  ∃ space number record, s.sent space number = some record ∧ s.discarded space = false ∧
-    record.acknowledged = false ∧ record.lost = false ∧ record.frames.any Eliciting = true ∧
-    (space = .application → s.phase = .confirmed)
-
-/-- RFC 9000 sections 10.1 and 10.2; RFC 9002 section 6.2.1: the bound on the
-unbacked-off PTO period the recovery neighbor can report. It depends only on
-the RTT estimates and the peer's max_ack_delay (below 2^14 ms, RFC 9000
-section 18.2). smoothed_rtt and rttvar are averages of measured RTT samples
-(RFC 9002 section 5.3), and a sample is taken only when an acknowledgment
-arrives (section 5.1, required by `RecoveryContract.estimator`), so a peer that
-falls silent adds no sample and the estimates stop changing. The size of the
-samples is a property of the path, not of the PTO backoff. -/
-def RttBounded (run : Run) (estimates : Nat → Rtt) : Prop :=
-  ∃ bound, ∀ n, PtoPeriod (estimates n) .application true
-    (((run.state n).parameters.map (·.maxAckDelay)).getD 25 ) 0 ≤ bound
-
-/-- RFC 9002 sections 6.1.2, 6.2.1, 6.2.2 and 6.2.2.1: a loss detection or PTO
-deadline computed afresh, as section 6.2.2 requires after a key discard, from
-the spaces whose keys remain. It is one of:
-* the time threshold loss time of an unacknowledged packet in flight that has
-  an acknowledged later packet in its space (section 6.1.2);
-* the PTO of the last ack-eliciting packet in flight in a space (section
-  6.2.1: "When an ack-eliciting packet is transmitted, the sender schedules a
-  timer for the PTO period"), never for Application data before confirmation;
-* at a client with no ack-eliciting packet in flight, which must still arm the
-  timer (section 6.2.2.1), one PTO from now.
-The PTO backoff is `count`. Section 6.2.2 requires only that the timers be
-reset; it does not say the backoff is cleared (only Appendix A.9's
-non-normative `pto_count = 0` does), so after a key discard any backoff is
-allowed. `fresh` holds after a Retry, where section 6.3 says clients "reset
-congestion control and loss recovery state, including resetting any pending
-timers"; the backoff is part of that state, so it must be zero. -/
-def ResetDeadline (fresh : Prop) (s : Machine) (rtt : Rtt) (deadline : Nat) : Prop :=
-  (∃ space number record, s.discarded space = false ∧ s.sent space number = some record ∧
-    record.acknowledged = false ∧ record.lost = false ∧ InFlight record.frames ∧
-    (∃ later, number < later ∧ s.peerAcked space later = true) ∧
-    deadline = record.time + LossDelay rtt) ∨
-  ∃ count, (fresh → count = 0) ∧
-  ((∃ space number record, s.discarded space = false ∧ s.sent space number = some record ∧
-    record.acknowledged = false ∧ record.lost = false ∧ record.frames.any Eliciting = true ∧
-    (space = .application → s.phase = .confirmed) ∧
-    (∀ other later, s.sent space other = some later → later.acknowledged = false →
-      later.lost = false → later.frames.any Eliciting = true → later.time ≤ record.time) ∧
-    deadline = record.time + PtoPeriod rtt space (decide (s.phase = .confirmed))
-      ((s.parameters.map (·.maxAckDelay)).getD 25) count) ∨
-  (s.role = .client ∧ ¬ ElicitingInFlight s ∧
-    deadline = s.now + PtoPeriod rtt .handshake false 0 count))
-
-/-- RFC 9002 section 7.7: the bytes of packets counted in flight that one
-step's output transmits. -/
-def FlightSent : List Effect → Nat
-  | [] => 0
-  | .transmit _ _ bytes _ frames :: rest =>
-      (if CountsInFlight frames then bytes else 0) + FlightSent rest
-  | _ :: rest => FlightSent rest
-
-/-- The bytes counted in flight that steps `n` to `n + count - 1` transmit. -/
-def FlightSentFrom (run : Run) (n : Nat) : Nat → Nat
-  | 0 => 0
-  | count + 1 => FlightSentFrom run n count + FlightSent (run.output (n + count))
-
-/-- RFC 9002 sections 5, 6 and 7; RFC 9000 section 8.1: obligations on the
-recovery neighbor's notification history. `estimates` is its path RTT history
-(`estimates n` is the estimate before step `n`): it starts at the initial RTT
-and changes only by an RTT sample of an ACK frame processed at that step or by
-a congestion reset. Loss follows the thresholds, or marks in-flight packets
-lost on an expired PTO; a probe follows an expired timer and is never for
-Application data before confirmation; the reported PTO is the unbacked-off
-PTO period of the current estimates; a timer is set while an ack-eliciting
-packet is in flight, unless a server can send nothing more before address
-validation; on a client without acknowledged Handshake packets before
-confirmation the PTO timer stays armed and the anti-deadlock probe goes to
-Initial without Handshake keys, otherwise to Handshake; an expired timer is
-acted on by a probe or a loss declaration; persistent congestion reduces the
-window to the minimum; a congestion reset restarts the RTT estimator. PTO alone
-does not close the connection. -/
-structure RecoveryContract (run : Run) (estimates : Nat → Rtt) : Prop where
-  /- RFC 9002 sections 6.1 and 6.2.4: a packet is declared lost by the packet
-  or time threshold, or, on an expired PTO, "instead of sending an ack-eliciting
-  packet, the sender MAY mark any packets still in flight as lost". -/
-  loss : ∀ n space number, run.event n = .lost space number →
-    ∃ record, (run.state n).sent space number = some record ∧
-      (LossAllowed (run.state n) (estimates n) space number record ∨
-        record.acknowledged = false ∧ record.lost = false ∧ InFlight record.frames ∧
-        ∃ deadline, (run.state n).recoveryDeadline = some deadline ∧ deadline ≤ (run.state n).now)
-  /- RFC 9002 sections 5.3 and 6.2.2: "Before any RTT samples are available
-  for a new path or when the estimator is reset, the estimator is initialized
-  using the initial RTT", adopted here as the 333 ms the RFC says the initial
-  RTT SHOULD be. -/
-  initialEstimate : estimates 0 = initialRtt
-  /- RFC 9002 sections 5.1 to 5.3: without a congestion reset the estimator
-  changes only at a step that hands recovery an ACK frame yielding an RTT
-  sample (`RttSample`), and there it takes that sample by `RttUpdate`: "An RTT
-  sample MUST NOT be generated on receiving an ACK frame that does not newly
-  acknowledge at least one ack-eliciting packet", "min_rtt MUST be set to the
-  latest_rtt on the first RTT sample", and so on. The ACK delay is the decoded
-  delay of the ACK frame, and max_ack_delay is the peer's (25 ms by default,
-  RFC 9000 section 18.2). "After the handshake is confirmed" reads the state
-  before the packet. -/
-  estimator : ∀ n, Effect.recoveryReset ∉ run.output n →
-    (estimates (n + 1) = estimates n ∧
-      ¬ ∃ space ranges delay ecn sample, Effect.recoveryAck space ranges delay ecn ∈ run.output n ∧
-        RttSample (run.state n) space ranges sample) ∨
-    ∃ space ranges delay ecn sample, Effect.recoveryAck space ranges delay ecn ∈ run.output n ∧
-      RttSample (run.state n) space ranges sample ∧
-      RttUpdate (estimates n) space sample delay
-        (((run.state n).parameters.map (·.maxAckDelay)).getD 25 )
-        (decide ((run.state n).phase = .confirmed)) (estimates (n + 1))
-  probe : ∀ n space, run.event n = .probe space →
-    ∃ deadline, (run.state n).recoveryDeadline = some deadline ∧ deadline ≤ (run.state n).now
-  /- RFC 9002 section 6.2.4: a probe is owed only when its packet can be
-  tracked. With the table full the expired timer is discharged by the loss
-  alternative ("the sender MAY mark any packets still in flight as lost"). -/
-  probeRoom : ∀ n space, run.event n = .probe space →
-    AtMost (SentHeld (run.state n)) ((run.state n).config.sentLimit - 1)
-  ptoAmplification : ∀ n space, run.event n = .probe space →
-    (run.state n).validated (run.state n).peerAddress = false →
-      (run.state n).sentBytes (run.state n).peerAddress <
-        3 * (run.state n).receivedBytes (run.state n).peerAddress
-  /- RFC 9000 sections 10.1 and 10.2 use "the current PTO" to size the idle
-  timeout and the closing and draining periods. Adopted reading: that is the
-  PTO period of RFC 9002 section 6.2.1 without the backoff. The backoff doubles
-  the period on every expiry and resets only on an acknowledgment, while RFC
-  9002 section 6.2.1 says "The total length of time over which consecutive
-  PTOs expire is limited by the idle timeout" and RFC 9000 section 10.1 sizes
-  that timeout so "multiple PTOs" expire "prior to idle timeout"; both hold
-  only if the idle period does not grow with the backoff. The backoff belongs
-  to the recovery neighbor's own timer (`deadline`). -/
-  pto : ∀ n deadline window flight pto entering,
-    run.event n = .recovery deadline window flight pto entering →
-    ∃ space, pto = PtoPeriod (estimates n) space
-      (decide ((run.state n).phase = .confirmed))
-      (((run.state n).parameters.map (·.maxAckDelay)).getD 25 ) 0
-  /- RFC 9002 section 6.2.1: "When an ack-eliciting packet is transmitted, the
-  sender schedules a timer for the PTO period". With an ack-eliciting packet in
-  flight a timer is set: the PTO timer or, in its place, the time-threshold
-  loss timer (section 6.1.2), which expires earlier. The exception is section
-  6.2.2.1: "If no additional data can be sent, the server's PTO timer MUST NOT
-  be armed until datagrams have been received from the client". -/
-  ptoArmed : ∀ n deadline window flight pto entering,
-    run.event n = .recovery deadline window flight pto entering →
-    Live (run.state n).phase → ElicitingInFlight (run.state n) →
-    ¬ ((run.state n).role = .server ∧ (run.state n).validated (run.state n).peerAddress = false ∧
-      3 * (run.state n).receivedBytes (run.state n).peerAddress ≤
-        (run.state n).sentBytes (run.state n).peerAddress) →
-    deadline.isSome = true
-  /- RFC 9002 section 7.6.2: "When persistent congestion is declared, the
-  sender's congestion window MUST be reduced to the minimum congestion window
-  (kMinimumWindow)". Persistent congestion is declared on the loss
-  notification that first makes it show, and the first window reported after
-  it is the minimum, two maximum datagrams (section 7.2). -/
-  persistent : ∀ n m deadline window flight pto entering, n < m →
-    (∃ space number, run.event n = .lost space number) →
-    ¬ CongestionShown run estimates n → CongestionShown run estimates (n + 1) →
-    (∀ k, n < k → k < m → ∀ d w f p e, run.event k ≠ .recovery d w f p e) →
-    run.event m = .recovery deadline window flight pto entering →
-    PersistentWindow (run.state m).maxDatagram window
-  antiDeadlock : ∀ n space, run.event n = .probe space → (run.state n).role = .client →
-    Live (run.state n).phase → (run.state n).phase ≠ .confirmed →
-    (∀ number, (run.state n).peerAcked .handshake number = false) →
-    (space = .initial ∨ space = .handshake) ∧
-    (space = .initial ↔ (run.state n).writeKeys .handshake = false)
-  /- RFC 9002 section 6.2.2.1: "the client MUST set the PTO timer if the client
-  has not received an acknowledgment for any of its Handshake packets and the
-  handshake is not confirmed ... even if there are no packets in flight". -/
-  armed : ∀ n deadline window flight pto entering,
-    run.event n = .recovery deadline window flight pto entering → (run.state n).role = .client →
-    Live (run.state n).phase → (run.state n).phase ≠ .confirmed →
-    (∀ number, (run.state n).peerAcked .handshake number = false) → deadline.isSome = true
-  /- RFC 9002 sections 6.2.4 and A.9: an expired timer is acted on. "When a
-  PTO timer expires, a sender MUST send at least one ack-eliciting packet in the
-  packet number space as a probe", or it "MAY mark any packets still in flight
-  as lost"; a time-threshold timer declares loss ("assert(!lost_packets.empty())",
-  A.9); "Timers set in the past fire immediately" (A.8). Moving the deadline
-  to a later time does not discharge an expired timer. The timer is dropped
-  without action only when a later report sets none, which `ptoArmed` and
-  `armed` allow only when nothing needs one. -/
-  fires : ∀ n deadline, (run.state n).recoveryDeadline = some deadline →
-    deadline ≤ (run.state n).now →
-    ∃ m, n ≤ m ∧ ((∃ space, run.event m = .probe space) ∨
-      (∃ space number, run.event m = .lost space number) ∨
-      (run.state m).recoveryDeadline = none ∨ ¬ Live (run.state m).phase)
-  /- RFC 9000 section 9.4: on a congestion reset the RTT estimator returns to
-  its initial values (RFC 9002 Appendix A.3). -/
-  reset : ∀ n, Effect.recoveryReset ∈ run.output n → estimates (n + 1) = initialRtt
-  /- RFC 9002 section 6.2.2: "When Initial or Handshake keys are discarded,
-  the PTO and loss detection timers MUST be reset, because discarding keys
-  indicates forward progress and the loss detection timer might have been set
-  for a now-discarded packet number space". `discard` clears the timer, so a
-  deadline armed for the discarded space never fires (`fires`, `probe` and
-  `loss` need a set deadline). Before the clock advances, recovery's next
-  report sets the timer afresh (`ResetDeadline`), only for spaces whose keys
-  remain. `Step.retry` also discards the Initial space; there RFC 9002
-  section 6.3 resets all loss recovery state, so the backoff restarts at zero. -/
-  discardReset : ∀ n space, Effect.recoveryDiscard space ∈ run.output n →
-    Live (run.state (n + 1)).phase →
-    ∃ m, n < m ∧ (run.state m).now = (run.state (n + 1)).now ∧
-      (∀ k, n < k → k < m → ∀ d w f p e, run.event k ≠ .recovery d w f p e) ∧
-      ((∃ deadline window flight pto entering,
-          run.event m = .recovery deadline window flight pto entering ∧
-          ∀ d, deadline = some d →
-            ResetDeadline (∃ peer token, run.event n = .retry peer token)
-              (run.state m) (estimates m) d) ∨
-        ¬ Live (run.state m).phase)
-  /- RFC 9002 section 7.7: "Senders MUST either use pacing or limit such
-  bursts. Senders SHOULD limit bursts to the initial congestion window",
-  adopted. Times are whole milliseconds, so packets sent at one clock value
-  have no delay between them. At one clock value the sender transmits at most
-  the initial window, plus what pacing at the section's rate sends in one
-  millisecond: "rate = N * congestion_window / smoothed_rtt", with N = 5/4
-  ("small, but at least 1 (for example, 1.25)"). The window and RTT are those
-  of a step in the burst. This engine does not use the section's MAY of a
-  higher limit on a path known to absorb larger bursts. -/
-  paced : ∀ n count, (∀ i, i < count → (run.state (n + i)).now = (run.state n).now) →
-    ∃ i, i ≤ count ∧ FlightSentFrom run n count ≤
-      InitialWindow (run.state (n + i)).maxDatagram +
-        5 * (run.state (n + i)).window / (4 * max 1 (estimates (n + i)).smoothed)
-  /- RFC 9002 section 7.4: "Endpoints MUST NOT ignore the loss of packets
-  that were sent after the earliest acknowledged packet in a given packet
-  number space." A packet above an acknowledged one in its space that meets a
-  loss threshold is declared lost, unless it is acknowledged first, its space
-  is discarded, or the connection ends. -/
-  unignored : ∀ n space number record, (run.state n).sent space number = some record →
-    (∃ earlier, earlier < number ∧ (run.state n).peerAcked space earlier = true) →
-    LossAllowed (run.state n) (estimates n) space number record →
-    ∃ m, n ≤ m ∧ (run.event m = .lost space number ∨
-      ((run.state m).sent space number).any (·.acknowledged) = true ∨
-      (run.state m).sent space number = none ∨ ¬ Live (run.state m).phase)
 
 /-- RFC 9002 section 6.1.2: the loss time threshold cannot undercut the
 timer's granularity, independently of the measured RTT. -/
@@ -5326,105 +5255,12 @@ the two-datagram floor. -/
 theorem loss_window_floor : 2 * maxDatagram ≤ RenoLossWindow window maxDatagram false := by
   exact Nat.le_max_right _ _
 
-/-- RFC 9002 section 6.2.1: frame processing never changes the current PTO. -/
-theorem frame_pto (h : FrameStep s p frame out t) : t.pto = s.pto := by
-  cases h <;> rfl
-
-theorem frames_pto (h : Frames s p frames (.ok out t)) : t.pto = s.pto := by
-  generalize result : Outcome.ok out t = outcome at h
-  induction h generalizing out t with
-  | nil => cases result; rfl
-  | stop => cases result; rfl
-  | cons _ frame _ ih =>
-      cases result
-      exact (ih rfl).trans (frame_pto frame)
-  | later => cases result
-  | fail => cases result
-
-theorem apply_generation_pto (s : Machine) (p : Packet) :
-    (applyGeneration s p).pto = s.pto := by
-  unfold applyGeneration
-  split
-  · rfl
-  · split <;> rfl
-
-theorem acknowledge_pto (s : Machine) (space : Space) (frames : List Frame) :
-    (acknowledge s space frames).pto = s.pto := by
-  induction frames generalizing s with
-  | nil => rfl
-  | cons frame frames ih =>
-      have h := ih (acknowledgeFrame s space frame)
-      cases frame <;> simpa [acknowledge, List.foldl_cons, acknowledgeFrame] using h
-
-theorem lose_pto (s : Machine) (record : Sent) : (lose s record).pto = s.pto := by
-  unfold lose
-  generalize record.frames = frames
-  induction frames generalizing s with
-  | nil => rfl
-  | cons frame frames ih =>
-      have h := ih (loseFrame s frame)
-      cases frame <;> simpa [List.foldl_cons, loseFrame] using h
-
-theorem send_frames_pto (address : Address) (s : Machine) (frames : List Frame) :
-    (frames.foldl (sendFrameState address) s).pto = s.pto := by
-  induction frames generalizing s with
-  | nil => rfl
-  | cons frame frames ih =>
-      have h := ih (sendFrameState address s frame)
-      cases frame <;> simpa [List.foldl_cons, sendFrameState] using h
-
-theorem record_send_pto :
-    (recordSend s space number bytes header frames).pto = s.pto := by
-  have base := send_frames_pto header.address s frames
-  simp only [recordSend]
-  split <;> exact base
-
-/-- RFC 9002 section 6.2.1; RFC 9000 sections 10.1 and 10.2: only a recovery
-report changes the current PTO, and then to the reported value. -/
-theorem step_pto (h : Step s event out t) :
-    t.pto = s.pto ∨ ∃ deadline window flight entering,
-      event = .recovery deadline window flight t.pto entering := by
-  cases h <;> try (left; rfl)
-  case receive frames _ _ =>
-    left
-    have same := frames_pto frames
-    rw [apply_generation_pto] at same
-    simp only [creditNew, observePath]
-    split <;> simp [discard, recordReceive, same]
-  case send => left; exact record_send_pto
-  case acked => left; exact acknowledge_pto _ _ _
-  case lost => left; exact lose_pto _ _
-  case recovery => right; exact ⟨_, _, _, _, rfl⟩
-
 /-- RFC 9002 section 6.2.1: without the backoff, the PTO period of any space
 is at most the Application one after confirmation, which adds max_ack_delay. -/
 theorem pto_period_le (rtt : Rtt) (space : Space) (confirmed : Bool) (maxAckDelay : Nat) :
     PtoPeriod rtt space confirmed maxAckDelay 0 ≤ PtoPeriod rtt .application true maxAckDelay 0 := by
   simp only [PtoPeriod, RttSpec.Quic.pto, Rtt.shared, Nat.pow_zero, Nat.mul_one]
   split <;> simp [Space.shared]
-
-/-- RFC 9000 sections 10.1 and 10.2; RFC 9002 sections 6.2.1 and 6.2.2: the
-current PTO stays bounded when the recovery neighbor meets its contract and
-the RTT estimates stay bounded. It starts at the approximately one second initial PTO and
-afterwards is the unbacked-off PTO period of the estimates. -/
-theorem recovery_pto_bounded (run : Run) (contract : RecoveryContract run estimates)
-    (rtt : RttBounded run estimates) : ∃ bound, ∀ n, (run.state n).pto ≤ bound := by
-  obtain ⟨bound, below⟩ := rtt
-  refine ⟨max InitialPto bound, fun n => ?_⟩
-  induction n with
-  | zero =>
-      obtain ⟨role, aead, config, localId, original, peer, token, address, validatedToken, _, first⟩ :=
-        run.start
-      rw [first]
-      exact Nat.le_max_left _ _
-  | succ n ih =>
-      rcases run.valid n with step | ⟨_, same, _⟩
-      · rcases step_pto step with same | ⟨deadline, window, flight, entering, event⟩
-        · rw [same]; exact ih
-        · obtain ⟨space, value⟩ := contract.pto n deadline window flight _ entering event
-          rw [value]
-          exact Nat.le_trans (pto_period_le _ _ _ _) (Nat.le_trans (below n) (Nat.le_max_right _ _))
-      · rw [same]; exact ih
 
 /-! ## RFC examples and rejected runs -/
 
@@ -5588,12 +5424,12 @@ example : TlsNegotiates oldServerHello 0x0303 ∧ (0x0303 : UInt16) < Tls.Versio
   ⟨⟨by simp only [Tls.ServerHello.IsRetry, oldServerHello]; decide,
     .inr ⟨by simp [Tls.HasExt, oldServerHello, Tls.ServerHello.exts], rfl⟩⟩, by decide⟩
 
-/-- RFC 9002 section 6.2.2: discarding keys clears the recovery timer. -/
-example (s : Machine) : (discard s .initial).recoveryDeadline = none := rfl
+/-- RFC 9002 section 6.2.2: discarding keys clears the space's last ack-eliciting send time. -/
+example (s : Machine) : (discard s .initial).lastEliciting .initial = none := by simp [discard]
 
 /-- RFC 9002 section 7.7: with a window of ten 1200-byte datagrams and the
 initial 333 ms smoothed RTT, thirteen full datagrams at one clock value
-exceed the burst `RecoveryContract.paced` allows; ten do not. -/
+exceed `BurstLimit`; ten do not. -/
 example : ¬ 13 * 1200 ≤ InitialWindow 1200 + 5 * (10 * 1200) / (4 * max 1 initialRtt.smoothed) ∧
     10 * 1200 ≤ InitialWindow 1200 + 5 * (10 * 1200) / (4 * max 1 initialRtt.smoothed) := by
   decide

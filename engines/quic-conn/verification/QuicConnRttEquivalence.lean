@@ -19,15 +19,11 @@ Kept as the engine's own, with bridges:
   they are the same: an update is allowed exactly when it is the shared
   update under some choice, for every backoff count. Both take rttvar from
   the old smoothed_rtt (the verified correction to RFC 9002 section 5.3).
-* `ResetDeadline` stays. RFC 9002 section 6.2.2 requires that "the PTO and
-  loss detection timers MUST be reset" when Initial or Handshake keys are
-  discarded; only the Appendix A.11 pseudocode, which is an example, sets
-  pto_count to 0. The engine therefore allows any backoff after a key
-  discard and requires zero only after a Retry (section 6.3), while the
-  shared `Quic.discardKeys` is the one choice that clears it.
-  `resetDeadline_iff` restates `ResetDeadline` with its PTO alternative
-  named (`PtoArmed`), and `resetDeadline_discardKeys` shows the shared
-  choice is always one the engine allows, after a Retry as well.
+* The key discard. `discard` now clears the backoff (`ptoCount := 0`, RFC
+  9002 Appendix A.11, an engine choice: section 6.2.2 only resets the
+  timers), which is the shared `Quic.discardKeys`; `discardKeys_shared`
+  shows that one keeps the estimates. The old `ResetDeadline`, which allowed
+  any backoff, is gone with the recovery neighbor.
 * `LossDelay` (RFC 9002 section 6.1.2) has no shared counterpart; the shared
   package leaves loss detection to the engine.
 -/
@@ -158,43 +154,11 @@ theorem rttUpdate_iff_shared (rtt : Rtt) (space : Space) (sample delay maxAckDel
           (used := RttSpec.Quic.usedDelay choice space.shared confirmed delay maxAckDelay)
           rfl ignore usedEq
 
-/-- The PTO alternative of `ResetDeadline`, word for word, at backoff
-`count`. -/
-def PtoArmed (s : Machine) (rtt : Rtt) (deadline count : Nat) : Prop :=
-  (∃ space number record, s.discarded space = false ∧ s.sent space number = some record ∧
-    record.acknowledged = false ∧ record.lost = false ∧ record.frames.any Eliciting = true ∧
-    (space = .application → s.phase = .confirmed) ∧
-    (∀ other later, s.sent space other = some later → later.acknowledged = false →
-      later.lost = false → later.frames.any Eliciting = true → later.time ≤ record.time) ∧
-    deadline = record.time + PtoPeriod rtt space (decide (s.phase = .confirmed))
-      ((s.parameters.map (·.maxAckDelay)).getD 25) count) ∨
-  (s.role = .client ∧ ¬ ElicitingInFlight s ∧
-    deadline = s.now + PtoPeriod rtt .handshake false 0 count)
-
-/-- The loss-time alternative of `ResetDeadline`, word for word. -/
-def LossArmed (s : Machine) (rtt : Rtt) (deadline : Nat) : Prop :=
-  ∃ space number record, s.discarded space = false ∧ s.sent space number = some record ∧
-    record.acknowledged = false ∧ record.lost = false ∧ InFlight record.frames ∧
-    (∃ later, number < later ∧ s.peerAcked space later = true) ∧
-    deadline = record.time + LossDelay rtt
-
-theorem resetDeadline_iff (fresh : Prop) (s : Machine) (rtt : Rtt) (deadline : Nat) :
-    ResetDeadline fresh s rtt deadline ↔
-      LossArmed s rtt deadline ∨ ∃ count, (fresh → count = 0) ∧ PtoArmed s rtt deadline count :=
-  Iff.rfl
-
 /-- The shared key discard clears the backoff and keeps the estimates. -/
 theorem discardKeys_shared (rtt : Rtt) (count : Nat) :
     RttSpec.Quic.discardKeys (rtt.shared count) = rtt.shared 0 ∧
       Rtt.ofShared (RttSpec.Quic.discardKeys (rtt.shared count)) = rtt :=
   ⟨rfl, rfl⟩
 
-/-- Bridge: a timer rearmed after the shared key discard (backoff cleared, RFC
-9002 Appendix A.11) is always one `ResetDeadline` allows, whether or not the
-reset follows a Retry. -/
-theorem resetDeadline_discardKeys (fresh : Prop) (s : Machine) (rtt : Rtt) (deadline count : Nat)
-    (armed : PtoArmed s rtt deadline (RttSpec.Quic.discardKeys (rtt.shared count)).count) :
-    ResetDeadline fresh s rtt deadline :=
-  .inr ⟨0, fun _ => rfl, armed⟩
 
 end QuicConnSpec.RttEquivalence
