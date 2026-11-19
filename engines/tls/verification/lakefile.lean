@@ -71,6 +71,9 @@ package tlsSpec where
 -- Spec done check 2: the run's record keys by protocol name.
 @[default_target] lean_lib TlsRunKeys
 
+-- Accepted early data: client alert key, early runs.
+@[default_target] lean_lib TlsEarlyDataExample
+
 -- The interface TLS provides to QUIC (RFC 9001).
 @[default_target] lean_lib TlsQuicInterface
 
