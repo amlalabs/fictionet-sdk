@@ -24,7 +24,8 @@ Transitions proved for every related state and every input, as spec
 -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_engine_udp fictionet_core.net.header fictionet_core.endpoints
+open fictionet_engine_udp
+open fictionet_core.net.header fictionet_core.endpoints
 open UdpRefines
 
 namespace UdpEngine
