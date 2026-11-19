@@ -350,6 +350,23 @@ impl<const N: usize, E: Endian, T: Number> Bytewise for Uint<N, E, T> {
             self.given = true;
         }
     }
+
+    #[inline]
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        let mut taken = 0usize;
+        let mut going = !self.full();
+        while going {
+            match bytes.get(taken) {
+                Some(&byte) => {
+                    self.byte(byte);
+                    taken += 1;
+                    going = !self.full();
+                }
+                None => going = false,
+            }
+        }
+        taken
+    }
 }
 impl<const N: usize, E: Endian, T: Number> SM<u8> for Uint<N, E, T> {
     fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
@@ -429,6 +446,23 @@ impl<const N: usize> Bytewise for ReadArray<N> {
             self.out = Some(Err(Cut));
             self.given = true;
         }
+    }
+
+    #[inline]
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        let mut taken = 0usize;
+        let mut going = !self.full();
+        while going {
+            match bytes.get(taken) {
+                Some(&byte) => {
+                    self.byte(byte);
+                    taken += 1;
+                    going = !self.full();
+                }
+                None => going = false,
+            }
+        }
+        taken
     }
 }
 impl<const N: usize> SM<u8> for ReadArray<N> {

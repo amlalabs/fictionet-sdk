@@ -1474,6 +1474,23 @@ impl<F: Fields> Record<F> {
         self.settle(false)
     }
 
+    /// Gives the field being read what it takes of `bytes` at once, and
+    /// settles it.
+    #[inline]
+    fn run_field(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        let covered = self.covered();
+        let limit = if covered { self.left } else { usize::MAX };
+        let count = self.parts.run_at(self.at, bytes, self.used, limit);
+        if count == 0 {
+            return 0;
+        }
+        let spent = if covered { count } else { 0 };
+        self.ran(count, spent)
+    }
+
     /// A field took `count` bytes, `spent` of them from the length that
     /// covers the field.
     fn ran(&mut self, count: usize, spent: usize) -> usize {
@@ -1506,17 +1523,14 @@ impl<F: Fields> Bytewise for Record<F> {
     }
 
     fn run(&mut self, bytes: &[u8]) -> usize {
-        if self.full() {
-            return 0;
+        let mut taken = 0usize;
+        let mut going = true;
+        while going {
+            let count = self.run_field(rest(bytes, taken));
+            taken = taken.saturating_add(count);
+            going = count != 0;
         }
-        let covered = self.covered();
-        let limit = if covered { self.left } else { usize::MAX };
-        let count = self.parts.run_at(self.at, bytes, self.used, limit);
-        if count == 0 {
-            return 0;
-        }
-        let spent = if covered { count } else { 0 };
-        self.ran(count, spent)
+        taken
     }
 }
 
