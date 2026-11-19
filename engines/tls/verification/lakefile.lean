@@ -236,3 +236,6 @@ package tlsSpec where
 @[default_target] lean_lib TlsServerFinishedExample
 
 @[default_target] lean_lib TlsServerPostAuthExample
+
+-- Spec done check 6: the planned client_flight_enabled, its three obstacles.
+@[default_target] lean_lib TlsFlightEnabled
