@@ -126,7 +126,7 @@ def send6.Ip.transmit_fragments6
           match o2 with
           | none => ok (false, self)
           | some plan =>
-            send6.Ip.commit_fragments6 bufferBufferInst self head s d drawn hop
+            send6.Ip.commit_fragments6 bufferBufferInst self head drawn hop
               body icmp plan freed
 
 end fictionet_engine_ip
