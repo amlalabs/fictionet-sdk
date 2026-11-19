@@ -32,8 +32,8 @@ package tcpSpec where
     `TcpEngineSpec.Stamps, `TcpEngineSpec.RetryBelow, `TcpEngineSpec.ShellStamps,
     `TcpEngineSpec.CoreRoom, `TcpEngineSpec.Decorate, `TcpEngineSpec.Guarded,
     `TcpEngineSpec.Positions, `TcpEngineSpec.StepMoves, `TcpEngineSpec.Opened,
-    `TcpEngineSpec.Ready, `TcpEngineSpec.EnqueuePlain,
-    `TcpEngineSpec.RetryClip]
+    `TcpEngineSpec.Ready, `TcpEngineSpec.EnqueuePlain, `TcpEngineSpec.Carried,
+    `TcpEngineSpec.RetryClip, `TcpEngineSpec.IssRange]
 
 -- The earlier local retain, proved equal to the shared first-copy-wins retain
 -- it now uses, and drain's stop proved to be the shared run scan. Nothing

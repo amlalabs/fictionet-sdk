@@ -494,13 +494,17 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
   have inv : (TcpSpec.shell src TcpSpec.engineReserve start).Inv (shell W tab w3) := by
     have tcbEq : (shell W tab w3).engine.tcb = tcbOf (base W w3) (tcb tab) := rfl
     refine ⟨⟨?wf, (fun old h => by cases h)⟩, ?fits, ?sized, ?allowed, rfl, rfl, rfl, rfl, ?now,
-      rfl, rfl, (by simp [shell]), (by simp [shell]), witness_estamp W tab w3⟩
+      rfl, rfl, (by simp [shell]), (by simp [shell]), witness_estamp W tab w3, ?carried⟩
     case fits => simp [TcpSpec.Engine.Fits, shell, tcbOf, base, tcb]
     case sized => simp [TcpSpec.Engine.Sized, TcpSpec.engineReserve, shell]
     case allowed =>
       intro d h
       simp [shell, choice, choice0] at h
     case now => simp [tcbEq, tcbOf, tcb, TcpSpec.horizon]
+    case carried =>
+      rw [tcbEq]
+      refine ⟨fun h => by simp [tcbOf, tcb] at h, ⟨by simp [tcbOf, base, tcb, rposOf],
+        fun _ => by simp [tcbOf, tcb]⟩, by simp [tcbOf, tcb]⟩
     case wf =>
       rw [tcbEq]
       refine ⟨⟨(by simp [tcbOf, base]), (by simp [tcbOf, base])⟩,
