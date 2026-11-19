@@ -92,20 +92,26 @@ def ipInput (ep : Side) : IpSpec.Message → List Transfer
 /-- Administrative TCP steps in this fixed profile exclude a second
     unobserved write, packet reception or FIFO drain. -/
 def LocalTcp (src : TcpSpec.IssSource) (s t : TcpSpec.Host) : Prop :=
-  (∃ id bind active cfg ch, t = s.open id bind active cfg src ch) ∨
-  (∃ id e ch, TcpSpec.commandEvent e = true ∧ (∀ span urgent, e ≠ TcpSpec.Event.write span urgent) ∧ t = s.command id e src ch) ∨
-  (∃ ms after, TcpSpec.AdvanceConnections (s.now + ms) s.connections after ∧
-    t = after.foldl TcpSpec.Host.collect { s with
-      connections := []
+  (∃ id bind active cfg iss ch, t = s.open id bind active cfg iss ch ∧
+    TcpSpec.HostStep src s t) ∨
+  (∃ id e iss ch, TcpSpec.commandEvent e = true ∧ (∀ span urgent, e ≠ TcpSpec.Event.write span urgent) ∧
+    t = s.command id e iss ch ∧ TcpSpec.HostStep src s t) ∨
+  (∃ ms, t = { s with
       now := s.now + ms
-      listeners := s.listeners.map (fun l => { l with tcb := TcpSpec.advance l.tcb (s.now + ms) }) })
+      listeners := s.listeners.map (fun l => { l with tcb := TcpSpec.advance l.tcb (s.now + ms) }) }) ∨
+  (∃ c last, c ∈ s.connections ∧ t = s.collect { c with engine := last } ∧ TcpSpec.HostStep src s t)
 
-/-- TCP refused a write on `id`: the call put an error for `id` in the
-    user FIFO. TCP accepts a write by taking its range, with no answer. -/
+/-- An error for `id`. -/
+def errorFor (id : Nat) : Nat × TcpSpec.Effect → Bool
+  | (n, .error _) => n == id
+  | _ => false
+
+/-- TCP refused a write on `id`: the call added an error for `id` to the
+    results the host holds for applications. TCP accepts a write by taking
+    its range, with no answer. -/
 def refusedWrite (id : Nat) (before after : TcpSpec.Host) : Bool :=
-  (after.userQueue.drop before.userQueue.length).any fun
-    | (n, .error _) => n == id
-    | _ => false
+  decide (((userItems before).filter (errorFor id)).length <
+    ((userItems after).filter (errorFor id)).length)
 
 /-! ## The ends of a byte stream -/
 

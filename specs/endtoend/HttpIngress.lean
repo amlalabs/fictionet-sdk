@@ -62,7 +62,7 @@ are required before the TCP host can inspect the socket tuple. -/
 def receiveTcp (iss : TcpSpec.IssSource) (s : TcpSpec.Host) (d : StackBoundary.IpDelivery) :=
   match TcpProtoSpec.decode (network d) d.payload with
   | .error _ => s
-  | .ok seg => s.receive (incoming d seg) iss {}
+  | .ok seg => s.receive (incoming d seg) (receiveIss iss s (incoming d seg)) {}
 
 theorem default_choice (h : TcpSpec.Host) : TcpSpec.HostChoice h {} := by
   constructor <;> intro _ _ _ impossible <;> cases impossible
@@ -88,11 +88,11 @@ def hasRoom (cfg : ByteStream.Service.Config) (s : ByteStream.Service.State) : B
 
 def pollData (id : Nat) (cfg : ByteStream.Service.Config) (s : ByteStream.Service.State)
     (h : TcpSpec.Host) : Option (HttpSpec.ByteStream.Range × TcpSpec.Host × ByteStream.Service.State) :=
-  match h.userQueue.head? with
-  | some (n, .data r) =>
+  match nextUser h with
+  | (some (n, .data r), h') =>
     let result := ByteStream.Service.call cfg s (.receive (.data r))
     if n = id ∧ hasRoom cfg s ∧ result.1 = .received true then
-      some (r, { h with userQueue := h.userQueue.drop 1 }, result.2)
+      some (r, h', result.2)
     else none
   | _ => none
 
@@ -101,17 +101,19 @@ theorem poll_listener (id : Nat) (cfg : ByteStream.Service.Config) (s : ByteStre
     pollData id cfg s h = none ∨ ∃ r h' s', pollData id cfg s h = some (r,h',s') ∧
       TcpCalled iss h (.read (some (id,.data r))) h' ∧
       ByteStream.Service.call cfg s (.receive (.data r)) = (.received true, s') := by
-  cases e : h.userQueue.head? with
-  | none => exact .inl (by simp [pollData, e])
+  rcases hn : nextUser h with ⟨res, h'⟩
+  cases res with
+  | none => exact .inl (by simp [pollData, hn])
   | some x =>
     obtain ⟨n, effect⟩ := x
-    cases effect <;> try (left; simp only [pollData, e]; done)
+    cases effect <;> try (left; simp only [pollData, hn]; done)
     rename_i r
     by_cases ok : n = id ∧ hasRoom cfg s ∧ (ByteStream.Service.call cfg s (.receive (.data r))).1 = .received true
     · obtain ⟨rfl, room, accepted⟩ := ok
-      refine .inr ⟨r, { h with userQueue := h.userQueue.drop 1 }, (ByteStream.Service.call cfg s (.receive (.data r))).2, by simp [pollData, e, room, accepted], ⟨e,rfl⟩, ?_⟩
+      refine .inr ⟨r, h', (ByteStream.Service.call cfg s (.receive (.data r))).2,
+        by simp [pollData, hn, room, accepted], hn, ?_⟩
       exact Prod.ext accepted rfl
-    · exact .inl (by change ¬ (_ ∧ _ ∧ _) at ok; simpa only [pollData, e] using (ite_eq_right ok))
+    · exact .inl (by change ¬ (_ ∧ _ ∧ _) at ok; simpa only [pollData, hn] using (ite_eq_right ok))
 
 #print axioms listener_handoff
 #print axioms listener_receive

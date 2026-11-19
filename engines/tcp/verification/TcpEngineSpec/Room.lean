@@ -32,18 +32,47 @@ namespace TcpSpec
 connection reaches it. The Rust `control::HORIZON = LIMIT - 4 * CYCLE`. -/
 def horizon : Nat := 2 ^ 62 - 2 ^ 34
 
+/-- The positions remain within the stated number of sequence cycles of the margin. -/
+def Tcb.Within (n : Nat) (t : Tcb) : Prop :=
+  t.sndNext < ((horizon - 2 ^ 32 : Nat) : Int) + (n : Int) * 2 ^ 32 ∧
+    t.rcvNext + 2 ^ 32 < ((horizon - 2 ^ 32 : Nat) : Int) + (n : Int) * 2 ^ 32
+
+/-- The elementary position facts needed to bound an event's movement. -/
+structure PositionLimits (t : Tcb) : Prop where
+  base : 0 ≤ t.rcvNext
+  peerWindow : t.sndWindow ≤ largestWindow
+
 /-- A position or counter has come within a sequence cycle of `horizon`, or
 `probeInterval` within a factor of two: the machine takes no more input and
 does no more work of its own. The margin is room for the step that crosses
 the limit, whose polls, first input and settle each move a position or
 counter by less than a cycle and at most double `probeInterval`. The
 receive position is the spec's plus `2^32`, as the Rust stores it. The
-clock is not here: it stops below `horizon`. The Rust `Tcb::spent`. -/
+clock is not here: it stops below `horizon`. The last clause is the head
+entry's transmission count: a retransmission needs no time, so no clock
+bounds it, and the machine stops it the same way (T0 03:40). The Rust
+`Tcp::spent`: `Tcb::spent` (the TCB's words, `Engine.WordsSpent`) or the
+head of the retransmission queue (`Engine.HeadSpent`). -/
 def Engine.Spent (e : Engine) : Prop :=
   ((horizon - 2 ^ 32 : Nat) : Int) ≤ e.tcb.sndNext ∨
     ((horizon - 2 ^ 32 : Nat) : Int) ≤ e.tcb.rcvNext + 2 ^ 32 ∨
     horizon - 2 ^ 32 ≤ e.tcb.delivered ∨ horizon - 2 ^ 32 ≤ e.tcb.congestion.cwnd ∨
+    horizon - 2 ^ 32 ≤ e.tcb.congestion.duplicateAcks ∨ horizon / 2 ≤ e.tcb.probeInterval ∨
+    e.tcb.outstanding.head?.any (fun s => decide (horizon - 2 ^ 32 ≤ s.transmissions)) = true
+
+/-- The TCB's words `Engine.Spent` tests: the Rust `Tcb::spent`. -/
+def Engine.WordsSpent (e : Engine) : Prop :=
+  ((horizon - 2 ^ 32 : Nat) : Int) ≤ e.tcb.sndNext ∨
+    ((horizon - 2 ^ 32 : Nat) : Int) ≤ e.tcb.rcvNext + 2 ^ 32 ∨
+    horizon - 2 ^ 32 ≤ e.tcb.delivered ∨ horizon - 2 ^ 32 ≤ e.tcb.congestion.cwnd ∨
     horizon - 2 ^ 32 ≤ e.tcb.congestion.duplicateAcks ∨ horizon / 2 ≤ e.tcb.probeInterval
+
+/-- The head entry's transmission count `Engine.Spent` tests. -/
+def Engine.HeadSpent (e : Engine) : Prop :=
+  e.tcb.outstanding.head?.any (fun s => decide (horizon - 2 ^ 32 ≤ s.transmissions)) = true
+
+theorem Engine.spent_iff (e : Engine) : e.Spent ↔ e.WordsSpent ∨ e.HeadSpent := by
+  simp only [Engine.Spent, Engine.WordsSpent, Engine.HeadSpent, or_assoc]
 
 /-- `n` places free toward IP and `m` toward the application, beyond what a
 pending batch holds and is promised. The batch reserve is always counted,

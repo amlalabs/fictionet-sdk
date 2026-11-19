@@ -1019,6 +1019,7 @@ name = "fictionet-engine-quic-shape"
 version = "0.1.0"
 dependencies = [
  "fictionet-core",
+ "fictionet-crypto",
 ]
 
 [[package]]
@@ -1055,9 +1056,15 @@ dependencies = [
 name = "fictionet-engine-tls"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
+ "fictionet-codec",
  "fictionet-core",
  "fictionet-crypto",
  "fictionet-proto-tls",
+ "rcgen",
+ "ring",
+ "rustls",
 ]
 
 [[package]]

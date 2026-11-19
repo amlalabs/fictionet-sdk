@@ -45,6 +45,7 @@
 extern crate alloc;
 
 pub mod control;
+pub mod host;
 pub mod receive;
 pub mod rules;
 pub mod send;
@@ -297,7 +298,7 @@ fn valid_settings(c: &Config) -> bool {
     if (c.challenge_limit == 0) | (c.challenge_interval == 0) {
         return false;
     }
-    if c.offered_scale > 14 {
+    if (c.offered_scale > 14) | (c.diffserv >= 64) {
         return false;
     }
     if (c.timer_slack >= 500) | (c.delivery_limit == 0) {
@@ -566,6 +567,16 @@ impl<
         self.tcb.state
     }
 
+    /// RFC 2474 section 3: the DSCP the connection sends with now.
+    pub fn diffserv(&self) -> u8 {
+        self.tcb.diffserv
+    }
+
+    /// RFC 9293 section 3.7.1: the MSS the peer's SYN offered, if any.
+    pub fn peer_mss(&self) -> Option<u16> {
+        self.tcb.peer_mss
+    }
+
     /// The connection's clock, in milliseconds.
     pub fn now(&self) -> u64 {
         self.tcb.now
@@ -644,11 +655,24 @@ impl<
         (ip_used <= IPQ as u128) & (user_used <= USERQ as u128)
     }
 
+    /// Whether the connection is spent (`TcpSpec.Engine.Spent`): a word of
+    /// the TCB is near its limit (`Tcb::spent`), or the oldest unacknowledged
+    /// segment's transmission count is within a `CYCLE` of `HORIZON`. A
+    /// retransmission needs no time, so no clock bounds that count; the
+    /// connection stops here instead, as for the other words.
+    fn spent(&self) -> bool {
+        let head = match self.sent.front() {
+            Some(entry) => entry.transmissions >= control::HORIZON - control::CYCLE,
+            None => false,
+        };
+        self.tcb.spent() | head
+    }
+
     /// Whether the engine's own work (a poll, a send or a delivery) may run:
     /// room for its one result, and the connection not spent
     /// (`TcpSpec.Engine.WorkRoom`).
     fn work_room(&self) -> bool {
-        !self.tcb.spent() & self.free(IP_WORK, USER_WORK)
+        !self.spent() & self.free(IP_WORK, USER_WORK)
     }
 
     /// Whether an input is admitted: room for a step's polls, then for the
@@ -658,11 +682,11 @@ impl<
     }
 
     fn room_below(&self) -> bool {
-        !self.tcb.spent() & self.output_room()
+        !self.spent() & self.output_room()
     }
 
     fn room_above(&self) -> bool {
-        !self.tcb.spent() & !self.tcb.batch_pending & self.output_room()
+        !self.spent() & !self.tcb.batch_pending & self.output_room()
     }
 
     // ---- One `EngineStep` each.

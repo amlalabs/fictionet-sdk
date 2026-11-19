@@ -307,20 +307,6 @@ fn edns_modes_offer_payload_size() {
 }
 
 #[test]
-#[ignore = "c: RFC 5452 section 9.2 explicitly permits source port 53"]
-fn unusable_port_draws_do_not_send() {
-    // RFC 5452 section 9.2; the configured privileged and excluded ranges are unavailable.
-    for port in [0, 53, 1023, 40000, 40001] {
-        let mut engine = engine();
-        engine.step(Input::Lookup(lookup(1, ordinary_name())));
-        draw(&mut engine, 1, port, 0);
-        assert!(engine.step(Input::Drain).is_none());
-        draw(&mut engine, 2, 41000, 0);
-        assert!(matches!(query(&mut engine).0, Route::Udp { local, .. } if local.port >= 1024));
-    }
-}
-
-#[test]
 fn forbidden_ports_and_configured_exclusions_do_not_send() {
     // RFC 5452 section 9.2 permits 53 or 1024 and above, subject to exclusions.
     for port in (0..1024).filter(|port| *port != 53).chain([40000, 40001]) {
@@ -335,8 +321,8 @@ fn forbidden_ports_and_configured_exclusions_do_not_send() {
 
 #[test]
 fn entropy_boundary_ids_and_ports_are_sent() {
-    // RFC 5452 section 9.2: the full query ID range and available port range.
-    for (id, port) in [(0, 1024), (u16::MAX, u16::MAX)] {
+    // RFC 5452 section 9.2: the full query ID range and the available ports, "53, or 1024 and above".
+    for (id, port) in [(0, 1024), (u16::MAX, u16::MAX), (1, 53)] {
         let mut engine = engine();
         engine.step(Input::Lookup(lookup(1, ordinary_name())));
         draw(&mut engine, id, port, 0);

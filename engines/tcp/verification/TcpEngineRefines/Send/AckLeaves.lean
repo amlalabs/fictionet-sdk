@@ -238,7 +238,8 @@ theorem take_ack_mid (W : World B S)
   have key : k + t.unsent.length ≤ text.length := by have := hk4; have := hlen; omega
   refine ⟨⟨tcbr, ⟨w1.shape, w1.runs, w1.next, w1.ready, w1.held⟩,
     ⟨base + k, text.drop k, rv', ?_, ?_, ?_, ?_, ?_⟩, ?_, bvu,
-    b1.deferredLen, b1.deferredFull, b1.deferred, b1.retained, b1.retainedExact, b1.options,
+    b1.deferredLen, b1.deferredFull, b1.deferred, b1.deferredExact, b1.retained, b1.retainedExact,
+    b1.retainedFormed, b1.options,
     b1.sentCapacity, b1.clock, b1.recvFits, b1.sackFits⟩,
     ⟨mid1.outlets.ip, mid1.outlets.user⟩, ⟨fr.pair, fr.ipCapacity, fr.userCapacity, fr.batchReserve,
       fr.choice, fr.serves, fr.recv, fr.deferFits⟩,
@@ -411,10 +412,9 @@ theorem is_duplicate_ack_spec (W : World B S)
       ok (TcpSpec.isDuplicateAck t (segment W.view p) ack.val) := by
   have r := mid.body.tcb
   obtain ⟨base, text, -, sv, -⟩ := mid.body.send
-  obtain ⟨n, hn, hnv⟩ := payload_len_spec W p.payload exact
   obtain ⟨w, hw, hwv⟩ := offered_window_spec W s r p
-  have he : types.Payload.is_empty W.asRef p.payload = ok (decide (n = 0#usize)) := by
-    unfold types.Payload.is_empty; rw [hn, bind_ok]
+  have he : types.Payload.is_empty W.asRef p.payload = ok (segment W.view p).data.isEmpty :=
+    payload_empty_spec W p.payload exact
   have ht : send.SentRing.any_text s.sent = ok (decide (s.sent.text > 0#usize)) := rfl
   unfold rules.Tcp.is_duplicate_ack
   simp only [he, has_syn, has_fin, hw, ht, bind_ok]
@@ -426,17 +426,6 @@ theorem is_duplicate_ack_spec (W : World B S)
       simp [h, this]
     · have : ¬ 0 < s.sent.text.val := h
       simp [h, this]
-  have hE : decide (n = 0#usize) = (segment W.view p).data.isEmpty := by
-    have hd : (segment W.view p).data = payload W.view p.payload := rfl
-    rw [hd]
-    by_cases h : n = 0#usize
-    · have : n.val = 0 := by rw [h]; rfl
-      rw [this] at hnv
-      simp [h, List.eq_nil_of_length_eq_zero hnv.symm]
-    · have : n.val ≠ 0 := fun e => h (UScalar.eq_of_val_eq (by rw [e]; rfl))
-      have hne : payload W.view p.payload ≠ [] := by
-        intro e; rw [e] at hnv; exact this (by simpa using hnv)
-      simp [h, hne]
   have hU : decide (s.tcb.snd_una < s.tcb.snd_next) = decide (t.sndUna < t.sndNext) := by
     rw [u64_dec_lt, ← r.sndUna, ← r.sndNext]
     simp
@@ -446,7 +435,7 @@ theorem is_duplicate_ack_spec (W : World B S)
   have hW : decide (w = s.tcb.snd_window) =
       decide (TcpSpec.offeredWindow t (segment W.view p) = t.sndWindow) := by
     rw [u64_dec_eq, hwv, r.sndWindow]
-  rw [hA, hE, hU, hK, hW]
+  rw [hA, hU, hK, hW]
   unfold TcpSpec.isDuplicateAck
   rw [segment_syn, segment_fin]
   rw [Bool.eq_iff_iff]
@@ -846,7 +835,7 @@ theorem ack_fin_mid (W : World B S)
         have r' : TcbRel { s.tcb with state := .FinWaitTwo } { u with state := .finWaitTwo } :=
           { r with
             state := rfl
-            rtt := r.rtt.leave (by simp) }
+            rtt := r.rtt.leave }
         have k : Keeps u { u with state := .finWaitTwo } := by constructor <;> rfl
         exact mid_tcb mid r' k (SendShape.keep k (by rw [st, ← hs]; rfl))
       · exact ⟨s, rfl, mid⟩

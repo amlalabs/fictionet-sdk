@@ -39,11 +39,10 @@ theorem command_event_plain (W : World B S)
     (x : types.Command B) (spec : PlainCommand W x)
     (core : CommandCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x) :
     CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x := by
-  intro s a P L rel near inv clear stamp off free segments issBelow
+  intro s a P L rel near inv clear stamp off free
   obtain ⟨b, hb, base, text, -, -, before⟩ := before_spec W s a.engine.tcb rel.body
   obtain ⟨mid, quiet⟩ := rel.mid
   have ready := TcpSpec.Ready.of_mid inv stamp rel.positions rel.body.clock near (by norm_num)
-    segments issBelow
   obtain ⟨iss, fresh, cycle, s1, fx, hcore, split, mid1⟩ := core s a a.engine.tcb mid quiet ready
   obtain ⟨none, plainAll⟩ := spec a.engine.tcb a.choice iss
   have plain : TcpSpec.Plain fx := by
@@ -52,9 +51,9 @@ theorem command_event_plain (W : World B S)
   have take : TcpSpec.TakeAbove W.source a.choice a.engine (command W.view x)
       (TcpSpec.enqueue a.engine
         (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now ((command W.view x).event iss))) :=
-    ⟨iss, fresh, rfl⟩
-  have after := (take.mid off inv clear free).1
-  have stamped := take.stamp off inv clear free stamp
+    ⟨iss, fresh, cycle, rfl⟩
+  have after := (take.mid off inv clear (near.mono (by norm_num)) free).1
+  have stamped := take.stamp off inv clear (near.mono (by norm_num)) free stamp
   obtain ⟨s', hfin, rel'⟩ := finalize_plain_spec W ((command W.view x).event iss) rel inv
     near cycle after stamped before none split mid1 plain
   refine ⟨s', _, ?_, take, rel'⟩

@@ -112,7 +112,7 @@ move unit; this addition does not move them.
 | 6 | Fatal and unknown alerts are errors irrespective of received level; sent error alerts have fatal level. | `Alert.IsError`, `alertMeaning`, `AlertSendOk` |
 | 6 | Malformed messages terminate with decode_error; semantic invalidity terminates with illegal_parameter. | `Receive`, `ExtBlockFault.malformedBody`, `HeaderFault`, `ReceiveBoundHandshake` |
 | 6 | Error alerts stop further traffic; clients erase failed-handshake secrets. | `TraceOk`, `RuntimeTraceOk`, `RuntimeTerminatedOk` |
-| 6.1 | Ignore data received after closure; send close_notify before write close except on error; transport reuse requires peer close_notify before end-of-data. | `TraceOk`, `RuntimeTraceOk` |
+| 6.1 | Ignore data received after closure; send close_notify before write close except on error; transport reuse requires peer close_notify before end-of-data. | `TraceOk`, `RuntimeTraceOk`, `PeerClosing`, `AcceptedReceiveRunOk` |
 | 6.2 | Fatal send/receive closes immediately; fatal local errors close with no further data; any sent alert has the prescribed code. | `TraceOk`, `Receive`, `RuntimeTerminatedOk` |
 | 9.1 | Implement AES-128-GCM/SHA-256, required RSA/ECDSA signature schemes and secp256r1. | `Implementation` |
 | 9.2 | Implement mandatory extensions; every non-PSK hello has signatures and groups; groups and shares occur together; violations are missing_extension. | `MandatoryExt`, `Recognition`, `ClientHelloOk`, `ClientHelloFault.missingSigOrGroups`, `ClientHelloFault.groupsSharesMismatch` |
@@ -128,6 +128,11 @@ move unit; this addition does not move them.
 | RFC 7685 section 3 | Client padding is all zero and the server never echoes it. | `PaddingBody`, `ClientHelloOk`, `ClientHelloFault.paddingNotZero`, `AllowedIn` |
 | RFC 9001 section 8.2 | quic_transport_parameters is sent in ClientHello and EncryptedExtensions exactly over QUIC; missing over QUIC is missing_extension; received over a stream by an implementation that supports it is unsupported_extension. | `Transport`, `QuicExt`, `ExtSendOk`, `ClientHelloOk`, `SecondClientHelloOk`, `EncryptedExtensionsOk`, `ClientHelloFault.quicParametersMissing`, `ClientHelloFault.quicParametersOnStream`, `EncryptedExtensionsFault.quicParametersMissing`, `EncryptedExtensionsFault.quicParametersOnStream` |
 | RFC 7250 section 3 | Raw public-key payload is DER SubjectPublicKeyInfo. | `CertFacts.subjectPublicKeyInfo`, `ServerCertificateOk`, `ClientCertificateOk` |
+| RFC 8701 section 2 | The GREASE values for cipher suites, ALPN, extensions, groups, signature algorithms, versions and PSK modes. | `Grease.values`, `Grease.pskModes`, `IsGrease`, `IsGreasePskMode`, `IsGreaseAlpn` |
+| RFC 8701 sections 3.1, 5 | A client may advertise GREASE suites, extensions, groups with shares of any value, signature schemes, versions, PSK modes and ALPN identifiers, honoring the other rules (no duplicate extension types). | `ClientHelloOk`, `SecondClientHelloOk`, `sentShareValid_grease` |
+| RFC 8701 section 3.1 | A client fails on a GREASE version, suite, group or extension in a ServerHello or HelloRetryRequest, a GREASE extension or ALPN identifier in EncryptedExtensions, a GREASE extension in a Certificate, and a GREASE scheme in the server's CertificateVerify. | `HelloVersionFault.grease`, `HelloCommonFault.greaseVersion`, `suiteNotTls13_of_grease`, `RetryFault.greaseGroup`, `ServerHelloFault.greaseGroup`, `ExtBlockFault.grease`, `EncryptedExtensionsFault.greaseAlpn`, `CertificateVerifyFault.grease` |
+| RFC 8701 sections 3.2, 4.2 | GREASE values in a ClientHello, CertificateRequest or NewSessionTicket are treated as unknown; no GREASE value is negotiated. | `grease_not_inScope`, `Recognition.not_grease`, `KeyChoiceOk`, `HelloRetryRequestOk`, `EncryptedExtensionsOk`, `CertificateVerifyOk`, `ServerHelloOk_suite_not_grease` |
+| RFC 8701 section 4.1 | A server may advertise GREASE extensions and signature schemes in a CertificateRequest and GREASE extensions in a NewSessionTicket; it fails on a GREASE extension in the client's Certificate and a GREASE scheme in its CertificateVerify. | `CertificateRequestOk`, `NewSessionTicketOk`, `ExtBlockFault.grease`, `CertificateVerifyFault.grease` |
 
 This file states, in Lean, what RFC 8446 says about the bytes of TLS 1.3:
 which byte strings are valid handshake messages, records and alerts, what
@@ -245,11 +250,30 @@ RFC 7919 Appendix A.
   be certified by checking one observed byte sequence. Sender public-value
   constraints are stated by SentShareValid, but are not a proof that a
   primitive securely generated its private key or computed its public key.
-* RFC 8701 GREASE behavior and RFC 8449 record_size_limit negotiation are
-  defined by separate RFCs. Unknown incoming offer values and extensions
-  retain the RFC 8446 ignore rules. Future or private algorithm semantics
-  are supplied by their own cryptographic primitives; this file makes no
-  additional RFC 8701 conformance claim about those implementations.
+* RFC 8449 record_size_limit negotiation is defined by a separate RFC.
+  Unknown incoming offer values and extensions retain the RFC 8446 ignore
+  rules. Future or private algorithm semantics are supplied by their own
+  cryptographic primitives.
+* RFC 8701 GREASE is in scope (section "RFC 8701 GREASE" below and the
+  rows of the MUST table that cite it). The values are `IsGrease`,
+  `IsGreasePskMode` and `IsGreaseAlpn` (§2). Senders: a ClientHello may
+  carry GREASE cipher suites, extensions, groups (with shares of any
+  value), signature schemes, versions, PSK modes and ALPN identifiers
+  (§3.1); a CertificateRequest GREASE extensions and signature schemes,
+  and a NewSessionTicket GREASE extensions (§4.1); no endpoint negotiates
+  a GREASE value (§3.2, §4.2). Receivers: a server ignores GREASE in a
+  ClientHello and a client in a CertificateRequest or NewSessionTicket,
+  as any unknown value (§3.2, §4.2: GREASE types are outside `InScope`
+  and the §4.2 table, so no `Recognition` knows them); a client fails on
+  a GREASE version, group or extension in a ServerHello or
+  HelloRetryRequest, a GREASE extension or ALPN identifier in
+  EncryptedExtensions, and a GREASE scheme in the server's
+  CertificateVerify; a server fails on a GREASE scheme in the client's
+  CertificateVerify; both fail on a GREASE extension in a Certificate
+  (§3.1, §4.1). A GREASE cipher suite in a ServerHello or
+  HelloRetryRequest is already rejected, as a suite with no TLS 1.3 hash
+  (`suiteNotTls13_of_grease`). The TLS 1.2 ServerKeyExchange rules of
+  §3.1 are outside this TLS 1.3 spec.
 * RFC 8879 certificate compression (compress_certificate, extension 27,
   and CompressedCertificate, handshake type 25). Compression is optional
   on both sides ("server and client MAY compress"), and a peer may use it
@@ -583,6 +607,37 @@ namespace KeyUpdateRequest
 def updateNotRequested : UInt8 := 0
 def updateRequested : UInt8 := 1
 end KeyUpdateRequest
+
+/-! RFC 8701 §2 GREASE values. -/
+namespace Grease
+/-- RFC 8701 §2: "The following values are reserved as GREASE values for
+extensions, named groups, signature algorithms, and versions". The values
+reserved "for cipher suites and Application-Layer Protocol Negotiation
+(ALPN) identifiers", {0x0A,0x0A} to {0xFA,0xFA}, are the same two octets. -/
+def values : List UInt16 :=
+  [0x0A0A, 0x1A1A, 0x2A2A, 0x3A3A, 0x4A4A, 0x5A5A, 0x6A6A, 0x7A7A,
+   0x8A8A, 0x9A9A, 0xAAAA, 0xBABA, 0xCACA, 0xDADA, 0xEAEA, 0xFAFA]
+/-- RFC 8701 §2: "The following values are reserved as GREASE values for
+PskKeyExchangeModes". -/
+def pskModes : List UInt8 := [0x0B, 0x2A, 0x49, 0x68, 0x87, 0xA6, 0xC5, 0xE4]
+end Grease
+
+/-- RFC 8701 §2: a GREASE cipher suite, extension type, named group,
+signature scheme or version. -/
+def IsGrease (v : UInt16) : Prop := v ∈ Grease.values
+
+instance (v : UInt16) : Decidable (IsGrease v) := by unfold IsGrease; infer_instance
+
+/-- RFC 8701 §2: a GREASE PskKeyExchangeMode. -/
+def IsGreasePskMode (m : UInt8) : Prop := m ∈ Grease.pskModes
+
+instance (m : UInt8) : Decidable (IsGreasePskMode m) := by unfold IsGreasePskMode; infer_instance
+
+/-- RFC 8701 §2: a GREASE ALPN identifier, one of the two-octet strings
+{0x0A,0x0A} to {0xFA,0xFA}. -/
+def IsGreaseAlpn (n : Bytes) : Prop := ∃ v ∈ Grease.values, n = u16 v
+
+instance (n : Bytes) : Decidable (IsGreaseAlpn n) := by unfold IsGreaseAlpn; infer_instance
 
 /-- §4.1.3: the Random of a HelloRetryRequest, SHA-256 of
 "HelloRetryRequest". -/
@@ -1614,6 +1669,17 @@ inductive ExtBlockFault (recog : Recognition) (k : MsgKind)
   | statusRequestV2 (e : Extension) :
       (k = .ee ∨ k = .cr ∨ k = .ct) → e ∈ es → e.etype = ExtType.statusRequestV2 →
       ExtBlockFault recog k offered es .must Alert.illegalParameter
+  /-- RFC 8701 §3.1: "the client MUST fail the connection if a GREASE value
+  appears in any of the following: ... Any ServerHello extension; Any
+  HelloRetryRequest, EncryptedExtensions, or Certificate extension in TLS
+  1.3"; §4.1: "the server MUST fail the connection if a GREASE value
+  appears in any of the following: Any Certificate extension in TLS 1.3".
+  This holds even when the receiver sent that GREASE type itself (§3.1, §4.1
+  let it), where the §4.2 unsolicited rule would not fire. RFC 8701 names no
+  alert, so any error alert may be sent (§6.2 of RFC 8446). -/
+  | grease (e : Extension) (a : UInt8) :
+      (k = .sh ∨ k = .hrr ∨ k = .ee ∨ k = .ct) → e ∈ es → IsGrease e.etype →
+      ExtBlockFault recog k offered es .must a
 
 /-! ## Views of a ClientHello -/
 
@@ -2029,6 +2095,15 @@ inductive HelloCommonFault (ctx : ClientHelloCtx) (sh : ServerHello) :
   | extensionsTooShort :
       HasExt sh.exts ExtType.supportedVersions → (extBlockBytes sh.exts).length < 6 →
       HelloCommonFault ctx sh .must Alert.decodeError
+  /-- RFC 8701 §3.1: the client "MUST fail the connection if a GREASE value
+  appears in ... The "version" value in a ServerHello or
+  HelloRetryRequest". In TLS 1.3 that value is the selected_version
+  (§4.2.1: the client "MUST ignore the ServerHello.legacy_version value").
+  A client may offer GREASE versions (§3.1), so `badSelectedVersion` does
+  not cover them. No alert is named. -/
+  | greaseVersion (v : UInt16) (a : UInt8) :
+      SelectedVersion sh v → IsGrease v →
+      HelloCommonFault ctx sh .must a
 
 /-- §4.1.4: rules for a client receiving a HelloRetryRequest. -/
 inductive RetryFault (ctx : ClientHelloCtx) (hrr : ServerHello) :
@@ -2074,6 +2149,13 @@ inductive RetryFault (ctx : ClientHelloCtx) (hrr : ServerHello) :
       ExtIs hrr.exts ExtType.keyShare keyShareHRR g →
       (¬ InClientGroups ctx.sent g ∨ InClientShares ctx.sent g) →
       RetryFault ctx hrr .must Alert.illegalParameter
+  /-- RFC 8701 §3.1: "Clients MUST reject GREASE values when negotiated by
+  the server." A client may list GREASE groups in "supported_groups" without
+  a share (§3.1), so `badSelectedGroup` does not cover a GREASE
+  selected_group. No alert is named. -/
+  | greaseGroup (g : UInt16) (a : UInt8) :
+      ExtIs hrr.exts ExtType.keyShare keyShareHRR g → IsGrease g →
+      RetryFault ctx hrr .must a
 
 /-- §4.1.3: rules for a client receiving a ServerHello (Random not the
 HelloRetryRequest value). -/
@@ -2167,6 +2249,13 @@ inductive ServerHelloFault (ctx : ClientHelloCtx) (sh : ServerHello) :
       HasExt sh.exts ExtType.preSharedKey → HasExt sh.exts ExtType.keyShare →
       ¬ OffersPskMode ctx.sent PskMode.pskDheKe →
       ServerHelloFault ctx sh .must Alert.illegalParameter
+  /-- RFC 8701 §3.1: "Clients MUST reject GREASE values when negotiated by
+  the server." A client may send a share for a GREASE group with any
+  key_exchange (§3.1), so neither `shareNotOffered` nor `invalidShare`
+  covers a server share in a GREASE group. No alert is named. -/
+  | greaseGroup (e : KeyShareEntry) (a : UInt8) :
+      ExtIs sh.exts ExtType.keyShare keyShareSH e → IsGrease e.group →
+      ServerHelloFault ctx sh .must a
 
 /-- §4.2.1: version negotiation is checked before the rest of ServerHello.
 Parsing its outer structure is necessary to locate the extension. The
@@ -2191,6 +2280,9 @@ inductive HelloVersionFault (ctx : ClientHelloCtx) (sh : ServerHello) :
       HelloVersionFault ctx sh .must Alert.illegalParameter
   /-- Appendix D.5 explicitly rejects the SSL 3.0 hello value. -/
   | ssl3 : sh.legacyVersion = Version.ssl30 → HelloVersionFault ctx sh .must Alert.protocolVersion
+  /-- RFC 8701 §3.1, as `HelloCommonFault.greaseVersion`. -/
+  | grease (v : UInt16) (a : UInt8) :
+      SelectedVersion sh v → IsGrease v → HelloVersionFault ctx sh .must a
 
 /-- A client receiving the bytes of a server_hello body: §4.1.3 "Upon
 receiving a message with type server_hello, implementations MUST first
@@ -2263,6 +2355,12 @@ inductive EncryptedExtensionsFault (ctx : ClientEeCtx) (es : List Extension) :
   | alpnNotOffered (n : Bytes) :
       AlpnSelected es n → ¬ OffersAlpn ctx.sent n →
       EncryptedExtensionsFault ctx es .must Alert.illegalParameter
+  /-- RFC 8701 §3.1: "Clients MUST reject GREASE values when negotiated by
+  the server." A client may offer GREASE ALPN identifiers (§3.1), so
+  `alpnNotOffered` does not cover them. No alert is named. -/
+  | greaseAlpn (n : Bytes) (a : UInt8) :
+      AlpnSelected es n → IsGreaseAlpn n →
+      EncryptedExtensionsFault ctx es .must a
   /-- RFC 9001 §8.2: endpoints "that receive ClientHello or
   EncryptedExtensions messages without the quic_transport_parameters
   extension MUST close the connection with an error of type 0x016d
@@ -2834,6 +2932,15 @@ inductive CertificateVerifyFault (ctx : CertificateVerifyCtx) (cv : CertificateV
   | badSignature :
       ¬ ctx.verifies cv →
       CertificateVerifyFault ctx cv .must Alert.decryptError
+  /-- RFC 8701 §3.1: the client "MUST fail the connection if a GREASE value
+  appears in ... The signature algorithm in a server CertificateVerify
+  signature in TLS 1.3"; §4.1: the server "MUST fail the connection if a
+  GREASE value appears in ... The signature algorithm in a client
+  CertificateVerify signature". The receiver may have offered the value
+  (§3.1, §4.1). No alert is named. -/
+  | grease (a : UInt8) :
+      IsGrease cv.algorithm →
+      CertificateVerifyFault ctx cv .must a
 
 def ReceivesCertificateVerify (ctx : CertificateVerifyCtx) (b : Bytes) :
     Outcome CertificateVerify → Prop :=
@@ -4027,16 +4134,21 @@ def ClientHelloOk (pol : ClientPolicy) (ch : ClientHello) : Prop :=
   -- §4.1.2 "For every TLS 1.3 ClientHello, this vector MUST contain exactly
   -- one byte, set to zero"
   ch.legacyCompressionMethods = [0] ∧
-  -- §9.3 every advertised parameter is supported
-  (∀ s ∈ ch.cipherSuites, s ∈ pol.suites) ∧
+  -- §9.3 every advertised parameter is supported; RFC 8701 §3.1 "A client
+  -- MAY select one or more GREASE cipher suite values and advertise them
+  -- in the "cipher_suites" field."
+  (∀ s ∈ ch.cipherSuites, s ∈ pol.suites ∨ IsGrease s) ∧
   ch.extensions.isSome ∧
   -- §4.2 no duplicates; §4.2.11 "pre_shared_key" last
   NoDupExts ch.exts ∧
   (HasExt ch.exts ExtType.preSharedKey →
     ch.exts.getLast?.map (·.etype) = some ExtType.preSharedKey) ∧
   -- every extension sent is one the ClientHello may carry, with a valid
-  -- body (§4.2 table and grammars), or quic_transport_parameters over QUIC
-  (∀ e ∈ ch.exts, ExtSendOk pol.transport .ch e) ∧
+  -- body (§4.2 table and grammars), or quic_transport_parameters over QUIC,
+  -- or RFC 8701 §3.1: "A client MAY select one or more GREASE extension
+  -- values and advertise them as extensions with varying length and
+  -- contents."
+  (∀ e ∈ ch.exts, ExtSendOk pol.transport .ch e ∨ IsGrease e.etype) ∧
   -- RFC 9001 §8.2: quic_transport_parameters exactly when QUIC carries it
   (pol.transport = .quic ↔ HasExt ch.exts ExtType.quicTransportParameters) ∧
   -- §4.2.1 "Implementations of this specification MUST send this
@@ -4045,10 +4157,13 @@ def ClientHelloOk (pol : ClientPolicy) (ch : ClientHello) : Prop :=
   -- minimally 0x0304"; a TLS 1.3-only client lists no older version
   -- (§9.3). §4.1.2 "TLS 1.3 ClientHellos are identified as having ... a
   -- supported_versions extension present with 0x0304 as the highest
-  -- version indicated therein."
+  -- version indicated therein." RFC 8701 §3.1 "A client MAY select one or
+  -- more GREASE version values and advertise them in the
+  -- "supported_versions" extension"; they are not versions, so "highest"
+  -- is among the others.
   (∃ vs, ExtIs ch.exts ExtType.supportedVersions supportedVersionsCH vs ∧
     Version.tls13 ∈ vs ∧
-    ∀ v ∈ vs, v = Version.tls13) ∧
+    ∀ v ∈ vs, v = Version.tls13 ∨ IsGrease v) ∧
   -- §9.2: without "pre_shared_key", both "signature_algorithms" and
   -- "supported_groups"; "supported_groups" iff "key_share".
   (¬ HasExt ch.exts ExtType.preSharedKey →
@@ -4065,23 +4180,32 @@ def ClientHelloOk (pol : ClientPolicy) (ch : ClientHello) : Prop :=
   (HasExt ch.exts ExtType.earlyData → HasExt ch.exts ExtType.preSharedKey) ∧
   -- §4.2.2 "Clients MUST NOT use cookies in their initial ClientHello".
   ¬ HasExt ch.exts ExtType.cookie ∧
-  -- §4.2.7 / §9.3 groups offered are supported.
-  (∀ gs, ExtIs ch.exts ExtType.supportedGroups namedGroupListG gs → ∀ g ∈ gs, g ∈ pol.groups) ∧
+  -- §4.2.7 / §9.3 groups offered are supported; RFC 8701 §3.1 "A client
+  -- MAY select one or more GREASE named group values and advertise them in
+  -- the "supported_groups" extension".
+  (∀ gs, ExtIs ch.exts ExtType.supportedGroups namedGroupListG gs →
+    ∀ g ∈ gs, g ∈ pol.groups ∨ IsGrease g) ∧
   -- §4.2.8 shares: distinct groups, listed in "supported_groups", in the
-  -- same order; values valid for their groups (§4.2.8.1, §4.2.8.2).
+  -- same order; values valid for their groups (§4.2.8.1, §4.2.8.2). RFC
+  -- 8701 §3.1 lets a client send shares for GREASE groups it listed, whose
+  -- "key_exchange" field "MAY be any value": `SentShareValid` holds of any
+  -- value for them (`sentShareValid_grease`).
   (∀ ks, ExtIs ch.exts ExtType.keyShare keyShareCH ks →
     (ks.map (·.group)).Nodup ∧
     (∃ gs, ExtIs ch.exts ExtType.supportedGroups namedGroupListG gs ∧ SharesFollowGroups ks gs) ∧
     ∀ e ∈ ks, SentShareValid e.group e.keyExchange) ∧
   -- §4.2.3 signature schemes: supported (§9.3); "Clients offering these
   -- values [SHA-1] MUST list them as the lowest priority"; unallocated
-  -- TLS 1.2 pairs "MUST NOT be offered".
+  -- TLS 1.2 pairs "MUST NOT be offered". RFC 8701 §3.1 "A client MAY
+  -- select one or more GREASE signature algorithm values and advertise
+  -- them in the "signature_algorithms" or "signature_algorithms_cert"
+  -- extensions, if sent."
   (∀ ss, ExtIs ch.exts ExtType.signatureAlgorithms signatureSchemeListG ss →
-    (∀ s ∈ ss, s ∈ pol.sigSchemes ∧ ¬ Sig.IsUnallocatedLegacyPair s) ∧
+    (∀ s ∈ ss, (s ∈ pol.sigSchemes ∨ IsGrease s) ∧ ¬ Sig.IsUnallocatedLegacyPair s) ∧
     ∀ i j : Nat, i < j → ∀ s t : UInt16, ss[i]? = some s → ss[j]? = some t →
       Sig.IsLegacySha1 s → Sig.IsLegacySha1 t) ∧
   (∀ ss, ExtIs ch.exts ExtType.signatureAlgorithmsCert signatureSchemeListG ss →
-    (∀ s ∈ ss, s ∈ pol.impl.certSchemes ∧ ¬ Sig.IsUnallocatedLegacyPair s) ∧
+    (∀ s ∈ ss, (s ∈ pol.impl.certSchemes ∨ IsGrease s) ∧ ¬ Sig.IsUnallocatedLegacyPair s) ∧
     ∀ i j : Nat, i < j → ∀ s t : UInt16, ss[i]? = some s → ss[j]? = some t →
       Sig.IsLegacySha1 s → Sig.IsLegacySha1 t) ∧
   -- §4.2.11: binders "one for each value in the identities list"; each
@@ -4147,7 +4271,7 @@ def SecondClientHelloOk (pol : ClientPolicy) (ages : Nat → Nat)
   NoDupExts ch2.exts ∧
   (HasExt ch2.exts ExtType.preSharedKey →
     ch2.exts.getLast?.map (·.etype) = some ExtType.preSharedKey) ∧
-  (∀ e ∈ ch2.exts, ExtSendOk pol.transport .ch e) ∧
+  (∀ e ∈ ch2.exts, ExtSendOk pol.transport .ch e ∨ IsGrease e.etype) ∧
   (pol.transport = .quic ↔ HasExt ch2.exts ExtType.quicTransportParameters) ∧
   -- the new share is valid for its group (§4.2.8.1, §4.2.8.2)
   (∀ ks, ExtIs ch2.exts ExtType.keyShare keyShareCH ks → ∀ e ∈ ks, SentShareValid e.group e.keyExchange)
@@ -4262,8 +4386,9 @@ inductive KeyChoice where
 make for a ClientHello, as a relation. -/
 def KeyChoiceOk (pol : ServerPolicy) (ch : ClientHello) (suite : UInt16) : KeyChoice → Prop
   | .dhe g =>
-    -- §4.1.1 the group is mutually supported
-    InClientGroups ch g ∧ g ∈ pol.groups
+    -- §4.1.1 the group is mutually supported; RFC 8701 §3.2 "Servers MUST
+    -- NOT negotiate any GREASE value when offered in a ClientHello."
+    InClientGroups ch g ∧ g ∈ pol.groups ∧ ¬ IsGrease g
   | .psk i =>
     -- §4.2.11 "The server MUST ensure that it selects a compatible PSK (if
     -- any) and cipher suite"; "Prior to accepting PSK key establishment,
@@ -4276,7 +4401,7 @@ def KeyChoiceOk (pol : ServerPolicy) (ch : ClientHello) (suite : UInt16) : KeyCh
   | .pskDhe i g =>
     (∃ o, OfferedPsksOf ch o ∧ i < o.identities.length) ∧
     pol.pskHash i = suiteHash suite ∧ pol.pskHash i ≠ none ∧ pol.binderValid ch i ∧
-    OffersPskMode ch PskMode.pskDheKe ∧ InClientGroups ch g ∧ g ∈ pol.groups
+    OffersPskMode ch PskMode.pskDheKe ∧ InClientGroups ch g ∧ g ∈ pol.groups ∧ ¬ IsGrease g
 
 /-- The group of a choice, if (EC)DHE is used. -/
 def KeyChoice.group? : KeyChoice → Option UInt16
@@ -4386,9 +4511,11 @@ def HelloRetryRequestOk (pol : ServerPolicy) (ch : ClientHello) (hrr : ServerHel
   -- intends to negotiate", not one the client already sent a share for;
   -- §4.1.1 "If the server selects an (EC)DHE group and the client did not
   -- offer a compatible "key_share" extension in the initial ClientHello,
-  -- the server MUST respond with a HelloRetryRequest".
+  -- the server MUST respond with a HelloRetryRequest"; RFC 8701 §3.2
+  -- "Servers MUST NOT negotiate any GREASE value when offered in a
+  -- ClientHello."
   (∀ g, ExtIs hrr.exts ExtType.keyShare keyShareHRR g →
-    InClientGroups ch g ∧ g ∈ pol.groups ∧ ¬ InClientShares ch g)
+    InClientGroups ch g ∧ g ∈ pol.groups ∧ ¬ InClientShares ch g ∧ ¬ IsGrease g)
 
 /-- §4.1.1, §4.1.4, §4.2.8: whether a server must, may or must not answer
 with a HelloRetryRequest naming group `g`: it must when it selected an
@@ -4420,9 +4547,10 @@ def EncryptedExtensionsOk (pol : ServerPolicy) (ch : ClientHello) (suite : UInt1
   (∀ e ∈ es, e.etype ∈ extTypes ch.exts ∧ ExtSendOk pol.transport .ee e) ∧
   (pol.transport = .quic ↔ HasExt es ExtType.quicTransportParameters) ∧
   -- RFC 7301 §3.1: exactly one protocol, one the client advertised and
-  -- the server supports (§3.2).
+  -- the server supports (§3.2); RFC 8701 §3.2 "Servers MUST NOT negotiate
+  -- any GREASE value when offered in a ClientHello."
   (match alpn with
-   | some n => AlpnSelected es n ∧ OffersAlpn ch n ∧ n ∈ pol.alpn
+   | some n => AlpnSelected es n ∧ OffersAlpn ch n ∧ n ∈ pol.alpn ∧ ¬ IsGreaseAlpn n
    | none => ¬ HasExt es ExtType.alpn) ∧
   -- §4.2.10 "In order to accept early data, the server MUST have accepted
   -- a PSK cipher suite and selected the first key offered in the client's
@@ -4573,10 +4701,16 @@ def CertificateRequestOk (ch : ClientHello) (phase : Phase) (pskAuth : Bool)
   (phase = .post → HasExt ch.exts ExtType.postHandshakeAuth) ∧
   -- §4.3.2 "The "signature_algorithms" extension MUST be specified"
   HasExt cr.extensions ExtType.signatureAlgorithms ∧
-  (∀ e ∈ cr.extensions, AllowedIn .cr e.etype ∧
-    (InScope e.etype → ExtBodyValid .cr e.etype e.data)) ∧
+  -- §4.2 table; RFC 8701 §4.1 "When sending a CertificateRequest in TLS
+  -- 1.3, a server MAY ... select one or more GREASE extension values and
+  -- advertise them as extensions with varying length and contents."
+  (∀ e ∈ cr.extensions, (AllowedIn .cr e.etype ∧
+    (InScope e.etype → ExtBodyValid .cr e.etype e.data)) ∨ IsGrease e.etype) ∧
   -- §4.2.3 the unallocated TLS 1.2 pairs "MUST NOT be offered or
-  -- negotiated by any implementation".
+  -- negotiated by any implementation". The other values are free, GREASE
+  -- ones included: RFC 8701 §4.1 "A server MAY select one or more GREASE
+  -- signature algorithm values and advertise them in the
+  -- "signature_algorithms" or "signature_algorithms_cert" extensions".
   (∀ ss, (ExtIs cr.extensions ExtType.signatureAlgorithms signatureSchemeListG ss ∨
       ExtIs cr.extensions ExtType.signatureAlgorithmsCert signatureSchemeListG ss) →
     ∀ s ∈ ss, ¬ Sig.IsUnallocatedLegacyPair s) ∧
@@ -4750,6 +4884,11 @@ def CertificateVerifyOk (fromServer : Bool) (offered : List UInt16)
   -- and DSA MUST NOT be used." This holds also under the
   -- `unsupportedChainOnly` exception.
   ¬ Sig.IsUnallocatedLegacyPair cv.algorithm ∧
+  -- RFC 8701 §3.2 "Servers MUST NOT negotiate any GREASE value when
+  -- offered in a ClientHello"; §4.2 "Clients MUST NOT negotiate any GREASE
+  -- value when offered by the server." Also under the
+  -- `unsupportedChainOnly` exception.
+  ¬ IsGrease cv.algorithm ∧
   keyCompatible cv.algorithm ∧
   signs cv.algorithm
     (signedContent (if fromServer then serverCvContext else clientCvContext)
@@ -4770,8 +4909,11 @@ def NewSessionTicketOk (earlierNonces : List Bytes) (t : NewSessionTicket) : Pro
   -- "A per-ticket value that is unique across all tickets issued on this
   -- connection."
   t.ticketNonce ∉ earlierNonces ∧
-  (∀ e ∈ t.extensions, AllowedIn .nst e.etype ∧
-    (InScope e.etype → ExtBodyValid .nst e.etype e.data))
+  -- §4.2 table; RFC 8701 §4.1 "When sending a NewSessionTicket message in
+  -- TLS 1.3, a server MAY select one or more GREASE extension values and
+  -- advertise them as extensions with varying length and contents."
+  (∀ e ∈ t.extensions, (AllowedIn .nst e.etype ∧
+    (InScope e.etype → ExtBodyValid .nst e.etype e.data)) ∨ IsGrease e.etype)
 
 /-- The handshake messages a client sends in the main handshake, in order
 (§2, §4.4.1, §4.4.2, §4.4.3, §4.5): ClientHello; a second ClientHello after
@@ -5693,6 +5835,11 @@ def HistoryKeyUpdateResponses (localServer : Bool) (history : List HandshakeEven
   ∀ (i : Nat), history[i]? = some ⟨!localServer, .keyUpdate KeyUpdateRequest.updateRequested⟩ →
     ∃ j, i < j ∧ history[j]? = some ⟨localServer, .keyUpdate KeyUpdateRequest.updateNotRequested⟩
 
+/-- §6.1: a closure alert was delivered by a frame before frame `i`. -/
+def PeerClosing (run : List ReceiveFrame) (i : Nat) : Prop :=
+  ∃ j f a, j < i ∧ run[j]? = some f ∧
+    f.outcome = .deliver ContentType.alert (alertG.enc a) ∧ Alert.IsClosure a.description
+
 /-- §4–§6: the successful read path of a connection, binding both directions'
 wire bytes, reassembly, message contexts, key generations and sequence
 numbers. Rejections use `ReceiveRecord` and `ReceiveBoundHandshake`; this
@@ -5773,15 +5920,21 @@ def AcceptedReceiveRunOk (env : HandshakeEnvironment) (policy : ReceivePolicy)
     (match f.outcome with
      | .drop => f.received = [] ∧ f.pending = framePending run i
      | .deliver t bytes =>
-       if t = ContentType.handshake then
-         StreamSplits (framePending run i ++ bytes) (historyMessages f.received) f.pending ∧
-         (∀ j e, f.received[j]? = some e → MustEndRecord e.body.msgType →
-           j + 1 = f.received.length ∧ f.pending = [])
-       else f.received = [] ∧ f.pending = [] ∧
-         (t = ContentType.applicationData →
-           HistoryAllowsApplication (frameHistory run i) fromServer ∨
-           (fromServer = false ∧ f.record.ctx.readKey = .early ∧
-             HistoryEarlyOffered (frameHistory run i) ∧ HistoryEarlyAccepted (receiveRunHistory run)))
+       -- §6.1 "Any data received after a closure alert has been received
+       -- MUST be ignored." The record-layer rules above still apply.
+       (PeerClosing run i ∧ t ≠ ContentType.alert →
+         f.received = [] ∧ f.pending = framePending run i) ∧
+       (¬ (PeerClosing run i ∧ t ≠ ContentType.alert) →
+         if t = ContentType.handshake then
+           StreamSplits (framePending run i ++ bytes) (historyMessages f.received) f.pending ∧
+           (∀ j e, f.received[j]? = some e → MustEndRecord e.body.msgType →
+             j + 1 = f.received.length ∧ f.pending = [])
+         else f.received = [] ∧ f.pending = [] ∧
+           (t = ContentType.applicationData →
+             HistoryAllowsApplication (frameHistory run i) fromServer ∨
+             (fromServer = false ∧ f.record.ctx.readKey = .early ∧
+               HistoryEarlyOffered (frameHistory run i) ∧
+                 HistoryEarlyAccepted (receiveRunHistory run))))
      | .reject _ | .close => False)
 
 /-- §4.1.4: the actual retry, if any, in the preceding history. -/
@@ -5818,12 +5971,15 @@ def ClientPolicy.Bound (env : HandshakeEnvironment) (client : ClientPolicy) : Pr
     ∀ info, origin.info = some info → env.clientPskHash origin.identity = info.1
 
 /-- §4.1–§4.6: sender checks dispatched on the actual outgoing body.
-`serverFor` describes the server's fixed policy and PSK knowledge for each
-ClientHello; its transcript and identity-indexed keys are checked against
+`serverFor` describes the server's fixed policy and PSK knowledge for its
+answer to the first ClientHello (`false`) and, after a HelloRetryRequest,
+to the second (`true`), keyed by whether the history holds a retry (§4.1.4:
+the two hellos may share their bytes, so the hello cannot be the key); its
+transcript and identity-indexed keys are checked against
 the connection. The actual EncryptedExtensions, when sent, must agree with
 the actual ServerHello through `ServerReplyOk`. -/
 def SentHandshakeEventOk (env : HandshakeEnvironment) (client : ClientPolicy)
-    (serverFor : ClientHello → ServerPolicy) (ages : Nat → Nat)
+    (serverFor : Bool → ServerPolicy) (ages : Nat → Nat)
     (history : List HandshakeEvent) (e : HandshakeEvent) : Prop :=
   (∃ s next, HandshakeHistory history s ∧ s.Next e next) ∧
   match e.body with
@@ -5835,15 +5991,17 @@ def SentHandshakeEventOk (env : HandshakeEnvironment) (client : ClientPolicy)
          SecondClientHelloOk client ages first hrr ch)
   | .serverHello sh =>
     ∃ ch, (historyClientHellos history).getLast? = some ch ∧
-      (serverFor ch).Bound env history ch ∧
-      ((sh.IsRetry ∧ ServerReplyOk (serverFor ch) (historyRetry history) ch (.retry sh)) ∨
+      (serverFor (historyRetry history).isSome).Bound env history ch ∧
+      ((sh.IsRetry ∧
+          ServerReplyOk (serverFor (historyRetry history).isSome) (historyRetry history) ch
+            (.retry sh)) ∨
        (¬ sh.IsRetry ∧ ∃ ee,
-         ServerReplyOk (serverFor ch) (historyRetry history) ch (.hello sh ee)))
+         ServerReplyOk (serverFor (historyRetry history).isSome) (historyRetry history) ch (.hello sh ee)))
   | .encryptedExtensions ee =>
     ∃ ch sh, (historyClientHellos history).getLast? = some ch ∧
       (historyServerHellos history).getLast? = some sh ∧ ¬ sh.IsRetry ∧
-      (serverFor ch).Bound env history ch ∧
-      ServerReplyOk (serverFor ch) (historyRetry history) ch (.hello sh ee)
+      (serverFor (historyRetry history).isSome).Bound env history ch ∧
+      ServerReplyOk (serverFor (historyRetry history).isSome) (historyRetry history) ch (.hello sh ee)
   | .certificateRequest cr =>
     ∃ ctx, (HandshakeReceiver.certificateRequest ctx).Bound env history true ∧
       CertificateRequestOk ctx.sent ctx.phase ctx.pskAuth ctx.earlierContexts cr
@@ -5876,7 +6034,7 @@ def SentHandshakeEventOk (env : HandshakeEnvironment) (client : ClientPolicy)
 and stored cipher suite. The §7 derivation is external, but selecting its
 input identity and suite is a TLS handshake requirement. -/
 def EarlyTrafficBound (env : HandshakeEnvironment) (client : ClientPolicy)
-    (serverFor : ClientHello → ServerPolicy) (fromServer : Bool) (rc : ReadCrypto)
+    (serverFor : Bool → ServerPolicy) (fromServer : Bool) (rc : ReadCrypto)
     (encrypt : TrafficKey → Bytes → Bytes → Bytes → Bytes) (iv : TrafficKey → Bytes)
     (run : List ReceiveFrame) : Prop :=
   ((∃ content wire, SendEv.record .early content wire ∈ sentRecordsThrough run run.length) →
@@ -5889,7 +6047,7 @@ def EarlyTrafficBound (env : HandshakeEnvironment) (client : ClientPolicy)
     fromServer = false ∧ ∃ ch o first suite alpn limit p,
       (historyClientHellos (receiveRunHistory run)).head? = some ch ∧
       OfferedPsksOf ch o ∧ o.identities.head? = some first ∧
-      (serverFor ch).earlyDataOrigin = some p ∧ p.identity = first.identity ∧
+      (serverFor false).earlyDataOrigin = some p ∧ p.identity = first.identity ∧
       p.EarlyParameters suite alpn limit ∧ env.earlyParameters first.identity = some (suite, alpn) ∧
       rc.decrypt .early = env.earlyDecrypt first.identity suite ∧
       rc.iv .early = env.earlyIv first.identity suite)
@@ -5899,7 +6057,7 @@ with every local outgoing message's sender requirements. API effects,
 closure and failed executions additionally follow the runtime and alert
 relations; this predicate does not replace those obligations. -/
 def ConnectionRunOk (env : HandshakeEnvironment) (client : ClientPolicy)
-    (serverFor : ClientHello → ServerPolicy) (ages : Nat → Nat)
+    (serverFor : Bool → ServerPolicy) (ages : Nat → Nat)
     (policy : ReceivePolicy) (fromServer : Bool) (rc : ReadCrypto)
     (encrypt : TrafficKey → Bytes → Bytes → Bytes → Bytes) (iv : TrafficKey → Bytes)
     (run : List ReceiveFrame) : Prop :=
@@ -6330,7 +6488,11 @@ peer's compress_certificate extension"). -/
 theorem clientHelloOk_noCompressCertificate {pol : ClientPolicy} {ch : ClientHello}
     (ok : ClientHelloOk pol ch) : ¬ HasExt ch.exts 27 := by
   rintro ⟨e, mem, h⟩
-  exact compressCertificate_notSent _ _ e h (ok.2.2.2.2.2.2.2.2.1 e mem)
+  rcases ok.2.2.2.2.2.2.2.2.1 e mem with sendOk | grease
+  · exact compressCertificate_notSent _ _ e h sendOk
+  · rw [h] at grease
+    revert grease
+    decide
 
 /-- A received CompressedCertificate (type 25) is an unknown handshake type:
 the receiver MUST reject it with unexpected_message (§4), and never accepts
@@ -6347,5 +6509,74 @@ theorem compressedCertificate_rejected (expects : UInt8 → Prop)
   rintro ⟨_, _, _, known, _⟩
   rw [ty] at known
   exact unknown known
+
+/-! ## RFC 8701 GREASE -/
+
+/-- RFC 8701 §3.2, §4.2 ("MUST NOT treat GREASE values differently from any
+unknown value"): no GREASE extension type is one whose format this spec
+states, nor in the §4.2 table. So no `Recognition` recognizes one, and the
+§4.2 rules that name a recognized or tabled type never fire on it in a
+ClientHello, CertificateRequest or NewSessionTicket. -/
+theorem grease_not_inScope {t : UInt16} (g : IsGrease t) : ¬ InScope t ∧ ¬ InTable t := by
+  unfold IsGrease Grease.values at g
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at g
+  unfold InScope InTable extTable
+  rcases g with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl <;> decide
+
+theorem Recognition.not_grease (r : Recognition) {t : UInt16} (g : IsGrease t) :
+    ¬ r.recognized t :=
+  fun h => (grease_not_inScope g).1 (r.withinScope t h)
+
+theorem grease_not_allowedIn {t : UInt16} (g : IsGrease t) (k : MsgKind) : ¬ AllowedIn k t :=
+  fun ⟨row, mem, eq, _⟩ => (grease_not_inScope g).2 ⟨row, mem, eq⟩
+
+/-- RFC 8701 §3.1: a share for a GREASE group "MAY be any value", and
+`SentShareValid` asks nothing of a group §4.2.7 does not define. -/
+theorem sentShareValid_grease {g : UInt16} (grease : IsGrease g) (k : Bytes) :
+    SentShareValid g k := by
+  have ne : ∀ n, ¬ IsGrease n → g ≠ n := fun n hn h => hn (h ▸ grease)
+  have p256 := ne Group.secp256r1 (by decide)
+  have p384 := ne Group.secp384r1 (by decide)
+  have p521 := ne Group.secp521r1 (by decide)
+  have x25519 := ne Group.x25519 (by decide)
+  have x448 := ne Group.x448 (by decide)
+  have f2048 := ne Group.ffdhe2048 (by decide)
+  have f3072 := ne Group.ffdhe3072 (by decide)
+  have f4096 := ne Group.ffdhe4096 (by decide)
+  have f6144 := ne Group.ffdhe6144 (by decide)
+  have f8192 := ne Group.ffdhe8192 (by decide)
+  exact ⟨⟨fun h => absurd h p256, fun h => absurd h p384, fun h => absurd h p521,
+    fun h => absurd h x25519, fun h => absurd h x448, fun h => absurd h f2048,
+    fun h => absurd h f3072, fun h => absurd h f4096, fun h => absurd h f6144,
+    fun h => absurd h f8192⟩, fun h => absurd h x25519, fun h => absurd h x448,
+    fun h => absurd h f2048, fun h => absurd h f3072, fun h => absurd h f4096,
+    fun h => absurd h f6144, fun h => absurd h f8192⟩
+
+/-- No GREASE cipher suite has a TLS 1.3 hash (Appendix B.4). -/
+theorem suiteHash_grease {s : UInt16} (g : IsGrease s) : suiteHash s = none := by
+  unfold IsGrease Grease.values at g
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at g
+  rcases g with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl <;> rfl
+
+/-- RFC 8701 §3.1: the client "MUST fail the connection if a GREASE value
+appears in ... The "cipher_suite" value in a ServerHello". A TLS 1.3 hello
+(one with "supported_versions") naming a GREASE suite meets
+`suiteNotTls13`; one without it meets `HelloVersionFault.absent`. -/
+theorem suiteNotTls13_of_grease (ctx : ClientHelloCtx) {sh : ServerHello}
+    (g : IsGrease sh.cipherSuite) (tls13 : HasExt sh.exts ExtType.supportedVersions) :
+    HelloCommonFault ctx sh .must Alert.illegalParameter :=
+  .suiteNotTls13 tls13 (suiteHash_grease g)
+
+/-- RFC 8701 §3.2: the suite of a ServerHello a server sends is never a
+GREASE value. -/
+theorem ServerHelloOk_suite_not_grease {ch : ClientHello} {retry : Option ServerHello}
+    {suite : UInt16} {k : KeyChoice} {sh : ServerHello} (ok : ServerHelloOk ch retry suite k sh) :
+    ¬ IsGrease sh.cipherSuite := fun g => by
+  have h := ok.2.2.2.2.2.2.1
+  have eq := ok.2.2.2.2.1
+  rw [eq] at g
+  exact h (suiteHash_grease g)
 
 end Tls

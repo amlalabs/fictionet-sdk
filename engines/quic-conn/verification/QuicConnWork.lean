@@ -94,6 +94,7 @@ theorem frame_output {s t : Machine} {p : Packet} {f : Frame} {out : List Effect
   cases h
   case pathValidated => simp only [List.length_append]; split <;> split <;> simp
   case retireConnectionId => split <;> simp
+  case handshakeDone => split <;> simp
   all_goals simp
 
 theorem frames_output {s t : Machine} {p : Packet} {frames : List Frame} {out : List Effect}

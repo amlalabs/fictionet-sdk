@@ -3,6 +3,7 @@ import CodecMeaning.Checksum
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines UdpEngine Wire
+open fictionet_core.net.header fictionet_core.endpoints
 
 namespace UdpChecksum
 
@@ -63,7 +64,7 @@ theorem add_address_spec (s : Internet) (l : Bytes) (hs : CodecMeaning.Holds s l
     add_address s a ⦃ t => CodecMeaning.Holds t (l ++ addressBytes a) ⦄ := by
   cases a with
   | V4 n =>
-    obtain ⟨hi, hhi, hhiv⟩ := shr_val n 16#i32 (by decide) (by decide)
+    obtain ⟨hi, hhi, hhiv⟩ := EndpointsProofs.shr_val n 16#i32 (by decide) (by decide)
     unfold add_address
     simp only [hhi, bind_ok, lift]
     step with add_word_cast_spec s l hs hi
