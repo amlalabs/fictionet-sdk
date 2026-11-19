@@ -31,33 +31,35 @@ namespace fictionet_engine_http3
 @[rust_loop]
 def Http3.drained_loop
   {LOWER : Std.Usize} (c : Config) (d : fictionet_core.deque.Deque Lower LOWER)
-  (lower : Std.Usize) (application : Std.U64) (owed : Std.U64) (k : Std.Usize)
-  :
-  Result (Std.U64 × Std.U64)
+  (lower : Std.Usize) (application : Std.U64) (application_items : Std.U64)
+  (owed : Std.U64) (k : Std.Usize) :
+  Result (Std.U64 × Std.U64 × Std.U64)
   := do
   if k < lower
   then
     let o ← queued d k
-    let (c1, application1, owed1) ←
+    let (c1, application1, application_items1, owed1) ←
       match o with
-      | none => ok (c, application, owed)
+      | none => ok (c, application, application_items, owed)
       | some out =>
         do
         let cost ← lower_charge out c.settings_count
         let b ← mandatory out
-        let (i, i1) ←
+        let (i, i1, i2) ←
           if b
-          then do
-               let owed2 ← owed - cost
-               ok (application, owed2)
+          then
+            do
+            let owed2 ← owed - cost
+            ok (application, application_items, owed2)
           else
             do
             let application2 ← application - cost
-            ok (application2, owed)
-        ok (c, i, i1)
+            let application_items2 ← application_items - 1#u64
+            ok (application2, application_items2, owed)
+        ok (c, i, i1, i2)
     let k1 ← k + 1#usize
-    Http3.drained_loop c1 d lower application1 owed1 k1
-  else ok (application, owed)
+    Http3.drained_loop c1 d lower application1 application_items1 owed1 k1
+  else ok (application, application_items, owed)
 partial_fixpoint
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::drained]:
@@ -67,11 +69,20 @@ def Http3.drained
   (self : Http3 ROWS LOWER UPPER) (lower : Std.Usize) (upper : Std.Usize) :
   Result Charge
   := do
-  let (application, owed) ←
+  let (application, application_items, owed) ←
     Http3.drained_loop self.config self.lower lower self.charge.application
-      self.charge.mandatory 0#usize
+      self.charge.application_items self.charge.mandatory 0#usize
   let i ← lift (UScalar.cast .U64 upper)
   let i1 ← self.charge.upper - i
-  ok { application, mandatory := owed, upper := i1 }
+  let i2 ← lift (UScalar.cast .U64 upper)
+  let i3 ← self.charge.upper_items - i2
+  ok
+    {
+      application,
+      application_items,
+      mandatory := owed,
+      upper := i1,
+      upper_items := i3
+    }
 
 end fictionet_engine_http3

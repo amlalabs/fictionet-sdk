@@ -54,15 +54,17 @@ private theorem add_oracle (left right value : Usize) (same : left.val + right.v
   exact UScalar.eq_of_val_eq (exactSum.trans same) ▸ added
 
 private theorem enters : parse.enter 0#usize root 0#usize = ok cursor := by
-  simp [parse.enter, root, cursor, add_oracle 0#usize 1#usize 1#usize rfl]
+  simp [parse.enter, parse.enter_parts, root, cursor, add_oracle 0#usize 1#usize 1#usize rfl]
 
 private theorem value_root (input : Slice U8) (first : input.val[0]? = some 91#u8) :
     parse.value input 0#usize 0#usize limits .Canonical = ok (.Ok root) := by
   have head : parse.byte input 0#usize = ok 91#u8 := by simpa [first] using byte_oracle input 0#usize
-  rw [parse.value, head, bind_ok]
-  simp [parse.value_end, limits, root, add_oracle 0#usize 1#usize 1#usize rfl,
-    core.result.Result.Insts.CoreOpsTry.branch]
-  rfl
+  rw [parse.value, parse.value_parts, head, bind_ok]
+  split
+  all_goals first
+    | contradiction
+    | simp [parse.value_end, limits, root, add_oracle 0#usize 1#usize 1#usize rfl,
+        core.result.Result.Insts.CoreOpsTry.branch]
 
 private theorem decoding (input : Slice U8) (index : parse.Index 1#usize)
     (first : input.val[0]? = some 91#u8) (fits : ¬ Slice.len input > limits.input_bytes_max)
@@ -211,8 +213,8 @@ example : decode_canonical 1#usize unclosedArray limits = ok (.Err .Syntax) := b
   change Aeneas.Std.Array.index_usize index.nodes 0#usize = ok root at read
   have skipEnd := skip_oracle unclosedArray 1#usize (by decide +kernel)
   have atEnd : parse.byte unclosedArray 1#usize = ok 0#u8 := byte_oracle unclosedArray 1#usize
-  have valueRefused : parse.value unclosedArray 1#usize 1#usize limits .Canonical = ok (.Err .Syntax) := by
-    rw [parse.value, atEnd, bind_ok]
+  have valueRefused : parse.value_parts unclosedArray 1#usize 1#usize limits .Canonical = ok (.Err .Syntax) := by
+    rw [parse.value_parts, atEnd, bind_ok]
     rfl
   have refused : parse.Index.step index unclosedArray cursor limits .Canonical = ok (.Err .Syntax, index) := by
     simp [parse.Index.step, cursor, skipEnd, read, root, atEnd, parse.Index.child,

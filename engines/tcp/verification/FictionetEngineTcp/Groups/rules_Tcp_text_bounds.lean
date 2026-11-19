@@ -10,9 +10,9 @@ public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window_impl_ready
-public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.receive_Window_impl_held
+public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -53,21 +53,20 @@ def rules.Tcp.text_bounds
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
       p.seq
   let first ← i + syn
-  let i1 ← types.Payload.len coreconvertAsRefBSliceU8Inst p.payload
-  let length ← lift (UScalar.cast .U64 i1)
-  let i2 ← first + length
-  let i3 ← control.Tcb.honored_window self.tcb
-  let i4 ← self.tcb.rcv_next + i3
-  let high ← control.min64 i2 i4
+  let length ← rules.text_length coreconvertAsRefBSliceU8Inst p
+  let i1 ← first + length
+  let i2 ← control.Tcb.honored_window self.tcb
+  let i3 ← self.tcb.rcv_next + i2
+  let high ← control.min64 i1 i3
   let high1 ←
     match self.tcb.held_fin with
     | none => ok high
     | some fin => control.min64 high fin
   let low ← control.max64 first self.tcb.rcv_next
-  let i5 ← receive.Window.impl.ready self.window
-  let capacity ← control.sub0 self.tcb.receive_capacity i5
-  let i6 ← receive.Window.impl.held self.window
-  let budget ← control.sub0 capacity i6
+  let i4 ← receive.Window.impl.ready self.window
+  let capacity ← control.sub0 self.tcb.receive_capacity i4
+  let i5 ← receive.Window.impl.held self.window
+  let budget ← control.sub0 capacity i5
   ok (first, low, high1, budget)
 
 end fictionet_engine_tcp

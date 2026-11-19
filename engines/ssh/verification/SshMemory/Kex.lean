@@ -33,6 +33,59 @@ def isKex (m : Message) : Bool := isKexinit m || isReply m || isNewkeys m
 
 def nonKex (m : Message) : Bool := !isKex m
 
+/-- RFC 4254 section 5.2: CHANNEL_DATA and CHANNEL_EXTENDED_DATA. -/
+def isData : Message → Bool
+  | .channelData .. | .channelExtendedData .. => true
+  | _ => false
+
+/-- A message a service or connection step may add to the service queue on
+its own: not a key exchange packet and not data (data enters only by
+`EngineStep.sendData` and `splitData`). -/
+def fresh (m : Message) : Bool := nonKex m && !isData m
+
+/-- Every message of `t`'s service queue was already in `s`'s or is `fresh`. -/
+def ReadyFrom (s t : State) : Prop := ∀ m ∈ t.ready, m ∈ s.ready ∨ fresh m = true
+
+theorem ReadyFrom.refl (s : State) : ReadyFrom s s := fun _ h => .inl h
+
+theorem ReadyFrom.trans {s t u : State} (a : ReadyFrom s t) (b : ReadyFrom t u) :
+    ReadyFrom s u := fun m hm => by
+  rcases b m hm with h | h
+  · exact a m h
+  · exact .inr h
+
+/-- A property of every service-queue message that `fresh` messages have is kept. -/
+theorem ReadyFrom.all {s t : State} {P : Message → Bool} (h : ReadyFrom s t)
+    (fresh_P : ∀ m, fresh m = true → P m = true) (hs : s.ready.all P = true) :
+    t.ready.all P = true := by
+  rw [List.all_eq_true] at hs ⊢
+  intro m hm
+  rcases h m hm with h | h
+  · exact hs m h
+  · exact fresh_P m h
+
+theorem fresh_nonKex {m : Message} (h : fresh m = true) : nonKex m = true := by
+  simp only [fresh, Bool.and_eq_true] at h
+  exact h.1
+
+theorem readyFrom_append {s t : State} {ms : List Message} (hr : t.ready = s.ready ++ ms)
+    (hms : ms.all fresh = true) : ReadyFrom s t := fun m hm => by
+  rw [hr, List.mem_append] at hm
+  rcases hm with h | h
+  · exact .inl h
+  · exact .inr (List.all_eq_true.mp hms m h)
+
+theorem readyFrom_sub {s t : State} (hr : ∀ m ∈ t.ready, m ∈ s.ready) : ReadyFrom s t :=
+  fun m hm => .inl (hr m hm)
+
+/-- RFC 4253 sections 7-11: what the transport queue holds: the exchange's
+packets, UNIMPLEMENTED replies (section 11.4) and the generic IGNORE and
+DEBUG messages (sections 11.2, 11.3). Service and connection messages go to
+the service queue. -/
+def transportKind : Message → Bool
+  | .kexinit _ | .kexdhReply .. | .newkeys | .unimplemented _ | .ignore _ | .debug .. => true
+  | _ => false
+
 def owedKexinit : Option Exchange → Nat
   | some x => if x.ownSent then 0 else 1
   | none => 0
@@ -210,63 +263,69 @@ theorem kex_receiveNewkeys {s : State} (h : KexOk s) : KexOk (receiveNewkeys s) 
 /-! ## Steps that leave the exchange alone -/
 
 /-- The exchange is unchanged, the transport queue gains no key exchange
-packet, and the service queue gains none. Every step of the service and
-connection protocols has this shape. -/
+packet and nothing but transport messages (`transportKind`), and the
+service queue gains only messages it held or `fresh` ones (no key exchange
+packet and no data). Every step of the service and connection protocols
+except `sendData` has this shape. -/
 def Svc (s t : State) : Prop :=
   t.exchange = s.exchange ∧
   t.transportReady.countP isKexinit ≤ s.transportReady.countP isKexinit ∧
   t.transportReady.countP isReply ≤ s.transportReady.countP isReply ∧
   t.transportReady.countP isNewkeys ≤ s.transportReady.countP isNewkeys ∧
-  (s.ready.all nonKex = true → t.ready.all nonKex = true)
+  ReadyFrom s t ∧
+  (s.transportReady.all transportKind = true → t.transportReady.all transportKind = true)
 
 theorem Svc.refl (s : State) : Svc s s :=
-  ⟨rfl, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, id⟩
+  ⟨rfl, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, ReadyFrom.refl s, id⟩
 
 theorem Svc.trans {s t u : State} (a : Svc s t) (b : Svc t u) : Svc s u :=
   ⟨b.1.trans a.1, b.2.1.trans a.2.1, b.2.2.1.trans a.2.2.1, b.2.2.2.1.trans a.2.2.2.1,
-    fun h => b.2.2.2.2 (a.2.2.2.2 h)⟩
+    a.2.2.2.2.1.trans b.2.2.2.2.1, fun h => b.2.2.2.2.2 (a.2.2.2.2.2 h)⟩
 
 theorem Svc.kex {s t : State} (step : Svc s t) (h : KexOk s) : KexOk t := by
-  obtain ⟨hx, hk, hr, hw, hs⟩ := step
+  obtain ⟨hx, hk, hr, hw, hs, _⟩ := step
   unfold KexOk
   rw [hx]
-  exact ⟨hk.trans h.1, hr.trans h.2.1, hw.trans h.2.2.1, h.2.2.2.1, hs h.2.2.2.2⟩
+  exact ⟨hk.trans h.1, hr.trans h.2.1, hw.trans h.2.2.1, h.2.2.2.1,
+    hs.all (fun _ => fresh_nonKex) h.2.2.2.2⟩
 
 theorem svc_disconnect (s : State) (r : UInt32) : Svc s (disconnect s r) := by
-  refine ⟨disconnect_exchange s r, ?_, ?_, ?_, fun _ => ?_⟩ <;> simp
+  refine ⟨disconnect_exchange s r, ?_, ?_, ?_, fun m hm => ?_, fun _ => ?_⟩ <;> (try simp at hm) <;> simp
 
 /-- The three fields `Svc` reads are unchanged. -/
 theorem svc_same {s t : State} (hx : t.exchange = s.exchange)
     (ht : t.transportReady = s.transportReady) (hr : t.ready = s.ready) : Svc s t := by
-  refine ⟨hx, ?_, ?_, ?_, ?_⟩ <;> simp [ht, hr]
+  refine ⟨hx, ?_, ?_, ?_, readyFrom_sub (fun m hm => hr ▸ hm), ?_⟩ <;> simp [ht]
 
-/-- The service queue gains messages that are not key exchange packets. -/
+/-- The service queue gains `fresh` messages. -/
 theorem svc_ready {s t : State} {ms : List Message} (hx : t.exchange = s.exchange)
     (ht : t.transportReady = s.transportReady) (hr : t.ready = s.ready ++ ms)
-    (hms : ms.all nonKex = true) : Svc s t := by
-  refine ⟨hx, ?_, ?_, ?_, ?_⟩ <;> simp [ht, hr, List.all_append, hms]
+    (hms : ms.all fresh = true) : Svc s t := by
+  refine ⟨hx, ?_, ?_, ?_, readyFrom_append hr hms, ?_⟩ <;> simp [ht]
 
-/-- The transport queue gains a message that is not a key exchange packet. -/
+/-- The transport queue gains a transport message that is not a key
+exchange packet. -/
 theorem svc_transport {s t : State} {m : Message} (hx : t.exchange = s.exchange)
     (ht : t.transportReady = s.transportReady ++ [m]) (hr : t.ready = s.ready)
-    (hm : nonKex m = true) : Svc s t := by
+    (hm : nonKex m = true) (kind : transportKind m = true) : Svc s t := by
   simp only [nonKex, isKex, Bool.not_eq_true', Bool.or_eq_false_iff] at hm
-  refine ⟨hx, ?_, ?_, ?_, ?_⟩ <;> simp [ht, hr, List.countP_append, hm]
+  refine ⟨hx, ?_, ?_, ?_, readyFrom_sub (fun m hm => hr ▸ hm), ?_⟩ <;>
+    simp [ht, List.countP_append, List.all_append, hm, kind]
 
 /-- Proves `Svc` for a helper whose branches set fields directly. -/
-macro "svc_fields" : tactic => `(tactic| first | exact svc_same rfl rfl rfl | (refine svc_ready rfl rfl rfl ?_; rfl) | (refine svc_transport rfl rfl rfl ?_; rfl) | (refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp +contextual [List.countP_append, List.all_append, nonKex, isKex, isKexinit, isReply, isNewkeys]))
+macro "svc_fields" : tactic => `(tactic| first | exact svc_same rfl rfl rfl | (refine svc_ready rfl rfl rfl ?_; rfl) | (refine svc_transport rfl rfl rfl ?_ ?_ <;> rfl) | (refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> first | exact ReadyFrom.refl _ | exact readyFrom_sub (fun _ h => h) | (exact readyFrom_append rfl rfl) | simp +contextual [ReadyFrom, List.countP_append, List.all_append, nonKex, isKex, isKexinit, isReply, isNewkeys, transportKind, fresh, isData]))
 
-theorem requestReply_nonKex (peer : UInt32) (reply accepted : Bool) :
-    (requestReply peer reply accepted).all nonKex = true := by
+theorem requestReply_fresh (peer : UInt32) (reply accepted : Bool) :
+    (requestReply peer reply accepted).all fresh = true := by
   cases reply <;> cases accepted <;> rfl
 
-theorem requestReplies_nonKex (peer : UInt32) (qs : List PendingRequest) :
-    ((qs.map (fun q => requestReply peer q.wantReply false)).flatten).all nonKex = true := by
+theorem requestReplies_fresh (peer : UInt32) (qs : List PendingRequest) :
+    ((qs.map (fun q => requestReply peer q.wantReply false)).flatten).all fresh = true := by
   induction qs with
   | nil => rfl
   | cons q qs ih =>
     simp only [List.map_cons, List.flatten_cons, List.all_append, ih, Bool.and_true]
-    exact requestReply_nonKex _ _ _
+    exact requestReply_fresh _ _ _
 
 theorem svc_ite {s a b : State} {p : Prop} [Decidable p] (ha : Svc s a) (hb : Svc s b) :
     Svc s (if p then a else b) := by
@@ -279,17 +338,17 @@ theorem svc_applyRequest (c : Config) (s : State) (ch : Channel) (r : ChanReq) :
   cases r <;> exact Svc.refl s
 
 theorem svc_closeChannel (s : State) (ch : Channel) : Svc s (closeChannel s ch) := by
-  refine ⟨rfl, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, fun h => ?_⟩
-  simp only [closeChannel, putChannel_ready, List.all_append, h, requestReplies_nonKex,
-    Bool.true_and]
+  refine ⟨rfl, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, readyFrom_append (ms := _ ++ _) (by
+    simp only [closeChannel, putChannel_ready, List.append_assoc]; rfl) ?_, id⟩
+  simp only [List.all_append, requestReplies_fresh, Bool.true_and]
   split <;> rfl
 
 theorem svc_receiveClose (s : State) (ch : Channel) : Svc s (receiveClose s ch) := by
   unfold receiveClose
   refine Svc.trans ?_ (svc_closeChannel _ _)
-  refine ⟨rfl, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, fun h => ?_⟩
-  simp only [putChannel_ready, List.all_eq_true, List.mem_filter] at h ⊢
-  exact fun m hm => h m hm.1
+  refine ⟨rfl, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, readyFrom_sub fun m hm => ?_, id⟩
+  simp only [putChannel_ready, List.mem_filter] at hm
+  exact hm.1
 
 theorem svc_receiveData (s : State) (ch : Channel) (kind : Option UInt32) (data : Bytes) :
     Svc s (receiveData s ch kind data) := by
@@ -300,13 +359,13 @@ theorem svc_receiveData (s : State) (ch : Channel) (kind : Option UInt32) (data 
 
 theorem svc_queueChannelRequest (c : Config) (s : State) (ch : Channel) (reply : Bool)
     (request : ChanReq) : Svc s (queueChannelRequest c s ch reply request) := by
-  have replies := requestReply_nonKex ch.peer
+  have replies := requestReply_fresh ch.peer
   unfold queueChannelRequest
   dsimp only
   repeat' split
-  all_goals
-    refine ⟨rfl, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, fun h => ?_⟩
-    simp only [List.all_append, h, replies, Bool.and_self]
+  · exact svc_ready rfl rfl rfl (replies _ _)
+  · exact svc_same rfl rfl rfl
+  · exact Svc.refl s
 
 theorem svc_receiveRequestReply (c : Config) (s : State) (ch : Channel) (accepted : Bool) :
     Svc s (receiveRequestReply c s ch accepted) := by
@@ -403,10 +462,9 @@ theorem svc_connectionMessage (c : Config) (s : State) (m : Message) :
     | exact svc_receiveChannel _ _ _ _
     | exact svc_disconnect _ _
 
-theorem svc_authReply (s : State) (m : Message) (continuation : Bool) (hm : nonKex m = true) :
-    Svc s (authReply s m continuation) := by
-  refine ⟨rfl, Nat.le_refl _, Nat.le_refl _, Nat.le_refl _, fun h => ?_⟩
-  simp [authReply, List.all_append, h, hm]
+theorem svc_authReply (s : State) (m : Message) (continuation : Bool) (hm : fresh m = true) :
+    Svc s (authReply s m continuation) :=
+  svc_ready (ms := [m]) rfl rfl rfl (by simp [hm])
 
 theorem svc_authResult (c : Config) (s : State) (method : Bytes) (ok : Bool) :
     Svc s (authResult c s method ok) := by

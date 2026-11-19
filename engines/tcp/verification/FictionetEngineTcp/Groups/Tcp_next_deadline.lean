@@ -2,11 +2,14 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.timers_TimerTable
+public import FictionetEngineTcp.Groups.control_LIMIT
+public import FictionetEngineTcp.Groups.control_min64
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.types_Route
+public import FictionetEngineTcp.Groups.POLLS
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.Tcp_output_room
+public import FictionetEngineTcp.Groups.Tcp_free
 public import FictionetEngineTcp.Groups.rules_Tcp_failure_ready
 public import FictionetEngineTcp.Groups.rules_Tcp_zero_window_probe
 @[expose] public section
@@ -68,14 +71,13 @@ def Tcp.time_loop
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (now : Std.U64) (did : Bool) (rounds : Std.I32) :
+  (target : Std.U64) (did : Bool) (polls : Std.Usize) :
   Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
     DEFER))
   := do
-  if rounds < 16#i32
+  if polls < POLLS
   then
-    let rounds1 ← rounds + 1#i32
-    let target ← control.max64 self.tcb.now now
+    let polls1 ← polls + 1#usize
     let o ←
       Tcp.next_deadline coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
@@ -87,7 +89,7 @@ def Tcp.time_loop
       if deadline <= target
       then
         let b ←
-          Tcp.output_room coreconvertAsRefBSliceU8Inst
+          Tcp.work_room coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             self
         if b
@@ -98,7 +100,7 @@ def Tcp.time_loop
               self target
           Tcp.time_loop coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-            self1 now true rounds1
+            self1 target true polls1
         else ok (did, self)
       else
         let t ← control.Tcb.advance self.tcb target
@@ -108,7 +110,6 @@ partial_fixpoint
 
 /-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::time]:
     Source: 'engines/tcp/src/lib.rs' -/
-@[reducible]
 def Tcp.time
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
@@ -121,7 +122,10 @@ def Tcp.time
   Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
     DEFER))
   := do
+  let i ← control.max64 self.tcb.now now
+  let i1 ← control.LAST
+  let target ← control.min64 i i1
   Tcp.time_loop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst self now false 0#i32
+    corecloneCloneInst typesServicesInst self target false 0#usize
 
 end fictionet_engine_tcp

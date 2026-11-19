@@ -6,7 +6,7 @@ public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.rules_segment_length
+public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

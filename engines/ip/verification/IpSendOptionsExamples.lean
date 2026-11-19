@@ -76,6 +76,20 @@ theorem full_timestamp_sender_accepts (s : Machine) (req : Send) :
     subst option
     trivial
 
+/-- RFC 791 3.1: an option ends where its length octet says, and the header
+padding is zero. A Timestamp asked in 7 octets with length 8, or in 10 octets
+with length 12, reaches into the padding; on the wire it is the option its
+length says, and the originating host stamps it (RFC 1122 3.2.1.8(e)). -/
+theorem padded_timestamp_stamped (s : Machine) (req : Send) (now : s.now = 5)
+    (source : req.source = [10, 0, 0, 1]) :
+    (req.options = [68, 8, 5, 0, 0, 0, 0] →
+      wireOptions4 s req = [68, 8, 9, 0, 128, 0, 0, 5]) ∧
+    (req.options = [68, 12, 5, 0, 0, 0, 0, 0, 0, 0] →
+      wireOptions4 s req = [68, 12, 9, 0, 128, 0, 0, 5, 0, 0, 0, 0]) := by
+  constructor <;> intro options <;>
+    rw [wireOptions4, originOptions4, paddedOptions4, now, source, options] <;> decide +kernel
+
+#print axioms padded_timestamp_stamped
 #print axioms duplicate_record_rejected
 #print axioms unassigned_security_rejected
 #print axioms full_timestamp_sender_accepts

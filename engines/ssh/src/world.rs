@@ -8,14 +8,15 @@
 //! indexed, as the spec's `Crypto.cookie` and `Crypto.exponent` are: the
 //! engine counts draws and the world maps a draw to its value.
 
-use crate::types::{ChanReq, ChanType, Ident, KexInit, Method, Msg, Negotiated};
+use crate::types::{ChanReq, ChanType, Ident, KexInit, Method, Msg, Negotiated, TerminalMode};
 
 /// The world's owned bytes: in practice a range of a buffer the adapter
 /// filled, shared by cloning the handle, never by copying octets.
 pub trait Bytes: Clone + AsRef<[u8]> {
     /// No bytes.
     fn empty() -> Self;
-    /// The bytes from `start` up to `end` of these, sharing storage.
+    /// The bytes from `start` up to `until` of these, sharing storage.
+    /// Callers keep `start <= until <= self.as_ref().len()`.
     fn part(&self, start: usize, until: usize) -> Self;
 }
 
@@ -79,7 +80,7 @@ pub trait World<B> {
     fn dh_public(&self, group: Group, draw: u64) -> Self::Num;
     /// `Crypto.modPow e y p`, with the same `y`.
     fn dh_shared(&self, group: Group, draw: u64, e: &Self::Num) -> Self::Num;
-    /// Whether `1 <= x < p`.
+    /// Whether `1 < x < p - 1` (RFC 8268 section 4, amending RFC 4253 section 8).
     fn dh_in_range(&self, group: Group, x: &Self::Num) -> bool;
     /// `Crypto.sha1` of the fields.
     fn hash(&self, fields: &[Field<B, Self::Num>]) -> B;
@@ -137,6 +138,15 @@ pub trait World<B> {
     fn authorize_open(&self, user: &B, kind: &ChanType<B>) -> bool;
     /// `Config.authorizeRequest`.
     fn authorize_request(&self, user: &B, request: &ChanReq<B>) -> bool;
+    /// `Codec.terminalModes` of a pty-req's encoded modes, keeping only the
+    /// modes `Config.knownTerminalMode` knows, in order (RFC 4254 section
+    /// 8: unknown modes are ignored).
+    fn terminal_modes(&self, modes: &B) -> alloc::vec::Vec<TerminalMode>;
+    /// `Codec.filterDisplay` of an always-display DEBUG message's text
+    /// (RFC 4253 section 11.3; RFC 4251 section 9.2: control characters are
+    /// removed or replaced with safe sequences, so the result may be longer
+    /// than the text).
+    fn filter_display(&self, text: &B) -> B;
     /// `Config.environmentAllowed`.
     fn environment_allowed(&self, label: &B) -> bool;
     /// `Config.privilegesDropped`.

@@ -3,6 +3,7 @@ module
 public import JoseBase64
 public import JoseBuffers
 public import JsonProtoSpec.Base64Refines
+public import JsonProtoSpec.Base64EncodeEntry
 public import FictionetProtoJose.Groups.indexed_JsonBase64_Insts_Fictionet_proto_joseCompactBase64Url
 import all JsonProtoSpec.Base64
 import all FictionetProtoJson.Groups.base64_encode_loop
@@ -256,8 +257,14 @@ theorem shared_encode (input output : Slice U8) (room : (encode input.val).lengt
   have freeCount : free.val = output.val.length - full.val := freeVal
   have enoughRoom : ¬ tailBytes > free := by rw [gt_iff_lt, UScalar.lt_equiv]; omega
   rw [ite_eq_right enoughRoom]
-  apply WP.spec_bind (shared_encode_loop input output groups 0#usize (by scalar_tac)
-    (by omega) (by omega))
+  -- The vector blocks leave the buffer of the scalar loop on the same groups,
+  -- so the remaining loop returns what the scalar loop returns from group 0.
+  apply WP.spec_bind (JsonProtoSpec.Base64.encode_start_continues input output groups count
+    (by omega))
+  rintro ⟨group, initial⟩ ⟨_, _, continues⟩
+  have resumed := shared_encode_loop input output groups 0#usize (by scalar_tac) (by omega) (by omega)
+  rw [← continues] at resumed
+  apply WP.spec_bind resumed
   rintro middle ⟨middleVal, _⟩
   step as ⟨read, readVal⟩
   let front := encode (input.val.take read.val)

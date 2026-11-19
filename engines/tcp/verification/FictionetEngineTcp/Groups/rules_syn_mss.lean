@@ -4,18 +4,34 @@ public import Aeneas
 public import FictionetProtoTcp.Groups.tcp_flags_ACK
 public import FictionetProtoTcp.Groups.tcp_flags_CWR
 public import FictionetProtoTcp.Groups.tcp_flags_ECE
+public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.control_RECEIVE_BASE
 public import FictionetEngineTcp.Groups.control_min64
+public import FictionetEngineTcp.Groups.control_lift_seq
 public import FictionetEngineTcp.Groups.control_pick
 public import FictionetEngineTcp.Groups.control_initial_window
+public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.control_effective_mss
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.rules_Tcp_ip_option_bytes
+public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
+public import FictionetEngineTcp.Groups.rules_Tcp_emit
+public import FictionetEngineTcp.Groups.rules_Tcp_clear_deferred_loop
+public import FictionetEngineTcp.Groups.rules_Tcp_fail
+public import FictionetEngineTcp.Groups.rules_reset_reply
+public import FictionetEngineTcp.Groups.rules_Tcp_acknowledgment
+public import FictionetEngineTcp.Groups.send_Sent_after
+public import FictionetEngineTcp.Groups.send_SentRing_push_front
+public import FictionetEngineTcp.Groups.rules_Tcp_finish_handshake
+public import FictionetEngineTcp.Groups.rules_Tcp_sample_rtt
+public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
+public import FictionetEngineTcp.Groups.receive_Window_clear_from_loop
 public import FictionetEngineTcp.Groups.types_Payload_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.rules_syn_scale
 @[expose] public section
@@ -196,5 +212,128 @@ def rules.Tcp.take_syn
         window := w,
         retained_syn := (some s)
     }
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_syn_sent]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.Tcp.receive_syn_sent
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (p : types.Segment B) :
+  Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER))
+  := do
+  let has_ack ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
+  let ack ← control.lift_seq self.tcb.snd_una p.ack
+  if has_ack && ((ack <= self.tcb.iss) || (self.tcb.snd_next < ack))
+  then
+    let o ← rules.reset_reply coreconvertAsRefBSliceU8Inst p
+    match o with
+    | none => ok (false, self)
+    | some reply =>
+      let self1 ←
+        rules.Tcp.emit coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          self reply
+      ok (false, self1)
+  else
+    let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
+    if b
+    then
+      let i ←
+        rules.Tcp.rcv_lift coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          self p.seq
+      if has_ack && (i = self.tcb.rcv_next)
+      then
+        let self1 ←
+          rules.Tcp.flush coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+            self types.State.Closed
+        let self2 ←
+          rules.Tcp.fail coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+            self1 types.Error.Reset
+        let self3 ←
+          rules.Tcp.tell coreconvertAsRefBSliceU8Inst
+            coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+            self2 types.Notice.Reset
+        ok (false, self3)
+      else ok (false, self)
+    else
+      let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
+      if b1
+      then
+        if has_ack && (¬ (self.tcb.snd_una < ack))
+        then ok (false, self)
+        else
+          let self1 ←
+            rules.Tcp.take_syn coreconvertAsRefBSliceU8Inst
+              coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+              self p
+          if has_ack
+          then
+            let (o, o1) := core.option.Option.take self1.retained_syn
+            match o with
+            | none => ok (false, { self1 with retained_syn := o1 })
+            | some syn =>
+              let self2 ←
+                rules.Tcp.take_timestamp_sample coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  typesServicesInst { self1 with retained_syn := o1 } syn ack
+              let s ←
+                if self2.tcb.close_queued
+                then ok types.State.FinWaitOne
+                else ok types.State.Established
+              let sr ← send.SentRing.acknowledge self2.sent ack
+              let self3 ←
+                rules.Tcp.finish_handshake coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  typesServicesInst
+                  {
+                    self2
+                      with
+                      tcb :=
+                        {
+                          self2.tcb
+                            with
+                            snd_una := ack, snd_wl2 := ack, state := s
+                        },
+                      sent := sr
+                  }
+              let self4 ←
+                rules.Tcp.tell coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  typesServicesInst self3 types.Notice.Established
+              let (_, self5) ←
+                rules.Tcp.receive_data coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  typesServicesInst self4 syn
+              let self6 ←
+                rules.Tcp.emit_acknowledgment coreconvertAsRefBSliceU8Inst
+                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                  typesServicesInst self5
+              ok (false, self6)
+          else
+            let self2 ←
+              rules.Tcp.retransmit_head coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                typesServicesInst
+                {
+                  self1
+                    with
+                    tcb :=
+                      {
+                        self1.tcb
+                          with
+                          state := types.State.SynReceived, passive := false
+                      }
+                }
+            ok (false, self2)
+      else ok (false, self)
 
 end fictionet_engine_tcp

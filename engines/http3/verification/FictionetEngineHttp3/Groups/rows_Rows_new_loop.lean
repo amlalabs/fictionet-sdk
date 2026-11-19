@@ -47,6 +47,16 @@ def rows.Rows.new
   let order1 ← rows.Rows.new_loop order 0#usize
   let a := Array.repeat N 0#u64
   let a1 := Array.repeat N blank
-  ok { ids := a, values := a1, order := order1, live := 0#usize }
+  let a2 := Array.repeat N 0#u64
+  let a3 := Array.repeat N 0#usize
+  ok
+    {
+      ids := a,
+      values := a1,
+      order := order1,
+      keys := a2,
+      places := a3,
+      live := 0#usize
+    }
 
 end fictionet_engine_http3

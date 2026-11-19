@@ -39,4 +39,27 @@ def options.option_end
       then ok ihl
       else «at» + len
 
+/-- [fictionet_engine_ip::options::strict_route4]: loop 0:
+    Source: 'engines/ip/src/options.rs' -/
+@[rust_loop]
+def options.strict_route4_loop
+  (h : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize) (strict : Bool)
+  :
+  Result Bool
+  := do
+  if «at» < «end»
+  then
+    let i ← wire.byte_at h «at»
+    let at1 ← options.option_end h «end» «at»
+    options.strict_route4_loop h «end» at1 (strict || (i = 137#u8))
+  else ok strict
+partial_fixpoint
+
+/-- [fictionet_engine_ip::options::strict_route4]:
+    Source: 'engines/ip/src/options.rs' -/
+@[reducible]
+def options.strict_route4
+  (h : Slice Std.U8) («end» : Std.Usize) : Result Bool := do
+  options.strict_route4_loop h «end» 20#usize false
+
 end fictionet_engine_ip

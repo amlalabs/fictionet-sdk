@@ -1,4 +1,5 @@
 import Http2EngineSweep
+import Http2EngineClassify
 
 /-! # The translated steps refine the spec's
 
@@ -20,6 +21,8 @@ namespace Http2EngineSteps
 
 /-- The spec input a translated input stands for. -/
 def input : fictionet_engine_http2.Input → Interface.Input
+  | .SendHeaders id last octets lengths =>
+    .sendHeaders id.val last (Http2EngineClassify.fieldsOf octets lengths)
   | .Tick ms => .tick ms.val
   | .RttEstimate ms => .rttEstimate ms.val
   | .SettingsTimeout => .settingsTimeout
@@ -129,7 +132,7 @@ theorem content_same (bytes : B → List UInt8) (h : Represents bytes x a) (s : 
     (hl : ∀ k, Lookup c' k = Lookup a.engine k) :
     ContentIs x.streams x.arena (contentAfter s i c') ∧
       ∀ k, (contentAfter s i c') k = a.content k := by
-  obtain ⟨⟨m, hm⟩, hcon⟩ := h.content
+  obtain ⟨⟨m, hm, -⟩, hcon⟩ := h.content
   have hget : ∀ k, (contentAfter s i c') k = a.content k := by
     intro k
     have hplain : contentAfter s i c' =
@@ -149,8 +152,8 @@ theorem content_same (bytes : B → List UInt8) (h : Represents bytes x a) (s : 
       | exact absurd rfl (hi _ _)
       | exact absurd rfl (hd _ _)
       | rfl
-  rw [hplain, hsc, hm]
-  exact ⟨_, rfl⟩
+  rw [hplain]
+  exact FiniteNormal.change ⟨m, by rw [hsc, hm]⟩ _
 
 theorem state_ext {s t : Interface.State} (e1 : s.engine = t.engine)
     (e2 : s.authorities = t.authorities) (e3 : s.wire = t.wire) (e4 : s.events = t.events)
@@ -211,18 +214,60 @@ theorem rtt_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.State
       content := hcont
       failedEmpty := quiet_failedEmpty bytes h c' _ hl hget }
   obtain ⟨x2, hsw, hrep2⟩ := represents_sweep bytes _ _ hrep
+  have hin : ms.val ≤ clockMax := by simp only [clockMax]; scalar_tac
   refine ⟨x2, _, ?_, ⟨?_, ?_⟩, hrep2⟩
   · simp [fictionet_engine_http2.Http2.step, hsw]
-  · simp [engineOptions, admitted, Input.localSubmission, input]
-  · simp [engineOptions, advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
+  · simp [engineOptions, admitted, Input.localSubmission, input, hin]
+  · simp [engineOptions, advance, admitted, Input.localSubmission, proposed, Input.peerDriven,
+      input, hatt, hin]
 
+/-- `u64::MAX - now` never fails. -/
+theorem max_sub (n : U64) :
+    ∃ m : U64, core.num.U64.MAX - n = ok m ∧ m.val = U64.max - n.val := by
+  have hn : n.val ≤ U64.max := by scalar_tac
+  have hmax : core.num.U64.MAX.val = U64.max := by
+    simp [core.num.U64.MAX, U64.rMax, U64.max, U64.numBits]
+  obtain ⟨m, hm, hv⟩ := ok_of_spec (UScalar.sub_spec (x := core.num.U64.MAX) (y := n)
+    (by rw [hmax]; exact hn))
+  exact ⟨m, hm, by rw [hv.1, hmax]⟩
+
+/-- The 64-bit clock limit of the translation is the spec's `clockMax`. -/
+theorem u64_max_eq : U64.max = clockMax := by
+  simp [U64.max, clockMax, U64.numBits]
+
+/-- `Http2::tick` on a failed connection: the clock has stopped. -/
+theorem tick_failed (x : Conn B) (ms : U64) (e : fictionet_engine_http2.ErrorCode)
+    (hf : x.failure = some e) :
+    fictionet_engine_http2.Http2.tick x ms = ok (true, x) := by
+  simp [fictionet_engine_http2.Http2.tick, hf]
+
+/-- `Http2::tick` inside the clock: the clock moves by the whole amount. -/
+theorem tick_inside (x : Conn B) (ms : U64) (hf : x.failure = none)
+    (room : x.now.val + ms.val ≤ U64.max) :
+    ∃ n : U64, fictionet_engine_http2.Http2.tick x ms = ok (true, { x with now := n }) ∧
+      n.val = x.now.val + ms.val := by
+  obtain ⟨m, hm, hmv⟩ := max_sub x.now
+  obtain ⟨n, hn, hnv⟩ := ok_of_spec (U64.add_spec (x := x.now) (y := ms) room)
+  have hle : ms.val ≤ m.val := by omega
+  refine ⟨n, ?_, hnv⟩
+  simp [fictionet_engine_http2.Http2.tick, hf, hm, hle, hn]
+
+/-- `Http2::tick` past the clock: refused, nothing changes. -/
+theorem tick_outside (x : Conn B) (ms : U64) (hf : x.failure = none)
+    (past : U64.max < x.now.val + ms.val) :
+    fictionet_engine_http2.Http2.tick x ms = ok (false, x) := by
+  obtain ⟨m, hm, hmv⟩ := max_sub x.now
+  have hb : x.now.val ≤ U64.max := by scalar_tac
+  have hgt : ¬ ms.val ≤ m.val := by omega
+  simp [fictionet_engine_http2.Http2.tick, hf, hm, hgt]
 
 /-- RFC 9113 sections 5.4.2, 6.5.3 and 6.8: milliseconds pass on the
 connection's clock; a failed connection's clock stops. The clock is a
-64-bit count of milliseconds from the transport, a trusted input: the sum
-stays below 2^64 (about 584 million years). -/
+64-bit count of milliseconds (owner decision 1): a tick that keeps it within
+2^64 - 1, or any tick on a failed connection, is taken. -/
 theorem tick_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
-    (h : Represents bytes x a) (ms : U64) (fits : x.now.val + ms.val ≤ U64.max) :
+    (h : Represents bytes x a) (ms : U64)
+    (inside : x.failure = none → x.now.val + ms.val ≤ U64.max) :
     ∃ x' a', fictionet_engine_http2.Http2.step x (.Tick ms) = ok (true, x') ∧
       Taken a (input (.Tick ms)) a' ∧ Represents bytes x' a' := by
   let s0 : Interface.State := { a with wire := [], events := [], processFields := [] }
@@ -241,16 +286,14 @@ theorem tick_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
       { h with content := hcont, failedEmpty := quiet_failedEmpty bytes h a.engine _ hl hget }
     obtain ⟨x2, hsw, hrep2⟩ := represents_sweep bytes _ _ hrep
     refine ⟨x2, _, ?_, ⟨?_, ?_⟩, hrep2⟩
-    · have hn : x.failure.isNone = false := by simp [hf]
-      simp only [fictionet_engine_http2.Http2.step, core.option.Option.is_none, hn,
-        Bool.false_eq_true, ↓reduceIte, bind_ok]
-      show (do let x' ← fictionet_engine_http2.Http2.sweep x; ok (true, x')) = ok (true, x2)
-      rw [hsw, bind_ok]
-    · simp [engineOptions, admitted, Input.localSubmission, input]
-    · simp [engineOptions, advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
+    · simp [fictionet_engine_http2.Http2.step, tick_failed x ms e hf, hsw]
+    · simp [engineOptions, admitted, Input.localSubmission, input, hfa]
+    · simp [engineOptions, advance, admitted, Input.localSubmission, proposed, Input.peerDriven,
+        input, hatt, hfa]
   | none =>
     have hfa : a.engine.failure = none := by rw [h.failure, hf]; rfl
-    obtain ⟨n, hn, hnv⟩ := ok_of_spec (U64.add_spec (x := x.now) (y := ms) fits)
+    have room := inside hf
+    obtain ⟨n, hn, hnv⟩ := tick_inside x ms hf room
     let c' : Connection := { a.engine with now := a.engine.now + ms.val }
     have hl : ∀ k, Lookup c' k = Lookup a.engine k := lookup_same a c' rfl rfl rfl rfl
     obtain ⟨hcont, hget⟩ := content_same bytes h s0 rfl (.tick ms.val) c'
@@ -265,11 +308,29 @@ theorem tick_refines (bytes : B → List UInt8) (x : Conn B) (a : Interface.Stat
         content := hcont
         failedEmpty := quiet_failedEmpty bytes h c' _ hl hget }
     obtain ⟨x2, hsw, hrep2⟩ := represents_sweep bytes _ _ hrep
+    have hin : a.engine.now + ms.val ≤ clockMax := by rw [h.now, ← u64_max_eq]; exact room
     refine ⟨x2, _, ?_, ⟨?_, ?_⟩, hrep2⟩
-    · simp only [hf] at hsw
-      simp [fictionet_engine_http2.Http2.step, hf, hn, hsw]
-    · simp [engineOptions, admitted, Input.localSubmission, input]
-    · simp [engineOptions, advance, admitted, Input.localSubmission, proposed, Input.peerDriven, input, hatt]
+    · simp [fictionet_engine_http2.Http2.step, hn, hsw]
+    · simp [engineOptions, admitted, Input.localSubmission, input, hin]
+    · simp [engineOptions, advance, admitted, Input.localSubmission, proposed, Input.peerDriven,
+        input, hatt, hin]
+
+/-- Owner decision 1, fail closed: on a live connection, a tick that would
+carry the 64-bit clock past 2^64 - 1 is refused by the engine with its state
+unchanged, and by the spec under every option set. -/
+theorem tick_refused (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
+    (h : Represents bytes x a) (ms : U64) (hf : x.failure = none)
+    (past : U64.max < x.now.val + ms.val) :
+    fictionet_engine_http2.Http2.step x (.Tick ms) = ok (false, x) ∧
+      ∀ o, admitted o a (input (.Tick ms)) = false := by
+  have hfa : a.engine.failure = none := by rw [h.failure, hf]; rfl
+  refine ⟨by simp [fictionet_engine_http2.Http2.step, tick_outside x ms hf past], fun o => ?_⟩
+  have hout : clockMax < a.engine.now + ms.val := by rw [h.now, ← u64_max_eq]; exact past
+  have out : (input (.Tick ms)).supported a = false := by
+    simp only [input, Input.supported, hfa, Option.isSome_none, Bool.false_or,
+      decide_eq_false_iff_not, Nat.not_le]
+    exact hout
+  simp only [admitted, out, Bool.false_and]
 
 
 /-- Dropping the oldest completed block drops its payload from the queued

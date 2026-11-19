@@ -29,6 +29,7 @@ structure send.Head where
   hop_limit : Std.U8
   dont_fragment : Bool
   id : Std.U16
+  draws : Std.U32
   options : Array Std.U8 40#usize
   options_len : Std.Usize
 

@@ -14,7 +14,6 @@ public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
-public import FictionetEngineTcp.Groups.receive_Window_next
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.send_SentRing_clear
 public import FictionetEngineTcp.Groups.send_Ranges_reset_loop
@@ -111,8 +110,7 @@ def rules.Tcp.flush
       corecloneCloneInst self.ranges 0#u64
   let sr ← send.SentRing.clear self.sent
   let s ← send.Scoreboard.clear self.peer
-  let next ← receive.Window.next self.window
-  let w ← receive.Window.reset self.window next
+  let w ← receive.Window.reset self.window t7.rcv_next
   rules.Tcp.clear_deferred coreconvertAsRefBSliceU8Inst
     coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
     {

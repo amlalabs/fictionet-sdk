@@ -504,6 +504,35 @@ fn close_from_both_sides_ends_in_closed() {
     }
 }
 
+/// RFC 9293 section 3.8.5 (MUST-33): with no urgent pointer received there
+/// is no urgent data, also after the peer's FIN (which RCV.NXT counts).
+#[test]
+fn urgent_status_after_an_ordinary_fin_reports_none() {
+    let config = plain();
+    let mut run = Run::<160>::new(config, config, CLEAN, 11);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(9);
+    run.a.to_write = data(&mut rng, 300);
+    let now = run.now;
+    run.a.write_some(now, 300);
+    let now = run.now;
+    run.a.command(now, Command::Close);
+    assert!(run.until(100, 10, |r| r.b.eof));
+    assert_eq!(run.b.read, run.a.written);
+    let first = run.b.notices.len();
+    let now = run.now;
+    run.b.command(now, Command::UrgentStatus);
+    let told: Vec<Option<u64>> = run.b.notices[first..]
+        .iter()
+        .map(|n| match n {
+            Notice::Urgent(left) => Some(*left),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(told, [Some(0)], "no urgent data");
+}
+
 #[test]
 fn abort_resets_the_peer() {
     let config = plain();
@@ -519,6 +548,48 @@ fn abort_resets_the_peer() {
     deliver_to(&mut run.b, run.now, rst);
     assert_eq!(run.b.tcp.state(), State::Closed);
     assert!(run.b.told(|n| matches!(n, Notice::Error(Error::Reset))));
+}
+
+/// A FIN after text, delivered in pieces under a small delivery limit, then
+/// an abort: the flushed receive window starts at RCV.NXT, which counts the
+/// FIN (RFC 9293 sections 3.4 and 3.10.7.4; `TcpSpec.flush` keeps the
+/// receive sequence).
+#[test]
+fn a_flush_after_the_peer_fin_starts_the_window_at_rcv_next() {
+    let a_config = Config {
+        delivery_limit: 100,
+        ..plain()
+    };
+    let mut run = Run::<160>::new(a_config, plain(), CLEAN, 41);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(43);
+    run.b.to_write = data(&mut rng, 300);
+    let now = run.now;
+    run.b.write_some(now, 300);
+    run.b.command(now, Command::Close);
+    assert!(run.until(100, 10, |r| r.a.eof), "A sees the end");
+    assert_eq!(run.a.read, run.b.written);
+    let pieces = run
+        .a
+        .notices
+        .iter()
+        .filter(|n| matches!(n, Notice::Data(_)))
+        .count();
+    assert!(pieces >= 3, "the limit splits the delivery");
+    let ends = run
+        .a
+        .notices
+        .iter()
+        .filter(|n| matches!(n, Notice::EndOfStream))
+        .count();
+    assert_eq!(ends, 1);
+    assert_eq!(run.a.tcp.state(), State::CloseWait);
+    assert_eq!(run.a.tcp.window.next() + 1, run.a.tcp.tcb.rcv_next);
+    let now = run.now;
+    run.a.command(now, Command::Abort);
+    assert_eq!(run.a.tcp.state(), State::Closed);
+    assert_eq!(run.a.tcp.window.next(), run.a.tcp.tcb.rcv_next);
 }
 
 /// A write beyond the send buffer is refused and nothing of it is queued.
@@ -548,28 +619,58 @@ fn writes_beyond_the_send_buffer_are_refused() {
     assert_eq!(run.a.tcp.unsent() + run.a.tcp.in_flight(), before);
 }
 
-/// With the receiver's window held at zero, the sender keeps probing and
-/// the connection stays up; once the window opens, the text arrives.
+/// RFC 9293 section 3.8.6.1: count actual post-write probes and their ACKs
+/// past R2, then reopen the window. One-octet probes are this engine's
+/// choice; the RFC also permits larger probes.
 #[test]
 fn zero_window_probes_keep_the_connection_and_text_flows_after() {
     let config = plain();
-    let mut run = Run::<160>::new(config, config, CLEAN, 8);
+    let mut run = Run::<160>::new(
+        config,
+        Config {
+            hold_window: true,
+            ..config
+        },
+        CLEAN,
+        8,
+    );
     run.open();
     assert!(run.until(10, 10, established));
-    let now = run.now;
-    run.b.command(now, Command::HoldWindow(true));
-    run.round(10);
+    let syn_ack = run
+        .b
+        .sent
+        .iter()
+        .find(|p| p.flags & (flags::SYN | flags::ACK) == (flags::SYN | flags::ACK))
+        .unwrap();
+    assert_eq!(syn_ack.window, 0);
+    let seq = syn_ack.ack;
+    assert_eq!(run.a.tcp.snd_wnd(), 0);
+    let (a0, b0) = (run.a.sent.len(), run.b.sent.len());
     let mut rng = Rng(77);
     run.a.to_write = data(&mut rng, 3000);
     let now = run.now;
     run.a.write_some(now, 3000);
-    let mut probes = 0;
-    for _ in 0..40 {
+    for _ in 0..600 {
         run.round(1000);
-        probes += run.a.sent.len();
-        run.a.sent.clear();
     }
-    assert!(probes > 0, "the sender probes the closed window");
+    let probes = run.a.sent[a0..]
+        .iter()
+        .filter(|p| {
+            p.seq == seq
+                && p.payload.len() == 1
+                && p.payload.first.bytes().first() == run.a.written.first()
+        })
+        .count();
+    assert!(
+        probes >= 2,
+        "the first unsent octet is probed and retransmitted"
+    );
+    let answers = run.b.sent[b0..]
+        .iter()
+        .filter(|p| p.flags & flags::ACK != 0 && p.ack == seq && p.window == 0)
+        .count();
+    assert!(answers >= 2, "the closed receiver answers the probes");
+    assert!(run.b.read.is_empty());
     assert_eq!(run.a.tcp.state(), State::Established);
     assert_eq!(run.b.tcp.state(), State::Established);
     let now = run.now;
@@ -732,10 +833,37 @@ fn invalid_settings_are_refused() {
             batch_reserve: 65,
             ..plain()
         },
+        // The IP queue holds the batch reserve and the room for input.
+        Config {
+            batch_reserve: 64 - IP_ROOM + 1,
+            ..plain()
+        },
     ];
     for config in bad {
         assert!(Engine::new(config, World { iss: 1 }).is_none());
     }
+    let edge = Config {
+        batch_reserve: 64 - IP_ROOM,
+        ..plain()
+    };
+    assert!(Engine::new(edge, World { iss: 1 }).is_some());
+    // The notice queue holds the room for input.
+    type Short = Tcp<Buf, World, 8, 160, 1040, 65536, 1024, 64, { USER_ROOM - 1 }, 64>;
+    assert!(Short::new(plain(), World { iss: 1 }).is_none());
+    // A window of 2^32 octets is refused before anything is allocated.
+    type Huge = Tcp<Buf, World, 8, 160, 1040, 4_294_967_296, 67_108_864, 64, 64, 64>;
+    assert!(Huge::new(plain(), World { iss: 1 }).is_none());
+    // The scoreboard holds every position in flight, and one word less does not.
+    let fits = Config {
+        send_capacity: 64 * 1040 - 2,
+        ..plain()
+    };
+    assert!(Engine::new(fits, World { iss: 1 }).is_some());
+    let over = Config {
+        send_capacity: 64 * 1040 - 1,
+        ..plain()
+    };
+    assert!(Engine::new(over, World { iss: 1 }).is_none());
     assert!(Engine::new(plain(), World { iss: 1 }).is_some());
     assert!(Engine::new(Config::default(), World { iss: 1 }).is_some());
 }
@@ -777,6 +905,54 @@ fn held_text_is_reported_in_sack_blocks() {
     assert!(run.b.tcp.window.runs() > 0);
     deliver_to(&mut run.a, run.now, acks);
     assert!(run.until(200, 200, |r| r.b.read.len() == 4 * 1460));
+    assert_eq!(run.b.read, run.a.written);
+}
+
+/// RFC 2018 section 4 with fewer held runs than the option space: each ACK
+/// reports every run once, the run of the latest arrival first, then the
+/// run reported before it.
+#[test]
+fn every_held_run_is_reported_once_triggering_run_first() {
+    let config = Config {
+        timestamps_enabled: false,
+        local_mss: 1000,
+        ..Config::default()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 4);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(11);
+    run.a.to_write = data(&mut rng, 4000);
+    let now = run.now;
+    run.a.write_some(now, 4000);
+    let segments = run.a.outputs();
+    assert_eq!(segments.len(), 4);
+    let span = |i: usize| {
+        let s = &segments[i];
+        (s.seq, s.seq.wrapping_add(s.payload.len() as u32))
+    };
+    let blocks = |acks: &[Segment<Buf>]| -> Vec<(u32, u32)> {
+        let ack = acks.last().expect("an ACK of held text");
+        assert_eq!(
+            ack.ack, segments[0].seq,
+            "the cumulative ACK stays at the hole"
+        );
+        (0..ack.options.sack_len as usize)
+            .map(|i| (ack.options.sack[i].left, ack.options.sack[i].right))
+            .collect()
+    };
+    deliver_to(&mut run.b, run.now, vec![segments[3].clone()]);
+    assert_eq!(blocks(&run.b.outputs()), vec![span(3)]);
+    deliver_to(&mut run.b, run.now, vec![segments[1].clone()]);
+    assert_eq!(blocks(&run.b.outputs()), vec![span(1), span(3)]);
+    assert_eq!(run.b.tcp.window.runs(), 2);
+    check_window(&run.b.tcp.window);
+    deliver_to(
+        &mut run.b,
+        run.now,
+        vec![segments[0].clone(), segments[2].clone()],
+    );
+    assert!(run.until(200, 200, |r| r.b.read.len() == 4000));
     assert_eq!(run.b.read, run.a.written);
 }
 
@@ -943,6 +1119,297 @@ fn an_unsplit_retransmission_keeps_its_timestamp() {
     );
 }
 
+/// A retransmission shorter than its timestamped entry, with a free place
+/// in the queue, splits the entry. The old timestamp record is keyed by the
+/// entry's end, which the tail keeps, so only the tail carries it; the
+/// prefix gets its own stamp when the segment is emitted (RFC 7323 section
+/// 4; `TcpSpec.retransmitHead` leaves `tsHistory` alone).
+#[test]
+fn a_split_retransmission_leaves_the_old_stamp_on_the_tail_only() {
+    let config = Config {
+        nagle: false,
+        timestamps_enabled: true,
+        ..plain()
+    };
+    let mut run = Run::<160>::new(config, config, CLEAN, 47);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(53);
+    run.a.to_write = data(&mut rng, 100);
+    let now = run.now;
+    run.a.write_some(now, 100);
+    // The first transmission is lost.
+    assert_eq!(run.a.outputs().len(), 1);
+    let old = run.a.tcp.sent.front().expect("the entry");
+    let stamp = old.ts.expect("the entry is stamped");
+    // The path shrinks, so the retransmission carries less than the entry.
+    let mut feed = Feed(VecDeque::from([Up(Below::PathMtu(100))]));
+    SM::<Up<Below<Buf>>>::step(&mut *run.a.tcp, Time(run.now), &mut feed);
+    assert!(feed.0.is_empty());
+    let due = run.a.tcp.tcb.deadline(control::RETRANSMIT).expect("armed");
+    run.a.tcp.tcb.advance(due);
+    // The poll's core, before finalization stamps the emitted prefix.
+    run.a.tcp.poll();
+    assert_eq!(run.a.tcp.sent.len(), 2, "the entry splits");
+    let prefix = run.a.tcp.sent.get(0);
+    let tail = run.a.tcp.sent.get(1);
+    assert!(prefix.len < old.len);
+    assert_eq!(prefix.start + prefix.len, tail.start);
+    assert_eq!(tail.end(), old.end());
+    assert_eq!(tail.ts, Some(stamp), "the tail keeps the old record");
+    assert_eq!(prefix.ts, None, "no record is keyed by the prefix's end");
+}
+
+/// RFC 9293 section 3.4: serial order at SND.NXT 0 (before the first SYN)
+/// and far above it, on both sides of half a cycle, which counts as below.
+#[test]
+fn serial_order_is_exact_below_one_cycle() {
+    use crate::control::{HALF, at_or_after};
+    assert!(at_or_after(0, (HALF - 1) as u32));
+    assert!(!at_or_after(0, HALF as u32));
+    assert!(!at_or_after(0, u32::MAX));
+    let far = 1u64 << 40;
+    assert!(at_or_after(far, (far + HALF - 1) as u32));
+    assert!(!at_or_after(far, (far + HALF) as u32));
+    assert!(at_or_after(5, 5));
+    assert!(!at_or_after(5, 4));
+}
+
+/// RFC 9293 section 3.8.5: the urgent field of a segment whose start lifts
+/// below 0 at SND.NXT 0 counts from that negative start.
+#[test]
+fn urgent_field_counts_from_a_start_below_zero() {
+    use crate::control::HALF;
+    let mut e = engine::<160>(plain(), 5);
+    assert_eq!(e.tcb.snd_next, 0);
+    e.tcb.snd_up = Some(10);
+    assert_eq!(e.tcb.urgent_at(0), Some(10));
+    assert_eq!(e.tcb.urgent_at(10), None);
+    assert_eq!(e.tcb.urgent_at(u32::MAX), Some(11), "start -1");
+    assert_eq!(e.tcb.urgent_at(HALF as u32), Some(65535), "start -2^31");
+    e.tcb.snd_up = None;
+    assert_eq!(e.tcb.urgent_at(u32::MAX), None);
+}
+
+/// Astra 19:07 must-fix 2: reopening the receive window in CLOSED, before
+/// any SYN, stages a plain ACK at SND.NXT 0. It carries neither CWR nor URG.
+#[test]
+fn an_ack_before_the_first_syn_has_no_cwr_or_urgent() {
+    let mut a = Side::<160>::new(engine(
+        Config {
+            hold_window: true,
+            ..Config::default()
+        },
+        5,
+    ));
+    a.command(0, Command::HoldWindow(false));
+    let out = a.outputs();
+    assert!(!out.is_empty(), "the reopened window is announced");
+    for p in &out {
+        assert_eq!(p.flags & (flags::CWR | flags::URG), 0);
+        assert_eq!(p.urgent, 0);
+    }
+}
+
+// ---- The machine shell against core's laws (`Machines.Spec.Progress` and
+// the last clause of `StepRefines`).
+
+fn room_below<const N: usize>(tcp: &EngineOf<N>) -> bool {
+    fictionet_core::Room::<Up<Below<Buf>>>::room(tcp)
+}
+
+fn step_below<const N: usize>(
+    tcp: &mut EngineOf<N>,
+    now: u64,
+    inputs: Vec<Below<Buf>>,
+) -> Option<Time> {
+    let mut feed = Feed(inputs.into_iter().map(Up).collect());
+    SM::<Up<Below<Buf>>>::step(tcp, Time(now), &mut feed)
+}
+
+/// Fills the queues with placeholders until one more would take the room
+/// for input away: the engine is left with exactly the room it admits
+/// input with.
+fn fill_to_the_edge<const N: usize>(tcp: &mut EngineOf<N>, ip: bool) {
+    assert!(room_below(tcp));
+    while room_below(tcp) {
+        if ip {
+            assert!(tcp.ip.push(IpOutput::NegativeAdvice).is_ok());
+        } else {
+            assert!(tcp.user.push(Notice::Ok).is_ok());
+        }
+    }
+    if ip {
+        assert!(tcp.ip.pop().is_some());
+    } else {
+        assert!(tcp.user.pop().is_some());
+    }
+    assert!(room_below(tcp));
+}
+
+/// `idle`: a step that took nothing and did something had a wake that had
+/// come by its time.
+fn wake_had_come(wake: Option<Time>, now: u64) -> bool {
+    match wake {
+        Some(Time(t)) => t <= now,
+        None => false,
+    }
+}
+
+/// S1, first form: deliveries stopped for room are owed. Once the
+/// application pulls its notices the wake says the work is waiting, and the
+/// next step delivers.
+#[test]
+fn a_pull_makes_an_owed_delivery_due() {
+    let a_config = Config {
+        nagle: false,
+        ..plain()
+    };
+    let b_config = Config {
+        delivery_limit: 1,
+        ..plain()
+    };
+    let mut run = Run::<160>::new(a_config, b_config, CLEAN, 3);
+    run.open();
+    assert!(run.until(10, 10, established));
+    let mut rng = Rng(5);
+    run.a.to_write = data(&mut rng, 400);
+    let now = run.now;
+    run.a.write_some(now, 400);
+    let segments = run.a.outputs();
+    assert_eq!(segments.len(), 1);
+    fill_to_the_edge(&mut run.b.tcp, false);
+    let answer = step_below(
+        &mut run.b.tcp,
+        now,
+        segments.into_iter().map(|s| arrival(s, false)).collect(),
+    );
+    assert_eq!(answer, Some(Time(now)));
+    let waiting = run.b.tcp.ready();
+    assert!(waiting > 0, "the deliveries stopped for room");
+    run.b.drain_notices();
+    let wake = Wake::wake(&*run.b.tcp);
+    let later = now + 1;
+    let answer = step_below(&mut run.b.tcp, later, Vec::new());
+    assert!(run.b.tcp.ready() < waiting, "the next step delivers");
+    assert_eq!(answer, Some(Time(later)));
+    assert!(
+        wake_had_come(wake, later),
+        "the wake announced the delivery: {wake:?}"
+    );
+    // Everything arrives once the application keeps pulling.
+    for _ in 0..1_000 {
+        run.b.drain_notices();
+        if run.b.tcp.ready() == 0 {
+            break;
+        }
+        assert!(wake_had_come(Wake::wake(&*run.b.tcp), later));
+        step_below(&mut run.b.tcp, later, Vec::new());
+    }
+    run.b.drain_notices();
+    assert_eq!(run.b.read, run.a.written);
+}
+
+/// S1, second form: a deadline at or before the engine's clock is work
+/// now, so the wake must have come for a caller whose time is behind the
+/// clock.
+#[test]
+fn an_overdue_deadline_wakes_at_once() {
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.command(1_000, Command::SetUserTimeout(0));
+    assert_eq!(a.tcp.now(), 1_000);
+    let wake = Wake::wake(&*a.tcp);
+    let answer = step_below(&mut a.tcp, 999, Vec::new());
+    assert_eq!(answer, Some(Time(999)), "the user timeout is polled");
+    assert!(wake_had_come(wake, 999), "the wake had come: {wake:?}");
+    a.drain_notices();
+    assert!(a.told(|n| matches!(n, Notice::Reset)));
+}
+
+/// S2 and decision 1: a step at any time leaves the clock inside the
+/// domain. A step that did nothing leaves the room as it was.
+#[test]
+fn a_step_past_the_limit_keeps_the_clock_inside_the_domain() {
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    assert!(room_below(&a.tcp));
+    let answer = step_below(&mut a.tcp, u64::MAX, Vec::new());
+    assert_eq!(answer, Wake::wake(&*a.tcp), "the step did nothing");
+    assert!(room_below(&a.tcp), "a step that did nothing kept the room");
+    assert!(!a.tcp.tcb.spent());
+    assert_eq!(a.tcp.now(), control::LIMIT - 4 * control::CYCLE - 1);
+    // A timer that is due is still serviced at the clock's last value.
+    a.command(u64::MAX, Command::SetUserTimeout(0));
+    let answer = step_below(&mut a.tcp, u64::MAX, Vec::new());
+    assert_eq!(answer, Some(Time(u64::MAX)));
+    a.drain_notices();
+    assert!(a.told(|n| matches!(n, Notice::Reset)));
+    assert_eq!(a.tcp.now(), control::LIMIT - 4 * control::CYCLE - 1);
+}
+
+/// S3: with exactly the room the engine admits input with and a timer due,
+/// the step services the timer and still takes the offered input, at the
+/// caller's time.
+#[test]
+fn a_due_timer_leaves_room_for_the_offered_input() {
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.command(
+        0,
+        Command::ActiveOpen {
+            broadcast_remote: false,
+        },
+    );
+    assert_eq!(a.outputs().len(), 1);
+    let due = Wake::wake(&*a.tcp).expect("the SYN's retransmission").0;
+    fill_to_the_edge(&mut a.tcp, true);
+    let queued = a.tcp.ip_queued();
+    let mut feed = Feed(VecDeque::from([Up(Below::PathMtu(1400))]));
+    let answer = SM::<Up<Below<Buf>>>::step(&mut *a.tcp, Time(due), &mut feed);
+    assert_eq!(answer, Some(Time(due)));
+    assert!(feed.0.is_empty(), "the offered input is taken");
+    assert!(a.tcp.ip_queued() > queued, "the SYN is sent again");
+    assert_eq!(a.tcp.now(), due);
+}
+
+/// S4: a deadline stored saturated at `FAR` differs from the spec's exact
+/// sum, but the clock never reaches it, so it never comes, as the spec's
+/// does not.
+#[test]
+fn a_saturated_deadline_never_comes() {
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.command(1_000, Command::SetUserTimeout(u64::MAX));
+    let stored = a.tcp.tcb.deadline(control::APPLICATION).expect("armed");
+    assert_eq!(stored, control::FAR);
+    assert!((stored as u128) < 1_000 + u64::MAX as u128);
+    assert_eq!(Wake::wake(&*a.tcp), None, "the deadline never comes");
+    step_below(&mut a.tcp, u64::MAX, Vec::new());
+    a.drain_notices();
+    assert!(!a.told(|n| matches!(n, Notice::Reset)));
+}
+
+/// One limit (Fable's check of round 7, finding 3): the engine stops its
+/// own work exactly where it stops taking input. Short of the limit a due
+/// timer wakes the engine; at the limit the engine takes no input and has
+/// no wake, so a neighbor sees a spent machine, never one that takes input
+/// while its timers wait for good.
+#[test]
+fn work_stops_where_input_stops() {
+    let near = control::HORIZON - control::CYCLE;
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.command(1_000, Command::SetUserTimeout(0));
+    a.drain_notices();
+    a.tcp.tcb.delivered = near - 1;
+    assert!(room_below(&a.tcp), "short of the limit input is taken");
+    assert_eq!(Wake::wake(&*a.tcp), Some(Time(0)), "the due timer wakes");
+    a.tcp.tcb.delivered = near;
+    assert!(a.tcp.tcb.spent());
+    assert!(!room_below(&a.tcp), "at the limit no input is taken");
+    assert_eq!(Wake::wake(&*a.tcp), None, "and no work of its own runs");
+    let answer = step_below(&mut a.tcp, 2_000, vec![Below::PathMtu(1400)]);
+    assert_eq!(answer, None, "the step does nothing");
+    a.drain_notices();
+    assert!(!a.told(|n| matches!(n, Notice::Reset)), "the timer stays");
+}
+
 /// The window's count of held runs is the number of runs a scan finds, and
 /// each run's last position finds the whole run.
 fn check_window(window: &receive::Window<65536, 1024>) {
@@ -968,6 +1435,36 @@ fn check_ring<const N: usize>(ring: &send::SentRing<N>) {
         let start = control::wire(ring.get(j).start);
         assert_eq!(ring.find_start(start), Some(j));
     }
+}
+
+/// Astra 17:09 TCP-H1: when two entries' starts agree modulo 2^32, the path
+/// MTU lookup takes the first entry in order (`outstanding.find?`) and the
+/// probe test asks whether any of them is a probe (`outstanding.any`).
+#[test]
+fn colliding_wire_starts_follow_the_spec() {
+    let entry = |start: u64, len: u64, probe: bool| send::Sent {
+        start,
+        len,
+        probe,
+        ..send::Sent::EMPTY
+    };
+    let mut ring = send::SentRing::<4>::new();
+    assert!(ring.push_back(entry(50, 50, false)));
+    assert!(ring.push_back(entry(100, 1 << 32, false)));
+    assert!(ring.push_back(entry(100 + (1 << 32), 10, true)));
+    let seq = control::wire(100);
+    assert_eq!(
+        ring.find_start(seq),
+        Some(1),
+        "the first entry starting there"
+    );
+    assert!(
+        ring.probe_at(seq),
+        "a later entry starting there is a probe"
+    );
+    assert_eq!(ring.find_start(control::wire(50)), Some(0));
+    assert!(!ring.probe_at(control::wire(50)));
+    assert_eq!(ring.find_start(control::wire(7)), None);
 }
 
 /// The branch-free count agrees with the processor's on every single bit,
