@@ -1,5 +1,7 @@
 import Http1Refines.Machine
 import Http1Refines.Laws
+import Http1Refines.Items
+import Http1Refines.Rel
 
 /-!
 # The translated HTTP/1.1 engine refines the HTTP/1.1 machine
