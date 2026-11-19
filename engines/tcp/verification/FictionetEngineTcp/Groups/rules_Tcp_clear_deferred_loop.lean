@@ -123,6 +123,7 @@ def rules.Tcp.flush
               scaling := false,
               timestamps_active := false,
               sack_peer := false,
+              sack_reported := false,
               ecn_active := false,
               batch_pending := false,
               send_scale := 0#u8,

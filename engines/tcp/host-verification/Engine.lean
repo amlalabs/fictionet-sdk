@@ -1,6 +1,8 @@
 import HostIndexProofs
 import TcpHostSpec
 import TcpEngineRefines.View.Items
+import TcpEngineSpec.HostEngine
+import RowWorld
 
 open Aeneas Aeneas.Std Result
 open fictionet_core fictionet_engine_tcp
@@ -137,9 +139,13 @@ def outputOf {B : Type} (view : B → Slice U8) : host.IpOutput B → OutputView
   | .Send p r => .send (TcpEngineRefines.ipOutput view (pairOf p) r)
   | .Advise a => .advise (adviceOf a)
 
-/-- Service slots and listener limits supplement the RFC host's protocol records. -/
+/-- The inventory retains parked bindings for endpoint allocation. The engine
+host contains only listeners that can receive another connection. Answers
+and pending advice are the host's own service outputs, not TCP effects.
+The report observation is also backed by a pending TCP IP source in `Rel`. -/
 structure HostView where
   protocol : TcpSpec.Host
+  engine : TcpSpec.HostEngine
   listenerLimits : List (Nat × Nat)
   answer : Option AnswerView
   report : Option OutputView
@@ -158,6 +164,63 @@ structure ListenRel (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS
     h.protocol.listeners.map (·.binding)
   limits : (listenerRows s).map (fun r => (r.2.backlog.val, r.2.half_open.val)) = h.listenerLimits
   valid : TcpHostSpec.ListenersOk h.protocol.listeners
+  available : (((listenerRows s).filter (fun r => decide (r.2.half_open.val < r.2.backlog.val))).map
+    (fun r => bindingOf r.1)).Perm (h.engine.host.listeners.map (·.binding))
+  parked : (((listenerRows s).filter (fun r => decide (r.2.backlog.val ≤ r.2.half_open.val))).map
+    (fun r => bindingOf r.1)).Perm (h.engine.parked.map (·.binding))
+  counts : ∀ r ∈ listenerRows s,
+    r.2.backlog.val = h.engine.backlog (bindingOf r.1) ∧
+    r.2.half_open.val = h.engine.host.halfOpen (bindingOf r.1) ∧
+    r.2.half_open.val ≤ r.2.backlog.val
+  engineValid : TcpHostSpec.ListenersOk h.engine.host.listeners
+  listening : ∀ l ∈ h.engine.host.listeners, l.tcb.state = .listen
+
+theorem ListenRel.available_binding
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : HostView) (rel : ListenRel s h) (b : endpoints.Binding) :
+    bindingOf b ∈ h.engine.host.listeners.map (·.binding) ↔
+      ∃ row, (b, row) ∈ listenerRows s ∧ row.half_open.val < row.backlog.val := by
+  rw [← rel.available.mem_iff]
+  constructor
+  · intro member
+    obtain ⟨⟨key, row⟩, member, same⟩ := List.mem_map.mp member
+    have eq : key = b := bindingOf_injective same
+    subst key
+    exact ⟨row, (List.mem_filter.mp member).1,
+      of_decide_eq_true (List.mem_filter.mp member).2⟩
+  · rintro ⟨row, member, room⟩
+    exact List.mem_map.mpr ⟨(b, row), List.mem_filter.mpr ⟨member, by simpa using room⟩, rfl⟩
+
+theorem ListenRel.parked_binding
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : HostView) (rel : ListenRel s h) (b : endpoints.Binding) :
+    bindingOf b ∈ h.engine.parked.map (·.binding) ↔
+      ∃ row, (b, row) ∈ listenerRows s ∧ row.half_open.val = row.backlog.val := by
+  rw [← rel.parked.mem_iff]
+  constructor
+  · intro member
+    obtain ⟨⟨key, row⟩, member, same⟩ := List.mem_map.mp member
+    have eq : key = b := bindingOf_injective same
+    subst key
+    obtain ⟨member, full⟩ := List.mem_filter.mp member
+    exact ⟨row, member, Nat.le_antisymm (rel.counts (b, row) member).2.2
+      (of_decide_eq_true full)⟩
+  · rintro ⟨row, member, full⟩
+    exact List.mem_map.mpr ⟨(b, row), List.mem_filter.mpr ⟨member, by simp [full]⟩, rfl⟩
+
+/-- An admitted SYN either leaves room for accept or exactly fills the
+backlog for fill. The count cannot exceed the bound on this route. -/
+theorem ListenRel.syn_count_cases
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : HostView) (rel : ListenRel s h) (b : endpoints.Binding) (row : host.Listener)
+    (member : (b, row) ∈ listenerRows s) (room : row.half_open.val < row.backlog.val) :
+    (h.engine.host.halfOpen (bindingOf b) + 1 < h.engine.backlog (bindingOf b) ∧
+      row.half_open.val + 1 < row.backlog.val) ∨
+    (h.engine.host.halfOpen (bindingOf b) + 1 = h.engine.backlog (bindingOf b) ∧
+      row.half_open.val + 1 = row.backlog.val) := by
+  obtain ⟨backlog, count, _⟩ := rel.counts (b, row) member
+  simp only at backlog count
+  omega
 
 def keyAt (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (r : Usize) : Option host.SocketPair :=
   (s.connections.rows.val[r.val]?).bind TableProofs.keyOf
@@ -174,27 +237,274 @@ structure ConnRel (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS I
   live : ∀ p, pairOf p ∈ h.connections.map (·.engine.pair) ↔
     ∃ r row, m.row p = some r ∧ rowAt s r = some row ∧ row.retired = false
 
-/-- The per-connection relation will extend this interface without adding assumptions here. -/
-structure RelOver : Prop where
+/-- Each live row carries the connection machine's state, invariant and wake.
+Its spec connection keeps that engine, including its queues and clock.
+Retired rows instead retain their remaining queues as pending sources;
+empty queues are omitted, just as `Host.collect` omits them. -/
+structure RelOver (E : Env B W) (source : TcpSpec.IssSource)
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : TcpSpec.Host) : Prop where
+  live : ∀ p r row, keyAt s r = some p → rowAt s r = some row →
+    row.retired = false → ∃ start a c,
+      TcpEngineRefines.RelOver (rowWorld E source (pairOf p)) row.engine a ∧
+      (TcpEngineRefines.machine (rowWorld E source (pairOf p)) start).Inv a ∧
+      row.wake = (TcpEngineRefines.machine (rowWorld E source (pairOf p)) start).wake a ∧
+      c ∈ h.connections ∧ c.engine.pair = pairOf p ∧ c.engine = a.1.engine ∧
+      c.listener = row.origin.map bindingOf
+  retired : ∀ p r row, keyAt s r = some p → rowAt s r = some row →
+    row.retired = true → ∃ connectionName ip user,
+      QueueProofs.Holds row.engine.ip ip ∧ QueueProofs.Holds row.engine.user user ∧
+      ((ip.map (TcpEngineRefines.ipOutput E.view (pairOf p))) = [] ∨
+        ip.map (TcpEngineRefines.ipOutput E.view (pairOf p)) ∈ h.ipPending) ∧
+      ((user.map (fun u => (connectionName, TcpEngineRefines.notice E.view u))) = [] ∨
+        user.map (fun u => (connectionName, TcpEngineRefines.notice E.view u)) ∈ h.userPending)
 
-structure Rel (view : B → Slice U8) (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView) : Prop where
+structure Rel (E : Env B W) (source : TcpSpec.IssSource) (view : B → Slice U8)
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView) : Prop where
   listeners : ListenRel s h
-  connections : ∃ m, ConnRel s h.protocol m
+  connections : ∃ m, ConnRel s h.engine.host m
   answer : s.answer.map answerOf = h.answer
   report : s.report.map (outputOf view) = h.report
   pending : s.pending.map adviceOf = h.pending
-  quiet : s.quiet_until.map (·.val) = h.protocol.quietUntil
+  quiet : s.quiet_until.map (·.val) = h.engine.host.quietUntil
+  host : h.engine.host = { h.protocol with listeners := h.engine.host.listeners }
+  capacity : M.val ≤ H.val / 2
+  engines : RelOver E source s h.engine.host
+  viewed : view = E.view
+  reportSource : ∀ out, s.report = some out → ∃ reset,
+    outputOf view out = .send reset ∧ [reset] ∈ h.engine.host.ipPending
+
+variable {E : Env B W} {source : TcpSpec.IssSource}
+
+/-- Read the complete machine witness for a live connection. -/
+theorem Rel.live_row (view : B → Slice U8)
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : HostView) (rel : Rel E source view s h)
+    (p : host.SocketPair) (r : Usize) (row : host.Row _)
+    (key : keyAt s r = some p) (value : rowAt s r = some row)
+    (live : row.retired = false) :
+    ∃ start a c,
+      TcpEngineRefines.RelOver (rowWorld E source (pairOf p)) row.engine a ∧
+      (TcpEngineRefines.machine (rowWorld E source (pairOf p)) start).Inv a ∧
+      row.wake = (TcpEngineRefines.machine (rowWorld E source (pairOf p)) start).wake a ∧
+      c ∈ h.engine.host.connections ∧ c.engine.pair = pairOf p ∧ c.engine = a.1.engine ∧
+      c.listener = row.origin.map bindingOf :=
+  rel.engines.live p r row key value live
+
+/-- A full report slot is a singleton pending source for TCP's IP output. -/
+theorem Rel.pending_report (view : B → Slice U8)
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : HostView) (rel : Rel E source view s h)
+    (out : host.IpOutput B) (full : s.report = some out) :
+    ∃ reset, outputOf view out = .send reset ∧ [reset] ∈ h.engine.host.ipPending :=
+  rel.reportSource out full
 
 theorem ConnRel.cache (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : TcpSpec.Host) (m : Map) (rel : ConnRel s h m)
     (cache : Option (host.SocketPair × Usize)) :
     ConnRel { s with located := cache } h m := { rel with }
 
-theorem Rel.slots (view : B → Slice U8) (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView) (rel : Rel view s h)
+theorem Rel.slots (view : B → Slice U8) (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView) (rel : Rel E source view s h)
     (answer : Option host.Answer) (pending : Option endpoints.Advice) :
-    Rel view { s with answer, pending }
+    Rel E source view { s with answer, pending }
       { h with answer := answer.map answerOf, pending := pending.map adviceOf } := by
   obtain ⟨m, hr⟩ := rel.connections
-  exact ⟨{ rel.listeners with }, ⟨m, { hr with }⟩, rfl, rel.report, rfl, rel.quiet⟩
+  exact ⟨{ rel.listeners with }, ⟨m, { hr with }⟩, rfl, rel.report, rfl, rel.quiet,
+    rel.host, rel.capacity, { rel.engines with }, rel.viewed, rel.reportSource⟩
+
+/-- The checked cache and loss counters are invisible to the host engine. -/
+theorem Rel.bookkeeping (view : B → Slice U8)
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : HostView) (rel : Rel E source view s h) (cache : Option (host.SocketPair × Usize))
+    (drops : Array U64 8#usize) :
+    Rel E source view { s with located := cache, drops } h := by
+  obtain ⟨m, conn⟩ := rel.connections
+  exact ⟨{ rel.listeners with }, ⟨m, { conn with }⟩, rel.answer, rel.report,
+    rel.pending, rel.quiet, rel.host, rel.capacity, { rel.engines with },
+    rel.viewed, rel.reportSource⟩
+
+theorem Rel.protocol_connections (view : B → Slice U8)
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : HostView) (rel : Rel E source view s h) : ∃ m, ConnRel s h.protocol m := by
+  obtain ⟨m, conn⟩ := rel.connections
+  refine ⟨m, { conn with live := ?_ }⟩
+  have same := congrArg TcpSpec.Host.connections rel.host
+  simpa only [same] using conn.live
+
+theorem Rel.protocol_quiet (view : B → Slice U8)
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (h : HostView) (rel : Rel E source view s h) :
+    s.quiet_until.map (·.val) = h.protocol.quietUntil := by
+  have same := congrArg TcpSpec.Host.quietUntil rel.host
+  exact rel.quiet.trans same
+
+theorem bind_success {α β : Type} {x : Result α} {f : α → Result β} {y : β}
+    (run : (do let a ← x; f a) = ok y) : ∃ a, x = ok a ∧ f a = ok y := by
+  cases x with
+  | ret a => exact ⟨a, rfl, by simpa using run⟩
+  | vis e k => simp at run
+  | div => simp at run
+
+/-- Successful index construction establishes its capacity bound and shape. -/
+theorem empty_index_shape (H rows : Usize) (k0 k1 : U64) (index : host.index.Hashed H)
+    (run : host.index.Hashed.empty H rows k0 k1 = ok (some index)) :
+    (∃ k, H.val = 2 ^ k) ∧ rows.val ≤ H.val / 2 ∧ HashedRel H index [] := by
+  classical
+  unfold host.index.Hashed.empty at run
+  simp only [core.num.Usize.is_power_of_two, UScalar.is_power_of_two, bind_ok] at run
+  split at run
+  next power =>
+    obtain ⟨half, hd, hv⟩ := TableProofs.ok_of_spec
+      (Usize.div_spec (x := H) (y := 2#usize) (by simp))
+    rw [hd, bind_ok] at run
+    split at run
+    · simp at run
+    next room =>
+      have shape : ∃ k, H.val = 2 ^ k := by
+        exact @of_decide_eq_true _ (@Nat.instDecidableIsPowerOfTwo H.val) power
+      have capacity : rows.val ≤ H.val / 2 := by
+        simp only [UScalar.lt_equiv] at room
+        simp at hv
+        omega
+      obtain ⟨expected, call, rel⟩ := hashed_empty H shape rows k0 k1 capacity
+      have same : index = expected := by
+        have original : host.index.Hashed.empty H rows k0 k1 = ok (some index) := by
+          simp only [host.index.Hashed.empty, core.num.Usize.is_power_of_two,
+            UScalar.is_power_of_two, bind_ok, power, ↓reduceIte, hd, room]
+          exact run
+        simpa only [call, ok.injEq, Option.some.injEq] using original.symm
+      exact ⟨shape, capacity, same ▸ rel⟩
+  · simp at run
+
+/-- Every host returned by the constructor carries the index size invariant. -/
+theorem new_index_invariant (ip : endpoints.Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (asMut : core.convert.AsMut B (Slice U8))
+    (clone : core.clone.Clone B) (world : host.World W B)
+    (config : host.Config) (network : P) (settings : host.Settings W)
+    (entropy entropy' : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (run : host.TcpHost.new N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+      ip asRef asMut clone world config network settings entropy = ok (some s, entropy')) :
+    (∃ k, H.val = 2 ^ k) ∧ M.val ≤ H.val / 2 ∧ HashedRel H s.index [] := by
+  unfold host.TcpHost.new at run
+  split at run
+  · simp at run
+  split at run
+  · simp at run
+  obtain ⟨⟨bytes, back⟩, _, run⟩ := bind_success run
+  obtain ⟨⟨entropy1, bytes1⟩, _, run⟩ := bind_success run
+  obtain ⟨⟨bytes2, back2⟩, _, run⟩ := bind_success run
+  obtain ⟨⟨entropy2, bytes3⟩, _, run⟩ := bind_success run
+  obtain ⟨⟨key0, entropy3⟩, _, run⟩ := bind_success run
+  obtain ⟨⟨key1, entropy4⟩, _, run⟩ := bind_success run
+  obtain ⟨index, indexed, run⟩ := bind_success run
+  cases index with
+  | none => simp at run
+  | some index =>
+    obtain ⟨⟨next, entropy5⟩, _, run⟩ := bind_success run
+    obtain ⟨listeners, _, run⟩ := bind_success run
+    obtain ⟨connections, _, run⟩ := bind_success run
+    obtain ⟨queue, _, run⟩ := bind_success run
+    obtain ⟨quiet, _, run⟩ := bind_success run
+    have same : index = s.index := by
+      have eq := congrArg (fun x => x.1.map (·.index)) (Result.ok.injEq.mp run)
+      exact Option.some.inj eq
+    rw [← same]
+    exact empty_index_shape H M key0 key1 index indexed
+
+/-- The empty host abstraction leaves the IP environment as an input. -/
+def initialView (addresses : List TcpSpec.Address) (services : TcpSpec.IpServices)
+    (quiet : Option Nat) : HostView :=
+  let h : TcpSpec.Host := { addresses, ip := services, quietUntil := quiet }
+  { protocol := h
+    engine := { host := h, backlog := fun _ => 0, config := fun _ => {}, parked := [] }
+    listenerLimits := []
+    answer := none
+    report := none
+    pending := none }
+
+/-- A successful constructor establishes the whole empty host relation,
+including the table-to-index size bound. -/
+theorem new_rel (ip : endpoints.Ip P)
+    (asRef : core.convert.AsRef B (Slice U8)) (asMut : core.convert.AsMut B (Slice U8))
+    (clone : core.clone.Clone B) (world : host.World W B)
+    (E : Env B W) (source : TcpSpec.IssSource)
+    (addresses : List TcpSpec.Address) (services : TcpSpec.IpServices)
+    (config : host.Config) (network : P) (settings : host.Settings W)
+    (entropy entropy' : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
+    (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (run : host.TcpHost.new N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+      ip asRef asMut clone world config network settings entropy = ok (some s, entropy')) :
+    Rel E source E.view s (initialView addresses services
+      (if config.recovery then some host.QUIET.val else none)) := by
+  have invariant := new_index_invariant ip asRef asMut clone world config network settings
+    entropy entropy' s run
+  unfold host.TcpHost.new at run
+  split at run
+  · simp at run
+  split at run
+  · simp at run
+  obtain ⟨⟨bytes, back⟩, _, run⟩ := bind_success run
+  obtain ⟨⟨entropy1, bytes1⟩, _, run⟩ := bind_success run
+  obtain ⟨⟨bytes2, back2⟩, _, run⟩ := bind_success run
+  obtain ⟨⟨entropy2, bytes3⟩, _, run⟩ := bind_success run
+  obtain ⟨⟨key0, entropy3⟩, _, run⟩ := bind_success run
+  obtain ⟨⟨key1, entropy4⟩, _, run⟩ := bind_success run
+  obtain ⟨index, _, run⟩ := bind_success run
+  cases index with
+  | none => simp at run
+  | some index =>
+    obtain ⟨⟨next, entropy5⟩, _, run⟩ := bind_success run
+    obtain ⟨listeners, listenerCall, run⟩ := bind_success run
+    obtain ⟨connections, connectionCall, run⟩ := bind_success run
+    obtain ⟨queue, _, run⟩ := bind_success run
+    obtain ⟨quiet, quietCall, run⟩ := bind_success run
+    obtain ⟨expectedListeners, expectedCall, listenerRowsEq⟩ := EndpointsProofs.new_spec host.Listener N
+    rw [listenerCall, ok.injEq] at expectedCall
+    subst expectedListeners
+    obtain ⟨expectedConnections, expectedCall, connectionRowsEq⟩ :=
+      TableProofs.new_spec host.SocketPair _ M
+    rw [connectionCall, ok.injEq] at expectedCall
+    subst expectedConnections
+    have quietEq : quiet.map (·.val) =
+        (if config.recovery then some host.QUIET.val else none) := by
+      cases recovery : config.recovery <;> simp only [recovery, ↓reduceIte,
+        Bool.false_eq_true, ok.injEq] at quietCall <;> subst quiet <;> rfl
+    have stateEq := (Prod.mk.inj (Result.ok.injEq.mp run)).1
+    have stateEq := Option.some.inj stateEq
+    subst s
+    obtain ⟨shape, capacity, indexRel⟩ := invariant
+    have noListeners : listenerRows
+        (show State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER from
+          { ip := network, config, settings, listeners, connections, index,
+            isn_key := back bytes1, port_key := back2 bytes3, next_ephemeral := next,
+            answer := none, report := none, report_turn := false, pending := none,
+            held := none, located := none, sending := queue, earliest := none,
+            quiet_until := quiet, drops := Array.repeat 8#usize 0#u64 }) = [] := by
+      simp [listenerRows, listenerRowsEq]
+    constructor
+    · constructor <;> simp [noListeners, initialView, TcpHostSpec.ListenersOk]
+    · refine ⟨[], shape, indexRel, ?_, ?_, ?_⟩
+      · intro p r
+        simp only [Map.row, List.lookup_nil, reduceCtorEq, keyAt, connectionRowsEq,
+          List.getElem?_replicate]
+        split <;> simp [TableProofs.keyOf]
+      · intro i j hi hj p key
+        simp only [connectionRowsEq, List.getElem_replicate, TableProofs.keyOf] at key
+        cases key
+      · intro p
+        simp [initialView, Map.row]
+    · rfl
+    · rfl
+    · rfl
+    · exact quietEq
+    · rfl
+    · exact capacity
+    · constructor <;> intro p r row key value retired <;>
+        simp only [keyAt, connectionRowsEq, List.getElem?_replicate] at key <;>
+        split at key <;> simp [TableProofs.keyOf] at key
+    · rfl
+    · intro out report
+      cases report
 
 #print axioms addressOf_injective
 #print axioms address_group
@@ -204,7 +514,19 @@ theorem Rel.slots (view : B → Slice U8) (s : State P B W N M H SLOTS SENT SACK
 #print axioms bindingOf_injective
 #print axioms overlap_bindingOf
 #print axioms incoming_pair
+#print axioms ListenRel.available_binding
+#print axioms ListenRel.parked_binding
+#print axioms ListenRel.syn_count_cases
 #print axioms ConnRel.cache
+#print axioms Rel.live_row
+#print axioms Rel.pending_report
 #print axioms Rel.slots
+#print axioms Rel.bookkeeping
+#print axioms Rel.protocol_connections
+#print axioms Rel.protocol_quiet
+#print axioms bind_success
+#print axioms empty_index_shape
+#print axioms new_index_invariant
+#print axioms new_rel
 
 end TcpHostProofs

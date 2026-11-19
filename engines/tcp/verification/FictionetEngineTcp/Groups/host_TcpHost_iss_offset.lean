@@ -120,9 +120,9 @@ def host.TcpHost.listen_segment
           let b := core.option.Option.is_some o1
           if b
           then
-            host.TcpHost.closed fictionet_coreendpointsIpInst
+            host.TcpHost.drop fictionet_coreendpointsIpInst
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst WorldInst self incoming
+              corecloneCloneInst WorldInst self host.DropReason.Retained
           else
             let path ←
               host.TcpHost.path fictionet_coreendpointsIpInst
@@ -138,9 +138,9 @@ def host.TcpHost.listen_segment
                 corecloneCloneInst WorldInst self path offset
             match o2 with
             | none =>
-              host.TcpHost.closed fictionet_coreendpointsIpInst
+              host.TcpHost.drop fictionet_coreendpointsIpInst
                 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-                corecloneCloneInst WorldInst self incoming
+                corecloneCloneInst WorldInst self host.DropReason.Refused
             | some engine =>
               let (r, t) ←
                 fictionet_core.table.Table.insert self.connections pair
@@ -205,14 +205,15 @@ def host.TcpHost.listen_segment
                       corecloneCloneInst WorldInst self1 host.DropReason.Full
                 else
                   let (_, t1) ← fictionet_core.table.Table.remove t made
-                  host.TcpHost.closed fictionet_coreendpointsIpInst
+                  host.TcpHost.drop fictionet_coreendpointsIpInst
                     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
                     corecloneCloneInst WorldInst
-                    { self with connections := t1, index := h } incoming
+                    { self with connections := t1, index := h }
+                    host.DropReason.Full
               | core.result.Result.Err _ =>
-                host.TcpHost.closed fictionet_coreendpointsIpInst
+                host.TcpHost.drop fictionet_coreendpointsIpInst
                   coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
                   corecloneCloneInst WorldInst { self with connections := t }
-                  incoming
+                  host.DropReason.Full
 
 end fictionet_engine_tcp

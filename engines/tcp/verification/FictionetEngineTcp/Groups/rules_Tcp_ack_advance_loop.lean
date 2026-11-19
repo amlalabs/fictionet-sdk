@@ -98,8 +98,8 @@ def rules.Tcp.ack_advance
         do
         let i ← control.sub0 self.tcb.snd_next self.tcb.snd_una
         control.duplicate_ack self1.tcb.congestion self1.choice i (((¬
-          self1.tcb.sack_enabled) || fresh) || ((¬ self1.tcb.sack_peer) &&
-          (count = 0#usize)))
+          self1.tcb.sack_enabled) || fresh) || ((¬ self1.tcb.sack_peer) && (¬
+          (self1.tcb.sack_reported || (p.options.sack_len != 0#u8)))))
       else ok self1.tcb.congestion
   let s ← rules.Tcp.ack_advance_loop self1.peer blocks count 0#usize
   if (self.tcb.snd_una < ack) && (ack <= self.tcb.snd_next)
@@ -108,8 +108,34 @@ def rules.Tcp.ack_advance
       rules.Tcp.take_ack coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         { self1 with peer := s } p self.tcb.snd_una ack
-    ok { self2 with tcb := { self2.tcb with congestion := c } }
-  else ok { self1 with tcb := { self1.tcb with congestion := c }, peer := s }
+    ok
+      {
+        self2
+          with
+          tcb :=
+            {
+              self2.tcb
+                with
+                congestion := c,
+                sack_reported :=
+                  (self1.tcb.sack_reported || (p.options.sack_len != 0#u8))
+            }
+      }
+  else
+    ok
+      {
+        self1
+          with
+          tcb :=
+            {
+              self1.tcb
+                with
+                congestion := c,
+                sack_reported :=
+                  (self1.tcb.sack_reported || (p.options.sack_len != 0#u8))
+            },
+          peer := s
+      }
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_ack]:
     Source: 'engines/tcp/src/rules.rs' -/

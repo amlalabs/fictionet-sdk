@@ -98,7 +98,7 @@ def host.TcpHost.recover_loop2
     SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)) M) ×
     (host.index.Hashed H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize)
     × Std.U32 × (Option host.Answer) × Bool × (fictionet_core.queue.Queue
-    Std.Usize M) × (Array Std.U64 6#usize))
+    Std.Usize M) × (Array Std.U64 8#usize))
   := do
   let (o, q) ← fictionet_core.queue.Queue.pop self.sending
   let b := core.option.Option.is_some o
