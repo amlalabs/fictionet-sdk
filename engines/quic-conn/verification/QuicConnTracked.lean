@@ -203,15 +203,16 @@ theorem step_room_or_eliciting (r : Reachable s) (h : Step s ev out t)
     have both := tracked
     simp only [Tracked, Bool.and_eq_true, decide_eq_true_eq] at both
     have room : AtMost (SentHeld s)
-        (s.config.sentLimit - (if frames.any Eliciting then 1 else 2)) := by
+        (s.config.sentLimit -
+          (if frames.any Eliciting = true ∧ s.probeOwed = some k.1 then 1 else 2)) := by
       match h with
-      | .send (room := room) .. => exact room both.1 both.2
+      | .send ok _ => exact ok.room both.1 both.2
       | .exhaust .. => exact absurd at_ notOld
       | .keysExhausted .. => exact absurd at_ notOld
-    by_cases eliciting : frames.any Eliciting = true
-    · exact .inr ⟨k, rec, at_, unacked, unlost, recFrames ▸ eliciting⟩
+    by_cases probe : frames.any Eliciting = true ∧ s.probeOwed = some k.1
+    · exact .inr ⟨k, rec, at_, unacked, unlost, recFrames ▸ probe.1⟩
     · left
-      simp only [eliciting, Bool.false_eq_true, ↓reduceIte] at room
+      simp only [probe, ↓reduceIte] at room
       have more := AtMost.insert (x := k) (Q := SentHeld t) (fun x ⟨rx, atx, ax, lx⟩ => by
         rcases step_held h atx ax lx with old | ⟨_, _, _, e, _, _⟩
         · exact .inl ⟨rx, old, ax, lx⟩
@@ -261,17 +262,25 @@ theorem ack_send_ignores_table {sp : Space} {n b : Nat} {hdr : Header} {fr : Lis
     (ready : FlushOk (recordSend { s with sent := table } sp n b hdr fr)) :
     ∃ out' t', Step { s with sent := table } (.send sp n b hdr fr) out' t' := by
   match h with
-  | .send sending keys reserve applicationReady fresh usable nonempty version negotiated
-      framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly
-      ackPiggyback closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom
-      _ responseCount doneFirst firstCrypto lastShort onePerLevel sameId packetSize permit _ =>
-    exact ⟨_, _, .send sending keys reserve applicationReady fresh usable nonempty version
-      negotiated framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop
-      ackOnly ackPiggyback closeContents closeLevel pathUsable oneChallenge challengeRate
-      challengeRoom (fun _ inFlight => absurd inFlight (by simp [InFlight, pure]))
-      responseCount doneFirst
-      (fun client initial none live => firstCrypto client initial ((firstSame client initial).mp none) live)
-      lastShort onePerLevel sameId packetSize permit (.inl ready)⟩
+  | .send ok _ =>
+    exact ⟨_, _, .send
+      { sending := ok.sending, keys := ok.keys, reserve := ok.reserve, skip := ok.skip,
+        applicationReady := ok.applicationReady, fresh := ok.fresh, usable := ok.usable,
+        nonempty := ok.nonempty, version := ok.version, negotiated := ok.negotiated,
+        framesValid := ok.framesValid, encoded := ok.encoded, oldLevel := ok.oldLevel,
+        headerOk := ok.headerOk, path := ok.path, preferredId := ok.preferredId,
+        closingRate := ok.closingRate, noAckLoop := ok.noAckLoop, ackOnly := ok.ackOnly,
+        ackPiggyback := ok.ackPiggyback, oneAck := ok.oneAck, closeContents := ok.closeContents,
+        closeLevel := ok.closeLevel, pathUsable := ok.pathUsable, oneChallenge := ok.oneChallenge,
+        challengeRate := ok.challengeRate, challengeRoom := ok.challengeRoom,
+        room := fun _ inFlight => absurd inFlight (by simp [InFlight, pure]),
+        responseCount := ok.responseCount, doneFirst := ok.doneFirst,
+        firstCrypto := fun client initial none live =>
+          ok.firstCrypto client initial ((firstSame client initial).mp none) live,
+        lastShort := ok.lastShort, onePerLevel := ok.onePerLevel, sameId := ok.sameId,
+        packetSize := ok.packetSize, permit := ok.permit,
+        paced := fun _ inFlight => absurd inFlight (by simp [InFlight, pure]) }
+      (.inl ready)⟩
   | .exhaust live exhausted => exact ⟨_, _, .exhaust live exhausted⟩
   | .keysExhausted retained spent => exact ⟨_, _, .keysExhausted retained spent⟩
 

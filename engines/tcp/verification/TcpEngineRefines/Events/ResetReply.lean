@@ -1,6 +1,7 @@
 import TcpEngineRefines.Events.Acknowledgment
 import TcpEngineRefines.Events.Paws
 import TcpEngineRefines.Receive.Accept
+import ReceiveBufferProofs
 
 /-! # The reset that answers a segment (RFC 9293 section 3.10.7.1)
 
@@ -109,6 +110,29 @@ theorem reset_reply_eq (W : World B S) (p : types.Segment B) :
   unfold rules.reset_reply
   simp only [absent_eq, empty_eq, bind_ok]
   cases p.options.timestamps <;> dsimp only <;> simp only [bind_ok, resetOptions, Option.map_none, Option.map_some] <;> rfl
+
+theorem reset_reply_built (W : World B S) (p g : types.Segment B)
+    (h : rules.reset_reply W.asRef p = ok (some g)) : Built W.view g := by
+  rw [reset_reply_eq] at h
+  simp only [has_rst, has_ack, bind_ok] at h
+  split at h
+  · have hs := Result.ok_injective h
+    cases hs
+  · split at h
+    · simp only [message_rst, bind_ok] at h
+      have hs := Option.some.inj (Result.ok_injective h)
+      cases hs
+      simp [Built, Raw, PayloadExact, resetOptions, absentOptions, emptyPayload,
+        emptyShort, OctetsProofs.length, octets]
+    · simp only [lift, bind_ok] at h
+      obtain ⟨n, _, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain ⟨i, _, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      obtain ⟨a, _, h⟩ := ReceiveBufferProofs.bind_ok_inv h
+      simp only [message_rst, bind_ok] at h
+      have hs := Option.some.inj (Result.ok_injective h)
+      cases hs
+      simp [Built, Raw, PayloadExact, resetOptions, absentOptions, emptyPayload,
+        emptyShort, OctetsProofs.length, octets]
 
 /-- RFC 9293 section 3.10.7.1: the reset reply, for a segment of any length. -/
 theorem reset_reply_spec (W : World B S) (p : types.Segment B)

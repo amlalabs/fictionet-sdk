@@ -36,14 +36,14 @@ theorem Clock.now_bounds {k : Reserve} {c : Choice} {n : Nat} {s e : Engine} {ta
 
 theorem TakeBelow.now {src : IssSource} {c : Choice} {a a' : Engine} {x : Below}
     (h : TakeBelow src c a x a') : a'.tcb.now = a.tcb.now := by
-  obtain ⟨iss, -, rfl⟩ := h
+  obtain ⟨iss, -, -, rfl⟩ := h
   split
   · rw [enqueue_step_same, enqueue_step_same]
   · exact enqueue_step_same a c _
 
 theorem TakeAbove.now {src : IssSource} {c : Choice} {a a' : Engine} {x : Command}
     (h : TakeAbove src c a x a') : a'.tcb.now = a.tcb.now := by
-  obtain ⟨iss, -, rfl⟩ := h
+  obtain ⟨iss, -, -, rfl⟩ := h
   exact enqueue_step_same a c _
 
 theorem Takes.now {X : Type} {k : Reserve} {T : Engine → X → Engine → Prop}

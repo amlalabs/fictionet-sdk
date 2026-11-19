@@ -93,6 +93,39 @@ theorem is_empty_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
       omega
     simp [hz]
 
+theorem get_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) (i : Usize) :
+    queue.Queue.get q i = ok xs[i.val]? := by
+  unfold queue.Queue.get
+  have len := h.1
+  have capacity := h.2.1
+  by_cases outside : i ≥ q.len
+  · have lower := (UScalar.le_equiv _ _).mp outside
+    simp only [outside, ↓reduceIte]
+    rw [List.getElem?_eq_none (by omega)]
+  · have inside : i.val < xs.length := by
+      have := h.1
+      have := (UScalar.le_equiv _ _).not.mp outside
+      omega
+    have head := h.2.2.1.1 (by omega)
+    obtain ⟨room, sub, roomVal⟩ := ok_of_spec
+      (Usize.sub_spec (x := N) (y := q.head) (by omega))
+    have address : ∃ slot : Usize,
+        (if i < room then q.head + i else i - room) = ok slot ∧
+        slot.val = pos N.val q.head.val i.val := by
+      by_cases before : i < room
+      · have order := (UScalar.lt_equiv _ _).mp before
+        obtain ⟨slot, add, value⟩ := ok_of_spec
+          (Usize.add_spec (x := q.head) (y := i) (by scalar_tac))
+        exact ⟨slot, by simp [before, add], by rw [value]; unfold pos; split <;> omega⟩
+      · have order := (UScalar.lt_equiv _ _).not.mp before
+        obtain ⟨slot, sub, value⟩ := ok_of_spec
+          (Usize.sub_spec (x := i) (y := room) (by omega))
+        exact ⟨slot, by simp [before, sub], by rw [value.1]; unfold pos; split <;> omega⟩
+    obtain ⟨slot, address, value⟩ := address
+    have slot := h.2.2.2 i.val inside
+    simp only [outside, ↓reduceIte, sub, bind_ok, address]
+    simp [Array.index_usize, value, slot, List.getElem?_eq_getElem inside]
+
 /-- `push` puts the item after the newest, or, on a full queue, hands it back
 and leaves the queue as it was. -/
 theorem push_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) (item : T) :
@@ -365,5 +398,6 @@ theorem move_to_back_spec (inst : core.cmp.PartialEq T T) (target : T)
 #print axioms move_to_back_spec
 #print axioms push_spec
 #print axioms pop_spec
+#print axioms get_spec
 
 end QueueProofs

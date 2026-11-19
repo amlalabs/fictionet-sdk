@@ -43,11 +43,12 @@ theorem Abort.wireBound {w : Codec} {k : Crypto} {cfg : Config}
     (supported : Supported w k cfg) {c d : State} {a : UInt8} {effects : List Effect}
     (aborted : Abort w k cfg c a d effects) : WireBound effects := by
   cases aborted with
-  | alert _ _ _ _ sent =>
+  | alert _ _ _ _ _ sent =>
     intro bytes member
     simp at member
     subst bytes
     exact sent.wire_length supported
+  | held => simp [WireBound]
   | closed => simp [WireBound]
   | exhausted => simp [WireBound]
 
@@ -175,10 +176,10 @@ theorem reachable_wireBound {w : Codec} {k : Crypto} {cfg : Config}
     cases transition with
     | input c d pending effects value step fits =>
       have now := step.wireBound supported ih.2
-      refine ⟨?_, now.2⟩
-      split
-      · exact now.1
-      · exact ih.1.append now.1
+      refine ⟨fun bytes member => ?_, now.2⟩
+      rcases mem_queueAfter member with h | h
+      · exact ih.1 bytes h
+      · exact now.1 bytes h
     | drain c effect rest =>
       exact ⟨fun bytes member => ih.1 bytes (List.mem_cons_of_mem effect member), ih.2⟩
     | empty => exact ⟨WireBound.nil, ih.2⟩

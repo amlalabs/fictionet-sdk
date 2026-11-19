@@ -211,5 +211,6 @@ fn config(receive_window: u64) -> Config {
             segment: 16384,
             backing: 65536,
         },
+        live_capacity: [1 << 60; 4],
     }
 }

@@ -34,16 +34,16 @@ structure tickets.Lifetime where
 def tickets.Lifetime.deadline
   (self : tickets.Lifetime) : Result (Option fictionet_core.Time) := do
   let i ← lift (core.cmp.impls.OrdU32.min self.ticket_lifetime_s 604800#u32)
-  let seconds ← lift (UScalar.cast .U128 i)
-  let i1 ← lift (UScalar.cast .U128 self.issued_at_ms)
+  let seconds ← lift (core.convert.num.FromU128U32.from i)
+  let i1 ← lift (core.convert.num.FromU128U64.from self.issued_at_ms)
   let i2 ← seconds * 1000#u128
   let ticket ← i1 + i2
-  let i3 ← lift (UScalar.cast .U128 self.authenticated_at_ms)
-  let i4 ← lift (UScalar.cast .U128 self.material_lifetime_ms)
+  let i3 ← lift (core.convert.num.FromU128U64.from self.authenticated_at_ms)
+  let i4 ← lift (core.convert.num.FromU128U64.from self.material_lifetime_ms)
   let material ← i3 + i4
   let i5 ← lift (core.cmp.impls.OrdU128.min ticket material)
   let «end» ← i5 + 1#u128
-  let i6 ← lift (UScalar.cast .U128 core.num.U64.MAX)
+  let i6 ← lift (core.convert.num.FromU128U64.from core.num.U64.MAX)
   if «end» > i6
   then ok none
   else let i7 ← lift (UScalar.cast .U64 «end»)

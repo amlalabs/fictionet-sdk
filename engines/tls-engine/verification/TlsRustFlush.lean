@@ -103,8 +103,10 @@ theorem flush_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine
           cap, slots, ?_, queue ++ [head], appended, by simp [view], tail, suffix, rfl⟩
         · have one : pending.length + 1 ≤ cfg.outputLimit := by omega
           simp [Transport.flush, status, active, vacant, nonempty, room, one, take, push, next]
-        · simpa [target, active] using (TlsEngine.Transition.input c target pending [_] .flush move
-            (by simp [target, active]; omega) : TlsEngine.Transition w k cfg ⟨c, pending⟩ (.input .flush) .silent _)
+        · simpa [TlsEngine.queueAfter, target, active] using
+            (TlsEngine.Transition.input c target pending [_] .flush move
+              (by simp [TlsEngine.queueAfter, target, active]; omega) :
+              TlsEngine.Transition w k cfg ⟨c, pending⟩ (.input .flush) .silent _)
         · refine ⟨read.1, ?_⟩
           have prior := read.2
           cases h : rust.read with
@@ -131,7 +133,7 @@ theorem flush_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto) (cfg : TlsEngine
           apply enabled
           refine ⟨active, by simp [ordered, nonempty], ?_⟩
           have positive := List.length_pos_iff.mpr nonempty
-          simp [active] at fit
+          simp [TlsEngine.queueAfter, active] at fit
           omega
 
 end TlsRust.Flush

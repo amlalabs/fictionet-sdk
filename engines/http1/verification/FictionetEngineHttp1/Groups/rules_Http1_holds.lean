@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece_truncate
-public import FictionetCore.Groups.table_Table_get_mut
-public import FictionetCore.Groups.table_Table_key
+public import FictionetCore.Groups.table_Table
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock

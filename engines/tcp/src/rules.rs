@@ -101,11 +101,11 @@ pub const LONG: u64 = 1 << 33;
 /// length, SEG.SEQ + SEG.LEN keeps its wire value, and no sum with a
 /// position overflows.
 pub fn text_length<B: AsRef<[u8]>>(p: &Segment<B>) -> u64 {
-    let n = p.payload.len() as u64;
-    if n < LONG {
-        n
+    let n = p.payload.wide_len();
+    if n < LONG as u128 {
+        n as u64
     } else {
-        LONG + (n & 0xffff_ffff)
+        LONG + ((n & 0xffff_ffff) as u64)
     }
 }
 
@@ -719,7 +719,7 @@ impl<
         t.unacked_bytes += drained;
         // RFC 9293 section 3.8.6.3 asks only whether two full-sized segments
         // arrived since the last ACK, so the count stops at 2.
-        if (t.local_mss <= p.payload.len() as u64) & (t.unacked_segments < 2) {
+        if (t.local_mss as u128 <= p.payload.wide_len()) & (t.unacked_segments < 2) {
             t.unacked_segments += 1;
         }
         t.sack_trigger = if drained == 0 { Some(first) } else { None };
@@ -1232,6 +1232,8 @@ impl<
             let old = core::mem::replace(&mut t.rtt, Estimator::new(&t.rtt_config));
             t.rtt = Estimator::begin_data(old);
             t.congestion.cwnd = pick(self.choice.one_segment, 1, t.congestion.mss);
+            // Rule 5.7 applies once, when data transmission begins.
+            t.syn_retransmitted = false;
         }
     }
 
@@ -2419,9 +2421,14 @@ impl<
         false
     }
 
+    /// RFC 2474 section 3: the DS field's codepoint is six bits.
     fn set_diffserv(&mut self, value: u8) -> bool {
-        self.tcb.diffserv = value;
-        self.tell(Notice::Ok);
+        if value < 64 {
+            self.tcb.diffserv = value;
+            self.tell(Notice::Ok);
+        } else {
+            self.fail(Error::Invalid);
+        }
         false
     }
 

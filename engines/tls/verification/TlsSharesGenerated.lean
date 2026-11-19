@@ -77,6 +77,7 @@ theorem Generated.deliver {w : Codec} {k : Crypto} {cfg : Config}
     exact g.consume consumed
   case fatal => exact Generated.erase k c
   case rejected => exact Generated.abort (by assumption)
+  case canceledRejected => exact Generated.abort (by assumption)
   all_goals exact g
 
 theorem Generated.bumpRead {k : Crypto} {cfg : Config} {c : State} (g : Generated k c) :
@@ -95,12 +96,8 @@ theorem Generated.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}
     rename_i delivered
     exact Generated.deliver (Generated.bumpRead (cfg := cfg) (c := { c with earlySkipEnded := true }) g)
       delivered
-  case handshakeAlert =>
-    rename_i delivered
-    exact Generated.deliver (c := { c with read := bump c.read }) g delivered
   case badHeader => exact Generated.abort (by assumption)
   case badMac => exact Generated.abort (by assumption)
-  case badHandshakeAlert => exact Generated.abort (by assumption)
   case badInner => exact Generated.abort (by assumption)
   case skipExceeded => exact Generated.abort (by assumption)
   case exhausted => exact Generated.abort (by assumption)
@@ -123,10 +120,10 @@ theorem Generated.step {w : Codec} {k : Crypto} {cfg : Config}
     exact g.receiveRecord received
   case malformedRecord => exact Generated.abort (by assumption)
   case send =>
-    rename_i chunks _ emit
+    rename_i chunks _ _ emit
     exact emit.preserve _ (fun _ _ h => h) (g.same chunks.same).commit
   case sendFlight =>
-    rename_i planned sent _ _ _ _ _ _ flight _ _ emit
+    rename_i planned sent _ _ _ _ _ _ flight _ _ _ emit
     have same : SameButWrite planned (sentFlight c planned sent) := rfl
     exact emit.preserve _ (fun _ _ h => h) ((g.localFlight flight).same same)
   case abortNegotiation => exact Generated.abort (by assumption)
@@ -147,6 +144,10 @@ theorem Generated.step {w : Codec} {k : Crypto} {cfg : Config}
     have after := g.same record.same
     exact after
   case close =>
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
+    have after := g.same record.same
+    exact after
+  case cancelClose =>
     have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := g.same record.same
     exact after
