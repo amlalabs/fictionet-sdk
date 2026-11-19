@@ -62,7 +62,7 @@ def net.Network.schedule
   | some first =>
     let r ←
       heap.Ranked.set core.marker.CopyU128 U128.Insts.Fictionet_coreHeapBefore
-        self.firsts target first.due
+        self.firsts target first.deadline
     let v1 := index_mut_back { lane with rows := v, scheduled := i }
     ok { self with lanes := v1, firsts := r }
 
@@ -99,7 +99,7 @@ def net.Network.release_loop.body
       | some waiting =>
         do
         let i ← net.later waiting.base self.now
-        let i1 ← lift (UScalar.cast .U128 extra)
+        let i1 ← lift (core.convert.num.FromU128U64.from extra)
         let due ← i + i1
         let v := index_mut_back1 o2
         let v1 := index_mut_back { h1 with rows := v }
@@ -108,7 +108,7 @@ def net.Network.release_loop.body
             packet := waiting.packet,
             source := waiting.source,
             ordinal := waiting.ordinal,
-            due
+            deadline := due
           }
     let at1 ← «at» + 1#usize
     ok (cont (self1, at1))
@@ -191,7 +191,7 @@ def net.Network.reconsider
     match phase.until with
     | none => ok self
     | some «until» =>
-      let i ← lift (UScalar.cast .U128 «until»)
+      let i ← lift (core.convert.num.FromU128U64.from «until»)
       let r ←
         heap.Ranked.set core.marker.CopyU128
           U128.Insts.Fictionet_coreHeapBefore self.edges pair i
@@ -248,7 +248,7 @@ def net.Network.settle_loop
 def net.Network.settle
   {P : Type _} (self : net.Network P) : Result (net.Network P) := do
   let i := self.now
-  let now ← lift (UScalar.cast .U128 i)
+  let now ← lift (core.convert.num.FromU128U64.from i)
   let (c, v, r, v1, r1, v2, i1, i2, t, i3, i4, i5, c1) ←
     net.Network.settle_loop self now
   ok

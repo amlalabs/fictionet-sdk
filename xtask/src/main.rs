@@ -1,6 +1,11 @@
-use std::collections::{HashMap, HashSet, VecDeque};
+//! The SDK's build driver. `cargo xtask aeneas` translates crates to Lean
+//! with Charon and Aeneas, `cargo xtask verify` checks those translations
+//! and builds the Lean packages, and the `ci-` commands run the merge queue.
+
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::env;
 use std::ffi::{OsStr, OsString};
+use std::fmt::Write as _;
 use std::fs;
 use std::hash::{DefaultHasher, Hasher};
 use std::io::{self, BufRead, BufReader, Error, ErrorKind, Read, Write};
@@ -40,80 +45,85 @@ fn run() -> io::Result<()> {
         .ok_or_else(|| Error::other("xtask has no workspace parent"))?;
     match command.as_ref().and_then(|s| s.to_str()) {
         None | Some("--help" | "-h") => help(),
-        Some(name @ "aeneas") => {
-            let mut check = false;
-            let mut force = false;
-            let mut remote = false;
-            let mut forwarded = vec![OsString::from(name)];
-            let mut chosen = Vec::new();
-            for argument in arguments {
-                match argument.to_str() {
-                    Some("--remote") if !remote => remote = true,
-                    Some("--check") if !check => check = true,
-                    Some("--force") if !force => force = true,
-                    Some("--help" | "-h") => return help(),
-                    _ => chosen.push(argument.clone()),
-                }
-                if argument != "--remote" {
-                    forwarded.push(argument);
-                }
-            }
-            let crates = chosen_translations(root, chosen)?;
-            if remote {
-                run_remotely(root, &target()?, &forwarded)
-            } else {
-                translate(root, &target()?, check, force, &crates)
-            }
-        }
-        Some(name @ "verify") => {
-            let mut force = false;
-            let mut remote = false;
-            let mut chosen = Vec::new();
-            let mut since = None;
-            while let Some(argument) = arguments.next() {
-                match argument.to_str() {
-                    Some("--remote") if !remote => remote = true,
-                    Some("--force") if !force => force = true,
-                    Some("--help" | "-h") => return help(),
-                    Some("--since") if since.is_none() => {
-                        let base = arguments
-                            .next()
-                            .ok_or_else(|| Error::other("--since needs a commit"))?;
-                        since = Some(base);
-                        continue;
-                    }
-                    _ => chosen.push(argument.clone()),
-                }
-            }
-            let tooling = chosen.iter().any(|argument| argument == "xtask")
-                || tooling_changed(root, since.as_deref())?;
-            let (crates, folders) = verification_targets(root, chosen, since.as_deref())?;
-            if remote {
-                // Remote snapshots have no history; send the already resolved roots.
-                let mut forwarded = vec![OsString::from(name)];
-                if force {
-                    forwarded.push(OsString::from("--force"));
-                }
-                if tooling {
-                    forwarded.push(OsString::from("xtask"));
-                }
-                forwarded.extend(crates.iter().map(|known| OsString::from(&known.name)));
-                forwarded.extend(folders.iter().map(|folder| folder.as_os_str().to_owned()));
-                run_remotely(root, &target()?, &forwarded)
-            } else {
-                if tooling {
-                    verify_xtask(root)?;
-                }
-                if folders.is_empty() {
-                    Ok(())
-                } else {
-                    verify(root, &target()?, force, since.as_deref(), &crates, &folders)
-                }
-            }
-        }
+        Some("aeneas") => aeneas_command(root, arguments),
+        Some("verify") => verify_command(root, arguments),
         _ => Err(Error::other(
             "expected aeneas or verify; use --help for usage",
         )),
+    }
+}
+
+/// `cargo xtask aeneas`, with the arguments after the subcommand.
+fn aeneas_command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io::Result<()> {
+    let mut check = false;
+    let mut force = false;
+    let mut remote = false;
+    let mut forwarded = vec![OsString::from("aeneas")];
+    let mut chosen = Vec::new();
+    for argument in arguments {
+        match argument.to_str() {
+            Some("--remote") if !remote => remote = true,
+            Some("--check") if !check => check = true,
+            Some("--force") if !force => force = true,
+            Some("--help" | "-h") => return help(),
+            _ => chosen.push(argument.clone()),
+        }
+        if argument != "--remote" {
+            forwarded.push(argument);
+        }
+    }
+    let crates = chosen_translations(root, chosen)?;
+    if remote {
+        run_remotely(root, &target()?, &forwarded)
+    } else {
+        translate(root, &target()?, check, force, &crates)
+    }
+}
+
+/// `cargo xtask verify`, with the arguments after the subcommand.
+fn verify_command(root: &Path, mut arguments: impl Iterator<Item = OsString>) -> io::Result<()> {
+    let mut force = false;
+    let mut remote = false;
+    let mut chosen = Vec::new();
+    let mut since = None;
+    while let Some(argument) = arguments.next() {
+        match argument.to_str() {
+            Some("--remote") if !remote => remote = true,
+            Some("--force") if !force => force = true,
+            Some("--help" | "-h") => return help(),
+            Some("--since") if since.is_none() => {
+                let base = arguments
+                    .next()
+                    .ok_or_else(|| Error::other("--since needs a commit"))?;
+                since = Some(base);
+            }
+            _ => chosen.push(argument.clone()),
+        }
+    }
+    let tooling = chosen.iter().any(|argument| argument == "xtask")
+        || tooling_changed(root, since.as_deref())?;
+    let (crates, folders) = verification_targets(root, chosen, since.as_deref())?;
+    if remote {
+        // Remote snapshots have no history; send the already resolved roots.
+        let mut forwarded = vec![OsString::from("verify")];
+        if force {
+            forwarded.push(OsString::from("--force"));
+        }
+        if tooling {
+            forwarded.push(OsString::from("xtask"));
+        }
+        forwarded.extend(crates.iter().map(|known| OsString::from(&known.name)));
+        forwarded.extend(folders.iter().map(|folder| folder.as_os_str().to_owned()));
+        run_remotely(root, &target()?, &forwarded)
+    } else {
+        if tooling {
+            verify_xtask(root)?;
+        }
+        if folders.is_empty() {
+            Ok(())
+        } else {
+            verify(root, &target()?, force, since.as_deref(), &crates, &folders)
+        }
     }
 }
 
@@ -197,21 +207,8 @@ fn verification_targets(
         }
     }
     if let Some(base) = since {
-        let output = Command::new("git")
-            .current_dir(root)
-            .args(["diff", "--name-only", "--no-renames", "-z"])
-            .arg(base)
-            .args(["HEAD", "--"])
-            .output()?;
-        if !output.status.success() {
-            return Err(Error::other("cannot read candidate diff"));
-        }
-        for file in output
-            .stdout
-            .split(|byte| *byte == 0)
-            .filter(|file| !file.is_empty())
-        {
-            let file = Path::new(OsStr::from_bytes(file));
+        for file in candidate_diff(root, base)? {
+            let file = file.as_path();
             for translation in &crates {
                 let generated = translation
                     .folder
@@ -253,6 +250,26 @@ fn verification_targets(
     Ok((crates, folders))
 }
 
+/// The files that differ between `base` and `HEAD`, renames as a deletion
+/// and an addition.
+fn candidate_diff(root: &Path, base: &OsStr) -> io::Result<Vec<PathBuf>> {
+    let output = Command::new("git")
+        .current_dir(root)
+        .args(["diff", "--name-only", "--no-renames", "-z"])
+        .arg(base)
+        .args(["HEAD", "--"])
+        .output()?;
+    if !output.status.success() {
+        return Err(Error::other("cannot read candidate diff"));
+    }
+    Ok(output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|file| !file.is_empty())
+        .map(|file| PathBuf::from(OsStr::from_bytes(file)))
+        .collect())
+}
+
 /// Rust dependencies include macro expansion, so consumers must be translated
 /// again even when their own source files did not change.
 fn affected_translations(
@@ -275,7 +292,7 @@ fn chosen_translations(root: &Path, chosen: Vec<OsString>) -> io::Result<Vec<Tra
     for argument in chosen {
         match argument.to_str() {
             Some(name) if crates.iter().any(|known| known.name == name) => {
-                names.push(name.to_owned())
+                names.push(name.to_owned());
             }
             _ => return Err(Error::other("unknown option; use --help for usage")),
         }
@@ -301,9 +318,11 @@ fn target() -> io::Result<PathBuf> {
 }
 
 fn help() -> io::Result<()> {
-    writeln!(
-        io::stdout().lock(),
-        "cargo xtask ci-server\n\
+    writeln!(io::stdout().lock(), "{USAGE}")
+}
+
+/// The text `--help` prints.
+const USAGE: &str = "cargo xtask ci-server\n\
         cargo xtask ci-submit <branch-or-commit> [targets...] [--no-wait]\n\
         cargo xtask ci-status\n\
         cargo xtask ci-release <request> | ci-cancel <request>\n\
@@ -390,9 +409,7 @@ fn help() -> io::Result<()> {
         holds the toolchain above at the same paths (xtask/remote/image.mjs), and the\n\
         run is refused when the translators or the Aeneas Lean library here differ\n\
         from the image's. Needs node; the E2B API key is read from E2B_API_KEY or\n\
-        $HOME/.config/fictionet/e2b-api-key."
-    )
-}
+        $HOME/.config/fictionet/e2b-api-key.";
 
 /// A branch whose code must never leave this machine.
 const PRIVATE_BRANCH: &str = "private/modal-sidecar";
@@ -504,12 +521,12 @@ fn run_remotely(root: &Path, target: &Path, arguments: &[OsString]) -> io::Resul
         Err(error) => return Err(error),
     };
     let applied = if changed {
-        let path = patch
+        let patch_path = patch
             .to_str()
             .ok_or_else(|| Error::other("CARGO_TARGET_DIR is not UTF-8"))?;
         git(
             root,
-            &["apply", "--binary", "--stat", "--apply", path],
+            &["apply", "--binary", "--stat", "--apply", patch_path],
             None,
         )
         .map(|stat| {
@@ -790,7 +807,7 @@ impl Digest {
         for argument in command.get_args() {
             self.text(argument);
         }
-        self.text(command.get_current_dir().unwrap_or(Path::new("")));
+        self.text(command.get_current_dir().unwrap_or_else(|| Path::new("")));
     }
 
     /// An executable by path, size and modification time, as the Aeneas
@@ -1042,7 +1059,7 @@ fn translate_in(
                     let result = translate_crate(&run, &temporary.join(name), translation);
                     run.finish(name, result.as_ref().ok().map(|(module, _)| module.clone()));
                     let result = result.and_then(|(module, reused)| {
-                        deliver(&run, translation, module, check).map(|written| {
+                        deliver(&run, translation, &module, check).map(|written| {
                             files
                                 .lock()
                                 .unwrap_or_else(PoisonError::into_inner)
@@ -1084,42 +1101,18 @@ fn translate_in(
 fn deliver(
     run: &Run<'_>,
     translation: &Translation,
-    generated: Vec<u8>,
+    generated: &[u8],
     check: bool,
 ) -> io::Result<Vec<PathBuf>> {
     let folder = run.root.join(&translation.folder).join("verification");
     let module = module(&translation.name);
     let module = module.trim_end_matches(".lean");
-    let source = std::str::from_utf8(&generated).map_err(Error::other)?;
+    let source = std::str::from_utf8(generated).map_err(Error::other)?;
     let mut imports = split::Imports::new();
     for used in &translation.uses {
         let used_module = crate::module(used);
         let used_module = used_module.trim_end_matches(".lean");
-        let files = if run.crates.iter().any(|known| known.name == *used) {
-            let source = run
-                .used_module(used)?
-                .ok_or_else(|| Error::other(format!("fictionet-{used} translation failed")))?;
-            let source = std::str::from_utf8(&source).map_err(Error::other)?;
-            split::split(source, used_module, &split::Imports::new())?
-        } else {
-            let folder = run.root.join(&run.folders[used]).join("verification");
-            let mut files = std::collections::BTreeMap::new();
-            let groups = folder.join(used_module).join("Groups");
-            if groups.is_dir() {
-                for entry in fs::read_dir(groups)? {
-                    let path = entry?.path();
-                    let relative = path.strip_prefix(&folder).map_err(Error::other)?;
-                    files.insert(
-                        relative.to_string_lossy().into_owned(),
-                        fs::read_to_string(path)?,
-                    );
-                }
-            } else {
-                let path = format!("{used_module}.lean");
-                files.insert(path.clone(), fs::read_to_string(folder.join(path))?);
-            }
-            files
-        };
+        let files = used_files(run, used, used_module)?;
         imports.insert(used_module.to_owned(), split::exports(&files)?);
     }
     let files = split::split(source, module, &imports)?;
@@ -1162,6 +1155,40 @@ fn deliver(
         .collect())
 }
 
+/// The Lean files of a crate this one uses, by path under its verification
+/// folder: split from this invocation's module when it translates that
+/// crate, otherwise read from the folder, as groups or as one module.
+fn used_files(
+    run: &Run<'_>,
+    used: &str,
+    used_module: &str,
+) -> io::Result<BTreeMap<String, String>> {
+    if run.crates.iter().any(|known| known.name == *used) {
+        let source = run
+            .used_module(used)?
+            .ok_or_else(|| Error::other(format!("fictionet-{used} translation failed")))?;
+        let source = std::str::from_utf8(&source).map_err(Error::other)?;
+        return split::split(source, used_module, &split::Imports::new());
+    }
+    let folder = run.root.join(&run.folders[used]).join("verification");
+    let mut files = BTreeMap::new();
+    let groups = folder.join(used_module).join("Groups");
+    if groups.is_dir() {
+        for entry in fs::read_dir(groups)? {
+            let path = entry?.path();
+            let relative = path.strip_prefix(&folder).map_err(Error::other)?;
+            files.insert(
+                relative.to_string_lossy().into_owned(),
+                fs::read_to_string(path)?,
+            );
+        }
+    } else {
+        let path = format!("{used_module}.lean");
+        files.insert(path.clone(), fs::read_to_string(folder.join(path))?);
+    }
+    Ok(files)
+}
+
 /// The items of a crate that no translation includes. They only format or
 /// compare text: Aeneas's library models no `str` or `fmt` operation, so each
 /// would translate to axioms that the crate's proofs cannot reason about.
@@ -1188,87 +1215,24 @@ fn left_out(name: &str) -> Vec<String> {
 
 /// The crate's Lean module, and the steps reused to get it.
 fn translate_crate(
-    run: &Run,
+    run: &Run<'_>,
     output: &Path,
     translation: &Translation,
 ) -> io::Result<(Vec<u8>, Reused)> {
-    let Translation { name, folder, uses } = translation;
-    let root = run.root;
+    let name = &translation.name;
     fs::create_dir(output)?;
     // The LLBC records the path Charon wrote it to, so the path stays the
     // same from run to run for the LLBC to be compared with the cached one.
     let llbc = run.target.join("aeneas-llbc");
     fs::create_dir_all(&llbc)?;
     let llbc = llbc.join(format!("{}.llbc", identifier(name)));
-    let mut extract = scoped(&run.charon, "8G");
-    extract
-        .current_dir(root.join(folder))
-        .env("TMPDIR", output)
-        .args([
-            "cargo",
-            "--preset=aeneas",
-            "--error-on-warnings",
-            "--include",
-            "core::num::_::wrapping_neg",
-            "--dest-file",
-        ])
-        .arg(&llbc);
-    if name != "core" {
-        extract.args(["--opaque", "core::cmp"]);
-    }
-    for item in left_out(name) {
-        extract.args(["--exclude", &item]);
-    }
-    // Charon shapes each signature from its body (it drops trait clauses the
-    // body never uses), so it reads the bodies of the crates this one uses.
-    // Aeneas then keeps only their signatures: `-external-crate` below.
-    for used in uses {
-        extract.args(["--include", &identifier(used)]);
-        for item in left_out(used) {
-            extract.args(["--exclude", &item]);
-        }
-    }
-    // Translate the same Rust target on every host, including standard-library MIR.
-    extract.args(["--", "--lib", "--target", RUST_TARGET]);
+    let mut extract = charon_command(run, output, translation, &llbc);
     let (extracted, charon_skipped) = extract_llbc(run, translation, &mut extract, &llbc)?;
-    // `-no-source-lines`: doc comments name the Rust file but not the lines,
-    // so a line added in Rust leaves the Lean of later functions unchanged
-    // and Lake does not re-check them.
-    let options = [
-        "-no-source-lines",
-        "-backend",
-        "lean",
-        "-no-progress-bar",
-        "-warnings-as-errors",
-        "-abort-on-error",
-        "-max-recdepth",
-        "8192",
-    ];
-    let mut crates = Vec::new();
-    for used in uses {
-        crates.extend(["-external-crate".to_owned(), identifier(used)]);
-    }
-    if name != "core" {
-        crates.push("-loops-to-rec".to_owned());
-    }
-    // The arguments as the cache records them: without the scratch directory.
-    let metadata = fs::metadata(&run.aeneas)?;
-    let modified = metadata
-        .modified()?
-        .duration_since(UNIX_EPOCH)
-        .map_err(Error::other)?
-        .as_nanos();
-    let mut command = format!("{}\n{}\n{modified}\n", run.aeneas.display(), metadata.len());
-    for argument in options {
-        command.extend([argument, "\n"]);
-    }
-    command.extend([llbc.to_string_lossy().as_ref(), "\n"]);
-    for argument in &crates {
-        command.extend([argument.as_str(), "\n"]);
-    }
+    let crates = aeneas_crates(translation);
+    let command = aeneas_record(run, &llbc, &crates)?;
     let inputs = || -> io::Result<Inputs> {
         let mut found = Vec::new();
-        for used in uses {
+        for used in &translation.uses {
             found.push((used.clone(), run.used_module(used)?));
         }
         Ok(Inputs {
@@ -1284,8 +1248,7 @@ fn translate_crate(
     };
     // Finding the inputs waits for the crates this one uses, so it is done
     // only once the LLBC matches.
-    let mut known = None;
-    if let Some(cached) = cached.filter(|cached| cached.llbc == extracted) {
+    let known = if let Some(cached) = cached.filter(|cached| cached.llbc == extracted) {
         let new = inputs()?;
         if unchanged(&cached.inputs, &new) {
             let reused = if charon_skipped {
@@ -1295,33 +1258,134 @@ fn translate_crate(
             };
             return Ok((cached.module, reused));
         }
-        known = Some(new);
-    }
-    let mut generate = scoped(&run.aeneas, "8G");
-    // A 32 MB minor heap per thread instead of 2 MB: on TLS this cut minor
-    // collections 15x, CPU time by about 40%, and the output is unchanged
-    // (crm/ideas/aeneas-speed-20261116.md).
-    generate
-        .current_dir(root)
-        .env("TMPDIR", output)
-        .env("OCAMLRUNPARAM", "s=4M")
-        .args(options)
-        .arg("-dest")
-        .arg(output)
-        .arg(&llbc)
-        .args(&crates);
-    execute(
-        &mut generate,
-        &run.target.join(format!("{name}-aeneas.log")),
-    )
-    .map_err(|error| Error::other(format!("Aeneas failed: {error}")))?;
-    let generated = fs::read(output.join(module(name)))?;
+        Some(new)
+    } else {
+        None
+    };
+    let generated = run_aeneas(run, output, translation, &llbc, &crates)?;
     let inputs = match known {
         Some(known) => known,
         None => inputs()?,
     };
     Cached::store(&cache, name, &extracted, &generated, &inputs)?;
     Ok((generated, Reused::Nothing))
+}
+
+/// The Charon command that extracts the crate's LLBC to `llbc`, with the
+/// bodies of the crates it uses and without the items `left_out` names.
+fn charon_command(run: &Run<'_>, output: &Path, translation: &Translation, llbc: &Path) -> Command {
+    let Translation { name, folder, uses } = translation;
+    let mut extract = scoped(&run.charon, "8G");
+    extract
+        .current_dir(run.root.join(folder))
+        .env("TMPDIR", output)
+        .args([
+            "cargo",
+            "--preset=aeneas",
+            "--error-on-warnings",
+            "--include",
+            "core::num::_::wrapping_neg",
+            "--dest-file",
+        ])
+        .arg(llbc);
+    if name != "core" {
+        extract.args(["--opaque", "core::cmp"]);
+    }
+    for item in left_out(name) {
+        extract.args(["--exclude", &item]);
+    }
+    // Charon shapes each signature from its body (it drops trait clauses the
+    // body never uses), so it reads the bodies of the crates this one uses.
+    // Aeneas then keeps only their signatures: `-external-crate` in
+    // `aeneas_crates`.
+    for used in uses {
+        extract.args(["--include", &identifier(used)]);
+        for item in left_out(used) {
+            extract.args(["--exclude", &item]);
+        }
+    }
+    // Translate the same Rust target on every host, including standard-library MIR.
+    extract.args(["--", "--lib", "--target", RUST_TARGET]);
+    extract
+}
+
+/// The Aeneas options every crate is translated with.
+/// `-no-source-lines`: doc comments name the Rust file but not the lines,
+/// so a line added in Rust leaves the Lean of later functions unchanged
+/// and Lake does not re-check them.
+const AENEAS_OPTIONS: [&str; 8] = [
+    "-no-source-lines",
+    "-backend",
+    "lean",
+    "-no-progress-bar",
+    "-warnings-as-errors",
+    "-abort-on-error",
+    "-max-recdepth",
+    "8192",
+];
+
+/// The Aeneas arguments that depend on the crate: the crates it uses, whose
+/// signatures only are kept, and loops as recursion outside core.
+fn aeneas_crates(translation: &Translation) -> Vec<String> {
+    let mut crates = Vec::new();
+    for used in &translation.uses {
+        crates.extend(["-external-crate".to_owned(), identifier(used)]);
+    }
+    if translation.name != "core" {
+        crates.push("-loops-to-rec".to_owned());
+    }
+    crates
+}
+
+/// The Aeneas executable and arguments as the cache records them: path,
+/// size and modification time, then each argument on its own line, without
+/// the scratch directory.
+fn aeneas_record(run: &Run<'_>, llbc: &Path, crates: &[String]) -> io::Result<String> {
+    let metadata = fs::metadata(&run.aeneas)?;
+    let modified = metadata
+        .modified()?
+        .duration_since(UNIX_EPOCH)
+        .map_err(Error::other)?
+        .as_nanos();
+    let mut command = format!("{}\n{}\n{modified}\n", run.aeneas.display(), metadata.len());
+    for argument in AENEAS_OPTIONS {
+        command.extend([argument, "\n"]);
+    }
+    command.extend([llbc.to_string_lossy().as_ref(), "\n"]);
+    for argument in crates {
+        command.extend([argument.as_str(), "\n"]);
+    }
+    Ok(command)
+}
+
+/// Runs Aeneas on the LLBC into `output` and returns the module it wrote.
+fn run_aeneas(
+    run: &Run<'_>,
+    output: &Path,
+    translation: &Translation,
+    llbc: &Path,
+    crates: &[String],
+) -> io::Result<Vec<u8>> {
+    let name = &translation.name;
+    let mut generate = scoped(&run.aeneas, "8G");
+    // A 32 MB minor heap per thread instead of 2 MB: on TLS this cut minor
+    // collections 15x, CPU time by about 40%, and the output is unchanged
+    // (crm/ideas/aeneas-speed-20261116.md).
+    generate
+        .current_dir(run.root)
+        .env("TMPDIR", output)
+        .env("OCAMLRUNPARAM", "s=4M")
+        .args(AENEAS_OPTIONS)
+        .arg("-dest")
+        .arg(output)
+        .arg(llbc)
+        .args(crates);
+    execute(
+        &mut generate,
+        &run.target.join(format!("{name}-aeneas.log")),
+    )
+    .map_err(|error| Error::other(format!("Aeneas failed: {error}")))?;
+    fs::read(output.join(module(name)))
 }
 
 /// The steps a crate's translation reused from an earlier run.
@@ -1336,7 +1400,7 @@ enum Reused {
 /// LLBC it last wrote is used, when every input `charon_inputs` lists is the
 /// same as on that run and the LLBC file is still the one it wrote.
 fn extract_llbc(
-    run: &Run,
+    run: &Run<'_>,
     translation: &Translation,
     extract: &mut Command,
     llbc: &Path,
@@ -1401,7 +1465,7 @@ const CARGO_ENVIRONMENT: [&str; 11] = [
 /// Registry crates are fixed by `Cargo.lock`, whose checksums Cargo checks.
 /// `variable` reads the environment.
 fn charon_inputs(
-    run: &Run,
+    run: &Run<'_>,
     translation: &Translation,
     extract: &Command,
     variable: &dyn Fn(&str) -> Option<OsString>,
@@ -1478,12 +1542,12 @@ fn requires(
         else {
             continue;
         };
-        let path = if let Some(source) = source.strip_prefix('"') {
-            source.split_once('"').map(|(path, _)| Path::new(path))
-        } else if name == "aeneas" && source.contains("IO.getEnv \"AENEAS_LEAN\"") {
-            aeneas.or_else(|| source.rsplit('"').nth(1).map(Path::new))
-        } else {
-            None
+        let path = match source.strip_prefix('"') {
+            Some(quoted) => quoted.split_once('"').map(|(path, _)| Path::new(path)),
+            None if name == "aeneas" && source.contains("IO.getEnv \"AENEAS_LEAN\"") => {
+                aeneas.or_else(|| source.rsplit('"').nth(1).map(Path::new))
+            }
+            None => None,
         };
         let Some(path) = path else {
             continue;
@@ -2125,7 +2189,7 @@ impl VerifyRun {
         // elan picks Lake and Lean from the package's `lean-toolchain`.
         let package = chosen
             .first()
-            .map_or(root.to_owned(), |package| root.join(&package.folder));
+            .map_or_else(|| root.to_owned(), |package| root.join(&package.folder));
         Ok(Self {
             started_nanos: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -2278,11 +2342,137 @@ struct LakeSession {
     token: String,
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 struct ProofInputs<'a> {
     generated: &'a [PathBuf],
     library: Option<&'a Path>,
     required: &'a str,
+}
+
+/// The Lake workspace for these chosen packages, under `target` by a digest
+/// of the root and their folders, with the driver lakefile and the axiom
+/// check written into it.
+fn lake_workspace(root: &Path, target: &Path, chosen: &[&Package]) -> io::Result<PathBuf> {
+    let mut digest = Digest::new();
+    digest.text(root);
+    for package in chosen {
+        digest.text(&package.folder);
+    }
+    let dir = target.join("lake-workspaces").join(digest.finish());
+    fs::create_dir_all(dir.join("aggregate"))?;
+    for (file, source) in [("lakefile.lean", LAKE_DRIVER), ("Axioms.lean", AXIOM_CHECK)] {
+        let file = dir.join(file);
+        if optional(fs::read(&file))?.as_deref() != Some(source) {
+            fs::write(&file, source)?;
+        }
+    }
+    Ok(dir)
+}
+
+/// Writes the files the driver reads for the proof checks: `generated`, the
+/// generated Lean files one per line, and `required`, each required theorem
+/// after its package's canonical folder.
+fn write_proof_inputs(
+    root: &Path,
+    dir: &Path,
+    packages: &[Package],
+    proofs: ProofInputs<'_>,
+) -> io::Result<()> {
+    let mut generated_files = String::new();
+    for file in proofs.generated {
+        let file = file
+            .to_str()
+            .ok_or_else(|| Error::other("generated file path is not UTF-8"))?;
+        generated_files.push_str(file);
+        generated_files.push('\n');
+    }
+    fs::write(dir.join("generated"), generated_files)?;
+    let mut required = String::new();
+    for entry in required_theorems(proofs.required, packages) {
+        let (folder, theorem) = entry?;
+        writeln!(
+            required,
+            "{}\t{theorem}",
+            root.join(folder).canonicalize()?.display()
+        )
+        .expect("write to String");
+    }
+    fs::write(dir.join("required"), required)
+}
+
+/// Writes the chosen packages' Lean toolchain into the workspace and its
+/// aggregate package. They must all use the same one.
+fn write_toolchain(root: &Path, dir: &Path, chosen: &[&Package]) -> io::Result<()> {
+    let mut toolchain = None;
+    for package in chosen {
+        let contents = fs::read(root.join(&package.folder).join("lean-toolchain"))?;
+        if toolchain.as_ref().is_some_and(|known| *known != contents) {
+            return Err(Error::other(
+                "verification packages use different Lean toolchains",
+            ));
+        }
+        toolchain = Some(contents);
+    }
+    let toolchain = toolchain.ok_or_else(|| Error::other("no verification packages"))?;
+    fs::write(dir.join("lean-toolchain"), &toolchain)?;
+    fs::write(dir.join("aggregate/lean-toolchain"), &toolchain)
+}
+
+/// A digest of every package's Lake configuration and that of the folders
+/// outside the workspace it requires. The driver refreshes the aggregate
+/// manifest when requirements or their pinned sources change.
+fn lake_configuration(root: &Path, packages: &[Package]) -> io::Result<String> {
+    let mut configuration = Digest::new();
+    for package in packages {
+        for folder in
+            std::iter::once(root.join(&package.folder)).chain(package.outside.iter().cloned())
+        {
+            for name in [
+                "lakefile.lean",
+                "lakefile.toml",
+                "lean-toolchain",
+                "lake-manifest.json",
+            ] {
+                configuration.file(&folder.join(name))?;
+            }
+        }
+    }
+    Ok(configuration.finish())
+}
+
+/// `XTASK_LAKE_JOBS`, the cap on Lake worker threads, if it is set.
+fn lake_jobs() -> io::Result<Option<u32>> {
+    env::var_os("XTASK_LAKE_JOBS")
+        .map(|jobs| {
+            jobs.to_str()
+                .and_then(|jobs| jobs.parse::<u32>().ok())
+                .filter(|jobs| *jobs > 0)
+                .ok_or_else(|| Error::other("XTASK_LAKE_JOBS must be a positive integer"))
+        })
+        .transpose()
+}
+
+/// Adds each chosen package to the driver's command, its name then its
+/// folder.
+fn add_lake_packages(
+    command: &mut Command,
+    root: &Path,
+    packages: &[Package],
+    chosen: &[&Package],
+) -> io::Result<()> {
+    // The workspace requires each package under the name its dependents
+    // use. Under another name Lake would load the folder a second time,
+    // and two sets of jobs would build into it at once.
+    let names = required_names(root, packages, chosen)?;
+    for (index, package) in chosen.iter().enumerate() {
+        let folder = root.join(&package.folder);
+        match names.get(&folder.canonicalize()?) {
+            Some(name) => command.arg(name),
+            None => command.arg(format!("verificationPackage{index}")),
+        };
+        command.arg(folder);
+    }
+    Ok(())
 }
 
 impl LakeSession {
@@ -2294,72 +2484,12 @@ impl LakeSession {
         chosen: &[&Package],
         proofs: ProofInputs<'_>,
     ) -> io::Result<Self> {
-        let mut digest = Digest::new();
-        digest.text(root);
-        for package in chosen {
-            digest.text(&package.folder);
-        }
-        let dir = target.join("lake-workspaces").join(digest.finish());
-        let aggregate = dir.join("aggregate");
-        fs::create_dir_all(&aggregate)?;
-        for (file, source) in [("lakefile.lean", LAKE_DRIVER), ("Axioms.lean", AXIOM_CHECK)] {
-            let file = dir.join(file);
-            if optional(fs::read(&file))?.as_deref() != Some(source) {
-                fs::write(&file, source)?;
-            }
-        }
-        let mut generated_files = String::new();
-        for file in proofs.generated {
-            let file = file
-                .to_str()
-                .ok_or_else(|| Error::other("generated file path is not UTF-8"))?;
-            generated_files.push_str(file);
-            generated_files.push('\n');
-        }
-        fs::write(dir.join("generated"), generated_files)?;
-        let mut required = String::new();
-        for entry in required_theorems(proofs.required, packages) {
-            let (folder, theorem) = entry?;
-            use std::fmt::Write as _;
-            writeln!(
-                required,
-                "{}\t{theorem}",
-                root.join(folder).canonicalize()?.display()
-            )
-            .expect("write to String");
-        }
-        fs::write(dir.join("required"), required)?;
-        let mut toolchain = None;
-        for package in chosen {
-            let contents = fs::read(root.join(&package.folder).join("lean-toolchain"))?;
-            if toolchain.as_ref().is_some_and(|known| *known != contents) {
-                return Err(Error::other(
-                    "verification packages use different Lean toolchains",
-                ));
-            }
-            toolchain = Some(contents);
-        }
-        let toolchain = toolchain.ok_or_else(|| Error::other("no verification packages"))?;
-        fs::write(dir.join("lean-toolchain"), &toolchain)?;
-        fs::write(aggregate.join("lean-toolchain"), &toolchain)?;
+        let dir = lake_workspace(root, target, chosen)?;
+        write_proof_inputs(root, &dir, packages, proofs)?;
+        write_toolchain(root, &dir, chosen)?;
         let startup = dir.join("startup.log");
         fs::write(&startup, [])?;
-        // Refresh the aggregate manifest when requirements or their pinned sources change.
-        let mut configuration = Digest::new();
-        for package in packages {
-            for folder in
-                std::iter::once(root.join(&package.folder)).chain(package.outside.iter().cloned())
-            {
-                for name in [
-                    "lakefile.lean",
-                    "lakefile.toml",
-                    "lean-toolchain",
-                    "lake-manifest.json",
-                ] {
-                    configuration.file(&folder.join(name))?;
-                }
-            }
-        }
+        let configuration = lake_configuration(root, packages)?;
         let token = format!(
             "xtask-lake-{}-{:x}",
             std::process::id(),
@@ -2369,33 +2499,17 @@ impl LakeSession {
                 .as_nanos()
         );
         let mut command = scoped(lake, "16G");
-        if let Some(jobs) = env::var_os("XTASK_LAKE_JOBS") {
-            let jobs = jobs
-                .to_str()
-                .and_then(|jobs| jobs.parse::<u32>().ok())
-                .filter(|jobs| *jobs > 0)
-                .ok_or_else(|| Error::other("XTASK_LAKE_JOBS must be a positive integer"))?;
+        if let Some(jobs) = lake_jobs()? {
             command.env("LEAN_NUM_THREADS", jobs.to_string());
         }
         command
             .current_dir(&dir)
             .args(["script", "run", "verify"])
             .arg(&token)
-            .arg(&aggregate)
-            .arg(configuration.finish())
+            .arg(dir.join("aggregate"))
+            .arg(configuration)
             .arg(proofs.library.unwrap_or_else(|| Path::new("")));
-        // The workspace requires each package under the name its dependents
-        // use. Under another name Lake would load the folder a second time,
-        // and two sets of jobs would build into it at once.
-        let names = required_names(root, packages, chosen)?;
-        for (index, package) in chosen.iter().enumerate() {
-            let folder = root.join(&package.folder);
-            match names.get(&folder.canonicalize()?) {
-                Some(name) => command.arg(name),
-                None => command.arg(format!("verificationPackage{index}")),
-            };
-            command.arg(folder);
-        }
+        add_lake_packages(&mut command, root, packages, chosen)?;
         let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -2423,7 +2537,7 @@ impl LakeSession {
         };
         match session.reply(&session.startup.clone())?.as_str() {
             "ready" => {}
-            "configuration-error" => return Err(session.failure(&session.startup)),
+            "configuration-error" => return Err(Self::failure(&session.startup)),
             _ => return Err(session.interrupted()),
         }
         Ok(session)
@@ -2451,7 +2565,7 @@ impl LakeSession {
         }
     }
 
-    fn failure(&self, log: &Path) -> Error {
+    fn failure(log: &Path) -> Error {
         let output = fs::File::open(log).and_then(|file| diagnostics(BufReader::new(file)));
         let message = match output {
             Ok((first, tail)) => {
@@ -2469,7 +2583,7 @@ impl LakeSession {
     fn interrupted(&self) -> Error {
         Error::other(format!(
             "verification infrastructure: Lake did not complete its protocol; {}",
-            self.failure(&self.startup)
+            Self::failure(&self.startup)
         ))
     }
 
@@ -2496,7 +2610,7 @@ impl LakeSession {
         for (_, log) in requests {
             let result = match self.reply(log)?.as_str() {
                 "ok" => Ok(()),
-                "error" => Err(self.failure(log)),
+                "error" => Err(Self::failure(log)),
                 _ => Err(self.interrupted()),
             };
             let (_, tail) = diagnostics(BufReader::new(fs::File::open(log)?))?;
@@ -2590,6 +2704,93 @@ impl AxiomReport {
     }
 }
 
+/// Where `verify_packages` keeps its files under the target directory.
+struct LakeRecords {
+    /// Each package's build log, and the axiom report of its last build.
+    logs: PathBuf,
+    /// The digest of each package's last passing build, and its axiom report.
+    passed: PathBuf,
+}
+
+impl LakeRecords {
+    fn create(target: &Path) -> io::Result<Self> {
+        let records = Self {
+            logs: target.join("lake-logs"),
+            passed: target.join("lake-passed"),
+        };
+        fs::create_dir_all(&records.logs)?;
+        fs::create_dir_all(&records.passed)?;
+        Ok(records)
+    }
+
+    /// The name of a package's files: its folder with `-` for `/`.
+    fn name(folder: &Path) -> String {
+        folder.to_string_lossy().replace('/', "-")
+    }
+
+    /// Whether the package's inputs are those of its last passing build.
+    /// When they are not, or `force` is set, the record of that build is
+    /// removed.
+    fn unchanged(&self, folder: &Path, digest: &str, force: bool) -> io::Result<bool> {
+        let record = self.passed.join(Self::name(folder));
+        let stored = if force {
+            None
+        } else {
+            optional(fs::read(&record))?
+        };
+        if stored.is_some_and(|stored| stored == digest.as_bytes()) {
+            return Ok(true);
+        }
+        match fs::remove_file(&record) {
+            Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
+            _ => Ok(false),
+        }
+    }
+
+    /// Builds the package with `build`, and if it passes records its digest
+    /// and keeps its axiom report beside the record.
+    fn build(
+        &self,
+        folder: &Path,
+        digest: &str,
+        build: &mut impl FnMut(&Path, &Path) -> io::Result<()>,
+    ) -> io::Result<()> {
+        let name = Self::name(folder);
+        build(folder, &self.logs.join(name.clone() + ".log"))?;
+        let report = self.passed.join(name.clone() + ".axioms");
+        match fs::rename(self.logs.join(name.clone() + ".axioms"), &report) {
+            Err(error) if error.kind() == ErrorKind::NotFound => match fs::remove_file(&report) {
+                Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+                _ => {}
+            },
+            other => other?,
+        }
+        fs::write(self.passed.join(name), digest)
+    }
+
+    /// Prints the package's line: whether it builds, and if it does, what its
+    /// theorems assume.
+    fn report(&self, folder: &Path, result: &io::Result<bool>) -> io::Result<()> {
+        let assumed = match result {
+            Ok(_) => {
+                let report = self.passed.join(Self::name(folder) + ".axioms");
+                AxiomReport::read(&report)?.summary()
+            }
+            Err(_) => String::new(),
+        };
+        let _ = match result {
+            Ok(true) => writeln!(
+                io::stdout().lock(),
+                "{}: builds, unchanged since it last built{assumed}",
+                folder.display()
+            ),
+            Ok(false) => writeln!(io::stdout().lock(), "{}: builds{assumed}", folder.display()),
+            Err(error) => writeln!(io::stderr().lock(), "{}: {error}", folder.display()),
+        };
+        Ok(())
+    }
+}
+
 fn verify_packages(
     inputs: &mut LakeInputs<'_>,
     target: &Path,
@@ -2597,16 +2798,12 @@ fn verify_packages(
     chosen: &[&Package],
     mut build: impl FnMut(&Path, &Path) -> io::Result<()>,
 ) -> io::Result<()> {
+    let records = LakeRecords::create(target)?;
     let mut failed = false;
-    let logs = target.join("lake-logs");
-    fs::create_dir_all(&logs)?;
-    // The digest of each package's last passing build.
-    let passed = target.join("lake-passed");
-    fs::create_dir_all(&passed)?;
     // Each chosen package's folder and whether it built, in build order.
-    let mut built: Vec<(&Path, bool)> = Vec::new();
-    while built.len() < chosen.len() {
-        let done = |folder: &Path| built.iter().any(|(known, _)| *known == folder);
+    let mut finished: Vec<(&Path, bool)> = Vec::new();
+    while finished.len() < chosen.len() {
+        let done = |folder: &Path| finished.iter().any(|(known, _)| *known == folder);
         let ready = chosen.iter().find(|package| {
             !done(&package.folder)
                 && package.requires.iter().all(|folder| {
@@ -2618,68 +2815,23 @@ fn verify_packages(
         let broken = package
             .requires
             .iter()
-            .find(|required| built.contains(&(required.as_path(), false)));
-        let result = match broken {
-            Some(required) => Err(Error::other(format!(
+            .find(|required| finished.contains(&(required.as_path(), false)));
+        let result = if let Some(required) = broken {
+            Err(Error::other(format!(
                 "not built, {} failed",
                 required.display()
-            ))),
-            None => {
-                let name = folder.to_string_lossy().replace('/', "-");
-                let record = passed.join(&name);
-                let digest = inputs.digest(folder)?;
-                let stored = if force {
-                    None
-                } else {
-                    optional(fs::read(&record))?
-                };
-                if stored.is_some_and(|stored| stored == digest.as_bytes()) {
-                    Ok(true)
-                } else {
-                    match fs::remove_file(&record) {
-                        Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
-                        _ => {}
-                    }
-                    let built = build(folder, &logs.join(name.clone() + ".log"));
-                    // The axiom report of the passing build stays with its record.
-                    built
-                        .and_then(|()| {
-                            let report = passed.join(name.clone() + ".axioms");
-                            match fs::rename(logs.join(name + ".axioms"), &report) {
-                                Err(error) if error.kind() == ErrorKind::NotFound => {
-                                    match fs::remove_file(&report) {
-                                        Err(error) if error.kind() != ErrorKind::NotFound => {
-                                            Err(error)
-                                        }
-                                        _ => Ok(()),
-                                    }
-                                }
-                                other => other,
-                            }
-                        })
-                        .and_then(|()| fs::write(&record, &digest))
-                        .map(|()| false)
-                }
+            )))
+        } else {
+            let digest = inputs.digest(folder)?;
+            if records.unchanged(folder, &digest, force)? {
+                Ok(true)
+            } else {
+                records.build(folder, &digest, &mut build).map(|()| false)
             }
         };
-        let assumed = match &result {
-            Ok(_) => {
-                let name = folder.to_string_lossy().replace('/', "-");
-                AxiomReport::read(&passed.join(name + ".axioms"))?.summary()
-            }
-            Err(_) => String::new(),
-        };
-        let _ = match &result {
-            Ok(true) => writeln!(
-                io::stdout().lock(),
-                "{}: builds, unchanged since it last built{assumed}",
-                folder.display()
-            ),
-            Ok(false) => writeln!(io::stdout().lock(), "{}: builds{assumed}", folder.display()),
-            Err(error) => writeln!(io::stderr().lock(), "{}: {error}", folder.display()),
-        };
+        records.report(folder, &result)?;
         failed |= result.is_err();
-        built.push((folder, result.is_ok()));
+        finished.push((folder, result.is_ok()));
     }
     if failed {
         Err(Error::other("verification failed"))
@@ -2948,30 +3100,8 @@ mod tests {
         let root = workspace_fixture("candidate-diff")?;
         let message = root.with_extension("message");
         fs::write(&message, "Change fixture sources\n")?;
-        let git = |args: &[&OsStr]| -> io::Result<String> {
-            let output = Command::new("git")
-                .current_dir(&root)
-                .args([
-                    "-c",
-                    "user.name=Fictionet",
-                    "-c",
-                    "user.email=tests@example.invalid",
-                ])
-                .args(args)
-                .output()?;
-            if !output.status.success() {
-                return Err(Error::other(
-                    String::from_utf8_lossy(&output.stderr).into_owned(),
-                ));
-            }
-            Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
-        };
-        let commit = || -> io::Result<String> {
-            git(&[OsStr::new("add"), OsStr::new("--all")])?;
-            git(&[OsStr::new("commit"), OsStr::new("-F"), message.as_os_str()])?;
-            git(&[OsStr::new("rev-parse"), OsStr::new("HEAD")])
-        };
-        git(&[OsStr::new("init"), OsStr::new("-q")])?;
+        let commit = || commit_all(&root, &message);
+        fixture_git(&root, &[OsStr::new("init"), OsStr::new("-q")])?;
         write(
             &root.join("codec/verification/spec/lakefile.lean"),
             "package fixture\n",
@@ -3009,13 +3139,7 @@ mod tests {
         let rust_commit = commit()?;
         let (crates, _) =
             verification_targets(&root, unrelated.clone(), Some(OsStr::new(&spec_commit)))?;
-        assert_eq!(
-            crates
-                .iter()
-                .map(|known| known.name.as_str())
-                .collect::<Vec<_>>(),
-            ["codec", "proto-consumer"]
-        );
+        assert_eq!(crate_names(&crates), ["codec", "proto-consumer"]);
         write(
             &root.join("protocols/consumer/verification/FictionetProtoConsumer/Groups/answer.lean"),
             "def answer := 2\n",
@@ -3023,13 +3147,7 @@ mod tests {
         let generated_commit = commit()?;
         let (crates, _) =
             verification_targets(&root, unrelated.clone(), Some(OsStr::new(&rust_commit)))?;
-        assert_eq!(
-            crates
-                .iter()
-                .map(|known| known.name.as_str())
-                .collect::<Vec<_>>(),
-            ["proto-consumer"]
-        );
+        assert_eq!(crate_names(&crates), ["proto-consumer"]);
         write(&root.join("xtask/source.rs"), "fn changed() {}\n")?;
         commit()?;
         let (crates, folders) =
@@ -3039,6 +3157,43 @@ mod tests {
         assert!(verification_targets(&root, Vec::new(), Some(OsStr::new("missing-ref"))).is_err());
         fs::remove_file(message)?;
         fs::remove_dir_all(root)
+    }
+
+    /// Runs git in a test repository as a fixed author and returns its
+    /// trimmed output, or an error with what it printed to stderr.
+    fn fixture_git(root: &Path, args: &[&OsStr]) -> io::Result<String> {
+        let output = Command::new("git")
+            .current_dir(root)
+            .args([
+                "-c",
+                "user.name=Fictionet",
+                "-c",
+                "user.email=tests@example.invalid",
+            ])
+            .args(args)
+            .output()?;
+        if !output.status.success() {
+            return Err(Error::other(
+                String::from_utf8_lossy(&output.stderr).into_owned(),
+            ));
+        }
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    }
+
+    /// Commits every change in a test repository, with the message in the
+    /// file `message`, and returns the new commit.
+    fn commit_all(root: &Path, message: &Path) -> io::Result<String> {
+        fixture_git(root, &[OsStr::new("add"), OsStr::new("--all")])?;
+        fixture_git(
+            root,
+            &[OsStr::new("commit"), OsStr::new("-F"), message.as_os_str()],
+        )?;
+        fixture_git(root, &[OsStr::new("rev-parse"), OsStr::new("HEAD")])
+    }
+
+    /// The names of the translations, in order.
+    fn crate_names(crates: &[Translation]) -> Vec<&str> {
+        crates.iter().map(|known| known.name.as_str()).collect()
     }
 
     #[test]
@@ -3058,13 +3213,7 @@ mod tests {
             "#[macro_export]\nmacro_rules! answer { () => { 2u8 }; }\n",
         )?;
         let crates = selected()?;
-        assert_eq!(
-            crates
-                .iter()
-                .map(|known| known.name.as_str())
-                .collect::<Vec<_>>(),
-            ["codec", "proto-consumer"]
-        );
+        assert_eq!(crate_names(&crates), ["codec", "proto-consumer"]);
         assert!(translate(&root, &build, true, false, &crates).is_err());
         assert_eq!(before, fs::read(&consumer)?);
         translate(&root, &build, false, false, &crates)?;
@@ -3088,6 +3237,27 @@ mod tests {
     fn write(path: &Path, contents: &str) -> io::Result<()> {
         fs::create_dir_all(path.parent().ok_or_else(|| Error::other("no parent"))?)?;
         fs::write(path, contents)
+    }
+
+    /// The Lean toolchain the SDK's packages pin.
+    fn toolchain() -> io::Result<Vec<u8>> {
+        fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/verification/lean-toolchain"))
+    }
+
+    /// Writes a Lean package's lakefile, `config` then a default library
+    /// `module`, and its toolchain.
+    fn lean_package(
+        root: &Path,
+        folder: &str,
+        config: &str,
+        module: &str,
+        toolchain: &[u8],
+    ) -> io::Result<()> {
+        write(
+            &root.join(folder).join("lakefile.lean"),
+            &format!("import Lake\nopen Lake DSL\n{config}@[default_target] lean_lib {module}\n"),
+        )?;
+        fs::write(root.join(folder).join("lean-toolchain"), toolchain)
     }
 
     #[test]
@@ -3121,8 +3291,11 @@ mod tests {
         let reference = snapshot_bundle(&source, &bundle, &commit)?;
         assert_eq!(fs::read(source.join(".git/index"))?, index);
         assert_eq!(git(&source, &["rev-parse", "HEAD"], None)?, original);
-        assert!(git(&source, &["remote"], None)?.is_empty());
-        assert!(git(&source, &["for-each-ref", "refs/ci/snapshots"], None)?.is_empty());
+        assert_eq!(git(&source, &["remote"], None)?, "");
+        assert_eq!(
+            git(&source, &["for-each-ref", "refs/ci/snapshots"], None)?,
+            ""
+        );
         git(&destination, &["init", "-q"], None)?;
         git(
             &destination,
@@ -3171,26 +3344,26 @@ mod tests {
             uses: Vec::new(),
         };
         let source = b"module\npublic import Aeneas\n@[expose] public section\nnamespace fictionet_proto_a\n/-- A function. -/\ndef f : Nat := 1\nend fictionet_proto_a\n".to_vec();
-        assert!(deliver(&run, &translation, source.clone(), true).is_err());
+        assert!(deliver(&run, &translation, &source, true).is_err());
         assert!(!root.join("protocols/a").exists());
-        deliver(&run, &translation, source.clone(), false)?;
-        deliver(&run, &translation, source.clone(), true)?;
+        deliver(&run, &translation, &source, false)?;
+        deliver(&run, &translation, &source, true)?;
         let folder = root.join("protocols/a/verification/FictionetProtoA/Groups");
         let group = folder.join("f.lean");
         let modified = fs::metadata(&group)?.modified()?;
-        deliver(&run, &translation, source.clone(), false)?;
+        deliver(&run, &translation, &source, false)?;
         assert_eq!(modified, fs::metadata(&group)?.modified()?);
         fs::write(&group, "changed")?;
-        assert!(deliver(&run, &translation, source.clone(), true).is_err());
+        assert!(deliver(&run, &translation, &source, true).is_err());
         assert_eq!(fs::read_to_string(&group)?, "changed");
-        deliver(&run, &translation, source.clone(), false)?;
+        deliver(&run, &translation, &source, false)?;
         let stale = folder.join("Removed.lean");
         fs::write(&stale, "module\n")?;
-        assert!(deliver(&run, &translation, source.clone(), true).is_err());
+        assert!(deliver(&run, &translation, &source, true).is_err());
         assert!(stale.exists());
-        deliver(&run, &translation, source.clone(), false)?;
+        deliver(&run, &translation, &source, false)?;
         assert!(!stale.exists());
-        deliver(&run, &translation, source, true)?;
+        deliver(&run, &translation, &source, true)?;
         fs::remove_dir_all(root)
     }
 
@@ -3229,7 +3402,7 @@ mod tests {
             changed: Condvar::new(),
         };
         let path = root.join("protocols/a/verification/FictionetProtoA/Groups/f.lean");
-        deliver(&run, &translation, source.to_vec(), false)?;
+        deliver(&run, &translation, source, false)?;
         let generated = fs::read_to_string(&path)?;
         assert!(generated.contains("public import FictionetCore.Groups.current\n"));
         assert!(!generated.contains("public import FictionetCore.Groups.old\n"));
@@ -3242,7 +3415,7 @@ mod tests {
         }];
         run.crates = &core;
         run.finish("core", Some(dependency("latest").into_bytes()));
-        deliver(&run, &translation, source.to_vec(), false)?;
+        deliver(&run, &translation, source, false)?;
         let generated = fs::read_to_string(path)?;
         assert!(generated.contains("public import FictionetCore.Groups.latest\n"));
         assert!(!generated.contains("public import FictionetCore.Groups.current\n"));
@@ -3250,37 +3423,40 @@ mod tests {
         fs::remove_dir_all(root)
     }
 
+    /// Everything Charon reads for proto-a, which uses codec.
+    const CHARON_INPUTS: [&str; 16] = [
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "rust-toolchain",
+        ".cargo/config.toml",
+        "protocols/.cargo/config",
+        "protocols/a/Cargo.toml",
+        "protocols/a/src/lib.rs",
+        "protocols/a/src/inner/mod.rs",
+        "protocols/a/data/table.bin",
+        "codec/Cargo.toml",
+        "codec/src/lib.rs",
+        "codec/tests/drive/mod.rs",
+        "home/.cargo/config.toml",
+        "tools/charon",
+        "tools/charon-driver",
+    ];
+
+    /// What Charon does not read for proto-a: Lean, build output, a crate it
+    /// does not use.
+    const CHARON_IGNORES: [&str; 5] = [
+        "protocols/a/verification/FictionetProtoA.lean",
+        "protocols/a/target/debug/out",
+        "protocols/a/.hidden/note",
+        "codec/verification/FictionetCodec.lean",
+        "protocols/b/src/lib.rs",
+    ];
+
     #[test]
     fn charon_reruns_when_any_input_changes() -> io::Result<()> {
         let root = scratch("charon")?;
-        // Everything Charon reads for proto-a, which uses codec.
-        let inputs = [
-            "Cargo.toml",
-            "Cargo.lock",
-            "rust-toolchain.toml",
-            "rust-toolchain",
-            ".cargo/config.toml",
-            "protocols/.cargo/config",
-            "protocols/a/Cargo.toml",
-            "protocols/a/src/lib.rs",
-            "protocols/a/src/inner/mod.rs",
-            "protocols/a/data/table.bin",
-            "codec/Cargo.toml",
-            "codec/src/lib.rs",
-            "codec/tests/drive/mod.rs",
-            "home/.cargo/config.toml",
-            "tools/charon",
-            "tools/charon-driver",
-        ];
-        // What it does not read: Lean, build output, a crate it does not use.
-        let others = [
-            "protocols/a/verification/FictionetProtoA.lean",
-            "protocols/a/target/debug/out",
-            "protocols/a/.hidden/note",
-            "codec/verification/FictionetCodec.lean",
-            "protocols/b/src/lib.rs",
-        ];
-        for file in inputs.iter().chain(&others) {
+        for file in CHARON_INPUTS.iter().chain(&CHARON_IGNORES) {
             write(&root.join(file), "first")?;
         }
         let crates = [Translation {
@@ -3312,7 +3488,7 @@ mod tests {
             })
         };
         let mut last = digest("--lib", &environment)?;
-        for file in others {
+        for file in CHARON_IGNORES {
             write(&root.join(file), "second")?;
         }
         assert_eq!(
@@ -3320,7 +3496,7 @@ mod tests {
             last,
             "a file Charon never reads"
         );
-        for file in inputs {
+        for file in CHARON_INPUTS {
             write(&root.join(file), "second")?;
             let new = digest("--lib", &environment)?;
             assert_ne!(new, last, "{file} changed");
@@ -3347,6 +3523,32 @@ mod tests {
         fs::remove_dir_all(root)
     }
 
+    /// Everything package p's build reads, besides its lakefile.
+    const LAKE_INPUTS: [&str; 7] = [
+        "p/verification/lean-toolchain",
+        "p/verification/lake-manifest.json",
+        "p/verification/FictionetP.lean",
+        "p/verification/Refines/Proof.lean",
+        "p/verification/spec/Spec.lean",
+        "q/verification/lakefile.lean",
+        "q/verification/Q.lean",
+    ];
+
+    /// What p's build reads in the library it requires from outside the
+    /// workspace.
+    const LAKE_LIBRARY_INPUTS: [&str; 4] = [
+        "lakefile.lean",
+        "lean-toolchain",
+        "lake-manifest.json",
+        "Aeneas/Std.lean",
+    ];
+
+    /// Lake's own output.
+    const LAKE_OUTPUTS: [&str; 2] = [
+        "p/verification/.lake/build/lib/P.olean",
+        "q/verification/.lake/build/lib/Q.olean",
+    ];
+
     #[test]
     fn a_package_builds_again_when_any_input_changes() -> io::Result<()> {
         let root = scratch("lake")?;
@@ -3357,31 +3559,10 @@ mod tests {
         );
         write(&root.join("p/verification/lakefile.lean"), &lakefile)?;
         write(&root.join("q/verification/lakefile.lean"), "")?;
-        // Everything p's build reads, its lakefile above included.
-        let inputs = [
-            "p/verification/lean-toolchain",
-            "p/verification/lake-manifest.json",
-            "p/verification/FictionetP.lean",
-            "p/verification/Refines/Proof.lean",
-            "p/verification/spec/Spec.lean",
-            "q/verification/lakefile.lean",
-            "q/verification/Q.lean",
-        ];
-        let outside = [
-            "lakefile.lean",
-            "lean-toolchain",
-            "lake-manifest.json",
-            "Aeneas/Std.lean",
-        ];
-        // Lake's own output.
-        let others = [
-            "p/verification/.lake/build/lib/P.olean",
-            "q/verification/.lake/build/lib/Q.olean",
-        ];
-        for file in inputs.iter().chain(&others) {
+        for file in LAKE_INPUTS.iter().chain(&LAKE_OUTPUTS) {
             write(&root.join(file), "first")?;
         }
-        for file in outside {
+        for file in LAKE_LIBRARY_INPUTS {
             write(&library.join(file), "first")?;
         }
         write(
@@ -3402,11 +3583,11 @@ mod tests {
         };
         let lake = Path::new("/elan/bin/lake");
         let mut last = digest(lake)?;
-        for file in others {
+        for file in LAKE_OUTPUTS {
             write(&root.join(file), "second")?;
         }
         assert_eq!(digest(lake)?, last, "Lake's own output");
-        for file in inputs {
+        for file in LAKE_INPUTS {
             write(&root.join(file), "second")?;
             let new = digest(lake)?;
             assert_ne!(new, last, "{file} changed");
@@ -3419,7 +3600,7 @@ mod tests {
         let new = digest(lake)?;
         assert_ne!(new, last, "the lakefile changed");
         last = new;
-        for file in outside {
+        for file in LAKE_LIBRARY_INPUTS {
             write(&library.join(file), "second")?;
             let new = digest(lake)?;
             assert_ne!(new, last, "the library's {file} changed");
@@ -3430,12 +3611,11 @@ mod tests {
         fs::remove_dir_all(library)
     }
 
-    #[test]
-    fn one_lake_build_keeps_package_failures_and_cached_successes() -> io::Result<()> {
-        let root = scratch("lake-batch")?;
-        let toolchain = fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/verification/lean-toolchain"),
-        )?;
+    /// Packages for one Lake build: `first` and `second` require `shared`,
+    /// which warns; `broken` has a false proof and `dependent` requires it;
+    /// `good` builds.
+    fn lake_batch_fixture(root: &Path) -> io::Result<()> {
+        let toolchain = toolchain()?;
         for (folder, config, module, source) in [
             (
                 "shared",
@@ -3474,13 +3654,7 @@ mod tests {
                 "def value := 0\n",
             ),
         ] {
-            write(
-                &root.join(folder).join("lakefile.lean"),
-                &format!(
-                    "import Lake\nopen Lake DSL\n{config}@[default_target] lean_lib {module}\n"
-                ),
-            )?;
-            fs::write(root.join(folder).join("lean-toolchain"), &toolchain)?;
+            lean_package(root, folder, config, module, &toolchain)?;
             write(&root.join(folder).join(format!("{module}.lean")), source)?;
         }
         write(
@@ -3491,7 +3665,13 @@ mod tests {
         write(
             &root.join("good/Proof.lean"),
             "example : True := True.intro\n",
-        )?;
+        )
+    }
+
+    #[test]
+    fn one_lake_build_keeps_package_failures_and_cached_successes() -> io::Result<()> {
+        let root = scratch("lake-batch")?;
+        lake_batch_fixture(&root)?;
         let packages = packages(&root)?;
         let chosen: Vec<_> = packages
             .iter()
@@ -3668,9 +3848,7 @@ mod tests {
     #[test]
     fn equally_named_packages_are_both_loaded_and_built() -> io::Result<()> {
         let root = scratch("package-names")?;
-        let toolchain = fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/verification/lean-toolchain"),
-        )?;
+        let toolchain = toolchain()?;
         for (folder, module) in [("first", "First"), ("second", "Second")] {
             write(
                 &root.join(folder).join("lakefile.lean"),
@@ -3706,16 +3884,11 @@ mod tests {
         fs::remove_dir_all(root)
     }
 
-    /// A chosen package that another chosen package requires is one Lake
-    /// package, so one set of jobs writes its build folder.
-    #[test]
-    fn a_chosen_package_required_by_another_is_elaborated_once() -> io::Result<()> {
-        let root = scratch("required-and-chosen")?;
-        let toolchain = fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/verification/lean-toolchain"),
-        )?;
-        let elaborated = root.join("elaborated");
-        let steps = 8_usize;
+    /// Package `base`, a chain of `steps` modules that each append their name
+    /// to the file `elaborated` when elaborated, and package `user`, which
+    /// requires and imports it.
+    fn elaboration_fixture(root: &Path, elaborated: &Path, steps: usize) -> io::Result<()> {
+        let toolchain = toolchain()?;
         for step in 0..steps {
             let import = step.checked_sub(1).map_or_else(String::new, |previous| {
                 format!("import Base.Step{previous}\n")
@@ -3733,22 +3906,24 @@ mod tests {
             &format!("import Base.Step{}\n", steps - 1),
         )?;
         write(&root.join("user/User.lean"), "import Base\n")?;
-        for (folder, config, module) in [
-            ("base", "package base\n", "Base"),
-            (
-                "user",
-                "require base from \"../base\"\npackage user\n",
-                "User",
-            ),
-        ] {
-            write(
-                &root.join(folder).join("lakefile.lean"),
-                &format!(
-                    "import Lake\nopen Lake DSL\n{config}@[default_target] lean_lib {module}\n"
-                ),
-            )?;
-            fs::write(root.join(folder).join("lean-toolchain"), &toolchain)?;
-        }
+        lean_package(root, "base", "package base\n", "Base", &toolchain)?;
+        lean_package(
+            root,
+            "user",
+            "require base from \"../base\"\npackage user\n",
+            "User",
+            &toolchain,
+        )
+    }
+
+    /// A chosen package that another chosen package requires is one Lake
+    /// package, so one set of jobs writes its build folder.
+    #[test]
+    fn a_chosen_package_required_by_another_is_elaborated_once() -> io::Result<()> {
+        let root = scratch("required-and-chosen")?;
+        let elaborated = root.join("elaborated");
+        let steps = 8_usize;
+        elaboration_fixture(&root, &elaborated, steps)?;
         let packages = packages(&root)?;
         let chosen: Vec<_> = packages.iter().collect();
         check_lake_names(&root, &packages, &chosen)?;
@@ -3786,13 +3961,12 @@ mod tests {
         }
         fs::remove_dir_all(root)
     }
-
-    #[test]
-    fn lake_builds_defaults_rejects_warnings_and_continues_after_failures() -> io::Result<()> {
-        let root = scratch("lake-session")?;
-        let toolchain = fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/verification/lean-toolchain"),
-        )?;
+    /// Packages for one Lake session: `shared` warns, `first` requires it and
+    /// `second` requires `first`; `proof` has a false proof and `dependent`
+    /// requires it; `good` runs a hook that prints, and builds; `extra` is
+    /// required by nothing yet.
+    fn lake_session_fixture(root: &Path) -> io::Result<()> {
+        let toolchain = toolchain()?;
         for (folder, config, source) in [
             (
                 "shared",
@@ -3857,7 +4031,13 @@ mod tests {
         write(
             &root.join("proof/Proof.lean"),
             "example : False := falseProof\n",
-        )?;
+        )
+    }
+
+    #[test]
+    fn lake_builds_defaults_rejects_warnings_and_continues_after_failures() -> io::Result<()> {
+        let root = scratch("lake-session")?;
+        lake_session_fixture(&root)?;
         let packages = packages(&root)?;
         let loaded: Vec<_> = packages
             .iter()
@@ -3881,17 +4061,7 @@ mod tests {
             ProofInputs::default(),
         )?;
         assert!(fs::read_to_string(&session.startup)?.contains("hook output"));
-        assert!(
-            session
-                .build(&root.join("first"), &output.join("first-warning.log"))
-                .is_err()
-        );
-        assert!(
-            session
-                .build(&root.join("second"), &output.join("second-warning.log"))
-                .is_err()
-        );
-        assert!(fs::read_to_string(output.join("second-warning.log"))?.contains("unused variable"));
+        check_warnings_fail(&mut session, &root, &output)?;
         let mut inputs = LakeInputs {
             root: &root,
             packages: &packages,
@@ -3926,6 +4096,42 @@ mod tests {
         assert!(fs::read_to_string(output.join("lake-logs/proof.log"))?.contains("falseProof"));
         // Replayed warnings must still fail in a fresh Lake process.
         drop(session);
+        check_fresh_session(&root, &output, &packages, &loaded)?;
+        check_startup_failures(&root, &output, &packages, &chosen)?;
+        fs::remove_dir_all(root)
+    }
+
+    /// In a session over the `lake_session_fixture` packages, `first` fails
+    /// on the warning of `shared`, which it requires, and so does `second`,
+    /// which requires `first`.
+    fn check_warnings_fail(
+        session: &mut LakeSession,
+        root: &Path,
+        output: &Path,
+    ) -> io::Result<()> {
+        assert!(
+            session
+                .build(&root.join("first"), &output.join("first-warning.log"))
+                .is_err()
+        );
+        assert!(
+            session
+                .build(&root.join("second"), &output.join("second-warning.log"))
+                .is_err()
+        );
+        assert!(fs::read_to_string(output.join("second-warning.log"))?.contains("unused variable"));
+        Ok(())
+    }
+
+    /// After a new requirement is added, a fresh session over the
+    /// `lake_session_fixture` packages refreshes its manifest, and still fails
+    /// `first` on its dependency's replayed warning.
+    fn check_fresh_session(
+        root: &Path,
+        output: &Path,
+        packages: &[Package],
+        loaded: &[&Package],
+    ) -> io::Result<()> {
         // A new requirement must refresh the temporary manifest between sessions.
         let config = root.join("good/lakefile.lean");
         write(
@@ -3937,11 +4143,11 @@ mod tests {
         )?;
         write(&root.join("good/Good.lean"), "import Proof\nimport Extra\n")?;
         let mut session = LakeSession::start(
-            &root,
-            &output,
+            root,
+            output,
             &lake(),
-            &packages,
-            &loaded,
+            packages,
+            loaded,
             ProofInputs::default(),
         )?;
         assert!(
@@ -3952,17 +4158,28 @@ mod tests {
         assert!(fs::read_to_string(output.join("replayed.log"))?.contains("unused variable"));
         session.build(&root.join("good"), &output.join("good.log"))?;
         drop(session);
+        Ok(())
+    }
+
+    /// An invalid lakefile in `good`, or a missing Lake, fails the session's
+    /// startup with an error naming it.
+    fn check_startup_failures(
+        root: &Path,
+        output: &Path,
+        packages: &[Package],
+        chosen: &[&Package],
+    ) -> io::Result<()> {
         // Invalid package configuration must fail startup before any passing record.
         write(
             &root.join("good/lakefile.lean"),
             "invalid lake configuration\n",
         )?;
         let error = LakeSession::start(
-            &root,
-            &output,
+            root,
+            output,
             &lake(),
-            &packages,
-            &chosen,
+            packages,
+            chosen,
             ProofInputs::default(),
         )
         .err()
@@ -3971,25 +4188,23 @@ mod tests {
         assert!(!error.to_string().contains("verification infrastructure:"));
         let missing = root.join("missing-lake");
         let error = LakeSession::start(
-            &root,
-            &output,
+            root,
+            output,
             &missing,
-            &packages,
-            &chosen,
+            packages,
+            chosen,
             ProofInputs::default(),
         )
         .err()
         .ok_or_else(|| Error::other("missing executable started Lake"))?;
         assert!(error.to_string().contains("missing-lake"));
-        fs::remove_dir_all(root)
+        Ok(())
     }
 
     #[test]
     fn outputs_of_a_renamed_module_do_not_shadow_another_package() -> io::Result<()> {
         let root = scratch("lake-renamed")?;
-        let toolchain = fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/verification/lean-toolchain"),
-        )?;
+        let toolchain = toolchain()?;
         // `lower` first names its module `Old`, as `base` does.
         for (folder, config, module, source) in [
             (
@@ -4011,13 +4226,7 @@ mod tests {
                 "import Moved\nimport Old\ntheorem values : Lower.value < Base.value := by decide\n",
             ),
         ] {
-            write(
-                &root.join(folder).join("lakefile.lean"),
-                &format!(
-                    "import Lake\nopen Lake DSL\n{config}@[default_target] lean_lib {module}\n"
-                ),
-            )?;
-            fs::write(root.join(folder).join("lean-toolchain"), &toolchain)?;
+            lean_package(&root, folder, config, module, &toolchain)?;
             write(&root.join(folder).join(format!("{module}.lean")), source)?;
         }
         let output = root.join("target");
@@ -4099,7 +4308,7 @@ mod tests {
         assert_eq!(calls, all);
         let (result, calls) = run(false, None);
         result?;
-        assert!(calls.is_empty());
+        assert_eq!(calls, [] as [PathBuf; 0]);
         let (result, calls) = run(true, None);
         result?;
         assert_eq!(calls, all);
@@ -4123,9 +4332,7 @@ mod tests {
     /// and modules, and a Lake session over it.
     fn one_package(test: &str, config: &str, modules: &[(&str, &str)]) -> io::Result<PathBuf> {
         let root = scratch(test)?;
-        let toolchain = fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../core/verification/lean-toolchain"),
-        )?;
+        let toolchain = toolchain()?;
         write(
             &root.join("proofs/lakefile.lean"),
             &format!("import Lake\nopen Lake DSL\npackage proofs\n{config}"),
@@ -4207,6 +4414,58 @@ mod tests {
         fs::remove_dir_all(root)
     }
 
+    /// Checks the axiom report of a build of the package in
+    /// `theorems_rest_only_on_foundations_or_reported_translation_axioms`.
+    /// Only the theorem about the assumed function is reported; the
+    /// translation's own report lists both of its axioms.
+    fn assert_translation_axioms(log: &Path) -> io::Result<()> {
+        let mut report = AxiomReport::read(&log.with_extension("axioms"))?;
+        report
+            .translation
+            .sort_by(|one, other| one.axiom.cmp(&other.axiom));
+        let assumption = |axiom: &str| Assumption {
+            axiom: axiom.to_owned(),
+            module: "Translation".to_owned(),
+        };
+        assert_eq!(
+            report,
+            AxiomReport {
+                theorems: vec![AssumingTheorem {
+                    theorem: "assumed".to_owned(),
+                    axioms: vec![assumption("from_utf8")],
+                }],
+                translation: vec![assumption("from_utf8"), assumption("unused_external")],
+            }
+        );
+        Ok(())
+    }
+
+    /// Proof modules that fail the package, each with what its log must say:
+    /// a missing required theorem, an axiom of a hand-written module, and
+    /// `native_decide`.
+    const REJECTED_PROOFS: [(&str, &str); 5] = [
+        (
+            "theorem renamed : True := trivial\n",
+            "required theorem assumed is missing",
+        ),
+        (
+            "def assumed : Nat := 0\n",
+            "required theorem assumed is missing",
+        ),
+        (
+            "axiom invented : False\ntheorem claimed : 1 = 2 := invented.elim\n",
+            "theorem claimed depends on invented",
+        ),
+        (
+            "axiom invented : False\n",
+            "invented is an axiom declared by the hand-written module Proof",
+        ),
+        (
+            "theorem computed : 2 + 2 = 4 := by native_decide\n",
+            "theorem computed depends on computed._native",
+        ),
+    ];
+
     #[test]
     fn theorems_rest_only_on_foundations_or_reported_translation_axioms() -> io::Result<()> {
         let generated = "-- THIS FILE WAS AUTOMATICALLY GENERATED BY AENEAS\n\
@@ -4245,50 +4504,8 @@ mod tests {
             },
         )?;
         session.build(&root.join("proofs"), &log)?;
-        let mut report = AxiomReport::read(&log.with_extension("axioms"))?;
-        report
-            .translation
-            .sort_by(|one, other| one.axiom.cmp(&other.axiom));
-        let assumption = |axiom: &str| Assumption {
-            axiom: axiom.to_owned(),
-            module: "Translation".to_owned(),
-        };
-        // Only the theorem about the assumed function is reported; the
-        // translation's own report lists both of its axioms.
-        assert_eq!(
-            report,
-            AxiomReport {
-                theorems: vec![AssumingTheorem {
-                    theorem: "assumed".to_owned(),
-                    axioms: vec![assumption("from_utf8")],
-                }],
-                translation: vec![assumption("from_utf8"), assumption("unused_external")],
-            }
-        );
-        // Anything else fails the package: an axiom of a hand-written module
-        // and `native_decide`.
-        for (proof, expected) in [
-            (
-                "theorem renamed : True := trivial\n",
-                "required theorem assumed is missing",
-            ),
-            (
-                "def assumed : Nat := 0\n",
-                "required theorem assumed is missing",
-            ),
-            (
-                "axiom invented : False\ntheorem claimed : 1 = 2 := invented.elim\n",
-                "theorem claimed depends on invented",
-            ),
-            (
-                "axiom invented : False\n",
-                "invented is an axiom declared by the hand-written module Proof",
-            ),
-            (
-                "theorem computed : 2 + 2 = 4 := by native_decide\n",
-                "theorem computed depends on computed._native",
-            ),
-        ] {
+        assert_translation_axioms(&log)?;
+        for (proof, expected) in REJECTED_PROOFS {
             write(
                 &root.join("proofs/Proof.lean"),
                 &format!("import Translation\n{proof}"),
@@ -4421,9 +4638,9 @@ mod tests {
 
     #[test]
     fn diagnostics_bound_lines_without_newlines() -> io::Result<()> {
-        let input = vec![b'x'; 131072];
+        let input = vec![b'x'; 131_072];
         let (first, tail) = diagnostics(input.as_slice())?;
-        assert!(first.is_empty());
+        assert_eq!(first, [] as [u8; 0]);
         assert!(tail.len() <= 16384);
         assert!(input.ends_with(&tail));
         Ok(())

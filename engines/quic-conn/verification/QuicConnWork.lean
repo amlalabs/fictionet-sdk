@@ -139,7 +139,7 @@ theorem ack_marks_sent {s t : Machine} {p : Packet} {out : List Effect}
     {largest delay first : Nat} {ranges : List AckRange} {ecn : Option EcnCounts}
     (h : FrameStep s p (.ack largest delay first ranges ecn) out t) (space : Space) (n : Nat)
     (marked : t.peerAcked space n = true) (before : s.peerAcked space n = false) :
-    space = p.space ∧ Covers (AckIntervals largest first ranges) n ∧ (s.sent space n).isSome := by
+    space = p.space ∧ Covers (AckIntervals largest first ranges) n ∧ n < s.next space := by
   cases h with
   | ack expanded valid sent =>
     subst expanded

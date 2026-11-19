@@ -110,21 +110,29 @@ def mptcp.Sequence.width (self : mptcp.Sequence) : Result Std.U8 := do
   | mptcp.Sequence.Short _ => ok 4#u8
   | mptcp.Sequence.Long _ => ok 8#u8
 
-/-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Sequence}::{impl core::ops::function::FnOnce<(fictionet_proto_mptcp::mptcp::Sequence,), u8> for fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Sequence}::width}::call_once]:
+/-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Sequence}::acknowledgment_width]:
     Source: 'protocols/mptcp/src/mptcp.rs' -/
-def P.Insts.CoreOpsFunctionFnOnceTupleSequenceU8.call_once
-  (state : mptcp.Sequence → Result Std.U8) (args : mptcp.Sequence) :
-  Result Std.U8
-  := do
-  mptcp.Sequence.width args
+def mptcp.Sequence.acknowledgment_width
+  (field : Option mptcp.Sequence) : Result Std.U8 := do
+  match field with
+  | none => ok 0#u8
+  | some sequence => mptcp.Sequence.width sequence
 
-/-- Trait implementation: [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Sequence}::{impl core::ops::function::FnOnce<(fictionet_proto_mptcp::mptcp::Sequence,), u8> for fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Sequence}::width}]
+/-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Sequence}::push_byte]:
     Source: 'protocols/mptcp/src/mptcp.rs' -/
-@[reducible]
-def P.Insts.CoreOpsFunctionFnOnceTupleSequenceU8 : core.ops.function.FnOnce
-  (mptcp.Sequence → Result Std.U8) mptcp.Sequence Std.U8 := {
-  call_once := P.Insts.CoreOpsFunctionFnOnceTupleSequenceU8.call_once
-}
+def mptcp.Sequence.push_byte
+  (self : mptcp.Sequence) (byte : Std.U8) : Result mptcp.Sequence := do
+  match self with
+  | mptcp.Sequence.Short value =>
+    let i ← value <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU32U8.from byte)
+    let value1 ← lift (i ||| i1)
+    ok (mptcp.Sequence.Short value1)
+  | mptcp.Sequence.Long value =>
+    let i ← value <<< 8#i32
+    let i1 ← lift (core.convert.num.FromU64U8.from byte)
+    let value1 ← lift (i ||| i1)
+    ok (mptcp.Sequence.Long value1)
 
 /-- [fictionet_proto_mptcp::mptcp::Mapping]
     Source: 'protocols/mptcp/src/mptcp.rs'
@@ -282,5 +290,15 @@ def mptcp.Dss.Insts.CoreCmpEq : core.cmp.Eq mptcp.Dss := {
   partialEqInst := mptcp.Dss.Insts.CoreCmpPartialEqDss
   assert_fields_are_eq := mptcp.Dss.Insts.CoreCmpEq.assert_fields_are_eq
 }
+
+/-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Dss}::valid_fin]:
+    Source: 'protocols/mptcp/src/mptcp.rs' -/
+def mptcp.Dss.valid_fin (self : mptcp.Dss) : Result Bool := do
+  if self.data_fin
+  then
+    match self.mapping with
+    | none => ok false
+    | some mapping => ok (mapping.data_level_length != 0#u16)
+  else ok true
 
 end fictionet_proto_mptcp

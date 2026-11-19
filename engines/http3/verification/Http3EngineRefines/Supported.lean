@@ -1,0 +1,90 @@
+import Http3EngineRefines.Runs
+import Http3EngineRefines.Instance
+import Http3EngineSpec.Satisfiable
+
+/-! # The instance's supported configurations are not empty
+
+Owner decision 1 (2026-11-18): `Interface.Engine.supports` names the
+configurations a build of fixed size starts, and the obligations are stated
+for them. Here the instance's `supports` (`Supported`) holds for the spec's
+default configuration (`Examples.config`, a client) at 1030 rows, 11 lower
+and 16386 upper slots, and for the example server (`serverConfig`) at 110,
+27 and 16386. For both, `start` is a running engine that `Http3.new`
+returned, and the default configuration's start is reachable under the
+spec's example setup trust. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_engine_http3 (Http3)
+open Http3Engine.Interface
+
+namespace Http3EngineRefines
+
+/-- What `start` is under a supported configuration: a running engine that
+`new` returned for a Rust configuration related to it. -/
+theorem start_supported {ROWS LOWER UPPER : Usize} {c : Http3Engine.Config} (n : Http3Engine.Negotiated)
+    (sup : Supported ROWS LOWER UPPER c) (valid : ScalarValid c) :
+    ∃ st cfg, (rustEngine ROWS LOWER UPPER).start c n = .running st ∧ st.c = c ∧ ConfigRel cfg c ∧
+      Http3.new ROWS LOWER UPPER cfg ⟨n.earlyAttempted, n.earlyAccepted⟩ = ok (some st.s) := by
+  classical
+  obtain ⟨cfg, hc, sm, fl, f⟩ := sup
+  obtain ⟨o, ho, hst⟩ := new_starts (ROWS := ROWS) (LOWER := LOWER) (UPPER := UPPER) hc n
+    ⟨n.earlyAttempted, n.earlyAccepted⟩ rfl rfl
+  have hx : ∃ s : Engine ROWS LOWER UPPER, StartedBy c n s := by
+    cases o with
+    | none => exact absurd ⟨valid, sm, fl, f⟩ hst
+    | some s => exact ⟨s, cfg, hc, ho, hst.2.1⟩
+  have spec := Classical.choose_spec hx
+  obtain ⟨cfg', hc', hnew, _⟩ := spec
+  refine ⟨⟨c, Classical.choose hx, Http3Engine.initial c n, (Classical.choose_spec (Classical.choose_spec hx)).2.2⟩, cfg', ?_, rfl, hc', hnew⟩
+  show startInst c n = _
+  unfold startInst
+  simp only [hx, ↓reduceDIte]
+
+/-- The spec's default configuration is supported by the 1030/11/16386
+build. -/
+theorem example_supported : Supported 1030#usize 11#usize 16386#usize Http3Engine.Examples.config := by
+  refine ⟨exampleConfig, exampleConfig_rel, ⟨by decide, by decide, by decide, by decide⟩, ⟨?_, ?_⟩,
+    ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩⟩
+  · simp [Output.startupCharge, capacity, exampleConfig, Http3Engine.Examples.config]
+  · simp only [Output.receiveCharge, capacity, exampleConfig]
+    decide
+
+/-- The example server is supported by the 110/27/16386 build. -/
+theorem example_server_supported : Supported 110#usize 27#usize 16386#usize serverConfig := by
+  refine ⟨exampleServerConfig, exampleServerConfig_rel, ⟨by decide, by decide, by decide, by decide⟩,
+    ⟨?_, ?_⟩, ⟨by decide, by decide, by decide, by decide, by decide, by decide, by decide⟩⟩
+  · simp [Output.startupCharge, capacity, exampleServerConfig, serverConfig, Http3Engine.Examples.config]
+  · simp only [Output.receiveCharge, capacity, exampleServerConfig]
+    decide
+
+/-- The default configuration starts a running engine `new` returned, and
+that start is reachable under the spec's example setup trust. -/
+theorem example_start : ∃ (st : State 1030#usize 11#usize 16386#usize) (cfg : fictionet_engine_http3.Config),
+    (rustEngine 1030#usize 11#usize 16386#usize).start Http3Engine.Examples.config
+      Http3Engine.Examples.negotiated = .running st ∧ ConfigRel cfg Http3Engine.Examples.config ∧
+    Http3.new 1030#usize 11#usize 16386#usize cfg ⟨false, false⟩ = ok (some st.s) ∧
+    (rustEngine 1030#usize 11#usize 16386#usize).Reachable Http3Engine.Examples.setupTrust
+      Http3Engine.Examples.config (.running st) := by
+  obtain ⟨st, cfg, hs, _, hc, hn⟩ := start_supported Http3Engine.Examples.negotiated example_supported
+    (by simp [ScalarValid, Http3Engine.Examples.config])
+  refine ⟨st, cfg, hs, hc, hn, ?_⟩
+  rw [← hs]
+  exact .start _ Http3Engine.Satisfiable.config_valid Http3Engine.Satisfiable.negotiated_valid
+    Http3Engine.Satisfiable.setup_evidence example_supported
+
+/-- The example server starts a running engine `new` returned. -/
+theorem example_server_start : ∃ (st : State 110#usize 27#usize 16386#usize) (cfg : fictionet_engine_http3.Config),
+    (rustEngine 110#usize 27#usize 16386#usize).start serverConfig Http3Engine.Examples.negotiated =
+      .running st ∧ ConfigRel cfg serverConfig ∧
+    Http3.new 110#usize 27#usize 16386#usize cfg ⟨false, false⟩ = ok (some st.s) := by
+  obtain ⟨st, cfg, hs, _, hc, hn⟩ := start_supported Http3Engine.Examples.negotiated example_server_supported
+    (by simp [ScalarValid, serverConfig, Http3Engine.Examples.config])
+  exact ⟨st, cfg, hs, hc, hn⟩
+
+#print axioms start_supported
+#print axioms example_supported
+#print axioms example_server_supported
+#print axioms example_start
+#print axioms example_server_start
+
+end Http3EngineRefines
