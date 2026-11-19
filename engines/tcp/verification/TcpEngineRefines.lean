@@ -78,3 +78,5 @@ import TcpEngineRefines.Receive.TextSpec
 import TcpEngineRefines.Receive.RetainFold
 import TcpEngineRefines.Receive.RetainText
 import TcpEngineRefines.Receive.RetainView
+import TcpEngineRefines.Receive.MidRecv
+import TcpEngineRefines.Receive.AppendText
