@@ -24,6 +24,7 @@ and the wake are in the shape of the machine (`Http1Machine.spec`):
 | `Http1::settle` | `Contract.Settle` | `Settles` |
 | `rules::Http1::advance` | `Contract.Advance` | `Step` |
 | `rules::Http1::enabled` | `Contract.Enabled` | `Enabled` |
+| `rules::Http1::room` | `Contract.Room` | `Room` |
 | `rules::Http1::command` | `Contract.Command` | `Commands` |
 | `rules::Http1::takes_command`, `room_above` | `Contract.TakesCommand`, `Contract.RoomAbove` | `TakesCommand` |
 | `rules::Http1::room_below` | `Contract.RoomBelow` | `RoomBelow` |
@@ -87,6 +88,13 @@ def TakeBelow : Prop :=
       Rel W X s' (Take a.setup a (eventOf W event))
 
 /-! ## The engine's own work -/
+
+/-- `rules::Http1::room`: free places in the two queues. -/
+def Room : Prop :=
+  ∀ (s : Engine B H K C HEAD LINES PENDING USER WIRE) (a : Conn ε) (user wire : Usize),
+    Rel W X s a →
+    ∃ r, rules.Http1.room W.asRef W.asMut W.clone W.head W.knowledge W.clock s user wire = ok r ∧
+      (r = true ↔ Http1Machine.Room a.setup a user.val wire.val)
 
 /-- `rules::Http1::enabled`. -/
 def Enabled : Prop :=
