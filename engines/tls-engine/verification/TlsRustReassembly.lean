@@ -614,6 +614,20 @@ theorem epoch_agrees (a b : handshake.Epoch) :
     handshake.Epoch.same a b = ok (decide (Epoch.spec a = Epoch.spec b)) := by
   cases a <;> cases b <;> simp [handshake.Epoch.same, Epoch.spec]
 
+/-- A continuation may use the current epoch exactly when the receiver has
+no pending prefix or that prefix was buffered under the same epoch. -/
+theorem accepts_epoch (rx : handshake.Receiver) (staged : Tls.Bytes)
+    (held : Held rx.fragments staged) (epoch : handshake.Epoch) :
+    handshake.Receiver.accepts_epoch rx epoch =
+      ok (decide (staged = [] ∨ Epoch.spec rx.epoch = Epoch.spec epoch)) := by
+  obtain ⟨visible, value⟩ := pending rx.fragments held
+  have empty : (alloc.vec.Vec.deref rx.fragments.buffer).val = [] ↔ staged = [] := by
+    rw [← value]
+    exact List.map_eq_nil_iff.symm
+  by_cases stagedEmpty : staged = [] <;>
+    simp [handshake.Receiver.accepts_epoch, handshake.Receiver.pending, visible,
+      core.slice.Slice.is_empty, Slice.length, empty, stagedEmpty, epoch_agrees]
+
 private theorem incomplete_excludes_frame {whole frame rest : Tls.Bytes}
     (incomplete : TlsEngine.Incomplete whole) (split : TlsEngine.Frame whole frame rest) : False := by
   have header : 4 ≤ frame.length := by

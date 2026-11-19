@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetEngineTls.Groups.handshake_Epoch
+public import FictionetEngineTls.Groups.handshake_Reassembly
+public import FictionetEngineTls.Groups.handshake_Reassembly_pending
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -48,5 +50,15 @@ def handshake.Epoch.same
     | handshake.Epoch.Early => ok false
     | handshake.Epoch.Handshake => ok false
     | handshake.Epoch.Application b => ok (a = b)
+
+/-- [fictionet_engine_tls::handshake::{fictionet_engine_tls::handshake::Receiver}::accepts_epoch]:
+    Source: 'engines/tls-engine/src/handshake.rs' -/
+def handshake.Receiver.accepts_epoch
+  (self : handshake.Receiver) (epoch : handshake.Epoch) : Result Bool := do
+  let s ← handshake.Receiver.pending self
+  let b ← core.slice.Slice.is_empty s
+  if b
+  then ok true
+  else handshake.Epoch.same self.epoch epoch
 
 end fictionet_engine_tls

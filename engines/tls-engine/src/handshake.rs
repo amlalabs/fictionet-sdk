@@ -211,6 +211,13 @@ impl Receiver {
         }
     }
 
+    pub(crate) fn accepts_epoch(&self, epoch: Epoch) -> bool {
+        if self.pending().is_empty() {
+            return true;
+        }
+        self.epoch.same(epoch)
+    }
+
     pub fn next_message(
         &mut self,
         record: &[u8],

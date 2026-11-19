@@ -21,6 +21,169 @@ def retained (cfg : Config) (c : State) (content : Tls.Bytes) : State :=
   { c with incomingFragment := c.incomingFragment ++ content
            incomingEpoch := (TlsEngine.readTraffic cfg c).epoch }
 
+/-- A record fault discovered after authentication uses the same outgoing
+alert and erases the same state as the fault before the read nonce bump. -/
+private theorem abort_after_read (w : Codec) (k : Crypto) (cfg : Config)
+    (c : State) (key : OpenedWith) (description : UInt8) (effects : List TlsEngine.Effect)
+    (aborting : TlsEngine.Abort w k cfg c description (TlsEngine.erase c) effects) :
+    TlsEngine.Abort w k cfg (deliveryState cfg c key) description (TlsEngine.erase c) effects := by
+  obtain ⟨r, e, s, eq⟩ := CloseReceive.prepared_read_state cfg c key
+  rw [eq]
+  cases aborting with
+  | closed _ closed => exact .closed _ _ closed
+  | exhausted _ epoch usage =>
+    exact .exhausted _ _
+      (by simpa [TlsEngine.recordTraffic, TlsEngine.writeTraffic] using epoch)
+      (by simpa [TlsEngine.recordTraffic, TlsEngine.writeTraffic, TlsEngine.trafficSuite] using usage)
+  | alert _ _ wire open_ sent =>
+    let after := { c with read := r, earlyRead := e, earlySkipEnded := s }
+    have sending : ∃ d, TlsEngine.SendRecord w k cfg { after with outgoing := [] } 21
+        (Tls.alertG.enc ⟨2, description⟩) d wire := by
+      cases sent with
+      | plain version epoch app bound versionOk content =>
+        exact ⟨_, .plain _ _ _ version epoch app bound versionOk content⟩
+      | encrypted padding info ciphertext suite epoch ccs seq usage reserve inner nonempty sealed limit content =>
+        exact ⟨_, .encrypted _ _ _ padding info ciphertext suite epoch ccs seq usage reserve inner nonempty sealed limit content⟩
+    obtain ⟨d, send⟩ := sending
+    exact .alert after d description wire open_ send
+
+private theorem reject_after_open (w : Codec) (k : Crypto)
+    (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
+    (rep : Control.Related octets rest (CloseReceive.effect view) cfg rust spec)
+    (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
+    (opened : rust.read = .Open session) (reading : TlsEngine.ReadsRecords cfg spec.connection)
+    (keys : Alerts.WriteKeyRep w k inst cfg session.state.state spec.connection)
+    (visible : Slice U8) (ready : RecordPreview B) (raw : Tls.TLSPlaintext)
+    (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw) (payload : Slice U8)
+    (description : U8)
+    (rejected : Delivery.Meaning w k cfg (deliveryState cfg spec.connection ready.content.opened_with)
+      (byte ready.content.kind) (bytes payload) (.Reject description))
+    (receive : ∀ d out, Deliver w k cfg (deliveryState cfg spec.connection ready.content.opened_with)
+      (byte ready.content.kind) (bytes payload) d out → ReceiveRecord w k cfg spec.connection raw d out) :
+    ∃ next effects,
+      TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.reject_content reader writer inst
+        rust ready description = ok (.Taken ready.scratch, next) ∧
+      Transition w k cfg spec (.input (.record (bytes visible))) .silent ⟨TlsEngine.erase spec.connection, effects⟩ ∧
+      Control.Related octets rest (CloseReceive.effect view) cfg next ⟨TlsEngine.erase spec.connection, effects⟩ := by
+  have live := rep.2.2.1.2
+  simp only [opened] at live
+  obtain ⟨next, effects, abortCall, abortSpec, related⟩ :=
+    Alerts.abort_agrees w k services aead inst description rep live.1 (by simpa [opened] using keys)
+  refine ⟨next, effects, ?_, ?_, related⟩
+  · simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.reject_content,
+      abortCall, RecordPreview.defer]
+  · obtain ⟨allowed, fault⟩ := rejected
+    have delivery := Deliver.rejected _ _ _ _ _ _ allowed fault
+      (abort_after_read w k cfg spec.connection ready.content.opened_with _ effects abortSpec)
+    have step := TlsEngine.Step.receive _ _ (bytes visible) raw effects live.1 live.2.1 reading decoded
+      (receive _ _ delivery)
+    have bounded := Control.pending_bound related
+    simpa [TlsEngine.erase, live.1] using
+      (Transition.input _ _ spec.output _ _ step (by simpa [TlsEngine.erase, live.1] using bounded))
+
+/-- A failed content check consumes the input and replaces the FIFO with
+the effects of the first failed check, even when all slots were occupied. -/
+theorem receive_rejected_content_step (w : Codec) (k : Crypto)
+    (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
+    (rep : Control.Related octets rest (CloseReceive.effect view) cfg rust spec)
+    (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
+    (opened : rust.read = .Open session) (reading : TlsEngine.ReadsRecords cfg spec.connection)
+    (keys : Alerts.WriteKeyRep w k inst cfg session.state.state spec.connection)
+    (wire : Piece B) (visible : Slice U8) (scratch : RecordScratch) (ready : RecordPreview B)
+    (previewed : TransportSessionConnectionBWriteAReadPTOutputN.preview_record inst reader rust wire scratch =
+      ok (.Ready ready, rust)) (raw : Tls.TLSPlaintext)
+    (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw)
+    (payload : Slice U8) (peeked : ready.payload = ok payload) (description : U8)
+    (classified : Receive.classify session.state.state.state.state session.state.progress
+      ready.content.opened_with ready.content.kind payload = ok (.Reject description))
+    (rejected : Delivery.Meaning w k cfg (deliveryState cfg spec.connection ready.content.opened_with)
+      (byte ready.content.kind) (bytes payload) (.Reject description))
+    (receive : ∀ d out, Deliver w k cfg (deliveryState cfg spec.connection ready.content.opened_with)
+      (byte ready.content.kind) (bytes payload) d out → ReceiveRecord w k cfg spec.connection raw d out) :
+    ∃ next effects,
+      TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content reader writer inst
+        rust wire scratch = ok (.Taken ready.scratch, next) ∧
+      Transition w k cfg spec (.input (.record (bytes visible))) .silent ⟨TlsEngine.erase spec.connection, effects⟩ ∧
+      Control.Related octets rest (CloseReceive.effect view) cfg next ⟨TlsEngine.erase spec.connection, effects⟩ := by
+  obtain ⟨next, effects, rejectedCall, step, related⟩ := reject_after_open
+    w k services aead (reader := reader) (writer := writer) rep session opened reading keys
+    visible ready raw decoded payload description rejected receive
+  refine ⟨next, effects, ?_, step, related⟩
+  simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, previewed,
+    TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver, Transport.read_state,
+    opened, RecordPreview.impl.content, peeked, classified, rejectedCall]
+
+/-- A handshake continuation from a different epoch takes the fatal
+unexpected_message transition before copying any of the new prefix. -/
+theorem receive_wrong_epoch_step (w : Codec) (k : Crypto)
+    (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
+    (rep : Control.Related octets rest (CloseReceive.effect view) cfg rust spec)
+    (session : Session (Connection B (Write A (Read A (Receive S)))) P T)
+    (opened : rust.read = .Open session) (reading : TlsEngine.ReadsRecords cfg spec.connection)
+    (keys : Alerts.WriteKeyRep w k inst cfg session.state.state spec.connection)
+    (wire : Piece B) (visible : Slice U8) (scratch : RecordScratch) (ready : RecordPreview B)
+    (previewed : TransportSessionConnectionBWriteAReadPTOutputN.preview_record inst reader rust wire scratch =
+      ok (.Ready ready, rust)) (raw : Tls.TLSPlaintext)
+    (decoded : TlsEngine.decodeRecord (bytes visible) = .ok raw)
+    (payload : Slice U8) (peeked : ready.payload = ok payload)
+    (classified : Receive.classify session.state.state.state.state session.state.progress
+      ready.content.opened_with ready.content.kind payload = ok .Handshake)
+    (handshake : Delivery.Meaning w k cfg (deliveryState cfg spec.connection ready.content.opened_with)
+      (byte ready.content.kind) (bytes payload) .Handshake)
+    (held : Reassembly.Held session.state.state.state.state.receiver.fragments spec.connection.incomingFragment)
+    (nonempty : spec.connection.incomingFragment ≠ [])
+    (past : Reassembly.Epoch.spec session.state.state.state.state.receiver.epoch = spec.connection.incomingEpoch)
+    (current : Reassembly.Epoch.spec ready.content.epoch =
+      (TlsEngine.readTraffic cfg (deliveryState cfg spec.connection ready.content.opened_with)).epoch)
+    (different : Reassembly.Epoch.spec session.state.state.state.state.receiver.epoch ≠
+      Reassembly.Epoch.spec ready.content.epoch)
+    (receive : ∀ d out, Deliver w k cfg (deliveryState cfg spec.connection ready.content.opened_with)
+      (byte ready.content.kind) (bytes payload) d out → ReceiveRecord w k cfg spec.connection raw d out) :
+    ∃ next effects,
+      TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content reader writer inst
+        rust wire scratch = ok (.Taken ready.scratch, next) ∧
+      Transition w k cfg spec (.input (.record (bytes visible))) .silent ⟨TlsEngine.erase spec.connection, effects⟩ ∧
+      Control.Related octets rest (CloseReceive.effect view) cfg next ⟨TlsEngine.erase spec.connection, effects⟩ := by
+  let prepared := deliveryState cfg spec.connection ready.content.opened_with
+  obtain ⟨_, _, _, directions⟩ := CloseReceive.prepared_read_state cfg spec.connection ready.content.opened_with
+  change prepared = _ at directions
+  obtain ⟨kind, someBytes, notCanceled⟩ := handshake
+  have occupied : prepared.incomingFragment ≠ [] := by simpa only [directions] using nonempty
+  have wrongEpoch : prepared.incomingEpoch ≠ (TlsEngine.readTraffic cfg prepared).epoch := by
+    rw [← current]
+    simpa only [directions, ← past] using different
+  have rejected : Delivery.Meaning w k cfg prepared (byte ready.content.kind) (bytes payload) (.Reject 10#u8) := by
+    have readingData : prepared.readCanceled = false := notCanceled
+    rw [kind]
+    simp [Delivery.Meaning, readingData, TlsEngine.contentChecks, TlsEngine.fault, someBytes,
+      occupied, wrongEpoch]
+    rfl
+  obtain ⟨next, effects, rejectedCall, step, related⟩ := reject_after_open
+    w k services aead (reader := reader) (writer := writer) rep session opened reading keys
+    visible ready raw decoded payload 10#u8 rejected receive
+  let receiver := session.state.state.state.state.receiver
+  obtain ⟨⟨took, saved⟩, retainCall, accepted, outcome⟩ := TableProofs.ok_of_spec
+    (Reassembly.retain_pending receiver spec.connection.incomingFragment payload ready.content.epoch held)
+  have declined : took = false := by
+    cases took with
+    | false => rfl
+    | true => exact ((accepted.mp rfl).1.elim nonempty different).elim
+  subst took
+  have unchanged : saved = receiver := outcome
+  subst saved
+  have disallowed := Reassembly.accepts_epoch receiver spec.connection.incomingFragment held ready.content.epoch
+  simp only [nonempty, different, or_self, decide_false, receiver] at disallowed
+  have same : { rust with read := .Open session } = rust := by cases rust; simp_all
+  have tail : TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.retain_handshake_fragment
+      reader writer inst rust ready = ok (.Taken ready.scratch, next) := by
+    simpa [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.retain_handshake_fragment,
+      Transport.live_mut, opened, RecordPreview.impl.content, peeked, retainCall, receiver, disallowed, same]
+      using rejectedCall
+  refine ⟨next, effects, ?_, step, related⟩
+  simp [TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.receive_content, previewed,
+    TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.deliver, Transport.read_state,
+    opened, RecordPreview.impl.content, peeked, classified, tail]
+
 /-- A record ending inside its first handshake message takes the prefix
 transition even with a full effect queue. It stores exactly the received
 prefix and its epoch, commits the selected nonce and preserves the FIFO. -/
@@ -112,5 +275,7 @@ theorem receive_prefix_step (w : Codec) (k : Crypto)
     · simpa only [next, retained, directions] using cursor
 
 #print axioms receive_prefix_step
+#print axioms receive_rejected_content_step
+#print axioms receive_wrong_epoch_step
 
 end TlsRust.HandshakeReceive

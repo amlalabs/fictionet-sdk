@@ -2,8 +2,18 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
+public import FictionetEngineTls.Groups.exporter_Hash
+public import FictionetEngineTls.Groups.record_AlertRecord
+public import FictionetEngineTls.Groups.tickets_Tickets
+public import FictionetEngineTls.Groups.transport_ReadState
+public import FictionetEngineTls.Groups.handshake_Reassembly
+public import FictionetEngineTls.Groups.delivery_Received
 public import FictionetEngineTls.Groups.read_RecordScratch
 public import FictionetEngineTls.Groups.read_OpenedWith
+public import FictionetEngineTls.Groups.record_Aead
+public import FictionetEngineTls.Groups.read_ReadKey
+public import FictionetEngineTls.Groups.record_WriteKey
+public import FictionetEngineTls.Groups.transport_Transport_live_mut
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -29,5 +39,28 @@ def read.RecordPreview.defer
   Result ((fictionet_core.piece.Piece B) × read.RecordScratch)
   := do
   ok (self.original, self.scratch)
+
+/-- [fictionet_engine_tls::delivery::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, fictionet_engine_tls::read::Read<A, fictionet_engine_tls::delivery::Receive<S>>>>, P, T>, fictionet_engine_tls::control::Output<fictionet_engine_tls::delivery::Received<B>>, N>}::reject_content]:
+    Source: 'engines/tls-engine/src/delivery.rs' -/
+def
+  delivery.TransportSessionConnectionBWriteAReadAReceivePTOutputReceivedN.reject_content
+  {B : Type _} {A : Type _} {S : Type _} {P : Type _} {T : Std.Usize} {N :
+  Std.Usize} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
+  Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+  (recordAeadInst : record.Aead A)
+  (self : transport.Transport (transport.Session (control.Connection B
+  (write.Write A (read.Read A (delivery.Receive S)))) P T) (control.Output
+  (delivery.Received B)) N) (ready : read.RecordPreview B)
+  (description : Std.U8) :
+  Result ((delivery.ContentStep B) × (transport.Transport (transport.Session
+    (control.Connection B (write.Write A (read.Read A (delivery.Receive S)))) P
+    T) (control.Output (delivery.Received B)) N))
+  := do
+  let (b, self1) ←
+    write.TransportSessionConnectionBWritePTOutputN.abort recordAeadInst self
+      description
+  massert b
+  let (_, rs) ← read.RecordPreview.defer ready
+  ok (delivery.ContentStep.Taken rs, self1)
 
 end fictionet_engine_tls

@@ -184,8 +184,7 @@ theorem close_step_after_open (w : Codec) (k : Crypto) (inst : Aead A)
       · simp [listed, TransportProofs.effect, Control.output, effect, effects, byte]
       · simpa only [closed, specRead, cursorSame] using cursor
   · have ran := receive_content_defers (writer := writer) wire scratch ready previewed owner
-      session opened payload peeked .Close classified (by intro h; cases h)
-      2#usize rfl (by simpa [fits] using outputRoom)
+      session opened payload peeked .Close classified 2#usize rfl (by decide) (by simpa [fits] using outputRoom)
     exact ⟨.Blocked wire ready.scratch, rust, ran, rfl, rfl,
       no_room w k cfg spec _ raw (byte level) prepared decoded emptyFragment stillActive
         (fun d out => (receive d out).mp) live.1 live.2.1 fits⟩
