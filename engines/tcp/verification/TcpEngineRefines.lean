@@ -124,3 +124,4 @@ import TcpEngineRefines.Receive.AckNeed
 import TcpEngineRefines.Receive.ReceiveFin
 import TcpEngineRefines.Receive.DecorateSack
 import TcpEngineRefines.Contracts
+import TcpEngineRefines.Trunk.FinishSegment
