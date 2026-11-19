@@ -154,12 +154,14 @@ theorem postSupported : Supported postCodec crypto postConfig := by
     a20, a21, _, a23⟩ := supported
   refine ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
     postFraming, a19, a20, ⟨a21.1, a21.2, a21.3, a21.4, a21.5, a21.6, a21.7⟩,
-    postCodec_extensions, a23.withCredentials rfl rfl fun cred hc s hs => ?_⟩
-  simp only [postConfig, List.mem_singleton] at hc
-  subst hc
-  simp only [certCredential, List.mem_singleton] at hs
-  subst hs
-  decide
+    postCodec_extensions, a23.1.withCredentials rfl rfl fun cred hc s hs => ?_,
+    credentialsOk_crypto _ fun cred hc s hs => ?_⟩
+  all_goals
+    simp only [postConfig, List.mem_singleton] at hc
+    subst hc
+    simp only [certCredential, List.mem_singleton] at hs
+    subst hs
+    decide
 
 theorem postWhole (m : Body) (decoded : postCodec.decode (encode m) = .message m []) :
     Frame (encode m) (encode m) [] := by
@@ -344,7 +346,7 @@ theorem postHelloStep :
     (by
       dsimp only [Codec.encodable, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
         Tls.listVec, Tls.extensionG, Tls.Bound.Holds]
-      simp +decide) chunk (by rfl) _ _ (Emit.all _ _)
+      simp +decide) chunk (chunk.one_record_of rfl) (by rfl) _ _ (Emit.all _ _)
   simpa [commitMessage, applyMessage, append, installEarly] using step
 
 theorem postFinishedStep :
@@ -362,7 +364,7 @@ theorem postFinishedStep :
         (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.send pAfterFinished bumped (.finished finishedBytes) .connected [.wire wire]
     (by rfl) (by rfl) (by rfl) (by simp) postSendChecks.2.2 (by trivial)
-    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk (by rfl) _ _ (Emit.all _ _)
+    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk chunk.one_record (by rfl) _ _ (Emit.all _ _)
   convert step using 1 <;>
     simp [bumped, wire, commitMessage, applyMessage, append, setTraffic, bumpWrite, bump,
       List.append_assoc]
@@ -535,7 +537,7 @@ theorem answerStep :
         (encode (.certificate emptyCertificate) ++ encode (.finished finishedBytes)) []
         answerWire [] (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.sendFlight pRequested _ bumped _ [.wire answerWire] [] (by rfl) (by rfl)
-    (by rfl) flight chunk (by rfl) _ _ (Emit.all _ _)
+    (by rfl) flight chunk (chunk.one_record_of rfl) (by rfl) _ _ (Emit.all _ _)
   convert step using 1
   · rfl
   · rw [pRespondingIs]
