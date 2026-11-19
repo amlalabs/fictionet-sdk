@@ -141,9 +141,16 @@ theorem helloWrite : Step exampleStart (.write .initial exampleBytes) [] h1 :=
 
 theorem helloSend : Step h1 (.send .initial 0 1200 helloHdr helloFrames)
     (sendOut h1 .initial 0 1200 helloHdr helloFrames) h2 := by
-  refine .send (after := 1) ?_ ?_ (.next (by hsimp) (by decide) (fun _ => rfl)) ?_ ?_ ?_ ?_ ?_ ?_
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ (fun _ _ => atMost_empty _ (by hsimp))
-    ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine Step.send (after := 1)
+    { sending := ?_, keys := ?_, reserve := (.next (by hsimp) (by decide) (fun _ => rfl)),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := (fun _ _ => atMost_empty _ (by hsimp)), responseCount := ?_, doneFirst := ?_,
+      firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_, packetSize := ?_,
+      permit := ?_, paced := ?_ }
     (.inl (by refine ⟨?_, ?_, ⟨exampleAddress, ?_, ?_⟩, ?_, ?_⟩ <;> hsimp))
   all_goals hsimp
 

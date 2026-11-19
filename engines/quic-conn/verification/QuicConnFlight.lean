@@ -391,7 +391,8 @@ theorem step_flight {s t : Machine} {ev : Event} {out : List Effect}
     · apply discard_flight; exact target.of_view rfl
     · exact target.of_view rfl
   case send =>
-    exact record_send_flight f (reserve_strict ‹Reserve _ _ _›).2.1
+    rename_i _ _ _ _ _ _ ok _
+    exact record_send_flight f (reserve_strict ok.reserve).2.1
   case sealFailure =>
     exact f.skipped (Nat.le_of_lt (reserve_strict ‹Reserve _ _ _›).2.2.1) rfl rfl rfl rfl
   case acked =>

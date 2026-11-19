@@ -813,7 +813,7 @@ theorem sent_at_next {s t : Machine} {space : Space} {number bytes : Nat} {heade
     (h : Step s (.send space number bytes header frames) out t)
     (tx : Effect.transmit space number bytes header frames ∈ out) : s.next space ≤ number := by
   cases h with
-  | send _ _ reserve => exact (reserve_strict reserve).2.1
+  | send ok _ => exact (reserve_strict ok.reserve).2.1
   | exhaust => simp at tx
   | keysExhausted => simp at tx
 

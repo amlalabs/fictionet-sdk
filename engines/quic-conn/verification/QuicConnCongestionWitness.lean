@@ -209,24 +209,31 @@ theorem after_periods :
 
 theorem after_send_one : Step z1 (.send .initial 1 1200 (hdrS 1) pingFrames)
     (sendOut z1 .initial 1 1200 (hdrS 1) pingFrames) a9 := by
-  apply Step.send (after := 2)
-    (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> csimp))
-    (reserve := .next (by csimp) (by decide) (fun h => by csimp at h))
-    (firstCrypto := by intro _ _ empty; have e := empty 0; csimp at e)
-    (room := fun _ _ => by
-      apply AtMost.le (Nat.zero_le _) (AtMost.none ?_)
-      rintro ⟨sp, k⟩ ⟨r, at_, unacked, _⟩
-      cases sp with
-      | initial =>
-          by_cases zero : k = 0
-          · subst k
-            csimp at at_
-            subst r
-            cases unacked
-          · csimp at at_
-            simp [zero] at at_
-      | handshake => csimp at at_
-      | application => csimp at at_)
+  refine Step.send (after := 2)
+    { sending := ?_, keys := ?_, reserve := .next (by csimp) (by decide) (fun h => by csimp at h),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ _ => by
+          apply AtMost.le (Nat.zero_le _) (AtMost.none ?_)
+          rintro ⟨sp, k⟩ ⟨r, at_, unacked, _⟩
+          cases sp with
+          | initial =>
+              by_cases zero : k = 0
+              · subst k
+                csimp at at_
+                subst r
+                cases unacked
+              · csimp at at_
+                simp [zero] at at_
+          | handshake => csimp at at_
+          | application => csimp at at_,
+      responseCount := ?_, doneFirst := ?_,
+      firstCrypto := by intro _ _ empty; have e := empty 0; csimp at e, lastShort := ?_,
+      onePerLevel := ?_, sameId := ?_, packetSize := ?_, permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> csimp))
   all_goals csimp
   intro higher
   cases higher <;> simp
@@ -279,13 +286,20 @@ theorem after_probe_one : Step a11 (.probe .initial) [] a12 :=
 
 theorem after_send_two : Step a12 (.send .initial 2 1200 (hdrS 2) pingFrames)
     (sendOut a12 .initial 2 1200 (hdrS 2) pingFrames) a13 := by
-  apply Step.send (after := 3)
-    (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> csimp))
-    (reserve := .next (by csimp) (by decide) (fun h => by csimp at h))
-    (firstCrypto := by intro _ _ empty; have e := empty 0; csimp at e)
-    (room := fun _ _ => by
-      change AtMost (SentHeld a11) (a11.config.sentLimit - 1)
-      exact after_room_one)
+  refine Step.send (after := 3)
+    { sending := ?_, keys := ?_, reserve := .next (by csimp) (by decide) (fun h => by csimp at h),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ _ => by
+          change AtMost (SentHeld a11) (a11.config.sentLimit - 1)
+          exact after_room_one,
+      responseCount := ?_, doneFirst := ?_,
+      firstCrypto := by intro _ _ empty; have e := empty 0; csimp at e, lastShort := ?_,
+      onePerLevel := ?_, sameId := ?_, packetSize := ?_, permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> csimp))
   all_goals csimp
 
 theorem after_flush_two : Step a13 (.flush 1200) [.datagram 1200 addr] a14 := by
@@ -356,13 +370,20 @@ theorem after_probe_three : Step a17 (.probe .initial) [] a18 :=
 
 theorem after_send_three : Step a18 (.send .initial 3 1200 (hdrS 3) pingFrames)
     (sendOut a18 .initial 3 1200 (hdrS 3) pingFrames) a19 := by
-  apply Step.send (after := 4)
-    (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> csimp))
-    (reserve := .next (by csimp) (by decide) (fun h => by csimp at h))
-    (firstCrypto := by intro _ _ empty; have e := empty 0; csimp at e)
-    (room := fun _ _ => by
-      change AtMost (SentHeld a17) (a17.config.sentLimit - 1)
-      exact after_room_three)
+  refine Step.send (after := 4)
+    { sending := ?_, keys := ?_, reserve := .next (by csimp) (by decide) (fun h => by csimp at h),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ _ => by
+          change AtMost (SentHeld a17) (a17.config.sentLimit - 1)
+          exact after_room_three,
+      responseCount := ?_, doneFirst := ?_,
+      firstCrypto := by intro _ _ empty; have e := empty 0; csimp at e, lastShort := ?_,
+      onePerLevel := ?_, sameId := ?_, packetSize := ?_, permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> csimp))
   all_goals csimp
 
 theorem after_flush_three : Step a19 (.flush 1200) [.datagram 1200 addr] a20 := by

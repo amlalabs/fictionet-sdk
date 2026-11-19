@@ -66,10 +66,17 @@ theorem clock_reset : Step f7 (.clock 1500) [] waiting :=
 set_option maxHeartbeats 1000000 in
 theorem send_waiting : Step waiting (.send .initial 2 1200 (retryHdr 2) againFrames)
     (sendOut waiting .initial 2 1200 (retryHdr 2) againFrames) sending := by
-  apply Step.send (after := 3)
-    (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> rtsimp))
-    (reserve := .next (by rtsimp) (by decide) (fun h => by rtsimp at h))
-    (room := fun _ _ => atMost_empty _ (fun sp k => by cases sp <;> rtsimp))
+  refine Step.send (after := 3)
+    { sending := ?_, keys := ?_, reserve := .next (by rtsimp) (by decide) (fun h => by rtsimp at h),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ _ => atMost_empty _ (fun sp k => by cases sp <;> rtsimp), responseCount := ?_,
+      doneFirst := ?_, firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_, sameId := ?_,
+      packetSize := ?_, permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> rtsimp))
   all_goals rtsimp
 
 theorem flush_sending : Step sending (.flush 1200) [.datagram 1200 addr] sent := by

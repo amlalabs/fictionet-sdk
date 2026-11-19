@@ -116,12 +116,19 @@ theorem probe_first : Step d (.probe .initial) [] e := by
 
 theorem send_probe : Step e (.send .initial 1 1200 (hdrS 1) probeFrames)
     (sendOut e .initial 1 1200 (hdrS 1) probeFrames) f := by
-  apply Step.send (after := 2)
-    (padded := .inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> xsimp))
-    (reserve := .next (by xsimp) (by decide) (fun q => by xsimp at q))
-    (room := fun _ _ => AtMost.le (by xsimp)
-      (atMost_single (a := (Space.initial, 0)) fun ⟨sp, n⟩ ⟨r, at_, _, _⟩ => by
-        cases sp <;> by_cases zero : n = 0 <;> xsimp at at_ ⊢ <;> simp_all))
+  refine Step.send (after := 2)
+    { sending := ?_, keys := ?_, reserve := .next (by xsimp) (by decide) (fun q => by xsimp at q),
+      skip := ?_, applicationReady := ?_, fresh := ?_, usable := ?_, nonempty := ?_, version := ?_,
+      negotiated := ?_, framesValid := ?_, encoded := ?_, oldLevel := ?_, headerOk := ?_,
+      path := ?_, preferredId := ?_, closingRate := ?_, noAckLoop := ?_, ackOnly := ?_,
+      ackPiggyback := ?_, oneAck := ?_, closeContents := ?_, closeLevel := ?_, pathUsable := ?_,
+      oneChallenge := ?_, challengeRate := ?_, challengeRoom := ?_,
+      room := fun _ _ => AtMost.le (by xsimp)
+        (atMost_single (a := (Space.initial, 0)) fun ⟨sp, n⟩ ⟨r, at_, _, _⟩ => by
+          cases sp <;> by_cases zero : n = 0 <;> xsimp at at_ ⊢ <;> simp_all),
+      responseCount := ?_, doneFirst := ?_, firstCrypto := ?_, lastShort := ?_, onePerLevel := ?_,
+      sameId := ?_, packetSize := ?_, permit := ?_, paced := ?_ }
+    (.inl (by refine ⟨?_, ?_, ⟨addr, ?_, ?_⟩, ?_, ?_⟩ <;> xsimp))
   all_goals first | (xsimp; done) | (xsimp; omega) |
     (xsimp; intro top got largest; have seven := largest 7 (by simp); omega) |
     (xsimp; exact ⟨7, 0, 0, [], none, by simp⟩) |
@@ -272,9 +279,14 @@ theorem ack_blocked {s : Machine} (r : Reachable s) (live : Live s.phase)
   match step with
   | .exhaust .. => simp at tx
   | .keysExhausted .. => simp at tx
-  | .send (nonempty := nonempty) (framesValid := framesValid) (encoded := encoded)
-      (headerOk := headerOk) (oneAck := oneAck) (room := room)
-      (packetSize := packetSize) (padded := padded) .. =>
+  | .send ok padded =>
+    have nonempty := ok.nonempty
+    have framesValid := ok.framesValid
+    have encoded := ok.encoded
+    have headerOk := ok.headerOk
+    have oneAck := ok.oneAck
+    have room := ok.room
+    have packetSize := ok.packetSize
     have notFlight : ¬ InFlight frames := by
       intro flight
       have room := room live flight
@@ -357,7 +369,9 @@ theorem clock_ack_blocked {s : Machine} (mem : ClockState s) (sp : Space) (numbe
   | handshake | application =>
     rintro ⟨ev, out, t, step, n, bytes, hdr, frames, rfl, tx, _⟩
     match step with
-    | .send (keys := keys) .. => (rcases mem with rfl | rfl | rfl | rfl | rfl) <;> xsimp at keys
+    | .send ok _ =>
+      have keys := ok.keys
+      (rcases mem with rfl | rfl | rfl | rfl | rfl) <;> xsimp at keys
     | .exhaust .. => simp at tx
     | .keysExhausted .. => simp at tx
 

@@ -104,11 +104,11 @@ theorem record_send_sent (s : Machine) (sp : Space) (number bytes : Nat) (header
 theorem send_sent (h : Step s (.send sp number bytes header frames) out t) (space : Space) (k : Nat) :
     t.sent space k = s.sent space k ∨ t.sent space k = none ∨ (space = sp ∧ k = number ∧ s.next sp ≤ k) := by
   cases h with
-  | send _ _ reserve =>
+  | send ok _ =>
       rcases record_send_sent s sp number bytes header frames space k with same | gone | ⟨rfl, rfl⟩
       · exact .inl same
       · exact .inr (.inl gone)
-      · exact .inr (.inr ⟨rfl, rfl, (reserve_strict reserve).2.1⟩)
+      · exact .inr (.inr ⟨rfl, rfl, (reserve_strict ok.reserve).2.1⟩)
   | exhaust => exact .inl rfl
   | keysExhausted => exact .inl rfl
 

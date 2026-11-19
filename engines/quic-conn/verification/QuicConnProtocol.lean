@@ -250,8 +250,9 @@ theorem send_refines {s t : Machine} {space : Space} {number bytes : Nat} {heade
       wire.PermittedIn (protocolPacketType space) := by
   cases step
   case send =>
-    have framesValid : ∀ frame ∈ frames, SendFrame s space header.address frame := by assumption
-    have encoded : ∀ frame ∈ frames, WellFormedFrame frame := by assumption
+    rename_i _ ok _
+    have framesValid := ok.framesValid
+    have encoded := ok.encoded
     intro frame member
     obtain ⟨wire, image, mapped, encoding⟩ := frame_encodable (encoded frame member)
     obtain ⟨other, same, permitted⟩ := frame_permitted (framesValid frame member).1
@@ -632,11 +633,11 @@ theorem send_image {s t : Machine} {space : Space} {number bytes : Nat} {header 
           (SendPacket space v header spin sealed).packetType? = some (protocolPacketType space) ∧
           image.length = bytes := by
   cases step with
-  | send _ _ _ _ _ _ _ _ version _ _ encoded _ headerOk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize _ _ =>
+  | send ok _ =>
     have size : bytes = PacketBytes space header.destinationId header.sourceId header.token
         (header.bits / 8) (FramesBytes frames) := by
-      exact packetSize.2.2.1.1
-    obtain ⟨bits, trunc, -, -⟩ := headerOk.2.2.2.2
+      exact ok.packetSize.2.2.1.1
+    obtain ⟨bits, trunc, -, -⟩ := ok.headerOk.2.2.2.2
     have number : 1 ≤ header.bits / 8 ∧ header.bits / 8 ≤ 4 ∧
         header.truncated < 2 ^ (8 * (header.bits / 8)) := by
       rw [trunc]
@@ -644,10 +645,10 @@ theorem send_image {s t : Machine} {space : Space} {number bytes : Nat} {header 
       rcases bits with e | e | e | e <;> rw [e] <;> refine ⟨by decide, by decide, Nat.mod_lt _ (by decide)⟩
     obtain ⟨wires, plain, all, encs, plen, image⟩ := packet_bytes_image space v header.destinationId
       header.sourceId header.token (header.bits / 8) header.truncated header.keyPhase frames ids
-      number encoded
+      number ok.encoded
       (fun ini => by subst ini; simp only [PacketBytes] at size; omega)
       (by cases space <;> simp only [PacketBytes] at size <;> omega)
-    refine ⟨version ▸ named, headerOk.2.2.2.1, wires, plain, all, encs, plen, fun spin sealed len => ?_⟩
+    refine ⟨ok.version ▸ named, ok.headerOk.2.2.2.1, wires, plain, all, encs, plen, fun spin sealed len => ?_⟩
     obtain ⟨img, pnOff, ok, kind, imgLen⟩ := image spin sealed len
     exact ⟨img, pnOff, ok, kind, imgLen.trans size.symm⟩
   | _ => simp at sent
