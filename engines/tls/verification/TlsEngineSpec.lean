@@ -27,7 +27,7 @@ required by this existing endpoint profile remain so.
 | 2.2, 4.2.11 | Each PSK has its fixed hash and early-data parameters. | `Psk`, `SentHello`, `selectedPsk`, `EarlyParameters` |
 | 3, 4, 6 | Lengths, vectors, handshake types and bodies have their exact wire grammar; malformed peer encodings produce decode_error. | `Tls.Grammar.Parses`, `Tls.Body.syn`, `Consume.malformed`, `Step.malformedRecord`, `recordChecks` |
 | 4.1.2 | Initial/retry ClientHello positions are enforced; legacy_version and compression are fixed; unknown offers are ignored. | `nextPhase`, `SentHello`, `helloChecks`, `extChecks` |
-| 4.1.2 | Compatibility session IDs are cached or fresh thirty-two-octet values; repeated ClientHello preserves all fields except permitted changes. | `SentHello`, `RetryHello`, `RetryOrder` |
+| 4.1.2 | Compatibility session IDs are cached or fresh thirty-two-octet values; repeated ClientHello preserves all fields except permitted changes. | `SentHello`, `RetryHello`, `RetryOrder`, `FreshOk` |
 | 4.1.3 | ServerHello echoes the session ID, chooses an offered supported suite, has zero compression and TLS 1.3 selected version. | `commonHelloChecks`, `ServerChecks`, `SentServerHello` |
 | 4.1.3, 4.1.4 | Identify HRR by its fixed random; check downgrade sentinels; no second HRR; retry makes a change and retains suite/version/group. | `Supported`, `commonHelloChecks`, `RetryChecks`, `RetryHello`, `ServerChecks`, `commitMessage` |
 | 4.2 | No duplicate, misplaced or unsolicited response extensions except HRR cookie. | `ExtensionsOk`, `Responses`, `extChecks`, `placements` |
@@ -45,7 +45,7 @@ required by this existing endpoint profile remain so.
 | 4.2.9 | PSK offers require modes; use only offered modes; psk_ke has no share and psk_dhe_ke has shares. | `helloChecks`, `ServerChecks`, `SentServerHello`, `placements` |
 | 4.2.10 | Early keys use the first PSK; ticket ages are fresh; accepted early data retains the PSK's suite/version/ALPN. | `SentHello`, `earlyPsk`, `EarlyParameters`, `eeChecks`, `installEarly` |
 | 4.2.10 | Reject/skip early data or acknowledge it only with valid matching parameters; retry removes early_data. | `eeChecks`, `RetryHello`, `Skippable`, `ReceiveRecord`, `earlyAllowed` |
-| 4.2.10 | Accepted early records use normal errors; ordinary application input cannot silently resend rejected early data. | `ReceiveRecord`, `contentChecks`, `Input`, `Step.application` |
+| 4.2.10, A.2 | Accepted early records use normal errors: a record the early key does not open ends the connection with bad_record_mac, with no handshake-key retry; ordinary application input cannot silently resend rejected early data. | `ReceiveRecord`, `ReceiveRecord.badMac`, `contentChecks`, `Input`, `Step.application` |
 | 4.2.11 | pre_shared_key is last; binder count equals identity count; validate selected binder before accepting the PSK. | `helloChecks`, `SentHello`, `binderTranscript`, `binder`, `SelectedBinder`, `Step.invalidSelectedBinder` |
 | 4.2.11 | Client checks selected index, compatible PSK hash, required shares and early-data index zero; ignore external ticket ages. | `ServerChecks`, `selectedPsk`, `SelectedBinder`, `eeChecks` |
 | 4.2.11.1 | Tickets are not used past lifetime; obfuscated age uses milliseconds modulo 2^32. | `SentHello`, `SelectedBinder`, `SentServerHello`, `Psk`, `State.nowMs` |
@@ -75,13 +75,15 @@ required by this existing endpoint profile remain so.
 | 5.2 | Ciphertext is at most 2^14+256 and inner plaintext at most 2^14+1; AEAD expansion at most 255; bad authentication is bad_record_mac. | `Supported`, `SendRecord`, `ReceiveRecord` |
 | 5.3 | Each traffic key starts sequence zero; increment per record and never wrap; nonce range permits at least eight octets and nonce XOR uses full sequence. | `Supported`, `Traffic`, `installHandshake`, `installApplication`, `bump`, `keyBytes`, `nonce`, `SendRecord`, `ReceiveRecord` |
 | 5.4 | Padding is zero, scanning stays within decrypted bytes, all-zero plaintext and empty handshake/alert content fail. | `inner`, `splitInner`, `contentChecks`, `ReceiveRecord` |
-| 6 | Error/unknown alerts are fatal regardless of level; sent error alerts have fatal level; error stops traffic and erases secrets. | `Deliver`, `Abort`, `erase`, `Step.ignored`, `Tls.AlertSendOk` |
+| 6 | Error/unknown alerts are fatal regardless of level; sent error alerts have fatal level; error stops traffic and erases secrets. Alerts are protected "as specified by the current connection state". | `Deliver`, `Abort`, `erase`, `Step.ignored`, `Tls.AlertSendOk`, `recordTraffic` |
+| A.1, A.2 | After the ServerHello a client alert goes under the handshake key, except from an accepting EncryptedExtensions to EndOfEarlyData, where the server still reads under the early key. | `recordTraffic`, `bumpWrite`, `writeTraffic` |
 | 6, 6.2 | Malformed/semantically invalid peer messages close with the required alert; no additional data after a fatal error. | `fault`, `Consume`, `ReceiveRecord`, `Abort`, `Transition.input` |
 | 6.1 | Ignore data after peer closure; send close_notify before local write closure; require peer close_notify before reporting clean end, otherwise report truncation. | `Step.ignored`, `Step.close`, `Step.cleanEnd`, `Step.truncatedEnd`, `Step.transportFailure`, `Deliver` |
+| 5.5, 6.1, 6.2 | Under every protected key application data leaves two records (a KeyUpdate and an alert), a handshake record one (an alert), and an alert may take the last; user_canceled is sent once, with a record left for close_notify, and with one record left the cancel is carried by close_notify alone. | `recordReserve`, `SendRecord`, `AlertRoom`, `Step.cancel`, `Step.cancelClose` |
 | 7.1, B.4 | Bind the suite's HKDF hash to the protocol assignment; use fixed HKDF labels and transcript cutoffs; derive early, handshake, application, exporter and resumption secrets at the specified stages. | `RecordServicesOk.suiteHash`, `ReceiveHandshake.suite_hash`, `HkdfLabelEncoding`, `Supported`, `extract`, `expandLabel`, `derive`, `installEarly`, `installHandshake`, `installApplication`, `resumptionForTicket` |
 | 7.2, 7.3 | Update traffic secret using traffic upd; derive key/IV from the current directional secret. | `commitMessage`, `keyBytes`, `nonce` |
 | 7.4.1, 7.4.2 | Preserve the full FFDHE/ECDHE shared-secret width, including leading zeros; reject all-zero X25519/X448. | `SharedSecretOk`, `GroupServicesOk`, `ServerChecks`, `agreement` |
-| 7.5 | Use exporter_master_secret unless early use is explicitly requested; absent and empty contexts are equivalent. | `Input.exporter`, `Input.earlyExporter`, `exporter`, `Step.exporter`, `Step.earlyExporter` |
+| 7.5 | Use exporter_master_secret unless early use is explicitly requested, and only once it is installed; absent and empty contexts are equivalent. | `Input.exporter`, `Input.earlyExporter`, `exporter`, `Step.exporter`, `Step.earlyExporter`, `exporter_enabled` |
 | 9.1 | Support required AES-GCM, RSA and ECDSA schemes and secp256r1. | `Supported` |
 | 9.2 | Implement mandatory extensions; signatures/groups accompany non-PSK hellos; groups and shares occur together; server rejects missing requirements. | `Tls.MandatoryExt`, `Tls.Recognition`, `helloChecks`, `extChecks` |
 | 9.3 | Support advertised parameters and ignore unknown offers and ticket extensions. | `Supported`, `SentHello`, `ServerChecks`, `extChecks`, `interpreted` |
@@ -506,6 +508,10 @@ structure Crypto where
   supplied by the PKI service. Signature parameters come from the certificate DER. -/
   signerKeyParameters : Bytes → Option Bytes
   beginsPath : Bytes → Bool
+  /-- RFC 8446 sections 4.2.3 and 4.4.2.2: whether the certificate library
+  validates one of this endpoint's own X.509 chains ("no valid certificate
+  chain can be produced without it"), independently of TLS offers. -/
+  ownChainValid : List Bytes → Bool
   /-- Sections 4.2.3 and 4.4.3: enforce the public-key algorithm and
   restrictions, including RSAE versus PSS OIDs, matching hash and MGF1 hash,
   PSS salt equal to digest length, and ECDSA curve and hash compatibility. -/
@@ -662,16 +668,23 @@ def SharedSecretOk (group : UInt16) (secret : Bytes) : Prop :=
   (group = 259 → secret.length = 768) ∧
   (group = 260 → secret.length = 1024)
 
+/-- Engine limit on a private key-share value. RFC 8446 section 4.2.7 lists
+the groups; the largest, ffdhe8192 (RFC 7919), has 1024-octet elements, and
+the scalars of section 4.2.8.2 are at most 66 octets. -/
+def privateKeyLimit : Nat := 1024
+
 /-- RFC 8446 sections 4.2.8.1, 4.2.8.2 and 7.4: bind primitive public
 validation and agreement to the protocol's definitions, including the
 mandatory all-zero rejection. The public output obligation applies to
-generated private values rather than arbitrary byte strings. -/
+generated private values rather than arbitrary byte strings. A private
+value is at most `privateKeyLimit` octets. -/
 def GroupServicesOk (k : Crypto) (groups : List UInt16) : Prop :=
   ∀ group ∈ groups,
     (∀ peer, k.validPublic group peer = true → Tls.ShareValid group peer) ∧
     (∀ seed, Tls.SentShareValid group (k.publicKey group (k.privateKey group seed))) ∧
     (∀ privateValue peer secret, k.agree group privateValue peer = some secret →
-      Tls.ShareValid group peer ∧ SharedSecretOk group secret)
+      Tls.ShareValid group peer ∧ SharedSecretOk group secret) ∧
+    (∀ seed, (k.privateKey group seed).length ≤ privateKeyLimit)
 
 /-- RFC 8446 section 4.4.2.4: certificate signature algorithms using MD5
 ("MUST abort") or SHA-1 ("RECOMMENDED" abort, required here as SHOULDs are)
@@ -689,7 +702,11 @@ certificate service recognizes the actual protocol-spec DER syntax and
 enforces both families' PSS certificate parameters, including the PSS signing
 key's exact parameters when present. RSAE key parameters are not PSS
 parameters. X.509 path validation is the `x509` service, sound and complete
-for the X.509 path specification (RFC 8446 section 4.4.2.4). -/
+for the X.509 path specification (RFC 8446 section 4.4.2.4). The key read
+from a certificate entry is no longer than the entry: an X.509
+subjectPublicKeyInfo is a field of the certificate (RFC 5280 section
+4.1.2.7) and a raw public-key entry is the SubjectPublicKeyInfo itself
+(RFC 7250 section 3). -/
 def CertificateServicesOk (k : Crypto) (cfg : Config) : Prop :=
   (∀ bytes, k.certificateSyntax 0 bytes = true ↔ Tls.DerX509v3 bytes) ∧
   (∀ bytes, k.certificateSyntax 2 bytes = true ↔ Tls.DerSubjectPublicKeyInfo bytes) ∧
@@ -700,7 +717,8 @@ def CertificateServicesOk (k : Crypto) (cfg : Config) : Prop :=
       (if pssKeyOid then k.signerKeyParameters certificate else none)) ∧
   X509Spec.Path.TlsCertificate.ServiceOk cfg.x509 cfg.trustStore k.x509 ∧
   (∀ alg key tbs signature, cfg.x509.signature alg key tbs signature →
-    alg.algorithm ∉ weakCertificateSignatures)
+    alg.algorithm ∉ weakCertificateSignatures) ∧
+  (∀ bytes, (k.certKey bytes).length ≤ bytes.length)
 
 /-- RFC 8446 section 7.1: Codec.label serializes the complete HkdfLabel;
 expandLabel supplies the tls13 prefix before invoking it. -/
@@ -851,10 +869,60 @@ structure RecordServicesOk (w : Codec) (k : Crypto) : Prop where
   crypto service cannot reinterpret a registered wire identifier. -/
   suiteHash : ∀ s info, k.suite s = some info → Tls.suiteHash s = some info.hash
 
-/-- RFC 8446 sections 4.2.3, 4.2.8, 4.4.2, 5.3, 5.5, 7.1, 7.4 and 9.1. The
-last clause gives the effect queue room for everything one peer record can
-produce: a ticket effect for each ticket still storable, the two handshake
-completion effects, and the four effects of a fatal alert. -/
+/-- RFC 8701 sections 2, 3.2 and 4.2: GREASE values are reserved ("no
+longer available"), and "Servers MUST NOT negotiate any GREASE value",
+"Clients MUST NOT negotiate any GREASE value". The engine negotiates
+groups from `groups`, CertificateVerify schemes from its credentials'
+`schemes` and protocols from `alpn`, so none of them holds a GREASE value.
+(Cipher suites need no clause: a supported suite has a TLS 1.3 hash, which
+no GREASE value has.) -/
+def GreaseFree (cfg : Config) : Prop :=
+  (∀ g ∈ cfg.groups, ¬ Tls.IsGrease g) ∧
+  (∀ cred ∈ cfg.credentials, ∀ s ∈ cred.schemes, ¬ Tls.IsGrease s) ∧
+  (∀ n ∈ cfg.alpn, ¬ Tls.IsGreaseAlpn n)
+
+/-- RFC 8446 sections 4.2.3 and 4.4.3. -/
+def legacySignature (s : UInt16) : Bool :=
+  [0x0201, 0x0203, 0x0401, 0x0501, 0x0601].contains s
+/-- RFC 8446 sections 4.2.3. -/
+def unallocatedSignature (s : UInt16) : Bool :=
+  s.toNat / 256 ≤ 6 && s.toNat % 256 ≤ 3 &&
+  !([0x0201, 0x0203, 0x0401, 0x0403, 0x0501, 0x0503, 0x0601, 0x0603] :
+    List UInt16).contains s
+
+/-- Engine limit. RFC 8446 section 4.6.3 updates only application keys, so
+every protected handshake message of one side goes under one key. A server
+sends at most five (EncryptedExtensions, CertificateRequest, Certificate,
+CertificateVerify, Finished), a client three. A message is under 2^24 + 4
+octets (section 4), which is 1025 records of 2^14 octets (section 5.1).
+Section 5.5's limits for the defined suites are far above this
+(AES-GCM: 2^24.5 records). -/
+def handshakeRecords : Nat := 5 * 1025
+
+/-- RFC 8446 sections 4.2.3 and 4.4.3: a credential's schemes are
+CertificateVerify schemes (RSASSA-PKCS1-v1_5 and SHA-1 "refer solely to
+signatures which appear in certificates"), its private key is the key of
+its leaf certificate, and a signature fits `opaque signature<0..2^16-1>`. -/
+def CredentialsOk (k : Crypto) (cfg : Config) : Prop :=
+  ∀ cred ∈ cfg.credentials, ∀ s ∈ cred.schemes,
+    legacySignature s = false ∧ unallocatedSignature s = false ∧
+    ∀ leaf rest, cred.chain = leaf :: rest → k.keyCompatible leaf s = true → ∀ content,
+      k.verify s (k.certKey leaf) content (k.sign s cred.signingKey content) = true ∧
+      (k.sign s cred.signingKey content).length < 2 ^ 16
+
+/-- RFC 8446 section 4.1.2 and Appendix C.1: the entropy source returns as
+many octets as it is asked for. -/
+def FreshOk (k : Crypto) : Prop := ∀ draw length, (k.fresh draw length).length = length
+
+/-- RFC 8446 sections 4.2.3, 4.2.8, 4.4.2, 4.4.3, 4.6.3, 5.3, 5.5, 7.1, 7.4
+and 9.1, and RFC 8701 (`GreaseFree`). The `outputLimit` clause gives the
+effect queue room for everything one peer record can produce: a ticket
+effect for each ticket still storable, the two handshake completion effects,
+and the four effects of a fatal alert. Every suite's record limit leaves
+room for a full handshake flight under one key and one more record for a
+fatal alert (`handshakeRecords`), every credential signs
+(`CredentialsOk`), and the entropy source returns the octets asked
+for (`FreshOk`). -/
 def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
   0x1301 ∈ cfg.suites ∧ 0x1302 ∈ cfg.suites ∧ 0x1303 ∈ cfg.suites ∧
   23 ∈ cfg.groups ∧ 29 ∈ cfg.groups ∧
@@ -863,14 +931,15 @@ def Supported (w : Codec) (k : Crypto) (cfg : Config) : Prop :=
   0x0403 ∈ cfg.certificateAlgorithms ∧
   (∀ s ∈ cfg.suites, ∃ info, k.suite s = some info ∧
     8 ≤ info.nonceMax ∧ max 8 info.nonceMin ≤ info.nonceMax ∧
-    info.expansion ≤ 255 ∧ 1 < info.recordLimit ∧ info.recordLimit ≤ 2 ^ 64 ∧
+    info.expansion ≤ 255 ∧ handshakeRecords < info.recordLimit ∧ info.recordLimit ≤ 2 ^ 64 ∧
     ((s = 0x1301 ∨ s = 0x1302) → info.recordLimit * info.recordLimit < 2 ^ 49)) ∧
   w.retryRandom.length = 32 ∧ 0 < cfg.ticketMaterialLifetime ∧
   GroupServicesOk k cfg.groups ∧ CertificateServicesOk k cfg ∧
   w.retryRandom = Tls.helloRetryRequestRandom ∧
   (∀ label context length, w.label label context length = HkdfLabelEncoding label context length) ∧
   CodecFraming w ∧ AeadServicesOk k ∧ cfg.ticketLimit + 6 ≤ cfg.outputLimit ∧
-  RecordServicesOk w k ∧ CodecExtensions w
+  RecordServicesOk w k ∧ CodecExtensions w ∧ GreaseFree cfg ∧ CredentialsOk k cfg ∧
+  FreshOk k
 
 /-- RFC 8446 sections 4. -/
 inductive Phase where
@@ -920,6 +989,12 @@ inductive Effect where
   | log (description : UInt8)
   | exported (bytes : Bytes) (early : Bool)
   deriving DecidableEq, Repr
+
+/-- A sealed record (RFC 8446 section 5.3: records leave in the order they
+were sealed). -/
+def Effect.isWire : Effect → Bool
+  | .wire _ => true
+  | _ => false
 
 /-- RFC 8446 sections 4, 5, 6 and 7. -/
 structure State where
@@ -1030,14 +1105,6 @@ def nameOf (w : Codec) (ch : ClientHello) : Bytes :=
   | some (.names ns) => ((ns.find? fun n => n.nameType == 0).map Tls.ServerName.name).getD []
   | _ => []
 
-/-- RFC 8446 sections 4.2.3 and 4.4.3. -/
-def legacySignature (s : UInt16) : Bool :=
-  [0x0201, 0x0203, 0x0401, 0x0501, 0x0601].contains s
-/-- RFC 8446 sections 4.2.3. -/
-def unallocatedSignature (s : UInt16) : Bool :=
-  s.toNat / 256 ≤ 6 && s.toNat % 256 ≤ 3 &&
-  !([0x0201, 0x0203, 0x0401, 0x0403, 0x0501, 0x0503, 0x0601, 0x0603] :
-    List UInt16).contains s
 /-- RFC 8446 sections 4.2.3. -/
 def sha1 (s : UInt16) : Bool := s == 0x0201 || s == 0x0203
 
@@ -1348,6 +1415,58 @@ def RetryOpen (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop :=
   ((∃ g ∈ cfg.groups, grouped w (helloOf c) g) ∧ Has (helloOf c).exts 13) ∨
     ∃ i, BinderPsk w k cfg c i
 
+/-- RFC 8446 sections 4.2.3 and 4.4.2.2. -/
+def ChainFits (w : Codec) (k : Crypto) (es : List Extension) (cred : Credential) : Prop :=
+  (∃ leaf rest, cred.chain = leaf :: rest ∧ ∃ ss scheme, sigs w es ss ∧
+    scheme ∈ ss ∧ scheme ∈ cred.schemes ∧ k.keyCompatible leaf scheme = true) ∧
+  (cred.certificateType = 0 → ∀ cert ∈ cred.chain, k.beginsPath cert = false →
+    ∃ ss scheme, certSigs w es ss ∧ k.certScheme cert = some scheme ∧ scheme ∈ ss)
+
+/-- RFC 8446 sections 4.2.3. -/
+def NoSha1 (k : Crypto) (cred : Credential) : Prop :=
+  ∀ cert ∈ cred.chain, k.beginsPath cert = false →
+    ∀ scheme, k.certScheme cert = some scheme → sha1 scheme = false
+
+/-- RFC 8446 sections 4.2.3, 4.4.2.2 and 4.4.3: an X.509 credential whose
+certificates, apart from those that begin a path, are signed with schemes
+the peer advertised for certificates. When no credential is, "no valid
+certificate chain can be produced without unsupported algorithms", and a
+server's CertificateVerify may use a scheme the client did not offer. -/
+def ChainSigned (w : Codec) (k : Crypto) (es : List Extension) (cred : Credential) : Prop :=
+  cred.certificateType = 0 ∧ cred.chain ≠ [] ∧
+  ∀ cert ∈ cred.chain, k.beginsPath cert = false →
+    ∃ ss scheme, certSigs w es ss ∧ k.certScheme cert = some scheme ∧ scheme ∈ ss
+
+/-- Sections 4.4.2.2 and 4.4.3: a nonempty credential store alone does not
+provide a usable authentication choice. The leaf must sign with an allowed
+CertificateVerify scheme, and a compatible chain is preferred when available.
+Raw public keys use the negotiated certificate-type offer. -/
+def UsableCredential (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop :=
+  ∃ cred ∈ cfg.credentials, ∃ leaf rest scheme,
+    cred.chain = leaf :: rest ∧ scheme ∈ cred.schemes ∧ scheme ∈ cfg.signatureAlgorithms ∧
+    legacySignature scheme = false ∧ unallocatedSignature scheme = false ∧
+    k.keyCompatible leaf scheme = true ∧
+    (cred.certificateType = 0 → k.signingAllowed leaf = true) ∧
+    (cred.certificateType = 0 ∨
+      (cred.certificateType = 2 ∧ rest = [] ∧ ∃ types,
+        ExtIs w (helloOf c).exts 20 (.certificateTypes types) ∧ 2 ∈ types)) ∧
+    ((∃ available ∈ cfg.credentials, available.certificateType = cred.certificateType ∧
+       ChainFits w k (helloOf c).exts available) →
+      ChainFits w k (helloOf c).exts cred) ∧
+    (cred.certificateType = 0 → ∀ certificate ∈ cred.chain,
+      k.beginsPath certificate = false → ∀ scheme, k.certScheme certificate = some scheme →
+        sha1 scheme = true → ∃ ss, certSigs w (helloOf c).exts ss ∧ scheme ∈ ss) ∧
+    ((∃ available ∈ cfg.credentials, ChainFits w k (helloOf c).exts available ∧ NoSha1 k available) →
+      NoSha1 k cred) ∧
+    (cred.certificateType = 0 →
+      (∃ available ∈ cfg.credentials, ChainSigned w k (helloOf c).exts available) →
+      ChainSigned w k (helloOf c).exts cred) ∧
+    (cred.certificateType = 0 →
+      (∃ available ∈ cfg.credentials, available.certificateType = 0 ∧ available.chain ≠ [] ∧
+        k.ownChainValid available.chain = true ∧
+        NoSha1 k available) → NoSha1 k cred) ∧
+    ∃ schemes, sigs w (helloOf c).exts schemes ∧ scheme ∈ schemes
+
 /-- The sender's rules for a ServerHello or HelloRetryRequest. A
 HelloRetryRequest carries only supported_versions, cookie and key_share,
 and a ServerHello only supported_versions, key_share and pre_shared_key,
@@ -1381,7 +1500,15 @@ the server does not select it. Without this clause the engine could select
 an expired ticket whose binder validates and then abort with decrypt_error
 (`Step.invalidSelectedBinder`, whose `SelectedBinder` includes freshness),
 an abort `Tls.ServerAbort` does not allow. RFC 8446 sections 4.2.11 and
-4.6.1. -/
+4.6.1.
+
+A ServerHello that selects no PSK is sent only with a usable credential
+(`UsableCredential`). It commits the server to a Certificate and a
+CertificateVerify whose algorithm "MUST be one offered in the client's
+signature_algorithms extension" (section 4.4.3); a server that cannot
+negotiate "MUST abort the handshake with either a handshake_failure or
+insufficient_security fatal alert" (section 4.1.1), which
+`LocalAbortAllowed` allows exactly there. -/
 def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
     (c : State) (sh : ServerHello) : Prop :=
   sh.legacyVersion = 0x0303 ∧ sh.cipherSuite ∈ cfg.suites ∧
@@ -1394,8 +1521,12 @@ def SentServerHello (w : Codec) (k : Crypto) (cfg : Config)
         k.publicKey entry.group secret = entry.keyExchange) ∧
       ∀ ks, ExtIs w (helloOf c).exts 51 (.shares ks) → ∀ e ∈ ks, e.group = entry.group →
         k.validPublic e.group e.keyExchange = true) ∧
-    ∀ p, selectedPsk w cfg (helloOf c) sh = some p →
+    (∀ p, selectedPsk w cfg (helloOf c) sh = some p →
       p.external = true ∨ (p.issuedAt ≤ c.nowMs ∧ c.nowMs - p.issuedAt ≤ p.lifetime * 1000)) ∧
+    -- Sections 4.1.1 and 4.4.3: a ServerHello without pre_shared_key commits the
+    -- server to a Certificate and a CertificateVerify, so it is sent only with a
+    -- credential it can use; otherwise the server aborts (`LocalAbortAllowed`).
+    (selectedPsk w cfg (helloOf c) sh = none → UsableCredential w k cfg c)) ∧
   (∀ e ∈ sh.exts, if sh.random = w.retryRandom then
     (e.etype = 43 ∨ e.etype = 44 ∨ e.etype = 51) ∧ Tls.ExtBodyValid .hrr e.etype e.data
    else (e.etype = 43 ∨ e.etype = 51 ∨ e.etype = 41) ∧ Tls.ExtBodyValid .sh e.etype e.data)
@@ -1559,28 +1690,6 @@ def certificateChecks (w : Codec) (k : Crypto) (cfg : Config)
       ExtIs w entry.extensions 5 (.status response) →
         sender ≠ cfg.side → k.ocsp entry.certData response c.nowMs = true), 113)]
 
-/-- RFC 8446 sections 4.2.3 and 4.4.2.2. -/
-def ChainFits (w : Codec) (k : Crypto) (es : List Extension) (cred : Credential) : Prop :=
-  (∃ leaf rest, cred.chain = leaf :: rest ∧ ∃ ss scheme, sigs w es ss ∧
-    scheme ∈ ss ∧ scheme ∈ cred.schemes ∧ k.keyCompatible leaf scheme = true) ∧
-  (cred.certificateType = 0 → ∀ cert ∈ cred.chain, k.beginsPath cert = false →
-    ∃ ss scheme, certSigs w es ss ∧ k.certScheme cert = some scheme ∧ scheme ∈ ss)
-
-/-- RFC 8446 sections 4.2.3. -/
-def NoSha1 (k : Crypto) (cred : Credential) : Prop :=
-  ∀ cert ∈ cred.chain, k.beginsPath cert = false →
-    ∀ scheme, k.certScheme cert = some scheme → sha1 scheme = false
-
-/-- RFC 8446 sections 4.2.3, 4.4.2.2 and 4.4.3: an X.509 credential whose
-certificates, apart from those that begin a path, are signed with schemes
-the peer advertised for certificates. When no credential is, "no valid
-certificate chain can be produced without unsupported algorithms", and a
-server's CertificateVerify may use a scheme the client did not offer. -/
-def ChainSigned (w : Codec) (k : Crypto) (es : List Extension) (cred : Credential) : Prop :=
-  cred.certificateType = 0 ∧ cred.chain ≠ [] ∧
-  ∀ cert ∈ cred.chain, k.beginsPath cert = false →
-    ∃ ss scheme, certSigs w es ss ∧ k.certScheme cert = some scheme ∧ scheme ∈ ss
-
 /-- RFC 8446 sections 4.4.2.2 and 4.4.2.3. A server's end-entity key must
 sign with a scheme from the client's "signature_algorithms" (section 4.4.2.2:
 "MUST be compatible with the selected authentication algorithm from the
@@ -1602,14 +1711,33 @@ def SentCertificate (w : Codec) (k : Crypto) (cfg : Config)
        k.beginsPath certificate = false → ∀ scheme, k.certScheme certificate = some scheme →
        sha1 scheme = true → ∃ ss, certSigs w es ss ∧ scheme ∈ ss) ∧
      ((∃ available ∈ cfg.credentials, ChainFits w k es available ∧ NoSha1 k available) →
-       NoSha1 k cred)) ∧
+       NoSha1 k cred) ∧
+     /- Sections 4.2.3 and 4.4.2.2: a server that can provide an X.509 chain
+     signed only with schemes the client advertised for certificates sends
+     one, and "TLS 1.3 servers MUST NOT offer a SHA-1 signed certificate
+     unless no valid certificate chain can be produced without it". -/
+     (sender = .server → cred.certificateType = 0 →
+       (∃ available ∈ cfg.credentials, ChainSigned w k es available) → ChainSigned w k es cred) ∧
+     (sender = .server → cred.certificateType = 0 →
+       (∃ available ∈ cfg.credentials, available.certificateType = 0 ∧ available.chain ≠ [] ∧
+         k.ownChainValid available.chain = true ∧
+         NoSha1 k available) → NoSha1 k cred) ∧
+     /- Sections 4.2 and 4.4.2: entry extensions are ones the section 4.2
+     table allows in a Certificate, with a valid body where the protocol
+     states one. -/
+     (∀ entry ∈ cert.certificateList, ∀ e ∈ entry.extensions, Tls.AllowedIn .ct e.etype ∧
+       (Tls.InScope e.etype → Tls.ExtBodyValid .ct e.etype e.data))) ∧
     (∀ leaf rest, cred.chain = leaf :: rest →
       (cred.certificateType = 0 → k.signingAllowed leaf = true) ∧
       (sender = .client → cred.certificateType = 0 → ∀ names,
         ExtIs w (certificateExtensions c sender cert) 47 (.authorities names) →
         ∃ certificate ∈ cred.chain, ∃ authority ∈ names, k.issuedBy certificate authority = true) ∧
+      /- Section 4.2.5: the filters are those of the request's "oid_filters"
+      as the protocol grammar reads it, so the clause binds whatever the
+      codec decodes. -/
       (cred.certificateType = 0 →
-        ∀ fs, ExtIs w (certificateExtensions c sender cert) 48 (.filters fs) →
+        ∀ fs, Tls.ExtIs (certificateExtensions c sender cert) Tls.ExtType.oidFilters
+            Tls.oidFiltersG fs →
           ∀ filter ∈ fs, k.oidRecognized filter.oid = true → k.matchesFilter leaf filter = true))
 
 /-- RFC 8446 sections 4.4.1 and 4.6.2. -/
@@ -1763,7 +1891,23 @@ def SenderChecks (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
       (∀ ss, ExtIs w cr.extensions 50 (.schemes ss) →
         (∀ scheme ∈ ss, scheme ∈ cfg.certificateAlgorithms ∧ unallocatedSignature scheme = false) ∧
         ∀ (i j : Nat) (a b : UInt16), i < j → ss[i]? = some a → ss[j]? = some b →
-          sha1 a = true → sha1 b = true)
+          sha1 a = true → sha1 b = true) ∧
+      /- RFC 8446 sections 4.2 and 4.3.2: only extensions the section 4.2
+      table allows in a CertificateRequest, with a valid body where the
+      protocol states one. The receive checks let an unknown type pass. -/
+      (∀ e ∈ cr.extensions, Tls.AllowedIn .cr e.etype ∧
+        (Tls.InScope e.etype → Tls.ExtBodyValid .cr e.etype e.data)) ∧
+      /- RFC 8446 section 4.2.5: "Any given OID MUST NOT appear more than
+      once in the filters list"; each OID is DER, Key Usage and Extended Key
+      Usage values are well formed, and "The special anyExtendedKeyUsage
+      OID MUST NOT be used in the request." -/
+      (∀ fs, Tls.ExtIs cr.extensions Tls.ExtType.oidFilters Tls.oidFiltersG fs →
+        (fs.map (·.oid)).Nodup ∧
+        (∀ f ∈ fs, Tls.DerOid f.oid ∧
+          (Tls.OidIs f.oid Tls.oidKeyUsage → f.values = [] ∨ ∃ bits, Tls.KeyUsageValues f.values bits) ∧
+          (Tls.OidIs f.oid Tls.oidExtKeyUsage → f.values = [] ∨ ∃ oids, Tls.EkuValues f.values oids)) ∧
+        ∀ f ∈ fs, Tls.OidIs f.oid Tls.oidExtKeyUsage → ∀ oids, Tls.EkuValues f.values oids →
+          Tls.derAnyExtendedKeyUsage ∉ oids)
   | .certificate cert => SentCertificate w k cfg c sender cert
   | .certificateVerify cv => SentVerify w k cfg c sender cv
   | .newSessionTicket t =>
@@ -1796,7 +1940,11 @@ def agreement (w : Codec) (k : Crypto) (cfg : Config) (c : State)
 def setTraffic (cfg : Config) (c : State) (sender : Side) (t : Traffic) : State :=
   if sender = cfg.side then { c with write := t } else { c with read := t }
 
-/-- Section 7.1: derive all early outputs before erasing the early secret. RFC 8446 sections 7.1. -/
+/-- Section 7.1: derive all early outputs before erasing the early secret. The early
+traffic key is installed only when the hello offers early_data: in section 4.2.10 a
+client that sends 0-RTT data "MUST supply both the \"pre_shared_key\" and \"early_data\"
+extensions", so without early_data no record uses the key. The early exporter secret is
+derived either way. RFC 8446 sections 4.2.10 and 7.1. -/
 def installEarly (w : Codec) (k : Crypto) (cfg : Config) (c : State)
     (ch : ClientHello) : State :=
   match earlyPsk w cfg ch with
@@ -1806,7 +1954,7 @@ def installEarly (w : Codec) (k : Crypto) (cfg : Config) (c : State)
       let traffic := derive w k p.hash early "c e traffic" (w.encode (.clientHello ch))
       let exporter := derive w k p.hash early "e exp master" (w.encode (.clientHello ch))
       let key : Traffic := ⟨.early, traffic, 0⟩
-      { c with earlySuite := p.suite, earlyHash := p.hash, earlyRead := if cfg.side = .server then some key else none, earlyWrite := if cfg.side = .client then some key else none, earlyExporterMaster := exporter }
+      { c with earlySuite := p.suite, earlyHash := p.hash, earlyRead := if cfg.side = .server ∧ Has ch.exts 42 then some key else none, earlyWrite := if cfg.side = .client ∧ Has ch.exts 42 then some key else none, earlyExporterMaster := exporter }
 
 /-- Section 7.1: handshake secrets use the transcript through ServerHello;
 the raw early secret, agreement and local private shares are then erased. RFC 8446 sections 7.1. -/
@@ -2008,23 +2156,41 @@ def bumpRead (cfg : Config) (c : State) : State :=
     { c with earlyRead := c.earlyRead.map bump } else { c with read := bump c.read }
 /-- RFC 8446 sections 5.3. -/
 def bumpWrite (cfg : Config) (c : State) (kind : UInt8) : State :=
-  if kind ≠ 21 ∧ cfg.side = .client ∧ c.earlyOffered = true ∧ c.retry = none ∧
-      c.earlyEnded = false ∧ c.earlyWrite.isSome then
+  if (kind ≠ 21 ∨ (cfg.side = .client ∧ c.earlyAccepted = true)) ∧ cfg.side = .client ∧
+      c.earlyOffered = true ∧ c.retry = none ∧ c.earlyEnded = false ∧ c.earlyWrite.isSome then
     { c with earlyWrite := c.earlyWrite.map bump } else { c with write := bump c.write }
 
 /-- Sections 5.2 and 7.3: early records keep the PSK cipher and hash. -/
 def trafficSuite (c : State) (t : Traffic) : UInt16 :=
   if t.epoch = .early then c.earlySuite else c.suite
 
-/-- Section 6 and Appendix B.1: clients never protect alerts with early keys. -/
+/-- Section 6: an alert is protected "as specified by the current connection
+state". Appendix A.1: after the ServerHello a client alert goes under the
+handshake key "if possible". Once the server has accepted 0-RTT it reads
+under the early key until EndOfEarlyData (Appendix A.2, section 4.2.10), and
+the client sends EndOfEarlyData only after the server's Finished (section
+4.5). So from the accepting EncryptedExtensions to EndOfEarlyData a client
+alert stays under the early key (`Tls.ClientAlertKey`). -/
 def recordTraffic (cfg : Config) (c : State) (kind : UInt8) : Traffic :=
-  if kind = 21 then c.write else writeTraffic cfg c
+  if kind = 21 ∧ ¬ (cfg.side = .client ∧ c.earlyAccepted = true) then c.write
+  else writeTraffic cfg c
 
 /-- A concrete wire record produced with the current traffic secret and
 sequence number. No supplied encryption-success bit is accepted. -/
 def SendContentOk (kind : UInt8) (bytes : Bytes) : Prop :=
   (kind = 21 ∨ kind = 22 ∨ kind = 23) ∧
   (kind = 22 → bytes ≠ []) ∧ (kind = 21 → bytes.length = 2)
+
+/-- RFC 8446 sections 5.5, 6.1 and 6.2: the records a record of this content
+type leaves unused under its key. Application data leaves two (a handshake
+record, so a KeyUpdate can still replace the key, and an alert). A handshake
+record leaves one (an alert). An alert may take the last. -/
+def recordReserve (kind : UInt8) : Nat :=
+  if kind = 21 then 0 else if kind = 22 then 1 else 2
+
+@[simp] theorem recordReserve_alert : recordReserve 21 = 0 := rfl
+@[simp] theorem recordReserve_handshake : recordReserve 22 = 1 := rfl
+@[simp] theorem recordReserve_application : recordReserve 23 = 2 := rfl
 
 /-- Record protection, with the content-type rules shared by both forms. -/
 inductive SendRecord (w : Codec) (k : Crypto) (cfg : Config) :
@@ -2040,8 +2206,7 @@ inductive SendRecord (w : Codec) (k : Crypto) (cfg : Config) :
       (info : SuiteInfo) (ciphertext : Bytes) :
       k.suite (trafficSuite c (recordTraffic cfg c kind)) = some info → (recordTraffic cfg c kind).epoch ≠ .plaintext → kind ≠ 20 →
       (recordTraffic cfg c kind).sequence < 2 ^ 64 →
-      (recordTraffic cfg c kind).sequence < info.recordLimit →
-      (kind = 23 → (recordTraffic cfg c kind).sequence + 1 < info.recordLimit) →
+      (recordTraffic cfg c kind).sequence + recordReserve kind < info.recordLimit →
       (inner kind bytes padding).length ≤ 16385 →
       (kind = 22 ∨ kind = 21 → bytes ≠ []) →
       ciphertext = k.aeadSeal (trafficSuite c (recordTraffic cfg c kind)) (keyBytes w k c (recordTraffic cfg c kind) info)
@@ -2053,6 +2218,12 @@ inductive SendRecord (w : Codec) (k : Crypto) (cfg : Config) :
       SendRecord w k cfg c kind bytes (bumpWrite cfg c kind)
         (w.recordBytes ⟨23, 0x0303, ciphertext⟩)
 
+/-- RFC 8446 sections 5.5 and 6.1: the alert key has `n` unused records. -/
+def AlertRoom (k : Crypto) (cfg : Config) (c : State) (n : Nat) : Prop :=
+  (recordTraffic cfg c 21).epoch = .plaintext ∨
+  ∃ info, k.suite (trafficSuite c (recordTraffic cfg c 21)) = some info ∧
+    (recordTraffic cfg c 21).sequence + n ≤ info.recordLimit
+
 /-- Sending fragmentation permits arbitrary nonempty chunks. Messages which
 end a key epoch finish the final record; records never interleave an unfinished
 handshake with application or alert traffic. -/
@@ -2063,6 +2234,25 @@ inductive SendChunks (w : Codec) (k : Crypto) (cfg : Config) :
       chunk ≠ [] → SendRecord w k cfg c 22 chunk d wire →
       SendChunks w k cfg d rest e effects →
       SendChunks w k cfg c (chunk ++ rest) e (.wire wire :: effects)
+
+/-- A send in one record uses the fewest records: its bytes are nonempty. -/
+theorem SendChunks.one_record {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {bytes : Bytes} {e : Effect} (sent : SendChunks w k cfg c bytes d [e]) :
+    [e].length ≤ (bytes.length + 16383) / 16384 := by
+  cases sent with
+  | more _ _ _ chunk rest _ _ ne _ _ =>
+    have : 0 < chunk.length := List.length_pos_iff.mpr ne
+    simp only [List.length_append, List.length_singleton]
+    omega
+
+/-- `one_record`, stated for bytes equal to the sent ones (such as
+`w.encode m` or `messages.flatMap w.encode`), so that checking it never
+evaluates a closed length. -/
+theorem SendChunks.one_record_of {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {bytes target : Bytes} {e : Effect} (sent : SendChunks w k cfg c bytes d [e])
+    (same : bytes = target) :
+    [e].length ≤ (target.length + 16383) / 16384 :=
+  same ▸ sent.one_record
 
 /-- RFC 8446 section 5.1: a send's effects need not all leave in its own
 step. The records are sealed at send time, with the keys and sequence
@@ -2081,17 +2271,28 @@ def erase (c : State) : State :=
   { nowMs := c.nowMs, failed := true, readClosed := true, writeClosed := true }
 
 /-- A fatal alert is itself sent before erasure using the current write
-epoch. When the write direction is already closed there is no alert to send. -/
+epoch. When the write direction is already closed there is no alert to send.
+RFC 8446 sections 5.3 and 6.2: the sequence number is implicit, so the
+peer can open the alert only after every record sealed before it. A record
+still held in `State.outgoing` was never emitted and is dropped by the
+erasure, so with one held no alert is sent (section 6.2: an endpoint
+"SHOULD send an appropriate fatal alert"; it never permits one the peer
+cannot open). Reads never reach `held`: no record is read while a sealed
+record is held (`ReadsRecords`). -/
 inductive Abort (w : Codec) (k : Crypto) (cfg : Config) :
     State → UInt8 → State → List Effect → Prop where
   | alert (c d : State) (a : UInt8) (wire : Bytes) :
-      c.writeClosed = false →
+      c.writeClosed = false → c.outgoing.any Effect.isWire = false →
       SendRecord w k cfg { c with outgoing := [] } 21
         (Tls.alertG.enc ⟨2, a⟩) d wire →
       Abort w k cfg c a (erase c) [.wire wire, .log a, .failed a, .closeWrite]
+  | held (c : State) (a : UInt8) :
+      c.writeClosed = false → c.outgoing.any Effect.isWire = true →
+      Abort w k cfg c a (erase c) [.log a, .failed a, .closeWrite]
   | closed (c : State) (a : UInt8) :
       c.writeClosed = true → Abort w k cfg c a (erase c) [.log a, .failed a]
   | exhausted (c : State) (a : UInt8) :
+      c.writeClosed = false →
       (recordTraffic cfg c 21).epoch ≠ .plaintext →
       ((recordTraffic cfg c 21).sequence ≥ 2 ^ 64 ∨
        ∀ info, k.suite (trafficSuite c (recordTraffic cfg c 21)) = some info →
@@ -2124,29 +2325,6 @@ def KnownPsk (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop :=
     CommonSuite k cfg c suite ∧ k.suite suite = some info ∧ info.hash = p.hash ∧
     (modes w (helloOf c) 0 ∨ (modes w (helloOf c) 1 ∧
       ∃ group ∈ cfg.groups, grouped w (helloOf c) group))
-
-/-- Sections 4.4.2.2 and 4.4.3: a nonempty credential store alone does not
-provide a usable authentication choice. The leaf must sign with an allowed
-CertificateVerify scheme, and a compatible chain is preferred when available.
-Raw public keys use the negotiated certificate-type offer. -/
-def UsableCredential (w : Codec) (k : Crypto) (cfg : Config) (c : State) : Prop :=
-  ∃ cred ∈ cfg.credentials, ∃ leaf rest scheme,
-    cred.chain = leaf :: rest ∧ scheme ∈ cred.schemes ∧ scheme ∈ cfg.signatureAlgorithms ∧
-    legacySignature scheme = false ∧ unallocatedSignature scheme = false ∧
-    k.keyCompatible leaf scheme = true ∧
-    (cred.certificateType = 0 → k.signingAllowed leaf = true) ∧
-    (cred.certificateType = 0 ∨
-      (cred.certificateType = 2 ∧ rest = [] ∧ ∃ types,
-        ExtIs w (helloOf c).exts 20 (.certificateTypes types) ∧ 2 ∈ types)) ∧
-    ((∃ available ∈ cfg.credentials, available.certificateType = cred.certificateType ∧
-       ChainFits w k (helloOf c).exts available) →
-      ChainFits w k (helloOf c).exts cred) ∧
-    (cred.certificateType = 0 → ∀ certificate ∈ cred.chain,
-      k.beginsPath certificate = false → ∀ scheme, k.certScheme certificate = some scheme →
-        sha1 scheme = true → ∃ ss, certSigs w (helloOf c).exts ss ∧ scheme ∈ ss) ∧
-    ((∃ available ∈ cfg.credentials, ChainFits w k (helloOf c).exts available ∧ NoSha1 k available) →
-      NoSha1 k cred) ∧
-    ∃ schemes, sigs w (helloOf c).exts schemes ∧ scheme ∈ schemes
 
 /-- Sections 4.1.1 and 6.2: refusal is tied to an actual negotiation failure. -/
 def LocalAbortAllowed (w : Codec) (k : Crypto) (cfg : Config)
@@ -2202,12 +2380,15 @@ inductive Consume (w : Codec) (k : Crypto) (cfg : Config) :
       Frame bytes frame rest → w.decode frame = .message m [] → OptionalPeerFault w k cfg c m a →
       Abort w k cfg c a d effects → Consume w k cfg c bytes d effects frame.length
 
-/-- RFC 8446 sections 4.4.4 and 4.6.2. -/
+/-- RFC 8446 sections 4.4.4 and 4.6.2. A client reads application data once
+both Finished messages are in the run (the protocol's `MainComplete`): a
+client that closed its write side before its Finished (decision 19) refuses
+the server's 0.5-RTT data. -/
 def appAllowed (cfg : Config) (c : State) (sending : Bool) : Prop :=
   if sending then
     (cfg.side = .client → c.response = none) ∧ c.updatePending = false ∧
     (if cfg.side = .server then c.serverFinished = true else c.clientFinished = true)
-  else if cfg.side = .client then c.serverFinished = true else
+  else if cfg.side = .client then c.serverFinished = true ∧ c.clientFinished = true else
     c.clientFinished = true ∧ c.response = none
 
 /-- RFC 8446 sections 4.2.10 and 4.6.3. Early records are Application Data
@@ -2222,13 +2403,21 @@ def earlyAllowed (cfg : Config) (c : State) (sending : Bool) : Prop :=
 def earlyLimit (w : Codec) (cfg : Config) (c : State) : Nat :=
   ((earlyPsk w cfg (helloOf c)).map Psk.earlyLimit).getD 0
 
+/-- RFC 8446 sections 5.1 and 5.4: the record-layer rules on the content of
+a record: a defined content type, no empty Handshake or Alert content, and
+no other content inside a partly received handshake message. They hold
+after a closure alert too (section 6.1 ignores data, not the record
+layer). -/
+@[simp] def shapeChecks (c : State) (kind : UInt8) (bytes : Bytes) : Checks :=
+  [((kind = 21 ∨ kind = 22 ∨ kind = 23), 10),
+   ((kind = 22 ∨ kind = 21 → bytes ≠ []), 10),
+   ((kind ≠ 22 → c.incomingFragment = []), 10)]
+
 /-- RFC 8446 sections 4.4.4, 5.1 and 6. -/
 def contentChecks (w : Codec) (cfg : Config) (c : State)
     (kind : UInt8) (bytes : Bytes) : Checks :=
-  [((kind = 21 ∨ kind = 22 ∨ kind = 23), 10),
-   ((kind = 22 ∨ kind = 21 → bytes ≠ []), 10),
-   ((kind ≠ 22 → c.incomingFragment = []), 10),
-   ((kind = 23 → appAllowed cfg c false ∨ earlyAllowed cfg c false), 10),
+  shapeChecks c kind bytes ++
+  [((kind = 23 → appAllowed cfg c false ∨ earlyAllowed cfg c false), 10),
    ((kind = 23 → earlyAllowed cfg c false →
       c.earlyReceived + bytes.length ≤ earlyLimit w cfg c), 10),
    ((kind = 21 → (decodeAlert bytes).isSome), 50),
@@ -2248,8 +2437,17 @@ inductive Deliver (w : Codec) (k : Crypto) (cfg : Config) :
       Deliver w k cfg c 23 bytes
         { c with earlyReceived := if earlyAllowed cfg c false then c.earlyReceived + bytes.length else c.earlyReceived }
         [.application bytes (decide (earlyAllowed cfg c false))]
+  /-- Section 6.1: data after the peer's user_canceled is ignored, once it
+  passes the record-layer rules of sections 5.1 and 5.4. -/
   | canceledData (c : State) (kind : UInt8) (bytes : Bytes) :
-      c.readCanceled = true → kind ≠ 21 → Deliver w k cfg c kind bytes c []
+      c.readCanceled = true → kind ≠ 21 → Good (shapeChecks c kind bytes) →
+      Deliver w k cfg c kind bytes c []
+  /-- Sections 5.1 and 5.4: content after the peer's user_canceled that
+  breaks a record-layer rule ends the connection like any other. -/
+  | canceledRejected (c d : State) (kind : UInt8) (bytes : Bytes) (a : UInt8)
+      (effects : List Effect) :
+      c.readCanceled = true → kind ≠ 21 → fault (shapeChecks c kind bytes) = some a →
+      Abort w k cfg c a d effects → Deliver w k cfg c kind bytes d effects
   | closure (c : State) (bytes : Bytes) (a : AlertMsg) :
       Good (contentChecks w cfg c 21 bytes) → decodeAlert bytes = some a → a.description = 0 →
       Deliver w k cfg c 21 bytes { c with readClosed := true, incomingFragment := [] }
@@ -2275,26 +2473,19 @@ def recordChecks (cfg : Config) (c : State) (r : TLSPlaintext) : Checks :=
    (((readTraffic cfg c).epoch = .plaintext → r.ctype ≠ 23), 10),
    (((readTraffic cfg c).epoch ≠ .plaintext → r.ctype = 20 ∨ r.ctype = 23), 10)]
 
-/-- Section 4.2.10 rejection: before a retry all early-data application
-records are skipped; otherwise trial decryption under the handshake key
-separates rejected early records from the client's handshake flight. The
-budget bounds work even when the rejected PSK is unknown. RFC 8446 sections 4.2.10. -/
+/-- Section 4.2.10 rejection: after a HelloRetryRequest all early-data
+application records are skipped; after a ServerHello trial decryption under
+the handshake key separates rejected early records from the client's
+handshake flight. Both rules are named by the server's reply, so a server
+that has not replied reads no record (`ReadsRecords`). The budget bounds
+work even when the rejected PSK is unknown. The trial needs a nonce (section
+5.3): a handshake read key whose sequence numbers are spent has no trial,
+and its record ends the connection (`ReceiveRecord.exhausted`). RFC 8446
+sections 4.2.10 and 5.3. -/
 def Skippable (cfg : Config) (c : State) (r : TLSPlaintext) : Prop :=
   cfg.side = .server ∧ c.earlyOffered = true ∧ c.earlyAccepted = false ∧
   c.clientFinished = false ∧ c.earlySkipEnded = false ∧ r.ctype = 23 ∧
-  (c.phase = .answerHello ∨ c.phase = .retryHello ∨ c.serverHello.isSome)
-
-/-- Sections 5.2, 7.3 and Appendix B.1: while accepted early data uses its
-own record key, a client's alert uses the handshake key. Try that fixed key
-only after the expected early-key decryption failed. -/
-def alertFallback (w : Codec) (k : Crypto) (cfg : Config)
-    (c : State) (r : TLSPlaintext) : Option Bytes :=
-  if cfg.side = .server ∧ c.earlyAccepted = true ∧ c.earlyEnded = false ∧
-      c.read.epoch = .handshake ∧ c.read.sequence < 2 ^ 64 then
-    (k.suite c.suite).bind fun info =>
-      k.aeadOpen c.suite (keyBytes w k c c.read info) (nonce w k c c.read info)
-        (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment
-  else none
+  (c.phase = .retryHello ∨ c.serverHello.isSome)
 
 inductive ReceiveRecord (w : Codec) (k : Crypto) (cfg : Config) :
     State → TLSPlaintext → State → List Effect → Prop where
@@ -2324,28 +2515,7 @@ inductive ReceiveRecord (w : Codec) (k : Crypto) (cfg : Config) :
       k.aeadOpen c.suite (keyBytes w k c (readTraffic cfg c) info)
         (nonce w k c (readTraffic cfg c) info)
         (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none →
-      alertFallback w k cfg c r = none →
       Abort w k cfg c 20 d effects → ReceiveRecord w k cfg c r d effects
-  | handshakeAlert (c d : State) (r : TLSPlaintext) (info : SuiteInfo)
-      (clear content : Bytes) (effects : List Effect) :
-      Good (recordChecks cfg c r) → r.ctype = 23 → k.suite c.suite = some info →
-      k.aeadOpen c.suite (keyBytes w k c (readTraffic cfg c) info)
-        (nonce w k c (readTraffic cfg c) info)
-        (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none →
-      alertFallback w k cfg c r = some clear → clear.length ≤ 16385 →
-      splitInner clear = some (21, content) →
-      Deliver w k cfg { c with read := bump c.read } 21 content d effects →
-      ReceiveRecord w k cfg c r d effects
-  | badHandshakeAlert (c d : State) (r : TLSPlaintext) (info : SuiteInfo)
-      (clear : Bytes) (a : UInt8) (effects : List Effect) :
-      Good (recordChecks cfg c r) → r.ctype = 23 → k.suite c.suite = some info →
-      k.aeadOpen c.suite (keyBytes w k c (readTraffic cfg c) info)
-        (nonce w k c (readTraffic cfg c) info)
-        (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none →
-      alertFallback w k cfg c r = some clear →
-      (if clear.length > 16385 then a = 22 else
-        (∀ content, splitInner clear ≠ some (21, content)) ∧ a = 10) →
-      Abort w k cfg c a d effects → ReceiveRecord w k cfg c r d effects
   | badInner (c d : State) (r : TLSPlaintext) (info : SuiteInfo) (clear : Bytes)
       (a : UInt8) (effects : List Effect) :
       Good (recordChecks cfg c r) → r.ctype = 23 → k.suite c.suite = some info →
@@ -2356,14 +2526,14 @@ inductive ReceiveRecord (w : Codec) (k : Crypto) (cfg : Config) :
       Abort w k cfg c a d effects → ReceiveRecord w k cfg c r d effects
   | skip (c : State) (r : TLSPlaintext) :
       Skippable cfg c r → r.fragment.length ≤ 16640 →
-      (c.serverHello = none ∨ ∀ info, k.suite c.suite = some info →
+      (c.serverHello = none ∨ c.read.sequence < 2 ^ 64 ∧ ∀ info, k.suite c.suite = some info →
         k.aeadOpen c.suite (keyBytes w k c c.read info) (nonce w k c c.read info)
           (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none) →
       c.earlySkipped + r.fragment.length ≤ cfg.earlySkipLimit →
       ReceiveRecord w k cfg c r { c with earlySkipped := c.earlySkipped + r.fragment.length } []
   | skipExceeded (c d : State) (r : TLSPlaintext) (effects : List Effect) :
       Skippable cfg c r → r.fragment.length ≤ 16640 →
-      (c.serverHello = none ∨ ∀ info, k.suite c.suite = some info →
+      (c.serverHello = none ∨ c.read.sequence < 2 ^ 64 ∧ ∀ info, k.suite c.suite = some info →
         k.aeadOpen c.suite (keyBytes w k c c.read info) (nonce w k c c.read info)
           (w.header r.ctype r.legacyRecordVersion r.fragment.length) r.fragment = none) →
       cfg.earlySkipLimit < c.earlySkipped + r.fragment.length →
@@ -2409,6 +2579,25 @@ def sentFlight (c planned sent : State) : State :=
     earlyWrite := if planned.earlyWrite.isSome then
       (if c.earlyWrite.isSome then sent.earlyWrite else planned.earlyWrite) else none }
 
+/-- Decision 1: the millisecond clock is a 64-bit machine integer. RFC 8446
+gives the clock no range (section 4.2.11.1 measures ticket age in
+milliseconds). This is the engine's limit. -/
+def clockLimit : Nat := 2 ^ 64
+
+/-- Decision 1: the engine's byte counters (early data sent, received and
+skipped) are 64-bit machine integers. RFC 8446 section 4.2.10 bounds early
+data by `max_early_data_size`, a uint32 in a ticket; section 4.2.10's skip
+budget is the engine's own. -/
+def counterLimit : Nat := 2 ^ 64
+
+/-- Machine limits on the configuration (decision 1). -/
+structure Config.Fits (cfg : Config) : Prop where
+  startTime : cfg.startTimeMs < clockLimit
+  /-- The early-data skip budget fits the skip counter. -/
+  earlySkip : cfg.earlySkipLimit < counterLimit
+  /-- Each configured PSK's early-data limit fits the early-data counters. -/
+  earlyLimits : ∀ p ∈ cfg.psks, p.earlyLimit < counterLimit
+
 inductive Input where
   | record (wire : Bytes)
   | send (message : Body)
@@ -2429,20 +2618,41 @@ inductive Input where
   | earlyExporter (label : Bytes) (context : Option Bytes) (length : Nat)
   deriving DecidableEq, Repr
 
-/-- RFC 8446 section 4.4.4: "Once a side has sent its Finished message and
-has received and validated the Finished message from its peer, it may begin
-to send and receive Application Data over the connection." A client that has
-verified the server's Finished but not yet sent its own therefore reads no
-further record: the server's 0.5-RTT data stays in the transport until the
-client's flight is out, instead of being delivered early or held here in
-unbounded storage. The server has no such window: the only data it may read
-before the client's Finished is accepted early data. -/
+/-- The time an input adds to the clock. -/
+def Input.elapsed : Input → Nat
+  | .tick elapsedMs => elapsedMs
+  | _ => 0
+
+/-- RFC 8446 sections 4.4.4 and 4.2.10. The endpoint owes a handshake send
+that decides how the next record is read, and can still send it: a client
+between the server's Finished and its own, and a server between a
+ClientHello and its EncryptedExtensions (or HelloRetryRequest). Section 6.1:
+closing the write side does not affect the read side, so a closed write
+side ends the wait. -/
+def OwesFlight (cfg : Config) (c : State) : Prop :=
+  c.writeClosed = false ∧
+  ((cfg.side = .client ∧ c.serverFinished = true ∧ c.clientFinished = false) ∨
+   (cfg.side = .server ∧ (c.phase = .answerHello ∨ c.phase = .encryptedExtensions)))
+
+/-- RFC 8446 sections 4.4.4, 4.2.10, 5.3 and 6.2. An endpoint reads no
+record while it owes a flight (`OwesFlight`), and the record stays in the
+transport: a client that has verified the server's Finished reads nothing
+before its own (section 4.4.4), and a server says how the next record is
+read (both early-data skip rules, and acceptance) only in its reply and its
+EncryptedExtensions (section 4.2.10). And no endpoint reads while a record
+it sealed is still held: a peer record can require a fatal alert (section
+6.2), and the alert must leave after the records sealed before it (section
+5.3). -/
 def ReadsRecords (cfg : Config) (c : State) : Prop :=
-  ¬ (cfg.side = .client ∧ c.serverFinished = true ∧ c.clientFinished = false)
+  ¬ OwesFlight cfg c ∧ c.outgoing = []
 
 /-- The public engine relation. Every accepted receive originates in exactly
 one decoded record and every handshake send emits the exact transcript bytes.
-There are no unchecked peer-authentication booleans in the input interface. -/
+There are no unchecked peer-authentication booleans in the input interface.
+A handshake send uses the fewest records its bytes need, `⌈n / 2^14⌉`
+(engine choice: section 5.1 lets a sender fragment as it likes, and
+sections 4.6.3 and 5.5 give the handshake key a fixed budget with no
+update). -/
 inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
     State → Input → State → List Effect → Prop where
   | receive (c d : State) (wire : Bytes) (r : TLSPlaintext) (effects : List Effect) :
@@ -2460,7 +2670,8 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       Good (handshakeChecks w k cfg c cfg.side m) →
       SenderChecks w k cfg c.nowMs c cfg.side m →
       w.encodable m →
-      SendChunks w k cfg c (w.encode m) sent effects → c.outgoing = [] →
+      SendChunks w k cfg c (w.encode m) sent effects →
+      effects.length ≤ ((w.encode m).length + 16383) / 16384 → c.outgoing = [] →
       ∀ (d : State) (emitted : List Effect),
       Emit (commitMessage w k cfg sent cfg.side m phase)
         (effects ++ compatibilityEffects w cfg c [m] ++ messageEffects w k cfg c cfg.side m)
@@ -2470,7 +2681,9 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       (wireEffects semanticEffects : List Effect) :
       c.failed = false → c.writeClosed = false → c.writeCanceled = false →
       LocalFlight w k cfg c messages planned semanticEffects →
-      SendChunks w k cfg c (messages.flatMap w.encode) sent wireEffects → c.outgoing = [] →
+      SendChunks w k cfg c (messages.flatMap w.encode) sent wireEffects →
+      wireEffects.length ≤ ((messages.flatMap w.encode).length + 16383) / 16384 →
+      c.outgoing = [] →
       ∀ (d : State) (emitted : List Effect),
       Emit (sentFlight c planned sent)
         (wireEffects ++ compatibilityEffects w cfg c messages ++ semanticEffects) d emitted →
@@ -2523,10 +2736,22 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 0⟩) d wire → c.outgoing = [] →
       Step w k cfg c .close { d with writeClosed := true }
         [.wire wire, .closeWrite]
+  /-- Section 6.1: user_canceled, once per connection, with a record left
+  under its key for the close_notify that should follow. -/
   | cancel (c d : State) (wire : Bytes) :
-      c.failed = false → c.writeClosed = false →
+      c.failed = false → c.writeClosed = false → c.writeCanceled = false →
+      AlertRoom k cfg c 2 →
       SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 90⟩) d wire → c.outgoing = [] →
       Step w k cfg c .cancel { d with writeCanceled := true } [.wire wire]
+  /-- Section 6.1: with one record left, the cancel is carried by
+  close_notify alone ("just closing the connection by sending a
+  close_notify"). -/
+  | cancelClose (c d : State) (wire : Bytes) :
+      c.failed = false → c.writeClosed = false → c.writeCanceled = false →
+      ¬ AlertRoom k cfg c 2 →
+      SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 0⟩) d wire → c.outgoing = [] →
+      Step w k cfg c .cancel { d with writeCanceled := true, writeClosed := true }
+        [.wire wire, .closeWrite]
   | cleanEnd (c : State) :
       c.readClosed = true → Step w k cfg c .transportEnd c []
   | truncatedEnd (c : State) :
@@ -2543,12 +2768,14 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       c.failed = false → Abort w k cfg c 80 d effects →
       Step w k cfg c .internalFailure d effects
   | tick (c : State) (elapsed : Nat) :
+      c.nowMs + elapsed < clockLimit →
       Step w k cfg c (.tick elapsed)
         { c with nowMs := c.nowMs + elapsed, tickets := c.tickets.filter fun p =>
           c.nowMs + elapsed - p.issuedAt ≤ min p.lifetime 604800 * 1000 ∧
           c.nowMs + elapsed - p.authenticationAt ≤ cfg.ticketMaterialLifetime } []
   | exporter (c : State) (label : Bytes) (context : Option Bytes) (length : Nat) :
-      c.failed = false → c.clientFinished = true → 0 < label.length → label.length + 6 ≤ 255 →
+      c.failed = false → c.clientFinished = true → c.exporterMaster ≠ [] →
+      0 < label.length → label.length + 6 ≤ 255 →
       (∀ b ∈ label, 0 < b.toNat ∧ b.toNat < 128) →
       length ≤ 255 * c.hash.length →
       Step w k cfg c (.exporter label context length) c
@@ -2588,14 +2815,23 @@ inductive Observation where
   | silent
   | output (effect : Option Effect)
 
+/-- The queue after an input (RFC 8446 sections 5.3 and 6.2). A fresh
+failure that sends an alert keeps the wire records already queued, ahead of
+it, so the alert leaves after every record sealed before it; any other
+fresh failure drops the queue. Pending notifications are dropped by every
+fresh failure. -/
+def queueAfter (c d : State) (pending effects : List Effect) : List Effect :=
+  if d.failed && !c.failed then
+    (if effects.any Effect.isWire then pending.filter Effect.isWire else []) ++ effects
+  else pending ++ effects
+
 /-- Sections 4 through 7: the sans-I/O interface with retained output queues. -/
 inductive Transition (w : Codec) (k : Crypto) (cfg : Config) :
     Endpoint → Action → Observation → Endpoint → Prop where
   | input (c d : State) (pending effects : List Effect) (value : Input) :
       Step w k cfg c value d effects →
-      (if d.failed && !c.failed then effects else pending ++ effects).length ≤ cfg.outputLimit →
-      Transition w k cfg ⟨c, pending⟩ (.input value) .silent
-        ⟨d, if d.failed && !c.failed then effects else pending ++ effects⟩
+      (queueAfter c d pending effects).length ≤ cfg.outputLimit →
+      Transition w k cfg ⟨c, pending⟩ (.input value) .silent ⟨d, queueAfter c d pending effects⟩
   | drain (c : State) (effect : Effect) (rest : List Effect) :
       Transition w k cfg ⟨c, effect :: rest⟩ .drain (.output (some effect)) ⟨c, rest⟩
   | empty (c : State) :
@@ -2772,7 +3008,7 @@ def codec : Codec where
   label := HkdfLabelEncoding
   retryRandom := Tls.helloRetryRequestRandom
 
-def info : SuiteInfo := ⟨.sha256, 16, 12, 12, 0, 1024⟩
+def info : SuiteInfo := ⟨.sha256, 16, 12, 12, 0, 2 ^ 24⟩
 
 def x509Matching : X509Spec.NameMatching where
   comparesLegacy _ := false
@@ -2873,7 +3109,7 @@ noncomputable def crypto : Crypto where
   hash h _ := List.replicate h.length 0
   hmac h _ _ := List.replicate h.length 0
   expand _ _ _ length := List.replicate length 0
-  privateKey _ seed := seed
+  privateKey _ seed := seed.take privateKeyLimit
   publicKey group _ := publicValue group
   validPublic group bytes := decide (Tls.ShareValid group bytes)
   agree group _ peer := if group = 29 ∧ Tls.ShareValid group peer then
@@ -2886,6 +3122,7 @@ noncomputable def crypto : Crypto where
   certScheme _ := none
   signerKeyParameters _ := none
   beginsPath _ := true
+  ownChainValid _ := true
   keyCompatible _ _ := true
   signingAllowed _ := true
   certificateSyntax kind bytes :=
@@ -2942,11 +3179,32 @@ theorem codec_extensions : CodecExtensions codec := by
     | (subst bytes; rfl)
   all_goals decide +kernel
 
+/-- The example crypto signs every content with `[1]` and accepts `[1]`, so
+its credentials sign whenever their schemes are CertificateVerify schemes. -/
+theorem credentialsOk_crypto (cfg : Config)
+    (schemes : ∀ cred ∈ cfg.credentials, ∀ s ∈ cred.schemes,
+      legacySignature s = false ∧ unallocatedSignature s = false) :
+    CredentialsOk crypto cfg := fun cred hc s hs =>
+  ⟨(schemes cred hc s hs).1, (schemes cred hc s hs).2, fun _ _ _ _ _ => by simp [crypto]⟩
+
+/-- The example entropy source returns zero octets, as many as asked. -/
+theorem freshOk_crypto : FreshOk crypto := fun _ _ => by simp [crypto]
+
+/-- The example's private value is the seed, cut to the engine limit. -/
+theorem privateKey_crypto (group : UInt16) (seed : Bytes) :
+    (crypto.privateKey group seed).length ≤ privateKeyLimit := by
+  simp [crypto]
+
+/-- The example's certificate key is the whole entry. -/
+theorem certKey_crypto (bytes : Bytes) : (crypto.certKey bytes).length ≤ bytes.length :=
+  Nat.le_refl _
+
 theorem supported : Supported codec crypto config := by
   simp only [Supported, config, List.mem_cons, List.not_mem_nil, or_false]
   refine ⟨by decide, by decide, by decide, by decide, by decide,
     by decide, by decide, by decide, by decide, by decide, ?_,
-    by decide, by decide, ?_, ?_, rfl, fun _ _ _ => rfl, ?_, ?_, by decide, ?_, codec_extensions⟩
+    by decide, by decide, ?_, ?_, rfl, fun _ _ _ => rfl, ?_, ?_, by decide, ?_, codec_extensions,
+    by unfold GreaseFree; decide +kernel, by intro _ h; simp at h, freshOk_crypto⟩
   · intro s _
     rename_i member
     rcases member with rfl | rfl | rfl
@@ -2955,7 +3213,7 @@ theorem supported : Supported codec crypto config := by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl
     all_goals
-      refine ⟨?_, ?_, ?_⟩
+      refine ⟨?_, ?_, ?_, privateKey_crypto _⟩
       · intro peer valid
         simpa only [crypto, decide_eq_true_eq] using valid
       · intro seed
@@ -2980,7 +3238,8 @@ theorem supported : Supported codec crypto config := by
     · constructor
       · intro bytes
         simp [crypto]
-      · refine ⟨?_, x509Service_ok x509Config trustStore, fun _ _ _ _ accepted => accepted.elim⟩
+      · refine ⟨?_, x509Service_ok x509Config trustStore, fun _ _ _ _ accepted => accepted.elim,
+          certKey_crypto⟩
         intro certificate scheme hash pssKeyOid nonAnchor
         contradiction
   · refine ⟨?_, ?_⟩
@@ -3286,7 +3545,7 @@ theorem helloStep : Step codec crypto config shared (inputs 1) afterHello (effec
     (by
       dsimp only [Codec.encodable, Tls.Body.syn, Tls.clientHelloG, Tls.extsG,
         Tls.listVec, Tls.extensionG, Tls.Bound.Holds]
-      simp +decide) chunk rfl _ _ (Emit.all _ _)
+      simp +decide) chunk chunk.one_record rfl _ _ (Emit.all _ _)
   simpa [commitMessage, applyMessage, append, installEarly] using step
 
 theorem finishedStep :
@@ -3304,7 +3563,7 @@ theorem finishedStep :
         (by decide +kernel) record (SendChunks.done bumped)
   have step := Step.send afterFinished bumped (.finished finishedBytes) .connected [.wire wire]
     (by rfl) (by rfl) (by rfl) (by simp) sendChecks.2.2 (by trivial)
-    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk rfl _ _ (Emit.all _ _)
+    (by change True ∧ finishedBytes.length < 2 ^ 24; decide) chunk chunk.one_record rfl _ _ (Emit.all _ _)
   convert step using 1 <;>
     simp [bumped, wire, commitMessage, applyMessage, append, setTraffic, bumpWrite, bump, List.append_assoc]
 
@@ -3368,7 +3627,7 @@ theorem serverHelloStep :
     (by simpa [peerRecord] using deliver)
   have step := Step.receive afterHello _
     (recordBytes (peerRecord (.serverHello serverHello))) (peerRecord (.serverHello serverHello)) []
-    (by rfl) (by rfl) (by simp +decide [ReadsRecords]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) record
   simpa +decide [commitMessage, applyMessage, installHandshake, append] using step
 
 theorem encryptedSteps : ∀ n ∈ [3, 4, 5, 6],
@@ -3377,21 +3636,21 @@ theorem encryptedSteps : ∀ n ∈ [3, 4, 5, 6],
   simp only [List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl
   · have step := receiveStep afterServerHello (.encryptedExtensions encryptedExtensions) .serverAuth
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := receiveStep afterExtensions (.certificate certificate) .serverVerify
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by
         simp +decide [peerRecord]
         decide +kernel)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := receiveStep afterCertificate (.certificateVerify verify) .serverFinished
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     simpa [commitMessage, applyMessage, append, bumpRead, bump] using step
   · have step := receiveStep afterVerify (.finished finishedBytes) .clientStart
-      (by simp) (by simp +decide [ReadsRecords]) (by decide +kernel) (by simp +decide)
+      (by simp) (by simp +decide [ReadsRecords, OwesFlight]) (by decide +kernel) (by simp +decide)
       (by simp [bumpRead, bump]) (by simp [bumpRead, bump])
     convert step using 1 <;>
       simp [commitMessage, applyMessage, installApplication, setTraffic, append, bumpRead, bump, List.append_assoc]
@@ -3414,7 +3673,7 @@ def acceptedRun : Run codec crypto config where
     | 5 => exact encryptedSteps 5 (by decide)
     | 6 => exact encryptedSteps 6 (by decide)
     | 7 => exact finishedStep
-    | n + 8 => simpa using Step.tick (w := codec) (k := crypto) (cfg := config) connected 0
+    | n + 8 => simpa using Step.tick (w := codec) (k := crypto) (cfg := config) connected 0 (by decide)
 
 #print axioms acceptedRun
 

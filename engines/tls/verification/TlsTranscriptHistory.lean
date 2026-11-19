@@ -812,6 +812,7 @@ theorem DeliverL.transcriptHeld {c d : State} {kind : UInt8} {bytes : Bytes}
   | canceled => exact inv.quiet rfl (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩) snap
   | fatal => exact inv.quiet rfl (fun f => by simp [erase] at f) snap
   | rejected _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
+  | canceledRejected _ _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
 
 theorem ReceiveRecordL.transcriptHeld {c d : State} {r : TLSPlaintext} {effects : List Effect}
     {obs : List Obs} (received : ReceiveRecordL w k cfg c r d effects obs)
@@ -833,13 +834,8 @@ theorem ReceiveRecordL.transcriptHeld {c d : State} {r : TLSPlaintext} {effects 
     have inv' : TranscriptHeld k (bumpRead cfg { c with earlySkipEnded := true }) (hist tr) :=
       inv.keep (fun g => ⟨f ▸ g, tv⟩)
     exact delivered.transcriptHeld framing ext retryRandom (rep.keep v f) inv' (f.trans running) snap
-  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
-    exact delivered.transcriptHeld framing ext retryRandom
-      (rep.keep (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) rfl)
-      (inv.keep (fun g => ⟨g, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)) running snap
   | badHeader _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
-  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
-  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
+  | badMac _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
   | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
   | skip => exact inv.quiet rfl (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩) snap
   | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
@@ -871,12 +867,12 @@ theorem StepL.transcriptHeld {c d : State} {input : Input} {effects : List Effec
     exact received.transcriptHeld framing ext retryRandom rep inv running snap
   | malformedRecord _ _ _ _ _ _ _ _ _ abort => exact abort.transcriptHeld inv snap
   | ignored => exact inv.quiet rfl (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩) snap
-  | send sent m phase _ running _ _ order checked _ enc chunks _ _ _ emit =>
+  | send sent m phase _ running _ _ order checked _ enc chunks _ _ _ _ emit =>
     refine emit.preserve (fun s => TranscriptHeld k s _) (fun _ _ h => h.keep (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)) ?_
     have committed := inv.committed retryRandom rep running order checked enc snap
     have v := commit_tkeeps (w := w) (k := k) (cfg := cfg) cfg.side m phase chunks.same
     exact committed.keep (fun _ => ⟨by rw [commit_failed]; exact running, v⟩)
-  | sendFlight planned sent _ _ _ _ running _ _ flight _ _ _ _ emit =>
+  | sendFlight planned sent _ _ _ _ running _ _ flight _ _ _ _ _ emit =>
     refine emit.preserve (fun s => TranscriptHeld k s _) (fun _ _ h => h.keep (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)) ?_
     have held := flight.transcriptHeld ext retryRandom rep inv running snap
     exact held.keep (d := sentFlight c planned sent) (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)
@@ -894,7 +890,10 @@ theorem StepL.transcriptHeld {c d : State} {input : Input} {effects : List Effec
   | close d _ _ _ sent =>
     exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
       by have := TKeeps.write sent.same; exact ⟨this.transcript, this.hash, this.phase, this.retry, this.serverHello, this.response⟩⟩) snap
-  | cancel d _ _ _ sent =>
+  | cancelClose d _ _ _ _ _ sent =>
+    exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
+      by have := TKeeps.write sent.same; exact ⟨this.transcript, this.hash, this.phase, this.retry, this.serverHello, this.response⟩⟩) snap
+  | cancel d _ _ _ _ _ sent =>
     exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
       by have := TKeeps.write sent.same; exact ⟨this.transcript, this.hash, this.phase, this.retry, this.serverHello, this.response⟩⟩) snap
   | cleanEnd => exact inv.quiet rfl (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩) snap

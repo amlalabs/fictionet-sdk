@@ -20,12 +20,14 @@
 //! - `ack-16-32`: 32 tracked packets; one ACK frame of sixteen ranges
 //!   acknowledges the odd ones, the packet threshold declares 15 even ones
 //!   lost, and a second ACK frame of one range acknowledges the last.
-//! - `ack-loss-32`: 32 tracked packets; one ACK frame of one range
-//!   acknowledges the last four and the other 28 are declared lost by the
-//!   packet threshold (each queues its stream data again).
+//! - `ack-loss-32`: 32 tracked packets; one ACK frame acknowledges the
+//!   last four and the other 28 are declared lost by the packet threshold.
+//!   A subsequent ACK settles all 28 retained losses.
 //! - `recovery-owned` and `recovery-driver`: send four 1,200-byte packets and
 //!   process their protected ACK. The owned mode keeps and settles four
 //!   backing ranges. The driver measures the packet work alone.
+//! - `repair-owned`: send two 1,200-byte packets, lose the earlier packet,
+//!   repair it from the owned buffer, and acknowledge the repair.
 
 use fictionet_core::{Piece, Time};
 use fictionet_engine_quic_shape::stream::{control::SendLimits, send::SendBuffer};
@@ -37,7 +39,9 @@ use std::hint::black_box;
 struct Null;
 
 impl Aead for Null {
-    fn seal(&self, _: &[u8; NONCE], _: &mut [u8], _: usize, _: usize) {}
+    fn seal(&self, _: &[u8; NONCE], _: &mut [u8], _: usize, _: usize) -> bool {
+        true
+    }
     fn open(&self, _: &[u8; NONCE], _: &mut [u8], _: usize, _: usize) -> bool {
         true
     }
@@ -53,7 +57,9 @@ fn config(role: Role, local: u8, peer: u8) -> Config {
         local_cid_len: 8,
         peer_cid: [peer; CID],
         peer_cid_len: 8,
-        max_ack_delay: 25,
+        local_max_ack_delay: 25,
+        peer_max_ack_delay: 25,
+        ack_delay_exponent: 3,
         idle_timeout: 30_000,
         active_cid_limit: 4,
         peer_bidi_limit: 4,
@@ -220,6 +226,15 @@ fn acks(shape: &str, r: u64) {
                 {
                     panic!("ack");
                 }
+                assert_eq!(summary.lost, 28);
+                assert_eq!(space.len, 32);
+                let end = ack_frame(&mut frame, top - 4, 27, &[]);
+                if space
+                    .read_ack(&mut streams, &frame[..end], 1, false, 1, 1000, &mut summary)
+                    .is_err()
+                {
+                    panic!("late ack");
+                }
             }
             _ => panic!("workload"),
         }
@@ -238,6 +253,114 @@ impl StreamRecoverySink for AckOwners<'_> {
             self.0.acknowledge(event.offset_bytes, event.length_bytes);
         }
     }
+}
+
+struct RepairOwners<'a> {
+    owned: AckOwners<'a>,
+    lost: Option<StreamRecovery>,
+}
+
+impl StreamRecoverySink for RepairOwners<'_> {
+    fn stream_recovery(&mut self, event: StreamRecovery) {
+        match event.verdict {
+            StreamVerdict::Acknowledged => self.owned.stream_recovery(event),
+            StreamVerdict::Lost => self.lost = Some(event),
+        }
+    }
+}
+
+fn receive_ack(
+    client: &mut Connection<Null>,
+    owners: &mut RepairOwners<'_>,
+    incoming: &mut [u8; 64],
+    receipt: u32,
+    now: Time,
+) {
+    const HEADER_BYTES: usize = 13;
+    incoming[9..HEADER_BYTES].copy_from_slice(&receipt.to_be_bytes());
+    let end = HEADER_BYTES
+        + ack_frame(
+            &mut incoming[HEADER_BYTES..],
+            client.application.next - 1,
+            0,
+            &[],
+        )
+        + TAG;
+    let Ok(received) = client.receive_with_recovery(black_box(&mut incoming[..end]), now, owners)
+    else {
+        panic!("receive refused");
+    };
+    assert_eq!(received.summary.acked, 1);
+}
+
+fn repair_packets(iterations: u64) {
+    const PAYLOAD_BYTES: usize = 1200;
+    let (mut client, _) = pair(null);
+    let row = client.streams.open_local(0).unwrap();
+    let data = [7_u8; PAYLOAD_BYTES];
+    let mut owners = RepairOwners {
+        owned: AckOwners(
+            SendBuffer::new(SendLimits {
+                slots: 2,
+                bytes: PAYLOAD_BYTES * 2,
+                segment: PAYLOAD_BYTES,
+                backing: PAYLOAD_BYTES,
+            })
+            .unwrap(),
+        ),
+        lost: None,
+    };
+    let mut outgoing = [0_u8; 1452];
+    let mut incoming = [0_u8; 64];
+    incoming[0] = 0x43;
+    incoming[1..9].fill(1);
+    for batch in 0..iterations {
+        let now = batch * 1001;
+        for _ in 0..2 {
+            owners.owned.0.write(Piece::new(data.as_slice())).unwrap();
+            let Ok(written) = client.send_stream(&mut outgoing, row, &data, false, Time(now))
+            else {
+                panic!("send refused");
+            };
+            black_box(&outgoing[..written]);
+        }
+        let receipt = (batch * 2) as u32;
+        receive_ack(
+            &mut client,
+            &mut owners,
+            &mut incoming,
+            receipt,
+            Time(now + 1000),
+        );
+        let loss = owners.lost.take().unwrap();
+        let Ok(sent) = client.send_stream_repair(
+            &mut outgoing,
+            &owners.owned.0,
+            &loss,
+            loss.offset_bytes,
+            Time(now + 1000),
+        ) else {
+            panic!("repair refused");
+        };
+        assert_eq!(
+            sent.next_offset_bytes,
+            loss.offset_bytes + PAYLOAD_BYTES as u64
+        );
+        black_box(&outgoing[..sent.packet_bytes]);
+        receive_ack(
+            &mut client,
+            &mut owners,
+            &mut incoming,
+            receipt + 1,
+            Time(now + 1000),
+        );
+    }
+    eprintln!(
+        "connection_bytes={} send_buffer_bytes={} repair_receipt_bytes={}",
+        size_of::<Connection<Null>>(),
+        size_of::<SendBuffer<&[u8]>>(),
+        size_of::<RepairSent>()
+    );
 }
 
 fn recovery(owned: bool, iterations: u64) {
@@ -316,6 +439,7 @@ fn main() {
             }
         }
         "recovery" => recovery(workload == "recovery-owned", r),
+        "repair" => repair_packets(r),
         _ => acks(workload, r),
     }
 }

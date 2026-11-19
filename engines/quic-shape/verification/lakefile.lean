@@ -13,7 +13,22 @@ package quicShapeProofs where
 
 @[default_target] lean_lib QuicShapeProofs
 @[default_target] lean_lib QuicPacketTransitions
+@[default_target] lean_lib QuicPacketSealFailure
+@[default_target] lean_lib QuicPacketAckRecovery
+@[default_target] lean_lib QuicPacketAckRecoveryWitness
+@[default_target] lean_lib QuicPacketAckSingleton
+@[default_target] lean_lib QuicPacketAckNewly
 @[default_target] lean_lib QuicPacketRecovery
+@[default_target] lean_lib QuicPacketLoss
+@[default_target] lean_lib QuicPacketLossWitness
+@[default_target] lean_lib QuicPacketRepair
+@[default_target] lean_lib QuicPacketRetention
+@[default_target] lean_lib QuicPacketNumber
+@[default_target] lean_lib QuicPacketTimers
+@[default_target] lean_lib QuicPacketSize
+@[default_target] lean_lib QuicPacketSizeWitness
+@[default_target] lean_lib QuicAckSyntax
+@[default_target] lean_lib QuicAckSyntaxWitness
 
 @[default_target] lean_lib QuicStreamNamesFacts
 @[default_target] lean_lib QuicStreamAdmission

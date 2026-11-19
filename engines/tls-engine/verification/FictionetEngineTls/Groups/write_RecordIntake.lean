@@ -2,17 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece
-public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8_as_ref
-public import FictionetEngineTls.Groups.exporter_Hash
-public import FictionetEngineTls.Groups.record_AlertRecord
 public import FictionetEngineTls.Groups.record_Header
-public import FictionetEngineTls.Groups.tickets_Tickets
-public import FictionetEngineTls.Groups.transport_ReadState
-public import FictionetEngineTls.Groups.record_HEADER
-public import FictionetEngineTls.Groups.record_WriteKey
-public import FictionetEngineTls.Groups.record_Aead
-public import FictionetEngineTls.Groups.transport_Transport_live_mut
-public import FictionetEngineTls.Groups.write_TransportSessionConnectionBWritePTOutputN_valid_peer_ccs
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -41,87 +31,5 @@ inductive write.RecordIntake (B : Type _) where
   record.Header →
   fictionet_core.piece.Piece B →
   write.RecordIntake B
-
-/-- [fictionet_engine_tls::write::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, S>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::receive_compatibility]:
-    Source: 'engines/tls-engine/src/write.rs' -/
-def write.TransportSessionConnectionBWritePTOutputN.receive_compatibility
-  {B : Type _} {A : Type _} {S : Type _} {P : Type _} {E : Type _} {T :
-  Std.Usize} {N : Std.Usize} (recordAeadInst : record.Aead A)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (self : transport.Transport (transport.Session (control.Connection B
-  (write.Write A S)) P T) (control.Output E) N) (header : record.Header)
-  (wire : fictionet_core.piece.Piece B) :
-  Result ((write.RecordIntake B) × (transport.Transport (transport.Session
-    (control.Connection B (write.Write A S)) P T) (control.Output E) N))
-  := do
-  if header.kind != 20#u8
-  then ok (write.RecordIntake.Body header wire, self)
-  else
-    let s ←
-      fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
-        coreconvertAsRefBSliceU8Inst wire
-    let b ←
-      write.TransportSessionConnectionBWritePTOutputN.valid_peer_ccs
-        recordAeadInst self s
-    if b
-    then ok (write.RecordIntake.Taken, self)
-    else
-      let (b1, self1) ←
-        write.TransportSessionConnectionBWritePTOutputN.abort recordAeadInst
-          self 10#u8
-      massert b1
-      ok (write.RecordIntake.Taken, self1)
-
-/-- [fictionet_engine_tls::write::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, S>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::receive_envelope]:
-    Source: 'engines/tls-engine/src/write.rs'
-    Visibility: public -/
-def write.TransportSessionConnectionBWritePTOutputN.receive_envelope
-  {B : Type _} {A : Type _} {S : Type _} {P : Type _} {E : Type _} {T :
-  Std.Usize} {N : Std.Usize} (recordAeadInst : record.Aead A)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (self : transport.Transport (transport.Session (control.Connection B
-  (write.Write A S)) P T) (control.Output E) N)
-  (wire : fictionet_core.piece.Piece B) :
-  Result ((write.RecordIntake B) × (transport.Transport (transport.Session
-    (control.Connection B (write.Write A S)) P T) (control.Output E) N))
-  := do
-  let fr ←
-    control.TransportSessionConnectionPTOutputN.frame_record
-      coreconvertAsRefBSliceU8Inst self wire
-  match fr with
-  | control.FramedRecord.Ignored => ok (write.RecordIntake.Taken, self)
-  | control.FramedRecord.Blocked wire1 =>
-    ok (write.RecordIntake.Blocked wire1, self)
-  | control.FramedRecord.Malformed description =>
-    let (b, self1) ←
-      write.TransportSessionConnectionBWritePTOutputN.abort recordAeadInst self
-        description
-    massert b
-    ok (write.RecordIntake.Taken, self1)
-  | control.FramedRecord.Complete header wire1 =>
-    ok (write.RecordIntake.Body header wire1, self)
-
-/-- [fictionet_engine_tls::write::{fictionet_engine_tls::transport::Transport<fictionet_engine_tls::transport::Session<fictionet_engine_tls::control::Connection<B, fictionet_engine_tls::write::Write<A, S>>, P, T>, fictionet_engine_tls::control::Output<E>, N>}::receive_record_prefix]:
-    Source: 'engines/tls-engine/src/write.rs'
-    Visibility: public -/
-def write.TransportSessionConnectionBWritePTOutputN.receive_record_prefix
-  {B : Type _} {A : Type _} {S : Type _} {P : Type _} {E : Type _} {T :
-  Std.Usize} {N : Std.Usize} (recordAeadInst : record.Aead A)
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (self : transport.Transport (transport.Session (control.Connection B
-  (write.Write A S)) P T) (control.Output E) N)
-  (wire : fictionet_core.piece.Piece B) :
-  Result ((write.RecordIntake B) × (transport.Transport (transport.Session
-    (control.Connection B (write.Write A S)) P T) (control.Output E) N))
-  := do
-  let (ri, self1) ←
-    write.TransportSessionConnectionBWritePTOutputN.receive_envelope
-      recordAeadInst coreconvertAsRefBSliceU8Inst self wire
-  match ri with
-  | write.RecordIntake.Taken => ok (write.RecordIntake.Taken, self1)
-  | write.RecordIntake.Blocked _ => ok (ri, self1)
-  | write.RecordIntake.Body header wire1 =>
-    write.TransportSessionConnectionBWritePTOutputN.receive_compatibility
-      recordAeadInst coreconvertAsRefBSliceU8Inst self1 header wire1
 
 end fictionet_engine_tls

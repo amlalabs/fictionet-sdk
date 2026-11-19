@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_quic_Keys
 public import FictionetCore.Groups.rtt_quic_Confirmation
-public import FictionetCore.Groups.table_Table
+public import FictionetCore.Groups.rtt_quic_PeerValidation
 public import FictionetCore.Groups.rtt_quic_Top
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

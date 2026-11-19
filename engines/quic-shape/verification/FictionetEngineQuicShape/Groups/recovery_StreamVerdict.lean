@@ -176,10 +176,4 @@ def recovery.StreamRecovery.Insts.CoreMarkerStructuralPartialEq :
   core.marker.StructuralPartialEq recovery.StreamRecovery := {
 }
 
-/-- Trait declaration: [fictionet_engine_quic_shape::recovery::StreamRecoverySink]
-    Source: 'engines/quic-shape/src/recovery.rs'
-    Visibility: public -/
-structure recovery.StreamRecoverySink (Self : Type _) where
-  stream_recovery : Self → recovery.StreamRecovery → Result Self
-
 end fictionet_engine_quic_shape

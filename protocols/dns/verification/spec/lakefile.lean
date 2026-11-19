@@ -9,3 +9,5 @@ package dnsSpec where
 @[default_target] lean_lib DnsProtoSpec
 
 @[default_target] lean_lib DnsWork
+
+@[default_target] lean_lib DnsObserved

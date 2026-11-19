@@ -28,6 +28,10 @@ impl Parameters {
             & (self.uni <= config.receive_window)
             & (self.max_data <= config.connection_window)
             & config.send.valid()
+            & (self.streams_bidi <= config.live_capacity[0])
+            & (self.streams_bidi <= config.live_capacity[1])
+            & (self.streams_uni <= config.live_capacity[2])
+            & (self.streams_uni <= config.live_capacity[3])
     }
 }
 
@@ -49,6 +53,10 @@ pub struct Config {
     pub receive_window: u64,
     pub connection_window: u64,
     pub send: SendLimits,
+    /// The most live stream rows kept for each stream type (`id % 4`). The
+    /// initial stream counts must fit it, and MAX_STREAMS never advertises
+    /// a name that would have no row (RFC 9000 section 4.6).
+    pub live_capacity: [u64; 4],
 }
 
 impl Direction {
@@ -269,12 +277,27 @@ impl Control {
         (ID_LIMIT - 1).min(released.saturating_add(self.config.connection_window))
     }
 
-    /// Authorize and account for transmitting MAX_STREAMS.
-    pub fn transmit_max_streams(&mut self, dir: Direction, maximum: u64) -> bool {
+    /// Authorize and account for transmitting MAX_STREAMS. The limit stays
+    /// within what the application accepts, and every name it adds has a
+    /// free row: the row owner supplies its count of live rows of the type.
+    /// The limit is cumulative, so a retired row frees a row and no credit
+    /// (RFC 9000 sections 4.6 and 19.11).
+    pub fn transmit_max_streams(&mut self, dir: Direction, maximum: u64, live: u64) -> bool {
         if self.closed {
             return false;
         }
         let kind = self.kind(&dir, false);
+        let lane = &self.lanes[kind];
+        if maximum > lane.accept {
+            return false;
+        }
+        let capacity = self.config.live_capacity[kind];
+        if live > capacity {
+            return false;
+        }
+        if maximum.saturating_sub(lane.names.next) > capacity - live {
+            return false;
+        }
         self.lanes[kind].names.extend(maximum)
     }
 

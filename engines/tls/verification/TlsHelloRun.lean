@@ -74,6 +74,7 @@ theorem Later.deliver {w : Codec} {k : Crypto} {cfg : Config}
     exact h.consume consumed
   case fatal => exact h.erase
   case rejected => exact Later.abort (by assumption) h
+  case canceledRejected => exact Later.abort (by assumption) h
   all_goals exact h
 
 theorem Later.bumpRead {cfg : Config} {c : State} {t : Nat} (h : Later t c) :
@@ -92,12 +93,8 @@ theorem Later.receiveRecord {w : Codec} {k : Crypto} {cfg : Config}
     rename_i delivered
     exact Later.deliver (Later.bumpRead (cfg := cfg) (c := { c with earlySkipEnded := true }) h)
       delivered
-  case handshakeAlert =>
-    rename_i delivered
-    exact Later.deliver (c := { c with read := bump c.read }) h delivered
   case badHeader => exact Later.abort (by assumption) h
   case badMac => exact Later.abort (by assumption) h
-  case badHandshakeAlert => exact Later.abort (by assumption) h
   case badInner => exact Later.abort (by assumption) h
   case skipExceeded => exact Later.abort (by assumption) h
   case exhausted => exact Later.abort (by assumption) h
@@ -120,10 +117,10 @@ theorem Later.step {w : Codec} {k : Crypto} {cfg : Config}
     exact h.receiveRecord received
   case malformedRecord => exact Later.abort (by assumption) h
   case send =>
-    rename_i chunks _ emit
+    rename_i chunks _ _ emit
     exact emit.preserve _ (fun _ _ h => h) (h.same chunks.same).commit
   case sendFlight =>
-    rename_i planned sent _ _ _ _ _ _ flight _ _ emit
+    rename_i planned sent _ _ _ _ _ _ flight _ _ _ emit
     have same : SameButWrite planned (sentFlight c planned sent) := rfl
     exact emit.preserve _ (fun _ _ h => h) ((h.localFlight flight).same same)
   case abortNegotiation => exact Later.abort (by assumption) h
@@ -137,6 +134,10 @@ theorem Later.step {w : Codec} {k : Crypto} {cfg : Config}
     have after := h.same record.same
     exact after
   case close =>
+    have record := ‹SendRecord _ _ _ _ _ _ _ _›
+    have after := h.same record.same
+    exact after
+  case cancelClose =>
     have record := ‹SendRecord _ _ _ _ _ _ _ _›
     have after := h.same record.same
     exact after
@@ -336,7 +337,7 @@ theorem LabeledRun.secondClientHelloOk {w : Codec} {k : Crypto} {cfg : Config}
     (r : LabeledRun w k cfg) (pskLimits : PskLimits cfg) {n : Nat} {ch : ClientHello}
     {hrr : ServerHello} (input : SendsHello (r.inputs n) ch)
     (retried : Tls.historyRetry (hist (r.trace n)) = some hrr) :
-    ∃ m ch1, m < n ∧ SendsHello (r.inputs m) ch1 ∧
+    ∃ m ch1, m < n ∧ SendsHello (r.inputs m) ch1 ∧ Tls.headHello (r.trace m) = none ∧
       (Tls.historyClientHellos (hist (r.trace n))).head? = some ch1 ∧
       Tls.SecondClientHelloOk
         (senderPolicy w k cfg r.supported.records (r.states m).nowMs (some ch1))
@@ -361,7 +362,7 @@ theorem LabeledRun.secondClientHelloOk {w : Codec} {k : Crypto} {cfg : Config}
       cases fy
   have ok1 := SentHello.clientHelloOk r.supported (r.sharesGenerated m) firstM retryM
     checkedM sentM encodableM
-  exact ⟨m, ch1, lt, sendsM, head, SentHello.secondClientHelloOk r.supported
+  exact ⟨m, ch1, lt, sendsM, noneM, head, SentHello.secondClientHelloOk r.supported
     (r.sharesGenerated n) first retry facts (run.firstOffer ch1 first client) ok1
     (r.toRun.nowMs_mono (Nat.le_of_lt lt)) checked sent encodable⟩
 

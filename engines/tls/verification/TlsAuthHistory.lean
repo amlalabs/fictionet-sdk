@@ -368,6 +368,7 @@ theorem DeliverL.authHeld {c d : State} {kind : UInt8} {bytes : Bytes}
   | canceled => exact inv.quiet rfl (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩) snap
   | fatal => exact inv.quiet rfl (fun f => by simp [erase] at f) snap
   | rejected _ _ _ _ _ _ _ _ abort => exact abort.authHeld inv snap
+  | canceledRejected _ _ _ _ _ _ _ _ _ abort => exact abort.authHeld inv snap
 
 theorem ReceiveRecordL.authHeld {c d : State} {r : TLSPlaintext} {effects : List Effect}
     {obs : List Obs} (received : ReceiveRecordL w k cfg c r d effects obs)
@@ -391,14 +392,8 @@ theorem ReceiveRecordL.authHeld {c d : State} {r : TLSPlaintext} {effects : List
       unfold bumpRead; split <;> rfl
     exact delivered.authHeld framing ext retryRandom (rep.keep v f)
       (tinv.keep (fun g => ⟨f ▸ g, tv⟩)) (inv.keep (fun g => ⟨f ▸ g, av⟩)) (f.trans running) snap
-  | handshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ _ delivered =>
-    exact delivered.authHeld framing ext retryRandom
-      (rep.keep (⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) rfl)
-      (tinv.keep (fun g => ⟨g, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩))
-      (inv.keep (fun g => ⟨g, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)) running snap
   | badHeader _ _ _ _ _ _ _ abort => exact abort.authHeld inv snap
-  | badMac _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.authHeld inv snap
-  | badHandshakeAlert _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.authHeld inv snap
+  | badMac _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.authHeld inv snap
   | badInner _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.authHeld inv snap
   | skip => exact inv.quiet rfl (fun _ => ⟨running, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩) snap
   | skipExceeded _ _ _ _ _ _ _ _ abort => exact abort.authHeld inv snap
@@ -432,12 +427,12 @@ theorem StepL.authHeld {c d : State} {input : Input} {effects : List Effect}
     exact received.authHeld framing ext retryRandom rep tinv inv running snap
   | malformedRecord _ _ _ _ _ _ _ _ _ abort => exact abort.authHeld inv snap
   | ignored => exact inv.quiet rfl (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩) snap
-  | send sent m phase _ running _ _ order checked _ enc chunks _ _ _ emit =>
+  | send sent m phase _ running _ _ order checked _ enc chunks _ _ _ _ emit =>
     refine emit.preserve (fun s => AuthHeld w cfg s _) (fun _ _ h => h.keep (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)) ?_
     have committed := inv.committed ext tinv running order checked snap
     have v := commit_akeeps (w := w) (k := k) (cfg := cfg) cfg.side m phase chunks.same
     exact committed.keep (fun _ => ⟨by rw [commit_failed]; exact running, v⟩)
-  | sendFlight planned sent _ _ _ _ running _ _ flight _ _ _ _ emit =>
+  | sendFlight planned sent _ _ _ _ running _ _ flight _ _ _ _ _ emit =>
     refine emit.preserve (fun s => AuthHeld w cfg s _) (fun _ _ h => h.keep (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)) ?_
     have held := flight.authHeld ext retryRandom rep tinv inv running snap
     exact held.keep (d := sentFlight c planned sent) (fun f => ⟨f, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩)
@@ -457,7 +452,11 @@ theorem StepL.authHeld {c d : State} {input : Input} {effects : List Effect}
     exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
       by have := AKeeps.write sent.same; exact ⟨this.hello, this.phase, this.selectedPsk,
         this.serverHello, this.ownCertificate, this.initialRequest⟩⟩) snap
-  | cancel d _ _ _ sent =>
+  | cancelClose d _ _ _ _ _ sent =>
+    exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
+      by have := AKeeps.write sent.same; exact ⟨this.hello, this.phase, this.selectedPsk,
+        this.serverHello, this.ownCertificate, this.initialRequest⟩⟩) snap
+  | cancel d _ _ _ _ _ sent =>
     exact inv.quiet rfl (fun f => ⟨(sent.sameView).failed ▸ f,
       by have := AKeeps.write sent.same; exact ⟨this.hello, this.phase, this.selectedPsk,
         this.serverHello, this.ownCertificate, this.initialRequest⟩⟩) snap

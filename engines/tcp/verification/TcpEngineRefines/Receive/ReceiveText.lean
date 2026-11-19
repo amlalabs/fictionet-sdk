@@ -165,21 +165,22 @@ theorem receive_text_mid (W : World B S)
   obtain ⟨i2, hi2, hi2v⟩ := add_ok s.tcb.rcv_next d (by omega)
   obtain ⟨i3, hi3, hi3v⟩ := TableProofs.ok_of_spec (sub0_spec s.tcb.rcv_window d)
   obtain ⟨i4, hi4, hi4v⟩ := add_ok s.tcb.unacked_bytes d (by omega)
-  obtain ⟨n, hn, hnv⟩ := payload_len_spec W p.payload exact
+  obtain ⟨n, hn, hnv⟩ := payload_wide_len_spec W p.payload exact
   simp only [hi2, hi3, hi4, hn, bind_ok, lift]
   -- The full-sized segment count, stopped at 2 (RFC 5681 section 4.2, RFC
   -- 9293 section 3.8.6.3).
   obtain ⟨i7, hi7, hi7v⟩ : ∃ i7 : U64,
-      (if (s.tcb.local_mss <= UScalar.cast .U64 n) && (s.tcb.unacked_segments < 2#u64)
+      (if (UScalar.cast .U128 s.tcb.local_mss <= n) && (s.tcb.unacked_segments < 2#u64)
         then s.tcb.unacked_segments + 1#u64
         else ok s.tcb.unacked_segments) = ok i7 ∧
       i7.val = t.unackedSegments +
         (if t.localMss ≤ seg.data.length ∧ t.unackedSegments < 2 then 1 else 0) := by
-    have hnw : (UScalar.cast .U64 n).val = seg.data.length := by rw [wide, hnv]; rfl
-    have hc : ((s.tcb.local_mss <= UScalar.cast .U64 n) && (s.tcb.unacked_segments < 2#u64)) =
+    have hnw : n.val = seg.data.length := by rw [hnv]; rfl
+    have hc : ((UScalar.cast .U128 s.tcb.local_mss <= n) && (s.tcb.unacked_segments < 2#u64)) =
         decide (t.localMss ≤ seg.data.length ∧ t.unackedSegments < 2) := by
-      have g1 : s.tcb.local_mss ≤ UScalar.cast .U64 n ↔
-          s.tcb.local_mss.val ≤ (UScalar.cast .U64 n).val := Iff.rfl
+      have g1 : UScalar.cast .U128 s.tcb.local_mss ≤ n ↔ s.tcb.local_mss.val ≤ n.val := by
+        show (UScalar.cast .U128 s.tcb.local_mss).val ≤ n.val ↔ _
+        rw [U64.cast_U128_val_eq]
       have g2 : s.tcb.unacked_segments < 2#u64 ↔ s.tcb.unacked_segments.val < 2 := by
         scalar_tac
       rw [Bool.eq_iff_iff]

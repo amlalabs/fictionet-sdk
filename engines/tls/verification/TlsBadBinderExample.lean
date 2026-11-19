@@ -131,9 +131,9 @@ theorem badFraming : CodecFraming badCodec := by
 
 theorem badSupported : Supported badCodec crypto pskConfig := by
   obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, _, a19,
-    a20, a21, _⟩ := pskSupported
+    a20, a21, _, a23⟩ := pskSupported
   exact ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17,
-    badFraming, a19, a20, ⟨a21.1, a21.2, a21.3, a21.4, a21.5, a21.6, a21.7⟩, badCodec_extensions⟩
+    badFraming, a19, a20, ⟨a21.1, a21.2, a21.3, a21.4, a21.5, a21.6, a21.7⟩, badCodec_extensions, a23⟩
 
 /-! ## The run -/
 
@@ -174,6 +174,11 @@ theorem badHeard_fields :
     badHeard.phase = .answerHello ∧ badHeard.hello = some badHello ∧
     badHeard.firstHello = some badHello ∧ badHeard.retry = none ∧ badHeard.localShares = [] ∧
     badHeard.write.epoch = .plaintext := by
+  simp +decide [badHeard, badStart, commitMessage, applyMessage, installEarly, earlyPsk,
+    selectedIdentity, append, badHello, badOfferedBytes, badOffered]
+
+/-- Nothing the server sealed is held when it refuses the binder. -/
+theorem badHeard_outgoing : badHeard.outgoing = [] := by
   simp +decide [badHeard, badStart, commitMessage, applyMessage, installEarly, earlyPsk,
     selectedIdentity, append, badHello, badOfferedBytes, badOffered]
 
@@ -238,7 +243,7 @@ theorem badReceiveStep :
     (by simp +decide [recordChecks, goodCons, goodNil])
     (by rfl) (by simpa [badRecord] using deliver)
   exact Step.receive badStart _ (recordBytes badRecord) badRecord _
-    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp [ReadsRecords, OwesFlight, serverConfig, badStart]) (by decide +kernel) record
 
 theorem badHelloOf : helloOf badHeard = badHello := by
   simp [badHeard_fields.2.2.2.2.1]
@@ -302,7 +307,7 @@ theorem badServerChecks : Good (commonHelloChecks badCodec crypto badHeard pskRe
 theorem badSenderChecks : SenderChecks badCodec crypto pskConfig badHeard.nowMs badHeard .server
     (.serverHello pskReply) := by
   simp only [SenderChecks, SentServerHello, badHelloOf, pskReplyNotRetry, ↓reduceIte]
-  refine ⟨⟨rfl, by simp [pskReply, serverConfig, config], ⟨by simp [pskReply], ?_, ?_⟩, ?_⟩,
+  refine ⟨⟨rfl, by simp [pskReply, serverConfig, config], ⟨by simp [pskReply], ?_, ?_, ?_⟩, ?_⟩,
     fun h => absurd (by simp [serverConfig, config]) h⟩
   · intro entry h
     simp [selectedShare, pskReply] at h
@@ -311,6 +316,9 @@ theorem badSenderChecks : SenderChecks badCodec crypto pskConfig badHeard.nowMs 
       badOffered] at h
     subst h
     exact Or.inl rfl
+  · intro h
+    simp [selectedPsk, selectedIndex, selectedIdentity, pskReply, badHello, pskByIdentity,
+      badOffered] at h
   · intro e he
     simp [pskReply] at he
     rcases he with rfl | rfl
@@ -324,9 +332,10 @@ theorem badAbortStep :
   obtain ⟨failed, closed, _, phase, _, _, _, _, epoch⟩ := badHeard_fields
   have abort : Abort badCodec crypto pskConfig badHeard 51 (erase badHeard) (badEffects 1) :=
     Abort.alert badHeard { badHeard with outgoing := [] } 51 alertWire closed
+      (by simp [badHeard_outgoing])
       (SendRecord.plain (w := badCodec) (k := crypto) (cfg := pskConfig)
         { badHeard with outgoing := [] } 21 (Tls.alertG.enc ⟨2, 51⟩) 0x0303
-        (by simp [recordTraffic, epoch]) (by decide) (by decide) (Or.inl rfl)
+        (by rw [recordTraffic_alert_server _ (by simp [serverConfig])]; exact epoch) (by decide) (by decide) (Or.inl rfl)
         (by simp +decide [SendContentOk]))
   exact Step.invalidSelectedBinder badHeard (erase badHeard) pskReply (badEffects 1)
     failed closed (by simp [serverConfig]) phase pskReplyNotRetry
@@ -344,9 +353,10 @@ theorem badFlightAbortStep :
   obtain ⟨failed, closed, _, phase, _, _, _, _, epoch⟩ := badHeard_fields
   have abort : Abort badCodec crypto pskConfig badHeard 51 (erase badHeard) (badEffects 1) :=
     Abort.alert badHeard { badHeard with outgoing := [] } 51 alertWire closed
+      (by simp [badHeard_outgoing])
       (SendRecord.plain (w := badCodec) (k := crypto) (cfg := pskConfig)
         { badHeard with outgoing := [] } 21 (Tls.alertG.enc ⟨2, 51⟩) 0x0303
-        (by simp [recordTraffic, epoch]) (by decide) (by decide) (Or.inl rfl)
+        (by rw [recordTraffic_alert_server _ (by simp [serverConfig])]; exact epoch) (by decide) (by decide) (Or.inl rfl)
         (by simp +decide [SendContentOk]))
   refine ⟨Step.invalidSelectedBinderFlight badHeard (erase badHeard) pskReply (badEffects 1)
     failed closed (by simp [serverConfig]) phase pskReplyNotRetry

@@ -250,6 +250,159 @@ theorem write_storage_spec {B : Type} (inst : core.convert.AsRef B (Slice U8))
           · change next.val < QuicStreamSpec.bound
             omega
 
+/-! ## Reclaiming a fully acknowledged owner -/
+
+theorem words_for_spec (size : Usize) :
+    words_for size ⦃ words => words.val = (size.val + 63) / 64 ⦄ := by
+  unfold words_for
+  obtain ⟨quotient, divide, quotientValue⟩ := TableProofs.ok_of_spec
+    (Usize.div_spec (x := size) (y := 64#usize) (by scalar_tac))
+  change quotient.val = size.val / 64 at quotientValue
+  have remainder : (size &&& 63#usize).val = size.val % 64 := by
+    rw [UScalar.val_and, show (63#usize : Usize).val = 2^6 - 1 by simp,
+      Nat.and_two_pow_sub_one_eq_mod]
+  simp only [divide, bind_ok, lift]
+  let extra := UScalar.cast_fromBool .Usize (size &&& 63#usize != 0#usize)
+  have extraValue : extra.val = if size.val % 64 = 0 then 0 else 1 := by
+    unfold extra
+    rw [UScalar.cast_fromBool_val_eq]
+    by_cases equal : size.val % 64 = 0
+    · have zero : size &&& 63#usize = 0#usize :=
+        UScalar.eq_of_val_eq (by simpa [remainder] using equal)
+      simp [zero, equal]
+    · have nonzero : size &&& 63#usize ≠ 0#usize := by
+        intro zero
+        apply equal
+        rw [← remainder, zero]
+        simp
+      simp [nonzero, equal]
+  have rounded : quotient.val + extra.val = (size.val + 63) / 64 := by
+    rw [extraValue, quotientValue]
+    by_cases exactWord : size.val % 64 = 0 <;> simp [exactWord] <;> omega
+  have within : quotient.val + extra.val ≤ Usize.max := by
+    have bound : size.val ≤ Usize.max := by scalar_tac
+    omega
+  apply WP.spec_mono (Usize.add_spec (x := quotient) (y := extra) within)
+  intro result computed
+  exact computed.trans rounded
+
+theorem release_loop_spec {B : Type} (s : Slot B) (words i : Usize)
+    (room : words.val ≤ s.acknowledged.val.length) (position : i.val ≤ words.val) :
+    Slot.release_loop s words i ⦃ t =>
+      t.entry = s.entry ∧ t.acknowledged.val.length = s.acknowledged.val.length ∧
+      ∀ j, t.acknowledged.val[j]? =
+        if i.val ≤ j ∧ j < words.val then some 0#u64 else s.acknowledged.val[j]? ⦄ := by
+  generalize h : words.val - i.val = fuel
+  induction fuel using Nat.strong_induction_on generalizing s i with
+  | _ fuel resume =>
+    rw [Slot.release_loop.eq_1]
+    split
+    · rename_i hasWord
+      have atWord : i.val < words.val := by scalar_tac
+      have inside : i.val < s.acknowledged.val.length := by omega
+      obtain ⟨⟨_, back⟩, read, _, rfl⟩ := TableProofs.ok_of_spec
+        (Vec.index_mut_usize_spec s.acknowledged i inside)
+      simp only [Vec.index_mut_slice_index, read, bind_ok]
+      step as ⟨next, value⟩
+      let mid := { s with acknowledged := s.acknowledged.set i 0#u64 }
+      have sameLength : mid.acknowledged.val.length = s.acknowledged.val.length := by simp [mid]
+      apply WP.spec_mono (resume (words.val - next.val) (by omega) mid next
+        (by rw [sameLength]; exact room) (by omega) rfl)
+      rintro t ⟨entry, length, bitmap⟩
+      refine ⟨entry, length.trans sameLength, fun j => ?_⟩
+      rw [bitmap j]
+      by_cases current : j = i.val
+      · subst j
+        simp [mid, Vec.set, inside, atWord, show ¬ next.val ≤ i.val by omega]
+      · have sameRange : (next.val ≤ j ∧ j < words.val) ↔ i.val ≤ j ∧ j < words.val := by omega
+        simp [sameRange, mid, Vec.set, Ne.symm current]
+    · have atEnd : i.val = words.val := by scalar_tac
+      simp [WP.spec_ok, atEnd]
+
+/-- Releasing an owner clears exactly the words it occupied. Spare words
+and the bitmap allocation are preserved for reuse by another write. -/
+theorem release_slot_spec {B : Type} (s : Slot B) (size : Usize)
+    (room : (size.val + 63) / 64 ≤ s.acknowledged.val.length) :
+    s.release size ⦃ t =>
+      t.entry = none ∧ t.acknowledged.val.length = s.acknowledged.val.length ∧
+      ∀ j, t.acknowledged.val[j]? =
+        if j < (size.val + 63) / 64 then some 0#u64 else s.acknowledged.val[j]? ⦄ := by
+  unfold Slot.release
+  step with words_for_spec size as ⟨words, amount⟩
+  step with release_loop_spec s words 0#usize (by rw [amount]; exact room) (by simp) as
+    ⟨cleared, _, length, bits⟩
+  exact ⟨length, fun j => by simpa [amount] using bits j⟩
+
+/-- Byte length of the range retained by a send descriptor. -/
+def pieceSize {B : Type} (p : Piece B) : Usize :=
+  core.num.Usize.saturating_sub p.end p.start
+
+/-- A verdict disjoint from an occupied owner leaves that owner, bitmap
+and charge untouched. -/
+theorem acknowledge_disjoint_spec {B : Type} (inst : core.convert.AsRef B (Slice U8))
+    (s : Slot B) (entry : Entry B) (present : s.entry = some entry) (lower upper : U64)
+    (fits : entry.offset.val + (pieceSize entry.span).val ≤ U64.max)
+    (outside : upper.val ≤ entry.offset.val ∨ entry.offset.val + (pieceSize entry.span).val ≤ lower.val) :
+    Slot.impl.acknowledged inst s lower upper = ok (0#usize, s) := by
+  unfold Slot.impl.acknowledged
+  rw [present]
+  simp only [OctetsProofs.piece_len_spec, bind_ok, lift]
+  let size := pieceSize entry.span
+  have cast := usize_u64 size
+  obtain ⟨stop, stopRun, stopValue⟩ := TableProofs.ok_of_spec
+    (U64.add_spec (x := entry.offset) (y := UScalar.cast .U64 size) (by rw [cast]; exact fits))
+  change stop.val = entry.offset.val + (UScalar.cast .U64 size).val at stopValue
+  rw [cast] at stopValue
+  simp only [show core.num.Usize.saturating_sub entry.span.end entry.span.start = size from rfl,
+    stopRun, bind_ok]
+  have disjoint : upper ≤ entry.offset ∨ stop ≤ lower := by
+    simpa only [UScalar.le_equiv, stopValue] using outside
+  have ignored : (decide (upper ≤ entry.offset) || decide (lower ≥ stop)) = true := by
+    simpa only [Bool.or_eq_true, decide_eq_true_eq] using disjoint
+  rw [ite_eq_left ignored]
+
+/-- A verdict covering the entire owner releases the original full charge
+and clears its bitmap, even if some of its bytes were already acknowledged. -/
+theorem acknowledge_entire_owner_spec {B : Type} (inst : core.convert.AsRef B (Slice U8))
+    (s : Slot B) (entry : Entry B) (present : s.entry = some entry) (lower upper : U64)
+    (positive : 0 < (pieceSize entry.span).val) (starts : lower.val ≤ entry.offset.val)
+    (covers : entry.offset.val + (pieceSize entry.span).val ≤ upper.val)
+    (room : ((pieceSize entry.span).val + 63) / 64 ≤ s.acknowledged.val.length) :
+    Slot.impl.acknowledged inst s lower upper ⦃ result =>
+      result.1.val = (pieceSize entry.span).val ∧ result.2.entry = none ∧
+      result.2.acknowledged.val.length = s.acknowledged.val.length ∧
+      ∀ j, result.2.acknowledged.val[j]? =
+        if j < ((pieceSize entry.span).val + 63) / 64 then some 0#u64 else s.acknowledged.val[j]? ⦄ := by
+  unfold Slot.impl.acknowledged
+  rw [present]
+  simp only [OctetsProofs.piece_len_spec, bind_ok, lift]
+  let size := pieceSize entry.span
+  have cast := usize_u64 size
+  obtain ⟨stop, stopRun, stopValue⟩ := TableProofs.ok_of_spec
+    (U64.add_spec (x := entry.offset) (y := UScalar.cast .U64 size) (by rw [cast]; scalar_tac))
+  change stop.val = entry.offset.val + (UScalar.cast .U64 size).val at stopValue
+  rw [cast] at stopValue
+  simp only [show core.num.Usize.saturating_sub entry.span.end entry.span.start = size from rfl,
+    stopRun, bind_ok]
+  change 0 < size.val at positive
+  change entry.offset.val + size.val ≤ upper.val at covers
+  have overlaps : ¬ (upper ≤ entry.offset ∨ stop ≤ lower) := by
+    simp only [UScalar.le_equiv, stopValue]
+    omega
+  have whole : lower ≤ entry.offset ∧ stop ≤ upper := by
+    simp only [UScalar.le_equiv, stopValue]
+    exact ⟨starts, covers⟩
+  have intersects : ¬ (decide (upper ≤ entry.offset) || decide (lower ≥ stop)) = true := by
+    simpa only [Bool.or_eq_true, decide_eq_true_eq] using overlaps
+  have complete : (decide (lower ≤ entry.offset) && decide (upper ≥ stop)) = true := by
+    simpa only [Bool.and_eq_true, decide_eq_true_eq] using whole
+  rw [ite_eq_right intersects, ite_eq_left complete]
+  step with release_slot_spec s size room as ⟨next, cleared, length, bits⟩
+  exact ⟨rfl, cleared, length, bits⟩
+
+#print axioms release_slot_spec
+#print axioms acknowledge_disjoint_spec
+#print axioms acknowledge_entire_owner_spec
 #print axioms room_spec
 #print axioms write_storage_spec
 

@@ -22,7 +22,7 @@ private def earlyActive (cfg : TlsEngine.Config) (c : TlsEngine.State) : Prop :=
 private def rejectedWindow (cfg : TlsEngine.Config) (c : TlsEngine.State) : Prop :=
   cfg.side = .server ∧ c.earlyOffered = true ∧ c.earlyAccepted = false ∧
     c.clientFinished = false ∧ c.earlySkipEnded = false ∧
-    (c.phase = .answerHello ∨ c.phase = .retryHello ∨ c.serverHello.isSome)
+    (c.phase = .retryHello ∨ c.serverHello.isSome)
 
 /-- Fields used to select the inbound epoch and distinguish a rejected early
 record from an invalid plaintext application record. -/
@@ -32,7 +32,22 @@ structure ReadProjection (cfg : TlsEngine.Config) (r : Read A S) (c : TlsEngine.
   early_key : r.early_key.isSome = c.earlyRead.isSome
   early_epoch : ∀ key, c.earlyRead = some key → key.epoch = .early
   accepted : r.early = .Accepted ↔ earlyActive cfg c
-  rejected : r.early = .Skippable ↔ rejectedWindow cfg c
+  before : r.early = .SkipBeforeServerHello ↔ rejectedWindow cfg c ∧ c.serverHello = none
+  after : r.early = .TrialAfterServerHello ↔ rejectedWindow cfg c ∧ c.serverHello.isSome
+
+theorem trial_iff_skippable {cfg : TlsEngine.Config} {r : Read A S} {c : TlsEngine.State}
+    (rep : ReadProjection cfg r c) (raw : Tls.TLSPlaintext) (outer : raw.ctype = 23)
+    (notBefore : ¬ (TlsEngine.Skippable cfg c raw ∧ c.serverHello = none)) :
+    r.early = .TrialAfterServerHello ↔ TlsEngine.Skippable cfg c raw := by
+  rw [rep.after]
+  have hasHello : TlsEngine.Skippable cfg c raw → c.serverHello.isSome := by
+    intro skip
+    cases found : c.serverHello
+    · exact (notBefore ⟨skip, found⟩).elim
+    · rfl
+  unfold rejectedWindow TlsEngine.Skippable at *
+  rw [outer]
+  tauto
 
 private theorem protection_agrees (cfg : TlsEngine.Config) (r : Read A S) (c : TlsEngine.State)
     (rep : ReadProjection cfg r c) :
@@ -48,7 +63,7 @@ private theorem protection_agrees (cfg : TlsEngine.Config) (r : Read A S) (c : T
       simp only [keyEpoch]
       cases h : Reassembly.Epoch.spec epoch <;> simp_all [protection]
   cases early : r.early with
-  | Regular | Skippable =>
+  | Regular | SkipBeforeServerHello | TrialAfterServerHello =>
     all_goals
       have off : ¬ earlyActive cfg c := fun h => by cases early.symm.trans (rep.accepted.mpr h)
       unfold earlyActive at off
@@ -66,7 +81,7 @@ private theorem protection_agrees (cfg : TlsEngine.Config) (r : Read A S) (c : T
       simp [Read.protection, early, core.option.Option.is_some, rep.early_key, key,
         TlsEngine.readTraffic, active, rep.early_epoch _ key, protection]
 
-private theorem kind_eq (header : Header) (n : U8) : byte header.kind = byte n ↔ header.kind = n := by
+theorem kind_eq (header : Header) (n : U8) : byte header.kind = byte n ↔ header.kind = n := by
   constructor
   · intro h
     exact UScalar.eq_of_val_eq (by simpa only [byte_toNat] using congrArg UInt8.toNat h)
@@ -102,21 +117,29 @@ private theorem selected_fault (cfg : TlsEngine.Config) (c : TlsEngine.State) (r
   have app : (header.kind = 23#u8) ↔ packet.ctype = 23 := by
     rw [typed]
     exact (kind_eq header 23#u8).symm
-  have reject : r.early = .Skippable ∧ header.kind = 23#u8 ↔ TlsEngine.Skippable cfg c packet := by
-    rw [rep.rejected, app]
+  have modes : r.early = .SkipBeforeServerHello ∨ r.early = .TrialAfterServerHello ↔
+      rejectedWindow cfg c := by
+    rw [rep.before, rep.after]
+    cases c.serverHello <;> simp
+  have reject : (r.early = .SkipBeforeServerHello ∨ r.early = .TrialAfterServerHello) ∧
+      header.kind = 23#u8 ↔ TlsEngine.Skippable cfg c packet := by
+    rw [modes, app]
     unfold rejectedWindow TlsEngine.Skippable
     tauto
   obtain ⟨code, checked, agrees⟩ := options_agree cfg c packet header typed size nonCcs
-  by_cases bypass : r.early = .Skippable ∧ header.kind = 23#u8
+  by_cases bypass : (r.early = .SkipBeforeServerHello ∨ r.early = .TrialAfterServerHello) ∧
+      header.kind = 23#u8
   · refine ⟨none, ?_, Or.inr (reject.mp bypass)⟩
-    simp [Read.header_fault, bypass.1, bypass.2, CIPHERTEXT_LIMIT, UScalar.lt_equiv,
-      Nat.not_lt_of_ge extent]
+    rcases bypass with ⟨early | early, application⟩ <;>
+      simp [Read.header_fault, early, application, CIPHERTEXT_LIMIT, UScalar.lt_equiv,
+        Nat.not_lt_of_ge extent]
   · have compare : Read.header_fault r header = ok code := by
       cases early : r.early with
       | Regular | Accepted => simp [Read.header_fault, early, choose, checked]
-      | Skippable =>
-        have notApp : header.kind ≠ 23#u8 := fun app => bypass ⟨early, app⟩
-        simp [Read.header_fault, early, notApp, choose, checked]
+      | SkipBeforeServerHello | TrialAfterServerHello =>
+        all_goals
+          have notApp : header.kind ≠ 23#u8 := fun application => bypass ⟨by simp [early], application⟩
+          simp [Read.header_fault, early, notApp, choose, checked]
     refine ⟨code, compare, ?_⟩
     cases code with
     | none => exact Or.inl ((TlsEngine.fault_eq_none _).mp agrees.symm)
@@ -134,14 +157,14 @@ variable {octets : fictionet_core.byte_stream.octets.Octets B → Tls.Bytes}
   {other : E → TlsEngine.Effect} {cfg : TlsEngine.Config}
   {rust : Endpoint B A S P E T N} {spec : TlsEngine.Endpoint}
 
-private theorem open_projection (rep : Control.Related octets (ReadRest cfg rest) other cfg rust spec)
+theorem open_projection (rep : Control.Related octets (ReadRest cfg rest) other cfg rust spec)
     (active : spec.connection.failed = false) (opened : spec.connection.readClosed = false) :
     ∃ s, rust.read = .Open s ∧ ReadProjection cfg s.state.state.state spec.connection := by
   have live := rep.2.2.1.2
   cases readState : rust.read with
   | Open s =>
     simp only [readState] at live
-    obtain ⟨_, _, _, _, _, _, projection, _⟩ := live.2.2
+    obtain ⟨_, _, _, _, _, _, _, projection, _⟩ := live.2.2
     exact ⟨s, rfl, projection⟩
   | Closed s =>
     simp only [readState] at live
@@ -160,8 +183,9 @@ the rejected early-data handling in the next receive stage. -/
 theorem receive_record_header_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
     (services : TlsEngine.RecordServicesOk w k) (aead : TlsEngine.AeadServicesOk k)
     (inst : Aead A) (rep : Control.Related octets (ReadRest cfg rest) other cfg rust spec)
+    (notifies : Control.Notifies other)
     (keys : match rust.read with
-      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst s.state.state.key spec.connection
+      | .Open s | .Closed s => Alerts.WriteKeyRep w k inst cfg s.state.state spec.connection
       | .Failed => True)
     (buffer : core.convert.AsRef B (Slice U8)) (wire : fictionet_core.piece.Piece B)
     (visible : Slice U8)
@@ -179,7 +203,7 @@ theorem receive_record_header_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
           TlsEngine.decodeRecord (bytes visible) = .ok (Receive.framedPlaintext header visible) ∧
           (TlsEngine.Good (TlsEngine.recordChecks cfg spec.connection (Receive.framedPlaintext header visible)) ∨
            TlsEngine.Skippable cfg spec.connection (Receive.framedPlaintext header visible)) := by
-  obtain ⟨result, next, ran, checkedPrefix⟩ := Receive.receive_record_prefix_step w k services aead inst rep
+  obtain ⟨result, next, ran, checkedPrefix⟩ := Receive.receive_record_prefix_step w k services aead inst rep notifies
     (by cases readState : rust.read <;> simp only [readState] at keys ⊢ <;> exact keys)
     buffer wire visible view
   cases result with
@@ -204,17 +228,49 @@ theorem receive_record_header_step (w : TlsEngine.Codec) (k : TlsEngine.Crypto)
           TransportSessionConnectionBWriteAReadPTOutputN.receive_content_header, checkHeader],
         nonCcs, rfl, rfl, active, opened, reading, measured, decoded, meaning⟩
     | some alert =>
-      obtain ⟨erased, effects, abort, aborted, related⟩ :=
-        Alerts.abort_agrees w k services aead inst alert rep active
-          (by simpa only [readState] using keys)
-      have bad : TlsEngine.ReceiveRecord w k cfg spec.connection frame (TlsEngine.erase spec.connection) effects :=
-        .badHeader _ _ _ _ _ meaning.1 (Or.inl meaning.2) aborted
-      have move := Receive.received active opened reading decoded bad
-        (by simpa [TlsEngine.erase] using Control.pending_bound related)
-      refine ⟨.Taken, erased, ?_, ⟨TlsEngine.erase spec.connection, effects⟩, ?_, related⟩
-      · simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_record_header, ran,
-          TransportSessionConnectionBWriteAReadPTOutputN.receive_content_header, checkHeader, abort]
-      · simpa [TlsEngine.erase] using move
+      rcases Alerts.abort_agrees w k services aead inst alert rep notifies active
+          (by simpa only [readState] using keys) with
+        ⟨erased, effects, abort, aborted, fits, related⟩ | ⟨abort, _⟩
+      · have bad : TlsEngine.ReceiveRecord w k cfg spec.connection frame (TlsEngine.erase spec.connection) effects :=
+          .badHeader _ _ _ _ _ meaning.1 (Or.inl meaning.2) aborted
+        exact ⟨.Taken, erased,
+          by simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_record_header, ran,
+            TransportSessionConnectionBWriteAReadPTOutputN.receive_content_header, checkHeader, abort],
+          _, Receive.received active opened reading decoded bad fits, related⟩
+      · refine ⟨.Blocked wire, rust,
+          by simp [TransportSessionConnectionBWriteAReadPTOutputN.receive_record_header, ran,
+            TransportSessionConnectionBWriteAReadPTOutputN.receive_content_header, checkHeader, abort],
+          rfl, rfl, ?_⟩
+        have excluded := Alerts.abort_refusal_excludes w k services aead inst alert
+          rep notifies active (by simpa only [readState] using keys) abort
+        have badChecks : ¬ TlsEngine.Good (TlsEngine.recordChecks cfg spec.connection frame) := by
+          intro good
+          have clean := (TlsEngine.fault_eq_none _).mpr good
+          simp [meaning.1] at clean
+        rcases spec with ⟨c, pending⟩
+        change c.failed = false at active
+        change c.readClosed = false at opened
+        intro target transition
+        cases transition with
+        | input _ _ _ _ _ step capacity =>
+          cases step with
+          | ignored _ ignored => simp [active, opened] at ignored
+          | malformedRecord _ _ _ _ _ _ _ error _ => simp [decoded] at error
+          | receive _ _ record _ _ _ _ decoded' received =>
+            have same : record = frame := by simpa [decoded] using decoded'.symm
+            subst record
+            cases received with
+            | ccs _ _ good => exact badChecks good
+            | plain _ _ _ _ good => exact badChecks good
+            | encrypted _ _ _ _ _ _ _ good => exact badChecks good
+            | badHeader _ _ _ _ _ _ aborted =>
+              exact Nat.not_le_of_lt (excluded _ _ _ aborted) capacity
+            | badMac _ _ _ _ good => exact badChecks good
+            | badInner _ _ _ _ _ _ good => exact badChecks good
+            | skip _ skip => exact meaning.2 skip
+            | skipExceeded _ _ _ skip => exact meaning.2 skip
+            | exhausted _ _ _ _ aborted =>
+              exact Nat.not_le_of_lt (excluded _ _ _ aborted) capacity
 
 end TlsRust.ReadHeader
 

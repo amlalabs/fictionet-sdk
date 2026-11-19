@@ -20,6 +20,8 @@ package tlsRustProofs where
 
 @[default_target] lean_lib TlsRustTickets
 
+@[default_target] lean_lib TlsRustTick
+
 @[default_target] lean_lib TlsRustTransport
 
 @[default_target] lean_lib TlsRustControl
@@ -41,3 +43,23 @@ package tlsRustProofs where
 @[default_target] lean_lib TlsRustOwned
 
 @[default_target] lean_lib TlsRustReadHeader
+
+@[default_target] lean_lib TlsRustEarlySkip
+
+@[default_target] lean_lib TlsRustReadBody
+
+@[default_target] lean_lib TlsRustRecordIntake
+
+@[default_target] lean_lib TlsRustDelivery
+
+@[default_target] lean_lib TlsRustCloseReceive
+
+@[default_target] lean_lib TlsRustPeerAlert
+
+@[default_target] lean_lib TlsRustApplicationReceive
+
+@[default_target] lean_lib TlsRustHandshakeReceive
+
+@[default_target] lean_lib TlsRustApplicationSend
+
+@[default_target] lean_lib TlsRustShare

@@ -52,7 +52,7 @@ theorem keyUpdateStep :
   exact Step.send connected keyUpdateBumped (.keyUpdate 0) .connected [.wire keyUpdateWire]
     (by rfl) (by rfl) (by rfl) (by rfl)
     (by simp +decide [handshakeChecks, messageChecks, Good])
-    (by trivial) (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.keyUpdateG]) chunk (by rfl) _ _ (Emit.all _ _)
+    (by trivial) (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.keyUpdateG]) chunk chunk.one_record (by rfl) _ _ (Emit.all _ _)
 
 theorem keyUpdatedTickets : keyUpdated.tickets = [] := by
   rw [keyUpdated,
@@ -92,6 +92,7 @@ def keyUpdateRun : Run codec crypto config where
     | 8 => exact keyUpdateStep
     | n + 9 =>
       have h := Step.tick (w := codec) (k := crypto) (cfg := config) keyUpdated 0
+        (by set_option linter.unusedSimpArgs false in simp [keyUpdated, connected, afterFinished, afterVerify, afterCertificate, afterExtensions, afterServerHello, afterHello, shared, start, keyUpdateBumped, config, commit_nowMs, bumpWrite_nowMs, sentFlight_nowMs, clockLimit])
       rwa [tick_idle keyUpdated _ keyUpdatedTickets] at h
 
 #print axioms keyUpdateRun
