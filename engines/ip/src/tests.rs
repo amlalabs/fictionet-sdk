@@ -1787,10 +1787,14 @@ fn time_moves_when_its_reports_do_not_fit() {
     assert!(!e.step(Message::Tick(29_999)));
 }
 
-/// Three paths lowered by a Too Big at 0, a one-octet send whose history
-/// row expires at 540000, and two held fragments, then the clock moves to
-/// 600000 with a budget of `budget(storage before that tick)`.
-fn aging_after_release(budget: impl Fn(u64) -> u64) -> Engine {
+/// `paths` paths lowered by a Too Big at 0; a one-octet send at 300000
+/// whose history row expires at 540000; with `due_slot`, a lone later
+/// fragment at 450000 whose reassembly is due at 570000 (no report: it has
+/// no offset-zero fragment); two live first fragments at 539000. Then the
+/// clock moves to 600000 with a budget `below` octets under the storage
+/// after the same tick on an engine with room for everything. Returns the
+/// engine after the tick and the storage before it.
+fn aging_tick(paths: u8, due_slot: bool, below: u64) -> (Engine, u64) {
     let mut cfg = config();
     cfg.discover4 = true;
     cfg.timeout4 = 120000;
@@ -1817,9 +1821,10 @@ fn aging_after_release(budget: impl Fn(u64) -> u64) -> Engine {
     };
     let fillers =
         [3u16, 4].map(|id| fragments_at(id, [192, 0, 2, 77], &[9u8; 1400], &[0, 1200, 1400]));
+    let lone = fragments_at(5, [192, 0, 2, 78], &[9u8; 16], &[0, 8, 16]);
     let setup = |e: &mut Engine| {
-        for last in [9u8, 10, 11] {
-            assert!(e.step(Message::Send(send([192, 0, 2, last], 8))));
+        for i in 0..paths {
+            assert!(e.step(Message::Send(send([192, 0, 2, 9 + i], 8))));
             let sent = frame_bytes(&e.take_transmitted().unwrap());
             let packet = too_big4([192, 0, 2, 254], &sent[..28], 1200);
             assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
@@ -1827,34 +1832,51 @@ fn aging_after_release(budget: impl Fn(u64) -> u64) -> Engine {
             assert!(matches!(e.take_received(), Some(Output::TransportError(_))));
             assert!(e.take_received().is_none());
         }
-        assert_eq!(e.paths.len(), 3);
-        // The three rows expire; no path is due yet.
+        assert_eq!(e.paths.len(), paths as usize);
+        // The rows of those sends expire; no path is due yet.
         assert!(e.step(Message::Tick(300000)));
         assert!(e.sent.is_empty());
         assert!(e.take_received().is_none());
-        assert!(e.step(Message::Send(send([192, 0, 2, 12], 1))));
+        assert!(e.step(Message::Send(send([192, 0, 2, 100], 1))));
         assert!(e.take_transmitted().is_some());
         assert_eq!(e.sent.len(), 1);
         assert_eq!(sent_storage(e.sent.get(0).unwrap()), 22);
+        if due_slot {
+            assert!(e.step(Message::Tick(450000)));
+            assert!(e.step(Message::Packet4(buf(lone[1].clone()), LinkCast::Unicast)));
+        }
         assert!(e.step(Message::Tick(539000)));
         for filler in &fillers {
             assert!(e.step(Message::Packet4(buf(filler[0].clone()), LinkCast::Unicast)));
         }
-        assert_eq!(e.slots.len(), 2);
+        assert_eq!(e.slots.len(), 2 + due_slot as usize);
         assert!(e.take_received().is_none());
     };
-    let mut probe: Engine = Ip::new(cfg, 0).unwrap();
-    setup(&mut probe);
-    cfg.state_budget = budget(probe.storage());
+    let mut roomy: Engine = Ip::new(cfg, 0).unwrap();
+    setup(&mut roomy);
+    let before = roomy.storage();
+    assert!(roomy.step(Message::Tick(600000)));
+    cfg.state_budget = roomy.storage() - below;
     let mut e: Engine = Ip::new(cfg, 0).unwrap();
     setup(&mut e);
-    assert_eq!(e.storage(), probe.storage());
+    assert_eq!(e.storage(), before);
     assert!(e.step(Message::Tick(600000)));
     assert_eq!(e.now(), 600000);
     assert!(e.sent.is_empty());
     assert_eq!(e.slots.len(), 2);
+    assert!(e.icmp.is_empty());
     assert_eq!(recount(&mut e), e.storage());
-    e
+    (e, before)
+}
+
+/// The aging notices `e` queued, each for an estimate of 1200.
+fn aging_notices(e: &mut Engine) -> usize {
+    let mut notices = 0;
+    while let Some(o) = e.take_received() {
+        assert!(matches!(o, Output::PathMtuProbeDue(ref n) if n.mtu == 1200));
+        notices += 1;
+    }
+    notices
 }
 
 /// `Machine.tick` releases the expired histories before it queues, so a
@@ -1864,17 +1886,30 @@ fn aging_after_release(budget: impl Fn(u64) -> u64) -> Engine {
 /// queued (`Transition.tickFull`) and the row is released all the same.
 #[test]
 fn aging_notices_fit_in_the_storage_the_tick_releases() {
-    let mut fits = aging_after_release(|before| before + 5);
+    let (mut fits, before) = aging_tick(3, false, 0);
+    assert_eq!(fits.config.state_budget, before + 5);
     assert_eq!(fits.storage(), fits.config.state_budget);
-    let mut notices = 0;
-    while let Some(o) = fits.take_received() {
-        assert!(matches!(o, Output::PathMtuProbeDue(ref n) if n.mtu == 1200));
-        notices += 1;
-    }
-    assert_eq!(notices, 3);
-    let mut full = aging_after_release(|before| before + 4);
-    assert!(full.take_received().is_none());
-    assert_eq!(full.storage() + 22, full.config.state_budget - 4);
+    assert_eq!(aging_notices(&mut fits), 3);
+    let (mut full, before) = aging_tick(3, false, 1);
+    assert_eq!(aging_notices(&mut full), 0);
+    assert_eq!(full.storage(), before - 22);
+}
+
+/// A due reassembly finances the aging notices of the same tick: ten
+/// notices (90 octets) fit only once the expired row and the due slot are
+/// released, and fill the budget exactly; one octet below, nothing is
+/// queued and both are released.
+#[test]
+fn aging_notices_fit_in_the_storage_a_due_slot_frees() {
+    let (mut fits, before) = aging_tick(10, true, 0);
+    let budget = fits.config.state_budget;
+    assert!(budget >= before);
+    assert!(before - 22 + 90 > budget);
+    assert_eq!(fits.storage(), budget);
+    assert_eq!(aging_notices(&mut fits), 10);
+    let (mut full, _) = aging_tick(10, true, 1);
+    assert_eq!(aging_notices(&mut full), 0);
+    assert_eq!(full.storage() + 90, budget);
 }
 
 #[test]

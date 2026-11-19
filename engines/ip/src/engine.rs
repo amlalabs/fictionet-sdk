@@ -1675,12 +1675,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         self.error_send_credit = self.refill(self.error_send_credit, elapsed);
         let old = self.now;
         self.now = now;
+        // The due reassemblies go first: each report is no larger than the
+        // reassembly it replaces (its quote is a prefix of the kept
+        // datagram), so the storage never rises above where it was until the
+        // notices, which the preflight fits in what is left.
         if fits_long {
-            self.announce_aging(old, now);
             self.expire_slots(now, true, false);
-        } else if fits_short {
             self.announce_aging(old, now);
+        } else if fits_short {
             self.expire_slots(now, true, true);
+            self.announce_aging(old, now);
         } else {
             self.expire_slots(now, false, false);
         }
