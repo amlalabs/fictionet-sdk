@@ -332,9 +332,10 @@ def KindResultAgrees (most : Nat) (exceeds : Bool) :
 
 /-- What `framing` gives agrees with `framingF` and the coding facts of the
 fields: the outcome, whether the length is over `most`, the codings left on
-the content, and the parameter and coding errors. `unknown` is only read when
-no chunked coding has parameters (that error comes first), so it is stated
-under that condition. -/
+the content, and the parameter and coding errors. The last four are read
+only when the framing has no error, so they are stated for that case; and
+`unknown` only when no chunked coding has parameters (that error comes
+first). -/
 structure FramedAgrees (most : Nat) (understood : TransferCoding → Bool)
     (framed : http1.head.Framed) (fs : List Field) (fr : Except FramingError BodyKind) :
     Prop where
@@ -344,8 +345,9 @@ structure FramedAgrees (most : Nat) (understood : TransferCoding → Bool)
      | .ok k => lengthOver most k
      | .error _ => false)
   codings : ∀ k', fr = .ok k' → framed.codings.val = (codingsOf k').length
-  chunked_params : framed.chunked_params = chunkedHasParamsB fs
-  compression_params : framed.compression_params = compressionHasParamsB fs
+  chunked_params : ∀ k', fr = .ok k' → framed.chunked_params = chunkedHasParamsB fs
+  compression_params : ∀ k', fr = .ok k' →
+    framed.compression_params = compressionHasParamsB fs
   unknown : ∀ k', fr = .ok k' → framed.chunked_params = false →
     framed.unknown = (codingsOf k').any (fun tc => !understood tc)
 
@@ -453,8 +455,8 @@ theorem other_error_spec (cfg : DecoderConfig) (read : http1.head.RequestHead)
     have hp := hl.port
     have hh := hl.host
     have hui := hl.userinfo
-    have hcp := hf.chunked_params
-    have hco := hf.compression_params
+    have hcp := hf.chunked_params k' rfl
+    have hco := hf.compression_params k' rfl
     have hu := hf.unknown k' rfl
     have hx := hf.exceeds
     simp only at hx
@@ -490,6 +492,267 @@ theorem other_error_spec (cfg : DecoderConfig) (read : http1.head.RequestHead)
     subst hk
     exact ⟨_, rfl, rfl⟩
 
+
+/-! ## The body length of a head (RFC 9112 6.3 items 3 to 8) -/
+
+/-- What `field::transfer_encoding` read, as the reference reads the
+Transfer-Encoding field of `fs` (`transferCodingsOf`): whether the value
+is a list of transfer codings, whether chunked is the final one, how many
+codings there are and how many are chunked, and the parameter errors. The
+bridge of `field.rs` proves it. -/
+def TeAgrees (found : http1.field.TransferEncoding) (fs : List Field) : Prop :=
+  match transferCodingsOf fs with
+  | none => found.valid = false
+  | some tcs =>
+    found.valid = true ∧ found.chunked_final = chunkedFinal tcs ∧
+      found.count.val = tcs.length ∧ found.chunked.val = (tcs.filter isChunked).length ∧
+      found.chunked_params = chunkedHasParamsB fs ∧
+      found.compression_params = compressionHasParamsB fs
+
+/-- What `field::content_length` read, as the reference reads the
+Content-Length field of `fs` (`contentLengthF`), with lengths over `most`
+reported as `Exceeds`. The bridge of `field.rs` proves it. -/
+def ClAgrees (ch : Choices) (most : Nat) : http1.field.ContentLength → List Field → Prop
+  | .Absent, fs => contentLengthF ch fs = .absent
+  | .Value n, fs => contentLengthF ch fs = .value n.val ∧ n.val ≤ most
+  | .Exceeds, fs => ∃ n, contentLengthF ch fs = .value n ∧ most < n
+  | .Repeated, fs => contentLengthF ch fs = .rejected
+  | .Invalid, fs => contentLengthF ch fs = .invalid
+
+/-- `framingF` where items 1 and 2 do not apply: the fields alone. -/
+theorem framingF_fields (ch : Choices) (r : Bool) (fs : List Field) :
+    framingF ch ⟨r, [], 200, fs⟩ =
+      match combinedValue fs (str "Transfer-Encoding") with
+      | some tv =>
+        if decide (countOf fs (str "Content-Length") > 0) && ch.bothClTe == .reject then
+          .error .bothClTe
+        else
+          match parseTransferEncoding tv with
+          | none =>
+            if !r && ch.invalidTeUntilClose then .ok .untilCloseOpaque
+            else .error .invalidTransferEncoding
+          | some tcs =>
+            if chunkedFinal tcs then .ok (.chunked tcs.dropLast)
+            else if r then .error .teNotChunkedFinal
+            else .ok (.untilClose tcs)
+      | none =>
+        match contentLengthF ch fs with
+        | .invalid => .error .invalidContentLength
+        | .rejected => .error .repeatedClRejected
+        | .value n => .ok (.length n)
+        | .absent => if r then .ok .none else .ok (.untilClose []) := by
+  cases r <;> rfl
+
+/-- A request's framing does not read the method or status. -/
+theorem framingF_request (ch : Choices) (m : Bytes) (st : Nat) (fs : List Field) :
+    framingF ch ⟨true, m, st, fs⟩ = framingF ch ⟨true, [], 200, fs⟩ := rfl
+
+/-- Some coding other than the final chunked one is not chunked, read two
+ways: the translation compares how many codings are chunked with how many
+there are; the reference asks whether a coding before the final one is not
+understood. The two agree when no chunked coding has parameters. -/
+theorem unknown_chunked (understood : TransferCoding → Bool)
+    (hund : ∀ tc, understood tc = (isChunked tc && tc.params.isEmpty))
+    (tcs : List TransferCoding) (hfin : chunkedFinal tcs = true)
+    (hpar : tcs.any (fun tc => isChunked tc && !tc.params.isEmpty) = false) :
+    decide ((tcs.filter isChunked).length ≠ tcs.length) =
+      tcs.dropLast.any (fun tc => !understood tc) := by
+  have hne : tcs ≠ [] := by
+    intro h; subst h; simp [chunkedFinal] at hfin
+  have hlast : isChunked (tcs.getLast hne) = true := by
+    unfold chunkedFinal at hfin
+    rw [List.getLast?_eq_some_getLast hne] at hfin
+    exact hfin
+  have hsplit := List.dropLast_append_getLast hne
+  have hund' : ∀ tc ∈ tcs, (!understood tc) = !isChunked tc := by
+    intro tc htc
+    rw [hund]
+    have := List.any_eq_false.mp hpar tc htc
+    cases hc : isChunked tc <;> simp_all
+  rw [Bool.eq_iff_iff, decide_eq_true_iff, Ne, List.length_filter_eq_length_iff, List.any_eq_true]
+  constructor
+  · intro h
+    simp only [not_forall] at h
+    obtain ⟨tc, htc, hn⟩ := h
+    refine ⟨tc, ?_, ?_⟩
+    · rw [← hsplit] at htc
+      rcases List.mem_append.mp htc with h1 | h1
+      · exact h1
+      · simp only [List.mem_singleton] at h1
+        subst h1
+        exact absurd hlast hn
+    · rw [hund' tc htc]
+      simpa using hn
+  · rintro ⟨tc, htc, hn⟩ hall
+    have htc' : tc ∈ tcs := List.mem_of_mem_dropLast htc
+    rw [hund' tc htc'] at hn
+    simp [hall tc htc'] at hn
+
+theorem first_of_spec («section» : http1.head.Section) (known : U8) :
+    http1.head.first_of «section» known =
+      ok (UScalar.cast .Usize («section».first.val[known.val]?.getD 0#u32)) := by
+  unfold http1.head.first_of
+  simp only [lift, bind_ok, Http1Bridge.word_spec, Std.Array.val_to_slice]
+  congr 3
+  rw [UScalar.cast_val_mod_pow_greater_numBits_eq]
+  simp only [UScalarTy.numBits]
+  cases System.Platform.numBits_eq <;> simp [*]
+
+theorem lines_of_spec («section» : http1.head.Section) (known : U8) :
+    http1.head.lines_of «section» known =
+      ok (UScalar.cast .Usize («section».lines.val[known.val]?.getD 0#u32)) := by
+  unfold http1.head.lines_of
+  simp only [lift, bind_ok, Http1Bridge.word_spec, Std.Array.val_to_slice]
+  congr 3
+  rw [UScalar.cast_val_mod_pow_greater_numBits_eq]
+  simp only [UScalarTy.numBits]
+  cases System.Platform.numBits_eq <;> simp [*]
+
+
+/-- `framing`: the body length of a message by its Transfer-Encoding and
+Content-Length fields, RFC 9112 6.3 items 3 to 8, as `framingF` gives it
+where items 1 and 2 do not apply, for the strict choices (both fields
+refused, an invalid Transfer-Encoding an error). It reads the fields
+through the section's first line of each (`te`, `cl`, zero for none) and
+what `field::transfer_encoding` and `field::content_length` read there. -/
+theorem framing_spec (ch : Choices) (hboth : ch.bothClTe = .reject)
+    (hinv : ch.invalidTeUntilClose = false)
+    (understood : TransferCoding → Bool)
+    (hund : ∀ tc, understood tc = (isChunked tc && tc.params.isEmpty))
+    (bytes : Slice U8) (rows : Slice http1.lines.Row) («section» : http1.head.Section)
+    (request sender : Bool) (most : U64) (fs : List Field) (te cl : Usize)
+    (hte_at : http1.head.first_of «section» http1.field.TRANSFER_ENCODING = ok te)
+    (hcl_at : http1.head.first_of «section» http1.field.CONTENT_LENGTH = ok cl)
+    (hteP : te ≠ 0#usize ↔ (combinedValue fs (str "Transfer-Encoding")).isSome)
+    (hclP : cl ≠ 0#usize ↔ countOf fs (str "Content-Length") > 0)
+    (hte : (combinedValue fs (str "Transfer-Encoding")).isSome →
+      ∃ found, http1.field.transfer_encoding bytes rows te sender = ok found ∧
+        TeAgrees found fs)
+    (hcl : combinedValue fs (str "Transfer-Encoding") = none →
+      ∃ r, http1.field.content_length bytes rows cl most = ok r ∧ ClAgrees ch most.val r fs) :
+    ∃ framed, http1.head.framing bytes rows «section» request sender most = ok framed ∧
+      FramedAgrees most.val understood framed fs (framingF ch ⟨request, [], 200, fs⟩) := by
+  unfold http1.head.framing
+  rw [hte_at, hcl_at]
+  simp only [bind_ok]
+  rw [framingF_fields]
+  cases hcv : combinedValue fs (str "Transfer-Encoding") with
+  | none =>
+    have hte0 : te = 0#usize := by
+      by_contra h
+      have := hteP.mp h
+      rw [hcv] at this
+      simp at this
+    have hno : transferCodingsOf fs = none := by simp [transferCodingsOf, hcv]
+    have hcp : chunkedHasParamsB fs = false := by simp [chunkedHasParamsB, hno]
+    have hco : compressionHasParamsB fs = false := by simp [compressionHasParamsB, hno]
+    obtain ⟨r, hr, hra⟩ := hcl hcv
+    subst hte0
+    simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hr, bind_ok]
+    cases r <;> simp only [ClAgrees] at hra
+    · rw [hra]
+      cases request <;>
+        exact ⟨_, rfl, ⟨by simp [KindResultAgrees, KindAgrees], by simp [lengthOver],
+          by simp [codingsOf], by simp [hcp], by simp [hco], by simp [codingsOf]⟩⟩
+    · rename_i n
+      obtain ⟨hv, hle⟩ := hra
+      rw [hv]
+      exact ⟨_, rfl, ⟨by simp [KindResultAgrees, KindAgrees], by simp [lengthOver]; omega,
+        by simp [codingsOf], by simp [hcp], by simp [hco], by simp [codingsOf]⟩⟩
+    · obtain ⟨n, hv, hlt⟩ := hra
+      rw [hv]
+      exact ⟨_, rfl, ⟨⟨n, rfl, hlt⟩, by simp [lengthOver]; omega,
+        by simp [codingsOf], by simp [hcp], by simp [hco], by simp [codingsOf]⟩⟩
+    · rw [hra]
+      exact ⟨_, rfl, ⟨rfl, rfl, by simp, by simp, by simp, by simp⟩⟩
+    · rw [hra]
+      exact ⟨_, rfl, ⟨rfl, rfl, by simp, by simp, by simp, by simp⟩⟩
+  | some tv =>
+    have hte1 : te ≠ 0#usize := hteP.mpr (by simp [hcv])
+    have hne : (te != 0#usize) = true := by simpa using hte1
+    simp only [hne, ↓reduceIte, hboth]
+    by_cases hc : countOf fs (str "Content-Length") > 0
+    · have hcl1 : (cl != 0#usize) = true := by simpa using hclP.mpr hc
+      simp only [hcl1, ↓reduceIte, hc, decide_true, Bool.true_and]
+      exact ⟨_, rfl, ⟨rfl, rfl, by simp, by simp, by simp, by simp⟩⟩
+    · have hcl0 : cl = 0#usize := by
+        by_contra h
+        exact hc (hclP.mp h)
+      subst hcl0
+      simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hc, decide_false, Bool.false_and]
+      obtain ⟨found, hf, hfa⟩ := hte (by simp [hcv])
+      rw [hf]
+      simp only [bind_ok]
+      have htc : transferCodingsOf fs = parseTransferEncoding tv := by
+        simp [transferCodingsOf, hcv]
+      unfold TeAgrees at hfa
+      rw [htc] at hfa
+      cases hp : parseTransferEncoding tv with
+      | none =>
+        rw [hp] at hfa
+        simp only [hfa, Bool.false_eq_true, ↓reduceIte, hinv, Bool.and_false]
+        exact ⟨_, rfl, ⟨rfl, rfl, by simp, by simp, by simp, by simp⟩⟩
+      | some tcs =>
+        rw [hp] at hfa
+        obtain ⟨hv, hfin, hcount, hchunked, hcp, hco⟩ := hfa
+        have hcpB : chunkedHasParamsB fs =
+            tcs.any (fun tc => isChunked tc && !tc.params.isEmpty) := by
+          simp [chunkedHasParamsB, htc, hp]
+        simp only [hv, ↓reduceIte, hfin]
+        cases hcf : chunkedFinal tcs
+        · cases request
+          · refine ⟨_, rfl, ⟨by simp [KindResultAgrees, KindAgrees], by simp [lengthOver],
+              ?_, ?_, ?_, ?_⟩⟩
+            · intro k' hk'; cases hk'; simp [codingsOf, hcount]
+            · intro k' _; exact hcp
+            · intro k' _; exact hco
+            · intro k' hk' hc0
+              cases hk'
+              rw [hcp, hcpB] at hc0
+              simp only [codingsOf]
+              rw [Bool.eq_iff_iff]
+              simp only [bne_iff_ne, ne_eq, UScalar.eq_equiv, hchunked, hcount,
+                List.any_eq_true]
+              rw [List.length_filter_eq_length_iff]
+              constructor
+              · intro h
+                simp only [not_forall] at h
+                obtain ⟨tc, htc, hn⟩ := h
+                refine ⟨tc, htc, ?_⟩
+                rw [hund]
+                simp [hn]
+              · rintro ⟨tc, htc, hn⟩ hall
+                have h1 := hall tc htc
+                have h2 := List.any_eq_false.mp hc0 tc htc
+                rw [hund, h1] at hn
+                rw [h1] at h2
+                cases hpe : tc.params.isEmpty <;> simp [hpe] at hn h2
+          · exact ⟨_, rfl, ⟨rfl, rfl, by simp, by simp, by simp, by simp⟩⟩
+        · simp only [↓reduceIte, lift, bind_ok]
+          have hne' : tcs ≠ [] := by
+            intro h; subst h; simp [chunkedFinal] at hcf
+          have hlen : 1 ≤ found.count.val := by
+            rw [hcount]
+            exact List.length_pos_iff.mpr hne'
+          refine ⟨_, rfl, ⟨by simp [KindResultAgrees, KindAgrees], by simp [lengthOver],
+            ?_, ?_, ?_, ?_⟩⟩
+          · intro k' hk'
+            cases hk'
+            simp only [codingsOf, List.length_dropLast, ← hcount]
+            exact Http1Bridge.wsub_val _ _ (by simpa using hlen)
+          · intro k' _; exact hcp
+          · intro k' _; exact hco
+          · intro k' hk' hc0
+            cases hk'
+            rw [hcp, hcpB] at hc0
+            simp only [codingsOf]
+            rw [← unknown_chunked understood hund tcs hcf hc0]
+            rw [← hchunked, ← hcount]
+            by_cases h : found.chunked = found.count
+            · simp [h]
+            · have hv : found.chunked.val ≠ found.count.val := fun e => h (UScalar.eq_of_val_eq e)
+              simp [h, hv]
+
 #print axioms is_10_eq
 #print axioms at_least_11_eq
 #print axioms persists_spec
@@ -500,5 +763,11 @@ theorem other_error_spec (cfg : DecoderConfig) (read : http1.head.RequestHead)
 #print axioms exact_error_spec
 #print axioms settled_spec
 #print axioms other_error_spec
+#print axioms framingF_fields
+#print axioms framingF_request
+#print axioms unknown_chunked
+#print axioms first_of_spec
+#print axioms lines_of_spec
+#print axioms framing_spec
 
 end Http1Bridge.Head
