@@ -2,12 +2,11 @@ import TcpEngineRefines.Trunk.Wrap
 import TcpEngineRefines.Events.Below
 import TcpEngineRefines.Events.IllegalOptions
 
-/-! # Three inputs' cores meet `BelowCore` (unit T3)
+/-! # Three inputs from IP: cores and public step theorems (unit T3)
 
 Each input's core (`Events/Below.lean`, `Events/IllegalOptions.lean`)
 meets `BelowCore`. `below_event_of_core` (Trunk/Wrap.lean) then gives the
-input's public step theorem `BelowEventAt`. None of these inputs is a
-segment, so the clip's premise is `True`.
+input's public step theorem `BelowEventAt`.
 
 - `icmp_contract`: an ICMP error (RFC 9293 section 3.9.2.2, RFC 1122
   section 4.2.3.9).
@@ -49,6 +48,34 @@ theorem illegal_options_contract (W : World B S) :
     trivial (fun _ _ => rfl)
     (fun _ a _ mid _ => illegal_options_core W a.choice mid.frame.choice mid)
 
+/-! ## The public step theorems, over the finalizer's contract -/
+
+/-- RFC 9293 section 3.9.2.2 and RFC 1122 section 4.2.3.9: the translated
+ICMP error is the machine's step for it. -/
+theorem icmp_event (W : World B S)
+    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (e : types.IcmpError) :
+    BelowEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.Icmp e) :=
+  below_event_of_core W _ fin (icmp_contract W e)
+
+/-- RFC 1191 and RFC 8201: the translated path MTU is the machine's step
+for it. -/
+theorem path_mtu_event (W : World B S)
+    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (mtu : U32) :
+    BelowEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER (.PathMtu mtu) :=
+  below_event_of_core W _ fin (path_mtu_contract W mtu)
+
+/-- RFC 9293 section 3.1 (MUST-7): the translated drop of a segment with an
+illegal option length is the machine's step for it. -/
+theorem illegal_options_event (W : World B S)
+    (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    BelowEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER .IllegalOptions :=
+  below_event_of_core W _ fin (illegal_options_contract W)
+
+#print axioms icmp_event
+#print axioms path_mtu_event
+#print axioms illegal_options_event
 #print axioms icmp_contract
 #print axioms path_mtu_contract
 #print axioms illegal_options_contract

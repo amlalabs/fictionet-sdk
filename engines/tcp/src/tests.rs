@@ -1424,6 +1424,36 @@ fn a_saturated_deadline_never_comes() {
     assert!(!a.told(|n| matches!(n, Notice::Reset)));
 }
 
+/// T7's overflow (T0 03:40): the head entry's transmission count is a
+/// word the engine stops at, as it stops at its positions and counters.
+/// Short of the limit the SYN's retransmission is still due; at the limit
+/// the engine takes no input and runs no work of its own, so the count
+/// never reaches `u64::MAX`.
+#[test]
+fn a_head_sent_near_the_limit_stops_the_engine() {
+    let near = control::HORIZON - control::CYCLE;
+    let mut a = Side::<160>::new(engine(plain(), 5));
+    a.command(
+        0,
+        Command::ActiveOpen {
+            broadcast_remote: false,
+        },
+    );
+    a.outputs();
+    let mut head = a.tcp.sent.pop_front().expect("the SYN is outstanding");
+    head.transmissions = near - 1;
+    assert!(a.tcp.sent.push_front(head));
+    assert!(!a.tcp.tcb.spent());
+    assert!(room_below(&a.tcp), "short of the limit input is taken");
+    assert!(Wake::wake(&*a.tcp).is_some(), "the retransmission is due");
+    let mut head = a.tcp.sent.pop_front().expect("the SYN is outstanding");
+    head.transmissions = near;
+    assert!(a.tcp.sent.push_front(head));
+    assert!(!a.tcp.tcb.spent(), "no word of the TCB is near its limit");
+    assert!(!room_below(&a.tcp), "at the limit no input is taken");
+    assert_eq!(Wake::wake(&*a.tcp), None, "and no work of its own runs");
+}
+
 /// One limit (Fable's check of round 7, finding 3): the engine stops its
 /// own work exactly where it stops taking input. Short of the limit a due
 /// timer wakes the engine; at the limit the engine takes no input and has

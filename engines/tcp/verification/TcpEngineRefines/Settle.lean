@@ -110,6 +110,48 @@ theorem settle_loop0_false (W : World B S)
   unfold Tcp.settle_loop0
   simp
 
+/-- `dispatch` moves neither the clock nor the quiet deadline. -/
+theorem dispatch_quiet (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (n : Nat) :
+    (TcpSpec.dispatch t c n).1.quietUntil = t.quietUntil ∧ (TcpSpec.dispatch t c n).1.now = t.now := by
+  unfold TcpSpec.dispatch TcpSpec.sendFin
+  dsimp only
+  split_ifs <;> exact ⟨rfl, rfl⟩
+
+/-- `finalize` moves neither the clock nor the quiet deadline. -/
+theorem finalize_quiet (before after : TcpSpec.Tcb) (c : TcpSpec.Choice) (refresh : Bool)
+    (effects : List TcpSpec.Effect) :
+    (TcpSpec.finalize before c refresh after effects).1.quietUntil = after.quietUntil ∧
+      (TcpSpec.finalize before c refresh after effects).1.now = after.now := by
+  unfold TcpSpec.finalize TcpSpec.finishEffects
+  dsimp only
+  apply TcpSpec.foldl_keeps (fun acc : TcpSpec.Tcb × List TcpSpec.Effect =>
+    acc.1.quietUntil = after.quietUntil ∧ acc.1.now = after.now)
+  · intro acc effect kept
+    cases effect <;> exact kept
+  · exact ⟨rfl, rfl⟩
+
+/-- RFC 9293 section 3.4.3: a dispatch out of quiet time leaves the quiet
+time over, so the next turn of the send loop is out of it too. With no saved
+TIME-WAIT TCB `enqueue` keeps the step's TCB. -/
+theorem dispatch_keeps_loud {e : TcpSpec.Engine} (c : TcpSpec.Choice) (n m : Nat)
+    (clear : e.previousTimeWait = none)
+    (loud : TcpSpec.quietBlocked e.tcb (.dispatch n) = false) :
+    TcpSpec.quietBlocked (TcpSpec.enqueue e (TcpSpec.step e.tcb c e.tcb.now (.dispatch n))).tcb
+      (.dispatch m) = false := by
+  rw [TcpSpec.enqueue_tcb_clear _ _ clear]
+  have core : TcpSpec.stepCore e.tcb c (.dispatch n) = TcpSpec.quiet (TcpSpec.dispatch e.tcb c n) :=
+    rfl
+  have adv : TcpSpec.advance e.tcb e.tcb.now = e.tcb := by simp [TcpSpec.advance]
+  simp only [TcpSpec.step, adv, loud, Bool.false_eq_true, ↓reduceIte, core, TcpSpec.quiet]
+  obtain ⟨fq, fn⟩ := finalize_quiet e.tcb (TcpSpec.dispatch e.tcb c n).1 c false
+    (TcpSpec.dispatch e.tcb c n).2
+  obtain ⟨dq, dn⟩ := dispatch_quiet e.tcb c n
+  have loud' : e.tcb.quietUntil.any (fun d => decide (e.tcb.now < d)) = false := loud
+  show (TcpSpec.finalize _ _ _ _ _).1.quietUntil.any
+    (fun d => decide ((TcpSpec.finalize _ _ _ _ _).1.now < d)) = false
+  rw [fq, fn, dq, dn]
+  exact loud'
+
 /-- The send loop, running, is the spec's `Sends` with the engine's count
 (RFC 9293 section 3.8.6.2.1): each turn with room for the engine's own work
 reads the count, dispatches it when it would send, and runs again only if
@@ -120,11 +162,12 @@ theorem sends_loop_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS REC
     ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell),
       a.engine = e → a.choice = c → Rel W s a → TcpSpec.Mid P L c e → e.tcb.Clear →
       TcpSpec.EStamp e → c.reopenTimeWait = false →
+      e.tcb.quietUntil.any (fun d => decide (e.tcb.now < d)) = false →
       ∃ s', Tcp.settle_loop0 W.asRef W.asMut W.clone W.services s true = ok s' ∧
         Rel W s' { a with engine := e' } := by
   induction sends with
   | @stop e idle =>
-    intro s a he hc rel mid clear st off
+    intro s a he hc rel mid clear st off _
     subst he hc
     obtain ⟨b, hb, hbiff⟩ := work_room_spec W s a rel
     refine ⟨s, ?_, rel⟩
@@ -133,7 +176,7 @@ theorem sends_loop_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS REC
     by_cases room : a.engine.WorkRoom TcpSpec.engineReserve
     · have bt : b = true := hbiff.mpr room
       obtain ⟨count, hcount, hcv⟩ := ev.count s a P L rel mid clear
-      obtain ⟨w, hw, hwiff⟩ := ev.would s a count P L rel mid clear hcv
+      obtain ⟨w, hw, hwiff⟩ := ev.would s a count P L rel mid clear st room hcv
       have wf : w = false := by
         cases w
         · rfl
@@ -145,14 +188,14 @@ theorem sends_loop_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS REC
       simp only [bf, Bool.false_eq_true, ↓reduceIte]
       exact settle_loop0_false W s
   | @grew e e₂ room would grew more ih =>
-    intro s a he hc rel mid clear st off
+    intro s a he hc rel mid clear st off loud
     subst he hc
     obtain ⟨b, hb, hbiff⟩ := work_room_spec W s a rel
     have bt : b = true := hbiff.mpr room
     obtain ⟨count, hcount, hcv⟩ := ev.count s a P L rel mid clear
-    obtain ⟨w, hw, hwiff⟩ := ev.would s a count P L rel mid clear hcv
+    obtain ⟨w, hw, hwiff⟩ := ev.would s a count P L rel mid clear st room hcv
     have wt : w = true := hwiff.mpr would
-    obtain ⟨s3, hs3, rel3⟩ := ev.dispatch s a count P L rel mid clear st off room hcv would
+    obtain ⟨s3, hs3, rel3⟩ := ev.dispatch s a count P L rel mid clear st off room hcv would loud
     rw [hcv] at rel3
     obtain ⟨mid3, clear3⟩ := mid.own off clear a.engine.tcb.now
       (.dispatch (TcpSpec.ownCount a.engine.tcb a.choice)) (Or.inr (Or.inl ⟨_, rfl⟩)) room
@@ -168,20 +211,21 @@ theorem sends_loop_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS REC
     obtain ⟨s', hs', rel'⟩ := ih s3 ⟨TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice
       a.engine.tcb.now (.dispatch (TcpSpec.ownCount a.engine.tcb a.choice))), a.choice, a.owed,
       a.trace⟩ rfl rfl rel3 mid3 clear3 st3 off
+      (dispatch_keeps_loud a.choice _ 0 mid.clear loud)
     refine ⟨s', ?_, rel'⟩
     unfold Tcp.settle_loop0
     simp only [↓reduceIte, hb, bind_ok, bt, hcount, uncurry]
     simp only [hw, bind_ok, uncurry, wt, ↓reduceIte, hs3, up, decide_true]
     exact hs'
   | @flat e room would flat =>
-    intro s a he hc rel mid clear st off
+    intro s a he hc rel mid clear st off loud
     subst he hc
     obtain ⟨b, hb, hbiff⟩ := work_room_spec W s a rel
     have bt : b = true := hbiff.mpr room
     obtain ⟨count, hcount, hcv⟩ := ev.count s a P L rel mid clear
-    obtain ⟨w, hw, hwiff⟩ := ev.would s a count P L rel mid clear hcv
+    obtain ⟨w, hw, hwiff⟩ := ev.would s a count P L rel mid clear st room hcv
     have wt : w = true := hwiff.mpr would
-    obtain ⟨s3, hs3, rel3⟩ := ev.dispatch s a count P L rel mid clear st off room hcv would
+    obtain ⟨s3, hs3, rel3⟩ := ev.dispatch s a count P L rel mid clear st off room hcv would loud
     rw [hcv] at rel3
     have down : ¬ s3.tcb.snd_next > s.tcb.snd_next := by
       have h3 := rel3.body.tcb.sndNext
@@ -318,7 +362,7 @@ theorem settle_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS RECV RE
     cases hq' : e₁.tcb.quietUntil.any (fun d => decide (e₁.tcb.now < d))
     · obtain ⟨e₂, sends⟩ := TcpSpec.sends_exists TcpSpec.engineReserve a.choice e₁
       obtain ⟨s2, hs2, rel2⟩ := sends_loop_spec W ev P L a.choice sends s1
-        { a with engine := e₁ } rfl rfl rel1 inv1.1.1 inv1.1.2 inv1.2 off
+        { a with engine := e₁ } rfl rfl rel1 inv1.1.1 inv1.1.2 inv1.2 off hq'
       exact ⟨e₂, s2, by simpa using sends, by simpa using hs2, rel2⟩
     · exact ⟨e₁, s1, by simp, by simpa using settle_loop0_false W s1, rel1⟩
   obtain ⟨e₂, s2, sends, hs2, rel2⟩ := second
