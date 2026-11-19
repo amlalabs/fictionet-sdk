@@ -429,6 +429,7 @@ passed 3,665 and 4,332 jobs. See the `container-*` logs and
 | `dbebfe73ce` | JSON wire and bounds proof integration |
 | `37647db2e1` | JSON container wire agreement and bounded acceptance |
 | `9f5f883039` | Exact stop condition for the translated SIMD scan |
+| `af8607628a` | Bitwise OR for x86 base64url decoder packing |
 
 ## Plain checksum measurements
 
@@ -560,40 +561,48 @@ with aligned input.
 
 ## MBP bundle
 
-`../simd-layer-mbp-rust-1.95-paired.tar.gz` is the source-only workspace
+`../simd-layer-mbp-rust-1.95-por.tar.gz` is the source-only workspace
 for the coordinator's M2 Max run. Extract it and run `bash run.sh` from
-the extracted `simd-layer-mbp-rust-1.95-paired` directory. The command
+the extracted `simd-layer-mbp-rust-1.95-por` directory. The command
 selects Rust 1.95.0, tests the instruction bodies and JSON codec, and
 records the base64url and JSON comparisons in `results/`. The same
-fixtures run on the SIMD branch at `331c66c274` and the SDK baseline
+fixtures run on the SIMD branch at `af8607628a` and the SDK baseline
 `991fb214a6`. The dependencies provide the `base64`, `serde_json` and
 `simd-json` comparison cases.
 Both runs use the checksum lane's benchmark support and check the SDK
-codec and base64url benchmarks with `Bench::steady_state()`.
+JSON and base64url benchmarks with `Bench::steady_state()`.
 `bash run.sh --checksum` also runs the checksum differential tests and
 repeats the prior publication comparison ten times.
-The local x86-64-v3 run passed the tests and both codec benchmark suites
-with Rust 1.95.0. The extracted archive also passed the optional checksum
-tests and ten benchmark runs. The workspace passed a locked
-`aarch64-apple-darwin` check of all targets. The Arm assembly for both
-decoder revisions uses `TBL` and `ADDV` and still extracts individual lanes
-for parts of the base64url decoder.
-`../simd-layer-mbp-rust-1.95.tar.gz` contains the previous decoder for
-a direct comparison on the same hardware.
+The extracted archive passed the default and optional checksum cases on
+x86-64-v3 with Rust 1.95.0. Its workspace passed a locked
+`aarch64-apple-darwin` check of all targets. The new OR entry point uses
+the plain definition on Arm, where the instruction-backed shuffle and
+mask are the same as in the previous archive. The prior decoder
+revisions remain available in `../simd-layer-mbp-rust-1.95-paired.tar.gz`
+and `../simd-layer-mbp-rust-1.95.tar.gz`.
+
+The benchmark bundle's final Ryzen run at 1,024 bytes measured 119.4 ns
+for base64url encode and 210.1 ns for the base64 crate. JSON decode
+medians were 1,312 ns for the SDK, 3,003 ns for `serde_json` and 1,741 ns
+for `simd-json`. The ten-run decoder comparison is above. Logs are in
+`../simd-layer-scratch/lane-op-codegen/`.
 
 The final SDK checkout passed formatting and strict Clippy for SIMD and
 JSON, their release model tests, `cargo xtask aeneas --check codec simd
 proto-json` and all three private-library `lake build --wfail` runs.
+The x86-64-v3 release build of SIMD, JSON and codec and the codec tests
+also passed.
 
 ## Open, in order
 
-1. The Mac gate for the proof tip `9f5f883039` is queued for `codec`,
+1. The Mac gate for `af8607628a` is waiting for its slot in user service
+   `fictionet-simd-gate-af8607628a`. It covers `codec`,
    `codec/verification/meaning`, `simd`, `simd/verification/spec`,
-   `proto-json` and `protocols/json/verification/spec`. The local log is
-   `../force-all/mac-gate-logs/9f5f883039c22544f1a8b29f4133351956af3926.log`.
-   The user service `fictionet-simd-gate-9f5f883039` keeps the gate queued
-   independently of this session. It replaces our pending gate for
-   `37647db2e1`. The 8q and 8r candidates lack the SIMD verification targets.
+   `proto-json` and `protocols/json/verification/spec`. Its log is
+   `../force-all/mac-gate-logs/af8607628a2e4c880d71e9b6751d116874aa64b4.log`.
+   The previous gate for `9f5f883039` acquired its Mac slot and has its
+   own run log. Both services continue independently of this session.
+   The 8q and 8r candidates lack the SIMD verification targets.
 2. The Rust 1.95.0 bundle for base64url and JSON is ready for the
    coordinator. The Arm checksum and instruction runs above used Rust
    1.99.0. The new Apple measurements are pending.
@@ -602,3 +611,7 @@ proto-json` and all three private-library `lake build --wfail` runs.
    at the root, `xtask/src/main.rs` and generated codec groups.
    A dry merge with `main` at `64c137f81d` reports conflicts in `Cargo.lock`
    and the obsolete per-crate `protocols/json/HANDOFF.md`.
+   JSON lane tip `8bd6b561dc` adds complete acceptance and nested round-trip
+   proofs. Its child readiness proof follows the JSON lane's original
+   `parse.Index.child` translation, so a future merge needs the same
+   translated field-read and slot-write bridge as the previous proof merge.
