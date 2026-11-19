@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.wire_byte_at
-public import FictionetEngineIp.Groups.walk6_jumbo_absent
+public import FictionetEngineIp.Groups.walk6_jumbo_unbounded
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,9 +27,10 @@ def walk6.error_limit6
   let i ← wire.byte_at p 6#usize
   if i != 0#u8
   then ok limit
-  else let b ← walk6.jumbo_absent p
-       if b
-       then ok (Slice.len p)
-       else ok limit
+  else
+    let b ← walk6.jumbo_unbounded p
+    if b
+    then ok (Slice.len p)
+    else ok limit
 
 end fictionet_engine_ip

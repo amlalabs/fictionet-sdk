@@ -1282,6 +1282,23 @@ fn too_big_lowers_the_estimate_of_a_sent_path() {
     assert_eq!(estimate(&e), 68);
     assert!(matches!(e.take_received(), Some(Output::TransportError(_))));
     assert!(e.take_received().is_none());
+    // The Version is immutable (RFC 8201 4): a quote of the sent packet with
+    // any other version names nothing, and the same quote with version 4
+    // does.
+    for version in 0u8..16 {
+        let mut other: Engine = Ip::new(cfg, 0).unwrap();
+        assert!(other.step(Message::Send(request())));
+        assert!(other.take_transmitted().is_some());
+        let mut quote = sent[..28].to_vec();
+        quote[0] = (quote[0] & 15) | (version << 4);
+        assert!(other.step(Message::Packet4(
+            buf(too_big4(router, &quote, 600)),
+            LinkCast::Unicast
+        )));
+        assert_eq!(estimate(&other), if version == 4 { 600 } else { 1500 });
+        while other.take_received().is_some() {}
+        assert_eq!(recount(&mut other), other.storage());
+    }
     // A quote of the whole 1020-octet packet, longer than the 548 octets
     // the history keeps, is compared on those 548: it names the packet even
     // when an octet past them differs, and not when one inside them does.
