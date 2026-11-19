@@ -41,6 +41,15 @@ fn messages(size: usize) -> u32 {
     u32::try_from((4_000_000 / (size + 1000)).clamp(20, 2000)).expect("at most 2000")
 }
 
+/// Allocations per message, as a ratio.
+#[allow(
+    clippy::cast_precision_loss,
+    reason = "allocation counts of one run stay far below 2^52"
+)]
+fn per_message(made: u64, messages: u32) -> f64 {
+    made as f64 / f64::from(messages)
+}
+
 fn testing() -> bool {
     !std::env::args().any(|argument| argument == "--bench")
 }
@@ -76,6 +85,13 @@ fn http1(bencher: Bencher<'_, '_>, size: usize, way: stream::Way, name: &str) {
                 "http1 {name} {size:>6}: HTTP/1 engines {:>10.0}, stream ends and pipe {:>10.0}",
                 http1 / f64::from(n),
                 end / f64::from(n)
+            ));
+        }
+        if let Some((http1, end)) = counted.allocation_shares() {
+            record(format!(
+                "http1 {name} {size:>6}: allocations per message: HTTP/1 engines {:.2}, stream ends and pipe {:.2}",
+                per_message(http1, n),
+                per_message(end, n)
             ));
         }
     }
@@ -163,6 +179,16 @@ fn udp(bencher: Bencher<'_, '_>, size: usize, route: Route, name: &str) {
                 per(shares.ip),
                 per(shares.network),
                 per(shares.link)
+            ));
+        }
+        if let Some([udp, ip, network, link]) = counted.allocation_shares() {
+            let per = |made: u64| per_message(made, n);
+            record(format!(
+                "udp {name} {size:>6}: allocations per message: UDP {:.2}, IPv4 stand-in {:.2}, network {:.2}, link {:.2}",
+                per(udp),
+                per(ip),
+                per(network),
+                per(link)
             ));
         }
     }

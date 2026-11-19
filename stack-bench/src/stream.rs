@@ -523,6 +523,14 @@ impl World {
         Some((http1, stream))
     }
 
+    /// Allocations the two HTTP/1 engines and the two stream ends made,
+    /// when the world counts.
+    pub fn allocation_shares(&self) -> Option<(u64, u64)> {
+        let http1 = self.client.upper().allocations()? + self.server.upper().allocations()?;
+        let stream = self.client.lower().allocations()? + self.server.lower().allocations()?;
+        Some((http1, stream))
+    }
+
     /// Checks that neither engine overran and the pipe saw only valid
     /// commands.
     ///
