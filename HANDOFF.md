@@ -20,7 +20,8 @@ Lean gotcha: a `{ x with a := v,` structure update whose fields continue
 on the next line after a comma does not parse here. Put the fields on one
 line, or one per line with no commas.
 
-Input count against the spec's 15 (end of round 24): 13 with Rust and a
+Input count against the spec's 15 (end of round 25, unchanged since
+round 23): 13 with Rust and a
 two-sided step theorem (`lookup`, `partialRead`, `established`,
 `closed`, `connectFailed`, `abortConnection`, `serverIdlePolicy`,
 `entropy`, `drain`, `tick`, `reduceUdp`, `malformed`, `answer`). Missing
@@ -55,6 +56,50 @@ Rounds 1-10: see git log (ten inputs, stable slots, Rel, finish/expire/
 advance, `Ports.lean`, UDP and TCP routes, `record`, `touch`, `send`,
 service, idle closing, `Input::Tick` with `tick_step`/`tick_refused`, the
 AD rule; Astra DNS-1..3 fixed in round 5).
+
+Round 25 (main had not moved, `64c137f81d`; Fable round-24 check: three
+findings, 1 and 2 fixed first, 3 recorded open, verdicts below; the Astra
+file's new sections, the owner's differential-test and performance
+requests, have verdicts below):
+
+- `d05a73a8c0`, Fable findings 1 and 2: `serve_query_spec` takes the
+  handle bound only where the decision is `keep` (`specAct … = .keep →
+  next_handle + 1 < 2^64`); with `serve_query_refused` it covers every
+  query that fits, and `serve_query_cases` states the partition (a
+  `Receive` step, or `u64::MAX` with a kept decision and no change).
+  `rel_next_handle` (nothing held: any counter keeps `Rel`).
+  `HeldRun.refused_witness` (option B of finding 2, owner decision 1):
+  the started engine with `next_handle = u64::MAX`, related to
+  `limitState`, the runs' query, `limit_keep`; all three premises of
+  `serve_query_refused` hold together and its conclusion is stated there.
+- `1bd60bfbfe`, step 6's `wake` (the spec's `wake`, `DnsEngineSpec.lean`
+  "Earliest mandatory driver wake"; needs neither the cleanup nor
+  `Input::Message`): Rust `src/wake.rs`, `Dns::wake` (`&mut self`: the
+  two queues are read by going round once), `opens_wake` and `next_to`
+  (free functions over one `Pending`, so Aeneas does not split `self`),
+  `lookups_wake`, `connections_wake`; a close time past `u64::MAX` reads
+  `u64::MAX` (`sat`; the clock never reaches it). `idle_ms` and
+  `outstanding` are shared with `close_if_idle` (one implementation).
+  Lean `CloseIdle.lean`: `idle_ms_spec`, `outstanding_spec`;
+  `close_if_idle_unfold` and `close_if_idle_spec` re-proved, statements
+  unchanged. `Wake.lean`: `lower`, `sat`, `next_to_view` (`decide
+  (NextServer …)`), `opens_wake_view`, `lookup_wake_spec`
+  (`lookupTime`), `lookups_wake_loop_spec`, `connections_wake_loop_spec`
+  (`closeTime`), `wake_eq`, `wake_spec`: `wake st = ok (w, st')`, `Rel
+  cfg st' s`, `w.map val = (DnsEngine.wake cfg s).map sat`.
+  `WakeRun.lean`: `wake_start` (none from `Dns.new`), `wake_held` (0 with
+  the held question). Rust test `the_wake_is_the_earliest_time_work_is_due`.
+- `c4334fa266`, the owner's differential-test and performance requests
+  (bulk by GPT-6.1 Sol, reviewed and rerun here): `tests/difftest.rs`, 31
+  scenarios on the public step API with hickory-proto 0.26.3 as the name
+  oracle (dev-dependency, already in the workspace lockfile); one ignored
+  with verdict (c) (RFC 5452 9.2 permits port 53). No (a) or (b) row.
+  `benches/engine.rs` on bench-support/divan, with the full query cycle
+  (1580 instructions, no allocation). Report with tables, the reference
+  scenarios waiting for `Input::Message`, and commands:
+  `.fictionet-comp-work/engine-dns-target/msgs/sol-difftest-r25-report.md`;
+  the reference bench project is
+  `.fictionet-comp-work/difftest-refs/dns-bench/`.
 
 Round 24 (main had not moved, `64c137f81d`; Fable round-23 check: two
 findings, both fixed first, verdicts below; Astra file unchanged since
@@ -522,6 +567,47 @@ Round 11 (main had not moved, `64c137f81d`):
 
 ## Verdicts
 
+Fable round-24 check (`Serve.lean`, `HeldRun.lean`), handled in round 25:
+1. One-sided at the handle limit: confirmed (`serve_query_spec` asked
+   `next_handle + 1 < 2^64` for every decision, `serve_query_refused`
+   covered `u64::MAX` only for `keep`, so a drop or an immediate reply at
+   `u64::MAX` had no theorem). Fixed in `d05a73a8c0` as proposed: the
+   premise is `specAct … = .keep → …`; `serve_query_cases` is the
+   partition. The `InputFits` clause for `message` takes the same
+   conditional form, for `qr = false` only (open item 2).
+2. The refusal is not a spec step: confirmed. Option B taken (owner
+   decision 1 makes the counter a machine limit on the run, a hypothesis,
+   not a spec transition; option A would add a machine limit to the
+   engine spec, which no approved decision covers). `refused_witness`
+   builds a related state at `u64::MAX` with a kept query, so the
+   theorem's premises are not empty (`d05a73a8c0`).
+3. The held-question runs start with a direct `serve_query` call, not a
+   `Dns.step`: confirmed, open. Closes with `Input::Message` (open item
+   5): restate each run with `Dns.step sliceOctets st0 (.Message (.Udp
+   serverEp peerEp) m 24#usize) = ok (none, st1)` through
+   `step_refines`.
+
+Astra file (`reviews-62b/findings/rebuild-engine-dns.md`), rechecked in
+round 25. New since round 24: the owner's requests for differential
+tests (18:50) and performance (18:55), the Sol note (19:00) and the
+coordinator's note (19:05); every earlier finding already had a verdict.
+- Differential tests: done (`c4334fa266`, round 25 under Done). Re-checked
+  here: all 31 scenarios pass on the current engine; the one ignored
+  expectation is wrong, not the engine (RFC 5452 section 9.2: "the
+  well-known port 53 … or 1024 and above" is allowed; the spec's
+  `UsablePort` and `Config::usable_port` admit 53). No (a) or (b) row, so
+  nothing changes what is proved. Reply-side scenarios wait for
+  `Input::Message`.
+- Performance: measured. The engine's query cycle is 1580 instructions
+  with no allocation. Must-fix, open: the DNS codec
+  (`protocols/dns`, this lane's codec crate) encodes in 3.35 times and
+  decodes in 4.14 times hickory-proto's instructions on a 44-octet
+  message; the profile points at the 32 KiB compression-chain table and
+  the 16 KiB suffix history set up per message, and at the validating
+  re-parse before emission (report above). A fix keeps the validation
+  and re-proves the codec theorems it touches; not started (open item 8).
+- Sol for bulk: followed for the differential tests.
+
 Fable round-23 check (`f402578421..647a6b14e8`), both fixed in round 24:
 1. No run or state with a held question exercised `answer_step`'s
    `answer` branch, the tick's `AnswerAll.answer` or the SERVFAIL expiry:
@@ -908,8 +994,11 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    is unchanged by it, `retained_touch`), then cases on QR, with
    `serve_query_spec` on the touched state for `qr = false`. When
    `Input::Message` lands, `InputFits` for `message` takes `MessageFits`
-   (with `R = message::RECORDS`), the route endpoints and `s.nextHandle +
-   1 < 2^64`; remove the `dead_code` allowance on `serve_query`. The
+   (with `R = message::RECORDS`), the route endpoints and, for `qr =
+   false` only, `specAct … = .keep → s.nextHandle + 1 < 2^64` (Fable
+   round-24 finding 1: replies never take a handle, and a drop or an
+   immediate reply at the limit is a step; use `serve_query_cases`);
+   remove the `dead_code` allowance on `serve_query`. The
    `qr = true` side (classify with `chase`, the alias area,
    `consumeAttempt`) is what holds `message` back (open item 4).
    - Step 5 (Astra 17:09 DNS-H2, verdict below): the zone snapshot is
@@ -984,8 +1073,36 @@ Checks 2 is complete since round 14 (`port_run`, `tcp_run`,
    lookups on different local ports with one key give the mean), and
    Fable round-23 finding 1: `HeldRun.held_start` calls `serve_query`
    directly; replace it by `Input::Message` through `rustEngine` from
-   `E.start`, then the three held-question runs from there. Also with
-   `message_step`: `message_refused` (Fable round-23 finding 2).
+   `E.start`, then the three held-question runs from there (Fable
+   round-24 finding 3 says the same: state each with `Dns.step
+   sliceOctets st0 (.Message (.Udp serverEp peerEp) m 24#usize) = ok
+   (none, st1)` through `step_refines`). Also with `message_step`:
+   `message_refused` (Fable round-23 finding 2), and the reference
+   scenarios the differential report lists as waiting for
+   `Input::Message` (hickory resolver `name_server_pool.rs`,
+   `caching_client.rs`, dnspython `test_query.py`, `test_message.py`).
+6. Step 5: `replaceZones`, the zone snapshot handle in `Asked` and
+   `Origin::Query` with `availableAddresses` travelling with it (Astra
+   17:09 DNS-H2), `ZonesValid` decided in Rust, `primaryAuthorityPlan`
+   with fuel `workLimit`; the two-zone witness. Not started: once zones
+   can be non-empty, `answer_step`, `answer_all_spec` and expiry need the
+   real plan (`answerQuestion_no_zone` stops applying), so the whole
+   authority path comes in one piece.
+7. Step 6: `wake` is done (round 25, `wake_spec`, `WakeRun.lean`). Left:
+   remove `Covered` (needs `message` and `replaceZones`), Holds and Room,
+   and the Machines lift (`core/verification/Machine.lean` takes `wake :
+   A → Option U64`, which `wake_spec` gives through `sat`).
+8. Performance, must-fix (owner, 18:55): the codec (`protocols/dns`)
+   encode is 3.35 times and decode 4.14 times hickory-proto's
+   instructions on a 44-octet message (round-25 report). The profile
+   points at the 32 KiB compression-chain table and the 16 KiB suffix
+   history set up per message and the validating re-parse before
+   emission. Keep the validation; re-prove what changes. Also on the
+   engine side: `outstanding` (used by `close_if_idle` and `wake`) scans
+   the asked queue, every lookup's attempts and the output queue per
+   connection; a per-connection count of outstanding work would make it
+   constant time, and belongs with the cleanup commit's scan work (open
+   item 1).
 
 ## Step 4 design (round 13), with its translation spike
 
@@ -1071,6 +1188,24 @@ Spec items found, not changed: `ServerRoute` lets a UDP reply go from a
 unicast address of another family than the client's when the listener is
 not a unicast address (server side, no Rust yet). Spec decision 6 (one
 draw slot) left as it is.
+
+## Checks at the end of round 25
+
+cargo test (44 unit tests pass; `difftest` 31 pass, 1 ignored with its
+verdict), clippy `-D warnings` (`--no-deps`, all targets), fmt, `cargo
+xtask aeneas engine-dns` then `--check` (unchanged), no `^axiom` in the
+translation, full `lake build --wfail` of the package (4942 jobs, no
+`sorryAx`), `#print axioms` on `serve_query_cases`, `rel_next_handle`,
+`limit_keep`, `refused_witness`, `close_if_idle_spec`,
+`close_idle_spec`, `next_to_view`, `opens_wake_view`,
+`lookup_wake_spec`, `lookups_wake_loop_spec`,
+`connections_wake_loop_spec`, `wake_spec`, `wake_start`, `wake_held`:
+`propext`, `Classical.choice`, `Quot.sound` only. Gate (`gate.sh`, once,
+record `verify-runs/1795058693468024605.json`, this worktree, commit
+`c4334fa266`): the same pin-check refusal as rounds 12 to 24 (`expected
+the pinned Aeneas Lean library at
+aeneas-private/.fictionet-comp-work__engine-dns/gate-aeneas/backends/lean`),
+no Lean error. For infrastructure.
 
 ## Checks at the end of round 24
 
