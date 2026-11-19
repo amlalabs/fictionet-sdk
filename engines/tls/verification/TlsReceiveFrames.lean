@@ -108,13 +108,21 @@ section Run
 
 variable (r : LabeledRun w k cfg)
 
+/-- The handshake messages an input sends. -/
+def sentBodies : Input → List Body
+  | .send m => [m]
+  | .sendFlight ms => ms
+  | _ => []
+
 /-- A chunking of step `m`'s handshake bytes: each chunk sealed in its own
-record (`SendChunksAs`), and those records are the first wire effects the
-step emitted or held. -/
+record (`SendChunksAs`), and those records, then the compatibility
+change_cipher_spec, are exactly the wires the step emitted or held. -/
 def LabeledRun.StepChunks (m : Nat) (cw : List (Bytes × Bytes)) : Prop :=
   ∃ d, (cw.map Prod.fst).flatten = sentBytes w (r.inputs m) ∧
     SendChunksAs w k cfg (r.states m) (cw.map Prod.fst) d (cw.map Prod.snd) ∧
-    (cw.map fun p => Effect.wire p.2) <+: r.effects m ++ (r.states (m + 1)).outgoing
+    cw.map Prod.snd ++
+        wiresOf (compatibilityEffects w cfg (r.states m) (sentBodies (r.inputs m))) =
+      wiresOf (r.effects m ++ (r.states (m + 1)).outgoing)
 
 /-- The chunks of step `m`, with the record each is sealed in. -/
 def LabeledRun.chunks (m : Nat) : List (Bytes × Bytes) :=
@@ -129,19 +137,20 @@ def LabeledRun.ownName (m : Nat) (kind : UInt8) : Tls.TrafficKey :=
 def compatRecs (w : Codec) (cfg : Config) (c : State) (ms : List Body) : List SealedRec :=
   (wiresOf (compatibilityEffects w cfg c ms)).map fun wire => ⟨.record .plaintext .ccs wire, []⟩
 
-/-- The records step `m` sealed, in order: the chunks of a handshake send
-and then its compatibility change_cipher_spec (`Step.send`,
-`Step.sendFlight`), application data (`Step.application`,
-`Step.earlyApplication`), a closure alert (`Step.close`, `Step.cancel`), or
-a change_cipher_spec (`Step.changeCipherSpec`). Steps that fail the
-connection end the frames and seal nothing here. -/
-def LabeledRun.sealed (m : Nat) : List SealedRec :=
+/-- The records step `m` sealed, in order, for a chunking `cw` of its
+handshake bytes: the chunks of a handshake send and then its compatibility
+change_cipher_spec (`Step.send`, `Step.sendFlight`), application data
+(`Step.application`, `Step.earlyApplication`), a closure alert
+(`Step.close`, `Step.cancel`), or a change_cipher_spec
+(`Step.changeCipherSpec`). Steps that fail the connection end the frames
+and seal nothing here. -/
+def LabeledRun.sealedWith (m : Nat) (cw : List (Bytes × Bytes)) : List SealedRec :=
   match r.inputs m with
   | .send msg =>
-    handshakeRecs (r.ownName m 22) (sentEvents cfg (.send msg)) 0 (r.chunks m) ++
+    handshakeRecs (r.ownName m 22) (sentEvents cfg (.send msg)) 0 cw ++
       compatRecs w cfg (r.states m) [msg]
   | .sendFlight ms =>
-    handshakeRecs (r.ownName m 22) (sentEvents cfg (.sendFlight ms)) 0 (r.chunks m) ++
+    handshakeRecs (r.ownName m 22) (sentEvents cfg (.sendFlight ms)) 0 cw ++
       compatRecs w cfg (r.states m) ms
   | .application _ | .earlyApplication _ =>
     (wiresOf (r.effects m)).map fun wire => ⟨.record (r.ownName m 23) .appData wire, []⟩
@@ -150,6 +159,10 @@ def LabeledRun.sealed (m : Nat) : List SealedRec :=
   | .changeCipherSpec =>
     (wiresOf (r.effects m)).map fun wire => ⟨.record .plaintext .ccs wire, []⟩
   | _ => []
+
+/-- The records step `m` sealed, with the chunking the step took
+(`LabeledRun.chunks`). -/
+def LabeledRun.sealed (m : Nat) : List SealedRec := r.sealedWith m (r.chunks m)
 
 end Run
 

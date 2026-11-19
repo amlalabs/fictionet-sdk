@@ -329,3 +329,9 @@ package tlsSpec where
 
 -- The frames of earlyRun: its four received records, in order.
 @[default_target] lean_lib TlsReceiveFramesExample
+
+-- The sent side of the frames is total (R3).
+@[default_target] lean_lib TlsReceiveFramesSent
+
+-- R3 witness: the sent records of earlyClientRun's frames, with their keys.
+@[default_target] lean_lib TlsReceiveFramesSentExample
