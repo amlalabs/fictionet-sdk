@@ -116,12 +116,28 @@ theorem decoded_handled (net : TcpProtoSpec.Network) (bs : TcpProtoSpec.Bytes)
 
 /-! ## Sequence numbers: the engine's lifted positions and the protocol's residues -/
 
+theorem modulus_value : modulus = 4294967296 := by decide
+
+theorem halfSpace_value : halfSpace = 2147483648 := by decide
+
 theorem wireSeq_toNat (n : Int) : (wireSeq n).toNat = (n % 4294967296).toNat := by
-  unfold wireSeq modulus
-  have : (n % ((2 ^ 32 : Nat) : Int)).toNat < 4294967296 := by omega
-  simp only [UInt32.toNat_ofNat']
-  norm_num at this ⊢
+  unfold wireSeq
+  rw [modulus_value]
+  have : (n % ((4294967296 : Nat) : Int)).toNat < 4294967296 := by omega
+  rw [UInt32.toNat_ofNat']
   omega
+
+/-- The shared unambiguous displacement between two 32-bit words, with their
+    validity discharged: the forward offset, taken back by a cycle above half
+    a cycle, and undefined at exactly half (RFC 1982 section 3.2). -/
+theorem signedDistance_words (a b : UInt32) :
+    SerialArithmetic.signedDistance SerialArithmetic.tcpBits a.toNat b.toNat =
+      let d := (b.toNat + 4294967296 - a.toNat) % 4294967296
+      if d < 2147483648 then some (d : Int)
+      else if 2147483648 < d then some ((d : Int) - 4294967296) else none := by
+  unfold SerialArithmetic.signedDistance SerialArithmetic.distance
+  rw [ite_eq_left ⟨⟨by decide, a.toNat_lt⟩, ⟨by decide, b.toNat_lt⟩⟩]
+  rfl
 
 /-- The offset of a wire sequence number from a lifted position, as the
     protocol spec computes it. -/
@@ -132,13 +148,38 @@ theorem offset_toNat (base : Int) (s : Seq) :
   norm_num at this ⊢
   omega
 
+
+/-- The shared forward offset from a lifted position's residue, as an integer. -/
+private theorem forward_offset (base : Int) (s : Seq) :
+    (((s.toNat + 4294967296 - (wireSeq base).toNat) % 4294967296 : Nat) : Int) =
+      ((s.toNat : Int) - base) % 4294967296 := by
+  have hw := wireSeq_toNat base
+  have hs := s.toNat_lt
+  omega
+
+/-- The total wrapper's default at the antipode is the old lower residue. -/
+private theorem getD_form (d : Nat) (D : Int) (same : (d : Int) = D) (range : d < 4294967296) :
+    (if d < 2147483648 then some (d : Int)
+      else if 2147483648 < d then some ((d : Int) - 4294967296) else none).getD
+        (-((2147483648 : Nat) : Int)) =
+      (if D < 2147483648 then D else D - 4294967296) := by
+  by_cases low : d < 2147483648
+  · rw [ite_eq_left low, ite_eq_left (by omega : D < 2147483648), Option.getD_some, same]
+  · rw [ite_eq_right low, ite_eq_right (by omega : ¬ D < 2147483648)]
+    by_cases high : 2147483648 < d
+    · rw [ite_eq_left high, Option.getD_some, same]
+    · rw [ite_eq_right high, Option.getD_none]
+      omega
+
 theorem liftSeq_eq (base : Int) (s : Seq) :
     liftSeq base s = base +
       (if ((s.toNat : Int) - base) % 4294967296 < 2147483648
         then ((s.toNat : Int) - base) % 4294967296
         else ((s.toNat : Int) - base) % 4294967296 - 4294967296) := by
-  unfold liftSeq modulus halfSpace
-  norm_num
+  unfold liftSeq
+  rw [signedDistance_words, halfSpace_value]
+  exact congrArg (base + ·) (getD_form _ _ (forward_offset base s) (Nat.mod_lt _ (by decide)))
+
 
 /-- A lifted position is the base exactly when the wire number is the base's. -/
 theorem liftSeq_exact (base : Int) (s : Seq) : liftSeq base s = base ↔ s = wireSeq base := by

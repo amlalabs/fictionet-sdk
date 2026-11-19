@@ -47,7 +47,7 @@ theorem encodable_prefix (maximum id kind : Nat) (stream : VarInt id) (type : Va
   refine ⟨stream, some (id, Http3Spec.Writing.integer kind),
     Http3Spec.Writing.integer kind, ?_, rfl⟩
   apply Http3Spec.Writing.integer_encoding
-  unfold VarInt Http3Spec.varintMax at type
+  unfold VarInt Http3Spec.varintMax Wire.Varint.max at type
   omega
 
 theorem encodable_push_header (maximum id push : Nat) (stream : VarInt id) (pid : VarInt push) :
@@ -55,7 +55,7 @@ theorem encodable_push_header (maximum id push : Nat) (stream : VarInt id) (pid 
   refine ⟨stream, some (id, Http3Spec.Writing.integer push),
     Http3Spec.Writing.integer push, ?_, rfl⟩
   apply Http3Spec.Writing.integer_encoding
-  unfold VarInt Http3Spec.varintMax at pid
+  unfold VarInt Http3Spec.varintMax Wire.Varint.max at pid
   omega
 
 theorem encodable_encoder (maximum id : Nat) (instruction : EncoderInstr) (stream : VarInt id) :
@@ -94,21 +94,21 @@ private theorem scalar_frame_encodes (frame : Http3Spec.Frame) (value : Nat)
 
 theorem encodable_cancel_push (maximum id push : Nat) (stream : VarInt id) (pid : VarInt push) :
     LowerEncodable maximum (.frame id (.cancelPush push)) := by
-  have fits : push < 2 ^ 62 := by unfold VarInt Http3Spec.varintMax at pid; omega
+  have fits : push < 2 ^ 62 := by unfold VarInt Http3Spec.varintMax Wire.Varint.max at pid; omega
   obtain ⟨bytes, encoded⟩ := scalar_frame_encodes (.cancelPush push) push (by change 3 < 2 ^ 62; decide)
     (Http3Spec.Writing.integer_encoding push fits)
   exact ⟨stream, some (id, bytes), .cancelPush push, bytes, rfl, encoded, rfl⟩
 
 theorem encodable_goaway (maximum id bound : Nat) (stream : VarInt id) (limit : VarInt bound) :
     LowerEncodable maximum (.frame id (.goaway bound)) := by
-  have fits : bound < 2 ^ 62 := by unfold VarInt Http3Spec.varintMax at limit; omega
+  have fits : bound < 2 ^ 62 := by unfold VarInt Http3Spec.varintMax Wire.Varint.max at limit; omega
   obtain ⟨bytes, encoded⟩ := scalar_frame_encodes (.goaway bound) bound (by change 7 < 2 ^ 62; decide)
     (Http3Spec.Writing.integer_encoding bound fits)
   exact ⟨stream, some (id, bytes), .goaway bound, bytes, rfl, encoded, rfl⟩
 
 theorem encodable_max_push (maximum id push : Nat) (stream : VarInt id) (pid : VarInt push) :
     LowerEncodable maximum (.frame id (.maxPushId push)) := by
-  have fits : push < 2 ^ 62 := by unfold VarInt Http3Spec.varintMax at pid; omega
+  have fits : push < 2 ^ 62 := by unfold VarInt Http3Spec.varintMax Wire.Varint.max at pid; omega
   obtain ⟨bytes, encoded⟩ := scalar_frame_encodes (.maxPushId push) push (by change 13 < 2 ^ 62; decide)
     (Http3Spec.Writing.integer_encoding push fits)
   exact ⟨stream, some (id, bytes), .maxPushId push, bytes, rfl, encoded, rfl⟩

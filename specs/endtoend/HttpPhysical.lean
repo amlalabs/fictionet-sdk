@@ -27,7 +27,7 @@ def sent (ep : Side) (s : IpSpec.Machine) (bytes packet : Bytes) : IpSpec.Machin
   { s with
     transmitted := s.transmitted ++ [⟨addrBytes (peer ep), packet⟩],
     recent := IpSpec.remember (ipCfg ep) s (request ep bytes) packet
-    sent := s.sent ++ [⟨false, packet, s.now + 2 * (ipCfg ep).mdl⟩] }
+    sent := s.record (ipCfg ep) false [packet] }
 
 def FitsSend (ep : Side) (s : IpSpec.Machine) (bytes : Bytes) : Prop :=
   20 + bytes.length ≤ min (IpSpec.emtuS4 (ipCfg ep) s (addrBytes ep) (addrBytes (peer ep)) 0) 65535 ∧
@@ -100,8 +100,9 @@ def checkIp (ep : Side) (s : IpSpec.Machine) :
         by simp [IpSpec.Machine.deliver]⟩
     else none
   | (.releaseDelivery d, [], []) =>
-    if ok : d ∈ s.delivered then
-      some ⟨s.forgetDelivery d, .releaseDelivery s d ok, by simp [IpSpec.Machine.forgetDelivery]⟩
+    if ok : s.delivered[s.delivered.idxOf d]? = some d then
+      some ⟨s.forgetDelivery (s.delivered.idxOf d), .releaseDelivery s d _ ok,
+        by simp [IpSpec.Machine.forgetDelivery]⟩
     else none
   | (.send req, [], [⟨hop,p⟩]) =>
     let bs := req.payload

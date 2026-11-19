@@ -23,52 +23,41 @@ theorem contEnc_ne_nil (x : Nat) : contEnc x ≠ [] := by
   unfold contEnc
   split <;> simp
 
-theorem contEnc_spec (x : Nat) :
-    Hpack.ContShape (contEnc x) ∧ Hpack.contValue (contEnc x) = x := by
+/-- This encoder is the prefix-int continuation encoder. -/
+theorem contEnc_eq (x : Nat) : contEnc x = PrefixInt.contEncode x := by
   induction x using Nat.strongRecOn with
   | _ x ih =>
     unfold contEnc
     by_cases hx : x < 128
-    · simp only [hx, ↓reduceIte, Hpack.ContShape, Hpack.contValue, PrefixInt.contValue,
-        PrefixInt.contBits, UInt8.toNat_ofNat', Nat.reducePow]
-      refine ⟨by omega, by omega⟩
     · simp only [hx, ↓reduceIte]
-      have hlt : x / 128 < x := by omega
-      obtain ⟨hs, hv⟩ := ih (x / 128) hlt
-      have hne := contEnc_ne_nil (x / 128)
-      constructor
-      · rcases hc : contEnc (x / 128) with _ | ⟨d, ds⟩
-        · exact absurd hc hne
-        · rw [hc] at hs
-          exact ⟨by simp only [UInt8.toNat_ofNat', Nat.reducePow]; omega, hs⟩
-      · simp only [Hpack.contValue, PrefixInt.contValue, PrefixInt.contBits,
-          UInt8.toNat_ofNat', Nat.reducePow] at hv ⊢
-        rw [hv]
-        omega
+      exact (PrefixInt.contEncode_of_lt hx).symm
+    · simp only [hx, ↓reduceIte]
+      rw [PrefixInt.contEncode_of_ge (by omega), ih (x / 128) (by omega)]
+
+theorem contEnc_spec (x : Nat) :
+    Hpack.ContShape (contEnc x) ∧ Hpack.contValue (contEnc x) = x := by
+  rw [contEnc_eq]
+  exact PrefixInt.contEncode_spec x
 
 theorem intEnc_wire (n hi v : Nat) (hn : 1 ≤ n) (fits : (hi + 1) * 2 ^ n ≤ 256) :
     Hpack.IntWire n hi v (intEnc n hi v) := by
-  have hp : 0 < 2 ^ n := Nat.two_pow_pos n
-  have h2 : 2 ≤ 2 ^ n := by
-    calc 2 = 2 ^ 1 := rfl
-      _ ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) hn
-  unfold intEnc
-  by_cases hv : v < 2 ^ n - 1
-  · simp only [hv, ↓reduceIte, Hpack.IntWire, UInt8.toNat_ofNat', Nat.reducePow]
-    have hlt : hi * 2 ^ n + v < 256 := by
-      have := Nat.add_mul hi 1 (2 ^ n); omega
-    rw [Nat.mod_eq_of_lt hlt]
-    refine ⟨?_, ?_, trivial⟩
-    · rw [Nat.mul_comm, Nat.mul_add_div hp, Nat.div_eq_of_lt (by omega)]; rfl
-    · rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
-  · simp only [hv, ↓reduceIte, Hpack.IntWire, UInt8.toNat_ofNat', Nat.reducePow]
-    have hlt : hi * 2 ^ n + (2 ^ n - 1) < 256 := by
-      have := Nat.add_mul hi 1 (2 ^ n); omega
-    rw [Nat.mod_eq_of_lt hlt]
-    obtain ⟨hs, hval⟩ := contEnc_spec (v - (2 ^ n - 1))
-    refine ⟨?_, ?_, hs, hval⟩
-    · rw [Nat.mul_comm, Nat.mul_add_div hp, Nat.div_eq_of_lt (by omega)]; rfl
-    · rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
+  have h8 : n ≤ 8 := by
+    rcases Nat.lt_or_ge 8 n with h | h
+    · have big : 2 ^ 9 ≤ 2 ^ n := Nat.pow_le_pow_right (by decide) h
+      have : 2 ^ n ≤ (hi + 1) * 2 ^ n := Nat.le_mul_of_pos_left _ (by omega)
+      omega
+    · exact h
+  let N : PrefixInt.PrefixSize := ⟨n, hn, h8⟩
+  have hfit : PrefixInt.FlagsFit N hi := by
+    have whole : 2 ^ (8 - n) * 2 ^ n = 256 := by
+      rw [← Nat.pow_add, Nat.sub_add_cancel h8]
+    exact Nat.le_of_mul_le_mul_right (whole ▸ fits) (Nat.two_pow_pos n)
+  have he : intEnc n hi v = PrefixInt.rfcEncode N hi v := by
+    unfold intEnc PrefixInt.rfcEncode
+    simp only [PrefixInt.PrefixSize.maxPrefix, contEnc_eq]
+    rfl
+  rw [he]
+  exact (PrefixInt.encoderMayAt_iff N hi v _).mpr (PrefixInt.rfcEncode_allowed N hi v hfit).1
 
 theorem strEnc_wire (s : Bytes) : Hpack.StrWire Hpack.anyInt s (strEnc s) :=
   ⟨false, s.length, intEnc 7 0 s.length, s, rfl,

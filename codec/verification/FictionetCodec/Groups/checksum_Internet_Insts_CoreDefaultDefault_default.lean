@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
-public import FictionetCodec.Groups.checksum_Internet_new
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -1,4 +1,5 @@
 import Http2EngineSpec
+import Admission
 
 namespace Http2Spec.Interface.Capacity
 
@@ -62,10 +63,16 @@ theorem accepted_bounded (options : Options) (s : State) (input : Input)
   simp only [descriptorsFit, Bool.and_eq_true, decide_eq_true_eq] at fit
   exact fit.1.1.1
 
+/-- `advance` is the shared admission gate: HTTP/2's own `admitted` decides
+whether the complete swept transition is kept. -/
+theorem advance_eq_admit (options : Options) (s : State) (input : Input) :
+    advance options s input =
+      Admission.admit (admitted options s input) (sweep (proposed options s input)) s := rfl
+
 /-- A busy call retains the whole original state; no wire error is sent. -/
 theorem busy_unchanged (options : Options) (s : State) (input : Input)
-    (busy : admitted options s input = false) : advance options s input = s := by
-  simp [advance, busy]
+    (busy : admitted options s input = false) : advance options s input = s :=
+  (advance_eq_admit options s input).trans (Admission.admit_refused busy)
 
 theorem attempted_limit (options : Options) (s : State) (input : Input) :
     (attempted options s input).outputLimit = s.outputLimit := by
@@ -92,9 +99,11 @@ theorem advance_limit (options : Options) (s : State) (input : Input) :
 theorem local_bounded (options : Options) (s : State) (input : Input)
     (isLocal : input.localSubmission = true) (bounded : outputWork s ≤ s.outputLimit) :
     outputWork (advance options s input) ≤ s.outputLimit := by
-  cases h : admitted options s input with
-  | false => simpa [busy_unchanged options s input h] using bounded
-  | true => exact accepted_bounded options s input isLocal h
+  rw [advance_eq_admit]
+  refine Admission.admit_preserves (fun t => outputWork t ≤ s.outputLimit) bounded
+    (fun accepted => ?_)
+  have head := accepted_bounded options s input isLocal accepted
+  rwa [advance_eq_admit, Admission.admit_of_fits accepted] at head
 
 /-- A finite schedule of local producers, including one that never drains. -/
 noncomputable def localRun : State → List (Options × Input) → State

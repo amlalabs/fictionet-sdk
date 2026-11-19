@@ -529,6 +529,7 @@ noncomputable def next (state : Connection) : Event → Option Connection
 
 noncomputable def receiver (upper : Nat) : Engine Connection where
   start := initial
+  supports _ := True
   capacity := fun _ => ⟨64, upper, 0, 64⟩
   prepare := fun state event => (next state event).map fun after =>
     { lowerAdded := after.lower.drop state.lower.length
@@ -574,7 +575,7 @@ theorem completing_call (upper : Nat) :
       Http3Spec.Streaming.Payload.reference (fragmented upper) [0x40, 99] =
     offer (receiver upper) (fragmented upper) completed [0x40, 99] [99]
       (.frame 2 (.goaway 64) false false false) := by
-  have varint : Http3Spec.Streaming.Varint.feed (.tail 0x40 []) [0x40] = .value 64 [] := by decide +kernel
+  have varint : (Wire.Varint.Partial.tail 0x40 [] : Http3Spec.Streaming.Varint).feed [0x40] = .value 64 [] := by decide +kernel
   rw [fragmented_value]
   simp [feed, consume, cursor, completed, receiver, connection, putStream, initial,
     Http3Spec.Streaming.FrameReader.reference, Http3Spec.Streaming.FrameReader.call,
@@ -588,24 +589,24 @@ theorem completing_call (upper : Nat) :
 theorem goaway_result : receiveFrame config connection 2 (.goaway 64) false false false =
     emit { connection with peerGoaway := some 64 } [] [.goaway 64] := by
   simp [receiveFrame, connection, putStream, control, placementError, Frame.sec, processFrame,
-    controlFrame, config, initial, VarInt, Http3Spec.varintMax, goawayStream]
+    controlFrame, config, initial, VarInt, Http3Spec.varintMax, Wire.Varint.max, goawayStream]
 
 theorem goaway_step : (receiver 1).step connection (.frame 2 (.goaway 64) false false false) =
     some (emit { connection with peerGoaway := some 64 } [] [.goaway 64]) := by
   simp only [Engine.step, Engine.submit, receiver, next, goaway_result, Option.map_some,
     Option.getD_some, id_eq]
-  simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Output.deferred,
+  simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.deferred,
     Output.upper, outstandingStorage, connection, putStream, initial, emit]
 
 theorem goaway_pending : (receiver 0).step connection (.frame 2 (.goaway 64) false false false) = none := by
   simp only [Engine.step, Engine.submit, receiver, next, goaway_result, Option.map_some, id_eq]
-  simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Output.deferred,
+  simp [Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.deferred,
     Output.upper, outstandingStorage, connection, putStream, initial, emit]
 
 theorem frame_error_step : (receiver 1).step connection (error 2) =
     some (connectionError connection .frame) := by
   simp [Engine.step, Engine.submit, receiver, next, error, faultResult,
-    Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Output.deferred,
+    Output.reserve, Output.applicationCharge, Output.mandatoryCharge, Admission.charge, Output.deferred,
     Output.upper, Output.lower, Output.Mandatory, List.filter_cons, outstandingStorage, connection, putStream, initial, connectionError, emit]
 
 def truncated := { cursor with framed := (1, Http3Spec.Streaming.FrameReader.payloadState 7 1) }
@@ -615,7 +616,7 @@ theorem truncated_call (upper : Nat) :
     feed (receiver upper) Http3Spec.Streaming.FrameReader.reference
       Http3Spec.Streaming.Payload.reference truncated [0x40, 99] =
     offer (receiver upper) truncated truncatedCandidate [0x40, 99] [99] (error 2) := by
-  have varint : Http3Spec.Streaming.Varint.feed .first [0x40] = .more (.tail 0x40 []) := by decide +kernel
+  have varint : (Wire.Varint.Partial.first : Http3Spec.Streaming.Varint).feed [0x40] = .more (.tail 0x40 []) := by decide +kernel
   simp [feed, consume, truncated, truncatedCandidate, cursor, receiver, connection, putStream, initial,
     Http3Spec.Streaming.FrameReader.reference, Http3Spec.Streaming.FrameReader.call,
     Http3Spec.Streaming.FrameReader.feed, Http3Spec.Streaming.FrameReader.take,
@@ -631,7 +632,7 @@ theorem extra_call (upper : Nat) :
     feed (receiver upper) Http3Spec.Streaming.FrameReader.reference
       Http3Spec.Streaming.Payload.reference extra [1, 99] =
     offer (receiver upper) extra extraCandidate [1, 99] [99] (error 2) := by
-  have varint : Http3Spec.Streaming.Varint.feed .first [1] = .value 1 [] := by decide +kernel
+  have varint : (Wire.Varint.Partial.first : Http3Spec.Streaming.Varint).feed [1] = .value 1 [] := by decide +kernel
   simp [feed, consume, extra, extraCandidate, cursor, receiver, connection, putStream, initial,
     Http3Spec.Streaming.FrameReader.reference, Http3Spec.Streaming.FrameReader.call,
     Http3Spec.Streaming.FrameReader.feed, Http3Spec.Streaming.FrameReader.take,

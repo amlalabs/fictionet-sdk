@@ -301,15 +301,16 @@ def http1.encoder.Encoder.head
     if ((«section».bad || «section».ws_colon) || «section».continuation)
       || «section».bare_cr
     then
+      let a := to_slice_mut_back s2
       ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-        { self with state := s }, out)
+        { self with state := s, rows := a }, out)
     else
-      let rows := to_slice_mut_back s2
-      let s3 ← lift (Array.to_slice rows)
+      let a := to_slice_mut_back s2
+      let s3 ← lift (Array.to_slice a)
       let headers ← http1.send.Headers.new bytes s3 self.count
       let facts ←
         http1.encoder.Encoder.head_facts sendKnowledgeInst
-          { self with state := s } headers «section» context kind
+          { self with state := s, rows := a } headers «section» context kind
       if facts.valid
       then
         let s4 ← lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
@@ -318,7 +319,7 @@ def http1.encoder.Encoder.head
         | none =>
           let (r, self1) ←
             http1.encoder.Encoder.refuse sendKnowledgeInst
-              { self with state := s } http1.encoder.Refused.Room
+              { self with state := s, rows := a } http1.encoder.Refused.Room
           ok (core.result.Result.Err r, self1, out1)
         | some «end» =>
           match kind with
@@ -330,7 +331,7 @@ def http1.encoder.Encoder.head
                   state := http1.encoder.Sending.Idle,
                   filled := 0#usize,
                   count := 0#usize,
-                  rows,
+                  rows := a,
                   accepted := headers,
                   allow_content := facts.allow_content,
                   need_content := facts.need_content,
@@ -346,7 +347,7 @@ def http1.encoder.Encoder.head
                   state := http1.encoder.Sending.Idle,
                   filled := 0#usize,
                   count := 0#usize,
-                  rows,
+                  rows := a,
                   accepted := headers,
                   allow_content := facts.allow_content,
                   need_content := facts.need_content,
@@ -362,7 +363,7 @@ def http1.encoder.Encoder.head
                   state := http1.encoder.Sending.Idle,
                   filled := 0#usize,
                   count := 0#usize,
-                  rows,
+                  rows := a,
                   accepted := headers,
                   allow_content := facts.allow_content,
                   need_content := facts.need_content,
@@ -378,7 +379,7 @@ def http1.encoder.Encoder.head
                   state := http1.encoder.Sending.Chunked,
                   filled := 0#usize,
                   count := 0#usize,
-                  rows,
+                  rows := a,
                   accepted := headers,
                   allow_content := facts.allow_content,
                   need_content := facts.need_content,
@@ -394,7 +395,7 @@ def http1.encoder.Encoder.head
                   state := http1.encoder.Sending.UntilClose,
                   filled := 0#usize,
                   count := 0#usize,
-                  rows,
+                  rows := a,
                   accepted := headers,
                   allow_content := facts.allow_content,
                   need_content := facts.need_content,
@@ -412,7 +413,7 @@ def http1.encoder.Encoder.head
                     state := http1.encoder.Sending.Idle,
                     filled := 0#usize,
                     count := 0#usize,
-                    rows,
+                    rows := a,
                     accepted := headers,
                     allow_content := facts.allow_content,
                     need_content := facts.need_content,
@@ -428,7 +429,7 @@ def http1.encoder.Encoder.head
                     state := (http1.encoder.Sending.Length length),
                     filled := 0#usize,
                     count := 0#usize,
-                    rows,
+                    rows := a,
                     accepted := headers,
                     allow_content := facts.allow_content,
                     need_content := facts.need_content,
@@ -439,7 +440,7 @@ def http1.encoder.Encoder.head
       else
         let (r, self1) ←
           http1.encoder.Encoder.refuse sendKnowledgeInst
-            { self with state := s } http1.encoder.Refused.Invalid
+            { self with state := s, rows := a } http1.encoder.Refused.Invalid
         ok (core.result.Result.Err r, self1, out)
   else
     let (r, self1) ←

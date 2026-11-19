@@ -3,9 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
 public import FictionetCore.Groups.piece_Piece_new
-public import FictionetCodec.Groups.checksum_Internet_new
-public import FictionetCodec.Groups.checksum_add
-public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_codecParseBytewise_full
+public import FictionetCodec.Groups.checksum_Crc
+public import FictionetCodec.Groups.checksum_Crc_Insts_Fictionet_codecParseBytewise_full
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,18 +43,32 @@ def parse.Borrowed.Insts.CoreConvertAsRefSliceU8 : core.convert.AsRef
   as_ref := parse.Borrowed.Insts.CoreConvertAsRefSliceU8.as_ref
 }
 
-/-- [fictionet_codec::checksum::internet]:
+/-- [fictionet_codec::checksum::crc32]:
     Source: 'codec/src/checksum.rs'
     Visibility: public -/
-def checksum.internet (bytes : Slice Std.U8) : Result Std.U16 := do
-  let state ← checksum.Internet.new
+def checksum.crc32 (bytes : Slice Std.U8) : Result Std.U32 := do
+  let state ← checksum.Crc.new 3988292384#u32
   let p ←
     fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8
       bytes
   let (_, state1, _) ←
-    checksum.Internet.Insts.Fictionet_coreSMU8.step
+    checksum.Crc.Insts.Fictionet_coreSMU8.step
       (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
       parse.Borrowed.Insts.CoreConvertAsRefSliceU8) state 0#u64 p
-  checksum.Internet.value state1
+  checksum.Crc.value state1
+
+/-- [fictionet_codec::checksum::crc32c]:
+    Source: 'codec/src/checksum.rs'
+    Visibility: public -/
+def checksum.crc32c (bytes : Slice Std.U8) : Result Std.U32 := do
+  let state ← checksum.Crc.new 2197175160#u32
+  let p ←
+    fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8
+      bytes
+  let (_, state1, _) ←
+    checksum.Crc.Insts.Fictionet_coreSMU8.step
+      (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+      parse.Borrowed.Insts.CoreConvertAsRefSliceU8) state 0#u64 p
+  checksum.Crc.value state1
 
 end fictionet_codec

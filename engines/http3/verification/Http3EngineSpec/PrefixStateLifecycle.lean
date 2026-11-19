@@ -7,10 +7,7 @@ variable {c : Config}
 theorem PrefixState.retireStream {state : Connection} (valid : PrefixState c state)
     (id : Nat) : PrefixState c (Http3Engine.retireStream state id) := by
   intro other row found
-  simp only [Http3Engine.retireStream] at found
-  split at found
-  · cases found
-  · exact valid other row found
+  exact valid other row (Admission.of_clearAt_eq_some found).2
 
 theorem PrefixState.retirePush {state : Connection} (valid : PrefixState c state)
     (push : Nat) : PrefixState c (Http3Engine.retirePush state push) := valid

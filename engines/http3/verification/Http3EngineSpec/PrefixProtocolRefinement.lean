@@ -113,7 +113,7 @@ theorem peer_prefix_protocol_refines (c : Config) (state : Connection) (id kind 
       simp_all [Http3Spec.checkedStreamStep, Http3Spec.checkPushResult, Http3Spec.streamStep,
         Http3Spec.StreamType.control, Http3Spec.StreamType.push, Http3Spec.StreamType.qpackEncoder,
         Http3Spec.StreamType.qpackDecoder, Http3Spec.Allowed, Error.code, Http3Spec.knownErrorCode,
-        Http3Spec.CanSendCode, Http3Spec.H3Error.code, Http3Spec.H3Error.all, Http3Spec.varintMax]
+        Http3Spec.CanSendCode, Http3Spec.H3Error.code, Http3Spec.H3Error.all, Http3Spec.varintMax, Wire.Varint.max]
 
 theorem prefix_input_protocol_refines (c : Config) (state : Connection) (id kind : Nat) (stop : Bool)
     (wire : VarInt kind) (source : ParserSource state id .prefix) :

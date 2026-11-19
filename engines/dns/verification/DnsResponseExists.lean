@@ -60,7 +60,7 @@ theorem normalizedResponse_sender_fields {cfg : Config} {q : Dns.Message} {p : A
   obtain ⟨har,hnr⟩ := responseMessage_ready ha hn
   have hready := normalizedPacket_ready har hnr hh
   have hmetas := normalizedPacket_no_meta m haddr
-  refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨(show (0 : Nat) < 4 by decide), ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rcases hallowed with hc | hc
     · exact Or.inl (by rw [hrc]; exact hc)
     · right

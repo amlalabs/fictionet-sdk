@@ -29,26 +29,27 @@ namespace fictionet_proto_dns
     Source: 'protocols/dns/src/dns/message.rs' -/
 def dns_message.DataRule.advance_byte
   (self : dns_message.DataRule) (byte : Std.U8) (offset : Std.Usize)
-  (lengths : Array Std.U8 16384#usize) :
+  (lengths : Array Std.U8 16384#usize)
+  (labels : Array (Std.U16 × Std.U8) 128#usize) :
   Result ((core.result.Result Unit dns_message.Error) × dns_message.DataRule
-    × (Array Std.U8 16384#usize))
+    × (Array Std.U8 16384#usize) × (Array (Std.U16 × Std.U8) 128#usize))
   := do
   match self with
   | dns_message.DataRule.Failed error =>
-    ok (core.result.Result.Err error, self, lengths)
+    ok (core.result.Result.Err error, self, lengths, labels)
   | dns_message.DataRule.Opaque =>
-    ok (core.result.Result.Ok (), dns_message.DataRule.Opaque, lengths)
+    ok (core.result.Result.Ok (), dns_message.DataRule.Opaque, lengths, labels)
   | dns_message.DataRule.Names skip left tail scan =>
     if skip != 0#u8
     then
       let skip1 ← lift (core.num.U8.saturating_sub skip 1#u8)
       ok (core.result.Result.Ok (), dns_message.DataRule.Names skip1 left tail
-        scan, lengths)
+        scan, lengths, labels)
     else
       if left != 0#u8
       then
-        let (scan1, lengths1) ←
-          dns_message.NameScan.byte scan byte offset lengths
+        let (scan1, lengths1, labels1) ←
+          dns_message.NameScan.byte scan byte offset lengths labels
         let cf ← core.result.Result.Insts.CoreOpsTry.branch scan1.result
         match cf with
         | core.ops.control_flow.ControlFlow.Continue val =>
@@ -62,34 +63,37 @@ def dns_message.DataRule.advance_byte
             | core.ops.control_flow.ControlFlow.Continue val1 =>
               let scan2 ← dns_message.NameScan.new val1
               ok (core.result.Result.Ok (), dns_message.DataRule.Names skip
-                left1 tail scan2, lengths1)
+                left1 tail scan2, lengths1, labels1)
             | core.ops.control_flow.ControlFlow.Break residual =>
               let r1 ←
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                   Unit (core.convert.FromSame dns_message.Error) residual
               ok (r1, dns_message.DataRule.Names skip left1 tail scan1,
-                lengths1)
+                lengths1, labels1)
           else
             ok (core.result.Result.Ok (), dns_message.DataRule.Names skip left
-              tail scan1, lengths1)
+              tail scan1, lengths1, labels1)
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
               Unit (core.convert.FromSame dns_message.Error) residual
-          ok (r, dns_message.DataRule.Names skip left tail scan1, lengths1)
+          ok (r, dns_message.DataRule.Names skip left tail scan1, lengths1,
+            labels1)
       else
         if tail != 0#u8
         then
           let tail1 ← lift (core.num.U8.saturating_sub tail 1#u8)
           ok (core.result.Result.Ok (), dns_message.DataRule.Names skip left
-            tail1 scan, lengths)
-        else ok (core.result.Result.Err dns_message.Error.Rdata, self, lengths)
+            tail1 scan, lengths, labels)
+        else
+          ok (core.result.Result.Err dns_message.Error.Rdata, self, lengths,
+            labels)
   | dns_message.DataRule.Characters left count pair =>
     if left != 0#u8
     then
       let left1 ← lift (core.num.U8.saturating_sub left 1#u8)
       ok (core.result.Result.Ok (), dns_message.DataRule.Characters left1 count
-        pair, lengths)
+        pair, lengths, labels)
     else
       let o ← lift (Usize.checked_add count 1#usize)
       let r ← core.option.Option.ok_or o dns_message.Error.Length
@@ -101,25 +105,27 @@ def dns_message.DataRule.advance_byte
           if val > 2#usize
           then
             ok (core.result.Result.Err dns_message.Error.Rdata,
-              dns_message.DataRule.Characters left val pair, lengths)
+              dns_message.DataRule.Characters left val pair, lengths, labels)
           else
             ok (core.result.Result.Ok (), dns_message.DataRule.Characters byte
-              val pair, lengths)
+              val pair, lengths, labels)
         else
           ok (core.result.Result.Ok (), dns_message.DataRule.Characters byte
-            val pair, lengths)
+            val pair, lengths, labels)
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r1 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             Unit (core.convert.FromSame dns_message.Error) residual
-        ok (r1, self, lengths)
+        ok (r1, self, lengths, labels)
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::DataRule}::byte]:
     Source: 'protocols/dns/src/dns/message.rs' -/
 def dns_message.DataRule.byte
   (self : dns_message.DataRule) (byte : Std.U8) (offset : Std.Usize)
-  (lengths : Array Std.U8 16384#usize) :
-  Result (dns_message.DataRule × (Array Std.U8 16384#usize))
+  (lengths : Array Std.U8 16384#usize)
+  (labels : Array (Std.U16 × Std.U8) 128#usize) :
+  Result (dns_message.DataRule × (Array Std.U8 16384#usize) × (Array (Std.U16
+    × Std.U8) 128#usize))
   := do
   let b ←
     match self with
@@ -128,13 +134,13 @@ def dns_message.DataRule.byte
     | dns_message.DataRule.Names _ _ _ _ => ok false
     | dns_message.DataRule.Characters _ _ _ => ok false
   if b
-  then ok (self, lengths)
+  then ok (self, lengths, labels)
   else
-    let (r, self1, lengths1) ←
-      dns_message.DataRule.advance_byte self byte offset lengths
+    let (r, self1, lengths1, labels1) ←
+      dns_message.DataRule.advance_byte self byte offset lengths labels
     match r with
-    | core.result.Result.Ok _ => ok (self1, lengths1)
+    | core.result.Result.Ok _ => ok (self1, lengths1, labels1)
     | core.result.Result.Err error =>
-      ok (dns_message.DataRule.Failed error, lengths1)
+      ok (dns_message.DataRule.Failed error, lengths1, labels1)
 
 end fictionet_proto_dns

@@ -1,3 +1,10 @@
+//! SSH input: identification lines read whole and byte by byte, packets
+//! opened and sealed in the initial epoch, and messages decoded, against
+//! ssh-packet where it reads the same thing. One call reads, opens, seals
+//! or decodes one line, packet or message.
+
+use divan::Bencher;
+use fictionet_bench_support::Bench;
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Fed, Layout};
 use fictionet_core::{Piece, SM, Source, Time};
@@ -7,44 +14,16 @@ use fictionet_proto_ssh::ssh::{Line, Lines, Message};
 use ssh_packet::binrw::BinRead;
 use std::{hint::black_box, io::Cursor};
 
-fn cpu_ns() -> u64 {
-    std::fs::read_to_string("/proc/thread-self/schedstat")
-        .expect("thread CPU accounting")
-        .split_whitespace()
-        .next()
-        .expect("CPU time")
-        .parse()
-        .expect("nanoseconds")
-}
-
-fn measure<T>(name: &str, input: &[u8], iterations: usize, mut call: impl FnMut(&[u8]) -> T) {
-    for _ in 0..1000 {
-        black_box(call(black_box(input)));
-    }
-    let start = cpu_ns();
-    let mut calls = 0usize;
-    let elapsed = loop {
-        for _ in 0..iterations {
-            black_box(call(black_box(input)));
-        }
-        calls += iterations;
-        let elapsed = cpu_ns() - start;
-        if elapsed >= 50_000_000 {
-            break elapsed;
-        }
-    };
-    println!(
-        "{name}: {} bytes, {calls} calls, {elapsed} CPU ns, {:.3} CPU ns/call",
-        input.len(),
-        elapsed as f64 / calls as f64
-    );
+fn main() {
+    fictionet_bench_support::main();
 }
 
 fn frame(payload: &[u8]) -> Vec<u8> {
     let padding = 8 - ((payload.len() + 5) % 8) + 8;
-    let length = (payload.len() + padding + 1) as u32;
+    let length =
+        u32::try_from(payload.len() + padding + 1).expect("benchmark packet length fits u32");
     let mut bytes = length.to_be_bytes().to_vec();
-    bytes.push(padding as u8);
+    bytes.push(u8::try_from(padding).expect("benchmark padding fits u8"));
     bytes.extend_from_slice(payload);
     bytes.resize(bytes.len() + padding, 0);
     bytes
@@ -108,113 +87,254 @@ fn ident_bytes(bytes: &[u8]) -> bool {
     false
 }
 
-fn main() {
-    let typical = b"SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5\r\n";
-    let mut longest = b"SSH-2.0-".to_vec();
-    longest.resize(253, b'a');
-    longest.extend_from_slice(b"\r\n");
-    let mut flood = b"SSH-2.0-".to_vec();
-    flood.resize(4096, b'a');
-    for (name, line) in [
-        ("typical", &typical[..]),
-        ("longest", &longest[..]),
-        ("no LF within 255 bytes", &flood[..]),
-    ] {
-        measure(&format!("ident {name}"), line, 200_000, ident_whole);
-        measure(&format!("ident bytewise {name}"), line, 2_000, ident_bytes);
-        measure(&format!("current line {name}"), line, 200_000, old_line);
-        measure(
-            &format!("current line bytewise {name}"),
-            line,
-            2_000,
-            old_line_bytes,
-        );
-    }
-    let tiny = [21];
-    let mut huge = vec![2];
-    huge.extend_from_slice(&32760u32.to_be_bytes());
-    huge.resize(32765, 0x55);
-    let mut fields = vec![4, 1];
-    fields.extend_from_slice(&4096u32.to_be_bytes());
-    fields.resize(4102, b'a');
-    fields.extend_from_slice(&2u32.to_be_bytes());
-    fields.extend_from_slice(b"en");
-    assert!(ssh_packet::trans::NewKeys::read(&mut Cursor::new(&tiny)).is_ok());
-    assert!(ssh_packet::trans::Ignore::read(&mut Cursor::new(&huge)).is_ok());
-    assert!(ssh_packet::trans::Debug::read(&mut Cursor::new(&fields)).is_ok());
+/// Identification lines: a typical one, the longest allowed, and 4096
+/// bytes with no LF within 255 bytes.
+const LINES: [&str; 3] = ["typical", "longest", "no LF"];
 
-    for (name, payload) in [
-        ("tiny", tiny.as_slice()),
-        ("huge opaque", &huge),
-        ("text", &fields),
-    ] {
-        let wire = frame(payload);
-        let span = packet(&wire).expect("the packet opens");
-        assert!(&wire[span.start..span.end] == payload);
-        assert!(matches!(message(payload), Some(Ok(Fed::Last(_)))));
-        measure(&format!("open {name}"), &wire, 2_000_000, packet);
-        let mut room = vec![0u8; 5 + payload.len() + 255];
-        room[5..5 + payload.len()].copy_from_slice(payload);
-        let total = seal(&mut room, payload.len()).expect("the payload fits");
-        assert!(packet(&room[..total]).is_some());
-        let mut buffer = room.clone();
-        measure(&format!("seal {name}"), &room, 2_000_000, |_| {
-            seal(black_box(&mut buffer), black_box(payload.len()))
+/// A line, and whether it is a valid identification.
+fn line(name: &str) -> (Vec<u8>, bool) {
+    match name {
+        "typical" => (
+            b"SSH-2.0-OpenSSH_9.6p1 Ubuntu-3ubuntu13.5\r\n".to_vec(),
+            true,
+        ),
+        "longest" => {
+            let mut longest = b"SSH-2.0-".to_vec();
+            longest.resize(253, b'a');
+            longest.extend_from_slice(b"\r\n");
+            (longest, true)
+        }
+        _ => {
+            let mut flood = b"SSH-2.0-".to_vec();
+            flood.resize(4096, b'a');
+            (flood, false)
+        }
+    }
+}
+
+#[divan::bench(args = LINES)]
+fn ident(bencher: Bencher<'_, '_>, name: &str) {
+    let (bytes, valid) = line(name);
+    assert_eq!(ident_whole(&bytes), valid);
+    let mut wrong = 0u64;
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(bytes.len())
+        .run(|| {
+            if ident_whole(black_box(&bytes)) != valid {
+                wrong += 1;
+            }
         });
-        let decode_iterations = if payload.len() < 64 {
-            2_000_000
-        } else if name == "huge opaque" {
-            500_000
-        } else {
-            1000
-        };
-        measure(
-            &format!("current decode {name}"),
-            payload,
-            decode_iterations,
-            message,
-        );
+    assert_eq!(wrong, 0);
+}
+
+#[divan::bench(args = LINES)]
+fn ident_bytewise(bencher: Bencher<'_, '_>, name: &str) {
+    let (bytes, valid) = line(name);
+    assert_eq!(ident_bytes(&bytes), valid);
+    let mut wrong = 0u64;
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(bytes.len())
+        .run(|| {
+            if ident_bytes(black_box(&bytes)) != valid {
+                wrong += 1;
+            }
+        });
+    assert_eq!(wrong, 0);
+}
+
+/// Whether the old line reader gave a whole line.
+const fn whole_line(read: Option<Result<Fed<Line>, fictionet_proto_ssh::ssh::Error>>) -> bool {
+    matches!(read, Some(Ok(Fed::Last(_))))
+}
+
+#[divan::bench(args = LINES)]
+fn current_line(bencher: Bencher<'_, '_>, name: &str) {
+    let (bytes, valid) = line(name);
+    assert_eq!(whole_line(old_line(&bytes)), valid);
+    let mut wrong = 0u64;
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(bytes.len())
+        .run(|| {
+            if whole_line(old_line(black_box(&bytes))) != valid {
+                wrong += 1;
+            }
+        });
+    assert_eq!(wrong, 0);
+}
+
+#[divan::bench(args = LINES)]
+fn current_line_bytewise(bencher: Bencher<'_, '_>, name: &str) {
+    let (bytes, valid) = line(name);
+    assert_eq!(whole_line(old_line_bytes(&bytes)), valid);
+    let mut wrong = 0u64;
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(bytes.len())
+        .run(|| {
+            if whole_line(old_line_bytes(black_box(&bytes))) != valid {
+                wrong += 1;
+            }
+        });
+    assert_eq!(wrong, 0);
+}
+
+/// Messages: NEWKEYS, an IGNORE of 32760 opaque bytes, a DEBUG with 4096
+/// bytes of text, a DEBUG of one byte, and a KEXINIT whose eight name lists
+/// hold 1024 names each.
+const MESSAGES: [&str; 5] = ["tiny", "huge opaque", "text", "small text", "many names"];
+
+/// A message's payload, checked: this crate and ssh-packet both decode it.
+fn payload(name: &str) -> Vec<u8> {
+    let bytes = match name {
+        "tiny" => vec![21],
+        "huge opaque" => {
+            let mut huge = vec![2];
+            huge.extend_from_slice(&32760u32.to_be_bytes());
+            huge.resize(32765, 0x55);
+            huge
+        }
+        "text" => {
+            let mut fields = vec![4, 1];
+            fields.extend_from_slice(&4096u32.to_be_bytes());
+            fields.resize(4102, b'a');
+            fields.extend_from_slice(&2u32.to_be_bytes());
+            fields.extend_from_slice(b"en");
+            fields
+        }
+        "small text" => vec![4, 1, 0, 0, 0, 1, b'a', 0, 0, 0, 0],
+        _ => {
+            let mut names = Vec::new();
+            for _ in 0..1023 {
+                names.extend_from_slice(b"a,");
+            }
+            names.push(b'a');
+            let mut kex = vec![20];
+            kex.extend_from_slice(&[0; 16]);
+            for _ in 0..8 {
+                kex.extend_from_slice(
+                    &(u32::try_from(names.len()).expect("benchmark names fit u32")).to_be_bytes(),
+                );
+                kex.extend_from_slice(&names);
+            }
+            kex.extend_from_slice(&[0; 13]);
+            kex
+        }
+    };
+    assert!(matches!(message(&bytes), Some(Ok(Fed::Last(_)))));
+    assert!(reference(name)(&bytes));
+    bytes
+}
+
+/// ssh-packet's reader for the message `name` names: whether it decodes.
+fn reference(name: &str) -> fn(&[u8]) -> bool {
+    use ssh_packet::trans::{Debug, Ignore, KexInit, NewKeys};
+    match name {
+        "tiny" => |b| NewKeys::read(&mut Cursor::new(b)).is_ok(),
+        "huge opaque" => |b| Ignore::read(&mut Cursor::new(b)).is_ok(),
+        "text" | "small text" => |b| Debug::read(&mut Cursor::new(b)).is_ok(),
+        _ => |b| KexInit::read(&mut Cursor::new(b)).is_ok(),
     }
-    measure("ssh-packet decode tiny", &tiny, 500_000, |b| {
-        ssh_packet::trans::NewKeys::read(&mut Cursor::new(b))
+}
+
+/// This crate's message decoder.
+#[divan::bench(args = MESSAGES)]
+fn current_decode(bencher: Bencher<'_, '_>, name: &str) {
+    let payload = payload(name);
+    let mut wrong = 0u64;
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(payload.len())
+        .run(|| {
+            if !matches!(message(black_box(&payload)), Some(Ok(Fed::Last(_)))) {
+                wrong += 1;
+            }
+        });
+    assert_eq!(wrong, 0);
+}
+
+#[divan::bench(args = MESSAGES)]
+fn ssh_packet_decode(bencher: Bencher<'_, '_>, name: &str) {
+    let payload = payload(name);
+    let decode = reference(name);
+    let mut wrong = 0u64;
+    Bench::new(bencher).case(name).bytes(payload.len()).run(|| {
+        if !decode(black_box(&payload)) {
+            wrong += 1;
+        }
     });
-    measure("ssh-packet decode huge opaque", &huge, 500_000, |b| {
-        ssh_packet::trans::Ignore::read(&mut Cursor::new(b))
-    });
-    measure("ssh-packet decode text", &fields, 500_000, |b| {
-        ssh_packet::trans::Debug::read(&mut Cursor::new(b))
-    });
-    let small = [4, 1, 0, 0, 0, 1, b'a', 0, 0, 0, 0];
-    assert!(matches!(message(&small), Some(Ok(Fed::Last(_)))));
-    assert!(ssh_packet::trans::Debug::read(&mut Cursor::new(&small)).is_ok());
-    measure("current decode small text", &small, 100_000, message);
-    measure("ssh-packet decode small text", &small, 100_000, |b| {
-        ssh_packet::trans::Debug::read(&mut Cursor::new(b))
-    });
-    let mut names = Vec::new();
-    for _ in 0..1023 {
-        names.extend_from_slice(b"a,");
-    }
-    names.push(b'a');
-    let mut kex = vec![20];
-    kex.extend_from_slice(&[0; 16]);
-    for _ in 0..8 {
-        kex.extend_from_slice(&(names.len() as u32).to_be_bytes());
-        kex.extend_from_slice(&names);
-    }
-    kex.extend_from_slice(&[0; 13]);
-    assert!(matches!(message(&kex), Some(Ok(Fed::Last(_)))));
-    assert!(ssh_packet::trans::KexInit::read(&mut Cursor::new(&kex)).is_ok());
-    measure("current decode many names", &kex, 100, message);
-    measure("ssh-packet decode many names", &kex, 100, |b| {
-        ssh_packet::trans::KexInit::read(&mut Cursor::new(b))
-    });
-    for (name, bytes) in [
-        ("short header", &[0, 0, 0][..]),
-        ("maximum length", &[255, 255, 255, 255, 4][..]),
-        ("misaligned", &[0, 0, 0, 13, 4][..]),
-    ] {
-        assert!(packet(bytes).is_none());
-        measure(&format!("open {name}"), bytes, 2_000_000, packet);
-    }
+    assert_eq!(wrong, 0);
+}
+
+/// The packets: the first three messages, framed.
+const PACKETS: [&str; 3] = ["tiny", "huge opaque", "text"];
+
+#[divan::bench(args = PACKETS)]
+fn open(bencher: Bencher<'_, '_>, name: &str) {
+    let payload = payload(name);
+    let wire = frame(&payload);
+    let span = packet(&wire).expect("the packet opens");
+    assert_eq!(wire[span.start..span.end], payload);
+    let mut wrong = 0u64;
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(wire.len())
+        .run(|| {
+            if packet(black_box(&wire)) != Some(span) {
+                wrong += 1;
+            }
+        });
+    assert_eq!(wrong, 0);
+}
+
+#[divan::bench(args = PACKETS)]
+fn seal_packet(bencher: Bencher<'_, '_>, name: &str) {
+    let payload = payload(name);
+    let mut room = vec![0u8; 5 + payload.len() + 255];
+    room[5..5 + payload.len()].copy_from_slice(&payload);
+    let total = seal(&mut room, payload.len()).expect("the payload fits");
+    assert!(packet(&room[..total]).is_some());
+    let mut buffer = room.clone();
+    let mut wrong = 0u64;
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(room.len())
+        .run(|| {
+            if seal(black_box(&mut buffer), black_box(payload.len())) != Some(total) {
+                wrong += 1;
+            }
+        });
+    assert_eq!(wrong, 0);
+    assert!(packet(&buffer[..total]).is_some(), "the last seal opens");
+}
+
+/// Packets refused before any payload is read.
+#[divan::bench(args = ["short header", "maximum length", "misaligned"])]
+fn open_refused(bencher: Bencher<'_, '_>, name: &str) {
+    let bytes: &[u8] = match name {
+        "short header" => &[0, 0, 0],
+        "maximum length" => &[255, 255, 255, 255, 4],
+        _ => &[0, 0, 0, 13, 4],
+    };
+    assert!(packet(bytes).is_none());
+    let mut wrong = 0u64;
+    Bench::new(bencher)
+        .steady_state()
+        .case(name)
+        .bytes(bytes.len())
+        .run(|| {
+            if packet(black_box(bytes)).is_some() {
+                wrong += 1;
+            }
+        });
+    assert_eq!(wrong, 0);
 }

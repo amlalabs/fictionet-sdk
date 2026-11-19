@@ -15,3 +15,11 @@ package quicEndpointSpec where
 @[default_target] lean_lib QuicEndpointProgress
 
 @[default_target] lean_lib QuicEndpointProtocol
+
+-- Spec done check 5: queue growth per step.
+@[default_target] lean_lib QuicEndpointWork
+
+-- RFC 9000 5.1, 10.3.2: connection IDs issued once per endpoint lifetime.
+@[default_target] lean_lib QuicEndpointIssue
+
+@[default_target] lean_lib QuicEndpointIssueWitness

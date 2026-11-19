@@ -10,12 +10,14 @@ under their configuration or protocol limits in every reachable state.
 The theorem holds for every input sequence and does not constrain the
 poststate to force a bound.
 
+Each connection keeps amplification counts (RFC 9000 8.1) for at most
+`ledgerCapacity` remote addresses, one entry per address (`BindingBounded.ledger`,
+`BindingBounded.note`), whatever source addresses the peer puts on its datagrams.
+
 Not covered, because the specification still lets them grow (see the report):
-`State.issued` (the history of every issued connection ID, RFC 9000 5.1 and
-10.3.2) and the set of remote addresses with a nonzero `Binding.received` or
-`Binding.sent` count (RFC 9000 8.1), notices, pending authenticated frames,
-and byte sizes of retained datagrams and tokens. `State.now` and `State.next`
-are single numbers. This is not the complete memory check.
+notices, pending authenticated frames, and byte sizes of retained
+datagrams and tokens. `State.now` and `State.next` are single numbers. This is
+not the complete memory check.
 -/
 
 namespace QuicEndpointSpec
@@ -25,11 +27,11 @@ configuration, then any sequence of `Step`. `history` says the accepted-token
 memory handed over from the previous run fits the configured storage. -/
 inductive Reachable (crypto : Crypto) (port : ConnectionPort) : State → Prop where
   | start (instanceId : Nat) (config : Config) (selection : Selection)
-      (issued usedTokens : List (Bytes × Nat)) (clientUsedTokens : List Bytes)
+      (usedTokens : List (Bytes × Nat)) (clientUsedTokens : List Bytes)
       (clientTokensFull : Bool)
       (now next resetRemaining : Nat) (valid : ConfigValid config)
       (history : usedTokens.length ≤ config.replayCapacity) :
-      Reachable crypto port (initialState instanceId config selection issued usedTokens
+      Reachable crypto port (initialState instanceId config selection usedTokens
         clientUsedTokens clientTokensFull now next resetRemaining)
   | step {s after : State} {action : Action} {output : Output} :
       Reachable crypto port s → Step crypto port s action output after →
@@ -51,6 +53,9 @@ structure BindingBounded (config : Config) (b : Binding) : Prop where
   resetAddresses : b.resetAddresses.length ≤ 2
   authenticatedPaths : b.authenticatedPaths.length ≤ config.pathMemory
   retirePending : b.retirePending.length ≤ 4
+  /-- RFC 9000 8.1: amplification counts for at most `ledgerCapacity` addresses, one entry each. -/
+  ledger : b.ledger.length ≤ ledgerCapacity config
+  ledgerKeys : (b.ledger.map Prod.fst).Nodup
 
 /-- The independently bounded socket collections. -/
 structure StateBounded (s : State) : Prop where
@@ -64,6 +69,8 @@ structure StateBounded (s : State) : Prop where
   resetRemaining : s.resetRemaining ≤ s.config.resetBudget
   localIdLimit : 1 ≤ s.config.localIdLimit
   bindings : ∀ b ∈ s.connections, BindingBounded s.config b
+  /-- RFC 9000 8.1: room for at least one non-route address count. -/
+  pathMemory : 1 ≤ s.config.pathMemory
 
 /-- The proved admission, token, CID and path collection limits. -/
 abbrev Bounded (s : State) : Prop := StateBounded s
@@ -179,7 +186,8 @@ theorem BindingBounded.keep {config : Config} {b b' : Binding} (h : BindingBound
     (used : b'.usedPeerPaths = b.usedPeerPaths := by rfl)
     (resets : b'.resetAddresses = b.resetAddresses := by rfl)
     (paths : b'.authenticatedPaths = b.authenticatedPaths := by rfl)
-    (pending : b'.retirePending = b.retirePending := by rfl) :
+    (pending : b'.retirePending = b.retirePending := by rfl)
+    (ledger : b'.ledger = b.ledger := by rfl) :
     BindingBounded config b' where
   localIds := localIds ▸ h.localIds
   peerIds := peerIds ▸ h.peerIds
@@ -191,6 +199,132 @@ theorem BindingBounded.keep {config : Config} {b b' : Binding} (h : BindingBound
   resetAddresses := resets ▸ h.resetAddresses
   authenticatedPaths := paths ▸ h.authenticatedPaths
   retirePending := pending ▸ h.retirePending
+  ledger := ledger ▸ h.ledger
+  ledgerKeys := ledger ▸ h.ledgerKeys
+
+/-- RFC 9000 8.1: counting bytes for an address keeps one entry per address
+and at most `capacity` entries, whatever address the datagram names, as long
+as the capacity exceeds the two route addresses. -/
+theorem noteLedger_bounded {b : Binding} {capacity : Nat} {p : Peer} {r s : Nat}
+    (keys : (b.ledger.map Prod.fst).Nodup) (len : b.ledger.length ≤ capacity)
+    (routes : b.routes.length ≤ 2) (room : 3 ≤ capacity) :
+    (b.noteLedger capacity p r s).length ≤ capacity ∧
+      ((b.noteLedger capacity p r s).map Prod.fst).Nodup := by
+  unfold Binding.noteLedger
+  split
+  · have same : (b.ledger.map (fun e : Peer × Nat × Nat =>
+        if e.1 = p then (e.1, e.2.1 + r, e.2.2 + s) else e)).map Prod.fst =
+          b.ledger.map Prod.fst := by
+      rw [List.map_map]
+      apply List.map_congr_left
+      intro e _
+      simp only [Function.comp]
+      split <;> rfl
+    exact ⟨by simpa using len, by rw [same]; exact keys⟩
+  · rename_i absent
+    have fresh : p ∉ b.ledger.map Prod.fst := by
+      intro mem
+      obtain ⟨e, eMem, same⟩ := List.mem_map.mp mem
+      exact absent (List.any_eq_true.mpr ⟨e, eMem, by simp [same]⟩)
+    -- What is kept is a sublist of the ledger and leaves room for one entry.
+    have kept : ∀ kept : List (Peer × Nat × Nat), kept.Sublist b.ledger →
+        kept.length + 1 ≤ capacity →
+        (kept ++ [(p, r, s)]).length ≤ capacity ∧ ((kept ++ [(p, r, s)]).map Prod.fst).Nodup := by
+      intro kept sub fits
+      refine ⟨by simpa using fits, ?_⟩
+      rw [List.map_append]
+      refine List.Nodup.append (sub.map Prod.fst |>.nodup keys) (by simp) ?_
+      intro a ha hb
+      simp only [List.map_cons, List.map_nil, List.mem_singleton] at hb
+      subst hb
+      exact fresh ((sub.map Prod.fst).subset ha)
+    dsimp only
+    split
+    · exact kept _ (List.Sublist.refl _) (by omega)
+    · rename_i full
+      split
+      · rename_i i found
+        obtain ⟨below, _, _⟩ := List.findIdx?_eq_some_iff_getElem.mp found
+        refine kept _ (List.eraseIdx_sublist _ _) ?_
+        rw [List.length_eraseIdx_of_lt below]
+        omega
+      · rename_i none
+        exfalso
+        have all := List.findIdx?_eq_none_iff.mp none
+        have inRoutes : ∀ k ∈ b.ledger.map Prod.fst, k ∈ b.routes.map (fun x => x.path.remote) := by
+          intro k mem
+          obtain ⟨e, eMem, rfl⟩ := List.mem_map.mp mem
+          have stay := all e eMem
+          simp only [Binding.evictable, Bool.not_eq_false', List.any_eq_true,
+            decide_eq_true_eq] at stay
+          obtain ⟨route, routeMem, same⟩ := stay
+          exact List.mem_map.mpr ⟨route, routeMem, same⟩
+        have := length_le_of_nodup_subset keys inRoutes
+        simp only [List.length_map] at this
+        omega
+
+/-- Erasing an entry the search skips leaves the search's result. -/
+theorem find?_eraseIdx_skip {α : Type} {l : List α} {p : α → Bool} {i : Nat} (h : i < l.length)
+    (skip : p l[i] = false) : (l.eraseIdx i).find? p = l.find? p := by
+  rw [List.eraseIdx_eq_take_drop_succ]
+  have e : l.find? p = (l.take i ++ l[i] :: l.drop (i + 1)).find? p := by
+    congr 1
+    conv_lhs => rw [← List.take_append_drop i l, List.drop_eq_getElem_cons h]
+  rw [e]
+  simp only [List.find?_append, List.find?_cons, skip]
+
+/-- RFC 9000 8.1: counting bytes for one address never changes the counts of
+another address a route sends to. A route address is never displaced, so
+the anti-amplification budget of an address the connection sends on is
+always its full history. -/
+theorem note_keeps_route {b : Binding} {capacity : Nat} {p q : Peer} {r s : Nat}
+    (route : ∃ x ∈ b.routes, x.path.remote = q) (other : q ≠ p) :
+    (b.note capacity p r s).received q = b.received q ∧
+      (b.note capacity p r s).sent q = b.sent q := by
+  have same : (b.note capacity p r s).ledger.find? (fun e => decide (e.1 = q)) =
+      b.ledger.find? (fun e => decide (e.1 = q)) := by
+    simp only [Binding.note, Binding.noteLedger]
+    split
+    · rw [List.find?_map]
+      have keys : ((fun e : Peer × Nat × Nat => decide (e.1 = q)) ∘
+          (fun e : Peer × Nat × Nat => if e.1 = p then (e.1, e.2.1 + r, e.2.2 + s) else e)) =
+          (fun e => decide (e.1 = q)) := by
+        funext e
+        simp only [Function.comp]
+        split <;> rfl
+      rw [keys]
+      cases found : b.ledger.find? (fun e => decide (e.1 = q)) with
+      | none => rfl
+      | some e =>
+        have key := List.find?_some found
+        simp only [decide_eq_true_eq] at key
+        simp [key, other]
+    · rw [List.find?_append]
+      have last : [(p, r, s)].find? (fun e : Peer × Nat × Nat => decide (e.1 = q)) = none := by
+        simp [Ne.symm other]
+      rw [last, Option.or_none]
+      split
+      · rfl
+      · split
+        · rename_i i found
+          obtain ⟨below, evict, _⟩ := List.findIdx?_eq_some_iff_getElem.mp found
+          apply find?_eraseIdx_skip below
+          simp only [Binding.evictable, Bool.not_eq_true', List.any_eq_false,
+            decide_eq_true_eq] at evict
+          obtain ⟨x, xMem, xSame⟩ := route
+          simp only [decide_eq_false_iff_not]
+          intro key
+          exact evict x xMem (xSame.trans key.symm)
+        · rfl
+  simp [Binding.received, Binding.sent, same]
+
+/-- Counting bytes for any address keeps a connection's storage bounds. -/
+theorem BindingBounded.note {config : Config} {b : Binding} (h : BindingBounded config b)
+    (paths : 1 ≤ config.pathMemory) (p : Peer) (r s : Nat) :
+    BindingBounded config (b.note (ledgerCapacity config) p r s) := by
+  obtain ⟨len, keys⟩ := noteLedger_bounded (p := p) (r := r) (s := s) h.ledgerKeys h.ledger h.routes
+    (by unfold ledgerCapacity; omega)
+  exact { h with ledger := len, ledgerKeys := keys }
 
 theorem forall_replace {P : Binding → Prop} {s : State} {b : Binding}
     (all : ∀ x ∈ s.connections, P x) (new : P b) : ∀ x ∈ (replace s b).connections, P x := by
@@ -216,13 +350,13 @@ theorem resetAll_bindings {config : Config} {crypto : Crypto} {port : Connection
   · exact (all old oldMem).keep
   · exact all old oldMem
 
-theorem account_bindings {config : Config} {s : State} {d : Datagram}
-    (all : ∀ x ∈ s.connections, BindingBounded config x) :
-    ∀ x ∈ (account s d).connections, BindingBounded config x := by
+theorem account_bindings {s : State} {d : Datagram} (paths : 1 ≤ s.config.pathMemory)
+    (all : ∀ x ∈ s.connections, BindingBounded s.config x) :
+    ∀ x ∈ (account s d).connections, BindingBounded s.config x := by
   intro x mem
   obtain ⟨old, oldMem, rfl⟩ := List.mem_map.mp mem
   split
-  · exact (all old oldMem).keep
+  · exact (all old oldMem).note paths _ _ _
   · exact all old oldMem
 
 theorem binding_bounded {config : Config} (limit : 1 ≤ config.localIdLimit) (s : State) (conn : Nat)
@@ -240,6 +374,8 @@ theorem binding_bounded {config : Config} (limit : 1 ≤ config.localIdLimit) (s
   resetAddresses := by simp [binding]
   authenticatedPaths := by simp [binding]
   retirePending := by simp [binding]
+  ledger := by simp [binding]
+  ledgerKeys := by simp [binding]
 
 theorem forall_append {P : Binding → Prop} {l : List Binding} {b : Binding}
     (all : ∀ x ∈ l, P x) (new : P b) : ∀ x ∈ l ++ [b], P x := by
@@ -251,7 +387,7 @@ theorem forall_append {P : Binding → Prop} {l : List Binding} {b : Binding}
 /-- Every transition keeps each connection's storage inside its limits. -/
 theorem operation_bindings {crypto : Crypto} {port : ConnectionPort} {s after : State}
     {action : Action} {output : Output} (op : Operation crypto port s action output after)
-    (limit : 1 ≤ s.config.localIdLimit)
+    (limit : 1 ≤ s.config.localIdLimit) (pathsRoom : 1 ≤ s.config.pathMemory)
     (all : ∀ b ∈ s.connections, BindingBounded s.config b) :
     ∀ b ∈ after.connections, BindingBounded after.config b := by
   cases op with
@@ -265,7 +401,7 @@ theorem operation_bindings {crypto : Crypto} {port : ConnectionPort} {s after : 
     refine forall_append all ?_
     have base := binding_bounded limit s s.next d.path.localAddress d.path.remote [] false v id
       original scid [] retryId ((claims.map (fun c => tokenValidates c d)).getD false) pto
-    exact { base with }
+    exact (base.note pathsRoom _ _ _).keep
   | processed b receipt packets present active outstanding subset contents serverFailure first
       failedReset firstInitial firstEq remote remoteEq firstRoute routeEq =>
     subst routeEq
@@ -306,7 +442,8 @@ theorem operation_bindings {crypto : Crypto} {port : ConnectionPort} {s after : 
     exact {
       localIds := limit, peerIds := by simp, unchecked := by simp,
       routes := by simp, routeIds := by simp, usedKeys := by simp, usedPeerPaths := by simp,
-      resetAddresses := by simp, authenticatedPaths := by simp, retirePending := by simp }
+      resetAddresses := by simp, authenticatedPaths := by simp, retirePending := by simp,
+      ledger := by simp, ledgerKeys := by simp }
   | parameters b ids info limit pto present active ready unchecked reported current idsValid
       infoValid limitValid =>
     have h := all b present
@@ -486,7 +623,7 @@ theorem operation_bindings {crypto : Crypto} {port : ConnectionPort} {s after : 
       obtain ⟨_, same, _, _, _, ⟨peer, peerMem, peerSame, _⟩, _⟩ := each p (by simp [shape])
       exact ⟨peer, peerMem, peerSame.trans same⟩
     have short := (usedAfter_length b pending.datagram h.usedKeys stored).trans h.peerIds
-    exact { h with
+    exact { h.note pathsRoom pending.datagram.path.remote 0 pending.datagram.bytes.length with
       usedKeys := usedAfter_keys b pending.datagram h.usedKeys
       usedPeerPaths := short
       resetAddresses := by simpa using short }
@@ -524,6 +661,9 @@ theorem operation_bindings {crypto : Crypto} {port : ConnectionPort} {s after : 
   | receive b d packets route notReset active settled packetsExact nonempty receipt receiptEq =>
     refine forall_replace all ?_
     exact (all b route.1).keep
+  | bufferedPull b index d deadline packets present =>
+    refine forall_replace all ?_
+    exact ((all b present).note pathsRoom _ _ _).keep
   | socketClosed => exact fun _ impossible => nomatch impossible
   | reset d hit => exact resetAll_bindings all
   | failedReset b receipt present outstanding hit => exact resetAll_bindings all
@@ -632,7 +772,8 @@ theorem operation_bounded {crypto : Crypto} {port : ConnectionPort} {s after : S
     usedTokens := replay ▸ operation_usedTokens op h.usedTokens
     resetRemaining := reset ▸ operation_resetRemaining op h.resetRemaining
     localIdLimit := localIds ▸ h.localIdLimit
-    bindings := operation_bindings op h.localIdLimit h.bindings }
+    bindings := operation_bindings op h.localIdLimit h.pathMemory h.bindings
+    pathMemory := paths ▸ h.pathMemory }
 
 theorem account_bounded {s : State} {d : Datagram} (h : StateBounded s) :
     StateBounded (account s d) where
@@ -644,7 +785,8 @@ theorem account_bounded {s : State} {d : Datagram} (h : StateBounded s) :
   usedTokens := h.usedTokens
   resetRemaining := h.resetRemaining
   localIdLimit := h.localIdLimit
-  bindings := account_bindings h.bindings
+  bindings := account_bindings h.pathMemory h.bindings
+  pathMemory := h.pathMemory
 
 theorem beforeInput_bounded {port : ConnectionPort} {s : State} {action : Action}
     (h : Bounded s) : Bounded (beforeInput port s action) := by
@@ -662,11 +804,11 @@ theorem step_bounded {crypto : Crypto} {port : ConnectionPort} {s after : State}
   | ignore _ => exact beforeInput_bounded h
 
 theorem initial_bounded (instanceId : Nat) (config : Config) (selection : Selection)
-    (issued usedTokens : List (Bytes × Nat)) (clientUsedTokens : List Bytes)
+    (usedTokens : List (Bytes × Nat)) (clientUsedTokens : List Bytes)
     (clientTokensFull : Bool)
     (now next resetRemaining : Nat) (valid : ConfigValid config)
     (history : usedTokens.length ≤ config.replayCapacity) :
-    Bounded (initialState instanceId config selection issued usedTokens clientUsedTokens clientTokensFull
+    Bounded (initialState instanceId config selection usedTokens clientUsedTokens clientTokensFull
       now next resetRemaining) := by
   refine {
       admission := by simp [initialState]
@@ -677,23 +819,28 @@ theorem initial_bounded (instanceId : Nat) (config : Config) (selection : Select
       usedTokens := history
       resetRemaining := Nat.min_le_right _ _
       localIdLimit := ?_
-      bindings := by simp [initialState] }
-  have := valid.2.2.2.2.2.2.1
-  change 1 ≤ config.localIdLimit
-  omega
+      bindings := by simp [initialState]
+      pathMemory := ?_ }
+  · have := valid.2.2.2.2.2.2.1
+    change 1 ≤ config.localIdLimit
+    omega
+  · have := valid.2.2.2.2.2.2.2
+    change 1 ≤ config.pathMemory
+    omega
 
 /-- Every reachable state satisfies the proved collection-count limits.
-The handoff queues, issued-ID history, address-counter support and byte sizes are separate
+The handoff queues and byte sizes are separate
 remaining memory obligations; this is not the full spec-done check. -/
 theorem reachable_bounded {crypto : Crypto} {port : ConnectionPort} {s : State}
     (reachable : Reachable crypto port s) : Bounded s := by
   induction reachable with
-  | start instanceId config selection issued usedTokens clientUsedTokens full now next budget valid history =>
-    exact initial_bounded instanceId config selection issued usedTokens clientUsedTokens full now next
+  | start instanceId config selection usedTokens clientUsedTokens full now next budget valid history =>
+    exact initial_bounded instanceId config selection usedTokens clientUsedTokens full now next
       budget valid history
   | step _ step ih => exact step_bounded step ih
 
 #print axioms reachable_bounded
+#print axioms note_keeps_route
 
 /-- Saturating the optional token cache is permanent, including after a
 Retry or socket closure. `initialState` takes this bit from persistent state. -/

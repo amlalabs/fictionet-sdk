@@ -1183,7 +1183,7 @@ def srvQueued : State :=
       [responseOutput (some 0) 0 0 0xFF (.exception (7 + 128) 1)] }
 
 theorem srv_open : Transition cfg (initial dev) (.opened 0 0 502 1025 .server) .none srvOpened :=
-  .opened _ 0 0 502 1025 .server (by simp [initial]) (by simp [cfg, cfgTransport])
+  .opened _ 0 0 502 1025 .server (by simp [initial, Admission.Unused]) (by simp [cfg, cfgTransport])
     (by simp [ConnectionRoom, initial, cfg, cfgTransport])
 
 theorem srv_open_only : ∀ o t, Transition cfg (initial dev) (.opened 0 0 502 1025 .server) o t →
@@ -1216,7 +1216,7 @@ theorem run_provider_admission :
       connections := s3.connections ++ [⟨2, 2, 502, 1025, .server, true⟩] }
   have e1 : x1 = (srvOpened, refresh cfg [] srvOpened) := step_of srv_open srv_open_only
   have t2 : Transition cfg srvOpened (.opened 1 1 502 1025 .server) .none s2 :=
-    .opened _ _ _ _ _ _ (by simp [srvOpened, initial]) (by simp [cfg, cfgTransport])
+    .opened _ _ _ _ _ _ (by simp [srvOpened, initial, Admission.Unused]) (by simp [cfg, cfgTransport])
       (by simp [ConnectionRoom, srvOpened, initial, cfg, cfgTransport])
   have e2 : x2 = (s2, refresh cfg x1.2 s2) := by
     show ((engine cfg).step x1 _).2 = _
@@ -1227,7 +1227,7 @@ theorem run_provider_admission :
     rw [e2]
     exact step_of (.close s2 0) (by intro o t ht; cases ht; rfl)
   have t4 : Transition cfg s3 (.opened 2 2 502 1025 .server) .none s4 :=
-    .opened _ _ _ _ _ _ (by simp [s3, s2, Spec.close]) (by simp [cfg, cfgTransport])
+    .opened _ _ _ _ _ _ (by simp [s3, s2, Spec.close, Admission.Unused]) (by simp [cfg, cfgTransport])
       (by simp [ConnectionRoom, s3, s2, Spec.close, srvOpened, initial, cfg, cfgTransport])
   have e4 : x4 = (s4, refresh cfg x3.2 s4) := by
     show ((engine cfg).step x3 _).2 = _
@@ -1488,7 +1488,7 @@ def cliOpened : State :=
 theorem cli_live : Open cliOpened 1 .client := by simp [Open, cliOpened, initial]
 
 theorem cli_open : Transition cfg (initial dev) (.opened 1 1 1025 502 .client) .none cliOpened :=
-  .opened _ 1 1 1025 502 .client (by simp [initial])
+  .opened _ 1 1 1025 502 .client (by simp [initial, Admission.Unused])
     ⟨by decide, by simp [cfg, cfgTransport], by simp [initial]⟩
     (by simp [ConnectionRoom, initial, cfg, cfgTransport])
 

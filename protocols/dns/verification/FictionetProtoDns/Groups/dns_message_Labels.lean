@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoDns.Groups.dns_message_Error
 public import FictionetProtoDns.Groups.dns_message_Name
-public import FictionetProtoDns.Groups.dns_message_suffix_length_closure
+public import FictionetProtoDns.Groups.dns_message_suffix_label
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

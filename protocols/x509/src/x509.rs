@@ -1,5 +1,7 @@
-//! Certificates and CRLs following RFC 5280, algorithm parameters following
-//! RFC 5480, RFC 5758 and RFC 8410, and PEM following RFC 7468.
+//! Streaming X.509 certificate, CRL, and PEM codecs.
+//!
+//! The schema follows RFC 5280, algorithm parameters follow RFC 5480, RFC 5758
+//! and RFC 8410, and PEM follows RFC 7468.
 //! Parsers retain values and absolute spans. The byte holder calls `check`
 //! after each event to validate comparisons between encoded fields.
 
@@ -10,20 +12,35 @@ use fictionet_codec::{Emit, Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time as Now};
 use fictionet_proto_asn1::asn1::{self, Class, Header, Length, Rules, Tag};
 
+/// Maximum encoded certificate or certificate body length in bytes.
 pub const MAX_CERT: usize = 64 * 1024;
+/// Maximum encoded certificate revocation list length in bytes.
 pub const MAX_CRL: usize = asn1::MAX_INPUT;
+/// Maximum number of relative distinguished names in a name.
 pub const MAX_RDNS: usize = 64;
+/// Maximum number of attributes in one relative distinguished name.
 pub const MAX_RDN_ATTRIBUTES: usize = 16;
+/// Maximum number of extensions in one extension list.
 pub const MAX_EXTENSIONS: usize = 64;
+/// Maximum number of entries in a general names sequence.
 pub const MAX_GENERAL_NAMES: usize = 1024;
+/// Maximum number of extended key usage identifiers.
 pub const MAX_KEY_PURPOSES: usize = 64;
+/// Maximum number of CRL distribution points.
 pub const MAX_DISTRIBUTION_POINTS: usize = 32;
+/// Maximum number of authority information access descriptions.
 pub const MAX_ACCESS_DESCRIPTIONS: usize = 32;
+/// Maximum number of revoked certificate entries in one CRL.
 pub const MAX_REVOKED: usize = 65_536;
+/// Maximum decoded payload length of a PEM block in bytes.
 pub const MAX_PEM_DATA: usize = asn1::MAX_INPUT;
+/// Maximum PEM input line length in bytes.
 pub const MAX_PEM_LINE: usize = 64 * 1024;
+/// Maximum PEM label length in bytes.
 pub const MAX_PEM_LABEL: usize = 64;
+/// PEM label for a certificate.
 pub const PEM_CERTIFICATE: &str = "CERTIFICATE";
+/// PEM label for a certificate revocation list.
 pub const PEM_CRL: &str = "X509 CRL";
 
 const ED25519_BYTES: [u8; 3] = [0x2b, 0x65, 0x70];
@@ -38,59 +55,109 @@ const SUBJECT_ALT_NAME_BYTES: [u8; 3] = [0x55, 0x1d, 0x11];
 
 /// Object identifiers, as content octets.
 pub mod oid {
+    /// Object identifier for the common name attribute.
     pub const COMMON_NAME: &[u8] = &[0x55, 0x04, 0x03];
+    /// Object identifier for the surname attribute.
     pub const SURNAME: &[u8] = &[0x55, 0x04, 0x04];
+    /// Object identifier for the serial number attribute.
     pub const SERIAL_NUMBER: &[u8] = &[0x55, 0x04, 0x05];
+    /// Object identifier for the country name attribute.
     pub const COUNTRY: &[u8] = &[0x55, 0x04, 0x06];
+    /// Object identifier for the locality name attribute.
     pub const LOCALITY: &[u8] = &[0x55, 0x04, 0x07];
+    /// Object identifier for the state or province name attribute.
     pub const STATE: &[u8] = &[0x55, 0x04, 0x08];
+    /// Object identifier for the street address attribute.
     pub const STREET: &[u8] = &[0x55, 0x04, 0x09];
+    /// Object identifier for the organization name attribute.
     pub const ORGANIZATION: &[u8] = &[0x55, 0x04, 0x0a];
+    /// Object identifier for the organizational unit name attribute.
     pub const ORGANIZATIONAL_UNIT: &[u8] = &[0x55, 0x04, 0x0b];
+    /// Object identifier for the domain component attribute.
     pub const DOMAIN_COMPONENT: &[u8] =
         &[0x09, 0x92, 0x26, 0x89, 0x93, 0xf2, 0x2c, 0x64, 0x01, 0x19];
+    /// Object identifier for the user identifier attribute.
     pub const USER_ID: &[u8] = &[0x09, 0x92, 0x26, 0x89, 0x93, 0xf2, 0x2c, 0x64, 0x01, 0x01];
+    /// Object identifier for the email address attribute.
     pub const EMAIL_ADDRESS: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x01];
+    /// Object identifier for the subject key identifier extension.
     pub const SUBJECT_KEY_IDENTIFIER: &[u8] = &[0x55, 0x1d, 0x0e];
+    /// Object identifier for the key usage extension.
     pub const KEY_USAGE: &[u8] = &[0x55, 0x1d, 0x0f];
+    /// Object identifier for the subject alternative name extension.
     pub const SUBJECT_ALT_NAME: &[u8] = &super::SUBJECT_ALT_NAME_BYTES;
+    /// Object identifier for the issuer alternative name extension.
     pub const ISSUER_ALT_NAME: &[u8] = &[0x55, 0x1d, 0x12];
+    /// Object identifier for the basic constraints extension.
     pub const BASIC_CONSTRAINTS: &[u8] = &[0x55, 0x1d, 0x13];
+    /// Object identifier for the CRL number extension.
     pub const CRL_NUMBER: &[u8] = &[0x55, 0x1d, 0x14];
+    /// Object identifier for the CRL reason code extension.
     pub const REASON_CODE: &[u8] = &[0x55, 0x1d, 0x15];
+    /// Object identifier for the CRL distribution points extension.
     pub const CRL_DISTRIBUTION_POINTS: &[u8] = &[0x55, 0x1d, 0x1f];
+    /// Object identifier for the certificate policies extension.
     pub const CERTIFICATE_POLICIES: &[u8] = &[0x55, 0x1d, 0x20];
+    /// Object identifier for the authority key identifier extension.
     pub const AUTHORITY_KEY_IDENTIFIER: &[u8] = &[0x55, 0x1d, 0x23];
+    /// Object identifier for the extended key usage extension.
     pub const EXTENDED_KEY_USAGE: &[u8] = &[0x55, 0x1d, 0x25];
+    /// Object identifier for the authority information access extension.
     pub const AUTHORITY_INFO_ACCESS: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x01, 0x01];
+    /// Object identifier for TLS server authentication.
     pub const SERVER_AUTH: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01];
+    /// Object identifier for TLS client authentication.
     pub const CLIENT_AUTH: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x02];
+    /// Object identifier for code signing.
     pub const CODE_SIGNING: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x03];
+    /// Object identifier for email protection.
     pub const EMAIL_PROTECTION: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x04];
+    /// Object identifier for time stamping.
     pub const TIME_STAMPING: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x08];
+    /// Object identifier for OCSP response signing.
     pub const OCSP_SIGNING: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x09];
+    /// Object identifier for the OCSP access method.
     pub const OCSP: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01];
+    /// Object identifier for the CA issuers access method.
     pub const CA_ISSUERS: &[u8] = &[0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x02];
+    /// Object identifier for the RSA encryption algorithm.
     pub const RSA_ENCRYPTION: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01];
+    /// Object identifier for RSA signatures with SHA-256.
     pub const SHA256_WITH_RSA: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b];
+    /// Object identifier for an elliptic curve public key.
     pub const EC_PUBLIC_KEY: &[u8] = &super::EC_PUBLIC_KEY_BYTES;
+    /// Object identifier for the P-256 named curve.
     pub const PRIME256V1: &[u8] = &[0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07];
+    /// Object identifier for the P-384 named curve.
     pub const SECP384R1: &[u8] = &[0x2b, 0x81, 0x04, 0x00, 0x22];
+    /// Object identifier for ECDSA signatures with SHA-256.
     pub const ECDSA_WITH_SHA256: &[u8] = &super::ECDSA_WITH_SHA256_BYTES;
+    /// Object identifier for ECDSA signatures with SHA-384.
     pub const ECDSA_WITH_SHA384: &[u8] = &super::ECDSA_WITH_SHA384_BYTES;
+    /// Object identifier for the Ed25519 algorithm.
     pub const ED25519: &[u8] = &super::ED25519_BYTES;
 }
 
+/// Failure to decode, validate, or emit an X.509 or PEM value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
+    /// The underlying ASN.1 DER decoder or emitter rejected the encoding.
     Der(asn1::Error),
+    /// The identifier, field order, or length does not fit the schema.
     Shape,
+    /// A field has an invalid value or representation.
     Value,
+    /// The version is unsupported or forbids an encountered field.
     Version,
+    /// A required name or list is empty.
     Empty,
+    /// A size, count, or position exceeded its supported range.
     Limit,
+    /// An extension identifier appears more than once.
     DuplicateExtension,
+    /// The inner and outer encoded signature algorithm identifiers differ.
     SignatureMismatch,
+    /// The PEM boundaries, label, or base64 content are invalid.
     Pem,
 }
 
@@ -110,70 +177,128 @@ impl core::error::Error for Error {}
 /// Schema elements. Raw values retain their complete ASN.1 shape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
+    /// Complete certificate with its signature.
     Certificate,
+    /// Certificate body covered by the signature.
     TbsCertificate,
+    /// Complete certificate revocation list with its signature.
     Crl,
+    /// Certificate revocation list body covered by the signature.
     TbsCertList,
+    /// One certificate entry in a revocation list.
     RevokedCertificate,
+    /// Object identifier and parameters for an algorithm.
     AlgorithmIdentifier,
+    /// Subject public key and its algorithm.
     PublicKeyInfo,
+    /// Distinguished name, made of relative distinguished names.
     Name,
+    /// Set of attributes forming one relative distinguished name.
     Rdn,
+    /// Distinguished name attribute with its type and value.
     Attribute,
+    /// ASN.1 attribute value retaining its original tag.
     Value,
+    /// UTC time or generalized time under the X.509 profile.
     Time,
+    /// Start and end of a certificate's validity interval.
     Validity,
+    /// An extension identifier, critical flag, and encoded value.
     Extension,
+    /// Sequence of extensions attached to a schema node.
     Extensions,
+    /// CA status and optional certification path length.
     BasicConstraints,
+    /// Named bits restricting use of a subject public key.
     KeyUsage,
+    /// Named bits selecting revocation reasons.
     ReasonFlags,
+    /// Object identifiers restricting use of a public key.
     ExtendedKeyUsage,
+    /// A tagged general name in one of the supported forms.
     GeneralName,
+    /// Alternative names for the certificate subject.
     SubjectAltName,
+    /// Alternative names for the certificate issuer.
     IssuerAltName,
+    /// Identifier of the subject public key.
     SubjectKeyIdentifier,
+    /// Identifier of the authority public key or certificate.
     AuthorityKeyIdentifier,
+    /// A location and scope for certificate revocation information.
     DistributionPoint,
+    /// Full or relative name of a CRL distribution point.
     DistributionPointName,
+    /// List of CRL distribution points.
     CrlDistributionPoints,
+    /// Method and location for accessing authority information.
     AccessDescription,
+    /// List of authority information access descriptions.
     AuthorityInfoAccess,
+    /// Serial number assigned to a CRL.
     CrlNumber,
+    /// Enumerated reason for revocation.
     CrlReason,
+    /// ASN.1 object identifier.
     Oid,
+    /// ASN.1 integer.
     Integer,
+    /// ASN.1 bit string.
     Bits,
+    /// ASN.1 boolean.
     Boolean,
+    /// ASN.1 octet string.
     Octets,
+    /// Encoded version number for a certificate or revocation list.
     Version,
+    /// Context tag wrapping a certificate version.
     ExplicitVersion,
+    /// Context tag wrapping certificate extensions.
     CertificateExtensions,
+    /// Context tag wrapping revocation list extensions.
     CrlExtensions,
+    /// List of revoked certificate entries.
     Revoked,
+    /// Sequence of tagged general names.
     GeneralNames,
+    /// Relative distinguished name in a distribution point.
     RelativeName,
+    /// Explicit wrapper around the value of an otherName form.
     OtherValue,
+    /// An ASN.1 value whose schema interpretation is left to the caller.
     Raw,
 }
 
 /// Positions of schema nodes and fields, relative to the message start.
-#[derive(Copy)]
+#[derive(Clone, Copy)]
 pub enum Event {
+    /// The header of a node has been read.
     Open {
+        /// Schema element this event describes.
         kind: Kind,
+        /// Field name shown to callers inspecting the node.
         name: &'static str,
+        /// Decoded ASN.1 header.
         header: Header,
+        /// Byte positions relative to the message start.
         span: Span,
     },
+    /// Primitive contents of a node have been read.
     Contents {
+        /// Schema element this event describes.
         kind: Kind,
+        /// Byte positions relative to the message start.
         span: Span,
     },
+    /// A node and all its children have been read.
     Close {
+        /// Schema element this event describes.
         kind: Kind,
+        /// Identifier of the completed node.
         tag: Tag,
+        /// Byte positions relative to the message start.
         span: Span,
+        /// Spans at schema field positions. A missing field has an empty span.
         fields: [Span; 10],
     },
 }
@@ -195,14 +320,12 @@ impl core::fmt::Debug for Event {
                     core::fmt::Debug::fmt(&header, out)?;
                     out.write_str(", span: ")?;
                     core::fmt::Debug::fmt(&span, out)?;
-                    out.write_str(" }")
                 }
                 Event::Contents { kind, span } => {
                     out.write_str("Contents { kind: ")?;
                     core::fmt::Debug::fmt(&kind, out)?;
                     out.write_str(", span: ")?;
                     core::fmt::Debug::fmt(&span, out)?;
-                    out.write_str(" }")
                 }
                 Event::Close {
                     kind,
@@ -218,17 +341,12 @@ impl core::fmt::Debug for Event {
                     core::fmt::Debug::fmt(&span, out)?;
                     out.write_str(", fields: ")?;
                     core::fmt::Debug::fmt(&fields, out)?;
-                    out.write_str(" }")
                 }
             }
+            out.write_str(" }")
         }
 
         debug_event(*self, out)
-    }
-}
-impl Clone for Event {
-    fn clone(&self) -> Self {
-        *self
     }
 }
 impl PartialEq for Event {
@@ -286,15 +404,26 @@ impl PartialEq for Event {
 impl Eq for Event {}
 
 macro_rules! message {
-    ($name:ident, $tag:expr, $($field:ident : $slot:literal),+ $(,)?) => {
+    (#[$message:meta] $name:ident, $tag:expr, $(#[$description:meta] $field:ident : $slot:literal),+ $(,)?) => {
+        #[$message]
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-        pub struct $name { $(pub $field: Span),+ }
+        pub struct $name { $(#[$description] pub $field: Span),+ }
         impl $name {
-            pub fn parser() -> Get { Get::new(Kind::$name) }
+            /// Creates a streaming DER parser for this schema element.
+            #[must_use]
+            pub const fn parser() -> Get { Get::new(Kind::$name) }
+            /// Returns the encoded field spans if this event closes the expected node.
+            #[must_use]
             pub fn found(event: Event) -> Option<Self> {
                 match event { Event::Close { kind: Kind::$name, fields, .. } =>
                     Some(Self { $($field: *fields.get($slot)?),+ }), _ => None }
             }
+            /// Validates and emits a DER value from the field spans in `source`.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error for out-of-bounds spans, oversized data,
+            /// or data that violates the DER encoding or element schema.
             pub fn emitter<'a>(&self, source: &'a [u8]) -> Result<Put<'a>, Error> {
                 let mut parts = [Span::EMPTY; 10]; let mut count = 0usize;
                 $(
@@ -308,94 +437,332 @@ macro_rules! message {
     };
 }
 
-message!(Certificate, Tag::SEQUENCE, tbs:0, signature_algorithm:1, signature:2);
-message!(Crl, Tag::SEQUENCE, tbs:0, signature_algorithm:1, signature:2);
-message!(TbsCertificate, Tag::SEQUENCE, version:0, serial:1, signature:2, issuer:3,
-    validity:4, subject:5, public_key:6, issuer_unique_id:7, subject_unique_id:8, extensions:9);
-message!(TbsCertList, Tag::SEQUENCE, version:0, signature:1, issuer:2,
-    this_update:3, next_update:4, revoked:5, extensions:6);
-message!(RevokedCertificate, Tag::SEQUENCE, serial:0, revocation_date:1, extensions:2);
-message!(AlgorithmIdentifier, Tag::SEQUENCE, oid:0, parameters:1);
-message!(PublicKeyInfo, Tag::SEQUENCE, algorithm:0, key:1);
-message!(Name, Tag::SEQUENCE, rdns:0);
-message!(Rdn, Tag::SET, attributes:0);
-message!(Attribute, Tag::SEQUENCE, oid:0, value:1);
-message!(Validity, Tag::SEQUENCE, not_before:0, not_after:1);
-message!(Extension, Tag::SEQUENCE, oid:0, critical:1, value:2);
-message!(Extensions, Tag::SEQUENCE, extensions:0);
-message!(BasicConstraints, Tag::SEQUENCE, ca:0, path_len:1);
-message!(KeyUsage, Tag::BIT_STRING, bits:0);
-message!(ReasonFlags, Tag::BIT_STRING, bits:0);
-message!(ExtendedKeyUsage, Tag::SEQUENCE, purposes:0);
-message!(SubjectAltName, Tag::SEQUENCE, names:0);
-message!(IssuerAltName, Tag::SEQUENCE, names:0);
-message!(SubjectKeyIdentifier, Tag::OCTET_STRING, key:0);
-message!(AuthorityKeyIdentifier, Tag::SEQUENCE, key:0, issuer:1, serial:2);
-message!(DistributionPoint, Tag::SEQUENCE, name:0, reasons:1, issuer:2);
-message!(CrlDistributionPoints, Tag::SEQUENCE, points:0);
-message!(AccessDescription, Tag::SEQUENCE, method:0, location:1);
-message!(AuthorityInfoAccess, Tag::SEQUENCE, descriptions:0);
-message!(CrlNumber, Tag::INTEGER, number:0);
-message!(CrlReason, Tag::ENUMERATED, reason:0);
+message!(
+    #[doc = "Wire fields of a complete certificate with its signature."]
+    Certificate, Tag::SEQUENCE,
+    #[doc = "Span of the signed body."]
+    tbs: 0,
+    #[doc = "Span of the signature algorithm identifier."]
+    signature_algorithm: 1,
+    #[doc = "Span of the signature field."]
+    signature: 2,
+);
+message!(
+    #[doc = "Wire fields of a complete certificate revocation list with its signature."]
+    Crl, Tag::SEQUENCE,
+    #[doc = "Span of the signed body."]
+    tbs: 0,
+    #[doc = "Span of the signature algorithm identifier."]
+    signature_algorithm: 1,
+    #[doc = "Span of the signature field."]
+    signature: 2,
+);
+message!(
+    #[doc = "Wire fields of a certificate body covered by the signature."]
+    TbsCertificate, Tag::SEQUENCE,
+    #[doc = "Span of the encoded version, when present."]
+    version: 0,
+    #[doc = "Span of the certificate serial number."]
+    serial: 1,
+    #[doc = "Span of the signature algorithm identifier."]
+    signature: 2,
+    #[doc = "Span of the issuer's distinguished name."]
+    issuer: 3,
+    #[doc = "Span of the validity interval."]
+    validity: 4,
+    #[doc = "Span of the subject name."]
+    subject: 5,
+    #[doc = "Span of the subject public key information."]
+    public_key: 6,
+    #[doc = "Span of the optional issuer unique identifier."]
+    issuer_unique_id: 7,
+    #[doc = "Span of the optional subject unique identifier."]
+    subject_unique_id: 8,
+    #[doc = "Span of the extension list."]
+    extensions: 9,
+);
+message!(
+    #[doc = "Wire fields of a certificate revocation list body covered by the signature."]
+    TbsCertList, Tag::SEQUENCE,
+    #[doc = "Span of the encoded version, when present."]
+    version: 0,
+    #[doc = "Span of the signature algorithm identifier."]
+    signature: 1,
+    #[doc = "Span of the CRL issuer's distinguished name."]
+    issuer: 2,
+    #[doc = "Span of the current CRL issue time."]
+    this_update: 3,
+    #[doc = "Span of the optional next CRL update time."]
+    next_update: 4,
+    #[doc = "Span of the revoked certificate list."]
+    revoked: 5,
+    #[doc = "Span of the extension list."]
+    extensions: 6,
+);
+message!(
+    #[doc = "One certificate entry in a revocation list."]
+    RevokedCertificate, Tag::SEQUENCE,
+    #[doc = "Span of the certificate serial number."]
+    serial: 0,
+    #[doc = "Span of the certificate revocation time."]
+    revocation_date: 1,
+    #[doc = "Span of the extension list."]
+    extensions: 2,
+);
+message!(
+    #[doc = "Object identifier and parameters for an algorithm."]
+    AlgorithmIdentifier, Tag::SEQUENCE,
+    #[doc = "Span of the object identifier."]
+    oid: 0,
+    #[doc = "Span of the optional algorithm parameters."]
+    parameters: 1,
+);
+message!(
+    #[doc = "Wire fields of a subject public key and its algorithm."]
+    PublicKeyInfo, Tag::SEQUENCE,
+    #[doc = "Span of the public key algorithm identifier."]
+    algorithm: 0,
+    #[doc = "Span of the subject public key bit string."]
+    key: 1,
+);
+message!(
+    #[doc = "Distinguished name, made of relative distinguished names."]
+    Name, Tag::SEQUENCE,
+    #[doc = "Span of the relative distinguished names."]
+    rdns: 0,
+);
+message!(
+    #[doc = "Set of attributes forming one relative distinguished name."]
+    Rdn, Tag::SET,
+    #[doc = "Span of the attributes in the set."]
+    attributes: 0,
+);
+message!(
+    #[doc = "Wire fields of a distinguished name attribute with its type and value."]
+    Attribute, Tag::SEQUENCE,
+    #[doc = "Span of the object identifier."]
+    oid: 0,
+    #[doc = "Span of the encoded value."]
+    value: 1,
+);
+message!(
+    #[doc = "Start and end of a certificate's validity interval."]
+    Validity, Tag::SEQUENCE,
+    #[doc = "Span of the start of validity."]
+    not_before: 0,
+    #[doc = "Span of the end of validity."]
+    not_after: 1,
+);
+message!(
+    #[doc = "An extension identifier, critical flag, and encoded value."]
+    Extension, Tag::SEQUENCE,
+    #[doc = "Span of the object identifier."]
+    oid: 0,
+    #[doc = "Span of the optional critical flag."]
+    critical: 1,
+    #[doc = "Span of the encoded value."]
+    value: 2,
+);
+message!(
+    #[doc = "Sequence of extensions attached to a schema node."]
+    Extensions, Tag::SEQUENCE,
+    #[doc = "Span of the extension list."]
+    extensions: 0,
+);
+message!(
+    #[doc = "CA status and optional certification path length."]
+    BasicConstraints, Tag::SEQUENCE,
+    #[doc = "Span of the optional certificate authority flag."]
+    ca: 0,
+    #[doc = "Span of the optional certification path length limit."]
+    path_len: 1,
+);
+message!(
+    #[doc = "Named bits restricting use of a subject public key."]
+    KeyUsage, Tag::BIT_STRING,
+    #[doc = "Span of the named bit string contents."]
+    bits: 0,
+);
+message!(
+    #[doc = "Named bits selecting revocation reasons."]
+    ReasonFlags, Tag::BIT_STRING,
+    #[doc = "Span of the named bit string contents."]
+    bits: 0,
+);
+message!(
+    #[doc = "Object identifiers restricting use of a public key."]
+    ExtendedKeyUsage, Tag::SEQUENCE,
+    #[doc = "Span of the permitted key purpose identifiers."]
+    purposes: 0,
+);
+message!(
+    #[doc = "Alternative names for the certificate subject."]
+    SubjectAltName, Tag::SEQUENCE,
+    #[doc = "Span of the general names."]
+    names: 0,
+);
+message!(
+    #[doc = "Alternative names for the certificate issuer."]
+    IssuerAltName, Tag::SEQUENCE,
+    #[doc = "Span of the general names."]
+    names: 0,
+);
+message!(
+    #[doc = "Identifier of the subject public key."]
+    SubjectKeyIdentifier, Tag::OCTET_STRING,
+    #[doc = "Span of the subject key identifier contents."]
+    key: 0,
+);
+message!(
+    #[doc = "Identifier of the authority public key or certificate."]
+    AuthorityKeyIdentifier, Tag::SEQUENCE,
+    #[doc = "Span of the optional authority key identifier."]
+    key: 0,
+    #[doc = "Span of the optional issuing certificate issuer names."]
+    issuer: 1,
+    #[doc = "Span of the certificate serial number."]
+    serial: 2,
+);
+message!(
+    #[doc = "A location and scope for certificate revocation information."]
+    DistributionPoint, Tag::SEQUENCE,
+    #[doc = "Span of the distribution point name."]
+    name: 0,
+    #[doc = "Span of the optional revocation reason flags."]
+    reasons: 1,
+    #[doc = "Span of the optional CRL issuer names."]
+    issuer: 2,
+);
+message!(
+    #[doc = "List of CRL distribution points."]
+    CrlDistributionPoints, Tag::SEQUENCE,
+    #[doc = "Span of the distribution point sequence."]
+    points: 0,
+);
+message!(
+    #[doc = "Method and location for accessing authority information."]
+    AccessDescription, Tag::SEQUENCE,
+    #[doc = "Span of the access method identifier."]
+    method: 0,
+    #[doc = "Span of the access location name."]
+    location: 1,
+);
+message!(
+    #[doc = "List of authority information access descriptions."]
+    AuthorityInfoAccess, Tag::SEQUENCE,
+    #[doc = "Span of the access descriptions."]
+    descriptions: 0,
+);
+message!(
+    #[doc = "Serial number assigned to a CRL."]
+    CrlNumber, Tag::INTEGER,
+    #[doc = "Span of the CRL number contents."]
+    number: 0,
+);
+message!(
+    #[doc = "Enumerated reason for revocation."]
+    CrlReason, Tag::ENUMERATED,
+    #[doc = "Span of the enumerated revocation reason contents."]
+    reason: 0,
+);
 
 impl KeyUsage {
+    /// Verify digital signatures on data.
     pub const DIGITAL_SIGNATURE: u16 = 1 << 0;
+    /// Verify signatures made for content commitment.
     pub const CONTENT_COMMITMENT: u16 = 1 << 1;
+    /// Encipher keys.
     pub const KEY_ENCIPHERMENT: u16 = 1 << 2;
+    /// Encipher user data directly.
     pub const DATA_ENCIPHERMENT: u16 = 1 << 3;
+    /// Perform key agreement.
     pub const KEY_AGREEMENT: u16 = 1 << 4;
+    /// Verify signatures on certificates.
     pub const KEY_CERT_SIGN: u16 = 1 << 5;
+    /// Verify signatures on certificate revocation lists.
     pub const CRL_SIGN: u16 = 1 << 6;
+    /// Use key agreement only for enciphering.
     pub const ENCIPHER_ONLY: u16 = 1 << 7;
+    /// Use key agreement only for deciphering.
     pub const DECIPHER_ONLY: u16 = 1 << 8;
 }
 
 impl ReasonFlags {
+    /// The subject key was compromised.
     pub const KEY_COMPROMISE: u16 = 1 << 1;
+    /// The certificate authority was compromised.
     pub const CA_COMPROMISE: u16 = 1 << 2;
+    /// The certificate subject's affiliation changed.
     pub const AFFILIATION_CHANGED: u16 = 1 << 3;
+    /// A newer certificate superseded this one.
     pub const SUPERSEDED: u16 = 1 << 4;
+    /// The subject ceased the certified operation.
     pub const CESSATION_OF_OPERATION: u16 = 1 << 5;
+    /// The certificate was placed on hold.
     pub const CERTIFICATE_HOLD: u16 = 1 << 6;
+    /// The privilege conveyed by the certificate was withdrawn.
     pub const PRIVILEGE_WITHDRAWN: u16 = 1 << 7;
+    /// The attribute authority was compromised.
     pub const AA_COMPROMISE: u16 = 1 << 8;
 }
 
 impl CrlReason {
+    /// No specific revocation reason was supplied.
     pub const UNSPECIFIED: u8 = 0;
+    /// The subject key was compromised.
     pub const KEY_COMPROMISE: u8 = 1;
+    /// The certificate authority was compromised.
     pub const CA_COMPROMISE: u8 = 2;
+    /// The certificate subject's affiliation changed.
     pub const AFFILIATION_CHANGED: u8 = 3;
+    /// A newer certificate superseded this one.
     pub const SUPERSEDED: u8 = 4;
+    /// The subject ceased the certified operation.
     pub const CESSATION_OF_OPERATION: u8 = 5;
+    /// The certificate was placed on hold.
     pub const CERTIFICATE_HOLD: u8 = 6;
+    /// Remove the certificate from the revocation list.
     pub const REMOVE_FROM_CRL: u8 = 8;
+    /// The privilege conveyed by the certificate was withdrawn.
     pub const PRIVILEGE_WITHDRAWN: u8 = 9;
+    /// The attribute authority was compromised.
     pub const AA_COMPROMISE: u8 = 10;
 }
 
 /// A choice retains its tag and content positions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Value {
+    /// Identifier of the selected wire form.
     pub tag: Tag,
+    /// Byte positions of the encoded contents.
     pub contents: Span,
 }
+/// UTC time or generalized time under the X.509 profile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Time {
+    /// Identifier of the selected wire form.
     pub tag: Tag,
+    /// Byte positions of the encoded contents.
     pub contents: Span,
 }
+/// A tagged general name in one of the supported forms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GeneralName {
+    /// Identifier of the selected wire form.
     pub tag: Tag,
+    /// Byte positions of the encoded contents.
     pub contents: Span,
 }
 macro_rules! choice {
     ($name:ident) => {
         impl $name {
-            pub fn parser() -> Get {
+            /// Creates a streaming DER parser for this schema element.
+            #[must_use]
+            pub const fn parser() -> Get {
                 Get::new(Kind::$name)
             }
+            /// Returns the tag and contents span if this event closes the expected node.
+            #[must_use]
             pub fn found(event: Event) -> Option<Self> {
                 match event {
                     Event::Close {
@@ -410,6 +777,12 @@ macro_rules! choice {
                     _ => None,
                 }
             }
+            /// Validates and emits a DER value from the field spans in `source`.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error for out-of-bounds spans, oversized data,
+            /// or data that violates the DER encoding or element schema.
             pub fn emitter<'a>(&self, source: &'a [u8]) -> Result<Put<'a>, Error> {
                 let mut parts = [Span::EMPTY; 10];
                 let Some(part) = parts.first_mut() else {
@@ -450,12 +823,14 @@ mod tests {
     use std::vec::Vec;
     fn tlv(tag: u8, contents: &[u8]) -> Vec<u8> {
         let mut bytes = vec![tag];
-        if contents.len() < 128 {
-            bytes.push(contents.len() as u8);
+        if let Ok(length @ 0..=127) = u8::try_from(contents.len()) {
+            bytes.push(length);
         } else {
             let length = contents.len().to_be_bytes();
             let digits: Vec<_> = length.into_iter().skip_while(|b| *b == 0).collect();
-            bytes.push(128 | digits.len() as u8);
+            let digit_count =
+                u8::try_from(digits.len()).expect("the byte width of usize fits in u8");
+            bytes.push(128 | digit_count);
             bytes.extend(digits);
         }
         bytes.extend_from_slice(contents);
@@ -547,8 +922,8 @@ mod tests {
     fn cuts(kind: Kind, bytes: &[u8]) -> Result<(), Error> {
         let whole = read(kind, bytes, &[bytes])?;
         for cut in 0..=bytes.len() {
-            let (a, b) = bytes.split_at(cut);
-            assert_eq!(read(kind, bytes, &[a, b])?, whole);
+            let chunks = bytes.split_at(cut);
+            assert_eq!(read(kind, bytes, &<[&[u8]; 2]>::from(chunks))?, whole);
         }
         let chunks: Vec<_> = bytes.chunks(1).collect();
         assert_eq!(read(kind, bytes, &chunks)?, whole);
@@ -558,8 +933,8 @@ mod tests {
         let whole = read(kind, bytes, &[bytes]);
         assert!(whole.is_err(), "{kind:?} accepted a malformed value");
         for cut in 0..=bytes.len() {
-            let (a, b) = bytes.split_at(cut);
-            assert_eq!(read(kind, bytes, &[a, b]), whole);
+            let chunks = bytes.split_at(cut);
+            assert_eq!(read(kind, bytes, &<[&[u8]; 2]>::from(chunks)), whole);
         }
     }
     #[test]
@@ -645,9 +1020,9 @@ mod tests {
             let event = events.last().copied().ok_or(Error::Shape)?.found();
             let value = Certificate::found(event).ok_or(Error::Shape)?;
             let emitter = value.emitter(&wire)?;
-            let emitted = same_in_any_room(|| emitter.clone());
+            let encoded = same_in_any_room(|| emitter.clone());
             let (_, independent) =
-                x509_parser::parse_x509_certificate(&emitted).map_err(|_| Error::Value)?;
+                x509_parser::parse_x509_certificate(&encoded).map_err(|_| Error::Value)?;
             assert_eq!(
                 independent.tbs_certificate.as_ref(),
                 value.tbs.of(&wire).ok_or(Error::Shape)?
@@ -704,8 +1079,8 @@ mod tests {
             b"-----BEGIN CERTIFICATE-----\n?AAA\n-----END CERTIFICATE-----",
         ] {
             for cut in 0..=bad.len() {
-                let (a, b) = bad.split_at(cut);
-                assert!(pem(bad, &[a, b]).is_err());
+                let chunks = bad.split_at(cut);
+                assert!(pem(bad, &<[&[u8]; 2]>::from(chunks)).is_err());
             }
         }
         for label in [
@@ -728,14 +1103,14 @@ mod tests {
             b"A B-C",
             b"",
         ] {
-            for length in [0, 1, 2, 3, 47, 48, 49, 128] {
-                let data: Vec<_> = (0..length).map(|n| n as u8).collect();
+            for length in [0_u8, 1, 2, 3, 47, 48, 49, 128] {
+                let data: Vec<_> = (0..length).collect();
                 let emitter = PemBlock { label, data: &data }.emitter()?;
                 let wire = same_in_any_room(|| emitter.clone());
                 let whole = pem(&wire, &[&wire])?;
                 for cut in 0..=wire.len() {
-                    let (a, b) = wire.split_at(cut);
-                    assert_eq!(pem(&wire, &[a, b])?, whole);
+                    let chunks = wire.split_at(cut);
+                    assert_eq!(pem(&wire, &<[&[u8]; 2]>::from(chunks))?, whole);
                 }
                 let chunks: Vec<_> = wire.chunks(1).collect();
                 assert_eq!(pem(&wire, &chunks)?, whole);
@@ -743,10 +1118,10 @@ mod tests {
                 for event in whole {
                     match event.found() {
                         PemEvent::Data { bytes, len } => {
-                            decoded.extend_from_slice(bytes.get(..len).ok_or(Error::Pem)?)
+                            decoded.extend_from_slice(bytes.get(..len).ok_or(Error::Pem)?);
                         }
                         PemEvent::Begin { label: span } | PemEvent::End { label: span } => {
-                            assert_eq!(span.of(&wire), Some(label))
+                            assert_eq!(span.of(&wire), Some(label));
                         }
                     }
                 }
@@ -761,8 +1136,8 @@ mod tests {
         let plain = b"text\r\n-----BEGIN CERTIFICATE-----\rYQ==\r\n-----END CERTIFICATE-----";
         let whole = pem(plain, &[plain])?;
         for cut in 0..=plain.len() {
-            let (a, b) = plain.split_at(cut);
-            assert_eq!(pem(plain, &[a, b])?, whole);
+            let chunks = plain.split_at(cut);
+            assert_eq!(pem(plain, &<[&[u8]; 2]>::from(chunks))?, whole);
         }
         Ok(())
     }
@@ -808,7 +1183,7 @@ mod tests {
         for length in 0..128 {
             let mut bytes = Vec::new();
             for _ in 0..length {
-                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
                 bytes.push((seed >> 24) as u8);
             }
             for kind in [
@@ -820,8 +1195,8 @@ mod tests {
             ] {
                 let whole = read(kind, &bytes, &[&bytes]);
                 for cut in 0..=bytes.len() {
-                    let (a, b) = bytes.split_at(cut);
-                    assert_eq!(read(kind, &bytes, &[a, b]), whole);
+                    let chunks = bytes.split_at(cut);
+                    assert_eq!(read(kind, &bytes, &<[&[u8]; 2]>::from(chunks)), whole);
                 }
             }
         }
@@ -871,16 +1246,13 @@ mod tests {
             assert!(matches!(read(kind, &wire, &[&wire]), Err(Error::Limit)));
         }
         let mut contents = Vec::new();
-        for i in 0..MAX_EXTENSIONS {
-            contents.extend(extension(&[42, 3, i as u8], false, &tlv(5, &[])));
+        let limit = u8::try_from(MAX_EXTENSIONS).map_err(|_| Error::Limit)?;
+        for i in 0..limit {
+            contents.extend(extension(&[42, 3, i], false, &tlv(5, &[])));
         }
         let wire = sequence(&[&contents]);
         read(Kind::Extensions, &wire, &[&wire])?;
-        contents.extend(extension(
-            &[42, 3, MAX_EXTENSIONS as u8],
-            false,
-            &tlv(5, &[]),
-        ));
+        contents.extend(extension(&[42, 3, limit], false, &tlv(5, &[])));
         let wire = sequence(&[&contents]);
         assert!(matches!(
             read(Kind::Extensions, &wire, &[&wire]),
@@ -1193,18 +1565,13 @@ impl Emit for PutPem<'_> {
                     self.column = 0;
                     self.state = 4;
                     used = used.saturating_add(1);
+                } else if let Some(byte) = self.part() {
+                    *slot = byte;
+                    self.offset = self.offset.saturating_add(1);
+                    used = used.saturating_add(1);
                 } else {
-                    match self.part() {
-                        Some(byte) => {
-                            *slot = byte;
-                            self.offset = self.offset.saturating_add(1);
-                            used = used.saturating_add(1);
-                        }
-                        None => {
-                            self.state = self.state.saturating_add(1);
-                            self.offset = 0;
-                        }
-                    }
+                    self.state = self.state.saturating_add(1);
+                    self.offset = 0;
                 }
             }
         }
@@ -1229,8 +1596,7 @@ pub struct Get {
     algorithms: [Span; 2],
     ids: [Span; MAX_EXTENSIONS],
     id_count: usize,
-    compare_ids: bool,
-    compare_algorithms: bool,
+    pending_checks: PendingChecks,
     length: usize,
     first: u8,
     second: u8,
@@ -1238,12 +1604,37 @@ pub struct Get {
     number: Option<u128>,
     oid_arc: u128,
     oid_continued: bool,
-    nonzero: bool,
-    bits_past_limit: bool,
+    bit_string: BitStringContents,
     ascii: bool,
     uri: u8,
     year: u32,
 }
+#[derive(Clone, Copy, Debug)]
+struct PendingChecks {
+    ids: bool,
+    algorithms: bool,
+}
+
+impl PendingChecks {
+    const NONE: Self = Self {
+        ids: false,
+        algorithms: false,
+    };
+}
+
+#[derive(Clone, Copy, Debug)]
+struct BitStringContents {
+    nonzero: bool,
+    past_limit: bool,
+}
+
+impl BitStringContents {
+    const EMPTY: Self = Self {
+        nonzero: false,
+        past_limit: false,
+    };
+}
+
 impl Get {
     fn show_event<V: View>(&self, event: Event, place: Place<'_>, view: &mut V) {
         match event {
@@ -1286,7 +1677,7 @@ impl Get {
                 if text {
                     match at.of(place.input) {
                         Some(bytes) => {
-                            view.field(ViewName::Is("contents"), at, ViewValue::Text(bytes))
+                            view.field(ViewName::Is("contents"), at, ViewValue::Text(bytes));
                         }
                         None => view.field(ViewName::Is("contents"), at, ViewValue::Missing),
                     }
@@ -1328,7 +1719,7 @@ impl Get {
         result
     }
 
-    fn new(root: Kind) -> Self {
+    const fn new(root: Kind) -> Self {
         Self {
             root,
             der: asn1::Value::new(Rules::Der),
@@ -1340,8 +1731,7 @@ impl Get {
             algorithms: [Span::EMPTY; 2],
             ids: [Span::EMPTY; MAX_EXTENSIONS],
             id_count: 0,
-            compare_ids: false,
-            compare_algorithms: false,
+            pending_checks: PendingChecks::NONE,
             length: 0,
             first: 0,
             second: 0,
@@ -1349,8 +1739,7 @@ impl Get {
             number: Some(0),
             oid_arc: 0,
             oid_continued: false,
-            nonzero: false,
-            bits_past_limit: false,
+            bit_string: BitStringContents::EMPTY,
             ascii: true,
             uri: 0,
             year: 0,
@@ -1358,16 +1747,21 @@ impl Get {
     }
     /// Checks equality of the recorded signature algorithms and uniqueness
     /// of extension identifiers against bytes retained by the caller.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for invalid spans, repeated identifiers, or unequal
+    /// signature algorithm fields.
     pub fn check<B: AsRef<[u8]>>(&self, bytes: B) -> Result<(), Error> {
         let bytes = bytes.as_ref();
         self.check_with(&move |at| bytes.get(at).copied())
     }
     fn check_with(&self, held: &impl Fn(usize) -> Option<u8>) -> Result<(), Error> {
         let [inner, outer] = self.algorithms;
-        if self.compare_algorithms && !equal(held, inner, outer)? {
+        if self.pending_checks.algorithms && !equal(held, inner, outer)? {
             return Err(Error::SignatureMismatch);
         }
-        if self.compare_ids {
+        if self.pending_checks.ids {
             check_ids(held, &self.ids, self.id_count)?;
         }
         Ok(())
@@ -1413,7 +1807,7 @@ impl Get {
         }
         Ok(())
     }
-    /// A CRL's extensions need version 2: every TBSCertList above them must say so.
+    /// A CRL's extensions need version 2: every `TBSCertList` above them must say so.
     fn open_extensions(&mut self, kind: Kind, depth: usize) -> Result<(), Error> {
         if kind != Kind::Extensions {
             return Ok(());
@@ -1485,8 +1879,7 @@ impl Get {
             self.number = Some(0);
             self.oid_arc = 0;
             self.oid_continued = false;
-            self.nonzero = false;
-            self.bits_past_limit = false;
+            self.bit_string = BitStringContents::EMPTY;
             self.ascii = true;
             self.uri = 0;
             self.year = 0;
@@ -1523,7 +1916,7 @@ impl Get {
         Ok(kind)
     }
     /// Keeps the first, second and last contents bytes.
-    fn keep_byte(&mut self, byte: u8) {
+    const fn keep_byte(&mut self, byte: u8) {
         if self.length == 0 {
             self.first = byte;
         }
@@ -1549,7 +1942,7 @@ impl Get {
         if self.length >= asn1::MAX_OID_LEN {
             return Err(Error::Value);
         }
-        if !self.oid_continued & (byte == 128) {
+        if matches!((self.oid_continued, byte), (false, 128)) {
             return Err(Error::Value);
         }
         self.oid_arc = self
@@ -1563,13 +1956,13 @@ impl Get {
         }
         Ok(())
     }
-    /// Notes nonzero bits in a KeyUsage or ReasonFlags BIT STRING.
-    fn bits_byte(&mut self, byte: u8) {
+    /// Notes nonzero bits in a `KeyUsage` or `ReasonFlags` BIT STRING.
+    const fn bits_byte(&mut self, byte: u8) {
         if self.length > 0 {
-            self.nonzero |= byte != 0;
+            self.bit_string.nonzero |= byte != 0;
         }
         if self.length > 2 {
-            self.bits_past_limit |= byte != 0;
+            self.bit_string.past_limit |= byte != 0;
         }
     }
     /// The first four bytes of a time are the year's digits.
@@ -1603,7 +1996,10 @@ impl Get {
         length == bytes.len() && value == number
     }
     fn primitive_check(&mut self, frame: Frame) -> Result<(), Error> {
-        use Kind::*;
+        use Kind::{
+            Bits, Boolean, CrlNumber, CrlReason, GeneralName, Integer, KeyUsage, Oid, ReasonFlags,
+            Time, Version,
+        };
         let parent_index = self.depth.checked_sub(2);
         let p = self.kind_and_slot(parent_index).map(|(kind, _)| kind);
         match frame.kind {
@@ -1633,14 +2029,14 @@ impl Get {
         }
     }
     fn version_check(&mut self, p: Option<Kind>) -> Result<(), Error> {
-        use Kind::*;
+        use Kind::{ExplicitVersion, TbsCertList, TbsCertificate};
         if self.length != 1 {
             return Err(Error::Version);
         }
         if self.first > 2 {
             return Err(Error::Version);
         }
-        if (p == Some(ExplicitVersion)) & (self.first == 0) {
+        if matches!((p, self.first), (Some(ExplicitVersion), 0)) {
             return Err(Error::Version);
         }
         let mut index = 0usize;
@@ -1652,10 +2048,10 @@ impl Get {
                         ancestor.flags = (ancestor.flags & !3) | self.first;
                     }
                     if ancestor.kind == TbsCertList {
-                        if self.first != 1 {
-                            result = Err(Error::Version);
-                        } else {
+                        if self.first == 1 {
                             ancestor.flags |= 1;
+                        } else {
+                            result = Err(Error::Version);
                         }
                     }
                 }
@@ -1714,12 +2110,14 @@ impl Get {
         };
         *slot = body;
         self.id_count = self.id_count.checked_add(1).ok_or(Error::Limit)?;
-        self.compare_ids = true;
+        self.pending_checks.ids = true;
         Ok(())
     }
     fn boolean_check(&mut self, p: Option<Kind>, parent_index: Option<usize>) -> Result<(), Error> {
-        let default_written = matches!(p, Some(Kind::Extension | Kind::BasicConstraints));
-        if (self.first == 0) & default_written {
+        if matches!(
+            (self.first, p),
+            (0, Some(Kind::Extension | Kind::BasicConstraints))
+        ) {
             return Err(Error::Value);
         }
         if self.first == 0 {
@@ -1733,9 +2131,8 @@ impl Get {
         Ok(())
     }
     fn integer_check(&self, frame: Frame, p: Option<Kind>) -> Result<(), Error> {
-        let out_of_range =
-            (self.first & 128 != 0) | (self.length > 9) | ((self.length == 9) & (self.first != 0));
-        if (p == Some(Kind::BasicConstraints)) & out_of_range {
+        let path_length_fits = matches!((self.length, self.first), (0..=8, 0..=127) | (9, 0));
+        if matches!((p, path_length_fits), (Some(Kind::BasicConstraints), false)) {
             return Err(Error::Value);
         }
         if frame.tag.class != Class::ContextSpecific {
@@ -1744,21 +2141,24 @@ impl Get {
         if self.length == 0 {
             return Err(Error::Value);
         }
-        let positive_padding = (self.first == 0) & (self.second & 128 == 0);
-        let negative_padding = (self.first == 255) & (self.second & 128 != 0);
-        if (self.length > 1) & (positive_padding | negative_padding) {
+        if matches!(
+            (self.length, self.first, self.second),
+            (2.., 0, 0..=127) | (2.., 255, 128..)
+        ) {
             return Err(Error::Value);
         }
         Ok(())
     }
-    fn time_check(&self, frame: Frame) -> Result<(), Error> {
+    const fn time_check(&self, frame: Frame) -> Result<(), Error> {
         if self.last != b'Z' {
             return Err(Error::Value);
         }
-        if (frame.tag == Tag::UTC_TIME) & (self.length != 13) {
-            return Err(Error::Value);
-        }
-        if (frame.tag == Tag::GENERALIZED_TIME) & ((self.length != 15) | (self.year < 2050)) {
+        if matches!(
+            (frame.tag, self.length, self.year),
+            (Tag::UTC_TIME, 0..=12 | 14.., _)
+                | (Tag::GENERALIZED_TIME, 0..=14 | 16.., _)
+                | (Tag::GENERALIZED_TIME, _, 0..=2049)
+        ) {
             return Err(Error::Value);
         }
         Ok(())
@@ -1770,22 +2170,25 @@ impl Get {
         if self.first > 7 {
             return Err(Error::Value);
         }
-        if (self.length == 1) & (self.first != 0) {
+        if matches!((self.length, self.first), (1, 1..)) {
             return Err(Error::Value);
         }
         let mask = u8::MAX
             .checked_shr(8u32.saturating_sub(u32::from(self.first)))
             .unwrap_or(0);
-        if (self.length > 1) & (self.last & mask != 0) {
+        if matches!((self.length, self.last & mask), (2.., 1..)) {
             return Err(Error::Value);
         }
-        if (frame.kind == Kind::KeyUsage) & !self.nonzero {
+        if matches!(
+            (frame.kind, self.bit_string.nonzero),
+            (Kind::KeyUsage, false)
+        ) {
             return Err(Error::Value);
         }
         if frame.kind == Kind::Bits {
             return Ok(());
         }
-        if self.bits_past_limit {
+        if self.bit_string.past_limit {
             return Err(Error::Value);
         }
         if self.length <= 1 {
@@ -1804,7 +2207,7 @@ impl Get {
             1 => self.ascii_name_check(),
             2 => {
                 self.ascii_name_check()?;
-                if (self.length == 1) & (self.first == b' ') {
+                if matches!((self.length, self.first), (1, b' ')) {
                     return Err(Error::Value);
                 }
                 Ok(())
@@ -1823,7 +2226,7 @@ impl Get {
                 Ok(())
             }
             8 => {
-                if (self.length == 0) | self.oid_continued {
+                if matches!((self.length, self.oid_continued), (0, _) | (_, true)) {
                     return Err(Error::Value);
                 }
                 Ok(())
@@ -1831,8 +2234,8 @@ impl Get {
             _ => Ok(()),
         }
     }
-    fn ascii_name_check(&self) -> Result<(), Error> {
-        if (self.length == 0) | !self.ascii {
+    const fn ascii_name_check(&self) -> Result<(), Error> {
+        if matches!((self.length, self.ascii), (0, _) | (_, false)) {
             return Err(Error::Value);
         }
         Ok(())
@@ -1844,7 +2247,10 @@ impl Get {
         let mut frame = *self.frames.get(depth).ok_or(Error::Shape)?;
         frame.finish()?;
         self.contents_check(frame)?;
-        if (frame.kind == Kind::TbsCertificate) & (frame.flags & 4 != 0) & (frame.flags & 8 == 0) {
+        if matches!(
+            (frame.kind, frame.flags & 0b1100),
+            (Kind::TbsCertificate, 4)
+        ) {
             return Err(Error::Value);
         }
         self.depth = depth;
@@ -1885,7 +2291,7 @@ impl Get {
             return Err(Error::Shape);
         };
         *algorithm = frame.span;
-        self.compare_algorithms = slot == 1;
+        self.pending_checks.algorithms = slot == 1;
         Ok(())
     }
     /// A critical subjectAltName extension lets the certificate's subject be empty.
@@ -1912,8 +2318,7 @@ impl Get {
         result
     }
     fn event(&mut self, event: Fed<asn1::Event>, byte: Option<u8>) -> Result<Fed<Event>, Error> {
-        self.compare_ids = false;
-        self.compare_algorithms = false;
+        self.pending_checks = PendingChecks::NONE;
         let last = event.is_last();
         let event = match event.found() {
             asn1::Event::Header {
@@ -2074,14 +2479,13 @@ impl SM<u8> for Get {
 }
 impl Source<Result<Fed<Event>, Error>> for Get {
     fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
-        let (event, byte) = match self.out.take() {
-            Some(event) => (event, self.byte.take()),
-            None => {
-                if self.done {
-                    return None;
-                }
-                (self.der.next()?.map_err(Error::from), None)
+        let (event, byte) = if let Some(event) = self.out.take() {
+            (event, self.byte.take())
+        } else {
+            if self.done {
+                return None;
             }
+            (self.der.next()?.map_err(Error::from), None)
         };
         let out = match event {
             Ok(event) => self.event(event, byte),
@@ -2107,6 +2511,7 @@ impl Parse for Get {
     }
 }
 
+/// Streams a validated schema element's DER header and encoded fields.
 #[derive(Debug)]
 pub struct Put<'a> {
     header: asn1::PutHeader,
@@ -2136,47 +2541,22 @@ impl<'a> Put<'a> {
         parts: [Span; 10],
         count: usize,
     ) -> Result<Self, Error> {
-        if count > parts.len() {
-            return Err(Error::Shape);
-        }
-        let mut index = 0usize;
-        let mut valid = true;
-        let source_len = source.len();
-        while index < count && valid {
-            valid = parts
-                .get(index)
-                .is_some_and(|span| span.start <= span.end && span.end <= source_len);
-            index = index.saturating_add(1);
-        }
-        if !valid {
-            return Err(Error::Shape);
-        }
-        let mut length = Some(0usize);
-        let mut index = 0usize;
-        while index < count {
-            let part_length = parts.get(index).map(|span| span.len());
-            length = match (length, part_length) {
-                (Some(length), Some(part_length)) => length.checked_add(part_length),
-                _ => None,
-            };
-            index = index.saturating_add(1);
-        }
-        let length = length.ok_or(Error::Limit)?;
+        let length = Self::parts_length(source.len(), &parts, count)?;
         let header = Header {
             tag,
             length: Length::Definite(length),
         }
         .emitter(Rules::Der)?;
         let mut encoded = [0; asn1::HEADER_ROOM];
-        let mut h = header.clone();
-        let (used, done) = h.emit(&mut encoded);
+        let mut header_check = header.clone();
+        let (used, done) = header_check.emit(&mut encoded);
         if !done {
             return Err(Error::Shape);
         }
-        let Some(head) = encoded.get(..used) else {
+        let Some(encoded_header) = encoded.get(..used) else {
             return Err(Error::Shape);
         };
-        let held = move |at| held_byte(head, source, &parts, count, at);
+        let held = move |at| held_byte(encoded_header, source, &parts, count, at);
         let mut parser = Get::new(kind);
         parser.check_part(
             &encoded,
@@ -2212,6 +2592,33 @@ impl<'a> Put<'a> {
             at: 0,
             offset: 0,
         })
+    }
+    fn parts_length(source_len: usize, parts: &[Span; 10], count: usize) -> Result<usize, Error> {
+        if count > parts.len() {
+            return Err(Error::Shape);
+        }
+        let mut index = 0usize;
+        let mut valid = true;
+        while index < count && valid {
+            valid = parts
+                .get(index)
+                .is_some_and(|span| span.start <= span.end && span.end <= source_len);
+            index = index.saturating_add(1);
+        }
+        if !valid {
+            return Err(Error::Shape);
+        }
+        let mut length = Some(0usize);
+        let mut index = 0usize;
+        while index < count {
+            let part_length = parts.get(index).map(|part| part.len());
+            length = match (length, part_length) {
+                (Some(length), Some(part_length)) => length.checked_add(part_length),
+                _ => None,
+            };
+            index = index.saturating_add(1);
+        }
+        length.ok_or(Error::Limit)
     }
 }
 impl Emit for Put<'_> {
@@ -2257,6 +2664,7 @@ impl Emit for Put<'_> {
 const PEM_BEGIN: [u8; 11] = *b"-----BEGIN ";
 const PEM_END: [u8; 9] = *b"-----END ";
 const MAX_PEM_CHARS: usize = MAX_PEM_DATA.div_ceil(3) * 4;
+/// Maximum encoded length of a PEM frame, including its boundaries.
 pub const MAX_PEM_FRAME: usize = 2 * MAX_PEM_CHARS + 2 * MAX_PEM_LINE;
 fn valid_label(label: &[u8]) -> bool {
     if label.len() > MAX_PEM_LABEL {
@@ -2274,15 +2682,26 @@ fn valid_label(label: &[u8]) -> bool {
     }
     label.is_empty() || !separator
 }
+/// A PEM label and its decoded binary payload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PemBlock<'a> {
+    /// Text between the boundary prefix and closing dashes.
     pub label: &'a [u8],
+    /// Binary contents to encode as base64.
     pub data: &'a [u8],
 }
 impl<'a> PemBlock<'a> {
-    pub fn parser() -> PemBlocks {
+    #[must_use]
+    /// Creates an incremental parser for PEM blocks.
+    pub const fn parser() -> PemBlocks {
         PemBlocks::new()
     }
+    /// Validates the label and length and creates an emitter for the block.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Error::Pem` for an invalid label or `Error::Limit` if the
+    /// payload exceeds the supported size.
     pub fn emitter(self) -> Result<PutPem<'a>, Error> {
         if !valid_label(self.label) {
             return Err(Error::Pem);
@@ -2300,11 +2719,26 @@ impl<'a> PemBlock<'a> {
         })
     }
 }
+/// A boundary or decoded chunk of a streaming PEM block.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PemEvent {
-    Begin { label: Span },
-    Data { bytes: [u8; 3], len: usize },
-    End { label: Span },
+    /// The opening boundary was read.
+    Begin {
+        /// Span of the label in the original input.
+        label: Span,
+    },
+    /// A base64 quantum was decoded.
+    Data {
+        /// Decoded bytes with a possible unused tail.
+        bytes: [u8; 3],
+        /// Number of valid bytes in the buffer.
+        len: usize,
+    },
+    /// The closing boundary was read.
+    End {
+        /// Span of the label in the original input.
+        label: Span,
+    },
 }
 /// Boundary spans and numeric base64 state; no input text is retained.
 #[derive(Clone, Debug)]
@@ -2312,13 +2746,7 @@ pub struct PemBlocks {
     state: u8,
     position: usize,
     line_len: usize,
-    prefix: usize,
-    discard: bool,
-    label_start: usize,
-    label_len: usize,
-    dashes: usize,
-    separator: bool,
-    suffix: bool,
+    boundary: BoundaryLine,
     labels: [Span; 2],
     bits: u32,
     have: u8,
@@ -2328,24 +2756,43 @@ pub struct PemBlocks {
     frame_len: usize,
     out: Option<Result<Fed<PemEvent>, Error>>,
 }
+#[derive(Clone, Copy, Debug)]
+struct BoundaryLine {
+    prefix: usize,
+    discard: bool,
+    label_start: usize,
+    label_len: usize,
+    dashes: usize,
+    separator: bool,
+    suffix: bool,
+}
+
+impl BoundaryLine {
+    const EMPTY: Self = Self {
+        prefix: 0,
+        discard: false,
+        label_start: 0,
+        label_len: 0,
+        dashes: 0,
+        separator: false,
+        suffix: false,
+    };
+}
+
 impl Default for PemBlocks {
     fn default() -> Self {
         Self::new()
     }
 }
 impl PemBlocks {
+    #[must_use]
+    /// Creates a parser positioned before the first PEM boundary.
     pub const fn new() -> Self {
         Self {
             state: 0,
             position: 0,
             line_len: 0,
-            prefix: 0,
-            discard: false,
-            label_start: 0,
-            label_len: 0,
-            dashes: 0,
-            separator: false,
-            suffix: false,
+            boundary: BoundaryLine::EMPTY,
             labels: [Span::EMPTY; 2],
             bits: 0,
             have: 0,
@@ -2356,7 +2803,11 @@ impl PemBlocks {
             out: None,
         }
     }
-    /// The owner compares the BEGIN and END label spans in its held text.
+    /// Compares the opening and closing labels against bytes held by the caller.
+    ///
+    /// # Errors
+    ///
+    /// Returns `Error::Pem` if the labels differ or a held label byte is missing.
     pub fn check<B: AsRef<[u8]>>(&self, bytes: B) -> Result<(), Error> {
         let bytes = bytes.as_ref();
         if self.state == 3
@@ -2374,9 +2825,12 @@ impl PemBlocks {
     /// any is left, and the prefix's length.
     fn prefix_byte(&self) -> (Option<u8>, usize) {
         if self.state == 2 {
-            (PEM_END.get(self.prefix).copied(), PEM_END.len())
+            (PEM_END.get(self.boundary.prefix).copied(), PEM_END.len())
         } else {
-            (PEM_BEGIN.get(self.prefix).copied(), PEM_BEGIN.len())
+            (
+                PEM_BEGIN.get(self.boundary.prefix).copied(),
+                PEM_BEGIN.len(),
+            )
         }
     }
     fn boundary(&mut self, byte: u8, at: usize) -> Result<bool, Error> {
@@ -2386,73 +2840,74 @@ impl PemBlocks {
                 if self.state == 2 {
                     return Err(Error::Pem);
                 }
-                self.discard = true;
+                self.boundary.discard = true;
                 return Ok(false);
             }
-            self.prefix = self.prefix.checked_add(1).ok_or(Error::Limit)?;
-            if self.prefix == length {
-                self.label_start = at.checked_add(1).ok_or(Error::Limit)?;
+            self.boundary.prefix = self.boundary.prefix.checked_add(1).ok_or(Error::Limit)?;
+            if self.boundary.prefix == length {
+                self.boundary.label_start = at.checked_add(1).ok_or(Error::Limit)?;
             }
             return Ok(false);
         }
-        if self.suffix {
+        if self.boundary.suffix {
             if !matches!(byte, b' ' | b'\t' | 11 | 12) {
                 return Err(Error::Pem);
             }
             return Ok(false);
         }
         if byte == b'-' {
-            self.dashes = self.dashes.checked_add(1).ok_or(Error::Limit)?;
-            if self.dashes == 5 {
-                if self.separator {
+            self.boundary.dashes = self.boundary.dashes.checked_add(1).ok_or(Error::Limit)?;
+            if self.boundary.dashes == 5 {
+                if self.boundary.separator {
                     return Err(Error::Pem);
                 }
-                self.suffix = true;
+                self.boundary.suffix = true;
                 return Ok(true);
             }
             return Ok(false);
         }
-        if self.dashes > 1 {
+        if self.boundary.dashes > 1 {
             return Err(Error::Pem);
         }
         self.label_dash()?;
         let separated = byte == b' ';
-        let misplaced_space = separated & ((self.label_len == 0) | self.separator);
-        let unprintable = !separated & !(33..=126).contains(&byte);
-        if misplaced_space | unprintable {
+        if matches!(
+            (self.boundary.label_len, self.boundary.separator, byte),
+            (0, _, b' ') | (_, true, b' ') | (_, _, 0..=31 | 127..)
+        ) {
             return Err(Error::Pem);
         }
-        self.label_len = self.label_len.checked_add(1).ok_or(Error::Limit)?;
-        if self.label_len > MAX_PEM_LABEL {
+        self.boundary.label_len = self.boundary.label_len.checked_add(1).ok_or(Error::Limit)?;
+        if self.boundary.label_len > MAX_PEM_LABEL {
             return Err(Error::Limit);
         }
-        self.separator = separated;
+        self.boundary.separator = separated;
         Ok(false)
     }
     /// A single dash before another label character separates words of the label.
     fn label_dash(&mut self) -> Result<(), Error> {
-        if self.dashes != 1 {
+        if self.boundary.dashes != 1 {
             return Ok(());
         }
-        if self.label_len == 0 {
+        if self.boundary.label_len == 0 {
             return Err(Error::Pem);
         }
-        if self.separator {
+        if self.boundary.separator {
             return Err(Error::Pem);
         }
-        self.label_len = self.label_len.checked_add(1).ok_or(Error::Limit)?;
-        self.separator = true;
-        self.dashes = 0;
+        self.boundary.label_len = self.boundary.label_len.checked_add(1).ok_or(Error::Limit)?;
+        self.boundary.separator = true;
+        self.boundary.dashes = 0;
         Ok(())
     }
-    fn clear_line(&mut self) {
+    const fn clear_line(&mut self) {
         self.line_len = 0;
-        self.prefix = 0;
-        self.discard = false;
-        self.label_len = 0;
-        self.dashes = 0;
-        self.separator = false;
-        self.suffix = false;
+        self.boundary.prefix = 0;
+        self.boundary.discard = false;
+        self.boundary.label_len = 0;
+        self.boundary.dashes = 0;
+        self.boundary.separator = false;
+        self.boundary.suffix = false;
     }
     fn advance_byte(&mut self, byte: u8) -> Result<Option<Fed<PemEvent>>, Error> {
         let at = self.position;
@@ -2462,12 +2917,12 @@ impl PemBlocks {
             return self.end_line();
         }
         if self.state == 0 {
-            if !self.discard {
+            if !self.boundary.discard {
                 self.boundary(byte, at)?;
             }
             return Ok(None);
         }
-        if (self.state == 1) & (self.line_len == 1) & (byte == b'-') {
+        if matches!((self.state, self.line_len, byte), (1, 1, b'-')) {
             self.state = 2;
         }
         if self.state == 2 {
@@ -2478,8 +2933,7 @@ impl PemBlocks {
     /// Counts the byte against the line and frame limits.
     fn count_byte(&mut self, byte: u8) -> Result<(), Error> {
         self.line_len = self.line_len.checked_add(1).ok_or(Error::Limit)?;
-        let line_end = matches!(byte, b'\r' | b'\n');
-        if !line_end & (self.line_len > MAX_PEM_LINE) {
+        if self.line_len > MAX_PEM_LINE && !matches!(byte, b'\r' | b'\n') {
             return Err(Error::Limit);
         }
         if self.state == 0 {
@@ -2494,10 +2948,11 @@ impl PemBlocks {
     /// The label the current boundary line has named.
     fn label(&self) -> Result<Span, Error> {
         Ok(Span {
-            start: self.label_start,
+            start: self.boundary.label_start,
             end: self
+                .boundary
                 .label_start
-                .checked_add(self.label_len)
+                .checked_add(self.boundary.label_len)
                 .ok_or(Error::Limit)?,
         })
     }
@@ -2505,7 +2960,7 @@ impl PemBlocks {
         if self.state == 2 {
             return Err(Error::Pem);
         }
-        let begin = (self.state == 0) & self.suffix;
+        let begin = (self.state == 0) & self.boundary.suffix;
         let label = self.label()?;
         if !begin {
             self.clear_line();
@@ -2569,11 +3024,8 @@ impl PemBlocks {
         let len = 3usize
             .checked_sub(usize::from(self.pads))
             .ok_or(Error::Pem)?;
-        let bytes = [
-            (self.bits >> 16) as u8,
-            (self.bits >> 8) as u8,
-            self.bits as u8,
-        ];
+        let [_, high, middle, low] = self.bits.to_be_bytes();
+        let bytes = [high, middle, low];
         self.count = self.count.checked_add(len).ok_or(Error::Limit)?;
         if self.count > MAX_PEM_DATA {
             return Err(Error::Limit);
@@ -2634,7 +3086,7 @@ impl Parse for PemBlocks {
                 let at = place.span(*label);
                 match at.of(place.input) {
                     Some(bytes) => {
-                        view.field(ViewName::Is("PEM label"), at, ViewValue::Text(bytes))
+                        view.field(ViewName::Is("PEM label"), at, ViewValue::Text(bytes));
                     }
                     None => view.field(ViewName::Is("PEM label"), at, ViewValue::Missing),
                 }
@@ -2666,7 +3118,7 @@ struct Frame {
 }
 
 impl Frame {
-    fn child(&mut self, frame: Frame) -> Result<(), Error> {
+    fn child(&mut self, frame: Self) -> Result<(), Error> {
         let Some(field) = self.fields.get_mut(frame.slot) else {
             return Err(Error::Shape);
         };
@@ -2693,77 +3145,26 @@ impl Frame {
     }
 
     fn select(&self, tag: Tag) -> Result<(Kind, usize), Error> {
-        use Kind::*;
+        use Kind::{
+            AccessDescription, AlgorithmIdentifier, Attribute, AuthorityKeyIdentifier,
+            BasicConstraints, Boolean, Certificate, CertificateExtensions, Crl, CrlExtensions,
+            DistributionPoint, DistributionPointName, ExplicitVersion, Extension, Extensions,
+            GeneralName, GeneralNames, Integer, Name, Octets, Oid, OtherValue, PublicKeyInfo,
+            RelativeName, RevokedCertificate, TbsCertList, TbsCertificate, Time, Validity, Value,
+            Version,
+        };
         let seq = Tag::SEQUENCE;
         let context = |n| Tag::context(n).as_constructed();
-        let field = |slot: usize, kind: Kind, required: Option<Tag>| {
-            if required.is_some_and(|t| t != tag) || !accepts(kind, tag, required.is_some()) {
-                return Err(Error::Shape);
-            }
-            Ok((kind, slot))
-        };
         match self.kind {
-            Certificate | Crl => match self.next {
-                0 => field(
-                    0,
-                    if self.kind == Certificate {
-                        TbsCertificate
-                    } else {
-                        TbsCertList
-                    },
-                    Some(seq),
-                ),
-                1 => field(1, AlgorithmIdentifier, Some(seq)),
-                2 => field(2, Bits, Some(Tag::BIT_STRING)),
-                _ => Err(Error::Shape),
-            },
-            TbsCertificate => match self.next {
-                0 if tag == context(0) => field(0, ExplicitVersion, Some(context(0))),
-                0 | 1 => field(1, Integer, Some(Tag::INTEGER)),
-                2 => field(2, AlgorithmIdentifier, Some(seq)),
-                3 => field(3, Name, Some(seq)),
-                4 => field(4, Validity, Some(seq)),
-                5 => field(5, Name, Some(seq)),
-                6 => field(6, PublicKeyInfo, Some(seq)),
-                7 if tag == Tag::context(1) && self.flags & 3 != 0 => field(7, Bits, Some(tag)),
-                7 | 8 if tag == Tag::context(2) && self.flags & 3 != 0 => field(8, Bits, Some(tag)),
-                7..=9 if tag == context(3) && self.flags & 3 == 2 => {
-                    field(9, CertificateExtensions, Some(tag))
-                }
-                _ => Err(Error::Version),
-            },
-            TbsCertList => match self.next {
-                0 if tag == Tag::INTEGER => field(0, Version, Some(tag)),
-                0 | 1 => field(1, AlgorithmIdentifier, Some(seq)),
-                2 => field(2, Name, Some(seq)),
-                3 => field(3, Time, None),
-                4 if is_time(tag) => field(4, Time, None),
-                4 | 5 if tag == seq => field(5, Revoked, Some(seq)),
-                4..=6 if tag == context(0) && self.flags & 3 == 1 => {
-                    field(6, CrlExtensions, Some(tag))
-                }
-                _ => Err(Error::Version),
-            },
-            RevokedCertificate => match self.next {
-                0 => field(0, Integer, Some(Tag::INTEGER)),
-                1 => field(1, Time, None),
-                2 => field(2, Extensions, Some(seq)),
-                _ => Err(Error::Shape),
-            },
-            AlgorithmIdentifier => match self.next {
-                0 => field(0, Oid, Some(Tag::OID)),
-                1 if self.flags == 0 => field(1, Raw, None),
-                1 if self.flags == 2 => field(1, Oid, Some(Tag::OID)),
-                _ => Err(Error::Value),
-            },
-            PublicKeyInfo => match self.next {
-                0 => field(0, AlgorithmIdentifier, Some(seq)),
-                1 => field(1, Bits, Some(Tag::BIT_STRING)),
-                _ => Err(Error::Shape),
-            },
+            Certificate | Crl | RevokedCertificate | AlgorithmIdentifier | PublicKeyInfo => {
+                self.select_signed_record_field(tag)
+            }
+            TbsCertificate => self.select_tbs_certificate(tag),
+            TbsCertList => self.select_tbs_cert_list(tag),
             Attribute | AccessDescription => match self.next {
-                0 => field(0, Oid, Some(Tag::OID)),
-                1 => field(
+                0 => Self::select_field(tag, 0, Oid, Some(Tag::OID)),
+                1 => Self::select_field(
+                    tag,
                     1,
                     if self.kind == Attribute {
                         Value
@@ -2774,74 +3175,97 @@ impl Frame {
                 ),
                 _ => Err(Error::Shape),
             },
-            Validity if self.next < 2 => field(self.next, Time, None),
+            Validity if self.next < 2 => Self::select_field(tag, self.next, Time, None),
             Extension => match self.next {
-                0 => field(0, Oid, Some(Tag::OID)),
-                1 if tag == Tag::BOOLEAN => field(1, Boolean, Some(tag)),
-                1 | 2 => field(2, Octets, Some(Tag::OCTET_STRING)),
+                0 => Self::select_field(tag, 0, Oid, Some(Tag::OID)),
+                1 if tag == Tag::BOOLEAN => Self::select_field(tag, 1, Boolean, Some(tag)),
+                1 | 2 => Self::select_field(tag, 2, Octets, Some(Tag::OCTET_STRING)),
                 _ => Err(Error::Shape),
             },
             BasicConstraints => match self.next {
-                0 if tag == Tag::BOOLEAN => field(0, Boolean, Some(tag)),
-                0 | 1 if self.flags & 1 != 0 => field(1, Integer, Some(Tag::INTEGER)),
+                0 if tag == Tag::BOOLEAN => Self::select_field(tag, 0, Boolean, Some(tag)),
+                0 | 1 if self.flags & 1 != 0 => {
+                    Self::select_field(tag, 1, Integer, Some(Tag::INTEGER))
+                }
                 _ => Err(Error::Value),
             },
-            AuthorityKeyIdentifier => {
-                let slot = match tag {
-                    t if t == Tag::context(0) => 0,
-                    t if t == context(1) => 1,
-                    t if t == Tag::context(2) => 2,
-                    _ => return Err(Error::Shape),
-                };
-                if slot < self.next {
-                    return Err(Error::Shape);
-                }
-                field(
-                    slot,
-                    match slot {
-                        0 => Octets,
-                        1 => GeneralNames,
-                        _ => Integer,
-                    },
-                    Some(tag),
-                )
-            }
-            DistributionPoint => {
-                let slot = match tag {
-                    t if t == context(0) => 0,
-                    t if t == Tag::context(1) => 1,
-                    t if t == context(2) => 2,
-                    _ => return Err(Error::Shape),
-                };
-                if slot < self.next {
-                    return Err(Error::Shape);
-                }
-                field(
-                    slot,
-                    match slot {
-                        0 => DistributionPointName,
-                        1 => ReasonFlags,
-                        _ => GeneralNames,
-                    },
-                    Some(tag),
-                )
-            }
+            AuthorityKeyIdentifier | DistributionPoint => self.select_ordered_context(tag),
             DistributionPointName if self.next == 0 => match tag {
-                t if t == context(0) => field(0, GeneralNames, Some(t)),
-                t if t == context(1) => field(0, RelativeName, Some(t)),
+                t if t == context(0) => Self::select_field(tag, 0, GeneralNames, Some(t)),
+                t if t == context(1) => Self::select_field(tag, 0, RelativeName, Some(t)),
                 _ => Err(Error::Shape),
             },
             GeneralName if self.tag == context(0) => match self.next {
-                0 => field(0, Oid, Some(Tag::OID)),
-                1 => field(1, OtherValue, Some(context(0))),
+                0 => Self::select_field(tag, 0, Oid, Some(Tag::OID)),
+                1 => Self::select_field(tag, 1, OtherValue, Some(context(0))),
                 _ => Err(Error::Shape),
             },
-            GeneralName if self.tag == context(4) && self.next == 0 => field(0, Name, Some(seq)),
-            CertificateExtensions | CrlExtensions if self.next == 0 => {
-                field(0, Extensions, Some(seq))
+            GeneralName if self.tag == context(4) && self.next == 0 => {
+                Self::select_field(tag, 0, Name, Some(seq))
             }
-            ExplicitVersion if self.next == 0 => field(0, Version, Some(Tag::INTEGER)),
-            OtherValue if self.next == 0 => field(0, Value, None),
+            CertificateExtensions | CrlExtensions if self.next == 0 => {
+                Self::select_field(tag, 0, Extensions, Some(seq))
+            }
+            ExplicitVersion if self.next == 0 => {
+                Self::select_field(tag, 0, Version, Some(Tag::INTEGER))
+            }
+            OtherValue if self.next == 0 => Self::select_field(tag, 0, Value, None),
+            _ => self.select_item(tag),
+        }
+    }
+
+    fn select_signed_record_field(&self, tag: Tag) -> Result<(Kind, usize), Error> {
+        use Kind::{
+            AlgorithmIdentifier, Bits, Certificate, Crl, Extensions, Integer, Oid, PublicKeyInfo,
+            Raw, RevokedCertificate, TbsCertList, TbsCertificate, Time,
+        };
+        let seq = Tag::SEQUENCE;
+        match self.kind {
+            Certificate | Crl => match self.next {
+                0 => Self::select_field(
+                    tag,
+                    0,
+                    if self.kind == Certificate {
+                        TbsCertificate
+                    } else {
+                        TbsCertList
+                    },
+                    Some(seq),
+                ),
+                1 => Self::select_field(tag, 1, AlgorithmIdentifier, Some(seq)),
+                2 => Self::select_field(tag, 2, Bits, Some(Tag::BIT_STRING)),
+                _ => Err(Error::Shape),
+            },
+            RevokedCertificate => match self.next {
+                0 => Self::select_field(tag, 0, Integer, Some(Tag::INTEGER)),
+                1 => Self::select_field(tag, 1, Time, None),
+                2 => Self::select_field(tag, 2, Extensions, Some(seq)),
+                _ => Err(Error::Shape),
+            },
+            AlgorithmIdentifier => match self.next {
+                0 => Self::select_field(tag, 0, Oid, Some(Tag::OID)),
+                1 if self.flags == 0 => Self::select_field(tag, 1, Raw, None),
+                1 if self.flags == 2 => Self::select_field(tag, 1, Oid, Some(Tag::OID)),
+                _ => Err(Error::Value),
+            },
+            PublicKeyInfo => match self.next {
+                0 => Self::select_field(tag, 0, AlgorithmIdentifier, Some(seq)),
+                1 => Self::select_field(tag, 1, Bits, Some(Tag::BIT_STRING)),
+                _ => Err(Error::Shape),
+            },
+            _ => Err(Error::Shape),
+        }
+    }
+
+    fn select_item(&self, tag: Tag) -> Result<(Kind, usize), Error> {
+        use Kind::{
+            AccessDescription, Attribute, AuthorityInfoAccess, CrlDistributionPoints,
+            DistributionPoint, ExtendedKeyUsage, Extension, Extensions, GeneralName, GeneralNames,
+            IssuerAltName, Name, Oid, Raw, Rdn, RelativeName, Revoked, RevokedCertificate,
+            SubjectAltName, Value,
+        };
+        let seq = Tag::SEQUENCE;
+        match self.kind {
             Name => self.item(tag, Rdn, Some(Tag::SET), MAX_RDNS),
             Rdn | RelativeName => self.item(tag, Attribute, Some(seq), MAX_RDN_ATTRIBUTES),
             Extensions => self.item(tag, Extension, Some(seq), MAX_EXTENSIONS),
@@ -2864,6 +3288,87 @@ impl Frame {
         }
     }
 
+    fn select_tbs_certificate(&self, tag: Tag) -> Result<(Kind, usize), Error> {
+        use Kind::{
+            AlgorithmIdentifier, Bits, CertificateExtensions, ExplicitVersion, Integer, Name,
+            PublicKeyInfo, Validity,
+        };
+        let seq = Tag::SEQUENCE;
+        let context = |n| Tag::context(n).as_constructed();
+        match self.next {
+            0 if tag == context(0) => Self::select_field(tag, 0, ExplicitVersion, Some(context(0))),
+            0 | 1 => Self::select_field(tag, 1, Integer, Some(Tag::INTEGER)),
+            2 => Self::select_field(tag, 2, AlgorithmIdentifier, Some(seq)),
+            3 => Self::select_field(tag, 3, Name, Some(seq)),
+            4 => Self::select_field(tag, 4, Validity, Some(seq)),
+            5 => Self::select_field(tag, 5, Name, Some(seq)),
+            6 => Self::select_field(tag, 6, PublicKeyInfo, Some(seq)),
+            7 if tag == Tag::context(1) && self.flags & 3 != 0 => {
+                Self::select_field(tag, 7, Bits, Some(tag))
+            }
+            7 | 8 if tag == Tag::context(2) && self.flags & 3 != 0 => {
+                Self::select_field(tag, 8, Bits, Some(tag))
+            }
+            7..=9 if tag == context(3) && self.flags & 3 == 2 => {
+                Self::select_field(tag, 9, CertificateExtensions, Some(tag))
+            }
+            _ => Err(Error::Version),
+        }
+    }
+
+    fn select_tbs_cert_list(&self, tag: Tag) -> Result<(Kind, usize), Error> {
+        use Kind::{AlgorithmIdentifier, CrlExtensions, Name, Revoked, Time, Version};
+        let seq = Tag::SEQUENCE;
+        let context = |n| Tag::context(n).as_constructed();
+        match self.next {
+            0 if tag == Tag::INTEGER => Self::select_field(tag, 0, Version, Some(tag)),
+            0 | 1 => Self::select_field(tag, 1, AlgorithmIdentifier, Some(seq)),
+            2 => Self::select_field(tag, 2, Name, Some(seq)),
+            3 => Self::select_field(tag, 3, Time, None),
+            4 if is_time(tag) => Self::select_field(tag, 4, Time, None),
+            4 | 5 if tag == seq => Self::select_field(tag, 5, Revoked, Some(seq)),
+            4..=6 if tag == context(0) && self.flags & 3 == 1 => {
+                Self::select_field(tag, 6, CrlExtensions, Some(tag))
+            }
+            _ => Err(Error::Version),
+        }
+    }
+
+    fn select_ordered_context(&self, tag: Tag) -> Result<(Kind, usize), Error> {
+        use Kind::{
+            AuthorityKeyIdentifier, DistributionPoint, DistributionPointName, GeneralNames,
+            Integer, Octets, ReasonFlags,
+        };
+        if tag.class != Class::ContextSpecific {
+            return Err(Error::Shape);
+        }
+        let (kind, slot, constructed) = match (self.kind, tag.number) {
+            (AuthorityKeyIdentifier, 0) => (Octets, 0, false),
+            (AuthorityKeyIdentifier, 1) => (GeneralNames, 1, true),
+            (AuthorityKeyIdentifier, 2) => (Integer, 2, false),
+            (DistributionPoint, 0) => (DistributionPointName, 0, true),
+            (DistributionPoint, 1) => (ReasonFlags, 1, true),
+            (DistributionPoint, 2) => (GeneralNames, 2, true),
+            _ => return Err(Error::Shape),
+        };
+        if tag.constructed != constructed || slot < self.next {
+            return Err(Error::Shape);
+        }
+        Ok((kind, slot))
+    }
+
+    fn select_field(
+        tag: Tag,
+        slot: usize,
+        kind: Kind,
+        required: Option<Tag>,
+    ) -> Result<(Kind, usize), Error> {
+        if required.is_some_and(|t| t != tag) || !accepts(kind, tag, required.is_some()) {
+            return Err(Error::Shape);
+        }
+        Ok((kind, slot))
+    }
+
     fn field(&mut self, tag: Tag) -> Result<(Kind, usize), Error> {
         let (kind, slot) = self.select(tag)?;
         self.next = slot.checked_add(1).ok_or(Error::Limit)?;
@@ -2884,48 +3389,42 @@ impl Frame {
         flags: 0,
     };
 
-    fn field_name(parent: Kind, slot: usize, kind: Kind) -> &'static str {
-        use Kind::*;
+    const fn field_name(parent: Kind, slot: usize, kind: Kind) -> &'static str {
+        use Kind::{
+            AccessDescription, AlgorithmIdentifier, Attribute, AuthorityKeyIdentifier,
+            BasicConstraints, Certificate, Crl, DistributionPoint, Extension, PublicKeyInfo,
+            RevokedCertificate, TbsCertList, TbsCertificate, Validity,
+        };
         match (parent, slot) {
             (Certificate | Crl, 0) => "to be signed",
-            (Certificate | Crl, 1) => "signature algorithm",
+            (Certificate | Crl | TbsCertList, 1) | (TbsCertificate, 2) => "signature algorithm",
             (Certificate | Crl, 2) => "signature",
-            (TbsCertificate, 0) => "version",
-            (TbsCertificate, 1) => "serial number",
-            (TbsCertificate, 2) => "signature algorithm",
-            (TbsCertificate, 3) => "issuer",
+            (TbsCertificate | TbsCertList, 0) => "version",
+            (TbsCertificate, 1) | (RevokedCertificate, 0) | (AuthorityKeyIdentifier, 2) => {
+                "serial number"
+            }
+            (TbsCertificate, 3) | (TbsCertList, 2) | (AuthorityKeyIdentifier, 1) => "issuer",
             (TbsCertificate, 4) => "validity",
             (TbsCertificate, 5) => "subject",
-            (TbsCertificate, 6) => "public key",
+            (TbsCertificate, 6) | (PublicKeyInfo, 1) => "public key",
             (TbsCertificate, 7) => "issuer unique identifier",
             (TbsCertificate, 8) => "subject unique identifier",
-            (TbsCertificate, 9) => "extensions",
-            (TbsCertList, 0) => "version",
-            (TbsCertList, 1) => "signature algorithm",
-            (TbsCertList, 2) => "issuer",
+            (TbsCertificate, 9) | (TbsCertList, 6) | (RevokedCertificate, 2) => "extensions",
             (TbsCertList, 3) => "this update",
             (TbsCertList, 4) => "next update",
             (TbsCertList, 5) => "revoked certificates",
-            (TbsCertList, 6) => "extensions",
-            (RevokedCertificate, 0) => "serial number",
             (RevokedCertificate, 1) => "revocation date",
-            (RevokedCertificate, 2) => "extensions",
-            (AlgorithmIdentifier, 0) => "algorithm",
+            (AlgorithmIdentifier | PublicKeyInfo, 0) => "algorithm",
             (AlgorithmIdentifier, 1) => "parameters",
-            (PublicKeyInfo, 0) => "algorithm",
-            (PublicKeyInfo, 1) => "public key",
             (Attribute, 0) => "type",
-            (Attribute, 1) => "value",
+            (Attribute, 1) | (Extension, 2) => "value",
             (Validity, 0) => "not before",
             (Validity, 1) => "not after",
             (Extension, 0) => "identifier",
             (Extension, 1) => "critical",
-            (Extension, 2) => "value",
             (BasicConstraints, 0) => "certificate authority",
             (BasicConstraints, 1) => "path length",
             (AuthorityKeyIdentifier, 0) => "key identifier",
-            (AuthorityKeyIdentifier, 1) => "issuer",
-            (AuthorityKeyIdentifier, 2) => "serial number",
             (DistributionPoint, 0) => "distribution point",
             (DistributionPoint, 1) => "reasons",
             (DistributionPoint, 2) => "CRL issuer",
@@ -2945,29 +3444,35 @@ impl Frame {
         if self.count >= limit {
             return Err(Error::Limit);
         }
-        if required.is_some_and(|t| t != tag) || !accepts(kind, tag, required.is_some()) {
-            return Err(Error::Shape);
-        }
-        Ok((kind, 0))
+        Self::select_field(tag, 0, kind, required)
     }
 
     fn complete(&self) -> bool {
-        use Kind::*;
+        use Kind::{
+            AccessDescription, AlgorithmIdentifier, Attribute, AuthorityInfoAccess,
+            AuthorityKeyIdentifier, Certificate, CertificateExtensions, Crl, CrlDistributionPoints,
+            CrlExtensions, DistributionPoint, DistributionPointName, ExplicitVersion,
+            ExtendedKeyUsage, Extension, Extensions, GeneralName, GeneralNames, IssuerAltName,
+            OtherValue, PublicKeyInfo, Rdn, RelativeName, RevokedCertificate, SubjectAltName,
+            TbsCertList, TbsCertificate, Validity,
+        };
         match self.kind {
-            Certificate | Crl => self.next == 3,
+            Certificate | Crl | Extension => self.next == 3,
             TbsCertificate => self.next >= 7,
             TbsCertList => self.next >= 4,
             RevokedCertificate => self.next >= 2,
             AlgorithmIdentifier => self.next >= 1 && (self.flags != 2 || self.next == 2),
             PublicKeyInfo | Attribute | Validity | AccessDescription => self.next == 2,
-            Extension => self.next == 3,
             ExplicitVersion
             | CertificateExtensions
             | CrlExtensions
             | DistributionPointName
             | OtherValue => self.next == 1,
-            GeneralName if self.tag.number == 0 => self.next == 2,
-            GeneralName if self.tag.number == 4 => self.next == 1,
+            GeneralName => match self.tag.number {
+                0 => self.next == 2,
+                4 => self.next == 1,
+                _ => true,
+            },
             Rdn
             | RelativeName
             | Extensions
@@ -3000,7 +3505,11 @@ impl Frame {
     }
 
     fn finish(&mut self) -> Result<(), Error> {
-        use Kind::*;
+        use Kind::{
+            AuthorityInfoAccess, CrlDistributionPoints, CrlNumber, CrlReason, ExtendedKeyUsage,
+            Extensions, GeneralName, GeneralNames, IssuerAltName, KeyUsage, Name, Raw, Rdn,
+            ReasonFlags, RelativeName, Revoked, SubjectAltName, SubjectKeyIdentifier, Time, Value,
+        };
         if !self.complete() {
             return Err(Error::Shape);
         }
@@ -3035,13 +3544,13 @@ impl Frame {
     }
 }
 
-fn is_time(tag: Tag) -> bool {
+const fn is_time(tag: Tag) -> bool {
     matches!(tag, Tag::UTC_TIME | Tag::GENERALIZED_TIME)
 }
 
 /// Where a URI name is after this byte: 0 at the start, 1 in the scheme, 2
 /// at the colon, 3 past it, 4 when the scheme is malformed.
-fn uri_state(uri: u8, byte: u8) -> u8 {
+const fn uri_state(uri: u8, byte: u8) -> u8 {
     match uri {
         0 if byte.is_ascii_alphabetic() => 1,
         1 => uri_scheme_state(byte),
@@ -3050,7 +3559,7 @@ fn uri_state(uri: u8, byte: u8) -> u8 {
     }
 }
 /// A scheme is letters, digits, '+', '-' and '.' up to the colon.
-fn uri_scheme_state(byte: u8) -> u8 {
+const fn uri_scheme_state(byte: u8) -> u8 {
     if byte == b':' {
         return 2;
     }
@@ -3058,14 +3567,17 @@ fn uri_scheme_state(byte: u8) -> u8 {
     if scheme { 1 } else { 4 }
 }
 /// The largest top-level item of this kind.
-fn max_length(kind: Kind) -> usize {
+const fn max_length(kind: Kind) -> usize {
     match kind {
         Kind::Certificate | Kind::TbsCertificate => MAX_CERT,
         _ => MAX_CRL,
     }
 }
 fn accepts(kind: Kind, tag: Tag, implicit: bool) -> bool {
-    use Kind::*;
+    use Kind::{
+        Bits, Boolean, CrlNumber, CrlReason, GeneralName, Integer, KeyUsage, Octets, Oid, Raw, Rdn,
+        ReasonFlags, SubjectKeyIdentifier, Time, Value, Version,
+    };
     if implicit {
         return true;
     }
@@ -3089,8 +3601,17 @@ fn accepts(kind: Kind, tag: Tag, implicit: bool) -> bool {
 }
 
 impl Kind {
-    fn name(self) -> &'static str {
-        use Kind::*;
+    const fn name(self) -> &'static str {
+        use Kind::{
+            AccessDescription, AlgorithmIdentifier, Attribute, AuthorityInfoAccess,
+            AuthorityKeyIdentifier, BasicConstraints, Bits, Boolean, Certificate,
+            CertificateExtensions, Crl, CrlDistributionPoints, CrlExtensions, CrlNumber, CrlReason,
+            DistributionPoint, DistributionPointName, ExplicitVersion, ExtendedKeyUsage, Extension,
+            Extensions, GeneralName, GeneralNames, Integer, IssuerAltName, KeyUsage, Name, Octets,
+            Oid, OtherValue, PublicKeyInfo, Raw, Rdn, ReasonFlags, RelativeName, Revoked,
+            RevokedCertificate, SubjectAltName, SubjectKeyIdentifier, TbsCertList, TbsCertificate,
+            Time, Validity, Value, Version,
+        };
         match self {
             Certificate => "certificate",
             TbsCertificate => "to be signed certificate",

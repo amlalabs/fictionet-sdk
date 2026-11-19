@@ -1,4 +1,6 @@
 import WirePrelude
+import SerialArithmetic
+import WireVarint
 import QuicProtoSpec.Version
 import QuicProtoSpec.Types
 
@@ -296,30 +298,27 @@ where
     | a :: b :: r => UInt8.ofNat (16 * hexDigit a + hexDigit b) :: go r
     | _ => []
 
-/-! ## Variable-length integers (RFC 9000 section 16) -/
+/-! ## Variable-length integers (RFC 9000 section 16)
+
+The integer is the shared one in `WireVarint` (`Wire.Varint`), which HTTP/3
+uses too. Its definitions there are the ones that were here;
+`QuicVarintEquivalence` proves each equal to its earlier text. -/
 
 /-- Largest value a varint carries: 2^62-1 (section 16, Table 4). -/
-def varintMax : Nat := 2 ^ 62 - 1
+abbrev varintMax : Nat := Wire.Varint.max
 
 /-- Section 16: `bs` is a varint encoding of `v`. The two most significant
 bits of the first byte are the base-2 logarithm `k` of the length
 `2^k` (1, 2, 4 or 8 bytes); the value is the remaining `8*2^k - 2` bits in
 network byte order. Values need not use the shortest length (section 16:
 "Values do not need to be encoded on the minimum number of bytes"). -/
-def VarintEnc (v : Nat) (bs : Bytes) : Prop :=
-  ∃ k : Fin 4,
-    bs.length = 2 ^ k.val ∧
-    v < 2 ^ (8 * 2 ^ k.val - 2) ∧
-    beNat bs = k.val * 2 ^ (8 * 2 ^ k.val - 2) + v
+abbrev VarintEnc (v : Nat) (bs : Bytes) : Prop := Wire.Varint.Encodes v bs
 
 /-- Section 16, Table 4: the shortest length that holds `v`. -/
-def varintMinLen (v : Nat) : Nat :=
-  if v < 2 ^ 6 then 1
-  else if v < 2 ^ 14 then 2
-  else if v < 2 ^ 30 then 4
-  else 8
+abbrev varintMinLen (v : Nat) : Nat := Wire.Varint.minWidth v
 
-/-- Shortest encoding; required for the Frame Type field (12.4). -/
+/-- Shortest encoding; required for the Frame Type field (12.4). This is a
+rule of the Frame Type field, not of the integer, so it stays here. -/
 def VarintMinEnc (v : Nat) (bs : Bytes) : Prop :=
   VarintEnc v bs ∧ bs.length = varintMinLen v
 
@@ -983,15 +982,12 @@ def pnMax : Nat := 2 ^ 62 - 1
 /-- 17.1 and A.3: Figure 47's recovered packet number, before the separate
 packet-number range check. The overflow guard suppresses adding a window;
 it does not subtract a window from an already out-of-range candidate.
-`expected` is the largest successfully processed packet number plus one. -/
+`expected` is the largest successfully processed packet number plus one.
+This is the shared sample reconstruction `SerialArithmetic.Quic.appendixCandidate`
+(core/verification/serial-spec); `QuicSpec.PnEquivalence.pnDecode_eq` proves it
+is the Figure 47 inequalities this spec stated before. -/
 def PnDecode (expected pnLen truncated full : Nat) : Prop :=
-  let win := 2 ^ (8 * pnLen)
-  let candidate := expected / win * win + truncated
-  full = if candidate + win / 2 ≤ expected ∧ candidate + win < 2 ^ 62 then
-    candidate + win
-  else if expected + win / 2 < candidate ∧ win ≤ candidate then
-    candidate - win
-  else candidate
+  full = SerialArithmetic.Quic.appendixCandidate expected pnLen truncated
 
 /-- A.3 example: largest 0xa82f30ea, 16-bit value 0x9b32 decodes to
 0xa82f9b32. -/
@@ -1372,7 +1368,7 @@ example : ¬ VarintEnc 37 (ofHex "40") := by
   decide
 
 example : ¬ VarintMinEnc 1 (ofHex "4001") := by
-  simp [VarintMinEnc, varintMinLen, ofHex, ofHex.go]
+  simp [VarintMinEnc, varintMinLen, Wire.Varint.minWidth, Wire.Varint.minTag, ofHex, ofHex.go]
 
 example : AckNegative 0 1 [] := by
   unfold AckNegative ackIntervals ackFollowing

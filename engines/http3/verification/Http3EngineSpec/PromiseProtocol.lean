@@ -25,7 +25,7 @@ theorem promise_wire_parse (push : Nat) (block : Bytes) (bounded : VarInt push) 
     Http3Spec.checkPayload (promiseWire push block) =
       { frame := some (.pushPromise push block) } := by
   have small : push < 2 ^ 62 := by
-    unfold VarInt Http3Spec.varintMax at bounded
+    unfold VarInt Http3Spec.varintMax Wire.Varint.max at bounded
     omega
   have parsed := Http3Spec.varint_encoding_reads (Http3Spec.Writing.integer_encoding push small) block
   simp [promiseWire, Http3Spec.checkPayload, Http3Spec.FrameType.pushPromise,

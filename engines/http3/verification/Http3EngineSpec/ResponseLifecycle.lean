@@ -5,10 +5,7 @@ namespace Http3Engine.Refinement
 theorem ResponseState.retireStream {state : Connection} (valid : ResponseState state)
     (id : Nat) : ResponseState (Http3Engine.retireStream state id) := by
   intro other row found
-  simp only [Http3Engine.retireStream] at found
-  split at found
-  · cases found
-  · exact valid other row found
+  exact valid other row (Admission.of_clearAt_eq_some found).2
 
 theorem ResponseState.retirePush {state : Connection} (valid : ResponseState state)
     (push : Nat) : ResponseState (Http3Engine.retirePush state push) := valid

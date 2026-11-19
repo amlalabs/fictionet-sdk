@@ -16,3 +16,6 @@ package protoHttp3Spec where
 @[default_target] lean_lib Http3Fields
 @[default_target] lean_lib Http3Message
 @[default_target] lean_lib Http3MessageStream
+-- The varint definitions the shared WireVarint replaced, kept as they were,
+-- and their equivalence with the shared ones.
+@[default_target] lean_lib Http3VarintEquivalence

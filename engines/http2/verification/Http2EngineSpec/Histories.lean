@@ -61,10 +61,13 @@ theorem ping_ack_bounded (c : Connection) (x limit : Nat) (bound : PingsBounded 
     exact bound
 
 /-- SETTINGS state includes the ordered wire entries and their timestamps,
-    not only the fixed-size value snapshots. -/
+    not only the fixed-size value snapshots. A frame is stamped when the
+    transport takes it, so this memory bound allows fewer stamps than
+    frames; `SettingsPending.reachable_timed` proves the unstamped ones are
+    still queued. -/
 structure SettingsBounded (c : Connection) : Prop where
   settings : c.unacked.length ≤ c.settingsLimit
-  timestamps : c.settingsSentAt.length = c.unacked.length
+  timestamps : c.settingsSentAt.length ≤ c.unacked.length
   entries : c.unackedEntries.length = c.unacked.length
   entrySizes : ∀ xs ∈ c.unackedEntries, 6 * xs.length ≤ MaxFrame
   waiting : c.waiting = none
@@ -79,6 +82,12 @@ theorem SettingsBounded.same {c next : Connection} (h : SettingsBounded c)
   · rw [entries, settings]; exact h.entries
   · rw [entries]; exact h.entrySizes
   · rw [waiting]; exact h.waiting
+
+/-- RFC 9113 section 6.5.3: starting a written frame's timer keeps at most
+    one stamp per unacknowledged frame. -/
+theorem SettingsBounded.stamp {c : Connection} (h : SettingsBounded c) (s : State) :
+    SettingsBounded (stampWritten s c) :=
+  ⟨h.settings, writtenStamps_length s c h.timestamps, h.entries, h.entrySizes, h.waiting⟩
 
 theorem send_settings_bounded (c : Connection) (ps : List Setting)
     (bound : SettingsBounded c) (peerFrame : c.peerSettings.maxFrameSize ≤ MaxFrame) :
@@ -95,7 +104,9 @@ theorem send_settings_bounded (c : Connection) (ps : List Setting)
       have room : c.unacked.length < c.settingsLimit := allowed.2.2.1
       have size : ps.length * 6 ≤ c.peerSettings.maxFrameSize := allowed.2.2.2.2.1
       refine ⟨by simp; omega, ?_, ?_, ?_, bound.waiting⟩
-      · simpa using bound.timestamps
+      · have := bound.timestamps
+        simp only [List.length_append, List.length_singleton]
+        omega
       · simpa using bound.entries
       · intro xs member
         simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at member
@@ -115,9 +126,11 @@ theorem ack_settings_bounded (c : Connection) (bound : SettingsBounded c) :
       simp only [List.length_cons] at before
       change rest.length ≤ c.settingsLimit
       omega
-    · change (c.settingsSentAt.drop 1).length = rest.length
-      rw [List.length_drop, bound.timestamps, pending]
-      simp
+    · change (c.settingsSentAt.drop 1).length ≤ rest.length
+      have stamps := bound.timestamps
+      rw [pending] at stamps
+      simp only [List.length_drop, List.length_cons] at stamps ⊢
+      omega
     · change (c.unackedEntries.drop 1).length = rest.length
       rw [List.length_drop, bound.entries, pending]
       simp
@@ -132,7 +145,7 @@ theorem start_settings_bounded (cfg : Config) (s : State) (started : cfg.start =
     simp only [Bool.and_eq_true, decide_eq_true_eq] at valid
     injection started with same
     subst same
-    refine ⟨?_, rfl, rfl, ?_, rfl⟩
+    refine ⟨?_, Nat.zero_le _, rfl, ?_, rfl⟩
     · change 1 ≤ cfg.outstandingSettingsLimit
       omega
     · intro xs member

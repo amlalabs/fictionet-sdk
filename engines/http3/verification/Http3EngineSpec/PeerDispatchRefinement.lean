@@ -75,8 +75,8 @@ theorem run_core_peer_dispatch_refines {c : Config} (configuration : ConfigValid
       | error fault => simp [result, Except.toOption] at decoded
       | ok frame => simp [decodedPeerFrame, result, Except.toOption]
     refine ⟨row, raw, limits, found, ?_, parsed, ?_⟩
-    · have typeFits : raw.type < 2 ^ 62 := by unfold VarInt Http3Spec.varintMax at typeBound; omega
-      have lengthFits : raw.payload.length < 2 ^ 62 := by unfold VarInt Http3Spec.varintMax at lengthBound; omega
+    · have typeFits : raw.type < 2 ^ 62 := by unfold VarInt Http3Spec.varintMax Wire.Varint.max at typeBound; omega
+      have lengthFits : raw.payload.length < 2 ^ 62 := by unfold VarInt Http3Spec.varintMax Wire.Varint.max at lengthBound; omega
       exact ⟨_, by simpa only [List.append_nil] using Http3Spec.raw_frame_reads raw typeFits lengthFits []⟩
     · exact run_frame_protocol_refines configuration negotiation execution id row raw limits _
         duplicates excess recover false found source typeBound parsed ready
@@ -116,7 +116,7 @@ theorem run_core_peer_dispatch_refines {c : Config} (configuration : ConfigValid
   case finish id provider direction => exact run_finish_input_protocol_refines configuration execution id false
   case reset id error provider wire direction => exact receive_reset_refines c state id error
   case stop id error provider wire direction => exact run_stop_protocol_refines execution id error direction
-  case ignored id bytes valid =>
+  case ignored id bytes valid _ =>
     obtain ⟨row, found, ignored⟩ := valid
     exact ⟨row, found, ignored, receiveUnknown_outcome c state bytes.length⟩
   case resume id duplicates excess recover => exact run_resume_protocol_refines configuration execution id duplicates excess recover false

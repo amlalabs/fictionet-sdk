@@ -1,0 +1,949 @@
+use fictionet_core::{Piece, Time};
+use fictionet_engine_quic_shape::stream::{control::SendLimits, send::SendBuffer};
+use fictionet_engine_quic_shape::testing::Mask;
+use fictionet_engine_quic_shape::*;
+
+type Conn = Connection<Mask>;
+
+fn config(role: Role, local: u8, peer: u8) -> Config {
+    Config {
+        role,
+        local_cid: [local; CID],
+        local_cid_len: 8,
+        peer_cid: [peer; CID],
+        peer_cid_len: 8,
+        max_ack_delay: 25,
+        idle_timeout: 30_000,
+        active_cid_limit: 4,
+        peer_bidi_limit: 4,
+        peer_uni_limit: 4,
+        max_data_local: 1 << 20,
+        max_data_peer: 1 << 20,
+        max_stream_data_local: 1 << 16,
+        max_stream_data_peer: 1 << 16,
+        key_limit: 1 << 23,
+        integrity_limit: 1 << 23,
+    }
+}
+
+/// A client and a server whose 1-RTT keys match.
+fn pair() -> (Conn, Conn) {
+    let client = Conn::new(
+        &config(Role::Client, 1, 2),
+        Mask { key: [5; 16] },
+        [9; NONCE],
+        Mask { key: [3; 16] },
+        [7; NONCE],
+    )
+    .unwrap();
+    let server = Conn::new(
+        &config(Role::Server, 2, 1),
+        Mask { key: [3; 16] },
+        [7; NONCE],
+        Mask { key: [5; 16] },
+        [9; NONCE],
+    )
+    .unwrap();
+    (client, server)
+}
+
+fn data(len: usize) -> Vec<u8> {
+    (0..len).map(|i| (i % 251) as u8).collect()
+}
+
+fn send(conn: &mut Conn, row: usize, bytes: &[u8]) -> Vec<u8> {
+    let mut packet = vec![0u8; 1452];
+    match conn.send_stream(&mut packet, row, bytes, false, Time(10)) {
+        Ok(total) => {
+            packet.truncate(total);
+            packet
+        }
+        Err(_) => panic!("send refused"),
+    }
+}
+
+fn ack_frame(largest: u64, first: u64, ranges: &[(u64, u64)]) -> Vec<u8> {
+    let mut buf = vec![0u8; 16 + 16 * ranges.len()];
+    buf[0] = 0x02;
+    let mut at = write_varint(&mut buf, 1, largest);
+    at = write_varint(&mut buf, at, 0);
+    at = write_varint(&mut buf, at, ranges.len() as u64);
+    at = write_varint(&mut buf, at, first);
+    for &(gap, len) in ranges {
+        at = write_varint(&mut buf, at, gap);
+        at = write_varint(&mut buf, at, len);
+    }
+    buf.truncate(at);
+    buf
+}
+
+fn protected_frames(sender: &mut Conn, number: u8, frames: &[u8]) -> Vec<u8> {
+    let row = sender.peer_ids.selected;
+    let cid_len = usize::from(sender.peer_ids.length[row]);
+    let pn_offset = 1 + cid_len;
+    let header = pn_offset + 1;
+    let payload = frames.len().max(3);
+    let mut packet = vec![0; header + payload + TAG];
+    packet[0] = 0x40;
+    packet[1..pn_offset].copy_from_slice(&sender.peer_ids.id[row][..cid_len]);
+    packet[pn_offset] = number;
+    packet[header..header + frames.len()].copy_from_slice(frames);
+    assert!(seal_packet(
+        sender.application_write.as_mut().unwrap(),
+        &mut packet,
+        pn_offset,
+        1,
+        payload,
+        u64::from(number),
+    ));
+    packet
+}
+
+struct OwnedRecovery<'a> {
+    sends: SendBuffer<&'a [u8]>,
+    row: usize,
+    verdicts: Vec<StreamRecovery>,
+}
+
+impl<'a> OwnedRecovery<'a> {
+    fn new(row: usize, bytes: &'a [u8]) -> Self {
+        let mut sends = SendBuffer::new(SendLimits {
+            slots: 1,
+            bytes: bytes.len(),
+            segment: bytes.len(),
+            backing: bytes.len(),
+        })
+        .unwrap();
+        sends.write(Piece::new(bytes)).unwrap();
+        Self {
+            sends,
+            row,
+            verdicts: Vec::new(),
+        }
+    }
+}
+
+impl StreamRecoverySink for OwnedRecovery<'_> {
+    fn stream_recovery(&mut self, verdict: StreamRecovery) {
+        assert_eq!(verdict.stream_row, self.row);
+        if verdict.verdict == StreamVerdict::Acknowledged {
+            self.sends
+                .acknowledge(verdict.offset_bytes, verdict.length_bytes);
+        }
+        self.verdicts.push(verdict);
+    }
+}
+
+#[test]
+fn protected_ack_settles_owned_bytes_before_repair_selection() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let bytes = &[17_u8, 34, 51, 68];
+    let mut recovery = OwnedRecovery::new(row, bytes);
+    let _ = send(&mut client, row, &bytes[..2]);
+    let _ = send(&mut client, row, &bytes[2..]);
+
+    let mut packet = protected_frames(&mut server, 0, &ack_frame(1, 0, &[]));
+    let Ok(received) = client.receive_with_recovery(&mut packet, Time(1000), &mut recovery) else {
+        panic!("protected ACK refused");
+    };
+    assert_eq!(received.summary.acked, 1);
+    assert_eq!(received.summary.lost, 1);
+    // Both original records were retired during reception.
+    assert_eq!(client.application.len, 0);
+    assert_eq!(
+        recovery.verdicts,
+        [
+            StreamRecovery {
+                packet_number: 0,
+                stream_row: row,
+                offset_bytes: 0,
+                length_bytes: 2,
+                fin: false,
+                verdict: StreamVerdict::Lost,
+            },
+            StreamRecovery {
+                packet_number: 1,
+                stream_row: row,
+                offset_bytes: 2,
+                length_bytes: 2,
+                fin: false,
+                verdict: StreamVerdict::Acknowledged,
+            },
+        ]
+    );
+    let (offset, repair) = recovery.sends.repair_next(0, 4, 4).unwrap();
+    assert_eq!(offset, 0);
+    assert_eq!(repair, &bytes[..2]);
+    assert_eq!(repair.as_ptr(), bytes.as_ptr());
+
+    let mut packet = [0_u8; 1452];
+    let Ok(written) = client.send_stream(&mut packet, row, repair, false, Time(1000)) else {
+        panic!("repair send refused");
+    };
+    let Ok(repaired) = server.receive(&mut packet[..written], Time(1001)) else {
+        panic!("protected repair refused");
+    };
+    assert_eq!(repaired.summary.stream_bytes, 2);
+    let slot = client.application.slot(2);
+    assert_eq!(client.application.sent_offset[slot], 0);
+    assert_eq!(client.application.sent_stream_bytes[slot], 2);
+}
+
+#[test]
+fn protected_ack_in_rejected_packet_does_not_reach_send_owners() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let bytes = &[17_u8, 34, 51, 68];
+    let mut recovery = OwnedRecovery::new(row, bytes);
+    let _ = send(&mut client, row, bytes);
+
+    let mut frames = ack_frame(0, 0, &[]);
+    frames.push(0xff);
+    let mut packet = protected_frames(&mut server, 0, &frames);
+    assert!(matches!(
+        client.receive_with_recovery(&mut packet, Time(20), &mut recovery),
+        Err(ReceiveError::Close(Error::Unsupported))
+    ));
+    assert!(recovery.verdicts.is_empty());
+    assert_eq!(recovery.sends.repair(0, 4, 4), bytes);
+    assert!(client.application.sent_outstanding[0]);
+}
+
+#[test]
+fn sizes() {
+    println!("connection_bytes={}", std::mem::size_of::<Conn>());
+    println!("packet_space_bytes={}", std::mem::size_of::<PacketSpace>());
+    println!("streams_bytes={}", std::mem::size_of::<Streams>());
+    println!("peer_ids_bytes={}", std::mem::size_of::<PeerIds>());
+    println!(
+        "timers_bytes={}",
+        std::mem::size_of::<fictionet_core::TimerTable<TIMER_ROWS>>()
+    );
+    println!(
+        "rtt_bytes={}",
+        std::mem::size_of::<fictionet_core::rtt::quic::Quic>()
+    );
+    println!("keys_bytes={}", std::mem::size_of::<Keys<Mask>>());
+}
+
+#[test]
+fn varints_round_trip_at_every_length() {
+    for value in [
+        0u64,
+        63,
+        64,
+        16383,
+        16384,
+        (1 << 30) - 1,
+        1 << 30,
+        (1 << 62) - 1,
+    ] {
+        let mut buf = [0u8; 8];
+        let end = write_varint(&mut buf, 0, value);
+        assert_eq!(end, varint_len(value));
+        assert_eq!(read_varint(&buf, 0), Some((value, end)));
+        assert_eq!(read_varint(&buf[..end - 1], 0), None);
+    }
+}
+
+#[test]
+fn stream_data_reaches_the_peer_once() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let bytes = data(1000);
+    let mut packet = send(&mut client, row, &bytes);
+    let copy = packet.clone();
+    let received = match server.receive(&mut packet, Time(20)) {
+        Ok(r) => r,
+        Err(_) => panic!("receive"),
+    };
+    assert_eq!(received.number, 0);
+    assert_eq!(received.summary.stream_bytes, 1000);
+    assert!(received.summary.eliciting);
+    let start = packet.len() - 16 - 1000;
+    assert_eq!(&packet[start..start + 1000], &bytes[..]);
+    let peer_row = server.streams.find(0);
+    assert_eq!(server.streams.recv_high[peer_row], 1000);
+    assert!(server.application.ack_owed);
+    assert_eq!(server.timers.deadline(ACK_TIMER), Some(Time(45)));
+    // The same datagram again is a duplicate after authentication.
+    let mut again = copy;
+    assert!(matches!(
+        server.receive(&mut again, Time(21)),
+        Err(ReceiveError::Discard(Discard::Duplicate))
+    ));
+    assert_eq!(server.streams.recv_high[peer_row], 1000);
+    assert_eq!(client.application.len, 1);
+    assert_eq!(client.application.in_flight, copy_len(&client));
+}
+
+#[test]
+fn empty_fin_and_fin_after_data_use_no_flow_control_credit() {
+    for bytes in [b"".as_slice(), b"data".as_slice()] {
+        let (mut client, mut server) = pair();
+        let row = client.streams.open_local(0).unwrap();
+        let final_size = bytes.len() as u64;
+        client.streams.max_data_peer = final_size;
+        client.streams.send_max[row] = final_size;
+        if !bytes.is_empty() {
+            let mut data = send(&mut client, row, bytes);
+            assert!(server.receive(&mut data, Time(11)).is_ok());
+            assert!(!server.streams.fin_known[server.streams.find(0)]);
+        }
+        let mut packet = [0; 128];
+        let written = client.send_stream(&mut packet, row, b"", true, Time(12));
+        let total = match written {
+            Ok(total) => total,
+            Err(_) => panic!("FIN consumes no credit"),
+        };
+        let fin_packet = client.application.slot(client.application.next - 1);
+        assert_eq!(client.application.sent_offset[fin_packet], final_size);
+        assert_eq!(client.application.sent_stream_bytes[fin_packet], 0);
+        assert!(client.application.sent_fin[fin_packet]);
+        let received = server.receive(&mut packet[..total], Time(13));
+        assert!(matches!(received, Ok(r) if r.summary.stream_bytes == 0));
+        let peer_row = server.streams.find(0);
+        assert!(server.streams.fin_known[peer_row]);
+        assert_eq!(server.streams.final_size[peer_row], final_size);
+        assert_eq!(client.streams.data_sent, final_size);
+        assert!(client.streams.send_fin_known[row]);
+
+        client.streams.raise_max_data(final_size + 1);
+        client.streams.raise_max_stream_data(0, final_size + 1);
+        assert!(matches!(
+            client.send_stream(&mut packet, row, b"x", false, Time(14)),
+            Err(SendRefusal::Blocked)
+        ));
+        assert!(matches!(
+            client.send_stream(&mut packet, row, b"", true, Time(14)),
+            Err(SendRefusal::Blocked)
+        ));
+    }
+}
+
+#[test]
+fn fin_carried_with_data_prevents_extension() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let mut packet = [0; 128];
+    let total = match client.send_stream(&mut packet, row, b"x", true, Time(1)) {
+        Ok(total) => total,
+        Err(_) => panic!("data and FIN should fit"),
+    };
+    let first = client.application.slot(0);
+    assert_eq!(client.application.sent_bytes[first], total as u64);
+    assert_eq!(client.application.sent_stream_bytes[first], 1);
+    assert!(client.application.sent_fin[first]);
+    assert!(server.receive(&mut packet[..total], Time(2)).is_ok());
+    let peer_row = server.streams.find(0);
+    assert!(server.streams.fin_known[peer_row]);
+    assert_eq!(server.streams.final_size[peer_row], 1);
+    assert_eq!(client.streams.send_high[row], 1);
+    assert!(matches!(
+        client.send_stream(&mut packet, row, b"y", false, Time(3)),
+        Err(SendRefusal::Blocked)
+    ));
+    assert_eq!(client.streams.send_high[row], 1);
+}
+
+#[test]
+fn lost_empty_fin_is_repaired_once_and_acknowledged() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let other = client.streams.open_local(4).unwrap();
+    let mut packet = [0; 128];
+    assert!(
+        client
+            .send_stream(&mut packet, row, b"", true, Time(1))
+            .is_ok()
+    );
+    for _ in 0..3 {
+        send(&mut client, other, b"data");
+    }
+    let mut ack = protected_frames(&mut server, 0, &ack_frame(3, 2, &[]));
+    assert!(client.receive(&mut ack, Time(20)).is_ok());
+    assert!(client.streams.send_fin_pending[row]);
+    assert!(!client.streams.send_fin_acknowledged[row]);
+    let total = match client.send_stream(&mut packet, row, b"", false, Time(21)) {
+        Ok(total) => total,
+        Err(_) => panic!("lost FIN should be sent again"),
+    };
+    assert!(server.receive(&mut packet[..total], Time(22)).is_ok());
+    let peer_row = server.streams.find(0);
+    assert!(server.streams.fin_known[peer_row]);
+    assert_eq!(server.streams.final_size[peer_row], 0);
+    let mut ack = protected_frames(&mut server, 1, &ack_frame(4, 0, &[]));
+    assert!(client.receive(&mut ack, Time(23)).is_ok());
+    assert!(client.streams.send_fin_acknowledged[row]);
+    assert!(!client.streams.send_fin_pending[row]);
+    assert!(matches!(
+        client.send_stream(&mut packet, row, b"", true, Time(24)),
+        Err(SendRefusal::Blocked)
+    ));
+}
+
+#[test]
+fn later_eliciting_packets_keep_or_expedite_the_ack_deadline() {
+    let (mut client, mut server) = pair();
+    let mut first = protected_frames(&mut client, 0, &[1]);
+    assert!(server.receive(&mut first, Time(20)).is_ok());
+    assert_eq!(server.timers.deadline(ACK_TIMER), Some(Time(45)));
+    let mut second = protected_frames(&mut client, 1, &[1]);
+    assert!(server.receive(&mut second, Time(40)).is_ok());
+    assert_eq!(server.timers.deadline(ACK_TIMER), Some(Time(40)));
+    let mut third = protected_frames(&mut client, 2, &[1]);
+    assert!(server.receive(&mut third, Time(50)).is_ok());
+    assert_eq!(server.timers.deadline(ACK_TIMER), Some(Time(40)));
+    assert_eq!(server.timers.deadline(IDLE_TIMER), Some(Time(30_050)));
+}
+
+#[test]
+fn ack_only_receipt_and_first_subsequent_eliciting_send_restart_idle() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    send(&mut client, row, b"data");
+    assert_eq!(client.timers.deadline(IDLE_TIMER), Some(Time(30_010)));
+
+    let mut ack = protected_frames(&mut server, 0, &ack_frame(0, 0, &[]));
+    assert!(client.receive(&mut ack, Time(20)).is_ok());
+    assert_eq!(client.timers.deadline(ACK_TIMER), None);
+    assert_eq!(client.timers.deadline(LOSS_TIMER), None);
+    assert_eq!(client.timers.deadline(IDLE_TIMER), Some(Time(30_020)));
+    let mut packet = [0; 128];
+    assert!(
+        client
+            .send_stream(&mut packet, row, b"data", false, Time(30))
+            .is_ok()
+    );
+    assert_eq!(client.timers.deadline(IDLE_TIMER), Some(Time(30_030)));
+    assert!(
+        client
+            .send_stream(&mut packet, row, b"data", false, Time(40))
+            .is_ok()
+    );
+    assert_eq!(client.timers.deadline(IDLE_TIMER), Some(Time(30_030)));
+}
+
+#[test]
+fn congestion_experienced_acks_immediately_without_enabling_idle_timeout() {
+    let (mut client, mut server) = pair();
+    server.idle_timeout = 0;
+    let mut ping = protected_frames(&mut client, 0, &[1]);
+    assert!(server.receive_with_ecn(&mut ping, Time(7), true).is_ok());
+    assert_eq!(server.timers.deadline(ACK_TIMER), Some(Time(7)));
+    assert_eq!(server.timers.deadline(IDLE_TIMER), None);
+}
+
+fn copy_len(conn: &Conn) -> u64 {
+    conn.application.sent_bytes[conn.application.head]
+}
+
+#[test]
+fn a_changed_octet_fails_authentication_and_is_counted() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let mut packet = send(&mut client, row, &data(100));
+    let last = packet.len() - 20;
+    packet[last] ^= 1;
+    assert!(matches!(
+        server.receive(&mut packet, Time(20)),
+        Err(ReceiveError::Discard(Discard::Authentication))
+    ));
+    assert_eq!(server.auth_failures, 1);
+    assert_eq!(server.application.ranges, 0);
+}
+
+#[test]
+fn authentication_failure_limit_is_independent_of_the_send_limit() {
+    let (mut client, mut server) = pair();
+    client.integrity_limit = 2;
+    client.auth_failures = 1;
+    let row = client.streams.open_local(0).unwrap();
+    let mut bad = protected_frames(&mut server, 0, &[1; 32]);
+    *bad.last_mut().unwrap() ^= 1;
+    let mut last_allowed = bad.clone();
+    assert!(matches!(
+        client.receive(&mut last_allowed, Time(20)),
+        Err(ReceiveError::Discard(Discard::Authentication))
+    ));
+    assert_eq!(client.auth_failures, 2);
+    assert!(matches!(client.phase, State::Confirmed));
+    assert!(matches!(
+        client.receive(&mut bad, Time(21)),
+        Err(ReceiveError::Close(Error::AeadLimitReached))
+    ));
+    assert_eq!(client.auth_failures, 3);
+    assert!(matches!(client.phase, State::Closing));
+    assert!(matches!(client.close_error, Some(Error::AeadLimitReached)));
+    let mut valid = protected_frames(&mut server, 1, &[1]);
+    assert!(matches!(
+        client.receive(&mut valid, Time(22)),
+        Err(ReceiveError::Discard(Discard::Closed))
+    ));
+    assert!(matches!(
+        client.send_stream(&mut [0; 128], row, b"data", false, Time(23)),
+        Err(SendRefusal::Closed)
+    ));
+    assert_eq!(client.application.ranges, 0);
+}
+
+#[test]
+fn frame_error_rolls_back_the_packet_and_enters_closing() {
+    let mut incomplete_ecn = ack_frame(0, 0, &[]);
+    incomplete_ecn[0] = 0x03;
+    incomplete_ecn.extend_from_slice(&[0, 0]);
+
+    let mut later_error = ack_frame(0, 0, &[]);
+    // Valid MAX_DATA and STREAM, followed by a MAX_DATA missing its value.
+    later_error.extend_from_slice(&[0x10, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]);
+    later_error.extend_from_slice(&[0x0a, 1, 1, b'x', 0x10]);
+    for frames in [incomplete_ecn, later_error] {
+        let (mut client, mut server) = pair();
+        let row = client.streams.open_local(0).unwrap();
+        let sent_bytes = send(&mut client, row, b"data").len() as u64;
+        let mut bad = protected_frames(&mut server, 0, &frames);
+        assert!(matches!(
+            client.receive(&mut bad, Time(20)),
+            Err(ReceiveError::Close(Error::FrameEncoding))
+        ));
+        assert!(matches!(client.phase, State::Closing));
+        assert!(matches!(client.close_error, Some(Error::FrameEncoding)));
+        assert_eq!(client.application.base, 0);
+        assert_eq!(client.application.len, 1);
+        assert_eq!(client.application.in_flight, sent_bytes);
+        assert!(client.application.sent_outstanding[0]);
+        assert!(!client.application.acked_any);
+        assert_eq!(client.application.ranges, 0);
+        assert_eq!(client.streams.max_data_peer, 1 << 20);
+        assert_eq!(client.streams.find(1), STREAMS);
+        assert!(matches!(
+            client.send_stream(&mut [0; 128], row, b"data", false, Time(21)),
+            Err(SendRefusal::Closed)
+        ));
+    }
+}
+
+#[test]
+fn packet_numbers_survive_truncation_in_order() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    for n in 0..600u64 {
+        let mut packet = send(&mut client, row, &data(10));
+        let received = match server.receive(&mut packet, Time(20)) {
+            Ok(r) => r,
+            Err(_) => panic!("receive {n}"),
+        };
+        assert_eq!(received.number, n);
+        if n % 100 == 99 {
+            // Acknowledge everything so the ring and the encoding stay short.
+            let frame = ack_frame(n, n - client.application.base, &[]);
+            let mut summary = Summary::new();
+            let end = client.application.read_ack(
+                &mut client.streams,
+                &frame,
+                1,
+                false,
+                30,
+                1,
+                &mut summary,
+            );
+            assert!(matches!(end, Ok(e) if e == frame.len()));
+        }
+    }
+    assert_eq!(server.application.ranges, 1);
+    assert_eq!(server.application.range_low[0], 0);
+    assert_eq!(server.application.range_high[0], 599);
+}
+
+#[test]
+fn reordered_packets_decode_and_merge_ranges() {
+    let (mut client, mut server) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    let mut packets: Vec<Vec<u8>> = (0..8).map(|_| send(&mut client, row, &data(5))).collect();
+    for i in [3usize, 0, 7, 1, 2, 6, 4, 5] {
+        let received = match server.receive(&mut packets[i], Time(20)) {
+            Ok(r) => r,
+            Err(_) => panic!("receive {i}"),
+        };
+        assert_eq!(received.number, i as u64);
+    }
+    assert_eq!(server.application.ranges, 1);
+    assert_eq!(server.application.range_high[0], 7);
+}
+
+#[test]
+fn an_ack_marks_ranges_declares_losses_and_retires() {
+    let (mut client, _) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    for _ in 0..10 {
+        send(&mut client, row, &data(100));
+    }
+    assert_eq!(client.streams.send_next[row], 1000);
+    // Acknowledges 7..=9 and 3..=4.
+    let frame = ack_frame(9, 2, &[(1, 1)]);
+    let mut summary = Summary::new();
+    let end = client.application.read_ack(
+        &mut client.streams,
+        &frame,
+        1,
+        false,
+        10,
+        1000,
+        &mut summary,
+    );
+    assert!(matches!(end, Ok(e) if e == frame.len()));
+    assert_eq!(summary.acked, 5);
+    assert_eq!(summary.ranges, 2);
+    // 0, 1, 2, 5 and 6 are three or more below 9.
+    assert_eq!(summary.lost, 5);
+    assert_eq!(client.application.len, 0);
+    assert_eq!(client.application.base, 10);
+    assert_eq!(client.application.in_flight, 0);
+    // Packet 0 carried offset 0: the stream sends from there again.
+    assert_eq!(client.streams.send_next[row], 0);
+    assert_eq!(client.streams.send_high[row], 1000);
+}
+
+#[test]
+fn malformed_acks_are_refused() {
+    let (mut client, _) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    for _ in 0..4 {
+        send(&mut client, row, &data(10));
+    }
+    let mut summary = Summary::new();
+    let unsent = ack_frame(4, 0, &[]);
+    assert!(matches!(
+        client
+            .application
+            .read_ack(&mut client.streams, &unsent, 1, false, 10, 1, &mut summary),
+        Err(Error::ProtocolViolation)
+    ));
+    let underflow = ack_frame(3, 1, &[(5, 0)]);
+    assert!(matches!(
+        client.application.read_ack(
+            &mut client.streams,
+            &underflow,
+            1,
+            false,
+            10,
+            1,
+            &mut summary
+        ),
+        Err(Error::FrameEncoding)
+    ));
+    assert!(
+        client.application.sent_outstanding[..4]
+            .iter()
+            .all(|held| *held)
+    );
+    assert_eq!(summary.acked, 0);
+    let first_too_long = ack_frame(3, 4, &[]);
+    assert!(matches!(
+        client.application.read_ack(
+            &mut client.streams,
+            &first_too_long,
+            1,
+            false,
+            10,
+            1,
+            &mut summary
+        ),
+        Err(Error::FrameEncoding)
+    ));
+    // A range count far beyond the octets present ends at the frame's end.
+    let mut huge = ack_frame(3, 0, &[]);
+    let count_at = 3;
+    huge[count_at] = 0xc0 | 0x3f;
+    huge.truncate(count_at + 1);
+    huge.extend_from_slice(&[0xff; 7]);
+    huge.push(0);
+    assert!(matches!(
+        client
+            .application
+            .read_ack(&mut client.streams, &huge, 1, false, 10, 1, &mut summary),
+        Err(Error::FrameEncoding)
+    ));
+}
+
+#[test]
+fn ack_work_is_bounded_by_tracked_packets_and_ranges() {
+    let (mut client, _) = pair();
+    let row = client.streams.open_local(0).unwrap();
+    for _ in 0..SENT_SLOTS {
+        send(&mut client, row, &data(1));
+    }
+    let mut packet = vec![0u8; 1452];
+    assert!(matches!(
+        client.send_stream(&mut packet, row, &data(1), false, Time(10)),
+        Err(SendRefusal::Tracking)
+    ));
+    // Every other packet, as many ranges as fit.
+    let top = SENT_SLOTS as u64 - 1;
+    let ranges: Vec<(u64, u64)> = (0..63).map(|_| (0, 0)).collect();
+    let frame = ack_frame(top, 0, &ranges);
+    let mut summary = Summary::new();
+    let end = client.application.read_ack(
+        &mut client.streams,
+        &frame,
+        1,
+        false,
+        10,
+        1000,
+        &mut summary,
+    );
+    assert!(matches!(end, Ok(e) if e == frame.len()));
+    assert_eq!(summary.acked, 64);
+    assert_eq!(summary.ranges, 64);
+    assert!(summary.visited <= 2 * SENT_SLOTS as u64);
+}
+
+#[test]
+fn received_ranges_stay_bounded_and_forgotten_numbers_stay_duplicates() {
+    let mut space = PacketSpace::new();
+    let mut seen = Vec::new();
+    // Every other number: each one is its own range.
+    for i in 0..(3 * ACK_RANGES as u64) {
+        let n = 2 * i;
+        assert!(!space.is_duplicate(n));
+        space.record_received(n);
+        seen.push(n);
+        assert!(space.ranges <= ACK_RANGES);
+    }
+    assert_eq!(space.ranges, ACK_RANGES);
+    for n in 0..(6 * ACK_RANGES as u64) {
+        let expected = n < space.receive_floor || seen.contains(&n);
+        assert_eq!(space.is_duplicate(n), expected, "{n}");
+    }
+    // Filling the gaps merges ranges.
+    for i in 0..(3 * ACK_RANGES as u64) {
+        let n = 2 * i + 1;
+        if !space.is_duplicate(n) {
+            space.record_received(n);
+        }
+    }
+    assert_eq!(space.ranges, 1);
+}
+
+#[test]
+fn stream_limits_and_flow_control_are_refused() {
+    let (_, mut server) = pair();
+    // Client bidirectional streams 0, 4, 8, 12 are allowed; 16 is the fifth.
+    assert!(matches!(
+        server.streams.row_for_receive(16),
+        Err(Error::StreamLimit)
+    ));
+    // A server-initiated stream the server never opened.
+    assert!(matches!(
+        server.streams.row_for_receive(1),
+        Err(Error::StreamState)
+    ));
+    let row = match server.streams.row_for_receive(4) {
+        Ok(r) => r,
+        Err(_) => panic!("open"),
+    };
+    assert!(matches!(
+        server.streams.receive_at(row, (1 << 16) - 10, 11, false),
+        Err(Error::FlowControl)
+    ));
+    assert!(matches!(
+        server.streams.receive_at(row, 0, 100, true),
+        Ok(100)
+    ));
+    assert!(matches!(
+        server.streams.receive_at(row, 50, 10, false),
+        Ok(0)
+    ));
+    assert!(matches!(
+        server.streams.receive_at(row, 100, 1, false),
+        Err(Error::FinalSize)
+    ));
+    assert!(matches!(
+        server.streams.receive_at(row, 0, 99, true),
+        Err(Error::FinalSize)
+    ));
+    assert_eq!(server.streams.data_received, 100);
+}
+
+#[test]
+fn connection_flow_control_spans_streams() {
+    let mut cfg = config(Role::Server, 2, 1);
+    cfg.max_data_local = 150;
+    let mut server = Conn::new(
+        &cfg,
+        Mask { key: [3; 16] },
+        [7; NONCE],
+        Mask { key: [5; 16] },
+        [9; NONCE],
+    )
+    .unwrap();
+    let a = match server.streams.row_for_receive(0) {
+        Ok(r) => r,
+        Err(_) => panic!(),
+    };
+    let b = match server.streams.row_for_receive(4) {
+        Ok(r) => r,
+        Err(_) => panic!(),
+    };
+    assert!(matches!(
+        server.streams.receive_at(a, 0, 100, false),
+        Ok(100)
+    ));
+    assert!(matches!(
+        server.streams.receive_at(b, 0, 51, false),
+        Err(Error::FlowControl)
+    ));
+    assert!(matches!(server.streams.receive_at(b, 0, 50, false), Ok(50)));
+}
+
+#[test]
+fn connection_ids_are_bounded_by_the_advertised_limit() {
+    let mut ids = PeerIds::new(4);
+    let token = [0u8; RESET_TOKEN];
+    for seq in 1..=4u64 {
+        assert!(ids.add(seq, 0, &[seq as u8; 8], &token).is_ok());
+    }
+    assert!(matches!(
+        ids.add(5, 0, &[5; 8], &token),
+        Err(Error::ConnectionIdLimit)
+    ));
+    // Retire Prior To 3 retires 1 and 2 and makes room.
+    assert!(ids.add(5, 3, &[5; 8], &token).is_ok());
+    assert_eq!(ids.active(), 3);
+    assert_eq!(ids.retiring, 2);
+    // A sequence already below Retire Prior To is retired at once.
+    assert!(ids.add(2, 0, &[2; 8], &token).is_ok());
+    assert_eq!(ids.retiring, 2);
+    assert_eq!(ids.active(), 3);
+    // The owed retirements are bounded too.
+    for seq in 6..=9 {
+        assert!(ids.add(seq, seq, &[seq as u8; 8], &token).is_ok());
+    }
+    assert_eq!(ids.retiring, 2 * ids.limit);
+    assert!(matches!(
+        ids.add(10, 10, &[10; 8], &token),
+        Err(Error::ConnectionIdLimit)
+    ));
+}
+
+fn new_cid_frame(seq: u8, prior: u8, id: u8) -> [u8; 28] {
+    let mut frame = [id; 28];
+    frame[..4].copy_from_slice(&[0x18, seq, prior, 8]);
+    frame
+}
+
+#[test]
+fn handshake_connection_id_counts_and_retirement_changes_the_wire_destination() {
+    let (mut client, mut server) = pair();
+    client.peer_ids.limit = 2;
+    assert_eq!(client.peer_ids.active(), 1);
+    let mut first = protected_frames(&mut server, 0, &new_cid_frame(1, 0, 3));
+    assert!(client.receive(&mut first, Time(20)).is_ok());
+    assert_eq!(client.peer_ids.active(), 2);
+    let mut excess = protected_frames(&mut server, 1, &new_cid_frame(2, 0, 4));
+    assert!(matches!(
+        client.receive(&mut excess, Time(21)),
+        Err(ReceiveError::Close(Error::ConnectionIdLimit))
+    ));
+    assert_eq!(client.peer_ids.active(), 2);
+
+    let (mut client, mut server) = pair();
+    client.peer_ids.limit = 2;
+    let mut first = protected_frames(&mut server, 0, &new_cid_frame(1, 0, 3));
+    assert!(client.receive(&mut first, Time(20)).is_ok());
+    let mut retire_zero = protected_frames(&mut server, 1, &new_cid_frame(1, 1, 3));
+    assert!(client.receive(&mut retire_zero, Time(21)).is_ok());
+    assert_eq!(client.peer_ids.active(), 1);
+    assert_eq!(client.peer_ids.retiring, 1);
+    assert_eq!(client.peer_ids.retire_queue[0], 0);
+    assert_eq!(client.peer_ids.sequence[client.peer_ids.selected], 1);
+    let row = client.streams.open_local(0).unwrap();
+    let emitted = send(&mut client, row, b"data");
+    assert_eq!(&emitted[1..9], &[3; 8]);
+}
+
+#[test]
+fn flow_control_limits_what_is_sent() {
+    let mut cfg = config(Role::Client, 1, 2);
+    cfg.max_stream_data_peer = 300;
+    let mut client = Conn::new(
+        &cfg,
+        Mask { key: [5; 16] },
+        [9; NONCE],
+        Mask { key: [3; 16] },
+        [7; NONCE],
+    )
+    .unwrap();
+    let row = client.streams.open_local(0).unwrap();
+    let mut packet = vec![0u8; 1452];
+    let total = match client.send_stream(&mut packet, row, &data(1000), false, Time(1)) {
+        Ok(t) => t,
+        Err(_) => panic!(),
+    };
+    assert!(total < 400);
+    assert_eq!(client.streams.send_next[row], 300);
+    assert!(matches!(
+        client.send_stream(&mut packet, row, &data(10), false, Time(1)),
+        Err(SendRefusal::Blocked)
+    ));
+}
+
+#[test]
+fn spent_keys_refuse_to_send() {
+    let mut cfg = config(Role::Client, 1, 2);
+    cfg.key_limit = 2;
+    let mut client = Conn::new(
+        &cfg,
+        Mask { key: [5; 16] },
+        [9; NONCE],
+        Mask { key: [3; 16] },
+        [7; NONCE],
+    )
+    .unwrap();
+    let row = client.streams.open_local(0).unwrap();
+    let mut packet = vec![0u8; 1452];
+    assert!(
+        client
+            .send_stream(&mut packet, row, &data(5), false, Time(1))
+            .is_ok()
+    );
+    assert!(
+        client
+            .send_stream(&mut packet, row, &data(5), false, Time(1))
+            .is_ok()
+    );
+    assert!(matches!(
+        client.send_stream(&mut packet, row, &data(5), false, Time(1)),
+        Err(SendRefusal::KeysSpent)
+    ));
+    assert_eq!(client.application.len, 2);
+}
+
+#[test]
+fn chosen_packet_number_lengths_are_minimal_and_sufficient() {
+    for (acked, largest, number) in [
+        (false, 0u64, 0u64),
+        (false, 0, 255),
+        (false, 0, 256),
+        (true, 0xabe8b3, 0xac5c02),
+        (true, 0xabe8b3, 0xace8fe),
+        (true, 10, 11),
+    ] {
+        let octets = packet_number_octets(acked, largest, number);
+        assert!((1..=4).contains(&octets));
+        let window = 1u64 << (8 * octets);
+        let enough = |w: u64| {
+            if acked {
+                2 * (number - largest) < w
+            } else {
+                number < w
+            }
+        };
+        assert!(enough(window));
+        if octets > 1 {
+            assert!(!enough(1u64 << (8 * (octets - 1))));
+        }
+    }
+    assert_eq!(packet_number_octets(false, 0, 1 << 32), 0);
+}

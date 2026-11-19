@@ -33,10 +33,8 @@ theorem keys_filter {α : Type} (rows : List (α × Nat)) (keep : α × Nat → 
 theorem keys_replace {α : Type} [BEq α] [LawfulBEq α]
     (rows : List (α × Nat)) (key : α) (time : Nat)
     (old : (rows.map Prod.fst).Nodup) :
-    (((rows.filter fun row => row.1 != key) ++ [(key, time)]).map Prod.fst).Nodup := by
-  rw [List.map_append, List.nodup_append]
-  refine ⟨keys_filter _ _ old, by simp, ?_⟩
-  simp
+    (((rows.filter fun row => row.1 != key) ++ [(key, time)]).map Prod.fst).Nodup :=
+  Admission.Cooldown.nodup_mark key time old
 
 @[simp] theorem emit_histories (s : State) (o : Output) : histories (emit s o) = histories s := rfl
 
@@ -93,10 +91,10 @@ theorem fold_histories {α : Type} (f : State → α → State)
     split <;> simp
 
 theorem markNs_unique (s : State) (a : Ip6) (old : Unique s) : Unique (markNs s a) :=
-  ⟨old.1, keys_replace _ _ _ old.2.1, old.2.2⟩
+  ⟨old.1, Admission.Cooldown.nodup_mark a s.now old.2.1, old.2.2⟩
 
 theorem markArp_unique (s : State) (a : Bytes) (old : Unique s) : Unique (markArp s a) :=
-  ⟨keys_replace _ _ _ old.1, old.2.1, old.2.2⟩
+  ⟨Admission.Cooldown.nodup_mark a s.now old.1, old.2.1, old.2.2⟩
 
 theorem fold_unique {α : Type} (f : State → α → State)
     (safe : ∀ s x, Unique s → Unique (f s x)) (s : State) (xs : List α)
@@ -325,7 +323,7 @@ theorem serviceDad_unique (s : State) (a : Ip6) (old : Unique s) :
       · exact unique_frame (reportAssigned_histories _ _) old
       · split
         · exact old
-        · split <;> simp only [Unique, emit, markNs] <;>
+        · split <;> simp only [Unique, emit, markNs_eq] <;>
             exact ⟨old.1, keys_replace _ _ _ old.2.1, old.2.2⟩
 
 theorem serviceRs_unique (s : State) (old : Unique s) : Unique (serviceRs s) := by
@@ -334,7 +332,7 @@ theorem serviceRs_unique (s : State) (old : Unique s) : Unique (serviceRs s) := 
 
 theorem serviceAnnouncement_unique (s : State) (a : Ip6) (old : Unique s) :
     Unique (serviceAnnouncement s a) := by
-  unfold serviceAnnouncement
+  rw [serviceAnnouncement_eq]
   cases found : s.announcements.find? (fun row => row.target == a) with
   | none => simpa only [found] using old
   | some entry =>
@@ -377,7 +375,8 @@ theorem send4_unique (s : State) (p : Packet4) (old : Unique s) :
     · exact serviceArp_unique _ _ old
 
 theorem expireHistory_unique (s : State) (old : Unique s) : Unique (expireHistory s) :=
-  ⟨keys_filter _ _ old.1, keys_filter _ _ old.2.1, keys_filter _ _ old.2.2⟩
+  ⟨Admission.Cooldown.nodup_expire _ _ old.1, Admission.Cooldown.nodup_expire _ _ old.2.1,
+    Admission.Cooldown.nodup_expire _ _ old.2.2⟩
 
 theorem expireCaches_unique (s : State) (old : Unique s) : Unique (expireCaches s) := by
   unfold expireCaches
@@ -522,15 +521,11 @@ theorem initial_unique (config : Config) (c : Choices) : Unique (initial config 
   exact ⟨by simp, by simp, by simp⟩
 
 theorem run_unique {s t : State} {actions : List Action} {outputs : List (Option Output)}
-    (run : Run s actions outputs t) (old : Unique s) : Unique t := by
-  induction run with
-  | nil => exact old
-  | @cons s0 s1 s2 a acts o os head _ ih =>
-    obtain ⟨c, h⟩ := head
-    apply ih
-    have safe := step_unique s0 a c old
-    rw [h] at safe
-    exact safe
+    (run : Run s actions outputs t) (old : Unique s) : Unique t :=
+  Admission.Run.invariant Unique (fun s a _ _ old ⟨c, h⟩ => by
+    have next := step_unique s a c old
+    rw [h] at next
+    exact next) run old
 
 theorem reachable_unique {s t : State} {actions : List Action} {outputs : List (Option Output)}
     (initial : Initial s) (run : Run s actions outputs t) : Unique t := by

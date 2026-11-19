@@ -16,7 +16,13 @@ their existing status. Engine-owned rules remain here until a move unit.
 | 1035 3.2.1, 4.1.3 | TTL bounds cache lifetime; zero TTL is transaction-only | `RR.ttl`, `CacheCurrent`, `CacheUpdate`, `CacheServes` |
 | 1035 3.2.2-3.2.5 | Keep query-only TYPE and CLASS values out of ordinary RRs | `RRType.isQueryOnly`, `SenderRules` |
 | 1035 3.3, 3.4, 4.1.3 | Respect type/class RDATA layouts, character-string lengths, RDLENGTH and octet WKS bitmaps | `rdataFormat`, `decodeRData`, `decodeCharString`, `decodeRecord`, `wksServes`; provisioning boundary `RR.RDataValid`, `RR.WireValid` |
-| 1035 4.1.1 | Send zero reserved Z bits and defined response codes | `SenderRules`, `QuerySenderRules` |
+| 1035 4.1.1; 6895 2 | Send the Z bit (header bit 9) zero and defined response codes | `Header.zBit`, `SenderRules`, `QuerySenderRules` |
+| 2535 6.1 | Bits 10 and 11, once Z, are AD and CD; Z's must-be-zero rule no longer covers them | `Header.ad`, `Header.cd`, `SenderRules` |
+| 4035 4.6; 6840 5.7 | A query may carry AD (6840 5.7 replaces 4035 4.6's MUST to clear it) and CD | `SenderRules` |
+| 4035 3.1.6, 3.2.3 | A security-aware name server sets AD only if it considers every Answer and Authority RRset authentic; a recursive server may also count CNAMEs synthesizable from an authentic DNAME | `AdResponseRule`, `CnameSynthesizable`, `ServerResponseRules` |
+| 4035 3.1.6, 3.2.3 | Authentic means validated by section 5, or authoritative zone data obtained by secure means with that policy explicitly configured; a server that validates nothing and has no such policy considers nothing authentic | `AuthenticByPolicy`, `authentic_none_of_policy` |
+| 4035 3.1.6, 3.2.2 | The name server side of a security-aware recursive name server copies CD from the query to the response | `CdCopied` |
+| 4035 4.6 | A resolver disregards AD and CD in a response without a secure channel or explicit configuration | `AdCdDisregarded`, `Message.withoutAdCd` |
 | 9619 4 | Standard messages carry at most one question; malformed multiple-question requests receive FORMERR before version negotiation | `SenderRules`, `StandardQuestionError`, `ResponseTo` |
 | 1035 4.1.1 | Copy transaction ID, OPCODE and RD; report QR, AA, RA, TC and errors according to their meanings | `ResponseTo`, `RecursionResponseRules`, `FormErrReply`, `NotImpResponse`, `Truncation` |
 | 1035 4.1.1-4.1.3 | Header and declared question/record counts delimit all four sections; truncate logical sections before encoding overflowing counts | `decodeHeader`, `decodeWith`, `CountsFit`, `FullEncoding`, `Truncation` |
@@ -107,6 +113,8 @@ Sources:
 * RFC 6891 (EDNS(0): the OPT pseudo-RR, middleboxes, transport).
 * RFC 7766 (DNS over TCP: transport support, framing, pipelining, connection
   handling, matching).
+* RFC 2535 section 6.1, RFC 4035 sections 3.1.6, 3.2.2, 3.2.3 and 4.6, RFC
+  6840 sections 5.7-5.9 and RFC 6895 section 2 (the AD, CD and Z bits).
 
 ## RDATA and truncation requirements
 
@@ -207,14 +215,18 @@ target field that RFC 3596 3 needs (RFC 2782).
   sends those RCODEs (`SenderRules`). A query that carries such an OPCODE
   decodes, and the responder answers it with NOTIMP, copying the OPCODE
   (`NotImpResponse`).
-* DNSSEC authentication (RFC 3225, 4033-4035, 6840): the AD and CD bits (header bits 10
-  and 11, which RFC 1035 4.1.1 still counts as Z), the obligations attached
+* DNSSEC authentication (RFC 3225, 4033-4035, 6840): the validation that
+  decides when AD may be set, the obligations attached
   to the EDNS DO bit (RFC 3225, referenced by RFC 6891 6.1.4), and signature
   verification. RFC 4033 section 2 distinguishes security-oblivious
   endpoints from validators; a non-validating stub or primary need not
   perform cryptographic validation. This does not exclude DNSSEC RDATA
-  boundaries or name fields: those are parsed below. Under RFC 1035 the stack sends zero in Z, and
-  receivers keep whatever Z holds. DO is decoded and kept. What RFC 2181
+  boundaries or name fields: those are parsed below. Header bits 10 and 11
+  are AD and CD (RFC 2535 6.1), not Z; only bit 9 is Z (RFC 6895 2).
+  Senders keep bit 9 zero and may set AD and CD; the RFC 4035 rules for
+  them are stated with what is authentic as a parameter (`AdResponseRule`,
+  `AuthenticByPolicy`, `CdCopied`, `AdCdDisregarded`). Receivers keep all
+  three bits as sent. DO is decoded and kept. What RFC 2181
   5.3 says about RRSet formation is stated: SIG and RRSIG RRs form one group
   per type covered for the TTL, repeat and merge rules (5.3.1 lets the
   authority section carry only the SIGs that cover the answer's type; RFC
@@ -391,11 +403,38 @@ structure Header where
   tc : Bool
   rd : Bool
   ra : Bool
-  /-- The three reserved bits. -/
+  /-- The three bits between RA and RCODE, header bits 9, 10 and 11 (RFC
+  1035 4.1.1 numbers the flag word's bits 0-15 from QR), most significant
+  first: `z.val = 4 * Z + 2 * AD + CD`. RFC 1035 4.1.1 reserved all three
+  as Z. RFC 2535 6.1 allocated bits 10 and 11 "from the previously
+  must-be-zero Z field" as AD and CD; RFC 4035 3.1.6, 3.2.2, 3.2.3 and 4.6
+  and RFC 6840 5.7-5.9 define them now. RFC 6895 2 lists bit 9 alone as Z. -/
   z : Fin (2 ^ 3)
   /-- The low four bits of the response code. -/
   rcode : Fin (2 ^ 4)
 deriving DecidableEq, Repr
+
+/-- Header bit 9, the one bit still reserved as Z (RFC 1035 4.1.1, RFC 6895
+2). -/
+def Header.zBit (h : Header) : Bool := h.z.val / 4 % 2 == 1
+
+/-- Header bit 10, AD (authentic data; RFC 2535 6.1, RFC 4035 3.2.3). -/
+def Header.ad (h : Header) : Bool := h.z.val / 2 % 2 == 1
+
+/-- Header bit 11, CD (checking disabled; RFC 2535 6.1, RFC 4035 3.2.2). -/
+def Header.cd (h : Header) : Bool := h.z.val % 2 == 1
+
+/-- The Z bit is clear exactly when the three-bit field is below 4. -/
+theorem Header.zBit_eq_false_iff (h : Header) : h.zBit = false ↔ h.z.val < 4 := by
+  have := h.z.isLt
+  unfold Header.zBit
+  constructor
+  · intro hz
+    have : h.z.val / 4 % 2 ≠ 1 := by simpa using hz
+    omega
+  · intro hz
+    have : h.z.val / 4 = 0 := by omega
+    simp [this]
 
 namespace Opcode
 /-- RFC 1035 4.1.1. Values 3-15 are reserved. -/
@@ -1142,8 +1181,13 @@ def isTsigOrSig0 : AdditionalRecord → Bool
 /-- Sender-only rules: what every sent message, query or response, must also
 satisfy. -/
 def SenderRules (m : Message) : Prop :=
-  -- RFC 1035 4.1.1: Z must be zero in all queries and responses.
-  m.header.z.val = 0 ∧
+  -- RFC 1035 4.1.1: Z "Must be zero in all queries and responses". Only
+  -- header bit 9 is still Z (RFC 6895 2; `Header.zBit_eq_false_iff`). Bits
+  -- 10 and 11 are AD and CD (RFC 2535 6.1), which a sender may set: a query
+  -- may carry AD (RFC 6840 5.7, replacing RFC 4035 4.6's "MUST clear") and
+  -- CD (RFC 4035 4.6 "MAY"); what governs them in responses is
+  -- `AdResponseRule`, `AuthenticByPolicy` and `CdCopied`.
+  m.header.z.val < 4 ∧
   -- RFC 1035 section 4.1.1, RFC 6672 section 3.2 (YXDOMAIN on a response),
   -- and RFC 6891 section 9 (BADVERS needs an OPT record).
   (m.rcode ≤ Rcode.baseLimit m.header.qr ∨ (m.rcode = Rcode.badVers ∧ m.opt?.isSome)) ∧
@@ -1179,6 +1223,114 @@ def QuerySenderRules (m : Message) : Prop :=
   -- setter"; section 7: OPT in a request indicates "that the requestor fully
   -- implements the given version of EDNS". This stack implements EDNS(0).
   (∀ o, m.opt? = some o → o.version.val = 0)
+
+/-! ### AD and CD (RFC 2535 6.1, RFC 4035, RFC 6840)
+
+RFC 2535 6.1 took AD and CD from the Z field. `SenderRules` leaves both free:
+RFC 6840 5.7 defines AD in a query as "a signal indicating that the
+requester understands and is interested in the value of the AD bit in the
+response" (RFC 4035 4.6's "MUST clear the AD bit when composing query
+messages" is replaced), and RFC 4035 4.6 says a security-aware resolver "MAY
+set a query's CD bit". The MUSTs below bind security-aware name servers and
+resolvers (RFC 4033 2). Signature validation itself (RFC 4035 5) is outside
+this file, so what a server considers authentic is a parameter. The
+SHOULDs of RFC 4035 3.1.6 (clear CD in an authoritative response) and 3.2.3,
+and of RFC 6840 5.8 (set AD only when the request had DO or AD) and 5.9 (set
+CD on every upstream query), are recommendations and are not stated. -/
+
+/-- RFC 6672 2.2 (RFC 4035 3.2.3 cites its predecessor, RFC 2672): CNAME `c`
+could have been synthesized from DNAME `d`. Its owner is below the DNAME
+owner and its target is the substitution of the DNAME target. -/
+def CnameSynthesizable (d c : RR) : Prop :=
+  d.type.val = 39 ∧ c.type.val = 5 ∧ c.rclass = d.rclass ∧
+  ∃ target n, d.rdata = .fields [] [target] [] ∧ c.rdata = .cname n ∧
+    ∃ n', c.name.dnameSubstitute d.name target = .redirected n' ∧ Name.Equiv n n'
+
+/-- RFC 4035 3.1.6 and 3.2.3: "A security-aware name server MUST NOT set the
+AD bit in a response unless the name server considers all RRsets in the
+Answer and Authority sections of the response to be authentic." `authentic`
+is what the server considers authentic (`AuthenticByPolicy`). 3.2.3's
+backward-compatibility exception: a recursive name server "MAY set the AD bit
+when a response includes unsigned CNAME RRs if those CNAME RRs demonstrably
+could have been synthesized from an authentic DNAME RR that is also included
+in the response". -/
+def AdResponseRule (authentic : RR → Prop) (r : Message) : Prop :=
+  r.header.qr = true → r.header.ad = true →
+    ∀ x ∈ r.answer ++ r.authority, authentic x ∨
+      ∃ d ∈ r.answer ++ r.authority, authentic d ∧ CnameSynthesizable d x
+
+/-- RFC 4035 3.1.6 and 3.2.3: what a security-aware name server may
+consider authentic. The resolver side "MUST follow the procedure described
+in Section 5" (`validated`). Data from an authoritative zone (`zoneData`)
+may be authentic by local policy without validation, but the server "MUST
+NOT do so unless the name server obtained the authoritative zone via secure
+means ... and MUST NOT do so unless this behavior has been configured
+explicitly". -/
+def AuthenticByPolicy (validated zoneData : RR → Prop) (securelyObtained configured : Prop)
+    (authentic : RR → Prop) : Prop :=
+  ∀ x, authentic x → validated x ∨ (zoneData x ∧ securelyObtained ∧ configured)
+
+/-- RFC 4035 3.2.2: "The name server side MUST copy the setting of the CD bit
+from a query to the corresponding response." This binds a security-aware
+recursive name server, and by 3.1.6 any security-aware name server that
+supports recursion, when its response involves data obtained by recursion. -/
+def CdCopied (q r : Message) : Prop := r.header.cd = q.header.cd
+
+/-- `m` with AD and CD cleared; the Z bit and every other field kept. -/
+def Message.withoutAdCd (m : Message) : Message :=
+  { m with header := { m.header with
+      z := ⟨m.header.z.val / 4 * 4, by have := m.header.z.isLt; omega⟩ } }
+
+/-- RFC 4035 4.6: "A resolver MUST disregard the meaning of the CD and AD
+bits in a response unless the response was obtained by using a secure
+channel or the resolver was specifically configured to regard the message
+header bits without using a secure channel." `use` is what the resolver
+does with a response; `trusted` holds for a secure channel or that
+configuration. Without it, AD and CD change nothing. -/
+def AdCdDisregarded {α : Type} (trusted : Bool) (use : Message → α) : Prop :=
+  trusted = false → ∀ m, use m = use m.withoutAdCd
+
+/-- A response with AD clear meets `AdResponseRule` whatever the server
+considers authentic: a server that validates nothing, as this stack, sends
+AD clear. -/
+theorem adResponseRule_of_ad_false (authentic : RR → Prop) {r : Message}
+    (h : r.header.ad = false) : AdResponseRule authentic r := by
+  intro _ had
+  rw [h] at had
+  cases had
+
+/-- A name server that validates nothing (RFC 4035 5 is not run) and has no
+explicitly configured local policy for zone data considers nothing
+authentic: `AuthenticByPolicy` then leaves no RR authentic, whatever its zone
+data is and however it was obtained. -/
+theorem authentic_none_of_policy {zoneData authentic : RR → Prop} {securelyObtained : Prop}
+    (h : AuthenticByPolicy (fun _ => False) zoneData securelyObtained False authentic) :
+    ∀ x, ¬ authentic x := by
+  intro x hx
+  rcases h x hx with hv | ⟨_, _, hc⟩
+  · exact hv
+  · exact hc
+
+/-- The AD rule for a server that considers nothing authentic: a response
+with AD set has empty Answer and Authority sections. -/
+theorem adResponseRule_none_iff (r : Message) :
+    AdResponseRule (fun _ => False) r ↔
+      (r.header.qr = true → r.header.ad = true → r.answer ++ r.authority = []) := by
+  unfold AdResponseRule
+  constructor
+  · intro h hqr had
+    cases hl : r.answer ++ r.authority with
+    | nil => rfl
+    | cons x xs =>
+      rcases h hqr had x (by rw [hl]; exact List.mem_cons_self) with hx | ⟨_, _, hd, _⟩
+      · exact hx.elim
+      · exact hd.elim
+  · intro h hqr had x hx
+    rw [h hqr had] at hx
+    cases hx
+
+instance (r : Message) : Decidable (AdResponseRule (fun _ => False) r) :=
+  decidable_of_iff _ (adResponseRule_none_iff r).symm
 
 /-- RDATA with every domain name case-folded, for comparisons
 (RFC 1035 2.3.3). -/
@@ -1799,6 +1951,15 @@ def ResponseTo (q r : Message) : Prop :=
   -- RFC 2181 5, 5.2, 5.5 and 7.1.
   ResponseRRSetRules r ∧
   SenderRules r
+
+/-- RFC 1035 4.1.1, RFC 6891 6.1.1, 6.1.3, section 7, and RFC 4035 3.1.6 and
+3.2.3: a response `r` to a decoded query `q` from a name server that
+considers `authentic` the RRs it may vouch for (`AuthenticByPolicy`). A
+server that validates nothing and has no configured policy is checked with
+`authentic := fun _ => False` (`authentic_none_of_policy`): it may set AD
+only on a response with empty Answer and Authority sections. -/
+def ServerResponseRules (authentic : RR → Prop) (q r : Message) : Prop :=
+  ResponseTo q r ∧ AdResponseRule authentic r
 
 /-- RFC 1035 4.1.1: RA reports the server's actual recursion capability.
 For an accepted standard query with RD set, an available recursive service
@@ -3519,6 +3680,45 @@ private def sampleFull (answers authority : List RR) (code : Fin 16 := 0)
     (aa : Bool := false) : Message :=
   ⟨{ sampleHeader with qr := true, aa := aa, rcode := code },
     sampleQuery.question, answers, authority, []⟩
+
+/-- Octet 3 of the header is RA, Z, AD, CD and RCODE from the most
+significant bit (RFC 2535 6.1): 0x20 is AD, 0x10 is CD, 0x40 is Z. -/
+example : (decodeHeader [0, 0, 1, 0x20]).ad = true ∧ (decodeHeader [0, 0, 1, 0x20]).zBit = false ∧
+    (decodeHeader [0, 0, 1, 0x10]).cd = true ∧ (decodeHeader [0, 0, 1, 0x10]).zBit = false ∧
+    (decodeHeader [0, 0, 1, 0x40]).zBit = true ∧ (decodeHeader [0, 0, 1, 0x40]).ad = false ∧
+    (decodeHeader [0, 0, 1, 0x40]).cd = false := by
+  decide
+
+/-- RFC 6840 5.7, RFC 4035 4.6: a query with AD set, and one with AD and CD
+set, meet the sender rules for queries. -/
+example : QuerySenderRules { sampleQuery with header := { sampleHeader with z := 2 } } ∧
+    QuerySenderRules { sampleQuery with header := { sampleHeader with z := 3 } } := by
+  simp +decide [QuerySenderRules, SenderRules, sampleQuery, sampleHeader, Message.records,
+    Message.additionalRRs]
+
+/-- RFC 1035 4.1.1, RFC 6895 2: a query with the Z bit (header bit 9) set
+breaks the sender rules, with or without AD and CD. -/
+example : ∀ z : Fin 8, 4 ≤ z.val →
+    ¬ SenderRules { sampleQuery with header := { sampleHeader with z := z } } := by
+  intro z hz h
+  exact absurd h.1 (by simpa [sampleQuery] using hz)
+
+/-- A response with AD clear meets the AD rule even when nothing is
+authentic; one with AD set and an answer does not. -/
+example : AdResponseRule (fun _ => False) (sampleFull [sampleAlias] []) ∧
+    ¬ AdResponseRule (fun _ => False)
+      { sampleFull [sampleAlias] [] with header := { sampleHeader with qr := true, z := 2 } } := by
+  refine ⟨adResponseRule_of_ad_false _ (by decide), ?_⟩
+  intro h
+  have := h rfl (by decide) sampleAlias (by simp [sampleFull])
+  simp [CnameSynthesizable, sampleAlias] at this
+
+/-- The same two responses, decided: a server that considers nothing
+authentic may not set AD on an answer. -/
+example : AdResponseRule (fun _ => False) (sampleFull [sampleAlias] []) ∧
+    ¬ AdResponseRule (fun _ => False)
+      { sampleFull [sampleAlias] [] with header := { sampleHeader with qr := true, z := 2 } } := by
+  decide
 
 /-- RFC 2308 section 2: both ordinary and CNAME-preceded referrals need
 their NS, including the mixed authoritative-CNAME case with AA set. -/

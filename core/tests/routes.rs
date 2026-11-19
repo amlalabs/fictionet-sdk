@@ -1,3 +1,6 @@
+//! Route tables and routers: capacity refusals, removal, longest-prefix
+//! matches and aggregates that more specific routes cover.
+
 use fictionet_core::Source;
 use fictionet_core::routes::{
     Action, Address, Host4, Prefix, Route, RouteTable, Router, may_send4, receive4,
@@ -14,11 +17,11 @@ impl<T: Copy> Source<T> for List<'_, T> {
     }
 }
 
-fn prefix(address: Address, length: u8) -> Prefix {
+const fn prefix(address: Address, length: u8) -> Prefix {
     Prefix::new(address, length).unwrap()
 }
 
-fn forward(address: Address, length: u8, hop: u8) -> Route<u8> {
+const fn forward(address: Address, length: u8, hop: u8) -> Route<u8> {
     Route {
         prefix: prefix(address, length),
         action: Action::Forward(hop),
@@ -37,7 +40,7 @@ fn zero_capacity_accepts_empty_configuration_and_refuses_every_row() {
     assert_eq!(table.lookup(Address::V4(0)), None);
     assert_eq!(table.lookup(Address::V6(u128::MAX)), None);
 
-    let mut router: Router<u8, List<Prefix>, 0> =
+    let mut router: Router<u8, List<'_, Prefix>, 0> =
         Router::configure(List(&[]), &mut List(&[])).unwrap();
     assert!(!router.replace(&mut List(&[row])));
     assert!(router.replace(&mut List(&[])));
@@ -114,7 +117,7 @@ fn two_more_specific_routes_cover_an_aggregate_without_a_discard_row() {
     ];
     let router: Router<u8, _, 2> = Router::configure(List(&generated), &mut List(&rows)).unwrap();
     for address in 0xc0a8_4000..=0xc0a8_5fff {
-        let selected = if address < 0xc0a8_5000 { 0 } else { 1 };
+        let selected = usize::from(address >= 0xc0a8_5000);
         assert_eq!(router.lookup(Address::V4(address)), Some(rows[selected]));
     }
     assert_eq!(router.lookup(Address::V4(0xc0a8_3fff)), None);

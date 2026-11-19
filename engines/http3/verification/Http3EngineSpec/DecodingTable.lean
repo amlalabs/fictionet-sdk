@@ -21,14 +21,8 @@ def Table.Within (maximum : Nat) (t : Table) : Prop :=
   t.capacity ≤ maximum ∧ t.size ≤ t.capacity
 
 theorem fitEntries_size (capacity : Nat) (es : List Entry) :
-    ((fitEntries capacity es).map Entry.size).sum ≤ capacity := by
-  induction es with
-  | nil => simp [fitEntries]
-  | cons head rest ih =>
-    unfold fitEntries
-    split
-    · assumption
-    · exact ih
+    ((fitEntries capacity es).map Entry.size).sum ≤ capacity :=
+  Admission.charge_trimOldest_le Entry.size capacity es
 
 theorem Table.resize_within {maximum capacity : Nat} (t : Table) (fits : capacity ≤ maximum) :
     (t.resize capacity).Within maximum :=
@@ -91,14 +85,10 @@ theorem receiveEncoder_within (c : Config) (s : Connection) (id : Nat) (i : Enco
 3.2.1), so the advertisement also bounds the number of entries. -/
 theorem Table.entries_bound {maximum : Nat} {t : Table} (within : t.Within maximum) :
     32 * t.entries.length ≤ maximum := by
-  have each : ∀ es : List Entry, 32 * es.length ≤ (es.map Entry.size).sum := by
-    intro es
-    induction es with
-    | nil => simp
-    | cons head rest ih =>
-      simp only [List.length_cons, List.map_cons, List.sum_cons, Entry.size]
-      omega
-  exact (each t.entries).trans (within.2.trans within.1)
+  have each : ∀ e ∈ t.entries, 32 ≤ e.size := fun e _ => by
+    simp only [Entry.size, Qpack.Entry.size]
+    omega
+  exact (Admission.mul_length_le_charge Entry.size 32 each).trans (within.2.trans within.1)
 
 /-- The table starts empty with capacity zero. -/
 theorem initial_decoding_within (c : Config) (n : Negotiated) (maximum : Nat) :

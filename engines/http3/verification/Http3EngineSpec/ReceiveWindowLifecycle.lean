@@ -6,10 +6,7 @@ theorem ReceiveWindow.retireStream {c : Config} {state : Connection}
     (valid : ReceiveWindow c state) (id : Nat) :
     ReceiveWindow c (Http3Engine.retireStream state id) := by
   intro other row found
-  simp only [Http3Engine.retireStream] at found
-  split at found
-  · cases found
-  · exact valid other row found
+  exact valid other row (Admission.of_clearAt_eq_some found).2
 
 theorem ReceiveWindow.retirePush {c : Config} {state : Connection}
     (valid : ReceiveWindow c state) (push : Nat) :
@@ -21,10 +18,7 @@ theorem ReceiveWindow.retirePush {c : Config} {state : Connection}
   have old := facts.2 client other kind
   refine ⟨old.1, ?_⟩
   intro promise present
-  simp only [Http3Engine.retirePush] at present
-  split at present
-  · cases present
-  · exact old.2 promise present
+  exact old.2 promise (Admission.of_clearAt_eq_some present).2
 
 theorem ReceiveWindow.afterSendSection {c : Config} {state : Connection}
     (valid : ReceiveWindow c state) (id : Nat) (sec : Section) :
