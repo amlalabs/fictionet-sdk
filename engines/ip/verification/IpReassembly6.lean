@@ -697,6 +697,7 @@ theorem transition_tracked {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {
     rename_i handled
     exact tracked_of_slots (icmpDrain_slots handled)
       (tracked_of_slots (by simp [Machine.forgetDelivery]) t)
+  | finishFull4 => exact tracked_put_none _ t
   | _ => exact t
 
 /-- From the initial state, through every run of the engine, every IPv6

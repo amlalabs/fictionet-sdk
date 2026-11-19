@@ -333,6 +333,9 @@ theorem packet4_whole {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
         rcases flush with rfl | ⟨dff, rfl⟩
         · exact absurd ⟨mid', after', d', drain', fit⟩ nofit
         · exact ⟨dff, mid', d', drain'⟩
+      | finishFull4 =>
+        exact absurd unfragmented ‹¬ (FictionetSpec.Ip.v4MF (octets (bytes packet)) = false ∧
+          FictionetSpec.Ip.v4FragmentOffset (octets (bytes packet)) = 0)›
     have dfcN : flags.val &&& 16384 = 0 ↔ (flags &&& 16384#u16) = 0#u16 := by
       constructor
       · intro h; exact UScalar.eq_of_val_eq (by simpa [UScalar.val_and] using h)
