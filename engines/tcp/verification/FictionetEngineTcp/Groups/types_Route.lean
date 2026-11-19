@@ -317,7 +317,7 @@ def control.Tcb.live (self : control.Tcb) : Result Bool := do
     Visibility: public -/
 def control.Tcb.usable_right (self : control.Tcb) : Result Std.U64 := do
   let i ← control.limited_transmit self.congestion
-  let allowance ← self.congestion.cwnd + i
+  let allowance ← lift (core.num.U64.saturating_add self.congestion.cwnd i)
   let i1 ← control.min64 self.snd_window allowance
   self.snd_una + i1
 

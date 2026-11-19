@@ -1544,7 +1544,9 @@ impl<
             return false;
         }
         if has(p.flags, flags::RST) {
-            if has_ack & (self.rcv_lift(p.seq) == t.rcv_next) {
+            // RFC 9293 sections 3.5.3 and 3.10.7.3, RFC 5961 section 3.2: a
+            // reset whose ACK acknowledges the SYN; RCV.NXT is not yet known.
+            if has_ack {
                 self.flush(State::Closed);
                 self.fail(Error::Reset);
                 self.tell(Notice::Reset);
@@ -1798,7 +1800,9 @@ impl<
         let now = self.tcb.now;
         if (self.unsent == 0) | (self.payload_limit() == 0) | !self.sent_spare() {
             let t = &mut self.tcb;
-            let interval = 2 * t.probe_interval;
+            // Twice the interval, stopped at `FAR` like the RTO it starts
+            // from (`Tcb::rto`), so the doubling never overflows.
+            let interval = later(t.probe_interval, t.probe_interval);
             t.set_deadline(PROBE, Some(later(now, interval)));
             t.probe_interval = interval;
             let probe = message(
@@ -2390,7 +2394,9 @@ impl<
         let window = self.receive_window(self.window.ready());
         self.tcb.rcv_window = window;
         self.tell(Notice::Ok);
-        if old < window {
+        // RFC 9293 sections 3.10.7.1 and 3.4.3: only a synchronized
+        // connection sends the update ACK.
+        if synchronized(self.tcb.state) & (old < window) {
             self.emit_acknowledgment();
         }
         false

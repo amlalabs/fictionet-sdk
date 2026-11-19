@@ -413,6 +413,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         unfold row at h
         rw [show (tcb tab).timers = tab from rfl, rows r] at h
         cases h
+      probeInterval := by simp [tcb, far]
       table := table
       rtt := by
         refine ⟨?_, ?_, rfl, ?_, ?_, rfl, rfl, rfl, (fun h => ?_), (fun h => ?_)⟩
@@ -425,7 +426,6 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
       rttInitial := rfl
       sackHistoryLen := by simp [tcb]
       tsClockRange := by simp [tcb]
-      probeInterval := by simp [tcb, far]
       sendFraction := by simp [tcb]
       receiveFraction := by simp [tcb] }
   have live : liveStamps (shell W tab w3).engine.tcb = [(seq 77#u32, 5, 104)] := by

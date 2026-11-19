@@ -133,7 +133,8 @@ theorem spent_spec (t : control.Tcb) (e : TcpSpec.Engine) (r : TcbRel t e.tcb) :
   have hr := r.rcvNext
   have hd := r.delivered
   have hp := r.probeInterval
-  unfold far at hp
+  -- The interval is stored up to `far`, above `horizon / 2` (audit D8).
+  rw [show far = 2 ^ 63 from rfl] at hp
   have hc : (cong t.congestion).cwnd = e.tcb.congestion.cwnd := by rw [r.congestion]
   have hu : (cong t.congestion).duplicateAcks = e.tcb.congestion.duplicateAcks := by
     rw [r.congestion]

@@ -1978,7 +1978,10 @@ def receiveSegment (t : Tcb) (c : Choice) (p : Segment) (iss : Int) (ce : Bool :
     let ack := p.ack.map (liftSeq t.sndUna)
     if ack.any (fun a => decide (a ≤ t.iss ∨ t.sndNext < a)) then quiet (t, resetReply p)
     else if p.rst then
-      if ack.isSome ∧ liftSeq t.rcvNext p.seq = t.rcvNext then
+      -- RFC 9293 sections 3.5.3 and 3.10.7.3, RFC 5961 section 3.2: in
+      -- SYN-SENT a reset is acceptable when its ACK acknowledges the SYN;
+      -- RCV.NXT is not yet known, so its sequence number is not checked.
+      if ack.isSome then
         quiet (flush t, [.error .reset, .reset]) else (t, [], false)
     else if p.syn then
       let u := { (negotiate t c p) with
@@ -2280,7 +2283,11 @@ def stepCore (t : Tcb) (c : Choice) : Event → Tcb × List Effect × Bool
     let u := { t with holdWindow := on }
     let window := receiveWindow u
     let u := { u with rcvWindow := window }
-    (u, [.ok] ++ if t.rcvWindow < window then [acknowledgment u] else [], false)
+    -- RFC 9293 sections 3.10.7.1 and 3.4.3: the window update is an ACK, so
+    -- it goes out only on a synchronized connection (CLOSED sends only
+    -- resets, and a recovered connection is CLOSED until it opens again).
+    (u, [.ok] ++ if synchronized t.state && decide (t.rcvWindow < window) then
+      [acknowledgment u] else [], false)
   | .setKeepAlive on idle interval limit =>
     if 0 < idle ∧ 0 < interval ∧ 2 ≤ limit then
       ({ t with
@@ -3807,6 +3814,18 @@ example :
     (step rfcOldSyn.1 {} 0 (.segment
       { segment := message (seq := 91) (rst := true) } 0)).1.state = .listen ∧
     rfcOldReply.1.state = .synSent := by
+  decide +kernel
+
+/-- RFC 9293 sections 3.5.3 and 3.10.7.3, RFC 5961 section 3.2: in SYN-SENT a
+    reset whose ACK acknowledges the SYN closes the connection, whatever its
+    sequence number; one with no ACK, or an ACK outside the SYN, is dropped. -/
+example :
+    (step rfcOpenA.1 {} 0 (.segment
+      { segment := message (seq := 7777) (ack := some 101) (rst := true) } 0)).1.state = .closed ∧
+    (step rfcOpenA.1 {} 0 (.segment
+      { segment := message (seq := 7777) (rst := true) } 0)).1.state = .synSent ∧
+    (step rfcOpenA.1 {} 0 (.segment
+      { segment := message (seq := 7777) (ack := some 334) (rst := true) } 0)).1.state = .synSent := by
   decide +kernel
 
 /-- RFC 9293 figure 9: a half-open peer challenges the new SYN with its current ACK. -/

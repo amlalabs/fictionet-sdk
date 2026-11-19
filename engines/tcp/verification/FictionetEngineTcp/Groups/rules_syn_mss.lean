@@ -30,7 +30,6 @@ public import FictionetEngineTcp.Groups.send_Sent_after
 public import FictionetEngineTcp.Groups.send_SentRing_push_front
 public import FictionetEngineTcp.Groups.rules_Tcp_finish_handshake
 public import FictionetEngineTcp.Groups.rules_Tcp_sample_rtt
-public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
 public import FictionetEngineTcp.Groups.receive_Window_clear_from_loop
 public import FictionetEngineTcp.Groups.types_Payload_Insts_CoreCloneClone_clone
 public import FictionetEngineTcp.Groups.rules_syn_scale
@@ -244,11 +243,7 @@ def rules.Tcp.receive_syn_sent
     let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
     if b
     then
-      let i ←
-        rules.Tcp.rcv_lift coreconvertAsRefBSliceU8Inst
-          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-          self p.seq
-      if has_ack && (i = self.tcb.rcv_next)
+      if has_ack
       then
         let self1 ←
           rules.Tcp.flush coreconvertAsRefBSliceU8Inst

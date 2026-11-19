@@ -279,9 +279,8 @@ structure TcbRel (t : control.Tcb) (a : TcpSpec.Tcb) : Prop where
   probe : storedRow (row t control.PROBE.val) a.probeAt
   override : storedRow (row t control.OVERRIDE.val) a.overrideAt
   keep : storedRow (row t control.KEEP.val) a.keepAt
-  /-- RFC 9293 section 3.8.6.1: the probe interval, under the clip `Tcb::rto`
-  applies when `finalize` copies the RTO into it (audit D8), the form
-  `RttRel.rto` has. Below the `Spent` margin (`horizon / 2`) it is exact. -/
+  /-- RFC 9293 section 3.8.6.1: the persist interval, stopped at `far` as
+  `Tcb::rto` stops the RTO it starts from (audit D8). -/
   probeInterval : t.probe_interval.val = min a.probeInterval far
   unackedBytes : t.unacked_bytes.val = a.unackedBytes
   unackedSegments : t.unacked_segments.val = a.unackedSegments
