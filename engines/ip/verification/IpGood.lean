@@ -73,11 +73,21 @@ structure Kept (cfg : Config) (m : Machine) : Prop where
   history keeps only the octets an ICMP error can quote (`Machine.record`;
   RFC 1812 4.3.2.3, RFC 4443 2.4(c)). -/
   sentLength : ∀ p ∈ m.sent, p.bytes.length ≤ quoteRoom p.ipv6
+  /-- Every kept IPv4 sent packet holds its whole header, and its option area
+  is one a sender may write: no option error in sender mode and only assigned
+  Security levels (RFC 791 3.1). Every IPv4 packet the host sends meets
+  `SendOptions4` (`Emits4`) or is a fragment of such a datagram (`Fragments4`,
+  RFC 791 3.2), and its header is at most 60 of the 548 octets kept. -/
+  sentOptions4 : ∀ p ∈ m.sent, p.ipv6 = false → 20 ≤ v4Ihl p.bytes * 4 ∧
+    v4Ihl p.bytes * 4 ≤ p.bytes.length ∧
+    (∀ e, ¬ FictionetSpec.Ip.Ipv4OptionsError ((header4 p.bytes).drop 20) e true) ∧
+    IpSpec.SecurityOk ((header4 p.bytes).drop 20)
 
 theorem Kept.start (cfg : Config) (now : Nat) : Kept cfg (start cfg now) :=
   ⟨by simp [Interface.start], by simp [Interface.start], by simp [Interface.start],
     by simp [Interface.start], by simp [Interface.start], by simp [Interface.start],
-    by simp [Interface.start], icmpOptions4_start cfg now, sentLength_start cfg now⟩
+    by simp [Interface.start], icmpOptions4_start cfg now, sentLength_start cfg now,
+    sentOptions4_start cfg now⟩
 
 theorem slotsOk_of {cfg : Config} {m : Machine} (headers : ∀ e ∈ m.slots, ZeroHasHeader e)
     (k : Kept cfg m) : SlotsOk m := by
@@ -89,12 +99,13 @@ theorem slotsOk_of {cfg : Config} {m : Machine} (headers : ∀ e ∈ m.slots, Ze
 
 theorem slotsOk_kept {cfg : Config} {m : Machine} (ok : SlotsOk m)
     (delivered : DeliveredWhole6 m) (normal : ∀ e ∈ m.pathMtu, routeTos e.ipv6 e.tos = e.tos)
-    (icmp : IcmpOptions4 m) (sentLength : SentLength m) :
+    (icmp : IcmpOptions4 m) (sentLength : SentLength m) (sentOptions4 : SentOptions4 m) :
     (∀ e ∈ m.slots, ZeroHasHeader e) ∧ Kept cfg m := by
   refine ⟨fun e mem z stored => ((ok e mem).1 z stored).2.2.2.1,
     ⟨?_, fun e mem => (ok e mem).2.1, delivered, normal,
       fun e mem z stored => ((ok e mem).1 z stored).2.2.2.2,
-      fun e mem => (ok e mem).2.2.2, fun e mem => (ok e mem).2.2.1, icmp, sentLength⟩⟩
+      fun e mem => (ok e mem).2.2.2, fun e mem => (ok e mem).2.2.1, icmp, sentLength,
+      sentOptions4⟩⟩
   intro e mem z stored
   obtain ⟨header, named, v4, _⟩ := (ok e mem).1 z stored
   exact ⟨header, named, v4⟩
@@ -1129,7 +1140,8 @@ theorem Kept.admitted {cfg : Config} (valid : cfg.Valid) {m m' : Machine} {msg :
   (slotsOk_kept (admitted_slotsOk a ok) (admitted_whole a ok k.delivered6)
     (admitted_pathNormal a k.pathNormal)
     (admitted_icmpOptions4 valid g.idle k.storedHeaders4 a k.icmpOptions4)
-    (admitted_sentLength a k.sentLength)).2
+    (admitted_sentLength a k.sentLength)
+    (admitted_sentOptions4 a k.icmpOptions4 k.sentOptions4)).2
 
 /-- Every admitted step from a `Good` state with its `Kept` facts is `Good`.
 `zeroHeaders` alone is not kept (`ShortRebuiltHeader` below): the IPv6 finish
@@ -1144,7 +1156,8 @@ theorem Good.admitted {cfg : Config} (valid : cfg.Valid) {m m' : Machine} {msg :
       (admitted_whole a (slotsOk_of g.zeroHeaders k) k.delivered6)
       (admitted_pathNormal a k.pathNormal)
       (admitted_icmpOptions4 valid g.idle k.storedHeaders4 a k.icmpOptions4)
-      (admitted_sentLength a k.sentLength)).1, idle⟩
+      (admitted_sentLength a k.sentLength)
+      (admitted_sentOptions4 a k.icmpOptions4 k.sentOptions4)).1, idle⟩
 
 namespace ShortRebuiltHeader
 

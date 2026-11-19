@@ -11,14 +11,15 @@ import IpRustPortUnreachable
 import IpRustTickStep
 import IpSpecDone
 import IpSatisfiable
+import IpRustProbe4
 
 /-! # The closing theorem of the translated IP engine
 
 This file proves that the translated engine, wrapped as `engineOf`, meets
 `IpSpec.Interface.Obligations` once every message has its step theorem
-(`obligations_of_steps`). It also builds `Steps` from the fourteen proved
-step theorems and the five still open: send, packet4, packet6, probe and
-emitIcmp (`steps_of_open`).
+(`obligations_of_steps`). It also builds `Steps` from the fifteen proved
+step theorems and the four still open: send, packet4, packet6 and emitIcmp
+(`steps_of_open`).
 
 From `obligations_of_steps` follow the engine theorems, each for every
 faithful caller and every Rust configuration: `obligations_of_open` (the two
@@ -26,7 +27,7 @@ together, with the spec's model codec and IPsec service), `refines_of_steps`
 (the engine spec's `RequiredRefinement`), `storage_bound_of_steps` (the
 memory bound on the Rust state) and `no_deadlock_of_steps`. Every theorem of
 `IpSpecDone` and of the contract modules that takes `Obligations` applies to
-`engineOf` through them. Each holds as soon as the five open step theorems
+`engineOf` through them. Each holds as soon as the four open step theorems
 do. -/
 
 open Aeneas Aeneas.Std Result
@@ -102,9 +103,9 @@ theorem packet6_of_guard {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer 
     simp only [engine.Ip.step, last, ↓reduceIte]
     exact run
 
-/-- `Steps` from the five step theorems still open (`send`, `packet4`,
-`packet6`, `probe`, `emitIcmp`). The other fourteen fields are the proved
-step theorems. -/
+/-- `Steps` from the four step theorems still open (`send`, `packet4`,
+`packet6`, `emitIcmp`). The other fifteen fields are the proved step
+theorems; `probe` is `probe_refines` (`IpRustProbe4.lean`). -/
 theorem steps_of_open {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (packet4 : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
@@ -119,9 +120,6 @@ theorem steps_of_open {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
         LowerStep bytes s m (.packet6 (octets (bytes b)) group) s')
     (send : ∀ r : engine.Send B,
       Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Send r) (.send (send bytes r)))
-    (probe : ∀ (r : engine.Send B) (mtu : U32),
-      Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Probe r mtu)
-        (.probe (IpRust.send bytes r) mtu.val))
     (emitIcmp : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
       IpSpec.Kept (conf s.config Q S F H) m →
       ∃ r s', fictionet_engine_ip.send.Ip.emit_icmp inst s = ok (r, s') ∧
@@ -129,7 +127,7 @@ theorem steps_of_open {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
     Steps bytes inst (Q := Q) (S := S) (F := F) (H := H) := by
   refine {
     packet4 := packet4_of_guard bytes packet4, packet6 := packet6_of_guard bytes packet6,
-    send := send, probe := probe,
+    send := send, probe := probe_refines bytes inst laws,
     portUnreachable6 := port_unreachable6_refines bytes laws, emitIcmp := emitIcmp,
     takeReceived := take_received_refines bytes laws,
     takeTransmitted := take_transmitted_refines bytes,
@@ -652,7 +650,7 @@ theorem faithful_single (x : engine.Message B) (msg : IpSpec.Message)
 /-- `steps_of_open` and `obligations_of_steps` together, with the spec's
 model codec and model IPsec service (`IpSatisfiable`) as the two components
 the IP engine does not contain: the translated engine meets `Obligations`
-given the five step theorems still open. The theorems that read `e.codec`
+given the four step theorems still open. The theorems that read `e.codec`
 then speak of the model codec. -/
 theorem obligations_of_open {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
     (packet4 : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
@@ -667,9 +665,6 @@ theorem obligations_of_open {draft : Draft → List U8} (laws : BufferLaws bytes
         LowerStep bytes s m (.packet6 (octets (bytes b)) group) s')
     (send : ∀ r : engine.Send B,
       Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Send r) (.send (send bytes r)))
-    (probe : ∀ (r : engine.Send B) (mtu : U32),
-      Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Probe r mtu)
-        (.probe (IpRust.send bytes r) mtu.val))
     (emitIcmp : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
       IpSpec.Kept (conf s.config Q S F H) m →
       ∃ r s', fictionet_engine_ip.send.Ip.emit_icmp inst s = ok (r, s') ∧
@@ -680,14 +675,14 @@ theorem obligations_of_open {draft : Draft → List U8} (laws : BufferLaws bytes
       (engineOf bytes inst (Q := Q) (S := S) (F := F) (H := H) c lower IpSatisfiable.codec
         ⟨IpSatisfiable.crypto, IpSatisfiable.secInstall, IpSatisfiable.secReceive,
           IpSatisfiable.secSend⟩) :=
-  obligations_of_steps bytes (steps_of_open bytes laws packet4 packet6 send probe emitIcmp)
+  obligations_of_steps bytes (steps_of_open bytes laws packet4 packet6 send emitIcmp)
     faithful c IpSatisfiable.codec_obligations IpSatisfiable.security_contract
 
 /-- The closing theorem at the one lowering it is counted at, `lowerAll`:
 the engine built from any Rust configuration `c` meets `Obligations`, and
 its `takes` is "inside the run limits, and some Rust message reads as this
-spec message" (`lowerAll_some`). Five hypotheses remain: the step theorems
-of `packet4`, `packet6`, `send`, `probe` and `emitIcmp`. -/
+spec message" (`lowerAll_some`). Four hypotheses remain: the step theorems
+of `packet4`, `packet6`, `send` and `emitIcmp`. -/
 theorem obligations {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
     (packet4 : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
       IpSpec.Kept (conf s.config Q S F H) m → ∀ (b : B) (link : types.LinkCast),
@@ -701,9 +696,6 @@ theorem obligations {draft : Draft → List U8} (laws : BufferLaws bytes inst dr
         LowerStep bytes s m (.packet6 (octets (bytes b)) group) s')
     (send : ∀ r : engine.Send B,
       Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Send r) (.send (send bytes r)))
-    (probe : ∀ (r : engine.Send B) (mtu : U32),
-      Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Probe r mtu)
-        (.probe (IpRust.send bytes r) mtu.val))
     (emitIcmp : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
       IpSpec.Kept (conf s.config Q S F H) m →
       ∃ r s', fictionet_engine_ip.send.Ip.emit_icmp inst s = ok (r, s') ∧
@@ -714,7 +706,7 @@ theorem obligations {draft : Draft → List U8} (laws : BufferLaws bytes inst dr
         IpSatisfiable.codec
         ⟨IpSatisfiable.crypto, IpSatisfiable.secInstall, IpSatisfiable.secReceive,
           IpSatisfiable.secSend⟩) :=
-  obligations_of_open bytes laws packet4 packet6 send probe emitIcmp (lowerAll_faithful bytes) c
+  obligations_of_open bytes laws packet4 packet6 send emitIcmp (lowerAll_faithful bytes) c
 
 /-- Refinement. For a valid configuration whose tables' row numbers fit a
 handle, started at any 64-bit clock, the translated engine meets the engine

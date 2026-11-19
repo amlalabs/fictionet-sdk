@@ -928,17 +928,17 @@ theorem pc.send.Ip.transmit_fragments (bufferBufferInst : buffer.Buffer B Draft)
   unfold fictionet_engine_ip.send.Ip.transmit_fragments
   pc_go
 
-theorem pc.send6.Ip.commit_fragments6_loop1 (bufferBufferInst : buffer.Buffer B Draft) (a : types.Address) (body : types.Held B) (icmp : Option (Array U8 8#usize)) (i : U64) (i1 : U64) (i2 : U64) (history : Bool) (i3 : U64) (a1 : types.Address) (a2 : types.Address) (i4 : U8) (i5 : U8) (i6 : U8) (b : Bool) (i7 : U16) (i8 : U32) (a3 : Array U8 40#usize) (i9 : Usize) (i10 : U32) :
+theorem pc.send6.Ip.commit_fragments6_loop1 (bufferBufferInst : buffer.Buffer B Draft) (a : types.Address) (body : types.Held B) (icmp : Option (Array U8 8#usize)) (i : U64) (i1 : U64) (i2 : U64) (j3 : U64) (j4 : U64) (history : Bool) (i3 : U64) (a1 : types.Address) (a2 : types.Address) (i4 : U8) (i5 : U8) (i6 : U8) (b : Bool) (i7 : U16) (i8 : U32) (a3 : Array U8 40#usize) (i9 : Usize) (i10 : U32) :
     ∀ (self : engine.Ip B Q S F H) (k : U64),
-      OkThen (fictionet_engine_ip.send6.Ip.commit_fragments6_loop1 bufferBufferInst self a body icmp i i1 i2 history i3 a1 a2 i4 i5 i6 b i7 i8 a3 i9 i10 k) (fun s' => Moves 0 0 self s') := by
+      OkThen (fictionet_engine_ip.send6.Ip.commit_fragments6_loop1 bufferBufferInst self a body icmp i i1 i2 j3 j4 history i3 a1 a2 i4 i5 i6 b i7 i8 a3 i9 i10 k) (fun s' => Moves 0 0 self s') := by
   dspec_induction fictionet_engine_ip.send6.Ip.commit_fragments6_loop1
   intro f ih self k
   simp only
   pc_go
 
-theorem pc.send6.Ip.commit_fragments6_loop2 (bufferBufferInst : buffer.Buffer B Draft) (a : types.Address) (body : types.Held B) (icmp : Option (Array U8 8#usize)) (i : U64) (i1 : U64) (i2 : U64) (history : Bool) (i3 : U64) (a1 : types.Address) (a2 : types.Address) (i4 : U8) (i5 : U8) (i6 : U8) (b : Bool) (i7 : U16) (i8 : U32) (a3 : Array U8 40#usize) (i9 : Usize) (i10 : U32) :
+theorem pc.send6.Ip.commit_fragments6_loop2 (bufferBufferInst : buffer.Buffer B Draft) (a : types.Address) (body : types.Held B) (icmp : Option (Array U8 8#usize)) (i : U64) (i1 : U64) (i2 : U64) (j3 : U64) (j4 : U64) (history : Bool) (i3 : U64) (a1 : types.Address) (a2 : types.Address) (i4 : U8) (i5 : U8) (i6 : U8) (b : Bool) (i7 : U16) (i8 : U32) (a3 : Array U8 40#usize) (i9 : Usize) (i10 : U32) :
     ∀ (self : engine.Ip B Q S F H) (k : U64),
-      OkThen (fictionet_engine_ip.send6.Ip.commit_fragments6_loop2 bufferBufferInst self a body icmp i i1 i2 history i3 a1 a2 i4 i5 i6 b i7 i8 a3 i9 i10 k) (fun s' => Moves 0 0 self s') := by
+      OkThen (fictionet_engine_ip.send6.Ip.commit_fragments6_loop2 bufferBufferInst self a body icmp i i1 i2 j3 j4 history i3 a1 a2 i4 i5 i6 b i7 i8 a3 i9 i10 k) (fun s' => Moves 0 0 self s') := by
   dspec_induction fictionet_engine_ip.send6.Ip.commit_fragments6_loop2
   intro f ih self k
   simp only
@@ -1133,17 +1133,9 @@ theorem run_from_new (inst : buffer.Buffer B Draft) (c : config.Config) (now : U
   have h := run_moves inst calls s0 s run
   omega
 
-/-- Owner decision 1's domain is not empty: after any run of fewer than
-`2 ^ 64 - 1` calls from `Ip::new`, the engine is inside `Limits`, so `takes`
-holds for every call it is handed. -/
-theorem limits_of_run (inst : buffer.Buffer B Draft) (c : config.Config) (now : U64)
-    (s0 s : engine.Ip B Q S F H) (new : engine.Ip.new Q S F H inst c now = ok (some s0))
-    (calls : List (Call B)) (run : runCalls inst s0 calls = ok s)
-    (few : calls.length + 1 < 2 ^ 64) : Limits s :=
-  ⟨by have := (run_from_new inst c now s0 s new calls run).1; omega⟩
-
-/-- The stream clause `I1b` adds to `Limits`: after `n` calls from `Ip::new`
-with `32 * (n + 1)` octets in the keystream, the next call has its 32. -/
+/-- The stream clause of `Limits` (`Limits.ids`): after `n` calls from
+`Ip::new` with `32 * (n + 1)` octets in the keystream, the next call has its
+32. -/
 theorem ids_room_of_run (inst : buffer.Buffer B Draft) (c : config.Config) (now : U64)
     (s0 s : engine.Ip B Q S F H) (new : engine.Ip.new Q S F H inst c now = ok (some s0))
     (calls : List (Call B)) (run : runCalls inst s0 calls = ok s)
@@ -1151,6 +1143,19 @@ theorem ids_room_of_run (inst : buffer.Buffer B Draft) (c : config.Config) (now 
     (EntropyProofs.view s.ids).pos + 32 ≤ EntropySpec.keystreamLength := by
   have := (run_from_new inst c now s0 s new calls run).2
   omega
+
+/-- Owner decision 1's domain is not empty: after any run of fewer than
+`2 ^ 64 - 1` calls from `Ip::new`, the engine is inside `Limits`, so `takes`
+holds for every call it is handed. The stream clause needs no more: such a
+run asks for fewer than `32 * 2 ^ 64` octets, and the keystream has
+`64 * 2 ^ 64`. -/
+theorem limits_of_run (inst : buffer.Buffer B Draft) (c : config.Config) (now : U64)
+    (s0 s : engine.Ip B Q S F H) (new : engine.Ip.new Q S F H inst c now = ok (some s0))
+    (calls : List (Call B)) (run : runCalls inst s0 calls = ok s)
+    (few : calls.length + 1 < 2 ^ 64) : Limits s :=
+  ⟨by have := (run_from_new inst c now s0 s new calls run).1; omega,
+    ids_room_of_run inst c now s0 s new calls run
+      (by unfold EntropySpec.keystreamLength; omega)⟩
 
 end RunLimits
 
