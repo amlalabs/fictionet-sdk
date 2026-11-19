@@ -37,3 +37,4 @@ import SshRefines.AnswerGlobal
 import SshRefines.Dh
 import SshRefines.Flush
 import SshRefines.SentService
+import SshRefines.SentChannel
