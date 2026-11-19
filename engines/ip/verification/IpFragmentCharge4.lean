@@ -49,33 +49,34 @@ private theorem usize_cast64 (n : Usize) : (UScalar.cast .U64 n).val = n.val := 
     Nat.pow_le_pow_right (by omega) bits
   rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by scalar_tac)]
 
+/-- `dropped`: the held rows and the send's own packets the history drops
+when `count` packets come and it keeps the newest `H` (with the history
+off, none). -/
 theorem dropped_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (ys : List (engine.Sent B)) (h : DequeProofs.Holds s.sent ys)
-    (history : Bool) (count : U64) (small : ys.length + count.val < 2 ^ 64) :
+    (history : Bool) (count : U64) :
     ∃ d : send.Dropped, send.Ip.dropped inst s history count = ok d ∧
       d.old.val = min (if history then ys.length + count.val - H.val else 0) ys.length ∧
       d.new.val = (if history then ys.length + count.val - H.val else 0) - d.old.val := by
   obtain ⟨n, hn, hnv⟩ := DequeProofs.len_spec s.sent ys h
-  obtain ⟨total, ht, htv⟩ := add_ok (UScalar.cast .U64 n) count
-    (by rw [usize_cast64, hnv]; exact small)
-  have tv : total.val = ys.length + count.val := by rw [htv, usize_cast64, hnv]
+  have yH : ys.length ≤ H.val := h.2.1
+  obtain ⟨free, hfree, hfreev⟩ := ok_of_spec (U64.sub_spec (x := UScalar.cast .U64 H)
+    (y := UScalar.cast .U64 n) (by rw [usize_cast64, usize_cast64, hnv]; exact yH))
+  have fv : free.val = H.val - ys.length := by rw [hfreev.1, usize_cast64, usize_cast64, hnv]
   have removed : ∃ r : U64,
-      (if history && (total > UScalar.cast .U64 H) then
-        (do let h ← lift (UScalar.cast .U64 H); total - h) else ok 0#u64) = ok r ∧
+      (if (history && decide (count > free)) = true then count - free else ok 0#u64) = ok r ∧
       r.val = if history then ys.length + count.val - H.val else 0 := by
     cases history
     · exact ⟨0#u64, by simp, rfl⟩
-    · by_cases gt : H.val < total.val
-      · obtain ⟨r, hr, hrv⟩ := ok_of_spec (U64.sub_spec (x := total)
-          (y := UScalar.cast .U64 H) (by rw [usize_cast64]; omega))
+    · by_cases gt : free.val < count.val
+      · obtain ⟨r, hr, hrv⟩ := ok_of_spec (U64.sub_spec (x := count) (y := free) (by omega))
         refine ⟨r, ?_, ?_⟩
-        · simp [UScalar.lt_equiv, gt, lift, hr]
-        · simpa [usize_cast64, tv] using hrv.1
+        · simp [UScalar.lt_equiv, gt, hr]
+        · simp only [↓reduceIte]; rw [hrv.1, fv]; omega
       · refine ⟨0#u64, ?_, ?_⟩
         · simp [UScalar.lt_equiv, gt]
         · simp only [↓reduceIte]; simp; omega
   obtain ⟨r, hr, hrv⟩ := removed
-  simp only [lift, bind_ok] at hr
   let old := if r < UScalar.cast .U64 n then r else UScalar.cast .U64 n
   have ov : old.val = min r.val ys.length := by
     dsimp only [old]
@@ -89,7 +90,7 @@ theorem dropped_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
   obtain ⟨fresh, hf, hfv⟩ := ok_of_spec (U64.sub_spec (x := r) (y := old) (by rw [ov]; omega))
   refine ⟨{ old := old, new := fresh }, ?_, ?_, ?_⟩
   · unfold send.Ip.dropped
-    simp only [hn, lift, bind_ok, ht, hr]
+    simp only [hn, lift, bind_ok, hfree, hr]
     have pick : (if r < UScalar.cast .U64 n then ok r else ok (UScalar.cast .U64 n)) =
         ok old := by dsimp [old]; split <;> rfl
     rw [pick, bind_ok, hf, bind_ok]
