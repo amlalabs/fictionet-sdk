@@ -1,6 +1,7 @@
 module
 
 public import SimdSpec.Words
+import Mathlib.Tactic.IntervalCases
 
 @[expose] public section
 
@@ -64,6 +65,29 @@ theorem word_byte_eq (word : BitVec 32) (i : Nat) :
 theorem word_byte_toNat (word : BitVec 32) (i : Nat) :
     (word.toLEBytes[i]!).toNat = word.toNat / 2 ^ (8 * i) % 256 := by
   rw [word_byte_eq, BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+
+/-- An in-bounds defaulted lookup agrees with direct lane lookup. -/
+theorem getD_lane {n : Nat} (value : Lanes n) (i : Nat) (hi : i < n) (fallback : BitVec 8) :
+    value.getD i fallback = value[i] := by
+  rw [Vector.getD, Array.getD_eq_getD_getElem?, Vector.getElem?_toArray, Vector.getD_getElem?,
+    dite_eq_left hi]
+
+/-- The bytes of a vector word are its four consecutive lanes. -/
+theorem word_byte {n : Nat} (value : Lanes n) (group i : Nat) (hi : i < 4)
+    (room : 4 * group + i < n) :
+    (Lanes.word value group).toLEBytes[i]! = value[4 * group + i] := by
+  rw [← getD_lane value (4 * group + i) room 0]
+  apply BitVec.eq_of_toNat_eq
+  rw [word_byte_toNat, word_toNat]
+  have b0 := (value.getD (4 * group) 0).isLt
+  have b1 := (value.getD (4 * group + 1) 0).isLt
+  have b2 := (value.getD (4 * group + 2) 0).isLt
+  have b3 := (value.getD (4 * group + 3) 0).isLt
+  have positions : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
+  rcases positions with rfl | rfl | rfl | rfl
+  · simp only [Nat.add_zero, Nat.mul_zero, Nat.pow_zero, Nat.div_one]
+    omega
+  all_goals omega
 
 /-- AND distributes over selecting a byte from a word. -/
 theorem word_byte_and (left right : BitVec 32) (i : Nat) :

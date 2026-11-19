@@ -160,7 +160,7 @@ def base64.decode_block
     let b11 ← base64.repeated_word 264245184#u32
     let lead ← fictionet_simd.plain.and b10 b11
     let b12 ← fictionet_simd.dispatch.shr32_16 8#u32 sextets
-    let b13 ← base64.repeated_word 16711743#u32
+    let b13 ← base64.repeated_word 4128831#u32
     let trail ← fictionet_simd.plain.and b12 b13
     let pairs ← fictionet_simd.dispatch.or_16 lead trail
     let b14 ← fictionet_simd.dispatch.shl32_16 12#u32 pairs
