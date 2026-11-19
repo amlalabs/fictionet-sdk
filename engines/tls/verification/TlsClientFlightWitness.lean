@@ -16,6 +16,10 @@ effect held, the state that refutes the old one-input statement
   under `postSupported` at both reachable endpoints.
 - `mFinished_flight_enabled_with`: `client_flight_enabled_with` at
   `mFinished` for the run's own Certificate (the empty one, section 4.4.2).
+- `mFinished_flight_enabled_cert`: `client_flight_enabled_with` at `mFinished`
+  for the credential's chain under the main request's context
+  (`mainClientCertificate`, nonempty): the flight is Certificate,
+  CertificateVerify (signed through `CredentialsOk`) and Finished.
 -/
 
 namespace TlsEngine
@@ -99,9 +103,87 @@ theorem mFinished_flight_enabled_with :
     (by simp +decide [Codec.encodable, Tls.Body.syn, Tls.certificateG, Tls.listVec,
       Tls.Bound.Holds, Tls.vec, Tls.be])
 
+/-! ## A nonempty client Certificate on the same run
+
+`mainRequest` has the empty context of a main-handshake request (RFC 8446
+section 4.3.2), so the client answers it with the credential's chain under
+that context (section 4.4.2); `clientCertificate` carries the post-handshake
+context `[1]` and does not fit here. -/
+
+/-- The credential's chain under the main request's (empty) context. -/
+def mainClientCertificate : Certificate := ⟨[], [⟨certLeaf, []⟩]⟩
+
+attribute [local simp] postRequest certCredential mainClientCertificate
+
+theorem mainClientCertificate_order :
+    nextPhase postCodec mFinished .client (.certificate mainClientCertificate) =
+      some .clientVerify := by
+  simp +decide
+
+theorem mainClientCertificate_checked :
+    Good (handshakeChecks postCodec crypto postConfig mFinished .client
+      (.certificate mainClientCertificate)) := by
+  simp +decide [Responses]
+  exact certLeaf_x509v3
+
+/-- Sections 4.2.3, 4.4.2 and 4.4.2.2: the credential fits the request
+(ed25519 offered and listed, the leaf begins its own path). -/
+theorem mainClientCertificate_sent :
+    SentCertificate postCodec crypto postConfig mFinished .client mainClientCertificate := by
+  have es : certificateExtensions mFinished .client mainClientCertificate =
+      postRequest.extensions := by
+    simp [Option.filter]
+  refine Or.inr ⟨certCredential, List.mem_singleton_self _, rfl, ?_, ?_, ?_, ?_⟩
+  · simp +decide
+  · intro _ i a b _ hb
+    cases i <;> simp at hb
+  · dsimp only
+    rw [es]
+    refine ⟨fun _ => requestFits, fun h => by simp at h, fun _ => requestFits,
+      fun _ x _ bp => by simp at bp, fun _ x _ bp => by simp at bp, fun h => by simp at h,
+      fun h => by simp at h, fun entry mem e emem => ?_⟩
+    simp only [mainClientCertificate, List.mem_singleton] at mem
+    subst mem
+    cases emem
+  · intro leaf rest _
+    refine ⟨fun _ => rfl, fun _ _ names has => ?_, fun _ fs has => ?_⟩
+    · rw [es] at has
+      simp at has
+    · rw [es] at has
+      obtain ⟨d, found, _⟩ := has
+      simp [Tls.findExt, Tls.ExtType.oidFilters] at found
+
+theorem mainClientCertificate_encodable :
+    postCodec.encodable (.certificate mainClientCertificate) := by
+  refine ⟨?_, by decide +kernel⟩
+  simp [Tls.Body.syn, Tls.certificateG, Tls.listVec, Tls.certificateEntryG,
+    Tls.Bound.Holds, Tls.vec, Tls.extsG, Tls.be, Tls.lenWidth, leaf_length]
+
+/-- Witness 3 for `client_flight_enabled_with` with a nonempty Certificate:
+at `mainAuthRun.states 8` the client sends the credential's chain, then the
+CertificateVerify that `CredentialsOk` signs (section 4.4.3), then its
+Finished, by its own actions alone. -/
+theorem mFinished_flight_enabled_cert :
+    ∃ actions observations e' rest,
+      Path postCodec crypto postConfig ⟨mFinished, []⟩ actions observations e' ∧
+      (∀ a ∈ actions, Own a) ∧ ClientFlight (.certificate mainClientCertificate :: rest) ∧
+      sends actions = [.sendFlight (.certificate mainClientCertificate :: rest)] ∧
+      e'.connection.failed = false ∧ e'.connection.clientFinished = true ∧
+      e'.connection.ownCertificate = some mainClientCertificate ∧
+      e'.connection.outgoing = [] ∧ e'.output = [] ∧
+      ∃ cv fin, rest = [.certificateVerify cv, .finished fin] := by
+  obtain ⟨actions, observations, e', rest, path, owned, shape, sent, failed, finished, own,
+    outgoing, output, full⟩ :=
+    client_flight_enabled_with_verify postSupported mFinished_reachable mFinished_owes
+      mainClientCertificate .clientVerify mainClientCertificate_order
+      mainClientCertificate_checked mainClientCertificate_sent mainClientCertificate_encodable
+  exact ⟨actions, observations, e', rest, path, owned, shape, sent, failed, finished, own,
+    outgoing, output, full (by simp)⟩
+
 #print axioms mHeld_flight_enabled
 #print axioms mFinished_flight_enabled
 #print axioms mFinished_flight_enabled_with
+#print axioms mFinished_flight_enabled_cert
 
 end
 
