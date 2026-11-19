@@ -26,6 +26,7 @@ package ipSpec where
 @[default_target] lean_lib IpRedirectRuns
 @[default_target] lean_lib IpLeast
 @[default_target] lean_lib IpTickLeast
+@[default_target] lean_lib IpLeast6
 
 @[default_target] lean_lib IpRateLimit
 
