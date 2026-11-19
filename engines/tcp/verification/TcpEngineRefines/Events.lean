@@ -47,20 +47,6 @@ def BelowEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
       TcpSpec.TakeBelow W.source a.choice a.engine (below W.view x) e' ∧
       Rel W s' { a with engine := e' }
 
-/-- A command (RFC 9293 section 3.10.1 to 3.10.6): `command_event` is the
-spec's `TakeAbove`. A command is taken only with no batch pending
-(`roomAbove`), so the batch is clear. -/
-def CommandEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
-    Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
-    (x : types.Command B) (P : TcpSpec.SocketPair) (L : UInt64),
-    Rel W s a → a.engine.tcb.Within 1 → TcpSpec.Mid P L a.choice a.engine →
-    a.engine.tcb.Clear → TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
-    a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user →
-    ∃ s' e', Tcp.command_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
-      TcpSpec.TakeAbove W.source a.choice a.engine (command W.view x) e' ∧
-      Rel W s' { a with engine := e' }
-
 /-! ## The contract of an event core (audit D3)
 
 Every event is `before`, its core, then `finalize`. A core is proved from
@@ -121,13 +107,8 @@ def BelowCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ D
         Mid W s' a (TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).1
           (TcpSpec.guardedRelease t a.choice ((below W.view x).event iss)) fx
 
-/-- The public step theorem of one command `x`: `CommandEvent` at `x`,
-with the two spec facts `TcpSpec.Ready` needs beyond the machine's `Mid`
-(which carries `Opened`, `Unacked` and the MSS, decision 4) and `EStamp`:
-at most two full-sized segments counted for the delayed ACK, and the ISS
-range `IssBelow` (decision 1 of 2026-11-19, kept by `TcpSpec.step_issBelow`
-under `Event.IssInCycle`). They leave this statement once `Mid` carries
-them too, and `CommandEvent` is then `∀ x, CommandEventAt W x`. -/
+/-- The public step theorem of one command, using the invariants carried
+by the machine between events. -/
 def CommandEventAt (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
     (x : types.Command B) : Prop :=
   ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
@@ -135,10 +116,15 @@ def CommandEventAt (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ US
     Rel W s a → a.engine.tcb.Within 1 → TcpSpec.Mid P L a.choice a.engine →
     a.engine.tcb.Clear → TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
     a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user →
-    a.engine.tcb.unackedSegments ≤ 2 → a.engine.tcb.IssBelow →
     ∃ s' e', Tcp.command_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
       TcpSpec.TakeAbove W.source a.choice a.engine (command W.view x) e' ∧
       Rel W s' { a with engine := e' }
+
+/-- Every command has its public step theorem. A command is taken only
+with no batch pending, so the batch is clear. -/
+def CommandEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
+    Prop :=
+  ∀ x, CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x
 
 /-- The end of a reception batch (RFC 9293 section 3.10.7.4, RFC 1122
 section 4.2.3.2), as the settle runs it while a batch is pending. -/
