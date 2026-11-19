@@ -37,11 +37,10 @@
 
 use std::collections::VecDeque;
 use std::fmt;
-use std::rc::Rc;
 use std::sync::Mutex;
 
 use divan::{Bencher, counter::BytesCount};
-use fictionet_bench_support::Counter;
+use fictionet_bench_support::{Counter, Counts, Pooled};
 use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Parse};
@@ -143,22 +142,26 @@ fn main() {
     }
 }
 
-/// Packets on the shared link: each side allocates the packet and one
-/// shared handle for it, and decoding views the packet without a copy.
-type Packet = Rc<Vec<u8>>;
+/// Packets on the shared link: each side takes the packet from the
+/// world's pool, as Fictionet's world does its buffers, and decoding views
+/// the packet without a copy. The storage goes back to the pool when the
+/// last handle goes, so neither side's link allocates once warm.
+type Packet = Pooled;
 
+/// Fictionet's buffers: the world's `Services::buffer` takes them from its
+/// pool, and their storage goes back to it when the last handle goes. A
+/// received segment's text is a view of its link packet; an application's
+/// write is a copy taken from the pool.
 #[derive(Clone)]
-struct Buf(Packet);
+struct Buf(Pooled);
 impl AsRef<[u8]> for Buf {
     fn as_ref(&self) -> &[u8] {
-        &self.0
+        self.0.as_ref()
     }
 }
 impl AsMut<[u8]> for Buf {
     fn as_mut(&mut self) -> &mut [u8] {
-        Rc::get_mut(&mut self.0)
-            .expect("unique output buffer")
-            .as_mut_slice()
+        self.0.as_mut()
     }
 }
 struct World(u32);
@@ -167,7 +170,8 @@ impl Services<Buf> for World {
         self.0
     }
     fn buffer(&mut self, len: usize) -> Buf {
-        Buf(Rc::new(vec![0; len]))
+        BUFFERS.set(BUFFERS.get() + 1);
+        Buf(Pooled::take(len))
     }
     fn option_octets(&self, _: &Option<Route>) -> u32 {
         0
@@ -190,7 +194,7 @@ fn checksum(bytes: &[u8]) -> u16 {
 }
 
 #[inline(never)]
-fn encode(p: Segment<Buf>, from_client: bool) -> Vec<u8> {
+fn encode(p: Segment<Buf>, from_client: bool) -> Packet {
     // Options are written in place, as smoltcp does: no allocation.
     let mut space = [0u8; 40];
     let mut len = 0;
@@ -217,7 +221,8 @@ fn encode(p: Segment<Buf>, from_client: bool) -> Vec<u8> {
     }
     let options = &space[..len.next_multiple_of(4)];
     let tcp_len = 20 + options.len() + p.payload.len();
-    let mut bytes = vec![0; 20 + tcp_len];
+    let mut packet = Pooled::take(20 + tcp_len);
+    let bytes = packet.as_mut();
     let ip = Ipv4 {
         traffic_class: 0,
         payload_length: tcp_len as u16,
@@ -257,7 +262,7 @@ fn encode(p: Segment<Buf>, from_client: bool) -> Vec<u8> {
     bytes[at + first.len()..].copy_from_slice(p.payload.second.bytes());
     let check = checksum(&bytes[20..]);
     bytes[36..38].copy_from_slice(&check.to_be_bytes());
-    bytes
+    packet
 }
 
 fn parsed<P: Parse>(mut parser: P, bytes: &[u8]) -> P::Out
@@ -376,9 +381,9 @@ impl Link {
         self.packets = 0;
         self.probes = 0;
     }
-    fn push(&mut self, bytes: Vec<u8>) {
+    fn push(&mut self, bytes: Packet) {
         if let Some(trace) = &mut self.trace {
-            trace.push(bytes.clone());
+            trace.push(bytes.to_vec());
         }
         self.packets += 1;
         let from_client = u16::from_be_bytes([bytes[20], bytes[21]]) == 49152;
@@ -433,16 +438,16 @@ impl Link {
                     return;
                 }
                 if self.case == Some(Case::Held) && matches!(self.originals, 1 | 3) {
-                    self.held.push(Rc::new(bytes));
+                    self.held.push(bytes);
                     return;
                 }
                 if matches!(self.case, Some(Case::SackNew | Case::SackDuplicate)) {
-                    self.held.push(Rc::new(bytes));
+                    self.held.push(bytes);
                     return;
                 }
             }
         }
-        self.ready.push_back(Rc::new(bytes));
+        self.ready.push_back(bytes);
     }
     fn release(&mut self) {
         self.ready.extend(self.held.drain(..));
@@ -458,9 +463,14 @@ impl RxToken for Receive {
 struct Transmit<'a>(&'a mut Link);
 impl TxToken for Transmit<'_> {
     fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
-        let mut bytes = vec![0; len];
-        let out = f(&mut bytes);
+        let a = fictionet_bench_support::allocations_made();
+        let mut bytes = Pooled::take(len);
+        let b = fictionet_bench_support::allocations_made();
+        let out = f(bytes.as_mut());
+        let c = fictionet_bench_support::allocations_made();
         self.0.push(bytes);
+        let d = fictionet_bench_support::allocations_made();
+        HARNESS_ALLOCS.set(HARNESS_ALLOCS.get() + (b - a) + (d - c));
         out
     }
 }
@@ -532,24 +542,60 @@ thread_local! {
     /// Set only in the engine-only replay: counts the instructions spent
     /// inside the engine's own calls, none of the codec or the link.
     static ENGINE: std::cell::RefCell<Option<Counter>> = const { std::cell::RefCell::new(None) };
+    /// The allocations made inside each stack's own calls (Fictionet's
+    /// engine calls, smoltcp's poll and socket calls), counted in the
+    /// allocation replay only.
+    static STACK_ALLOCS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// Of those, the ones the bench's own code made from inside a stack
+    /// call: smoltcp's transmit token allocating the link packet.
+    static HARNESS_ALLOCS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// Calls of Fictionet's `Services::buffer`.
+    static BUFFERS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    /// Whether smoltcp's calls are being counted.
+    static SMOL_SCOPE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// `Notice::Data` deliveries Fictionet's receiver made.
+    static DATA_NOTICES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// Runs `call` and adds the allocations it made to `STACK_ALLOCS`.
+#[inline(always)]
+fn counted_allocs<R>(call: impl FnOnce() -> R) -> R {
+    let before = fictionet_bench_support::allocations_made();
+    let out = call();
+    let made = fictionet_bench_support::allocations_made() - before;
+    STACK_ALLOCS.set(STACK_ALLOCS.get() + made);
+    out
+}
+
+/// Runs one smoltcp call, its allocations counted while `SMOL_SCOPE` is on.
+#[inline(always)]
+fn in_smol<R>(call: impl FnOnce() -> R) -> R {
+    if SMOL_SCOPE.get() {
+        counted_allocs(call)
+    } else {
+        call()
+    }
 }
 
 /// Runs one engine call; in the engine-only replay (`E`), under its counter.
-/// The paired runs (`E` false) compile to the bare call.
+/// The paired runs (`E` false) compile to the bare call. Its allocations
+/// are counted outside the instruction counter.
 #[inline(always)]
 fn in_engine<const E: bool, R>(call: impl FnOnce() -> R) -> R {
     if !E {
         return call();
     }
-    ENGINE.with_borrow(|counter| {
-        if let Some(c) = counter {
-            c.enable();
-        }
-        let out = call();
-        if let Some(c) = counter {
-            c.disable();
-        }
-        out
+    counted_allocs(|| {
+        ENGINE.with_borrow(|counter| {
+            if let Some(c) = counter {
+                c.enable();
+            }
+            let out = call();
+            if let Some(c) = counter {
+                c.disable();
+            }
+            out
+        })
     })
 }
 
@@ -591,6 +637,7 @@ impl<const E: bool> Ours<E> {
             match notice {
                 Notice::Data(bytes) => {
                     assert!(!client);
+                    DATA_NOTICES.set(DATA_NOTICES.get() + 1);
                     received.extend_from_slice(bytes.bytes());
                 }
                 Notice::Error(error) => panic!("TCP error: {error:?}"),
@@ -637,7 +684,7 @@ impl<const E: bool> Pair for Ours<E> {
             &mut self.a,
             self.now,
             Command::Write {
-                data: Octets::new(Buf(Rc::new(bytes.to_vec()))),
+                data: Octets::new(Buf(Pooled::copy_of(bytes))),
                 urgent: false,
             },
         );
@@ -788,21 +835,24 @@ impl Pair for Smol {
     }
     fn write(&mut self, bytes: &[u8]) {
         assert_eq!(
-            self.sockets
+            in_smol(|| self
+                .sockets
                 .get_mut::<tcp::Socket>(self.client)
                 .send_slice(bytes)
-                .unwrap(),
+                .unwrap()),
             bytes.len()
         );
     }
     fn tick(&mut self, ms: u64) {
         self.now += ms;
         for _ in 0..10000 {
-            self.iface.poll(
-                Instant::from_millis(self.now as i64),
-                &mut self.link,
-                &mut self.sockets,
-            );
+            in_smol(|| {
+                self.iface.poll(
+                    Instant::from_millis(self.now as i64),
+                    &mut self.link,
+                    &mut self.sockets,
+                )
+            });
             if self.link.ready.is_empty() {
                 return;
             }
@@ -971,7 +1021,7 @@ fn trace<P: Pair>(side: &str, case: Case) -> u64 {
     let count = input.pair.link().packets;
     assert_eq!(packets.len() as u64, count);
     for bytes in packets {
-        let (packet, from_client) = decode(Rc::new(bytes));
+        let (packet, from_client) = decode(Pooled::copy_of(&bytes));
         let direction = if from_client { "C>S" } else { "S>C" };
         let letters: String = [
             (flags::SYN, 'S'),
@@ -1209,19 +1259,9 @@ fn control(bencher: Bencher, case: Control) {
             counter.disable();
             counts.push(counter.read());
         }
-        counts.sort_unstable();
-        let instructions = if counts.is_empty() {
-            "unavailable".to_owned()
-        } else {
-            format!(
-                "{} [{}..{}]",
-                (counts[(counts.len() - 1) / 2] + counts[counts.len() / 2]) / 2,
-                counts[0],
-                counts[counts.len() - 1]
-            )
-        };
         ROWS.lock().unwrap().push(format!(
-            "replay control {case}: instructions {instructions}; counted {}/20",
+            "replay control {case}: {}; counted {}/20",
+            spread(&counts),
             counts.len()
         ));
     }
@@ -1255,20 +1295,10 @@ fn record<P: Pair>(name: &str, case: Case) {
         retransmissions.push(input.pair.link().retransmissions);
         packets.push(input.pair.link().packets);
     }
-    counts.sort_unstable();
     retransmissions.sort_unstable();
-    let count = if counts.is_empty() {
-        "unavailable".to_owned()
-    } else {
-        format!(
-            "{} [{}..{}]",
-            (counts[(counts.len() - 1) / 2] + counts[counts.len() / 2]) / 2,
-            counts[0],
-            counts[counts.len() - 1]
-        )
-    };
     ROWS.lock().unwrap().push(format!(
-        "replay {name} {case}: instructions {count}; counted {}/20; retransmissions {:?}..{:?}; packets {:?}..{:?}",
+        "replay {name} {case}: {}; counted {}/20; retransmissions {:?}..{:?}; packets {:?}..{:?}",
+        spread(&counts),
         counts.len(),
         retransmissions.first(),
         retransmissions.last(),
@@ -1296,20 +1326,79 @@ fn record_engine(case: Case) {
         let counter = ENGINE.take().expect("the engine counter");
         counts.push(counter.read());
     }
-    counts.sort_unstable();
-    let count = if counts.is_empty() {
-        "unavailable".to_owned()
-    } else {
-        format!(
-            "{} [{}..{}]",
-            (counts[(counts.len() - 1) / 2] + counts[counts.len() / 2]) / 2,
-            counts[0],
-            counts[counts.len() - 1]
-        )
+    ROWS.lock().unwrap().push(format!(
+        "replay fictionet-engine {case}: {}; counted {}/20",
+        median_range(
+            "instructions",
+            counts.iter().map(|c| c.instructions).collect()
+        ),
+        counts.len()
+    ));
+}
+
+/// The median and range of each count over the replays, as
+/// `instructions M [least..most]; cycles M [..]; stlf M [..]`.
+fn spread(counts: &[Counts]) -> String {
+    let all = |pick: fn(&Counts) -> Option<u64>| counts.iter().filter_map(pick).collect();
+    format!(
+        "{}; {}; {}",
+        median_range("instructions", all(|c| Some(c.instructions))),
+        median_range("cycles", all(|c| c.cycles)),
+        median_range("stlf", all(|c| c.store_forward_failures)),
+    )
+}
+
+/// `name M [least..most]` over `values`.
+fn median_range(name: &str, mut values: Vec<u64>) -> String {
+    if values.is_empty() {
+        return format!("{name} unavailable");
+    }
+    values.sort_unstable();
+    let n = values.len();
+    format!(
+        "{name} {} [{}..{}]",
+        (values[(n - 1) / 2] + values[n / 2]) / 2,
+        values[0],
+        values[n - 1]
+    )
+}
+
+/// A fourth replay, on fresh pairs, that counts allocations: every one the
+/// whole exercise makes (both endpoints, the codec and the link), and the
+/// ones made inside the stack's own calls (Fictionet: engine steps and
+/// drains, the world's `Services::buffer` included; smoltcp: poll and
+/// `send_slice`, less the link packet its transmit token allocates).
+fn record_allocs<P: Pair>(name: &str, case: Case, smol: bool) {
+    if !std::env::args().any(|a| a == "--bench") {
+        return;
+    }
+    let mut input = prepare::<P>(case);
+    STACK_ALLOCS.set(0);
+    HARNESS_ALLOCS.set(0);
+    BUFFERS.set(0);
+    DATA_NOTICES.set(0);
+    SMOL_SCOPE.set(smol);
+    let before = fictionet_bench_support::allocations_made();
+    exercise(&mut input, case);
+    let total = fictionet_bench_support::allocations_made() - before;
+    SMOL_SCOPE.set(false);
+    let link = input.pair.link();
+    let data = link.originals as u64 + link.retransmissions;
+    let packets = link.packets;
+    let stack = STACK_ALLOCS.get() - HARNESS_ALLOCS.get();
+    let per = |n: u64, d: u64| {
+        if d == 0 {
+            "-".to_owned()
+        } else {
+            format!("{:.3}", n as f64 / d as f64)
+        }
     };
     ROWS.lock().unwrap().push(format!(
-        "replay fictionet-engine {case}: instructions {count}; counted {}/20",
-        counts.len()
+        "allocs {name} {case}: packets {packets}; data segments {data}; total {total} ({} per packet); stack {stack} ({} per data segment); Services::buffer {}; data notices {}",
+        per(total, packets),
+        per(stack, data),
+        BUFFERS.get(),
+        DATA_NOTICES.get(),
     ));
 }
 
@@ -1317,6 +1406,7 @@ fn record_engine(case: Case) {
 fn fictionet(bencher: Bencher, case: Case) {
     record::<Ours>("fictionet", case);
     record_engine(case);
+    record_allocs::<Ours<true>>("fictionet", case, false);
     bencher
         .counter(BytesCount::new(case.size()))
         .with_inputs(|| prepare::<Ours>(case))
@@ -1326,6 +1416,7 @@ fn fictionet(bencher: Bencher, case: Case) {
 #[divan::bench(args = CASES, sample_count = 100, sample_size = 1)]
 fn smoltcp(bencher: Bencher, case: Case) {
     record::<Smol>("smoltcp", case);
+    record_allocs::<Smol>("smoltcp", case, true);
     bencher
         .counter(BytesCount::new(case.size()))
         .with_inputs(|| prepare::<Smol>(case))

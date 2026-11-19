@@ -8,30 +8,46 @@
 //! connections, round robin: the sender's write, the segment to the
 //! receiver, its delivery, and the acknowledgment back. Fictionet runs two
 //! `TcpHost`s, one for each end, handing each other decoded segments.
-//! smoltcp runs one `Interface` over its loopback device (MTU 65535,
-//! checksums off) with N client and N server sockets in one `SocketSet`,
-//! polled until it has nothing left to do. Fictionet's segments skip the
-//! IPv4 and TCP codecs; smoltcp's loopback skips checksums. Both costs are
-//! the same for every N, so the growth with N is the routing.
+//! smoltcp runs one `Interface` over a loopback device (MTU 65535,
+//! checksums off, as smoltcp's own `Loopback`) with N client and N server
+//! sockets in one `SocketSet`, polled until it has nothing left to do.
+//! Fictionet's segments skip the IPv4 and TCP codecs; smoltcp's loopback
+//! skips checksums. Both costs are the same for every N, so the growth with
+//! N is the routing.
+//!
+//! `wire`: the same, with every segment a whole IPv4 packet on both sides.
+//! Fictionet writes the IPv4 and TCP headers with the workspace codecs and
+//! both checksums, and reads and checks them on arrival. smoltcp's device
+//! has checksums on and MTU 1500.
+//!
+//! In every row each side's packets come from the world's pool, as do
+//! Fictionet's buffers.
 
 use std::collections::VecDeque;
+use std::fmt;
 use std::hint::black_box;
-use std::rc::Rc;
 
 use divan::Bencher;
-use fictionet_bench_support::Bench;
+use fictionet_bench_support::{Bench, Pooled};
+use fictionet_codec::checksum::Internet;
+use fictionet_codec::parse::{Bytewise, Span};
+use fictionet_codec::{Emit, Parse};
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::endpoints::{Binding, One};
 use fictionet_core::net::Address;
-use fictionet_core::{Matches, SM, Source, Stream, Table, Time};
+use fictionet_core::{Matches, Piece, SM, Source, Stream, Table, Time};
 use fictionet_engine_tcp::host::index::Hashed;
 use fictionet_engine_tcp::host::{
     Answer, Command, Config, Incoming, Ip, IpInput, IpOutput as Output, Settings, Socket,
     SocketPair, TcpHost, World,
 };
-use fictionet_engine_tcp::{Arrival, Command as Call, IpOutput, Notice, Route};
+use fictionet_engine_tcp::{
+    Arrival, Command as Call, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
+};
+use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
+use fictionet_proto_tcp::tcp::Header;
 use smoltcp::iface::{Config as InterfaceConfig, Interface, SocketHandle, SocketSet};
-use smoltcp::phy::{Loopback, Medium};
+use smoltcp::phy::{ChecksumCapabilities, Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use smoltcp::socket::tcp;
 use smoltcp::time::Instant;
 use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr};
@@ -127,27 +143,29 @@ fn lookup_4096(bencher: Bencher<'_, '_>, name: &str) {
 
 // ---- segment: Fictionet
 
+/// The world's buffers, from its pool (see `fictionet_bench_support::pool`).
 #[derive(Clone)]
-struct Buf(Rc<[u8]>);
+struct Buf(Pooled);
 
 impl AsRef<[u8]> for Buf {
     fn as_ref(&self) -> &[u8] {
-        &self.0
+        self.0.as_ref()
     }
 }
 
 impl AsMut<[u8]> for Buf {
     fn as_mut(&mut self) -> &mut [u8] {
-        Rc::get_mut(&mut self.0).map_or(&mut [], |bytes| bytes)
+        self.0.as_mut()
     }
 }
 
+/// A world whose buffers are recycled.
 #[derive(Clone)]
-struct Heap;
+struct Recycling;
 
-impl World<Buf> for Heap {
+impl World<Buf> for Recycling {
     fn buffer(&mut self, len: usize) -> Buf {
-        Buf(Rc::from(vec![0u8; len]))
+        Buf(Pooled::take(len))
     }
     fn option_octets(&self, _: &Option<Route>) -> u32 {
         0
@@ -172,26 +190,67 @@ impl Ip for Net {
 }
 
 type Host<const M: usize, const H: usize> =
-    TcpHost<Net, Buf, 1, M, Heap, H, 4, 16, 65, 4096, 64, 48, 32, 48>;
+    TcpHost<Net, Buf, 1, M, Recycling, H, 4, 16, 65, 4096, 64, 48, 32, 48>;
 
-/// The wire: segments waiting, taken in order. Kept across calls.
-struct Feed<'a, T>(&'a mut VecDeque<T>);
+/// How a segment crosses from one host to the other.
+trait Wire {
+    /// The row's name in the table.
+    const NAME: &'static str;
+    /// What waits on the wire.
+    type Item;
+    /// What a host's output puts on the wire, if anything.
+    fn send(sent: Output<Buf>) -> Option<Self::Item>;
+    /// What the other host is given.
+    fn arrive(item: Self::Item) -> IpInput<Buf>;
+}
 
-impl<T> Source<T> for Feed<'_, T> {
-    fn next(&mut self) -> Option<T> {
-        self.0.pop_front()
+/// Segments handed over decoded, skipping the codecs.
+struct Decoded;
+
+impl Wire for Decoded {
+    const NAME: &'static str = "fictionet";
+    type Item = IpInput<Buf>;
+    fn send(sent: Output<Buf>) -> Option<IpInput<Buf>> {
+        wire(sent)
+    }
+    fn arrive(item: IpInput<Buf>) -> IpInput<Buf> {
+        item
     }
 }
 
-struct Pair<const M: usize, const H: usize> {
+/// Segments written as IPv4 packets and read back, checksums included.
+struct Encoded;
+
+impl Wire for Encoded {
+    const NAME: &'static str = "fictionet wire";
+    type Item = Packet;
+    fn send(sent: Output<Buf>) -> Option<Packet> {
+        encode(sent)
+    }
+    fn arrive(packet: Packet) -> IpInput<Buf> {
+        decode(packet)
+    }
+}
+
+/// The wire: what waits, taken in order and handed over as it is taken.
+/// Kept across calls.
+struct Feed<'a, W: Wire>(&'a mut VecDeque<W::Item>);
+
+impl<W: Wire> Source<IpInput<Buf>> for Feed<'_, W> {
+    fn next(&mut self) -> Option<IpInput<Buf>> {
+        self.0.pop_front().map(W::arrive)
+    }
+}
+
+struct Pair<const M: usize, const H: usize, W: Wire> {
     client: Box<Host<M, H>>,
     server: Box<Host<M, H>>,
     pairs: Vec<SocketPair>,
     now: u64,
     next: usize,
     text: Buf,
-    to_server: VecDeque<IpInput<Buf>>,
-    to_client: VecDeque<IpInput<Buf>>,
+    to_server: VecDeque<W::Item>,
+    to_client: VecDeque<W::Item>,
 }
 
 fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host<M, H>> {
@@ -206,7 +265,7 @@ fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host<
             scale_enabled: false,
             ..fictionet_engine_tcp::Config::default()
         },
-        world: Heap,
+        world: Recycling,
     };
     let config = Config {
         ephemeral_low: 10000,
@@ -252,7 +311,7 @@ fn wire(sent: Output<Buf>) -> Option<IpInput<Buf>> {
     }
 }
 
-impl<const M: usize, const H: usize> Pair<M, H> {
+impl<const M: usize, const H: usize, W: Wire> Pair<M, H, W> {
     fn new() -> Self {
         let mut client = host::<M, H>(A, 1);
         let mut server = host::<M, H>(B, 2);
@@ -291,7 +350,7 @@ impl<const M: usize, const H: usize> Pair<M, H> {
             pairs,
             now: 0,
             next: 0,
-            text: Buf(Rc::from(vec![7u8; 64])),
+            text: Buf(Pooled::copy_of(&[7; 64])),
             to_server: VecDeque::with_capacity(64),
             to_client: VecDeque::with_capacity(64),
         };
@@ -314,10 +373,10 @@ impl<const M: usize, const H: usize> Pair<M, H> {
         let mut delivered = 0;
         loop {
             while let Some(s) = Source::<Output<Buf>>::next(&mut *self.client) {
-                self.to_server.extend(wire(s));
+                self.to_server.extend(W::send(s));
             }
             while let Some(s) = Source::<Output<Buf>>::next(&mut *self.server) {
-                self.to_client.extend(wire(s));
+                self.to_client.extend(W::send(s));
             }
             while let Some(n) = self.server.read(&theirs) {
                 if let Notice::Data(d) = n {
@@ -329,10 +388,16 @@ impl<const M: usize, const H: usize> Pair<M, H> {
                 return delivered;
             }
             let now = Time(self.now);
-            let _ =
-                SM::<IpInput<Buf>>::step(&mut *self.server, now, &mut Feed(&mut self.to_server));
-            let _ =
-                SM::<IpInput<Buf>>::step(&mut *self.client, now, &mut Feed(&mut self.to_client));
+            let _ = SM::<IpInput<Buf>>::step(
+                &mut *self.server,
+                now,
+                &mut Feed::<W>(&mut self.to_server),
+            );
+            let _ = SM::<IpInput<Buf>>::step(
+                &mut *self.client,
+                now,
+                &mut Feed::<W>(&mut self.to_client),
+            );
         }
     }
 
@@ -351,11 +416,11 @@ impl<const M: usize, const H: usize> Pair<M, H> {
     }
 }
 
-fn ours<const M: usize, const H: usize>(bencher: Bencher<'_, '_>) {
-    let mut pair = Pair::<M, H>::new();
+fn ours<const M: usize, const H: usize, W: Wire>(bencher: Bencher<'_, '_>) {
+    let mut pair = Pair::<M, H, W>::new();
     assert_eq!(pair.segment(), 64);
     Bench::new(bencher)
-        .case(format!("fictionet N={M}"))
+        .case(format!("{} N={M}", W::NAME))
         .items(1)
         .run(|| {
             let got = pair.segment();
@@ -364,11 +429,277 @@ fn ours<const M: usize, const H: usize>(bencher: Bencher<'_, '_>) {
         });
 }
 
+// ---- wire: IPv4 and TCP written and read
+
+/// A packet on the wire, from the world's pool.
+type Packet = Pooled;
+
+fn v4(address: Address) -> [u8; 4] {
+    match address {
+        Address::V4(a) => a.to_be_bytes(),
+        Address::V6(_) => panic!("the hosts are IPv4"),
+    }
+}
+
+/// The TCP checksum over `tcp`, its pseudo-header in one run.
+fn checksum(source: [u8; 4], destination: [u8; 4], tcp: &[u8]) -> u16 {
+    let len = u16::try_from(tcp.len()).expect("a segment").to_be_bytes();
+    let [s0, s1, s2, s3] = source;
+    let [d0, d1, d2, d3] = destination;
+    let mut sum = Internet::new();
+    sum.run(&[s0, s1, s2, s3, d0, d1, d2, d3, 0, 6, len[0], len[1]]);
+    sum.run(tcp);
+    sum.value()
+}
+
+/// A host's segment written as an IPv4 packet, both checksums set. Options
+/// are written in place, as smoltcp does: no allocation.
+#[inline(never)]
+fn encode(sent: Output<Buf>) -> Option<Packet> {
+    let Output::Send {
+        pair,
+        request: IpOutput::Send(out),
+        ..
+    } = sent
+    else {
+        return None;
+    };
+    let p = out.segment;
+    let mut space = [0u8; 40];
+    let mut len = 0;
+    let mut put = |bytes: &[u8]| {
+        space[len..len + bytes.len()].copy_from_slice(bytes);
+        len += bytes.len();
+    };
+    if let Some(mss) = p.options.mss {
+        put(&[2, 4]);
+        put(&mss.to_be_bytes());
+    }
+    if let Some(scale) = p.options.window_scale {
+        put(&[3, 3, scale]);
+    }
+    if p.options.sack_permitted {
+        put(&[4, 2]);
+    }
+    if p.options.sack_len > 0 {
+        put(&[5, 2 + 8 * p.options.sack_len]);
+        for block in &p.options.sack[..usize::from(p.options.sack_len)] {
+            put(&block.left.to_be_bytes());
+            put(&block.right.to_be_bytes());
+        }
+    }
+    let options = &space[..len.next_multiple_of(4)];
+    let tcp_len = 20 + options.len() + p.payload.len();
+    let (source, destination) = (v4(pair.local.address), v4(pair.remote.address));
+    let mut packet = Pooled::take(20 + tcp_len);
+    let bytes = packet.as_mut();
+    let ip = Ipv4 {
+        traffic_class: 0,
+        payload_length: u16::try_from(tcp_len).expect("a segment"),
+        identification: 0,
+        dont_fragment: true,
+        more_fragments: false,
+        fragment_offset: 0,
+        ttl: 64,
+        protocol: 6,
+        source,
+        destination,
+        options: Span { start: 0, end: 0 },
+    };
+    assert_eq!(
+        PutIpv4::new(ip, &[])
+            .expect("a header")
+            .emit(&mut bytes[..20]),
+        (20, true)
+    );
+    let h = Header {
+        source: pair.local.port,
+        destination: pair.remote.port,
+        sequence: p.seq,
+        acknowledgment: p.ack,
+        flags: p.flags,
+        window: p.window,
+        checksum: 0,
+        urgent_pointer: p.urgent,
+        options: Span {
+            start: 0,
+            end: options.len(),
+        },
+    };
+    let (header_len, done) = h.emitter(options).expect("a header").emit(&mut bytes[20..]);
+    assert!(done);
+    let at = 20 + header_len;
+    let first = p.payload.first.bytes();
+    bytes[at..at + first.len()].copy_from_slice(first);
+    bytes[at + first.len()..].copy_from_slice(p.payload.second.bytes());
+    let check = checksum(source, destination, &bytes[20..]);
+    bytes[36..38].copy_from_slice(&check.to_be_bytes());
+    Some(packet)
+}
+
+fn parsed<P: Parse>(mut parser: P, bytes: &[u8]) -> P::Out
+where
+    P::Error: fmt::Debug,
+{
+    parser.step(Time(0), &mut Piece::new(bytes));
+    parser
+        .next()
+        .expect("complete header")
+        .expect("valid header")
+        .found()
+}
+
+/// An IPv4 packet read and checked, as the host is given it. The text is
+/// a view of the packet, not a copy.
+#[inline(never)]
+fn decode(packet: Packet) -> IpInput<Buf> {
+    let ip = parsed(ReadIpv4::new(), &packet);
+    assert_eq!(ip.protocol, 6);
+    assert_eq!(
+        checksum(ip.source, ip.destination, &packet[20..]),
+        0,
+        "TCP checksum"
+    );
+    let h = parsed(Header::parser(), &packet[20..]);
+    let mut options = Options::absent();
+    let mut at = 40;
+    let end = 20 + h.options.end;
+    while at < end {
+        let kind = packet[at];
+        if kind == 0 {
+            break;
+        }
+        if kind == 1 {
+            at += 1;
+            continue;
+        }
+        let len = usize::from(packet[at + 1]);
+        let be32 = |from: usize| {
+            u32::from_be_bytes(packet[from..from + 4].try_into().expect("four octets"))
+        };
+        match kind {
+            2 => {
+                options.mss = Some(u16::from_be_bytes([packet[at + 2], packet[at + 3]]));
+            }
+            3 => options.window_scale = Some(packet[at + 2]),
+            4 => options.sack_permitted = true,
+            5 => {
+                options.sack_len = u8::try_from((len - 2) / 8).expect("at most four blocks");
+                for i in 0..usize::from(options.sack_len) {
+                    let start = at + 2 + 8 * i;
+                    options.sack[i] = SackBlock {
+                        left: be32(start),
+                        right: be32(start + 4),
+                    };
+                }
+            }
+            _ => panic!("unexpected TCP option"),
+        }
+        at += len;
+    }
+    let total = usize::from(ip.payload_length) + 20;
+    let segment = |payload| Segment {
+        seq: h.sequence,
+        ack: h.acknowledgment,
+        flags: h.flags,
+        window: h.window,
+        urgent: h.urgent_pointer,
+        options,
+        payload,
+    };
+    let segment = if end == packet.len() {
+        segment(Payload::empty())
+    } else {
+        segment(Payload::one(Octets::new(Buf(packet)).part(end, total)))
+    };
+    IpInput::Segment(Incoming {
+        source: Address::V4(u32::from_be_bytes(ip.source)),
+        destination: Address::V4(u32::from_be_bytes(ip.destination)),
+        source_port: h.source,
+        destination_port: h.destination,
+        arrival: Arrival {
+            segment,
+            broadcast_destination: false,
+            source_valid: true,
+            more: false,
+            ce: false,
+            return_route: None,
+        },
+    })
+}
+
+/// smoltcp's device: its loopback with the packets taken from the world's
+/// pool. As the loopback for the `segment` rows (MTU 65535, checksums
+/// off); with checksums on (smoltcp's defaults) and MTU 1500 for `wire`.
+struct PooledWire {
+    queue: VecDeque<Packet>,
+    caps: DeviceCapabilities,
+}
+
+impl PooledWire {
+    /// As smoltcp's `Loopback`.
+    fn loopback() -> Self {
+        let mut caps = DeviceCapabilities::default();
+        caps.medium = Medium::Ip;
+        caps.max_transmission_unit = 65535;
+        caps.checksum = ChecksumCapabilities::ignored();
+        Self {
+            queue: VecDeque::new(),
+            caps,
+        }
+    }
+
+    /// An IPv4 link: MTU 1500, every checksum written and checked.
+    fn wire() -> Self {
+        let mut caps = DeviceCapabilities::default();
+        caps.medium = Medium::Ip;
+        caps.max_transmission_unit = 1500;
+        Self {
+            queue: VecDeque::new(),
+            caps,
+        }
+    }
+}
+
+struct Receive(Packet);
+
+impl RxToken for Receive {
+    fn consume<R, F: FnOnce(&[u8]) -> R>(self, f: F) -> R {
+        f(&self.0)
+    }
+}
+
+struct Transmit<'a>(&'a mut VecDeque<Packet>);
+
+impl TxToken for Transmit<'_> {
+    fn consume<R, F: FnOnce(&mut [u8]) -> R>(self, len: usize, f: F) -> R {
+        let mut packet = Pooled::take(len);
+        let out = f(packet.as_mut());
+        self.0.push_back(packet);
+        out
+    }
+}
+
+impl Device for PooledWire {
+    type RxToken<'a> = Receive;
+    type TxToken<'a> = Transmit<'a>;
+    fn capabilities(&self) -> DeviceCapabilities {
+        self.caps.clone()
+    }
+    fn receive(&mut self, _: Instant) -> Option<(Receive, Transmit<'_>)> {
+        let packet = self.queue.pop_front()?;
+        Some((Receive(packet), Transmit(&mut self.queue)))
+    }
+    fn transmit(&mut self, _: Instant) -> Option<Transmit<'_>> {
+        Some(Transmit(&mut self.queue))
+    }
+}
+
 // ---- segment: smoltcp
 
 struct Smol {
     iface: Interface,
-    device: Loopback,
+    device: PooledWire,
     sockets: SocketSet<'static>,
     clients: Vec<SocketHandle>,
     servers: Vec<SocketHandle>,
@@ -377,8 +708,7 @@ struct Smol {
 }
 
 impl Smol {
-    fn new(n: usize) -> Self {
-        let mut device = Loopback::new(Medium::Ip);
+    fn new(n: usize, mut device: PooledWire) -> Self {
         let config = InterfaceConfig::new(HardwareAddress::Ip);
         let mut iface = Interface::new(config, &mut device, Instant::from_millis(0));
         iface.update_ip_addrs(|addrs| {
@@ -491,11 +821,11 @@ impl Smol {
     }
 }
 
-fn smol(bencher: Bencher<'_, '_>, n: usize) {
-    let mut s = Smol::new(n);
+fn smol(bencher: Bencher<'_, '_>, name: &str, n: usize, device: PooledWire) {
+    let mut s = Smol::new(n, device);
     assert_eq!(s.segment(), 64);
     Bench::new(bencher)
-        .case(format!("smoltcp N={n}"))
+        .case(format!("{name} N={n}"))
         .items(1)
         .run(|| {
             let got = s.segment();
@@ -506,22 +836,42 @@ fn smol(bencher: Bencher<'_, '_>, n: usize) {
 
 #[divan::bench]
 fn segment_ours_1(bencher: Bencher<'_, '_>) {
-    ours::<1, 2>(bencher);
+    ours::<1, 2, Decoded>(bencher);
 }
 
 #[divan::bench]
 fn segment_ours_64(bencher: Bencher<'_, '_>) {
-    ours::<64, 128>(bencher);
+    ours::<64, 128, Decoded>(bencher);
 }
 
 #[divan::bench]
 fn segment_ours_512(bencher: Bencher<'_, '_>) {
-    ours::<512, 1024>(bencher);
+    ours::<512, 1024, Decoded>(bencher);
 }
 
 #[divan::bench(args = [1, 64, 512])]
 fn segment_smoltcp(bencher: Bencher<'_, '_>, n: usize) {
-    smol(bencher, n);
+    smol(bencher, "smoltcp", n, PooledWire::loopback());
+}
+
+#[divan::bench]
+fn wire_ours_1(bencher: Bencher<'_, '_>) {
+    ours::<1, 2, Encoded>(bencher);
+}
+
+#[divan::bench]
+fn wire_ours_64(bencher: Bencher<'_, '_>) {
+    ours::<64, 128, Encoded>(bencher);
+}
+
+#[divan::bench]
+fn wire_ours_512(bencher: Bencher<'_, '_>) {
+    ours::<512, 1024, Encoded>(bencher);
+}
+
+#[divan::bench(args = [1, 64, 512])]
+fn wire_smoltcp(bencher: Bencher<'_, '_>, n: usize) {
+    smol(bencher, "smoltcp wire", n, PooledWire::wire());
 }
 
 /// The binding type is part of the host's interface; keep it named.

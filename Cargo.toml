@@ -78,7 +78,16 @@ overflow-checks = true
 lto = "fat"
 codegen-units = 1
 
-# The internet-checksum crate, in the codec's checksum comparison, as its
-# users build it: without overflow checks.
+# The references the benches compare against, each as its own release
+# profile builds it: without overflow checks.
 [profile.bench.package.internet-checksum]
+overflow-checks = false
+
+[profile.bench.package.smoltcp]
+overflow-checks = false
+
+[profile.bench.package.etherparse]
+overflow-checks = false
+
+[profile.bench.package.httparse]
 overflow-checks = false
