@@ -3496,8 +3496,13 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   | dropDatagram (retained : s.phase ≠ .closed) (built : s.datagram ≠ [])
       (unsized : ¬ FlushOk s) (alone : ¬ Coalescable s) :
       Step s .dropDatagram [] { s with datagram := [], datagramProbe := false }
+  -- RFC 9000 sections 12.3 and 21.4, the same engine choice as `Step.send`'s
+  -- `skip`: a packet that fails to seal still spends its number, and skips at
+  -- most one, so failures cannot spend the encodable range (section 17.1) or
+  -- the number space in a few steps.
   | sealFailure (live : Live s.phase) (keys : s.writeKeys space = true)
-      (reserve : Reserve (s.next space) number after) (fresh : ¬ KeysSpent s space) :
+      (reserve : Reserve (s.next space) number after) (skip : number ≤ s.next space + 1)
+      (fresh : ¬ KeysSpent s space) :
       Step s (.sealFailure space number) []
         { s with next := setAt s.next space after }
   -- RFC 9000 section 12.3: "If the packet number for sending reaches 2^62-1,
