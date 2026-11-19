@@ -99,7 +99,7 @@ theorem icmp_core (W : World B S)
       Mid W s' a t []
         ((if t.reportErrors then [.icmpReport (icmp e)] else []) ++ [.pathDiscovery]) := by
     obtain ⟨s', hs, -, hm⟩ := push_fx_mid W mr .PathDiscovery
-      (by cases t.reportErrors <;> simp)
+      (by cases t.reportErrors <;> simp) (by intro p h; cases h)
     exact ⟨s', by simp [hsr, hs], by simpa [effect] using hm⟩
   cases hi : e.ipv6 <;> simp only [rules.Tcp.below_core, TcpSpec.stepCore, TcpSpec.quiet,
     TcpSpec.releasedBy]

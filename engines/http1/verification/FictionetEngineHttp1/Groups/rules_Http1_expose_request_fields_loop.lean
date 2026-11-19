@@ -5,7 +5,6 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCore.Groups.byte_stream_service_ReceiveEnd
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.table_Table
-public import FictionetCore.Groups.table_Table_get_mut
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_end
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_field
 public import FictionetProtoHttp1.Groups.http1_decoder_Decoder_impl_fields

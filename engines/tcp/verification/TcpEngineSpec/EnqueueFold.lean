@@ -13,7 +13,7 @@ and the timers come after.
 
 `enqueue_finishEffects` is that one loop: `enqueue`'s queues are those of
 one fold over the effects `finishEffects` takes (after the piggyback
-filter), where each step decorates and records the effect (`finishStep`)
+filter), where each step decorates and records the effect (`enqFinishStep`)
 and queues what it produced (`queueStep`) with the settings of the TCB at
 that point of the fold. It holds because `queueStep` reads only the fields
 in `Tcb.QueueSame`, which neither the rest of the fold
@@ -46,7 +46,7 @@ def queueStep (before : Engine) (q : Tcb) (out : Engine) (effect : Effect) : Eng
 
 /-- The effects `finishEffects` folds over: every bare ACK dropped when a
 segment carries an ACK with text, SYN or FIN (RFC 9293 section 3.10.7.4). -/
-def finishInput (effects : List Effect) : List Effect :=
+def enqFinishInput (effects : List Effect) : List Effect :=
   let piggyback := effects.any (fun
     | .segment p => p.ack.isSome && !p.rst && !bareAck (.segment p)
     | _ => false)
@@ -54,7 +54,7 @@ def finishInput (effects : List Effect) : List Effect :=
 
 /-- `finishEffects`'s step for one effect: decorate and record a segment,
 pass any other effect on. -/
-def finishStep (before : Tcb) (acc : Tcb × List Effect) (effect : Effect) : Tcb × List Effect :=
+def enqFinishStep (before : Tcb) (acc : Tcb × List Effect) (effect : Effect) : Tcb × List Effect :=
   match effect with
   | .segment raw =>
     let wireState := if raw.rst && !holdsSequence acc.1.state then
@@ -89,14 +89,14 @@ def finishStep (before : Tcb) (acc : Tcb × List Effect) (effect : Effect) : Tcb
   | other => (acc.1, acc.2 ++ [other])
 
 theorem finishEffects_eq (before t : Tcb) (effects : List Effect) :
-    finishEffects before t effects = (finishInput effects).foldl (finishStep before) (t, []) := rfl
+    finishEffects before t effects = (enqFinishInput effects).foldl (enqFinishStep before) (t, []) := rfl
 
 /-- The step decorates and records one effect and produces exactly one. -/
 def finishOne (before t : Tcb) (effect : Effect) : Tcb × Effect :=
-  ((finishStep before (t, []) effect).1, ((finishStep before (t, []) effect).2.headD effect))
+  ((enqFinishStep before (t, []) effect).1, ((enqFinishStep before (t, []) effect).2.headD effect))
 
 theorem finishStep_one (before : Tcb) (acc : Tcb × List Effect) (effect : Effect) :
-    finishStep before acc effect =
+    enqFinishStep before acc effect =
       ((finishOne before acc.1 effect).1, acc.2 ++ [(finishOne before acc.1 effect).2]) := by
   cases effect <;> rfl
 
@@ -130,7 +130,7 @@ theorem queueStep_congr (E : Engine) {q q' : Tcb} (h : q.QueueSame q') (out : En
 
 /-- Decorating and recording an effect changes none of those settings. -/
 theorem finishStep_queueSame (before : Tcb) (acc : Tcb × List Effect) (effect : Effect) :
-    acc.1.QueueSame (finishStep before acc effect).1 := by
+    acc.1.QueueSame (enqFinishStep before acc effect).1 := by
   cases effect <;> exact Tcb.QueueSame.refl _
 
 theorem finishOne_queueSame (before t : Tcb) (effect : Effect) :
@@ -211,7 +211,7 @@ theorem queueStep_queues (E : Engine) (q : Tcb) :
 
 /-- With no TIME-WAIT TCB saved, `enqueue` queues as the queue fold from
 the engine's queues does. -/
-theorem enqueue_queues (E : Engine) (q : Tcb) (es : List Effect)
+theorem enqueue_fold_queues (E : Engine) (q : Tcb) (es : List Effect)
     (clear : E.previousTimeWait = none) :
     (enqueue E (q, es)).ipQueue = (es.foldl (queueStep E q) E).ipQueue ∧
       (enqueue E (q, es)).userQueue = (es.foldl (queueStep E q) E).userQueue := by
@@ -230,7 +230,7 @@ theorem enqueue_queues (E : Engine) (q : Tcb) (es : List Effect)
 
 /-- `enqueue` of a `finishEffects` result, with no TIME-WAIT TCB saved:
 the TCB is `q`, and the queues are those of one fold over the effects
-`finishEffects` takes (`finishInput`) that decorates, records and queues
+`finishEffects` takes (`enqFinishInput`) that decorates, records and queues
 each in turn, reading the settings of the TCB at that point
 (`rules::finish_effects`). `q` is the TCB after the step: it has the
 settings of the TCB `finishEffects` started from (`finalize_queueSame`). -/
@@ -238,17 +238,17 @@ theorem enqueue_finishEffects (E : Engine) (before t q : Tcb) (effects : List Ef
     (clear : E.previousTimeWait = none) (same : t.QueueSame q) :
     (enqueue E (q, (finishEffects before t effects).2)).tcb = q ∧
       (enqueue E (q, (finishEffects before t effects).2)).ipQueue =
-        ((finishInput effects).foldl (fuseStep before E) (t, E)).2.ipQueue ∧
+        ((enqFinishInput effects).foldl (fuseStep before E) (t, E)).2.ipQueue ∧
       (enqueue E (q, (finishEffects before t effects).2)).userQueue =
-        ((finishInput effects).foldl (fuseStep before E) (t, E)).2.userQueue := by
-  have step : finishStep before = (fun (acc : Tcb × List Effect) a =>
+        ((enqFinishInput effects).foldl (fuseStep before E) (t, E)).2.userQueue := by
+  have step : enqFinishStep before = (fun (acc : Tcb × List Effect) a =>
       ((finishOne before acc.1 a).1, acc.2 ++ [(finishOne before acc.1 a).2])) := by
     funext acc a
     exact finishStep_one before acc a
-  have fuse := foldl_fuse (finishOne before) (queueStep E q) (finishInput effects) t [] E
+  have fuse := foldl_fuse (finishOne before) (queueStep E q) (enqFinishInput effects) t [] E
   rw [← step, ← finishEffects_eq, List.foldl_nil,
-    fuse_congr before E q (finishInput effects) t E same] at fuse
-  obtain ⟨qi, qu⟩ := enqueue_queues E q (finishEffects before t effects).2 clear
+    fuse_congr before E q (enqFinishInput effects) t E same] at fuse
+  obtain ⟨qi, qu⟩ := enqueue_fold_queues E q (finishEffects before t effects).2 clear
   exact ⟨enqueue_tcb_clear E _ clear, qi.trans (by rw [fuse]), qu.trans (by rw [fuse])⟩
 
 /-- The TCB `finalize` hands `finishEffects`: the event's, with the
@@ -289,7 +289,7 @@ over the effects `finishEffects` takes, from the TCB it starts from: the
 Rust's advice, then its `finish_effects` loop. -/
 theorem enqueue_finalize (E : Engine) (before : Tcb) (c : Choice) (refresh : Bool) (after : Tcb)
     (effects : List Effect) (clear : E.previousTimeWait = none) :
-    let fused := (finishInput (finalizeInput before after effects)).foldl (fuseStep before E)
+    let fused := (enqFinishInput (finalizeInput before after effects)).foldl (fuseStep before E)
       (finalizeStart before after, E)
     (enqueue E (finalize before c refresh after effects)).tcb =
         (finalize before c refresh after effects).1 ∧
@@ -306,7 +306,7 @@ theorem enqueue_finalize (E : Engine) (before : Tcb) (c : Choice) (refresh : Boo
 #print axioms finishEffects_queueSame
 #print axioms finalize_shape
 #print axioms finalize_queueSame
-#print axioms enqueue_queues
+#print axioms enqueue_fold_queues
 #print axioms enqueue_finishEffects
 #print axioms enqueue_finalize
 
