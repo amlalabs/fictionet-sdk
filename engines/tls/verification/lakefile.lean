@@ -282,3 +282,6 @@ package tlsSpec where
 
 -- earlyRun meets KeysAgree on keys written by value.
 @[default_target] lean_lib TlsEarlyKeysExample
+
+-- earlyClientRun: a client that sends early data and cancels.
+@[default_target] lean_lib TlsEarlyClientExample
