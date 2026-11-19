@@ -223,7 +223,7 @@ theorem send_protected {s t : Machine} {space : Space} {number bytes : Nat} {hea
           unprotect open_ P c hpKey pt v s.generation head.length largestReceived wire =
             some (number, plain) := by
   cases step with
-  | send _ _ reserve _ _ _ _ _ version _ _ encoded _ headerOk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize _ _ =>
+  | send _ _ reserve _ _ _ _ _ version _ _ encoded _ headerOk _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ packetSize _ _ =>
     have size : bytes = PacketBytes space header.destinationId header.sourceId header.token
         (header.bits / 8) (FramesBytes frames) := packetSize.2.2.1.1
     have room : SampleRoom (header.bits / 8) (FramesBytes frames) := packetSize.2.2.1.2

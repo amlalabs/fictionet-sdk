@@ -2293,13 +2293,13 @@ theorem coalescable_step (co : Coalescable s) :
         t = recordSend s space number bytes header frames := by
   obtain ⟨space, number, after, bytes, header, frames, sending, keys, reserve, skip, applicationReady,
     fresh, usable, nonempty, version, negotiated, framesValid, encoded, oldLevel, headerOk, path,
-    preferredId, closingRate, noAckLoop, ackOnly, ackPiggyback, closeContents, closeLevel,
+    preferredId, closingRate, noAckLoop, ackOnly, ackPiggyback, oneAck, closeContents, closeLevel,
     pathUsable, oneChallenge, challengeRate, challengeRoom, room, responseCount, doneFirst,
     firstCrypto, lastShort, onePerLevel, sameId, packetSize, permit, paced, done⟩ := co
   exact ⟨space, number, bytes, header, frames, _, _,
     .send sending keys reserve skip applicationReady fresh usable nonempty version negotiated
       framesValid encoded oldLevel headerOk path preferredId closingRate noAckLoop ackOnly
-      ackPiggyback closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom
+      ackPiggyback oneAck closeContents closeLevel pathUsable oneChallenge challengeRate challengeRoom
       room responseCount doneFirst firstCrypto lastShort onePerLevel sameId packetSize permit
       paced (.inl done), done, rfl⟩
 
@@ -2440,7 +2440,7 @@ theorem too_small_no_transmit (live : Live s.phase) (small : s.pathTooSmall head
     Effect.transmit space number bytes header frames ∉ out := by
   intro tx
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ framesValid _ _ _ _ _ _ _ _ _ _ _ pathUsable =>
+  | send _ _ _ _ _ _ _ _ _ _ framesValid _ _ _ _ _ _ _ _ _ _ _ _ pathUsable =>
       obtain ⟨f, mem, close⟩ := pathUsable small
       have ok := framesValid f mem
       have retiring : Retiring s.phase := by
@@ -2470,7 +2470,7 @@ theorem first_needs_crypto (first : FirstOwed s .initial) (live : Live s.phase)
     (tx : Effect.transmit .initial number bytes header frames ∈ out) :
     ∃ data, Frame.crypto 0 data ∈ frames ∧ data ≠ [] := by
   cases h with
-  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ firstCrypto =>
+  | send _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ firstCrypto =>
       exact firstCrypto first.1 rfl first.2.2 live
   | exhaust => simp at tx
   | keysExhausted => simp at tx
@@ -2785,6 +2785,14 @@ theorem padding_not_eliciting (k : Nat) : (List.replicate k Frame.padding).any E
 theorem cover_is_ack {f : Frame} (h : f.ackCovers n = true) : ∃ a b c d e, f = .ack a b c d e := by
   cases f <;> simp [Frame.ackCovers, Frame.ackRanges] at h ⊢
 
+/-- `Step.send`'s `oneAck` for a list made of at most one ACK frame and frames
+that are not ACK frames. -/
+theorem one_ack_append {a b : List Frame} (ha : (a.filter Frame.isAck).length ≤ 1)
+    (hb : ∀ f ∈ b, f.isAck = false) : ((a ++ b).filter Frame.isAck).length ≤ 1 := by
+  have none_ : b.filter Frame.isAck = [] := List.filter_eq_nil_iff.mpr (fun f m => by rw [hb f m]; decide)
+  rw [List.filter_append, none_, List.append_nil]
+  exact ha
+
 set_option maxHeartbeats 2000000 in
 /-- RFC 9000 sections 12.2, 13.2.1, 14.1 and 17.2; RFC 9002 sections 2 and 7: a
 duty packet of `frames` can be sent now, charged exactly `DutyBytes`. Each
@@ -2822,7 +2830,8 @@ theorem duty_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
     (done : frames.any Eliciting = true → s.donePending = true → space = .application →
       Frame.handshakeDone ∈ frames)
     (firstCrypto : s.role = .client → space = .initial → (∀ k, s.sent .initial k = none) →
-      ∃ data, Frame.crypto 0 data ∈ frames ∧ data ≠ []) :
+      ∃ data, Frame.crypto 0 data ∈ frames ∧ data ≠ [])
+    (oneAck : (frames.filter Frame.isAck).length ≤ 1) :
     ∃ out t, Step s (.send space (s.next space) (DutyBytes s space c frames) (dutyHeader s space c)
         frames) out t ∧
       Effect.transmit space (s.next space) (DutyBytes s space c frames) (dutyHeader s space c)
@@ -2885,7 +2894,7 @@ theorem duty_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
         obtain ⟨_, _, frame, _, mem, cov⟩ := acked ne
         obtain ⟨a, b, c', d, e, rfl⟩ := cover_is_ack cov
         exact ⟨a, b, c', d, e, mem⟩)
-      (ackPiggyback := fun _ el owed => piggy el owed)
+      (ackPiggyback := fun _ el owed => piggy el owed) (oneAck := oneAck)
       (closeContents := fun ret => absurd ret notRetiring)
       (closeLevel := fun ret => absurd ret notRetiring)
       (pathUsable := fun h => by simp [header, dutyHeader, path] at h)
@@ -3071,6 +3080,7 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
       (fun _ _ => ⟨_, _, _, _, _, ackIn⟩)
       (fun _ _ app => by cases app)
       (fun _ _ _ => ⟨[b], by rw [← hfr]; simp, by simp⟩)
+      (by rw [← hfr]; exact one_ack_append (by simp [Frame.isAck, ackFor, List.filter_cons]) (by simp [Frame.isAck]))
     exact meets _ ackIn _ _ _ _ step tx
   by_cases ci : s.role = .client ∧ space = .initial
   · -- A client's later Initial ACK: PADDING to 1200 bytes, so in flight.
@@ -3121,6 +3131,7 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
         (fun _ _ => ⟨_, _, _, _, _, ackIn⟩)
         (fun _ _ app => by cases app)
         (fun _ _ none => absurd ⟨client, rfl, none⟩ fo)
+        (by rw [← hfr]; exact one_ack_append (by simp [Frame.isAck, ackFor, List.filter_cons]) (by simp [Frame.isAck]))
       exact meets _ ackIn _ _ _ _ step tx
     -- A higher write key is installed: only ACK and PADDING (RFC 9001 section
     -- 4.9), in flight but not ack-eliciting.
@@ -3153,6 +3164,7 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
       (fun e => by rw [notEl] at e; cases e)
       (fun e => by rw [notEl] at e; cases e)
       (fun _ _ none => absurd ⟨client, rfl, none⟩ fo)
+      (by rw [← hfr]; exact one_ack_append (by simp [Frame.isAck, ackFor, List.filter_cons]) (by simp [Frame.isAck]))
     exact meets _ ackIn _ _ _ _ step tx
   · -- Otherwise an ACK-only packet: not in flight, no row (RFC 9002 section 7).
     let base : List Frame := [ackFor s space number top]
@@ -3177,12 +3189,16 @@ theorem ack_enabled (r : Reachable s) (due : Due s (.ack space number)) (empty :
       (fun el => by rw [notEl] at el; cases el)
       (fun el => by rw [notEl] at el; cases el)
       (fun client ini none => absurd ⟨client, ini, none⟩ fo)
+      (by simp [base, Frame.isAck, ackFor, List.filter_cons])
     exact meets _ (List.mem_singleton_self _) _ _ _ _ step tx
 
 /-- RFC 9001 section 4.1.2: HANDSHAKE_DONE while it is pending, in a 1-RTT
 packet. -/
 def dones (s : Machine) (space : Space) : List Frame :=
   if s.donePending = true ∧ space = .application then [.handshakeDone] else []
+
+theorem dones_not_ack : ∀ f ∈ dones s space ++ [.ping], f.isAck = false := by
+  unfold dones; split <;> simp [Frame.isAck]
 
 /-- RFC 9000 section 13.2.1: the ACK frame a probe carries: none when no
 processed packet is owed an acknowledgment, otherwise the ACK of the largest
@@ -3269,6 +3285,10 @@ theorem ping_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
     rcases window with w | p
     · exact .inl (by omega)
     · exact .inr (.inl ⟨rfl, p⟩)
+  have acksOne : (acks.filter Frame.isAck).length ≤ 1 := by
+    rcases acksProbe with ⟨_, rfl⟩ | ⟨_, top, _, rfl⟩
+    · simp
+    · simp [Frame.isAck, ackFor, List.filter_cons]
   have acksNoCrypto : ∀ f ∈ acks, ∀ o d, f ≠ .crypto o d := by
     intro f m o d e
     subst e
@@ -3324,6 +3344,7 @@ theorem ping_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
         exact ⟨a, b, c, d, e, by rw [← hfr]; exact List.mem_append_left _ m⟩)
       (fun _ _ app => by cases app)
       (fun _ _ _ => ⟨[b], by rw [← hfr]; exact List.mem_append_left _ helloIn, by simp⟩)
+      (by rw [← hfr]; exact one_ack_append (one_ack_append acksOne (by simp [Frame.isAck])) (by simp [Frame.isAck]))
     exact ⟨_, _, _, _, _, _, step, tx, el⟩
   · -- PING, after the ACK and a pending HANDSHAKE_DONE.
     have donesOk : ∀ f ∈ dones s space, SendFrame s space s.peerAddress f ∧ WellFormedFrame f ∧
@@ -3412,6 +3433,7 @@ theorem ping_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
           exact ⟨a, b, c, d, e, by rw [← hfr]; exact List.mem_append_left _ m⟩)
         (fun _ _ app => by cases app)
         (fun client _ none_ => absurd ⟨client, rfl, none_⟩ fo)
+        (by rw [← hfr]; exact one_ack_append (one_ack_append acksOne dones_not_ack) (by simp [Frame.isAck]))
       exact ⟨_, _, _, _, _, _, step, tx, el⟩
     · have path' := cidPath
       simp only [ProbeBytes, ini, ↓reduceIte] at path'
@@ -3424,7 +3446,7 @@ theorem ping_send (r : Reachable s) (live : Live s.phase) (empty : s.datagram = 
         appReady baseOk (by simp [base])
         (fun e => by rw [baseEl] at e; cases e)
         basePiggy baseDone
-        (fun _ e => absurd e ini)
+        (fun _ e => absurd e ini) (one_ack_append acksOne dones_not_ack)
       exact ⟨_, _, _, _, _, _, step, tx, baseEl⟩
 
 /-- RFC 9002 section 6.2.4: "When a PTO timer expires, a sender MUST send at
