@@ -753,6 +753,127 @@ theorem framing_spec (ch : Choices) (hboth : ch.bothClTe = .reject)
             · have hv : found.chunked.val ≠ found.count.val := fun e => h (UScalar.eq_of_val_eq e)
               simp [h, hv]
 
+
+
+/-! ## The field section: which lines are which known field -/
+
+/-- `lines::row` (as `head.rs` reads rows): the row at an index, or the
+empty row past the end. -/
+theorem row_eq (rows : Slice http1.lines.Row) (i : Usize) :
+    http1.lines.row rows i = ok (rows.val[i.val]?.getD http1.lines.Row.EMPTY) := by
+  unfold http1.lines.row
+  simp only [core.slice.Slice.get,
+    core.slice.index.Usize.get, Slice.getElem?_Usize_eq, bind_ok]
+  cases rows.val[i.val]? <;> rfl
+
+/-- `lines::set_row`: the row written at an index inside the table. -/
+theorem set_row_eq (rows : Slice http1.lines.Row) (i : Usize) (r : http1.lines.Row) :
+    ∃ out, http1.lines.set_row rows i r = ok out ∧ out.val = rows.val.set i.val r := by
+  unfold http1.lines.set_row
+  simp only [core.slice.Slice.get_mut,
+    core.slice.index.Usize.get_mut, bind_ok]
+  by_cases h : i.val < rows.val.length
+  · have hs : rows[i]? = some (rows.val[i.val]'h) := by
+      simp [Slice.getElem?_Usize_eq, List.getElem?_eq_getElem h]
+    simp only [hs]
+    refine ⟨_, rfl, ?_⟩
+    simp only [Slice.set_opt, Slice.from_val]
+    exact Http1Bridge.set_opt_some _ _ _
+  · have hs : rows[i]? = none := by
+      simp [Slice.getElem?_Usize_eq, List.getElem?_eq_none (Nat.le_of_not_lt h)]
+    simp only [hs]
+    refine ⟨_, rfl, ?_⟩
+    simp only [Slice.set_opt, Slice.from_val]
+    rw [Http1Bridge.set_opt_none, List.set_eq_of_length_le (Nat.le_of_not_lt h)]
+
+/-- A word of a section's table: the number at an index, zero past the end. -/
+def wordAt {n : Usize} (a : Std.Array U32 n) (k : Nat) : U32 := a.val[k]?.getD 0#u32
+
+theorem wordAt_eq {n : Usize} (a : Std.Array U32 n) (k : Nat) :
+    a.val[k]?.getD 0#u32 = wordAt a k := rfl
+
+/-- A row number widened to a position keeps its value. -/
+theorem cast32 (w : U32) : (UScalar.cast .Usize w).val = w.val := by
+  rw [UScalar.cast_val_mod_pow_greater_numBits_eq]
+  simp only [UScalarTy.numBits]
+  cases System.Platform.numBits_eq <;> simp [*]
+
+theorem set_word_array {n : Usize} (a : Std.Array U32 n) (k : Usize) (w : U32) :
+    ∃ s, http1.class.set_word (Std.Array.to_slice a) k w = ok s ∧
+      (Std.Array.from_slice a s).val = a.val.set k.val w := by
+  obtain ⟨s, hs, hv⟩ := Http1Bridge.set_word_spec (Std.Array.to_slice a) k w
+  refine ⟨s, hs, ?_⟩
+  rw [Std.Array.from_slice_val]
+  · rw [hv, Std.Array.val_to_slice]
+  · rw [hv, List.length_set, Std.Array.val_to_slice]
+    exact a.property
+
+/-- `link`: row `number` (counted from one) is the next line of known field
+`known`. Nothing changes for a line of no known field. Otherwise the field's
+first line is set when it had none, else its last line so far is chained to
+this one; this line becomes its last, and its line count goes up by one. -/
+theorem link_spec (out : http1.head.Section) (rows : Slice http1.lines.Row) (known : Usize)
+    (number : U32) :
+    ∃ out' rows', http1.head.link out rows known number = ok (out', rows') ∧
+      out'.bad = out.bad ∧ out'.ws_colon = out.ws_colon ∧
+      out'.continuation = out.continuation ∧ out'.leading = out.leading ∧
+      out'.fold = out.fold ∧ out'.bare_cr = out.bare_cr ∧
+      (known.val = 0 → out'.first = out.first ∧ out'.last = out.last ∧
+        out'.lines = out.lines ∧ rows' = rows) ∧
+      (known.val ≠ 0 →
+        out'.first.val = (if wordAt out.last known.val = 0#u32 then
+            out.first.val.set known.val number else out.first.val) ∧
+        out'.last.val = out.last.val.set known.val number ∧
+        out'.lines.val = out.lines.val.set known.val
+          (core.num.U32.wrapping_add (wordAt out.lines known.val) 1#u32) ∧
+        rows'.val = (if wordAt out.last known.val = 0#u32 then rows.val
+          else rows.val.set ((wordAt out.last known.val).val - 1)
+            { rows.val[(wordAt out.last known.val).val - 1]?.getD http1.lines.Row.EMPTY with
+              next := number })) := by
+  unfold http1.head.link
+  by_cases h0 : known = 0#usize
+  · have hv : known.val = 0 := by rw [h0]; rfl
+    simp only [h0, ↓reduceIte]
+    exact ⟨_, _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl, rfl, rfl⟩,
+      fun h => (h (by simp)).elim⟩
+  · have hv : known.val ≠ 0 := fun e => h0 (UScalar.eq_of_val_eq (by simpa using e))
+    generalize (1#u32 : U32) = one
+    simp only [h0, ↓reduceIte, lift, bind_ok, Http1Bridge.word_spec, Std.Array.val_to_slice,
+      Std.Array.to_slice_mut, wordAt_eq]
+    obtain ⟨s2, hs2, hv2⟩ := set_word_array out.last known number
+    obtain ⟨s5, hs5, hv5⟩ := set_word_array out.lines known
+      (core.num.U32.wrapping_add (wordAt out.lines known.val) one)
+    by_cases hl : wordAt out.last known.val = 0#u32
+    · obtain ⟨s1, hs1, hv1⟩ := set_word_array out.first known number
+      refine ⟨(⟨out.bad, out.ws_colon, out.continuation, out.leading, out.fold, out.bare_cr,
+          Std.Array.from_slice out.first s1, Std.Array.from_slice out.last s2,
+          Std.Array.from_slice out.lines s5⟩ : http1.head.Section),
+        rows, ?_, rfl, rfl, rfl, rfl, rfl, rfl, fun h => absurd h hv,
+        fun _ => ⟨by simp only [hl, ↓reduceIte]; exact hv1, hv2, hv5, by simp [hl]⟩⟩
+      simp [hl, hs1, hs2, hs5]
+    · have hpos : 1 ≤ (wordAt out.last known.val).val := by
+        have : (wordAt out.last known.val).val ≠ 0 := fun e => hl (UScalar.eq_of_val_eq (by simpa using e))
+        omega
+      have hidx : (core.num.Usize.wrapping_sub
+          (UScalar.cast .Usize (wordAt out.last known.val)) 1#usize).val =
+          (wordAt out.last known.val).val - 1 := by
+        rw [Http1Bridge.wsub_val _ _ (by rw [cast32]; simpa using hpos), cast32]
+        rfl
+      obtain ⟨r2, hr2, hvr⟩ := set_row_eq rows
+        (core.num.Usize.wrapping_sub (UScalar.cast .Usize (wordAt out.last known.val)) 1#usize)
+        { rows.val[(core.num.Usize.wrapping_sub
+            (UScalar.cast .Usize (wordAt out.last known.val)) 1#usize).val]?.getD
+              http1.lines.Row.EMPTY with next := number }
+      refine ⟨(⟨out.bad, out.ws_colon, out.continuation, out.leading, out.fold, out.bare_cr,
+          out.first, Std.Array.from_slice out.last s2, Std.Array.from_slice out.lines s5⟩ :
+          http1.head.Section),
+        r2, ?_, rfl, rfl, rfl, rfl, rfl, rfl, fun h => absurd h hv,
+        fun _ => ⟨by simp [hl], hv2, hv5, by rw [hvr, hidx]; simp [hl]⟩⟩
+      simp only at hr2
+      rw [hidx] at hr2
+      simp only [hl, ↓reduceIte, bind_ok, row_eq, hidx, hr2]
+      simp [hs2, hs5]
+
 #print axioms is_10_eq
 #print axioms at_least_11_eq
 #print axioms persists_spec
@@ -769,5 +890,8 @@ theorem framing_spec (ch : Choices) (hboth : ch.bothClTe = .reject)
 #print axioms first_of_spec
 #print axioms lines_of_spec
 #print axioms framing_spec
+#print axioms row_eq
+#print axioms set_row_eq
+#print axioms link_spec
 
 end Http1Bridge.Head
