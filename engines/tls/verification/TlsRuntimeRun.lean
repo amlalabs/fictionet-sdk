@@ -75,6 +75,7 @@ def clientPolicy (w : Codec) (cfg : Config) (head : Option ClientHello) : Tls.Cl
   fns := fun h => ⟨fun _ => List.replicate h.length 0, fun _ _ => List.replicate h.length 0,
     fun _ _ _ n => List.replicate n 0⟩
   fnsValid := fun h => ⟨fun _ => by simp, fun _ _ => by simp, fun _ _ _ _ _ => by simp⟩
+  transport := cfg.transport
 
 /-! ## The first ClientHello's offer survives failure -/
 
@@ -197,13 +198,18 @@ theorem StepL.serverSide {w : Codec} {k : Crypto} {cfg : Config} {c d : State} {
   cases step with
   | receive _ _ _ _ _ _ _ _ _ received => exact received.serverSide client
   | malformedRecord _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
-  | send sent m phase _ running _ _ _ _ _ _ chunks =>
-    rw [commit_failed, (chunks.sameView).failed, running] at failed; cases failed
-  | sendFlight planned sent _ _ _ _ running _ _ flight _ =>
-    have : (sentFlight c planned sent).failed = planned.failed := rfl
-    rw [this, flight.notFailed, running] at failed; cases failed
+  | send sent m phase _ running _ _ _ _ _ _ chunks _ _ _ emit =>
+    have ok := emit.preserve (fun s => s.failed = false) (fun _ _ h => h)
+      (by rw [commit_failed, (chunks.sameView).failed, running])
+    rw [ok] at failed; cases failed
+  | sendFlight planned sent _ _ _ _ running _ _ flight _ _ _ _ emit =>
+    have ok := emit.preserve (fun s => s.failed = false) (fun _ _ h => h)
+      (show (sentFlight c planned sent).failed = false by
+        change planned.failed = false; rw [flight.notFailed, running])
+    rw [ok] at failed; cases failed
   | abortNegotiation _ _ _ _ _ _ abort => exact abort.serverSide
   | invalidSelectedBinder _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
+  | invalidSelectedBinderFlight _ _ _ _ _ _ _ _ _ _ _ _ _ abort => exact abort.serverSide
   | internalFailure _ _ _ _ abort => exact abort.serverSide
   | tick =>
     intro o mem

@@ -39,10 +39,16 @@ def Connection.send_check
       let b1 ← Array.index_usize self.streams.open row
       if b1
       then
-        let b2 ← PacketSpace.can_send self.application
-        if b2
-        then ok none
-        else ok (some SendRefusal.Tracking)
+        let id ← Array.index_usize self.streams.id row
+        let i ← lift (id &&& 2#u64)
+        let i1 ← lift (id &&& 1#u64)
+        if (i != 0#u64) && (i1 != self.streams.local_bit)
+        then ok (some SendRefusal.UnknownStream)
+        else
+          let b2 ← PacketSpace.can_send self.application
+          if b2
+          then ok none
+          else ok (some SendRefusal.Tracking)
       else ok (some SendRefusal.UnknownStream)
   else ok (some SendRefusal.Closed)
 

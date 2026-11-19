@@ -32,30 +32,8 @@ theorem canonical_source
     {document : fictionet_proto_json.Document capacity}
     (accepted : decode_canonical capacity input limits = ok (.Ok document)) :
     document.input = input ∧ document.limits = limits := by
-  unfold decode_canonical decode_with at accepted
-  cases h : parse.decode capacity input limits .Canonical with
-  | ret parsed =>
-      simp only [h, bind_ok] at accepted
-      cases parsed with
-      | Ok idx =>
-          have branched := exact_value
-            (core.result.Result.Insts.CoreOpsTry.branch_Ok.spec
-              (E := fictionet_proto_json.Error) idx)
-          simp [branched] at accepted
-          subst document
-          exact ⟨rfl, rfl⟩
-      | Err error =>
-          have branched := exact_value
-            (core.result.Result.Insts.CoreOpsTry.branch_Err.spec (T := parse.Index capacity) error)
-          have residual := exact_value
-            (core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual_Err.spec
-              (fictionet_proto_json.Document capacity) (core.convert.FromSame fictionet_proto_json.Error)
-              error error rfl)
-          simp [branched, residual] at accepted
-  | vis instruction continuation =>
-      simp [h, bind_vis, vis_not_ok] at accepted
-  | div =>
-      simp [h] at accepted
+  have parsed := document_parse_result accepted
+  exact ⟨parsed.1, parsed.2.1⟩
 
 /-- Every successfully decoded document stores exactly its configured number
 of node slots. The input remains an external borrowed slice. -/

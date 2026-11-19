@@ -1,7 +1,7 @@
 const ASSEMBLER_MAX_SEGMENT_COUNT: usize = 4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct TooManyHolesError;
+pub struct TooManyHolesError;
 
 /// A contiguous chunk of absent data, followed by a contiguous chunk of present data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -11,33 +11,33 @@ struct Contig {
 }
 
 impl Contig {
-    const fn empty() -> Contig {
-        Contig {
+    const fn empty() -> Self {
+        Self {
             hole_size: 0,
             data_size: 0,
         }
     }
 
-    fn hole_and_data(hole_size: usize, data_size: usize) -> Contig {
-        Contig {
+    const fn hole_and_data(hole_size: usize, data_size: usize) -> Self {
+        Self {
             hole_size,
             data_size,
         }
     }
 
-    fn has_hole(&self) -> bool {
+    const fn has_hole(&self) -> bool {
         self.hole_size != 0
     }
 
-    fn has_data(&self) -> bool {
+    const fn has_data(&self) -> bool {
         self.data_size != 0
     }
 
-    fn total_size(&self) -> usize {
+    const fn total_size(&self) -> usize {
         self.hole_size + self.data_size
     }
 
-    fn shrink_hole_by(&mut self, size: usize) {
+    const fn shrink_hole_by(&mut self, size: usize) {
         self.hole_size -= size;
     }
 
@@ -52,7 +52,7 @@ impl Contig {
 
 /// Tracks up to four disjoint byte ranges.
 #[derive(Debug, PartialEq, Eq, Clone, Hash)]
-pub(crate) struct Assembler {
+pub struct Assembler {
     contigs: [Contig; ASSEMBLER_MAX_SEGMENT_COUNT],
 }
 
@@ -62,23 +62,23 @@ pub(crate) struct Assembler {
 
 impl Assembler {
     /// Create a new buffer assembler.
-    pub(crate) const fn new() -> Assembler {
+    pub(crate) const fn new() -> Self {
         const EMPTY: Contig = Contig::empty();
-        Assembler {
+        Self {
             contigs: [EMPTY; ASSEMBLER_MAX_SEGMENT_COUNT],
         }
     }
 
-    fn front(&self) -> Contig {
+    const fn front(&self) -> Contig {
         self.contigs[0]
     }
 
-    fn back(&self) -> Contig {
+    const fn back(&self) -> Contig {
         self.contigs[self.contigs.len() - 1]
     }
 
     /// Return whether the assembler contains no data.
-    pub(crate) fn is_empty(&self) -> bool {
+    pub(crate) const fn is_empty(&self) -> bool {
         !self.front().has_data()
     }
 
@@ -207,7 +207,7 @@ impl Assembler {
         }
     }
 
-    /// Add a segment, then remove_front.
+    /// Add a segment, then `remove_front`.
     ///
     /// This is equivalent to calling `add` then `remove_front` individually,
     /// except it's guaranteed to not fail when offset = 0.

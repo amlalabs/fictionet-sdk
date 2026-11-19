@@ -126,6 +126,7 @@ move unit; this addition does not move them.
 | RFC 7301 sections 3.1, 3.2 | Protocol names are nonempty, length-delimited and untruncated; the server selects exactly one offered supported protocol or fails when no common protocol exists. | `protocolNameListG`, `EncryptedExtensionsOk`, `EncryptedExtensionsFault.alpnCount`, `EncryptedExtensionsFault.alpnNotOffered`, `ServerAbort` |
 | RFC 6962 section 3.3.1 | Send SCTs only when requested and encode a nonempty SignedCertificateTimestampList. | `sctListG`, `ServerCertificateOk`, `ExtBlockFault.unsolicited` |
 | RFC 7685 section 3 | Client padding is all zero and the server never echoes it. | `PaddingBody`, `ClientHelloOk`, `ClientHelloFault.paddingNotZero`, `AllowedIn` |
+| RFC 9001 section 8.2 | quic_transport_parameters is sent in ClientHello and EncryptedExtensions exactly over QUIC; missing over QUIC is missing_extension; received over a stream by an implementation that supports it is unsupported_extension. | `Transport`, `QuicExt`, `ExtSendOk`, `ClientHelloOk`, `SecondClientHelloOk`, `EncryptedExtensionsOk`, `ClientHelloFault.quicParametersMissing`, `ClientHelloFault.quicParametersOnStream`, `EncryptedExtensionsFault.quicParametersMissing`, `EncryptedExtensionsFault.quicParametersOnStream` |
 | RFC 7250 section 3 | Raw public-key payload is DER SubjectPublicKeyInfo. | `CertFacts.subjectPublicKeyInfo`, `ServerCertificateOk`, `ClientCertificateOk` |
 
 This file states, in Lean, what RFC 8446 says about the bytes of TLS 1.3:
@@ -249,6 +250,21 @@ RFC 7919 Appendix A.
   retain the RFC 8446 ignore rules. Future or private algorithm semantics
   are supplied by their own cryptographic primitives; this file makes no
   additional RFC 8701 conformance claim about those implementations.
+* RFC 8879 certificate compression (compress_certificate, extension 27,
+  and CompressedCertificate, handshake type 25). Compression is optional
+  on both sides ("server and client MAY compress"), and a peer may use it
+  only with an algorithm "listed in the peer's compress_certificate
+  extension" (RFC 8879 §4). An endpoint following this spec never sends
+  extension 27: it is outside `InScope` and the §4.2 table, so `ExtSendOk`
+  and the CertificateRequest rule exclude it
+  (`compressCertificate_notSent`, `clientHelloOk_noCompressCertificate`).
+  So no conforming peer of such an endpoint sends type 25, and a received
+  type 25 is an unknown handshake type, rejected under §4 with
+  unexpected_message (`compressedCertificate_rejected`). Adding it would
+  mean stating Brotli, zlib and zstd decompression as primitives and a
+  second Certificate path through every authentication rule, for a
+  feature the endpoint does not need. A trace in which the client
+  advertises extension 27 is outside this relation from its ClientHello on.
 * SHOULD and RECOMMENDED statements: not requirements. They are noted where
   they sit next to a MUST.
 -/
@@ -419,6 +435,8 @@ def signatureAlgorithmsCert : UInt16 := 50
 def keyShare : UInt16 := 51
 /-- RFC 6961 `status_request_v2`, named in §4.4.2.1. -/
 def statusRequestV2 : UInt16 := 17
+/-- RFC 9001 §8.2 `quic_transport_parameters`. -/
+def quicTransportParameters : UInt16 := 57
 end ExtType
 
 /-! §6 `AlertLevel`. -/
@@ -660,6 +678,25 @@ def InScope (t : UInt16) : Prop :=
   t = ExtType.certificateAuthorities ∨ t = ExtType.oidFilters ∨
   t = ExtType.postHandshakeAuth ∨ t = ExtType.signatureAlgorithmsCert ∨
   t = ExtType.clientCertificateType ∨ t = ExtType.serverCertificateType
+
+/-- RFC 9001 §8.2: what carries the handshake. Over QUIC the TLS records
+are replaced by QUIC's CRYPTO frames, and the quic_transport_parameters
+extension is exchanged; over a byte stream it is not. -/
+inductive Transport where
+  | stream | quic
+  deriving DecidableEq, Repr
+
+/-- RFC 9001 §8.2: "endpoints MUST send the quic_transport_parameters
+extension" in the ClientHello and EncryptedExtensions when the handshake is
+carried by QUIC, and "MUST NOT send this extension" otherwise. Its
+extension_data is "defined by the version of QUIC", so this spec states no
+grammar for it; QUIC validates it. It is outside the §4.2 table and
+`InScope`. -/
+def QuicExt (mode : Transport) (k : MsgKind) (t : UInt16) : Prop :=
+  mode = .quic ∧ t = ExtType.quicTransportParameters ∧ (k = .ch ∨ k = .ee)
+
+instance (mode : Transport) (k : MsgKind) (t : UInt16) : Decidable (QuicExt mode k t) := by
+  unfold QuicExt; infer_instance
 
 /-- §9.2: the extensions every TLS-compliant application MUST implement. -/
 def MandatoryExt (t : UInt16) : Prop :=
@@ -936,6 +973,12 @@ def ExtBodyValid (k : MsgKind) (t : UInt16) (d : Bytes) : Prop :=
     certificateAuthoritiesG.Valid d) ∨
   (t = ExtType.oidFilters ∧ k = .cr ∧ oidFiltersG.Valid d) ∨
   (t = ExtType.postHandshakeAuth ∧ k = .ch ∧ postHandshakeAuthG.Valid d)
+
+/-- §4.2 and RFC 9001 §8.2: an extension a sender over `mode` may put in a
+message of kind `k`: quic_transport_parameters over QUIC, or one this spec
+states that the §4.2 table allows there, with a valid body. -/
+def ExtSendOk (mode : Transport) (k : MsgKind) (e : Extension) : Prop :=
+  QuicExt mode k e.etype ∨ (InScope e.etype ∧ AllowedIn k e.etype ∧ ExtBodyValid k e.etype e.data)
 
 /-! ## §4.1 – §4.6 Handshake message structures -/
 
@@ -1643,6 +1686,10 @@ structure ServerHelloCtx where
   is associated with a single Hash algorithm"); `none` for identities it
   does not know. -/
   knownPskHash : Bytes → Option HashAlg
+  /-- RFC 9001 §8.2: what carries this connection's handshake. -/
+  transport : Transport
+  /-- RFC 9001 §8.2: the server implements quic_transport_parameters. -/
+  quicCapable : Bool
 
 /-- §4.2.8: the order rule: "Each KeyShareEntry value MUST correspond to a
 group offered in the "supported_groups" extension and MUST appear in the
@@ -1823,6 +1870,20 @@ inductive ClientHelloFault (ctx : ServerHelloCtx) (ch : ClientHello) :
       HasExt ch.exts ExtType.earlyData → ¬ HasExt ch.exts ExtType.preSharedKey →
       (a = Alert.missingExtension ∨ a = Alert.illegalParameter) →
       ClientHelloFault ctx ch .must a
+  /-- RFC 9001 §8.2: "If the quic_transport_parameters extension is absent,
+  the endpoint MUST close the connection with an error of type 0x016d
+  (equivalent to a fatal TLS missing_extension alert" for a handshake
+  carried by QUIC. -/
+  | quicParametersMissing :
+      ctx.transport = .quic → ¬ HasExt ch.exts ExtType.quicTransportParameters →
+      ClientHelloFault ctx ch .must Alert.missingExtension
+  /-- RFC 9001 §8.2: "A fatal unsupported_extension alert MUST be sent by
+  an implementation that supports this extension if the extension is
+  received when the transport is not QUIC." -/
+  | quicParametersOnStream :
+      ctx.transport = .stream → ctx.quicCapable = true →
+      HasExt ch.exts ExtType.quicTransportParameters →
+      ClientHelloFault ctx ch .must Alert.unsupportedExtension
   /-- §4.2.8: "Clients MUST NOT offer multiple KeyShareEntry values for
   the same group. Clients MUST NOT offer any KeyShareEntry values for
   groups not listed in the client's "supported_groups" extension." and the
@@ -2150,6 +2211,10 @@ structure ClientEeCtx where
   recog : Recognition
   sent : ClientHello
   serverHello : ServerHello
+  /-- RFC 9001 §8.2: what carries this connection's handshake. -/
+  transport : Transport
+  /-- RFC 9001 §8.2: the client implements quic_transport_parameters. -/
+  quicCapable : Bool
 
 /-- §4.3.1: "The client MUST check EncryptedExtensions for the presence of
 any forbidden extensions and if any are found MUST abort the handshake with
@@ -2198,6 +2263,20 @@ inductive EncryptedExtensionsFault (ctx : ClientEeCtx) (es : List Extension) :
   | alpnNotOffered (n : Bytes) :
       AlpnSelected es n → ¬ OffersAlpn ctx.sent n →
       EncryptedExtensionsFault ctx es .must Alert.illegalParameter
+  /-- RFC 9001 §8.2: endpoints "that receive ClientHello or
+  EncryptedExtensions messages without the quic_transport_parameters
+  extension MUST close the connection with an error of type 0x016d
+  (equivalent to a fatal TLS missing_extension alert". -/
+  | quicParametersMissing :
+      ctx.transport = .quic → ¬ HasExt es ExtType.quicTransportParameters →
+      EncryptedExtensionsFault ctx es .must Alert.missingExtension
+  /-- RFC 9001 §8.2: "A fatal unsupported_extension alert MUST be sent by
+  an implementation that supports this extension if the extension is
+  received when the transport is not QUIC." -/
+  | quicParametersOnStream :
+      ctx.transport = .stream → ctx.quicCapable = true →
+      HasExt es ExtType.quicTransportParameters →
+      EncryptedExtensionsFault ctx es .must Alert.unsupportedExtension
 
 def ClientReceivesEncryptedExtensions (ctx : ClientEeCtx) (b : Bytes) :
     Outcome (List Extension) → Prop :=
@@ -3855,6 +3934,8 @@ structure ClientPolicy where
   fns : HashAlg → HashFns
   /-- §4.2.11.2: binders use the PSK's hash and its output length. -/
   fnsValid : ∀ h, (fns h).Valid h
+  /-- RFC 9001 §8.2: what carries the handshake. -/
+  transport : Transport
 
 /-- §4.2.11.2: every binder of the offered PSKs `psks` (in identity order,
 with binder keys `binderKey`) in ClientHello `ch` is the value
@@ -3954,8 +4035,10 @@ def ClientHelloOk (pol : ClientPolicy) (ch : ClientHello) : Prop :=
   (HasExt ch.exts ExtType.preSharedKey →
     ch.exts.getLast?.map (·.etype) = some ExtType.preSharedKey) ∧
   -- every extension sent is one the ClientHello may carry, with a valid
-  -- body (§4.2 table and grammars)
-  (∀ e ∈ ch.exts, InScope e.etype ∧ AllowedIn .ch e.etype ∧ ExtBodyValid .ch e.etype e.data) ∧
+  -- body (§4.2 table and grammars), or quic_transport_parameters over QUIC
+  (∀ e ∈ ch.exts, ExtSendOk pol.transport .ch e) ∧
+  -- RFC 9001 §8.2: quic_transport_parameters exactly when QUIC carries it
+  (pol.transport = .quic ↔ HasExt ch.exts ExtType.quicTransportParameters) ∧
   -- §4.2.1 "Implementations of this specification MUST send this
   -- extension in the ClientHello containing all versions of TLS which they
   -- are prepared to negotiate (for this specification, that means
@@ -4036,8 +4119,13 @@ def SecondClientHelloOk (pol : ClientPolicy) (ages : Nat → Nat)
   ClientHelloOk pol ch1 ∧ hrr.IsRetry ∧
   clientHelloG.syn ch2 ∧ RetryHelloOk droppable ch1 hrr ch2 ∧
   -- §4.1.4: the retry must actually change the ClientHello, including
-  -- the mandatory early-data removal or recomputed PSK values.
-  clientHelloG.enc ch2 ≠ clientHelloG.enc ch1 ∧
+  -- the mandatory early-data removal or recomputed PSK values. §4.1.2
+  -- counts "recomputing the "obfuscated_ticket_age" and binder values" as
+  -- the change to "pre_shared_key", and the clause below fixes the new
+  -- binders over Transcript-Hash(ClientHello1, HelloRetryRequest, ...); an
+  -- external PSK keeps age 0, and the binder contract does not make the new
+  -- value differ from the old, so the encoding may repeat in that case.
+  (clientHelloG.enc ch2 ≠ clientHelloG.enc ch1 ∨ HasExt ch2.exts ExtType.preSharedKey) ∧
   -- §4.1.2, §4.2.11: the kept PSKs, with recomputed ages and binders of
   -- their hash's length; the age and lifetime limits as for any ticket.
   (∀ o1 o2, OfferedPsksOf ch1 o1 → OfferedPsksOf ch2 o2 →
@@ -4059,7 +4147,8 @@ def SecondClientHelloOk (pol : ClientPolicy) (ages : Nat → Nat)
   NoDupExts ch2.exts ∧
   (HasExt ch2.exts ExtType.preSharedKey →
     ch2.exts.getLast?.map (·.etype) = some ExtType.preSharedKey) ∧
-  (∀ e ∈ ch2.exts, InScope e.etype ∧ ExtBodyValid .ch e.etype e.data) ∧
+  (∀ e ∈ ch2.exts, ExtSendOk pol.transport .ch e) ∧
+  (pol.transport = .quic ↔ HasExt ch2.exts ExtType.quicTransportParameters) ∧
   -- the new share is valid for its group (§4.2.8.1, §4.2.8.2)
   (∀ ks, ExtIs ch2.exts ExtType.keyShare keyShareCH ks → ∀ e ∈ ks, SentShareValid e.group e.keyExchange)
 
@@ -4136,6 +4225,8 @@ structure ServerPolicy where
       ∃ elapsed, pskTicket 0 = some (t, elapsed)
   /-- RFC 6066 §3: the configured names the server recognizes. -/
   recognizesName : Bytes → Prop
+  /-- RFC 9001 §8.2: what carries the handshake. -/
+  transport : Transport
 
 /-- §4.2.10: ticket-age validation is mandatory when early data is
 offered for a selected resumption PSK. Rejection of stale 0-RTT is a
@@ -4324,9 +4415,10 @@ def EncryptedExtensionsOk (pol : ServerPolicy) (ch : ClientHello) (suite : UInt1
   -- empty body is `serverNameEE` through the rule below.
   (pol.usesSni ch = true → HasExt es ExtType.serverName) ∧
   -- §4.2: only responses to extensions the client sent, and only those
-  -- the EE column allows; §4.4.2.1 never "status_request_v2".
-  (∀ e ∈ es, InScope e.etype ∧ e.etype ∈ extTypes ch.exts ∧ AllowedIn .ee e.etype ∧
-    ExtBodyValid .ee e.etype e.data) ∧
+  -- the EE column allows; §4.4.2.1 never "status_request_v2"; RFC 9001
+  -- §8.2 quic_transport_parameters over QUIC.
+  (∀ e ∈ es, e.etype ∈ extTypes ch.exts ∧ ExtSendOk pol.transport .ee e) ∧
+  (pol.transport = .quic ↔ HasExt es ExtType.quicTransportParameters) ∧
   -- RFC 7301 §3.1: exactly one protocol, one the client advertised and
   -- the server supports (§3.2).
   (match alpn with
@@ -5173,6 +5265,10 @@ structure HandshakeEnvironment where
   earlyIv : Bytes → UInt16 → Bytes
   chainResult : UInt8 → Certificate → ChainResult
   ocspSatisfactory : CertificateEntry → Bytes → Prop
+  /-- RFC 9001 §8.2: what carries this connection's handshake, and whether
+  the endpoints implement quic_transport_parameters. -/
+  transport : Transport
+  quicCapable : Bool
 
 /-- §4.4.4: the final ServerHello's cipher suite determines the hash. -/
 def HistoryHash (history : List HandshakeEvent) (h : HashAlg) : Prop :=
@@ -5251,6 +5347,7 @@ def HandshakeReceiver.Bound (env : HandshakeEnvironment) (history : List Handsha
   | .clientHello ctx =>
     fromServer = false ∧ ctx.recog = env.recognition true ∧
     ctx.knownPskHash = env.knownPskHash ∧ ctx.stateless = env.statelessServer ∧
+    ctx.transport = env.transport ∧ ctx.quicCapable = env.quicCapable ∧
     (ctx.stateless = false →
       (ctx.retry = none ↔ ¬ ∃ sh ∈ historyServerHellos history, sh.IsRetry)) ∧
     (∀ ch hrr, ctx.retry = some (ch, hrr) →
@@ -5267,7 +5364,8 @@ def HandshakeReceiver.Bound (env : HandshakeEnvironment) (history : List Handsha
   | .encryptedExtensions ctx =>
     fromServer = true ∧ ctx.recog = env.recognition false ∧
     (historyClientHellos history).getLast? = some ctx.sent ∧
-    (historyServerHellos history).getLast? = some ctx.serverHello ∧ ¬ ctx.serverHello.IsRetry
+    (historyServerHellos history).getLast? = some ctx.serverHello ∧ ¬ ctx.serverHello.IsRetry ∧
+    ctx.transport = env.transport ∧ ctx.quicCapable = env.quicCapable
   | .certificateRequest ctx =>
     fromServer = true ∧ ctx.recog = env.recognition false ∧
     (historyClientHellos history).getLast? = some ctx.sent ∧
@@ -6204,5 +6302,50 @@ def RuntimeTerminatedOk (fromServer transportContinues : Bool) (client : ClientP
   (∃ last : RuntimeStep, tr.getLast? = some last ∧ last.event = .closeWrite) ∧
   ∀ (i : Nat) (step : RuntimeStep), tr[i]? = some step → step.event.Fails →
     ∃ (j : Nat) (later : RuntimeStep), i < j ∧ tr[j]? = some later ∧ later.event = .closeWrite
+
+
+/-! ## RFC 8879 certificate compression is left out (see "Left out, with reasons") -/
+
+/-- compress_certificate (27) is neither in scope nor in the §4.2 table. -/
+theorem compressCertificate_unknown : ¬ InScope 27 ∧ ¬ InTable 27 := by
+  constructor
+  · unfold InScope
+    decide
+  · unfold InTable
+    decide
+
+/-- No conforming sender puts compress_certificate (27) in any message. -/
+theorem compressCertificate_notSent (mode : Transport) (k : MsgKind) (e : Extension)
+    (h : e.etype = 27) : ¬ ExtSendOk mode k e := by
+  rintro (⟨_, q, _⟩ | ⟨s, _, _⟩)
+  · rw [h] at q
+    exact absurd q (by decide)
+  · rw [h] at s
+    exact compressCertificate_unknown.1 s
+
+/-- A first ClientHello under this spec never advertises certificate
+compression, so a peer may never answer it with a CompressedCertificate
+(RFC 8879 §4: "The algorithm MUST be one of the algorithms listed in the
+peer's compress_certificate extension"). -/
+theorem clientHelloOk_noCompressCertificate {pol : ClientPolicy} {ch : ClientHello}
+    (ok : ClientHelloOk pol ch) : ¬ HasExt ch.exts 27 := by
+  rintro ⟨e, mem, h⟩
+  exact compressCertificate_notSent _ _ e h (ok.2.2.2.2.2.2.2.2.1 e mem)
+
+/-- A received CompressedCertificate (type 25) is an unknown handshake type:
+the receiver MUST reject it with unexpected_message (§4), and never accepts
+it. -/
+theorem compressedCertificate_rejected (expects : UInt8 → Prop)
+    (bodyOutcome : UInt8 → Bytes → Outcome Body → Prop) (m : Handshake) (b : Body)
+    (ty : m.msgType = 25) :
+    ¬ KnownHsType 25 ∧ HeaderFault expects 25 .must Alert.unexpectedMessage ∧
+      ¬ ReceiveHandshake expects bodyOutcome m (.accept b) := by
+  have unknown : ¬ KnownHsType 25 := by
+    unfold KnownHsType
+    decide
+  refine ⟨unknown, .unknownType _ unknown (Or.inl rfl), ?_⟩
+  rintro ⟨_, _, _, known, _⟩
+  rw [ty] at known
+  exact unknown known
 
 end Tls
