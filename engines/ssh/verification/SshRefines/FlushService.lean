@@ -1,5 +1,6 @@
 import SshRefines.SentChannel
 import SshSatisfiable.OutgoingCapacity
+import SshMemory.ReadyData
 
 /-! # The service queue's flush (RFC 4253 sections 6.1, 7.1, 7.3; RFC 4254)
 
@@ -13,7 +14,11 @@ whole is sent from its own slot, the `splitCut` prefix first.
 `flushService_refines`, both sides: `EngineStep.flushService` (a head sent
 whole, `flush_whole`), `splitData` (the cut prefix), `outputFailure` (a
 non-data head the codec cannot send), and no step otherwise (closed, empty,
-the send conditions `SendOpen` fail, or the cut prefix is not sendable). Its
+or the send conditions `SendOpen` fail). A data head whose cut prefix is not
+sendable cannot occur: data in the service queue is sendable in every
+reachable state (`SshSpec.Memory.reachable_data`), so under
+`Config.DataBounds` the prefix of data that does not fit whole is sendable
+(`SshSpec.Memory.data_head_moves` states this on the spec side). Its
 machine limits (`ServiceFits`, owner decision 1) are on the spec state and
 asked only for the head that uses them. The global reply room comes from the
 spec's pending-global accounting (`Outgoing.reachable_bound`). -/
@@ -613,27 +618,23 @@ theorem flushService_refines (bi : world.Bytes B) (wi : world.World W B N M)
         simp [step.Ssh.send_service, ors, ro, nrs, rn, hun, mss, allowed, hsp]
       cases b with
       | false =>
-        obtain ⟨same, nos⟩ := hfalse rfl
-        subst same
-        refine not_taken (by rw [hstep, hgate]; rfl) ?_
-        rintro ⟨t, st⟩
-        cases st with
-        | flushService m' tail' _ _ _ _ head' _ v f =>
-          rw [head] at head'
-          obtain ⟨rfl, -⟩ := List.cons.inj head'
-          rw [v, f] at hok
-          simp at hok
-        | splitData peer bytes tail' kind _ _ _ _ head' _ _ cut v f =>
-          rw [head] at head'
-          obtain ⟨e, -⟩ := List.cons.inj head'
-          exact nos peer kind bytes e ⟨cut, v, f⟩
-        | outputFailure m' tail' _ head' _ notData notExt =>
-          rw [head] at head'
-          obtain ⟨rfl, -⟩ := List.cons.inj head'
-          obtain ⟨peer, kind, bytes, e⟩ := hd
-          cases kind with
-          | none => exact notData peer bytes e
-          | some k => exact notExt peer k bytes e
+        -- Unreachable: data in the service queue is sendable in every reachable
+        -- state (`reachable_data`), so data that does not fit whole has a
+        -- sendable cut prefix (`Config.DataBounds`).
+        exfalso
+        obtain ⟨-, nos⟩ := hfalse rfl
+        obtain ⟨peer, kind, bytes, e⟩ := hd
+        have ok : c.codec.messageSendValid (SshSpec.dataMsg peer kind bytes) = true :=
+          SshSpec.Memory.reachable_data r.reach _ (by rw [head, e]; exact List.mem_cons_self)
+            (by cases kind <;> rfl)
+        rw [e] at whole
+        have nofit : c.codec.sendFits (view m c s).sendMaterial
+            (SshSpec.dataMsg peer kind bytes) = false := by
+          rcases whole with h | h
+          · rw [ok] at h; exact absurd h (by decide)
+          · exact h
+        exact nos peer kind bytes e ⟨valid.cut_lt _ _ _ _ nofit, (valid.cut_valid ok _).1,
+          (valid.split_fits _ _ _ _).1⟩
       | true =>
         obtain ⟨w', k', peer, kind, bytes, e, ⟨cut, v', f'⟩, hv'⟩ := htrue rfl
         refine taken (s' := s') (obs := .None) r (by rw [hstep, hgate]; rfl) w' k'.settings

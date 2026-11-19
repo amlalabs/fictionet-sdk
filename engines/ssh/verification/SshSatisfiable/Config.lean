@@ -292,11 +292,18 @@ theorem offer_kexinit_valid (cookie : Bytes) (hc : cookie.length = 16) :
   · simp [offer]
 
 /-- RFC 4254 section 5.2: CHANNEL_DATA encodes in its data plus 9 octets,
-CHANNEL_EXTENDED_DATA in its data plus 13. -/
+CHANNEL_EXTENDED_DATA in its data plus 13. Whether data may be sent does not
+depend on its bytes (`Msg.SendValid`), so both pieces of a cut are sendable. -/
 theorem config_data_bounds : config.DataBounds := by
-  intro peer kind bytes
-  cases kind <;> simp [config, codec, dataMsg, encodeMsg, encStr, encU32, beNat,
-    Wire.length_beBytes] <;> omega
+  refine ⟨fun peer kind bytes => ?_, fun peer kind bytes ok n => ?_⟩
+  · cases kind <;> simp [config, codec, dataMsg, encodeMsg, encStr, encU32, beNat,
+      Wire.length_beBytes] <;> omega
+  · have h := cdecide_iff.mp ok
+    cases kind
+    · exact ⟨cdecide_iff.mpr (by simp [dataMsg, MaySend, Msg.SendValid, senderOf]),
+        cdecide_iff.mpr (by simp [dataMsg, MaySend, Msg.SendValid, senderOf])⟩
+    · exact ⟨cdecide_iff.mpr (by simpa [dataMsg, MaySend, Msg.SendValid, senderOf] using h),
+        cdecide_iff.mpr (by simpa [dataMsg, MaySend, Msg.SendValid, senderOf] using h)⟩
 
 theorem config_valid : config.Valid := by
   refine ⟨?_, cdecide_iff.mpr config_ident_valid, by decide, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩

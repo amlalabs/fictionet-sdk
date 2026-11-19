@@ -5,3 +5,4 @@ import SshMemory.Reachable
 import SshMemory.Grow
 import SshMemory.Auth
 import SshMemory.Kinds
+import SshMemory.ReadyData

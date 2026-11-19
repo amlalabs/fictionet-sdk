@@ -11,7 +11,7 @@ namespace SshSpec.Memory
 open Ssh SshSpec
 
 theorem svc_stop (s : State) (r : UInt32) : Svc s (stop s r) := by
-  refine ⟨rfl, ?_, ?_, ?_, fun _ => ?_, fun _ => ?_⟩ <;> simp
+  refine ⟨rfl, ?_, ?_, ?_, fun m hm => ?_, fun _ => ?_⟩ <;> (try simp at hm) <;> simp
 
 section
 attribute [local irreducible] SshSpec.receiveKexinit SshSpec.receiveDh SshSpec.receiveNewkeys
@@ -256,7 +256,7 @@ theorem svc_answerRequest (c : Config) (s : State) (ch : Channel) (accepted : Bo
   · extract_lets ok s1 s2
     have inner : Svc s s2 :=
       svc_ite (Svc.trans (svc_same rfl rfl rfl) (svc_applyRequest _ _ _ _)) (svc_same rfl rfl rfl)
-    exact Svc.trans inner (svc_ready rfl rfl rfl (requestReply_nonKex _ _ _))
+    exact Svc.trans inner (svc_ready rfl rfl rfl (requestReply_fresh _ _ _))
 
 theorem svc_openLocal (c : Config) (s : State) (id : UInt32) (kind : ChanType) :
     Svc s (openLocal c s id kind) := by
@@ -275,9 +275,15 @@ theorem svc_localRequest (c : Config) (s : State) (ch : Channel) (reply : Bool) 
   dsimp only
   split <;> svc_fields
 
-theorem svc_sendData (s : State) (ch : Channel) (kind : Option UInt32) (bytes : Bytes) :
-    Svc s (sendData s ch kind bytes) := by
-  cases kind <;> svc_fields
+/-- `sendData` is not `Svc`: it is the step that puts data in the service
+queue. It leaves the exchange and the transport queue alone and adds no key
+exchange packet. -/
+theorem kex_sendData {s : State} (h : KexOk s) (ch : Channel) (kind : Option UInt32)
+    (bytes : Bytes) : KexOk (sendData s ch kind bytes) := by
+  obtain ⟨hk, hr, hw, hf, hs⟩ := h
+  refine ⟨hk, hr, hw, hf, ?_⟩
+  cases kind <;> simpa [sendData, List.all_append, nonKex, isKex, isKexinit, isReply,
+    isNewkeys] using hs
 
 theorem svc_readData (s : State) (ch : Channel) (n : Nat) : Svc s (readData s ch n) := by
   unfold readData
@@ -317,7 +323,7 @@ theorem step_kex {c : Config} {s t : State} {i : Input} (step : EngineStep c s i
   case answerRequest => exact (svc_answerRequest _ _ _ _).kex h
   case openLocal => exact (svc_openLocal _ _ _ _).kex h
   case channelRequest => exact (svc_localRequest _ _ _ _ _).kex h
-  case sendData => exact (svc_sendData _ _ _ _).kex h
+  case sendData => exact kex_sendData h _ _ _
   case closeChannel => exact (svc_closeChannel _ _).kex h
   case closeAfterExit => exact (svc_closeChannel _ _).kex h
   case read => exact (svc_readData _ _ _).kex h
