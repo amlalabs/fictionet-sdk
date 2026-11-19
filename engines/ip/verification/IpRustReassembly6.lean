@@ -1,4 +1,5 @@
 import IpRustFrees
+import IpRustKeep
 import IpRustFragment4
 import IpReassembly6
 
@@ -2452,6 +2453,388 @@ theorem fragment6_ecnConflict {Draft : Type} {draft : Draft → List U8} {Q S F 
       lift, hstart, height, hlength, hfinish, hhold, hdata, hc, hi12, hi13, hscan, hb1, mixed,
       hs1, hs2, Bool.false_eq_true]
 
+
+/-! ## Giving a packet up after an overlap (RFC 5722 4) -/
+
+/-- `free_released`'s loop from the `i`-th released row keeps the key of a
+held row that is not among the rows it frees. -/
+theorem free_released_loop_keeps {Draft : Type} {Q S F H : Usize}
+    (inst : buffer.Buffer B Draft) (released : receive6.Released S)
+    (cnt : released.count.val ≤ S.val) (row : Usize) (k : IpSpec.Key) :
+    ∀ (n : Nat) (i : Usize) (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
+      (ks : List IpSpec.Key),
+      i.val + n = released.count.val → Rel bytes s m →
+      ((releasedRows released).drop i.val).Nodup →
+      List.Forall₂ (RowKey s) ((releasedRows released).drop i.val) ks →
+      row ∉ (releasedRows released).drop i.val → RowKey s row k →
+      ∀ s', receive6.Ip.free_released_loop inst s released i = ok s' → RowKey s' row k
+  | 0, i, s, m, ks, hk, rel, nd, rows, out, rk, s', run => by
+    rw [receive6.Ip.free_released_loop] at run
+    have ni : ¬ i < released.count := by
+      intro h; have := (UScalar.lt_equiv _ _).mp h; omega
+    simp only [ni, ↓reduceIte, ok.injEq] at run
+    subst run
+    exact rk
+  | n + 1, i, s, m, ks, hk, rel, nd, rows, out, rk, s', run => by
+    rw [receive6.Ip.free_released_loop] at run
+    have ilt : i < released.count := (UScalar.lt_equiv _ _).mpr (by omega)
+    have iS : i < S := (UScalar.lt_equiv _ _).mpr (by omega)
+    have len : released.rows.val.length = S.val := released.rows.property
+    have inside : i.val < released.rows.length := by
+      simp only [Array.length]; omega
+    obtain ⟨row0, hrow, hrowv⟩ := ok_of_spec (Array.index_usize_spec released.rows i inside)
+    have e : (releasedRows released).drop i.val =
+        row0 :: (releasedRows released).drop (i.val + 1) := by
+      unfold releasedRows
+      rw [take_count_drop_cons _ _ _ (by omega) (by omega), hrowv]
+    rw [e] at nd rows out
+    cases rows with
+    | cons rk0 rest =>
+      rename_i k0 ks'
+      obtain ⟨fr, keep⟩ := free_one bytes inst s m rel row0 k0 rk0
+      obtain ⟨s1, freed, rel1⟩ := frees_rel bytes inst s m rel row0 _ fr
+      have run1 : reassembly.Ip.free_slot inst s row0 = ok s1 := by
+        obtain ⟨c, l, ch, f, v, -, -, run, -, -⟩ := freed
+        exact run
+      obtain ⟨i1, hi1, hi1v⟩ :=
+        ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (by scalar_tac))
+      have i1v : i1.val = i.val + 1 := by simpa using hi1v
+      simp only [ilt, iS, ↓reduceIte, hrow, bind_ok, run1, hi1] at run
+      have nd' := List.nodup_cons.mp nd
+      have ne : row ≠ row0 := fun h => out (h ▸ List.mem_cons_self)
+      exact free_released_loop_keeps inst released cnt row k n i1 s1 (m.put k0 none) ks'
+        (by omega) rel1 (by rw [i1v]; exact nd'.2)
+        (by
+          rw [i1v]
+          exact forall₂_imp_mem rest (fun x hx y r => keep s1 freed x y
+            (by rintro rfl; exact nd'.1 hx) r))
+        (by rw [i1v]; exact fun h => out (List.mem_cons_of_mem _ h))
+        (keep s1 freed row k ne rk) s' run
+
+/-- `free_released` frees the released rows and keeps the key of every
+other held row: the engine ends related to the walk's spec state. -/
+theorem free_released_keeps {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
+    (released : receive6.Released S) (rd : Released6 s m released m1) (row : Usize)
+    (k : IpSpec.Key) (rk : RowKey s row k) (fresh : row ∉ releasedRows released) :
+    ∃ s1, receive6.Ip.free_released inst s released = ok s1 ∧ Rel bytes s1 m1 ∧
+      RowKey s1 row k ∧ Freed s s1 := by
+  obtain ⟨s1, run, rel1, fd⟩ :=
+    free_released_spec bytes inst s m rel released rd.1 m1 (rd.frees bytes inst rel)
+  obtain ⟨cnt, nd, ks, rows, -⟩ := rd
+  refine ⟨s1, run, rel1, ?_, fd⟩
+  unfold receive6.Ip.free_released at run
+  exact free_released_loop_keeps bytes inst released cnt row k released.count.val 0#usize s m ks
+    (by simp) rel (by simpa using nd) (by simpa using rows) (by simpa using fresh) rk s1 run
+
+/-- `abandon6` on the held row of the key `k` (RFC 5722 4, `Receive6.overlap`):
+the reassembly moves last in the slot chain, its fragments are freed, and it
+stays, empty and marked, with its key and its first arrival; its charge
+less the charge of the empty reassembly is released. The engine is related
+to the spec's `m.put k (some (abandon r))`, with only the slot tables, the
+fragments table and the storage changed. -/
+theorem abandon6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (row : Usize)
+    (k : IpSpec.Key) (rk : RowKey s row k) (r : IpSpec.Reassembly)
+    (look : m.lookup k = some r) :
+    ∃ s', reassembly6.Ip.abandon6 inst s row = ok s' ∧
+      Rel bytes s' (m.put k (some (IpSpec.abandon r))) ∧ Freed s s' := by
+  obtain ⟨p, hp, hrow, kp⟩ := rowKey_pos bytes rel rk
+  have rowS : row.val < S.val := released_row_lt bytes rel rk
+  obtain ⟨okS, xs, holdS, okF, inSlots, rin⟩ := rel.slots
+  have lenx := inSlots.length_eq
+  have hpx : p < xs.length := by omega
+  have rv : r = m.slots[p].2 := by
+    have := lookup_slot m p hp rel.distinct
+    rw [kp, look] at this
+    exact Option.some.inj this
+  have keyEq : key xs[p].key = k := by rw [← slot_key bytes inSlots p hpx hp, kp]
+  obtain ⟨fs, holdF, ⟨-, gs, -, -, held_, he⟩, -⟩ := inSlots.get hpx hp
+  simp only [List.get_eq_getElem] at he held_ holdF
+  obtain ⟨j, hj, item⟩ := holdS.items p hpx
+  rw [hrow] at hj
+  cases hj
+  have rn : ¬ row ≥ S := fun g => by have := (UScalar.le_equiv _ _).mp g; omega
+  -- The reassembly's charge.
+  have st := rel.storage
+  have oldCharge := storageList_eraseIdx (fun e : IpSpec.Key × IpSpec.Reassembly =>
+    e.1.storage + e.2.storage) m.slots p hp
+  have below : 1 + m.slots[p].1.storage + m.slots[p].2.storage ≤ s.storage.val := by
+    unfold IpSpec.Machine.storage at st
+    omega
+  have small : 1 + (slot bytes xs[p] gs).1.storage + (slot bytes xs[p] gs).2.storage < 2 ^ 64 := by
+    rw [← he]; have bounds : s.storage.val < 2 ^ 64 := s.storage.hBounds; omega
+  obtain ⟨c, hc, cv⟩ := slot_storage_spec bytes inst.coreconvertAsRefSelfSliceU8Inst xs[p] gs
+    (rin _ (List.getElem_mem hpx)) held_ small
+  rw [← he] at cv
+  have charge : engine.Ip.slot_charge inst s row = ok c := by
+    unfold engine.Ip.slot_charge
+    rw [links_get_some s.slots row rowS xs[p] item, bind_ok]
+    exact hc
+  -- The row moves last in the slot chain.
+  obtain ⟨l, ch, move, goodS, storedS, rows, items, -, -, -⟩ :=
+    move_to_back_spec s.slots s.slot_chain xs okS holdS rel.sizes.2.1 p hpx row hrow
+  have frRun : reassembly.Ip.slot_fragments inst { s with slots := l, slot_chain := ch } row =
+      ok xs[p].fragments := by
+    simp [reassembly.Ip.slot_fragments,
+      links_get_some l row rowS xs[p] (by rw [items]; exact item)]
+  -- Its fragments are freed.
+  have splitF := map_split (fun r : engine.Reassembly B => r.fragments) xs p hpx
+  rw [splitF] at okF
+  obtain ⟨f, hf, okF', others⟩ := free_chain_spec _ _ fs s.fragments xs[p].fragments okF holdF
+  -- It is written back empty and marked.
+  have lenE : (xs.eraseIdx p).length = xs.length - 1 := List.length_eraseIdx_of_lt hpx
+  have hp' : (xs.eraseIdx p).length < (xs.eraseIdx p ++ [xs[p]]).length := by simp
+  have rowAt : (rowsOf l ch)[(xs.eraseIdx p).length]? = some row.val := by
+    rw [rows]
+    have len : ((rowsOf s.slots s.slot_chain).eraseIdx p).length = (xs.eraseIdx p).length := by
+      rw [List.length_eraseIdx_of_lt (by simpa [rowsOf, chainRows_length, holdS.length] using hpx),
+        lenE]
+      simp [rowsOf, chainRows_length, holdS.length]
+    simp [← len]
+  let x0 : engine.Reassembly B := xs[p]
+  let y : engine.Reassembly B :=
+    { x0 with
+      fragments := types.Chain.EMPTY
+      held := (0#u64)
+      last := none
+      zero := none
+      abandoned := true }
+  obtain ⟨back, gm, goodS', storedS', -, -, itemY, -⟩ :=
+    get_mut_spec l [ch] ch (List.mem_singleton_self _) (xs.eraseIdx p ++ [xs[p]]) goodS storedS
+      _ hp' row rowAt y
+  have atLast : (xs.eraseIdx p ++ [xs[p]])[(xs.eraseIdx p).length] = xs[p] := by simp
+  rw [atLast] at gm
+  have setLast : (xs.eraseIdx p ++ [xs[p]]).set (xs.eraseIdx p).length y = xs.eraseIdx p ++ [y] := by
+    simp
+  rw [setLast] at storedS'
+  -- The charge of the empty reassembly.
+  have yKey : (slot bytes y []).1 = k := keyEq
+  have yStore : (slot bytes y []).2.storage = 0 := by
+    simp [slot, y, IpSpec.Reassembly.storage, IpSpec.storageList, Admission.charge]
+  obtain ⟨kc, hkc, kcv⟩ := slot_storage_spec bytes inst.coreconvertAsRefSelfSliceU8Inst y []
+    (fun z hz => by simp [y] at hz) (by simp [y, IpSpec.storageList, Admission.charge])
+    (by rw [yKey, yStore, ← kp]; have bounds : s.storage.val < 2 ^ 64 := s.storage.hBounds; omega)
+  rw [yKey, yStore] at kcv
+  have newCharge : engine.Ip.slot_charge inst
+      { s with slots := back (some y), slot_chain := ch, fragments := f } row = ok kc := by
+    unfold engine.Ip.slot_charge
+    rw [links_get_some (back (some y)) row rowS y itemY, bind_ok]
+    exact hkc
+  have kcLe : kc.val ≤ c.val := by rw [kcv, cv, ← kp]; omega
+  obtain ⟨i, hi, iv⟩ := ok_of_spec (U64.sub_spec (x := c) (y := kc) kcLe)
+  have iv : i.val = c.val - kc.val := iv.1
+  obtain ⟨v, hrel, hvv⟩ := release_storage_spec inst
+    { s with slots := back (some y), slot_chain := ch, fragments := f } i
+    (by simp only; rw [iv, cv]; omega)
+  have run : reassembly6.Ip.abandon6 inst s row =
+      ok { s with slots := back (some y), slot_chain := ch, fragments := f, storage := v } := by
+    unfold reassembly6.Ip.abandon6
+    simp [rn, charge, move, frRun, hf, gm]
+    simp only [y, x0] at newCharge hrel ⊢
+    simp only [newCharge, bind_ok, hi, hrel]
+  refine ⟨_, run, ?_, ⟨back (some y), ch, f, v, rfl⟩⟩
+  -- The spec's slots: the others in order, then the empty reassembly.
+  have filt : m.slots.filter (fun e => e.1 != k) = m.slots.eraseIdx p := by
+    rw [← kp]; exact filter_key_eraseIdx _ p hp rel.distinct
+  have put : (m.put k (some (IpSpec.abandon r))).slots =
+      m.slots.eraseIdx p ++ [(k, IpSpec.abandon r)] := by
+    rw [IpSpec.Machine.put_eq]; simp only [filt]
+  have arranged : Arranged bytes y [] (k, IpSpec.abandon r) := by
+    refine ⟨List.Pairwise.nil, [], List.Perm.nil, by simp,
+      by simp [y, IpSpec.storageList, Admission.charge], ?_⟩
+    rw [rv, he]
+    simp only [slot, IpSpec.abandon, List.map_nil, Option.map_none, y, x0]
+    rw [keyEq]
+  have chains : ∀ x ∈ xs.eraseIdx p, x.fragments ∈
+      (xs.take p).map (fun r : engine.Reassembly B => r.fragments) ++
+        (xs.drop (p + 1)).map (fun r : engine.Reassembly B => r.fragments) := by
+    intro x hx
+    rw [← map_eraseIdx_split]
+    exact List.mem_map_of_mem hx
+  have inSlots' : List.Forall₂ (fun r e => ∃ fs, ChainHolds f r.fragments fs ∧
+      Arranged bytes r fs e ∧ ∀ a ∈ fs, FragmentIn bytes a) (xs.eraseIdx p ++ [y])
+      (m.put k (some (IpSpec.abandon r))).slots := by
+    rw [put]
+    refine forall₂_append (forall₂_imp_mem (forall₂_eraseIdx inSlots p) ?_)
+      (.cons ⟨[], holds_empty f rel.sizes.2.2, arranged, by simp⟩ .nil)
+    intro x hx e ⟨gs', hold', arr', fin'⟩
+    exact ⟨gs', ((others _ (chains x hx)).2 gs' hold'), arr', fin'⟩
+  have okF'' : LinksOk f ((xs.eraseIdx p ++ [y]).map (fun r => r.fragments)) := by
+    have := linksOk_empty okF'
+    rw [← map_eraseIdx_split] at this
+    simpa [y] using this
+  have rin' : ∀ a ∈ xs.eraseIdx p ++ [y], ReassemblyIn bytes a := by
+    intro a ha
+    rcases List.mem_append.mp ha with ha | ha
+    · exact rin a (List.mem_of_mem_eraseIdx ha)
+    · rw [List.mem_singleton] at ha
+      subst ha
+      intro z hz
+      simp [y] at hz
+  -- The storage.
+  have bal : (m.put k (some (IpSpec.abandon r))).storage +
+      IpSpec.storageList (fun e => e.1.storage + e.2.storage) m.slots =
+      m.storage + IpSpec.storageList (fun e => e.1.storage + e.2.storage)
+        (m.put k (some (IpSpec.abandon r))).slots := by
+    unfold IpSpec.Machine.storage IpSpec.Machine.put
+    dsimp only
+    omega
+  have newList : IpSpec.storageList (fun e : IpSpec.Key × IpSpec.Reassembly =>
+      e.1.storage + e.2.storage) (m.put k (some (IpSpec.abandon r))).slots =
+      IpSpec.storageList (fun e : IpSpec.Key × IpSpec.Reassembly => e.1.storage + e.2.storage)
+        (m.slots.eraseIdx p) + (1 + (k.storage + 0)) := by
+    rw [put]
+    simp only [IpSpec.storageList, Admission.charge_append, Admission.charge_singleton]
+    simp [IpSpec.abandon, IpSpec.Reassembly.storage, IpSpec.storageList, Admission.charge]
+  have storage : v.val = (m.put k (some (IpSpec.abandon r))).storage := by
+    rw [hvv]
+    simp only at iv ⊢
+    rw [iv, cv, kcv, ← kp]
+    rw [newList, oldCharge, ← kp] at bal
+    rw [st] at bal
+    omega
+  have budget : (m.put k (some (IpSpec.abandon r))).storage ≤ s.config.state_budget.val := by
+    have := rel.fits.1
+    simp only [conf] at this
+    rw [← storage, hvv, iv]
+    rw [rel.storage] at this
+    omega
+  have frags : ((m.put k (some (IpSpec.abandon r))).slots.map
+      (fun e => e.2.fragments.length)).sum ≤ F.val := by
+    let g : IpSpec.Key × IpSpec.Reassembly → Nat := fun e => e.2.fragments.length
+    have old : (m.slots.map g).sum ≤ F.val := by
+      have := rel.fits.2.2.2.2.2.1
+      simpa only [conf] using this
+    have split : (m.slots.map g).sum = ((m.slots.eraseIdx p).map g).sum + g m.slots[p] := by
+      rw [((perm_eraseIdx_back m.slots p hp).map g).sum_eq, List.map_append, List.sum_append]
+      simp
+    have last : g (k, IpSpec.abandon r) = 0 := by simp [g, IpSpec.abandon]
+    show (((m.put k (some (IpSpec.abandon r))).slots).map g).sum ≤ F.val
+    rw [put, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton, last]
+    omega
+  have mem : ∀ e ∈ (m.put k (some (IpSpec.abandon r))).slots,
+      e ∈ m.slots ∨ e = (k, IpSpec.abandon r) := by
+    intro e he
+    rw [put] at he
+    rcases List.mem_append.mp he with he | he
+    · exact .inl (List.mem_of_mem_eraseIdx he)
+    · exact .inr (List.mem_singleton.mp he)
+  have atP : m.slots[p] ∈ m.slots := List.getElem_mem hp
+  have fresh : IpSpec.Fresh (conf s.config Q S F H) (m.put k (some (IpSpec.abandon r))) := by
+    intro e he
+    rcases mem e he with he | rfl
+    · exact rel.freshSlots e he
+    · have := rel.freshSlots _ atP
+      rw [kp, ← rv] at this
+      exact this
+  have headers : ∀ e ∈ (m.put k (some (IpSpec.abandon r))).slots, IpSpec.ZeroHasHeader e := by
+    intro e he
+    rcases mem e he with he | rfl
+    · exact rel.zeroHeaders e he
+    · intro z hz
+      simp [IpSpec.abandon] at hz
+  exact {
+    now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
+    errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
+    sizes := rel.sizes, received := rel.received, transmitted := rel.transmitted
+    icmp := rel.icmp, delivered := rel.delivered
+    slots := ⟨goodS', xs.eraseIdx p ++ [y], storedS', okF'', inSlots', rin'⟩
+    recent := rel.recent, sent := rel.sent, paths := rel.paths, routes := rel.routes
+    failed := rel.failed, controls := rel.controls, errors := rel.errors
+    storage := storage.symm
+    fits := ⟨budget, rel.fits.2.1, rel.fits.2.2.1, rel.fits.2.2.2.1,
+      rel.fits.2.2.2.2.1, frags, rel.fits.2.2.2.2.2.2⟩
+    distinct := IpSpec.distinct_put _ _ _ rel.distinct
+    oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily
+    routeFamily := rel.routeFamily, oneFailed := rel.oneFailed
+    freshSlots := fresh, zeroHeaders := headers, valid := rel.valid
+    issued := rel.issued, ids := rel.ids }
+
+/-- RFC 8200 4.5, RFC 5722 4 (`Receive6.duplicate`, `Receive6.overlap`): a
+fragment of a live reassembly that is an exact copy of a held fragment, or
+shares an octet with one, ends the walk. When the engine finds an exact copy
+first it drops the fragment alone (`duplicate`, which RFC 8200 4.5 lets it
+detect); otherwise the overlapping fragment gives the packet up: the
+released rows are freed, the reassembly's fragments are freed, and the
+reassembly stays, empty and marked, until its deadline (`overlap`). -/
+theorem fragment6_collides {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
+    {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S}
+    (call : Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m)
+    (queueable : IpSpec.Queueable (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+      fp.val)
+    (fits : IpSpec.Fits6 (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val fp.val)
+    (r : IpSpec.Reassembly) (found : m1.lookup (IpSpec.key6 (octets (bytes packet)) fp.val) = some r)
+    (live : r.abandoned = false)
+    (collides :
+      (∃ old ∈ r.fragments,
+        IpSpec.SameFragment old (IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val)) ∨
+      (∃ old ∈ r.fragments,
+        IpSpec.Overlap old (IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val))) :
+    Fragment6Done bytes inst s m p0 lm packet at_ fp field released := by
+  obtain ⟨sl, a, b, four, i, row, hd, fs, two, word, i7, start, eight, length, finish, data, c,
+    i12, i13, sc, b1, hsl, hv, ha, hb, hfour, hi, hk, hrow, hhold, habd, htwo, hword, hi7,
+    hstart, height, hlength, hfinish, hdata, hc, hi12, hi13, hscan, hb1, startV, finishV, moreV,
+    holdF, perm, lastV, zeroV, rowV, dupV, ovlV, clrV, b1V, reachV, seenV⟩ :=
+    queue6_setup bytes laws call kept.ecn kept.fragmentEnd
+  have frags : heldFrags6 m1 (IpSpec.key6 (octets (bytes packet)) fp.val) = r.fragments := by
+    simp [heldFrags6, found]
+  have below : ¬ row ≥ S := fun g => by
+    have := rowV.mp ((UScalar.le_equiv _ _).mp g)
+    rw [found] at this
+    cases this
+  rw [found] at habd
+  simp only [Option.map_some, Option.getD_some, live] at habd
+  cases c with
+  | Duplicate =>
+    have same := dupV rfl
+    rw [frags] at same
+    refine fragment6_drop_of bytes call (.duplicate _ _ _ _ _ _ _ _ _ fp.val field.val r
+      call.walked queueable fits found live same) (fun s' hs' => ?_)
+    rw [fragment6_queues bytes laws call queueable fits]
+    unfold reassembly6.Ip.queue6
+    simp only [hsl, bind_ok, ha, hb, hfour, hi, hrow, below, ↓reduceIte, habd, htwo, hword, hi7,
+      lift, hstart, height, hlength, hfinish, hhold, hdata, hc, hs', Bool.false_eq_true]
+  | Clear =>
+    exfalso
+    rcases collides with ⟨f, hf, sm⟩ | ⟨f, hf, o⟩
+    · rw [← frags] at hf
+      exact (clrV rfl f hf).2 sm
+    · rw [← frags] at hf
+      exact (clrV rfl f hf).1 o
+  | Overlap =>
+    obtain ⟨f, hf, o⟩ := ovlV rfl
+    rw [frags] at hf
+    have collision : ∃ old ∈ r.fragments,
+        IpSpec.Overlap old (IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val) :=
+      ⟨f, hf, o⟩
+    -- The row is held, with the fragment's key, and not released.
+    obtain ⟨row', hrow', where_⟩ :=
+      live_slot_spec bytes inst s m m1 call.rel released call.released (.V6 a b i)
+    rw [hrow] at hrow'
+    have e0 : row' = row := by simp only [ok.injEq] at hrow'; exact hrow'.symm
+    subst row'
+    rw [hk] at where_
+    obtain ⟨okS, -, -, -, -, -⟩ := call.rel.slots
+    rcases where_ with ⟨-, none_⟩ | ⟨rowS, notRel, r', e, item, hkey, -, -⟩
+    · rw [found] at none_; cases none_
+    have mem : row.val ∈ rowsOf s.slots s.slot_chain := by
+      have := (okS.held row.val rowS).mp ⟨r', item⟩
+      simpa using this
+    have rk : RowKey s row (IpSpec.key6 (octets (bytes packet)) fp.val) :=
+      ⟨mem, r', item, by rw [hkey, hk]⟩
+    obtain ⟨s1, hs1, rel1, rk1, fd1⟩ :=
+      free_released_keeps bytes inst s m m1 call.rel released call.released row _ rk notRel
+    obtain ⟨s2, hs2, rel2, fd2⟩ := abandon6_spec bytes inst s1 m1 rel1 row _ rk1 r found
+    refine ⟨s2, ?_, walk6_end bytes call.walk (.overlap _ _ _ _ _ _ _ _ _ fp.val field.val r
+      call.walked queueable fits found live collision) rel2 (fd1.trans fd2)⟩
+    rw [fragment6_queues bytes laws call queueable fits]
+    unfold reassembly6.Ip.queue6
+    simp only [hsl, bind_ok, ha, hb, hfour, hi, hrow, below, ↓reduceIte, habd, htwo, hword, hi7,
+      lift, hstart, height, hlength, hfinish, hhold, hdata, hc, hs1, hs2, Bool.false_eq_true]
 end Reassembly6
 
 end IpRust
@@ -2477,3 +2860,6 @@ end IpRust
 #print axioms IpRust.fragment6_inconsistentDrop
 #print axioms IpRust.free_released_then_slot
 #print axioms IpRust.fragment6_ecnConflict
+#print axioms IpRust.free_released_keeps
+#print axioms IpRust.abandon6_spec
+#print axioms IpRust.fragment6_collides
