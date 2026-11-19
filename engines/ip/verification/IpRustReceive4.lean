@@ -386,3 +386,11 @@ theorem packet4_misaddressed {Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
 end Receive
 
 end IpRust
+
+#print axioms IpRust.well_formed4_step
+#print axioms IpRust.internet_spec
+#print axioms IpRust.addressed4_spec
+#print axioms IpRust.may_report4_spec
+#print axioms IpRust.single_host4_spec
+#print axioms IpRust.packet4_malformed
+#print axioms IpRust.packet4_misaddressed
