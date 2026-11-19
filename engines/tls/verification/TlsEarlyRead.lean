@@ -33,13 +33,15 @@ def EarlyReadKept (w : Codec) (cfg : Config) (c : State) : Prop :=
   cfg.side = .server →
     (c.phase = .start → c.retry = none) ∧
     (c.phase = .retryHello → c.retry.isSome) ∧
-    (c.phase = .answerHello → c.retry = none → ∀ ch, c.hello = some ch → Has ch.exts 42 →
-      (earlyPsk w cfg ch).isSome → c.earlyRead.isSome) ∧
+    (c.phase = .answerHello → c.retry = none → ∀ ch, c.hello = some ch →
+      (Has ch.exts 42 → (earlyPsk w cfg ch).isSome → c.earlyRead.isSome) ∧
+      ∀ q, earlyPsk w cfg ch = some q → c.earlySuite = q.suite) ∧
     (c.phase = .encryptedExtensions → c.retry = none → c.selectedPsk = some 0 →
-      Has (helloOf c).exts 42 → c.psk.isSome → c.earlyRead.isSome) ∧
+      (Has (helloOf c).exts 42 → c.psk.isSome → c.earlyRead.isSome) ∧
+      ∀ q, c.psk = some q → c.earlySuite = q.suite) ∧
     (c.clientFinished = true → c.phase = .connected) ∧
     (c.earlyAccepted = true → c.earlyEnded = false →
-      c.earlyRead.isSome ∧ EarlyWindow c.phase)
+      c.earlyRead.isSome ∧ EarlyWindow c.phase ∧ c.suite = c.earlySuite)
 
 theorem EarlyReadKept.erase (w : Codec) (cfg : Config) (c : State) :
     EarlyReadKept w cfg (erase c) := by
@@ -63,13 +65,15 @@ theorem EarlyReadKept.bumpRead {w : Codec} {cfg : Config} {c : State}
   · intro server
     obtain ⟨a, b, d, e, f, g⟩ := kept server
     refine ⟨a, b, ?_, ?_, f, ?_⟩
-    · intro p r ch h x y
-      simpa using d p r ch h x y
-    · intro p r s x y
-      simpa using e p r s x y
+    · intro p r ch h
+      obtain ⟨read, suite⟩ := d p r ch h
+      exact ⟨fun x y => by simpa using read x y, suite⟩
+    · intro p r s
+      obtain ⟨read, suite⟩ := e p r s
+      exact ⟨fun x y => by simpa using read x y, suite⟩
     · intro x y
-      obtain ⟨some_, window⟩ := g x y
-      exact ⟨by simpa using some_, window⟩
+      obtain ⟨some_, window, suite⟩ := g x y
+      exact ⟨by simpa using some_, window, suite⟩
   · exact kept
 
 /-! ## One committed message -/
@@ -99,6 +103,11 @@ theorem commit_earlyAccepted :
 theorem commit_earlyEnded :
     (commitMessage w k cfg c s m p).earlyEnded = (applyMessage w k cfg c s m).earlyEnded :=
   commitMessage_proj (·.earlyEnded) (fun _ _ => rfl) (fun _ _ _ => rfl) w k cfg c s m p
+theorem commit_suite' : (commitMessage w k cfg c s m p).suite = (applyMessage w k cfg c s m).suite :=
+  commitMessage_proj (·.suite) (fun _ _ => rfl) (fun _ _ _ => rfl) w k cfg c s m p
+theorem commit_earlySuite :
+    (commitMessage w k cfg c s m p).earlySuite = (applyMessage w k cfg c s m).earlySuite :=
+  commitMessage_proj (·.earlySuite) (fun _ _ => rfl) (fun _ _ _ => rfl) w k cfg c s m p
 
 end Commit
 
@@ -169,10 +178,35 @@ theorem installEarly_earlyRead (ch : ClientHello) (server : cfg.side = .server)
 theorem installHandshake_selected (sh : ServerHello) (info : SuiteInfo)
     (suite : k.suite sh.cipherSuite = some info) :
     (installHandshake w k cfg c sh).selectedPsk = selectedIndex w sh ∧
-      (installHandshake w k cfg c sh).psk.isSome = (selectedPsk w cfg (helloOf c) sh).isSome := by
+      (installHandshake w k cfg c sh).psk =
+        (selectedPsk w cfg (helloOf c) sh).map fun p => { p with secret := [] } := by
   unfold installHandshake
   rw [suite]
   simp
+
+@[simp] theorem installHandshake_earlySuite (sh : ServerHello) :
+    (installHandshake w k cfg c sh).earlySuite = c.earlySuite := by
+  unfold installHandshake; split <;> rfl
+@[simp] theorem installEarly_suite (ch : ClientHello) : (installEarly w k cfg c ch).suite = c.suite := by
+  unfold installEarly; split <;> rfl
+
+/-- Section 4.2.10: the early key is the PSK's, with the PSK's suite. -/
+theorem installEarly_earlySuite (ch : ClientHello) (q : Psk) (known : earlyPsk w cfg ch = some q) :
+    (installEarly w k cfg c ch).earlySuite = q.suite := by
+  unfold installEarly
+  rw [known]
+
+@[simp] theorem setTraffic_suite (s : Side) (t : Traffic) : (setTraffic cfg c s t).suite = c.suite := by
+  unfold setTraffic; split <;> rfl
+@[simp] theorem setTraffic_earlySuite (s : Side) (t : Traffic) :
+    (setTraffic cfg c s t).earlySuite = c.earlySuite := by
+  unfold setTraffic; split <;> rfl
+@[simp] theorem startResponse_suite (s : Side) (cert : Certificate) :
+    (startResponse w k cfg c s cert).suite = c.suite := by
+  unfold startResponse; split <;> rfl
+@[simp] theorem startResponse_earlySuite (s : Side) (cert : Certificate) :
+    (startResponse w k cfg c s cert).earlySuite = c.earlySuite := by
+  unfold startResponse; split <;> rfl
 
 @[simp] theorem setTraffic_retry (s : Side) (t : Traffic) : (setTraffic cfg c s t).retry = c.retry := by
   unfold setTraffic; split <;> rfl
@@ -249,7 +283,8 @@ theorem EarlyReadKept.commit {w : Codec} {k : Crypto} {cfg : Config} {c : State}
   intro server
   obtain ⟨kStart, kRetry, kAnswer, kExt, kFinished, kWindow⟩ := kept server
   simp only [commitMessage_phase, commit_retry, commit_hello, commit_earlyRead, commit_selectedPsk,
-    commit_psk, commit_clientFinished, commit_earlyAccepted, commit_earlyEnded, helloOf]
+    commit_psk, commit_clientFinished, commit_earlyAccepted, commit_earlyEnded, commit_suite',
+    commit_earlySuite, helloOf]
   cases m <;> cases s <;> cases hph : c.phase <;> simp [nextPhase, hph] at order
   all_goals
     try subst order
@@ -264,11 +299,13 @@ theorem EarlyReadKept.commit {w : Codec} {k : Crypto} {cfg : Config} {c : State}
       setTraffic_clientFinished, setTraffic_earlyAccepted, setTraffic_earlyEnded,
       startResponse_retry, startResponse_hello, startResponse_earlyRead, startResponse_selectedPsk,
       startResponse_psk, startResponse_clientFinished, startResponse_earlyAccepted,
-      startResponse_earlyEnded, hph]
+      startResponse_earlyEnded, apply_ite State.suite, apply_ite State.earlySuite, installEarly_suite,
+      installHandshake_earlySuite, setTraffic_suite, setTraffic_earlySuite, startResponse_suite,
+      startResponse_earlySuite, hph]
   all_goals try simp_all [EarlyWindow, helloOf]
   case clientHello.client.start =>
-    intro has known
-    exact installEarly_earlyRead w k cfg _ _ server has known
+    exact ⟨fun has known => installEarly_earlyRead w k cfg _ _ server has known,
+      fun q known => installEarly_earlySuite w k cfg _ _ q known⟩
   case clientHello.client.retryHello =>
     intro r0
     simp [r0] at kRetry
@@ -277,19 +314,28 @@ theorem EarlyReadKept.commit {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     obtain ⟨info, hinfo⟩ := Option.isSome_iff_exists.mp (facts.1.1 sh rfl)
     obtain ⟨sel, pskEq⟩ := installHandshake_selected w k cfg c sh info hinfo
     refine ⟨by split <;> simp, by split <;> simp, ?_⟩
-    intro _ r0 s0 has pk
+    intro _ r0 s0
     rw [sel] at s0
-    rw [pskEq, selectedPsk_zero s0] at pk
+    rw [pskEq, selectedPsk_zero s0]
     cases hh : c.hello with
-    | none => simp [hh, Has, findExt, Tls.ClientHello.exts] at has
+    | none =>
+      simp [helloOf, hh, earlyPsk, selectedIdentity, findExt, Has, Tls.ClientHello.exts]
     | some ch =>
-      simp only [hh, Option.getD_some] at has
-      exact kAnswer r0 ch hh has (by simpa [helloOf, hh] using pk)
+      simp only [helloOf, hh, Option.getD_some]
+      obtain ⟨kr, ks⟩ := kAnswer r0 ch hh
+      refine ⟨fun has pk => kr has (by simpa using pk), fun q hq => ?_⟩
+      cases hp : earlyPsk w cfg ch with
+      | none => simp [hp] at hq
+      | some p =>
+        simp only [hp, Option.map_some, Option.some.injEq] at hq
+        subst hq
+        exact ks p hp
   case encryptedExtensions.server.encryptedExtensions =>
     rename_i es
     intro has _
-    obtain ⟨r0, _, s0, hh, q, pq, _⟩ := facts.2 es rfl has
-    exact kExt r0 s0 (by simpa [helloOf] using hh) (by simp [pq])
+    obtain ⟨r0, _, s0, hh, q, pq, _, qs, _⟩ := facts.2 es rfl has
+    obtain ⟨kr, ks⟩ := kExt r0 s0
+    exact ⟨kr (by simpa [helloOf] using hh) (by simp [pq]), qs.symm.trans (ks q pq).symm⟩
   all_goals first
     | (obtain ⟨_, rfl⟩ := order; simp)
     | (obtain ⟨_, _, rfl⟩ := order
@@ -431,9 +477,32 @@ theorem reachable_early_window {w : Codec} {k : Crypto} {cfg : Config} {e : Endp
     (reach : Reachable w k cfg e) (server : cfg.side = .server)
     (accepted : e.connection.earlyAccepted = true) (waiting : e.connection.earlyEnded = false) :
     EarlyWindow e.connection.phase :=
-  ((reach.earlyReadKept server).2.2.2.2.2 accepted waiting).2
+  ((reach.earlyReadKept server).2.2.2.2.2 accepted waiting).2.1
 
 #print axioms reachable_early_read
 #print axioms reachable_early_readTraffic
+
+/-- Section 4.2.10: to accept early data the server "MUST verify that the
+following values are the same as those associated with the selected PSK",
+among them "The selected cipher suite". So while it reads accepted early
+data the connection suite is the early key's suite (`EarlyParameters`,
+`p.suite = c.suite`; `installEarly` takes the PSK's suite). -/
+theorem reachable_early_suite {w : Codec} {k : Crypto} {cfg : Config} {e : Endpoint}
+    (reach : Reachable w k cfg e) (server : cfg.side = .server)
+    (accepted : e.connection.earlyAccepted = true) (waiting : e.connection.earlyEnded = false) :
+    e.connection.suite = e.connection.earlySuite :=
+  ((reach.earlyReadKept server).2.2.2.2.2 accepted waiting).2.2
+
+/-- So the engine's receiver, which opens with `c.suite`, opens under the
+read key's own suite (`trafficSuite`), the suite the run's read crypto uses. -/
+theorem reachable_early_trafficSuite {w : Codec} {k : Crypto} {cfg : Config} {e : Endpoint}
+    (reach : Reachable w k cfg e) (server : cfg.side = .server)
+    (accepted : e.connection.earlyAccepted = true) (waiting : e.connection.earlyEnded = false) :
+    trafficSuite e.connection (readTraffic cfg e.connection) = e.connection.suite := by
+  have same := reachable_early_suite reach server accepted waiting
+  unfold trafficSuite
+  split <;> simp [same]
+
+#print axioms reachable_early_trafficSuite
 
 end TlsEngine
