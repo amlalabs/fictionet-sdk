@@ -18,6 +18,144 @@ open Composition
 inductive Side where | agent | server
   deriving DecidableEq
 
+/-! ## The ISS a host step draws
+
+RFC 9293 section 3.4.1: the host's steps take the ISS they draw as an
+argument, fresh for the pair it opens (`OpenFresh`, `CommandFresh`,
+`ReceiveFresh`: equal on the wire to the source's ISS for that pair and
+clock) and in its cycle `[2^32, 2^33)`. The drivers here draw it from the
+endpoint's ISS source: the source's value at the step's clock, lifted into
+the cycle. -/
+
+/-- The value in `[2^32, 2^33)` with the wire residue of `x`. -/
+def cycleIss (x : Int) : Int := 2 ^ 32 + x % 2 ^ 32
+
+theorem cycleIss_cycle (x : Int) : 2 ^ 32 ≤ cycleIss x ∧ cycleIss x < 2 ^ 33 := by
+  unfold cycleIss; omega
+
+theorem cycleIss_wire (x : Int) : TcpSpec.wireSeq (cycleIss x) = TcpSpec.wireSeq x := by
+  have m : ((TcpSpec.modulus : Nat) : Int) = 2 ^ 32 := rfl
+  unfold cycleIss TcpSpec.wireSeq
+  rw [m]
+  congr 2
+  omega
+
+/-- The ISS an active OPEN on `b` draws: the source's for the pair it
+resolves, at the host's clock. -/
+def openIss (src : TcpSpec.IssSource) (h : TcpSpec.Host) (b : TcpSpec.Binding) : Int :=
+  match b.remote with
+  | none => 2 ^ 32
+  | some remote =>
+    match b.address.or (h.ip.source remote.address) with
+    | none => 2 ^ 32
+    | some localAddress => cycleIss ((src.forPair ⟨⟨localAddress, b.port⟩, remote⟩).at h.now)
+
+theorem openIss_cycle (src : TcpSpec.IssSource) (h : TcpSpec.Host) (b : TcpSpec.Binding) :
+    2 ^ 32 ≤ openIss src h b ∧ openIss src h b < 2 ^ 33 := by
+  unfold openIss
+  split
+  · norm_num
+  · split
+    · norm_num
+    · exact cycleIss_cycle _
+
+theorem openIss_fresh (src : TcpSpec.IssSource) (h : TcpSpec.Host) (b : TcpSpec.Binding)
+    (active : Bool) : h.OpenFresh src b active (openIss src h b) := by
+  intro remote localAddress _ hr hl
+  simp only [openIss, hr, hl]
+  exact cycleIss_wire _
+
+/-- The ISS a command on `id` draws: a SEND on a listener opens actively. -/
+def commandIss (src : TcpSpec.IssSource) (h : TcpSpec.Host) (id : Nat) : Int :=
+  match h.listeners.find? (fun l => l.name == id) with
+  | some l => openIss src h l.binding
+  | none => 2 ^ 32
+
+theorem commandIss_cycle (src : TcpSpec.IssSource) (h : TcpSpec.Host) (id : Nat) :
+    2 ^ 32 ≤ commandIss src h id ∧ commandIss src h id < 2 ^ 33 := by
+  unfold commandIss
+  split
+  · exact openIss_cycle _ _ _
+  · norm_num
+
+theorem commandIss_fresh (src : TcpSpec.IssSource) (h : TcpSpec.Host) (id : Nat)
+    (e : TcpSpec.Event) : h.CommandFresh src id e (commandIss src h id) := by
+  intro l _ hl _
+  simp only [commandIss, hl]
+  exact openIss_fresh _ _ _ _
+
+/-- The ISS a received segment draws, at the clock of the connection it
+reaches (the host's when it reaches none). -/
+def receiveIss (src : TcpSpec.IssSource) (h : TcpSpec.Host) (i : TcpSpec.Incoming) : Int :=
+  cycleIss ((src.forPair i.pair).at
+    (match h.connectionFor i with | some c => c.engine.tcb.now | none => h.now))
+
+theorem receiveIss_fresh (src : TcpSpec.IssSource) (h : TcpSpec.Host) (i : TcpSpec.Incoming) :
+    h.ReceiveFresh src i (receiveIss src h i) :=
+  cycleIss_wire _
+
+/-! ## Draining the host
+
+RFC 9293 section 3.9: the host holds each connection's outputs in that
+connection's queues and a removed source's leftovers in pending queues.
+The drivers here take the next output in one fixed order: the oldest
+pending queue first, then the first connection with output. Each take is a
+host step (`drainIpPending`, `drainIp`, and the same for the user); with
+nothing queued there is nothing to take and the host is unchanged. -/
+
+/-- The next output to IP, and the host without it. -/
+def nextIp (h : TcpSpec.Host) : Option TcpSpec.IpOutput × TcpSpec.Host :=
+  match h.ipPending with
+  | q :: _ => (q.head?, { h with ipPending := TcpSpec.dropHeadAt h.ipPending 0 })
+  | [] =>
+    match h.connections.find? (fun c => !c.engine.ipQueue.isEmpty) with
+    | some c => (c.engine.ipQueue.head?,
+        h.mapConnection c.name (fun e => { e with ipQueue := e.ipQueue.drop 1 }))
+    | none => (none, h)
+
+/-- The next result for an application, with its connection's name, and
+the host without it. -/
+def nextUser (h : TcpSpec.Host) : Option (Nat × TcpSpec.Effect) × TcpSpec.Host :=
+  match h.userPending with
+  | q :: _ => (q.head?, { h with userPending := TcpSpec.dropHeadAt h.userPending 0 })
+  | [] =>
+    match h.connections.find? (fun c => !c.engine.userQueue.isEmpty) with
+    | some c => (c.engine.userQueue.head?.map (c.name, ·),
+        h.mapConnection c.name (fun e => { e with userQueue := e.userQueue.drop 1 }))
+    | none => (none, h)
+
+/-- Every result for an application the host holds. -/
+def userItems (h : TcpSpec.Host) : List (Nat × TcpSpec.Effect) :=
+  h.userPending.flatten ++ h.connections.flatMap (fun c => c.engine.userQueue.map (c.name, ·))
+
+theorem nextIp_step (src : TcpSpec.IssSource) (h : TcpSpec.Host) :
+    TcpSpec.HostStep src h (nextIp h).2 ∨ (nextIp h).2 = h := by
+  cases hp : h.ipPending with
+  | cons q rest =>
+    have s := TcpSpec.HostStep.drainIpPending (src := src) h 0 (by rw [hp]; simp)
+    rw [hp] at s
+    left; simpa only [nextIp, hp] using s
+  | nil =>
+    cases hc : h.connections.find? (fun c => !c.engine.ipQueue.isEmpty) with
+    | some c =>
+      left; simpa only [nextIp, hp, hc] using
+        TcpSpec.HostStep.drainIp (src := src) h c (List.mem_of_find?_eq_some hc)
+    | none => right; simp only [nextIp, hp, hc]
+
+theorem nextUser_step (src : TcpSpec.IssSource) (h : TcpSpec.Host) :
+    TcpSpec.HostStep src h (nextUser h).2 ∨ (nextUser h).2 = h := by
+  cases hp : h.userPending with
+  | cons q rest =>
+    have s := TcpSpec.HostStep.drainUserPending (src := src) h 0 (by rw [hp]; simp)
+    rw [hp] at s
+    left; simpa only [nextUser, hp] using s
+  | nil =>
+    cases hc : h.connections.find? (fun c => !c.engine.userQueue.isEmpty) with
+    | some c =>
+      left; simpa only [nextUser, hp, hc] using
+        TcpSpec.HostStep.drainUser (src := src) h c (List.mem_of_find?_eq_some hc)
+    | none => right; simp only [nextUser, hp, hc]
+
 inductive TcpCall where
   | step (before after : TcpSpec.Host)
   | receive (input : TcpSpec.Incoming) (choice : TcpSpec.Choice)
@@ -27,18 +165,33 @@ inductive TcpCall where
 
 def TcpCalled (iss : TcpSpec.IssSource) (s : TcpSpec.Host) : TcpCall → TcpSpec.Host → Prop
   | .step before after, t => before = s ∧ after = t ∧ TcpSpec.HostStep iss s t
-  | .receive input choice, t => TcpSpec.HostChoice s choice ∧ t = s.receive input iss choice
-  | .write id span choice, t => t = s.command id (.write span false) iss choice ∧ TcpSpec.HostStep iss s t
-  | .transmit result, t => s.ipQueue.head? = result ∧ t = { s with ipQueue := s.ipQueue.drop 1 }
-  | .read result, t => s.userQueue.head? = result ∧ t = { s with userQueue := s.userQueue.drop 1 }
+  | .receive input choice, t =>
+    TcpSpec.HostChoice s choice ∧ t = s.receive input (receiveIss iss s input) choice
+  | .write id span choice, t =>
+    t = s.command id (.write span false) (commandIss iss s id) choice ∧ TcpSpec.HostStep iss s t
+  | .transmit result, t => nextIp s = (result, t)
+  | .read result, t => nextUser s = (result, t)
 
-theorem tcp_called_step {iss s c t} (h : TcpCalled iss s c t) : TcpSpec.HostStep iss s t := by
+/-- Every TCP call is a host step, except a drain with nothing queued,
+which leaves the host as it is (the host's queues are per connection, so
+an empty take is no host transition). -/
+theorem tcp_called_step {iss s c t} (h : TcpCalled iss s c t) :
+    TcpSpec.HostStep iss s t ∨ t = s := by
   cases c with
-  | step a b => exact h.2.2
-  | receive i choice => exact h.2 ▸ TcpSpec.HostStep.receive s i choice h.1
-  | write id span choice => exact h.2
-  | transmit result => exact h.2 ▸ TcpSpec.HostStep.drainIp s
-  | read result => exact h.2 ▸ TcpSpec.HostStep.drainUser s
+  | step a b => exact .inl h.2.2
+  | receive i choice =>
+    rw [h.2]
+    exact .inl (TcpSpec.HostStep.receive s i _ choice h.1 (receiveIss_fresh iss s i)
+      (cycleIss_cycle _))
+  | write id span choice => exact .inl h.2
+  | transmit result =>
+    have e := congrArg Prod.snd h
+    simp only at e
+    rw [← e]; exact nextIp_step iss s
+  | read result =>
+    have e := congrArg Prod.snd h
+    simp only at e
+    rw [← e]; exact nextUser_step iss s
 
 inductive Call where
   | ingress (frames : List Bytes)
@@ -83,7 +236,7 @@ structure EndpointRun (side : Side) (ipCfg : IpSpec.Config) (iss : TcpSpec.IssSo
         p.2 = (y.received.drop x.received.length, y.transmitted.drop x.transmitted.length)) s
       (project h fun | .ip ep i os fs => if ep = side then some (i, os, fs) else none | _ => none) t
   tcp : ∃ start last : TcpSpec.Host, start.now = 0 ∧ start.listeners = [] ∧ start.connections = [] ∧
-    start.ipQueue = [] ∧ start.userQueue = [] ∧ TcpSpec.SourceSound start ∧
+    start.ipPending = [] ∧ start.userPending = [] ∧ TcpSpec.SourceSound start ∧
     (start.quietUntil = none ∨ start.quietUntil = some 120) ∧
     Path (TcpCalled iss) start
       (project h fun | .tcp ep c => if ep = side then some c else none | _ => none) last
