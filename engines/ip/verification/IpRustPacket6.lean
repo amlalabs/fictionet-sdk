@@ -101,11 +101,15 @@ theorem receive6_loop_of {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
 
 /-- Where the walk of `.packet6 p0 lm` from `m` stands: the packet and the
 point of its walk (`Walk6`), with the released rows freed in order giving
-the spec state the walk stands in (`Released6`). -/
+the spec state the walk stands in (`Released6`). Each completed reassembly
+held a fragment, so that state holds at least one fragment row fewer than
+`m` for each. -/
 def WalkInv {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (p0 : List UInt8)
     (lm : Bool) (packet : B) (at_ : receive6.Walking) (released : receive6.Released S) : Prop :=
   ∃ m1, Walk6 (conf s.config Q S F H) m p0 lm m1 (octets (bytes packet)) at_ ∧
-    Released6 s m released m1
+    Released6 s m released m1 ∧
+    (m1.slots.map (fun e => e.2.fragments.length)).sum + released.count.val ≤
+      (m.slots.map (fun e => e.2.fragments.length)).sum
 
 /-- Every turn of the walk of `.packet6 p0 lm` from `s`, related to `m`,
 ends it as a spec step of the whole packet or goes on to another point of
@@ -136,7 +140,7 @@ theorem walk6_start {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Mach
     WalkInv bytes s m (octets (bytes packet)) group packet (startAt limit nh group)
       (receive6.Released.NONE S) := by
   refine ⟨m, ⟨wf, addressed, ?_, limitv, by simp [startAt], by simp [startAt],
-    ?_, ?_, ?_⟩, Released6.start s m⟩
+    ?_, ?_, ?_⟩, Released6.start s m, by simp [receive6.Released.NONE]⟩
   · simp only [startAt]; have := wf.2.2; omega
   · simp only [startAt]; have : (40#usize).val = 40 := rfl; omega
   · intro mid h
@@ -272,36 +276,17 @@ def Fragment6Goes {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft
       WalkInv bytes s m p0 lm packet' at' released' ∧
       walkMeasure at' released' < walkMeasure at_ released
 
-/-- The rows of `fragment6` not proved here, each in the form its theorem
-will take. `keep`: a fragment that joins its reassembly and completes
-nothing, with completed reassemblies on the way (`keep6`'s second path,
-`fragment6_keep_alone` is the case with none). `finish`: a fragment that
-completes its reassembly within 65,535 octets of payload and EMTU_R; the
-walk goes on in the rebuilt packet with one more row released. -/
+/-- The row of `fragment6` not proved here, in the form its theorem will
+take. `finish`: a fragment that completes its reassembly within 65,535
+octets of payload and EMTU_R; the walk goes on in the rebuilt packet with
+one more row released. -/
 structure Fragment6Open {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) : Prop where
-  keep : ∀ {m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
-    {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S},
-    Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released →
-    IpSpec.Queueable (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val fp.val →
-    IpSpec.Fits6 (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val fp.val →
-    IpSpec.Available (conf s.config Q S F H) m1 (IpSpec.key6 (octets (bytes packet)) fp.val) →
-    (∀ r, m1.lookup (IpSpec.key6 (octets (bytes packet)) fp.val) = some r →
-      r.abandoned = false ∧
-      (∀ old ∈ r.fragments,
-        ¬ IpSpec.Overlap old (IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val) ∧
-        ¬ IpSpec.SameFragment old (IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val)) ∧
-      IpSpec.EndFits r.fragments r.last
-        (IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val)) →
-    (∃ code, IpSpec.ReassemblyEcn (accumulated6 (conf s.config Q S F H) m1
-      (octets (bytes packet)) at_.limit.val fp.val field.val at_.group).fragments code) →
-    (∀ n z, ¬ IpSpec.Finished (accumulated6 (conf s.config Q S F H) m1
-      (octets (bytes packet)) at_.limit.val fp.val field.val at_.group) n z) →
-    0 < released.count.val →
-    Fragment6Done bytes inst s m p0 lm packet at_ fp field released
   finish : ∀ {m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
     {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S},
     Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released →
+    (m1.slots.map (fun e => e.2.fragments.length)).sum + released.count.val ≤
+      (m.slots.map (fun e => e.2.fragments.length)).sum →
     IpSpec.Queueable (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val fp.val →
     IpSpec.Fits6 (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val fp.val →
     IpSpec.Available (conf s.config Q S F H) m1 (IpSpec.key6 (octets (bytes packet)) fp.val) →
@@ -375,13 +360,17 @@ structure Nested6Open {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
 
 /-- The rows of a queueable fragment that fits, has room and meets its held
 reassembly cleanly: a codepoint conflict, a reassembly too long when
-complete, the rest open (`Fragment6Open`) or proved (`keep` alone). -/
+complete, a fragment kept (`fragment6_keep`), and the open `finish`
+(`Fragment6Open`). -/
 theorem fragment6_goes_clean {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
     {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S}
     (call : Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released)
-    (kept : IpSpec.Kept (conf s.config Q S F H) m) (rows : Fragment6Open bytes inst s m)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m)
+    (fewer : (m1.slots.map (fun e => e.2.fragments.length)).sum + released.count.val ≤
+      (m.slots.map (fun e => e.2.fragments.length)).sum)
+    (rows : Fragment6Open bytes inst s m)
     (queueable : IpSpec.Queueable (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
       fp.val)
     (fits : IpSpec.Fits6 (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val fp.val)
@@ -405,16 +394,10 @@ theorem fragment6_goes_clean {Draft : Type} {draft : Draft → List U8} {Q S F H
           (conf s.config Q S F H).emtu6 < z.header.length + n
       · exact .inl (fragment6_finishTooLong bytes laws call kept queueable fits room clean
           compatible n z done long)
-      · exact .inr (rows.finish call queueable fits room clean compatible n z done
+      · exact .inr (rows.finish call fewer queueable fits room clean compatible n z done
           (by omega) (by omega))
-    · have incomplete : ∀ n z, ¬ IpSpec.Finished (accumulated6 (conf s.config Q S F H) m1
-          (octets (bytes packet)) at_.limit.val fp.val field.val at_.group) n z :=
-        fun n z done => complete ⟨n, z, done⟩
-      by_cases alone : released.count.val = 0
-      · exact .inl (fragment6_keep_alone bytes laws call kept queueable fits room clean
-          compatible incomplete alone)
-      · exact .inl (rows.keep call queueable fits room clean compatible incomplete
-          (Nat.pos_of_ne_zero alone))
+    · exact .inl (fragment6_keep bytes laws call kept fewer queueable fits room clean
+        compatible fun n z done => complete ⟨n, z, done⟩)
   · exact .inl (fragment6_ecnConflict bytes laws call kept queueable fits clean
       fun code okc => compatible ⟨code, okc⟩)
 
@@ -426,8 +409,10 @@ theorem fragment6_goes {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
     {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
     {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S}
     (call : Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released)
-    (kept : IpSpec.Kept (conf s.config Q S F H) m) (rows : Fragment6Open bytes inst s m)
-    (nested : Nested6Open bytes inst s m) :
+    (kept : IpSpec.Kept (conf s.config Q S F H) m)
+    (fewer : (m1.slots.map (fun e => e.2.fragments.length)).sum + released.count.val ≤
+      (m.slots.map (fun e => e.2.fragments.length)).sum)
+    (rows : Fragment6Open bytes inst s m) (nested : Nested6Open bytes inst s m) :
     Fragment6Goes bytes inst s m p0 lm packet at_ fp field released := by
   classical
   by_cases odd : ¬ IpSpec.Aligned (IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val)
@@ -450,7 +435,8 @@ theorem fragment6_goes {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
       simpa [whole.1] using short
     obtain ⟨at', run, -, moved, w'⟩ := fragment6_atomic bytes laws s m m1 p0 lm packet at_ fp
       field released call.walk call.walked whole short'
-    exact .inr ⟨packet, at', released, run, ⟨m1, w', call.released⟩, walkMeasure_later moved⟩
+    exact .inr ⟨packet, at', released, run, ⟨m1, w', call.released, fewer⟩,
+      walkMeasure_later moved⟩
   by_cases headless : IpSpec.fragOffset (octets (bytes packet)) fp.val = 0 ∧
       IpSpec.fragMore (octets (bytes packet)) fp.val = true ∧
       IpSpec.headersIncluded (conf s.config Q S F H) (octets (bytes packet))
@@ -478,7 +464,7 @@ theorem fragment6_goes {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
   | none =>
     by_cases occupied : (conf s.config Q S F H).slots ≤ m1.slots.length
     · exact .inl (fragment6_full bytes laws call queueable fits found occupied)
-    · exact fragment6_goes_clean bytes laws call kept rows queueable fits
+    · exact fragment6_goes_clean bytes laws call kept fewer rows queueable fits
         (.inr (by omega)) (fun r h => by rw [found] at h; cases h)
   | some r =>
     by_cases gone : r.abandoned = true
@@ -497,7 +483,7 @@ theorem fragment6_goes {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
         fun same => collides (.inl ⟨old, mem, same⟩)⟩
     by_cases ends : IpSpec.EndFits r.fragments r.last
         (IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val)
-    · exact fragment6_goes_clean bytes laws call kept rows queueable fits
+    · exact fragment6_goes_clean bytes laws call kept fewer rows queueable fits
         (.inl (by rw [found]; simp))
         (fun r' h => by
           rw [found] at h
@@ -517,7 +503,7 @@ theorem step6_goes {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     (kept : IpSpec.Kept (conf s.config Q S F H) m) (arms : Dispatch6Arms bytes inst s m)
     (rows : Fragment6Open bytes inst s m) (nested : Nested6Open bytes inst s m) :
     Step6Goes bytes inst s m := by
-  intro p0 lm packet at_ released ⟨m1, w, rs⟩
+  intro p0 lm packet at_ released ⟨m1, w, rs, fewer⟩
   obtain ⟨sl, hsl, slv⟩ := laws.read packet
   obtain ⟨wk, hwk, wkv⟩ := walk6_spec s.config Q S F H sl at_.limit at_.nh at_.position
     at_.field at_.order
@@ -551,7 +537,7 @@ theorem step6_goes {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
       simp [hsl, hwk]
     unfold StepGoes
     rw [run]
-    rcases fragment6_goes bytes laws call kept rows nested with ⟨s', done, low⟩ | again
+    rcases fragment6_goes bytes laws call kept fewer rows nested with ⟨s', done, low⟩ | again
     · exact .inl ⟨s', done, low⟩
     · exact .inr again
 

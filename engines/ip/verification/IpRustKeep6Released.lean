@@ -1,15 +1,19 @@
 import IpRustKeep6
 
-/-! # The storage the completed reassemblies hold (`released_charge`)
+/-! # A fragment that joins its reassembly (`keep6`)
 
-`keep6` with completed reassemblies on the way checks its room with their
-storage counted as freed (`fits_after(added, replaced + released_charge)`),
-and only then frees them (`free_released`).
+`keep6` with no completed reassembly on the way is `keep`. With completed
+reassemblies on the way it checks its room with their storage counted as
+freed (`fits_after(added, replaced + released_charge)`), and only then
+frees them (`free_released`) and keeps the fragment.
 
 * `freedAt_items`: freeing a held row leaves every other row of the slot
   table as it was.
 * `released_charge_spec`: `released_charge` is the storage `free_released`
   frees, and `free_released` leaves every row it does not free as it was.
+* `kept_frags`, `kept_storage_absent`, `kept_storage_present`: what a kept
+  fragment adds to the spec state.
+* `fragment6_keep`: `Receive6.keep`, in both paths.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -375,6 +379,503 @@ theorem kept_storage_present (m : IpSpec.Machine) (nd : IpSpec.SlotsDistinct m) 
       Admission.charge_append] at bal old ⊢ <;>
     omega
 
+/-- A held reassembly's offset-zero record is part of the storage. -/
+theorem zeroCharge_le_storage {m : IpSpec.Machine} {kk : IpSpec.Key} {r : IpSpec.Reassembly}
+    (look : m.lookup kk = some r) : zeroCharge r.zero ≤ m.storage := by
+  obtain ⟨e, he, -, er⟩ := IpSpec.lookup_mem look
+  have h1 := Admission.le_charge_of_mem
+    (w := fun x : IpSpec.Key × IpSpec.Reassembly =>
+      1 + (fun e : IpSpec.Key × IpSpec.Reassembly => e.1.storage + e.2.storage) x) he
+  have h2 : Admission.charge (fun x : IpSpec.Key × IpSpec.Reassembly =>
+      1 + (fun e : IpSpec.Key × IpSpec.Reassembly => e.1.storage + e.2.storage) x) m.slots ≤
+      m.storage := by
+    unfold IpSpec.Machine.storage IpSpec.storageList
+    omega
+  have h0 : zeroCharge r.zero ≤ r.storage := by
+    unfold IpSpec.Reassembly.storage
+    cases r.zero <;> simp only [zeroCharge] <;> omega
+  subst er
+  simp only at h1 h2
+  omega
+
+/-! ## A fragment that joins its reassembly -/
+
+/-- RFC 8200 4.5 (`Receive6.keep`): a fragment that passes the checks, meets
+no held fragment, agrees with the known end, mixes no CE with Not-ECT and
+completes nothing joins its reassembly, from the spec state the walk stands
+in (the completed reassemblies on the way removed). The engine checks the
+room with their storage counted as freed (`keep6`); when it fits, it frees
+them and keeps the fragment, and otherwise it is left as it was while no
+result fits (`Admitted.congested`). `fewer`: each completed reassembly on
+the way held a fragment, so the walk's spec state holds at least that many
+fewer fragment rows than `m`. -/
+theorem fragment6_keep {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
+    {at_ : receive6.Walking} {fp field : Usize} {released : receive6.Released S}
+    (call : Fragment6Call bytes inst s m m1 p0 lm packet at_ fp field released)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m)
+    (fewer : (m1.slots.map (fun e => e.2.fragments.length)).sum + released.count.val ≤
+      (m.slots.map (fun e => e.2.fragments.length)).sum)
+    (queueable : IpSpec.Queueable (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
+      fp.val)
+    (fits : IpSpec.Fits6 (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val fp.val)
+    (room : IpSpec.Available (conf s.config Q S F H) m1
+      (IpSpec.key6 (octets (bytes packet)) fp.val))
+    (clean : ∀ r, m1.lookup (IpSpec.key6 (octets (bytes packet)) fp.val) = some r →
+      r.abandoned = false ∧
+      (∀ old ∈ r.fragments,
+        ¬ IpSpec.Overlap old (IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val) ∧
+        ¬ IpSpec.SameFragment old (IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val)) ∧
+      IpSpec.EndFits r.fragments r.last (IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val))
+    (compatible : ∃ code, IpSpec.ReassemblyEcn (accumulated6 (conf s.config Q S F H) m1
+      (octets (bytes packet)) at_.limit.val fp.val field.val at_.group).fragments code)
+    (incomplete : ∀ n z, ¬ IpSpec.Finished (accumulated6 (conf s.config Q S F H) m1
+      (octets (bytes packet)) at_.limit.val fp.val field.val at_.group) n z) :
+    Fragment6Done bytes inst s m p0 lm packet at_ fp field released := by
+  obtain ⟨room', inside, small, f40⟩ := call.sizes
+  -- An offset-zero record is the headers before the Fragment header and the
+  -- packet: at most 65,575 octets each.
+  have zeroFits : fp.val + at_.limit.val ≤ 262144 := by omega
+  have rel := call.rel
+  -- The completed reassemblies on the way: their storage, and the engine
+  -- with them freed, related to the walk's spec state.
+  obtain ⟨c, s1, hc, hs1, cle, s1v, rel1, fd, rowKept⟩ :=
+    released_charge_spec bytes inst s m m1 rel released call.released
+  have c1 : s1.config = s.config := fd.config
+  have accF := accumulated6_fragments (conf s.config Q S F H) m1 (octets (bytes packet))
+    at_.limit.val fp.val field.val at_.group
+  have unmixed : ¬ (0 ∈ (heldFrags6 m1 (IpSpec.key6 (octets (bytes packet)) fp.val) ++
+        [IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val]).map IpSpec.Fragment.ecn ∧
+      3 ∈ (heldFrags6 m1 (IpSpec.key6 (octets (bytes packet)) fp.val) ++
+        [IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val]).map IpSpec.Fragment.ecn) := by
+    obtain ⟨code, okc⟩ := compatible
+    rw [accF] at okc
+    exact not_mixed okc
+  obtain ⟨sl, a, b, i, found, hd, fs, start, eight, finish, word, i13, sc, t, nh, hv, htv, nhv,
+    eightv, hk, hfound, hhold, hscan, startV, finishV, moreV, codeV, holdF, perm, lastV, zeroV,
+    foundV, reachV, eq⟩ := queue6_rest bytes laws call kept room clean unmixed
+  set p := octets (bytes packet) with hp
+  set cfg := conf s.config Q S F H with hcfg
+  set acc := accumulated6 cfg m1 p at_.limit.val fp.val field.val at_.group with hacc
+  -- The end the engine passes is the spec's.
+  set L : Option U32 := if decide (word &&& 1#u16 = 1#u16) then hd.last else some finish with hL
+  have lastAcc : L.map (·.val) = acc.last := by
+    rw [hacc, accumulated6_last]
+    unfold IpSpec.FinalEnd
+    rw [← moreV]
+    cases mf : decide (word &&& 1#u16 = 1#u16)
+    · simp only [hL, mf, Bool.false_eq_true, ↓reduceIte, Option.map_some]
+      rw [finishV]
+    · simp only [hL, mf, ↓reduceIte]
+      exact lastV
+  have zIf : IpSpec.zeroIf6 cfg p at_.limit.val fp.val field.val at_.group
+      (IpSpec.piece6 p at_.limit.val fp.val) =
+      if start = 0#u32 then some (IpSpec.zero6of cfg p at_.limit.val fp.val field.val at_.group)
+      else none := by
+    unfold IpSpec.zeroIf6
+    by_cases z0 : start = 0#u32
+    · have : (IpSpec.piece6 p at_.limit.val fp.val).start = 0 := by rw [← startV, z0]; rfl
+      simp [this, z0]
+    · have : (IpSpec.piece6 p at_.limit.val fp.val).start ≠ 0 := fun h =>
+        z0 (UScalar.eq_of_val_eq (by rw [startV, h]; rfl))
+      simp [this, z0]
+  have bnds := call.walked.bounds call.walk.before
+  set zero : Option (engine.Zero B) := if start = 0#u32 then
+      some (newZero6 t fp at_.limit (UScalar.cast .U32 field) nh
+        (IpSpec.mayReport6 cfg p at_.limit.val at_.group false) at_.group)
+    else none with hzero
+  have zeroMap : zero.map (IpRust.zero bytes) = IpSpec.zeroIf6 cfg p at_.limit.val fp.val
+      field.val at_.group (IpSpec.piece6 p at_.limit.val fp.val) := by
+    rw [zIf, hzero]
+    by_cases z0 : start = 0#u32
+    · simp only [z0, ↓reduceIte, Option.map_some]
+      rw [newZero6_view bytes s packet t htv fp at_.limit field nh at_.group nhv
+        (by omega) (by omega)]
+    · simp [z0]
+  -- The engine keeps the fragment: it completes nothing.
+  have notDone : ∀ nn : U32, L = some nn →
+      ¬ (nn.val ≤ sc.reach.val ∧ (decide (start = 0#u32) || hd.has_zero) = true) := by
+    rintro nn hn ⟨reached, hasZ⟩
+    have lastN : acc.last = some nn.val := by rw [← lastAcc, hn]; rfl
+    have zeroSome : ∃ z, acc.zero = some z := by
+      rw [hacc, accumulated6_zero, zIf]
+      by_cases z0 : start = 0#u32
+      · simp [z0]
+      · simp only [z0, ↓reduceIte]
+        simp only [z0, decide_false, Bool.false_or] at hasZ
+        rw [zeroV] at hasZ
+        exact Option.isSome_iff_exists.mp hasZ
+    obtain ⟨z, hz⟩ := zeroSome
+    refine incomplete nn.val z ⟨lastN, ⟨nn.val, lastN, ?_⟩, hz⟩
+    rw [hacc, accF]
+    exact (reachV nn.val).mp reached
+  set piece := newPiece6 packet eight at_.limit start (decide (word &&& 1#u16 = 1#u16))
+    (i13 &&& 3#u8) (UScalar.cast .U32 hd.chain.len) with hpiece
+  have toKeep : queue6Rest inst s found (.V6 a b i) piece zero L
+      (decide (start = 0#u32) || hd.has_zero) sc released =
+      (do
+        let s1 ← reassembly6.Ip.keep6 inst s found (.V6 a b i) piece zero L sc.after released
+        ok (receive6.Next6.Done, s1)) := by
+    cases hl : L with
+    | none => rfl
+    | some nn =>
+      simp only [queue6Rest]
+      rw [ite_eq_right (notDone nn hl)]
+  -- `keep`'s premises.
+  have keyV : key (.V6 a b i) = IpSpec.key6 p fp.val := hk
+  have code4 : (i13 &&& 3#u8).val < 4 := by
+    rw [UScalar.val_and]
+    exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
+  have pieceV : fragment bytes piece = IpSpec.piece6 p at_.limit.val fp.val := by
+    rw [hpiece, moreV]
+    exact newPiece6_view bytes packet eight at_.limit fp.val start (i13 &&& 3#u8) _ eightv startV
+      codeV code4
+  have keptV : IpRust.kept bytes m1 (.V6 a b i) piece zero =
+      m1.put (IpSpec.key6 p fp.val) (some acc) := by
+    unfold IpRust.kept
+    rw [keyV, pieceV, zeroMap]
+    rfl
+  -- The walk's spec state holds fewer fragment rows than the budget.
+  have fragsM : (m.slots.map (fun e => e.2.fragments.length)).sum ≤ F.val :=
+    rel.fits.2.2.2.2.2.1
+  have heldLen : (heldFrags6 m1 (IpSpec.key6 p fp.val)).length = fs.length := by
+    rw [← perm.length_eq, List.length_map]
+  have chainLt : hd.chain.len.val < 2 ^ 32 := by
+    rw [holdF.length, ← heldLen]
+    have sz := rel.sizes.2.2
+    have le : (heldFrags6 m1 (IpSpec.key6 p fp.val)).length ≤
+        (m1.slots.map (fun e => e.2.fragments.length)).sum := by
+      cases look : m1.lookup (IpSpec.key6 p fp.val) with
+      | none => simp [heldFrags6, look]
+      | some r =>
+        obtain ⟨e, he, -, rfl⟩ := IpSpec.lookup_mem look
+        simp only [heldFrags6, look, Option.map_some, Option.getD_some]
+        exact List.le_sum_of_mem (List.mem_map_of_mem he)
+    simp only [endRow] at sz
+    omega
+  have arrivalV : piece.arrival.val = (((m1.lookup (key (.V6 a b i))).map
+      (·.fragments)).getD []).length := by
+    rw [keyV]
+    show (UScalar.cast .U32 hd.chain.len).val = (heldFrags6 m1 (IpSpec.key6 p fp.val)).length
+    rw [UScalar.cast_val_eq, heldLen, ← holdF.length]
+    simp only [UScalarTy.numBits]
+    exact Nat.mod_eq_of_lt chainLt
+  have lastK : L.map (·.val) = IpSpec.FinalEnd ((m1.lookup (key (.V6 a b i))).bind (·.last))
+      (fragment bytes piece) := by
+    rw [lastAcc, keyV, pieceV, hacc, accumulated6_last]
+  -- Where the row is, in the engine and with the completed ones freed.
+  obtain ⟨row', hrow', where_⟩ :=
+    live_slot_spec bytes inst s m m1 rel released call.released (.V6 a b i)
+  rw [hfound] at hrow'
+  have e0 : row' = found := by simp only [ok.injEq] at hrow'; exact hrow'.symm
+  subst row'
+  have notReleased : found.val < S.val → found.val ∉ (releasedRows released).map (·.val) := by
+    intro lt mem
+    rcases where_ with ⟨big, -⟩ | ⟨-, notRel, -⟩
+    · omega
+    · obtain ⟨x, hx, hxv⟩ := List.mem_map.mp mem
+      exact notRel (UScalar.eq_of_val_eq hxv ▸ hx)
+  have atK : (S.val ≤ found.val ∧ m1.lookup (key (.V6 a b i)) = none) ∨
+      ∃ q : Nat, (rowsOf s1.slots s1.slot_chain)[q]? = some found.val ∧
+        (m1.slots[q]?).map Prod.fst = some (key (.V6 a b i)) := by
+    rcases where_ with ⟨big, none_⟩ | ⟨rowS, -, r', e, item, hkey, -, -⟩
+    · exact .inl ⟨big, none_⟩
+    · have item1 : s1.slots.items.val[found.val]? = some (some r') := by
+        rw [(rowKept found.val (notReleased rowS)).1]; exact item
+      obtain ⟨okS1, -, -, -, -, -⟩ := rel1.slots
+      have rowMem : found.val ∈ rowsOf s1.slots s1.slot_chain := by
+        have := (okS1.held found.val rowS).mp ⟨r', item1⟩
+        simpa using this
+      obtain ⟨q, hq, hrow, hkq⟩ := rowKey_pos bytes rel1 (k := key (.V6 a b i))
+        ⟨rowMem, r', item1, by rw [hkey]⟩
+      refine .inr ⟨q, hrow, ?_⟩
+      rw [List.getElem?_eq_getElem hq]
+      simp [hkq]
+  -- The held fragments, inside their buffers, and what `scan` says of where
+  -- the new one goes.
+  obtain ⟨found', hd', fs', hfound', hhold', -, holdF', fin', sorted', ends', -, -, -, -, -, -⟩ :=
+    queue6_held bytes inst s m m1 rel released call.released kept.ecn kept.fragmentEnd (.V6 a b i)
+  rw [hfound] at hfound'
+  simp only [ok.injEq] at hfound'
+  subst hfound'
+  rw [hhold] at hhold'
+  simp only [ok.injEq] at hhold'
+  subst hhold'
+  obtain rfl := chainHolds_unique holdF holdF'
+  obtain ⟨sc', hscan', -, -, -, -, afterZ, afterP⟩ := scan_spec bytes
+    inst.coreconvertAsRefSelfSliceU8Inst s.fragments hd.chain fs holdF fin'
+    (fun f hf => Nat.lt_of_le_of_lt (ends' f hf) (by decide))
+    (UScalar.cast .U64 start) (UScalar.cast .U64 finish) (i13 &&& 3#u8)
+  rw [hscan] at hscan'
+  simp only [ok.injEq] at hscan'
+  subst hscan'
+  have c64 : (UScalar.cast .U64 start).val = start.val := by
+    rw [UScalar.cast_val_eq]; have := start.hBounds; simp at this ⊢; omega
+  rw [c64] at afterZ afterP
+  have owned : ∀ r, found.val < S.val → s.slots.items.val[found.val]? = some (some r) →
+      r.fragments = hd.chain := by
+    intro r lt item
+    have get : types.Links.get s.slots found = ok (some r) := links_get_some s.slots found lt r item
+    have h2 : reassembly.Ip.hold inst s found =
+        ok (reassembly.Hold.mk r.fragments r.last r.zero.isSome) := by
+      simp [reassembly.Ip.hold, get, reassembly.hold_of, core.option.Option.is_some]
+    rw [hhold] at h2
+    simp only [ok.injEq] at h2
+    rw [h2]
+  have placeK : ∀ r fs', found.val < S.val → s1.slots.items.val[found.val]? = some (some r) →
+      ChainHolds s1.fragments r.fragments fs' →
+      ((fs'.takeWhile (fun f => decide (f.start.val ≤ piece.start.val))).length = 0 ∧
+          F.val ≤ sc.after.val) ∨
+        (0 < (fs'.takeWhile (fun f => decide (f.start.val ≤ piece.start.val))).length ∧
+          (rowsOf s1.fragments r.fragments)[
+            (fs'.takeWhile (fun f => decide (f.start.val ≤ piece.start.val))).length - 1]? =
+            some sc.after.val) := by
+    intro r fs'' lt item1 hold1
+    have rk := rowKept found.val (notReleased lt)
+    have item : s.slots.items.val[found.val]? = some (some r) := by rw [← rk.1]; exact item1
+    obtain ⟨rowsEq, holdsTo⟩ := rk.2 r item
+    have same := owned r lt item
+    rw [rowsEq]
+    rw [same] at hold1 holdsTo ⊢
+    obtain rfl := chainHolds_unique (holdsTo fs holdF) hold1
+    show ((before start.val fs).length = 0 ∧ F.val ≤ sc.after.val) ∨
+      (0 < (before start.val fs).length ∧
+        (rowsOf s.fragments hd.chain)[(before start.val fs).length - 1]? = some sc.after.val)
+    by_cases z : (before start.val fs).length = 0
+    · refine .inl ⟨z, ?_⟩
+      rw [afterZ z, end_val]
+      exact rel.sizes.2.2
+    · exact .inr ⟨Nat.pos_of_ne_zero z, afterP (Nat.pos_of_ne_zero z)⟩
+  have pieceIn : FragmentIn bytes piece := by
+    show HeldIn bytes { buf := packet, span := { start := eight, «end» := at_.limit } }
+    refine ⟨?_, ?_⟩ <;> simp only <;> omega
+  have pieceSmall : (held bytes piece.data).length ≤ 65535 := by
+    show (held bytes { buf := packet, span := { start := eight, «end» := at_.limit } }).length ≤ 65535
+    rw [held_range]
+    simp only [List.length_take, List.length_drop]
+    omega
+  have zeroIn : ∀ zr, zero = some zr → HeldIn bytes zr.header ∧ HeldIn bytes zr.invoking := by
+    intro zr hz
+    by_cases z0 : start = 0#u32
+    · simp only [hzero, z0, ↓reduceIte, Option.some.injEq] at hz
+      subst hz
+      refine ⟨⟨by simp [newZero6], ?_⟩, ⟨by simp [newZero6], ?_⟩⟩ <;>
+        simp only [newZero6, htv] <;> omega
+    · simp [hzero, z0] at hz
+  have zeroSize : ∀ zr, zero = some zr →
+      0 < (held bytes zr.header).length + (held bytes zr.invoking).length ∧
+      (held bytes zr.header).length + (held bytes zr.invoking).length ≤ 262144 := by
+    intro zr hz
+    by_cases z0 : start = 0#u32
+    · simp only [hzero, z0, ↓reduceIte, Option.some.injEq] at hz
+      subst hz
+      simp only [newZero6, held_range, htv, List.length_take, List.length_drop, octets_length,
+        show (0#usize).val = 0 from rfl, Nat.sub_zero]
+      constructor <;> omega
+    · simp [hzero, z0] at hz
+  -- The spec's step to the kept state.
+  have here : ReceiveAt cfg m1 p at_ (m1.put (IpSpec.key6 p fp.val) (some acc)) :=
+    .keep _ _ _ _ _ _ _ _ _ fp.val field.val call.walked queueable fits room
+      (fun r h => ⟨(clean r h).1, fun old ho => ((clean r h).2.1 old ho).1, (clean r h).2.2⟩)
+      incomplete
+  have ctrl : (m1.put (IpSpec.key6 p fp.val) (some acc)).controls = [] := rel1.controls
+  have errs : (m1.put (IpSpec.key6 p fp.val) (some acc)).errors = [] := rel1.errors
+  have tr : IpSpec.Transition cfg m (.packet6 p0 lm) (m1.put (IpSpec.key6 p fp.val) (some acc)) :=
+    .packet6 m _ _ p0 lm call.walk.wf call.walk.addressed (call.walk.into _ here)
+      (.done _ ctrl errs)
+  have fresh' : IpSpec.Fresh (conf s1.config Q S F H) (IpRust.kept bytes m1 (.V6 a b i) piece zero) := by
+    rw [keptV, c1]; exact IpSpec.transition_fresh rel.valid tr rel.freshSlots
+  have headers' : ∀ e ∈ (IpRust.kept bytes m1 (.V6 a b i) piece zero).slots,
+      IpSpec.ZeroHasHeader e := by
+    rw [keptV]
+    refine IpSpec.put_zeroHeaders m1 _ _ rel1.zeroHeaders ?_
+    rintro r ⟨⟩ z hz
+    simp only at hz
+    rw [hacc, accumulated6_zero, zIf] at hz
+    by_cases z0 : start = 0#u32
+    · simp only [z0, ↓reduceIte, Option.some.injEq] at hz
+      subst hz
+      simp only [IpSpec.key6, IpSpec.headerOf, IpSpec.zero6of, List.length_take]
+      rw [hp, octets_length]
+      omega
+    · simp only [z0, ↓reduceIte] at hz
+      cases look : m1.lookup (IpSpec.key6 p fp.val) with
+      | none => rw [look] at hz; cases hz
+      | some r0 =>
+        rw [look] at hz
+        obtain ⟨e, he, ek, er⟩ := IpSpec.lookup_mem look
+        have := rel1.zeroHeaders e he z (by rw [er]; exact hz)
+        rw [ek] at this
+        exact this
+  obtain ⟨s', hkeep, cfg', handles, out⟩ := keep_spec bytes inst s1 m1 rel1 found (.V6 a b i)
+    piece zero L sc.after (by rw [c1, keyV]; exact room) atK pieceIn pieceSmall zeroIn zeroSize
+    arrivalV lastK placeK fresh' headers'
+  rw [keptV, c1] at out
+  rw [c1] at cfg'
+  have drainDone : ∀ y, IpSpec.IcmpDrain cfg (m1.put (IpSpec.key6 p fp.val) (some acc)) y →
+      y = m1.put (IpSpec.key6 p fp.val) (some acc) := by
+    intro y d
+    cases d with
+    | done => rfl
+    | control _ _ _ _ _ head => rw [ctrl] at head; cases head
+    | error _ _ _ _ _ head => rw [errs] at head; cases head
+  have stays : reassembly6.Ip.fragment6 inst s packet at_ fp field released =
+      ok (receive6.Next6.Done, s) →
+      ¬ (m1.put (IpSpec.key6 p fp.val) (some acc)).Fits cfg →
+      Fragment6Done bytes inst s m p0 lm packet at_ fp field released := by
+    intro run full
+    refine ⟨_, run, walk6_reported bytes rel call.walk here
+      (fun mid' h => receive6_keep_inv h call.walked queueable fits room clean compatible
+        incomplete) rfl (HandlesStep.refl _) (.inr ⟨rfl, ⟨_, .done _ ctrl errs⟩, ?_⟩)⟩
+    rintro ⟨after, d, fit⟩
+    exact full (drainDone after d ▸ fit)
+  by_cases alone : released.count.val = 0
+  · -- Nothing completed on the way: `keep` on the engine itself.
+    have count0 : released.count = 0#usize := UScalar.eq_of_val_eq (by simpa using alone)
+    have same : s1 = s := by
+      unfold receive6.Ip.free_released at hs1
+      rw [receive6.Ip.free_released_loop] at hs1
+      have : ¬ (0#usize < released.count) := by rw [count0]; decide
+      simp only [this, ↓reduceIte, ok.injEq] at hs1
+      exact hs1.symm
+    subst same
+    have run : reassembly6.Ip.fragment6 inst s1 packet at_ fp field released =
+        ok (receive6.Next6.Done, s') := by
+      rw [fragment6_queues bytes laws call queueable fits, eq, toKeep]
+      unfold reassembly6.Ip.keep6
+      simp [count0, hkeep]
+    rcases out with rel' | ⟨rfl, full⟩
+    · exact ⟨s', run, cfg', handles, _, .accept tr (by rw [← cfg']; exact rel'.fits), rel'⟩
+    · exact stays run full
+  · -- `keep6`'s second path: the room counted with the completed
+    -- reassemblies freed.
+    have countNe : ¬ released.count = 0#usize := fun h => alone (by rw [h]; rfl)
+    obtain ⟨zc, hz, zcv, zbound, znone⟩ :=
+      zero_charge_spec bytes inst.coreconvertAsRefSelfSliceU8Inst zero zeroIn zeroSize
+    have zcN : zc.val = zeroCharge (zero.map (IpRust.zero bytes)) := by
+      rw [zcv]; cases zero <;> rfl
+    obtain ⟨len, hlen, lenv⟩ :=
+      held_len bytes inst.coreconvertAsRefSelfSliceU8Inst piece.data pieceIn
+    obtain ⟨i1, hi1, i1v⟩ := add_ok 1#u64 len (by simp; omega)
+    obtain ⟨i2, hi2, i2v⟩ := add_ok i1 zc (by simp at i1v; omega)
+    have pieceLen : (fragment bytes piece).bytes.length = (held bytes piece.data).length := rfl
+    have st1 : m1.storage = s1.storage.val := rel1.storage
+    -- What `keep` adds and replaces, and the storage of the kept state.
+    obtain ⟨fresh, replaced, hfresh, hrep, freshLe, repLe, balance⟩ :
+        ∃ fresh replaced : U64,
+          (if found < S then ok 0#u64 else do
+            let i ← engine.Key.storage (.V6 a b i)
+            1#u64 + i) = ok fresh ∧
+          (if zc > 0#u64 then reassembly.Ip.zero_storage inst s found else ok 0#u64) =
+            ok replaced ∧
+          fresh.val ≤ 33 ∧ replaced.val ≤ s1.storage.val ∧
+          (IpRust.kept bytes m1 (.V6 a b i) piece zero).storage + replaced.val =
+            s1.storage.val + (1 + (held bytes piece.data).length + zc.val + fresh.val) := by
+      rcases where_ with ⟨big, look⟩ | ⟨rowS, -, r', e, item, hkey, look, fs0, -, arr, -, rin, -⟩
+      · have noFound : ¬ found < S := fun h => by
+          have := (UScalar.lt_equiv _ _).mp h
+          omega
+        obtain ⟨kc, hkc, kcv⟩ := key_storage_spec (.V6 a b i)
+        have k32 : (key (.V6 a b i)).storage ≤ 32 := by
+          simp [key, IpSpec.Key.storage, length_a16]
+        obtain ⟨fc, hfc, fcv⟩ := add_ok 1#u64 kc (by simp; omega)
+        have get := links_get_end s.slots found ((UScalar.le_equiv _ _).mpr big)
+        refine ⟨fc, 0#u64, by simp [noFound, hkc, hfc], ?_, by simp at fcv; omega,
+          by simp, ?_⟩
+        · simp only [reassembly.Ip.zero_storage, get, bind_ok]
+          split <;> rfl
+        · rw [kept_storage_absent bytes m1 (.V6 a b i) piece zero look, pieceLen, ← zcN, st1]
+          simp at fcv
+          simp only [show (0#u64).val = 0 from rfl]
+          omega
+      · have foundLt : found < S := (UScalar.lt_equiv _ _).mpr rowS
+        obtain ⟨-, gs, -, -, -, he⟩ := arr
+        have ez : e.zero = r'.zero.map (IpRust.zero bytes) := by
+          have := congrArg (fun x => x.2.zero) he
+          simpa [slot] using this
+        have zle := zeroCharge_le_storage look
+        have small' : (match r'.zero.map (IpRust.zero bytes) with
+            | none => 0 | some zr => zr.header.length + zr.invoking.length) < 2 ^ 64 := by
+          have b64 : s1.storage.val < 2 ^ 64 := s1.storage.hBounds
+          rw [← ez]
+          cases hz0 : e.zero <;> simp only [zeroCharge, hz0] at zle ⊢ <;> omega
+        obtain ⟨oldZ, oldRun, oldV⟩ := zero_storage_at bytes inst s found r' rowS item rin small'
+        have oldN : oldZ.val = zeroCharge e.zero := by
+          rw [oldV, ez]; cases r'.zero <;> rfl
+        have present := kept_storage_present bytes m1 rel1.distinct (.V6 a b i) piece zero e look
+        by_cases zpos : zc > 0#u64
+        · have zs : zero.isSome = true := by
+            cases hz0 : zero with
+            | none => have := znone.mpr hz0; scalar_tac
+            | some _ => rfl
+          refine ⟨0#u64, oldZ, by simp [foundLt], by simp [zpos, oldRun], by simp,
+            by rw [oldN, ← st1]; exact zle, ?_⟩
+          rw [zs] at present
+          simp only [↓reduceIte] at present
+          rw [oldN, pieceLen, ← zcN, st1] at *
+          simp only [show (0#u64).val = 0 from rfl]
+          omega
+        · have zn : zero = none := znone.mp (Nat.eq_zero_of_not_pos fun h => zpos (by scalar_tac))
+          refine ⟨0#u64, 0#u64, by simp [foundLt], by simp [zpos], by simp, by simp, ?_⟩
+          rw [zn] at present zcN
+          simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte] at present
+          rw [pieceLen, st1] at present
+          simp only [zcN, zeroCharge, Option.map_none, show (0#u64).val = 0 from rfl] at *
+          rw [zn]
+          omega
+    have hfreshN : (if found.val < S.val then ok 0#u64 else do
+        let i ← engine.Key.storage (.V6 a b i)
+        1#u64 + i) = ok fresh := by simpa using hfresh
+    have hrepN : (if 0 < zc.val then reassembly.Ip.zero_storage inst s found else ok 0#u64) =
+        ok replaced := by simpa using hrep
+    obtain ⟨added, hadded, addedV⟩ := add_ok i2 fresh (by simp at i1v; omega)
+    have sv : s.storage.val = s1.storage.val + c.val := by omega
+    obtain ⟨i3, hi3, i3v⟩ := add_ok replaced c (by
+      have b64 : s.storage.val < 2 ^ 64 := s.storage.hBounds
+      omega)
+    have budget0 : s.storage.val ≤ s.config.state_budget.val := by
+      have := rel.fits.1; rw [rel.storage] at this; exact this
+    have fitsEq := fits_after_spec inst s added i3 (by omega) budget0
+    have keptStorage : (m1.put (IpSpec.key6 p fp.val) (some acc)).storage =
+        s.storage.val - i3.val + added.val := by
+      rw [← keptV]; simp at i1v; omega
+    by_cases bfit : s.storage.val - i3.val + added.val ≤ s.config.state_budget.val
+    · -- It fits: the engine frees the completed reassemblies and keeps it.
+      have keptFits : (m1.put (IpSpec.key6 p fp.val) (some acc)).Fits cfg := by
+        have kf := kept_frags bytes m1 rel1.distinct (.V6 a b i) piece zero
+        rw [keptV] at kf
+        refine ⟨by rw [keptStorage]; exact bfit, rel1.fits.2.1, rel1.fits.2.2.1,
+          rel1.fits.2.2.2.1, rel1.fits.2.2.2.2.1, ?_, rel1.fits.2.2.2.2.2.2⟩
+        rw [kf]
+        show _ ≤ F.val
+        omega
+      have rel' : Rel bytes s' (m1.put (IpSpec.key6 p fp.val) (some acc)) := by
+        rcases out with rel' | ⟨-, full⟩
+        · exact rel'
+        · exact absurd keptFits full
+      have run : reassembly6.Ip.fragment6 inst s packet at_ fp field released =
+          ok (receive6.Next6.Done, s') := by
+        rw [fragment6_queues bytes laws call queueable fits, eq, toKeep]
+        unfold reassembly6.Ip.keep6
+        simp only [countNe, ↓reduceIte]
+        cases hz0 : zero <;> simp only [hz0] at hz hkeep hrepN ⊢ <;> rw [hz, bind_ok] <;>
+          simp [hlen, hi1, hi2, hfreshN, hadded, hrepN, hc, hi3, fitsEq, bfit, hs1, hkeep]
+      have handlesS : HandlesStep s s' := by
+        obtain ⟨l, ch, f, v, e⟩ := fd
+        subst e
+        exact handles
+      exact ⟨s', run, cfg', handlesS, _, .accept tr (by rw [← cfg']; exact rel'.fits), rel'⟩
+    · -- It does not fit: the engine is left as it was.
+      have run : reassembly6.Ip.fragment6 inst s packet at_ fp field released =
+          ok (receive6.Next6.Done, s) := by
+        rw [fragment6_queues bytes laws call queueable fits, eq, toKeep]
+        unfold reassembly6.Ip.keep6
+        simp only [countNe, ↓reduceIte]
+        cases hz0 : zero <;> simp only [hz0] at hz hrepN ⊢ <;> rw [hz, bind_ok] <;>
+          simp [hlen, hi1, hi2, hfreshN, hadded, hrepN, hc, hi3, fitsEq, bfit]
+      exact stays run fun fit => bfit (by rw [← keptStorage]; exact fit.1)
+
 end Released6Charge
 
 end IpRust
@@ -388,3 +889,5 @@ end IpRust
 #print axioms IpRust.kept_frags
 #print axioms IpRust.kept_storage_absent
 #print axioms IpRust.kept_storage_present
+#print axioms IpRust.zeroCharge_le_storage
+#print axioms IpRust.fragment6_keep
