@@ -1,6 +1,7 @@
 import TcpEngineRefines.View.Send
 import TcpEngineRefines.View.Board
 import TcpEngineSpec.ShellWitness
+import TcpEngineSpec.Positions
 
 /-! # The relation between the engine and the machine spec
 
@@ -121,24 +122,20 @@ structure SendShape (base : Int) (text : List UInt8) (t : TcpSpec.Tcb) : Prop wh
   fin : t.finSeq.isSome = true → t.closeQueued = true ∧ t.unsent = []
   quiet : TcpSpec.holdsSequence t.state = false → t.finSeq = none
 
-/-- Decision 1 (machine limits): the positions and sizes the event cores
-compute with in 64-bit words, all inside them. RCV.NXT is stored plus
-`2^32` (`RECEIVE_BASE`) and stays below the receive clause of
-`Engine.Spent`'s margin; the honored window is below `2^32`
-(`Tcb.WindowWf`'s `largestWindow`, and `receive_capacity < 2^32`); the
-window shift is at most 14 (RFC 7323 section 2.3); the send buffer is below
-`2^40` (`valid`); SND.NXT plus the send buffer and SND.UNA plus SND.WND fit
-a word, and RCV.NXT is at or above the spec's 0 (the engine's
-`RECEIVE_BASE`). The cores read these as one premise (`Rel.positions` at
-the event's start); a step keeps them by the machine's margin. -/
-structure Positions (t : TcpSpec.Tcb) : Prop where
-  base : 0 ≤ t.rcvNext
-  rcvHigh : t.rcvNext + 2 ^ 32 < 2 ^ 63
-  window : TcpSpec.honoredWindow t < 2 ^ 32
-  scale : t.receiveScale ≤ 14
-  sendCapacity : t.sendCapacity < 2 ^ 40
-  sendEnd : t.sndNext + (t.sendCapacity : Int) < 2 ^ 64
-  sendWindow : t.sndUna + (t.sndWindow : Int) < 2 ^ 64
+/- Decision 1 (machine limits): the positions and sizes the event cores
+compute with in 64-bit words are the spec's `TcpSpec.Positions`
+(`TcpEngineSpec/Positions.lean`, audit D1). The cores read them as one
+premise (`Rel.positions` at the event's start); a step keeps them by the
+machine's margin (`TcpSpec.positions_step`, audit D2). -/
+export TcpSpec (Positions)
+
+/-- A payload whose length fields count exactly the octets its view shows:
+true of every segment the engine builds (a range inside its buffer, or a
+short copy). -/
+def PayloadExact (view : B → Slice U8) (p : types.Payload B) : Prop :=
+  (OctetsProofs.length p.first).val = (octets view p.first).length ∧
+  (OctetsProofs.length p.second).val = (octets view p.second).length ∧
+  (payload view p).length ≤ Usize.max
 
 /-- The engine's connection state, less its outputs, is the spec TCB `t`. -/
 structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
@@ -165,6 +162,9 @@ structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   deferred : t.deferredSegments =
     if s.releasing.val = 0 then (taken s.deferred s.deferred_len).map (segment W.view) else []
   retained : t.retainedSyn = s.retained_syn.map (segment W.view)
+  /-- The retained SYN's payload is exact (audit D6): a reset answering it
+  reads its length (`reset_reply_spec`). -/
+  retainedExact : ∀ x, s.retained_syn = some x → PayloadExact W.view x.payload
   /-- RFC 9293 sections 3.7.1 and 3.9.2.1: the world's option costs. -/
   options : t.ipOptionOctets = W.optionOctets
   /-- `valid` makes the retransmission queue `SENT` entries long. -/

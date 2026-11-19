@@ -12,8 +12,8 @@ use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PENDING, PROBE,
     RECEIVE_BASE, RETRANSMIT, TIME_WAIT, Tcb, at_or_after, chosen_threshold, congestion_timeout,
     duplicate_ack, effective_mss, holds_sequence, idle_restart, in_window, initial_window, later,
-    lift_seq, max64, min64, new_ack, older_timestamp, pick, readable, retry_below, sub0,
-    synchronized, wire, writable,
+    lift_seq, lift_signed, max64, min64, new_ack, older_timestamp, pick, readable, retry_below,
+    sub0, synchronized, wire, writable,
 };
 use crate::send::Sent;
 use crate::types::{
@@ -737,7 +737,9 @@ impl<
         t.rcv_next = old_next + drained;
         t.rcv_window = sub0(t.rcv_window, drained);
         t.unacked_bytes += drained;
-        if t.local_mss <= p.payload.len() as u64 {
+        // RFC 9293 section 3.8.6.3 asks only whether two full-sized segments
+        // arrived since the last ACK, so the count stops at 2.
+        if (t.local_mss <= p.payload.len() as u64) & (t.unacked_segments < 2) {
             t.unacked_segments += 1;
         }
         t.sack_trigger = if drained == 0 { Some(first) } else { None };
@@ -1044,10 +1046,12 @@ impl<
         let next = self.tcb.snd_next;
         let advanced = (una < ack) & (ack <= next);
         let (blocks, count, fresh) = self.sack_blocks(p, una, next);
-        // RFC 5681 section 3.2 step 1: a sender using SACK (our SYN offers
-        // it whenever SACK is enabled) sends new data on a duplicate ACK only
-        // with new SACK information.
-        let allow_limited = !self.tcb.sack_enabled | fresh;
+        // RFC 5681 section 3.2 step 1: a sender using SACK sends new data on
+        // a duplicate ACK only with new SACK information. A peer without
+        // SACK-permitted may still report blocks (RFC 2018 section 4: our
+        // SYN offers it whenever SACK is enabled); only its blockless
+        // duplicate ACKs are treated as from a peer without SACK.
+        let allow_limited = !self.tcb.sack_enabled | fresh | (!self.tcb.sack_peer & (count == 0));
         let duplicate = self.is_duplicate_ack(p, ack);
         let c = if advanced {
             new_ack(
@@ -1542,7 +1546,9 @@ impl<
             return false;
         }
         if has(p.flags, flags::RST) {
-            if has_ack & (self.rcv_lift(p.seq) == t.rcv_next) {
+            // RFC 9293 sections 3.5.3 and 3.10.7.3, RFC 5961 section 3.2: a
+            // reset whose ACK acknowledges the SYN; RCV.NXT is not yet known.
+            if has_ack {
                 self.flush(State::Closed);
                 self.fail(Error::Reset);
                 self.tell(Notice::Reset);
@@ -1602,7 +1608,7 @@ impl<
         }
         if t.timestamps_active & (t.timestamp() == t.ts_last_sent) {
             let cap = max64(1, t.window_cap());
-            if t.snd_next + count > t.ts_clock_start + cap {
+            if (t.snd_next + count) as i128 - t.ts_clock_start > cap as i128 {
                 return false;
             }
         }
@@ -1796,7 +1802,9 @@ impl<
         let now = self.tcb.now;
         if (self.unsent == 0) | (self.payload_limit() == 0) | !self.sent_spare() {
             let t = &mut self.tcb;
-            let interval = 2 * t.probe_interval;
+            // Twice the interval, stopped at `FAR` like the RTO it starts
+            // from (`Tcb::rto`), so the doubling never overflows.
+            let interval = later(t.probe_interval, t.probe_interval);
             t.set_deadline(PROBE, Some(later(now, interval)));
             t.probe_interval = interval;
             let probe = message(
@@ -2347,9 +2355,8 @@ impl<
     }
 
     fn set_thresholds(&mut self, r1: u64, r2: Option<u64>) -> bool {
-        let t = &self.tcb;
         let r2_ok = match r2 {
-            Some(x) => (100000 <= x) & retry_below(t.rto(), t.ceiling, r1, x),
+            Some(x) => (100000 <= x) & self.retries_below(r1, x),
             None => true,
         };
         if (3 <= r1) & r2_ok {
@@ -2364,8 +2371,7 @@ impl<
     }
 
     fn set_syn_timeout(&mut self, duration: u64) -> bool {
-        let t = &self.tcb;
-        if (180000 <= duration) & retry_below(t.rto(), t.ceiling, t.r1, duration) {
+        if (180000 <= duration) & self.retries_below(self.tcb.r1, duration) {
             self.tcb.r2_syn = duration;
             self.tell(Notice::Ok);
             true
@@ -2373,6 +2379,13 @@ impl<
             self.fail(Error::Invalid);
             false
         }
+    }
+
+    /// RFC 9293 section 3.8.3 (`TcpSpec.retryDuration`): whether `count`
+    /// retransmissions under the current RTO and its backoffs take less
+    /// than `bound`.
+    fn retries_below(&self, count: u64, bound: u64) -> bool {
+        retry_below(self.tcb.rtt.rto(), self.tcb.ceiling, count, bound)
     }
 
     fn set_user_timeout(&mut self, duration: u64) -> bool {
@@ -2388,7 +2401,9 @@ impl<
         let window = self.receive_window(self.window.ready());
         self.tcb.rcv_window = window;
         self.tell(Notice::Ok);
-        if old < window {
+        // RFC 9293 sections 3.10.7.1 and 3.4.3: only a synchronized
+        // connection sends the update ACK.
+        if synchronized(self.tcb.state) & (old < window) {
             self.emit_acknowledgment();
         }
         false
@@ -2795,7 +2810,7 @@ impl<
         }
         if p.options.timestamps.is_some() {
             if stamp != t.ts_last_sent {
-                t.ts_clock_start = lift_seq(t.snd_next, p.seq);
+                t.ts_clock_start = lift_signed(t.snd_next, p.seq);
             }
             t.ts_last_sent = stamp;
         }
@@ -2983,7 +2998,8 @@ impl<
         h.resent
     }
 
-    /// The timer bookkeeping of `finalize`.
+    /// The timer bookkeeping of `finalize`: each row is computed by its own
+    /// function from the connection after the event, then stored.
     fn timers(&mut self, before: &Before, refresh: bool, resent: bool, acked: bool) {
         let running = self.tcb.live();
         let advanced = !holds_sequence(before.state) | (before.snd_una < self.tcb.snd_una);
@@ -2998,8 +3014,21 @@ impl<
         } else {
             self.user_deadline_at(before, refresh, advanced, retransmit)
         };
-        self.probe_and_keep(before);
-        self.override_timer(before);
+        self.other_timers(before, acked);
+    }
+
+    /// The persist, keep-alive, override and delayed-ACK rows of `timers`
+    /// (RFC 9293 sections 3.8.6.1, 3.8.4, 3.8.6.2.1 and 3.8.6.3).
+    fn other_timers(&mut self, before: &Before, acked: bool) {
+        let rto = self.tcb.rto();
+        let probe = self.persist_deadline(rto);
+        let interval = self.persist_interval(before, rto);
+        self.tcb.set_deadline(PROBE, probe);
+        self.tcb.probe_interval = interval;
+        let keep = self.keep_deadline();
+        self.tcb.set_deadline(KEEP, keep);
+        let override_at = self.override_deadline(before);
+        self.tcb.set_deadline(OVERRIDE, override_at);
         if acked {
             self.tcb.set_deadline(ACK_DUE, None);
             self.tcb.unacked_bytes = 0;
@@ -3066,53 +3095,59 @@ impl<
         }
     }
 
-    /// RFC 9293 sections 3.8.6.1 and 3.8.4: the zero-window probe and the
-    /// keep-alive deadlines.
-    fn probe_and_keep(&mut self, before: &Before) {
-        let now = self.tcb.now;
-        let rto = self.tcb.rto();
-        let probe = if self.persisting() {
+    /// RFC 9293 section 3.8.6.1: the persist deadline, kept while the
+    /// timer runs, else one RTO from now; none when not persisting.
+    fn persist_deadline(&self, rto: u64) -> Option<u64> {
+        if self.persisting() {
             match self.tcb.deadline(PROBE) {
                 Some(at) => Some(at),
-                None => Some(later(now, rto)),
+                None => Some(later(self.tcb.now, rto)),
             }
         } else {
             None
-        };
-        self.tcb.set_deadline(PROBE, probe);
-        if before.probe_at.is_none() {
-            self.tcb.probe_interval = rto;
         }
-        let keep = if self.keep_alive_eligible() {
+    }
+
+    /// RFC 9293 section 3.8.6.1: the persist interval, restarted at the RTO
+    /// when the persist timer was not running before the event.
+    fn persist_interval(&self, before: &Before, rto: u64) -> u64 {
+        if before.probe_at.is_none() {
+            rto
+        } else {
+            self.tcb.probe_interval
+        }
+    }
+
+    /// RFC 9293 section 3.8.4: the keep-alive deadline, kept while it runs,
+    /// else the idle interval after the last segment received.
+    fn keep_deadline(&self) -> Option<u64> {
+        if self.keep_alive_eligible() {
             match self.tcb.deadline(KEEP) {
                 Some(at) => Some(at),
                 None => Some(later(self.tcb.last_received, self.tcb.keep_idle)),
             }
         } else {
             None
-        };
-        self.tcb.set_deadline(KEEP, keep);
+        }
     }
 
-    /// RFC 9293 section 3.8.6.2.1: the override timer, armed while text
-    /// waits and the window is open.
-    fn override_timer(&mut self, before: &Before) {
-        let now = self.tcb.now;
+    /// RFC 9293 section 3.8.6.2.1: the override deadline, armed while text
+    /// waits and the window is open, restarted when SND.NXT moved.
+    fn override_deadline(&self, before: &Before) -> Option<u64> {
         let stalled = (self.unsent == 0)
             | !self.tcb.sending()
             | (self.payload_limit() == 0)
             | (self.tcb.usable_right() <= self.tcb.snd_next);
-        let override_at = if stalled {
+        if stalled {
             None
         } else {
             let current = self.tcb.deadline(OVERRIDE);
             if current.is_none() | (before.snd_next < self.tcb.snd_next) {
-                Some(later(now, self.tcb.override_timeout))
+                Some(later(self.tcb.now, self.tcb.override_timeout))
             } else {
                 current
             }
-        };
-        self.tcb.set_deadline(OVERRIDE, override_at);
+        }
     }
 }
 

@@ -125,6 +125,7 @@ theorem write_mid (W : World B S)
           deferredFull := b.deferredFull
           deferred := b.deferred
           retained := b.retained
+          retainedExact := b.retainedExact
           options := b.options
           sentCapacity := b.sentCapacity
           recvFits := b.recvFits

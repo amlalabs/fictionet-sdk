@@ -384,7 +384,8 @@ def receiveTextW (t : Tcb) (p : Segment) : (Tcb × AckNeed) × Nat :=
   let u := { t with
     held := rest, ready := joined.1, rcvNext := drained.1.2.1,
     rcvWindow := t.rcvWindow - count1.1, unackedBytes := t.unackedBytes + count2.1,
-    unackedSegments := t.unackedSegments + if t.localMss ≤ payload.1 then 1 else 0,
+    unackedSegments := t.unackedSegments +
+      if t.localMss ≤ payload.1 ∧ t.unackedSegments < 2 then 1 else 0,
     sackTrigger := if bytes.isEmpty then some start else none }
   let need := if start ≠ t.rcvNext ∨ ¬t.held.isEmpty ∨ ¬rest.isEmpty then AckNeed.immediate
     else if 2 * t.localMss ≤ u.unackedBytes ∨ 2 ≤ u.unackedSegments then .immediate
