@@ -223,11 +223,11 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         { tcb := tcbRel_tcbOf _ ok
           window := by
             refine ⟨sh3, re3, ?_, rfl, List.Perm.refl _⟩
-            show nextPos w3 = rposOf 2#u64
-            simp only [nextPos, rposOf, start3, ready3]
+            show nextPos w3 + (if false = true then 1 else 0) = rposOf 2#u64
+            simp only [nextPos, rposOf, start3, ready3, Bool.false_eq_true, ↓reduceIte, add_zero]
             rfl
           send := ⟨100, gatherText ranges8, ranges8_view W, sent_viewB _ live, rfl,
-            by rw [gatherText8]; rfl, by rw [gatherText8]; rfl⟩
+            by rw [gatherText8]; rfl, by rw [gatherText8]; rfl, fun _ => by rw [gatherText8]; rfl⟩
           gather := by show (alloc.vec.Vec.val ring8).length = (8#u64 : U64).val; decide
           board := board_view _ rfl rfl rfl
           deferredLen := by show (1#usize : Usize).val ≤ (32#usize : Usize).val; decide
@@ -250,7 +250,10 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         intro h hh le
         simp only [shellB, tcbOf, baseB, base, List.mem_singleton] at hh
         subst hh
-        simp [shellB, tcbOf, tcbB, tcb] at le }
+        simp [shellB, tcbOf, tcbB, tcb] at le
+      positions := by
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          simp [shellB, tcbOf, baseB, base, tcbB, tcb, rposOf, TcpSpec.honoredWindow] }
   -- The part of `Inv` that holds between two inputs.
   have keys : (heldList w3).map Prod.fst = [4 - 2 ^ 32, 5 - 2 ^ 32] := by
     simp only [heldList, start3, ready3, held3]

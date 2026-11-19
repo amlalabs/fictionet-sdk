@@ -41,13 +41,28 @@ structure Keeps (t t' : TcpSpec.Tcb) : Prop where
   ipOptionOctets : t'.ipOptionOctets = t.ipOptionOctets
   sentCapacity : t'.sentCapacity = t.sentCapacity
   now : t'.now = t.now
+  peerFin : t'.peerFin = t.peerFin
+  finSeq : t'.finSeq = t.finSeq
+
+/-- The send cursor keeps across a TCB edit that keeps `Keeps`' fields and
+enters a state holding sequence space only from one that held it. A move
+into a sending state from one that did not (the handshake) establishes the
+cursor itself. -/
+theorem SendCursor.keep {t t' : TcpSpec.Tcb} (k : Keeps t t')
+    (st : TcpSpec.holdsSequence t'.state = true → TcpSpec.holdsSequence t.state = true)
+    (base : Int) (text : List UInt8) (c : SendCursor base text t) : SendCursor base text t' := by
+  intro h
+  rw [k.sndNext, k.unsent, k.finSeq]
+  exact c (st h)
 
 /-- The relation in the middle of an event moves to a new engine TCB `tc`
-related to a spec TCB `t'` that keeps what the rest of `Body` reads. -/
+related to a spec TCB `t'` that keeps what the rest of `Body` reads, given
+that the send cursor keeps (`SendCursor.keep` for most edits). -/
 theorem mid_tcb {W : World B S}
     {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t t' : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} {tc : control.Tcb}
-    (mid : Mid W s a t rel fx) (r : TcbRel tc t') (k : Keeps t t') :
+    (mid : Mid W s a t rel fx) (r : TcbRel tc t') (k : Keeps t t')
+    (cur : ∀ base text, SendCursor base text t → SendCursor base text t') :
     Mid W { s with tcb := tc } a t' rel fx := by
   have b := mid.body
   have o := mid.outlets
@@ -59,7 +74,7 @@ theorem mid_tcb {W : World B S}
   have w := b.window
   have bd := b.board
   refine
-    { body := ⟨r, ⟨w.shape, w.runs, by rw [k.rcvNext]; exact w.next,
+    { body := ⟨r, ⟨w.shape, w.runs, by rw [k.rcvNext, k.peerFin]; exact w.next,
           by rw [k.ready]; exact w.ready, by rw [k.held]; exact w.held⟩, ?_,
         by rw [k.sendCapacity]; exact b.gather,
         ⟨bd.words, by rw [k.sndNext, k.sndUna]; exact bd.span, by rw [k.sndUna]; exact bd.una,
@@ -74,8 +89,9 @@ theorem mid_tcb {W : World B S}
       releasing := mid.releasing
       released := mid.released
       owed := mid.owed }
+  obtain ⟨base, text, rv, sv, hu, hu2, htext, c⟩ := b.send
   rw [hl, k.outstanding, k.unsent]
-  exact b.send
+  exact ⟨base, text, rv, sv, hu, hu2, htext, cur base text c⟩
 
 /-- The translated `PartialEq` of `types::State`. -/
 theorem state_eq_spec (x y : types.State) :
