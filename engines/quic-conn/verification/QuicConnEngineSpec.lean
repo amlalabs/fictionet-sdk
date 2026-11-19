@@ -25,7 +25,7 @@ assumed, not proved.
 | 9000 5.2 | Failed provisional Initial processing either rolls back or closes | `Step.discardPacket`, `Step.badPacket` |
 | 9000 5.2.1; 9369 4.1 | Discard wrong-version packets with the negotiated original-Initial exception | `PacketVersionAllowed`, `Routable` |
 | 9000 6.2; 9368 2.1, 4 | Ignore VN after processed traffic or containing original version; otherwise restart or abandon | `VersionIgnored`, `Step.versionAbandon`, `Restart` |
-| 9000 7, 7.4 | Explicit application negotiation; reject invalid peer parameters | `Step.noProtocol`, `ParameterValues`, `Step.badParameters` |
+| 9000 7, 7.4 | Explicit application negotiation; reject invalid peer parameters | `Step.noProtocol`, `ParameterValues`, `Step.badParameters`, `Step.unreadableParameters` |
 | 9000 7.2 | First destination ID at least eight bytes; preserve until first Initial or Retry; reject changed peer source IDs afterward | `InitialChoice`, `ChosenId`, `recordReceive`, `Routable`, `Step.retry` |
 | 9000 7.3 | Authenticate matching Initial, original and Retry connection IDs; reject missing or inconsistent values | `IdsMatch`, `ParameterValues`, `Step.badParameters` |
 | 9000 7.4 | Never send a parameter more than once in one transport parameters extension; duplicates received SHOULD be TRANSPORT_PARAMETER_ERROR | `ParameterValues` (`identifiers.Nodup`), a premise of `Step.configure`; `Step.badParameters` |
@@ -80,7 +80,7 @@ assumed, not proved.
 | 9000 17.2.2 | Server Initial token empty; client discards or closes on token-bearing server Initial | `Step.send`, `ClientToken`, `MayDiscard`, `PacketError.token` |
 | 9000 17.2.5.2, 17.2.5.3; 14.1 | Only first Retry before authenticated traffic; token fits receive datagram limit; preserve source ID, handshake and packet numbers; update Initial keys | `Step.retry`, `Step.noRetry`, `Restart` |
 | 9000 17.4 | Disabled spin ignores incoming values; administrative and random disabling belongs to wire sender | `Packet`, `Step.send`; protocol `SpinPolicyOk`, `SpinUseAllowed`, `SpinBitOk` |
-| 9000 18.2 | No client server-only parameters; active ID limit at least two; validate bounds and preferred address IDs | `ParameterValues`, `LocalValid`, `Step.badParameters` |
+| 9000 18.2 | No client server-only parameters; active ID limit at least two; validate bounds and preferred address IDs | `ParameterValues`, `LocalValid`, `Step.badParameters`, `Step.unreadableParameters` |
 | 9000 16, 19.3--19.16 | Every numeric frame field and vector length fits its wire varint | `WellFormedFrame`, `PacketError.encoding` |
 | 9000 19.3.1 | Reject ACK arithmetic underflow | `AckTailValid`, `WellFormedFrame`, `PacketError.encoding` |
 | 9000 19.6 | Reject CRYPTO extent overflow | `WellFormedFrame`, `PacketError.encoding`, `FrameFail.cryptoLimit` |
@@ -176,7 +176,7 @@ authentication and constant-time reset token comparison. It must use the keys,
 packet number spaces and generations prescribed here, and never decrypt 1-RTT
 before TLS completion. TLS implements RFC 9001 sections 4.2, 4.4, 4.6.1,
 8.1 to 8.4 and RFC 9369 section 5 (`TlsContract` and `TicketExecution`; ALPN and the parameter
-extension are `Step.noProtocol` and `Step.missingParameters`):
+extension are `Step.noProtocol`, `Step.missingParameters` and `Step.unreadableParameters`):
 TLS 1.3 or later, server identity authentication, version-compatible ALPN,
 transport parameter extension, no post-handshake CertificateRequest,
 EndOfEarlyData, compatibility records or TLS KeyUpdate. NewSessionTicket's
@@ -1457,6 +1457,7 @@ inductive Event where
   | readSecret (space : Space)
   | writeSecret (space : Space)
   | parameters (parameters : Parameters)
+  | unreadableParameters
   | complete (sentFinished verifiedFinished : Bool) (protocol : Option (List UInt8))
   | read (space : Space) (more : Nat)
   | write (space : Space) (data : List UInt8)
@@ -3131,6 +3132,16 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
         PeerVersionError s p error)
       (lasting : 3 * s.pto ≤ period) :
       Step s (.parameters p) [.closed error, .streamClosed] (closing s error [] period)
+  -- RFC 9000 section 7.4: "An endpoint MUST treat receipt of a transport
+  -- parameter with an invalid value as a connection error of type
+  -- TRANSPORT_PARAMETER_ERROR." Section 20.1: that code (0x08) is for
+  -- "transport parameters that were badly formatted, included an invalid
+  -- value, ...". The peer's extension_data has no reading as a `Parameters`
+  -- (`Unreadable`, QuicConnProtocol; tied to the bytes TLS took by
+  -- `UnreadableFrom`, QuicTlsFit), so there is no record to hand over.
+  | unreadableParameters (live : Live s.phase) (lasting : 3 * s.pto ≤ period) :
+      Step s .unreadableParameters [.closed .transportParameter, .streamClosed]
+        (closing s .transportParameter [] period)
   -- RFC 9368 sections 2.2 to 2.4: one connection, one conversion, no
   -- packet-number, CRYPTO, TLS or recovery reset. Selection can happen only
   -- after the authenticated client offer has been parsed. Before it, only
@@ -4742,7 +4753,7 @@ def ServerHelloAt (run : Run) (n : Nat) (sh : Tls.ServerHello) : Prop :=
 or ends the connection by its own choice. -/
 def TlsProgress : Event → Prop
   | .write _ _ | .deliver _ _ | .readSecret _ | .writeSecret _ | .parameters _
-  | .complete _ _ _ | .close _ _ | .alert _ => True
+  | .complete _ _ _ | .close _ _ | .alert _ | .unreadableParameters => True
   | _ => False
 
 /-- RFC 9001 sections 4.2, 4.4 and 4.6.1: the connection ends at the clock
