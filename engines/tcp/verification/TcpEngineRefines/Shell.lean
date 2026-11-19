@@ -87,7 +87,9 @@ theorem advance_rel (W : World B S)
     { body :=
         { tcb := { b.tcb with now := hnow }
           window := ⟨w.shape, w.runs, w.next, w.ready, w.held⟩
-          send := b.send
+          send := by
+            obtain ⟨base, text, rv, sv, hu, hu2, htext, c⟩ := b.send
+            exact ⟨base, text, rv, sv, hu, hu2, htext, ⟨c.cursor, c.packed, c.fin, c.quiet⟩⟩
           gather := b.gather
           board := ⟨q.words, q.span, q.una, q.marked, q.clear, q.count⟩
           deferredLen := b.deferredLen
@@ -99,12 +101,12 @@ theorem advance_rel (W : World B S)
           clock := hclock }
       outlets := ⟨rel.outlets.ip, rel.outlets.user⟩
       frame := ⟨rel.frame.pair, rel.frame.ipCapacity, rel.frame.userCapacity,
-        rel.frame.batchReserve, rel.frame.choice, rel.frame.serves⟩
+        rel.frame.batchReserve, rel.frame.choice, rel.frame.serves, rel.frame.recv⟩
       idle := rel.idle
       owed := rel.owed
       stale := rel.stale
       positions := have p := rel.positions
-        ⟨p.rcvHigh, p.window, p.scale, p.sendCapacity, p.sendEnd, p.sendWindow⟩ }
+        ⟨p.base, p.rcvHigh, p.window, p.scale, p.sendCapacity, p.sendEnd, p.sendWindow⟩ }
 
 /-! ## The loop -/
 
