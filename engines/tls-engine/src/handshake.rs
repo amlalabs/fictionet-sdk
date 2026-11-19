@@ -75,6 +75,28 @@ impl Reassembly {
         self.collect(record, start)
     }
 
+    fn prefix_byte(&self, record: &[u8], offset: usize) -> usize {
+        if offset < self.buffer.len() {
+            return self.buffer[offset] as usize;
+        }
+        record[offset - self.buffer.len()] as usize
+    }
+
+    fn incomplete(&self, record: &[u8]) -> bool {
+        let held = self.buffer.len();
+        if held >= HEADER {
+            return record.len() < self.target - held;
+        }
+        if record.len() < HEADER - held {
+            return true;
+        }
+        let high = self.prefix_byte(record, 1);
+        let middle = self.prefix_byte(record, 2);
+        let low = self.prefix_byte(record, 3);
+        let target = HEADER + high * 65536 + middle * 256 + low;
+        record.len() < target - held
+    }
+
     fn collect(&mut self, record: &[u8], start: usize) -> Result<Fragment, Error> {
         let mut start = start;
         let held = self.buffer.len();
@@ -166,6 +188,27 @@ impl Receiver {
     /// Consume the assembled message after using its body and transcript bytes.
     pub fn clear(&mut self) {
         self.fragments.clear();
+    }
+
+    /// Retain a record that ends before the next full handshake message.
+    /// Such a record can be committed with zero output slots. A complete
+    /// message or a continuation in a different epoch leaves the buffer intact.
+    pub(crate) fn retain_pending(&mut self, record: &[u8], epoch: Epoch) -> bool {
+        if !self.pending().is_empty() {
+            if !self.epoch.same(epoch) {
+                return false;
+            }
+        }
+        if !self.fragments.incomplete(record) {
+            return false;
+        }
+        match self.fragments.next(record, 0) {
+            Ok(Fragment::Pending) => {
+                self.epoch = epoch;
+                true
+            }
+            _ => unreachable!("the header and extent were checked before buffering"),
+        }
     }
 
     pub fn next_message(

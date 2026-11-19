@@ -290,6 +290,82 @@ private theorem short_incomplete (staged : Tls.Bytes) (short : staged.length < 4
   match staged, short with
   | [], _ | [_], _ | [_, _], _ | [_, _, _], _ => simp [TlsEngine.frameLength] at found
 
+private theorem prefix_byte (rust : handshake.Reassembly) (record : Slice U8) (offset : Usize)
+    (inside : offset.val < (Control.vecBytes rust.buffer ++ bytes record).length) :
+    handshake.Reassembly.prefix_byte rust record offset ⦃ value =>
+      value.val = (Control.vecBytes rust.buffer ++ bytes record)[offset.val].toNat ∧ value.val < 256 ⦄ := by
+  have held : (Control.vecBytes rust.buffer).length = rust.buffer.length := by simp [Control.vecBytes]
+  have incoming : (bytes record).length = record.length := by simp [bytes, Slice.length]
+  unfold handshake.Reassembly.prefix_byte
+  dsimp only
+  split
+  · next before =>
+    have bound : offset.val < rust.buffer.length := before
+    simp only [alloc.vec.Vec.index_slice_index]
+    step with alloc.vec.Vec.index_usize_spec as ⟨value, exactByte⟩
+    have cast := UScalar.cast_inBounds_spec .Usize value (by scalar_tac)
+    obtain ⟨wide, ran, val⟩ := ok_of_spec cast
+    have width : UScalar.cast .Usize value = wide := by simpa only [lift, Result.ok.injEq] using ran
+    simp only [width]
+    have stored : offset.val < (Control.vecBytes rust.buffer).length := by omega
+    rw [List.getElem_append_left stored]
+    simp [Control.vecBytes, byte_toNat, exactByte, val]
+    scalar_tac
+  · next past =>
+    have fromRecord : rust.buffer.length ≤ offset.val := Nat.le_of_not_gt past
+    step as ⟨start, position⟩
+    step as ⟨value, exactByte⟩
+    have cast := UScalar.cast_inBounds_spec .Usize value (by scalar_tac)
+    obtain ⟨wide, ran, val⟩ := ok_of_spec cast
+    have width : UScalar.cast .Usize value = wide := by simpa only [lift, Result.ok.injEq] using ran
+    simp only [width]
+    have beyond : (Control.vecBytes rust.buffer).length ≤ offset.val := by omega
+    rw [List.getElem_append_right beyond]
+    simp [bytes, byte_toNat, exactByte, val, held, position]
+    scalar_tac
+
+/-- Header lookahead classifies a proper prefix using the bytes already
+held and at most three octets of the incoming record. -/
+theorem incomplete (rust : handshake.Reassembly) (staged : Tls.Bytes) (record : Slice U8)
+    (held : Held rust staged) :
+    handshake.Reassembly.incomplete rust record ⦃ result =>
+      result = true ↔ TlsEngine.Incomplete (staged ++ bytes record) ⦄ := by
+  have heldBytes := held.1
+  have heldSize : staged.length = rust.buffer.length := by rw [← heldBytes]; simp [Control.vecBytes]
+  have received : (bytes record).length = record.length := by simp [bytes, Slice.length]
+  have frameSize : (staged ++ bytes record).length = rust.buffer.length + record.length := by
+    simp [heldSize, received]
+  unfold handshake.Reassembly.incomplete
+  simp only [handshake.HEADER]
+  split
+  · next header =>
+    have headerSize : 4 ≤ staged.length := by scalar_tac
+    obtain ⟨width, shorter⟩ := (ite_eq_right (Nat.not_lt.mpr headerSize)) ▸ held.2
+    have measured := (keep_header staged (bytes record) headerSize).trans width
+    step as ⟨remaining, length⟩
+    simp only [decide_eq_true_eq, UScalar.lt_equiv, TlsEngine.Incomplete, measured,
+      Option.some.injEq, forall_eq', frameSize]
+    scalar_tac
+  · next header =>
+    have shortHeld : rust.buffer.length < 4 := by scalar_tac
+    step as ⟨need, count⟩
+    split
+    · next short =>
+      exact (WP.spec_ok _).mpr (by simp [short_incomplete _ (by scalar_tac : (staged ++ bytes record).length < 4)])
+    · next enough =>
+      have whole : 4 ≤ (staged ++ bytes record).length := by scalar_tac
+      have whole' : 4 ≤ (Control.vecBytes rust.buffer ++ bytes record).length := by rwa [heldBytes]
+      step with prefix_byte as ⟨high, exactHigh, boundedHigh⟩
+      step with prefix_byte as ⟨middle, exactMiddle, boundedMiddle⟩
+      step with prefix_byte as ⟨low, exactLow, boundedLow⟩
+      step*
+      have measured := frame_length_header (staged ++ bytes record) whole
+      have demand : TlsEngine.Incomplete (staged ++ bytes record) ↔
+          (staged ++ bytes record).length < 4 + high.val * 65536 + middle.val * 256 + low.val := by
+        simp [TlsEngine.Incomplete, measured, exactHigh, exactMiddle, exactLow, heldBytes]
+      simp only [decide_eq_true_eq, UScalar.lt_equiv, demand, frameSize]
+      scalar_tac
+
 private theorem collect (rust : handshake.Reassembly) (record : Slice U8) (start : Usize)
     (inside : start.val ≤ record.val.length) (held : Held rust staged) :
     handshake.Reassembly.collect rust record start ⦃ out => Frames rust staged record start out ⦄ := by
@@ -538,6 +614,67 @@ theorem epoch_agrees (a b : handshake.Epoch) :
     handshake.Epoch.same a b = ok (decide (Epoch.spec a = Epoch.spec b)) := by
   cases a <;> cases b <;> simp [handshake.Epoch.same, Epoch.spec]
 
+private theorem incomplete_excludes_frame {whole frame rest : Tls.Bytes}
+    (incomplete : TlsEngine.Incomplete whole) (split : TlsEngine.Frame whole frame rest) : False := by
+  have header : 4 ≤ frame.length := by
+    by_contra! short
+    exact (Nat.lt_irrefl _ (short_incomplete frame short _ split.2))
+  have measure : TlsEngine.frameLength whole = some frame.length :=
+    split.1 ▸ (keep_header frame rest header).trans split.2
+  have impossible := incomplete _ measure
+  rw [split.1, List.length_append] at impossible
+  omega
+
+/-- The translated receiver retains a prefix exactly when no complete
+message is available and the key epoch permits continuation. A declined
+prefix leaves both the epoch and the buffer unchanged. -/
+theorem retain_pending (rx : handshake.Receiver) (staged : Tls.Bytes) (record : Slice U8)
+    (epoch : handshake.Epoch) (held : Held rx.fragments staged) :
+    handshake.Receiver.retain_pending rx record epoch ⦃ out =>
+      (out.1 = true ↔ (staged = [] ∨ Epoch.spec rx.epoch = Epoch.spec epoch) ∧
+        TlsEngine.Incomplete (staged ++ bytes record)) ∧
+      if out.1 then Held out.2.fragments (staged ++ bytes record) ∧ out.2.epoch = epoch
+      else out.2 = rx ⦄ := by
+  obtain ⟨checked, ran, classification⟩ := ok_of_spec (incomplete rx.fragments staged record held)
+  have accepts : checked = true → ∃ after,
+      handshake.Reassembly.next rx.fragments record 0#usize = ok (.Ok .Pending, after) ∧
+      Held after (staged ++ bytes record) := by
+    intro ready
+    obtain ⟨⟨out, next⟩, ranNext, frames⟩ := ok_of_spec (next rx.fragments record 0#usize (by scalar_tac) held)
+    cases out with
+    | Err _ => exact frames.elim
+    | Ok frame =>
+      cases frame with
+      | Pending => exact ⟨next, ranNext, by simpa [Frames] using frames.1⟩
+      | Assembled _ => exact (incomplete_excludes_frame (classification.mp ready) (by simpa using frames.2.2)).elim
+      | Direct _ => exact (incomplete_excludes_frame (classification.mp ready) (by simpa using frames.2.2.2.2)).elim
+  have emptyBuffer : (alloc.vec.Vec.deref rx.fragments.buffer).val = [] ↔ staged = [] := by
+    rw [← (pending rx.fragments held).2]
+    exact List.map_eq_nil_iff.symm
+  simp only [handshake.Receiver.retain_pending, handshake.Receiver.pending, (pending rx.fragments held).1,
+    bind_ok, core.slice.Slice.is_empty, Slice.length, List.length_eq_zero_iff, emptyBuffer, decide_eq_true_eq,
+    ran, epoch_agrees]
+  by_cases allowed : staged = [] ∨ Epoch.spec rx.epoch = Epoch.spec epoch
+  · cases checked with
+    | false =>
+      have complete : ¬ TlsEngine.Incomplete (staged ++ bytes record) := fun h => Bool.noConfusion (classification.mpr h)
+      by_cases empty : staged = []
+      · subst staged
+        simp only [List.nil_append] at complete
+        simp [complete]
+      · simp [empty, allowed.resolve_left empty, complete]
+    | true =>
+      obtain ⟨after, buffered, preserved⟩ := accepts rfl
+      have proper := classification.mp rfl
+      by_cases empty : staged = []
+      · subst staged
+        simp only [List.nil_append] at preserved proper
+        simp [buffered, preserved, proper]
+      · simp [empty, allowed.resolve_left empty, buffered, preserved, proper]
+  · have occupied : staged ≠ [] := fun h => allowed (.inl h)
+    have changed : Epoch.spec rx.epoch ≠ Epoch.spec epoch := fun h => allowed (.inr h)
+    simp [occupied, changed]
+
 /-- A nonempty continuation under a different read key is rejected before
 the framer sees or copies any of the new record's octets. -/
 theorem epoch_rejects (rx : handshake.Receiver) (record : Slice U8) (start : Usize)
@@ -562,6 +699,46 @@ private def recv : Result handshake.Receiver :=
 private theorem recv_starts : ∃ rx, recv = ok rx ∧ Held rx.fragments [] := by
   obtain ⟨fragments, ran, held⟩ := ok_of_spec (starts (alloc.vec.Vec.new U8))
   exact ⟨⟨fragments, .Plaintext⟩, by simp [recv, handshake.Receiver.new, ran], held⟩
+
+/-- A split Certificate header and its declared body length are retained
+under one epoch. Presenting the final body octet preserves that prefix
+for the complete-message path. -/
+theorem retain_pending_witness :
+    let width := receiveSlice [0#u8, 1#u8] (by scalar_tac)
+    let body := receiveSlice [7#u8] (by scalar_tac)
+    ∃ first second third : handshake.Receiver, recv = ok first ∧
+      handshake.Receiver.retain_pending first headerPrefix .Handshake = ok (true, second) ∧
+      handshake.Receiver.retain_pending second width .Handshake = ok (true, third) ∧
+      Held third.fragments [11, 0, 0, 1] ∧
+      handshake.Receiver.retain_pending third body .Handshake = ok (false, third) := by
+  dsimp only
+  let width := receiveSlice [0#u8, 1#u8] (by scalar_tac)
+  let body := receiveSlice [7#u8] (by scalar_tac)
+  have firstPrefix : TlsEngine.Incomplete ([] ++ bytes headerPrefix) := short_incomplete _ (by decide)
+  have bodyPrefix : TlsEngine.Incomplete (bytes headerPrefix ++ bytes width) := by
+    intro size measured
+    change some 5 = some size at measured
+    cases measured
+    decide
+  obtain ⟨first, built, starts⟩ := recv_starts
+  obtain ⟨⟨taken, second⟩, firstCall, takes, secondHeld⟩ :=
+    ok_of_spec (retain_pending first [] headerPrefix .Handshake starts)
+  have takenEq : taken = true := takes.mpr ⟨.inl rfl, firstPrefix⟩
+  subst taken
+  obtain ⟨⟨taken, third⟩, secondCall, takes, thirdHeld⟩ :=
+    ok_of_spec (retain_pending second (bytes headerPrefix) width .Handshake secondHeld.1)
+  have takenEq : taken = true := takes.mpr ⟨.inr (congrArg Epoch.spec secondHeld.2), bodyPrefix⟩
+  subst taken
+  obtain ⟨⟨taken, last⟩, thirdCall, takes, stays⟩ :=
+    ok_of_spec (retain_pending third (bytes headerPrefix ++ bytes width) body .Handshake thirdHeld.1)
+  cases taken with
+  | false => exact ⟨first, second, third, built, firstCall, secondCall, thirdHeld.1, by simpa using stays ▸ thirdCall⟩
+  | true =>
+    have wrong := (takes.mp rfl).2 5 (by decide)
+    exact (Nat.lt_irrefl 5 wrong).elim
+
+#print axioms retain_pending
+#print axioms retain_pending_witness
 
 /-- For any complete frame, report syntax errors before making the
 record-boundary decision for a decoded body. -/

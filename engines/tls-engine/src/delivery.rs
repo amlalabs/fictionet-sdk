@@ -189,9 +189,9 @@ impl<A: Aead, S> Read<A, Receive<S>> {
 impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize>
     Transport<Session<Connection<B, Write<A, Read<A, Receive<S>>>>, P, T>, Output<Received<B>>, N>
 {
-    /// Authenticate, preflight effects, and commit application or alert
-    /// delivery. A handshake result holds its original wire and plaintext
-    /// staging for subsequent message consumption.
+    /// Authenticate and commit application, alert and incomplete handshake
+    /// records after reserving their effects. Handshake content requiring
+    /// further processing keeps its original wire and plaintext staging.
     pub fn receive_content(&mut self, wire: Piece<B>, scratch: RecordScratch) -> ContentStep<B> {
         match self.preview_record(wire, scratch) {
             PreviewResult::Taken(reuse) => ContentStep::Taken(reuse),
@@ -214,13 +214,30 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, A: Aead, S, P, const T: usize, const N: usize
             _ => unreachable!("only an open read direction can admit a record"),
         };
         if matches!(plan, Delivery::Handshake) {
-            return ContentStep::Handshake(ready);
+            return self.retain_handshake_fragment(ready);
         }
         if !self.output_room(plan.slots()) {
             let (original, reuse) = ready.defer();
             return ContentStep::Blocked(original, reuse);
         }
         self.commit_delivery(ready, plan)
+    }
+
+    fn retain_handshake_fragment(&mut self, ready: RecordPreview<B>) -> ContentStep<B> {
+        let Some(session) = self.live_mut() else {
+            unreachable!("the checked handshake record belongs to a live endpoint");
+        };
+        let rx = &mut session.state.state.state;
+        let content = ready.content();
+        if !rx
+            .state
+            .receiver
+            .retain_pending(ready.payload(), content.epoch)
+        {
+            return ContentStep::Handshake(ready);
+        }
+        rx.commit(&content.opened_with);
+        ContentStep::Taken(ready.defer().1)
     }
 
     fn commit_delivery(&mut self, ready: RecordPreview<B>, plan: Delivery) -> ContentStep<B> {
