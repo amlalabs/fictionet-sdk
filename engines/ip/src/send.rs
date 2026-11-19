@@ -10,7 +10,8 @@ use crate::buffer::Buffer;
 use crate::config::LOOPBACK6;
 use crate::engine::{
     Frame, IcmpOutgoing, Ip, Key, Output, Recent, Route, Send, Sent, frame_storage, loopback4,
-    multicast4, multicast6, outgoing_storage, output_storage, route_on, route_tos,
+    multicast4, multicast6, outgoing_storage, output_storage, passed, push_over, route_on,
+    route_tos,
 };
 use crate::options::{pad_options4, put_options4, sendable_options4, strict_route4};
 use crate::types::{Address, END, Held};
@@ -317,6 +318,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// Whether `id` is in use for the tuple: `recent` keeps it for the same
     /// addresses and protocol and its lifetime is not over (`IpSpec.FreshId`).
     fn id_taken(&self, source: u32, destination: u32, protocol: u8, id: u16) -> bool {
+        let life = self.config.mdl();
         let mut k = 0;
         while k < self.recent.len() {
             if let Some(e) = self.recent.get(k) {
@@ -328,7 +330,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 } = e.key
                 {
                     if (s == source) & (d == destination) & (p == protocol) & (i == id) {
-                        if e.expires > self.now {
+                        if !passed(e.at, life, self.now) {
                             return true;
                         }
                     }
@@ -341,6 +343,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// The identifications in use for the tuple, one bit each.
     fn taken_ids(&self, source: u32, destination: u32, protocol: u8) -> [u64; 1024] {
+        let life = self.config.mdl();
         let mut taken = [0u64; 1024];
         let mut k = 0;
         while k < self.recent.len() {
@@ -353,7 +356,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 } = e.key
                 {
                     if (s == source) & (d == destination) & (p == protocol) {
-                        if e.expires > self.now {
+                        if !passed(e.at, life, self.now) {
                             let word = (i >> 6) as usize;
                             taken[word] |= 1u64 << (i & 63) as u32;
                         }
@@ -570,21 +573,21 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         if remember {
             if let (Address::V4(s), Address::V4(d)) = (head.source, head.destination) {
-                let _ = self.recent.push(Recent {
+                let _ = self.recent.push_back(Recent {
                     key: Key::V4 {
                         source: s,
                         destination: d,
                         protocol: head.protocol,
                         id: head.id,
                     },
-                    expires: self.now + self.config.mdl(),
+                    at: self.now,
                 });
                 self.skip_ids(head.draws);
             }
         }
         if history {
-            let p = sent_prefix(&frame, ipv6, self.now + 2 * self.config.mdl());
-            let _ = self.sent.push_over(p);
+            let p = sent_prefix(&frame, ipv6, self.now);
+            let _ = push_over(&mut self.sent, p);
             self.release_storage(evicted);
         }
         let _ = self.transmitted.push(frame);
@@ -629,7 +632,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if !sent {
             return false;
         }
-        let _ = self.icmp.pop();
+        let _ = self.icmp.pop_front();
         self.release_storage(charge);
         if error6 {
             self.error_send_credit -= 1000;
@@ -703,7 +706,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if !self.fits_after(charge, freed) {
             return false;
         }
-        let _ = self.icmp.pop();
+        let _ = self.icmp.pop_front();
         self.release_storage(freed);
         let _ = self.received.push(refused);
         self.storage += charge;
@@ -968,7 +971,7 @@ fn request_of<B: Buffer>(o: &IcmpOutgoing<B>) -> Send<B> {
 /// are the frame's own buffer only when that buffer holds nothing more;
 /// otherwise they are copied into a buffer of their own, so what the history
 /// keeps alive is exactly what it is charged for.
-fn sent_prefix<B: Buffer>(frame: &Frame<B>, ipv6: bool, expires: u64) -> Sent<B> {
+fn sent_prefix<B: Buffer>(frame: &Frame<B>, ipv6: bool, at: u64) -> Sent<B> {
     let room = if ipv6 { 1232usize } else { 548 };
     let head_len = frame.head_len as usize;
     let body_room = if room > head_len { room - head_len } else { 0 };
@@ -1005,7 +1008,7 @@ fn sent_prefix<B: Buffer>(frame: &Frame<B>, ipv6: bool, expires: u64) -> Sent<B>
         head: frame.head,
         head_len: frame.head_len,
         body,
-        expires,
+        at,
     }
 }
 
@@ -1375,7 +1378,6 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
             i += 1;
         }
-        let expires = self.now + 2 * self.config.mdl();
         let mut charge = 1 + 8;
         // Each fragment's charge from its lengths (`frame_storage`,
         // `kept_charge`): its header and data octets, the ICMP header
@@ -1406,14 +1408,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             }
             let _ = self.routes.push(r);
         }
-        let _ = self.recent.push(Recent {
+        let _ = self.recent.push_back(Recent {
             key: Key::V4 {
                 source,
                 destination,
                 protocol: head.protocol,
                 id,
             },
-            expires: self.now + self.config.mdl(),
+            at: self.now,
         });
         self.skip_ids(draws);
         let mut k = 0;
@@ -1422,8 +1424,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                 hop.next, &first, first_end, &later, later_end, icmp, &body, plan, k,
             );
             if history & (k >= new_removed) {
-                let kept = sent_prefix(&frame, false, expires);
-                let _ = self.sent.push_over(kept);
+                let kept = sent_prefix(&frame, false, self.now);
+                let _ = push_over(&mut self.sent, kept);
             }
             let _ = self.transmitted.push(frame);
             k += 1;

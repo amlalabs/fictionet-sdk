@@ -172,6 +172,11 @@ impl Config {
     pub fn mdl(&self) -> u64 {
         60000 + self.mdl_beyond_minute as u64
     }
+
+    /// How long a sent packet is kept for Path MTU reports: two MDLs.
+    pub fn sent_life(&self) -> u64 {
+        2 * self.mdl()
+    }
 }
 
 /// The loopback address ::1.

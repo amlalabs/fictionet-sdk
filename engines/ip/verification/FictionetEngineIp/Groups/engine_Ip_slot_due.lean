@@ -2,9 +2,11 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
+public import FictionetEngineIp.Groups.engine_Quote
 public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.types_Chain
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_passed
 public import FictionetEngineIp.Groups.types_Links_get
 public import FictionetEngineIp.Groups.types_Links_impl_next
 public import FictionetEngineIp.Groups.engine_expiry_report
@@ -37,8 +39,7 @@ def engine.Ip.slot_due
     match r.key with
     | engine.Key.V4 _ _ _ _ => ok (UScalar.cast .U64 self.config.timeout4)
     | engine.Key.V6 _ _ _ => ok 60000#u64
-  let i ← r.first + timeout
-  ok (i <= now)
+  engine.passed r.first timeout now
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::slot_due_at]:
     Source: 'engines/ip/src/engine.rs' -/
@@ -59,7 +60,7 @@ def engine.Ip.slot_due_at
 def engine.Ip.expire_slots_loop
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (now : Std.U64) (reports : Bool) (short : Bool)
+  (self : engine.Ip B Q S F H) (now : Std.U64) (reports : engine.Reports)
   (row : Std.Usize) (k : Std.Usize) (n : Std.Usize) :
   Result (engine.Ip B Q S F H)
   := do
@@ -69,11 +70,10 @@ def engine.Ip.expire_slots_loop
     let b ← engine.Ip.slot_due_at bufferBufferInst self row now
     let self1 ←
       if b
-      then engine.Ip.expire_slot bufferBufferInst self row reports short
+      then engine.Ip.expire_slot bufferBufferInst self row reports
       else ok self
     let k1 ← k + 1#usize
-    engine.Ip.expire_slots_loop bufferBufferInst self1 now reports short next
-      k1 n
+    engine.Ip.expire_slots_loop bufferBufferInst self1 now reports next k1 n
   else ok self
 partial_fixpoint
 
@@ -83,11 +83,10 @@ partial_fixpoint
 def engine.Ip.expire_slots
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (now : Std.U64) (reports : Bool) (short : Bool)
-  :
+  (self : engine.Ip B Q S F H) (now : Std.U64) (reports : engine.Reports) :
   Result (engine.Ip B Q S F H)
   := do
-  engine.Ip.expire_slots_loop bufferBufferInst self now reports short
+  engine.Ip.expire_slots_loop bufferBufferInst self now reports
     self.slot_chain.head 0#usize self.slot_chain.len
 
 end fictionet_engine_ip

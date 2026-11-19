@@ -733,6 +733,51 @@ fn an_echo_request_is_answered_with_its_data() {
     }
 }
 
+/// RFC 1122 3.2.2.6: an Echo Request larger than the path goes back with
+/// all of its data, in fragments, and the fragments put together are the
+/// reply.
+#[test]
+fn an_echo_request_larger_than_the_path_is_answered_whole_in_fragments() {
+    let mut rng = Rng(0xec40_0000_0000_0021);
+    let mut cfg = config();
+    cfg.mtu4 = 300;
+    let mut e: Engine = Ip::new(cfg, 0).unwrap();
+    for _ in 0..50 {
+        let id = rng.next() as u16;
+        let seq = rng.next() as u16;
+        let data = rng.sized(300, 1500);
+        let source = [192, 0, 2, 2 + rng.below(250) as u8];
+        let mut packet = Vec::new();
+        PacketBuilder::ipv4(source, HOST4, 64)
+            .icmpv4_echo_request(id, seq)
+            .write(&mut packet, &data)
+            .unwrap();
+        assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+        assert!(e.emit_icmp());
+        let mut frames = Vec::new();
+        while let Some(f) = e.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        assert!(frames.len() >= 2);
+        for f in &frames {
+            assert!(f.len() <= 300);
+        }
+        let message = tiled(&frames, 300, &[], &[]);
+        assert!(sums_to_ones(&[&message]));
+        let icmp = Icmpv4Slice::from_slice(&message).unwrap();
+        match icmp.icmp_type() {
+            Icmpv4Type::EchoReply(echo) => {
+                assert_eq!(echo.id, id);
+                assert_eq!(echo.seq, seq);
+            }
+            _ => panic!("not an echo reply"),
+        }
+        assert_eq!(icmp.payload(), &data[..]);
+        assert!(e.icmp.len() == 0);
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
 /// A waiting message with no next hop goes back up refused, carrying the
 /// octets the engine would have sent (`Transition.emitIcmpNoRoute`): the
 /// same Echo Reply, sent where a gateway exists, has exactly that ICMP
@@ -766,9 +811,13 @@ fn an_unroutable_icmp_message_is_refused_with_its_encoding() {
             Some(Output::Refused(r)) => r,
             _ => panic!("no refusal"),
         };
-        let frame = frame_bytes(&routed.take_transmitted().unwrap());
-        let ip = Ipv4Slice::from_slice(&frame).unwrap();
-        assert_eq!(refused.payload.bytes(), ip.payload().payload);
+        // The routed reply goes off-link, so in fragments of 576 octets when
+        // larger (RFC 1122 3.3.3); put together they are the refused payload.
+        let mut frames = Vec::new();
+        while let Some(f) = routed.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        assert_eq!(refused.payload.bytes(), &tiled(&frames, 576, &[], &[])[..]);
         assert_eq!(refused.protocol, 1);
         assert_eq!(refused.destination, Address::V4(u32::from_be_bytes(source)));
         assert!(sums_to_ones(&[refused.payload.bytes()]));
@@ -1490,7 +1539,79 @@ fn a_large_error_goes_in_fragments() {
         assert!(sums_to_ones(&[&message]));
         assert_eq!((message[0], message[1]), (3, 2));
         assert_eq!(&message[8..], &packet[..message.len() - 8]);
-        assert!(e.icmp.is_empty());
+        assert!(e.icmp.len() == 0);
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// The error builder writes the next-hop MTU of a Fragmentation Needed in
+/// the low 16 bits of the second word (RFC 1191 4) and the MTU of a Packet
+/// Too Big as the whole word, with code 0 (RFC 4443 3.2), as
+/// `IpSpec.errorMessage` and `IpSpec.IcmpEncoded` say.
+#[test]
+fn the_error_builder_writes_the_mtu_of_a_size_report() {
+    let mut rng = Rng(0x3104_0000_0000_0002);
+    for _ in 0..50 {
+        let mut e = engine();
+        let source4 = [192, 0, 2, 9];
+        let data = rng.sized(8, 64);
+        let mut packet = Vec::new();
+        PacketBuilder::ipv4(source4, HOST4, 64)
+            .write(&mut packet, IpNumber(99), &data)
+            .unwrap();
+        let mtu = rng.next() as u32;
+        let report = crate::engine::Report {
+            ipv6: false,
+            kind: 3,
+            code: 4,
+            pointer: mtu,
+            invoking: Held {
+                span: fictionet_codec::parse::Span {
+                    start: 0,
+                    end: packet.len(),
+                },
+                buf: buf(packet),
+            },
+        };
+        e.error_action(report, crate::engine::Quote::Longest);
+        assert!(e.emit_icmp());
+        let bytes = frame_bytes(&e.take_transmitted().unwrap());
+        let ip = Ipv4Slice::from_slice(&bytes).unwrap();
+        let icmp = Icmpv4Slice::from_slice(ip.payload().payload).unwrap();
+        match icmp.icmp_type() {
+            Icmpv4Type::DestinationUnreachable(
+                etherparse::icmpv4::DestUnreachableHeader::FragmentationNeeded { next_hop_mtu },
+            ) => assert_eq!(next_hop_mtu as u32, mtu & 0xffff),
+            _ => panic!("not a Fragmentation Needed"),
+        }
+        assert_eq!(recount(&mut e), e.storage());
+
+        let source6 = [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9];
+        let packet = ipv6_packet(source6, IpNumber(99), &data);
+        let mtu = rng.next() as u32;
+        let report = crate::engine::Report {
+            ipv6: true,
+            kind: 2,
+            code: rng.next() as u8,
+            pointer: mtu,
+            invoking: Held {
+                span: fictionet_codec::parse::Span {
+                    start: 0,
+                    end: packet.len(),
+                },
+                buf: buf(packet),
+            },
+        };
+        e.error_action(report, crate::engine::Quote::Longest);
+        assert!(e.emit_icmp());
+        let bytes = frame_bytes(&e.take_transmitted().unwrap());
+        let icmp = Icmpv6Slice::from_slice(&bytes[40..]).unwrap();
+        assert!(icmp.is_checksum_valid(HOST6, source6));
+        match icmp.icmp_type() {
+            Icmpv6Type::PacketTooBig { mtu: written } => assert_eq!(written, mtu),
+            _ => panic!("not a Packet Too Big"),
+        }
+        assert_eq!(icmp.code_u8(), 0);
         assert_eq!(recount(&mut e), e.storage());
     }
 }
@@ -1538,13 +1659,13 @@ fn an_encoded_icmp_message_needs_room_only_for_its_successor() {
             assert_eq!(e.emit_icmp(), goes);
             if goes {
                 assert_eq!(e.storage(), after);
-                assert!(e.icmp.is_empty());
+                assert!(e.icmp.len() == 0);
                 assert_eq!(e.transmitted.len(), 1);
             } else {
                 assert_eq!(e.storage(), waiting);
                 assert_eq!(e.icmp.len(), 1);
                 assert!(e.transmitted.is_empty());
-                assert!(e.recent.is_empty());
+                assert!(e.recent.len() == 0);
             }
             assert_eq!(recount(&mut e), e.storage());
         }
@@ -1878,6 +1999,66 @@ fn time_moves_when_its_reports_do_not_fit() {
     assert!(!e.step(Message::Tick(29_999)));
 }
 
+/// Any 64-bit clock works (owner decision 1): no time is added to, so a
+/// reassembly, an Identification and a sent packet written one MDL before
+/// 2^62, or before `u64::MAX`, each live exactly their lifetimes, the sent
+/// packet across the tick to that clock.
+#[test]
+fn rows_live_their_lifetimes_up_to_the_last_clock() {
+    let mut cfg = config();
+    cfg.discover4 = true;
+    let mdl = cfg.mdl();
+    let source = [198, 51, 100, 7];
+    let payload = std::vec![5u8; 64];
+    let parts = fragments_at(9, source, &payload, &[0, 32, 64]);
+    for last in [1u64 << 62, u64::MAX] {
+        let start = last - mdl;
+        let mut e: Engine = Ip::new(cfg, start).unwrap();
+        assert!(e.step(Message::Send(udp_send([192, 0, 2, 9], false, &[1]))));
+        assert!(e.take_transmitted().is_some());
+        assert!(e.step(Message::Packet4(buf(parts[0].clone()), LinkCast::Unicast)));
+        let rows = |e: &Engine| (e.slots.len(), e.recent.len(), e.sent.len());
+        assert_eq!(rows(&e), (1, 1, 1));
+        assert!(e.step(Message::Tick(start + 29_999)));
+        assert_eq!(rows(&e), (1, 1, 1));
+        // The reassembly's timeout: it goes with its Time Exceeded.
+        assert!(e.step(Message::Tick(start + 30_000)));
+        assert_eq!(rows(&e), (0, 1, 1));
+        assert!(e.emit_icmp());
+        let frame = e.take_transmitted().unwrap();
+        let bytes = frame_bytes(&frame);
+        let ip = Ipv4Slice::from_slice(&bytes).unwrap();
+        assert_eq!(ip.header().destination(), source);
+        // The report is a datagram of its own, with its own two rows.
+        assert_eq!(rows(&e), (0, 2, 2));
+        assert!(e.step(Message::Tick(last - 1)));
+        assert_eq!(rows(&e), (0, 2, 2));
+        // One MDL after the send its Identification is free; its sent
+        // packet lives on across the tick to `last`.
+        assert!(e.step(Message::Tick(last)));
+        assert_eq!(rows(&e), (0, 1, 2));
+        assert_eq!(e.now(), last);
+        if last < u64::MAX {
+            assert!(e.step(Message::Tick(last + 30_000 - 1)));
+            assert_eq!(rows(&e), (0, 1, 2));
+            assert!(e.step(Message::Tick(last + 30_000)));
+            assert_eq!(rows(&e), (0, 0, 2));
+            assert!(e.step(Message::Tick(last + mdl - 1)));
+            assert_eq!(rows(&e), (0, 0, 2));
+            assert!(e.step(Message::Tick(last + mdl)));
+            assert_eq!(rows(&e), (0, 0, 1));
+            assert!(e.step(Message::Tick(last + mdl + 30_000)));
+            assert_eq!(rows(&e), (0, 0, 0));
+        } else {
+            // The clock stays at its last value; time does not go back.
+            assert!(e.step(Message::Tick(last)));
+            assert!(!e.step(Message::Tick(last - 1)));
+            assert_eq!(rows(&e), (0, 1, 2));
+        }
+        assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
 /// `paths` paths lowered by a Too Big at 0; a one-octet send at 300000
 /// whose history row expires at 540000; with `due_slot`, a lone later
 /// fragment at 450000 whose reassembly is due at 570000 (no report: it has
@@ -1926,7 +2107,7 @@ fn aging_tick(paths: u8, due_slot: bool, below: u64) -> (Engine, u64) {
         assert_eq!(e.paths.len(), paths as usize);
         // The rows of those sends expire; no path is due yet.
         assert!(e.step(Message::Tick(300000)));
-        assert!(e.sent.is_empty());
+        assert!(e.sent.len() == 0);
         assert!(e.take_received().is_none());
         assert!(e.step(Message::Send(send([192, 0, 2, 100], 1))));
         assert!(e.take_transmitted().is_some());
@@ -1953,9 +2134,9 @@ fn aging_tick(paths: u8, due_slot: bool, below: u64) -> (Engine, u64) {
     assert_eq!(e.storage(), before);
     assert!(e.step(Message::Tick(600000)));
     assert_eq!(e.now(), 600000);
-    assert!(e.sent.is_empty());
+    assert!(e.sent.len() == 0);
     assert_eq!(e.slots.len(), 2);
-    assert!(e.icmp.is_empty());
+    assert!(e.icmp.len() == 0);
     assert_eq!(recount(&mut e), e.storage());
     (e, before)
 }
@@ -2204,9 +2385,9 @@ fn last_free_identification() {
                         protocol: 17,
                         id,
                     },
-                    expires: 1000,
+                    at: 0,
                 };
-                assert!(e.recent.push(kept).is_ok());
+                assert!(e.recent.push_back(kept).is_ok());
             }
         }
         e

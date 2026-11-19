@@ -18,12 +18,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::types::Fifo]
-    Source: 'engines/ip/src/types.rs'
-    Visibility: public -/
-structure types.Fifo (T : Type _) (N : Std.Usize) where
-  slots : Array (Option T) N
-  head : Std.Usize
-  len : Std.Usize
+/-- [fictionet_engine_ip::engine::DueReports]
+    Source: 'engines/ip/src/engine.rs' -/
+structure engine.DueReports where
+  reports : Std.Usize
+  added : Std.U64
+  freed : Std.U64
 
 end fictionet_engine_ip
