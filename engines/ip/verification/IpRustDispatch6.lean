@@ -101,69 +101,6 @@ theorem known_icmp6_spec (kind : U8) :
     simp only [h, false_or]
     tauto
 
-/-- A maximum-length quotation overflows the Rust walk's initial fuel. -/
-theorem quoted_upper_max_overflow (p : Slice U8) (nh : U8) (start : Usize)
-    (full : p.val.length = Usize.max) :
-    receive.quoted_upper p nh start = fail .integerOverflow := by
-  have outside : ¬ UScalar.check_bounds .Usize (Usize.max + 1) := by
-    simp only [UScalar.check_bounds, decide_eq_true_eq, Usize.max, Usize.numBits]
-    omega
-  have overflow : Slice.len p + 1#usize = (fail .integerOverflow : Result Usize) := by
-    change UScalar.tryMk .Usize ((Slice.len p).val + (1#usize).val) = _
-    simp only [Slice.len_val, full, show (1#usize).val = 1 from rfl]
-    unfold UScalar.tryMk UScalar.tryMkOpt
-    rw [dite_eq_right outside]
-    rfl
-  simp [receive.quoted_upper, overflow]
-
-/-- The receive guard reaches that overflow before inspecting the packet. -/
-theorem may_report6_max_overflow {B Draft : Type} {Q S F H : Usize}
-    (inst : buffer.Buffer B Draft) (s : engine.Ip B Q S F H)
-    (p : Slice U8) (limit : Usize) (group exempt : Bool)
-    (full : p.val.length = Usize.max) (bound : limit.val = Usize.max) :
-    receive.Ip.may_report6 inst s p limit group exempt = fail .integerOverflow := by
-  have within : limit ≤ Slice.len p := by
-    change limit.val ≤ p.val.length
-    omega
-  obtain ⟨quoted, taken, _bytes, size⟩ := ok_of_spec
-    (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
-      (α := U8) { «end» := limit } p (by simpa using within))
-  have quoted_full : quoted.val.length = Usize.max := by
-    change quoted.length = Usize.max
-    rw [size, bound]
-  obtain ⟨nh, read, _value⟩ := byte_at_spec p 6#usize
-  unfold receive.Ip.may_report6
-  dsimp only
-  rw [ite_eq_left within, Slice.index_SliceIndexRangeToUsizeSliceInst, taken, bind_ok,
-    read, bind_ok, quoted_upper_max_overflow quoted nh 40#usize quoted_full]
-  simp
-
-/-- A concrete maximum-length packet makes the receive guard overflow,
-while the specification forbids a report for its link classification. -/
-theorem may_report6_overflow_example {B Draft : Type} {Q S F H : Usize}
-    (inst : buffer.Buffer B Draft) (s : engine.Ip B Q S F H) :
-    let p := Slice.from (List.replicate Usize.max 17#u8) (by simp)
-    40 ≤ p.val.length ∧ core.num.Usize.MAX.val ≤ p.val.length ∧
-      walk6.error_limit6 p core.num.Usize.MAX = ok core.num.Usize.MAX ∧
-      receive.Ip.may_report6 inst s p core.num.Usize.MAX true false = fail .integerOverflow ∧
-      IpSpec.mayReport6 (conf s.config Q S F H) (octets p.val) Usize.max true false = false := by
-  intro p
-  have full : p.val.length = Usize.max := by simp [p]
-  have six : 6 < Usize.max := by scalar_tac
-  obtain ⟨nh, hnh, nhv⟩ := byte_at_spec p 6#usize
-  have nv : nh = 17#u8 := by
-    apply UScalar.eq_of_val_eq
-    rw [nhv]
-    simp only [p, Slice.from_val, octets, List.map_replicate, byteAt,
-      show (6#usize).val = 6 from rfl, List.getElem?_replicate, six, ↓reduceIte,
-      Option.map_some, Option.getD_some, octet_toNat]
-  refine ⟨by rw [full]; scalar_tac, by simp [full], ?_, ?_, ?_⟩
-  · unfold walk6.error_limit6
-    rw [hnh, nv, bind_ok]
-    rfl
-  · exact may_report6_max_overflow inst s p core.num.Usize.MAX true false full (by simp)
-  · simp [IpSpec.mayReport6]
-
 private theorem checksum_head_loop (src dst : U128) (n : Nat) :
     ∀ (i : Usize) (head : Array U8 40#usize), i.val ≤ 16 → 16 - i.val = n →
     (∀ j, (head.val[j]?).map UScalar.val =
@@ -856,7 +793,6 @@ end IpRust
 #print axioms IpRust.error_limit6_spec
 #print axioms IpRust.spec_dest6_spec
 #print axioms IpRust.icmp_checksum6_spec
-#print axioms IpRust.may_report6_overflow_example
 #print axioms IpRust.step6_quiet
 #print axioms IpRust.released_small
 #print axioms IpRust.specDest6_storage

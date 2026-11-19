@@ -1403,9 +1403,82 @@ theorem fragment4_finish {Draft : Type} {draft : Draft → List U8} {Q S F H : U
   exact hrun
 
 end FinishArm
+
+section Join
+
+variable {B : Type} (bytes : B → List U8)
+
+/-- The cases of `fragment4` (`Receive4` on a fragment): every fragment is one
+arm's, in the Rust's test order, given the `keep` arm (`keep`, I5's
+`fragment4_keep` statement). -/
+theorem fragment4_cases {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m)
+    (packet : B) (ihl total : Usize)
+    (link : types.LinkCast) (call : Fragment4Call bytes s packet ihl total link)
+    (arms : Dispatch4Arms bytes inst s m)
+    (keep : IpSpec.Aligned (IpSpec.piece4 (octets (bytes packet))) →
+      20 + (IpSpec.piece4 (octets (bytes packet))).finish ≤
+        IpSpec.limit4 (conf s.config Q S F H) →
+      IpSpec.Available (conf s.config Q S F H) m (IpSpec.key4 (octets (bytes packet))) →
+      (∀ r, m.lookup (IpSpec.key4 (octets (bytes packet))) = some r →
+        IpSpec.EndFits r.fragments r.last (IpSpec.piece4 (octets (bytes packet)))) →
+      (∃ code, IpSpec.ReassemblyEcn
+        (accumulated4 (conf s.config Q S F H) m (octets (bytes packet)) (linkCast link)).fragments
+          code) →
+      (∀ n z, ¬ IpSpec.Finished
+        (accumulated4 (conf s.config Q S F H) m (octets (bytes packet)) (linkCast link)) n z) →
+      Fragment4Step bytes inst s m packet ihl total link) :
+    Fragment4Step bytes inst s m packet ihl total link := by
+  by_cases shape : IpSpec.Aligned (IpSpec.piece4 (octets (bytes packet))) ∧
+      20 + (IpSpec.piece4 (octets (bytes packet))).finish ≤ IpSpec.limit4 (conf s.config Q S F H)
+  swap
+  · apply fragment4_irregularShape bytes laws s m rel kept packet ihl total link call
+    by_cases a : IpSpec.Aligned (IpSpec.piece4 (octets (bytes packet)))
+    · exact .inr (Nat.lt_of_not_le (fun h => shape ⟨a, h⟩))
+    · exact .inl a
+  obtain ⟨aligned, fits⟩ := shape
+  by_cases full : m.lookup (IpSpec.key4 (octets (bytes packet))) = none ∧
+      (conf s.config Q S F H).slots ≤ m.slots.length
+  · exact fragment4_full bytes laws s m rel kept packet ihl total link call aligned fits full.1
+      full.2
+  have room : IpSpec.Available (conf s.config Q S F H) m (IpSpec.key4 (octets (bytes packet))) := by
+    unfold IpSpec.Available
+    by_cases look : m.lookup (IpSpec.key4 (octets (bytes packet))) = none
+    · exact .inr (Nat.lt_of_not_le (fun h => full ⟨look, h⟩))
+    · exact .inl look
+  by_cases bad : ∃ r, m.lookup (IpSpec.key4 (octets (bytes packet))) = some r ∧
+      ¬ IpSpec.EndFits r.fragments r.last (IpSpec.piece4 (octets (bytes packet)))
+  · obtain ⟨r, held, notFits⟩ := bad
+    exact fragment4_irregularEnd bytes laws s m rel kept packet ihl total link call aligned fits r
+      held notFits
+  have ends : ∀ r, m.lookup (IpSpec.key4 (octets (bytes packet))) = some r →
+      IpSpec.EndFits r.fragments r.last (IpSpec.piece4 (octets (bytes packet))) := by
+    intro r held
+    by_contra h
+    exact bad ⟨r, held, h⟩
+  by_cases compatible : ∃ code, IpSpec.ReassemblyEcn
+      (accumulated4 (conf s.config Q S F H) m (octets (bytes packet)) (linkCast link)).fragments
+        code
+  swap
+  · exact fragment4_ecnConflict bytes laws s m rel kept packet ihl total link call aligned fits
+      room ends (fun code h => compatible ⟨code, h⟩)
+  by_cases done : ∃ n z, IpSpec.Finished
+      (accumulated4 (conf s.config Q S F H) m (octets (bytes packet)) (linkCast link)) n z
+  · obtain ⟨n, z, done⟩ := done
+    by_cases sized : z.header.length + n ≤ IpSpec.limit4 (conf s.config Q S F H)
+    · exact fragment4_finish bytes laws s m rel kept packet ihl total link call aligned fits room
+        ends compatible n z done sized arms
+    · exact fragment4_finishOversize bytes laws s m rel kept packet ihl total link call aligned fits
+        room ends compatible n z done (by omega)
+  · exact keep aligned fits room ends compatible (fun n z h => done ⟨n, z, h⟩)
+
+end Join
 end IpRust
 
 #print axioms IpRust.writeAt_get
 #print axioms IpRust.gather_spec
 #print axioms IpRust.finish4_spec
 #print axioms IpRust.fragment4_finish
+#print axioms IpRust.fragment4_cases
