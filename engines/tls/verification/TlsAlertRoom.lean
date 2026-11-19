@@ -756,19 +756,30 @@ theorem Supported.six {w : Codec} {k : Crypto} {cfg : Config} (supported : Suppo
   have := supported.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   omega
 
-/-- What a closing path shows the caller (R4): its observations end with the
-input's silent step, a close_notify record sealed under the alert key, and
-the write close. -/
-def ClosesWith (w : Codec) (k : Crypto) (cfg : Config) (pre observations : List Observation) :
-    Prop :=
-  ∃ c d wire, SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 0⟩) d wire ∧
+/-- What a closing path shows the caller (R4, R7): its observations end with
+the input's silent step, a close_notify record sealed by `c`, the state the
+close was taken in, under its alert key, and the write close. -/
+def ClosesWith (w : Codec) (k : Crypto) (cfg : Config) (c : State)
+    (pre observations : List Observation) : Prop :=
+  ∃ d wire, SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 0⟩) d wire ∧
     observations = pre ++ [.silent, .output (some (.wire wire)), .output (some .closeWrite)]
 
-/-- What an ordinary cancel shows the caller: a user_canceled record. -/
-def CancelsWith (w : Codec) (k : Crypto) (cfg : Config) (pre observations : List Observation) :
-    Prop :=
-  ∃ c d wire, SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 90⟩) d wire ∧
+/-- What an ordinary cancel shows the caller (R7): a user_canceled record
+sealed by `c`, the state the cancel was taken in, under its alert key, and
+`c'`, the state after the cancel. -/
+def CancelsWith (w : Codec) (k : Crypto) (cfg : Config) (c : State)
+    (pre observations : List Observation) (c' : State) : Prop :=
+  ∃ d wire, SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 90⟩) d wire ∧
+    c' = { d with writeCanceled := true } ∧
     observations = pre ++ [.silent, .output (some (.wire wire))]
+
+/-- A state that holds nothing is its own drained form. -/
+theorem State.outgoing_nil_self {c : State} (empty : c.outgoing = []) :
+    { c with outgoing := [] } = c := by
+  cases c
+  simp only at empty
+  subst empty
+  rfl
 
 /-- Section 6.1: from a reachable endpoint that has not failed and whose
 write side is open, draining, flushing and then `.close` sends close_notify
@@ -778,8 +789,9 @@ theorem close_enabled {e : Endpoint} (supported : Supported w k cfg) (reach : Re
     ∃ actions observations e', Path w k cfg e actions observations e' ∧
       (∀ a ∈ actions, a = .drain ∨ a = .input .flush ∨ a = .input .close) ∧
       e'.connection.writeClosed = true ∧ e'.connection.failed = false ∧ e'.output = [] ∧
+      e'.connection.outgoing = [] ∧
       e'.connection.writeCanceled = e.connection.writeCanceled ∧
-      ∃ pre, ClosesWith w k cfg pre observations := by
+      ∃ pre, ClosesWith w k cfg { e.connection with outgoing := [] } pre observations := by
   obtain ⟨xs, os, quiet, own⟩ := quiet_path supported running
   have reachQ := quiet.reachable reach
   obtain ⟨d, wire, record⟩ := reachable_alert_record supported reachQ running open_ ⟨1, 0⟩
@@ -787,7 +799,7 @@ theorem close_enabled {e : Endpoint} (supported : Supported w k cfg) (reach : Re
   have tail := input_drain_path step (by have := supported.six; simp; omega)
   have same := record.same
   unfold SameButWrite at same
-  refine ⟨_, _, _, quiet.append tail, ?_, rfl, ?_, rfl, ?_, os, _, d, wire, record, by simp⟩
+  refine ⟨_, _, _, quiet.append tail, ?_, rfl, ?_, rfl, ?_, ?_, os, d, wire, record, by simp⟩
   · intro a mem
     simp only [List.mem_append, List.mem_cons, List.mem_replicate] at mem
     rcases mem with mem | rfl | ⟨_, rfl⟩
@@ -797,6 +809,8 @@ theorem close_enabled {e : Endpoint} (supported : Supported w k cfg) (reach : Re
   · show d.failed = false
     rw [same]
     exact running
+  · show d.outgoing = []
+    rw [same]
   · show d.writeCanceled = e.connection.writeCanceled
     rw [same]
 
@@ -813,10 +827,12 @@ theorem cancel_enabled {e : Endpoint} (supported : Supported w k cfg) (reach : R
       .input .cancel ∈ actions ∧
       e'.connection.writeCanceled = true ∧ e'.connection.failed = false ∧ e'.output = [] ∧
       ((¬ AlertRoom k cfg { e.connection with outgoing := [] } 2 ∧
-          e'.connection.writeClosed = true ∧ ∃ pre, ClosesWith w k cfg pre observations) ∨
+          e'.connection.writeClosed = true ∧
+          ∃ pre, ClosesWith w k cfg { e.connection with outgoing := [] } pre observations) ∨
         (AlertRoom k cfg { e.connection with outgoing := [] } 2 ∧
           e'.connection.writeClosed = false ∧ AlertRoom k cfg e'.connection 1 ∧
-          ∃ pre, CancelsWith w k cfg pre observations)) := by
+          ∃ pre, CancelsWith w k cfg { e.connection with outgoing := [] } pre observations
+            e'.connection)) := by
   obtain ⟨xs, os, quiet, own⟩ := quiet_path supported running
   have reachQ := quiet.reachable reach
   have actionsOk : ∀ n (a : Action), a ∈ xs ++ (.input .cancel :: List.replicate n .drain) →
@@ -839,7 +855,7 @@ theorem cancel_enabled {e : Endpoint} (supported : Supported w k cfg) (reach : R
     have failedD : d.failed = false := by rw [same]; exact running
     have closedD : d.writeClosed = false := by rw [same]; exact open_
     refine ⟨_, _, _, path, actionsOk _, hasCancel _, rfl, failedD, rfl,
-      Or.inr ⟨room, closedD, ?_, os, _, d, wire, record, by simp⟩⟩
+      Or.inr ⟨room, closedD, ?_, os, d, wire, record, rfl, by simp⟩⟩
     exact reachable_alert_room supported (path.reachable reach) failedD closedD
   · obtain ⟨d, wire, record⟩ := reachable_alert_record supported reachQ running open_ ⟨1, 0⟩
     have step := Step.cancelClose { e.connection with outgoing := [] } d wire running open_ fresh room record rfl
@@ -848,11 +864,14 @@ theorem cancel_enabled {e : Endpoint} (supported : Supported w k cfg) (reach : R
     unfold SameButWrite at same
     have failedD : d.failed = false := by rw [same]; exact running
     exact ⟨_, _, _, quiet.append tail, actionsOk _, hasCancel _, rfl, failedD, rfl,
-      Or.inl ⟨room, rfl, os, _, d, wire, record, by simp⟩⟩
+      Or.inl ⟨room, rfl, os, d, wire, record, by simp⟩⟩
 
 /-- Section 6.1: a cancel is always followed by a closed write side, with the
 connection still up. The caller sees close_notify then the write close last;
-with two records left under the alert key, user_canceled before them. -/
+with two records left under the alert key, user_canceled before them. Each
+record is sealed by the state its input was taken in (R7): the drained
+endpoint for the cancel, and for the close either the same state (one record
+left, `cancelClose`) or the state after the cancel. -/
 theorem cancel_then_close {e : Endpoint} (supported : Supported w k cfg) (reach : Reachable w k cfg e)
     (running : e.connection.failed = false) (open_ : e.connection.writeClosed = false)
     (fresh : e.connection.writeCanceled = false) :
@@ -861,22 +880,32 @@ theorem cancel_then_close {e : Endpoint} (supported : Supported w k cfg) (reach 
       .input .cancel ∈ actions ∧
       e'.connection.writeCanceled = true ∧ e'.connection.writeClosed = true ∧
       e'.connection.failed = false ∧ e'.output = [] ∧
-      ∃ pre, ClosesWith w k cfg pre observations ∧
+      ∃ pre,
+        (¬ AlertRoom k cfg { e.connection with outgoing := [] } 2 →
+          ClosesWith w k cfg { e.connection with outgoing := [] } pre observations) ∧
         (AlertRoom k cfg { e.connection with outgoing := [] } 2 →
-          ∃ c d wire, SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 90⟩) d wire ∧
-            .output (some (.wire wire)) ∈ pre) := by
+          ∃ mid cpre cobs,
+            CancelsWith w k cfg { e.connection with outgoing := [] } cpre cobs mid ∧
+            cobs <+: pre ∧ ClosesWith w k cfg mid pre observations) := by
   obtain ⟨xs, os, e1, p1, own1, has1, canceled, failed1, drained1, branch⟩ :=
     cancel_enabled supported reach running open_ fresh
-  rcases branch with ⟨noRoom, closed, pre, closes⟩ | ⟨_, open1, _, pre1, c1, d1, wire1, record1, obs1⟩
+  rcases branch with ⟨noRoom, closed, pre, closes⟩ |
+    ⟨room, open1, _, pre1, d1, wire1, record1, mid1, obs1⟩
   · refine ⟨xs, os, e1, p1, fun a mem => ?_, has1, canceled, closed, failed1, drained1, pre,
-      closes, fun room => absurd room noRoom⟩
+      fun _ => closes, fun room => absurd room noRoom⟩
     rcases own1 a mem with h | h | h <;> simp [h]
-  · obtain ⟨ys, qs, e2, p2, own2, closed2, failed2, drained2, kept, pre2, c2, d2, wire2, record2,
+  · obtain ⟨ys, qs, e2, p2, own2, closed2, failed2, drained2, _, kept, pre2, d2, wire2, record2,
       obs2⟩ := close_enabled supported (p1.reachable reach) failed1 open1
+    have held1 : d1.outgoing = [] := congrArg State.outgoing record1.same
+    have empty1 : e1.connection.outgoing = [] := by rw [mid1]; exact held1
+    have closes2 : ClosesWith w k cfg { e1.connection with outgoing := [] } (os ++ pre2)
+        (os ++ qs) := ⟨d2, wire2, record2, by rw [obs2]; simp⟩
+    rw [State.outgoing_nil_self empty1] at closes2
     refine ⟨xs ++ ys, os ++ qs, e2, p1.append p2, fun a mem => ?_, List.mem_append_left _ has1,
       kept.trans canceled, closed2, failed2, drained2, os ++ pre2,
-      ⟨c2, d2, wire2, record2, by rw [obs2]; simp⟩,
-      fun _ => ⟨c1, d1, wire1, record1, by rw [obs1]; simp⟩⟩
+      fun noRoom => absurd room noRoom,
+      fun _ => ⟨e1.connection, pre1, os, ⟨d1, wire1, record1, mid1, obs1⟩,
+        List.prefix_append _ _, closes2⟩⟩
     rcases List.mem_append.mp mem with mem | mem
     · rcases own1 a mem with h | h | h <;> simp [h]
     · rcases own2 a mem with h | h | h <;> simp [h]
