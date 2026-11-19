@@ -1,8 +1,43 @@
-# engine-ssh handoff (2026-11-18, end of round 23; "round 15" of the 2026-11-18 chain)
+# engine-ssh handoff (2026-11-18, end of round 24; "round 16" of the 2026-11-18 chain)
 
 Branch rebuild/engine-ssh. Work follows crm/ideas/lane-briefs-fable-20261118/ssh.md (Fable,
 2026-11-18) in its order. Owner decisions: crm/ideas/lane-decisions-20261118.md. The old branch
 of the same name (2026-11-15) is kept as rebuild/engine-ssh-20261115.
+
+## Done in round 24
+Main did not move (5a98eb194c, already merged). Axioms of every new theorem: propext,
+Classical.choice, Quot.sound.
+- 71bf21a8b0, Fable check of round 23 (statement-level, fixed by strengthening as the finding
+  proposed): `Laws.filterDisplay` is now guarded, `∀ b, Fits (c.codec.filterDisplay (m.bytes b))
+  → ∃ b', ...`, like the other byte-returning laws. `ReceiveFits.display` asks the machine limit
+  only for a taken always-display DEBUG that is not skipped; it reaches `receive_message_spec`
+  through `DispatchRoom.display`. `World.Supported.displayFits` is deleted; `laws_worldOf`
+  proves the guarded law with no assumption on the filter. Witness, SshRefines/Display.lean:
+  `caret` (caret notation, each control character as two characters) lengthens text
+  (`caret_lengthens`), has no bound over all texts (`caret_unbounded`), and meets the
+  hypotheses: `caretConfig` is valid and supported, `caret_laws`, and `caret_receiveFits` in
+  every spec state for a text of at most half of memory. A receive run that filters a DEBUG
+  text goes with the witness runs (Next, item 2).
+- a1887f27dd, brief step 6 (process), SshRefines/Continue.lean: `remaining_kept` (a plan less
+  the completed methods as a multiset is the plan with each name's first occurrences left
+  out, which is what the Rust walk keeps), `eraseDups_addAll`, `MethodsWf`, `has_spec`,
+  `add_spec` (three slots never run out: `all_three`), `inner_spec`, `outer_spec`,
+  **`can_continue_spec`** (= `SshSpec.canContinue` of the view). SshRefines/AuthResult.lean:
+  `auth_reply_spec`, **`auth_result_spec`** (both outcomes; the method is recorded only while
+  needed; machine limit `grow`: one more completed method fits, asked only for a success).
+- 4ab4829ee6, Rust: `authenticate` split into `begin_request` (RFC 4252 section 5 reset) and
+  `authenticate_method` (the method arm), same behavior, shorter translation (tests, clippy,
+  fmt, Aeneas check pass). SshRefines/AuthChecks.lean: `session_spec`, `publickey_ok_spec`,
+  `hostbased_ok_spec` (exact Boolean equalities with the spec's checks), `changereq_spec`,
+  `password_spec`, `password_change_spec` (against `passwordArm`, `passwordChangeArm`).
+  SshRefines/Authenticate.lean: `resetAuth`, `methodArm`, `authenticate_unfold`
+  (`SshSpec.authenticate` through them, by cases), `begin_request_spec`,
+  `authenticate_method_spec` (every method), **`authenticate_spec`** (= `SshSpec.authenticate`
+  of the view). Machine limits gathered in `AuthFits` (plans of the requested user and
+  service, `grow`, `MaterialsFit`, the change prompt, the normalized user when the service is
+  available, the normalized passwords of a password request).
+- 4df7af56a6, SshRefines/Service.lean: `serviceArm`, **`service_request_spec`** (RFC 4253
+  section 10, every branch), `userauth_started_spec`.
 
 ## Done in round 23
 Axioms of every new theorem: propext, Classical.choice, Quot.sound.
@@ -368,8 +403,20 @@ Check of round 22 (before round 23), two statement-level findings, both FIXED by
 strengthening in 19637e25cc: (1) `Codec.filterDisplay_length` dropped, `Supported.displayFits`
 in its place; (2) `DataBounds`/`cut_valid`/`data_split` ask only for cuts strictly inside the
 data. No witness finding.
+Check of round 23 (before round 24), one statement-level finding: `Supported.displayFits` and
+the unguarded `Laws.filterDisplay` still excluded every filter that lengthens per character.
+FIXED by strengthening in 71bf21a8b0 (guarded law, `ReceiveFits.display`, `displayFits`
+deleted, `caret` witness); see "Done in round 24". No witness finding.
 
 ## Verdicts on review findings
+- DNS lane note (2026-11-18, `layout!` costs about 145 instructions per fixed-field octet):
+  checked; not on this engine's hot path. engines/ssh depends only on fictionet-core
+  (Cargo.toml) and parses nothing; `layout!` is used by protocols/ssh (authentication.rs,
+  transport.rs, host.rs, ssh.rs), which only the adapter (brief step 8, E2E-4) will call. No
+  local workaround written; the adapter uses the shared codec as it is then
+  (rebuild/codec-perf).
+- Round 24: main did not move (5a98eb194c); the check5 `Config.channelLimit` reconciliation
+  stands (one definition, done in round 13). Every finding in the findings file has a verdict.
 - SSH-H1 (hourly review 19:07, `wrong_guess` compares with the negotiated winner): confirmed
   (RFC 4253 7: the guess is wrong when the two sides' preferred kex or host key algorithms
   differ; counterexample: client [group1, group14], server [group14, group1]) and fixed in Rust,
@@ -448,17 +495,24 @@ data. No witness finding.
   definition). The findings file's newest section is still the 17:09 hourly review; every
   finding has a verdict above.
 
-## Checks (round 23)
-- At 41854fc832 and again after the merge (ae3bad27b8): cargo test (36 tests, two new),
-  clippy -D warnings, fmt, `cargo xtask aeneas` and `cargo xtask aeneas --check`: pass.
-- `lake build --wfail` of the whole package: 4386 jobs, pass (before and after the merge).
-  specs/endtoend after the spec changes: 7529 jobs, pass. After the merge: 7665 jobs, pass (its git-ignored lake-manifest.json was stale against main's lakefile, "protoTcp not in manifest"; moved to manifest-backups/engine-ssh-r23 and regenerated by Lake).
-  `#print axioms` of `wrong_guess_spec`, `negotiate_spec`, `plan_done_spec`,
-  `auth_complete_spec`, `method_needed_spec`, `password_protected_spec`, `reachable_kex`,
-  `step_work`: propext, Classical.choice, Quot.sound only.
-- Gate (gate.sh, local, `cargo xtask verify engine-ssh engines/ssh/verification`, at ae3bad27b8): PASSED (engines/ssh/verification, specs/endtoend, specs/tracecheck build). Record verify-runs/1795065329304456505.json names this worktree and its private Aeneas. The Lake infrastructure failure of rounds 13 to 22 is gone after the merge.
-- Benchmarks: no change to the hot path (the guess test runs once per KEXINIT); the round 22
-  numbers stand (receive 967, flood 930, send 655 instructions per message).
+## Checks (round 24)
+- At 4ab4829ee6 (the Rust change): cargo test (36 tests), clippy -D warnings, fmt,
+  `cargo xtask aeneas` and `cargo xtask aeneas --check`: pass.
+- `lake build --wfail` of the whole package at 4df7af56a6: 4398 jobs, pass. No spec file
+  changed this round (SshEngineSpec.lean untouched), so specs/endtoend is as in round 23; the
+  gate builds it anyway.
+- `#print axioms` of `caret_unbounded`, `caret_laws`, `caret_receiveFits`, `receive_refines`,
+  `has_spec`, `add_spec`, `can_continue_spec`, `auth_reply_spec`, `auth_result_spec`,
+  `publickey_ok_spec`, `hostbased_ok_spec`, `password_spec`, `password_change_spec`,
+  `authenticate_unfold`, `begin_request_spec`, `authenticate_method_spec`,
+  `authenticate_spec`, `service_request_spec`, `userauth_started_spec`: propext,
+  Classical.choice, Quot.sound only.
+- Gate (gate.sh, local, `cargo xtask verify engine-ssh engines/ssh/verification`, at
+  4df7af56a6): PASSED (engines/ssh/verification, specs/endtoend, specs/tracecheck build).
+  Record verify-runs/1795067474043952020.json names this worktree and its private Aeneas.
+- Benchmarks: no change to the hot path (authentication only splits one function into two
+  calls per USERAUTH_REQUEST); the round 22 numbers stand (receive 967, flood 930, send 655
+  instructions per message).
 
 ## Spec inputs (33)
 - Rust and a two-sided step theorem (32): identify, preamble, peerIdentification,
@@ -466,46 +520,50 @@ data. No witness finding.
   sendGeneric, banner, drainTransport, drainNotice, endOutput, grantWindow, sendData,
   deliverEof, read, programExit, closeChannel, closeAfterExit, retire, globalRequest,
   answerOpen, channelRequest, answerRequest, openLocal, answerGlobal, flushTransport,
-  flushService, receive. (`receive_refines` re-checked after the wrong-guess change.)
-- Rust only (1): process (Auth.lean started: plans, method counts, password protection).
+  flushService, receive. (`receive_refines` re-checked after the `ReceiveFits.display` change.)
+- Rust only (1): process. Its authentication half is proved (every auth.rs function except
+  `process` and `process_message`); the connection half (connection.rs) is next.
 - Neither: none.
 
 ## Next, in the brief's order
-1. Process (brief step 6). Done: `plan_done`, `auth_complete`, `method_needed`,
-   `password_protected` (SshRefines/Auth.lean). Remaining, one lemma per translated function:
-   - auth.rs: `Methods.has`/`add` and `can_continue` (= `SshSpec.canContinue`: the Rust adds
-     each plan's k-th occurrence of a method when k ≥ the completed count, which is
-     `remaining` with first occurrences erased; `add` keeps first occurrences, which is
-     `eraseDups`; "none" never occurs since plans name only the three methods, World.lean:99),
-     `auth_reply`, `auth_result` (both branches), `session`, `publickey_ok`, `hostbased_ok`,
-     `password`, `password_change`, `authenticate` (every method), `service_request`,
-     `userauth_started`, `process_message`, `process`;
+1. Process (brief step 6). Done: every auth.rs function below `process_message`
+   (Auth.lean, Continue.lean, AuthResult.lean, AuthChecks.lean, Authenticate.lean,
+   Service.lean). Remaining, one lemma per translated function:
    - connection.rs: `connection_message` with `receive_open`, `receive_confirmation`,
      `receive_open_failure`, `receive_channel`, `receive_data` (discharges the `Laws.part`
      range at connection.rs:563), `receive_close`, `receive_request_reply`,
      `queue_channel_request`, `queue_global`, `receive_global_reply`, `forward_result`;
+   - auth.rs: `process_message` (its arms: unrecognized, `serviceArm` through
+     `service_request_spec`, USERAUTH_REQUEST through `userauth_started_spec` and
+     `authenticate_spec`, the userauth responses, and the connection arm) and `process`
+     (`active_is_none_spec` exists in Names.lean);
    - `process_spec`, then `process_refines` with three branches (guards hold; `excess_head`
      gives `EngineStep.excessError`; neither gives no step, with `excess_head_spec`,
-     `buffer_full_spec`, `request_full_spec` as exact Boolean equalities). Needs `userFits`,
-     `PlansFit`, and `MaterialsFit` (try to derive it from `Rel` first).
+     `buffer_full_spec`, `request_full_spec` as exact Boolean equalities). Room: the ready
+     push of authentication and service acceptance comes from `readyBatchRoom`, output and
+     notice room for the disconnects from `transportRoom`/`noticeRoom` and `Rel.room`.
+     Premises: `AuthFits` for a USERAUTH_REQUEST head that `process_message` authenticates
+     (try first to derive `MaterialsFit` from `Rel`: the names come from the two KEXINITs).
 2. Witness runs (need process for the channel and authentication runs): Fable round 12
    finding 4 (run with peer input), the rekey-due tick witness, the transmitted and banner
    witnesses, the SSH-H1 (17:09) old-epoch report witness, the round 16 channel run, Fable
-   round 21 finding 1 (the splitData run), and a wrong-guess run (exactly one packet skipped,
-   as in the new Rust test).
+   round 21 finding 1 (the splitData run), a wrong-guess run (exactly one packet skipped, as
+   in the Rust test), and a DEBUG run under `Display.caretConfig` (a control character shown
+   as two characters through `receive_refines`; the round 23 Fable finding's witness is the
+   hypothesis-level `caret_laws`/`caret_receiveFits` for now).
 3. Closing (brief step 7): one run hypothesis gathering TickFits, ReportFits, DrawFits,
    EpochFits, Dh.HeldFits, Dh.AnswerFits, cookieFits, userFits, forwardsFit, ServiceFits,
-   ReceiveFits, PlansFit and MaterialsFit (unless derived), with the 64-bit horizon, the
-   default configuration and witness runs meeting it; `rust_reachable_rel` by induction over
-   the plain run (CROSS-H1). Then the adapter (E2E-4, owner decision 9: after the engine).
+   ReceiveFits (now with `display`), AuthFits (PlansFit, grow, MaterialsFit unless derived,
+   the prompt and normalized names), with the 64-bit horizon, the default configuration and
+   witness runs meeting it; `rust_reachable_rel` by induction over the plain run (CROSS-H1).
+   Then the adapter (E2E-4, owner decision 9: after the engine).
 4. Open finding items: E2E-4, W-4, the rest of SSH-H1 (14:41: `read_most` from the Rust
    transition, the two-read witness).
 5. Waits on the owner: RFC 4254 erratum 3878 (SSH-D1 credit part) only.
-6. For the specs/endtoend lane: `Codec.filterDisplay_length` is gone and `Config.DataBounds`'
-   cut half has `0 < n < length` premises (endtoend needed no edit).
+6. For the specs/endtoend lane: nothing new this round (no spec change).
 7. After the top theorem: the workspace lints (CONTRIBUTING.md exemption ends), and a look
    at main's Queue/Deque/Table for the engine's own rings and slab.
-8. The local gate passes again (round 23); nothing for the coordinator.
+8. The local gate passes (round 24); nothing for the coordinator.
 
 ## Decisions and spec gaps
 - Spec limits for a channel's requestsOut and forwards: none, trusted growth (brief: leave).
@@ -520,12 +578,13 @@ TickFits (clock), ReportFits (asked only for a taken report of the current epoch
 only), userFits and forwardsFit (answerGlobal), Dh.HeldFits and EpochFits
 (flushTransport), Dh.AnswerFits (receive_dh_spec), `ServiceFits` (flushService:
 FailureFits, RemoteFits, RequestsOutFits, each only for the head of ready that uses it), and
-`ReceiveFits` (receive: draw, answer, epoch, each only where the Rust uses it). The closing
-step gathers them into one run hypothesis. Round 23 (Auth.lean, for process): `PlansFit`
-(the user's plans fit; guard of `Laws.plans`) and `MaterialsFit` (both keys' negotiated names
-fit; guard of `Laws.negotiated`; likely derivable from `Rel`). The remaining guarded `Laws`
-fields (normalizeUser, normalizePassword, changePrompt, fakeX11Cookie) are discharged the same way where
-a step proof calls them.
+`ReceiveFits` (receive: draw, answer, epoch, and since round 24 `display`, the filtered text
+of a taken always-display DEBUG; each only where the Rust uses it). For process (rounds 23
+and 24): `AuthFits` (Authenticate.lean): `PlansFit` of the requested user and service, `grow`
+(one more completed method fits), `MaterialsFit` (likely derivable from `Rel`), the change
+prompt, the normalized user when the service is available, and the normalized passwords of a
+password request. The closing step gathers them into one run hypothesis. The remaining
+guarded `Laws` field (fakeX11Cookie) is discharged where a step proof calls it.
 
 ## Rules followed and tooling notes
 Lean under systemd-run --slice=fictionet-lean.slice MemoryMax=20G; cargo MemoryMax=12G;
