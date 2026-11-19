@@ -1190,7 +1190,20 @@ fn a_probe_goes_out_only_when_the_path_allows_it() {
     };
     let paths = |e: &Engine| {
         (0..e.paths.len())
-            .map(|i| std::format!("{:?}", e.paths.get(i)))
+            .map(|i| {
+                e.paths.get(i).map(|p| {
+                    (
+                        p.source,
+                        p.destination,
+                        p.tos,
+                        p.mtu,
+                        p.last_error,
+                        p.last_increase,
+                        p.last_probe,
+                        p.probe_mtu,
+                    )
+                })
+            })
             .collect::<Vec<_>>()
     };
     let refused = |e: &mut Engine, size: usize, dont_fragment: bool, mtu: u32| {
