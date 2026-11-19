@@ -592,7 +592,7 @@ theorem serverReceiveStep :
     serverStart _ helloRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [helloRecord] using deliver)
   exact Step.receive serverStart _ (recordBytes helloRecord) helloRecord _
-    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig, serverStart]) (by decide +kernel) record
 
 theorem serverRetryStep :
     Step retryCodec crypto serverConfig serverHeard (serverInputs 1) serverRetried

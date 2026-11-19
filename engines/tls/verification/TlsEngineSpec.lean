@@ -990,6 +990,12 @@ inductive Effect where
   | exported (bytes : Bytes) (early : Bool)
   deriving DecidableEq, Repr
 
+/-- A sealed record (RFC 8446 section 5.3: records leave in the order they
+were sealed). -/
+def Effect.isWire : Effect → Bool
+  | .wire _ => true
+  | _ => false
+
 /-- RFC 8446 sections 4, 5, 6 and 7. -/
 structure State where
   nowMs : Nat := 0
@@ -2223,14 +2229,24 @@ def erase (c : State) : State :=
   { nowMs := c.nowMs, failed := true, readClosed := true, writeClosed := true }
 
 /-- A fatal alert is itself sent before erasure using the current write
-epoch. When the write direction is already closed there is no alert to send. -/
+epoch. When the write direction is already closed there is no alert to send.
+RFC 8446 sections 5.3 and 6.2: the sequence number is implicit, so the
+peer can open the alert only after every record sealed before it. A record
+still held in `State.outgoing` was never emitted and is dropped by the
+erasure, so with one held no alert is sent (section 6.2: an endpoint
+"SHOULD send an appropriate fatal alert"; it never permits one the peer
+cannot open). Reads never reach `held`: no record is read while a sealed
+record is held (`ReadsRecords`). -/
 inductive Abort (w : Codec) (k : Crypto) (cfg : Config) :
     State → UInt8 → State → List Effect → Prop where
   | alert (c d : State) (a : UInt8) (wire : Bytes) :
-      c.writeClosed = false →
+      c.writeClosed = false → c.outgoing.any Effect.isWire = false →
       SendRecord w k cfg { c with outgoing := [] } 21
         (Tls.alertG.enc ⟨2, a⟩) d wire →
       Abort w k cfg c a (erase c) [.wire wire, .log a, .failed a, .closeWrite]
+  | held (c : State) (a : UInt8) :
+      c.writeClosed = false → c.outgoing.any Effect.isWire = true →
+      Abort w k cfg c a (erase c) [.log a, .failed a, .closeWrite]
   | closed (c : State) (a : UInt8) :
       c.writeClosed = true → Abort w k cfg c a (erase c) [.log a, .failed a]
   | exhausted (c : State) (a : UInt8) :
@@ -2424,14 +2440,16 @@ def recordChecks (cfg : Config) (c : State) (r : TLSPlaintext) : Checks :=
    (((readTraffic cfg c).epoch = .plaintext → r.ctype ≠ 23), 10),
    (((readTraffic cfg c).epoch ≠ .plaintext → r.ctype = 20 ∨ r.ctype = 23), 10)]
 
-/-- Section 4.2.10 rejection: before a retry all early-data application
-records are skipped; otherwise trial decryption under the handshake key
-separates rejected early records from the client's handshake flight. The
-budget bounds work even when the rejected PSK is unknown. RFC 8446 sections 4.2.10. -/
+/-- Section 4.2.10 rejection: after a HelloRetryRequest all early-data
+application records are skipped; after a ServerHello trial decryption under
+the handshake key separates rejected early records from the client's
+handshake flight. Both rules are named by the server's reply, so a server
+that has not replied reads no record (`ReadsRecords`). The budget bounds
+work even when the rejected PSK is unknown. RFC 8446 section 4.2.10. -/
 def Skippable (cfg : Config) (c : State) (r : TLSPlaintext) : Prop :=
   cfg.side = .server ∧ c.earlyOffered = true ∧ c.earlyAccepted = false ∧
   c.clientFinished = false ∧ c.earlySkipEnded = false ∧ r.ctype = 23 ∧
-  (c.phase = .answerHello ∨ c.phase = .retryHello ∨ c.serverHello.isSome)
+  (c.phase = .retryHello ∨ c.serverHello.isSome)
 
 inductive ReceiveRecord (w : Codec) (k : Crypto) (cfg : Config) :
     State → TLSPlaintext → State → List Effect → Prop where
@@ -2569,16 +2587,18 @@ def Input.elapsed : Input → Nat
   | .tick elapsedMs => elapsedMs
   | _ => 0
 
-/-- RFC 8446 section 4.4.4: "Once a side has sent its Finished message and
-has received and validated the Finished message from its peer, it may begin
-to send and receive Application Data over the connection." A client that has
-verified the server's Finished but not yet sent its own therefore reads no
-further record: the server's 0.5-RTT data stays in the transport until the
-client's flight is out, instead of being delivered early or held here in
-unbounded storage. The server has no such window: the only data it may read
-before the client's Finished is accepted early data. -/
+/-- RFC 8446 sections 4.4.4, 4.2.10, 5.3 and 6.2. An endpoint reads no
+record in three windows, and the record stays in the transport. A client
+that has verified the server's Finished and not yet sent its own reads
+nothing (section 4.4.4). A server that holds a ClientHello and has not sent
+its reply reads nothing: both early-data skip rules of section 4.2.10 are
+named by the reply. And no endpoint reads while a record it sealed is still
+held: a peer record can require a fatal alert (section 6.2), and the alert
+must leave after the records sealed before it (section 5.3). -/
 def ReadsRecords (cfg : Config) (c : State) : Prop :=
-  ¬ (cfg.side = .client ∧ c.serverFinished = true ∧ c.clientFinished = false)
+  ¬ (cfg.side = .client ∧ c.serverFinished = true ∧ c.clientFinished = false) ∧
+  ¬ (cfg.side = .server ∧ c.phase = .answerHello) ∧
+  c.outgoing = []
 
 /-- The public engine relation. Every accepted receive originates in exactly
 one decoded record and every handshake send emits the exact transcript bytes.
@@ -2748,14 +2768,23 @@ inductive Observation where
   | silent
   | output (effect : Option Effect)
 
+/-- The queue after an input (RFC 8446 sections 5.3 and 6.2). A fresh
+failure that sends an alert keeps the wire records already queued, ahead of
+it, so the alert leaves after every record sealed before it; any other
+fresh failure drops the queue. Pending notifications are dropped by every
+fresh failure. -/
+def queueAfter (c d : State) (pending effects : List Effect) : List Effect :=
+  if d.failed && !c.failed then
+    (if effects.any Effect.isWire then pending.filter Effect.isWire else []) ++ effects
+  else pending ++ effects
+
 /-- Sections 4 through 7: the sans-I/O interface with retained output queues. -/
 inductive Transition (w : Codec) (k : Crypto) (cfg : Config) :
     Endpoint → Action → Observation → Endpoint → Prop where
   | input (c d : State) (pending effects : List Effect) (value : Input) :
       Step w k cfg c value d effects →
-      (if d.failed && !c.failed then effects else pending ++ effects).length ≤ cfg.outputLimit →
-      Transition w k cfg ⟨c, pending⟩ (.input value) .silent
-        ⟨d, if d.failed && !c.failed then effects else pending ++ effects⟩
+      (queueAfter c d pending effects).length ≤ cfg.outputLimit →
+      Transition w k cfg ⟨c, pending⟩ (.input value) .silent ⟨d, queueAfter c d pending effects⟩
   | drain (c : State) (effect : Effect) (rest : List Effect) :
       Transition w k cfg ⟨c, effect :: rest⟩ .drain (.output (some effect)) ⟨c, rest⟩
   | empty (c : State) :

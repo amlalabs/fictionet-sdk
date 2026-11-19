@@ -194,6 +194,11 @@ theorem cDataIs : cData.failed = false ∧ cData.readClosed = false ∧ cData.re
     accepted, now, rclosed, rcanceled, fragment, server, first, shares, read, earlyClientConfig,
     config]
 
+/-- Nothing the client sealed is held: its early data record has left. -/
+theorem cData_outgoing : cData.outgoing = [] := by
+  simp +decide [cData, cHello, cStart, commitMessage, applyMessage, installEarly, earlyPsk,
+    bumpWrite, append, config, pskByIdentity]
+
 def cShRecord : TLSPlaintext := ⟨22, 0x0303, encode (.serverHello pskReply)⟩
 
 /-- The client after the ServerHello: it holds the server handshake traffic
@@ -234,7 +239,7 @@ theorem cShStep :
     cData _ cShRecord _ (by decide) (by simp +decide [epoch])
     (by simp [epoch, config]) (by simpa [cShRecord] using deliver)
   exact Step.receive cData _ (recordBytes cShRecord) cShRecord _ failed closed
-    (by simp [ReadsRecords, server]) (by decide +kernel) record
+    (by simp [ReadsRecords, server, config, cData_outgoing]) (by decide +kernel) record
 
 theorem cShIs : cSh.failed = false ∧ cSh.readClosed = false ∧ cSh.readCanceled = false ∧
     cSh.incomingFragment = [] ∧ cSh.phase = .encryptedExtensions ∧ cSh.suite = 0x1301 ∧
@@ -252,6 +257,11 @@ theorem cShIs : cSh.failed = false ∧ cSh.readClosed = false ∧ cSh.readCancel
   simp +decide [cSh, commitMessage, applyMessage, installHandshake, append, failed, rclosed,
     rcanceled, phase, hello, retry, server, accepted, early, first, now, offered, ended,
     more, config, pskByIdentity]
+
+/-- Nor after the ServerHello. -/
+theorem cSh_outgoing : cSh.outgoing = [] := by
+  simp +decide [cSh, cData, cHello, cStart, commitMessage, applyMessage, installHandshake,
+    installEarly, earlyPsk, bumpWrite, append, config, pskByIdentity]
 
 theorem cSh_read : cSh.read = ⟨.handshake, serverHandshakeValue, 0⟩ := by
   have suite : keyedCrypto.suite pskReply.cipherSuite = some (keyedInfo .sha256) := rfl
@@ -302,7 +312,7 @@ theorem cEeStep :
     have valid := (earlyFraming.1 _ _ [] acceptingDecoded).2
     exact ⟨by simp, by simpa using frameLength_encode earlyCodec _ valid.2 []⟩
   apply Step.receive _ _ _ cEeRecord _ failed closed
-    (by simp [ReadsRecords, server]) (decodeRecord_complete _ short)
+    (by simp [ReadsRecords, server, config, cSh_outgoing]) (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo)
     (clear := inner 22 (encode (.encryptedExtensions acceptingExtensions)) 0)
     (content := encode (.encryptedExtensions acceptingExtensions)) (kind := 22)
@@ -395,6 +405,12 @@ theorem cCanceledIs : cCanceled.failed = false ∧ cCanceled.readClosed = false 
     suite, early, read, phase, psk, hash, rcanceled, rclosed, fragment, server, client, request,
     bump]
 
+/-- The cancel alert has left: nothing the client sealed is held. -/
+theorem cCanceled_outgoing : cCanceled.outgoing = [] := by
+  obtain ⟨_, _, _, outgoing, accepted, offered, retry, ended, _, _, early, _⟩ := cEeIs
+  simp [cCanceled, bumpWrite, earlyClientConfig, config, outgoing, accepted, offered, retry, ended,
+    early, bump]
+
 /-- The server's Finished under the server handshake traffic key at
 sequence 1. -/
 def serverFinRecord : TLSPlaintext :=
@@ -433,7 +449,7 @@ theorem cFinishedStep :
       cFinRead = { cCanceled with earlySkipEnded := true, read := ⟨.handshake, serverHandshakeValue, 2⟩ } := by
     unfold cFinRead bumpRead; simp [earlyClientConfig, config, read, bump]
   apply Step.receive _ _ _ serverFinRecord _ failed closed
-    (by simp [ReadsRecords, server]) (decodeRecord_complete _ short)
+    (by simp [ReadsRecords, server, config, cCanceled_outgoing]) (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo)
     (clear := inner 22 (encode (.finished finishedBytes)) 0)
     (content := encode (.finished finishedBytes)) (kind := 22)
@@ -544,7 +560,8 @@ theorem earlyClientRun_cancel :
     simpa [cancelRecord, sealedUnder, keyedSeal_length] using fits
   refine ⟨key, rfl, traffic, ?_⟩
   apply Step.receive _ _ _ cancelRecord _ (by rw [fields]; exact failed) (by rw [fields]; exact closed)
-    (by simp [ReadsRecords, serverConfig]) (decodeRecord_complete _ short)
+    (by simp [ReadsRecords, serverConfig, fields, eFinishedIs.2.2.2.2.2.2.2.1,
+      eFinished_outgoing]) (decodeRecord_complete _ short)
   apply ReceiveRecord.encrypted (info := earlyInfo) (clear := inner 21 (Tls.alertG.enc ⟨1, 90⟩) 0)
     (content := Tls.alertG.enc ⟨1, 90⟩) (kind := 21)
   · simp only [goodNil, goodCons, recordChecks, traffic]

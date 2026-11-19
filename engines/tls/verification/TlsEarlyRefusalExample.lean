@@ -124,6 +124,7 @@ theorem handshakeKeyed_refused {kind : UInt8} {content : Bytes}
       (keyedOpen_other _ refusal_tags) record
     cases abort with
     | alert => exact ⟨rfl, _, rfl⟩
+    | held => rename_i _ heldWire; simp [eFinished_outgoing] at heldWire
     | closed => rename_i shut; rw [writeClosed] at shut; cases shut
     | exhausted =>
       rename_i _ spent
@@ -180,10 +181,11 @@ theorem handshakeKeyed_abort {kind : UInt8} {content : Bytes}
     rw [plain] at sent
     exact sent
   refine ⟨_, _, Step.receive _ _ _ _ _ failed closed
-    (by simp [ReadsRecords, earlyConfig, pskConfig, serverConfig]) (decodeRecord_complete _ fragment)
+    (by simp [ReadsRecords, earlyConfig, pskConfig, serverConfig, eFinishedIs.2.2.2.2.2.2.2.1,
+      eFinished_outgoing]) (decodeRecord_complete _ fragment)
     (ReceiveRecord.badMac _ _ _ earlyInfo _ ?_ rfl (by simp only [keyedCrypto, suite]; rfl)
       (by rw [traffic]; simp) ?_ (keyedOpen_other _ refusal_tags)
-      (Abort.alert _ _ _ _ writeClosed send))⟩
+      (Abort.alert _ _ _ _ writeClosed (by simp [eFinished_outgoing]) send))⟩
   · simp only [goodNil, goodCons, recordChecks, traffic]
     simpa [handshakeKeyed, sealedUnder] using fragment
   · intro skip

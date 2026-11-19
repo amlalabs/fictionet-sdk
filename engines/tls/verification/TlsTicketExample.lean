@@ -209,7 +209,7 @@ theorem pskReceiveStep :
     serverStart _ pskRecord _ (by decide +kernel) (by simp +decide)
     (by rfl) (by simpa [pskRecord] using deliver)
   exact Step.receive serverStart _ (recordBytes pskRecord) pskRecord _
-    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig]) (by decide +kernel) record
+    (by rfl) (by rfl) (by simp [ReadsRecords, serverConfig, serverStart]) (by decide +kernel) record
 
 theorem pskReply_encodable : ticketCodec.encodable (.serverHello pskReply) := by
   simp +decide [Codec.encodable, Tls.Body.syn, Tls.serverHelloG, Tls.extsG, Tls.listVec,
