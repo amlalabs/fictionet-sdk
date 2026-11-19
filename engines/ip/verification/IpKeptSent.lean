@@ -167,6 +167,41 @@ theorem emits4_sentOptions {s : Machine} {req : Send} {bytes : List UInt8}
   · rw [wire]; exact ok.2.1
   · rw [wire]; exact ok.2.2
 
+/-- `Transition.send4` keeps a sendable option area. -/
+theorem send4_sentOptions {cfg : Config} {s : Machine} {req : Send} {bytes : List UInt8}
+    (ok : Sendable4 cfg s req) (emits : Emits4 s req bytes) :
+    SentOptions4Ok (bytes.take (quoteRoom false)) := by
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, small, options, -⟩ := ok
+  exact emits4_sentOptions emits small options
+
+/-- `Transition.probe4` keeps a sendable option area: a probe is a send at
+the probed size (`ProbeSendable`), and its wire area reads only the clock. -/
+theorem probe4_sentOptions {cfg : Config} {s : Machine} {req : Send} {mtu : Nat}
+    {bytes : List UInt8} (family : req.ipv6 = false) (allowed : ProbeSendable cfg s req mtu)
+    (emits : Emits4 s req bytes) :
+    SentOptions4Ok (bytes.take (quoteRoom false)) := by
+  obtain ⟨-, -, -, sendable⟩ := allowed
+  rw [family] at sendable
+  obtain ⟨⟨-, -, -, -, -, -, -, -, -, -, -, small, options, -⟩, -⟩ := sendable
+  exact emits4_sentOptions emits small options
+
+/-- `Transition.emitIcmp4` keeps a sendable option area: the queued message's
+padded area breaks no sender rule (`Kept.icmpOptions4`), so its stamped wire
+area meets `SendOptions4` (`sendOptions4_iff`). -/
+theorem emitIcmp4_sentOptions {s : Machine} {o : IcmpOutgoing} {payload bytes : List UInt8}
+    (family : o.ipv6 = false) (icmp : IcmpOptionsOk o)
+    (emits : Emits4 s (o.request payload) bytes) :
+    SentOptions4Ok (bytes.take (quoteRoom false)) := by
+  have source : (o.request payload).source.length = 4 := by
+    obtain ⟨len, -, -, -, -, -, -, -, -, -, src, -⟩ := emits
+    rw [← src]
+    simp only [source4, FictionetSpec.Ip.slice, List.length_take, List.length_drop]
+    omega
+  obtain ⟨small, v4⟩ := icmp
+  obtain ⟨valid, security, -⟩ := v4 family
+  exact emits4_sentOptions emits small
+    ((sendOptions4_iff s (o.request payload) source small).mpr ⟨valid, security⟩)
+
 /-- `Fragments4` fixes a fragment's options as `optionList` reads them, which
 stops at a type octet with no length octet after it. A first fragment of a
 request with one Record Route option, whose wire area is `[7, 7, 4, 0, 0, 0,
@@ -186,3 +221,6 @@ end IpSpec
 #print axioms IpSpec.admitted_sentLength
 #print axioms IpSpec.sentLength_start
 #print axioms IpSpec.emits4_sentOptions
+#print axioms IpSpec.send4_sentOptions
+#print axioms IpSpec.probe4_sentOptions
+#print axioms IpSpec.emitIcmp4_sentOptions
