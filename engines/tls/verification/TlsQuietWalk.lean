@@ -239,6 +239,36 @@ theorem EventPath.split {c e : State} {pre post : List QuicEvent} {ev : QuicEven
       obtain ⟨c', d', p1, s, p2⟩ := ih rest
       exact ⟨c', d', .cons step p1, s, p2⟩
 
+/-- The client window at a position of a QUIC service, from the fact of the
+position that no accepted early data is pending. Without 0-RTT it always
+holds (`quiet_client_position`); with 0-RTT it holds when the server did not
+accept early data, and TlsQuietEarly.lean shows the client stuck when it
+did. -/
+theorem quiet_client_position_of (svc : QuicTlsService w)
+    (supported : Supported w svc.k svc.cfg) (client : svc.cfg.side = .client) {p : Nat}
+    {c : State} (at_ : svc.states[p]? = some c)
+    (owes : c.serverFinished = true ∧ c.clientFinished = false) (running : c.failed = false)
+    (noEarly : ¬ (c.earlyAccepted = true ∧ c.earlyEnded = false)) :
+    ∃ events d, EventPath w svc.k svc.cfg c events d ∧
+      OwnEvents w svc.k svc.cfg c (svc.events.take p) events ∧
+      QuietAfter svc.cfg (svc.events.take p ++ events) d ∧
+      d.clientFinished = true ∧ d.failed = false ∧
+      ∀ pre l m post, events = pre ++ .sent l m :: post → l ≠ .initial →
+        ∃ s, QuicEvent.secret l true s ∈ svc.events.take p ++ pre := by
+  have kept := svc.kept supported.recordServices p c at_
+  have inv := kept.clientMessagesInv client owes.1 owes.2
+  obtain ⟨events, d, path, own, quiet, finished, failed⟩ :=
+    quiet_client_window supported inv client owes running noEarly (svc.events.take p)
+  refine ⟨events, d, path, own, quiet, finished, failed, ?_⟩
+  intro pre l m post eq level
+  obtain ⟨c', path', held⟩ := own.2.2 pre l m post eq
+  rw [eq] at path
+  obtain ⟨c'', d', prePath, step, _⟩ := path.split
+  rw [prePath.deterministic path'] at step
+  obtain ⟨s, hs⟩ := sent_secret_held ((path'.kept supported.recordServices kept)) step level
+  rw [client] at hs
+  exact ⟨s, held l true s (by simpa using hs)⟩
+
 /-- Decision 17 with R6: `quiet_reachable` in the client window, at a
 position of a QUIC service. A client service whose mode offers no 0-RTT,
 at a live position holding the server's Finished and not its own, reaches
@@ -258,20 +288,9 @@ theorem quiet_client_position (svc : QuicTlsService w) (supported : Supported w 
       ∀ pre l m post, events = pre ++ .sent l m :: post → l ≠ .initial →
         ∃ s, QuicEvent.secret l true s ∈ svc.events.take p ++ pre := by
   have kept := svc.kept supported.recordServices p c at_
-  have inv := kept.clientMessagesInv client owes.1 owes.2
   have mem : c ∈ svc.states := List.mem_of_getElem? at_
-  have noEarly := kept.noEarly client (svc.noEarlyKeys noZeroRtt c mem).1
-  obtain ⟨events, d, path, own, quiet, finished, failed⟩ :=
-    quiet_client_window supported inv client owes running noEarly (svc.events.take p)
-  refine ⟨events, d, path, own, quiet, finished, failed, ?_⟩
-  intro pre l m post eq level
-  obtain ⟨c', path', held⟩ := own.2.2 pre l m post eq
-  rw [eq] at path
-  obtain ⟨c'', d', prePath, step, _⟩ := path.split
-  rw [prePath.deterministic path'] at step
-  obtain ⟨s, hs⟩ := sent_secret_held ((path'.kept supported.recordServices kept)) step level
-  rw [client] at hs
-  exact ⟨s, held l true s (by simpa using hs)⟩
+  exact quiet_client_position_of svc supported client at_ owes running
+    (kept.noEarly client (svc.noEarlyKeys noZeroRtt c mem).1)
 
 /-- Review 1907, re-confirmed: `FreshState` says nothing about where a share
 came from. A share of a group the configuration does not list is "fresh",
@@ -312,6 +331,7 @@ theorem QuicTlsService.sharesGenerated (svc : QuicTlsService w) :
 #print axioms QuicTlsService.kept
 #print axioms sent_secret_held
 #print axioms quiet_client_position
+#print axioms quiet_client_position_of
 #print axioms freshState_not_sharesGenerated
 #print axioms QuicTlsService.sharesGenerated
 

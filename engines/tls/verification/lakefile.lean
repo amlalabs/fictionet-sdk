@@ -370,3 +370,6 @@ package tlsSpec where
 
 -- R3 witness: the sent records of earlyClientRun's frames, with their keys.
 @[default_target] lean_lib TlsReceiveFramesSentExample
+
+-- The client window in a QUIC mode with 0-RTT: early data refused, and the stuck case.
+@[default_target] lean_lib TlsQuietEarly
