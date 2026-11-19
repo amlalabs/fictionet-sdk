@@ -7,6 +7,7 @@ public import FictionetProtoTcp.Groups.tcp_flags_RST
 public import FictionetProtoTcp.Groups.tcp_flags_SYN
 public import FictionetEngineTcp.Groups.control_max64
 public import FictionetEngineTcp.Groups.control_lift_seq
+public import FictionetEngineTcp.Groups.control_lift_signed
 public import FictionetEngineTcp.Groups.types_State
 public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.types_SackBlock
@@ -127,7 +128,7 @@ def rules.Tcp.finish_segment
       do
       let i4 ←
         if stamp != self.tcb.ts_last_sent
-        then control.lift_seq self.tcb.snd_next p1.seq
+        then control.lift_signed self.tcb.snd_next p1.seq
         else ok self.tcb.ts_clock_start
       ok (stamp, i4)
     else ok (self.tcb.ts_last_sent, self.tcb.ts_clock_start)

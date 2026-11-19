@@ -91,7 +91,7 @@ structure control.Tcb where
   ts_recent : Option (Std.U32 × Std.U64)
   last_peer_timestamp : Option Std.U32
   ts_last_sent : Std.U32
-  ts_clock_start : Std.U64
+  ts_clock_start : Std.I128
   echo_ce : Bool
   cwr_pending : Bool
   congestion_end : Std.U64

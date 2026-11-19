@@ -1363,7 +1363,10 @@ def AckNeed.join : AckNeed → AckNeed → AckNeed
     responsibility for it; RCV.NXT plus RCV.WND does not move left. RFC 5681
     section 4.2 and RFC 9293 section 3.8.6.3: a segment that is out of order,
     above a gap or fills a gap is acknowledged at once, and so is every second
-    full-sized segment (2*RMSS octets, SHLD-19); other in-order text may wait. -/
+    full-sized segment (2*RMSS octets, SHLD-19); other in-order text may wait.
+    The full-sized segment count stops at 2: section 3.8.6.3 asks only
+    whether two have arrived since the last ACK, and the count is otherwise
+    unbounded while a batch holds its ACKs. -/
 def receiveText (t : Tcb) (p : Segment) : Tcb × AckNeed :=
   if !readable t.state || p.data.isEmpty then (t, .none) else
   if honoredWindow t = 0 then (t, .immediate) else
@@ -1376,7 +1379,8 @@ def receiveText (t : Tcb) (p : Segment) : Tcb × AckNeed :=
   let u := { t with
     held := rest, ready := t.ready ++ bytes, rcvNext := drained.2.1,
     rcvWindow := t.rcvWindow - bytes.length, unackedBytes := t.unackedBytes + bytes.length,
-    unackedSegments := t.unackedSegments + if t.localMss ≤ p.data.length then 1 else 0,
+    unackedSegments := t.unackedSegments +
+      if t.localMss ≤ p.data.length ∧ t.unackedSegments < 2 then 1 else 0,
     sackTrigger := if bytes.isEmpty then some start else none }
   let need := if start ≠ t.rcvNext ∨ ¬t.held.isEmpty ∨ ¬rest.isEmpty then AckNeed.immediate
     else if 2 * t.localMss ≤ u.unackedBytes ∨ 2 ≤ u.unackedSegments then .immediate else .delayable
@@ -1607,9 +1611,12 @@ def ackAdvance (t : Tcb) (choice : Choice) (p : Segment) (ack : Int) : Tcb :=
   let board := currentBoard t
   let freshSack := newSackInfo board sacks
   -- RFC 5681 section 3.2 step 1: "a sender using SACK [RFC2018] MUST NOT send new data
-  -- unless the incoming duplicate acknowledgment contains new SACK information". Our SYN
-  -- offers SACK-permitted whenever `sackEnabled`, so the peer may report blocks for our data.
-  let allowLimited := !t.sackEnabled || freshSack
+  -- unless the incoming duplicate acknowledgment contains new SACK information". With
+  -- SACK off we do not use it. A peer that sent SACK-permitted (`sackPeer`) uses it.
+  -- A peer that did not may still report blocks: our SYN offers SACK-permitted whenever
+  -- `sackEnabled`, and RFC 2018 section 4 lets any receiver of that option send SACK.
+  -- Only its duplicate ACKs with no block go out as from a peer without SACK.
+  let allowLimited := !t.sackEnabled || freshSack || (!t.sackPeer && sacks.isEmpty)
   let recorded := recordSacks board sacks
   let c := if advanced then newAck t.congestion choice t.byteCounting (ackedText t ack)
     else if isDuplicateAck t p ack then
@@ -3446,12 +3453,33 @@ example : (receiveAck
 
 /-- RFC 5681 section 3.2 step 1: "a sender using SACK [RFC2018] MUST NOT send new data
     unless the incoming duplicate acknowledgment contains new SACK information": the
-    same duplicate ACK, with no SACK block, sends nothing when SACK was offered. -/
+    same duplicate ACK, with no SACK block, sends nothing to a peer that uses SACK. -/
 example : (receiveAck
     { state := .established, sndUna := 10, sndNext := 11, sndWindow := 100,
       outstanding := [{ start := 10, data := [1] }], unsent := [2], sackEnabled := true,
-      congestion := { cwnd := 1, mss := 1, initial := 1 } } {}
+      sackPeer := true, congestion := { cwnd := 1, mss := 1, initial := 1 } } {}
     (message (ack := some 10) (window := 100)) 10).1.sndNext = 11 := by
+  decide +kernel
+
+/-- RFC 5681 section 3.2 step 1: with SACK on here and a peer whose SYN carried no
+    SACK-permitted, a duplicate ACK with no block sends one new segment. -/
+example : (receiveAck
+    { state := .established, sndUna := 10, sndNext := 11, sndWindow := 100,
+      outstanding := [{ start := 10, data := [1] }], unsent := [2], sackEnabled := true,
+      sackPeer := false, congestion := { cwnd := 1, mss := 1, initial := 1 } } {}
+    (message (ack := some 10) (window := 100)) 10).1.sndNext = 12 := by
+  decide +kernel
+
+/-- RFC 2018 section 4 and RFC 5681 section 3.2 step 1: a peer without SACK-permitted
+    that still reports a block already covered sends no new information, so no new
+    data goes out. -/
+example : (receiveAck
+    { state := .established, sndUna := 10, sndNext := 12, sndWindow := 100,
+      outstanding := [{ start := 10, data := [1, 2] }], unsent := [3], sackEnabled := true,
+      sackPeer := false, peerSacks := [(11, 12)],
+      congestion := { cwnd := 2, mss := 1, initial := 1 } } {}
+    (message (ack := some 10) (window := 100) (options := [.sack [⟨11, 12⟩]])) 10).1.sndNext
+      = 12 := by
   decide +kernel
 
 /-- RFC 9293 section 3.10.7.4: SYN completion replaces stale window-update variables. -/
@@ -4079,7 +4107,8 @@ private theorem rfcDrain_run : ∀ (count : Nat) (next : Int),
 private def rfcDelivered (t : Tcb) (count : Nat) : Tcb := { t with
   held := [], ready := t.ready ++ List.replicate count 0, rcvNext := t.rcvNext + count,
   rcvWindow := t.rcvWindow - count, unackedBytes := t.unackedBytes + count,
-  unackedSegments := t.unackedSegments + if t.localMss ≤ count then 1 else 0,
+  unackedSegments := t.unackedSegments +
+    if t.localMss ≤ count ∧ t.unackedSegments < 2 then 1 else 0,
   sackTrigger := none }
 
 /-- RFC 9293 section 3.10.7.4: an in-order run of zero bytes into an empty

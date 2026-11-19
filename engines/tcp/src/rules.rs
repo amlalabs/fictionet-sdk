@@ -12,8 +12,8 @@ use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PENDING, PROBE,
     RECEIVE_BASE, RETRANSMIT, TIME_WAIT, Tcb, at_or_after, chosen_threshold, congestion_timeout,
     duplicate_ack, effective_mss, holds_sequence, idle_restart, in_window, initial_window, later,
-    lift_seq, max64, min64, new_ack, older_timestamp, pick, readable, retry_below, sub0,
-    synchronized, wire, writable,
+    lift_seq, lift_signed, max64, min64, new_ack, older_timestamp, pick, readable, retry_below,
+    sub0, synchronized, wire, writable,
 };
 use crate::send::Sent;
 use crate::types::{
@@ -737,7 +737,9 @@ impl<
         t.rcv_next = old_next + drained;
         t.rcv_window = sub0(t.rcv_window, drained);
         t.unacked_bytes += drained;
-        if t.local_mss <= p.payload.len() as u64 {
+        // RFC 9293 section 3.8.6.3 asks only whether two full-sized segments
+        // arrived since the last ACK, so the count stops at 2.
+        if (t.local_mss <= p.payload.len() as u64) & (t.unacked_segments < 2) {
             t.unacked_segments += 1;
         }
         t.sack_trigger = if drained == 0 { Some(first) } else { None };
@@ -1044,10 +1046,12 @@ impl<
         let next = self.tcb.snd_next;
         let advanced = (una < ack) & (ack <= next);
         let (blocks, count, fresh) = self.sack_blocks(p, una, next);
-        // RFC 5681 section 3.2 step 1: a sender using SACK (our SYN offers
-        // it whenever SACK is enabled) sends new data on a duplicate ACK only
-        // with new SACK information.
-        let allow_limited = !self.tcb.sack_enabled | fresh;
+        // RFC 5681 section 3.2 step 1: a sender using SACK sends new data on
+        // a duplicate ACK only with new SACK information. A peer without
+        // SACK-permitted may still report blocks (RFC 2018 section 4: our
+        // SYN offers it whenever SACK is enabled); only its blockless
+        // duplicate ACKs are treated as from a peer without SACK.
+        let allow_limited = !self.tcb.sack_enabled | fresh | (!self.tcb.sack_peer & (count == 0));
         let duplicate = self.is_duplicate_ack(p, ack);
         let c = if advanced {
             new_ack(
@@ -1604,7 +1608,7 @@ impl<
         }
         if t.timestamps_active & (t.timestamp() == t.ts_last_sent) {
             let cap = max64(1, t.window_cap());
-            if t.snd_next + count > t.ts_clock_start + cap {
+            if (t.snd_next + count) as i128 - t.ts_clock_start > cap as i128 {
                 return false;
             }
         }
@@ -2801,7 +2805,7 @@ impl<
         }
         if p.options.timestamps.is_some() {
             if stamp != t.ts_last_sent {
-                t.ts_clock_start = lift_seq(t.snd_next, p.seq);
+                t.ts_clock_start = lift_signed(t.snd_next, p.seq);
             }
             t.ts_last_sent = stamp;
         }

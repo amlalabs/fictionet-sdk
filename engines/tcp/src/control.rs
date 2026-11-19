@@ -462,7 +462,7 @@ pub struct Tcb {
     pub ts_recent: Option<(u32, u64)>,
     pub last_peer_timestamp: Option<u32>,
     pub ts_last_sent: u32,
-    pub ts_clock_start: u64,
+    pub ts_clock_start: i128,
     pub echo_ce: bool,
     pub cwr_pending: bool,
     pub congestion_end: u64,
