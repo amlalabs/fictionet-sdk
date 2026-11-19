@@ -447,7 +447,9 @@ impl<
         self.ranges.reset(0);
         self.sent.clear();
         self.peer.clear();
-        let next = self.window.next();
+        // The window restarts at RCV.NXT, which counts a FIN the window's
+        // own cursor does not (peer_fin is cleared above).
+        let next = self.tcb.rcv_next;
         self.window.reset(next);
         self.retained_syn = None;
         self.clear_deferred();
