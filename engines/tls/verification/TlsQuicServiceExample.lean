@@ -1568,6 +1568,141 @@ theorem handshakeService_quiet_one : handshakeService.Quiet 1 := by
   · intro level fromClient s held
     cases level <;> cases fromClient <;> simp [levelSecret, ew, er, ch, sh, ca, sa] at held
 
+/-! ### The full list of quiet positions
+
+What each state of the walk owes and holds: from the ServerHello to the
+server's CertificateVerify the client has no request or response, holds the
+two handshake secrets reported at events 2 and 3, and no application
+secret. -/
+
+/-- The fields `Quiet` reads, as the walk leaves them from the ServerHello on. -/
+def QuietFields (c : State) : Prop :=
+  c.requests = [] ∧ c.response = none ∧ c.earlyWrite = none ∧ c.earlyRead = none ∧
+    c.clientApplicationSecret = [] ∧ c.serverApplicationSecret = [] ∧
+    c.serverHandshakeSecret = clientState2.serverHandshakeSecret ∧
+    c.clientHandshakeSecret = clientState2.clientHandshakeSecret
+
+theorem clientState2_fields : QuietFields clientState2 := by
+  obtain ⟨_, requests, response, _, _, _, _, ca, sa, _⟩ := clientState1_is
+  obtain ⟨_, _, ew, er, _⟩ := clientState2_is
+  have p1 : clientState1.phase = .answerHello := clientState1_is.1
+  refine ⟨?_, ?_, ew, er, ?_, ?_, rfl, rfl⟩ <;>
+    simp [clientState2, commitMessage, applyMessage, append, serverHello_notRetry, p1,
+      installHandshake, serverHello_suite, requests, response, ca, sa]
+
+theorem clientState3_fields : QuietFields clientState3 := by
+  obtain ⟨requests, response, ew, er, ca, sa, sh, ch⟩ := clientState2_fields
+  obtain ⟨phase, _⟩ := clientState2_is
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [clientState3, commitMessage, applyMessage, append, phase, requests, response, ew, er, ca,
+      sa, sh, ch, quicEE, Has, findExt]
+
+theorem clientState4_fields : QuietFields clientState4 := by
+  obtain ⟨requests, response, ew, er, ca, sa, sh, ch⟩ := clientState3_fields
+  obtain ⟨phase, _⟩ := clientState3_is
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [clientState4, commitMessage, applyMessage, append, phase, requests, response, ew, er, ca,
+      sa, sh, ch, certQuicConfig, quicConfig, config]
+
+theorem clientState5_fields : QuietFields clientState5 := by
+  obtain ⟨requests, response, ew, er, ca, sa, sh, ch⟩ := clientState4_fields
+  obtain ⟨phase, _⟩ := clientState4_is
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp [clientState5, commitMessage, applyMessage, append, phase, requests, response, ew, er, ca,
+      sa, sh, ch]
+
+/-- After the client's Finished: no handshake secret, the server's
+application secret of event 8. -/
+theorem clientState7_fields : clientState7.serverHandshakeSecret = [] ∧
+    clientState7.clientHandshakeSecret = [] ∧
+    clientState7.serverApplicationSecret = clientState6.serverApplicationSecret := by
+  obtain ⟨phase, _⟩ := clientState6_is
+  have p5 : clientState5.phase = .serverFinished := clientState5_is.1
+  refine ⟨?_, ?_, ?_⟩
+  · simp [clientState7, clientState6, commitMessage, applyMessage, append, phase, p5,
+      installApplication, setTraffic, certQuicConfig, quicConfig, config]
+  · simp [clientState7, commitMessage, applyMessage, append, phase, setTraffic, certQuicConfig,
+      quicConfig, config]
+  · simp [clientState7, commitMessage, applyMessage, append, phase, setTraffic, certQuicConfig,
+      quicConfig, config]
+
+/-- A state with `QuietFields` and a phase where the client waits is quiet
+once both handshake secrets are reported. -/
+theorem quiet_of_fields (p : Nat) (c : State) (at_ : handshakeStates[p]? = some c)
+    (fields : QuietFields c) (waits : c.phase = .encryptedExtensions ∨ c.phase = .serverAuth ∨
+      c.phase = .serverVerify ∨ c.phase = .serverFinished)
+    (reported : 4 ≤ p) : handshakeService.Quiet p := by
+  obtain ⟨requests, response, ew, er, ca, sa, sh, ch⟩ := fields
+  refine ⟨c, by simpa [handshakeService] using at_, ?_, ?_⟩
+  · intro _ _ turn
+    simp only [LocalTurn, handshakeService, certQuicConfig, quicConfig, config, requests, response]
+      at turn
+    rcases waits with h | h | h | h <;> simp [h] at turn
+  · intro level fromClient s held
+    have two := clientState2_secrets
+    have mem : ∀ e, e ∈ handshakeEvents.take 4 → e ∈ handshakeEvents.take p := fun e h =>
+      (List.take_prefix_take_left (by omega)).subset h
+    cases level <;> cases fromClient <;>
+      simp [levelSecret, ew, er, ca, sa, sh, ch, two.1, two.2] at held <;>
+      obtain ⟨_, rfl⟩ := held <;> exact mem _ (by simp [handshakeEvents])
+
+/-- RFC 8446 sections 4.1 to 4.4 and RFC 9001 section 4.1.4: the walk owes
+QUIC nothing exactly after the ClientHello, after both handshake secrets
+until the server's Finished, and at the end. -/
+theorem handshakeService_quiet (p : Nat) : handshakeService.Quiet p ↔ p ∈ [1, 4, 5, 6, 7, 11] := by
+  have two := clientState2_secrets
+  have six := clientState6_is
+  have seven := clientState7_is
+  constructor
+  · intro quiet
+    match p, quiet with
+    | 0, q => exact absurd q handshakeService_not_quiet_zero
+    | 1, _ | 4, _ | 5, _ | 6, _ | 7, _ | 11, _ => simp
+    | 2, ⟨_, at_, _, secrets⟩ | 3, ⟨_, at_, _, secrets⟩ =>
+      simp only [handshakeService, handshakeStates, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq] at at_
+      subst at_
+      have held := secrets .handshake true clientState2.clientHandshakeSecret
+        (by simp [levelSecret, two.2])
+      simp [handshakeService, handshakeEvents] at held
+    | 8, ⟨_, at_, turn, _⟩ | 9, ⟨_, at_, turn, _⟩ =>
+      simp only [handshakeService, handshakeStates, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq] at at_
+      subst at_
+      exfalso
+      apply turn six.2.2.2.2.2.2.2.2.2.1 (by simp [six.1])
+      simp [LocalTurn, handshakeService, six.1, certQuicConfig, quicConfig, config]
+    | 10, ⟨_, at_, _, secrets⟩ =>
+      simp only [handshakeService, handshakeStates, List.getElem?_cons_succ, List.getElem?_cons_zero,
+        Option.some.injEq] at at_
+      subst at_
+      have held := secrets .oneRtt true clientState7.clientApplicationSecret
+        (by simp [levelSecret, seven.2.2.2.2.2])
+      simp [handshakeService, handshakeEvents] at held
+    | n + 12, ⟨_, at_, _, _⟩ => simp [handshakeService, handshakeStates] at at_
+  · intro mem
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
+    rcases mem with rfl | rfl | rfl | rfl | rfl | rfl
+    · exact handshakeService_quiet_one
+    · exact quiet_of_fields 4 clientState2 rfl clientState2_fields
+        (Or.inl clientState2_is.1) (by omega)
+    · exact quiet_of_fields 5 clientState3 rfl clientState3_fields
+        (Or.inr (Or.inl clientState3_is.1)) (by omega)
+    · exact quiet_of_fields 6 clientState4 rfl clientState4_fields
+        (Or.inr (Or.inr (Or.inl clientState4_is.1))) (by omega)
+    · exact quiet_of_fields 7 clientState5 rfl clientState5_fields
+        (Or.inr (Or.inr (Or.inr clientState5_is.1))) (by omega)
+    · obtain ⟨sh, ch, sa⟩ := clientState7_fields
+      refine ⟨clientState7, by simp [handshakeService, handshakeStates], ?_, ?_⟩
+      · intro _ connected
+        exact absurd seven.1 connected
+      · intro level fromClient s held
+        cases level <;> cases fromClient <;>
+          simp [levelSecret, seven.2.1, seven.2.2.1, sh, ch, sa, six.2.2.2.2.2.2.2.1] at held <;>
+          obtain ⟨_, rfl⟩ := held <;> simp [handshakeService, handshakeEvents]
+
+#print axioms handshakeService_quiet
+
 end Quiet
 
 end QuicExample
