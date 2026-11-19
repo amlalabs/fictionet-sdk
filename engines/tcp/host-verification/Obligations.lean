@@ -8,6 +8,10 @@ namespace TcpHostProofs
 
 variable {P B W : Type} {N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
 
+variable {E : Env B W} {issSource : TcpSpec.IssSource}
+
+local notation "Rel" => TcpHostProofs.Rel E issSource
+
 /-- Host routing and service obligations. Concrete connection steps remain separate. -/
 structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice U8))
     (asMut : core.convert.AsMut B (Slice U8)) (clone : core.clone.Clone B) (world : host.World W B)
@@ -186,7 +190,7 @@ theorem host_obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Sl
     (view : B → Slice U8)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : HostView) (rel : Rel view s h) :
-    Obligations ip asRef asMut clone world view s h where
+    Obligations (E := E) (issSource := issSource) ip asRef asMut clone world view s h where
   locate := locate_spec ip asRef asMut clone world s h.protocol
   find := find_spec ip asRef asMut clone world s h.protocol
   listener := listener_for_inventory_spec ip asRef asMut clone world s h rel.listeners view
