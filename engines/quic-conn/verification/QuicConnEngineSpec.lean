@@ -3507,15 +3507,18 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   | dropDatagram (retained : s.phase ≠ .closed) (built : s.datagram ≠ [])
       (unsized : ¬ FlushOk s) (alone : ¬ Coalescable s) :
       Step s .dropDatagram [] { s with datagram := [], datagramProbe := false }
-  -- RFC 9000 sections 12.3 and 21.4, the same engine choice as `Step.send`'s
-  -- `skip`: a packet that fails to seal still spends its number, and skips at
-  -- most one, so failures cannot spend the encodable range (section 17.1) or
-  -- the number space in a few steps.
+  -- RFC 9001 section 5.3 gives sealing no failure outcome, so a failed seal is
+  -- a local fault: the connection closes with INTERNAL_ERROR (RFC 9000
+  -- sections 10.2 and 20.1: "The endpoint encountered an internal error and
+  -- cannot continue with the connection"), once. The packet still spends its
+  -- number, skipping at most one as `Step.send`'s `skip` does (sections 12.3
+  -- and 21.4), so the CONNECTION_CLOSE packet never reuses the nonce (RFC 9001
+  -- section 5.3).
   | sealFailure (live : Live s.phase) (keys : s.writeKeys space = true)
       (reserve : Reserve (s.next space) number after) (skip : number ≤ s.next space + 1)
-      (fresh : ¬ KeysSpent s space) :
-      Step s (.sealFailure space number) []
-        { s with next := setAt s.next space after }
+      (fresh : ¬ KeysSpent s space) (lasting : 3 * s.pto ≤ period) :
+      Step s (.sealFailure space number) [.closed .internal, .streamClosed]
+        (closing { s with next := setAt s.next space after } .internal [] period)
   -- RFC 9000 section 12.3: "If the packet number for sending reaches 2^62-1,
   -- the sender MUST close the connection without sending a CONNECTION_CLOSE frame".
   | exhaust (live : Live s.phase) (exhausted : 2^62 - 1 ≤ s.next space) :
@@ -4013,7 +4016,7 @@ theorem step_numbers (h : Step s event out t) (space : Space) : s.next space ≤
     split <;> simp_all <;> omega
   case sealFailure =>
     have bound := reserve_strict ‹Reserve _ _ _›
-    simp only [setAt]
+    simp only [closing, setAt]
     split <;> simp_all <;> omega
   case acked =>
     change s.next space ≤ (acknowledge _ _ _).next space
