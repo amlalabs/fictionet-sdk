@@ -215,6 +215,18 @@ theorem probed_run : Admission.Steps (Admitted config) start probed :=
 theorem probed_paths : probed.pathMtu = [probeRow] := by decide +kernel
 theorem probed_now : probed.now = 300000 := rfl
 
+/-- The Fragmentation Needed at 0, as the ICMP responder took it. -/
+def tooBig0 : Control := controlOf 0 (tooBig (smallBytes 0 payload0))
+
+/-- What the Fragmentation Needed at 0 queued for the upper layer, still
+there at `probed`: the estimate's fall to 1400 (RFC 1191 6.2) and the whole
+error for the UDP transport, its quote split after the 20-octet quoted header
+(RFC 1122 3.2.2.1, 3.4). -/
+theorem probed_received : probed.received =
+    [.pathMtuChanged false src dst 0 1400,
+     .transportError ⟨tooBig0, 17, (errorQuote tooBig0).take 20, (errorQuote tooBig0).drop 20,
+       .v4 (icmp4Message tooBig0.bytes)⟩] := rfl
+
 /-! ## The confirmation, taken -/
 
 theorem probed_succeeds : ProbeSucceeded config probed false src dst 0 1500 := by
@@ -229,13 +241,21 @@ theorem probed_admitted : Admitted config probed (.probeSucceeded false src dst 
   .accept (.probeSucceeded _ _ _ _ _ _ probed_succeeds) (by decide +kernel)
 
 /-- The confirmation raises the row to 1500, stamps the increase now, clears
-the pending probe, and queues one notice. -/
+the pending probe, and queues one notice, after the two outputs of the
+Fragmentation Needed (`probed_received`). -/
 theorem probed_raised :
     (probed.probeSucceeded false src dst 0 1500).pathMtu =
       [{ probeRow with mtu := 1500, lastIncrease := some 300000, probeMtu := none }] ∧
     (probed.probeSucceeded false src dst 0 1500).received =
-      probed.received ++ [.pathMtuChanged false src dst 0 1500] := by
-  refine ⟨?_, rfl⟩
+      [.pathMtuChanged false src dst 0 1400,
+       .transportError ⟨tooBig0, 17, (errorQuote tooBig0).take 20,
+         (errorQuote tooBig0).drop 20, .v4 (icmp4Message tooBig0.bytes)⟩,
+       .pathMtuChanged false src dst 0 1500] := by
+  refine ⟨?_, ?_⟩
+  swap
+  · show probed.received ++ [.pathMtuChanged false src dst 0 1500] = _
+    rw [probed_received]
+    rfl
   simp only [Machine.probeSucceeded, probed_paths, probed_now]
   simp [probeRow, PathMtu.on, routeTos, src, dst]
 
@@ -323,6 +343,7 @@ end IpProbeRuns
 #print axioms IpProbeRuns.probed_run
 #print axioms IpProbeRuns.waited_sendable
 #print axioms IpProbeRuns.probed_admitted
+#print axioms IpProbeRuns.probed_received
 #print axioms IpProbeRuns.probed_raised
 #print axioms IpProbeRuns.raised_run
 #print axioms IpProbeRuns.crowded_run

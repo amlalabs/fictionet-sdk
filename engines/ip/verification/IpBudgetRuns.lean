@@ -14,8 +14,13 @@ the start state takes
   (`whole_storage`), so the floor is tight;
 * the same data as two fragments, 552 then 4 data octets (`split_run`): the
   first is held for reassembly (`held_slot`), the second completes it, and
-  the reassembled datagram is delivered (`split_delivered`), with every
-  state of the run within the budget (each step is `Admitted.accept`).
+  the reassembled datagram is delivered (`split_delivered`: 2322 charged,
+  the 572-octet first fragment kept as the invoking packet);
+* the same data as 8 then 548 data octets (`split8_run`): the short zero
+  fragment, a 28-octet invoking packet, 1234 charged (`split8_delivered`).
+
+Every state of these runs is within the budget (each step is
+`Admitted.accept`).
 
 Whether the engine may drop instead (`Admitted.congested`) is not in
 question here: each step below is an accepted transition. -/
@@ -191,8 +196,105 @@ theorem split_run : Admission.Steps (Admitted budget2330) start splitAfter :=
 reassembly is released, and the state is within the budget. -/
 theorem split_delivered : splitAfter.slots = [] ∧ splitAfter.delivered.length = 1 ∧
     (splitAfter.delivered.map (·.payload)) = [data] ∧
-    splitAfter.storage ≤ budget2330.stateBudget := by
-  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel⟩
+    zero.invoking = first ∧ splitAfter.storage = 2322 := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel⟩
+
+/-! ## The short zero fragment: 8 then 548 data octets -/
+
+/-- The first fragment carries 8 data octets, so the invoking packet the
+delivery keeps is 28 octets, not 572. -/
+def first8 : List UInt8 := header 28 true 0 ++ data.take 8
+def second548 : List UInt8 := header 568 false 1 ++ data.drop 8
+
+def h1 : Fragment := piece4 first8
+def h2 : Fragment := piece4 second548
+
+def held8 : Machine :=
+  start.put (key4 first8)
+    (some (accumulate 0 (start.lookup (key4 first8)) h1 (zeroIf4 budget2330 first8 .unicast h1)))
+
+theorem step_held8 : Admitted budget2330 start (.packet4 first8 .unicast) held8 := by
+  refine .accept (.packet4 _ held8 _ _ _ ?_ (.done _ rfl rfl)) (by decide +kernel)
+  have last : (accumulate start.now (start.lookup (key4 first8)) (piece4 first8)
+      (zeroIf4 budget2330 first8 .unicast (piece4 first8))).last = none := by decide +kernel
+  apply Receive4.keep _ first8 _ (piece4 first8)
+  · unfold WellFormed4 ChecksumVerifies; decide +kernel
+  · unfold Addressed4; decide +kernel
+  · unfold Clean4; decide +kernel
+  · decide +kernel
+  · exact Or.inl rfl
+  · decide +kernel
+  · exact Or.inr (by decide +kernel)
+  · rintro n z ⟨h, -⟩
+    rw [last] at h
+    cases h
+
+/-- After the 8-octet first fragment one reassembly is held, with its 8
+octets. -/
+theorem held8_slot : held8.slots.length = 1 ∧
+    (held8.slots.map (fun e => e.2.fragments)) = [[h1]] ∧ h1.bytes.length = 8 := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
+
+def zero8 : IpSpec.Zero := zero4of budget2330 first8 .unicast
+
+def done8 : Reassembly :=
+  accumulate held8.now (held8.lookup (key4 second548)) h2
+    (zeroIf4 budget2330 second548 .unicast h2)
+
+theorem done8_fragments : done8.fragments = [h1, h2] := by decide +kernel
+
+def splitAfter8 : Machine :=
+  (held8.put (key4 second548) none).deliver
+    (delivery4 (stampHeader4 0 (some me) (reassembledEcn4 zero8.header 556 0))
+      (h1.bytes ++ h2.bytes) zero8.invoking zero8.reportable (some me))
+
+theorem step_split8 : Admitted budget2330 held8 (.packet4 second548 .unicast) splitAfter8 := by
+  refine .accept (.packet4 _ splitAfter8 _ _ _ ?_ (.done _ rfl rfl)) (by decide +kernel)
+  have starts1 : h1.start = 0 := by decide +kernel
+  have starts2 : h2.start = h1.bytes.length := by decide +kernel
+  have sizes : h1.bytes.length + h2.bytes.length = 556 := by decide +kernel
+  apply Receive4.finish _ splitAfter8 second548 _ (piece4 second548) 556 zero8
+    (h1.bytes ++ h2.bytes) 0
+  · unfold WellFormed4 ChecksumVerifies; decide +kernel
+  · unfold Addressed4; decide +kernel
+  · unfold Clean4; decide +kernel
+  · decide +kernel
+  · exact Or.inl rfl
+  · decide +kernel
+  · exact Or.inr (by decide +kernel)
+  · refine ⟨by decide +kernel, ⟨556, by decide +kernel, ?_⟩, by decide +kernel⟩
+    intro pos lt
+    have := two_complete h1 h2 starts1 starts2 pos (by
+      have e : h2.finish = 556 := by decide +kernel
+      omega)
+    show ∃ f ∈ done8.fragments, f.start ≤ pos ∧ pos < f.finish
+    rw [done8_fragments]
+    exact this
+  · decide +kernel
+  · show Reassembles done8.fragments 556 (h1.bytes ++ h2.bytes)
+    rw [done8_fragments, ← sizes]
+    exact two_reassembles h1 h2 starts1 starts2
+  · show ReassemblyEcn done8.fragments 0
+    rw [done8_fragments]
+    refine ⟨by decide, fun h => absurd h (by decide +kernel), ?_⟩
+    intro code mem all
+    have := all 0 (by decide +kernel)
+    omega
+  · exact Dispatch4.upper _ (some me) (by decide +kernel) (by decide +kernel)
+      (specific _ (by decide +kernel))
+
+theorem split8_run : Admission.Steps (Admitted budget2330) start splitAfter8 :=
+  .step _ (.step _ .refl step_held8) step_split8
+
+/-- The 8 + 548 fragmentation is delivered as the same 556 data octets, the
+reassembly released, with the 28-octet first fragment as the invoking packet.
+It charges 1088 octets less than 552 + 4 (two copies of 572 - 28). -/
+theorem split8_delivered : splitAfter8.slots = [] ∧ splitAfter8.delivered.length = 1 ∧
+    (splitAfter8.delivered.map (·.payload)) = [data] ∧
+    zero8.invoking = first8 ∧ first8.length = 28 ∧ splitAfter8.storage = 1234 := by
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel⟩
 
 end IpBudgetRuns
 
@@ -202,3 +304,6 @@ end IpBudgetRuns
 #print axioms IpBudgetRuns.split_run
 #print axioms IpBudgetRuns.held_slot
 #print axioms IpBudgetRuns.split_delivered
+#print axioms IpBudgetRuns.split8_run
+#print axioms IpBudgetRuns.held8_slot
+#print axioms IpBudgetRuns.split8_delivered
