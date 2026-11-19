@@ -70,3 +70,19 @@ package protoHttp1 where
 @[default_target] lean_lib Http1BridgeStartLine
 
 @[default_target] lean_lib Http1BridgeStartLineSpec
+@[default_target] lean_lib Http1BridgeFieldLine
+
+@[default_target] lean_lib Http1BridgeFieldCursor
+@[default_target] lean_lib Http1BridgeHead
+@[default_target] lean_lib Http1BridgeDecoder
+@[default_target] lean_lib Http1BridgeEncoder
+
+
+@[default_target] lean_lib Http1BridgeEncoderBody
+@[default_target] lean_lib Http1BridgeSend
+
+@[default_target] lean_lib Http1BridgeSendCursor
+
+@[default_target] lean_lib Http1BridgeSendValue
+
+@[default_target] lean_lib Http1BridgeSendMedia
