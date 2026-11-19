@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetProtoSsh.Groups.ssh_Identification
-public import FictionetProtoSsh.Groups.ssh_Lines_advance_byte_closure
+public import FictionetProtoSsh.Groups.ssh_Lines_finish_line_closure
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

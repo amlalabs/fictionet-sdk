@@ -151,7 +151,7 @@ theorem lastOnly_iff {α : Type} (p : α → Bool) : ∀ l : List α,
 
 /-- `SenderRules` with its three awkward clauses in decidable form. -/
 def SenderClauses (m : Message) : Prop :=
-  m.header.z.val = 0 ∧
+  m.header.z.val < 4 ∧
   (m.rcode ≤ Rcode.baseLimit m.header.qr ∨ (m.rcode = Rcode.badVers ∧ m.opt?.isSome)) ∧
   (∀ r ∈ m.records, r.ttlRaw.val < 2 ^ 31) ∧
   (∀ r ∈ m.records, RRType.isQueryOnly r.type.val = false) ∧
@@ -164,7 +164,7 @@ def SenderClauses (m : Message) : Prop :=
 
 instance (m : Message) : Decidable (SenderClauses m) :=
   inferInstanceAs (Decidable (
-    m.header.z.val = 0 ∧
+    m.header.z.val < 4 ∧
     (m.rcode ≤ Rcode.baseLimit m.header.qr ∨ (m.rcode = Rcode.badVers ∧ m.opt?.isSome)) ∧
     (∀ r ∈ m.records, r.ttlRaw.val < 2 ^ 31) ∧
     (∀ r ∈ m.records, RRType.isQueryOnly r.type.val = false) ∧

@@ -28,42 +28,42 @@ const SCHEDULE_LABELS: [u8; 111] = *b"ext binderres binderc e traffice exp maste
 /// each one derives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScheduleLabel {
-    /// binder_key for an external PSK, "ext binder".
+    /// `binder_key` for an external PSK, "ext binder".
     ExtBinder,
-    /// binder_key for a resumption PSK, "res binder".
+    /// `binder_key` for a resumption PSK, "res binder".
     ResBinder,
-    /// client_early_traffic_secret, "c e traffic".
+    /// `client_early_traffic_secret`, "c e traffic".
     ClientEarlyTraffic,
-    /// early_exporter_master_secret, "e exp master".
+    /// `early_exporter_master_secret`, "e exp master".
     EarlyExporter,
-    /// client_handshake_traffic_secret, "c hs traffic".
+    /// `client_handshake_traffic_secret`, "c hs traffic".
     ClientHandshakeTraffic,
-    /// server_handshake_traffic_secret, "s hs traffic".
+    /// `server_handshake_traffic_secret`, "s hs traffic".
     ServerHandshakeTraffic,
-    /// client_application_traffic_secret_0, "c ap traffic".
+    /// `client_application_traffic_secret_0`, "c ap traffic".
     ClientApplicationTraffic,
-    /// server_application_traffic_secret_0, "s ap traffic".
+    /// `server_application_traffic_secret_0`, "s ap traffic".
     ServerApplicationTraffic,
-    /// exporter_master_secret, "exp master".
+    /// `exporter_master_secret`, "exp master".
     ExporterMaster,
-    /// resumption_master_secret, "res master".
+    /// `resumption_master_secret`, "res master".
     ResumptionMaster,
 }
 
 impl ScheduleLabel {
     /// Where the label is in `SCHEDULE_LABELS`: its start and length.
-    fn span(self) -> (usize, usize) {
+    const fn span(self) -> (usize, usize) {
         match self {
-            ScheduleLabel::ExtBinder => (0, 10),
-            ScheduleLabel::ResBinder => (10, 10),
-            ScheduleLabel::ClientEarlyTraffic => (20, 11),
-            ScheduleLabel::EarlyExporter => (31, 12),
-            ScheduleLabel::ClientHandshakeTraffic => (43, 12),
-            ScheduleLabel::ServerHandshakeTraffic => (55, 12),
-            ScheduleLabel::ClientApplicationTraffic => (67, 12),
-            ScheduleLabel::ServerApplicationTraffic => (79, 12),
-            ScheduleLabel::ExporterMaster => (91, 10),
-            ScheduleLabel::ResumptionMaster => (101, 10),
+            Self::ExtBinder => (0, 10),
+            Self::ResBinder => (10, 10),
+            Self::ClientEarlyTraffic => (20, 11),
+            Self::EarlyExporter => (31, 12),
+            Self::ClientHandshakeTraffic => (43, 12),
+            Self::ServerHandshakeTraffic => (55, 12),
+            Self::ClientApplicationTraffic => (67, 12),
+            Self::ServerApplicationTraffic => (79, 12),
+            Self::ExporterMaster => (91, 10),
+            Self::ResumptionMaster => (101, 10),
         }
     }
 }
@@ -76,6 +76,12 @@ fn empty_hash<H: IncrementalHash>(out: &mut [u8]) {
 
 /// RFC 8446 7.1: Derive-Secret(Secret, Label, Messages) =
 /// HKDF-Expand-Label(Secret, Label, Transcript-Hash(Messages), Hash.length).
+///
+/// # Errors
+///
+/// `Refused` when `out` is not `H::OUT` octets long, when `label` is empty
+/// or longer than 249 octets, or when `transcript_hash` is longer than 255
+/// octets.
 pub fn derive_secret<H: IncrementalHash>(
     secret: &[u8],
     label: &[u8],
@@ -100,6 +106,10 @@ pub fn early_secret<H: IncrementalHash>(psk: Option<&[u8]>, out: &mut [u8]) {
 
 /// RFC 8446 7.1: Derive-Secret(Secret, "derived", ""), the salt of the next
 /// extraction.
+///
+/// # Errors
+///
+/// `Refused` when `out` is not `H::OUT` octets long.
 pub fn derived_salt<H: IncrementalHash>(secret: &[u8], out: &mut [u8]) -> Result<(), Refused> {
     let mut empty = [0u8; MAX_BLOCK];
     empty_hash::<H>(&mut empty[..H::OUT]);
@@ -108,6 +118,11 @@ pub fn derived_salt<H: IncrementalHash>(secret: &[u8], out: &mut [u8]) -> Result
 
 /// RFC 8446 7.1: Handshake Secret = HKDF-Extract(Derive-Secret(Early Secret,
 /// "derived", ""), (EC)DHE); without (EC)DHE, the 0-value.
+///
+/// # Errors
+///
+/// `Refused` when `derived_salt` refuses. It derives into `H::OUT` octets,
+/// so it does not refuse for a hash with `OUT <= BLOCK <= MAX_BLOCK`.
 pub fn handshake_secret<H: IncrementalHash>(
     early: &[u8],
     dhe: Option<&[u8]>,
@@ -127,6 +142,11 @@ pub fn handshake_secret<H: IncrementalHash>(
 
 /// RFC 8446 7.1: Master Secret = HKDF-Extract(Derive-Secret(Handshake Secret,
 /// "derived", ""), 0).
+///
+/// # Errors
+///
+/// `Refused` when `derived_salt` refuses. It derives into `H::OUT` octets,
+/// so it does not refuse for a hash with `OUT <= BLOCK <= MAX_BLOCK`.
 pub fn master_secret<H: IncrementalHash>(handshake: &[u8], out: &mut [u8]) -> Result<(), Refused> {
     let mut salt = [0u8; MAX_BLOCK];
     if let Err(refused) = derived_salt::<H>(handshake, &mut salt[..H::OUT]) {
@@ -140,6 +160,11 @@ pub fn master_secret<H: IncrementalHash>(handshake: &[u8], out: &mut [u8]) -> Re
 /// RFC 8446 7.1: a secret on the right of the schedule, Derive-Secret of
 /// `secret` with `label` and the transcript hash. The binder keys take the
 /// hash of the empty transcript.
+///
+/// # Errors
+///
+/// `Refused` when `out` is not `H::OUT` octets long, or when
+/// `transcript_hash` is longer than 255 octets.
 pub fn schedule_secret<H: IncrementalHash>(
     secret: &[u8],
     label: ScheduleLabel,
@@ -155,9 +180,13 @@ pub fn schedule_secret<H: IncrementalHash>(
     )
 }
 
-/// RFC 8446 7.2: application_traffic_secret_N+1 =
+/// RFC 8446 7.2: `application_traffic_secret_N+1` =
 /// HKDF-Expand-Label(application_traffic_secret_N, "traffic upd", "",
 /// Hash.length).
+///
+/// # Errors
+///
+/// `Refused` when `out` is not `H::OUT` octets long.
 pub fn next_traffic_secret<H: IncrementalHash>(
     secret: &[u8],
     out: &mut [u8],
@@ -169,21 +198,39 @@ pub fn next_traffic_secret<H: IncrementalHash>(
 }
 
 /// RFC 8446 7.3: `[sender]_write_key` = HKDF-Expand-Label(Secret, "key", "",
-/// key_length), with key_length = `out.len()`.
+/// `key_length`), with `key_length` = `out.len()`.
+///
+/// # Errors
+///
+/// `Refused` when `out` is longer than HKDF-Expand allows (255 * `H::OUT`
+/// octets) or than a uint16 holds.
 pub fn traffic_key<H: IncrementalHash>(secret: &[u8], out: &mut [u8]) -> Result<(), Refused> {
     expand_label::<H>(secret, &KEY, &[], out)
 }
 
 /// RFC 8446 7.3: `[sender]_write_iv` = HKDF-Expand-Label(Secret, "iv", "",
-/// iv_length), with iv_length = `out.len()`.
+/// `iv_length`), with `iv_length` = `out.len()`.
+///
+/// # Errors
+///
+/// `Refused` when `out` is longer than HKDF-Expand allows (255 * `H::OUT`
+/// octets) or than a uint16 holds.
 pub fn traffic_iv<H: IncrementalHash>(secret: &[u8], out: &mut [u8]) -> Result<(), Refused> {
     expand_label::<H>(secret, &IV, &[], out)
 }
 
-/// RFC 8446 7.5: TLS-Exporter(label, context_value, key_length) =
+/// RFC 8446 7.5: the exported keying material into `out`.
+///
+/// TLS-Exporter(label, `context_value`, `key_length`) =
 /// HKDF-Expand-Label(Derive-Secret(Secret, label, ""), "exporter",
-/// Hash(context_value), key_length), with key_length = `out.len()`. An
+/// `Hash(context_value)`, `key_length`), with `key_length` = `out.len()`. An
 /// absent context is the empty one.
+///
+/// # Errors
+///
+/// `Refused` when `label` is empty or longer than 249 octets, or when `out`
+/// is longer than HKDF-Expand allows (255 * `H::OUT` octets) or than a
+/// uint16 holds.
 pub fn exporter<H: IncrementalHash>(
     secret: &[u8],
     label: &[u8],
@@ -205,8 +252,12 @@ pub fn exporter<H: IncrementalHash>(
     expand_label::<H>(&derived[..H::OUT], &EXPORTER, &context_hash[..H::OUT], out)
 }
 
-/// RFC 8446 4.4.4: finished_key = HKDF-Expand-Label(BaseKey, "finished", "",
+/// RFC 8446 4.4.4: `finished_key` = HKDF-Expand-Label(BaseKey, "finished", "",
 /// Hash.length). The PSK binder key (4.2.11.2) is used the same way.
+///
+/// # Errors
+///
+/// `Refused` when `out` is not `H::OUT` octets long.
 pub fn finished_key<H: IncrementalHash>(base_key: &[u8], out: &mut [u8]) -> Result<(), Refused> {
     if out.len() != H::OUT {
         return Err(Refused);
@@ -214,7 +265,11 @@ pub fn finished_key<H: IncrementalHash>(base_key: &[u8], out: &mut [u8]) -> Resu
     expand_label::<H>(base_key, &FINISHED, &[], out)
 }
 
-/// RFC 8446 4.4.4: verify_data = HMAC(finished_key, Transcript-Hash(...)).
+/// RFC 8446 4.4.4: `verify_data` = `HMAC(finished_key`, Transcript-Hash(...)).
+///
+/// # Errors
+///
+/// `Refused` when `out` is not `H::OUT` octets long.
 pub fn verify_data<H: IncrementalHash>(
     base_key: &[u8],
     transcript_hash: &[u8],

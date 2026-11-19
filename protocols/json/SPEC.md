@@ -1,0 +1,154 @@
+# Bounded canonical JSON and unpadded base64url
+
+`JsonProtoSpec.Rfc.JsonText` gives the RFC 8259 grammar for UTF-8 interchange.
+It admits any top-level JSON value, arbitrary JSON number lexemes, and the
+code unit escapes and duplicate names the grammar permits. `IJsonText` adds
+the mandatory RFC 7493 rules, including equality after unescaping for object
+member names. `Interface` and `InterfaceLexical` state the codec's bounded
+domain and canonical spelling.
+
+## JSON profile
+
+The general decoder accepts a complete RFC 8259 JSON value within the profile. A
+root may be any JSON value. Outside strings it accepts only the four JSON
+whitespace bytes. A leading byte-order mark, trailing values, comments, unpaired
+surrogate escapes and raw string controls are rejected. Strings and names use
+valid UTF-8 and exclude Unicode noncharacters. Escapes are resolved before
+testing name equality or decoded string length. Unicode normalization is never
+applied. Duplicate names are rejected within the same object, including
+different spellings of the same decoded name.
+
+Numbers have exact decimal semantics. Zero has a single meaning regardless of
+input sign, fractional zeros or exponent. The absolute value of a nonzero
+number must lie in the closed interval from `2^-1074` to
+`(2^53 - 1) * 2^971`. The magnitude restriction is a profile rule motivated by
+the binary64 interoperability advice. Decimal precision is preserved without
+binary64 rounding. JSON strings can carry values outside that numeric range.
+
+The canonical decoder additionally requires this wire spelling.
+
+- No whitespace outside strings.
+- Object names appear in strictly increasing lexicographic order of their
+  decoded Unicode scalar values. This applies recursively. Arrays retain
+  their item order.
+- Quotes, backslashes and the five short control escapes use their two-byte
+  escapes. Other controls U+0000 through U+001F use lowercase `\u00xx`.
+  Every other permitted character appears as literal UTF-8.
+- Zero is `0`. A nonzero number has an optional minus sign, a single nonzero
+  integer digit and, when needed, a decimal point followed by digits ending in
+  a nonzero digit. A nonzero adjusted exponent is written after lowercase
+  `e`, with an optional minus sign and no leading zeros. For example,
+  `1200` becomes `1.2e3` and `0.010300` becomes `1.03e-2`.
+
+These canonical rules borrow the JCS string spelling and whitespace choices.
+They use scalar-value order and exact decimal normalization, so the format is
+distinct from JCS's UTF-16 order and ECMAScript number serialization.
+Every consumer that interprets a canonical number must apply the profile's
+exact decimal semantics for the uniqueness theorem to apply. For example,
+`9.007199254740993e15` denotes the integer `9007199254740993` in this profile.
+An IEEE binary64 consumer rounds it to `9007199254740992`. RFC 7493 §2.2
+specifically cautions about integers outside the safe exact range.
+
+## Limits and results
+
+The byte limit covers the complete input, including permitted whitespace.
+Depth counts open arrays and objects. A scalar root has depth zero and an
+empty root container has depth one. The member limit applies to each object
+independently. The string limit counts decoded UTF-8 bytes in both names and
+string values. The fixed value capacity counts the root, every array item and
+every object member value. A name occupies a span in its associated value node.
+Equal-to-limit values are permitted.
+
+The indexed document retains the source bytes. Object traversal follows
+decoded name order. Array traversal follows source order. Canonical encoding
+writes to the caller's buffer and is subject to the same byte limit. If the
+canonical result exceeds the byte limit or the caller's buffer, encoding
+returns an error and may have written a prefix of the output.
+RFC 8259 §9 permits size, nesting, number and string limits. The value and
+member limits further bound the size of the indexed container structure.
+
+## Requirement mapping
+
+| Requirement | Profile rule or proof | Source |
+| --- | --- | --- |
+| Literal names are lowercase and numbers use JSON syntax. Invalid number spellings, including NaN and infinity, are forbidden. | `ReadsOf`, `rfcTokens`, `rfcNumber` | [RFC 8259 §3](https://www.rfc-editor.org/rfc/rfc8259.html#section-3), [§6](https://www.rfc-editor.org/rfc/rfc8259.html#section-6) |
+| Object member names should be unique. | `Rfc.RecommendedUniqueNames` states the recommendation for RFC 8259. `Rfc.IJsonValue.object` requires distinct decoded names for I-JSON. | [RFC 8259 §4](https://www.rfc-editor.org/rfc/rfc8259.html#section-4), [RFC 7493 §2.3](https://www.rfc-editor.org/rfc/rfc7493.html#section-2.3) |
+| Quotes, backslash and code points U+0000 through U+001F must be escaped in strings. | `rfcQuoted` in `Lexical.lean`. | [RFC 8259 §7](https://www.rfc-editor.org/rfc/rfc8259.html#section-7) |
+| Open-system interchange uses UTF-8. Senders must omit a BOM. Receivers may disregard an initial BOM. | `Rfc.JsonText` gives the UTF-8 grammar and generator rule. `Rfc.AfterIgnoringBom` gives the optional receiver case. This codec refuses a BOM. | [RFC 8259 §8.1](https://www.rfc-editor.org/rfc/rfc8259.html#section-8.1) |
+| Parsers must accept the grammar subject to the permitted implementation limits. Generators must conform to the grammar. | `Rfc.JsonText` gives the unbounded grammar. `General` defines the bounded profile using `Document` and `Within`. `Canonicalizes` requires a complete canonical document with equivalent meaning. | [RFC 8259 §9](https://www.rfc-editor.org/rfc/rfc8259.html#section-9), [§10](https://www.rfc-editor.org/rfc/rfc8259.html#section-10) |
+| I-JSON requires UTF-8 and forbids surrogates and noncharacters in object names and strings inside arrays and objects. | `Rfc.IJsonText`, `Rfc.decodeAtoms` and `Rfc.InteroperableText`. The interface's `FitsString` applies the same rule to scalar root strings. | [RFC 7493 §2.1](https://www.rfc-editor.org/rfc/rfc7493.html#section-2.1) |
+| I-JSON forbids duplicate decoded object names. Object member order has no effect on meaning. | `Rfc.IJsonValue.object`, `Rfc.ijson_names_distinct` and `Equivalent`. | [RFC 7493 §2.3](https://www.rfc-editor.org/rfc/rfc7493.html#section-2.3) |
+| I-JSON senders should avoid numbers exceeding binary64 magnitude or precision. | The interface's `Decimal.interoperable` bounds magnitude exactly and retains exact decimal precision. | [RFC 7493 §2.2](https://www.rfc-editor.org/rfc/rfc7493.html#section-2.2) |
+| Designers should prefer top-level objects and arrays for legacy peers. | `Rfc.RecommendedRoot`. The interface accepts all root kinds. | [RFC 7493 §4.1](https://www.rfc-editor.org/rfc/rfc7493.html#section-4.1) |
+| Canonical strings preserve their Unicode content and use preferred escapes. Canonical output omits insignificant whitespace and preserves array order. | `canonicalTokens`, `Fits.object` and `equivalent_ordered_arrays`. | [RFC 8785 §3.1](https://www.rfc-editor.org/rfc/rfc8785.html#section-3.1), [§3.2](https://www.rfc-editor.org/rfc/rfc8785.html#section-3.2) |
+| JWS base64url uses the URL-safe alphabet without padding, line breaks or whitespace. | `Base64.symbol` defines `A–Z a–z 0–9 - _`. `Base64.unpack` rejects lengths congruent to one modulo four. | [RFC 7515 §2](https://www.rfc-editor.org/rfc/rfc7515.html#section-2), [Appendix C](https://www.rfc-editor.org/rfc/rfc7515.html#appendix-C), [RFC 4648 §5](https://www.rfc-editor.org/rfc/rfc4648.html#section-5) |
+| Decoders must refuse bytes outside the alphabet unless the referring specification allows them. | `Base64.digit` and `Base64.sextet_refines`. | [RFC 4648 §3.3](https://www.rfc-editor.org/rfc/rfc4648.html#section-3.3) |
+| Encoders must set unused pad bits to zero. Decoders may reject nonzero pad bits. | `Base64.encode` zeros unused bits. `Base64.unpack` rejects nonzero unused bits in a two- or three-symbol tail. | [RFC 4648 §3.5](https://www.rfc-editor.org/rfc/rfc4648.html#section-3.5) |
+
+The JSON token grammar is a relation on tokens, value and unconsumed suffix.
+`reads_unique` proves that two derivations with the same input and production
+have the same value and suffix. `canonical_unique` lifts that result to
+accepted bytes. `reads_work` counts each structural production and bounds a
+complete parse by fewer than two productions per token. `readDocument_iff`
+and `readDocument_refuses` prove that the bounded grammar recognizer accepts
+every document and refuses every other token sequence.
+`within_array_bound` and `within_object_bounds` account for child nodes and
+per-object members. `equivalent_canonical_object_order` proves that
+semantically equivalent canonical objects have identical decoded name order.
+`accepts_refines_ijson` proves that either bounded acceptance mode satisfies
+the RFC wire rules on the same bytes. Its `RfcMeaning` witness preserves
+decoded names and strings, exact decimals, and container source order.
+`Examples.lean` checks a bounded nested document and cases for number
+normalization, exponent bounds, control escapes, surrogates, noncharacters,
+ordering and duplicate names.
+
+`RfcExamples.lean` exhibits an RFC 8259 text containing a wide exponent and
+an unpaired escape. It also shows that the mandatory RFC 7493 rules reject
+the unpaired escape inside a container and reject duplicate names with
+different escape spellings.
+
+`Runtime.literal_spec` characterizes the translated literal reader's success
+and error results. `scan_string_iff` characterizes successful translated
+string scans by their decoded body and byte budget. `scan_string_name` derives
+the scalar sequence from a successful scan, and `translated_quoted_names`
+connects translated comparison to scalar equality and order.
+`Runtime.canonical_predecessor_iff` connects that order to the translated
+insertion check. `append_ordered_name` lifts the last-name comparison to the
+ordered prefix of the object. `Runtime.document_node_bound` bounds the node
+count of each successful translated decode. `Runtime.copy_exact` proves the
+translated writer's bounded span copy.
+
+`scan_mantissa_spec` gives the exact integer and fraction boundaries and
+the first and last nonzero digit offsets. `scan_exponent_spec` reads the
+optional exponent and gives its capped signed magnitude and spelling.
+`MantissaScanResult.significant_digits` derives a finite significant-digit
+run from a successful nonzero mantissa. `check_range_refines` connects
+the translated binary64 range check to octet comparison against the
+boundary significands.
+`Runtime.document_step_bound` bounds the translated outer parser's successful
+continuations by the source length. Its rank is unread source bytes.
+
+`Runtime.link_refines` specifies the translated updates to the parent,
+child and predecessor rows when splicing an indexed child. Given an ordered
+chain of occupied member slots, `Runtime.child_cannot_add_duplicate` rules out
+a successful insertion of a name equal after unescaping. For a finite
+member chain, `Runtime.insert_before_scan_work_bound` bounds the logical
+comparison rounds of the translated fallback search by the node capacity
+times one plus the decoded string byte limit. `Runtime.document_members`
+establishes the chain premises throughout a successful translated parse.
+`Runtime.document_object_names_distinct` proves that every occupied object
+in either decoder's result has a finite chain with distinct decoded names
+and a member count within the configured limit.
+
+`renderValue` is the independent canonical serializer. It renders strings and
+decimals by their semantic values, preserves array order, and sorts members
+recursively. `RenderExamples.lean` exercises both general-to-canonical
+serialization and canonical idempotence on concrete nested values.
+
+`Base64.decode_alphabet_refines` proves each entry of the translated reverse
+alphabet. `Base64.decode_buffer_refines` gives the exact status and caller
+buffer effects for the translated decoder. When the framing and capacity
+checks pass, `Base64.decode_payload_refines` connects it to the independent
+RFC decoder. `Base64.encode_payload_refines` connects the translated encoder
+to the independent RFC encoder, and `Base64.encode_decode_roundtrip` proves
+the recovery of the input octets from the encoded prefix.

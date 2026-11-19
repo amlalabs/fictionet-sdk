@@ -529,6 +529,7 @@ noncomputable def next (state : Connection) : Event → Option Connection
 
 noncomputable def receiver (upper : Nat) : Engine Connection where
   start := initial
+  supports _ := True
   capacity := fun _ => ⟨64, upper, 0, 64⟩
   prepare := fun state event => (next state event).map fun after =>
     { lowerAdded := after.lower.drop state.lower.length

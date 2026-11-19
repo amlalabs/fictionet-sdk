@@ -23,6 +23,6 @@ namespace fictionet_codec
     Visibility: public -/
 def U64.Insts.Fictionet_codecParseNumber.wide
   (self : Std.U64) : Result Std.U64 := do
-  ok self
+  ok (core.convert.FromSame.from self)
 
 end fictionet_codec

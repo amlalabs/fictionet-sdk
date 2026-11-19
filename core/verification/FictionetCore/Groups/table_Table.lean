@@ -3,6 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.rtt_quic_Space
 public import FictionetCore.Groups.rtt_quic_Packet
+public import FictionetCore.Groups.rtt_quic_Keys
+public import FictionetCore.Groups.rtt_quic_Confirmation
+public import FictionetCore.Groups.rtt_quic_Role
+public import FictionetCore.Groups.rtt_quic_PeerValidation
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,11 +43,11 @@ structure rtt.quic.Ack (N : Std.Usize) where
   newly : table.Table Std.U64 rtt.quic.Packet N
   received_at : Std.U64
   processed_at : Std.U64
-  delayed_for_keys : Bool
-  confirmed : Bool
+  keys : rtt.quic.Keys
+  confirmation : rtt.quic.Confirmation
   delay : Std.U128
   max_ack_delay : Std.U64
-  client : Bool
-  peer_validated : Bool
+  role : rtt.quic.Role
+  peer_validation : rtt.quic.PeerValidation
 
 end fictionet_core

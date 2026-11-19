@@ -29,3 +29,6 @@ package dhcpProofs where
 
 -- The derived impls and remaining accessors.
 @[default_target] lean_lib DhcpDerived
+
+-- The option index: one pass over the areas, and values read through it.
+@[default_target] lean_lib DhcpIndex

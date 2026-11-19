@@ -257,7 +257,7 @@ theorem rr_wireValid {r : Dns.RR}
   · let m : Dns.Message :=
       ⟨contextHeader, [], [], [], [r].map .rr ++ (none : Option Dns.Opt).toList.map .opt⟩
     have hs : Dns.SenderRules m := by
-      refine ⟨rfl, Or.inl ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      refine ⟨(show (0 : Nat) < 4 by decide), Or.inl ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp [m, Dns.Message.rcode, Dns.Message.opt?, contextHeader]
       · intro x hx
         simp [m, Dns.Message.records, Dns.Message.additionalRRs] at hx

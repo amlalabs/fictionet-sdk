@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_OnOverflow
-public import FictionetCore.Groups.byte_stream_ReceiveBuffer_advance_loop_body
+public import FictionetCore.Groups.byte_stream_ReceiveBuffer_full_run
 public import FictionetCore.Groups.byte_stream_Refusal
 public import FictionetEngineTcpShape.Groups.Connection
 @[expose] public section

@@ -1,0 +1,85 @@
+module
+
+public import JoseProtoSpec
+
+@[expose] public section
+
+open Wire
+
+namespace JoseProtoSpec
+
+/-- AAuth -11 §§11.3.1, 11.5.1 and 13.11 select the fully specified Ed25519
+algorithm and the explicit type expected by the token's consumer. RFC 7515
+§4 permits duplicate refusal. Section 4.1.11 and RFC 7797 §6 allow the
+consumer to refuse the unsupported critical extensions in this interface. -/
+def HeaderGrammar (expected : Bytes) (members : Object) : Prop :=
+  NamesUnique members ∧ expected ≠ [] ∧
+    lookup (utf8 "alg") members = some (.text (utf8 "Ed25519")) ∧
+    lookup (utf8 "typ") members = some (.text expected) ∧
+    lookup (utf8 "crit") members = none ∧ lookup (utf8 "b64") members = none
+
+def readHeader (expected : Bytes) (members : Object) : Option Bytes :=
+  if (members.map Prod.fst).Nodup ∧ expected ≠ [] ∧
+      lookup (utf8 "alg") members = some (.text (utf8 "Ed25519")) ∧
+      lookup (utf8 "typ") members = some (.text expected) ∧
+      lookup (utf8 "crit") members = none ∧ lookup (utf8 "b64") members = none then
+    some expected
+  else none
+
+theorem header_refines (admitted : HeaderGrammar expected members) :
+    CompactHeader (· = utf8 "Ed25519") (fun _ => False) members := by
+  obtain ⟨unique, _, algorithm, _, critical, _⟩ := admitted
+  exact ⟨unique, ⟨_, algorithm, rfl⟩, by simp [CriticalRecipient, critical]⟩
+
+theorem profile_resolves_unique (unique : NamesUnique members) :
+    resolveMembers .reject members = some members := by
+  simpa [NamesUnique, resolveMembers] using unique
+
+theorem claim_dates_refine (accepted : ClaimsValid uri3986 recipient now claims) :
+    DateValidWithLeeway now 0 0 claims := by
+  obtain ⟨_, _, _, expiration, notBefore⟩ := accepted
+  exact ⟨by decide, by decide, by simpa using expiration, by simpa using notBefore⟩
+
+def ValidJws (encode64 : Bytes → Bytes) (parseObject : Bytes → Option Object)
+    (verify : Bytes → Bytes → Bytes → Bool) (expected pk wire : Bytes) : Prop :=
+  pk.length = 32 ∧ ∃ header payload signature members,
+    wire = compact encode64 header payload signature ∧ signature.length = 64 ∧
+    parseObject header = some members ∧ HeaderGrammar expected members ∧
+    verify pk (signingInput encode64 header payload) signature = true
+
+def ValidJwt (encode64 : Bytes → Bytes) (parseObject : Bytes → Option Object)
+    (verify : Bytes → Bytes → Bytes → Bool) (expected pk wire : Bytes)
+    (uri3986 : Bytes → Prop) (recipient : Bytes) (now : Rat) : Prop :=
+  pk.length = 32 ∧ ∃ header payload signature protectedObject claimObject claims,
+    wire = compact encode64 header payload signature ∧ signature.length = 64 ∧
+    parseObject header = some protectedObject ∧ HeaderGrammar expected protectedObject ∧
+    verify pk (signingInput encode64 header payload) signature = true ∧
+    parseObject payload = some claimObject ∧ ClaimsGrammar claimObject claims ∧
+    ClaimsValid uri3986 recipient now claims
+
+/-- AAuth -11 §11.3.1 requires the fully specified algorithm to be present
+and to agree with the key type and curve. -/
+def JwkGrammar (encode64 : Bytes → Bytes) (members : Object) (publicKey : Bytes)
+    (seed : Option Bytes) : Prop :=
+  NamesUnique members ∧
+  lookup (utf8 "kty") members = some (.text (utf8 "OKP")) ∧
+  lookup (utf8 "crv") members = some (.text (utf8 "Ed25519")) ∧
+  lookup (utf8 "alg") members = some (.text (utf8 "Ed25519")) ∧
+  publicKey.length = 32 ∧ lookup (utf8 "x") members = some (.text (encode64 publicKey)) ∧
+  match seed with
+  | none => lookup (utf8 "d") members = none
+  | some d => d.length = 32 ∧ lookup (utf8 "d") members = some (.text (encode64 d))
+
+theorem jwk_refines (admitted : JwkGrammar encode64 members key seed) :
+    Ed25519Okp encode64 members key seed := by
+  obtain ⟨unique, keyType, curve, algorithm, fields⟩ := admitted
+  exact ⟨unique, keyType, curve, Or.inr ⟨_, algorithm⟩, fields⟩
+
+/-- The RFC 7638 §3.4 SHA-256 choice, encoded for use as a JOSE identifier. -/
+def thumbprint (encode64 : Bytes → Bytes) (key : Bytes) : Bytes :=
+  encode64 (thumbprintDigest CryptoSpec.sha256Digest encode64 key)
+
+def thumbprintFromMembers (encode64 : Bytes → Bytes) (members : Object) : Option Bytes :=
+  (thumbprintInputFromMembers members).map (encode64 ∘ CryptoSpec.sha256Digest)
+
+end JoseProtoSpec

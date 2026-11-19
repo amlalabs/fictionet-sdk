@@ -246,22 +246,34 @@ theorem matching_obligation : ∀ p r : Slice U8,
   obtain ⟨answer, he, hs⟩ := dns_id_match_spec p r
   exact ⟨answer, by rw [he]; rfl, hs⟩
 
+/-- The spec presence fact a translated `Presence` stands for. -/
+def presenceView : domain_names.Presence → Bool
+  | .Absent => false
+  | .Present => true
+
 def identifiersView (ids : domain_names.PresentedIdentifiers) : DomainNames.PresentedIdentifiers :=
-  ⟨ids.dns_id, ids.srv_id, ids.uri_id, ids.supported_application_id⟩
+  ⟨presenceView ids.dns_id, presenceView ids.srv_id, presenceView ids.uri_id,
+    presenceView ids.supported_application_id⟩
+
+theorem common_name_match_form (allow : Bool) (ids : domain_names.PresentedIdentifiers)
+    (cn reference : Slice U8) :
+    domain_names.common_name_match allow ids cn reference =
+      if allow then
+        if DomainNames.prohibitsCommonNameFallback (identifiersView ids) then ok false
+        else domain_names.dns_id_match cn reference
+      else ok false := by
+  obtain ⟨dns, srv, uri, application⟩ := ids
+  cases dns <;> cases srv <;> cases uri <;> cases application <;>
+    simp only [domain_names.common_name_match, identifiersView, presenceView,
+      DomainNames.prohibitsCommonNameFallback, bind_ok, Bool.or_self, Bool.or_false,
+      Bool.or_true]
 
 theorem common_name_match_spec (allow : Bool) (ids : domain_names.PresentedIdentifiers)
     (cn reference : Slice U8) :
     ∃ answer, domain_names.common_name_match allow ids cn reference = ok answer ∧
       (answer = true ↔ DomainNames.commonNameMatch DomainNames.wholeLeftmost allow
         (identifiersView ids) cn.val reference.val) := by
-  unfold domain_names.common_name_match
-  change ∃ answer,
-    (if allow then
-      if DomainNames.prohibitsCommonNameFallback (identifiersView ids) then ok false
-      else domain_names.dns_id_match cn reference
-    else ok false) = ok answer ∧
-      (answer = true ↔ DomainNames.commonNameMatch DomainNames.wholeLeftmost allow
-        (identifiersView ids) cn.val reference.val)
+  rw [common_name_match_form]
   cases allow with
   | false =>
     refine ⟨false, rfl, ?_⟩
