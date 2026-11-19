@@ -264,6 +264,99 @@ theorem pop_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
       rw [hp, List.getElem?_set_ne hne, hslots (k + 1) hk']
       simp
 
+/-- `front_mut` gives the oldest item where it lies: on a queue that holds
+`x :: rest`, putting `y` back through it leaves the queue holding
+`y :: rest`; on an empty queue it gives nothing. -/
+theorem front_mut_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
+    ∃ back, queue.Queue.front_mut q = ok (xs.head?, back) ∧
+      ∀ x rest y, xs = x :: rest → Holds (back (some y)) (y :: rest) := by
+  unfold queue.Queue.front_mut
+  cases xs with
+  | nil =>
+    have hl := h.1
+    have hz : q.len = 0#usize := by scalar_tac
+    simp only [hz, ↓reduceIte]
+    exact ⟨_, rfl, fun _ _ _ heq => by simp at heq⟩
+  | cons x rest =>
+    obtain ⟨hl, hle, ⟨hhead, vacant⟩, hslots⟩ := h
+    simp only [List.length_cons] at hl hle
+    have hN : 0 < N.val := by omega
+    have hh := hhead hN
+    have hnz : ¬ q.len = 0#usize := by
+      intro hz
+      have : q.len.val = 0 := by rw [hz]; rfl
+      omega
+    have hng : ¬ q.head ≥ N := by intro hg; have := (UScalar.le_equiv _ _).mp hg; omega
+    have hhl : q.head.val < q.slots.val.length := by rw [slots_length]; exact hh
+    have hidx : Array.index_usize q.slots q.head = ok q.slots.val[q.head.val] := by
+      simp [Array.index_usize, List.getElem?_eq_getElem hhl]
+    have hp0 : pos N.val q.head.val 0 = q.head.val := by unfold pos; split <;> omega
+    have hfirst : q.slots.val[q.head.val] = some x := by
+      have := hslots 0 (by simp)
+      rw [hp0, List.getElem?_eq_getElem hhl] at this
+      simpa using this
+    simp only [hnz, hng, ↓reduceIte, Array.index_mut_usize, hidx, bind_tc_ok, bind_ok, hfirst,
+      List.head?_cons]
+    refine ⟨_, rfl, fun x' rest' y heq => ?_⟩
+    simp only [List.cons.injEq] at heq
+    obtain ⟨rfl, rfl⟩ := heq
+    refine ⟨by simpa using hl, by simpa using hle, ⟨fun _ => hh, fun k lower upper => ?_⟩,
+      fun k hk => ?_⟩
+    · simp only [List.length_cons] at lower
+      have hne : q.head.val ≠ pos N.val q.head.val k := by unfold pos; split <;> omega
+      simp only [Array.set_val_eq]
+      rw [List.getElem?_set_ne hne, vacant k (by simp; omega) upper]
+    · simp only [Array.set_val_eq]
+      cases k with
+      | zero =>
+        rw [hp0, List.getElem?_set_self hhl]
+        simp
+      | succ j =>
+        have hne : q.head.val ≠ pos N.val q.head.val (j + 1) := by
+          simp only [List.length_cons] at hk
+          unfold pos; split <;> omega
+        rw [List.getElem?_set_ne hne, hslots (j + 1) hk]
+        simp
+
+/-- `discard` leaves the queue `pop` leaves: the item is dropped in its
+slot instead of moved out. -/
+theorem discard_eq_pop (q : queue.Queue T N) :
+    queue.Queue.discard q = (do let r ← queue.Queue.pop q; ok r.2) := by
+  unfold queue.Queue.discard queue.Queue.pop
+  by_cases h0 : q.len = 0#usize
+  · simp [massert, h0]
+  · by_cases hg : q.head ≥ N
+    · simp [massert, h0, hg]
+    · have hlt : q.head < N := by
+        have := (UScalar.le_equiv _ _).not.mp hg
+        exact (UScalar.lt_equiv _ _).mpr (by omega)
+      have hhl : q.head.val < q.slots.val.length := by
+        rw [slots_length]; exact (UScalar.lt_equiv _ _).mp hlt
+      have hidx : Array.index_usize q.slots q.head = ok q.slots.val[q.head.val] := by
+        simp [Array.index_usize, List.getElem?_eq_getElem hhl]
+      have hup : Array.update (Std.Array.set q.slots q.head q.slots.val[q.head.val]) q.head none =
+          ok (Std.Array.set q.slots q.head none) := by
+        have hin : (Std.Array.set q.slots q.head q.slots.val[q.head.val])[q.head]? =
+            some q.slots.val[q.head.val] := by
+          simp only [Array.getElem?_Usize_eq, Array.set_val_eq]
+          rw [List.getElem?_set_self hhl]
+        simp only [Array.update, hin]
+        congr 1
+        rw [Std.Array.eq_iff]
+        simp [Array.set_val_eq]
+      simp only [massert, h0, hg, hlt, decide_true, decide_false, Bool.or_true,
+        ↓reduceIte, bind_ok, Array.index_mut_usize, hidx, bind_tc_ok, core.option.Option.take]
+      simp only [uncurry_apply_pair]
+      rw [hup]
+      simp only [bind_ok, Std.bind_assoc]
+
+/-- `discard` drops the oldest item, as `pop` takes it out; an empty queue
+is left as it was. -/
+theorem discard_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
+    ∃ q', queue.Queue.discard q = ok q' ∧ Holds q' xs.tail := by
+  obtain ⟨q', hpop, held⟩ := pop_spec q xs h
+  exact ⟨q', by rw [discard_eq_pop, hpop, bind_ok], held⟩
+
 /-- A queue holds one list. -/
 theorem holds_unique (q : queue.Queue T N) (xs ys : List T) (hx : Holds q xs) (hy : Holds q ys) :
     xs = ys := by
@@ -398,6 +491,8 @@ theorem move_to_back_spec (inst : core.cmp.PartialEq T T) (target : T)
 #print axioms move_to_back_spec
 #print axioms push_spec
 #print axioms pop_spec
+#print axioms front_mut_spec
+#print axioms discard_spec
 #print axioms get_spec
 
 end QueueProofs
