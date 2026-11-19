@@ -1,4 +1,4 @@
-# TCP engine lane: handoff (2026-11-18, round 19)
+# TCP engine lane: handoff (2026-11-18, round 20)
 
 Branch rebuild/engine-tcp (worktree .fictionet-comp-work/engine-tcp).
 Target dir: .fictionet-comp-work/engine-tcp-target.
@@ -1196,6 +1196,91 @@ Round 19:
    17:44:39. The same infrastructure failure as rounds 5 to 18, before any
    TCP file was checked. The coordinator needs to gate this tip.
 
+Round 20 (task text calls it round 18 of the chain; Fable check of round
+19 raised two findings on BatchWitness.lean, handled first;
+reviews-62b/findings/rebuild-engine-tcp.md is unchanged since 17:26 and
+every finding in it already has a verdict below, so none was new; main is
+still 64c137f81d, no merge needed):
+113. Fable round-18 finding 1 (the release `batch_rel` showed rewrote
+   nothing: the stored segment already had ack 2 and window 62).
+   Confirmed by reading. Fixed in 75e62cac6b: the deferred segment now
+   carries the stale ack 0 and window 64, and `batch_rel` pins the released
+   segment on both sides: `releasedBy .. .finishBatch = [.segment {segment
+   id seg with header := {.. with ack := 2, window := 62}}]` and `taken
+   s'.deferred s'.releasing = [segOut]` (`seg` with `2#u32`, `62#u16`), plus
+   `seg.ack ≠ 2#u32 ∧ seg.window ≠ 62#u16`. For the engine side,
+   `hold_release_mid` and `finish_batch_core` are strengthened (a new
+   conjunct, nothing weakened): the released slots are the deferred ones
+   mapped by `relabel ack sw w`, with `seq ack = wireSeq RCV.NXT`, `sw =
+   min 65535 RCV.WND`, `w = advertised`.
+114. Fable round-18 finding 2 (the hand state met only `Rel`, and could not
+   be reached: a timestamped deferred segment, and an entry last sent at 5
+   for a segment deferred at 10). Confirmed. Fixed now in 75e62cac6b, as
+   the finding's "fix now": `batch_rel` concludes `Wf`, `Fits`, `Sized
+   engineReserve`, `Allowed`, `EStamp` (`batch_estamp`), `ValidConfig` and
+   `SameSettings` against `startOf .. Witness.config`; the deferred segment
+   is raw (no option); the entry is the retransmission it stands for
+   (`sent_at` 10, `transmissions` 2, `last_sent_at` 10; the record stays the
+   first transmission's `(77, 5, 104)`, since the retransmission is not
+   decorated yet). The full fix (a reached state: an `Inv` state, one
+   `TakeBelow` arrival with `more` set that defers a segment, then
+   `finish_batch`) stays open with the step-8 witness runs (Witness runs,
+   below).
+115. Ring lookups (8e307d0eaf, new TcpEngineRefines/Send/Lookup.lean):
+   `slot_spec`, `entry_at`, `get_spec`, `head_at`; the three loops
+   (`scan_start_loop_spec`, `distinct_loop_spec`, `scan_probe_loop_spec`)
+   as `findIdx?`/`any`; `starts_distinct_spec` and `rise_nodup` (a true
+   `starts_distinct` over rising starts makes the wire starts distinct);
+   `find_distinct_spec`; `find_start_ring`, `probe_at_ring` for every queue
+   whose starts rise; and against the spec through `SentView`:
+   `find_start_spec` (`outstanding.findIdx?`), `find_start_entry` (with
+   `get`, `outstanding.find?`), `probe_at_spec` (`outstanding.any`).
+   `chain_rise`/`side_rise` give the rise from `SendReach.Chain` (in `Inv`
+   through `EStamp`). No flight bound and no spec change.
+116. decorate_flags (b6adc351fa). Rust: `decorate_flags` kept `let t =
+   &self.tcb` across its branches, and Aeneas copied all 98 TCB fields
+   through each join as one tuple, which no tactic here would reduce
+   (`simp`/`dsimp` make no progress on the 98-way `match`). The ECE choice
+   moved to `control::Tcb::ece_bit` and the other reads go through
+   `self.tcb` directly; no behavior change, tests pass, no axiom. Many
+   other functions in rules.rs (`grep "let t = &self.tcb"`) have the same
+   shape; fix each the same way when its proof reaches it. New
+   TcpEngineRefines/DecorateFlags.lean: `lift_seq_total` (returns for any
+   base below 2^63), `PayloadExact` and `payload_empty_spec`,
+   `new_data_spec` (= `TcpSpec.newData`, RFC 3168 6.1.5), `urgent_field_spec`,
+   `ece_bit_spec`, the bit writes (`writeFlags_bits` by `decide +kernel`,
+   `flags_write`, `flags_tail`, `writeSeg_view`), and `decorate_flags_spec`
+   (= `TcpSpec.decorateFlags before t`, only flags and urgent change).
+117. queue_segment (8a3feecf13). Rust: the same TCB-borrow fix; the path
+   MTU lookup moved to `Tcp::path_limit`. New
+   TcpEngineRefines/QueueSegment.lean: `packetOf` (enqueue's step for one
+   segment), `path_limit_spec`, `queue_segment_spec` (with a free IP
+   place, the request appended is `packetOf W.pair before t (segment
+   W.view p)`).
+118. New premises these lemmas carry, which the step theorems must
+   discharge (step 5 below): `PayloadExact` of every staged, deferred and
+   released segment (length fields count the viewed octets: true of every
+   segment the engine builds, a range inside its buffer or a short copy);
+   send positions below 2^63, and at or above 2^32 for a segment with
+   neither SYN nor RST (the engine's ISS is `CYCLE + iss`, so true after
+   the first SYN; before it the engine sends only SYN or RST); `pathMtu`
+   and every entry's `probeMtu` below 2^32 (`path_mtu_limit` is a u32).
+   None is in `Rel` or `Inv` yet: add them as invariants (a position bound
+   in `Inv` from `Engine.Spent`'s margins; the MTU bounds from
+   `ValidConfig` and the `pathMtu` event's range) rather than as premises
+   of the step theorems.
+119. #print axioms of every round-20 theorem: propext, Classical.choice,
+   Quot.sound. `lake build --wfail` of the whole package passes at
+   8a3feecf13 (5220 jobs). Rust: fmt, clippy --no-deps -D warnings, 24
+   tests pass; `cargo xtask aeneas engine-tcp --check` unchanged.
+120. Local gate on 8a3feecf13 (engine-tcp-target/xtask.sh verify
+   engines/tcp/verification, record verify-runs/1795054904015823232.json
+   naming this commit and worktree): translations passed; Lake startup
+   failed ("Lake did not complete its protocol"); the user journal shows
+   the kernel OOM killer in fictionet-build.slice at 18:22:26. The same
+   infrastructure failure as rounds 5 to 19, before any TCP file was
+   checked. The coordinator needs to gate this tip.
+
 Field table (round 2's "Done when"): every field of `control.Tcb` and of
 `Tcp`, and the line of `Rel` that covers it.
 
@@ -1318,6 +1403,9 @@ Review findings (reviews-62b/findings/rebuild-engine-tcp.md):
   confirmed and done in round 11 (item 63: up_rel and down_rel lift
   Outlets.lean's drains to Rel, naming the new head and the state after
   the pull).
+- Round 20: the file is unchanged since 17:26 (last section: the 17:09
+  hourly review), so no finding is new. TCP-H1 17:09's proof route is now
+  done in full (item 115: the lookups proved for every chained queue).
 
 ## Owner decisions (made 2026-11-18, crm/ideas/lane-decisions-20261118.md)
 
@@ -1358,31 +1446,33 @@ round-18 `Mid` with `rel`), the TCB reads (TcbReads.lean) and
 segment arrival with `more` clear. `Rel.mid` starts every event (round
 19), and `batch_rel` runs `finish_batch_core` with a deferred segment.
 `decorate_split` and `decorate_ack_spec` are done (Decorate.lean, both
-files). Next, in order:
+files). Round 20 added the ring lookups (Send/Lookup.lean),
+`decorate_flags_spec` (DecorateFlags.lean) and `queue_segment_spec`
+(QueueSegment.lean). Next, in order:
 
 1. Step 5, the trunk (TcpEngineRefines/Trunk.lean, Decorate.lean).
    `finalize` is `advise` (done), `finish_effects`, `timers`
    (`finalize_split`):
-   - The ring lookups first, since `decorate_flags` (through
-     `new_data`) and `queue_segment` both read them: `scan_start` =
-     the index of `(ringEntries q).find?` by wire start, `scan_probe` =
-     `any`, and `find_distinct` = `scan_start` when the starts strictly
-     increase and span less than 2^32 (from `SendReach.Chain` in `Inv`
-     with `SentView.entries`). Then `find_start_spec` / `probe_at_spec`
-     against `outstanding.find?` / `outstanding.any` through
-     `SentRel` (item 109; no flight bound or spec change is needed).
-   - `decorate_flags_spec` against `TcpSpec.decorateFlags` (needs
-     `urgent_field` = `urgentField`, `new_data` = `newData`, and the
-     ECE/CWR/URG bit writes: `p.flags &= !(ECE|CWR|URG)` then `|=`),
-     `decorate_sack_spec` against `decorateSack` (needs `report_blocks` =
-     `reportBlocks` over the window, `heldBlocks_runs`), then
-     `decorate_spec` from the three and `decorate_split`, then
-     `finish_segment_spec` (`decorate` with the wire state, then the
-     recorded fields: Last.ACK.sent, max right edge, the entry's
-     timestamp by `find_holding` = `entryEnd`, ts_clock_start,
-     sack_history, cwr_pending).
-   - `queue_segment_spec` (one fold step of `enqueue`), with
-     `find_start_spec` and `probe_at_spec` above.
+   - `decorate_sack_spec` against `TcpSpec.decorateSack`. It needs
+     `report_blocks` = `reportBlocks` over the window: `report_budget` =
+     `count` (fix its `let t = &self.tcb` first, item 116), `held_limit`,
+     `add_block` (= `eraseDups` then `take count`, one block at a time),
+     `history_block`, and the window loops `run_from`, `run_end`,
+     `run_at`, `run_start` against the held runs, with the spec's
+     `heldBlocks_runs` (HeldBlocks.lean: `heldBlocks` is the increasing
+     list of maximal runs). The loops are word-at-a-time like
+     `starts_loop_spec`/`take_run_loop_spec` (Runs.lean, Drain.lean); the
+     Receive fork's files hold the bitmap view.
+   - `decorate_spec` from `decorate_ack_spec`, `decorate_sack_spec`,
+     `decorate_flags_spec` and `decorate_split`, then `finish_segment_spec`
+     (`decorate` with the wire state, then the recorded fields:
+     Last.ACK.sent, max right edge, the entry's timestamp by
+     `find_holding` = `entryEnd`, ts_clock_start, sack_history,
+     cwr_pending).
+   - Before `finish_effects_spec`: the invariants of item 118
+     (`PayloadExact` of every staged/deferred segment, in `Mid`/`Body`
+     next to the segments; the send-position bound in `Inv`; the MTU
+     bounds), so the step theorems carry no extra premise.
    - `finish_effects_spec`, from `Mid W s a t rel fx`: the Rust queues
      the `releasing` deferred slots first (`rel`), then the staged `fx`,
      decorating and queueing each in one pass; the spec runs
@@ -1446,8 +1536,15 @@ with a deferred segment) is closed by `batch_rel` (item 108); it is a
 hand-built state too, so `batch_rel` goes with `established_rel` when the
 step-8 runs replace them: a run that ends a batch with a deferred segment
 (two arrivals of one batch, the first answered with data) should then
-reach the same release.
+reach the same release. Fable round 18's two findings on `batch_rel`
+(items 113, 114): the release now rewrites a stale ack and window, and the
+state meets the between-inputs part of `Inv`; the reached form (an `Inv`
+state, one `TakeBelow` arrival with `more` set that defers a data or ACK
+segment, then `finish_batch`) is open and is closed by the same step-8 run,
+once the arrival core is proved.
 
+Count at the end of round 20: unchanged from round 19 below (the round's
+new theorems are trunk pieces: lookups, decorate_flags, queue_segment).
 Count at the end of round 19: parts of Machines.Refines proved 7 of 9 (up,
 down, roomBelow, roomAbove, holdsUp, holdsDown, wake), plus the constructor
 `Machines.Starts` (`starts_machine`); left: the two steps (below, above),
