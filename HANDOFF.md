@@ -94,7 +94,7 @@ Built with `lake build --wfail` at `e993c53c04`: quic-conn, quic-endpoint, quic-
 ## Gate
 
 - `10234b063a` (round 15): still queued for Mac slot 1 at the end of this round; log `force-all/mac-gate-logs/10234b063a….log` is empty. It is superseded by `e993c53c04`.
-- `e993c53c04` (this round, five packages with quic-shape): started once; output in `quic-r16-scratch/gate-e993c53c04.log`, full log `force-all/mac-gate-logs/e993c53c04….log`.
+- `e993c53c04` (this round, five packages with quic-shape): started once; terminated by SIGTERM (exit 143) after 1464 s while waiting on Mac slot 2, before any build output (the verify log holds only the slot line). No result; not retried. Output `quic-r16-scratch/gate-e993c53c04.log`.
 
 ## Liveness task 2 (`crm/ideas/quic-liveness-task2-fable-20261118.md`): done
 
