@@ -634,6 +634,13 @@ theorem starts (hpack : Hpack.Limits) (bytes : B → List UInt8)
     obtain ⟨fb, hfbv, -, -⟩ := ok_of_spec (alloc.vec.from_elem_spec core.clone.CloneU8 0#u8
       (UScalar.cast .Usize c.field_block_limit) rfl)
     obtain ⟨s0, hs0i, hs0v⟩ := initial_spec
+    obtain ⟨i5, hi5, hi5v⟩ := ok_of_spec (UScalar.mul_spec (x := 3#usize)
+      (y := UScalar.cast .Usize c.queued_output_byte_limit)
+      (by rw [hobc, UScalar.max_USize_eq]; simp; omega))
+    obtain ⟨i6, hi6, -⟩ := usize_add i5 128#usize (by
+      have : i5.val = 3 * c.queued_output_byte_limit.val := by rw [hi5v, hobc]; rfl
+      rw [this]; simp; omega)
+    obtain ⟨sc, hsc, -, -⟩ := ok_of_spec (alloc.vec.from_elem_spec core.clone.CloneU8 0#u8 i6 rfl)
     unfold fictionet_engine_http2.Http2.new
     simp only [settings_valid_spec, bind_ok]
     split
@@ -641,7 +648,7 @@ theorem starts (hpack : Hpack.Limits) (bytes : B → List UInt8)
     · rename_i hc
       exact absurd (hguard.mpr ⟨hu, hq, hst, hos, hob, hrb, hfb⟩) hc
     simp only [hqc, lift, hu0, hu1, hsr, hw, hw1, hk, hqb, hpo, hs0i, hi1, hpc, role_server_spec, ht,
-      hch, hA, hev, hbr, hd32, hfl, hids, hbl, hfbv, bind_ok]
+      hch, hA, hev, hbr, hd32, hfl, hids, hbl, hfbv, hi5, hi6, hsc, bind_ok]
     refine ⟨_, rfl, ?_, fun x' hx' => ?_⟩
     · rw [hstart]
       exact ⟨fun _ => ⟨rfl, hq, hst, hos, hob, hrb, hfb⟩, fun _ => rfl⟩
@@ -698,6 +705,7 @@ theorem starts (hpack : Hpack.Limits) (bytes : B → List UInt8)
       pingClosed := by simp [Initial]
       authorities := rfl
       wire := ⟨_, hw1h, rfl, by simp [lengthsAgree]⟩
+      wireFields := ⟨by simpa using hflh.len, by simpa using hbrh.len⟩
       events := ⟨[], [], [], [], hevh, hbrh, hflh, hidsh, rfl, rfl⟩
       processFields := ⟨[], hblh, rfl⟩
       fragments := ⟨by simp [fragmentsOf], by simp⟩

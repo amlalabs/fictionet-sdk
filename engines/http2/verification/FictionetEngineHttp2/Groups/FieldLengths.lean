@@ -47,4 +47,71 @@ def fields.bounds
        ok { start, name_end, value_end }
   else ok { start, name_end, value_end := len }
 
+/-- [fictionet_engine_http2::fields::Cut]
+    Source: 'engines/http2/src/fields.rs' -/
+structure fields.Cut where
+  lengths : FieldLengths
+  «end» : Std.Usize
+
+/-- [fictionet_engine_http2::fields::{impl core::clone::Clone for fictionet_engine_http2::fields::Cut}::clone]:
+    Source: 'engines/http2/src/fields.rs'
+    Visibility: public -/
+def fields.Cut.Insts.CoreCloneClone.clone
+  (self : fields.Cut) : Result fields.Cut := do
+  ok self
+
+/-- Trait implementation: [fictionet_engine_http2::fields::{impl core::clone::Clone for fictionet_engine_http2::fields::Cut}]
+    Source: 'engines/http2/src/fields.rs' -/
+@[reducible]
+def fields.Cut.Insts.CoreCloneClone : core.clone.Clone fields.Cut := {
+  clone := fields.Cut.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_engine_http2::fields::{impl core::marker::Copy for fictionet_engine_http2::fields::Cut}]
+    Source: 'engines/http2/src/fields.rs' -/
+@[reducible]
+def fields.Cut.Insts.CoreMarkerCopy : core.marker.Copy fields.Cut := {
+  cloneInst := fields.Cut.Insts.CoreCloneClone
+}
+
+/-- [fictionet_engine_http2::fields::cut]:
+    Source: 'engines/http2/src/fields.rs' -/
+def fields.cut
+  (octets : Slice Std.U8) (lengths : Slice FieldLengths) (start : Std.Usize)
+  (i : Std.Usize) :
+  Result fields.Cut
+  := do
+  let f ← fields.bounds octets lengths start i
+  let i1 ← f.name_end - f.start
+  let i2 ← lift (UScalar.cast .U32 i1)
+  let i3 ← f.value_end - f.name_end
+  let i4 ← lift (UScalar.cast .U32 i3)
+  ok { lengths := { «name» := i2, value := i4 }, «end» := f.value_end }
+
+/-- [fictionet_engine_http2::fields::end]: loop 0:
+    Source: 'engines/http2/src/fields.rs' -/
+@[rust_loop]
+def fields.end_loop
+  (octets : Slice Std.U8) (lengths : Slice FieldLengths) (start : Std.Usize)
+  (i : Std.Usize) :
+  Result Std.Usize
+  := do
+  let i1 := Slice.len lengths
+  if i < i1
+  then
+    let b ← fields.bounds octets lengths start i
+    let i2 ← i + 1#usize
+    fields.end_loop octets lengths b.value_end i2
+  else ok start
+partial_fixpoint
+
+/-- [fictionet_engine_http2::fields::end]:
+    Source: 'engines/http2/src/fields.rs' -/
+@[reducible]
+def fields.end
+  (octets : Slice Std.U8) (lengths : Slice FieldLengths) :
+  Result Std.Usize
+  := do
+  fields.end_loop octets lengths 0#usize 0#usize
+
 end fictionet_engine_http2

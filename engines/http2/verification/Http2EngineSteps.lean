@@ -1,4 +1,5 @@
 import Http2EngineSweep
+import Http2EngineClassify
 
 /-! # The translated steps refine the spec's
 
@@ -20,6 +21,8 @@ namespace Http2EngineSteps
 
 /-- The spec input a translated input stands for. -/
 def input : fictionet_engine_http2.Input → Interface.Input
+  | .SendHeaders id last octets lengths =>
+    .sendHeaders id.val last (Http2EngineClassify.fieldsOf octets lengths)
   | .Tick ms => .tick ms.val
   | .RttEstimate ms => .rttEstimate ms.val
   | .SettingsTimeout => .settingsTimeout

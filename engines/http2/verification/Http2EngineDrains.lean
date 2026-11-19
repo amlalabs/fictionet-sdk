@@ -68,8 +68,33 @@ theorem bytes_spec (bytes : B → List UInt8) (r : fictionet_engine_http2.Role)
         (by rw [hsv, cast_u8_u64, hl]; scalar_tac))
       refine ⟨n, by simp [fictionet_engine_http2.Transmission.bytes, lift, hs, hn], ?_⟩
       rw [hnv, hsv, cast_u8_u64, hl]; simp; omega
+  | Headers _ _ _ _ => simp [lengthsAgree] at hl
   | CloseTransport =>
     exact ⟨0#u64, rfl, rfl⟩
+
+/-- A represented transmission carries nothing in the wire's field storage
+(`lengthsAgree` admits no HEADERS yet). -/
+theorem carried_spec (bytes : B → List UInt8) (t : fictionet_engine_http2.Transmission B)
+    (hl : lengthsAgree bytes t) :
+    fictionet_engine_http2.Transmission.carried t = ok (0#u32, 0#u64) := by
+  cases t <;> first | rfl | simp [lengthsAgree] at hl
+
+/-- Releasing nothing leaves the wire's field storage as it is. -/
+theorem release_zero (w : fictionet_engine_http2.WireFields) :
+    fictionet_engine_http2.WireFields.release w 0#u32 0#u64 = ok w := by
+  unfold fictionet_engine_http2.WireFields.release
+  rw [fictionet_engine_http2.WireFields.release_loop]
+  simp only [lt_self_iff_false, ↓reduceIte, bind_ok]
+  unfold fictionet_engine_http2.octets.ByteRing.pop
+  have hc : (UScalar.cast .Usize (0#u64)) = 0#usize := by
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.cast_val_mod_pow_of_inBounds_eq _ _ (by simp)]
+    rfl
+  simp only [lift, hc, bind_ok]
+  by_cases h0 : (0 : Nat) < w.octets.len.val
+  · simp [h0]
+  · have hz : w.octets.len = 0#usize := UScalar.eq_of_val_eq (by simp; omega)
+    simp [hz]
 
 /-- Taking the head of the wire queue drops its octets from the queued
 octets. -/
@@ -120,6 +145,7 @@ theorem stamp_written_spec (x : Conn B) (t : fictionet_engine_http2.Transmission
   | Ping _ _ => exact ⟨x.stamps, rfl, hts, rfl⟩
   | Goaway _ _ => exact ⟨x.stamps, rfl, hts, rfl⟩
   | Data _ _ _ _ _ => exact ⟨x.stamps, rfl, hts, rfl⟩
+  | Headers _ _ _ _ => exact ⟨x.stamps, rfl, hts, rfl⟩
   | CloseTransport => exact ⟨x.stamps, rfl, hts, rfl⟩
 
 /-- The engine's stamps are the spec's `writtenStamps` for the transmission
@@ -181,7 +207,7 @@ theorem drain_wire_refines (bytes : B → List UInt8) (x : Conn B) (a : Interfac
       obtain ⟨q, hqr, hqv⟩ := ok_of_spec (UScalar.sub_spec (x := x.queued_bytes) (y := n) hle)
       obtain ⟨st, hsw, hsth, hstl⟩ := stamp_written_spec
         { x with queued_bytes := q, wire := r' } t us ts hus hts h.stampRoom
-      refine ⟨q, st, _, by simp [hpop, hn, hqr, hsw], ?_, hsth, hstl,
+      refine ⟨q, st, _, by simp [hpop, hn, hqr, carried_spec bytes t (hagree t (by simp)), release_zero, hsw], ?_, hsth, hstl,
         stampedAfter_spec bytes h us ts hau hat t _ (by rw [haw]; rfl)⟩
       rw [hqv.1, h.queuedBytes, hqa1, hnv, hq, haw]; simp
   have hrep : Represents bytes

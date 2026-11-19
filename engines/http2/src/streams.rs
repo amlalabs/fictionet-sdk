@@ -93,7 +93,7 @@ impl Phase {
         }
     }
 
-    fn initial(self) -> bool {
+    pub(crate) fn initial(self) -> bool {
         match self {
             Phase::Initial => true,
             _ => false,

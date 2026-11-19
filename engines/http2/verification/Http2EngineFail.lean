@@ -209,6 +209,72 @@ theorem bytes_after_spec (bytes : B → List UInt8) (role : fictionet_engine_htt
     (by simp; omega)
   exact ⟨n, by simp [fictionet_engine_http2.bytes_after, hrun], by rw [hnv]; simp⟩
 
+/-! ## The wire's field storage -/
+
+/-- Represented transmissions carry no fields (`lengthsAgree`), so the
+first `keep` of them carry none. -/
+theorem fields_before_loop_spec (bytes : B → List UInt8)
+    (wire : Fifo (fictionet_engine_http2.Transmission B))
+    (ws : List (fictionet_engine_http2.Transmission B))
+    (h : RingHolds wire ws) (hagree : ∀ w ∈ ws, lengthsAgree bytes w) (keep : Usize) :
+    ∀ (k : Nat) (at_ : Usize), keep.val - at_.val = k →
+      fictionet_engine_http2.fields_before_loop wire keep at_ 0#usize 0#u64 =
+        ok (0#usize, 0#u64) := by
+  intro k
+  induction k with
+  | zero =>
+    intro at_ hk
+    rw [fictionet_engine_http2.fields_before_loop]
+    have hn : ¬ at_ < keep := by intro e; have := (UScalar.lt_equiv _ _).mp e; omega
+    simp [hn]
+  | succ k ih =>
+    intro at_ hk
+    rw [fictionet_engine_http2.fields_before_loop]
+    have hc : at_ < keep := (UScalar.lt_equiv _ _).mpr (by omega)
+    have hcar : fictionet_engine_http2.transmission_carried wire at_ = ok (0#u32, 0#u64) := by
+      unfold fictionet_engine_http2.transmission_carried
+      rw [get_spec wire ws h at_]
+      cases e : ws[at_.val]? with
+      | none => simp
+      | some t =>
+        simpa using Http2EngineDrains.carried_spec bytes t (hagree t (List.mem_of_getElem? e))
+    have hz : (UScalar.cast .Usize (0#u32)) = 0#usize := by
+      apply UScalar.eq_of_val_eq
+      rw [UScalar.cast_val_mod_pow_of_inBounds_eq _ _ (by simp)]
+      rfl
+    obtain ⟨a1, ha1, ha1v⟩ := usize_add at_ 1#usize (by
+      have := keep.hBounds; simp; scalar_tac)
+    replace ha1v : a1.val = at_.val + 1 := by rw [ha1v]; rfl
+    obtain ⟨f1, hf1, hf1v⟩ := usize_add 0#usize 0#usize (by simp)
+    have hf1z : f1 = 0#usize := UScalar.eq_of_val_eq (by rw [hf1v]; rfl)
+    obtain ⟨o1, ho1, ho1v⟩ := ok_of_spec (U64.add_spec (x := 0#u64) (y := 0#u64) (by scalar_tac))
+    have ho1z : o1 = 0#u64 := UScalar.eq_of_val_eq (by rw [ho1v]; rfl)
+    subst hf1z ho1z
+    have hrest := ih a1 (by omega)
+    simp [hc, hcar, lift, hz, hf1, ho1, ha1, hrest]
+
+theorem fields_before_spec (bytes : B → List UInt8)
+    (wire : Fifo (fictionet_engine_http2.Transmission B))
+    (ws : List (fictionet_engine_http2.Transmission B))
+    (h : RingHolds wire ws) (hagree : ∀ w ∈ ws, lengthsAgree bytes w) (keep : Usize) :
+    fictionet_engine_http2.fields_before wire keep = ok (0#usize, 0#u64) :=
+  fields_before_loop_spec bytes wire ws h hagree keep _ 0#usize rfl
+
+/-- Keeping nothing of an empty ring leaves it as it is. -/
+theorem keep_empty {T : Type} (r : Fifo T) (h : r.len.val = 0) :
+    fictionet_engine_http2.ring.Ring.keep r 0#usize = ok r := by
+  unfold fictionet_engine_http2.ring.Ring.keep
+  rw [fictionet_engine_http2.ring.Ring.keep_loop]
+  have hn : ¬ r.len > 0#usize := by intro e; have := (UScalar.lt_equiv _ _).mp e; simp at this; omega
+  simp [hn]
+
+theorem byte_keep_empty (r : Octets) (h : r.len.val = 0) :
+    fictionet_engine_http2.octets.ByteRing.keep r 0#usize = ok r := by
+  unfold fictionet_engine_http2.octets.ByteRing.keep
+  have hn : ¬ (0#usize : Usize) < r.len := by
+    intro e; have := (UScalar.lt_equiv _ _).mp e; simp at this; omega
+  simp [hn]
+
 /-! ## The stored identifiers, in order -/
 
 theorem order_mem_lt (t : Table) (hs : Slots t) (s : Usize) (hm : s ∈ order t) :
@@ -591,7 +657,13 @@ theorem fail_spec (bytes : B → List UInt8) (x : Conn B) (a : Interface.State)
   obtain ⟨w1, hw1, hw1h, hw1l⟩ := keep_spec x.wire ws hws keep
   have hdrop : fictionet_engine_http2.Http2.drop_wire_after x keep =
       ok { x with queued_bytes := q1, wire := w1 } := by
-    simp [fictionet_engine_http2.Http2.drop_wire_after, hn, hq1, hw1]
+    have hz : (UScalar.cast .Usize (0#u64)) = 0#usize := by
+      apply UScalar.eq_of_val_eq
+      rw [UScalar.cast_val_mod_pow_of_inBounds_eq _ _ (by simp)]
+      rfl
+    simp [fictionet_engine_http2.Http2.drop_wire_after, hn, hq1, hw1,
+      fields_before_spec bytes x.wire ws hws hagree keep, lift, hz,
+      keep_empty _ h.wireFields.1, byte_keep_empty _ h.wireFields.2]
   have hcap : 8 ≤ x.wire.slots.val.length := by rw [h.wireRoom, queueCapacity]; omega
   have htake : (ws.take keep.val).length ≤ 1 := by simp; omega
   -- GOAWAY and the close.

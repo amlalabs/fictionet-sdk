@@ -10,8 +10,8 @@ the opaque data as a 64-bit key the way the spec does (`pingKey`,
 big-endian), remembers it with the streams closed now (`closedNow`), and
 reuses the oldest of its `PingLimit` slots when all are taken (`Recent`).
 
-`step_refines`: every input the Rust engine takes refines the spec's
-`advance`, both sides, with no hypothesis on the input.
+`proved_steps`: every input the Rust engine takes, but `SendHeaders` (step 3.4), refines the spec's
+`advance`, both sides, with no other hypothesis on the input.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -864,11 +864,19 @@ theorem ping_steps (bytes : B → List UInt8) (d : Std.Array U8 8#usize) :
 
 #print axioms ping_steps
 
-/-- Every input the Rust engine takes, both sides, over the whole-state
-relation, with no hypothesis on the input. -/
-theorem step_refines (bytes : B → List UInt8) (i : fictionet_engine_http2.Input) :
-    StepRefines bytes i := by
+/-- The Rust inputs with a step theorem: every one but `SendHeaders`, whose
+theorem (`send_headers_steps`) is step 3.4 of the brief. `step_refines`,
+over every input, returns with it. -/
+def Proved : fictionet_engine_http2.Input → Prop
+  | .SendHeaders .. => False
+  | _ => True
+
+/-- Every proved input the Rust engine takes, both sides, over the
+whole-state relation, with no other hypothesis on the input. -/
+theorem proved_steps (bytes : B → List UInt8) (i : fictionet_engine_http2.Input)
+    (hi : Proved i) : StepRefines bytes i := by
   cases i with
+  | SendHeaders _ _ _ _ => exact hi.elim
   | Tick ms => exact tick_steps bytes ms
   | RttEstimate ms => exact rtt_steps bytes ms
   | SettingsTimeout => exact settings_timeout_steps bytes
@@ -882,6 +890,6 @@ theorem step_refines (bytes : B → List UInt8) (i : fictionet_engine_http2.Inpu
   | Closed id => exact closed_steps bytes id
   | TunnelConnected id => exact tunnel_steps bytes id
 
-#print axioms step_refines
+#print axioms proved_steps
 
 end Http2EnginePing

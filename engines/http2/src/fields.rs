@@ -606,6 +606,37 @@ fn bounds(octets: &[u8], lengths: &[FieldLengths], start: usize, i: usize) -> Bo
     }
 }
 
+/// Field `i` of a list as stored: its name and value lengths as cut, and
+/// where the next field starts.
+#[derive(Clone, Copy)]
+pub(crate) struct Cut {
+    pub(crate) lengths: FieldLengths,
+    pub(crate) end: usize,
+}
+
+/// Field `i`, which starts at `start`, as stored.
+pub(crate) fn cut(octets: &[u8], lengths: &[FieldLengths], start: usize, i: usize) -> Cut {
+    let f = bounds(octets, lengths, start, i);
+    Cut {
+        lengths: FieldLengths {
+            name: (f.name_end - f.start) as u32,
+            value: (f.value_end - f.name_end) as u32,
+        },
+        end: f.value_end,
+    }
+}
+
+/// The octets the field list takes: where its last field ends.
+pub(crate) fn end(octets: &[u8], lengths: &[FieldLengths]) -> usize {
+    let mut start = 0;
+    let mut i = 0;
+    while i < lengths.len() {
+        start = bounds(octets, lengths, start, i).value_end;
+        i += 1;
+    }
+    start
+}
+
 /// RFC 9113 section 8.3: the name starts with ":".
 fn pseudo(octets: &[u8], f: Bounds) -> bool {
     if f.start == f.name_end {

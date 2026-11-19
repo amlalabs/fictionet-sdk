@@ -54,9 +54,6 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
-// Local HEADERS (`sendHeaders`) and received field blocks are the callers
-// of `classify`.
-#[allow(dead_code)]
 mod fields;
 #[cfg(test)]
 mod fields_tests;
@@ -68,6 +65,9 @@ mod hpack_tests;
 #[allow(dead_code)]
 mod octets;
 mod ring;
+mod send;
+#[cfg(test)]
+mod send_tests;
 mod streams;
 #[cfg(test)]
 mod tests;
@@ -227,13 +227,33 @@ pub enum Transmission<B> {
         data: B,
         length: u64,
     },
+    /// HEADERS carrying a field list of `fields` fields, held in the wire's
+    /// field storage in queue order (`wire_field`, `wire_octets`); `bytes`
+    /// is the list's `fieldBytes`. An interim response is sent with `end`
+    /// false (RFC 9113 section 8.1).
+    Headers {
+        stream: u32,
+        end: bool,
+        fields: u32,
+        bytes: u64,
+    },
     CloseTransport,
 }
 
 impl<B> Transmission<B> {
+    /// The fields the transmission carries in the wire's field storage,
+    /// and their name and value octets.
+    fn carried(&self) -> (u32, u64) {
+        match self {
+            Transmission::Headers { fields, bytes, .. } => (*fields, field_octets(*bytes, *fields)),
+            _ => (0, 0),
+        }
+    }
+
     /// The payload octets the transmission keeps (`transmissionBytes`).
     fn bytes(&self, role: Role) -> u64 {
         match self {
+            Transmission::Headers { bytes, .. } => *bytes,
             Transmission::Settings(values) => 6 * entry_count(role, values),
             Transmission::SettingsAck => 0,
             Transmission::Ping { .. } => 8,
@@ -267,6 +287,40 @@ fn transmission_bytes<B>(wire: &Ring<Transmission<B>>, role: Role, at: usize) ->
     match wire.get(at) {
         Some(transmission) => transmission.bytes(role),
         None => 0,
+    }
+}
+
+/// The fields carried by the first `keep` queued transmissions, and their
+/// name and value octets. A loop over the queue alone.
+fn fields_before<B>(wire: &Ring<Transmission<B>>, keep: usize) -> (usize, u64) {
+    let mut at = 0;
+    let mut fields = 0;
+    let mut octets = 0;
+    while at < keep {
+        let (count, carried) = transmission_carried(wire, at);
+        fields += count as usize;
+        octets += carried;
+        at += 1;
+    }
+    (fields, octets)
+}
+
+/// What the transmission `at` places after the head carries.
+fn transmission_carried<B>(wire: &Ring<Transmission<B>>, at: usize) -> (u32, u64) {
+    match wire.get(at) {
+        Some(transmission) => transmission.carried(),
+        None => (0, 0),
+    }
+}
+
+/// The name and value octets of a field list of `count` fields whose
+/// `fieldBytes` is `bytes`.
+fn field_octets(bytes: u64, count: u32) -> u64 {
+    let overhead = 32 * count as u64;
+    if overhead <= bytes {
+        bytes - overhead
+    } else {
+        0
     }
 }
 
@@ -431,6 +485,39 @@ impl Notices {
     }
 }
 
+/// The field lists the queued HEADERS carry (`Transmission.headers`), in
+/// queue order: each field's lengths, and its name and value octets.
+struct WireFields {
+    octets: ByteRing,
+    fields: Ring<FieldLengths>,
+}
+
+impl WireFields {
+    /// Appends the field list `data`, `lengths`, cut as
+    /// `fields::cut` cuts it: `end` octets in all.
+    fn push(&mut self, data: &[u8], lengths: &[FieldLengths], end: usize) {
+        let mut start = 0;
+        let mut i = 0;
+        while i < lengths.len() {
+            let cut = fields::cut(data, lengths, start, i);
+            let _ = self.fields.push(cut.lengths);
+            start = cut.end;
+            i += 1;
+        }
+        let _ = self.octets.push(&data[..end]);
+    }
+
+    /// Drops what the oldest queued transmission carries.
+    fn release(&mut self, fields: u32, count: u64) {
+        let mut at = 0;
+        while at < fields {
+            let _ = self.fields.pop();
+            at += 1;
+        }
+        self.octets.pop(count as usize);
+    }
+}
+
 /// RFC 9113 sections 4.3 and 6.10: the frames of the field block waiting
 /// for CONTINUATION (`fragments`): how many, their payload octets, and the
 /// field block octets they carry, in order, in `bytes[..len]`.
@@ -464,9 +551,20 @@ pub enum Block {
     Promise { stream: u32, promised: u32 },
 }
 
-/// What the engine takes (`Interface.Input`, so far).
+/// What the engine takes (`Interface.Input`, so far). A field list is
+/// `octets` and `lengths`: field `i` takes `lengths[i].name` octets of name,
+/// then `lengths[i].value` octets of value; a length past the end of
+/// `octets` stops there.
 #[derive(Clone, Copy)]
-pub enum Input {
+pub enum Input<'a> {
+    /// RFC 9113 sections 6.2 and 8.1: a request, response, interim response
+    /// or trailers on stream `stream`.
+    SendHeaders {
+        stream: u32,
+        end_stream: bool,
+        octets: &'a [u8],
+        lengths: &'a [FieldLengths],
+    },
     Tick(u64),
     RttEstimate(u64),
     SettingsTimeout,
@@ -564,8 +662,12 @@ pub struct Http2<B> {
     streams: Streams,
     arena: Arena,
     wire: Ring<Transmission<B>>,
+    wire_fields: WireFields,
     events: Ring<Event>,
     notices: Notices,
+    /// Room for the origin keys `classify` writes for a field list of at
+    /// most `queued_output_byte_limit` octets: three per octet, plus 128.
+    scratch: Vec<u8>,
     /// `processFields`: the payload octets of each completed field block.
     blocks: Ring<u64>,
     fragments: Fragments,
@@ -655,12 +757,17 @@ impl<B> Http2<B> {
             streams: Streams::with_capacity(streams, config.role.server()),
             arena: Arena::with_chunks(arena_chunks(config.receive_buffer_limit as usize, streams)),
             wire,
+            wire_fields: WireFields {
+                octets: ByteRing::with_capacity(output_bytes),
+                fields: Ring::with_capacity(output_bytes / 32),
+            },
             events: Ring::with_capacity(queues),
             notices: Notices {
                 octets: ByteRing::with_capacity(output_bytes),
                 fields: Ring::with_capacity(output_bytes / 32),
                 ids: Ring::with_capacity(streams),
             },
+            scratch: vec![0; 3 * output_bytes + 128],
             blocks: Ring::with_capacity(queues),
             fragments: Fragments {
                 bytes: vec![0; config.field_block_limit as usize],
@@ -814,6 +921,9 @@ impl<B> Http2<B> {
 
     fn drop_wire_after(&mut self, keep: usize) {
         self.queued_bytes -= bytes_after(&self.wire, self.role, keep);
+        let (fields, carried) = fields_before(&self.wire, keep);
+        self.wire_fields.fields.keep(fields);
+        self.wire_fields.octets.keep(carried as usize);
         self.wire.keep(keep);
     }
 
@@ -865,6 +975,8 @@ impl<B> Http2<B> {
         match self.wire.pop() {
             Some(transmission) => {
                 self.queued_bytes -= transmission.bytes(self.role);
+                let (fields, carried) = transmission.carried();
+                self.wire_fields.release(fields, carried);
                 self.stamp_written(&transmission);
             }
             None => {}
@@ -1079,8 +1191,14 @@ impl<B> Http2<B> {
     /// One input (`Interface.advance` with the default options). Returns
     /// whether it was accepted: a local call whose effects do not fit is
     /// refused and changes nothing (`admitted`).
-    pub fn step(&mut self, input: Input) -> bool {
+    pub fn step(&mut self, input: Input<'_>) -> bool {
         let accepted = match input {
+            Input::SendHeaders {
+                stream,
+                end_stream,
+                octets,
+                lengths,
+            } => self.send_headers(stream, end_stream, octets, lengths),
             Input::Tick(milliseconds) => self.tick(milliseconds),
             Input::RttEstimate(milliseconds) => {
                 self.rtt = milliseconds;
@@ -1156,6 +1274,22 @@ impl<B> Http2<B> {
     /// The transmission at the head of the wire queue.
     pub fn transmission(&self) -> Option<&Transmission<B>> {
         self.wire.front()
+    }
+
+    /// The name and value octets the queued HEADERS carry, in queue order:
+    /// one contiguous run starting `index` octets after the oldest one's
+    /// first octet. The run ends where storage wraps; read on from its end.
+    pub fn wire_octets(&self, index: usize) -> &[u8] {
+        self.wire_fields.octets.run(index)
+    }
+
+    /// The lengths of the `index`th field the queued HEADERS carry, in
+    /// queue order.
+    pub fn wire_field(&self, index: usize) -> Option<FieldLengths> {
+        match self.wire_fields.fields.get(index) {
+            Some(field) => Some(*field),
+            None => None,
+        }
     }
 
     /// RFC 9113 section 6.5.3 (`settingsTimer`): milliseconds until the

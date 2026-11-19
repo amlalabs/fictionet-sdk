@@ -75,6 +75,13 @@ impl ByteRing {
         self.len -= gone;
     }
 
+    /// Drops every octet after the first `keep`.
+    pub(crate) fn keep(&mut self, keep: usize) {
+        if keep < self.len {
+            self.len = keep;
+        }
+    }
+
     /// The octet `index` places after the head.
     pub(crate) fn get(&self, index: usize) -> Option<u8> {
         if index >= self.len {
