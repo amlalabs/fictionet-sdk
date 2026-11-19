@@ -228,3 +228,6 @@ package ipSpec where
 @[default_target] lean_lib IpRustRunLimits
 @[default_target] lean_lib IpRustDeadline
 @[default_target] lean_lib IpRustFragment6Problems
+@[default_target] lean_lib IpRustQueue6
+@[default_target] lean_lib IpRustFinish6
+@[default_target] lean_lib IpRustKeep6
