@@ -7,7 +7,6 @@ public import FictionetEngineIp.Groups.types_LinkCast
 public import FictionetEngineTcp.Groups.types_IcmpError
 public import FictionetEngineUdp.Groups.IpInput
 public import FictionetEngineIpTransport.Groups.Waiting
-public import FictionetEngineIpTransport.Groups.tcp_Pairs
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -35,7 +34,6 @@ structure IpTransport (B : Type _) (V : Type _) (P : Std.Usize) (H : Std.Usize)
   udp_up : Option (fictionet_engine_udp.IpInput (fictionet_core.piece.Piece B))
   down : Option (fictionet_engine_ip.engine.Message B)
   held : fictionet_core.queue.Queue Waiting H
-  pairs : tcp.Pairs P
   drops : Array Std.U64 3#usize
 
 end fictionet_engine_ip_transport

@@ -9,7 +9,6 @@ public import FictionetEngineIpTransport.Groups.IpTransport
 public import FictionetEngineIpTransport.Groups.ip_address
 public import FictionetEngineIpTransport.Groups.advise
 public import FictionetEngineIpTransport.Groups.tcp_IpTransport_segment_send
-public import FictionetEngineIpTransport.Groups.tcp_Pairs_note
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,10 +41,9 @@ def tcp.IpTransport.tcp_request
   | fictionet_engine_tcp.host.IpOutput.Send pair request =>
     match request with
     | fictionet_engine_tcp.types.IpOutput.Send o =>
-      let p ← tcp.Pairs.note self.pairs pair
       let (o1, self1) ←
         tcp.IpTransport.segment_send fictionet_engine_ipbufferBufferInst
-          fictionet_coreendpointsIpInst { self with pairs := p } pair o
+          fictionet_coreendpointsIpInst self pair o
       match o1 with
       | none => ok self1
       | some send =>
