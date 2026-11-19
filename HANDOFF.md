@@ -1,5 +1,16 @@
 # engine-dhcp handoff (branch rebuild/engine-dhcp)
 
+Round 21 in one paragraph: the DHCP server engine is started (owner,
+2026-11-18 18:25: "yes start the dhcp server engine"). Step 1 is done
+and gated (bbbc525d8b): `Interface.Server` and `ServerObligations` have
+the decision-1 domain and the round-13 two-sided shape, as the client's
+(see "Spec changes" below). Then the server's Rust began in
+`engines/dhcp/src/server.rs`: the state, the restart (`Server::new`,
+`serverInitial`), `tick`, `stored`, `drain` and `room`, translated with
+no axioms. No server step theorem yet; the server's Lean (view, relation,
+step theorems) is "Remaining" item 1. The client side is unchanged and
+still closed.
+
 Round 20 in one paragraph: both Fable round-19 findings fixed, statements
 stronger. `reached_boot_outside` is stated over `Related` (any client
 struct with a counter past `LIMIT`), witnessed by `outside_boot` (run
@@ -115,7 +126,7 @@ unchanged (a decoded payload is at most 65507 octets). Users updated:
 `of_correct`, `Satisfiable`, `TranslatedCodec`, `ClientUniversal`,
 `AdapterPreservation` (client theorems take `supports` and `admits`
 premises). `ServerObligations` is unchanged; the same change belongs to
-the server lane. Round 12 (Fable check of round 11): new field
+the server lane (done in round 21). Round 12 (Fable check of round 11): new field
 `ClientObligations.supportsRealistic : c.Sound → c.Fits → impl.supports
 c`, with `ClientConfig.Fits` (lists under 2^32, `Value.Fits`,
 `DurationFits`, defaults + 8 under 2^32, collect ≤ 2^62, request attempts
@@ -140,7 +151,7 @@ otherwise; `clientReport_enabled`, `_refused`, `_spec`, `_of_step`),
 `ClientUniversal`, `ClientReacquire`, `ClientInvalidAck` (each example
 step is now `some o`), `AdapterPreservation` (`clientReceive` and
 `clientEncode` over `Option`; new `client_receive_refused`).
-`ServerObligations` and `Interface.Server` are unchanged (server lane).
+`ServerObligations` and `Interface.Server` are unchanged (server lane; done in round 21).
 Round 15 (Fable check of round 14): `ClientCorrect` has a third
 conjunct (after every spec run, an action with no transition leaves the
 state unchanged); `ClientObligations.of_correct`'s implementation is
@@ -159,6 +170,55 @@ the state unchanged when nothing is enabled, and the theorem also proves
 and their translated-codec versions have no enabled premise;
 `client_receive_refused` is replaced by `client_command_refused`.
 `Satisfiable.client_reachable_run` has the `refused` case.
+
+Round 21 (server step 1), Interface section of `DhcpEngineSpec.lean`:
+`Interface.Server.step` returns `Option ServerObservation × σ` (`none`
+is a refusal); new fields `supports`, `restores` (the restarts taken)
+and `admits` (defaults: everything); `Server.Reachable` steps only by
+admitted actions and has `refused`; new `ServerLaws` (`start` under
+`restores`, `step` concluding `∃ o, … = some o ∧ ServerTransition …`,
+`refuse`, `admitsRealistic`, the four adapter fields) and
+`ServerObligations extends ServerLaws` with `supportsRealistic` and
+`restoresRealistic`; `ServerLaws.reachable_run`. Domain: `serverTickOf`,
+`serverTicks`, `ServerRealistic now acts` (at most 2^58 actions, `now +
+serverTicks acts ≤ 2^61`), `ServerAction.Fits` (a received message is
+`ofWire` of a deliverable payload), `ClientKey.Fits`, `ParametersFit`,
+`Binding.Fits`, `DatabaseFits` (clock ≤ 2^61, lists fit, every binding
+fits), `Pool.Fits`, `ServerConfig.Fits`. `ServerCorrect` has the refusal
+conjunct; `ServerObligations.of_correct` reports as `clientReport` does
+and proves `refuse`. Users: `Satisfiable` (`serverReport` and its
+`_enabled`, `_refused`, `_spec`, `_of_step`; `server_of_correct`;
+`exampleServer_fits`, `empty_database_fits`; `server_example_run`
+reports `some`), `TranslatedCodec`, `ServerProgress` (`drain_enabled`
+public, new `drain_enabled_run`), `AdapterPreservation` (server
+theorems take `supports`, `restores`, `admits`; new `server_refused`;
+`server_send_preserves` has no enabled premise), `ServerRefinement`
+(`remoteInform_admitted`: the domain premises come from the
+obligations' own realistic fields), `ServerAdmission`, `InformCapacity`.
+
+## Round 21 verdicts (Astra findings)
+
+Astra file re-read. New since round 20: the hourly 20261118-1709
+section (DHCP-H1 and CROSS-H1) and the coordinator's 18:25 note.
+
+1. DHCP-H1 (1709, must-fix, queued server interface): re-confirmed
+   against `ServerTransition`: with a write pending (`storage ≠ .ready`)
+   a receive is the enabled `busyReceive`, observation `.blocked`, state
+   unchanged; `.stored` while `storage = .queued` has no transition
+   (`stored` needs `.waiting`); after `drainStore` it is enabled and
+   appends `afterStored`. Fixed in the interface (bbbc525d8b): a refusal
+   is `none`, distinct from `some .blocked`; the `Server` docstring and
+   `AdapterPreservation.server_refused` say so. The Rust keeps the three
+   apart (`ServerObservation::Blocked`, `Refused`, `Consumed`;
+   `server.rs` test `reply_waits_for_the_write`). The witness run it
+   asks for (a real persist and deferred ACK from `new`, a blocked
+   receive, an early refused `stored`, drain, `stored`, the ACK once)
+   needs the server's receive: it is in "Remaining" item 1.
+2. CROSS-H1 (1709, HTTP/3, DNS, TCP witnesses): not this lane's code.
+   The pattern (export the call sequence and the last Rust state from a
+   witness) is how the client's witnesses are already stated; it applies
+   to the server witnesses when they are written.
+3. Coordinator 18:25: done as step 1 above; the rest is "Remaining".
 
 ## Round 20 verdicts (Fable check of round 19, Astra findings)
 
@@ -1186,11 +1246,50 @@ theorem over `Related ∧ Inv ∧ Settled`, `client_obligations` holds, and
 the theorems name the successor the Rust takes where the spec allows
 several. What remains is outside the client:
 
-1. The DHCP server engine (decision 9: "after the DHCP client closes",
-   a new lane; the coordinator decides when and who). Its first step:
-   `ServerObligations` and `Interface.Server` get the decision-1 domain
-   and the round-13 two-sided shape (`Option` observation, `refuse`,
-   `Reachable.refused`), as the client's did.
+1. The DHCP server engine (owner go-ahead 2026-11-18 18:25). Step 1,
+   the interface, is done (round 21). The Rust in `src/server.rs` has
+   the state, `Server::new` (`serverInitial`; `None` past `LIMIT` or
+   with `OUT < 2`), `tick` (refused past `LIMIT`), `stored` (refused
+   unless `Storage::Waiting`), `drain` and `room` (`ServerRoom`). Next,
+   in order:
+   a. `DhcpServerView.lean`: the view of a Rust server as a
+      `ServerState` (keys, bindings through the client's parameter view,
+      `Reply` as an engine `Message`, `Dest`, outputs, `after_stored` as
+      `Option.toList`, pending checks through `msgOf` of the stored
+      `Received`), `Related`, and `Inv` (`now ≤ LIMIT`, entropy index ≤
+      `LIMIT`, `ServerProgress.StorageSafe`, `after_stored` set exactly
+      while `storage ≠ Ready`). Then two-sided theorems for `new`
+      (`serverInitial`, refused side), `tick`, `stored` (refused exactly
+      when no transition), `drain` (`drainEmpty`, `drain`,
+      `drainStore` from `StorageSafe`). That puts tick, stored and drain
+      in the first list.
+   b. Receive, Rust then proofs, one function per spec function:
+      `receivePool`, `registered`, `available`, `offerAddresses`,
+      `offerDuration`/`policyDuration`, `selectParameters`
+      (`firstParameters`, `lookupParameters`, `hostDefaults` from the
+      client's catalog code), `optionOrder`, `serverTimers` (one entropy
+      word), `replyBase`, `serverDestination` (and `ReplyRoute`'s
+      broadcast fallback when unicast is impossible), the packing
+      (`Packed`: the requested parameters smallest first, then the
+      others, kept in `wanted` order, with the placement of `Fits`; prove
+      it maximal by an exchange argument), `mayAcknowledge`, `shouldNak`,
+      `AckDuration` (pick `policyDuration` when the pool exists),
+      `ConsistentOffer`, `recordOffer`, `commitBinding` (the persist
+      carries a copy of the bindings), `quarantine`, `serverRelease`,
+      `nakMessage` with its `Fits` test, `InformReply` and
+      `informUnrepresentable`. Keep each function under 70 lines and
+      seven arguments (decision 12). Then `receive_spec` over all 19
+      `ServerReceive` rules plus `busyReceive` and `fullReceive`.
+   c. Probe: the five `ServerProbe` rules, `busyProbe`, `fullProbe`.
+   d. `Server::step` over a Rust `ServerAction`, `step_spec`, the
+      closing `server_step`, `ServerObligations` for the translated
+      server (send obligations on the codec parameter, as the client),
+      `supportsRealistic` (a `Corresponds` from a fitting spec config),
+      `restoresRealistic`, `admitsRealistic` (a server run's counters,
+      as `DhcpClientCounters`).
+   e. Witness runs from `new`, among them Astra 1709 DHCP-H1's: a real
+      persist and deferred ACK, a receive `Blocked`, an early `stored`
+      `Refused`, drain the persist, `stored`, the ACK once.
 2. `sendSound` and `sendComplete` rest on the encoder parameter
    (`Dhcp.Interface.CodecObligations dec enc`) until the encoder lane's
    Rust encoder exists (decision 9).

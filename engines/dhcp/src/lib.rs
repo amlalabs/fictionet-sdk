@@ -3,7 +3,8 @@
 // explicit `match` per `Option` instead of `?`, `map` or `unwrap_or`; a
 // `match` instead of `==` on enums; plain arithmetic with an explicit
 // bound check instead of `saturating_sub`, `abs_diff` or `is_multiple_of`;
-// and one early-return check per condition.
+// one early-return check per condition; and `mem::replace` with an empty
+// value instead of `mem::take`, which Aeneas leaves opaque.
 #![allow(
     clippy::question_mark,
     clippy::collapsible_if,
@@ -18,7 +19,8 @@
     clippy::manual_abs_diff,
     clippy::manual_div_ceil,
     clippy::manual_unwrap_or,
-    clippy::redundant_pattern_matching
+    clippy::redundant_pattern_matching,
+    clippy::mem_replace_with_default
 )]
 //! The DHCP client of one interface (RFC 2131 sections 3 and 4, RFC 2132,
 //! RFC 6842 section 3), written from `ClientOperation`, `ClientPump` and
@@ -38,6 +40,8 @@
 //! `ClientTransition` does. Ordinary work stops when the output queue has
 //! no room for one more action and its three reserved deadline outputs;
 //! lease expiry, T1 and T2 never wait for room.
+//!
+//! The DHCP server is in [`server`].
 
 #[cfg(test)]
 extern crate std;
@@ -45,6 +49,8 @@ extern crate std;
 extern crate alloc;
 
 mod values;
+
+pub mod server;
 
 #[cfg(test)]
 mod tests;
