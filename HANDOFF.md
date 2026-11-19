@@ -1,12 +1,178 @@
 # HTTP/3 engine: handoff
 
 Branch `rebuild/engine-http3` in this worktree. Nothing pushed. Main
-(64c137f81d) is merged in; main had not moved at the start or the end of
-round 11. The brief is `crm/ideas/lane-briefs-fable-20261118/http3.md`
-(Fable, 2026-11-18), with the header rules of
+(64c137f81d) is merged in; main had not moved at the start of round 12.
+The brief is `crm/ideas/lane-briefs-fable-20261118/http3.md` (Fable,
+2026-11-18), with the header rules of
 `crm/ideas/rust-engines-review-fable-20261118.md` and the owner decisions in
-`crm/ideas/lane-decisions-20261118.md`. Round 11 ended at the commit that
+`crm/ideas/lane-decisions-20261118.md`. Round 12 ended at the commit that
 adds this text.
+
+## Round 12
+
+Commits:
+- a479247b72: Fable's finding on round 11 (push witness runs carry the
+  chain from `new`).
+- 6e1c51beb8: `sectionRequired` two-sided; rows keep the section begun.
+
+### Inputs (spec `Event`: 56 constructors)
+
+Rust and a two-sided step theorem over `Rel` (35): sendOpportunity,
+openQpack, allocate, abandonAllocation, retireStream, opened, openFailed,
+peerOpen, prefix, frame, sectionRequired, unknownData, decoder, malformed,
+finish, reset, stop, stopReading, cancelRequest, sendGoaway, feedback,
+increasePush, tick, transportActivity, earlyOutcome, earlyRestarted,
+excessive, keepalive, idleClose, gracefulClose, abortConnection,
+transportClosed, originInvalid, serviceUnavailable, drain. `frame` as in
+round 7. Rust only: none. Neither (21): retirePush, dataChunk, pushId,
+sectionPrefix, sectionComplete, sectionTooLarge, encoder, resume, request,
+headers, data, finishSending, promise, openPush, cancelPush,
+cancelReceivedPush, encode, sendUnknown, openUnknown, expirePush,
+tunnelFailure.
+
+`step_representable` (`Covered`): the 35 above, `frame` restricted as in
+round 7.
+
+### Fable check of round 11: how it was handled
+
+Finding (`PushRuns.lean`: `cancelled_run`, `push_run`, `client_goaway_run`,
+`example_push_run`, `example_client_goaway_run` did not tie their engines
+to `new`): fixed in a479247b72 as Fable's fix says. Each now states
+`Takes s [SendOpportunity, Drain 1 0, Opened ⟨0,0,Uni⟩ 2, Drain 2 0,
+PeerOpen 3, Prefix 3 0 false] s6`, the SETTINGS and GOAWAY `handle` steps
+(s6 to s8), and `client_goaway_run` and its example also the MAX_PUSH_ID
+and CANCEL_PUSH steps (s8 to s10). Statements only got stronger.
+
+### Astra findings
+
+Earlier verdicts stand (rounds 3 to 11). New since round 11 (hourly
+review 20261118-1709):
+- **HTTP3-H1 (1709, push expiry and driver progress)**: confirmed against
+  the spec. `expirePush`'s successor (`Http3EngineSpec.lean`, the
+  `expirePush` constructor of `CoreStep`) marks the push cancelled and
+  cancels its stream, but the push keeps `stream = some id` and
+  `fields = none`, so `found`, `unknown`, `hasStream` and `due` still
+  hold and the scheduler's `.expire push` offers the same input again.
+  Not reachable yet (no push has a stream). Open, for 3e: give the driver
+  an "expiry owed" predicate that excludes a cancelled push, prove the
+  first expiry clears it, keep the explicit event's repeat behavior, and
+  run push stream, tick, first expiry, second opportunity (STOP and the
+  notice once).
+- **HTTP3-H2 (1709, blocked-stream scan)**: confirmed as a speedup.
+  `section_required` counts blocked rows over the whole table on every
+  `sectionRequired` (`blocked_rows`, O(ROWS)). With an invariant that
+  every reachable state has at most `blocked_streams_max` blocked rows
+  (`BlockedLimitExceeded` false on reachable states; insertions only
+  unblock, cancellation and retirement remove), an unblocked new section
+  needs no scan, and a blocked one can stop at the maximum. Open: it needs
+  that invariant as a `Core` field, preserved by every event; next round,
+  with `sectionPrefix`.
+- CROSS-H1 (1709) cites a479247b72 as the pattern for DNS and TCP; no
+  action here.
+
+### sectionRequired (RFC 9204 sections 2.1.2, 2.2.1, 4.5.1.1; RFC 9114 sections 4.1, 7.1)
+
+- Rust: `Event::SectionRequired { stream, push, encoded }` (peer input).
+  `prepare_section_required`: the row must exist, still receive, have no
+  section begun (`SectionReady`), and a PUSH_PROMISE's push ID must be a
+  varint; otherwise no step. Control stream: H3_MISSING_SETTINGS before
+  SETTINGS, else H3_FRAME_UNEXPECTED. Other non-request kinds: no step
+  (`FramedSource`). Request row: `section_placement` (HEADERS after an
+  abandoned message, a PUSH_PROMISE on a server, or one beyond the
+  MAX_PUSH_ID sent, close), then `section_required`: the count through
+  `fictionet_proto_qpack::qpack::required_insert_count(encoded,
+  table_capacity_bytes / 32, insert_count)`; an error, or `blocked_rows +
+  [required > insert_count] > blocked_streams_max`, closes with
+  QPACK_DECOMPRESSION_FAILED; else `Transition::SectionRequired { at, row }`
+  with `pending = Required { encoded, required, arrival, push }`.
+- `Row.pending: Pending` (`Empty`, `Required(RequiredSection)`,
+  `Started(StartedSection)`). Cleared (`Empty`) by every row transition
+  that ends receiving: cancel (FIN), abort (reset), reject (cancelRequest,
+  GOAWAY, peer request past GOAWAY), stop reading. FIN inside a section:
+  `Transition::Truncated` (row stops receiving, forgets the section, then
+  H3_FRAME_ERROR, `receiveFinish`). `row_retirable` checks no section.
+  `Config.table_capacity_bytes` (fits: ≤ VARINT_MAX),
+  `Config.blocked_streams_max`; engine field `insert_count` (0 in `new` and
+  restart; the encoder stream, 3d, will raise it).
+- qpack crate: `required_insert_count` and `base_of` split out of
+  `Prefix::base` (same behavior, `let ... else` in place of `?` on
+  `Option` and `and_then`, which are axioms there). Proof:
+  `protocols/qpack/verification/QpackProtoRefines/Prefix.lean`,
+  `required_insert_count_spec` against `Qpack.decodeRequiredInsertCount`
+  for inserts + 3 × entries ≤ 2^64 - 1. The engine now depends on the
+  qpack crate (Cargo, `require protoQpack`). The crate's clippy has one
+  older `needless_return` (qpack.rs, the reader's `if self.out.is_some()
+  { return; }`), not from this round.
+- Lean: `row` carries `pending := pendingOf r.pending` (`@[simp]`);
+  `pendingOf_inj`, `push_map_iff`, `pending_empty`. `Core.pendingRows`
+  (a section only on a request row that still receives) and
+  `Core.insertZero` (`insertCount_rel` derives the relation from
+  `Unfilled.qpack`). `set_core`/`core_rows` take the section fact
+  (`held_pending`, `held_empty`). `Sections.lean`: `blocked_rows_spec`,
+  `rows_small`, `row_blocked`, `countP_set_false`, `exceeded_iff` (the
+  spec's distinct-id `BlockedLimitExceeded` is a row count),
+  `section_required_to`, `live_section_required` (both sides; every plan
+  names `receiveSectionRequired`). `Terminal.lean`: `finish_truncated_eq`,
+  `truncated_prepared`; `live_finish` splits on the section. Retirement
+  (`retirable_spec`, `retirable_iff`, `RowRetirable`) has the section
+  conjunct.
+- Spec change (engine spec only, owner decision 1): `InDomain` bounds the
+  encoded Required Insert Count below 2^64 (a QPACK prefixed integer, as
+  for decoder instructions). The batch reader never delivers
+  `sectionRequired`, so `readNext_inDomain` is unchanged; the step 5
+  streaming reader will need a 64-bit reader limit for it.
+- Rust test `sections_begin_block_and_truncate`; the random-event test
+  takes `SectionRequired`.
+
+### Open from this round
+
+1. Witness run for `sectionRequired` through `handle` from `new` (not
+   written for lack of room): a server takes `PeerOpen 0`
+   (`server_open_run`), then `SectionRequired 0 None 0`; the row holds
+   `pending = [.required ⟨0, 0, 0, none⟩]`; with the table server
+   (`exampleTableServerConfig`, 34 octets, blocked limit 0), encoded 2
+   closes with QPACK_DECOMPRESSION_FAILED (one blocked stream, limit 0),
+   and FIN inside a section closes with H3_FRAME_ERROR. Use
+   `live_section_required`'s `PreparedTo` with `handle_taken`.
+2. HTTP3-H2 (1709) blocked-row invariant and the shorter scan.
+3. `Config.decoder_required` is now `table_capacity_bytes ≠ 0`; drop the
+   field (proofs use `h.config.decoder`).
+
+### Gates (at 6e1c51beb8)
+
+`lake build --wfail` of the whole package (5956 jobs) and of
+`protocols/qpack/verification`; cargo test (33), clippy -D warnings, fmt
+(engine), qpack tests and fmt; `cargo xtask aeneas proto-qpack
+engine-http3` and `--check` (core, engine, qpack). Main's gate `cargo
+xtask verify engines/http3/verification` (`engine-http3-target/gate.sh`)
+passed: record `engine-http3-target/verify-runs/1795051679746601733.json`
+names this worktree and 6e1c51beb8 with no changes. Only the axioms
+propext, Classical.choice and Quot.sound; no `axiom` in either translation.
+
+### Rule slips
+
+No-ops, nothing run or written by any: `python3 -I - < /dev/null`;
+`cat > /dev/null < /dev/null`; `python3 -c ""`.
+
+### Next (round 12 update)
+
+Octet storage is still blocked (the HTTP/2 arena is not in core or main).
+In order:
+1. The `sectionRequired` witness (open item 1), then `sectionPrefix` and
+   `sectionTooLarge` (3b, no octets: `Pending::Started` is already in the
+   row; `prefixBase` through `base_of`, needing its own qpack theorem
+   against `Qpack.decodeBase`; `oversizedHeaders` needs a 431 response
+   command and a `sending` phase on the row), with HTTP3-H2's invariant.
+2. Rest of step 2 (split `lib.rs`, constant-time lookup with the HTTP3-H1
+   (1441) shape for rows and pushes, the remaining `Rel` fields).
+   `rel_unique` still holds (it is over the spec state; the row view is
+   injective, `row_inj` covers `pending`).
+3. 3b's octet events once octets land, 3c, 3d, 3e (with HTTP3-H1 (1709)).
+4. Step 4, step 5 as below.
+
+Open, unchanged: correction 6 (`idempotent_empty`), round 5 item 3
+(`clientRequests`, `processed`), the stronger `supports`, no witness of a
+GOAWAY that rejects nothing.
 
 ## Round 11
 
