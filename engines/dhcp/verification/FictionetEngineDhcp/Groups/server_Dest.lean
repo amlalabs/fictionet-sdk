@@ -8,6 +8,7 @@ public import FictionetEngineDhcp.Groups.contains_loop
 public import FictionetEngineDhcp.Groups.server_ClientKey
 public import FictionetEngineDhcp.Groups.server_Pool
 public import FictionetEngineDhcp.Groups.server_Hold
+public import FictionetEngineDhcp.Groups.server_receive_on_subnet
 public import FictionetEngineDhcp.Groups.server_Activity
 public import FictionetEngineDhcp.Groups.server_ReplyType
 public import FictionetEngineDhcp.Groups.server_Unicast
@@ -251,6 +252,222 @@ def server.receive.Server.ack_duration
           self.config.pools index
       let d ← server.receive.policy_duration self.config key lease_time p
       ok (some d)
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::extendable]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.extendable
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (index : Std.Usize) (pool : server.Pool) (key : server.ClientKey)
+  (a : Std.U32) :
+  Result Bool
+  := do
+  let b ← server.receive.authority_covers self.config index pool a
+  if b
+  then ok true
+  else
+    let s := alloc.vec.Vec.deref self.bindings
+    let o ← server.receive.binding_for s key
+    match o with
+    | none => ok false
+    | some j =>
+      let (in_pool, address) ← server.receive.Server.binding_at self j index
+      let (activity, _) ← server.receive.Server.binding_life self j
+      let b1 ←
+        match activity with
+        | server.Activity.Active => ok true
+        | server.Activity.Inactive => ok false
+      ok ((b1 && in_pool) && (address = a))
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::may_extend]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.may_extend
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (index : Std.Usize) (pool : server.Pool) (key : server.ClientKey)
+  (a : Std.U32) :
+  Result Bool
+  := do
+  let b ← server.receive.on_subnet pool a
+  if b
+  then
+    let b1 ← server.receive.Server.extendable self index pool key a
+    if b1
+    then server.receive.Server.available self key a
+    else ok false
+  else ok false
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::may_reboot]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.may_reboot
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (index : Std.Usize) (pool : server.Pool) (key : server.ClientKey)
+  (a : Std.U32) :
+  Result Bool
+  := do
+  let b ← server.receive.on_subnet pool a
+  if b
+  then
+    let s := alloc.vec.Vec.deref self.bindings
+    let o ← server.receive.binding_for s key
+    match o with
+    | none => ok false
+    | some j =>
+      let (in_pool, address) ← server.receive.Server.binding_at self j index
+      if in_pool
+      then
+        if address != a
+        then ok false
+        else server.receive.Server.available self key a
+      else ok false
+  else ok false
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::may_select]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.may_select
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (pool : server.Pool) (key : server.ClientKey) (chosen : Std.U32)
+  (a : Std.U32) :
+  Result Bool
+  := do
+  let s := alloc.vec.Vec.deref self.config.addresses
+  let b ← contains s chosen
+  if b
+  then
+    let s1 := alloc.vec.Vec.deref pool.addresses
+    let b1 ← contains s1 a
+    if b1
+    then server.receive.Server.available self key a
+    else ok false
+  else ok false
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::may_acknowledge]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.may_acknowledge
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (key : server.ClientKey) (kind : Option server.receive.RequestKind)
+  (index : Std.Usize) :
+  Result Bool
+  := do
+  let i := alloc.vec.Vec.len self.config.pools
+  if index >= i
+  then ok false
+  else
+    let pool ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice server.Pool)
+        self.config.pools index
+    match kind with
+    | none => ok false
+    | some rk =>
+      match rk with
+      | server.receive.RequestKind.Selecting chosen a =>
+        server.receive.Server.may_select self pool key chosen a
+      | server.receive.RequestKind.Rebooting a =>
+        server.receive.Server.may_reboot self index pool key a
+      | server.receive.RequestKind.Extending a =>
+        server.receive.Server.may_extend self index pool key a
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::binding_place]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.binding_place
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT) (j : Std.Usize) :
+  Result (Std.Usize × Std.U32)
+  := do
+  let b ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice server.Binding)
+      self.bindings j
+  ok (b.pool, b.address)
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::extend_nak]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.extend_nak
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (key : server.ClientKey) (index : Std.Usize) (a : Std.U32) :
+  Result Bool
+  := do
+  let b ← server.receive.authorized self.config index
+  if b
+  then
+    let p ←
+      alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice server.Pool)
+        self.config.pools index
+    let b1 ← server.receive.on_subnet p a
+    if b1
+    then
+      let s := alloc.vec.Vec.deref self.bindings
+      let o ← server.receive.binding_for s key
+      match o with
+      | none => ok false
+      | some j =>
+        let (_, address) ← server.receive.Server.binding_place self j
+        ok (address != a)
+    else ok true
+  else ok false
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::reboot_nak]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.reboot_nak
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (key : server.ClientKey) (kind : Option server.receive.RequestKind)
+  (index : Std.Usize) (a : Std.U32) :
+  Result Bool
+  := do
+  let p ←
+    alloc.vec.Vec.index (core.slice.index.SliceIndexUsizeSlice server.Pool)
+      self.config.pools index
+  let b ← server.receive.on_subnet p a
+  if b
+  then
+    let s := alloc.vec.Vec.deref self.bindings
+    let o ← server.receive.binding_for s key
+    match o with
+    | none => ok false
+    | some j =>
+      let (activity, _) ← server.receive.Server.binding_life self j
+      let b1 ←
+        match activity with
+        | server.Activity.Active => ok true
+        | server.Activity.Inactive => ok false
+      if b1
+      then
+        let b2 ← server.receive.Server.may_acknowledge self key kind index
+        ok (¬ b2)
+      else
+        let (pool, _) ← server.receive.Server.binding_place self j
+        let b2 ← server.receive.authorized self.config pool
+        if b2
+        then
+          let b3 ← server.receive.Server.may_acknowledge self key kind index
+          ok (¬ b3)
+        else ok false
+  else ok true
+
+/-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::should_nak]:
+    Source: 'engines/dhcp/src/server/receive.rs' -/
+def server.receive.Server.should_nak
+  {B : Type _} {OUT : Std.Usize} (self : server.Server B OUT)
+  (key : server.ClientKey) (kind : Option server.receive.RequestKind)
+  (index : Std.Usize) :
+  Result Bool
+  := do
+  let i := alloc.vec.Vec.len self.config.pools
+  if index >= i
+  then ok false
+  else
+    match kind with
+    | none => ok false
+    | some rk =>
+      match rk with
+      | server.receive.RequestKind.Selecting chosen _ =>
+        let s := alloc.vec.Vec.deref self.config.addresses
+        let b ← contains s chosen
+        if b
+        then
+          let b1 ← server.receive.Server.may_acknowledge self key kind index
+          ok (¬ b1)
+        else ok false
+      | server.receive.RequestKind.Rebooting a =>
+        server.receive.Server.reboot_nak self key kind index a
+      | server.receive.RequestKind.Extending a =>
+        server.receive.Server.extend_nak self key index a
 
 /-- [fictionet_engine_dhcp::server::receive::{fictionet_engine_dhcp::server::Server<B, OUT>}::offer_duration]:
     Source: 'engines/dhcp/src/server/receive.rs' -/

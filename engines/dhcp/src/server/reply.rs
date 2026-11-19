@@ -2,16 +2,193 @@
 //! `selectParameters` in `engines/dhcp/verification/DhcpEngineSpec.lean`:
 //! the Host Requirements defaults the server recognizes
 //! (`ServerConfig.hostDefaults`), by code, the administrative tables
-//! (`lookupParameters`), the selection itself, and `optionOrder`.
-//! `Server::receive` calls them; until it exists they are used only by the
-//! tests and the proofs.
+//! (`lookupParameters`), the selection itself, and `optionOrder`; and the
+//! frame of a reply (`replyBase`) and its route (`serverDestination` with
+//! `ReplyRoute`'s broadcast fallback). `Server::receive` calls them; until
+//! it exists they are used only by the tests and the proofs.
 #![allow(dead_code)]
 
 use alloc::vec::Vec;
 
+use fictionet_proto_dhcp::dhcp;
+
 use super::receive::same_key;
-use super::{ClientKey, ServerConfig};
+use super::{ClientKey, Dest, Reply, ReplyType, ServerConfig, Unicast};
 use crate::{Codes, Parameter, Value, configuration_code};
+
+/// What a reply copies from the request it answers (RFC 2131 Table 3,
+/// RFC 6842 section 3) and what its route depends on (section 4.1): the
+/// fields of the engine `Message` that `replyBase` and
+/// `serverDestination` read. `Server::receive` reads it once per message.
+pub(super) struct Request {
+    pub kind: dhcp::MessageType,
+    pub htype: u8,
+    /// 'chaddr', 'hlen' octets.
+    pub hw_addr: Vec<u8>,
+    pub xid: u32,
+    /// The BROADCAST bit of 'flags'.
+    pub broadcast: bool,
+    pub ciaddr: u32,
+    pub giaddr: u32,
+    /// Option 61.
+    pub client_id: Option<Vec<u8>>,
+}
+
+/// `replyBase`: RFC 2131 Table 3 and sections 3.4 and 4.3.5, RFC 6842
+/// section 3. A reply of type `kind` from the server address `own` to `request`: the
+/// transaction, hardware and relay identity copied, 'ciaddr' only in an
+/// ACK to a DHCPREQUEST, the boot fields empty in a NAK, and the message
+/// option "OK" or "NAK". No lease, timers or parameters yet.
+pub(super) fn reply_base(
+    config: &ServerConfig,
+    request: &Request,
+    kind: ReplyType,
+    own: u32,
+) -> Reply {
+    let (server_name, boot_file) = boot_names(config, kind);
+    Reply {
+        kind,
+        htype: request.htype,
+        hw_addr: request.hw_addr.clone(),
+        xid: request.xid,
+        broadcast: request.broadcast,
+        ciaddr: reply_ciaddr(request, kind),
+        yiaddr: 0,
+        siaddr: boot_server(config, kind),
+        giaddr: request.giaddr,
+        server_id: own,
+        lease_time: None,
+        renewal_time: None,
+        rebinding_time: None,
+        client_id: client_id(request),
+        parameters: Vec::new(),
+        server_name,
+        boot_file,
+        diagnostic: Some(diagnostic(kind)),
+    }
+}
+
+/// 'ciaddr' of a reply: the request's in an ACK to a DHCPREQUEST, else 0
+/// (RFC 2131 Table 3).
+fn reply_ciaddr(request: &Request, kind: ReplyType) -> u32 {
+    if !matches!(kind, ReplyType::Ack) {
+        return 0;
+    }
+    let asked = request.kind;
+    if matches!(asked, dhcp::MessageType::Request) {
+        request.ciaddr
+    } else {
+        0
+    }
+}
+
+/// 'siaddr' of a reply: the boot server, 0 in a NAK (RFC 2131 Table 3).
+fn boot_server(config: &ServerConfig, kind: ReplyType) -> u32 {
+    if matches!(kind, ReplyType::Nak) {
+        0
+    } else {
+        config.boot_server
+    }
+}
+
+/// 'sname' and 'file' of a reply: the configured ones, empty in a NAK
+/// (RFC 2131 Table 3).
+fn boot_names(config: &ServerConfig, kind: ReplyType) -> (Vec<u8>, Vec<u8>) {
+    if matches!(kind, ReplyType::Nak) {
+        (Vec::new(), Vec::new())
+    } else {
+        (config.server_name.clone(), config.boot_file.clone())
+    }
+}
+
+/// The request's client identifier, copied (RFC 6842 section 3).
+fn client_id(request: &Request) -> Option<Vec<u8>> {
+    match &request.client_id {
+        Some(id) => Some(id.clone()),
+        None => None,
+    }
+}
+
+/// The message option of a reply (RFC 2132 section 9.9): "NAK" in a NAK,
+/// "OK" otherwise.
+fn diagnostic(kind: ReplyType) -> Vec<u8> {
+    let mut text = Vec::new();
+    if matches!(kind, ReplyType::Nak) {
+        text.push(b'N');
+        text.push(b'A');
+        text.push(b'K');
+    } else {
+        text.push(b'O');
+        text.push(b'K');
+    }
+    text
+}
+
+/// `serverDestination`, with `ReplyRoute`'s broadcast fallback (RFC 2131
+/// sections 3.4, 4.1, 4.3.2 and 4.3.5): an INFORM's reply to its
+/// 'ciaddr', a relayed one to the relay, a local NAK broadcast, a client
+/// with an address to it, a client that set the BROADCAST bit broadcast, and
+/// otherwise to the offered address at the client's hardware address,
+/// broadcast when the lower layer cannot send there without ARP.
+pub(super) fn reply_destination(request: &Request, reply: &Reply, unicast: Unicast) -> Dest {
+    let own = reply.server_id;
+    let asked = request.kind;
+    if matches!(asked, dhcp::MessageType::Inform) {
+        return client_route(own, request.ciaddr);
+    }
+    if request.giaddr != 0 {
+        return Dest {
+            src_ip: own,
+            dst_ip: request.giaddr,
+            dst_port: 67,
+            link_broadcast: false,
+            link_dst: None,
+        };
+    }
+    let replied = reply.kind;
+    if matches!(replied, ReplyType::Nak) {
+        return broadcast_route(own);
+    }
+    if request.ciaddr != 0 {
+        return client_route(own, request.ciaddr);
+    }
+    if request.broadcast {
+        return broadcast_route(own);
+    }
+    if matches!(unicast, Unicast::Possible) {
+        Dest {
+            src_ip: own,
+            dst_ip: reply.yiaddr,
+            dst_port: 68,
+            link_broadcast: false,
+            link_dst: Some(request.hw_addr.clone()),
+        }
+    } else {
+        broadcast_route(own)
+    }
+}
+
+/// To the client's own address, port 68.
+const fn client_route(own: u32, address: u32) -> Dest {
+    Dest {
+        src_ip: own,
+        dst_ip: address,
+        dst_port: 68,
+        link_broadcast: false,
+        link_dst: None,
+    }
+}
+
+/// To the limited broadcast address, port 68.
+const fn broadcast_route(own: u32) -> Dest {
+    Dest {
+        src_ip: own,
+        dst_ip: 0xffff_ffff,
+        dst_port: 68,
+        link_broadcast: true,
+        link_dst: None,
+    }
+}
 
 /// RFC 1122 section 3.3.6 and RFC 2132 section 5.3: the standard subnet
 /// broadcast address (`DhcpHostDefaults.broadcastAddress`).

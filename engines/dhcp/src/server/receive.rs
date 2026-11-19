@@ -2,7 +2,8 @@
 //! `ServerReceive` in `engines/dhcp/verification/DhcpEngineSpec.lean`:
 //! the client key test, `registered`, `receivePool`, `available`,
 //! `bindingFor`, `policyDuration`, `offerAddresses` (its head),
-//! `remaining`, `offerDuration` and `serverTimers`.
+//! `remaining`, `offerDuration`, `serverTimers`, `requestKind`,
+//! `AckDuration`, `mayAcknowledge` and `shouldNak`.
 //! `Server::receive` (the next step) calls them; until it exists they are
 //! used only by the tests and the proofs.
 #![allow(dead_code)]
@@ -290,6 +291,15 @@ pub(super) fn authorized(config: &ServerConfig, index: usize) -> bool {
     false
 }
 
+/// Whether the server may lease `a`, an address of `pool` (row `index`),
+/// on its own authority (RFC 2131 section 4.3.2).
+fn authority_covers(config: &ServerConfig, index: usize, pool: &Pool, a: u32) -> bool {
+    if !authorized(config, index) {
+        return false;
+    }
+    crate::contains(&pool.addresses, a)
+}
+
 /// Whether a request extends a lease the server has no authority to
 /// renew: then the ACK keeps the existing binding's expiry
 /// (`AckDuration`'s middle conjunct, RFC 2131 sections 3.3 and 4.3.2).
@@ -571,6 +581,158 @@ impl<B, const OUT: usize> Server<B, OUT> {
             lease_time,
             &self.config.pools[index],
         ))
+    }
+
+    /// `mayAcknowledge`: RFC 2131 sections 3.1, 3.2 and 4.3.2, whether a
+    /// DHCPREQUEST of kind `kind` from `key` received for pool `index` may
+    /// have an ACK. SELECTING names this server and an available pool
+    /// address; INIT-REBOOT names an available address on the subnet that
+    /// the client's binding in this pool holds; RENEWING or REBINDING names
+    /// an available address on the subnet that the server may lease on its
+    /// own authority, or that the client's live binding in this pool holds.
+    pub(super) fn may_acknowledge(
+        &self,
+        key: &ClientKey,
+        kind: Option<RequestKind>,
+        index: usize,
+    ) -> bool {
+        if index >= self.config.pools.len() {
+            return false;
+        }
+        let pool = &self.config.pools[index];
+        match kind {
+            None => false,
+            Some(RequestKind::Selecting(chosen, a)) => self.may_select(pool, key, chosen, a),
+            Some(RequestKind::Rebooting(a)) => self.may_reboot(index, pool, key, a),
+            Some(RequestKind::Extending(a)) => self.may_extend(index, pool, key, a),
+        }
+    }
+
+    /// `mayAcknowledge` of a SELECTING request for `server` and `a`.
+    fn may_select(&self, pool: &Pool, key: &ClientKey, chosen: u32, a: u32) -> bool {
+        if !crate::contains(&self.config.addresses, chosen) {
+            return false;
+        }
+        if !crate::contains(&pool.addresses, a) {
+            return false;
+        }
+        self.available(key, a)
+    }
+
+    /// `mayAcknowledge` of an INIT-REBOOT request for `a`.
+    fn may_reboot(&self, index: usize, pool: &Pool, key: &ClientKey, a: u32) -> bool {
+        if !on_subnet(pool, a) {
+            return false;
+        }
+        let row = match binding_for(&self.bindings, key) {
+            Some(j) => j,
+            None => return false,
+        };
+        let (in_pool, address) = self.binding_at(row, index);
+        if !in_pool {
+            return false;
+        }
+        if address != a {
+            return false;
+        }
+        self.available(key, a)
+    }
+
+    /// `mayAcknowledge` of a RENEWING or REBINDING request for `a`.
+    fn may_extend(&self, index: usize, pool: &Pool, key: &ClientKey, a: u32) -> bool {
+        if !on_subnet(pool, a) {
+            return false;
+        }
+        if !self.extendable(index, pool, key, a) {
+            return false;
+        }
+        self.available(key, a)
+    }
+
+    /// The last test of `mayAcknowledge` for an extension of `a`: the
+    /// server may lease `a` from pool `index` on its own authority, or
+    /// `key`'s binding is a live lease of `a` in that pool.
+    fn extendable(&self, index: usize, pool: &Pool, key: &ClientKey, a: u32) -> bool {
+        if authority_covers(&self.config, index, pool, a) {
+            return true;
+        }
+        let row = match binding_for(&self.bindings, key) {
+            Some(j) => j,
+            None => return false,
+        };
+        let (in_pool, address) = self.binding_at(row, index);
+        let (activity, _) = self.binding_life(row);
+        matches!(activity, Activity::Active) & in_pool & (address == a)
+    }
+
+    /// `shouldNak`: RFC 2131 sections 3.2 and 4.3.2, whether a
+    /// DHCPREQUEST that `may_acknowledge` refuses has a NAK. SELECTING this
+    /// server: always. INIT-REBOOT: off the subnet, or when the client's
+    /// binding is live or under this server's renewal authority. RENEWING
+    /// or REBINDING, only with renewal authority for the pool: off the
+    /// subnet, or when the client's binding holds another address. A
+    /// client unknown on its correct subnet gets no reply.
+    pub(super) fn should_nak(
+        &self,
+        key: &ClientKey,
+        kind: Option<RequestKind>,
+        index: usize,
+    ) -> bool {
+        if index >= self.config.pools.len() {
+            return false;
+        }
+        match kind {
+            None => false,
+            Some(RequestKind::Selecting(chosen, _)) => {
+                if !crate::contains(&self.config.addresses, chosen) {
+                    return false;
+                }
+                !self.may_acknowledge(key, kind, index)
+            }
+            Some(RequestKind::Rebooting(a)) => self.reboot_nak(key, kind, index, a),
+            Some(RequestKind::Extending(a)) => self.extend_nak(key, index, a),
+        }
+    }
+
+    /// `shouldNak` of an INIT-REBOOT request for `a`.
+    fn reboot_nak(&self, key: &ClientKey, kind: Option<RequestKind>, index: usize, a: u32) -> bool {
+        if !on_subnet(&self.config.pools[index], a) {
+            return true;
+        }
+        let row = match binding_for(&self.bindings, key) {
+            Some(j) => j,
+            None => return false,
+        };
+        let (activity, _) = self.binding_life(row);
+        if !matches!(activity, Activity::Active) {
+            let (pool, _) = self.binding_place(row);
+            if !authorized(&self.config, pool) {
+                return false;
+            }
+        }
+        !self.may_acknowledge(key, kind, index)
+    }
+
+    /// `shouldNak` of a RENEWING or REBINDING request for `a`.
+    fn extend_nak(&self, key: &ClientKey, index: usize, a: u32) -> bool {
+        if !authorized(&self.config, index) {
+            return false;
+        }
+        if !on_subnet(&self.config.pools[index], a) {
+            return true;
+        }
+        let row = match binding_for(&self.bindings, key) {
+            Some(j) => j,
+            None => return false,
+        };
+        let (_, address) = self.binding_place(row);
+        address != a
+    }
+
+    /// The pool and address of binding row `j`.
+    fn binding_place(&self, j: usize) -> (usize, u32) {
+        let b = &self.bindings[j];
+        (b.pool, b.address)
     }
 
     /// What is left of `key`'s binding, `None` without one.
