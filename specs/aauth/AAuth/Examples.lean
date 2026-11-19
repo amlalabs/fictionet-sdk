@@ -216,20 +216,14 @@ public def config (key : Key := sender) : AgentConfig fixture :=
 
 private def withResourceFetch (state : Resource fixture profile) (now : Time)
     (api : Interface fixture := interface) : Interface fixture :=
-  { api with loadDocument := fun reference =>
-    let request : Request fixture :=
-      ⟨.get, ⟨resource, reference.uri⟩, none, none, none, .fetch reference.uri⟩
-    let signature := signed serverKey now (.server personServer .person serverKey.id) request
-    match (Resource.step profile api state ⟨now, 0, 0, 0⟩
-      {request with signature := some signature}).2 with
-    | .document document => some document
-    | _ => none }
+  api.withResourceFetch profile state now fun created request =>
+    some (signed serverKey created (.server personServer .person serverKey.id) request)
 
-private def classAuthorization :
+private def classAuthorization (person : Jwt fixture := personToken resource) :
     Except Error (AgentState fixture × Jwt fixture) := do
   let (awaitResource, .resource request) ←
     agentStart profile interface (config sender) 10 .idle profile.authorizationEndpoint
-      (personToken resource) (.authorizeOperations classOps none none) | throw .invalidInput
+      person (.authorizeOperations classOps none none) | throw .invalidInput
   let (_, challenge) := Resource.step profile interface {} ⟨10, 120, 121, 0⟩ request
   let (awaitPerson, some (.person issue)) ←
     agentResourceReply profile interface (config sender) 11 awaitResource challenge
@@ -265,9 +259,10 @@ private structure Prepared where
   request : Request fixture
   agentState : AgentState fixture
 
-private def beginPerCall (delivery : Delivery) (api : Interface fixture := interface) :
+private def beginPerCall (delivery : Delivery) (api : Interface fixture := interface)
+    (person : Jwt fixture := personToken resource) :
     Except Error (Resource fixture profile × AgentState fixture × Request fixture) := do
-  let (authorized, classToken) ← classAuthorization
+  let (authorized, classToken) ← classAuthorization person
   let (awaitResource, .resource invoke) ←
     agentStart profile interface (config sender) 20 authorized invokeEndpoint classToken
       (.invoke call) | throw .invalidInput
@@ -278,6 +273,18 @@ private def beginPerCall (delivery : Delivery) (api : Interface fixture := inter
     agentResourceReply profile interface (config sender) 21 awaitResource challenge
       | throw .invalidInput
   return (resourceState, awaitPerson, issue)
+
+public def unsignedProposalFetch : Except Error Error := do
+  let (resourceState, _, issue) ← beginPerCall .hold202
+  let api := interface.withResourceFetch profile resourceState 21 (fun _ _ => none)
+  let (after, .failed reason) := PersonServer.step profile api {} ⟨21, 0, 110, 132⟩ issue
+    | throw .invalidInput
+  if !after.approvals.rows.isEmpty then throw .invalidInput
+  return reason
+
+set_option maxRecDepth 4096 in
+public theorem unsigned_proposal_fetch_does_not_queue_approval :
+    unsignedProposalFetch = .ok .invalidDocument := by rfl
 
 public def repeatResourceTokenRequest : Except Error (Name × Name) := do
   let (resourceState, awaitPerson, issue) ← beginPerCall .hold202
@@ -617,6 +624,32 @@ set_option maxRecDepth 4096 in
 public theorem expired_presented_token_requires_other_checks_to_pass :
     expiredPresentedAtIssue resource = .ok .expiredPresentedToken ∧
       expiredPresentedAtIssue 31 = .ok .invalidPresentedToken := by
+  exact ⟨rfl, rfl⟩
+
+public def presentedExpiryWhileAwaitingConsent (delivery : Delivery) : Except Error (Error × Error) := do
+  let .person claims := (personToken resource).claims | throw .invalidJwt
+  let person := fixtureToken (.person { claims with common := { claims.common with exp := 25 } })
+  let (resourceState, awaiting, issue) ← beginPerCall delivery interface person
+  let (queued, pending) := PersonServer.step profile (withResourceFetch resourceState 21) {}
+    ⟨21, 0, 110, 132⟩ issue
+  let (waiting, none) ← agentPersonReply profile interface (config sender) 22 awaiting pending
+    | throw .invalidInput
+  let (awaitReply, some (.person poll)) ← agentPoll (config sender) 24 waiting | throw .invalidInput
+  let (queued, .pending _) := PersonServer.step profile interface queued {now := 24} poll
+    | throw .invalidInput
+  let (waiting, none) ← agentPersonReply profile interface (config sender) 24 awaitReply pending
+    | throw .invalidInput
+  let (_, some (.person poll)) ← agentPoll (config sender) 26 waiting | throw .invalidInput
+  let (retired, .failed reason) := PersonServer.step profile interface queued {now := 26} poll
+    | throw .invalidInput
+  let (_, .failed again) := PersonServer.step profile interface retired {now := 27} poll
+    | throw .invalidInput
+  return (reason, again)
+
+set_option maxRecDepth 4096 in
+public theorem pending_approval_retires_when_presented_token_expires :
+    presentedExpiryWhileAwaitingConsent .hold202 = .ok (.expiredPresentedToken, .gone) ∧
+      presentedExpiryWhileAwaitingConsent .retry401 = .ok (.expiredPresentedToken, .gone) := by
   exact ⟨rfl, rfl⟩
 
 end AAuth.Examples

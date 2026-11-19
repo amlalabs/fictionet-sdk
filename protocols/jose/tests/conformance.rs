@@ -99,6 +99,14 @@ fn openssl_signed_jwt_round_trips_exact_wire() {
     assert_eq!(value(jwt.claims.nbf), b"1700");
     assert_eq!(value(jwt.claims.iat), b"1700");
     assert_eq!(value(jwt.claims.jti), br#""once""#);
+
+    let reordered_header = br#"{"typ":"aa-agent+jwt","alg":"Ed25519"}"#;
+    let n =
+        encode_jws::<JsonBase64>(reordered_header, CLAIMS, &jws.signature, &mut output).unwrap();
+    assert_eq!(
+        verify_jwt::<24, Verify>(&output[..n], TYPE, &PUBLIC_KEY, &mut workspace).unwrap_err(),
+        Error::Signature
+    );
 }
 
 #[test]
@@ -135,6 +143,11 @@ fn protected_header_and_compact_refusals() {
         (br#"{"alg":"EdDSA","typ":"aa-agent+jwt"}"#, Error::Algorithm),
         (br#"{"alg":"HS256","typ":"aa-agent+jwt"}"#, Error::Algorithm),
         (br#"{"alg":"Ed25519"}"#, Error::Type),
+        (
+            br#"{"alg":"Ed25519","typ":"application/aa-agent+jwt"}"#,
+            Error::Type,
+        ),
+        (br#"{"alg":"Ed25519","typ":"AA-agent+jwt"}"#, Error::Type),
         (
             br#"{"alg":"Ed25519","typ":"aa-ag\u00e9nt+jwt"}"#,
             Error::Type,
@@ -181,6 +194,10 @@ fn rfc_okp_thumbprint_and_public_exports() {
     let mut output = [0; ENCODED_KEY_BYTES];
     thumbprint::<JsonBase64, Digest>(&key, &mut output).unwrap();
     assert_eq!(&output, b"kPrK_qmxVWaYVA9wwBF6Iuo3vVzz7TxHCTwXBygrS4k");
+    let mut from_private = [0; ENCODED_KEY_BYTES];
+    thumbprint::<JsonBase64, Digest>(&pair.public, &mut from_private).unwrap();
+    assert_eq!(from_private, output);
+
     let mut emitted = [0; PUBLIC_JWK_BYTES];
     encode_public_jwk::<JsonBase64>(&key, &mut emitted).unwrap();
     assert_eq!(decode_public_jwk::<16>(&emitted, LIMITS).unwrap(), key);
@@ -198,6 +215,27 @@ fn jwk_decodes_ascii_escapes_and_skips_unicode_extension_names() {
         decode_public_jwk::<16>(non_ascii, LIMITS).unwrap_err(),
         Error::Json
     );
+}
+
+#[test]
+fn jwk_requires_ed25519_algorithm() {
+    let jwk = str::from_utf8(JWK).unwrap();
+    for algorithm in [
+        "",
+        r#""alg":"none","#,
+        r#""alg":"HS256","#,
+        r#""alg":"EdDSA","#,
+    ] {
+        let input = jwk.replace(r#""alg":"Ed25519","#, algorithm);
+        assert_eq!(
+            decode_public_jwk::<16>(input.as_bytes(), LIMITS).unwrap_err(),
+            Error::Algorithm
+        );
+        assert!(matches!(
+            decode_jwk::<16>(input.as_bytes(), LIMITS),
+            Err(Error::Algorithm)
+        ));
+    }
 }
 
 #[test]
@@ -233,6 +271,30 @@ fn valid_signature_does_not_accept_a_mixed_audience() {
         json_limits: LIMITS,
     };
     assert!(verify_jws::<24, Verify>(wire, TYPE, &PUBLIC_KEY, &mut workspace).is_ok());
+    assert_eq!(
+        verify_jwt::<24, Verify>(wire, TYPE, &PUBLIC_KEY, &mut workspace).unwrap_err(),
+        Error::Json
+    );
+}
+
+#[test]
+fn valid_signature_does_not_accept_duplicate_decoded_claim_names() {
+    let wire = concat!(
+        "eyJcdTAwNjFsZyI6IkVkMjU1MTkiLCJ0eXAiOiJhYS1hZ2VudCtqd3QifQ.",
+        "eyJleHAiOjE4MDAsIlx1MDA2NXhwIjoxODAxfQ.",
+        "8FVIxw1eOvQs9UoXMFseMt2j4lBCmRFcZ-oAnUkF3VbwFyjrPjFPGKuwHRz2iFjaGPF5vZRG8h3fqUig77VlCQ",
+    )
+    .as_bytes();
+    let mut workspace = Workspace {
+        header: &mut [0; 128],
+        payload: &mut [0; 128],
+        json_limits: LIMITS,
+    };
+    let payload_bytes = verify_jws::<24, Verify>(wire, TYPE, &PUBLIC_KEY, &mut workspace).unwrap();
+    assert_eq!(
+        &workspace.payload[..payload_bytes],
+        br#"{"exp":1800,"\u0065xp":1801}"#
+    );
     assert_eq!(
         verify_jwt::<24, Verify>(wire, TYPE, &PUBLIC_KEY, &mut workspace).unwrap_err(),
         Error::Json

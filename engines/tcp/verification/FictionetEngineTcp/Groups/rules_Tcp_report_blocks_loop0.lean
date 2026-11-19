@@ -18,7 +18,7 @@ public import FictionetEngineTcp.Groups.send_Ranges
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Services
-public import FictionetEngineTcp.Groups.rules_Tcp_ip_option_bytes
+public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.rules_add_block_loop
 public import FictionetEngineTcp.Groups.receive_Window_holds
 public import FictionetEngineTcp.Groups.receive_Window_next
@@ -271,7 +271,7 @@ def rules.Tcp.report_blocks
     then ok (out, 0#usize)
     else
       let i1 ←
-        rules.Tcp.report_budget coreconvertAsRefBSliceU8Inst
+        rules.Tcp.report_count coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self with_data
       let count ← lift (UScalar.cast .Usize i1)

@@ -11,7 +11,7 @@ public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.Refusal
-public import FictionetEngineHttp1.Groups.Http1
+public import FictionetEngineHttp1.Groups.ConnectionStatus
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -92,11 +92,8 @@ def Http1.Insts.Fictionet_coreSourceUpEvent.next
       let length ←
         fictionet_core.byte_stream.octets.Octets.len
           coreconvertAsRefBSliceU8Inst bytes
-      if length < self.user_octets
-      then
-        let i ← self.user_octets - length
-        ok (some event, { self with user := q, user_octets := i })
-      else ok (some event, { self with user := q, user_octets := 0#usize })
+      let i ← lift (core.num.Usize.saturating_sub self.user_octets length)
+      ok (some event, { self with user := q, user_octets := i })
     | Event.EndMessage _ trailers =>
       if trailers > 0#usize
       then
