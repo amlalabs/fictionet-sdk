@@ -57,6 +57,8 @@ core/verification QueueProofs.new_spec
 core/verification QueueProofs.vacant_slot
 core/verification QueueProofs.push_spec
 core/verification QueueProofs.pop_spec
+core/verification QueueProofs.front_mut_spec
+core/verification QueueProofs.discard_spec
 core/verification QueueProofs.move_to_back_spec
 core/verification TimersProofs.timers_refines
 core/verification/address-spec AddressesRoutes.Satisfiable.model_satisfies
