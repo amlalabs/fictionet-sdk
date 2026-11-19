@@ -49,7 +49,7 @@ described below. A contract names what must be proved, not a completed proof.
 | 1122 3.2.2.8 | If Timestamp service is enabled, obey Timestamp reply duties | `IcmpAction` fixes this optional service off; the wire-side conditional duties are `FictionetSpec.Ip.TimestampReplyFor` |
 | 1122 3.2.2.9 | Support configurable address-mask acquisition; only configured mask agents reply | `Config.mask4`, `IcmpAction` uses configured masks and sends no Address Mask Reply |
 | 1122 3.3.1.1 | Use configured subnet masks and work with no gateway | `sameNet4`, `connected4`, `NextHop`, `Config.gateways4` |
-| 1122 3.3.1.2, 3.3.1.3 | Cache destination next hops, support multiple defaults, choose a default for off-link destinations | `Route`, `Machine.route`, `NextHop` |
+| 1122 3.3.1.2, 3.3.1.3 | Cache destination next hops, support multiple defaults, choose a default for off-link destinations | `Route`, `Machine.route`, `NextHop`, `Config.Valid.gateways` |
 | 1122 3.3.1.4 | Detect next-hop failure using delivery advice; do not continuously probe gateways or use unsolicited pings | `Transition.adviseNegative`, `Machine.markFailed`, `Transition.advisePositive` (no automatic probing) |
 | 1122 3.3.1.5 | Select a different default after failure when one is usable | `Usable`, `Rerouted`, `NextHop` |
 | 1122 3.3.1.6 | Configure masks and preferred default gateways, with manual configuration possible | `Config.mask4`, `Config.gateways4` (configuration supplied by the owner) |
@@ -430,6 +430,11 @@ structure Config.Valid (cfg : Config) : Prop where
   failure of a 'next-hop' gateway ... and to choose an alternate gateway",
   which needs a row to mark the failed one. -/
   routes : 0 < cfg.routeRows ∧ 0 < cfg.failedRows
+  /-- A default gateway is used as the next hop's IP address (RFC 1122
+  3.3.1.2; RFC 4861 5.2: "determine the IP address of the appropriate next
+  hop"), and an address has the length of its family: 32 bits for IPv4
+  (RFC 791 3.1), 128 bits for IPv6 (RFC 4291 2, RFC 8200 3). -/
+  gateways : (∀ g ∈ cfg.gateways4, g.length = 4) ∧ ∀ g ∈ cfg.gateways6, g.length = 16
   /-- RFC 6864 1: the MDL "is typically interpreted as two minutes", and RFC
   6864 3.2: "120 seconds is only an estimate on the MDL. It is related to the
   reassembly timeout as a lower bound". The configured positive MDL is at
@@ -662,6 +667,10 @@ def jumboFieldFrom (p : List UInt8) : Nat → Nat → Nat → Option Nat
 def jumboField6 (p : List UInt8) : Option Nat :=
   (FictionetSpec.Ip.v6JumboField p).map Prod.snd
 
+/-- The Jumbo Payload length when it is valid, above 65,535 (RFC 2675 3). -/
+def validJumbo6 (p : List UInt8) : Option Nat :=
+  (FictionetSpec.Ip.v6ValidJumboField p).map Prod.snd
+
 def payloadLength6 (p : List UInt8) : Nat :=
   FictionetSpec.Ip.v6PacketPayloadLength p
 def source6 (p : List UInt8) : List UInt8 := slice p 8 16
@@ -778,6 +787,10 @@ inductive Walk where
   otherwise "unrecognized": "discard the packet and send an ICMP Parameter Problem
   message ... Code value of 1 ... Pointer field containing the offset of the
   unrecognized value within the original packet" (4).
+* A first Hop-by-Hop header after a zero Payload Length, with no Jumbo option
+  or with a Jumbo Payload Length of at most 65,535, is read from what arrived:
+  the packet declares no valid length, and RFC 2675 3 wants Parameter Problem
+  code 0 pointing at the Payload Length or at the invalid Jumbo Payload Length.
 Every extension header is at least 8 octets, so `limit + 1` steps reach a
 result. -/
 def walk (cfg : Config) (p : List UInt8) (limit : Nat) (multicastDestination : Bool) :
@@ -794,7 +807,7 @@ def walk (cfg : Config) (p : List UInt8) (limit : Nat) (multicastDestination : B
         else .fragment position field
       else if nh = 0 ∨ nh = 60 ∨ nh = 43 then
         let length := 8 + 8 * byteAt p (position + 1)
-        let missingJumbo := first && nh == 0 && v6PayloadLength p == 0 && (jumboField6 p).isNone
+        let missingJumbo := first && nh == 0 && v6PayloadLength p == 0 && (validJumbo6 p).isNone
         if (if missingJumbo then p.length else limit) < position + length then
           if missingJumbo then .problem 0 4 false else .truncated
         else if nh = 43 then
@@ -1082,12 +1095,12 @@ def icmpErrorPacket (_cfg : Config) (p : List UInt8) (limit : Nat) : Bool :=
   | some (nh, pos) => nh == 58 && pos < limit && (byteAt p pos < 128 || byteAt p pos == 137)
   | none => false
 
-/-- With a zero base length and no Jumbo field, there is no declared payload
-bound. Preserve the received packet while diagnosing its Hop-by-Hop header
+/-- With a zero base length and no valid Jumbo field (none, or one of at most
+65,535), there is no declared payload bound. Preserve the received packet while diagnosing its Hop-by-Hop header
 (RFC 2675 section 3), including the offending option and any ICMP error that
 forbids a response (RFC 4443 sections 2.4(c), 2.4(e) and 3.4). -/
 def errorLimit6 (p : List UInt8) (limit : Nat) : Nat :=
-  if v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ jumboField6 p = none then p.length else limit
+  if v6PayloadLength p = 0 ∧ byteAt p 6 = 0 ∧ validJumbo6 p = none then p.length else limit
 
 /-- RFC 4443 2.4(e): no error about an ICMPv6 error or Redirect, a multicast
 destination or link-group packet except the specified exceptions, or a source
@@ -1758,10 +1771,17 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → LinkCast → Mach
       (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (irregular : Irregular4 cfg s p) :
       Receive4 cfg s p b ((s.put (key4 p) none).drop .fragment p)
+  /-- The fragment joins its reassembly. It agrees with the end already known
+  (`ends`): RFC 791 3.2 and RFC 1122 3.3.2 leave an impossible end to the
+  implementation, and this host drops or abandons such a fragment
+  (`irregularDrop`, `irregularAbandon`) and never keeps it, so every kept
+  fragment ends at or before the datagram's end, as `Receive6.keep` has it.
+  `ecnConflict`, `finish` and `finishOversize` take the same premise. -/
   | keep (s p b g) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
       (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g) (fits : 20 + g.finish ≤ limit4 cfg)
       (room : Available cfg s (key4 p))
+      (ends : ∀ r, s.lookup (key4 p) = some r → EndFits r.fragments r.last g)
       (incomplete : ∀ n z, ¬ Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z) :
       Receive4 cfg s p b
         (s.put (key4 p) (some (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g))))
@@ -1770,6 +1790,7 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → LinkCast → Mach
   | ecnConflict (s p b g) (ok : WellFormed4 p) (addressed : Addressed4 cfg p b) (clean : Clean4 p)
       (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g)
+      (ends : ∀ r, s.lookup (key4 p) = some r → EndFits r.fragments r.last g)
       (conflict : ∀ code, ¬ ReassemblyEcn
         (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments code) :
       Receive4 cfg s p b ((s.put (key4 p) none).drop .conflict p)
@@ -1777,6 +1798,7 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → LinkCast → Mach
       (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g) (fits : 20 + g.finish ≤ limit4 cfg)
       (room : Available cfg s (key4 p))
+      (ends : ∀ r, s.lookup (key4 p) = some r → EndFits r.fragments r.last g)
       (done : Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z)
       (sized : z.header.length + n ≤ limit4 cfg)
       (reassembled : Reassembles (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)).fragments n out)
@@ -1789,6 +1811,7 @@ inductive Receive4 (cfg : Config) : Machine → List UInt8 → LinkCast → Mach
       (fragmented : ¬ (v4MF p = false ∧ v4FragmentOffset p = 0))
       (shape : Shaped4 (piece4 p) g) (fits : 20 + g.finish ≤ limit4 cfg)
       (room : Available cfg s (key4 p))
+      (ends : ∀ r, s.lookup (key4 p) = some r → EndFits r.fragments r.last g)
       (done : Finished (accumulate s.now (s.lookup (key4 p)) g (zeroIf4 cfg p b g)) n z)
       (oversize : limit4 cfg < z.header.length + n) :
       Receive4 cfg s p b ((s.put (key4 p) none).drop .size p)
@@ -2730,7 +2753,7 @@ def quotedProtocol6 (q : List UInt8) : Option (Nat × Nat) :=
   if 40 ≤ q.length ∧ byteAt q 0 / 16 = 6 then quotedUpper q.length q (byteAt q 6) 40 else none
 
 /-- RFC 8201 4: validation uses immutable fields and quoted transport data.
-TTL, Hop Limit, header checksum, ECN, mutable options, and atomic IPv4 IDs
+The Version is one of them: a quote of the other version names nothing. TTL, Hop Limit, header checksum, ECN, mutable options, and atomic IPv4 IDs
 are deliberately not compared. A truncated quote can still validate and
 update IPv6 PMTU even when its upper-layer protocol cannot be recovered.
 The history keeps the first `quoteRoom` octets of each packet (`record`), so
@@ -2741,14 +2764,15 @@ def quoteMatches (ipv6 : Bool) (quote : List UInt8) (sent : SentPacket) : Bool :
   let q := quote.take (quoteRoom ipv6)
   sent.ipv6 == ipv6 &&
   if ipv6 then
-    40 ≤ q.length && source6 q == source6 sent.bytes && destination6 q == destination6 sent.bytes &&
+    40 ≤ q.length && byteAt q 0 / 16 == 6 &&
+      source6 q == source6 sent.bytes && destination6 q == destination6 sent.bytes &&
       payloadLength6 q == payloadLength6 sent.bytes && byteAt q 6 == byteAt sent.bytes 6 &&
       (match quotedProtocol6 q, quotedProtocol6 sent.bytes with
        | some (p, pos), some (original, start) =>
            p == original && q.drop pos == (sent.bytes.drop start).take (q.length - pos)
        | _, _ => true)
   else
-    20 ≤ q.length && 5 ≤ v4Ihl q && v4Ihl q * 4 ≤ q.length &&
+    20 ≤ q.length && 5 ≤ v4Ihl q && v4Ihl q * 4 ≤ q.length && byteAt q 0 / 16 == 4 &&
       source4 q == source4 sent.bytes &&
       (destination4 q == destination4 sent.bytes ||
         ((options4 sent.bytes).filter sourceRoute).any (fun o =>
@@ -3092,19 +3116,28 @@ def fragmentPlan4 (cfg : Config) (s : Machine) (req : Send) (length : Nat) :
   plan4 (emtuS4 cfg s req.source req.destination req.tos) (20 + (originOptions4 s req).length)
     (20 + 4 * (((copiedOptions4 s req).length + 3) / 4)) length
 
-/-- A request the host can send in fragments (`Transition.sendFragments4`):
-IPv4 with Don't Fragment clear, sendable but for its size (`Sendable4` with
-the path's estimate at the largest datagram), and the room after the first
-and after a later header at EMTU_S holds at least eight octets, the least a
-fragment that is not the last carries (RFC 791 3.2). Such a request is never
-refused (`Transition.refuse`): when its fragments do not fit, it waits. -/
-def Fragmentable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
-  req.ipv6 = false ∧ req.dontFragment = false ∧
-  Sendable4 cfg (s.setPathMtu false req.source req.destination req.tos 65535) req ∧
+/-- The host can cut a request into `fragmentPlan4`'s fragments and queue
+them: the room after the first and after a later header at EMTU_S holds at
+least eight octets, the least a fragment that is not the last carries (RFC
+791 3.2), and the plan has no more fragments than the transmit queue has
+rows, so it fits once the queue drains. -/
+def Plannable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   8 ≤ (emtuS4 cfg s req.source req.destination req.tos - (20 + (originOptions4 s req).length)) /
     8 * 8 ∧
   8 ≤ (emtuS4 cfg s req.source req.destination req.tos -
-    (20 + 4 * (((copiedOptions4 s req).length + 3) / 4))) / 8 * 8
+    (20 + 4 * (((copiedOptions4 s req).length + 3) / 4))) / 8 * 8 ∧
+  (fragmentPlan4 cfg s req req.payload.length).length ≤ cfg.transmittedRows
+
+/-- A request the host can send in fragments (`Transition.sendFragments4`):
+IPv4 with Don't Fragment clear, sendable but for its size (`Sendable4` with
+the path's estimate at the largest datagram), and `Plannable4`. Such a
+request is never refused (`Transition.refuse`): when its fragments do not
+fit, it waits. One whose plan has more fragments than the transmit queue has
+rows can never go and is refused (RFC 1122 3.4: SEND may return an error). -/
+def Fragmentable4 (cfg : Config) (s : Machine) (req : Send) : Prop :=
+  req.ipv6 = false ∧ req.dontFragment = false ∧
+  Sendable4 cfg (s.setPathMtu false req.source req.destination req.tos 65535) req ∧
+  Plannable4 cfg s req
 
 /-- The source fragmenter's semantic contract specialized to a packet without
 extension headers before its upper-layer message. The fragment bytes use the
@@ -3335,6 +3368,22 @@ inductive Transition (cfg : Config) : Machine → Message → Machine → Prop w
       (head : s.icmpTransmitted = o :: rest)
       (encoded : IcmpEncoded o payload)
       (missing : ¬ ∃ hop routes, IcmpRoute cfg s o hop routes) :
+      Transition cfg s .emitIcmp
+        ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload)))
+  /-- An IPv4 message too large to go whole, marked to go in fragments, that
+  this host cannot cut into `fragmentPlan4`'s fragments within its transmit
+  queue (`Plannable4` fails), never goes. It goes back up refused, like a
+  message with no route: a host may drop an ICMP message for "a shortage of
+  ... resources" (RFC 1122 3.2.2.3), "there are still no guarantees that ...
+  a control message will be returned" (RFC 792), and SEND may return an
+  error indication to the layer above (RFC 1122 3.4). -/
+  | emitIcmpTooMany (s o rest payload hop routes)
+      (head : s.icmpTransmitted = o :: rest) (family : o.ipv6 = false)
+      (encoded : IcmpEncoded o payload) (fragment : o.fragment = true)
+      (route : IcmpRoute cfg s o hop routes)
+      (large : emtuS4 cfg s o.source o.destination o.tos <
+        20 + 4 * ((o.options.length + 3) / 4) + payload.length)
+      (unplanned : ¬ Plannable4 cfg s (o.request payload)) :
       Transition cfg s .emitIcmp
         ({ s with icmpTransmitted := rest }.emit (.refused (o.request payload)))
   | probe4 (s req mtu bytes hop routes) (family : req.ipv6 = false)
@@ -3750,10 +3799,13 @@ structure IpsecServiceContract (crypto : IpsecTransforms)
 closed under its admitted steps, and it answers every enabled admitted input.
 An upper request with no storage reservation returns busy; lower input can
 be consumed by the congestion rule. Initialization and closure prevent an
-empty reachability predicate from making the contract vacuous. -/
+empty reachability predicate from making the contract vacuous. `takes` is
+the implementation's input domain (`Interface.Engine.takes`): the inputs
+its machine can hold. Progress is owed inside it. -/
 def RequiredRefinement {RustState : Type} (cfg : Config)
     (rustStep : RustState → Message → Option RustState)
     (interpret : RustState → Machine) (reachable : RustState → Prop)
+    (takes : RustState → Message → Prop)
     (crypto : IpsecTransforms) (installSecurity : List IpsecSa → IpsecSa → Option (List IpsecSa))
     (receiveSecurity : List IpsecSa → Delivery → List IpsecSa × IpsecCleartext)
     (sendSecurity : IpsecSa → Nat → List UInt8 → List UInt8 → Option (IpsecSa × List UInt8)) :
@@ -3762,8 +3814,8 @@ def RequiredRefinement {RustState : Type} (cfg : Config)
   cfg.Valid ∧ (∃ s, reachable s ∧ Initial cfg (interpret s)) ∧
   (∀ s message after, reachable s → rustStep s message = some after →
     reachable after ∧ Admitted cfg (interpret s) message (interpret after)) ∧
-  (∀ s message, reachable s → (∃ next, Admitted cfg (interpret s) message next) →
-    rustStep s message ≠ none)
+  (∀ s message, reachable s → takes s message →
+    (∃ next, Admitted cfg (interpret s) message next) → rustStep s message ≠ none)
 
 /-! ## Properties of the spec -/
 
@@ -4534,6 +4586,7 @@ theorem config_valid : config.Valid := by
       timeout4 := by decide, slots := by decide, mdl := by decide
       rows := by decide, history := fun _ => by decide, paths := fun _ => by decide
       fragments := by decide, budget := by decide, recent := by decide, routes := by decide
+      gateways := ⟨by decide, by decide⟩
       ttl := by decide, hopLimit := by decide
       errorRate := by decide, errorBurst := by decide
       probeInterval := by decide, pmtuAge := ?_
@@ -4879,8 +4932,21 @@ structure Security where
 
 /-- `view` only converts representation; it must not validate, repair, encode
 or filter data. All protocol decisions belong to the implementation's calls.
-The public observers let a Rust caller consume outputs without reading state. -/
+The public observers let a Rust caller consume outputs without reading state.
+
+`supports`, `clock` and `takes` are what the implementation's machine can
+hold: the configurations it can be built for, the clock values it can start
+at, and the messages it can be handed in a state. They hold only real
+machine limits (a clock or counter below 2^64, a length that fits in memory
+and in a machine word), never a protocol limit. `Obligations` owes
+construction and progress inside them, and soundness everywhere: a call that
+succeeds is a spec step whatever it was handed, so an input outside the
+domain is refused with the state as it was or is taken as the spec takes
+it. -/
 structure Engine (State : Type) where
+  supports : Config → Prop
+  clock : Nat → Prop
+  takes : State → Message → Prop
   new : Config → Nat → Option State
   /-- Internal transition primitive; the public message operation is `submit`. -/
   step : State → Message → Option State
@@ -4962,14 +5028,18 @@ progress required by `RequiredRefinement`, plus concrete queue observations.
 The protocol contracts listed at the top of this section are not among
 them. -/
 structure Obligations {State : Type} (e : Engine State) : Prop where
-  initializes : ∀ cfg now, cfg.Valid → ∃ s, e.new cfg now = some s
+  initializes : ∀ cfg now, cfg.Valid → e.supports cfg → e.clock now →
+    ∃ s, e.new cfg now = some s
   initial : ∀ cfg now s, cfg.Valid → e.new cfg now = some s →
     Initial cfg (e.view s) ∧ (e.view s).now = now
   step_sound : ∀ cfg s message after, e.Reachable cfg s →
     e.step s message = some after → Guarantees cfg (e.view s) message (e.view after)
-  step_progress : ∀ cfg s message, e.Reachable cfg s →
+  step_progress : ∀ cfg s message, e.Reachable cfg s → e.takes s message →
     (∃ after, Admitted cfg (e.view s) message after) →
     ∃ after, e.step s message = some after
+  /-- The two queue drains carry no value from the caller, so every
+  reachable state takes them. -/
+  drains : ∀ cfg s, e.Reachable cfg s → e.takes s .takeReceived ∧ e.takes s .takeTransmitted
   capacity : ∀ cfg s, e.Reachable cfg s → (e.view s).Fits cfg
   peekReceived : ∀ cfg s, e.Reachable cfg s → e.peekReceived s = (e.view s).received.head?
   peekTransmitted : ∀ cfg s, e.Reachable cfg s →
@@ -4994,21 +5064,23 @@ messages are serviced exclusively by the value-returning queue operations. -/
 theorem Obligations.submit_progress {State : Type} {e : Engine State} (o : Obligations e)
     (cfg : Config) {s : State} (r : e.Reachable cfg s) (message : Message)
     (receive : message ≠ .takeReceived) (transmit : message ≠ .takeTransmitted)
+    (taken : e.takes s message)
     (enabled : ∃ after, Admitted cfg (e.view s) message after) :
     ∃ after, e.submit s message = some after := by
   have call : e.submit s message = e.step s message := by
     cases message <;> simp_all [Engine.submit]
   rw [call]
-  exact o.step_progress cfg s message r enabled
+  exact o.step_progress cfg s message r taken enabled
 
 /-- The lower boundary is an actual operation covered by the implementation
 duties. Its result is exactly a transition on the supplied family, bytes and
-link indication; every enabled packet input must be consumed. -/
+link indication; every enabled packet input the engine can hold must be
+consumed. -/
 theorem Obligations.input {State : Type} {e : Engine State} (o : Obligations e)
     (cfg : Config) {s : State} (r : e.Reachable cfg s) (input : LinkInput) :
     (∀ after, e.input s input = some after →
       Guarantees cfg (e.view s) input.message (e.view after) ∧ e.Reachable cfg after) ∧
-    ((∃ after, Admitted cfg (e.view s) input.message after) →
+    (e.takes s input.message → (∃ after, Admitted cfg (e.view s) input.message after) →
       ∃ after, e.input s input = some after) := by
   have call : e.input s input = e.step s input.message := by
     cases input <;> rfl
@@ -5020,9 +5092,10 @@ theorem Obligations.input {State : Type} {e : Engine State} (o : Obligations e)
 is either processed normally or consumed by the explicit congestion rule. -/
 theorem Obligations.lower_progress {State : Type} {e : Engine State} (o : Obligations e)
     (cfg : Config) {s : State} (r : e.Reachable cfg s) (input : LinkInput)
+    (taken : e.takes s input.message)
     (enabled : ∃ after, Transition cfg (e.view s) input.message after) :
     ∃ after, e.input s input = some after := by
-  apply (o.input cfg r input).2
+  apply (o.input cfg r input).2 taken
   apply admitted_lower _ enabled
   cases input <;> trivial
 
@@ -5040,7 +5113,7 @@ theorem Obligations.receive {State : Type} {e : Engine State} (o : Obligations e
     simp [Engine.receive, peek, empty]
   · rename_i output rest head
     obtain ⟨after, stepped⟩ :=
-      o.step_progress cfg s .takeReceived r
+      o.step_progress cfg s .takeReceived r (o.drains cfg s r).1
         ⟨_, .accept (.receive _ output rest head)
           (fits_receive _ _ _ head (o.capacity cfg s r))⟩
     refine ⟨after, by simp [Engine.receive, peek, head, stepped], ?_, .step s after _ r stepped⟩
@@ -5065,7 +5138,7 @@ theorem Obligations.transmit {State : Type} {e : Engine State} (o : Obligations 
     simp [Engine.transmit, peek, empty]
   · rename_i frame rest head
     obtain ⟨after, stepped⟩ :=
-      o.step_progress cfg s .takeTransmitted r
+      o.step_progress cfg s .takeTransmitted r (o.drains cfg s r).2
         ⟨_, .accept (.transmitted _ frame rest head)
           (fits_transmit _ _ _ head (o.capacity cfg s r))⟩
     refine ⟨after, by simp [Engine.transmit, peek, head, stepped], ?_, .step s after _ r stepped⟩
@@ -5077,19 +5150,21 @@ theorem Obligations.transmit {State : Type} {e : Engine State} (o : Obligations 
     | transmitted f' rest' head' => rw [head] at head'; cases head'; exact ⟨rest, head, rfl⟩
 
 /-- The interface obligations meet the original `RequiredRefinement` for every
-valid configuration, with reachability generated by the engine's own calls. -/
+valid configuration the engine supports, started at a clock it can hold,
+with reachability generated by the engine's own calls. -/
 theorem Obligations.refines {State : Type} {e : Engine State} (o : Obligations e)
-    (cfg : Config) (valid : cfg.Valid) :
-    RequiredRefinement cfg e.step e.view (e.Reachable cfg)
+    (cfg : Config) (valid : cfg.Valid) (supported : e.supports cfg) (now : Nat)
+    (clock : e.clock now) :
+    RequiredRefinement cfg e.step e.view (e.Reachable cfg) e.takes
       e.security.crypto e.security.install e.security.receive e.security.send := by
   refine ⟨o.security, valid, ?_, ?_, ?_⟩
-  · obtain ⟨s, created⟩ := o.initializes cfg 0 valid
-    exact ⟨s, .initial 0 s valid created, (o.initial cfg 0 s valid created).1⟩
+  · obtain ⟨s, created⟩ := o.initializes cfg now valid supported clock
+    exact ⟨s, .initial now s valid created, (o.initial cfg now s valid created).1⟩
   · intro s message after reachable stepped
     exact ⟨.step s after message reachable stepped,
       o.step_sound cfg s message after reachable stepped⟩
-  · intro s message reachable enabled
-    obtain ⟨after, stepped⟩ := o.step_progress cfg s message reachable enabled
+  · intro s message reachable taken enabled
+    obtain ⟨after, stepped⟩ := o.step_progress cfg s message reachable taken enabled
     simp [stepped]
 
 /-! ### Codec and engine agreement
@@ -5993,15 +6068,17 @@ inductive MalformedInputs {State : Type} (e : Engine State) : Nat → State → 
       (rest : MalformedInputs e count middle after) : MalformedInputs e (count + 1) s after
 
 /-- Every length of the formerly allocating input schedule is a real sequence
-of successful calls, with exactly the starting projected machine at its end. -/
+of successful calls, with exactly the starting projected machine at its end.
+`holds`: the engine can be handed the empty packet in every state. -/
 theorem malformed6_no_growth {State : Type} {e : Engine State} (o : Obligations e)
+    (holds : ∀ s, e.takes s (.packet6 [] false))
     (cfg : Config) {s : State} (reachable : e.Reachable cfg s) (count : Nat) :
     ∃ after, MalformedInputs e count s after ∧ e.Reachable cfg after ∧
       e.view after = e.view s := by
   induction count generalizing s with
   | zero => exact ⟨s, .zero s, reachable, rfl⟩
   | succ count ih =>
-    obtain ⟨middle, taken⟩ := o.step_progress cfg s (.packet6 [] false) reachable
+    obtain ⟨middle, taken⟩ := o.step_progress cfg s (.packet6 [] false) reachable (holds s)
       (admitted_lower trivial ⟨_, .malformed6 _ [] false (by simp [WellFormed6])⟩)
     have same : e.view middle = e.view s := by
       have action := o.step_sound cfg s _ middle reachable taken
@@ -6087,6 +6164,10 @@ theorem first_held : Transition RfcExamples.config RfcExamples.start
     · exact Or.inl rfl
     · decide +kernel
     · exact Or.inr (by decide +kernel)
+    · intro r found
+      have none_ : RfcExamples.start.lookup (key4 firstPacket) = none := by decide +kernel
+      rw [none_] at found
+      cases found
     · intro n z finished
       have last :
           (accumulate RfcExamples.start.now (RfcExamples.start.lookup (key4 firstPacket))
@@ -6144,6 +6225,20 @@ theorem last_delivered : Transition RfcExamples.config holding (.packet4 lastPac
     · exact Or.inl rfl
     · decide +kernel
     · exact Or.inl (by decide +kernel)
+    · intro r found
+      obtain ⟨e0, mem0, -, rfl⟩ := lookup_mem found
+      have slots : holding.slots = [(key4 firstPacket, firstHeld)] := rfl
+      rw [slots, List.mem_singleton] at mem0
+      subst mem0
+      show EndFits firstHeld.fragments firstHeld.last (piece4 lastPacket)
+      refine ⟨fun n last => ?_, fun _ old mem => ?_⟩
+      · have open_ : firstHeld.last = none := by decide +kernel
+        rw [open_] at last
+        cases last
+      · have single : firstHeld.fragments = [piece4 firstPacket] := rfl
+        rw [single, List.mem_singleton] at mem
+        subst mem
+        decide +kernel
     · rw [accumulated]; exact combined_finished
     · decide +kernel
     · rw [accumulated]; exact combined_bytes

@@ -208,6 +208,10 @@ theorem receive4_total (cfg : Config) (s : Machine) (p : List UInt8) (b : LinkCa
             · have fits : 20 + (piece4 p).finish ≤ limit4 cfg := by
                 by_contra no
                 exact irregular (Or.inr (Or.inl (by omega)))
+              have ends : ∀ r, s.lookup (key4 p) = some r → EndFits r.fragments r.last (piece4 p) :=
+                fun r hr => by
+                  by_contra bad
+                  exact irregular (Or.inr (Or.inr ⟨r, hr, bad⟩))
               by_cases room : Available cfg s (key4 p)
               · by_cases done : ∃ n z, Finished
                     (accumulate s.now (s.lookup (key4 p)) (piece4 p) (zeroIf4 cfg p b (piece4 p))) n z
@@ -222,12 +226,12 @@ theorem receive4_total (cfg : Config) (s : Machine) (p : List UInt8) (b : LinkCa
                         (reassembledEcn4 z.header n code) out true z.reportable z.invoking
                         (s.put (key4 p) none)
                       exact ⟨after, .finish s after p b (piece4 p) n z out code ok addressed clean whole
-                        (Or.inl rfl) fits room finished sized assembled codeValid dispatch⟩
-                    · exact ⟨_, .ecnConflict s p b (piece4 p) ok addressed clean whole (Or.inl rfl)
+                        (Or.inl rfl) fits room ends finished sized assembled codeValid dispatch⟩
+                    · exact ⟨_, .ecnConflict s p b (piece4 p) ok addressed clean whole (Or.inl rfl) ends
                         (by simpa using ecn)⟩
                   · exact ⟨_, .finishOversize s p b (piece4 p) n z ok addressed clean whole
-                      (Or.inl rfl) fits room finished (by omega)⟩
-                · exact ⟨_, .keep s p b (piece4 p) ok addressed clean whole (Or.inl rfl) fits room
+                      (Or.inl rfl) fits room ends finished (by omega)⟩
+                · exact ⟨_, .keep s p b (piece4 p) ok addressed clean whole (Or.inl rfl) fits room ends
                     (by simpa using done)⟩
               · have absent : s.lookup (key4 p) = none := by
                   by_contra no
@@ -540,10 +544,11 @@ theorem Obligations.reachable_ready {State : Type} {e : Engine State} (o : Oblig
     | congested => exact ih.2
 
 theorem Obligations.packet_input {State : Type} {e : Engine State} (o : Obligations e)
-    (cfg : Config) {s : State} (reachable : e.Reachable cfg s) (input : LinkInput) :
+    (cfg : Config) {s : State} (reachable : e.Reachable cfg s) (input : LinkInput)
+    (taken : e.takes s input.message) :
     ∃ after, e.input s input = some after := by
   obtain ⟨valid, ready⟩ := o.reachable_ready cfg reachable
-  apply o.lower_progress cfg reachable input
+  apply o.lower_progress cfg reachable input taken
   cases input with
   | ipv4 p b => exact packet4_total cfg valid (e.view s) ready p b
   | ipv6 p lm => exact packet6_total cfg valid (e.view s) ready p lm

@@ -307,8 +307,10 @@ theorem emits6_jumbo (cfg : Ipv6Config) (s : Machine) (req : Send) (bytes : List
       { exts := [⟨40, .hopByHop [.jumboPayload
           (BitVec.ofNat 32 (req.payload.length + 8))], 58⟩],
         soft := [], result := .ok (.upper 58 48) } := by
+    have validJumbo : v6ValidJumboField bytes = some (42, req.payload.length + 8) := by
+      simp [v6ValidJumboField, jumbo, Option.filter, show 65535 < req.payload.length + 8 by omega]
     unfold ipv6Walk
-    rw [base, show v6NextHeader bytes = 0 from next, jumbo, plen, full]
+    rw [base, show v6NextHeader bytes = 0 from next, validJumbo, plen, full]
     simp only [nhHopByHop, Option.some_ne_none, and_false, ite_false]
     rw [walkChain]
     simp [nhNoNext, nhHopByHop, nhDestination, nhRouting, byteAt, areaLen, slice, tailWalk]
