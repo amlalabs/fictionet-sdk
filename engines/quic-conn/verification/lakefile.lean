@@ -113,3 +113,7 @@ package quicConnectionProofs where
 
 -- RFC 9000 sections 5.1.1, 5.1.2, 19.15 and 19.16: finite connection ID inventories.
 @[default_target] lean_lib QuicConnCidInventory
+
+-- RFC 9002 section 6.3: an accepted Retry resets recovery and drops the
+-- datagram being built; the runs from `c5` and `c6`.
+@[default_target] lean_lib QuicConnRetry
