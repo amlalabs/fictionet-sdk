@@ -288,6 +288,8 @@ package tlsSpec where
 
 @[default_target] lean_lib TlsAbortOrderExample
 
+@[default_target] lean_lib TlsKeyUpdateAlertExample
+
 -- Fable's client-window message invariant and `client_messages_enabled`.
 @[default_target] lean_lib TlsClientMessages
 
