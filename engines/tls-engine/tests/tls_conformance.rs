@@ -12,6 +12,8 @@
 
 mod conformance;
 
+use conformance::client::Grease;
+use conformance::keys::GROUPS as GROUP_IDS;
 use conformance::keys::{HashKind, Signer};
 use conformance::server::{App, ClientAuth, Config, External, Outcome, serve};
 use conformance::{bogo, client, der};
@@ -376,6 +378,7 @@ fn self_check() {
     client_authentication(&server, &mut checks);
     key_update(&server, &mut checks);
     many_requests(&server, &mut checks);
+    grease(&server, &mut checks);
     println!("tls_conformance self-check: {checks} checks passed");
 }
 
@@ -448,6 +451,57 @@ fn start_rustls(
             .collect()
     });
     (port, handle)
+}
+
+/// RFC 8701: a `ClientHello` with GREASE in every list, two GREASE
+/// extensions and a GREASE key share, through the engine on both sides:
+/// a full handshake, a resumption whose PSK still ends the extensions, and
+/// a retry whose second hello keeps the same GREASE values; then the same
+/// hello to a rustls server.
+fn grease(server: &Peer, checks: &mut usize) {
+    // The client writes "hello" and closes; the server echoes it inverted
+    // and answers the close_notify.
+    let talking = || {
+        let mut config = client::Config::new();
+        config.grease = Grease::On;
+        config.writes_first = true;
+        config.shuts_down = true;
+        config
+    };
+    let echoing = |groups: Vec<u16>| {
+        let mut config = Config::new(chain(server), signer(server));
+        config.app = App::Echo;
+        config.groups = groups;
+        config
+    };
+    let mut config = talking();
+    let (port, handle) = start(echoing(GROUP_IDS.to_vec()), 2);
+    let first = dial(port, &config);
+    config.resume = true;
+    let second = dial(port, &config);
+    let accepted = handle.join().unwrap();
+    for outcome in [&first, &second, &accepted[0], &accepted[1]] {
+        check(outcome);
+    }
+    assert_eq!((accepted[0].resumed, accepted[1].resumed), (false, true));
+    *checks += 2;
+    let (port, handle) = start(echoing(vec![0x0018]), 1);
+    let outcome = dial(port, &talking());
+    let retried = &handle.join().unwrap()[0];
+    check(&outcome);
+    check(retried);
+    assert!(retried.log.iter().any(|line| line.starts_with("retry")));
+    assert_eq!(retried.group, Some(0x0018));
+    *checks += 1;
+    let mut config = client::Config::new();
+    config.grease = Grease::On;
+    let (port, handle) = start_rustls(
+        rustls_server(server, SUITES[0].1, vec![kx_group::X25519], None),
+        1,
+    );
+    check(&dial(port, &config));
+    handle.join().unwrap();
+    *checks += 1;
 }
 
 fn dial(port: u16, config: &client::Config) -> Outcome {
