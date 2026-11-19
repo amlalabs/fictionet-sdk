@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetCore.Groups.table_Table
@@ -97,8 +98,9 @@ def host.TcpHost.recover_loop2
     (fictionet_core.table.Table host.SocketPair (host.Row (Tcp B (host.Keyed W)
     SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)) M) ×
     (host.index.Hashed H) × (Array Std.U8 32#usize) × (Array Std.U8 32#usize)
-    × Std.U32 × (Option host.Answer) × Bool × (fictionet_core.queue.Queue
-    Std.Usize M) × (Array Std.U64 8#usize))
+    × Std.U32 × (Option host.Answer) × Bool × (Option
+    fictionet_core.endpoints.Binding) × (fictionet_core.queue.Queue Std.Usize
+    M) × Std.U64 × (Array Std.U64 8#usize))
   := do
   let (o, q) ← fictionet_core.queue.Queue.pop self.sending
   let b := core.option.Option.is_some o
@@ -107,7 +109,7 @@ def host.TcpHost.recover_loop2
   else
     ok (self.ip, self.config, self.settings, self.listeners, self.connections,
       self.index, self.isn_key, self.port_key, self.next_ephemeral,
-      self.answer, self.report_turn, q, self.drops)
+      self.answer, self.report_turn, self.unbinding, q, self.now, self.drops)
 partial_fixpoint
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::recover]:
@@ -128,9 +130,9 @@ def host.TcpHost.recover
   := do
   let self1 ← host.TcpHost.recover_loop0 self 0#usize
   let self2 ← host.TcpHost.recover_loop1 self1 0#usize
-  let (t, c, s, e, t1, h, a, a1, i, o, b, q, a2) ←
+  let (t, c, s, e, t1, h, a, a1, i, o, b, o1, q, i1, a2) ←
     host.TcpHost.recover_loop2 self2
-  let i1 ← lift (core.num.U64.saturating_add now host.QUIET)
+  let i2 ← lift (core.num.U64.saturating_add now host.QUIET)
   ok
     {
       ip := t,
@@ -147,10 +149,12 @@ def host.TcpHost.recover
       report_turn := b,
       pending := none,
       held := none,
+      unbinding := o1,
       located := none,
       sending := q,
       earliest := none,
-      quiet_until := (some i1),
+      quiet_until := (some i2),
+      now := i1,
       drops := a2
     }
 

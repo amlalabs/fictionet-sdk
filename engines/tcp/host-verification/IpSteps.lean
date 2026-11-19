@@ -1029,7 +1029,8 @@ theorem listen_syn_admission (now : Time) (i : host.Incoming B) (r : Usize)
     (syn : i.arrival.segment.flags.val.testBit 1 = true) :
     let pair : host.SocketPair := ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩
     let fresh := fun engine : Tcp B (host.Keyed W) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER =>
-      ({ engine, origin := some b, sending := false, retired := false, wake := none } : host.Row _)
+      ({ engine, origin := some b, counted := true, sending := false, retired := false, wake := none } :
+        host.Row _)
     ∀ s', host.TcpHost.listen_segment ip asRef asMut clone world s now r i = ok s' →
       (∃ retained, host.index.Hashed.find s.index pair = ok (some retained) ∧
         host.TcpHost.drop ip asRef asMut clone world s .Retained = ok s') ∨

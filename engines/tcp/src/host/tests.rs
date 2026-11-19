@@ -813,7 +813,8 @@ fn an_old_child_never_frees_a_new_listener_s_backlog() {
             std::vec![from(A, 1001, B, 80, peer(200, None, flags::SYN, &[]))],
         );
         let _ = sent(&mut b);
-        // The old child completes its handshake.
+        // The old child was reset when its listener was unbound; its ACK
+        // finds no connection.
         deliver(
             &mut b,
             1,
@@ -942,5 +943,195 @@ fn a_syn_without_a_free_row_is_dropped_not_reset() {
         }
         assert_eq!((syn_acks, resets), (2, 0));
         assert_eq!(b.drops(DropReason::Full), 1);
+    });
+}
+
+fn pair_to(remote: Address, port: u16) -> SocketPair {
+    SocketPair {
+        local: Socket {
+            address: B,
+            port: 80,
+        },
+        remote: Socket {
+            address: remote,
+            port,
+        },
+    }
+}
+
+/// Owner's "option 1" (T0 03:41): unbinding a listener resets each
+/// connection it made that is still in SYN-RECEIVED; a connection past
+/// SYN-RECEIVED keeps running, and the endpoint takes no new SYN.
+#[test]
+fn unbind_resets_the_children_still_in_syn_received() {
+    big(|| {
+        let mut b = host(&[B], 21);
+        let listener = listen(&mut b, None, 80, 4);
+        deliver(
+            &mut b,
+            0,
+            std::vec![from(A, 1000, B, 80, peer(100, None, flags::SYN, &[]))],
+        );
+        let iss = syn_ack_seq(&sent(&mut b), 1000);
+        deliver(
+            &mut b,
+            1,
+            std::vec![
+                from(A, 1000, B, 80, peer(101, Some(iss.wrapping_add(1)), 0, &[])),
+                from(A, 1001, B, 80, peer(200, None, flags::SYN, &[])),
+            ],
+        );
+        let _ = sent(&mut b);
+        assert_eq!(b.state(&pair_to(A, 1000)), Some(State::Established));
+        assert_eq!(b.state(&pair_to(A, 1001)), Some(State::SynReceived));
+        let mut one = One(Some(Command::Unbind(listener)));
+        let _ = SM::<Command<Buf>>::step(&mut *b, Time(2), &mut one);
+        let resets: Vec<_> = sent(&mut b)
+            .into_iter()
+            .filter(|s| matches!(&s.output, Request::Send(o) if o.segment.flags & flags::RST != 0))
+            .map(|s| s.pair.remote.port)
+            .collect();
+        assert_eq!(resets, std::vec![1001], "only the embryonic child is reset");
+        assert_eq!(b.state(&pair_to(A, 1000)), Some(State::Established));
+        assert_ne!(b.state(&pair_to(A, 1001)), Some(State::SynReceived));
+        deliver(
+            &mut b,
+            3,
+            std::vec![from(A, 1002, B, 80, peer(300, None, flags::SYN, &[]))],
+        );
+        assert_eq!(
+            b.state(&pair_to(A, 1002)),
+            None,
+            "the endpoint listens no more"
+        );
+    });
+}
+
+/// T0 03:41 (A): a child keeps its listener for life; the backlog slot
+/// it held is given back once, when it leaves SYN-RECEIVED.
+#[test]
+fn a_child_gives_its_backlog_slot_back_once() {
+    big(|| {
+        let mut b = host(&[B], 22);
+        listen(&mut b, None, 80, 1);
+        deliver(
+            &mut b,
+            0,
+            std::vec![from(A, 1000, B, 80, peer(100, None, flags::SYN, &[]))],
+        );
+        let iss = syn_ack_seq(&sent(&mut b), 1000);
+        deliver(
+            &mut b,
+            1,
+            std::vec![from(
+                A,
+                1000,
+                B,
+                80,
+                peer(101, Some(iss.wrapping_add(1)), 0, &[])
+            )],
+        );
+        let _ = sent(&mut b);
+        // The slot is free: one more child is made, and only one.
+        deliver(
+            &mut b,
+            2,
+            std::vec![
+                from(A, 1001, B, 80, peer(200, None, flags::SYN, &[])),
+                from(A, 1002, B, 80, peer(300, None, flags::SYN, &[])),
+            ],
+        );
+        let _ = sent(&mut b);
+        assert_eq!(b.state(&pair_to(A, 1001)), Some(State::SynReceived));
+        assert_eq!(b.state(&pair_to(A, 1002)), None);
+        // The established child moves on; its old slot is not given twice.
+        assert_eq!(
+            call(&mut b, 3, pair_to(A, 1000), Call::Abort),
+            Ok(()),
+            "the established child is aborted"
+        );
+        let _ = sent(&mut b);
+        deliver(
+            &mut b,
+            4,
+            std::vec![from(A, 1003, B, 80, peer(400, None, flags::SYN, &[]))],
+        );
+        assert_eq!(
+            b.state(&pair_to(A, 1003)),
+            None,
+            "the one slot is still taken"
+        );
+    });
+}
+
+/// T0 03:41 (C): the host keeps one clock, the latest step time; a step
+/// given an earlier time runs at it, so a new connection never starts
+/// behind the host.
+#[test]
+fn the_host_clock_never_moves_back() {
+    big(|| {
+        let mut b = host(&[B], 23);
+        listen(&mut b, None, 80, 4);
+        let mut none: Feed<IpInput<Buf>> = Feed(VecDeque::new());
+        let _ = SM::<IpInput<Buf>>::step(&mut *b, Time(50_000), &mut none);
+        deliver(
+            &mut b,
+            0,
+            std::vec![from(A, 1000, B, 80, peer(100, None, flags::SYN, &[]))],
+        );
+        let _ = sent(&mut b);
+        let wake = Wake::wake(&*b).expect("the SYN-ACK's retransmission");
+        assert!(
+            wake.0 > 50_000,
+            "the child started at the host's clock: {wake:?}"
+        );
+    });
+}
+
+/// T0 03:46, M3 (RFC 1191 section 6.2, RFC 8201 section 5.2): a path MTU
+/// reaches every live connection on the path, and, for an IPv4 cache
+/// entry, only those whose diffserv is the entry's. An MTU the family
+/// does not allow is answered by each of them as invalid, which shows
+/// which connections heard it.
+#[test]
+fn a_path_mtu_reaches_every_connection_on_the_path() {
+    big(|| {
+        let mut b = host(&[B], 24);
+        listen(&mut b, None, 80, 8);
+        deliver(
+            &mut b,
+            0,
+            std::vec![
+                from(A, 1000, B, 80, peer(100, None, flags::SYN, &[])),
+                from(A, 1001, B, 80, peer(200, None, flags::SYN, &[])),
+                from(C, 1002, B, 80, peer(300, None, flags::SYN, &[])),
+            ],
+        );
+        let _ = sent(&mut b);
+        for pair in [pair_to(A, 1000), pair_to(A, 1001), pair_to(C, 1002)] {
+            let _ = read_all(&mut b, &pair);
+        }
+        let invalid = |b: &mut Host, pair: SocketPair| {
+            read_all(b, &pair)
+                .iter()
+                .any(|n| matches!(n, Notice::Error(crate::Error::Invalid)))
+        };
+        let path = |dscp| IpInput::PathMtu {
+            source: B,
+            destination: A,
+            dscp,
+            mtu: 10,
+        };
+        deliver(&mut b, 1, std::vec![path(Some(8))]);
+        assert!(!invalid(&mut b, pair_to(A, 1000)), "another DSCP's entry");
+        assert_eq!(b.drops(DropReason::NoConnection), 1);
+        deliver(&mut b, 2, std::vec![path(Some(0))]);
+        assert!(invalid(&mut b, pair_to(A, 1000)));
+        assert!(invalid(&mut b, pair_to(A, 1001)));
+        assert!(!invalid(&mut b, pair_to(C, 1002)), "another path");
+        deliver(&mut b, 3, std::vec![path(None)]);
+        assert!(invalid(&mut b, pair_to(A, 1000)));
+        assert!(invalid(&mut b, pair_to(A, 1001)));
+        assert_eq!(b.drops(DropReason::NoConnection), 1);
     });
 }

@@ -433,8 +433,9 @@ theorem new_rel (ip : endpoints.Ip P)
           { ip := network, config, settings, listeners, connections, index,
             isn_key := back bytes1, port_key := back2 bytes3, next_ephemeral := next,
             answer := none, report := none, report_turn := false, pending := none,
-            held := none, located := none, sending := queue, earliest := none,
-            quiet_until := quiet, drops := Array.repeat 8#usize 0#u64 }) = [] := by
+            held := none, unbinding := none, located := none, sending := queue,
+            earliest := none,
+            quiet_until := quiet, now := 0#u64, drops := Array.repeat 8#usize 0#u64 }) = [] := by
       simp [listenerRows, listenerRowsEq]
     constructor
     · constructor <;> simp [noListeners, initialView, TcpHostSpec.ListenersOk]
