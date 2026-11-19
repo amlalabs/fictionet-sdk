@@ -6,9 +6,11 @@ public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Settings
 public import FictionetEngineSsh.Groups.engine_Ssh_material_copy
-public import FictionetEngineSsh.Groups.ring_Ring_pop
+public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
 public import FictionetEngineSsh.Groups.ring_Ring_front
+public import FictionetEngineSsh.Groups.engine_KEY_EXCHANGE_FAILED
+public import FictionetEngineSsh.Groups.engine_Ssh_keys_spent
 public import FictionetEngineSsh.Groups.engine_Ssh_may_send_service
 public import FictionetEngineSsh.Groups.engine_Ssh_sent_newkeys
 public import FictionetEngineSsh.Groups.ring_Ring_front_mut
@@ -141,19 +143,29 @@ def step.Ssh.on_flush_service
       let ok1 ←
         step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst self
           m
-      if ok1
+      let b ←
+        engine.Ssh.keys_spent worldBytesInst worldWorldInst worldAccountsInst
+          self
+      if b
       then
-        step.Ssh.send_service worldBytesInst worldWorldInst worldAccountsInst
-          self ok1
+        let self1 ←
+          engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
+            self engine.KEY_EXCHANGE_FAILED
+        ok (some step.Observation.None, self1)
       else
-        if data
+        if ok1
         then
           step.Ssh.send_service worldBytesInst worldWorldInst worldAccountsInst
             self ok1
         else
-          let self1 ←
-            engine.Ssh.disconnect worldBytesInst worldWorldInst
-              worldAccountsInst self engine.PROTOCOL_ERROR
-          ok (some step.Observation.None, self1)
+          if data
+          then
+            step.Ssh.send_service worldBytesInst worldWorldInst
+              worldAccountsInst self ok1
+          else
+            let self1 ←
+              engine.Ssh.disconnect worldBytesInst worldWorldInst
+                worldAccountsInst self engine.PROTOCOL_ERROR
+            ok (some step.Observation.None, self1)
 
 end fictionet_engine_ssh

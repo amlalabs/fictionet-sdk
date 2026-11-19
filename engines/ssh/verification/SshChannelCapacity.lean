@@ -164,9 +164,11 @@ theorem held_receiveRequestReply (c : Config) (s : State) (ch : Channel) (accept
     · exact held_disconnect _ _
     · dsimp only
       split
-      · rw [held_applyRequest]; rfl
       · split
+        · rfl
         · rw [held_putChannel]; rfl
+      · split
+        · rw [held_applyRequest]; rfl
         · rfl
 
 theorem held_receiveChannel (c : Config) (s : State) (ch : Channel) (m : Message) :
@@ -703,9 +705,11 @@ theorem inv_receiveRequestReply {c : Config} {s : State} {ch : Channel} (accepte
     · exact inv_same (by simp) (by simp) h
     · dsimp only
       split
-      · exact inv_applyRequest _ (inv_same rfl rfl h) seg
       · split
+        · exact inv_same rfl rfl h
         · exact inv_put (inv_same rfl rfl h) seg
+      · split
+        · exact inv_applyRequest _ (inv_same rfl rfl h) seg
         · exact inv_same rfl rfl h
 
 /-- Received data appends at most one non-empty segment. -/
@@ -1081,6 +1085,8 @@ theorem step_inv {c : Config} {s t : State} {i : Input} (step : EngineStep c s i
   | excessError => exact inv_same (by simp) (by simp) h
   | outputFailure => exact inv_same (by simp) (by simp) h
   | transportOutputFailure => exact inv_same (by simp) (by simp) h
+  | transportKeysSpent => exact inv_same (by simp) (by simp) h
+  | serviceKeysSpent => exact inv_same (by simp) (by simp) h
   | transportLost => exact inv_same (by simp) (by simp) h
   | invalidIdentification => exact inv_same (by simp) (by simp) h
   | transportError => exact inv_same (by simp) (by simp) h

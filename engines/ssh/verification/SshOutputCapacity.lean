@@ -151,16 +151,16 @@ theorem step_output_bound {c : Config} {s t : State} {i : Input}
     split <;> omega
   case receive live _ _ _ => exact quiet_bound (quiet_receive c s _) (live_bound live)
   case process live _ _ _ _ _ _ => exact quiet_bound (grow_process c s requests).out (live_bound live)
-  case flushTransport m tail live room _ _ head _ _ _ =>
+  case flushTransport m tail live room _ _ head _ _ _ _ =>
     simp only [flushTransport, head]
     apply quiet_bound (quiet_sent c _ m)
     simp only [emit_output, List.length_append, List.length_cons, List.length_nil]
     exact Nat.succ_le_of_lt room
-  case splitData peer bytes tail kind live room _ _ _ _ _ _ _ _ =>
+  case splitData peer bytes tail kind live room _ _ _ _ _ _ _ _ _ =>
     apply quiet_bound (Or.inl rfl)
     simp only [emit_output, List.length_append, List.length_cons, List.length_nil]
     exact Nat.succ_le_of_lt room
-  case flushService m tail live room _ _ head _ _ _ =>
+  case flushService m tail live room _ _ head _ _ _ _ =>
     simp only [flushService, head]
     apply quiet_bound (quiet_sent c _ m)
     simp only [emit_output, List.length_append, List.length_cons, List.length_nil]
@@ -275,7 +275,7 @@ theorem full_disconnect_taken (c : Config) (valid : c.Valid) :
   dsimp only
   constructor
   · exact Transition.step _ _ _ valid (.disconnect _ _ rfl (fun _ => by decide))
-  · simp [disconnect, stop, emit, preambles]
+  · simp [disconnect, stop, emit, preambles, packetLimit, initial]
 
 /-- An actual nonempty drain makes the full writer queue admissible again. -/
 theorem drain_resumes (c : Config) (valid : c.Valid) (s : State)

@@ -204,7 +204,8 @@ theorem new_starts (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.A
   let s : engine.Ssh B W A N M :=
     { closed := false, identification_sent := false, send_sequence := 0#u32,
       receive_sequence := 0#u32, unaccounted := none, send_epoch := 0#u64,
-      receive_epoch := 0#u64, transmitted := 0#u64, now := 0#u64, key_since := 0#u64,
+      receive_epoch := 0#u64, transmitted := 0#u64, sent_under_keys := 0#u64, now := 0#u64,
+      key_since := 0#u64,
       random_index := 0#u64, output := r, ready := r1, transport_ready := r2, inbox := r3,
       notices := r4, channels := o, send_material := none, receive_material := none,
       exchange := none, session_id := none, peer_identification := none, service := none,

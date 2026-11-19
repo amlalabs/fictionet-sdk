@@ -25,6 +25,15 @@ pub const NO_MORE_AUTH_METHODS: u32 = 14;
 pub const REKEY_BYTES: u64 = 1_073_741_824;
 pub const REKEY_MILLISECONDS: u64 = 3_600_000;
 
+/// RFC 4251 section 9.3.2: "rekeying SHOULD happen after 2**28 packets at
+/// the very most" (`SshSpec.rekeyPackets`).
+pub const REKEY_PACKETS: u64 = 268_435_456;
+
+/// RFC 4251 section 9.3.3: "peers MUST rekey before a wrap of the sequence
+/// numbers" (`SshSpec.packetLimit`). The packets one set of sending keys may
+/// stamp: the next one would repeat a sequence number under them.
+pub const PACKET_LIMIT: u64 = 4_294_967_296;
+
 /// The engine's numeric configuration: the spec `Config`'s numbers.
 #[derive(Clone, Copy, Debug)]
 pub struct Settings {
@@ -184,6 +193,9 @@ pub struct Ssh<B, W: World<B>, A> {
     pub send_epoch: u64,
     pub receive_epoch: u64,
     pub transmitted: u64,
+    /// RFC 4251 section 9.3.3: the packets stamped under the current sending
+    /// keys, at most `PACKET_LIMIT`.
+    pub sent_under_keys: u64,
     pub now: u64,
     pub key_since: u64,
     pub random_index: u64,
@@ -509,6 +521,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             send_epoch: 0,
             receive_epoch: 0,
             transmitted: 0,
+            sent_under_keys: 0,
             now: 0,
             key_since: 0,
             random_index: 0,
@@ -559,7 +572,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// RFC 4253 sections 6.4, 7.3 (`SshSpec.emit`): stamp a packet with the
     /// current outgoing sequence, epoch and keys. The sequence wraps after
-    /// 2^32 packets.
+    /// 2^32 packets; callers stamp only while `sent_under_keys` is below
+    /// `PACKET_LIMIT`, so no sequence repeats under one set of keys.
     pub(crate) fn emit(&mut self, message: Msg<B, W::Num>) {
         let packet = Packet {
             message,
@@ -568,14 +582,24 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             material: self.material_copy(&self.send_material),
         };
         self.send_sequence = self.send_sequence.wrapping_add(1);
+        self.sent_under_keys += 1;
         self.unaccounted = Some(self.send_epoch);
         let _ = self.output.push(TransportOutput::Packet(packet));
     }
 
-    /// RFC 4253 sections 10, 11.1 (`SshSpec.disconnect`).
+    /// RFC 4251 section 9.3.3 (`SshSpec.keysSpent`): only the last sequence
+    /// number under the current sending keys is left, and it is kept for
+    /// the DISCONNECT.
+    pub(crate) fn keys_spent(&self) -> bool {
+        self.sent_under_keys >= PACKET_LIMIT - 1
+    }
+
+    /// RFC 4253 sections 10, 11.1 (`SshSpec.disconnect`). The farewell is
+    /// stamped only while a sequence number is left under the current keys
+    /// (RFC 4251 section 9.3.3).
     #[inline(never)]
     pub(crate) fn disconnect(&mut self, reason: u32) {
-        if self.identification_sent {
+        if self.identification_sent && self.sent_under_keys < PACKET_LIMIT {
             self.emit(Msg::Disconnect {
                 reason,
                 description: B::empty(),
@@ -616,12 +640,15 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let _ = self.transport_ready.push(Msg::Kexinit(Box::new(sent)));
     }
 
-    /// RFC 4253 section 9 (`SshSpec.rekeyDue`).
+    /// RFC 4253 section 9, RFC 4251 section 9.3.2 (`SshSpec.rekeyDue`).
     pub(crate) fn rekey_due(&self) -> bool {
         if self.send_material.is_none() {
             return false;
         }
         if self.transmitted >= REKEY_BYTES {
+            return true;
+        }
+        if self.sent_under_keys >= REKEY_PACKETS {
             return true;
         }
         let since = if self.now >= self.key_since {
@@ -976,6 +1003,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.send_material = material;
         self.key_since = self.now;
         self.transmitted = 0;
+        self.sent_under_keys = 0;
         self.finish_exchange();
     }
 
