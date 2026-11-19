@@ -450,6 +450,7 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
           deferredFull := by intro o ho; simp [engine] at ho
           deferred := rfl
           retained := rfl
+          retainedExact := fun _ h => by cases h
           options := rfl
           sentCapacity := rfl
           recvFits := by simp [shell, tcbOf, tcb]
@@ -465,8 +466,8 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         subst hh
         simp [shell, tcbOf, tcb] at le
       positions := by
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-          simp [shell, tcbOf, base, tcb, rposOf, TcpSpec.honoredWindow] }
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+          simp [shell, tcbOf, base, tcb, rposOf, TcpSpec.honoredWindow, TcpSpec.largestWindow] }
   have keys : (heldList w3).map Prod.fst = [4, 5] := by
     simp only [heldList, start3, ready3, held3]
     show (heldFrom 64 [48#u64] w3.bytes.val 4294967298 62).map Prod.fst = _
