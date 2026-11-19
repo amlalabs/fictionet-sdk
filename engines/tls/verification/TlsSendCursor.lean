@@ -265,7 +265,8 @@ theorem bump_sequence (t : Traffic) (protected_ : t.epoch ≠ .plaintext) :
   unfold bump; simp [protected_]
 
 /-- RFC 8446 section 5.1: under a protected write key with room for its
-records, a handshake message of any length has a send in records of 2^14
+records and one more (the alert reserve, `recordReserve 22`), a handshake
+message of any length has a send in records of 2^14
 octets, `⌈n / 2^14⌉` of them, each sealed with the next sequence number.
 The state after it is the write key moved once per record. -/
 theorem SendChunks.exists_records {w : Codec} {k : Crypto} {cfg : Config} (aead : AeadServicesOk k)
@@ -273,7 +274,7 @@ theorem SendChunks.exists_records {w : Codec} {k : Crypto} {cfg : Config} (aead 
     ∀ (n : Nat) (bytes : Bytes) (c : State), bytes.length ≤ 16384 * n →
       k.suite (trafficSuite c (writeTraffic cfg c)) = some info →
       (writeTraffic cfg c).epoch ≠ .plaintext →
-      (writeTraffic cfg c).sequence + (bytes.length + 16383) / 16384 ≤ info.recordLimit →
+      (writeTraffic cfg c).sequence + (bytes.length + 16383) / 16384 < info.recordLimit →
       ∃ effects, SendChunks w k cfg c bytes
           ((fun s => bumpWrite cfg s 22)^[(bytes.length + 16383) / 16384] c) effects ∧
         effects.length = (bytes.length + 16383) / 16384
@@ -299,10 +300,10 @@ theorem SendChunks.exists_records {w : Codec} {k : Crypto} {cfg : Config} (aead 
           (keyBytes w k c (recordTraffic cfg c 22) info) (nonce w k c (recordTraffic cfg c 22) info)
           (w.header 23 0x0303 ((inner 22 chunk 0).length + info.expansion)) (inner 22 chunk 0)⟩) := by
       refine SendRecord.encrypted c 22 chunk 0 info _ (by rw [record_]; exact suite)
-        (by rw [record_]; exact protected_) (by decide) ?_ ?_ (fun h => absurd h (by decide)) ?_
+        (by rw [record_]; exact protected_) (by decide) ?_ ?_ ?_
         (fun _ => chunkNe) rfl ?_ ⟨Or.inr (Or.inl rfl), fun _ => chunkNe, fun h => absurd h (by decide)⟩
       · rw [record_]; omega
-      · rw [record_]; omega
+      · rw [record_, recordReserve_handshake]; omega
       · simp only [inner, List.length_append, List.length_singleton, List.length_replicate]
         omega
       · rw [sealLen]
@@ -315,7 +316,7 @@ theorem SendChunks.exists_records {w : Codec} {k : Crypto} {cfg : Config} (aead 
       rw [bump_epoch]; exact suite
     have protected' : (writeTraffic cfg (bumpWrite cfg c 22)).epoch ≠ .plaintext := by
       rw [writeTraffic_bumpWrite, bump_epoch]; exact protected_
-    have room' : (writeTraffic cfg (bumpWrite cfg c 22)).sequence + (rest.length + 16383) / 16384 ≤
+    have room' : (writeTraffic cfg (bumpWrite cfg c 22)).sequence + (rest.length + 16383) / 16384 <
         info.recordLimit := by
       rw [writeTraffic_bumpWrite, bump_sequence _ protected_]; omega
     obtain ⟨effects, chunks, len⟩ :=

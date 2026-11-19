@@ -376,7 +376,7 @@ theorem eoed_from_quiet {w : Codec} {k : Crypto} {cfg : Config} {c : State}
     rw [traffic']; simp [trafficSuite, tEarly, known]
   have fits_epoch : (writeTraffic cfg c).epoch ≠ .plaintext := by
     rw [traffic', tEarly]; simp
-  have fits_room : (writeTraffic cfg c).sequence + 1 ≤ info.recordLimit := by
+  have fits_room : (writeTraffic cfg c).sequence + 1 < info.recordLimit := by
     rw [traffic']
     have := below info known
     omega

@@ -79,6 +79,7 @@ required by this existing endpoint profile remain so.
 | A.1, A.2 | After the ServerHello a client alert goes under the handshake key, except from an accepting EncryptedExtensions to EndOfEarlyData, where the server still reads under the early key. | `recordTraffic`, `bumpWrite`, `writeTraffic` |
 | 6, 6.2 | Malformed/semantically invalid peer messages close with the required alert; no additional data after a fatal error. | `fault`, `Consume`, `ReceiveRecord`, `Abort`, `Transition.input` |
 | 6.1 | Ignore data after peer closure; send close_notify before local write closure; require peer close_notify before reporting clean end, otherwise report truncation. | `Step.ignored`, `Step.close`, `Step.cleanEnd`, `Step.truncatedEnd`, `Step.transportFailure`, `Deliver` |
+| 5.5, 6.1, 6.2 | Under every protected key application data leaves two records (a KeyUpdate and an alert), a handshake record one (an alert), and an alert may take the last; user_canceled is sent once, with a record left for close_notify, and with one record left the cancel is carried by close_notify alone. | `recordReserve`, `SendRecord`, `AlertRoom`, `Step.cancel`, `Step.cancelClose` |
 | 7.1, B.4 | Bind the suite's HKDF hash to the protocol assignment; use fixed HKDF labels and transcript cutoffs; derive early, handshake, application, exporter and resumption secrets at the specified stages. | `RecordServicesOk.suiteHash`, `ReceiveHandshake.suite_hash`, `HkdfLabelEncoding`, `Supported`, `extract`, `expandLabel`, `derive`, `installEarly`, `installHandshake`, `installApplication`, `resumptionForTicket` |
 | 7.2, 7.3 | Update traffic secret using traffic upd; derive key/IV from the current directional secret. | `commitMessage`, `keyBytes`, `nonce` |
 | 7.4.1, 7.4.2 | Preserve the full FFDHE/ECDHE shared-secret width, including leading zeros; reject all-zero X25519/X448. | `SharedSecretOk`, `GroupServicesOk`, `ServerChecks`, `agreement` |
@@ -2132,6 +2133,17 @@ def SendContentOk (kind : UInt8) (bytes : Bytes) : Prop :=
   (kind = 21 ∨ kind = 22 ∨ kind = 23) ∧
   (kind = 22 → bytes ≠ []) ∧ (kind = 21 → bytes.length = 2)
 
+/-- RFC 8446 sections 5.5, 6.1 and 6.2: the records a record of this content
+type leaves unused under its key. Application data leaves two (a handshake
+record, so a KeyUpdate can still replace the key, and an alert). A handshake
+record leaves one (an alert). An alert may take the last. -/
+def recordReserve (kind : UInt8) : Nat :=
+  if kind = 21 then 0 else if kind = 22 then 1 else 2
+
+@[simp] theorem recordReserve_alert : recordReserve 21 = 0 := rfl
+@[simp] theorem recordReserve_handshake : recordReserve 22 = 1 := rfl
+@[simp] theorem recordReserve_application : recordReserve 23 = 2 := rfl
+
 /-- Record protection, with the content-type rules shared by both forms. -/
 inductive SendRecord (w : Codec) (k : Crypto) (cfg : Config) :
     State → UInt8 → Bytes → State → Bytes → Prop where
@@ -2146,8 +2158,7 @@ inductive SendRecord (w : Codec) (k : Crypto) (cfg : Config) :
       (info : SuiteInfo) (ciphertext : Bytes) :
       k.suite (trafficSuite c (recordTraffic cfg c kind)) = some info → (recordTraffic cfg c kind).epoch ≠ .plaintext → kind ≠ 20 →
       (recordTraffic cfg c kind).sequence < 2 ^ 64 →
-      (recordTraffic cfg c kind).sequence < info.recordLimit →
-      (kind = 23 → (recordTraffic cfg c kind).sequence + 1 < info.recordLimit) →
+      (recordTraffic cfg c kind).sequence + recordReserve kind < info.recordLimit →
       (inner kind bytes padding).length ≤ 16385 →
       (kind = 22 ∨ kind = 21 → bytes ≠ []) →
       ciphertext = k.aeadSeal (trafficSuite c (recordTraffic cfg c kind)) (keyBytes w k c (recordTraffic cfg c kind) info)
@@ -2158,6 +2169,12 @@ inductive SendRecord (w : Codec) (k : Crypto) (cfg : Config) :
       SendContentOk kind bytes →
       SendRecord w k cfg c kind bytes (bumpWrite cfg c kind)
         (w.recordBytes ⟨23, 0x0303, ciphertext⟩)
+
+/-- RFC 8446 sections 5.5 and 6.1: the alert key has `n` unused records. -/
+def AlertRoom (k : Crypto) (cfg : Config) (c : State) (n : Nat) : Prop :=
+  (recordTraffic cfg c 21).epoch = .plaintext ∨
+  ∃ info, k.suite (trafficSuite c (recordTraffic cfg c 21)) = some info ∧
+    (recordTraffic cfg c 21).sequence + n ≤ info.recordLimit
 
 /-- Sending fragmentation permits arbitrary nonempty chunks. Messages which
 end a key epoch finish the final record; records never interleave an unfinished
@@ -2653,10 +2670,22 @@ inductive Step (w : Codec) (k : Crypto) (cfg : Config) :
       SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 0⟩) d wire → c.outgoing = [] →
       Step w k cfg c .close { d with writeClosed := true }
         [.wire wire, .closeWrite]
+  /-- Section 6.1: user_canceled, once per connection, with a record left
+  under its key for the close_notify that should follow. -/
   | cancel (c d : State) (wire : Bytes) :
-      c.failed = false → c.writeClosed = false →
+      c.failed = false → c.writeClosed = false → c.writeCanceled = false →
+      AlertRoom k cfg c 2 →
       SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 90⟩) d wire → c.outgoing = [] →
       Step w k cfg c .cancel { d with writeCanceled := true } [.wire wire]
+  /-- Section 6.1: with one record left, the cancel is carried by
+  close_notify alone ("just closing the connection by sending a
+  close_notify"). -/
+  | cancelClose (c d : State) (wire : Bytes) :
+      c.failed = false → c.writeClosed = false → c.writeCanceled = false →
+      ¬ AlertRoom k cfg c 2 →
+      SendRecord w k cfg c 21 (Tls.alertG.enc ⟨1, 0⟩) d wire → c.outgoing = [] →
+      Step w k cfg c .cancel { d with writeCanceled := true, writeClosed := true }
+        [.wire wire, .closeWrite]
   | cleanEnd (c : State) :
       c.readClosed = true → Step w k cfg c .transportEnd c []
   | truncatedEnd (c : State) :

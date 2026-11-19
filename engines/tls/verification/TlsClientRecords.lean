@@ -764,6 +764,9 @@ theorem RecordsShape.step {w : Codec} {k : Crypto} {cfg : Config}
   case close =>
     have after := h.move (‹SendRecord _ _ _ _ _ _ _ _›).counters
     exact after
+  case cancelClose =>
+    have after := h.move (‹SendRecord _ _ _ _ _ _ _ _›).counters
+    exact after
   case cancel =>
     have after := h.move (‹SendRecord _ _ _ _ _ _ _ _›).counters
     exact after
