@@ -2122,7 +2122,8 @@ theorem payload_clause (Q P : List UInt8) (a c t : Nat) (ha : a ≤ Q.length) :
     simp only [List.length_drop, List.length_take] at len
     refine ⟨by omega, fun j ⟨_, hj⟩ => ?_⟩
     have := congrArg (fun l => l[j]?) e
-    simp only [List.getElem?_drop, List.getElem?_take, show j < Q.length - a by omega, ↓reduceIte] at this
+    simp only [List.getElem?_drop, List.getElem?_take, show j < Q.length - a by omega,
+      ↓reduceIte] at this
     have hj2 : j < t := by omega
     simp only [hj2, ↓reduceIte] at this
     simp [FictionetSpec.Ip.byteAt, this]
@@ -2436,10 +2437,12 @@ theorem quote_matches4_spec {Draft : Type} {draft : Draft → List U8}
   have qlen' : q.val.length = Q.length := by simp [hQ, octets_length]
   have qle : Q.length ≤ 548 := by rw [← qlen', qv]; simp
   have l0 := quote_matches4_loop0_spec bytes laws p pin q ihl sihl quoted
-    (by rw [ihl', quoted', qlen']; omega) (by rw [sihl', quoted']; have := short; omega) _ 0#usize true rfl
+    (by rw [ihl', quoted', qlen']; omega) (by rw [sihl', quoted']; have := short; omega)
+    _ 0#usize true rfl
     (by simp)
   have l1 := quote_matches4_loop1_spec bytes laws p pin q ihl sihl quoted
-    (by rw [ihl', quoted', qlen']; omega) (by rw [sihl', quoted']; have := short; omega) _ 0#usize true rfl
+    (by rw [ihl', quoted', qlen']; omega) (by rw [sihl', quoted']; have := short; omega)
+    _ 0#usize true rfl
     (by simp)
   rw [v4] at l0 l1
   have ePay : ((Q.drop (FictionetSpec.Ip.v4Ihl Q * 4)) ==
@@ -2464,8 +2467,530 @@ theorem quote_matches4_spec {Draft : Type} {draft : Draft → List U8}
   cases R <;> cases X <;>
   by_cases a : i7 = i8 <;> by_cases b : dst = i9 <;> by_cases c : b9q = b9p <;>
   by_cases d : quoted > av <;> simp [a, b, c, d]
+
+/-- The statement of `Kept.sentOptions4` as I0 approved it (ledger 03:03):
+every kept IPv4 sent packet holds its header, and its option area frames
+under the sender rules. -/
+def SentOptions4 (m : IpSpec.Machine) : Prop :=
+  ∀ p ∈ m.sent, p.ipv6 = false →
+    20 ≤ FictionetSpec.Ip.v4Ihl p.bytes * 4 ∧ FictionetSpec.Ip.v4Ihl p.bytes * 4 ≤ p.bytes.length ∧
+    (∀ e, ¬ FictionetSpec.Ip.Ipv4OptionsError ((IpSpec.header4 p.bytes).drop 20) e true) ∧
+    IpSpec.SecurityOk ((IpSpec.header4 p.bytes).drop 20)
+
+/-- RFC 1191 6.3 (`receivedPmtu`'s `s.sent.find? (quoteMatches false q)`):
+`sent_named4` finds the oldest kept packet the quote names, at a row below
+`H`, or `H` when the spec finds none. -/
+theorem sent_named4_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (q : Slice U8)
+    (sentLength : ∀ p ∈ m.sent, p.bytes.length ≤ IpSpec.quoteRoom p.ipv6)
+    (sentOptions : SentOptions4 m) :
+    ∃ named, pmtu.Ip.sent_named4 inst s q = ok named ∧
+      ((∃ p, named < H ∧ fictionet_core.deque.Deque.get s.sent named = ok (some p) ∧
+          SentIn bytes p ∧ m.sent.find? (IpSpec.quoteMatches false (octets q.val)) =
+            some (sentRow bytes (2 * (conf s.config Q S F H).mdl) p)) ∨
+        (named = H ∧ m.sent.find? (IpSpec.quoteMatches false (octets q.val)) = none)) := by
+  obtain ⟨xs, h, hm, -, sin, -⟩ := rel.sent
+  have qm : ∀ p ∈ xs, pmtu.quote_matches4 inst.coreconvertAsRefSelfSliceU8Inst q p =
+      ok (IpSpec.quoteMatches false (octets q.val)
+        (sentRow bytes (2 * (conf s.config Q S F H).mdl) p)) := by
+    intro p hp
+    have mem : sentRow bytes (2 * (conf s.config Q S F H).mdl) p ∈ m.sent := by
+      rw [hm]; exact List.mem_map_of_mem hp
+    refine quote_matches4_spec bytes laws p (sin p hp) q _ (fun v4 => ?_) (fun v4 => ?_)
+    · have := sentLength _ mem
+      simpa [sentRow, v4, IpSpec.quoteRoom] using this
+    · obtain ⟨a, b, c, d⟩ := sentOptions _ mem (by simpa [sentRow] using v4)
+      simp only [sentRow] at a b c d
+      refine ⟨a, b, (walk_top _ _ b).2 ⟨?_, ?_⟩⟩
+      · simpa [area, IpSpec.header4] using c
+      · simpa [area, IpSpec.header4] using d
+  obtain ⟨named, run, out⟩ := sent_named4_loop_spec inst s h q _ qm _ 0#usize rfl (by simp)
+  refine ⟨named, by simp [pmtu.Ip.sent_named4, run], ?_⟩
+  rcases out with ⟨-, lt, hit, before⟩ | ⟨eq, none⟩
+  · refine .inl ⟨xs[named.val], (UScalar.lt_equiv _ _).mpr (by have := h.2.1; omega), ?_,
+      sin _ (List.getElem_mem lt), ?_⟩
+    · rw [DequeProofs.get_spec s.sent xs h named, List.getElem?_eq_getElem lt]
+    · rw [hm, List.find?_eq_some_iff_getElem]
+      refine ⟨hit, named.val, by simpa using lt, by simp, fun j hj => ?_⟩
+      simpa using before j (by omega) (by simp)
+  · refine .inr ⟨eq, ?_⟩
+    rw [hm, List.find?_eq_none]
+    intro x hx
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hx
+    obtain ⟨k, hk, rfl⟩ := List.getElem_of_mem hy
+    simpa using none k hk (by simp)
 end Quote
 
+/-! ## Fragmentation Needed: the spec's drain -/
+
+/-- A received Destination Unreachable control, the only ICMP work left,
+drains through `IcmpAction.error4` alone: the machine `reportReceived` gives. -/
+theorem drain_dest4 {cfg : IpSpec.Config} {m after : IpSpec.Machine} {c : IpSpec.Control}
+    (errors : m.errors = []) (family : c.ipv6 = false)
+    (k3 : FictionetSpec.Ip.byteAt c.bytes 0 = 3) :
+    IpSpec.IcmpDrain cfg { m with controls := [c] } after ↔
+      after = (IpSpec.reportReceived cfg { m with controls := [c] } c).apply
+        { ({ m with controls := [c] } : IpSpec.Machine) with controls := [] } := by
+  have idle : ((IpSpec.reportReceived cfg { m with controls := [c] } c).apply
+        { ({ m with controls := [c] } : IpSpec.Machine) with controls := [] }).controls = [] ∧
+      ((IpSpec.reportReceived cfg { m with controls := [c] } c).apply
+        { ({ m with controls := [c] } : IpSpec.Machine) with controls := [] }).errors = [] := by
+    simp [IpSpec.IcmpEffect.apply, errors]
+  constructor
+  · intro drain
+    cases drain with
+    | done _ head => simp at head
+    | error _ _ _ _ _ head => simp [errors] at head
+    | control _ _ c' rest effect head action tail =>
+      simp only [List.cons.injEq] at head
+      obtain ⟨rfl, rfl⟩ := head
+      have effectEq : effect = IpSpec.reportReceived cfg { m with controls := [c] } c := by
+        cases action <;> simp_all [IpSpec.icmp4Message]
+      subst effectEq
+      exact drain_idle idle.1 idle.2 tail
+  · rintro rfl
+    exact .control _ _ c [] _ rfl (.error4 family (.inl k3)) (.done _ idle.1 idle.2)
+
+/-- RFC 1191 3: a Fragmentation Needed whose quote names no kept packet
+changes no estimate; the transport error (if any) goes up. -/
+theorem tooBig4_apply_unnamed {cfg : IpSpec.Config} {m : IpSpec.Machine} {c : IpSpec.Control}
+    (controls : m.controls = []) (family : c.ipv6 = false)
+    (none : m.sent.find? (IpSpec.quoteMatches false (IpSpec.errorQuote c)) = none)
+    (one : (m.pathMtu.map (fun e => (e.ipv6, e.source, e.destination, e.tos))).Nodup)
+    (normal : ∀ e ∈ m.pathMtu, IpSpec.routeTos e.ipv6 e.tos = e.tos) :
+    (IpSpec.reportReceived cfg { m with controls := [c] } c).apply
+        { ({ m with controls := [c] } : IpSpec.Machine) with controls := [] } =
+      { m with received := m.received ++ errorOutput4 c } := by
+  have pm : IpSpec.receivedPmtu cfg { m with controls := [c] } c = m.pathMtu :=
+    receivedPmtu_unnamed4 family none
+  unfold IpSpec.reportReceived IpSpec.IcmpEffect.apply
+  simp only [family, Bool.false_and, Bool.false_eq_true, ↓reduceIte, pm]
+  have none_ : (m.pathMtu.filter (fun e => decide (e.mtu <
+      (({ m with controls := [c] } : IpSpec.Machine).knownMtu e.ipv6 e.source e.destination
+        e.tos).getD (if e.ipv6 = true then cfg.mtu6 else cfg.mtu4)))) = [] :=
+    no_changes (m := m) _ one normal
+  rw [none_]
+  cases m
+  simp only at controls
+  subst controls
+  simp only [List.map_nil, List.nil_append, List.append_nil, Option.getD_some, Option.getD_none,
+    errorOutput4]
+  rfl
+
+/-- The lowered estimate is noticed exactly when it is below the one the
+table held for its path (or the first-hop MTU of a new path); no other row
+changes, so no other notice goes up. -/
+theorem notices_putPath {cfg : IpSpec.Config} {m : IpSpec.Machine} (src dst : List UInt8)
+    (tos : Nat) (b : List UInt8)
+    (one : (m.pathMtu.map (fun e => (e.ipv6, e.source, e.destination, e.tos))).Nodup)
+    (normal : ∀ e ∈ m.pathMtu, IpSpec.routeTos e.ipv6 e.tos = e.tos) :
+    (m.putPath (lowered4 cfg m src dst tos b)).filter (fun e => decide (e.mtu <
+        (m.knownMtu e.ipv6 e.source e.destination e.tos).getD
+          (if e.ipv6 = true then cfg.mtu6 else cfg.mtu4))) =
+      if (lowered4 cfg m src dst tos b).mtu < (m.pathEntry false src dst tos cfg.mtu4).mtu then
+        [lowered4 cfg m src dst tos b] else [] := by
+  have key := pathEntry_key m false src dst tos cfg.mtu4
+  simp only [Prod.mk.injEq] at key
+  obtain ⟨k1, k2, k3, k4⟩ := key
+  have lk : (lowered4 cfg m src dst tos b).ipv6 = false ∧
+      (lowered4 cfg m src dst tos b).source = src ∧
+      (lowered4 cfg m src dst tos b).destination = dst ∧
+      (lowered4 cfg m src dst tos b).tos = tos := by
+    simp only [lowered4]; exact ⟨k1, k2, k3, by rw [k4]; rfl⟩
+  unfold IpSpec.Machine.putPath
+  rw [List.filter_append]
+  have others : (m.pathMtu.filter (fun p => !p.on (lowered4 cfg m src dst tos b).ipv6
+      (lowered4 cfg m src dst tos b).source (lowered4 cfg m src dst tos b).destination
+      (lowered4 cfg m src dst tos b).tos)).filter (fun e => decide (e.mtu <
+        (m.knownMtu e.ipv6 e.source e.destination e.tos).getD
+          (if e.ipv6 = true then cfg.mtu6 else cfg.mtu4))) = [] := by
+    apply List.filter_eq_nil_iff.mpr
+    intro e he
+    rw [knownMtu_self one normal (List.mem_filter.mp he).1]
+    simp
+  rw [others, List.nil_append]
+  have entry : (m.pathEntry false src dst tos cfg.mtu4).mtu =
+      ((m.knownMtu false src dst tos).getD cfg.mtu4) := by
+    unfold IpSpec.Machine.pathEntry IpSpec.Machine.knownMtu
+    cases m.pathMtu.find? (·.on false src dst tos) <;> rfl
+  simp only [List.filter_cons, List.filter_nil, lk.1, lk.2.1, lk.2.2.1, lk.2.2.2, ← entry,
+    Bool.false_eq_true, ↓reduceIte]
+  by_cases h : (lowered4 cfg m src dst tos b).mtu < (m.knownMtu false src dst tos).getD cfg.mtu4
+  · simp
+  · simp
+
+/-- RFC 1191 3, 5, 6.2 to 6.4: a Fragmentation Needed with discovery on whose
+quote names the kept packet `pb` leaves `loweredState4` for `pb`'s path. -/
+theorem tooBig4_apply_named {cfg : IpSpec.Config} {m : IpSpec.Machine} {c : IpSpec.Control}
+    (controls : m.controls = []) (family : c.ipv6 = false)
+    (k3 : FictionetSpec.Ip.byteAt c.bytes 0 = 3) (k4 : FictionetSpec.Ip.byteAt c.bytes 1 = 4)
+    (on : cfg.discover4 = true) {pb : IpSpec.SentPacket}
+    (named : m.sent.find? (IpSpec.quoteMatches false (IpSpec.errorQuote c)) = some pb)
+    (one : (m.pathMtu.map (fun e => (e.ipv6, e.source, e.destination, e.tos))).Nodup)
+    (normal : ∀ e ∈ m.pathMtu, IpSpec.routeTos e.ipv6 e.tos = e.tos) :
+    (IpSpec.reportReceived cfg { m with controls := [c] } c).apply
+        { ({ m with controls := [c] } : IpSpec.Machine) with controls := [] } =
+      loweredState4 cfg m (IpSpec.source4 (IpSpec.errorQuote c)) (IpSpec.destination4 pb.bytes)
+        (FictionetSpec.Ip.byteAt pb.bytes 1) c.bytes (errorOutput4 c) := by
+  have pm : IpSpec.receivedPmtu cfg { m with controls := [c] } c =
+      m.putPath (lowered4 cfg m (IpSpec.source4 (IpSpec.errorQuote c))
+        (IpSpec.destination4 pb.bytes) (FictionetSpec.Ip.byteAt pb.bytes 1) c.bytes) := by
+    rw [receivedPmtu_named4 (m := { m with controls := [c] }) family k3 k4 on named]
+    rfl
+  have nt := notices_putPath (cfg := cfg) (IpSpec.source4 (IpSpec.errorQuote c))
+    (IpSpec.destination4 pb.bytes) (FictionetSpec.Ip.byteAt pb.bytes 1) c.bytes one normal
+  unfold IpSpec.reportReceived IpSpec.IcmpEffect.apply loweredState4
+  simp only [family, Bool.false_and, Bool.false_eq_true, ↓reduceIte, pm]
+  have kn : ∀ v s d t, ({ m with controls := [c] } : IpSpec.Machine).knownMtu v s d t =
+      m.knownMtu v s d t := fun _ _ _ _ => rfl
+  simp only [kn, nt]
+  have key := pathEntry_key m false (IpSpec.source4 (IpSpec.errorQuote c))
+    (IpSpec.destination4 pb.bytes) (FictionetSpec.Ip.byteAt pb.bytes 1) cfg.mtu4
+  simp only [Prod.mk.injEq] at key
+  cases m
+  simp only at controls
+  subst controls
+  simp only [Option.getD_some, Option.getD_none, errorOutput4]
+  split <;> simp [lowered4, key, IpSpec.routeTos] <;> split <;> simp_all
+
+/-- Two states that differ only in outputs of the same sizes fit alike. -/
+theorem fits_received_iff {cfg : IpSpec.Config} (m : IpSpec.Machine) (P : List IpSpec.PathMtu)
+    (R R' : List IpSpec.Output)
+    (same : R.map IpSpec.Output.storage = R'.map IpSpec.Output.storage) :
+    ({ m with pathMtu := P, received := m.received ++ R } : IpSpec.Machine).Fits cfg ↔
+      ({ m with pathMtu := P, received := m.received ++ R' } : IpSpec.Machine).Fits cfg := by
+  have len : R.length = R'.length := by
+    have := congrArg List.length same; simpa using this
+  have st : (R.map (fun x => 1 + x.storage)).sum = (R'.map (fun x => 1 + x.storage)).sum := by
+    have h := congrArg (List.map (fun n => 1 + n)) same
+    simp only [List.map_map, Function.comp_def] at h
+    rw [h]
+  unfold IpSpec.Machine.Fits IpSpec.Machine.storage
+  simp only [IpSpec.storageList, Admission.charge, List.map_append, List.sum_append,
+    List.length_append, len, st]
+
+/-- `errorOutput4` reads the control only through its storage and octets:
+two controls of one storage and one octet string hand up outputs of the
+same sizes. -/
+theorem errorOutput4_storage {c c' : IpSpec.Control} (b : c.bytes = c'.bytes)
+    (st : c.storage = c'.storage) :
+    (errorOutput4 c).map IpSpec.Output.storage = (errorOutput4 c').map IpSpec.Output.storage := by
+  unfold errorOutput4 IpSpec.errorQuote
+  rw [b]
+  split <;> simp [IpSpec.Output.storage, st]
+
+section TooBig
+
+variable {B : Type} (bytes : B → List U8)
+
+/-- RFC 1191 3, 5 and 6.2 to 6.4, `IcmpAction.error4` with `reportReceived`
+and `receivedPmtu`: a valid Destination Unreachable, Fragmentation Needed and
+DF Set (type 3, code 4) with IPv4 discovery on, dispatched with no held row.
+When its quote names a kept sent packet, that packet's path estimate is
+lowered (never raised), a lower estimate is noticed, and the transport error
+goes up; otherwise only the transport error goes up. The engine takes it
+exactly when the spec's drain of it fits, and is otherwise unchanged.
+`sentOptions` is the statement of `Kept.sentOptions4` (I0, ledger 03:03),
+taken until that field is on the lane tip. -/
+theorem dispatch4_too_big4 {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    {src dst : U32} {proto : U8} {header payload invoking : types.Held B}
+    (inp : Input4 bytes src dst proto header payload invoking) (fragmented rep : Bool)
+    (icmp : proto.val = 1)
+    (kind : FictionetSpec.Ip.byteAt (held bytes payload) 0 = 3 ∧
+      FictionetSpec.Ip.byteAt (held bytes payload) 1 = 4 ∧
+      (conf s.config Q S F H).discover4 = true)
+    (valid : ∀ spec, IpSpec.ValidIcmp (IpSpec.control4
+      (IpSpec.stampHeader4 m.now spec (held bytes header)) (held bytes payload) fragmented spec))
+    (kept : IpSpec.Kept (conf s.config Q S F H) m) (sentOptions : SentOptions4 m) :
+    ∃ r s', receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+        types.END = ok (r, s') ∧
+      Dispatched bytes s m (held bytes header) (held bytes payload) fragmented rep
+        (held bytes invoking) r s' := by
+  obtain ⟨k3, k4, disc⟩ := kind
+  obtain ⟨spec, h', hspec, hh', specific, v4, hin', hv', hl'⟩ :=
+    dispatch4_front bytes laws s m rel inp
+  obtain ⟨sl, hsl, slv⟩ := held_bytes bytes laws payload inp.payloadIn
+  obtain ⟨k, hk, kv⟩ := byte_at_spec sl 0#usize
+  obtain ⟨k1, hk1, k1v⟩ := byte_at_spec sl 1#usize
+  obtain ⟨hdr, hhdr, hdrv⟩ := held_bytes bytes laws h' hin'
+  obtain ⟨ttl, httl, tv⟩ := byte_at_spec hdr 8#usize
+  let c : engine.Control B :=
+    { source := .V4 src, destination := .V4 dst, hop_limit := ttl,
+      fragment_header := fragmented, spec_dest := spec, header := h', bytes := payload }
+  set c4 := IpSpec.control4 (IpSpec.stampHeader4 m.now (optAddr spec) (held bytes header))
+    (held bytes payload) fragmented (optAddr spec) with hc4
+  have c4b : c4.bytes = held bytes payload := by rw [hc4]; rfl
+  have view : control bytes c = c4 :=
+    control_view4 bytes m inp spec fragmented ttl (by simpa [hdrv] using tv) hv'
+  obtain ⟨checkedKind, checked, iff⟩ := valid_icmp4_spec c4 rfl sl (by rw [slv, c4b])
+  have accepted : checkedKind = true := iff.mpr (valid (optAddr spec))
+  have pe : proto = 1#u8 := UScalar.eq_of_val_eq icmp
+  rw [slv] at kv k1v
+  have k3' : k = 3#u8 := UScalar.eq_of_val_eq (kv.trans k3)
+  have k4' : k1 = 4#u8 := UScalar.eq_of_val_eq (k1v.trans k4)
+  subst k3' k4'
+  have noecho : (3#u8 = 8#u8) = False := by decide
+  have disc' : s.config.discover4 = true := disc
+  have toTB : receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+      types.END = pmtu.Ip.too_big4 inst s c types.END := by
+    unfold receive.Ip.dispatch4
+    simp only [hspec, hh', bind_ok, pe, show (1#u8 = 50#u8) = False by decide,
+      show (1#u8 = 51#u8) = False by decide, decide_false, Bool.false_or,
+      Bool.false_eq_true, ↓reduceIte, broadcast_to4_spec s.config Q S F H dst,
+      multicast4_spec, hsl, hk, noecho, Bool.and_false, hhdr, httl, checked, accepted]
+    unfold receive.Ip.icmp4
+    simp only [hsl, hk, bind_ok, hk1, disc', decide_true, Bool.and_self, ↓reduceIte]
+    rfl
+  have cin : ControlIn bytes c := ⟨hin', inp.payloadIn⟩
+  have long8 : 8 ≤ (held bytes payload).length := by
+    have := (valid (optAddr spec)).2.1
+    rw [← c4b]
+    exact this
+  obtain ⟨o, hte, oSpec⟩ := transport_error_of4_spec bytes laws s c cin rfl long8
+  -- what goes up besides an estimate: the transport error, as the spec has it
+  have eo : o.toList.map (output bytes) = errorOutput4 c4 := by
+    unfold errorOutput4
+    rw [IpSpec.errorQuote, c4b]
+    cases hq : IpSpec.quotedProtocol4 ((held bytes payload).drop 8) with
+    | none =>
+      have hn : o = none := by have := oSpec; simp only [c, hq] at this; exact this
+      simp [hn]
+    | some found =>
+      obtain ⟨pp, pos⟩ := found
+      have he : ∃ e, o = some (.TransportError e) ∧
+          output bytes (.TransportError e) =
+            .transportError ⟨control bytes c, pp, ((held bytes payload).drop 8).take pos,
+              ((held bytes payload).drop 8).drop pos,
+              .v4 (IpSpec.icmp4Message (held bytes payload))⟩ := by
+        have := oSpec; simp only [c, hq] at this
+        obtain ⟨e, h1, -, h3⟩ := this
+        exact ⟨e, h1, h3⟩
+      obtain ⟨e, rfl, eout⟩ := he
+      simp [eout, view]
+  have oIn : ∀ x, o = some x → OutputIn bytes x := by
+    intro x hx
+    cases hq : IpSpec.quotedProtocol4 ((held bytes payload).drop 8) with
+    | none =>
+      have := oSpec; simp only [c, hq] at this; rw [this] at hx; cases hx
+    | some found =>
+      obtain ⟨pp, pos⟩ := found
+      have := oSpec; simp only [c, hq] at this
+      obtain ⟨e, h1, h2, -⟩ := this
+      rw [h1] at hx; cases hx; exact h2
+  have oFresh : ∀ x, o = some x → HandleFresh bytes s x := by
+    intro x hx
+    cases hq : IpSpec.quotedProtocol4 ((held bytes payload).drop 8) with
+    | none =>
+      have := oSpec; simp only [c, hq] at this; rw [this] at hx; cases hx
+    | some found =>
+      obtain ⟨pp, pos⟩ := found
+      have := oSpec; simp only [c, hq] at this
+      obtain ⟨e, h1, -, -⟩ := this
+      rw [h1] at hx; cases hx; trivial
+  have oSmall : ∀ x, o = some x → (output bytes x).storage < 2 ^ 60 := by
+    intro x hx
+    have db := (delivery_bound4 bytes inp spec v4 rep hin' hl').2
+    have cb : (control bytes c).storage ≤
+        (delivery bytes (built4 src dst proto spec rep h' payload invoking)).storage := by
+      simp only [control_storage_eq, delivery_storage_eq, c, built4]
+      omega
+    have mb : (message false (held bytes payload)).storage ≤ (held bytes payload).length := by
+      rw [message_storage]
+      split_ifs <;> omega
+    have small := inp.small
+    have one : (o.toList.map (output bytes)).map IpSpec.Output.storage =
+        [(output bytes x).storage] := by simp [hx]
+    rw [eo] at one
+    unfold errorOutput4 at one
+    split at one
+    · simp at one
+    · simp only [List.map_cons, List.map_nil, List.cons.injEq, and_true] at one
+      rw [← one]
+      rw [view] at cb
+      show c4.storage + ((IpSpec.errorQuote c4).take _).length +
+        ((IpSpec.errorQuote c4).drop _).length + (message false (held bytes payload)).storage <
+          2 ^ 60
+      simp only [IpSpec.errorQuote, c4b, List.length_take, List.length_drop]
+      omega
+  -- the quote and the packet it names
+  obtain ⟨q, hq, qv⟩ := quote_after8 sl
+  have qo : octets q.val = IpSpec.errorQuote c4 := by
+    rw [qv, IpSpec.errorQuote, c4b, ← slv]; simp [octets, List.map_drop]
+  obtain ⟨named, hnamed, which⟩ := sent_named4_spec bytes laws s m rel q kept.sentLength
+    sentOptions
+  rw [qo] at which
+  have dr := fun after => drain_dest4 (cfg := conf s.config Q S F H) (m := m) (after := after)
+    (c := c4) rel.errors rfl (by rw [c4b]; exact k3)
+  have mine : IpSpec.Dispatch4 (conf s.config Q S F H) (held bytes header) (held bytes payload)
+      fragmented rep (held bytes invoking) m { m with controls := [c4] } := by
+    simpa [rel.controls] using IpSpec.Dispatch4.icmp (cfg := conf s.config Q S F H)
+      (h := held bytes header) (payload := held bytes payload) (fragmented := fragmented)
+      (reportable := rep) (invoking := held bytes invoking) m (optAddr spec)
+      (by rw [inp.protocol]; exact icmp) specific (valid (optAddr spec))
+  -- every dispatch of this datagram ends where ours does, up to sizes
+  have others : ∀ mid after, IpSpec.Dispatch4 (conf s.config Q S F H) (held bytes header)
+      (held bytes payload) fragmented rep (held bytes invoking) m mid →
+      IpSpec.IcmpDrain (conf s.config Q S F H) mid after →
+      ∃ c' : IpSpec.Control, c'.ipv6 = false ∧ c'.bytes = held bytes payload ∧
+        c'.storage = c4.storage ∧
+        after = (IpSpec.reportReceived (conf s.config Q S F H) { m with controls := [c'] } c').apply
+          { ({ m with controls := [c'] } : IpSpec.Machine) with controls := [] } := by
+    intro mid after step drain
+    have protocol : FictionetSpec.Ip.v4Protocol (held bytes header) = 1 := by
+      rw [inp.protocol]; exact icmp
+    cases step with
+    | ipsec _ security => omega
+    | upper _ protocol' => omega
+    | unknown protocol' => omega
+    | echoBroadcast _ echo => rw [k3] at echo; simp at echo
+    | icmpBad spec' _ _ bad => exact absurd (valid spec') bad
+    | icmp spec' _ specific' _ =>
+      set c4' := IpSpec.control4 (IpSpec.stampHeader4 m.now spec' (held bytes header))
+        (held bytes payload) fragmented spec' with hc4'
+      have c4b' : c4'.bytes = held bytes payload := by rw [hc4']; rfl
+      refine ⟨c4', rfl, c4b', ?_, ?_⟩
+      · exact (control4_choice rel.valid inp.long inp.exact inp.clean specific specific').symm
+      · exact (drain_dest4 (cfg := conf s.config Q S F H) (m := m) (c := c4')
+          rel.errors rfl (by rw [c4b']; exact k3)).mp
+          (by simpa [rel.controls] using drain)
+  rcases which with ⟨p, below, hget, pin, hfind⟩ | ⟨heqH, hnone⟩
+  · -- the quote names a kept packet
+    have hit := List.find?_some hfind
+    have pmem := List.mem_of_find?_eq_some hfind
+    have pv4 : p.ipv6 = false := by
+      unfold IpSpec.quoteMatches at hit
+      simp only [sentRow, Bool.and_eq_true, beq_iff_eq] at hit
+      exact hit.1
+    obtain ⟨o20, oLen, -, -⟩ := sentOptions _ pmem (by simpa [sentRow] using pv4)
+    simp only [sentRow] at o20 oLen
+    have qlong : 20 ≤ (IpSpec.errorQuote c4).length := by
+      unfold IpSpec.quoteMatches at hit
+      simp only [IpSpec.quoteRoom, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true,
+        decide_eq_true_eq] at hit
+      have := hit.2.1.1.1.1.1.1.1.1
+      simp at this; omega
+    obtain ⟨i1, hi1, i1v⟩ := ok_of_spec (be32_val q 12#usize (by simp))
+    obtain ⟨i2, hi2, i2v⟩ := sent_be32_spec bytes laws p pin 16#usize (by simp)
+    obtain ⟨tos, htos, tosv⟩ := sent_at_spec bytes laws p pin 1#usize
+    have a1 : a4 i1 = IpSpec.source4 (IpSpec.errorQuote c4) := by
+      rw [← qo]
+      exact (slice_a4 _ 12 i1 (by omega) (by rw [qo]; omega) (by simpa using i1v)).symm
+    have a2 : a4 i2 = IpSpec.destination4 (sentBytes bytes p) := by
+      have := o20; unfold FictionetSpec.Ip.v4Ihl at this
+      exact (slice_a4 _ 16 i2 (by omega) (by omega) (by simpa using i2v)).symm
+    have tv' : tos.val = FictionetSpec.Ip.byteAt (sentBytes bytes p) 1 := by simpa using tosv
+    obtain ⟨r, s', run, cfg', hs, out⟩ := too_big4_named bytes laws s m rel c sl hsl
+      (by simpa [c] using slv) q hq qv named hnamed below p hget i1 i2 tos hi1 hi2 htos o hte
+      oIn oFresh oSmall
+    have spec4 : loweredState4 (conf s.config Q S F H) m (a4 i1) (a4 i2) tos.val
+        (held bytes c.bytes) (o.toList.map (output bytes)) =
+        (IpSpec.reportReceived (conf s.config Q S F H) { m with controls := [c4] } c4).apply
+          { ({ m with controls := [c4] } : IpSpec.Machine) with controls := [] } := by
+      rw [tooBig4_apply_named rel.controls rfl (by rw [c4b]; exact k3) (by rw [c4b]; exact k4)
+        disc hfind rel.onePath kept.pathNormal, a1, a2, tv', eo, c4b]
+      rfl
+    refine ⟨r, s', by rw [toTB]; exact run, cfg', hs, ?_⟩
+    cases r with
+    | true =>
+      simp only [↓reduceIte] at out ⊢
+      rw [spec4] at out
+      exact ⟨_, _, mine, (dr _).mpr rfl, out.1, out.2⟩
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+      obtain ⟨same, nofit⟩ := out
+      rw [spec4] at nofit
+      refine ⟨same, ⟨_, _, mine, (dr _).mpr rfl⟩, ?_⟩
+      rintro ⟨mid, after, step, drain, fit⟩
+      obtain ⟨c', fam', b', st', rfl⟩ := others mid after step drain
+      have q' : IpSpec.errorQuote c' = IpSpec.errorQuote c4 := by
+        simp [IpSpec.errorQuote, b', c4b]
+      rw [tooBig4_apply_named rel.controls fam' (by rw [b']; exact k3) (by rw [b']; exact k4)
+        disc (by rw [q']; exact hfind) rel.onePath kept.pathNormal] at fit
+      rw [tooBig4_apply_named rel.controls rfl (by rw [c4b]; exact k3) (by rw [c4b]; exact k4)
+        disc hfind rel.onePath kept.pathNormal] at nofit
+      apply nofit
+      rw [q', b', ← c4b] at fit
+      unfold loweredState4 at fit ⊢
+      exact (fits_received_iff _ _ _ _ (by
+        simp only [List.map_append, errorOutput4_storage (by rw [b', c4b]) st'])).mp fit
+  · -- the quote names nothing kept: only the transport error
+    have toTE : pmtu.Ip.too_big4 inst s c types.END = receive.Ip.transport_error inst s c false
+        types.END := by
+      unfold pmtu.Ip.too_big4
+      have ge : named ≥ H := (UScalar.le_equiv _ _).mpr (by rw [heqH])
+      have hslc : types.Held.bytes inst.coreconvertAsRefSelfSliceU8Inst c.bytes = ok sl := hsl
+      simp only [hslc, bind_ok, hq, hnamed, ge, ↓reduceIte]
+    have st0 : (IpSpec.reportReceived (conf s.config Q S F H) { m with controls := [c4] } c4).apply
+        { ({ m with controls := [c4] } : IpSpec.Machine) with controls := [] } =
+        { m with received := m.received ++ errorOutput4 c4 } :=
+      tooBig4_apply_unnamed rel.controls rfl hnone rel.onePath kept.pathNormal
+    have otherFit : ∀ mid after, IpSpec.Dispatch4 (conf s.config Q S F H) (held bytes header)
+        (held bytes payload) fragmented rep (held bytes invoking) m mid →
+        IpSpec.IcmpDrain (conf s.config Q S F H) mid after →
+        after.Fits (conf s.config Q S F H) →
+        ({ m with received := m.received ++ errorOutput4 c4 } : IpSpec.Machine).Fits
+          (conf s.config Q S F H) := by
+      intro mid after step drain fit
+      obtain ⟨c', fam', b', st', rfl⟩ := others mid after step drain
+      have q' : IpSpec.errorQuote c' = IpSpec.errorQuote c4 := by
+        simp [IpSpec.errorQuote, b', c4b]
+      rw [tooBig4_apply_unnamed rel.controls fam' (by rw [q']; exact hnone) rel.onePath
+        kept.pathNormal] at fit
+      have e1 := fits_received_iff (cfg := conf s.config Q S F H) m m.pathMtu
+        (errorOutput4 c') (errorOutput4 c4) (errorOutput4_storage (by rw [b', c4b]) st')
+      exact e1.mp fit
+    cases hqp : IpSpec.quotedProtocol4 ((held bytes payload).drop 8) with
+    | none =>
+      have hn : o = none := by have := oSpec; simp only [c, hqp] at this; exact this
+      have e0 : errorOutput4 c4 = [] := by
+        simp only [errorOutput4, IpSpec.errorQuote, c4b, hqp]
+      refine ⟨true, s, ?_, rfl, HandlesStep.refl s, ?_⟩
+      · rw [toTB, toTE]
+        unfold receive.Ip.transport_error
+        simp only [hte, bind_ok, hn, free_slot_end bytes inst s m rel]
+      · simp only [↓reduceIte]
+        refine ⟨_, m, mine, (dr m).mpr ?_, rel.fits, rel⟩
+        rw [st0, e0, List.append_nil]
+    | some found =>
+      obtain ⟨pp, pos⟩ := found
+      have he : ∃ e, o = some (.TransportError e) ∧ OutputIn bytes (.TransportError e) := by
+        have := oSpec; simp only [c, hqp] at this
+        obtain ⟨e, h1, h2, -⟩ := this
+        exact ⟨e, h1, h2⟩
+      obtain ⟨e, rfl, ein⟩ := he
+      have eo1 : errorOutput4 c4 = [output bytes (.TransportError e)] := by
+        rw [← eo]; rfl
+      have bound := oSmall _ rfl
+      obtain ⟨charge, charged, cv⟩ := output_charge bytes laws (.TransportError e) ein (by omega)
+      obtain ⟨r, s', run, cfg', hs, out⟩ := emit_spec bytes inst s m rel (.TransportError e)
+        charge charged cv (by omega) ein (by trivial)
+      have runS : receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
+          types.END = ok (r, s') := by
+        rw [toTB, toTE]
+        unfold receive.Ip.transport_error
+        simp only [hte, bind_ok]
+        exact run
+      have emitEq : m.emit (output bytes (.TransportError e)) =
+          { m with received := m.received ++ errorOutput4 c4 } := by
+        rw [eo1]; rfl
+      refine ⟨r, s', runS, cfg', hs, ?_⟩
+      cases r with
+      | true =>
+        simp only [↓reduceIte] at out ⊢
+        exact ⟨_, _, mine, (dr _).mpr (by rw [st0, ← emitEq]), out.1, out.2⟩
+      | false =>
+        simp only [Bool.false_eq_true, ↓reduceIte] at out ⊢
+        obtain ⟨same, nofit⟩ := out
+        refine ⟨same, ⟨_, _, mine, (dr _).mpr (by rw [st0, ← emitEq])⟩, ?_⟩
+        rintro ⟨mid, after, step, drain, fit⟩
+        apply nofit
+        rw [emitEq]
+        exact otherFit mid after step drain fit
+
+end TooBig
 end IpRust
 
 #print axioms IpRust.redirect4_effect
@@ -2507,3 +3032,11 @@ end IpRust
 #print axioms IpRust.payload_clause
 #print axioms IpRust.routed_via_spec
 #print axioms IpRust.quote_matches4_spec
+#print axioms IpRust.sent_named4_spec
+#print axioms IpRust.drain_dest4
+#print axioms IpRust.tooBig4_apply_unnamed
+#print axioms IpRust.notices_putPath
+#print axioms IpRust.tooBig4_apply_named
+#print axioms IpRust.fits_received_iff
+#print axioms IpRust.errorOutput4_storage
+#print axioms IpRust.dispatch4_too_big4
