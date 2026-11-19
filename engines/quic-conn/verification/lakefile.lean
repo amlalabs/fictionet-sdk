@@ -147,3 +147,6 @@ package quicConnectionProofs where
 -- RFC 9002 sections 6.2.1 and 6.3: the PTO after an accepted Retry counts from
 -- the Retry, then from the first Initial sent after it.
 @[default_target] lean_lib QuicConnRetryTimer
+
+-- A smaller owed Initial acknowledgment can remain unsent past the bound.
+@[default_target] lean_lib QuicConnAckStarve
