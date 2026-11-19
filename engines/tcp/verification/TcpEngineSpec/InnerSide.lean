@@ -8,8 +8,7 @@ and unsent text `[0]`. It satisfies `Inner` at zero slack and
 `SendReach.Side 1 0 0`, with no outstanding entry. `zeroWindowProbe` sends
 the byte and appends an entry while keeping CLOSED. Every `Side S Y D`
 requires an empty outstanding queue in CLOSED, so the result has no such
-invariant. The checked witness below uses exactly `zeroWindowProbe_inner`'s
-premises.
+invariant. The checked witness below has an empty outstanding queue.
 
 Other contracts also lack the side conditions of their send lemmas.
 Take SYN-SENT with ISS and SND.UNA equal to `2^32`, SND.NXT `2^32 + 1`,
@@ -48,7 +47,7 @@ example : Inner ({} : Choice) 0 probeWitness := by
       Tcb.WindowFits, Tcb.HeldWf, Tcb.PhaseWf, beforeEstablished, honoredWindow,
       largestWindow, Allowed, Tcb.Within, innerSlack, horizon, Tcb.Carried,
       Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow, Tcb.SackSafe,
-      Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore]
+      Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn]
 
 example : Side 1 0 0 probeWitness := by
   constructor <;>
@@ -72,7 +71,7 @@ example : Inner ({} : Choice) 0 synWitness := by
       Tcb.WindowWf, Tcb.WindowFits, Tcb.HeldWf, Tcb.PhaseWf, beforeEstablished,
       honoredWindow, largestWindow, Allowed, Tcb.Within, innerSlack, horizon,
       Tcb.Carried, Tcb.Opened, Tcb.Unacked, holdsSequence, Tcb.IssBelow,
-      Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore]
+      Tcb.SackSafe, Tcb.HistOk, Tcb.DeferredNoSack, Tcb.DeferredMore, Tcb.ScaleWord, Tcb.SynText, Tcb.PendingSyn]
 
 example : Side 65535 0 0 synWitness := by
   constructor <;>

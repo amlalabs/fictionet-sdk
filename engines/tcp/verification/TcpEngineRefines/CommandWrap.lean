@@ -52,8 +52,8 @@ theorem command_event_plain (W : World B S)
       (TcpSpec.enqueue a.engine
         (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now ((command W.view x).event iss))) :=
     ⟨iss, fresh, cycle, rfl⟩
-  have after := (take.mid off inv clear free).1
-  have stamped := take.stamp off inv clear free stamp
+  have after := (take.mid off inv clear (near.mono (by norm_num)) free).1
+  have stamped := take.stamp off inv clear (near.mono (by norm_num)) free stamp
   obtain ⟨s', hfin, rel'⟩ := finalize_plain_spec W ((command W.view x).event iss) rel inv
     near cycle after stamped before none split mid1 plain
   refine ⟨s', _, ?_, take, rel'⟩

@@ -203,8 +203,8 @@ theorem command_event_of_core (W : World B S) (x : types.Command B)
       (TcpSpec.enqueue a.engine
         (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now ((command W.view x).event iss))) :=
     ⟨iss, fresh, cycle, rfl⟩
-  have after := (take.mid off inv clear free).1
-  have stamped := take.stamp off inv clear free stamp
+  have after := (take.mid off inv clear (near.mono (by norm_num)) free).1
+  have stamped := take.stamp off inv clear (near.mono (by norm_num)) free stamp
   obtain ⟨s', hfin, rel'⟩ := finalize_core W fin rel inv stamp near
     (by simp [TcpSpec.innerSlack]) cycle off after stamped before split mid1
   refine ⟨s', _, ?_, take, rel'⟩
@@ -257,13 +257,18 @@ theorem finish_batch_within (W : World B S)
   have segments := TcpSpec.stepCore_segments t a.choice .finishBatch carried.2.2.2.1
   have issBelow := TcpSpec.stepCore_issBelow t a.choice .finishBatch carried.2.2.2.2.1 trivial
   have sack := TcpSpec.stepCore_sackSafe t a.choice .finishBatch carried.2.2.2.2.2.1
-  have more := TcpSpec.stepCore_deferredMore t a.choice .finishBatch carried.2.2.2.2.2.2
+  have more := TcpSpec.stepCore_deferredMore t a.choice .finishBatch carried.more.1
+  have scale := TcpSpec.stepCore_scaleWord t a.choice .finishBatch carried.scaleWord
+  have syn := TcpSpec.stepCore_synText t a.choice .finishBatch carried.synText
+  have pending := TcpSpec.stepCore_pendingSyn t a.choice .finishBatch carried.pendingSyn
+  have mtu := (TcpSpec.stepCore_more t a.choice .finishBatch carried.more).2
   have sides := TcpSpec.SendReach.stepCore_side t a.choice .finishBatch side.1 trivial
-  rw [hstep] at wf opened unacked mss segments issBelow sack more sides
+  rw [hstep] at wf opened unacked mss segments issBelow sack more scale syn pending mtu sides
   have settled : Settled (TcpSpec.guardedCore t a.choice .finishBatch).1 := by
     rw [core]
     exact ⟨wf, rel.positions.congr wf rfl rfl rfl rfl rfl, rel.body.clock,
-      ⟨opened, unacked, by rw [mss]; exact carried.2.2.1, segments, issBelow, sack, more⟩,
+      ⟨opened, unacked, by rw [mss]; exact carried.2.2.1, segments, issBelow, sack, more,
+        scale, syn, pending, mtu⟩,
       segments, issBelow, sack, near.mono few, _, _, _, sides.1⟩
   have ended := inv.endBatch off
   have stamped := TcpSpec.EStamp.queue (c := a.choice) (time := t.now) (ev := .finishBatch)
@@ -326,8 +331,8 @@ theorem below_rest (W : World B S) (x : types.Below B)
         (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now ((below W.view x).event iss))) := by
     refine ⟨iss, fresh, cycle, ?_⟩
     simp only [nb, Bool.false_eq_true, ↓reduceIte]
-  have after := take.mid off inv free
-  have stamped := take.stamp off inv free stamp
+  have after := take.mid off inv near free
+  have stamped := take.stamp off inv near free stamp
   obtain ⟨s', hfin, rel'⟩ := finalize_core W fin rel inv stamp near
     (by simp [TcpSpec.innerSlack]) cycle off after stamped before split mid1
   exact ⟨iss, fresh, cycle, b, hb, _, s1, hcore, s', hfin, rel'⟩
