@@ -212,10 +212,10 @@ theorem reachable_applicationBound {w : Codec} {k : Crypto} {cfg : Config}
     cases transition with
     | input c d pending effects value step fits =>
       have now := step.applicationBound ih.2
-      refine ⟨?_, now.2⟩
-      split
-      · exact now.1
-      · exact ih.1.append now.1
+      refine ⟨fun bytes early member => ?_, now.2⟩
+      rcases mem_queueAfter member with h | h
+      · exact ih.1 bytes early h
+      · exact now.1 bytes early h
     | drain c effect rest =>
       exact ⟨fun bytes early member => ih.1 bytes early (List.mem_cons_of_mem effect member), ih.2⟩
     | empty => exact ⟨by simp [ApplicationBound], ih.2⟩

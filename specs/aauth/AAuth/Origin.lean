@@ -179,16 +179,18 @@ theorem retried_execution_has_prior_approval (history : ServerHistory api initia
   exact ⟨job, history.bind_approval _ s.now req token a g job (some call) origin clock
     verified grant allowed, result, spent⟩
 
-/-- A successful signed fetch selecting a live proposal serves the stored
-    bytes and parsed call. The fetch path authenticates the designated PS. -/
-theorem signed_fetch_serves_stored_proposal (p : Profile) (api : Interface f)
+/-- A successful fetch authenticates the designated PS and selects either
+    the stored proposal or a validated copy of the configured class document. -/
+theorem signed_fetch_refines (p : Profile) (api : Interface f)
     (before after : Resource f p) (s : Stamp) (req : Request f) (uri : Name)
-    (job : Job f) (document : Document f) (fetch : req.body = .fetch uri)
-    (selected : (before.tick s.now).jobs.find (fun row => row.document.reference.uri == uri) =
-      some job)
+    (document : Document f) (fetch : req.body = .fetch uri)
     (served : before.step p api s req = (after, .document document)) :
     checkServer p api s.now req .person .optional = .ok p.personServer ∧
-      after = before.tick s.now ∧ document = job.document.toDocument := by
+      after = before.tick s.now ∧
+      (match (before.tick s.now).jobs.find (fun row => row.document.reference.uri == uri) with
+      | some job => document = job.document.toDocument
+      | none => ∃ reference, p.classReference = some reference ∧ reference.uri = uri ∧
+          api.loadDocument reference = some document ∧ checkDocument api reference document = .ok ()) := by
   let live := before.tick s.now
   have action : resourceAction p api live s req = .ok (after, .document document) := by
     change (match resourceAction p api live s req with
@@ -211,9 +213,41 @@ theorem signed_fetch_serves_stored_proposal (p : Profile) (api : Interface f)
         · contradiction
         · rename_i entitled
           have actual : issuer = p.personServer := by simpa using entitled
-          have payload : live = after ∧ job.document.toDocument = document := by
-            simpa [show live.jobs.find (fun row => row.document.reference.uri == uri) = some job
-              from selected, pure, Except.pure] using action
-          exact ⟨by rw [actual], payload.1.symm, payload.2.symm⟩
+          constructor
+          · rw [actual]
+          · change after = live ∧ _
+            cases selected : live.jobs.find (fun row => row.document.reference.uri == uri) with
+            | some job =>
+              have payload : live = after ∧ job.document.toDocument = document := by
+                simpa [selected, pure, Except.pure] using action
+              exact ⟨payload.1.symm, payload.2.symm⟩
+            | none =>
+              simp only [selected] at action
+              cases configured : p.classReference with
+              | none => simp [configured, throw, throwThe, MonadExceptOf.throw] at action
+              | some ref =>
+                simp only [configured] at action
+                by_cases path : ref.uri = uri
+                · cases loaded : api.loadDocument ref with
+                  | none => simp [path, loaded, throw, throwThe, MonadExceptOf.throw] at action
+                  | some doc =>
+                    cases verified : checkDocument api ref doc with
+                    | error reason => simp [path, loaded, verified] at action
+                    | ok success =>
+                      cases success
+                      simp [path, loaded, verified, pure, Except.pure] at action
+                      obtain ⟨rfl, rfl⟩ := action
+                      exact ⟨rfl, ref, rfl, path, loaded, verified⟩
+                · simp [path, throw, throwThe, MonadExceptOf.throw] at action
+
+theorem signed_fetch_serves_stored_proposal (p : Profile) (api : Interface f)
+    (before after : Resource f p) (s : Stamp) (req : Request f) (uri : Name)
+    (job : Job f) (document : Document f) (fetch : req.body = .fetch uri)
+    (selected : (before.tick s.now).jobs.find (fun row => row.document.reference.uri == uri) =
+      some job)
+    (served : before.step p api s req = (after, .document document)) :
+    checkServer p api s.now req .person .optional = .ok p.personServer ∧
+      after = before.tick s.now ∧ document = job.document.toDocument := by
+  simpa only [selected] using signed_fetch_refines p api before after s req uri document fetch served
 
 end AAuth

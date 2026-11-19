@@ -47,6 +47,23 @@ def ValidJws (encode64 : Bytes → Bytes) (parseObject : Bytes → Option Object
     parseObject header = some members ∧ HeaderGrammar expected members ∧
     verify pk (signingInput encode64 header payload) signature = true
 
+/-- An accepted typed Ed25519 JWS meets the RFC compact recipient rules
+with duplicate refusal, the selected key and the canonical encoding. -/
+theorem validJws_refines {encode64 : Bytes → Bytes} {decode64 : Bytes → Bytes → Prop}
+    {parseObject : Bytes → Option Object} {protectedObject : Bytes → Object → Prop}
+    {verify : Bytes → Bytes → Bytes → Bool} {expected pk wire : Bytes}
+    (noDot : ∀ raw, dot ∉ encode64 raw)
+    (decodes : ∀ raw, decode64 (encode64 raw) raw)
+    (parses : ∀ header members, parseObject header = some members → protectedObject header members)
+    (accepted : ValidJws encode64 parseObject verify expected pk wire) :
+    ∃ payload, CompactValidation decode64 protectedObject .reject
+      (· = utf8 "Ed25519") (fun _ => False) (fun _ message signature =>
+        verify pk message signature = true) wire payload := by
+  obtain ⟨_, header, payload, signature, members, received, _, parsed, checked, verified⟩ := accepted
+  exact ⟨payload, encode64 header, encode64 payload, encode64 signature, header, signature,
+    members, members, noDot header, noDot payload, noDot signature, received, decodes header, parses _ _ parsed,
+    profile_resolves_unique checked.1, header_refines checked, decodes payload, decodes signature, verified⟩
+
 def ValidJwt (encode64 : Bytes → Bytes) (parseObject : Bytes → Option Object)
     (verify : Bytes → Bytes → Bytes → Bool) (expected pk wire : Bytes)
     (uri3986 : Bytes → Prop) (recipient : Bytes) (now : Rat) : Prop :=

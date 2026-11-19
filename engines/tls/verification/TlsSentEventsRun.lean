@@ -360,7 +360,7 @@ theorem LabeledRun.keysAgree_of_noFinished (r : LabeledRun w k cfg) (env : Tls.H
 theorem EngineEnvironment.withKeys {env : Tls.HandshakeEnvironment}
     (h : EngineEnvironment w k cfg env) (keys : Tls.BaseKeys) :
     EngineEnvironment w k cfg { env with keys } :=
-  ⟨h.hashFns, h.knownPskHash, h.knownPskTicket, h.binderKey, h.clientPskHash⟩
+  ⟨h.hashFns, h.knownPskHash, h.knownPskTicket, h.binderKey, h.clientPskHash, h.statelessServer⟩
 
 theorem SigningEnvironment.withKeys {env : Tls.HandshakeEnvironment}
     (h : SigningEnvironment k cfg env) (keys : Tls.BaseKeys) :

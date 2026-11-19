@@ -96,6 +96,9 @@ inductive QuicEvent where
   | refused (level : Level) (bytes : Bytes) (alert : UInt8)
   /-- TLS hands QUIC a secret for a level and direction. -/
   | secret (level : Level) (fromClient : Bool) (secret : Bytes)
+  /-- TLS aborts the handshake on its own, with an alert (RFC 9001 section
+  4.8; RFC 8446 section 4.1.1). -/
+  | aborted (alert : UInt8)
 
 /-- RFC 9001 section 4.1.3: the level of message `m` in state `c`. -/
 def stateLevel (c : State) (m : Body) : Option Level :=
@@ -139,6 +142,13 @@ inductive EventStep (w : Codec) (k : Crypto) (cfg : Config) : State → QuicEven
   | secret {c : State} {level : Level} {fromClient : Bool} {s : Bytes} :
       levelSecret c level fromClient = some s →
       EventStep w k cfg c (.secret level fromClient s) c
+  /-- RFC 9001 section 4.8, RFC 8446 section 4.1.1: TLS aborts a negotiation
+  it cannot complete, with the alert `LocalAbortAllowed` allows; QUIC sends
+  it as CONNECTION_CLOSE 0x0100 + alert. The state is erased, as `Abort`
+  erases it (`Step.abortNegotiation`). -/
+  | aborted {c : State} {alert : UInt8} :
+      c.failed = false → LocalAbortAllowed w k cfg c alert →
+      EventStep w k cfg c (.aborted alert) (erase c)
 
 /-- A walk: each event steps from the state before it to the state after. -/
 def Walk (w : Codec) (k : Crypto) (cfg : Config) (states : List State)
@@ -172,12 +182,46 @@ def eventsRejects (events : List QuicEvent) (level : Level) (bytes : Bytes) : Op
     | .refused l b a => if l = level ∧ b = bytes then some a else none
     | _ => none
 
+/-- The alert TLS aborted the handshake with, if it did. -/
+def eventsAborted (events : List QuicEvent) : Option UInt8 :=
+  events.findSome? fun
+    | .aborted a => some a
+    | _ => none
+
 /-- A state a QUIC mode starts from: the engine's initial state after key
 shares and clock time only (`Step.share`, `Step.tick`). No message has been
 sent or taken, no traffic secret exists, and neither Finished is done. -/
 def FreshState (c : State) : Prop :=
   ∃ now shares counter, now < clockLimit ∧
     c = { nowMs := now, localShares := shares, randomCounter := counter }
+
+/-- Review 1907: where a QUIC mode's first state comes from. It is the
+engine's initial state after `.prepareShare` and `.tick` inputs only, each
+taken by the engine's own `Step` with no effect. So every key share is one
+the engine generated for a configured group (RFC 8446 section 4.2.8), which
+`FreshState` alone does not say. -/
+inductive Prepared (w : Codec) (k : Crypto) (cfg : Config) : State → Prop
+  | start : Prepared w k cfg (initial cfg).connection
+  | share {c d : State} {group : UInt16} : Prepared w k cfg c →
+      Step w k cfg c (.prepareShare group) d [] → Prepared w k cfg d
+  | tick {c d : State} {elapsed : Nat} : Prepared w k cfg c →
+      Step w k cfg c (.tick elapsed) d [] → Prepared w k cfg d
+
+/-- A prepared state with its clock below the limit is fresh. -/
+theorem Prepared.freshState {w : Codec} {k : Crypto} {cfg : Config} {c : State}
+    (prepared : Prepared w k cfg c) (fits : c.nowMs < clockLimit) : FreshState c := by
+  induction prepared with
+  | start => exact ⟨cfg.startTimeMs, [], 0, fits, rfl⟩
+  | share _ step ih =>
+    cases step with
+    | share _ _ _ _ =>
+      obtain ⟨now, shares, counter, _, rfl⟩ := ih fits
+      exact ⟨now, _, _, fits, rfl⟩
+  | tick _ step ih =>
+    cases step with
+    | tick _ lt =>
+      obtain ⟨now, shares, counter, _, rfl⟩ := ih (by omega)
+      exact ⟨_, shares, counter, fits, by simp⟩
 
 /-- RFC 9001: what a QUIC mode of this engine must provide: a walk of the
 engine (crypto `k`, configuration `cfg`) from a fresh state, and the
@@ -189,11 +233,12 @@ structure QuicTlsService (w : Codec) where
   states : List State
   events : List QuicEvent
   walk : Walk w k cfg states events
-  /-- The walk starts in a fresh state: the engine's initial state after key
-  shares and clock time only, so no message, no traffic secret and no
-  Finished (section 4.1.4: keys become available as the handshake
-  advances). -/
-  fresh : ∃ c, states[0]? = some c ∧ FreshState c
+  /-- The walk starts in a prepared state: the engine's initial state after
+  its own key-share and clock steps only, so no message, no traffic secret
+  and no Finished (section 4.1.4: keys become available as the handshake
+  advances), and every share generated for a configured group. The clock
+  is below the engine's limit. -/
+  fresh : ∃ c, states[0]? = some c ∧ Prepared w k cfg c ∧ c.nowMs < clockLimit
   completed : Bool
   /-- Section 4.1.4: a level's key is reported before a message uses it. -/
   keysFirst : ∀ (i : Nat) (level : Level) (m : Body), level ≠ .initial →
@@ -510,6 +555,37 @@ theorem levelSecret_erase (c : State) (level : Level) (fromClient : Bool) :
     levelSecret (erase c) level fromClient = none := by
   cases level <;> cases fromClient <;> rfl
 
+/-- An erased state takes no event of any kind: it sends, takes, refuses and
+aborts nothing, and holds no secret. -/
+theorem EventStep.not_erase {w : Codec} {k : Crypto} {cfg : Config} {c d : State}
+    {e : QuicEvent} : ¬ EventStep w k cfg (erase c) e d := by
+  intro step
+  cases step with
+  | sent failed => cases failed
+  | took failed => cases failed
+  | refused failed => cases failed
+  | secret held => rw [levelSecret_erase] at held; cases held
+  | aborted failed => cases failed
+
+/-- No event follows an event that erases the state. -/
+theorem Walk.erased_last {w : Codec} {k : Crypto} {cfg : Config} {states : List State}
+    {events : List QuicEvent} (walk : Walk w k cfg states events) {i : Nat} {c : State}
+    (hd : states[i + 1]? = some (erase c)) : ∀ j, i < j → events[j]? = none := by
+  have next : events[i + 1]? = none := by
+    cases h : events[i + 1]? with
+    | none => rfl
+    | some e =>
+      obtain ⟨c', d', hc', _, step'⟩ := walk.2 (i + 1) e h
+      rw [hd] at hc'
+      cases hc'
+      exact absurd step' EventStep.not_erase
+  intro j lt
+  have len : events.length ≤ i + 1 := by
+    rw [List.getElem?_eq_none_iff] at next
+    exact next
+  rw [List.getElem?_eq_none_iff]
+  omega
+
 /-- RFC 8446 section 6.2: a refusal is fatal. No event of any kind follows
 it: the erased state sends, takes and refuses nothing, and holds no secret. -/
 theorem Walk.refused_last {w : Codec} {k : Crypto} {cfg : Config} {states : List State}
@@ -518,24 +594,16 @@ theorem Walk.refused_last {w : Codec} {k : Crypto} {cfg : Config} {states : List
     ∀ j, i < j → events[j]? = none := by
   obtain ⟨c, d, _, hd, step⟩ := walk.2 i _ at_
   cases step
-  have next : events[i + 1]? = none := by
-    cases h : events[i + 1]? with
-    | none => rfl
-    | some e =>
-      obtain ⟨c', d', hc', _, step'⟩ := walk.2 (i + 1) e h
-      rw [hd] at hc'
-      cases hc'
-      cases step' with
-      | sent failed => cases failed
-      | took failed => cases failed
-      | refused failed => cases failed
-      | secret held => rw [levelSecret_erase] at held; cases held
-  intro j lt
-  have len : events.length ≤ i + 1 := by
-    rw [List.getElem?_eq_none_iff] at next
-    exact next
-  rw [List.getElem?_eq_none_iff]
-  omega
+  exact walk.erased_last hd
+
+/-- RFC 8446 sections 4.1.1 and 6.2: an abort is fatal. No event of any kind
+follows it. -/
+theorem Walk.aborted_last {w : Codec} {k : Crypto} {cfg : Config} {states : List State}
+    {events : List QuicEvent} (walk : Walk w k cfg states events) {i : Nat} {alert : UInt8}
+    (at_ : events[i]? = some (.aborted alert)) : ∀ j, i < j → events[j]? = none := by
+  obtain ⟨c, d, _, hd, step⟩ := walk.2 i _ at_
+  cases step
+  exact walk.erased_last hd
 
 /-- Committing its own message leaves the peer's Finished flag alone. -/
 theorem peerFinished_commit_own (w : Codec) (k : Crypto) (cfg : Config) (c : State) (m : Body)
@@ -609,6 +677,8 @@ theorem Walk.peerFinished_taken {w : Codec} {k : Crypto} {cfg : Config} {states 
           rw [peerFinished_commit_other _ _ _ _ _ _ _ other] at done
           exact absurd done before
       | refused =>
+        simp [peerFinished, TlsEngine.erase] at done
+      | aborted =>
         simp [peerFinished, TlsEngine.erase] at done
       | secret => exact absurd done before
 
