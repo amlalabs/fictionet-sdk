@@ -12,6 +12,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_narrow
@@ -27,8 +28,6 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_parser
-public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_read
-public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_shifted
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Record
@@ -48,7 +47,7 @@ public import FictionetCodec.Groups.parse_Span_len
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_Uint_Insts_Fictionet_codecParseBytewise_full
 public import FictionetCodec.Groups.parse_Uint_new
-public import FictionetCodec.Groups.parse_Uint_read_loop
+public import FictionetCodec.Groups.parse_Uint_read
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCodec.Groups.parse_rest
@@ -66,12 +65,10 @@ public import FictionetProtoSsh.Groups.ssh_MAX_PAYLOAD
 public import FictionetProtoSsh.Groups.ssh_Boolean
 public import FictionetProtoSsh.Groups.ssh_NameList
 public import FictionetProtoSsh.Groups.ssh_NameList_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_EMPTY
-public import FictionetProtoSsh.Groups.ssh_NameList_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_shifted
 public import FictionetProtoSsh.Groups.ssh_KEXINIT_FIXED
 public import FictionetProtoSsh.Groups.ssh_NameList_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_parser
 public import FictionetProtoSsh.Groups.ssh_Languages
 public import FictionetProtoSsh.Groups.ssh_Languages_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_EMPTY
-public import FictionetProtoSsh.Groups.ssh_Languages_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_shifted
 public import FictionetProtoSsh.Groups.ssh_Languages_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_parser
 public import FictionetProtoSsh.Groups.ssh_DisconnectReason
 public import FictionetProtoSsh.Groups.ssh_Unknown
@@ -1960,6 +1957,16 @@ def
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   }
 
+/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>>>>>>>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::KexInit}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
+    Visibility: public -/
+def
+  ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorRecordKexInitErrorSeenPartsSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.size
+  (value : ssh.KexInit) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    ssh.KexInit.Insts.Fictionet_codecLayoutWritesPairArrayU816PairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairLanguagesPairLanguagesPairBooleanPairIntU32BeTupleErrorSeenPartsPairArrayU816PairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairBooleanPairU32Tuple
+    value
+
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>>>>>>>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::KexInit}::read]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
     Visibility: public -/
@@ -1971,576 +1978,163 @@ def
   if i != 0#u64
   then ok none
   else
-    let s ← fictionet_codec.parse.rest bytes 0#usize
-    let o ←
-      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
-        16#usize s
-    match o with
-    | none => ok none
-    | some found =>
-      let (found1, size) := found
-      let r ←
-        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
-          found1 0#usize
-      match r with
-      | core.result.Result.Ok found2 =>
-        let o1 ← lift (Usize.checked_add 0#usize size)
-        match o1 with
-        | none => ok none
-        | some «at» =>
-          let s1 ← fictionet_codec.parse.rest bytes «at»
-          let o2 ←
-            fictionet_codec.layout.Layout.read.default ssh.NameList
-              fictionet_codec.parse.Span ssh.Error ssh.ReadOctets ssh.PutOctets
-              ssh.Error s1
-          match o2 with
-          | none => ok none
-          | some found3 =>
-            let (found4, size1) := found3
-            let r1 ←
-              ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.shifted
-                found4 «at»
-            match r1 with
-            | core.result.Result.Ok found5 =>
-              let b ← fictionet_codec.parse.Span.is_empty found5
-              if b
+    let i1 := Slice.len bytes
+    let i2 ←
+      ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorRecordKexInitErrorSeenPartsSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.size
+        ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorRecordKexInitErrorSeenPartsSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          16#usize) (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple))))))))))))
+          bytes 0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((cookie, (kex_algorithms, (server_host_key_algorithms,
+          (encryption_client_to_server, (encryption_server_to_client,
+          (mac_client_to_server, (mac_server_to_client,
+          (compression_client_to_server, (compression_server_to_client,
+          (languages_client_to_server, (languages_server_to_client,
+          (first_kex_packet_follows, (reserved, _))))))))))))), «end») :=
+          p
+        let b ← fictionet_codec.parse.Span.is_empty kex_algorithms
+        if b
+        then ok none
+        else
+          let b1 ←
+            fictionet_codec.parse.Span.is_empty server_host_key_algorithms
+          if b1
+          then ok none
+          else
+            let b2 ←
+              fictionet_codec.parse.Span.is_empty encryption_client_to_server
+            if b2
+            then ok none
+            else
+              let b3 ←
+                fictionet_codec.parse.Span.is_empty encryption_server_to_client
+              if b3
               then ok none
               else
-                let o3 ← lift (Usize.checked_add «at» size1)
-                match o3 with
-                | none => ok none
-                | some at1 =>
-                  let s2 ← fictionet_codec.parse.rest bytes at1
-                  let o4 ←
-                    fictionet_codec.layout.Layout.read.default ssh.NameList
-                      fictionet_codec.parse.Span ssh.Error ssh.ReadOctets
-                      ssh.PutOctets ssh.Error s2
-                  match o4 with
-                  | none => ok none
-                  | some found6 =>
-                    let (found7, size2) := found6
-                    let r2 ←
-                      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.shifted
-                        found7 at1
-                    match r2 with
-                    | core.result.Result.Ok found8 =>
-                      let b1 ← fictionet_codec.parse.Span.is_empty found8
-                      if b1
+                let b4 ←
+                  fictionet_codec.parse.Span.is_empty mac_client_to_server
+                if b4
+                then ok none
+                else
+                  let b5 ←
+                    fictionet_codec.parse.Span.is_empty mac_server_to_client
+                  if b5
+                  then ok none
+                  else
+                    let b6 ←
+                      fictionet_codec.parse.Span.is_empty
+                        compression_client_to_server
+                    if b6
+                    then ok none
+                    else
+                      let b7 ←
+                        fictionet_codec.parse.Span.is_empty
+                          compression_server_to_client
+                      if b7
                       then ok none
                       else
-                        let o5 ← lift (Usize.checked_add at1 size2)
-                        match o5 with
-                        | none => ok none
-                        | some at2 =>
-                          let s3 ← fictionet_codec.parse.rest bytes at2
-                          let o6 ←
-                            fictionet_codec.layout.Layout.read.default
-                              ssh.NameList fictionet_codec.parse.Span ssh.Error
-                              ssh.ReadOctets ssh.PutOctets ssh.Error s3
-                          match o6 with
-                          | none => ok none
-                          | some found9 =>
-                            let (found10, size3) := found9
-                            let r3 ←
-                              ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.shifted
-                                found10 at2
-                            match r3 with
-                            | core.result.Result.Ok found11 =>
-                              let b2 ←
-                                fictionet_codec.parse.Span.is_empty found11
-                              if b2
-                              then ok none
-                              else
-                                let o7 ← lift (Usize.checked_add at2 size3)
-                                match o7 with
-                                | none => ok none
-                                | some at3 =>
-                                  let s4 ←
-                                    fictionet_codec.parse.rest bytes at3
-                                  let o8 ←
-                                    fictionet_codec.layout.Layout.read.default
-                                      ssh.NameList fictionet_codec.parse.Span
-                                      ssh.Error ssh.ReadOctets ssh.PutOctets
-                                      ssh.Error s4
-                                  match o8 with
-                                  | none => ok none
-                                  | some found12 =>
-                                    let (found13, size4) := found12
-                                    let r4 ←
-                                      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.shifted
-                                        found13 at3
-                                    match r4 with
-                                    | core.result.Result.Ok found14 =>
-                                      let b3 ←
-                                        fictionet_codec.parse.Span.is_empty
-                                          found14
-                                      if b3
-                                      then ok none
-                                      else
-                                        let o9 ←
-                                          lift (Usize.checked_add at3 size4)
-                                        match o9 with
-                                        | none => ok none
-                                        | some at4 =>
-                                          let s5 ←
-                                            fictionet_codec.parse.rest bytes
-                                              at4
-                                          let o10 ←
-                                            fictionet_codec.layout.Layout.read.default
-                                              ssh.NameList
-                                              fictionet_codec.parse.Span
-                                              ssh.Error ssh.ReadOctets
-                                              ssh.PutOctets ssh.Error s5
-                                          match o10 with
-                                          | none => ok none
-                                          | some found15 =>
-                                            let (found16, size5) := found15
-                                            let r5 ←
-                                              ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.shifted
-                                                found16 at4
-                                            match r5 with
-                                            | core.result.Result.Ok found17 =>
-                                              let b4 ←
-                                                fictionet_codec.parse.Span.is_empty
-                                                  found17
-                                              if b4
-                                              then ok none
-                                              else
-                                                let o11 ←
-                                                  lift (Usize.checked_add at4
-                                                    size5)
-                                                match o11 with
-                                                | none => ok none
-                                                | some at5 =>
-                                                  let s6 ←
-                                                    fictionet_codec.parse.rest
-                                                      bytes at5
-                                                  let o12 ←
-                                                    fictionet_codec.layout.Layout.read.default
-                                                      ssh.NameList
-                                                      fictionet_codec.parse.Span
-                                                      ssh.Error ssh.ReadOctets
-                                                      ssh.PutOctets ssh.Error
-                                                      s6
-                                                  match o12 with
-                                                  | none => ok none
-                                                  | some found18 =>
-                                                    let (found19, size6) :=
-                                                      found18
-                                                    let r6 ←
-                                                      ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.shifted
-                                                        found19 at5
-                                                    match r6 with
-                                                    | core.result.Result.Ok
-                                                      found20 =>
-                                                      let b5 ←
-                                                        fictionet_codec.parse.Span.is_empty
-                                                          found20
-                                                      if b5
-                                                      then ok none
-                                                      else
-                                                        let o13 ←
-                                                          lift
-                                                            (Usize.checked_add
-                                                            at5 size6)
-                                                        match o13 with
-                                                        | none => ok none
-                                                        | some at6 =>
-                                                          let s7 ←
-                                                            fictionet_codec.parse.rest
-                                                              bytes at6
-                                                          let o14 ←
-                                                            fictionet_codec.layout.Layout.read.default
-                                                              ssh.NameList
-                                                              fictionet_codec.parse.Span
-                                                              ssh.Error
-                                                              ssh.ReadOctets
-                                                              ssh.PutOctets
-                                                              ssh.Error s7
-                                                          match o14 with
-                                                          | none => ok none
-                                                          | some found21 =>
-                                                            let (found22,
-                                                              size7) :=
-                                                              found21
-                                                            let r7 ←
-                                                              ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.shifted
-                                                                found22 at6
-                                                            match r7 with
-                                                            |
-                                                              core.result.Result.Ok
-                                                              found23 =>
-                                                              let b6 ←
-                                                                fictionet_codec.parse.Span.is_empty
-                                                                  found23
-                                                              if b6
-                                                              then ok none
-                                                              else
-                                                                let o15 ←
-                                                                  lift
-                                                                    (Usize.checked_add
-                                                                    at6 size7)
-                                                                match o15 with
-                                                                | none =>
-                                                                  ok none
-                                                                | some at7 =>
-                                                                  let s8 ←
-                                                                    fictionet_codec.parse.rest
-                                                                    bytes at7
-                                                                  let o16 ←
-                                                                    fictionet_codec.layout.Layout.read.default
-                                                                    ssh.NameList
-                                                                    fictionet_codec.parse.Span
-                                                                    ssh.Error
-                                                                    ssh.ReadOctets
-                                                                    ssh.PutOctets
-                                                                    ssh.Error
-                                                                    s8
-                                                                  match o16
-                                                                    with
-                                                                  | none =>
-                                                                    ok none
-                                                                  | some
-                                                                    found24 =>
-                                                                    let
-                                                                    (found25,
-                                                                    size8) :=
-                                                                    found24
-                                                                    let r8 ←
-                                                                    ssh.NameList.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.shifted
-                                                                    found25 at7
-                                                                    match r8
-                                                                    with
-                                                                    |
-                                                                    core.result.Result.Ok
-                                                                    found26 =>
-                                                                    let b7 ←
-                                                                    fictionet_codec.parse.Span.is_empty
-                                                                    found26
-                                                                    if b7
-                                                                    then
-                                                                    ok none
-                                                                    else
-                                                                    let o17 ←
-                                                                    lift
-                                                                    (Usize.checked_add
-                                                                    at7 size8)
-                                                                    match o17
-                                                                    with
-                                                                    | none =>
-                                                                    ok none
-                                                                    | some at8
-                                                                    =>
-                                                                    let s9 ←
-                                                                    fictionet_codec.parse.rest
-                                                                    bytes at8
-                                                                    let o18 ←
-                                                                    fictionet_codec.layout.Layout.read.default
-                                                                    ssh.Languages
-                                                                    fictionet_codec.parse.Span
-                                                                    ssh.Error
-                                                                    ssh.ReadOctets
-                                                                    ssh.PutOctets
-                                                                    ssh.Error
-                                                                    s9
-                                                                    match o18
-                                                                    with
-                                                                    | none =>
-                                                                    ok none
-                                                                    | some
-                                                                    found27 =>
-                                                                    let
-                                                                    (found28,
-                                                                    size9) :=
-                                                                    found27
-                                                                    let r9 ←
-                                                                    ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.shifted
-                                                                    found28 at8
-                                                                    match r9
-                                                                    with
-                                                                    |
-                                                                    core.result.Result.Ok
-                                                                    found29 =>
-                                                                    let o19 ←
-                                                                    lift
-                                                                    (Usize.checked_add
-                                                                    at8 size9)
-                                                                    match o19
-                                                                    with
-                                                                    | none =>
-                                                                    ok none
-                                                                    | some at9
-                                                                    =>
-                                                                    let s10 ←
-                                                                    fictionet_codec.parse.rest
-                                                                    bytes at9
-                                                                    let o20 ←
-                                                                    fictionet_codec.layout.Layout.read.default
-                                                                    ssh.Languages
-                                                                    fictionet_codec.parse.Span
-                                                                    ssh.Error
-                                                                    ssh.ReadOctets
-                                                                    ssh.PutOctets
-                                                                    ssh.Error
-                                                                    s10
-                                                                    match o20
-                                                                    with
-                                                                    | none =>
-                                                                    ok none
-                                                                    | some
-                                                                    found30 =>
-                                                                    let
-                                                                    (found31,
-                                                                    size10) :=
-                                                                    found30
-                                                                    let r10 ←
-                                                                    ssh.Languages.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.shifted
-                                                                    found31 at9
-                                                                    match r10
-                                                                    with
-                                                                    |
-                                                                    core.result.Result.Ok
-                                                                    found32 =>
-                                                                    let o21 ←
-                                                                    lift
-                                                                    (Usize.checked_add
-                                                                    at9 size10)
-                                                                    match o21
-                                                                    with
-                                                                    | none =>
-                                                                    ok none
-                                                                    | some at10
-                                                                    =>
-                                                                    let s11 ←
-                                                                    fictionet_codec.parse.rest
-                                                                    bytes at10
-                                                                    let o22 ←
-                                                                    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw.read
-                                                                    s11
-                                                                    match o22
-                                                                    with
-                                                                    | none =>
-                                                                    ok none
-                                                                    | some
-                                                                    found33 =>
-                                                                    let
-                                                                    (found34,
-                                                                    size11) :=
-                                                                    found33
-                                                                    let r11 ←
-                                                                    ssh.Boolean.Insts.Fictionet_codecLayoutLayoutABooleanFlawRecordBooleanFlawSeenPartsPutUintBe1Flaw.shifted
-                                                                    found34
-                                                                    at10
-                                                                    match r11
-                                                                    with
-                                                                    |
-                                                                    core.result.Result.Ok
-                                                                    found35 =>
-                                                                    let o23 ←
-                                                                    lift
-                                                                    (Usize.checked_add
-                                                                    at10
-                                                                    size11)
-                                                                    match o23
-                                                                    with
-                                                                    | none =>
-                                                                    ok none
-                                                                    | some at11
-                                                                    =>
-                                                                    let s12 ←
-                                                                    fictionet_codec.parse.rest
-                                                                    bytes at11
-                                                                    let o24 ←
-                                                                    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.read
-                                                                    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                                                                    s12
-                                                                    match o24
-                                                                    with
-                                                                    | none =>
-                                                                    ok none
-                                                                    | some
-                                                                    found36 =>
-                                                                    let
-                                                                    (found37,
-                                                                    size12) :=
-                                                                    found36
-                                                                    let r12 ←
-                                                                    fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.shifted
-                                                                    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                                                                    found37
-                                                                    at11
-                                                                    match r12
-                                                                    with
-                                                                    |
-                                                                    core.result.Result.Ok
-                                                                    found38 =>
-                                                                    let b8 ←
-                                                                    match
-                                                                    found38
-                                                                    with
-                                                                    | 0#uscalar
-                                                                    =>
-                                                                    ok true
-                                                                    | _ =>
-                                                                    ok false
-                                                                    if b8
-                                                                    then
-                                                                    let i1 ←
-                                                                    fictionet_codec.parse.Span.len
-                                                                    found5
-                                                                    let i2 ←
-                                                                    ssh.KEXINIT_FIXED
-                                                                    let i3 ←
-                                                                    lift
-                                                                    (core.num.Usize.saturating_add
-                                                                    i2 i1)
-                                                                    let i4 ←
-                                                                    fictionet_codec.parse.Span.len
-                                                                    found8
-                                                                    let i5 ←
-                                                                    lift
-                                                                    (core.num.Usize.saturating_add
-                                                                    i3 i4)
-                                                                    let i6 ←
-                                                                    fictionet_codec.parse.Span.len
-                                                                    found11
-                                                                    let i7 ←
-                                                                    lift
-                                                                    (core.num.Usize.saturating_add
-                                                                    i5 i6)
-                                                                    let i8 ←
-                                                                    fictionet_codec.parse.Span.len
-                                                                    found14
-                                                                    let i9 ←
-                                                                    lift
-                                                                    (core.num.Usize.saturating_add
-                                                                    i7 i8)
-                                                                    let i10 ←
-                                                                    fictionet_codec.parse.Span.len
-                                                                    found17
-                                                                    let i11 ←
-                                                                    lift
-                                                                    (core.num.Usize.saturating_add
-                                                                    i9 i10)
-                                                                    let i12 ←
-                                                                    fictionet_codec.parse.Span.len
-                                                                    found20
-                                                                    let i13 ←
-                                                                    lift
-                                                                    (core.num.Usize.saturating_add
-                                                                    i11 i12)
-                                                                    let i14 ←
-                                                                    fictionet_codec.parse.Span.len
-                                                                    found23
-                                                                    let i15 ←
-                                                                    lift
-                                                                    (core.num.Usize.saturating_add
-                                                                    i13 i14)
-                                                                    let i16 ←
-                                                                    fictionet_codec.parse.Span.len
-                                                                    found26
-                                                                    let i17 ←
-                                                                    lift
-                                                                    (core.num.Usize.saturating_add
-                                                                    i15 i16)
-                                                                    let i18 ←
-                                                                    fictionet_codec.parse.Span.len
-                                                                    found29
-                                                                    let i19 ←
-                                                                    lift
-                                                                    (core.num.Usize.saturating_add
-                                                                    i17 i18)
-                                                                    let i20 ←
-                                                                    fictionet_codec.parse.Span.len
-                                                                    found32
-                                                                    let i21 ←
-                                                                    lift
-                                                                    (core.num.Usize.saturating_add
-                                                                    i19 i20)
-                                                                    if i21 <=
-                                                                    ssh.MAX_PAYLOAD
-                                                                    then
-                                                                    let o25 ←
-                                                                    lift
-                                                                    (Usize.checked_add
-                                                                    at11
-                                                                    size12)
-                                                                    match o25
-                                                                    with
-                                                                    | none =>
-                                                                    ok none
-                                                                    | some at12
-                                                                    =>
-                                                                    let ki ←
-                                                                    ssh.KexInit.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
-                                                                    {
-                                                                    cookie :=
-                                                                    found2,
-                                                                    kex_algorithms :=
-                                                                    found5,
-                                                                    server_host_key_algorithms :=
-                                                                    found8,
-                                                                    encryption_client_to_server :=
-                                                                    found11,
-                                                                    encryption_server_to_client :=
-                                                                    found14,
-                                                                    mac_client_to_server :=
-                                                                    found17,
-                                                                    mac_server_to_client :=
-                                                                    found20,
-                                                                    compression_client_to_server :=
-                                                                    found23,
-                                                                    compression_server_to_client :=
-                                                                    found26,
-                                                                    languages_client_to_server :=
-                                                                    found29,
-                                                                    languages_server_to_client :=
-                                                                    found32,
-                                                                    first_kex_packet_follows :=
-                                                                    found35,
-                                                                    reserved :=
-                                                                    found38
-                                                                    }
-                                                                    ok (some
-                                                                    (ki, at12))
-                                                                    else
-                                                                    ok none
-                                                                    else
-                                                                    ok none
-                                                                    |
-                                                                    core.result.Result.Err
-                                                                    _ =>
-                                                                    ok none
-                                                                    |
-                                                                    core.result.Result.Err
-                                                                    _ =>
-                                                                    ok none
-                                                                    |
-                                                                    core.result.Result.Err
-                                                                    _ =>
-                                                                    ok none
-                                                                    |
-                                                                    core.result.Result.Err
-                                                                    _ =>
-                                                                    ok none
-                                                                    |
-                                                                    core.result.Result.Err
-                                                                    _ =>
-                                                                    ok none
-                                                            |
-                                                              core.result.Result.Err
-                                                              _ =>
-                                                              ok none
-                                                    | core.result.Result.Err _
-                                                      =>
-                                                      ok none
-                                            | core.result.Result.Err _ =>
-                                              ok none
-                                    | core.result.Result.Err _ => ok none
-                            | core.result.Result.Err _ => ok none
-                    | core.result.Result.Err _ => ok none
-            | core.result.Result.Err _ => ok none
-      | core.result.Result.Err _ => ok none
+                        let b8 ←
+                          match reserved with
+                          | 0#uscalar => ok true
+                          | _ => ok false
+                        if b8
+                        then
+                          let i3 ←
+                            fictionet_codec.parse.Span.len kex_algorithms
+                          let i4 ← ssh.KEXINIT_FIXED
+                          let i5 ← lift (core.num.Usize.saturating_add i4 i3)
+                          let i6 ←
+                            fictionet_codec.parse.Span.len
+                              server_host_key_algorithms
+                          let i7 ← lift (core.num.Usize.saturating_add i5 i6)
+                          let i8 ←
+                            fictionet_codec.parse.Span.len
+                              encryption_client_to_server
+                          let i9 ← lift (core.num.Usize.saturating_add i7 i8)
+                          let i10 ←
+                            fictionet_codec.parse.Span.len
+                              encryption_server_to_client
+                          let i11 ←
+                            lift (core.num.Usize.saturating_add i9 i10)
+                          let i12 ←
+                            fictionet_codec.parse.Span.len mac_client_to_server
+                          let i13 ←
+                            lift (core.num.Usize.saturating_add i11 i12)
+                          let i14 ←
+                            fictionet_codec.parse.Span.len mac_server_to_client
+                          let i15 ←
+                            lift (core.num.Usize.saturating_add i13 i14)
+                          let i16 ←
+                            fictionet_codec.parse.Span.len
+                              compression_client_to_server
+                          let i17 ←
+                            lift (core.num.Usize.saturating_add i15 i16)
+                          let i18 ←
+                            fictionet_codec.parse.Span.len
+                              compression_server_to_client
+                          let i19 ←
+                            lift (core.num.Usize.saturating_add i17 i18)
+                          let i20 ←
+                            fictionet_codec.parse.Span.len
+                              languages_client_to_server
+                          let i21 ←
+                            lift (core.num.Usize.saturating_add i19 i20)
+                          let i22 ←
+                            fictionet_codec.parse.Span.len
+                              languages_server_to_client
+                          let i23 ←
+                            lift (core.num.Usize.saturating_add i21 i22)
+                          if i23 <= ssh.MAX_PAYLOAD
+                          then
+                            let ki ←
+                              ssh.KexInit.Insts.Fictionet_codecLayoutWritesPairArrayU816PairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairLanguagesPairLanguagesPairBooleanPairIntU32BeTupleErrorSeenPartsPairArrayU816PairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairBooleanPairU32Tuple.from_values
+                                (cookie, (kex_algorithms,
+                                (server_host_key_algorithms,
+                                (encryption_client_to_server,
+                                (encryption_server_to_client,
+                                (mac_client_to_server, (mac_server_to_client,
+                                (compression_client_to_server,
+                                (compression_server_to_client,
+                                (languages_client_to_server,
+                                (languages_server_to_client,
+                                (first_kex_packet_follows, (reserved,
+                                ())))))))))))))
+                            ok (some (ki, «end»))
+                          else ok none
+                        else ok none
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>>>>>>>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::KexInit}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
@@ -2567,16 +2161,6 @@ def
   fictionet_codec.layout.record_shifted
     ssh.KexInit.Insts.Fictionet_codecLayoutWritesPairArrayU816PairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairLanguagesPairLanguagesPairBooleanPairIntU32BeTupleErrorSeenPartsPairArrayU816PairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairBooleanPairU32Tuple
     value «by»
-
-/-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>>>>>>>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::KexInit}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def
-  ssh.KexInit.Insts.Fictionet_codecLayoutLayoutAKexInitErrorRecordKexInitErrorSeenPartsSeqPutArray16SeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutOctetsSeqPutUintBe1PutUintBe4Error.size
-  (value : ssh.KexInit) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    ssh.KexInit.Insts.Fictionet_codecLayoutWritesPairArrayU816PairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairNameListPairLanguagesPairLanguagesPairBooleanPairIntU32BeTupleErrorSeenPartsPairArrayU816PairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairSpanPairBooleanPairU32Tuple
-    value
 
 /-- [fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh::KexInit, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Seen, fictionet_proto_ssh::ssh::{fictionet_proto_ssh::ssh::KexInit}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<16usize>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_proto_ssh::ssh::PutOctets<'a>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>>>>>>>>>>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::KexInit}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'

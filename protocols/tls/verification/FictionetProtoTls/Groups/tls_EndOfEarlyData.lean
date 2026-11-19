@@ -3,13 +3,13 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_EMPTY
 public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_parser
-public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_shifted
 public import FictionetCodec.Groups.PairWTuple_Insts_Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter_emitter
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_byte_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.emit_PutArray
@@ -20,7 +20,6 @@ public import FictionetCodec.Groups.layout_Record
 public import FictionetCodec.Groups.layout_Stop
 public import FictionetCodec.Groups.parse_ReadArray
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -431,6 +430,16 @@ def
         0#usize)
   }
 
+/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::EndOfEarlyData, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::EndOfEarlyData, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::Parts>, fictionet_codec::emit::PutArray<0usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::EndOfEarlyData}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Visibility: public -/
+def
+  tls.EndOfEarlyData.Insts.Fictionet_codecLayoutLayoutAEndOfEarlyDataFlawRecordEndOfEarlyDataFlawSeenPartsPutArray0Flaw.size
+  (value : tls.EndOfEarlyData) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    tls.EndOfEarlyData.Insts.Fictionet_codecLayoutWritesPairArrayU80TupleFlawSeenPartsPairArrayU80Tuple
+    value
+
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::EndOfEarlyData, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::EndOfEarlyData, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::Parts>, fictionet_codec::emit::PutArray<0usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::EndOfEarlyData}::read]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
     Visibility: public -/
@@ -444,28 +453,26 @@ def
   if i != 0#u64
   then ok none
   else
-    let s ← fictionet_codec.parse.rest bytes 0#usize
-    let o ←
-      fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
-        0#usize s
-    match o with
-    | none => ok none
-    | some found =>
-      let (found1, size) := found
-      let r ←
-        fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
-          found1 0#usize
-      match r with
-      | core.result.Result.Ok found2 =>
-        let o1 ← lift (Usize.checked_add 0#usize size)
-        match o1 with
-        | none => ok none
-        | some «at» =>
-          let eoed ←
-            tls.EndOfEarlyData.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
-              { empty := found2 }
-          ok (some (eoed, «at»))
-      | core.result.Result.Err _ => ok none
+    let i1 := Slice.len bytes
+    let i2 ←
+      tls.EndOfEarlyData.Insts.Fictionet_codecLayoutLayoutAEndOfEarlyDataFlawRecordEndOfEarlyDataFlawSeenPartsPutArray0Flaw.size
+        tls.EndOfEarlyData.Insts.Fictionet_codecLayoutLayoutAEndOfEarlyDataFlawRecordEndOfEarlyDataFlawSeenPartsPutArray0Flaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          0#usize) fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple
+          bytes 0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((empty, _), «end») := p
+        let eoed ←
+          tls.EndOfEarlyData.Insts.Fictionet_codecLayoutWritesPairArrayU80TupleFlawSeenPartsPairArrayU80Tuple.from_values
+            (empty, ())
+        ok (some (eoed, «end»))
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::EndOfEarlyData, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::EndOfEarlyData, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::Parts>, fictionet_codec::emit::PutArray<0usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::EndOfEarlyData}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
@@ -492,16 +499,6 @@ def
   fictionet_codec.layout.record_shifted
     tls.EndOfEarlyData.Insts.Fictionet_codecLayoutWritesPairArrayU80TupleFlawSeenPartsPairArrayU80Tuple
     value «by»
-
-/-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::EndOfEarlyData, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::EndOfEarlyData, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::Parts>, fictionet_codec::emit::PutArray<0usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::EndOfEarlyData}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def
-  tls.EndOfEarlyData.Insts.Fictionet_codecLayoutLayoutAEndOfEarlyDataFlawRecordEndOfEarlyDataFlawSeenPartsPutArray0Flaw.size
-  (value : tls.EndOfEarlyData) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    tls.EndOfEarlyData.Insts.Fictionet_codecLayoutWritesPairArrayU80TupleFlawSeenPartsPairArrayU80Tuple
-    value
 
 /-- [fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_tls::tls::EndOfEarlyData, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_tls::tls::EndOfEarlyData, fictionet_codec::error::Flaw, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::Seen, fictionet_proto_tls::tls::{fictionet_proto_tls::tls::EndOfEarlyData}::CODEC::Parts>, fictionet_codec::emit::PutArray<0usize>, fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::EndOfEarlyData}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'

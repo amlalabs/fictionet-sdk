@@ -8,20 +8,18 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_EMPTY
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_parser
-public import FictionetCodec.Groups.U8_Insts_Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError_shifted
 public import FictionetCodec.Groups.U8_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.emit_PutUint
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_parser
-public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_read
-public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_shifted
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Record
@@ -31,9 +29,7 @@ public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Uint
-public import FictionetCodec.Groups.parse_Uint_read_loop
 public import FictionetCodec.Groups.parse_narrow
-public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -209,157 +205,18 @@ def
   let i13 ← 0#u64 <<< i12
   ok (i11 ||| i13)
 
-/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts> for fictionet_proto_link::arp::Header}::NOTHING]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def arp.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
-  : arp.Header.CODEC.Seen :=
-  {
-    hardware :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    protocol :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    hardware_len :=
-      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
-    protocol_len :=
-      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
-    operation :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-  }
-
-/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts> for fictionet_proto_link::arp::Header}::value]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
-    Visibility: public -/
-def arp.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
-  (seen : arp.Header.CODEC.Seen) : Result arp.Header := do
-  ok
-    {
-      hardware := seen.hardware,
-      protocol := seen.protocol,
-      hardware_len := seen.hardware_len,
-      protocol_len := seen.protocol_len,
-      operation := seen.operation
-    }
-
-/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Header}::read]:
+/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ())))))> for fictionet_proto_link::arp::Header}::from_values]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
 def
-  arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.read
-  (bytes : Slice Std.U8) : Result (Option (arp.Header × Std.Usize)) := do
-  let i ←
-    arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.OPENS
-  if i != 0#u64
-  then ok none
-  else
-    let s ← fictionet_codec.parse.rest bytes 0#usize
-    let o ←
-      fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s
-    match o with
-    | none => ok none
-    | some found =>
-      let (found1, size) := found
-      let r ←
-        fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
-          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian found1
-          0#usize
-      match r with
-      | core.result.Result.Ok found2 =>
-        let o1 ← lift (Usize.checked_add 0#usize size)
-        match o1 with
-        | none => ok none
-        | some «at» =>
-          let s1 ← fictionet_codec.parse.rest bytes «at»
-          let o2 ←
-            fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
-              fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s1
-          match o2 with
-          | none => ok none
-          | some found3 =>
-            let (found4, size1) := found3
-            let r1 ←
-              fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
-                fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                found4 «at»
-            match r1 with
-            | core.result.Result.Ok found5 =>
-              let o3 ← lift (Usize.checked_add «at» size1)
-              match o3 with
-              | none => ok none
-              | some at1 =>
-                let s2 ← fictionet_codec.parse.rest bytes at1
-                let o4 ←
-                  fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
-                    s2
-                match o4 with
-                | none => ok none
-                | some found6 =>
-                  let (found7, size2) := found6
-                  let r2 ←
-                    fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
-                      found7 at1
-                  match r2 with
-                  | core.result.Result.Ok found8 =>
-                    let o5 ← lift (Usize.checked_add at1 size2)
-                    match o5 with
-                    | none => ok none
-                    | some at2 =>
-                      let s3 ← fictionet_codec.parse.rest bytes at2
-                      let o6 ←
-                        fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
-                          s3
-                      match o6 with
-                      | none => ok none
-                      | some found9 =>
-                        let (found10, size3) := found9
-                        let r3 ←
-                          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.shifted
-                            found10 at2
-                        match r3 with
-                        | core.result.Result.Ok found11 =>
-                          let o7 ← lift (Usize.checked_add at2 size3)
-                          match o7 with
-                          | none => ok none
-                          | some at3 =>
-                            let s4 ← fictionet_codec.parse.rest bytes at3
-                            let o8 ←
-                              fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
-                                fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                                s4
-                            match o8 with
-                            | none => ok none
-                            | some found12 =>
-                              let (found13, size4) := found12
-                              let r4 ←
-                                fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
-                                  fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                                  found13 at3
-                              match r4 with
-                              | core.result.Result.Ok found14 =>
-                                let o9 ← lift (Usize.checked_add at3 size4)
-                                match o9 with
-                                | none => ok none
-                                | some at4 =>
-                                  let h ←
-                                    arp.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
-                                      {
-                                        hardware := found2,
-                                        protocol := found5,
-                                        hardware_len := found8,
-                                        protocol_len := found11,
-                                        operation := found14
-                                      }
-                                  ok (some (h, at4))
-                              | core.result.Result.Err _ => ok none
-                        | core.result.Result.Err _ => ok none
-                  | core.result.Result.Err _ => ok none
-            | core.result.Result.Err _ => ok none
-      | core.result.Result.Err _ => ok none
+  arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.from_values
+  (values : (Std.U16 × (Std.U16 × (Std.U8 × (Std.U8 × (Std.U16 ×
+  Unit)))))) :
+  Result arp.Header
+  := do
+  let (hardware, (protocol, (hardware_len, (protocol_len, (operation, _))))) :=
+    values
+  ok { hardware, protocol, hardware_len, protocol_len, operation }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ())))))> for fictionet_proto_link::arp::Header}::NAMES]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
@@ -383,19 +240,6 @@ def
   : Str :=
   toStr "Header"
 
-/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ())))))> for fictionet_proto_link::arp::Header}::from_values]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
-    Visibility: public -/
-def
-  arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.from_values
-  (values : (Std.U16 × (Std.U16 × (Std.U8 × (Std.U8 × (Std.U16 ×
-  Unit)))))) :
-  Result arp.Header
-  := do
-  let (hardware, (protocol, (hardware_len, (protocol_len, (operation, _))))) :=
-    values
-  ok { hardware, protocol, hardware_len, protocol_len, operation }
-
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (u8, (u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ()))))), fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts, (u16, (u16, (u8, (u8, (u16, ())))))> for fictionet_proto_link::arp::Header}::values]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
@@ -406,6 +250,28 @@ def
   := do
   ok (value.hardware, (value.protocol, (value.hardware_len,
     (value.protocol_len, (value.operation, ())))))
+
+/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts> for fictionet_proto_link::arp::Header}::NOTHING]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def arp.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.NOTHING
+  : arp.Header.CODEC.Seen :=
+  {
+    hardware :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    protocol :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    hardware_len :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    protocol_len :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    operation :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts> for fictionet_proto_link::arp::Header}::COVERED]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
@@ -442,6 +308,20 @@ def arp.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.DONE
   let i4 ← lift (IScalar.hcast .Usize 4#isize)
   let s ← lift (Array.to_slice (Array.make 5#usize [ i, i1, i2, i3, i4 ]))
   ok (Slice.len s)
+
+/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts> for fictionet_proto_link::arp::Header}::value]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
+    Visibility: public -/
+def arp.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
+  (seen : arp.Header.CODEC.Seen) : Result arp.Header := do
+  ok
+    {
+      hardware := seen.hardware,
+      protocol := seen.protocol,
+      hardware_len := seen.hardware_len,
+      protocol_len := seen.protocol_len,
+      operation := seen.operation
+    }
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts> for fictionet_proto_link::arp::Header}::settle_field]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
@@ -894,6 +774,62 @@ def
     arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.values
 }
 
+/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Header}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
+    Visibility: public -/
+def
+  arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.size
+  (value : arp.Header) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple
+    value
+
+/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Header}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
+    Visibility: public -/
+def
+  arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.read
+  (bytes : Slice Std.U8) : Result (Option (arp.Header × Std.Usize)) := do
+  let i ←
+    arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.size
+        arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)))) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((hardware, (protocol, (hardware_len, (protocol_len, (operation,
+          _))))), «end») :=
+          p
+        let h ←
+          arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple.from_values
+            (hardware, (protocol, (hardware_len, (protocol_len, (operation,
+            ())))))
+        ok (some (h, «end»))
+
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Header}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
     Visibility: public -/
@@ -919,16 +855,6 @@ def
   fictionet_codec.layout.record_shifted
     arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple
     value «by»
-
-/-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Header}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'
-    Visibility: public -/
-def
-  arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.size
-  (value : arp.Header) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    arp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairU8PairU8PairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU8PairU8PairU16Tuple
-    value
 
 /-- [fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::arp::Header, fictionet_codec::error::Flaw, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Seen, fictionet_proto_link::arp::{fictionet_proto_link::arp::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::arp::Header}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/arp.rs'

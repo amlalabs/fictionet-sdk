@@ -8,6 +8,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_full_a
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
@@ -16,8 +17,6 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_parser
-public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_read
-public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_shifted
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Record
@@ -28,7 +27,6 @@ public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_narrow
-public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoDns.Groups.dns_message_Error
 @[expose] public section
@@ -906,6 +904,16 @@ def
         fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
   }
 
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+def
+  dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.size
+  (value : dns_message.Header) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    dns_message.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16PairU16PairU16Tuple
+    value
+
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::read]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
@@ -919,141 +927,49 @@ def
   if i != 0#u64
   then ok none
   else
-    let s ← fictionet_codec.parse.rest bytes 0#usize
-    let o ←
-      fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s
-    match o with
-    | none => ok none
-    | some found =>
-      let (found1, size) := found
-      let r ←
-        fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
-          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian found1
-          0#usize
-      match r with
-      | core.result.Result.Ok found2 =>
-        let o1 ← lift (Usize.checked_add 0#usize size)
-        match o1 with
-        | none => ok none
-        | some «at» =>
-          let s1 ← fictionet_codec.parse.rest bytes «at»
-          let o2 ←
-            fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
-              fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s1
-          match o2 with
-          | none => ok none
-          | some found3 =>
-            let (found4, size1) := found3
-            let r1 ←
-              fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
-                fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                found4 «at»
-            match r1 with
-            | core.result.Result.Ok found5 =>
-              let i1 ← lift (found5 &&& 64#u16)
-              if i1 = 0#u16
-              then
-                let o3 ← lift (Usize.checked_add «at» size1)
-                match o3 with
-                | none => ok none
-                | some at1 =>
-                  let s2 ← fictionet_codec.parse.rest bytes at1
-                  let o4 ←
-                    fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
-                      fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                      s2
-                  match o4 with
-                  | none => ok none
-                  | some found6 =>
-                    let (found7, size2) := found6
-                    let r2 ←
-                      fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
-                        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                        found7 at1
-                    match r2 with
-                    | core.result.Result.Ok found8 =>
-                      let o5 ← lift (Usize.checked_add at1 size2)
-                      match o5 with
-                      | none => ok none
-                      | some at2 =>
-                        let s3 ← fictionet_codec.parse.rest bytes at2
-                        let o6 ←
-                          fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
-                            fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                            s3
-                        match o6 with
-                        | none => ok none
-                        | some found9 =>
-                          let (found10, size3) := found9
-                          let r3 ←
-                            fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
-                              fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                              found10 at2
-                          match r3 with
-                          | core.result.Result.Ok found11 =>
-                            let o7 ← lift (Usize.checked_add at2 size3)
-                            match o7 with
-                            | none => ok none
-                            | some at3 =>
-                              let s4 ← fictionet_codec.parse.rest bytes at3
-                              let o8 ←
-                                fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
-                                  fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                                  s4
-                              match o8 with
-                              | none => ok none
-                              | some found12 =>
-                                let (found13, size4) := found12
-                                let r4 ←
-                                  fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
-                                    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                                    found13 at3
-                                match r4 with
-                                | core.result.Result.Ok found14 =>
-                                  let o9 ← lift (Usize.checked_add at3 size4)
-                                  match o9 with
-                                  | none => ok none
-                                  | some at4 =>
-                                    let s5 ←
-                                      fictionet_codec.parse.rest bytes at4
-                                    let o10 ←
-                                      fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
-                                        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                                        s5
-                                    match o10 with
-                                    | none => ok none
-                                    | some found15 =>
-                                      let (found16, size5) := found15
-                                      let r5 ←
-                                        fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
-                                          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
-                                          found16 at4
-                                      match r5 with
-                                      | core.result.Result.Ok found17 =>
-                                        let o11 ←
-                                          lift (Usize.checked_add at4 size5)
-                                        match o11 with
-                                        | none => ok none
-                                        | some at5 =>
-                                          let h ←
-                                            dns_message.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
-                                              {
-                                                id := found2,
-                                                flags := found5,
-                                                questions := found8,
-                                                answers := found11,
-                                                authorities := found14,
-                                                additionals := found17
-                                              }
-                                          ok (some (h, at5))
-                                      | core.result.Result.Err _ => ok none
-                                | core.result.Result.Err _ => ok none
-                          | core.result.Result.Err _ => ok none
-                    | core.result.Result.Err _ => ok none
-              else ok none
-            | core.result.Result.Err _ => ok none
-      | core.result.Result.Err _ => ok none
+    let i1 := Slice.len bytes
+    let i2 ←
+      dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.size
+        dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)))))
+          bytes 0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((id, (flags, (questions, (answers, (authorities, (additionals,
+          _)))))), «end») :=
+          p
+        let i3 ← lift (flags &&& 64#u16)
+        if i3 = 0#u16
+        then
+          let h ←
+            dns_message.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16PairU16PairU16Tuple.from_values
+              (id, (flags, (questions, (answers, (authorities, (additionals,
+              ()))))))
+          ok (some (h, «end»))
+        else ok none
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::shifted]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
@@ -1066,16 +982,6 @@ def
   fictionet_codec.layout.record_shifted
     dns_message.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16PairU16PairU16Tuple
     value «by»
-
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'
-    Visibility: public -/
-def
-  dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.size
-  (value : dns_message.Header) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    dns_message.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16PairU16PairU16Tuple
-    value
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_codec::layout::Record<fictionet_proto_dns::dns_message::Header, fictionet_proto_dns::dns_message::Error, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Seen, fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Header}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>>>, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::Header}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/dns/src/dns/message.rs'

@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.layout_FieldPlace
+public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_shifted
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_length
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_covered
@@ -40,6 +41,7 @@ def Tuple.Insts.Fictionet_codecLayoutWiresTuple : layout.Wires Unit Unit := {
   covered := Tuple.Insts.Fictionet_codecLayoutWiresTuple.covered
   length := Tuple.Insts.Fictionet_codecLayoutWiresTuple.length
   shifted := Tuple.Insts.Fictionet_codecLayoutWiresTuple.shifted
+  read := Tuple.Insts.Fictionet_codecLayoutWiresTuple.read
   «show» := fun {V : Type} (viewViewInst : view.View V) =>
     Tuple.Insts.Fictionet_codecLayoutWiresTuple.show viewViewInst
 }

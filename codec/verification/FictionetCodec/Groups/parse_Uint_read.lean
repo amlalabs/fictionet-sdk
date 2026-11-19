@@ -24,32 +24,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_codec
-/-- [fictionet_codec::parse::{fictionet_codec::parse::Uint<E, T, N>}::read]: loop 0:
-    Source: 'codec/src/parse.rs'
-    Visibility: public -/
-@[rust_loop]
-def parse.Uint.read_loop
-  {E : Type _} (N : Std.Usize) (EndianInst : parse.Endian E)
-  (field : Slice Std.U8) (so_far : Std.U64) («have» : Std.Usize) :
-  Result Std.U64
-  := do
-  if «have» < N
-  then
-    let o ←
-      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) field
-        «have»
-    let so_far1 ←
-      match o with
-      | none => ok so_far
-      | some byte =>
-        do
-        let i ← lift (UScalar.cast .U32 «have»)
-        EndianInst.push so_far i byte
-    let have1 ← «have» + 1#usize
-    parse.Uint.read_loop N EndianInst field so_far1 have1
-  else ok so_far
-partial_fixpoint
-
 /-- [fictionet_codec::parse::{fictionet_codec::parse::Uint<E, T, N>}::read]:
     Source: 'codec/src/parse.rs'
     Visibility: public -/
@@ -70,7 +44,7 @@ def parse.Uint.read
       match o with
       | none => ok none
       | some field =>
-        let so_far ← parse.Uint.read_loop N EndianInst field 0#u64 0#usize
+        let so_far ← EndianInst.number field
         let o1 ← parse.narrow NumberInst so_far
         match o1 with
         | none => ok none

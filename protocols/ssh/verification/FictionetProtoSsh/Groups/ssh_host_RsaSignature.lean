@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_EMPTY
 public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_parser
-public import FictionetCodec.Groups.ArrayU8N_Insts_Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut_shifted
 public import FictionetCodec.Groups.PairWPair_Insts_Fictionet_codecLayoutEmitsAEPairSeq_emitter
 public import FictionetCodec.Groups.PairWTuple_Insts_Fictionet_codecLayoutEmitsAEPairClause1_ValueTupleClause1_Emitter_emitter
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_byte_at
@@ -12,6 +11,7 @@ public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_reset
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutParts_run_at
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_EMPTY
 public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_length
+public import FictionetCodec.Groups.Pair_Insts_Fictionet_codecLayoutWiresPair_read
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_at
 public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutWiresTuple_EMPTY
 public import FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_narrow
@@ -22,8 +22,6 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.layout_Int
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_parser
-public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_read
-public import FictionetCodec.Groups.layout_IntU32E_Insts_Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError_shifted
 public import FictionetCodec.Groups.layout_Layout
 public import FictionetCodec.Groups.layout_Parts
 public import FictionetCodec.Groups.layout_Record
@@ -38,7 +36,6 @@ public import FictionetCodec.Groups.parse_Span_len
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_count_of
 public import FictionetCodec.Groups.parse_narrow
-public import FictionetCodec.Groups.parse_rest
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Error_Insts_CoreConvertFromFlaw_from
@@ -48,7 +45,6 @@ public import FictionetProtoSsh.Groups.ssh_PutOctets_Insts_Fictionet_codecEmitEm
 public import FictionetProtoSsh.Groups.ssh_MAX_PAYLOAD
 public import FictionetProtoSsh.Groups.ssh_Octets
 public import FictionetProtoSsh.Groups.ssh_Octets_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_EMPTY
-public import FictionetProtoSsh.Groups.ssh_Octets_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_shifted
 public import FictionetProtoSsh.Groups.ssh_Octets_Insts_Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError_parser
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -682,6 +678,16 @@ def
       ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.EMPTY
   }
 
+/-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_host::RsaSignature, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_host::RsaSignature, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::Seen, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<7usize>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::RsaSignature}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs'
+    Visibility: public -/
+def
+  ssh_host.RsaSignature.Insts.Fictionet_codecLayoutLayoutARsaSignatureErrorRecordRsaSignatureErrorSeenPartsSeqPutUintBe4SeqPutArray7PutOctetsError.size
+  (value : ssh_host.RsaSignature) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    ssh_host.RsaSignature.Insts.Fictionet_codecLayoutWritesPairIntU32BePairArrayU87PairOctetsTupleErrorSeenPartsPairU32PairArrayU87PairSpanTuple
+    value
+
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_host::RsaSignature, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_host::RsaSignature, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::Seen, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<7usize>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::RsaSignature}::read]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs'
     Visibility: public -/
@@ -695,85 +701,44 @@ def
   if i != 0#u64
   then ok none
   else
-    let s ← fictionet_codec.parse.rest bytes 0#usize
-    let o ←
-      fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.read
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian s
-    match o with
-    | none => ok none
-    | some found =>
-      let (found1, size) := found
-      let r ←
-        fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.shifted
-          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian found1
+    let i1 := Slice.len bytes
+    let i2 ←
+      ssh_host.RsaSignature.Insts.Fictionet_codecLayoutLayoutARsaSignatureErrorRecordRsaSignatureErrorSeenPartsSeqPutUintBe4SeqPutArray7PutOctetsError.size
+        ssh_host.RsaSignature.Insts.Fictionet_codecLayoutLayoutARsaSignatureErrorRecordRsaSignatureErrorSeenPartsSeqPutUintBe4SeqPutArray7PutOctetsError.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut
+          7#usize) (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple)) bytes
           0#usize
-      match r with
-      | core.result.Result.Ok found2 =>
-        let o1 ← lift (Usize.checked_add 0#usize size)
-        match o1 with
-        | none => ok none
-        | some «at» =>
-          let s1 ← fictionet_codec.parse.rest bytes «at»
-          let o2 ←
-            fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read
-              7#usize s1
-          match o2 with
-          | none => ok none
-          | some found3 =>
-            let (found4, size1) := found3
-            let r1 ←
-              fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.shifted
-                found4 «at»
-            match r1 with
-            | core.result.Result.Ok found5 =>
-              let b ←
-                core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8
-                  found5
-                  (Array.make 7#usize [
-                    115#u8, 115#u8, 104#u8, 45#u8, 114#u8, 115#u8, 97#u8
-                    ])
-              if b
-              then
-                let o3 ← lift (Usize.checked_add «at» size1)
-                match o3 with
-                | none => ok none
-                | some at1 =>
-                  let s2 ← fictionet_codec.parse.rest bytes at1
-                  let o4 ←
-                    fictionet_codec.layout.Layout.read.default ssh.Octets
-                      fictionet_codec.parse.Span ssh.Error ssh.ReadOctets
-                      ssh.PutOctets ssh.Error s2
-                  match o4 with
-                  | none => ok none
-                  | some found6 =>
-                    let (found7, size2) := found6
-                    let r2 ←
-                      ssh.Octets.Insts.Fictionet_codecLayoutLayoutASpanErrorReadOctetsPutOctetsError.shifted
-                        found7 at1
-                    match r2 with
-                    | core.result.Result.Ok found8 =>
-                      let i1 ← fictionet_codec.parse.Span.len found8
-                      let i2 ←
-                        lift (core.num.Usize.saturating_add i1 15#usize)
-                      if i2 <= ssh.MAX_PAYLOAD
-                      then
-                        let o5 ← lift (Usize.checked_add at1 size2)
-                        match o5 with
-                        | none => ok none
-                        | some at2 =>
-                          let rs ←
-                            ssh_host.RsaSignature.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
-                              {
-                                name_length := found2,
-                                algorithm := found5,
-                                signature := found8
-                              }
-                          ok (some (rs, at2))
-                      else ok none
-                    | core.result.Result.Err _ => ok none
-              else ok none
-            | core.result.Result.Err _ => ok none
-      | core.result.Result.Err _ => ok none
+      match o with
+      | none => ok none
+      | some p =>
+        let ((name_length, (algorithm, (signature, _))), «end») := p
+        let b ←
+          core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 algorithm
+            (Array.make 7#usize [
+              115#u8, 115#u8, 104#u8, 45#u8, 114#u8, 115#u8, 97#u8
+              ])
+        if b
+        then
+          let i3 ← fictionet_codec.parse.Span.len signature
+          let i4 ← lift (core.num.Usize.saturating_add i3 15#usize)
+          if i4 <= ssh.MAX_PAYLOAD
+          then
+            let rs ←
+              ssh_host.RsaSignature.Insts.Fictionet_codecLayoutWritesPairIntU32BePairArrayU87PairOctetsTupleErrorSeenPartsPairU32PairArrayU87PairSpanTuple.from_values
+                (name_length, (algorithm, (signature, ())))
+            ok (some (rs, «end»))
+          else ok none
+        else ok none
 
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_host::RsaSignature, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_host::RsaSignature, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::Seen, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<7usize>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::RsaSignature}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs'
@@ -800,16 +765,6 @@ def
   fictionet_codec.layout.record_shifted
     ssh_host.RsaSignature.Insts.Fictionet_codecLayoutWritesPairIntU32BePairArrayU87PairOctetsTupleErrorSeenPartsPairU32PairArrayU87PairSpanTuple
     value «by»
-
-/-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_host::RsaSignature, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_host::RsaSignature, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::Seen, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<7usize>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::RsaSignature}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs'
-    Visibility: public -/
-def
-  ssh_host.RsaSignature.Insts.Fictionet_codecLayoutLayoutARsaSignatureErrorRecordRsaSignatureErrorSeenPartsSeqPutUintBe4SeqPutArray7PutOctetsError.size
-  (value : ssh_host.RsaSignature) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    ssh_host.RsaSignature.Insts.Fictionet_codecLayoutWritesPairIntU32BePairArrayU87PairOctetsTupleErrorSeenPartsPairU32PairArrayU87PairSpanTuple
-    value
 
 /-- [fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_ssh::ssh_host::RsaSignature, fictionet_proto_ssh::ssh::Error, fictionet_codec::layout::Record<fictionet_proto_ssh::ssh_host::RsaSignature, fictionet_proto_ssh::ssh::Error, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::Seen, fictionet_proto_ssh::ssh_host::{fictionet_proto_ssh::ssh_host::RsaSignature}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutArray<7usize>, fictionet_proto_ssh::ssh::PutOctets<'a>>>, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh_host::RsaSignature}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/transport/host.rs'

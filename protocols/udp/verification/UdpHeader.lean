@@ -574,6 +574,9 @@ theorem header_layout (v : udp.Header) (d : Udp.Datagram) (x : Nat)
 
 /-! ## Reading the header straight from a slice -/
 
+local notation "HeaderEmpty" =>
+  udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.EMPTY
+
 local notation "U16Shift" =>
   layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.shifted
     parse.Be.Insts.Fictionet_codecParseEndian
@@ -605,75 +608,56 @@ theorem header_read_sound : ReadSound (HeaderLayout).read headerReads := by
   intro bytes
   show Gives (udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.read bytes) _
   unfold udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.read
-  rw [header_opens, bind_ok, ite_eq_right (by simp)]
-  -- source
-  obtain ⟨s0, o0, hs0, ho0, hv0⟩ := field_read_last u16_be_read_sound bytes 0#usize
-  rw [hs0, bind_ok, ho0, bind_ok]
-  rcases o0 with _ | ⟨v0, n0⟩
+  rw [header_opens, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of HeaderWrites
+    udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.EMPTY
+    ((HeaderEmpty).source, ((HeaderEmpty).destination, ((HeaderEmpty).length,
+      ((HeaderEmpty).checksum, ())))) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+        (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+          (wires_pair_size _ _ _ _ _ _ (int16_size _ _) wires_unit_size))))
+  rw [show udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.size
+      udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.EMPTY =
+      layout.record_size HeaderWrites
+        udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.EMPTY
+      from rfl, hsz, bind_ok]
+  split
   · exact gives_none _
-  obtain ⟨k0, l0, x0⟩ := u16_last _ _ _ (hv0 v0 n0 rfl)
-  obtain ⟨a0, ha0, e0⟩ := checked_add_ok 0#usize n0 (by scalar_tac)
-  change Gives (Std.bind (U16Shift v0 0#usize) fun r => _) _
-  rw [show U16Shift v0 0#usize = ok (.Ok v0) from rfl, bind_ok]
-  change Gives (Std.bind (lift (Usize.checked_add 0#usize n0)) fun o => _) _
-  rw [show lift (Usize.checked_add 0#usize n0) = ok (some a0) by simp [lift, ha0], bind_ok]
-  -- destination
-  obtain ⟨s1, o1, hs1, ho1, hv1⟩ := field_read_last u16_be_read_sound bytes a0
-  change Gives (Std.bind (parse.rest bytes a0) fun s => _) _
-  rw [hs1, bind_ok, ho1, bind_ok]
-  rcases o1 with _ | ⟨v1, n1⟩
-  · exact gives_none _
-  obtain ⟨k1, l1, x1⟩ := u16_last _ _ _ (hv1 v1 n1 rfl)
-  obtain ⟨a1, ha1, e1⟩ := checked_add_ok a0 n1 (by scalar_tac)
-  change Gives (Std.bind (U16Shift v1 a0) fun r => _) _
-  rw [show U16Shift v1 a0 = ok (.Ok v1) from rfl, bind_ok]
-  change Gives (Std.bind (lift (Usize.checked_add a0 n1)) fun o => _) _
-  rw [show lift (Usize.checked_add a0 n1) = ok (some a1) by simp [lift, ha1], bind_ok]
-  -- length, with its rule
-  obtain ⟨s2, o2, hs2, ho2, hv2⟩ := field_read_last u16_be_read_sound bytes a1
-  change Gives (Std.bind (parse.rest bytes a1) fun s => _) _
-  rw [hs2, bind_ok, ho2, bind_ok]
-  rcases o2 with _ | ⟨v2, n2⟩
-  · exact gives_none _
-  obtain ⟨k2, l2, x2⟩ := u16_last _ _ _ (hv2 v2 n2 rfl)
-  obtain ⟨a2, ha2, e2⟩ := checked_add_ok a1 n2 (by scalar_tac)
-  change Gives (Std.bind (U16Shift v2 a1) fun r => _) _
-  rw [show U16Shift v2 a1 = ok (.Ok v2) from rfl, bind_ok]
+  have hsh : ∀ v p, U16Shift v p = ok (.Ok v) := fun _ _ => rfl
+  refine gives_bind
+    (pair_read_gives _ _ u16_be_read_sound hsh bytes 0#usize _ fun n1 =>
+      pair_read_gives _ _ u16_be_read_sound hsh bytes n1 _ fun n2 =>
+        pair_read_gives _ _ u16_be_read_sound hsh bytes n2 _ fun n3 =>
+          pair_read_gives _ _ u16_be_read_sound hsh bytes n3 _ fun n4 =>
+            tuple_read_gives bytes n4)
+    (gives_none _) ?_
+  rintro ⟨⟨v0, v1, v2, v3, ⟨⟩⟩, e⟩ ⟨n0, a0, h0, e0, n1, a1, h1, e1, n2, a2, h2, e2, n3, a3, h3,
+    e3, he⟩
+  simp only at he h0 h1 h2 h3
   change Gives (ite (v2 ≥ 8#u16) _ _) _
   by_cases r2 : v2 ≥ 8#u16
   swap
-  · rw [ite_eq_right r2]
+  · simp only [r2, ↓reduceIte]
     exact gives_none _
-  rw [ite_eq_left r2]
-  change Gives (Std.bind (lift (Usize.checked_add a1 n2)) fun o => _) _
-  rw [show lift (Usize.checked_add a1 n2) = ok (some a2) by simp [lift, ha2], bind_ok]
-  -- checksum
-  obtain ⟨s3, o3, hs3, ho3, hv3⟩ := field_read_last u16_be_read_sound bytes a2
-  change Gives (Std.bind (parse.rest bytes a2) fun s => _) _
-  rw [hs3, bind_ok, ho3, bind_ok]
-  rcases o3 with _ | ⟨v3, n3⟩
-  · exact gives_none _
-  obtain ⟨k3, l3, x3⟩ := u16_last _ _ _ (hv3 v3 n3 rfl)
-  obtain ⟨a3, ha3, e3⟩ := checked_add_ok a2 n3 (by scalar_tac)
-  change Gives (Std.bind (U16Shift v3 a2) fun r => _) _
-  rw [show U16Shift v3 a2 = ok (.Ok v3) from rfl, bind_ok]
-  change Gives (Std.bind (lift (Usize.checked_add a2 n3)) fun o => _) _
-  rw [show lift (Usize.checked_add a2 n3) = ok (some a3) by simp [lift, ha3], bind_ok]
-  -- the header
-  change Gives (Std.bind (udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
-    { source := v0, destination := v1, length := v2, checksum := v3 }) fun h => _) _
-  rw [show udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts.value
-      { source := v0, destination := v1, length := v2, checksum := v3 } =
+  simp only [r2, ↓reduceIte]
+  rw [show udp.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairIntU16BeTupleErrorSeenPartsPairU16PairU16PairU16PairU16Tuple.from_values
+      (v0, (v1, (v2, (v3, ())))) =
       ok { source := v0, destination := v1, length := v2, checksum := v3 } from rfl, bind_ok]
-  refine ⟨some (({ source := v0, destination := v1, length := v2, checksum := v3 } : udp.Header), a3),
+  refine ⟨some (({ source := v0, destination := v1, length := v2, checksum := v3 } : udp.Header), e),
     rfl, ?_⟩
   rintro w hw
   simp only [Option.some.injEq] at hw
   subst hw
+  obtain ⟨k0, l0, x0⟩ := u16_last _ _ _ h0
+  obtain ⟨k1, l1, x1⟩ := u16_last _ _ _ h1
+  obtain ⟨k2, l2, x2⟩ := u16_last _ _ _ h2
+  obtain ⟨k3, l3, x3⟩ := u16_last _ _ _ h3
   have p1 : a0.val = 2 := by simp at e0; omega
   have p2 : a1.val = 4 := by omega
   have p3 : a2.val = 6 := by omega
-  have p4 : a3.val = 8 := by omega
+  have p4 : e.val = 8 := by subst he; omega
   rw [p1] at l1 x1
   rw [p2] at l2 x2
   rw [p3] at l3 x3
