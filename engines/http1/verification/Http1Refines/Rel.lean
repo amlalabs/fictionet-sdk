@@ -310,7 +310,8 @@ def carryOf (W : World B H K C) (s : Engine B H K C HEAD LINES PENDING USER WIRE
 
 * `setup`, `fit`: the machine is set up for what the engine was built with,
   and that is a configuration `Http1::new` accepts.
-* `sound`: no effect found its room missing (`Http1::overrun`).
+* `sound`: the engine flags an overrun only for a stream that broke its contract
+  (a range into a held slot or over the agreed sizes), which has failed.
 * `core`: the protocol state.
 * `ups`, `downs`: the two queues hold the machine's events and writes, the
   write being given (`front`) first; the octet and head counts are theirs.
@@ -320,7 +321,7 @@ structure Rel (W : World B H K C) (X : Codec K C ε HEAD LINES)
     (s : Engine B H K C HEAD LINES PENDING USER WIRE) (a : Conn ε) : Prop where
   setup : a.setup = setupOf X PENDING USER WIRE (s.config, s.server, s.encoder.knowledge, s.clock)
   fit : Fit PENDING USER WIRE s.config
-  sound : s.overrun = false
+  sound : s.overrun = true → a.reader.below = .failed
   core : Core s a.core
   ups : ∃ evs, QueueProofs.Holds s.user evs ∧ evs.map (upOf W) = a.ups
   downs : ∃ ws, QueueProofs.Holds s.wire ws ∧ (s.front.toList ++ ws).map (entryOf W) = a.downs ∧
