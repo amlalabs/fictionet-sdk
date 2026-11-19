@@ -861,9 +861,63 @@ theorem ip_starts :
       · exact ⟨⟨rfl, initial.1, rfl, clock, rfl, rfl, rfl⟩, rfl⟩
       · exact ⟨by rw [cfg], rel, ⟨fun _ => lim, fun _ => rfl⟩, rfl⟩
 
+/-! ## The spec-done checks, from the house theorems
+
+Check 1 (memory bound) is `ip_memory`: in every state the layer reaches from
+a start, by any steps from below and above and any pulls, the engine's
+storage is within its budget and is the storage of a spec machine that fits
+the budget and every table's rows. Check 2 (the engine spec refines the
+protocol spec) is carried by `IpSpec.run_admitted` (`IpMachineRuns.lean`):
+every run of the machine is a run of `Admitted` steps, which is what each
+protocol contract is proved over. Check 3 (interface agreement) is the four
+item maps of `ipMachine`: `linkInput`, `output`, `ask` and `frame` read the
+Rust items as the `StackBoundary` records. Check 4 (no deadlock) is
+`ip_progress` with `ip_refines`: every step returns, a step with room and
+an input offered takes one, a step that did nothing changed nothing, and no
+room has a cause. -/
+
+/-- The machine over the Rust's items has the laws of every spec: its
+trace records what it took and gave, and every state a run reaches has the
+invariant. -/
+theorem ip_laws (c : config.Config) (now : U64) :
+    (ipMachine bytes (Q := Q) (S := S) (F := F) (H := H) c now).Laws := by
+  unfold ipMachine
+  exact Spec.over_laws (IpSpec.machine_laws _ _) _ _ _ _
+
+/-- Check 4, no deadlock, for the machine over the Rust's items
+(`IpSpec.machine_progress`). -/
+theorem ip_progress (c : config.Config) (now : U64) :
+    (ipMachine bytes (Q := Q) (S := S) (F := F) (H := H) c now).Progress := by
+  unfold ipMachine
+  exact Spec.over_progress (IpSpec.machine_progress _ _) _ _ _ _
+
+/-- Check 1, the memory bound, on the Rust state. In every state the layer
+reaches from a start (`Machines.Reach`: steps from below and from above on
+any sources, pulls and skips of both outputs), the engine's storage count is
+within the configured budget, and it is the storage of a spec machine the
+engine is related to, which fits the budget and every table's rows. -/
+theorem ip_memory {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
+    (steps : Steps bytes inst (Q := Q) (S := S) (F := F) (H := H)) (c : config.Config)
+    (now : U64) {s s' : layer.IpLayer B Q S F H}
+    {a : IpSpec.Shell × Trace (layer.Link B) (engine.Output B) (layer.Request B)
+      (engine.Frame B)}
+    (init : (ipMachine bytes (Q := Q) (S := S) (F := F) (H := H) c now).init a)
+    (rel : RelOver bytes s a)
+    (reach : Reach (ipLayer (Q := Q) (S := S) (F := F) (H := H) inst) s s') :
+    s'.ip.storage.val ≤ s'.ip.config.state_budget.val ∧
+      ∃ m, Rel bytes s'.ip m ∧ m.Fits (conf s'.ip.config Q S F H) ∧
+        m.storage = s'.ip.storage.val := by
+  have L := ip_laws bytes (Q := Q) (S := S) (F := F) (H := H) c now
+  obtain ⟨a', r', -⟩ :=
+    (ip_refines bytes inst laws steps c now).reach L rel (L.inv_init init) reach
+  exact ⟨Rel.room bytes r'.2.1, a'.1.machine, r'.2.1, r'.2.1.fits, r'.2.1.storage⟩
+
 end Layer
 
 end IpRust
 
 #print axioms IpRust.ip_refines
 #print axioms IpRust.ip_starts
+#print axioms IpRust.ip_laws
+#print axioms IpRust.ip_progress
+#print axioms IpRust.ip_memory
