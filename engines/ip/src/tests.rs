@@ -14,7 +14,7 @@ use crate::config::MIN_STATE_BUDGET;
 use crate::engine::{
     delivered_storage, frame_storage, outgoing_storage, output_storage, slot_storage,
 };
-use crate::send::sent_storage;
+use crate::send::{beyond, sent_storage, uncountable};
 use crate::{
     Address, Buffer, Chain, Config, END, Handle, Held, Ip, Key, LinkCast, Links, List, Local4,
     Message, Output, Recent, Send, Set256,
@@ -1053,6 +1053,7 @@ fn sends_with_options_go_out_stamped_or_are_refused() {
         std::vec![130, 4, 0, 0],
         // Loose and Strict Source Routes together.
         std::vec![131, 7, 4, 192, 0, 2, 7, 137, 7, 4, 192, 0, 2, 8],
+        std::vec![137, 7, 4, 192, 0, 2, 8, 131, 7, 4, 192, 0, 2, 7],
         // A nonzero octet after End of Option List.
         std::vec![0, 0, 1, 0],
         // A Timestamp of flag 2, and a misaligned pointer.
@@ -1472,6 +1473,43 @@ fn a_large_send_goes_in_fragments() {
         assert_eq!(small.storage(), kept + 9);
         assert!(small.step(Message::Tick(small.now() + 10_000_000)));
         assert_eq!(small.storage(), 0);
+    }
+}
+
+/// The fragments follow RFC 791 3.2's procedure: the first carries its room
+/// cut to a multiple of eight, and each remainder goes whole when it fits
+/// after a later header. 97 data octets at an MTU of 70 with 20-octet headers
+/// go as 48 then 49 (not 48, 48 and 1); every length is checked against the
+/// procedure computed here.
+#[test]
+fn fragments_follow_the_rfc_791_procedure() {
+    let mut cfg = config();
+    cfg.mtu4 = 70;
+    let mut e = Engine::new(cfg, 0).unwrap();
+    for length in 51..400usize {
+        let payload = std::vec![7u8; length];
+        let request = udp_send([192, 0, 2, 9], false, &payload);
+        assert!(e.step(Message::Send(request)));
+        let mut frames = Vec::new();
+        while let Some(f) = e.take_transmitted() {
+            frames.push(frame_bytes(&f));
+        }
+        let mut expected = std::vec![48usize];
+        let mut rest = length - 48;
+        while rest > 50 {
+            expected.push(48);
+            rest -= 48;
+        }
+        expected.push(rest);
+        let sizes: Vec<usize> = frames.iter().map(|f| f.len() - 20).collect();
+        assert_eq!(sizes, expected, "length {length}");
+        assert_eq!(tiled(&frames, 70, &[], &[]), payload);
+        if length == 97 {
+            assert_eq!(sizes, [48, 49]);
+        }
+        assert!(e.take_received().is_none());
+        assert_eq!(recount(&mut e), e.storage());
+        assert!(e.step(Message::Tick(e.now() + 10_000_000)));
     }
 }
 
@@ -2523,5 +2561,53 @@ fn a_redirect_from_a_failed_gateway_reuses_its_mark() {
             assert_eq!(e.storage(), before);
         }
         assert_eq!(recount(&mut e), e.storage());
+    }
+}
+
+/// The size tests of a send never add two lengths in 64 bits: `beyond` is
+/// the sum compared in 128 bits, and `uncountable` says whether the refusal's
+/// charge passes `u64::MAX`, for lengths up to the largest a range declares.
+#[test]
+fn send_sizes_are_compared_without_overflow() {
+    let mut rng = Rng(0x5eed_0b16);
+    let edge = |rng: &mut Rng| match rng.below(4) {
+        0 => rng.below(70_000),
+        1 => u64::MAX - rng.below(70_000),
+        2 => (1 << 63) + rng.below(70_000) - 35_000,
+        _ => rng.next(),
+    };
+    for _ in 0..20_000 {
+        let (head, payload, limit) = (rng.below(61), edge(&mut rng), edge(&mut rng));
+        assert_eq!(
+            beyond(head, payload, limit),
+            head as u128 + payload as u128 > limit as u128
+        );
+        let options = edge(&mut rng);
+        let ipv6 = rng.below(2) == 0;
+        let address = if ipv6 { Address::V6(1) } else { Address::V4(1) };
+        let declared = |len: u64| Held {
+            buf: buf(Vec::new()),
+            span: fictionet_codec::parse::Span {
+                start: 0,
+                end: len as usize,
+            },
+        };
+        let request = Send {
+            source: address,
+            destination: address,
+            protocol: 17,
+            tos: 0,
+            hop_limit: None,
+            dont_fragment: true,
+            options: declared(options),
+            payload: declared(payload),
+            receiver_limit: None,
+            initializing: false,
+        };
+        let charge = 1
+            + 2 * address.octets() as u128
+            + request.options.len() as u128
+            + request.payload.len() as u128;
+        assert_eq!(uncountable(&request), charge > u64::MAX as u128);
     }
 }

@@ -18,17 +18,22 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
+/-- [fictionet_engine_ip::send::room_after]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.room_after
+  (emtu : Std.U64) (header : Std.Usize) : Result Std.U64 := do
+  let i ← lift (UScalar.cast .U64 header)
+  if emtu > i
+  then let i1 ← lift (UScalar.cast .U64 header)
+       emtu - i1
+  else ok 0#u64
+
 /-- [fictionet_engine_ip::send::fragment_room]:
     Source: 'engines/ip/src/send.rs' -/
 def send.fragment_room
   (emtu : Std.U64) (header : Std.Usize) : Result Std.U64 := do
-  let i ← lift (UScalar.cast .U64 header)
-  if emtu > i
-  then
-    let i1 ← lift (UScalar.cast .U64 header)
-    let i2 ← emtu - i1
-    let i3 ← i2 / 8#u64
-    i3 * 8#u64
-  else ok 0#u64
+  let i ← send.room_after emtu header
+  let i1 ← i / 8#u64
+  i1 * 8#u64
 
 end fictionet_engine_ip
