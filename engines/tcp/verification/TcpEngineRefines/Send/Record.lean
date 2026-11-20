@@ -399,7 +399,7 @@ theorem stamp_entry_spec (W : World B S)
     have lens := sv.entries.length_eq
     have hjl : j.val < s.sent.len.val := by
       rw [← ringEntries_length s.sent sv.len, lens]; exact jo
-    obtain ⟨old, hget, hold⟩ := get_spec s.sent sv.head sv.len j hjl
+    obtain ⟨old, -, hold⟩ := get_spec s.sent sv.head sv.len j hjl
     have hrel : SentRel base text old t.outstanding[j.val] := by
       rw [List.getElem?_eq_some_iff] at hold
       obtain ⟨hjr, hold⟩ := hold
@@ -408,11 +408,11 @@ theorem stamp_entry_spec (W : World B S)
     let stamp : Option (U32 × U64) := p.options.timestamps.map (fun ts => (ts.value, s.tcb.now))
     have hrel' : SentRel base text { old with ts := stamp } t.outstanding[j.val] := by
       cases hrel; constructor <;> assumption
-    obtain ⟨q', hset, -, -, hview⟩ := sent_set_spec s.sent base text t.outstanding (liveStamps t) sv
-      (ends_nodup sv chain) j old hold { old with ts := stamp } t.outstanding[j.val] hrel' rfl
+    obtain ⟨q', hset, -, -, hview⟩ := sent_stamp_spec s.sent base text t.outstanding (liveStamps t) sv
+      (ends_nodup sv chain) j old hold stamp t.outstanding[j.val] hrel'
     refine ⟨q', ?_, ?_⟩
     · unfold rules.Tcp.stamp_entry
-      simp only [hnx, bind_ok, hpos, ↓reduceIte, hi, he, above, ho, hget]
+      simp only [hnx, bind_ok, hpos, ↓reduceIte, hi, he, above, ho]
       split
       · rename_i heq
         simp only [stamp, heq, Option.map_none] at hset

@@ -11,12 +11,11 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.send_SentRing_slot
 public import FictionetEngineTcp.Groups.rules_record_sacks_loop
 public import FictionetEngineTcp.Groups.rules_record_clock
 public import FictionetEngineTcp.Groups.rules_record_ack
 public import FictionetEngineTcp.Groups.send_Sent_length
-public import FictionetEngineTcp.Groups.send_texts
+public import FictionetEngineTcp.Groups.send_SentRing_stamp
 public import FictionetEngineTcp.Groups.types_Payload_wide_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -103,12 +102,11 @@ def rules.Tcp.stamp_entry
       match o with
       | none => ok self
       | some j =>
-        let entry ← send.SentRing.get self.sent j
-        let o1 ←
+        let ts ←
           match p.options.timestamps with
           | none => ok none
-          | some ts => ok (some (ts.value, self.tcb.now))
-        let sr ← send.SentRing.set self.sent j { entry with ts := o1 }
+          | some ts1 => ok (some (ts1.value, self.tcb.now))
+        let sr ← send.SentRing.stamp self.sent j ts
         ok { self with sent := sr }
     else ok self
   else ok self
