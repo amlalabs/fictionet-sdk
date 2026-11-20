@@ -66,6 +66,18 @@ theorem priorIdx_take (ig : List Nat) (pay : List Bytes) {i j : Nat} (h : i ≤ 
   simp only [List.mem_range] at hx
   rw [epochIdxExcept_take ig pay (by omega)]
 
+/-- With strict KEX the sequence number of packet i is the number of earlier
+packets of its epoch. -/
+theorem seqAt_on (ig : List Nat) (pay : List Bytes) (i : Nat) :
+    seqAt .on ig pay i = seqNo (priorIdx ig pay i).length := rfl
+
+/-- A packet's sequence number depends only on the payloads before it. -/
+theorem seqAt_take (strict : Strict) (ig : List Nat) (pay : List Bytes) {i j : Nat} (h : i ≤ j) :
+    seqAt strict ig (pay.take j) i = seqAt strict ig pay i := by
+  cases strict
+  · rfl
+  · rw [seqAt_on, seqAt_on, priorIdx_take ig pay h]
+
 /-! ## Picking -/
 
 theorem pick_congr {l₁ l₂ : List Bytes} {is : List Nat} (h : ∀ i ∈ is, l₁[i]? = l₂[i]?) :

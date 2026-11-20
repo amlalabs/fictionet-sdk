@@ -3,10 +3,11 @@ import Validate
 /-! # IP steps
 
 `step_refines`: one `SM<IpInput>::step` over any ordered, finite source of
-datagrams and ICMP errors takes inputs in order while no verdict waits, and
-leaves the rest with the source. Each input it takes is the spec's
-`ipInput`; each it leaves is the spec's `ipFull`, refused with nothing
-changed. It reports progress exactly when it took one. -/
+datagrams and ICMP errors takes inputs in order while no verdict waits and no
+endpoint's reports are full, and leaves the rest with the source. Each input
+it takes is the spec's `ipInput`; each it leaves is the spec's `ipFull`,
+refused with nothing changed. It reports progress exactly when it took
+one. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_udp UdpRefines UdpEngine
@@ -38,11 +39,26 @@ def shown (k n : Nat) : List UdpSpec.Observation :=
 
 /-- The engine's room for an input from IP is the spec's. -/
 theorem ip_room_rel (bytes : B → List UdpSpec.Octet) (s : Udp P B N M) (a : UdpSpec.State)
-    (h : Rel bytes s a) : s.verdict.isNone = UdpSpec.ipRoom a := by
+    (h : Rel bytes s a) :
+    (s.verdict.isNone && decide (s.full = 0#usize)) = UdpSpec.ipRoom a := by
   have hv := h.ip.2.1
+  have hf : decide (s.full = 0#usize) = !UdpSpec.reportsFull a := by
+    cases hr : UdpSpec.reportsFull a
+    · have hz := (fullCount_eq_zero a).mpr hr
+      have : s.full = 0#usize := UScalar.eq_of_val_eq (by rw [h.full, hz]; rfl)
+      simp [this]
+    · have hz : fullCount a ≠ 0 := fun e => by rw [(fullCount_eq_zero a).mp e] at hr; cases hr
+      have : s.full ≠ 0#usize := fun e => hz (by rw [← h.full, e]; rfl)
+      simp [this]
   unfold UdpSpec.ipRoom
-  rw [← hv]
+  rw [← hv, hf]
   cases s.verdict <;> rfl
+
+/-- Room for an input from IP means no endpoint's reports are full. -/
+theorem reports_room (a : UdpSpec.State) (room : UdpSpec.ipRoom a = true) :
+    UdpSpec.reportsFull a = false := by
+  simp only [UdpSpec.ipRoom, Bool.and_eq_true, Bool.not_eq_true'] at room
+  exact room.2
 
 /-- With no room, every input from IP is refused and nothing changes. -/
 theorem refused_run (bytes : B → List UdpSpec.Octet) (a : UdpSpec.State)
@@ -55,19 +71,20 @@ theorem refused_run (bytes : B → List UdpSpec.Octet) (a : UdpSpec.State)
 /-- Every input from IP, as the spec's `ipInput`. -/
 theorem ip_input_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
-    (s : Udp P B N M) (a : UdpSpec.State) (h : Rel bytes s a) (x : IpInput B) :
+    (s : Udp P B N M) (a : UdpSpec.State) (h : Rel bytes s a)
+    (room : UdpSpec.reportsFull a = false) (x : IpInput B) :
     ∃ s', Udp.ip_input ipI asRef s x = ok s' ∧
       Rel bytes s' (UdpSpec.ipInput a (ipInputOf bytes x)) ∧ s'.ip = s.ip := by
   cases x with
   | Datagram p =>
     obtain ⟨v, s', hr, hrel, hip⟩ := UdpValidate.receive_refines bytes ipI asRef hasRef s a h p
     exact ⟨_, by simp [Udp.ip_input, hr], hrel, hip⟩
-  | Icmp e => exact receive_icmp_refines bytes ipI asRef hasRef s a h e
+  | Icmp e => exact receive_icmp_refines bytes ipI asRef hasRef s a h room e
 
 /-- The translated input loop terminates. It takes the first `k` queued
 inputs, in order, as their spec transitions, and leaves the rest with the
-source, refused: it stops only when the source is empty or a verdict
-waits. -/
+source, refused: it stops only when the source is empty, a verdict waits, or
+an endpoint's reports are full. -/
 theorem loop_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
     (src : fictionet_core.Source I (fictionet_core.stack.Up (IpInput B))) (held : I → List (IpInput B))
@@ -83,38 +100,39 @@ theorem loop_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   induction xs with
   | nil =>
     intro s a h i hi hx took
-    cases hroom : s.verdict.isNone with
+    cases hroom : (s.verdict.isNone && decide (s.full = 0#usize)) with
     | false =>
       refine ⟨s, a, i, 0, le_refl _, ?_, hi, by rw [hx]; rfl, h, .nil a,
         fun hk => absurd hk (by simp), rfl⟩
-      rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop]
-      simp [ip_room_spec, hroom]
+      rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop, ip_room_spec, hroom]
+      simp
     | true =>
       obtain ⟨i', hi', hn, hh⟩ := hs i hi
       rw [hx] at hn hh
       refine ⟨s, a, i', 0, le_refl _, ?_, hi', hh, h, .nil a, fun hk => absurd hk (by simp), rfl⟩
-      rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop]
-      simp [ip_room_spec, hroom, hn]
+      rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop, ip_room_spec, hroom]
+      simp [hn]
   | cons x xs ih =>
     intro s a h i hi hx took
-    cases hroom : s.verdict.isNone with
+    cases hroom : (s.verdict.isNone && decide (s.full = 0#usize)) with
     | false =>
       have busy : UdpSpec.ipRoom a = false := by rw [← ip_room_rel bytes s a h, hroom]
       refine ⟨s, a, i, 0, Nat.zero_le _, ?_, hi, by rw [hx]; rfl, h, ?_, fun _ => busy, rfl⟩
-      · rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop]
-        simp [ip_room_spec, hroom]
+      · rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop, ip_room_spec, hroom]
+        simp
       · simpa [shown] using refused_run bytes a busy (x :: xs)
     | true =>
       have room : UdpSpec.ipRoom a = true := by rw [← ip_room_rel bytes s a h, hroom]
       obtain ⟨i1, hi1, hn, hh⟩ := hs i hi
       rw [hx] at hn hh
-      obtain ⟨s1, hstep, hrel, hip1⟩ := ip_input_refines bytes ipI asRef hasRef s a h x
+      obtain ⟨s1, hstep, hrel, hip1⟩ := ip_input_refines bytes ipI asRef hasRef s a h
+        (reports_room a room) x
       obtain ⟨s', a', i', k, hk, hloop, hi', he, hrel', hrun, hstop, hip'⟩ :=
         ih s1 _ hrel i1 hi1 hh true
       refine ⟨s', a', i', k + 1, by simp; omega, ?_, hi', by simpa using he, hrel', ?_,
         fun hlt => hstop (by simp at hlt; omega), hip'.trans hip1⟩
-      · rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop]
-        simpa [ip_room_spec, hroom, hn, hstep] using hloop
+      · rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop, ip_room_spec, hroom]
+        simpa [hn, hstep] using hloop
       · have hobs : shown (k + 1) (x :: xs).length = .stepped true :: shown k xs.length := by
           simp [shown, List.replicate_succ]
         rw [hobs]
@@ -122,8 +140,8 @@ theorem loop_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
 
 /-- A whole IP step is total and reports progress exactly when it took an
 input. It takes the first `k` inputs and leaves the rest with the source,
-refused, only when a verdict waits; its final state refines the spec run of
-all of them. -/
+refused, only when a verdict waits or an endpoint's reports are full; its
+final state refines the spec run of all of them. -/
 theorem step_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
     (src : fictionet_core.Source I (fictionet_core.stack.Up (IpInput B))) (held : I → List (IpInput B))

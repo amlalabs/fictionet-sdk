@@ -929,13 +929,14 @@ X.680 41.6, 41.7 and ISO/IEC 10646:2003 7 b)). An allocated position is a
 scalar value and is not one of the permanently reserved positions
 (`Charsets.IsUcs.scalar`).
 
-UTF8String follows the formats this spec serves, not the dated reference:
-RFC 5280 defines the UTF8String of DirectoryString (4.1.2.4) with "The
-content of this type conforms to RFC 3629" (Appendix A.1), and RFC 3629
-section 3 defines UTF-8 for every Unicode scalar
-value, U+0000 to U+10FFFF without the surrogates D800 to DFFF. So a
-UTF8String holds any scalar value (`Charsets.IsScalar`), whichever version
-of Unicode assigned it. -/
+UTF8String has the repertoire of UniversalString. X.680 41.16: "UTF8String
+is synonymous with UniversalString at the abstract level and can be used
+wherever UniversalString is used". X.680 clause 2: "This Recommendation |
+International Standard is based on ISO/IEC 10646:2003 and the Unicode
+standard version 3.2.0:2002. It cannot be applied using later versions of
+these two standards." So a UTF8String holds the code positions ISO/IEC
+10646:2003 allocates (`Charsets.IsUcs`), which are scalar values
+(`Charsets.IsUcs.scalar`), in the UTF-8 of RFC 3629. -/
 def StringContent : StringKind → Bytes → List Nat → Prop
   -- X.690 8.23.10: ISO/IEC 10646 Annex D in the fewest octets, with no
   -- announcers or escape sequences. Unlike 8.23.9, this clause does not
@@ -944,7 +945,7 @@ def StringContent : StringKind → Bytes → List Nat → Prop
   -- select the meaning or grammar of such control functions.
   | .utf8, c, chars =>
     c.map UInt8.toNat = chars.flatMap utf8Encode ∧
-    (∀ ch, ch ∈ chars → Charsets.IsScalar ch) ∧ NoEscapeSequence chars
+    (∀ ch, ch ∈ chars → Charsets.IsUcs ch) ∧ NoEscapeSequence chars
   -- X.680 41.2 Table 9: digits and SPACE; X.690 8.23.4: coded as in
   -- VisibleString; Table 3: no escape sequences.
   | .numeric, c, chars =>

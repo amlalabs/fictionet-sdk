@@ -28,4 +28,20 @@ def Error.Insts.CoreCmpPartialEqError.eq
   let other1 := read_discriminant other
   ok (self1 = other1)
 
+/-- Trait implementation: [fictionet_proto_jose::{impl core::cmp::PartialEq<fictionet_proto_jose::Error> for fictionet_proto_jose::Error}]
+    Source: 'protocols/jose/src/lib.rs' -/
+@[reducible]
+def Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq Error Error := {
+  eq := Error.Insts.CoreCmpPartialEqError.eq
+}
+
+/-- Trait implementation: [fictionet_proto_jose::{impl core::cmp::Eq for fictionet_proto_jose::Error}]
+    Source: 'protocols/jose/src/lib.rs' -/
+@[reducible]
+impl_def Error.Insts.CoreCmpEq : core.cmp.Eq Error := {
+  partialEqInst := Error.Insts.CoreCmpPartialEqError
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    Error.Insts.CoreCmpEq
+}
+
 end fictionet_proto_jose

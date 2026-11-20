@@ -6,10 +6,9 @@ public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Strict
-public import FictionetEngineSsh.Groups.ring_Ring_impl_len
-public import FictionetEngineSsh.Groups.engine_Ssh_strict_refuses
+public import FictionetEngineSsh.Groups.engine_Ssh_skipping
 public import FictionetEngineSsh.Groups.step_Observation
-public import FictionetEngineSsh.Groups.step_Ssh_notice_room
+public import FictionetEngineSsh.Groups.step_Ssh_receive_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,20 +46,16 @@ def step.Ssh.on_receive
     else
       if self.identification_sent
       then
-        let i ← ring.Ring.impl.len self.inbox
-        if i >= self.settings.inbox_limit
-        then ok (none, self)
-        else
-          let b1 ←
-            step.Ssh.notice_room worldBytesInst worldWorldInst
-              worldAccountsInst self
-          if b1
-          then
-            let self1 ←
-              engine.Ssh.receive worldBytesInst worldWorldInst
-                worldAccountsInst self message payload
-            ok (some step.Observation.None, self1)
-          else ok (none, self)
+        let b1 ←
+          step.Ssh.receive_room worldBytesInst worldWorldInst worldAccountsInst
+            self
+        if b1
+        then
+          let self1 ←
+            engine.Ssh.receive worldBytesInst worldWorldInst worldAccountsInst
+              self message payload
+          ok (some step.Observation.None, self1)
+        else ok (none, self)
       else ok (none, self)
 
 end fictionet_engine_ssh

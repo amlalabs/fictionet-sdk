@@ -1,6 +1,6 @@
 module
 
-public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject
+public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_member_loop
 public import JoseAsciiAgreement
 public import JoseBuffers
 public import JoseProtoSpec

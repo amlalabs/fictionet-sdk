@@ -33,4 +33,79 @@ def compact.add_delimiter
     let i1 ← «at» + 1#usize
     ok (core.result.Result.Ok i1, output1)
 
+/-- [fictionet_proto_jose::compact::append_segment]:
+    Source: 'protocols/jose/src/compact.rs' -/
+def compact.append_segment
+  {B : Type _} (Base64UrlInst : compact.Base64Url B) (bytes : Slice Std.U8)
+  (output : Slice Std.U8) (delimiter : Std.Usize) :
+  Result ((core.result.Result Std.Usize Error) × (Slice Std.U8))
+  := do
+  let (r, output1) ← compact.add_delimiter output delimiter
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (s, index_mut_back) ←
+      core.slice.index.Slice.index_mut
+        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) output1
+        { start := val }
+    let (r1, s1) ← Base64UrlInst.encode bytes s
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let i ← val + val1
+      let output2 := index_mut_back s1
+      ok (core.result.Result.Ok i, output2)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Std.Usize (core.convert.FromSame Error) residual
+      let output2 := index_mut_back s1
+      ok (r2, output2)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.Usize (core.convert.FromSame Error) residual
+    ok (r1, output1)
+
+/-- [fictionet_proto_jose::compact::encode_signing_input]:
+    Source: 'protocols/jose/src/compact.rs'
+    Visibility: public -/
+def compact.encode_signing_input
+  {B : Type _} (Base64UrlInst : compact.Base64Url B) (header : Slice Std.U8)
+  (payload : Slice Std.U8) (output : Slice Std.U8) :
+  Result ((core.result.Result Std.Usize Error) × (Slice Std.U8))
+  := do
+  let (r, output1) ← Base64UrlInst.encode header output
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    compact.append_segment Base64UrlInst payload output1 val
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.Usize (core.convert.FromSame Error) residual
+    ok (r1, output1)
+
+/-- [fictionet_proto_jose::compact::encode_jws]:
+    Source: 'protocols/jose/src/compact.rs'
+    Visibility: public -/
+def compact.encode_jws
+  {B : Type _} (Base64UrlInst : compact.Base64Url B) (header : Slice Std.U8)
+  (payload : Slice Std.U8) (signature : Array Std.U8 64#usize)
+  (output : Slice Std.U8) :
+  Result ((core.result.Result Std.Usize Error) × (Slice Std.U8))
+  := do
+  let (r, output1) ←
+    compact.encode_signing_input Base64UrlInst header payload output
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let s ← lift (Array.to_slice signature)
+    compact.append_segment Base64UrlInst s output1 val
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.Usize (core.convert.FromSame Error) residual
+    ok (r1, output1)
+
 end fictionet_proto_jose

@@ -109,7 +109,7 @@ module `Http2EngineSpec.Framing`; their `Http2` names are preserved.
 | §6.9.1 | Do not send more DATA than either available window permits. | `fitsWindows`, `sendViolations` |
 | §6.9.1 | Never let a send window exceed 2147483647; an overflowing update terminates the stream or connection with FLOW_CONTROL_ERROR. | `windowUpdateViolations`, `Conn.applyAccepted` |
 | §6.9.2 | Adjust all maintained stream windows by an initial-window setting delta. | `initialWindowViolations`, `Conn.applyAccepted`, `Conn.afterRecv` |
-| §6.9.2 | Track negative windows and send no new flow-controlled data until positive. | `Conn.sendStreamDelta`, `Conn.sendStreamBlocked`, `fitsWindows` |
+| §6.9.2 | Track negative windows and send no new flow-controlled data until positive. | `Conn.sendStreamDelta`, `Conn.sendStreamBlocked`, `Conn.blockNegativeWindows`, `Conn.unblockPositiveWindow`, `fitsWindows` |
 | §6.9.2 | An initial-window change overflowing any window causes connection FLOW_CONTROL_ERROR. | `initialWindowViolations` |
 | §6.9.3 | Be prepared for DATA already in flight after reducing a receive window. | `Conn.localViews`, `receiveViolationsAt`, `Conn.localInitialWindowMax` |
 | §6.10 | Without END_HEADERS, CONTINUATION must continue on the same stream; reject other frames with connection PROTOCOL_ERROR. | `fieldBlockViolations`, `sendViolations` |
@@ -332,10 +332,12 @@ input (§5.4.3, §6.5), and closing the connection (§5.4.1).
   now or after opening it); a WINDOW_UPDATE or SETTINGS change that takes
   such a window above 2^31-1 is an error. A stream in half-closed (local) or
   closed has no send window to overflow.
-* §6.9.2: a window that became negative remains blocked at zero, until it
-  becomes positive. WINDOW_UPDATE normally restores credit; an increase in
-  SETTINGS_INITIAL_WINDOW_SIZE can also restore positive credit because it
-  adjusts the same window. Empty END_STREAM remains allowed (§6.9.1).
+* §6.9.2: a window that a SETTINGS_INITIAL_WINDOW_SIZE change made negative
+  stays blocked "until it receives WINDOW_UPDATE frames that cause the
+  flow-control window to become positive". An increase in
+  SETTINGS_INITIAL_WINDOW_SIZE adjusts the same window but does not end the
+  block: the text names WINDOW_UPDATE frames. Empty END_STREAM remains
+  allowed (§6.9.1).
 * The frames that report an error (RST_STREAM, GOAWAY) obey the ordering
   rules of the other frames: they go out after the preface (§3.4), outside a
   field block of this endpoint (§4.3), and after any owed SETTINGS
@@ -983,7 +985,9 @@ def Frame.endsBlock : Frame → Bool
   | _ => false
 
 /-- RFC 7541 §5.1: limits no integer read from `bs` reaches. These checks
-set no integer limit of their own. -/
+set no integer limit of their own; a receiver's implementation limits enter
+the framing rules as its own judgement (`Env.integerLimitExceeded` in the
+engine spec's `Framing`). -/
 def hpackIntLimits (n : Nat) (bs : Bytes) : Fictionet.Spec.Huffman.IntLimits :=
   ⟨2 ^ n + 2 ^ (7 * bs.length), bs.length⟩
 

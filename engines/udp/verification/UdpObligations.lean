@@ -232,11 +232,16 @@ theorem commandOf_un (c : UdpSpec.Command)
 
 /-! ## One action, one call of the Rust API -/
 
-/-- A source holding at most one input: `next` gives it and leaves none. -/
+/-- A source holding at most one input: `next` gives it and leaves none;
+`front` shows it and `discard` leaves none, as `next` does. It has no octets
+beside its input. -/
 def once (T : Type) : fictionet_core.Source (Option T) T where
   next o := ok (o, none)
   ready _ := ok (Slice.from [] (Nat.zero_le _))
   skip o _ := ok o
+  front o := ok o
+  discard _ := ok none
+  octets _ := ok (Slice.from [] (Nat.zero_le _), Slice.from [] (Nat.zero_le _))
 
 theorem once_ordered :
     UdpIpSteps.Ordered (once (IpInput Buf)) (fun o => o.toList) (fun _ => True) := by
@@ -581,8 +586,9 @@ theorem rust_refines_protocol (N M : Usize) (room : 0 < M.val) (c : UdpSpec.Conf
     (below : UdpSpec.IpBelow addresses ip) (st : Udp Host Buf N M)
     (hs : (rust N M).start c addresses ip = some st) (acts : List UdpSpec.Action)
     (taken : ∀ a ∈ acts, a.Carries Usize.max)
-    (fed : UdpSpec.HostFed ⟨addresses, ip⟩ acts) :
-    ∀ o ∈ ((rust N M).run st acts).1, o.OnWire c.requireChecksum :=
+    (invalid : List UdpSpec.Address → UdpSpec.Address → Bool)
+    (fed : UdpSpec.HostFed invalid ⟨addresses, ip⟩ acts) :
+    ∀ o ∈ ((rust N M).run st acts).1, o.OnWire invalid c.requireChecksum :=
   (UdpSpec.run_refines_protocol c addresses ip below
     (rust_runs N M room c addresses ip st hs acts taken) fed).1
 
@@ -602,8 +608,12 @@ theorem rust_sized (N M : Usize) (room : 0 < M.val) (c : UdpSpec.Config)
     within
 
 /-- From every reachable translated state, after the actual three drain
-calls, every input from IP and every command is consumed, and every
-command gets its own kind of answer. No assumption that slots are already
+calls, every command is consumed and gets its own kind of answer, and every
+input from IP is consumed unless some binding holds `reportCapacity` unread
+ICMP error reports (RFC 1122 4.1.3.3: UDP takes an error from IP only when it
+can pass it up). Then that binding holds a delivery the application can read,
+which frees the room (`UdpSpec.reachable_progress`,
+`UdpSpec.refused_input_has_cause`). No assumption that slots are already
 free is needed. -/
 theorem rust_progress (N M : Usize) (room : 0 < M.val) (st : Udp Host Buf N M)
     (reachable : (rust N M).Reachable st) :
@@ -611,7 +621,10 @@ theorem rust_progress (N M : Usize) (room : 0 < M.val) (st : Udp Host Buf N M)
     UdpSpec.userRoom ((rust N M).view after) = true ∧
       ((rust N M).view after).verdict = none ∧
       (∀ i, (UdpSpec.Action.ipStep (some i)).Carries Usize.max →
+        UdpSpec.reportsFull ((rust N M).view after) = false →
         ((rust N M).step after (.ipStep (some i))).1 = .stepped true) ∧
+      (UdpSpec.reportsFull ((rust N M).view after) = true →
+        ∃ b ∈ ((rust N M).view after).bound, ((rust N M).view after).inbox b ≠ []) ∧
       ∀ cmd, (UdpSpec.Action.userStep (some cmd)).Carries Usize.max →
         ((rust N M).step after (.userStep (some cmd))).1 = .stepped true ∧
         ((∃ b, cmd = .unbind b ∧
@@ -629,12 +642,25 @@ theorem rust_progress (N M : Usize) (room : 0 < M.val) (st : Udp Host Buf N M)
     .drainIp (by trivial) reach1
   have reach3 := UdpSpec.Engine.Reachable.step (e := rust N M)
     .drainIp (by trivial) reach2
-  have ipFree : UdpSpec.ipRoom ((rust N M).view
-      ((rust N M).run st [.drainAnswer, .drainIp, .drainIp]).2) = true := by
-    simp [UdpSpec.ipRoom, verdict]
-  refine ⟨free, verdict, fun i taken => ?_, fun cmd taken => ?_⟩
-  · exact ((UdpSpec.ip_input_handled _ i).2 _ _
+  have positive : 0 < ((rust N M).view
+      ((rust N M).run st [.drainAnswer, .drainIp, .drainIp]).2).reportCapacity := by
+    obtain ⟨a, g⟩ := reachable_good _ reach3
+    have e : view ((rust N M).run st [.drainAnswer, .drainIp, .drainIp]).2 = a := g.view
+    show 0 < (view _).reportCapacity
+    rw [e]
+    exact g.rel.reportsPositive
+  refine ⟨free, verdict, fun i taken notFull => ?_, fun full => ?_, fun cmd taken => ?_⟩
+  · have ipFree : UdpSpec.ipRoom ((rust N M).view
+        ((rust N M).run st [.drainAnswer, .drainIp, .drainIp]).2) = true := by
+      simp [UdpSpec.ipRoom, verdict, notFull]
+    exact ((UdpSpec.ip_input_handled _ i).2 _ _
       (obligations.refines _ _ reach3 taken)).2 ipFree |>.1
+  · have refused : UdpSpec.ipRoom ((rust N M).view
+        ((rust N M).run st [.drainAnswer, .drainIp, .drainIp]).2) = false := by
+      simp [UdpSpec.ipRoom, full]
+    rcases UdpSpec.refused_input_has_cause _ positive refused with held | held
+    · rw [verdict] at held; cases held
+    · exact held
   · exact ((UdpSpec.command_handled _ cmd).2 _ _
       (obligations.refines _ _ reach3 taken)).2 free
 
@@ -653,7 +679,8 @@ theorem rust_ip_output_shape (N M : Usize) (room : 0 < M.val) (c : UdpSpec.Confi
     (below : UdpSpec.IpBelow addresses ip) (st : Udp Host Buf N M)
     (hs : (rust N M).start c addresses ip = some st) (acts : List UdpSpec.Action)
     (taken : ∀ a ∈ acts, a.Carries Usize.max)
-    (fed : UdpSpec.HostFed ⟨addresses, ip⟩ acts) :
+    (invalid : List UdpSpec.Address → UdpSpec.Address → Bool)
+    (fed : UdpSpec.HostFed invalid ⟨addresses, ip⟩ acts) :
     UdpSpec.ToIp (fun p => UdpSpec.Action.ipStep (some (.datagram p)) ∈ acts) ⟨addresses, ip⟩
       acts ((rust N M).run st acts).1 :=
   UdpSpec.ip_output_shape c addresses ip below

@@ -17,7 +17,7 @@ Wire definitions and codecs remain in this protocol package.
 | APP 4.2 | Multi-byte fields are big endian; register width is 16 bits | `be16`, `u16`, `regsOf`, `DataModel.WellFormed` |
 | APP 4.3-4.4 | Device data exists in mapped memory; zero-based addresses and contiguous ranges; device-specific overlays | `DataModel`, `DataModel.WellFormed`, `RangeExists`, `AddressOk`, `Confined` |
 | APP 4.5 | Check function, values, addresses and execution; return the corresponding exception | `RegularStep`, `RequestStep`, `ExecStep`, `RaisesFor` |
-| APP 5, Annex A | Public, user-defined and reserved function/subfunction/MEI ranges | `category`, `reservedCodes`, `DiagSub.ofCode?`, `decodeRequest` |
+| APP 5, Annex A | Public, user-defined and reserved function/subfunction/MEI ranges; reserved and unassigned codes are not requests | `category`, `reservedCodes`, `DiagSub.ofCode?`, `decodeRequest` |
 | APP 5.2 | Public assignment requires Modbus Organization action | `category` classifies assigned codes; administrative assignment is outside message processing |
 | APP 6.1-6.2 | Read 1-2000 bits, low bit first, exact byte count and zero response padding | `decodeRequest`, `decodeNormal`, `packBits`, `paddingZero`, `Executes` |
 | APP 6.3-6.4 | Read 1-125 registers; response byte count is twice the quantity | `decodeRequest`, `decodeNormal`, `Executes` |
@@ -47,12 +47,15 @@ Wire definitions and codecs remain in this protocol package.
 | APP 6.21 | Objects are indivisible and fit in a response; reply uses actual supported conformity | `devIdResponseSize`, `DevIdExecutes`, `decodeNormal` |
 | APP 6.21 | Unknown stream object restarts at zero; unknown individual object gets 02 | `streamObjects`, `AddressOk`, `DevIdExecutes`, `ExecStep` |
 | APP 6.21 | Individual access returns one object with More Follows zero; final Next Object Id is zero | `decodeNormal`, `DevIdExecutes` |
-| APP 7 | Normal and exception replies, exception meanings, no response to communication faults | `ExceptionCode`, `functionExceptions`, `decodeResponse`, `ExecStep`, `RegularStep`, `SerialObservationStep` |
+| APP 7, 4.1 | Normal and exception replies; exception codes of the table, each function's Error row, and the specialized codes 05, 06, 08, 0A, 0B; no response to communication faults | `ExceptionCode`, `functionExceptions`, `exceptionAllowed`, `Request.raises`, `decodeResponse`, `RaisesFor`, `ExecStep`, `RegularStep`, `ServerStep.raises`, `SerialObservationStep` |
+| APP 7, code 06 | The client should retransmit later (SHOULD) | `RetransmitsAfterBusy` |
 | TCP 3.1.2-3.1.3 | Seven-byte MBAP, protocol zero, length includes unit and PDU, preserve trailing stream bytes | `Adu.WellFormed`, `encodeAdu`, `decodeFrame` |
 | TCP 3.1.3 | Server echoes transaction and unit identifiers | `ResponseAdu` |
 | TCP 4.1 | Listen on 502 even if another service port is configured | `ListeningPortsOk` |
 | TCP 4.1, 4.2.3 | When security mode is enabled, deny unauthorized/unconfigured peers | `ConnectionAuthorized`, `AcceptConnection` |
 | TCP 4.2.1.1, rules 2, 4 | Accept peer closure; concurrent transactions use unique matching identifiers | `ConnectionClose`, `ClientConnectionLifetime`, `ClientPendingOk`, `ClientSend`, `clientReceive` |
+| TCP 4.2.1.1, rules 1-3 | Recommended: automatic management by default, connections kept open, a minimum of client connections per server | `AutomaticManagementByDefault`, `ClientConnectionLifetime`, `ClientConnectionsMinimal` |
+| TCP 4.2.2.3 | Advised: new source ports after a client reboot | `RebootSourcePortsFresh` |
 | TCP 4.2.1.1, rules 5-6 | Separate client/server flows; one ADU per transmitted TCP segment | `SeparateFlows`, `OneAduPerSegment` |
 | TCP 4.2.1.1 | Handle connection exhaustion; configure protected priority slots and per-peer maxima; admit marked peers within quota; evict oldest ordinary connection | `ConnectionPolicy.WellFormed`, `PoolsOk`, `AcceptConnection`, `OpenClientConnection` |
 | TCP 4.2.1.2 | Client opens remote service port, local ports above 1024 and distinct; connection closes when communication ends | `TcpConnectionsOk`, `OpenClientConnection`, `ClientConnectionLifetime` |
@@ -61,7 +64,7 @@ Wire definitions and codecs remain in this protocol package.
 | TCP 4.4.1.1-4.4.1.2 | Retain destination/context; unique outstanding transaction ID; bounded declared client capacity | `Client`, `Txn`, `ClientPendingOk`, `ClientSend`, `ClientStep` |
 | TCP 4.4.1.2 | Direct unit FF (zero also accepted); gateway serial addresses 1-247 | `DirectUnitId`, `SerialSlaveAddress`, `UnitIdOk`, `ClientSend` |
 | TCP 4.4.1.3 | Discard unmatched responses; parse matched responses; protocol zero; ignore direct unit; check function/format and confirm positively or negatively | `clientReceive`, `decodeResponse`, `confirm`, `ClientStep` |
-| TCP 4.4.1.4 | Client timeout accounts for transport/device delay; optional retries obey configured bound | `ClientStep`, `Retry`, `GiveUp`; numeric timeout policy is external here |
+| TCP 4.4.1.1, 4.4.1.4 | Client timeout accounts for transport/device delay; a timeout is retried within the configured bound or confirmed negatively | `ClientStep`, `Retry`, `GiveUp`; numeric timeout policy is external here |
 | TCP 4.4.2.1 | Declare bounded simultaneous server transaction capacity | `Server`, `Server.WellFormed`, `TransactionInstantiated`, `TransactionReleased` |
 | TCP 4.4.2.2 | Discard bad MBAP; busy gets 06; check function then service parameters | `ServerFrameStep`, `ServerAduStep`, `ServerStep`, `RegularStep` |
 | TCP 4.4.2.3-4.4.2.4 | Backend services implement requested data access and effects | `Executes`, `Confined`, `LocalStep` |
@@ -90,11 +93,9 @@ Sources (cited as [APP] and [TCP] below):
    answers (byte counts, echoes and sub-response counts depend on the
    request). It also decides exception responses.
 3. `EncodesRequest` and `EncodesResponse` are what a sender may emit: any
-   byte string that decodes to exactly the intended message, and for an
-   exception response only a code a sender may use (`Response.SenderOk`).
-   The only freedom left is where the documents leave one (padding bits of
-   a Write Multiple Coils request, which "should" be zero:
-   `RequestPaddingZero`).
+   byte string that decodes to exactly the intended message. The only
+   freedom left is where the documents leave one (padding bits of a Write
+   Multiple Coils request, which "should" be zero: `RequestPaddingZero`).
 4. `ServerStep` is the server: for a server state and a request PDU it
    relates the next state and the outcome (normal response, exception
    response with its code, or no response). It encodes the check order of
@@ -180,9 +181,29 @@ an unsupported function answers exception 01.
 * [APP] 6.19 and Annex A reserve MEI types 0-12 and 15-255 but name no
   exception for them. As for a reserved Diagnostics sub-function ([APP]
   figure 18) they answer 01.
-* The exception rows for fixed one-byte requests describe their normal
-  request formats. An incorrect implied length is exception 03 under
-  [APP] section 7, including for these functions.
+* [APP] 7 gives 03 for a request whose "implied length is incorrect". The
+  Error rows of the one-byte requests (Read Exception Status, Get Comm
+  Event Counter, Get Comm Event Log, Report Server ID: [APP] 6.7, 6.9,
+  6.10, 6.13) list only 01 and 04, and their diagrams have no value check.
+  Such a request with data after its function code gets a code of its row
+  (`RaisesFor`); which of the two is not said, so both are allowed.
+* Each function's Error row lists its exception codes ([APP] 6.1-6.21).
+  No row lists 06, 0A or 0B, which [TCP] 4.4.2.2 and [APP] 7 give to any
+  request (no transaction available, a program command in progress, a
+  gateway), and none lists 05, which [APP] 7 gives to programming
+  commands. `exceptionAllowed` takes the row for the function's own codes
+  and adds 06, 0A and 0B for every request. 05 is then left to user-defined
+  functions, which have no row.
+* [APP] 4.1 defines the exception code as a "MODBUS Exception Code Defined
+  in table "MODBUS Exception Codes" (see section 7)". That table has no
+  code 07, although [APP] 6.8.1 (Return Server NAK Count) and 6.10 (the
+  Send Event bit "Server Program NAK Exception Sent (Exception Code 7)")
+  name one. The table is used: a server never sends 07, and a client reads
+  07 as a response of incorrect format.
+* [APP] 5 says the reserved function codes are "not available for public
+  use", and Annex A that they "shall not be part of this published
+  Specification", but neither names an exception for them. Like an
+  unassigned public code they answer 01.
 * [TCP] 4.4.2.2 requires exception 01 for an invalid function code.
   [APP] 4.1 describes the exception function code as the original byte
   with its most significant bit set. This also defines an exception
@@ -200,12 +221,15 @@ an unsupported function answers exception 01.
   flag through `SerialObservationStep`; ordinary TCP requests do not.
   Whether Restart Communications, which
   initializes the port, also resets the flag is not said; both are allowed.
-* Figure 11 of [TCP] joins "Confirmation error" and response timer expiry at
-  one retry decision ("Retries number not reached" or "reached"), while
-  [TCP] 4.4.1.3 says a bad response is "signaled to the user application
-  using a Negative Confirmation". Below the retry limit a client may do
-  either; at the limit it confirms negatively. Whether a retry reuses the
-  Transaction Identifier is not said; both are allowed.
+* Figure 11 of [TCP] draws "Confirmation error" beside the retry decision
+  of the response timer. [TCP] 4.4.1.3 says a bad response is "signaled to
+  the user application using a Negative Confirmation", figure 13 (which
+  describes the confirmation "more deeply than in Figure 11") leads
+  "Incorrect Response" to "Send negative Confirmation", and 4.4.1.1 offers
+  a retry only for "The expiration of a Time out due to a non-response".
+  So a bad response is confirmed negatively and only a timeout is retried.
+  Whether a retry reuses the Transaction Identifier is not said; both are
+  allowed.
 * [APP] figure 30 checks "Function code supported" (01) before the Read
   Device ID code (03), and an unsupported MEI type answers 01 like an
   unsupported Diagnostics sub-function (figure 18). So a malformed Read
@@ -411,6 +435,28 @@ def functionExceptions (fc : Nat) : List ExceptionCode :=
   | _ =>
       [.illegalFunction, .illegalDataAddress, .illegalDataValue,
        .serverDeviceFailure]
+
+/-- The exception codes a server may give for a request with function code
+`fc`; `fileReference` says the request is a file function whose every
+reference type is 6.
+* The function's "Error" row ([APP] 6.1-6.21, `functionExceptions`). A
+  user-defined function has no row ([APP] 5).
+* 06 for any request: "In case of no more transactions available, the
+  server builds a MODBUS exception response (Exception code 6 : Server
+  Busy)" ([TCP] 4.4.2.2), and while the server "is engaged in processing a
+  long-duration program command" ([APP] 7).
+* 0A and 0B for any request: "Specialized use in conjunction with
+  gateways" ([APP] 7), and a client cannot tell that no gateway is on the
+  path.
+* 08 only with "function codes 20 and 21 and reference type 6" ([APP] 7).
+* 05, "Specialized use in conjunction with programming commands"
+  ([APP] 7): no Error row of [APP] 6 lists it, so only a user-defined
+  function can be such a command. -/
+def exceptionAllowed (fc : Nat) (fileReference : Bool) (x : ExceptionCode) : Bool :=
+  match x with
+  | .serverDeviceBusy | .gatewayPathUnavailable | .gatewayTargetDeviceFailedToRespond => true
+  | .memoryParityError => fileReference
+  | x => category fc != .publicAssigned || decide (x ∈ functionExceptions fc)
 
 /-! ## Diagnostics sub-functions ([APP] 6.8, 6.8.1) -/
 
@@ -633,8 +679,10 @@ inductive Request where
   | canopenGeneralReference (data : Bytes)
   /-- 43 / 14 ([APP] 6.21). -/
   | readDeviceIdentification (code : ReadDevIdCode) (objectId : Nat)
-  /-- A user-defined or legacy-reserved function code ([APP] 5).
-  Its data is opaque; unassigned public codes are reserved for future use. -/
+  /-- A user-defined function code, 65-72 or 100-110 ([APP] 5). Its data is
+  opaque. Unassigned public codes are reserved for future use, and the
+  reserved codes of [APP] Annex A are "not available for public use"; neither
+  is a request. -/
   | other (fc : Nat) (data : Bytes)
   deriving DecidableEq, Repr
 
@@ -668,6 +716,11 @@ def Request.usesFileExceptions : Request → Bool
   | .writeFileRecord subs => subs.all (fun s => s.refType == 6)
   | _ => false
 
+/-- The exception codes a server may give in answer to `req`
+(`exceptionAllowed`). -/
+def Request.raises (req : Request) (x : ExceptionCode) : Bool :=
+  exceptionAllowed req.functionCode req.usesFileExceptions x
+
 /-- Why a request PDU is not a valid request. Each constructor names a rule;
 `RequestError.Raises` gives the exception it calls for. -/
 inductive RequestError where
@@ -680,6 +733,11 @@ inductive RequestError where
   /-- An unassigned public function code is reserved for future use
   ([APP] 5), rather than available as a user-defined function. -/
   | unassignedFunctionCode
+  /-- A reserved function code: "Function Codes currently used by some
+  companies for legacy products and that are not available for public use"
+  ([APP] 5); "9, 10, 13, 14, 41, 42, 90, 91, 125, 126 and 127 ... shall not
+  be part of this published Specification" ([APP] Annex A). -/
+  | reservedFunctionCode
   /-- The PDU's length is not the one its fields imply ([APP] 7, code 03:
   "the implied length is incorrect"). -/
   | lengthMismatch
@@ -877,6 +935,7 @@ def decodeRequestFields (pdu : Bytes) : Except RequestError Request :=
         | [] => .error .lengthMismatch
     | _ =>
         if category fc = .publicUnassigned then .error .unassignedFunctionCode
+        else if category fc = .reserved then .error .reservedFunctionCode
         else .ok (.other fc d)
 
 /-- Address constraints that do not depend on the device's data map:
@@ -1053,8 +1112,8 @@ inductive NormalResponse where
 inductive Response where
   | normal (r : NormalResponse)
   /-- "exception-function_code = MODBUS function code + 0x80", then a one
-  byte exception code ([APP] 4.1). A sender uses a code of section 7
-  (`Response.SenderOk`); the client hands every two-byte exception response
+  byte "MODBUS Exception Code Defined in table "MODBUS Exception Codes" (see
+  section 7)" ([APP] 4.1). The client hands a well-formed exception response
   to the user application ([TCP] 4.4.1.3). -/
   | exception (fc : Nat) (code : Byte)
   deriving DecidableEq, Repr
@@ -1118,6 +1177,10 @@ inductive ResponseError where
   /-- A gateway response identifies the same serial device as the request
   ([TCP] 4.4.1.3). -/
   | badUnitId
+  /-- The exception code is not one the [APP] section 7 table defines, as
+  the exception PDU of [APP] 4.1 requires, or not one a server may give for
+  this request (`Request.raises`). -/
+  | badExceptionCode
   deriving DecidableEq, Repr
 
 def statusBusy (s1 s0 : Byte) : Option Bool :=
@@ -1348,32 +1411,24 @@ def decodeResponse (req : Request) (pdu : Bytes) : Except ResponseError Response
     else if fcb.val = exceptionFunctionCode req.functionCode then
       -- [TCP] 4.4.1.3: "If the function code is a MODBUS exception code
       -- (Function code + 80H), the MODBUS exception response is given to the
-      -- user application as a Positive Confirmation." No sentence of [APP] 7
-      -- or [TCP] 4.4.1.3 lets a client refuse the code, so every octet is read.
+      -- user application as a Positive Confirmation", and "if the format of
+      -- the response is incorrect, then an error is signaled ... using a
+      -- Negative Confirmation". The format is [APP] 4.1's: one byte, a
+      -- "MODBUS Exception Code Defined in table "MODBUS Exception Codes"",
+      -- and one a server may give for this request.
       match d with
-      | [code] => .ok (.exception fcb.val code)
+      | [code] =>
+          match ExceptionCode.ofByte? code with
+          | some x =>
+              if req.raises x then .ok (.exception fcb.val code) else .error .badExceptionCode
+          | none => .error .badExceptionCode
       | _ => .error .lengthMismatch
     else .error .unexpectedFunctionCode
 
-/-- What a sender may put in a response to `req`: an exception code from the
-[APP] section 7 table, and Memory Parity Error (08) only after a file
-function. A normal response has no such field. -/
-def Response.SenderOk (req : Request) : Response → Prop
-  | .normal _ => True
-  | .exception _ code =>
-      (ExceptionCode.ofByte? code).isSome ∧ (code ≠ 0x08 ∨ req.usesFileExceptions)
-
 /-- What a server may send in answer to `req`: any PDU that decodes to
-exactly that response, whose exception code, if it has one, is a code a
-sender may use. The reader is wider than the sender: a client takes every
-exception code ([TCP] 4.4.1.3). -/
+exactly that response. -/
 def EncodesResponse (req : Request) (rsp : Response) (pdu : Bytes) : Prop :=
-  decodeResponse req pdu = .ok rsp ∧ rsp.SenderOk req
-
-/-- For a normal response, the sender clause says nothing. -/
-theorem EncodesResponse.normal_iff {req : Request} {r : NormalResponse} {pdu : Bytes} :
-    EncodesResponse req (.normal r) pdu ↔ decodeResponse req pdu = .ok (.normal r) :=
-  ⟨fun h => h.1, fun h => ⟨h, trivial⟩⟩
+  decodeResponse req pdu = .ok rsp
 
 /-- [TCP] 4.4.1.3: a well-formed normal or exception response is a positive
 confirmation; an unexpected function code or a bad format is a negative
@@ -1621,18 +1676,27 @@ example : decodeFrame [0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF] = .error (.leng
   rfl
 -- [APP] 7: exception response to a read coils request
 example : decodeResponse (.readCoils 0x04A1 1) [0x81, 0x02] = .ok (.exception 0x81 0x02) := by rfl
--- [TCP] 4.4.1.3: a client gives every exception code to the user
--- application, 00 and codes outside the [APP] 7 table included.
-example : decodeResponse (.readCoils 0 1) [0x81, 0x00] = .ok (.exception 0x81 0x00) := by rfl
-example : decodeResponse (.readCoils 0 1) [0x81, 0x08] = .ok (.exception 0x81 0x08) := by rfl
-example : decodeResponse (.readCoils 0 1) [0x81, 0x0C] = .ok (.exception 0x81 0x0C) := by rfl
--- A sender uses only the table's codes, and 08 only after a file function.
-example : ¬EncodesResponse (.readCoils 0 1) (.exception 0x81 0x08) [0x81, 0x08] :=
-  fun h => absurd h.2.2 (by decide)
-example : ¬EncodesResponse (.readCoils 0 1) (.exception 0x81 0x0C) [0x81, 0x0C] :=
-  fun h => absurd h.2.1 (by decide)
-example : EncodesResponse (.readCoils 0 1) (.exception 0x81 0x02) [0x81, 0x02] :=
-  ⟨rfl, by decide, by decide⟩
+-- [APP] 4.1: an exception PDU carries a code of the [APP] 7 table. Codes 00,
+-- 07 and 0C are not in it.
+example : decodeResponse (.readCoils 0 1) [0x81, 0x00] = .error .badExceptionCode := by rfl
+example : decodeResponse (.readCoils 0 1) [0x81, 0x07] = .error .badExceptionCode := by rfl
+example : decodeResponse (.readCoils 0 1) [0x81, 0x0C] = .error .badExceptionCode := by rfl
+-- [APP] 7: 08 goes with functions 20 and 21 and reference type 6; 05 goes
+-- with programming commands, which no Error row of [APP] 6 lists.
+example : decodeResponse (.readCoils 0 1) [0x81, 0x08] = .error .badExceptionCode := by rfl
+example : decodeResponse (.readCoils 0 1) [0x81, 0x05] = .error .badExceptionCode := by rfl
+example : decodeResponse (.readFileRecord [⟨6, 4, 1, 2⟩]) [0x94, 0x08] =
+    .ok (.exception 0x94 0x08) := by rfl
+example : decodeResponse (.other 65 []) [0xC1, 0x05] = .ok (.exception 0xC1 0x05) := by rfl
+-- [APP] 6.7: the Error row of Read Exception Status lists 01 and 04 only.
+example : decodeResponse .readExceptionStatus [0x87, 0x03] = .error .badExceptionCode := by rfl
+example : decodeResponse .readExceptionStatus [0x87, 0x04] = .ok (.exception 0x87 0x04) := by rfl
+-- [TCP] 4.4.2.2 and [APP] 7: busy and the gateway codes answer any request.
+example : decodeResponse (.readCoils 0 1) [0x81, 0x06] = .ok (.exception 0x81 0x06) := by rfl
+example : decodeResponse .readExceptionStatus [0x87, 0x0B] = .ok (.exception 0x87 0x0B) := by rfl
+-- [APP] 5, Annex A: a reserved function code is not a request.
+example : decodeRequest [0x5A, 0x00] = .error .reservedFunctionCode := by rfl
+example : decodeRequest [0x41, 0x00] = .ok (.other 65 [0x00]) := by rfl
 -- Report Server ID includes the Server ID before the Run Indicator Status.
 example : decodeResponse .reportServerId [0x11, 0x01, 0x00] = .error .noRunIndicator := by rfl
 -- An individual extended object cannot claim basic conformity.
@@ -1855,9 +1919,7 @@ def Request.FieldsValid : Request → Prop
   | .readFifoQueue a => a < 65536
   | .readDeviceIdentification _ o => o < 256
   | .canopenGeneralReference d => d.length ≤ 251
-  | .other fc d =>
-      ((65 ≤ fc ∧ fc ≤ 72) ∨ (100 ≤ fc ∧ fc ≤ 110) ∨
-        fc ∈ [9, 10, 13, 14, 41, 42, 90, 91, 125, 126, 127]) ∧ d.length ≤ 252
+  | .other fc d => ((65 ≤ fc ∧ fc ≤ 72) ∨ (100 ≤ fc ∧ fc ≤ 110)) ∧ d.length ≤ 252
 
 /-- The static address domain exposed by protocol `Modbus.Request.staticAddressOk`
 [APP 4.4, 6.14-6.15]. Device-map existence is still an engine check. -/
@@ -1876,7 +1938,8 @@ def Request.staticAddressOk : Request → Prop
   | _ => True
 
 /-- The codec's complete semantic request domain [APP 4.1, 4.4, 5, 6].
-Unassigned public codes are reserved for future use, not private services.
+Unassigned public codes are reserved for future use, and the reserved codes
+of Annex A are not available for public use; neither is a private service.
 Client demands outside this domain fail locally; static address failures
 received from peers are `RequestError.addressOutOfRange`. -/
 def Request.Valid (q : Request) : Prop := q.FieldsValid ∧ q.staticAddressOk
@@ -2115,8 +2178,8 @@ theorem decodeRequest_length {pdu : Bytes} {q : Request} (h : decodeRequest pdu 
       · next hl => simp only [List.length_cons, maxPduLength] at hl ⊢; omega
 
 /-- A decode error for a function byte with its high bit set is the
-oversize or invalid function code error ([APP] 4.1): such a PDU has no
-specified reply. -/
+oversize or invalid function code error ([APP] 4.1). An invalid function
+code is answered 01 ([TCP] 4.4.2.2). -/
 theorem decodeRequest_error_highBit {fcb : Byte} {d : Bytes} {e : RequestError}
     (hb : 0x80 ≤ fcb.val) (h : decodeRequest (fcb :: d) = .error e) :
     e = .pduTooLong ∨ e = .invalidFunctionCode fcb.val := by
@@ -2127,6 +2190,23 @@ theorem decodeRequest_error_highBit {fcb : Byte} {d : Bytes} {e : RequestError}
   · have hfc : fcb.val = 0 ∨ 0x80 ≤ fcb.val := Or.inr hb
     simp only [hl, ite_false, hfc, ite_true] at h
     cases h; exact Or.inr rfl
+
+/-- The invalid function code error names the PDU's own function byte, 0 or
+128-255 ([APP] 4.1). -/
+theorem decodeRequest_error_invalid {pdu : Bytes} {n : Nat}
+    (h : decodeRequest pdu = .error (.invalidFunctionCode n)) :
+    ∃ fcb d, pdu = fcb :: d ∧ n = fcb.val ∧ (fcb.val = 0 ∨ 0x80 ≤ fcb.val) := by
+  unfold decodeRequest at h
+  split at h
+  · next e hf =>
+    cases h
+    unfold decodeRequestFields at hf
+    simp only [readBitsReq, readRegsReq] at hf
+    repeat' split at hf
+    all_goals first
+      | (cases hf; done)
+      | (cases hf; exact ⟨_, _, rfl, rfl, by assumption⟩)
+  · split at h <;> cases h
 
 /-- A response the decoder accepts is one to 253 bytes long ([APP] 4.1). -/
 theorem decodeResponse_length {q : Request} {pdu : Bytes} {r : Response}
@@ -2532,8 +2612,7 @@ private theorem fieldsValid_of_decode {pdu : Bytes} {w : Request} {q : Spec.Requ
     | (simp only [List.length_cons, maxPduLength] at *; omega)
     | (refine ⟨?_, by simp only [List.length_cons, maxPduLength] at *; omega⟩
        unfold category at *
-       split_ifs at * <;> simp_all [assignedPublicCodes, reservedCodes]
-       omega)
+       split_ifs at * <;> simp_all [assignedPublicCodes, reservedCodes])
     | (obtain ⟨hl, hv⟩ := parseWriteSubs_spec _ _ _ ‹parseWriteSubs _ _ = some _›
        rw [hl]
        exact ⟨by omega, by omega, hv⟩)

@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoJose.Groups.Error
-public import FictionetProtoJose.Groups.compact_Base64Url
-public import FictionetProtoJose.Groups.json_JsonObject
+public import FictionetProtoJose.Groups.json_Kind
 public import FictionetProtoJose.Groups.jwk_PUBLIC_KEY_BYTES
 public import FictionetProtoJose.Groups.jwk_ENCODED_KEY_BYTES
 @[expose] public section

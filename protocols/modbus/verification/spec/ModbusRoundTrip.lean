@@ -399,14 +399,11 @@ theorem decodeRequestFields_encode (q : Spec.Request) (hq : q.FieldsValid) :
     simp only [List.length_cons, maxPduLength] at hl
     have hcode : fc = 65 ∨ fc = 66 ∨ fc = 67 ∨ fc = 68 ∨ fc = 69 ∨ fc = 70 ∨ fc = 71 ∨
         fc = 72 ∨ fc = 100 ∨ fc = 101 ∨ fc = 102 ∨ fc = 103 ∨ fc = 104 ∨ fc = 105 ∨ fc = 106 ∨
-        fc = 107 ∨ fc = 108 ∨ fc = 109 ∨ fc = 110 ∨ fc = 9 ∨ fc = 10 ∨ fc = 13 ∨ fc = 14 ∨
-        fc = 41 ∨ fc = 42 ∨ fc = 90 ∨ fc = 91 ∨ fc = 125 ∨ fc = 126 ∨ fc = 127 := by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hfc
+        fc = 107 ∨ fc = 108 ∨ fc = 109 ∨ fc = 110 := by
       omega
     rcases hcode with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl <;>
-      simp [Wire.byte_val, category, assignedPublicCodes, reservedCodes, maxPduLength]
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp [Wire.byte_val, category, assignedPublicCodes, maxPduLength]
     all_goals omega
 
 /-- Every request in the engine's domain has an encoding ([APP] 4.1, 6). -/
@@ -451,7 +448,7 @@ theorem encodeRequest_padding (q : Spec.Request) (hq : q.Valid) :
   | other fc d =>
     apply other
     have h := hq.1.1
-    simp only [Spec.Request.functionCode, List.mem_cons, List.not_mem_nil, or_false] at h ⊢
+    simp only [Spec.Request.functionCode] at h ⊢
     omega
   | _ => exact other (by simp [Spec.Request.functionCode])
 

@@ -53,11 +53,14 @@ def unknownMessageKind (c : Config) (row : Stream) : Http3Spec.MsgKind :=
   by the peer, whose maximum push ID becomes our sent maximum (section 7.2.7).
 * `.sendGoaway`: GOAWAY on our control stream after SETTINGS, accepted by the
   peer, whose last GOAWAY becomes our sent one (sections 5.2, 7.2.6).
-* `.sendUnknown`: on our control stream after SETTINGS the peer ignores it; on
-  a message stream the protocol's sending rule permits it, including inside a
-  CONNECT tunnel, and every receiver message state ignores it (4.4, 7.2.8, 9).
-* `.openUnknown`: the stream type is one the protocol lets us open, and the
-  peer discards the stream without error (sections 6.2, 9). -/
+* `.sendUnknown`: the frame type is a reserved one, so no extension is used
+  without negotiation (`Http3Spec.CanSendExtensionFrame`); on our control
+  stream after SETTINGS the peer ignores it; on a message stream the
+  protocol's sending rule permits it, including inside a CONNECT tunnel, and
+  every receiver message state ignores it (4.4, 7.2.8, 9).
+* `.openUnknown`: the stream type is a reserved one, which the protocol lets
+  us open with no peer support known, and the peer discards the stream
+  without error (sections 6.2, 6.2.3, 9). -/
 def LocalFrameRefines (c : Config) (before : Connection) (event : Event) (after : Connection) : Prop :=
   match event with
   | .opened _ id =>
@@ -83,6 +86,7 @@ def LocalFrameRefines (c : Config) (before : Connection) (event : Event) (after 
             ⟨Http3Spec.FrameType.goaway, payload⟩).next.1.lastGoaway = (peerControlView c after).lastGoaway
   | .sendUnknown id kind bytes =>
       ∃ row, before.streams id = some row ∧ after.lower = before.lower ++ [.frame id (.unknown kind bytes)] ∧
+        Http3Spec.isGrease kind = true ∧ Http3Spec.CanSendExtensionFrame kind false false ∧
         (row.kind = .control → row.settingsSeen = true ∧
           Http3Spec.Allowed (Http3Spec.controlFrame (peerControlView c before) row.settingsSeen ⟨kind, bytes⟩) .ok ∧
           (Http3Spec.controlFrame (peerControlView c before) row.settingsSeen ⟨kind, bytes⟩).next =
@@ -98,6 +102,7 @@ def LocalFrameRefines (c : Config) (before : Connection) (event : Event) (after 
               ⟨kind, bytes⟩ [] false).next = (connection, make message))
   | .openUnknown id kind _ _ =>
       (∃ rest, after.lower = before.lower ++ .prefix id kind :: rest) ∧
+      Http3Spec.isGrease kind = true ∧
       Http3Spec.CanOpenUnknownStream kind false false ∧
       ∀ connection, Http3Spec.Allowed (Http3Spec.step connection .awaitingType (.streamType kind)) .ok ∧
         (Http3Spec.step connection .awaitingType (.streamType kind)).next.2 = .discarded
@@ -238,16 +243,33 @@ theorem unknown_message_sendable {c : Config} {row : Stream} {kind : Nat} {bytes
     simp_all [Http3Spec.msgFrame, Http3Spec.Frame.type,
       Http3Spec.isDefinedFrameType]
 
-/-- RFC 9114 sections 6.2 and 9: the peer discards an unknown stream type. -/
+/-- RFC 9114 sections 7.2.8 and 9: the engine's undefined frame types are
+reserved ones, which no extension defines, so the protocol's negotiation rule
+holds with nothing negotiated. -/
+theorem unknown_frame_extension {state : Connection} {id kind : Nat} {bytes : Bytes}
+    (admitted : CanSendUnknown state id kind bytes) :
+    Http3Spec.isGrease kind = true ∧ Http3Spec.CanSendExtensionFrame kind false false := by
+  obtain ⟨_, ⟨_, undefined, unreserved⟩, _, _, _, _, reserved⟩ := admitted
+  exact ⟨reserved, undefined, unreserved, by simp, by simp⟩
+
+/-- RFC 9114 sections 6.2, 6.2.3 and 9: the stream type is a reserved one,
+which has no semantics, so the protocol lets it be sent with no peer support
+known; the peer discards an unknown stream type. -/
 theorem unknown_stream_accepted {c : Config} {state : Connection} {id kind : Nat}
     {error : Option Error} (admitted : CanOpenUnknown c state id kind error) :
+    Http3Spec.isGrease kind = true ∧
     Http3Spec.CanOpenUnknownStream kind false false ∧
     ∀ connection, Http3Spec.Allowed (Http3Spec.step connection .awaitingType (.streamType kind)) .ok ∧
       (Http3Spec.step connection .awaitingType (.streamType kind)).next.2 = .discarded := by
-  obtain ⟨_, _, _, _, typeBound, unassigned, _⟩ := admitted
-  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at unassigned
-  obtain ⟨zero, one, two, three⟩ := unassigned
-  refine ⟨⟨typeBound, zero, one, two, three, by simp, by simp⟩, fun connection => ?_⟩
+  obtain ⟨_, _, _, _, typeBound, reserved, _⟩ := admitted
+  have large : 0x21 ≤ kind := by
+    simp only [Http3Spec.isGrease, Bool.and_eq_true, decide_eq_true_eq] at reserved
+    exact reserved.1
+  have zero : kind ≠ 0 := by omega
+  have one : kind ≠ 1 := by omega
+  have two : kind ≠ 2 := by omega
+  have three : kind ≠ 3 := by omega
+  refine ⟨reserved, ⟨typeBound, zero, one, two, three, by simp, by simp⟩, fun connection => ?_⟩
   simp [Http3Spec.step, Http3Spec.streamStep, Http3Spec.Allowed, Http3Spec.StreamType.control,
     Http3Spec.StreamType.push, Http3Spec.StreamType.qpackEncoder, Http3Spec.StreamType.qpackDecoder,
     zero, one, two, three]
@@ -354,8 +376,9 @@ theorem core_local_frame_refines {c : Config} (configuration : ConfigValid c)
       have same := sent_goaway_local_state (grants_send_goaway c before bound)
       simp [peerControlView, same]
   case unknownFrame id kind bytes admitted =>
+    have extension := unknown_frame_extension admitted
     obtain ⟨length, unknown, row, found, opened, kinds, tunnel⟩ := admitted
-    refine ⟨row, found, rfl, fun control => ?_, fun other => ?_⟩
+    refine ⟨row, found, rfl, extension.1, extension.2, fun control => ?_, fun other => ?_⟩
     · have seen := (sent.row found).1 control opened
       rw [seen]
       exact ⟨rfl, unknown_control_allowed _ kind bytes unknown⟩
@@ -364,7 +387,8 @@ theorem core_local_frame_refines {c : Config} (configuration : ConfigValid c)
         · exact Or.inl request
         · exact absurd control other
         · exact Or.inr pushed
-      exact ⟨unknown_message_sendable length unknown (direction id row found) opened message tunnel,
+      exact ⟨unknown_message_sendable length unknown (direction id row found) opened message
+          (fun _ => tunnel),
         fun connection messageKind message make =>
           unknown_message_allowed connection kind bytes messageKind message make unknown⟩
   case unknownStream id kind bytes error admitted _ =>
@@ -378,6 +402,8 @@ theorem core_local_frame_refines {c : Config} (configuration : ConfigValid c)
 
 #print axioms settings_accepted
 #print axioms unknown_message_sendable
+#print axioms unknown_frame_extension
+#print axioms unknown_stream_accepted
 #print axioms core_local_frame_refines
 
 end Http3Engine.Refinement

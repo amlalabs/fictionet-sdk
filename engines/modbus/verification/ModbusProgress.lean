@@ -115,6 +115,18 @@ def witnessTransport : TransportRequirements :=
     servicePort := 502
     listens := by decide
     portRange := by decide
+    portsInRange := by decide
+    management := .automatic
+    policy :=
+      { securityMode := false
+        permission := fun _ => none
+        marked := fun _ => false
+        priorityCapacity := 0
+        ordinaryCapacity := 2
+        priorityPeerLimit := fun _ => 0
+        prioritySlots := []
+        clientCapacity := 2 }
+    policyOk := by simp [Modbus.ConnectionPolicy.WellFormed]
     defaultCorrect := rfl
     noDelay := true
     reuseAddress := true
@@ -127,8 +139,7 @@ def witnessTransport : TransportRequirements :=
     localAddress := 167772161
     subnetMask := 4294967040
     defaultGateway := 167772414
-    gatewayNonzero := by decide
-    gatewayOnLink := Or.inl (by decide) }
+    ip := by unfold Modbus.IpConfigurationOk; decide }
 
 /-- The configuration of the old proof. -/
 def witnessConfig : Config :=

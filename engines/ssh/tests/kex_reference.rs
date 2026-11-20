@@ -292,6 +292,116 @@ fn second_dh_init_in_one_exchange_ends_the_connection() {
     }
 }
 
+/// Strict KEX section 3.2: "Permitted messages include only SSH_MSG_KEXINIT,
+/// SSH_MSG_NEWKEYS and the messages specific to each KEX algorithm", for DH
+/// "SSH_MSG_KEXDH_INIT and SSH_MSG_KEXDH_REPLY". A client sends no
+/// KEXDH_REPLY (31), and no DH method uses 32 to 49: each ends the
+/// connection during the initial exchange.
+#[test]
+fn strict_kex_refuses_numbers_outside_the_dh_exchange() {
+    for stray in [31u8, 32, 40, 49] {
+        let mut e = strict_server();
+        receive(&mut e, Msg::Kexinit(Box::new(strict_client_offer())));
+        flush(&mut e);
+        assert!(!e.closed);
+        receive(
+            &mut e,
+            Msg::Unrecognized {
+                number: stray,
+                body: b(b""),
+            },
+        );
+        flush(&mut e);
+        assert!(e.closed, "number {stray} ends the strict initial exchange");
+    }
+}
+
+/// Without strict KEX the same numbers are unrecognized messages, answered
+/// with UNIMPLEMENTED (RFC 4253 section 11.4); the connection stays open.
+#[test]
+fn numbers_outside_the_dh_exchange_stay_open_without_strict_kex() {
+    for stray in [32u8, 40, 49] {
+        let mut e = identified();
+        receive(&mut e, Msg::Kexinit(Box::new(offer())));
+        flush(&mut e);
+        receive(
+            &mut e,
+            Msg::Unrecognized {
+                number: stray,
+                body: b(b""),
+            },
+        );
+        flush(&mut e);
+        assert!(!e.closed);
+    }
+}
+
+/// RFC 4253 section 7.1 with strict KEX section 3.2: the packet after a
+/// wrong guess is a message of the guessed method (30 to 49) and is
+/// "silently ignored"; under strict KEX a packet there with any other number
+/// is not a KEX message and ends the connection.
+#[test]
+fn strict_kex_takes_only_a_method_message_as_the_wrong_guess() {
+    let guessing = || {
+        let mut k = strict_client_offer();
+        // A first choice the server does not share: the guess is wrong.
+        let mut kex = bs(&[b"guessed-method@example.com"]);
+        kex.extend(k.kex);
+        k.kex = kex;
+        k.first_kex_follows = true;
+        k
+    };
+    let mut e = strict_server();
+    receive(&mut e, Msg::Kexinit(Box::new(guessing())));
+    flush(&mut e);
+    receive(
+        &mut e,
+        Msg::Unrecognized {
+            number: 34,
+            body: b(b""),
+        },
+    );
+    flush(&mut e);
+    assert!(!e.closed, "the guessed method's packet is skipped");
+    receive(&mut e, Msg::KexdhInit { e: power(2, 12345) });
+    flush(&mut e);
+    receive(&mut e, Msg::Newkeys);
+    flush(&mut e);
+    assert!(!e.closed);
+
+    let mut e = strict_server();
+    receive(&mut e, Msg::Kexinit(Box::new(guessing())));
+    flush(&mut e);
+    receive(&mut e, Msg::Ignore { data: b(b"") });
+    flush(&mut e);
+    assert!(
+        e.closed,
+        "an IGNORE in the guess's place is not a KEX message"
+    );
+}
+
+/// RFC 8308 section 2.2: "If "ext-info-c" or "ext-info-s" ends up being
+/// negotiated as a key exchange method, the parties MUST disconnect." A
+/// client that lists the server's own indicator before any shared method
+/// makes it the first common name (RFC 4253 section 7.1); the server does
+/// not fall through to a DH method behind it. The strict KEX markers are no
+/// methods either.
+#[test]
+fn a_marker_chosen_as_the_method_ends_the_connection() {
+    for marker in [&b"ext-info-s"[..], b"kex-strict-s", STRICT_S] {
+        let mut server = offer();
+        server.kex = with(server.kex, &[marker]);
+        let mut client = offer();
+        let mut kex = bs(&[marker]);
+        kex.extend(client.kex);
+        client.kex = kex;
+        let mut e = identified_offering(server);
+        receive(&mut e, Msg::Kexinit(Box::new(client)));
+        flush(&mut e);
+        assert!(e.closed);
+    }
+}
+
 /// RFC 4253 section 11.2; russh
 /// `ignore_during_initial_kex_is_allowed_without_strict_kex`: without strict
 /// KEX an IGNORE is legal anywhere, before the KEXINIT too, and counts in the

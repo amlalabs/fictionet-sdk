@@ -42,7 +42,7 @@ theorem former_renewal_rejected (htype : UInt8) (hw : Dhcp.Bytes)
     ¬ Dhcp.ClientStepOk htype hw known s e t
       [(.requestRenewing addr server, m, b, d)] := by
   intro ok
-  have elapsed := (ok.2.2.2 (.requestRenewing addr server, m, b, d)
+  have elapsed := (ok.2.2.2.2 (.requestRenewing addr server, m, b, d)
     (List.mem_singleton_self _)).2.2.2.2.2.2
   simp only [clock, seconds, Nat.sub_self] at elapsed
   change (1800 : UInt16) = 0 ∨ 1800 = 0 at elapsed

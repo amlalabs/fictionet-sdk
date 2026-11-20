@@ -46,9 +46,9 @@ impl<P, B, const N: usize, const M: usize> Udp<P, B, N, M> {
 }
 
 /// From below: datagrams and ICMP errors from IP, in order, while no verdict
-/// waits. Each datagram leaves one, so a step takes at most one datagram,
-/// after any number of ICMP errors. What the engine cannot keep it drops and
-/// counts.
+/// waits and no binding's reports are full. Each datagram leaves a verdict,
+/// so a step takes at most one datagram, after ICMP errors until a binding's
+/// reports fill. What the engine cannot keep it drops and counts.
 impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> SM<Up<IpInput<B>>> for Udp<P, B, N, M> {
     fn step<I: Source<Up<IpInput<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut took = false;
@@ -137,7 +137,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Source<Down<IpOutput
     }
 }
 
-/// Room from below: no verdict waits.
+/// Room from below: no verdict waits and no binding's reports are full.
 impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Room<Up<IpInput<B>>>
     for Udp<P, B, N, M>
 {

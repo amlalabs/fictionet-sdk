@@ -7,6 +7,7 @@ public import FictionetCore.Groups.table_Table
 public import FictionetEngineUdp.Groups.IcmpError
 public import FictionetEngineUdp.Groups.Delivery
 public import FictionetEngineUdp.Groups.Udp
+public import FictionetEngineUdp.Groups.Udp_row_full
 public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.Udp_drop
 public import FictionetEngineUdp.Groups.word
@@ -64,38 +65,34 @@ def Udp.receive_icmp
         Udp.drop fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
           self DropReason.IcmpNoPort
       | some «at» =>
-        let o1 ← fictionet_core.endpoints.Endpoints.get self.bindings «at»
-        match o1 with
-        | none => ok self
-        | some counts =>
-          if counts.reports >= self.config.report_capacity
+        let (q, index_mut_back) ← Array.index_mut_usize self.inboxes «at»
+        let (r, q1) ←
+          fictionet_core.queue.Queue.push q (Delivery.IcmpError
+            { error := e, local_port, remote_port })
+        match r with
+        | core.result.Result.Ok _ =>
+          let (o1, get_mut_back) ←
+            fictionet_core.endpoints.Endpoints.get_mut self.bindings «at»
+          let e1 ←
+            match o1 with
+            | none => ok (get_mut_back none)
+            | some counts =>
+              do
+              let i5 ← counts.reports + 1#usize
+              ok (get_mut_back (some { counts with reports := i5 }))
+          let a := index_mut_back q1
+          let b1 ←
+            Udp.row_full fictionet_coreendpointsIpInst
+              coreconvertAsRefBSliceU8Inst
+              { self with bindings := e1, inboxes := a } «at»
+          if b1
           then
-            Udp.drop fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-              self DropReason.Full
-          else
-            let (q, index_mut_back) ←
-              Array.index_mut_usize self.inboxes «at»
-            let (r, q1) ←
-              fictionet_core.queue.Queue.push q (Delivery.IcmpError
-                { error := e, local_port, remote_port })
-            match r with
-            | core.result.Result.Ok _ =>
-              let (o2, get_mut_back) ←
-                fictionet_core.endpoints.Endpoints.get_mut self.bindings «at»
-              match o2 with
-              | none =>
-                let e1 := get_mut_back none
-                let a := index_mut_back q1
-                ok { self with bindings := e1, inboxes := a }
-              | some counts1 =>
-                let i5 ← counts1.reports + 1#usize
-                let e1 := get_mut_back (some { counts1 with reports := i5 })
-                let a := index_mut_back q1
-                ok { self with bindings := e1, inboxes := a }
-            | core.result.Result.Err _ =>
-              let a := index_mut_back q1
-              Udp.drop fictionet_coreendpointsIpInst
-                coreconvertAsRefBSliceU8Inst { self with inboxes := a }
-                DropReason.Full
+            let i5 ← self.full + 1#usize
+            ok { self with bindings := e1, inboxes := a, full := i5 }
+          else ok { self with bindings := e1, inboxes := a }
+        | core.result.Result.Err _ =>
+          let a := index_mut_back q1
+          Udp.drop fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+            { self with inboxes := a } DropReason.Full
 
 end fictionet_engine_udp

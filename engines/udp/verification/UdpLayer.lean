@@ -232,7 +232,8 @@ it started with; the engine's bounds hold (`Bounded`: an unbound endpoint
 holds no delivery) and no endpoint is bound twice; the sends waiting or
 given are `SendOk` over a sound GET_SRCADDR; and the datagrams taken from IP
 and the verdicts given it, with the one still waiting, pair up in order, one
-verdict each (`Matched`). -/
+verdict each (`Matched`). Each endpoint has room for at least one report
+(`Config.Valid`). -/
 structure Reached (addresses : List Address) (ip : IpServices) (m : Shell) : Prop where
   view_addresses : m.state.addresses = addresses
   view_ip : m.state.ip = ip
@@ -241,6 +242,7 @@ structure Reached (addresses : List Address) (ip : IpServices) (m : Shell) : Pro
   sends : SourceSound ip addresses →
     PendingOk addresses m.state ∧ ∀ o, IpOutput.send o ∈ m.trace.down → SendOk addresses o
   verdicts : Matched (taken m.trace.below) (given m.trace.down ++ m.state.verdict.toList)
+  positive : 0 < m.state.reportCapacity
 
 /-! ## The machine -/
 
@@ -337,7 +339,7 @@ theorem Reached.step {addresses : List Address} {ip : IpServices} {m m' : Shell}
     Reached addresses ip m' := by
   obtain ⟨ea, ei⟩ := t.keepsView keeps
   refine ⟨ea.trans h.view_addresses, ei.trans h.view_ip, t.bounded h.bounded, t.nodup h.nodup,
-    fun sound => ?_, ?_⟩
+    fun sound => ?_, ?_, by rw [t.fixed.2.2.1]; exact h.positive⟩
   · obtain ⟨pend, sent⟩ := h.sends sound
     have sound' : SourceSound m.state.ip m.state.addresses := by
       rw [h.view_addresses, h.view_ip]; exact sound
@@ -380,13 +382,13 @@ theorem upGive_trace {m m' : Shell} {o : Option Up} (h : upGive m o m') :
 
 /-! ## What every reached state keeps -/
 
-theorem Reached.start (c : Config) (addresses : List Address) (ip : IpServices) {m : Shell}
-    (h : m.state = c.start addresses ip ∧ m.trace = ⟨[], [], [], []⟩) :
+theorem Reached.start (c : Config) (addresses : List Address) (ip : IpServices) (valid : c.Valid)
+    {m : Shell} (h : m.state = c.start addresses ip ∧ m.trace = ⟨[], [], [], []⟩) :
     Reached addresses ip m := by
   obtain ⟨hs, ht⟩ := h
   refine ⟨by rw [hs]; rfl, by rw [hs]; rfl, by rw [hs]; exact start_bounded c addresses ip,
     by rw [hs]; exact List.nodup_nil,
-    fun _ => ⟨fun o ho => ?_, fun o ho => ?_⟩, ?_⟩
+    fun _ => ⟨fun o ho => ?_, fun o ho => ?_⟩, ?_, by rw [hs]; exact valid⟩
   · simp [hs, Config.start, initial] at ho
   · simp [ht] at ho
   · simp [hs, ht, Config.start, initial, taken, given, Matched]
@@ -465,14 +467,17 @@ theorem Reached.giveDown {addresses : List Address} {ip : IpServices} {m m' : Sh
     (outs := (ipOutput m.state).1.toList) (by simp) rfl rfl (given_toList _)
     (fun _ mem => send_mem_toList mem)
 
-theorem machine_laws (c : Config) (addresses : List Address) (ip : IpServices) :
-    (machine c addresses ip).Laws where
+/-- The machine's laws, for settings the spec admits (`Config.Valid`): with
+no room for a report, an endpoint that is bound blocks every input from IP
+while holding nothing to read, so `Reached` asks for room. -/
+theorem machine_laws (c : Config) (addresses : List Address) (ip : IpServices)
+    (valid : c.Valid) : (machine c addresses ip).Laws where
   init_trace h := h.2
   takeBelow h := takes_trace_below h
   takeAbove h := takes_trace_above h
   giveUp h := upGive_trace h
   giveDown h := by rw [h.2]; rfl
-  inv_init h := Reached.start c addresses ip h
+  inv_init h := Reached.start c addresses ip valid h
   inv_takeBelow i h := Reached.takesBelow h i
   inv_takeAbove i h := Reached.takesAbove h i
   inv_giveUp i h := Reached.giveUp h i
@@ -507,16 +512,25 @@ theorem machine_progress (c : Config) (addresses : List Address) (ip : IpService
   idleBelow _ h := (takes_idle h).elim
   idleAbove _ h := (takes_idle h).elim
   blocked := by
-    intro m _ full
-    simp only [machine, Spec.ofTransitions] at full ⊢
+    intro m inv full
+    simp only [machine, Spec.ofTransitions] at full inv ⊢
     simp only [ipRoom, userRoom, Bool.and_eq_true, Option.isNone_iff_eq_none, not_and_or]
       at full
-    rcases full with v | p | a
+    rcases full with (v | r) | p | a
     · right; left
       right
       cases h : m.state.verdict with
       | none => exact absurd h v
       | some _ => rfl
+    · left
+      right
+      simp only [Bool.not_eq_true', Bool.not_eq_false, reportsFull, List.any_eq_true,
+        decide_eq_true_eq] at r
+      obtain ⟨b, hb, hfull⟩ := r
+      refine ⟨b, hb, fun empty => ?_⟩
+      have hpos := inv.positive
+      simp only [reports, empty, List.map_nil, List.sum_nil] at hfull
+      omega
     · right; left
       left
       cases h : m.state.pending with
