@@ -395,12 +395,60 @@ impl Class for PathByte {
     }
 }
 
+/// The single octets of a query, by octet value: those of `PATH`, and "?"
+/// (RFC 3986 3.4). Each row holds eight octets and starts at the value in
+/// its comment.
+#[rustfmt::skip]
+const QUERY: [bool; 256] = [
+    false, false, false, false, false, false, false, false, // 0x00
+    false, false, false, false, false, false, false, false, // 0x08
+    false, false, false, false, false, false, false, false, // 0x10
+    false, false, false, false, false, false, false, false, // 0x18
+    false, true,  false, false, true,  false, true,  true,  // 0x20
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x28
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x30
+    true,  true,  true,  true,  false, true,  false, true,  // 0x38
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x40
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x48
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x50
+    true,  true,  true,  false, false, false, false, true,  // 0x58
+    false, true,  true,  true,  true,  true,  true,  true,  // 0x60
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x68
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x70
+    true,  true,  true,  false, false, false, true,  false, // 0x78
+    false, false, false, false, false, false, false, false, // 0x80
+    false, false, false, false, false, false, false, false, // 0x88
+    false, false, false, false, false, false, false, false, // 0x90
+    false, false, false, false, false, false, false, false, // 0x98
+    false, false, false, false, false, false, false, false, // 0xA0
+    false, false, false, false, false, false, false, false, // 0xA8
+    false, false, false, false, false, false, false, false, // 0xB0
+    false, false, false, false, false, false, false, false, // 0xB8
+    false, false, false, false, false, false, false, false, // 0xC0
+    false, false, false, false, false, false, false, false, // 0xC8
+    false, false, false, false, false, false, false, false, // 0xD0
+    false, false, false, false, false, false, false, false, // 0xD8
+    false, false, false, false, false, false, false, false, // 0xE0
+    false, false, false, false, false, false, false, false, // 0xE8
+    false, false, false, false, false, false, false, false, // 0xF0
+    false, false, false, false, false, false, false, false, // 0xF8
+];
+
 /// The single octets of a query: those of a path, and "?" (RFC 3986 3.4).
+/// One lookup.
 pub(super) struct QueryByte;
 impl Class for QueryByte {
     #[inline]
     fn has(byte: u8) -> bool {
-        is_path_byte(byte) | (byte == b'?')
+        QUERY[byte as usize]
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn the_query_table_is_a_path_octet_or_a_question_mark() {
+    for byte in 0..=255u8 {
+        assert_eq!(QueryByte::has(byte), is_path_byte_listed(byte) | (byte == b'?'), "{byte}");
     }
 }
 
