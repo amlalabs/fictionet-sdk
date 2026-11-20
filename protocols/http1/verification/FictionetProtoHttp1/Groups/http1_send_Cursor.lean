@@ -65,13 +65,19 @@ def http1.send.TokenMembers.Insts.Fictionet_proto_http1Http1FieldMember.member
       if version.end = version.start
       then ok (false, self, cursor)
       else
-        let v ←
-          alloc.vec.Vec.push self.ranges { «name» with «end» := c1.at }
-        ok (true, { self with ranges := v }, { cursor with «at» := c1.at })
+        if self.record
+        then
+          let v ←
+            alloc.vec.Vec.push self.ranges { «name» with «end» := c1.at }
+          ok (true, { self with ranges := v }, { cursor with «at» := c1.at })
+        else ok (true, self, { cursor with «at» := c1.at })
     else
-      let v ←
-        alloc.vec.Vec.push self.ranges { «name» with «end» := c.at }
-      ok (true, { self with ranges := v }, { cursor with «at» := c.at })
+      if self.record
+      then
+        let v ←
+          alloc.vec.Vec.push self.ranges { «name» with «end» := c.at }
+        ok (true, { self with ranges := v }, { cursor with «at» := c.at })
+      else ok (true, self, { cursor with «at» := c.at })
 
 /-- Trait implementation: [fictionet_proto_http1::http1::send::{impl fictionet_proto_http1::http1::field::Member for fictionet_proto_http1::http1::send::TokenMembers}]
     Source: 'protocols/http1/src/http1/send.rs' -/

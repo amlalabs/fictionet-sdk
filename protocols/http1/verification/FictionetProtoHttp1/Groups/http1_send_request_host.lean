@@ -3,10 +3,12 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_class_exact_loop
-public import FictionetProtoHttp1.Groups.http1_uri_path
+public import FictionetProtoHttp1.Groups.http1_uri_Authority
+public import FictionetProtoHttp1.Groups.http1_field_HOST
 public import FictionetProtoHttp1.Groups.http1_send_Headers
-public import FictionetProtoHttp1.Groups.http1_send_same_loop
-public import FictionetProtoHttp1.Groups.http1_send_Headers_combined_loop
+public import FictionetProtoHttp1.Groups.http1_send_Headers_value
+public import FictionetProtoHttp1.Groups.http1_send_Headers_lines
+public import FictionetProtoHttp1.Groups.http1_send_Headers_first
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,36 +29,21 @@ namespace fictionet_proto_http1
 /-- [fictionet_proto_http1::http1::send::request_host]:
     Source: 'protocols/http1/src/http1/send.rs' -/
 def http1.send.request_host
-  (target_uri : Slice Std.U8) (h : http1.send.Headers) : Result Bool := do
-  let o ← http1.uri.absolute_form target_uri 0#usize
-  match o with
-  | none => ok false
-  | some u =>
-    let i := Slice.len target_uri
-    if u.end != i
-    then ok false
-    else
-      let s ←
-        lift (Array.to_slice
-          (Array.make 4#usize [ 72#u8, 111#u8, 115#u8, 116#u8 ]))
-      let i1 ← http1.send.Headers.count_of h s
-      if i1 != 1#usize
-      then ok false
-      else
-        let s1 ←
-          lift (Array.to_slice
-            (Array.make 4#usize [ 72#u8, 111#u8, 115#u8, 116#u8 ]))
-        let o1 ← http1.send.Headers.combined h s1
-        match o1 with
-        | none => ok false
-        | some v =>
-          let info ←
-            if u.has_authority
-            then
-              http1.class.part target_uri u.authority.host_start
-                u.authority.end
-            else ok (Array.to_slice (Std.Array.empty Std.U8))
-          let s2 := alloc.vec.Vec.deref v
-          http1.class.exact s2 info
+  (target_uri : Slice Std.U8) (u : http1.uri.Absolute) (h : http1.send.Headers)
+  :
+  Result Bool
+  := do
+  let i ← http1.send.Headers.lines h http1.field.HOST
+  if i != 1#usize
+  then ok false
+  else
+    let i1 ← http1.send.Headers.first h http1.field.HOST
+    let i2 ← lift (core.num.Usize.wrapping_sub i1 1#usize)
+    let host ← http1.send.Headers.value h i2
+    let info ←
+      if u.has_authority
+      then http1.class.part target_uri u.authority.host_start u.authority.end
+      else ok (Array.to_slice (Std.Array.empty Std.U8))
+    http1.class.exact host info
 
 end fictionet_proto_http1

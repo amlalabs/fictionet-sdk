@@ -3,11 +3,10 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_send_Headers
-public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetProtoHttp1.Groups.http1_send_same_loop
 public import FictionetProtoHttp1.Groups.http1_send_Range
 public import FictionetProtoHttp1.Groups.http1_send_single_row
-public import FictionetProtoHttp1.Groups.http1_send_end_to_end
-public import FictionetProtoHttp1.Groups.http1_send_Headers_combined_loop
+public import FictionetProtoHttp1.Groups.http1_send_append
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,58 +24,54 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::send::connection_end_to_end]: loop 0:
+/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Headers<'a>}::option_listed]: loop 0:
     Source: 'protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
-def http1.send.connection_end_to_end_loop
-  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K) (valid : Bool)
-  (v : alloc.vec.Vec Std.U8) (opts : alloc.vec.Vec http1.send.Range)
-  (i : Std.Usize) :
+def http1.send.Headers.option_listed_loop
+  («name» : Slice Std.U8) (v : alloc.vec.Vec Std.U8)
+  (opts : alloc.vec.Vec http1.send.Range) (i : Std.Usize) (found : Bool) :
   Result Bool
   := do
   let i1 := alloc.vec.Vec.len opts
-  if (i < i1) && valid
+  if i < i1
   then
     let s := alloc.vec.Vec.deref opts
     let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
         http1.send.Range) s i
-    let valid1 ←
+    let found1 ←
       match o with
-      | none => ok valid
+      | none => ok found
       | some r =>
         do
         let s1 := alloc.vec.Vec.deref v
         let s2 ← http1.class.part s1 r.start r.end
-        let b ← http1.send.end_to_end KnowledgeInst k s2
-        ok (¬ b)
+        let b ← http1.send.same s2 «name»
+        ok (found || b)
     let i2 ← i + 1#usize
-    http1.send.connection_end_to_end_loop KnowledgeInst k valid1 v opts i2
-  else ok valid
+    http1.send.Headers.option_listed_loop «name» v opts i2 found1
+  else ok found
 partial_fixpoint
 
-/-- [fictionet_proto_http1::http1::send::connection_end_to_end]:
+/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Headers<'a>}::option_listed]:
     Source: 'protocols/http1/src/http1/send.rs' -/
-def http1.send.connection_end_to_end
-  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
-  (head : http1.send.Headers) :
-  Result Bool
-  := do
+def http1.send.Headers.option_listed
+  (self : http1.send.Headers) («name» : Slice Std.U8) : Result Bool := do
   let s ←
     lift (Array.to_slice
       (Array.make 10#usize [
         67#u8, 111#u8, 110#u8, 110#u8, 101#u8, 99#u8, 116#u8, 105#u8, 111#u8,
         110#u8
         ]))
-  let o ← http1.send.Headers.combined head s
+  let o ← http1.send.Headers.combined self s
   match o with
-  | none => ok true
+  | none => ok false
   | some v =>
     let s1 := alloc.vec.Vec.deref v
     let o1 ← http1.send.tokens s1 false true
     match o1 with
-    | none => ok true
-    | some opts =>
-      http1.send.connection_end_to_end_loop KnowledgeInst k true v opts 0#usize
+    | none => ok false
+    | some v1 =>
+      http1.send.Headers.option_listed_loop «name» v v1 0#usize false
 
 end fictionet_proto_http1

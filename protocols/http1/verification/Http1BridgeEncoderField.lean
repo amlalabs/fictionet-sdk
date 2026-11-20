@@ -1,5 +1,6 @@
 import Http1BridgeEncoderHead
 import Http1BridgeSend
+import Http1BridgeFieldLine
 
 /-! # Bridge: `encoder.rs`, a field line
 
@@ -229,7 +230,11 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
           o.val = overwrite out.val e.filled.val (L ++ [13#u8, 10#u8]) ∧
           rows.val = e.rows.val.set e.count.val
             { http1.lines.Row.EMPTY with
-              start := UScalar.cast .U32 e.filled, «end» := UScalar.cast .U32 we, clean := true } ∧
+              start := UScalar.cast .U32 e.filled, «end» := UScalar.cast .U32 we,
+              name_end := UScalar.cast .U32 (core.num.Usize.wrapping_add e.filled (Slice.len nm)),
+              value_start := UScalar.cast .U32 (core.num.Usize.wrapping_sub we (Slice.len vl)),
+              value_end := UScalar.cast .U32 we, clean := true,
+              known := Http1Bridge.Field.knownRef (sb nm) } ∧
           e' = { e with
             filled := w, count := core.num.Usize.wrapping_add e.count 1#usize, rows := rows }) := by
   obtain ⟨i, hi, hiv⟩ := leading_short_spec ascii.Token.Insts.Fictionet_codecAsciiClass _
@@ -328,7 +333,11 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     -- the row
     obtain ⟨s5, hset, hs5⟩ := set_row_spec (Array.to_slice e.rows) e.count
       { http1.lines.Row.EMPTY with
-        start := UScalar.cast .U32 e.filled, «end» := UScalar.cast .U32 w3, clean := true }
+        start := UScalar.cast .U32 e.filled, «end» := UScalar.cast .U32 w3,
+        name_end := UScalar.cast .U32 (core.num.Usize.wrapping_add e.filled (Slice.len nm)),
+        value_start := UScalar.cast .U32 (core.num.Usize.wrapping_sub w3 (Slice.len vl)),
+        value_end := UScalar.cast .U32 w3, clean := true,
+        known := Http1Bridge.Field.knownRef (sb nm) }
       (by rw [to_slice_val, array_length]; omega)
     have hrun : http1.encoder.Encoder.field inst e out nm vl =
         ok (.Ok (), { e with
@@ -337,7 +346,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
       unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
       simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
         core.slice.Slice.is_empty, eta_state e hst, hnc, hcnt, hw1, hw2, hw3, hw4, c2,
-        Std.Array.to_slice_mut, hset]
+        Std.Array.to_slice_mut, hset, Http1Bridge.Field.known_name_spec]
     refine ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
       fun _ h => absurd h hcnt, fun _ _ h => absurd h (by omega),
       fun _ _ _ => ⟨w3, w4, Std.Array.from_slice e.rows s5, ?_, ?_, rfl, ?_, ?_, rfl⟩⟩
@@ -446,7 +455,11 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
     -- the row
     obtain ⟨s5, hset, hs5⟩ := set_row_spec (Array.to_slice e.rows) e.count
       { http1.lines.Row.EMPTY with
-        start := UScalar.cast .U32 e.filled, «end» := UScalar.cast .U32 w3, clean := true }
+        start := UScalar.cast .U32 e.filled, «end» := UScalar.cast .U32 w3,
+        name_end := UScalar.cast .U32 (core.num.Usize.wrapping_add e.filled (Slice.len nm)),
+        value_start := UScalar.cast .U32 (core.num.Usize.wrapping_sub w3 (Slice.len vl)),
+        value_end := UScalar.cast .U32 w3, clean := true,
+        known := Http1Bridge.Field.knownRef (sb nm) }
       (by rw [to_slice_val, array_length]; omega)
     have hrun : http1.encoder.Encoder.field inst e out nm vl =
         ok (.Ok (), { e with
@@ -455,7 +468,7 @@ theorem field_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K 
       unfold http1.encoder.Encoder.field http1.encoder.Encoder.refuse
       simp [hst, hi, hi2, hfirst, hlast, is_ws_spec, same_spec, header_only_spec, lift,
         core.slice.Slice.is_empty, hnc, hcnt, hw1, hw2, hw3, hw4, c2,
-        Std.Array.to_slice_mut, hset]
+        Std.Array.to_slice_mut, hset, Http1Bridge.Field.known_name_spec]
     refine ⟨L, _, _, _, hrun, rfl, field_line nm vl, fun h => (hbad h).elim,
       fun _ h => absurd h hcnt, fun _ _ h => absurd h (by omega),
       fun _ _ _ => ⟨w3, w4, Std.Array.from_slice e.rows s5, ?_, ?_, rfl, ?_, ?_, rfl⟩⟩

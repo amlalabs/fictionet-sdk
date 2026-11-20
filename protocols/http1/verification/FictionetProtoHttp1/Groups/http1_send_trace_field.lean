@@ -3,16 +3,18 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_class_exact_loop
+public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_start_Target
 public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
-public import FictionetProtoHttp1.Groups.http1_send_Headers
+public import FictionetProtoHttp1.Groups.http1_head_Section
+public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetProtoHttp1.Groups.http1_send_Headers
+public import FictionetProtoHttp1.Groups.http1_send_same_loop
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
 public import FictionetProtoHttp1.Groups.http1_send_Headers_value
-public import FictionetProtoHttp1.Groups.http1_send_Headers_name
-public import FictionetProtoHttp1.Groups.http1_send_same_loop
-public import FictionetProtoHttp1.Groups.http1_send_request_allows_content
+public import FictionetProtoHttp1.Groups.http1_send_Headers_only_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -64,16 +66,36 @@ def http1.send.trace_field
 @[rust_loop]
 def http1.send.trace_fields_loop
   {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
-  (h : http1.send.Headers) (i : Std.Usize) (safe : Bool) :
+  (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
+  (s2 : http1.head.Section) (b : Bool) (o : http1.send.Options)
+  (i1 : Std.Usize) (safe : Bool) :
   Result Bool
   := do
-  if i < h.count
+  if i1 < i
   then
-    let s ← http1.send.Headers.name h i
-    let s1 ← http1.send.Headers.value h i
-    let b ← http1.send.trace_field KnowledgeInst k s s1
-    let i1 ← i + 1#usize
-    http1.send.trace_fields_loop KnowledgeInst k h i1 (safe && b)
+    let s3 ←
+      http1.send.Headers.name
+        {
+          bytes := s,
+          rows := s1,
+          count := i,
+          «section» := s2,
+          options_valid := b,
+          options := o
+        } i1
+    let s4 ←
+      http1.send.Headers.value
+        {
+          bytes := s,
+          rows := s1,
+          count := i,
+          «section» := s2,
+          options_valid := b,
+          options := o
+        } i1
+    let b1 ← http1.send.trace_field KnowledgeInst k s3 s4
+    let i2 ← i1 + 1#usize
+    http1.send.trace_fields_loop KnowledgeInst k s s1 i s2 b o i2 (safe && b1)
   else ok safe
 partial_fixpoint
 
@@ -85,7 +107,8 @@ def http1.send.trace_fields
   (h : http1.send.Headers) :
   Result Bool
   := do
-  http1.send.trace_fields_loop KnowledgeInst k h 0#usize true
+  http1.send.trace_fields_loop KnowledgeInst k h.bytes h.rows h.count 
+    h.section h.options_valid h.options 0#usize true
 
 /-- [fictionet_proto_http1::http1::send::request_content]:
     Source: 'protocols/http1/src/http1/send.rs' -/
@@ -107,12 +130,11 @@ def http1.send.request_content
   if b && ((¬ ctx.peer_is_11) || (¬ b1))
   then ok false
   else
-    let s := alloc.vec.Vec.deref h.bytes
-    let method ← http1.class.part s 0#usize line.method_end
-    let s1 ←
+    let method ← http1.class.part h.bytes 0#usize line.method_end
+    let s ←
       lift (Array.to_slice
         (Array.make 5#usize [ 84#u8, 82#u8, 65#u8, 67#u8, 69#u8 ]))
-    let b2 ← http1.class.exact method s1
+    let b2 ← http1.class.exact method s
     if b2
     then
       let b3 ← http1.send.trace_fields KnowledgeInst k h

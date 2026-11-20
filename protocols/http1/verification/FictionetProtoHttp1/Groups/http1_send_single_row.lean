@@ -42,8 +42,12 @@ def http1.send.tokens
   let (b, members) ←
     http1.field.list
       http1.send.TokenMembers.Insts.Fictionet_proto_http1Http1FieldMember bytes
-      s 1#usize { protocol, ranges := (alloc.vec.Vec.new http1.send.Range) }
-      (¬ recipient)
+      s 1#usize
+      {
+        protocol,
+        record := true,
+        ranges := (alloc.vec.Vec.new http1.send.Range)
+      } (¬ recipient)
   if b
   then ok (some members.ranges)
   else ok none

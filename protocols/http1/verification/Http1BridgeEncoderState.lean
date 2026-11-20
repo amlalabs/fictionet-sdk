@@ -15,7 +15,7 @@ namespace Http1Bridge.Encoder
 variable {K : Type} {LINES : Usize}
 
 /-- `Encoder::new`: between messages, nothing written, no field lines, and
-the facts of the last head cleared. -/
+the facts of the last head cleared: no head kept for trailers. -/
 theorem new_spec (inst : http1.send.Knowledge K) (k : K) :
     ∃ enc, http1.encoder.Encoder.new LINES inst k = ok enc ∧
       enc.knowledge = k ∧ enc.state = .Idle ∧ enc.filled.val = 0 ∧ enc.count.val = 0 ∧
@@ -23,10 +23,8 @@ theorem new_spec (inst : http1.send.Knowledge K) (k : K) :
       enc.allow_content = false ∧ enc.need_content = false ∧ enc.saw_content = false ∧
       enc.trace = false ∧ enc.has_clock = false ∧
       enc.accepted.bytes.val = [] ∧ enc.accepted.rows.val = [] ∧ enc.accepted.count.val = 0 := by
-  unfold http1.encoder.Encoder.new http1.send.Headers.new http1.send.append
-  simp only [lift, bind_ok]
-  rw [http1.send.append_loop, http1.send.Headers.new_loop]
-  simp [Slice.len, Std.Array.to_slice, Std.Array.empty]
+  unfold http1.encoder.Encoder.new http1.send.Kept.empty http1.send.Names.new
+  simp [alloc.vec.Vec.new]
 
 /-- `Encoder::cancel_pending`. -/
 theorem cancel_pending_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Encoder K LINES) :

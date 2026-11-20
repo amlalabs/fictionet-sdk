@@ -1,11 +1,14 @@
 //! Sender context and the additional sender grammars of RFC 9110.
 
 use super::class::{at, exact, is_digit, is_ws, lower, part, same as word};
-use super::field::{Member, expect, list, transfer_encoding};
-use super::head::BodyKind;
+use super::field::{
+    CONNECTION, CONTENT_LENGTH, EXPECT, HOST, Member, TE, UPGRADE, expect, list, transfer_encoding,
+};
+use super::head::{BodyKind, Section, first_of, lines_of};
 use super::lines::{Row, row};
 use super::start::Version;
 use super::start::{Form, RequestLine};
+use super::uri::Absolute;
 use alloc::vec::Vec;
 use fictionet_codec::ascii::{Token, leading_short};
 
@@ -110,37 +113,142 @@ pub enum SendContext<'a> {
     Response(ServerSendCtx<'a>),
 }
 
-/// A parsed sender field section. Offsets refer to its retained octets.
-pub(super) struct Headers {
-    pub bytes: Vec<u8>,
-    pub rows: Vec<Row>,
+/// A sender field section as the encoder wrote it: its octets, the rows of
+/// its lines, the lines of each field the reader knows by name (`Section`),
+/// and its Connection options. It borrows what the encoder has; nothing is
+/// copied to check a head.
+#[derive(Clone, Copy)]
+pub(super) struct Headers<'a> {
+    pub bytes: &'a [u8],
+    pub rows: &'a [Row],
     pub count: usize,
+    pub section: Section,
+    /// The Connection lines are, combined, a recipient's list of tokens.
+    pub options_valid: bool,
+    /// Its tokens, as far as `Options` keeps them.
+    pub options: Options,
 }
-impl Headers {
-    pub fn new(bytes: &[u8], rows: &[Row], count: usize) -> Self {
-        let mut octets = Vec::new();
-        append(&mut octets, bytes);
-        let mut fields = Vec::new();
-        let mut i = 0;
-        while i < count {
-            fields.push(row(rows, i));
-            i += 1;
+
+/// A copy of the head of a chunked message, kept for its trailer section.
+/// It is refilled in place, so it grows only to the largest head.
+pub(super) struct Kept {
+    bytes: Vec<u8>,
+    rows: Vec<Row>,
+    count: usize,
+    section: Section,
+    options_valid: bool,
+    options: Options,
+}
+
+/// The connection options of a Connection field: the first `MAX_OPTIONS`
+/// tokens of the list, where each starts and ends in the section.
+#[derive(Clone, Copy)]
+pub(super) struct Options {
+    starts: [u32; MAX_OPTIONS],
+    ends: [u32; MAX_OPTIONS],
+    count: usize,
+    /// The list has more tokens than are kept.
+    more: bool,
+}
+
+const MAX_OPTIONS: usize = 8;
+
+impl Options {
+    const NONE: Options = Options {
+        starts: [0; MAX_OPTIONS],
+        ends: [0; MAX_OPTIONS],
+        count: 0,
+        more: false,
+    };
+}
+
+impl Member for Options {
+    fn member(&mut self, bytes: &[u8], _: &[Row], cursor: &mut super::field::Cursor) -> bool {
+        let (start, end) = cursor.token(bytes);
+        if self.count < MAX_OPTIONS {
+            if let Some(slot) = self.starts.get_mut(self.count) {
+                *slot = start as u32;
+            }
+            if let Some(slot) = self.ends.get_mut(self.count) {
+                *slot = end as u32;
+            }
+            self.count = self.count.wrapping_add(1);
+        } else {
+            self.more = true;
         }
+        end != start
+    }
+}
+
+impl Kept {
+    /// No fields.
+    pub fn empty() -> Self {
         Self {
-            bytes: octets,
-            rows: fields,
-            count,
+            bytes: Vec::new(),
+            rows: Vec::new(),
+            count: 0,
+            section: Section::EMPTY,
+            options_valid: true,
+            options: Options::NONE,
         }
     }
-    pub fn name(&self, index: usize) -> &[u8] {
-        let r = row(&self.rows, index);
-        part(&self.bytes, r.start as usize, r.name_end as usize)
+
+    /// Makes this a copy of `h`.
+    // `resize(0, ..)` empties the buffers, keeping their room: the translation
+    // has a model of `Vec::resize` and none of `Vec::clear`.
+    #[allow(clippy::vec_resize_to_zero)]
+    pub fn keep(&mut self, h: Headers<'_>) {
+        self.bytes.resize(0, 0);
+        self.bytes.extend_from_slice(h.bytes);
+        self.rows.resize(0, Row::EMPTY);
+        if let Some(lines) = h.rows.get(..h.count) {
+            self.rows.extend_from_slice(lines);
+        }
+        self.count = h.count;
+        self.section = h.section;
+        self.options_valid = h.options_valid;
+        self.options = h.options;
     }
-    pub fn value(&self, index: usize) -> &[u8] {
-        let r = row(&self.rows, index);
-        part(&self.bytes, r.value_start as usize, r.value_end as usize)
+
+    /// The head kept.
+    pub fn view(&self) -> Headers<'_> {
+        Headers {
+            bytes: &self.bytes,
+            rows: &self.rows,
+            count: self.count,
+            section: self.section,
+            options_valid: self.options_valid,
+            options: self.options,
+        }
     }
-    pub fn count_of(&self, name: &[u8]) -> usize {
+}
+
+impl<'a> Headers<'a> {
+    /// The section `bytes` and the first `count` of `rows` hold, whose
+    /// known fields are `section`.
+    pub fn new(bytes: &'a [u8], rows: &'a [Row], count: usize, section: Section) -> Self {
+        let mut options = Options::NONE;
+        let first = first_of(&section, CONNECTION);
+        let options_valid = (first == 0) | list(bytes, rows, first, &mut options, false);
+        Self {
+            bytes,
+            rows,
+            count,
+            section,
+            options_valid,
+            options,
+        }
+    }
+
+    pub fn name(self, index: usize) -> &'a [u8] {
+        let r = row(self.rows, index);
+        part(self.bytes, r.start as usize, r.name_end as usize)
+    }
+    pub fn value(self, index: usize) -> &'a [u8] {
+        let r = row(self.rows, index);
+        part(self.bytes, r.value_start as usize, r.value_end as usize)
+    }
+    pub fn count_of(self, name: &[u8]) -> usize {
         let mut i = 0;
         let mut n = 0usize;
         while i < self.count {
@@ -151,7 +259,31 @@ impl Headers {
         }
         n
     }
-    pub fn combined(&self, name: &[u8]) -> Option<Vec<u8>> {
+    /// How many lines the known field `known` has (`countOf`).
+    pub fn lines(self, known: u8) -> usize {
+        lines_of(&self.section, known)
+    }
+    /// The row of the first line of the known field `known`, plus one;
+    /// zero when there is none.
+    pub fn first(self, known: u8) -> usize {
+        first_of(&self.section, known)
+    }
+    /// The row of the one line named `name`, plus one; zero when no line
+    /// or more than one has it.
+    pub fn only(self, name: &[u8]) -> usize {
+        let mut i = 0;
+        let mut found = 0usize;
+        let mut n = 0usize;
+        while i < self.count {
+            if same(self.name(i), name) {
+                n = n.wrapping_add(1);
+                found = i.wrapping_add(1);
+            }
+            i += 1;
+        }
+        if n == 1 { found } else { 0 }
+    }
+    pub fn combined(self, name: &[u8]) -> Option<Vec<u8>> {
         let mut out = Vec::new();
         let mut found = false;
         let mut i = 0;
@@ -167,7 +299,39 @@ impl Headers {
         }
         if found { Some(out) } else { None }
     }
-    pub fn option(&self, name: &[u8]) -> bool {
+    /// The combined value of the known field `known` when it has lines.
+    pub fn combined_known(self, known: u8, name: &[u8]) -> Option<Vec<u8>> {
+        if self.lines(known) == 0 {
+            return None;
+        }
+        self.combined(name)
+    }
+    /// Connection option `i` of those kept.
+    fn option_at(self, i: usize) -> &'a [u8] {
+        let start = entry(&self.options.starts, i);
+        let end = entry(&self.options.ends, i);
+        part(self.bytes, start, end)
+    }
+    /// Whether `name` is a connection option of the Connection field
+    /// (`hasConnectionOption`): the Connection lines, as one combined
+    /// value, are a recipient's list of tokens and one of them is `name`.
+    pub fn option(self, name: &[u8]) -> bool {
+        if !self.options_valid {
+            return false;
+        }
+        if self.options.more {
+            return self.option_listed(name);
+        }
+        let mut i = 0;
+        let mut found = false;
+        while (i < self.options.count) & !found {
+            found = same(self.option_at(i), name);
+            i += 1;
+        }
+        found
+    }
+    /// `option` for a Connection field with more tokens than are kept.
+    fn option_listed(self, name: &[u8]) -> bool {
         let v = match self.combined(b"Connection") {
             Some(v) => v,
             None => return false,
@@ -186,15 +350,171 @@ impl Headers {
         }
         found
     }
+    /// Whether a connection option names a field the specification or the
+    /// application defines as end-to-end.
+    fn option_end_to_end<K: Knowledge>(self, k: &K) -> bool {
+        if !self.options_valid {
+            return false;
+        }
+        if self.options.more {
+            return self.options_listed_end_to_end(k);
+        }
+        let mut i = 0;
+        let mut found = false;
+        while (i < self.options.count) & !found {
+            found = end_to_end(k, self.option_at(i));
+            i += 1;
+        }
+        found
+    }
+    fn options_listed_end_to_end<K: Knowledge>(self, k: &K) -> bool {
+        let v = match self.combined(b"Connection") {
+            Some(v) => v,
+            None => return false,
+        };
+        let opts = match tokens(&v, false, true) {
+            Some(v) => v,
+            None => return false,
+        };
+        let mut i = 0;
+        let mut found = false;
+        while (i < opts.len()) & !found {
+            if let Some(r) = opts.get(i) {
+                found = end_to_end(k, part(&v, r.start, r.end));
+            }
+            i += 1;
+        }
+        found
+    }
 }
 
 pub(super) fn append(out: &mut Vec<u8>, bytes: &[u8]) {
-    let mut i = 0;
-    while i < bytes.len() {
-        if let Some(b) = bytes.get(i) {
-            out.push(*b);
+    out.extend_from_slice(bytes);
+}
+
+/// The fields with the same name as others, by bucket: for each bucket the
+/// first row of a chain plus one, and for each row the next row of its
+/// bucket plus one. Built over one field section, with as many buckets as
+/// it has lines, so a lookup compares a name with the few of its bucket.
+pub(super) struct Names<const LINES: usize> {
+    buckets: [u32; LINES],
+    chain: [u32; LINES],
+    /// Each line's name is also another line's.
+    repeated: [bool; LINES],
+    /// The section the table was built over has this many lines.
+    count: usize,
+    /// It was built: the section fits in the table.
+    indexed: bool,
+}
+
+/// A hash of a name without regard to ASCII case: its length and its first
+/// and last octets. Names that share it are told apart by `same`.
+fn name_hash(name: &[u8]) -> u32 {
+    let first = lower(at(name, 0) as u8) as u32;
+    let last = lower(at(name, name.len().wrapping_sub(1)) as u8) as u32;
+    (name.len() as u32)
+        .wrapping_mul(0x9e37_79b1)
+        .wrapping_add(first.wrapping_mul(31))
+        .wrapping_add(last)
+}
+
+/// The entry at `i`, or zero.
+fn entry(entries: &[u32], i: usize) -> usize {
+    match entries.get(i) {
+        Some(e) => *e as usize,
+        None => 0,
+    }
+}
+
+fn set_entry(entries: &mut [u32], i: usize, value: usize) {
+    if let Some(slot) = entries.get_mut(i) {
+        *slot = value as u32;
+    }
+}
+
+impl<const LINES: usize> Names<LINES> {
+    pub fn new() -> Self {
+        Self {
+            buckets: [0; LINES],
+            chain: [0; LINES],
+            repeated: [false; LINES],
+            count: 0,
+            indexed: true,
         }
-        i += 1;
+    }
+
+    /// The names of `h`'s lines. A section with more lines than the table
+    /// keeps (which the encoder never writes) is not indexed: then every
+    /// lookup compares with every line.
+    pub fn build(&mut self, h: Headers<'_>) {
+        self.count = h.count;
+        self.indexed = h.count <= LINES;
+        if !self.indexed {
+            return;
+        }
+        let mut b = 0;
+        while b < h.count {
+            set_entry(&mut self.buckets, b, 0);
+            b += 1;
+        }
+        let mut i = 0;
+        while i < h.count {
+            let name = h.name(i);
+            let bucket = (name_hash(name) as usize) % h.count;
+            let head = entry(&self.buckets, bucket);
+            // The earlier lines of the bucket: one with this name is a
+            // repeat, and so is this line.
+            let mut repeated = false;
+            let mut next = head;
+            while next != 0 {
+                let j = next.wrapping_sub(1);
+                if same(h.name(j), name) {
+                    repeated = true;
+                    if let Some(slot) = self.repeated.get_mut(j) {
+                        *slot = true;
+                    }
+                }
+                next = entry(&self.chain, j);
+            }
+            if let Some(slot) = self.repeated.get_mut(i) {
+                *slot = repeated;
+            }
+            set_entry(&mut self.chain, i, head);
+            set_entry(&mut self.buckets, bucket, i.wrapping_add(1));
+            i += 1;
+        }
+    }
+
+    /// Whether line `i` of `h`, the section the table was built over, has a
+    /// name another line has.
+    pub fn repeated(&self, h: Headers<'_>, i: usize) -> bool {
+        if !self.indexed {
+            return h.count_of(h.name(i)) >= 2;
+        }
+        match self.repeated.get(i) {
+            Some(r) => *r,
+            None => false,
+        }
+    }
+
+    /// Whether a line of `h`, the section the table was built over, is
+    /// named `name`.
+    pub fn has(&self, h: Headers<'_>, name: &[u8]) -> bool {
+        if !self.indexed {
+            return h.count_of(name) != 0;
+        }
+        if self.count == 0 {
+            return false;
+        }
+        let bucket = (name_hash(name) as usize) % self.count;
+        let mut next = entry(&self.buckets, bucket);
+        let mut found = false;
+        while (next != 0) & !found {
+            let i = next.wrapping_sub(1);
+            found = same(h.name(i), name);
+            next = entry(&self.chain, i);
+        }
+        found
     }
 }
 
@@ -205,35 +525,41 @@ fn single_row(bytes: &[u8]) -> [Row; 1] {
 }
 
 /// `knownFieldB`; field line syntax is checked by the encoder before this.
+/// The name is found by length, as `field::known_name` finds it.
 pub(super) fn known_field(name: &[u8], value: &[u8]) -> bool {
-    if same(name, b"Host") {
-        return super::uri::host_value(value, 0, value.len());
+    match name.len() {
+        2 => return !word(name, b"te") || te(value, false, b"").0,
+        4 => {
+            if word(name, b"host") {
+                return super::uri::host_value(value, 0, value.len());
+            }
+            if word(name, b"date") {
+                return imf_fixdate(value);
+            }
+        }
+        5 => return !word(name, b"close"),
+        6 => return !word(name, b"expect") || expect(value, &single_row(value), 1, true).valid,
+        7 => {
+            if word(name, b"upgrade") {
+                return token_list(value, true, false);
+            }
+            if word(name, b"trailer") {
+                return token_list(value, false, false);
+            }
+        }
+        10 => return !word(name, b"connection") || token_list(value, false, false),
+        12 => return !word(name, b"content-type") || media_type(value),
+        14 => {
+            return !word(name, b"content-length")
+                || (!value.is_empty() & (super::uri::port(value, 0) == value.len()));
+        }
+        17 => {
+            return !word(name, b"transfer-encoding")
+                || transfer_encoding(value, &single_row(value), 1, true).valid;
+        }
+        _ => {}
     }
-    if same(name, b"Content-Type") {
-        return media_type(value);
-    }
-    if same(name, b"Content-Length") {
-        return !value.is_empty() & (super::uri::port(value, 0) == value.len());
-    }
-    if same(name, b"Transfer-Encoding") {
-        return transfer_encoding(value, &single_row(value), 1, true).valid;
-    }
-    if same(name, b"Connection") | same(name, b"Trailer") {
-        return tokens(value, false, false).is_some();
-    }
-    if same(name, b"TE") {
-        return te(value, false, b"").0;
-    }
-    if same(name, b"Upgrade") {
-        return tokens(value, true, false).is_some();
-    }
-    if same(name, b"Date") {
-        return imf_fixdate(value);
-    }
-    if same(name, b"Expect") {
-        return expect(value, &single_row(value), 1, true).valid;
-    }
-    !same(name, b"Close")
+    true
 }
 
 fn list_based<K: Knowledge>(k: &K, name: &[u8]) -> bool {
@@ -329,17 +655,23 @@ pub(super) fn header_only(name: &[u8]) -> bool {
     }
 }
 
-pub(super) fn trailers_ok<K: Knowledge>(
+/// The trailer section `trailers` of a message whose head is `head`: each
+/// field one a sender may send (`knownFieldB`) and in a trailer section
+/// (RFC 9110 6.5.1), no forbidden repeat across both sections, and the
+/// connection options. `head_names` and `trailer_names` are built over the
+/// two sections; the head passed its own checks when it was sent.
+pub(super) fn trailers_ok<K: Knowledge, const L: usize>(
     k: &K,
-    head: &Headers,
-    trailers: &Headers,
-    request: bool,
-    trace: bool,
-    has_clock: bool,
+    head: Headers<'_>,
+    head_names: &Names<L>,
+    trailers: Headers<'_>,
+    trailer_names: &Names<L>,
+    facts: (bool, bool, bool),
 ) -> bool {
-    if !fields_ok(k, trailers)
-        | !repeats(k, head, trailers)
-        | !connection_options(k, head, trailers)
+    let (request, trace, has_clock) = facts;
+    if !fields_ok(trailers)
+        | !repeats_across(k, head, head_names, trailers, trailer_names)
+        | !connection_options_across(k, head, trailers)
     {
         return false;
     }
@@ -359,31 +691,64 @@ pub(super) fn trailers_ok<K: Knowledge>(
     valid
 }
 
-/// `noForbiddenRepeatsB`, including names shared between headers and trailers.
-pub(super) fn repeats<K: Knowledge>(k: &K, head: &Headers, trailers: &Headers) -> bool {
-    repeats_for(k, head, trailers, head) & repeats_for(k, head, trailers, trailers)
-}
-fn repeats_for<K: Knowledge>(k: &K, head: &Headers, trailers: &Headers, fields: &Headers) -> bool {
+/// `noForbiddenRepeatsB` for a head: a name on two of its lines is a
+/// list-based field or Set-Cookie.
+pub(super) fn repeats<K: Knowledge, const L: usize>(
+    k: &K,
+    h: Headers<'_>,
+    names: &Names<L>,
+) -> bool {
     let mut i = 0;
     let mut valid = true;
-    while (i < fields.count) & valid {
-        let n = fields.name(i);
-        valid = (head.count_of(n).wrapping_add(trailers.count_of(n)) < 2)
-            | list_based(k, n)
-            | same(n, b"Set-Cookie");
+    while (i < h.count) & valid {
+        if names.repeated(h, i) {
+            let n = h.name(i);
+            valid = list_based(k, n) | same(n, b"Set-Cookie");
+        }
         i += 1;
     }
     valid
 }
 
-/// `connectionOptionsOkB` for one accepted head and its trailers.
-pub(super) fn connection_options<K: Knowledge>(k: &K, head: &Headers, trailers: &Headers) -> bool {
-    if !connection_fields(k, head, head) | !connection_fields(k, head, trailers) {
-        return false;
+/// `noForbiddenRepeatsB` across a head that has no forbidden repeat of its
+/// own and its trailer section: a name on two lines of the two sections is
+/// a list-based field or Set-Cookie. Each such pair holds a trailer line,
+/// one repeated within the trailers or also in the head.
+fn repeats_across<K: Knowledge, const L: usize>(
+    k: &K,
+    head: Headers<'_>,
+    head_names: &Names<L>,
+    trailers: Headers<'_>,
+    trailer_names: &Names<L>,
+) -> bool {
+    let mut i = 0;
+    let mut valid = true;
+    while (i < trailers.count) & valid {
+        let n = trailers.name(i);
+        if trailer_names.repeated(trailers, i) || head_names.has(head, n) {
+            valid = list_based(k, n) | same(n, b"Set-Cookie");
+        }
+        i += 1;
     }
-    connection_end_to_end(k, head)
+    valid
 }
-fn connection_fields<K: Knowledge>(k: &K, head: &Headers, fields: &Headers) -> bool {
+
+/// `connectionOptionsOkB` for a head with no trailer section.
+pub(super) fn connection_options<K: Knowledge>(k: &K, head: Headers<'_>) -> bool {
+    connection_fields(k, head, head) & !head.option_end_to_end(k)
+}
+
+/// `connectionOptionsOkB` for an accepted head and its trailers: the head's
+/// own lines passed when it was sent.
+fn connection_options_across<K: Knowledge>(
+    k: &K,
+    head: Headers<'_>,
+    trailers: Headers<'_>,
+) -> bool {
+    connection_fields(k, head, trailers)
+}
+
+fn connection_fields<K: Knowledge>(k: &K, head: Headers<'_>, fields: Headers<'_>) -> bool {
     let mut i = 0;
     let mut valid = true;
     while (i < fields.count) & valid {
@@ -392,52 +757,32 @@ fn connection_fields<K: Knowledge>(k: &K, head: &Headers, fields: &Headers) -> b
             | same(n, b"Upgrade")
             | same(n, b"Keep-Alive")
             | k.connection_specific(n);
-        valid = !specific | same(n, b"Connection") | head.option(n);
+        valid = !specific || same(n, b"Connection") || head.option(n);
         i += 1;
     }
     valid
 }
-fn connection_end_to_end<K: Knowledge>(k: &K, head: &Headers) -> bool {
-    let mut valid = true;
-    if let Some(v) = head.combined(b"Connection") {
-        if let Some(opts) = tokens(&v, false, true) {
-            let mut i = 0;
-            while (i < opts.len()) & valid {
-                if let Some(r) = opts.get(i) {
-                    valid = !end_to_end(k, part(&v, r.start, r.end));
-                }
-                i += 1;
-            }
-        }
-    }
-    valid
-}
 
-pub(super) fn fields_ok<K: Knowledge>(k: &K, h: &Headers) -> bool {
+/// Every line of `h` is a field a sender may write (`knownFieldB`).
+pub(super) fn fields_ok(h: Headers<'_>) -> bool {
     let mut i = 0;
     let mut valid = true;
     while (i < h.count) & valid {
         valid = known_field(h.name(i), h.value(i));
         i += 1;
     }
-    let empty = Headers::new(&[], &[], 0);
-    valid & repeats(k, h, &empty)
+    valid
 }
 
-/// `requestTargetB`, using the exact parsed components of the target URI.
+/// `requestTargetB`, using the exact parsed components of the target URI,
+/// `uri`, which is the whole of `ctx.target_uri`.
 fn request_target<K: Knowledge>(
     k: &K,
     ctx: ClientSendCtx<'_>,
+    uri: &Absolute,
     line: &RequestLine,
     bytes: &[u8],
 ) -> bool {
-    let uri = match super::uri::absolute_form(ctx.target_uri, 0) {
-        Some(u) => u,
-        None => return false,
-    };
-    if uri.end != ctx.target_uri.len() {
-        return false;
-    }
     let http = super::uri::http_scheme(ctx.target_uri, 0, uri.scheme_end);
     if http & (!uri.has_authority | (uri.authority.host_start == uri.authority.host_end)) {
         return false;
@@ -511,11 +856,14 @@ fn request_target<K: Knowledge>(
     }
 }
 
-pub(super) fn request_head<K: Knowledge>(
+/// `requestHeadB`: every request sender check not already decided by
+/// framing. `names` is built over `h`.
+pub(super) fn request_head<K: Knowledge, const L: usize>(
     k: &K,
     ctx: ClientSendCtx<'_>,
     line: &RequestLine,
-    h: &Headers,
+    h: Headers<'_>,
+    names: &Names<L>,
     kind: BodyKind,
 ) -> bool {
     let version_ok = (line.version == Version::HTTP_11)
@@ -523,48 +871,48 @@ pub(super) fn request_head<K: Knowledge>(
     if !line.valid | !version_ok {
         return false;
     }
-    fields_ok(k, h)
-        & request_host(ctx.target_uri, h)
-        & request_target(k, ctx, line, &h.bytes)
+    let uri = match super::uri::absolute_form(ctx.target_uri, 0) {
+        Some(u) => u,
+        None => return false,
+    };
+    if uri.end != ctx.target_uri.len() {
+        return false;
+    }
+    fields_ok(h)
+        & repeats(k, h, names)
+        & request_host(ctx.target_uri, &uri, h)
+        & request_target(k, ctx, &uri, line, h.bytes)
         & request_content(k, ctx, line, h, kind)
         & request_connection(k, ctx, h)
         & request_expect(ctx, h, kind)
 }
 
-fn request_host(target_uri: &[u8], h: &Headers) -> bool {
-    let u = match super::uri::absolute_form(target_uri, 0) {
-        Some(u) => u,
-        None => return false,
-    };
-    if u.end != target_uri.len() {
+/// One Host line, whose value is the target URI's authority without its
+/// userinfo (RFC 9112 3.2).
+fn request_host(target_uri: &[u8], u: &Absolute, h: Headers<'_>) -> bool {
+    if h.lines(HOST) != 1 {
         return false;
     }
-    if h.count_of(b"Host") != 1 {
-        return false;
-    }
-    let host = match h.combined(b"Host") {
-        Some(v) => v,
-        None => return false,
-    };
+    let host = h.value(h.first(HOST).wrapping_sub(1));
     let info = if u.has_authority {
         part(target_uri, u.authority.host_start, u.authority.end)
     } else {
         &[]
     };
-    exact(&host, info)
+    exact(host, info)
 }
 
 fn request_content<K: Knowledge>(
     k: &K,
     ctx: ClientSendCtx<'_>,
     line: &RequestLine,
-    h: &Headers,
+    h: Headers<'_>,
     kind: BodyKind,
 ) -> bool {
     if matches!(kind, BodyKind::Chunked) & (!ctx.peer_is_11 | !line.version.at_least_11()) {
         return false;
     }
-    let method = part(&h.bytes, 0, line.method_end);
+    let method = part(h.bytes, 0, line.method_end);
     if exact(method, b"TRACE") {
         if !trace_fields(k, h) {
             return false;
@@ -578,18 +926,23 @@ fn request_content<K: Knowledge>(
     true
 }
 
-fn request_connection<K: Knowledge>(k: &K, ctx: ClientSendCtx<'_>, h: &Headers) -> bool {
-    if let Some(v) = h.combined(b"TE") {
+fn request_connection<K: Knowledge>(k: &K, ctx: ClientSendCtx<'_>, h: Headers<'_>) -> bool {
+    let te_lines = h.lines(TE);
+    if te_lines == 1 {
+        let (valid, _, chunked) = te(h.value(h.first(TE).wrapping_sub(1)), true, b"");
+        if valid & (chunked | !h.option(b"TE")) {
+            return false;
+        }
+    } else if let Some(v) = h.combined_known(TE, b"TE") {
         let (valid, _, chunked) = te(&v, true, b"");
         if valid & (chunked | !h.option(b"TE")) {
             return false;
         }
     }
-    if (h.count_of(b"Upgrade") > 0) & !h.option(b"Upgrade") {
+    if (h.lines(UPGRADE) > 0) & !h.option(b"Upgrade") {
         return false;
     }
-    let empty = Headers::new(&[], &[], 0);
-    if !connection_options(k, h, &empty) {
+    if !connection_options(k, h) {
         return false;
     }
     if !ctx.persistent & !h.option(b"close") {
@@ -598,11 +951,8 @@ fn request_connection<K: Knowledge>(k: &K, ctx: ClientSendCtx<'_>, h: &Headers) 
     true
 }
 
-fn request_expect(ctx: ClientSendCtx<'_>, h: &Headers, kind: BodyKind) -> bool {
-    let expect = match h.combined(b"Expect") {
-        Some(v) => expect(&v, &single_row(&v), 1, false).continue_100,
-        None => false,
-    };
+fn request_expect(ctx: ClientSendCtx<'_>, h: Headers<'_>, kind: BodyKind) -> bool {
+    let expect = expect(h.bytes, h.rows, h.first(EXPECT), false).continue_100;
     let content = match kind {
         BodyKind::Chunked => true,
         BodyKind::Length(n) => n > 0,
@@ -611,7 +961,7 @@ fn request_expect(ctx: ClientSendCtx<'_>, h: &Headers, kind: BodyKind) -> bool {
     (!expect | content) & (!ctx.waits_for_100 | expect)
 }
 
-fn trace_fields<K: Knowledge>(k: &K, h: &Headers) -> bool {
+fn trace_fields<K: Knowledge>(k: &K, h: Headers<'_>) -> bool {
     let mut i = 0;
     let mut safe = true;
     while i < h.count {
@@ -621,18 +971,13 @@ fn trace_fields<K: Knowledge>(k: &K, h: &Headers) -> bool {
     safe
 }
 
-pub(super) fn request_allows_content(method: &[u8], h: &Headers) -> bool {
+pub(super) fn request_allows_content(method: &[u8], h: Headers<'_>) -> bool {
     if exact(method, b"TRACE") {
         return false;
     }
     if exact(method, b"OPTIONS") {
-        if h.count_of(b"Content-Type") != 1 {
-            return false;
-        }
-        return match h.combined(b"Content-Type") {
-            Some(v) => media_type(&v),
-            None => false,
-        };
+        let line = h.only(b"Content-Type");
+        return (line != 0) && media_type(h.value(line.wrapping_sub(1)));
     }
     true
 }
@@ -650,7 +995,12 @@ fn listed_protocol(bytes: &[u8], ranges: &[Range], wanted: &[u8]) -> bool {
 }
 
 /// The three Upgrade cases of `responseHeadB`.
-fn response_upgrade<K: Knowledge>(k: &K, ctx: ServerSendCtx<'_>, h: &Headers, status: u16) -> bool {
+fn response_upgrade<K: Knowledge>(
+    k: &K,
+    ctx: ServerSendCtx<'_>,
+    h: Headers<'_>,
+    status: u16,
+) -> bool {
     let v = match h.combined(b"Upgrade") {
         Some(v) => v,
         None => return (status != 101) & (status != 426),
@@ -776,20 +1126,23 @@ fn canonical_protocols(bytes: &[u8], ranges: &[Range]) -> Vec<u8> {
 }
 
 /// Every response sender check not already decided by framing.
-pub(super) fn response_head<K: Knowledge>(
+/// `responseHeadB`: every response sender check not already decided by
+/// framing. `names` is built over `h`.
+pub(super) fn response_head<K: Knowledge, const L: usize>(
     k: &K,
     ctx: ServerSendCtx<'_>,
-    h: &Headers,
-    version: Version,
-    status: u16,
+    h: Headers<'_>,
+    names: &Names<L>,
+    status_line: (Version, u16),
     kind: BodyKind,
 ) -> bool {
+    let (version, status) = status_line;
     if !((version == Version::HTTP_11)
         | (version.is_10() & (ctx.request_version.is_10() | ctx.client_needs_downgrade)))
     {
         return false;
     }
-    if !fields_ok(k, h) {
+    if !fields_ok(h) | !repeats(k, h, names) {
         return false;
     }
     let info = status < 200;
@@ -804,10 +1157,10 @@ pub(super) fn response_head<K: Knowledge>(
         & response_dates(ctx, h, status)
 }
 
-fn response_codings(ctx: ServerSendCtx<'_>, h: &Headers, version: Version, status: u16) -> bool {
+fn response_codings(ctx: ServerSendCtx<'_>, h: Headers<'_>, version: Version, status: u16) -> bool {
     let info = status < 200;
     let connect = exact(ctx.method, b"CONNECT") & (status >= 200) & (status < 300);
-    let has_cl = h.count_of(b"Content-Length") > 0;
+    let has_cl = h.lines(CONTENT_LENGTH) > 0;
     if let Some(v) = h.combined(b"Transfer-Encoding") {
         if info
             | (status == 204)
@@ -851,10 +1204,10 @@ fn codings_acceptable(v: &[u8], names: &[Range], request_te: Option<&[u8]>) -> b
     (chunked <= 1) & allowed
 }
 
-fn response_length(ctx: ServerSendCtx<'_>, h: &Headers, status: u16) -> bool {
+fn response_length(ctx: ServerSendCtx<'_>, h: Headers<'_>, status: u16) -> bool {
     let info = status < 200;
     let connect = exact(ctx.method, b"CONNECT") & (status >= 200) & (status < 300);
-    let has_cl = h.count_of(b"Content-Length") > 0;
+    let has_cl = h.lines(CONTENT_LENGTH) > 0;
     if has_cl & (info | (status == 204) | connect) {
         return false;
     }
@@ -903,15 +1256,14 @@ fn response_body(ctx: ServerSendCtx<'_>, status: u16, kind: BodyKind) -> bool {
 fn response_connection<K: Knowledge>(
     k: &K,
     ctx: ServerSendCtx<'_>,
-    h: &Headers,
+    h: Headers<'_>,
     status: u16,
 ) -> bool {
     let info = status < 200;
-    if (h.count_of(b"Upgrade") > 0) & !h.option(b"Upgrade") {
+    if (h.lines(UPGRADE) > 0) & !h.option(b"Upgrade") {
         return false;
     }
-    let empty = Headers::new(&[], &[], 0);
-    if !connection_options(k, h, &empty) {
+    if !connection_options(k, h) {
         return false;
     }
     if !ctx.persistent & !info & !h.option(b"close") {
@@ -923,7 +1275,7 @@ fn response_connection<K: Knowledge>(
     !ctx.before_content_read | info | !ctx.closes | h.option(b"close")
 }
 
-fn response_dates(ctx: ServerSendCtx<'_>, h: &Headers, status: u16) -> bool {
+fn response_dates(ctx: ServerSendCtx<'_>, h: Headers<'_>, status: u16) -> bool {
     let dates = h.count_of(b"Date");
     if ctx.has_clock & (status >= 200) & (status <= 499) & (dates == 0) {
         return false;
@@ -937,7 +1289,7 @@ fn response_dates(ctx: ServerSendCtx<'_>, h: &Headers, status: u16) -> bool {
     }
 }
 
-fn dates_equal(h: &Headers, now: &[u8]) -> bool {
+fn dates_equal(h: Headers<'_>, now: &[u8]) -> bool {
     let mut i = 0;
     let mut correct = true;
     while i < h.count {
@@ -1179,6 +1531,8 @@ pub(super) fn te(bytes: &[u8], recipient: bool, coding: &[u8]) -> (bool, bool, b
 
 struct TokenMembers {
     protocol: bool,
+    /// Each member's span is kept in `ranges`.
+    record: bool,
     ranges: Vec<Range>,
 }
 impl Member for TokenMembers {
@@ -1195,10 +1549,12 @@ impl Member for TokenMembers {
                 return false;
             }
         }
-        self.ranges.push(Range {
-            start: name.start,
-            end: c.at,
-        });
+        if self.record {
+            self.ranges.push(Range {
+                start: name.start,
+                end: c.at,
+            });
+        }
         cursor.at = c.at;
         true
     }
@@ -1208,6 +1564,7 @@ impl Member for TokenMembers {
 pub(super) fn tokens(bytes: &[u8], protocol: bool, recipient: bool) -> Option<Vec<Range>> {
     let mut members = TokenMembers {
         protocol,
+        record: true,
         ranges: Vec::new(),
     };
     if list(bytes, &single_row(bytes), 1, &mut members, !recipient) {
@@ -1215,6 +1572,16 @@ pub(super) fn tokens(bytes: &[u8], protocol: bool, recipient: bool) -> Option<Ve
     } else {
         None
     }
+}
+
+/// Whether `bytes` is such a list (`tokens` is some), keeping no spans.
+pub(super) fn token_list(bytes: &[u8], protocol: bool, recipient: bool) -> bool {
+    let mut members = TokenMembers {
+        protocol,
+        record: false,
+        ranges: Vec::new(),
+    };
+    list(bytes, &single_row(bytes), 1, &mut members, !recipient)
 }
 
 pub(super) fn protocol_matches(a: &[u8], b: &[u8]) -> bool {

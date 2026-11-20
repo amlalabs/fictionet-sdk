@@ -161,6 +161,21 @@ pub(super) struct Section {
     pub(super) lines: [u32; KNOWN],
 }
 
+impl Section {
+    /// A section with no lines.
+    pub(super) const EMPTY: Section = Section {
+        bad: false,
+        ws_colon: false,
+        continuation: false,
+        leading: false,
+        fold: false,
+        bare_cr: false,
+        first: [0; KNOWN],
+        last: [0; KNOWN],
+        lines: [0; KNOWN],
+    };
+}
+
 /// The first `count` rows, each a line of `section`: every line through
 /// `field_line`, and the lines of each known field chained in order
 /// (`RecvFieldSection`, `valuesOf`).
@@ -195,6 +210,21 @@ pub(super) fn field_section(section: &[u8], rows: &mut [Row], count: usize) -> S
         }
         after_field = !matches!(shape, Shape::Continuation);
         set_row(rows, i, line);
+        i = number as usize;
+    }
+    out
+}
+
+/// The first `count` rows, each a field line whose name, value and known
+/// field are already in its row (as the encoder writes them): the lines of
+/// each known field chained in order, as `field_section` chains them.
+pub(super) fn written_section(rows: &mut [Row], count: usize) -> Section {
+    let mut out = Section::EMPTY;
+    let mut i = 0usize;
+    while i < count {
+        let number = i.wrapping_add(1) as u32;
+        let known = row(rows, i).known as usize;
+        link(&mut out, rows, known, number);
         i = number as usize;
     }
     out

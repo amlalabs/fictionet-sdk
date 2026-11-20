@@ -28,6 +28,7 @@ structure http1.send.Range where
     Source: 'protocols/http1/src/http1/send.rs' -/
 structure http1.send.TokenMembers where
   protocol : Bool
+  record : Bool
   ranges : alloc.vec.Vec http1.send.Range
 
 end fictionet_proto_http1
