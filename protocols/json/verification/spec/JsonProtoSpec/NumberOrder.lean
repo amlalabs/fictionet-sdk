@@ -2,6 +2,7 @@ module
 
 public import JsonProtoSpec.NumberBridge
 public import JsonProtoSpec.GeneralNumberNormalization
+public import JsonProtoSpec.GeneralNumberReadiness
 public import JsonProtoSpec.ParserReads
 public import FictionetProtoJson.Groups.lex_write_digits_loop
 public import FictionetProtoJson.Groups.lex_significant_end_loop
@@ -201,13 +202,13 @@ theorem significant_end_loop_spec (digits : Array U8 20#usize) (cursor : Usize)
         · exact zeros index low (by omega)
       · have differs : (digit != 48#u8) = true := by simp [nonzero]
         simp only [differs, ↓reduceIte, WP.spec_ok]
-        refine ⟨le_rfl, fun index low high => absurd high (by omega), fun _ => ⟨digit, ?_, nonzero⟩⟩
+        refine ⟨by omega, fun index low high => absurd high (by omega), fun _ => ⟨digit, ?_, nonzero⟩⟩
         rw [← slotVal, Nat.add_sub_cancel]
         exact located
     · rw [ite_eq_right positive]
       have zero : cursor.val = 0 := by scalar_tac
       simp only [WP.spec_ok]
-      exact ⟨le_rfl, fun index low high => absurd high (by omega), fun pos => absurd pos (by omega)⟩
+      exact ⟨by omega, fun index low high => absurd high (by omega), fun pos => absurd pos (by omega)⟩
 
 private theorem SignificandDigits.cons_inv {source : Slice U8} {point last cursor : Usize}
     {digits : List U8} (run : SignificandDigits source point last cursor digits)
@@ -295,7 +296,7 @@ private theorem integer_scientific {significant : List U8} (nonempty : significa
   rw [decimalDigits_append_zeros, significandMagnitude_coefficient significant nonempty,
     zpow_natCast, pow_add]
   push_cast
-  field_simp
+  rw [← mul_assoc, div_mul_cancel₀ _ (by positivity)]
 
 /-- The written digits of a positive integer, cut after the last nonzero
 one, are a normalized significand. The integer is that significand times
@@ -467,8 +468,7 @@ theorem compare_integer_nonzero {number : lex.Number} {source : Slice U8} {digit
         rw [limitVal, Array.val_to_slice, outVal]
         simp [List.slice]
       have compared := compare_significands_refines (source := source) (limit := limit)
-        (mantissa := { first := number.first, last := number.last, point := number.point,
-          «end» := number.end }) run
+        (mantissa := ⟨number.first, number.last, number.point, number.«end»⟩) run
       rw [limitDigits] at compared
       obtain ⟨below, above⟩ := compareSignificantOctets_magnitude digits
         (written.take (stop.val - first.val)) normalized.decimal significant.decimal
@@ -479,10 +479,122 @@ theorem compare_integer_nonzero {number : lex.Number} {source : Slice U8} {digit
         rw [valueEq]
         congr 2
         omega
-      simp only [lex.compare_integer, nonzero, sign, zero, bind_ok, ↓reduceIte, lex.write_digits,
-        writeRun, lex.significant_end, endRun, scaleRun, lift, core.array.Array.index,
-        core.ops.index.IndexSlice, Slice.index_SliceIndexRangeUsizeSliceInst, limitRun, compared,
-        IScalar.lt_equiv, exponentVal]
-      done
+      have tenPositive : (0 : ℚ) < (10 : ℚ) ^ (scale.val : Int) := zpow_pos (by norm_num) _
+      simp only [lex.compare_integer, nonzero, sign, zero, bind_ok, ↓reduceIte, Bool.false_eq_true,
+        lex.write_digits, writeRun]
+      simp only [uncurry_apply_pair]
+      simp only [lex.significant_end, endRun, scaleRun, bind_ok, lift, IScalar.lt_equiv, exponentVal,
+        core.array.Array.index, core.ops.index.IndexSlice,
+        Slice.index_SliceIndexRangeUsizeSliceInst, limitRun, compared]
+      have zeroVal : (0#i8 : I8).val = 0 := rfl
+      rw [zeroVal]
+      set integerSignificand := significandMagnitude (written.take (stop.val - first.val))
+      by_cases less : number.exponent.val < (scale.val : Int)
+      · rw [ite_eq_left less, orderAgainst_less (by
+          rw [integerValue]
+          exact scientific_order range.2 limitBounds.1 less)]
+      · rw [ite_eq_right less]
+        by_cases greater : (scale.val : Int) < number.exponent.val
+        · rw [ite_eq_left greater, orderAgainst_greater (by
+            rw [integerValue]
+            exact scientific_order limitBounds.2 range.1 greater)]
+        · rw [ite_eq_right greater]
+          have same : number.exponent.val = (scale.val : Int) := by omega
+          rw [same]
+          by_cases smaller : significandMagnitude digits < integerSignificand
+          · rw [ite_eq_left (below.mpr smaller), orderAgainst_less (by
+              rw [integerValue]
+              exact mul_lt_mul_of_pos_right smaller tenPositive)]
+          · rw [ite_eq_right (fun found => smaller (below.mp found))]
+            by_cases larger : integerSignificand < significandMagnitude digits
+            · rw [ite_eq_left (above.mpr larger), orderAgainst_greater (by
+                rw [integerValue]
+                exact mul_lt_mul_of_pos_right larger tenPositive)]
+            · rw [ite_eq_right (fun found => larger (above.mp found)), orderAgainst_equal (by
+                rw [integerValue, le_antisymm (not_lt.mp larger) (not_lt.mp smaller)])]
+
+/-- The exact rational of a nonzero decimal built from a significand and a
+scientific exponent. -/
+private theorem nonzero_rational (negative : Bool) {digits : List U8} (nonempty : digits ≠ [])
+    (exponent : Int) :
+    (Decimal.nonzero negative (decimalDigits digits) (exponent - (digits.length - 1 : Nat))).rational =
+      (if negative then -1 else 1) * (significandMagnitude digits * (10 : ℚ) ^ exponent) := by
+  rw [significandMagnitude_scaled digits nonempty exponent]
+  cases negative <;> simp [Decimal.rational]
+
+/-- The translated comparison of a scanned number orders the exact value
+that the scan reports against the integer. -/
+private theorem compare_integer_meaning {source : Slice U8} {start : Usize} {number : lex.Number}
+    {value : Decimal} (scanned : lex.scan_number source start = ok (.Ok number))
+    (meaning : match number.magnitude with
+      | .Zero => value = .zero
+      | .Nonzero => ∃ digits, SignificandDigits source number.point number.last number.first digits ∧
+          value = .nonzero (numberNegative number.sign) (decimalDigits digits)
+            (number.exponent.val - (digits.length - 1 : Nat)))
+    (integer : U64) :
+    lex.compare_integer number source integer = ok (orderAgainst value.rational integer.val) := by
+  have decimal := scan_number_decimal scanned
+  cases magnitude : number.magnitude with
+  | Zero =>
+    rw [magnitude] at meaning
+    rw [meaning]
+    exact compare_integer_zero source integer magnitude
+  | Nonzero =>
+    rw [magnitude] at meaning decimal
+    obtain ⟨digits, run, valueEq⟩ := meaning
+    obtain ⟨normalizedDigits, normalizedRun, _, _, _, _, normalized, _⟩ := decimal
+    have same : normalizedDigits = digits := normalizedRun.unique run
+    subst same
+    have nonempty : normalizedDigits ≠ [] := by
+      obtain ⟨_, first, _⟩ := normalized.first
+      intro empty
+      simp [empty] at first
+    rw [valueEq, nonzero_rational _ nonempty]
+    exact compare_integer_nonzero magnitude normalizedRun normalized integer
+
+/-- `compare_number` on a scanned number: when the scan at `start` accepts a
+number, the general number grammar reads its span as `value`, and the
+comparison is the exact order of `value` against the integer. -/
+theorem compare_number_scanned {source : Slice U8} {start : Usize} {number : lex.Number}
+    {value : Decimal} (scanned : lex.scan_number source start = ok (.Ok number))
+    (parsed : generalNumber (numberSpanChars source start.val number.end.val) = some value)
+    (integer : U64) :
+    compare_number source start integer = ok (.Ok (orderAgainst value.rational integer.val)) := by
+  have span := scan_general_number_span scanned
+  have meaning : match number.magnitude with
+      | .Zero => value = .zero
+      | .Nonzero => ∃ digits, SignificandDigits source number.point number.last number.first digits ∧
+          value = .nonzero (numberNegative number.sign) (decimalDigits digits)
+            (number.exponent.val - (digits.length - 1 : Nat)) := by
+    cases magnitude : number.magnitude with
+    | Zero =>
+      rw [magnitude] at span
+      exact Option.some.inj (parsed.symm.trans span)
+    | Nonzero =>
+      rw [magnitude] at span
+      obtain ⟨digits, run, read⟩ := span
+      exact ⟨digits, run, Option.some.inj (parsed.symm.trans read)⟩
+  simp only [compare_number, scanned, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+    compare_integer_meaning scanned meaning integer]
+
+/-- `compare_number source start integer` on a JSON number of the profile.
+When the bytes from `start` are the lexeme of a number that the general
+number grammar reads as `value`, followed by a byte that cannot continue
+the number (or by the end of the source), the result is the exact order of
+`value`'s rational against the integer. -/
+theorem compare_number_spec (source : Slice U8) (start : Usize) (integer : U64)
+    {lexeme : List Char} {value : Decimal} {tail : List U8}
+    (read : generalNumber lexeme = some value)
+    (wire : source.val.drop start.val = charOctets lexeme ++ tail)
+    (stopped : ∀ byte, tail.head? = some byte → decimalOctet byte = false)
+    (noPoint : tail.head? ≠ some 46#u8) (noLower : tail.head? ≠ some 101#u8)
+    (noUpper : tail.head? ≠ some 69#u8) :
+    compare_number source start integer = ok (.Ok (orderAgainst value.rational integer.val)) := by
+  obtain ⟨result, scanned, number, found, _, meaning⟩ :=
+    ok_value (scan_general_number_ready source start lexeme tail read wire stopped noPoint noLower
+      noUpper)
+  subst found
+  simp only [compare_number, scanned, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+    compare_integer_meaning scanned meaning integer]
 
 end JsonProtoSpec
