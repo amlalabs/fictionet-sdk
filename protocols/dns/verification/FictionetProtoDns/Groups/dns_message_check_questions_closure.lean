@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetProtoDns.Groups.dns_message_Question
-public import FictionetProtoDns.Groups.dns_message_expand_field
+public import FictionetProtoDns.Groups.dns_message_extended
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -12,6 +12,7 @@ public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_Part
 public import FictionetProtoDns.Groups.dns_message_Piece
 public import FictionetProtoDns.Groups.dns_message_copy_fixed
+public import FictionetProtoDns.Groups.dns_message_nonempty
 public import FictionetProtoDns.Groups.dns_message_Pieces_name_loop
 public import FictionetProtoDns.Groups.dns_message_Pieces_finished
 @[expose] public section
@@ -127,15 +128,12 @@ def dns_message.Pieces.advance
   | dns_message.Part.Fixed => dns_message.Pieces.fixed_piece self bytes chains
   | dns_message.Part.Prefix =>
     let c ← dns_message.Cursor.new self.names_at self.record.data.end
-    if self.names = 0#u8
-    then
-      ok (core.result.Result.Ok (some (dns_message.Piece.Bytes
-        { self.record.data with «end» := self.names_at })),
-        { self with part := dns_message.Part.Tail, cursor := c })
-    else
-      ok (core.result.Result.Ok (some (dns_message.Piece.Bytes
-        { self.record.data with «end» := self.names_at })),
-        { self with part := dns_message.Part.Names, cursor := c })
+    let p ←
+      if self.names = 0#u8
+      then ok dns_message.Part.Tail
+      else ok dns_message.Part.Names
+    let o ← dns_message.nonempty self.record.data.start self.names_at
+    ok (core.result.Result.Ok o, { self with part := p, cursor := c })
   | dns_message.Part.Names =>
     let (r, self1) ←
       dns_message.Pieces.name self bytes chains dns_message.Part.Names
@@ -164,8 +162,8 @@ def dns_message.Pieces.advance
       ok (r1, self1)
   | dns_message.Part.Tail =>
     let self1 ← dns_message.Pieces.finished self
-    ok (core.result.Result.Ok (some (dns_message.Piece.Bytes
-      { self1.record.data with start := self1.cursor.end })), self1)
+    let o ← dns_message.nonempty self1.cursor.end self1.record.data.end
+    ok (core.result.Result.Ok o, self1)
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Pieces}::next]: loop 0:
     Source: 'protocols/dns/src/dns/message.rs' -/

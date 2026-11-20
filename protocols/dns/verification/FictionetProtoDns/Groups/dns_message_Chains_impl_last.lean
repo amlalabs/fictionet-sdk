@@ -131,16 +131,26 @@ def dns_message.Cursor.next
   if self.done
   then ok (core.result.Result.Ok none, self)
   else
-    let (r, self1) ← dns_message.Cursor.jump self bytes chains
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      dns_message.Cursor.literal self1 bytes
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          (Option fictionet_codec.parse.Span) (core.convert.FromSame
-          dns_message.Error) residual
-      ok (r1, self1)
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
+        self.at
+    match o with
+    | none => dns_message.Cursor.literal self bytes
+    | some tag =>
+      let i ← lift (tag &&& 192#u8)
+      if i = 192#u8
+      then
+        let (r, self1) ← dns_message.Cursor.jump self bytes chains
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          dns_message.Cursor.literal self1 bytes
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r1 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              (Option fictionet_codec.parse.Span) (core.convert.FromSame
+              dns_message.Error) residual
+          ok (r1, self1)
+      else dns_message.Cursor.literal self bytes
 
 end fictionet_proto_dns
