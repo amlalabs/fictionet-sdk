@@ -454,7 +454,7 @@ theorem fragment6_keep {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
     exact not_mixed okc
   obtain ⟨sl, a, b, i, found, hd, fs, start, eight, finish, word, i13, sc, t, nh, hv, htv, nhv,
     eightv, hk, hfound, hhold, hscan, startV, finishV, moreV, codeV, holdF, perm, lastV, zeroV,
-    foundV, reachV, eq⟩ := queue6_rest bytes laws call kept room clean unmixed
+    foundV, reachV, -, eq⟩ := queue6_rest bytes laws call kept room clean unmixed
   set p := octets (bytes packet) with hp
   set cfg := conf s.config Q S F H with hcfg
   set acc := accumulated6 cfg m1 p at_.limit.val fp.val field.val at_.group with hacc
@@ -727,7 +727,7 @@ theorem fragment6_keep {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
     intro run full
     refine ⟨_, run, walk6_reported bytes rel call.walk here
       (fun mid' h => receive6_keep_inv h call.walked queueable fits room clean compatible
-        incomplete) rfl (HandlesStep.refl _) (.inr ⟨rfl, ⟨_, .done _ ctrl errs⟩, ?_⟩)⟩
+        incomplete) rfl (HandlesStep.refl _) (r := false) (.inr ⟨rfl, rfl, ⟨_, .done _ ctrl errs⟩, ?_⟩)⟩
     rintro ⟨after, d, fit⟩
     exact full (drainDone after d ▸ fit)
   by_cases alone : released.count.val = 0

@@ -164,6 +164,7 @@ theorem receive6_whole {cfg : Config} {s s' : Machine} {p : List UInt8}
     {limit nh position field : Nat} {first lm fragmented : Bool}
     (h : Receive6 cfg s p limit nh position field first lm fragmented s')
     (ok : SlotsOk s) (pos : 40 ≤ position) (fld : field < position) (lim : limit ≤ p.length)
+    (six : 6 ≤ field)
     (top : first = true → nh = byteAt p 6 ∧ position = 40 ∧ 40 + payloadLength6 p = limit)
     (inner : first = false → Whole6At p limit)
     (held : DeliveredWhole6 s) : DeliveredWhole6 s' := by
@@ -177,21 +178,23 @@ theorem receive6_whole {cfg : Config} {s s' : Machine} {p : List UInt8}
       rw [walked]; trivial
     obtain ⟨after, before, inside⟩ :=
       Reassembly6.walk_fragment cfg p limit _ _ _ _ _ _ fld walked
-    exact ih ok (by omega) (by omega) lim (fun h => by cases h)
+    exact ih ok (by omega) (by omega) lim (by omega) (fun h => by cases h)
       (fun _ => whole_of_walk reached lim top inner) held
   | finish s s' p limit nh position field first lm fragmented fp f n z out code walked queueable
-      fits room clean done sized reassembled ecn rest ih =>
+      fits room clean done sized reassembled ecn chosen rest ih =>
     obtain ⟨after, before, inside⟩ :=
       Reassembly6.walk_fragment cfg p limit _ _ _ _ _ _ fld walked
     have slot := zeroOk_accumulate ok (key6 p fp) (piece6 p limit fp)
       (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))
       (zeroIf6_ok cfg lm (piece6 p limit fp) (by omega) before inside lim
-          (queueable_zero_small queueable))
-    obtain ⟨start, named, _, _⟩ := slot z done.2.2
+          (queueable_zero_small queueable)
+          (Reassembly6.walk_fragment_six cfg p limit _ _ _ _ _ _ six (by omega) walked))
+    obtain ⟨start, named, _, _, _, _, six'⟩ := slot z done.2.2
     change 40 ≤ z.header.length at start
     have length : (rebuildEcn6 z out code).length = z.header.length + n := by
       rw [Reassembly6.rebuildEcn6_length, reassembled.1]
-    refine ih (slotsOk_put_none _ ok) start named (Nat.le_of_eq length.symm) (fun h => by cases h) ?_
+    refine ih (slotsOk_put_none _ ok) start named (Nat.le_of_eq length.symm) (six' _ _ _ rfl)
+      (fun h => by cases h) ?_
       (fun x mem => held x (by simpa using mem))
     intro _
     unfold Whole6At
@@ -216,7 +219,7 @@ theorem transition_whole {cfg : Config} {s s' : Machine} {m : Message}
     rename_i wf addressed receive handled
     intro x mem
     rw [icmpDrain_delivered handled] at mem
-    exact receive6_whole receive ok (Nat.le_refl 40) (by omega) wf.2.2
+    exact receive6_whole receive ok (Nat.le_refl 40) (by omega) wf.2.2 (by omega)
       (fun _ => ⟨rfl, rfl, rfl⟩) (fun h => by cases h) held x mem
   | tick =>
     rename_i later handled

@@ -65,7 +65,7 @@ def queue6Rest {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
   | some n =>
     if n.val ≤ sc.reach.val ∧ hasZero = true then
       do
-        let ecn ← if sc.seen &&& 8#u8 != 0#u8 then ok 3#u8 else ok sc.first_code
+        let ecn ← if sc.seen &&& 8#u8 != 0#u8 then ok 3#u8 else ok piece.ecn
         reassembly6.Ip.finish6 inst s found piece zero n ecn released
     else do
       let s1 ← reassembly6.Ip.keep6 inst s found k piece zero (some n) sc.after released
@@ -121,6 +121,10 @@ theorem queue6_rest {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
         ∃ f ∈ heldFrags6 m1 (IpSpec.key6 (octets (bytes packet)) fp.val) ++
           [IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val],
           f.start ≤ pos ∧ pos < f.finish) ∧
+      ((sc.seen &&& 8#u8) ≠ 0#u8 ↔
+        3 ∈ (heldFrags6 m1 (IpSpec.key6 (octets (bytes packet)) fp.val) ++
+          [IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val]).map
+            IpSpec.Fragment.ecn) ∧
       reassembly6.Ip.queue6 inst s packet at_ fp field released =
         queue6Rest inst s found (.V6 a b i)
           (newPiece6 packet eight at_.limit start (decide (word &&& 1#u16 = 1#u16))
@@ -136,7 +140,7 @@ theorem queue6_rest {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
   obtain ⟨sl, a, b, four, i, found, hd, fs, two, word, i7, start, eight, length, finish, data, c,
     i12, i13, sc, b1, hsl, hv, ha, hb, hfour, hi, hk, hfound, hhold, habd, htwo, hword, hi7,
     hstart, height, hlength, hfinish, hdata, hc, hi12, hi13, hscan, hb1, startV, finishV, moreV,
-    holdF, perm, lastV, zeroV, foundV, dupV, ovlV, clrV, b1V, reachV, seenV⟩ :=
+    holdF, perm, lastV, zeroV, foundV, dupV, ovlV, clrV, b1V, reachV, seenV, ceV⟩ :=
     queue6_setup bytes laws call kept.ecn kept.fragmentEnd
   have eightv : eight.val = fp.val + 8 := by
     obtain ⟨e, he, hev⟩ := ok_of_spec (Usize.add_spec (x := fp) (y := 8#usize) (by scalar_tac))
@@ -232,7 +236,7 @@ theorem queue6_rest {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     rw [UScalar.cast_val_eq]; have := x.hBounds; simp at this ⊢; omega
   refine ⟨sl, a, b, i, found, hd, fs, start, eight, finish, word, i13, sc, t, nh, hv, htv,
     by rw [hnhv]; rfl, eightv, hk, hfound, hhold, hscan, startV, finishV, moreV, codeV, holdF,
-    perm, lastV, zeroV, foundV, reachV, ?_⟩
+    perm, lastV, zeroV, foundV, reachV, ceV, ?_⟩
   unfold reassembly6.Ip.queue6
   by_cases big : found ≥ S
   · have nf := notFull big

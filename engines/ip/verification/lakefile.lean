@@ -239,6 +239,7 @@ package ipSpec where
 @[default_target] lean_lib IpRustEcho6
 @[default_target] lean_lib IpRustKeep6
 @[default_target] lean_lib IpRustKeep6Released
+@[default_target] lean_lib IpRustNested6
 @[default_target] lean_lib IpRustPacket6
 @[default_target] lean_lib IpRustFragmentable6
 @[default_target] lean_lib IpRustSendFragments6

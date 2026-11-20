@@ -330,7 +330,7 @@ def reassembly6.Ip.queue6
                   let i19 ← lift (s1.seen &&& 8#u8)
                   let ecn ← if i19 != 0#u8
                               then ok 3#u8
-                              else ok s1.first_code
+                              else ok code
                   reassembly6.Ip.finish6 bufferBufferInst self found
                     {
                       start,
@@ -481,7 +481,7 @@ def reassembly6.Ip.queue6
                 let i18 ← lift (s1.seen &&& 8#u8)
                 let ecn ← if i18 != 0#u8
                             then ok 3#u8
-                            else ok s1.first_code
+                            else ok code
                 reassembly6.Ip.finish6 bufferBufferInst self found
                   {
                     start,

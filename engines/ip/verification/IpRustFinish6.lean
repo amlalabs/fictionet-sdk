@@ -108,7 +108,11 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
       IpRust.zero bytes zr = z ∧ HeldIn bytes zr.header ∧
       (40 ≤ z.header.length ∧ z.header.length ≤ 40 + 65535) ∧
       (zero = some zr ∨ (zero = none ∧ ∃ r, types.Links.get s.slots found = ok (some r) ∧
-        r.zero = some zr)) := by
+        r.zero = some zr)) ∧
+      IpSpec.ReassemblyEcn (accumulated6 (conf s.config Q S F H) m1 (octets (bytes packet))
+        at_.limit.val fp.val field.val at_.group).fragments ecn.val ∧
+      IpSpec.LastEcn (accumulated6 (conf s.config Q S F H) m1 (octets (bytes packet))
+        at_.limit.val fp.val field.val at_.group).fragments ecn.val := by
   set p := octets (bytes packet) with hp
   set cfg := conf s.config Q S F H with hcfg
   set acc := accumulated6 cfg m1 p at_.limit.val fp.val field.val at_.group with hacc
@@ -123,7 +127,7 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
     exact not_mixed okc
   obtain ⟨sl, a, b, i, found, hd, fs, start, eight, finish, word, i13, sc, t, nh, hv, htv, nhv,
     eightv, hk, hfound, hhold, hscan, startV, finishV, moreV, codeV, holdF, perm, lastV, zeroV,
-    foundV, reachV, eq⟩ := queue6_rest bytes laws call kept room clean unmixed
+    foundV, reachV, ceV, eq⟩ := queue6_rest bytes laws call kept room clean unmixed
   obtain ⟨lastN, ⟨n', lastN', cover⟩, zeroZ⟩ := done
   rw [lastN] at lastN'
   cases lastN'
@@ -288,12 +292,56 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
     (if start = 0#u32 then
       some (newZero6 t fp at_.limit (UScalar.cast .U32 field) nh
         (IpSpec.mayReport6 cfg p at_.limit.val at_.group false) at_.group)
-    else none), nn, if sc.seen &&& 8#u8 != 0#u8 then 3#u8 else sc.first_code, zr, ?_, nnv,
-    nSmall, rk, notRel, hzr, zin, z40, which⟩
-  rw [eq]
-  simp only [hnn]
-  simp only [queue6Rest, reached, hasZ, and_self, ↓reduceIte]
-  by_cases h8 : (sc.seen &&& 8#u8 != 0#u8) = true <;> simp [h8] <;> rfl
+    else none), nn, if sc.seen &&& 8#u8 != 0#u8 then 3#u8 else (i13 &&& 3#u8), zr, ?_, nnv,
+    nSmall, rk, notRel, hzr, zin, z40, which, ?_, ?_⟩
+  · rw [eq]
+    simp only [hnn]
+    simp only [queue6Rest, reached, hasZ, and_self, ↓reduceIte]
+    by_cases h8 : (sc.seen &&& 8#u8 != 0#u8) = true <;> simp [h8] <;> rfl
+  -- RFC 3168 5.3: CE when a fragment has it, else the completing fragment's.
+  · obtain ⟨code0, ok0⟩ := compatible
+    have codes : (acc.fragments.map IpSpec.Fragment.ecn) =
+        (heldFrags6 m1 (IpSpec.key6 p fp.val) ++
+          [IpSpec.piece6 p at_.limit.val fp.val]).map IpSpec.Fragment.ecn := by
+      rw [hacc, accF]
+    have c4 : (i13 &&& 3#u8).val < 4 := by
+      rw [UScalar.val_and]; exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
+    have pieceCode : (i13 &&& 3#u8).val = (IpSpec.piece6 p at_.limit.val fp.val).ecn := by
+      rw [← codeV, Nat.mod_eq_of_lt c4]
+    by_cases ce : (sc.seen &&& 8#u8) ≠ 0#u8
+    · have three : 3 ∈ acc.fragments.map IpSpec.Fragment.ecn := by rw [codes]; exact ceV.mp ce
+      have pick : (if sc.seen &&& 8#u8 != 0#u8 then 3#u8 else (i13 &&& 3#u8)).val = 3 := by
+        simp [bne_iff_ne.mpr ce]
+      rw [pick]
+      have e3 : code0 = 3 := (ok0.2.1 three).2
+      rw [← e3]
+      exact ok0
+    · have no3 : 3 ∉ acc.fragments.map IpSpec.Fragment.ecn := fun h =>
+        ce (ceV.mpr (by rw [← codes]; exact h))
+      have pick : (if sc.seen &&& 8#u8 != 0#u8 then 3#u8 else (i13 &&& 3#u8)).val =
+          (IpSpec.piece6 p at_.limit.val fp.val).ecn := by
+        simp only [Classical.not_not.mp ce, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+        exact pieceCode
+      rw [pick]
+      refine ⟨by rw [← pieceCode]; exact c4, fun h => absurd h no3, ?_⟩
+      intro c _ same
+      exact same _ (by rw [codes]; simp)
+  · have codes : (acc.fragments.map IpSpec.Fragment.ecn) =
+        (heldFrags6 m1 (IpSpec.key6 p fp.val) ++
+          [IpSpec.piece6 p at_.limit.val fp.val]).map IpSpec.Fragment.ecn := by
+      rw [hacc, accF]
+    have c4 : (i13 &&& 3#u8).val < 4 := by
+      rw [UScalar.val_and]; exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
+    have pieceCode : (i13 &&& 3#u8).val = (IpSpec.piece6 p at_.limit.val fp.val).ecn := by
+      rw [← codeV, Nat.mod_eq_of_lt c4]
+    intro no3 f last _
+    have ce : ¬ (sc.seen &&& 8#u8) ≠ 0#u8 := fun h =>
+      no3 (by rw [codes]; exact ceV.mp h)
+    have lastP : f = IpSpec.piece6 p at_.limit.val fp.val := by
+      rw [hacc, accF, List.getLast?_append, List.getLast?_singleton] at last
+      simpa using last.symm
+    simp only [Classical.not_not.mp ce, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    rw [lastP, pieceCode]
 
 /-- `first6` hands back a copy of the header of the offset-zero record
 `zr`: the new one, or the one the reassembly in row `found` holds. -/
@@ -347,7 +395,8 @@ theorem fragment6_finishTooLong {Draft : Type} {draft : Draft → List U8} {Q S 
       at_.limit.val fp.val field.val at_.group) n z)
     (long : 65535 < z.header.length - 40 + n ∨ (conf s.config Q S F H).emtu6 < z.header.length + n) :
     Fragment6Done bytes inst s m p0 lm packet at_ fp field released := by
-  obtain ⟨found, piece, zero, nn, ecn, zr, eq, nnv, nSmall, rk, notRel, hzr, zin, z40, which⟩ :=
+  obtain ⟨found, piece, zero, nn, ecn, zr, eq, nnv, nSmall, rk, notRel, hzr, zin, z40, which,
+    -, -⟩ :=
     queue6_finish_front bytes laws call kept queueable room clean compatible n z done
   obtain ⟨first, hfirst, hfh, hfin, -, -, -⟩ := first6_spec bytes laws s found zero zr which
   obtain ⟨head, hhead, headv⟩ := held_bytes bytes laws first.header (hfin zin)

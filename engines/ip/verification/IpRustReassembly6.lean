@@ -80,6 +80,8 @@ structure Walk6 (cfg : IpSpec.Config) (m : IpSpec.Machine) (p0 : List UInt8) (lm
   bounded : at_.position.val ≤ at_.limit.val
   into : ∀ mid, ReceiveAt cfg m1 p at_ mid → TopReceive cfg m p0 lm mid
   back : ∀ mid, TopReceive cfg m p0 lm mid → ReceiveAt cfg m1 p at_ mid
+  /-- The octet that named the header walked from is octet 6 or later. -/
+  six : 6 ≤ at_.field.val
 
 /-- The rows a `Released` records, completed first to last. -/
 def releasedRows {S : Usize} (r : receive6.Released S) : List Usize :=
@@ -482,7 +484,7 @@ theorem fragment6_atomic {Draft : Type} {draft : Draft → List U8} {Q S F H : U
       ite_eq_left whole.1, ite_eq_right (by simp [whole])]
   · refine ⟨w.wf, w.addressed, w.inside, w.limit, by simp only [afterFragment]; omega,
       by simp only [afterFragment]; omega, by simp only [afterFragment]; omega,
-      fun mid h => w.into mid ?_, fun mid top => ?_⟩
+      fun mid h => w.into mid ?_, fun mid top => ?_, by simp only [afterFragment]; omega⟩
     · unfold ReceiveAt afterFragment at h
       simp only [firstOf] at h
       rw [nhv, eightv] at h
@@ -1964,6 +1966,10 @@ theorem queue6_setup {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize
           [IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val]).map IpSpec.Fragment.ecn ∧
         3 ∈ (heldFrags6 m1 (IpSpec.key6 (octets (bytes packet)) fp.val) ++
           [IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val]).map
+            IpSpec.Fragment.ecn) ∧
+      ((sc.seen &&& 8#u8) ≠ 0#u8 ↔
+        3 ∈ (heldFrags6 m1 (IpSpec.key6 (octets (bytes packet)) fp.val) ++
+          [IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val]).map
             IpSpec.Fragment.ecn) := by
   obtain ⟨room, inside, small, f40⟩ := call.sizes
   obtain ⟨sl, a, b, four, i, hsl, hv, ha, hb, hfour, hi, hk⟩ := queue6_front bytes laws call
@@ -2078,7 +2084,7 @@ theorem queue6_setup {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize
   refine ⟨sl, a, b, four, i, found, hd, fs, two, word, i7, start, eight, length, finish, data, c,
     i12, i13, sc, b1, hsl, hv, ha, hb, hfour, hi, hk, hfound, hhold, habd, htwo, hword, hi7,
     hstart, height, hlength, hfinish, hdata', hc, hi12, hi13, hscan, hb1, startV, finishV, moreV,
-    holdF, perm, lastV, zeroV, foundV, ?_, ?_, ?_, b1V, ?_, ?_⟩
+    holdF, perm, lastV, zeroV, foundV, ?_, ?_, ?_, b1V, ?_, ?_, ?_⟩
   · intro e
     obtain ⟨f, hf, same⟩ := dup e
     exact ⟨_, perm.mem_iff.mp (List.mem_map_of_mem hf), same⟩
@@ -2095,6 +2101,41 @@ theorem queue6_setup {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize
     constructor
     · intro h; have := congrArg UScalar.val h; simpa [UScalar.val_and] using this
     · intro h; apply UScalar.eq_of_val_eq; simpa [UScalar.val_and] using h
+  · -- RFC 3168 5.3: CE among the fragments, read from the scan.
+    have bit : (sc.seen &&& 8#u8) ≠ 0#u8 ↔ sc.seen.val.testBit 3 = true := by
+      have v : (sc.seen &&& 8#u8).val = 2 ^ 3 * (sc.seen.val.testBit 3).toNat := by
+        rw [UScalar.val_and, show (8#u8).val = 2 ^ 3 from rfl, Nat.and_two_pow, Nat.mul_comm]
+      constructor
+      · intro h
+        by_contra hb
+        apply h
+        apply UScalar.eq_of_val_eq
+        rw [v]
+        simp [Bool.eq_false_iff.mpr hb]
+      · intro h e
+        have := congrArg UScalar.val e
+        rw [v, h] at this
+        simp at this
+    rw [bit, seenV, testBit_foldl_or, Nat.testBit_two_pow]
+    simp only [List.map_append, List.map_cons, List.map_nil, List.mem_append, List.mem_singleton,
+      List.mem_map, decide_eq_true_eq, codeV]
+    constructor
+    · rintro (h | ⟨x, ⟨f, hf, rfl⟩, h⟩)
+      · exact .inr h.symm
+      · rw [Nat.testBit_two_pow] at h
+        simp only [decide_eq_true_eq] at h
+        refine .inl ⟨fragment bytes f, perm.mem_iff.mp (List.mem_map_of_mem hf), ?_⟩
+        show f.ecn.val = 3
+        rw [Nat.mod_eq_of_lt (ecns f hf)] at h
+        exact h
+    · rintro (⟨g, hg, hg3⟩ | h)
+      · obtain ⟨f, hf, rfl⟩ := List.mem_map.mp (perm.symm.mem_iff.mp hg)
+        refine .inr ⟨_, ⟨f, hf, rfl⟩, ?_⟩
+        rw [Nat.testBit_two_pow]
+        simp only [decide_eq_true_eq]
+        rw [Nat.mod_eq_of_lt (ecns f hf)]
+        exact hg3
+      · exact .inl h.symm
 
 /-- RFC 8200 4.5, RFC 1122 3.2.2.3 (`Receive6.full`): a fragment of a new
 packet with every reassembly slot of the walk's spec state taken is
@@ -2194,7 +2235,7 @@ theorem fragment6_inconsistentDrop {Draft : Type} {draft : Draft → List U8} {Q
   obtain ⟨sl, a, b, four, i, row, hd, fs, two, word, i7, start, eight, length, finish, data, c,
     i12, i13, sc, b1, hsl, hv, ha, hb, hfour, hi, hk, hrow, hhold, habd, htwo, hword, hi7,
     hstart, height, hlength, hfinish, hdata, hc, hi12, hi13, hscan, hb1, startV, finishV, moreV,
-    holdF, perm, lastV, zeroV, rowV, dupV, ovlV, clrV, b1V, reachV, seenV⟩ :=
+    holdF, perm, lastV, zeroV, rowV, dupV, ovlV, clrV, b1V, reachV, seenV, -⟩ :=
     queue6_setup bytes laws call kept.ecn kept.fragmentEnd
   have frags : heldFrags6 m1 (IpSpec.key6 (octets (bytes packet)) fp.val) = r.fragments := by
     simp [heldFrags6, found]
@@ -2360,7 +2401,7 @@ theorem fragment6_ecnConflict {Draft : Type} {draft : Draft → List U8} {Q S F 
   obtain ⟨sl, a, b, four, i, row, hd, fs, two, word, i7, start, eight, length, finish, data, c,
     i12, i13, sc, b1, hsl, hv, ha, hb, hfour, hi, hk, hrow, hhold, habd, htwo, hword, hi7,
     hstart, height, hlength, hfinish, hdata, hc, hi12, hi13, hscan, hb1, startV, finishV, moreV,
-    holdF, perm, lastV, zeroV, rowV, dupV, ovlV, clrV, b1V, reachV, seenV⟩ :=
+    holdF, perm, lastV, zeroV, rowV, dupV, ovlV, clrV, b1V, reachV, seenV, -⟩ :=
     queue6_setup bytes laws call kept.ecn kept.fragmentEnd
   have gc : (IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val).ecn < 4 := by
     simp only [IpSpec.piece6]; omega
@@ -2778,7 +2819,7 @@ theorem fragment6_collides {Draft : Type} {draft : Draft → List U8} {Q S F H :
   obtain ⟨sl, a, b, four, i, row, hd, fs, two, word, i7, start, eight, length, finish, data, c,
     i12, i13, sc, b1, hsl, hv, ha, hb, hfour, hi, hk, hrow, hhold, habd, htwo, hword, hi7,
     hstart, height, hlength, hfinish, hdata, hc, hi12, hi13, hscan, hb1, startV, finishV, moreV,
-    holdF, perm, lastV, zeroV, rowV, dupV, ovlV, clrV, b1V, reachV, seenV⟩ :=
+    holdF, perm, lastV, zeroV, rowV, dupV, ovlV, clrV, b1V, reachV, seenV, -⟩ :=
     queue6_setup bytes laws call kept.ecn kept.fragmentEnd
   have frags : heldFrags6 m1 (IpSpec.key6 (octets (bytes packet)) fp.val) = r.fragments := by
     simp [heldFrags6, found]

@@ -7,7 +7,7 @@ public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.receive6_Released
-public import FictionetEngineIp.Groups.receive6_Ip_settle_loop
+public import FictionetEngineIp.Groups.receive6_Ip_settle
 public import FictionetEngineIp.Groups.receive6_Ip_released_charge_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,35 +26,16 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::receive6::Released<S>}::innermost]:
+/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::receive6::Released<S>}::alone]:
     Source: 'engines/ip/src/receive6.rs' -/
-def receive6.Released.innermost
+def receive6.Released.alone
   {S : Std.Usize} (self : receive6.Released S) : Result Std.Usize := do
-  if self.count = 0#usize
+  if self.count != 1#usize
   then ok types.END
   else
-    if self.count > S
+    if S = 0#usize
     then ok types.END
-    else let i ← self.count - 1#usize
-         Array.index_usize self.rows i
-
-/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::lend]:
-    Source: 'engines/ip/src/receive6.rs' -/
-def receive6.Ip.lend
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (released : receive6.Released S) :
-  Result (Std.U64 × (engine.Ip B Q S F H))
-  := do
-  if released.count < 2#usize
-  then ok (0#u64, self)
-  else
-    let i ← receive6.Released.innermost released
-    let inner ← engine.Ip.slot_charge bufferBufferInst self i
-    let i1 ← receive6.Ip.released_charge bufferBufferInst self released
-    let outer ← i1 - inner
-    let i2 ← self.storage - outer
-    ok (outer, { self with storage := i2 })
+    else Array.index_usize self.rows 0#usize
 
 /-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::emit_released]:
     Source: 'engines/ip/src/receive6.rs' -/
@@ -66,7 +47,7 @@ def receive6.Ip.emit_released
   Result (Bool × (engine.Ip B Q S F H))
   := do
   let (lent, self1) ← receive6.Ip.lend bufferBufferInst self released
-  let i ← receive6.Released.innermost released
+  let i ← receive6.Released.alone released
   let (taken, self2) ← engine.Ip.emit_freeing bufferBufferInst self1 o i
   let self3 ← receive6.Ip.settle bufferBufferInst self2 taken lent released
   ok (taken, self3)

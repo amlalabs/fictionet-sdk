@@ -40,13 +40,15 @@ def ZeroOk (k : Key) (z : Zero) : Prop :=
   headerOf k ≤ z.invoking.length ∧
   (∀ a b c d, k = .v4 a b c d → z.header.length = v4Ihl z.header * 4 ∧
     optionsFault4 z.header = none ∧ z.invoking.length ≤ 65535) ∧
-  (∀ a b c, k = .v6 a b c → z.header.length ≤ 40 + 65535)
+  (∀ a b c, k = .v6 a b c → z.header.length ≤ 40 + 65535) ∧
+  (∀ a b c, k = .v6 a b c → 6 ≤ z.nextHeaderField)
 
 /-- The facts about one reassembly slot. -/
 def SlotOk (e : Key × Reassembly) : Prop :=
   (∀ z, e.2.zero = some z → ZeroOk e.1 z) ∧ (∀ f ∈ e.2.fragments, f.ecn < 4) ∧
   (∀ f ∈ e.2.fragments, f.finish ≤ 65535) ∧
-  (∀ n, e.2.last = some n → ∀ f ∈ e.2.fragments, f.finish ≤ n)
+  (∀ n, e.2.last = some n → ∀ f ∈ e.2.fragments, f.finish ≤ n) ∧
+  (∀ a b c, e.1 = .v6 a b c → e.2.fragments.Pairwise (fun x y => ¬ Overlap x y))
 
 def SlotsOk (s : Machine) : Prop := ∀ e ∈ s.slots, SlotOk e
 
@@ -73,7 +75,7 @@ theorem slotsOk_put_none {s : Machine} (k : Key) (ok : SlotsOk s) : SlotsOk (s.p
   slotsOk_put k none ok (fun _ eq => by cases eq)
 
 theorem slotOk_abandon (k : Key) (r : Reassembly) : SlotOk (k, abandon r) := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · intro z stored
     cases stored
   · intro f mem
@@ -82,6 +84,8 @@ theorem slotOk_abandon (k : Key) (r : Reassembly) : SlotOk (k, abandon r) := by
     cases mem
   · intro n known
     cases known
+  · intro a b c _
+    exact List.Pairwise.nil
 
 theorem accumulate_zero {now : Nat} {old : Option Reassembly} {g : Fragment}
     {z : Option Zero} {zz : Zero} (h : (accumulate now old g z).zero = some zz) :
@@ -148,7 +152,7 @@ theorem accumulate_ends {s : Machine} (ok : SlotsOk s) (k : Key) (g : Fragment)
       unfold FinalEnd at known
       split at known
       · rcases mem with held | added
-        · exact (lookup_slotOk ok found).2.2.2 n known f held
+        · exact (lookup_slotOk ok found).2.2.2.1 n known f held
         · subst f
           exact (fit.1 n known).1
       · rename_i last
@@ -161,12 +165,27 @@ theorem accumulate_ends {s : Machine} (ok : SlotsOk s) (k : Key) (g : Fragment)
 theorem slotOk_accumulate {s : Machine} (ok : SlotsOk s) (k : Key) (g : Fragment)
     (z : Option Zero) (ecn : g.ecn < 4) (zero : ∀ zz, z = some zz → ZeroOk k zz)
     (finish : g.finish ≤ 65535)
-    (ends : ∀ r, s.lookup k = some r → EndFits r.fragments r.last g) :
-    SlotOk (k, accumulate s.now (s.lookup k) g z) :=
-  ⟨zeroOk_accumulate ok k g z zero,
+    (ends : ∀ r, s.lookup k = some r → EndFits r.fragments r.last g)
+    (apart : ∀ a b c, k = .v6 a b c → ∀ r, s.lookup k = some r →
+      ∀ old ∈ r.fragments, ¬ Overlap old g) :
+    SlotOk (k, accumulate s.now (s.lookup k) g z) := by
+  refine ⟨zeroOk_accumulate ok k g z zero,
     accumulate_fragments ok k g z (fun f => f.ecn < 4) (fun _ slot => slot.2.1) ecn,
     accumulate_fragments ok k g z (fun f => f.finish ≤ 65535) (fun _ slot => slot.2.2.1) finish,
-    accumulate_ends ok k g z ends⟩
+    accumulate_ends ok k g z ends, ?_⟩
+  intro a b c hk
+  cases found : s.lookup k with
+  | none =>
+    simp only [accumulate]
+    exact List.pairwise_singleton _ _
+  | some r =>
+    simp only [accumulate]
+    refine List.pairwise_append.mpr ⟨(lookup_slotOk ok found).2.2.2.2 a b c hk,
+      List.pairwise_singleton _ _, ?_⟩
+    intro x hx y hy
+    rw [List.mem_singleton] at hy
+    subst hy
+    exact apart a b c hk r found x hx
 
 /-! ## The stored offset-zero fragments -/
 
@@ -189,7 +208,7 @@ theorem zero4_ok (cfg : Config) {p : List UInt8} (b : LinkCast) (wf : WellFormed
     have := Reassembly6.byteAt_lt p 2
     have := Reassembly6.byteAt_lt p (2 + 1)
     omega
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · change 20 ≤ (header4 p).length
     omega
   · change 9 < (header4 p).length
@@ -225,6 +244,8 @@ theorem zero4_ok (cfg : Config) {p : List UInt8} (b : LinkCast) (wf : WellFormed
       omega
   · intro a b c key
     cases key
+  · intro a b c key
+    cases key
 
 theorem zeroIf4_ok (cfg : Config) {p : List UInt8} (b : LinkCast) (g : Fragment)
     (wf : WellFormed4 p) (clean : Clean4 p) :
@@ -238,12 +259,12 @@ theorem zeroIf4_ok (cfg : Config) {p : List UInt8} (b : LinkCast) (g : Fragment)
 
 theorem zero6_ok (cfg : Config) {p : List UInt8} {limit fp f : Nat} (lm : Bool)
     (start : 40 ≤ fp) (named : f < fp) (inside : fp + 8 ≤ limit) (lim : limit ≤ p.length)
-    (small : fp ≤ 40 + 65535) :
+    (small : fp ≤ 40 + 65535) (six : 6 ≤ f) :
     ZeroOk (key6 p fp) (zero6of cfg p limit fp f lm) := by
   have headerLength : (zero6of cfg p limit fp f lm).header.length = fp := by
     simp only [zero6of, List.length_set, List.length_take]
     omega
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [headerLength]
     exact start
   · rw [headerLength]
@@ -258,6 +279,8 @@ theorem zero6_ok (cfg : Config) {p : List UInt8} {limit fp f : Nat} (lm : Bool)
   · intro a b c _
     rw [headerLength]
     exact small
+  · intro a b c _
+    exact six
 
 /-- A first fragment is queued only when the headers before its Fragment
 header leave room for its data in a Payload Length of 65,535
@@ -274,13 +297,13 @@ theorem queueable_zero_small {cfg : Config} {p : List UInt8} {limit fp : Nat}
 
 theorem zeroIf6_ok (cfg : Config) {p : List UInt8} {limit fp f : Nat} (lm : Bool)
     (g : Fragment) (start : 40 ≤ fp) (named : f < fp) (inside : fp + 8 ≤ limit)
-    (lim : limit ≤ p.length) (small : g.start = 0 → fp ≤ 40 + 65535) :
+    (lim : limit ≤ p.length) (small : g.start = 0 → fp ≤ 40 + 65535) (six : 6 ≤ f) :
     ∀ zz, zeroIf6 cfg p limit fp f lm g = some zz → ZeroOk (key6 p fp) zz := by
   intro zz stored
   unfold zeroIf6 at stored
   split at stored
   · cases stored
-    exact zero6_ok cfg lm start named inside lim (small ‹_›)
+    exact zero6_ok cfg lm start named inside lim (small ‹_›) six
   · cases stored
 
 theorem piece4_ecn (p : List UInt8) {g : Fragment} (shape : Shaped4 (piece4 p) g) : g.ecn < 4 := by
@@ -326,6 +349,7 @@ theorem receive4_slotsOk {cfg : Config} {s s' : Machine} {p : List UInt8} {b : L
       cases eq
       exact slotOk_accumulate ok _ _ _ (piece4_ecn _ ‹Shaped4 _ _›)
         (zeroIf4_ok cfg _ _ ‹WellFormed4 _› ‹Clean4 _›) (by omega) ends
+        (fun a b c h => by simp [key4] at h)
   | irregularAbandon | ecnConflict | finishOversize =>
       exact slotsOk_of_slots rfl (slotsOk_put_none _ ok)
   | badOption | sourceRouteFailed => exact slotsOk_of_slots (by simp) ok
@@ -334,7 +358,8 @@ theorem receive4_slotsOk {cfg : Config} {s s' : Machine} {p : List UInt8} {b : L
 theorem receive6_slotsOk {cfg : Config} {s s' : Machine} {p : List UInt8}
     {limit nh position field : Nat} {first lm fragmented : Bool}
     (h : Receive6 cfg s p limit nh position field first lm fragmented s')
-    (ok : SlotsOk s) (pos : 40 ≤ position) (fld : field < position) (lim : limit ≤ p.length) :
+    (ok : SlotsOk s) (pos : 40 ≤ position) (fld : field < position) (lim : limit ≤ p.length)
+    (six : 6 ≤ field) :
     SlotsOk s' := by
   induction h with
   | upper _ _ _ _ _ _ _ _ _ _ _ _ _ dispatch =>
@@ -344,7 +369,7 @@ theorem receive6_slotsOk {cfg : Config} {s s' : Machine} {p : List UInt8}
   | atomic s s' p limit nh position field first lm fragmented fp f walked whole rest ih =>
       obtain ⟨after, before, inside⟩ :=
         Reassembly6.walk_fragment cfg p limit _ _ _ _ _ _ fld walked
-      exact ih ok (by omega) (by omega) lim
+      exact ih ok (by omega) (by omega) lim (by omega)
   | oversizeRemove | inconsistentRemove | ecnConflict | finishTooLong =>
       exact slotsOk_of_slots rfl (slotsOk_put_none _ ok)
   | overlap =>
@@ -360,19 +385,22 @@ theorem receive6_slotsOk {cfg : Config} {s s' : Machine} {p : List UInt8}
       cases eq
       exact slotOk_accumulate ok _ _ _ (piece6_ecn p limit fp)
         (zeroIf6_ok cfg lm (piece6 p limit fp) (by omega) before inside lim
-          (queueable_zero_small queueable))
+          (queueable_zero_small queueable)
+          (Reassembly6.walk_fragment_six cfg p limit _ _ _ _ _ _ six (by omega) walked))
         (queueable_finish queueable) (fun r found => (clean r found).2.2)
+        (fun _ _ _ _ r found old mem => (clean r found).2.1 old mem)
   | finish s s' p limit nh position field first lm fragmented fp f n z out code walked queueable
-      fits room clean done sized reassembled ecn rest ih =>
+      fits room clean done sized reassembled ecn chosen rest ih =>
       obtain ⟨after, before, inside⟩ :=
         Reassembly6.walk_fragment cfg p limit _ _ _ _ _ _ fld walked
       have whole := zeroOk_accumulate ok (key6 p fp) (piece6 p limit fp)
         (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))
         (zeroIf6_ok cfg lm (piece6 p limit fp) (by omega) before inside lim
-          (queueable_zero_small queueable))
-      obtain ⟨start, named, _, _⟩ := whole z done.2.2
+          (queueable_zero_small queueable)
+          (Reassembly6.walk_fragment_six cfg p limit _ _ _ _ _ _ six (by omega) walked))
+      obtain ⟨start, named, _, _, _, _, six'⟩ := whole z done.2.2
       change 40 ≤ z.header.length at start
-      refine ih (slotsOk_put_none _ ok) start named ?_
+      refine ih (slotsOk_put_none _ ok) start named ?_ (six' _ _ _ rfl)
       rw [Reassembly6.rebuildEcn6_length, reassembled.1]
 
 theorem icmpDrain_slotsOk {cfg : Config} {s s' : Machine} (h : IcmpDrain cfg s s')
@@ -388,7 +416,7 @@ theorem transition_slotsOk {cfg : Config} {s s' : Machine} {m : Message}
   | packet6 =>
       rename_i wf addressed receive handled
       exact icmpDrain_slotsOk handled
-        (receive6_slotsOk receive ok (Nat.le_refl 40) (by omega) wf.2.2)
+        (receive6_slotsOk receive ok (Nat.le_refl 40) (by omega) wf.2.2 (by omega))
   | tick =>
       rename_i later handled
       refine icmpDrain_slotsOk handled ?_

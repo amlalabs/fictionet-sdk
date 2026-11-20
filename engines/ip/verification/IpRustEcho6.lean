@@ -375,7 +375,7 @@ theorem dispatch6_echo6 {Draft : Type} {draft : Draft → List U8} {Q S F H : Us
         let t ← inst.corecloneCloneInst.clone c.bytes.buf
         let i ← c.bytes.span.start + 8#usize
         let (lent, self1) ← receive6.Ip.lend inst s released
-        let i1 ← receive6.Released.innermost released
+        let i1 ← receive6.Released.alone released
         let (taken, self2) ← receive.Ip.outgoing inst self1
           (echo6Reply c x src s.hop_limit id_sequence t i) i1
         let self3 ← receive6.Ip.settle inst self2 taken lent released

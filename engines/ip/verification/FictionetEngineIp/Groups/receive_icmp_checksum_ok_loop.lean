@@ -12,7 +12,7 @@ public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.receive6_Released
-public import FictionetEngineIp.Groups.receive6_Released_innermost
+public import FictionetEngineIp.Groups.receive6_Released_alone
 public import FictionetEngineIp.Groups.pmtu_Ip_path_entry
 public import FictionetEngineIp.Groups.receive6_known_icmp6
 @[expose] public section

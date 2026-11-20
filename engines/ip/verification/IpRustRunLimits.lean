@@ -781,14 +781,6 @@ theorem pc.receive6.Ip.lend (bufferBufferInst : buffer.Buffer B Draft) (self : e
   unfold fictionet_engine_ip.receive6.Ip.lend
   pc_go
 
-theorem pc.receive6.Ip.settle_loop (bufferBufferInst : buffer.Buffer B Draft) (a : Array Usize S) (i : Usize) :
-    ∀ (self : engine.Ip B Q S F H) (i1 : Usize),
-      OkThen (fictionet_engine_ip.receive6.Ip.settle_loop bufferBufferInst self a i i1) (fun s' => Moves 0 0 self s') := by
-  dspec_induction fictionet_engine_ip.receive6.Ip.settle_loop
-  intro f ih self i1
-  simp only
-  pc_go
-
 theorem pc.receive6.Ip.settle (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (taken : Bool) (lent : U64) (released : receive6.Released S) :
     OkThen (fictionet_engine_ip.receive6.Ip.settle bufferBufferInst self taken lent released) (fun s' => Moves 0 0 self s') := by
   unfold fictionet_engine_ip.receive6.Ip.settle

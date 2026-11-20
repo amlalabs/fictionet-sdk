@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Rows
-public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.receive6_Released
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -22,30 +21,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip
-/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::settle]: loop 0:
-    Source: 'engines/ip/src/receive6.rs' -/
-@[rust_loop]
-def receive6.Ip.settle_loop
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (a : Array Std.Usize S) (i : Std.Usize)
-  (i1 : Std.Usize) :
-  Result (engine.Ip B Q S F H)
-  := do
-  let i2 ← i1 + 1#usize
-  if i2 < i
-  then
-    let self1 ←
-      if i1 < S
-      then
-        do
-        let i3 ← Array.index_usize a i1
-        reassembly.Ip.free_slot bufferBufferInst self i3
-      else ok self
-    receive6.Ip.settle_loop bufferBufferInst self1 a i i2
-  else ok self
-partial_fixpoint
-
 /-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::settle]:
     Source: 'engines/ip/src/receive6.rs' -/
 def receive6.Ip.settle
@@ -58,11 +33,13 @@ def receive6.Ip.settle
   if released.count < 2#usize
   then ok self
   else
-    let i ← self.storage + lent
     if taken
     then
-      receive6.Ip.settle_loop bufferBufferInst { self with storage := i }
-        released.rows released.count 0#usize
-    else ok { self with storage := i }
+      let self1 ←
+        receive6.Ip.free_released bufferBufferInst
+          { self with storage := lent } released
+      ok { self1 with storage := self.storage }
+    else let i ← self.storage + lent
+         ok { self with storage := i }
 
 end fictionet_engine_ip

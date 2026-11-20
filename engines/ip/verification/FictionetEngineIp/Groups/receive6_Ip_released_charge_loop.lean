@@ -58,4 +58,19 @@ def receive6.Ip.released_charge
   := do
   receive6.Ip.released_charge_loop bufferBufferInst self released 0#usize 0#u64
 
+/-- [fictionet_engine_ip::receive6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::lend]:
+    Source: 'engines/ip/src/receive6.rs' -/
+def receive6.Ip.lend
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (released : receive6.Released S) :
+  Result (Std.U64 × (engine.Ip B Q S F H))
+  := do
+  if released.count < 2#usize
+  then ok (0#u64, self)
+  else
+    let all ← receive6.Ip.released_charge bufferBufferInst self released
+    let i ← self.storage - all
+    ok (all, { self with storage := i })
+
 end fictionet_engine_ip

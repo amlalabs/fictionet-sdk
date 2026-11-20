@@ -371,7 +371,8 @@ theorem receive6_total (cfg : Config) (valid : cfg.Valid) (s : Machine) (p : Lis
                     · by_cases ecn : ∃ code, ReassemblyEcn
                           (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
                             (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).fragments code
-                      · obtain ⟨code, codeValid⟩ := ecn
+                      · obtain ⟨code0, codeValid0⟩ := ecn
+                        obtain ⟨code, codeValid, codeChosen⟩ := lastEcn_available _ code0 codeValid0
                         obtain ⟨out, assembled⟩ := Reassembly4.reassembles_exists complete.2.1 complete.1
                         have present : s.lookup (key6 p fp) ≠ none := by
                           intro absent
@@ -382,7 +383,7 @@ theorem receive6_total (cfg : Config) (valid : cfg.Valid) (s : Machine) (p : Lis
                           (rebuildEcn6 z out code) (z.header.length + n) z.nextHeader z.header.length
                           z.nextHeaderField false z.linkGroup true
                         exact ⟨after, .finish s after p limit nh position field first lm fragmented fp f n z out code
-                          walked queueable fits room clean complete sized assembled codeValid rest⟩
+                          walked queueable fits room clean complete sized assembled codeValid codeChosen rest⟩
                       · exact ⟨_, .ecnConflict s p limit nh position field first lm fragmented fp f
                           walked queueable fits (by simpa using ecn)⟩
                     · have large : 65535 < z.header.length - 40 + n ∨ cfg.emtu6 < z.header.length + n := by omega
