@@ -1,7 +1,6 @@
 module
 
-public import FictionetProtoJose.Groups.indexed_ascii_eq_loop
-public import FictionetProtoJose.Groups.indexed_copy_ascii_loop
+public import FictionetProtoJose.Groups.indexed_hex
 public import WirePrelude
 @[expose] public section
 

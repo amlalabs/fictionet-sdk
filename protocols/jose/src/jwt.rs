@@ -1,3 +1,5 @@
+use fictionet_proto_json::Order;
+
 use crate::indexed::object;
 use crate::json::member_eq;
 use crate::{
@@ -139,6 +141,76 @@ pub fn parse_claims<J: JsonObject>(doc: &J, source: &[u8]) -> Result<RegisteredC
     })
 }
 
+/// The recipient that validates a JWT's claims.
+#[derive(Clone, Copy, Debug)]
+pub struct Recipient<'a> {
+    /// The ASCII name by which a present `aud` claim must identify this recipient.
+    pub audience: &'a [u8],
+    /// The recipient's clock, in seconds since 1970-01-01T00:00:00Z.
+    pub now: u64,
+}
+
+/// RFC 7519 §4.1.3: a present `aud` claim must identify the recipient.
+fn check_audience<J: JsonObject>(doc: &J, source: &[u8], audience: &[u8]) -> Result<(), Error> {
+    let Some(value) = doc.member(source, b"aud") else {
+        return Ok(());
+    };
+    let named = match doc.kind(value) {
+        Kind::String => doc.string_eq(source, value, audience),
+        Kind::Array => doc.has_string(source, value, audience),
+        _ => false,
+    };
+    if named {
+        return Ok(());
+    }
+    Err(Error::Audience)
+}
+
+fn date_order(source: &[u8], date: Span, now: u64) -> Result<Order, Error> {
+    match fictionet_proto_json::compare_number(source, date.start, now) {
+        Ok(order) => Ok(order),
+        Err(_) => Err(Error::Json),
+    }
+}
+
+/// RFC 7519 §4.1.4: the current time must be before a present `exp`.
+/// RFC 7519 §4.1.5: it must be at or after a present `nbf`. No leeway is
+/// allowed for clock skew.
+fn check_dates(source: &[u8], claims: &RegisteredClaims, now: u64) -> Result<(), Error> {
+    if let Some(date) = claims.exp {
+        let order = date_order(source, date, now)?;
+        if !matches!(order, Order::Greater) {
+            return Err(Error::Expired);
+        }
+    }
+    if let Some(date) = claims.nbf {
+        let order = date_order(source, date, now)?;
+        if matches!(order, Order::Greater) {
+            return Err(Error::NotYetValid);
+        }
+    }
+    Ok(())
+}
+
+/// Projects the registered claims of a parsed claims object and applies the
+/// recipient's RFC 7519 audience, expiry and not-before checks.
+///
+/// # Errors
+///
+/// Returns an error if a present registered claim has the wrong JSON kind,
+/// `aud` does not identify the recipient, the token has expired or it is
+/// not yet valid.
+pub fn validate_claims<J: JsonObject>(
+    doc: &J,
+    source: &[u8],
+    recipient: &Recipient<'_>,
+) -> Result<RegisteredClaims, Error> {
+    let claims = parse_claims(doc, source)?;
+    check_audience(doc, source, recipient.audience)?;
+    check_dates(source, &claims, recipient.now)?;
+    Ok(claims)
+}
+
 /// Output buffers and reusable JSON workspace for typed JWS verification.
 pub struct Workspace<'a> {
     /// Receives the protected header, then remains available to the caller.
@@ -184,23 +256,27 @@ pub struct VerifiedJwt {
     pub claims: RegisteredClaims,
 }
 
-/// Verifies a typed JWT and parses its registered claims. On success the
-/// claim spans index the decoded payload. Apply the application's
-/// claims policy before using the JWT for authorization.
+/// Verifies a typed JWT, parses its registered claims and applies the
+/// recipient's RFC 7519 audience, expiry and not-before checks. On success
+/// the claim spans index the decoded payload. Issuer, subject and replay
+/// policy remain with the application.
 ///
 /// # Errors
 ///
-/// Returns an error on an invalid typed JWS or malformed registered claims.
+/// Returns an error on an invalid typed JWS, malformed registered claims,
+/// an audience that does not identify the recipient, an expired token or a
+/// token that is not yet valid.
 pub fn verify_jwt<const VALUES: usize, V: VerifyEd25519>(
     wire: &[u8],
     expected_type: &[u8],
     public_key: &[u8; PUBLIC_KEY_BYTES],
+    recipient: &Recipient<'_>,
     workspace: &mut Workspace<'_>,
 ) -> Result<VerifiedJwt, Error> {
     let payload_bytes = verify_jws::<VALUES, V>(wire, expected_type, public_key, workspace)?;
     let payload = &workspace.payload[..payload_bytes];
     let document = object::<VALUES>(payload, workspace.json_limits)?;
-    let claims = parse_claims(&document, payload)?;
+    let claims = validate_claims(&document, payload, recipient)?;
     Ok(VerifiedJwt {
         payload_bytes,
         claims,

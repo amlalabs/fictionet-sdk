@@ -10,3 +10,4 @@ package asn1Spec where
 
 @[default_target] lean_lib Asn1ProtoSpec
 @[default_target] lean_lib Asn1Work
+@[default_target] lean_lib Asn1EngineSpec
