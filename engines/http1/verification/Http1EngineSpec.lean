@@ -32,6 +32,7 @@ remain with the owners specified below.
 | 9112 9.3 | Read the full request or close after responding; read the full response before connection reuse. | `Move.serverHead`, `Move.clientFinal`, `finishReceive`, `Move.serverFinal` |
 | 9112 9.3.2 | Send responses in request order. | `Move.serverInterim`, `Move.serverFinal`, `Move.sendError` |
 | 9112 9.3.2 | Do not immediately pipeline retries after a failed pipeline. | `initial`, `CanPipeline`, `RetrySequence` |
+| 9112 9.3.2 | (SHOULD) A client that pipelined retries the unanswered requests it may retry after the connection closes. | `MayRetry`, `Move.clientRetry`, `RetryLive`, `RetrySequence` |
 | 9112 9.6 | A client sending close sends no further requests. | `beginRequest`, `CanSendRequest` |
 | 9112 9.6 | That client closes after reading the corresponding final response. | `receiveResponse`, `finishReceive`, `close` |
 | 9112 9.6 | A server receiving close closes after that request's final response. | `exchange`, `closesResponse`, `startResponse`, `finishSending`, `ClosureLive` |
@@ -39,13 +40,13 @@ remain with the owners specified below.
 | 9112 9.6 | A server sending close initiates closure after that response. | `startResponse`, `finishSending`, `ClosureLive` |
 | 9112 9.6 | That server processes no later requests. | `startResponse`, `CanProcess` |
 | 9112 9.6 | A client receiving close ceases sending and closes after reading that response. | `receiveResponse`, `stopBody`, `finishReceive`, `close` |
-| 9112 9.7 | HTTP over TLS uses application data. | `TransportOut`, `emit`, ordered TLS transport contract |
-| 9112 9.8 | Clients send closure alerts before closure; servers attempt an exchange of alerts. | `TransportOut.halfClose`, `TransportOut.close`, `halfClose`, ordered TLS transport contract |
-| 9110 2.4 | Interpret received elements, including extensions, by their defined semantics, unless experience or configuration establishes that the sender implements them incorrectly. | Codec contract: protocol `Http1Spec.Framing`, `Http1Spec.ReadBody`; connection control: `exchange`, `receiveRequest`, `receiveResponse`, `expects100`, `effectiveStatus`, `UpgradeReceived`, `Move`. GAP: arbitrary extension semantics and sender-specific workaround evidence are not modeled; the permitted exception does not exempt ordinary senders. |
-| 9110 3.3 | Do not assume requests on one connection share a user agent unless the connection is secured and specific to that agent. | GAP: `Exchange` and `Move.serverHead` do not model user agent identity or evidence that a secured connection is specific to that agent. |
+| 9112 9.7 | HTTP over TLS uses application data. | `TransportOut`, `emit`, `tlsActions`, `TlsRefines` (to be proved: `Http1SpecDone`) |
+| 9112 9.8 | Clients send closure alerts before closure; servers attempt an exchange of alerts. | `TransportOut.halfClose`, `TransportOut.close`, `halfClose`, `tlsActions`, `TlsRefines` (to be proved: `Http1SpecDone`) |
+| 9110 2.4 | Interpret received elements, including extensions, by their defined semantics, unless experience or configuration establishes that the sender implements them incorrectly. | Every received element is interpreted by its definition, and the permitted sender-specific exception is never taken. Codec contract: protocol `Http1Spec.Framing`, `Http1Spec.ReadBody`; connection control: `exchange`, `receiveRequest`, `receiveResponse`, `expects100`, `effectiveStatus`, `UpgradeReceived`, `Move`. The semantics of extensions come from their definitions, as parameters: `Config.extensionStatusKnown`, `ApplicationFacts`, `Interface.SendFacts`, protocol `FieldDefs` and `understood`. |
+| 9110 3.3 | Do not assume requests on one connection share a user agent unless the connection is secured and specific to that agent. | No request enters the handling of another, on any connection, secured or not: `exchange_of_request_alone`, `receiveRequest_delivers`, `Interface.ResponseCtxOk.of_request_alone`. Only connection control crosses requests (order, closure): `Move`. |
 | 9110 5.4 | Answer diagnosed oversized request fields with an appropriate 4xx. | `ErrorStatus`, `Move.serverRejected`, `Move.sendError`, `ErrorLive` |
 | 9110 6.1 | Retain request knowledge while interpreting its response. | `Exchange`, `decoderMethod`, `Move.clientFinal` |
-| 9110 7.4 | Unless the connection is from a trusted gateway, reject requests failing the target URI's scheme requirements, including https requests without a connection secured by a certificate valid for that origin. | GAP: `Move.serverHead` and the codec contract do not require scheme-specific or origin certificate validation before accepting a request; protocol `Http1Spec.ReconstructedTarget` only reconstructs the URI. |
+| 9110 7.4 | Unless the connection is from a trusted gateway, reject requests failing the target URI's scheme requirements, including https requests without a connection secured by a certificate valid for that origin. | Codec contract: protocol `Http1Spec.RequestError.misdirected` with the connection facts of `Http1Spec.Interface.DecoderConfig.connection`; `Interface.ErrorFor`, `ErrorStatus` (421), `Move.serverRejected`, `Move.sendError` |
 | 9110 7.8 | Switch only to protocols offered by the client and honoring its request. | `UpgradeAllowed`, `UpgradeReceived`, `Move.serverUpgrade`, `Move.clientUpgrade` |
 | 9110 7.8 | List switched protocol layers in ascending order. | codec sender contract: `Http1Spec.ResponseSendOk` |
 | 9110 7.8 | Ignore Upgrade in HTTP/1.0; send 100 before 101 when Expect accompanies Upgrade. | `UpgradeAllowed`, `Move.serverInterim`, `Move.continueNow` |
@@ -55,6 +56,8 @@ remain with the owners specified below.
 | 9110 10.1.1 | Send an immediate final response or 100 for HTTP/1.1 Expect; do not wait for content. | `exchange`, `Move.continueNow`, `Move.serverFinal`, `ContinueLive` |
 | 9110 10.1.1 | After 100, send a final response once content is received and processed, unless the connection closes prematurely. | `FinalLive` |
 | 9110 15.3.6 | Generate no content in a 205; frame it with a zero length, an empty chunked body or the close. | `Sending.contentAllowed`, `Move.serverFinal`, `Move.sendData` |
+| 9110 15.5, 15.6 | (SHOULD) An engine-made error response carries a representation that explains the error and says whether it is temporary or permanent, except to HEAD. | `errorRepresentation`, `Move.sendError` |
+| 9112 6.3 item 6 | A message the recipient stops reading by a timeout, a local close or a lost transport is incomplete. | `abandonResponse`, `Move.timeout`, `Move.applicationClose`, `Move.transportFailed` |
 | 9110 15 | Interpret unrecognized valid status codes as the x00 of their class. | `effectiveStatus`, `receiveResponse`, `receiveInterim` |
 | 9110 15.2 | Do not send informational responses to HTTP/1.0; accept informational responses before the final one. | `Move.serverInterim`, `Move.clientInterim` |
 
@@ -288,9 +291,12 @@ give, and some piece of any content (`Http1Satisfiable.Octets`: `head_room`,
   `pending` term is for the end of the stream under a client's pipeline, which
   queues one error for each pending exchange, the recovery record and the
   closure (`Move.clientEof`; RFC 9112 8, 9.3.1).
-* `transportRoom`: a closing write sequence.
-* `userOctetsRoom`, `transportOctetsRoom`: one octet of content, the smallest
-  piece `CanTakeData` takes. -/
+* `transportRoom`: a closing write sequence: an error response's head, its
+  representation, its end, the half-close and the close (`Move.sendError`).
+* `userOctetsRoom`: one octet of content, the smallest piece `CanTakeData`
+  takes.
+* `transportOctetsRoom`: the representation of an engine-made error response,
+  at most 256 octets (`ErrorRepresentationFits`). -/
 structure QueueLimits where
   pending : Nat
   user : Nat
@@ -301,9 +307,9 @@ structure QueueLimits where
   transportOctets : Nat
   pendingRoom : 1 ≤ pending
   userRoom : pending + 5 ≤ user
-  transportRoom : 4 ≤ transport
+  transportRoom : 5 ≤ transport
   userOctetsRoom : 1 ≤ userOctets
-  transportOctetsRoom : 1 ≤ transportOctets
+  transportOctetsRoom : 256 ≤ transportOctets
 
 instance : Inhabited QueueLimits where
   default := ⟨64, 128, 128, 65536, 65536, by decide, by decide, by decide, by decide, by decide⟩
@@ -345,7 +351,7 @@ inductive Error where
   | unknownCoding | repeatedChunked | methodTooLong | targetTooLong
   | fieldsTooLarge | extensionsTooLarge | contentTooLarge | brokenChunked
   | unsupportedVersion | incomplete | unsolicited | invalidSwitch
-  | lengthRequired | expectationFailed
+  | lengthRequired | expectationFailed | misdirected
   | redirect (location : Bytes)
   deriving DecidableEq, Repr
 
@@ -360,15 +366,68 @@ def ErrorStatus : Error → Nat → Prop
   | .fieldsTooLarge, s | .extensionsTooLarge, s => 400 ≤ s ∧ s < 500
   | .contentTooLarge, s => s = 413
   | .unsupportedVersion, s => s = 400 ∨ s = 505
+  | .misdirected, s => s = 421
   | .redirect _, s => s = 301
   | _, s => s = 400
 
 /-- RFC 9112 2.2, 6.1, 6.3: faulty framing and unrepairable syntax cannot
 leave a reusable stream. Other rejections may drain a reliably framed body. -/
 def ErrorCloses : Error → Bool
-  | .malformed | .invalidLength | .nonfinalChunked | .bothFraming
+  | .malformed | .invalidLength | .repeatedLength | .nonfinalChunked | .bothFraming
   | .oldTransferEncoding | .brokenChunked | .repeatedChunked => true
   | _ => false
+
+/-- RFC 9110 15.5, 15.6: "Except when responding to a HEAD request, the server
+SHOULD send a representation containing an explanation of the error situation,
+and whether it is a temporary or permanent condition." What the engine says
+for each diagnosis. RFC 9110 15.6.6 for an unsupported version: "describes why
+that version is not supported and what other protocols are supported by that
+server". -/
+def errorExplanation : Error → String
+  | .malformed => "The request is not a valid HTTP/1.1 message."
+  | .badHost => "The request has no valid Host or target host."
+  | .badTargetPort => "The CONNECT target has no valid port."
+  | .invalidLength => "The Content-Length of the request is not valid."
+  | .nonfinalChunked => "The Transfer-Encoding of the request does not end in chunked."
+  | .bothFraming => "The request has both Content-Length and Transfer-Encoding."
+  | .oldTransferEncoding => "The HTTP/1.0 request has a Transfer-Encoding."
+  | .repeatedLength => "The Content-Length of the request is a repeated list."
+  | .codingParameters => "A transfer coding of the request has parameters it does not define."
+  | .unknownCoding => "The request uses a transfer coding this server does not implement."
+  | .repeatedChunked => "The request applies the chunked coding more than once."
+  | .methodTooLong => "The request method is longer than any this server implements."
+  | .targetTooLong => "The request target is longer than this server reads."
+  | .fieldsTooLarge => "The fields of the request are larger than this server reads."
+  | .extensionsTooLarge => "The chunk extensions of the request are longer than this server reads."
+  | .contentTooLarge => "The content of the request is larger than this server takes."
+  | .brokenChunked => "The chunked body of the request is not valid."
+  | .unsupportedVersion =>
+    "The request uses an HTTP major version this connection does not carry. This server supports HTTP/1.1 and HTTP/1.0 here."
+  | .incomplete => "The request ended before it was complete."
+  | .unsolicited => "The message was not asked for."
+  | .invalidSwitch => "The protocol switch does not match the request."
+  | .lengthRequired => "The request needs a Content-Length."
+  | .expectationFailed => "The request has an expectation this server does not meet."
+  | .misdirected => "This connection is not secured for the origin of the request target."
+  | .redirect _ => "The request target is not properly encoded. The Location field has it encoded."
+
+/-- RFC 9110 15.5: only a request cut short by the stream can succeed when sent
+again as it is; every other diagnosis is of the request itself or of this
+server's fixed limits. -/
+def errorTemporary : Error → Bool
+  | .incomplete => true
+  | _ => false
+
+/-- The representation an engine-made error response carries (text/plain): the
+explanation, then whether the condition is temporary or permanent. -/
+def errorRepresentation (reason : Error) : Bytes :=
+  bytes (errorExplanation reason ++
+    (if errorTemporary reason then " This is temporary: the request can be sent again.\n"
+     else " This is permanent: the same request will be refused again.\n"))
+
+/-- Every representation fits the transport queue's octet room
+(`QueueLimits.transportOctetsRoom`). To be proved with the memory bound. -/
+def ErrorRepresentationFits : Prop := ∀ reason : Error, (errorRepresentation reason).length ≤ 256
 
 /-- RFC 9112 9.3.2: parsing a pipeline is distinct from processing it. -/
 inductive Work where
@@ -719,6 +778,24 @@ def receiveRequest (s : State) (r : Request) (kind : BodyKind) (persist : Bool) 
     stopRequests := s.stopRequests || e.mustClose || option r.headers "close" }) []
     ([.requestHead e.number r] ++ if emptyBody kind then [.endMessage e.number []] else [])
 
+/-- RFC 9110 3.3: "a server MUST NOT assume that two requests on the same
+connection are from the same user agent unless the connection is secured and
+specific to that agent." What the engine records for a request is a function of
+that request, its framing and its local number: no field, target or credential
+of another request on the connection enters, on any connection. Two states that
+differ in every earlier request record the same exchange. -/
+theorem exchange_of_request_alone (s t : State) (r : Request) (kind : BodyKind) (persist : Bool)
+    (number : s.nextNumber = t.nextNumber) : exchange s r kind persist = exchange t r kind persist := by
+  simp [exchange, number]
+
+/-- RFC 9110 3.3: what the application is told about a received request is that
+request and its local number, whatever requests came before it. -/
+theorem receiveRequest_delivers (s : State) (r : Request) (kind : BodyKind) (persist : Bool) :
+    (receiveRequest s r kind persist).user = s.user ++
+      ([.requestHead s.nextNumber r] ++
+        if emptyBody kind then [.endMessage s.nextNumber []] else []) := by
+  simp [receiveRequest, emit, active, exchange]
+
 /-- RFC 9112 9.6: adding close preserves all other connection options. -/
 def withClose (r : Response) : Response :=
   if option r.headers "close" then r
@@ -843,11 +920,21 @@ def stopBody (s : State) : State :=
   | .body w => emit { s with write := .ended } [.halfClose] [.stoppedBody w.exchange.number]
   | _ => s
 
-/-- RFC 9112 8-9: explicit local abandonment cannot silently turn a partial
-response into a complete one. The transport still closes gracefully. -/
+/-- RFC 9112 6.3 item 6, 8-9: a message whose reading stops before its end is
+incomplete, on either side: "If the sender closes the connection or the recipient
+times out before the indicated number of octets are received, the recipient MUST
+consider the message to be incomplete and close the connection." Stopping by a
+local close, a timeout or a lost transport cannot silently turn a partial
+message into a complete one. A client also keeps the exchange for its recovery
+record. A rejected request being drained (`discardContent`) was never delivered
+to the application, so there is nothing to mark. The transport still closes
+gracefully. -/
 def abandonResponse (s : State) : State :=
-  if s.server then s else match s.read with
-  | .body rd => emit { s with abandoned := s.abandoned ++ [rd.exchange] }
+  match s.read with
+  | .body rd =>
+    if s.server then
+      if rd.discardContent then s else emit s [] [.error rd.exchange.number .incomplete]
+    else emit { s with abandoned := s.abandoned ++ [rd.exchange] }
       [] [.error rd.exchange.number .incomplete]
   | _ => s
 
@@ -1307,8 +1394,10 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
       Move cfg facts s .transportFailed
         (close { abandonResponse s with read := .ended, transport := [] })
 
-  /- RFC 9112 3.2, 6.3: an engine-generated empty error response honors
-     HEAD and has a known zero content length; redirect keeps its true Location. -/
+  /- RFC 9112 3.2, 6.3; RFC 9110 15.5, 15.6: an engine-generated error response
+     carries a representation that explains the error and says whether it is
+     temporary or permanent (`errorRepresentation`), except to HEAD, where the
+     same fields go without it (RFC 9110 9.3.2); redirect keeps its true Location. -/
   | sendError (s : State) (e : Exchange) (rest : List Exchange) (reason : Error) (status : Nat) :
       s.server = true → s.write = .ready → s.pending = e :: rest → e.error = some (reason, status) →
       Move cfg facts s .drive
@@ -1317,10 +1406,16 @@ inductive Move (cfg : Config) (facts : ApplicationFacts) : State → Input → S
            | _ => []
          let r : Response := {
            version := ⟨1, 1⟩, status, reason := []
-           headers := [⟨bytes "Content-Length", bytes "0"⟩] ++ location ++ cfg.dateFields s.now
+           headers := [⟨bytes "Content-Type", bytes "text/plain"⟩,
+             ⟨bytes "Content-Length", bytes (toString (errorRepresentation reason).length)⟩] ++
+             location ++ cfg.dateFields s.now
            content := [], codings := some [], trailers := [] }
-         startResponse (resumeAfterConnect s e) e rest r
-           (if e.request.method == bytes "HEAD" then .none else .length 0))
+         let started := startResponse (resumeAfterConnect s e) e rest r
+           (if e.request.method == bytes "HEAD" then .none
+            else .length (errorRepresentation reason).length)
+         match started.write with
+         | .body w => sendContent started w (errorRepresentation reason)
+         | _ => started)
 
 /-- RFC 9112 9: outputs are FIFO queues and remain drainable after closure
 or transfer of protocol ownership. Only live HTTP admits ordinary moves. -/
@@ -1440,12 +1535,27 @@ def ClosureLive {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : 
   ∀ n w, (r.state n).write = .body w → w.closing = true →
     ∃ m, n ≤ m ∧ ((r.state m).write = .ended ∨ (r.state m).live = false)
 
+/-- RFC 9112 9.3.2: "A client that pipelines requests SHOULD retry unanswered
+requests if the connection closes before it receives all of the corresponding
+responses." On a connection built from the record of a pipelined connection,
+every unanswered request that may be retried (`MayRetry`: RFC 9112 9.3.1, RFC
+9110 9.2.2) is retried, unless this connection ends or stops taking requests
+first. `Move.clientRetry` is the retry and takes them in order; the owner that
+holds the replayable content issues it, as the application issues the final
+response of `FinalLive`. `RetrySequence` is the same duty as a set. -/
+def RetryLive {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : Prop :=
+  ∀ n recovery e, (r.state n).server = false →
+    (r.state n).sourceRecovery = some recovery → recovery.wasPipelined = true →
+    MayRetry facts recovery e →
+    ∃ m, n ≤ m ∧ ((r.state m).live = false ∨ (r.state m).stopRequests = true ∨
+      ∀ later, (r.state m).sourceRecovery = some later → e ∉ later.unanswered)
+
 /-- RFC 9112 9.5 and RFC 9110 10.1.1: progress required of an implementation.
 These are obligations on runs, not claims proved from fairness of an
 unrelated application operation. Timers need time to advance; output
 delivery needs transport/application FIFO draining; neither is fabricated. -/
 def Live {cfg : Config} {facts : ApplicationFacts} (r : Run cfg facts) : Prop :=
-  InternalLive r ∧ ContinueLive r ∧ FinalLive r ∧ ErrorLive r ∧ ClosureLive r
+  InternalLive r ∧ ContinueLive r ∧ FinalLive r ∧ ErrorLive r ∧ ClosureLive r ∧ RetryLive r
 
 /-! ## Executable boundary scenarios
 
@@ -1798,6 +1908,56 @@ example : ¬ ∃ r : Run {} noFacts, r.state 0 = initial false ∧
   apply unsolicited_hello_rejected
   exact ⟨r.state 1, by simpa [hs, hi, ho, unsolicitedHello] using r.step 0⟩
 
+/-! ## HTTP over TLS (RFC 9112 9.7, 9.8)
+
+RFC 9112 9.7: "All HTTP data MUST be sent as TLS \"application data\"". RFC 9112
+9.8: "Clients MUST send a closure alert before closing the connection." and
+"Servers MUST attempt to initiate an exchange of closure alerts with the client
+before closing the connection." The engine reaches TLS only through its
+transport FIFO, so the rule is on the order of the commands the transport
+takes.
+-/
+
+/-- The command a transition hands to the transport, if any. -/
+def taken : Observation → List TransportOut
+  | .transport (some x) => [x]
+  | _ => []
+
+/-- The commands the transport takes along a run of transitions, in order. -/
+inductive Takes (cfg : Config) (facts : ApplicationFacts) :
+    State → List TransportOut → State → Prop where
+  | nil (s : State) : Takes cfg facts s [] s
+  | step {s t u : State} {i : Input} {o : Observation} {outs : List TransportOut} :
+      Takes cfg facts s outs t → Transition cfg facts t i o u →
+      Takes cfg facts s (outs ++ taken o) u
+
+/-- The TLS actions behind the commands, as INTERFACE gives the layer below: a
+write is sent as application data (`octets` is its encoding); a half-close
+sends the closure alert; a close sends the closure alert unless one went
+already, then closes the transport without waiting for the peer's (RFC 9112
+9.8). `alerted`: a closure alert was sent. -/
+def tlsActions (octets : TransportOut → Bytes) :
+    Bool → List TransportOut → List Http1Spec.TlsEvent
+  | _, [] => []
+  | alerted, .halfClose :: rest =>
+    (if alerted then [] else [.sendClosureAlert]) ++ tlsActions octets true rest
+  | alerted, .close :: rest =>
+    (if alerted then [] else [.sendClosureAlert]) ++ .close :: tlsActions octets true rest
+  | alerted, x :: rest => .sendHttpApplicationData (octets x) :: tlsActions octets alerted rest
+
+/-- RFC 9112 9.7, 9.8: on every run from construction, over a TLS connection
+whose handshake is complete, the TLS actions behind the commands the transport
+takes meet the protocol's `Http1Spec.TlsTraceOk`, for a client and for a
+server: every HTTP octet goes as application data before any closure alert,
+and no close comes without one. This is the engine's part: it queues no write
+after a half-close or a close, and nothing after a close. That the layer below
+does send the alert (`tlsActions`) is the TLS engine's. -/
+def TlsRefines (cfg : Config) (facts : ApplicationFacts) : Prop :=
+  ∀ (server : Bool) (recovery : Option Recovery) (t : State) (outs : List TransportOut)
+    (octets : TransportOut → Bytes),
+    Takes cfg facts (initial server recovery) outs t →
+    Http1Spec.TlsTraceOk (!server) (.handshakeComplete :: tlsActions octets false outs)
+
 /-! ## INTERFACE in Lean
 
 The boundary of INTERFACE above, as definitions. Inputs are `Input`; outputs
@@ -1831,10 +1991,12 @@ namespace Interface
 /-- The engine diagnosis for a protocol request error (RFC 9112 2.2-8; RFC 9110
 4.2, 5.4, 9.3.6, 10.1.1, 15). Whitespace before a colon and a rejected obs-fold
 are answered as RFC 9112 2.2 recommends: 400, then closure. No protocol error
-maps to `oldTransferEncoding`, `repeatedChunked` or `extensionsTooLarge`: the
-protocol delivers an HTTP/1.0 request with Transfer-Encoding and requires
-closing after it (`Http1Spec.closeRequired`, here `faultyReuse`), and has no
-error for chunked applied twice or for chunk extensions over a limit.
+maps to `oldTransferEncoding` or `repeatedChunked`: the protocol delivers an
+HTTP/1.0 request with Transfer-Encoding and requires closing after it
+(`Http1Spec.closeRequired`, here `faultyReuse`), and has no error for chunked
+applied twice. Chunk extensions over the limit are `extensionsTooLarge` (RFC
+9112 7.1.1), and a request for an https resource on a connection not secured
+for its origin is `misdirected`, answered 421 (RFC 9110 7.4, 15.5.20).
 
 An invalid request-line is answered 400, then closure, one of the two answers
 RFC 9112 3 recommends. No protocol error maps to `redirect`: RFC 9112 3 allows a
@@ -1867,6 +2029,8 @@ inductive ErrorFor : Http1Spec.RequestError → Error → Prop where
   | versionNotSupported : ErrorFor .versionNotSupported .unsupportedVersion
   | lengthRequired : ErrorFor .lengthRequired .lengthRequired
   | contentTooLarge : ErrorFor .contentTooLarge .contentTooLarge
+  | chunkExtTooLarge : ErrorFor .chunkExtTooLarge .extensionsTooLarge
+  | misdirected : ErrorFor .misdirected .misdirected
   | malformed : ErrorFor .malformed .malformed
 
 /-- Every status the engine may send for the diagnosis is one the protocol
@@ -2006,8 +2170,8 @@ clock, the application's facts and `SendFacts`; every field is fixed.
   `cfg.dateAt s.now`. Generated error responses render that same date as IMF
   (RFC 9110 5.6.7, 6.6.1). The old byte equality could be unsatisfiable for a
   malformed clock string; no sender context can render such a string.
-* `getLength`: an engine error response would be the same empty response to a
-  GET, so 0; otherwise the application's `SendFacts.getLength` (RFC 9110 8.6).
+* `getLength`: an engine error response to a GET carries `errorRepresentation`,
+  so its length; otherwise the application's `SendFacts.getLength` (RFC 9110 8.6).
 * `honorsRequest`: the application's `upgradeHonors` for this request (RFC 9110
   7.8), as `UpgradeAllowed` uses it.
 * `persistent`: true, as for requests (RFC 9112 9.3). -/
@@ -2017,13 +2181,25 @@ def ResponseCtxOk (cfg : Config) (facts : ApplicationFacts) (sf : SendFacts) (s 
   ctx.requestFields = e.request.headers ∧ ctx.beforeContentRead = !e.received ∧
   ctx.hasClock = (cfg.dateAt s.now).isSome ∧
   ctx.clockNow = (cfg.dateAt s.now).map (·.date) ∧
-  ctx.getLength = (if e.error.isSome then some 0 else sf.getLength e.request) ∧
+  ctx.getLength = (match e.error with
+    | some (reason, _) => some (errorRepresentation reason).length
+    | none => sf.getLength e.request) ∧
   ctx.persistent = true ∧ ctx.listBased = sf.listBased ∧
   ctx.trailerAllowed = sf.trailerAllowed ∧ ctx.connectionSpecific = sf.connectionSpecific ∧
   ctx.endToEnd = sf.endToEnd ∧ ctx.layerBelow = sf.layerBelow ∧ ctx.prefers = sf.prefers ∧
   ctx.upgradeAcceptable = sf.upgradeAcceptable ∧
   ctx.clientNeedsDowngrade = sf.clientNeedsDowngrade e.request ∧
   ∀ ps, ctx.honorsRequest ps = true ↔ facts.upgradeHonors e.request ps
+
+/-- RFC 9110 3.3: the context a response is encoded in comes from the request it
+answers and the clock. Two states that differ in every other request, earlier or
+later, give the same context. -/
+theorem ResponseCtxOk.of_request_alone {cfg : Config} {facts : ApplicationFacts} {sf : SendFacts}
+    {s t : State} {e : Exchange} {ctx : Http1Spec.ServerSendCtx} (now : t.now = s.now)
+    (h : ResponseCtxOk cfg facts sf s e ctx) : ResponseCtxOk cfg facts sf t e ctx := by
+  unfold ResponseCtxOk at h ⊢
+  rw [now]
+  exact h
 
 /-- The states a connection reaches from construction by transitions of this
 spec (RFC 9112 9.1). -/

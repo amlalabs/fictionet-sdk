@@ -36,11 +36,13 @@ requirements are indexed in the engine's `Http1EngineSpec.Connection` module.
 | 9112 6.3 item 2 | Successful CONNECT switches to a tunnel; ignore its length and coding fields. | `Framing`, `ReadBody.tunnel`, `RecvResponse` |
 | 9112 6.3 item 4 | Request Transfer-Encoding without final chunked requires 400 and closure. | `Framing`, `ErrorStatusOk`, `ErrorMustClose`, `AnswersError` |
 | 9112 6.3 item 5 | Invalid Content-Length without Transfer-Encoding is unrecoverable, except a list of identical valid values. | `ContentLength`, `Framing`, `NormalizeContentLength` |
-| 9112 6.3 item 5 | Such a request requires 400 and closure; a user agent closes and discards such a response. | `AnswersError`, `ClientAllowedUnder` |
+| 9112 6.3 item 5 | Such a request requires 400 and closure; a user agent closes and discards such a response. | `ErrorStatusOk`, `ErrorMustClose`, `AnswersError`, `ClientAllowedUnder` |
+| 9112 6.3 item 5; 9110 8.6 | A recipient that rejects a list of identical Content-Length values treats it as that unrecoverable error: 400 and closure for a request, closure and discard for a response. | `RepeatedClChoice`, `Framing`, `ErrorStatusOk`, `ErrorMustClose`, `ErrorExactStatus`, `ClientAllowedUnder` |
 | 9112 6.3 item 6 | Short fixed-length messages are incomplete and require closure. | `ReadBody.length`, `ClientAllowedUnder` |
 | 9112 6.3 | Requests with content use valid Content-Length or chunked; chunked requires known HTTP/1.1 support. | `RequestSendOk` |
 | 9112 7.1 | Parse and decode chunked; hexadecimal chunk sizes cannot overflow or lose precision. | `ChunkSizeLine`, `hexValue`, `RecvChunked`, `ReadBody.chunked` |
 | 9112 7.1.1 | Ignore unrecognized chunk extensions. | `ReadBody.chunked`, `ChunkedBody.content` |
+| 9112 7.1.1 | (ought to) Limit the total length of chunk extensions received in a request; answer more with a 4xx. | `Limits.maxChunkExt`, `ChunkExtReceived`, `RequestError.chunkExtTooLarge`, `ErrorStatusOk`, `ServerAllowed` |
 | 9112 7.1.2 | Retained trailers stay separate or are merged only as their field definitions explicitly permit. | `FieldsDelivered`, `TrailerPartition` |
 | 9112 7.4 | Do not name chunked in TE; accompany TE with a TE connection option. | `RequestSendOk` |
 | 9112 8 | A client records premature closure or failed chunked decoding as incomplete. | `ClientAllowedUnder` |
@@ -65,7 +67,7 @@ requirements are indexed in the engine's `Http1EngineSpec.Connection` module.
 | 9110 6.6.1 | Origins with clocks send Date in 2xx, 3xx and 4xx; origins without clocks do not send Date. | `ResponseSendOk` |
 | 9110 7.1 | Authority-form is restricted to CONNECT and asterisk-form to OPTIONS. | `Target.fitsMethod` |
 | 9110 7.2 | A user agent generates Host. | `RequestSendOk` |
-| 9110 7.4 | Unless the connection is from a trusted gateway, reject requests failing the target URI's scheme requirements, including https requests without a connection secured by a certificate valid for that origin. | GAP: `ReconstructedTarget` uses `TargetContext.secured` to choose a scheme but does not require origin-valid certificate evidence, check all scheme requirements, or mandate rejection; `ServerAllowed` has no such connection context. |
+| 9110 7.4 | Unless the connection is from a trusted gateway, reject requests failing the target URI's scheme requirements, including https requests without a connection secured by a certificate valid for that origin. | `TargetContext`, `MisdirectedAt`, `RequestError.misdirected`, `RequestErrorAt`, `ServerAllowed` |
 | 9110 7.6.1 | Name connection-specific fields in Connection; never name end-to-end fields as connection options. | `ConnectionOptionsOk` |
 | 9110 7.8 | A 101 names offered protocols in Upgrade and orders switched layers from lower to higher. | `ResponseSendOk`, `ProtocolMatches` |
 | 9110 7.8 | A 426 names acceptable protocols in descending preference. | `ResponseSendOk` |
@@ -1077,7 +1079,8 @@ inductive ClTeChoice where
 deriving DecidableEq, Repr
 
 inductive RepeatedClChoice where
-  /-- reject the message as invalid (RFC 9110 8.6) -/
+  /-- reject the message as invalid (RFC 9110 8.6): the unrecoverable error of
+  RFC 9112 6.3 item 5 -/
   | reject
   /-- use the single decimal value (RFC 9112 6.3 item 5, RFC 9110 8.6) -/
   | accept
@@ -1142,6 +1145,9 @@ structure Limits where
   maxTrailer : Nat
   /-- Longest single field line the server processes (RFC 9110 5.4). -/
   maxFieldLine : Nat
+  /-- Most octets of chunk extensions the server takes in one request, over all its
+  chunks; beyond it the server answers with a 4xx (RFC 9112 7.1.1). -/
+  maxChunkExt : Nat
 deriving DecidableEq, Repr
 
 /-! ## Recipient line handling (RFC 9112 2.2, 5.2; RFC 9110 5.5) -/
@@ -1426,7 +1432,9 @@ inductive FramingError where
   as an error (6.1, item 3). -/
   | bothClTe
   /-- A Content-Length list of one repeated value and the recipient chose to reject
-  (RFC 9110 8.6). -/
+  the message as invalid (RFC 9110 8.6). The exception of RFC 9112 6.3 item 5 is
+  then not used, so this is that item's unrecoverable error: a server answers 400
+  and closes, a user agent closes and discards. -/
   | repeatedClRejected
   /-- The Transfer-Encoding field value does not parse, so chunked is not shown
   to be the final coding. In a request this is RFC 9112 6.3 item 4: "the message
@@ -1724,6 +1732,11 @@ structure TargetContext where
   fixedScheme : Option Bytes
   secured : Bool
   defaultAuthority : Option Authority
+  /-- the connection is from a trusted gateway (RFC 9110 7.4) -/
+  trustedGateway : Bool := false
+  /-- the connection was secured via a certificate valid for the origin with this
+  host information (RFC 9110 4.2.2, 7.4) -/
+  certificateValidFor : Bytes → Bool := fun _ => false
 
 /-- Reconstruct the target URI, including the configured-default alternative
 for an empty authority (RFC 9112 3.3). A missing applicable default for http(s)
@@ -2055,6 +2068,21 @@ inductive RequestError where
   (`Choices.maxContent`): the server MAY answer 413 and terminate the request
   or close (RFC 9110 15.5.14) -/
   | contentTooLarge
+  /-- the chunk extensions of the request are longer in total than the server
+  takes (`Limits.maxChunkExt`): "A server ought to limit the total length of chunk
+  extensions received in a request to an amount reasonable for the services
+  provided, in the same way that it applies length limitations and timeouts for
+  other parts of a message, and generate an appropriate 4xx (Client Error)
+  response if that amount is exceeded." (RFC 9112 7.1.1) -/
+  | chunkExtTooLarge
+  /-- the scheme-specific requirements of the target URI are not met on this
+  connection: "Unless the connection is from a trusted gateway, an origin server
+  MUST reject a request if any scheme-specific requirements for the target URI
+  are not met. In particular, a request for an \"https\" resource MUST be rejected
+  unless it has been received over a connection that has been secured via a
+  certificate valid for that target URI's origin" (RFC 9110 7.4); 421 is the
+  status for it (15.5.20) -/
+  | misdirected
   /-- anything else in the header section that does not match the HTTP-message
   grammar, including an element made invalid by a bare CR or whitespace after the
   start-line: SHOULD 400 and close (RFC 9112 2.2). Applies as soon as no extension
@@ -2149,13 +2177,49 @@ def headerTooLargeAt (lim : Limits) (ch : Choices) (input : Bytes) : Prop :=
     ∀ kept logical fs, RecvFieldSectionL ch true ch.foldAllowed fls kept logical fs →
       ¬ FieldLinesWithin lim.maxFieldLine kept logical)
 
+/-- The chunk extension octets of a chunk-size line: what follows its chunk-size
+(`ChunkSizeLine`: chunk-size = 1*HEXDIG, then chunk-ext; RFC 9112 7.1, 7.1.1),
+BWS and separators included. -/
+def chunkExtOctets (line : Bytes) : Nat := (line.dropWhile isHexdig).length
+
+/-- The line that starts at the front of `s`, as far as it has arrived, without
+its line end. -/
+def lineStart (s : Bytes) : Bytes :=
+  let l := s.takeWhile (fun x => x != bLF)
+  if l.getLast? = some bCR then l.dropLast else l
+
+/-- `n` octets of chunk extensions have arrived in the chunked body at the front
+of `s` (RFC 9112 7.1.1: "the total length of chunk extensions received in a
+request"): those of whole chunks, and those of the chunk-size or last-chunk
+line that follows them, as far as it has arrived. -/
+def ChunkExtReceived (ch : Choices) (s : Bytes) (n : Nat) : Prop :=
+  ∃ parts chunks tail, s = concat parts ++ tail ∧ Each2 (RecvChunk ch) parts chunks ∧
+    n = ((parts.map (fun p => chunkExtOctets (lineStart p))).sum) +
+      chunkExtOctets (lineStart tail)
+
+/-- The scheme of the request's target URI as the server reconstructs it (RFC
+9112 3.3): the absolute-form's own, else the connection's. -/
+def targetScheme (tctx : TargetContext) : Target → Bytes
+  | .absolute u => u.scheme
+  | _ => tctx.fixedScheme.getD (if tctx.secured then str "https" else str "http")
+
+/-- RFC 9110 7.4: the request is for an "https" resource and the connection is
+not secured via a certificate valid for that origin, and is not from a trusted
+gateway. A CONNECT target names a tunnel destination, not a resource of this
+origin. -/
+def MisdirectedAt (tctx : TargetContext) (rl : RequestLine) (fs : List Field) : Prop :=
+  tctx.trustedGateway = false ∧ (∀ h p, rl.target ≠ .authority h p) ∧
+  ciEq (targetScheme tctx rl.target) (str "https") = true ∧
+  ¬ (tctx.secured = true ∧
+    ∃ a, hostInfoOf rl.target fs = some a ∧ tctx.certificateValidFor a = true)
+
 /-- Which request errors apply to `input` under the choices. Errors about the
 header section's syntax and the request-line apply as soon as the bytes received
 make them unavoidable (`Inevitably`, and for `malformed` as soon as no extension
 of the input can decode as a request head); the others are judged on a complete
 header section, and the body errors on the body. -/
 def RequestErrorAt (lim : Limits) (ch : Choices) (understood : TransferCoding → Bool)
-    (input : Bytes) (_conn : ConnEnd) : RequestError → Prop
+    (tctx : TargetContext) (input : Bytes) (_conn : ConnEnd) : RequestError → Prop
   | .wsBeforeColon => Inevitably ch input (hasWsBeforeColon ch)
   | .obsFold => obsFoldErrorAt ch input
   | .host => ∃ rl fs ah, headDecodes ch input rl fs ah ∧ ¬ HostOk rl.version fs
@@ -2213,6 +2277,10 @@ def RequestErrorAt (lim : Limits) (ch : Choices) (understood : TransferCoding �
       (∃ ext c t r tl, ReadBody ch ch.foldAllowed .open kind (ah ++ ext) c t (some r) tl) ∧
       ∀ ext c t r tl, ReadBody ch ch.foldAllowed .open kind (ah ++ ext) c t (some r) tl →
         c.length > ch.maxContent
+  | .chunkExtTooLarge => ∃ rl fs ah others n, headDecodes ch input rl fs ah ∧
+      Framing ch ⟨true, [], 0, fs⟩ (.ok (.chunked others)) ∧
+      ChunkExtReceived ch ah n ∧ n > lim.maxChunkExt
+  | .misdirected => ∃ rl fs ah, headDecodes ch input rl fs ah ∧ MisdirectedAt tctx rl fs
   | .malformed =>
       -- RFC 9112 2.2: the octets received do not match the HTTP-message grammar,
       -- as soon as no extension of them can be a valid request head
@@ -2229,8 +2297,10 @@ def ErrorStatusOk : RequestError → Nat → Prop
   | .targetTooLong, s => s = 414
   | .headerTooLarge, s => isClientError s = true
   | .trailerTooLarge, s => isClientError s = true
+  | .chunkExtTooLarge, s => isClientError s = true
   | .framing .teNotChunkedFinal, s => s = 400
   | .framing .invalidContentLength, s => s = 400
+  | .framing .repeatedClRejected, s => s = 400
   | .framing .invalidTransferEncoding, s => s = 400
   | .badRequestLine, s => isErrorStatus s = true ∨ s = 301
   | .versionNotSupported, s => isErrorStatus s = true
@@ -2246,6 +2316,7 @@ that does not decode even leniently, or a malformed body, rules out. -/
 def ErrorMustClose : RequestError → Bool
   | .framing .teNotChunkedFinal => true
   | .framing .invalidContentLength => true
+  | .framing .repeatedClRejected => true
   | .framing .invalidTransferEncoding => true
   | .framing .bothClTe => true
   | _ => false
@@ -2341,7 +2412,7 @@ RFC 9110 5.4). The RFC does not prescribe precedence between simultaneous
 mandatory errors; one applicable mandatory error is answered. -/
 def ErrorHasRequiredStatus : RequestError → Bool
   | .wsBeforeColon | .obsFold | .host | .targetTooLong | .headerTooLarge | .trailerTooLarge => true
-  | .framing .teNotChunkedFinal | .framing .invalidContentLength |
+  | .framing .teNotChunkedFinal | .framing .invalidContentLength | .framing .repeatedClRejected |
     .framing .invalidTransferEncoding => true
   | _ => false
 
@@ -2351,7 +2422,7 @@ statuses apply, the RFC supplies no relative precedence. -/
 def ErrorExactStatus : RequestError → Option Nat
   | .wsBeforeColon | .obsFold | .host => some 400
   | .targetTooLong => some 414
-  | .framing .teNotChunkedFinal | .framing .invalidContentLength |
+  | .framing .teNotChunkedFinal | .framing .invalidContentLength | .framing .repeatedClRejected |
     .framing .invalidTransferEncoding => some 400
   | _ => none
 
@@ -2410,11 +2481,11 @@ request content, unless the connection is closed prematurely": after 100 the
 outcomes allowed are the same as before it, and each of them leads to a final
 response except closing the connection. -/
 def ServerAllowedUnder (lim : Limits) (ch : Choices) (understood : TransferCoding → Bool)
-    (defs : FieldDefs) (prog : Progress) (input : Bytes) (conn : ConnEnd) (out : ServerOutcome) :
+    (tctx : TargetContext) (defs : FieldDefs) (prog : Progress) (input : Bytes) (conn : ConnEnd) (out : ServerOutcome) :
     Prop :=
-  let mandatory := fun e => RequestErrorAt lim ch understood input conn e ∧ ErrorOptional e = false
+  let mandatory := fun e => RequestErrorAt lim ch understood tctx input conn e ∧ ErrorOptional e = false
   let undecided := (¬ ∃ req rest mc, RecvRequest lim ch input conn req rest mc) ∧
-    ((¬ ∃ e, RequestErrorAt lim ch understood input conn e) ∨ bodyPending ch input conn ∨
+    ((¬ ∃ e, RequestErrorAt lim ch understood tctx input conn e) ∨ bodyPending ch input conn ∨
       headPending lim ch input)
   -- RFC 9110 10.1.1: "The origin server MUST NOT wait for the content before
   -- sending the 100 (Continue) response."
@@ -2432,11 +2503,11 @@ def ServerAllowedUnder (lim : Limits) (ch : Choices) (understood : TransferCodin
         (¬ ∃ e, mandatory e) ∧ out = .accept d rest close ∧ Delivers defs req d ∧
         (mustClose → close = true)) ∨
     -- an error the RFC gives a rule for
-    (∃ e, RequestErrorAt lim ch understood input conn e ∧
+    (∃ e, RequestErrorAt lim ch understood tctx input conn e ∧
       ((¬ ∃ e', mandatory e') ∨ ErrorOptional e = false) ∧
-      ((¬ ∃ e', RequestErrorAt lim ch understood input conn e' ∧ ErrorHasRequiredStatus e' = true) ∨
+      ((¬ ∃ e', RequestErrorAt lim ch understood tctx input conn e' ∧ ErrorHasRequiredStatus e' = true) ∨
         ErrorHasRequiredStatus e = true) ∧
-      ((¬ ∃ e', RequestErrorAt lim ch understood input conn e' ∧ ErrorExactStatus e' ≠ none) ∨
+      ((¬ ∃ e', RequestErrorAt lim ch understood tctx input conn e' ∧ ErrorExactStatus e' ≠ none) ∨
         ErrorExactStatus e ≠ none) ∧
       AnswersError ch input conn e out) ∨
     -- RFC 9110 5.5: controls without a safe field context make the message invalid
@@ -2446,7 +2517,7 @@ def ServerAllowedUnder (lim : Limits) (ch : Choices) (understood : TransferCodin
     -- RFC 9112 9.5: "A client, server, or proxy MAY close the transport connection
     -- at any time."
     (out = .closeQuietly ∧
-      (¬ ∃ e, RequestErrorAt lim ch understood input conn e ∧ ErrorHasRequiredStatus e = true) ∧
+      (¬ ∃ e, RequestErrorAt lim ch understood tctx input conn e ∧ ErrorHasRequiredStatus e = true) ∧
       ¬ mustAnswerNow) ∨
     -- an incomplete request at end of input: MAY send an error response, then close
     -- (RFC 9112 8)
@@ -2466,9 +2537,10 @@ def ServerAllowedUnder (lim : Limits) (ch : Choices) (understood : TransferCodin
         out = .respondEarly (some d) s c ∧ Delivers defs (headRequest rl fs kind) d ∧
         statusValid s = true ∧ isInformational s = false ∧ (c = false → canFinish ch input))
 
-def ServerAllowed (lim : Limits) (understood : TransferCoding → Bool) (defs : FieldDefs)
+def ServerAllowed (lim : Limits) (understood : TransferCoding → Bool) (tctx : TargetContext)
+    (defs : FieldDefs)
     (prog : Progress) (input : Bytes) (conn : ConnEnd) (out : ServerOutcome) : Prop :=
-  ∃ ch, ServerAllowedUnder lim ch understood defs prog input conn out
+  ∃ ch, ServerAllowedUnder lim ch understood tctx defs prog input conn out
 
 /-- The SHOULD-level server: also ignores at least one empty line before the
 request-line (RFC 9112 2.2), answers errors with the recommended status, closes
@@ -2478,25 +2550,26 @@ userinfo in an http(s) target as an error (RFC 9110 4.2.4), answers 501 for a
 too-long method or unknown coding (3, 6.1), and supports request-lines of at
 least 8000 octets (3). -/
 def ServerRecommended (lim : Limits) (understood : TransferCoding → Bool)
-    (defs : FieldDefs) (prog : Progress) (input : Bytes) (conn : ConnEnd) (out : ServerOutcome) :
+    (tctx : TargetContext) (defs : FieldDefs) (prog : Progress) (input : Bytes) (conn : ConnEnd) (out : ServerOutcome) :
     Prop :=
   (∀ rl : RequestLine, rl.Valid → rl.render.length ≤ 8000 →
     rl.target.render.length ≤ lim.maxTarget ∧ rl.method.length ≤ lim.maxMethod) ∧
   ∃ ch, ch.emptyLinesBeforeRequest ≥ 1 ∧
-    ServerAllowedUnder lim ch understood defs prog input conn out ∧
+    ServerAllowedUnder lim ch understood tctx defs prog input conn out ∧
     (prog ≠ .answered →
-      ∀ e, RequestErrorAt lim ch understood input conn e → ErrorMayOnly e = false →
+      ∀ e, RequestErrorAt lim ch understood tctx input conn e → ErrorMayOnly e = false →
       ((out = .wait ∨ out = .continue100) ∧ (bodyPending ch input conn ∨ headPending lim ch input)) ∨
-      ∃ e', RequestErrorAt lim ch understood input conn e' ∧ ErrorMayOnly e' = false ∧
+      ∃ e', RequestErrorAt lim ch understood tctx input conn e' ∧ ErrorMayOnly e' = false ∧
         ((∃ s r, out = .reject s r ∧ RecommendedAnswer e' s r.isNone) ∨
          (∃ h s c, out = .respondEarly h s c ∧ RecommendedAnswer e' s c)))
 
 /-- A server conforms when, with one fixed set of limits, each of its decisions is
 allowed, whatever it has already sent for the current request. -/
 def ServerConforms (impl : Progress → Bytes → ConnEnd → ServerOutcome)
-    (understood : TransferCoding → Bool) (defs : FieldDefs) : Prop :=
+    (understood : TransferCoding → Bool) (tctx : TargetContext) (defs : FieldDefs) : Prop :=
   (∀ tc, isChunked tc = true ∧ tc.params = [] → understood tc = true) ∧
-  ∃ lim, ∀ prog input conn, ServerAllowed lim understood defs prog input conn (impl prog input conn)
+  ∃ lim, ∀ prog input conn,
+    ServerAllowed lim understood tctx defs prog input conn (impl prog input conn)
 
 /-! ## Client: what it may do with received bytes -/
 
@@ -3133,7 +3206,7 @@ theorem connect_no_content_tunnels :
   simp [Framing, isInformational, isSuccessful, str, chr]
 
 
-def bigLimits : Limits := ⟨8000, 65536, 64, 65536, 8192⟩
+def bigLimits : Limits := ⟨8000, 65536, 64, 65536, 8192, 65536⟩
 
 def exInput : Bytes := str "GET / HTTP/1.1\r\nHost: a\r\n\r\n"
 
@@ -3291,7 +3364,7 @@ example :
 
 /-- RFC 9112 3.3: secure origin-form reconstructs an https target URI. -/
 example :
-    ReconstructedTarget ⟨none, true, none⟩
+    ReconstructedTarget { fixedScheme := none, secured := true, defaultAuthority := none }
       { exRequest with
         target := .origin (str "/pub/WWW/TheProject.html") none
         headers := [⟨str "Host", str "www.example.org"⟩] }
@@ -3304,7 +3377,7 @@ example :
 
 /-- RFC 9112 3.3: insecure server-wide OPTIONS reconstructs no path. -/
 example :
-    ReconstructedTarget ⟨none, false, none⟩
+    ReconstructedTarget { fixedScheme := none, secured := false, defaultAuthority := none }
       { exRequest with
         method := str "OPTIONS", target := .asterisk
         headers := [⟨str "Host", str "www.example.org:8080"⟩] }
@@ -4187,6 +4260,9 @@ structure DecoderConfig where
   knownStatus : Nat → Bool
   /-- A client's limit on received field lines (RFC 9110 5.4). -/
   fieldLimit : ClientFieldLimit
+  /-- What a server knows of the connection its requests arrive on (RFC 9110 7.4;
+  RFC 9112 3.3). -/
+  connection : TargetContext := { fixedScheme := none, secured := false, defaultAuthority := none }
 
 /-- What the decoder reports, in stream order. The engine consumes these as its
 codec inputs. -/
@@ -4335,7 +4411,7 @@ structure Decoder where
 request, before anything was sent for it. -/
 abbrev ServerOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd)
     (out : ServerOutcome) : Prop :=
-  ServerAllowedUnder cfg.limits cfg.choices cfg.understood cfg.defs .fresh input conn out
+  ServerAllowedUnder cfg.limits cfg.choices cfg.understood cfg.connection cfg.defs .fresh input conn out
 
 /-- The client outcomes this protocol allows for the octets of the current
 response. -/
@@ -4359,7 +4435,7 @@ def RequestHeadOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (r : Re
   ∃ rl fs ah, headDecodes cfg.choices input rl fs ah ∧
     Framing cfg.choices ⟨true, [], 0, fs⟩ (.ok kind) ∧
     Delivers cfg.defs (headRequest rl fs kind) r ∧
-    ¬ ∃ e, RequestErrorAt cfg.limits cfg.choices cfg.understood
+    ¬ ∃ e, RequestErrorAt cfg.limits cfg.choices cfg.understood cfg.connection
       (input.take (input.length - ah.length)) conn e ∧ ErrorOptional e = false
 
 /-- A rejected request head whose body the decoder still frames, on a
@@ -4367,7 +4443,7 @@ connection that persists after it, so the server reads on at the next request
 (RFC 9112 5.1, 5.2, 9.3, 9.6; `RequestEnd`). -/
 def RejectedRequestOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) (r : Request)
     (kind : BodyKind) (e : RequestError) : Prop :=
-  RequestErrorAt cfg.limits cfg.choices cfg.understood input conn e ∧
+  RequestErrorAt cfg.limits cfg.choices cfg.understood cfg.connection input conn e ∧
   ErrorMustClose e = false ∧
   ∃ rl fs ah, headFrames cfg.choices input rl fs ah ∧ ¬ closeRequired cfg.choices rl.version fs ∧
     Framing cfg.choices ⟨true, [], 0, fs⟩ (.ok kind) ∧ r = headRequest rl fs kind
@@ -4377,7 +4453,7 @@ server may then answer: an error found on the octets so far, also in a body
 that frames correctly (RFC 9112 5.2, 7.1; RFC 9110 5.4, 15.5.14), or trailer
 fields with unsafe controls (RFC 9110 5.5). Either way the server closes. -/
 def RequestStopOk (cfg : DecoderConfig) (input : Bytes) (conn : ConnEnd) : Event → Prop
-  | .brokenBody e => RequestErrorAt cfg.limits cfg.choices cfg.understood input conn e ∧
+  | .brokenBody e => RequestErrorAt cfg.limits cfg.choices cfg.understood cfg.connection input conn e ∧
       ∀ s, ErrorStatusOk e s → ServerOk cfg input conn (.reject s none)
   | .unsafeTrailers => ∀ s, isErrorStatus s = true → ServerOk cfg input conn (.reject s none)
   | _ => False

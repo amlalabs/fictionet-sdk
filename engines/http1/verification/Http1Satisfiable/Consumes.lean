@@ -188,8 +188,12 @@ theorem tick_same (s : State) (n : Nat) : Same s (tick s n) := by
 theorem abandonResponse_same (s : State) : Same s (abandonResponse s) := by
   unfold abandonResponse
   split
+  · split
+    · split
+      · exact same_refl s
+      · exact ⟨rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩
   · exact same_refl s
-  · split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩
 
 theorem quiet_closingOf (s : State) :
     (finishClosure (halfClose (abandonResponse s))).server = s.server ∧

@@ -528,7 +528,6 @@ fn exact_error(framed: &Framed, host: bool) -> Option<RequestError> {
     }
     match framed.kind {
         Err(FramingError::BothClTe) => None,
-        Err(FramingError::RepeatedCl) => None,
         Err(error) => Some(RequestError::Framing(error)),
         Ok(_) => None,
     }

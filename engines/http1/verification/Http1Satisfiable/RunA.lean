@@ -63,12 +63,13 @@ noncomputable def engineRun (inputs : Nat → Input) (st0 : State × Option EncS
 the latest when the connection is no longer live. -/
 theorem live_of_dead (r : Run demoCfg demoFacts) (K : Nat) (hd : ∀ n, K ≤ n → (r.state n).live = false) :
     Live r := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro n _ _; exact ⟨max n K, Nat.le_max_left _ _, .inr (.inl (hd _ (Nat.le_max_right _ _)))⟩
   · intro n _ _ _ _ _; exact ⟨max n K, Nat.le_max_left _ _, .inl (hd _ (Nat.le_max_right _ _))⟩
   · intro n _ _ _ _; exact ⟨max n K, Nat.le_max_left _ _, .inl (hd _ (Nat.le_max_right _ _))⟩
   · intro n _ _ _ _ _; exact ⟨max n K, Nat.le_max_left _ _, .inl (hd _ (Nat.le_max_right _ _))⟩
   · intro n _ _ _; exact ⟨max n K, Nat.le_max_left _ _, .inr (hd _ (Nat.le_max_right _ _))⟩
+  · intro n _ _ _ _ _ _; exact ⟨max n K, Nat.le_max_left _ _, .inl (hd _ (Nat.le_max_right _ _))⟩
 
 /-- After the connection closed, draining the application FIFO is the only step. -/
 theorem drain_step (st : State × Option EncState) (hf : QueueFits demoCfg st.1) :

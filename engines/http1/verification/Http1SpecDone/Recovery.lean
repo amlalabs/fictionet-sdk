@@ -112,8 +112,10 @@ private theorem source_abandon (s : State) :
     (abandonResponse s).sourceRecovery = s.sourceRecovery := by
   unfold abandonResponse
   split
+  · split
+    · split <;> rfl
+    · rfl
   · rfl
-  · split <;> rfl
 
 attribute [local simp] source_acceptUpgrade source_resume source_startResponse
   source_finishReceive source_failBody source_stopBody source_abandon

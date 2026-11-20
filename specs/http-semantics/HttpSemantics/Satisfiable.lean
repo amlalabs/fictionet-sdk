@@ -180,6 +180,7 @@ noncomputable def endpoint : (input : EndpointInput) → EndpointResult input
       receiveMessage v kind target extra other parts content ts
   | .framingFailure role _ => (true, true, failureStatus role)
   | .answerRequest input => RequestMustClose input
+  | .afterMessage http10 input => OldTransferMustClose http10 input
   | .shortBody expected received ended => shortBody expected received ended
 
 /-- The implementation, for each actual endpoint role. -/
@@ -529,6 +530,7 @@ theorem satisfiable (role : EndpointRole) : Obligations (impl role) where
     receive_message_ok v multiplexed kind target extra other parts content ts
   framingErrors role error := framing_ok role error
   closeAfterAmbiguity _ h := h
+  closeAfterOldTransfer _ _ h := h
   incompleteBodies expected received ended := short_ok expected received ended
 
 /-- The contract has a model in every role, a proxy included. -/
