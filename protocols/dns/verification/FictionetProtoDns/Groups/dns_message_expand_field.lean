@@ -9,7 +9,7 @@ public import FictionetProtoDns.Groups.dns_message_name_size_loop
 public import FictionetProtoDns.Groups.dns_message_Chains_entry
 public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_Section
-public import FictionetProtoDns.Groups.dns_message_Tail
+public import FictionetProtoDns.Groups.dns_message_expand
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -93,7 +93,7 @@ def dns_message.check_record
             ok (core.result.Result.Err (dns_message.Error.Opt
               dns_message.OptFault.NameNotRoot), opt, chains1)
           else
-            let (r1, chains2) ← dns_message.rdata_walk record bytes chains1
+            let (r1, chains2) ← dns_message.rdata_check record bytes chains1
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf1 with
             | core.ops.control_flow.ControlFlow.Continue val1 =>
@@ -113,7 +113,7 @@ def dns_message.check_record
         ok (core.result.Result.Err (dns_message.Error.Opt
           dns_message.OptFault.OutsideAdditional), opt, chains1)
     else
-      let (r1, chains2) ← dns_message.rdata_walk record bytes chains1
+      let (r1, chains2) ← dns_message.rdata_check record bytes chains1
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue val1 =>

@@ -6,9 +6,12 @@ public import FictionetProtoDns.Groups.dns_message_Chains
 public import FictionetProtoDns.Groups.dns_message_pointer
 public import FictionetProtoDns.Groups.dns_message_name_size_loop
 public import FictionetProtoDns.Groups.dns_message_Chains_entry
+public import FictionetProtoDns.Groups.dns_message_Record
 public import FictionetProtoDns.Groups.dns_message_Walk
 public import FictionetProtoDns.Groups.dns_message_DataRule_name_taken
 public import FictionetProtoDns.Groups.dns_message_DataRule_at_name
+public import FictionetProtoDns.Groups.dns_message_Bitmaps_whole
+public import FictionetProtoDns.Groups.dns_message_Tail
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,36 +56,132 @@ def dns_message.expand
         residual
     ok (r1, chains)
 
-/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Walk}::name]:
+/-- [fictionet_proto_dns::dns_message::rdata_check]:
     Source: 'protocols/dns/src/dns/message.rs' -/
-def dns_message.Walk.name
-  (self : dns_message.Walk) (bytes : Slice Std.U8) («end» : Std.Usize)
+def dns_message.rdata_check
+  (record : dns_message.Record) (bytes : Slice Std.U8)
   (chains : dns_message.Chains) :
-  Result ((core.result.Result Unit dns_message.Error) × dns_message.Walk ×
+  Result ((core.result.Result dns_message.Walk dns_message.Error) ×
     dns_message.Chains)
   := do
-  let b ← dns_message.DataRule.at_name self.rule
-  if b
-  then
-    let i ← if self.count = 0#u8
-              then ok self.at
-              else ok self.names
-    let (r, chains1) ← dns_message.expand bytes chains self.at «end»
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let (size, after) := val
-      let i1 ← lift (core.num.Usize.saturating_add self.size size)
-      let i2 ← lift (core.num.U8.saturating_add self.count 1#u8)
-      let dr ← dns_message.DataRule.name_taken self.rule after
-      ok (core.result.Result.Ok (),
-        { names := i, count := i2, size := i1, rule := dr, «at» := after },
-        chains1)
+  let r ← dns_message.Walk.new record bytes
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (r1, val1) ← dns_message.Walk.octets val bytes record.data.end
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let b ← dns_message.DataRule.at_name val1.rule
+      if b
+      then
+        let (r2, chains1) ←
+          dns_message.expand bytes chains val1.at record.data.end
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val2 =>
+          let (size, after) := val2
+          let walk ← dns_message.Walk.take_name val1 size after
+          let b1 ← dns_message.DataRule.at_name walk.rule
+          if b1
+          then
+            let (r3, chains2) ←
+              dns_message.expand bytes chains1 walk.at record.data.end
+            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue val3 =>
+              let (size1, after1) := val3
+              let walk1 ← dns_message.Walk.take_name walk size1 after1
+              let (r4, walk2) ←
+                dns_message.Walk.octets walk1 bytes record.data.end
+              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+              match cf4 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                let r5 ← dns_message.Walk.done walk2 record.data.end
+                ok (r5, chains2)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r5 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    dns_message.Walk (core.convert.FromSame dns_message.Error)
+                    residual
+                ok (r5, chains2)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r4 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  dns_message.Walk (core.convert.FromSame dns_message.Error)
+                  residual
+              ok (r4, chains2)
+          else
+            let (r3, walk1) ←
+              dns_message.Walk.octets walk bytes record.data.end
+            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let r4 ← dns_message.Walk.done walk1 record.data.end
+              ok (r4, chains1)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r4 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  dns_message.Walk (core.convert.FromSame dns_message.Error)
+                  residual
+              ok (r4, chains1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              dns_message.Walk (core.convert.FromSame dns_message.Error)
+              residual
+          ok (r3, chains1)
+      else
+        if b
+        then
+          let (r2, chains1) ←
+            dns_message.expand bytes chains val1.at record.data.end
+          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue val2 =>
+            let (size, after) := val2
+            let walk ← dns_message.Walk.take_name val1 size after
+            let (r3, walk1) ←
+              dns_message.Walk.octets walk bytes record.data.end
+            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let r4 ← dns_message.Walk.done walk1 record.data.end
+              ok (r4, chains1)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r4 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  dns_message.Walk (core.convert.FromSame dns_message.Error)
+                  residual
+              ok (r4, chains1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r3 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                dns_message.Walk (core.convert.FromSame dns_message.Error)
+                residual
+            ok (r3, chains1)
+        else
+          let (r2, walk) ← dns_message.Walk.octets val1 bytes record.data.end
+          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let r3 ← dns_message.Walk.done walk record.data.end
+            ok (r3, chains)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r3 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                dns_message.Walk (core.convert.FromSame dns_message.Error)
+                residual
+            ok (r3, chains)
     | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
+      let r2 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          Unit (core.convert.FromSame dns_message.Error) residual
-      ok (r1, { self with names := i }, chains1)
-  else ok (core.result.Result.Ok (), self, chains)
+          dns_message.Walk (core.convert.FromSame dns_message.Error) residual
+      ok (r2, chains)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        dns_message.Walk (core.convert.FromSame dns_message.Error) residual
+    ok (r1, chains)
 
 end fictionet_proto_dns

@@ -37,6 +37,8 @@ open fictionet_proto_dns
 
 namespace DnsNameEmit
 
+set_option linter.unusedSimpArgs false
+
 abbrev Span := fictionet_codec.parse.Span
 
 /-- A wire octet as the spec's `UInt8`. -/
@@ -391,7 +393,7 @@ theorem literal_at {c c' : dns_message.Cursor} {bytes : Slice U8} {sp : Span}
         Option.some.injEq] at h
        obtain ⟨rfl, rfl⟩ := h
        exact ⟨rfl, rfl⟩)
-    | (cases h))
+    | (have hh := Result.ok_injective h; simp at hh))
 
 /-- With no pointer at `at`, `Cursor::jump` leaves the cursor as it is. -/
 theorem jump_none {c : dns_message.Cursor} {bytes : Slice U8} {ch : dns_message.Chains}
@@ -430,7 +432,14 @@ theorem next_inline {c c' : dns_message.Cursor} {bytes : Slice U8} {ch : dns_mes
   unfold dns_message.Cursor.next at h
   split at h
   · simp at h
-  rw [jump_none hp, bind_ok, Library.result_branch_ok, bind_ok] at h
+  obtain ⟨⟨r, c1⟩, hj, h⟩ := bind_ok_inv h
+  rw [jump_none hp] at hj
+  have hj' := Result.ok_injective hj
+  simp only [Prod.mk.injEq] at hj'
+  obtain ⟨rfl, rfl⟩ := hj'
+  obtain ⟨cf, hb, h⟩ := bind_ok_inv h
+  rw [Library.result_branch_ok] at hb
+  obtain rfl := Result.ok_injective hb
   exact (literal_at h).1
 
 /-- A span ending where the next begins: their octets together. -/
@@ -443,10 +452,6 @@ theorem spanBytes_append (bytes : Slice U8) (a b e : Usize) (hab : a.val ≤ b.v
   congr 1
   rw [show e.val - a.val = (b.val - a.val) + (e.val - b.val) by omega, List.take_add,
     List.drop_drop, show a.val + (b.val - a.val) = b.val by omega]
-  congr 2
-  rw [List.drop_take]
-  congr 1
-  omega
 
 /-- A step's span holds at least its length octet, so it ends after it
 starts. -/
@@ -492,6 +497,7 @@ theorem name_loop_spec {bytes : Slice U8} {ch : dns_message.Chains} :
       obtain ⟨rfl, rfl⟩ := h
       exact ⟨e, [], rfl, .nil c, by simp⟩
     obtain ⟨o, hp, h⟩ := bind_ok_inv h
+    dsimp only at h
     split at h
     · rename_i hnone
       have ho : o = none := by

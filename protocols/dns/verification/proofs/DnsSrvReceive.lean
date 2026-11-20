@@ -49,8 +49,8 @@ theorem spec_srv_layout (cls : Nat) (msg : Dns.Bytes) (s e : Nat) :
 name that may be compressed, no tail. -/
 theorem rdata_layout_srv (cls : U16) :
     dns_message.rdata_layout 33#u16 cls =
-      ok (some { skip := 6#u8, names := 1#u8, tail := .Fixed 0#u8,
-        compressed := .Allowed }) := by
+      ok (some (⟨6#u8, 1#u8, dns_message.Tail.Fixed 0#u8,
+        dns_message.Compressed.Allowed⟩ : dns_message.DataLayout)) := by
   rfl
 
 /-- DNAME (RFC 6672 section 2.1): the translated row of type 39, in every
@@ -59,8 +59,8 @@ spec reads type 39 as `.dname`, one name field after no fixed octets, not
 a legacy format. -/
 theorem dname_layout (cls : U16) (msg : Dns.Bytes) (s e : Nat) :
     dns_message.rdata_layout 39#u16 cls =
-        ok (some { skip := 0#u8, names := 1#u8, tail := .Fixed 0#u8,
-          compressed := .Refused }) ∧
+        ok (some (⟨0#u8, 1#u8, dns_message.Tail.Fixed 0#u8,
+          dns_message.Compressed.Refused⟩ : dns_message.DataLayout)) ∧
       Dns.rdataFormat 39 cls.val = .dname ∧ Dns.extensionLayout msg .dname s e = .ok (0, 1) ∧
       Dns.RDataFormat.legacy .dname = false := by
   refine ⟨rfl, ?_, rfl, rfl⟩
@@ -92,35 +92,15 @@ theorem dataRule_new_srv (cls : U16) (length start : Usize) (h : start.val + 6 �
   obtain ⟨ns, hns, hstart, hcomp⟩ : ∃ ns, dns_message.NameScan.new z .Allowed = ok ns ∧
       ns.start = z ∧ ns.compressed = .Allowed := ⟨_, rfl, rfl, rfl⟩
   refine ⟨ns, ?_, by rw [hstart]; simpa using hzv, hcomp⟩
-  have tail :
-      (do
-        let o ← dns_message.rdata_layout 33#u16 cls
-        match o with
-        | none => ok (core.result.Result.Ok dns_message.DataRule.Opaque)
-        | some layout =>
-          let tr ← dns_message.TailRule.new layout.tail
-          let i ← lift (core.convert.num.FromUsizeU8.from layout.skip)
-          let o1 ← lift (Usize.checked_add start i)
-          let r ← core.option.Option.ok_or o1 dns_message.Error.Length
-          let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-          match cf with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let ns ← dns_message.NameScan.new val layout.compressed
-            ok (core.result.Result.Ok (dns_message.DataRule.Names layout.skip layout.names tr
-              ns))
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              dns_message.DataRule (core.convert.FromSame dns_message.Error) residual) =
-        ok (.Ok (.Names 6#u8 1#u8 (.Fixed 0#u8) ns)) := by
-    simp [rdata_layout_srv, dns_message.TailRule.new, lift, hz, Library.result_branch_ok, hns]
+  have h41 : ¬ (33#u16 = 41#u16) := by decide
   unfold dns_message.DataRule.new
-  rw [if_neg (by decide)]
+  simp only [h41, ↓reduceIte]
   split
   · rename_i heq
     exact absurd heq (by decide)
   · rename_i heq
     exact absurd heq (by decide)
-  rw [bind_ok, if_neg (by decide)]
+  simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
   split
   · split
     · rename_i heq
@@ -129,17 +109,16 @@ theorem dataRule_new_srv (cls : U16) (length start : Usize) (h : start.val + 6 �
       exact absurd heq (by decide)
     · rename_i heq
       exact absurd heq (by decide)
-    rw [bind_ok, if_neg (by decide), if_neg (by decide), if_neg (by decide)]
-    exact tail
-  · rw [if_neg (by decide)]
-    exact tail
-
+    simp [rdata_layout_srv, dns_message.TailRule.new, lift, hz,
+      Library.result_branch_ok, hns]
+  · simp [rdata_layout_srv, dns_message.TailRule.new, lift, hz, Library.result_branch_ok,
+      hns]
 /-- `DataRule::finish` on a names rule with a fixed tail accepts exactly
 when the fixed octets, the names and the tail have all been read. -/
 theorem finish_names_fixed (skip left t : U8) (ns : dns_message.NameScan) :
     dns_message.DataRule.finish (.Names skip left (.Fixed t) ns) =
       ok (if skip = 0#u8 ∧ left = 0#u8 ∧ t = 0#u8 then .Ok () else .Err .Rdata) := by
-  unfold dns_message.DataRule.finish dns_message.TailRule.finish
+  unfold dns_message.DataRule.finish dns_message.TailRule.finish dns_message.whole
   by_cases h1 : skip = 0#u8 <;> by_cases h2 : left = 0#u8 <;> by_cases h3 : t = 0#u8 <;>
     simp [h1, h2, h3]
 

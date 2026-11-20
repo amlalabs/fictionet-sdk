@@ -4,6 +4,8 @@ public import Aeneas
 public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_TsigPart
 public import FictionetProtoDns.Groups.dns_message_Bitmaps
+public import FictionetProtoDns.Groups.dns_message_Walk
+public import FictionetProtoDns.Groups.dns_message_whole
 public import FictionetProtoDns.Groups.dns_message_Nxt_whole
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,24 +40,27 @@ def dns_message.TailRule.finish
   (self : dns_message.TailRule) :
   Result (core.result.Result Unit dns_message.Error)
   := do
-  let whole ←
-    match self with
-    | dns_message.TailRule.Fixed left => ok (left = 0#u8)
-    | dns_message.TailRule.Rest => ok true
-    | dns_message.TailRule.Bitmaps bitmaps => dns_message.Bitmaps.whole bitmaps
-    | dns_message.TailRule.SvcParams params => ok (params.head = 0#u8)
-    | dns_message.TailRule.Tsig tsig =>
+  match self with
+  | dns_message.TailRule.Fixed left => dns_message.whole (left = 0#u8)
+  | dns_message.TailRule.Rest => ok (core.result.Result.Ok ())
+  | dns_message.TailRule.Bitmaps bitmaps =>
+    let b ← dns_message.Bitmaps.whole bitmaps
+    dns_message.whole b
+  | dns_message.TailRule.SvcParams params =>
+    dns_message.whole (params.head = 0#u8)
+  | dns_message.TailRule.Tsig tsig =>
+    let b ←
       match tsig.part with
       | dns_message.TsigPart.Head => ok false
       | dns_message.TsigPart.Mac => ok false
       | dns_message.TsigPart.Trailer => ok false
       | dns_message.TsigPart.Other => ok false
       | dns_message.TsigPart.Done => ok true
-    | dns_message.TailRule.Nxt nxt => dns_message.Nxt.whole nxt
-    | dns_message.TailRule.Caa caa => ok (caa.head = 3#u8)
-  if whole
-  then ok (core.result.Result.Ok ())
-  else ok (core.result.Result.Err dns_message.Error.Rdata)
+    dns_message.whole b
+  | dns_message.TailRule.Nxt nxt =>
+    let b ← dns_message.Nxt.whole nxt
+    dns_message.whole b
+  | dns_message.TailRule.Caa caa => dns_message.whole (caa.head = 3#u8)
 
 /-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::DataRule}::finish]:
     Source: 'protocols/dns/src/dns/message.rs' -/
@@ -96,5 +101,23 @@ def dns_message.DataRule.finish
     else
       ok (core.result.Result.Err (dns_message.Error.Opt
         dns_message.OptFault.OptionPastEnd))
+
+/-- [fictionet_proto_dns::dns_message::{fictionet_proto_dns::dns_message::Walk}::done]:
+    Source: 'protocols/dns/src/dns/message.rs' -/
+def dns_message.Walk.done
+  (self : dns_message.Walk) («end» : Std.Usize) :
+  Result (core.result.Result dns_message.Walk dns_message.Error)
+  := do
+  if self.at != «end»
+  then ok (core.result.Result.Err dns_message.Error.Rdata)
+  else
+    let r ← dns_message.DataRule.finish self.rule
+    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      ok (core.result.Result.Ok self)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        dns_message.Walk (core.convert.FromSame dns_message.Error) residual
 
 end fictionet_proto_dns

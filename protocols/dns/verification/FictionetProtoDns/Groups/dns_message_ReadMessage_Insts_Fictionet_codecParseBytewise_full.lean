@@ -9,9 +9,9 @@ public import FictionetProtoDns.Groups.core_slice_Slice_first
 public import FictionetProtoDns.Groups.core_slice_Slice_split_last
 public import FictionetProtoDns.Groups.dns_message_Bitmaps
 public import FictionetProtoDns.Groups.dns_message_Stage
-public import FictionetProtoDns.Groups.dns_message_DataRule_at_name
 public import FictionetProtoDns.Groups.dns_message_TailRule_skip
 public import FictionetProtoDns.Groups.dns_message_TailRule_run_length
+public import FictionetProtoDns.Groups.dns_message_DataRule_at_name
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_advance_loop
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_name_step
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_settle

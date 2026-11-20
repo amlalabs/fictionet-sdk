@@ -37,7 +37,7 @@ theorem decodeWith_optCount {opq : Bool} {msg : Dns.Bytes} {m : Dns.Message}
   simp only [Dns.decodeWith, Bind.bind, Except.bind, pure, Except.pure, throw, throwThe,
     MonadExceptOf.throw] at h
   repeat' split at h
-  all_goals first | (simp only [Except.ok.injEq] at h; subst h; omega) | cases h
+  all_goals first | (simp only [Except.ok.injEq] at h; subst h; dsimp only; omega) | cases h
 
 /-- `other_version` is whether the decoded message's OPT names a version
 other than 0 (RFC 6891 section 6.1.3). -/

@@ -940,6 +940,8 @@ impl Message<'_> {
             bytes,
             chains,
         )?;
+        let scratch: &'a Scratch = scratch;
+        let chains = &scratch.chains;
         Ok(WriteMessage {
             questions: self.questions,
             answers: self.answers,
@@ -1004,7 +1006,7 @@ fn check_record(
         }
         *opt = true;
     }
-    let walk = rdata_walk(record, bytes, chains)?;
+    let walk = rdata_check(record, bytes, chains)?;
     if walk.size > usize::from(u16::MAX) {
         return Err(Error::Length);
     }
@@ -1413,6 +1415,11 @@ enum TailRule {
     Caa(Caa),
 }
 
+// A tail that ended where its rule allows, or else malformed RDATA.
+const fn whole(whole: bool) -> Result<(), Error> {
+    if whole { Ok(()) } else { Err(Error::Rdata) }
+}
+
 const fn ascii_alphanumeric(byte: u8) -> bool {
     matches!(byte, b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z')
 }
@@ -1501,16 +1508,15 @@ impl TailRule {
     }
 
     const fn finish(&self) -> Result<(), Error> {
-        let whole = match self {
-            Self::Fixed(left) => *left == 0,
-            Self::Rest => true,
-            Self::Bitmaps(bitmaps) => bitmaps.whole(),
-            Self::SvcParams(params) => params.head == 0,
-            Self::Tsig(tsig) => matches!(tsig.part, TsigPart::Done),
-            Self::Nxt(nxt) => nxt.whole(),
-            Self::Caa(caa) => caa.head == 3,
-        };
-        if whole { Ok(()) } else { Err(Error::Rdata) }
+        match self {
+            Self::Fixed(left) => whole(*left == 0),
+            Self::Rest => Ok(()),
+            Self::Bitmaps(bitmaps) => whole(bitmaps.whole()),
+            Self::SvcParams(params) => whole(params.head == 0),
+            Self::Tsig(tsig) => whole(matches!(tsig.part, TsigPart::Done)),
+            Self::Nxt(nxt) => whole(nxt.whole()),
+            Self::Caa(caa) => whole(caa.head == 3),
+        }
     }
 }
 
@@ -2454,7 +2460,7 @@ impl Pieces {
         authorities: &[Record],
         additionals: &[Record],
         bytes: &[u8],
-        chains: &mut Chains,
+        chains: &Chains,
     ) -> Result<Option<Piece>, Error> {
         if let Some(header) = self.header.take() {
             return Ok(Some(Piece::Header(header)));
@@ -2512,7 +2518,7 @@ impl Pieces {
         authorities: &[Record],
         additionals: &[Record],
         bytes: &[u8],
-        chains: &mut Chains,
+        chains: &Chains,
     ) -> Result<Option<Piece>, Error> {
         match self.part {
             Part::Start => {
@@ -2564,7 +2570,7 @@ impl Pieces {
 
     // The fixed fields of a question or resource record. RDLENGTH and the
     // place of the record's name fields come from its RDATA rule.
-    fn fixed_piece(&mut self, bytes: &[u8], chains: &mut Chains) -> Result<Option<Piece>, Error> {
+    fn fixed_piece(&mut self, bytes: &[u8], chains: &Chains) -> Result<Option<Piece>, Error> {
         let record = self.record;
         if self.section == 0 {
             self.finished();
@@ -2627,34 +2633,68 @@ struct Walk {
 /// name field expanded, every label written out (RFC 1035 4.1.4: RDLENGTH
 /// counts the octets as written). The name fields of every layout are
 /// adjacent, two at most (SOA, MINFO, RP and PX have two): the octets
-/// before them, each of them, and the octets after them.
-fn rdata_walk(record: Record, bytes: &[u8], chains: &mut Chains) -> Result<Walk, Error> {
-    record.data.of(bytes).ok_or(Flaw::Span)?;
+/// before them, each of them, and the octets after them. The writer's
+/// pass, over a chain table the check built.
+fn rdata_walk(record: Record, bytes: &[u8], chains: &Chains) -> Result<Walk, Error> {
     let end = record.data.end;
-    let mut walk = Walk {
-        names: end,
-        count: 0,
-        size: 0,
-        rule: DataRule::new(
-            record.kind,
-            record.class,
-            record.data.len(),
-            record.data.start,
-        )?,
-        at: record.data.start,
-    };
+    let mut walk = Walk::new(record, bytes)?;
     walk.octets(bytes, end)?;
-    walk.name(bytes, end, chains)?;
-    walk.name(bytes, end, chains)?;
-    walk.octets(bytes, end)?;
-    if walk.at != end {
-        return Err(Error::Rdata);
+    if walk.rule.at_name() {
+        let (size, after) = name_size(bytes, chains, walk.at, end)?;
+        walk.take_name(size, after);
     }
-    walk.rule.finish()?;
-    Ok(walk)
+    if walk.rule.at_name() {
+        let (size, after) = name_size(bytes, chains, walk.at, end)?;
+        walk.take_name(size, after);
+    }
+    walk.octets(bytes, end)?;
+    walk.done(end)
+}
+
+/// The same pass when the emitter checks its inputs: the chain table is
+/// extended as each name field's pointer needs (`expand`).
+fn rdata_check(record: Record, bytes: &[u8], chains: &mut Chains) -> Result<Walk, Error> {
+    let end = record.data.end;
+    let mut walk = Walk::new(record, bytes)?;
+    walk.octets(bytes, end)?;
+    if walk.rule.at_name() {
+        let (size, after) = expand(bytes, chains, walk.at, end)?;
+        walk.take_name(size, after);
+    }
+    if walk.rule.at_name() {
+        let (size, after) = expand(bytes, chains, walk.at, end)?;
+        walk.take_name(size, after);
+    }
+    walk.octets(bytes, end)?;
+    walk.done(end)
 }
 
 impl Walk {
+    fn new(record: Record, bytes: &[u8]) -> Result<Self, Error> {
+        record.data.of(bytes).ok_or(Flaw::Span)?;
+        Ok(Self {
+            names: record.data.end,
+            count: 0,
+            size: 0,
+            rule: DataRule::new(
+                record.kind,
+                record.class,
+                record.data.len(),
+                record.data.start,
+            )?,
+            at: record.data.start,
+        })
+    }
+
+    // The pass ended at the end of RDATA, and the rule accepts it there.
+    fn done(self, end: usize) -> Result<Self, Error> {
+        if self.at != end {
+            return Err(Error::Rdata);
+        }
+        self.rule.finish()?;
+        Ok(self)
+    }
+
     // The octets up to the next name field or the end of RDATA, each run
     // the rule passes in one move with its last octet checked.
     fn octets(&mut self, bytes: &[u8], end: usize) -> Result<(), Error> {
@@ -2687,20 +2727,16 @@ impl Walk {
         Ok(())
     }
 
-    // The name field here, if the rule has one here, expanded.
-    fn name(&mut self, bytes: &[u8], end: usize, chains: &mut Chains) -> Result<(), Error> {
-        if !self.rule.at_name() {
-            return Ok(());
-        }
+    // The name field here was taken whole: `size` octets written, its
+    // in-line octets ending before `after`.
+    const fn take_name(&mut self, size: usize, after: usize) {
         if self.count == 0 {
             self.names = self.at;
         }
-        let (size, after) = expand(bytes, chains, self.at, end)?;
         self.size = self.size.saturating_add(size);
         self.count = self.count.saturating_add(1);
         self.rule.name_taken(after);
         self.at = after;
-        Ok(())
     }
 }
 
@@ -2711,7 +2747,7 @@ pub struct WriteMessage<'a> {
     authorities: &'a [Record],
     additionals: &'a [Record],
     bytes: &'a [u8],
-    chains: &'a mut Chains,
+    chains: &'a Chains,
     pieces: Pieces,
     current: Option<Piece>,
     at: usize,
@@ -3109,8 +3145,8 @@ mod tests {
     /// What RDATA means: the fixed octets as they are, and each embedded
     /// name by its labels. Where the names sit is the RDATA rule's.
     fn meaning_of_rdata(bytes: &[u8], record: &Record) -> Result<Vec<Vec<Vec<u8>>>, Error> {
-        let mut chains = Chains::new(bytes, bytes.len());
-        let walk = rdata_walk(*record, bytes, &mut chains)?;
+        let chains = Chains::new(bytes, bytes.len());
+        let walk = rdata_walk(*record, bytes, &chains)?;
         let mut at = walk.names;
         let mut parts = vec![vec![
             bytes.get(record.data.start..at).ok_or(Flaw::Span)?.to_vec(),
