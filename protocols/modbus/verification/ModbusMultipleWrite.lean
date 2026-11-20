@@ -10,8 +10,6 @@ decoding, proved against `Modbus.decodeRequest` for every input slice. -/
 
 namespace ModbusMultipleWrite
 
-local notation "RF" => modbus.ReadRange.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-local notation "RL" => modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw
 
 def functionCode : modbus.MultipleWriteFunction → Nat
   | .Coils => 15
@@ -70,12 +68,10 @@ theorem read_range_spec (sl : Slice U8) :
     modbus.read_range sl = ok (if 4 ≤ sl.val.length
       then some (ModbusReadRange.rangeValue sl.val) else none) := by
   unfold modbus.read_range
+  rw [ModbusReadRange.range_read, bind_ok]
   by_cases h4 : 4 ≤ sl.val.length
-  · rw [ModbusReadRange.range_read_eq sl h4, bind_ok]
-    simp [core.option.Option.map, h4,
-      modbus.read_range.closure.Insts.CoreOpsFunctionFnOnceTuplePairReadRangeUsizeReadRange.call_once]
-  · rw [ModbusReadRange.range_read_short sl (by omega), bind_ok]
-    simp [core.option.Option.map, h4]
+  · simp [h4, show ¬ sl.val.length < 4 by omega]
+  · simp [h4, show sl.val.length < 4 by omega]
 
 theorem cast_usize (b : U8) : (UScalar.cast .Usize b).val = b.val := by
   rw [UScalar.cast_val_mod_pow_of_inBounds_eq]
@@ -121,12 +117,13 @@ theorem read_multiple_write_spec (function : modbus.MultipleWriteFunction) (sl :
   rw [hbc]
   dsimp only
   have h4 : 4 ≤ sl.val.length := by rw [he]; simp
-  simp only [read_range_spec, h4, ↓reduceIte, bind_ok]
-  have hrs : (ModbusReadRange.rangeValue sl.val).start.val = Modbus.be16 a1 a0 := by
-    simp [ModbusReadRange.rangeValue, ModbusHeader.field16_val, he]
-  have hrq : (ModbusReadRange.rangeValue sl.val).quantity.val = Modbus.be16 q1 q0 := by
-    simp [ModbusReadRange.rangeValue, ModbusHeader.field16_val, he]
-  generalize ModbusReadRange.rangeValue sl.val = r at hrs hrq
+  simp only [read_range_spec, h4, ↓reduceIte, bind_ok, ModbusHeader.get_eq]
+  have hrs : (ModbusHeader.word (ModbusReadRange.rangeValue sl.val).start).val = Modbus.be16 a1 a0 := by
+    rw [ModbusReadRange.start_val _ h4, he]; rfl
+  have hrq : (ModbusHeader.word (ModbusReadRange.rangeValue sl.val).quantity).val = Modbus.be16 q1 q0 := by
+    rw [ModbusReadRange.quantity_val _ h4, he]; rfl
+  generalize ModbusHeader.word (ModbusReadRange.rangeValue sl.val).start = rS at hrs ⊢
+  generalize ModbusHeader.word (ModbusReadRange.rangeValue sl.val).quantity = rQ at hrq ⊢
   have hlen : sl.val.length = vals.length + 5 := by rw [he]; simp
   have hspec : ModbusMultipleSpec.multiple (functionCode function) sl.val =
       (let a := Modbus.be16 a1 a0
@@ -143,21 +140,21 @@ theorem read_multiple_write_spec (function : modbus.MultipleWriteFunction) (sl :
   rw [hspec]
   dsimp only
   by_cases hq0 : Modbus.be16 q1 q0 = 0
-  · have hz : r.quantity = 0#u16 := UScalar.eq_of_val_eq (by rw [hrq, hq0]; rfl)
+  · have hz : rQ = 0#u16 := UScalar.eq_of_val_eq (by rw [hrq, hq0]; rfl)
     exact ⟨.Err .QuantityOutOfRange, by simp [hz], by simp [view, hq0]⟩
-  have hz : r.quantity ≠ 0#u16 := by
+  have hz : rQ ≠ 0#u16 := by
     intro h; exact hq0 (by rw [← hrq, h]; rfl)
   simp only [hz, ↓reduceIte, multiple_limit_spec, bind_ok, hq0]
   by_cases hql : Modbus.be16 q1 q0 > ModbusMultipleSpec.limit (functionCode function)
-  · have hgt : r.quantity > limit function := by
-      show (limit function).val < r.quantity.val
+  · have hgt : rQ > limit function := by
+      show (limit function).val < rQ.val
       rw [limit_val, hrq]; exact hql
     exact ⟨.Err .QuantityOutOfRange, by simp [hgt], by simp [view, hql]⟩
-  have hgt : ¬r.quantity > limit function := by
-    show ¬(limit function).val < r.quantity.val
+  have hgt : ¬rQ > limit function := by
+    show ¬(limit function).val < rQ.val
     rw [limit_val, hrq]; exact hql
   simp only [hgt, ↓reduceIte, hql, lift, bind_ok]
-  obtain ⟨expected, hex, hexv⟩ := multiple_bytes_spec function r.quantity
+  obtain ⟨expected, hex, hexv⟩ := multiple_bytes_spec function rQ
   rw [hex, bind_ok]
   by_cases hc : bc.val ≠ ModbusMultipleSpec.count (functionCode function) (Modbus.be16 q1 q0)
   · have hne : (UScalar.cast .Usize bc != expected) = true := by
@@ -190,8 +187,8 @@ theorem read_multiple_write_spec (function : modbus.MultipleWriteFunction) (sl :
   have hlne : (Slice.len sl != total) = false := by simp [hteq]
   simp only [hlne, Bool.false_eq_true, ↓reduceIte, hn5]
   obtain ⟨sum, hsum, hsumv⟩ := Library.ok_of_spec (U32.add_spec
-    (x := UScalar.cast .U32 r.start) (y := UScalar.cast .U32 r.quantity)
-    (by rw [cast_u32, cast_u32]; have := r.start.hmax; have := r.quantity.hmax; scalar_tac))
+    (x := UScalar.cast .U32 rS) (y := UScalar.cast .U32 rQ)
+    (by rw [cast_u32, cast_u32]; have := rS.hmax; have := rQ.hmax; scalar_tac))
   rw [hsum, bind_ok]
   have hsumv' : sum.val = Modbus.be16 a1 a0 + Modbus.be16 q1 q0 := by
     rw [hsumv, cast_u32, cast_u32, hrs, hrq]
@@ -203,7 +200,7 @@ theorem read_multiple_write_spec (function : modbus.MultipleWriteFunction) (sl :
   have hgt : ¬sum > 65536#u32 := by
     show ¬(65536#u32).val < sum.val
     rw [hsumv']; exact hadd
-  refine ⟨.Ok ⟨r.start, r.quantity, ⟨5#usize, Slice.len sl⟩⟩, by simp [hgt], ?_⟩
+  refine ⟨.Ok ⟨rS, rQ, ⟨5#usize, Slice.len sl⟩⟩, by simp [hgt], ?_⟩
   have hvals : (sl.val.drop 5).take ((Slice.len sl).val - 5) = vals := by
     show (sl.val.drop 5).take (sl.val.length - 5) = vals
     rw [hlen, he]

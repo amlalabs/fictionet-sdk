@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_byte_at
+public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetProtoModbus.Groups.modbus_MAX_PDU
 public import FictionetProtoModbus.Groups.modbus_ReadRange
 public import FictionetProtoModbus.Groups.modbus_MultipleWriteFunction
@@ -26,43 +27,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_modbus
-/-- [fictionet_proto_modbus::modbus::read_range::{closure}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def modbus.read_range.closure := Unit
-
-/-- [fictionet_proto_modbus::modbus::read_range::{impl core::ops::function::FnOnce<((fictionet_proto_modbus::modbus::ReadRange, usize),), fictionet_proto_modbus::modbus::ReadRange> for fictionet_proto_modbus::modbus::read_range::{closure}}::call_once]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
-def
-  modbus.read_range.closure.Insts.CoreOpsFunctionFnOnceTuplePairReadRangeUsizeReadRange.call_once
-  (c : modbus.read_range.closure)
-  (tupled_args : (modbus.ReadRange × Std.Usize)) :
-  Result modbus.ReadRange
-  := do
-  let (range, _) := tupled_args
-  ok range
-
-/-- Trait implementation: [fictionet_proto_modbus::modbus::read_range::{impl core::ops::function::FnOnce<((fictionet_proto_modbus::modbus::ReadRange, usize),), fictionet_proto_modbus::modbus::ReadRange> for fictionet_proto_modbus::modbus::read_range::{closure}}]
-    Source: 'protocols/modbus/src/modbus.rs' -/
-@[reducible]
-def
-  modbus.read_range.closure.Insts.CoreOpsFunctionFnOnceTuplePairReadRangeUsizeReadRange
-  : core.ops.function.FnOnce modbus.read_range.closure (modbus.ReadRange ×
-  Std.Usize) modbus.ReadRange := {
-  call_once :=
-    modbus.read_range.closure.Insts.CoreOpsFunctionFnOnceTuplePairReadRangeUsizeReadRange.call_once
-}
-
 /-- [fictionet_proto_modbus::modbus::read_range]:
     Source: 'protocols/modbus/src/modbus.rs' -/
 def modbus.read_range
   (data : Slice Std.U8) : Result (Option modbus.ReadRange) := do
-  let o ←
-    modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read
-      data
-  core.option.Option.map
-    modbus.read_range.closure.Insts.CoreOpsFunctionFnOnceTuplePairReadRangeUsizeReadRange
-    o ()
+  let r ← modbus.ReadRange.Insts.Fictionet_pzFromBytes.read_from_prefix data
+  match r with
+  | core.result.Result.Ok p => let (range, _) := p
+                               ok (some range)
+  | core.result.Result.Err _ => ok none
 
 /-- [fictionet_proto_modbus::modbus::read_multiple_write]:
     Source: 'protocols/modbus/src/modbus.rs'
@@ -86,19 +59,21 @@ def modbus.read_multiple_write
       | none =>
         ok (core.result.Result.Err modbus.MultipleWriteError.LengthMismatch)
       | some range =>
-        if range.quantity = 0#u16
+        let start ← fictionet_pz.byteorder.U16.get range.start
+        let quantity ← fictionet_pz.byteorder.U16.get range.quantity
+        if quantity = 0#u16
         then
           ok (core.result.Result.Err
             modbus.MultipleWriteError.QuantityOutOfRange)
         else
           let i2 ← modbus.multiple_limit function
-          if range.quantity > i2
+          if quantity > i2
           then
             ok (core.result.Result.Err
               modbus.MultipleWriteError.QuantityOutOfRange)
           else
             let i3 ← lift (UScalar.cast .Usize count)
-            let i4 ← modbus.multiple_bytes function range.quantity
+            let i4 ← modbus.multiple_bytes function quantity
             if i3 != i4
             then
               ok (core.result.Result.Err
@@ -112,8 +87,8 @@ def modbus.read_multiple_write
                 ok (core.result.Result.Err
                   modbus.MultipleWriteError.LengthMismatch)
               else
-                let i8 ← lift (UScalar.cast .U32 range.start)
-                let i9 ← lift (UScalar.cast .U32 range.quantity)
+                let i8 ← lift (UScalar.cast .U32 start)
+                let i9 ← lift (UScalar.cast .U32 quantity)
                 let i10 ← i8 + i9
                 if i10 > 65536#u32
                 then
@@ -123,8 +98,8 @@ def modbus.read_multiple_write
                   let i11 := Slice.len data
                   ok (core.result.Result.Ok
                     {
-                      start := range.start,
-                      quantity := range.quantity,
+                      start,
+                      quantity,
                       values := { start := 5#usize, «end» := i11 }
                     })
 

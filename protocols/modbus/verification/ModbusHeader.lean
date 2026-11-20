@@ -1,39 +1,30 @@
-import CodecMeaning.Command
-import ModbusRecordRead
-import FictionetProtoModbus
+import FictionetProtoModbusPz
+import PzBe
+import CodecMeaning.Uint
+import CodecMeaning.Emit
 
-/-! # The MBAP header
+/-! # The MBAP header, and the 16-bit fields of every Modbus record
 
-`layout_record` proves from `layout!`'s field list (`protocols/modbus/src/modbus.rs`)
-what the parser, `Layout::read` and the emitter do: the transaction, protocol and
-length words, big-endian, then the unit byte. The facts about places and words
-here are shared with the other Modbus records' proofs. -/
+The Modbus records are `fictionet-pz` structs (`protocols/modbus/src/modbus.rs`).
+The derive's theorems (`FictionetProtoModbusPz`, generated) say what `pz_read`,
+`read_from_prefix` and `pz_write` compute. This file states what the records'
+16-bit fields hold, as numbers and as octets, and what reading the MBAP header
+from a slice gives. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_codec fictionet_proto_modbus CodecInputProofs Wire CodecMeaning
+open fictionet_proto_modbus Wire CodecMeaning
 
 namespace ModbusHeader
 
-def wordStart : parse.Uint parse.Be U16 2#usize :=
-  ⟨0#u64, 0#usize, false, none, ()⟩
-def byteStart : parse.Uint parse.Be U8 1#usize :=
-  ⟨0#u64, 0#usize, false, none, ()⟩
+/-- The number a big-endian 16-bit field holds: what `U16::get` gives. -/
+abbrev word (x : fictionet_pz.byteorder.U16) : Std.U16 := core.num.U16.from_be_bytes x
 
-theorem place0 : IScalar.hcast .Usize 0#isize = 0#usize := UScalar.eq_of_val_eq (by simp)
-theorem place1 : IScalar.hcast .Usize 1#isize = 1#usize := UScalar.eq_of_val_eq (by
-  rcases System.Platform.numBits_eq with h | h <;> simp [h])
-theorem place2 : IScalar.hcast .Usize 2#isize = 2#usize := UScalar.eq_of_val_eq (by
-  rcases System.Platform.numBits_eq with h | h <;> simp [h])
-theorem place3 : IScalar.hcast .Usize 3#isize = 3#usize := UScalar.eq_of_val_eq (by
-  rcases System.Platform.numBits_eq with h | h <;> simp [h])
+/-- The big-endian 16-bit field at octet `k`, as its octets. -/
+def arr2 (l : List U8) (k : Nat) : fictionet_pz.byteorder.U16 :=
+  Std.Array.make 2#usize [l[k]!, l[k + 1]!]
 
+/-- The big-endian 16-bit field at octet `k`, as a number. -/
 def field16 (l : Bytes) (k : Nat) : U16 := uintOf .U16 (beNat ((l.drop k).take 2))
-def headerValue (l : Bytes) : modbus.Header :=
-  ⟨field16 l 0, field16 l 2, field16 l 4, uintOf .U8 (beNat ((l.drop 6).take 1))⟩
-
-def headerReads (l : Bytes) : Verdict modbus.Header error.Flaw :=
-  if 7 ≤ l.length then .last (headerValue l) 7
-  else .short (if l = [] then .nothing else .refuse .Cut)
 
 theorem beNat2 (l : Bytes) (k : Nat) : beNat ((l.drop k).take 2) ≤ 65535 := by
   have hn := beNat_lt ((l.drop k).take 2)
@@ -46,100 +37,115 @@ theorem field16_val (l : Bytes) (k : Nat) :
   have := beNat2 l k
   rw [field16, uintOf_val]; exact Nat.mod_eq_of_lt (by simp [UScalarTy.numBits]; omega)
 
-layout_record header : modbus.Header reads headerReads {
-  transaction: u16 be,
-  protocol: u16 be,
-  length: u16 be,
-  unit: u8,
-}
+/-- A 16-bit field's number is its two octets read big-endian. -/
+theorem word_val (x : fictionet_pz.byteorder.U16) : (word x).val = beNat x.val := by
+  have hl := x.property
+  match h : x.val, hl with
+  | [a, b], _ =>
+    have hx : x = Std.Array.make 2#usize [a, b] := Std.Array.ext _ _ (by simp [h])
+    rw [hx, Pz.be16_val]
+    simp [beNat]
 
-local notation "HW" => modbus.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8TupleFlawSeenPartsPairU16PairU16PairU16PairU8Tuple
+theorem arr2_val (l : List U8) (k : Nat) (h : k + 2 ≤ l.length) :
+    (arr2 l k).val = (l.drop k).take 2 := by
+  obtain ⟨xs, ys, rfl, hxs⟩ : ∃ xs ys, l = xs ++ ys ∧ xs.length = k :=
+    ⟨l.take k, l.drop k, (List.take_append_drop k l).symm, by simp; omega⟩
+  match ys, h with
+  | a :: b :: rest, _ => simp [arr2, hxs]
+  | [], h => simp at h; omega
+  | [_], h => simp at h; omega
 
-local notation "HeaderEmpty" =>
-  modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.EMPTY
+/-- The field at octet `k` of a list long enough holds `field16`. -/
+theorem word_arr2 (l : List U8) (k : Nat) (h : k + 2 ≤ l.length) :
+    word (arr2 l k) = field16 l k :=
+  UScalar.eq_of_val_eq (by rw [word_val, arr2_val l k h, field16_val])
 
-open ModbusRecordRead in
-/-- On seven bytes or more, the slice read gives the header. -/
-theorem header_read_some (bytes : Slice U8) (h : 7 ≤ bytes.val.length) :
-    GivesSome ((HeaderLayout).read bytes) := by
-  show GivesSome (modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.read bytes)
-  unfold modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.read
-  rw [header_opens, bind_ok]
-  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-  have hsz := record_size_of HW HeaderEmpty
-    ((HeaderEmpty).transaction, (HeaderEmpty).protocol, (HeaderEmpty).length, (HeaderEmpty).unit, ()) _ rfl
-    (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
-      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
-      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
-      (wires_pair_size _ _ _ _ _ _ (u8_size (HeaderEmpty).unit).1 wires_unit_size))))
-  rw [show modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.size
-      HeaderEmpty = layout.record_size HW HeaderEmpty
-      from rfl, hsz, bind_ok]
-  split
-  · rename_i hlt
-    have hv := (UScalar.lt_equiv _ _).mp hlt
-    simp only [core.num.Usize.saturating_add_val_eq] at hv
-    simp at hv
-    scalar_tac
-  have hmax : bytes.val.length ≤ Usize.max := by scalar_tac
-  obtain ⟨w, hw⟩ :=
-    pair_read_some _ _ (fun _ _ => rfl) bytes 0#usize 2#usize
-      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a0 h0 =>
-    pair_read_some _ _ (fun _ _ => rfl) bytes a0 2#usize
-      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a1 h1 =>
-    pair_read_some _ _ (fun _ _ => rfl) bytes a1 2#usize
-      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a2 h2 =>
-    pair_read_some _ _ (fun _ _ => rfl) bytes a2 1#usize
-      (fun s hs => u8_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a3 _ =>
-    tuple_read_some bytes a3
-  rcases w with ⟨⟨v0, v1, v2, v3, ⟨⟩⟩, e⟩
-  rw [ModbusRecordRead.pair_read_proj, hw, bind_ok]
-  change GivesSome (Std.bind (HW.from_values (v0, v1, v2, v3, ())) (fun h => ok (some (h, e))))
-  rw [show HW.from_values (v0, v1, v2, v3, ()) = ok (⟨v0, v1, v2, v3⟩ : modbus.Header) from rfl, bind_ok]
-  exact ⟨_, rfl⟩
+theorem word_arr2_val (l : List U8) (k : Nat) (h : k + 2 ≤ l.length) :
+    (word (arr2 l k)).val = beNat ((l.drop k).take 2) := by
+  rw [word_arr2 l k h, field16_val]
 
-/-- On seven bytes or more, the slice read gives the header the parser
-reads, and its seven bytes. -/
-theorem header_read_eq (bytes : Slice U8) (h : 7 ≤ bytes.val.length) :
-    modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.read bytes =
-      ok (some (headerValue bytes.val, 7#usize)) := by
-  obtain ⟨v, n, hw, hd⟩ := ModbusRecordRead.read_of_some header_read_sound bytes
-    (header_read_some bytes h)
-  simp only [headerReads, h, ↓reduceIte, Verdict.last.injEq] at hd
-  obtain ⟨rfl, hn⟩ := hd
-  rw [show n = 7#usize from UScalar.eq_of_val_eq hn.symm] at hw
-  exact hw
+/-- `U16::get`. -/
+theorem get_eq (x : fictionet_pz.byteorder.U16) : fictionet_pz.byteorder.U16.get x = ok (word x) :=
+  Pz.u16_get x
 
-/-- On fewer than seven bytes, it gives nothing. -/
-theorem header_read_short (bytes : Slice U8) (h : bytes.val.length < 7) :
-    modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.read bytes = ok none :=
-  ModbusRecordRead.read_none header_read_sound bytes (by
-    intro v n
-    simp [headerReads, show ¬ 7 ≤ bytes.val.length by omega])
+/-- A number's two big-endian octets are `beBytes 2` of it. -/
+theorem to_be_bytes_val (x : Std.U16) : (core.num.U16.to_be_bytes x).val = beBytes 2 x.val := by
+  have h := word_val (core.num.U16.to_be_bytes x)
+  simp only [word, Pz.be16_from_to] at h
+  rw [h]
+  have := beBytes_beNat (core.num.U16.to_be_bytes x).val
+  have h2 : (core.num.U16.to_be_bytes x).val.length = 2 := by simp
+  rw [h2] at this
+  exact this.symm
 
-#print axioms header_read_eq
-#print axioms header_read_short
+/-- A 16-bit field's octets are `beBytes 2` of its number. -/
+theorem field_bytes (x : fictionet_pz.byteorder.U16) : x.val = beBytes 2 (word x).val := by
+  rw [word_val]
+  have := beBytes_beNat x.val
+  have h2 : x.val.length = 2 := by simp
+  rw [h2] at this
+  exact this.symm
 
-theorem header_emitter (v : modbus.Header) (bytes : Slice U8) :
-    EmitsAs (HeaderLayout).emitEmitInst ((HeaderLayout).emitter v bytes)
-      (.Ok (beBytes 2 v.transaction.val ++ (beBytes 2 v.protocol.val ++
-        (beBytes 2 v.length.val ++ beBytes 1 v.unit.val)))) :=
-  header_emits v bytes
+/-- The header in the first 7 octets: three big-endian 16-bit fields and the unit. -/
+def headerValue (l : List U8) : modbus.Header :=
+  ⟨arr2 l 0, arr2 l 2, arr2 l 4, l[6]!⟩
 
-theorem header_clone (v : modbus.Header) : modbus.Header.Insts.CoreCloneClone.clone v = ok v := rfl
-theorem seen_clone (v : Seen) : modbus.Header.CODEC.Seen.Insts.CoreCloneClone.clone v = ok v := rfl
-theorem header_assert_fields (v : modbus.Header) :
-    modbus.Header.Insts.CoreCmpEq.assert_fields_are_eq v = ok () := rfl
+theorem ofBytes_headOf (s : Slice U8) (h : ¬ s.length < (7#usize).val) :
+    modbus.Header.ofBytes (Pz.headOf 7#usize s h) = headerValue s.val := by
+  simp [modbus.Header.ofBytes, headerValue, arr2, Pz.headOf_val]
 
-theorem header_eq (v w : modbus.Header) :
-    ∃ r, modbus.Header.Insts.CoreCmpPartialEqHeader.eq v w = ok r ∧ (r = true ↔ v = w) := by
-  obtain ⟨t, p, l, u⟩ := v
-  obtain ⟨t', p', l', u'⟩ := w
-  by_cases ht : t = t' <;> by_cases hp : p = p' <;> by_cases hl : l = l' <;>
-    simp [modbus.Header.Insts.CoreCmpPartialEqHeader.eq, ht, hp, hl, modbus.Header.mk.injEq]
+/-- `read_from_prefix` on every slice: nothing below 7 octets, else the
+header of the first 7 and the rest. -/
+theorem header_read (s : Slice U8) :
+    modbus.Header.Insts.Fictionet_pzFromBytes.read_from_prefix s =
+      ok (if s.val.length < 7 then .Err () else .Ok (headerValue s.val, s.drop 7#usize)) := by
+  rw [modbus.Header.read_from_prefix_eq]
+  unfold Pz.readOf
+  by_cases h7 : s.val.length < 7
+  · have : s.length < (7#usize).val := by simpa [Slice.length] using h7
+    simp [h7]
+  · have h7' : ¬ s.length < (7#usize).val := by simpa [Slice.length] using h7
+    simp only [h7', ↓reduceDIte, h7, ↓reduceIte, ofBytes_headOf]
 
-#print axioms header_read_sound
-#print axioms header_reads
-#print axioms header_emitter
+/-- `Header::new`: the three numbers in network order, and the unit. -/
+theorem new_eq (t p l : Std.U16) (u : U8) :
+    modbus.Header.new t p l u = ok ⟨core.num.U16.to_be_bytes t, core.num.U16.to_be_bytes p,
+      core.num.U16.to_be_bytes l, u⟩ := by
+  simp [modbus.Header.new, Pz.u16_new]
+
+/-- The octets `pz_write` gives for the header of three numbers and a unit. -/
+theorem new_bytes (t p l : Std.U16) (u : U8) :
+    modbus.Header.bytes ⟨core.num.U16.to_be_bytes t, core.num.U16.to_be_bytes p,
+      core.num.U16.to_be_bytes l, u⟩ =
+      beBytes 2 t.val ++ (beBytes 2 p.val ++ (beBytes 2 l.val ++ [u])) := by
+  simp only [modbus.Header.bytes, to_be_bytes_val]
+
+/-- A 16-bit field is two octets. -/
+theorem two (x : fictionet_pz.byteorder.U16) : ∃ a b, x.val = [a, b] := by
+  have hl := x.property
+  match x.val, hl with
+  | [a, b], _ => exact ⟨a, b, rfl⟩
+
+/-- The emitter `PutArray::new(a)` builds writes the octets of `a`. -/
+theorem put_writes {N : Usize} (a : Std.Array U8 N) (W : Bytes) (h : a.val = W) :
+    Writes (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit N) { bytes := a, «at» := 0#usize } W :=
+  h ▸ putArray_writes a _ rfl
+
+/-- `PutArray::new(a)`, returned in `Some`, writes the octets of `a`. -/
+theorem put_some {N : Usize} (a : Std.Array U8 N) (W : Bytes) (h : a.val = W) :
+    ∃ e, (do let pa ← fictionet_codec.emit.PutArray.new a; ok (some pa)) = ok (some e) ∧
+      Writes (fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit N) e W := by
+  simp only [fictionet_codec.emit.PutArray.new, bind_ok]
+  exact ⟨_, rfl, put_writes a W h⟩
+
+#print axioms put_some
+#print axioms put_writes
+#print axioms word_val
+#print axioms word_arr2
+#print axioms to_be_bytes_val
+#print axioms field_bytes
+#print axioms header_read
+#print axioms new_eq
+#print axioms new_bytes
 
 end ModbusHeader

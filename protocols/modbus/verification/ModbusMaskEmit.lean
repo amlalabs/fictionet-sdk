@@ -6,21 +6,17 @@ open fictionet_codec fictionet_proto_modbus CodecMeaning Wire
 
 namespace ModbusMaskEmit
 
-local notation "ML" => modbus.MaskWrite.Insts.Fictionet_codecLayoutLayoutAMaskWriteFlawRecordMaskWriteFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw
+open ModbusHeader (word)
 
-abbrev MaskEmitter := parse.Seq (emit.PutUint parse.Be 1#usize)
-  (parse.Seq (emit.PutUint parse.Be 2#usize)
-    (parse.Seq (emit.PutUint parse.Be 2#usize) (emit.PutUint parse.Be 2#usize)))
+abbrev MaskEmitter := emit.PutArray 7#usize
 
-def emitter : emit.Emit MaskEmitter := parse.Seq.Insts.Fictionet_codecEmitEmit
-  (emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize parse.Be.Insts.Fictionet_codecParseEndian)
-  (ML).emitEmitInst
+def emitter : emit.Emit MaskEmitter := emit.PutArray.Insts.Fictionet_codecEmitEmit 7#usize
 
 def request (v : modbus.MaskWrite) : Modbus.Request :=
-  ModbusMaskSpec.request v.address.val v.and_mask.val v.or_mask.val
+  ModbusMaskSpec.request (word v.address).val (word v.and_mask).val (word v.or_mask).val
 
 def response (v : modbus.MaskWrite) : Modbus.Response :=
-  ModbusMaskSpec.response v.address.val v.and_mask.val v.or_mask.val
+  ModbusMaskSpec.response (word v.address).val (word v.and_mask).val (word v.or_mask).val
 
 /-- Construction returns for every native value and writes exactly its
 seven wire bytes, across every sequence of output rooms. -/
@@ -28,22 +24,21 @@ theorem encode_mask_write_spec (v : modbus.MaskWrite) :
     ∃ e, modbus.encode_mask_write v = ok (some e) ∧
       Writes emitter e (Modbus.encodeRequest (request v)) := by
   unfold modbus.encode_mask_write
-  simp only [lift, bind_ok]
-  obtain ⟨head, hh, hw⟩ := u8_emitter 22#u8 (Array.to_slice (Std.Array.empty U8))
-  have hh' : U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
-      22#u8 (Array.to_slice (Std.Array.empty U8)) = ok (.Ok head) := hh
-  simp only [hh', bind_ok]
-  obtain ⟨body, hb, bw⟩ := ModbusMaskWrite.layout_emitter v (Array.to_slice (Std.Array.empty U8))
-  have hb' : modbus.MaskWrite.Insts.Fictionet_codecLayoutLayoutAMaskWriteFlawRecordMaskWriteFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.emitter
-      v (Array.to_slice (Std.Array.empty U8)) = ok (.Ok body) := hb
-  simp only [hb', bind_ok]
-  obtain ⟨e, he⟩ : ∃ e, parse.Seq.new head body = ok e := ⟨_, seq_new head body⟩
-  rw [he, bind_ok]
-  refine ⟨e, rfl, ?_⟩
-  have hs := seq_writes _ _ hw bw e he
-  simpa only [emitter, request, ModbusMaskSpec.canonical,
-    show beBytes 1 (22#u8).val = [byte 22] by decide, List.singleton_append,
-    List.append_assoc] using hs
+  rw [modbus.MaskWrite.pz_write_eq, bind_ok]
+  obtain ⟨a1, a0, ha⟩ := ModbusHeader.two v.address
+  obtain ⟨n1, n0, hn⟩ := ModbusHeader.two v.and_mask
+  obtain ⟨o1, o0, ho⟩ := ModbusHeader.two v.or_mask
+  have hb : (modbus.MaskWrite.toBytes v).val = [a1, a0, n1, n0, o1, o0] := by
+    simp [modbus.MaskWrite.bytes, ha, hn, ho]
+  simp only [Pz.arr_index _ _ (by decide : (0#usize).val < (6#usize).val),
+    Pz.arr_index _ _ (by decide : (1#usize).val < (6#usize).val),
+    Pz.arr_index _ _ (by decide : (2#usize).val < (6#usize).val),
+    Pz.arr_index _ _ (by decide : (3#usize).val < (6#usize).val),
+    Pz.arr_index _ _ (by decide : (4#usize).val < (6#usize).val),
+    Pz.arr_index _ _ (by decide : (5#usize).val < (6#usize).val), hb, bind_ok]
+  apply ModbusHeader.put_some
+  simp only [request, ModbusMaskSpec.canonical, ← ModbusHeader.field_bytes, ha, hn, ho]
+  simp [Std.Array.make, show byte 22 = 22#u8 by decide]
 
 theorem encodeRequestSound (v : modbus.MaskWrite) (e : MaskEmitter)
     (he : modbus.encode_mask_write v = ok (some e)) :
@@ -53,9 +48,9 @@ theorem encodeRequestSound (v : modbus.MaskWrite) (e : MaskEmitter)
   have h := he.symm.trans hout
   simp only [ok.injEq, Option.some.injEq] at h
   subst out
-  have ha := v.address.hmax
-  have hn := v.and_mask.hmax
-  have ho := v.or_mask.hmax
+  have ha := (word v.address).hmax
+  have hn := (word v.and_mask).hmax
+  have ho := (word v.or_mask).hmax
   exact ⟨hw, ModbusMaskSpec.decoded _ _ _ (by scalar_tac) (by scalar_tac) (by scalar_tac)⟩
 
 theorem encodeRequestPadding (v : modbus.MaskWrite) :
@@ -68,9 +63,10 @@ theorem encodeRequestComplete (a n o : Nat)
       modbus.encode_mask_write v = ok (some e) ∧
       Writes emitter e (Modbus.encodeRequest (ModbusMaskSpec.request a n o)) := by
   obtain ⟨ha, hn, ho⟩ := ModbusMaskSpec.request_bounds a n o h
-  let v : modbus.MaskWrite := ⟨uintOf .U16 a, uintOf .U16 n, uintOf .U16 o⟩
+  let v : modbus.MaskWrite := ⟨core.num.U16.to_be_bytes (uintOf .U16 a),
+    core.num.U16.to_be_bytes (uintOf .U16 n), core.num.U16.to_be_bytes (uintOf .U16 o)⟩
   have hv : request v = ModbusMaskSpec.request a n o := by
-    simp only [request, v, uintOf_val]
+    simp only [request, v, word, Pz.be16_from_to, uintOf_val]
     rw [Nat.mod_eq_of_lt (by simpa using ha), Nat.mod_eq_of_lt (by simpa using hn),
       Nat.mod_eq_of_lt (by simpa using ho)]
   obtain ⟨e, he, hw⟩ := encode_mask_write_spec v
@@ -81,9 +77,9 @@ theorem encodeNormal (v : modbus.MaskWrite) (e : MaskEmitter)
     Writes emitter e (Modbus.encodeRequest (request v)) ∧
       Modbus.EncodesResponse (request v) (response v) (Modbus.encodeRequest (request v)) := by
   have hw := (encodeRequestSound v e he).1
-  have ha := v.address.hmax
-  have hn := v.and_mask.hmax
-  have ho := v.or_mask.hmax
+  have ha := (word v.address).hmax
+  have hn := (word v.and_mask).hmax
+  have ho := (word v.or_mask).hmax
   exact ⟨hw, ModbusMaskSpec.normal_decoded _ _ _ (by scalar_tac) (by scalar_tac) (by scalar_tac)⟩
 
 theorem encodeNormalSound (v : modbus.MaskWrite) (e : MaskEmitter)
@@ -93,9 +89,9 @@ theorem encodeNormalSound (v : modbus.MaskWrite) (e : MaskEmitter)
       ∀ q, (∃ b, Modbus.EncodesResponse q (response v) b) →
         Modbus.EncodesResponse q (response v) (Modbus.encodeRequest (request v)) := by
   have hw := (encodeRequestSound v e he).1
-  have ha := v.address.hmax
-  have hn := v.and_mask.hmax
-  have ho := v.or_mask.hmax
+  have ha := (word v.address).hmax
+  have hn := (word v.and_mask).hmax
+  have ho := (word v.or_mask).hmax
   exact ⟨hw, ModbusMaskSpec.normal_sound _ _ _ (by scalar_tac) (by scalar_tac) (by scalar_tac)⟩
 
 theorem encodeNormalComplete (a n o : Nat)
@@ -106,9 +102,10 @@ theorem encodeNormalComplete (a n o : Nat)
       Writes emitter e (Modbus.encodeRequest (ModbusMaskSpec.request a n o)) := by
   obtain ⟨q, b, hb⟩ := h
   obtain ⟨ha, hn, ho⟩ := ModbusMaskSpec.normal_bounds q a n o b hb
-  let v : modbus.MaskWrite := ⟨uintOf .U16 a, uintOf .U16 n, uintOf .U16 o⟩
-  have fields : v.address.val = a ∧ v.and_mask.val = n ∧ v.or_mask.val = o := by
-    simp only [v, uintOf_val]
+  let v : modbus.MaskWrite := ⟨core.num.U16.to_be_bytes (uintOf .U16 a),
+    core.num.U16.to_be_bytes (uintOf .U16 n), core.num.U16.to_be_bytes (uintOf .U16 o)⟩
+  have fields : (word v.address).val = a ∧ (word v.and_mask).val = n ∧ (word v.or_mask).val = o := by
+    simp only [v, word, Pz.be16_from_to, uintOf_val]
     exact ⟨Nat.mod_eq_of_lt (by simpa using ha), Nat.mod_eq_of_lt (by simpa using hn),
       Nat.mod_eq_of_lt (by simpa using ho)⟩
   obtain ⟨e, he, hw⟩ := encode_mask_write_spec v

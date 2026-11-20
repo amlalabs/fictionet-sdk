@@ -1,19 +1,15 @@
 import ModbusFrame
+import CodecMeaning.Seq
 
 open Aeneas Aeneas.Std Result
 open fictionet_codec fictionet_proto_modbus CodecMeaning Wire
 
 namespace ModbusAdu
 
-local notation "HL" => modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw
-
-abbrev HeaderEmitter := parse.Seq (emit.PutUint parse.Be 2#usize)
-  (parse.Seq (emit.PutUint parse.Be 2#usize)
-    (parse.Seq (emit.PutUint parse.Be 2#usize) (emit.PutUint parse.Be 1#usize)))
-abbrev AduEmitter := parse.Seq HeaderEmitter emit.PutBytes
+abbrev AduEmitter := parse.Seq (emit.PutArray 7#usize) emit.PutBytes
 
 def emitter : emit.Emit AduEmitter := parse.Seq.Insts.Fictionet_codecEmitEmit
-  (HL).emitEmitInst emit.PutBytes.Insts.Fictionet_codecEmitEmit
+  (emit.PutArray.Insts.Fictionet_codecEmitEmit 7#usize) emit.PutBytes.Insts.Fictionet_codecEmitEmit
 
 /-- Fields and bytes, with no encoding decisions in the projection. -/
 def adu (t p : U16) (u : U8) (bytes : Bytes) : Modbus.Adu := ⟨t.val, p.val, u, bytes⟩
@@ -50,22 +46,22 @@ theorem encode_adu_refines (t p : U16) (u : U8) (sl : Slice U8) :
         simp only [UScalarTy.numBits]
         omega
       simp only [hn, bind_ok, lift]
-      let h : modbus.Header := ⟨t, p, UScalar.cast .U16 n, u⟩
-      obtain ⟨head, hhead, hwrite⟩ := ModbusHeader.header_emitter h sl
-      have hhead' : modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.emitter h sl =
-          ok (.Ok head) := hhead
-      rw [hhead', bind_ok]
+      rw [ModbusHeader.new_eq, bind_ok, modbus.Header.pz_write_eq, bind_ok]
+      generalize hh : modbus.Header.toBytes ⟨core.num.U16.to_be_bytes t,
+        core.num.U16.to_be_bytes p, core.num.U16.to_be_bytes (UScalar.cast .U16 n), u⟩ = a
+      have ha : a.val = beBytes 2 t.val ++ (beBytes 2 p.val ++ (beBytes 2 (sl.val.length + 1) ++ [u])) := by
+        rw [← hh, modbus.Header.toBytes_val, ModbusHeader.new_bytes, hl]
+      obtain ⟨pa, hpa⟩ : ∃ pa, emit.PutArray.new a = ok pa := ⟨⟨a, 0#usize⟩, by simp [emit.PutArray.new]⟩
       obtain ⟨pb, hpb⟩ : ∃ pb, emit.PutBytes.new sl = ok pb := ⟨_, putBytes_new sl⟩
-      obtain ⟨e, he⟩ : ∃ e, parse.Seq.new head pb = ok e := ⟨_, seq_new head pb⟩
-      simp only [hpb, bind_ok, he]
+      obtain ⟨e, he⟩ : ∃ e, parse.Seq.new pa pb = ok e := ⟨_, seq_new pa pb⟩
+      simp only [hpa, hpb, bind_ok, he]
       refine ⟨some e, rfl, ?_, ?_⟩
       · simp only [adu, Modbus.Adu.WellFormed, Modbus.maxPduLength]
         have ht := t.hmax
         have hp := p.hmax
         scalar_tac
-      · have hw := seq_writes _ _ hwrite (putBytes_writes sl pb hpb) e he
-        have hu : beBytes 1 u.val = [u] := by simp [beBytes, byte_val_self]
-        simpa only [emitter, adu, Modbus.encodeAdu, h, hl, hu, List.append_assoc,
+      · have hw := seq_writes _ _ (putArray_writes a pa hpa) (putBytes_writes sl pb hpb) e he
+        simpa only [emitter, adu, Modbus.encodeAdu, ha, List.append_assoc,
           List.singleton_append] using hw
 
 theorem encodeAduSound (t p : U16) (u : U8) (sl : Slice U8) (e : AduEmitter)
