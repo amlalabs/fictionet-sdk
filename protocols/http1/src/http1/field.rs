@@ -192,7 +192,7 @@ impl Cursor {
     /// Moves past the longest `token = 1*tchar` (`token`); gives where it
     /// started and ended in the section, the same place when there is no
     /// token here.
-    fn token(&mut self, section: &[u8]) -> (usize, usize) {
+    pub(super) fn token(&mut self, section: &[u8]) -> (usize, usize) {
         let start = self.at;
         let count = leading_short::<Token>(part(section, start, self.end));
         self.at = start.wrapping_add(count);

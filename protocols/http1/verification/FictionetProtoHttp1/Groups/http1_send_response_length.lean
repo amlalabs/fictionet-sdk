@@ -2,13 +2,14 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_exact_loop
+public import FictionetProtoHttp1.Groups.http1_field_CONTENT_LENGTH
 public import FictionetProtoHttp1.Groups.http1_field_ContentLength
 public import FictionetProtoHttp1.Groups.http1_field_content_length_loop0_loop0
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_ServerSendCtx
-public import FictionetProtoHttp1.Groups.http1_send_same_loop
 public import FictionetProtoHttp1.Groups.http1_send_single_row
-public import FictionetProtoHttp1.Groups.http1_send_Headers_combined_loop
+public import FictionetProtoHttp1.Groups.http1_send_append
+public import FictionetProtoHttp1.Groups.http1_send_Headers_lines
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,37 +38,31 @@ def http1.send.response_length
     lift (Array.to_slice
       (Array.make 7#usize [ 67#u8, 79#u8, 78#u8, 78#u8, 69#u8, 67#u8, 84#u8 ]))
   let b ← http1.class.exact ctx.method s
-  let s1 ←
-    lift (Array.to_slice
-      (Array.make 14#usize [
-        67#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8, 76#u8,
-        101#u8, 110#u8, 103#u8, 116#u8, 104#u8
-        ]))
-  let i ← http1.send.Headers.count_of h s1
+  let i ← http1.send.Headers.lines h http1.field.CONTENT_LENGTH
   if (i > 0#usize) && (((status < 200#u16) || (status = 204#u16)) || ((b &&
     (status >= 200#u16)) && (status < 300#u16)))
   then ok false
   else
-    let s2 ←
+    let s1 ←
       lift (Array.to_slice (Array.make 4#usize [ 72#u8, 69#u8, 65#u8, 68#u8 ]))
-    let b1 ← http1.class.exact ctx.method s2
+    let b1 ← http1.class.exact ctx.method s1
     if b1 || (status = 304#u16)
     then
-      let s3 ←
+      let s2 ←
         lift (Array.to_slice
           (Array.make 14#usize [
             67#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8,
             76#u8, 101#u8, 110#u8, 103#u8, 116#u8, 104#u8
             ]))
-      let o ← http1.send.Headers.combined h s3
+      let o ← http1.send.Headers.combined h s2
       match o with
       | none => ok true
       | some v =>
+        let s3 := alloc.vec.Vec.deref v
         let s4 := alloc.vec.Vec.deref v
-        let s5 := alloc.vec.Vec.deref v
-        let a ← http1.send.single_row s5
-        let s6 ← lift (Array.to_slice a)
-        let cl ← http1.field.content_length s4 s6 1#usize core.num.U64.MAX
+        let a ← http1.send.single_row s4
+        let s5 ← lift (Array.to_slice a)
+        let cl ← http1.field.content_length s3 s5 1#usize core.num.U64.MAX
         match cl with
         | http1.field.ContentLength.Absent => ok false
         | http1.field.ContentLength.Value n =>

@@ -5,7 +5,6 @@ public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_class_BLOCK
 public import FictionetProtoHttp1.Groups.http1_class_FieldByte
 public import FictionetProtoHttp1.Groups.http1_class_exact_loop
-public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_start_Version
 public import FictionetProtoHttp1.Groups.http1_lines_Row_EMPTY
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
@@ -13,11 +12,12 @@ public import FictionetProtoHttp1.Groups.http1_start_http_version
 public import FictionetProtoHttp1.Groups.http1_start_StatusLine
 public import FictionetProtoHttp1.Groups.http1_encoder_Refused
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
-public import FictionetProtoHttp1.Groups.http1_send_Headers
+public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_encoder_write
 public import FictionetProtoHttp1.Groups.http1_encoder_version_octets
 public import FictionetProtoHttp1.Groups.http1_encoder_sendable
-public import FictionetProtoHttp1.Groups.http1_send_Headers_new_loop
+public import FictionetProtoHttp1.Groups.http1_send_Names_new
+public import FictionetProtoHttp1.Groups.http1_head_Section_EMPTY
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,9 +58,8 @@ def http1.encoder.Encoder.new
   Result (http1.encoder.Encoder K LINES)
   := do
   let a := Array.repeat LINES http1.lines.Row.EMPTY
-  let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-  let s1 ← lift (Array.to_slice (Std.Array.empty http1.lines.Row))
-  let h ← http1.send.Headers.new s s1 0#usize
+  let k ← http1.send.Kept.empty
+  let n ← http1.send.Names.new LINES
   ok
     {
       knowledge,
@@ -73,7 +72,10 @@ def http1.encoder.Encoder.new
       count := 0#usize,
       rows := a,
       start_end := 0#usize,
-      accepted := h,
+      line := none,
+      accepted := k,
+      head_names := n,
+      trailer_names := n,
       allow_content := false,
       need_content := false,
       saw_content := false,
@@ -223,7 +225,8 @@ def http1.encoder.Encoder.request_line
                 version,
                 filled := end1,
                 count := 0#usize,
-                start_end := i2
+                start_end := i2,
+                line := (some read)
             }, out5)
       else
         let (r, self1) ←

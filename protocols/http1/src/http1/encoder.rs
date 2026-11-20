@@ -8,16 +8,16 @@
 
 use super::class::{FieldByte, at, exact, is_ws, part, same, scan, tail};
 use super::field::{
-    CONNECTION, CONTENT_LENGTH, EXPECT, HOST, TRANSFER_ENCODING, connection, expect,
+    CONNECTION, CONTENT_LENGTH, EXPECT, HOST, TRANSFER_ENCODING, connection, expect, known_name,
 };
 use super::head::{
-    Asked, BodyKind, Section, bodiless, field_section, first_of, framing, host_ok, lines_of,
+    Asked, BodyKind, Section, bodiless, first_of, framing, host_ok, lines_of, written_section,
 };
 use super::lines::{Row, set_row};
 use super::send::{
-    self, ClientSendCtx, Headers, Knowledge, SendContext, ServerSendCtx, header_only,
+    self, ClientSendCtx, Headers, Kept, Knowledge, Names, SendContext, ServerSendCtx, header_only,
 };
-use super::start::{Version, request_line, status_line};
+use super::start::{RequestLine, Version, request_line, status_line};
 use fictionet_codec::ascii::{Token, leading_short};
 
 /// Why the encoder wrote nothing.
@@ -74,7 +74,16 @@ pub struct Encoder<K: Knowledge, const LINES: usize> {
     count: usize,
     rows: [Row; LINES],
     start_end: usize,
-    accepted: Headers,
+    /// The request-line of the request head being written, as `request_line`
+    /// read it.
+    line: Option<RequestLine>,
+    /// The head of a chunked message, kept for its trailer section.
+    accepted: Kept,
+    /// The names of the last head checked, which for a chunked message is
+    /// the one kept.
+    head_names: Names<LINES>,
+    /// The names of the trailer section being checked.
+    trailer_names: Names<LINES>,
     allow_content: bool,
     need_content: bool,
     saw_content: bool,
@@ -192,7 +201,10 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
             count: 0,
             rows: [Row::EMPTY; LINES],
             start_end: 0,
-            accepted: Headers::new(&[], &[], 0),
+            line: None,
+            accepted: Kept::empty(),
+            head_names: Names::new(),
+            trailer_names: Names::new(),
             allow_content: false,
             need_content: false,
             saw_content: false,
@@ -262,6 +274,7 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
         match write(out, end, b"\r\n") {
             Some(end) => {
                 self.request = true;
+                self.line = Some(read);
                 self.connect = exact(method, b"CONNECT");
                 self.version = version;
                 self.state = Sending::Head;
@@ -346,7 +359,9 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
         let first = at(value, 0);
         let last = at(value, value.len().wrapping_sub(1));
         let edged = ((first < 256) & is_ws(first as u8)) | ((last < 256) & is_ws(last as u8));
-        if !token | !clean | edged | same(name, b"close") | (trailer & header_only(name)) {
+        // Only a trailer section looks the name up among the header-only ones.
+        let header = trailer && header_only(name);
+        if !token | !clean | edged | same(name, b"close") | header {
             return Err(self.refuse(Refused::Invalid));
         }
         if self.count >= LINES {
@@ -367,10 +382,17 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
         };
         match write(out, end, b"\r\n") {
             Some(next) => {
+                // The row the decoder's `field_line` reads from this line:
+                // the name, then ": ", then a value with no whitespace
+                // around it.
                 let mut line = Row::EMPTY;
                 line.start = start as u32;
                 line.end = end as u32;
+                line.name_end = start.wrapping_add(name.len()) as u32;
+                line.value_start = end.wrapping_sub(value.len()) as u32;
+                line.value_end = end as u32;
                 line.clean = true;
+                line.known = known_name(name);
                 set_row(&mut self.rows, self.count, line);
                 self.count = self.count.wrapping_add(1);
                 self.filled = next;
@@ -455,16 +477,20 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
         if !matches!(self.state, Sending::Head) {
             return Err(self.refuse(Refused::Invalid));
         }
-        let bytes = part(out, 0, self.filled);
-        // The rows are parsed in place: `field_section` rebuilds every row
-        // it reads from what `field` wrote, so a head refused here parses
-        // the same when it is checked again.
-        let section = field_section(bytes, &mut self.rows, self.count);
-        if section.bad | section.ws_colon | section.continuation | section.bare_cr {
-            return Err(Refused::Invalid);
-        }
-        let headers = Headers::new(bytes, &self.rows, self.count);
-        let facts = self.head_facts(&headers, &section, context, kind);
+        // `field` wrote each row as the decoder reads its line, so the
+        // section is only the rows of each known field chained in order.
+        // A head refused here chains the same when it is checked again.
+        let section = written_section(&mut self.rows, self.count);
+        let facts = {
+            let head = Headers::new(part(out, 0, self.filled), &self.rows, self.count, section);
+            self.head_names.build(head);
+            let facts = self.head_facts(head, &self.head_names, context, kind);
+            if facts.valid & matches!(kind, BodyKind::Chunked) {
+                // The trailers are checked against this head.
+                self.accepted.keep(head);
+            }
+            facts
+        };
         if !facts.valid {
             return Err(self.refuse(Refused::Invalid));
         }
@@ -472,7 +498,6 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
             Some(end) => end,
             None => return Err(self.refuse(Refused::Room)),
         };
-        self.accepted = headers;
         self.allow_content = facts.allow_content;
         self.need_content = facts.need_content;
         self.saw_content = false;
@@ -493,32 +518,36 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
 
     fn head_facts(
         &self,
-        headers: &Headers,
-        section: &Section,
+        headers: Headers<'_>,
+        names: &Names<LINES>,
         context: SendContext<'_>,
         kind: BodyKind,
     ) -> HeadFacts {
         match context {
-            SendContext::Request(ctx) => self.request_facts(headers, section, ctx, kind),
-            SendContext::Response(ctx) => self.response_facts(headers, section, ctx, kind),
+            SendContext::Request(ctx) => self.request_facts(headers, names, ctx, kind),
+            SendContext::Response(ctx) => self.response_facts(headers, names, ctx, kind),
         }
     }
 
     fn request_facts(
         &self,
-        h: &Headers,
-        section: &Section,
+        h: Headers<'_>,
+        names: &Names<LINES>,
         ctx: ClientSendCtx<'_>,
         kind: BodyKind,
     ) -> HeadFacts {
-        let line = request_line(part(&h.bytes, 0, self.start_end), true);
-        let method = part(&h.bytes, 0, line.method_end);
+        let section = &h.section;
+        let line = match self.line {
+            Some(line) => line,
+            None => request_line(part(h.bytes, 0, self.start_end), true),
+        };
+        let method = part(h.bytes, 0, line.method_end);
         let allow_content = send::request_allows_content(method, h);
-        let need_content = expect(&h.bytes, &h.rows, first_of(section, EXPECT), false).continue_100;
+        let need_content = expect(h.bytes, h.rows, first_of(section, EXPECT), false).continue_100;
         let trace = exact(method, b"TRACE");
         let valid = self.request
-            & self.request_ok(&h.bytes, &h.rows, section, kind)
-            & send::request_head(&self.knowledge, ctx, &line, h, kind);
+            & self.request_ok(h.bytes, h.rows, section, kind)
+            & send::request_head(&self.knowledge, ctx, &line, h, names, kind);
         HeadFacts {
             valid,
             allow_content,
@@ -530,20 +559,27 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
 
     fn response_facts(
         &self,
-        h: &Headers,
-        section: &Section,
+        h: Headers<'_>,
+        names: &Names<LINES>,
         ctx: ServerSendCtx<'_>,
         kind: BodyKind,
     ) -> HeadFacts {
         let valid = !self.request
             & self.response_ok(
-                &h.bytes,
-                &h.rows,
-                section,
+                h.bytes,
+                h.rows,
+                &h.section,
                 super::head::asked(ctx.method),
                 kind,
             )
-            & send::response_head(&self.knowledge, ctx, h, self.version, self.status, kind);
+            & send::response_head(
+                &self.knowledge,
+                ctx,
+                h,
+                names,
+                (self.version, self.status),
+                kind,
+            );
         HeadFacts {
             valid,
             allow_content: self.status != 205,
@@ -636,19 +672,16 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
             return Err(Refused::Invalid);
         }
         if matches!(self.state, Sending::Trailers) {
-            let bytes = part(out, 0, self.filled);
-            let section = field_section(bytes, &mut self.rows, self.count);
-            if section.bad | section.ws_colon | section.continuation | section.bare_cr {
-                return Err(Refused::Invalid);
-            }
-            let trailers = Headers::new(bytes, &self.rows, self.count);
+            let section = written_section(&mut self.rows, self.count);
+            let trailers = Headers::new(part(out, 0, self.filled), &self.rows, self.count, section);
+            self.trailer_names.build(trailers);
             if !send::trailers_ok(
                 &self.knowledge,
-                &self.accepted,
-                &trailers,
-                self.request,
-                self.trace,
-                self.has_clock,
+                self.accepted.view(),
+                &self.head_names,
+                trailers,
+                &self.trailer_names,
+                (self.request, self.trace, self.has_clock),
             ) {
                 return Err(Refused::Invalid);
             }

@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
+public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_field_list_loop
+public import FictionetProtoHttp1.Groups.http1_field_EXPECT
 public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
-public import FictionetProtoHttp1.Groups.http1_send_single_row
-public import FictionetProtoHttp1.Groups.http1_send_Headers_combined_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,6 +24,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
+/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Headers<'a>}::first]:
+    Source: 'protocols/http1/src/http1/send.rs'
+    Visibility: public -/
+def http1.send.Headers.first
+  (self : http1.send.Headers) (known : Std.U8) : Result Std.Usize := do
+  http1.head.first_of self.section known
+
 /-- [fictionet_proto_http1::http1::send::request_expect]:
     Source: 'protocols/http1/src/http1/send.rs' -/
 def http1.send.request_expect
@@ -31,21 +38,8 @@ def http1.send.request_expect
   (kind : http1.head.BodyKind) :
   Result Bool
   := do
-  let s ←
-    lift (Array.to_slice
-      (Array.make 6#usize [ 69#u8, 120#u8, 112#u8, 101#u8, 99#u8, 116#u8 ]))
-  let o ← http1.send.Headers.combined h s
-  let expect ←
-    match o with
-    | none => ok false
-    | some v =>
-      do
-      let s1 := alloc.vec.Vec.deref v
-      let s2 := alloc.vec.Vec.deref v
-      let a ← http1.send.single_row s2
-      let s3 ← lift (Array.to_slice a)
-      let e ← http1.field.expect s1 s3 1#usize false
-      ok e.continue_100
+  let i ← http1.send.Headers.first h http1.field.EXPECT
+  let e ← http1.field.expect h.bytes h.rows i false
   let content ←
     match kind with
     | http1.head.BodyKind.None => ok false
@@ -54,6 +48,7 @@ def http1.send.request_expect
     | http1.head.BodyKind.Chunked => ok true
     | http1.head.BodyKind.UntilClose => ok false
     | http1.head.BodyKind.Length n => ok (n > 0#u64)
-  ok (((¬ expect) || content) && ((¬ ctx.waits_for_100) || expect))
+  ok (((¬ e.continue_100) || content) && ((¬ ctx.waits_for_100) ||
+    e.continue_100))
 
 end fictionet_proto_http1

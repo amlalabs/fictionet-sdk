@@ -2,8 +2,13 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_part
+public import FictionetProtoHttp1.Groups.http1_class_exact_loop
+public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_lines_row
+public import FictionetProtoHttp1.Groups.http1_head_Section
+public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_send_Headers
+public import FictionetProtoHttp1.Groups.http1_send_same_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,16 +26,64 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http1
-/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Headers}::value]:
+/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Headers<'a>}::value]:
     Source: 'protocols/http1/src/http1/send.rs'
     Visibility: public -/
 def http1.send.Headers.value
   (self : http1.send.Headers) (index : Std.Usize) : Result (Slice Std.U8) := do
-  let s := alloc.vec.Vec.deref self.rows
-  let r ← http1.lines.row s index
-  let s1 := alloc.vec.Vec.deref self.bytes
+  let r ← http1.lines.row self.rows index
   let i ← lift (UScalar.cast .Usize r.value_start)
   let i1 ← lift (UScalar.cast .Usize r.value_end)
-  http1.class.part s1 i i1
+  http1.class.part self.bytes i i1
+
+/-- [fictionet_proto_http1::http1::send::dates_equal]: loop 0:
+    Source: 'protocols/http1/src/http1/send.rs' -/
+@[rust_loop]
+def http1.send.dates_equal_loop
+  (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
+  (s2 : http1.head.Section) (b : Bool) (o : http1.send.Options)
+  (now : Slice Std.U8) (i1 : Std.Usize) (correct : Bool) :
+  Result Bool
+  := do
+  if i1 < i
+  then
+    let s3 ←
+      http1.send.Headers.name
+        {
+          bytes := s,
+          rows := s1,
+          count := i,
+          «section» := s2,
+          options_valid := b,
+          options := o
+        } i1
+    let s4 ←
+      lift (Array.to_slice
+        (Array.make 4#usize [ 68#u8, 97#u8, 116#u8, 101#u8 ]))
+    let b1 ← http1.send.same s3 s4
+    let s5 ←
+      http1.send.Headers.value
+        {
+          bytes := s,
+          rows := s1,
+          count := i,
+          «section» := s2,
+          options_valid := b,
+          options := o
+        } i1
+    let b2 ← http1.class.exact s5 now
+    let i2 ← i1 + 1#usize
+    http1.send.dates_equal_loop s s1 i s2 b o now i2 (correct && ((¬ b1) ||
+      b2))
+  else ok correct
+partial_fixpoint
+
+/-- [fictionet_proto_http1::http1::send::dates_equal]:
+    Source: 'protocols/http1/src/http1/send.rs' -/
+@[reducible]
+def http1.send.dates_equal
+  (h : http1.send.Headers) (now : Slice Std.U8) : Result Bool := do
+  http1.send.dates_equal_loop h.bytes h.rows h.count h.section h.options_valid
+    h.options now 0#usize true
 
 end fictionet_proto_http1

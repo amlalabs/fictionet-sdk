@@ -411,15 +411,8 @@ fn write(bencher: Bencher, case: &Case) {
     };
     let chunked = case.workload == "chunk framing" && case.writer == "encoder";
     let mut wrong = 0u64;
-    let mut bench = Bench::new(bencher).case(case).items(1);
-    // Difftest finding 4: the encoder allocates for every head it ends
-    // (`Headers::new` copies the head and its rows into new vectors, and
-    // the checks build more), so its head rows are not steady state until
-    // that is fixed. Its chunk framing and the reference are.
-    let allocates = case.writer == "encoder" && case.workload != "chunk framing";
-    if !allocates {
-        bench = bench.steady_state();
-    }
+    // Every row is steady state: after the first call, no call allocates.
+    let bench = Bench::new(bencher).case(case).items(1).steady_state();
     if chunked {
         // The encoder is between messages after its body; each call takes
         // one whose chunked head is written, outside the timing.
