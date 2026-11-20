@@ -11,6 +11,7 @@ public import FictionetEngineSsh.Groups.ring_Slab_get
 public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_Ssh_ready_room
+public import FictionetEngineSsh.Groups.step_Ssh_held_room
 public import FictionetEngineSsh.Groups.step_Ssh_fits
 public import FictionetEngineSsh.Groups.step_Ssh_sending_channel
 @[expose] public section
@@ -68,42 +69,49 @@ def step.Ssh.on_send_data
       step.Ssh.ready_room worldBytesInst worldWorldInst worldAccountsInst self
     if b
     then
-      let o ←
-        step.Ssh.sending_channel worldBytesInst worldWorldInst
-          worldAccountsInst self id
-      match o with
-      | none => ok (step.Observation.Refused, self)
-      | some pos =>
-        let s ← worldBytesInst.coreconvertAsRefSelfSliceU8Inst.as_ref bytes
-        let length := Slice.len s
-        let o1 ←
-          step.Ssh.data_peer worldBytesInst worldWorldInst worldAccountsInst
-            self pos length
-        match o1 with
+      let b1 ←
+        step.Ssh.held_room worldBytesInst worldWorldInst worldAccountsInst self
+      if b1
+      then
+        let o ←
+          step.Ssh.sending_channel worldBytesInst worldWorldInst
+            worldAccountsInst self id
+        match o with
         | none => ok (step.Observation.Refused, self)
-        | some peer =>
-          let m ←
-            match code with
-            | none => ok (types.Msg.ChannelData peer bytes)
-            | some code1 => ok (types.Msg.ChannelExtendedData peer code1 bytes)
-          let b1 ←
-            step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
-              self m
-          if b1
-          then
-            let (o2, get_mut_back) ← ring.Slab.get_mut self.channels pos
-            let s1 ←
-              match o2 with
-              | none => ok (get_mut_back none)
-              | some ch =>
-                do
-                let i ← lift (UScalar.cast .U32 length)
-                let i1 ← ch.send_window - i
-                ok (get_mut_back (some { ch with send_window := i1 }))
-            let (_, r) ← ring.Ring.push self.ready m
-            ok (step.Observation.None,
-              { self with ready := r, channels := s1 })
-          else ok (step.Observation.Refused, self)
+        | some pos =>
+          let s ← worldBytesInst.coreconvertAsRefSelfSliceU8Inst.as_ref bytes
+          let length := Slice.len s
+          let o1 ←
+            step.Ssh.data_peer worldBytesInst worldWorldInst worldAccountsInst
+              self pos length
+          match o1 with
+          | none => ok (step.Observation.Refused, self)
+          | some peer =>
+            let m ←
+              match code with
+              | none => ok (types.Msg.ChannelData peer bytes)
+              | some code1 =>
+                ok (types.Msg.ChannelExtendedData peer code1 bytes)
+            let b2 ←
+              step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
+                self m
+            if b2
+            then
+              let (o2, get_mut_back) ← ring.Slab.get_mut self.channels pos
+              let s1 ←
+                match o2 with
+                | none => ok (get_mut_back none)
+                | some ch =>
+                  do
+                  let i ← lift (UScalar.cast .U32 length)
+                  let i1 ← ch.send_window - i
+                  ok (get_mut_back (some { ch with send_window := i1 }))
+              let self1 ←
+                engine.Ssh.hold worldBytesInst worldWorldInst worldAccountsInst
+                  { self with channels := s1 } m
+              ok (step.Observation.None, self1)
+            else ok (step.Observation.Refused, self)
+      else ok (step.Observation.Refused, self)
     else ok (step.Observation.Refused, self)
 
 end fictionet_engine_ssh

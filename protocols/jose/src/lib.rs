@@ -22,8 +22,8 @@ pub use jwk::{
     thumbprint_input,
 };
 pub use jwt::{
-    RegisteredClaims, Verification, VerifiedJwt, VerifyEd25519, Workspace, check_header,
-    parse_claims, verify_jws, verify_jwt,
+    Recipient, RegisteredClaims, Verification, VerifiedJwt, VerifyEd25519, Workspace, check_header,
+    parse_claims, validate_claims, verify_jws, verify_jwt,
 };
 
 /// A wire or buffer failure.
@@ -47,4 +47,10 @@ pub enum Error {
     Critical,
     /// The key is not a public Ed25519 OKP key.
     Key,
+    /// A present `aud` claim does not identify the recipient.
+    Audience,
+    /// The current time is not before the `exp` claim.
+    Expired,
+    /// The current time is before the `nbf` claim.
+    NotYetValid,
 }

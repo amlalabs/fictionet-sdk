@@ -1543,13 +1543,17 @@ theorem step_facts {s t : State} {i : Input} {o : Observation} (ht : Transition 
   | wrongProtocol => exact facts_frame h rfl rfl rfl rfl rfl rfl
   | closedIndication => exact facts_frame h rfl rfl rfl rfl rfl rfl
   | unusableDiscard => exact facts_frame h rfl rfl rfl rfl rfl rfl
-  | unusableClose conn => exact facts_close h conn
   | busyDecoded conn _ _ _ _ _ _ room =>
     exact facts_busy h conn _ (by rfl) (by rfl) (by rfl) (by rfl) (by rfl) (by rfl) room
   | busyRejected conn _ _ _ _ _ _ _ room =>
     exact facts_busy h conn _ (by rfl) (by rfl) (by rfl) (by rfl) (by rfl) (by rfl) room
   | busySerial conn _ _ _ _ _ _ room =>
     exact facts_busy h conn _ (by rfl) (by rfl) (by rfl) (by rfl) (by rfl) (by rfl) room
+  | busyInvalid conn _ _ _ _ _ _ room =>
+    exact facts_busy h conn _ (by rfl) (by rfl) (by rfl) (by rfl) (by rfl) (by rfl) room
+  | invalidFunction _ _ _ _ live _ _ room =>
+    exact facts_newSlot h _ (by rfl) (by rfl) (by rfl) (by rfl) (by rfl) (by rfl) (by rfl)
+      (by exact live) room
   | serialOnly _ _ _ _ live _ _ room =>
     exact facts_newSlot h _ (by rfl) (by rfl) (by rfl) (by rfl) (by rfl) (by rfl) (by rfl)
       (by exact live) room

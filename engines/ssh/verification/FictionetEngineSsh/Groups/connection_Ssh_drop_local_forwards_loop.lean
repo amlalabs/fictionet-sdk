@@ -6,6 +6,7 @@ public import FictionetEngineSsh.Groups.world_Forward
 public import FictionetEngineSsh.Groups.types_GlobalReq
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
+public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.engine_PendingGlobal
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ordered_push
@@ -74,7 +75,7 @@ def connection.Ssh.forward_result
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
   (q : engine.PendingGlobal B) (accepted : Bool) (allocated : Std.U32) :
-  Result ((Bool × B) × (engine.Ssh B W A Clause1_Num Clause1_Material))
+  Result (types.Ready × (engine.Ssh B W A Clause1_Num Clause1_Material))
   := do
   if accepted
   then
@@ -92,8 +93,7 @@ def connection.Ssh.forward_result
         || (actual = 0#u32)) || (actual >= 65536#u32)) || ((actual < 1024#u32)
         && (¬ privileged))) || (((port = 0#u32) && q.want_reply) && (actual <
         1024#u32))
-      then let t ← worldBytesInst.empty
-           ok ((false, t), self)
+      then ok (types.Ready.RequestFailure, self)
       else
         let granted ←
           connection.Ssh.granted worldBytesInst worldWorldInst
@@ -107,8 +107,7 @@ def connection.Ssh.forward_result
               worldAccountsInst self addr actual
           let b2 := core.option.Option.is_some o
           if b2
-          then let t ← worldBytesInst.empty
-               ok ((false, t), self)
+          then ok (types.Ready.RequestFailure, self)
           else
             let t ← worldBytesInst.corecloneCloneInst.clone addr
             let o1 ←
@@ -116,13 +115,12 @@ def connection.Ssh.forward_result
                 ({ address := t, port := actual } : world.Forward B)
             if (port = 0#u32) && q.want_reply
             then
-              let data ← worldWorldInst.bound_port_data self.world actual
-              ok ((true, data), { self with local_forwards := o1 })
+              ok (types.Ready.RequestBound actual,
+                { self with local_forwards := o1 })
             else
-              let data ← worldBytesInst.empty
-              ok ((true, data), { self with local_forwards := o1 })
-        else let t ← worldBytesInst.empty
-             ok ((false, t), self)
+              ok (types.Ready.RequestSuccess,
+                { self with local_forwards := o1 })
+        else ok (types.Ready.RequestFailure, self)
     | types.GlobalReq.CancelTcpipForward addr port =>
       let o ←
         connection.Ssh.local_forward worldBytesInst worldWorldInst
@@ -133,14 +131,9 @@ def connection.Ssh.forward_result
         let self1 ←
           connection.Ssh.drop_local_forwards worldBytesInst worldWorldInst
             worldAccountsInst self addr port
-        let t ← worldBytesInst.empty
-        ok ((true, t), self1)
-      else let t ← worldBytesInst.empty
-           ok ((false, t), self)
-    | types.GlobalReq.Other _ _ =>
-      let t ← worldBytesInst.empty
-      ok ((false, t), self)
-  else let t ← worldBytesInst.empty
-       ok ((false, t), self)
+        ok (types.Ready.RequestSuccess, self1)
+      else ok (types.Ready.RequestFailure, self)
+    | types.GlobalReq.Other _ _ => ok (types.Ready.RequestFailure, self)
+  else ok (types.Ready.RequestFailure, self)
 
 end fictionet_engine_ssh

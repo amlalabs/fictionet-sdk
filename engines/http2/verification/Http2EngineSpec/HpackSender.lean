@@ -32,9 +32,10 @@ def BlockWire : List Rep → Bytes → Prop
     ∃ first rest, bytes = first ++ rest ∧ RepWire rep first ∧ BlockWire reps rest
 
 /-- Engine sender policy: at most the smallest intervening table maximum
-    and the final table maximum are signaled (RFC 7541 section 4.2), and
-    integer fields use its section 5.1 algorithm. The generic RFC relation
-    still permits redundant size updates and nonminimal peer integers. -/
+    and the final table maximum are signaled (RFC 7541 section 4.2, as
+    `Hpack.EncoderAllowed` requires of every encoder), and integer fields use
+    its section 5.1 algorithm. The generic RFC relation still permits
+    nonminimal integers. -/
 def Writes (ctx : Ctx) (fields : List Input) (bytes : Bytes) (next : Ctx) : Prop :=
   ∃ reps, BlockWire reps bytes ∧ (reps.filter Rep.isSizeUpdate).length ≤ 2 ∧
     UpdatesFirst reps ∧ PendingMet ctx reps ∧
@@ -87,8 +88,8 @@ theorem block_allowed {reps : List Rep} {bytes : Bytes} (wire : BlockWire reps b
 /-- The sender policy is a subset of the existing RFC engine relation. -/
 theorem Writes.allowed {ctx next : Ctx} {fields : List Input} {bytes : Bytes}
     (written : Writes ctx fields bytes next) : EncoderAllowed ctx fields bytes next := by
-  obtain ⟨reps, wire, _, ordered, pending, out, mid, ran, ended, count, same⟩ := written
-  exact ⟨reps, block_allowed wire, ordered, pending, out, mid, ran, ended, count, same⟩
+  obtain ⟨reps, wire, updates, ordered, pending, out, mid, ran, ended, count, same⟩ := written
+  exact ⟨reps, block_allowed wire, ordered, pending, updates, out, mid, ran, ended, count, same⟩
 
 #print axioms Writes.allowed
 

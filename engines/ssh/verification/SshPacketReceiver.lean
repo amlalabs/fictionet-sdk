@@ -75,7 +75,9 @@ The guards are exactly the corresponding engine constructors' premises. -/
 def takeInput (c : SshSpec.Config) (s : State) : Input → Option State
   | .receive packet =>
       if !s.closed && s.peerIdentification.isSome && s.identificationSent &&
-          s.inbox.length < c.inboxLimit && s.notices.length < c.noticeLimit then
+          s.inbox.length < c.inboxLimit &&
+          (s.inbox.filter (fun p => SshSpec.Message.kept p.packet.message)).length < c.keptLimit &&
+          SshSpec.recordPayload s < c.inboxPayloadLimit && s.notices.length < c.noticeLimit then
         some (receive c s packet)
       else none
   | .transportError reason =>
@@ -93,8 +95,8 @@ theorem takeInput_refines {c : SshSpec.Config} (valid : c.Valid) {s next : State
     · rename_i enabled
       cases taken
       simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at enabled
-      exact .step _ _ _ valid (.receive s packet enabled.1.1.1.1 enabled.1.1.1.2
-        enabled.1.1.2 ⟨enabled.1.2, enabled.2⟩)
+      exact .step _ _ _ valid (.receive s packet enabled.1.1.1.1.1.1 enabled.1.1.1.1.1.2
+        enabled.1.1.1.1.2 ⟨enabled.1.1.1.2, enabled.1.1.2, enabled.1.2, enabled.2⟩)
     · contradiction
 
   case transportError reason =>

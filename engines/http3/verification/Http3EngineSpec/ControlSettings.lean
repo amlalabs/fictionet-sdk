@@ -13,6 +13,54 @@ theorem settings_parameters_values (settings : Settings) :
   | mk fields table blocked =>
     cases fields <;> simp [settingsParameters, settingsValues]
 
+theorem settings_parameters_lookup (settings : Settings) :
+    Http3Spec.lookupSetting (settingsParameters settings) 6 = settings.fields ∧
+    Http3Spec.lookupSetting (settingsParameters settings) 7 = some settings.blocked ∧
+    Http3Spec.lookupSetting (settingsParameters settings) 1 = some settings.table := by
+  cases settings with
+  | mk fields table blocked =>
+    cases fields <;> simp [settingsParameters, Http3Spec.lookupSetting]
+
+/-- RFC 9114 section 7.2.4.2: the engine's early-data admission is the
+protocol's. A server whose local SETTINGS are `EarlyCompatible` with the
+remembered ones may accept 0-RTT (`Http3Spec.CanAcceptZeroRtt`): the remembered
+settings are compatible with its current ones, and its own SETTINGS frame is
+the frame the protocol requires to exist. -/
+theorem early_acceptance_protocol (old : Settings) (fresh : List Setting)
+    (compatible : EarlyCompatible old (settingsValues fresh)) :
+    Http3Spec.CanAcceptZeroRtt
+      { role := .server, settings := Http3Spec.SettingsValues.ofParams fresh }
+      (some (settingsParameters old)) := by
+  have joined := early_settings_protocol (settingsParameters old) fresh
+  rw [settings_parameters_values] at joined
+  obtain ⟨six, seven, one⟩ := settings_parameters_lookup old
+  have fieldRule : (match old.fields, Http3Spec.lookupSetting fresh 6 with
+      | none, none => True
+      | some n, some m => n ≤ m
+      | _, _ => False) := compatible.1
+  have blockedRule : old.blocked ≤ (Http3Spec.lookupSetting fresh 7).getD 0 := compatible.2.1
+  have tableRule : old.table ≠ 0 → (Http3Spec.lookupSetting fresh 1).getD 0 = old.table :=
+    compatible.2.2
+  refine ⟨rfl, ?_, fresh, rfl, (joined.mp compatible).1, fun _ present => present⟩
+  unfold Http3Spec.rememberedCompatible
+  simp only [Http3Spec.SettingsValues.ofParams, Http3Spec.SettingId.maxFieldSectionSize,
+    Http3Spec.SettingId.qpackBlockedStreams, Http3Spec.SettingId.qpackMaxTableCapacity,
+    six, seven, one, Option.getD_some]
+  cases current : Http3Spec.lookupSetting fresh 6 <;> cases remembered : old.fields <;>
+    simp only [current, remembered] at fieldRule <;>
+    simp <;> omega
+
+/-- RFC 9114 section 7.2.4.2: every valid server start that accepted early
+data satisfies the protocol's acceptance rule for its local SETTINGS. -/
+theorem negotiated_early_protocol {c : Config} {n : Negotiated} (valid : NegotiatedValid c n)
+    (server : c.role = .server) (accepted : n.earlyAccepted = true) :
+    ∃ old, n.remembered = some old ∧
+      Http3Spec.CanAcceptZeroRtt
+        { role := .server, settings := Http3Spec.SettingsValues.ofParams c.localSettings }
+        (some (settingsParameters old)) := by
+  obtain ⟨old, remembered, compatible⟩ := valid.2.2.2.2 server accepted
+  exact ⟨old, remembered, early_acceptance_protocol old c.localSettings compatible⟩
+
 def settingsMeaning (c : Config) (state : Connection) : Http3Spec.ConnState :=
   { controlMeaning c state with zeroRttAccepted :=
       if state.negotiated.earlyAccepted then some (settingsParameters (state.negotiated.remembered.getD {})) else none }
@@ -204,6 +252,9 @@ theorem settings_protocol (c : Config) (state : Connection) (id : Nat) (row : St
           · simp [controlFrame, seen, bad, capacity, early, putStream]
 
 #print axioms settings_parameters_values
+#print axioms settings_parameters_lookup
+#print axioms early_acceptance_protocol
+#print axioms negotiated_early_protocol
 #print axioms settings_parameters_bounds
 #print axioms settings_well_formed
 #print axioms settings_payload
