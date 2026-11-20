@@ -5,7 +5,7 @@ public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_class_exact_loop
 public import FictionetProtoHttp1.Groups.http1_uri_path
 public import FictionetProtoHttp1.Groups.http1_send_Headers
-public import FictionetProtoHttp1.Groups.http1_send_Headers_name
+public import FictionetProtoHttp1.Groups.http1_send_same_loop
 public import FictionetProtoHttp1.Groups.http1_send_Headers_combined_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

@@ -119,13 +119,197 @@ macro "ci_names" : tactic =>
 
 /-! ## `header_only`: `headerOnlyField` -/
 
-/-- `send::header_only`: the fields RFC 9110 6.5.1 keeps out of trailers. -/
+section HeaderOnly
+
+open Http1Spec
+
+theorem ciEq_decide (n c : Bytes) : ciEq n c = decide (lowerBytes n = lowerBytes c) := by
+  unfold ciEq
+  cases h : decide (lowerBytes n = lowerBytes c)
+  · exact beq_false_of_ne (of_decide_eq_false h)
+  · exact beq_iff_eq.mpr (of_decide_eq_true h)
+
+/-- A name is among `cs` exactly when it is among those of its length. -/
+theorem any_len (L : Bytes) : ∀ cs : List Bytes,
+    cs.any (fun c => decide (L = c)) =
+      (cs.filter (fun c => c.length == L.length)).any (fun c => decide (L = c))
+  | [] => rfl
+  | c :: cs => by
+    by_cases hl : c.length = L.length
+    · simp [hl, any_len L cs]
+    · have e : decide (L = c) = false := decide_eq_false (fun e => hl (by rw [e]))
+      simp [hl, e, any_len L cs]
+
+/-- `headerOnlyField` as a lookup among the names of the same length, in lower
+case. -/
+theorem headerOnlyField_lower (n : Bytes) :
+    headerOnlyField n = ((headerOnlyNames.map lowerBytes).filter
+      (fun c => c.length == (lowerBytes n).length)).any (fun c => decide (lowerBytes n = c)) := by
+  unfold headerOnlyField
+  rw [← any_len, List.any_map]
+  simp only [Function.comp_def, ciEq_decide]
+
+theorem headerOnly_len_1 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 1) =
+      [str "*"] := by
+  decide +kernel
+
+theorem headerOnly_len_2 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 2) =
+      [str "te"] := by
+  decide +kernel
+
+theorem headerOnly_len_3 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 3) =
+      [str "via", str "age"] := by
+  decide +kernel
+
+theorem headerOnly_len_4 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 4) =
+      [str "date", str "from", str "host", str "vary"] := by
+  decide +kernel
+
+theorem headerOnly_len_5 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 5) =
+      [str "allow", str "range", str "close"] := by
+  decide +kernel
+
+theorem headerOnly_len_6 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 6) =
+      [str "accept", str "expect", str "server", str "pragma"] := by
+  decide +kernel
+
+theorem headerOnly_len_7 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 7) =
+      [str "referer", str "trailer", str "upgrade", str "expires", str "warning"] := by
+  decide +kernel
+
+theorem headerOnly_len_8 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 8) =
+      [str "if-match", str "if-range", str "location"] := by
+  decide +kernel
+
+theorem headerOnly_len_10 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 10) =
+      [str "connection", str "user-agent"] := by
+  decide +kernel
+
+theorem headerOnly_len_11 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 11) =
+      [str "retry-after"] := by
+  decide +kernel
+
+theorem headerOnly_len_12 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 12) =
+      [str "content-type", str "max-forwards", str "mime-version"] := by
+  decide +kernel
+
+theorem headerOnly_len_13 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 13) =
+      [str "authorization", str "content-range", str "if-none-match", str "last-modified", str "cache-control"] := by
+  decide +kernel
+
+theorem headerOnly_len_14 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 14) =
+      [str "accept-charset", str "content-length"] := by
+  decide +kernel
+
+theorem headerOnly_len_15 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 15) =
+      [str "accept-encoding", str "accept-language"] := by
+  decide +kernel
+
+theorem headerOnly_len_16 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 16) =
+      [str "content-encoding", str "content-language", str "content-location", str "www-authenticate"] := by
+  decide +kernel
+
+theorem headerOnly_len_17 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 17) =
+      [str "if-modified-since", str "transfer-encoding"] := by
+  decide +kernel
+
+theorem headerOnly_len_18 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 18) =
+      [str "proxy-authenticate"] := by
+  decide +kernel
+
+theorem headerOnly_len_19 :
+    (headerOnlyNames.map lowerBytes).filter (fun c => c.length == 19) =
+      [str "if-unmodified-since", str "proxy-authorization"] := by
+  decide +kernel
+
+theorem headerOnly_lens :
+    (headerOnlyNames.map lowerBytes).all (fun c => [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].contains c.length) = true := by
+  decide +kernel
+
+/-- Closes `ok (decide (L = sb w₁) || …) = ok ([str "w₁", …].any …)`, where each
+translated literal `wᵢ` is the spec name: the two sides are split down to
+`sb wᵢ = str "wᵢ"`, which is a closed fact. -/
+macro "lower_names" : tactic =>
+  `(tactic| (
+    simp only [List.any_cons, List.any_nil, Bool.or_false, Bool.or_assoc]
+    repeat' (first | rfl | decide +kernel | congr 1)))
+
+/-- `send::header_only`: the fields RFC 9110 6.5.1 keeps out of trailers
+(`headerOnlyField`), found by length and then among the names of that length. -/
 theorem header_only_spec (nm : Slice U8) :
-    http1.send.header_only nm = ok (Http1Spec.headerOnlyField (sb nm)) := by
+    http1.send.header_only nm = ok (headerOnlyField (sb nm)) := by
+  have hl : (lowerBytes (sb nm)).length = (Slice.len nm).val := by
+    simp [lowerBytes, sb, specBytes, Slice.len]
+  have hlen_of : ∀ k : Nat, (Slice.len nm).val = k → (Slice.len nm).val = k := fun _ h => h
+  rw [headerOnlyField_lower, hl]
   unfold http1.send.header_only
-  simp only [lift, send_same_spec, bind_ok]
-  unfold Http1Spec.headerOnlyField
-  ci_names
+  simp only [lift, bind_ok, same_spec]
+  split
+  · rw [hlen_of 1 (by assumption), headerOnly_len_1]
+    lower_names
+  · rw [hlen_of 2 (by assumption), headerOnly_len_2]
+    lower_names
+  · rw [hlen_of 3 (by assumption), headerOnly_len_3]
+    lower_names
+  · rw [hlen_of 4 (by assumption), headerOnly_len_4]
+    lower_names
+  · rw [hlen_of 5 (by assumption), headerOnly_len_5]
+    lower_names
+  · rw [hlen_of 6 (by assumption), headerOnly_len_6]
+    lower_names
+  · rw [hlen_of 7 (by assumption), headerOnly_len_7]
+    lower_names
+  · rw [hlen_of 8 (by assumption), headerOnly_len_8]
+    lower_names
+  · rw [hlen_of 10 (by assumption), headerOnly_len_10]
+    lower_names
+  · rw [hlen_of 11 (by assumption), headerOnly_len_11]
+    lower_names
+  · rw [hlen_of 12 (by assumption), headerOnly_len_12]
+    lower_names
+  · rw [hlen_of 13 (by assumption), headerOnly_len_13]
+    lower_names
+  · rw [hlen_of 14 (by assumption), headerOnly_len_14]
+    lower_names
+  · rw [hlen_of 15 (by assumption), headerOnly_len_15]
+    lower_names
+  · rw [hlen_of 16 (by assumption), headerOnly_len_16]
+    lower_names
+  · rw [hlen_of 17 (by assumption), headerOnly_len_17]
+    lower_names
+  · rw [hlen_of 18 (by assumption), headerOnly_len_18]
+    lower_names
+  · rw [hlen_of 19 (by assumption), headerOnly_len_19]
+    lower_names
+  · have hnil : (headerOnlyNames.map lowerBytes).filter
+        (fun c => c.length == (Slice.len nm).val) = [] := by
+      rw [List.filter_eq_nil_iff]
+      intro c hc
+      have hc' := List.all_eq_true.mp headerOnly_lens c hc
+      simp at hc'
+      simp only [beq_iff_eq]
+      rcases hc' with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h <;> simp_all
+    rw [hnil]
+    rfl
+
+end HeaderOnly
 
 #print axioms send_same_spec
 #print axioms header_only_spec

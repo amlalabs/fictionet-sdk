@@ -307,17 +307,19 @@ theorem recvFieldSection_strict_iff (ch : Choices) (h : StrictLines ch) (afterSt
     exact ⟨norms, fls, fls, h1, h2, h3, h4⟩
 
 /-- Join each line that starts with whitespace onto the line before it with one
-SP in place of the obs-fold. `cur` is the logical line being built. One pass. -/
-def unfoldGo (cur : Bytes) : List Bytes → List Bytes
-  | [] => [cur]
+SP in place of the obs-fold. The logical line being built is `acc ++ cur`:
+`acc` is what earlier folds joined, SP included, and `cur` the last physical
+line, whose closing whitespace the next fold takes. One pass. -/
+def unfoldGo (acc cur : Bytes) : List Bytes → List Bytes
+  | [] => [acc ++ cur]
   | l :: ls =>
-    if startsWs l then unfoldGo (dropWsRight cur ++ [bSP] ++ dropWsLeft l) ls
-    else cur :: unfoldGo l ls
+    if startsWs l then unfoldGo (acc ++ dropWsRight cur ++ [bSP]) (dropWsLeft l) ls
+    else (acc ++ cur) :: unfoldGo [] l ls
 
 /-- The logical lines of a section whose obs-folds are replaced. -/
 def unfoldLines : List Bytes → List Bytes
   | [] => []
-  | l :: ls => unfoldGo l ls
+  | l :: ls => unfoldGo [] l ls
 
 /-- A field section with each obs-fold replaced by one SP. The first line may
 not start with whitespace: there is no field line before it to continue. -/
@@ -416,21 +418,23 @@ theorem replicate_one_all (n : Nat) : (List.replicate n 1).all (· ≥ 1) = true
 
 /-- The pass joins the lines that start with whitespace onto the current line,
 one SP for each obs-fold, and starts again at the next line that does not. -/
-theorem unfoldGo_append : ∀ (conts : List Bytes) (cur : Bytes) (rest : List Bytes),
+theorem unfoldGo_append : ∀ (conts : List Bytes) (acc cur : Bytes) (rest : List Bytes),
     conts.all startsWs = true → (∀ r, rest.head? = some r → startsWs r = false) →
-      unfoldGo cur (conts ++ rest) =
-        joinFold cur conts (List.replicate conts.length 1) :: unfoldLines rest
-  | [], _, [], _, _ => rfl
-  | [], cur, r :: rs, _, hr => by
-    show (if startsWs r = true then _ else cur :: unfoldGo r rs) = cur :: unfoldGo r rs
+      unfoldGo acc cur (conts ++ rest) =
+        joinFoldAcc acc cur conts (List.replicate conts.length 1) :: unfoldLines rest
+  | [], _, _, [], _, _ => rfl
+  | [], acc, cur, r :: rs, _, hr => by
+    show (if startsWs r = true then _ else (acc ++ cur) :: unfoldGo [] r rs) =
+      (acc ++ cur) :: unfoldGo [] r rs
     rw [ite_eq_right (by rw [hr r rfl]; exact Bool.false_ne_true)]
-  | c :: cs, cur, rest, hc, hr => by
+  | c :: cs, acc, cur, rest, hc, hr => by
     simp only [List.all_cons, Bool.and_eq_true] at hc
-    show (if startsWs c = true then unfoldGo (dropWsRight cur ++ [bSP] ++ dropWsLeft c) (cs ++ rest)
-      else _) = joinFold (dropWsRight cur ++ List.replicate 1 bSP ++ dropWsLeft c) cs
+    show (if startsWs c = true then
+        unfoldGo (acc ++ dropWsRight cur ++ [bSP]) (dropWsLeft c) (cs ++ rest)
+      else _) = joinFoldAcc (acc ++ dropWsRight cur ++ List.replicate 1 bSP) (dropWsLeft c) cs
         (List.replicate cs.length 1) :: unfoldLines rest
     rw [ite_eq_left hc.1]
-    exact unfoldGo_append cs _ rest hc.2 hr
+    exact unfoldGo_append cs _ _ rest hc.2 hr
 
 /-- The joined lines are an unfolding the spec allows. -/
 theorem unfold_unfoldLines : ∀ (n : Nat) (ls : List Bytes), ls.length ≤ n →
@@ -441,7 +445,7 @@ theorem unfold_unfoldLines : ∀ (n : Nat) (ls : List Bytes), ls.length ≤ n �
     have hs := List.takeWhile_append_dropWhile (p := startsWs) (l := ls)
     have hd := dropWhile_head? startsWs ls
     have hlen := dropWhile_length_le startsWs ls
-    have e := unfoldGo_append (ls.takeWhile startsWs) l (ls.dropWhile startsWs)
+    have e := unfoldGo_append (ls.takeWhile startsWs) [] l (ls.dropWhile startsWs)
       (takeWhile_all startsWs ls) hd
     have hu := Unfold.line (allowFold := true) (l := l) (conts := ls.takeWhile startsWs)
       (rest := ls.dropWhile startsWs) (ks := List.replicate (ls.takeWhile startsWs).length 1)
@@ -449,18 +453,18 @@ theorem unfold_unfoldLines : ∀ (n : Nat) (ls : List Bytes), ls.length ≤ n �
       (replicate_one_all _)
       (unfold_unfoldLines n _ (by simp only [List.length_cons] at hn; omega) hd)
     rw [hs] at e hu
-    show Unfold true (l :: ls) (unfoldGo l ls)
+    show Unfold true (l :: ls) (unfoldGo [] l ls)
     rw [e]
     exact hu
 
 /-- No line starts with whitespace: there is nothing to join. -/
 theorem unfoldGo_plain : ∀ (ls : List Bytes) (cur : Bytes), (∀ l ∈ ls, startsWs l = false) →
-    unfoldGo cur ls = cur :: ls
+    unfoldGo [] cur ls = cur :: ls
   | [], _, _ => rfl
   | l :: ls, cur, h => by
-    show (if startsWs l = true then _ else cur :: unfoldGo l ls) = cur :: l :: ls
+    show (if startsWs l = true then _ else ([] ++ cur) :: unfoldGo [] l ls) = cur :: l :: ls
     rw [ite_eq_right (by rw [h l (List.mem_cons_self ..)]; exact Bool.false_ne_true),
-      unfoldGo_plain ls l (fun x hx => h x (List.mem_cons_of_mem _ hx))]
+      unfoldGo_plain ls l (fun x hx => h x (List.mem_cons_of_mem _ hx)), List.nil_append]
 
 theorem unfoldLines_plain (ls : List Bytes) (h : ∀ l ∈ ls, startsWs l = false) :
     unfoldLines ls = ls := by
@@ -730,21 +734,129 @@ theorem sameShape_join {a b : Bytes} (h : SameShape a b) (c : Bytes) (k k' : Nat
   obtain ⟨z1, z2⟩ := h2 hj
   exact ⟨by rw [x1, y1, z1], by rw [x2, y2, z2]⟩
 
+/-- `sameShape_join` with different octets after the SP, that are field-value
+octets together. -/
+theorem sameShape_join_values {a b : Bytes} (h : SameShape a b) (c c' : Bytes) (k k' : Nat)
+    (hc : c.all valueOctet = c'.all valueOctet) :
+    SameShape (dropWsRight a ++ List.replicate (k + 1) bSP ++ c)
+      (dropWsRight b ++ List.replicate (k' + 1) bSP ++ c') := by
+  obtain ⟨ja1, ja2⟩ := join_shape a c k
+  obtain ⟨jb1, jb2⟩ := join_shape b c' k'
+  obtain ⟨h1, h2⟩ := h
+  refine ⟨by rw [ja1, jb1, h1], fun hj => ?_⟩
+  rw [ja1] at hj
+  obtain ⟨x1, x2⟩ := ja2 hj
+  obtain ⟨y1, y2⟩ := jb2 (by rw [← h1]; exact hj)
+  obtain ⟨z1, z2⟩ := h2 hj
+  exact ⟨by rw [x1, y1, z1], by rw [x2, y2, z2, hc]⟩
+
+/-! ### Octets that differ only in the length of runs of SP -/
+
+/-- Two octet strings that are the same but for the length of some runs of SP,
+one or more on both sides: one field line joined with different numbers of SP
+for its obs-folds. -/
+inductive SpRun : Bytes → Bytes → Prop
+  | nil : SpRun [] []
+  | cons (x : Byte) {a b : Bytes} : SpRun a b → SpRun (x :: a) (x :: b)
+  | run (k k' : Nat) {a b : Bytes} : SpRun a b →
+      SpRun (List.replicate (k + 1) bSP ++ a) (List.replicate (k' + 1) bSP ++ b)
+
+theorem SpRun.refl : ∀ a : Bytes, SpRun a a
+  | [] => .nil
+  | x :: a => .cons x (SpRun.refl a)
+
+theorem SpRun.append {a b : Bytes} (h : SpRun a b) {c d : Bytes} (h' : SpRun c d) :
+    SpRun (a ++ c) (b ++ d) := by
+  induction h with
+  | nil => simpa using h'
+  | cons x _ ih => exact .cons x ih
+  | run k k' _ ih => simpa [List.append_assoc] using SpRun.run k k' ih
+
+/-- The same continuation lines joined with different numbers of SP differ only
+in the length of those runs. -/
+theorem joinFold_spRun (conts : List Bytes) : ∀ (l : Bytes) (ks ks' : List Nat),
+    ks.length = conts.length → ks'.length = conts.length → ks.all (· ≥ 1) = true →
+      ks'.all (· ≥ 1) = true → SpRun (joinFold l conts ks) (joinFold l conts ks') := by
+  induction conts with
+  | nil =>
+    intro l ks ks' _ _ _ _
+    rw [joinFold_nil, joinFold_nil]
+    exact SpRun.refl l
+  | cons c cs ih =>
+    intro l ks ks' hl hl' hk hk'
+    cases ks with
+    | nil => cases hl
+    | cons k ks =>
+      cases ks' with
+      | nil => cases hl'
+      | cons k' ks' =>
+        simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at hk hk'
+        obtain ⟨k0, rfl⟩ : ∃ k0, k = k0 + 1 := ⟨k - 1, by omega⟩
+        obtain ⟨k0', rfl⟩ : ∃ k0', k' = k0' + 1 := ⟨k' - 1, by omega⟩
+        rw [joinFold_cons, joinFold_cons, List.append_assoc, List.append_assoc]
+        exact (SpRun.refl _).append (SpRun.run k0 k0'
+          (ih _ ks ks' (Nat.succ.inj hl) (Nat.succ.inj hl') hk.2 hk'.2))
+
+/-- A predicate SP satisfies holds of all of one exactly when of all of the other. -/
+theorem SpRun.all {p : Byte → Bool} (hp : p bSP = true) {a b : Bytes} (h : SpRun a b) :
+    a.all p = b.all p := by
+  have hr : ∀ k, (List.replicate k bSP).all p = true := fun k =>
+    List.all_eq_true.mpr fun x hx => by rw [List.eq_of_mem_replicate hx]; exact hp
+  induction h with
+  | nil => rfl
+  | cons x _ ih => simp [ih]
+  | run k k' _ ih => rw [List.all_append, List.all_append, hr, hr, ih]
+
+/-- SP is no name octet, so the name before the first SP is the same. -/
+theorem SpRun.tchar {a b : Bytes} (h : SpRun a b) :
+    a.takeWhile isTchar = b.takeWhile isTchar ∧
+      SpRun (a.dropWhile isTchar) (b.dropWhile isTchar) := by
+  have hsp : isTchar bSP = false := by decide
+  induction h with
+  | nil => exact ⟨rfl, .nil⟩
+  | @cons x a b h ih =>
+    by_cases hx : isTchar x = true
+    · simp only [List.takeWhile_cons, List.dropWhile_cons, hx, ite_true]
+      exact ⟨by rw [ih.1], ih.2⟩
+    · simp only [List.takeWhile_cons, List.dropWhile_cons, hx, Bool.false_eq_true, ite_false]
+      exact ⟨trivial, .cons x h⟩
+  | @run k k' a b h _ =>
+    simp only [List.replicate_succ, List.cons_append, List.takeWhile_cons, List.dropWhile_cons,
+      hsp, Bool.false_eq_true, ite_false]
+    exact ⟨trivial, by simpa [List.replicate_succ] using SpRun.run k k' h⟩
+
+/-- Whether a line starts with a name and a colon, and what follows the colon,
+up to the length of runs of SP. -/
+theorem SpRun.shape {a b : Bytes} (h : SpRun a b) :
+    hasName a = hasName b ∧ (hasName a = true → SpRun (afterColon a) (afterColon b)) := by
+  obtain ⟨ht, hd⟩ := h.tchar
+  unfold hasName afterColon
+  rw [ht]
+  generalize b.takeWhile isTchar = n
+  generalize a.dropWhile isTchar = D at hd
+  generalize b.dropWhile isTchar = D' at hd
+  cases hd with
+  | nil => exact ⟨rfl, fun h => by cases h⟩
+  | cons x h => exact ⟨rfl, fun _ => h⟩
+  | run k k' h =>
+    have e : (bSP == bColon) = false := by decide
+    simp [List.replicate_succ, e]
+
+theorem SpRun.sameShape {a b : Bytes} (h : SpRun a b) : SameShape a b := by
+  obtain ⟨h1, h2⟩ := h.shape
+  exact ⟨h1, fun hn => ⟨h.tchar.1, (h2 hn).all (by decide)⟩⟩
+
 /-- The same continuation lines joined with different numbers of SP. -/
 theorem joinFold_sameShape (conts : List Bytes) : ∀ (ks ks' : List Nat) (a b : Bytes),
     ks.length = conts.length → ks'.length = conts.length → ks.all (· ≥ 1) = true →
       ks'.all (· ≥ 1) = true → SameShape a b →
         SameShape (joinFold a conts ks) (joinFold b conts ks') := by
-  induction conts with
+  cases conts with
   | nil =>
-    intro ks ks' a b hl hl' _ _ h
-    cases ks with
-    | cons _ _ => cases hl
-    | nil =>
-      cases ks' with
-      | cons _ _ => cases hl'
-      | nil => exact h
-  | cons c cs ih =>
+    intro ks ks' a b _ _ _ _ h
+    rw [joinFold_nil, joinFold_nil]
+    exact h
+  | cons c cs =>
     intro ks ks' a b hl hl' hk hk' h
     cases ks with
     | nil => cases hl
@@ -755,8 +867,10 @@ theorem joinFold_sameShape (conts : List Bytes) : ∀ (ks ks' : List Nat) (a b :
         simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at hk hk'
         obtain ⟨k0, rfl⟩ : ∃ k0, k = k0 + 1 := ⟨k - 1, by omega⟩
         obtain ⟨k0', rfl⟩ : ∃ k0', k' = k0' + 1 := ⟨k' - 1, by omega⟩
-        exact ih ks ks' _ _ (Nat.succ.inj hl) (Nat.succ.inj hl') hk.2 hk'.2
-          (sameShape_join h (dropWsLeft c) k0 k0')
+        rw [joinFold_cons, joinFold_cons]
+        exact sameShape_join_values h _ _ k0 k0'
+          ((joinFold_spRun cs (dropWsLeft c) ks ks' (Nat.succ.inj hl) (Nat.succ.inj hl') hk.2
+            hk'.2).all (by decide))
 
 theorem parseFieldLine_sameShape {a b : Bytes} {f : Field} (h : SameShape a b)
     (hp : parseFieldLine a = some f) : ∃ f0, parseFieldLine b = some f0 ∧ f0.name = f.name := by
@@ -786,8 +900,8 @@ theorem unfold_one_sp {kept logical : List Bytes} (hu : Unfold true kept logical
         (joinFold_sameShape conts ks (List.replicate conts.length 1) l l hk List.length_replicate
           hks (replicate_one_all _) ⟨rfl, fun _ => ⟨rfl, rfl⟩⟩) hp
       refine ⟨f0 :: fs0, ?_, by rw [List.map_cons, List.map_cons, hf0, hn0]⟩
-      show Each2 _ (unfoldGo l (conts ++ rest)) _
-      rw [unfoldGo_append conts l rest hc hr]
+      show Each2 _ (unfoldGo [] l (conts ++ rest)) _
+      rw [unfoldGo_append conts [] l rest hc hr]
       exact Each2.cons hp0 h0
 
 /-- The spec lets each obs-fold become any number of SP, so a section can decode

@@ -6,7 +6,7 @@ public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_Headers_new_loop
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
-public import FictionetProtoHttp1.Groups.http1_send_Headers_name
+public import FictionetProtoHttp1.Groups.http1_send_same_loop
 public import FictionetProtoHttp1.Groups.http1_send_Headers_combined_loop
 public import FictionetProtoHttp1.Groups.http1_send_Headers_option_loop
 public import FictionetProtoHttp1.Groups.http1_send_qvalue_loop
