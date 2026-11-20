@@ -2,9 +2,14 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.control_min64
+public import FictionetEngineTcp.Groups.types_Services
+public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_mask
 public import FictionetEngineTcp.Groups.send_ones
+public import FictionetEngineTcp.Groups.receive_Window_affected
+public import FictionetEngineTcp.Groups.receive_Window_bit_before
+public import FictionetEngineTcp.Groups.types_Payload_bytes
 public import FictionetEngineTcp.Groups.receive_lowest_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -144,5 +149,46 @@ def receive.Window.set_bits
   Result (receive.Window N WORDS)
   := do
   receive.Window.set_bits_loop0 self data data_at high low budget
+
+/-- [fictionet_engine_tcp::receive::{fictionet_engine_tcp::receive::Window<N, WORDS>}::retain]:
+    Source: 'engines/tcp/src/receive.rs'
+    Visibility: public -/
+def receive.Window.retain
+  {N : Std.Usize} {WORDS : Std.Usize} (self : receive.Window N WORDS)
+  (data : Slice Std.U8) (data_at : Std.U64) (low : Std.U64) (high : Std.U64)
+  (budget : Std.U64) :
+  Result (receive.Window N WORDS)
+  := do
+  let «to» ← receive.Window.affected N WORDS low high
+  let before ← receive.Window.starts self low «to»
+  let self1 ← receive.Window.set_bits self data data_at low high budget
+  let after ← receive.Window.starts self1 low «to»
+  let i ← self1.runs - before
+  let i1 ← i + after
+  ok { self1 with runs := i1 }
+
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::retain_text]:
+    Source: 'engines/tcp/src/rules.rs' -/
+def rules.Tcp.retain_text
+  {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
+  : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
+  {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
+  core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (typesServicesInst : types.Services S B)
+  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (p : types.Segment B) (first : Std.U64) (low : Std.U64) (high : Std.U64)
+  (budget : Std.U64) :
+  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  := do
+  if low >= high
+  then ok self
+  else
+    if budget = 0#u64
+    then ok self
+    else
+      let s ← types.Payload.bytes coreconvertAsRefBSliceU8Inst p.payload
+      let w ← receive.Window.retain self.window s first low high budget
+      ok { self with window := w }
 
 end fictionet_engine_tcp
