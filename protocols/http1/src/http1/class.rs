@@ -150,10 +150,8 @@ fn in_lane<C: Class>(window: &[u8; LANE], at: usize) -> bool {
 /// How many octets `leading` looks at together.
 const BLOCK: usize = 64;
 
-/// The count of leading bytes of `bytes[from..]` that are in `C`, with
-/// masked lanes. `leading` compares a block at a time only where a whole
-/// block is left; the last octets of a slice it would take one by one. Here
-/// they are read a lane at a time.
+/// The count of leading bytes of `bytes[from..]` that are in `C`, read with
+/// masked lanes.
 #[inline]
 pub(super) fn scan<C: Class>(bytes: &[u8], from: usize) -> usize {
     scan_by::<C>(bytes, from, Lanes::Masked)
@@ -165,13 +163,22 @@ pub(super) fn scan_listed<C: Class>(bytes: &[u8], from: usize) -> usize {
     scan_by::<C>(bytes, from, Lanes::Listed)
 }
 
-/// The count of leading bytes of `bytes[from..]` that are in `C`, with
-/// `lanes` for the octets after the last whole block.
+/// The count of leading bytes of `bytes[from..]` that are in `C`. Masked
+/// lanes read the first block, where most runs end, as each lane finds its
+/// end in a few instructions; `leading` reads on from there. Listed lanes
+/// read only what `leading` leaves after its last whole block.
 #[inline(always)]
 fn scan_by<C: Class>(bytes: &[u8], from: usize, lanes: Lanes) -> usize {
     let rest = tail(bytes, from);
     if rest.len() >= BLOCK {
-        return leading::<C>(rest);
+        if matches!(lanes, Lanes::Listed) {
+            return leading::<C>(rest);
+        }
+        let first = in_lanes::<C>(part(rest, 0, BLOCK), lanes);
+        if first < BLOCK {
+            return first;
+        }
+        return BLOCK.wrapping_add(leading::<C>(tail(rest, BLOCK)));
     }
     if rest.len() <= 1 {
         // A stream that comes an octet at a time: no block for one octet.
@@ -187,8 +194,14 @@ fn scan_by<C: Class>(bytes: &[u8], from: usize, lanes: Lanes) -> usize {
     if rest.len() < LANE {
         return leading_short::<C>(rest);
     }
-    // Lanes read in place, then the last lane of the rest, which overlaps
-    // octets already found in `C`.
+    in_lanes::<C>(rest, lanes)
+}
+
+/// The count of leading bytes of `rest`, at least `LANE` of them, that are
+/// in `C`: lanes read in place, then the last lane of the rest, which
+/// overlaps octets already found in `C`.
+#[inline(always)]
+fn in_lanes<C: Class>(rest: &[u8], lanes: Lanes) -> usize {
     let last = rest.len().wrapping_sub(LANE);
     let mut n = 0usize;
     while n < last {
