@@ -1,4 +1,7 @@
-//! A lower machine with two faces, and an upper machine on each.
+//! A lower machine with two faces, and an upper machine on each. A fork
+//! still shows its lower machine's other faces, so a third upper machine
+//! stands on a third face as the upper machine of a `Stack`:
+//! `Stack::new(Fork::new(lower, first, second), third)`.
 
 use super::{Adapter, Convert, Down, Stack, Up, rest, settle};
 use crate::{Holds, Room, SM, Source, Time, Wake};
@@ -345,5 +348,169 @@ where
 {
     fn wake(&self) -> Option<Time> {
         self.0.wake()
+    }
+}
+
+/// From above the lower machine, on a face neither upper machine stands
+/// on: the lower machine takes `inputs`, then the three settle. With the
+/// three impls after it, a fork shows its lower machine's other faces as
+/// `Trunk` does, so a third upper machine can stand on one of them.
+impl<I, L, P, Q, A, C> SM<Down<I>> for Fork<L, P, Q, A, C>
+where
+    A: Adapter,
+    C: Adapter,
+    L: SM<Down<I>>
+        + Source<Up<A::LowerGives>>
+        + Holds<Up<A::LowerGives>>
+        + SM<Down<A::LowerTakes>>
+        + Room<Down<A::LowerTakes>>
+        + Source<Up<C::LowerGives>>
+        + Holds<Up<C::LowerGives>>
+        + SM<Down<C::LowerTakes>>
+        + Room<Down<C::LowerTakes>>
+        + Wake,
+    P: SM<Up<A::UpperTakes>>
+        + Room<Up<A::UpperTakes>>
+        + Source<Down<A::UpperGives>>
+        + Holds<Down<A::UpperGives>>
+        + Wake,
+    Q: SM<Up<C::UpperTakes>>
+        + Room<Up<C::UpperTakes>>
+        + Source<Down<C::UpperGives>>
+        + Holds<Down<C::UpperGives>>
+        + Wake,
+{
+    fn step<S: Source<Down<I>>>(&mut self, now: Time, inputs: &mut S) -> Option<Time> {
+        settle::<Down<I>, Up<C::UpperTakes>, Down<C::LowerTakes>, _, _, _, _>(
+            now,
+            inputs,
+            &mut self.0.lower,
+            &mut self.0.upper,
+        )
+    }
+}
+
+/// From above the lower machine's other faces: its room.
+impl<I, L, P, Q, A, C> Room<Down<I>> for Fork<L, P, Q, A, C>
+where
+    L: Room<Down<I>>,
+{
+    fn room(&self) -> bool {
+        self.0.lower.machine.room()
+    }
+}
+
+/// Upward: what the lower machine gives on its other faces.
+impl<O, L, P, Q, A, C> Source<Up<O>> for Fork<L, P, Q, A, C>
+where
+    L: Source<Up<O>>,
+{
+    fn next(&mut self) -> Option<Up<O>> {
+        self.0.lower.machine.next()
+    }
+
+    fn ready(&self) -> &[Up<O>] {
+        self.0.lower.machine.ready()
+    }
+
+    fn skip(&mut self, n: usize) {
+        self.0.lower.machine.skip(n);
+    }
+}
+
+impl<O, L, P, Q, A, C> Holds<Up<O>> for Fork<L, P, Q, A, C>
+where
+    L: Holds<Up<O>>,
+{
+    fn holds(&self) -> bool {
+        self.0.lower.machine.holds()
+    }
+}
+
+/// A fork with a third upper machine on its lower machine's third face,
+/// joined by `D`: `Stack::new(Fork::new(lower, first, second), third)`. The
+/// third upper machine is the stack's own upper machine: its step from
+/// above is the stack's, and what it gives up is the stack's. The first
+/// two keep the fork's names.
+impl<L, P, Q, R, A, C, D> Stack<Fork<L, P, Q, A, C>, R, D>
+where
+    A: Adapter,
+    C: Adapter,
+    D: Adapter,
+    L: Source<Up<A::LowerGives>>
+        + Holds<Up<A::LowerGives>>
+        + SM<Down<A::LowerTakes>>
+        + Room<Down<A::LowerTakes>>
+        + Source<Up<C::LowerGives>>
+        + Holds<Up<C::LowerGives>>
+        + SM<Down<C::LowerTakes>>
+        + Room<Down<C::LowerTakes>>
+        + Source<Up<D::LowerGives>>
+        + Holds<Up<D::LowerGives>>
+        + SM<Down<D::LowerTakes>>
+        + Room<Down<D::LowerTakes>>
+        + Wake,
+    P: SM<Up<A::UpperTakes>>
+        + Room<Up<A::UpperTakes>>
+        + Source<Down<A::UpperGives>>
+        + Holds<Down<A::UpperGives>>
+        + Wake,
+    Q: SM<Up<C::UpperTakes>>
+        + Room<Up<C::UpperTakes>>
+        + Source<Down<C::UpperGives>>
+        + Holds<Down<C::UpperGives>>
+        + Wake,
+    R: SM<Up<D::UpperTakes>>
+        + Room<Up<D::UpperTakes>>
+        + Source<Down<D::UpperGives>>
+        + Holds<Down<D::UpperGives>>
+        + Wake,
+{
+    /// From above the first upper machine: it takes `inputs`.
+    pub fn step_first<I, S>(&mut self, now: Time, inputs: &mut S) -> Option<Time>
+    where
+        S: Source<Down<I>>,
+        P: SM<Down<I>>,
+    {
+        let ahead = self.lower.machine.step_first(now, inputs);
+        rest::<Up<D::UpperTakes>, Down<D::LowerTakes>, _, _, _>(
+            now,
+            ahead,
+            &mut self.lower,
+            &mut self.upper,
+        )
+    }
+
+    /// From above the second upper machine: it takes `inputs`.
+    pub fn step_second<I, S>(&mut self, now: Time, inputs: &mut S) -> Option<Time>
+    where
+        S: Source<Down<I>>,
+        Q: SM<Down<I>>,
+    {
+        let ahead = self.lower.machine.step_second(now, inputs);
+        rest::<Up<D::UpperTakes>, Down<D::LowerTakes>, _, _, _>(
+            now,
+            ahead,
+            &mut self.lower,
+            &mut self.upper,
+        )
+    }
+}
+
+impl<L, P, Q, R, A, C, D> Stack<Fork<L, P, Q, A, C>, R, D> {
+    /// Upward: what the first upper machine gives up.
+    pub fn next_first<O>(&mut self) -> Option<Up<O>>
+    where
+        P: Source<Up<O>>,
+    {
+        self.lower.machine.next_first()
+    }
+
+    /// Upward: what the second upper machine gives up.
+    pub fn next_second<O>(&mut self) -> Option<Up<O>>
+    where
+        Q: Source<Up<O>>,
+    {
+        self.lower.machine.next_second()
     }
 }

@@ -1289,6 +1289,633 @@ theorem fork_second_spec (s : stack.fork.Fork L P Q Ad₁ Ad₂) :
 
 end Struct
 
+/-! ## A third upper machine
+
+A fork still shows its lower machine's other faces (the impls after
+`Wake` in `core/src/stack/fork.rs`). Seen from the lower machine's third
+face it is a pair (the lower machine and the first upper) seen from the
+pair's other face, with the second upper on that pair: `Spec.aside` taken
+twice (`Spec.forkBase`). A third upper machine stands on that face as the
+upper machine of a `Stack`. The result has three faces: the third
+machine's own (`stack_refines`), and the fork's two seen through it
+(`aside_refines`, each once).
+
+`aside_refines` asks that the face the upper machine stands on and the
+other face be two faces of one machine. The fork's first face and its
+third are both pairs seen from a face of the pair (`Spec.aside`); so is
+the third face of the pair under the second upper. `Faces` is not
+transitive, so this is one lemma more than the two-way fork needed:
+two asides of one pair are two faces (`Spec.aside_faces_aside`). It is a
+theorem about `Spec.aside`, from the `Faces` of the lower machine's three
+faces; nothing in `Machine.lean` changes. -/
+
+section AsideAside
+
+variable {A₁ A₂ B X X' U W Y Y' D Xa Ya Xb Yb : Type}
+  {Sp₁ : Spec A₁ B X Y D} {Sp₂ : Spec A₂ X' U W Y'} {f : X → X'} {g : Y' → Y}
+  {Sa : Spec A₁ B Xa Ya D} {Sb : Spec A₁ B Xb Yb D}
+
+/-- A step of the pair from above the lower machine's face `Sa` leaves the
+lower machine's trace on its face `Sb`. -/
+theorem aside_above_other (Fb : Faces Sp₁ Sb) (Fab : Faces Sa Sb) {a a' : A₁ × A₂} {now : U64}
+    {ws : List Ya} {did : Bool} (h : (Sp₁.aside Sp₂ f g Sa).takeAbove a now ws did a') :
+    Sb.trace a'.1 = Sb.trace a.1 := by
+  obtain ⟨f₁, d, e, ht, hp, -⟩ := h
+  exact (other_passesUp Fb (Spec.passes_aside.mp hp)).trans (Fab.aboveFirst ht)
+
+/-- A step of the pair from above the face `Sa` that says it did nothing
+leaves a state the face `Sb`'s neighbor cannot tell from the one before. -/
+theorem aside_quiet_other (Fa : Faces Sp₁ Sa) (Fab : Faces Sa Sb) {a a' : A₁ × A₂} {now : U64}
+    {ws : List Ya} (h : (Sp₁.aside Sp₂ f g Sa).takeAbove a now ws false a') :
+    (Sp₁.aside Sp₂ f g Sb).Same a a' := by
+  obtain ⟨f₁, d, e, ht, hp, hd⟩ := h
+  cases d <;> cases e <;> simp at hd
+  have same₁ : Sp₁.Same a.1 f₁ := Fa.quietSecond ht
+  have sameb : Sb.Same a.1 f₁ := Fab.quietFirst ht
+  obtain ⟨rfl, -, -⟩ := hp.idle rfl
+  refine ⟨same₁.roomBelow, sameb.roomAbove, sameb.up, sameb.down, ?_, ?_⟩
+  · exact Spec.stackWake_congr (a' := (f₁, a.2)) same₁ (Spec.Same.refl Sp₂ a.2)
+  · show Sp₁.spent a.1 ∨ Sp₂.spent a.2 ↔ Sp₁.spent f₁ ∨ Sp₂.spent a.2
+    rw [same₁.spent]
+
+/-- A pair seen from two other faces of its lower machine has those two
+faces: when the face the upper machine stands on, `Sa` and `Sb` are faces
+of one machine two by two. -/
+theorem Spec.aside_faces_aside (Fa : Faces Sp₁ Sa) (Fb : Faces Sp₁ Sb) (Fab : Faces Sa Sb) :
+    Faces (Sp₁.aside Sp₂ f g Sa) (Sp₁.aside Sp₂ f g Sb) where
+  init := Iff.rfl
+  inv := Iff.rfl
+  takeBelow := Iff.rfl
+  roomBelow := Iff.rfl
+  wake _ := rfl
+  spent := Iff.rfl
+  giveDown := by
+    intro a o a'
+    exact ⟨fun ⟨x, h, e⟩ => ⟨x, Fab.giveDown.mp h, e⟩, fun ⟨x, h, e⟩ => ⟨x, Fab.giveDown.mpr h, e⟩⟩
+  holdsDown := Fab.holdsDown
+  below a := Fab.below a.1
+  down a := Fab.down a.1
+  assumesBelow := Fab.assumesBelow
+  guaranteesDown := Fab.guaranteesDown
+  aboveFirst h := aside_above_other Fb Fab h
+  upFirst := by
+    rintro a o _ ⟨a₁', h, rfl⟩
+    exact Fab.upFirst h
+  aboveSecond h := aside_above_other Fa Fab.symm h
+  upSecond := by
+    rintro a o _ ⟨a₁', h, rfl⟩
+    exact Fab.upSecond h
+  quietFirst h := aside_quiet_other Fa Fab h
+  quietSecond h := aside_quiet_other Fb Fab.symm h
+
+end AsideAside
+
+namespace Calm
+
+variable {A₁ A₂ B X X' U W Y Y' D Xa Ya Xb Yb : Type}
+  {Sp₁ : Spec A₁ B X Y D} {Sp₂ : Spec A₂ X' U W Y'} {f : X → X'} {g : Y' → Y}
+  {Sa : Spec A₁ B Xa Ya D} {Sb : Spec A₁ B Xb Yb D}
+
+/-- The rank of a pair of calm machines seen from the face `Sa` is also a
+rank for the face `Sb`, when the lower machine's rank is one for `Sb`. -/
+theorem Beside.aside (c₁ : Calm Sp₁) (c₂ : Calm Sp₂) (b : c₁.Beside Sa) (Fa : Faces Sp₁ Sa)
+    (bb : c₁.Beside Sb) : (c₁.aside f g c₂ b Fa).Beside (Sp₁.aside Sp₂ f g Sb) where
+  takeAbove := by
+    rintro a now did a' ⟨f₁, d, e, ht, hp, rfl⟩
+    have first : (order c₁ c₂).Falls (d = true) (size c₁ c₂ (f₁, a.2)) (size c₁ c₂ a) :=
+      (order_falls (bb.takeAbove ht) (Rank.Falls.same _ (c₂.up a.2, c₂.rest a.2) id)).mono Or.inl
+    refine (((c₁.joint f g c₂).up.passes (Spec.passes_aside.mp hp)).trans first).mono ?_
+    cases d <;> cases e <;> simp
+  above_up := by
+    rintro a now ws did a' ⟨f₁, d, e, ht, hp, -⟩
+    exact Rank.le_trans (passes_below_up c₁ c₂ (Spec.passes_aside.mp hp))
+      (Rank.lex_le (bb.above_up ht) (fun _ => Rank.le_refl _ _))
+  giveUp := by
+    rintro a o _ ⟨a₁', h, rfl⟩
+    exact (order_falls (bb.giveUp h) (Rank.Falls.same _ (c₂.up a.2, c₂.rest a.2) id)).mono Or.inl
+  giveUp_up := by
+    rintro a x _ ⟨a₁', h, rfl⟩
+    exact Rank.lex_lt_of_fst (bb.giveUp_up h)
+
+end Calm
+
+/-- An upper machine that always has room below never waits on its lower
+machine. -/
+theorem Spec.free_of_room {A₁ A₂ B X X' U W Y Y' D : Type} {Sp₁ : Spec A₁ B X Y D}
+    {Sp₂ : Spec A₂ X' U W Y'} {f : X → X'} {g : Y' → Y} (room : ∀ a, Sp₂.roomBelow a) :
+    Sp₁.Free Sp₂ f g := by
+  intro a _ _ full
+  exact absurd (room a.2) full
+
+/-! ### The three specs -/
+
+section ThreeSpec
+
+variable {A Ap Aq Ar B D X₁ Y₁ X₂ Y₂ X₃ Y₃ X₁' Y₁' X₂' Y₂' X₃' Y₃' U₁ W₁ U₂ W₂ U₃ W₃ : Type}
+
+/-- The fork seen from its lower machine's third face `Sp₃`. -/
+noncomputable def Spec.forkBase (Sp₁ : Spec A B X₁ Y₁ D) (Sp₂ : Spec A B X₂ Y₂ D)
+    (Sp₃ : Spec A B X₃ Y₃ D) (SpP : Spec Ap X₁' U₁ W₁ Y₁') (SpQ : Spec Aq X₂' U₂ W₂ Y₂')
+    (f₁ : X₁ → X₁') (g₁ : Y₁' → Y₁) (f₂ : X₂ → X₂') (g₂ : Y₂' → Y₂) :
+    Spec ((A × Ap) × Aq) B X₃ Y₃ D :=
+  (Sp₁.aside SpP f₁ g₁ Sp₂).aside SpQ f₂ g₂ (Sp₁.aside SpP f₁ g₁ Sp₃)
+
+variable {Sp₁ : Spec A B X₁ Y₁ D} {Sp₂ : Spec A B X₂ Y₂ D} {Sp₃ : Spec A B X₃ Y₃ D}
+  {SpP : Spec Ap X₁' U₁ W₁ Y₁'} {SpQ : Spec Aq X₂' U₂ W₂ Y₂'} {SpR : Spec Ar X₃' U₃ W₃ Y₃'}
+  {f₁ : X₁ → X₁'} {g₁ : Y₁' → Y₁} {f₂ : X₂ → X₂'} {g₂ : Y₂' → Y₂} {f₃ : X₃ → X₃'} {g₃ : Y₃' → Y₃}
+
+/-- The three seen from above the third upper machine. -/
+noncomputable def Spec.threeThird
+    (J₃ : Joint (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂) SpR f₃ g₃) :
+    Spec (((A × Ap) × Aq) × Ar) B U₃ W₃ D :=
+  Spec.stack J₃
+
+/-- The three seen from above the first upper machine. -/
+noncomputable def Spec.threeFirst (J₁ : Joint Sp₁ SpP f₁ g₁) (Sp₂ : Spec A B X₂ Y₂ D)
+    (Sp₃ : Spec A B X₃ Y₃ D) (SpQ : Spec Aq X₂' U₂ W₂ Y₂') (SpR : Spec Ar X₃' U₃ W₃ Y₃')
+    (f₂ : X₂ → X₂') (g₂ : Y₂' → Y₂) (f₃ : X₃ → X₃') (g₃ : Y₃' → Y₃) :
+    Spec (((A × Ap) × Aq) × Ar) B U₁ W₁ D :=
+  (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂).aside SpR f₃ g₃
+    (Spec.forkFirst J₁ Sp₂ SpQ f₂ g₂)
+
+/-- The three seen from above the second upper machine. -/
+noncomputable def Spec.threeSecond (J₂ : Joint (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂)
+    (Sp₃ : Spec A B X₃ Y₃ D) (SpR : Spec Ar X₃' U₃ W₃ Y₃') (f₃ : X₃ → X₃') (g₃ : Y₃' → Y₃) :
+    Spec (((A × Ap) × Aq) × Ar) B U₂ W₂ D :=
+  (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂).aside SpR f₃ g₃ (Spec.forkSecond J₂)
+
+/-- The pair of the lower machine and the first upper, seen from the second
+face and from the third, is two faces. -/
+theorem Spec.trunk_faces (Fc₁₂ : Faces Sp₁ Sp₂) (Fc₁₃ : Faces Sp₁ Sp₃) (Fc₂₃ : Faces Sp₂ Sp₃) :
+    Faces (Sp₁.aside SpP f₁ g₁ Sp₂) (Sp₁.aside SpP f₁ g₁ Sp₃) :=
+  Spec.aside_faces_aside Fc₁₂ Fc₁₃ Fc₂₃
+
+/-- The fork seen from its third face keeps the laws. -/
+theorem Spec.forkBase_laws (L₁ : Sp₁.Laws) (L₂ : Sp₂.Laws) (L₃ : Sp₃.Laws) (LP : SpP.Laws)
+    (LQ : SpQ.Laws) (Fc₁₂ : Faces Sp₁ Sp₂) (Fc₁₃ : Faces Sp₁ Sp₃) (Fc₂₃ : Faces Sp₂ Sp₃)
+    (fitUp₁ : ∀ tr, Sp₁.GuaranteesUp tr → SpP.AssumesBelow (tr.map f₁))
+    (fitDown₁ : ∀ tr, SpP.GuaranteesDown tr → Sp₁.AssumesAbove (tr.map g₁))
+    (fitUp₂ : ∀ tr, Sp₂.GuaranteesUp tr → SpQ.AssumesBelow (tr.map f₂))
+    (fitDown₂ : ∀ tr, SpQ.GuaranteesDown tr → Sp₂.AssumesAbove (tr.map g₂)) :
+    (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂).Laws :=
+  Spec.aside_laws (Spec.aside_laws L₁ LP L₂ Fc₁₂ fitUp₁ fitDown₁) LQ
+    (Spec.aside_laws L₁ LP L₃ Fc₁₃ fitUp₁ fitDown₁) (Spec.trunk_faces Fc₁₂ Fc₁₃ Fc₂₃)
+    fitUp₂ fitDown₂
+
+/-- The fork seen from its third face keeps the progress laws. Like any
+pair seen from another face, it owes no `Spec.Free`. -/
+theorem Spec.forkBase_progress (P₁ : Sp₁.Progress) (P₂ : Sp₂.Progress) (P₃ : Sp₃.Progress)
+    (PP : SpP.Progress) (PQ : SpQ.Progress)
+    (Fc₁₂ : Faces Sp₁ Sp₂) (Fc₁₃ : Faces Sp₁ Sp₃) (Fc₂₃ : Faces Sp₂ Sp₃) :
+    (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂).Progress :=
+  Spec.aside_progress (Spec.aside_progress P₁ PP P₂ Fc₁₂) PQ (Spec.aside_progress P₁ PP P₃ Fc₁₃)
+    (Spec.trunk_faces Fc₁₂ Fc₁₃ Fc₂₃)
+
+/-- The fork's third face and its first are two faces. -/
+theorem Spec.forkBase_faces_first (L₁ : Sp₁.Laws) (LP : SpP.Laws) (PP : SpP.Progress)
+    (Fc₁₂ : Faces Sp₁ Sp₂) (Fc₁₃ : Faces Sp₁ Sp₃) (Fc₂₃ : Faces Sp₂ Sp₃)
+    (fitUp₁ : ∀ tr, Sp₁.GuaranteesUp tr → SpP.AssumesBelow (tr.map f₁))
+    (fitDown₁ : ∀ tr, SpP.GuaranteesDown tr → Sp₁.AssumesAbove (tr.map g₁))
+    (J₁ : Joint Sp₁ SpP f₁ g₁) :
+    Faces (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂) (Spec.forkFirst J₁ Sp₂ SpQ f₂ g₂) :=
+  Spec.aside_faces_aside (Spec.trunk_faces Fc₁₂ Fc₁₃ Fc₂₃)
+    (Spec.aside_faces L₁ LP Fc₁₂ fitUp₁ fitDown₁ PP J₁).symm
+    (Spec.aside_faces L₁ LP Fc₁₃ fitUp₁ fitDown₁ PP J₁).symm
+
+/-- The fork's third face and its second are two faces. -/
+theorem Spec.forkBase_faces_second (L₁ : Sp₁.Laws) (L₂ : Sp₂.Laws) (LP : SpP.Laws)
+    (LQ : SpQ.Laws) (PQ : SpQ.Progress)
+    (Fc₁₂ : Faces Sp₁ Sp₂) (Fc₁₃ : Faces Sp₁ Sp₃) (Fc₂₃ : Faces Sp₂ Sp₃)
+    (fitUp₁ : ∀ tr, Sp₁.GuaranteesUp tr → SpP.AssumesBelow (tr.map f₁))
+    (fitDown₁ : ∀ tr, SpP.GuaranteesDown tr → Sp₁.AssumesAbove (tr.map g₁))
+    (fitUp₂ : ∀ tr, Sp₂.GuaranteesUp tr → SpQ.AssumesBelow (tr.map f₂))
+    (fitDown₂ : ∀ tr, SpQ.GuaranteesDown tr → Sp₂.AssumesAbove (tr.map g₂))
+    (J₂ : Joint (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂) :
+    Faces (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂) (Spec.forkSecond J₂) :=
+  (Spec.aside_faces (Spec.aside_laws L₁ LP L₂ Fc₁₂ fitUp₁ fitDown₁) LQ
+    (Spec.trunk_faces Fc₁₂ Fc₁₃ Fc₂₃) fitUp₂ fitDown₂ PQ J₂).symm
+
+/-- The three have three faces, two by two: the third upper machine's own,
+and the fork's first and second seen through it. -/
+theorem Spec.three_faces (L₁ : Sp₁.Laws) (L₂ : Sp₂.Laws) (L₃ : Sp₃.Laws) (LP : SpP.Laws)
+    (LQ : SpQ.Laws) (LR : SpR.Laws) (PP : SpP.Progress) (PQ : SpQ.Progress) (PR : SpR.Progress)
+    (Fc₁₂ : Faces Sp₁ Sp₂) (Fc₁₃ : Faces Sp₁ Sp₃) (Fc₂₃ : Faces Sp₂ Sp₃)
+    (fitUp₁ : ∀ tr, Sp₁.GuaranteesUp tr → SpP.AssumesBelow (tr.map f₁))
+    (fitDown₁ : ∀ tr, SpP.GuaranteesDown tr → Sp₁.AssumesAbove (tr.map g₁))
+    (fitUp₂ : ∀ tr, Sp₂.GuaranteesUp tr → SpQ.AssumesBelow (tr.map f₂))
+    (fitDown₂ : ∀ tr, SpQ.GuaranteesDown tr → Sp₂.AssumesAbove (tr.map g₂))
+    (fitUp₃ : ∀ tr, Sp₃.GuaranteesUp tr → SpR.AssumesBelow (tr.map f₃))
+    (fitDown₃ : ∀ tr, SpR.GuaranteesDown tr → Sp₃.AssumesAbove (tr.map g₃))
+    (J₁ : Joint Sp₁ SpP f₁ g₁) (J₂ : Joint (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂)
+    (J₃ : Joint (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂) SpR f₃ g₃) :
+    Faces (Spec.threeThird J₃) (Spec.threeFirst J₁ Sp₂ Sp₃ SpQ SpR f₂ g₂ f₃ g₃) ∧
+      Faces (Spec.threeThird J₃) (Spec.threeSecond J₂ Sp₃ SpR f₃ g₃) ∧
+      Faces (Spec.threeFirst J₁ Sp₂ Sp₃ SpQ SpR f₂ g₂ f₃ g₃)
+        (Spec.threeSecond J₂ Sp₃ SpR f₃ g₃) := by
+  have base := Spec.forkBase_laws L₁ L₂ L₃ LP LQ Fc₁₂ Fc₁₃ Fc₂₃ fitUp₁ fitDown₁ fitUp₂ fitDown₂
+  have first : Faces (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂)
+      (Spec.forkFirst J₁ Sp₂ SpQ f₂ g₂) :=
+    Spec.forkBase_faces_first L₁ LP PP Fc₁₂ Fc₁₃ Fc₂₃ fitUp₁ fitDown₁ J₁
+  have second := Spec.forkBase_faces_second L₁ L₂ LP LQ PQ Fc₁₂ Fc₁₃ Fc₂₃ fitUp₁ fitDown₁
+    fitUp₂ fitDown₂ J₂
+  exact ⟨Spec.aside_faces base LR first fitUp₃ fitDown₃ PR J₃,
+    Spec.aside_faces base LR second fitUp₃ fitDown₃ PR J₃,
+    Spec.aside_faces_aside first second
+      (Spec.fork_faces L₁ L₂ LP LQ Fc₁₂ fitUp₁ fitDown₁ fitUp₂ fitDown₂ PP PQ J₁ J₂).symm⟩
+
+end ThreeSpec
+
+/-! ### The translated side -/
+
+/-- Pulls of a source are pulls of any source whose `next` is the same. -/
+theorem Pulls.of_eq {S T : Type} {src src' : Source S T} (he : ∀ s, src'.next s = src.next s)
+    {s s' : S} {xs : List T} (p : Pulls src s xs s') : Pulls src' s xs s' := by
+  induction p with
+  | nil => exact Pulls.nil _
+  | cons e _ ih => exact Pulls.cons (by rw [he]; exact e) ih
+
+/-- A source whose functions are another's refines what the other does. -/
+theorem SourceRefines.of_eq {S B T : Type} {src src' : Source S T} {O : Outlet B T}
+    {R : S → B → Prop} (h : SourceRefines src O R) (hn : ∀ s, src'.next s = src.next s)
+    (hr : ∀ s, src'.ready s = src.ready s) (hs : ∀ s n, src'.skip s n = src.skip s n) :
+    SourceRefines src' O R where
+  next s b r := by
+    rw [hn]
+    exact h.next s b r
+  ready s b r := by
+    obtain ⟨sl, e, k⟩ := h.ready s b r
+    refine ⟨sl, by rw [hr]; exact e, fun n hn' => ?_⟩
+    obtain ⟨s', e', p⟩ := k n hn'
+    exact ⟨s', by rw [hs]; exact e', Pulls.of_eq hn p⟩
+
+/-- A layer whose functions are another's, call for call, refines what the
+other refines. -/
+theorem Refines.of_eq {S A B U W D : Type} {m m' : Layer S B U W D} {Sp : Spec A B U W D}
+    {R : S → A → Prop} (h : Refines m Sp R)
+    (below : ∀ {I : Type} (src : Source I (stack.Up B)) (s : S) (now : Time) (i : I),
+      m'.below.step src s now i = m.below.step src s now i)
+    (above : ∀ {I : Type} (src : Source I (stack.Down W)) (s : S) (now : Time) (i : I),
+      m'.above.step src s now i = m.above.step src s now i)
+    (upNext : ∀ s, m'.up.next s = m.up.next s) (upReady : ∀ s, m'.up.ready s = m.up.ready s)
+    (upSkip : ∀ s n, m'.up.skip s n = m.up.skip s n)
+    (downNext : ∀ s, m'.down.next s = m.down.next s)
+    (downReady : ∀ s, m'.down.ready s = m.down.ready s)
+    (downSkip : ∀ s n, m'.down.skip s n = m.down.skip s n)
+    (roomBelow : ∀ s, m'.roomBelow.room s = m.roomBelow.room s)
+    (roomAbove : ∀ s, m'.roomAbove.room s = m.roomAbove.room s)
+    (holdsUp : ∀ s, m'.holdsUp.holds s = m.holdsUp.holds s)
+    (holdsDown : ∀ s, m'.holdsDown.holds s = m.holdsDown.holds s)
+    (wake : ∀ s, m'.wake.wake s = m.wake.wake s) : Refines m' Sp R where
+  below := StepRefines.of_eq h.below below
+  above := StepRefines.of_eq h.above above
+  up := h.up.of_eq upNext upReady upSkip
+  down := h.down.of_eq downNext downReady downSkip
+  roomBelow s a r := by rw [roomBelow]; exact h.roomBelow s a r
+  roomAbove s a r := by rw [roomAbove]; exact h.roomAbove s a r
+  holdsUp s a r := by rw [holdsUp]; exact h.holdsUp s a r
+  holdsDown s a r := by rw [holdsDown]; exact h.holdsDown s a r
+  wake s a r := by rw [wake]; exact h.wake s a r
+
+section Three
+
+variable {L P Q Rm Ad₁ Ad₂ Ad₃ A Ap Aq Ar B D X₁ Y₁ X₂ Y₂ X₃ Y₃ X₁' Y₁' X₂' Y₂' X₃' Y₃'
+  U₁ W₁ U₂ W₂ U₃ W₃ : Type}
+
+/-- The instances of a fork seen from its lower machine's third face `l₃`:
+those of `Fork` in `core/src/stack/fork.rs`, the impls a `Stack` on that
+face reads. -/
+def Layer.forkBase (l₁ : Layer L B X₁ Y₁ D) (l₂ : Layer L B X₂ Y₂ D) (l₃ : Layer L B X₃ Y₃ D)
+    (p : Layer P X₁' U₁ W₁ Y₁') (q : Layer Q X₂' U₂ W₂ Y₂')
+    (ad₁ : stack.Adapter Ad₁ X₁ X₁' Y₁' Y₁) (ad₂ : stack.Adapter Ad₂ X₂ X₂' Y₂' Y₂) :
+    Layer (stack.fork.Fork L P Q Ad₁ Ad₂) B X₃ Y₃ D where
+  below := stack.fork.Fork.Insts.Fictionet_coreSMUp ad₁ ad₂ l₁.below l₁.up l₁.holdsUp l₁.above
+    l₁.roomAbove l₂.up l₂.holdsUp l₂.above l₂.roomAbove l₁.wake p.below p.roomBelow p.down
+    p.holdsDown p.wake q.below q.roomBelow q.down q.holdsDown q.wake
+  above := stack.fork.Fork.Insts.Fictionet_coreSMDown ad₁ ad₂ l₃.above l₁.up l₁.holdsUp l₁.above
+    l₁.roomAbove l₂.up l₂.holdsUp l₂.above l₂.roomAbove l₁.wake p.below p.roomBelow p.down
+    p.holdsDown p.wake q.below q.roomBelow q.down q.holdsDown q.wake
+  up := stack.fork.Fork.Insts.Fictionet_coreSourceUp P Q Ad₁ Ad₂ l₃.up
+  down := stack.fork.Fork.Insts.Fictionet_coreSourceDown P Q Ad₁ Ad₂ l₁.down
+  roomBelow := stack.fork.Fork.Insts.Fictionet_coreRoomUp P Q Ad₁ Ad₂ l₁.roomBelow
+  roomAbove := stack.fork.Fork.Insts.Fictionet_coreRoomDown P Q Ad₁ Ad₂ l₃.roomAbove
+  holdsUp := stack.fork.Fork.Insts.Fictionet_coreHoldsUp P Q Ad₁ Ad₂ l₃.holdsUp
+  holdsDown := stack.fork.Fork.Insts.Fictionet_coreHoldsDown P Q Ad₁ Ad₂ l₁.holdsDown
+  wake := stack.fork.Fork.Insts.Fictionet_coreWake ad₁ ad₂ l₁.holdsUp l₁.roomAbove l₂.holdsUp
+    l₂.roomAbove l₁.wake p.roomBelow p.holdsDown p.wake q.roomBelow q.holdsDown q.wake
+
+/-- The three seen from above the third upper machine: the stack of the
+fork's third face and that machine. -/
+def Layer.threeThird (l₁ : Layer L B X₁ Y₁ D) (l₂ : Layer L B X₂ Y₂ D) (l₃ : Layer L B X₃ Y₃ D)
+    (p : Layer P X₁' U₁ W₁ Y₁') (q : Layer Q X₂' U₂ W₂ Y₂') (r : Layer Rm X₃' U₃ W₃ Y₃')
+    (ad₁ : stack.Adapter Ad₁ X₁ X₁' Y₁' Y₁) (ad₂ : stack.Adapter Ad₂ X₂ X₂' Y₂' Y₂)
+    (ad₃ : stack.Adapter Ad₃ X₃ X₃' Y₃' Y₃) :
+    Layer (stack.Stack (stack.fork.Fork L P Q Ad₁ Ad₂) Rm Ad₃) B U₃ W₃ D :=
+  (l₁.forkBase l₂ l₃ p q ad₁ ad₂).stack r ad₃
+
+/-- The three seen from above the first upper machine. -/
+def Layer.threeFirst (l₁ : Layer L B X₁ Y₁ D) (l₂ : Layer L B X₂ Y₂ D) (l₃ : Layer L B X₃ Y₃ D)
+    (p : Layer P X₁' U₁ W₁ Y₁') (q : Layer Q X₂' U₂ W₂ Y₂') (r : Layer Rm X₃' U₃ W₃ Y₃')
+    (ad₁ : stack.Adapter Ad₁ X₁ X₁' Y₁' Y₁) (ad₂ : stack.Adapter Ad₂ X₂ X₂' Y₂' Y₂)
+    (ad₃ : stack.Adapter Ad₃ X₃ X₃' Y₃' Y₃) :
+    Layer (stack.Stack (stack.fork.Fork L P Q Ad₁ Ad₂) Rm Ad₃) B U₁ W₁ D :=
+  (l₁.forkBase l₂ l₃ p q ad₁ ad₂).aside (l₁.forkFirst l₂ p q ad₁ ad₂) r ad₃
+
+/-- The three seen from above the second upper machine. -/
+def Layer.threeSecond (l₁ : Layer L B X₁ Y₁ D) (l₂ : Layer L B X₂ Y₂ D)
+    (l₃ : Layer L B X₃ Y₃ D) (p : Layer P X₁' U₁ W₁ Y₁') (q : Layer Q X₂' U₂ W₂ Y₂')
+    (r : Layer Rm X₃' U₃ W₃ Y₃') (ad₁ : stack.Adapter Ad₁ X₁ X₁' Y₁' Y₁)
+    (ad₂ : stack.Adapter Ad₂ X₂ X₂' Y₂' Y₂) (ad₃ : stack.Adapter Ad₃ X₃ X₃' Y₃' Y₃) :
+    Layer (stack.Stack (stack.fork.Fork L P Q Ad₁ Ad₂) Rm Ad₃) B U₂ W₂ D :=
+  (l₁.forkBase l₂ l₃ p q ad₁ ad₂).aside (l₁.forkSecond l₂ p q ad₁ ad₂) r ad₃
+
+variable {l₁ : Layer L B X₁ Y₁ D} {l₂ : Layer L B X₂ Y₂ D} {l₃ : Layer L B X₃ Y₃ D}
+  {p : Layer P X₁' U₁ W₁ Y₁'} {q : Layer Q X₂' U₂ W₂ Y₂'} {r : Layer Rm X₃' U₃ W₃ Y₃'}
+  {ad₁ : stack.Adapter Ad₁ X₁ X₁' Y₁' Y₁} {ad₂ : stack.Adapter Ad₂ X₂ X₂' Y₂' Y₂}
+  {ad₃ : stack.Adapter Ad₃ X₃ X₃' Y₃' Y₃}
+  {Sp₁ : Spec A B X₁ Y₁ D} {Sp₂ : Spec A B X₂ Y₂ D} {Sp₃ : Spec A B X₃ Y₃ D}
+  {SpP : Spec Ap X₁' U₁ W₁ Y₁'} {SpQ : Spec Aq X₂' U₂ W₂ Y₂'} {SpR : Spec Ar X₃' U₃ W₃ Y₃'}
+  {f₁ : X₁ → X₁'} {g₁ : Y₁' → Y₁} {f₂ : X₂ → X₂'} {g₂ : Y₂' → Y₂} {f₃ : X₃ → X₃'} {g₃ : Y₃' → Y₃}
+  {R : L → A → Prop} {Rp : P → Ap → Prop} {Rq : Q → Aq → Prop} {Rr : Rm → Ar → Prop}
+
+/-- The three's state against the four specs': each machine against its own. -/
+abbrev threeR (R : L → A → Prop) (Rp : P → Ap → Prop) (Rq : Q → Aq → Prop)
+    (Rr : Rm → Ar → Prop) :
+    stack.Stack (stack.fork.Fork L P Q Ad₁ Ad₂) Rm Ad₃ → ((A × Ap) × Aq) × Ar → Prop :=
+  stackR (forkR R Rp Rq) Rr
+
+/-- The fork's instances from its third face are those of a pair seen from
+its other face (`Layer.aside`) taken twice, call for call. -/
+theorem fork_base_refines (h₁ : Refines l₁ Sp₁ R) (h₂ : Refines l₂ Sp₂ R) (h₃ : Refines l₃ Sp₃ R)
+    (hp : Refines p SpP Rp) (hq : Refines q SpQ Rq)
+    (ha₁ : AdapterRefines ad₁ f₁ g₁) (ha₂ : AdapterRefines ad₂ f₂ g₂)
+    (L₁ : Sp₁.Laws) (L₂ : Sp₂.Laws) (L₃ : Sp₃.Laws) (LP : SpP.Laws)
+    (P₁ : Sp₁.Progress) (P₂ : Sp₂.Progress) (PP : SpP.Progress) (PQ : SpQ.Progress)
+    (LQ : SpQ.Laws) (Fc₁₂ : Faces Sp₁ Sp₂) (Fc₁₃ : Faces Sp₁ Sp₃) (Fc₂₃ : Faces Sp₂ Sp₃)
+    (fitUp₁ : ∀ tr, Sp₁.GuaranteesUp tr → SpP.AssumesBelow (tr.map f₁))
+    (fitDown₁ : ∀ tr, SpP.GuaranteesDown tr → Sp₁.AssumesAbove (tr.map g₁))
+    (J₁ : Joint Sp₁ SpP f₁ g₁) (J₂ : Joint (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂) :
+    Refines (l₁.forkBase l₂ l₃ p q ad₁ ad₂) (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂)
+      (forkR R Rp Rq) := by
+  have trunk₂ : Refines (l₁.aside l₂ p ad₁) (Sp₁.aside SpP f₁ g₁ Sp₂) (stackR R Rp) :=
+    aside_refines h₁ h₂ hp ha₁ L₁ LP L₂ P₁ PP Fc₁₂ J₁
+  have trunk₃ : Refines (l₁.aside l₃ p ad₁) (Sp₁.aside SpP f₁ g₁ Sp₃) (stackR R Rp) :=
+    aside_refines h₁ h₃ hp ha₁ L₁ LP L₃ P₁ PP Fc₁₃ J₁
+  have base := aside_refines trunk₂ trunk₃ hq ha₂ (Spec.aside_laws L₁ LP L₂ Fc₁₂ fitUp₁ fitDown₁)
+    LQ (Spec.aside_laws L₁ LP L₃ Fc₁₃ fitUp₁ fitDown₁) (Spec.aside_progress P₁ PP P₂ Fc₁₂) PQ
+    (Spec.trunk_faces Fc₁₂ Fc₁₃ Fc₂₃) J₂
+  refine Refines.of_eq base (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ => rfl) (fun _ => rfl)
+    (fun _ _ => rfl) (fun s => ?_) (fun _ => rfl) (fun s n => ?_) (fun _ => rfl) (fun _ => rfl)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  · simp only [Layer.forkBase, Layer.aside, stack.fork.Fork.Insts.Fictionet_coreSourceDown,
+      stack.fork.Fork.Insts.Fictionet_coreSourceDown.next, stack.fork.Trunk.Insts.Fictionet_coreSourceDown,
+      stack.fork.Trunk.Insts.Fictionet_coreSourceDown.next, Aeneas.Std.bind_assoc]
+    refine congrArg (Aeneas.Std.bind _) (funext fun v => ?_)
+    obtain ⟨o, t⟩ := v
+    simp
+  · simp only [Layer.forkBase, Layer.aside, stack.fork.Fork.Insts.Fictionet_coreSourceDown,
+      stack.fork.Fork.Insts.Fictionet_coreSourceDown.skip, stack.fork.Trunk.Insts.Fictionet_coreSourceDown,
+      stack.fork.Trunk.Insts.Fictionet_coreSourceDown.skip, Aeneas.Std.bind_assoc]
+    refine congrArg (Aeneas.Std.bind _) (funext fun t => ?_)
+    simp
+
+/-- Composition for a fork with a third upper machine on its lower
+machine's third face (`Stack::new(Fork::new(lower, first, second), third)`
+in Rust). The lower machine refines a spec on each of its three faces, over
+one relation, and the three specs are faces of one machine two by two. Each
+upper machine refines its spec, and each adapter is its two functions.
+Then, for any joint ranks of the lower machine with the first upper, of
+that pair with the second upper, and of the fork's third face with the
+third upper, the three refine their specs on all three faces, over one
+relation. It is `fork_refines` and `aside_refines` twice for the fork's
+third face, then `stack_refines` once and `aside_refines` twice. -/
+theorem three_refines (h₁ : Refines l₁ Sp₁ R) (h₂ : Refines l₂ Sp₂ R) (h₃ : Refines l₃ Sp₃ R)
+    (hp : Refines p SpP Rp) (hq : Refines q SpQ Rq) (hr : Refines r SpR Rr)
+    (ha₁ : AdapterRefines ad₁ f₁ g₁) (ha₂ : AdapterRefines ad₂ f₂ g₂)
+    (ha₃ : AdapterRefines ad₃ f₃ g₃)
+    (L₁ : Sp₁.Laws) (L₂ : Sp₂.Laws) (L₃ : Sp₃.Laws)
+    (LP : SpP.Laws) (LQ : SpQ.Laws) (LR : SpR.Laws)
+    (P₁ : Sp₁.Progress) (P₂ : Sp₂.Progress) (P₃ : Sp₃.Progress)
+    (PP : SpP.Progress) (PQ : SpQ.Progress) (PR : SpR.Progress)
+    (Fc₁₂ : Faces Sp₁ Sp₂) (Fc₁₃ : Faces Sp₁ Sp₃) (Fc₂₃ : Faces Sp₂ Sp₃)
+    (fitUp₁ : ∀ tr, Sp₁.GuaranteesUp tr → SpP.AssumesBelow (tr.map f₁))
+    (fitDown₁ : ∀ tr, SpP.GuaranteesDown tr → Sp₁.AssumesAbove (tr.map g₁))
+    (fitUp₂ : ∀ tr, Sp₂.GuaranteesUp tr → SpQ.AssumesBelow (tr.map f₂))
+    (fitDown₂ : ∀ tr, SpQ.GuaranteesDown tr → Sp₂.AssumesAbove (tr.map g₂))
+    (J₁ : Joint Sp₁ SpP f₁ g₁) (J₂ : Joint (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂)
+    (J₃ : Joint (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂) SpR f₃ g₃) :
+    Refines (l₁.threeFirst l₂ l₃ p q r ad₁ ad₂ ad₃)
+        (Spec.threeFirst J₁ Sp₂ Sp₃ SpQ SpR f₂ g₂ f₃ g₃) (threeR R Rp Rq Rr) ∧
+      Refines (l₁.threeSecond l₂ l₃ p q r ad₁ ad₂ ad₃) (Spec.threeSecond J₂ Sp₃ SpR f₃ g₃)
+        (threeR R Rp Rq Rr) ∧
+      Refines (l₁.threeThird l₂ l₃ p q r ad₁ ad₂ ad₃) (Spec.threeThird J₃)
+        (threeR R Rp Rq Rr) := by
+  have base := fork_base_refines h₁ h₂ h₃ hp hq ha₁ ha₂ L₁ L₂ L₃ LP P₁ P₂ PP PQ LQ Fc₁₂ Fc₁₃ Fc₂₃
+    fitUp₁ fitDown₁ J₁ J₂
+  obtain ⟨first, second⟩ := fork_refines h₁ h₂ hp hq ha₁ ha₂ L₁ L₂ LP LQ P₁ P₂ PP PQ Fc₁₂
+    fitUp₁ fitDown₁ J₁ J₂
+  have laws := Spec.forkBase_laws L₁ L₂ L₃ LP LQ Fc₁₂ Fc₁₃ Fc₂₃ fitUp₁ fitDown₁ fitUp₂ fitDown₂
+  have progress : (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂).Progress :=
+    Spec.forkBase_progress P₁ P₂ P₃ PP PQ Fc₁₂ Fc₁₃ Fc₂₃
+  refine ⟨aside_refines base first hr ha₃ laws LR
+      (Spec.forkFirst_laws L₁ L₂ LP LQ Fc₁₂ fitUp₁ fitDown₁ fitUp₂ fitDown₂ PP J₁) progress PR
+      (Spec.forkBase_faces_first L₁ LP PP Fc₁₂ Fc₁₃ Fc₂₃ fitUp₁ fitDown₁ J₁) J₃,
+    aside_refines base second hr ha₃ laws LR
+      (Spec.forkSecond_laws L₁ L₂ LP LQ Fc₁₂ fitUp₁ fitDown₁ fitUp₂ fitDown₂ J₂) progress PR
+      (Spec.forkBase_faces_second L₁ L₂ LP LQ PQ Fc₁₂ Fc₁₃ Fc₂₃ fitUp₁ fitDown₁ fitUp₂ fitDown₂
+        J₂) J₃,
+    stack_refines base hr ha₃ laws LR progress PR J₃⟩
+
+/-- Composition for three calm upper machines over a calm lower machine:
+all three joint ranks come from `Calm`, when the lower machine's rank is
+also a rank for its second face and for its third. -/
+theorem three_refines_calm (h₁ : Refines l₁ Sp₁ R) (h₂ : Refines l₂ Sp₂ R)
+    (h₃ : Refines l₃ Sp₃ R) (hp : Refines p SpP Rp) (hq : Refines q SpQ Rq)
+    (hr : Refines r SpR Rr)
+    (ha₁ : AdapterRefines ad₁ f₁ g₁) (ha₂ : AdapterRefines ad₂ f₂ g₂)
+    (ha₃ : AdapterRefines ad₃ f₃ g₃)
+    (L₁ : Sp₁.Laws) (L₂ : Sp₂.Laws) (L₃ : Sp₃.Laws)
+    (LP : SpP.Laws) (LQ : SpQ.Laws) (LR : SpR.Laws)
+    (P₁ : Sp₁.Progress) (P₂ : Sp₂.Progress) (P₃ : Sp₃.Progress)
+    (PP : SpP.Progress) (PQ : SpQ.Progress) (PR : SpR.Progress)
+    (Fc₁₂ : Faces Sp₁ Sp₂) (Fc₁₃ : Faces Sp₁ Sp₃) (Fc₂₃ : Faces Sp₂ Sp₃)
+    (fitUp₁ : ∀ tr, Sp₁.GuaranteesUp tr → SpP.AssumesBelow (tr.map f₁))
+    (fitDown₁ : ∀ tr, SpP.GuaranteesDown tr → Sp₁.AssumesAbove (tr.map g₁))
+    (fitUp₂ : ∀ tr, Sp₂.GuaranteesUp tr → SpQ.AssumesBelow (tr.map f₂))
+    (fitDown₂ : ∀ tr, SpQ.GuaranteesDown tr → Sp₂.AssumesAbove (tr.map g₂))
+    (c₁ : Calm Sp₁) (cP : Calm SpP) (cQ : Calm SpQ) (cR : Calm SpR)
+    (b₂ : c₁.Beside Sp₂) (b₃ : c₁.Beside Sp₃) :
+    let cT := c₁.aside f₁ g₁ cP b₂ Fc₁₂
+    let cB := cT.aside f₂ g₂ cQ (Calm.Beside.aside c₁ cP b₂ Fc₁₂ b₃)
+      (Spec.trunk_faces Fc₁₂ Fc₁₃ Fc₂₃)
+    Refines (l₁.threeFirst l₂ l₃ p q r ad₁ ad₂ ad₃)
+        (Spec.threeFirst (c₁.joint f₁ g₁ cP) Sp₂ Sp₃ SpQ SpR f₂ g₂ f₃ g₃) (threeR R Rp Rq Rr) ∧
+      Refines (l₁.threeSecond l₂ l₃ p q r ad₁ ad₂ ad₃)
+        (Spec.threeSecond (cT.joint f₂ g₂ cQ) Sp₃ SpR f₃ g₃) (threeR R Rp Rq Rr) ∧
+      Refines (l₁.threeThird l₂ l₃ p q r ad₁ ad₂ ad₃) (Spec.threeThird (cB.joint f₃ g₃ cR))
+        (threeR R Rp Rq Rr) :=
+  three_refines h₁ h₂ h₃ hp hq hr ha₁ ha₂ ha₃ L₁ L₂ L₃ LP LQ LR P₁ P₂ P₃ PP PQ PR Fc₁₂ Fc₁₃ Fc₂₃
+    fitUp₁ fitDown₁ fitUp₂ fitDown₂ _ _ _
+
+/-- No deadlock on any of the three's faces: each keeps the progress laws
+when each adjacent pair never waits on itself. The third face's pair is the
+fork's third face under the third upper machine. -/
+theorem three_progress (L₁ : Sp₁.Laws) (LP : SpP.Laws)
+    (P₁ : Sp₁.Progress) (P₂ : Sp₂.Progress) (P₃ : Sp₃.Progress)
+    (PP : SpP.Progress) (PQ : SpQ.Progress) (PR : SpR.Progress)
+    (Fc₁₂ : Faces Sp₁ Sp₂) (Fc₁₃ : Faces Sp₁ Sp₃) (Fc₂₃ : Faces Sp₂ Sp₃)
+    (fitUp₁ : ∀ tr, Sp₁.GuaranteesUp tr → SpP.AssumesBelow (tr.map f₁))
+    (fitDown₁ : ∀ tr, SpP.GuaranteesDown tr → Sp₁.AssumesAbove (tr.map g₁))
+    (L₂ : Sp₂.Laws) (LQ : SpQ.Laws)
+    (fitUp₂ : ∀ tr, Sp₂.GuaranteesUp tr → SpQ.AssumesBelow (tr.map f₂))
+    (fitDown₂ : ∀ tr, SpQ.GuaranteesDown tr → Sp₂.AssumesAbove (tr.map g₂))
+    (J₁ : Joint Sp₁ SpP f₁ g₁) (J₂ : Joint (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂)
+    (J₃ : Joint (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂) SpR f₃ g₃)
+    (free₁ : Sp₁.Free SpP f₁ g₁) (free₂ : (Sp₁.aside SpP f₁ g₁ Sp₂).Free SpQ f₂ g₂)
+    (free₃ : (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂).Free SpR f₃ g₃) :
+    (Spec.threeFirst J₁ Sp₂ Sp₃ SpQ SpR f₂ g₂ f₃ g₃).Progress ∧
+      (Spec.threeSecond J₂ Sp₃ SpR f₃ g₃).Progress ∧ (Spec.threeThird J₃).Progress := by
+  have base : (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂).Progress :=
+    Spec.forkBase_progress P₁ P₂ P₃ PP PQ Fc₁₂ Fc₁₃ Fc₂₃
+  exact ⟨Spec.aside_progress base PR
+      (Spec.forkFirst_progress L₁ LP Fc₁₂ fitUp₁ fitDown₁ P₁ P₂ PP PQ J₁ free₁)
+      (Spec.forkBase_faces_first L₁ LP PP Fc₁₂ Fc₁₃ Fc₂₃ fitUp₁ fitDown₁ J₁),
+    Spec.aside_progress base PR (Spec.forkSecond_progress Fc₁₂ P₁ P₂ PP PQ J₂ free₂)
+      (Spec.forkBase_faces_second L₁ L₂ LP LQ PQ Fc₁₂ Fc₁₃ Fc₂₃ fitUp₁ fitDown₁ fitUp₂ fitDown₂
+        J₂),
+    Spec.stack_progress base PR J₃ free₃⟩
+
+/-- The case the ICMP engine is built for: a third upper machine that
+always has room below owes nothing for its pair (`Spec.free_of_room`), so
+the three keep the progress laws when the fork's two pairs do. -/
+theorem three_progress_room (L₁ : Sp₁.Laws) (LP : SpP.Laws)
+    (P₁ : Sp₁.Progress) (P₂ : Sp₂.Progress) (P₃ : Sp₃.Progress)
+    (PP : SpP.Progress) (PQ : SpQ.Progress) (PR : SpR.Progress)
+    (Fc₁₂ : Faces Sp₁ Sp₂) (Fc₁₃ : Faces Sp₁ Sp₃) (Fc₂₃ : Faces Sp₂ Sp₃)
+    (fitUp₁ : ∀ tr, Sp₁.GuaranteesUp tr → SpP.AssumesBelow (tr.map f₁))
+    (fitDown₁ : ∀ tr, SpP.GuaranteesDown tr → Sp₁.AssumesAbove (tr.map g₁))
+    (L₂ : Sp₂.Laws) (LQ : SpQ.Laws)
+    (fitUp₂ : ∀ tr, Sp₂.GuaranteesUp tr → SpQ.AssumesBelow (tr.map f₂))
+    (fitDown₂ : ∀ tr, SpQ.GuaranteesDown tr → Sp₂.AssumesAbove (tr.map g₂))
+    (J₁ : Joint Sp₁ SpP f₁ g₁) (J₂ : Joint (Sp₁.aside SpP f₁ g₁ Sp₂) SpQ f₂ g₂)
+    (J₃ : Joint (Spec.forkBase Sp₁ Sp₂ Sp₃ SpP SpQ f₁ g₁ f₂ g₂) SpR f₃ g₃)
+    (free₁ : Sp₁.Free SpP f₁ g₁) (free₂ : (Sp₁.aside SpP f₁ g₁ Sp₂).Free SpQ f₂ g₂)
+    (room : ∀ a, SpR.roomBelow a) :
+    (Spec.threeFirst J₁ Sp₂ Sp₃ SpQ SpR f₂ g₂ f₃ g₃).Progress ∧
+      (Spec.threeSecond J₂ Sp₃ SpR f₃ g₃).Progress ∧ (Spec.threeThird J₃).Progress :=
+  three_progress L₁ LP P₁ P₂ P₃ PP PQ PR Fc₁₂ Fc₁₃ Fc₂₃ fitUp₁ fitDown₁ L₂ LQ fitUp₂ fitDown₂
+    J₁ J₂ J₃ free₁ free₂ (Spec.free_of_room room)
+
+end Three
+
+/-! ### The three's own functions
+
+The stack on the fork's third face is a `Stack`, so its step from below,
+its step from above the third machine, and its pulls are the stack's
+(`Layer.stack`). Its `step_first`, `step_second`, `next_first` and
+`next_second` are the layers' functions, call for call. -/
+
+section ThreeStruct
+
+variable {L P Q Rm Ad₁ Ad₂ Ad₃ B D X₁ Y₁ X₂ Y₂ X₃ Y₃ X₁' Y₁' X₂' Y₂' X₃' Y₃' U₁ W₁ U₂ W₂ U₃ W₃ :
+    Type}
+  (l₁ : Layer L B X₁ Y₁ D) (l₂ : Layer L B X₂ Y₂ D) (l₃ : Layer L B X₃ Y₃ D)
+  (p : Layer P X₁' U₁ W₁ Y₁') (q : Layer Q X₂' U₂ W₂ Y₂') (r : Layer Rm X₃' U₃ W₃ Y₃')
+  (ad₁ : stack.Adapter Ad₁ X₁ X₁' Y₁' Y₁) (ad₂ : stack.Adapter Ad₂ X₂ X₂' Y₂' Y₂)
+  (ad₃ : stack.Adapter Ad₃ X₃ X₃' Y₃' Y₃)
+
+/-- `step_first` is the first face's step from above. -/
+theorem three_step_first {S : Type} (src : Source S (stack.Down W₁))
+    (s : stack.Stack (stack.fork.Fork L P Q Ad₁ Ad₂) Rm Ad₃) (now : Time) (i : S) :
+    stack.fork.StackForkRD.step_first ad₁ ad₂ ad₃ l₁.up l₁.holdsUp l₁.above l₁.roomAbove l₂.up
+        l₂.holdsUp l₂.above l₂.roomAbove l₃.up l₃.holdsUp l₃.above l₃.roomAbove l₁.wake p.below
+        p.roomBelow p.down p.holdsDown p.wake q.below q.roomBelow q.down q.holdsDown q.wake
+        r.below r.roomBelow r.down r.holdsDown r.wake src p.above s now i =
+      (l₁.threeFirst l₂ l₃ p q r ad₁ ad₂ ad₃).above.step src s now i := by
+  simp only [stack.fork.StackForkRD.step_first, fork_step_first l₁ l₂ p q ad₁ ad₂]
+  simp only [Layer.threeFirst, Layer.aside, stack.fork.Trunk.Insts.Fictionet_coreSMDown,
+    stack.fork.Trunk.Insts.Fictionet_coreSMDown.step, stack.settle, Aeneas.Std.bind_assoc]
+  refine congrArg (Aeneas.Std.bind _) (funext fun v => ?_)
+  obtain ⟨ahead, f, i'⟩ := v
+  suffices h : ∀ r : Result (Option Time × stack.Side (stack.fork.Fork L P Q Ad₁ Ad₂) Ad₃ ×
+      stack.Side Rm Ad₃),
+      (do
+        let (o, s2, s3) ← r
+        ok (o, ({ lower := s2, upper := s3 } : stack.Stack (stack.fork.Fork L P Q Ad₁ Ad₂) Rm Ad₃),
+          i')) =
+      (do
+        let (o, inputs1, s, s1) ← (do
+          let (o, first1, second1) ← r
+          ok (o, i', first1, second1))
+        ok (o, ({ lower := s, upper := s1 } : stack.Stack (stack.fork.Fork L P Q Ad₁ Ad₂) Rm Ad₃),
+          inputs1)) from h _
+  intro r
+  simp only [Aeneas.Std.bind_assoc]
+  refine congrArg (Aeneas.Std.bind r) (funext fun w => ?_)
+  obtain ⟨o, s₁, s₂⟩ := w
+  simp
+
+/-- `step_second` is the second face's step from above. -/
+theorem three_step_second {S : Type} (src : Source S (stack.Down W₂))
+    (s : stack.Stack (stack.fork.Fork L P Q Ad₁ Ad₂) Rm Ad₃) (now : Time) (i : S) :
+    stack.fork.StackForkRD.step_second ad₁ ad₂ ad₃ l₁.up l₁.holdsUp l₁.above l₁.roomAbove l₂.up
+        l₂.holdsUp l₂.above l₂.roomAbove l₃.up l₃.holdsUp l₃.above l₃.roomAbove l₁.wake p.below
+        p.roomBelow p.down p.holdsDown p.wake q.below q.roomBelow q.down q.holdsDown q.wake
+        r.below r.roomBelow r.down r.holdsDown r.wake src q.above s now i =
+      (l₁.threeSecond l₂ l₃ p q r ad₁ ad₂ ad₃).above.step src s now i := by
+  simp only [stack.fork.StackForkRD.step_second, fork_step_second l₁ l₂ p q ad₁ ad₂]
+  simp only [Layer.threeSecond, Layer.aside, stack.fork.Trunk.Insts.Fictionet_coreSMDown,
+    stack.fork.Trunk.Insts.Fictionet_coreSMDown.step, stack.settle, Aeneas.Std.bind_assoc]
+  refine congrArg (Aeneas.Std.bind _) (funext fun v => ?_)
+  obtain ⟨ahead, f, i'⟩ := v
+  suffices h : ∀ r : Result (Option Time × stack.Side (stack.fork.Fork L P Q Ad₁ Ad₂) Ad₃ ×
+      stack.Side Rm Ad₃),
+      (do
+        let (o, s2, s3) ← r
+        ok (o, ({ lower := s2, upper := s3 } : stack.Stack (stack.fork.Fork L P Q Ad₁ Ad₂) Rm Ad₃),
+          i')) =
+      (do
+        let (o, inputs1, s, s1) ← (do
+          let (o, first1, second1) ← r
+          ok (o, i', first1, second1))
+        ok (o, ({ lower := s, upper := s1 } : stack.Stack (stack.fork.Fork L P Q Ad₁ Ad₂) Rm Ad₃),
+          inputs1)) from h _
+  intro r
+  simp only [Aeneas.Std.bind_assoc]
+  refine congrArg (Aeneas.Std.bind r) (funext fun w => ?_)
+  obtain ⟨o, s₁, s₂⟩ := w
+  simp
+
+/-- `next_first` is a pull of what the first face gives up. -/
+theorem three_next_first (s : stack.Stack (stack.fork.Fork L P Q Ad₁ Ad₂) Rm Ad₃) :
+    stack.fork.StackForkRD.next_first (A := Ad₁) (C := Ad₂) (D := Ad₃) (Q := Q) (R := Rm)
+        (L := L) p.up s =
+      (l₁.threeFirst l₂ l₃ p q r ad₁ ad₂ ad₃).up.next s := by
+  simp only [stack.fork.StackForkRD.next_first, fork_next_first l₁ l₂ p q ad₁ ad₂]
+  rfl
+
+/-- `next_second` is a pull of what the second face gives up. -/
+theorem three_next_second (s : stack.Stack (stack.fork.Fork L P Q Ad₁ Ad₂) Rm Ad₃) :
+    stack.fork.StackForkRD.next_second (A := Ad₁) (C := Ad₂) (D := Ad₃) (P := P) (R := Rm)
+        (L := L) q.up s =
+      (l₁.threeSecond l₂ l₃ p q r ad₁ ad₂ ad₃).up.next s := by
+  simp only [stack.fork.StackForkRD.next_second, fork_next_second l₁ l₂ p q ad₁ ad₂]
+  rfl
+
+end ThreeStruct
+
+#print axioms Spec.aside_faces_aside
+#print axioms Calm.Beside.aside
+#print axioms fork_base_refines
+#print axioms three_refines
+#print axioms three_refines_calm
+#print axioms three_progress
+#print axioms three_progress_room
+#print axioms Spec.three_faces
+#print axioms three_step_first
+#print axioms three_step_second
+#print axioms three_next_first
+#print axioms three_next_second
+
 /-! ## Runs on both faces -/
 
 /-- The states a machine with two faces reaches by moves on either face. -/
