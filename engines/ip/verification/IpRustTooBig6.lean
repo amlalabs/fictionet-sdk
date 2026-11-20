@@ -507,9 +507,9 @@ theorem too_big6_named {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
   obtain ⟨charge, hcharge, chargev⟩ := ok_of_spec (U64.add_spec (x := i7) (y := ec)
     (by rw [i7v, addedv, ncv]; split <;> split <;> scalar_tac))
   obtain ⟨ys, hys, hmq, yIn, yFresh⟩ := rel.received
-  obtain ⟨n9, hn9, n9v⟩ := QueueProofs.len_spec s.received ys hys
+  obtain ⟨n9, hn9, n9v⟩ := Upper.len_spec bytes s ys hys
   obtain ⟨n10, hn10, n10v⟩ := ok_of_spec (Usize.sub_spec (x := Q) (y := n9)
-    (by rw [n9v]; exact hys.2.1))
+    (by rw [n9v]; exact Upper.length_le bytes hys))
   simp only [hadded, bind_ok, hnc, lift, hcnt, houts, hi7, hec, hcharge, hn9, hn10]
   -- The spec state, its rows and its storage.
   have lkey : ((lowered6 (conf s.config Q S F H) m (a16 i3) (a16 i4) (held bytes c.bytes)).ipv6,
@@ -616,7 +616,7 @@ theorem too_big6_named {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
       error.toList.length := by
     rw [outsv, flagV, cntv]
   have n10v' : n10.val = Q.val - ys.length := by rw [n10v.1, n9v]
-  have qroom0 := hys.2.1
+  have qroom0 := Upper.length_le bytes hys
   have fitsOf : ∀ {m' : IpSpec.Machine}, m'.storage ≤ (conf s.config Q S F H).stateBudget →
       m'.received.length ≤ (conf s.config Q S F H).receivedRows →
       m'.pathMtu.length ≤ (conf s.config Q S F H).pathRows →
@@ -722,37 +722,51 @@ theorem too_big6_named {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
       mtu := UScalar.cast .U32 red, last_error := some s.now, last_increase := e.last_increase,
       last_probe := e.last_probe, probe_mtu := none }
   simp only [hr1, bind_ok]
-  have qroom := hys.2.1
-  obtain ⟨q1, zs, hq1, hold2, zsv⟩ : ∃ q1 zs,
+  -- The notice, if the estimate went down, then the error, go last in the
+  -- upper queue (`hand_up`); nothing else changes.
+  have hys' : Upper bytes { s with paths := r1 } ys := hys
+  obtain ⟨t1, ht1, ⟨qa, qb, et1⟩, zs, hold2, zsv⟩ : ∃ t1,
       (if red < UScalar.cast .U64 e.mtu then do
-          let (_, q2) ← s.received.push (engine.Output.PathMtuChanged
+          let (_, t4) ← engine.Ip.hand_up inst { s with paths := r1 }
+            (engine.Output.PathMtuChanged
+              { source := e.source, destination := e.destination, tos := e.tos,
+                mtu := UScalar.cast .U32 red })
+          ok t4
+        else ok { s with paths := r1 }) = ok t1 ∧
+      (∃ q q', t1 = { s with paths := r1, received := q, outputs := q' }) ∧
+      ∃ zs, Upper bytes t1 zs ∧
+        zs = ys ++ (if red < UScalar.cast .U64 e.mtu then
+          [engine.Output.PathMtuChanged
             { source := e.source, destination := e.destination, tos := e.tos,
-              mtu := UScalar.cast .U32 red })
-          ok q2
-        else ok s.received) = ok q1 ∧ QueueProofs.Holds q1 zs ∧
-      zs = ys ++ (if red < UScalar.cast .U64 e.mtu then
-        [engine.Output.PathMtuChanged
-          { source := e.source, destination := e.destination, tos := e.tos,
-            mtu := UScalar.cast .U32 red }] else []) := by
+              mtu := UScalar.cast .U32 red }] else []) := by
     by_cases hn : red < UScalar.cast .U64 e.mtu
-    · obtain ⟨r, q', push, cases⟩ := QueueProofs.push_spec s.received ys hys
+    · obtain ⟨r, t, hu, cases⟩ := hand_up_spec bytes inst { s with paths := r1 } ys hys'
         (engine.Output.PathMtuChanged
           { source := e.source, destination := e.destination, tos := e.tos,
             mtu := UScalar.cast .U32 red })
-      rcases cases with ⟨_, rfl, held'⟩ | ⟨long, -, -⟩
-      · exact ⟨q', _, by simp [hn, push], held', by simp [hn]⟩
+      rcases cases with ⟨_, rfl, ⟨q, q', rfl⟩, held'⟩ | ⟨long, -, -⟩
+      · exact ⟨_, by simp [hn, hu], ⟨q, q', rfl⟩, _, held', by simp [hn]⟩
       · exfalso; simp [hn] at notOver; omega
-    · exact ⟨s.received, ys, by simp [hn], hys, by simp [hn]⟩
-  simp only [hq1, bind_ok]
-  obtain ⟨q2, hq2, hnone, hold3⟩ : ∃ q2, (∀ x, error = some x → q1.push x = ok (.Ok (), q2)) ∧
-      (error = none → q2 = q1) ∧
-      QueueProofs.Holds q2 (zs ++ error.toList) := by
+    · exact ⟨{ s with paths := r1 }, by simp [hn], ⟨s.received, s.outputs, rfl⟩, ys, hys',
+        by simp [hn]⟩
+  simp only [uncurry_apply_pair]
+  simp only [ht1, bind_ok]
+  subst et1
+  obtain ⟨qc, qd, hq2, hnone, hold3⟩ : ∃ qc qd,
+      (∀ x, error = some x →
+        engine.Ip.hand_up inst { s with paths := r1, received := qa, outputs := qb } x =
+          ok (true, { s with paths := r1, received := qc, outputs := qd })) ∧
+      (error = none → qc = qa ∧ qd = qb) ∧
+      Upper bytes { s with paths := r1, received := qc, outputs := qd } (zs ++ error.toList) := by
     cases error with
-    | none => exact ⟨q1, by simp, fun _ => rfl, by simpa using hold2⟩
+    | none => exact ⟨qa, qb, by simp, fun _ => ⟨rfl, rfl⟩, by simpa using hold2⟩
     | some x =>
-      obtain ⟨r, q', push, cases⟩ := QueueProofs.push_spec q1 zs hold2 x
-      rcases cases with ⟨_, rfl, held'⟩ | ⟨long, -, -⟩
-      · exact ⟨q', by simp [push], by simp, by simpa using held'⟩
+      obtain ⟨r, t, hu, cases⟩ := hand_up_spec bytes inst
+        { s with paths := r1, received := qa, outputs := qb } zs hold2 x
+      rcases cases with ⟨_, rfl, ⟨q, q', rfl⟩, held'⟩ | ⟨long, -, -⟩
+      · refine ⟨q, q', fun y hy => ?_, by simp, by simpa using held'⟩
+        cases hy
+        exact hu
       · exfalso
         rw [zsv] at long
         by_cases hn : red < UScalar.cast .U64 e.mtu
@@ -796,11 +810,11 @@ theorem too_big6_named {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
         omega
       · omega
     all_goals rfl
-  have relFinal : Rel bytes { s with paths := r1, received := q2, storage := st }
+  have relFinal : Rel bytes { s with paths := r1, received := qc, outputs := qd, storage := st }
       (loweredState6 (conf s.config Q S F H) m (a16 i3) (a16 i4)
         (held bytes c.bytes) (error.toList.map (output bytes))) := by
     rw [mEq]
-    refine estimate_rel bytes s m rel r1 hold1 baseP.symm ?_ ?_ q2 hmq yIn yFresh ?_ ?_ ?_ st ?_
+    refine estimate_rel bytes s m rel r1 hold1 baseP.symm ?_ ?_ qc qd hmq yIn yFresh ?_ ?_ ?_ st ?_
       (mEq ▸ fit)
     · have lk := lkey
       simp only [Prod.mk.injEq] at lk
@@ -820,16 +834,13 @@ theorem too_big6_named {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
         · simp at hx
       · exact errFresh x (by simpa using hx)
     · rw [← mEq, stor, stv]
+  refine ⟨true, { s with paths := r1, received := qc, outputs := qd, storage := st }, ?_, rfl,
+    HandlesStep.of_same rfl rfl rfl rfl, by simpa using ⟨fit, relFinal⟩⟩
   cases error with
   | none =>
-    refine ⟨true, { s with paths := r1, received := q2, storage := st }, ?_, rfl,
-      HandlesStep.of_same rfl rfl rfl rfl, by simpa using ⟨fit, relFinal⟩⟩
-    have : q2 = q1 := by
-      exact hnone rfl
-    simp [this, hst]
+    obtain ⟨rfl, rfl⟩ := hnone rfl
+    simp [hst]
   | some x =>
-    refine ⟨true, { s with paths := r1, received := q2, storage := st }, ?_, rfl,
-      HandlesStep.of_same rfl rfl rfl rfl, by simpa using ⟨fit, relFinal⟩⟩
     simp [hq2 x rfl, hst]
 
 end Named6
