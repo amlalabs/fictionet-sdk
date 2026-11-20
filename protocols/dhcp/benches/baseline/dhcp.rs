@@ -10,7 +10,7 @@ use fictionet_codec::emit::{PutArray, PutBytes};
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Fed, Parse, layout};
+use fictionet_codec::{Fed, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
 
 pub const SERVER_PORT: u16 = 67;
@@ -45,11 +45,39 @@ pub mod opt {
     pub const END: u8 = 255;
 }
 
-layout! {
-    /// One fragment, excluding the single octet Pad and End options.
-    pub struct OptionFragment {
-        code: u8 where (1..=254, else Flaw::Tag),
-        value: bytes(u8),
+/// One fragment, excluding the single octet Pad and End options. The
+/// baseline declared it with `layout!`, since deleted; this is the same
+/// read in provable zerocopy: the code, checked, then the value its
+/// one-octet length counts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OptionFragment<'a> {
+    pub code: u8,
+    pub value: &'a [u8],
+}
+
+/// Why the octets are not an option fragment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FragmentError {
+    /// A Pad or End code where a fragment starts.
+    Tag,
+    /// Fewer octets than the code, the length or the value need.
+    Cut,
+}
+
+impl<'a> fictionet_pz::Read<'a> for OptionFragment<'a> {
+    type Error = FragmentError;
+
+    fn read(source: &'a [u8]) -> Result<(Self, &'a [u8]), FragmentError> {
+        let Some(([code], rest)) = fictionet_pz::split::<1>(source) else {
+            return Err(FragmentError::Cut);
+        };
+        if !(1..=254).contains(code) {
+            return Err(FragmentError::Tag);
+        }
+        let Some((value, rest)) = fictionet_pz::take_prefixed::<1, u8>(rest) else {
+            return Err(FragmentError::Cut);
+        };
+        Ok((Self { code: *code, value }, rest))
     }
 }
 
