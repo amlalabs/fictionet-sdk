@@ -103,7 +103,15 @@ private theorem public_members_sound {capacity : Usize} {doc : indexed.IndexedOb
     lookup (utf8 "kty") members = some (.text (utf8 "OKP")) ∧
       lookup (utf8 "crv") members = some (.text (utf8 "Ed25519")) ∧
       lookup (utf8 "alg") members = some (.text (utf8 "Ed25519")) ∧
-      key.x.val.length = 32 ∧ lookup (utf8 "x") members = some (.text (base64url key.x.val)) := by
+      key.x.val.length = 32 ∧ lookup (utf8 "x") members = some (.text (base64url key.x.val)) ∧
+      SingleKeyUse members := by
+  have useRun := translated_key_use _ doc source members value agrees
+  by_cases single : lookup (utf8 "use") members = none ∨ lookup (utf8 "key_ops") members = none
+  swap
+  · simp [jwk.public_members, useRun, single, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
+  simp only [jwk.public_members, useRun, single, ite_true, bind_ok,
+    core.result.Result.Insts.CoreOpsTry.branch] at accepted
   let alg := Array.to_slice (Array.make 3#usize [97#u8, 108#u8, 103#u8])
   let kty := Array.to_slice (Array.make 3#usize [107#u8, 116#u8, 121#u8])
   let crv := Array.to_slice (Array.make 3#usize [99#u8, 114#u8, 118#u8])
@@ -115,7 +123,7 @@ private theorem public_members_sound {capacity : Usize} {doc : indexed.IndexedOb
   have crvRun := agrees.member_eq crv ed (IsAscii.of_all (by decide)) (IsAscii.of_all (by decide))
   obtain ⟨found, xRun, xMeaning⟩ := agrees.member x (IsAscii.of_all (by decide))
   dsimp only [alg, kty, crv, ed, okp, x] at algRun ktyRun crvRun xRun
-  simp only [jwk.public_members, lift, bind_ok, algRun] at accepted
+  simp only [lift, bind_ok, algRun] at accepted
   split at accepted
   · rename_i algMatches
     simp only [bind_ok, ktyRun] at accepted
@@ -130,8 +138,7 @@ private theorem public_members_sound {capacity : Usize} {doc : indexed.IndexedOb
         | some handle =>
           obtain ⟨decoded, run, accepted⟩ := (bind_returns _ _ _).mp accepted
           cases decoded with
-          | Err _ => simp [core.result.Result.Insts.CoreOpsTry.branch,
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
+          | Err _ => simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual] at accepted
           | Ok raw =>
             have same : (⟨raw⟩ : jwk.PublicJwk) = key := by
               simpa [core.result.Result.Insts.CoreOpsTry.branch] using accepted
@@ -141,7 +148,7 @@ private theorem public_members_sound {capacity : Usize} {doc : indexed.IndexedOb
               rw [show utf8 "x" = x.val by decide, ← xMeaning]
               exact congrArg some spelling
             exact ⟨of_decide_eq_true ktyMatches, of_decide_eq_true crvMatches,
-              of_decide_eq_true algMatches, length, xField⟩
+              of_decide_eq_true algMatches, length, xField, single⟩
       · simp at accepted
     · simp at accepted
   · simp at accepted
@@ -171,7 +178,7 @@ private theorem decode_jwk_sound {capacity : Usize} {source : Slice U8} {limits 
       have same : (⟨publicKey, none⟩ : jwk.Jwk) = key := core.result.Result.Ok.inj (ok_injective accepted)
       subst key
       exact ⟨agrees.unique, publicFields.1, publicFields.2.1, publicFields.2.2.1,
-        publicFields.2.2.2.1, publicFields.2.2.2.2, dMeaning.symm⟩
+        publicFields.2.2.2.1, publicFields.2.2.2.2.1, publicFields.2.2.2.2.2, dMeaning.symm⟩
     | some handle =>
       obtain ⟨seed, seedRun, accepted⟩ := (bind_returns _ _ _).mp accepted
       cases seed with
@@ -186,7 +193,7 @@ private theorem decode_jwk_sound {capacity : Usize} {source : Slice U8} {limits 
           rw [← dMeaning]
           exact congrArg some meaning
         exact ⟨agrees.unique, publicFields.1, publicFields.2.1, publicFields.2.2.1,
-          publicFields.2.2.2.1, publicFields.2.2.2.2, length, dField⟩
+          publicFields.2.2.2.1, publicFields.2.2.2.2.1, publicFields.2.2.2.2.2, length, dField⟩
 
 /-- With the root chain from the shared index, the translated decoder
 accepts exactly the Ed25519 JWK grammar and returns its key bytes. -/

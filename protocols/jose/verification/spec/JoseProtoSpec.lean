@@ -247,8 +247,39 @@ def VerifyContract (equation : Equation) (verify : Bytes → Bytes → Bytes →
   ∀ key message signature,
     verify key message signature = CryptoSpec.ed25519Verify equation.usesCofactor key message signature
 
+/-- RFC 7517 §4.3 key operations for signatures and MACs. -/
+def signatureOperations : List Bytes := [utf8 "sign", utf8 "verify"]
+
+/-- RFC 7517 §4.3 key operations for encryption, key wrapping and key
+derivation. Section 4.2 gives all of these the `enc` use. -/
+def encryptionOperations : List Bytes :=
+  [utf8 "encrypt", utf8 "decrypt", utf8 "wrapKey", utf8 "unwrapKey",
+    utf8 "deriveKey", utf8 "deriveBits"]
+
+/-- RFC 7517 §4.3: "if both are used, the information they convey MUST be
+consistent." A `sig` key lists no encryption operation and an `enc` key
+lists no signature operation. The RFC assigns no meaning to other values. -/
+def UseKeyOpsConsistent (members : Object) : Prop :=
+  match lookup (utf8 "use") members, lookup (utf8 "key_ops") members with
+  | none, _ => True
+  | _, none => True
+  | some (.text use), some (.texts operations) =>
+    (use = utf8 "sig" → ∀ operation ∈ operations, operation ∉ encryptionOperations) ∧
+    (use = utf8 "enc" → ∀ operation ∈ operations, operation ∉ signatureOperations)
+  | _, _ => False
+
+/-- RFC 7517 §§4.2–4.3 producer rules. `use` is a string. `key_ops` is an
+array of strings without duplicates. The two members should not be used
+together and agree when they are. -/
+def KeyUseProducer (members : Object) : Prop :=
+  (lookup (utf8 "use") members = none ∨ ∃ use, lookup (utf8 "use") members = some (.text use)) ∧
+  (lookup (utf8 "key_ops") members = none ∨
+    ∃ operations, lookup (utf8 "key_ops") members = some (.texts operations) ∧ operations.Nodup) ∧
+  UseKeyOpsConsistent members
+
 /-- RFC 8037 §2 OKP fields specialized to Ed25519 as sized in RFC 8032 §5.1.
-The generic `alg` field of RFC 7517 §4.4 is optional. -/
+The generic `alg` field of RFC 7517 §4.4 is optional. A key with both `use`
+and `key_ops` has consistent values (RFC 7517 §4.3). -/
 def Ed25519Okp (encode64 : Bytes → Bytes) (members : Object) (publicKey : Bytes)
     (seed : Option Bytes) : Prop :=
   NamesUnique members ∧
@@ -256,9 +287,18 @@ def Ed25519Okp (encode64 : Bytes → Bytes) (members : Object) (publicKey : Byte
   lookup (utf8 "crv") members = some (.text (utf8 "Ed25519")) ∧
   (lookup (utf8 "alg") members = none ∨ ∃ alg, lookup (utf8 "alg") members = some (.text alg)) ∧
   publicKey.length = 32 ∧ lookup (utf8 "x") members = some (.text (encode64 publicKey)) ∧
+  UseKeyOpsConsistent members ∧
   match seed with
   | none => lookup (utf8 "d") members = none
   | some d => d.length = 32 ∧ lookup (utf8 "d") members = some (.text (encode64 d))
+
+/-- RFC 7517 §4: "JWK parsers MUST either reject JWKs with duplicate member
+names or use a JSON parser that returns only the lexically last duplicate
+member name". The key fields are read from the resolved members. -/
+def JwkValidation (policy : DuplicatePolicy) (encode64 : Bytes → Bytes) (rawMembers : Object)
+    (publicKey : Bytes) (seed : Option Bytes) : Prop :=
+  ∃ members, resolveMembers policy rawMembers = some members ∧
+    Ed25519Okp encode64 members publicKey seed
 
 /-- RFC 7638 §§3 and 3.2, RFC 8037 §2. Only the public required members
 in Unicode code point order, with no whitespace. -/

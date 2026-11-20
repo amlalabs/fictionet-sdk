@@ -80,6 +80,7 @@ public import FictionetProtoJose.Groups.jwk_PublicJwk_Insts_CoreMarkerStructural
 public import FictionetProtoJose.Groups.jwk_Jwk
 public import FictionetProtoJose.Groups.jwk_Sha256
 public import FictionetProtoJose.Groups.jwk_decode_key
+public import FictionetProtoJose.Groups.jwk_key_use
 public import FictionetProtoJose.Groups.jwk_public_members
 public import FictionetProtoJose.Groups.jwk_decode_jwk
 public import FictionetProtoJose.Groups.jwk_decode_public_jwk
