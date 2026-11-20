@@ -36,7 +36,7 @@ theorem lastMembers_unique (members : Object) : NamesUnique (lastMembers members
 
 theorem readHeader_iff (expected : Bytes) (members : Object) (typ : Bytes) :
     readHeader expected members = some typ ↔ HeaderGrammar expected members ∧ typ = expected := by
-  unfold readHeader HeaderGrammar NamesUnique
+  unfold readHeader HeaderGrammar EncodedPayload NamesUnique
   split <;> rename_i h <;> simp [h, eq_comm]
 
 theorem header_unambiguous {expected : Bytes} {members : Object} {a b : Bytes}
