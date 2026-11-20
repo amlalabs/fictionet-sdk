@@ -215,7 +215,8 @@ theorem next_step {cfg : Config} {facts : ApplicationFacts} {s : State} {w : Wir
     exact move_step hl (.serverRejected s x m st hs hr (hinv.stop hl hs hr) hst) (CloseWrites.of_eq rfl)
   | responseHead e rest r kind hs hr _ hp _ hc ht hk =>
     rcases hk with ⟨hinf, h101, rfl⟩ | ⟨h101, rfl⟩ | ⟨hm, h200, h300, rfl⟩ | ⟨hinf, hk1, hk2, hcs⟩
-    · refine move_step hl (.clientInterim s e rest r true hs hr hp hinf h101) ?_
+    · obtain ⟨p, hpp⟩ := persists_exists r.version r.headers
+      refine move_step hl (.clientInterim s e rest r true p hs hr hp hinf h101 hpp) ?_
       split
       · exact (CloseWrites.of_eq (by simp [receiveInterim_transport])).trans (cw_close _)
       · exact cw_receiveInterim _ _ _ _ _

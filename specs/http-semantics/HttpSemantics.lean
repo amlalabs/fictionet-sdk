@@ -43,6 +43,7 @@ import HttpSemantics.Examples
 | 9110 15.2 | Proxies forward informational responses unless they requested their generation | `ForwardInterim`, `Obligations.interimForwarding` |
 | 9112 6.1, 6.3 items 4, 6, 7 | HTTP/1 request content requires valid Content-Length or final chunked; declared request transfer coding ends in chunked even for empty content | `FinalChunked`, `RequestBodyFramed`, `SendMessage`, `Obligations.sentMessages` |
 | 9112 6.1, 6.2 | Do not generate both length and transfer coding; close after answering a request with both | `NoLengthWithTransfer`, `RequestMustClose` |
+| 9112 6.1 | Treat an HTTP/1.0 message with Transfer-Encoding as faulty framing and close after processing it, in either role | `OldTransferMustClose`, `Obligations.closeAfterOldTransfer` |
 | 9112 6.3 items 2 to 8 | Ordered body-length determination; tunnel ignores length/coding | `http1Framing` |
 | 9112 6.3 items 3 to 6 | Remove length when forwarding transfer-coded messages; required error, discard, closure and incomplete actions | `NoLengthWithTransfer`, `FramingFailure`, `ShortBody` |
 | 9113 8.2, 8.2.1; 9114 4.2, 10.3 | Lowercase names, mandatory receiver name/value validation; no surrounding whitespace in HTTP/2 | `receivedField`, `sentField`, `sectionFields` |
@@ -304,6 +305,9 @@ structure Obligations (impl : Implementation) : Prop extends Conforms impl where
     FramingFailure role error out.1 out.2.1 out.2.2
   closeAfterAmbiguity : ∀ framing,
     RequestMustClose framing = true → impl.endpoint (.answerRequest framing) = true
+  closeAfterOldTransfer : ∀ http10 framing,
+    OldTransferMustClose http10 framing = true →
+      impl.endpoint (.afterMessage http10 framing) = true
   incompleteBodies : ∀ expected received ended,
     let out := impl.endpoint (.shortBody expected received ended)
     ShortBody expected received ended out.1 out.2

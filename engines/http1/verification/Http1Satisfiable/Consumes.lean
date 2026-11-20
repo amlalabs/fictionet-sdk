@@ -188,8 +188,12 @@ theorem tick_same (s : State) (n : Nat) : Same s (tick s n) := by
 theorem abandonResponse_same (s : State) : Same s (abandonResponse s) := by
   unfold abandonResponse
   split
+  · split
+    · split
+      · exact same_refl s
+      · exact ⟨rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩
+    · exact ⟨rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩
   · exact same_refl s
-  · split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, Iff.rfl⟩
 
 theorem quiet_closingOf (s : State) :
     (finishClosure (halfClose (abandonResponse s))).server = s.server ∧
@@ -247,7 +251,7 @@ theorem inv_other {cfg : Config} {facts : ApplicationFacts} {s t : State} {w : W
     cases hm with
     | process e hs _ _ =>
       exact inv_calm hinv (calm_of_same (same_update s _ _ (fun _ => ⟨rfl, rfl⟩)))
-    | processed e hs _ _ =>
+    | processed e hs _ _ _ =>
       exact inv_calm hinv (calm_of_same (same_update s _ _ (fun _ => ⟨rfl, rfl⟩)))
     | clientRequest r kind wait hc =>
       exact inv_calm hinv (beginRequest_calm cfg s r kind wait false hc.1)
@@ -544,7 +548,7 @@ theorem move_server {cfg : Config} {facts : ApplicationFacts} {s t : State} {i :
   case pausedEof => rfl
   case clientRequest => rfl
   case clientRetry => rfl
-  case clientInterim e' rest' r' display' _ _ _ _ _ =>
+  case clientInterim e' rest' r' display' _ _ _ _ _ _ _ =>
     dsimp only
     split
     · rw [close_server]; exact (receiveInterim_fields cfg s e' r' display').1
@@ -751,7 +755,7 @@ theorem inv_lower {cfg : Config} {facts : ApplicationFacts} {s t : State} {w : W
     have hts : t.server = false := hsv.trans hs
     cases hm with
     | clientInterim =>
-      rename_i e' rest' display _ _ _ _ _
+      rename_i e' rest' display _ _ _ _ _ _ _
       dsimp only
       split
       · exact inv_quiet' hinv (by rw [close_server]; exact (receiveInterim_fields cfg s e' r display).1)
