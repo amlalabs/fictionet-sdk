@@ -674,6 +674,18 @@ impl<
         self.ip.len()
     }
 
+    /// The oldest output for IP, where it lies: the one the next pull of
+    /// `Source<Down<IpOutput>>` gives (`drainIp`).
+    pub fn ip_front(&self) -> Option<&IpOutput<B>> {
+        self.ip.get(0)
+    }
+
+    /// Drops the oldest output for IP where it lies, leaving the engine as
+    /// a pull of `Source<Down<IpOutput>>` leaves it.
+    pub fn ip_discard(&mut self) {
+        self.ip.discard();
+    }
+
     /// Notices queued for the application.
     pub fn user_queued(&self) -> usize {
         self.user.len()

@@ -356,6 +356,50 @@ pub enum IpOutput<B> {
     Advise(Advice),
 }
 
+/// What goes to IP next, read where it lies (`TcpHost::front`): the item
+/// `Source<IpOutput>` gives next, with the request left in its queue.
+pub enum Lent<'a, B> {
+    /// As `IpOutput::Send`.
+    Send {
+        /// The connection's socket pair.
+        pair: SocketPair,
+        /// The request, in its queue.
+        request: &'a Request<B>,
+        /// As `IpOutput::Send`'s `diffserv`.
+        diffserv: u8,
+        /// As `IpOutput::Send`'s `receiver_limit`.
+        receiver_limit: u32,
+    },
+    /// As `IpOutput::Advise`.
+    Advise(Advice),
+}
+
+/// `output` read in place.
+const fn lent<B>(output: &IpOutput<B>) -> Lent<'_, B> {
+    match output {
+        IpOutput::Send {
+            pair,
+            request,
+            diffserv,
+            receiver_limit,
+        } => Lent::Send {
+            pair: *pair,
+            request,
+            diffserv: *diffserv,
+            receiver_limit: *receiver_limit,
+        },
+        IpOutput::Advise(advice) => Lent::Advise(*advice),
+    }
+}
+
+/// How a hand-off to IP ends: the item moved out to the caller (`next`),
+/// or dropped where it lies (`discard`).
+#[derive(Clone, Copy)]
+enum Hand {
+    Move,
+    Drop,
+}
+
 /// Why the host discarded a segment or a report (UDP's `DropReason`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropReason {
@@ -746,7 +790,11 @@ impl<
             },
             None => None,
         };
-        self.after(at);
+        // A read that took nothing left the connection as the last `after`
+        // read it, so `after` would change nothing.
+        if notice.is_some() {
+            self.after(at);
+        }
         notice
     }
 
@@ -979,21 +1027,176 @@ impl<
         }
     }
 
-    /// One request for IP from the connection in row `at`, and whether it
-    /// holds more.
-    fn pull_request(&mut self, at: usize) -> (Option<Request<B>>, bool) {
-        match self.connections.get_mut(at) {
+    // ---- To IP.
+
+    /// One hand-off of the request for IP of the connection in row `at`,
+    /// which is on `pair` with `diffserv` and `receiver_limit` as it leaves:
+    /// whether it held one. A request moved out (`how` is `Move`) is built
+    /// into `out` where the caller will find it; one dropped is dropped
+    /// where it lies. The row is queued for IP again when it holds more.
+    fn hand_request(
+        &mut self,
+        at: usize,
+        how: Hand,
+        pair: SocketPair,
+        diffserv: u8,
+        receiver_limit: u32,
+        out: &mut Option<IpOutput<B>>,
+    ) -> bool {
+        let (handed, more) = match self.connections.get_mut(at) {
             Some(row) => {
-                let given = match Source::<Down<Request<B>>>::next(&mut row.engine) {
-                    Some(Down(request)) => Some(request),
-                    None => None,
+                let handed = match how {
+                    Hand::Move => match Source::<Down<Request<B>>>::next(&mut row.engine) {
+                        Some(Down(request)) => {
+                            *out = Some(IpOutput::Send {
+                                pair,
+                                request,
+                                diffserv,
+                                receiver_limit,
+                            });
+                            true
+                        }
+                        None => false,
+                    },
+                    Hand::Drop => {
+                        let held = Holds::<Down<Request<B>>>::holds(&row.engine);
+                        if held {
+                            row.engine.ip_discard();
+                        }
+                        held
+                    }
                 };
                 let more = Holds::<Down<Request<B>>>::holds(&row.engine);
                 row.sending = more;
-                (given, more)
+                (handed, more)
             }
-            None => (None, false),
+            None => (false, false),
+        };
+        if more {
+            let _ = self.sending.push(at);
         }
+        handed
+    }
+
+    /// The reset for a closed port, handed off into `out` or dropped: the
+    /// reset goes after a connection's request next.
+    fn hand_report(&mut self, how: Hand, out: &mut Option<IpOutput<B>>) {
+        self.report_turn = false;
+        match how {
+            Hand::Move => *out = self.report.take(),
+            Hand::Drop => self.report = None,
+        }
+    }
+
+    /// One hand-off to IP (`Source<IpOutput>`), the item moved into `out`
+    /// or dropped where it lies as `how` says; `out` is left as it was when
+    /// there is none. As UDP's report and request, the reset for a closed
+    /// port and the connections' requests take turns; the connections take
+    /// turns one request at a time (the scheduling point), and each
+    /// connection's requests stay in its order. A row that holds no request
+    /// leaves the queue of rows unread by `after`: nothing in it moved.
+    fn hand(&mut self, how: Hand, out: &mut Option<IpOutput<B>>) {
+        if let Some(a) = self.pending.take() {
+            if let Hand::Move = how {
+                *out = Some(IpOutput::Advise(a));
+            }
+            return;
+        }
+        // `report` is taken only when it holds a reset: taking an empty one
+        // still copies the whole option.
+        let report_first = self.report_turn | self.sending.is_empty();
+        if report_first & self.report.is_some() {
+            self.hand_report(how, out);
+            return;
+        }
+        self.hand_rows(how, out);
+    }
+
+    /// The rows queued for IP in turn: the first that holds a request
+    /// hands one off, else the reset for a closed port, if one waits.
+    fn hand_rows(&mut self, how: Hand, out: &mut Option<IpOutput<B>>) {
+        let mut left = self.sending.len();
+        while left > 0 {
+            left -= 1;
+            let Some(at) = self.sending.pop() else {
+                return;
+            };
+            if let Some(pair) = self.pair_at(at) {
+                let (diffserv, receiver_limit) = self.leaving(at);
+                if self.hand_request(at, how, pair, diffserv, receiver_limit, out) {
+                    self.after(at);
+                    self.report_turn = true;
+                    return;
+                }
+            }
+        }
+        self.hand_last_report(how, out);
+    }
+
+    /// When no connection had a request: the reset for a closed port, if
+    /// one waits.
+    fn hand_last_report(&mut self, how: Hand, out: &mut Option<IpOutput<B>>) {
+        // `report` is taken only when it holds a reset, as above.
+        if self.report.is_some() {
+            self.hand_report(how, out);
+        }
+    }
+
+    /// What goes to IP next, read where it lies: the item a pull of
+    /// `Source<IpOutput>` gives now, or `None` when it gives none. A caller
+    /// that only reads the item reads it here and then calls `discard`;
+    /// the two together leave the host as that pull does, and nothing is
+    /// moved.
+    pub fn front(&self) -> Option<Lent<'_, B>> {
+        if let Some(a) = self.pending {
+            return Some(Lent::Advise(a));
+        }
+        let report_first = self.report_turn | self.sending.is_empty();
+        if report_first & self.report.is_some() {
+            return self.front_report();
+        }
+        self.front_rows()
+    }
+
+    /// As `hand_rows`, read in place: the first row queued for IP in turn
+    /// that holds a request, else the reset for a closed port, if one
+    /// waits.
+    fn front_rows(&self) -> Option<Lent<'_, B>> {
+        let mut i = 0;
+        while i < self.sending.len() {
+            if let Some(at) = self.sending.get(i) {
+                if let Some(pair) = self.connections.key(*at) {
+                    let (diffserv, receiver_limit) = self.leaving(*at);
+                    if let Some(row) = self.connections.get(*at) {
+                        if let Some(request) = row.engine.ip_front() {
+                            return Some(Lent::Send {
+                                pair: *pair,
+                                request,
+                                diffserv,
+                                receiver_limit,
+                            });
+                        }
+                    }
+                }
+            }
+            i += 1;
+        }
+        self.front_report()
+    }
+
+    /// The reset for a closed port, read in place, if one waits.
+    fn front_report(&self) -> Option<Lent<'_, B>> {
+        match &self.report {
+            Some(r) => Some(lent(r)),
+            None => None,
+        }
+    }
+
+    /// Drops what goes to IP next (`front`) where it lies, leaving the
+    /// host as a pull of `Source<IpOutput>` leaves it.
+    pub fn discard(&mut self) {
+        let mut out = None;
+        self.hand(Hand::Drop, &mut out);
     }
 
     /// Steps the connection in row `at` with no input: its timers and its
@@ -1811,46 +2014,9 @@ impl<
     for TcpHost<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn next(&mut self) -> Option<IpOutput<B>> {
-        if let Some(a) = self.pending.take() {
-            return Some(IpOutput::Advise(a));
-        }
-        let report_first = self.report_turn | self.sending.is_empty();
-        if report_first {
-            if let Some(r) = self.report.take() {
-                self.report_turn = false;
-                return Some(r);
-            }
-        }
-        let mut left = self.sending.len();
-        while left > 0 {
-            left -= 1;
-            let Some(at) = self.sending.pop() else {
-                return None;
-            };
-            let pair = self.pair_at(at);
-            let (diffserv, receiver_limit) = self.leaving(at);
-            let (request, more) = self.pull_request(at);
-            if more {
-                let _ = self.sending.push(at);
-            }
-            self.after(at);
-            if let (Some(request), Some(pair)) = (request, pair) {
-                self.report_turn = true;
-                return Some(IpOutput::Send {
-                    pair,
-                    request,
-                    diffserv,
-                    receiver_limit,
-                });
-            }
-        }
-        match self.report.take() {
-            Some(r) => {
-                self.report_turn = false;
-                Some(r)
-            }
-            None => None,
-        }
+        let mut out = None;
+        self.hand(Hand::Move, &mut out);
+        out
     }
 }
 

@@ -219,7 +219,8 @@ theorem advise_next_spec (view : B → Slice U8)
       h.pending = some (adviceOf a) ∧
       Rel ip E source view { s with pending := none } { h with pending := none } := by
   refine ⟨?_, ?_, ?_⟩
-  · simp [host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next, pending, core.option.Option.take]
+  · simp [host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next, host.TcpHost.hand, pending,
+      core.option.Option.take]
   · rw [← rel.pending, pending]
     rfl
   · have r := rel.slots view s h s.answer none
