@@ -37,8 +37,11 @@ rows that rely on it say "assumed external contract" and name the source.
 | 9000 5.2.1; 9369 4.1 | Discard wrong versions, except compatible original-version Initial and zero-RTT | `MustDiscardHeader`, `KeyGenAllowed` |
 | 9000 5.2.2 | Drop undersized unsupported-version datagrams and other unmatched server packets | `UnsupportedRecvAllowed`, `UnmatchedRecvAllowed` |
 | 9000 6.1 | Never answer Version Negotiation with Version Negotiation | `VnSendOk` |
+| 8999 6 | Ignore a Version Negotiation packet with no Supported Version field or a truncated one | `VnMustDiscard` (empty list), `VnRecvAllowed` (no `VnDecode` reading), `vn_without_versions_discarded` |
 | 9000 6.2 | Discard VN after processed traffic or containing selected version; otherwise abandon for a single-version client | `VnMustDiscard`, `VnRecvAllowed` |
 | 9000 7.2 | First client destination ID at least eight bytes; retain it until first Initial or Retry | `DcidSendOk`, `PacketSendCtx.advance` |
+| 9000 7.4.1 | 0-RTT frames use only the remembered limits; a server that accepts 0-RTT lowers none of them and rejects 0-RTT when it cannot restore them; seven parameters are never taken from an earlier connection | `ZeroRttLimits`, `ZeroRttSendCtxOk`, `ZeroRttLimitsKept`, `ZeroRttAcceptOk`, `HandshakeOnlyParameters`, `HandshakeOnlyParametersOk` |
+| 9000 7.4.1, 17.2.3 | A server may treat 0-RTT past a remembered limit as an error of the limit's type, or as PROTOCOL_VIOLATION (SHOULD, MAY) | `ZeroRttExceeds`, `FrameViolation.zeroRttOverRemembered`, `FrameViolation.zeroRttUpdatedParameters` |
 | 9000 7.2 | Change destination ID only for the first Initial or Retry, then use peer-issued IDs | `DcidSendOk`, `CoalescedIdentityProgress` |
 | 9000 7.2 | Reject subsequent long headers with changed handshake source ID | `MustDiscardHeader`, `CoalescedIdentityProgress` |
 | 9000 8, 8.1 | Unvalidated-address output at most three times attributed datagram bytes, including discarded packets | `AmpAllows`, `DatagramSendCtx.bytesReceived`, `DatagramSendOk` |
@@ -54,12 +57,12 @@ rows that rely on it say "assumed external contract" and name the source.
 | 9000 10.3 | Reset shorter than three times trigger; discard packets too short to be valid | `StatelessResetSendOk`, `RecvOutcomeExact` |
 | 9000 10.3 | Emit short-header reset; recognize reset tokens on either header form | `StatelessResetEnc`, `MustTreatAsReset` |
 | 9000 10.3.1 | Compare tokens when first packet is unmatched or cannot decrypt; drain on match and stop sending | `MustTreatAsReset`, `RecvOutcomeExact`, `UnmatchedRecvAllowed` |
-| 9000 10.3.1 | Check only used and unretired IDs; compare without leaking token values | Only used and unretired IDs: `RecvConn.resetTokens`, `TailIsResetToken`. Comparison without leaking token values: assumed external contract on the implementation's comparison, not stated in Lean (`TailIsResetToken` states only the result) |
+| 9000 10.3.1 | Check only used and unretired IDs; compare without leaking token values | Only used and unretired IDs: `RecvConn.resetTokens`, `TailIsResetToken`. Comparison without leaking token values: `SideChannelFree` (`ProtectionCost.tokenCompare`); at the endpoint `QuicEndpointSpec.Crypto.equalBlind` |
 | 9000 10.3.2 | Unguessable reset tokens; no token shared across IDs | No token shared across IDs: `FrameSendOk`. Unguessable: assumed external contract on the source `SendCtx.resetTokenSource`, not stated in Lean; stated: a newly issued token is `SendCtx.resetTokenSource` of its sequence number and ID, by `FrameSendOk` |
 | 9000 10.3.3 | Reset strictly shrinks unless retained state prevents loops | `StatelessResetSendOk` |
 | 9000 12.2 | Never coalesce different destination IDs | `DatagramSendOk` |
 | 9000 12.2 | Process coalesced packets individually, continuing after decryption failure | `CoalescedChecks`, `CoalescedRecvAllowed` |
-| 9000 12.3 | Increase packet numbers without reuse; stop silently at exhaustion | `PnSequenceOk`, `PacketSendOk`, `RecvOutcomeExact` |
+| 9000 12.3 | Increase packet numbers without reuse; stop silently at exhaustion, with no packet numbered 2^62-1 | `PnSequenceOk`, `PnIncreasing`, `PacketSendOk`, `RecvOutcomeExact` |
 | 9000 12.3 | Suppress duplicates only after authentication; discard numbers not certainly new | `CertainNew`, `RecvOutcomeExact` |
 | 9000 12.4 | Nonempty frame payload; reject empty payload and forbidden packet/frame combinations | `PayloadSendOk`, `PayloadSpecificError`, `FrameViolation.notPermitted` |
 | 9000 12.4 | Unknown frame type is FRAME_ENCODING_ERROR; emit shortest frame type encoding | `NoFrameAt`, `PayloadSpecificError`, `FrameEnc` |
@@ -77,7 +80,7 @@ rows that rely on it say "assumed external contract" and name the source.
 | 9000 17.2.1 | Ignore VN unused bits; zero version; echo both IDs; no version-specific CID restriction on response | `PacketImage`, `VnSendOk`, `VnRecvAllowed` |
 | 9000 17.2.1 | At most one VN response per datagram | `ResponsesToDatagramOk` |
 | 9000 17.2.2 | Server Initial token empty; client rejects or errors on nonempty token | `PacketSendOk`, `RecvOutcomeExact` |
-| 9000 17.2.3; 9001 5.6 | New packet numbers after zero-RTT loss; never send zero-RTT after installing one-RTT keys | `PacketSendOk`, `PnSequenceOk` |
+| 9000 17.2.3; 9001 5.6 | New packet numbers after zero-RTT loss; never send zero-RTT after installing one-RTT keys or after processing a one-RTT packet | `PacketSendOk` (`PacketSendCtx.oneRttKeysInstalled`, `PacketSendCtx.processedOneRtt`), `PnSequenceOk` |
 | 9000 17.2.4 | Handshake packets contain only permitted frames | `FrameViolation.notPermitted`, `FrameSendOk` |
 | 9000 17.2.5.1 | At most one Retry per datagram; use original version and client source ID as destination | `ResponsesToDatagramOk`, `RetrySendOk` |
 | 9000 17.2.5.2 | Discard Retry after processed traffic, second Retry, original-ID source, invalid tag or empty token; ignore unused bits | `MustDiscardHeader`, `RetryAccepted`, `RetryTagValid` |
@@ -106,8 +109,10 @@ rows that rely on it say "assumed external contract" and name the source.
 | 9000 19.17 | Echo challenge data in PATH_RESPONSE | `ResponseDue`, `FrameResponsesOk` |
 | 9000 19.20 | Only server sends HANDSHAKE_DONE, after completion; server receiving it errors | `FrameSendOk`, `FrameViolation.handshakeDoneAtServer` |
 | 9001 4.1.2 | Close packet level depends on actual confirmation | `FrameSendOk` |
+| 9001 5.1, 5.2, 6.1; 9369 3.3 | Keys come from the level's secret by HKDF-Expand-Label with the "quic key", "quic iv", "quic hp" and "quic ku" labels; Initial secrets from the version's salt and the client's first Destination Connection ID with SHA-256, even where TLS 1.3 is not offered | `QuicSpec.KeySchedule.LevelKeysOk`, `QuicSpec.KeySchedule.InitialKeysOk`, `QuicSpec.KeySchedule.OneRttKeysOk` (QuicKeySchedule.lean in the connection package) |
 | 9001 5.4, 5.4.1 | Apply header protection after payload protection with the cipher's key and prescribed bit mask | `HpProtected`, `hpMask`, `hpApply`, `hpRemove` |
 | 9001 5.4.2 | Sample sixteen bytes at number offset plus four; discard incomplete sample | `hpSample`, `SampleComplete`, `RecvOutcomeExact` |
+| 9001 6.3, 9.5; 9000 10.3.1 | No timing or other side channel says which stage of opening a packet failed, whether the Key Phase bit was valid, what a sent packet's number or its encoded size is, or what a reset token's value is | `SideChannelFree`, `ProtectionCost`, `OpeningFails`, `key_phase_cost_same`: a contract on the measure the implementation supplies for its packet protection code |
 | 9001 5.5 | Discard unauthenticatable packets, including apparent key updates; higher numbers cannot use older generations | `AuthFails`, `KeyGenAllowed`, `RecvOutcomeExact` |
 | 9001 5.6 | Server never sends zero-RTT; client never decrypts it | `PacketSendOk`, `MustDiscardHeader` |
 | 9001 5.7 | Never decrypt one-RTT before TLS completion | `KeyGenAllowed` |
@@ -122,7 +127,7 @@ rows that rely on it say "assumed external contract" and name the source.
 | 9368 2.1, 4 | Clients never send VN; servers ignore VN; client discards VN containing original version or following acted-on VN | `VnSendOk`, `VnMustDiscard`, `VnRecvAllowed` |
 | 9368 2.2, 2.3 | Only explicitly compatible, supported and advertised version can be selected | `VersionSelectionOk` |
 | 9368 3 | Client includes chosen version in authenticated available versions | `VersionInformationParsed`, `VersionInformationExchangeOk` |
-| 9368 4 | Parse both peers' information; reject malformed length, any zero version, or client chosen version absent from available list | `VersionInformationParsed`, `VersionInformationViolation.malformed` |
+| 9368 4 | Parse both peers' information, at either role and whatever the endpoint itself sent; reject malformed length, any zero version, or client chosen version absent from available list | `VersionInformationParsed`, `VersionInformationViolation.malformed`, `VersionInformationExchangeOk` |
 | 9368 4 | Server checks client's original chosen version; client checks negotiated version was offered | `VersionInformationViolation`, `VersionSelectionOk` |
 | 9368 4, 8 | After acted-on VN require server information and validate available list against original selection; legacy substitution only for version one | `EffectiveVersionInformation`, `VersionInformationViolation`, `VersionInformationAcceptAllowed` |
 | 9369 3 | Version two retains version-one requirements except the specified wire and crypto constants | `Version.wire`, `LongType.bits`, `initialSalt`, `retryKey`, `retryNonce`, `labelKey`, `labelIv`, `labelHp`, `labelKu` |
@@ -131,6 +136,21 @@ rows that rely on it say "assumed external contract" and name the source.
 | 9369 4.1 | Retain original Initial receive keys until negotiated Handshake succeeds; Handshake and one-RTT use negotiated version and others are dropped | `RecvConnOk`, `MustDiscardHeader`, `PacketKeysOk`, `KeyGenAllowed` |
 | 9369 4.1 | Zero-RTT stays in original version | `PacketKeysOk`, `KeyGenAllowed` |
 | 9369 5 | Validate originating version of address tokens and never reuse across versions | `ServerTokenAcceptOk`, `PacketSendOk` |
+
+Rules the RFCs state with SHOULD, SHOULD NOT or RECOMMENDED, on what a
+sender does. An endpoint that does not follow one is still within the rows
+above. An engine spec that takes one as required states it over its own state.
+
+| RFC section | Recommended rule | Definition |
+| --- | --- | --- |
+| 9000 3.5 | Send STOP_SENDING when the application aborts reading a stream in Recv or Size Known | `AbortReadingDue` |
+| 9000 5.1.2 | No new Retire Prior To before the peer retired every ID under the previous one | `RetirePriorToUpdateOk` |
+| 9000 8.2.1 | One PATH_CHALLENGE in a packet; probe a new path no more often than an Initial would be sent | `OnePathChallenge`, `PathProbeSpacingOk` |
+| 9000 10.3 | Every packet at least 22 bytes longer than the shortest connection ID asked of the peer; a Stateless Reset for a trigger of 43 bytes or fewer is one byte shorter than it | `ResetCoverSizeOk`, `StatelessResetShortTriggerOk`, `StatelessResetSendRecommended`, `short_trigger_gets_no_reset` |
+| 9000 12.2 | One packet of each type in a datagram | `OnePacketPerLevel` |
+| 9000 17.2.3 | Resend 0-RTT data after a new Initial | `ZeroRttResent` |
+| 9001 4 | Packets of different types go in one datagram when they can | `CoalescesWhenPossible` |
+| 9001 4.1.4 | Buffer a packet whose keys TLS has yet to provide | `BufferWhileKeysComing`, `WirePacketType` |
 
 Sources (RFC text from https://www.rfc-editor.org/rfc/):
 * RFC 9000 (QUIC transport): sections 12 (packets and frames), 16
@@ -237,21 +257,12 @@ Left out, with reasons:
   are stated on the decoded identifier list by the connection spec
   (engines/quic-conn): `ParameterValues` (`identifiers.Nodup`), a premise of
   `Step.configure`, and `Step.badParameters`.
-* The AEAD algorithms, AES, ChaCha20, HKDF and the key schedule (RFC 9001
-  5.1, 5.2, 5.3 and the "quic ku" derivation of 6.1): cryptographic
-  primitives defined by FIPS 197, RFC 8439, RFC 5869, NIST SP 800-38D and
-  TLS 1.3, not wire format of these RFCs. They are parameters here; the
-  labels and salts that version 2 changes are stated.
-* Timing and other side channels (RFC 9001 6.3: "MUST NOT generate a timing
-  side-channel signal that might indicate that the Key Phase bit was
-  invalid"; 9.5: header protection removal, packet number recovery and
-  packet protection removal "MUST be applied together without timing and
-  other side channels", and sending "MUST be free from side channels that
-  would reveal the packet number or its encoded size"). These relations
-  state which results a packet may have, not how long computing them takes
-  or what else it leaks; Lean definitions have no observable time, so no
-  definition here states these MUSTs. They constrain the implementation of
-  `HpPrims`, `AeadOpen` and the receive path, and are not claimed.
+* The AEAD algorithms, AES, ChaCha20 and HKDF: cryptographic primitives
+  defined by FIPS 197, RFC 8439, RFC 5869 and NIST SP 800-38D. They are
+  parameters here. The key schedule of RFC 9001 5.1, 5.2 and 6.1 is stated
+  over them in the connection package (`QuicSpec.KeySchedule.LevelKeysOk`,
+  `InitialKeysOk`, `OneRttKeysOk`, QuicKeySchedule.lean), which says which
+  keys the `HpKeys` and `AeadOpen` parameters of the packet rules are.
 * The contents of the TLS messages carried in CRYPTO frames (RFC 8446 and
   RFC 9001 section 4): they belong to the TLS spec. CRYPTO frames are
   covered as byte streams. The one QUIC rule on those messages, the RFC 9001

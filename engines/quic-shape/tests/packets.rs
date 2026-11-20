@@ -172,25 +172,26 @@ fn time_threshold_takes_priority_over_pto_even_after_another_send() {
     let mut packet = protected_frames(&mut server, 0, &ack_frame(1, 0, &[]));
     let receipt = client.receive(&mut packet, Time(200)).ok().unwrap();
     // Packet 1, sent at 20, gives the first sample, 180: the time threshold
-    // is 180 + 180 / 8 = 202 (RFC 9002 section 6.1.2). Packet 0, sent at 10,
-    // is not yet that old, so its loss time 212 is the timer (Appendix A.8).
+    // is nine eighths of it, 202.5, rounded up to 203 (RFC 9002 section 6.1.2).
+    // Packet 0, sent at 10, is not yet that old, so its loss time 213 is the
+    // timer (Appendix A.8).
     assert_eq!(receipt.summary.lost, 0);
     assert!(client.application.sent_outstanding[client.application.slot(0)]);
-    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(212)));
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(213)));
 
     assert!(
         client
             .send_stream(&mut output, row, &[7], false, Time(205))
             .is_ok()
     );
-    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(212)));
+    assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(213)));
     // A repeated ACK of packet 1 acknowledges nothing new, so the estimates
-    // stay (Appendix A.7), and at 212 packet 0 meets the time threshold.
+    // stay (Appendix A.7), and at 213 packet 0 meets the time threshold.
     let mut packet = protected_frames(&mut server, 1, &ack_frame(1, 0, &[]));
-    let receipt = client.receive(&mut packet, Time(212)).ok().unwrap();
+    let receipt = client.receive(&mut packet, Time(213)).ok().unwrap();
     assert_eq!(receipt.summary.acked, 0);
     assert_eq!(receipt.summary.lost, 1);
-    assert_eq!(client.recovery.timer_set, 212);
+    assert_eq!(client.recovery.timer_set, 213);
     assert!(!client.application.sent_outstanding[client.application.slot(0)]);
     // The PTO, from the last send at 205: 180 + 4 * 90 + 25 = 565.
     assert_eq!(client.timers.deadline(LOSS_TIMER), Some(Time(770)));

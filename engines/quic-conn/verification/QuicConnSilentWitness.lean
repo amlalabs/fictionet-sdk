@@ -131,7 +131,7 @@ theorem esend0 : Step (e1 rows) (.send .initial 0 1200 (hdr 0) chFrames)
   all_goals esimp
 
 theorem eflush0 : Step (e2 rows) (.flush 1200) [.datagram 1200 addr] (e3 rows) := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals esimp
 
 theorem eclock1 : Step (e3 rows) (.clock 1) [] (e3b rows) :=
@@ -303,7 +303,7 @@ theorem esend5 (two : 2 ≤ rows) : Step (e5 rows) (.send .initial 1 1200 (hdr 1
   all_goals first | (esimp; done) | (esimp; intro higher; cases higher <;> simp)
 
 theorem eflush6 : Step (e6 rows) (.flush 1200) [.datagram 1200 addr] (e7 rows) := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals esimp
 
 theorem eclock1002 : Step (e7 rows) (.clock 1002) [] (e7b rows) :=
@@ -357,7 +357,7 @@ theorem gsend9 : Step g9 (.send .initial 2 1200 (hdr 2) pingFrames)
     (esimp; exact ⟨0, by simp⟩)
 
 theorem gflush10 : Step g10 (.flush 1200) [.datagram 1200 addr] g11 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals esimp
 
 theorem gclock3004 : Step g11 (.clock 3004) [] g12 :=
