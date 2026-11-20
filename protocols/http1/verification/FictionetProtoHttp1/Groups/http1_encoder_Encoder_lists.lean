@@ -15,7 +15,7 @@ public import FictionetProtoHttp1.Groups.http1_field_CONTENT_LENGTH
 public import FictionetProtoHttp1.Groups.http1_field_HOST
 public import FictionetProtoHttp1.Groups.http1_uri_host_value
 public import FictionetProtoHttp1.Groups.http1_head_bodiless
-public import FictionetProtoHttp1.Groups.http1_send_Headers
+public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_encoder_same_kind
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 @[expose] public section

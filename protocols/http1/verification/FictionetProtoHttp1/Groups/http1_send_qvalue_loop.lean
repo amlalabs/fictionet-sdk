@@ -11,14 +11,15 @@ public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
 public import FictionetProtoHttp1.Groups.http1_field_Cursor
 public import FictionetProtoHttp1.Groups.http1_field_Member
 public import FictionetProtoHttp1.Groups.http1_field_list_loop
+public import FictionetProtoHttp1.Groups.http1_field_CONTENT_LENGTH
 public import FictionetProtoHttp1.Groups.http1_send_Headers
-public import FictionetProtoHttp1.Groups.http1_send_append_loop
-public import FictionetProtoHttp1.Groups.http1_send_ServerSendCtx
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
+public import FictionetProtoHttp1.Groups.http1_send_ServerSendCtx
 public import FictionetProtoHttp1.Groups.http1_send_Range
 public import FictionetProtoHttp1.Groups.http1_send_Cursor
 public import FictionetProtoHttp1.Groups.http1_send_single_row
-public import FictionetProtoHttp1.Groups.http1_send_Headers_combined_loop
+public import FictionetProtoHttp1.Groups.http1_send_append
+public import FictionetProtoHttp1.Groups.http1_send_Headers_lines
 public import FictionetProtoHttp1.Groups.http1_send_Cursor_ws_loop
 public import FictionetProtoHttp1.Groups.http1_send_TeMembers
 public import FictionetProtoHttp1.Groups.http1_send_TeMember
@@ -300,20 +301,14 @@ def http1.send.response_codings
     lift (Array.to_slice
       (Array.make 7#usize [ 67#u8, 79#u8, 78#u8, 78#u8, 69#u8, 67#u8, 84#u8 ]))
   let b ← http1.class.exact ctx.method s
+  let i ← http1.send.Headers.lines h http1.field.CONTENT_LENGTH
   let s1 ←
-    lift (Array.to_slice
-      (Array.make 14#usize [
-        67#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8, 76#u8,
-        101#u8, 110#u8, 103#u8, 116#u8, 104#u8
-        ]))
-  let i ← http1.send.Headers.count_of h s1
-  let s2 ←
     lift (Array.to_slice
       (Array.make 17#usize [
         84#u8, 114#u8, 97#u8, 110#u8, 115#u8, 102#u8, 101#u8, 114#u8, 45#u8,
         69#u8, 110#u8, 99#u8, 111#u8, 100#u8, 105#u8, 110#u8, 103#u8
         ]))
-  let o ← http1.send.Headers.combined h s2
+  let o ← http1.send.Headers.combined h s1
   match o with
   | none => ok true
   | some v =>
@@ -324,13 +319,13 @@ def http1.send.response_codings
       0#usize)
     then ok false
     else
-      let s3 := alloc.vec.Vec.deref v
-      let o1 ← http1.send.coding_names s3
+      let s2 := alloc.vec.Vec.deref v
+      let o1 ← http1.send.coding_names s2
       match o1 with
       | none => ok false
       | some n =>
-        let s4 := alloc.vec.Vec.deref v
-        let s5 := alloc.vec.Vec.deref n
-        http1.send.codings_acceptable s4 s5 ctx.request_te
+        let s3 := alloc.vec.Vec.deref v
+        let s4 := alloc.vec.Vec.deref n
+        http1.send.codings_acceptable s3 s4 ctx.request_te
 
 end fictionet_proto_http1

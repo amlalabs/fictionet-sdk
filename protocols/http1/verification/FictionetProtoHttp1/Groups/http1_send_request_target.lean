@@ -9,29 +9,35 @@ public import FictionetProtoHttp1.Groups.http1_start_Form
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
 public import FictionetProtoHttp1.Groups.http1_start_Target
 public import FictionetProtoHttp1.Groups.http1_uri_http_scheme
+public import FictionetProtoHttp1.Groups.http1_uri_Authority
 public import FictionetProtoHttp1.Groups.http1_uri_path
 public import FictionetProtoHttp1.Groups.http1_start_http_version
 public import FictionetProtoHttp1.Groups.http1_start_Version_is_10
 public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_field_list_loop
 public import FictionetProtoHttp1.Groups.http1_field_EXPECT
-public import FictionetProtoHttp1.Groups.http1_field_OTHER
 public import FictionetProtoHttp1.Groups.http1_encoder_Refused
 public import FictionetProtoHttp1.Groups.http1_encoder_Sending
 public import FictionetProtoHttp1.Groups.http1_encoder_HeadFacts
-public import FictionetProtoHttp1.Groups.http1_send_Headers
+public import FictionetProtoHttp1.Groups.http1_send_Names
+public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_encoder_write
-public import FictionetProtoHttp1.Groups.http1_send_Headers_new_loop
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_lists
-public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
-public import FictionetProtoHttp1.Groups.http1_start_Version_Insts_CoreCmpPartialEqVersion_eq
+public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_same_loop
+public import FictionetProtoHttp1.Groups.http1_send_Names_build_loop0
+public import FictionetProtoHttp1.Groups.http1_send_MAX_OPTIONS
+public import FictionetProtoHttp1.Groups.http1_send_Kept_keep
+public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
+public import FictionetProtoHttp1.Groups.http1_head_written_section_loop
+public import FictionetProtoHttp1.Groups.http1_start_Version_Insts_CoreCmpPartialEqVersion_eq
 public import FictionetProtoHttp1.Groups.http1_send_media_type_loop
+public import FictionetProtoHttp1.Groups.http1_send_Names_impl_repeated
 public import FictionetProtoHttp1.Groups.http1_head_asked
-public import FictionetProtoHttp1.Groups.http1_send_request_allows_content
-public import FictionetProtoHttp1.Groups.http1_send_request_expect
-public import FictionetProtoHttp1.Groups.http1_send_request_connection
+public import FictionetProtoHttp1.Groups.http1_send_Headers_only_loop
+public import FictionetProtoHttp1.Groups.http1_send_Headers_first
+public import FictionetProtoHttp1.Groups.http1_send_Headers_combined_known
 public import FictionetProtoHttp1.Groups.http1_send_trace_field
 public import FictionetProtoHttp1.Groups.http1_send_request_host
 @[expose] public section
@@ -55,148 +61,136 @@ namespace fictionet_proto_http1
     Source: 'protocols/http1/src/http1/send.rs' -/
 def http1.send.request_target
   {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
-  (ctx : http1.send.ClientSendCtx) (line : http1.start.RequestLine)
-  (bytes : Slice Std.U8) :
+  (ctx : http1.send.ClientSendCtx) (uri : http1.uri.Absolute)
+  (line : http1.start.RequestLine) (bytes : Slice Std.U8) :
   Result Bool
   := do
-  let o ← http1.uri.absolute_form ctx.target_uri 0#usize
-  match o with
-  | none => ok false
-  | some u =>
-    let i := Slice.len ctx.target_uri
-    if u.end != i
+  let http ← http1.uri.http_scheme ctx.target_uri 0#usize uri.scheme_end
+  if http && ((¬ uri.has_authority) || (uri.authority.host_start =
+    uri.authority.host_end))
+  then ok false
+  else
+    let target ← http1.class.part bytes line.target_start line.target_end
+    let method ← http1.class.part bytes 0#usize line.method_end
+    let s ←
+      lift (Array.to_slice
+        (Array.make 7#usize [
+          79#u8, 80#u8, 84#u8, 73#u8, 79#u8, 78#u8, 83#u8
+          ]))
+    let b ← http1.class.exact method s
+    if ctx.server_wide && (¬ b)
     then ok false
     else
-      let http ← http1.uri.http_scheme ctx.target_uri 0#usize u.scheme_end
-      if http && ((¬ u.has_authority) || (u.authority.host_start =
-        u.authority.host_end))
-      then ok false
-      else
-        let target ← http1.class.part bytes line.target_start line.target_end
-        let method ← http1.class.part bytes 0#usize line.method_end
-        let s ←
+      let path_start ←
+        if uri.has_authority
+        then ok uri.authority.end
+        else ok (core.num.Usize.wrapping_add uri.scheme_end 1#usize)
+      match line.target.form with
+      | http1.start.Form.Origin =>
+        if ctx.to_proxy || ctx.server_wide
+        then ok false
+        else
+          let path_query ← http1.class.part ctx.target_uri path_start uri.end
+          let b1 ← core.slice.Slice.is_empty path_query
+          if b1
+          then
+            let s1 ← lift (Array.to_slice (Array.make 1#usize [ 47#u8 ]))
+            http1.class.exact target s1
+          else
+            let i ← http1.class.at path_query 0#usize
+            let i1 ← lift (UScalar.cast .U16 63#u8)
+            if i = i1
+            then
+              let i2 ← http1.class.at target 0#usize
+              let i3 ← lift (UScalar.cast .U16 47#u8)
+              let i4 := Slice.len target
+              let s1 ← http1.class.part target 1#usize i4
+              let b2 ← http1.class.exact s1 path_query
+              ok ((i2 = i3) && b2)
+            else http1.class.exact target path_query
+      | http1.start.Form.Absolute =>
+        let b1 ← http1.class.exact target ctx.target_uri
+        if (¬ ctx.to_proxy) || (¬ b1)
+        then ok false
+        else
+          let i := Slice.len ctx.target_uri
+          if ctx.server_wide && (path_start != i)
+          then ok false
+          else
+            ok ((¬ http) || (((¬ uri.authority.userinfo) &&
+              uri.has_authority) && (uri.authority.host_start !=
+              uri.authority.host_end)))
+      | http1.start.Form.Authority =>
+        if (¬ uri.has_authority) || (¬ line.target.port_ok)
+        then ok false
+        else
+          let host ←
+            http1.class.part ctx.target_uri uri.authority.host_start
+              uri.authority.host_end
+          let s1 ←
+            http1.class.part bytes line.target.host_start line.target.host_end
+          let b1 ← http1.class.exact s1 host
+          if b1
+          then
+            let i ←
+              lift (core.num.Usize.wrapping_add line.target.host_end 1#usize)
+            let p ← http1.class.part bytes i line.target_end
+            let i1 ←
+              lift (core.num.Usize.wrapping_add uri.authority.host_end 1#usize)
+            if uri.authority.end > i1
+            then
+              let i2 ←
+                lift (core.num.Usize.wrapping_add uri.authority.host_end
+                  1#usize)
+              let s2 ← http1.class.part ctx.target_uri i2 uri.authority.end
+              http1.class.exact p s2
+            else
+              let scheme ←
+                http1.class.part ctx.target_uri 0#usize uri.scheme_end
+              let s2 ←
+                lift (Array.to_slice
+                  (Array.make 4#usize [ 104#u8, 116#u8, 116#u8, 112#u8 ]))
+              let b2 ← http1.send.same scheme s2
+              if b2
+              then
+                let s3 ←
+                  lift (Array.to_slice (Array.make 2#usize [ 56#u8, 48#u8 ]))
+                http1.class.exact p s3
+              else
+                let s3 ←
+                  lift (Array.to_slice
+                    (Array.make 5#usize [
+                      104#u8, 116#u8, 116#u8, 112#u8, 115#u8
+                      ]))
+                let b3 ← http1.send.same scheme s3
+                if b3
+                then
+                  let s4 ←
+                    lift (Array.to_slice
+                      (Array.make 3#usize [ 52#u8, 52#u8, 51#u8 ]))
+                  http1.class.exact p s4
+                else
+                  let o ← KnowledgeInst.other_default_port k scheme
+                  match o with
+                  | none => ok false
+                  | some d => http1.class.exact p d
+          else ok false
+      | http1.start.Form.Asterisk =>
+        let s1 ←
           lift (Array.to_slice
             (Array.make 7#usize [
               79#u8, 80#u8, 84#u8, 73#u8, 79#u8, 78#u8, 83#u8
               ]))
-        let b ← http1.class.exact method s
-        if ctx.server_wide && (¬ b)
-        then ok false
-        else
-          let path_start ←
-            if u.has_authority
-            then ok u.authority.end
-            else ok (core.num.Usize.wrapping_add u.scheme_end 1#usize)
-          match line.target.form with
-          | http1.start.Form.Origin =>
-            if ctx.to_proxy || ctx.server_wide
-            then ok false
-            else
-              let path_query ←
-                http1.class.part ctx.target_uri path_start u.end
-              let b1 ← core.slice.Slice.is_empty path_query
-              if b1
-              then
-                let s1 ← lift (Array.to_slice (Array.make 1#usize [ 47#u8 ]))
-                http1.class.exact target s1
-              else
-                let i1 ← http1.class.at path_query 0#usize
-                let i2 ← lift (UScalar.cast .U16 63#u8)
-                if i1 = i2
-                then
-                  let i3 ← http1.class.at target 0#usize
-                  let i4 ← lift (UScalar.cast .U16 47#u8)
-                  let i5 := Slice.len target
-                  let s1 ← http1.class.part target 1#usize i5
-                  let b2 ← http1.class.exact s1 path_query
-                  ok ((i3 = i4) && b2)
-                else http1.class.exact target path_query
-          | http1.start.Form.Absolute =>
-            let b1 ← http1.class.exact target ctx.target_uri
-            if (¬ ctx.to_proxy) || (¬ b1)
-            then ok false
-            else
-              let i1 := Slice.len ctx.target_uri
-              if ctx.server_wide && (path_start != i1)
-              then ok false
-              else
-                ok ((¬ http) || (((¬ u.authority.userinfo) &&
-                  u.has_authority) && (u.authority.host_start !=
-                  u.authority.host_end)))
-          | http1.start.Form.Authority =>
-            if (¬ u.has_authority) || (¬ line.target.port_ok)
-            then ok false
-            else
-              let host ←
-                http1.class.part ctx.target_uri u.authority.host_start
-                  u.authority.host_end
-              let s1 ←
-                http1.class.part bytes line.target.host_start
-                  line.target.host_end
-              let b1 ← http1.class.exact s1 host
-              if b1
-              then
-                let i1 ←
-                  lift (core.num.Usize.wrapping_add line.target.host_end
-                    1#usize)
-                let p ← http1.class.part bytes i1 line.target_end
-                let i2 ←
-                  lift (core.num.Usize.wrapping_add u.authority.host_end
-                    1#usize)
-                if u.authority.end > i2
-                then
-                  let i3 ←
-                    lift (core.num.Usize.wrapping_add u.authority.host_end
-                      1#usize)
-                  let s2 ← http1.class.part ctx.target_uri i3 u.authority.end
-                  http1.class.exact p s2
-                else
-                  let scheme ←
-                    http1.class.part ctx.target_uri 0#usize u.scheme_end
-                  let s2 ←
-                    lift (Array.to_slice
-                      (Array.make 4#usize [ 104#u8, 116#u8, 116#u8, 112#u8 ]))
-                  let b2 ← http1.send.same scheme s2
-                  if b2
-                  then
-                    let s3 ←
-                      lift (Array.to_slice
-                        (Array.make 2#usize [ 56#u8, 48#u8 ]))
-                    http1.class.exact p s3
-                  else
-                    let s3 ←
-                      lift (Array.to_slice
-                        (Array.make 5#usize [
-                          104#u8, 116#u8, 116#u8, 112#u8, 115#u8
-                          ]))
-                    let b3 ← http1.send.same scheme s3
-                    if b3
-                    then
-                      let s4 ←
-                        lift (Array.to_slice
-                          (Array.make 3#usize [ 52#u8, 52#u8, 51#u8 ]))
-                      http1.class.exact p s4
-                    else
-                      let o1 ← KnowledgeInst.other_default_port k scheme
-                      match o1 with
-                      | none => ok false
-                      | some d => http1.class.exact p d
-              else ok false
-          | http1.start.Form.Asterisk =>
-            let s1 ←
-              lift (Array.to_slice
-                (Array.make 7#usize [
-                  79#u8, 80#u8, 84#u8, 73#u8, 79#u8, 78#u8, 83#u8
-                  ]))
-            let b1 ← http1.class.exact method s1
-            ok (b1 && ctx.server_wide)
+        let b1 ← http1.class.exact method s1
+        ok (b1 && ctx.server_wide)
 
 /-- [fictionet_proto_http1::http1::send::request_head]:
     Source: 'protocols/http1/src/http1/send.rs' -/
 def http1.send.request_head
-  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
-  (ctx : http1.send.ClientSendCtx) (line : http1.start.RequestLine)
-  (h : http1.send.Headers) (kind : http1.head.BodyKind) :
+  {K : Type _} {L : Std.Usize} (KnowledgeInst : http1.send.Knowledge K) 
+  (k : K) (ctx : http1.send.ClientSendCtx) (line : http1.start.RequestLine)
+  (h : http1.send.Headers) (names : http1.send.Names L)
+  (kind : http1.head.BodyKind) :
   Result Bool
   := do
   let b ←
@@ -206,45 +200,54 @@ def http1.send.request_head
   if (¬ line.valid) || (¬ (b || (b1 && ctx.server_rejected_higher_version)))
   then ok false
   else
-    let b2 ← http1.send.fields_ok KnowledgeInst k h
-    let b3 ← http1.send.request_host ctx.target_uri h
-    let s := alloc.vec.Vec.deref h.bytes
-    let b4 ← http1.send.request_target KnowledgeInst k ctx line s
-    let b5 ← http1.send.request_content KnowledgeInst k ctx line h kind
-    let b6 ← http1.send.request_connection KnowledgeInst k ctx h
-    let b7 ← http1.send.request_expect ctx h kind
-    ok (((((b2 && b3) && b4) && b5) && b6) && b7)
+    let o ← http1.uri.absolute_form ctx.target_uri 0#usize
+    match o with
+    | none => ok false
+    | some u =>
+      let i := Slice.len ctx.target_uri
+      if u.end != i
+      then ok false
+      else
+        let b2 ← http1.send.fields_ok h
+        let b3 ← http1.send.repeats KnowledgeInst k h names
+        let b4 ← http1.send.request_host ctx.target_uri u h
+        let b5 ← http1.send.request_target KnowledgeInst k ctx u line h.bytes
+        let b6 ← http1.send.request_content KnowledgeInst k ctx line h kind
+        let b7 ← http1.send.request_connection KnowledgeInst k ctx h
+        let b8 ← http1.send.request_expect ctx h kind
+        ok ((((((b2 && b3) && b4) && b5) && b6) && b7) && b8)
 
 /-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<K, LINES>}::request_facts]:
     Source: 'protocols/http1/src/http1/encoder.rs' -/
 def http1.encoder.Encoder.request_facts
   {K : Type _} {LINES : Std.Usize} (sendKnowledgeInst : http1.send.Knowledge K)
   (self : http1.encoder.Encoder K LINES) (h : http1.send.Headers)
-  («section» : http1.head.Section) (ctx : http1.send.ClientSendCtx)
+  (names : http1.send.Names LINES) (ctx : http1.send.ClientSendCtx)
   (kind : http1.head.BodyKind) :
   Result http1.encoder.HeadFacts
   := do
-  let s := alloc.vec.Vec.deref h.bytes
-  let s1 ← http1.class.part s 0#usize self.start_end
-  let line ← http1.start.request_line s1 true
-  let s2 := alloc.vec.Vec.deref h.bytes
-  let method ← http1.class.part s2 0#usize line.method_end
+  let (o, line) ←
+    match self.line with
+    | none =>
+      do
+      let s ← http1.class.part h.bytes 0#usize self.start_end
+      let line1 ← http1.start.request_line s true
+      ok (none, line1)
+    | some line1 => ok (self.line, line1)
+  let method ← http1.class.part h.bytes 0#usize line.method_end
   let allow_content ← http1.send.request_allows_content method h
-  let s3 := alloc.vec.Vec.deref h.bytes
-  let s4 := alloc.vec.Vec.deref h.rows
-  let i ← http1.head.first_of «section» http1.field.EXPECT
-  let e ← http1.field.expect s3 s4 i false
-  let s5 ←
+  let i ← http1.head.first_of h.section http1.field.EXPECT
+  let e ← http1.field.expect h.bytes h.rows i false
+  let s ←
     lift (Array.to_slice
       (Array.make 5#usize [ 84#u8, 82#u8, 65#u8, 67#u8, 69#u8 ]))
-  let trace ← http1.class.exact method s5
-  let s6 := alloc.vec.Vec.deref h.bytes
-  let s7 := alloc.vec.Vec.deref h.rows
+  let trace ← http1.class.exact method s
   let b ←
-    http1.encoder.Encoder.request_ok sendKnowledgeInst self s6 s7 «section»
-      kind
+    http1.encoder.Encoder.request_ok sendKnowledgeInst { self with line := o }
+      h.bytes h.rows h.section kind
   let b1 ←
-    http1.send.request_head sendKnowledgeInst self.knowledge ctx line h kind
+    http1.send.request_head sendKnowledgeInst self.knowledge ctx line h names
+      kind
   ok
     {
       valid := ((self.request && b) && b1),
@@ -259,17 +262,17 @@ def http1.encoder.Encoder.request_facts
 def http1.encoder.Encoder.head_facts
   {K : Type _} {LINES : Std.Usize} (sendKnowledgeInst : http1.send.Knowledge K)
   (self : http1.encoder.Encoder K LINES) (headers : http1.send.Headers)
-  («section» : http1.head.Section) (context : http1.send.SendContext)
+  (names : http1.send.Names LINES) (context : http1.send.SendContext)
   (kind : http1.head.BodyKind) :
   Result http1.encoder.HeadFacts
   := do
   match context with
   | http1.send.SendContext.Request csc =>
-    http1.encoder.Encoder.request_facts sendKnowledgeInst self headers
-      «section» csc kind
+    http1.encoder.Encoder.request_facts sendKnowledgeInst self headers names
+      csc kind
   | http1.send.SendContext.Response ssc =>
-    http1.encoder.Encoder.response_facts sendKnowledgeInst self headers
-      «section» ssc kind
+    http1.encoder.Encoder.response_facts sendKnowledgeInst self headers names
+      ssc kind
 
 /-- [fictionet_proto_http1::http1::encoder::{fictionet_proto_http1::http1::encoder::Encoder<K, LINES>}::head]:
     Source: 'protocols/http1/src/http1/encoder.rs'
@@ -295,153 +298,169 @@ def http1.encoder.Encoder.head
       ok (http1.encoder.Sending.UntilClose, false)
   if b
   then
-    let bytes ← http1.class.part out 0#usize self.filled
     let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut self.rows)
-    let («section», s2) ← http1.head.field_section bytes s1 self.count
-    if ((«section».bad || «section».ws_colon) || «section».continuation)
-      || «section».bare_cr
+    let («section», s2) ← http1.head.written_section s1 self.count
+    let s3 ← http1.class.part out 0#usize self.filled
+    let a := to_slice_mut_back s2
+    let s4 ← lift (Array.to_slice a)
+    let head ← http1.send.Headers.new s3 s4 self.count «section»
+    let n ← http1.send.Names.build self.head_names head
+    let facts ←
+      http1.encoder.Encoder.head_facts sendKnowledgeInst
+        { self with state := s, rows := a, head_names := n } head n context
+        kind
+    let b1 ←
+      match kind with
+      | http1.head.BodyKind.None => ok false
+      | http1.head.BodyKind.Tunnel => ok false
+      | http1.head.BodyKind.Switched => ok false
+      | http1.head.BodyKind.Chunked => ok true
+      | http1.head.BodyKind.UntilClose => ok false
+      | http1.head.BodyKind.Length _ => ok false
+    let k ←
+      if facts.valid && b1
+      then http1.send.Kept.keep self.accepted head
+      else ok self.accepted
+    if facts.valid
     then
-      let a := to_slice_mut_back s2
-      ok (core.result.Result.Err http1.encoder.Refused.Invalid,
-        { self with state := s, rows := a }, out)
-    else
-      let a := to_slice_mut_back s2
-      let s3 ← lift (Array.to_slice a)
-      let headers ← http1.send.Headers.new bytes s3 self.count
-      let facts ←
-        http1.encoder.Encoder.head_facts sendKnowledgeInst
-          { self with state := s, rows := a } headers «section» context kind
-      if facts.valid
-      then
-        let s4 ← lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
-        let (o, out1) ← http1.encoder.write out self.filled s4
-        match o with
-        | none =>
-          let (r, self1) ←
-            http1.encoder.Encoder.refuse sendKnowledgeInst
-              { self with state := s, rows := a } http1.encoder.Refused.Room
-          ok (core.result.Result.Err r, self1, out1)
-        | some «end» =>
-          match kind with
-          | http1.head.BodyKind.None =>
-            ok (core.result.Result.Ok «end»,
-              {
-                self
-                  with
-                  state := http1.encoder.Sending.Idle,
-                  filled := 0#usize,
-                  count := 0#usize,
-                  rows := a,
-                  accepted := headers,
-                  allow_content := facts.allow_content,
-                  need_content := facts.need_content,
-                  saw_content := false,
-                  trace := facts.trace,
-                  has_clock := facts.has_clock
-              }, out1)
-          | http1.head.BodyKind.Tunnel =>
-            ok (core.result.Result.Ok «end»,
-              {
-                self
-                  with
-                  state := http1.encoder.Sending.Idle,
-                  filled := 0#usize,
-                  count := 0#usize,
-                  rows := a,
-                  accepted := headers,
-                  allow_content := facts.allow_content,
-                  need_content := facts.need_content,
-                  saw_content := false,
-                  trace := facts.trace,
-                  has_clock := facts.has_clock
-              }, out1)
-          | http1.head.BodyKind.Switched =>
-            ok (core.result.Result.Ok «end»,
-              {
-                self
-                  with
-                  state := http1.encoder.Sending.Idle,
-                  filled := 0#usize,
-                  count := 0#usize,
-                  rows := a,
-                  accepted := headers,
-                  allow_content := facts.allow_content,
-                  need_content := facts.need_content,
-                  saw_content := false,
-                  trace := facts.trace,
-                  has_clock := facts.has_clock
-              }, out1)
-          | http1.head.BodyKind.Chunked =>
-            ok (core.result.Result.Ok «end»,
-              {
-                self
-                  with
-                  state := http1.encoder.Sending.Chunked,
-                  filled := 0#usize,
-                  count := 0#usize,
-                  rows := a,
-                  accepted := headers,
-                  allow_content := facts.allow_content,
-                  need_content := facts.need_content,
-                  saw_content := false,
-                  trace := facts.trace,
-                  has_clock := facts.has_clock
-              }, out1)
-          | http1.head.BodyKind.UntilClose =>
-            ok (core.result.Result.Ok «end»,
-              {
-                self
-                  with
-                  state := http1.encoder.Sending.UntilClose,
-                  filled := 0#usize,
-                  count := 0#usize,
-                  rows := a,
-                  accepted := headers,
-                  allow_content := facts.allow_content,
-                  need_content := facts.need_content,
-                  saw_content := false,
-                  trace := facts.trace,
-                  has_clock := facts.has_clock
-              }, out1)
-          | http1.head.BodyKind.Length length =>
-            match length with
-            | 0#uscalar =>
-              ok (core.result.Result.Ok «end»,
-                {
-                  self
-                    with
-                    state := http1.encoder.Sending.Idle,
-                    filled := 0#usize,
-                    count := 0#usize,
-                    rows := a,
-                    accepted := headers,
-                    allow_content := facts.allow_content,
-                    need_content := facts.need_content,
-                    saw_content := false,
-                    trace := facts.trace,
-                    has_clock := facts.has_clock
-                }, out1)
-            | _ =>
-              ok (core.result.Result.Ok «end»,
-                {
-                  self
-                    with
-                    state := (http1.encoder.Sending.Length length),
-                    filled := 0#usize,
-                    count := 0#usize,
-                    rows := a,
-                    accepted := headers,
-                    allow_content := facts.allow_content,
-                    need_content := facts.need_content,
-                    saw_content := false,
-                    trace := facts.trace,
-                    has_clock := facts.has_clock
-                }, out1)
-      else
+      let s5 ← lift (Array.to_slice (Array.make 2#usize [ 13#u8, 10#u8 ]))
+      let (o, out1) ← http1.encoder.write out self.filled s5
+      match o with
+      | none =>
         let (r, self1) ←
           http1.encoder.Encoder.refuse sendKnowledgeInst
-            { self with state := s, rows := a } http1.encoder.Refused.Invalid
-        ok (core.result.Result.Err r, self1, out)
+            { self with state := s, rows := a, accepted := k, head_names := n }
+            http1.encoder.Refused.Room
+        ok (core.result.Result.Err r, self1, out1)
+      | some «end» =>
+        match kind with
+        | http1.head.BodyKind.None =>
+          ok (core.result.Result.Ok «end»,
+            {
+              self
+                with
+                state := http1.encoder.Sending.Idle,
+                filled := 0#usize,
+                count := 0#usize,
+                rows := a,
+                accepted := k,
+                head_names := n,
+                allow_content := facts.allow_content,
+                need_content := facts.need_content,
+                saw_content := false,
+                trace := facts.trace,
+                has_clock := facts.has_clock
+            }, out1)
+        | http1.head.BodyKind.Tunnel =>
+          ok (core.result.Result.Ok «end»,
+            {
+              self
+                with
+                state := http1.encoder.Sending.Idle,
+                filled := 0#usize,
+                count := 0#usize,
+                rows := a,
+                accepted := k,
+                head_names := n,
+                allow_content := facts.allow_content,
+                need_content := facts.need_content,
+                saw_content := false,
+                trace := facts.trace,
+                has_clock := facts.has_clock
+            }, out1)
+        | http1.head.BodyKind.Switched =>
+          ok (core.result.Result.Ok «end»,
+            {
+              self
+                with
+                state := http1.encoder.Sending.Idle,
+                filled := 0#usize,
+                count := 0#usize,
+                rows := a,
+                accepted := k,
+                head_names := n,
+                allow_content := facts.allow_content,
+                need_content := facts.need_content,
+                saw_content := false,
+                trace := facts.trace,
+                has_clock := facts.has_clock
+            }, out1)
+        | http1.head.BodyKind.Chunked =>
+          ok (core.result.Result.Ok «end»,
+            {
+              self
+                with
+                state := http1.encoder.Sending.Chunked,
+                filled := 0#usize,
+                count := 0#usize,
+                rows := a,
+                accepted := k,
+                head_names := n,
+                allow_content := facts.allow_content,
+                need_content := facts.need_content,
+                saw_content := false,
+                trace := facts.trace,
+                has_clock := facts.has_clock
+            }, out1)
+        | http1.head.BodyKind.UntilClose =>
+          ok (core.result.Result.Ok «end»,
+            {
+              self
+                with
+                state := http1.encoder.Sending.UntilClose,
+                filled := 0#usize,
+                count := 0#usize,
+                rows := a,
+                accepted := k,
+                head_names := n,
+                allow_content := facts.allow_content,
+                need_content := facts.need_content,
+                saw_content := false,
+                trace := facts.trace,
+                has_clock := facts.has_clock
+            }, out1)
+        | http1.head.BodyKind.Length length =>
+          match length with
+          | 0#uscalar =>
+            ok (core.result.Result.Ok «end»,
+              {
+                self
+                  with
+                  state := http1.encoder.Sending.Idle,
+                  filled := 0#usize,
+                  count := 0#usize,
+                  rows := a,
+                  accepted := k,
+                  head_names := n,
+                  allow_content := facts.allow_content,
+                  need_content := facts.need_content,
+                  saw_content := false,
+                  trace := facts.trace,
+                  has_clock := facts.has_clock
+              }, out1)
+          | _ =>
+            ok (core.result.Result.Ok «end»,
+              {
+                self
+                  with
+                  state := (http1.encoder.Sending.Length length),
+                  filled := 0#usize,
+                  count := 0#usize,
+                  rows := a,
+                  accepted := k,
+                  head_names := n,
+                  allow_content := facts.allow_content,
+                  need_content := facts.need_content,
+                  saw_content := false,
+                  trace := facts.trace,
+                  has_clock := facts.has_clock
+              }, out1)
+    else
+      let (r, self1) ←
+        http1.encoder.Encoder.refuse sendKnowledgeInst
+          { self with state := s, rows := a, accepted := k, head_names := n }
+          http1.encoder.Refused.Invalid
+      ok (core.result.Result.Err r, self1, out)
   else
     let (r, self1) ←
       http1.encoder.Encoder.refuse sendKnowledgeInst { self with state := s }
