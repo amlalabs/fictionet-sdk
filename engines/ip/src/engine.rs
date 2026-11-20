@@ -1031,6 +1031,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// Hands the oldest frame to the link (`takeTransmitted`).
+    /// Inlined into the link that takes it, as `take_received` is.
+    #[inline(always)]
     pub fn take_transmitted(&mut self) -> Option<Frame<B>> {
         match self.transmitted.pop() {
             Some(f) => {
