@@ -2,6 +2,8 @@
 module
 public import FictionetProtoTls.Groups.Array_Insts_CoreCmpPartialEqArray
 public import FictionetProtoTls.Groups.core_marker_PhantomData
+public import FictionetProtoTls.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
+public import FictionetProtoTls.Groups.Slice_Insts_CoreCmpPartialEqSlice
 public import FictionetProtoTls.Groups.tls_Extension
 public import FictionetProtoTls.Groups.tls_wire_List
 public import FictionetProtoTls.Groups.body_Certificate
@@ -51,9 +53,12 @@ public import FictionetProtoTls.Groups.tls_write_pairs
 public import FictionetProtoTls.Groups.tls_read_bounded
 public import FictionetProtoTls.Groups.tls_vector_size
 public import FictionetProtoTls.Groups.tls_RecordHeader
+public import FictionetProtoTls.Groups.tls_CUT
+public import FictionetProtoTls.Groups.tls_PlaintextHeader
 public import FictionetProtoTls.Groups.tls_PlaintextRecord
 public import FictionetProtoTls.Groups.tls_Ciphertext13
 public import FictionetProtoTls.Groups.tls_Handshake
+public import FictionetProtoTls.Groups.tls_StapledOcsp
 public import FictionetProtoTls.Groups.tls_HandshakeHeader
 public import FictionetProtoTls.Groups.tls_Alert
 public import FictionetProtoTls.Groups.tls_read_code

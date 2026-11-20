@@ -22,13 +22,14 @@ namespace fictionet_pz
     Source: 'pz/src/lib.rs'
     Visibility: public -/
 def take
-  (source : Slice Std.U8) (count : Std.Usize) :
+  (source : Slice Std.U8) (count1 : Std.Usize) :
   Result (Option ((Slice Std.U8) × (Slice Std.U8)))
   := do
   let i := Slice.len source
-  if i < count
+  if i < count1
   then ok none
-  else let (s, s1) ← core.slice.Slice.split_at source count
-       ok (some (s, s1))
+  else
+    let (s, s1) ← core.slice.Slice.split_at source count1
+    ok (some (s, s1))
 
 end fictionet_pz
