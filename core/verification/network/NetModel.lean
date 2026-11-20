@@ -46,6 +46,9 @@ def listSource : Source (List Packet) Packet where
     | x :: xs => ok (some x, xs)
   ready := Source.ready.default Packet
   skip := Source.skip.default Packet
+  front l := ok l.head?
+  discard l := ok l.tail
+  octets := Source.octets.default Packet
 
 /-- A step's drop notes, collected in order. -/
 def collect : core.ops.function.FnMut (List (net.Dropped Packet)) (net.Dropped Packet) Unit where
