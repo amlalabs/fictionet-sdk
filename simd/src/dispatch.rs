@@ -66,7 +66,6 @@ macro_rules! target_instructions {
 }
 
 #[cfg(any(test, all(not(fictionet_model), target_arch = "x86_64")))]
-#[path = "x86.rs"]
 mod x86;
 
 #[cfg(any(
@@ -77,7 +76,6 @@ mod x86;
         target_endian = "little"
     )
 ))]
-#[path = "arm.rs"]
 mod arm;
 
 #[cfg(all(not(fictionet_model), target_arch = "x86_64"))]
