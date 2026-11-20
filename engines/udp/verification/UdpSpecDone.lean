@@ -19,9 +19,11 @@ each theorem here about runs holds of the Rust engine's runs.
 2. Refinement between specs (`run_refines_protocol`,
    `datagram_outcome_allowed`): every datagram the engine spec gives an
    application is a `Udp.Receive` acceptance of a datagram IP handed up,
-   every datagram it gives IP is a `Udp.Encodes` encoding, and every datagram
-   from IP is accepted or discarded as `Udp.Receive` allows, whatever views
-   the host gives (`HostFed`).
+   from a source neither UDP nor IP finds invalid (RFC 1122 4.1.3.6); every
+   datagram it gives IP is a `Udp.Encodes` encoding; and every datagram from
+   IP is accepted or discarded as `Udp.ReceiveRecommended` allows, an IPv6
+   zero checksum logged under its own count, whatever views the host gives
+   (`HostFed`).
 3. Interface agreement, UDP's side (`ip_input_handled`, `command_handled`,
    `ip_output_shape`, `verdict_names_input`): every input IP or an
    application can give is taken by a transition when its slot is free, and
@@ -30,10 +32,13 @@ each theorem here about runs holds of the Rust engine's runs.
    verdict for IP. A send reaches IP only from an address the host has at
    that moment (`ToIp`): after a view that gives up an address, no datagram
    from it crosses to IP (RFC 2131 4.4.5).
-4. No deadlock (`reachable_progress`): from every reachable state every
-   action can be taken, three drains make room for any input from IP and
-   any command, and reading a binding makes room for any datagram that fits
-   `receiveBuffer` and for a report.
+4. No deadlock (`reachable_progress`, `refused_input_has_cause`): from every
+   reachable state every action can be taken; three drains free the command
+   and verdict slots; an input from IP is refused only while a verdict waits
+   for IP or a binding's reports are full, and reading that binding frees
+   them; reading a binding makes room for any datagram that fits
+   `receiveBuffer` and for a report. No ICMP error is discarded for want of
+   room (RFC 1122 4.1.3.3).
 -/
 
 namespace UdpSpec
@@ -122,14 +127,21 @@ theorem Transition.view {s s' : State} {a : Action} {o : Observation}
     simp [State.view, Action.viewAfter, h1, h2]
   | _ => rfl
 
+/- IP's classification of invalid sources (RFC 1122 4.1.3.6, 3.2.1.3: the
+cases only IP can recognize, `FromIp`), on a host with the given addresses. -/
+variable (invalid : List Address → Address → Bool)
+
 /-- What the host and IP promise along a list of actions, from a host with
 view `v`: each datagram or ICMP error IP hands up is as the interface says
-for the host's addresses at that time (`IpInput.FromIp`), and every new
-view the host gives is one the engine may rely on (`IpBelow`). -/
+for the host's addresses at that time (`IpInput.FromIp`), IP's discard of
+invalid sources included, and every new view the host gives is one the
+engine may rely on (`IpBelow`). -/
 def HostFed : HostView → List Action → Prop
   | _, [] => True
-  | v, a :: rest => (∀ i, a = .ipStep (some i) → i.FromIp v.addresses) ∧
+  | v, a :: rest => (∀ i, a = .ipStep (some i) → i.FromIp v.addresses (invalid v.addresses)) ∧
       (∀ w, a = .setHost w → IpBelow w.addresses w.services) ∧ HostFed (a.viewAfter v) rest
+
+variable {invalid}
 
 /-! ## 1. Memory bound -/
 
@@ -241,8 +253,10 @@ theorem Bounded.receive {s : State} (h : Bounded s) (p : Datagram) : Bounded (re
       · exact h.congr rfl rfl rfl rfl rfl h.counts
       · exact (h.drop _).release
 
-theorem Bounded.receiveIcmp {s : State} (h : Bounded s) (e : IcmpError) :
-    Bounded (receiveIcmp s e) := by
+/-- An ICMP error taken while there is room (`ipRoom`) keeps the bounds: the
+binding it is for held fewer than `reportCapacity` reports. -/
+theorem Bounded.receiveIcmp {s : State} (h : Bounded s) (e : IcmpError)
+    (room : ipRoom s = true) : Bounded (receiveIcmp s e) := by
   unfold UdpSpec.receiveIcmp
   split
   · exact h.drop _
@@ -250,17 +264,15 @@ theorem Bounded.receiveIcmp {s : State} (h : Bounded s) (e : IcmpError) :
     · dsimp only
       split
       · rename_i k hk
-        split
-        · exact h.drop _
-        · rename_i room
-          refine ⟨h.table, fun b => ?_, fun b => ?_, enqueue_unbound h (lookup_mem hk) _, h.counts⟩
-          · rw [used_enqueue_report]
-            exact h.data b
-          · rw [reports_enqueue_report]
-            split
-            · show reports s k + 1 ≤ s.reportCapacity
-              omega
-            · exact h.held b
+        refine ⟨h.table, fun b => ?_, fun b => ?_, enqueue_unbound h (lookup_mem hk) _, h.counts⟩
+        · rw [used_enqueue_report]
+          exact h.data b
+        · rw [reports_enqueue_report]
+          split
+          · show reports s k + 1 ≤ s.reportCapacity
+            have := taken_input_has_room s room k (lookup_mem hk)
+            omega
+          · exact h.held b
       · exact h.drop _
     · exact h.drop _
 
@@ -326,10 +338,10 @@ theorem Transition.bounded {s s' : State} {a : Action} {o : Observation}
   cases t with
   | ipEmpty => exact h
   | ipFull => exact h
-  | ipInput i =>
+  | ipInput i room =>
     cases i with
     | datagram p => exact h.receive p
-    | icmp e => exact h.receiveIcmp e
+    | icmp e => exact h.receiveIcmp e room
   | userEmpty => exact h
   | userFull => exact h
   | userBind address port result _ allowed => exact h.bind address port result allowed
@@ -504,9 +516,7 @@ theorem Sized.ipInput {limit : Nat} {s : State} (h : Sized limit s) (i : IpInput
     · exact h.drop _
     · split
       · split
-        · split
-          · exact h.drop _
-          · exact h.enqueue _ _ hi
+        · exact h.enqueue _ _ hi
         · exact h.drop _
       · exact h.drop _
 
@@ -577,12 +587,15 @@ theorem run_sized (limit : Nat) (c : Config) (addresses : List Address) (ip : Ip
 
 /-! ## 2. Refinement: the engine spec does what the protocol spec allows -/
 
+variable (invalid)
+
 /-- `r` is the meaning the protocol spec gives a datagram IP handed up: an
 acceptance `Udp.Receive` allows (RFC 768, RFC 8200 8.1, RFC 1122 4.1.3.4 to
 4.1.3.6), on a host with these addresses and this receive setting. -/
 def Carried (addresses : List Address) (refuse : Bool) (r : Received) : Prop :=
-  ∃ p addrs, FromIp addresses p ∧ UdpBridge.addrsOf p.source p.destination = some addrs ∧
-    Udp.Receive (UdpBridge.recvCtx p refuse addrs addresses) (p.bytes.map toU)
+  ∃ p addrs, FromIp addresses (invalid addresses) p ∧
+    UdpBridge.addrsOf p.source p.destination = some addrs ∧
+    Udp.Receive (UdpBridge.recvCtx p refuse addrs addresses (invalid addresses)) (p.bytes.map toU)
       (.accept (UdpBridge.deliveredOf r addrs))
 
 /-- The octets of `o` are an encoding `Udp.Encodes` allows, between its
@@ -595,14 +608,14 @@ def Encoded (o : Outgoing) : Prop :=
 IP, are the protocol spec's: each waiting datagram is an acceptance for the
 host's addresses when it arrived. -/
 structure OnWire (refuse : Bool) (s : State) : Prop where
-  inbox : ∀ b r, Delivery.datagram r ∈ s.inbox b → ∃ addresses, Carried addresses refuse r
+  inbox : ∀ b r, Delivery.datagram r ∈ s.inbox b → ∃ addresses, Carried invalid addresses refuse r
   pending : ∀ o, s.pending = some (.send o) → Encoded o
 
 /-- What an observation shows is the protocol spec's: a datagram given to
 an application is an allowed acceptance, a datagram given to IP an allowed
 encoding. -/
 def Observation.OnWire (refuse : Bool) : Observation → Prop
-  | .delivery _ (some (.datagram r)) => ∃ addresses, Carried addresses refuse r
+  | .delivery _ (some (.datagram r)) => ∃ addresses, Carried invalid addresses refuse r
   | .ip (some (.send o)) => Encoded o
   | _ => True
 
@@ -622,6 +635,8 @@ theorem ipOutput_send (s : State) (o : Outgoing) (h : (ipOutput s).1 = some (.se
   rcases hp : s.pending with _ | q <;> rcases hr : s.verdict with _ | v <;>
     cases ht : s.ipTurn <;> simp [ipOutput, hp, hr, ht] at h
   all_goals ((try cases q) <;> (try cases v) <;> simp_all [Request.output, Verdict.output])
+
+variable {invalid}
 
 /-- A verdict IP is given was the one waiting. -/
 theorem ipOutput_verdict (s : State) (v : Verdict) (h : (ipOutput s).1 = some v.output) :
@@ -647,9 +662,9 @@ answers one of the host's addresses (`SourceSound`). -/
 theorem Transition.onWire {refuse : Bool} {s s' : State} {a : Action}
     {o : Observation} (t : Transition s a o s') (sound : SourceSound s.ip s.addresses)
     (hreq : s.requireChecksum = refuse)
-    (fromIp : ∀ i, a = .ipStep (some i) → i.FromIp s.addresses)
-    (h : OnWire refuse s) :
-    o.OnWire refuse ∧ OnWire refuse s' := by
+    (fromIp : ∀ i, a = .ipStep (some i) → i.FromIp s.addresses (invalid s.addresses))
+    (h : OnWire invalid refuse s) :
+    o.OnWire invalid refuse ∧ OnWire invalid refuse s' := by
   cases t with
   | ipEmpty => exact ⟨trivial, h⟩
   | ipFull => exact ⟨trivial, h⟩
@@ -657,7 +672,7 @@ theorem Transition.onWire {refuse : Bool} {s s' : State} {a : Action}
     refine ⟨trivial, fun b r hr => ?_, fun o ho => ?_⟩
     · cases i with
       | datagram p =>
-        have hf : FromIp s.addresses p := fromIp _ rfl
+        have hf : FromIp s.addresses (invalid s.addresses) p := fromIp _ rfl
         have hr' : Delivery.datagram r ∈ (receive s p).inbox b := hr
         rcases receive_queues s p b with same | ⟨r', hacc, -, grown⟩
         · rw [same] at hr'
@@ -667,7 +682,8 @@ theorem Transition.onWire {refuse : Bool} {s s' : State} {a : Action}
           · exact h.inbox b r old
           · cases new
             rw [hreq] at hacc
-            obtain ⟨addrs, ha, hrecv⟩ := UdpBridge.accepts_allowed s.addresses refuse p _ hacc hf
+            obtain ⟨addrs, ha, hrecv, -⟩ :=
+              UdpBridge.accepts_allowed s.addresses (invalid s.addresses) refuse p _ hacc hf
             exact ⟨s.addresses, p, addrs, hf, ha, hrecv⟩
       | icmp e =>
         have hr' : Delivery.datagram r ∈ (receiveIcmp s e).inbox b := hr
@@ -708,7 +724,7 @@ theorem Transition.onWire {refuse : Bool} {s s' : State} {a : Action}
       refine ⟨?_, fun x r hr => ?_, h.pending⟩
       · cases d with
         | datagram r =>
-          show ∃ addresses, Carried addresses refuse r
+          show ∃ addresses, Carried invalid addresses refuse r
           exact h.inbox b r (by rw [hq]; exact List.mem_cons_self ..)
         | icmpError e => exact trivial
       · by_cases hx : x = b
@@ -749,8 +765,8 @@ theorem Transition.onWire {refuse : Bool} {s s' : State} {a : Action}
 theorem Run.onWire {refuse : Bool} {s t : State} {acts : List Action}
     {obs : List Observation} (run : Run s acts obs t) :
     SourceSound s.ip s.addresses → s.requireChecksum = refuse →
-    HostFed s.view acts → OnWire refuse s →
-    (∀ o ∈ obs, o.OnWire refuse) ∧ OnWire refuse t := by
+    HostFed invalid s.view acts → OnWire invalid refuse s →
+    (∀ o ∈ obs, o.OnWire invalid refuse) ∧ OnWire invalid refuse t := by
   induction run with
   | nil => exact fun _ _ _ h => ⟨fun _ ho => (by cases ho), h⟩
   | @cons s₀ s₁ s₂ a o «as» os step _ ih =>
@@ -785,8 +801,8 @@ handed up, and every datagram IP is given is a `Udp.Encodes` encoding. -/
 theorem run_refines_protocol (c : Config) (addresses : List Address) (ip : IpServices)
     (below : IpBelow addresses ip) {acts : List Action} {obs : List Observation} {t : State}
     (run : Run (c.start addresses ip) acts obs t)
-    (fed : HostFed ⟨addresses, ip⟩ acts) :
-    (∀ o ∈ obs, o.OnWire c.requireChecksum) ∧ OnWire c.requireChecksum t :=
+    (fed : HostFed invalid ⟨addresses, ip⟩ acts) :
+    (∀ o ∈ obs, o.OnWire invalid c.requireChecksum) ∧ OnWire invalid c.requireChecksum t :=
   run.onWire below.sourceSound rfl fed
     ⟨fun _ _ hd => (by cases hd), fun _ hp => (by cases hp)⟩
 
@@ -796,22 +812,26 @@ The host may change its view (`setHost`). In a run where it never does,
 every datagram an application is given is an acceptance for the host's
 addresses from the start, not only for some addresses. -/
 
+variable (invalid)
+
 /-- Every datagram waiting for an application is an acceptance for
 `addresses`, and the datagram waiting for IP is an allowed encoding. -/
 structure OnWireAt (addresses : List Address) (refuse : Bool) (s : State) : Prop where
-  inbox : ∀ b r, Delivery.datagram r ∈ s.inbox b → Carried addresses refuse r
+  inbox : ∀ b r, Delivery.datagram r ∈ s.inbox b → Carried invalid addresses refuse r
   pending : ∀ o, s.pending = some (.send o) → Encoded o
 
 /-- What an observation shows is the protocol spec's for `addresses`: a
 datagram given to an application is an allowed acceptance for those
 addresses, a datagram given to IP an allowed encoding. -/
 def Observation.OnWireAt (addresses : List Address) (refuse : Bool) : Observation → Prop
-  | .delivery _ (some (.datagram r)) => Carried addresses refuse r
+  | .delivery _ (some (.datagram r)) => Carried invalid addresses refuse r
   | .ip (some (.send o)) => Encoded o
   | _ => True
 
+variable {invalid}
+
 theorem OnWireAt.onWire {addresses : List Address} {refuse : Bool} {s : State}
-    (h : OnWireAt addresses refuse s) : OnWire refuse s :=
+    (h : OnWireAt invalid addresses refuse s) : OnWire invalid refuse s :=
   ⟨fun b r hr => ⟨addresses, h.inbox b r hr⟩, h.pending⟩
 
 /-- Every transition from a state whose addresses are `addresses` shows and
@@ -820,9 +840,9 @@ theorem Transition.onWireAt {addresses : List Address} {refuse : Bool} {s s' : S
     {a : Action} {o : Observation} (t : Transition s a o s')
     (sound : SourceSound s.ip s.addresses) (hreq : s.requireChecksum = refuse)
     (here : s.addresses = addresses)
-    (fromIp : ∀ i, a = .ipStep (some i) → i.FromIp s.addresses)
-    (h : OnWireAt addresses refuse s) :
-    o.OnWireAt addresses refuse ∧ OnWireAt addresses refuse s' := by
+    (fromIp : ∀ i, a = .ipStep (some i) → i.FromIp s.addresses (invalid s.addresses))
+    (h : OnWireAt invalid addresses refuse s) :
+    o.OnWireAt invalid addresses refuse ∧ OnWireAt invalid addresses refuse s' := by
   obtain ⟨hobs, hnext⟩ := t.onWire sound hreq fromIp h.onWire
   cases t with
   | ipEmpty => exact ⟨trivial, h⟩
@@ -831,7 +851,7 @@ theorem Transition.onWireAt {addresses : List Address} {refuse : Bool} {s s' : S
     refine ⟨trivial, fun b r hr => ?_, hnext.pending⟩
     cases i with
     | datagram p =>
-      have hf : FromIp s.addresses p := fromIp _ rfl
+      have hf : FromIp s.addresses (invalid s.addresses) p := fromIp _ rfl
       have hr' : Delivery.datagram r ∈ (receive s p).inbox b := hr
       rcases receive_queues s p b with same | ⟨r', hacc, -, grown⟩
       · rw [same] at hr'
@@ -841,7 +861,8 @@ theorem Transition.onWireAt {addresses : List Address} {refuse : Bool} {s s' : S
         · exact h.inbox b r old
         · cases new
           rw [hreq] at hacc
-          obtain ⟨addrs, ha, hrecv⟩ := UdpBridge.accepts_allowed s.addresses refuse p _ hacc hf
+          obtain ⟨addrs, ha, hrecv, -⟩ :=
+              UdpBridge.accepts_allowed s.addresses (invalid s.addresses) refuse p _ hacc hf
           rw [← here]
           exact ⟨p, addrs, hf, ha, hrecv⟩
     | icmp e =>
@@ -873,7 +894,7 @@ theorem Transition.onWireAt {addresses : List Address} {refuse : Bool} {s s' : S
       refine ⟨?_, fun x r hr => ?_, ?_⟩
       · cases d with
         | datagram r =>
-          show Carried addresses refuse r
+          show Carried invalid addresses refuse r
           exact h.inbox b r (by rw [hq]; exact List.mem_cons_self ..)
         | icmpError e => exact trivial
       · by_cases hx : x = b
@@ -902,9 +923,9 @@ theorem Transition.onWireAt {addresses : List Address} {refuse : Bool} {s s' : S
 theorem Run.onWireAt {addresses : List Address} {refuse : Bool} {s t : State}
     {acts : List Action} {obs : List Observation} (run : Run s acts obs t) :
     s.addresses = addresses → SourceSound s.ip s.addresses → s.requireChecksum = refuse →
-    HostFed s.view acts → (∀ w, Action.setHost w ∈ acts → w.addresses = addresses) →
-    OnWireAt addresses refuse s →
-    (∀ o ∈ obs, o.OnWireAt addresses refuse) ∧ OnWireAt addresses refuse t := by
+    HostFed invalid s.view acts → (∀ w, Action.setHost w ∈ acts → w.addresses = addresses) →
+    OnWireAt invalid addresses refuse s →
+    (∀ o ∈ obs, o.OnWireAt invalid addresses refuse) ∧ OnWireAt invalid addresses refuse t := by
   induction run with
   | nil => exact fun _ _ _ _ _ h => ⟨fun _ ho => (by cases ho), h⟩
   | @cons s₀ s₁ s₂ a o «as» os step _ ih =>
@@ -947,8 +968,8 @@ theorem Run.onWireAt {addresses : List Address} {refuse : Bool} {s t : State}
 IP's inputs are as the interface says for `v`'s addresses, and every view
 the host gives is `v`. Such a run is host-fed from `v`. -/
 theorem hostFed_fixed (v : HostView) (below : IpBelow v.addresses v.services) :
-    ∀ acts : List Action, (∀ i, Action.ipStep (some i) ∈ acts → i.FromIp v.addresses) →
-      (∀ w, Action.setHost w ∈ acts → w = v) → HostFed v acts
+    ∀ acts : List Action, (∀ i, Action.ipStep (some i) ∈ acts → i.FromIp v.addresses (invalid v.addresses)) →
+      (∀ w, Action.setHost w ∈ acts → w = v) → HostFed invalid v acts
   | [], _, _ => trivial
   | a :: rest, fromIp, fixed => by
     have keep : a.viewAfter v = v := by
@@ -970,28 +991,36 @@ acceptance for exactly those addresses, and every datagram IP is given is a
 theorem run_refines_protocol_fixed (c : Config) (addresses : List Address) (ip : IpServices)
     (below : IpBelow addresses ip) {acts : List Action} {obs : List Observation} {t : State}
     (run : Run (c.start addresses ip) acts obs t)
-    (fromIp : ∀ i, Action.ipStep (some i) ∈ acts → i.FromIp addresses)
+    (fromIp : ∀ i, Action.ipStep (some i) ∈ acts → i.FromIp addresses (invalid addresses))
     (fixed : ∀ w, Action.setHost w ∈ acts → w = ⟨addresses, ip⟩) :
-    (∀ o ∈ obs, o.OnWireAt addresses c.requireChecksum) ∧
-      OnWireAt addresses c.requireChecksum t :=
+    (∀ o ∈ obs, o.OnWireAt invalid addresses c.requireChecksum) ∧
+      OnWireAt invalid addresses c.requireChecksum t :=
   run.onWireAt rfl below.sourceSound rfl
     (hostFed_fixed ⟨addresses, ip⟩ below acts fromIp fixed)
     (fun w hw => by rw [fixed w hw])
     ⟨fun _ _ hd => (by cases hd), fun _ hp => (by cases hp)⟩
 
 /-- Check 2, each input. A datagram from IP is discarded only for a reason
-`Udp.Receive` allows, changing no queue, or it is an allowed acceptance and
-at most the binding it is for gets its meaning (the engine may still drop
-it for a full queue or an absent port: RFC 1122 4.1.1 promises no
-delivery). -/
+`Udp.Receive` allows, changing no queue and counted under the engine's
+reason `d`, so that an IPv6 zero checksum is logged under its own count as
+the RFCs recommend (`Udp.ReceiveRecommended`: RFC 8200 8.1, RFC 6936 section
+4 items 8 and 9); or it is an allowed acceptance and at most the binding it
+is for gets its meaning (the engine may still drop it for a full queue or
+an absent port: RFC 1122 4.1.1 promises no delivery). The receive context's
+source verdict is the whole of RFC 1122 4.1.3.6: UDP's test and IP's. -/
 theorem datagram_outcome_allowed (addresses : List Address) (s : State) (p : Datagram)
-    (family : sameFamily p.source p.destination = true) (hf : FromIp addresses p) :
+    (family : sameFamily p.source p.destination = true)
+    (hf : FromIp addresses (invalid addresses) p) :
     ∃ addrs, UdpBridge.addrsOf p.source p.destination = some addrs ∧
-      ((∃ e, Udp.Receive (UdpBridge.recvCtx p s.requireChecksum addrs addresses)
-            (p.bytes.map toU) (.reject e false false) ∧ (receive s p).inbox = s.inbox) ∨
+      ((∃ e d, validate s.requireChecksum p = .error d ∧
+          Udp.ReceiveRecommended
+            (UdpBridge.recvCtx p s.requireChecksum addrs addresses (invalid addresses))
+            (p.bytes.map toU) (.reject e (UdpBridge.logged d) (UdpBridge.zeroLogged d)) ∧
+          receive s p = release (drop s d)) ∨
        (∃ r, Accepts s.requireChecksum p r ∧
-          Udp.Receive (UdpBridge.recvCtx p s.requireChecksum addrs addresses) (p.bytes.map toU)
-            (.accept (UdpBridge.deliveredOf r addrs)) ∧
+          Udp.ReceiveRecommended
+            (UdpBridge.recvCtx p s.requireChecksum addrs addresses (invalid addresses))
+            (p.bytes.map toU) (.accept (UdpBridge.deliveredOf r addrs)) ∧
           ∀ b, (receive s p).inbox b = s.inbox b ∨
             (receive s p).inbox b = s.inbox b ++ [.datagram r])) := by
   obtain ⟨addrs, ha, -⟩ := UdpBridge.addrsOf_some _ _ family
@@ -999,11 +1028,12 @@ theorem datagram_outcome_allowed (addresses : List Address) (s : State) (p : Dat
   cases hv : validate s.requireChecksum p with
   | error e =>
     obtain ⟨re, hre⟩ := UdpBridge.validate_rejects s.requireChecksum p e hv addrs
-      (addresses := addresses) ha
-    exact Or.inl ⟨re, hre, by simp [receive, hv, release, drop]⟩
+      (addresses := addresses) (invalid := invalid addresses) ha
+    exact Or.inl ⟨re, e, rfl, hre, by simp [receive, hv]⟩
   | ok h =>
     have hacc : Accepts s.requireChecksum p (received p h) := ⟨h, hv, rfl⟩
-    obtain ⟨addrs', ha', hrecv⟩ := UdpBridge.accepts_allowed addresses _ p _ hacc hf
+    obtain ⟨addrs', ha', hrecv⟩ :=
+      UdpBridge.accepts_allowed addresses (invalid addresses) _ p _ hacc hf
     have same : addrs' = addrs := by
       rw [ha] at ha'
       exact (Option.some.inj ha').symm
@@ -1242,11 +1272,11 @@ datagram IP handed up in this run and allowed an answer to. -/
 theorem ip_output_shape (c : Config) (addresses : List Address) (ip : IpServices)
     (below : IpBelow addresses ip) :
     ∀ {acts : List Action} {obs : List Observation} {t : State},
-      Run (c.start addresses ip) acts obs t → HostFed ⟨addresses, ip⟩ acts →
+      Run (c.start addresses ip) acts obs t → HostFed invalid ⟨addresses, ip⟩ acts →
       ToIp (fun p => Action.ipStep (some (.datagram p)) ∈ acts) ⟨addresses, ip⟩ acts obs := by
   have go : ∀ {s t : State} {acts : List Action} {obs : List Observation}
       (Seen : Datagram → Prop), Run s acts obs t →
-      SourceSound s.ip s.addresses → HostFed s.view acts →
+      SourceSound s.ip s.addresses → HostFed invalid s.view acts →
       (∀ p, Action.ipStep (some (.datagram p)) ∈ acts → Seen p) → ForIp Seen s →
       ToIp Seen s.view acts obs := by
     intro s t acts obs Seen run
@@ -1358,39 +1388,65 @@ theorem read_then_datagram (s : State) (p : Datagram) (h : Header) (b : Binding)
     rw [this, hr]
     omega
 
-/-- After a binding is read, an ICMP error for it (not a Source Quench) is
-queued, whenever the settings allow one report at all. -/
+/-- After a binding is read, it holds no report, so with settings that allow
+one report at all its reports are not full; and an ICMP error for it (not a
+Source Quench) is queued. -/
 theorem read_then_report (s : State) (e : IcmpError) (a b c d : Octet) (rest : List Octet)
     (k : Binding) (notQuench : sourceQuench e = false)
     (quoted : e.quoted = a :: b :: c :: d :: rest)
     (found : lookup s e.localAddress (word a b) = some k) (room : 0 < s.reportCapacity) :
     ∃ t, Run s (List.replicate (s.inbox k).length (.drainUser k))
         ((s.inbox k).map (fun x => Observation.delivery k (some x))) t ∧
+      reports t k < t.reportCapacity ∧
       receiveIcmp t e = enqueue t k (.icmpError
         { error := e, localPort := word a b, remotePort := word c d }) := by
   obtain ⟨t, run, empty, hb, -, -, hq⟩ := drain_all k (s.inbox k) s rfl
-  refine ⟨t, run, icmp_not_blocked_by_data t e a b c d rest k notQuench quoted ?_ ?_⟩
-  · unfold lookup at found ⊢
-    rw [hb]
-    exact found
+  refine ⟨t, run, ?_, icmp_passed_up t e a b c d rest k notQuench quoted ?_⟩
   · have : reports t k = 0 := by simp [reports, empty]
     rw [this, hq]
     exact room
+  · unfold lookup at found ⊢
+    rw [hb]
+    exact found
+
+/-- No deadlock at the IP boundary: whenever an input from IP is refused, a
+neighbor can free the room. Either a verdict waits, which IP takes
+(`drainIp`), or a bound endpoint holds unread deliveries, which its
+application reads (`drainUser`; `read_then_report`). -/
+theorem refused_input_has_cause (s : State) (valid : 0 < s.reportCapacity)
+    (refused : ipRoom s = false) :
+    s.verdict.isSome = true ∨ ∃ b ∈ s.bound, s.inbox b ≠ [] := by
+  cases verdict : s.verdict with
+  | some v => exact Or.inl rfl
+  | none =>
+    right
+    have full : reportsFull s = true := by simpa [ipRoom, verdict] using refused
+    obtain ⟨b, bound, held⟩ := List.any_eq_true.mp full
+    refine ⟨b, bound, fun empty => ?_⟩
+    have : reports s b = 0 := by simp [reports, empty]
+    have := of_decide_eq_true held
+    omega
+
+#print axioms refused_input_has_cause
 
 /-- Check 4. From every state a run from the start reaches, with valid
 settings:
 * every action can be taken (the engine never refuses to step);
-* pulling the answer and the output for IP twice makes room, and then every
-  input from IP and every command is consumed;
+* pulling the answer and the output for IP twice frees the command and
+  verdict slots, and then every command is consumed, and every input from
+  IP is consumed unless some binding's reports are full;
 * reading a binding makes room for any valid datagram for it that fits
-  `receiveBuffer`, and for an ICMP error report. -/
+  `receiveBuffer`, and leaves its reports not full, so an ICMP error report
+  for it is queued (`refused_input_has_cause`: full reports are the only
+  other cause of a refused input). -/
 theorem reachable_progress (c : Config) (valid : c.Valid) (addresses : List Address)
     (ip : IpServices) {acts : List Action} {obs : List Observation} {t : State}
     (run : Run (c.start addresses ip) acts obs t) :
     (∀ a, ∃ o t', Transition t a o t') ∧
     (∃ obs' u, Run t [.drainAnswer, .drainIp, .drainIp] obs' u ∧
       (∀ i, (∃ o u', Transition u (.ipStep (some i)) o u') ∧
-        ∀ o u', Transition u (.ipStep (some i)) o u' → o = .stepped true) ∧
+        (reportsFull u = false →
+          ∀ o u', Transition u (.ipStep (some i)) o u' → o = .stepped true)) ∧
       ∀ cmd, (∃ o u', Transition u (.userStep (some cmd)) o u') ∧
         ∀ o u', Transition u (.userStep (some cmd)) o u' → o = .stepped true) ∧
     (∀ p h b, validate c.requireChecksum p = .ok h →
@@ -1403,6 +1459,7 @@ theorem reachable_progress (c : Config) (valid : c.Valid) (addresses : List Addr
       lookup t e.localAddress (word a b) = some k →
       ∃ u, Run t (List.replicate (t.inbox k).length (.drainUser k))
           ((t.inbox k).map (fun x => Observation.delivery k (some x))) u ∧
+        reports u k < u.reportCapacity ∧
         receiveIcmp u e = enqueue u k (.icmpError
           { error := e, localPort := word a b, remotePort := word c' d })) := by
   obtain ⟨-, hb, hq, hc⟩ := run.fixed
@@ -1412,9 +1469,9 @@ theorem reachable_progress (c : Config) (valid : c.Valid) (addresses : List Addr
   refine ⟨transition_total t, ?_,
     fun p h b ok found fits => ?_, fun e a b c' d rest k nq quoted found => ?_⟩
   · obtain ⟨obs', u, drained, room, free, -⟩ := drains_make_room t
-    have ipRoom_u : ipRoom u = true := by simp [ipRoom, free]
     exact ⟨obs', u, drained, fun i => ⟨transition_total u _,
-      fun o u' step => ((ip_input_handled u i).2 o u' step).2 ipRoom_u |>.1⟩,
+      fun notFull o u' step =>
+        ((ip_input_handled u i).2 o u' step).2 (by simp [ipRoom, free, notFull]) |>.1⟩,
       fun cmd => ⟨transition_total u _,
       fun o u' step => ((command_handled u cmd).2 o u' step).2 room |>.1⟩⟩
   · exact read_then_datagram t p h b (by rw [hc']; exact ok) found (by rw [hb']; exact fits)
@@ -1501,7 +1558,10 @@ theorem Transition.matched {s s' : State} {a : Action} {o : Observation}
   | ipEmpty => simpa [datagramIn, Observation.verdictOut] using h
   | ipFull => simpa [datagramIn, Observation.verdictOut] using h
   | ipInput i room =>
-    have free : s.verdict = none := by simpa [ipRoom] using room
+    have free : s.verdict = none := by
+      have both := room
+      simp only [ipRoom, Bool.and_eq_true, Option.isNone_iff_eq_none] at both
+      exact both.1
     rw [free] at h
     cases i with
     | datagram p =>

@@ -28,21 +28,21 @@ protocol spec only.
 | 768 Fields | Destination port has meaning within its destination address: demultiplex by address and port | `lookup`, `Binding`, `receive` |
 | 1122 4.1.3.2 | Pass received IP options to the application unchanged | `received` (`options := p.options`), `Received.options`, `delivery_names_destination` |
 | 1122 4.1.3.2 | The application can give IP options for a send; UDP passes them to IP | `Send.options`, `outgoing`, `Outgoing.options` |
-| 1122 4.1.3.3; 3.4 | Pass every ICMP error received from IP to the application, with the original header and every quoted octet; unread datagrams never keep a report out (the report bound `reportCapacity` is the storage limit for peer-driven input) | `IcmpError`, `IcmpReport`, `receiveIcmp`, `Delivery.icmpError`, `State.reportCapacity`, `icmp_not_blocked_by_data`, `icmp_reaches_sender` |
+| 1122 4.1.3.3; 3.4 | Pass every ICMP error received from IP to the application, with the original header and every quoted octet; none is discarded for want of room: while a binding holds `reportCapacity` unread reports, UDP takes no further input from IP (`ipRoom`) | `IcmpError`, `IcmpReport`, `receiveIcmp`, `Delivery.icmpError`, `State.reportCapacity`, `reportsFull`, `ipRoom`, `icmp_passed_up`, `icmp_reaches_sender`, `full_reports_hold_input` |
 | 6633 5 | Silently discard received ICMP Source Quench | `sourceQuench`, `receiveIcmp`, `DropReason.sourceQuench`, `source_quench_discarded` |
 | 1122 4.1.3.4 | Generate and validate checksums | `datagramFor`, `validate`, `sumChecks` |
 | 1122 4.1.3.4 | Checksumming defaults to on | `Send.checksum` (default `true`) |
 | 1122 4.1.3.4 | Silently discard a datagram whose checksum is nonzero and invalid | `validate` (`DropReason.badChecksum`), `bad_checksum_silent` |
 | 1122 4.1.3.5 | Pass the specific-destination address up | `Datagram.specificDestination`, `received`, `Received.specificDestination`, `delivery_names_destination` |
 | 1122 4.1.3.5 | The application can name the source address or leave it unspecified | `Send.source`, `namedSource`, `chooseSource` |
-| 1122 4.1.3.6 | Discard a datagram from an invalid source (broadcast, multicast), by UDP or by IP | `invalidSource`, `validate` (`DropReason.invalidSource`), `invalid_source_dropped`; directed broadcast and outside loopback: `FictionetSpec.Ip.Ipv4SourceInvalid`, `FictionetSpec.Ip.Ipv4HostAccepts` |
+| 1122 4.1.3.6 | Discard a datagram from an invalid source (broadcast, multicast), by UDP or by IP | UDP: `invalidSource`, `validate` (`DropReason.invalidSource`), `invalid_source_dropped`, `invalid_source_never_accepted`; IP, for directed broadcast and outside loopback: `FromIp` (its `invalid`); both: `delivered_source_valid` |
 | 1122 4.1.3.6 | The source address of a sent datagram is one of the host's | `chooseSource` (`SendError.sourceNotLocal`), `SourceSound`, `send_source_local` |
 | 1122 4.1.4; 3.4 | Full IP service interface: GET_SRCADDR, GET_MAXSIZES, ADVISE_DELIVPROB, RECV_ICMP | `Command.sourceAddress`, `querySource`, `Command.maxSizes`, `queryMaxSizes`, `maxPayload`, `Command.advise`, `IpOutput.advise`, `Delivery.icmpError` |
 | 1122 4.1.4 | The application sets TTL, TOS and IP options; they go to IP unchanged | `Send.ttl`, `Send.tos`, `Send.options`, `outgoing`, `Outgoing` |
 | 1122 3.2.2 | No ICMP error (Port Unreachable) for a datagram to a broadcast or multicast address, or where IP forbids one | `broadcastOrMulticast`, `Datagram.directedBroadcast`, `Datagram.replyAllowed`, `unreachable`, `no_unreachable_for_group`, `no_unreachable_when_forbidden` |
 | 8200 8.1 | IPv6 pseudo-header: 128-bit addresses, final destination, UDP Length, next header 17 | `pseudoSum`, `Address` |
 | 8200 8.1 | An IPv6 sender always computes the checksum | `sendResult` (`SendError.checksumRequired`), `datagramFor` |
-| 8200 8.1 | An IPv6 receiver discards a zero checksum | `validate` (`DropReason.ipv6ZeroChecksum`), `ipv6_zero_checksum_dropped` |
+| 8200 8.1 | An IPv6 receiver discards a zero checksum, and logs it (SHOULD) under its own count whatever else is wrong with the datagram | `validate` (`DropReason.ipv6ZeroChecksum`), `zeroChecksumField`, `ipv6_zero_checksum_dropped`, `validate_ipv6_zero_iff` |
 
 ## What the IP layer supplies (environment)
 
@@ -60,6 +60,10 @@ to IP, or lets either IP or UDP do.
   need the address masks, and 127/8 from outside needs the interface. RFC 1122
   3.2.1.3 and 4.1.3.6 let this be done "by UDP or by the IP layer". UDP itself
   discards the sources it can recognize from the address alone (`invalidSource`).
+  IP's part is in the formal interface: `FromIp` takes IP's classification
+  (`invalid`) and says no datagram handed up has such a source, so no
+  datagram from a source either layer finds invalid reaches an application
+  (`delivered_source_valid`).
 * `Datagram.replyAllowed` is IP's verdict on the RFC 1122 3.2.2 cases that UDP
   cannot see: link-layer broadcast, a source that is not a single host
   (zero, loopback, directed broadcast, Class E), and ICMP rate limits.
@@ -100,7 +104,8 @@ to IP, or lets either IP or UDP do.
 ## Left out, with the reason
 
 * Sending with Source Port zero (RFC 768: the field is optional, "If not used,
-  a value of zero is inserted"). Every send goes out from a bound endpoint, so
+  a value of zero is inserted"; RFC 8085 5.1: "A UDP sender SHOULD NOT use a
+  source port value of zero"). Every send goes out from a bound endpoint, so
   RFC 1122 4.1.3.3's "UDP MUST pass to the application layer all ICMP error
   messages" can always find the sender: an ICMP error about a datagram from
   port zero could reach no application. Stock clients always send from a
@@ -129,27 +134,34 @@ to IP, or lets either IP or UDP do.
   which cost payload plus eight header octets. A datagram is dropped and
   counted as `full` only if its charge would exceed the budget; an exact fit
   is queued. RFC 1122 4.1.1 gives no datagram delivery guarantee.
-* ICMP error reports are not charged to that budget: RFC 1122 4.1.3.3 says
-  "UDP MUST pass to the application layer all ICMP error messages that it
-  receives from the IP layer", so unread datagrams never keep a report out
-  (`icmp_not_blocked_by_data`). Reports have their own bound per binding,
-  `reportCapacity`, at least one, because a peer can send ICMP errors without
-  limit and the engine's storage is finite. Only a binding already holding
-  `reportCapacity` unread reports drops a further one, counted as `full`.
+* ICMP error reports are not charged to that budget, and none is discarded
+  for want of room: RFC 1122 4.1.3.3 says "UDP MUST pass to the application
+  layer all ICMP error messages that it receives from the IP layer". Reports
+  have their own bound per binding, `reportCapacity`, at least one, because a
+  peer can send ICMP errors without limit and the engine's storage is finite.
+  The bound is kept by the interface's flow control, which RFC 1122 3.4
+  leaves open: while any binding holds `reportCapacity` unread reports, UDP
+  takes no further input from IP (`ipRoom`), so every error UDP receives from
+  IP has room (`icmp_passed_up`). The application frees the room by reading
+  (`drainUser`).
 * Port Unreachable is a SHOULD (RFC 1122 4.1.3.1); `reportUnreachable` turns it
   on.
 * One verdict per datagram (RFC 1122 3.4 leaves the interface's flow control
   open). For each datagram IP hands up, UDP gives IP exactly one `Verdict`:
   a Port Unreachable request for it, or a release, so IP knows when it may
   free what it keeps for that datagram. UDP takes the next input from IP only
-  when IP has taken the last verdict (`ipRoom`).
+  when IP has taken the last verdict and no binding's reports are full
+  (`ipRoom`).
 * Identification: RFC 1122 3.4 lets SEND pass an Id ("Passing an Id parameter
   is optional"), and RFC 768 and RFC 1122 4.1.4 do not ask UDP to pass one,
   so a send has none and IP chooses it (RFC 791 3.2).
 * Checksum control (RFC 1122 4.1.3.4 MAY): a sender may turn checksums off over
   IPv4 (on by default); a receiver may require them (`requireChecksum`).
 * Logging (RFC 8200 8.1 "should log the error"): every discard is counted under
-  its own reason in `drops`, so an IPv6 zero checksum is told apart.
+  its own reason in `drops`, so an IPv6 zero checksum is told apart. A datagram
+  over IPv6 with a whole header and a zero Checksum field is counted as
+  `ipv6ZeroChecksum` whatever else is wrong with it (`validate` tests it
+  first), so the error is logged for every such datagram.
 * One command waits at a time; its answer comes back on `drainAnswer`.
 -/
 
@@ -723,9 +735,6 @@ def enqueue (s : State) (b : Binding) (d : Delivery) : State :=
 
 def userRoom (s : State) : Bool := s.pending.isNone && s.answer.isNone
 
-/-- An input from IP is taken only when no verdict waits for IP. -/
-def ipRoom (s : State) : Bool := s.verdict.isNone
-
 /-- The verdict that UDP asks nothing more of IP about the datagram. -/
 def release (s : State) : State := { s with verdict := some .release }
 
@@ -743,6 +752,18 @@ def reports (s : State) (b : Binding) : Nat :=
     | .datagram _ => 0
     | .icmpError _ => 1)).sum
 
+/-- Some binding holds `reportCapacity` unread ICMP error reports. -/
+def reportsFull (s : State) : Bool :=
+  s.bound.any (fun b => decide (s.reportCapacity ≤ reports s b))
+
+/-- An input from IP is taken only when no verdict waits for IP and no
+binding's reports are full. RFC 1122 4.1.3.3: "UDP MUST pass to the
+application layer all ICMP error messages that it receives from the IP
+layer", so UDP receives an ICMP error only when it has room to pass it up;
+until then IP keeps it (RFC 1122 3.4 leaves the interface's flow control
+open). -/
+def ipRoom (s : State) : Bool := s.verdict.isNone && !reportsFull s
+
 /-- Demultiplexing: an exact binding first, then a wildcard (RFC 768 Fields). -/
 def lookup (s : State) (address : Address) (port : Nat) : Option Binding :=
   match s.bound.find? (fun b => b.address == some address && b.port.val == port) with
@@ -751,26 +772,45 @@ def lookup (s : State) (address : Address) (port : Nat) : Option Binding :=
 
 /-! ## Receiving (RFC 768, RFC 8200 8.1, RFC 1122 4.1.3) -/
 
+/-- A whole header is present and its Checksum field is zero (RFC 768 Fields:
+"An all zero transmitted checksum value means that the transmitter generated
+no checksum"). -/
+def zeroChecksumField (l : List Octet) : Bool :=
+  match header l with
+  | some h => decide (h.checksum = 0)
+  | none => false
+
+theorem zeroChecksumField_iff (l : List Octet) :
+    zeroChecksumField l = true ↔ ∃ h, header l = some h ∧ h.checksum = 0 := by
+  unfold zeroChecksumField
+  split
+  · rename_i h hh
+    simp [hh]
+  · rename_i hh
+    simp [hh]
+
 /-- Validation of a datagram from IP, with the first failing reason.
+* RFC 8200 8.1: "IPv6 receivers must discard UDP packets containing a zero
+  checksum and should log the error". This is tested first, so every such
+  datagram is counted as `ipv6ZeroChecksum`, whatever else is wrong with it.
+* RFC 1122 4.1.3.6: an invalid source.
 * RFC 768 Fields: "the minimum value of the length is eight", and the Length
   covers header and data, so it cannot exceed the octets received.
-* RFC 8200 8.1: "IPv6 receivers must discard UDP packets containing a zero
-  checksum".
-* RFC 768 Fields / RFC 1122 4.1.3.4: zero means no checksum over IPv4; the
-  receiver MAY require one.
+* RFC 768 Fields / RFC 1122 4.1.3.4: zero means no checksum over IPv4 (an IPv6
+  zero checksum went above); the receiver MAY require one.
 * RFC 1122 4.1.3.4: "a checksum that is non-zero and invalid, UDP MUST silently
   discard". -/
 def validate {Specific : Type} (requireChecksum : Bool)
     (p : StackBoundary.Datagram Address Octet Specific) : Except DropReason Header :=
   if ¬sameFamily p.source p.destination then .error .familyMismatch
+  else if p.source.isV4 = false ∧ zeroChecksumField p.bytes = true then .error .ipv6ZeroChecksum
   else if invalidSource p.source then .error .invalidSource
   else match header p.bytes with
     | none => .error .short
     | some h =>
       if h.length < 8 ∨ p.bytes.length < h.length then .error .badLength
       else if h.checksum = 0 then
-        if ¬p.source.isV4 then .error .ipv6ZeroChecksum
-        else if requireChecksum then .error .noChecksum
+        if requireChecksum then .error .noChecksum
         else .ok h
       else if sumChecks p.source p.destination (p.bytes.take h.length) h.length then .ok h
       else .error .badChecksum
@@ -819,18 +859,19 @@ def sourceQuench (e : IcmpError) : Bool := e.sender.isV4 && e.type.val == 4
 /-- RFC 1122 4.1.3.3: pass ICMP errors to the sending application, identified
 by the original source address and port. The error is queued whole, behind
 the binding's earlier deliveries, whatever its datagrams take of
-`receiveBuffer`: only a binding already holding `reportCapacity` unread
-reports drops it, as `full`. RFC 6633 5: Source Quench is silently discarded.
-A short quote or absent binding is discarded (`icmpShort` or `icmpNoPort`). -/
+`receiveBuffer` and whatever reports the binding holds: it is taken from IP
+only when there is room (`ipRoom`). RFC 6633 5: Source Quench is silently
+discarded. An error that names no application is counted and goes no
+further: one whose quote is too short to hold the ports (`icmpShort`; RFC
+1122 3.2.2 has every ICMP error carry "at least the first 8 data octets"),
+or whose original source no binding covers (`icmpNoPort`). -/
 def receiveIcmp (s : State) (e : IcmpError) : State :=
   if sourceQuench e then drop s .sourceQuench
   else match e.quoted with
   | a :: b :: c :: d :: _ =>
     let report : IcmpReport := { error := e, localPort := word a b, remotePort := word c d }
     match lookup s e.localAddress report.localPort with
-    | some k =>
-      if s.reportCapacity ≤ reports s k then drop s .full
-      else enqueue s k (.icmpError report)
+    | some k => enqueue s k (.icmpError report)
     | none => drop s .icmpNoPort
   | _ => drop s .icmpShort
 
@@ -1176,13 +1217,39 @@ theorem bad_checksum_silent (s : State) (p : Datagram)
     receive s p = release (drop s .badChecksum) := by
   simp [receive, bad]
 
+/-- RFC 8200 8.1: a datagram over IPv6 is counted as `ipv6ZeroChecksum`
+exactly when it has a whole header with a zero Checksum field, whatever its
+source, its Length and its octets. -/
+theorem validate_ipv6_zero_iff (r : Bool) (p : Datagram)
+    (family : sameFamily p.source p.destination = true) :
+    validate r p = .error .ipv6ZeroChecksum ↔
+      (p.source.isV4 = false ∧ zeroChecksumField p.bytes = true) := by
+  unfold validate
+  simp only [family, not_true_eq_false, ↓reduceIte]
+  constructor
+  · intro ok
+    split at ok
+    · assumption
+    split at ok
+    · cases ok
+    split at ok
+    · cases ok
+    split at ok
+    · cases ok
+    split at ok
+    · split at ok <;> cases ok
+    split at ok <;> cases ok
+  · intro zero
+    simp [zero]
+
 theorem ipv6_zero_checksum_dropped (s : State) (p : Datagram) (h : Header)
     (family : sameFamily p.source p.destination = true)
-    (valid : invalidSource p.source = false) (parsed : header p.bytes = some h)
-    (lengthOk : ¬(h.length < 8 ∨ p.bytes.length < h.length))
+    (parsed : header p.bytes = some h)
     (v6 : p.source.isV4 = false) (zero : h.checksum = 0) :
     receive s p = release (drop s .ipv6ZeroChecksum) := by
-  simp [receive, validate, family, valid, parsed, lengthOk, v6, zero]
+  have counted := (validate_ipv6_zero_iff s.requireChecksum p family).mpr
+    ⟨v6, (zeroChecksumField_iff _).mpr ⟨h, parsed, zero⟩⟩
+  simp [receive, counted]
 
 theorem ipv4_zero_checksum_accepted (r : Bool) (p : Datagram) (h : Header)
     (family : sameFamily p.source p.destination = true)
@@ -1192,20 +1259,50 @@ theorem ipv4_zero_checksum_accepted (r : Bool) (p : Datagram) (h : Header)
     validate r p = .ok h := by
   simp [validate, family, valid, parsed, lengthOk, v4, zero, optional]
 
+/-- RFC 768 Fields: a Length below eight is discarded. `checked`: the
+datagram is not an IPv6 one with a zero Checksum field, which is counted as
+that instead (`validate_ipv6_zero_iff`). -/
 theorem short_length_dropped (r : Bool) (p : Datagram) (h : Header)
     (family : sameFamily p.source p.destination = true)
     (valid : invalidSource p.source = false) (parsed : header p.bytes = some h)
+    (checked : p.source.isV4 = true ∨ h.checksum ≠ 0)
     (short : h.length < 8) : validate r p = .error .badLength := by
-  simp [validate, family, valid, parsed, short]
+  have zero : ¬(p.source.isV4 = false ∧ zeroChecksumField p.bytes = true) := by
+    rintro ⟨v6, z⟩
+    obtain ⟨h', parsed', zero'⟩ := (zeroChecksumField_iff _).mp z
+    rw [parsed] at parsed'
+    cases parsed'
+    rcases checked with v4 | nonzero
+    · rw [v4] at v6; cases v6
+    · exact nonzero zero'
+  simp [validate, family, zero, valid, parsed, short]
 
+/-- RFC 1122 4.1.3.6: a datagram from an invalid source is discarded. `checked`:
+it is not an IPv6 one with a zero Checksum field, which is counted as that
+instead (`validate_ipv6_zero_iff`); `invalid_source_never_accepted` covers
+both. -/
 theorem invalid_source_dropped (r : Bool) (p : Datagram)
     (family : sameFamily p.source p.destination = true)
+    (checked : ¬(p.source.isV4 = false ∧ zeroChecksumField p.bytes = true))
     (invalid : invalidSource p.source = true) : validate r p = .error .invalidSource := by
-  simp [validate, family, invalid]
+  simp [validate, family, checked, invalid]
+
+/-- RFC 1122 4.1.3.6: no datagram from an invalid source is accepted. -/
+theorem invalid_source_never_accepted (r : Bool) (p : Datagram) (h : Header)
+    (invalid : invalidSource p.source = true) : validate r p ≠ .ok h := by
+  intro ok
+  unfold validate at ok
+  split at ok
+  · cases ok
+  split at ok
+  · cases ok
+  cases ok
 
 theorem validated_length (r : Bool) (p : Datagram) (h : Header)
     (ok : validate r p = .ok h) : 8 ≤ h.length ∧ h.length ≤ p.bytes.length := by
   unfold validate at ok
+  split at ok
+  · cases ok
   split at ok
   · cases ok
   split at ok
@@ -1221,12 +1318,48 @@ theorem validated_length (r : Bool) (p : Datagram) (h : Header)
       split at ok
       · split at ok
         · cases ok
-        split at ok
-        · cases ok
         cases ok; exact this
       split at ok
       · cases ok; exact this
       · cases ok
+
+/-- RFC 8200 8.1: no datagram over IPv6 with a zero Checksum field is
+accepted. -/
+theorem validated_checksum (r : Bool) (p : Datagram) (h : Header)
+    (ok : validate r p = .ok h) : h.checksum ≠ 0 ∨ p.source.isV4 = true := by
+  have parsed : header p.bytes = some h := by
+    unfold validate at ok
+    split at ok
+    · cases ok
+    split at ok
+    · cases ok
+    split at ok
+    · cases ok
+    split at ok
+    · cases ok
+    next h' parsed =>
+      split at ok
+      · cases ok
+      split at ok
+      · split at ok
+        · cases ok
+        cases ok; exact parsed
+      split at ok
+      · cases ok; exact parsed
+      · cases ok
+  by_cases zero : h.checksum = 0
+  · right
+    cases v4 : p.source.isV4
+    · exfalso
+      unfold validate at ok
+      split at ok
+      · cases ok
+      split at ok
+      · cases ok
+      · rename_i counted
+        exact counted ⟨v4, (zeroChecksumField_iff _).mpr ⟨h, parsed, zero⟩⟩
+    · rfl
+  · exact Or.inl zero
 
 theorem bound_delivery (s : State) (p : Datagram) (h : Header) (b : Binding)
     (valid : validate s.requireChecksum p = .ok h)
@@ -1277,41 +1410,34 @@ theorem source_quench_discarded (s : State) (e : IcmpError) (quench : sourceQuen
     receiveIcmp s e = drop s .sourceQuench := by
   simp [receiveIcmp, quench]
 
-/-- RFC 1122 4.1.3.3: a matched report other than Source Quench is queued
-whole, or counted as `full` when the binding already holds `reportCapacity`
-unread reports. -/
+/-- RFC 1122 4.1.3.3: every matched report other than Source Quench is queued
+whole, whatever `used`, `receiveBuffer` and the reports the binding holds
+are. None is discarded for want of room. -/
 theorem icmp_passed_up (s : State) (e : IcmpError) (a b c d : Octet) (rest : List Octet)
     (k : Binding) (notQuench : sourceQuench e = false)
     (quoted : e.quoted = a :: b :: c :: d :: rest)
     (found : lookup s e.localAddress (word a b) = some k) :
-    receiveIcmp s e =
-      if s.reportCapacity ≤ reports s k then drop s .full
-      else enqueue s k (.icmpError
-        { error := e, localPort := word a b, remotePort := word c d }) := by
-  simp [receiveIcmp, notQuench, quoted, found]
-
-/-- RFC 1122 4.1.3.3: unread datagrams never keep a report out. Whenever the
-binding holds fewer than `reportCapacity` reports, the report is queued,
-whatever `used` and `receiveBuffer` are. -/
-theorem icmp_not_blocked_by_data (s : State) (e : IcmpError) (a b c d : Octet)
-    (rest : List Octet) (k : Binding) (notQuench : sourceQuench e = false)
-    (quoted : e.quoted = a :: b :: c :: d :: rest)
-    (found : lookup s e.localAddress (word a b) = some k)
-    (room : reports s k < s.reportCapacity) :
     receiveIcmp s e = enqueue s k (.icmpError
       { error := e, localPort := word a b, remotePort := word c d }) := by
-  rw [icmp_passed_up s e a b c d rest k notQuench quoted found,
-    ite_eq_right (Nat.not_le.mpr room)]
+  simp [receiveIcmp, notQuench, quoted, found]
 
-/-- The report bound: a binding already holding `reportCapacity` unread
-reports counts a further one as `full` without changing its deliveries. -/
-theorem icmp_full_binding_drops (s : State) (e : IcmpError) (a b c d : Octet)
-    (rest : List Octet) (k : Binding) (notQuench : sourceQuench e = false)
-    (quoted : e.quoted = a :: b :: c :: d :: rest)
-    (found : lookup s e.localAddress (word a b) = some k)
-    (full : s.reportCapacity ≤ reports s k) :
-    receiveIcmp s e = drop s .full := by
-  rw [icmp_passed_up s e a b c d rest k notQuench quoted found, ite_eq_left full]
+/-- The report bound is kept by flow control, not by discarding: while a
+binding holds `reportCapacity` unread reports, an input from IP is refused
+and stays with IP, and nothing changes. -/
+theorem full_reports_hold_input (s s' : State) (i : IpInput) (o : Observation)
+    (full : reportsFull s = true) (step : Transition s (.ipStep (some i)) o s') :
+    o = .stepped false ∧ s' = s := by
+  cases step with
+  | ipFull => exact ⟨rfl, rfl⟩
+  | ipInput _ room => simp [ipRoom, full] at room
+
+/-- Every input UDP takes from IP arrives with room for a report at every
+binding: each bound endpoint holds fewer than `reportCapacity`. -/
+theorem taken_input_has_room (s : State) (room : ipRoom s = true) (k : Binding)
+    (bound : k ∈ s.bound) : reports s k < s.reportCapacity := by
+  simp only [ipRoom, reportsFull, Bool.and_eq_true, Bool.not_eq_true', List.any_eq_false,
+    decide_eq_true_eq] at room
+  exact Nat.lt_of_not_le (room.2 k bound)
 
 theorem receive_keeps_command_room (s : State) (i : IpInput) :
     userRoom (ipInput s i) = userRoom s := by
@@ -1328,9 +1454,7 @@ theorem receive_keeps_command_room (s : State) (i : IpInput) :
     split
     · rfl
     · split
-      · split
-        · split <;> rfl
-        · rfl
+      · split <;> rfl
       · rfl
 
 /-- Every datagram leaves exactly one verdict: a Port Unreachable request for
@@ -1358,9 +1482,7 @@ theorem receiveIcmp_verdict (s : State) (e : IcmpError) :
   · rfl
   · split
     · dsimp only
-      split
-      · split <;> rfl
-      · rfl
+      split <;> rfl
     · rfl
 
 #print axioms receive_verdict
@@ -1428,6 +1550,31 @@ theorem bind_named_in_use (s : State) (address : Option Address) (port : Word)
   cases address with
   | none => simp_all [foreign]
   | some a => simp_all [foreign]
+
+/-- RFC 8085 5.1: "A UDP receiver SHOULD NOT bind to port zero", and "A UDP
+sender SHOULD NOT use a source port value of zero": a bind never gives port
+zero, and every send goes out from a bound endpoint. -/
+theorem bind_port_nonzero (s : State) (address : Option Address) (port : Word) (b : Binding)
+    (allowed : BindResult s address port (.ok b)) : b.port.val ≠ 0 := by
+  unfold BindResult at allowed
+  split at allowed
+  · cases allowed
+  split at allowed
+  · rename_i named
+    split at allowed
+    · cases allowed
+    split at allowed
+    · cases allowed
+    · cases allowed; exact named
+  · rcases allowed with ⟨q, range, -, result⟩ | ⟨-, result⟩
+    · split at result
+      · cases result
+      · cases result
+        have := s.ephemeralPorts.registered
+        have := range.1
+        show q.val ≠ 0
+        omega
+    · cases result
 
 theorem bind_ephemeral_free (s : State) (address : Option Address) (b : Binding)
     (allowed : BindResult s address ⟨0, by decide⟩ (.ok b)) :
@@ -1588,8 +1735,16 @@ theorem sent_datagram_received (c : Send) (a : Address) (d : Datagram) (r : Bool
     have sum' : sumChecks d.source d.destination
         ((datagramFor c a).take (c.payload.length + 8)) (c.payload.length + 8) := by
       rw [src, dst, List.take_of_length_le (by omega)]; exact sum
-    simp only [validate, fam', v', bytes, hdr, len, notShort, nz, sum',
-      ite_false, ite_true, Bool.not_eq_true, Bool.false_eq_true, not_true_eq_false]
+    have checked : ¬(d.source.isV4 = false ∧ zeroChecksumField (datagramFor c a) = true) := by
+      rintro ⟨-, zero⟩
+      obtain ⟨h', parsed, none⟩ := (zeroChecksumField_iff _).mp zero
+      rw [hdr] at parsed
+      cases parsed
+      have : 65535 - T % 65535 = 0 := none
+      omega
+    simp only [validate, fam', v', bytes, checked, hdr, len, notShort, nz, sum',
+      not_true_eq_false,
+      ite_false, ite_true, Bool.false_eq_true]
   · show 65535 - T % 65535 ≠ 0
     omega
   · simp only [received, bytes]
@@ -1620,9 +1775,7 @@ theorem ipInput_keeps_pending (s : State) (i : IpInput) :
     split
     · exact ⟨rfl, rfl⟩
     · split
-      · split
-        · split <;> exact ⟨rfl, rfl⟩
-        · exact ⟨rfl, rfl⟩
+      · split <;> exact ⟨rfl, rfl⟩
       · exact ⟨rfl, rfl⟩
 
 /-- Only a drain to IP takes a waiting verdict away: no input from IP is
@@ -1798,9 +1951,7 @@ theorem ipInput_grows (s : State) (i : IpInput) (b : Binding) : Grows s (ipInput
     · exact grows_drop _ _ _
     · split
       · split
-        · split
-          · exact grows_drop _ _ _
-          · exact grows_enqueue _ _ _ _
+        · exact grows_enqueue _ _ _ _
         · exact grows_drop _ _ _
       · exact grows_drop _ _ _
 
@@ -1877,8 +2028,7 @@ theorem delivery_read (s s' : State) (acts : List Action) (obs : List Observatio
 
 Every send goes out from a bound endpoint, bindings never overlap, so an ICMP
 error about a datagram this engine sent reaches the endpoint that sent it,
-whole, as long as that endpoint is still bound and its receive buffer has room.
-Otherwise the engine's bounded-buffer policy counts a `full` discard. -/
+whole, as long as that endpoint is still bound. -/
 
 theorem overlap_comm (x y : Binding) : overlap x y = overlap y x := by
   unfold overlap
@@ -1918,9 +2068,7 @@ theorem ipInput_bound (s : State) (i : IpInput) : (ipInput s i).bound = s.bound 
     split
     · rfl
     · split
-      · split
-        · split <;> rfl
-        · rfl
+      · split <;> rfl
       · rfl
 
 theorem bind_keeps_noOverlap (s : State) (address : Option Address) (port : Word)
@@ -2041,16 +2189,13 @@ theorem lookup_finds (s : State) (inv : NoOverlap s) (k : Binding) (mem : k ∈ 
 
 /-- RFC 1122 4.1.3.3: an ICMP error other than Source Quench about a datagram
 sent from binding `k` (its source address is one `k` covers, and the quoted
-UDP header starts with `k`'s port) is queued whole at `k` unless `k` already
-holds `reportCapacity` unread reports. -/
+UDP header starts with `k`'s port) is queued whole at `k`. -/
 theorem icmp_reaches_sender (s : State) (e : IcmpError) (k : Binding) (inv : NoOverlap s)
     (mem : k ∈ s.bound) (covers : k.address = none ∨ k.address = some e.localAddress)
     (notQuench : sourceQuench e = false) (c d : Octet) (rest : List Octet)
     (quoted : e.quoted = octets k.port ++ c :: d :: rest) :
-    receiveIcmp s e =
-      if s.reportCapacity ≤ reports s k then drop s .full
-      else enqueue s k (.icmpError
-        { error := e, localPort := k.port.val, remotePort := word c d }) := by
+    receiveIcmp s e = enqueue s k (.icmpError
+      { error := e, localPort := k.port.val, remotePort := word c d }) := by
   have wk : words (octets k.port) = k.port.val := by
     have := word_octets k.port []; simpa [words] using this
   cases ho : octets k.port with
@@ -2169,9 +2314,7 @@ example (ip : IpServices) (r : Received) (fills : r.payload.length + 8 = 16) :
   refine ⟨by simp [s, used, fills, initial], ?_⟩
   have found : lookup s exHere (word 0x04 0xD2) = some k := by
     simp [s, lookup, k, word_val]
-  have room : reports s k < s.reportCapacity := by simp [s, reports, initial]
-  exact icmp_not_blocked_by_data s (exIcmp exThere 3) 0x04 0xD2 0x00 0x35 _ k
-    (by decide) rfl found room
+  exact icmp_passed_up s (exIcmp exThere 3) 0x04 0xD2 0x00 0x35 _ k (by decide) rfl found
 
 /-! ## Interface
 
@@ -2202,8 +2345,9 @@ structure Config where
   socketCapacity : Nat := 65535
 
 /-- Settings the spec admits: room for at least one unread report per
-binding, so a full data queue never keeps a report out (RFC 1122 4.1.3.3,
-`icmp_not_blocked_by_data`). The ephemeral range's bounds are in `PortRange`. -/
+binding, so the engine can take an ICMP error from IP (RFC 1122 4.1.3.3,
+`ipRoom`, `icmp_passed_up`). The ephemeral range's bounds are in
+`PortRange`. -/
 def Config.Valid (c : Config) : Prop := 0 < c.reportCapacity
 
 /-- The state an engine with settings `c` starts in, on a host with unicast
@@ -2220,15 +2364,38 @@ structure IpBelow (addresses : List Address) (ip : IpServices) : Prop where
   unicast : ∀ a ∈ addresses, groupDestination a = false
   sourceSound : SourceSound ip addresses
 
-/-- What IP hands up with a datagram (RFC 1122 3.2.1.3): for an IPv4
-broadcast or multicast destination, the specific destination is one of the
-host's IPv4 addresses (an address of the interface it came in on); for any
-other destination it is the header destination. IPv6 keeps the received
-destination (RFC 8200 8.1). -/
-def FromIp (addresses : List Address) (p : Datagram) : Prop :=
+/-- What IP hands up with a datagram.
+* RFC 1122 4.1.3.6: "A UDP datagram received with an invalid IP source
+  address (e.g., a broadcast or multicast address) must be discarded by UDP
+  or by the IP layer (see Section 3.2.1.3)". `invalid` is IP's
+  classification of the sources UDP cannot recognize from the address alone:
+  a directed broadcast (RFC 1122 3.2.1.3 (d), (e), (f), which need the
+  address masks) and a loopback address from outside the host ((g), which
+  needs the interface). IP has discarded those (3.2.1.3: "A host MUST
+  silently discard an incoming datagram containing an IP source address that
+  is invalid by the rules of this section. This validation could be done in
+  either the IP layer or by each protocol in the transport layer"), so no
+  datagram it hands up has one.
+* RFC 1122 3.2.1.3: for an IPv4 broadcast or multicast destination, the
+  specific destination is one of the host's IPv4 addresses (an address of
+  the interface it came in on); for any other destination it is the header
+  destination. IPv6 keeps the received destination (RFC 8200 8.1). -/
+def FromIp (addresses : List Address) (invalid : Address → Bool) (p : Datagram) : Prop :=
+  invalid p.source = false ∧
   if p.destination.isV4 && (groupDestination p.destination || p.directedBroadcast) then
     p.specificDestination ∈ addresses ∧ p.specificDestination.isV4 = true
   else p.specificDestination = p.destination
+
+/-- RFC 1122 4.1.3.6: no datagram from an invalid source is accepted,
+whichever layer recognizes the source as invalid: UDP from the address alone
+(`invalidSource`), or IP (`invalid`, by `FromIp`). -/
+theorem delivered_source_valid (addresses : List Address) (invalid : Address → Bool)
+    (r : Bool) (p : Datagram) (h : Header) (handed : FromIp addresses invalid p)
+    (ok : validate r p = .ok h) : invalidSource p.source = false ∧ invalid p.source = false := by
+  refine ⟨?_, handed.1⟩
+  cases bad : invalidSource p.source
+  · rfl
+  · exact absurd ok (invalid_source_never_accepted r p h bad)
 
 /-- What IP hands up with an ICMP error (RFC 1122 3.4 RECV_ICMP, 4.1.3.3): it
 is about a datagram this host sent, so the original source is one of the
@@ -2237,8 +2404,8 @@ def IcmpFromIp (addresses : List Address) (e : IcmpError) : Prop :=
   e.localAddress ∈ addresses ∧ sameFamily e.localAddress e.remote = true
 
 /-- What IP hands up, for each kind of input. -/
-def IpInput.FromIp (addresses : List Address) : IpInput → Prop
-  | .datagram p => UdpSpec.FromIp addresses p
+def IpInput.FromIp (addresses : List Address) (invalid : Address → Bool) : IpInput → Prop
+  | .datagram p => UdpSpec.FromIp addresses invalid p
   | .icmp e => IcmpFromIp addresses e
 
 /-- Guaranteed above, for datagrams: `r` is the meaning of datagram `p`,
@@ -2289,14 +2456,12 @@ theorem receiveIcmp_queues (s : State) (e : IcmpError) (b : Binding) :
       dsimp only
       split
       · rename_i k hk
-        split
-        · exact Or.inl rfl
-        · by_cases hb : b = k
-          · subst hb
-            exact Or.inr ⟨{ error := e, localPort := word o1 o2, remotePort := word o3 o4 }, rfl,
-              by simpa using hq, hk,
-              by simp [enqueue]⟩
-          · exact Or.inl (by simp [enqueue, hb])
+        by_cases hb : b = k
+        · subst hb
+          exact Or.inr ⟨{ error := e, localPort := word o1 o2, remotePort := word o3 o4 }, rfl,
+            by simpa using hq, hk,
+            by simp [enqueue]⟩
+        · exact Or.inl (by simp [enqueue, hb])
       · exact Or.inl rfl
     · exact Or.inl rfl
 
@@ -2496,14 +2661,19 @@ theorem obligations_satisfiable : ∃ impl : Engine State, Obligations impl := b
 /-- The interface's IP facts on the example: a unicast datagram names its
 header destination, and a datagram to group 224.0.0.1 names the receiving
 host's own address. -/
-example : FromIp [exThere] (exArrival exHere exThere []) := by
+example : FromIp [exThere] (fun _ => false) (exArrival exHere exThere []) := by
   unfold FromIp; decide
 
-example : FromIp [exThere]
+example : FromIp [exThere] (fun _ => false)
     { exArrival exHere (.v4 [224, 0, 0, 1] rfl) [] with specificDestination := exThere } := by
   unfold FromIp; decide
 
-example : ¬ FromIp [exThere] (exArrival exHere (.v4 [224, 0, 0, 1] rfl) []) := by
+example : ¬ FromIp [exThere] (fun _ => false) (exArrival exHere (.v4 [224, 0, 0, 1] rfl) []) := by
+  unfold FromIp; decide
+
+/-- A datagram from a source IP finds invalid is not one IP hands up
+(RFC 1122 4.1.3.6). -/
+example : ¬ FromIp [exThere] (fun a => decide (a = exHere)) (exArrival exHere exThere []) := by
   unfold FromIp; decide
 
 end UdpSpec
