@@ -126,6 +126,15 @@ endpoint state, the HTTP mapping and the rules for the surrounding parts.
 | §10.3 | An intermediary validates fields under §8.2 before translating a message, and removes or replaces fields that require removal before forwarding. | `Layers.Forwardable`, `Layers.carriedFrom`, `Layers.connectionSpecific` |
 | §10.4 | A server shared by tenants keeps tenants from pushing resources they have no authority over. | `Layers.TenantPush` |
 | §10.6 | On a secure channel, confidential and attacker-controlled content never share a compression dictionary; content of unknown source is not compressed; no generic stream compression is used. | `Layers.CompressionAllowed`, `Layers.TlsCarries` |
+| §6.6, §6.8 | A PUSH_PROMISE received after our GOAWAY is still checked for its associated stream's state and its promised identifier, and still uses up that identifier. | `Ignored`, `FrameError`, `AcceptFrame` |
+| §6.9 | A zero WINDOW_UPDATE increment on a closed stream is a stream PROTOCOL_ERROR, unless a RST_STREAM was already sent or received on it. | `FrameError`, `HandleFrame`, `Stream.resetReceived` |
+| §8.3.1 | A request whose Host differs from ":authority" is malformed and is never generated, CONNECT included. | `Interface.classify` |
+| RFC 7541 §6.2.3, §7.1.3 | A forwarded field that was received with the never-indexed literal is encoded with the never-indexed literal. | `Layers.NeverIndexedForwarded` |
+| §8.4.1 (SHOULD) | A server sends PUSH_PROMISE before any frame that references the promised response. | `Layers.PromiseBeforeReference` |
+| §8.4.2 (SHOULD NOT) | A client that accepted a push issues no request for the promised response until the promised stream has closed. | `Layers.RequestAwaitsPush` |
+| §9.1 (SHOULD NOT) | A client opens at most one connection to a host and port pair with one configuration, replacements excepted. | `Layers.ConnectionsDistinct` |
+| §10.7 (SHOULD) | An intermediary retains the padding of DATA frames it forwards, unless it changes the amount to improve the protection. | `Layers.DataPaddingRetained` |
+| RFC 9113 and RFC 7541 | The engine refines the connection-level protocol specification `Http2.Conn`, and the two statements of HPACK decoding agree. | `Http2EngineSpec/ProtocolRefinement.lean`: `Http2Spec.Refinement.RefinesProtocol`, `Http2Spec.Refinement.HpackDecodersAgree` |
 
 ## INTERFACE
 
@@ -196,7 +205,8 @@ PROTOCOL_ERROR. Origin authentication and connection pooling/reuse
 (sections 9.1 and 9.1.1) require DNS, TLS and knowledge of other connections
 and therefore belong to the connection manager. It must check authority
 before reuse and avoid duplicate host/port/configuration connections except
-for the replacements and distinct identities section 9.1 permits.
+for the replacements and distinct identities section 9.1 permits
+(`Layers.ConnectionsDistinct`).
 This single-connection endpoint cannot decide those cross-connection facts.
 
 URI grammar and authority normalization, safe/cacheable method knowledge,
@@ -486,6 +496,10 @@ structure Stream where
      receive any frames that were sent or enqueued for sending by the
      remote peer". -/
   racing : Bool := false
+  /- RFC 9113 section 6.4: the peer sent RST_STREAM on this stream. "After
+     receiving a RST_STREAM on a stream, the receiver MUST NOT send
+     additional frames for that stream, except for PRIORITY." -/
+  resetReceived : Bool := false
   /- RFC 9113 section 5.1: how many SETTINGS frames of ours had been sent
      when the stream closed. An acknowledgment of a later one shows the
      peer has received the frames that closed it. -/
@@ -903,6 +917,11 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
     | _ => return some (Scope d true .protocolError)
   -- RFC 9113 section 6.8: "Receivers of a GOAWAY frame MUST NOT open
   -- additional streams on the connection." Its sender may still open its own.
+  -- A PUSH_PROMISE reserves a stream and does not open it (5.1.1 keeps the
+  -- two apart: "opened or reserved"), so the RFC does not forbid it here.
+  -- Refusing it is this engine's choice: the HEADERS that would open the
+  -- promised stream is forbidden, so the promise could never be kept, and
+  -- no rule obliges a server to push (8.4).
   if d == .send && c.goawayReceived.isSome then
     match m with
     | .headers _ | .interim _ =>
@@ -973,7 +992,18 @@ def FrameError (c : Connection) (d : Direction) (id : Nat) (m : Message) : Optio
     if d == .send && ((!s.tunnel && !Length s.sendDeclared s.sentContent bytes last) ||
         (s.sendNoContent && bytes != 0)) then return some .blocked
   | .windowUpdate more =>
-    if RfcState s.state != .closed && (more == 0 || more > MaxWindow) then
+    -- RFC 9113 section 6.9: "A receiver MUST treat the receipt of a
+    -- WINDOW_UPDATE frame with a flow-control window increment of 0 as a
+    -- stream error (Section 5.4.2) of type PROTOCOL_ERROR". The sentence
+    -- names no stream state, so it holds on a closed stream too. Two other
+    -- rules take the RST_STREAM away there, and only they do: we already
+    -- sent one on the stream ("an endpoint SHOULD NOT send more than one
+    -- RST_STREAM frame for any stream", 5.4.2; a later one is ClosedPermitted's
+    -- timed choice), or the peer reset it ("After receiving a RST_STREAM on
+    -- a stream, the receiver MUST NOT send additional frames for that
+    -- stream", 6.4).
+    if (more == 0 || more > MaxWindow) &&
+        (RfcState s.state != .closed || !(s.resetAt.isSome || s.resetReceived)) then
       return some (Scope d false .protocolError)
     if (if d == .receive then SendMaintained s.state else ReceiveMaintained s.state) then
       match WindowError (if d == .receive then s.sendWindow else Projected c s) more with
@@ -1044,7 +1074,14 @@ def ReceiveGoaway (c : Connection) (last : Nat) (e : ErrorCode) : Output × Conn
 
 /- RFC 9113 section 6.8. "After sending a GOAWAY frame, the sender can
    discard frames for streams initiated by the receiver with identifiers
-   higher than the identified last stream", including promised streams.
+   higher than the identified last stream". The stream of a frame is its
+   stream identifier. A PUSH_PROMISE is a frame of its associated stream,
+   which the receiver of the promise initiated, so a promise is never
+   discarded for its promised identifier: "A receiver MUST treat the receipt
+   of a PUSH_PROMISE on a stream that is neither "open" nor "half-closed
+   (local)" as a connection error", and one "that promises an illegal stream
+   identifier" likewise (6.6), GOAWAY or not. FrameError checks it, and
+   AcceptFrame keeps the identifier it uses up (5.1.1).
    Only frames for streams are discarded: SETTINGS, PING and GOAWAY are
    connection frames, and one with a nonzero stream identifier is the
    connection error 6.5, 6.7 and 6.8 require. -/
@@ -1056,8 +1093,7 @@ def StreamFrame : Message → Bool
 def Ignored (c : Connection) (d : Direction) (id : Nat) (m : Message) : Bool :=
   d == .receive && StreamFrame m && match c.goawaySent with
   | none => false
-  | some last => (id != 0 && !Local c id && last < id) ||
-      (match m with | .pushPromise promised => last < promised | _ => false)
+  | some last => id != 0 && !Local c id && last < id
 
 /- RFC 9113 sections 5.4.2, 6.4 and 7. Refusal happens before application
    processing. A received reset never elicits a reset; this is also enforced
@@ -1074,6 +1110,7 @@ def Reset (c : Connection) (id : Nat) (e : ErrorCode) (send : Bool) : Output × 
     sendPhase := .ended
     recvPhase := .ended
     racing := s.racing || send
+    resetReceived := s.resetReceived || !send
     resetAt := if send then some c.now else s.resetAt
     peerSaw := s.peerSaw || !send
     closedAt := if RfcState s.state == .closed then s.closedAt else CloseMark c }
@@ -1308,7 +1345,7 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
     if RfcState s.state == .closed then return (out, c)
     if d == .receive && e == .noError && c.role == .client && s.recvPhase == .ended then
       return (out, Put c id { s with state := .closed, sendPhase := .ended,
-                                     closedAt := CloseMark c })
+                                     resetReceived := true, closedAt := CloseMark c })
     let (resetOut, c') := Reset c id e (d == .send)
     return ({ out with events := resetOut.events }, c')
   if let .pushPromise promised := m then
@@ -1320,6 +1357,14 @@ noncomputable def AcceptFrame (c : Connection) (d : Direction) (id : Nat) (m : M
       recvPhase := (if d == .send then .ended else .initial)
       endDelivered := d == .send
       requested := true }
+    -- RFC 9113 sections 5.1.1 and 6.8: a promise received after our GOAWAY
+    -- for a stream above its last stream identifier is validated like any
+    -- other and still uses up the promised identifier, but the stream "will
+    -- not be processed": it is not offered to the application and ends as
+    -- refused, as Shutdown ends the ones promised before the GOAWAY. Frames
+    -- on it are then Ignored.
+    if d == .receive && c.goawaySent.any (fun last => decide (last < promised)) then
+      return ({ out with events := [] }, Establish c promised (Refused reserved (CloseMark c)))
     return ({ out with events := if d == .receive then [.promised promised id] else [.opened promised] },
       Establish c promised reserved)
   let c' := DebitConnection c d m
@@ -1488,6 +1533,19 @@ noncomputable def HandleFrame (ch : Choice) (c : Connection) (d : Direction) (id
       if ch.escalate || (Lookup c id).state == .idle &&
           (match m with | .headers _ | .interim _ => false | _ => true) then
         Fail c (StreamCode ch e) else
+      -- RFC 9113 sections 5.4.2 and 6.9: a stream error on a stream that is
+      -- already closed (a zero WINDOW_UPDATE) is reported by RST_STREAM. It
+      -- changes no stream state and discards no content already received,
+      -- like the STREAM_CLOSED reply of 6.1 (Closed).
+      -- A closed stream with no stored record (a skipped identifier, 5.1.1,
+      -- or a retired record) has no memory of a RST_STREAM received on it,
+      -- after which none may be sent (6.4). There the error is reported as a
+      -- connection error, which 5.4.1 always allows.
+      if RfcState (Lookup c id).state == .closed then
+        if (c.streams id).state == .idle then Fail c (StreamCode ch e) else
+        ({ wire := [.frame id (.reset (StreamCode ch e))], processFields := CarriesFields d m },
+         Put (DiscardData (DebitConnection c d m) m) id
+           { Lookup c id with resetAt := some c.now }) else
       let (out, c') := Reset (DiscardData (DebitConnection c d m) m) id (StreamCode ch e) true
       ({ out with processFields := CarriesFields d m }, c')
 
@@ -3666,6 +3724,54 @@ theorem repeated_reset_waits_beyond_round_trip :
       ClosedPermitted { c with now := 201 } 1 (.data 1 0 false) .reset = true := by
   decide
 
+/- RFC 9113 section 6.9. "A receiver MUST treat the receipt of a
+   WINDOW_UPDATE frame with a flow-control window increment of 0 as a stream
+   error (Section 5.4.2) of type PROTOCOL_ERROR", on a closed stream too: a
+   RST_STREAM that changes no state. Not when the peer reset the stream (6.4)
+   or we already sent a RST_STREAM on it (5.4.2). -/
+theorem zero_update_on_closed_stream :
+    let c : Connection := {
+      role := .client
+      streams := .arbitrary fun _ => { state := .closed } }
+    let peerReset : Connection := {
+      role := .client
+      streams := .arbitrary fun _ => { state := .closed, resetReceived := true } }
+    let weReset : Connection := {
+      role := .client
+      streams := .arbitrary fun _ => { state := .closed, racing := true, resetAt := some 0 } }
+    FrameError c .receive 1 (.windowUpdate 0) = some (.stream .protocolError) ∧
+      (HandleFrame {} c .receive 1 (.windowUpdate 0)).1.wire = [.frame 1 (.reset .protocolError)] ∧
+      (Lookup (HandleFrame {} c .receive 1 (.windowUpdate 0)).2 1).state = .closed ∧
+      FrameError peerReset .receive 1 (.windowUpdate 0) = none ∧
+      FrameError weReset .receive 1 (.windowUpdate 0) = none := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/- RFC 9113 sections 5.4.1, 5.1.1 and 6.9. On a skipped identifier, which is
+   closed and has no record, the zero increment is a connection error. -/
+theorem zero_update_on_skipped_stream :
+    let c : Connection := { role := .server, remoteHigh := 5 }
+    HandleFrame {} c .receive 3 (.windowUpdate 0) = Fail c .protocolError := by
+  rfl
+
+/- RFC 9113 sections 5.1.1, 6.6 and 6.8. After our GOAWAY a PUSH_PROMISE is
+   still a frame of its associated stream: it is not ignored, a valid one
+   uses up the promised identifier without reaching the application, and one
+   on a stream in the wrong state is the connection error 6.6 requires. -/
+theorem promise_after_goaway_checked :
+    let c : Connection := {
+      role := .client
+      goawaySent := some 0
+      localHigh := 1
+      streams := .arbitrary fun id => if id == 1 then { state := .opened } else {} }
+    Ignored c .receive 1 (.pushPromise 2) = false ∧
+      (HandleFrame {} c .receive 1 (.pushPromise 2)).1.events = [] ∧
+      (HandleFrame {} c .receive 1 (.pushPromise 2)).1.processFields = true ∧
+      (HandleFrame {} c .receive 1 (.pushPromise 2)).2.remoteHigh = 2 ∧
+      (Lookup (HandleFrame {} c .receive 1 (.pushPromise 2)).2 2).state = .closed ∧
+      HandleFrame {} c .receive 3 (.pushPromise 2) = Fail c .protocolError ∧
+      Ignored (HandleFrame {} c .receive 1 (.pushPromise 2)).2 .receive 2 (.headers true) = true := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 /- RFC 9113 section 6.8. Once the transport is closed, even a received
    PING has no response obligation and cannot revive the connection. -/
 theorem closed_transport_receives_nothing (c : Connection) (id : Nat) (m : Message)
@@ -3694,8 +3800,9 @@ injective opaque key. No byte parser or encoder is defined here.
 The frame decoder enforces RFC 9113 sections 4.1, 4.2 and 6's single-frame
 syntax using `ReceiveLimits`. A successful receive supplies a decoded field
 list exactly on a frame completing a field block. It MUST be the result of
-`Hpack.Decodes` on the concatenated fragments in connection order, using
-one `Hpack.Ctx` per direction. Decoding failure is `compressionFailure` even
+`Hpack.Decodes` (strict: size updates only at the start of a block) on the
+concatenated fragments in connection order, using one `Hpack.Ctx` per
+direction. Decoding failure is `compressionFailure` even
 on a discarded stream. Every ordered `encoderSettings` and `decoderSettings`
 event is applied through `Hpack.Ctx.setLimit`, including intermediate
 reductions within one SETTINGS frame, before the next block. The encoder
@@ -3724,7 +3831,8 @@ confidential and attacker-controlled sources and must be disabled if source
 identity is unreliable; generic TLS stream compression is forbidden
 (section 10.6). These classifications belong to the HTTP content-coding
 layer, not to DATA byte counters. A forwarding adapter retains received
-DATA padding unless its padding policy improves the protection (10.7).
+DATA padding unless its padding policy improves the protection (10.7,
+`Layers.DataPaddingRetained`).
 The TCP tunnel adapter relays `tunnelData` and `tunnelFin` in order and emits
 TCP RST for `tunnelReset`; its successful connection and failure are inputs.
 
@@ -3733,7 +3841,8 @@ remove only its head. A busy local submission keeps its complete input with
 the caller and leaves all state unchanged (section 10.5). `processFields`
 reports the payload octets of complete blocks already processed by
 HPACK; it cannot defer the required decompression until an application read.
-The codec also retains `Hpack.Decoded.neverIndexed` for the forwarding layer;
+The codec also retains `Hpack.Decoded.neverIndexed` for the forwarding layer
+(`Layers.NeverIndexedForwarded` binds what it does with it);
 the engine receives that decoded list's `field` projection. DATA positions in the kernel refer to the retained original
 octets, never padding. A driver MUST promptly feed available received frames
 and service output queues, independently of application reads (section 5.2.2).
@@ -3772,6 +3881,18 @@ def tokenByte (b : UInt8) : Bool :=
   (48 ≤ b.toNat && b.toNat ≤ 57) || (65 ≤ b.toNat && b.toNat ≤ 90) ||
   (97 ≤ b.toNat && b.toNat ≤ 122) || (ascii "!#$%&'*+-.^_`|~").contains b
 
+/-- RFC 9113 section 8.2.1. The minimum every implementation "MUST perform"
+    is `HttpSemantics.h2NameMinimum` and `h2ValueMinimum`. This engine checks
+    the full grammar instead, which the same section permits and recommends:
+    "HTTP/2 implementations SHOULD validate field names and values according
+    to their definitions in Sections 5.1 and 5.5 of [HTTP], respectively,
+    and treat messages that contain prohibited characters as malformed
+    (Section 8.1.1)", and "An implementation that validates fields according
+    to the definitions in Sections 5.1 and 5.5 of [HTTP] only needs an
+    additional check that field names do not include uppercase characters."
+    Names are nonempty lowercase tokens (RFC 9110 section 5.1); values hold
+    HTAB, SP, visible ASCII and obs-text only, with no leading or trailing
+    whitespace (RFC 9110 section 5.5). -/
 def fieldValid (f : Field) : Bool :=
   let «name» := if pseudo f then f.name.drop 1 else f.name
   !«name».isEmpty && «name».all (fun b => tokenByte b && !(65 ≤ b.toNat && b.toNat ≤ 90)) &&
@@ -3955,11 +4076,18 @@ def classify (c : Connection) (sending : Bool) (id : Nat) (promise : Bool)
   if site == .request then
     let some method := one fs ":method" | return .malformed
     let connect := method == ascii "CONNECT"
-    if !connect then
-      let some scheme := one fs ":scheme" | return .malformed
-      if (one fs ":authority").any (fun authority =>
-          (values fs "host").any (fun host => originKey scheme authority != originKey scheme host)) then
-        return .malformed
+    -- RFC 9113 section 8.3.1: "Clients MUST NOT generate a request with a
+    -- Host header field that differs from the ":authority" pseudo-header
+    -- field. A server SHOULD treat a request as malformed if it contains a
+    -- Host header field that identifies an entity that differs from the
+    -- entity in the ":authority" pseudo-header field." The sentences cover
+    -- every request, CONNECT included. A CONNECT request has no ":scheme"
+    -- (8.5), so no default port is dropped from either side: the empty
+    -- scheme compares host and port as written, after host normalization.
+    let some scheme := (if connect then some [] else one fs ":scheme") | return .malformed
+    if (one fs ":authority").any (fun authority =>
+        (values fs "host").any (fun host => originKey scheme authority != originKey scheme host)) then
+      return .malformed
     return .request (method == ascii "HEAD") connect length
   else
     let some status := one fs ":status" | return .malformed
@@ -5088,6 +5216,17 @@ theorem goaway_blocks_informational_push_open :
     attempted, baseAdvance, classified, room, Bool.true_and]
   exact ⟨rfl, rfl⟩
 
+/- RFC 9113 section 8.3.1: a CONNECT request whose Host differs from
+   ":authority" is malformed, and one whose Host agrees is a request. -/
+theorem connect_host_agrees_with_authority :
+    classify { role := .server } false 1 false
+        [⟨ascii ":method", ascii "CONNECT"⟩, ⟨ascii ":authority", ascii "example.com:443"⟩,
+         ⟨ascii "host", ascii "other.example:443"⟩] = .malformed ∧
+      classify { role := .server } false 1 false
+        [⟨ascii ":method", ascii "CONNECT"⟩, ⟨ascii ":authority", ascii "example.com:443"⟩,
+         ⟨ascii "host", ascii "EXAMPLE.com:443"⟩] = .request false true none := by
+  constructor <;> cbv
+
 /- RFC 9113 sections 4.3 and 10.5: field block fragments count toward
    retained work, so CONTINUATION cannot bypass the connection's limit. -/
 theorem unfinished_field_block_obeys_output_limit :
@@ -5801,6 +5940,11 @@ def ReceiveOverBudget (L : Hpack.Limits) (ctx : Hpack.Ctx) (s : State) (f : Fram
     context `ctx`, discarded streams included, and reports the decoded fields.
     A decoding error is reported as a missing list, which the engine turns into
     connection COMPRESSION_ERROR (`missing_decoded_block_fails_compression`).
+    RFC 7541 §4.2: a size update "MUST occur at the beginning of the first
+    header block following the change". RFC 7541 leaves a decoder's reaction
+    to a later one open (`Hpack.DecoderAllowed` permits both); the framing
+    spec (`Http2.hpackFields`) rejects it, and this decoder does the same: it
+    accepts a block only under the strict reading.
     Other frames carry no list and leave the context unchanged. Once the
     connection is closed, nothing more need be decoded (§10.5.1). -/
 def DecoderReports (L : Hpack.Limits) (ctx : Hpack.Ctx) (s : State) (f : Frame)
@@ -5808,7 +5952,7 @@ def DecoderReports (L : Hpack.Limits) (ctx : Hpack.Ctx) (s : State) (f : Frame)
   if s.engine.failure.isSome || s.engine.transportClosed then True
   else if completesBlock f then
     match decoded with
-    | some fs => ∃ hs, Hpack.Decodes L false ctx (blockBytes s f) hs ctx' ∧ hs.map (·.field) = fs
+    | some fs => ∃ hs, Hpack.Decodes L true ctx (blockBytes s f) hs ctx' ∧ hs.map (·.field) = fs
     | none => Hpack.DecoderAllowed L ctx (blockBytes s f) .decodingError
   else decoded = none ∧ ctx' = ctx
 
@@ -5847,6 +5991,26 @@ def EncoderWrites (ctx : Hpack.Ctx) (t : Transmission) (hs : List Hpack.Input) (
   match t with
   | .headers _ _ fs | .pushPromise _ _ fs => hs.map (·.field) = fs ∧ Hpack.Sender.Writes ctx hs bs ctx'
   | _ => False
+
+/-- RFC 7541 §6.2.3: "Intermediaries MUST use the same representation for
+    encoding this header field", and §7.1.3: "An intermediary MUST NOT
+    re-encode a value that uses the never-indexed literal representation with
+    another representation that would index it."
+
+    `received` is the list the decoder gave for a received field block
+    (the `hs` of `DecoderReports`, whose `field` projection is the list the
+    engine saw). `sent` is the list the encoder is given for a field block
+    this endpoint writes (the `hs` of `EncoderWrites`). `source i = some j`
+    says the `i`-th field sent forwards the `j`-th field received; a field
+    the endpoint generates itself has no source. Every forwarded field keeps
+    its name and value, and one received as never-indexed is given to the
+    encoder as never-indexed, which `Hpack.EncoderAllowed` then writes with
+    the never-indexed literal. -/
+def NeverIndexedForwarded (received : List Hpack.Decoded) (sent : List Hpack.Input)
+    (source : Nat → Option Nat) : Prop :=
+  ∀ (i j : Nat) (x : Hpack.Input) (d : Hpack.Decoded), sent[i]? = some x → source i = some j →
+    received[j]? = some d →
+    d.neverIndexed = true → x.field = d.field ∧ x.neverIndexed = true
 
 /-! ### Translation, forwarding and authority (sections 8.1.1, 8.2, 8.3.1, 10.3) -/
 
@@ -5958,6 +6122,78 @@ def TenantPush (owns : Nat → Bytes × Bytes → Bytes → Bool) (t : Nat) (pro
   ∃ scheme authority path, one promise ":scheme" = some scheme ∧
     one promise ":authority" = some authority ∧ one promise ":path" = some path ∧
     owns t (originKey scheme authority) path = true
+
+/-- §8.4.1: "The server SHOULD send PUSH_PROMISE (Section 6.6) frames prior
+    to sending any frames that reference the promised responses." `sent` is
+    the frames a server writes, in order. `references f p` is the HTTP
+    layer's knowledge that frame `f` carries a reference to the response
+    promised on stream `p` (for example a link in DATA to the pushed
+    resource). Every such frame comes after the PUSH_PROMISE for `p`. -/
+def PromiseBeforeReference (sent : List Frame) (references : Frame → Nat → Bool) : Prop :=
+  ∀ (i : Nat) (f : Frame) (p : Nat), sent[i]? = some f → references f p = true →
+    ∃ j : Nat, j < i ∧ ∃ id complete padding block,
+      sent[j]? = some (Http2.Frame.pushPromise id complete padding p block)
+
+/-- §8.4.2: "Once a client receives a PUSH_PROMISE frame and chooses to accept
+    the pushed response, the client SHOULD NOT issue any requests for the
+    promised response until after the promised stream has closed." `promise`
+    is the request header section of an accepted promise for stream
+    `promised`; `request` is a request header section the client is about to
+    send in state `s`. A request for the same resource (the same method,
+    normalized origin and path) waits until the promised stream is closed. -/
+def RequestAwaitsPush (s : State) (promised : Nat) (promise request : List Field) : Prop :=
+  (one request ":method" = one promise ":method" ∧
+    one request ":path" = one promise ":path" ∧
+    ∃ scheme authority scheme' authority',
+      one promise ":scheme" = some scheme ∧ one promise ":authority" = some authority ∧
+      one request ":scheme" = some scheme' ∧ one request ":authority" = some authority' ∧
+      originKey scheme' authority' = originKey scheme authority) →
+  RfcState (Lookup s.engine promised).state = .closed
+
+/-- §9.1: one HTTP/2 connection a client has open, as its connection manager
+    knows it: the host and port it was opened for ("derived from a URI, a
+    selected alternative service, or a configured proxy"), the server_name and
+    client certificate it uses, and whether it was opened as a replacement
+    for another ("to replace connections that are near to exhausting the
+    available stream identifier space, to refresh the keying material for a
+    TLS connection, or to replace connections that have encountered
+    errors"). -/
+structure OpenConnection where
+  host : Bytes
+  port : Nat
+  serverName : Option Bytes
+  clientCertificate : Option Bytes
+  replacement : Bool
+  deriving DecidableEq, Repr
+
+/-- §9.1: "Clients SHOULD NOT open more than one HTTP/2 connection to a given
+    host and port pair", and a client "MAY open multiple connections to the
+    same IP address and TCP port using different Server Name Indication
+    values or to provide different TLS client certificates but SHOULD avoid
+    creating multiple connections with the same configuration". Two open
+    connections for the same host and port with the same server_name and
+    client certificate exist only when one of them is a replacement. -/
+def ConnectionsDistinct (open_ : List OpenConnection) : Prop :=
+  ∀ (i j : Nat) (a b : OpenConnection), i ≠ j → open_[i]? = some a → open_[j]? = some b →
+    a.host = b.host → a.port = b.port → a.serverName = b.serverName →
+    a.clientCertificate = b.clientCertificate →
+    a.replacement = true ∨ b.replacement = true
+
+/-- §10.7: "Intermediaries SHOULD retain padding for DATA frames but MAY drop
+    padding for HEADERS and PUSH_PROMISE frames. A valid reason for an
+    intermediary to change the amount of padding of frames is to improve the
+    protections that padding provides." `received` is the DATA frames of one
+    message an intermediary received and `forwarded` the DATA frames it
+    forwards them as. Unless it changes the amount to improve the protection
+    (`improves`), the padding forwarded is the padding received, Pad Length
+    octets included (`paddingSize`). Padding of HEADERS and PUSH_PROMISE
+    frames is not constrained. -/
+def DataPaddingRetained (received forwarded : List Frame) (improves : Bool) : Prop :=
+  let padding (fs : List Frame) : Nat :=
+    (fs.map (fun f => match f with
+      | .data _ _ p _ => paddingSize p
+      | _ => 0)).sum
+  improves = false → padding forwarded = padding received
 
 /-- §8.5: what a proxy does on the TCP connection of a tunnel stream. -/
 inductive TcpAction where
@@ -6528,7 +6764,7 @@ structure Obligations {σ : Type} (e : Engine σ) : Prop where
      decoder state unconstrained whenever step was called without read. -/
   decoderReceive : ∀ cfg s f decoded, e.Reachable cfg s →
     ∃ ctx, (ctx = e.decoder s ∨ ∃ fields,
-      Hpack.Decodes cfg.hpack false (e.decoder s) (Layers.blockBytes (e.view s) f) fields ctx) ∧
+      Hpack.Decodes cfg.hpack true (e.decoder s) (Layers.blockBytes (e.view s) f) fields ctx) ∧
       e.decoder (e.step s (.receive f decoded)).2 =
         (newNotices (e.view s) (e.view (e.step s (.receive f decoded)).2)
           (.receive f decoded)).foldl Layers.decoderAfter ctx
