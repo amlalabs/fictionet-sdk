@@ -11,8 +11,7 @@ publish = false
 workspace = true
 
 [dependencies]
-fictionet-codec = { path = "../../codec" }
-fictionet-core = { path = "../../core" }
+fictionet-pz = { path = "../../pz" }
 
 [dev-dependencies]
 etherparse = "0.21"
