@@ -44,7 +44,10 @@ pub mod subtype {
 pub mod algorithm {
     #![allow(missing_docs)]
     pub const HMAC_SHA256: u8 = 0x01;
+    /// Bits D to H, the crypto bits of RFC 8684 §3.1.
     pub const ALL: u8 = 0x1f;
+    /// Bits C to H, the crypto bits of RFC 6824 §3.1 (version 0).
+    pub const ALL_V0: u8 = 0x3f;
 }
 
 /// MP_TCPRST reason codes.
@@ -258,10 +261,17 @@ impl MptcpOption {
         out.put(&[KIND, 0])?;
         match *self {
             Self::Capable(c) => {
+                // v0 has no "no new subflows" bit: C is its sixth crypto bit.
+                let all = if c.version == 0 {
+                    algorithm::ALL_V0
+                } else {
+                    algorithm::ALL
+                };
                 if c.version > 15
                     || c.extensibility
                     || c.algorithms == 0
-                    || c.algorithms > algorithm::ALL
+                    || c.algorithms > all
+                    || (c.version == 0 && c.no_new_subflows)
                     || (c.version == 0 && !matches!(c.keys, Keys::Sender(_) | Keys::Both { .. }))
                 {
                     return Err(Error::Value);
@@ -397,7 +407,15 @@ impl Parser {
         };
         self.value = match self.prefix >> 4 {
             subtype::MP_CAPABLE => {
-                if flags & algorithm::ALL == 0 {
+                let version = self.prefix & 15;
+                // RFC 6824 §3.1: in v0, C through H are all crypto bits. RFC
+                // 8684 §3.1 takes C for "no new subflows" and leaves D to H.
+                let (algorithms, no_new_subflows) = if version == 0 {
+                    (flags & algorithm::ALL_V0, false)
+                } else {
+                    (flags & algorithm::ALL, flags & CAPABLE_C != 0)
+                };
+                if algorithms == 0 {
                     return Err(Error::Value);
                 }
                 let keys = match self.length {
@@ -415,7 +433,6 @@ impl Parser {
                     },
                     _ => return Err(Error::Length),
                 };
-                let version = self.prefix & 15;
                 if version == 0 && !matches!(keys, Keys::Sender(_) | Keys::Both { .. }) {
                     return Err(Error::Length);
                 }
@@ -423,8 +440,8 @@ impl Parser {
                     version,
                     checksum_required: flags & CAPABLE_A != 0,
                     extensibility: flags & CAPABLE_B != 0,
-                    no_new_subflows: flags & CAPABLE_C != 0,
-                    algorithms: flags & algorithm::ALL,
+                    no_new_subflows,
+                    algorithms,
                     keys,
                 })
             }
@@ -461,10 +478,11 @@ impl Parser {
                     (true, n) if n == mapped.saturating_add(2) => Some(0),
                     _ => return Err(Error::Length),
                 };
+                // RFC 8684 §3.3: F without M is a valid option, and its Data
+                // ACK stands. It carries no DATA_FIN, since a DATA_FIN needs a
+                // data sequence number to sit at (§3.3.3); only the emitter
+                // refuses to write one (`Dss::valid_fin`).
                 let data_fin = flags & DSS_DATA_FIN != 0;
-                if data_fin && !has_mapping {
-                    return Err(Error::Value);
-                }
                 let mapping = if has_mapping {
                     Some(Mapping {
                         data_sequence_number: dsn,
@@ -1341,6 +1359,24 @@ mod tests {
                 );
             }
         }
+        // RFC 6824 §3.1: v0 has six crypto bits, C to H, and no "no new
+        // subflows" bit.
+        for algorithms in [0, 1, 32, 63, 64] {
+            for no_new_subflows in [false, true] {
+                let value = MptcpOption::Capable(Capable {
+                    version: 0,
+                    algorithms,
+                    checksum_required: false,
+                    extensibility: false,
+                    no_new_subflows,
+                    keys: Keys::Sender(7),
+                });
+                assert!(
+                    value.emitter(&[]).is_ok()
+                        == (algorithms > 0 && algorithms <= 63 && !no_new_subflows)
+                );
+            }
+        }
         let value = MptcpOption::Dss(Dss {
             data_ack: None,
             mapping: None,
@@ -1359,7 +1395,20 @@ mod tests {
             data_fin: true,
         });
         assert!(matches!(value.emitter(&[]), Err(Error::Value)));
-        assert!(same_however_cut(MptcpOption::parser, &[KIND, 4, 0x20, DSS_DATA_FIN]).is_err());
+        // RFC 8684 §3.3: F with no mapping is read; the emitter never writes it.
+        for fed in same_however_cut(MptcpOption::parser, &[KIND, 4, 0x20, DSS_DATA_FIN])
+            .unwrap_or_default()
+        {
+            assert_eq!(
+                fed.found(),
+                MptcpOption::Dss(Dss {
+                    data_ack: None,
+                    mapping: None,
+                    data_fin: true,
+                })
+            );
+        }
+        assert!(same_however_cut(MptcpOption::parser, &[KIND, 4, 0x20, DSS_DATA_FIN]).is_ok());
         for flags in [DSS_LONG_ACK, DSS_LONG_DSN, DSS_LONG_ACK | DSS_LONG_DSN] {
             assert!(same_however_cut(MptcpOption::parser, &[KIND, 4, 0x20, flags]).is_ok());
         }

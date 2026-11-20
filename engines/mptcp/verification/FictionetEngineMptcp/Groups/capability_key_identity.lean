@@ -2,9 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineMptcp.Groups.capability_KeyIdentity
-public import FictionetEngineMptcp.Groups.capability_INITIAL
-public import FictionetEngineMptcp.Groups.capability_extend_loop
-public import FictionetEngineMptcp.Groups.capability_State_rounds_loop
+public import FictionetEngineMptcp.Groups.capability_Sha256
 public import FictionetEngineMptcp.Groups.capability_padded_key
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,17 +25,18 @@ namespace fictionet_engine_mptcp
     Source: 'engines/mptcp/src/capability.rs'
     Visibility: public -/
 def capability.key_identity
-  (key : Std.U64) : Result capability.KeyIdentity := do
-  let words ← capability.padded_key key
-  let words1 ← capability.extend words
-  let hashed ← capability.State.rounds capability.INITIAL words1
-  let hi ← lift (core.num.U32.wrapping_add capability.INITIAL.g hashed.g)
-  let lo ← lift (core.num.U32.wrapping_add capability.INITIAL.h hashed.h)
-  let i ← lift (core.num.U32.wrapping_add capability.INITIAL.a hashed.a)
-  let i1 ← lift (core.convert.num.FromU64U32.from hi)
-  let i2 ← i1 <<< 32#u32
-  let i3 ← lift (core.convert.num.FromU64U32.from lo)
-  let i4 ← lift (i2 ||| i3)
-  ok { token := i, idsn := i4 }
+  {H : Type _} (Sha256Inst : capability.Sha256 H) (key : Std.U64) :
+  Result capability.KeyIdentity
+  := do
+  let a ← capability.padded_key key
+  let hashed ← Sha256Inst.first_block a
+  let i ← Array.index_usize hashed 0#usize
+  let i1 ← Array.index_usize hashed 6#usize
+  let i2 ← lift (core.convert.num.FromU64U32.from i1)
+  let i3 ← i2 <<< 32#u32
+  let i4 ← Array.index_usize hashed 7#usize
+  let i5 ← lift (core.convert.num.FromU64U32.from i4)
+  let i6 ← lift (i3 ||| i5)
+  ok { token := i, idsn := i6 }
 
 end fictionet_engine_mptcp

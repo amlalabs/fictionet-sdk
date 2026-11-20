@@ -28,12 +28,10 @@ def modbus.read_bytes
   match function with
   | modbus.ReadFunction.Coils =>
     let i ← lift (UScalar.cast .Usize quantity)
-    let i1 ← i + 7#usize
-    i1 / 8#usize
+    core.num.Usize.div_ceil i 8#usize
   | modbus.ReadFunction.DiscreteInputs =>
     let i ← lift (UScalar.cast .Usize quantity)
-    let i1 ← i + 7#usize
-    i1 / 8#usize
+    core.num.Usize.div_ceil i 8#usize
   | modbus.ReadFunction.HoldingRegisters =>
     let i ← lift (UScalar.cast .Usize quantity)
     i * 2#usize

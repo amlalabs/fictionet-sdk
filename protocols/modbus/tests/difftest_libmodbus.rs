@@ -413,15 +413,14 @@ fn raw_request_and_confirmation() {
 /// [APP 7] lets a client refuse a code it does not know, or 08 after a
 /// function other than 20 and 21: the exception PDU is two bytes, the
 /// function code plus 80H and a code, and its format is right whatever the
-/// code. Code 00, which no table gives, is left out.
+/// code. Code 00, which no table gives, is read like every other code.
 #[test]
-#[ignore = "difftest finding 1, see board"]
 fn every_exception_code_is_a_positive_confirmation() {
     let request = ReadRange {
         start: REGISTERS_ADDRESS,
         quantity: 1,
     };
-    for code in 1..=u8::MAX {
+    for code in 0..=u8::MAX {
         assert!(
             matches!(
                 read_response(ReadFunction::HoldingRegisters, request, &[0x83, code]),

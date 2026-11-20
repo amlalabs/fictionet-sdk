@@ -98,34 +98,7 @@ theorem read_request_reads (function : modbus.ReadFunction) (sl : Slice U8) :
     · have h4 : sl.val.length = 4 := by omega
       have hh : Slice.len sl = 4#usize := UScalar.eq_of_val_eq h4
       simp only [hn, hh, ↓reduceIte]
-      obtain ⟨s, hs⟩ := ModbusReadRange.range_start
-      have hs' : modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.parser = ok s := hs
-      rw [hs', bind_ok]
-      have hp : fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8 sl =
-          ok ⟨sl, 0#usize, Slice.len sl⟩ := by
-        exact piece_new _ sl sl (borrowed_as_ref sl)
-      rw [hp, bind_ok]
-      have hr := ModbusReadRange.range_reads s hs
-      have hfifo := piece_fifo (fun s : Slice U8 => s)
-        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 (fun s => borrowed_as_ref s)
-      obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser RL).pull_from hr.lawful
-        .start _ _ _ hfifo (0#u64) ⟨sl, 0#usize, Slice.len sl⟩ ⟨by simp, by simp⟩
-      have hstep : layout.Record.Insts.Fictionet_coreSMU8.step RF
-          (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-            parse.Borrowed.Insts.CoreConvertAsRefSliceU8) s 0#u64
-            ⟨sl, 0#usize, Slice.len sl⟩ = ok (tick, s1, i1) := hpull
-      rw [hstep, bind_ok]
-      have hheld : pieceHeld (fun s : Slice U8 => s) ⟨sl, 0#usize, Slice.len sl⟩ = sl.val := by
-        simp [pieceHeld, List.slice]
-      rw [hheld] at hfeed
-      have hm := hr.meets sl.val
-      simp only [ModbusReadRange.rangeReads, h4, Nat.le_refl, ↓reduceIte] at hm
-      obtain ⟨-, s1', s2, hf', -, hnext⟩ := hm
-      have he : s1 = s1' := (Prod.mk.inj (hfeed.symm.trans hf')).1
-      subst he
-      have hnext' : layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next RF s1 =
-          ok (some (.Ok (.Last (ModbusReadRange.rangeValue sl.val))), s2) := hnext
-      simp [hnext']
+      simp [ModbusReadRange.range_read_eq sl (by omega)]
 
 /-- All inputs, including malformed and oversized bodies, agree with the
 request spec for each of the four primary-table read functions. -/

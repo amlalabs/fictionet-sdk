@@ -442,6 +442,69 @@ theorem reads_six (a1 a0 n1 n0 o1 o0 : U8) :
   simp [recordReads, fields, readFields_nil, readFields_plain, address, andMask, orMask,
     word, uintReads, after, capped, parsed, value, ModbusHeader.field16, b0, b2, b4, hmax]
 
+open ModbusRecordRead in
+/-- On six bytes or more, the slice read gives the three masks' fields. -/
+theorem mask_write_read_some (bytes : Slice U8) (h : 6 ≤ bytes.val.length) :
+    GivesSome ((ML).read bytes) := by
+  show GivesSome (modbus.MaskWrite.Insts.Fictionet_codecLayoutLayoutAMaskWriteFlawRecordMaskWriteFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.read bytes)
+  unfold modbus.MaskWrite.Insts.Fictionet_codecLayoutLayoutAMaskWriteFlawRecordMaskWriteFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.read
+  have hopen : modbus.MaskWrite.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU16Tuple.OPENS = ok 0#u64 := by
+    simp [modbus.MaskWrite.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU16Tuple.OPENS, lift, zero_shl_u32]
+  rw [hopen, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of MW MaskEmpty
+    ((MaskEmpty).address, (MaskEmpty).and_mask, (MaskEmpty).or_mask, ()) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _) wires_unit_size)))
+  rw [show modbus.MaskWrite.Insts.Fictionet_codecLayoutLayoutAMaskWriteFlawRecordMaskWriteFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.size
+      MaskEmpty = layout.record_size MW MaskEmpty
+      from rfl, hsz, bind_ok]
+  split
+  · rename_i hlt
+    have hv := (UScalar.lt_equiv _ _).mp hlt
+    simp only [core.num.Usize.saturating_add_val_eq] at hv
+    simp at hv
+    scalar_tac
+  have hmax : bytes.val.length ≤ Usize.max := by scalar_tac
+  obtain ⟨w, hw⟩ :=
+    pair_read_some _ _ (fun _ _ => rfl) bytes 0#usize 2#usize
+      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac))
+      (by scalar_tac) fun a0 h0 =>
+    pair_read_some _ _ (fun _ _ => rfl) bytes a0 2#usize
+      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac))
+      (by scalar_tac) fun a1 h1 =>
+    pair_read_some _ _ (fun _ _ => rfl) bytes a1 2#usize
+      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac))
+      (by scalar_tac) fun a2 _ =>
+    tuple_read_some bytes a2
+  rcases w with ⟨⟨v0, v1, v2, ⟨⟩⟩, e⟩
+  rw [ModbusRecordRead.pair_read_proj, hw, bind_ok]
+  change GivesSome (Std.bind (modbus.MaskWrite.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU16Tuple.from_values (v0, v1, v2, ())) (fun h => ok (some (h, e))))
+  rw [show modbus.MaskWrite.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16PairU16Tuple.from_values
+      (v0, v1, v2, ()) = ok (⟨v0, v1, v2⟩ : modbus.MaskWrite) from rfl, bind_ok]
+  exact ⟨_, rfl⟩
+
+/-- On six bytes, the slice read gives the masks the parser reads. -/
+theorem mask_write_read_six (sl : Slice U8) (h : sl.val.length = 6) :
+    modbus.MaskWrite.Insts.Fictionet_codecLayoutLayoutAMaskWriteFlawRecordMaskWriteFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.read sl =
+      ok (some (parsed sl.val, 6#usize)) := by
+  obtain ⟨v, n, hw, hd⟩ := ModbusRecordRead.read_of_some mask_write_read_sound sl
+    (mask_write_read_some sl (by omega))
+  obtain ⟨a1, a0, n1, n0, o1, o0, he⟩ :
+      ∃ a1 a0 n1 n0 o1 o0, sl.val = [a1, a0, n1, n0, o1, o0] := by
+    match he : sl.val, h with
+    | [a1, a0, n1, n0, o1, o0], _ => exact ⟨_, _, _, _, _, _, rfl⟩
+    | [], h | [_], h | [_, _], h | [_, _, _], h | [_, _, _, _], h
+      | [_, _, _, _, _], h | _ :: _ :: _ :: _ :: _ :: _ :: _ :: _, h => simp_all
+  rw [he, reads_six, Verdict.last.injEq] at hd
+  obtain ⟨rfl, hn⟩ := hd
+  rw [show n = 6#usize from UScalar.eq_of_val_eq hn.symm] at hw
+  rw [he]
+  exact hw
+
+#print axioms mask_write_read_six
+
 def view : core.result.Result modbus.MaskWrite modbus.MaskWriteError →
     Except Modbus.RequestError Modbus.Request
   | .Err .PduTooLong => .error .pduTooLong
@@ -472,38 +535,8 @@ theorem read_mask_write_reads (sl : Slice U8) :
       have hh : Slice.len sl = 6#usize := UScalar.eq_of_val_eq h6
       have hcheck : (Slice.len sl != 6#usize) = false := by simp [hh]
       simp only [hn, hcheck, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨s, hs⟩ := parser_spec
-      have hs' : modbus.MaskWrite.Insts.Fictionet_codecLayoutLayoutAMaskWriteFlawRecordMaskWriteFlawSeenPartsSeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.parser = ok s := hs
-      rw [hs', bind_ok]
-      rw [piece_new _ sl sl (borrowed_as_ref sl), bind_ok]
-      have hr := parser_reads s hs
-      have hfifo := piece_fifo (fun s : Slice U8 => s)
-        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 borrowed_as_ref
-      obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser ML).pull_from hr.lawful
-        .start _ _ _ hfifo (0#u64) ⟨sl, 0#usize, Slice.len sl⟩ ⟨by simp, by simp⟩
-      have hstep : layout.Record.Insts.Fictionet_coreSMU8.step MF
-          (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-            parse.Borrowed.Insts.CoreConvertAsRefSliceU8) s 0#u64
-            ⟨sl, 0#usize, Slice.len sl⟩ = ok (tick, s1, i1) := hpull
-      rw [hstep, bind_ok]
-      have hheld : pieceHeld (fun s : Slice U8 => s) ⟨sl, 0#usize, Slice.len sl⟩ = sl.val := by
-        simp [pieceHeld, List.slice]
-      rw [hheld] at hfeed
-      obtain ⟨a1, a0, n1, n0, o1, o0, he⟩ :
-          ∃ a1 a0 n1 n0 o1 o0, sl.val = [a1, a0, n1, n0, o1, o0] := by
-        match he : sl.val, h6 with
-        | [a1, a0, n1, n0, o1, o0], _ => exact ⟨_, _, _, _, _, _, rfl⟩
-        | [], h | [_], h | [_, _], h | [_, _, _], h | [_, _, _, _], h
-          | [_, _, _, _, _], h | _ :: _ :: _ :: _ :: _ :: _ :: _ :: _, h => simp_all
-      have hm := hr.meets sl.val
-      rw [he, reads_six] at hm
-      obtain ⟨-, s1', s2, hf', -, hnext⟩ := hm
-      rw [← he] at hf' hnext
-      have heq : s1 = s1' := (Prod.mk.inj (hfeed.symm.trans hf')).1
-      subst heq
-      have hnext' : layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next MF s1 =
-          ok (some (.Ok (.Last (parsed sl.val))), s2) := hnext
-      simp [hnext']
+      simp only [mask_write_read_six sl h6, bind_ok]
+      rfl
 
 theorem read_mask_write_spec (sl : Slice U8) :
     ∃ r, modbus.read_mask_write sl = ok r ∧

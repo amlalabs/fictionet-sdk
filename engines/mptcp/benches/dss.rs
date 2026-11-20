@@ -2,7 +2,7 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use fictionet_codec::parse::Span;
-use fictionet_engine_mptcp::capability::{KeyIdentity, key_identity};
+use fictionet_engine_mptcp::capability::{KeyIdentity, Scalar, key_identity};
 use fictionet_engine_mptcp::dss::{
     ChecksumMode, Declaration, SegmentRange, check_mapping, checksum, resolve, standalone_fin,
 };
@@ -177,7 +177,7 @@ fn main() {
     if matches!(workload.as_str(), "all" | "key-identity") {
         measure("MP_CAPABLE token and IDSN", iterations, |index| {
             let key = u64::from(index).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-            black_box(key_identity(black_box(key)));
+            black_box(key_identity::<Scalar>(black_box(key)));
         });
     }
     println!(

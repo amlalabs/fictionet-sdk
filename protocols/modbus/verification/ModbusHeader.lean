@@ -1,3 +1,4 @@
+import ModbusRecordRead
 import CodecMeaning.RecordRead
 import CodecMeaning.Record
 import CodecMeaning.Uint
@@ -481,6 +482,71 @@ theorem header_read_sound : ReadSound (HL).read (headerReads) := by
       Nat.zero_add, Nat.add_assoc] using h3
   · rfl
   simp [readFields_nil, value, transaction, protocol, length, unit, Nat.add_assoc]
+
+open ModbusRecordRead in
+/-- On seven bytes or more, the slice read gives the header. -/
+theorem header_read_some (bytes : Slice U8) (h : 7 ≤ bytes.val.length) :
+    GivesSome ((HL).read bytes) := by
+  show GivesSome (modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.read bytes)
+  unfold modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.read
+  have hopen : modbus.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8TupleFlawSeenPartsPairU16PairU16PairU16PairU8Tuple.OPENS = ok 0#u64 := by
+    simp [modbus.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8TupleFlawSeenPartsPairU16PairU16PairU16PairU8Tuple.OPENS, lift, zero_shl_u32]
+  rw [hopen, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of HW HeaderEmpty
+    ((HeaderEmpty).transaction, (HeaderEmpty).protocol, (HeaderEmpty).length, (HeaderEmpty).unit, ()) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (u8_size (HeaderEmpty).unit).1 wires_unit_size))))
+  rw [show modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.size
+      HeaderEmpty = layout.record_size HW HeaderEmpty
+      from rfl, hsz, bind_ok]
+  split
+  · rename_i hlt
+    have hv := (UScalar.lt_equiv _ _).mp hlt
+    simp only [core.num.Usize.saturating_add_val_eq] at hv
+    simp at hv
+    scalar_tac
+  have hmax : bytes.val.length ≤ Usize.max := by scalar_tac
+  obtain ⟨w, hw⟩ :=
+    pair_read_some _ _ (fun _ _ => rfl) bytes 0#usize 2#usize
+      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a0 h0 =>
+    pair_read_some _ _ (fun _ _ => rfl) bytes a0 2#usize
+      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a1 h1 =>
+    pair_read_some _ _ (fun _ _ => rfl) bytes a1 2#usize
+      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a2 h2 =>
+    pair_read_some _ _ (fun _ _ => rfl) bytes a2 1#usize
+      (fun s hs => u8_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a3 _ =>
+    tuple_read_some bytes a3
+  rcases w with ⟨⟨v0, v1, v2, v3, ⟨⟩⟩, e⟩
+  rw [ModbusRecordRead.pair_read_proj, hw, bind_ok]
+  change GivesSome (Std.bind (modbus.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8TupleFlawSeenPartsPairU16PairU16PairU16PairU8Tuple.from_values (v0, v1, v2, v3, ())) (fun h => ok (some (h, e))))
+  rw [show modbus.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8TupleFlawSeenPartsPairU16PairU16PairU16PairU8Tuple.from_values
+      (v0, v1, v2, v3, ()) = ok (⟨v0, v1, v2, v3⟩ : modbus.Header) from rfl, bind_ok]
+  exact ⟨_, rfl⟩
+
+/-- On seven bytes or more, the slice read gives the header the parser
+reads, and its seven bytes. -/
+theorem header_read_eq (bytes : Slice U8) (h : 7 ≤ bytes.val.length) :
+    modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.read bytes =
+      ok (some (headerValue bytes.val, 7#usize)) := by
+  obtain ⟨v, n, hw, hd⟩ := ModbusRecordRead.read_of_some header_read_sound bytes
+    (header_read_some bytes h)
+  simp only [headerReads, h, ↓reduceIte, Verdict.last.injEq] at hd
+  obtain ⟨rfl, hn⟩ := hd
+  rw [show n = 7#usize from UScalar.eq_of_val_eq hn.symm] at hw
+  exact hw
+
+/-- On fewer than seven bytes, it gives nothing. -/
+theorem header_read_short (bytes : Slice U8) (h : bytes.val.length < 7) :
+    modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.read bytes = ok none :=
+  ModbusRecordRead.read_none header_read_sound bytes (by
+    intro v n
+    simp [headerReads, show ¬ 7 ≤ bytes.val.length by omega])
+
+#print axioms header_read_eq
+#print axioms header_read_short
 
 theorem header_emitter (v : modbus.Header) (bytes : Slice U8) :
     EmitsAs (HL).emitEmitInst ((HL).emitter v bytes)
