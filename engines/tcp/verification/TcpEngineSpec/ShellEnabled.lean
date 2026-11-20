@@ -155,18 +155,22 @@ theorem delivers_exists_below (k : Reserve) (c : Choice) (off : c.reopenTimeWait
 /-! ## A settle exists -/
 
 theorem settle_exists {P : SocketPair} {L : UInt64} (s : Shell)
-    (off : s.choice.reopenTimeWait = false) (h : Mid P L s.choice s.engine) :
+    (off : s.choice.reopenTimeWait = false) (h : Mid P L s.choice s.engine)
+    (st : EStamp s.engine) :
     ∃ s', Settle engineReserve s s' := by
   classical
-  have first : Mid P L s.choice (if s.engine.tcb.batchPending = true then
+  have first : (Mid P L s.choice (if s.engine.tcb.batchPending = true then
       enqueue s.engine (step s.engine.tcb s.choice s.engine.tcb.now .finishBatch)
       else s.engine) ∧ (if s.engine.tcb.batchPending = true then
       enqueue s.engine (step s.engine.tcb s.choice s.engine.tcb.now .finishBatch)
-      else s.engine).tcb.Clear := by
+      else s.engine).tcb.Clear) ∧ EStamp (if s.engine.tcb.batchPending = true then
+      enqueue s.engine (step s.engine.tcb s.choice s.engine.tcb.now .finishBatch)
+      else s.engine) := by
     split
-    · exact h.endBatch off
+    · have m := h.endBatch off
+      exact ⟨m, st.queue m.1.fits⟩
     · rename_i b
-      exact ⟨h, h.batched.clear (by simpa using b)⟩
+      exact ⟨⟨h, h.batched.clear (by simpa using b)⟩, st⟩
   unfold Settle
   dsimp only
   generalize (if s.engine.tcb.batchPending = true then
@@ -175,9 +179,9 @@ theorem settle_exists {P : SocketPair} {L : UInt64} (s : Shell)
   have sent : ∃ e₂, (if e₁.tcb.quietUntil.any (fun d => decide (e₁.tcb.now < d)) = true then
       e₂ = e₁ else Sends engineReserve s.choice e₁ e₂) ∧ Mid P L s.choice e₂ := by
     split
-    · exact ⟨e₁, rfl, first.1⟩
+    · exact ⟨e₁, rfl, first.1.1⟩
     · obtain ⟨e₂, sends⟩ := sends_exists engineReserve s.choice e₁
-      exact ⟨e₂, sends, (sends.mid off first.1 first.2).1⟩
+      exact ⟨e₂, sends, (sends.mid off first.1.1 first.1.2 first.2).1.1⟩
   obtain ⟨e₂, sends, m₂⟩ := sent
   obtain ⟨e₃, delivers⟩ := delivers_exists_below engineReserve s.choice off _ e₂ m₂.clear rfl
   exact ⟨⟨e₃, s.choice, decide (¬ e₃.WorkRoom engineReserve ∧
@@ -193,9 +197,11 @@ theorem takeBelow_enabled (src : IssSource) {start s : Shell}
     (now : U64) (x : Below) :
     ∃ did s', (shell src engineReserve start).takeBelow s now [x] did s' := by
   obtain ⟨mid, clear, off⟩ := inv_mid inv
+  have st := inv_stamp inv
   obtain ⟨ticked, e₁, clock⟩ := clock_exists engineReserve s.choice engineReserve.polls s.engine
     (target s.engine.tcb.now now.val)
-  obtain ⟨m₁, -⟩ := clock.mid off mid clear
+  obtain ⟨m₁, -⟩ := clock.mid off mid clear st
+  have st₁ := clock.stamp off mid clear st
   let iss := (src.forPair e₁.pair).at e₁.tcb.now % 2 ^ 32 + 2 ^ 32
   have fresh : (x.event iss).freshIss (src.forPair e₁.pair) e₁.tcb.now := by
     cases x <;> simp [Below.event, Event.freshIss, iss, wireSeq, modulus,
@@ -207,10 +213,14 @@ theorem takeBelow_enabled (src : IssSource) {start s : Shell}
     dsimp [iss]
     omega
   obtain ⟨a', take⟩ : ∃ a', TakeBelow src s.choice e₁ x a' := ⟨_, iss, fresh, cycle, rfl⟩
-  have near := (clock.within off mid clear
+  have near := (clock.within off mid clear st
     ((Engine.within_of_live room.1).mono (by norm_num))).mono (show 1 ≤ 2 by norm_num)
-  have m₂ := take.mid off m₁ near (clock_keeps_room mid.clear off room.2 clock)
-  obtain ⟨s₁, settle⟩ := settle_exists { s with engine := a' } off m₂
+  have words := (clock.words off mid clear st
+    ((Engine.wordsWithin_of_live room.1 mid.carried).mono (by norm_num))).mono
+      (show 1 ≤ 2 by norm_num)
+  have free := clock_keeps_room mid.clear off room.2 clock
+  have m₂ := take.mid off m₁ near words free st₁
+  obtain ⟨s₁, settle⟩ := settle_exists { s with engine := a' } off m₂ (take.stamp off m₁ free st₁)
   refine ⟨true, { s₁ with trace := { s.trace with below := s.trace.below ++ [x] } }, s₁,
     ⟨ticked, e₁, a', clock, ⟨room, a', take, .nil⟩, fun _ => ⟨rfl, settle⟩,
       fun ran => absurd (Or.inr (Or.inl (List.cons_ne_nil _ _))) ran⟩, rfl⟩
@@ -221,9 +231,11 @@ theorem takeAbove_enabled (src : IssSource) {start s : Shell}
     (now : U64) (x : Command) :
     ∃ did s', (shell src engineReserve start).takeAbove s now [x] did s' := by
   obtain ⟨mid, clear, off⟩ := inv_mid inv
+  have st := inv_stamp inv
   obtain ⟨ticked, e₁, clock⟩ := clock_exists engineReserve s.choice engineReserve.polls s.engine
     (target s.engine.tcb.now now.val)
-  obtain ⟨m₁, c₁⟩ := clock.mid off mid clear
+  obtain ⟨m₁, c₁⟩ := clock.mid off mid clear st
+  have st₁ := clock.stamp off mid clear st
   let iss := (src.forPair e₁.pair).at e₁.tcb.now % 2 ^ 32 + 2 ^ 32
   have fresh : (x.event iss).freshIss (src.forPair e₁.pair) e₁.tcb.now := by
     cases x <;> simp [Command.event, Event.freshIss, iss, wireSeq, modulus,
@@ -233,10 +245,14 @@ theorem takeAbove_enabled (src : IssSource) {start s : Shell}
     have hi := Int.emod_lt_of_pos ((src.forPair e₁.pair).at e₁.tcb.now) (by norm_num : (0 : Int) < 2 ^ 32)
     cases x <;> simp only [Command.event, Event.IssInCycle] <;> dsimp [iss] <;> omega
   obtain ⟨a', take⟩ : ∃ a', TakeAbove src s.choice e₁ x a' := ⟨_, iss, fresh, cycle, rfl⟩
-  have near := (clock.within off mid clear
+  have near := (clock.within off mid clear st
     ((Engine.within_of_live room.1).mono (by norm_num))).mono (show 1 ≤ 2 by norm_num)
-  have m₂ := (take.mid off m₁ c₁ near (clock_keeps_room mid.clear off room.2.2 clock)).1
-  obtain ⟨s₁, settle⟩ := settle_exists { s with engine := a' } off m₂
+  have words := (clock.words off mid clear st
+    ((Engine.wordsWithin_of_live room.1 mid.carried).mono (by norm_num))).mono
+      (show 1 ≤ 2 by norm_num)
+  have free := clock_keeps_room mid.clear off room.2.2 clock
+  have m₂ := (take.mid off m₁ c₁ near words free st₁).1
+  obtain ⟨s₁, settle⟩ := settle_exists { s with engine := a' } off m₂ (take.stamp m₁ free st₁)
   refine ⟨true, { s₁ with trace := { s.trace with above := s.trace.above ++ [x] } }, s₁,
     ⟨ticked, e₁, a', clock, ⟨room, a', take, .nil⟩, fun _ => ⟨rfl, settle⟩,
       fun ran => absurd (Or.inr (Or.inl (List.cons_ne_nil _ _))) ran⟩, rfl⟩

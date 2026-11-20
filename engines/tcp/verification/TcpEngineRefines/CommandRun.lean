@@ -69,6 +69,7 @@ structure CommandReady (P : TcpSpec.SocketPair) (L : UInt64) (k : Nat) (a : TcpS
   free : a.engine.Free ((k + 1) * TcpSpec.engineReserve.ip) ((k + 1) * TcpSpec.engineReserve.user)
   segments : a.engine.tcb.unackedSegments ≤ 2
   iss : a.engine.tcb.IssBelow
+  words : a.engine.tcb.WordsWithin 0
 
 /-- A command's public step theorem applies wherever `CommandReady` holds. -/
 theorem CommandReady.event {W : World B S} {x : types.Command B}
@@ -92,13 +93,14 @@ theorem CommandReady.after {src : TcpSpec.IssSource} {P : TcpSpec.SocketPair} {L
   have free8 : a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user :=
     h.free.mono (by simp only [TcpSpec.engineReserve]; omega)
       (by simp only [TcpSpec.engineReserve]; omega)
-  obtain ⟨mid', clear'⟩ := take.mid h.off h.mid h.clear (h.near.mono (by norm_num)) free8
-  have stamp' := take.stamp h.off h.mid h.clear (h.near.mono (by norm_num)) free8 h.stamp
+  obtain ⟨mid', clear'⟩ := take.mid h.off h.mid h.clear (h.near.mono (by norm_num))
+    (h.words.mono (by norm_num)) free8 h.stamp
+  have stamp' := take.stamp h.mid free8 h.stamp
   obtain ⟨iss, -, -, rfl⟩ := take
   have kept := step_kept_still a.engine.tcb a.choice a.engine.tcb.now (still iss)
   have tcb := TcpSpec.enqueue_tcb_clear a.engine
     (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now (x.event iss)) h.mid.clear
-  refine ⟨?_, mid', clear', stamp', h.off, ?_, segments, mid'.carried.2.2.2.2.1⟩
+  refine ⟨?_, mid', clear', stamp', h.off, ?_, segments, mid'.carried.2.2.2.2.1, ?_⟩
   · show (TcpSpec.enqueue _ _).tcb.Within 1
     rw [tcb]
     exact h.near.congr kept.1 kept.2.1
@@ -106,6 +108,10 @@ theorem CommandReady.after {src : TcpSpec.IssSource} {P : TcpSpec.SocketPair} {L
     apply free_after _ _ _ h.mid.clear
     exact h.free.mono (by simp only [TcpSpec.engineReserve]; omega)
       (by simp only [TcpSpec.engineReserve]; omega)
+  · show (TcpSpec.enqueue _ _).tcb.WordsWithin 0
+    rw [tcb]
+    have notDeliver : x.event iss ≠ .deliver := by cases x <;> simp [TcpSpec.Command.event]
+    exact h.words.keep (TcpSpec.step_still_grows _ _ _ _ (still iss) notDeliver)
 
 /-- The machine's start for the default configuration at the test sizes. -/
 abbrev defaultStart (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) : TcpSpec.Shell :=
@@ -121,7 +127,8 @@ theorem start_ready (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair)
   obtain ⟨mid, clear, off⟩ := TcpSpec.inv_mid inv
   obtain ⟨live, -, room⟩ := (TcpSpec.start_room src _ init).2
   refine ⟨(TcpSpec.Engine.within_of_live live).mono (by norm_num), mid, clear,
-    TcpSpec.inv_stamp inv, off, ?_, mid.carried.2.2.2.1, mid.carried.2.2.2.2.1⟩
+    TcpSpec.inv_stamp inv, off, ?_, mid.carried.2.2.2.1, mid.carried.2.2.2.2.1,
+    TcpSpec.Engine.wordsWithin_of_live live mid.carried⟩
   · exact room.mono (by simp [TcpSpec.engineReserve]) (by simp [TcpSpec.engineReserve])
 
 /-- From the state `Tcp::new` returns for the default

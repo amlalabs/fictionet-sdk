@@ -198,7 +198,7 @@ theorem sends_loop_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS REC
     obtain ⟨s3, hs3, rel3⟩ := ev.dispatch s a count P L rel mid clear st off room hcv would loud
     rw [hcv] at rel3
     obtain ⟨mid3, clear3⟩ := mid.own off clear a.engine.tcb.now
-      (.dispatch (TcpSpec.ownCount a.engine.tcb a.choice)) (Or.inr (Or.inl ⟨_, rfl⟩)) room
+      (.dispatch (TcpSpec.ownCount a.engine.tcb a.choice)) (Or.inr (Or.inl ⟨_, rfl⟩)) room st
     have st3 := st.queue mid3.fits
     have up : s3.tcb.snd_next > s.tcb.snd_next := by
       have h3 := rel3.body.tcb.sndNext
@@ -275,7 +275,7 @@ theorem delivers_loop_spec (W : World B S)
     have yes : (b && r) = true := by
       rw [Bool.and_eq_true]; exact ⟨hbiff.mpr ready, hriff.mpr room⟩
     obtain ⟨s3, hs3, rel3⟩ := ev.deliver s a P L rel mid clear st off room ready
-    obtain ⟨mid3, clear3⟩ := mid.own off clear a.engine.tcb.now .deliver (Or.inr (Or.inr rfl)) room
+    obtain ⟨mid3, clear3⟩ := mid.own off clear a.engine.tcb.now .deliver (Or.inr (Or.inr rfl)) room st
     obtain ⟨s', hs', rel'⟩ := ih s3 ⟨TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice
       a.engine.tcb.now .deliver), a.choice, a.owed, a.trace⟩ rfl rfl rel3 mid3 clear3
       (st.queue mid3.fits) off
@@ -369,13 +369,13 @@ theorem settle_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS RECV RE
   have inv2 : (TcpSpec.Mid P L a.choice e₂ ∧ e₂.tcb.Clear) ∧ TcpSpec.EStamp e₂ := by
     split at sends
     · rw [sends]; exact inv1
-    · exact ⟨sends.mid off inv1.1.1 inv1.1.2, sends.stamp off inv1.1.1 inv1.1.2 inv1.2⟩
+    · exact sends.mid off inv1.1.1 inv1.1.2 inv1.2
   -- The delivery loop.
   obtain ⟨e₃, delivers⟩ := TcpSpec.delivers_exists_below TcpSpec.engineReserve a.choice off _ e₂
     inv2.1.1.clear rfl
   obtain ⟨s3, hs3, rel3⟩ := delivers_loop_spec W ev P L a.choice delivers s2
     { a with engine := e₂ } rfl rfl rel2 inv2.1.1 inv2.1.2 inv2.2 off
-  have mid3 := (delivers.mid off inv2.1.1 inv2.1.2).1
+  have mid3 := (delivers.mid off inv2.1.1 inv2.1.2 inv2.2).1.1
   -- What is left.
   have r3 : Rel W s3 { a with engine := e₃ } := by simpa using rel3
   have hf := ev.finReady s3 { a with engine := e₃ } P L r3 mid3

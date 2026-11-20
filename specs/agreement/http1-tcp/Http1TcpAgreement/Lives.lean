@@ -175,7 +175,7 @@ section Machine
 variable {src : IssSource} {start : Shell}
 
 theorem alive_init {s : Shell} (init : (shell src engineReserve start).init s) : Alive s := by
-  obtain ⟨-, ⟨cfg, recovery, tcb⟩, -, -, -, -, -, user, -, -, trace⟩ := init
+  obtain ⟨-, ⟨cfg, recovery, tcb⟩, -, -, -, -, -, user, -, -, trace, -⟩ := init
   have d : Dormant s.engine.tcb := by
     rw [tcb]
     exact ⟨rfl, ⟨rfl, rfl, rfl⟩, rfl, rfl⟩

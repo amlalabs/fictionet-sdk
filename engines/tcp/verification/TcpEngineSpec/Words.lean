@@ -1,5 +1,7 @@
-import TcpEngineSpec.Inner
 import TcpEngineSpec.Room
+import TcpEngineSpec.Carried
+import TcpEngineSpec.AllowanceWord
+import TcpEngineSpec.Shell
 
 /-!
 # The engine's counting words (T0 05:12, rulings 1 and 5 of 07:44)
@@ -18,28 +20,15 @@ word below `2^63`); one that grows a word and then calls another takes
 frame or growth lemma. At a passing `Engine.Spent` test every word is below
 `horizon - 2^32` (`Engine.words_of_live`); the limited-transmit allowance is
 `Tcb.AllowanceWord`'s, at most 131070.
+
+`Tcb.WordsBelow`, `Tcb.WordsNear` and `Tcb.WordsFit` are defined in
+`Room.lean`, beside `Engine.Spent`, since the machine's `Inv` and `Mid`
+carry `WordsNear`. One step's growth is `step_grows` (`WordsStep.lean`).
 -/
 
 namespace TcpSpec
 
 set_option autoImplicit false
-
-/-- Each counting word below `bound`: cwnd, ssthresh, the duplicate-ACK
-count, bytesAcked, the octets sent by limited transmit and its allowance,
-the octets delivered, and the head entry's transmission count. -/
-def Tcb.WordsBelow (bound : Nat) (t : Tcb) : Prop :=
-  t.congestion.cwnd < bound ∧ t.congestion.ssthresh < bound ∧
-    t.congestion.duplicateAcks < bound ∧ t.congestion.bytesAcked < bound ∧
-    t.congestion.limitedSent < bound ∧ t.congestion.limitedAllowance < bound ∧
-    t.delivered < bound ∧ ∀ x, t.outstanding.head? = some x → x.transmissions < bound
-
-/-- The words at an event's start, and at any point of it before a
-function grows one: far enough below `2^63` that one event's growth leaves
-them fitting. -/
-def Tcb.WordsNear (t : Tcb) : Prop := t.WordsBelow (2 ^ 62 + 2 ^ 50)
-
-/-- The words fit: what a function that reads or adds to one once needs. -/
-def Tcb.WordsFit (t : Tcb) : Prop := t.WordsBelow (2 ^ 63)
 
 theorem Tcb.WordsBelow.mono {t : Tcb} {b b' : Nat} (h : t.WordsBelow b) (le : b ≤ b') :
     t.WordsBelow b' := by

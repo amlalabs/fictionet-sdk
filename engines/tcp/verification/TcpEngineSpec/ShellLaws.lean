@@ -309,11 +309,12 @@ theorem inv_mid {s : Shell} (inv : (shell src engineReserve start).Inv s) :
     Mid start.engine.pair start.engine.tcb.deliveryLimit s.choice s.engine ∧
       s.engine.tcb.Clear ∧ s.choice.reopenTimeWait = false := by
   obtain ⟨wf, fits, sized, allowed, off, prev, batch, deferred, -, pair, limit, down, up, -, carried,
-    limits, within⟩ :=
+    limits, within, sendSize, receiveSize, words⟩ :=
     inv
   exact ⟨⟨wf, fits, sized, allowed, prev, pair, limit,
     fun o m => down o (List.mem_append_left _ m), fun u m => up u (List.mem_append_left _ m),
-    fun _ => deferred, carried, limits, within⟩, ⟨batch, deferred⟩, off⟩
+    fun _ => deferred, carried, limits, within, sendSize, receiveSize, words⟩, ⟨batch, deferred⟩,
+    off⟩
 
 /-- The invariant gives E10 (`EStamp`). -/
 theorem inv_stamp {k : Reserve} {s : Shell} (inv : (shell src k start).Inv s) : EStamp s.engine :=
@@ -336,7 +337,7 @@ theorem inv_of_mid {s s' : Shell} (inv : (shell src engineReserve start).Inv s)
   obtain ⟨-, -, -, -, off, -, -, -, -, -, -, downs, ups, -⟩ := inv
   refine ⟨mid.wf, mid.fits, mid.sized, by rw [choice]; exact mid.allowed, by rw [choice]; exact off,
     mid.clear, clear.1, clear.2, now, mid.pair, mid.limit, ?_, ?_, stamp, mid.carried,
-    mid.limits, mid.within⟩
+    mid.limits, mid.within, mid.sendSize, mid.receiveSize, mid.words⟩
   · intro o m
     rcases List.mem_append.mp m with m | m
     · exact mid.down o m
@@ -348,37 +349,45 @@ theorem inv_of_mid {s s' : Shell} (inv : (shell src engineReserve start).Inv s)
     · rw [up] at m
       exact ups u (List.mem_append_right _ m)
 
-/-- A step keeps `Mid` and ends with a clear batch, given that its inputs
-keep `Mid` when the first is taken with room for one input. -/
+/-- A step keeps `Mid` and E10 and ends with a clear batch, given that its
+inputs keep them when the first is taken with room for one input. The
+first input reads its room before the clock, so it starts within one cycle
+and one event of the margin (`Clock.within`, `Clock.words`). -/
 theorem StepWith.mid {X : Type} {room : Shell → Prop} {T : Engine → X → Engine → Prop}
     {P : SocketPair} {L : UInt64} {s s₁ : Shell} {now : U64} {xs : List X} {did : Bool}
     (h : StepWith engineReserve room T s now xs did s₁) (off : s.choice.reopenTimeWait = false)
-    (mid : Mid P L s.choice s.engine) (clear : s.engine.tcb.Clear)
+    (mid : Mid P L s.choice s.engine) (clear : s.engine.tcb.Clear) (st : EStamp s.engine)
     (roomOf : room s → ¬ s.engine.Spent ∧ s.engine.Room engineReserve)
     (takes : ∀ {e₁ e₂ : Engine} {x : X} {rest : List X}, Mid P L s.choice e₁ → e₁.tcb.Clear →
-      e₁.tcb.Within 2 → e₁.Free engineReserve.ip engineReserve.user →
-      (∃ m, T e₁ x m ∧ Takes engineReserve T m rest e₂) → Mid P L s.choice e₂) :
-    Mid P L s.choice s₁.engine ∧ s₁.engine.tcb.Clear ∧ s₁.choice = s.choice ∧
-      s₁.trace = s.trace := by
+      e₁.tcb.Within 2 → e₁.tcb.WordsWithin 2 → e₁.Free engineReserve.ip engineReserve.user →
+      EStamp e₁ → (∃ m, T e₁ x m ∧ Takes engineReserve T m rest e₂) →
+      Mid P L s.choice e₂ ∧ EStamp e₂) :
+    (Mid P L s.choice s₁.engine ∧ s₁.engine.tcb.Clear ∧ s₁.choice = s.choice ∧
+      s₁.trace = s.trace) ∧ EStamp s₁.engine := by
   obtain ⟨ticked, e₁, e₂, clock, taken, yes, no⟩ := h
-  obtain ⟨m₁, c₁⟩ := clock.mid off mid clear
-  have m₂ : Mid P L s.choice e₂ ∧ (xs = [] → e₂.tcb.Clear) := by
+  obtain ⟨m₁, c₁⟩ := clock.mid off mid clear st
+  have st₁ := clock.stamp off mid clear st
+  have m₂ : (Mid P L s.choice e₂ ∧ (xs = [] → e₂.tcb.Clear)) ∧ EStamp e₂ := by
     cases xs with
     | nil =>
       simp only at taken
       rw [taken]
-      exact ⟨m₁, fun _ => c₁⟩
+      exact ⟨⟨m₁, fun _ => c₁⟩, st₁⟩
     | cons x rest =>
       obtain ⟨r, more⟩ := taken
-      have near := (clock.within off mid clear
+      have near := (clock.within off mid clear st
         ((Engine.within_of_live (roomOf r).1).mono (by norm_num))).mono (show 1 ≤ 2 by norm_num)
-      exact ⟨takes m₁ c₁ near (clock_keeps_room mid.clear off (roomOf r).2 clock) more,
-        fun e => by cases e⟩
+      have words := (clock.words off mid clear st
+        ((Engine.wordsWithin_of_live (roomOf r).1 mid.carried).mono (by norm_num))).mono
+          (show 1 ≤ 2 by norm_num)
+      obtain ⟨m, st'⟩ := takes m₁ c₁ near words
+        (clock_keeps_room mid.clear off (roomOf r).2 clock) st₁ more
+      exact ⟨⟨m, fun e => by cases e⟩, st'⟩
   by_cases ran : ticked = true ∨ xs ≠ [] ∨ (s.owed = true ∧ e₂.WorkRoom engineReserve)
-  · exact ((yes ran).2).mid off m₂.1
+  · exact ((yes ran).2).mid off m₂.1.1 m₂.2
   · obtain ⟨-, rfl⟩ := no ran
     simp only [not_or, ne_eq, Decidable.not_not] at ran
-    exact ⟨m₂.1, m₂.2 ran.2.1, rfl, rfl⟩
+    exact ⟨⟨m₂.1.1, m₂.1.2 ran.2.1, rfl, rfl⟩, m₂.2⟩
 
 theorem mem_pull {α : Type} {q tr : List α} {x : α}
     (h : x ∈ q.drop 1 ++ (tr ++ q.head?.toList)) : x ∈ q ++ tr := by
@@ -399,7 +408,7 @@ every range of text given to the application is nonempty, within the
 delivery limit and owns exactly its octets. -/
 theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve start).Laws where
   init_trace := by
-    rintro s ⟨-, -, -, -, -, -, -, -, -, -, trace⟩
+    rintro s ⟨-, -, -, -, -, -, -, -, -, -, trace, -, -⟩
     exact trace
   takeBelow := by
     rintro s now xs did s' ⟨s₁, -, rfl⟩
@@ -416,12 +425,13 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
   inv_init := by
     intro s init
     have stamp := init_estamp init
-    obtain ⟨rfl, ⟨cfg, recovery, tcb⟩, valid, allowed, off, sized, ip, user, prev, -, trace⟩ := init
+    obtain ⟨rfl, ⟨cfg, recovery, tcb⟩, valid, allowed, off, sized, ip, user, prev, -, trace,
+      sendSize, receiveSize⟩ := init
     have wf : s.engine.tcb.Wf := by
       rw [tcb]
       exact initial_wf cfg recovery (tcb ▸ valid)
     refine ⟨⟨wf, fun old h => by rw [prev] at h; cases h⟩, ?_, sized, allowed, off, prev, ?_, ?_,
-      ?_, rfl, rfl, ?_, ?_, stamp, ?_, ?_, ?_⟩
+      ?_, rfl, rfl, ?_, ?_, stamp, ?_, ?_, ?_, sendSize, receiveSize, ?_⟩
     · unfold Engine.Fits
       rw [ip, user, tcb]
       simp [initial]
@@ -441,40 +451,36 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
       exact ⟨by simp [initial], by simp [initial, largestWindow]⟩
     · rw [tcb]
       norm_num [initial, Tcb.Within, horizon]
+    · rw [tcb]
+      norm_num [initial, Tcb.WordsNear, Tcb.WordsBelow, largestWindow]
   inv_takeBelow := by
     intro s now xs did s' inv h
     have bounded := shell_bounded inv h
     obtain ⟨s₁, step, rfl⟩ := h
     obtain ⟨mid, clear, off⟩ := inv_mid inv
-    obtain ⟨m, c₁, choice, -⟩ := step.mid off mid clear (fun r => r)
-      (fun m₁ _ near free ⟨_, take, more⟩ => more.midBelow off (take.mid off m₁ near free))
-    have stamp := step.stamp off mid clear (fun r => r)
-      (fun m₁ _ near free ⟨_, take, more⟩ => more.midBelow off (take.mid off m₁ near free))
-      (fun m₁ _ near free st ⟨_, take, more⟩ =>
-        more.stampBelow off (take.mid off m₁ near free) (take.stamp off m₁ near free st)) (inv_stamp inv)
+    obtain ⟨⟨m, c₁, choice, -⟩, stamp⟩ := step.mid off mid clear (inv_stamp inv) (fun r => r)
+      (fun m₁ _ near words free st ⟨_, take, more⟩ =>
+        more.midBelow off (take.mid off m₁ near words free st) (take.stamp off m₁ free st))
     exact inv_of_mid inv m c₁ choice bounded.1 rfl rfl stamp
   inv_takeAbove := by
     intro s now ws did s' inv h
     have bounded := shell_bounded_above inv h
     obtain ⟨s₁, step, rfl⟩ := h
     obtain ⟨mid, clear, off⟩ := inv_mid inv
-    obtain ⟨m, c₁, choice, -⟩ := step.mid off mid clear (fun r => ⟨r.1, r.2.2⟩)
-      (fun m₁ c₁ near free ⟨_, take, more⟩ =>
-        (more.midAbove off (take.mid off m₁ c₁ near free).1 (take.mid off m₁ c₁ near free).2).1)
-    have stamp := step.stamp off mid clear (fun r => ⟨r.1, r.2.2⟩)
-      (fun m₁ c₁ near free ⟨_, take, more⟩ =>
-        (more.midAbove off (take.mid off m₁ c₁ near free).1 (take.mid off m₁ c₁ near free).2).1)
-      (fun m₁ c₁ near free st ⟨_, take, more⟩ =>
-        more.stampAbove off (take.mid off m₁ c₁ near free).1 (take.mid off m₁ c₁ near free).2
-          (take.stamp off m₁ c₁ near free st)) (inv_stamp inv)
+    obtain ⟨⟨m, c₁, choice, -⟩, stamp⟩ := step.mid off mid clear (inv_stamp inv)
+      (fun r => ⟨r.1, r.2.2⟩)
+      (fun m₁ c₁ near words free st ⟨_, take, more⟩ =>
+        have k := more.midAbove off (take.mid off m₁ c₁ near words free st).1
+          (take.mid off m₁ c₁ near words free st).2 (take.stamp m₁ free st)
+        ⟨k.1.1, k.2⟩)
     exact inv_of_mid inv m c₁ choice bounded.1 rfl rfl stamp
   inv_giveUp := by
     rintro ⟨e, c, owed, tr⟩ o s'
       ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up, stamp,
-        carried, limits, within⟩
+        carried, limits, within, sendSize, receiveSize, words⟩
       ⟨rfl, rfl⟩
     refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, ?_, stamp,
-      carried, limits, within⟩
+      carried, limits, within, sendSize, receiveSize, words⟩
     · unfold Engine.Fits at fits ⊢
       dsimp only at fits ⊢
       simp only [List.length_drop] at fits ⊢
@@ -485,10 +491,10 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
   inv_giveDown := by
     rintro ⟨e, c, owed, tr⟩ o s'
       ⟨wf, fits, sized, allowed, off, prev, batch, deferred, now, pair, limit, down, up, stamp,
-        carried, limits, within⟩
+        carried, limits, within, sendSize, receiveSize, words⟩
       ⟨rfl, rfl⟩
     refine ⟨wf, ?_, sized, allowed, off, prev, batch, deferred, now, pair, limit, ?_, up, stamp,
-      carried, limits, within⟩
+      carried, limits, within, sendSize, receiveSize, words⟩
     · unfold Engine.Fits at fits ⊢
       dsimp only at fits ⊢
       simp only [List.length_drop] at fits ⊢
@@ -500,6 +506,7 @@ theorem shell_laws (src : IssSource) (start : Shell) : (shell src engineReserve 
     rintro s ⟨-, -, -, -, -, -, -, -, -, -, -, down, up, -⟩
     exact ⟨fun u m => up u (List.mem_append_right _ m),
       fun d m => down d (List.mem_append_right _ m)⟩
+
 
 #print axioms shell_laws
 
