@@ -28,6 +28,7 @@ public import FictionetProtoIp.Groups.ip_protocol_NONE
 public import FictionetProtoIp.Groups.ip_protocol_DEST_OPTIONS
 public import FictionetProtoIp.Groups.ip_Error
 public import FictionetProtoIp.Groups.ip_Ipv4
+public import FictionetProtoIp.Groups.ip_ReadIpv4
 public import FictionetProtoIp.Groups.ip_FIXED_RUN
 public import FictionetProtoIp.Groups.ip_WHOLE_RUN
 public import FictionetProtoIp.Groups.ip_ReadIpv4_Insts_CoreDefaultDefault_default
