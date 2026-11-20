@@ -231,6 +231,43 @@ impl Wire for Decoded {
     fn arrive(item: IpInput<Buf>) -> IpInput<Buf> {
         item
     }
+    /// Each request read where it lies in its connection's queue
+    /// (`TcpHost::front`, then `discard`), not pulled out by value.
+    fn drain<const M: usize, const H: usize>(
+        host: &mut Host<M, H>,
+        wire: &mut VecDeque<IpInput<Buf>>,
+    ) {
+        while let Some(s) = host.front() {
+            wire.extend(wire_lent(s));
+            host.discard();
+        }
+    }
+}
+
+/// What the other host is given for a lent request: its segment, decoded.
+fn wire_lent(sent: Lent<'_, Buf>) -> Option<IpInput<Buf>> {
+    let Lent::Send {
+        pair,
+        request: IpOutput::Send(out),
+        ..
+    } = sent
+    else {
+        return None;
+    };
+    Some(IpInput::Segment(Incoming {
+        source: pair.local.address,
+        destination: pair.remote.address,
+        source_port: pair.local.port,
+        destination_port: pair.remote.port,
+        arrival: Arrival {
+            segment: out.segment.clone(),
+            broadcast_destination: false,
+            source_valid: true,
+            more: false,
+            ce: false,
+            return_route: None,
+        },
+    }))
 }
 
 /// Segments written as IPv4 packets and read back, checksums included.
