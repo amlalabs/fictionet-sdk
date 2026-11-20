@@ -182,9 +182,10 @@ impl<T> Source<T> for Feed<T> {
 }
 
 fn checksum(bytes: &[u8]) -> u16 {
+    // The IPv4 pseudo-header in one run, as smoltcp sums it.
+    let [high, low] = (bytes.len() as u16).to_be_bytes();
     let mut sum = Internet::new();
-    sum.run(&[127, 0, 0, 1, 127, 0, 0, 1, 0, 6]);
-    sum.run(&(bytes.len() as u16).to_be_bytes());
+    sum.run(&[127, 0, 0, 1, 127, 0, 0, 1, 0, 6, high, low]);
     sum.run(bytes);
     sum.value()
 }
