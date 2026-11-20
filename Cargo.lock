@@ -1289,6 +1289,7 @@ dependencies = [
  "fictionet-core",
  "octets",
  "pnet_packet",
+ "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]
