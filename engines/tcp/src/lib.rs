@@ -930,15 +930,17 @@ impl<
                 self.deliver_event();
             }
         }
-        let left = (self.unsent > 0) | self.fin_ready() | self.deliverable();
-        self.owed = !self.work_room() & left;
+        // What is left is read only without room.
+        self.owed = !self.work_room()
+            && ((self.unsent > 0) | self.fin_ready() | self.deliverable());
     }
 
     /// The end of a step that may have done something: a step that polled
     /// a timer or took an input settles, and so does one with a settle
     /// owed and room for it. Answers whether the step did something.
     fn finish_step(&mut self, did: bool) -> bool {
-        if did | (self.owed & self.work_room()) {
+        // The room is read only when it decides.
+        if did || (self.owed && self.work_room()) {
             self.settle();
             return true;
         }
