@@ -998,6 +998,9 @@ impl<
     }
 
     /// Removes the retired connection in row `at` and its index entry.
+    // Kept out of line: the removed row holds the whole engine, and a
+    // caller that inlined it would carry that frame on every call.
+    #[inline(never)]
     fn collect(&mut self, at: usize) {
         if let Some((pair, row)) = self.connections.remove(at) {
             self.index.remove(&pair);
