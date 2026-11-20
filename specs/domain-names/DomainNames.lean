@@ -18,6 +18,7 @@ included when they constrain this interface.
 | RFC 4343 section 4.2 | Preserve new input labels; existing nodes may retain old or new case or separate copies | `InputCase` |
 | RFC 1035 section 2.3.1 | Preferred labels start with a letter, end with a letter or digit, contain only letters, digits and hyphens; space is the grammar's empty alternative | `preferredLabel`, `preferredName` |
 | RFC 1123 section 2.1 | Host software accepts a digit as a label's first character and supports valid hostnames through at least 63 characters; DNS wire limits still apply | `hostLabel`, `hostName` |
+| RFC 1123 section 2.1 | Check a host string for the dotted-decimal form before looking it up in the DNS; a string of that form is never looked up as a name | `dottedDecimalForm`, `hostIdentity`, `hostIdentity_name_not_dotted`, `hostIdentity_address` |
 | RFC 6066 section 3 | HostName is a nonempty ASCII DNS hostname, without trailing dot or literal IPv4/IPv6; A-labels are accepted | `sniHostName` |
 | RFC 6066 section 3 | Name payloads have a two-octet length, HostName is nonempty, list occupies 1 through 65535 octets, types do not repeat | `ServerName`, `sniListValid` |
 | RFC 5280 section 4.2.1.6 | A DNS identity is stored as dNSName, IA5String preferred syntax updated by RFC 1123; space and DNS-encoded mailboxes are forbidden | `DnsIdentity`, `SanEncoding`, `certificateDnsName` |
@@ -175,6 +176,72 @@ def dottedIPv4 (s : Bytes) : Bool :=
 /-- RFC 6066 section 3: ASCII DNS hostname, no final dot or IP literal.
 IPv6 colons and brackets are already excluded by `hostName`. -/
 def sniHostName (s : Bytes) : Bool := hostName s && !dottedIPv4 s
+
+/-- RFC 1123 section 2.1: the dotted-decimal form "#.#.#.#": four numbers
+separated by dots, whatever their values. -/
+def dottedDecimalForm (s : Bytes) : Bool :=
+  let parts := labels s
+  parts.length == 4 && parts.all (fun p => !p.isEmpty && p.all digit)
+
+/-- RFC 1123 section 2.1: what the string a user entered for a host is. -/
+inductive HostIdentity where
+  /-- "(2) an IP address in dotted-decimal ("#.#.#.#") form". -/
+  | address
+  /-- "(1) a host domain name", to look up in the Domain Name System. -/
+  | name
+  /-- Neither: no address and no host name. -/
+  | neither
+  deriving DecidableEq, Repr
+
+/-- RFC 1034 section 3.1: the name before the final dot of an absolute name. -/
+def withoutRootDot (s : Bytes) : Bytes :=
+  if s.getLast? == some (byte 46) then s.dropLast else s
+
+/-- RFC 1123 section 2.1: "Whenever a user inputs the identity of an Internet
+host, it SHOULD be possible to enter either (1) a host domain name or (2) an
+IP address in dotted-decimal ("#.#.#.#") form. The host SHOULD check the
+string syntactically for a dotted-decimal number before looking it up in
+the Domain Name System." The check comes first and is on the form alone, "a
+full syntactic check ... because a segment of a host domain name is now
+allowed to begin with a digit and could legally be entirely numeric": a
+string of the form #.#.#.# is an address when each number is at most 255
+and nothing otherwise, and is never looked up, since "a valid host name can
+never have the dotted-decimal form #.#.#.#". Any other string is a name to
+look up when it is a host name, with or without the final dot of an
+absolute name (RFC 1034 section 3.1); the name before that dot does not
+have the dotted-decimal form either. -/
+def hostIdentity (s : Bytes) : HostIdentity :=
+  if dottedDecimalForm s then (if dottedIPv4 s then .address else .neither)
+  else
+    let host := withoutRootDot s
+    if hostName host && !dottedDecimalForm host then .name else .neither
+
+/-- RFC 1123 section 2.1: no string of the dotted-decimal form, with or
+without the final dot of an absolute name, is looked up in the Domain Name
+System, and what is looked up is a host name. -/
+theorem hostIdentity_name_not_dotted {s : Bytes} (h : hostIdentity s = .name) :
+    dottedDecimalForm s = false ∧ absoluteHostName s = true ∧
+    dottedDecimalForm (withoutRootDot s) = false := by
+  cases hform : dottedDecimalForm s with
+  | true =>
+    cases h4 : dottedIPv4 s <;> simp [hostIdentity, hform, h4] at h
+  | false =>
+    cases hhost : hostName (withoutRootDot s) with
+    | false => simp [hostIdentity, hform, hhost] at h
+    | true =>
+      cases hdot : dottedDecimalForm (withoutRootDot s) with
+      | true => simp [hostIdentity, hform, hhost, hdot] at h
+      | false => exact ⟨rfl, hhost, rfl⟩
+
+/-- RFC 1123 section 2.1: every dotted-decimal address is recognized as one
+before any lookup. -/
+theorem hostIdentity_address {s : Bytes} (h : dottedIPv4 s = true) :
+    hostIdentity s = .address := by
+  have hf : dottedDecimalForm s = true := by
+    simp only [dottedIPv4, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
+    simp only [dottedDecimalForm, Bool.and_eq_true, beq_iff_eq, List.all_eq_true]
+    exact ⟨h.1, fun p hp => (h.2 p hp).1⟩
+  simp [hostIdentity, hf, h]
 
 /-- RFC 6066 section 3: every name type has a two-octet length-prefixed payload. -/
 structure ServerName where

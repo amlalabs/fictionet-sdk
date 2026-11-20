@@ -1275,7 +1275,7 @@ def responseMessage (cfg : Config) (q : Message) (p : AnswerPlan) : Message :=
       ra := false
       z := 0
       rcode := ⟨p.rcode % 16, Nat.mod_lt _ (by decide)⟩ },
-    (if q.question.length = 1 ∨ (q.opt?.isSome ∧ q.header.opcode.val ≠ 0 ∧
+    (if q.question.length = 1 ∨ (q.header.opcode.val ≠ 0 ∧
         ¬ Dns.UnsupportedQuestionError q.header.opcode p.rcode)
       then q.question else []),
     distinct p.answer, distinct p.authority, responseOpt cfg q.opt? p.rcode⟩
@@ -2930,7 +2930,7 @@ theorem responseWire_questions {origin : Origin} {m : Message} {budget : Nat} {h
     cases hq
     obtain ⟨full, fb, sent, _, _, _, _, hrt, he, hl, _⟩ := h
     have hqs : sent.question = q.question := by
-      rcases (hrt.2.2.2.2.2.1 o ho).2.1 with hsame | ⟨hop, hlen, _⟩ | ⟨herr, _⟩
+      rcases hrt.2.2.2.2.1 with hsame | ⟨hop, hlen, _⟩ | ⟨herr, _⟩
       · exact hsame
       · omega
       · exact (herr.1 hvalid.1).elim
@@ -3876,10 +3876,11 @@ theorem twoQuestion_formErr_writes : Writes (serverOutput twoQuestionConfig exam
   have encodes : Dns.Encodes twoQuestionFormErr twoQuestionFormErrBytes :=
     ⟨⟨twoQuestionFormErr, senderDecodes_to (by decide +kernel), rfl⟩, by decide +kernel, sender⟩
   have responds : Dns.ResponseTo twoQuestionQuery twoQuestionFormErr := by
-    refine ⟨rfl, rfl, rfl, rfl, (fun h => absurd h (by decide)), ?_, ?_, sender⟩
+    refine ⟨rfl, rfl, rfl, rfl, Or.inr (Or.inl ⟨rfl, by decide, List.nil_sublist _⟩),
+      (fun h => absurd h (by decide)), ?_, ?_, sender⟩
     · intro o ho
       cases ho
-      exact ⟨⟨_, rfl, rfl⟩, Or.inr (Or.inl ⟨rfl, by decide, List.nil_sublist _⟩), by decide⟩
+      exact ⟨⟨_, rfl, rfl, rfl⟩, by decide⟩
     · refine ⟨?_, ?_, ?_, ?_, ?_⟩
       · intro a ha
         rw [records] at ha
@@ -3908,7 +3909,7 @@ theorem copied_multiple_questions_rejected : ¬ ∃ out, Writes (.respond exampl
     { twoQuestionFormErr with question := twoQuestionQuery.question }
     (responseBudget twoQuestionConfig exampleUdp twoQuestionQuery) []) out := by
   rintro ⟨out, full, fb, sent, packetized, truncation⟩
-  have sender := truncation.1.2.2.2.2.2.2.2
+  have sender := truncation.1.2.2.2.2.2.2.2.2
   have bound := sender.2.2.2.2.2.2.2.2.2
   have hh := packetized.1
   have hq := packetized.2.1
