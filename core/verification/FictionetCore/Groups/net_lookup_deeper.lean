@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.net_lookup_Node
+public import FictionetCore.Groups.routes_Prefix
 public import FictionetCore.Groups.net_lookup_bit
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

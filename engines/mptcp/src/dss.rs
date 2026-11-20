@@ -41,14 +41,6 @@ pub fn resolve_checked(idsn: u64, reference: u64, field: Sequence) -> Option<u12
     }
 }
 
-/// Lifts a DSN with the engine model's zero floor.
-///
-/// Use [`resolve_checked`] to distinguish a pre-origin field from the IDSN.
-#[inline]
-pub fn resolve(idsn: u64, reference: u64, field: Sequence) -> u128 {
-    resolve_checked(idsn, reference, field).unwrap_or(0)
-}
-
 #[inline]
 fn add_word(sum: &mut Internet, word: u16) {
     let [high, low] = word.to_be_bytes();
@@ -58,6 +50,9 @@ fn add_word(sum: &mut Internet, word: u16) {
 
 /// Computes a DSS mapping checksum over the fixed pseudo-header and payload.
 ///
+/// This is "the standard TCP checksum" (RFC 8684 §3.3.1, RFC 9293 §3.1):
+/// the complement of the one's-complement sum. A sum of all ones is
+/// written as zero; TCP has no all-ones form of zero.
 /// The full 64-bit wire DSN is required even for a short mapping field.
 /// The length is the wire Data-Level Length, including any DATA_FIN octet.
 /// The payload contains only the covered TCP data.
@@ -73,21 +68,20 @@ pub fn checksum(dsn: u64, ssn: u32, length: u16, payload: &[u8]) -> u16 {
     add_word(&mut sum, length);
     add_word(&mut sum, 0);
     sum.run(payload);
-    let value = sum.value();
-    if value == 0 {
-        return u16::MAX;
-    }
-    value
+    sum.value()
 }
 
-/// Checks a mapping checksum, accepting both one's-complement zero values.
+/// Checks a mapping checksum as a TCP receiver does: the one's-complement
+/// sum over the pseudo-header, the checksum field and the payload is all
+/// ones. When the sum without the field is all ones, both zero and all
+/// ones in the field pass.
 #[inline]
 pub fn checksum_valid(dsn: u64, ssn: u32, length: u16, payload: &[u8], value: u16) -> bool {
     let expected = checksum(dsn, ssn, length, payload);
     if expected == value {
         return true;
     }
-    expected == u16::MAX && value == 0
+    expected == 0 && value == u16::MAX
 }
 
 /// Whether MP_CAPABLE enabled mapping checksums on the connection.
@@ -334,23 +328,38 @@ mod tests {
     #[test]
     fn short_dsn_lifts_across_wrap_with_reordering() {
         let idsn = 0x0123_4567_ffff_fff0;
-        assert_eq!(resolve(idsn, 15, Sequence::Short(0x0000_0003)), 19);
-        assert_eq!(resolve(idsn, 19, Sequence::Short(0xffff_ffff)), 15);
+        assert_eq!(
+            resolve_checked(idsn, 15, Sequence::Short(0x0000_0003)),
+            Some(19)
+        );
+        assert_eq!(
+            resolve_checked(idsn, 19, Sequence::Short(0xffff_ffff)),
+            Some(15)
+        );
     }
 
     #[test]
     fn antipodal_fields_keep_the_reference_epoch() {
-        assert_eq!(resolve(0, 0, Sequence::Short(1 << 31)), 1 << 31);
-        assert_eq!(resolve(0, 1 << 31, Sequence::Short(0)), 0);
-        assert_eq!(resolve(0, 0, Sequence::Long(1 << 63)), 1 << 63);
-        assert_eq!(resolve(0, 1 << 63, Sequence::Long(0)), 0);
+        assert_eq!(
+            resolve_checked(0, 0, Sequence::Short(1 << 31)),
+            Some(1 << 31)
+        );
+        assert_eq!(resolve_checked(0, 1 << 31, Sequence::Short(0)), Some(0));
+        assert_eq!(
+            resolve_checked(0, 0, Sequence::Long(1 << 63)),
+            Some(1 << 63)
+        );
+        assert_eq!(resolve_checked(0, 1 << 63, Sequence::Long(0)), Some(0));
     }
 
     #[test]
     fn long_dsn_promotes_past_the_machine_word() {
-        assert_eq!(resolve(u64::MAX, 1, Sequence::Long(0)), 1);
-        assert_eq!(resolve(0, u64::MAX, Sequence::Long(0)), 1 << 64);
-        assert_eq!(resolve(1, 0, Sequence::Long(0)), 0);
+        assert_eq!(resolve_checked(u64::MAX, 1, Sequence::Long(0)), Some(1));
+        assert_eq!(
+            resolve_checked(0, u64::MAX, Sequence::Long(0)),
+            Some(1 << 64)
+        );
+        assert_eq!(resolve_checked(1, 0, Sequence::Long(0)), None);
     }
 
     #[test]
@@ -366,8 +375,8 @@ mod tests {
     }
 
     #[test]
-    fn checksum_writes_all_ones_and_accepts_both_zero_encodings() {
-        assert_eq!(checksum(0, 0, 2, &[0xff, 0xfd]), u16::MAX);
+    fn checksum_writes_zero_for_an_all_ones_sum_and_accepts_both_encodings() {
+        assert_eq!(checksum(0, 0, 2, &[0xff, 0xfd]), 0);
         assert!(checksum_valid(0, 0, 2, &[0xff, 0xfd], 0));
         assert!(checksum_valid(0, 0, 2, &[0xff, 0xfd], u16::MAX));
         assert!(!checksum_valid(0, 0, 2, &[0xff, 0xfd], 1));

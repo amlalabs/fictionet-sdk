@@ -30,8 +30,8 @@ def dss.checksum_valid
   let expected ← dss.checksum dsn ssn length payload
   if expected = value
   then ok true
-  else if expected = core.num.U16.MAX
-       then ok (value = 0#u16)
+  else if expected = 0#u16
+       then ok (value = core.num.U16.MAX)
        else ok false
 
 end fictionet_engine_mptcp

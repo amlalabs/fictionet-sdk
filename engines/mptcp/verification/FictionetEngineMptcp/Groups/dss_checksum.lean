@@ -50,9 +50,6 @@ def dss.checksum
   let (_, sum9) ←
     fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
       sum8 payload
-  let value ← fictionet_codec.checksum.Internet.value sum9
-  if value = 0#u16
-  then ok core.num.U16.MAX
-  else ok value
+  fictionet_codec.checksum.Internet.value sum9
 
 end fictionet_engine_mptcp

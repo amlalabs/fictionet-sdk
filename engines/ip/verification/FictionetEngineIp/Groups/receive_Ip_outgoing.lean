@@ -2,10 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
+public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_LOOPBACK6
 public import FictionetEngineIp.Groups.config_usable_source6
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Held_bytes
@@ -76,12 +77,12 @@ def receive6.Ip.echo6
   := do
   let sender ←
     match c.source with
-    | types.Address.V4 _ => ok 0#u128
-    | types.Address.V6 a => ok a
+    | fictionet_core.net.header.Address.V4 _ => ok 0#u128
+    | fictionet_core.net.header.Address.V6 a => ok a
   let «to» ←
     match c.destination with
-    | types.Address.V4 _ => ok 0#u128
-    | types.Address.V6 a => ok a
+    | fictionet_core.net.header.Address.V4 _ => ok 0#u128
+    | fictionet_core.net.header.Address.V6 a => ok a
   if (sender = 0#u128) || (sender = config.LOOPBACK6)
   then
     let self1 ← receive6.Ip.free_released bufferBufferInst self released
@@ -108,8 +109,8 @@ def receive6.Ip.echo6
         let (taken, self2) ←
           receive.Ip.outgoing bufferBufferInst self1
             {
-              source := (types.Address.V6 a),
-              destination := (types.Address.V6 sender),
+              source := (fictionet_core.net.header.Address.V6 a),
+              destination := (fictionet_core.net.header.Address.V6 sender),
               tos := 0#u8,
               hop_limit := self.hop_limit,
               options :=
@@ -140,8 +141,8 @@ def receive6.Ip.echo6
       let (taken, self2) ←
         receive.Ip.outgoing bufferBufferInst self1
           {
-            source := (types.Address.V6 «to»),
-            destination := (types.Address.V6 sender),
+            source := (fictionet_core.net.header.Address.V6 «to»),
+            destination := (fictionet_core.net.header.Address.V6 sender),
             tos := 0#u8,
             hop_limit := self.hop_limit,
             options :=

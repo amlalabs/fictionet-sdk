@@ -4,9 +4,10 @@ use std::rc::Rc;
 
 use etherparse::{Ipv4Slice, Ipv6Slice};
 use fictionet_codec::{checksum::Internet, parse::Bytewise, parse::Span};
+pub use fictionet_core::net::Address;
 pub use fictionet_engine_ip::{
-    Address, Buffer, Config, Delivery, Frame, Held, Ip, LinkCast, List, Local4, Message, Output,
-    Prefix6, Send, Set256,
+    Buffer, Config, Delivery, Frame, Held, Ip, LinkCast, List, Local4, Message, Output, Prefix6,
+    Send, Set256,
 };
 
 pub const HOST4: u32 = u32::from_be_bytes([192, 0, 2, 1]);
@@ -105,7 +106,7 @@ pub fn config() -> Config {
         mtu6: 1500,
         emtu4: 65535,
         emtu6: 65535,
-        timeout4: 30000,
+        timeout4: 60000,
         slots: 8,
         mdl_beyond_minute: 60000,
         default_ttl: 64,

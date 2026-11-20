@@ -15,8 +15,9 @@ use crate::engine::{
 };
 use crate::options::{pad_options4, put_options4, sendable_options4, strict_route4};
 use crate::send6::{jumbo_inserted, send_payload_length6, write_head6};
-use crate::types::{Address, END, Held};
+use crate::types::{END, Held};
 use crate::wire::{byte_at, put16, put32, put128};
+use fictionet_core::net::Address;
 
 /// Where a datagram goes next, and the route the choice adds, if any.
 pub(crate) struct Hop {
@@ -392,8 +393,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         emtu: u64,
     ) -> bool {
         let first = byte_at(r.payload.bytes(), 0);
-        let solicit = r.initializing & (source == 0) & (r.protocol == 58) & (first == 135);
-        if !(self.config.own6(source) | solicit) {
+        // RFC 4291 2.5.2: the unspecified address is the source "of any
+        // IPv6 packets sent by an initializing host before it has learned
+        // its own address".
+        let unspecified = r.initializing & (source == 0);
+        if !(self.config.own6(source) | unspecified) {
             return false;
         }
         if multicast6(source) {

@@ -68,25 +68,23 @@ theorem malformed_response_rule (cfg : Config) (f : DecodeFailure) (hd : Dns.Hea
   rw [hdec] at hqr' hid hop hrd
   have hcode := responseMessage_rcode cfg (failureMessage f hd) ⟨false, 1, [], []⟩ (by decide)
     (by intro _; decide)
-  refine ⟨hlen, hqr' hqr, he, rfl, hid, hop, hrd, hcode, ?_, ?_, hs⟩
+  refine ⟨hlen, hqr' hqr, he, rfl, hid, hop, hrd, hcode, ?_, ?_, ?_, hs⟩
+  · intro qs hqs
+    have hquestion : (failureMessage f hd).question = qs := by
+      change f.question = qs
+      rw [hr.2.1, hqs]
+      rfl
+    have h := responseMessage_responseQuestions cfg (failureMessage f hd) ⟨false, 1, [], []⟩ hcode
+    change Dns.ResponseQuestions hd.opcode _ _ _ at h ⊢
+    simpa only [hquestion] using h
   · intro hcount
     have hpresent := hr.2.2.1 hcount
     have hopt : (failureMessage f hd).opt? = some (f.knownOpt.getD ⟨512, 0, 0, false, 0, []⟩) := by
       rw [failureMessage_opt, hpresent]
       rfl
-    refine ⟨?_, ?_⟩
-    · refine ⟨⟨cfg.udpReceive, 0, 0, (f.knownOpt.getD ⟨512, 0, 0, false, 0, []⟩).dnssecOk, 0, []⟩, ?_, rfl⟩
-      rw [responseMessage_opt, hopt]
-      rfl
-    · intro qs hqs
-      have hquestion : (failureMessage f hd).question = qs := by
-        change f.question = qs
-        rw [hr.2.1, hqs]
-        rfl
-      have h := responseMessage_responseQuestions cfg (failureMessage f hd) ⟨false, 1, [], []⟩
-        (by simp [hopt]) hcode
-      change Dns.ResponseQuestions hd.opcode _ _ _ at h ⊢
-      simpa only [hquestion] using h
+    refine ⟨⟨cfg.udpReceive, 0, 0, (f.knownOpt.getD ⟨512, 0, 0, false, 0, []⟩).dnssecOk, 0, []⟩, ?_, rfl⟩
+    rw [responseMessage_opt, hopt]
+    rfl
   · intro hzero hcomplete
     have habsent := hr.2.2.2.1 hzero hcomplete
     rw [responseMessage_opt, failureMessage_opt, habsent]

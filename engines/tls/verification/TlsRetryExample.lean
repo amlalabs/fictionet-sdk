@@ -540,6 +540,10 @@ def serverPolicy : Tls.ServerPolicy where
   earlyTicketSource := fun _ _ _ _ _ h => by cases h
   recognizesName := fun _ => True
   transport := .stream
+  zeroRttAccepted := []
+  apparentReplay := fun _ => False
+  replayRecorded := fun _ h => by cases h
+  replayKeyValidated := fun _ _ _ => Iff.rfl
 
 theorem versionParses : Tls.supportedVersionsSH.Parses [3, 4] 0x0304 := by
   simp +decide [Tls.supportedVersionsSH, Tls.Grammar.Parses, Tls.u16G]

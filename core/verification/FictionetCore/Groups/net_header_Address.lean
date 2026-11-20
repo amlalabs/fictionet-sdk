@@ -37,6 +37,22 @@ def endpoints.Address.is_v4 (self : net.header.Address) : Result Bool := do
   | net.header.Address.V4 _ => ok true
   | net.header.Address.V6 _ => ok false
 
+/-- [fictionet_core::endpoints::{fictionet_core::net::header::Address}::is_v6]:
+    Source: 'core/src/endpoints.rs'
+    Visibility: public -/
+def endpoints.Address.is_v6 (self : net.header.Address) : Result Bool := do
+  match self with
+  | net.header.Address.V4 _ => ok false
+  | net.header.Address.V6 _ => ok true
+
+/-- [fictionet_core::endpoints::{fictionet_core::net::header::Address}::octets]:
+    Source: 'core/src/endpoints.rs'
+    Visibility: public -/
+def endpoints.Address.octets (self : net.header.Address) : Result Std.U64 := do
+  match self with
+  | net.header.Address.V4 _ => ok 4#u64
+  | net.header.Address.V6 _ => ok 16#u64
+
 /-- [fictionet_core::endpoints::{fictionet_core::net::header::Address}::same]:
     Source: 'core/src/endpoints.rs'
     Visibility: public -/

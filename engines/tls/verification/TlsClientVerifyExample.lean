@@ -263,7 +263,8 @@ theorem cvEnvironment_signing : SigningEnvironment crypto postConfig cvEnvironme
     have ed : Tls.signatureParameters 0x0807 = some .ed25519 := by rfl
     simp [Tls.TlsSignatureVerifies, ed, cvEnvironment, engineEnvironment, exampleBase,
       exampleSignatures]
-  keyCompatible _ _ _ := by simp [cvEnvironment, engineEnvironment, certFacts, exampleFacts]
+  keyCompatible _ _ compatible := by
+    simpa [cvEnvironment, engineEnvironment, certFacts, exampleFacts, crypto] using compatible
   chains chain mem := by
     simp only [cvEnvironment, engineEnvironment, certFacts, List.mem_singleton] at mem
     subst mem

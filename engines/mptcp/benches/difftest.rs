@@ -120,9 +120,7 @@ fn covered(payload: &[u8]) -> Vec<u8> {
 }
 
 fn reference(bytes: &[u8]) -> u16 {
-    let value = u16::from_be_bytes(internet_checksum::checksum(bytes));
-    // RFC 8684 writes the all-ones form of zero; both are valid.
-    if value == 0 { u16::MAX } else { value }
+    u16::from_be_bytes(internet_checksum::checksum(bytes))
 }
 
 #[divan::bench(args = ["ours", "internet-checksum"])]

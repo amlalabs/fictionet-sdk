@@ -306,8 +306,8 @@ fn sends_are_the_segments_an_independent_parser_reads() {
         assert_eq!(send.hop_limit, Some(33));
         assert!(send.dont_fragment);
         assert!(send.options.is_empty());
-        assert!(send.source.same(&ip::Address::V4(A4)));
-        assert!(send.destination.same(&ip::Address::V4(B4)));
+        assert!(send.source.same(&Address::V4(A4)));
+        assert!(send.destination.same(&Address::V4(B4)));
         let bytes = send.payload.bytes();
         let fields = Fields {
             seq,
@@ -448,8 +448,8 @@ fn a_path_mtu_goes_up_once_for_its_path() {
     // high six bits of the TOS octet, whatever the ECN bits are.
     for tos in 0..=255u8 {
         let up = path_up(ip::PathNotice {
-            source: ip::Address::V4(A4),
-            destination: ip::Address::V4(B4),
+            source: Address::V4(A4),
+            destination: Address::V4(B4),
             tos,
             mtu: 1280,
         });
@@ -472,8 +472,8 @@ fn a_path_mtu_goes_up_once_for_its_path() {
     }
     // IPv6 keys it on the addresses alone (RFC 8201 5.2).
     let up = path_up(ip::PathNotice {
-        source: ip::Address::V6(1),
-        destination: ip::Address::V6(2),
+        source: Address::V6(1),
+        destination: Address::V6(2),
         tos: 0xb8,
         mtu: 1400,
     });
@@ -516,11 +516,11 @@ fn icmp_errors_name_the_quoted_pair() {
         };
         let e = ip::TransportError {
             control: ip::Control {
-                source: ip::Address::V4(B4),
-                destination: ip::Address::V4(A4),
+                source: Address::V4(B4),
+                destination: Address::V4(A4),
                 hop_limit: 64,
                 fragment_header: false,
-                spec_dest: Some(ip::Address::V4(A4)),
+                spec_dest: Some(Address::V4(A4)),
                 header: all(&Buf(Rc::from([0u8; 20]))),
                 bytes: all(&buf),
             },
@@ -626,7 +626,7 @@ fn ip_config(address: u32) -> IpConfig {
         mtu6: 1500,
         emtu4: 65535,
         emtu6: 65535,
-        timeout4: 30000,
+        timeout4: 60000,
         slots: 4,
         mdl_beyond_minute: 60000,
         default_ttl: 64,

@@ -12,8 +12,8 @@ import Asn1ProtoSpec
 Section numbers refer to RFC 8446. Names are in `TlsEngine` unless
 qualified. Wire rules are named at their definitions in `TlsProtoSpec`,
 `X509ProtoSpec` and `KeysProtoSpec`; service assumptions with mandatory
-TLS semantics have predicates here. This endpoint does not claim the
-section 8 multi-server replay policy, older-version handshakes, or a proof
+TLS semantics have predicates here. This endpoint does not claim
+older-version handshakes or a proof
 of cryptographic primitive security. Every run starts with `Supported`;
 local progress is required by `Obligation`. SHOULD rules intentionally
 required by this existing endpoint profile remain so.
@@ -33,17 +33,17 @@ required by this existing endpoint profile remain so.
 | 4.2 | No duplicate, misplaced or unsolicited response extensions except HRR cookie. | `ExtensionsOk`, `Responses`, `extChecks`, `placements` |
 | 4.2 | Decoded extension values have the exact protocol payload, type and message context; shared grammars decode consistently. | `CodecExtensions`, `ExtValue.Parses`, `ExtValue.protocol_valid`, `ReceiveHandshake.client_extensions`, `ReceiveHandshake.alpn` |
 | 4.2.1 | Advertise TLS 1.3 supported_versions, ignore Tls.ClientHello.legacy_version, select only an offered version, and reject older handshakes. | `SentHello`, `helloChecks`, `commonHelloChecks`, `SentServerHello` |
-| 4.2.2 | Initial ClientHello has no cookie; retry copies the cookie exactly. | `SentHello`, `RetryHello`, `RetryChecks` |
+| 4.2.2 | Initial ClientHello has no cookie, and one received with a cookie is refused (illegal_parameter); retry copies the cookie exactly. | `SentHello`, `cookieChecks`, `RetryHello`, `RetryChecks` |
 | 4.2.3 | Advertised signatures are supported, SHA-1 is last, and unallocated legacy algorithms are never offered or used. | `SentHello`, `SenderChecks`, `unallocatedSignature`, `legacySignature`, `cvChecks`, `SentVerify` |
-| 4.2.3 | Both PSS families use the scheme's digest for signing and MGF1 with digest-sized salt and the matching key OID; certificate PSS parameters are DER, with exact signing-key parameter equality for PSS keys when present. | `Crypto.keyCompatible`, `CertificateServicesOk`, `Tls.PssCertificateParametersOk`, `Tls.TlsSignatureVerifies` |
-| 4.2.5 | OID filters are unique, well formed, exclude anyExtendedKeyUsage, and recognized filters match all values. | `messageChecks`, `SentCertificate`, `Crypto.matchesFilter`, `Tls.CertificateRequestOk`, `Tls.CertFacts.keyUsageMatching`, `Tls.CertFacts.extendedKeyUsageMatching` |
+| 4.2.3 | Both PSS families use the scheme's digest for signing and MGF1 with digest-sized salt and the matching key OID; certificate PSS parameters are DER, with exact signing-key parameter equality for PSS keys when present. | `Crypto.keyCompatible`, `CertificateServicesOk`, `Tls.SchemeKey`, `Tls.EntryKey`, `Tls.PssCertificateParametersOk`, `Tls.TlsSignatureVerifies` |
+| 4.2.5 | OID filters are unique, well formed, exclude anyExtendedKeyUsage, and recognized filters match all values. | `messageChecks`, `filterChecks`, `SentCertificate`, `Crypto.matchesFilter`, `Tls.CertificateRequestOk`, `Tls.CertFacts.keyUsageMatching`, `Tls.CertFacts.extendedKeyUsageMatching` |
 | 4.2.6, 4.3.2 | No post-handshake request without the offer; no server post_handshake_auth extension. | `requestChecks`, `extChecks`, `placements` |
 | 4.2.7 | Server group preferences are not exposed before handshake completion. | `commitMessage`, `messageEffects`, `Tls.RuntimeTraceOk` |
 | 4.2.8 | Client shares use distinct offered groups in order; separate preparations consume separate fresh-source draws and produce group-valid public values. | `SentHello`, `Step.share`, `GroupServicesOk` |
 | 4.2.8 | HRR selects an offered group absent from shares; retry replaces the list with one share; ServerHello selects that group. | `RetryChecks`, `RetryHello`, `ServerChecks`, `SentServerHello` |
 | 4.2.8.1, 4.2.8.2 | Validate finite-field public ranges and NIST points; use full-width group encodings. | `GroupServicesOk`, `Tls.ShareValid`, `Tls.FfdheShare`, `Tls.UncompressedPoint`, `Tls.SentShareValid` |
 | 4.2.9 | PSK offers require modes; use only offered modes; psk_ke has no share and psk_dhe_ke has shares. | `helloChecks`, `ServerChecks`, `SentServerHello`, `placements` |
-| 4.2.10 | Early keys use the first PSK; ticket ages are fresh; accepted early data retains the PSK's suite/version/ALPN. | `SentHello`, `earlyPsk`, `EarlyParameters`, `eeChecks`, `installEarly` |
+| 4.2.10 | Early keys use the first PSK; early_data without pre_shared_key is refused (missing_extension); ticket ages are fresh; accepted early data retains the PSK's suite/version/ALPN. | `SentHello`, `helloChecks`, `earlyPsk`, `EarlyParameters`, `eeChecks`, `installEarly` |
 | 4.2.10 | Reject/skip early data or acknowledge it only with valid matching parameters; retry removes early_data. | `eeChecks`, `RetryHello`, `Skippable`, `ReceiveRecord`, `earlyAllowed` |
 | 4.2.10, A.2 | Accepted early records use normal errors: a record the early key does not open ends the connection with bad_record_mac, with no handshake-key retry; ordinary application input cannot silently resend rejected early data. | `ReceiveRecord`, `ReceiveRecord.badMac`, `contentChecks`, `Input`, `Step.application` |
 | 4.2.11 | pre_shared_key is last; binder count equals identity count; validate selected binder before accepting the PSK. | `helloChecks`, `SentHello`, `binderTranscript`, `binder`, `SelectedBinder`, `Step.invalidSelectedBinder` |
@@ -62,7 +62,7 @@ required by this existing endpoint profile remain so.
 | 4.4.3 | CertificateVerify immediately follows a nonempty certificate, uses a compatible nonlegacy signature offered by the peer unless a server cannot produce a valid chain without unsupported algorithms, and verifies the exact side-specific content. | `nextPhase`, `cvContent`, `cvChecks`, `SentVerify`, `ChainSigned`, `Tls.TlsSignatureVerifies` |
 | 4.4.4 | Verify Finished over the correct side's traffic secret and transcript; failure is decrypt_error; following traffic uses application keys. | `finishedBase`, `finished`, `messageChecks`, `installApplication`, `readTraffic`, `writeTraffic` |
 | 4.5 | Only the client sends EndOfEarlyData, after accepted early data and verified server Finished, under early keys. | `nextPhase`, `messageChecks`, `recordTraffic`, `commitMessage` |
-| 4.6.1 | Resume with the same hash and valid new SNI; application sees the new SNI; ticket lifetime/cache use does not exceed seven days. | `SentHello`, `ServerChecks`, `messageEffects`, `ticketPsk`, `SenderChecks` |
+| 4.6.1 | Resume with the same hash and valid new SNI; application sees the new SNI; ticket lifetime/cache use does not exceed seven days, and a received ticket_lifetime over seven days is refused (illegal_parameter). | `SentHello`, `ServerChecks`, `messageEffects`, `ticketPsk`, `SenderChecks`, `ticketChecks` |
 | 4.6.1 | Generate fresh ticket_age_add and unique nonces; ignore unknown ticket extensions; derive each ticket's PSK from the saved resumption master and nonce. | `SenderChecks`, `State.ticketNonces`, `extChecks`, `ticketPsk` |
 | 4.6.1 | Limit early application bytes independently of padding/type bytes. | `earlyLimit`, `Step.earlyApplication`, `Deliver.application`, `State.earlySent`, `State.earlyReceived` |
 | 4.6.2 | Answer every post-handshake request with consecutive authentication messages; empty Certificate plus Finished declines; request contexts disambiguate delayed responses. | `requestFor`, `startResponse`, `nextPhase`, `State.response`, `Obligation` |
@@ -84,6 +84,7 @@ required by this existing endpoint profile remain so.
 | 7.2, 7.3 | Update traffic secret using traffic upd; derive key/IV from the current directional secret. | `commitMessage`, `keyBytes`, `nonce` |
 | 7.4.1, 7.4.2 | Preserve the full FFDHE/ECDHE shared-secret width, including leading zeros; reject all-zero X25519/X448. | `SharedSecretOk`, `GroupServicesOk`, `ServerChecks`, `agreement` |
 | 7.5 | Use exporter_master_secret unless early use is explicitly requested, and only once it is installed; absent and empty contexts are equivalent. | `Input.exporter`, `Input.earlyExporter`, `exporter`, `Step.exporter`, `Step.earlyExporter`, `exporter_enabled` |
+| 8, 8.2 | A server instance accepts 0-RTT for the same 0-RTT handshake at most once; an apparent replay is answered by rejecting 0-RTT, never by an abort; the record's key comes only from validated sections of the ClientHello. | `ReplayRecord`, `Config.replay`, `SenderChecks`, `Tls.ZeroRttValidatedEq`, `Tls.instanceZeroRttOk_of_policies` |
 | 9.1 | Support required AES-GCM, RSA and ECDSA schemes and secp256r1. | `Supported` |
 | 9.2 | Implement mandatory extensions; signatures/groups accompany non-PSK hellos; groups and shares occur together; server rejects missing requirements. | `Tls.MandatoryExt`, `Tls.Recognition`, `helloChecks`, `extChecks` |
 | 9.3 | Support advertised parameters and ignore unknown offers and ticket extensions. | `Supported`, `SentHello`, `ServerChecks`, `extChecks`, `interpreted` |
@@ -166,9 +167,11 @@ services; RFC 8446 placement and request correlation are enforced here.
 Unknown ClientHello and ticket extensions are ignored. The
 RFC-defined PSK-only, PSK with DHE, certificate, early-data, retry-cookie,
 client-authentication and post-handshake paths are all choices in the relation.
-Shared replay protection across connections and server instances is the
-server deployment responsibility of section 8; choosing early acceptance
-requires that deployment policy in addition to the section 4 checks here.
+Section 8: a server accepts early data only for a ClientHello its
+instance's 0-RTT record does not report (`Config.replay`, `SenderChecks`).
+The record is the instance's state across connections; `ReplayRecord`
+states what it must hold, and `Tls.instanceZeroRttOk_of_policies` gives the
+at-most-once rule for an instance whose record is kept.
 SHOULD and RECOMMENDED requirements are required in this specification.
 MAY alternatives have separate transitions or explicit disjunctions, with no
 free pass/fail input that can bypass authentication or mandatory checks.
@@ -538,9 +541,6 @@ structure Crypto where
   value. Key Usage matches by bit inclusion; Extended Key Usage matches by
   key-purpose OID inclusion. Extra certificate values remain allowed. -/
   matchesFilter : Bytes → OidFilter → Bool
-  /-- Section 4.2.5: the EKU filter must not request anyExtendedKeyUsage.
-  Other OID value syntax is the PKI library grammar for that OID. -/
-  filterWellFormed : OidFilter → Bool
   /-- Section 4.4.2.1: OCSP verification includes freshness at this time. -/
   ocsp : Bytes → Bytes → Nat → Bool
   fresh : Nat → Nat → Bytes
@@ -594,6 +594,23 @@ structure Credential where
   schemes : List UInt16
   certificateType : UInt8 := 0
   deriving DecidableEq, Repr
+
+/-- RFC 8446 section 8: the server instance's record of the 0-RTT handshakes
+it accepted before this connection ("The server MUST ensure that any
+instance of it ... would accept 0-RTT for the same 0-RTT handshake at most
+once"). `accepted` holds their ClientHellos. `apparent` is the record's
+answer for a ClientHello, an apparent replay; a store with false positives
+(section 8.2, "such as Bloom filters") answers yes for more than it
+recorded. `recorded`: it answers yes for every ClientHello it accepted
+0-RTT for. `keyValidated`: section 8.2, "The server MUST derive the storage
+key only from validated sections of the ClientHello"
+(`Tls.ZeroRttValidatedEq`). The default is the record of an instance that
+has accepted no 0-RTT. -/
+structure ReplayRecord where
+  accepted : List ClientHello := []
+  apparent : ClientHello → Bool := fun _ => false
+  recorded : ∀ ch ∈ accepted, apparent ch = true := by simp
+  keyValidated : ∀ ch ch', Tls.ZeroRttValidatedEq ch ch' → apparent ch = apparent ch' := by simp
 
 /-- Parameter support is not a hardcoded single-suite profile. Section 9.1's
 mandatory and recommended algorithms constrain Config at initialization.
@@ -651,6 +668,10 @@ structure Config where
   quic_transport_parameters, so over a byte stream it refuses the extension
   with unsupported_extension. -/
   quicCapable : Bool := false
+  /-- Section 8: the server instance's 0-RTT record when this connection
+  starts. A server accepts early data only for a ClientHello the record
+  does not report (`SenderChecks`). -/
+  replay : ReplayRecord := {}
 
 /-- RFC 8446 sections 7.4.1 and 7.4.2: shared secrets preserve their
 group's full width, including leading zeros; X25519 and X448 all-zero
@@ -706,7 +727,9 @@ for the X.509 path specification (RFC 8446 section 4.4.2.4). The key read
 from a certificate entry is no longer than the entry: an X.509
 subjectPublicKeyInfo is a field of the certificate (RFC 5280 section
 4.1.2.7) and a raw public-key entry is the SubjectPublicKeyInfo itself
-(RFC 7250 section 3). -/
+(RFC 7250 section 3). A key the service calls compatible with a scheme is a
+key of the kind section 4.2.3 defines the scheme for: the rsaEncryption or
+RSASSA-PSS OID, the ECDSA curve, the EdDSA key (`Tls.SchemeKey`). -/
 def CertificateServicesOk (k : Crypto) (cfg : Config) : Prop :=
   (∀ bytes, k.certificateSyntax 0 bytes = true ↔ Tls.DerX509v3 bytes) ∧
   (∀ bytes, k.certificateSyntax 2 bytes = true ↔ Tls.DerSubjectPublicKeyInfo bytes) ∧
@@ -718,7 +741,9 @@ def CertificateServicesOk (k : Crypto) (cfg : Config) : Prop :=
   X509Spec.Path.TlsCertificate.ServiceOk cfg.x509 cfg.trustStore k.x509 ∧
   (∀ alg key tbs signature, cfg.x509.signature alg key tbs signature →
     alg.algorithm ∉ weakCertificateSignatures) ∧
-  (∀ bytes, (k.certKey bytes).length ≤ bytes.length)
+  (∀ bytes, (k.certKey bytes).length ≤ bytes.length) ∧
+  (∀ cert scheme, k.keyCompatible cert scheme = true →
+    ∃ key, Tls.EntryKey cert key ∧ Tls.SchemeKey scheme key)
 
 /-- RFC 8446 section 7.1: Codec.label serializes the complete HkdfLabel;
 expandLabel supplies the tls13 prefix before invoking it. -/
@@ -1217,8 +1242,12 @@ def SentHello (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
 
 /-- Receiver checks do not negotiate from legacy_version. A TLS 1.3-only
 endpoint rejects an offer lacking TLS 1.3. The optional share-list checks a
-server MAY perform are deliberately not acceptance requirements.
-RFC 8446 sections 4.1.2 and 4.2. -/
+server MAY perform are deliberately not acceptance requirements. The last
+check is section 4.2.10 ("it MUST supply both the "pre_shared_key" and
+"early_data" extensions"): a hello with early_data and no pre_shared_key
+lacks an extension mandatory for what it negotiates (section 6.2
+"missing_extension"), as `Tls.ClientHelloFault.earlyDataWithoutPsk` states.
+RFC 8446 sections 4.1.2, 4.2 and 4.2.10. -/
 def helloChecks (w : Codec) (ch : ClientHello) : Checks :=
   extChecks w .ch ch.exts ++
   [((∀ e ∈ ch.exts, e.etype = 21 → Tls.PaddingBody e.data), 47),
@@ -1232,7 +1261,25 @@ def helloChecks (w : Codec) (ch : ClientHello) : Checks :=
    ((∀ o, ExtIs w ch.exts 41 (.offeredPsks o) →
       o.identities.length = o.binders.length), 47),
    (ch.legacyVersion ≠ 0x0300, 70),
-   ((∀ ns, ExtIs w ch.exts 0 (.names ns) → (ns.map Tls.ServerName.nameType).Nodup), 47)]
+   ((∀ ns, ExtIs w ch.exts 0 (.names ns) → (ns.map Tls.ServerName.nameType).Nodup), 47),
+   ((Has ch.exts 42 → Has ch.exts 41), 109)]
+
+/-- RFC 8446 section 4.2.2: "Clients MUST NOT use cookies in their initial
+ClientHello in subsequent connections." This endpoint keeps the state of
+every HelloRetryRequest it sends (`State.retry`), so a ClientHello that
+arrives before one carries a cookie this endpoint never issued: a
+semantically invalid message (section 6, illegal_parameter), as
+`Tls.ClientHelloFault.unrequestedCookie` states for a server that keeps
+state. -/
+@[simp] def cookieChecks (c : State) (ch : ClientHello) : Checks :=
+  [((c.retry = none → ¬ Has ch.exts 44), 47)]
+
+/-- RFC 8446 section 4.6.1: "Servers MUST NOT use any value greater than
+604800 seconds (7 days)." A larger ticket_lifetime is a semantically invalid
+field (section 6, illegal_parameter), as
+`Tls.NewSessionTicketFault.lifetime` states. -/
+@[simp] def ticketChecks (t : NewSessionTicket) : Checks :=
+  [(t.ticketLifetime.toNat ≤ 604800, 47)]
 
 /-- All fields not explicitly permitted to change remain identical, including
 extension order. Only incompatible PSKs may be removed; ages and binders are
@@ -1312,9 +1359,7 @@ def SelectedBinder (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
 
 /-- RFC 8446 sections 4.1.2, 4.1.4 and 4.2.2. The HelloRetryRequest `hrr`
 itself asks for a change to the ClientHello `ch`: it requests a group, or
-carries a cookie `ch` did not already carry. A server can receive a first
-ClientHello with a cookie (section 4.2.2, stateless retry); echoing that
-same cookie alone would ask for nothing. -/
+carries a cookie `ch` did not already carry. -/
 abbrev RetryAsks (hrr : ServerHello) (ch : ClientHello) : Prop :=
   Has hrr.exts 51 ∨ ∃ e ∈ hrr.exts, e.etype = 44 ∧ e ∉ ch.exts
 
@@ -1583,6 +1628,25 @@ def requestChecks (w : Codec) (cfg : Config) (c : State) (cr : CertificateReques
    (cr.context ∉ c.requestContexts, 47),
    (c.requestContexts.length < cfg.requestLimit, 80)]
 
+/-- RFC 8446 section 4.2.5 on a received "oid_filters", as the protocol
+states it (`Tls.CertificateRequestFault`). First the syntax: each
+certificate_extension_oid is a DER object identifier, and the values of a
+Key Usage or Extended Key Usage filter are DER for that extension, or empty
+(section 6: a message that "cannot be parsed according to the syntax" gets
+decode_error; `malformedOid`, `malformedKeyUsage`,
+`malformedExtendedKeyUsage`). Then the two rules on a well-formed list: "Any
+given OID MUST NOT appear more than once in the filters list" and "The
+special anyExtendedKeyUsage OID MUST NOT be used in the request"
+(semantically invalid, illegal_parameter; `duplicateOid`, `anyEku`). These
+are the protocol's own predicates, not a verdict of a service. -/
+@[simp] def filterChecks (w : Codec) (cr : CertificateRequest) : Checks :=
+  [((∀ fs, ExtIs w cr.extensions 48 (.filters fs) → ∀ f ∈ fs, Tls.DerOid f.oid ∧
+      (Tls.OidIs f.oid Tls.oidKeyUsage → f.values = [] ∨ ∃ bits, Tls.KeyUsageValues f.values bits) ∧
+      (Tls.OidIs f.oid Tls.oidExtKeyUsage → f.values = [] ∨ ∃ oids, Tls.EkuValues f.values oids)), 50),
+   ((∀ fs, ExtIs w cr.extensions 48 (.filters fs) → (fs.map Tls.OidFilter.oid).Nodup ∧
+      ∀ f ∈ fs, Tls.OidIs f.oid Tls.oidExtKeyUsage → ∀ oids, Tls.EkuValues f.values oids →
+        Tls.derAnyExtendedKeyUsage ∉ oids), 47)]
+
 /-- RFC 8446 sections 4.3.2 and 4.4.2. -/
 def requestFor (c : State) (sender : Side) (context : Bytes) : Option CertificateRequest :=
   if sender = .server then none else
@@ -1801,22 +1865,20 @@ def messageChecks (w : Codec) (k : Crypto) (cfg : Config)
       (match c.firstHello, c.retry with
        | some first, some retry => [(RetryHello w k cfg first retry ch ∧ RetryOrder first ch, 47)]
        | _, _ => []) ++
-      quicChecks cfg ch.exts
+      cookieChecks c ch ++ quicChecks cfg ch.exts
   | .serverHello sh => commonHelloChecks w k c sh ++
       (if sh.random = w.retryRandom then RetryChecks w k c sh else ServerChecks w k cfg c sh) ++
       (if cfg.side = .server ∧ sh.random ≠ w.retryRandom then
         [(SelectedBinder w k cfg now c (helloOf c) sh, 51)] else [])
   | .encryptedExtensions es => eeChecks w cfg now c es
-  | .certificateRequest cr => requestChecks w cfg c cr ++
-      [((∀ fs, ExtIs w cr.extensions 48 (.filters fs) →
-        (fs.map Tls.OidFilter.oid).Nodup ∧ ∀ f ∈ fs, k.filterWellFormed f = true), 47)]
+  | .certificateRequest cr => requestChecks w cfg c cr ++ filterChecks w cr
   | .certificate cert => certificateChecks w k cfg c sender cert
   | .certificateVerify cv => cvChecks w k cfg c sender cv
   | .finished verifyData =>
       [(verifyData.length = c.hash.length, 50),
        (verifyData = finished w k c.hash (finishedBase c sender) (authenticationTranscript c), 51)]
   | .endOfEarlyData => [(c.earlyAccepted = true ∧ c.earlyEnded = false, 10)]
-  | .newSessionTicket t => extChecks w .ticket t.extensions
+  | .newSessionTicket t => extChecks w .ticket t.extensions ++ ticketChecks t
   | .keyUpdate request => [(request = 0 ∨ request = 1, 47)]
 
 /-- Sections 4.1 through 4.6: both roles follow this message order. -/
@@ -1879,7 +1941,11 @@ def SenderChecks (w : Codec) (k : Crypto) (cfg : Config) (now : Nat)
       (∀ ns, ExtIs w es 16 (.protocols ns) → ∀ n ∈ ns, n ∈ cfg.alpn) ∧
       (Has (helloOf c).exts 10 → ∀ group, cfg.groups.head? = some group →
         ¬ offered w (helloOf c) group → ExtIs w es 10 (.groups cfg.groups)) ∧
-      (∀ groups, ExtIs w es 10 (.groups groups) → groups = cfg.groups)
+      (∀ groups, ExtIs w es 10 (.groups groups) → groups = cfg.groups) ∧
+      /- RFC 8446 section 8: 0-RTT is accepted at most once for the same
+      0-RTT handshake, and section 8.2: a server "MUST respond to apparent
+      replay by rejecting 0-RTT". -/
+      (Has es 42 → cfg.replay.apparent (helloOf c) = false)
   | .certificateRequest cr =>
       (c.phase = .connected → cr.context ≠ [] ∧
         cr.context = k.fresh c.randomCounter cr.context.length) ∧
@@ -3026,7 +3092,7 @@ def x509Config : X509Spec.Path.Config where
   recognition := X509Spec.Recognition.full
   nameMatching := x509Matching
   signature _ _ _ _ := False
-  revocation := .unchecked
+  revocation := .requireGood fun _ _ _ _ => .unknown
   legacyCA _ := False
 
 def trustStore : X509Spec.Path.TlsCertificate.TrustStore := ⟨[], []⟩
@@ -3123,7 +3189,7 @@ noncomputable def crypto : Crypto where
   signerKeyParameters _ := none
   beginsPath _ := true
   ownChainValid _ := true
-  keyCompatible _ _ := true
+  keyCompatible cert scheme := decide (∃ key, Tls.EntryKey cert key ∧ Tls.SchemeKey scheme key)
   signingAllowed _ := true
   certificateSyntax kind bytes :=
     if kind = 0 then decide (Tls.DerX509v3 bytes)
@@ -3134,7 +3200,6 @@ noncomputable def crypto : Crypto where
   issuerOf _ _ := true
   oidRecognized _ := false
   matchesFilter _ _ := true
-  filterWellFormed _ := true
   ocsp _ _ _ := true
   fresh _ length := List.replicate length 0
 
@@ -3239,7 +3304,7 @@ theorem supported : Supported codec crypto config := by
       · intro bytes
         simp [crypto]
       · refine ⟨?_, x509Service_ok x509Config trustStore, fun _ _ _ _ accepted => accepted.elim,
-          certKey_crypto⟩
+          certKey_crypto, fun _ _ compatible => by simpa [crypto] using compatible⟩
         intro certificate scheme hash pssKeyOid nonAnchor
         contradiction
   · refine ⟨?_, ?_⟩
@@ -3376,8 +3441,8 @@ def effects : Nat → List Effect
       .parameters 0x1301 none [], .groups []]
   | _ => []
 
-theorem spkiValid : Tls.DerSubjectPublicKeyInfo spki.der.encode := by
-  refine ⟨spki, (by change 1 ≤ 2 ∧ (1 < 2 → 3 < 40); decide), ?_, rfl⟩
+theorem spkiWF : X509Spec.OidValid spki.algorithm.algorithm ∧ spki.der.WF := by
+  refine ⟨(by change 1 ≤ 2 ∧ (1 < 2 → 3 < 40); decide), ?_⟩
   change X509Spec.Der.WF (X509Spec.seqDer [spki.algorithm.der,
     X509Spec.bitsDer spki.subjectPublicKey])
   apply X509Spec.Der.WF.cons
@@ -3401,6 +3466,21 @@ theorem spkiValid : Tls.DerSubjectPublicKeyInfo spki.der.encode := by
       · intro _
         exact ⟨spki.subjectPublicKey, rfl⟩
   · simp [X509Spec.ConsOk, X509Spec.tU, X509Spec.universalConstructed]
+
+theorem spkiValid : Tls.DerSubjectPublicKeyInfo spki.der.encode :=
+  ⟨spki, spkiWF.1, spkiWF.2, rfl⟩
+
+/-- RFC 8446 section 4.2.3 and RFC 8410 section 3: the example key is an
+id-Ed25519 key, the key of scheme ed25519 (0x0807). -/
+@[simp] theorem spkiSchemeKey :
+    ∃ key, Tls.EntryKey spki.der.encode key ∧ Tls.SchemeKey 0x0807 key := by
+  refine ⟨spki, Or.inr ⟨spkiWF.1, spkiWF.2, rfl⟩, ?_⟩
+  have parameters : Tls.signatureParameters 0x0807 = some .ed25519 := rfl
+  simp only [Tls.SchemeKey, parameters]
+  rfl
+
+theorem spkiCompatible : crypto.keyCompatible spki.der.encode 0x0807 = true := by
+  simp [crypto]
 
 theorem publicValid : Tls.ShareValid 29 (publicValue 29) := by
   simp +decide [Tls.ShareValid, publicValue]

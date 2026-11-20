@@ -33,7 +33,7 @@ public import FictionetEngineLink.Groups.types_NdOptions_set
 public import FictionetEngineLink.Groups.arp_Link_arp_request
 public import FictionetEngineLink.Groups.arp_Link_owns4_loop
 public import FictionetEngineLink.Groups.types_Datagram_len
-public import FictionetEngineLink.Groups.types_MAX_ETHERNET_PAYLOAD
+public import FictionetEngineLink.Groups.types_ETHERNET_MTU
 public import FictionetEngineLink.Groups.ordered_Rows_is_empty
 public import FictionetEngineLink.Groups.ordered_Rows_new_closure
 public import FictionetEngineLink.Groups.arp_Link_retain_arp_packet_loop0
@@ -129,6 +129,7 @@ public import FictionetEngineLink.Groups.types_ArpEntry_Insts_CoreCloneClone
 public import FictionetEngineLink.Groups.types_Packet4_Insts_CoreCloneClone
 public import FictionetEngineLink.Groups.types_gcd_loop
 public import FictionetEngineLink.Groups.link_local_address
+public import FictionetEngineLink.Groups.interface_identifier
 public import FictionetEngineLink.Groups.types_Config_reserve
 public import FictionetEngineLink.Groups.engine_Link_impl_now
 public import FictionetEngineLink.Groups.engine_add_unique_loop
@@ -169,6 +170,8 @@ public import FictionetEngineLink.Groups.layer_datagram_len
 public import FictionetEngineLink.Groups.layer_Wire_is_empty
 public import FictionetEngineLink.Groups.layer_datagram_byte
 public import FictionetEngineLink.Groups.layer_ethernet_cast
+public import FictionetEngineLink.Groups.layer_client
+public import FictionetEngineLink.Groups.layer_snap_delivers
 public import FictionetEngineLink.Groups.layer_on_wire
 public import FictionetEngineLink.Groups.layer_Host
 public import FictionetEngineLink.Groups.layer_lifetime_to_wire
@@ -176,8 +179,6 @@ public import FictionetEngineLink.Groups.layer_header_from_body
 public import FictionetEngineLink.Groups.layer_Link_any_assigned_loop
 public import FictionetEngineLink.Groups.layer_Link_ns_sendable
 public import FictionetEngineLink.Groups.layer_Link_wire
-public import FictionetEngineLink.Groups.layer_Host_ticks_loop
-public import FictionetEngineLink.Groups.layer_Host_take_command
 public import FictionetEngineLink.Groups.Shared0Link_Insts_Fictionet_proto_linkNdpReceiverView_configured_mtu
 public import FictionetEngineLink.Groups.Shared0Link_Insts_Fictionet_proto_linkNdpReceiverView_first_hop
 public import FictionetEngineLink.Groups.Shared0Link_Insts_Fictionet_proto_linkNdpReceiverView_tentative
@@ -189,6 +190,10 @@ public import FictionetEngineLink.Groups.layer_extension_length_loop
 public import FictionetEngineLink.Groups.layer_Link_parse_nd_loop
 public import FictionetEngineLink.Groups.layer_Link_addressed_loop
 public import FictionetEngineLink.Groups.layer_decode_arp
+public import FictionetEngineLink.Groups.layer_refused_frame
+public import FictionetEngineLink.Groups.layer_Host_ticks_loop
+public import FictionetEngineLink.Groups.layer_Host_take_command
+public import FictionetEngineLink.Groups.layer_Host_take_frame
 public import FictionetEngineLink.Groups.layer_Host_give_up_loop
 public import FictionetEngineLink.Groups.layer_Host_give_down_loop0_loop0
 public import FictionetEngineLink.Groups.layer_Host_Insts_Fictionet_coreWake_wake

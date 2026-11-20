@@ -85,7 +85,8 @@ def layer.Host.give_down_loop0
     Std.U128 × Std.U64 × Std.U128 × Bool × Bool × Bool × (ordered.Rows
     (types.Delayed B) Y) × (ordered.Rows types.Announcement Z) ×
     (ordered.Rows (types.Output B) O) × (fictionet_core.entropy.Stream
-    fictionet_core.entropy.ChaCha20) × (ordered.Rows (layer.UpItem B) O))
+    fictionet_core.entropy.ChaCha20) × (ordered.Rows (layer.UpItem B) O) ×
+    (Option B))
   := do
   let i1 ← ordered.Rows.impl.len self.link.out
   if i < i1
@@ -113,7 +114,8 @@ def layer.Host.give_down_loop0
         self.link.randomize_at, self.link.retrans_timer, self.link.rs_sent,
         self.link.rs_due, self.link.rs_stopped, self.link.saw_ra,
         self.link.reported_no_routers, self.link.delayed,
-        self.link.announcements, r1, self.link.entropy, self.pending)
+        self.link.announcements, r1, self.link.entropy, self.pending,
+        self.held)
   else
     ok (none, self.link.config, self.link.now, self.link.ipv6_enabled,
       self.link.arp, self.link.arp_pending, self.link.last_arp,
@@ -125,7 +127,8 @@ def layer.Host.give_down_loop0
       self.link.randomize_at, self.link.retrans_timer, self.link.rs_sent,
       self.link.rs_due, self.link.rs_stopped, self.link.saw_ra,
       self.link.reported_no_routers, self.link.delayed,
-      self.link.announcements, self.link.out, self.link.entropy, self.pending)
+      self.link.announcements, self.link.out, self.link.entropy, self.pending,
+      self.held)
 partial_fixpoint
 
 /-- [fictionet_engine_link::layer::{fictionet_engine_link::layer::Host<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::give_down]:
@@ -140,7 +143,7 @@ def layer.Host.give_down
   Result ((Option (layer.Wire B)) × (layer.Host B A P H N Q D R X L Y Z O))
   := do
   let (o, c, i, b, r, r1, r2, r3, r4, r5, r6, rc, r7, r8, r9, r10, i1, i2, i3,
-    i4, i5, i6, i7, i8, b1, b2, b3, r11, r12, r13, s, r14) ←
+    i4, i5, i6, i7, i8, b1, b2, b3, r11, r12, r13, s, r14, o1) ←
     layer.Host.give_down_loop0 coreconvertAsRefBSliceU8Inst corecloneCloneInst
       self 0#usize
   ok (o,
@@ -178,7 +181,8 @@ def layer.Host.give_down
           out := r13,
           entropy := s
         },
-      pending := r14
+      pending := r14,
+      held := o1
     })
 
 end fictionet_engine_link

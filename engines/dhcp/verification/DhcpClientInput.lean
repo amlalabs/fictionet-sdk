@@ -95,7 +95,7 @@ theorem answer_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
       have hi1 := inv_scratch hi0 sc
       have hy := msgOf_yiaddr hd
       have hackfor := ack_for_spec (inst := inst) (cl := cl) h1 hi1 (msgOf bytes m)
-        m.reading.header.yiaddr f.server_id hack hy hfa.server.symm
+        m.reading.header.yiaddr hack hy
       have hfr0 : Frame (msgOf bytes) c s { { s with candidate := none } with scratch := sc } :=
         Frame.of_eq rfl rfl (Or.inl (by simp))
       cases hA : DhcpEngineSpec.ackFor a (msgOf bytes m) with
@@ -205,7 +205,7 @@ theorem input_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
       | Phase.Selecting =>
         match m.reading.kind with
         | fictionet_proto_dhcp.dhcp.MessageType.Offer =>
-          if DhcpEngineSpec.hostAddress (w32 m.reading.header.yiaddr)
+          if Dhcp.hostAddress (w32 m.reading.header.yiaddr)
           then do
             let (o, self2) ← Client.word inst cl { s with index := idx, scratch := sc } m 54#u8
             match o with
@@ -261,24 +261,24 @@ theorem input_spec (hb : AsBytes inst bytes) (hf : Faithful cl (msgOf bytes))
   case Selecting =>
     have hsel : DhcpEngineSpec.actionable c a (msgOf bytes m) =
         ((msgOf bytes m).msgType == .offer && (msgOf bytes m).serverId.isSome &&
-          DhcpEngineSpec.hostAddress (msgOf bytes m).yiaddr) := by
+          Dhcp.hostAddress (msgOf bytes m).yiaddr) := by
       unfold DhcpEngineSpec.actionable
       simp [hrm', hphase, phase]
     cases hk : m.reading.kind
     case Offer =>
       have hoffer : (msgOf bytes m).msgType = .offer := by rw [hty, hk]; rfl
       have hy := msgOf_yiaddr hd
-      by_cases hy0 : DhcpEngineSpec.hostAddress (w32 m.reading.header.yiaddr) = false
+      by_cases hy0 : Dhcp.hostAddress (w32 m.reading.header.yiaddr) = false
       · refine ⟨_, by simp [hy0], a, .discard a _ ?_, h1, hfr1⟩
         rw [hsel, hy, hy0]
         simp
-      have hy1 : DhcpEngineSpec.hostAddress (w32 m.reading.header.yiaddr) = true := by
+      have hy1 : Dhcp.hostAddress (w32 m.reading.header.yiaddr) = true := by
         simpa using hy0
       obtain ⟨w, sc2, hw, hl2, hwv⟩ := word_spec (cl := cl) hb _ m 54#u8 hr1
       have hsid : (msgOf bytes m).serverId = w.map w32 := by
         rw [hwv, msgOf_serverId hd, ← wireOf_opts, addrOpt_wordOf _ _ (by decide)]
         rfl
-      have hy0' : DhcpEngineSpec.hostAddress (msgOf bytes m).yiaddr = true := by
+      have hy0' : Dhcp.hostAddress (msgOf bytes m).yiaddr = true := by
         rw [hy]
         exact hy1
       have h2 := related_scratch h1 sc2 hl2

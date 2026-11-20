@@ -180,7 +180,7 @@ theorem limit4_spec (c : config.Config) (Q S F H : Usize) :
 theorem known_mtu_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
     {xs : List engine.PathMtu} (h : RowsHolds s.paths xs)
     (fam : ∀ e ∈ xs, isV6 e.source = isV6 e.destination)
-    (src dst : types.Address) (tos : U8) :
+    (src dst : fictionet_core.net.header.Address) (tos : U8) :
     ∀ n (i : Usize), xs.length - i.val = n → i.val ≤ xs.length →
       ∃ o, engine.Ip.known_mtu_loop s src dst tos i = ok o ∧
         o.map (·.val) = (((xs.drop i.val).map path).find?
@@ -218,7 +218,7 @@ theorem known_mtu_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
 /-- The Path MTU lookup is the spec's `Machine.knownMtu`. -/
 theorem known_mtu_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (src dst : types.Address) (tos : U8) :
+    (src dst : fictionet_core.net.header.Address) (tos : U8) :
     ∃ o, engine.Ip.known_mtu inst s src dst tos = ok o ∧
       o.map (·.val) = m.knownMtu (isV6 dst) (addr src) (addr dst) tos.val := by
   obtain ⟨xs, h, hm⟩ := rel.paths

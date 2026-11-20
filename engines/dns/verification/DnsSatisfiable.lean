@@ -861,7 +861,7 @@ theorem wwwAnswer_sender : Dns.SenderRules wwwAnswer := by
 theorem wwwAnswer_responseTo : Dns.ResponseTo wwwQuery wwwAnswer := by
   have sender := wwwAnswer_sender
   rw [wwwAnswer_eq] at sender ⊢
-  refine ⟨rfl, rfl, rfl, rfl, fun _ => rfl, ?_, ?_, sender⟩
+  refine ⟨rfl, rfl, rfl, rfl, Or.inl rfl, fun _ => rfl, ?_, ?_, sender⟩
   · intro o ho
     simp [wwwQuery, Dns.Message.opt?] at ho
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -2322,19 +2322,20 @@ end Readers
 SERVFAIL and NOTIMP answers carry the header and the question and nothing
 else (RFC 1035 section 4.1.1). -/
 
-theorem bare_sender (hd : Header) (qs : List Question) (hz : hd.z.val < 4)
+theorem bare_sender (hd : Header) (qs : List Question) (hqr : hd.qr = true) (hz : hd.z.val < 4)
     (hr : hd.rcode.val ≤ Dns.Rcode.refused) (hqs : hd.opcode.val = 0 → qs.length ≤ 1) :
     Dns.SenderRules ⟨hd, qs, [], [], []⟩ := by
-  have hlimit : Dns.Rcode.refused ≤ Dns.Rcode.baseLimit hd.qr := by cases hd.qr <;> decide
+  have hlimit : Dns.Rcode.refused ≤ Dns.Rcode.baseLimit hd.qr := by rw [hqr]; decide
   refine ⟨hz, Or.inl (by simpa [Dns.Message.rcode, Dns.Message.opt?] using Nat.le_trans hr hlimit), ?_, ?_, ?_, ?_, ?_,
     ?_, ?_, hqs⟩ <;> simp [Dns.Message.records, Dns.Message.additionalRRs, Dns.Message.opt?]
 
 theorem bare_responseTo {q : Message} (hq : q.opt? = none) (hd : Header) (qs : List Question)
     (hqr : hd.qr = true) (hid : hd.id = q.header.id) (hop : hd.opcode = q.header.opcode)
     (hrd : hd.rd = q.header.rd) (hz : hd.z.val < 4) (hr : hd.rcode.val ≤ Dns.Rcode.refused)
-    (hqs : hd.opcode.val = 0 → qs.length ≤ 1) :
+    (hqs : hd.opcode.val = 0 → qs.length ≤ 1)
+    (hecho : Dns.ResponseQuestions q.header.opcode hd.rcode.val q.question qs) :
     Dns.ResponseTo q ⟨hd, qs, [], [], []⟩ := by
-  refine ⟨hqr, hid, hop, hrd, fun _ => rfl, ?_, ?_, bare_sender hd qs hz hr hqs⟩
+  refine ⟨hqr, hid, hop, hrd, hecho, fun _ => rfl, ?_, ?_, bare_sender hd qs hqr hz hr hqs⟩
   · intro o ho
     rw [hq] at ho
     cases ho
@@ -2369,11 +2370,11 @@ def wwwServFailBytes : Bytes :=
 theorem wwwServFail_encodes : Dns.Encodes (servFailFor wwwQuery) wwwServFailBytes := by
   rw [wwwServFail_eq]
   exact ⟨⟨_, sender_decodes_to (by decide +kernel), rfl⟩, by decide +kernel,
-    bare_sender _ _ (by decide) (by decide) (by decide)⟩
+    bare_sender _ _ rfl (by decide) (by decide) (by decide)⟩
 
 theorem wwwServFail_responseTo : Dns.ResponseTo wwwQuery (servFailFor wwwQuery) := by
   rw [wwwServFail_eq]
-  exact bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide) (by decide)
+  exact bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide) (by decide) (Or.inl rfl)
 
 /-- Whatever a host that meets the obligations writes for a query's
 response without records is an encoded response to that query, within the
@@ -2517,9 +2518,9 @@ theorem busyOut_eq : busyOut = .respond (.tcp 1) (.query secondQuery) (servFailF
 theorem busyOut_writes : Writes busyOut (Dns.tcpFrame secondServFailBytes) := by
   rw [busyOut_eq, secondServFail_eq]
   refine ⟨secondServFailBytes, responseWire_whole (bare_packetized _ _)
-    (bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide) (by decide)) rfl
+    (bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide) (by decide) (Or.inl rfl)) rfl
     ⟨⟨_, sender_decodes_to (by decide +kernel), rfl⟩, by decide +kernel,
-      bare_sender _ _ (by decide) (by decide) (by decide)⟩ (by decide), rfl⟩
+      bare_sender _ _ rfl (by decide) (by decide) (by decide)⟩ (by decide), rfl⟩
 
 section BusyWrite
 
@@ -2576,7 +2577,7 @@ def notImpBytes : Bytes :=
 /-- The protocol's NOTIMP rule holds of the engine's answer. -/
 theorem notImpMessage_rule : Dns.NotImpResponse statusQuery notImpMessage := by
   rw [notImpMessage_eq]
-  refine ⟨bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide) (by decide), ?_, ?_⟩
+  refine ⟨bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide) (by decide) (Or.inl rfl), ?_, ?_⟩
   · rintro ⟨o, ho, _⟩
     cases ho
   · intro _
@@ -2645,9 +2646,9 @@ theorem notImpRun (h : Obligations impl host) :
   have hw : Writes notImpOut notImpBytes := by
     rw [notImpOut_eq, notImpMessage_eq]
     exact responseWire_whole (bare_packetized _ _)
-      (bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide) (by decide)) rfl
+      (bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide) (by decide) (Or.inl rfl)) rfl
       ⟨⟨_, sender_decodes_to (by decide +kernel), rfl⟩, by decide +kernel,
-        bare_sender _ _ (by decide) (by decide) (by decide)⟩ (by decide)
+        bare_sender _ _ rfl (by decide) (by decide) (by decide)⟩ (by decide)
   refine ⟨?_, h.writeComplete _ ⟨_, hw⟩, ?_⟩
   · simp only [notImpInputs, run_cons, run_nil, o1, o2]
     rfl
@@ -2752,12 +2753,12 @@ theorem formErr_rule : ∀ b, (∃ e, Dns.decodeWith receiverProfile b = .error 
   rw [hdec] at hqr hid hop hrd
   have sender := formErrMsg_sender
   rw [formErrMsg_eq] at sender ⊢
-  refine ⟨hlen, hqr rfl, he, rfl, hid, hop, hrd, rfl, ?_, ?_, sender⟩
-  · intro _
-    refine ⟨⟨⟨4096, 0, 0, false, 0, []⟩, rfl, rfl⟩, ?_⟩
-    intro qs hqs
+  refine ⟨hlen, hqr rfl, he, rfl, hid, hop, hrd, rfl, ?_, ?_, ?_, sender⟩
+  · intro qs hqs
     rw [hqs] at hq
     exact Or.inl (by simpa [badFailure] using hq)
+  · intro _
+    exact ⟨⟨4096, 0, 0, false, 0, []⟩, rfl, rfl⟩
   · intro h0 hc
     exact absurd (hopt0 h0 hc) (by simp [badFailure])
 
@@ -2986,13 +2987,14 @@ theorem oversizedMessage_sender : Dns.SenderRules oversizedMessage := by
   rcases pre with _ | ⟨p, pre⟩ <;> simp_all
 
 theorem oversizedMessage_response : Dns.ResponseTo oversizedQuery oversizedMessage := by
-  refine ⟨rfl, rfl, rfl, rfl, (fun h => absurd h (by decide +kernel)), ?_, ?_,
+  refine ⟨rfl, rfl, rfl, rfl, Or.inr (Or.inl ⟨rfl, by decide +kernel, List.nil_sublist _⟩),
+    (fun h => absurd h (by decide +kernel)), ?_, ?_,
     oversizedMessage_sender⟩
   · intro o ho
     have he : o = ⟨512, 0, 0, false, 0, []⟩ := by
       simpa [oversizedQuery, Dns.Message.opt?] using ho.symm
     subst he
-    exact ⟨⟨_, rfl, rfl⟩, Or.inr (Or.inl ⟨rfl, by decide +kernel, List.nil_sublist _⟩),
+    exact ⟨⟨_, rfl, rfl, rfl⟩,
       by decide +kernel⟩
   · rw [oversizedMessage_eq]
     refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;>
@@ -3063,7 +3065,7 @@ theorem copied_response_unwritable (origin : Origin) :
   | query q =>
     rintro ⟨out, full, fb, sent, hp, ht⟩
     apply copied_questions_conflict full
-    exact ⟨by rw [hp.1]; rfl, hp.2.1, ht.1.2.2.2.2.2.2.2⟩
+    exact ⟨by rw [hp.1]; rfl, hp.2.1, ht.1.2.2.2.2.2.2.2.2⟩
   | malformed f =>
     rintro ⟨out, encoded, _, _⟩
     exact oversized_unwritable encoded.2.2
@@ -3289,7 +3291,7 @@ theorem manyFull_response : Dns.ResponseTo manyQuery manyFull := by
     exact ⟨rfl, rfl, rfl⟩
   have records : manyFull.records = manyAddresses := by
     simp [manyFull, Dns.Message.records, Dns.Message.additionalRRs]
-  refine ⟨rfl, rfl, rfl, rfl, fun _ => rfl, ?_, ?_, ?_⟩
+  refine ⟨rfl, rfl, rfl, rfl, Or.inl rfl, fun _ => rfl, ?_, ?_, ?_⟩
   · intro o ho; cases ho
   · refine ⟨?_, ?_, ?_, ?_, ?_⟩
     · intro a ha b hb _
@@ -3313,11 +3315,11 @@ theorem manyFull_response : Dns.ResponseTo manyQuery manyFull := by
       simp [manyFull, manyQuery]
 
 theorem manySent_response : Dns.ResponseTo manyQuery manySent :=
-  bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide) (by decide)
+  bare_responseTo (by decide) _ _ rfl rfl rfl rfl (by decide) (by decide) (by decide) (Or.inl rfl)
 
 theorem manySent_encodes : Dns.Encodes manySent manySentBytes :=
   ⟨⟨manySent, sender_decodes_to (by decide +kernel), rfl⟩,
-    by decide +kernel, manySent_response.2.2.2.2.2.2.2⟩
+    by decide +kernel, manySent_response.2.2.2.2.2.2.2.2⟩
 
 /-- A required RRSet with 65,536 distinct A records is truncated before
 wire counts are encoded. The same seventeen-octet response works on UDP

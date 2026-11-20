@@ -23,11 +23,12 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.1 | Handle malformed lengths by discard or reset | `HasError`, `Received` |
 | 9293 §3.2 | Accept options at arbitrary octet boundaries | `parseOptions` |
 | 9293 §3.2 | Send MSS only during synchronization | `SendRules` |
-| 9293 §3.4 | Process RST and URG even with an empty receive window | `InWindowOk`, `SyncedActionOk` |
-| 9293 §3.4.1 | Select ISNs using a clock | `IsnClockOk`, `SendOk` |
+| 9293 §3.4 | Process RST and URG even with an empty receive window, for a segment that begins at RCV.NXT | `InWindowOk`, `ActionOk`, `SyncedActionOk` |
+| 9293 §3.4.1 | Select ISNs using a 32-bit clock that counts once every 4 microseconds and takes more than an MSL to cycle | `IsnClockOk`, `IsnClockOk.no_cycle_in_msl`, `SendOk` |
 | 9293 §3.4.1; 6528 §3 | F() of the ISN is not computable from outside (MUST-9) | `IsnKeyedOk`, required by `ValidTrace` when a SYN is sent; `SendOk` puts F() in the ISN. `IsnClockIndependent` makes the timer independent of the seed. For every seed, `LocalConfig.isnOffset` is `EntropySpec.isnHash` over `isnGenerator` (ChaCha20), keyed by `IsnKeyDrawn`. `EntropySpec.Separate` constrains draws only in the supplied model `E`. OPEN: no predicate binds `E` to an implementation's entropy stream, so separation from its actual other draws is not enforced. Secrecy also assumes ChaCha20 is a PRF and the world keeps the seed secret |
 | 9293 §3.5 | Support crossed opens and remember open origin | `crossingSyns`, `ActionOk`, `passiveOpen` |
-| 9293 §3.6 | Retain active-close state for twice the segment lifetime | `CloseOk`, `timeWait`, `twAnchor` |
+| 9293 §3.6 | Retain active-close state for twice the segment lifetime, restarted by the peer's retransmitted FIN | `CloseOk`, `timeWait`, `twAnchor`, `restartsTimeWait` |
+| 9293 §3.6 | Reopen from TIME-WAIT only with a larger ISN, returning to TIME-WAIT on an old duplicate SYN (MAY-2) | `ReopenOk`, `ReopenIsnOk` |
 | 9293 §3.7.1 | Implement MSS advertisement and reception | `parseOptions`, `SendRules`, `SendMss` |
 | 9293 §3.7.1 | Use the family-specific MSS when no offer exists | `defaultSendMss`, `sendMssNow` |
 | 9293 §3.7.1 | Bound payload by peer and local transport limits | `effSndMss`, `SegmentSizeOk`, `SendOk` |
@@ -35,8 +36,10 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.8.5 | Support urgency, including arbitrarily long urgent sequences | `Segment.urgentPointer?`, `SendRules` |
 | 9293 §3.8.5 | Point urgency past the last urgent octet | `Segment.urgentPointer?`, `SendRules` |
 | 9293 §3.8.6 | Tolerate a retracted send window | `DataWindowOk` |
-| 9293 §3.8.6.1 | Support zero-window probes | `isProbe`, `DataWindowOk` |
+| 9293 §3.8.6.1 | Support zero-window probes, one octet at SND.UNA | `isProbe`, `DataWindowOk` |
 | 9293 §3.8.6.3 | Acknowledge within the half-second limit | `AckDeadlinesOk`, `ackDelayMs` |
+| 5681 §4.2 | At most one ACK for each arriving segment, window updates apart | `AckCountOk`, `bareAck`, `windowUpdate` |
+| 9293 §3.9.2.3 | Silently discard a SYN addressed to a broadcast or multicast address, or from an invalid source | `Addressing.discardsSyn`, `RecvOk`, `ClosedOk`, `ListenOk` |
 | 9293 §3.10.7.4 | Aggregate queued reception before replying | `owedStep`, `demandedReply` |
 | 9293 §3.10.7.4; 5961 §3.2 | With reset mitigation, exact RST resets; nonexact RST in the current window challenges and stops; other RSTs are silently dropped | `rstInCurrentWindow`, `SyncedActionOk`, `ActionOk`, `ReplyOk` |
 | 9293 §3.10.7.4 | SYN challenges stop further processing | `SyncedActionOk`, `ReplyOk` |
@@ -208,6 +211,11 @@ listening socket without opening one, are judged by `ClosedOk` and
   That an observer cannot compute F() also rests on ChaCha20 being a
   pseudorandom function and on the world keeping the seed from the
   observer; this spec states neither as a theorem.
+  RFC 6528 §4: "If random numbers are used as the sole source of the
+  secret, they MUST be chosen in accordance with the recommendations given
+  in [RFC4086]." The creation seed is the sole source of the key here, so
+  the world that creates the engine must choose the seed that way. OPEN: a
+  log shows one seed, not how it was chosen, so no predicate here states it.
 * The IP security/compartment checks of §3.10.7.2-§3.10.7.4 are conditional
   on a labelled-IP service (§3.1 and Appendix A.1). This ordinary unlabelled
   endpoint has no security compartments; the engine's IP interface states
@@ -216,7 +224,7 @@ listening socket without opening one, are judged by `ClosedOk` and
   incarnations. The engine's `canReopen` checks the timestamp/sequence
   cases, and `enqueue` retains the previous TIME-WAIT state until the new
   handshake succeeds, restoring it if the SYN proves an old duplicate.
-  This codec's `ReopenIsnOk` states the outgoing ISN condition as well.
+  `ReopenOk` states both conditions of MAY-2 over the two incarnations' logs.
 * The state-specific details that do not change what goes on the wire: the
   signals to the user, the URG bookkeeping RCV.UP, and the processing order
   of queued segments beyond MUST-58 and MUST-59 (one ACK may answer them
@@ -229,10 +237,17 @@ listening socket without opening one, are judged by `ClosedOk` and
   the selected standards. Outstanding data is retained until cumulatively
   acknowledged (`sentOctets`, §8); SACK alone cannot retire it. The §8
   rules for a receiver discarding data are stated (`SackState.reported`).
-* RFC 7323 §2.4 rule 2 and the SHOULD rules of RFC 2018 §4 (as many blocks as
-  possible, repeating recent blocks) and RFC 7323 §4.3 (A) and (B) (which
-  TSval to echo with delayed ACKs or holes): SHOULD-level choices. The
-  sender's TSecr is stated as an echo of TS.Recent, which §4.3 rules 1-3 fix.
+* SHOULD rules are stated apart from the MUST rules of `ValidTrace`, in
+  `RecommendedTrace`: the receive window is not shrunk (SHLD-14,
+  `WindowKeptOk`); ECT stays off after a non-ECN-setup SYN arrived (RFC 3168
+  §6.1.1, `EctKeptOffOk`); SACK options are sent whenever permitted, with as
+  many blocks as fit and the most recently reported ones repeated (RFC 2018
+  §4, `SackFullOk`); out-of-order and gap-filling data and every second
+  full-sized segment are acknowledged at once (SHLD-19, RFC 5681 §4.2,
+  `AckPromptOk`).
+* RFC 7323 §2.4 rule 2 and RFC 7323 §4.3 (A) and (B) (which TSval to echo
+  with delayed ACKs or holes): SHOULD-level choices. The sender's TSecr is
+  stated as an echo of TS.Recent, which §4.3 rules 1-3 fix.
 * D-SACK (RFC 2883): an optional extension a receiver may use; a stack that
   never sends D-SACK conforms, and D-SACK blocks received decode as SACK
   blocks, since the format is the same.
@@ -816,6 +831,32 @@ def Network.version : Network → IpVersion
   | .ipv4 _ _ => .v4
   | .ipv6 _ _ => .v6
 
+/-- This side's address (`src`) is a multicast address or the IPv4 limited
+broadcast address: 224.0.0.0/4 and 255.255.255.255 (RFC 1122 §3.2.1.3),
+ff00::/8 (RFC 4291 §2.7). A directed broadcast address cannot be told from
+the address alone; IP reports it (`LocalConfig.localBroadcast`). -/
+def Network.localGroup : Network → Bool
+  | .ipv4 src _ =>
+    decide ((0xE0000000 ≤ src.toNat ∧ src.toNat < 0xF0000000) ∨ src.toNat = 0xFFFFFFFF)
+  | .ipv6 src _ => decide (src.toNat / 2 ^ 120 = 0xFF)
+
+/-- What IP knows about the addresses of an arriving segment (RFC 9293
+§3.9.2.3, RFC 1122 §3.2.1.3). -/
+structure Addressing where
+  /-- It was addressed to a broadcast or multicast address. -/
+  toGroup : Bool
+  /-- Its source address is invalid. -/
+  sourceInvalid : Bool
+deriving DecidableEq, Repr
+
+/-- RFC 9293 §3.9.2.3: "An incoming SYN with an invalid source address MUST
+be ignored either by TCP or by the IP layer (MUST-63)"; "A TCP
+implementation MUST silently discard an incoming SYN segment that is
+addressed to a broadcast or multicast address (MUST-57)". Such a SYN that
+reaches TCP gets no reply and changes nothing. -/
+def Addressing.discardsSyn (e : Addressing) (s : Segment) : Bool :=
+  s.header.flags.syn && (e.toGroup || e.sourceInvalid)
+
 /-- Default send MSS when the peer sent no MSS option at connection setup:
 536 for IPv4, 1220 for IPv6 (MUST-15). -/
 def defaultSendMss : IpVersion → Nat
@@ -1094,11 +1135,16 @@ def RstFormOk (s r : Segment) : Prop :=
     r.header.flags.ack = true ∧ r.header.seq = 0 ∧
     r.header.ack = s.header.seq + UInt32.ofNat s.segLen
 
-/-- CLOSED state (§3.10.7.1): a segment that matches no connection. An
-<RST> is discarded; any other segment is answered with the reset of
-`RstFormOk`. `reply` is the segment sent in response, if any. -/
-def ClosedOk (s : Segment) (reply : Option Segment) : Prop :=
-  if s.header.flags.rst then reply = none else ∃ r, reply = some r ∧ RstFormOk s r
+/-- CLOSED state (§3.10.7.1): a segment that matches no connection ("If the
+state is CLOSED (i.e., TCB does not exist)"). An <RST> is discarded; any
+other segment is answered with the reset of `RstFormOk`, except a SYN the
+address rules of §3.9.2.3 silence (`Addressing.discardsSyn`). `reply` is
+the segment sent in response, if any. A SYN for which a host has no
+listening TCB to give, because none was opened or because it admits no more
+connections, is in this state: it matches no TCB. -/
+def ClosedOk (from_ : Addressing) (s : Segment) (reply : Option Segment) : Prop :=
+  if from_.discardsSyn s || s.header.flags.rst then reply = none
+  else ∃ r, reply = some r ∧ RstFormOk s r
 
 /-- What a listening socket does with an arriving segment (§3.10.7.2). -/
 inductive ListenOutcome where
@@ -1114,13 +1160,17 @@ deriving DecidableEq, Repr
 /-- LISTEN (§3.10.7.2): "An incoming RST should be ignored"; "An acceptable
 reset segment should be formed for any arriving ACK-bearing segment",
 `<SEQ=SEG.ACK><CTL=RST>`; a SYN opens a connection; anything else is dropped
-("Drop the segment and return"). -/
-def ListenOk (s : Segment) : ListenOutcome → Prop
+("Drop the segment and return"). A SYN the address rules of §3.9.2.3
+silence is ignored before these checks (`Addressing.discardsSyn`). -/
+def ListenOk (from_ : Addressing) (s : Segment) : ListenOutcome → Prop
   | .ignore =>
-      s.header.flags.rst = true ∨
+      from_.discardsSyn s = true ∨ s.header.flags.rst = true ∨
       (s.header.flags.rst = false ∧ s.header.flags.ack = false ∧ s.header.flags.syn = false)
-  | .reply r => s.header.flags.rst = false ∧ s.header.flags.ack = true ∧ RstFormOk s r
+  | .reply r =>
+      from_.discardsSyn s = false ∧
+      s.header.flags.rst = false ∧ s.header.flags.ack = true ∧ RstFormOk s r
   | .opens =>
+      from_.discardsSyn s = false ∧
       s.header.flags.rst = false ∧ s.header.flags.ack = false ∧ s.header.flags.syn = true
 
 /-- A reply a received segment owes, sent as the next segment. -/
@@ -1547,6 +1597,18 @@ structure LocalConfig where
   challenge ACK of the second or fourth check may be withheld
   (`ChallengeOk`). -/
   ackThrottle : Bool := false
+  /-- IP's verdict that this side's address in `Network` is a broadcast
+  address of the interface (RFC 1122 §3.2.1.3). A directed broadcast address
+  takes the interface's knowledge, so IP supplies it. -/
+  localBroadcast : Bool := false
+  /-- IP's verdict that the remote address in `Network` is invalid as a
+  source address (RFC 1122 §3.2.1.3). -/
+  remoteSourceInvalid : Bool := false
+
+/-- The addresses of every segment arriving on the connection of `net`:
+each is addressed to this side's address and comes from the remote one. -/
+def LocalConfig.addressing (cfg : LocalConfig) (net : Network) : Addressing :=
+  { toGroup := net.localGroup || cfg.localBroadcast, sourceInvalid := cfg.remoteSourceInvalid }
 
 /-- The TCP size currently allowed by IP path discovery (RFC 7323 §5.7).
 Validated reductions lower the bound; a subsequently confirmed path limit
@@ -1576,10 +1638,60 @@ def PathMtuSendOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Tx) : P
         limit ≤ cfg.initialPathLimit ∧ x.loc.mmsS ≤ limit ∧
         x.bytes.length + x.loc.ipOptionSize ≤ limit
 
-/-- MUST-8: "a 32-bit counter" that "monotonically increases until it
-wraps": the counter, before it is taken modulo 2^32, increases over every
-interval. -/
-def IsnClockOk (clk : Nat → Nat) : Prop := ∀ t₁ t₂, t₁ < t₂ → clk t₁ < clk t₂
+/-- The ISN clock's rate: §3.4.1 "M is the 4 microsecond timer", 250 counts
+per ms. -/
+def isnCountsPerMs : Nat := 250
+
+/-- MUST-8, "MUST use the above type of 'clock'": "a number sequence that
+monotonically increases until it wraps", "a 32-bit counter that typically
+increments at least once every roughly 4 microseconds, although it is
+neither assumed to be realtime nor precise", and that "cycles approximately
+every 4.55 hours, which is much longer than the MSL".
+
+`clk t` is the counter at time `t` (ms) before it is taken modulo 2^32.
+
+* It increases over every interval.
+* Its rate is one count every 4 microseconds. The RFC does not quantify
+  "roughly" and "approximately", so the tolerance is the parameter a
+  statement using this spec must name, below one million parts per million
+  (as for `TsClockProportional`): over every interval the counts differ
+  from 250 per ms by at most one count plus `tolPpm` parts per million.
+
+A counter that stands still, or one that jumps a whole cycle per ms and so
+repeats its 32-bit value, fails the rate. Within the tolerance the counter
+takes more than an MSL to cycle (`IsnClockOk.no_cycle_in_msl`), which is
+what makes ISNs unique within an MSL. -/
+def IsnClockOk (clk : Nat → Nat) (tolPpm : Nat) : Prop :=
+  tolPpm < 1000000 ∧
+  (∀ t₁ t₂, t₁ < t₂ → clk t₁ < clk t₂) ∧
+  ∀ t₁ t₂, t₁ ≤ t₂ →
+    let counts := clk t₂ - clk t₁
+    let ideal := isnCountsPerMs * (t₂ - t₁)
+    counts * 1000000 ≤ ideal * 1000000 + 1000000 + tolPpm * ideal ∧
+    ideal * 1000000 ≤ counts * 1000000 + 1000000 + tolPpm * ideal
+
+/-- §3.4.1: "it cycles approximately every 4.55 hours, which is much longer
+than the MSL": over any interval of at most one MSL the counter advances by
+less than 2^32, so two ISN clock values taken within an MSL differ. -/
+theorem IsnClockOk.no_cycle_in_msl {clk : Nat → Nat} {tolPpm : Nat}
+    (ok : IsnClockOk clk tolPpm) (t₁ t₂ : Nat) (order : t₁ ≤ t₂) (near : t₂ - t₁ ≤ mslMs) :
+    clk t₂ - clk t₁ < 2 ^ 32 := by
+  obtain ⟨tol, -, rate⟩ := ok
+  have upper := (rate t₁ t₂ order).1
+  simp only [isnCountsPerMs] at upper
+  have ideal : 250 * (t₂ - t₁) ≤ 250 * mslMs := Nat.mul_le_mul_left _ near
+  have scaled : tolPpm * (250 * (t₂ - t₁)) ≤ 1000000 * (250 * (t₂ - t₁)) :=
+    Nat.mul_le_mul_right _ (Nat.le_of_lt tol)
+  simp only [mslMs] at ideal
+  omega
+
+/-- The exact 4 microsecond timer, counted from any origin, meets the clock
+rule with no tolerance. -/
+theorem isnClockOk_exact (origin : Nat) : IsnClockOk (fun t => t * 250 + origin) 0 := by
+  refine ⟨by decide, fun t₁ t₂ h => by dsimp only; omega, fun t₁ t₂ h => ?_⟩
+  have counts : t₂ * 250 + origin - (t₁ * 250 + origin) = 250 * (t₂ - t₁) := by omega
+  simp only [isnCountsPerMs, counts]
+  constructor <;> omega
 
 /-- §3.4.1: (localip, localport, remoteip, remoteport), the input of F() in
 the shared entropy spec's form. The `Network` names this side's address
@@ -1758,11 +1870,15 @@ def RttmOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :=
     lt32 (sndState a p).una (sndState a (p ++ [.received x])).una = true ∧
     ∃ q ∈ x.seg.tsValues, x.d.tsVal = some q.1 ∧ sample = cfg.clock.value x.t - q.2
 
-/-- SND.WL2 and SND.WND: the base and size of the peer's window (RFC 7323
-§2.4 rules 3 and 5, "the window announced by the most recent <ACK>", with
-the update rule of §3.10.7.4). -/
+/-- SND.UNA and SND.WND: the base and size of the send window (RFC 7323
+§2.4 rules 3 and 5, "the window announced by the most recent <ACK>", kept
+by the update rule of §3.10.7.4). RFC 9293 measures the window from
+SND.UNA: §3.8.6 "the old unacknowledged data between SND.UNA and
+SND.UNA+SND.WND", §3.8.6.2.1 "U = SND.UNA + SND.WND - SND.NXT". An ACK that
+advances SND.UNA without passing the SND.WL1/SND.WL2 test moves the base
+and leaves SND.WND. -/
 def peerAckWindow (a : Agreed) (tr : List Event) : Option (UInt32 × Nat) :=
-  (sndState a tr).wnd.map fun w => (w.2.1, w.2.2)
+  (sndState a tr).wnd.map fun w => ((sndState a tr).una, w.2.2)
 
 /-- The connection is established once the peer's SYN was processed and
 our SYN was acknowledged (§3.10.7.3, §3.10.7.4). That event is latched;
@@ -1928,17 +2044,35 @@ def closing (a : Agreed) (tr : List Event) : Bool :=
 def lastAck (a : Agreed) (tr : List Event) : Bool :=
   !activeClose a tr && (ourFinSeq tr).isSome && (peerFinSeq a tr).isSome
 
+/-- A segment arriving in TIME-WAIT, after the log `p`, restarts the 2 MSL
+timer (§3.10.7.4).
+
+* Eighth check: a FIN that is processed, "Remain in the TIME-WAIT state.
+  Restart the 2 MSL time-wait timeout."
+* Fifth check: "The only thing that can arrive in this state is a
+  retransmission of the remote FIN. Acknowledge it, and restart the 2 MSL
+  timeout." The retransmission carries the FIN already taken, at the same
+  sequence number, so it lies before RCV.NXT and the first check answers it
+  with an ACK (`RxAction.replyAck`); that ACK is the acknowledgment, and
+  the timer restarts. A segment PAWS rejects (RFC 7323 §5.3 R1) is an old
+  duplicate, not the peer's retransmission, and a SYN is answered by the
+  fourth check. -/
+def restartsTimeWait (a : Agreed) (p : List Event) (r : Rx) : Bool :=
+  r.seg.header.flags.fin && !r.seg.header.flags.rst &&
+  (r.d.action == .process ||
+    (r.d.action == .replyAck && !r.seg.header.flags.syn && r.d.verdict != .rejectSendAck &&
+      peerFinSeq a p == some (finSeqOf r.seg)))
+
 /-- When the time-wait timer was last started: on entering TIME-WAIT, and
-again on each arriving FIN ("Restart the 2 MSL time-wait timeout",
-§3.10.7.4 eighth check). -/
+again on each arriving FIN, the retransmission of the peer's FIN included
+(`restartsTimeWait`). -/
 def twAnchor (a : Agreed) (tr : List Event) : Nat :=
   (withPrefix tr).foldl (fun acc pe =>
     if timeWait a (pe.1 ++ [pe.2]) then
       if !timeWait a pe.1 then pe.2.time
       else
         match pe.2 with
-        | .received r =>
-          if r.seg.header.flags.fin && r.d.action == .process then r.t else acc
+        | .received r => if restartsTimeWait a pe.1 r then r.t else acc
         | _ => acc
     else acc) 0
 
@@ -2217,7 +2351,8 @@ def ackAction (mitigation synReceived : Bool) (una nxt : UInt32) (maxWindow : Na
 
 /-- The actions §3.10.7.4 allows, in SYN-RECEIVED and the synchronized
 states, for a segment that passed the sequence number check (or that the
-RCV.WND = 0 allowance lets through), from the second check on.
+RCV.WND = 0 allowance lets through: one that begins at RCV.NXT, `ActionOk`),
+from the second check on.
 
 * Second check, RST. With the RFC 5961 mitigation: "If the RST bit is set
   and the sequence number exactly matches the next expected sequence number
@@ -2287,18 +2422,23 @@ def rstEchoAccepted (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) :
   LISTEN start no connection, `ListenOk`.)
 * SYN-SENT (§3.10.7.3): "If SEG.ACK =< ISS or SEG.ACK > SND.NXT, send a reset
   (unless the RST bit is set, if so drop the segment and return)"; an <RST>
-  with an acceptable ACK resets the connection ("Otherwise (no ACK), drop
-  the segment"), and a stack with the RFC 5961 mitigation may first check
-  SEG.SEQ against RCV.NXT, which SYN-SENT does not yet know, so it may drop
-  instead; a SYN is processed; "if neither of the SYN or RST bits is set,
-  then drop the segment".
+  with an acceptable ACK resets the connection ("If the ACK was acceptable,
+  then signal to the user 'error: connection reset', drop the segment, enter
+  CLOSED state"; "Otherwise (no ACK), drop the segment"). The sequence
+  number of such an <RST> is not checked: §3.5.3 "In the SYN-SENT state (a
+  RST received in response to an initial SYN), the RST is acceptable if the
+  ACK field acknowledges the SYN", and RFC 5961 §3.2 changes the check only
+  "In all states except SYN-SENT". A SYN is processed; "if neither of the
+  SYN or RST bits is set, then drop the segment".
 * SYN-RECEIVED and the synchronized states (§3.10.7.4): PAWS R1 rejects with
   an ACK (RFC 7323 §5.3); a segment missing its TSopt may be dropped
   silently (RFC 7323 §3.2); "If an incoming segment is not acceptable, an
   acknowledgment should be sent in reply (unless the RST bit is set, if so
   drop the segment and return)"; with RCV.WND = 0 the "special allowance
-  ... to accept valid ACKs, URGs, and RSTs" lets a non-SYN segment through
-  to the later checks with its data dropped; a segment that passed goes
+  ... to accept valid ACKs, URGs, and RSTs" lets a non-SYN segment that
+  begins at RCV.NXT through to the later checks with its data dropped (a
+  valid one: Table 6 accepts SEG.SEQ = RCV.NXT alone at a zero window, and
+  only the segment's length fails it); a segment that passed goes
   through `SyncedActionOk`. With reset mitigation, an RST uses that
   definition's current-window validation independently of `inWindow`,
   including an exact RST at zero window (RFC 5961 section 3.2).
@@ -2328,9 +2468,7 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
       if f.ack = true ∧ (le32 ak (st.iss.getD 0) = true ∨ lt32 st.nxt ak = true) then
         x.d.action = (if f.rst then RxAction.dropSilent else RxAction.replyRst)
       else if f.rst = true then
-        if f.ack = true then
-          x.d.action = .reset ∨ (cfg.rfc5961Rst = true ∧ x.d.action = .dropSilent)
-        else x.d.action = .dropSilent
+        x.d.action = (if f.ack then RxAction.reset else RxAction.dropSilent)
       else if f.syn = true then x.d.action = .process
       else x.d.action = .dropSilent
     | .synReceived | .synchronized =>
@@ -2344,7 +2482,8 @@ def ActionOk (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Prop :
          x.d.action = (if f.rst then RxAction.dropSilent else RxAction.replyAck) ∨
          (f.syn = true ∧ f.rst = false ∧ cfg.rfc5961Syn = true ∧
            (phase a p == .synReceived && passiveOpen p) = false ∧ ChallengeOk cfg x.d.action) ∨
-         (x.d.rcvWnd = 0 ∧ f.syn = false ∧ SyncedActionOk cfg a p x x.d.action))
+         (x.d.rcvWnd = 0 ∧ f.syn = false ∧ s.header.seq = x.d.rcvNxt ∧
+           SyncedActionOk cfg a p x x.d.action))
 
 /-- The reply an arriving segment owes, if any: the ACK or reset its action
 names, and on processing a SYN the <SYN,ACK> (§3.10.7.2, §3.10.7.3 "enter
@@ -2455,7 +2594,11 @@ def pendingAbort (a : Agreed) (p : List Event) : Bool :=
   missing its TSopt (RFC 7323 §3.2); invalidation meets `InvalidateOk`.
 * An RST echo is selected from its TSopts for the optional stricter
   acceptance policy (§5.2); its TSval never controls that policy or PAWS.
-* The action meets `ActionOk`; an RTT sample meets `RttmOk`.
+* The action meets `ActionOk`; an RTT sample meets `RttmOk`. A SYN the
+  address rules silence is dropped with no reply instead (§3.9.2.3,
+  MUST-57, MUST-63, `Addressing.discardsSyn`): on a connection whose local
+  address is a broadcast or multicast address, or whose remote address is
+  invalid as a source, no SYN is ever processed.
 * In SYN-RECEIVED and the synchronized states: the window verdict meets
   `InWindowOk` against RCV.NXT, RCV.WND and every <ACK> this side sent
   (RFC 7323 §2.4 rule 1, RFC 9293 Table 6); RCV.NXT is one the log allows
@@ -2477,7 +2620,8 @@ def RecvOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (x 
     (x.d.verdict = .dropMissingTs ∧ missingTs a p x = true)) ∧
   InvalidateOk a p x ∧ ReceiveQueueOk a p x ∧
   RttmOk cfg a p x ∧
-  ActionOk cfg a p x ∧
+  (if (cfg.addressing net).discardsSyn x.seg then x.d.action = .dropSilent
+   else ActionOk cfg a p x) ∧
   (x.d.ceHonored = true → x.ce = true ∧ sy = true) ∧
   (sy = false → x.d.inWindow = x.seg.isSyn) ∧
   (sy = true →
@@ -2502,11 +2646,18 @@ def peerInitialSynHas (tr : List Event) (p : Segment → Bool) : Bool :=
   (rule 3);
 * a retransmission without regard to the window if its original was in
   window when it was sent, and it is the first retransmission or out of
-  window by less than 2^Rcv.Wind.Shift (rule 4, which names Rcv.Wind.Shift);
+  window by less than 2^Rcv.Wind.Shift (rule 4). The rule is about the
+  receiver's retracted window, whose end "will be on a boundary based on
+  the granularity of the scale factor being used": the Rcv.Wind.Shift it
+  names is the data receiver's, which this sender holds as Snd.Wind.Shift
+  (§2.3: the peer's shift.cnt is stored in Snd.Wind.Shift);
 * other retransmissions only within that window (rule 5);
-* a zero window may always be probed with new data or a retransmission
-  (RFC 9293 §3.8.6.1, MUST-36: "at least one octet ... even if the send
-  window is zero").
+* a zero window is probed with one octet, the one at SND.UNA: new data if
+  nothing is outstanding, else a retransmission (RFC 9293 §3.8.6.1,
+  MUST-36: "must regularly transmit at least one octet of new data (if
+  available), or retransmit ... even if the send window is zero"). Rule 3
+  keeps every other initial transmission inside the window, so the probe is
+  the one octet §3.8.6.1 requires and no more.
 
 Before a window has been set there is none, and data may go only in a SYN
 segment. Reset diagnostic text is outside stream flow control (§3.5.3). -/
@@ -2522,9 +2673,9 @@ def DataWindowOk (a : Agreed) (p : List Event) (s : Segment) : Prop :=
       let distance := if inRange32 ak w s.header.seq then 0
         else if lt32 s.header.seq ak then (ak - s.header.seq).toNat
         else (s.header.seq - (ak + UInt32.ofNat w)).toNat + 1
-      off < w ∨ w = 0 ∨
+      off < w ∨ (w = 0 ∧ off = 0) ∨
       (sentBefore a p y = true ∧ OrigInWindow a p y ∧
-        (sendCount a p y = 1 ∨ distance < 2 ^ rcvShiftNow a p))
+        (sendCount a p y = 1 ∨ distance < 2 ^ sndShiftNow a p))
 
 /-- Retransmissions preserve their data, new data extends SND.NXT, and FIN
 fixes the end of the byte stream (RFC 9293 §3.1, §3.4, §3.6).
@@ -2756,6 +2907,41 @@ def AckDeadlinesOk (a : Agreed) (tr : List Event) : Prop :=
     (∃ e, tr[j]? = some e ∧ r.t + ackDelayMs ≤ e.time) →
     ∃ k t, i < k ∧ k < j ∧ tr[k]? = some (.sent t) ∧ t.t < r.t + ackDelayMs ∧ acksRx a (tr.take i) r t = true
 
+/-- The window, in octets, a sent segment announces (RFC 7323 §2.2, §2.3). -/
+def announcedWindow (a : Agreed) (p : List Event) (s : Segment) : Nat :=
+  if s.isSyn then s.header.window.toNat else s.header.window.toNat * 2 ^ rcvShiftNow a p
+
+/-- A segment that only acknowledges: ACK set, no SYN, FIN or RST and no
+data. A keep-alive is a probe at SND.NXT-1 (§3.8.4), not an acknowledgment
+of an arrival. -/
+def bareAck (a : Agreed) (p : List Event) (s : Segment) : Bool :=
+  s.header.flags.ack && !s.header.flags.syn && !s.header.flags.fin && !s.header.flags.rst &&
+  s.data.isEmpty && !keepAliveForm (sndState a p) s
+
+/-- A sent <ACK> updates the offered window: it announces a window whose
+right edge lies beyond every edge announced before. -/
+def windowUpdate (a : Agreed) (p : List Event) (s : Segment) : Bool :=
+  decide (0 < announcedWindow a p s) &&
+  (sentAcks a p).all fun earlier =>
+    match remainingWindow s.header.ack earlier with
+    | some r => r.1 == s.header.ack && decide (r.2 < announcedWindow a p s)
+    | none => true
+
+/-- The bare ACKs sent in the log that are not window updates. -/
+def acksSpent (a : Agreed) (tr : List Event) : Nat :=
+  ((withPrefix tr).filter fun pe =>
+    match pe.2 with
+    | .sent t => bareAck a pe.1 t.seg && !windowUpdate a pe.1 t.seg
+    | _ => false).length
+
+/-- RFC 5681 §4.2: "A TCP receiver MUST NOT generate more than one ACK for
+every incoming segment, other than to update the offered window as the
+receiving application consumes new data". Up to every point of the log, the
+bare ACKs sent that are not window updates are no more than the segments
+received. -/
+def AckCountOk (a : Agreed) (tr : List Event) : Prop :=
+  ∀ n, acksSpent a (tr.take n) ≤ (rxs (tr.take n)).length
+
 /-- The port pair is fixed for one connection, reversing direction for
 received segments (RFC 9293 §3.1, §3.3.1). The network addresses are the
 fixed `Network` argument; their order does not alter the checksum sum. -/
@@ -2772,7 +2958,8 @@ def ConnectionPortsOk (tr : List Event) : Prop :=
 clock and offset meeting RFC 9293 §3.4.1 when a SYN is sent (MUST-8,
 `IsnClockOk`; MUST-9, `IsnKeyedOk`: for every creation seed, F() is keyed
 by what the supplied entropy model `E` draws from it, and the timer is
-independent of the seed), the ACK deadline, and every entry
+independent of the seed), the ACK deadline, at most one ACK for each
+arrival (`AckCountOk`), and every entry
 correct after the ones before it. The log is of the engine created from
 `seed`, so this side's configuration is `cfgOf seed`. Unused clocks add no
 rule. -/
@@ -2786,8 +2973,8 @@ def ValidTrace (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfi
   TimesOk tr ∧
   ((txs tr).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
     TsClockOk (cfgOf seed).clock tolPpm (bytesSent tr) mslMs) ∧
-  (!(ourSyns tr).isEmpty = true → IsnClockOk (cfgOf seed).isnClock ∧ IsnKeyedOk E cfgOf) ∧
-  AckDeadlinesOk a tr ∧
+  (!(ourSyns tr).isEmpty = true → IsnClockOk (cfgOf seed).isnClock tolPpm ∧ IsnKeyedOk E cfgOf) ∧
+  AckDeadlinesOk a tr ∧ AckCountOk a tr ∧
   ∀ pe ∈ withPrefix tr, EventOk net (cfgOf seed) a pe
 
 /-- A segment fit to send after the log `tr`: the log with it appended is
@@ -2814,6 +3001,160 @@ initial sequence number for the new connection to be larger than the
 largest sequence number it used on the previous connection incarnation". -/
 def ReopenIsnOk (a : Agreed) (old : List Event) (newIss : UInt32) : Prop :=
   lt32 ((sndState a old).nxt - 1) newIss = true
+
+/-- MAY-2 over the two incarnations (RFC 9293 §3.6): a connection "MAY
+accept a new SYN from the remote TCP endpoint to reopen the connection
+directly from TIME-WAIT state, if it: (1) assigns its initial sequence
+number for the new connection to be larger than the largest sequence number
+it used on the previous connection incarnation, and (2) returns to
+TIME-WAIT state if the SYN turns out to be an old duplicate."
+
+`old` is the log of the incarnation in TIME-WAIT; its last entry is the SYN,
+taken with `RxAction.reopen`. `opened` is the log of the incarnation that SYN
+opens, and starts with the same arrival. `rest` is what this side then does
+on the same connection once `opened` has ended.
+
+* Both logs are correct, and `opened` starts with the SYN that ended `old`.
+* (1): the ISS of `opened` meets `ReopenIsnOk` against `old`.
+* (2): the SYN turns out to be an old duplicate when the peer answers the
+  <SYN,ACK> with a reset and the new incarnation, in SYN-RECEIVED after its
+  passive open, goes back (`RxAction.toListen`; §3.5, "Recovery from Old
+  Duplicate SYN"). The connection is then in TIME-WAIT again: `rest`
+  continues `old` as if the SYN had not arrived, so the 2 MSL of MUST-13
+  still run from the old timer (`CloseOk`, `twAnchor`), and a
+  retransmitted FIN is still acknowledged. -/
+def ReopenOk (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfig)
+    (seed : EntropySpec.Seed) (net : Network) (tolPpm : Nat)
+    (aOld : Agreed) (old : List Event) (aNew : Agreed) (opened rest : List Event) : Prop :=
+  ValidTrace E cfgOf seed net tolPpm aOld old ∧
+  ValidTrace E cfgOf seed net tolPpm aNew opened ∧
+  (∃ x y tail, old.getLast? = some (.received x) ∧ x.d.action = .reopen ∧
+    opened = .received y :: tail ∧ y.t = x.t ∧ y.bytes = x.bytes ∧ y.seg = x.seg) ∧
+  (∀ iss, (sndState aNew opened).iss = some iss → ReopenIsnOk aOld old iss) ∧
+  ((∃ z, opened.getLast? = some (.received z) ∧ z.d.action = .toListen) →
+    ValidTrace E cfgOf seed net tolPpm aOld (old.dropLast ++ rest) ∧
+    ∀ last, opened.getLast? = some last → ∀ e ∈ rest, last.time ≤ e.time)
+
+/-! ## Recommended behavior: the SHOULD rules
+
+`ValidTrace` holds the MUST and MUST NOT rules. The rules below are the
+SHOULD and SHOULD NOT rules of the same sections that it leaves out; RFC
+2119 lets an implementation depart from them only for a reason it has
+weighed. `RecommendedTrace` is a log that follows them all. The engine spec
+requires its endpoint to follow them. -/
+
+/-- SHLD-14 (RFC 9293 §3.8.6): "A TCP receiver SHOULD NOT shrink the window,
+i.e., move the right window edge to the left"; §3.10.7.4 seventh check: "The
+total of RCV.NXT and RCV.WND should not be reduced." The right edge a sent
+<ACK> announces is not left of any edge an earlier <ACK> announced: what is
+left of each earlier window at this ACK field fits in the new one. -/
+def WindowKeptOk (a : Agreed) (p : List Event) (x : Tx) : Prop :=
+  x.seg.header.flags.ack = true → x.seg.header.flags.rst = false →
+  ∀ w ∈ sentAcks a p, ∀ r, remainingWindow x.seg.header.ack w = some r →
+    r.1 = x.seg.header.ack → r.2 ≤ announcedWindow a p x.seg
+
+/-- RFC 3168 §6.1.1: "If a host has received at least one non-ECN-setup SYN
+or non-ECN-setup SYN-ACK packet, then it SHOULD NOT set ECT on data
+packets." -/
+def EctKeptOffOk (p : List Event) (x : Tx) : Prop :=
+  x.ect = true → (rxs p).any (·.seg.isNonEcnSetup) = false
+
+/-- Octet `y` lies in block `b`. -/
+def SackBlock.holds (b : SackBlock) (y : UInt32) : Bool :=
+  inRange32 b.left (b.right - b.left).toNat y
+
+/-- Block `f` lies within block `b`. -/
+def SackBlock.within (f b : SackBlock) : Bool :=
+  decide ((f.left - b.left).toNat + (f.right - f.left).toNat ≤ (b.right - b.left).toNat)
+
+/-- The first blocks of the SACK options sent so far, newest first
+(RFC 2018 §4: "the most recently reported SACK blocks (based on first SACK
+blocks in previous SACK options)"). -/
+def sackFirsts (p : List Event) : List SackBlock :=
+  (txs p).reverse.filterMap fun t => t.seg.sackValues.head?.bind (·.head?)
+
+/-- The SHOULD rules of RFC 2018 §4 for a data receiver that sends SACK
+options (`sendsSack`: "If the data receiver generates SACK options under any
+circumstance, it SHOULD generate them under all permitted circumstances").
+
+* "SACK options SHOULD be included in all ACKs which do not ACK the highest
+  sequence number in the data receiver's queue": an <ACK> sent on an
+  established connection whose peer permitted SACK, while octets are held
+  above the Acknowledgment Number, carries a SACK option.
+* "The data receiver SHOULD include as many distinct SACK blocks as
+  possible": every block that may be reported is in the option, unless one
+  more block (8 octets) no longer fits the 60-octet header.
+* "The SACK option SHOULD be filled out by repeating the most recently
+  reported SACK blocks (based on first SACK blocks in previous SACK options)
+  that are not subsets of a SACK block already included": when a block is
+  left out, no block after the first was reported less recently than it. -/
+def SackFullOk (a : Agreed) (sendsSack : Bool) (p : List Event) (x : Tx) : Prop :=
+  let s := x.seg
+  let st : SackState := { held := x.loc.held, trigger := sackTrigger a p }
+  let permitted : Bool := match peerSyn p with
+    | some ps => ps.seg.hasSackPermitted
+    | none => false
+  let recent (b : SackBlock) : Option Nat := (sackFirsts p).findIdx? (·.within b)
+  (sendsSack = true → permitted = true → established a p = true →
+    s.header.flags.ack = true → s.header.flags.syn = false → s.header.flags.rst = false →
+    (∃ y, st.reported y = true ∧ lt32 s.header.ack y = true) → s.sackValues ≠ []) ∧
+  ∀ bs ∈ s.sackValues,
+    (60 < 4 * s.header.dataOffset + 8 ∨
+      ∀ y, st.reported y = true → lt32 s.header.ack y = true → ∃ b ∈ bs, b.holds y = true) ∧
+    ∀ c, SackBlockOk st s.header.ack c → c ∉ bs → ∀ b ∈ bs.tail,
+      ∀ i, recent c = some i → ∃ j, recent b = some j ∧ j ≤ i
+
+/-- RMSS: "the MSS specified by the TCP endpoint receiving the segments to
+be acknowledged, or the default value if not specified" (SHLD-19): the MSS
+option of this side's first SYN segment, else the default. -/
+def rmss (v : IpVersion) (tr : List Event) : Nat :=
+  match (ourSyns tr).head? with
+  | some s => s.mssValues.headD (defaultSendMss v)
+  | none => defaultSendMss v
+
+/-- An arrival that SHOULD be acknowledged at once.
+
+* RFC 5681 §4.2: "Out-of-order data segments SHOULD be acknowledged
+  immediately"; "the receiver SHOULD send an immediate duplicate ACK when it
+  receives a data segment above a gap in the sequence space"; "the receiver
+  SHOULD send an immediate ACK when it receives a data segment that fills in
+  all or part of a gap in the sequence space". A gap is there when octets
+  are held above RCV.NXT, before the arrival or after it.
+* SHLD-19 (RFC 9293 §3.8.6.3): "an ACK SHOULD be generated for at least
+  every second full-sized segment or 2*RMSS bytes of new data": the arrival
+  brings the octets taken and not yet acknowledged to 2*RMSS. -/
+def ackNow (v : IpVersion) (a : Agreed) (p : List Event) (x : Rx) : Bool :=
+  x.taken && !x.seg.data.isEmpty && established a (p ++ [.received x]) &&
+  match receiveArrival a p (receiveState a p) x with
+  | none => false
+  | some q =>
+    let gapBefore := ((receiveState a p).map (!·.queued.isEmpty)).getD false
+    let acked := (lastRcvNxtSent p).getD q.next
+    gapBefore || !q.queued.isEmpty || decide (2 * rmss v p ≤ (q.next - acked).toNat)
+
+/-- The arrivals of `ackNow` are acknowledged at once: after such an
+arrival, the first entry that is not another arrival (MUST-58 and MUST-59
+let queued arrivals be processed first) is a sent segment that acknowledges
+it (`acksRx`). -/
+def AckPromptOk (v : IpVersion) (a : Agreed) (tr : List Event) : Prop :=
+  ∀ i j r e, i < j → tr[i]? = some (.received r) → ackNow v a (tr.take i) r = true →
+    tr[j]? = some e → e.rx? = none →
+    ∃ k t, i < k ∧ k ≤ j ∧ tr[k]? = some (.sent t) ∧ acksRx a (tr.take i) r t = true ∧
+      ∀ m, i < m → m < k → ∃ r', tr[m]? = some (.received r')
+
+/-- A log that follows the MUST rules (`ValidTrace`) and the SHOULD rules
+above. -/
+def RecommendedTrace (E : EntropySpec.Engine) (cfgOf : EntropySpec.Seed → LocalConfig)
+    (seed : EntropySpec.Seed) (net : Network) (tolPpm : Nat)
+    (a : Agreed) (tr : List Event) : Prop :=
+  ValidTrace E cfgOf seed net tolPpm a tr ∧
+  AckPromptOk net.version a tr ∧
+  ∀ pe ∈ withPrefix tr,
+    match pe.2 with
+    | .sent x =>
+      WindowKeptOk a pe.1 x ∧ EctKeptOffOk pe.1 x ∧
+      SackFullOk a ((txs tr).any fun t => !t.seg.sackValues.isEmpty) pe.1 x
+    | _ => True
 
 
 /-! ## Sanity checks of the definitions against hand-built segments
@@ -3196,13 +3537,11 @@ private def exCancelCfgOf (seed : EntropySpec.Seed) : LocalConfig :=
 /-- RFC 9293 section 3.4.1: the cancelling timer still passes the clock
     rate check and makes the ISN public for every seed and time. -/
 private theorem cancellingClock_public (seed : EntropySpec.Seed) :
-    IsnClockOk (exCancelCfgOf seed).isnClock ∧
+    IsnClockOk (exCancelCfgOf seed).isnClock 0 ∧
     ∀ t, UInt32.ofNat ((exCancelCfgOf seed).isnClock t +
       (exCancelCfgOf seed).isnOffset exNet 12345 80) = UInt32.ofNat (t * 250 + 750) := by
   constructor
-  · intro t₁ t₂ h
-    dsimp [exCancelCfgOf]
-    omega
+  · exact isnClockOk_exact _
   · intro t
     have bound := exWireOffset_lt seed
     change UInt32.ofNat (t * 250 + (2 ^ 32 + 750 - exWireOffset seed exNet 12345 80) +
@@ -3290,11 +3629,8 @@ private theorem wireSynTrace :
     · intro t₁ t₂ h ht
       dsimp [exWireConfig, mslMs] at *
       omega
-  have hisn : IsnClockOk exWireConfig.isnClock ∧ IsnKeyedOk exIsnEngine exWireCfgOf := by
-    refine ⟨?_, exWireKeyed⟩
-    intro t₁ t₂ h
-    dsimp [exWireConfig]
-    omega
+  have hisn : IsnClockOk exWireConfig.isnClock 0 ∧ IsnKeyedOk exIsnEngine exWireCfgOf := by
+    exact ⟨isnClockOk_exact _, exWireKeyed⟩
   have hencode : Encodes exNet exWireSend.seg exWireSend.bytes := by
     unfold Encodes
     refine ⟨?_, by decide, by decide⟩
@@ -3323,7 +3659,7 @@ private theorem wireSynTrace :
     simpa [exWireConfig, UInt32.ofNat_add, exNet] using exWireIsn.symm
   unfold ValidTrace
   rw [exWireCfgOf_zero]
-  refine ⟨?_, by decide, by decide, ?_, by decide, by decide, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, by decide, by decide, ?_, by decide, by decide, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [ConnectionPortsOk]
   · simp [exWireConfig]
   · trivial
@@ -3333,6 +3669,10 @@ private theorem wireSynTrace :
     exact hisn
   · intro i j r hij hi
     cases i <;> simp at hi
+  · intro n
+    rcases n with _ | n <;>
+      simp [acksSpent, withPrefix, withPrefixAux, bareAck, exWireSend, Flags.ofNat,
+        Nat.testBit, parseHeader, byteAt, exSyn]
   · intro pe hp
     simp [withPrefix, withPrefixAux] at hp
     subst pe
@@ -3352,7 +3692,7 @@ example :
         corruptSynTrace := by
   refine ⟨wireSynTrace, ?_⟩
   intro invalid
-  have event := invalid.2.2.2.2.2.2.2.2.2.2
+  have event := invalid.2.2.2.2.2.2.2.2.2.2.2
     ([], Event.sent { exWireSend with bytes := exSyn.set 39 6 })
     (by simp [corruptSynTrace, withPrefix, withPrefixAux])
   have encoding := event.2.2.2.2.1

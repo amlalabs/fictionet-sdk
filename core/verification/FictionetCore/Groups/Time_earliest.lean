@@ -18,15 +18,22 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_engine_http1_host
-/-- [fictionet_engine_http1_host::due]:
-    Source: 'engines/http1-host/src/lib.rs' -/
-def due
-  (wake : Option fictionet_core.Time) (now : fictionet_core.Time) :
-  Result Bool
-  := do
-  match wake with
-  | none => ok false
-  | some t => ok (t <= now)
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
-end fictionet_engine_http1_host
+namespace fictionet_core
+/-- [fictionet_core::{fictionet_core::Time}::earliest]:
+    Source: 'core/src/lib.rs'
+    Visibility: public -/
+def Time.earliest
+  (a : Option Time) (b : Option Time) : Result (Option Time) := do
+  match a with
+  | none => ok b
+  | some x =>
+    match b with
+    | none => ok a
+    | some y => if x <= y
+                then ok a
+                else ok b
+
+end fictionet_core

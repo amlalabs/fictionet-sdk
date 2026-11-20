@@ -12,8 +12,9 @@ use fictionet_core::Stream;
 use crate::buffer::Buffer;
 use crate::engine::{Frame, Ip, Key, Output, Send, passed};
 use crate::send::{Ext6, Head, ID_DRAWS, ID_OCTETS, fragment_charge, key_charge, route_charge};
-use crate::types::{Address, Held};
+use crate::types::Held;
 use crate::wire::{byte_at, put16, put32, put128};
+use fictionet_core::net::Address;
 
 /// The octets a fragment's headers take: the IPv6 header and the Fragment
 /// header.

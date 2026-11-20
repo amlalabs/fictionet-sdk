@@ -79,9 +79,9 @@ theorem accepts_iff (ctx : RecvCtx) (b : Bytes) :
     have ha : AcceptAllowed ctx b d := hd
     obtain ⟨h, hp, hl, hs, hc, -, -, -, -, -, hv⟩ := ha
     refine ⟨h, hp, h, hp, hl, hs, ?_, rfl, rfl, rfl, rfl, rfl, hv⟩
-    rcases hc with ⟨hz, hm, -⟩ | ⟨hz, hperm, hr, -⟩
+    rcases hc with ⟨hz, hm, -⟩ | ⟨hz, hperm, hav, hr, -⟩
     · exact Or.inl ⟨hz, hm, by simp [deliveredOf, hz]⟩
-    · exact Or.inr ⟨hz, hperm, hr, by simp [deliveredOf, hz]⟩
+    · exact Or.inr ⟨hz, hperm, hav, hr, by simp [deliveredOf, hz]⟩
   · rintro ⟨h, -, ha⟩
     exact ⟨deliveredOf ctx b h, ha⟩
 

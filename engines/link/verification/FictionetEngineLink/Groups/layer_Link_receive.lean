@@ -5,6 +5,7 @@ public import FictionetProtoLink.Groups.ethernet_Payload
 public import FictionetProtoLink.Groups.ethernet_payload
 public import FictionetEngineLink.Groups.types_ArpEntry
 public import FictionetEngineLink.Groups.types_Action
+public import FictionetEngineLink.Groups.layer_client
 public import FictionetEngineLink.Groups.layer_Link_parse_nd_loop
 public import FictionetEngineLink.Groups.layer_Link_addressed_loop
 public import FictionetEngineLink.Groups.layer_decode_arp
@@ -46,29 +47,42 @@ def layer.Link.receive
         frame.destination
     if b
     then
-      match frame.payload with
-      | fictionet_proto_link.ethernet.Payload.Typed i data =>
-        match i with
-        | 2054#uscalar =>
+      let (payload, snap) ←
+        match frame.payload with
+        | fictionet_proto_link.ethernet.Payload.Typed _ _ =>
+          ok (frame.payload, false)
+        | fictionet_proto_link.ethernet.Payload.Llc _ =>
+          ok (frame.payload, true)
+      let o ← layer.client s payload
+      match o with
+      | none => ok none
+      | some p =>
+        let (kind, data) := p
+        if kind = 2054#u16
+        then
           let s1 ←
             core.slice.index.Slice.index
               (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
               { start := data.start, «end» := data.end }
-          let o ← layer.decode_arp s1
-          match o with
+          let o1 ← layer.decode_arp s1
+          match o1 with
           | none => ok none
           | some packet => ok (some (types.Action.Arp packet))
-        | 34525#uscalar =>
-          let r1 ←
-            layer.Link.decode_nd coreconvertAsRefBSliceU8Inst
-              corecloneCloneInst self wire data.start data.end
-          match r1 with
-          | core.result.Result.Ok p =>
-            let (ip, message) := p
-            ok (some (types.Action.Nd ip message false))
-          | core.result.Result.Err _ => ok none
-        | _ => ok none
-      | fictionet_proto_link.ethernet.Payload.Llc _ => ok none
+        else
+          if kind = 34525#u16
+          then
+            if snap
+            then ok none
+            else
+              let r1 ←
+                layer.Link.decode_nd coreconvertAsRefBSliceU8Inst
+                  corecloneCloneInst self wire data.start data.end
+              match r1 with
+              | core.result.Result.Ok p1 =>
+                let (ip, message) := p1
+                ok (some (types.Action.Nd ip message false))
+              | core.result.Result.Err _ => ok none
+          else ok none
     else ok none
   | core.result.Result.Err _ => ok none
 

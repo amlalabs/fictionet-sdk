@@ -51,7 +51,8 @@ use fictionet_core::{Down, Holds, Room, SM, Source, Time, Up, Wake};
 use crate::buffer::Buffer;
 use crate::config::Config;
 use crate::engine::{Frame, Handle, Ip, LinkFailure, Message, Output, Send};
-use crate::types::{Address, END, LinkCast};
+use crate::types::{END, LinkCast};
+use fictionet_core::net::Address;
 
 /// What the link gives the engine.
 pub enum Link<B> {
@@ -580,7 +581,7 @@ mod tests {
             mtu6: 1500,
             emtu4: 65535,
             emtu6: 65535,
-            timeout4: 30000,
+            timeout4: 60000,
             slots: 8,
             mdl_beyond_minute: 60000,
             default_ttl: 64,

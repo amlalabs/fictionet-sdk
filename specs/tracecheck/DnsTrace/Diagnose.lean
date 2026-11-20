@@ -17,7 +17,8 @@ inductive SenderClause where
   /-- RFC 1035 4.1.1, RFC 6895 2: the Z bit (header bit 9) zero. AD and CD
   (bits 10 and 11, RFC 2535 6.1) are free. -/
   | z
-  /-- RFC 1035 4.1.1, RFC 6891 9: a defined RCODE. -/
+  /-- RFC 1035 4.1.1, RFC 6891 9: a defined RCODE in a response, none in a
+  query. -/
   | rcode
   /-- RFC 2181 8: TTL sign bit zero. -/
   | ttl
@@ -41,7 +42,7 @@ deriving DecidableEq, Repr
 def senderChecks (m : Message) : List (SenderClause × Bool) :=
     [(.z, decide (m.header.z.val < 4)),
      (.rcode, decide (m.rcode ≤ Rcode.baseLimit m.header.qr ∨
-        (m.rcode = Rcode.badVers ∧ m.opt?.isSome))),
+        (m.header.qr = true ∧ m.rcode = Rcode.badVers ∧ m.opt?.isSome))),
      (.ttl, decide (∀ r ∈ m.records, r.ttlRaw.val < 2 ^ 31)),
      (.queryOnlyType, decide (∀ r ∈ m.records, RRType.isQueryOnly r.type.val = false)),
      (.srv, decide (∀ r ∈ m.records, r.type.val = 33 → srvShape r.rdata = true)),
@@ -80,7 +81,9 @@ inductive Clause where
   | replyOptWithout
   /-- `ResponseTo`: OPT in the query, version-0 OPT in the reply (6.1.1). -/
   | replyOptMissing
-  /-- `ResponseTo`: the question section (RFC 6891 7, RFC 9619 4). -/
+  /-- `ResponseTo`: the DO bit of the query copied (RFC 3225 3). -/
+  | replyDo
+  /-- `ResponseTo`: the question section (RFC 1034 6.2.1, RFC 5452 4.2, RFC 9619 4). -/
   | replyQuestions
   /-- `ResponseTo`: BADVERS exactly for an unsupported version (6.1.3). -/
   | replyVersionRcode
@@ -128,9 +131,12 @@ def responseFailures (q r : Message) (rb : Bytes) : List Clause :=
   (if r.header.rd = q.header.rd then [] else [.replyRd]) ++
   (if decide (q.opt? = none → r.opt? = none) then [] else [.replyOptWithout]) ++
   (match q.opt? with
-    | none => []
+    | none =>
+      (if decide (ResponseQuestions q.header.opcode r.rcode q.question r.question) then []
+        else [.replyQuestions])
     | some o =>
       (if decide (∃ o', r.opt? = some o' ∧ o'.version.val = 0) then [] else [.replyOptMissing]) ++
+      (if decide (∀ o', r.opt? = some o' → o'.dnssecOk = o.dnssecOk) then [] else [.replyDo]) ++
       (if decide (ResponseQuestions q.header.opcode r.rcode q.question r.question) then []
         else [.replyQuestions]) ++
       (if decide (if StandardQuestionOverflow q then r.rcode = Rcode.formErr

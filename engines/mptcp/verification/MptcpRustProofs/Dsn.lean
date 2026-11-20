@@ -1,6 +1,6 @@
 module
 
-public import FictionetEngineMptcp.Groups.dss_resolve
+public import FictionetEngineMptcp.Groups.dss_resolve_checked
 
 @[expose] public section
 
@@ -10,17 +10,11 @@ open fictionet_proto_mptcp.mptcp
 
 namespace MptcpRustProofs.Dsn
 
-/-- Lift a residue to the reference's nearest epoch, flooring at zero. -/
-def promote (reference raw bits : Nat) : Nat :=
-  let modulus := 2 ^ bits
-  let base := reference / modulus * modulus + raw
-  if base + modulus / 2 < reference then base + modulus
-  else if reference + modulus / 2 < base then base - modulus else base
-
 def relative (origin candidate : Nat) : Option Nat :=
   if candidate < origin then none else some (candidate - origin)
 
-/-- The same epoch choice, with an explicit refusal for candidates before the IDSN. -/
+/-- The value nearest the reference, as an offset from the IDSN, with an
+explicit refusal for candidates before the IDSN. -/
 def checked (idsn reference raw bits : Nat) : Option Nat :=
   let absolute := idsn + reference
   let modulus := 2 ^ bits
@@ -107,36 +101,6 @@ theorem resolve_checked_words (idsn reference : U64) (field : Sequence) :
   | Long raw =>
     simpa only [dss.resolve_checked, offset] using
       width_words idsn reference raw 18446744073709551616#u128 64 rfl (by decide) (by decide)
-
-private theorem relative_floor (origin candidate : Nat) :
-    (relative origin candidate).getD 0 = candidate - origin := by
-  unfold relative
-  split
-  · simp only [Option.getD_none]
-    omega
-  · rfl
-
-private theorem checked_floor (idsn reference raw bits : Nat) :
-    (checked idsn reference raw bits).getD 0 = promote (idsn + reference) raw bits - idsn := by
-  dsimp only [checked, promote]
-  split_ifs <;> rw [relative_floor]
-  omega
-
-theorem offset_floor (idsn reference : Nat) (field : Sequence) :
-    (offset idsn reference field).getD 0 = (match field with
-      | .Short raw => promote (idsn + reference) raw.val 32
-      | .Long raw => promote (idsn + reference) raw.val 64) - idsn := by
-  cases field <;> apply checked_floor
-
-theorem resolve_words (idsn reference : U64) (field : Sequence) :
-    dss.resolve idsn reference field ⦃ v =>
-      v.val = (match field with
-        | .Short n => promote (idsn.val + reference.val) n.val 32
-        | .Long n => promote (idsn.val + reference.val) n.val 64) - idsn.val ⦄ := by
-  unfold dss.resolve
-  step with resolve_checked_words as ⟨found, hf⟩
-  have floor := congrArg (·.getD 0) hf
-  cases found <;> cases field <;> simpa [offset, checked_floor] using floor
 
 private theorem relative_eq {origin candidate n : Nat}
     (h : relative origin candidate = some n) : candidate = origin + n := by

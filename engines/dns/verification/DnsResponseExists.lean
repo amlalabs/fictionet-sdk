@@ -64,7 +64,7 @@ theorem normalizedResponse_sender_fields {cfg : Config} {q : Dns.Message} {p : A
   · rcases hallowed with hc | hc
     · exact Or.inl (by rw [hrc]; exact hc)
     · right
-      refine ⟨by rw [hrc]; exact hc, ?_⟩
+      refine ⟨rfl, by rw [hrc]; exact hc, ?_⟩
       rw [hop, responseMessage_opt]
       cases he : q.opt? with
       | none => have hb := hno he; omega

@@ -8,8 +8,9 @@ use fictionet_core::{Deque, Queue};
 use crate::buffer::Buffer;
 use crate::config::{self, Config, LOOPBACK6};
 use crate::send::sent_storage;
-use crate::types::{Address, Chain, END, Held, LinkCast, Links, Rows};
+use crate::types::{Chain, END, Held, LinkCast, Links, Rows};
 use crate::wire::{be32, be128, byte_at};
+use fictionet_core::net::Address;
 
 /// A datagram for an upper layer (`StackBoundary.IpDelivery`). `header` is
 /// the received IPv4 header with its options, or every IPv6 header before
@@ -1202,12 +1203,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    /// EMTU_S for IPv6 (`IpSpec.emtuS6`).
+    /// EMTU_S for IPv6 (`IpSpec.emtuS6`). RFC 8201 1: "Nodes not
+    /// implementing Path MTU Discovery must use the IPv6 minimum link MTU
+    /// ... as the maximum packet size", whatever the destination.
     pub(crate) fn emtu_s6(&self, source: u128, destination: u128) -> u64 {
         match self.known_mtu(&Address::V6(source), &Address::V6(destination), 0) {
             Some(v) => v as u64,
             None => {
-                if self.config.discover6 | self.config.on_link_to6(destination) {
+                if self.config.discover6 {
                     self.config.mtu6 as u64
                 } else {
                     1280

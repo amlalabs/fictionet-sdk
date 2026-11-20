@@ -261,7 +261,7 @@ def routeAll : net.setup.Config → List NetworkSpec.Route → Result net.setup.
     let address ← need (addressOf r.network.address)
     let length ← need (scalarOf .U8 r.network.length)
     let port ← need (scalarOf .Usize r.port)
-    let p ← net.header.Prefix.new address length
+    let p ← routes.Prefix.new address length
     let p ← need p
     let (b, cfg) ← net.setup.Config.route cfg p port
     if b then routeAll cfg rs else fail .panic

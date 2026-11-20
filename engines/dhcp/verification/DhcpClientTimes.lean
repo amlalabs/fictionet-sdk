@@ -113,6 +113,14 @@ theorem after_spec (origin : U64) (o : Option U64) (ho : origin.val ≤ limit)
 
 /-! ## Addresses a host may use (RFC 1122 section 3.2.1.3) -/
 
+/-- The mask `unsubnetted_mask` returns: /8, /16 or /24 by the address's
+class, and all ones for class D and E. -/
+def unsubnettedOf (a : U32) : U32 :=
+  if a < 2147483648#u32 then 4278190080#u32
+  else if a < 3221225472#u32 then 4294901760#u32
+  else if a < 3758096384#u32 then 4294967040#u32
+  else 4294967295#u32
+
 theorem w32_not (m : U32) : w32 (~~~m) = ~~~(w32 m) := by
   apply UInt32.toNat_inj.mp
   rw [w32_toNat, UInt32.toNat_not, w32_toNat]
@@ -152,12 +160,12 @@ theorem lt_w32 (x y : U32) : decide (x < y) = decide (w32 x < w32 y) := by
 
 /-- `host_address` is `hostAddress` (RFC 1122 section 3.2.1.3). -/
 theorem host_address_spec (a : U32) :
-    host_address a = ok (DhcpEngineSpec.hostAddress (w32 a)) := by
+    host_address a = ok (Dhcp.hostAddress (w32 a)) := by
   obtain ⟨f, hf, hfv, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec a 24#i32
     (by decide) (by decide))
   obtain ⟨i, hi, hiv, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec a 28#i32
     (by decide) (by decide))
-  unfold host_address DhcpEngineSpec.hostAddress
+  unfold host_address Dhcp.hostAddress
   rw [hf, bind_ok, hi, bind_ok, ← w32_shr a f 24 24 hfv rfl (by decide),
     ← w32_shr a i 28 28 hiv rfl (by decide), show (0 : UInt32) = w32 0#u32 from rfl,
     show (127 : UInt32) = w32 127#u32 from rfl, show (14 : UInt32) = w32 14#u32 from rfl,
@@ -167,8 +175,8 @@ theorem host_address_spec (a : U32) :
 that is all zeros or all ones (RFC 1122 section 3.2.1.3, RFC 3021 section
 2.1). -/
 theorem reserved_host_spec (a mask : U32) :
-    reserved_host a mask = ok (DhcpEngineSpec.reservedHost (w32 a) (w32 mask)) := by
-  unfold reserved_host DhcpEngineSpec.reservedHost
+    reserved_host a mask = ok (Dhcp.reservedHost (w32 a) (w32 mask)) := by
+  unfold reserved_host Dhcp.reservedHost
   simp only [lift, bind_ok, ← w32_not]
   by_cases hz : ~~~mask = 0#u32
   · rw [ite_eq_left hz, hz, show w32 0#u32 = 0 from rfl]
@@ -186,80 +194,71 @@ theorem reserved_host_spec (a mask : U32) :
     rw [hw0, Bool.true_and, ← w32_pred (~~~mask) i hpos hiv.1, ← w32_land, ← w32_land,
       show (0 : UInt32) = w32 0#u32 from rfl, ← bne_w32, ← eq_w32, ← eq_w32]
 
-/-- `usable` is `usableAddress` with the message's own subnet mask. -/
+/-- `reserved_network` is `reservedNetwork`: a network number that is all
+zeros or all ones (RFC 1122 section 3.2.1.3). -/
+theorem reserved_network_spec (a mask : U32) :
+    reserved_network a mask = ok (Dhcp.reservedNetwork (w32 a) (w32 mask)) := by
+  unfold reserved_network Dhcp.reservedNetwork
+  simp only [lift, bind_ok]
+  rw [← w32_land, show (0 : UInt32) = w32 0#u32 from rfl, ← eq_w32, ← eq_w32]
+  simp
+
+/-- `unsubnetted_mask` is `unsubnettedMask`: the mask of the address's
+class (RFC 1122 section 3.2.2.9). -/
+theorem unsubnetted_mask_spec (a : U32) :
+    unsubnetted_mask a = ok (unsubnettedOf a) ∧
+      w32 (unsubnettedOf a) = Dhcp.unsubnettedMask (w32 a) := by
+  have h1 : decide (a < 2147483648#u32) = decide (w32 a < 0x80000000) := lt_w32 a 2147483648#u32
+  have h2 : decide (a < 3221225472#u32) = decide (w32 a < 0xC0000000) := lt_w32 a 3221225472#u32
+  have h3 : decide (a < 3758096384#u32) = decide (w32 a < 0xE0000000) := lt_w32 a 3758096384#u32
+  unfold unsubnetted_mask unsubnettedOf Dhcp.unsubnettedMask Dhcp.classMask
+  by_cases c1 : a < 2147483648#u32
+  · have c1' : w32 a < 0x80000000 := of_decide_eq_true (h1 ▸ decide_eq_true c1)
+    simp only [c1, c1', ↓reduceIte, Option.getD_some]
+    exact ⟨rfl, rfl⟩
+  · have c1' : ¬ w32 a < 0x80000000 := fun h => c1 (of_decide_eq_true (h1 ▸ decide_eq_true h))
+    by_cases c2 : a < 3221225472#u32
+    · have c2' : w32 a < 0xC0000000 := of_decide_eq_true (h2 ▸ decide_eq_true c2)
+      simp only [c1, c1', c2, c2', ↓reduceIte, Option.getD_some]
+      exact ⟨rfl, rfl⟩
+    · have c2' : ¬ w32 a < 0xC0000000 := fun h => c2 (of_decide_eq_true (h2 ▸ decide_eq_true h))
+      by_cases c3 : a < 3758096384#u32
+      · have c3' : w32 a < 0xE0000000 := of_decide_eq_true (h3 ▸ decide_eq_true c3)
+        simp only [c1, c1', c2, c2', c3, c3', ↓reduceIte, Option.getD_some]
+        exact ⟨rfl, rfl⟩
+      · have c3' : ¬ w32 a < 0xE0000000 :=
+          fun h => c3 (of_decide_eq_true (h3 ▸ decide_eq_true h))
+        simp only [c1, c1', c2, c2', c3, c3', ↓reduceIte, Option.getD_none]
+        exact ⟨rfl, rfl⟩
+
+/-- `usable` is the protocol's `usableAddress` under the message's own
+subnet mask, or the unsubnetted mask when it has none. -/
 theorem usable_spec (a : U32) (mask : Option U32) :
-    usable a mask = ok (DhcpEngineSpec.hostAddress (w32 a) &&
-      !((mask.map w32).any (DhcpEngineSpec.reservedHost (w32 a)))) := by
-  unfold usable
-  rw [host_address_spec, bind_ok]
-  cases DhcpEngineSpec.hostAddress (w32 a) with
+    usable a mask = ok (Dhcp.usableAddress (w32 a) (mask.map w32)) := by
+  have hm : w32 (match mask with | some m => m | none => unsubnettedOf a) =
+      (mask.map w32).getD (Dhcp.unsubnettedMask (w32 a)) := by
+    cases mask with
+    | none => exact (unsubnetted_mask_spec a).2
+    | some m => rfl
+  unfold usable Dhcp.usableAddress
+  rw [host_address_spec, bind_ok, ← hm]
+  cases Dhcp.hostAddress (w32 a) with
   | false => simp
   | true =>
     cases mask with
-    | none => rfl
-    | some m => simp [reserved_host_spec]
-
-/-! ## The subnet mask -/
-
-/-- An address option's value is its address. -/
-theorem value_addr (w : Dhcp.Message) (c : UInt8) (hk : Dhcp.kindOf c = some .addr) :
-    w.value c = (w.addrOpt c).map Dhcp.Value.addr := by
-  unfold Dhcp.Message.addrOpt Dhcp.Message.value
-  cases ho : w.opts c with
-  | none => simp
-  | some v =>
-    simp only [hk, Dhcp.Kind.decode, Dhcp.Kind.lengthOk]
-    by_cases h4 : v.length = 4 <;> simp [h4]
-
-/-- The subnet mask parameter of a message: the one row with code 1. -/
-theorem parametersOfWire_find_mask (w : Dhcp.Message) :
-    (DhcpEngineSpec.Interface.parametersOfWire w).find? (fun p => p.code == 1) =
-      (w.addrOpt 1).map (fun x => ⟨1, .addr x⟩) := by
-  unfold DhcpEngineSpec.Interface.parametersOfWire
-  rw [List.range_eq_range', List.range'_succ, List.range'_succ]
-  have h0 : DhcpEngineSpec.configurationCode (UInt8.ofNat 0) = false := by decide
-  have h1 : DhcpEngineSpec.configurationCode (UInt8.ofNat 1) = true := by decide
-  have hrest : ∀ x ∈ (List.range' 2 254).filterMap (fun n =>
-      let c := UInt8.ofNat n
-      if DhcpEngineSpec.configurationCode c = true then
-        ((w.value c).bind DhcpEngineSpec.Interface.valueOfWire).map (DhcpEngineSpec.Parameter.mk c)
-      else none), ¬ (x.code == 1) = true := by
-    intro x hx
-    obtain ⟨n, hn, hf⟩ := List.mem_filterMap.mp hx
-    rw [List.mem_range'_1] at hn
-    simp only at hf
-    split at hf
-    · obtain ⟨v, -, rfl⟩ := Option.map_eq_some_iff.mp hf
-      simp only [beq_iff_eq]
-      intro e
-      have := congrArg UInt8.toNat e
-      simp [UInt8.toNat_ofNat] at this
-      omega
-    · cases hf
-  simp only [List.filterMap_cons, Nat.reduceAdd, h0, Bool.false_eq_true, ↓reduceIte, h1]
-  have hv1 : w.value (UInt8.ofNat 1) = (w.addrOpt 1).map Dhcp.Value.addr := value_addr w 1 (by decide)
-  rw [hv1]
-  cases hm : w.addrOpt 1 with
-  | none =>
-    simp only [Option.map_none, Option.bind_none]
-    exact List.find?_eq_none.mpr hrest
-  | some x =>
-    simp [DhcpEngineSpec.Interface.valueOfWire]
-
-/-- The subnet mask among a message's parameters (`subnetMask`) is its
-option 1 when that is an address. -/
-theorem subnetMask_parametersOfWire (w : Dhcp.Message) :
-    DhcpEngineSpec.subnetMask (DhcpEngineSpec.Interface.parametersOfWire w) = w.addrOpt 1 := by
-  unfold DhcpEngineSpec.subnetMask
-  rw [parametersOfWire_find_mask]
-  cases w.addrOpt 1 <;> rfl
+    | none =>
+      simp only [(unsubnetted_mask_spec a).1, bind_ok, reserved_host_spec,
+        reserved_network_spec]
+      cases Dhcp.reservedHost (w32 a) (w32 (unsubnettedOf a)) <;> simp
+    | some m =>
+      simp only [bind_ok, reserved_host_spec, reserved_network_spec]
+      cases Dhcp.reservedHost (w32 a) (w32 m) <;> simp
 
 /-- The address test of `leaseFrom` (`usableAddress`) as `usable` computes
 it, from the message's own subnet mask. -/
 theorem usableAddress_mask (a : UInt32) (ps : List DhcpEngineSpec.Parameter)
     (mask : Option U32) (hm : mask.map w32 = DhcpEngineSpec.subnetMask ps) :
-    DhcpEngineSpec.usableAddress a ps =
-      (DhcpEngineSpec.hostAddress a && !((mask.map w32).any (DhcpEngineSpec.reservedHost a))) := by
+    DhcpEngineSpec.usableAddress a ps = Dhcp.usableAddress a (mask.map w32) := by
   unfold DhcpEngineSpec.usableAddress
   rw [hm]
 
@@ -305,11 +304,12 @@ theorem received_mask_spec (hb : AsBytes inst bytes) (s : Client B OFFERS OUT)
     ∃ o sc, Client.received_mask inst cl s m = ok (o, { s with scratch := sc }) ∧
       sc.val.length = s.scratch.val.length ∧
       o.map w32 = DhcpEngineSpec.subnetMask (msgOf bytes m).parameters := by
-  rw [msgOf_parameters hd, subnetMask_parametersOfWire]
+  rw [msgOf_parameters hd, DhcpEngineSpec.Interface.subnetMask_parametersOfWire]
   obtain ⟨sc1, hp, hl1⟩ := client_parameter_spec (cl := cl) hb s hsc m 1#u8 hr
   have hany : (DhcpEngineSpec.Interface.parametersOfWire (wireOf bytes m)).any
       (fun p => p.code == w8 1#u8) = ((wireOf bytes m).addrOpt 1).isSome := by
-    have := congrArg Option.isSome (parametersOfWire_find_mask (wireOf bytes m))
+    have := congrArg Option.isSome
+      (DhcpEngineSpec.Interface.parametersOfWire_find_mask (wireOf bytes m))
     rw [Option.isSome_map] at this
     rw [← this, show w8 1#u8 = 1 from rfl, Bool.eq_iff_iff, List.find?_isSome, List.any_eq_true]
   unfold Client.received_mask
@@ -390,8 +390,7 @@ theorem times_spec (s : Client B OFFERS OUT) (yiaddr : U32) (f : Facts)
       simp only [Option.map_some, Option.pure_def, Option.bind_eq_bind, Option.bind_some]
       rw [usableAddress_mask _ _ f.mask hf.mask]
       have hus := usable_spec yiaddr f.mask
-      cases hU : (DhcpEngineSpec.hostAddress (w32 yiaddr) &&
-          !((f.mask.map w32).any (DhcpEngineSpec.reservedHost (w32 yiaddr))))
+      cases hU : Dhcp.usableAddress (w32 yiaddr) (f.mask.map w32)
       · rw [hU] at hus
         exact ⟨none, by simp [hus], by simp⟩
       rw [hU] at hus
@@ -424,26 +423,15 @@ theorem w32_beq (x y : U32) : (w32 x == w32 y) = decide (x = y) := by
   rw [Bool.eq_iff_iff, beq_iff_eq, decide_eq_true_eq]
   exact w32_eq_iff x y
 
-/-- `ack_for` is `ackFor` for a DHCPACK whose 'yiaddr' is `yiaddr` and
-whose server identifier is `sid` (RFC 2131 sections 3.1, 3.2, 4.4.5). -/
+/-- `ack_for` is `ackFor` for a DHCPACK whose 'yiaddr' is `yiaddr` (RFC
+2131 sections 3.1, 3.2, 4.4.5). -/
 theorem ack_for_spec {msg : Received B → DhcpEngineSpec.Message} {c : DhcpEngineSpec.ClientConfig}
     {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     (h : Related msg c s a) (hi : Inv msg c s a) (m : DhcpEngineSpec.Message) (yiaddr : U32)
-    (sid : Option U32) (hack : m.msgType = .ack) (hy : m.yiaddr = w32 yiaddr)
-    (hs : m.serverId = sid.map w32) :
-    Client.ack_for inst cl s yiaddr sid = ok (DhcpEngineSpec.ackFor a m) := by
+    (hack : m.msgType = .ack) (hy : m.yiaddr = w32 yiaddr) :
+    Client.ack_for inst cl s yiaddr = ok (DhcpEngineSpec.ackFor a m) := by
   have hchosen := hi.chosen
   obtain ⟨xs, -, rfl⟩ := h.queue
-  have his : ∀ x, is sid x = ok (some (w32 x) == m.serverId) := by
-    intro x
-    rw [hs]
-    cases sid with
-    | none => rfl
-    | some y =>
-      simp only [is, Option.map_some]
-      rw [show (some (w32 x) == some (w32 y)) = (w32 x == w32 y) from rfl, w32_beq]
-      congr 1
-      exact decide_eq_decide.mpr eq_comm
   unfold DhcpEngineSpec.ackFor Client.ack_for
   simp only [hack, beq_self_eq_true, Bool.true_and, view, hy]
   cases hp : s.phase <;> simp only [phase]
@@ -451,13 +439,12 @@ theorem ack_for_spec {msg : Received B → DhcpEngineSpec.Message} {c : DhcpEngi
     | none => rfl
     | some o =>
       have hf := hchosen o ho
-      simp only [his, bind_ok, Option.map_some, Option.any_some]
-      rw [hf.server, hf.yiaddr, w32_beq]
+      simp only [Option.map_some, Option.any_some]
+      rw [hf.yiaddr, w32_beq]
   · cases hl : s.lease with
     | none => rfl
     | some l =>
-      simp only [his, bind_ok, Option.map_some, Option.any_some, lease, configuration_address,
-        w32_beq]
+      simp only [Option.map_some, Option.any_some, lease, configuration_address, w32_beq]
   · cases hl : s.lease with
     | none => rfl
     | some l =>

@@ -53,14 +53,14 @@ described below. A contract names what must be proved, not a completed proof.
 | 1122 3.3.1.4 | Detect next-hop failure using delivery advice; do not continuously probe gateways or use unsolicited pings | `Transition.adviseNegative`, `Machine.markFailed`, `Transition.advisePositive` (no automatic probing) |
 | 1122 3.3.1.5 | Select a different default after failure when one is usable | `Usable`, `Rerouted`, `NextHop` |
 | 1122 3.3.1.6 | Configure masks and preferred default gateways, with manual configuration possible | `Config.mask4`, `Config.gateways4` (configuration supplied by the owner) |
-| 1122 3.3.2 | Have a reassembly timeout; discard partial data on expiry and send Time Exceeded if zero arrived and errors are permitted | `Config.Valid.timeout4`, `due`, `expiryReport`, `Machine.tick`, `IcmpDrain` |
+| 1122 3.3.2 | Have a reassembly timeout, a fixed value between 60 and 120 seconds; discard partial data on expiry and send Time Exceeded if zero arrived and errors are permitted | `Config.Valid.timeout4`, `due`, `expiryReport`, `Machine.tick`, `IcmpDrain` |
 | 1122 3.3.2, 3.3.3, 3.4 | Expose maximum receive/send sizes per source/destination/TOS; do not exceed send limit without fragmentation | `maxSizes`, `Transition.maxSizes`, `emtuS4`, `Sendable4`, `Transition.sendFragments4` |
 | 1122 3.3.3 | Link MTU is configurable | `Config.mtu4`, `Config.Valid.mtu4` |
 | 1122 3.3.4.2 | Application can name source; otherwise select a local source | `Send.source`, `SourceChoice`, `Transition.sourceFor` |
 | 1122 3.3.6 | Accept legal broadcasts and send broadcast frames only for IP broadcast/multicast | `broadcastTo4`, `Addressed4`, `NextHop` (link addressing is the lower-layer contract) |
 | 1122 3.4 | Expose all SEND/RECV parameters and ICMP transport notifications | `Send`, `Delivery`, `Control`, `TransportError`, `Message`, `Transition` |
 | 6633 3, 8 | Never originate Source Quench; silently discard received Source Quench | `ValidIcmp`, `Dispatch4.icmpBad`, `errorMessage`, `ErrorAction` |
-| 1191 3 | Lower PMTU on valid Too Big, support zero-MTU old routers, converge without ongoing oversize output | `receivedPmtu`, `legacyMtu`, `Config.Valid.oldMtu`, `emtuS4`, `Sendable4` |
+| 1191 3 | Lower PMTU on every Datagram Too Big that quotes an IPv4 header, in the sent history or not; support zero-MTU old routers; converge without ongoing oversize output | `receivedPmtu`, `legacyMtu`, `Config.Valid.oldMtu`, `emtuS4`, `Sendable4` |
 | 1191 3 | PMTU never below 68 and never raised by a Too Big error | `PathMtuValid`, `receivedPmtu` |
 | 1191 3 | Probe infrequently: at least five minutes after Too Big and one minute after an increase | `Config.Valid.probeInterval`, `ProbeAllowed`, `ProbeSucceeded` |
 | 1191 3.1 | Do not exceed the receiver's reassembly capacity while discovering PMTU | `Send.receiverLimit`, `Sendable4`, `Transition.sendFragments4` |
@@ -70,13 +70,15 @@ described below. A contract names what must be proved, not a completed proof.
 | 8200 3, 4 | Validate base lengths/version, process the header chain in order and keep local zero Hop Limit deliverable | `WellFormed6`, `walk`, `Receive6`, `Transition.malformed6` |
 | 8200 4.1-4.4 | Hop-by-Hop is first; process options in order, recognize padding, follow unknown-option action bits; unknown routing types obey Segments Left | `walk`, `options`, `Receive6`, `problem6` |
 | 8200 4.5 | Whole upper header is in fragment zero; fragments align and fit, matching identity and coverage govern reassembly | `firstHeaderEnd`, `headersIncluded`, `Aligned`, `Fits6`, `Key.v6`, `Finished`, `Receive6`, `Fragments6` |
+| 8200 4.5 | Discard, and report at its Fragment Offset field, a fragment that would take the reassembled Payload Length past 65,535, counting the offset-zero fragment's Per-Fragment headers once it is held | `Queueable`, `Receive6.tooLong`, `Reassembly.TooLong`, `Receive6.tooLongHeld`, `Finished.payload_fits` |
+| 8200 4, 4.2; 4443 3.4 | Discard a packet whose extension header or option runs past its end, and send Parameter Problem code 0 at the field that says so | `walk`, `options`, `Receive6.problem` |
 | 8200 4.5 | Never create overlapping fragments; abandon a received overlap except optionally dropped exact duplicates | `Fragments6`, `Overlap`, `abandon`, `Receive6` |
 | 8200 4.5 | A source repeats the Per-Fragment headers (through the last Routing header, else Hop-by-Hop) before the Fragment header, the last one's Next Header 44 | `perFragment6`, `split6`, `Fragments6`, `fragmentPlan6`, `Planned6`, `Fragmentable6` |
 | 8200 4.5 | Abandon after sixty seconds from the first-arriving fragment; receipt of later fragments never restarts timer | `timeout`, `accumulate`, `due`, `Machine.tick` |
 | 8200 4.5; 6946 3 | Process atomic fragments in isolation from other fragments | `Receive6` atomic branch, `walk` |
 | 8200 4.7 | Stop at No Next Header and ignore trailing bytes | `walk`, `Receive6` |
-| 8200 5 | Link MTU at least 1280; accept link-sized packets and reassemble at least 1500 | `Config.Valid.mtu6`, `Config.Valid.emtu6`, `Fits6` |
-| 8200 5 | Without discovery, keep sends at minimum MTU; only sources fragment and receiver limits still apply | `emtuS6`, `Sendable6`, `Transition.sendFragments6`, `Fragments6` |
+| 8200 5 | Link MTU at least 1280; accept link-sized packets and reassemble at least 1500, with the fragment rows and state budget to hold them | `Config.Valid.mtu6`, `Config.Valid.emtu6`, `Fits6`, `Config.Valid.fragments`, `Config.Valid.budget`, `datagramBudget`, `deliver_1500_storage`, `slot_1500_storage`, `deliver_link_storage` |
+| 8200 5; 8201 1 | Without discovery, keep every send at the minimum MTU, to on-link destinations too; only sources fragment and receiver limits still apply | `emtuS6`, `Sendable6`, `Transition.sendFragments6`, `Fragments6` |
 | 8200 8.1; 4443 2.3 | Verify ICMPv6 checksum with the IPv6 pseudo-header | `Control.checksumBytes`, `ValidChecksum`, `ValidIcmp` |
 | 8200 8.4 | Replies do not copy received IPv6 Routing headers automatically | `echoReply6`, `IcmpOutgoing.request`, `Emits6` |
 | 4291 2.5.2, 2.5.3, 2.7 | Unspecified and loopback stay within their defined uses; no multicast source or scope-zero destination | `Config.Valid.own6`, `Addressed6`, `Assignable`, `Sendable6`, `scopeZero6` |
@@ -108,6 +110,11 @@ described below. A contract names what must be proved, not a completed proof.
 | 4302 3.4.3; 4303 3.4.3 | Replay window starts empty, supports at least 32 entries, defaults to 64; check sequence before acceptance and change window only on successful integrity | `IpsecSa.Valid`, `IpsecSa.Initial`, `IpsecSequenceFits`, `IpsecSa.record`, `IpsecReceive` |
 | 4303 3.4.3 | Never enable ESP anti-replay unless integrity protection is enabled for the same SA | `IpsecSa.Valid` |
 | 4302 3.4.4; 4303 3.4 | Reject failed authentication and resume ordinary IP/transport checks on accepted tunnel/transport contents | `IpsecReceive`, `IpsecOpenResult`, `IpsecServiceContract` |
+| 6040 4.1 | A tunnel ingress leaves the inner ECN field as it is and copies it to the outer header (normal mode) | `IpsecSend`, `FictionetSpec.Ip.TunnelIngress` |
+| 6040 4.2 | A tunnel egress sets the outgoing ECN field from the inner and outer fields; a mark never reaches a Not-ECT inner packet, and CE over Not-ECT is dropped | `IpsecOpenResult`, `IpsecReceive`, `FictionetSpec.Ip.tunnelEgress` |
+| 4884 4.6, 5 | The engine appends no extension structure (a MAY), so its errors carry a zero length attribute; a received error reaches the transport whole, length attribute and extension structure included | `IcmpEncoded` (the unused octets, where the length attribute sits, are zero), `reportReceived`, `TransportError.control` (its `bytes` are the message `FictionetSpec.Ip.icmpMultipart` divides) |
+| 8021 4 | Ignore a Packet Too Big reporting less than 1280 octets; generate no atomic fragments | `receivedPmtu`, `reportReceived`, `Transition.sendFragments6` (only a packet larger than EMTU_S is fragmented, and each fragment packet fits it, so none is the whole packet) |
+| 8200 4.2 | Pad with PadN, not several Pad1 options: the one options header the engine writes itself, the Jumbo Payload Hop-by-Hop header, has no padding | `Emits6`; headers the layer above supplies are its own (`FictionetSpec.Ip.Ipv6PaddingPreferred`) |
 
 This relation specifies an IPv4 and IPv6 endpoint: RFC 791 sections 3.1-3.2,
 RFC 1122 sections 3.2.1-3.2.2, 3.3.1-3.3.4 and 3.4, RFC 815 reassembly,
@@ -362,20 +369,44 @@ structure Config where
   pathRows : Nat := 1024
   routeRows : Nat := 1024
   failedRows : Nat := 1024
-  /-- How many sent packets are remembered for Path MTU validation. When the
-  history is full the oldest is forgotten (`Machine.record`): a report about
-  it is then not validated and is ignored, as RFC 8201 4 allows for a report
-  the node cannot check. -/
+  /-- How many sent packets are remembered for Path MTU reports. When the
+  history is full the oldest is forgotten (`Machine.record`). An ICMPv6 Packet
+  Too Big about a forgotten packet is not validated and is ignored, as RFC
+  8201 4 allows for a report the node cannot check. An IPv4 Datagram Too Big
+  about one still lowers the estimate (RFC 1191 3 has no such exception), for
+  the path its quoted header names (`receivedPmtu`). -/
   historyRows : Nat := 1024
 
+/-- The state a delivery takes: it is kept twice (`Machine.deliver`: the upper
+queue and the outstanding deliveries), each a row plus the two addresses and
+the specific destination (`address` octets each), header and payload (`size`
+together) and the invoking datagram (`invoking`). -/
+def deliveryBudget (address size invoking : Nat) : Nat :=
+  2 * (1 + address + address + address + size + invoking)
+
 /-- The state budget that holds one 576-octet IPv4 datagram (RFC 791 3.2,
-RFC 1122 3.3.2), whole or in fragments, from an empty engine. The most such a
-datagram leaves is its delivery, kept twice (`Machine.deliver`: the upper
-queue and the outstanding deliveries), each a row plus the two 4-octet
-addresses, the 4-octet specific destination, header and payload (576
-together) and the invoking datagram (at most 576): 2 * (1 + 4 + 4 + 4 + 576 +
-576). Its reassembly before completion leaves less (`slot_576_storage`). -/
-def datagramBudget : Nat := 2 * (1 + 4 + 4 + 4 + 576 + 576)
+RFC 1122 3.3.2), whole or in fragments, from an empty engine: its delivery,
+with header and payload 576 together and an invoking datagram of at most 576,
+2 * (1 + 4 + 4 + 4 + 576 + 576). Its reassembly before completion leaves less
+(`slot_576_storage`). -/
+def datagramBudget576 : Nat := deliveryBudget 4 576 576
+
+/-- The state budget that holds one datagram of every size the RFCs require
+this host to accept, from an empty engine.
+* IPv4, RFC 791 3.2 and RFC 1122 3.3.2: a 576-octet datagram, whole or in
+  fragments (`datagramBudget576`), and "EMTU_R ... SHOULD be greater than or
+  equal to the MTU of the connected network(s)": a whole datagram of the
+  link MTU.
+* IPv6, RFC 8200 5: "A node must be able to accept a fragmented packet that,
+  after reassembly, is as large as 1500 octets", whose invoking packet is its
+  first fragment packet, at most 8 octets (the Fragment header) longer; and
+  "From each link to which a node is directly attached, the node must be able
+  to accept packets as large as that link's MTU".
+The reassembly of the 1500-octet packet before completion leaves less
+(`slot_1500_storage`). -/
+def datagramBudget (cfg : Config) : Nat :=
+  max (max datagramBudget576 (deliveryBudget 4 cfg.mtu4 cfg.mtu4))
+    (max (deliveryBudget 16 1500 1508) (deliveryBudget 16 cfg.mtu6 cfg.mtu6))
 
 /-- The limits the RFCs place on the configuration. -/
 structure Config.Valid (cfg : Config) : Prop where
@@ -390,10 +421,12 @@ structure Config.Valid (cfg : Config) : Prop where
   as the link MTU. -/
   emtu6 : 1500 ≤ cfg.emtu6 ∧ cfg.mtu6 ≤ cfg.emtu6
   /-- RFC 1122 3.3.2: "There MUST be a reassembly timeout. The reassembly
-  timeout value SHOULD be a fixed value". A configured constant is fixed. The
-  60 to 120 second range that follows is a lowercase recommendation ("It is
-  recommended"), so it does not bind. -/
-  timeout4 : 0 < cfg.timeout4
+  timeout value SHOULD be a fixed value, not set from the remaining TTL. It is
+  recommended that the value lie between 60 seconds and 120 seconds." A
+  configured constant is fixed, and it lies in the recommended range
+  (`FictionetSpec.Ip.Ipv4ReassemblyTimeoutRecommended`, in milliseconds
+  here): a recommendation binds this engine as a SHOULD does. -/
+  timeout4 : 60000 ≤ cfg.timeout4 ∧ cfg.timeout4 ≤ 120000
   /-- RFC 1122 3.2.1.4: every host supports reassembly. -/
   slots : 0 < cfg.slots
   /-- RFC 1122 3.2.1 and 3.2.2: the IP layer passes datagrams up to the
@@ -402,9 +435,11 @@ structure Config.Valid (cfg : Config) : Prop where
   resources (3.2.2.3), so each of the four queues has a row. -/
   rows : 0 < cfg.receivedRows ∧ 0 < cfg.transmittedRows ∧ 0 < cfg.outgoingRows ∧
     0 < cfg.deliveredRows
-  /-- RFC 1191 3 and RFC 8201 4: with discovery on, a node lowers its
-  estimate on a Packet Too Big it can match to a packet it sent. A history of
-  no rows matches nothing, so discovery keeps at least one row. -/
+  /-- RFC 8201 4: with discovery on, a node lowers its estimate on a Packet
+  Too Big it can match to a packet it sent, and RFC 1191 3: an IPv4 report
+  about a source-routed datagram names its path through the datagram as sent
+  (`receivedPmtu`). A history of no rows matches nothing, so discovery keeps
+  at least one row. -/
   history : (cfg.discover4 = true ∨ cfg.discover6 = true) → 0 < cfg.historyRows
   /-- RFC 1191 3 and RFC 8201 4: with discovery on, the lowered estimate is
   kept for the path. A path table of no rows keeps none, and every validated
@@ -414,13 +449,18 @@ structure Config.Valid (cfg : Config) : Prop where
   3.2: "Every internet destination must be able to receive a datagram of 576
   octets either in one piece or in fragments to be reassembled", and RFC 1122
   3.3.2 repeats it for EMTU_R. Its 556 octets after a 20-octet header can
-  arrive in 8-octet fragments, so the host keeps at least ceil(556 / 8) = 70
-  fragment rows. -/
-  fragments : 70 ≤ cfg.fragmentRows
-  /-- RFC 791 3.2 and RFC 1122 3.3.2, as for `fragments`: the retained state
-  holds such a datagram, from its first fragment to its delivery
-  (`datagramBudget`; `deliver_576_storage`, `slot_576_storage`). -/
-  budget : datagramBudget ≤ cfg.stateBudget
+  arrive in 8-octet fragments, ceil(556 / 8) = 70 of them. RFC 8200 5: "A node
+  must be able to accept a fragmented packet that, after reassembly, is as
+  large as 1500 octets". Its 1460 octets after the IPv6 header can arrive in
+  8-octet fragments, ceil(1460 / 8) = 183 of them, so the host keeps at least
+  183 fragment rows. -/
+  fragments : 183 ≤ cfg.fragmentRows
+  /-- RFC 791 3.2, RFC 1122 3.3.2 and RFC 8200 5, as for `fragments`: the
+  retained state holds each datagram the host must accept, from its first
+  fragment to its delivery (`datagramBudget`; `deliver_576_storage`,
+  `slot_576_storage`, `deliver_1500_storage`, `slot_1500_storage`,
+  `deliver_link_storage`). -/
+  budget : datagramBudget cfg ≤ cfg.stateBudget
   /-- RFC 791 3.2 and RFC 6864 4.3: a datagram sent with DF clear takes an
   Identification that is not reused for its tuple within one MDL
   (`remember`). With no row for it, every such send is refused. -/
@@ -725,15 +765,19 @@ high-order bits:
 00 skip; 01 discard; 10 discard and send Parameter Problem code 2 "regardless of
 whether or not the packet's Destination Address was a multicast address";
 11 the same "only if the packet's Destination Address was not a multicast
-address". An option running past its header cannot be processed and is
-discarded. -/
+address". An option running past its header cannot be processed: RFC 4443 3.4,
+the node "MUST discard the packet and SHOULD originate an ICMPv6 Parameter
+Problem message", Code 0, here pointing at the Opt Data Len, or at the Option
+Type when the header ends before the length octet
+(`FictionetSpec.Ip.Ipv6Error.optionOverrun`). -/
 def options (cfg : Config) (p : List UInt8) (multicastDestination hopByHop : Bool) :
     Nat → Nat → Nat → OptionWalk
   | 0, position, finish => if finish ≤ position then .ok else .discard
   | fuel + 1, position, finish =>
       if finish ≤ position then .ok
       else if byteAt p position = 0 then options cfg p multicastDestination hopByHop fuel (position + 1) finish
-      else if finish < position + 2 + byteAt p (position + 1) then .discard
+      else if finish < position + 2 + byteAt p (position + 1) then
+        .malformed (if finish < position + 2 then position else position + 1)
       else
         let kind := byteAt p position
         let next := position + 2 + byteAt p (position + 1)
@@ -768,8 +812,6 @@ inductive Walk where
   | problem (code pointer : Nat) (exempt : Bool)
   /-- Discard silently. -/
   | discard
-  /-- A header runs past the end of the packet. -/
-  | truncated
   deriving DecidableEq
 
 /-- RFC 8200 4: headers are processed strictly in order.
@@ -792,6 +834,13 @@ inductive Walk where
   or with a Jumbo Payload Length of at most 65,535, is read from what arrived:
   the packet declares no valid length, and RFC 2675 3 wants Parameter Problem
   code 0 pointing at the Payload Length or at the invalid Jumbo Payload Length.
+* A header that runs past the end of the packet cannot be processed. RFC 4443
+  3.4: the node "MUST discard the packet and SHOULD originate an ICMPv6
+  Parameter Problem message ... indicating the type and location of the
+  problem", Code 0. The pointer is the protocol spec's
+  (`FictionetSpec.Ip.Ipv6Error.extOverrun`): the header's Hdr Ext Len, or the
+  Next Header field that named the header when not even two of its octets
+  arrived, as for a Fragment header cut short.
 Every extension header is at least 8 octets, so `limit + 1` steps reach a
 result. -/
 def walk (cfg : Config) (p : List UInt8) (limit : Nat) (multicastDestination : Bool) :
@@ -802,7 +851,7 @@ def walk (cfg : Config) (p : List UInt8) (limit : Nat) (multicastDestination : B
       else if nh = 0 ∧ first = false then .problem 1 field false
       else if nh = 44 then
         if payloadLength6 p > 65535 then .problem 0 position false
-        else if limit < position + 8 then .truncated
+        else if limit < position + 8 then .problem 0 field false
         else if be16 p (position + 2) / 8 = 0 ∧ byteAt p position = 0 then
           .problem 1 position false
         else .fragment position field
@@ -810,7 +859,9 @@ def walk (cfg : Config) (p : List UInt8) (limit : Nat) (multicastDestination : B
         let length := 8 + 8 * byteAt p (position + 1)
         let missingJumbo := first && nh == 0 && v6PayloadLength p == 0 && (validJumbo6 p).isNone
         if (if missingJumbo then p.length else limit) < position + length then
-          if missingJumbo then .problem 0 4 false else .truncated
+          if missingJumbo then .problem 0 4 false
+          else if limit < position + 2 then .problem 0 field false
+          else .problem 0 (position + 1) false
         else if nh = 43 then
           if byteAt p (position + 3) = 0 then
             walk cfg p limit multicastDestination fuel (byteAt p position) (position + length) position false
@@ -1009,6 +1060,55 @@ def accumulate (now : Nat) (old : Option Reassembly) (g : Fragment) (z : Option 
 /-- Complete, with the offset-zero header in hand. -/
 def Finished (r : Reassembly) (n : Nat) (z : Zero) : Prop :=
   r.last = some n ∧ Complete r.fragments r.last ∧ r.zero = some z
+
+/-- How far the fragments held reach into the Fragmentable Part. -/
+def Reassembly.reach (r : Reassembly) : Nat :=
+  (r.fragments.map Fragment.finish).foldr max 0
+
+theorem Reassembly.finish_le_reach (r : Reassembly) {g : Fragment} (held : g ∈ r.fragments) :
+    g.finish ≤ r.reach := by
+  have general : ∀ fragments : List Fragment, g ∈ fragments →
+      g.finish ≤ (fragments.map Fragment.finish).foldr max 0 := by
+    intro fragments
+    induction fragments with
+    | nil => intro held; cases held
+    | cons a rest ih =>
+        intro held
+        rcases List.mem_cons.mp held with same | later
+        · subst same; exact Nat.le_max_left _ _
+        · exact Nat.le_trans (ih later) (Nat.le_max_right _ _)
+  exact general r.fragments held
+
+/-- RFC 8200 4.5: "If the length and offset of a fragment are such that the
+Payload Length of the packet reassembled from that fragment would exceed
+65,535 octets, then that fragment must be discarded". The reassembled
+packet's Payload Length is "computed from the length of the Per-Fragment
+headers and the length and offset of the last fragment", and its Per-Fragment
+headers are the offset-zero fragment's ("Only those headers in the Offset zero
+fragment packet are retained in the reassembled packet"). So once that
+fragment is held the length is known to pass 65,535 as soon as its extension
+headers (its header less the 40-octet IPv6 header) and the furthest end held
+do. Before it is held, a fragment's own headers say nothing (they "may
+differ"), and only its offset and length count (`Queueable`). -/
+def Reassembly.TooLong (r : Reassembly) : Prop :=
+  ∃ z, r.zero = some z ∧ 65535 < z.header.length - 40 + r.reach
+
+/-- A complete reassembly that is not `TooLong` has a Payload Length within
+65,535: its end is the end of a fragment held. -/
+theorem Finished.payload_fits {r : Reassembly} {n : Nat} {z : Zero} (done : Finished r n z)
+    (short : ¬ r.TooLong) : z.header.length - 40 + n ≤ 65535 := by
+  obtain ⟨last, complete, zero⟩ := done
+  have bound : z.header.length - 40 + r.reach ≤ 65535 :=
+    Nat.le_of_not_lt fun long => short ⟨z, zero, long⟩
+  obtain ⟨m, same, covered⟩ := complete
+  have eq : m = n := Option.some.inj (same.symm.trans last)
+  subst eq
+  cases m with
+  | zero => omega
+  | succ k =>
+      obtain ⟨g, held, -, past⟩ := covered k (Nat.lt_succ_self k)
+      have := r.finish_le_reach held
+      omega
 
 /-- RFC 5722 4 and RFC 8200 4.5: drop what was received and refuse the rest
 until the deadline. -/
@@ -1475,25 +1575,74 @@ theorem storage_deliver (s : Machine) (d : Delivery) :
     Admission.charge_singleton, Output.storage]
   omega
 
+/-- A delivery from an empty engine is charged within `deliveryBudget` of
+its sizes. -/
+theorem deliver_storage_le (s : Machine) (empty : s.storage = 0) (d : Delivery)
+    {address size invoking : Nat}
+    (src : d.source.length ≤ address) (dst : d.destination.length ≤ address)
+    (spec : storageAddress d.specDest ≤ address)
+    (whole : d.header.length + d.payload.length ≤ size) (inv : d.invoking.length ≤ invoking) :
+    (s.deliver d).storage ≤ deliveryBudget address size invoking := by
+  rw [storage_deliver, empty]
+  simp only [Delivery.storage, deliveryBudget]
+  omega
+
 /-- The delivery of an IPv4 datagram of at most 576 octets, whose invoking
-datagram is at most 576 octets, fits `datagramBudget` from an empty engine. -/
+datagram is at most 576 octets, fits `datagramBudget576`, and so every valid
+budget, from an empty engine. -/
 theorem deliver_576_storage (s : Machine) (empty : s.storage = 0) (d : Delivery)
     (src : d.source.length = 4) (dst : d.destination.length = 4)
     (whole : d.header.length + d.payload.length ≤ 576) (spec : storageAddress d.specDest ≤ 4)
-    (inv : d.invoking.length ≤ 576) : (s.deliver d).storage ≤ datagramBudget := by
-  rw [storage_deliver, empty]
-  simp only [Delivery.storage, datagramBudget]
-  omega
+    (inv : d.invoking.length ≤ 576) : (s.deliver d).storage ≤ datagramBudget576 :=
+  deliver_storage_le s empty d (Nat.le_of_eq src) (Nat.le_of_eq dst) spec whole inv
+
+theorem datagramBudget576_le (cfg : Config) : datagramBudget576 ≤ datagramBudget cfg :=
+  Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_left _ _)
+
+/-- RFC 8200 5: the delivery of a reassembled IPv6 packet of at most 1500
+octets, whose invoking packet (its first fragment packet) is at most 1508,
+fits every valid budget from an empty engine. -/
+theorem deliver_1500_storage (cfg : Config) (s : Machine) (empty : s.storage = 0) (d : Delivery)
+    (src : d.source.length = 16) (dst : d.destination.length = 16)
+    (whole : d.header.length + d.payload.length ≤ 1500) (spec : storageAddress d.specDest ≤ 16)
+    (inv : d.invoking.length ≤ 1508) : (s.deliver d).storage ≤ datagramBudget cfg :=
+  Nat.le_trans
+    (deliver_storage_le s empty d (Nat.le_of_eq src) (Nat.le_of_eq dst) spec whole inv)
+    (Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _))
+
+/-- RFC 8200 5 and RFC 1122 3.3.2: the delivery of a whole packet no larger
+than its family's link MTU, which is its own invoking packet, fits every
+valid budget from an empty engine. -/
+theorem deliver_link_storage (cfg : Config) (s : Machine) (empty : s.storage = 0) (d : Delivery)
+    (addresses : if d.ipv6 then
+        d.source.length = 16 ∧ d.destination.length = 16 ∧ storageAddress d.specDest ≤ 16
+      else d.source.length = 4 ∧ d.destination.length = 4 ∧ storageAddress d.specDest ≤ 4)
+    (whole : d.header.length + d.payload.length ≤ if d.ipv6 then cfg.mtu6 else cfg.mtu4)
+    (inv : d.invoking.length ≤ if d.ipv6 then cfg.mtu6 else cfg.mtu4) :
+    (s.deliver d).storage ≤ datagramBudget cfg := by
+  cases family : d.ipv6 with
+  | true =>
+      simp only [family, ↓reduceIte] at addresses whole inv
+      exact Nat.le_trans
+        (deliver_storage_le s empty d (Nat.le_of_eq addresses.1) (Nat.le_of_eq addresses.2.1)
+          addresses.2.2 whole inv)
+        (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_right _ _))
+  | false =>
+      simp only [family, Bool.false_eq_true, ↓reduceIte] at addresses whole inv
+      exact Nat.le_trans
+        (deliver_storage_le s empty d (Nat.le_of_eq addresses.1) (Nat.le_of_eq addresses.2.1)
+          addresses.2.2 whole inv)
+        (Nat.le_trans (Nat.le_max_right _ _) (Nat.le_max_left _ _))
 
 /-- A reassembly slot of an IPv4 datagram of at most 576 octets before it
 completes: at most 70 fragments (`Config.Valid.fragments`) of at most 556
 data octets in all, a first header of at most 60 octets and an invoking first
-fragment of at most 576. It is charged less than `datagramBudget`. -/
+fragment of at most 576. It is charged less than `datagramBudget576`. -/
 theorem slot_576_storage (k : Key) (r : Reassembly) (key : k.storage ≤ 8)
     (rows : r.fragments.length ≤ 70) (data : (r.fragments.map (·.bytes.length)).sum ≤ 556)
     (zero : ∀ z, r.zero = some z → z.header.length ≤ 60 ∧ z.invoking.length ≤ 576) :
     storageList (fun e : Key × Reassembly => e.1.storage + e.2.storage) [(k, r)] <
-      datagramBudget := by
+      datagramBudget576 := by
   have frags : storageList (fun f : Fragment => f.bytes.length) r.fragments =
       r.fragments.length + (r.fragments.map (·.bytes.length)).sum := by
     simp only [storageList, Admission.charge]
@@ -1505,7 +1654,36 @@ theorem slot_576_storage (k : Key) (r : Reassembly) (key : k.storage ≤ 8)
     cases hz : r.zero with
     | none => simp
     | some z => have := zero z hz; simp only; omega
-  simp only [storageList, Admission.charge_singleton, Reassembly.storage, datagramBudget]
+  simp only [storageList, Admission.charge_singleton, Reassembly.storage, datagramBudget576,
+    deliveryBudget]
+  simp only [storageList] at frags
+  omega
+
+/-- RFC 8200 5: a reassembly slot of an IPv6 packet of at most 1500 octets
+before it completes: at most 183 fragments (`Config.Valid.fragments`) of at
+most 1460 data octets in all, an offset-zero header of at most 1500 octets and
+an invoking first fragment packet of at most 1508. It is charged less than
+every valid budget. -/
+theorem slot_1500_storage (cfg : Config) (k : Key) (r : Reassembly) (key : k.storage ≤ 32)
+    (rows : r.fragments.length ≤ 183) (data : (r.fragments.map (·.bytes.length)).sum ≤ 1460)
+    (zero : ∀ z, r.zero = some z → z.header.length ≤ 1500 ∧ z.invoking.length ≤ 1508) :
+    storageList (fun e : Key × Reassembly => e.1.storage + e.2.storage) [(k, r)] <
+      datagramBudget cfg := by
+  have frags : storageList (fun f : Fragment => f.bytes.length) r.fragments =
+      r.fragments.length + (r.fragments.map (·.bytes.length)).sum := by
+    simp only [storageList, Admission.charge]
+    induction r.fragments with
+    | nil => rfl
+    | cons f fs ih => simp only [List.map_cons, List.sum_cons, List.length_cons] at ih ⊢; omega
+  have z : (match r.zero with | none => 0 | some z => z.header.length + z.invoking.length) ≤
+      3008 := by
+    cases hz : r.zero with
+    | none => simp
+    | some z => have := zero z hz; simp only; omega
+  have floor : deliveryBudget 16 1500 1508 ≤ datagramBudget cfg :=
+    Nat.le_trans (Nat.le_max_left _ _) (Nat.le_max_right _ _)
+  simp only [deliveryBudget] at floor
+  simp only [storageList, Admission.charge_singleton, Reassembly.storage]
   simp only [storageList] at frags
   omega
 
@@ -1984,8 +2162,9 @@ keeps "Only those headers in the Offset zero fragment packet" (RFC 8200 4.5),
 and the headers before the Fragment header "may differ" between fragments, so a
 fragment's own headers say nothing about the result. What every reassembled
 packet has is the 40-octet IPv6 header and the fragmentable part up to this
-fragment's end. The whole size is checked when the packet is complete (`finish`
-and `finishTooLong`). -/
+fragment's end. The whole size is checked against EMTU_R when the packet is
+complete (`finish` and `finishTooLong`), and against the 65,535-octet Payload
+Length as soon as the offset-zero fragment is held (`tooLongHeld`). -/
 def Fits6 (cfg : Config) (p : List UInt8) (limit position : Nat) : Prop :=
   40 + (piece6 p limit position).finish ≤ cfg.emtu6
 
@@ -2002,8 +2181,7 @@ inductive Receive6 (cfg : Config) :
       (walked : walkFrom cfg p limit nh position field first = .noNext) :
       Receive6 cfg s p limit nh position field first lm fragmented s
   | discard (s p limit nh position field first lm fragmented)
-      (walked : walkFrom cfg p limit nh position field first = .discard ∨
-        walkFrom cfg p limit nh position field first = .truncated) :
+      (walked : walkFrom cfg p limit nh position field first = .discard) :
       Receive6 cfg s p limit nh position field first lm fragmented (s.drop .header (p.take limit))
   | problem (s p limit nh position field first lm fragmented code pointer exempt)
       (walked : walkFrom cfg p limit nh position field first = .problem code pointer exempt) :
@@ -2111,6 +2289,25 @@ inductive Receive6 (cfg : Config) :
       (bad : ¬ EndFits r.fragments r.last (piece6 p limit fp)) :
       Receive6 cfg s p limit nh position field first lm fragmented
         ((s.put (key6 p fp) none).drop .conflict (p.take limit))
+  /-- "If the length and offset of a fragment are such that the Payload Length of
+  the packet reassembled from that fragment would exceed 65,535 octets, then that
+  fragment must be discarded and an ICMP Parameter Problem, Code 0, message
+  should be sent to the source of the fragment, pointing to the Fragment Offset
+  field of the fragment packet." With the fragments already held, the
+  offset-zero fragment's Per-Fragment headers among them or this fragment's
+  own, the reassembled packet would pass 65,535 (`Reassembly.TooLong`): this
+  fragment is discarded and reported, and what is held stays. -/
+  | tooLongHeld (s p limit nh position field first lm fragmented fp f)
+      (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
+      (queueable : Queueable cfg p limit fp) (fits : Fits6 cfg p limit fp)
+      (room : Available cfg s (key6 p fp))
+      (clean : ∀ r, s.lookup (key6 p fp) = some r → r.abandoned = false ∧
+        (∀ old ∈ r.fragments, ¬ Overlap old (piece6 p limit fp)) ∧
+        EndFits r.fragments r.last (piece6 p limit fp))
+      (long : (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
+        (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).TooLong) :
+      Receive6 cfg s p limit nh position field first lm fragmented
+        ((s.report (mayReport6 cfg p limit lm false) (problem6 p limit 0 (fp + 2))).drop .size (p.take limit))
   | keep (s p limit nh position field first lm fragmented fp f)
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (queueable : Queueable cfg p limit fp) (fits : Fits6 cfg p limit fp)
@@ -2118,6 +2315,8 @@ inductive Receive6 (cfg : Config) :
       (clean : ∀ r, s.lookup (key6 p fp) = some r → r.abandoned = false ∧
         (∀ old ∈ r.fragments, ¬ Overlap old (piece6 p limit fp)) ∧
         EndFits r.fragments r.last (piece6 p limit fp))
+      (short : ¬ (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
+        (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).TooLong)
       (incomplete : ∀ n z, ¬ Finished (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
         (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))) n z) :
       Receive6 cfg s p limit nh position field first lm fragmented
@@ -2128,6 +2327,8 @@ inductive Receive6 (cfg : Config) :
   | ecnConflict (s p limit nh position field first lm fragmented fp f)
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (queueable : Queueable cfg p limit fp) (fits : Fits6 cfg p limit fp)
+      (short : ¬ (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
+        (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).TooLong)
       (conflict : ∀ code, ¬ ReassemblyEcn
         (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
           (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).fragments code) :
@@ -2142,7 +2343,9 @@ inductive Receive6 (cfg : Config) :
         EndFits r.fragments r.last (piece6 p limit fp))
       (done : Finished (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
         (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))) n z)
-      (sized : z.header.length - 40 + n ≤ 65535 ∧ z.header.length + n ≤ cfg.emtu6)
+      (short : ¬ (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
+        (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).TooLong)
+      (sized : z.header.length + n ≤ cfg.emtu6)
       (reassembled : Reassembles (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
         (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).fragments n out)
       (ecn : ReassemblyEcn (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
@@ -2152,8 +2355,10 @@ inductive Receive6 (cfg : Config) :
       (rest : Receive6 cfg (s.put (key6 p fp) none) (rebuildEcn6 z out code) (z.header.length + n)
         z.nextHeader z.header.length z.nextHeaderField false z.linkGroup true s') :
       Receive6 cfg s p limit nh position field first lm fragmented s'
-  /-- Complete, but the first fragment's headers push the Payload Length past
-  65,535, or the packet past EMTU_R. -/
+  /-- Complete, but the first fragment's headers push the packet past EMTU_R.
+  Its Payload Length is within 65,535 (`Finished.payload_fits`): a fragment
+  that would take it past was discarded on arrival (`tooLong`,
+  `tooLongHeld`). -/
   | finishTooLong (s p limit nh position field first lm fragmented fp f n z)
       (walked : walkFrom cfg p limit nh position field first = .fragment fp f)
       (queueable : Queueable cfg p limit fp) (fits : Fits6 cfg p limit fp)
@@ -2163,7 +2368,9 @@ inductive Receive6 (cfg : Config) :
         EndFits r.fragments r.last (piece6 p limit fp))
       (done : Finished (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
         (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))) n z)
-      (long : 65535 < z.header.length - 40 + n ∨ cfg.emtu6 < z.header.length + n) :
+      (short : ¬ (accumulate s.now (s.lookup (key6 p fp)) (piece6 p limit fp)
+        (zeroIf6 cfg p limit fp f lm (piece6 p limit fp))).TooLong)
+      (long : cfg.emtu6 < z.header.length + n) :
       Receive6 cfg s p limit nh position field first lm fragmented
         ((s.put (key6 p fp) none).drop .size (p.take limit))
 
@@ -2362,11 +2569,14 @@ estimate the bound is the estimate (RFC 8201 5.4: "it should not send segments
 that would result in packets larger than the PMTU"). Active discovery starts
 at the first-hop MTU for every destination (RFC 8201 3, 5.2), including
 destinations apparently on-link through a proxy. With discovery disabled the
-off-link limit is 1280 and the on-link limit is the link MTU (RFC 8200 5). -/
+limit is 1280 for every destination, on-link ones included (RFC 8201 1: "Nodes
+not implementing Path MTU Discovery must use the IPv6 minimum link MTU defined
+in [RFC8200] as the maximum packet size"; RFC 8201 3: a destination that
+appears to be on the link "might have a PMTU lower than the link MTU"). -/
 def emtuS6 (cfg : Config) (s : Machine) (source destination : List UInt8) : Nat :=
   match s.knownMtu true source destination 0 with
   | some v => v
-  | none => if cfg.discover6 || onLinkTo6 cfg destination then cfg.mtu6 else 1280
+  | none => if cfg.discover6 then cfg.mtu6 else 1280
 
 /-- RFC 1191 3: "a host MUST never reduce its estimate of the Path MTU below 68
 octets", and no path MTU exceeds the first-hop MTU. RFC 8201 4: "A node must not
@@ -2688,7 +2898,12 @@ def jumboOk6 (req : Send) : Bool :=
      else (jumboFieldFrom req.payload req.payload.length 2 (8 + 8 * byteAt req.payload 1)).isNone))
 
 /-- RFC 8200 3 and 5: a packet no larger than the path allows (`emtuS6`). The source is the
-node's own unicast address, or unspecified while it has none (RFC 4862 5.4);
+node's own unicast address, or unspecified while it has none: RFC 4291 2.5.2
+names "the Source Address field of any IPv6 packets sent by an initializing
+host before it has learned its own address", so every packet of a send marked
+`initializing` may carry it (Duplicate Address Detection, RFC 4862 5.4.2; a
+Router Solicitation, RFC 4861 4.1; a Multicast Listener Report, RFC 3810
+5.2.13). The source is
 never multicast (RFC 4291 2.7). The unspecified address is never a destination
 (RFC 4291 2.5.2). The loopback address "must never be sent outside a single
 node" (RFC 4291 2.5.3), as source or destination. "Nodes must not originate a
@@ -2696,8 +2911,8 @@ packet to a multicast address whose scop field contains the reserved value 0"
 (RFC 4291 2.7). A next hop must exist (`Routable`). -/
 def Sendable6 (cfg : Config) (s : Machine) (req : Send) : Prop :=
   req.ipv6 = true ∧ req.source.length = 16 ∧ req.destination.length = 16 ∧
-  (cfg.own6 req.source || (req.initializing && unspecified6 req.source &&
-    req.protocol == 58 && byteAt req.payload 0 == 135)) = true ∧ multicast6 req.source = false ∧
+  (cfg.own6 req.source || (req.initializing && unspecified6 req.source)) = true ∧
+  multicast6 req.source = false ∧
   loopback6 req.source = false ∧ loopback6 req.destination = false ∧
   (req.protocol = 58 → 128 ≤ byteAt req.payload 0) ∧
   unspecified6 req.destination = false ∧
@@ -2867,14 +3082,28 @@ def Machine.putPath (s : Machine) (e : PathMtu) : List PathMtu :=
 /-- RFC 1191 3 and RFC 8201 4: no error increases an estimate. An old
 IPv4 router's zero MTU invokes the configured convergent search, with the
 RFC 1191 5 plateau strategy as default. A below-minimum IPv6 report is
-discarded, never clamped. -/
+discarded, never clamped.
+
+Which reports count. IPv6: one whose quote names a packet in the sent history
+(RFC 8201 4: "Nodes should appropriately validate the payload of ICMPv6 PTB
+messages to ensure these are received in response to transmitted traffic").
+IPv4: every one whose quote holds an IPv4 header. RFC 1191 3: "When a host
+receives a Datagram Too Big message, it MUST reduce its estimate of the PMTU
+for the relevant path", with no exception for a datagram the host no longer
+remembers. The quoted header names the path (RFC 792: the message carries the
+"Internet Header + 64 bits of Original Data Datagram"); a quote without one
+names none. When the history still holds the quoted datagram, its
+destination and TOS as sent are the path's: a source-routed datagram is quoted
+with a hop in its destination field, and the TOS octet can change in transit
+(RFC 3168 5). -/
 def receivedPmtu (cfg : Config) (s : Machine) (c : Control) : List PathMtu :=
   let q := errorQuote c
   let sent := s.sent.find? (quoteMatches c.ipv6 q)
   let active := if c.ipv6 then cfg.discover6 else cfg.discover4
   let tooBig := if c.ipv6 then byteAt c.bytes 0 == 2
     else byteAt c.bytes 0 == 3 && byteAt c.bytes 1 == 4
-  if active && tooBig && sent.isSome then
+  let named := if c.ipv6 then sent.isSome else (quotedProtocol4 q).isSome
+  if active && tooBig && named then
     let src := if c.ipv6 then source6 q else source4 q
     let dst := if c.ipv6 then destination6 q
       else (sent.map (fun p => destination4 p.bytes)).getD (destination4 q)
@@ -3942,11 +4171,23 @@ def IpsecSa.record (a : IpsecSa) (sequence : Nat) : IpsecSa :=
       seen := (a.seen ++ [sequence]).filter (fun n => max a.highest sequence < n + a.window) }
   else a
 
-def IpsecOpenResult (a : IpsecSa) (nh : Nat) (payload : List UInt8) : IpsecCleartext :=
+/-- What an accepted protected packet yields. `outerEcn` is the ECN field of
+the outer IP header it arrived under. A tunnel SA's inner packet leaves the
+tunnel as RFC 6040 4.2 requires of the egress
+(`FictionetSpec.Ip.tunnelEgress`): its ECN field is set from the arriving
+inner and outer fields, and CE over a Not-ECT inner packet "MUST drop the
+packet". -/
+def IpsecOpenResult (a : IpsecSa) (outerEcn nh : Nat) (payload : List UInt8) : IpsecCleartext :=
   if a.protocol = 50 ∧ nh = 59 then .discard
   else if a.tunnel then
-    if nh = 4 then .tunnel false payload
-    else if nh = 41 then .tunnel true payload
+    if nh = 4 then
+      match FictionetSpec.Ip.tunnelEgress false outerEcn payload with
+      | some inner => .tunnel false inner
+      | none => .discard
+    else if nh = 41 then
+      match FictionetSpec.Ip.tunnelEgress true outerEcn payload with
+      | some inner => .tunnel true inner
+      | none => .discard
     else .discard
   else .transport nh payload
 
@@ -3963,7 +4204,7 @@ inductive IpsecReceive (crypto : IpsecTransforms) (sas : List IpsecSa) (d : Deli
         payload = d.payload.drop ((byteAt d.payload 1 + 2) * 4)) :
       IpsecReceive crypto sas d
         (sas.map (fun b => if b.id = a.id then a.record sequence else b))
-        (IpsecOpenResult a nh payload)
+        (IpsecOpenResult a (FictionetSpec.Ip.ecnField d.ipv6 d.header) nh payload)
   | discard (failed : ¬ ∃ a sequence nh payload, IpsecSelect sas d a ∧ a.Valid ∧ IpsecStructure d ∧
       IpsecSequenceFits a d sequence ∧ crypto.openPacket a sequence d = some (nh, payload) ∧
       (d.protocol = 51 → nh = byteAt d.payload 0 ∧
@@ -3973,7 +4214,13 @@ inductive IpsecReceive (crypto : IpsecTransforms) (sas : List IpsecSa) (d : Deli
 /-- The SA is replaced before the incremented sequence can be sent twice.
 With replay disabled the low transmitted bits may cycle as the RFC permits.
 Sealing is complete before the protected IP packet is fragmented (RFC 4302
-section 3.3.4; RFC 4303 section 3.3.4). -/
+section 3.3.4; RFC 4303 section 3.3.4). A tunnel SA carrying an inner IPv4 (4)
+or IPv6 (41) packet is a tunnel ingress, and RFC 6040 4.1 binds it: the inner
+packet goes in as it is, and "In normal mode, an encapsulator compliant with
+this specification MUST construct the outer encapsulating IP header by copying
+the two-bit ECN field of the incoming IP header". Normal mode is the one an
+IPsec ingress implements (RFC 6040 4.3: it "only needs to implement the
+required normal mode"). -/
 def IpsecSend (crypto : IpsecTransforms) (before after : IpsecSa)
     (nh : Nat) (header payload sealed : List UInt8) : Prop :=
   before.Valid ∧ before.inbound = false ∧
@@ -3982,7 +4229,9 @@ def IpsecSend (crypto : IpsecTransforms) (before after : IpsecSa)
   be32 sealed (if before.protocol = 51 then 4 else 0) = before.spi ∧
   be32 sealed (if before.protocol = 51 then 8 else 4) = (before.sent + 1) % 2^32 ∧
   after = { before with sent := before.sent + 1 } ∧
-  (before.protocol = 50 → EspSealing crypto before (before.sent + 1) nh payload sealed)
+  (before.protocol = 50 → EspSealing crypto before (before.sent + 1) nh payload sealed) ∧
+  (before.tunnel = true → nh = 4 ∨ nh = 41 →
+    FictionetSpec.Ip.TunnelIngress .normal (nh == 41) before.ipv6 payload payload header)
 
 /-- Required of the service consuming every `Output.ipsec`, alongside
 `RequiredRefinement` for IP itself. SA installation requires `IpsecSa.Initial`
@@ -4271,6 +4520,7 @@ theorem receive6_keeps {cfg : Config} {s s' : Machine} {p : List UInt8}
   | problem => exact keeps_drop (keeps_report (keeps_refl _) _ _) _ _
   | unaligned => exact keeps_drop (keeps_report (keeps_refl _) _ _) _ _
   | tooLong => exact keeps_drop (keeps_report (keeps_refl _) _ _) _ _
+  | tooLongHeld => exact keeps_drop (keeps_report (keeps_refl _) _ _) _ _
   | headless => exact keeps_drop (keeps_report (keeps_refl _) _ _) _ _
   | atomic => rename_i ih; exact ih
   | oversizeDrop => exact keeps_of_slots rfl rfl
@@ -4292,7 +4542,7 @@ theorem receive6_keeps {cfg : Config} {s s' : Machine} {p : List UInt8}
 
 theorem timeout_pos (cfg : Config) (valid : cfg.Valid) (k : Key) : 0 < timeout cfg k := by
   cases k with
-  | v4 => simp only [timeout]; exact valid.timeout4
+  | v4 => simp only [timeout]; exact Nat.lt_of_lt_of_le (by decide) valid.timeout4.1
   | v6 => simp [timeout]
 
 theorem fresh_of_keeps {cfg : Config} (valid : cfg.Valid) {s s' : Machine}
@@ -4496,7 +4746,7 @@ theorem receive6_distinct {cfg : Config} {s s' : Machine} {p : List UInt8}
   | keep => exact distinct_put _ _ _ d
   | overlap | oversizeRemove | inconsistentRemove | ecnConflict | finishTooLong =>
       exact distinct_of_slots rfl (distinct_put _ _ _ d)
-  | problem | unaligned | tooLong | headless =>
+  | problem | unaligned | tooLong | tooLongHeld | headless =>
       exact distinct_of_slots (by simp only [Machine.report, Machine.drop]; split <;> rfl) d
   | _ => exact d
 
@@ -4714,8 +4964,17 @@ set_option maxRecDepth 4096
 /-- RFC 4303 section 2.6: dummy discard precedes both transport and
 tunnel interpretation, with no error result. -/
 example (a : IpsecSa) (payload : List UInt8) :
-    IpsecOpenResult { a with protocol := 50 } 59 payload = .discard := by
+    IpsecOpenResult { a with protocol := 50 } 3 59 payload = .discard := by
   simp [IpsecOpenResult]
+
+/-- RFC 6040 4.2 at an IPsec tunnel egress: an inner IPv6 packet that is
+Not-ECT under an outer header marked CE is dropped; one that is ECT(0) under
+the same outer header leaves the tunnel marked CE. -/
+example (a : IpsecSa) (tunnel : a.tunnel = true) (ah : a.protocol = 51) :
+    IpsecOpenResult a 3 41 ([0x60, 0x00] ++ List.replicate 38 0) = .discard ∧
+    IpsecOpenResult a 3 41 ([0x60, 0x20] ++ List.replicate 38 0) =
+      .tunnel true ([0x60, 0x30] ++ List.replicate 38 0) := by
+  constructor <;> simp only [IpsecOpenResult, ah, tunnel] <;> decide
 
 /-- RFC 6633 sections 3 and 8: a received IPv4 Source Quench is never valid
 ICMP here, so `Dispatch4.icmpBad` discards it at the IP layer. -/

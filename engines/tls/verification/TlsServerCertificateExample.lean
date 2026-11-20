@@ -405,7 +405,7 @@ theorem certEnvironment_agrees : EngineEnvironment retryCodec crypto certConfig 
 
 /-- Every contract of `SigningEnvironment` holds in `certEnvironment`, with
 one available chain: the example signature `[1]` verifies under ed25519
-(RFC 8032 is the service's), every key is compatible, the available chain is
+(RFC 8032 is the service's), key compatibility is the protocol's key rule (`Tls.SchemeKey`), the available chain is
 the credential's, and certificate schemes and path starts are read alike. -/
 theorem certEnvironment_signing : SigningEnvironment crypto certConfig certEnvironment where
   signs cred mem leaf rest chain s sm _ _ _ content := by
@@ -416,7 +416,8 @@ theorem certEnvironment_signing : SigningEnvironment crypto certConfig certEnvir
     have ed : Tls.signatureParameters 0x0807 = some .ed25519 := by rfl
     simp [Tls.TlsSignatureVerifies, ed, certEnvironment, engineEnvironment, exampleBase,
       exampleSignatures]
-  keyCompatible _ _ _ := by simp [certEnvironment, engineEnvironment, certFacts, exampleFacts]
+  keyCompatible _ _ compatible := by
+    simpa [certEnvironment, engineEnvironment, certFacts, exampleFacts, crypto] using compatible
   chains chain mem := by
     simp only [certEnvironment, engineEnvironment, certFacts, List.mem_singleton] at mem
     subst mem

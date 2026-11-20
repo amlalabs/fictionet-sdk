@@ -2259,7 +2259,8 @@ theorem Running.commit (run : Running w k cfg c tr)
         subst e1
         exact (checked (RetryHello w k cfg ch0 hrr ch ∧ RetryOrder ch0 ch, 47) (by
           simp only [handshakeChecks, messageChecks, f0, hRetry]
-          exact List.mem_append_right _ (List.mem_append_left _ (List.mem_append_right _ List.mem_cons_self)))).1
+          exact List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _
+            (List.mem_append_right _ List.mem_cons_self))))).1
     | serverHello sh =>
       dsimp only at hRetry hFirst hHello
       obtain ⟨server, answer, _⟩ := nextPhase_serverHello order

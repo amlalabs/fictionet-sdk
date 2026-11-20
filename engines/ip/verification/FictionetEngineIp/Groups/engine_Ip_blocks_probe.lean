@@ -4,13 +4,14 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Local4
 public import FictionetEngineIp.Groups.config_Prefix6
 public import FictionetEngineIp.Groups.config_List
 public import FictionetEngineIp.Groups.config_Set256
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
@@ -27,8 +28,7 @@ public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.engine_passed
 public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.types_Address_is_v6
-public import FictionetEngineIp.Groups.types_Address_same
+public import FictionetEngineIp.Groups.engine_route_tos
 public import FictionetEngineIp.Groups.types_Rows_get
 public import FictionetEngineIp.Groups.types_Held_is_empty
 public import FictionetEngineIp.Groups.send6_send_payload_length6
@@ -57,19 +57,22 @@ namespace fictionet_engine_ip
 def engine.Ip.blocks_probe
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (e : engine.PathMtu) (source : types.Address)
-  (destination : types.Address) (tos : Std.U8) (cleared : Bool) :
+  (self : engine.Ip B Q S F H) (e : engine.PathMtu)
+  (source : fictionet_core.net.header.Address)
+  (destination : fictionet_core.net.header.Address) (tos : Std.U8)
+  (cleared : Bool) :
   Result Bool
   := do
-  let ipv6 ← types.Address.is_v6 destination
+  let ipv6 ← fictionet_core.endpoints.Address.is_v6 destination
   let on ← engine.path_on e source destination tos
   let (e1, counts) ←
     if ipv6
     then ok (e, on)
     else
       do
-      let b ← types.Address.is_v6 e.destination
-      let b1 ← types.Address.same e.destination destination
+      let b ← fictionet_core.endpoints.Address.is_v6 e.destination
+      let b1 ←
+        fictionet_core.endpoints.Address.same e.destination destination
       ok (e, (¬ b) && b1)
   if counts
   then
@@ -118,18 +121,19 @@ def engine.Ip.probe_allowed_loop
   (d1 : fictionet_core.deque.Deque engine.Recent H) (is : engine.IdStamps H)
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
-  (r2 : types.Rows types.Address H) (l3 : config.List config.Local4)
-  (l4 : config.List Std.U32) (l5 : config.List Std.U32)
-  (l6 : config.List Std.U128) (l7 : config.List Std.U128)
-  (l8 : config.List Std.U128) (l9 : config.List config.Prefix6)
-  (l10 : config.List Std.U32) (l11 : config.List Std.U128) (s1 : config.Set256)
-  (s2 : config.Set256) (s3 : config.Set256) (i8 : Std.U32) (i9 : Std.U32)
-  (i10 : Std.U32) (i11 : Std.U32) (i12 : Std.U32) (i13 : Std.U32)
-  (i14 : Std.U32) (i15 : Std.U8) (i16 : Std.U8) (i17 : Std.U32) (i18 : Std.U32)
-  (i19 : Std.U32) (b : Bool) (b1 : Bool) (b2 : Bool) (o : Option Std.U32)
-  (i20 : Std.U64) (a3 : Array Std.U8 32#usize) (source : types.Address)
-  (destination : types.Address) (tos : Std.U8) (cleared : Bool)
-  (i21 : Std.Usize) :
+  (r2 : types.Rows fictionet_core.net.header.Address H)
+  (l3 : config.List config.Local4) (l4 : config.List Std.U32)
+  (l5 : config.List Std.U32) (l6 : config.List Std.U128)
+  (l7 : config.List Std.U128) (l8 : config.List Std.U128)
+  (l9 : config.List config.Prefix6) (l10 : config.List Std.U32)
+  (l11 : config.List Std.U128) (s1 : config.Set256) (s2 : config.Set256)
+  (s3 : config.Set256) (i8 : Std.U32) (i9 : Std.U32) (i10 : Std.U32)
+  (i11 : Std.U32) (i12 : Std.U32) (i13 : Std.U32) (i14 : Std.U32)
+  (i15 : Std.U8) (i16 : Std.U8) (i17 : Std.U32) (i18 : Std.U32) (i19 : Std.U32)
+  (b : Bool) (b1 : Bool) (b2 : Bool) (o : Option Std.U32) (i20 : Std.U64)
+  (a3 : Array Std.U8 32#usize) (source : fictionet_core.net.header.Address)
+  (destination : fictionet_core.net.header.Address) (tos : Std.U8)
+  (cleared : Bool) (i21 : Std.Usize) :
   Result Bool
   := do
   let i22 ← types.Rows.impl.len r
@@ -219,11 +223,12 @@ partial_fixpoint
 def engine.Ip.probe_allowed
   {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
   Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (source : types.Address)
-  (destination : types.Address) (tos : Std.U8) (cleared : Bool) :
+  (self : engine.Ip B Q S F H) (source : fictionet_core.net.header.Address)
+  (destination : fictionet_core.net.header.Address) (tos : Std.U8)
+  (cleared : Bool) :
   Result Bool
   := do
-  let b ← types.Address.is_v6 destination
+  let b ← fictionet_core.endpoints.Address.is_v6 destination
   let enabled ←
     if b
     then ok self.config.discover6
@@ -258,7 +263,7 @@ def send.Ip.probe_sendable
   («at» : Std.Usize) :
   Result Bool
   := do
-  let ipv6 ← types.Address.is_v6 r.destination
+  let ipv6 ← fictionet_core.endpoints.Address.is_v6 r.destination
   let first ← if ipv6
                 then ok self.config.mtu6
                 else ok self.config.mtu4
@@ -279,9 +284,9 @@ def send.Ip.probe_sendable
       then
         let size ← lift (UScalar.cast .U64 mtu)
         match r.source with
-        | types.Address.V4 s =>
+        | fictionet_core.net.header.Address.V4 s =>
           match r.destination with
-          | types.Address.V4 d =>
+          | fictionet_core.net.header.Address.V4 d =>
             let s1 ←
               types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst
                 r.options
@@ -304,11 +309,11 @@ def send.Ip.probe_sendable
                 if i3 != i4
                 then ok false
                 else send.Ip.sendable4 bufferBufferInst self r s d size
-          | types.Address.V6 _ => ok false
-        | types.Address.V6 s =>
+          | fictionet_core.net.header.Address.V6 _ => ok false
+        | fictionet_core.net.header.Address.V6 s =>
           match r.destination with
-          | types.Address.V4 _ => ok false
-          | types.Address.V6 d =>
+          | fictionet_core.net.header.Address.V4 _ => ok false
+          | fictionet_core.net.header.Address.V6 d =>
             let b1 ←
               types.Held.is_empty
                 bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r.options

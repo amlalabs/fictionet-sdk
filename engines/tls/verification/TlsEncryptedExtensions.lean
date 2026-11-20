@@ -363,7 +363,7 @@ theorem SentEncryptedExtensions.ok {w : Codec} {k : Crypto} {cfg : Config}
       ns = [n] ∧ ExtIs w (helloOf c').exts 16 (.protocols offeredNames) ∧ n ∈ offeredNames)
     (a := 47) (by simp [eeChecks])
   rw [hello] at resp certP alpnP
-  obtain ⟨bodies, quicSent, alpnCfg, _, _⟩ := sent
+  obtain ⟨bodies, quicSent, alpnCfg, _, _, replay⟩ := sent
   -- the protocol the EncryptedExtensions selects
   have alpnOf : ∀ n, ExtIs w ee 16 (.protocols [n]) → eeAlpn w ee = some n := by
     intro n ev
@@ -483,7 +483,12 @@ theorem SentEncryptedExtensions.ok {w : Codec} {k : Crypto} {cfg : Config}
         · simp [Tls.findExt, Tls.ExtType.earlyData]
         · simp [Tls.earlyDataNST, Tls.u32G]
     obtain ⟨limit, ep⟩ := params
-    refine ⟨by rw [← hello]; exact (has_iff _ _).mp chEarly, ?_,
+    have fresh : ¬ (answerPolicy w k cfg supported.records c (selectedIndex w sh)).apparentReplay
+        (helloOf c) := by
+      change ¬ cfg.replay.apparent (helloOf c) = true
+      rw [← hello, replay has]
+      exact Bool.false_ne_true
+    refine ⟨fresh, by rw [← hello]; exact (has_iff _ _).mp chEarly, ?_,
       ⟨originAt c.nowMs q, limit, by simp [knownAt], ep⟩,
       originAt c.nowMs q, o, identity, _, by simp [answerPolicy, knownAt], offered,
       by rw [List.head?_eq_getElem?]; exact hid,

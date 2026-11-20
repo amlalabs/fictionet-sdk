@@ -14,8 +14,12 @@ pub type Ip6 = [u8; 16];
 pub type Expiry = Option<u128>;
 /// RFC 8200 section 3 and RFC 4861 section 4.6 option count bound.
 pub const ND_OPTIONS: usize = 8191;
-/// `maxEthernetPayload`: IEEE 802.3 envelope without FCS, less its header.
-pub const MAX_ETHERNET_PAYLOAD: usize = 1996 - 14;
+/// `ipv4Mtu` and `Link.Nd.maxEthernetMtu`: "the maximum length of an IP
+/// datagram sent over an Ethernet is 1500 octets" (RFC 894), and "The
+/// default MTU size for IPv6 packets on an Ethernet is 1500 octets" (RFC
+/// 2464 section 2). It is also the client data of a basic frame (IEEE 802.3
+/// clause 3.2.7).
+pub const ETHERNET_MTU: usize = 1500;
 
 /// RFC 4861 section 4.6.2 semantic lifetime, including infinity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -286,7 +290,7 @@ impl Default for Config {
             arp_poll_interval: 1000,
             arp_queue_capacity: 1,
             arp_request_hardware: [0; 6],
-            interface_id: [0, 0, 0, 0, 0, 0, 0, 1],
+            interface_id: [0, 0, 0, 0xff, 0xfe, 0, 0, 1],
             hardware_derived_id: true,
             dup_addr_detect_transmits: 1,
             multicast_loopback: false,
@@ -365,6 +369,11 @@ impl Config {
             && mtu
             && self.mac[0].is_multiple_of(2)
             && self.idle_retention > 0
+    }
+    /// `Config.IdentifierDerived`: an identifier said to be derived from
+    /// the hardware address is the RFC 2464 section 4 identifier of `mac`.
+    pub fn identifier_derived(&self) -> bool {
+        !self.hardware_derived_id || self.interface_id == crate::interface_identifier(self.mac)
     }
     /// `LinkMachine.reserve`: RFC 4861 section 4.6 and RFC 8200 section 3.
     pub fn reserve(&self) -> u128 {

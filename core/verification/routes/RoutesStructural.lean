@@ -10,8 +10,8 @@ open fictionet_core RoutesBasic
 
 namespace RoutesStructural
 
-theorem address_clone_spec (a : routes.Address) :
-    routes.Address.Insts.CoreCloneClone.clone a = ok a := rfl
+theorem address_clone_spec (a : net.header.Address) :
+    net.header.Address.Insts.CoreCloneClone.clone a = ok a := rfl
 
 theorem prefix_clone_spec (p : routes.Prefix) :
     routes.Prefix.Insts.CoreCloneClone.clone p = ok p := rfl
@@ -47,14 +47,14 @@ theorem node_clone_spec {I : Type} (inst : core.clone.Clone I)
     routes.Node6.Insts.CoreCloneClone.clone inst node = ok node := by
   simp [routes.Node6.Insts.CoreCloneClone.clone, hlaw, core.clone.impls.CloneBool.clone, lift]
 
-theorem address_eq_spec (a b : routes.Address) :
-    ∃ result, routes.Address.Insts.CoreCmpPartialEqAddress.eq a b = ok result ∧
+theorem address_eq_spec (a b : net.header.Address) :
+    ∃ result, net.header.Address.Insts.CoreCmpPartialEqAddress.eq a b = ok result ∧
       (result = true ↔ a = b) := by
   classical
   refine ⟨decide (a = b), ?_, by simp⟩
   cases a <;> cases b <;>
-    simp [routes.Address.Insts.CoreCmpPartialEqAddress.eq,
-      routes.Address.read_discriminant, core.cmp.impls.PartialEqU32.eq,
+    simp [net.header.Address.Insts.CoreCmpPartialEqAddress.eq,
+      net.header.Address.read_discriminant, core.cmp.impls.PartialEqU32.eq,
       core.cmp.impls.PartialEqU128.eq, lift]
 
 theorem prefix_eq_spec (a b : routes.Prefix) :
@@ -116,8 +116,8 @@ theorem route_eq_spec {T : Type} (inst : core.cmp.PartialEq T T)
     cases a; cases b
     simp_all
 
-theorem address_eq_fields_spec (a : routes.Address) :
-    routes.Address.Insts.CoreCmpEq.assert_fields_are_eq a = ok () := rfl
+theorem address_eq_fields_spec (a : net.header.Address) :
+    net.header.Address.Insts.CoreCmpEq.assert_fields_are_eq a = ok () := rfl
 
 theorem prefix_eq_fields_spec (p : routes.Prefix) :
     routes.Prefix.Insts.CoreCmpEq.assert_fields_are_eq p = ok () := rfl

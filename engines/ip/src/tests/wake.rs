@@ -3,6 +3,7 @@
 //! clock that was not moved before it is not seen.
 
 use super::*;
+use fictionet_core::Time;
 
 /// What a tick can change besides the clock and the two error credits:
 /// the storage and the length of every list a tick writes.
@@ -63,7 +64,9 @@ fn mixed(seed: u64) -> Engine {
     let mut cfg = config();
     cfg.discover4 = true;
     cfg.mdl_beyond_minute = rng.below(100_000) as u32;
-    cfg.timeout4 = 1 + rng.below(cfg.mdl()) as u32;
+    // RFC 1122 3.3.2: from 60 to 120 seconds, and no more than the MDL.
+    let longest = cfg.mdl().min(120_000);
+    cfg.timeout4 = 60_000 + rng.below(longest - 60_000 + 1) as u32;
     cfg.pmtu_age = if rng.below(4) == 0 {
         None
     } else {
@@ -129,7 +132,7 @@ fn the_deadline_is_the_first_moment_a_tick_does_more() {
         let before = held(&early);
         let now = early.now();
         match early.deadline() {
-            Some(d) => {
+            Some(Time(d)) => {
                 with_deadline += 1;
                 assert!(now < d);
                 // Any moment before the deadline, the last one most often.
@@ -140,7 +143,7 @@ fn the_deadline_is_the_first_moment_a_tick_does_more() {
                 };
                 assert!(early.step(Message::Tick(t)));
                 assert_eq!(held(&early), before);
-                assert_eq!(early.deadline(), Some(d));
+                assert_eq!(early.deadline(), Some(Time(d)));
                 assert!(on_time.step(Message::Tick(d)));
                 let after = held(&on_time);
                 assert_ne!(after, before);
@@ -177,7 +180,7 @@ fn a_clock_left_behind_before_the_deadline_is_not_seen() {
         let mut left = mixed(seed);
         let now = moved.now();
         let d = match moved.deadline() {
-            Some(d) => d,
+            Some(Time(d)) => d,
             None => now + 1 + rng.below(1_000_000),
         };
         let mut t = now;
@@ -207,7 +210,7 @@ fn each_kind_of_held_state_has_a_deadline() {
         if parts.len() >= 2 {
             assert!(e.step(Message::Packet4(buf(parts[0].clone()), LinkCast::Unicast)));
             let d = match e.deadline() {
-                Some(d) => d,
+                Some(Time(d)) => d,
                 None => panic!("a started reassembly has no deadline"),
             };
             assert!(e.step(Message::Tick(d)));
@@ -228,7 +231,7 @@ fn each_kind_of_held_state_has_a_deadline() {
         // one is kept, after two: one tick each.
         let releases = e.recent.len() + e.sent.len();
         let mut ticks = 0;
-        while let Some(d) = e.deadline() {
+        while let Some(Time(d)) = e.deadline() {
             assert!(e.step(Message::Tick(d)));
             ticks += 1;
         }
@@ -285,7 +288,7 @@ fn an_ipv6_error_waits_until_its_credit_is_due() {
         waited += 1;
         let now = early.now();
         let due = match early.credit_due() {
-            Some(due) => due,
+            Some(Time(due)) => due,
             None => panic!("an error that did not go has no moment to go at"),
         };
         assert!(now < due);

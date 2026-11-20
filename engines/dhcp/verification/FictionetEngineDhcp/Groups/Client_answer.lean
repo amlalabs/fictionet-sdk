@@ -12,7 +12,7 @@ public import FictionetEngineDhcp.Groups.Client_identified
 public import FictionetEngineDhcp.Groups.Client_acceptable_loop
 public import FictionetEngineDhcp.Groups.Client_received_mask
 public import FictionetEngineDhcp.Groups.host_address
-public import FictionetEngineDhcp.Groups.is
+public import FictionetEngineDhcp.Groups.Client_ack_for
 public import FictionetEngineDhcp.Groups.Client_awaits_check
 public import FictionetEngineDhcp.Groups.Client_inform_ack
 public import FictionetEngineDhcp.Groups.Client_rebooting
@@ -61,7 +61,7 @@ def Client.answer
           { self with candidate := o } message
       let b ←
         Client.ack_for coreconvertAsRefBSliceU8Inst corecloneCloneInst self1
-          message.reading.header.yiaddr facts.server_id
+          message.reading.header.yiaddr
       if b
       then
         let o1 ←

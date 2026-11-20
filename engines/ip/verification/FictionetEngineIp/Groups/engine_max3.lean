@@ -4,10 +4,11 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Quote
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
@@ -21,8 +22,7 @@ public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.engine_IdStamps
-public import FictionetEngineIp.Groups.types_Address_octets
-public import FictionetEngineIp.Groups.types_Address_is_v6
+public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.engine_copy_path
@@ -73,7 +73,7 @@ def engine.Ip.age_due_from
   | none => ok false
   | some age =>
     let age1 ← lift (UScalar.cast .U64 age)
-    let ipv6 ← types.Address.is_v6 e.destination
+    let ipv6 ← fictionet_core.endpoints.Address.is_v6 e.destination
     let enabled ←
       if ipv6
       then ok self.config.discover6
@@ -137,7 +137,7 @@ def engine.Ip.announce_aging_loop
     (engine.Fragment B) F) × (fictionet_core.deque.Deque engine.Recent H) ×
     (engine.IdStamps H) × (fictionet_core.deque.Deque (engine.Sent B) H) ×
     (types.Rows engine.PathMtu H) × (types.Rows engine.Route H) × (types.Rows
-    types.Address H) × config.Config)
+    fictionet_core.net.header.Address H) × config.Config)
   := do
   let i1 ← types.Rows.impl.len self.paths
   if i < i1
@@ -241,9 +241,9 @@ def engine.Ip.aging_due_loop
   if i < i1
   then
     let (present, e) ← engine.Ip.path_at bufferBufferInst self i
-    let i2 ← types.Address.octets e.source
+    let i2 ← fictionet_core.endpoints.Address.octets e.source
     let i3 ← 1#u64 + i2
-    let i4 ← types.Address.octets e.destination
+    let i4 ← fictionet_core.endpoints.Address.octets e.destination
     let size ← i3 + i4
     let b ← engine.Ip.age_due_from bufferBufferInst self e self.now now
     let (notices1, octets1) ←
