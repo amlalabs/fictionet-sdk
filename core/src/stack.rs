@@ -3,6 +3,9 @@ use core::marker::PhantomData;
 use crate::{Holds, Room, SM, Source, Time, Wake};
 
 mod example;
+mod fork;
+
+pub use fork::Fork;
 
 /// An item on its way up a stack.
 pub struct Up<T>(pub T);
@@ -307,6 +310,25 @@ where
     Side<G, A>: Source<B> + Holds<B>,
 {
     let ahead = SM::<I>::step(&mut first.machine, now, inputs);
+    rest(now, ahead, first, second)
+}
+
+/// The rest of a `settle`, after `first` stepped on the inputs and answered
+/// `ahead`: steps `second` on what `first` gives it and `first` on what
+/// `second` gives back, each only when it has a reason to step, until
+/// neither has one.
+fn rest<T, B, F, G, A>(
+    now: Time,
+    ahead: Option<Time>,
+    first: &mut Side<F, A>,
+    second: &mut Side<G, A>,
+) -> Option<Time>
+where
+    F: SM<B> + Room<B> + Wake,
+    Side<F, A>: Source<T> + Holds<T>,
+    G: SM<T> + Room<T> + Wake,
+    Side<G, A>: Source<B> + Holds<B>,
+{
     let mut did = busy(ahead, now);
     // A step that did nothing answered the machine's wake. So a stack with
     // nothing to do reads one wake, the second machine's, and steps nothing

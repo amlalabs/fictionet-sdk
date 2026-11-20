@@ -11,6 +11,7 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
+fictionet-codec = { path = "../../codec" }
 fictionet-core = { path = "../../core" }
 fictionet-proto-link = { path = "../../protocols/link" }
 
@@ -20,4 +21,8 @@ fictionet-bench-support = { path = "../../bench-support" }
 
 [[bench]]
 name = "neighbors"
+harness = false
+
+[[bench]]
+name = "layer"
 harness = false

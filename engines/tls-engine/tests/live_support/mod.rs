@@ -788,6 +788,63 @@ pub fn application_endpoint(suite: Suite, from: usize, secret: &[u8], sequence: 
     .unwrap()
 }
 
+/// An endpoint between the `ServerHello` and its own `Finished`, with the
+/// handshake keys the `ServerHello` installs (RFC 8446 section 7.1) in both
+/// directions.
+pub fn handshake_endpoint(
+    suite: Suite,
+    from: usize,
+    first_hello: Vec<u8>,
+    write_secret: &[u8],
+    read_secret: &[u8],
+) -> Endpoint {
+    let mut progress = Progress::new(if from == CLIENT {
+        Side::Client
+    } else {
+        Side::Server
+    });
+    progress.first_hello = Some(Octets::new(first_hello));
+    Transport::new(
+        Session {
+            state: Connection {
+                progress,
+                exporters: Exporters::new(),
+                state: Write {
+                    key: WriteKey::Protected(positioned_traffic(suite, write_secret, 0)),
+                    canceled: false,
+                    early: EarlyWrite::Unavailable,
+                    state: Read {
+                        key: ReadKey::Protected {
+                            epoch: Epoch::Handshake,
+                            traffic: positioned_traffic(suite, read_secret, 0),
+                        },
+                        early_key: None,
+                        early: EarlyReception::Regular,
+                        early_skipped_bytes: 0,
+                        early_skip_limit_bytes: 0,
+                        state: Receive {
+                            receiver: Receiver::new(Vec::new()),
+                            read_canceled: false,
+                            auth_response_pending: false,
+                            early_skip_ended: true,
+                            early_received_bytes: 0,
+                            early_limit_bytes: 0,
+                            handshake: SendState {
+                                key_update_pending: false,
+                                early_sent_bytes: 0,
+                                handshake: (),
+                            },
+                        },
+                    },
+                },
+            },
+            tickets: Tickets::new(),
+        },
+        0,
+    )
+    .unwrap()
+}
+
 type ExportEndpoint = Transport<Session<Connection<Vec<u8>, ()>, (), 0>, Output<()>, 8>;
 
 pub fn exporter_endpoint(suite: Suite, secret: &[u8]) -> ExportEndpoint {
