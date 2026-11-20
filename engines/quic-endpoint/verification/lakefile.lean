@@ -1,7 +1,7 @@
 import Lake
 open Lake DSL
 
-require protoQuicSpec from "../../../protocols/quic/verification/spec"
+require protoQuicSpec from "../../../rfc/quic"
 require cryptoSpec from "../../../core/verification/crypto-spec"
 
 package quicEndpointSpec where

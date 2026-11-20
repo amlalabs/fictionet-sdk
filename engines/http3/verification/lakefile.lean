@@ -1,8 +1,8 @@
 import Lake
 open Lake DSL
 
-require protoHttp3Spec from "../../../protocols/http3/verification/spec"
-require protoQpackSpec from "../../../protocols/qpack/verification/spec"
+require protoHttp3Spec from "../../../rfc/http3"
+require protoQpackSpec from "../../../rfc/qpack"
 require protoQpack from "../../../protocols/qpack/verification"
 require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 require admissionSpec from "../../../core/verification/admission-spec"

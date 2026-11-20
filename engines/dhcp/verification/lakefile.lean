@@ -3,7 +3,7 @@ open Lake DSL
 
 require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean"))
 require coreProofs from "../../../core/verification"
-require protoDhcpSpec from "../../../protocols/dhcp/verification/spec"
+require protoDhcpSpec from "../../../rfc/dhcp"
 require protoDhcp from "../../../protocols/dhcp/verification"
 require dhcpProofs from "../../../protocols/dhcp/verification/proofs"
 require addressesRoutesSpec from "../../../core/verification/address-spec"

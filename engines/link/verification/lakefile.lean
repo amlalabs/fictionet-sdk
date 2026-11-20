@@ -6,7 +6,7 @@ require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
 require codecMeaning from "../../../codec/verification/meaning"
 require protoLink from "../../../protocols/link/verification"
-require linkSpec from "../../../protocols/link/verification/spec"
+require linkSpec from "../../../rfc/link"
 require addressesRoutesSpec from "../../../core/verification/address-spec"
 require admissionSpec from "../../../core/verification/admission-spec"
 

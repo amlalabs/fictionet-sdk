@@ -65,7 +65,7 @@ The caller drains them without changing stream state. Every emitted frame is
 handed to recovery before further engine inputs are processed.
 
 `Frame` mirrors the stream-related constructors of `QuicSpec.Frame` in
-`protocols/quic/verification/spec/QuicProtoSpec.lean`; `Dir` mirrors `QuicSpec.Dir`.
+`../../../rfc/quic/QuicProtoSpec.lean`; `Dir` mirrors `QuicSpec.Dir`.
 The constructors have the same names, field order and meaning. STREAM byte
 lists are `QuicSpec.Bytes` (List UInt8). `Parameters` is the decoded subset of
 RFC 9000 section 18.2 described below; the protocol spec has no corresponding

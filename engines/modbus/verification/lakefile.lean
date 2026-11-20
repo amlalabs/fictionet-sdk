@@ -5,7 +5,7 @@ require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS
 require coreProofs from "../../../core/verification"
 require admissionSpec from "../../../core/verification/admission-spec"
 require protoModbus from "../../../protocols/modbus/verification"
-require protoModbusSpec from "../../../protocols/modbus/verification/spec"
+require protoModbusSpec from "../../../rfc/modbus"
 require tcpSpec from "../../tcp/verification"
 
 package modbusEngineSpec where
