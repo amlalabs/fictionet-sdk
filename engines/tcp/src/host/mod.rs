@@ -539,9 +539,9 @@ pub struct TcpHost<
     /// A listener being unbound whose SYN-RECEIVED connections did not all
     /// have room for their abort yet (`unbind`).
     unbinding: Option<Binding>,
-    /// The pair and row last located, checked against the table's key
-    /// before use, so a repeated lookup skips the hash.
-    located: Option<(SocketPair, usize)>,
+    /// The row last located, checked against the table's key before use,
+    /// so a repeated lookup skips the hash.
+    located: Option<usize>,
     /// Rows with requests for IP, each once, in turn.
     sending: Queue<usize, M>,
     /// No connection wakes before this.
@@ -798,22 +798,20 @@ impl<
         notice
     }
 
-    /// The row of `pair`: the last one located when the table still holds
-    /// `pair` there, else the index's answer, which is kept. A row's key is
-    /// the pair the index maps to it, so both answers agree.
+    /// The row of `pair`: the last one located when the table holds `pair`
+    /// there, else the index's answer, which is kept. A row's key is the
+    /// pair the index maps to it, so both answers agree.
     fn locate(&mut self, pair: &SocketPair) -> Option<usize> {
-        if let Some((last, at)) = self.located {
-            if last.same(pair) {
-                if let Some(key) = self.connections.key(at) {
-                    if key.same(pair) {
-                        return Some(at);
-                    }
+        if let Some(at) = self.located {
+            if let Some(key) = self.connections.key(at) {
+                if key.same(pair) {
+                    return Some(at);
                 }
             }
         }
         let found = self.index.find(pair);
         if let Some(at) = found {
-            self.located = Some((*pair, at));
+            self.located = Some(at);
         }
         found
     }
