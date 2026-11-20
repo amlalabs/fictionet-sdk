@@ -148,8 +148,7 @@ pub use self::varint::{Integer, PutInteger, VarInt, varint_len};
 
 mod varint {
     use super::MAX_VARINT;
-    use fictionet_codec::layout::{Layout, span_at};
-    use fictionet_codec::parse::Bytewise;
+    use fictionet_codec::parse::{Bytewise, Span};
     use fictionet_codec::view::{Name, Place, Value, View};
     use fictionet_codec::{Emit, Fed, Flaw, Parse};
     use fictionet_core::{SM, Source, Time};
@@ -363,28 +362,40 @@ mod varint {
         }
     }
 
-    impl<'a> Layout<'a> for VarInt {
-        type Value = Self;
-        type Error = Flaw;
-        type Parser = Integer;
-        type Emitter = PutInteger;
-        const EMPTY: Self = Self { value: 0, width: 1 };
-        fn parser() -> Integer {
+    impl VarInt {
+        /// Zero in one byte.
+        pub const EMPTY: Self = Self { value: 0, width: 1 };
+
+        /// A parser for one integer.
+        #[must_use]
+        pub const fn parser() -> Integer {
             Integer::EMPTY
         }
-        fn emitter(value: &Self, _: &'a [u8]) -> Result<PutInteger, Flaw> {
+
+        /// An emitter that writes `value` in the width it carries.
+        ///
+        /// # Errors
+        ///
+        /// Returns [`Flaw::Size`] if the width is not one RFC 9000 has or
+        /// does not hold the value.
+        pub const fn emitter(value: &Self) -> Result<PutInteger, Flaw> {
             PutInteger::new(*value)
         }
-        fn size(value: &Self) -> usize {
-            usize::from(value.width)
+
+        /// The number of bytes `value` takes on the wire.
+        #[must_use]
+        pub const fn size(value: &Self) -> usize {
+            value.width as usize
         }
-        fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
-            Ok(value)
-        }
-        fn show<V: View>(value: &Self, name: Name, at: usize, _: &[u8], view: &mut V) {
+
+        /// Shows `value` as the field `name` starting at byte `at`.
+        pub fn show<V: View>(value: &Self, name: Name, at: usize, view: &mut V) {
             view.field(
                 name,
-                span_at(at, Self::size(value)),
+                Span {
+                    start: at,
+                    end: at.saturating_add(Self::size(value)),
+                },
                 Value::Number(u128::from(value.value)),
             );
         }

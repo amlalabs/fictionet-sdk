@@ -342,7 +342,9 @@ fn decode_structured(kind: u8, bytes: &[u8]) -> Result<Body, ErrorKind> {
 ///
 /// # Errors
 ///
-/// The `ErrorKind` of the first rule the body breaks.
+/// [`ErrorKind::Malformed`] when the bytes do not follow the syntax of
+/// handshake type `kind`, and [`ErrorKind::Unknown`] for a type with no
+/// body syntax here.
 pub fn decode(kind: u8, bytes: &[u8]) -> Result<Body, ErrorKind> {
     match kind {
         5 => {
