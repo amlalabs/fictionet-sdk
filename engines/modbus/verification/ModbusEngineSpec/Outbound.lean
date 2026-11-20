@@ -82,7 +82,7 @@ theorem outWire_bytes {out : TcpOutput} (h : OutWire out) : ∃ w, OutboundBytes
       obtain ⟨q, hq, hw⟩ := hr
       let b := encodeNormal r.toWire
       have hc := canonical_answers q hq r hw
-      have hl := Modbus.Interface.decodeResponse_length (encodes_normal q hq r hw).1
+      have hl := Modbus.Interface.decodeResponse_length (encodes_normal q hq r hw)
       refine ⟨Modbus.encodeAdu (TcpOutput.adu (.response slot conn env) b), b, ?_,
         adu_wellFormed _ b hl.1 hl.2, rfl⟩
       simp only [OutboundPdu, hp]
@@ -646,11 +646,14 @@ theorem wire_step {s t : State} {i : Input} {o : Observation} (ht : Transition c
   | sendOk p => exact wire_phases h _ (fun x => by split <;> rfl)
   | sendFailed p => exact wire_fail h p _
   | tick delta => exact wire_tick h delta
-  | unusableClose conn => exact wire_close h conn
   | busyDecoded conn tid unit q _ valid => exact wire_busy h conn tid unit (functionCode_lt valid)
   | busyRejected conn tid unit fc => exact wire_busy h conn tid unit fc.isLt
   | busySerial conn tid unit fc _ serial =>
     exact wire_busy h conn tid unit (by simp at serial; omega)
+  | busyInvalid conn tid unit fcb =>
+    exact wire_busy h conn tid unit (Nat.mod_lt _ (by decide))
+  | invalidFunction conn tid unit fcb =>
+    exact wire_refuse h conn tid unit (Nat.mod_lt _ (by decide)) 1
   | serialOnly conn tid unit fc _ serial =>
     exact wire_refuse h conn tid unit (by simp at serial; omega) 1
   | unsupported conn tid unit q _ valid =>
