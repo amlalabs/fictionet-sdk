@@ -48,6 +48,14 @@ private theorem wire_lease_fields {w : Dhcp.Message} {m : Message}
       congrArg Message.leaseTime parsed, congrArg Message.renewalTime parsed,
       congrArg Message.rebindingTime parsed⟩
 
+private theorem wire_parameters {w : Dhcp.Message} {m : Message}
+    (parsed : Interface.ofWire w = some m) : m.parameters = Interface.parametersOfWire w := by
+  cases kind : w.msgType with
+  | none => simp [Interface.ofWire, kind] at parsed
+  | some t =>
+    simp only [Interface.ofWire, kind, Option.map_some, Option.some.injEq] at parsed
+    exact (congrArg Message.parameters parsed).symm
+
 private theorem ltT_add_origin (origin : Nat) (a b : Option Nat) :
     Dhcp.ltT (a.map (origin + ·)) (b.map (origin + ·)) = Dhcp.ltT a b := by
   cases a <;> cases b <;> simp [Dhcp.ltT]
@@ -56,9 +64,10 @@ private theorem ltT_add_origin (origin : Nat) (a b : Option Nat) :
 lease contract for its actual wire ACK, including explicit timers,
 fractional defaults and infinity. -/
 theorem leaseFrom_refines {origin : Nat} {w : Dhcp.Message} {m : Message} {l : Lease}
-    (parsed : Interface.ofWire w = some m) (accepted : leaseFrom origin m = some l)
-    (fallback : Dhcp.IPv4) : Dhcp.LeaseFrom origin fallback w (protocolLease l) := by
+    (parsed : Interface.ofWire w = some m) (accepted : leaseFrom origin m = some l) :
+    Dhcp.LeaseFrom origin w (protocolLease l) := by
   obtain ⟨address, serverId, duration, first, second⟩ := wire_lease_fields parsed
+  have parameters := wire_parameters parsed
   cases requested : m.leaseTime with
   | none => simp [leaseFrom, requested] at accepted
   | some d =>
@@ -70,10 +79,16 @@ theorem leaseFrom_refines {origin : Nat} {w : Dhcp.Message} {m : Message} {l : L
       · cases accepted
       · rename_i allowed
         cases accepted
-        refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+        simp only [Bool.not_or, Bool.or_eq_true, Bool.not_eq_true',
+          Bool.and_eq_true, not_or, Bool.not_eq_false] at allowed
+        refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
         · exact address.symm
         · rw [serverId, server]
           rfl
+        · have usable := allowed.1
+          unfold usableAddress at usable
+          rw [parameters, Interface.subnetMask_parametersOfWire, ← address] at usable
+          exact usable
         · rw [duration, requested]
           cases d <;> simp [protocolLease, deadline]
         · intro timer supplied
@@ -104,15 +119,15 @@ theorem leaseFrom_refines {origin : Nat} {w : Dhcp.Message} {m : Message} {l : L
 /-- The engine's actual fuzz keeps explicit wire timers unchanged and
 keeps missing default timers strictly ordered below the same expiry. -/
 theorem fuzzLease_refines {origin : Nat} {w : Dhcp.Message} {m : Message} {l : Lease}
-    (parsed : Interface.ofWire w = some m) (fallback : Dhcp.IPv4)
-    (valid : Dhcp.LeaseFrom origin fallback w (protocolLease l)) (r : Entropy) (index : Nat) :
-    Dhcp.LeaseFrom origin fallback w (protocolLease (fuzzLease m r index l)) := by
+    (parsed : Interface.ofWire w = some m)
+    (valid : Dhcp.LeaseFrom origin w (protocolLease l)) (r : Entropy) (index : Nat) :
+    Dhcp.LeaseFrom origin w (protocolLease (fuzzLease m r index l)) := by
   cases first : l.t1 <;> cases second : l.t2 <;> cases expiry : l.expires
   all_goals try (simpa only [fuzzLease, first, second, expiry] using valid)
   rename_i firstAt secondAt expiresAt
   have ordered : firstAt < secondAt ∧ secondAt < expiresAt := by
     simpa [protocolLease, Dhcp.LeaseTimesOk, Dhcp.ltT,
-      first, second, expiry] using valid.2.2.2.2.2
+      first, second, expiry] using valid.2.2.2.2.2.2
   let radius := min (secondAt - firstAt) (expiresAt - secondAt) / 4
   let fuzz := if radius == 0 then 0 else (r.bounded index (radius - 1)).val
   have minimumPositive : 0 < min (secondAt - firstAt) (expiresAt - secondAt) := by omega
@@ -129,14 +144,14 @@ theorem fuzzLease_refines {origin : Nat} {w : Dhcp.Message} {m : Message} {l : L
       simp only [fuzz, beq_iff_eq, zero, ↓reduceIte]
       omega
   obtain ⟨_, _, _, wireFirst, wireSecond⟩ := wire_lease_fields parsed
-  rcases valid with ⟨address, server, duration, explicitFirst, explicitSecond, _⟩
+  rcases valid with ⟨address, server, usable, duration, explicitFirst, explicitSecond, _⟩
   simp only [fuzzLease, first, second, expiry]
-  change Dhcp.LeaseFrom origin fallback w
+  change Dhcp.LeaseFrom origin w
     (protocolLease { l with
       t1 := some (firstAt + if m.renewalTime.isNone then fuzz else 0)
       t2 := some (secondAt + if m.rebindingTime.isNone then fuzz else 0)
       expires := some expiresAt })
-  refine ⟨address, server, ?_, ?_, ?_, ?_⟩
+  refine ⟨address, server, usable, ?_, ?_, ?_, ?_⟩
   · simpa only [protocolLease, expiry] using duration
   · intro timer supplied
     have raw : m.renewalTime = some timer := by rw [← wireFirst]; exact supplied
@@ -152,9 +167,9 @@ theorem fuzzLease_refines {origin : Nat} {w : Dhcp.Message} {m : Message} {l : L
 entropy-driven adjustment of absent default timers. -/
 theorem accepted_ack_lease_refines {origin : Nat} {w : Dhcp.Message} {m : Message} {l : Lease}
     (parsed : Interface.ofWire w = some m) (accepted : leaseFrom origin m = some l)
-    (fallback : Dhcp.IPv4) (r : Entropy) (index : Nat) :
-    Dhcp.LeaseFrom origin fallback w (protocolLease (fuzzLease m r index l)) :=
-  fuzzLease_refines parsed fallback (leaseFrom_refines parsed accepted fallback) r index
+    (r : Entropy) (index : Nat) :
+    Dhcp.LeaseFrom origin w (protocolLease (fuzzLease m r index l)) :=
+  fuzzLease_refines parsed (leaseFrom_refines parsed accepted) r index
 
 #print axioms fuzzLease_refines
 #print axioms accepted_ack_lease_refines
@@ -177,6 +192,8 @@ def bound : Dhcp.ClientState := {
   lastDst := 0xffffffff
   broadcastTried := true
   clientId := exampleClient.clientId
+  htype := exampleClient.htype
+  hw := exampleClient.hwAddr
   -- The run has no DHCPNAK (`cBound.rebootRejected` is false): no address is rejected.
   noReuse := [] }
 
@@ -222,7 +239,7 @@ theorem renewal_protocol_step :
     Dhcp.ClientStepOk 1 [2, 0, 0, 0, 0, 1] none bound (.timeT1 1800000) renewing
       [(.requestRenewing 0xc000020a 0xc0000201, renewalMessage,
         renewalPayload, renewalSend.dest.toWire)] := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
   · exact Dhcp.ClientStep.renew bound (protocolLease candidateLease) 1800000 renewalMessage
       rfl rfl
   · unfold Dhcp.ClientExpiryMust

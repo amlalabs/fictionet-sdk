@@ -201,35 +201,33 @@ theorem reserved_network_spec (a mask : U32) :
   unfold reserved_network Dhcp.reservedNetwork
   simp only [lift, bind_ok]
   rw [← w32_land, show (0 : UInt32) = w32 0#u32 from rfl, ← eq_w32, ← eq_w32]
-  simp
 
 /-- `unsubnetted_mask` is `unsubnettedMask`: the mask of the address's
 class (RFC 1122 section 3.2.2.9). -/
 theorem unsubnetted_mask_spec (a : U32) :
     unsubnetted_mask a = ok (unsubnettedOf a) ∧
       w32 (unsubnettedOf a) = Dhcp.unsubnettedMask (w32 a) := by
-  have h1 : decide (a < 2147483648#u32) = decide (w32 a < 0x80000000) := lt_w32 a 2147483648#u32
-  have h2 : decide (a < 3221225472#u32) = decide (w32 a < 0xC0000000) := lt_w32 a 3221225472#u32
-  have h3 : decide (a < 3758096384#u32) = decide (w32 a < 0xE0000000) := lt_w32 a 3758096384#u32
+  have e1 : a < 2147483648#u32 ↔ w32 a < 0x80000000 :=
+    decide_eq_decide.mp (lt_w32 a 2147483648#u32)
+  have e2 : a < 3221225472#u32 ↔ w32 a < 0xC0000000 :=
+    decide_eq_decide.mp (lt_w32 a 3221225472#u32)
+  have e3 : a < 3758096384#u32 ↔ w32 a < 0xE0000000 :=
+    decide_eq_decide.mp (lt_w32 a 3758096384#u32)
   unfold unsubnetted_mask unsubnettedOf Dhcp.unsubnettedMask Dhcp.classMask
   by_cases c1 : a < 2147483648#u32
-  · have c1' : w32 a < 0x80000000 := of_decide_eq_true (h1 ▸ decide_eq_true c1)
-    simp only [c1, c1', ↓reduceIte, Option.getD_some]
-    exact ⟨rfl, rfl⟩
-  · have c1' : ¬ w32 a < 0x80000000 := fun h => c1 (of_decide_eq_true (h1 ▸ decide_eq_true h))
+  · simp only [c1, e1.mp c1, ↓reduceIte, Option.getD_some]
+    constructor <;> trivial
+  · have c1' : ¬ w32 a < 0x80000000 := fun h => c1 (e1.mpr h)
     by_cases c2 : a < 3221225472#u32
-    · have c2' : w32 a < 0xC0000000 := of_decide_eq_true (h2 ▸ decide_eq_true c2)
-      simp only [c1, c1', c2, c2', ↓reduceIte, Option.getD_some]
-      exact ⟨rfl, rfl⟩
-    · have c2' : ¬ w32 a < 0xC0000000 := fun h => c2 (of_decide_eq_true (h2 ▸ decide_eq_true h))
+    · simp only [c1, c1', c2, e2.mp c2, ↓reduceIte, Option.getD_some]
+      constructor <;> trivial
+    · have c2' : ¬ w32 a < 0xC0000000 := fun h => c2 (e2.mpr h)
       by_cases c3 : a < 3758096384#u32
-      · have c3' : w32 a < 0xE0000000 := of_decide_eq_true (h3 ▸ decide_eq_true c3)
-        simp only [c1, c1', c2, c2', c3, c3', ↓reduceIte, Option.getD_some]
-        exact ⟨rfl, rfl⟩
-      · have c3' : ¬ w32 a < 0xE0000000 :=
-          fun h => c3 (of_decide_eq_true (h3 ▸ decide_eq_true h))
+      · simp only [c1, c1', c2, c2', c3, e3.mp c3, ↓reduceIte, Option.getD_some]
+        constructor <;> trivial
+      · have c3' : ¬ w32 a < 0xE0000000 := fun h => c3 (e3.mpr h)
         simp only [c1, c1', c2, c2', c3, c3', ↓reduceIte, Option.getD_none]
-        exact ⟨rfl, rfl⟩
+        constructor <;> trivial
 
 /-- `usable` is the protocol's `usableAddress` under the message's own
 subnet mask, or the unsubnetted mask when it has none. -/

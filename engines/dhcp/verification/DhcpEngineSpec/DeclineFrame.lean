@@ -128,7 +128,7 @@ theorem fixed_run :
     ServerRun exampleServer exampleEntropy 0 [owner] [] [.receive request] [.consumed] after := by
   have start : ServerRun exampleServer exampleEntropy 0 [owner] [] [] [] before :=
     .nil exampleServer_sound former_step.1
-  exact .append start (.receive (.decline _ _ _ _ rfl rfl (by decide) rfl) rfl (by decide))
+  exact .append start (.receive (.decline _ _ _ rfl rfl) rfl (by decide))
 
 theorem fixed_protocol :
     Dhcp.ServerStep ServerRunSemantics.self ServerRunSemantics.config 0 0xc0000201

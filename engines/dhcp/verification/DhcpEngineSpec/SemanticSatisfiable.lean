@@ -196,7 +196,7 @@ theorem unconditional_inform_conflict {σ : Type} [Nonempty σ]
   let db : ServerDb := ⟨fun _ => none, fun _ => False, fun _ => none⟩
   let st := Classical.choice (inferInstance : Nonempty σ)
   have hsome := halways st 0 0xc0000201 db longInform longInform_requestOk (by rfl)
-  have hcorrect := himpl.1 st 0 0xc0000201 db longInform longInform_requestOk
+  have hcorrect := himpl.1 st 0 0xc0000201 db longInform
   cases hout : step st 0 0xc0000201 db longInform with
   | mk reply db' =>
     rw [hout] at hsome hcorrect
@@ -313,7 +313,7 @@ theorem ordinaryInform_full_reply (db : ServerDb) :
       decide
     · change ordinaryAckPayload.length + 28 ≤ 576
       decide
-  refine ⟨⟨fun _ => none, ?_, hc, ordinaryAck_must, ?_, ?_, hb, ?_⟩,
+  refine ⟨⟨fun _ => none, ?_, hc, ordinaryAck_must, ?_, ?_, hb, ?_, trivial⟩,
     ?_, Dhcp.Interface.datagramSize_of_conforms ordinaryDest rfl hc, ?_, ?_, ?_⟩
   · simp [Dhcp.ServerConfig.SelectOk, Dhcp.ServerConfig.choices, Dhcp.ServerConfig.hostReq,
       Dhcp.ServerConfig.later, ServerRunSemantics.config]
@@ -322,7 +322,7 @@ theorem ordinaryInform_full_reply (db : ServerDb) :
   · exact ServerRunSemantics.no_selected_parameters (by rfl)
   · intro l h
     cases h
-  · exact ⟨rfl, rfl, rfl⟩
+  · exact ⟨by decide +kernel, rfl, rfl, rfl⟩
   · change ordinaryAckPayload.length + 20 + 8 ≤ 576
     decide
   · exact ⟨0xc0000201, rfl, rfl⟩
