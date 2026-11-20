@@ -113,7 +113,8 @@ pub trait Fixed: Sized + Copy {
     fn encode(value: &Self, out: &mut [u8]);
 
     /// The first rule that fails among the fields whose octets lie within
-    /// the first `have`, and where that field ends.
+    /// the first `have`, in field order, and where that field ends. A
+    /// field's rules see only that field and the fields before it.
     ///
     /// # Errors
     ///
@@ -176,26 +177,32 @@ impl<F: Fixed, const N: usize> Gathered<F, N> {
         }
     }
 
-    /// The octets so far are `reached`: the first rule that fails ends the
-    /// struct where its field ends; once all are there, the struct.
-    fn settle(&mut self, reached: usize) -> usize {
-        let before = self.have;
-        let value = F::decode(&self.held);
-        self.settle_value(value, reached, before)
-    }
-
-    /// `settle` with the struct read from the octets so far.
+    /// The parser holds the first `reached` octets, `before` of them from
+    /// earlier. The first rule that fails among the fields they cover ends
+    /// the struct where that field ends, and the octets are dropped; once
+    /// all `N` are there and every rule holds, the struct. Gives the count
+    /// of octets taken since `before`.
+    ///
+    /// Taking octets one at a time and taking them all at once leave the
+    /// same state: a rule sees only its own field and those before it, so
+    /// the first rule to fail is the one whose field the octets complete
+    /// first.
     #[inline]
-    fn settle_value(&mut self, value: F, reached: usize, before: usize) -> usize {
-        if let Err((error, end)) = F::rule(&value, reached) {
-            self.have = end;
-            self.given = true;
-            self.out = Some(Err(error));
-        } else {
-            self.have = reached;
-            if reached >= N {
+    fn settle(&mut self, reached: usize, before: usize) -> usize {
+        let value = F::decode(&self.held);
+        match F::rule(&value, reached) {
+            Err((error, end)) => {
+                self.held = [0; N];
+                self.have = end;
                 self.given = true;
-                self.out = Some(Ok(Fed::Last(value)));
+                self.out = Some(Err(error));
+            }
+            Ok(()) => {
+                self.have = reached;
+                if reached >= N {
+                    self.given = true;
+                    self.out = Some(Ok(Fed::Last(value)));
+                }
             }
         }
         self.have.saturating_sub(before)
@@ -217,9 +224,9 @@ impl<F: Fixed, const N: usize> Bytewise for Gathered<F, N> {
         if self.full() {
             return;
         }
-        self.held[self.have] = byte;
-        let reached = self.have + 1;
-        self.settle(reached);
+        let before = self.have;
+        self.held[before] = byte;
+        self.settle(before + 1, before);
     }
 
     #[inline]
@@ -227,7 +234,8 @@ impl<F: Fixed, const N: usize> Bytewise for Gathered<F, N> {
         if self.full() {
             return 0;
         }
-        let room = N - self.have;
+        let before = self.have;
+        let room = N - before;
         let take = if bytes.len() < room {
             bytes.len()
         } else {
@@ -236,13 +244,9 @@ impl<F: Fixed, const N: usize> Bytewise for Gathered<F, N> {
         if take == 0 {
             return 0;
         }
-        if self.have == 0 && take == N {
-            // Every octet is in `bytes`: read them there, as `read` does.
-            return self.settle_value(F::decode(bytes), N, 0);
-        }
-        let reached = self.have + take;
-        self.held[self.have..reached].copy_from_slice(&bytes[..take]);
-        self.settle(reached)
+        let reached = before + take;
+        self.held[before..reached].copy_from_slice(&bytes[..take]);
+        self.settle(reached, before)
     }
 }
 
@@ -357,9 +361,12 @@ macro_rules! layout_fixed {
                 #[allow(unused_variables)]
                 #[inline]
                 fn rule(value: &$name, have: usize) -> Result<(), ($error, usize)> {
-                    $( let $field = value.$field; )+
-                    $( $crate::layout_fixed!(@rules have [$($rule)*]
-                        [$at + <$wire as FixedWire>::WIDTH]); )+
+                    // Each field's rules see that field and the ones before it.
+                    $(
+                        let $field = value.$field;
+                        $crate::layout_fixed!(@rules have [$($rule)*]
+                            [$at + <$wire as FixedWire>::WIDTH]);
+                    )+
                     Ok(())
                 }
 

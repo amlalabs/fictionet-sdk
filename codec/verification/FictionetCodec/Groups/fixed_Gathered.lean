@@ -51,16 +51,18 @@ def fixed.Gathered.new
   let a := Array.repeat N 0#u8
   ok { held := a, «have» := 0#usize, given := false, out := none }
 
-/-- [fictionet_codec::fixed::{fictionet_codec::fixed::Gathered<F, Clause0_Error, N>}::settle_value]:
+/-- [fictionet_codec::fixed::{fictionet_codec::fixed::Gathered<F, Clause0_Error, N>}::settle]:
     Source: 'codec/src/fixed.rs' -/
-def fixed.Gathered.settle_value
+def fixed.Gathered.settle
   {F : Type _} {Clause0_Error : Type _} {N : Std.Usize} (FixedInst :
   fixed.Fixed F Clause0_Error) (self : fixed.Gathered F Clause0_Error N)
-  (value : F) (reached : Std.Usize) (before : Std.Usize) :
+  (reached : Std.Usize) (before : Std.Usize) :
   Result (Std.Usize × (fixed.Gathered F Clause0_Error N))
   := do
+  let s ← lift (Array.to_slice self.held)
+  let value ← FixedInst.decode s
   let r ← FixedInst.rule value reached
-  let (i, b, o) ←
+  let (a, i, b, o) ←
     match r with
     | core.result.Result.Ok _ =>
       do
@@ -68,24 +70,13 @@ def fixed.Gathered.settle_value
         if reached >= N
         then ok (true, some (core.result.Result.Ok (parse.Fed.Last value)))
         else ok (self.given, self.out)
-      ok (reached, b1, o1)
+      ok (self.held, reached, b1, o1)
     | core.result.Result.Err p =>
       let (error, «end») := p
-      ok («end», true, some (core.result.Result.Err error))
+      let a1 := Array.repeat N 0#u8
+      ok (a1, «end», true, some (core.result.Result.Err error))
   let i1 ← lift (core.num.Usize.saturating_sub i before)
-  ok (i1, { self with «have» := i, given := b, out := o })
-
-/-- [fictionet_codec::fixed::{fictionet_codec::fixed::Gathered<F, Clause0_Error, N>}::settle]:
-    Source: 'codec/src/fixed.rs' -/
-def fixed.Gathered.settle
-  {F : Type _} {Clause0_Error : Type _} {N : Std.Usize} (FixedInst :
-  fixed.Fixed F Clause0_Error) (self : fixed.Gathered F Clause0_Error N)
-  (reached : Std.Usize) :
-  Result (Std.Usize × (fixed.Gathered F Clause0_Error N))
-  := do
-  let s ← lift (Array.to_slice self.held)
-  let value ← FixedInst.decode s
-  fixed.Gathered.settle_value FixedInst self value reached self.have
+  ok (i1, { held := a, «have» := i, given := b, out := o })
 
 /-- [fictionet_codec::fixed::{impl core::default::Default for fictionet_codec::fixed::Gathered<F, Clause0_Error, N>}::default]:
     Source: 'codec/src/fixed.rs'
@@ -140,38 +131,18 @@ def fixed.Gathered.Insts.Fictionet_codecParseBytewise.run
     if take = 0#usize
     then ok (0#usize, self)
     else
-      if self.have = 0#usize
-      then
-        if take = N
-        then
-          let t ← FixedInst.decode bytes
-          fixed.Gathered.settle_value FixedInst self t N 0#usize
-        else
-          let reached ← self.have + take
-          let (s, index_mut_back) ←
-            core.array.Array.index_mut (core.ops.index.IndexMutSlice
-              (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.held
-              { start := self.have, «end» := reached }
-          let s1 ←
-            core.slice.index.Slice.index
-              (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) bytes
-              { «end» := take }
-          let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-          let a := index_mut_back s2
-          fixed.Gathered.settle FixedInst { self with held := a } reached
-      else
-        let reached ← self.have + take
-        let (s, index_mut_back) ←
-          core.array.Array.index_mut (core.ops.index.IndexMutSlice
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.held
-            { start := self.have, «end» := reached }
-        let s1 ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) bytes
-            { «end» := take }
-        let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-        let a := index_mut_back s2
-        fixed.Gathered.settle FixedInst { self with held := a } reached
+      let reached ← self.have + take
+      let (s, index_mut_back) ←
+        core.array.Array.index_mut (core.ops.index.IndexMutSlice
+          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) self.held
+          { start := self.have, «end» := reached }
+      let s1 ←
+        core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) bytes
+          { «end» := take }
+      let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+      let a := index_mut_back s2
+      fixed.Gathered.settle FixedInst { self with held := a } reached self.have
 
 /-- [fictionet_codec::fixed::{impl fictionet_codec::parse::Bytewise for fictionet_codec::fixed::Gathered<F, Clause0_Error, N>}::byte]:
     Source: 'codec/src/fixed.rs'
@@ -188,9 +159,9 @@ def fixed.Gathered.Insts.Fictionet_codecParseBytewise.byte
   then ok self
   else
     let a ← Array.update self.held self.have byte
-    let reached ← self.have + 1#usize
+    let i ← self.have + 1#usize
     let (_, self1) ←
-      fixed.Gathered.settle FixedInst { self with held := a } reached
+      fixed.Gathered.settle FixedInst { self with held := a } i self.have
     ok self1
 
 /-- Trait implementation: [fictionet_codec::fixed::{impl fictionet_codec::parse::Bytewise for fictionet_codec::fixed::Gathered<F, Clause0_Error, N>}]
