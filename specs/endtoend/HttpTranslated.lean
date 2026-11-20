@@ -1,3 +1,4 @@
+import Proofs
 import Http1Satisfiable.RealRuns
 import FictionetProtoHttp1.Groups.http1_decoder_Decoder_chunk_line
 import FictionetEngineHttp1.Groups.rules_error_for
@@ -100,6 +101,15 @@ private theorem max_word : Usize.max = 2 ^ System.Platform.numBits - 1 := by
   simp [Usize.max, Usize.numBits]
 
 attribute [local cbv_eval] max_word U32.max_eq U8.max_eq U16.max_eq U64.max_eq
+
+-- The token table `ascii.TCHAR` is irreducible in the translation, so cbv
+-- reads a token octet through the codec's proof that the table holds
+-- `tokenByte` at every octet (`CodecInputProofs.token_has_spec`).
+private theorem is_tchar_token (b : U8) :
+    fictionet_codec.ascii.is_tchar b = ok (CodecInputProofs.tokenByte b) :=
+  CodecInputProofs.token_has_spec b
+
+attribute [local cbv_eval] is_tchar_token CodecInputProofs.token_has_spec
 
 -- Evaluate Aeneas machine words under each of Lean's two platform-width cases.
 -- Every replacement uses the local case equality as its kernel proof.
