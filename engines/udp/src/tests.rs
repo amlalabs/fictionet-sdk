@@ -141,8 +141,8 @@ fn released(verdict: &IpOutput<Vec<u8>>) -> bool {
 #[test]
 fn diagnostic_counts_wrap_without_blocking_or_changing_other_reasons() {
     let mut udp = engine();
-    udp.drops[DropReason::FamilyMismatch.index()] = u64::MAX;
-    udp.drops[DropReason::BadChecksum.index()] = 7;
+    udp.drops[DropReason::FamilyMismatch as usize] = u64::MAX;
+    udp.drops[DropReason::BadChecksum as usize] = 7;
 
     assert!(released(&arrive(
         &mut udp,

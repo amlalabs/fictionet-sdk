@@ -38,7 +38,8 @@ def host.Tcp.drop
   Result (host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
     DEFER)
   := do
-  let «at» ← host.DropReason.index reason
+  let reason1 := read_discriminant reason
+  let «at» ← lift (IScalar.hcast .Usize reason1)
   let i ← Array.index_usize self.drops «at»
   let i1 ← lift (core.num.U64.wrapping_add i 1#u64)
   let a ← Array.update self.drops «at» i1

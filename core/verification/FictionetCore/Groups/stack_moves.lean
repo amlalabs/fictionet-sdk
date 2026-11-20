@@ -5,8 +5,9 @@ public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Holds
+public import FictionetCore.Groups.Time_earliest
+public import FictionetCore.Groups.Time_due
 public import FictionetCore.Groups.stack_Side
-public import FictionetCore.Groups.stack_earliest
 public import FictionetCore.Groups.stack_offers
 public import FictionetCore.Groups.stack_busy
 @[expose] public section
@@ -29,13 +30,6 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
-/-- [fictionet_core::stack::due]:
-    Source: 'core/src/stack.rs' -/
-def stack.due (wake : Option Time) (now : Time) : Result Bool := do
-  match wake with
-  | none => ok false
-  | some «at» => ok («at» <= now)
-
 /-- [fictionet_core::stack::moves]:
     Source: 'core/src/stack.rs' -/
 def stack.moves
@@ -43,7 +37,7 @@ def stack.moves
   Room M T) (now : Time) (wake : Option Time) (giver : G) (taker : M) :
   Result Bool
   := do
-  let b ← stack.due wake now
+  let b ← Time.due wake now
   if b
   then ok true
   else stack.offers HoldsInst RoomInst giver taker
@@ -165,9 +159,8 @@ def stack.rest
       second did first_wake second_wake
   if did1
   then ok (some now, first2, second1)
-  else
-    let o ← stack.earliest first_wake1 second_wake1
-    ok (o, first2, second1)
+  else let o ← Time.earliest first_wake1 second_wake1
+       ok (o, first2, second1)
 
 /-- [fictionet_core::stack::settle]:
     Source: 'core/src/stack.rs' -/

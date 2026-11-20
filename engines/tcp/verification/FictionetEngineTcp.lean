@@ -80,8 +80,6 @@ public import FictionetEngineTcp.Groups.host_QUIET
 public import FictionetEngineTcp.Groups.host_RECEIVER_DEFAULT_V4
 public import FictionetEngineTcp.Groups.host_RECEIVER_DEFAULT_V6
 public import FictionetEngineTcp.Groups.host_KEY_OCTETS
-public import FictionetEngineTcp.Groups.host_sooner
-public import FictionetEngineTcp.Groups.host_due
 public import FictionetEngineTcp.Groups.host_receiver_default
 public import FictionetEngineTcp.Groups.host_connection_call
 public import FictionetEngineTcp.Groups.host_local_binding

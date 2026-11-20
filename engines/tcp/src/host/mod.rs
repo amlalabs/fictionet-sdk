@@ -425,21 +425,6 @@ pub enum DropReason {
     Refused,
 }
 
-impl DropReason {
-    const fn index(self) -> usize {
-        match self {
-            Self::NotLocal => 0,
-            Self::Invalid => 1,
-            Self::Full => 2,
-            Self::ReportWaiting => 3,
-            Self::NoConnection => 4,
-            Self::Ignored => 5,
-            Self::Retained => 6,
-            Self::Refused => 7,
-        }
-    }
-}
-
 /// The host's settings (UDP's `Config`): the RFCs leave each open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
@@ -564,6 +549,7 @@ pub struct Tcp<
     /// back (`TcpSpec.Host.now`). Every step runs at it, so a new
     /// connection starts at it and none runs behind another.
     now: u64,
+    /// The count of each `DropReason`, at the reason's place in its list.
     drops: [u64; 8],
 }
 
@@ -583,29 +569,6 @@ const RECEIVER_DEFAULT_V6: u32 = 1280;
 /// each), the index's two hash keys (8 each) and the first ephemeral
 /// cursor (4).
 const KEY_OCTETS: u64 = 32 + 32 + 8 + 8 + 4;
-
-/// The earlier of two wakes.
-const fn sooner(a: Option<Time>, b: Option<Time>) -> Option<Time> {
-    match (a, b) {
-        (Some(x), Some(y)) => {
-            if x.0 <= y.0 {
-                Some(x)
-            } else {
-                Some(y)
-            }
-        }
-        (Some(x), None) => Some(x),
-        (None, y) => y,
-    }
-}
-
-/// Whether a wake has come at `now`.
-const fn due(wake: Option<Time>, now: Time) -> bool {
-    match wake {
-        Some(t) => t.0 <= now.0,
-        None => false,
-    }
-}
 
 /// The receiver's permission in a family when its SYN offered no MSS.
 const fn receiver_default(ipv6: bool) -> u32 {
@@ -765,11 +728,12 @@ impl<
 
     /// How many discards were counted under `reason`, modulo 2^64.
     pub const fn drops(&self, reason: DropReason) -> u64 {
-        self.drops[reason.index()]
+        self.drops[reason as usize]
     }
 
+    /// Counts one discard under `reason`.
     const fn drop(&mut self, reason: DropReason) {
-        let at = reason.index();
+        let at = reason as usize;
         self.drops[at] = self.drops[at].wrapping_add(1);
     }
 
@@ -1002,7 +966,7 @@ impl<
         if let Some(binding) = origin {
             self.release(&binding);
         }
-        self.earliest = sooner(self.earliest, wake);
+        self.earliest = Time::earliest(self.earliest, wake);
         if retired & !sends & !tells & !calls {
             self.collect(at);
         }
@@ -1237,7 +1201,7 @@ impl<
     /// up to `now`, or held for room (`TcpSpec.Clock`'s `rest` or `stall`),
     /// never left due for want of polls.
     fn serve(&mut self, at: usize, now: Time) {
-        while due(self.wake_of(at), now) {
+        while Time::due(self.wake_of(at), now) {
             self.tick(at, now);
         }
     }
@@ -1280,18 +1244,18 @@ impl<
     /// services its timers and its own work. One connection cannot
     /// postpone another's.
     fn service(&mut self, now: Time) -> bool {
-        if !due(self.earliest, now) {
+        if !Time::due(self.earliest, now) {
             return false;
         }
         let mut earliest = None;
         let mut did = false;
         let mut at = 0;
         while at < M {
-            if due(self.wake_of(at), now) {
+            if Time::due(self.wake_of(at), now) {
                 self.tick(at, now);
                 did = true;
             }
-            earliest = sooner(earliest, self.wake_of(at));
+            earliest = Time::earliest(earliest, self.wake_of(at));
             at += 1;
         }
         self.earliest = earliest;
