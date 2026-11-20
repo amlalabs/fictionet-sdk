@@ -344,7 +344,6 @@ public import FictionetEngineIp.Groups.types_Links_impl_len
 public import FictionetEngineIp.Groups.types_Links_is_empty
 public import FictionetEngineIp.Groups.types_Links_impl_prev
 public import FictionetEngineIp.Groups.types_Links_Insts_CoreDefaultDefault_default
-public import FictionetEngineIp.Groups.wake_sooner
 public import FictionetEngineIp.Groups.wake_after
 public import FictionetEngineIp.Groups.wake_latest
 public import FictionetEngineIp.Groups.wake_Ip_recent_due

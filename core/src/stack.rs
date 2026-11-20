@@ -284,7 +284,7 @@ where
         if offers::<Down<A::LowerTakes>, _, _>(&self.upper, &self.lower.machine) {
             return Some(Time(0));
         }
-        earliest(self.lower.machine.wake(), self.upper.machine.wake())
+        Time::earliest(self.lower.machine.wake(), self.upper.machine.wake())
     }
 }
 
@@ -341,7 +341,7 @@ where
     if did {
         return Some(now);
     }
-    earliest(first_wake, second_wake)
+    Time::earliest(first_wake, second_wake)
 }
 
 /// One pass over the seam, both ways. The two wakes are the machines' own
@@ -384,7 +384,7 @@ where
     G: Holds<T>,
     M: Room<T>,
 {
-    if due(wake, now) {
+    if Time::due(wake, now) {
         return true;
     }
     offers::<T, _, _>(giver, taker)
@@ -408,23 +408,4 @@ const fn busy(answer: Option<Time>, now: Time) -> bool {
         Some(at) => at.0 == now.0,
         None => false,
     }
-}
-
-/// Whether a wake has come.
-const fn due(wake: Option<Time>, now: Time) -> bool {
-    match wake {
-        Some(at) => at.0 <= now.0,
-        None => false,
-    }
-}
-
-/// The earlier of two wakes; `None` is never.
-const fn earliest(a: Option<Time>, b: Option<Time>) -> Option<Time> {
-    let Some(x) = a else {
-        return b;
-    };
-    let Some(y) = b else {
-        return a;
-    };
-    if x.0 <= y.0 { a } else { b }
 }

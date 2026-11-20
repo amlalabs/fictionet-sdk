@@ -20,33 +20,18 @@
 //! past the last value of the 64-bit clock is reported as never, since no
 //! clock reaches it.
 
+use fictionet_core::Time;
+
 use crate::buffer::Buffer;
 use crate::engine::{IcmpOutgoing, Ip, Key, PathMtu, Reassembly};
 
-/// The earlier of two moments; `None` is never (`IpSpec.sooner`).
-fn sooner(a: Option<u64>, b: Option<u64>) -> Option<u64> {
-    match a {
-        None => b,
-        Some(x) => match b {
-            None => a,
-            Some(y) => {
-                if x <= y {
-                    a
-                } else {
-                    b
-                }
-            }
-        },
-    }
-}
-
 /// The moment `life` after `at`, or `None` when it is past the last value
 /// of the clock.
-fn after(at: u64, life: u64) -> Option<u64> {
+fn after(at: u64, life: u64) -> Option<Time> {
     if life > u64::MAX - at {
         None
     } else {
-        Some(at + life)
+        Some(Time(at + life))
     }
 }
 
@@ -59,7 +44,7 @@ fn latest(a: u64, b: u64, c: u64) -> u64 {
 impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> Ip<B, Q, S, F, H> {
     /// When the oldest Identification in use is released. The ring holds
     /// them in the order taken, so the oldest is the first to go.
-    fn recent_due(&self) -> Option<u64> {
+    fn recent_due(&self) -> Option<Time> {
         match self.recent.get(0) {
             Some(e) => after(e.at, self.config.mdl()),
             None => None,
@@ -67,7 +52,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// When the oldest sent packet kept is released.
-    fn sent_due(&self) -> Option<u64> {
+    fn sent_due(&self) -> Option<Time> {
         match self.sent.get(0) {
             Some(p) => after(p.at, self.config.sent_life()),
             None => None,
@@ -75,7 +60,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// When the reassembly `r` times out (`IpSpec.due`).
-    fn slot_ends(&self, r: &Reassembly<B>) -> Option<u64> {
+    fn slot_ends(&self, r: &Reassembly<B>) -> Option<Time> {
         let timeout = match r.key {
             Key::V4 { .. } => self.config.timeout4 as u64,
             Key::V6 { .. } => 60000,
@@ -84,7 +69,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// `slot_ends` of the reassembly in row `row`.
-    fn slot_ends_at(&self, row: usize) -> Option<u64> {
+    fn slot_ends_at(&self, row: usize) -> Option<Time> {
         match self.slots.get(row) {
             Some(r) => self.slot_ends(r),
             None => None,
@@ -107,12 +92,12 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// When the first reassembly times out.
-    fn slots_due(&self) -> Option<u64> {
+    fn slots_due(&self) -> Option<Time> {
         let mut first = None;
         let mut row = self.slot_head();
         let mut k = 0;
         while k < self.slot_count() {
-            first = sooner(first, self.slot_ends_at(row));
+            first = Time::earliest(first, self.slot_ends_at(row));
             row = self.slot_after(row);
             k += 1;
         }
@@ -123,7 +108,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// (`IpSpec.agingAt`): the next multiple of the aging interval after
     /// the row's base that the clock has not reached. `None` for a row that
     /// does not age (`age_due_from`'s tests).
-    fn ages_at(&self, e: &PathMtu) -> Option<u64> {
+    fn ages_at(&self, e: &PathMtu) -> Option<Time> {
         let age = match self.config.pmtu_age {
             Some(age) => age as u64,
             None => return None,
@@ -171,13 +156,13 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// When the first Path MTU aging notice is due.
-    fn aging_due_at(&self) -> Option<u64> {
+    fn aging_due_at(&self) -> Option<Time> {
         let mut first = None;
         let mut i = 0;
         while i < self.paths.len() {
             let (present, e) = self.path_at(i);
             if present {
-                first = sooner(first, self.ages_at(&e));
+                first = Time::earliest(first, self.ages_at(&e));
             }
             i += 1;
         }
@@ -189,18 +174,18 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// Identification or a sent packet, removes a reassembly, or queues a
     /// Path MTU aging notice. `None` when nothing held does any of these at
     /// a moment the clock can reach.
-    pub fn deadline(&self) -> Option<u64> {
-        sooner(
+    pub fn deadline(&self) -> Option<Time> {
+        Time::earliest(
             self.recent_due(),
-            sooner(
+            Time::earliest(
                 self.sent_due(),
-                sooner(self.slots_due(), self.aging_due_at()),
+                Time::earliest(self.slots_due(), self.aging_due_at()),
             ),
         )
     }
 
     /// `credit_due` for the waiting message `o`.
-    fn credit_due_of(&self, o: &IcmpOutgoing<B>) -> Option<u64> {
+    fn credit_due_of(&self, o: &IcmpOutgoing<B>) -> Option<Time> {
         // RFC 4443 2.1: the ICMPv6 error messages are the types 0 to 127
         // (`IpSpec.IcmpOutgoing.error6`).
         let error6 = o.destination.is_v6() & (o.message.kind < 128);
@@ -222,7 +207,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// less than a whole error of credit, the first moment a tick refills
     /// that much. `None` when nothing waits or the oldest message does not
     /// wait for credit.
-    pub fn credit_due(&self) -> Option<u64> {
+    pub fn credit_due(&self) -> Option<Time> {
         match self.icmp.get(0) {
             Some(o) => self.credit_due_of(o),
             None => None,

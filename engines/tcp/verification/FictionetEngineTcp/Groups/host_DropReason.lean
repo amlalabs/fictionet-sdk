@@ -90,17 +90,4 @@ impl_def host.DropReason.Insts.CoreCmpEq : core.cmp.Eq host.DropReason := {
     host.DropReason.Insts.CoreCmpEq
 }
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::DropReason}::index]:
-    Source: 'engines/tcp/src/host/mod.rs' -/
-def host.DropReason.index (self : host.DropReason) : Result Std.Usize := do
-  match self with
-  | host.DropReason.NotLocal => ok 0#usize
-  | host.DropReason.Invalid => ok 1#usize
-  | host.DropReason.Full => ok 2#usize
-  | host.DropReason.ReportWaiting => ok 3#usize
-  | host.DropReason.NoConnection => ok 4#usize
-  | host.DropReason.Ignored => ok 5#usize
-  | host.DropReason.Retained => ok 6#usize
-  | host.DropReason.Refused => ok 7#usize
-
 end fictionet_engine_tcp

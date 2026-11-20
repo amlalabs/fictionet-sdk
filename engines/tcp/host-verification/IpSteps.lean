@@ -152,7 +152,10 @@ theorem drop_spec (r : host.DropReason) :
       { s with drops := (s.drops.set (dropIndex r)
         (core.num.U64.wrapping_add
           (s.drops.val[(dropIndex r).val]'(by simpa using dropIndex_bound r)) 1#u64)) } := by
-  have index : host.DropReason.index r = ok (dropIndex r) := by cases r <;> rfl
+  have index : IScalar.hcast .Usize (read_discriminant r) = dropIndex r := by
+    apply UScalar.eq_of_val_eq
+    rcases System.Platform.numBits_eq with h | h <;> cases r <;>
+      simp [dropIndex, read_discriminant, host.DropReason.read_discriminant, h]
   simp only [host.Tcp.drop, index, bind_ok,
     array_read s.drops (dropIndex r) (dropIndex_bound r), lift,
     array_write s.drops (dropIndex r) _ (dropIndex_bound r)]

@@ -5,7 +5,6 @@ public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetEngineHttp1Host.Groups.DropReason
-public import FictionetEngineHttp1Host.Groups.DropReason_index
 public import FictionetEngineHttp1Host.Groups.Http1Host
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -41,7 +40,8 @@ def Http1Host.drop
   (reason : DropReason) :
   Result (Http1Host B H K C ROWS HEAD LINES PENDING USER WIRE)
   := do
-  let «at» ← DropReason.index reason
+  let reason1 := read_discriminant reason
+  let «at» ← lift (IScalar.hcast .Usize reason1)
   let i ← Array.index_usize self.drops «at»
   let i1 ← lift (core.num.U64.wrapping_add i 1#u64)
   let a ← Array.update self.drops «at» i1

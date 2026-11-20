@@ -112,10 +112,10 @@ theorem due_moment (r : Option U64) (d : Option Nat) (h : moment r = clip d) (no
       · rw [ite_no fit] at h
         cases h
 
-/-- `sooner` is the spec's. -/
+/-- `Time::earliest` is the spec's `sooner`. -/
 theorem sooner_spec (a b : Option U64) :
-    ∃ r, wake.sooner a b = ok r ∧ moment r = IpSpec.sooner (moment a) (moment b) := by
-  unfold wake.sooner
+    ∃ r, fictionet_core.Time.earliest a b = ok r ∧ moment r = IpSpec.sooner (moment a) (moment b) := by
+  unfold fictionet_core.Time.earliest
   cases a with
   | none => exact ⟨b, rfl, rfl⟩
   | some x =>

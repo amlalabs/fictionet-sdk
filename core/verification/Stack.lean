@@ -129,13 +129,13 @@ theorem busy_spec (w : Option Time) (now : Time) :
   cases w <;> simp [stack.busy]
 
 theorem due_spec (w : Option Time) (now : Time) :
-    ∃ r, stack.due w now = ok r ∧ (r = true ↔ Due w now) := by
+    ∃ r, Time.due w now = ok r ∧ (r = true ↔ Due w now) := by
   cases w with
   | none => exact ⟨false, rfl, by simp [Due]⟩
   | some t => exact ⟨_, rfl, by simp [Due]⟩
 
-theorem earliest_spec (a b : Option Time) : stack.earliest a b = ok (earliest a b) := by
-  unfold stack.earliest
+theorem earliest_spec (a b : Option Time) : Time.earliest a b = ok (earliest a b) := by
+  unfold Time.earliest
   cases a with
   | none => rfl
   | some x =>

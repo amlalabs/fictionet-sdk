@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_due
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.endpoints_One
 public import FictionetCore.Groups.stack_Up
@@ -11,7 +12,6 @@ public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.host_Keyed_Insts_Fictionet_engine_tcpTypesServices_iss
 public import FictionetEngineTcp.Groups.receive_Window
-public import FictionetEngineTcp.Groups.host_due
 public import FictionetEngineTcp.Groups.USER_RESERVE
 public import FictionetEngineTcp.Groups.IP_RESERVE
 public import FictionetEngineTcp.Groups.TcpConnection_free
@@ -213,7 +213,7 @@ def host.Tcp.serve_loop
   let o ←
     host.Tcp.wake_of fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst self «at»
-  let b ← host.due o now
+  let b ← fictionet_core.Time.due o now
   if b
   then
     let self1 ←

@@ -234,13 +234,13 @@ theorem wake_spec (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS 
 theorem service_quiet (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (now : Time) (quiet : ¬ Machines.Due s.earliest now) :
     host.Tcp.service ip asRef asMut clone world s now = ok (false, s) := by
-  have due : host.due s.earliest now = ok false := by
+  have due : Time.due s.earliest now = ok false := by
     cases e : s.earliest with
     | none => rfl
     | some t =>
       rw [e] at quiet
       simp only [Machines.Due] at quiet
-      simp [host.due, quiet]
+      simp [Time.due, quiet]
   simp only [host.Tcp.service, due, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 /-- The host's clock after a step at `now`: it moves forward, never back. -/

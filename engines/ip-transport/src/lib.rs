@@ -107,16 +107,6 @@ pub enum DropReason {
     UnreadableReport,
 }
 
-impl DropReason {
-    const fn index(self) -> usize {
-        match self {
-            Self::Undecodable => 0,
-            Self::Unencodable => 1,
-            Self::UnreadableReport => 2,
-        }
-    }
-}
-
 /// A delivery to UDP waiting on UDP's verdict: its handle and family.
 #[derive(Clone, Copy)]
 struct Waiting {
@@ -137,6 +127,7 @@ pub struct IpTransport<B, V, const P: usize, const H: usize> {
     down: Option<ip::Message<B>>,
     /// Deliveries to UDP waiting on its verdict, oldest first.
     held: Queue<Waiting, H>,
+    /// The count of each `DropReason`, at the reason's place in its list.
     drops: [u64; 3],
 }
 
@@ -205,11 +196,12 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
     /// How many items it dropped for `reason`.
     #[must_use]
     pub const fn drops(&self, reason: DropReason) -> u64 {
-        self.drops[reason.index()]
+        self.drops[reason as usize]
     }
 
+    /// Counts one drop under `reason`.
     const fn drop_for(&mut self, reason: DropReason) {
-        let at = reason.index();
+        let at = reason as usize;
         self.drops[at] = self.drops[at].saturating_add(1);
     }
 

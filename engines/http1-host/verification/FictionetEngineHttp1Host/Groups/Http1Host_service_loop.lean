@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_due
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetEngineHttp1Host.Groups.due
 public import FictionetEngineHttp1Host.Groups.Http1Host
 public import FictionetEngineHttp1Host.Groups.Http1Host_below
 public import FictionetEngineHttp1Host.Groups.Http1Host_wake_of
@@ -52,7 +52,7 @@ def Http1Host.service_loop
         fictionet_engine_http1fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst corecloneCloneInst1
         fictionet_engine_http1ClockInst corecloneCloneInst2 self «at»
-    let b ← due o now
+    let b ← fictionet_core.Time.due o now
     let (self1, did1) ←
       if b
       then

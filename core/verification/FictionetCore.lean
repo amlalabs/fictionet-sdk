@@ -200,6 +200,8 @@ public import FictionetCore.Groups.Time_Insts_CoreCmpPartialEqTime_eq
 public import FictionetCore.Groups.Time_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetCore.Groups.Time_Insts_CoreCmpOrd_cmp
 public import FictionetCore.Groups.Time_Insts_CoreHashHash_hash
+public import FictionetCore.Groups.Time_earliest
+public import FictionetCore.Groups.Time_due
 public import FictionetCore.Groups.FromIter
 public import FictionetCore.Groups.net_header_Address_Insts_CoreCloneClone_clone
 public import FictionetCore.Groups.net_header_Address_Insts_CoreMarkerStructuralPartialEq
@@ -369,7 +371,6 @@ public import FictionetCore.Groups.stack_example_Clear_Insts_Fictionet_coreStack
 public import FictionetCore.Groups.stack_Side
 public import FictionetCore.Groups.stack_Convert
 public import FictionetCore.Groups.stack_Stack_with_adapter
-public import FictionetCore.Groups.stack_earliest
 public import FictionetCore.Groups.stack_offers
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsDown_holds
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsUp_holds
@@ -379,7 +380,7 @@ public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceUp_read
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceUp_next
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreRoomDown_room
 public import FictionetCore.Groups.stack_busy
-public import FictionetCore.Groups.stack_due
+public import FictionetCore.Groups.stack_moves
 public import FictionetCore.Groups.stack_SourceSideDown_next_closure
 public import FictionetCore.Groups.stack_SourceSideUp_next_closure
 public import FictionetCore.Groups.stack_Convert_Insts_Fictionet_coreStackAdapter_down
