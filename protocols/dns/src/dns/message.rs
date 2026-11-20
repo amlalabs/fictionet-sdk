@@ -306,19 +306,8 @@ fn suffix_length(bytes: &[u8], mut at: usize, mut limit: usize) -> Result<(u8, u
                 at = after;
             }
             0xc0 => {
-                if next >= limit {
-                    return Err(Error::Pointer);
-                }
-                let Some(&low) = bytes.get(next) else {
-                    return Err(Error::Pointer);
-                };
-                let target = usize::from(u16::from(tag & 0x3f) << 8 | u16::from(low));
-                if target < 12 || target >= start {
-                    return Err(Error::Pointer);
-                }
-                if encoded_end == 0 {
-                    encoded_end = next.checked_add(1).ok_or(Error::Length)?;
-                }
+                let (target, end) = suffix_pointer(bytes, tag, next, limit, start, encoded_end)?;
+                encoded_end = end;
                 limit = start;
                 start = target;
                 at = target;
@@ -326,6 +315,34 @@ fn suffix_length(bytes: &[u8], mut at: usize, mut limit: usize) -> Result<(u8, u
             _ => return Err(Error::Name),
         }
     }
+}
+
+// A pointer in a suffix, its second octet at `next`: the offset it names,
+// and where the field's in-line octets end (the first pointer's end).
+#[cold]
+#[inline(never)]
+fn suffix_pointer(
+    bytes: &[u8],
+    tag: u8,
+    next: usize,
+    limit: usize,
+    start: usize,
+    encoded_end: usize,
+) -> Result<(usize, usize), Error> {
+    if next >= limit {
+        return Err(Error::Pointer);
+    }
+    let Some(&low) = bytes.get(next) else {
+        return Err(Error::Pointer);
+    };
+    let target = usize::from(u16::from(tag & 0x3f) << 8 | u16::from(low));
+    if target < 12 || target >= start {
+        return Err(Error::Pointer);
+    }
+    if encoded_end == 0 {
+        return Ok((target, next.checked_add(1).ok_or(Error::Length)?));
+    }
+    Ok((target, encoded_end))
 }
 
 fn suffix_label(
