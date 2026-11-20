@@ -2,7 +2,8 @@
 //! commands from the application, and what the engine gives each of them.
 //! Each type mirrors one of TcpEngineSpec's (named in its comment).
 
-use fictionet_core::byte_stream::octets::{Octets, Short};
+use fictionet_core::byte_stream::octets::Octets;
+use fictionet_core::{Piece, Source};
 
 /// RFC 9293 section 3.3.2, with application admission before passive OPEN
 /// (`TcpSpec.State`).
@@ -90,55 +91,85 @@ impl Default for Options {
     }
 }
 
-/// The octets of a segment: an owned range and, when the text crosses
-/// from one application write to the next, the start of the next one. No
-/// octet is copied to build it.
-#[derive(Clone)]
+/// The octets of a segment: an owned range of a world buffer and, when the
+/// text crosses from one application write to the next, the start of the
+/// next one. No octet is copied to build it. A part is a range or nothing,
+/// never octets held in place, so a segment stays small to move.
 pub struct Payload<B> {
-    pub first: Octets<B>,
-    pub second: Octets<B>,
+    pub first: Option<Piece<B>>,
+    pub second: Option<Piece<B>>,
+}
+
+/// How many octets a payload part holds.
+pub fn part_len<B: AsRef<[u8]>>(part: &Option<Piece<B>>) -> usize {
+    match part {
+        Some(range) => range.len(),
+        None => 0,
+    }
+}
+
+/// The octets of a payload part.
+pub fn part_bytes<B: AsRef<[u8]>>(part: &Option<Piece<B>>) -> &[u8] {
+    match part {
+        Some(range) => range.as_ref(),
+        None => &[],
+    }
+}
+
+/// The octets from `start` up to `end` of `bytes`, sharing the buffer
+/// (`Octets::part` of a whole buffer).
+pub fn piece_of<B: AsRef<[u8]>>(bytes: B, start: usize, end: usize) -> Piece<B> {
+    let mut range = Piece::new(bytes);
+    Source::<u8>::skip(&mut range, start);
+    let length = if start < end { end - start } else { 0 };
+    range.truncate(length);
+    range
 }
 
 impl<B: AsRef<[u8]>> Payload<B> {
     /// No octets.
     pub fn empty() -> Self {
         Self {
-            first: Octets::Short(Short::new()),
-            second: Octets::Short(Short::new()),
+            first: None,
+            second: None,
         }
     }
 
     /// One owned range.
-    pub fn one(octets: Octets<B>) -> Self {
+    pub fn one(range: Piece<B>) -> Self {
         Self {
-            first: octets,
-            second: Octets::Short(Short::new()),
+            first: Some(range),
+            second: None,
         }
     }
 
     /// How many octets.
     pub fn len(&self) -> usize {
-        self.first.len() + self.second.len()
+        part_len(&self.first) + part_len(&self.second)
     }
 
     /// How many octets, in a width the sum of the two parts always fits.
     /// The engine reads this one: each part fits a `usize`, their sum need
     /// not.
     pub fn wide_len(&self) -> u128 {
-        self.first.len() as u128 + self.second.len() as u128
+        part_len(&self.first) as u128 + part_len(&self.second) as u128
     }
 
     /// Whether there are none.
     pub fn is_empty(&self) -> bool {
-        self.first.is_empty() & self.second.is_empty()
+        (part_len(&self.first) == 0) & (part_len(&self.second) == 0)
     }
 
-    /// Makes each part's `len` the count of its octets, keeping the
-    /// octets (`Octets::normalize_bounds`). The engine calls it on every
-    /// payload it is given.
+    /// Puts each part's range inside its buffer, keeping the octets
+    /// (`Piece::normalize_bounds`). The engine calls it on every payload
+    /// it is given.
     pub fn normalize_bounds(&mut self) {
-        self.first.normalize_bounds();
-        self.second.normalize_bounds();
+        if let Some(range) = &mut self.first {
+            range.normalize_bounds();
+        }
+        if let Some(range) = &mut self.second {
+            range.normalize_bounds();
+        }
     }
 }
 
@@ -340,6 +371,23 @@ impl<B: Clone> Clone for Outgoing<B> {
             source_route: self.source_route,
             ecn: self.ecn,
             path_mtu_limit: self.path_mtu_limit,
+        }
+    }
+}
+
+/// A payload part's clone: a second owner of the same range.
+fn clone_part<B: Clone>(part: &Option<Piece<B>>) -> Option<Piece<B>> {
+    match part {
+        Some(range) => Some(range.clone()),
+        None => None,
+    }
+}
+
+impl<B: Clone> Clone for Payload<B> {
+    fn clone(&self) -> Self {
+        Self {
+            first: clone_part(&self.first),
+            second: clone_part(&self.second),
         }
     }
 }

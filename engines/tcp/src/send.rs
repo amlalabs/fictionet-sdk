@@ -12,6 +12,7 @@
 use alloc::vec;
 use alloc::vec::Vec;
 use fictionet_core::byte_stream::octets::Octets;
+use fictionet_core::{Piece, Source};
 
 use crate::control::{min64, sub0};
 use crate::types::{Payload, Services};
@@ -210,19 +211,26 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
         if j == 0 { self.skip } else { 0 }
     }
 
-    /// The octets at `[position, position + count)` of range `j` from
-    /// `offset` on, shared with the range.
-    fn part(&self, j: usize, offset: usize, count: usize) -> Octets<B> {
+    /// The `count` octets of range `j` from `offset` on, shared with the
+    /// range (`Octets::part`), or `None` when the range holds its octets in
+    /// place: a segment's payload only shares a world buffer.
+    fn part(&self, j: usize, offset: usize, count: usize) -> Option<Piece<B>> {
         let at = self.slot(j);
         match &self.slots[at] {
-            Some(octets) => octets.part(offset, offset + count),
-            None => Octets::Short(fictionet_core::byte_stream::octets::Short::new()),
+            Some(Octets::Range(whole)) => {
+                let mut range = whole.clone();
+                Source::<u8>::skip(&mut range, offset);
+                range.truncate(count);
+                Some(range)
+            }
+            _ => None,
         }
     }
 
     /// The octets at `[position, position + count)`. Text within one or two
-    /// ranges is shared with them; text across more, or in the gather ring,
-    /// is copied into one buffer the world gives.
+    /// ranges of world buffers is shared with them; text across more, in a
+    /// range held in place, or in the gather ring, is copied into one
+    /// buffer the world gives.
     pub fn span<S: Services<B>>(&self, position: u64, count: u64, services: &mut S) -> Payload<B> {
         if count == 0 {
             return Payload::empty();
@@ -242,14 +250,21 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
         };
         let first_len = self.range_len(j) - offset;
         if count <= first_len as u64 {
-            return Payload::one(self.part(j, offset, count as usize));
+            if let Some(range) = self.part(j, offset, count as usize) {
+                return Payload::one(range);
+            }
+            return self.copied(j, offset, count, services);
         }
         let rest = count - first_len as u64;
         if (j + 1 < self.len) & (rest <= self.range_len(j + 1) as u64) {
-            return Payload {
-                first: self.part(j, offset, first_len),
-                second: self.part(j + 1, 0, rest as usize),
-            };
+            if let Some(first) = self.part(j, offset, first_len) {
+                if let Some(second) = self.part(j + 1, 0, rest as usize) {
+                    return Payload {
+                        first: Some(first),
+                        second: Some(second),
+                    };
+                }
+            }
         }
         self.copied(j, offset, count, services)
     }
@@ -283,7 +298,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
             range += 1;
             from = 0;
         }
-        Payload::one(Octets::new(buffer))
+        Payload::one(Piece::new(buffer))
     }
 
     /// The `count` retained octets from the `from`th on, which end in the
@@ -303,7 +318,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const SLOTS: usize> Ranges<B, SLOTS> 
         }
         let start = sub0(from, ranged) as usize;
         let _ = self.gather_into(buffer.as_mut(), written, start, count - written);
-        Payload::one(Octets::new(buffer))
+        Payload::one(Piece::new(buffer))
     }
 
     /// Copies the `count` retained octets of the ranges from the `from`th

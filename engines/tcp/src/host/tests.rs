@@ -14,7 +14,7 @@ use crate::{
     flags,
 };
 use fictionet_core::byte_stream::octets::Octets;
-use fictionet_core::{SM, Source, Stream, Time};
+use fictionet_core::{Piece, SM, Source, Stream, Time};
 
 use super::*;
 use index::Hashed;
@@ -261,7 +261,7 @@ fn peer(seq: u32, ack: Option<u32>, bits: u8, payload: &[u8]) -> Segment<Buf> {
         payload: if payload.is_empty() {
             Payload::empty()
         } else {
-            Payload::one(octets(payload))
+            Payload::one(Piece::new(Buf(Rc::from(payload))))
         },
     }
 }

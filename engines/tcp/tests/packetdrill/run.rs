@@ -21,11 +21,11 @@ use std::vec::Vec;
 use fictionet_core::Time as Tick;
 use fictionet_engine_tcp::{
     Arrival, Below, Command, Config, Error, Notice, Options, Outgoing, Payload, SackBlock, Segment,
-    State, Timestamps, flags,
+    State, Timestamps, flags, part_bytes,
 };
 
 use super::parse::{Call, Dir, Ecn, Kind, Opt, Packet, Stmt, When, parse};
-use crate::support::{Buf, Host, octets};
+use crate::support::{Buf, Host, octets, piece};
 
 /// The engine's ISS in every run, and the peer's ISN the scripts' zero
 /// stands for. Both far from zero, so a missed offset shows.
@@ -299,8 +299,8 @@ fn before(a: u32, b: u32) -> bool {
 }
 
 fn payload_bytes(p: &Payload<Buf>) -> Vec<u8> {
-    let mut v = Vec::from(p.first.bytes());
-    v.extend_from_slice(p.second.bytes());
+    let mut v = Vec::from(part_bytes(&p.first));
+    v.extend_from_slice(part_bytes(&p.second));
     v
 }
 
@@ -793,7 +793,7 @@ impl Run {
             payload: if data.is_empty() {
                 Payload::empty()
             } else {
-                Payload::one(octets(&data))
+                Payload::one(piece(&data))
             },
         };
         if has(bits, flags::SYN) && !has(bits, flags::ACK) {

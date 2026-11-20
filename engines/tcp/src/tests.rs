@@ -658,7 +658,7 @@ fn zero_window_probes_keep_the_connection_and_text_flows_after() {
         .filter(|p| {
             p.seq == seq
                 && p.payload.len() == 1
-                && p.payload.first.bytes().first() == run.a.written.first()
+                && part_bytes(&p.payload.first).first() == run.a.written.first()
         })
         .count();
     assert!(
