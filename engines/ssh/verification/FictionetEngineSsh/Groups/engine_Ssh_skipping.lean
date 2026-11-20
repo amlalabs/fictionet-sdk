@@ -10,6 +10,7 @@ public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
 public import FictionetEngineSsh.Groups.types_number_DISCONNECT
 public import FictionetEngineSsh.Groups.engine_initial_kex_message
+public import FictionetEngineSsh.Groups.engine_kex_method_message
 public import FictionetEngineSsh.Groups.engine_ext_info_after
 public import FictionetEngineSsh.Groups.types_KexInit_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.engine_Ssh_rekey_due
@@ -31,6 +32,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ssh
+/-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::skipping]:
+    Source: 'engines/ssh/src/engine.rs' -/
+def engine.Ssh.skipping
+  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
+  {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
+  : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
+  world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material) :
+  Result Bool
+  := do
+  match self.exchange with
+  | none => ok false
+  | some x => ok x.skip_next
+
 /-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::strict_refuses]:
     Source: 'engines/ssh/src/engine.rs' -/
 def engine.Ssh.strict_refuses
@@ -44,10 +58,15 @@ def engine.Ssh.strict_refuses
   match self.strict with
   | engine.Strict.Off => ok false
   | engine.Strict.On =>
-    let b := core.option.Option.is_none self.receive_material
-    if b
-    then let b1 ← engine.initial_kex_message number
-         ok (¬ b1)
+    let b ←
+      engine.Ssh.skipping worldBytesInst worldWorldInst worldAccountsInst self
+    let permitted ←
+      if b
+      then engine.kex_method_message number
+      else engine.initial_kex_message number
+    let b1 := core.option.Option.is_none self.receive_material
+    if b1
+    then ok (¬ permitted)
     else ok false
 
 /-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::receive_packet]:

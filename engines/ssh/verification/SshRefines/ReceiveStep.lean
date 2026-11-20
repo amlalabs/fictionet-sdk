@@ -163,17 +163,34 @@ theorem view_advanced (m : Model B N M A) (c : SshSpec.Config) (s : engine.Ssh B
       receiveSequence := (view m c s).receiveSequence + 1, extInfo := extInfo ei } := by
   simp [advanced, view, u32_succ]
 
+/-- RFC 4253 section 7.1 (`SshSpec.skipping`): the next packet is the
+discarded wrong guess. -/
+theorem skipping_spec (bi : world.Bytes B) (wi : world.World W B N M)
+    (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
+    (s : engine.Ssh B W A N M) :
+    engine.Ssh.skipping bi wi ai s = ok (SshSpec.skipping (view m c s)) := by
+  unfold engine.Ssh.skipping SshSpec.skipping
+  cases hx : s.exchange <;> simp [view, hx, exchange]
+
 /-- Strict KEX section 3.2 (`SshSpec.strictRefuses`). -/
 theorem strict_refuses_spec (bi : world.Bytes B) (wi : world.World W B N M)
     (ai : world.Accounts A B) (m : Model B N M A) (c : SshSpec.Config)
     (s : engine.Ssh B W A N M) (n : Std.U8) :
     engine.Ssh.strict_refuses bi wi ai s n = ok (SshSpec.strictRefuses (view m c s) n.val) := by
+  have sk := skipping_spec bi wi ai m c s
   unfold engine.Ssh.strict_refuses SshSpec.strictRefuses
   cases hs : s.strict with
-  | Off => simp [view, hs, strict]
+  | Off =>
+    have vs : (view m c s).strict = .off := by simp [view, hs, strict]
+    simp [vs]
   | On =>
-    cases hm : s.receive_material <;>
-      simp [view, hs, hm, strict, core.option.Option.is_none, initial_kex_message_spec]
+    have vs : (view m c s).strict = .on := by simp [view, hs, strict]
+    have vm : (view m c s).receiveMaterial.isNone = s.receive_material.isNone := by
+      cases hm : s.receive_material <;> simp [view, hm]
+    simp only [sk, bind_ok, vs, vm, initial_kex_message_spec, kex_method_message_spec]
+    cases SshSpec.skipping (view m c s) <;> cases s.receive_material <;>
+      simp [core.option.Option.is_none]
+
 
 /-- RFC 4253 sections 6.4, 7.1 and strict KEX section 3.2: every packet
 advances the receive sequence number; strict KEX refuses a message outside

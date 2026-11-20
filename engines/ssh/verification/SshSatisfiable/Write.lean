@@ -137,6 +137,13 @@ def encM (ES : Nat → Option EpochState) (pay : List Bytes) (i : Nat) : Bytes :
   | some s => (s.framing toyPrims).mac (seqNo i) (encU ES pay i)
   | none => []
 
+/-- The example's MAC of packet `i` under the sequence numbers `seq`. -/
+def encMSeq (seq : Nat → Nat) (ES : Nat → Option EpochState) (pay : List Bytes) (i : Nat) :
+    Bytes :=
+  match ES (epochIdxExcept [] pay i) with
+  | some s => (s.framing toyPrims).mac (seq i) (encU ES pay i)
+  | none => []
+
 def encC (ES : Nat → Option EpochState) (pay : List Bytes) (i : Nat) : Bytes :=
   match ES (epochIdxExcept [] pay i) with
   | some s => compOf s (pay.getD i [])
@@ -155,17 +162,25 @@ theorem length_rangeMap (n : Nat) (f : Nat → Bytes) : (rangeMap n f).length = 
 def encode (ES : Nat → Option EpochState) (pay : List Bytes) : Bytes :=
   formula ES [] pay (rangeMap pay.length (encU ES pay)) (rangeMap pay.length (encM ES pay))
 
-/-- The example's bytes are a sending direction whenever each payload is
-one a sender may send in its epoch. -/
-theorem encode_ok (dir : Dir) (K : List KexOutput) (peer : Limits) (pay : List Bytes)
+/-- The example's bytes for a direction under the sequence numbers `seq`:
+`encode` is the case without strict KEX, `seq = seqNo`. -/
+def encodeSeq (seq : Nat → Nat) (ES : Nat → Option EpochState) (pay : List Bytes) : Bytes :=
+  formula ES [] pay (rangeMap pay.length (encU ES pay)) (rangeMap pay.length (encMSeq seq ES pay))
+
+/-- The example's bytes, MACed with the connection's sequence numbers
+(`seqAt`), are a sending direction whenever each payload is one a sender may
+send in its epoch. -/
+theorem encodeSeq_ok (strict : Strict) (dir : Dir) (K : List KexOutput) (peer : Limits)
+    (pay : List Bytes)
     (h : ∀ i < pay.length, ∃ s, epochAt toyPrims dir K (epochIdxExcept [] pay i) = some s ∧
       pay.getD i [] ≠ [] ∧ (pay.getD i []).length ≤ peer.payload ∧
       (unencOf s (pay.getD i [])).length + s.mac.len ≤ peer.total ∧
       (unencOf s (pay.getD i [])).length < 2 ^ 32 + 4) :
-    SendDirectionOk toyPrims dir K peer pay (encode (epochAt toyPrims dir K) pay) := by
+    SendDirectionOk toyPrims dir K peer pay
+      (encodeSeq (seqAt strict [] pay) (epochAt toyPrims dir K) pay) strict := by
   refine ⟨rangeMap pay.length (encC (epochAt toyPrims dir K) pay),
     rangeMap pay.length (encU (epochAt toyPrims dir K) pay),
-    rangeMap pay.length (encM (epochAt toyPrims dir K) pay),
+    rangeMap pay.length (encMSeq (seqAt strict [] pay) (epochAt toyPrims dir K) pay),
     length_rangeMap _ _, length_rangeMap _ _, length_rangeMap _ _, fun i hi => ?_, rfl⟩
   obtain ⟨s, hs, hne, hpl, hfit, hsmall⟩ := h i hi
   refine ⟨s, hs, ?_, Or.inr hne, hpl, ?_⟩
@@ -173,14 +188,25 @@ theorem encode_ok (dir : Dir) (K : List KexOutput) (peer : Limits) (pay : List B
     simp only [encC, hs]
     exact compOf_ok s _ _ _
   · rw [getD_rangeMap hi, getD_rangeMap hi, getD_rangeMap hi]
-    simp only [encC, encU, encM, hs]
+    simp only [encC, encU, encMSeq, hs]
     exact sendPacket_unencOf s _ _ _ hfit hsmall
 
-theorem encode_pieces (ES : Nat → Option EpochState)
+/-- The example's bytes are a sending direction whenever each payload is
+one a sender may send in its epoch. -/
+theorem encode_ok (dir : Dir) (K : List KexOutput) (peer : Limits) (pay : List Bytes)
+    (h : ∀ i < pay.length, ∃ s, epochAt toyPrims dir K (epochIdxExcept [] pay i) = some s ∧
+      pay.getD i [] ≠ [] ∧ (pay.getD i []).length ≤ peer.payload ∧
+      (unencOf s (pay.getD i [])).length + s.mac.len ≤ peer.total ∧
+      (unencOf s (pay.getD i [])).length < 2 ^ 32 + 4) :
+    SendDirectionOk toyPrims dir K peer pay (encode (epochAt toyPrims dir K) pay) :=
+  encodeSeq_ok .off dir K peer pay h
+
+theorem encodeSeq_pieces (seq : Nat → Nat) (ES : Nat → Option EpochState)
     (hES : ∀ e s, ES e = some s → s.iv.length = s.cipher.ivLen) (pay : List Bytes)
     (h : ∀ i < pay.length, ∃ s, ES (epochIdxExcept [] pay i) = some s) :
-    encode ES pay = ((List.range pay.length).map
-      (piece ES [] pay (rangeMap pay.length (encU ES pay)) (rangeMap pay.length (encM ES pay)))).flatten := by
+    encodeSeq seq ES pay = ((List.range pay.length).map
+      (piece ES [] pay (rangeMap pay.length (encU ES pay))
+        (rangeMap pay.length (encMSeq seq ES pay)))).flatten := by
   apply formula_eq_pieces ES hES [] pay _ _ (length_rangeMap _ _) (length_rangeMap _ _)
   intro i hi
   obtain ⟨s, hs⟩ := h i hi
@@ -242,7 +268,8 @@ def unencW (pkts : List Packet) (i : Nat) : Bytes :=
     | none => []
   | none => []
 
-/-- Packet `i`'s bytes, from the packets up to it. -/
+/-- Packet `i`'s bytes, from the packets up to it, MACed with the sequence
+number the engine stamped on it. -/
 def pieceW (pkts : List Packet) (i : Nat) : Bytes :=
   match pkts[i]? with
   | some p => match stampState p with
@@ -250,7 +277,7 @@ def pieceW (pkts : List Packet) (i : Nat) : Bytes :=
       (((s.cipherOf toyPrims).encrypt
         (((priorIdx [] (msgsOf pkts) i).map (unencW pkts)).flatten ++ unencW pkts i)).drop
           ((priorIdx [] (msgsOf pkts) i).map (unencW pkts)).flatten.length) ++
-        (s.framing toyPrims).mac (seqNo i) (unencW pkts i)
+        (s.framing toyPrims).mac p.sequence.toNat (unencW pkts i)
     | none => []
   | none => []
 
@@ -439,9 +466,9 @@ theorem greet_ok {pre : List Bytes} {v : Ident} {greeting : Bytes}
         omega
 
 theorem stamps_good {P : Prims} {peer : Limits} {pkts : List Packet} {wire : Bytes}
-    {K : List KexOutput}
+    {K : List KexOutput} {strict : Strict}
     (hep : ∀ p ∈ pkts, Interface.epochOf p.material .s2c = epochAt P .s2c K p.epoch)
-    (hdir : SendDirectionOk P .s2c K peer (msgsOf pkts) wire)
+    (hdir : SendDirectionOk P .s2c K peer (msgsOf pkts) wire strict)
     (hstamp : ∀ i p, pkts[i]? = some p → p.epoch = epochIdx (msgsOf pkts) i) :
     ∀ i (hi : i < pkts.length), ∃ s, epochAt P .s2c K (epochIdxExcept [] (msgsOf pkts) i) = some s ∧
       stampState pkts[i] = some s := by
@@ -466,13 +493,14 @@ theorem goodLen_full {pkts : List Packet} (h : ∀ i (hi : i < pkts.length), (st
   simp only [List.append_nil, List.takeWhile_nil] at this
   rw [this]
 
-/-- Stamps tied to the protocol epochs make the writer's packet bytes
-equal to the protocol's epoch-by-epoch encoding. -/
-theorem packetBytes_encode_of_stamps {pkts : List Packet} {K : List KexOutput}
+/-- Stamps tied to the protocol epochs and sequence numbers make the
+writer's packet bytes equal to the protocol's epoch-by-epoch encoding. -/
+theorem packetBytes_encode_of_stamps {pkts : List Packet} {K : List KexOutput} {seq : Nat → Nat}
     (hgood : ∀ i (hi : i < pkts.length), ∃ s,
       epochAt toyPrims .s2c K (epochIdxExcept [] (msgsOf pkts) i) = some s ∧
-      stampState pkts[i] = some s) :
-    packetBytes pkts = encode (epochAt toyPrims .s2c K) (msgsOf pkts) := by
+      stampState pkts[i] = some s)
+    (hseq : ∀ i (hi : i < pkts.length), pkts[i].sequence.toNat = seq i) :
+    packetBytes pkts = encodeSeq seq (epochAt toyPrims .s2c K) (msgsOf pkts) := by
   set ES := epochAt toyPrims .s2c K
   set msgs := msgsOf pkts
   have hml : msgs.length = pkts.length := by simp [msgs, msgsOf]
@@ -480,9 +508,9 @@ theorem packetBytes_encode_of_stamps {pkts : List Packet} {K : List KexOutput}
     intro i hi
     simp [msgs, msgsOf, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi]
   -- The bytes are the encoding of the payloads under the epochs.
-  have hbytes : packetBytes pkts = encode ES msgs := by
+  have hbytes : packetBytes pkts = encodeSeq seq ES msgs := by
     have hES : ∀ e s, ES e = some s → s.iv.length = s.cipher.ivLen := fun _ _ h => epochAt_iv h
-    rw [encode_pieces ES hES msgs (fun i hi => by
+    rw [encodeSeq_pieces seq ES hES msgs (fun i hi => by
       obtain ⟨s, hs, _⟩ := hgood i (by omega); exact ⟨s, hs⟩)]
     unfold packetBytes
     rw [goodLen_full (fun i hi => by obtain ⟨s, _, h⟩ := hgood i hi; simp [h]), ← hml]
@@ -505,7 +533,7 @@ theorem packetBytes_encode_of_stamps {pkts : List Packet} {K : List KexOutput}
       rw [hU j (by omega) hje]
       simp [rangeMap, show j < msgs.length by omega]
     simp only [pieceW, List.getElem?_eq_getElem hi, hst, piece, hs, hpick,
-      getD_rangeMap (show i < msgs.length by omega), encM, hU i hi rfl]
+      getD_rangeMap (show i < msgs.length by omega), encMSeq, hU i hi rfl, hseq i hi]
     rfl
   exact hbytes
 
@@ -514,10 +542,12 @@ are the epochs of some key exchange outputs. -/
 theorem packetBytes_ok {peer : Limits} {pkts : List Packet} {wire : Bytes}
     (hw : Interface.SentWire toyPrims peer pkts wire) :
     Interface.SentWire toyPrims peer pkts (packetBytes pkts) := by
-  obtain ⟨K, hep, hseq, hdir, hstamp⟩ := hw
-  refine ⟨K, hep, hseq, ?_, hstamp⟩
-  rw [packetBytes_encode_of_stamps (stamps_good hep hdir hstamp)]
-  apply encode_ok
+  obtain ⟨strict, K, hep, hseq, hdir, hstamp⟩ := hw
+  refine ⟨strict, K, hep, hseq, ?_, hstamp⟩
+  rw [packetBytes_encode_of_stamps (stamps_good hep hdir hstamp)
+    (fun i hi => hseq i pkts[i] (List.getElem?_eq_getElem hi))]
+  apply encodeSeq_ok
+
   intro i hi
   obtain ⟨_, _, _, _, _, _, h4, _⟩ := hdir
   obtain ⟨s, hs, hz, hne, hpl, hsp⟩ := h4 i hi

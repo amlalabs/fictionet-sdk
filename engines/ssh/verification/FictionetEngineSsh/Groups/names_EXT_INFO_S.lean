@@ -12,7 +12,7 @@ public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
 public import FictionetEngineSsh.Groups.engine_KEY_EXCHANGE_FAILED
 public import FictionetEngineSsh.Groups.engine_contains_loop
 public import FictionetEngineSsh.Groups.names_KEX_STRICT_C
-public import FictionetEngineSsh.Groups.engine_chosen
+public import FictionetEngineSsh.Groups.names_GROUP1
 public import FictionetEngineSsh.Groups.types_KexInit_Insts_CoreCloneClone_clone
 public import FictionetEngineSsh.Groups.engine_Ssh_accept_kexinit
 @[expose] public section
