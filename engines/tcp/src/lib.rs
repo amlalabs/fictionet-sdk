@@ -809,6 +809,7 @@ impl<
     // ---- The engine's own events.
 
     /// The earliest deadline a poll services (`TcpSpec.nextDeadline`).
+    #[inline(always)]
     fn next_deadline(&self) -> Option<u64> {
         let table = match self.tcb.timers.next_deadline() {
             Some(time) => Some(time.0),
