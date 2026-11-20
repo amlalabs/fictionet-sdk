@@ -577,8 +577,9 @@ structure Conn where
   every stream window "by the difference between the new value and the old
   value", and a new stream starts at the peer's initial value. -/
   sendStreamDelta : Nat → Int
-  /-- §6.9.2: a stream whose window became negative remains blocked until
-  positive credit is restored, including when the current window is zero. -/
+  /-- §6.9.2: a stream whose window became negative by a change to
+  SETTINGS_INITIAL_WINDOW_SIZE remains blocked until a WINDOW_UPDATE on it
+  leaves its window positive. A later SETTINGS increase does not unblock it. -/
   sendStreamBlocked : Nat → Bool
   /-- §6.9: the connection window this endpoint has advertised: 65,535 plus
   WINDOW_UPDATE increments sent, minus DATA octets received. -/
@@ -735,8 +736,8 @@ def Conn.markProcessed (c : Conn) (s : Nat) : Conn :=
       else c.lastPeerStreamProcessed }
 
 /-- What the receiver judges at the moment a frame arrives, beyond the frames
-exchanged: the clock-based judgements of §6.5.3 and §5.4.2, and the resource
-judgement of §6.9. -/
+exchanged: the clock-based judgements of §6.5.3 and §5.4.2, the resource
+judgement of §6.9, and the implementation limits of RFC 7541 §5.1. -/
 structure Env where
   /-- The receiver cannot assign resources to handle a frame (§6.9). -/
   resourcesExhausted : Bool
@@ -746,6 +747,13 @@ structure Env where
   /-- More than a round-trip time has passed since this endpoint sent
   RST_STREAM on the stream (§5.4.2). -/
   rttSinceReset : Nat → Bool
+  /-- RFC 7541 §5.1, §7.4: the field block the frame completes holds an
+  integer beyond this receiver's implementation limits, in value or octet
+  length ("Integer encodings that exceed implementation limits -- in value
+  or octet length -- MUST be treated as decoding errors"). The limits are the
+  implementation's; the engine spec ties this judgement to its configured
+  `Hpack.Limits` (`Http2Spec.Refinement.EnvOf`). -/
+  integerLimitExceeded : Bool := false
 
 /-! ## Receiving a frame -/
 /-- §4.2, §6.5.2: the SETTINGS_MAX_FRAME_SIZE limit for a selected snapshot,
@@ -781,14 +789,18 @@ def prefaceViolations (c : Conn) (h : FrameHeader) : List Violation :=
 /-- §4.3, §4.3.1: a frame that completes a field block: the reassembled block
 ("A receiving endpoint reassembles the field block by concatenating its
 fragments and then decompresses the block") must decode, and must open with
-the Dynamic Table Size Update that is due. -/
-def compressionViolations (dec : HpackDecoder) (c : Conn) : Option Frame → List Violation
+the Dynamic Table Size Update that is due. RFC 7541 §5.1: a block with an
+integer beyond the receiver's implementation limits does not decode
+(`Env.integerLimitExceeded`). -/
+def compressionViolations (dec : HpackDecoder) (env : Env) (c : Conn) :
+    Option Frame → List Violation
   | some f =>
     match f.fragment with
     | some frag =>
       if f.endsBlock then
         let block := c.recvPrefix f ++ frag
-        fieldSectionViolations (dec c.decoderLog block) c.tableSizeUpdateDue block
+        fieldSectionViolations (dec c.decoderLog block && !env.integerLimitExceeded)
+          c.tableSizeUpdateDue block
       else []
     | none => []
   | none => []
@@ -992,12 +1004,12 @@ def afterPeerReset (c : Conn) (s : Nat) (vs : List Violation) : List Violation :
 frame size, field block contiguity, stream identifiers, payload layout, the
 preface, and field compression. §6.8: frames an endpoint discards after
 GOAWAY "cannot be completely ignored", so these still apply to them. -/
-def frameLevelViolations (dec : HpackDecoder) (c : Conn) (h : FrameHeader) (p : Bytes)
-    (view : Option Settings := none) :
+def frameLevelViolations (dec : HpackDecoder) (env : Env) (c : Conn) (h : FrameHeader)
+    (p : Bytes) (view : Option Settings := none) :
     List Violation :=
   sizeLimitViolations c h view ++ fieldBlockViolations c h ++ streamIdViolations h ++
     structuralViolations h p ++ prefaceViolations c h ++
-    compressionViolations dec c (decodeFrame h p)
+    compressionViolations dec env c (decodeFrame h p)
 
 /-- §6.5.3: every rule a received frame breaks for one atomic settings
 snapshot. All setting-dependent rules use the same snapshot. -/
@@ -1013,7 +1025,7 @@ def receiveViolationsAt (dec : HpackDecoder) (env : Env) (c : Conn) (h : FrameHe
     | some (.data s es _ _) => dataFlowViolations c s p.length es (some view)
     | _ => []
   afterPeerReset c s <| afterStreamReported env c s
-    (frameLevelViolations dec c h p (some view) ++ stateViolations c t s (some view) ++ content ++
+    (frameLevelViolations dec env c h p (some view) ++ stateViolations c t s (some view) ++ content ++
       resourceViolations env t s ++ timeoutViolations env c)
 
 /-- §6.5.3: candidate violations across the still-possible settings
@@ -1111,7 +1123,7 @@ def ReceiveAllowedAt (dec : HpackDecoder) (env : Env) (c : Conn) (h : FrameHeade
     (∃ v ∈ vs, substitutes v.code connectionCode = true)
   | .discard =>
     c.discardable h.streamId = true ∧
-    ∀ v ∈ frameLevelViolations dec c h p (some view),
+    ∀ v ∈ frameLevelViolations dec env c h p (some view),
       v.mandatory = true → v.scope ≠ .connection
 
 /-- §6.5.3, §6.9.3: acceptance requires one common possible settings
@@ -1136,7 +1148,7 @@ def Conn.observeSettings (dec : HpackDecoder) (env : Env) (c : Conn)
   let compatible (view : Settings) : Bool :=
     match r with
     | .accept _ => (receiveViolationsAt dec env c h p view).all (fun v => !v.mandatory)
-    | .discard => (frameLevelViolations dec c h p (some view)).all
+    | .discard => (frameLevelViolations dec env c h p (some view)).all
         (fun v => !(v.mandatory && v.scope == .connection))
     | _ => true
   { c with localObserved := c.localObserved + c.localViews.findIdx compatible }
@@ -1354,12 +1366,28 @@ def Conn.recvCommon (c : Conn) (h : FrameHeader) (decoded : Option Frame) : Conn
     | none => c1
   | none => c1
 
-/-- §6.9.2: a negative stream window blocks sending until credit is positive;
-merely restoring it to zero does not clear that obligation. -/
-def Conn.refreshSendBlocked (c : Conn) : Conn :=
+/-- §6.9.2: "A change to SETTINGS_INITIAL_WINDOW_SIZE can cause the available
+space in a flow-control window to become negative. A sender MUST track the
+negative flow-control window": a stream whose window is negative after a
+SETTINGS_INITIAL_WINDOW_SIZE value is applied becomes blocked. A SETTINGS
+value never ends a block: the sender "MUST NOT send new flow-controlled
+frames until it receives WINDOW_UPDATE frames that cause the flow-control
+window to become positive". -/
+def Conn.blockNegativeWindows (c : Conn) : Conn :=
   { c with sendStreamBlocked := fun s =>
-      let window := (c.peerSettings.initialWindowSize : Int) + c.sendStreamDelta s
-      decide (window < 0) || (c.sendStreamBlocked s && decide (window ≤ 0)) }
+      c.sendStreamBlocked s ||
+        decide ((c.peerSettings.initialWindowSize : Int) + c.sendStreamDelta s < 0) }
+
+/-- §6.9.2: a blocked stream stays blocked "until it receives WINDOW_UPDATE
+frames that cause the flow-control window to become positive". After a
+WINDOW_UPDATE on stream `s`, that stream is blocked exactly when it was
+blocked and its window is still not positive. No other stream changes. -/
+def Conn.unblockPositiveWindow (c : Conn) (s : Nat) : Conn :=
+  { c with sendStreamBlocked := fun i =>
+      if i == s then
+        c.sendStreamBlocked i &&
+          decide ((c.peerSettings.initialWindowSize : Int) + c.sendStreamDelta i ≤ 0)
+      else c.sendStreamBlocked i }
 
 /-- §5.1, §6.5, §6.5.3, §6.7, §6.8, §6.9.1: what accepting frame `f` (whose
 payload is `len` octets) does: the stream makes its transition;
@@ -1377,7 +1405,7 @@ def Conn.applyAccepted (c : Conn) (f : Frame) (len : Nat) : Conn :=
   | .settings false ps =>
     let updated := ps.foldl (fun acc p =>
       let next := { acc with peerSettings := acc.peerSettings.apply p }
-      if SettingId.ofNat p.id == .initialWindowSize then next.refreshSendBlocked else next) c1
+      if SettingId.ofNat p.id == .initialWindowSize then next.blockNegativeWindows else next) c1
     { updated with settingsToAck := c1.settingsToAck ++ [ps] }
   | .settings true _ =>
     match c1.localPending with
@@ -1393,7 +1421,7 @@ def Conn.applyAccepted (c : Conn) (f : Frame) (len : Nat) : Conn :=
   | .goaway last _ _ => { c1 with goawayReceived := true, lastGoawayReceived := some last }
   | .windowUpdate 0 inc => { c1 with sendConnWindow := c1.sendConnWindow + inc }
   | .windowUpdate s inc =>
-    ({ c1 with sendStreamDelta := bumpAt c1.sendStreamDelta s inc }).refreshSendBlocked
+    ({ c1 with sendStreamDelta := bumpAt c1.sendStreamDelta s inc }).unblockPositiveWindow s
   | _ => c1
 
 /-- The state after this endpoint's response to a received frame (before the
@@ -1777,13 +1805,23 @@ that claims every octet string is valid. -/
 example :
     let c := { Conn.init .server with peerPrefaceReceived := true }
     let f := Frame.headers 1 false true none none [0x80]
-    let env : Env := ⟨false, false, fun _ => false⟩
+    let env : Env := ⟨false, false, fun _ => false, false⟩
     ¬ ReceiveAllowed (fun _ _ => true) env c f.header f.payload (.accept f) := by
   dsimp only
   intro allowed
   have invalid := congrFun (congrFun allowed.1 []) [0x80]
   change true = false at invalid
   cases invalid
+
+/-- RFC 7541 §5.1: a block the receiver's integer limits reject is a
+decoding error, whatever the unlimited decoder says. -/
+example :
+    let c := { Conn.init .server with peerPrefaceReceived := true }
+    let f := Frame.headers 1 false true none none [0x82]
+    compressionViolations rfcHpackDecoder ⟨false, false, fun _ => false, true⟩ c (some f) =
+        [conn .fieldBlockDecode .compressionError] ∧
+      compressionViolations rfcHpackDecoder ⟨false, false, fun _ => false, false⟩ c (some f) = [] := by
+  decide
 
 /-- §4.3: an encoder cannot emit the invalid HPACK index zero either. -/
 example :
@@ -1823,6 +1861,19 @@ example :
     let changed := c.applyAccepted (.settings false [⟨4, 0⟩, ⟨4, 10⟩]) 12
     fitsWindows changed 1 0 false = false := by decide
 
+/-- §6.9.2: a SETTINGS increase that makes a negative window positive does
+not release the stream ("until it receives WINDOW_UPDATE frames"); the next
+WINDOW_UPDATE on that stream that leaves the window positive does, and a
+WINDOW_UPDATE on another stream does not. -/
+example :
+    let c := { Conn.init .client with sendStreamDelta := fun _ => -10 }
+    let negative := c.applyAccepted (.settings false [⟨4, 0⟩]) 6
+    let raised := negative.applyAccepted (.settings false [⟨4, 100⟩]) 6
+    let other := raised.applyAccepted (.windowUpdate 3 1) 4
+    let updated := other.applyAccepted (.windowUpdate 1 1) 4
+    fitsWindows raised 1 1 false = false ∧ fitsWindows other 1 1 false = false ∧
+      fitsWindows updated 1 1 false = true := by decide
+
 /-- §6.5.3: frame size and concurrency must fit the same atomic settings
 snapshot; neither of these snapshots permits the opening frame. -/
 example :
@@ -1842,7 +1893,7 @@ example :
       localAcked := { Settings.initial with maxConcurrentStreams := some 0 }
       localPending := [[⟨3, 1⟩]] }
     let f := Frame.headers 1 false true none none [0x82]
-    let env : Env := ⟨false, false, fun _ => false⟩
+    let env : Env := ⟨false, false, fun _ => false, false⟩
     (c.observeSettings rfcHpackDecoder env f.header f.payload (.accept f)).localObserved = 1 := by
   decide
 
@@ -2034,7 +2085,7 @@ private def serverStart : Conn := Conn.init .server
 private def serverAfterMagic : Conn := { serverStart with magicReceived := true }
 private def validPreface : Event := .magic clientMagic []
 private def invalidPreface : Event := .magic [0] []
-private def environment : Env := ⟨false, false, fun _ => false⟩
+private def environment : Env := ⟨false, false, fun _ => false, false⟩
 
 example : Conn.Step rfcHpackDecoder environment serverStart validPreface serverAfterMagic :=
   .magicValid rfl rfl
