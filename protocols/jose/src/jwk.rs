@@ -55,7 +55,20 @@ fn decode_key<B: Base64Url, J: JsonObject>(
     Ok(key)
 }
 
+/// RFC 7517 §4.3 says `use` and `key_ops` should not be used together and
+/// must agree when they are. This codec refuses a key that has both.
+fn key_use<J: JsonObject>(doc: &J, source: &[u8]) -> Result<(), Error> {
+    let Some(_use) = doc.member(source, b"use") else {
+        return Ok(());
+    };
+    let Some(_operations) = doc.member(source, b"key_ops") else {
+        return Ok(());
+    };
+    Err(Error::Key)
+}
+
 fn public_members<B: Base64Url, J: JsonObject>(doc: &J, source: &[u8]) -> Result<PublicJwk, Error> {
+    key_use(doc, source)?;
     if !member_eq(doc, source, b"alg", b"Ed25519") {
         return Err(Error::Algorithm);
     }

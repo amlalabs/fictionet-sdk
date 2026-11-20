@@ -74,6 +74,19 @@ def ValidJwt (encode64 : Bytes → Bytes) (parseObject : Bytes → Option Object
     parseObject payload = some claimObject ∧ ClaimsGrammar claimObject claims ∧
     ClaimsValid uri3986 recipient now claims
 
+/-- RFC 7517 §4.3 says `use` and `key_ops` should not be used together.
+This interface refuses a key that has both. -/
+def SingleKeyUse (members : Object) : Prop :=
+  lookup (utf8 "use") members = none ∨ lookup (utf8 "key_ops") members = none
+
+theorem single_key_use_consistent (single : SingleKeyUse members) : UseKeyOpsConsistent members := by
+  unfold UseKeyOpsConsistent
+  rcases single with absent | absent
+  · rw [absent]
+    trivial
+  · rw [absent]
+    cases lookup (utf8 "use") members <;> trivial
+
 /-- AAuth -11 §11.3.1 requires the fully specified algorithm to be present
 and to agree with the key type and curve. -/
 def JwkGrammar (encode64 : Bytes → Bytes) (members : Object) (publicKey : Bytes)
@@ -83,14 +96,22 @@ def JwkGrammar (encode64 : Bytes → Bytes) (members : Object) (publicKey : Byte
   lookup (utf8 "crv") members = some (.text (utf8 "Ed25519")) ∧
   lookup (utf8 "alg") members = some (.text (utf8 "Ed25519")) ∧
   publicKey.length = 32 ∧ lookup (utf8 "x") members = some (.text (encode64 publicKey)) ∧
+  SingleKeyUse members ∧
   match seed with
   | none => lookup (utf8 "d") members = none
   | some d => d.length = 32 ∧ lookup (utf8 "d") members = some (.text (encode64 d))
 
 theorem jwk_refines (admitted : JwkGrammar encode64 members key seed) :
     Ed25519Okp encode64 members key seed := by
-  obtain ⟨unique, keyType, curve, algorithm, fields⟩ := admitted
-  exact ⟨unique, keyType, curve, Or.inr ⟨_, algorithm⟩, fields⟩
+  obtain ⟨unique, keyType, curve, algorithm, size, x, single, seedField⟩ := admitted
+  exact ⟨unique, keyType, curve, Or.inr ⟨_, algorithm⟩, size, x,
+    single_key_use_consistent single, seedField⟩
+
+/-- The interface's duplicate refusal is one of the two parser choices
+RFC 7517 §4 allows. -/
+theorem jwk_validation_refines (admitted : JwkGrammar encode64 members key seed) :
+    JwkValidation .reject encode64 members key seed :=
+  ⟨members, profile_resolves_unique admitted.1, jwk_refines admitted⟩
 
 /-- The RFC 7638 §3.4 SHA-256 choice, encoded for use as a JOSE identifier. -/
 def thumbprint (encode64 : Bytes → Bytes) (key : Bytes) : Bytes :=
