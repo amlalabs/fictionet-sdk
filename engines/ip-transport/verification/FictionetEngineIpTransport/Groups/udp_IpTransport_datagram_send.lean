@@ -10,9 +10,9 @@ public import FictionetCore.Groups.piece_Piece_impl_start
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineUdp.Groups.Outgoing
+public import FictionetEngineIpTransport.Groups.UDP
 public import FictionetEngineIpTransport.Groups.ip_address
 public import FictionetEngineIpTransport.Groups.held
-public import FictionetEngineIpTransport.Groups.wire_UDP
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -87,7 +87,7 @@ def udp.IpTransport.datagram_send
         {
           source := a,
           destination := a1,
-          protocol := wire.UDP,
+          protocol := UDP,
           tos,
           hop_limit := o.ttl,
           dont_fragment := o.dont_fragment,
@@ -101,7 +101,7 @@ def udp.IpTransport.datagram_send
         {
           source := a,
           destination := a1,
-          protocol := wire.UDP,
+          protocol := UDP,
           tos,
           hop_limit := o.ttl,
           dont_fragment := o.dont_fragment,
@@ -115,7 +115,7 @@ def udp.IpTransport.datagram_send
       {
         source := a,
         destination := a1,
-        protocol := wire.UDP,
+        protocol := UDP,
         tos,
         hop_limit := o.ttl,
         dont_fragment := o.dont_fragment,
