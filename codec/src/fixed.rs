@@ -190,19 +190,16 @@ impl<F: Fixed, const N: usize> Gathered<F, N> {
     #[inline]
     fn settle(&mut self, reached: usize, before: usize) -> usize {
         let value = F::decode(&self.held);
-        match F::rule(&value, reached) {
-            Err((error, end)) => {
-                self.held = [0; N];
-                self.have = end;
+        if let Err((error, end)) = F::rule(&value, reached) {
+            self.held = [0; N];
+            self.have = end;
+            self.given = true;
+            self.out = Some(Err(error));
+        } else {
+            self.have = reached;
+            if reached >= N {
                 self.given = true;
-                self.out = Some(Err(error));
-            }
-            Ok(()) => {
-                self.have = reached;
-                if reached >= N {
-                    self.given = true;
-                    self.out = Some(Ok(Fed::Last(value)));
-                }
+                self.out = Some(Ok(Fed::Last(value)));
             }
         }
         self.have.saturating_sub(before)

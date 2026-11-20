@@ -1091,19 +1091,10 @@ fn tcp_options_read_fictionet(bencher: Bencher<'_, '_>, case: usize) {
     );
 }
 
-// The UDP header twice: as `layout!` writes it today (a field-by-field
-// record parser), and as `layout_fixed!` writes it (the shared `Gathered`
-// parser over the struct's own decode, encode and rule). Same fields, same
-// rule, same API.
-
-layout! {
-    struct UdpRecord else Error {
-        source: u16 be,
-        destination: u16 be,
-        length: u16 be where { length >= 8, else Error::Length },
-        checksum: u16 be,
-    }
-}
+// The UDP header twice: `UdpHeader` above as `layout!` writes it (a
+// field-by-field record parser), and here as `layout_fixed!` writes it (the
+// shared `Gathered` parser over the struct's own decode, encode and rule).
+// Same fields, same rule, same API.
 
 fictionet_codec::layout_fixed! {
     struct UdpFixed else Error {
@@ -1114,17 +1105,15 @@ fictionet_codec::layout_fixed! {
     }
 }
 
-const UDP: [u8; 8] = [0x00, 0x35, 0xc3, 0x50, 0x00, 0x24, 0xab, 0xcd];
-
 fn udp_sum(source: u16, destination: u16, length: u16, checksum: u16) -> u64 {
     u64::from(source) + u64::from(destination) + u64::from(length) + u64::from(checksum)
 }
 
 fn udp_expected() -> u64 {
-    udp_sum(0x35, 0xc350, 0x24, 0xabcd)
+    udp_sum(12345, 53, 36, 0xabcd)
 }
 
-fn udp_record_sum(value: UdpRecord) -> u64 {
+fn udp_record_sum(value: UdpHeader) -> u64 {
     udp_sum(
         value.source,
         value.destination,
@@ -1154,7 +1143,7 @@ fn ether_udp(bytes: &[u8]) -> u64 {
 
 #[divan::bench]
 fn udp_parse_fictionet(bencher: Bencher<'_, '_>) {
-    let parser = UdpRecord::parser();
+    let parser = UdpHeader::parser();
     measure(
         bencher,
         "udp_parse_fictionet",
@@ -1178,13 +1167,13 @@ fn udp_parse_fictionet_fixed(bencher: Bencher<'_, '_>) {
 
 #[divan::bench]
 fn udp_read_fictionet(bencher: Bencher<'_, '_>) {
-    let parser = UdpRecord::parser();
+    let parser = UdpHeader::parser();
     measure(
         bencher,
         "udp_read_fictionet",
         parser,
         udp_expected(),
-        |parser| read::<UdpRecord, _>(parser, black_box(&UDP), udp_record_sum),
+        |parser| read::<UdpHeader, _>(parser, black_box(&UDP), udp_record_sum),
     );
 }
 
@@ -1208,34 +1197,11 @@ fn udp_parse_etherparse(bencher: Bencher<'_, '_>) {
 }
 
 #[divan::bench]
-fn udp_emit_fictionet(bencher: Bencher<'_, '_>) {
-    let value = UdpRecord {
-        source: 0x35,
-        destination: 0xc350,
-        length: 0x24,
-        checksum: 0xabcd,
-    };
-    let mut output = [0; 8];
-    emit::<UdpRecord>(&value, &mut output);
-    assert_eq!(output, UDP);
-    measure(
-        bencher,
-        "udp_emit_fictionet",
-        output,
-        bytes_sum(&UDP),
-        |output| {
-            emit::<UdpRecord>(black_box(&value), output);
-            bytes_sum(output)
-        },
-    );
-}
-
-#[divan::bench]
 fn udp_emit_fictionet_fixed(bencher: Bencher<'_, '_>) {
     let value = UdpFixed {
-        source: 0x35,
-        destination: 0xc350,
-        length: 0x24,
+        source: 12345,
+        destination: 53,
+        length: 36,
         checksum: 0xabcd,
     };
     let mut output = [0; 8];
@@ -1251,17 +1217,4 @@ fn udp_emit_fictionet_fixed(bencher: Bencher<'_, '_>) {
             bytes_sum(output)
         },
     );
-}
-
-#[divan::bench]
-fn udp_emit_etherparse(bencher: Bencher<'_, '_>) {
-    let value = etherparse::UdpHeader {
-        source_port: 0x35,
-        destination_port: 0xc350,
-        length: 0x24,
-        checksum: 0xabcd,
-    };
-    measure(bencher, "udp_emit_etherparse", (), bytes_sum(&UDP), |()| {
-        bytes_sum(&black_box(&value).to_bytes())
-    });
 }
