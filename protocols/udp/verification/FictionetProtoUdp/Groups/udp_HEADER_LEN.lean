@@ -18,6 +18,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
+
 /-- [fictionet_proto_udp::udp::HEADER_LEN]
     Source: 'protocols/udp/src/udp.rs'
     Visibility: public -/

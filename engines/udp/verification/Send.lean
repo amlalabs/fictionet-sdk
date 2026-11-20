@@ -17,9 +17,6 @@ open fictionet_core.net.header fictionet_core.endpoints
 
 namespace UdpSend
 
-local notation "PutBe2" =>
-  fictionet_codec.emit.PutUint.Insts.Fictionet_codecEmitEmit 2#usize
-    fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian
 
 variable {P B : Type} {N M : Usize}
 
@@ -109,13 +106,10 @@ theorem header_for_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     rw [hout, List.take_of_length_le (by omega), List.drop_eq_nil_of_le (by omega),
       List.append_nil]
   refine ⟨Array.from_slice (Array.repeat 8#usize 0#u8) out', ?_, ?_⟩
-  · have hemit2 : fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit.emit PutBe2
-        (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit PutBe2
-          (fictionet_codec.parse.Seq.Insts.Fictionet_codecEmitEmit PutBe2 PutBe2)) e
+  · have hemit2 : fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit.emit e
         (Array.repeat 8#usize 0#u8).to_slice = ok ((n, done), e', out') := hemit
     unfold Udp.header_for
     simp only [hsl, bind_ok, hi1, lift, hlen16, hf, he]
-    generalize (8#usize : Usize) = E at hemit2 ⊢
     simp [Array.to_slice_mut, hemit2]
   · rw [Array.from_slice_val _ _ (by rw [hout8, hWl]; rfl), hout8, ← hW]
     simp only [UdpSpec.datagramFor, sendOf, List.map_append, List.append_assoc]
