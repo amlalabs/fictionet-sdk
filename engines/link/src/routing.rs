@@ -721,9 +721,11 @@ impl<
         }
         let content = &packet.content;
         if let Content::Data(bytes) = content {
-            if bytes.len() > MAX_ETHERNET_PAYLOAD {
+            // RFC 2464 section 2: no IPv6 packet longer than the link MTU.
+            let mtu = usize::from(self.link_mtu);
+            if bytes.len() > mtu {
                 self.emit(
-                    Output::PacketTooLarge(true, bytes.len(), MAX_ETHERNET_PAYLOAD),
+                    Output::PacketTooLarge(true, bytes.len(), mtu),
                     false,
                 );
             } else {

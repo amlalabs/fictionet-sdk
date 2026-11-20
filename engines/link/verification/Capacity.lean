@@ -187,7 +187,7 @@ theorem reachable_resources {s t : State} {actions : List Action}
     workReserve t ≤ t.config.workCapacity ∧ t.out.length ≤ t.config.outputCapacity ∧
       t.config.workCapacity + 4 * 8191 + t.config.queueCapacity + 5 ≤ t.config.outputCapacity ∧
       LinkQueueCapacity.Queues t ∧ 0 < t.config.queueCapacity := by
-  obtain ⟨config, choices, valid, initialState⟩ := start
+  obtain ⟨config, choices, valid, -, initialState⟩ := start
   have configEq : s.config = config := by rw [initialState, initial_config]
   have bounds : workReserve s ≤ s.config.workCapacity ∧ s.out.length ≤ s.config.outputCapacity := by
     rw [initialState]
@@ -594,7 +594,8 @@ def config : Config := { Examples.config with
 def start : State := initial config Examples.choices
 
 example : Initial start := ⟨config, Examples.choices, by
-  simp [Config.Valid, config, Examples.config, Link.Examples.xMac, Link.Examples.xIp], rfl⟩
+  simp [Config.Valid, config, Examples.config, Link.Examples.xMac, Link.Examples.xIp],
+  fun _ => rfl, rfl⟩
 
 def first : PrefixInfo := { Examples.prefixInfo with autonomous := true }
 
