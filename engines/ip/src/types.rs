@@ -320,6 +320,7 @@ impl<T, const N: usize> Links<T, N> {
 
     /// Takes a free row off the free list, else the first never used; `END`
     /// when every row is held.
+    #[inline]
     fn take_free(&mut self) -> usize {
         if self.free < N {
             let row = self.free;
@@ -337,6 +338,7 @@ impl<T, const N: usize> Links<T, N> {
     /// Puts `item` in a free row linked into `chain` right after `after`
     /// (first in the chain when `after` is no row), and gives the row. Hands
     /// `item` back when every row is held. `after` must be in `chain`.
+    #[inline]
     pub fn insert_after(&mut self, chain: &mut Chain, after: usize, item: T) -> Result<usize, T> {
         let row = self.take_free();
         if row >= N {
@@ -367,12 +369,14 @@ impl<T, const N: usize> Links<T, N> {
     }
 
     /// Adds `item` last in `chain`.
+    #[inline]
     pub fn push_back(&mut self, chain: &mut Chain, item: T) -> Result<usize, T> {
         let tail = chain.tail;
         self.insert_after(chain, tail, item)
     }
 
     /// Takes row `row` out of `chain`, which its neighbors close over.
+    #[inline]
     fn unlink(&mut self, chain: &mut Chain, row: usize) {
         if row >= N {
             return;
@@ -397,6 +401,7 @@ impl<T, const N: usize> Links<T, N> {
     }
 
     /// Takes the item in row `row` out of `chain` and frees the row.
+    #[inline]
     pub fn remove(&mut self, chain: &mut Chain, row: usize) -> Option<T> {
         if row >= N {
             return None;
@@ -419,6 +424,7 @@ impl<T, const N: usize> Links<T, N> {
     /// Drops the item in row `row` where it lies, takes the row out of
     /// `chain` and frees it, as `remove` does without moving the item out.
     /// Returns whether the row held an item.
+    #[inline]
     pub fn delete(&mut self, chain: &mut Chain, row: usize) -> bool {
         if row >= N {
             return false;
