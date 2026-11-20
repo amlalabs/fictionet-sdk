@@ -113,6 +113,9 @@ def parseOf {T E : Type} (N : Usize) (f : Std.Array U8 N → T) (check : T → c
     | .Err e => .Err e
 
 /-- The first octets of a slice of at least `N`, as a list. -/
+theorem take_get (l : List U8) (n i : Nat) (h : i < n) : (l.take n)[i]! = l[i]! := by
+  simp [List.getElem!_eq_getElem?_getD, List.getElem?_take, h]
+
 theorem headOf_val (N : Usize) (s : Slice U8) (h : ¬ s.length < N.val) :
     (headOf N s h).val = s.val.take N.val := by
   simp [headOf, Std.Array.make]
