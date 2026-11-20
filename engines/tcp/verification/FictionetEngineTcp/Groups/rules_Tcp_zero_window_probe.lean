@@ -36,7 +36,7 @@ public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_Tcp_emit
-public import FictionetEngineTcp.Groups.send_SentRing_push_back
+public import FictionetEngineTcp.Groups.send_texts
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_Ranges_locate_loop
 public import FictionetEngineTcp.Groups.send_Sent_after

@@ -17,8 +17,8 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.send_SentRing_slot
-public import FictionetEngineTcp.Groups.send_texts
 public import FictionetEngineTcp.Groups.send_Ranges_locate_loop
+public import FictionetEngineTcp.Groups.send_SentRing_set
 public import FictionetEngineTcp.Groups.rules_Tcp_fail
 public import FictionetEngineTcp.Groups.rules_Tcp_update_path
 public import FictionetEngineTcp.Groups.rules_Tcp_mtu_valid

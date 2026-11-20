@@ -155,7 +155,7 @@ public import FictionetEngineTcp.Groups.rules_record_sacks_loop
 public import FictionetEngineTcp.Groups.rules_record_clock
 public import FictionetEngineTcp.Groups.rules_record_ack
 public import FictionetEngineTcp.Groups.send_Sent_length
-public import FictionetEngineTcp.Groups.send_texts
+public import FictionetEngineTcp.Groups.send_SentRing_stamp
 public import FictionetEngineTcp.Groups.types_Payload_wide_len
 public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.rules_Tcp_decorate_flags
@@ -181,7 +181,7 @@ public import FictionetEngineTcp.Groups.rules_message
 public import FictionetEngineTcp.Groups.rules_Tcp_emit
 public import FictionetEngineTcp.Groups.receive_Window_skip
 public import FictionetEngineTcp.Groups.receive_Window_readable
-public import FictionetEngineTcp.Groups.send_SentRing_push_back
+public import FictionetEngineTcp.Groups.send_texts
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_Sent_text_start
 public import FictionetEngineTcp.Groups.types_Payload_one
@@ -197,6 +197,7 @@ public import FictionetEngineTcp.Groups.rules_HOLD_BARE
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
 public import FictionetEngineTcp.Groups.Tcp_settle_loop0
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
+public import FictionetEngineTcp.Groups.send_SentRing_set
 public import FictionetEngineTcp.Groups.send_SentRing_pop_front
 public import FictionetEngineTcp.Groups.send_SentRing_push_front
 public import FictionetEngineTcp.Groups.send_Sent_after

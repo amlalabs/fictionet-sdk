@@ -308,6 +308,63 @@ theorem sent_set_ring (q : send.SentRing SENT) (hh : q.head.val < SENT.val)
     refine ⟨q, rfl, rfl, rfl, ?_, ht⟩
     rw [List.set_eq_of_length_le (by rw [ringEntries_length q hl]; omega)]
 
+/-- `stamp j ts` is `set j` of entry `j` with its stamp `ts`, written where
+the entry lies: the entries are those with entry `j` stamped, and the text
+count, which no stamp changes, is kept. -/
+theorem sent_stamp_ring (q : send.SentRing SENT) (hh : q.head.val < SENT.val)
+    (hl : q.len.val ≤ SENT.val) (ht : q.text.val = textCount (ringEntries q)) (j : Usize)
+    (old : send.Sent) (hold : (ringEntries q)[j.val]? = some old) (ts : Option (U32 × U64)) :
+    ∃ q', send.SentRing.stamp q j ts = ok q' ∧ q'.head = q.head ∧ q'.len = q.len ∧
+      ringEntries q' = (ringEntries q).set j.val { old with ts := ts } ∧
+      q'.text.val = textCount (ringEntries q') := by
+  have hs : q.entries.val.length = SENT.val := q.entries.property
+  have hlen : j.val < (ringEntries q).length := (List.getElem?_eq_some_iff.mp hold).1
+  have hj' : j.val < q.len.val := by rwa [ringEntries_length q hl] at hlen
+  have hj : j < q.len := hj'
+  obtain ⟨at_, hat, lt, hget⟩ := entry_at q hh hl j hj'
+  obtain ⟨w, hat', hatv⟩ := slot_spec q hh j (by omega)
+  have hatv' : at_.val = (q.head.val + j.val) % SENT.val := by
+    have e := hat.symm.trans hat'
+    simp only [ok.injEq] at e
+    rw [e]; exact hatv
+  have hx : q.entries.val[at_.val] = old := by
+    rw [hget] at hold
+    exact Option.some.inj hold
+  obtain ⟨⟨x, back⟩, hm, hxv, hb⟩ := TableProofs.ok_of_spec
+    (Array.index_mut_usize_spec q.entries at_ lt)
+  have hxo : x = old := by rw [hxv, ← hx]
+  unfold send.SentRing.stamp
+  simp only [hj, ↓reduceIte, hat, hm, bind_ok, hb, hxo]
+  have hring : ringEntries ({ q with entries := q.entries.set at_ { old with ts := ts } } :
+      send.SentRing SENT) = (ringEntries q).set j.val { old with ts := ts } := by
+    apply List.ext_getElem?
+    intro k
+    rw [ringEntries_getElem? ({ q with entries := q.entries.set at_ { old with ts := ts } } :
+      send.SentRing SENT) hl]
+    show (if k < q.len.val then (q.entries.set at_ { old with ts := ts }).val[(q.head.val + k) %
+      SENT.val]? else none) = _
+    rw [Array.set_val_eq]
+    by_cases hk : k = j.val
+    · subst hk
+      simp only [hj', ↓reduceIte]
+      rw [← hatv', List.getElem?_set_self (by omega), List.getElem?_set_self hlen]
+    · rw [List.getElem?_set_ne (Ne.symm hk), ringEntries_getElem? q hl]
+      by_cases hkl : k < q.len.val
+      · simp only [hkl, ↓reduceIte]
+        have hne : at_.val ≠ (q.head.val + k) % SENT.val := by
+          rw [hatv', mod_lt_two _ _ (by omega), mod_lt_two _ _ (by omega)]
+          split_ifs <;> omega
+        rw [List.getElem?_set_ne hne]
+      · simp only [hkl, ↓reduceIte]
+  refine ⟨_, rfl, rfl, rfl, hring, ?_⟩
+  show q.text.val = _
+  rw [hring, ht]
+  have hset := textCount_set (ringEntries q) j.val hlen { old with ts := ts }
+  have hold' : (ringEntries q)[j.val] = old := (List.getElem?_eq_some_iff.mp hold).2
+  rw [hold'] at hset
+  simp only at hset
+  omega
+
 /-! ## Against the spec's queue -/
 
 /-- An entry ends where its spec entry does. -/
@@ -498,23 +555,22 @@ theorem forall2_set {α β : Type} {R : α → β → Prop} {l1 : List α} {l2 :
     | zero => exact List.Forall₂.cons hab (by assumption)
     | succ j => exact List.Forall₂.cons hxy (ih j)
 
-/-- `set j e` against the view, for an entry with the same end as the one
-it replaces (the stamp `finish_segment` writes, RFC 7323 section 4): the
-queue holds `out.set j s`, and the old entry's record is replaced by the
-new entry's, if any. -/
-theorem sent_set_spec (q : send.SentRing SENT) (base : Int) (text : List UInt8)
+/-- The view of a ring `q'` that is `q` with entry `j` replaced by `e`, an
+entry with the same end as the one it replaces: the queue holds
+`out.set j s`, and the old entry's record is replaced by the new entry's,
+if any. -/
+theorem sentView_set (q q' : send.SentRing SENT) (base : Int) (text : List UInt8)
     (out : List TcpSpec.Sent) (live : List (UInt32 × TcpSpec.Tick × Int))
     (view : SentView q base text out live) (nd : ((ringEntries q).map sentEnd).Nodup)
     (j : Usize) (old : send.Sent) (hold : (ringEntries q)[j.val]? = some old)
     (e : send.Sent) (s : TcpSpec.Sent) (hrel : SentRel base text e s)
-    (hend : sentEnd e = sentEnd old) :
-    ∃ q', send.SentRing.set q j e = ok q' ∧ q'.head = q.head ∧ q'.len = q.len ∧
-      SentView q' base text (out.set j.val s)
-        ((live.filter fun h => decide (h.2.2 ≠ (sentEnd e : Int))) ++ stampOf e) := by
-  obtain ⟨q', hset, hh', hl', hring, ht'⟩ := sent_set_ring q view.head view.len view.texts j e
+    (hend : sentEnd e = sentEnd old) (hh' : q'.head = q.head) (hl' : q'.len = q.len)
+    (hring : ringEntries q' = (ringEntries q).set j.val e)
+    (ht' : q'.text.val = textCount (ringEntries q')) :
+    SentView q' base text (out.set j.val s)
+      ((live.filter fun h => decide (h.2.2 ≠ (sentEnd e : Int))) ++ stampOf e) := by
   have hjl : j.val < (ringEntries q).length := (List.getElem?_eq_some_iff.mp hold).1
   have hold' : (ringEntries q)[j.val] = old := (List.getElem?_eq_some_iff.mp hold).2
-  refine ⟨q', hset, hh', hl', ?_⟩
   refine
     { head := by rw [hh']; exact view.head
       len := by rw [hl']; exact view.len
@@ -564,6 +620,43 @@ theorem sent_set_spec (q : send.SentRing SENT) (base : Int) (text : List UInt8)
     have hne := (decide_eq_true_iff.mp (List.mem_filter.mp h1m).2)
     exact hne (by rw [hab, k2])
 
+/-- `set j e` against the view, for an entry with the same end as the one
+it replaces (the stamp `finish_segment` writes, RFC 7323 section 4): the
+queue holds `out.set j s`, and the old entry's record is replaced by the
+new entry's, if any. -/
+theorem sent_set_spec (q : send.SentRing SENT) (base : Int) (text : List UInt8)
+    (out : List TcpSpec.Sent) (live : List (UInt32 × TcpSpec.Tick × Int))
+    (view : SentView q base text out live) (nd : ((ringEntries q).map sentEnd).Nodup)
+    (j : Usize) (old : send.Sent) (hold : (ringEntries q)[j.val]? = some old)
+    (e : send.Sent) (s : TcpSpec.Sent) (hrel : SentRel base text e s)
+    (hend : sentEnd e = sentEnd old) :
+    ∃ q', send.SentRing.set q j e = ok q' ∧ q'.head = q.head ∧ q'.len = q.len ∧
+      SentView q' base text (out.set j.val s)
+        ((live.filter fun h => decide (h.2.2 ≠ (sentEnd e : Int))) ++ stampOf e) := by
+  obtain ⟨q', hset, hh', hl', hring, ht'⟩ := sent_set_ring q view.head view.len view.texts j e
+  exact ⟨q', hset, hh', hl',
+    sentView_set q q' base text out live view nd j old hold e s hrel hend hh' hl' hring ht'⟩
+
+/-- `stamp j ts` against the view: `sent_set_spec` of entry `j` with its
+stamp `ts` (RFC 7323 section 4), which keeps the entry's end. -/
+theorem sent_stamp_spec (q : send.SentRing SENT) (base : Int) (text : List UInt8)
+    (out : List TcpSpec.Sent) (live : List (UInt32 × TcpSpec.Tick × Int))
+    (view : SentView q base text out live) (nd : ((ringEntries q).map sentEnd).Nodup)
+    (j : Usize) (old : send.Sent) (hold : (ringEntries q)[j.val]? = some old)
+    (ts : Option (U32 × U64)) (s : TcpSpec.Sent)
+    (hrel : SentRel base text { old with ts := ts } s) :
+    ∃ q', send.SentRing.stamp q j ts = ok q' ∧ q'.head = q.head ∧ q'.len = q.len ∧
+      SentView q' base text (out.set j.val s)
+        ((live.filter fun h => decide (h.2.2 ≠ (sentEnd { old with ts := ts } : Int))) ++
+          stampOf { old with ts := ts }) := by
+  obtain ⟨q', hst, hh', hl', hring, ht'⟩ :=
+    sent_stamp_ring q view.head view.len view.texts j old hold ts
+  exact ⟨q', hst, hh', hl', sentView_set q q' base text out live view nd j old hold
+    { old with ts := ts } s hrel rfl hh' hl' hring ht'⟩
+
+#print axioms sent_stamp_ring
+#print axioms sent_stamp_spec
+#print axioms sentView_set
 #print axioms sent_pop_front_ring
 #print axioms sent_push_front_ring
 #print axioms sent_set_ring
