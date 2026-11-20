@@ -765,19 +765,31 @@ impl<
         self.finalize(&before, refresh);
     }
 
-    /// An input from IP at the connection's clock. Anything but a segment
-    /// first ends a pending reception batch.
+    /// An input from IP at the connection's clock. A segment is
+    /// `below_core`'s segment step, through the fast path when its guard
+    /// admits the segment (the same result, `fast_eq_general` in the
+    /// proofs). Anything else first ends a pending reception batch.
     fn below_event(&mut self, below: Below<B>) {
-        let segment = match &below {
-            Below::Segment(_) => true,
-            _ => false,
-        };
-        if self.tcb.batch_pending & !segment {
-            self.finish_batch_event();
+        match below {
+            Below::Segment(mut arrival) => {
+                let before = self.before();
+                arrival.segment.payload.normalize_bounds();
+                let refresh = if self.fast_guard(&arrival) {
+                    self.fast_segment(&arrival)
+                } else {
+                    self.segment(&arrival)
+                };
+                self.finalize(&before, refresh);
+            }
+            other => {
+                if self.tcb.batch_pending {
+                    self.finish_batch_event();
+                }
+                let before = self.before();
+                let refresh = self.below_core(other);
+                self.finalize(&before, refresh);
+            }
         }
-        let before = self.before();
-        let refresh = self.below_core(below);
-        self.finalize(&before, refresh);
     }
 
     fn finish_batch_event(&mut self) {

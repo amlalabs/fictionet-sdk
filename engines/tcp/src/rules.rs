@@ -4,6 +4,8 @@
 //! Effect)` is the engine changed in place plus the effects pushed, in
 //! order, onto the step's effect list.
 
+mod fast;
+
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 
@@ -2600,7 +2602,7 @@ impl<
     }
 
     /// `stepCore`'s `.segment`.
-    fn segment(&mut self, arrival: &Arrival<B>) -> bool {
+    pub(crate) fn segment(&mut self, arrival: &Arrival<B>) -> bool {
         let more = arrival.more;
         if self.quiet() {
             return false;
