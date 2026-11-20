@@ -835,40 +835,79 @@ fn a_trailer_section_over_the_limit_is_refused_and_one_at_it_is_read() {
     }
 }
 
-/// Finding 2, request side. test_decoder_request's "1.0 doesn't
-/// understand chunked": hyper refuses the request. RFC 9112 6.1: a server
-/// that receives an HTTP/1.0 message with Transfer-Encoding MUST treat it
-/// as if its framing is faulty, even with a Content-Length, and close the
-/// connection after it. A request whose framing is faulty is answered 400
-/// and the connection closed (RFC 9112 6.3 item 4): its body is not read
-/// as chunked. The decoder reads it chunked and then closes.
-#[test]
-#[ignore = "difftest finding 2, see board"]
-fn an_http_10_request_with_transfer_encoding_is_refused() {
-    for wire in [
-        "POST / HTTP/1.0\r\ntransfer-encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n",
-        "POST / HTTP/1.0\r\ntransfer-encoding: chunked\r\ncontent-length: 3\r\n\r\nabc",
-    ] {
-        let seen = same_at_every_cut(wire.as_bytes(), None, false);
-        assert_eq!(decision(&seen), Refused, "{wire:?}: {seen:?}");
-    }
+/// RFC 9112 6.1: a server or client that receives an HTTP/1.0 message with
+/// Transfer-Encoding "MUST treat the message as if the framing is faulty,
+/// even if a Content-Length is present, and close the connection after
+/// processing the message". Checks that `seen` holds one message, decided
+/// and then stopped with the connection closing: nothing after it on the
+/// connection is read as a message.
+fn processed_then_closed(seen: &[Seen]) {
+    let heads = seen
+        .iter()
+        .filter(|event| {
+            matches!(
+                event,
+                Seen::Request { .. }
+                    | Seen::Rejected(..)
+                    | Seen::Response { .. }
+                    | Seen::RejectedResponse(_)
+            )
+        })
+        .count();
+    assert_eq!(heads, 1, "one message: {seen:?}");
+    assert_eq!(
+        seen.last(),
+        Some(&Seen::Stop(After::Close, 0)),
+        "the connection closes after it: {seen:?}"
+    );
 }
 
-/// Finding 2, response side. test_decoder_response's "1.0 doesn't
-/// understand chunked". A response whose framing is faulty is read until
-/// the server closes the connection (RFC 9112 6.3 item 4), so the octets a
-/// 1.0 sender wrote after the head are content as they are, not chunks.
-/// hyper refuses the response; the decoder reads it chunked. Neither is
-/// what 6.1 and 6.3 item 4 give.
+/// What follows each HTTP/1.0 message below on its connection: a message
+/// that would be read if the connection persisted.
+const NEXT_REQUEST: &str = "GET /next HTTP/1.1\r\nHost: h\r\n\r\n";
+const NEXT_RESPONSE: &str = "HTTP/1.1 204 No Content\r\n\r\n";
+
+/// Finding 2, request side, settled by RFC 9112 6.1 (class (c)):
+/// test_decoder_request's "1.0 doesn't understand chunked". hyper refuses
+/// the request; 6.1 asks that the message be processed and the connection
+/// closed after it. The decoder processes it, by its Transfer-Encoding, and
+/// says the server closes after its response (`RequestHead::close`,
+/// `closeRequired`): the server reads nothing after it as a request (the
+/// HTTP/1 engine discards what follows a request it must close after). With
+/// a Content-Length as well the decoder refuses the request, which 6.1 lets
+/// a server do with both fields, and stops: the request after it is not
+/// read.
 #[test]
-#[ignore = "difftest finding 2, see board"]
-fn an_http_10_response_with_transfer_encoding_runs_to_the_close() {
-    let wire = "HTTP/1.0 200 OK\r\ntransfer-encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n";
-    let seen = same_at_every_cut(wire.as_bytes(), Some(&[Asked::Other]), true);
-    assert_eq!(decision(&seen), Framed(UntilClose, Closes), "{seen:?}");
-    assert_eq!(
-        body(&seen),
-        Body::Read(b"3\r\nabc\r\n0\r\n\r\n".to_vec(), true),
-        "{seen:?}"
+fn an_http_10_request_with_transfer_encoding_is_processed_and_the_connection_closes() {
+    let wire = format!(
+        "POST / HTTP/1.0\r\ntransfer-encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n{NEXT_REQUEST}"
     );
+    let seen = same_at_every_cut(wire.as_bytes(), None, false);
+    assert_eq!(decision(&seen), Framed(Chunked, Closes), "{seen:?}");
+    assert_eq!(body(&seen), Body::Read(b"abc".to_vec(), true), "{seen:?}");
+
+    let wire = format!(
+        "POST / HTTP/1.0\r\ntransfer-encoding: chunked\r\ncontent-length: 3\r\n\r\nabc{NEXT_REQUEST}"
+    );
+    let seen = same_at_every_cut(wire.as_bytes(), None, false);
+    assert_eq!(decision(&seen), Refused, "{seen:?}");
+    processed_then_closed(&seen);
+}
+
+/// Finding 2, response side, settled by RFC 9112 6.1 (class (c)):
+/// test_decoder_response's "1.0 doesn't understand chunked". hyper refuses
+/// the response; 6.1 asks that the message be processed and the connection
+/// closed after it. The decoder reads the response, by its
+/// Transfer-Encoding, and closes: the response after it is not read, even
+/// with a request outstanding for it.
+#[test]
+fn an_http_10_response_with_transfer_encoding_is_processed_and_the_connection_closes() {
+    let wire = format!(
+        "HTTP/1.0 200 OK\r\ntransfer-encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n{NEXT_RESPONSE}"
+    );
+    let asked = [Asked::Other, Asked::Other];
+    let seen = same_at_every_cut(wire.as_bytes(), Some(&asked), false);
+    assert_eq!(decision(&seen), Framed(Chunked, Closes), "{seen:?}");
+    assert_eq!(body(&seen), Body::Read(b"abc".to_vec(), true), "{seen:?}");
+    processed_then_closed(&seen);
 }

@@ -1,6 +1,6 @@
 //! Sender context and the additional sender grammars of RFC 9110.
 
-use super::class::{at, exact, is_digit, is_ws, lower, part};
+use super::class::{at, exact, is_digit, is_ws, lower, part, same as word};
 use super::field::{Member, expect, list, transfer_encoding};
 use super::head::BodyKind;
 use super::lines::{Row, row};
@@ -275,20 +275,58 @@ pub(super) fn trace_field<K: Knowledge>(k: &K, name: &[u8], value: &[u8]) -> boo
         & !same(name, b"Cookie")
 }
 
-/// The fields the specification defines only in the head (`headerOnlyField`).
+/// The fields the specifications define only for the head
+/// (`headerOnlyField`, RFC 9110 6.5.1): every field RFC 9110, RFC 9111 and
+/// RFC 9112 register, less ETag, Accept-Ranges, Authentication-Info and
+/// Proxy-Authentication-Info, whose definitions permit them in trailers.
+/// Found as the reader finds a known name (`field::known_name`): by length,
+/// then the few names of that length.
 pub(super) fn header_only(name: &[u8]) -> bool {
-    same(name, b"host")
-        | same(name, b"content-length")
-        | same(name, b"transfer-encoding")
-        | same(name, b"connection")
-        | same(name, b"te")
-        | same(name, b"upgrade")
-        | same(name, b"expect")
-        | same(name, b"date")
-        | same(name, b"trailer")
-        | same(name, b"content-type")
-        | same(name, b"authorization")
-        | same(name, b"proxy-authorization")
+    match name.len() {
+        1 => word(name, b"*"),
+        2 => word(name, b"te"),
+        3 => word(name, b"via") | word(name, b"age"),
+        4 => word(name, b"date") | word(name, b"from") | word(name, b"host") | word(name, b"vary"),
+        5 => word(name, b"allow") | word(name, b"range") | word(name, b"close"),
+        6 => {
+            word(name, b"accept")
+                | word(name, b"expect")
+                | word(name, b"server")
+                | word(name, b"pragma")
+        }
+        7 => {
+            word(name, b"referer")
+                | word(name, b"trailer")
+                | word(name, b"upgrade")
+                | word(name, b"expires")
+                | word(name, b"warning")
+        }
+        8 => word(name, b"if-match") | word(name, b"if-range") | word(name, b"location"),
+        10 => word(name, b"connection") | word(name, b"user-agent"),
+        11 => word(name, b"retry-after"),
+        12 => {
+            word(name, b"content-type") | word(name, b"max-forwards") | word(name, b"mime-version")
+        }
+        13 => {
+            word(name, b"authorization")
+                | word(name, b"content-range")
+                | word(name, b"if-none-match")
+                | word(name, b"last-modified")
+                | word(name, b"cache-control")
+        }
+        14 => word(name, b"accept-charset") | word(name, b"content-length"),
+        15 => word(name, b"accept-encoding") | word(name, b"accept-language"),
+        16 => {
+            word(name, b"content-encoding")
+                | word(name, b"content-language")
+                | word(name, b"content-location")
+                | word(name, b"www-authenticate")
+        }
+        17 => word(name, b"if-modified-since") | word(name, b"transfer-encoding"),
+        18 => word(name, b"proxy-authenticate"),
+        19 => word(name, b"if-unmodified-since") | word(name, b"proxy-authorization"),
+        _ => false,
+    }
 }
 
 pub(super) fn trailers_ok<K: Knowledge>(

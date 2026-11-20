@@ -9,9 +9,10 @@ public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_encoder_write
 public import FictionetProtoHttp1.Groups.http1_send_Headers_new_loop
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetProtoHttp1.Groups.http1_send_same_loop
+public import FictionetProtoHttp1.Groups.http1_send_header_only
 public import FictionetProtoHttp1.Groups.http1_send_Headers_value
 public import FictionetProtoHttp1.Groups.http1_send_Headers_name
+public import FictionetProtoHttp1.Groups.http1_send_same_loop
 public import FictionetProtoHttp1.Groups.http1_send_Headers_option_loop
 public import FictionetProtoHttp1.Groups.http1_send_list_based
 public import FictionetProtoHttp1.Groups.http1_send_media_type_loop
