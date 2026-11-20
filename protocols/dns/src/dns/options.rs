@@ -8,6 +8,7 @@ use fictionet_codec::parse::{Be, Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
 use fictionet_core::{SM, Source, Time};
+use fictionet_pz::network_endian::U16;
 
 /// EDNS option code for Extended DNS Errors.
 pub const EDE: u16 = 15;
@@ -33,14 +34,64 @@ impl From<Flaw> for Error {
     }
 }
 
-layout! {
-    /// One option, including unknown codes, with its data length.
-    pub struct EdnsOption {
-        /// EDNS option code.
-        code: u16 be,
-        /// Span of the option payload.
-        data: bytes(u16 be),
+/// One option of an OPT record's RDATA, unknown codes included (RFC 6891
+/// 6.1.2): `OPTION-CODE`, then `OPTION-DATA` counted by `OPTION-LENGTH`,
+/// left in the caller's octets.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EdnsOption<'a> {
+    /// EDNS option code.
+    pub code: u16,
+    /// The option's data.
+    pub data: &'a [u8],
+}
+
+impl<'a> fictionet_pz::Read<'a> for EdnsOption<'a> {
+    type Error = Error;
+    /// [`Error::Length`] when the code, the length or the data run past the
+    /// octets there are.
+    #[inline]
+    fn read(source: &'a [u8]) -> Result<(Self, &'a [u8]), Error> {
+        let Some((code, rest)) = fictionet_pz::split::<2>(source) else {
+            return Err(Error::Length);
+        };
+        match fictionet_pz::take_prefixed::<2, U16>(rest) {
+            Some((data, after)) => Ok((
+                Self {
+                    code: U16(*code).get(),
+                    data,
+                },
+                after,
+            )),
+            None => Err(Error::Length),
+        }
     }
+}
+
+impl EdnsOption<'_> {
+    /// The four octets before the data: send them, then the data.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Length`] for data over 65535 octets.
+    #[inline]
+    pub const fn header(&self) -> Result<[u8; 4], Error> {
+        let length = self.data.len();
+        if length > 0xffff {
+            return Err(Error::Length);
+        }
+        let code = U16::new(self.code).0;
+        let n = U16::new(length as u16).0;
+        Ok([code[0], code[1], n[0], n[1]])
+    }
+}
+
+/// The options of an OPT record's RDATA, in wire order, read one at a
+/// time in place. An option that runs past the RDATA is
+/// [`Error::Length`], and ends the list.
+#[inline]
+#[must_use]
+pub const fn options(rdata: &[u8]) -> fictionet_pz::Items<'_, EdnsOption<'_>> {
+    fictionet_pz::Items::new(rdata)
 }
 
 layout! {
@@ -335,20 +386,21 @@ mod tests {
                 let parsed = events.first().ok_or(Flaw::Cut)?.found();
                 assert_eq!(parsed.code, value.code);
                 assert_eq!(parsed.text.of(&wire), Some(text.as_bytes()));
-                let mut outer = vec![0; 4];
-                outer.extend(&wire);
                 let option = EdnsOption {
                     code: EDE,
-                    data: Span {
-                        start: 4,
-                        end: outer.len(),
-                    },
+                    data: &wire,
                 };
-                let encoded = emit_in(EdnsOption::emitter(&option, &outer)?, 1);
-                let parsed = same_however_cut(EdnsOption::parser, &encoded)?;
-                let found = parsed.first().ok_or(Flaw::Cut)?.found();
-                assert_eq!(found.data.len(), wire.len());
-                assert_eq!(found.code, option.code);
+                let mut encoded = option.header()?.to_vec();
+                encoded.extend(&wire);
+                let mut found = options(&encoded);
+                assert_eq!(found.next(), Some(Ok(option)));
+                assert_eq!(found.next(), None);
+                for cut in 0..encoded.len() {
+                    assert_eq!(
+                        <EdnsOption<'_> as fictionet_pz::Read>::read(&encoded[..cut]),
+                        Err(Error::Length)
+                    );
+                }
             }
         }
         Ok(())

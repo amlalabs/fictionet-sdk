@@ -18,7 +18,7 @@ mod drive;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::vec::Vec;
 
-use drive::{emit_in, run, same_however_cut};
+use drive::{emit_in, same_however_cut};
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Flaw, Layout, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
@@ -26,7 +26,7 @@ use fictionet_proto_dns::dns_framing::StreamMessage;
 use fictionet_proto_dns::dns_message::{
     Error, Event, Message, Name, Question, Record, Scratch, Section,
 };
-use fictionet_proto_dns::dns_options::EdnsOption;
+use fictionet_proto_dns::dns_options::{EdnsOption, options};
 use hickory_proto::op::{Header as OtherHeader, Message as OtherMessage, Query};
 use hickory_proto::rr::rdata::opt::EdnsOption as OtherOption;
 use hickory_proto::rr::rdata::{A, AAAA, CNAME, HINFO, MX, NS, NULL, PTR, SOA, SRV, TXT};
@@ -1001,19 +1001,12 @@ fn opt_is_read_as_a_record() {
 fn our_options(
     rdata: &[u8],
 ) -> Result<Vec<(u16, Vec<u8>)>, fictionet_proto_dns::dns_options::Error> {
-    let found = run(EdnsOption::parser(), &[rdata])?;
-    // Each option's spans count from where its reader started: the octet
-    // after the option before it.
-    let mut start = 0;
-    Ok(found
-        .into_iter()
-        .map(|fed| {
-            let option = fed.found();
-            let data = rdata[start + option.data.start..start + option.data.end].to_vec();
-            start += 4 + data.len();
-            (option.code, data)
-        })
-        .collect())
+    let mut out = Vec::new();
+    for option in options(rdata) {
+        let option: EdnsOption<'_> = option?;
+        out.push((option.code, option.data.to_vec()));
+    }
+    Ok(out)
 }
 
 fn their_options(rdata: &[u8]) -> Result<Vec<(u16, Vec<u8>)>, String> {

@@ -13,6 +13,7 @@ use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::{BinOp, Data, DeriveInput, Expr, Fields, Ident, Lit, LitInt, Path, Token, Type};
 
+pub mod choice;
 pub mod lean;
 
 /// What a field is on the wire.
