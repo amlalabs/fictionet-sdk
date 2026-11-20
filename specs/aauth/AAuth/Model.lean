@@ -1,6 +1,7 @@
 module
 
 public import Std
+public import AAuth.Identifiers
 
 @[expose] public section
 
@@ -9,6 +10,9 @@ namespace AAuth
 /-- Interned parsed identifiers. Equality is identity within the indicated field's namespace. -/
 abbrev Name := UInt64
 abbrev Time := UInt64
+
+/-- The exact characters of a wire value. -/
+abbrev Text := Identifiers.Text
 
 structure Formats where
   Json : Type
@@ -21,6 +25,50 @@ structure Formats where
 inductive Algorithm where
   | ed25519 | es256 | other (registered : Name) | prohibited
   deriving DecidableEq, Repr
+
+/-- The identifiers §§11.3.1 and 11.5.1 name as never usable: "none", the
+    polymorphic "EdDSA", and the symmetric "HS256", "HS384" and "HS512". -/
+def refusedAlgorithmNames : List Text :=
+  [['n', 'o', 'n', 'e'], ['E', 'd', 'D', 'S', 'A'], ['H', 'S', '2', '5', '6'],
+    ['H', 'S', '3', '8', '4'], ['H', 'S', '5', '1', '2']]
+
+/-- §11.3.1 Algorithm Determination, from the `alg` member as written.
+    "The alg member MUST be present and MUST be a fully-specified identifier
+    ... A verifier MUST reject a key whose alg is absent." "The polymorphic
+    EdDSA identifier MUST NOT be used." "none, any algorithm whose JOSE
+    Implementation Requirement is Prohibited, and symmetric algorithms (the
+    oct key type and the HS256, HS384, and HS512 identifiers) MUST NOT be
+    used." `joseProhibited` reads the JOSE Implementation Requirements column
+    of the IANA "JSON Web Signature and Encryption Algorithms" registry and
+    `registered` interns any other registered identifier. -/
+def Algorithm.ofJose (joseProhibited : Text → Bool) (registered : Text → Name) :
+    Option Text → Algorithm
+  | none => .prohibited
+  | some name =>
+    if name = ['E', 'd', '2', '5', '5', '1', '9'] then .ed25519
+    else if name = ['E', 'S', '2', '5', '6'] then .es256
+    else if name ∈ refusedAlgorithmNames ∨ joseProhibited name = true then .prohibited
+    else .other (registered name)
+
+/-- The members of a JWK that decide its algorithm (RFC 7517 §§4.1 and 4.4,
+    RFC 7518 §6.2.1.1, RFC 8037 §2). -/
+structure Jwk where
+  alg : Option Text
+  kty : Text
+  crv : Option Text
+  deriving DecidableEq, Repr
+
+/-- §11.3.1: "A verifier MUST reject a key whose kty or, where present, crv
+    disagrees with its alg." Ed25519 is an OKP key on curve Ed25519 (RFC 8037
+    §3.1, RFC 9864 §2.2) and ES256 an EC key on P-256 (RFC 7518 §3.4). The
+    symmetric key type `oct` agrees with no usable algorithm. For another
+    registered algorithm `otherAgrees` gives its registration's key type. -/
+def Jwk.agrees (otherAgrees : Jwk → Bool) (key : Jwk) : Bool :=
+  if key.alg = some ['E', 'd', '2', '5', '5', '1', '9'] then
+    key.kty = ['O', 'K', 'P'] ∧ (key.crv = none ∨ key.crv = some ['E', 'd', '2', '5', '5', '1', '9'])
+  else if key.alg = some ['E', 'S', '2', '5', '6'] then
+    key.kty = ['E', 'C'] ∧ (key.crv = none ∨ key.crv = some ['P', '-', '2', '5', '6'])
+  else key.kty ≠ ['o', 'c', 't'] ∧ otherAgrees key = true
 
 inductive Metadata where
   | agent | person | resource | access
@@ -242,10 +290,6 @@ inductive Decision where
   | approve | deny
   deriving DecidableEq, Repr
 
-inductive ReplayPolicy where
-  | retainedResult | reject
-  deriving DecidableEq, Repr
-
 structure Limits where
   entries : Nat
   operations : Nat
@@ -266,7 +310,6 @@ structure Profile where
   personRevokeEndpoint : Option Target := none
   additional : List Component := []
   classReference : Option R3Ref := none
-  retry : ReplayPolicy := .retainedResult
   /-- A permissive draft receiver may omit revocation entirely. This machine models receipt. -/
   revokeSkew : Nat := 0
 
@@ -274,12 +317,26 @@ structure Profile where
     authentication binds all claims to the envelope; a yes decision for HTTP binds the
     signature to the chosen key, covered components and physical HTTP message.
     A document adapter validates the served bytes against the digest and parsed document.
-    The parameter comparison covers both direct JSON values and digest-valued fields. -/
+    The parameter comparison covers both direct JSON values and digest-valued fields.
+    `AAuth.Wire` states what each of these means on the wire, in the terms of the JOSE
+    and HTTP Message Signatures protocol specifications. -/
 structure Interface (f : Formats) where
-  validIssuer : Name → Prop
-  issuerOK : ∀ i, Decidable (validIssuer i)
-  jwkOK : Key → Prop
-  keyOK : ∀ k, Decidable (jwkOK k)
+  /-- The exact characters an interned identifier stands for. Identifier grammar
+      (§§5.2, 11.1.1) is checked on these characters. -/
+  text : Name → Text
+  /-- The algorithm-determining members of a key's JWK, as received. -/
+  jwk : Key → Jwk
+  /-- The JOSE Implementation Requirements column: whether an identifier is "Prohibited". -/
+  joseProhibited : Text → Bool
+  /-- The interned name of a registered algorithm identifier other than Ed25519 and ES256. -/
+  registeredAlgorithm : Text → Name
+  /-- Whether the JWK of a registered algorithm other than Ed25519 and ES256 has the key
+      type and curve its registration requires. -/
+  otherAgrees : Jwk → Bool
+  /-- The JWK is structurally valid and decodes to a public key of its algorithm
+      (§§7.1.4, 9.4.3: "Reject missing cnf.jwk, kty, or type-specific members"). -/
+  decodes : Key → Prop
+  decodesOK : ∀ k, Decidable (decodes k)
   supports : Algorithm → Prop
   supportsAlgorithm : ∀ a, Decidable (supports a)
   authenticJwt : Jwt f → Prop
@@ -319,6 +376,73 @@ def permittedAlgorithm : Algorithm → Prop
 
 instance (a : Algorithm) : Decidable (permittedAlgorithm a) := by
   cases a <;> unfold permittedAlgorithm <;> infer_instance
+
+/-- §11.5.2 step 4: "Verify iss is a valid server identifier Section 11.1.1." -/
+def Interface.validIssuer (api : Interface f) (issuer : Name) : Prop :=
+  Identifiers.serverIdentifier (api.text issuer) = true
+
+def Interface.issuerOK (api : Interface f) (issuer : Name) : Decidable (api.validIssuer issuer) := by
+  unfold Interface.validIssuer
+  infer_instance
+
+/-- §5.2: an agent identifier is `aauth:local@domain` in the domain of the agent
+    provider that issued the agent token. -/
+def Interface.validAgent (api : Interface f) (provider agent : Name) : Prop :=
+  Identifiers.agentOfProvider (api.text provider) (api.text agent) = true
+
+def Interface.agentOK (api : Interface f) (provider agent : Name) :
+    Decidable (api.validAgent provider agent) := by
+  unfold Interface.validAgent
+  infer_instance
+
+/-- §§5.2 and 11.1.1: "Implementations MUST perform exact string comparison" on agent
+    and server identifiers. The machines compare interned names, so two names are equal
+    exactly when their characters are. -/
+def Interface.ExactComparison (api : Interface f) : Prop :=
+  ∀ a b : Name, api.text a = api.text b → a = b
+
+theorem Interface.exact_comparison (api : Interface f) (exact : api.ExactComparison)
+    (a b : Name) : a = b ↔ api.text a = api.text b :=
+  ⟨fun same => same ▸ rfl, exact a b⟩
+
+/-- The algorithm §11.3.1 determines for a key from its JWK `alg` member. -/
+def Interface.keyAlgorithm (api : Interface f) (key : Key) : Algorithm :=
+  Algorithm.ofJose api.joseProhibited api.registeredAlgorithm (api.jwk key).alg
+
+/-- A key AAuth conveys or references is usable (§§11.3.1, 11.5.1): its algorithm is the
+    one its `alg` member determines, that algorithm is present, fully specified and not
+    refused, its `kty` and `crv` agree with it, and the JWK decodes to a public key. -/
+def Interface.jwkOK (api : Interface f) (key : Key) : Prop :=
+  key.algorithm = api.keyAlgorithm key ∧ permittedAlgorithm key.algorithm ∧
+    (api.jwk key).agrees api.otherAgrees = true ∧ api.decodes key
+
+def Interface.keyOK (api : Interface f) (key : Key) : Decidable (api.jwkOK key) := by
+  unfold Interface.jwkOK
+  haveI := api.decodesOK key
+  infer_instance
+
+/-- Every identifier §§11.3.1 and 11.5.1 name as unusable is refused, whatever the
+    registry and interning the adapter supplies; so is an absent `alg`. -/
+theorem refused_algorithm_not_permitted (joseProhibited : Text → Bool) (registered : Text → Name)
+    (name : Text) (refused : name ∈ refusedAlgorithmNames) :
+    ¬ permittedAlgorithm (Algorithm.ofJose joseProhibited registered (some name)) := by
+  simp only [refusedAlgorithmNames, List.mem_cons, List.not_mem_nil, or_false] at refused
+  rcases refused with rfl | rfl | rfl | rfl | rfl <;>
+    simp [Algorithm.ofJose, refusedAlgorithmNames, permittedAlgorithm]
+
+theorem absent_algorithm_not_permitted (joseProhibited : Text → Bool) (registered : Text → Name) :
+    ¬ permittedAlgorithm (Algorithm.ofJose joseProhibited registered none) := by
+  simp [Algorithm.ofJose, permittedAlgorithm]
+
+theorem prohibited_algorithm_not_permitted (joseProhibited : Text → Bool)
+    (registered : Text → Name) (name : Text) (prohibited : joseProhibited name = true) :
+    ¬ permittedAlgorithm (Algorithm.ofJose joseProhibited registered (some name)) ∨
+      name = ['E', 'd', '2', '5', '5', '1', '9'] ∨ name = ['E', 'S', '2', '5', '6'] := by
+  by_cases ed : name = ['E', 'd', '2', '5', '5', '1', '9']
+  · exact .inr (.inl ed)
+  · by_cases es : name = ['E', 'S', '2', '5', '6']
+    · exact .inr (.inr es)
+    · exact .inl (by simp [Algorithm.ofJose, ed, es, prohibited, permittedAlgorithm])
 
 def jwtShape (kind : TokenKind) (metadata : Metadata) (c : Common) : Prop :=
   c.typ = kind ∧ c.dwk = metadata ∧ permittedAlgorithm c.alg
