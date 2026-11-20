@@ -2,11 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
-public import FictionetCore.Groups.Time_due
-public import FictionetCore.Groups.Time_earliest
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.receive_Window
+public import FictionetEngineTcp.Groups.host_sooner
+public import FictionetEngineTcp.Groups.host_due
 public import FictionetEngineTcp.Groups.host_Tcp_wake_of
 public import FictionetEngineTcp.Groups.TcpConnection_output_room
 @[expose] public section
@@ -50,7 +50,7 @@ def host.Tcp.service_loop
       host.Tcp.wake_of fictionet_coreendpointsIpInst
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst WorldInst self «at»
-    let b ← fictionet_core.Time.due o now
+    let b ← host.due o now
     let (self1, did1) ←
       if b
       then
@@ -65,7 +65,7 @@ def host.Tcp.service_loop
       host.Tcp.wake_of fictionet_coreendpointsIpInst
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst WorldInst self1 «at»
-    let earliest1 ← fictionet_core.Time.earliest earliest o1
+    let earliest1 ← host.sooner earliest o1
     let at1 ← «at» + 1#usize
     host.Tcp.service_loop fictionet_coreendpointsIpInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -89,7 +89,7 @@ def host.Tcp.service
   Result (Bool × (host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS
     IPQ USERQ DEFER))
   := do
-  let b ← fictionet_core.Time.due self.earliest now
+  let b ← host.due self.earliest now
   if b
   then
     let (self1, earliest, did) ←
