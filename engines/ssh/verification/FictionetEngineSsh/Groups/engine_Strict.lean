@@ -10,6 +10,7 @@ public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.ring_Slab
 public import FictionetEngineSsh.Groups.ring_Ring
+public import FictionetEngineSsh.Groups.engine_Arrival
 public import FictionetEngineSsh.Groups.engine_Place
 public import FictionetEngineSsh.Groups.engine_Opening
 public import FictionetEngineSsh.Groups.engine_PendingRequest
@@ -68,6 +69,9 @@ structure engine.Ssh (B : Type _) (W : Type _) (A : Type _) (Clause0_Num :
   held : ring.Ring (types.Msg B Clause0_Num)
   transport_ready : ring.Ring (types.Msg B Clause0_Num)
   inbox : ring.Ring (engine.Inbound B Clause0_Num)
+  arrivals : ring.Ring (engine.Arrival B)
+  kept_before : Std.Usize
+  inbox_payload : Std.U64
   notices : ring.Ring (types.Notice B)
   channels : ring.Slab (engine.Channel B)
   send_material : Option Clause0_Material

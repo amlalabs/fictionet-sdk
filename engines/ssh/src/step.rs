@@ -338,6 +338,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// `held_limit` such messages wait. Every other packet is answered with
     /// records only, so it never waits for this.
     fn held_full(&self) -> bool {
+        if !self.oldest_is_kept() {
+            // A USERAUTH_REQUEST waiting as a record.
+            return !self.held_room();
+        }
         let Some(p) = self.inbox.front() else {
             return false;
         };
@@ -346,6 +350,17 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Msg::UserauthRequest(_) => !self.held_room(),
             _ => false,
         }
+    }
+
+    /// `SshSpec.receiveRoom`: room for one more waiting packet, one more
+    /// kept whole and one more notice, with the records' payload under its
+    /// limit. Admission comes before the packet is taken, so it does not
+    /// depend on which packet comes next.
+    fn receive_room(&self) -> bool {
+        (self.inbox_len() < self.settings.inbox_limit)
+            & (self.inbox.len() < self.settings.kept_limit)
+            & (self.inbox_payload < self.settings.inbox_payload_limit)
+            & self.notice_room()
     }
 
     fn transport_room(&self) -> bool {
@@ -469,7 +484,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// `EngineStep.receive`: admission needs room for one inbox entry and
-    /// one notice.
+    /// one notice (`receive_room`).
     fn on_receive(
         &mut self,
         message: Msg<B, W::Num>,
@@ -478,7 +493,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if self.closed || self.peer_identification.is_none() || !self.identification_sent {
             return None;
         }
-        if self.inbox.len() >= self.settings.inbox_limit || !self.notice_room() {
+        if !self.receive_room() {
             return None;
         }
         self.receive(message, payload);
@@ -535,7 +550,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// `EngineStep.process`.
     fn on_process(&mut self) -> Option<Observation<B, W::Num, W::Material>> {
-        if self.closed || self.inbox.is_empty() || self.auth.busy {
+        if self.closed || self.inbox_len() == 0 || self.auth.busy {
             return None;
         }
         if self.transport_room()
@@ -553,6 +568,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         // `process` waits.
         if self.excess_head() {
             let _ = self.inbox.pop();
+            self.kept_taken();
             self.disconnect(crate::engine::PROTOCOL_ERROR);
             return Some(Observation::None);
         }

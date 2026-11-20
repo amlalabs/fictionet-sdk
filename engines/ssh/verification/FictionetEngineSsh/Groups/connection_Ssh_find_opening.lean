@@ -12,6 +12,7 @@ public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.ring_Slab
 public import FictionetEngineSsh.Groups.ring_Ring
+public import FictionetEngineSsh.Groups.engine_Arrival
 public import FictionetEngineSsh.Groups.engine_Place
 public import FictionetEngineSsh.Groups.engine_Opening
 public import FictionetEngineSsh.Groups.engine_PendingRequest
@@ -93,21 +94,22 @@ def connection.Ssh.allocate_loop
   (r1 : ring.Ring types.Ready) (r2 : ring.Ring (types.Msg B Clause1_Num))
   (r3 : ring.Ring (types.Msg B Clause1_Num))
   (r4 : ring.Ring (engine.Inbound B Clause1_Num))
-  (r5 : ring.Ring (types.Notice B)) (s1 : ring.Slab (engine.Channel B))
+  (r5 : ring.Ring (engine.Arrival B)) (i10 : Std.Usize) (i11 : Std.U64)
+  (r6 : ring.Ring (types.Notice B)) (s1 : ring.Slab (engine.Channel B))
   (o1 : Option Clause1_Material) (o2 : Option Clause1_Material)
   (o3 : Option (engine.Exchange B Clause1_Num Clause1_Material))
   (o4 : Option B) (o5 : Option (types.Ident B)) (o6 : Option B)
   (a : engine.Authentication B) (s2 : ring.Slab (engine.Opening B))
   (o7 : ring.Ordered (world.Forward B)) (o8 : ring.Ordered (world.Forward B))
-  (r6 : ring.Ring (engine.PendingGlobal B))
-  (r7 : ring.Ring (engine.PendingGlobal B)) (r8 : ring.Ring (engine.Spare B))
+  (r7 : ring.Ring (engine.PendingGlobal B))
+  (r8 : ring.Ring (engine.PendingGlobal B)) (r9 : ring.Ring (engine.Spare B))
   (s3 : engine.Settings) (t : W) (t1 : A) (count : Std.U64) (n : Std.U64) :
   Result (Option Std.U32)
   := do
   if n <= count
   then
-    let i10 ← lift (UScalar.cast .U64 core.num.U32.MAX)
-    if n <= i10
+    let i12 ← lift (UScalar.cast .U64 core.num.U32.MAX)
+    if n <= i12
     then
       let id ← lift (UScalar.cast .U32 n)
       let b2 ←
@@ -134,7 +136,10 @@ def connection.Ssh.allocate_loop
             held := r2,
             transport_ready := r3,
             inbox := r4,
-            notices := r5,
+            arrivals := r5,
+            kept_before := i10,
+            inbox_payload := i11,
+            notices := r6,
             channels := s1,
             send_material := o1,
             receive_material := o2,
@@ -146,9 +151,9 @@ def connection.Ssh.allocate_loop
             openings := s2,
             local_forwards := o7,
             remote_forwards := o8,
-            global_in := r6,
-            global_out := r7,
-            spare := r8,
+            global_in := r7,
+            global_out := r8,
+            spare := r9,
             settings := s3,
             world := t,
             accounts := t1
@@ -158,13 +163,15 @@ def connection.Ssh.allocate_loop
         let n1 ← n + 1#u64
         connection.Ssh.allocate_loop worldBytesInst worldWorldInst
           worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 s ei i7 i8 i9 r r1 r2 r3
-          r4 r5 s1 o1 o2 o3 o4 o5 o6 a s2 o7 o8 r6 r7 r8 s3 t t1 count n1
+          r4 r5 i10 i11 r6 s1 o1 o2 o3 o4 o5 o6 a s2 o7 o8 r7 r8 r9 s3 t t1
+          count n1
       else ok (some id)
     else
       let n1 ← n + 1#u64
       connection.Ssh.allocate_loop worldBytesInst worldWorldInst
         worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 s ei i7 i8 i9 r r1 r2 r3
-        r4 r5 s1 o1 o2 o3 o4 o5 o6 a s2 o7 o8 r6 r7 r8 s3 t t1 count n1
+        r4 r5 i10 i11 r6 s1 o1 o2 o3 o4 o5 o6 a s2 o7 o8 r7 r8 r9 s3 t t1 count
+        n1
   else ok none
 partial_fixpoint
 
@@ -187,11 +194,11 @@ def connection.Ssh.allocate
     self.receive_sequence self.unaccounted self.send_epoch self.receive_epoch
     self.transmitted self.sent_under_keys self.receive_keys_at self.strict
     self.ext_info self.now self.key_since self.random_index self.output
-    self.ready self.held self.transport_ready self.inbox self.notices
-    self.channels self.send_material self.receive_material self.exchange
-    self.session_id self.peer_identification self.service self.auth
-    self.openings self.local_forwards self.remote_forwards self.global_in
-    self.global_out self.spare self.settings self.world self.accounts count
-    0#u64
+    self.ready self.held self.transport_ready self.inbox self.arrivals
+    self.kept_before self.inbox_payload self.notices self.channels
+    self.send_material self.receive_material self.exchange self.session_id
+    self.peer_identification self.service self.auth self.openings
+    self.local_forwards self.remote_forwards self.global_in self.global_out
+    self.spare self.settings self.world self.accounts count 0#u64
 
 end fictionet_engine_ssh

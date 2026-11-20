@@ -43,7 +43,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4253 7.1 | first_kex_packet_follows states whether a guessed packet follows | `freshOffer`, `wrongGuess`, `receiveKexinit` |
 | 4253 7.1 | From own KEXINIT to NEWKEYS send only allowed transport, negotiation and exchange messages | `duringKex`, `transportSendAllowed`, `EngineStep.flushTransport`, `maySendService` |
 | 4253 7.1 | Do not send service request/accept or another KEXINIT in that interval | `duringKex`, `transportSendAllowed` |
-| 4253 7.1 | Continue receiving in-flight service messages before the peer KEXINIT during rekey, up to the engine's limit (see "Deviation from RFC 4253 section 7.1") | `mayReceiveService`, `receive`, `process`, `Config.readyLimit`, `Message.held`, `readyBatchRoom` |
+| 4253 7.1 | Continue receiving in-flight service messages before the peer KEXINIT during rekey, up to the engine's limits (see "Deviation from RFC 4253 section 7.1") | `mayReceiveService`, `receive`, `process`, `Config.readyLimit`, `Message.held`, `readyBatchRoom`, `Config.inboxLimit`, `Config.keptLimit`, `Config.inboxPayloadLimit`, `Message.kept`, `receiveRoom` |
 | 4253 7.2 | Use the exchange hash for the specified K/H/letter/session-id key derivation | `Crypto.hash`, `Kex.hash`, `deriveKey`, `deriveMaterial` |
 | 4253 7.2 | Take key bytes from hash beginning; extend long keys | `deriveKey`, `extendKey` |
 | 4253 7.3 | Switch send keys after sending NEWKEYS, receive keys after receiving it | `emit`, `sentEffects`, `receiveNewkeys` |
@@ -112,8 +112,15 @@ party MUST be prepared to process an arbitrary number of messages that may
 be in-flight before receiving a SSH_MSG_KEXINIT message from the other
 party."
 
-The engine processes a bounded number, not an arbitrary one. The bound is
-`Config.readyLimit`, 65536 by default and at most 1048576
+The engine processes a bounded number, not an arbitrary one. The peer's
+in-flight messages wait in one of two places, and each has its bound: the
+answers they are owed wait in `State.ready`, and while processing waits for
+an authentication reply to be sent, the packets themselves wait in
+`State.inbox`.
+
+### The answers
+
+The bound is `Config.readyLimit`, 65536 by default and at most 1048576
 (`Config.TableBounds`).
 
 Why there is a bound. From our KEXINIT until our NEWKEYS no service message
@@ -145,6 +152,49 @@ requests and opens) are kept whole and counted separately
 
 The same bound applies outside a key exchange, where it is not a deviation:
 answers leave as fast as the stream takes them.
+
+### The packets, during authentication
+
+The bound is `Config.inboxLimit` packets, 65536 by default and at most
+1048576 (`Config.TableBounds`). Of these, at most `Config.keptLimit` (32 by
+default) are kept whole (`Message.kept`), and the payload of the others is
+at most `Config.inboxPayloadLimit` octets, 1048576 by default and at most
+2^32 - 1 (`recordPayload`).
+
+Why there is a bound. After a USERAUTH_REQUEST the server processes no
+further packet until its reply has been sent (RFC 4252 section 5.1,
+`processEnabled`, `State.auth.busy`). From our KEXINIT until our NEWKEYS
+that reply cannot be sent (`maySendService`), so the peer's packets in
+flight wait in `State.inbox`, unprocessed. They hold the peer's bytes, and
+an unbounded number of them would need unbounded memory.
+
+What happens at the bound. `receiveRoom` is false, and no further packet is
+pulled from the stream. If the peer's KEXINIT is behind the waiting packets,
+the exchange cannot finish, the reply cannot be sent and processing cannot
+resume: the connection makes no progress until it is closed
+(`EngineStep.disconnect`, `transportLost`, or the peer's timeout). No packet
+is dropped, processed out of order or refused with an error at the bound.
+
+Which peers reach it. A client waiting for an authentication reply may send
+more requests: "The client MAY send several authentication requests without
+waiting for responses from previous requests" (RFC 4252 section 5.1).
+Processing reads nothing of a USERAUTH_REQUEST but the request, so the
+engine keeps each as a record of 24 octets (`Message.kept` is false for it),
+and 65536 of them take 1.5 MiB. For these requests the bound is reached only
+with 65536 of them, or more than a megabyte of their payload, in flight ahead
+of the peer's KEXINIT. Every other packet is kept whole with its payload,
+since processing may hand the payload to the application
+(`Notice.serviceMessage`) or keep its byte strings. In this interval a client
+sends such packets only after the request that ends authentication: "Any
+non-authentication messages sent by the client after the request that
+resulted in SSH_MSG_USERAUTH_SUCCESS being sent MUST be passed to the
+service being run on top of this protocol" (RFC 4252 section 5.1). A client
+that sends more than `keptLimit` of them before it reads the reply, while we
+rekey, reaches the bound.
+
+The same bounds apply outside a key exchange, where they are not a
+deviation: the reply leaves as soon as the stream takes it, and processing
+resumes.
 -/
 
 namespace SshSpec
@@ -554,8 +604,29 @@ structure Config where
   /-- RFC 4253 sections 4, 6 and 11.4: pending service packets. The
   previous receive rule admitted an arbitrarily long finite prefix without
   processing any packet. Stop pulling the byte stream when this queue is
-  full; do not reject a valid packet or advance its sequence number. -/
-  inboxLimit : Nat := 32
+  full; do not reject a valid packet or advance its sequence number.
+
+  DEVIATION from RFC 4253 section 7.1 ("after sending a SSH_MSG_KEXINIT
+  message, each party MUST be prepared to process an arbitrary number of
+  messages that may be in-flight before receiving a SSH_MSG_KEXINIT message
+  from the other party"): while an authentication reply waits to be sent,
+  processing waits (RFC 4252 section 5.1, `processEnabled`), and during the
+  exchange that reply cannot be sent (`maySendService`), so the peer's
+  in-flight packets wait here. This, with `keptLimit` and
+  `inboxPayloadLimit`, is the engine's limit on their number. A
+  USERAUTH_REQUEST is kept as a record of 24 octets (`Message.kept` is false
+  for it), and 65536 records take 1.5 MiB. The file's header, "Deviation
+  from RFC 4253 section 7.1", says what happens at the limit. -/
+  inboxLimit : Nat := 65536
+  /-- Of the pending service packets, those kept whole with their payload
+  (`Message.kept`): every message but a USERAUTH_REQUEST. Stop pulling the
+  byte stream while this many wait. -/
+  keptLimit : Nat := 32
+  /-- The payload octets of the pending service packets that are not kept
+  whole (`recordPayload`). Such a packet's record keeps parts of the packet,
+  so this bounds the peer's bytes the records hold. Stop pulling the byte
+  stream once they reach it. At most 2^32 - 1 (`Config.TableBounds`). -/
+  inboxPayloadLimit : Nat := 1048576
   /-- RFC 4253 section 11.3: notices for the application, among them every
   DEBUG message with always_display set, which "SHOULD be displayed". Such
   a message is consumed by `receive` itself and never enters the inbox, so
@@ -649,12 +720,13 @@ def offerValid (c : Config) (epoch : Nat) : Prop :=
 sizes a table the engine lays out once, one slot per entry, so a limit
 the machine cannot address is not a configuration. Trusted growth the
 spec does not bound (a channel's requests awaiting the peer's reply, the
-forwardings) has no such limit. -/
+forwardings) has no such limit. The engine counts a waiting record's
+payload in 32 bits, so `inboxPayloadLimit` is at most 2^32 - 1. -/
 def Config.TableBounds (c : Config) : Prop :=
   c.inboxLimit ≤ 1048576 ∧ c.noticeLimit ≤ 1048576 ∧ c.transportLimit ≤ 1048576 ∧
   c.outputLimit ≤ 1048576 ∧ c.readyLimit ≤ 1048576 ∧ c.globalLimit ≤ 1048576 ∧
   c.requestLimit ≤ 1048576 ∧ c.channelLimit ≤ 1048576 ∧ c.bufferLimit ≤ 1048576 ∧
-  c.heldLimit ≤ 1048576
+  c.heldLimit ≤ 1048576 ∧ c.keptLimit ≤ 1048576 ∧ c.inboxPayloadLimit ≤ 4294967295
 
 /-- RFC 4254 section 5.2: a data message, ordinary (`none`) or extended with its code. -/
 def dataMsg (peer : UInt32) (kind : Option UInt32) (bytes : Bytes) : Message :=
@@ -689,7 +761,9 @@ the storage boundary. RFC 4254 sections 5.1, 5.2 and 6.6: room for at least one 
 one received segment, so a local open and a data packet can each be taken. RFC 4254 section
 5.2: data encodes in at most its length plus 13 octets (`Config.DataBounds`), so the
 `splitCut` prefix of data fits every payload limit. Room for at least one message kept
-whole (`Config.heldLimit`), so SERVICE_ACCEPT and an authentication reply can be queued. -/
+whole (`Config.heldLimit`), so SERVICE_ACCEPT and an authentication reply can be queued.
+Room for at least one received packet kept whole and some records' payload
+(`Config.keptLimit`, `Config.inboxPayloadLimit`), so a packet can be received. -/
 def Config.Valid (c : Config) : Prop :=
   c.algorithms.Valid ∧ c.codec.identificationValid c.identification = true ∧
   c.identification.proto = «name» "2.0" ∧ (∀ epoch, offerValid c epoch) ∧
@@ -708,7 +782,7 @@ def Config.Valid (c : Config) : Prop :=
     ∀ m ∈ plan, m = «name» "publickey" ∨ m = «name» "password" ∨
       (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
   0 < c.inboxLimit ∧ 0 < c.noticeLimit ∧ 0 < c.transportLimit ∧ 0 < c.outputLimit ∧
-  c.requestLimit + 1 ≤ c.readyLimit ∧ 0 < c.heldLimit ∧
+  c.requestLimit + 1 ≤ c.readyLimit ∧ 0 < c.heldLimit ∧ 0 < c.keptLimit ∧ 0 < c.inboxPayloadLimit ∧
   0 < c.channelLimit ∧ 0 < c.bufferLimit ∧ c.TableBounds ∧ c.DataBounds
 
 /-- Owner decision 7: under a valid configuration the `splitCut` prefix of any data fits
@@ -717,7 +791,7 @@ theorem Config.Valid.split_fits {c : Config} (valid : c.Valid) (material : Optio
     (peer : UInt32) (kind : Option UInt32) (bytes : Bytes) :
     c.codec.sendFits material (dataMsg peer kind (bytes.take (splitCut c material))) = true ∧
       32755 ≤ splitCut c material := by
-  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
   have l := limit material
   have e := size.1 peer kind (bytes.take (splitCut c material))
   have t : (bytes.take (splitCut c material)).length ≤ splitCut c material := by simp
@@ -732,7 +806,7 @@ theorem Config.Valid.cut_lt {c : Config} (valid : c.Valid) (material : Option Ma
     (peer : UInt32) (kind : Option UInt32) (bytes : Bytes)
     (nofit : c.codec.sendFits material (dataMsg peer kind bytes) = false) :
     splitCut c material < bytes.length := by
-  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
   have l := limit material
   have e := size.1 peer kind bytes
   unfold Codec.sendFits at nofit
@@ -747,7 +821,7 @@ theorem Config.Valid.cut_valid {c : Config} (valid : c.Valid) {peer : UInt32}
     (pos : 0 < n) (inside : n < bytes.length) :
     c.codec.messageSendValid (dataMsg peer kind (bytes.take n)) = true ∧
       c.codec.messageSendValid (dataMsg peer kind (bytes.drop n)) = true := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
   exact size.2 peer kind bytes ok n pos inside
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
@@ -2328,15 +2402,39 @@ def requestFull (c : Config) (s : State) : Bool :=
     | _ => false
   | [] => false
 
+/-- Whether the engine keeps a received service packet whole, with its
+payload. `process` reads nothing of a USERAUTH_REQUEST but the request
+(never its payload), so the engine keeps one as a small record instead.
+Every other packet is kept whole, since `process` may hand its payload to
+the application (`Notice.serviceMessage`) or keep its byte strings;
+`Config.keptLimit` bounds how many wait. -/
+def Message.kept : Message → Bool
+  | .userauthRequest .. => false
+  | _ => true
+
+/-- The payload octets of the waiting packets that are not kept whole
+(`Config.inboxPayloadLimit`). -/
+def recordPayload (s : State) : Nat :=
+  ((s.inbox.filter (fun p => !Message.kept p.packet.message)).map (·.packet.payload.length)).sum
+
 /-- RFC 4253 sections 4, 6, 11.3 and 11.4: admission happens before the next
 packet is pulled from the ordered stream. The packet may be a DEBUG message
 whose notice `receive` adds at once, so admission needs room for one notice
-as well as one inbox entry. Full storage leaves that packet with the
-provider. This is backpressure, not a protocol refusal. Transport flow
-control belongs to the provider. Packet processing and output and notice
-draining remain available. Other retained resources need their own admission rules. -/
+as well as one inbox entry, and for one packet kept whole
+(`Config.keptLimit`), with the records' payload under its limit
+(`Config.inboxPayloadLimit`): which packet comes next is not known before it
+is pulled. Full storage leaves that packet with the provider. This is
+backpressure, not a protocol refusal. Transport flow control belongs to the
+provider. Packet processing and output and notice draining remain available.
+Other retained resources need their own admission rules.
+
+DEVIATION from RFC 4253 section 7.1: these limits bound the peer's in-flight
+messages that wait while processing waits for an authentication reply (see
+"Deviation from RFC 4253 section 7.1" in the file's header). -/
 def receiveRoom (c : Config) (s : State) : Prop :=
-  s.inbox.length < c.inboxLimit ∧ s.notices.length < c.noticeLimit
+  s.inbox.length < c.inboxLimit ∧
+    (s.inbox.filter (fun p => Message.kept p.packet.message)).length < c.keptLimit ∧
+    recordPayload s < c.inboxPayloadLimit ∧ s.notices.length < c.noticeLimit
 
 /-- Reserve one transport reply before processing a packet or accepting a
 local generic message. Exchange packets do not need this reservation. -/

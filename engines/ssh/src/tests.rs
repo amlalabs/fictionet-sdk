@@ -376,6 +376,8 @@ fn settings() -> Settings {
         receive_window: 64,
         receive_max_packet: 32,
         inbox_limit: 8,
+        kept_limit: 8,
+        inbox_payload_limit: 1_048_576,
         notice_limit: 8,
         transport_limit: 8,
         output_limit: 8,
@@ -427,15 +429,36 @@ fn new_refuses_a_zero_channel_or_buffer_limit() {
         held_limit: 0,
         ..settings()
     }));
+    assert!(!builds(Settings {
+        kept_limit: 0,
+        ..settings()
+    }));
+    assert!(!builds(Settings {
+        inbox_payload_limit: 0,
+        ..settings()
+    }));
+    // A record counts its payload in 32 bits.
+    assert!(builds(Settings {
+        inbox_payload_limit: u64::from(u32::MAX),
+        ..settings()
+    }));
+    assert!(!builds(Settings {
+        inbox_payload_limit: u64::from(u32::MAX) + 1,
+        ..settings()
+    }));
 }
 
 /// Every table is allocated by `new`; a limit no table could be laid out
 /// with is refused instead of panicking in `Vec::with_capacity`.
 #[test]
 fn new_refuses_limits_past_limit_max() {
-    let over: [fn(usize) -> Settings; 10] = [
+    let over: [fn(usize) -> Settings; 11] = [
         |n| Settings {
             inbox_limit: n,
+            ..settings()
+        },
+        |n| Settings {
+            kept_limit: n,
             ..settings()
         },
         |n| Settings {
@@ -1878,6 +1901,174 @@ fn a_bound_port_reply_waits_as_a_record() {
     assert_eq!(data, vec![e.world.bound_port_data(40000).as_ref().to_vec()]);
 }
 
+fn engine_with(settings: Settings) -> Engine {
+    Ssh::new(
+        settings,
+        TestWorld {
+            plans: vec![vec![Method::Password]],
+            payload_limit_bytes: 32768,
+        },
+        Store::default(),
+    )
+    .expect("valid settings")
+}
+
+/// The client's password request, as `userauth` sends it.
+fn password_request(password: &[u8]) -> Msg<Buf, u64> {
+    Msg::UserauthRequest(Box::new(AuthRequest {
+        user: b(b"alice"),
+        service: b(b"ssh-connection"),
+        method: AuthMethod::Password {
+            password: b(password),
+        },
+    }))
+}
+
+/// RFC 4253 section 7.1 and RFC 4252 section 5.1: while an authentication
+/// reply waits for the end of a key re-exchange, processing waits, and the
+/// client's further requests in flight wait in the inbox as records.
+/// However many more there are than packets kept whole, the peer's KEXINIT
+/// behind them is reached, and the requests are then answered in order.
+#[test]
+fn authentication_requests_in_flight_during_a_rekey_reach_the_peers_kexinit() {
+    let requests = 16;
+    let mut e = engine_with(Settings {
+        inbox_limit: 64,
+        kept_limit: 4,
+        ..settings()
+    });
+    keyed(&mut e);
+    // The reply to this one cannot be sent before the exchange ends.
+    userauth(&mut e, b"guess");
+    assert!(e.auth.busy);
+    begin_rekey(&mut e);
+    for k in 0..requests {
+        let password: &[u8] = if k + 1 == requests {
+            b"secret"
+        } else {
+            b"guess"
+        };
+        receive(&mut e, password_request(password));
+    }
+    assert!(e.step(Input::Process).is_none());
+    assert_eq!(e.arrivals.len(), requests);
+    assert!(e.inbox.is_empty());
+    let mut sent = packets(&finish_rekey(&mut e));
+    for _ in 0..requests {
+        step(&mut e, Input::Process);
+        sent.extend(packets(&flush(&mut e)));
+    }
+    let newkeys = sent.iter().position(|p| p.3 == 21).expect("NEWKEYS sent");
+    let after: Vec<u8> = sent[newkeys + 1..].iter().map(|p| p.3).collect();
+    // 51 for USERAUTH_FAILURE, 52 for USERAUTH_SUCCESS.
+    let mut answered = vec![51; requests];
+    answered.push(52);
+    assert_eq!(after, answered);
+    assert!(e.auth.accepted);
+    assert_eq!(e.inbox_len(), 0);
+    assert!(!e.closed);
+}
+
+/// The limit on the payload the waiting authentication requests keep
+/// (`Settings::inbox_payload_limit`): at it no further packet is taken.
+/// Nothing is dropped, and once the waiting reply has been sent and a
+/// record processed, packets are taken again.
+#[test]
+fn receiving_waits_at_the_inbox_payload_limit() {
+    // Each packet `receive` gives has a payload of seven octets.
+    let mut e = engine_with(Settings {
+        inbox_payload_limit: 20,
+        ..settings()
+    });
+    keyed(&mut e);
+    userauth(&mut e, b"guess");
+    for _ in 0..3 {
+        receive(&mut e, password_request(b"guess"));
+    }
+    let late = || Input::Receive {
+        message: password_request(b"secret"),
+        payload: b(b"payload"),
+    };
+    assert!(e.step(late()).is_none());
+    assert_eq!(e.arrivals.len(), 3);
+    assert!(!e.closed);
+    flush(&mut e);
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert!(e.step(late()).is_some());
+    assert_eq!(e.arrivals.len(), 3);
+    for _ in 0..3 {
+        flush(&mut e);
+        step(&mut e, Input::Process);
+    }
+    flush(&mut e);
+    assert!(e.auth.accepted);
+    assert!(!e.closed);
+}
+
+/// Authentication requests waiting as records and packets kept whole are
+/// processed in the order they arrived.
+#[test]
+fn records_and_kept_packets_are_processed_in_arrival_order() {
+    let mut e = engine();
+    keyed(&mut e);
+    userauth(&mut e, b"guess");
+    let unknown = || Msg::Unrecognized {
+        number: 70,
+        body: b(b""),
+    };
+    receive(&mut e, password_request(b"guess"));
+    receive(&mut e, unknown());
+    receive(&mut e, password_request(b"guess"));
+    receive(&mut e, unknown());
+    assert_eq!(e.arrivals.len(), 2);
+    assert_eq!(e.inbox.len(), 2);
+    let mut sent = Vec::new();
+    for _ in 0..4 {
+        sent.extend(packets(&flush(&mut e)));
+        step(&mut e, Input::Process);
+    }
+    sent.extend(packets(&flush(&mut e)));
+    // 51 for USERAUTH_FAILURE, 3 for UNIMPLEMENTED.
+    let answers: Vec<u8> = sent
+        .iter()
+        .map(|p| p.3)
+        .filter(|n| *n == 51 || *n == 3)
+        .collect();
+    assert_eq!(answers, vec![51, 51, 3, 51, 3]);
+    assert_eq!(e.inbox_len(), 0);
+    assert!(!e.closed);
+}
+
+/// The packets kept whole have their own limit (`Settings::kept_limit`):
+/// at it no further packet is taken, a USERAUTH_REQUEST included, until
+/// one is processed.
+#[test]
+fn receiving_waits_at_the_kept_limit() {
+    let mut e = engine_with(Settings {
+        kept_limit: 2,
+        ..settings()
+    });
+    keyed(&mut e);
+    userauth(&mut e, b"guess");
+    let unknown = || Msg::Unrecognized {
+        number: 70,
+        body: b(b""),
+    };
+    receive(&mut e, unknown());
+    receive(&mut e, unknown());
+    assert_eq!(e.inbox.len(), 2);
+    let late = || Input::Receive {
+        message: password_request(b"secret"),
+        payload: b(b"payload"),
+    };
+    assert!(e.step(late()).is_none());
+    flush(&mut e);
+    assert!(matches!(step(&mut e, Input::Process), Observation::None));
+    assert_eq!(e.inbox.len(), 1);
+    assert!(e.step(late()).is_some());
+    assert!(!e.closed);
+}
+
 /// A waiting record is twelve octets, so the spec's default of 65536
 /// records (`SshSpec.Config.readyLimit`) is under a megabyte.
 #[test]
@@ -1885,6 +2076,16 @@ fn a_ready_record_is_twelve_octets() {
     use core::mem::size_of;
     assert!(size_of::<Option<Ready>>() <= 12);
     assert!(65536 * size_of::<Option<Ready>>() < 1_000_000);
+}
+
+/// A waiting authentication request is a record of 24 octets whatever the
+/// buffer handle, so the spec's default of 65536 (`SshSpec.Config.inboxLimit`)
+/// takes 1.5 MiB.
+#[test]
+fn an_authentication_request_record_is_24_octets() {
+    use core::mem::size_of;
+    assert!(size_of::<Option<crate::engine::Arrival<Buf>>>() <= 24);
+    assert!(65536 * size_of::<Option<crate::engine::Arrival<Buf>>>() <= 1_572_864);
 }
 
 /// Every queued item stays under 128 bytes with a 32-byte buffer handle,
