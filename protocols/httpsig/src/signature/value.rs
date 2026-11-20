@@ -358,7 +358,9 @@ fn write_normalized(value: &[u8], mode: ByteMode, out: &mut [u8]) -> Result<usiz
         }
         let byte = value[index];
         if byte == b'\r' {
-            append(out, &mut pos, &value[run..index])?;
+            // RFC 9112 §5.2: obs-fold = OWS CRLF RWS. The whitespace before the
+            // CRLF is part of the fold that one SP replaces (RFC 9421 §2.1).
+            append(out, &mut pos, &value[run..ows_start(value, run, index)])?;
             index = obs_fold_end(value, index)?;
             append(out, &mut pos, b" ")?;
             run = index;
@@ -398,14 +400,19 @@ const fn obs_fold_end(value: &[u8], index: usize) -> Result<usize, Error> {
 
 fn trim(value: &[u8]) -> &[u8] {
     let mut left = 0;
-    let mut right = value.len();
+    let right = value.len();
     while left < right && ows(value[left]) {
         left += 1;
     }
+    &value[left..ows_start(value, left, right)]
+}
+
+/// Where the run of SP and HTAB that ends at `right` starts, no earlier than `left`.
+const fn ows_start(value: &[u8], left: usize, mut right: usize) -> usize {
     while left < right && ows(value[right - 1]) {
         right -= 1;
     }
-    &value[left..right]
+    right
 }
 
 const fn ows(value: u8) -> bool {

@@ -240,10 +240,9 @@ const fn validate_signatures(nodes: &[Node], mut member: usize) -> Result<(), Er
             return Ok(());
         }
         let entry = &nodes[member];
+        // RFC 9421 §4.2 requires a Byte Sequence and defines no parameters; it
+        // does not make their presence an error (RFC 9651 §2.3).
         if !matches!(entry.value, Value::Item(Bare::Bytes(_))) {
-            return Err(Error::Invalid);
-        }
-        if entry.params != NONE {
             return Err(Error::Invalid);
         }
         member = entry.next;

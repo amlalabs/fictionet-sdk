@@ -167,6 +167,36 @@ def binaryContext : Context :=
 example : project noStructuredFields binaryContext ⟨[⟨"x", [.bs]⟩], []⟩ =
     .ok [":gA==:, :YiwgYw==:"] := by cbv
 
+/-- RFC 9421 §2.1's own example: `X-Obs-Fold-Header: Obsolete CRLF "    line folding."`. -/
+example : unfold (octets "Obsolete\r\n    line folding.") = octets "Obsolete line folding." := by
+  cbv
+
+/-- The whitespace before CRLF is part of the fold (RFC 9112 §5.2 `OWS CRLF RWS`). -/
+example : unfold (octets "a \t\r\n b") = octets "a b" := by cbv
+
+example : unfold (octets "a\r\n \r\n\tb") = octets "a  b" := by cbv
+
+/-- CRLF without following whitespace is not a fold; whitespace not before a
+    fold is kept. -/
+example : unfold (octets "a \r\nb  c ") = octets "a \r\nb  c " := by cbv
+
+def foldedContext : Context :=
+  { target := {
+    control := .response 200
+    headers := [("Summary", octets " \tTab \r\n \tFolded \t")] } }
+
+example : project noStructuredFields foldedContext
+    ⟨[⟨"summary", []⟩, ⟨"summary", [.bs]⟩], []⟩ =
+    .ok ["Tab Folded", ":VGFiIEZvbGRlZA==:"] := by cbv
+
+/-- RFC 9421 §4.2: the member's value is a Byte Sequence; parameters on it
+    are not an error. -/
+example : parseSignatureFields [octets "a=()"] [octets "a=:AQ==:;x=1"] =
+    .ok [("a", ⟨[], []⟩, [1])] := by cbv
+
+example : parseSignatureFields [octets "a=()"] [octets "a=\"AQ==\""] =
+    .error .malformedField := by cbv
+
 example : parseSignatureFields [octets "a=(\"@method\");created=42, b=()"]
     [octets "b=:AA==:", octets "a=:AQ==:"] =
     .ok [("a", ⟨plainComponents ["@method"], [("created", .integer 42)]⟩, [1]),
