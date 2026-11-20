@@ -5,7 +5,8 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_core::Source;
-use fictionet_core::routes::{Action, Address, Prefix, Route, Router};
+use fictionet_core::net::Address;
+use fictionet_core::routes::{Action, Prefix, Route, Router};
 use std::hint::black_box;
 
 fn main() {

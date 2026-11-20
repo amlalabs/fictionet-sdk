@@ -374,7 +374,7 @@ theorem dispatch4_redirect4 {Draft : Type} {draft : Draft → List U8} {Q S F H 
   have gb : g.val < 2 ^ 32 := by scalar_tac
   have gw : (BitVec.ofNat 32 (FictionetSpec.Ip.be32 (held bytes payload) 4)).toNat = g.val := by
     rw [BitVec.toNat_ofNat, ← gv, Nat.mod_eq_of_lt gb]
-  have msg : IpSpec.Message.redirect (isV6 (types.Address.V4 d)) (addr (.V4 src))
+  have msg : IpSpec.Message.redirect (isV6 (fictionet_core.net.header.Address.V4 d)) (addr (.V4 src))
       (addr (.V4 d)) (tos.map (·.val)) (addr (.V4 g)) =
       .redirect false cs.source (IpSpec.destination4 ((held bytes payload).drop 8))
         (if (BitVec.ofNat 8 (FictionetSpec.Ip.byteAt (held bytes payload) 1)).toNat ≥ 2 then
@@ -1013,15 +1013,16 @@ theorem too_big4_named {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
         (m.pathEntry false (a4 i1) (a4 i2) tos.val (conf s.config Q S F H).mtu4).mtu := by
     rw [lowV, entryV, UScalar.lt_equiv]; simp
   -- The charges.
-  have oct4 : ∀ a : types.Address, isV6 a = false → a.octets = ok 4#u64 := by
+  have oct4 : ∀ a : fictionet_core.net.header.Address, isV6 a = false →
+      fictionet_core.endpoints.Address.octets a = ok 4#u64 := by
     intro a ha; cases a with
     | V4 _ => rfl
     | V6 _ => simp [isV6] at ha
-  have nine : ∀ a b : types.Address, isV6 a = false → isV6 b = false →
+  have nine : ∀ a b : fictionet_core.net.header.Address, isV6 a = false → isV6 b = false →
       (do
-        let i5 ← a.octets
+        let i5 ← fictionet_core.endpoints.Address.octets a
         let i6 ← 1#u64 + i5
-        let i7 ← b.octets
+        let i7 ← fictionet_core.endpoints.Address.octets b
         i6 + i7 : Result U64) = ok 9#u64 := by
     intro a b ha hb
     rw [oct4 a ha, oct4 b hb]
@@ -1032,18 +1033,18 @@ theorem too_big4_named {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
     apply UScalar.eq_of_val_eq
     simp at xv yv ⊢; omega
   obtain ⟨added, hadded, addedv⟩ : ∃ a : U64, (if at_ ≥ H then do
-      let i5 ← (types.Address.V4 i1).octets
+      let i5 ← fictionet_core.endpoints.Address.octets (fictionet_core.net.header.Address.V4 i1)
       let i6 ← 1#u64 + i5
-      let i7 ← (types.Address.V4 i2).octets
+      let i7 ← fictionet_core.endpoints.Address.octets (fictionet_core.net.header.Address.V4 i2)
       i6 + i7
     else ok 0#u64) = ok a ∧ a.val = if at_ ≥ H then 9 else 0 := by
     split
     · exact ⟨9#u64, nine _ _ rfl rfl, rfl⟩
     · exact ⟨0#u64, rfl, rfl⟩
   obtain ⟨nc, hnc, ncv⟩ : ∃ a : U64, (if red < UScalar.cast .U64 e.mtu then do
-      let i5 ← e.source.octets
+      let i5 ← fictionet_core.endpoints.Address.octets e.source
       let i6 ← 1#u64 + i5
-      let i7 ← e.destination.octets
+      let i7 ← fictionet_core.endpoints.Address.octets e.destination
       i6 + i7
     else ok 0#u64) = ok a ∧ a.val = if red < UScalar.cast .U64 e.mtu then 9 else 0 := by
     split

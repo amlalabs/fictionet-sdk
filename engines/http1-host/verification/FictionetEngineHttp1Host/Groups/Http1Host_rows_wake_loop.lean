@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Time_earliest
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetEngineHttp1Host.Groups.sooner
 public import FictionetEngineHttp1Host.Groups.Http1Host
 public import FictionetEngineHttp1Host.Groups.Http1Host_wake_of
 @[expose] public section
@@ -51,7 +51,7 @@ def Http1Host.rows_wake_loop
         fictionet_engine_http1fieldsHeadInst
         fictionet_proto_http1http1sendKnowledgeInst corecloneCloneInst1
         fictionet_engine_http1ClockInst corecloneCloneInst2 self «at»
-    let earliest1 ← sooner earliest o
+    let earliest1 ← fictionet_core.Time.earliest earliest o
     let at1 ← «at» + 1#usize
     Http1Host.rows_wake_loop coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst

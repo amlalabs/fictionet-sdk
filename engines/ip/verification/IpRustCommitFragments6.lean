@@ -319,7 +319,7 @@ theorem fragment_frame6_plain_spec {Draft : Type} (inst : buffer.Buffer B Draft)
     {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
     (first : send.Head) (src dst : U128) (hs : first.source = .V6 src)
     (hd : first.destination = .V6 dst) (id : U32) (hext : first.ext6 = .Fragment id)
-    (next : types.Address) (icmp : Option (Array U8 8#usize)) (body : types.Held B)
+    (next : fictionet_core.net.header.Address) (icmp : Option (Array U8 8#usize)) (body : types.Held B)
     (hb : HeldIn bytes body) (plan : send6.Plan6) (k a b : U64) (p0 : plan.«prefix».val = 0)
     (hst : send6.Plan6.start plan k = ok a) (hen : send6.Plan6.«end» plan k = ok b)
     (hk : k.val + 1 < 2 ^ 64) (ab : a.val ≤ b.val)
@@ -473,7 +473,7 @@ def cost6 (hop P L Ch C : Nat) (keeps : Nat → Prop) [DecidablePred keeps] (j :
 
 /-- The charge loop of `commit_fragments6` from fragment `k`: the dropped
 rows pass through and every fragment `j` from `k` on adds `cost6`. -/
-theorem commit_fragments6_loop0_spec (next : types.Address) (P Fd L Ch C : U64) (history : Bool)
+theorem commit_fragments6_loop0_spec (next : fictionet_core.net.header.Address) (P Fd L Ch C : U64) (history : Bool)
     (d : send.Dropped) (hC : C.val < 2 ^ 16) (hCh : Ch.val < 2 ^ 32) (hP : P.val ≤ 65535)
     (ends : ∀ j, j < C.val → j * Ch.val ≤ planEnd6 L.val Ch.val C.val j ∧
       planEnd6 L.val Ch.val C.val j ≤ L.val) (hL : L.val ≤ 65535) :
@@ -646,8 +646,8 @@ theorem frame_loop_spec {Draft : Type} {Q S F H : Usize}
 with the frames `fragment_frame6` builds for the fragment head `first`. -/
 theorem commit_fragments6_loop1_spec {Draft : Type} {Q S F H : Usize}
     (inst : buffer.Buffer B Draft) {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
-    (next : types.Address) (body : types.Held B) (icmp : Option (Array U8 8#usize))
-    (P Fd L Ch C : U64) (history : Bool) (new : U64) (a1 a2 : types.Address)
+    (next : fictionet_core.net.header.Address) (body : types.Held B) (icmp : Option (Array U8 8#usize))
+    (P Fd L Ch C : U64) (history : Bool) (new : U64) (a1 a2 : fictionet_core.net.header.Address)
     (i6 i7 i8 : U8) (b : Bool) (i9 : U16) (i10 : U32) (a3 : Array U8 40#usize) (i11 : Usize)
     (id : U32) (frs : Nat → engine.Frame B)
     (hfr : ∀ (j : U64), j.val < C.val →

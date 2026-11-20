@@ -8,7 +8,7 @@ variable {B : Type}
 
 theorem failed_gateway_loop_frame {Q S F H : Usize}
     (s : engine.Ip B Q S F H) (X : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q)
-    (Y : U64) (g : types.Address) :
+    (Y : U64) (g : fictionet_core.net.header.Address) :
     ∀ n (i : Usize), s.failed.len.val - i.val = n →
       engine.Ip.failed_gateway_loop { s with icmp := X, storage := Y } g i =
         engine.Ip.failed_gateway_loop s g i
@@ -30,7 +30,7 @@ theorem failed_gateway_loop_frame {Q S F H : Usize}
 theorem failed_gateway_frame {Draft : Type} {Q S F H : Usize}
     (inst : buffer.Buffer B Draft) (s : engine.Ip B Q S F H)
     (X : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q) (Y : U64)
-    (g : types.Address) :
+    (g : fictionet_core.net.header.Address) :
     engine.Ip.failed_gateway inst { s with icmp := X, storage := Y } g =
       engine.Ip.failed_gateway inst s g := by
   exact failed_gateway_loop_frame s X Y g _ 0#usize rfl
@@ -83,7 +83,7 @@ theorem default_gateway_frame {Draft : Type} {Q S F H : Usize}
 theorem route_loop_frame {Draft : Type} {Q S F H : Usize}
     (inst : buffer.Buffer B Draft) (s : engine.Ip B Q S F H)
     (X : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q) (Y : U64)
-    (dst : types.Address) (tos : U8) :
+    (dst : fictionet_core.net.header.Address) (tos : U8) :
     ∀ n (i : Usize), s.routes.len.val - i.val = n →
       engine.Ip.route_loop inst { s with icmp := X, storage := Y } dst tos i =
         engine.Ip.route_loop inst s dst tos i
@@ -104,7 +104,7 @@ theorem route_loop_frame {Draft : Type} {Q S F H : Usize}
 
 theorem next_hop_frame {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (X : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q)
-    (Y : U64) (src dst : types.Address) (tos : U8) :
+    (Y : U64) (src dst : fictionet_core.net.header.Address) (tos : U8) :
     send.Ip.next_hop inst { s with icmp := X, storage := Y } src dst tos =
       send.Ip.next_hop inst s src dst tos := by
   have direct : send.Ip.direct inst { s with icmp := X, storage := Y } src dst =
@@ -117,7 +117,7 @@ theorem next_hop_frame {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
 
 theorem known_mtu_loop_frame {Q S F H : Usize}
     (s : engine.Ip B Q S F H) (X : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q)
-    (Y : U64) (src dst : types.Address) (tos : U8) :
+    (Y : U64) (src dst : fictionet_core.net.header.Address) (tos : U8) :
     ∀ n (i : Usize), s.paths.len.val - i.val = n →
       engine.Ip.known_mtu_loop { s with icmp := X, storage := Y } src dst tos i =
         engine.Ip.known_mtu_loop s src dst tos i

@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_Internet_new
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.types_Held_bytes
@@ -51,11 +51,11 @@ def send.icmp_header
   let sum ← fictionet_codec.checksum.Internet.new
   let sum1 ←
     match o.source with
-    | types.Address.V4 _ => ok sum
-    | types.Address.V6 s =>
+    | fictionet_core.net.header.Address.V4 _ => ok sum
+    | fictionet_core.net.header.Address.V6 s =>
       match o.destination with
-      | types.Address.V4 _ => ok sum
-      | types.Address.V6 d =>
+      | fictionet_core.net.header.Address.V4 _ => ok sum
+      | fictionet_core.net.header.Address.V6 d =>
         do
         let pseudo := Array.repeat 72#usize 0#u8
         let pseudo1 ← wire.put128 pseudo 0#usize s

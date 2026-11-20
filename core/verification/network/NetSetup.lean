@@ -96,7 +96,7 @@ theorem attached_spec (cfg : net.setup.Config) (c : NetworkSpec.Config) (h : CIn
 
 /-- `route` adds a route to an attached port, or refuses. -/
 theorem route_spec (cfg : net.setup.Config) (c : NetworkSpec.Config) (h : CInv cfg c)
-    (p : net.header.Prefix) (port : Usize) (hp : (specRoute (p, port)).network.Valid)
+    (p : routes.Prefix) (port : Usize) (hp : (specRoute (p, port)).network.Valid)
     (hroom : 1 + 128 * (c.routes.length + 1) ≤ Usize.max) :
     net.setup.Config.route cfg p port ⦃ r =>
       (port.val < c.links.length → r.1 = true ∧

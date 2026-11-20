@@ -18,7 +18,6 @@ public import FictionetEngineUdp.Groups.layer_Udp_first_from_loop
 public import FictionetEngineUdp.Groups.layer_Udp_waiting
 public import FictionetEngineUdp.Groups.IpInput
 public import FictionetEngineUdp.Groups.DropReason
-public import FictionetEngineUdp.Groups.DropReason_index
 public import FictionetEngineUdp.Groups.Udp_drop
 public import FictionetEngineUdp.Groups.word
 public import FictionetEngineUdp.Groups.IcmpError_is_source_quench

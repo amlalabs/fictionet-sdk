@@ -298,9 +298,12 @@ theorem fixedView_eq (bytes : B → List UdpSpec.Octet) (s : Udp P B N M)
 
 /-! ## Counting a drop -/
 
+/-- A reason's count sits at its place in the enum: its discriminant. -/
 theorem index_spec (r : DropReason) :
-    ∃ i, DropReason.index r = ok i ∧ i.val = slot (reason r) := by
-  cases r <;> exact ⟨_, rfl, rfl⟩
+    ∃ i, IScalar.hcast .Usize (read_discriminant r) = i ∧ i.val = slot (reason r) := by
+  refine ⟨_, rfl, ?_⟩
+  rcases System.Platform.numBits_eq with h | h <;> cases r <;>
+    simp [slot, reason, read_discriminant, DropReason.read_discriminant, h]
 
 theorem drop_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M)
     (r : DropReason) :

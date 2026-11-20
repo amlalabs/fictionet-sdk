@@ -2,8 +2,9 @@
 //! matches and aggregates that more specific routes cover.
 
 use fictionet_core::Source;
+use fictionet_core::net::Address;
 use fictionet_core::routes::{
-    Action, Address, Host4, Prefix, Route, RouteTable, Router, may_send4, receive4,
+    Action, Host4, Prefix, Route, RouteTable, Router, may_send4, receive4,
 };
 
 #[derive(Clone, Copy)]

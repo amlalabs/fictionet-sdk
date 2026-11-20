@@ -2,15 +2,15 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.engine_Ip_hand_up
@@ -40,7 +40,7 @@ def send.request_of
   Clause0_Draft) (o : engine.IcmpOutgoing B) :
   Result (engine.Send B)
   := do
-  let ipv6 ← types.Address.is_v6 o.destination
+  let ipv6 ← fictionet_core.endpoints.Address.is_v6 o.destination
   let header ←
     send.icmp_header bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o
   let data ←

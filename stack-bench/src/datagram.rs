@@ -11,6 +11,7 @@ use std::collections::VecDeque;
 
 use fictionet_codec::Emit;
 use fictionet_core::net::{self, Network};
+use fictionet_core::routes::Prefix;
 use fictionet_core::{Convert, Down, Holds, Piece, Room, SM, Source, Stack, Time, Up, Wake};
 use fictionet_engine_udp::{
     Address, Answer, Binding, Command, Config, Datagram, Delivery, HostUp, Ip, IpInput, IpOutput,
@@ -502,7 +503,7 @@ impl World {
             config.attach(link),
         ];
         for (address, port) in [(A, ports[0]), (B, ports[1]), (GUEST, ports[2])] {
-            let prefix = net::Prefix::new(Address::V4(address), 32).expect("a prefix");
+            let prefix = Prefix::new(Address::V4(address), 32).expect("a prefix");
             assert!(config.route(prefix, port));
         }
         assert!(config.mark_gateway(ports[2]));

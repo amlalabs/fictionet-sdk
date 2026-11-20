@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetEngineUdp.Groups.Udp
 public import FictionetEngineUdp.Groups.DropReason
-public import FictionetEngineUdp.Groups.DropReason_index
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -32,7 +31,8 @@ def Udp.impl.drops
   (self : Udp P B N M) (reason : DropReason) :
   Result Std.U64
   := do
-  let i ← DropReason.index reason
+  let reason1 := read_discriminant reason
+  let i ← lift (IScalar.hcast .Usize reason1)
   Array.index_usize self.drops i
 
 end fictionet_engine_udp

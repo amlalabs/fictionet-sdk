@@ -65,11 +65,11 @@ theorem held_bytes {Draft : Type} {draft : Draft → List U8} {inst : buffer.Buf
   · rw [hslv.1]
     simp [held, List.slice, hv]
 
-theorem octets_addr (a : types.Address) :
-    ∃ n, types.Address.octets a = ok n ∧ n.val = (addr a).length := by
-  cases a <;> simp [types.Address.octets, addr, length_a4, length_a16]
+theorem octets_addr (a : fictionet_core.net.header.Address) :
+    ∃ n, fictionet_core.endpoints.Address.octets a = ok n ∧ n.val = (addr a).length := by
+  cases a <;> simp [fictionet_core.endpoints.Address.octets, addr, length_a4, length_a16]
 
-theorem spec_storage_addr (a : Option types.Address) :
+theorem spec_storage_addr (a : Option fictionet_core.net.header.Address) :
     ∃ n, engine.spec_storage a = ok n ∧ n.val = IpSpec.storageAddress (optAddr a) := by
   cases a with
   | none => simp [engine.spec_storage, optAddr, IpSpec.storageAddress]
@@ -201,8 +201,8 @@ theorem message_charge {Draft : Type} {draft : Draft → List U8} {inst : buffer
     UScalar.eq_equiv, hkv]
   all_goals split_ifs <;> simp_all
 
-theorem address_pair (a b : types.Address) (small : (addr a).length + (addr b).length < 2 ^ 64) :
-    ∃ n, (do let i ← types.Address.octets a; let i1 ← types.Address.octets b; i + i1) = ok n ∧
+theorem address_pair (a b : fictionet_core.net.header.Address) (small : (addr a).length + (addr b).length < 2 ^ 64) :
+    ∃ n, (do let i ← fictionet_core.endpoints.Address.octets a; let i1 ← fictionet_core.endpoints.Address.octets b; i + i1) = ok n ∧
       n.val = (addr a).length + (addr b).length := by
   obtain ⟨x, hx, hxv⟩ := octets_addr a
   obtain ⟨y, hy, hyv⟩ := octets_addr b
@@ -235,7 +235,7 @@ theorem output_charge {Draft : Type} {draft : Draft → List U8} {inst : buffer.
     obtain ⟨y, hy, hyv⟩ := message_charge bytes laws (isV6 c.source) c hin.2
     obtain ⟨z, hz, hzv⟩ := add_ok x y (by omega)
     unfold engine.output_storage
-    have v6 : types.Address.is_v6 c.source = ok (isV6 c.source) := by
+    have v6 : fictionet_core.endpoints.Address.is_v6 c.source = ok (isV6 c.source) := by
       cases c.source <;> rfl
     simp only [hx, v6, hy, bind_ok, hz]
     exact ⟨z, rfl, by omega⟩
@@ -251,7 +251,7 @@ theorem output_charge {Draft : Type} {draft : Draft → List U8} {inst : buffer.
     obtain ⟨s2, h2, v2⟩ := add_ok s1 b (by omega)
     obtain ⟨s3, h3, v3⟩ := add_ok s2 y (by omega)
     unfold engine.output_storage
-    have v6 : types.Address.is_v6 e.control.source = ok (isV6 e.control.source) := by
+    have v6 : fictionet_core.endpoints.Address.is_v6 e.control.source = ok (isV6 e.control.source) := by
       cases e.control.source <;> rfl
     simp only [hx, ha, h1, hb, h2, v6, hy, h3, bind_ok]
     exact ⟨s3, rfl, by omega⟩

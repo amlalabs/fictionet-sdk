@@ -340,7 +340,7 @@ theorem source_host6 {Q S F H : Usize} (s : engine.Ip (Slice U8) Q S F H)
     simp [own] at this
 
 /-- The engine output a spec `source` output with an address comes from. -/
-theorem output_source {o : engine.Output (Slice U8)} {a : types.Address}
+theorem output_source {o : engine.Output (Slice U8)} {a : fictionet_core.net.header.Address}
     (h : output Slice.val o = .source (some (addr a))) : o = .Source (some a) := by
   cases o <;> simp only [output, reduceCtorEq, IpSpec.Output.source.injEq] at h
   rename_i c
@@ -360,7 +360,7 @@ the engine's source `a` for `remote`, the spec's `sourceFor`, and
 back to the spec state the run started from. -/
 theorem source_then_take {Q S F H : Usize} (s : engine.Ip (Slice U8) Q S F H)
     (m : IpSpec.Machine) (rel : Rel Slice.val s m) (empty : m.received = [])
-    (remote : types.Address) (tos : U8) (a : types.Address)
+    (remote : fictionet_core.net.header.Address) (tos : U8) (a : fictionet_core.net.header.Address)
     (src : engine.Ip.source sliceBuffer s remote tos = ok (some a))
     (room : (m.emit (.source (some (addr a)))).Fits (conf s.config Q S F H)) :
     ∃ s1 s2, (do let c ← engine.Ip.source sliceBuffer s remote tos
@@ -533,7 +533,7 @@ def wholeHeld (xs : List U8) (small : xs.length ≤ 8) (n : Usize) : types.Held 
 
 /-- A waiting message with no options: type `kind`, code `code`, second word
 `rest`, data `data` (`n` octets). -/
-def waiting (src dst : types.Address) (kind code : U8) (rest : U32) (data : List U8)
+def waiting (src dst : fictionet_core.net.header.Address) (kind code : U8) (rest : U32) (data : List U8)
     (small : data.length ≤ 8) (n : Usize) :
     engine.IcmpOutgoing (Slice U8) :=
   { source := src, destination := dst, tos := 0#u8, hop_limit := 64#u8
@@ -542,8 +542,8 @@ def waiting (src dst : types.Address) (kind code : U8) (rest : U32) (data : List
     fragment := false }
 
 /-- 198.51.100.7 and 2001:db8::7. -/
-def peer4 : types.Address := .V4 3325256711#u32
-def peer6 : types.Address := .V6 42540766411282592856903984951653826567#u128
+def peer4 : fictionet_core.net.header.Address := .V4 3325256711#u32
+def peer6 : fictionet_core.net.header.Address := .V6 42540766411282592856903984951653826567#u128
 
 /-- Echo Reply, identifier 0x1234, sequence 1, data 1 2 3 4 (RFC 792). -/
 def echo4 : engine.IcmpOutgoing (Slice U8) :=

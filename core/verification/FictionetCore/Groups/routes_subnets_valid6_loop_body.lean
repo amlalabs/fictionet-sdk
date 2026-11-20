@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.routes_Address
+public import FictionetCore.Groups.net_header_Address
+public import FictionetCore.Groups.routes_Prefix
 public import FictionetCore.Groups.routes_network
 public import FictionetCore.Groups.routes_holds6_loop_body
 @[expose] public section
@@ -40,8 +41,8 @@ def routes.subnets_valid6_loop.body
   | some «prefix» =>
     let a ← routes.network «prefix»
     match a with
-    | routes.Address.V4 _ => ok (done false)
-    | routes.Address.V6 n =>
+    | net.header.Address.V4 _ => ok (done false)
+    | net.header.Address.V6 n =>
       let b ← routes.holds6 SourceLU128Inst coremarkerCopyInst anycast n
       if b
       then ok (cont rest1)

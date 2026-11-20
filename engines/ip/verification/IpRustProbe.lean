@@ -40,18 +40,18 @@ namespace IpRust
 
 variable {B : Type}
 
-theorem length_addr (a : types.Address) : (addr a).length = if isV6 a then 16 else 4 := by
+theorem length_addr (a : fictionet_core.net.header.Address) : (addr a).length = if isV6 a then 16 else 4 := by
   cases a <;> simp [addr, isV6, length_a4, length_a16]
 
 /-- Two addresses with the same octets are of one family. -/
-theorem isV6_of_addr {a b : types.Address} (h : addr a = addr b) : isV6 a = isV6 b := by
+theorem isV6_of_addr {a b : fictionet_core.net.header.Address} (h : addr a = addr b) : isV6 a = isV6 b := by
   have la := length_addr a
   have lb := length_addr b
   rw [h] at la
   cases ha : isV6 a <;> cases hb : isV6 b <;> simp_all
 
 /-- `same` is octet equality. -/
-theorem same_eq (a b : types.Address) :
+theorem same_eq (a b : fictionet_core.net.header.Address) :
     (isV6 a == isV6 b && addr a == addr b) = (addr a == addr b) := by
   by_cases e : addr a = addr b
   · simp [e, isV6_of_addr e]
@@ -60,7 +60,7 @@ theorem same_eq (a b : types.Address) :
 /-- The engine's path test is the spec's on the entry's view, for an entry
 whose two addresses are of one family. -/
 theorem path_on_spec (e : engine.PathMtu) (fam : isV6 e.source = isV6 e.destination)
-    (src dst : types.Address) (tos : U8) :
+    (src dst : fictionet_core.net.header.Address) (tos : U8) :
     engine.path_on e src dst tos = ok ((path e).on (isV6 dst) (addr src) (addr dst) tos.val) := by
   unfold engine.path_on
   simp only [is_v6_spec, same_spec, bind_ok, same_eq, engine.route_tos]
@@ -96,7 +96,7 @@ def pendingOn (v : Bool) (src dst : List UInt8) (tos mtu : Nat) (p : IpSpec.Path
 theorem probe_pending_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
     {xs : List engine.PathMtu} (h : RowsHolds s.paths xs)
     (fam : ∀ e ∈ xs, isV6 e.source = isV6 e.destination)
-    (src dst : types.Address) (tos : U8) (mtu : U32) :
+    (src dst : fictionet_core.net.header.Address) (tos : U8) (mtu : U32) :
     ∀ n (i : Usize), xs.length - i.val = n → i.val ≤ xs.length →
       engine.Ip.probe_pending_loop s src dst tos mtu i =
         ok (((xs.drop i.val).map path).any
@@ -148,7 +148,7 @@ theorem probe_pending_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
 entry of the path holds a probe of `mtu` above its estimate. -/
 theorem probe_pending_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (src dst : types.Address) (tos : U8) (mtu : U32) :
+    (src dst : fictionet_core.net.header.Address) (tos : U8) (mtu : U32) :
     engine.Ip.probe_pending inst s src dst tos mtu =
       ok (decide (∃ e ∈ m.pathMtu, e.on (isV6 dst) (addr src) (addr dst) tos.val = true ∧
         e.probeMtu = some mtu.val ∧ e.mtu < mtu.val)) := by
@@ -234,7 +234,7 @@ theorem blocked_iff (interval now : Nat) (ipv6 : Bool) (src dst : List UInt8) (t
 theorem blocks_probe_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (self : engine.Ip B Q S F H) (e : engine.PathMtu)
     (fam : isV6 e.source = isV6 e.destination)
-    (src dst : types.Address) (tos : U8) (cleared : Bool) :
+    (src dst : fictionet_core.net.header.Address) (tos : U8) (cleared : Bool) :
     engine.Ip.blocks_probe inst self e src dst tos cleared =
       ok (blocked self.config.probe_interval.val self.now.val (isV6 dst) (addr src) (addr dst)
         tos.val cleared (path e)) := by
@@ -270,14 +270,14 @@ theorem probe_allowed_loop_spec {Draft : Type} {Q S F H : Usize}
     (l2 : types.Links (engine.Fragment B) F) (f1 : fictionet_core.deque.Deque engine.Recent H)
     (iu : engine.IdStamps H)
     (f2 : fictionet_core.deque.Deque (engine.Sent B) H) (r : types.Rows engine.PathMtu H)
-    (r1 : types.Rows engine.Route H) (r2 : types.Rows types.Address H)
+    (r1 : types.Rows engine.Route H) (r2 : types.Rows fictionet_core.net.header.Address H)
     (l3 : config.List config.Local4) (l4 l5 : config.List U32)
     (l6 l7 l8 : config.List U128)
     (l9 : config.List config.Prefix6) (l10 : config.List U32)
     (l11 : config.List U128) (s1 s2 s3 : config.Set256)
     (i7 i8 i9 i10 i11 i12 i13 : U32) (i14 i15 : U8) (i16 i17 i18 : U32)
     (b b1 b2 : Bool) (o : Option U32) (i19 : U64) (a1 : Array U8 32#usize)
-    (source destination : types.Address) (tos : U8) (cleared : Bool)
+    (source destination : fictionet_core.net.header.Address) (tos : U8) (cleared : Bool)
     {xs : List engine.PathMtu} (h : RowsHolds r xs)
     (fam : ∀ e ∈ xs, isV6 e.source = isV6 e.destination) :
     ∀ n (j : Usize), xs.length - j.val = n → j.val ≤ xs.length →
@@ -322,7 +322,7 @@ path's own probes cleared when `cleared` (the state `ProbeSucceeded` asks it
 of). -/
 theorem probe_allowed_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (src dst : types.Address) (tos : U8) (cleared : Bool) :
+    (src dst : fictionet_core.net.header.Address) (tos : U8) (cleared : Bool) :
     ∃ b, engine.Ip.probe_allowed inst s src dst tos cleared = ok b ∧
       (b = true ↔ IpSpec.ProbeAllowed (conf s.config Q S F H)
         { m with pathMtu := m.pathMtu.map (clearOn cleared (isV6 dst) (addr src) (addr dst)
@@ -382,7 +382,7 @@ theorem clearOn_true (v : Bool) (src dst : List UInt8) (tos : Nat) :
 /-- Under `Rel` no Path MTU entry is on a path whose two addresses are of
 different families. -/
 theorem no_mixed_path {Q S F H : Usize} {bytes : B → List U8} {s : engine.Ip B Q S F H}
-    {m : IpSpec.Machine} (rel : Rel bytes s m) {src dst : types.Address}
+    {m : IpSpec.Machine} (rel : Rel bytes s m) {src dst : fictionet_core.net.header.Address}
     (mixed : isV6 src ≠ isV6 dst) (v : Bool) (tos : Nat) :
     ∀ e ∈ m.pathMtu, e.on v (addr src) (addr dst) tos = false := by
   intro e mem
@@ -401,7 +401,7 @@ probe of it above its estimate, and a probe would be allowed but for the
 path's own last probe. -/
 theorem probe_confirms_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (src dst : types.Address) (tos : U8) (mtu : U32) :
+    (src dst : fictionet_core.net.header.Address) (tos : U8) (mtu : U32) :
     ∃ b, engine.Ip.probe_confirms inst s src dst tos mtu = ok b ∧
       (b = true ↔ IpSpec.ProbeSucceeded (conf s.config Q S F H) m (isV6 dst) (addr src)
         (addr dst) tos.val mtu.val) := by
@@ -505,7 +505,7 @@ theorem path_at_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
 
 /-- A row after a confirmation: on the path, it takes the confirmed estimate,
 the time of the increase, and no pending probe. -/
-def raised (now : U64) (src dst : types.Address) (tos : U8) (mtu : U32) (e : engine.PathMtu) :
+def raised (now : U64) (src dst : fictionet_core.net.header.Address) (tos : U8) (mtu : U32) (e : engine.PathMtu) :
     engine.PathMtu :=
   if (path e).on (isV6 dst) (addr src) (addr dst) tos.val then
     { e with mtu := mtu, last_increase := some now, probe_mtu := none } else e
@@ -516,7 +516,7 @@ def raise (now : Nat) (ipv6 : Bool) (src dst : List UInt8) (tos mtu : Nat)
   if e.on ipv6 src dst tos then { e with mtu := mtu, lastIncrease := some now, probeMtu := none }
   else e
 
-theorem path_raised (now : U64) (src dst : types.Address) (tos : U8) (mtu : U32)
+theorem path_raised (now : U64) (src dst : fictionet_core.net.header.Address) (tos : U8) (mtu : U32)
     (e : engine.PathMtu) :
     path (raised now src dst tos mtu e) =
       raise now.val (isV6 dst) (addr src) (addr dst) tos.val mtu.val (path e) := by
@@ -549,8 +549,8 @@ theorem raise_paths_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Bu
     (l2 : types.Links (engine.Fragment B) F) (f1 : fictionet_core.deque.Deque engine.Recent H)
     (iu : engine.IdStamps H)
     (f2 : fictionet_core.deque.Deque (engine.Sent B) H)
-    (r1 : types.Rows engine.Route H) (r2 : types.Rows types.Address H)
-    (c2 : config.Config) (source destination : types.Address)
+    (r1 : types.Rows engine.Route H) (r2 : types.Rows fictionet_core.net.header.Address H)
+    (c2 : config.Config) (source destination : fictionet_core.net.header.Address)
     (tos : U8) (mtu : U32) (now1 : U64) {xs : List engine.PathMtu}
     (fam : ∀ e ∈ xs, isV6 e.source = isV6 e.destination) :
     ∀ n (j : Usize) (r : types.Rows engine.PathMtu H),
@@ -628,7 +628,7 @@ theorem raise_paths_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Bu
 theorem raise_paths_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) {xs : List engine.PathMtu} (h : RowsHolds s.paths xs)
     (fam : ∀ e ∈ xs, isV6 e.source = isV6 e.destination)
-    (src dst : types.Address) (tos : U8) (mtu : U32) :
+    (src dst : fictionet_core.net.header.Address) (tos : U8) (mtu : U32) :
     ∃ r', engine.Ip.raise_paths inst s src dst tos mtu = ok { s with paths := r' } ∧
       RowsHolds r' (xs.map (raised s.now src dst tos mtu)) := by
   obtain ⟨r', run, holds⟩ := raise_paths_loop_spec inst s.now s.storage s.ttl s.hop_limit s.ids
@@ -681,7 +681,7 @@ theorem probeSucceeded_eq (m : IpSpec.Machine) (v : Bool) (src dst : List UInt8)
 other part of the state kept. -/
 theorem raise_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (src dst : types.Address) (tos : U8) (mtu : U32) :
+    (src dst : fictionet_core.net.header.Address) (tos : U8) (mtu : U32) :
     ∃ r', engine.Ip.raise_paths inst s src dst tos mtu = ok { s with paths := r' } ∧
       Rel bytes { s with paths := r' }
         { m with pathMtu := (m.pathMtu.map
@@ -761,7 +761,7 @@ the notice exactly when the spec admits `probeSucceeded` from the related
 state; otherwise nothing changes and no step is admitted. -/
 theorem probe_succeeded_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (src dst : types.Address) (tos : U8) (mtu : U32) :
+    (src dst : fictionet_core.net.header.Address) (tos : U8) (mtu : U32) :
     ∃ r s', engine.Ip.probe_succeeded inst s src dst tos mtu = ok (r, s') ∧
       UpperStep bytes s m (.probeSucceeded (isV6 dst) (addr src) (addr dst) tos.val mtu.val)
         r s' := by
@@ -819,14 +819,14 @@ theorem probe_succeeded_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.
 
 /-- `step` runs `probe_succeeded` for its message. -/
 theorem step_probe_succeeded {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (src dst : types.Address) (tos : U8) (mtu : U32) :
+    (s : engine.Ip B Q S F H) (src dst : fictionet_core.net.header.Address) (tos : U8) (mtu : U32) :
     engine.Ip.step inst s (.ProbeSucceeded src dst tos mtu) =
       engine.Ip.probe_succeeded inst s src dst tos mtu := rfl
 
 /-- A confirmation the engine took is a call of a run. -/
 theorem CallStep.of_probe_succeeded {Draft : Type} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} {bytes : B → List U8} {s s' : engine.Ip B Q S F H}
-    {m : IpSpec.Machine} (rel : Rel bytes s m) {src dst : types.Address} {tos : U8} {mtu : U32}
+    {m : IpSpec.Machine} (rel : Rel bytes s m) {src dst : fictionet_core.net.header.Address} {tos : U8} {mtu : U32}
     (runs : engine.Ip.probe_succeeded inst s src dst tos mtu = ok (true, s')) :
     ∃ m', CallStep bytes inst (.step (.ProbeSucceeded src dst tos mtu))
       (.probeSucceeded (isV6 dst) (addr src) (addr dst) tos.val mtu.val) s m s' m' := by

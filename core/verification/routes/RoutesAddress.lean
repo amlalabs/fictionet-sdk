@@ -112,7 +112,7 @@ theorem classify6_spec (n : U128) :
   simp only [this]
   split_ifs <;> first | rfl | (exfalso; simp at *; omega)
 
-theorem classify_spec (a : routes.Address) :
+theorem classify_spec (a : net.header.Address) :
     routes.classify a = ok (codeClass (AddressesRoutes.classify (specAddr a))) := by
   cases a with
   | V4 n => exact classify4_spec n
@@ -121,10 +121,10 @@ theorem classify_spec (a : routes.Address) :
 
 /-! ## Prefixes and containment -/
 
-theorem width_spec (a : routes.Address) : ∃ w, routes.width a = ok w ∧ w.val = codeWidth a := by
+theorem width_spec (a : net.header.Address) : ∃ w, routes.width a = ok w ∧ w.val = codeWidth a := by
   cases a <;> exact ⟨_, rfl, rfl⟩
 
-theorem prefix_new_spec (a : routes.Address) (l : U8) :
+theorem prefix_new_spec (a : net.header.Address) (l : U8) :
     routes.Prefix.new a l =
       ok (if l.val ≤ codeWidth a then some { address := a, length := l } else none) := by
   unfold routes.Prefix.new
@@ -189,7 +189,7 @@ theorem same_lead6_spec (a b : U128) (l : U8) (hl : l.val ≤ 128) :
       step as ⟨i2, hi2, _⟩
       simp only [scalar_eq_iff, hi1, hi2, hs, hi, Nat.shiftRight_eq_div_pow]
 
-theorem contains_spec (p : routes.Prefix) (hp : Valid p) (a : routes.Address) :
+theorem contains_spec (p : routes.Prefix) (hp : Valid p) (a : net.header.Address) :
     routes.contains p a = ok (AddressesRoutes.contains (specPrefix p) (specAddr a)) := by
   obtain ⟨pa, l⟩ := p
   have hlen := specPrefix_length ⟨pa, l⟩ hp
@@ -209,10 +209,10 @@ theorem contains_spec (p : routes.Prefix) (hp : Valid p) (a : routes.Address) :
       Bool.true_and]
     rfl
 
-theorem v4_eq_iff (x y : U32) : routes.Address.V4 x = .V4 y ↔ x.val = y.val := by
+theorem v4_eq_iff (x y : U32) : net.header.Address.V4 x = .V4 y ↔ x.val = y.val := by
   rw [← scalar_eq_iff]; simp
 
-theorem v6_eq_iff (x y : U128) : routes.Address.V6 x = .V6 y ↔ x.val = y.val := by
+theorem v6_eq_iff (x y : U128) : net.header.Address.V6 x = .V6 y ↔ x.val = y.val := by
   rw [← scalar_eq_iff]; simp
 
 theorem mk32_val (n : Nat) : (⟨BitVec.ofNat 32 n⟩ : U32).val = n % 2 ^ 32 := by
@@ -300,7 +300,7 @@ theorem network_spec (p : routes.Prefix) (hp : Valid p) :
 /-! ## Decoding -/
 
 /-- What `decode` returns for the bytes `bytes`, as translated addresses. -/
-def decoded (ipv6 : Bool) (bytes : Wire.Bytes) : Option routes.Address :=
+def decoded (ipv6 : Bool) (bytes : Wire.Bytes) : Option net.header.Address :=
   (AddressesRoutes.decodeAddress ipv6 bytes).map codeAddr
 
 theorem decoded_of_ne (ipv6 : Bool) (bytes : Wire.Bytes)

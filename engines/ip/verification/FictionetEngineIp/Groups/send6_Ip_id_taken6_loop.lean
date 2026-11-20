@@ -4,9 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.config_Set256
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
@@ -100,8 +101,9 @@ def send6.first_free6_loop
   (d1 : fictionet_core.deque.Deque engine.Recent H) (is : engine.IdStamps H)
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
-  (r2 : types.Rows types.Address H) (c2 : config.Config) (source : Std.U128)
-  (destination : Std.U128) (id : Std.U32) (step : Std.U64) (bound : Std.U64) :
+  (r2 : types.Rows fictionet_core.net.header.Address H) (c2 : config.Config)
+  (source : Std.U128) (destination : Std.U128) (id : Std.U32) (step : Std.U64)
+  (bound : Std.U64) :
   Result (Option Std.U32)
   := do
   if step <= bound

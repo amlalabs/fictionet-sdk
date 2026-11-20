@@ -2,7 +2,8 @@
 //! destination is found in at most one step per bit of its address, however
 //! many routes there are.
 
-use super::header::{Address, Prefix};
+use super::header::Address;
+use crate::routes::Prefix;
 use alloc::vec::Vec;
 
 /// A node of a tree, reached by the bits of a prefix from the root: the
@@ -44,11 +45,16 @@ impl Routing {
     /// Adds a route. A prefix already added keeps its first port.
     pub(super) fn add(&mut self, prefix: Prefix, port: usize) {
         self.added.push((prefix, port));
-        match prefix.address {
+        match prefix.address() {
             Address::V4(network) => {
-                grow(&mut self.v4, u128::from(network) << 96, prefix.length, port);
+                grow(
+                    &mut self.v4,
+                    u128::from(network) << 96,
+                    prefix.length(),
+                    port,
+                );
             }
-            Address::V6(network) => grow(&mut self.v6, network, prefix.length, port),
+            Address::V6(network) => grow(&mut self.v6, network, prefix.length(), port),
         }
     }
 

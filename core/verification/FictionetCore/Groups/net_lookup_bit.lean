@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.net_header_Address
-public import FictionetCore.Groups.net_header_Prefix
 public import FictionetCore.Groups.net_lookup_Node
+public import FictionetCore.Groups.routes_Prefix
+public import FictionetCore.Groups.net_lookup_child
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -88,19 +89,21 @@ def net.lookup.grow
 /-- [fictionet_core::net::lookup::{fictionet_core::net::lookup::Routing}::add]:
     Source: 'core/src/net/lookup.rs' -/
 def net.lookup.Routing.add
-  (self : net.lookup.Routing) («prefix» : net.header.Prefix)
-  (port : Std.Usize) :
+  (self : net.lookup.Routing) («prefix» : routes.Prefix) (port : Std.Usize) :
   Result net.lookup.Routing
   := do
   let v ← alloc.vec.Vec.push self.added («prefix», port)
-  match «prefix».address with
+  let a ← routes.Prefix.impl.address «prefix»
+  match a with
   | net.header.Address.V4 network =>
     let i ← lift (core.convert.num.FromU128U32.from network)
     let i1 ← i <<< 96#i32
-    let v1 ← net.lookup.grow self.v4 i1 «prefix».length port
+    let i2 ← routes.Prefix.impl.length «prefix»
+    let v1 ← net.lookup.grow self.v4 i1 i2 port
     ok { self with added := v, v4 := v1 }
   | net.header.Address.V6 network =>
-    let v1 ← net.lookup.grow self.v6 network «prefix».length port
+    let i ← routes.Prefix.impl.length «prefix»
+    let v1 ← net.lookup.grow self.v6 network i port
     ok { self with added := v, v6 := v1 }
 
 end fictionet_core

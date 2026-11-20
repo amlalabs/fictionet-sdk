@@ -2,10 +2,11 @@
 //! world's own code builds it, so it has no limits of its own; it is fixed
 //! once the network is made from it.
 
-use super::header::{Address, Prefix};
+use super::header::Address;
 use super::lookup::Routing;
 use super::timeline::{Phase, Windows};
 use crate::Time;
+use crate::routes::Prefix;
 use alloc::vec::Vec;
 
 /// A host's link: the delay a packet spends on it, and how many packets it

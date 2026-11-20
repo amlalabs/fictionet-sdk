@@ -1,35 +1,15 @@
-//! The one thing the network reads from a packet: its destination.
+//! The IP address, and the one thing the network reads from a packet: its
+//! destination.
 
-/// An IPv4 or IPv6 address, as the number its bytes spell big-endian.
+/// An IPv4 or IPv6 address, as the number its bytes spell big-endian
+/// (RFC 791 3.1, RFC 4291 2). Every part of Fictionet that names a host by
+/// its IP address uses this one type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Address {
     /// An IPv4 address.
     V4(u32),
     /// An IPv6 address.
     V6(u128),
-}
-
-/// The addresses whose first `length` bits are those of `address`. A length
-/// of zero covers every address of its family: a default route.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Prefix {
-    pub(super) address: Address,
-    pub(super) length: u8,
-}
-
-impl Prefix {
-    /// The prefix, or `None` when `length` is longer than the address.
-    #[must_use]
-    pub const fn new(address: Address, length: u8) -> Option<Self> {
-        let width = match address {
-            Address::V4(_) => 32,
-            Address::V6(_) => 128,
-        };
-        if length > width {
-            return None;
-        }
-        Some(Self { address, length })
-    }
 }
 
 /// The destination of a whole IPv4 or IPv6 packet, or `None` when the outer

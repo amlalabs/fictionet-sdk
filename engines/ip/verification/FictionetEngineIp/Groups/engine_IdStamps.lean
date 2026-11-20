@@ -4,9 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.config_Set256
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
@@ -73,7 +74,7 @@ structure engine.Ip (B : Type _) (Q : Std.Usize) (S : Std.Usize) (F :
   sent : fictionet_core.deque.Deque (engine.Sent B) H
   paths : types.Rows engine.PathMtu H
   routes : types.Rows engine.Route H
-  failed : types.Rows types.Address H
+  failed : types.Rows fictionet_core.net.header.Address H
   config : config.Config
 
 end fictionet_engine_ip
