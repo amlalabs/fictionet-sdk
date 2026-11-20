@@ -7,9 +7,7 @@ use fictionet_core::endpoints::Ip;
 use fictionet_engine_ip as ip;
 use fictionet_engine_ip::Buffer;
 use fictionet_engine_tcp::host::{Incoming, IpInput, IpOutput, SocketPair};
-use fictionet_engine_tcp::{
-    Arrival, IpOutput as Request, Outgoing, Payload, Segment, part_bytes, piece_of,
-};
+use fictionet_engine_tcp::{Arrival, IpOutput as Request, Outgoing, Payload, Segment, piece_of};
 
 use crate::{DropReason, IpTransport, core_address, ip_address, wire};
 
@@ -113,9 +111,8 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
                 return None;
             }
         };
-        let first = part_bytes(&o.segment.payload.first);
-        let second = part_bytes(&o.segment.payload.second);
-        let length = wire::HEADER + options + first.len() + second.len();
+        let text = o.segment.payload.bytes();
+        let length = wire::HEADER + options + text.len();
         if length > wire::max_segment(!pair.remote.address.is_v4()) {
             self.drop_for(DropReason::Unencodable);
             return None;
@@ -128,8 +125,7 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
             length,
             &header,
             area,
-            first,
-            second,
+            text,
         );
         let [c0, c1] = sum.to_be_bytes();
         header[16] = c0;
@@ -137,8 +133,7 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
         let mut draft = B::draft(length);
         B::write(&mut draft, 0, &header);
         B::write(&mut draft, wire::HEADER, area);
-        B::write(&mut draft, wire::HEADER + options, first);
-        B::write(&mut draft, wire::HEADER + options + first.len(), second);
+        B::write(&mut draft, wire::HEADER + options, text);
         let bytes = B::seal(draft);
         Some(ip::Send {
             source: ip_address(&pair.local.address),

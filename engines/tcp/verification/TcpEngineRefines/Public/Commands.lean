@@ -86,7 +86,7 @@ theorem write_contract (W : World B S) (data : byte_stream.octets.Octets B) (urg
 /-- The core of a pending connection request meets the contract for every
 input (RFC 9293 section 3.9.1.1 with the PENDING state, and section 3.4.3's
 quiet time): `command_core` clips the SYN's payload first
-(`payload_normalize_spec`), which keeps its octets and leaves both pieces
+(`payload_normalize_spec`), which keeps its octets and leaves the payload
 formed and exact, so `request_arm` runs on the clipped SYN and the arrival
 means the same. Quiet time may block the request; either way it releases
 no deferred segment. -/
@@ -98,12 +98,12 @@ theorem request_contract (W : World B S) (syn : types.Arrival B) (wait : U64) :
   have none : TcpSpec.guardedRelease t a.choice (.request (arrival W.view syn) wait.val) = [] := by
     unfold TcpSpec.guardedRelease
     split <;> rfl
-  obtain ⟨p, hp, he, hf1, hf2, h1, h2⟩ := payload_normalize_spec W syn.segment.payload
+  obtain ⟨p, hp, he, hf, hx⟩ := payload_normalize_spec W syn.segment.payload
   have ha : arrival W.view { syn with segment := { syn.segment with payload := p } } =
       arrival W.view syn := by
     simp only [arrival, segment, he]
   obtain ⟨s', h, m⟩ := request_arm W a.choice mid
-    { syn with segment := { syn.segment with payload := p } } wait ⟨h1, h2⟩ ⟨hf1, hf2⟩
+    { syn with segment := { syn.segment with payload := p } } wait hx hf
   simp only [ha] at h m
   refine ⟨s', _, ?_, by rw [none, List.nil_append], m⟩
   simp only [rules.Tcp.command_core, hp, bind_ok]

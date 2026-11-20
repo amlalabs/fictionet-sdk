@@ -119,7 +119,7 @@ theorem receive_data_room (W : World B S)
     (pos : Positions t) (slack : t.rcvNext + 2 ^ 33 < 2 ^ 63) (wf : t.WindowWf)
     (opened : TcpSpec.readable t.state = true → t.peerFin = false)
     (counts : t.unackedBytes < 2 ^ 62 ∧ t.localMss < 2 ^ 62)
-    (p : types.Segment B) (f1 : Formed W.view p.payload.first) (f2 : Formed W.view p.payload.second)
+    (p : types.Segment B) (f : Formed W.view (payloadOctets p.payload))
     (exact : PayloadExact W.view p.payload)
     (room : (fx ++ (TcpSpec.receiveData t (segment W.view p)).2.1).length ≤ 24) :
     ∃ need s', rules.Tcp.receive_data W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
@@ -327,7 +327,7 @@ theorem receive_data_room (W : World B S)
   have slackP : primed.rcvNext + 2 ^ 33 < 2 ^ 63 := by
     rw [hform]; exact slack
   -- The text, then the FIN.
-  obtain ⟨need1, s2, h2, hn1, m2⟩ := receive_text_mid W mp posP wfP openedP countsP p f1 f2 exact
+  obtain ⟨need1, s2, h2, hn1, m2⟩ := receive_text_mid W mp posP wfP openedP countsP p f exact
   have posV := receiveText_positions primed seg posP slackP wfP
   obtain ⟨need2, s3, h3, hn2, m3⟩ :=
     receive_fin_room W m2 posV p exact (by
@@ -376,13 +376,13 @@ theorem receive_data_mid (W : World B S)
     (pos : Positions t) (slack : t.rcvNext + 2 ^ 33 < 2 ^ 63) (wf : t.WindowWf)
     (opened : TcpSpec.readable t.state = true → t.peerFin = false)
     (counts : t.unackedBytes < 2 ^ 62 ∧ t.localMss < 2 ^ 62) (room : fx.length + 2 ≤ 24)
-    (p : types.Segment B) (f1 : Formed W.view p.payload.first) (f2 : Formed W.view p.payload.second)
+    (p : types.Segment B) (f : Formed W.view (payloadOctets p.payload))
     (exact : PayloadExact W.view p.payload) :
     ∃ need s', rules.Tcp.receive_data W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
       ackNeed need = (TcpSpec.receiveData t (segment W.view p)).2.2 ∧
       Mid W s' a (TcpSpec.receiveData t (segment W.view p)).1 rel
         (fx ++ (TcpSpec.receiveData t (segment W.view p)).2.1) :=
-  receive_data_room W mid pos slack wf opened counts p f1 f2 exact (by
+  receive_data_room W mid pos slack wf opened counts p f exact (by
     have h1 := (TcpSpec.Work.receiveUrgent_receive t (segment W.view p)).2.2.2
     obtain ⟨rest, hrest, h2⟩ : ∃ rest, (TcpSpec.receiveData t (segment W.view p)).2.1 =
         (TcpSpec.receiveUrgent t (segment W.view p)).2 ++ rest ∧ rest.length ≤ 1 :=
@@ -409,7 +409,7 @@ theorem receive_data_of (W : World B S) :
     omega
   have counts := i.counts
   exact receive_data_room W mid i.positions slack i.wf.2.2.1 i.readable
-    ⟨counts.1, by have := counts.2.2; omega⟩ p clip.1 clip.2.1 clip.2.2
+    ⟨counts.1, by have := counts.2.2; omega⟩ p clip.1 clip.2
     (by simp only [List.length_append]; exact room)
 
 #print axioms receive_data_room

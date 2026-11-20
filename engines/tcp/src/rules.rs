@@ -19,7 +19,6 @@ use crate::receive::Window;
 use crate::send::Sent;
 use crate::types::{
     Arrival, Below, Command, Error, IcmpError, IpOutput, Notice, Options, Outgoing, Payload, Route,
-    part_bytes, part_len,
     SackBlock, Segment, Services, State, Timestamps, flags,
 };
 
@@ -647,21 +646,11 @@ impl<
         if low >= high {
             return 0;
         }
+        // `high` is at most the end of the text, so the `count` octets lie
+        // in the payload from `low - first` on.
         let count = min64(high - low, budget);
-        let first_len = part_len(&p.payload.first) as u64;
         let skip = low - first;
-        let mut done = 0u64;
-        if skip < first_len {
-            let n = min64(count, first_len - skip);
-            self.window
-                .append(part_bytes(&p.payload.first), skip as usize, n);
-            done = n;
-        }
-        if done < count {
-            let from = (skip + done - first_len) as usize;
-            self.window
-                .append(part_bytes(&p.payload.second), from, count - done);
-        }
+        self.window.append(p.payload.bytes(), skip as usize, count);
         count
     }
 
@@ -670,22 +659,13 @@ impl<
         if low >= high {
             return;
         }
-        let capacity = sub0(self.tcb.receive_capacity, self.window.ready());
         if budget == 0 {
             return;
         }
-        // The end of the first slice, or `high` if the first slice reaches it.
-        let end = first + min64(part_len(&p.payload.first) as u64, high - first);
-        if low < end {
-            self.window
-                .retain(part_bytes(&p.payload.first), first, low, end, budget);
-        }
-        let used = sub0(capacity, self.window.held());
-        if (high > end) & (used > 0) {
-            let from = max64(low, end);
-            self.window
-                .retain(part_bytes(&p.payload.second), end, from, high, used);
-        }
+        // `high` is at most the end of the text, so every octet from `low`
+        // to `high` is in the payload.
+        self.window
+            .retain(p.payload.bytes(), first, low, high, budget);
     }
 
     /// `TcpSpec.receiveText`.

@@ -1,13 +1,14 @@
 import TcpEngineRefines.Rel
+import ReceiveBufferProofs
 
 /-! # The clip at the engine's input points
 
 The engine calls `Payload::normalize_bounds` on the payload of every
 arrival from IP and of a `.request`'s SYN, and `Octets::normalize_bounds`
 on a `.write`'s data, before it reads them (`command_core`, `below_core`).
-Core's `OctetsProofs.normalize_bounds_spec` says each part keeps its octets
+Core's `OctetsProofs.normalize_bounds_spec` says a value keeps its octets
 and backing buffer and comes out formed. So the clipped item means what the
-item meant, and each part's `len` is the count of its octets:
+item meant, and the payload's `len` is the count of its octets:
 `PayloadExact`.
 -/
 
@@ -45,26 +46,33 @@ theorem octets_normalize_formed (W : World B S) (o : byte_stream.octets.Octets B
   obtain ⟨o', ho, -, -, -, -, same⟩ := OctetsProofs.normalize_bounds_spec W.asRef W.view W.viewed o
   rw [ho, same ((formed_iff _ _).mp h)]
 
-/-- `Payload::normalize_bounds` on an input: the same octets, both parts
-formed, and each part's `len` the count of its octets. -/
+/-- `Payload::normalize_bounds` on an input: the same octets, the range
+formed, and the payload's `len` the count of its octets. -/
 theorem payload_normalize_spec (W : World B S) (p : types.Payload B) :
     ∃ p', types.Payload.normalize_bounds W.asRef p = ok p' ∧
       payload W.view p' = payload W.view p ∧
-      Formed W.view p'.first ∧ Formed W.view p'.second ∧
-      (OctetsProofs.length p'.first).val = (octets W.view p'.first).length ∧
-      (OctetsProofs.length p'.second).val = (octets W.view p'.second).length := by
-  obtain ⟨f, hf, hfo, -, hff, hfl⟩ := octets_normalize_spec W p.first
-  obtain ⟨g, hg, hgo, -, hgf, hgl⟩ := octets_normalize_spec W p.second
-  refine ⟨{ first := f, second := g }, ?_, ?_, hff, hgf, hfl, hgl⟩
-  · simp only [types.Payload.normalize_bounds, hf, hg, bind_ok]
-  · simp only [payload, hfo, hgo]
+      Formed W.view (payloadOctets p') ∧
+      (OctetsProofs.length (payloadOctets p')).val = (payload W.view p').length := by
+  obtain ⟨range⟩ := p
+  cases range with
+  | none =>
+    refine ⟨{ range := none }, rfl, rfl, ?_, ?_⟩
+    · simp [payloadOctets, Formed, emptyShort]
+    · simp [payloadOctets, payload, octets, OctetsProofs.length, emptyShort]
+  | some r =>
+    obtain ⟨o', h, ho, -, hf, hl⟩ := octets_normalize_spec W (.Range r)
+    simp only [byte_stream.octets.Octets.normalize_bounds] at h
+    obtain ⟨r', hr, h'⟩ := ReceiveBufferProofs.bind_ok_inv h
+    rw [ok.injEq] at h'
+    subst h'
+    exact ⟨{ range := some r' }, by simp [types.Payload.normalize_bounds, hr], ho, hf, hl⟩
 
 /-- The clipped payload is `PayloadExact` and shows the same octets. -/
 theorem payload_normalize_exact (W : World B S) (p : types.Payload B) :
     ∃ p', types.Payload.normalize_bounds W.asRef p = ok p' ∧
       payload W.view p' = payload W.view p ∧ PayloadExact W.view p' := by
-  obtain ⟨p', hp, he, -, -, h1, h2⟩ := payload_normalize_spec W p
-  exact ⟨p', hp, he, h1, h2⟩
+  obtain ⟨p', hp, he, -, h1⟩ := payload_normalize_spec W p
+  exact ⟨p', hp, he, h1⟩
 
 #print axioms payload_normalize_spec
 #print axioms payload_normalize_exact

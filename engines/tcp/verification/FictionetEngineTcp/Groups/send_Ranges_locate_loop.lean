@@ -181,15 +181,15 @@ def send.Ranges.span
             let i4 ←
               send.Ranges.range_len coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst self j
-            let first_len ← i4 - offset
-            let i5 ← lift (UScalar.cast .U64 first_len)
-            if count <= i5
+            let i5 ← i4 - offset
+            let i6 ← lift (UScalar.cast .U64 i5)
+            if count <= i6
             then
-              let i6 ← lift (UScalar.cast .Usize count)
+              let i7 ← lift (UScalar.cast .Usize count)
               let o1 ←
                 send.Ranges.part coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst self j offset
-                  i6
+                  i7
               match o1 with
               | none =>
                 send.Ranges.copied coreconvertAsRefBSliceU8Inst
@@ -199,40 +199,9 @@ def send.Ranges.span
                 let p ← types.Payload.one coreconvertAsRefBSliceU8Inst range
                 ok (p, services)
             else
-              let i6 ← lift (UScalar.cast .U64 first_len)
-              let rest ← count - i6
-              let i7 ← j + 1#usize
-              let i8 ←
-                send.Ranges.range_len coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst self i7
-              let i9 ← lift (UScalar.cast .U64 i8)
-              if (i7 < self.len) && (rest <= i9)
-              then
-                let o1 ←
-                  send.Ranges.part coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst corecloneCloneInst self j
-                    offset first_len
-                match o1 with
-                | none =>
-                  send.Ranges.copied coreconvertAsRefBSliceU8Inst
-                    coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                    typesServicesInst self j offset count services
-                | some _ =>
-                  let i10 ← lift (UScalar.cast .Usize rest)
-                  let o2 ←
-                    send.Ranges.part coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst corecloneCloneInst self i7
-                      0#usize i10
-                  match o2 with
-                  | none =>
-                    send.Ranges.copied coreconvertAsRefBSliceU8Inst
-                      coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                      typesServicesInst self j offset count services
-                  | some _ => ok ({ first := o1, second := o2 }, services)
-              else
-                send.Ranges.copied coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  typesServicesInst self j offset count services
+              send.Ranges.copied coreconvertAsRefBSliceU8Inst
+                coreconvertAsMutBSliceU8Inst corecloneCloneInst
+                typesServicesInst self j offset count services
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::render]:
     Source: 'engines/tcp/src/rules.rs' -/

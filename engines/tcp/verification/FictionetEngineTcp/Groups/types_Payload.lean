@@ -23,7 +23,6 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/types.rs'
     Visibility: public -/
 structure types.Payload (B : Type _) where
-  first : Option (fictionet_core.piece.Piece B)
-  second : Option (fictionet_core.piece.Piece B)
+  range : Option (fictionet_core.piece.Piece B)
 
 end fictionet_engine_tcp

@@ -28,6 +28,6 @@ def types.Payload.one
   Std.U8)) (range : fictionet_core.piece.Piece B) :
   Result (types.Payload B)
   := do
-  ok { first := (some range), second := none }
+  ok { range := (some range) }
 
 end fictionet_engine_tcp

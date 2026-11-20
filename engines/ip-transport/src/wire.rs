@@ -437,22 +437,20 @@ pub const fn fixed_header<B>(
 }
 
 /// RFC 9293 section 3.1 (MUST-2): the checksum of a segment from `source`
-/// to `destination` whose octets are `parts` in order, its checksum field
-/// zero, `length` octets in all.
+/// to `destination` whose octets are `header`, `options` and `text` in
+/// order, its checksum field zero, `length` octets in all.
 pub fn checksum(
     source: &Address,
     destination: &Address,
     length: usize,
     header: &[u8],
     options: &[u8],
-    first: &[u8],
-    second: &[u8],
+    text: &[u8],
 ) -> u16 {
     let mut sum = pseudo(source, destination, length);
     sum.run(header);
     sum.run(options);
-    sum.run(first);
-    sum.run(second);
+    sum.run(text);
     sum.value()
 }
 

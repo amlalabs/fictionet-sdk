@@ -48,9 +48,7 @@ theorem acknowledgment_spec (W : World B S)
       sack_permitted := false
       sack := sk
       sack_len := 0#u8 }
-  let short : byte_stream.octets.Short := { len := 0#usize, octets := Array.repeat 64#usize 0#u8 }
-  let e : byte_stream.octets.Octets B := .Short short
-  let pl : types.Payload B := { first := e, second := e }
+  let pl : types.Payload B := { range := none }
   let fl := 0#u8 ||| fictionet_proto_tcp.tcp.flags.ACK
   let wn : U16 := UScalar.cast .U16 (i2 &&& 65535#u64)
   let seg : types.Segment B :=
@@ -63,13 +61,12 @@ theorem acknowledgment_spec (W : World B S)
       payload := pl }
   refine ⟨seg, ?_, ?_⟩
   · unfold rules.Tcp.acknowledgment rules.message types.Options.absent types.Payload.empty
-      byte_stream.octets.Short.new
     simp only [hi, hi1, hi2, bind_ok, lift]
     rfl
   · have hwn : half wn = UInt16.ofNat (TcpSpec.advertised t) := by
       rw [cast16 _ (by rw [hw]; exact le), hw, hi2v]
-    simp only [effect, segment, seg, o, pl, e, short, fl, hwn, TcpSpec.acknowledgment,
-      TcpSpec.message, flags_ack, hiv, hi1v, options, payload, octets]
+    simp only [effect, segment, seg, o, pl, fl, hwn, TcpSpec.acknowledgment,
+      TcpSpec.message, flags_ack, hiv, hi1v, options, payload, payloadOctets, emptyShort, octets]
     simp [half]
 
 theorem acknowledgment_built (W : World B S)
@@ -81,10 +78,10 @@ theorem acknowledgment_built (W : World B S)
   obtain ⟨a, ha, _⟩ := wire_rpos _ _ r.rcvNext
   obtain ⟨w, hw, _⟩ := advertised_spec r scale
   simp only [rules.Tcp.acknowledgment, hi, ha, hw, bind_ok, types.Options.absent,
-    types.Payload.empty, byte_stream.octets.Short.new, rules.message, lift] at h
+    types.Payload.empty, rules.message, lift] at h
   have hs := Result.ok_injective h
   cases hs
-  simp [Built, Raw, PayloadExact, OctetsProofs.length, octets]
+  simp [Built, Raw, PayloadExact, payloadOctets, payload, emptyShort, OctetsProofs.length, octets]
 
 /-- The bare ACK, staged in the middle of an event. -/
 theorem emit_acknowledgment_mid (W : World B S)

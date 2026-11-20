@@ -1034,7 +1034,7 @@ theorem complete_ack_of (W : World B S)
   -- Stage four: the ACK (`receive_ack`).
   obtain ⟨s4, hs4, m4⟩ := hRK s3 a (n + 1) _ _ p ack m3 ins1 (by omega)
     ((startedOf_grows t a.choice (segment W.view p) ack.val hin.1.sendFacts.1.1.1).near near)
-    clip.2.2 fresh1 holds1
+    clip.2 fresh1 holds1
     notSent1 (by simp only [List.length_append] at hroom ⊢; omega)
   have iu := TcpSpec.receiveAck_inner (segment W.view p) (ack.val : Int) ins1.1 (by omega)
   have su := (TcpSpec.SendReach.receiveAck_side _ a.choice (segment W.view p) (ack.val : Int)
@@ -1152,7 +1152,7 @@ theorem complete_ack_of (W : World B S)
         unfold TcpSpec.retainedData
         rw [if_holds hk, hts]
       have clipSyn : Clipped W.view syn :=
-        ⟨(m4.body.retainedFormed syn hrs).1, (m4.body.retainedFormed syn hrs).2,
+        ⟨m4.body.retainedFormed syn hrs,
           m4.body.retainedExact syn hrs⟩
       have hroom' := hroom
       rw [hRv] at hroom'
@@ -1240,7 +1240,7 @@ theorem receive_accepted_of (W : World B S)
     exact ⟨s1, by simp only [h1, bind_ok], m1⟩
   · -- SYN-RECEIVED, an ACK of nothing we sent: <SEQ=SEG.ACK><CTL=RST>.
     simp only [action] at room ⊢
-    obtain ⟨o, ho, hov⟩ := reset_reply_spec W p clip.2.2
+    obtain ⟨o, ho, hov⟩ := reset_reply_spec W p clip.2
     rw [← hov] at room ⊢
     cases o with
     | none => exact ⟨s, by simp only [ho, bind_ok], by simpa using mid⟩
@@ -1384,7 +1384,7 @@ theorem receive_synchronized_of (W : World B S)
   rw [if_fails hc']
   rw [if_fails hc] at room ⊢
   -- TIME-WAIT: the peer's FIN again restarts the 2 MSL timer.
-  obtain ⟨len, hlen, hlenv⟩ := segment_length_spec W p clip.2.2
+  obtain ⟨len, hlen, hlenv⟩ := segment_length_spec W p clip.2
   have hlong := segmentLength_long (segment W.view p)
   have hlenb : len.val < 2 ^ 34 := by
     rw [hlenv]; unfold longText; split_ifs <;> omega
@@ -1435,7 +1435,7 @@ theorem receive_synchronized_of (W : World B S)
   rw [if_fails hb]
   rw [if_fails htwc] at room ⊢
   -- The sequence check (first check), with the RCV.WND = 0 allowance.
-  obtain ⟨acc, hacc, haccv⟩ := acceptable_spec W s r pos p clip.2.2
+  obtain ⟨acc, hacc, haccv⟩ := acceptable_spec W s r pos p clip.2
   simp only [hacc, has_ack, has_urg, bind_ok]
   have hA := segment_ack W.view p
   have hU := segment_urgent W.view p
@@ -1512,7 +1512,7 @@ theorem receive_synchronized_of (W : World B S)
         else TcpSpec.updateRecent t (segment W.view p)) := by
     by_cases he : (t.ecnActive && !p.flags.val.testBit 1) = true
     · rw [if_holds he, if_holds he]
-      rw [payload_empty_spec W p.payload clip.2.2, has_cwr]
+      rw [payload_empty_spec W p.payload clip.2, has_cwr]
       simp only [bind_ok]
       have hdec : decide (TcpSpec.acceptable t (segment W.view p)) = acc := by
         by_cases h : TcpSpec.acceptable t (segment W.view p) <;> cases acc <;>

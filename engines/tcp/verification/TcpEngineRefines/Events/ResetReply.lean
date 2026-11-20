@@ -28,19 +28,13 @@ def absentOptions : types.Options :=
   { mss := none, window_scale := none, timestamps := none, sack_permitted := false,
     sack := Array.repeat 4#usize { left := 0#u32, right := 0#u32 }, sack_len := 0#u8 }
 
-/-- The empty short octets. -/
-def emptyShort : byte_stream.octets.Short :=
-  { len := 0#usize, octets := Array.repeat 64#usize 0#u8 }
-
 /-- `Payload::empty`. -/
-def emptyPayload : types.Payload B :=
-  { first := .Short emptyShort, second := .Short emptyShort }
+def emptyPayload : types.Payload B := { range := none }
 
 theorem absent_eq : types.Options.absent = ok absentOptions := rfl
 
 theorem empty_eq (W : World B S) : types.Payload.empty W.asRef = ok (emptyPayload (B := B)) := by
-  unfold types.Payload.empty byte_stream.octets.Short.new
-  simp only [bind_ok, emptyPayload, emptyShort]
+  rfl
 
 /-- A reset's options: TSval 0 and the echo of the segment's TSval, if it
 carried one. -/
@@ -75,7 +69,7 @@ theorem message_rst (W : World B S) (i : U32) (ack : Option U32) (opts : types.O
 
 /-- The view of an empty payload is empty. -/
 theorem payload_empty_view (view : B → Slice U8) : payload view (emptyPayload (B := B)) = [] := by
-  simp [payload, octets, emptyPayload, emptyShort]
+  simp [payload, payloadOctets, octets, emptyPayload, emptyShort]
 
 theorem absent_options : options absentOptions = [] := by
   simp [options, absentOptions]
@@ -123,7 +117,7 @@ theorem reset_reply_built (W : World B S) (p g : types.Segment B)
       have hs := Option.some.inj (Result.ok_injective h)
       cases hs
       simp [Built, Raw, PayloadExact, resetOptions, absentOptions, emptyPayload,
-        emptyShort, OctetsProofs.length, octets]
+        payloadOctets, payload, emptyShort, OctetsProofs.length, octets]
     · simp only [lift, bind_ok] at h
       obtain ⟨n, _, h⟩ := ReceiveBufferProofs.bind_ok_inv h
       obtain ⟨i, _, h⟩ := ReceiveBufferProofs.bind_ok_inv h
@@ -132,7 +126,7 @@ theorem reset_reply_built (W : World B S) (p g : types.Segment B)
       have hs := Option.some.inj (Result.ok_injective h)
       cases hs
       simp [Built, Raw, PayloadExact, resetOptions, absentOptions, emptyPayload,
-        emptyShort, OctetsProofs.length, octets]
+        payloadOctets, payload, emptyShort, OctetsProofs.length, octets]
 
 /-- RFC 9293 section 3.10.7.1: the reset reply, for a segment of any length. -/
 theorem reset_reply_spec (W : World B S) (p : types.Segment B)

@@ -40,18 +40,13 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 theorem payload_empty_spec (W : World B S) (p : types.Payload B)
     (exact : PayloadExact W.view p) :
     types.Payload.is_empty W.asRef p = ok (payload W.view p).isEmpty := by
-  obtain ⟨h1, h2⟩ := exact
-  unfold types.Payload.is_empty
-  simp only [byte_stream.octets.Octets.is_empty, OctetsProofs.len_spec, bind_ok]
+  rw [payload_is_empty_eq]
+  have e : (OctetsProofs.length (payloadOctets p)).val = (payload W.view p).length := exact
   have zero : ∀ x : Usize, x = 0#usize ↔ x.val = 0 := fun x =>
     ⟨fun e => by rw [e]; rfl, fun e => UScalar.eq_of_val_eq (by rw [e]; rfl)⟩
-  have hl : (payload W.view p).length =
-      (octets W.view p.first).length + (octets W.view p.second).length := by
-    simp [payload]
   congr 1
-  rw [Bool.eq_iff_iff, Bool.and_eq_true, decide_eq_true_eq, decide_eq_true_eq, zero, zero,
-    h1, h2, List.isEmpty_iff, ← List.length_eq_zero_iff, hl]
-  omega
+  rw [Bool.eq_iff_iff, decide_eq_true_eq, zero, e, List.isEmpty_iff,
+    ← List.length_eq_zero_iff]
 
 /-- RFC 3168 section 6.1.5: `new_data` is `TcpSpec.newData`, from the
 before-event fields (`BeforeRel`), the queue after the event (`SentView`,

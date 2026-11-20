@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineTcp.Groups.types_Payload
-public import FictionetEngineTcp.Groups.types_part_len
+public import FictionetEngineTcp.Groups.types_Payload_len
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,10 +28,7 @@ def types.Payload.wide_len
   Std.U8)) (self : types.Payload B) :
   Result Std.U128
   := do
-  let i ← types.part_len coreconvertAsRefBSliceU8Inst self.first
-  let i1 ← lift (UScalar.cast .U128 i)
-  let i2 ← types.part_len coreconvertAsRefBSliceU8Inst self.second
-  let i3 ← lift (UScalar.cast .U128 i2)
-  i1 + i3
+  let i ← types.Payload.len coreconvertAsRefBSliceU8Inst self
+  ok (UScalar.cast .U128 i)
 
 end fictionet_engine_tcp

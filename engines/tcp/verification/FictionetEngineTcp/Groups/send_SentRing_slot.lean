@@ -14,7 +14,7 @@ public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 public import FictionetEngineTcp.Groups.rules_Before
-public import FictionetEngineTcp.Groups.types_part_len
+public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
