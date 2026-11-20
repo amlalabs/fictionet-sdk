@@ -25,7 +25,7 @@ replaces the old ban on repeated options. Sender deviations remain distinct from
 | 2131 §3.1 step 3 | Selecting REQUEST carries selected server and offered address, same secs and broadcast destination as DISCOVER | `ClientSendMust`, `ClientDestOk` |
 | 2131 §3.1 step 5, §3.2 step 3, §4.4.1 | Address conflict sends DECLINE and restarts configuration | `ClientStep.ackDecline` |
 | 2131 §3.2 step 1 | Reboot REQUEST leaves ciaddr zero | `ClientSend.ciaddr`, `ClientSendMust` |
-| 2131 §3.2 step 3, §4.3.2 | Direct NAK broadcasts; relayed NAK goes to giaddr | `ReplyDestOk` |
+| 2131 §3.2 step 3, §4.1, §4.3.2 | Direct NAK goes to IP 0xffffffff, at the link broadcast address when the BROADCAST bit is set, else there or at 'chaddr'; relayed NAK goes to giaddr | `ReplyDestOk` |
 | 2131 §3.4 | INFORM processing does not consult an existing lease | `ServerConfig.later`, `ServerImplOk` |
 | 2131 §3.5, §4.3.2, §4.4.1 | Retain the DISCOVER parameter request list in subsequent permitted messages | `ClientSessionMust` |
 | 2131 §4.1 | Accept every own server address as identifying this server | `ServerStep`, `ServerSendMust` |
@@ -1619,19 +1619,35 @@ def ClientDestOk (s : ClientSend) (known : Option IPv4) (d : Dest) : Prop :=
 
 /-- Server reply addressing (RFC 2131 §4.1, §3.2 step 2, §4.3.2, §4.3.5).
 The INFORM-specific direct unicast rule (§3.4, §4.3.5) overrides the
-general giaddr rule; the request's broadcast flag does not change it. -/
+general giaddr rule; the request's broadcast flag does not change it.
+
+A direct DHCPNAK (`nakBcast`) fixes the IP destination only. §4.1: "In all
+cases, when 'giaddr' is zero, the server broadcasts any DHCPNAK messages to
+0xffffffff." That sentence names no link-layer address. The same section
+names one only by the BROADCAST bit: "If this bit is set to 1, the DHCP
+message SHOULD be sent as an IP broadcast using an IP broadcast address
+(preferably 0xffffffff) as the IP destination address and the link-layer
+broadcast address as the link-layer destination address. If the BROADCAST
+bit is cleared to 0, the message SHOULD be sent as an IP unicast to the IP
+address specified in the 'yiaddr' field and the link-layer address
+specified in the 'chaddr' field." So a NAK to a request with the bit set
+goes to the link broadcast address, and a NAK to a request with the bit
+clear goes to the link broadcast address or to 'chaddr'. -/
 def ReplyDestOk (canUnicast : IPv4 → Bytes → Bool)
     (s : ServerSend) (reply : Message) (d : Dest) : Prop :=
   let req := s.req
   let toRelay := d.dstIp = req.giaddr ∧ d.dstPort = serverPort
   let bcast := d.dstIp = limitedBroadcast ∧ d.linkBroadcast = true ∧ d.dstPort = clientPort
+  let nakBcast := d.dstIp = limitedBroadcast ∧ d.dstPort = clientPort ∧
+    (if req.broadcast then d.linkBroadcast = true
+     else d.linkBroadcast = true ∨ (d.linkBroadcast = false ∧ d.linkDst = some req.hwAddr))
   let fallback := legalBroadcast none d.dstIp = true ∧
     d.linkBroadcast = true ∧ d.dstPort = clientPort
   let toCiaddr := d.dstIp = req.ciaddr ∧ d.dstPort = clientPort ∧ d.linkBroadcast = false
   let toHw := d.dstIp = reply.yiaddr ∧ d.linkBroadcast = false ∧
     d.linkDst = some req.hwAddr ∧ d.dstPort = clientPort
   match s with
-  | .nak _ => if req.giaddr ≠ 0 then toRelay else bcast
+  | .nak _ => if req.giaddr ≠ 0 then toRelay else nakBcast
   | .ackInform _ => toCiaddr
   | _ =>
     if req.giaddr ≠ 0 then toRelay
@@ -1777,6 +1793,42 @@ example : ¬ ClientSessionMust [retentionDiscover, filteredInform] := by
   have retained := (session 0 1 (by decide) (by decide) (by decide)).2
     rfl [1, 51] rfl (Or.inr (Or.inr rfl))
   exact (by decide : (some ([1] : Bytes)) ≠ some [1, 51]) retained
+
+-- RFC 2131 section 4.1: a direct DHCPNAK goes to IP 0xffffffff. When the
+-- request has the BROADCAST bit clear, its frame goes to the link broadcast
+-- address or to 'chaddr', and a frame to any other link address is refused.
+-- When the bit is set, only the link broadcast address is allowed.
+private def rebootRequest (bit : Bool) : Message :=
+  { discoverMessage with
+    broadcast := bit
+    opts := collect [(53, [3]), (50, [192, 0, 2, 100])] }
+
+private def nakFrame (linkBroadcast : Bool) (linkDst : Option Bytes) : Dest :=
+  ⟨some 0xc0000201, limitedBroadcast, clientPort, linkBroadcast, linkDst, 20⟩
+
+example : ReplyDestOk (fun _ _ => true) (.nak (rebootRequest false)) discoverMessage
+    (nakFrame false (some [2, 0, 0, 0, 0, 1])) := by
+  unfold ReplyDestOk ServerSend.req
+  dsimp only
+  decide
+
+example : ReplyDestOk (fun _ _ => true) (.nak (rebootRequest false)) discoverMessage
+    (nakFrame true none) := by
+  unfold ReplyDestOk ServerSend.req
+  dsimp only
+  decide
+
+example : ¬ ReplyDestOk (fun _ _ => true) (.nak (rebootRequest false)) discoverMessage
+    (nakFrame false (some [2, 0, 0, 0, 0, 9])) := by
+  unfold ReplyDestOk ServerSend.req
+  dsimp only
+  decide
+
+example : ¬ ReplyDestOk (fun _ _ => true) (.nak (rebootRequest true)) discoverMessage
+    (nakFrame false (some [2, 0, 0, 0, 0, 1])) := by
+  unfold ReplyDestOk ServerSend.req
+  dsimp only
+  decide
 
 end Examples
 
