@@ -7,9 +7,6 @@ open fictionet_codec fictionet_proto_modbus CodecMeaning CodecInputProofs Wire
 
 namespace ModbusRead
 
-local notation "RF" => modbus.ReadRange.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-local notation "RL" => modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw
-
 def functionCode : modbus.ReadFunction → Nat
   | .Coils => 1
   | .DiscreteInputs => 2
@@ -18,7 +15,7 @@ def functionCode : modbus.ReadFunction → Nat
 
 def view (function : modbus.ReadFunction) :
     core.result.Result modbus.ReadRange modbus.ReadError → Except Modbus.RequestError Modbus.Request
-  | .Ok r => .ok (ModbusReadSpec.request (functionCode function) r.start.val r.quantity.val)
+  | .Ok r => .ok (ModbusReadSpec.request (functionCode function) (ModbusHeader.word r.start).val (ModbusHeader.word r.quantity).val)
   | .Err .PduTooLong => .error .pduTooLong
   | .Err .LengthMismatch => .error .lengthMismatch
   | .Err .QuantityOutOfRange => .error .quantityOutOfRange
@@ -35,36 +32,37 @@ theorem read_limit_spec (function : modbus.ReadFunction) :
 
 theorem validate_read_spec (function : modbus.ReadFunction) (range : modbus.ReadRange) :
     ∃ r, modbus.validate_read function range = ok r ∧
-      view function r = ModbusReadSpec.fields (functionCode function) range.start.val range.quantity.val := by
+      view function r = ModbusReadSpec.fields (functionCode function) (ModbusHeader.word range.start).val (ModbusHeader.word range.quantity).val := by
   have hmv : (limit function).val = if functionCode function ≤ 2 then 2000 else 125 := by
     cases function <;> rfl
   unfold modbus.validate_read
   rw [read_limit_spec, bind_ok]
-  by_cases hz : range.quantity = 0#u16
+  simp only [ModbusHeader.get_eq, bind_ok]
+  by_cases hz : (ModbusHeader.word range.quantity) = 0#u16
   · simp only [hz, ↓reduceIte]
     exact ⟨_, rfl, by simp [view, ModbusReadSpec.fields]⟩
-  · have hzv : range.quantity.val ≠ 0 := by
+  · have hzv : (ModbusHeader.word range.quantity).val ≠ 0 := by
       intro h; exact hz (UScalar.eq_of_val_eq h)
     simp only [hz, ↓reduceIte]
-    by_cases hq : range.quantity > limit function
+    by_cases hq : (ModbusHeader.word range.quantity) > limit function
     · simp only [hq, ↓reduceIte]
-      have hqnat : (limit function).val < range.quantity.val := hq
+      have hqnat : (limit function).val < (ModbusHeader.word range.quantity).val := hq
       exact ⟨_, rfl, by simp [view, ModbusReadSpec.fields, hzv, ←hmv, hqnat]⟩
     · simp only [hq, ↓reduceIte]
-      have hqnat : ¬(limit function).val < range.quantity.val := hq
-      have ha : (UScalar.cast .U32 range.start).val = range.start.val := by
+      have hqnat : ¬(limit function).val < (ModbusHeader.word range.quantity).val := hq
+      have ha : (UScalar.cast .U32 (ModbusHeader.word range.start)).val = (ModbusHeader.word range.start).val := by
         rw [UScalar.cast_val_mod_pow_of_inBounds_eq]
-        have := range.start.hmax
+        have := (ModbusHeader.word range.start).hmax
         scalar_tac
-      have hqv : (UScalar.cast .U32 range.quantity).val = range.quantity.val := by
+      have hqv : (UScalar.cast .U32 (ModbusHeader.word range.quantity)).val = (ModbusHeader.word range.quantity).val := by
         rw [UScalar.cast_val_mod_pow_of_inBounds_eq]
-        have := range.quantity.hmax
+        have := (ModbusHeader.word range.quantity).hmax
         scalar_tac
       obtain ⟨sum, hs, hv⟩ := Library.ok_of_spec (U32.add_spec
-        (x := UScalar.cast .U32 range.start) (y := UScalar.cast .U32 range.quantity)
-        (by rw [ha, hqv]; have := range.start.hmax; have := range.quantity.hmax; scalar_tac))
+        (x := UScalar.cast .U32 (ModbusHeader.word range.start)) (y := UScalar.cast .U32 (ModbusHeader.word range.quantity))
+        (by rw [ha, hqv]; have := (ModbusHeader.word range.start).hmax; have := (ModbusHeader.word range.quantity).hmax; scalar_tac))
       simp only [lift, bind_ok, hs]
-      have hsv : sum.val = range.start.val + range.quantity.val := by simpa only [ha, hqv] using hv
+      have hsv : sum.val = (ModbusHeader.word range.start).val + (ModbusHeader.word range.quantity).val := by simpa only [ha, hqv] using hv
       by_cases hadd : sum > 65536#u32
       · simp only [hadd, ↓reduceIte]
         have haddv : 65536 < sum.val := hadd
@@ -98,7 +96,7 @@ theorem read_request_reads (function : modbus.ReadFunction) (sl : Slice U8) :
     · have h4 : sl.val.length = 4 := by omega
       have hh : Slice.len sl = 4#usize := UScalar.eq_of_val_eq h4
       simp only [hn, hh, ↓reduceIte]
-      simp [ModbusReadRange.range_read_eq sl (by omega)]
+      simp [ModbusReadRange.range_read, h4]
 
 /-- All inputs, including malformed and oversized bodies, agree with the
 request spec for each of the four primary-table read functions. -/
@@ -125,6 +123,7 @@ theorem read_request_spec (function : modbus.ReadFunction) (sl : Slice U8) :
     · simp only [hn, ↓reduceIte]
       obtain ⟨r, hr, hv⟩ := validate_read_spec function (ModbusReadRange.rangeValue sl.val)
       refine ⟨r, hr, ?_⟩
+      rw [ModbusReadRange.start_val _ (by omega), ModbusReadRange.quantity_val _ (by omega)] at hv
       obtain ⟨a1, a0, q1, q0, he⟩ : ∃ a1 a0 q1 q0, sl.val = [a1, a0, q1, q0] := by
         match he : sl.val, hn with
         | [a1, a0, q1, q0], _ => exact ⟨_, _, _, _, rfl⟩
@@ -132,7 +131,7 @@ theorem read_request_spec (function : modbus.ReadFunction) (sl : Slice U8) :
             simp_all
       simpa only [ModbusReadSpec.read, he, List.length_cons, List.length_nil,
         show ¬(4 > 252) by omega, ↓reduceIte,
-        ModbusReadRange.rangeValue, ModbusHeader.field16_val, List.drop, List.take] using hv
+        List.drop, List.take] using hv
 
 theorem function_clone (v : modbus.ReadFunction) :
     modbus.ReadFunction.Insts.CoreCloneClone.clone v = ok v := rfl

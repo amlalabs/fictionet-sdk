@@ -67,10 +67,7 @@ fn coil_bits_write_then_read() {
     assert_eq!((parsed.start, parsed.quantity), (BITS_ADDRESS, BITS_NB));
     assert_eq!(parsed.values.of(&write[1..]), Some(&BITS_TAB[..]));
 
-    let request = ReadRange {
-        start: BITS_ADDRESS,
-        quantity: BITS_NB,
-    };
+    let request = ReadRange::new(BITS_ADDRESS, BITS_NB);
     let reply = read_reply(0x01, &BITS_TAB);
     let Ok(ReadResponse::Normal(span)) = read_response(ReadFunction::Coils, request, &reply) else {
         panic!("the server's packed coils answer the read");
@@ -85,12 +82,13 @@ fn coil_bits_write_then_read() {
 /// "DISCRETE INPUTS": the 22 inputs packed as `INPUT_BITS_TAB`.
 #[test]
 fn discrete_inputs_read() {
-    let request = ReadRange {
-        start: INPUT_BITS_ADDRESS,
-        quantity: INPUT_BITS_NB,
-    };
+    let request = ReadRange::new(INPUT_BITS_ADDRESS, INPUT_BITS_NB);
     assert!(matches!(
-        decode(&pdu(0x02, &[request.start, request.quantity], &[])),
+        decode(&pdu(
+            0x02,
+            &[request.start.get(), request.quantity.get()],
+            &[]
+        )),
         Ok(Request::Read(ReadFunction::DiscreteInputs, _))
     ));
     let reply = read_reply(0x02, &INPUT_BITS_TAB);
@@ -108,10 +106,7 @@ fn holding_registers_write_then_read() {
         decode(&pdu(0x06, &[REGISTERS_ADDRESS, 0x1234], &[])),
         Ok(Request::Single(_))
     ));
-    let one = ReadRange {
-        start: REGISTERS_ADDRESS,
-        quantity: 1,
-    };
+    let one = ReadRange::new(REGISTERS_ADDRESS, 1);
     let reply = read_reply(0x03, &[0x12, 0x34]);
     assert!(matches!(
         read_response(ReadFunction::HoldingRegisters, one, &reply),
@@ -126,10 +121,7 @@ fn holding_registers_write_then_read() {
     };
     assert_eq!(words(parsed.values.of(&write[1..]).unwrap()), REGISTERS_TAB);
 
-    let three = ReadRange {
-        start: REGISTERS_ADDRESS,
-        quantity: 3,
-    };
+    let three = ReadRange::new(REGISTERS_ADDRESS, 3);
     let reply = read_reply(0x03, &values);
     assert!(matches!(
         read_response(ReadFunction::HoldingRegisters, three, &reply),
@@ -156,11 +148,11 @@ fn write_and_read_registers() {
         panic!("a Read/Write Multiple Registers request");
     };
     assert_eq!(
-        (parsed.read.start, parsed.read.quantity),
+        (parsed.read.start.get(), parsed.read.quantity.get()),
         (REGISTERS_ADDRESS, 3)
     );
     assert_eq!(
-        (parsed.write.start, parsed.write.quantity),
+        (parsed.write.start.get(), parsed.write.quantity.get()),
         (REGISTERS_ADDRESS + 1, 2)
     );
     assert_eq!(words(parsed.values.of(&request[1..]).unwrap()), [0, 0]);
@@ -169,10 +161,7 @@ fn write_and_read_registers() {
 /// "INPUT REGISTERS": the one input register, 000A.
 #[test]
 fn input_registers_read() {
-    let request = ReadRange {
-        start: 0x108,
-        quantity: 1,
-    };
+    let request = ReadRange::new(0x108, 1);
     let reply = read_reply(0x04, &[0x00, 0x0A]);
     assert!(matches!(
         read_response(ReadFunction::InputRegisters, request, &reply),
@@ -187,7 +176,11 @@ fn write_mask() {
         panic!("a Mask Write Register request");
     };
     assert_eq!(
-        (write.address, write.and_mask, write.or_mask),
+        (
+            write.address.get(),
+            write.and_mask.get(),
+            write.or_mask.get()
+        ),
         (REGISTERS_ADDRESS, 0xF2, 0x25)
     );
 }
@@ -303,10 +296,7 @@ fn unknown_function_code() {
 /// with one. The client must refuse it [TCP 4.4.1.3].
 #[test]
 fn response_with_fewer_values_than_requested() {
-    let request = ReadRange {
-        start: REGISTERS_ADDRESS,
-        quantity: 2,
-    };
+    let request = ReadRange::new(REGISTERS_ADDRESS, 2);
     assert!(matches!(
         read_response(
             ReadFunction::HoldingRegisters,
@@ -330,10 +320,7 @@ fn response_with_fewer_values_than_requested() {
 /// busy), a negative confirmation.
 #[test]
 fn server_busy_exception() {
-    let request = ReadRange {
-        start: 0x170,
-        quantity: 3,
-    };
+    let request = ReadRange::new(0x170, 3);
     assert!(matches!(
         read_response(ReadFunction::HoldingRegisters, request, &[0x83, 0x06]),
         Ok(ReadResponse::Exception {
@@ -353,13 +340,10 @@ fn reply_under_another_transaction_identifier() {
     let wire = adu(0x0BAD, 0xFF, &[0x03, 0x02, 0x00, 0x00]);
     let (header, reply, end) = framed(&wire);
     assert_eq!(
-        (header.transaction, header.unit, end),
+        (header.transaction.get(), header.unit, end),
         (0x0BAD, 0xFF, wire.len())
     );
-    let request = ReadRange {
-        start: 0x171,
-        quantity: 1,
-    };
+    let request = ReadRange::new(0x171, 1);
     assert!(matches!(
         read_response(ReadFunction::HoldingRegisters, request, reply),
         Ok(ReadResponse::Normal(_))
@@ -375,11 +359,8 @@ fn reply_sent_one_byte_at_a_time() {
     ];
     needs_more_until_whole(&wire);
     let (header, reply, _) = framed(&wire);
-    assert_eq!(header.transaction, 0x001C);
-    let request = ReadRange {
-        start: 0x173,
-        quantity: 1,
-    };
+    assert_eq!(header.transaction.get(), 0x001C);
+    let request = ReadRange::new(0x173, 1);
     assert!(matches!(
         read_response(ReadFunction::HoldingRegisters, request, reply),
         Ok(ReadResponse::Normal(span)) if words(span.of(reply).unwrap()) == [0]
@@ -416,10 +397,7 @@ fn raw_request_and_confirmation() {
 /// code. Code 00, which no table gives, is read like every other code.
 #[test]
 fn every_exception_code_is_a_positive_confirmation() {
-    let request = ReadRange {
-        start: REGISTERS_ADDRESS,
-        quantity: 1,
-    };
+    let request = ReadRange::new(REGISTERS_ADDRESS, 1);
     for code in 0..=u8::MAX {
         assert!(
             matches!(
