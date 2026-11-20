@@ -2,7 +2,13 @@
 module
 public import Aeneas
 public import FictionetProtoJson.Groups.Document
+public import FictionetProtoJson.Groups.Error
 public import FictionetProtoJson.Groups.Kind
+public import FictionetProtoJson.Groups.Limits
+public import FictionetProtoJson.Groups.Node_impl_kind
+public import FictionetProtoJson.Groups.parse_finish
+public import FictionetProtoJose.Groups.Error
+public import FictionetProtoJose.Groups.indexed_IndexedObject
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,5 +36,98 @@ def indexed.take_node
   := do
   let node ← fictionet_proto_json.Document.node document index
   ok (document, node)
+
+/-- [fictionet_proto_jose::indexed::snapshot]: loop 0:
+    Source: 'protocols/jose/src/indexed.rs' -/
+@[rust_loop]
+def indexed.snapshot_loop
+  {VALUES : Std.Usize} (s : Slice Std.U8)
+  (i : fictionet_proto_json.parse.Index VALUES)
+  (l : fictionet_proto_json.Limits) (count : Std.Usize)
+  (nodes : Array fictionet_proto_json.Node VALUES) (index : Std.Usize) :
+  Result (core.result.Result (indexed.IndexedObject VALUES) Error)
+  := do
+  if index < count
+  then
+    let (d, node) ←
+      indexed.take_node { input := s, index := i, limits := l } index
+    match node with
+    | none => ok (core.result.Result.Err Error.Json)
+    | some node1 =>
+      let a ← Array.update nodes index node1
+      let index1 ← index + 1#usize
+      indexed.snapshot_loop d.input d.index d.limits count a index1
+  else ok (core.result.Result.Ok { nodes, count })
+partial_fixpoint
+
+/-- [fictionet_proto_jose::indexed::snapshot]:
+    Source: 'protocols/jose/src/indexed.rs' -/
+def indexed.snapshot
+  {VALUES : Std.Usize} (document : fictionet_proto_json.Document VALUES)
+  (root : fictionet_proto_json.Node) :
+  Result (core.result.Result (indexed.IndexedObject VALUES) Error)
+  := do
+  let count ← fictionet_proto_json.Document.value_count document
+  if count > VALUES
+  then ok (core.result.Result.Err Error.Capacity)
+  else
+    let nodes := Array.repeat VALUES root
+    indexed.snapshot_loop document.input document.index document.limits count
+      nodes 1#usize
+
+/-- [fictionet_proto_jose::indexed::object]:
+    Source: 'protocols/jose/src/indexed.rs'
+    Visibility: public -/
+def indexed.object
+  (VALUES : Std.Usize) (input : Slice Std.U8)
+  (limits : fictionet_proto_json.Limits) :
+  Result (core.result.Result (indexed.IndexedObject VALUES) Error)
+  := do
+  let r ← fictionet_proto_json.decode VALUES input limits
+  match r with
+  | core.result.Result.Ok d =>
+    let o ← fictionet_proto_json.Document.node d 0#usize
+    match o with
+    | none => ok (core.result.Result.Err Error.Json)
+    | some root =>
+      let k ← fictionet_proto_json.Node.impl.kind root
+      match k with
+      | fictionet_proto_json.Kind.Object => indexed.snapshot d root
+      | fictionet_proto_json.Kind.Array =>
+        ok (core.result.Result.Err Error.Json)
+      | fictionet_proto_json.Kind.String =>
+        ok (core.result.Result.Err Error.Json)
+      | fictionet_proto_json.Kind.Number =>
+        ok (core.result.Result.Err Error.Json)
+      | fictionet_proto_json.Kind.Null =>
+        ok (core.result.Result.Err Error.Json)
+      | fictionet_proto_json.Kind.False =>
+        ok (core.result.Result.Err Error.Json)
+      | fictionet_proto_json.Kind.True =>
+        ok (core.result.Result.Err Error.Json)
+  | core.result.Result.Err e =>
+    match e with
+    | fictionet_proto_json.Error.Syntax =>
+      ok (core.result.Result.Err Error.Json)
+    | fictionet_proto_json.Error.InvalidUnicode =>
+      ok (core.result.Result.Err Error.Json)
+    | fictionet_proto_json.Error.NumberRange =>
+      ok (core.result.Result.Err Error.Json)
+    | fictionet_proto_json.Error.InputLimit =>
+      ok (core.result.Result.Err Error.Capacity)
+    | fictionet_proto_json.Error.StringLimit =>
+      ok (core.result.Result.Err Error.Capacity)
+    | fictionet_proto_json.Error.DepthLimit =>
+      ok (core.result.Result.Err Error.Capacity)
+    | fictionet_proto_json.Error.MemberLimit =>
+      ok (core.result.Result.Err Error.Capacity)
+    | fictionet_proto_json.Error.ValueLimit =>
+      ok (core.result.Result.Err Error.Capacity)
+    | fictionet_proto_json.Error.DuplicateName =>
+      ok (core.result.Result.Err Error.Json)
+    | fictionet_proto_json.Error.NonCanonical =>
+      ok (core.result.Result.Err Error.Json)
+    | fictionet_proto_json.Error.OutputTooSmall =>
+      ok (core.result.Result.Err Error.Capacity)
 
 end fictionet_proto_jose

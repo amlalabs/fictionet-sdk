@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
-public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
+public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Slab_get
@@ -87,8 +87,7 @@ def step.Ssh.on_end_output
           let s := get_mut_back none
           ok (step.Observation.Refused, { self with channels := s })
         | some ch =>
-          let (_, r) ←
-            ring.Ring.push self.ready (types.Msg.ChannelEof ch.peer)
+          let (_, r) ← ring.Ring.push self.ready (types.Ready.Eof ch.peer)
           let s := get_mut_back (some { ch with sent_eof := true })
           ok (step.Observation.None, { self with ready := r, channels := s })
     else ok (step.Observation.Refused, self)

@@ -13,10 +13,16 @@ value that the client understands (apart from reserved setting identifiers) that
 was previously specified to have a non-default value" is also an error; both are
 H3_SETTINGS_ERROR. For SETTINGS_MAX_FIELD_SECTION_SIZE (default unlimited): going
 from unlimited to a limit reduces it, a smaller limit reduces it, and dropping a
-stored limit is an omission. SETTINGS_QPACK_BLOCKED_STREAMS is another
-understood limit; reducing it, including omitting a remembered nonzero value,
-can invalidate the client's early field sections (RFC 9204 sections 2.1.2
-and 5). The separate QPACK maximum-capacity rule uses its own error code. -/
+stored limit is an omission. SETTINGS_QPACK_BLOCKED_STREAMS and
+SETTINGS_QPACK_MAX_TABLE_CAPACITY are understood limits too (RFC 9204 section 5,
+both default zero): a client complying with the remembered value may block that
+many streams (RFC 9204 section 2.1.2) and set that table capacity (RFC 9204
+section 3.2.3), so a smaller value reduces a limit the 0-RTT data might violate,
+and omitting a remembered nonzero value does the same. RFC 9204 section 3.2.3
+gives the table capacity a further rule with its own error code
+(`Qpack.zeroRttSettingOk`: a remembered nonzero capacity must be repeated exactly,
+QPACK_DECODER_STREAM_ERROR); a reduced or omitted capacity breaks both rules, and
+either RFC's connection error answers it. -/
 def zeroRttSettingsViolation (remembered new : List Setting) : Bool :=
   let fields := match lookupSetting remembered SettingId.maxFieldSectionSize,
         lookupSetting new SettingId.maxFieldSectionSize with
@@ -24,27 +30,42 @@ def zeroRttSettingsViolation (remembered new : List Setting) : Bool :=
   | none, some _ => true
   | some _, none => true
   | some a, some b => b < a
-  fields || (lookupSetting new 7).getD 0 < (lookupSetting remembered 7).getD 0
+  fields ||
+    (lookupSetting new SettingId.qpackBlockedStreams).getD 0 <
+      (lookupSetting remembered SettingId.qpackBlockedStreams).getD 0 ||
+    (lookupSetting new SettingId.qpackMaxTableCapacity).getD 0 <
+      (lookupSetting remembered SettingId.qpackMaxTableCapacity).getD 0
 
 /-- Whether a server can determine that the settings a client remembered are compatible
 with its current settings `cur` (§7.2.4.2): "Remembered settings are compatible if a
 client complying with those settings would not violate the server's current
 settings." `remembered` is what the server knows of them: `some ps` when it stored
 or recovered the settings it advertised, `none` when it has no record, in which
-case the client may comply with any stored values or with the defaults. For
-SETTINGS_MAX_FIELD_SECTION_SIZE: a server with no limit is compatible with any
-client; a server with a limit `c` needs a known remembered limit no larger than `c`
-(a client complying with "unlimited" may send any size). -/
+case the client may comply with any stored values or with the defaults.
+
+* SETTINGS_MAX_FIELD_SECTION_SIZE: a server with no limit is compatible with any
+  client; a server with a limit `c` needs a known remembered limit no larger than `c`
+  (a client complying with "unlimited" may send any size).
+* SETTINGS_QPACK_BLOCKED_STREAMS and SETTINGS_QPACK_MAX_TABLE_CAPACITY (RFC 9204
+  section 5): a client complying with a remembered value `a` may use all of it, so
+  the server's current value must be at least `a`. With no record the client may
+  have stored any value, so only the largest value is known to be enough. -/
 def rememberedCompatible (remembered : Option (List Setting)) (cur : SettingsValues) : Bool :=
-  match cur.maxFieldSectionSize with
-  | none => true
-  | some c =>
-    match remembered with
-    | none => false
-    | some ps =>
-      match lookupSetting ps SettingId.maxFieldSectionSize with
-      | some a => decide (a ≤ c)
-      | none => false
+  (match cur.maxFieldSectionSize with
+   | none => true
+   | some c =>
+     match remembered with
+     | none => false
+     | some ps =>
+       match lookupSetting ps SettingId.maxFieldSectionSize with
+       | some a => decide (a ≤ c)
+       | none => false) &&
+  (match remembered with
+   | none =>
+     decide (varintMax ≤ cur.qpackBlockedStreams) && decide (varintMax ≤ cur.qpackMaxTableCapacity)
+   | some ps =>
+     decide ((lookupSetting ps SettingId.qpackBlockedStreams).getD 0 ≤ cur.qpackBlockedStreams) &&
+     decide ((lookupSetting ps SettingId.qpackMaxTableCapacity).getD 0 ≤ cur.qpackMaxTableCapacity))
 
 
 /-- The progress of one HTTP message on a request or push stream (§4.1): waiting for
@@ -562,6 +583,15 @@ alternative only for input the protocol otherwise accepts; it never replaces
 a required error, and its code is exactly H3_EXCESSIVE_LOAD. -/
 def ResourceLimitClose (v : Verdict) (e : H3Error) : Prop :=
   Allowed v .ok ∧ e = .excessiveLoad
+
+/-- The code for aborting the read of a stream of unknown type (§6.2): "If reading is
+aborted, the recipient SHOULD use the H3_STREAM_CREATION_ERROR error code or a
+reserved error code (Section 8.1)." `Allowed` holds the MUST rules for the abort
+(it is permitted, it is never a connection error, and a known code keeps its own
+sending rules); this is the recommended choice of code, stated apart from them like
+`withinPeerFieldLimit`. -/
+def UnknownStreamAbortCode (code : Nat) : Prop :=
+  code = H3Error.streamCreationError.code ∨ isGrease code = true
 
 /-- A push ID is beyond the current maximum: no MAX_PUSH_ID yet, or larger than it
 (§4.6, §7.2.3, §7.2.5, §7.2.7). -/
@@ -1085,6 +1115,18 @@ def CanOpenUnknownStream (t : Nat) (changesExisting peerSupports : Bool) : Prop 
   (isGrease t = true → changesExisting = false) ∧
   (changesExisting = true → peerSupports = true)
 
+/-- Extension frame types (§9): "Extensions that could change the semantics of
+existing protocol components MUST be negotiated before being used." An undefined
+frame type is a reserved type or an extension's type (§7.2.8, §9); it is never one of
+this document's types or a reserved HTTP/2 type, which "MUST NOT be sent" (§7.2.8).
+As for stream types (`CanOpenUnknownStream`), the two Boolean facts describe the
+extension's definition and the negotiated peer support. Reserved types "do not have
+semantics" (§7.2.8), so they change nothing. -/
+def CanSendExtensionFrame (t : Nat) (changesExisting peerSupports : Bool) : Prop :=
+  isDefinedFrameType t = false ∧ isReservedH2FrameType t = false ∧
+  (isGrease t = true → changesExisting = false) ∧
+  (changesExisting = true → peerSupports = true)
+
 /-- The obligation half of §6.2.1 and §7.2.4: "Each side MUST initiate a single control
 stream at the beginning of the connection and send its SETTINGS frame as the first
 frame on this stream"; "A SETTINGS frame MUST be sent as the first frame of each
@@ -1136,6 +1178,24 @@ def CanCloseControlStream (_ : SendState) : Prop := False
 an endpoint never aborts reading the peer's control stream. -/
 def CanAbortReadingPeerControlStream (_ : SendState) : Prop := False
 
+/-- The SETTINGS parameters `ps` of a server that accepted 0-RTT data, where `rem` is
+what it knows of the settings the client remembered and `cur` its current settings
+(§7.2.4.2): "its SETTINGS frame MUST NOT reduce any limits or alter any values that
+might be violated by the client with its 0-RTT data", and the client treats as
+H3_SETTINGS_ERROR a frame that "omits a setting value that the client understands
+... that was previously specified to have a non-default value"
+(`zeroRttSettingsViolation`, judged against the remembered settings when the server
+knows them; when it does not, the client may have complied with any value, so no
+field-section limit may be set). "The server MUST include all settings that differ
+from their default values." -/
+def ZeroRttSettingsOk (cur : SettingsValues) (rem : Option (List Setting))
+    (ps : List Setting) : Prop :=
+  (match rem with
+   | some r => zeroRttSettingsViolation r ps = false
+   | none => lookupSetting ps SettingId.maxFieldSectionSize = none) ∧
+  (∀ v, cur.maxFieldSectionSize = some v →
+    lookupSetting ps SettingId.maxFieldSectionSize = some v)
+
 /-- Rules for a frame sent on the endpoint's own control stream.
 
 * The first frame is SETTINGS, and SETTINGS is never sent again (§6.2.1, §7.2.4).
@@ -1174,12 +1234,7 @@ def CanSendControlFrame (s : SendState) (f : Frame) : Prop :=
      (s.role = .server → ∃ fs, (v, fs) ∈ s.promised)
    | .settings ps =>
      SettingsValues.ofParams ps = s.settings ∧ (s.role = .server →
-       ∀ rem, s.zeroRttAccepted = some rem →
-         (match rem with
-          | some r => zeroRttSettingsViolation r ps = false
-          | none => lookupSetting ps SettingId.maxFieldSectionSize = none) ∧
-         (∀ v, s.settings.maxFieldSectionSize = some v →
-           lookupSetting ps SettingId.maxFieldSectionSize = some v))
+       ∀ rem, s.zeroRttAccepted = some rem → ZeroRttSettingsOk s.settings rem ps)
    | _ => True)
 
 /-- Processing a request (§4.1.1 "processed", §5.2): a server that sent a GOAWAY rejects
@@ -1203,9 +1258,19 @@ def CanAcceptPush (s : SendState) (pushId : Nat) : Prop :=
 /-- Accepting 0-RTT data (§7.2.4.2): "If the server cannot determine that the settings
 remembered by a client are compatible with its current settings, it MUST NOT accept
 0-RTT data." `remembered` is what the server knows of the client's remembered
-settings. Accepting is never required ("A server MAY accept 0-RTT"). -/
+settings. Accepting is never required ("A server MAY accept 0-RTT").
+
+A server that accepts must still send its SETTINGS frame (§6.2.1, §7.2.4), and that
+frame carries its current settings and obeys the 0-RTT rules of the same section
+(`ZeroRttSettingsOk`). So it accepts only when such a frame exists. This excludes,
+for example, a server that now advertises no SETTINGS_MAX_FIELD_SECTION_SIZE to a
+client that remembers one: the remembered value is compatible with "unlimited", but
+the frame would omit a setting "previously specified to have a non-default value",
+which the client must treat as H3_SETTINGS_ERROR. The server advertises a value at
+least as large instead. -/
 def CanAcceptZeroRtt (s : SendState) (remembered : Option (List Setting)) : Prop :=
-  s.role = .server ∧ rememberedCompatible remembered s.settings = true
+  s.role = .server ∧ rememberedCompatible remembered s.settings = true ∧
+  ∃ ps, SettingsValues.ofParams ps = s.settings ∧ ZeroRttSettingsOk s.settings remembered ps
 
 /-- The largest GOAWAY identifier a server may send to start a graceful shutdown,
 2^62 - 4, the largest client-initiated bidirectional stream ID; a client may send
@@ -1533,6 +1598,182 @@ create at least three unidirectional streams" (§6.2); `initialMaxStreamsUni` is
 QUIC initial_max_streams_uni transport parameter (RFC 9000 §18.2). -/
 def TransportParamsOk (initialMaxStreamsUni : Nat) : Prop := 3 ≤ initialMaxStreamsUni
 
+/-! ## 9a. Recommendations, and rules whose facts come from other layers
+
+`Allowed`, the `Can...` rules and the history rules above hold the wire rules. The
+definitions here state the SHOULD rules of RFC 9114 that those rules leave to the
+endpoint's choice, and the MUST rules whose facts are established by TLS, the URI
+layer, the HTTP cache or the content coding. Each takes those facts as arguments; a
+recommendation is stated apart from the MUST rules, like `withinPeerFieldLimit`. -/
+
+/-- §6.1: "an HTTP/3 server SHOULD configure non-zero minimum values for the number of
+permitted streams and the initial stream flow-control window. So as to not
+unnecessarily limit parallelism, at least 100 request streams SHOULD be permitted at
+a time." §6.2: the transport parameters "SHOULD also provide at least 1,024 bytes of
+flow-control credit to each unidirectional stream." The arguments are the QUIC
+transport parameters initial_max_streams_bidi, initial_max_stream_data_bidi_remote
+and initial_max_stream_data_uni (RFC 9000 §18.2). -/
+def TransportParamsRecommended (role : Role) (initialMaxStreamsBidi
+    initialMaxStreamDataBidiRemote initialMaxStreamDataUni : Nat) : Prop :=
+  (role = .server → 100 ≤ initialMaxStreamsBidi ∧ 0 < initialMaxStreamDataBidiRemote) ∧
+  1024 ≤ initialMaxStreamDataUni
+
+/-- §6.2: "Endpoints SHOULD create the HTTP control stream as well as the
+unidirectional streams required by mandatory extensions (such as the QPACK encoder
+and decoder streams) first, and then create additional streams as allowed by their
+peer." The condition for creating an additional unidirectional stream. -/
+def CriticalStreamsFirst (s : SendState) (qpackStreamsOpened : Bool) : Prop :=
+  s.controlOpened = true ∧ qpackStreamsOpened = true
+
+/-- §4.6: "A server SHOULD use push IDs sequentially, beginning from zero." A push ID
+is one already promised (a promise may be repeated on another request stream) or
+the next unused one; `promised` holds each promised push ID once. -/
+def PushIdSequential (s : SendState) (v : Nat) : Prop :=
+  (∃ fs, (v, fs) ∈ s.promised) ∨ v = s.promised.length
+
+/-- §10.5: "A client that accepts server push SHOULD limit the number of push IDs it
+issues at a time." `outstanding` counts the push IDs a MAX_PUSH_ID would leave issued
+and not yet consumed, and `limit` is the client's chosen bound. -/
+def PushIdsLimited (limit outstanding : Nat) : Prop := outstanding ≤ limit
+
+/-- §4.1: a server that "does not need to receive the remainder of the request ... MAY
+abort reading the request stream"; "The error code H3_NO_ERROR SHOULD be used when
+requesting that the client stop sending on the request stream." -/
+def RequestStopCodeRecommended (code : Nat) : Prop := code = H3Error.noError.code
+
+/-- The code for cancelling a request (§4.1.1). A server that cancels "without
+performing any application processing ... SHOULD abort its response stream with the
+error code H3_REQUEST_REJECTED"; "When a server abandons a response after partial
+processing, it SHOULD abort its response stream with the error code
+H3_REQUEST_CANCELLED". "Client SHOULD use the error code H3_REQUEST_CANCELLED to
+cancel requests"; it uses H3_REQUEST_REJECTED only "when a server has requested
+closure of the request stream with this error code" (`asked`; the MUST half is in
+`CanSendCode`). -/
+def CancelCodeRecommended (role : Role) (processed asked : Bool) (code : Nat) : Prop :=
+  match role with
+  | .server =>
+    code = if processed then H3Error.requestCancelled.code else H3Error.requestRejected.code
+  | .client =>
+    code = H3Error.requestCancelled.code ∨
+      (asked = true ∧ code = H3Error.requestRejected.code)
+
+/-- §4.1.1: "if a stream is cancelled after receiving a partial response, the response
+SHOULD NOT be used." -/
+def CanUseResponse (complete cancelled : Bool) : Prop := cancelled = true → complete = true
+
+/-- §4.1.1: "a client SHOULD NOT automatically retry a request with a non-idempotent
+method unless it has some means to know that the request semantics are idempotent
+independent of the method or some means to detect that the original request was
+never applied." -/
+def AutomaticRetryRecommended (idempotentMethod knownIdempotent knownNeverApplied : Bool) :
+    Prop :=
+  idempotentMethod = true ∨ knownIdempotent = true ∨ knownNeverApplied = true
+
+/-- §4.4: "clients SHOULD NOT close a stream for sending while they still expect to
+receive data from the target of the CONNECT." -/
+def CanCloseTunnelSending (expectsTargetData : Bool) : Prop := expectsTargetData = false
+
+/-- §3.3: "When either endpoint chooses to close the HTTP/3 connection, the terminating
+endpoint SHOULD first send a GOAWAY frame"; §5.2: "Servers SHOULD send a GOAWAY frame
+when the closing of a connection is known in advance, even if the advance notice is
+small". The condition on a sender that chooses to close. A connection error (§8)
+and a QUIC idle timeout (§5.1) are not a choice to close. -/
+def CloseAnnounced (s : SendState) : Prop := ∃ v, Frame.goaway v ∈ s.controlSent
+
+/-- §5.2: "An endpoint that completes a graceful shutdown SHOULD use the H3_NO_ERROR
+error code when closing the connection." -/
+def GracefulCloseCodeRecommended (code : Nat) : Prop := code = H3Error.noError.code
+
+/-- §6.2.3, for a stream of a reserved type: "When resetting the stream, either the
+H3_NO_ERROR error code or a reserved error code (Section 8.1) SHOULD be used." -/
+def ReservedStreamResetCode (code : Nat) : Prop :=
+  code = H3Error.noError.code ∨ isGrease code = true
+
+/-- §7.2.3: "A client SHOULD NOT send a CANCEL_PUSH frame when it has already received
+a corresponding push stream." `c.pushStreamIds` are the push IDs of the push streams
+the client has received. -/
+def ClientCancelPushRecommended (c : ConnState) (pushId : Nat) : Prop :=
+  c.pushStreamIds.contains pushId = false
+
+/-- §7.2.3, for a push stream that arrives after the client sent CANCEL_PUSH, or whose
+push the client cancels once the stream exists: "The client SHOULD abort reading the
+stream with an error code of H3_REQUEST_CANCELLED." -/
+def PushAbortCodeRecommended (code : Nat) : Prop := code = H3Error.requestCancelled.code
+
+/-- Facts that TLS and the URI layer establish for a client's connection (§3.1, §3.2). -/
+structure ClientConnectionFacts where
+  /-- The server certificate "is an acceptable match for the URI's origin server using
+  the process described in Section 4.3.4 of [HTTP]" (§3.1). -/
+  certificateAcceptable : Bool
+  /-- "the server is identified by a domain name" (§3.2). -/
+  domainName : Bool
+  /-- The client sent "the Server Name Indication (SNI; [RFC6066]) TLS extension"
+  (§3.2). -/
+  sniSent : Bool
+  /-- "an alternative mechanism to indicate the target host is used" (§3.2). -/
+  otherHostIndication : Bool
+  deriving DecidableEq, Repr
+
+/-- §3.1: "Upon receiving a server certificate in the TLS handshake, the client MUST
+verify that the certificate is an acceptable match for the URI's origin server ...
+If the certificate cannot be verified with respect to the URI's origin server, the
+client MUST NOT consider the server authoritative for that origin."
+§3.2: "If the server is identified by a domain name ([DNS-TERMS]), clients MUST send
+the Server Name Indication (SNI; [RFC6066]) TLS extension unless an alternative
+mechanism to indicate the target host is used." -/
+def ClientConnectionOk (f : ClientConnectionFacts) (considersAuthoritative : Bool) : Prop :=
+  (considersAuthoritative = true → f.certificateAcceptable = true) ∧
+  (f.domainName = true → f.sniSent = true ∨ f.otherHostIndication = true)
+
+/-- Sending a request for an origin on a connection (§3.1.2, §3.3). "To use an
+existing connection for a new origin, clients MUST validate the certificate presented
+by the server for the new origin server ... If the certificate is not acceptable with
+regard to the new origin for any reason, the connection MUST NOT be reused" (§3.3;
+for the connection's first origin this is the §3.1 check of `ClientConnectionOk`).
+"Prior to making requests for an origin whose scheme is not "https", the client MUST
+ensure the server is willing to serve that scheme" (§3.1.2). -/
+def CanRequestOrigin (https certificateAcceptableForOrigin serverServesScheme : Bool) : Prop :=
+  certificateAcceptableForOrigin = true ∧ (https = false → serverServesScheme = true)
+
+/-- Using a pushed response (§4.6): the wire conditions of `CanAcceptPush`, and the
+origin check that TLS supplies: "clients MUST perform the same verification process on
+the server that they would perform before sending a request for that origin on the
+connection ... If this verification fails, the client MUST NOT consider the server
+authoritative for that origin", and a response to a promised request "for which it
+does not consider the server authoritative ... MUST NOT be used or cached". -/
+def CanUsePushedResponse (s : SendState) (pushId : Nat) (authoritativeForOrigin : Bool) :
+    Prop :=
+  CanAcceptPush s pushId ∧ authoritativeForOrigin = true
+
+/-- §4.6: "Pushed responses that are not cacheable MUST NOT be stored by any HTTP
+cache." -/
+def CanStorePushedResponse (cacheable : Bool) : Prop := cacheable = true
+
+/-- §10.9: "The anti-replay mitigations in [HTTP-REPLAY] MUST be applied when using
+HTTP/3 with 0-RTT." -/
+def ZeroRttReplayOk (usesZeroRtt mitigationsApplied : Bool) : Prop :=
+  usesZeroRtt = true → mitigationsApplied = true
+
+/-- §10.6: "Implementations communicating on a secure channel MUST NOT compress content
+that includes both confidential and attacker-controlled data unless separate
+compression contexts are used for each source of data. Compression MUST NOT be used
+if the source of data cannot be reliably determined." -/
+def CanCompressContent (sourceDetermined mixesConfidentialAndAttackerData
+    separateContexts : Bool) : Prop :=
+  sourceDetermined = true ∧
+  (mixesConfidentialAndAttackerData = true → separateContexts = true)
+
+/-- §4.2.1: "If a decompressed field section contains multiple cookie field lines,
+these MUST be concatenated into a single byte string using the two-byte delimiter of
+"; " (ASCII 0x3b, 0x20) before being passed into a context other than HTTP/2 or
+HTTP/3, such as an HTTP/1.1 connection, or a generic HTTP server application."
+`passed` is the list of cookie values handed to that context. -/
+def CookiesPassedOutside (fields : FieldList) (passed : List Bytes) : Prop :=
+  match valuesOf fields "cookie" with
+  | [] => passed = []
+  | [single] => passed = [single]
+  | several => passed = [List.intercalate (lit "; ") several]
+
 /-! ## 10. Checks of the definitions against RFC text -/
 
 /-- RFC 9114 Section 5.2 gives these maximum GOAWAY identifiers for the
@@ -1851,6 +2092,41 @@ example (final : SendState) : ¬ SendTransitions fresh missingSettingsRun final 
     | cons sent _ =>
       have firstSettings := sent.2.1.2.2.1 rfl
       cases firstSettings
+
+/-- §7.2.4.2: a server that now advertises no SETTINGS_MAX_FIELD_SECTION_SIZE cannot
+accept 0-RTT from a client that remembers one. Every SETTINGS frame carrying its
+current settings omits the remembered setting. -/
+example : ¬ CanAcceptZeroRtt { role := .server } (some [⟨0x06, 100⟩]) := by
+  rintro ⟨_, _, ps, same, violation, _⟩
+  have omitted : lookupSetting ps SettingId.maxFieldSectionSize = none :=
+    congrArg SettingsValues.maxFieldSectionSize same
+  unfold zeroRttSettingsViolation at violation
+  rw [omitted] at violation
+  simp [lookupSetting, SettingId.maxFieldSectionSize] at violation
+
+/-- §7.2.4.2: the same client is accepted by a server that advertises a limit at least
+as large, and by one that kept the remembered QPACK limits or raised the blocked
+streams. -/
+example : CanAcceptZeroRtt
+    { role := .server, settings := { maxFieldSectionSize := some 200 } }
+    (some [⟨0x06, 100⟩]) := by
+  refine ⟨rfl, by decide, [⟨0x06, 200⟩], by decide, by decide, ?_⟩
+  rintro v ⟨⟩
+  decide
+
+example : CanAcceptZeroRtt
+    { role := .server, settings := { qpackMaxTableCapacity := 64, qpackBlockedStreams := 8 } }
+    (some [⟨0x01, 64⟩, ⟨0x07, 4⟩]) := by
+  refine ⟨rfl, by decide, [⟨0x01, 64⟩, ⟨0x07, 8⟩], by decide, by decide, ?_⟩
+  rintro v ⟨⟩
+
+/-- §7.2.4.2: a server whose current QPACK limits are below the remembered ones cannot
+determine compatibility, and a SETTINGS frame that reduces one is a violation. -/
+example : rememberedCompatible (some [⟨0x07, 4⟩]) {} = false ∧
+    rememberedCompatible (some [⟨0x01, 64⟩]) { qpackMaxTableCapacity := 32 } = false ∧
+    rememberedCompatible none {} = false ∧
+    zeroRttSettingsViolation [⟨0x01, 64⟩] [⟨0x01, 32⟩] = true ∧
+    zeroRttSettingsViolation [⟨0x07, 4⟩] [] = true := by decide
 
 end Examples
 

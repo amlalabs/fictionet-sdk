@@ -909,6 +909,7 @@ pub enum ResponseError {
     LengthMismatch,
     ByteCountMismatch,
     PaddingNotZero,
+    BadExceptionCode,
 }
 
 fn read_bytes(function: ReadFunction, quantity: u16) -> usize {
@@ -918,6 +919,22 @@ fn read_bytes(function: ReadFunction, quantity: u16) -> usize {
         ReadFunction::HoldingRegisters => quantity as usize * 2,
         ReadFunction::InputRegisters => quantity as usize * 2,
     }
+}
+
+/// The exception codes a server may give a read of a primary table: the
+/// codes of the Error rows of [APP] 6.1 to 6.4 (01 to 04), Server Device
+/// Busy ([TCP] 4.4.2.2) and the two gateway codes ([APP] 7). Acknowledge
+/// goes with programming commands and Memory Parity Error with the file
+/// functions, so neither answers a read. Every other value is outside the
+/// table of [APP] 7, which [APP] 4.1 makes part of the exception PDU.
+fn read_exception_code(code: u8) -> bool {
+    if code == 0 {
+        return false;
+    }
+    if code <= 4 {
+        return true;
+    }
+    (code == 6) | (code == 10) | (code == 11)
 }
 
 fn read_padding(function: ReadFunction, quantity: u16, bytes: &[u8]) -> bool {
@@ -962,9 +979,9 @@ fn read_normal(
 
 /// Decode a complete read response PDU against the request it answers.
 /// Invalid requests are rejected before inspecting a response. Exception
-/// replies must match the function and be exactly two bytes. Every
-/// exception code is the server's exception ([TCP] 4.4.1.3: it "is given
-/// to the user application as a Positive Confirmation").
+/// replies must match the function, be exactly two bytes and carry a code a
+/// server may give a read ([APP] 4.1, 7). Any other reply has an incorrect
+/// format, a negative confirmation ([TCP] 4.4.1.3).
 pub fn read_response(
     function: ReadFunction,
     request: ReadRange,
@@ -991,10 +1008,16 @@ pub fn read_response(
         return Err(ResponseError::LengthMismatch);
     }
     match byte_at(bytes, 1) {
-        Some(exception) => Ok(ReadResponse::Exception {
-            function: code,
-            code: exception,
-        }),
+        Some(exception) => {
+            if read_exception_code(exception) {
+                Ok(ReadResponse::Exception {
+                    function: code,
+                    code: exception,
+                })
+            } else {
+                Err(ResponseError::BadExceptionCode)
+            }
+        }
         None => Err(ResponseError::LengthMismatch),
     }
 }
@@ -1518,18 +1541,22 @@ mod tests {
                 }
             }
             let request = ReadRange::new(0, 1);
-            // [TCP] 4.4.1.3: every two-byte exception reply is a positive
-            // confirmation, whatever its code.
+            // [APP] 4.1, 7: the codes a server may give a read are 01 to 04,
+            // busy and the gateway codes. Any other is an incorrect format.
             for exception in 0..=255 {
                 let result = read_response(function, request, &[code + 128, exception]);
-                let Ok(ReadResponse::Exception {
-                    function: f,
-                    code: c,
-                }) = result
-                else {
-                    panic!("an exception is distinct from a normal reply");
-                };
-                assert_eq!((f, c), (code + 128, exception));
+                if matches!(exception, 1..=4 | 6 | 10 | 11) {
+                    let Ok(ReadResponse::Exception {
+                        function: f,
+                        code: c,
+                    }) = result
+                    else {
+                        panic!("an exception is distinct from a normal reply");
+                    };
+                    assert_eq!((f, c), (code + 128, exception));
+                } else {
+                    assert!(matches!(result, Err(ResponseError::BadExceptionCode)));
+                }
             }
             assert!(matches!(
                 read_response(function, request, &[]),

@@ -25,4 +25,27 @@ structure compact.Compact where
   first : Std.Usize
   second : Std.Usize
 
+/-- [fictionet_proto_jose::compact::{impl core::clone::Clone for fictionet_proto_jose::compact::Compact}::clone]:
+    Source: 'protocols/jose/src/compact.rs'
+    Visibility: public -/
+def compact.Compact.Insts.CoreCloneClone.clone
+  (self : compact.Compact) : Result compact.Compact := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_jose::compact::{impl core::clone::Clone for fictionet_proto_jose::compact::Compact}]
+    Source: 'protocols/jose/src/compact.rs' -/
+@[reducible]
+def compact.Compact.Insts.CoreCloneClone : core.clone.Clone compact.Compact
+  := {
+  clone := compact.Compact.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_jose::compact::{impl core::marker::Copy for fictionet_proto_jose::compact::Compact}]
+    Source: 'protocols/jose/src/compact.rs' -/
+@[reducible]
+def compact.Compact.Insts.CoreMarkerCopy : core.marker.Copy compact.Compact
+  := {
+  cloneInst := compact.Compact.Insts.CoreCloneClone
+}
+
 end fictionet_proto_jose

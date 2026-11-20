@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
-public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
+public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
 @[expose] public section
@@ -34,9 +34,8 @@ def connection.Ssh.open_failure
   (peer : Std.U32) (reason : Std.U32) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let t ← worldBytesInst.empty
   let (_, r) ←
-    ring.Ring.push self.ready (types.Msg.ChannelOpenFailure peer reason t t)
+    ring.Ring.push self.ready (types.Ready.OpenFailure peer reason)
   ok { self with ready := r }
 
 end fictionet_engine_ssh
