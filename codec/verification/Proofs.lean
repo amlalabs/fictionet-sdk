@@ -444,30 +444,16 @@ theorem is_alphanumeric_spec (b : U8) :
   repeat' split
   all_goals simp_all [UScalar.le_equiv]
 
-/-- The token table holds `tokenByte` at each of the 256 octets, checked one
-octet at a time. -/
-theorem tchar_table : ∀ n : Fin 256,
-    ascii.TCHAR.val[n.val]? = some (tokenByte ⟨BitVec.ofNat 8 n.val⟩) := by
-  decide +kernel
-
 theorem token_has_spec (b : U8) :
     ascii.Token.Insts.Fictionet_codecAsciiClass.has b = ok (tokenByte b) := by
-  have hb : b.val < 256 := by scalar_tac
-  have hc : (UScalar.cast .Usize b).val = b.val := by
-    apply UScalar.cast_val_mod_pow_greater_numBits_eq
-    simp only [UScalarTy.numBits]
-    cases System.Platform.numBits_eq <;> simp_all
-  have hself : (⟨BitVec.ofNat 8 b.val⟩ : U8) = b := by
-    apply UScalar.eq_of_val_eq
-    show (BitVec.ofNat 8 b.val).toNat = b.val
-    rw [BitVec.toNat_ofNat]
-    exact Nat.mod_eq_of_lt hb
-  have ht := tchar_table ⟨b.val, hb⟩
-  simp only [hself] at ht
-  simp only [ascii.Token.Insts.Fictionet_codecAsciiClass.has, ascii.is_tchar, lift, bind_ok,
-    Array.index_usize, Array.getElem?_Usize_eq, hc, ht]
-
-#print axioms token_has_spec
+  simp only [ascii.Token.Insts.Fictionet_codecAsciiClass.has, ascii.is_tchar,
+    is_alphanumeric_spec, bind_ok]
+  split
+  · simp_all [tokenByte]
+    omega
+  · split <;> simp_all [tokenByte] <;>
+      simp_all only [UScalar.val, UScalar.ofNatCore,
+        BitVec.toNat_ofNat, UScalarTy.numBits] <;> norm_num at *
 
 theorem token_scan_spec (bytes : Slice U8) :
     ∃ n, ascii.leading ascii.Token.Insts.Fictionet_codecAsciiClass bytes = ok n ∧

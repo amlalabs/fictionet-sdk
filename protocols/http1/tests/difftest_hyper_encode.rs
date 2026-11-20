@@ -218,11 +218,11 @@ fn sends_as_trailer(name: &str) -> bool {
     encoder.finish(&mut room).is_ok()
 }
 
-/// The fields of `NOT_TRAILERS` the encoder sends as trailers: finding 3.
-/// `headerOnlyField` (spec) and `header_only` (send.rs) list Host,
-/// Content-Length, Transfer-Encoding, Connection, TE, Upgrade, Expect,
-/// Date, Trailer, Content-Type, Authorization and Proxy-Authorization, and
-/// leave these to the application's `trailer_allowed`.
+/// The fields of `NOT_TRAILERS` that finding 3 found sent as trailers,
+/// when `headerOnlyField` (spec) and `header_only` (send.rs) listed twelve
+/// names and left these to the application's `trailer_allowed`. Both now
+/// list every field RFC 9110, RFC 9111 and RFC 9112 define whose
+/// definition does not permit it in trailers.
 const FINDING_3: &[&str] = &[
     "Cache-Control",
     "Content-Encoding",
@@ -242,7 +242,6 @@ fn fields_the_rfc_keeps_out_of_trailers_are_not_sent_there() {
 }
 
 #[test]
-#[ignore = "difftest finding 3, see board"]
 fn content_coding_range_and_request_modifiers_are_not_sent_as_trailers() {
     let sent: Vec<&str> = FINDING_3
         .iter()
@@ -250,6 +249,27 @@ fn content_coding_range_and_request_modifiers_are_not_sent_as_trailers() {
         .filter(|name| sends_as_trailer(name))
         .collect();
     assert!(sent.is_empty(), "sent as trailers: {sent:?}");
+}
+
+/// The fields whose definitions permit them in trailers are sent when the
+/// application allows them: ETag (RFC 9110 8.8.3: "A sender MAY send the
+/// ETag field in a trailer section"), Accept-Ranges (14.3: "MAY be sent in
+/// a trailer section"), and Authentication-Info (11.6.3) and
+/// Proxy-Authentication-Info (11.7.3), which "can be sent as a trailer
+/// field ... when the authentication scheme explicitly allows this", a
+/// fact of the application's.
+#[test]
+fn fields_whose_definitions_permit_trailers_are_sent_there() {
+    let refused: Vec<&str> = [
+        "ETag",
+        "Accept-Ranges",
+        "Authentication-Info",
+        "Proxy-Authentication-Info",
+    ]
+    .into_iter()
+    .filter(|name| !sends_as_trailer(name))
+    .collect();
+    assert!(refused.is_empty(), "refused as trailers: {refused:?}");
 }
 
 /// An extension field the application allows is sent: the refusals above

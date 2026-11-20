@@ -1221,11 +1221,45 @@ def startsWs (l : Bytes) : Bool :=
 def dropWsLeft (l : Bytes) : Bytes := l.dropWhile isWsp
 def dropWsRight (l : Bytes) : Bytes := (l.reverse.dropWhile isWsp).reverse
 
+/-- `joinFold` with `acc` the part already joined: each fold takes the OWS
+that ends the line before it and the RWS that starts the next, never the SP an
+earlier fold put in. -/
+def joinFoldAcc : Bytes → Bytes → List Bytes → List Nat → Bytes
+  | acc, l, c :: cs, k :: ks =>
+      joinFoldAcc (acc ++ dropWsRight l ++ List.replicate k bSP) (dropWsLeft c) cs ks
+  | acc, l, _, _ => acc ++ l
+
 /-- Replace each obs-fold (OWS CRLF RWS, RFC 9112 5.2) between a field line and its
-continuation lines with `k ≥ 1` SP octets. -/
-def joinFold : Bytes → List Bytes → List Nat → Bytes
-  | l, c :: cs, k :: ks => joinFold (dropWsRight l ++ List.replicate k bSP ++ dropWsLeft c) cs ks
-  | l, _, _ => l
+continuation lines with `k ≥ 1` SP octets: "A user agent that receives an obs-fold
+in a response message ... MUST replace each received obs-fold with one or more SP
+octets prior to interpreting the field value." Each fold gives its own SP, so a
+continuation line that holds only whitespace still leaves the SP of both folds
+around it. -/
+def joinFold (l : Bytes) (cs : List Bytes) (ks : List Nat) : Bytes := joinFoldAcc [] l cs ks
+
+theorem joinFoldAcc_acc : ∀ (acc l : Bytes) (cs : List Bytes) (ks : List Nat),
+    joinFoldAcc acc l cs ks = acc ++ joinFoldAcc [] l cs ks
+  | _, _, [], [] => by simp [joinFoldAcc]
+  | _, _, [], _ :: _ => by simp [joinFoldAcc]
+  | _, _, _ :: _, [] => by simp [joinFoldAcc]
+  | acc, l, c :: cs, k :: ks => by
+    simp only [joinFoldAcc]
+    rw [joinFoldAcc_acc _ _ cs ks, joinFoldAcc_acc ([] ++ dropWsRight l ++ _) _ cs ks]
+    simp [List.append_assoc]
+
+/-- A line with no continuation lines is itself. -/
+theorem joinFold_nil (l : Bytes) (ks : List Nat) : joinFold l [] ks = l := by
+  cases ks <;> rfl
+
+/-- The first fold: the line without its closing whitespace, the fold's SP, and
+the continuation line, without its leading whitespace, joined with the rest. -/
+theorem joinFold_cons (l c : Bytes) (cs : List Bytes) (k : Nat) (ks : List Nat) :
+    joinFold l (c :: cs) (k :: ks) =
+      dropWsRight l ++ List.replicate k bSP ++ joinFold (dropWsLeft c) cs ks := by
+  unfold joinFold
+  simp only [joinFoldAcc]
+  rw [joinFoldAcc_acc]
+  simp
 
 /-- Group field lines with their continuation lines (lines that start with SP or
 HTAB) and replace each obs-fold. With `allowFold = false` there may be no
@@ -1791,15 +1825,74 @@ structure FieldDefs where
   the field's use, not a per-message parsing choice. -/
   safeCtlContext : Field → Bool := fun _ => false
 
-/-- RFC 9110 6.5.1: these framing, routing, control and representation fields
-have no definition permitting their generation or merger as trailers. External
-field definitions cannot override the definitions in this specification. -/
-def headerOnlyField (n : Bytes) : Bool :=
-  ciEq n (str "Host") || ciEq n (str "Content-Length") ||
-  ciEq n (str "Transfer-Encoding") || ciEq n (str "Connection") ||
-  ciEq n (str "TE") || ciEq n (str "Upgrade") || ciEq n (str "Expect") ||
-  ciEq n (str "Date") || ciEq n (str "Trailer") || ciEq n (str "Content-Type") ||
-  ciEq n (str "Authorization") || ciEq n (str "Proxy-Authorization")
+/-- RFC 9110 6.5.1: "A sender MUST NOT generate a trailer field unless the sender
+knows the corresponding header field name's definition permits the field to be
+sent in trailers." and "A recipient MUST NOT merge a trailer field into a header
+section unless the recipient understands the corresponding header field
+definition and that definition explicitly permits and defines how trailer field
+values can be safely merged." These
+are the fields RFC 9110 (18.4, Table 9), RFC 9111 (8.1) and RFC 9112 (12.1)
+define, by the section of their definition, less the four whose definitions
+permit them in trailers: ETag (RFC 9110 8.8.3), Accept-Ranges (14.3), and
+Authentication-Info (11.6.3) and Proxy-Authentication-Info (11.7.3) when the
+authentication scheme allows it, which the application's field knowledge says.
+External field definitions cannot override the definitions in these
+specifications. -/
+def headerOnlyNames : List Bytes := [
+  -- RFC 9110
+  str "Accept", -- 12.5.1
+  str "Accept-Charset", -- 12.5.2
+  str "Accept-Encoding", -- 12.5.3
+  str "Accept-Language", -- 12.5.4
+  str "Allow", -- 10.2.1
+  str "Authorization", -- 11.6.2
+  str "Connection", -- 7.6.1
+  str "Content-Encoding", -- 8.4
+  str "Content-Language", -- 8.5
+  str "Content-Length", -- 8.6
+  str "Content-Location", -- 8.7
+  str "Content-Range", -- 14.4
+  str "Content-Type", -- 8.3
+  str "Date", -- 6.6.1
+  str "Expect", -- 10.1.1
+  str "From", -- 10.1.2
+  str "Host", -- 7.2
+  str "If-Match", -- 13.1.1
+  str "If-Modified-Since", -- 13.1.3
+  str "If-None-Match", -- 13.1.2
+  str "If-Range", -- 13.1.5
+  str "If-Unmodified-Since", -- 13.1.4
+  str "Last-Modified", -- 8.8.2
+  str "Location", -- 10.2.2
+  str "Max-Forwards", -- 7.6.2
+  str "Proxy-Authenticate", -- 11.7.1
+  str "Proxy-Authorization", -- 11.7.2
+  str "Range", -- 14.2
+  str "Referer", -- 10.1.3
+  str "Retry-After", -- 10.2.3
+  str "Server", -- 10.2.4
+  str "TE", -- 10.1.4
+  str "Trailer", -- 6.6.2
+  str "Upgrade", -- 7.8
+  str "User-Agent", -- 10.1.5
+  str "Vary", -- 12.5.5
+  str "Via", -- 7.6.3
+  str "WWW-Authenticate", -- 11.6.1
+  str "*", -- 12.5.5, reserved
+  -- RFC 9111
+  str "Age", -- 5.1
+  str "Cache-Control", -- 5.2
+  str "Expires", -- 5.3
+  str "Pragma", -- 5.4
+  str "Warning", -- 5.5
+  -- RFC 9112
+  str "Close", -- 9.6, reserved
+  str "MIME-Version", -- B.1
+  str "Transfer-Encoding"] -- 6.1
+
+/-- A field the specifications define only for the header section
+(`headerOnlyNames`); names compare without regard to case (RFC 9110 5.1). -/
+def headerOnlyField (n : Bytes) : Bool := headerOnlyNames.any (fun c => ciEq n c)
 
 /-- RFC 9110 5.5: retained CTLs require a safe application-specific context.
 CR, LF and NUL are never retained, even in such a context. -/
