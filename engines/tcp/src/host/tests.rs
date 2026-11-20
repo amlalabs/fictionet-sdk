@@ -1397,8 +1397,7 @@ fn seen_send(pair: SocketPair, request: &Request<Buf>, diffserv: u8, receiver_li
     let segment = match request {
         Request::Send(out) => {
             let s = &out.segment;
-            let mut text = s.payload.first.bytes().to_vec();
-            text.extend_from_slice(s.payload.second.bytes());
+            let text = s.payload.bytes().to_vec();
             Some((s.seq, s.ack, s.flags, text))
         }
         _ => None,
