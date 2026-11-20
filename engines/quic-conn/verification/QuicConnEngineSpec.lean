@@ -24,7 +24,7 @@ assumed, not proved.
 | 9000 5.1.2 | Stop using IDs below cutoff; retain and transmit retirement obligations; limit their backlog to twice the active ID limit; never forget an ID without retiring it | `addPeerId`, `retirePeer`, `preferredPeer`, `UsableDestination`, `Duty.retire` (QuicConnDuties), `FrameStep.newConnectionId`, `FrameFail.retireBacklog`, `Step.retire` |
 | 9000 5.2 | Failed provisional Initial processing either rolls back or closes | `Step.discardPacket`, `Step.badPacket` |
 | 9000 5.2.1; 9369 4.1 | Discard wrong-version packets with the negotiated original-Initial exception | `PacketVersionAllowed`, `Routable` |
-| 9000 6.2; 9368 2.1, 4 | Ignore VN after processed traffic or containing original version; otherwise restart or abandon | `VersionIgnored`, `Step.versionAbandon`, `Restart` |
+| 8999 6; 9000 6.2; 9368 2.1, 4 | Ignore VN with no versions, after processed traffic or containing original version; otherwise restart or abandon | `VersionIgnored`, `empty_negotiation_ignored`, `Step.versionAbandon`, `Restart` |
 | 9000 7, 7.4 | Explicit application negotiation; reject invalid peer parameters | `Step.noProtocol`, `ParameterValues`, `Step.badParameters`, `Step.unreadableParameters` |
 | 9000 7.2 | First destination ID at least eight bytes; preserve until first Initial or Retry; reject changed peer source IDs afterward | `InitialChoice`, `ChosenId`, `recordReceive`, `Routable`, `Step.retry` |
 | 9000 7.3 | Authenticate matching Initial, original and Retry connection IDs; reject missing or inconsistent values | `IdsMatch`, `ParameterValues`, `Step.badParameters` |
@@ -53,8 +53,9 @@ assumed, not proved.
 | 9000 10.1 | Idle timeout at least three current PTOs | `EffectiveIdle`, `IdleDue`, `Step.idle` |
 | 9000 10.2.1 | Closing output remains amplification limited even after key discard and on new addresses | `Step.send`, `Step.replayClose`, `SendPermit` |
 | 9000 10.2.2 | Draining sends no further packets beyond the single response allowed before entering it | `draining`, `Step.drainingPacket`, `Step.send`, `Step.flush` |
-| 9000 10.2.3 | Confirmed close uses one-RTT; early application close becomes transport close with empty reason | `CloseFrame`, `Step.send` |
+| 9000 10.2.3 | Confirmed close uses one-RTT; early application close becomes transport close with empty reason; before confirmation the close goes out in the Handshake and 1-RTT spaces, and from a server also in the Initial space (SHOULD, required) | `CloseFrame`, `Step.send`, `CloseOwed`, `FlushOk`, `Step.flush` (`closeLevels`), `Duty.close` (QuicConnDuties) |
 | 9000 10.3, 11, 11.1 | Stateful fatal errors use close frames, not reset; queued closes actually transmit when possible | `Step.close`, `Step.badPacket`, `Duty.close` (QuicConnDuties) |
+| 9000 10.3 | Every packet at least 22 bytes longer than the shortest active connection ID issued (SHOULD, required) | `SendOk.resetCover` |
 | 9000 10.3.1 | Only compare used, unretired tokens; a match enters draining and stops output | `ResetMatches`, `Step.reset` |
 | 9000 10.3.2 | Tokens unguessable and unique per issued ID | Unique: `Step.issue` (`uniqueToken`) against stored tokens; over the connection's life `BoundaryContract.issueFresh`, discharged by the endpoint's `QuicEndpointSpec.issue_fresh_discharge` from `fresh_never_repeats` (quic-endpoint QuicEndpointIssue.lean). Unguessable: assumed external contract on the token supplied with `Event.issue`, not stated in Lean; the endpoint draws it from its source `QuicEndpointSpec.Crypto.resetToken`, whose contract is assumed there too |
 | 9000 12.2 | Individually process coalesced packets; continue after authentication failure; one destination ID in each outgoing datagram | `Step.forged`, `Step.receive`, `Step.send`, `BoundaryContract.flush`, `BoundaryContract.flushed` |
@@ -70,7 +71,8 @@ assumed, not proved.
 | 9000 13.2.5 | Exclude uncontrolled host delay from ACK Delay | `AckDelay` (the measured delay, capped at the field's largest value: the section 13.2.5 SHOULD), `SendFrame`, `ack_delay_fits` |
 | 9000 13.3 | Retransmit HANDSHAKE_DONE until ACK; retransmit outstanding CRYPTO, ID and token information | `Duty.done`, `Duty.crypto`, `Duty.retire`, `Duty.announce`, `Duty.token` (QuicConnDuties), `lose`, `acknowledge` |
 | 9000 13.3 | Accept stale control frames; stream reset retransmission is immutable at stream boundary | `FrameStep`, `StreamFrame` |
-| 9000 13.3; 9002 7 | Loss invokes congestion control | `CongestionContract` (QuicConnDuties), `Step.lost`, `Effect.recoveryReset` |
+| 9000 13.3; 9002 7, 7.3.1, 7.3.2 | Loss invokes congestion control: a loss outside a recovery period leaves slow start and at least halves the window | `CongestionContract.loss`, `Controller`, `CongestionEvent`, `loss_reduces_window` (QuicConnDuties), `Step.lost` |
+| 9002 7 | Only a new recovery period lets one packet exceed the window | `CongestionContract.entering` (QuicConnDuties), `Step.recovery`, `SendPermit` |
 | 9000 13.4.1 | ECN feedback even when not sending ECN; counts per successfully processed packet and number space | `countEcn`, `recordReceive`, `SendFrame` |
 | 9000 14 | Stop ordinary traffic on paths below twelve hundred bytes; do not close merely on undersized received datagram | `Step.minimumMtuFailed`, `SendPermit`, `MayDiscard` |
 | 9000 14 | Datagrams never fragmented at the IP layer; IPv4 DF set where possible | endpoint `QuicEndpointSpec.UdpSendOk`, `QuicEndpointSpec.DontFragmentPossible` (premise of endpoint `Operation.network`, `Operation.networkControl`, `Operation.resetOutput`) |
@@ -102,7 +104,7 @@ assumed, not proved.
 | 9001 6.3 | Current and next receive generations remain available | `Routable`, `Step.dropOldKeys` |
 | 9001 6.4 | Packet numbers increase with same or newer keys; old keys on higher numbers close with KEY_UPDATE_ERROR | `recordSend`, `OldKeysAfterNew`, `PacketError.oldKeys` |
 | 9001 5.3, 6.6 | Only cipher suites with header protection (never TLS_AES_128_CCM_8_SHA256); count sends per key; update before confidentiality exhaustion; stop if update impossible | `Aead`, `recordSend`, `KeysSpent`, `Unusable`, `Step.keysExhausted` |
-| 9001 6.6 | Count authentication failures over connection; close immediately on integrity excess | `recordFailure`, `AuthenticationLimit`, `Step.integrityLimit` |
+| 9001 6.6 | One count of authentication failures for the connection, across all keys and never reset; close immediately on integrity excess for the selected AEAD | `recordFailure`, `AuthenticationLimit`, `Step.integrityLimit`, `integrity_closes` |
 | 9001 4.2 | Client offers no TLS version below one point three; terminate if one is negotiated; complete only with TLS 1.3 or later | `TlsSendOk`, `OlderTls`, `TlsContract.sends`, `TlsNegotiates`, `ServerHelloAt`, `TlsContract.oldVersion`, `EndsNow`, `TlsContract.completeVersion` |
 | 9001 4.4 | Client authenticates the server; no post-handshake CertificateRequest; client rejects it as PROTOCOL_VIOLATION | `TlsContract.serverAuthenticated` (validation: engine tls `certificateChecks`, `cvChecks`), `TlsSendOk`, `TlsContract.sends`, `TlsReceiveViolation`, `TlsContract.violation`, `EndsNow` |
 | 9001 4.6.1 | NEW_SESSION_TICKET early-data limit is the full four-byte unsigned maximum; reject other values as PROTOCOL_VIOLATION | `TlsSendOk`, `TlsContract.sends`, `TlsReceiveViolation`, `TlsContract.violation`, `EndsNow` |
@@ -111,12 +113,12 @@ assumed, not proved.
 | 9001 8.3 | Client never sends EndOfEarlyData; server rejects CRYPTO in 0-RTT | `TlsSendOk`, `TlsContract.sends`; protocol `FrameViolation.notPermitted` |
 | 9001 8.4 | Client never requests TLS middlebox compatibility mode (empty legacy_session_id); server treats a ClientHello with a nonempty legacy_session_id as PROTOCOL_VIOLATION (SHOULD, required) | `TlsSendOk`, `TlsContract.sends`, `TlsReceiveViolation`, `TlsContract.violation`, `EndsNow` |
 | 9002 2, 7, B.2 | Bytes in flight are the outstanding in-flight rows | `FlightBytes`, `reachable_flight` (QuicConnFlight) |
-| 9002 5.1, 5.3 | RTT sample only for newly ACKed eliciting packets; estimator updated at the ACK frame | `RttSample`, `RttUpdate`, `AckRecovery`, `FrameStep.ack` |
-| 9002 5.2 | First min RTT equals sample; every later minimum is the lesser of old minimum and sample | `RttUpdate.first`, `RttUpdate.later`, `RttUpdate.skip` (DISAGREEMENT with the section 5.3 MAY to ignore a sample; see `RttUpdate`) |
+| 9002 5.1, 5.3 | RTT sample only for newly ACKed eliciting packets; estimator updated at the ACK frame; before confirmation the sample leaves out the time the packet waited for keys | `RttSample`, `AckTime`, `RttUpdate`, `AckRecovery`, `FrameStep.ack` |
+| 9002 5.2 | First min RTT equals sample; every later minimum is the lesser of old minimum and sample | `RttUpdate.first`, `RttUpdate.later`, `RttUpdate.skip` (a sample ignored under the section 5.3 MAY still updates min RTT; see `RttUpdate`) |
 | 9002 5.3 | Cap confirmed ACK Delay; never subtract below min RTT; initialize and update estimator in prescribed order | `RttUpdate`, `initialRtt`, `Machine.rtt` |
 | 9002 5.3, 6.3; 9000 9.4 | Estimator reset on a path reset and on Retry | `validatePath`, `observePath`, `Step.retry` |
 | 9002 6.1, 7.4 | Loss needs a later ACK in the space and a threshold; never for an acknowledged packet | `LossAllowed`, `LossCause`, `Step.lost`, `Duty.loss` (QuicConnDuties) |
-| 9002 6.1.2 | Time loss threshold no smaller than local granularity | `LossDelay` |
+| 9002 6.1.2 | Time loss threshold nine eighths of the larger RTT, never less, and no smaller than local granularity | `LossDelay`, `loss_delay_nine_eighths`, `loss_delay_granularity` |
 | 9002 6.1.2 | A pending loss time blocks the PTO | `LossPending`, `PtoAt` |
 | 9002 6.2.1 | PTO at least granularity; exponential backoff doubles periods; application ACK Delay only after confirmation | `PtoPeriod` |
 | 9002 6.2.1 | PTO from the last ack-eliciting send; earliest space; backoff doubles at expiry, resets at an ACK except at an unvalidated client | `PtoAt`, `PtoDue`, `PtoEligible`, `AckRecovery`, `Step.probe` |
@@ -125,7 +127,7 @@ assumed, not proved.
 | 9002 6.2.4 | Expired PTO owes a probe, or marks a packet lost when the table has no row | `Step.probe`, `PtoLoss`, `Duty.pto`, `Duty.probe` (QuicConnDuties) |
 | 9002 6.4 | Key discard removes recovery and flight state | `discard`, `OutstandingBytes`, `SpaceFlight` |
 | 9002 7, 7.5 | Congestion controls in-flight bytes except PTO probes; probes still count and obey amplification | `SendPermit`, `FlightBytes`, `Step.probe`, `Step.send` |
-| 9002 7.3.1, 7.3.2, 7.3.3 | Reference NewReno: leave slow start on loss, halve on recovery entry, additive increase; section 7 permits other controllers | `RenoAckWindow`, `RenoLossWindow` |
+| 9002 7.3.1, 7.3.3 | Window growth at most the bytes acknowledged in slow start and one maximum datagram for each window acknowledged in congestion avoidance; none for packets sent before the recovery period began. Engine choice (section 7): the document's controller, not another | `CongestionContract.growth`, `GrowthLimit`, `Credited`, `creditAt` (QuicConnDuties); the section's example arithmetic: `RenoAckWindow`, `RenoLossWindow` |
 | 9002 7.6.2 | Persistent congestion reduces the window to the minimum | `PersistentCongestion`, `PersistentWindow`, `CongestionContract` (QuicConnDuties) |
 | 9002 7.7 | Bursts limited to the initial window plus one millisecond of pacing | `BurstLimit`, `Machine.burst`, `Step.send` (`paced`) |
 | 9368 2.2, 2.3 | Explicitly compatible supported offered selection; convert entire actual first flight and abort if conversion fails | `CompatibleSelection`, `CompatibleFirstFlight`, `Step.convert`, `Step.conversionFailed` |
@@ -752,6 +754,11 @@ def Frame.isAck : Frame → Bool
   | .ack .. => true
   | _ => false
 
+/-- RFC 9000 section 19.19: a CONNECTION_CLOSE frame of either type. -/
+def Frame.isClose : Frame → Bool
+  | .connectionCloseQuic .. | .connectionCloseApp .. => true
+  | _ => false
+
 /-- RFC 9000 sections 13.2.1 and 19.3: whether this ACK covers a packet. -/
 def Frame.ackCovers (frame : Frame) (number : Nat) : Bool :=
   frame.ackRanges.any (fun r => decide (r.1 ≤ number ∧ number ≤ r.2))
@@ -893,7 +900,8 @@ structure Sent where
 /-- RFC 9000 sections 8.2.1, 8.2.2, 12.2 and 14.1: a packet placed in the UDP
 datagram being built, with its packet number (RFC 9000 sections 12.3 and 13.1:
 the number the peer acknowledges, so a flush says which packets reached the
-wire) and the PATH_CHALLENGE data it carries. -/
+wire), the PATH_CHALLENGE data it carries, and whether it carries a
+CONNECTION_CLOSE frame (section 10.2.3). -/
 structure Outgoing where
   space : Space
   number : Nat
@@ -903,6 +911,7 @@ structure Outgoing where
   challenges : List (List UInt8)
   destinationId : List UInt8
   address : Address
+  close : Bool
 
 /-- RFC 9002 section 5: the path-wide RTT quantities consumed by loss
 detection (Appendix A.3: latest_rtt, min_rtt, smoothed_rtt, rttvar). -/
@@ -983,7 +992,6 @@ structure Machine where
   firstFlight : List Packet := []
   handshakePeer : Address
   initialSealed : Nat → Nat := fun _ => 0
-  initialFailures : Nat → Nat := fun _ => 0
   aead : Aead
   config : Local
   localId : List UInt8
@@ -1156,9 +1164,15 @@ inductive PeerVersionError (s : Machine) (p : Parameters) : Error → Prop where
   | clientChosen {chosen available} : s.role = .client →
       PeerVersionInformation s p = some (chosen, available) → chosen ≠ s.version →
       PeerVersionError s p .versionNegotiation
+  -- RFC 9368 section 4: "If a client receives Version Information where the
+  -- server's Chosen Version was not sent by the client as part of its
+  -- Available Versions, the client MUST close the connection with a version
+  -- negotiation error." A client that sent no Version Information sent no
+  -- Available Versions, so no Chosen Version was among them (the protocol
+  -- `VersionInformationViolation.clientNotOffered` with an empty offer).
   | notOffered {chosen available ownParameters} : s.role = .client →
       PeerVersionInformation s p = some (chosen, available) → s.localParameters = some ownParameters →
-      (∃ own offer, ownParameters.versionInformation = some (.parsed own offer) ∧ chosen ∉ offer) →
+      (∀ own offer, ownParameters.versionInformation = some (.parsed own offer) → chosen ∉ offer) →
       PeerVersionError s p .versionNegotiation
   | downgrade {chosen available} : s.role = .client → s.config.actedOnVn.isSome = true →
       PeerVersionInformation s p = some (chosen, available) →
@@ -1212,10 +1226,19 @@ def PacketVersionAllowed (s : Machine) (p : Packet) : Prop :=
       p.version ∈ s.config.compatibleVersions))
 
 /-- RFC 9368 sections 2.1 and 4; RFC 9000 section 6.2. This event has
-already passed both echoed connection-ID checks in the protocol layer. -/
+already passed both echoed connection-ID checks in the protocol layer. RFC
+8999 section 6: "An endpoint MUST ignore a packet that contains no Supported
+Version fields or contains a truncated Supported Version value": a packet
+with an empty list is ignored (the protocol `VnMustDiscard`); one with a
+truncated value has no decoding and never becomes this event. -/
 def VersionIgnored (s : Machine) (versions : List Nat) : Prop :=
+  versions = [] ∨
   ¬ (s.role = .client ∧ s.phase = .handshaking ∧ s.authenticated = false ∧
     s.retryId = none ∧ s.config.actedOnVn = none ∧ s.config.originalVersion ∉ versions)
+
+/-- RFC 8999 section 6: a Version Negotiation packet with no Supported
+Version field changes nothing, at any role and in any state. -/
+theorem empty_negotiation_ignored (s : Machine) : VersionIgnored s [] := .inl rfl
 
 /-- RFC 9000 section 5.1: the peer connection ID with a sequence number. -/
 def PeerCid (s : Machine) (seq : Nat) : Option (List UInt8) :=
@@ -1363,12 +1386,14 @@ def KeysSpent (s : Machine) (space : Space) : Prop :=
   ExceedsConfidentiality s.config.largeConfidentiality (SpaceAead s.aead space)
     ((if space = .initial then s.initialSealed s.version else s.sealed space) + 1)
 
-/-- RFC 9001 section 6.6; RFC 9369 section 3.3: Initial authentication
-attempts use independent version-specific AES keys, irrespective of the TLS
-cipher suite. The protocol protection layer reports the actual attempted key. -/
-def AuthenticationLimit (s : Machine) (p : Packet) : Prop :=
-  ExceedsIntegrity s.config.smallPackets (SpaceAead s.aead p.space)
-    ((if p.space = .initial then s.initialFailures p.version else s.authFailures) + 1)
+/-- RFC 9001 section 6.6: "If the total number of received packets that fail
+authentication within the connection, across all keys, exceeds the integrity
+limit for the selected AEAD, the endpoint MUST immediately close the
+connection". One more failure would take the connection's one count, which
+covers Initial, Handshake and 1-RTT packets of every version and key
+generation, past the limit of the AEAD TLS selected. -/
+def AuthenticationLimit (s : Machine) : Prop :=
+  ExceedsIntegrity s.config.smallPackets s.aead (s.authFailures + 1)
 
 /-- RFC 9001 sections 6.1 and 6.6: a key update is possible once confirmed and,
 after an earlier update, once a packet sent in the current phase is acknowledged. -/
@@ -1506,11 +1531,12 @@ inductive Event where
 def setAt [DecidableEq ι] (f : ι → α) (key : ι) (value : α) : ι → α :=
   fun i => if i = key then value else f i
 
-/-- RFC 9001 section 6.6: count against the key actually attempted. -/
-def recordFailure (s : Machine) (p : Packet) : Machine :=
-  { s with authFailures := if p.space = .initial then s.authFailures else s.authFailures + 1,
-           initialFailures := if p.space = .initial then
-             setAt s.initialFailures p.version (s.initialFailures p.version + 1) else s.initialFailures }
+/-- RFC 9001 section 6.6: "endpoints MUST count the number of received
+packets that fail authentication during the lifetime of a connection". The
+count is one for the connection, whichever key the packet was tried with,
+and nothing resets it. -/
+def recordFailure (s : Machine) : Machine :=
+  { s with authFailures := s.authFailures + 1 }
 
 /-- RFC 9001 section 4.9; RFC 9002 section 6.4: remove keys and pending
 retransmissions without resetting the space's packet number counter. RFC 9002
@@ -1586,7 +1612,14 @@ processing. Failure means the decoded input is dropped. Buffering protected
 packets awaiting keys belongs to the required lower-layer contract in INTERFACE
 (RFC 9001 section 4.1.4). The packet number must be
 the recovery of the header bits (section 17.1). A client accepts any Source
-Connection ID in Initial packets until it processes one (section 7.2). 1-RTT
+Connection ID in Initial packets until it processes one (section 7.2); after
+that "it MUST discard any subsequent packet it receives on that connection
+with a different Source Connection ID". A server discards an Initial packet
+whose Source Connection ID differs from the first one ("if subsequent Initial
+packets include a different Source Connection ID, they MUST be discarded");
+section 7.2 names no such discard for the Handshake packets a server receives,
+and the protocol `MustDiscardHeader` has none, so a server processes them
+whatever their Source Connection ID. 1-RTT
 packets are not processed before handshake completion (RFC 9001 section 5.7),
 and only previous, current or next keys are tried (RFC 9001 section 6.3).
 "If a client receives packets from an unknown server address, the client MUST
@@ -1603,7 +1636,8 @@ def Routable (s : Machine) (p : Packet) : Prop :=
   AcceptsDestination s p.destinationId ∧
   p.destinationId = p.leadId ∧
   (p.space = .application ∨ p.sourceId = some s.peerId ∨
-    s.role = .client ∧ p.space = .initial ∧ s.authenticated = false) ∧
+    s.role = .client ∧ p.space = .initial ∧ s.authenticated = false ∨
+    s.role = .server ∧ p.space = .handshake) ∧
   p.fixedBit = true ∧ s.readKeys p.space = true ∧
   p.destinationId.length ≤ 20 ∧ (∀ cid, p.sourceId = some cid → cid.length ≤ 20) ∧
   p.bits ∈ [8, 16, 24, 32] ∧ p.truncated < 2^p.bits ∧
@@ -1702,7 +1736,8 @@ theorem ack_delay_fits {s : Machine} {space : Space} {lo largest delay : Nat}
 /-- RFC 9000 sections 10.2.3 and 19.19: the CONNECTION_CLOSE frames that carry
 a close. Outside 1-RTT an application close "MUST be replaced by a
 CONNECTION_CLOSE of type 0x1c" with a cleared reason phrase; APPLICATION_ERROR is
-the code it SHOULD use, and any transport code is permitted. A transport error
+the code it SHOULD use, and this engine takes the SHOULD as required: the
+converted frame carries APPLICATION_ERROR and no other code. A transport error
 may also go out as PROTOCOL_VIOLATION or INTERNAL_ERROR, except the two codes
 RFC 9001 fixes: a missing quic_transport_parameters "MUST close the connection
 with an error of type 0x016d" (section 8.2, alert 109), and a failed ALPN
@@ -2036,7 +2071,7 @@ def recordSend (s : Machine) (space : Space) (number bytes : Nat) (header : Head
     datagram := s.datagram ++
       [⟨space, number, bytes, eliciting, frames.any (fun f => match f with | .pathResponse _ => true | _ => false),
         frames.filterMap (fun f => match f with | .pathChallenge data => some data | _ => none),
-        header.destinationId, header.address⟩],
+        header.destinationId, header.address, frames.any Frame.isClose⟩],
     datagramProbe := s.datagramProbe || (eliciting && decide (0 < s.probeBudget)) }
   if s.role = .client ∧ space = .handshake then discard target .initial else target
 
@@ -2302,15 +2337,13 @@ correction to section 5.3 and Appendix A.7 (the printed section 5.3 uses the
 new one); this is the shared `RttSpec.Quic.update`. Before confirmation a sample MAY be ignored when the
 adjustment would undercut min_rtt (`skip`): the skip leaves smoothed_rtt and
 rttvar unchanged, but min_rtt still takes the sample.
-DISAGREEMENT between two RFC 9002 sentences, not resolved by the RFC: section
-5.3 says an endpoint "MAY ignore RTT samples if adjusting the RTT sample for
-acknowledgment delay causes the sample to be less than the min_rtt", which
-reads as ignoring the whole sample, min_rtt included; section 5.2 says
-"min_rtt MUST be set to the lesser of min_rtt and latest_rtt (Section 5.1) on
-all other samples", with no exception for ignored ones. `skip` takes the
-reading that meets the MUST, which removes the alternative of leaving min_rtt
-unchanged on an ignored sample. Until the owner decides, that alternative is
-an open question, not a settled rule. -/
+Section 5.3 says an endpoint "MAY ignore RTT samples if adjusting the RTT
+sample for acknowledgment delay causes the sample to be less than the
+min_rtt"; section 5.2 says "min_rtt MUST be set to the lesser of min_rtt and
+latest_rtt (Section 5.1) on all other samples", with no exception for a
+sample section 5.3 lets the endpoint ignore. The MUST holds on every sample:
+`skip` ignores the sample for smoothed_rtt and rttvar, the estimates the
+adjustment of section 5.3 feeds, and min_rtt still takes it. -/
 inductive RttUpdate : Rtt → Space → Nat → Nat → Nat → Bool → Rtt → Prop where
   | first (fresh : rtt.sampled = false) :
       RttUpdate rtt space sample delay maxAckDelay confirmed ⟨true, sample, sample, sample, sample / 2⟩
@@ -2347,17 +2380,35 @@ acknowledged number is the top of the first range (section 19.3 of RFC 9000).
 the current congestion epoch. Newly acknowledged means still tracked as sent
 (`FreshRow`): Appendix A.7 takes the newly acknowledged packets from
 sent_packets, and Appendix A.10 removes a lost packet from it, so a late ACK
-of a lost packet alone gives no sample. -/
-def RttSample (s : Machine) (space : Space) (ranges : List (Nat × Nat)) (sample : Nat) : Prop :=
+of a lost packet alone gives no sample. `ackTime` is the ack_time: section
+5.3, "an endpoint might postpone the processing of acknowledgments when the
+corresponding decryption keys are not immediately available ... In such
+cases, an endpoint SHOULD subtract such local delays from its RTT sample
+until the handshake is confirmed" (`AckTime`). -/
+def RttSample (s : Machine) (space : Space) (ranges : List (Nat × Nat)) (ackTime sample : Nat) :
+    Prop :=
   ∃ low largest rest record, ranges = (low, largest) :: rest ∧
     FreshRow s space ranges largest record ∧
-    record.epoch = s.pathEpoch ∧ sample = s.now - record.time ∧
+    record.epoch = s.pathEpoch ∧ sample = ackTime - record.time ∧
     ∃ number eliciting, FreshRow s space ranges number eliciting ∧
       eliciting.frames.any Eliciting = true ∧ eliciting.epoch = s.pathEpoch
 
 /-- RFC 9002 sections 6.1.1 and 6.1.2: recommended packet threshold three,
-time threshold nine eighths of the larger RTT, and at least 1 ms granularity. -/
-def LossDelay (rtt : Rtt) : Nat := max (9 * max rtt.latest rtt.smoothed / 8) 1
+time threshold nine eighths of the larger RTT, and at least 1 ms granularity
+("max(kTimeThreshold * max(smoothed_rtt, latest_rtt), kGranularity)"; "The
+RECOMMENDED time threshold (kTimeThreshold), expressed as an RTT multiplier,
+is 9/8"). Times here are whole milliseconds, so the threshold is nine
+eighths rounded up: a packet is declared lost by time only once at least
+nine eighths of the RTT have passed since it was sent, never up to a
+millisecond earlier (`loss_delay_nine_eighths`). -/
+def LossDelay (rtt : Rtt) : Nat := max ((9 * max rtt.latest rtt.smoothed + 7) / 8) 1
+
+/-- RFC 9002 section 6.1.2: the time threshold is not below nine eighths of
+the larger of the latest and the smoothed RTT. -/
+theorem loss_delay_nine_eighths (rtt : Rtt) :
+    9 * max rtt.latest rtt.smoothed ≤ 8 * LossDelay rtt := by
+  unfold LossDelay
+  omega
 
 /-- RFC 9002 section 6.1: "A packet is declared lost if it meets all of the
 following conditions: The packet is unacknowledged, in flight, and was sent
@@ -2391,6 +2442,15 @@ confirmed. -/
 def PeerValidated (s : Machine) : Prop :=
   s.role = .server ∨ s.phase = .confirmed ∨ ∃ n, s.peerAcked .handshake n = true
 
+/-- RFC 9002 section 5.3: the time an RTT sample ends for an ACK frame in
+packet `p`. Until the handshake is confirmed it is when the packet arrived
+(`controlledReceiveTime`, at most now by `Routable`), so the time the packet
+waited for its keys is not in the sample ("SHOULD subtract such local delays
+from its RTT sample until the handshake is confirmed", required here);
+afterwards it is the time the frame is processed. -/
+def AckTime (s : Machine) (p : Packet) : Nat :=
+  if s.phase = .confirmed then s.now else p.controlledReceiveTime
+
 /-- RFC 9002 sections 5.1 to 5.3 and 6.2.1; Appendix A.7 (OnAckReceived): the
 sender state after an ACK frame of `space` with these ranges and decoded
 delay. The estimator takes a sample exactly when the frame yields one
@@ -2401,11 +2461,11 @@ does not reset the PTO backoff factor on receiving acknowledgments in Initial
 packets". Address validation is read after the frame: a newly acknowledged
 Handshake packet completes it. An ACK that newly acknowledges nothing changes
 none of this (A.7: "Nothing to do if there are no newly acked packets"). -/
-def AckRecovery (s : Machine) (space : Space) (ranges : List (Nat × Nat)) (delay : Nat)
+def AckRecovery (s : Machine) (space : Space) (ranges : List (Nat × Nat)) (ackTime delay : Nat)
     (rtt : Rtt) (count armed : Nat) : Prop :=
-  ((∃ sample, RttSample s space ranges sample ∧
+  ((∃ sample, RttSample s space ranges ackTime sample ∧
       RttUpdate s.rtt space sample delay (peerMaxAckDelay s) (decide (s.phase = .confirmed)) rtt) ∨
-    ((¬ ∃ sample, RttSample s space ranges sample) ∧ rtt = s.rtt)) ∧
+    ((¬ ∃ sample, RttSample s space ranges ackTime sample) ∧ rtt = s.rtt)) ∧
   ((NewlyAcked s space ranges ∧ armed = s.now ∧
       ((PeerValidated s ∨ space = .handshake) ∧ count = 0 ∨
         ¬ (PeerValidated s ∨ space = .handshake) ∧ count = s.ptoCount)) ∨
@@ -2518,7 +2578,7 @@ inductive FrameStep : Machine → Packet → Frame → List Effect → Machine �
   row, and RFC 9002 5.1 only forbids samples. -/
   | ack (expanded : ranges = AckIntervals largest first encodedRanges) (valid : AckRanges ranges)
       (sent : ∀ n, Covers ranges n → n < s.next p.space)
-      (recovery : AckRecovery s p.space ranges
+      (recovery : AckRecovery s p.space ranges (AckTime s p)
         (delay * 2^((s.parameters.map (·.ackDelayExponent)).getD 3) / 1000) rtt count armed) :
       FrameStep s p (.ack largest delay first encodedRanges ecn)
         [.recoveryAck p.space ranges
@@ -2532,7 +2592,7 @@ inductive FrameStep : Machine → Packet → Frame → List Effect → Machine �
       (sent : ∀ n, Covers ranges n → n < s.next p.space) (client : s.role = .client)
       (active : s.phase = .active) (level : p.space = .application)
       (oneRtt : ∃ n record, Covers ranges n ∧ s.sent .application n = some record)
-      (recovery : AckRecovery s p.space ranges
+      (recovery : AckRecovery s p.space ranges (AckTime s p)
         (delay * 2^((s.parameters.map (·.ackDelayExponent)).getD 3) / 1000) rtt count armed) :
       FrameStep s p (.ack largest delay first encodedRanges ecn)
         [.recoveryAck p.space ranges
@@ -2985,12 +3045,34 @@ def IdOnPath (s : Machine) (cid : List UInt8) (address : Address) : Prop :=
   ∀ other, (cid, other) ∈ s.sentPaths → other = address ∨
     ∃ own, (own, other) ∈ s.receivedPaths ∧ (own, address) ∈ s.receivedPaths
 
+/-- RFC 9000 section 10.2.3: the packet number spaces a closing endpoint
+sends its CONNECTION_CLOSE in. "After the handshake is confirmed ..., an
+endpoint MUST send any CONNECTION_CLOSE frames in a 1-RTT packet" (the
+Handshake keys are discarded at confirmation, RFC 9001 section 4.9.2).
+Before that: "a server SHOULD send a CONNECTION_CLOSE frame in both Handshake
+and Initial packets to ensure that at least one of them is processable by the
+client"; "Prior to confirming the handshake, a peer might be unable to process
+1-RTT packets, so an endpoint SHOULD send a CONNECTION_CLOSE frame in both
+Handshake and 1-RTT packets. A server SHOULD also send a CONNECTION_CLOSE
+frame in an Initial packet." Each SHOULD is required here. So an unconfirmed
+endpoint owes the frame in the Handshake and 1-RTT spaces whose keys it can
+still seal with, a server also in the Initial space, and a client in the
+Initial space only while it has no Handshake keys (it has no other level
+then). A space whose keys are spent (RFC 9001 section 6.6) can carry no
+packet and owes none. -/
+def CloseOwed (s : Machine) (space : Space) : Prop :=
+  s.writeKeys space = true ∧ ¬ KeysSpent s space ∧
+  (s.discarded .handshake = true → space = .application) ∧
+  (space = .initial → s.role = .server ∨ s.writeKeys .handshake = false)
+
 /-- RFC 9000 sections 8.2.1, 8.2.2, 10.2.3, 12.2 and 14.1: the datagram as
 built meets `Step.flush`'s rules at its own size. A client's datagram carrying
 an Initial packet, a server's carrying an ack-eliciting Initial packet, and one
 carrying PATH_CHALLENGE or PATH_RESPONSE (unless amplification forbids) reach
 1200 bytes; a draining endpoint sends a single packet; every packet goes to one
-address. -/
+address; a closing endpoint's datagram carries its CONNECTION_CLOSE in every
+space that owes one (`CloseOwed`; section 10.2.3: "CONNECTION_CLOSE frames
+sent in multiple packet types can be coalesced into a single UDP datagram"). -/
 def FlushOk (s : Machine) : Prop :=
   s.phase ≠ .closed ∧ (s.phase = .draining → s.datagram.length = 1) ∧
   (∃ address, (∀ q ∈ s.datagram, q.address = address) ∧
@@ -3000,7 +3082,9 @@ def FlushOk (s : Machine) : Prop :=
   (s.role = .client → (∃ q ∈ s.datagram, q.space = .initial) →
     1200 ≤ (s.datagram.map (·.bytes)).sum) ∧
   (s.role = .server → (∃ q ∈ s.datagram, q.space = .initial ∧ q.eliciting = true) →
-    1200 ≤ (s.datagram.map (·.bytes)).sum)
+    1200 ≤ (s.datagram.map (·.bytes)).sum) ∧
+  (s.phase = .closing → ∀ space, CloseOwed s space →
+    ∃ q ∈ s.datagram, q.space = space ∧ q.close = true)
 
 /-- Every premise of `Step.send` except `padded`, by name: the packet `space`,
 `number` (the next number becomes `after`), `bytes`, `header` and `frames` is
@@ -3108,6 +3192,14 @@ structure SendOk (s : Machine) (space : Space) (number after bytes : Nat)
       (FramesBytes frames) ∧ SampleRoom (header.bits / 8) (FramesBytes frames)) ∧
     (s.datagram.map (·.bytes)).sum + bytes ≤ s.pathMtu header.address ∧
     (s.datagram.map (·.bytes)).sum + bytes ≤ (s.parameters.map (·.maxUdpPayload)).getD 65527
+  -- RFC 9000 section 10.3: "the endpoint SHOULD ensure that all packets it
+  -- sends are at least 22 bytes longer than the minimum connection ID length
+  -- that it requests the peer to include in its packets, adding PADDING
+  -- frames as necessary" (required here; the protocol `ResetCoverSizeOk`).
+  -- The peer puts this endpoint's active connection IDs in its packets, so
+  -- the packet is 22 bytes longer than one of them, the shortest included.
+  resetCover : (∃ seq, ActiveLocal s seq = true) →
+    ∃ seq cid, ActiveLocal s seq = true ∧ LocalCid s seq = some cid ∧ cid.length + 22 ≤ bytes
   permit : SendPermit s header.address bytes frames
   -- RFC 9002 section 7.7: bursts are limited (`BurstLimit`). Section 7.5:
   -- "Probe packets MUST NOT be blocked by the congestion controller", so
@@ -3345,13 +3437,13 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- immediately close the connection with a connection error of type
   -- AEAD_LIMIT_REACHED and not process any more packets".
   | forged (live : Live s.phase) (routable : Routable s p) (failed : p.authenticated = false)
-      (within : ¬ AuthenticationLimit s p) :
-      Step s (.packet p) [] (recordFailure s p)
+      (within : ¬ AuthenticationLimit s) :
+      Step s (.packet p) [] (recordFailure s)
   | integrityLimit (live : Live s.phase) (routable : Routable s p) (failed : p.authenticated = false)
-      (exceeded : AuthenticationLimit s p)
+      (exceeded : AuthenticationLimit s)
       (lasting : 3 * s.pto ≤ period) :
       Step s (.packet p) [.closed .aeadLimit, .streamClosed]
-        (closing (recordFailure s p) .aeadLimit [] period)
+        (closing (recordFailure s) .aeadLimit [] period)
   | duplicate (live : Live s.phase) (routable : Routable s p) (authentic : p.authenticated = true)
       (reserved : p.reservedZero = true) (ordered : ¬ OldKeysAfterNew s p)
       (old : ¬ Fresh s p) : Step s (.packet p) [] s
@@ -3456,7 +3548,11 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
       (serverInitial : s.role = .server →
         (∃ q ∈ s.datagram, q.space = .initial ∧ q.eliciting = true) → 1200 ≤ bytes)
       (pathFrames : (∃ q ∈ s.datagram, q.pathResponse = true ∨ q.challenges ≠ []) →
-        1200 ≤ bytes ∨ ExpansionBlocked s address bytes) :
+        1200 ≤ bytes ∨ ExpansionBlocked s address bytes)
+      -- RFC 9000 section 10.2.3: the close goes out at every level that
+      -- owes it (`CloseOwed`), coalesced into this datagram.
+      (closeLevels : s.phase = .closing → ∀ space, CloseOwed s space →
+        ∃ q ∈ s.datagram, q.space = space ∧ q.close = true) :
       Step s (.flush bytes) [.datagram bytes address]
         { s with datagram := [], datagramProbe := false,
                  closeDatagram := if s.phase = .closing then some (bytes, address) else s.closeDatagram,
@@ -3495,8 +3591,9 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
   -- RFC 9001 section 6.6: spent keys that cannot be updated end the connection.
   | keysExhausted (retained : s.phase ≠ .closed) (spent : Unusable s) :
       Step s (.send space number bytes header frames) [.silent .keys, .streamClosed] (silence s)
-  -- RFC 9002 section 7: the congestion controller, the one replaceable part
-  -- of the sender, reports its window and whether a recovery period has just
+  -- RFC 9002 section 7: the congestion controller, held by the recovery neighbor
+  -- (`CongestionContract`, QuicConnDuties: the controller of section 7.3),
+  -- reports its window and whether a recovery period has just
   -- begun (section 7.3.2). Section 7.2: the window is at least two datagrams.
   | recovery (live : Live s.phase) (minimum : 2 * s.maxDatagram ≤ window) :
       Step s (.recovery window entering) [] { s with window := window, recoveryCredit := entering }
@@ -3574,7 +3671,6 @@ inductive Step : Machine → Event → List Effect → Machine → Prop where
           readKeys := setAt s.readKeys .initial true, writeKeys := setAt s.writeKeys .initial true,
           sealed := setAt s.sealed .initial 0, sent := setAt s.sent .initial (fun _ => none),
           initialSealed := setAt s.initialSealed s.config.startVersion 0,
-          initialFailures := setAt s.initialFailures s.config.startVersion 0,
           inFlight := s.inFlight - SpaceFlight s .initial,
           rtt := initialRtt, ptoCount := 0, timerSet := s.now,
           lastEliciting := setAt s.lastEliciting .initial none,
@@ -5009,7 +5105,7 @@ theorem challenge_queues (h : FrameStep s p (.pathChallenge data) out t) :
 always ends processing with AEAD_LIMIT_REACHED. -/
 theorem integrity_closes (h : Step s (.packet p) out t) (live : Live s.phase)
     (routable : Routable s p) (failed : p.authenticated = false)
-    (exceeded : AuthenticationLimit s p) :
+    (exceeded : AuthenticationLimit s) :
     t.phase = .closing ∧ t.closeError = .aeadLimit := by
   cases h <;> simp_all [closing, Live]
 
@@ -5134,18 +5230,21 @@ theorem done_packet_resolves (step : Step s (.packet p) out t)
   case closingPeer phase => simp_all
   case drainingPacket phase => simp_all
 
-/-- RFC 9002 sections 7.3.1 and 7.3.2: reference only. The example NewReno
-controller does not grow while application-limited or for packets sent before
-recovery began; otherwise growth follows slow start or congestion avoidance.
-The RFC allows other controllers, so the recovery neighbor is not held to it. -/
+/-- RFC 9002 sections 7.3.1, 7.3.2 and 7.8: the window after an
+acknowledgment in the document's controller. It does not grow while
+application-limited or for packets sent before recovery began; otherwise
+growth follows slow start or congestion avoidance. The recovery neighbor is
+held to these rules as limits by `CongestionContract` (QuicConnDuties). -/
 def RenoAckWindow (window threshold maxDatagram ackedBytes : Nat)
     (limited recovering : Bool) : Nat :=
   if limited || recovering then window
   else if window < threshold then window + ackedBytes
   else window + maxDatagram * ackedBytes / window
 
-/-- RFC 9002 sections 7.3.2 and 7.3.3: reference only. NewReno halves once per
-recovery epoch, never below two datagrams. -/
+/-- RFC 9002 sections 7.3.2 and 7.3.3: the window after a loss in the
+document's controller, which halves once per recovery period, never below two
+datagrams. `CongestionContract.loss` (QuicConnDuties) holds the recovery
+neighbor to it. -/
 def RenoLossWindow (window maxDatagram : Nat) (alreadyRecovering : Bool) : Nat :=
   if alreadyRecovering then window else max (window / 2) (2 * maxDatagram)
 

@@ -215,7 +215,7 @@ theorem lsendClose : Step l13 (.send .initial 2 1200 (lhdr 2) closeFrames)
     (losimp; exact ⟨"", by simp⟩) | (losimp; exact ⟨"", by decide⟩) | (losimp; exact ⟨0, by simp⟩)
 
 theorem lflushClose : Step l14 (.flush 1200) [.datagram 1200 addr] l15 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals losimp
 
 theorem l15_deadline : l15.closeDeadline = some 6100000 ∧ Retiring l15.phase ∧ l15.now = 1041 := by

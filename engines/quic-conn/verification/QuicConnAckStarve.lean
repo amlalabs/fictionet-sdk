@@ -135,7 +135,7 @@ theorem send_probe : Step e (.send .initial 1 1200 (hdrS 1) probeFrames)
     (xsimp; intro higher rank; cases higher <;> simp_all)
 
 theorem flush_probe : Step f (.flush 1200) [.datagram 1200 addr] g := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals xsimp
 
 theorem clock_burst : Step g (.clock 1002) [] h := .clock (by xsimp) (by xsimp) (by xsimp)

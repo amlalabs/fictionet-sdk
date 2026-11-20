@@ -80,7 +80,7 @@ theorem send_waiting : Step waiting (.send .initial 2 1200 (retryHdr 2) againFra
   all_goals rtsimp
 
 theorem flush_sending : Step sending (.flush 1200) [.datagram 1200 addr] sent := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals rtsimp
 
 theorem reset_reachable : Reachable f7 := .step c6_reachable retry6

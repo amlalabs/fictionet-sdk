@@ -55,7 +55,8 @@ def Routable (s : Machine) (p : Packet) : Prop :=
   AcceptsDestination s p.destinationId ∧
   p.destinationId = p.leadId ∧
   (p.space = .application ∨ p.sourceId = some s.peerId ∨
-    s.role = .client ∧ p.space = .initial ∧ s.authenticated = false) ∧
+    s.role = .client ∧ p.space = .initial ∧ s.authenticated = false ∨
+    s.role = .server ∧ p.space = .handshake) ∧
   p.fixedBit = true ∧ s.readKeys p.space = true ∧
   p.destinationId.length ≤ 20 ∧ (∀ cid, p.sourceId = some cid → cid.length ≤ 20) ∧
   p.bits ∈ [8, 16, 24, 32] ∧ p.truncated < 2^p.bits ∧
