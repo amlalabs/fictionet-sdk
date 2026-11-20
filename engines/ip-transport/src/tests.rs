@@ -708,6 +708,7 @@ impl Side {
                         require_checksum: false,
                     },
                     Net(address),
+                    &mut entropy,
                 )
                 .expect("valid UDP settings"),
             ),

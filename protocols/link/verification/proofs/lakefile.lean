@@ -72,3 +72,4 @@ package linkProofs where
 @[default_target] lean_lib LinkNdHeaderFacts
 
 @[default_target] lean_lib LinkNdHeader
+@[default_target] lean_lib LinkNdSender

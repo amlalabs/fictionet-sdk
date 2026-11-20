@@ -185,12 +185,12 @@ variable {P B : Type} {N M : Usize}
 /-- The UDP machine of a configuration, with its invariant on every step and
 pull. -/
 noncomputable def udpSpecKept (bytes : B → List UdpSpec.Octet)
-    (view : P → List UdpSpec.Address × UdpSpec.IpServices) (N M : Usize) (cfg : Config × P) :=
+    (view : P → List UdpSpec.Address × UdpSpec.IpServices) (N M : Usize) (cfg : UdpCfg P) :=
   (udpSpec bytes view N M cfg).kept
 
 /-- The UDP machine over the engine's items answers, with UDP's rank. -/
 noncomputable def udp_answers (bytes : B → List UdpSpec.Octet)
-    (view : P → List UdpSpec.Address × UdpSpec.IpServices) (cfg : Config × P) :
+    (view : P → List UdpSpec.Address × UdpSpec.IpServices) (cfg : UdpCfg P) :
     Answers (udpSpecKept bytes view N M cfg)
       (tiersOnFst (T := Trace (IpInput B) (layer.HostUp B) (Command B) (IpOutput B))
         UdpSpec.rankTiers) :=
