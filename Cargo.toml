@@ -3,7 +3,6 @@ members = [
     "xtask",
     "bench-support",
     "checksum-bench",
-    "stack-bench",
     "core",
     "codec",
     "pz",
@@ -21,7 +20,6 @@ members = [
     "engines/mptcp",
     "engines/modbus",
     "engines/http1",
-    "engines/http1-host",
     "engines/tcp",
     "engines/ip",
     "engines/ip-transport",
@@ -30,10 +28,7 @@ members = [
     "engines/dns",
     "engines/ssh",
     "engines/dhcp",
-    "engines/tcp-shape",
-    "engines/tls-shape",
     "engines/tls-engine",
-    "engines/quic-shape",
 ]
 resolver = "3"
 

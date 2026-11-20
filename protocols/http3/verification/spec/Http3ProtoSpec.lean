@@ -54,6 +54,9 @@ rule, not a claim that the Rust implementation has proved it.
 | 6.2 | Permit at least three peer unidirectional streams. | `TransportParamsOk` |
 | 6.2 | Discard or stop unknown streams; their type cannot cause a connection error of any kind. | `step`, `streamStep` |
 | 6.2, 9 | Do not send a stream type that changes existing semantics before support is known. | `CanOpenUnknownStream` |
+| 9 | Do not use an extension frame type that changes existing semantics before it is negotiated. | `CanSendExtensionFrame` |
+| 6.2 | Abort reading an unknown stream type with H3_STREAM_CREATION_ERROR or a reserved code (SHOULD). | `UnknownStreamAbortCode` |
+| 3.1, 3.2, 3.3, 4.1, 4.1.1, 4.2.1, 4.4, 4.6, 5.2, 6.1, 6.2, 6.2.3, 7.2.3, 10.5, 10.6, 10.9 | Recommendations (SHOULD) left to the endpoint, and MUST rules whose facts come from TLS, the URI layer, the cache or the content coding. | `TransportParamsRecommended`, `CriticalStreamsFirst`, `PushIdSequential`, `PushIdsLimited`, `RequestStopCodeRecommended`, `CancelCodeRecommended`, `CanUseResponse`, `AutomaticRetryRecommended`, `CanCloseTunnelSending`, `CloseAnnounced`, `GracefulCloseCodeRecommended`, `ReservedStreamResetCode`, `ClientCancelPushRecommended`, `PushAbortCodeRecommended`, `ClientConnectionOk`, `CanRequestOrigin`, `CanUsePushedResponse`, `CanStorePushedResponse`, `ZeroRttReplayOk`, `CanCompressContent`, `CookiesPassedOutside` |
 | 6.2 | Tolerate closure or reset before the unidirectional header arrives. | `streamStep` |
 | 6.2.1 | A non-SETTINGS first control frame requires connection H3_MISSING_SETTINGS. | `controlFrame` |
 | 6.2.1 | A second peer control stream requires connection H3_STREAM_CREATION_ERROR. | `step` |
@@ -79,8 +82,8 @@ rule, not a claim that the Rust implementation has proved it.
 | 7.2.4.2 | All sends obey the current understanding of peer settings. | `SendState.peerSettings`, `CanSendControlFrame`, `CanSendMessageFrame` |
 | 7.2.4.2 | SETTINGS never depends on peer data and is sent at the first transport opportunity. | `SettingsWithoutPeerData` |
 | 7.2.4.2 | A 0-RTT client obeys remembered settings or defaults, then newly received settings. | `SendState.peerSettings`, `CanSendMessageFrame` |
-| 7.2.4.2 | Reject 0-RTT when remembered settings cannot be established compatible. | `rememberedCompatible`, `CanAcceptZeroRtt` |
-| 7.2.4.2 | Accepted 0-RTT forbids incompatible new settings; include every nondefault setting. | `CanSendControlFrame` |
+| 7.2.4.2 | Reject 0-RTT when remembered settings (field section size and the two QPACK limits) cannot be established compatible, or when no SETTINGS frame could then obey the 0-RTT rules. | `rememberedCompatible`, `CanAcceptZeroRtt`, `ZeroRttSettingsOk` |
+| 7.2.4.2 | Accepted 0-RTT forbids incompatible new settings; include every nondefault setting. | `CanSendControlFrame`, `ZeroRttSettingsOk` |
 | 7.2.4.2 | Incompatible settings or omission of an understood nondefault remembered setting after accepting 0-RTT require connection H3_SETTINGS_ERROR. | `zeroRttSettingsViolation`, `controlFrame` |
 | 7.2.5 | Never promise above the allowed push ID; receipt requires connection H3_ID_ERROR. | `CanSendPushPromise`, `messageFrame` |
 | 7.2.5 | A detected mismatch in repeated promises requires connection H3_GENERAL_PROTOCOL_ERROR. | `messageFrame` |
@@ -157,11 +160,13 @@ Content-Length syntax).
 
 Left out, with the reason:
 
-* The QPACK encoding of field sections and the QPACK encoder and decoder streams
-  (stream types 0x02 and 0x03) and settings (0x01, 0x07): RFC 9204 defines them and
-  gets its own spec. Here a field section is opaque bytes on the wire, and the
-  receiving rules take QPACK's decompressed field list as an input (`FieldList`).
-  The two QPACK stream types are recognized so they are not treated as unknown.
+* The QPACK encoding of field sections, the QPACK encoder and decoder streams
+  (stream types 0x02 and 0x03) and what the QPACK settings (0x01, 0x07) mean for
+  compression: RFC 9204 defines them and gets its own spec. Here a field section is
+  opaque bytes on the wire, and the receiving rules take QPACK's decompressed field
+  list as an input (`FieldList`). The two QPACK stream types are recognized so they
+  are not treated as unknown. The values of the two QPACK settings are kept
+  (`SettingsValues`), because the 0-RTT rules of §7.2.4.2 cover every setting.
 * RFC 9110 rules that RFC 9114 does not tie to an HTTP/3 error or wire rule: what
   methods, status codes and fields mean; which fields may appear in a trailer
   section (RFC 9110 §6.5.1 lets a recipient discard or keep such fields, with no
@@ -169,7 +174,8 @@ Left out, with the reason:
   makes only the Content-Length mismatch malformed); more than one Host field (RFC
   9110 §7.2 answers it with a 400 status, not an HTTP/3 error). The joining of
   cookie field lines (§4.2.1) applies when fields are passed to a context other
-  than HTTP/2 or HTTP/3, not to the HTTP/3 wire.
+  than HTTP/2 or HTTP/3, not to the HTTP/3 wire; it is stated for that hand-over
+  (`CookiesPassedOutside`).
 * Rules for intermediaries only: not forwarding a malformed message (§4.1.2),
   removing connection-specific fields when translating from HTTP/1.x (§4.2),
   omitting :authority for a method-specific form and creating Host when translating
@@ -177,16 +183,23 @@ Left out, with the reason:
   (§4.4). They bind an endpoint only in its dealings with another protocol, not on
   the HTTP/3 connection. The HTTP/3 side of CONNECT (request form, frames after
   completion, H3_CONNECT_ERROR) is covered.
-* The client's check that the server is authoritative for a pushed request's origin
-  (§4.6, §3.3) and the caching of pushed responses (§4.6): these are TLS certificate
-  checks (RFC 9110 §4.3) and HTTP caching (RFC 9111), not HTTP/3 wire rules. The
-  server's rule that it pushes only for an authority it serves is covered, and so is
-  the client's rule that a pushed response to a request that is not cacheable, not
-  known to be safe or indicates request content "MUST NOT be used" (`pushUnusable`,
-  `CanAcceptPush`); a response that is not used is not cached either.
-* Extensions that change existing protocol elements (§9): this spec describes a
-  stack with no extensions negotiated, so every unknown type is ignored as §9
-  requires.
+* How a certificate is verified (RFC 9110 §4.3.4), how a cache decides what it may
+  store (RFC 9111), how replay is mitigated (RFC 8470) and how content is compressed:
+  TLS, the HTTP cache and the content coding do these. The HTTP/3 rules that depend
+  on their results are stated over those results as given facts: the client's
+  certificate and host-indication rules (§3.1, §3.2: `ClientConnectionOk`), using a
+  connection for an origin (§3.1.2, §3.3: `CanRequestOrigin`), using and storing a
+  pushed response (§4.6: `CanUsePushedResponse`, `CanStorePushedResponse`), replay
+  mitigation with 0-RTT (§10.9: `ZeroRttReplayOk`) and compression of mixed content
+  (§10.6: `CanCompressContent`). The server's rule that it pushes only for an
+  authority it serves is covered, and so is the client's rule that a pushed response
+  to a request that is not cacheable, not known to be safe or indicates request
+  content "MUST NOT be used" (`pushUnusable`, `CanAcceptPush`).
+* What a particular extension defines (§9): this spec describes a stack with no
+  extensions negotiated, so every unknown type is ignored as §9 requires. The rule
+  that an extension changing existing protocol elements is negotiated before use is
+  stated for stream types and frame types (`CanOpenUnknownStream`,
+  `CanSendExtensionFrame`).
 * QUIC itself (RFC 9000): stream IDs are used only for their initiator and direction
   bits (RFC 9000 §2.1), and the one transport-parameter rule of §6.2 is stated.
 * SHOULD-level scheduling advice, including "in a reasonable amount of time" in
@@ -194,7 +207,10 @@ Left out, with the reason:
   covered by `SettingsWithoutPeerData`: every execution sends SETTINGS at its first
   transport send opportunity, including executions without received peer data.
   The request closure dependency rule is stated by `RequestClosureIndependent`.
-  SHOULD rules that name an error code appear as permitted (`may`) outcomes.
+  SHOULD rules that name an error code for a received fault appear as permitted
+  (`may`) outcomes; SHOULD rules on the endpoint's own choices (codes it sends,
+  transport parameters, push IDs, GOAWAY before closing) are stated as the
+  recommendation predicates of the state rules, apart from the MUST rules.
 * Resource limits and H3_EXCESSIVE_LOAD (§10.5): Section 10 gives no wire rule, and
   the error code is listed in `H3Error`.
 -/
@@ -304,6 +320,10 @@ end StreamType
 namespace SettingId
 /-- SETTINGS_MAX_FIELD_SECTION_SIZE; "The default value is unlimited" (§7.2.4.1). -/
 def maxFieldSectionSize : Nat := 0x06
+/-- SETTINGS_QPACK_MAX_TABLE_CAPACITY; "The default value is zero" (RFC 9204 §5). -/
+abbrev qpackMaxTableCapacity : Nat := 0x01
+/-- SETTINGS_QPACK_BLOCKED_STREAMS; "The default value is zero" (RFC 9204 §5). -/
+abbrev qpackBlockedStreams : Nat := 0x07
 end SettingId
 
 /-- Setting identifiers "defined in [HTTP/2] where there is no corresponding HTTP/3
@@ -748,9 +768,14 @@ def checkPayload (r : RawFrame) : PayloadCheck :=
 
 /-- The settings this spec understands, as the receiver applies them. "All settings
 begin at an initial value" (§7.2.4.2); SETTINGS_MAX_FIELD_SECTION_SIZE defaults to
-unlimited (`none`) (§7.2.4.1). -/
+unlimited (`none`) (§7.2.4.1). The two QPACK settings are HTTP/3 settings as well
+("QPACK defines two settings for the HTTP/3 SETTINGS frame", RFC 9204 §5), each with
+default zero. What they mean for field compression is in the QPACK spec; their
+values are here because the 0-RTT rules of §7.2.4.2 cover every setting. -/
 structure SettingsValues where
   maxFieldSectionSize : Option Nat := none
+  qpackMaxTableCapacity : Nat := 0
+  qpackBlockedStreams : Nat := 0
   deriving DecidableEq, Repr
 
 /-- The value of identifier `id` in a parameter list, if present. A list with a repeated
@@ -765,7 +790,9 @@ its default, and "An implementation MUST ignore any parameter with an identifier
 does not understand" (§7.2.4), which includes the reserved identifiers 0x1f * N +
 0x21 (§7.2.4.1). -/
 def SettingsValues.ofParams (ps : List Setting) : SettingsValues :=
-  { maxFieldSectionSize := lookupSetting ps SettingId.maxFieldSectionSize }
+  { maxFieldSectionSize := lookupSetting ps SettingId.maxFieldSectionSize
+    qpackMaxTableCapacity := (lookupSetting ps SettingId.qpackMaxTableCapacity).getD 0
+    qpackBlockedStreams := (lookupSetting ps SettingId.qpackBlockedStreams).getD 0 }
 
 /-- A decompressed field list: (name, value) pairs in order, as QPACK yields them
 (§7.2.2, §7.2.5). This must be the actual decompression of the accompanying encoded

@@ -8,7 +8,7 @@ use alloc::boxed::Box;
 
 use crate::engine::{Ssh, VERSION_NOT_SUPPORTED};
 use crate::names;
-use crate::types::{ChanReq, ChanType, GlobalReq, Ident, Msg, Notice, TransportOutput};
+use crate::types::{ChanReq, ChanType, GlobalReq, Ident, Msg, Notice, Ready, TransportOutput};
 use crate::world::{Accounts, Bytes, World};
 
 /// Everything the engine can be asked to do (`SshSpec.Input`).
@@ -328,6 +328,41 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.ready.len() < self.settings.ready_limit - self.settings.request_limit
     }
 
+    /// `SshSpec.heldRoom`: room for one more waiting message kept whole.
+    fn held_room(&self) -> bool {
+        self.held.len() < self.settings.held_limit
+    }
+
+    /// `SshSpec.heldFull`: the oldest packet is one `process` answers with
+    /// a message kept whole (a SERVICE_REQUEST or a USERAUTH_REQUEST) while
+    /// `held_limit` such messages wait. Every other packet is answered with
+    /// records only, so it never waits for this.
+    fn held_full(&self) -> bool {
+        if !self.oldest_is_kept() {
+            // A USERAUTH_REQUEST waiting as a record.
+            return !self.held_room();
+        }
+        let Some(p) = self.inbox.front() else {
+            return false;
+        };
+        match &p.message {
+            Msg::ServiceRequest { .. } => !self.held_room(),
+            Msg::UserauthRequest(_) => !self.held_room(),
+            _ => false,
+        }
+    }
+
+    /// `SshSpec.receiveRoom`: room for one more waiting packet, one more
+    /// kept whole and one more notice, with the records' payload under its
+    /// limit. Admission comes before the packet is taken, so it does not
+    /// depend on which packet comes next.
+    fn receive_room(&self) -> bool {
+        (self.inbox_len() < self.settings.inbox_limit)
+            & (self.inbox.len() < self.settings.kept_limit)
+            & (self.inbox_payload < self.settings.inbox_payload_limit)
+            & self.notice_room()
+    }
+
     fn transport_room(&self) -> bool {
         self.transport_ready.len() < self.settings.transport_limit
     }
@@ -449,7 +484,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// `EngineStep.receive`: admission needs room for one inbox entry and
-    /// one notice.
+    /// one notice (`receive_room`).
     fn on_receive(
         &mut self,
         message: Msg<B, W::Num>,
@@ -458,7 +493,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if self.closed || self.peer_identification.is_none() || !self.identification_sent {
             return None;
         }
-        if self.inbox.len() >= self.settings.inbox_limit || !self.notice_room() {
+        if !self.receive_room() {
             return None;
         }
         self.receive(message, payload);
@@ -515,7 +550,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
 
     /// `EngineStep.process`.
     fn on_process(&mut self) -> Option<Observation<B, W::Num, W::Material>> {
-        if self.closed || self.inbox.is_empty() || self.auth.busy {
+        if self.closed || self.inbox_len() == 0 || self.auth.busy {
             return None;
         }
         if self.transport_room()
@@ -523,6 +558,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             & self.notice_room()
             & !self.buffer_full()
             & !self.request_full()
+            & !self.held_full()
         {
             self.process();
             return Some(Observation::None);
@@ -532,6 +568,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         // `process` waits.
         if self.excess_head() {
             let _ = self.inbox.pop();
+            self.kept_taken();
             self.disconnect(crate::engine::PROTOCOL_ERROR);
             return Some(Observation::None);
         }
@@ -587,7 +624,14 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
         let (data, ok) = match self.ready.front() {
             None => return None,
-            Some(m) => (is_data(m), self.sendable(m)),
+            Some(Ready::Held) => match self.held.front() {
+                None => return None,
+                Some(m) => (is_data(m), self.sendable(m)),
+            },
+            Some(r) => match self.message(*r) {
+                None => return None,
+                Some(m) => (false, self.sendable(&m)),
+            },
         };
         if self.keys_spent() {
             self.disconnect(crate::engine::KEY_EXCHANGE_FAILED);
@@ -627,7 +671,12 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     #[inline(never)]
     fn send_prefix(&mut self) -> bool {
         let cut = split_cut(self.world.send_payload_limit(&self.send_material));
-        let first = match self.ready.front() {
+        // Data is kept whole, so the oldest message is the oldest of `held`.
+        match self.ready.front() {
+            Some(Ready::Held) => {}
+            _ => return false,
+        }
+        let first = match self.held.front() {
             Some(m) => match data_prefix(m, cut) {
                 Some(first) => first,
                 None => return false,
@@ -637,7 +686,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !self.sendable(&first) {
             return false;
         }
-        if let Some(m) = self.ready.front_mut() {
+        if let Some(m) = self.held.front_mut() {
             drop_data_prefix(m, cut);
         }
         self.emit(first);
@@ -667,10 +716,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         Some(Observation::None)
     }
 
-    /// Whether a USERAUTH_SUCCESS waits to be sent.
+    /// Whether a USERAUTH_SUCCESS waits to be sent. It is kept whole.
     fn success_waiting(&self) -> bool {
         let mut k = 0;
-        while k < self.ready.len() {
+        while k < self.held.len() {
             if self.success_at(k) {
                 return true;
             }
@@ -679,9 +728,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         false
     }
 
-    /// Whether the `k`-th message waiting to be sent is USERAUTH_SUCCESS.
+    /// Whether the `k`-th waiting message kept whole is USERAUTH_SUCCESS.
     fn success_at(&self, k: usize) -> bool {
-        match self.ready.get(k) {
+        match self.held.get(k) {
             Some(m) => is_success(m),
             None => false,
         }
@@ -699,7 +748,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// `EngineStep.banner`.
     #[inline(never)]
     fn on_banner(&mut self, text: B, lang: B) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() || self.auth.accepted {
+        if self.closed || !self.ready_room() || !self.held_room() || self.auth.accepted {
             return Observation::Refused;
         }
         if !self.in_userauth() || self.success_waiting() {
@@ -709,7 +758,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !self.sendable(&m) {
             return Observation::Refused;
         }
-        let _ = self.ready.push(m);
+        self.hold(m);
         Observation::None
     }
 
@@ -764,19 +813,14 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             let max_packet = o.max_packet;
             let ch = self.new_channel(o, peer, window, max_packet);
             let _ = self.channels.insert(key, ch);
-            let _ = self.ready.push(Msg::ChannelOpenConfirmation {
+            let _ = self.ready.push(Ready::OpenConfirmation {
                 recipient: peer,
                 sender: id,
-                window: self.settings.receive_window,
-                max_packet: self.settings.receive_max_packet,
-                data: B::empty(),
             });
         } else {
-            let _ = self.ready.push(Msg::ChannelOpenFailure {
+            let _ = self.ready.push(Ready::OpenFailure {
                 recipient: peer,
                 reason,
-                description: B::empty(),
-                lang: B::empty(),
             });
         }
         Observation::None
@@ -795,13 +839,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let Some(q) = self.global_in.pop() else {
             return Observation::Refused;
         };
-        let (ok, data) = self.forward_result(&q, accepted, allocated);
+        let reply = self.forward_result(&q, accepted, allocated);
         if q.want_reply {
-            if ok {
-                let _ = self.ready.push(Msg::RequestSuccess { data });
-            } else {
-                let _ = self.ready.push(Msg::RequestFailure);
-            }
+            let _ = self.ready.push(reply);
         }
         Observation::None
     }
@@ -853,9 +893,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         }
         if q.want_reply {
             if ok {
-                let _ = self.ready.push(Msg::ChannelSuccess { recipient: peer });
+                let _ = self.ready.push(Ready::Success { recipient: peer });
             } else {
-                let _ = self.ready.push(Msg::ChannelFailure { recipient: peer });
+                let _ = self.ready.push(Ready::Failure { recipient: peer });
             }
         }
         Observation::None
@@ -892,7 +932,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// `EngineStep.openLocal` (`SshSpec.openLocal`).
     #[inline(never)]
     fn on_open_local(&mut self, kind: ChanType<B>) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() || !self.connection_active() {
+        if self.closed || !self.ready_room() || !self.held_room() || !self.connection_active() {
             return Observation::Refused;
         }
         if !self.channel_room() {
@@ -931,7 +971,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 sent: false,
             },
         );
-        let _ = self.ready.push(Msg::ChannelOpen {
+        self.hold(Msg::ChannelOpen {
             sender: id,
             window,
             max_packet,
@@ -943,9 +983,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// `SshSpec.pendingGlobalReplies`.
     fn pending_global_replies(&self) -> usize {
         let mut count = self.global_out.len();
+        // A GLOBAL_REQUEST waiting to be sent is kept whole.
         let mut k = 0;
-        while k < self.ready.len() {
-            if let Some(Msg::GlobalRequest { .. }) = self.ready.get(k) {
+        while k < self.held.len() {
+            if let Some(Msg::GlobalRequest { .. }) = self.held.get(k) {
                 count += 1;
             }
             k += 1;
@@ -967,7 +1008,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         want_reply: bool,
         request: GlobalReq<B>,
     ) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() || !self.connection_active() {
+        if self.closed || !self.ready_room() || !self.held_room() || !self.connection_active() {
             return Observation::Refused;
         }
         if self.pending_global_replies() >= self.settings.global_limit {
@@ -980,7 +1021,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !self.sendable(&m) {
             return Observation::Refused;
         }
-        let _ = self.ready.push(m);
+        self.hold(m);
         Observation::None
     }
 
@@ -1024,7 +1065,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         want_reply: bool,
         request: ChanReq<B>,
     ) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() || !self.notice_room() {
+        if self.closed || !self.ready_room() || !self.held_room() || !self.notice_room() {
             return Observation::Refused;
         }
         let Some(pos) = self.find_channel(id) else {
@@ -1065,7 +1106,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if !self.sendable(&m) {
             return Observation::Refused;
         }
-        let _ = self.ready.push(m);
+        self.hold(m);
         if let Some((protocol, real)) = real {
             let fake = self.world.fake_x11_cookie(self.random_index);
             self.random_index += 1;
@@ -1104,7 +1145,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         code: Option<u32>,
         bytes: B,
     ) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() {
+        if self.closed || !self.ready_room() || !self.held_room() {
             return Observation::Refused;
         }
         let Some(pos) = self.sending_channel(id) else {
@@ -1132,7 +1173,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             // `length <= send_window`, checked above.
             ch.send_window -= length as u32;
         }
-        let _ = self.ready.push(m);
+        self.hold(m);
         Observation::None
     }
 
@@ -1152,7 +1193,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             }
             None => return Observation::Refused,
         };
-        let _ = self.ready.push(Msg::ChannelEof { recipient: peer });
+        let _ = self.ready.push(Ready::Eof { recipient: peer });
         Observation::None
     }
 
@@ -1191,7 +1232,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             }
             None => return Observation::Refused,
         };
-        let _ = self.ready.push(Msg::ChannelWindowAdjust {
+        let _ = self.ready.push(Ready::WindowAdjust {
             recipient: peer,
             bytes,
         });
@@ -1268,7 +1309,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         id: u32,
         exit: ChanReq<B>,
     ) -> Observation<B, W::Num, W::Material> {
-        if self.closed || !self.ready_room() || !is_exit(&exit) {
+        if self.closed || !self.ready_room() || !self.held_room() || !is_exit(&exit) {
             return Observation::Refused;
         }
         let Some(pos) = self.open_channel(id) else {
@@ -1298,7 +1339,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if let Some(ch) = self.channels.get_mut(pos) {
             ch.exit_reported = true;
         }
-        let _ = self.ready.push(m);
+        self.hold(m);
         Observation::None
     }
 

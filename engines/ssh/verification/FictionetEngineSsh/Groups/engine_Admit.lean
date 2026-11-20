@@ -25,7 +25,6 @@ namespace fictionet_engine_ssh
 inductive engine.Admit where
 | Any : engine.Admit
 | HostKey : engine.Admit
-| Dh : engine.Admit
 
 /-- [fictionet_engine_ssh::engine::{impl core::clone::Clone for fictionet_engine_ssh::engine::Admit}::clone]:
     Source: 'engines/ssh/src/engine.rs'

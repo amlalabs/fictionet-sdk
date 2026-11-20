@@ -8,14 +8,16 @@ public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_pop
 public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
-public import FictionetEngineSsh.Groups.connection_ADMINISTRATIVELY_PROHIBITED
+public import FictionetEngineSsh.Groups.ring_Ring_front_mut
+public import FictionetEngineSsh.Groups.auth_Ssh_userauth_request
 public import FictionetEngineSsh.Groups.connection_Ssh_buffer_full_for
 public import FictionetEngineSsh.Groups.connection_Ssh_channel_requests_full
 public import FictionetEngineSsh.Groups.connection_Ssh_past_window
-public import FictionetEngineSsh.Groups.ring_Ring_is_empty
+public import FictionetEngineSsh.Groups.engine_Ssh_inbox_len
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_Ssh_notice_room
 public import FictionetEngineSsh.Groups.step_Ssh_ready_batch_room
+public import FictionetEngineSsh.Groups.step_Ssh_held_room
 public import FictionetEngineSsh.Groups.step_Ssh_transport_room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -47,29 +49,33 @@ def step.Ssh.on_process
   if self.closed
   then ok (none, self)
   else
-    let b ← ring.Ring.is_empty self.inbox
-    if b
+    let i ←
+      engine.Ssh.inbox_len worldBytesInst worldWorldInst worldAccountsInst self
+    if i = 0#usize
     then ok (none, self)
     else
       if self.auth.busy
       then ok (none, self)
       else
-        let b1 ←
+        let b ←
           step.Ssh.transport_room worldBytesInst worldWorldInst
             worldAccountsInst self
-        let b2 ←
+        let b1 ←
           step.Ssh.ready_batch_room worldBytesInst worldWorldInst
             worldAccountsInst self
-        let b3 ←
+        let b2 ←
           step.Ssh.notice_room worldBytesInst worldWorldInst worldAccountsInst
             self
-        let b4 ←
+        let b3 ←
           connection.Ssh.buffer_full worldBytesInst worldWorldInst
             worldAccountsInst self
-        let b5 ←
+        let b4 ←
           connection.Ssh.request_full worldBytesInst worldWorldInst
             worldAccountsInst self
-        if (((b1 && b2) && b3) && (¬ b4)) && (¬ b5)
+        let b5 ←
+          step.Ssh.held_full worldBytesInst worldWorldInst worldAccountsInst
+            self
+        if ((((b && b1) && b2) && (¬ b3)) && (¬ b4)) && (¬ b5)
         then
           let self1 ←
             auth.Ssh.process worldBytesInst worldWorldInst worldAccountsInst
@@ -83,10 +89,12 @@ def step.Ssh.on_process
           then
             let (_, r) ← ring.Ring.pop self.inbox
             let self1 ←
-              engine.Ssh.disconnect worldBytesInst worldWorldInst
+              engine.Ssh.kept_taken worldBytesInst worldWorldInst
                 worldAccountsInst { self with inbox := r }
-                engine.PROTOCOL_ERROR
-            ok (some step.Observation.None, self1)
+            let self2 ←
+              engine.Ssh.disconnect worldBytesInst worldWorldInst
+                worldAccountsInst self1 engine.PROTOCOL_ERROR
+            ok (some step.Observation.None, self2)
           else ok (none, self)
 
 end fictionet_engine_ssh

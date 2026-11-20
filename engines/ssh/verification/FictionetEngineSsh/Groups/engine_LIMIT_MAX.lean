@@ -28,11 +28,13 @@ namespace fictionet_engine_ssh
     Source: 'engines/ssh/src/engine.rs'
     Visibility: public -/
 def engine.Settings.addressable (self : engine.Settings) : Result Bool := do
-  ok (((((((((self.inbox_limit <= engine.LIMIT_MAX) && (self.notice_limit <=
-    engine.LIMIT_MAX)) && (self.transport_limit <= engine.LIMIT_MAX)) &&
-    (self.output_limit <= engine.LIMIT_MAX)) && (self.ready_limit <=
-    engine.LIMIT_MAX)) && (self.global_limit <= engine.LIMIT_MAX)) &&
-    (self.request_limit <= engine.LIMIT_MAX)) && (self.channel_limit <=
-    engine.LIMIT_MAX)) && (self.buffer_limit <= engine.LIMIT_MAX))
+  ok (((((((((((self.inbox_limit <= engine.LIMIT_MAX) && (self.kept_limit <=
+    engine.LIMIT_MAX)) && (self.notice_limit <= engine.LIMIT_MAX)) &&
+    (self.transport_limit <= engine.LIMIT_MAX)) && (self.output_limit <=
+    engine.LIMIT_MAX)) && (self.ready_limit <= engine.LIMIT_MAX)) &&
+    (self.held_limit <= engine.LIMIT_MAX)) && (self.global_limit <=
+    engine.LIMIT_MAX)) && (self.request_limit <= engine.LIMIT_MAX)) &&
+    (self.channel_limit <= engine.LIMIT_MAX)) && (self.buffer_limit <=
+    engine.LIMIT_MAX))
 
 end fictionet_engine_ssh

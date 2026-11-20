@@ -26,6 +26,13 @@ def error : modbus.ResponseError → Modbus.ResponseError
   | .LengthMismatch => .lengthMismatch
   | .ByteCountMismatch => .byteCountMismatch
   | .PaddingNotZero => .paddingNotZero
+  | .BadExceptionCode => .badExceptionCode
+
+/-- The exception codes a server may give a read of a primary table: the
+Error rows of [APP] 6.1-6.4 (01-04), busy ([TCP] 4.4.2.2) and the gateway
+codes ([APP] 7). -/
+def codeOk (code : Nat) : Bool :=
+  decide (code = 1 ∨ code = 2 ∨ code = 3 ∨ code = 4 ∨ code = 6 ∨ code = 10 ∨ code = 11)
 
 /-- Only field and span projections, including the packed representation
 of the values. Validation is performed by the translated decoder. -/
@@ -63,6 +70,61 @@ theorem read_bytes_spec (f : modbus.ReadFunction) (q : U16) :
     | (obtain ⟨n, hn, hnv⟩ := Library.ok_of_spec (Usize.mul_spec
         (x := UScalar.cast .Usize q) (y := 2#usize) (by rw [hc]; scalar_tac))
        exact ⟨n, hn, by simpa only [count, hc, UScalar.ofNatCore_val_eq] using hnv⟩)
+
+theorem read_exception_code_spec (code : U8) :
+    modbus.read_exception_code code = ok (codeOk code.val) := by
+  unfold modbus.read_exception_code codeOk
+  by_cases hz : code = 0#u8
+  · simp [hz]
+  · have hzv : code.val ≠ 0 := by intro h; exact hz (UScalar.eq_of_val_eq h)
+    simp only [hz, ↓reduceIte]
+    by_cases hs : code ≤ 4#u8
+    · have hsv : code.val ≤ 4 := hs
+      simp only [hs, ↓reduceIte, ok.injEq]
+      symm
+      apply decide_eq_true
+      omega
+    · have hsv : ¬code.val ≤ 4 := hs
+      simp only [hs, ↓reduceIte, ok.injEq]
+      apply Bool.eq_iff_iff.mpr
+      simp only [Bool.or_eq_true, decide_eq_true_eq]
+      constructor
+      · rintro ((h | h) | h) <;> have := congrArg UScalar.val h <;> simp_all
+      · intro h
+        rcases h with h | h | h | h | h | h | h <;> try omega
+        · exact Or.inl (Or.inl (UScalar.eq_of_val_eq h))
+        · exact Or.inl (Or.inr (UScalar.eq_of_val_eq h))
+        · exact Or.inr (UScalar.eq_of_val_eq h)
+
+/-- The decoder's code check is the spec's: a code of the [APP] 7 table
+that a server may give a read (`Modbus.Request.raises`). -/
+theorem codeOk_iff (f : modbus.ReadFunction) (range : modbus.ReadRange) (code : U8) :
+    codeOk code.val = true ↔ ∃ x, Modbus.ExceptionCode.ofByte? code = some x ∧
+      (ModbusReadEmit.request f range).raises x = true := by
+  have h5 : (ModbusReadEmit.request f range).raises .acknowledge = false := by cases f <;> rfl
+  have h8 : (ModbusReadEmit.request f range).raises .memoryParityError = false := by
+    cases f <;> rfl
+  constructor
+  · intro h
+    simp only [codeOk, decide_eq_true_eq] at h
+    rcases h with h | h | h | h | h | h | h
+    · exact ⟨.illegalFunction, by simp [Modbus.ExceptionCode.ofByte?, h], by cases f <;> rfl⟩
+    · exact ⟨.illegalDataAddress, by simp [Modbus.ExceptionCode.ofByte?, h], by cases f <;> rfl⟩
+    · exact ⟨.illegalDataValue, by simp [Modbus.ExceptionCode.ofByte?, h], by cases f <;> rfl⟩
+    · exact ⟨.serverDeviceFailure, by simp [Modbus.ExceptionCode.ofByte?, h], by cases f <;> rfl⟩
+    · exact ⟨.serverDeviceBusy, by simp [Modbus.ExceptionCode.ofByte?, h], by cases f <;> rfl⟩
+    · exact ⟨.gatewayPathUnavailable, by simp [Modbus.ExceptionCode.ofByte?, h],
+        by cases f <;> rfl⟩
+    · exact ⟨.gatewayTargetDeviceFailedToRespond, by simp [Modbus.ExceptionCode.ofByte?, h],
+        by cases f <;> rfl⟩
+  · rintro ⟨x, hx, hr⟩
+    unfold Modbus.ExceptionCode.ofByte? at hx
+    split at hx
+    all_goals first
+      | (cases hx; done)
+      | (simp only [Option.some.injEq] at hx
+         subst hx
+         simp_all [codeOk])
 
 theorem read_padding_spec (f : modbus.ReadFunction) (q : U16) (bytes : Slice U8) :
     modbus.read_padding f q bytes = ok (padding f q.val bytes.val) := by
@@ -384,10 +446,28 @@ theorem read_response_spec (f : modbus.ReadFunction) (range : modbus.ReadRange)
                   have hcheck : (bytes.len != 2#usize) = false := by simp [hlen2]
                   rw [hcheck, byte_at_spec]
                   have hbidx : bytes.val[(1#usize).val]? = some exception := by simp [hlist]
-                  simp only [hbidx, bind_ok]
-                  -- [TCP] 4.4.1.3: every code is the server's exception.
-                  refine ⟨.Ok (.Exception code exception), rfl, ?_⟩
-                  simp [view, reply, heval, Modbus.exceptionFunctionCode, Modbus.maxPduLength]
+                  simp only [hbidx, bind_ok, read_exception_code_spec]
+                  -- [APP] 4.1, 7: a code of the table that a server may give
+                  -- this read; any other is an incorrect format.
+                  by_cases hgood : codeOk exception.val = true
+                  · simp only [hgood, ↓reduceIte]
+                    refine ⟨.Ok (.Exception code exception), rfl, ?_⟩
+                    obtain ⟨x, hx, hr⟩ := (codeOk_iff f range exception).mp hgood
+                    simp [view, reply, heval, hx, hr, Modbus.exceptionFunctionCode,
+                      Modbus.maxPduLength]
+                  · simp only [hgood]
+                    refine ⟨.Err .BadExceptionCode, rfl, ?_⟩
+                    cases hx : Modbus.ExceptionCode.ofByte? exception with
+                    | none =>
+                      simp [view, error, heval, Modbus.exceptionFunctionCode,
+                        Modbus.maxPduLength]
+                    | some x =>
+                      have hr : (ModbusReadEmit.request f range).raises x = false := by
+                        cases hb : (ModbusReadEmit.request f range).raises x with
+                        | false => rfl
+                        | true => exact absurd ((codeOk_iff f range exception).mpr ⟨x, hx, hb⟩) hgood
+                      simp [view, error, heval, hr, Modbus.exceptionFunctionCode,
+                        Modbus.maxPduLength]
                 | cons x xs => simp at htwo
             · have hnative2 : bytes.len ≠ 2#usize := by
                 intro h
@@ -423,6 +503,8 @@ theorem error_clone (e : modbus.ResponseError) :
     modbus.ResponseError.Insts.CoreCloneClone.clone e = ok e := rfl
 
 #print axioms read_bytes_spec
+#print axioms read_exception_code_spec
+#print axioms codeOk_iff
 #print axioms read_padding_spec
 #print axioms read_normal_spec
 #print axioms request_valid

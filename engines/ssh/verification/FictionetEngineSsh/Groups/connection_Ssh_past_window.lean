@@ -8,7 +8,7 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.names_SSH_CONNECTION
 public import FictionetEngineSsh.Groups.ring_Slab_get
-public import FictionetEngineSsh.Groups.ring_Ring_front
+public import FictionetEngineSsh.Groups.engine_Ssh_oldest_kept
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -60,7 +60,8 @@ def connection.Ssh.excess_head
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material) :
   Result Bool
   := do
-  let o ← ring.Ring.front self.inbox
+  let o ←
+    engine.Ssh.oldest_kept worldBytesInst worldWorldInst worldAccountsInst self
   match o with
   | none => ok false
   | some p =>

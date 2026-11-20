@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetProtoJose.Groups.Error
 public import FictionetProtoJose.Groups.json_Span
 public import FictionetProtoJose.Groups.json_Kind
-public import FictionetProtoJose.Groups.json_JsonObject
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

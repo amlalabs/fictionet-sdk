@@ -252,27 +252,26 @@ theorem typed_compact_wire_refines {capacity : Usize} {workspace : jwt.Workspace
   exact compact_validation_of_wire shape source grammar (validate := fun _ message signature =>
     CryptoSpec.ed25519Verify equation.usesCofactor key message signature = true) verified
 
-/-- A successful translated JWT read supplies the independent protected
-and claims objects. That token satisfies the RFC direct signed recipient
-relation when the application selects direct dispatch and validates its claims. -/
+/-- The engine refines the protocol specification: a successful translated
+JWT read satisfies RFC 7519 §7.2 direct signed JWT validation on the
+received bytes, for the recipient name and clock the caller passed, with
+the RFC 3986 URI grammar, duplicate refusal and no clock leeway. The
+theorem assumes nothing about the header's content type or the claims. The
+recipient name and the expected type are ASCII, as the entry point requires. -/
 theorem shared_verified_jwt_wire_refines {V : Type} (impl : jwt.VerifyEd25519 V) (equation : Equation)
     (verifier : VerifierAgreement impl equation) {capacity : Usize} {wire expected payload : Slice U8}
-    {key : Array U8 32#usize} {workspace : jwt.Workspace} {n : Usize}
+    {key : Array U8 32#usize} {recipient : jwt.Recipient} {workspace : jwt.Workspace} {n : Usize}
     (ascii : JoseAsciiAgreement.IsAscii expected.val)
-    (verified : ∃ spans final restore, jwt.verify_jwt capacity impl wire expected key workspace =
-      ok (.Ok ⟨n, spans⟩, final, restore) ∧ final.payload.val.take n.val = payload.val) :
-    ∃ rawHeader signature header fields claims,
-      wire.val = compact base64url rawHeader payload.val signature ∧
-      WireJsonObject headerJsonValue rawHeader header ∧ HeaderGrammar expected.val header ∧
-      WireJsonObject claimJsonValue payload.val fields ∧ ClaimsGrammar fields claims ∧
-      ∀ (uri3986 : Bytes → Prop) (recipient : Bytes) (now expLeeway nbfLeeway : Rat),
-        DirectJwtContent header → ClaimsValidWithLeeway uri3986 recipient now expLeeway nbfLeeway claims →
-        DirectSignedJwtValidation (fun encoded bytes => encoded = base64url bytes)
-          (WireJsonObject headerJsonValue) (WireJsonObject claimJsonValue)
-          .reject .reject (· = JoseProtoSpec.utf8 "Ed25519") (fun _ => False)
-          (fun _ message signature =>
-            CryptoSpec.ed25519Verify equation.usesCofactor key.val message signature = true)
-          uri3986 recipient now expLeeway nbfLeeway wire.val claims := by
+    (audienceAscii : JoseAsciiAgreement.IsAscii recipient.audience.val)
+    (verified : ∃ spans final restore,
+      jwt.verify_jwt capacity impl wire expected key recipient workspace =
+        ok (.Ok ⟨n, spans⟩, final, restore) ∧ final.payload.val.take n.val = payload.val) :
+    ∃ claims, SignedJwtValidation (fun encoded bytes => encoded = base64url bytes)
+      (WireJsonObject headerJsonValue) (WireJsonObject claimJsonValue)
+      .reject .reject (· = JoseProtoSpec.utf8 "Ed25519") (fun _ => False)
+      (fun _ message signature =>
+        CryptoSpec.ed25519Verify equation.usesCofactor key.val message signature = true)
+      recipient.audience.val (recipient.now.val : Rat) 0 0 wire.val claims := by
   obtain ⟨typed, _, typedClaims⟩ :=
     (shared_typed_jwt_acceptance impl equation verifier ascii).mp verified
   obtain ⟨rawHeader, signature, header, shape, source, grammar, verdict⟩ := typed_compact_wire_header typed

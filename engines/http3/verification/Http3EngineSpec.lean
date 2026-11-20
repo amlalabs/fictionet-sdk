@@ -39,7 +39,7 @@ engine's scope. This table names specification rules, not implementation proofs.
 | 4.1 | Reject invalid frame sequences with connection H3_FRAME_UNEXPECTED. | `placementError`, `messageData`, `messageHeaders`, `receiveFrame` |
 | 4.1 | Never accept PUSH_PROMISE on a push stream. | `placementError`, `CanPromise` |
 | 4.1 | Never generate Transfer-Encoding. | `Fields`, `CanRequest`, `ResponseSendFields`, `PushRequest` |
-| 4.1 | Close sending after the request or final response, independently of receiving a response except for CONNECT. | `finishSending`, `CoreStep.finishSending` |
+| 4.1 | Close sending after the request or final response, independently of receiving a response except for CONNECT. | `finishSending`, `CoreStep.finishSending`, `ClosesAfterTrailers`, `Conforms` |
 | 4.1 | Do not discard a complete response because the request was abruptly terminated. | `receiveReset`, `receiveStop` |
 | 4.1.1 | Do not send H3_REQUEST_REJECTED for a processed server request. | `CanCancelRequest`, `CanGoaway`, `cancelStream` |
 | 4.1.1 | A client sends H3_REQUEST_REJECTED only when the server requested it. | `CanCancelRequest`, `receiveStop`, `receiveReset` |
@@ -2416,10 +2416,12 @@ def afterSendSection (c : Config) (s : Connection) (id : Nat) (sec : Section) : 
       { s with qpack := { s.qpack with outstanding := s.qpack.outstanding ++
         [⟨id, sec.required, refs, false⟩] } }
 
-/-- RFC 9114 sections 4.2.2 and 10.5.1: the peer's maximum is advisory;
-the explicit override is the permitted choice to exceed it. -/
-def WithinPeerFieldLimit (s : Connection) (fs : List FieldLine) (overrideLimit : Bool) : Prop :=
-  overrideLimit = true ∨ ∀ n, s.peerSettings.fields = some n → fieldSize fs ≤ n
+/-- RFC 9114 section 4.2.2: "An implementation that has received this
+parameter SHOULD NOT send an HTTP message header that exceeds the indicated
+size". SHOULD requirements are obligations of this specification, so every
+field section the endpoint sends is within the peer's limit. -/
+def WithinPeerFieldLimit (s : Connection) (fs : List FieldLine) : Prop :=
+  ∀ n, s.peerSettings.fields = some n → fieldSize fs ≤ n
 
 /-- RFC 9110 sections 6.2 and 7.1: source control data belongs to the URI
 owner. Use the shared representation, including method and the original
@@ -2508,13 +2510,13 @@ one authenticated request per fresh stream, use known peer limits, and apply
 the replay gate to early requests. Shared sender admission checks the actual
 method and target before emitting the first HEADERS. -/
 def CanRequest (c : Config) (s : Connection) (id : Nat) (target : Target)
-    (fields : List FieldLine) (sec : Section) (overrideLimit : Bool) : Prop :=
+    (fields : List FieldLine) (sec : Section) : Prop :=
   c.role = .client ∧ s.localControl ≠ none ∧ s.originUsable = true ∧ s.peerGoaway = none ∧
   VarInt id ∧ id % 4 = 0 ∧ Allocated s .bidi id ∧
   RequestFields fields c.http.mandatoryAuthority ∧ TargetMatches c.http.mandatoryAuthority target fields ∧
   (target.authority = none → values fields "host" = []) ∧ c.http.authoritative fields ∧
   (s.earlyPending = true → c.http.replaySafe fields) ∧
-  EncodesFields c s id fields sec ∧ WithinPeerFieldLimit s fields overrideLimit ∧
+  EncodesFields c s id fields sec ∧ WithinPeerFieldLimit s fields ∧
   (requestSender c target fields).1 = .emitted (.headers fields)
 
 /-- RFC 9114 section 4.1: a local request starts the sending direction
@@ -2543,12 +2545,12 @@ def ResponseSendFields (r : Stream) (fields : List FieldLine) (status : Nat) : P
 /-- RFC 9114 sections 4.1 through 4.4: initial and trailer field sections
 use the same HEADERS frame but distinct state-dependent validation. -/
 def sendHeaders (c : Config) (s : Connection) (id : Nat) (fields : List FieldLine)
-    (sec : Section) (overrideLimit : Bool) : Option Connection := by
+    (sec : Section) : Option Connection := by
   classical
   exact do
     let r ← s.streams id
     if s.localControl = none ∨ r.sendingOpen = false ∨ r.tunnel = true ∨
-      ¬ EncodesFields c s id fields sec ∨ ¬ WithinPeerFieldLimit s fields overrideLimit then none
+      ¬ EncodesFields c s id fields sec ∨ ¬ WithinPeerFieldLimit s fields then none
     else
       match r.sending.phase with
       | .initial =>
@@ -2673,14 +2675,14 @@ has no body or trailers; its fields pass the shared sender's complete-message
 check, including repeated-field and request-target rules (RFC 9110 sections
 5.2 and 7.1). Receiving field grammar alone does not establish those rules. -/
 def CanPromise (c : Config) (s : Connection) (parent push : Nat)
-    (fields : List FieldLine) (sec : Section) (overrideLimit : Bool) : Prop :=
+    (fields : List FieldLine) (sec : Section) : Prop :=
   c.role = .server ∧ s.localControl ≠ none ∧ s.originUsable = true ∧ s.peerGoaway = none ∧
   (∃ r, s.streams parent = some r ∧ r.kind = .request ∧ r.sendingOpen = true ∧ r.tunnel = false) ∧
   VarInt push ∧ (∃ n, s.peerMaximumPush = some n ∧ push ≤ n) ∧
   PushRequest c fields ∧
   (∀ p, s.pushes push = some p → p.cancelled = false ∧ ∀ old, p.fields = some old →
     old.map (fun f => (f.«name», f.value)) = fields.map (fun f => (f.«name», f.value))) ∧
-  EncodesFields c s parent fields sec ∧ WithinPeerFieldLimit s fields overrideLimit ∧
+  EncodesFields c s parent fields sec ∧ WithinPeerFieldLimit s fields ∧
   SectionFits s.peerSettings.table sec (Http3Spec.Writing.integer push).length ∧
   (s.pushes push = none → push = s.pushCount) ∧
   Http3Spec.Message.sendCheck (sendContext c fields none)
@@ -2805,27 +2807,49 @@ def encodeInstruction (s : Connection) (i : EncoderInstr) (next : Table) : Conne
   emit { s with qpack := { s.qpack with encoding := next } }
     [.encoder (s.localEncoder.getD 0) i] []
 
-/-- RFC 9114 sections 6.2.3, 7.2.8 and 9: grease or unknown frames are
-allowed only at frame-bearing streams and cannot impersonate a known type.
-RFC 9114 section 4.4: once CONNECT completes only DATA frames are permitted on
-the stream; section 7.2.8 still allows reserved (grease) types there. Other
-unknown types are extension frames, which a tunnel admits only when their
-extension says so, and the engine negotiates no such extension. -/
+/-- RFC 9114 sections 6.2.3, 7.2.8 and 9: the only undefined frame types the
+engine sends are the reserved (grease) ones, at frame-bearing streams.
+Section 9: "Extensions that could change the semantics of existing protocol
+components MUST be negotiated before being used." The engine negotiates no
+extension, and whether an unassigned type changes existing components is a
+fact about its extension that the number does not show, so no unassigned
+extension type is sent. Reserved types "do not have semantics" and "MAY be
+sent on any stream where frames are allowed to be sent" (section 7.2.8),
+which includes a stream whose CONNECT completed (section 4.4). -/
 def CanSendUnknown (s : Connection) (id kind : Nat) (bytes : Bytes) : Prop :=
   VarInt bytes.length ∧ UnknownFrame kind ∧ ∃ r, s.streams id = some r ∧ r.sendingOpen = true ∧
     (r.kind = .request ∨ r.kind = .control ∨ ∃ push, r.kind = .push push) ∧
-    (r.tunnel = true → Http3Spec.isGrease kind = true)
+    Http3Spec.isGrease kind = true
 
 /-- RFC 9114 section 6.2.3: reserved error codes have no error semantics. -/
 def ReservedError (error : Error) : Prop :=
   ∃ n, error = .unknown n ∧ VarInt n ∧ Http3Spec.isGrease n = true
 
-/-- RFC 9114 sections 6.2, 6.2.3 and 9: an unknown stream carries opaque
-bytes and can finish or reset. No extension changes existing semantics here. -/
+/-- RFC 9114 sections 6.2, 6.2.3 and 9: the only stream types the engine
+opens beyond control, push and QPACK are the reserved ones, which carry
+opaque bytes and can finish or reset. Section 6.2: "stream types that could
+modify the state or semantics of existing protocol components, including
+QPACK or other extensions, MUST NOT be sent until the peer is known to
+support them." The engine negotiates no extension, so the peer is never known
+to support one, and whether an unassigned type modifies existing components
+is a fact about its extension that the number does not show. Reserved types
+"do not have semantics" (section 6.2.3), so they cannot. -/
 def CanOpenUnknown (c : Config) (s : Connection) (id kind : Nat) (error : Option Error) : Prop :=
   s.localControl ≠ none ∧ Allocated s .uni id ∧ VarInt id ∧
-  id % 4 = (if c.role = .client then 2 else 3) ∧ VarInt kind ∧ kind ∉ [0, 1, 2, 3] ∧
+  id % 4 = (if c.role = .client then 2 else 3) ∧ VarInt kind ∧ Http3Spec.isGrease kind = true ∧
   ∀ e, error = some e → e = .noError ∨ ReservedError e
+
+/-- RFC 9114 section 3.3: "When either endpoint chooses to close the HTTP/3
+connection, the terminating endpoint SHOULD first send a GOAWAY frame".
+Section 5.3 lets an implementation "immediately close the QUIC connection at
+any time"; the application's choice to do so (`abortConnection`) still comes
+after a GOAWAY whenever one can be sent. A GOAWAY cannot be sent before the
+control stream exists (section 7.2.6) or while rejected early data is being
+restarted, when only the restart, a transport close or this abort is taken.
+A connection error (section 8) and the idle timeout (section 5.1) are not a
+choice to close. -/
+def CloseAnnounced (s : Connection) : Prop :=
+  s.sentGoaway ≠ none ∨ s.localControl = none ∨ s.restartPending ≠ none
 
 /-- RFC 9114 section 6.2.3: padding stream lifetime does not affect HTTP messages. -/
 def openUnknown (s : Connection) (id kind : Nat) (bytes : Bytes) (error : Option Error) : Connection :=
@@ -2913,11 +2937,11 @@ inductive Event where
   | stop (stream : Nat) (error : Error)
   | unknownData (stream : Nat) (bytes : Bytes)
   | resume (stream : Nat) (rejectDuplicates rejectExcess repair : Bool)
-  | request (stream : Nat) (target : Target) (fields : List FieldLine) (sec : Section) (overrideLimit : Bool)
-  | headers (stream : Nat) (fields : List FieldLine) (sec : Section) (overrideLimit : Bool)
+  | request (stream : Nat) (target : Target) (fields : List FieldLine) (sec : Section)
+  | headers (stream : Nat) (fields : List FieldLine) (sec : Section)
   | data (stream : Nat) (bytes : Bytes)
   | finishSending (stream : Nat) (tunnelDataExpected : Bool)
-  | promise (parent push : Nat) (fields : List FieldLine) (sec : Section) (overrideLimit : Bool)
+  | promise (parent push : Nat) (fields : List FieldLine) (sec : Section)
   | openPush (stream push : Nat)
   | increasePush (push : Nat)
   | cancelPush (push : Nat)
@@ -3180,12 +3204,12 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
   | resume (s : Connection) (id : Nat) (duplicates excess repair : Bool) :
       CoreStep c s (.resume id duplicates excess repair) (resume c s id duplicates excess repair)
   | request (s : Connection) (id : Nat) (target : Target) (fields : List FieldLine)
-      (sec : Section) (overrideLimit : Bool)
-      (valid : CanRequest c s id target fields sec overrideLimit) (room : LocalRowRoom c s) :
-      CoreStep c s (.request id target fields sec overrideLimit) (sendRequest c s id target fields sec)
+      (sec : Section)
+      (valid : CanRequest c s id target fields sec) (room : LocalRowRoom c s) :
+      CoreStep c s (.request id target fields sec) (sendRequest c s id target fields sec)
   | headers (s next : Connection) (id : Nat) (fields : List FieldLine) (sec : Section)
-      (overrideLimit : Bool) (valid : sendHeaders c s id fields sec overrideLimit = some next) :
-      CoreStep c s (.headers id fields sec overrideLimit) next
+      (valid : sendHeaders c s id fields sec = some next) :
+      CoreStep c s (.headers id fields sec) next
   | data (s next : Connection) (id : Nat) (bytes : Bytes)
       (valid : sendData c s id bytes = some next) :
       CoreStep c s (.data id bytes) next
@@ -3193,8 +3217,8 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
       (valid : finishSending c s id expected = some next) :
       CoreStep c s (.finishSending id expected) next
   | promise (s : Connection) (parent push : Nat) (fields : List FieldLine) (sec : Section)
-      (overrideLimit : Bool) (valid : CanPromise c s parent push fields sec overrideLimit) :
-      CoreStep c s (.promise parent push fields sec overrideLimit) (sendPromise c s parent push fields sec)
+      (valid : CanPromise c s parent push fields sec) :
+      CoreStep c s (.promise parent push fields sec) (sendPromise c s parent push fields sec)
   | openPush (s : Connection) (id push : Nat) (valid : CanOpenPush c s id push)
       (room : LocalRowRoom c s) :
       CoreStep c s (.openPush id push) (openPush s id push)
@@ -3262,7 +3286,7 @@ inductive CoreStep (c : Config) : Connection → Event → Connection → Prop w
           ([.closed .idleTimeout] ++ if c.role = .client then [.newConnection] else []))
   | gracefulClose (s : Connection) (goawaySent : s.sentGoaway ≠ none) (drained : Drained s) :
       CoreStep c s .gracefulClose (connectionError s .noError)
-  | abortConnection (s : Connection) :
+  | abortConnection (s : Connection) (announced : CloseAnnounced s) :
       CoreStep c s .abortConnection (connectionError s .noError)
   | transportClosed (s : Connection) (cause : Http3Stream.CloseCause)
       (valid : cause.Valid) :
@@ -3301,7 +3325,7 @@ def MessageReceiveEvent (event : Event) (id : Nat) : Prop :=
 same checked HEADERS, DATA and FIN transitions as a streaming response. -/
 def completeResponse (c : Config) (s : Connection) (id : Nat) (fields : List FieldLine)
     (sec : Section) (body : Bytes) : Option Connection := do
-  let headers ← sendHeaders c s id fields sec true
+  let headers ← sendHeaders c s id fields sec
   let r ← headers.streams id
   if r.sending.phase ≠ .body then none else
   let sent ← if body.isEmpty then some headers else sendData c headers id body
@@ -3312,7 +3336,7 @@ theorem completeResponse_finish {c : Config} {s next : Connection} {id : Nat}
     (accepted : completeResponse c s id fields sec body = some next) :
     ∃ before, finishSending c before id false = some next := by
   unfold completeResponse at accepted
-  cases headers : sendHeaders c s id fields sec true with
+  cases headers : sendHeaders c s id fields sec with
   | none => simp [headers] at accepted
   | some h =>
     simp only [headers, bind, Option.bind] at accepted
@@ -3666,6 +3690,30 @@ def Progress (c : Config) (states : Nat → Connection) (events : Nat → Event)
   ∀ n opportunity event, opportunities n = some opportunity →
     dispatch c (states n) opportunity = some event → events n = event
 
+/-- RFC 9114 section 4.1: "After sending a request, a client MUST close the
+stream for sending. ... After sending a final response, the server MUST
+close the stream for sending."
+
+A message is complete on the wire once its trailer section is sent: no
+HEADERS or DATA frame may follow it (section 4.1). The sender then ends the
+stream at once. After the HEADERS event that sends a trailer section (the
+row was in its content phase), the driver takes only output drains, which
+make room, until an event leaves that sending part closed (`finishSending`,
+or a reset of the stream) or the connection closed.
+
+A message without a trailer section is complete when the upper layer ends
+its content, and it says so with `finishSending` itself, which sends the
+FIN in the same step. So no state holds a complete message with its sending
+part still open and other work taken first. Section 4.1 also requires that
+the closure not wait for the response: `finishSending` has no receive-side
+condition. -/
+def ClosesAfterTrailers (states : Nat → Connection) (events : Nat → Event) : Prop :=
+  ∀ n id fields sec r, events n = .headers id fields sec →
+    (states n).streams id = some r → r.sending.phase = .body →
+    ∃ m, n < m ∧ (∀ k, n < k → k < m → ∃ lower upper, events k = .drain lower upper) ∧
+      ((states (m + 1)).closed = true ∨
+        ∀ after, (states (m + 1)).streams id = some after → after.sendingOpen = false)
+
 /-- Every actual output poll chosen by dispatch is a legal drain even when
 the connection is closed or an early-data barrier is pending. -/
 theorem dispatch_lower_step (c : Config) (s : Connection) (room : Nat) (event : Event)
@@ -3769,7 +3817,8 @@ def Conforms (trust : SetupTrust) (c : Config) (states : Nat → Connection) (ev
   SetupEvidence trust c (states 0).negotiated ∧
   states 0 = initial c (states 0).negotiated ∧
   ProviderNames states events ∧
-  (∀ n, Step c (states n) (events n) (states (n + 1))) ∧ Progress c states events opportunities
+  (∀ n, Step c (states n) (events n) (states (n + 1))) ∧ Progress c states events opportunities ∧
+  ClosesAfterTrailers states events
 
 /-! RFC examples at the typed codec boundary. Byte-level versions of all five
 RFC 9204 Appendix B exchanges are checked in the imported QPACK specification.
@@ -3979,6 +4028,36 @@ example : ¬ Progress config
   intro violated
   have impossible := violated 0 (.upper 1) (.drain 0 1) rfl (by simp [dispatch])
   cases impossible
+
+/-- RFC 9114 section 4.1: a trailer section followed at once by the FIN meets
+the closure obligation. -/
+example (sec : Section) (start finished : Connection)
+    (ended : ∀ row, finished.streams 0 = some row → row.sendingOpen = false) :
+    ClosesAfterTrailers (fun n => if n ≤ 1 then start else finished)
+      (fun n => if n = 0 then .headers 0 [] sec else .finishSending 0 false) := by
+  intro n id _ _ _ sent _ _
+  by_cases first : n = 0
+  · subst first
+    simp at sent
+    obtain ⟨rfl, -⟩ := sent
+    exact ⟨1, by omega, fun k after before => by omega, Or.inr (by simpa using ended)⟩
+  · simp [first] at sent
+
+/-- Taking other work after a trailer section, with the sending part left
+open, is a driver violation. -/
+example (sec : Section) : ¬ ClosesAfterTrailers
+    (fun _ => putStream fresh 0 { kind := .request, isLocal := true, sending := { phase := .body } })
+    (fun n => if n = 0 then .headers 0 [] sec else .tick 0) := by
+  intro closes
+  have found : (putStream fresh 0
+      { kind := .request, isLocal := true, sending := { phase := .body } }).streams 0 =
+      some { kind := .request, isLocal := true, sending := { phase := .body } } := by
+    simp [putStream]
+  obtain ⟨m, _, _, ended⟩ := closes 0 0 [] sec _ rfl found rfl
+  rcases ended with closed | finished
+  · exact absurd closed (by simp [putStream, fresh, initial])
+  · have opened := finished _ found
+    simp at opened
 
 def tableConfig : Config := { config with localSettings := [⟨1, 34⟩] }
 def tableReady : Connection := { fresh with peerEncoder := some 3 }
@@ -5031,8 +5110,8 @@ theorem admitted_headers_encodable {c : Config} {s : Connection} {id : Nat}
 integer and the whole payload fits the frame length (RFC 9114 sections 7.1
 and 7.2.5). -/
 theorem admitted_promise_encodable {c : Config} {s : Connection} {parent push : Nat}
-    {fields : List FieldLine} {sec : Section} {overrideLimit : Bool}
-    (accepted : CanPromise c s parent push fields sec overrideLimit) :
+    {fields : List FieldLine} {sec : Section}
+    (accepted : CanPromise c s parent push fields sec) :
     ∃ wire, StreamBytes s.peerSettings.table (.frame parent (.pushPromise push sec))
       (some (parent, wire)) := by
   obtain ⟨_, _, _, _, _, pushBound, _, _, _, _, _, ⟨bytes, octets, bound⟩, _⟩ := accepted
@@ -5091,20 +5170,22 @@ example : ∃ next, sendData Examples.config dataExample 0 [1, 2] = some next :=
 example : CanSendUnknown dataExample 0 0x21 [1, 2] := by
   refine ⟨by unfold VarInt; decide, ⟨by unfold VarInt; decide, by decide, by decide⟩, ?_⟩
   exact ⟨dataStream,
-    by simp [dataExample, putStream], rfl, Or.inl rfl, fun _ => by decide⟩
+    by simp [dataExample, putStream], rfl, Or.inl rfl, by decide⟩
 
-/-- RFC 9114 section 4.4: inside a CONNECT tunnel only reserved frame types
-may accompany DATA; the unassigned type 0x41 is refused, the grease type 0x21
-is still sent. -/
+/-- RFC 9114 sections 4.4, 7.2.8 and 9: the unassigned type 0x41 is an
+extension type, which the engine never sends, in a CONNECT tunnel or outside
+one; the grease type 0x21 is still sent. -/
 example : ¬ CanSendUnknown (putStream Examples.fresh 0 { dataStream with tunnel := true }) 0 0x41 [] := by
-  rintro ⟨_, _, row, found, _, _, tunnel⟩
-  simp only [putStream, ite_true, Option.some.injEq] at found
-  subst found
-  exact absurd (tunnel rfl) (by decide)
+  rintro ⟨_, _, row, _, _, _, reserved⟩
+  exact absurd reserved (by decide)
+
+example : ¬ CanSendUnknown dataExample 0 0x41 [1, 2] := by
+  rintro ⟨_, _, row, _, _, _, reserved⟩
+  exact absurd reserved (by decide)
 
 example : CanSendUnknown (putStream Examples.fresh 0 { dataStream with tunnel := true }) 0 0x21 [] := by
   refine ⟨by unfold VarInt; decide, ⟨by unfold VarInt; decide, by decide, by decide⟩, ?_⟩
-  exact ⟨{ dataStream with tunnel := true }, by simp [putStream], rfl, Or.inl rfl, fun _ => by decide⟩
+  exact ⟨{ dataStream with tunnel := true }, by simp [putStream], rfl, Or.inl rfl, by decide⟩
 
 example : sendData Examples.config Examples.fresh 0 (List.replicate (2 ^ 62) 0) = none := by
   have rejected (bytes : Bytes) (size : bytes.length = 2 ^ 62) :
@@ -5498,8 +5579,8 @@ theorem feedbackTransfer_fits (capacity : Capacity) (state : Connection) (id : N
 remain pending, with identical input ownership, until the reservation succeeds.
 Local invalid commands are distinct from local temporary capacity failure. -/
 def world : Event → Bool
-  | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .request _ _ _ _ _
-  | .headers _ _ _ _ | .data _ _ | .finishSending _ _ | .promise _ _ _ _ _
+  | .openQpack _ | .allocate _ | .abandonAllocation _ _ | .request _ _ _ _
+  | .headers _ _ _ | .data _ _ | .finishSending _ _ | .promise _ _ _ _
   | .openPush _ _ | .increasePush _ | .cancelPush _ | .cancelReceivedPush _
   | .cancelRequest _ _ | .stopReading _ | .sendGoaway _ | .encode _ _
   | .feedback _ | .sendUnknown _ _ _ | .openUnknown _ _ _ _

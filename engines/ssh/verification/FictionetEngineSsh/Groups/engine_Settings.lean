@@ -27,10 +27,13 @@ structure engine.Settings where
   receive_window : Std.U32
   receive_max_packet : Std.U32
   inbox_limit : Std.Usize
+  kept_limit : Std.Usize
+  inbox_payload_limit : Std.U64
   notice_limit : Std.Usize
   transport_limit : Std.Usize
   output_limit : Std.Usize
   ready_limit : Std.Usize
+  held_limit : Std.Usize
   global_limit : Std.Usize
   request_limit : Std.Usize
   channel_limit : Std.Usize

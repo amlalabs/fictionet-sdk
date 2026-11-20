@@ -44,6 +44,10 @@ pub trait JsonObject {
     ///
     /// Returns an error for a value of another kind or insufficient space.
     fn copy_string(&self, source: &[u8], value: Value, output: &mut [u8]) -> Result<usize, Error>;
+
+    /// Checks whether some child of the array is a JSON string whose
+    /// unescaped bytes equal the given ASCII bytes.
+    fn has_string(&self, source: &[u8], value: Value, expected: &[u8]) -> bool;
 }
 
 /// Half-open byte range in a decoded JSON source.

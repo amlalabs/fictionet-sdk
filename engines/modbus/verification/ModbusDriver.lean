@@ -97,6 +97,7 @@ theorem indication_adu {e : Engine σ} (h : EngineObligations witnessConfig e) :
     | decoded hw hq => rw [dec] at hw; cases hw; cases hq
     | serialOnly hw _ => rw [dec] at hw; cases hw; rfl
     | serialRejected hw _ => rw [dec] at hw; cases hw
+    | invalid _ hw => rw [dec] at hw; cases hw
     | rejected _ _ hw _ => rw [dec] at hw; cases hw
     | unusable hw _ => rw [dec] at hw; cases hw
   subst hind'

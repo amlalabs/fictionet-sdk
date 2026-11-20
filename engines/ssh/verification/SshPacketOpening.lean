@@ -71,7 +71,7 @@ theorem bad_mac_refused {P : Prims} {codec : Ssh.Interface.Codec}
     exact False.elim (bad mac)
 
 def deliver (codec : Ssh.Interface.Codec) (s : State) (payload : Bytes) : Input :=
-  if Interface.skipping s then .receive ⟨.ignore [], payload⟩
+  if SshSpec.skipping s then .receive ⟨.unrecognized (payload.headD 0) payload.tail, payload⟩
   else match codec.receive (Interface.recvCtx s payload) payload with
     | .accept message => .receive ⟨message, payload⟩
     | .reject _ | .rejectContent _ => .transportError SSH_DISCONNECT_PROTOCOL_ERROR
@@ -82,12 +82,12 @@ theorem deliver_allowed {P : Prims} {codec : Ssh.Interface.Codec}
   unfold deliver
   split
   · rename_i skip
-    exact ⟨rfl, Or.inl skip⟩
+    exact ⟨rfl, Or.inl ⟨skip, rfl⟩⟩
   · rename_i ordinary
-    have noSkip : Interface.skipping s = false := Bool.eq_false_iff.mpr ordinary
+    have noSkip : SshSpec.skipping s = false := Bool.eq_false_iff.mpr ordinary
     have received := law.receive (Interface.recvCtx s payload) payload
     cases decoded : codec.receive (Interface.recvCtx s payload) payload with
-    | accept message => exact ⟨rfl, Or.inr (decoded ▸ received)⟩
+    | accept message => exact ⟨rfl, Or.inr ⟨noSkip, decoded ▸ received⟩⟩
     | reject error => exact ⟨noSkip, rfl, Or.inl ⟨error, decoded ▸ received⟩⟩
     | rejectContent message => exact ⟨noSkip, rfl, Or.inr ⟨message, decoded ▸ received⟩⟩
 

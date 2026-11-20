@@ -4,16 +4,17 @@ public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
+public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.engine_Ssh_material_copy
 public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
+public import FictionetEngineSsh.Groups.ring_Ring_front_mut
 public import FictionetEngineSsh.Groups.ring_Ring_front
 public import FictionetEngineSsh.Groups.engine_KEY_EXCHANGE_FAILED
 public import FictionetEngineSsh.Groups.engine_Ssh_keys_spent
 public import FictionetEngineSsh.Groups.engine_Ssh_may_send_service
-public import FictionetEngineSsh.Groups.engine_Ssh_sent_newkeys
-public import FictionetEngineSsh.Groups.ring_Ring_front_mut
+public import FictionetEngineSsh.Groups.engine_Ssh_message
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_is_data
 public import FictionetEngineSsh.Groups.step_DATA_OVERHEAD_BYTES
@@ -53,29 +54,45 @@ def step.Ssh.send_prefix
   let o ← ring.Ring.front self.ready
   match o with
   | none => ok (false, self)
-  | some m =>
-    let o1 ← step.data_prefix worldBytesInst m cut
-    match o1 with
-    | none => ok (false, self)
-    | some first =>
-      let b ←
-        step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst self
-          first
-      if b
-      then
-        let (o2, front_mut_back) ← ring.Ring.front_mut self.ready
-        let r ←
-          match o2 with
-          | none => ok (front_mut_back none)
-          | some m1 =>
-            do
-            let m2 ← step.drop_data_prefix worldBytesInst m1 cut
-            ok (front_mut_back (some m2))
-        let self1 ←
-          engine.Ssh.emit worldBytesInst worldWorldInst worldAccountsInst
-            { self with ready := r } first
-        ok (true, self1)
-      else ok (false, self)
+  | some r =>
+    match r with
+    | types.Ready.Held =>
+      let o1 ← ring.Ring.front self.held
+      match o1 with
+      | none => ok (false, self)
+      | some m =>
+        let o2 ← step.data_prefix worldBytesInst m cut
+        match o2 with
+        | none => ok (false, self)
+        | some first =>
+          let b ←
+            step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
+              self first
+          if b
+          then
+            let (o3, front_mut_back) ← ring.Ring.front_mut self.held
+            let r1 ←
+              match o3 with
+              | none => ok (front_mut_back none)
+              | some m1 =>
+                do
+                let m2 ← step.drop_data_prefix worldBytesInst m1 cut
+                ok (front_mut_back (some m2))
+            let self1 ←
+              engine.Ssh.emit worldBytesInst worldWorldInst worldAccountsInst
+                { self with held := r1 } first
+            ok (true, self1)
+          else ok (false, self)
+    | types.Ready.RequestSuccess => ok (false, self)
+    | types.Ready.RequestBound _ => ok (false, self)
+    | types.Ready.RequestFailure => ok (false, self)
+    | types.Ready.OpenConfirmation _ _ => ok (false, self)
+    | types.Ready.OpenFailure _ _ => ok (false, self)
+    | types.Ready.WindowAdjust _ _ => ok (false, self)
+    | types.Ready.Eof _ => ok (false, self)
+    | types.Ready.Close _ => ok (false, self)
+    | types.Ready.Success _ => ok (false, self)
+    | types.Ready.Failure _ => ok (false, self)
 
 /-- [fictionet_engine_ssh::step::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::send_service]:
     Source: 'engines/ssh/src/step.rs' -/
@@ -138,34 +155,330 @@ def step.Ssh.on_flush_service
     let o ← ring.Ring.front self.ready
     match o with
     | none => ok (none, self)
-    | some m =>
-      let data ← step.is_data m
-      let ok1 ←
-        step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst self
-          m
-      let b ←
-        engine.Ssh.keys_spent worldBytesInst worldWorldInst worldAccountsInst
-          self
-      if b
-      then
-        let self1 ←
-          engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-            self engine.KEY_EXCHANGE_FAILED
-        ok (some step.Observation.None, self1)
-      else
-        if ok1
-        then
-          step.Ssh.send_service worldBytesInst worldWorldInst worldAccountsInst
-            self ok1
-        else
-          if data
+    | some r =>
+      match r with
+      | types.Ready.Held =>
+        let o1 ← ring.Ring.front self.held
+        match o1 with
+        | none => ok (none, self)
+        | some m =>
+          let data ← step.is_data m
+          let ok1 ←
+            step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
+              self m
+          let b ←
+            engine.Ssh.keys_spent worldBytesInst worldWorldInst
+              worldAccountsInst self
+          if b
           then
-            step.Ssh.send_service worldBytesInst worldWorldInst
-              worldAccountsInst self ok1
-          else
             let self1 ←
               engine.Ssh.disconnect worldBytesInst worldWorldInst
-                worldAccountsInst self engine.PROTOCOL_ERROR
+                worldAccountsInst self engine.KEY_EXCHANGE_FAILED
             ok (some step.Observation.None, self1)
+          else
+            if ok1
+            then
+              step.Ssh.send_service worldBytesInst worldWorldInst
+                worldAccountsInst self ok1
+            else
+              if data
+              then
+                step.Ssh.send_service worldBytesInst worldWorldInst
+                  worldAccountsInst self ok1
+              else
+                let self1 ←
+                  engine.Ssh.disconnect worldBytesInst worldWorldInst
+                    worldAccountsInst self engine.PROTOCOL_ERROR
+                ok (some step.Observation.None, self1)
+      | types.Ready.RequestSuccess =>
+        let o1 ←
+          engine.Ssh.message worldBytesInst worldWorldInst worldAccountsInst
+            self types.Ready.RequestSuccess
+        match o1 with
+        | none => ok (none, self)
+        | some m =>
+          let ok1 ←
+            step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
+              self m
+          let b ←
+            engine.Ssh.keys_spent worldBytesInst worldWorldInst
+              worldAccountsInst self
+          if b
+          then
+            let self1 ←
+              engine.Ssh.disconnect worldBytesInst worldWorldInst
+                worldAccountsInst self engine.KEY_EXCHANGE_FAILED
+            ok (some step.Observation.None, self1)
+          else
+            if ok1
+            then
+              step.Ssh.send_service worldBytesInst worldWorldInst
+                worldAccountsInst self ok1
+            else
+              let self1 ←
+                engine.Ssh.disconnect worldBytesInst worldWorldInst
+                  worldAccountsInst self engine.PROTOCOL_ERROR
+              ok (some step.Observation.None, self1)
+      | types.Ready.RequestBound _ =>
+        let o1 ←
+          engine.Ssh.message worldBytesInst worldWorldInst worldAccountsInst
+            self r
+        match o1 with
+        | none => ok (none, self)
+        | some m =>
+          let ok1 ←
+            step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
+              self m
+          let b ←
+            engine.Ssh.keys_spent worldBytesInst worldWorldInst
+              worldAccountsInst self
+          if b
+          then
+            let self1 ←
+              engine.Ssh.disconnect worldBytesInst worldWorldInst
+                worldAccountsInst self engine.KEY_EXCHANGE_FAILED
+            ok (some step.Observation.None, self1)
+          else
+            if ok1
+            then
+              step.Ssh.send_service worldBytesInst worldWorldInst
+                worldAccountsInst self ok1
+            else
+              let self1 ←
+                engine.Ssh.disconnect worldBytesInst worldWorldInst
+                  worldAccountsInst self engine.PROTOCOL_ERROR
+              ok (some step.Observation.None, self1)
+      | types.Ready.RequestFailure =>
+        let o1 ←
+          engine.Ssh.message worldBytesInst worldWorldInst worldAccountsInst
+            self types.Ready.RequestFailure
+        match o1 with
+        | none => ok (none, self)
+        | some m =>
+          let ok1 ←
+            step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
+              self m
+          let b ←
+            engine.Ssh.keys_spent worldBytesInst worldWorldInst
+              worldAccountsInst self
+          if b
+          then
+            let self1 ←
+              engine.Ssh.disconnect worldBytesInst worldWorldInst
+                worldAccountsInst self engine.KEY_EXCHANGE_FAILED
+            ok (some step.Observation.None, self1)
+          else
+            if ok1
+            then
+              step.Ssh.send_service worldBytesInst worldWorldInst
+                worldAccountsInst self ok1
+            else
+              let self1 ←
+                engine.Ssh.disconnect worldBytesInst worldWorldInst
+                  worldAccountsInst self engine.PROTOCOL_ERROR
+              ok (some step.Observation.None, self1)
+      | types.Ready.OpenConfirmation _ _ =>
+        let o1 ←
+          engine.Ssh.message worldBytesInst worldWorldInst worldAccountsInst
+            self r
+        match o1 with
+        | none => ok (none, self)
+        | some m =>
+          let ok1 ←
+            step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
+              self m
+          let b ←
+            engine.Ssh.keys_spent worldBytesInst worldWorldInst
+              worldAccountsInst self
+          if b
+          then
+            let self1 ←
+              engine.Ssh.disconnect worldBytesInst worldWorldInst
+                worldAccountsInst self engine.KEY_EXCHANGE_FAILED
+            ok (some step.Observation.None, self1)
+          else
+            if ok1
+            then
+              step.Ssh.send_service worldBytesInst worldWorldInst
+                worldAccountsInst self ok1
+            else
+              let self1 ←
+                engine.Ssh.disconnect worldBytesInst worldWorldInst
+                  worldAccountsInst self engine.PROTOCOL_ERROR
+              ok (some step.Observation.None, self1)
+      | types.Ready.OpenFailure _ _ =>
+        let o1 ←
+          engine.Ssh.message worldBytesInst worldWorldInst worldAccountsInst
+            self r
+        match o1 with
+        | none => ok (none, self)
+        | some m =>
+          let ok1 ←
+            step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
+              self m
+          let b ←
+            engine.Ssh.keys_spent worldBytesInst worldWorldInst
+              worldAccountsInst self
+          if b
+          then
+            let self1 ←
+              engine.Ssh.disconnect worldBytesInst worldWorldInst
+                worldAccountsInst self engine.KEY_EXCHANGE_FAILED
+            ok (some step.Observation.None, self1)
+          else
+            if ok1
+            then
+              step.Ssh.send_service worldBytesInst worldWorldInst
+                worldAccountsInst self ok1
+            else
+              let self1 ←
+                engine.Ssh.disconnect worldBytesInst worldWorldInst
+                  worldAccountsInst self engine.PROTOCOL_ERROR
+              ok (some step.Observation.None, self1)
+      | types.Ready.WindowAdjust _ _ =>
+        let o1 ←
+          engine.Ssh.message worldBytesInst worldWorldInst worldAccountsInst
+            self r
+        match o1 with
+        | none => ok (none, self)
+        | some m =>
+          let ok1 ←
+            step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
+              self m
+          let b ←
+            engine.Ssh.keys_spent worldBytesInst worldWorldInst
+              worldAccountsInst self
+          if b
+          then
+            let self1 ←
+              engine.Ssh.disconnect worldBytesInst worldWorldInst
+                worldAccountsInst self engine.KEY_EXCHANGE_FAILED
+            ok (some step.Observation.None, self1)
+          else
+            if ok1
+            then
+              step.Ssh.send_service worldBytesInst worldWorldInst
+                worldAccountsInst self ok1
+            else
+              let self1 ←
+                engine.Ssh.disconnect worldBytesInst worldWorldInst
+                  worldAccountsInst self engine.PROTOCOL_ERROR
+              ok (some step.Observation.None, self1)
+      | types.Ready.Eof _ =>
+        let o1 ←
+          engine.Ssh.message worldBytesInst worldWorldInst worldAccountsInst
+            self r
+        match o1 with
+        | none => ok (none, self)
+        | some m =>
+          let ok1 ←
+            step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
+              self m
+          let b ←
+            engine.Ssh.keys_spent worldBytesInst worldWorldInst
+              worldAccountsInst self
+          if b
+          then
+            let self1 ←
+              engine.Ssh.disconnect worldBytesInst worldWorldInst
+                worldAccountsInst self engine.KEY_EXCHANGE_FAILED
+            ok (some step.Observation.None, self1)
+          else
+            if ok1
+            then
+              step.Ssh.send_service worldBytesInst worldWorldInst
+                worldAccountsInst self ok1
+            else
+              let self1 ←
+                engine.Ssh.disconnect worldBytesInst worldWorldInst
+                  worldAccountsInst self engine.PROTOCOL_ERROR
+              ok (some step.Observation.None, self1)
+      | types.Ready.Close _ =>
+        let o1 ←
+          engine.Ssh.message worldBytesInst worldWorldInst worldAccountsInst
+            self r
+        match o1 with
+        | none => ok (none, self)
+        | some m =>
+          let ok1 ←
+            step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
+              self m
+          let b ←
+            engine.Ssh.keys_spent worldBytesInst worldWorldInst
+              worldAccountsInst self
+          if b
+          then
+            let self1 ←
+              engine.Ssh.disconnect worldBytesInst worldWorldInst
+                worldAccountsInst self engine.KEY_EXCHANGE_FAILED
+            ok (some step.Observation.None, self1)
+          else
+            if ok1
+            then
+              step.Ssh.send_service worldBytesInst worldWorldInst
+                worldAccountsInst self ok1
+            else
+              let self1 ←
+                engine.Ssh.disconnect worldBytesInst worldWorldInst
+                  worldAccountsInst self engine.PROTOCOL_ERROR
+              ok (some step.Observation.None, self1)
+      | types.Ready.Success _ =>
+        let o1 ←
+          engine.Ssh.message worldBytesInst worldWorldInst worldAccountsInst
+            self r
+        match o1 with
+        | none => ok (none, self)
+        | some m =>
+          let ok1 ←
+            step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
+              self m
+          let b ←
+            engine.Ssh.keys_spent worldBytesInst worldWorldInst
+              worldAccountsInst self
+          if b
+          then
+            let self1 ←
+              engine.Ssh.disconnect worldBytesInst worldWorldInst
+                worldAccountsInst self engine.KEY_EXCHANGE_FAILED
+            ok (some step.Observation.None, self1)
+          else
+            if ok1
+            then
+              step.Ssh.send_service worldBytesInst worldWorldInst
+                worldAccountsInst self ok1
+            else
+              let self1 ←
+                engine.Ssh.disconnect worldBytesInst worldWorldInst
+                  worldAccountsInst self engine.PROTOCOL_ERROR
+              ok (some step.Observation.None, self1)
+      | types.Ready.Failure _ =>
+        let o1 ←
+          engine.Ssh.message worldBytesInst worldWorldInst worldAccountsInst
+            self r
+        match o1 with
+        | none => ok (none, self)
+        | some m =>
+          let ok1 ←
+            step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
+              self m
+          let b ←
+            engine.Ssh.keys_spent worldBytesInst worldWorldInst
+              worldAccountsInst self
+          if b
+          then
+            let self1 ←
+              engine.Ssh.disconnect worldBytesInst worldWorldInst
+                worldAccountsInst self engine.KEY_EXCHANGE_FAILED
+            ok (some step.Observation.None, self1)
+          else
+            if ok1
+            then
+              step.Ssh.send_service worldBytesInst worldWorldInst
+                worldAccountsInst self ok1
+            else
+              let self1 ←
+                engine.Ssh.disconnect worldBytesInst worldWorldInst
+                  worldAccountsInst self engine.PROTOCOL_ERROR
+              ok (some step.Observation.None, self1)
 
 end fictionet_engine_ssh
