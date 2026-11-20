@@ -17,6 +17,11 @@
 //! bytes, time and throughput; the replay reports instructions and actual
 //! repeated data transmissions, not elapsed simulated time.
 //!
+//! The packetdrill rows (ChallengeRst, ChallengeSyn, OldAck, PastWindow)
+//! time one crafted client segment that the server must refuse with one
+//! ACK; the ACK's numbers, that no text was taken and that the pair is still
+//! established are checked in input teardown, outside time.
+//!
 //! Held ranges withhold the first and third data packets until the second
 //! clock tick. Loss drops only the first data packet. Persist fills the
 //! receiver before measurement, waits for probes, then reopens its window:
@@ -61,7 +66,7 @@ use smoltcp::wire::{HardwareAddress, IpAddress, IpCidr};
 const CAPACITY: usize = 65535;
 const MSS: usize = 1460;
 static PREFILL: [u8; CAPACITY] = [113; CAPACITY];
-const CASES: [Case; 11] = [
+const CASES: [Case; 15] = [
     Case::Clean64,
     Case::Clean1460,
     Case::Clean16384,
@@ -73,6 +78,29 @@ const CASES: [Case; 11] = [
     Case::Handshake,
     Case::SackNew,
     Case::SackDuplicate,
+    Case::ChallengeRst,
+    Case::ChallengeSyn,
+    Case::OldAck,
+    Case::PastWindow,
+];
+/// The cases smoltcp 0.14 does the same work in. It has no RFC 5961
+/// handling, which RFC 9293 conditions on a stack implementing it: an RST
+/// inside the window resets the pair, and a SYN in ESTABLISHED or text
+/// with an ancient ACK is dropped with no answer. Those rows run on
+/// Fictionet alone.
+const SMOLTCP_CASES: [Case; 12] = [
+    Case::Clean64,
+    Case::Clean1460,
+    Case::Clean16384,
+    Case::Bulk,
+    Case::SmallWrites,
+    Case::Held,
+    Case::Loss,
+    Case::Persist,
+    Case::Handshake,
+    Case::SackNew,
+    Case::SackDuplicate,
+    Case::PastWindow,
 ];
 static ROWS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -89,9 +117,52 @@ enum Case {
     Handshake,
     SackNew,
     SackDuplicate,
+    /// The packetdrill rows: one crafted segment from the client that the
+    /// server must refuse with one ACK and nothing else. An RST inside the
+    /// window but not at RCV.NXT (RFC 5961 section 3.2).
+    ChallengeRst,
+    /// A SYN in ESTABLISHED (RFC 5961 section 4.2).
+    ChallengeSyn,
+    /// Text whose ACK is far below SND.UNA (RFC 5961 section 5.2).
+    OldAck,
+    /// Text wholly past the receive window (RFC 9293 section 3.10.7.4).
+    PastWindow,
 }
 
 impl Case {
+    /// The packetdrill rows' crafted segment, from the client's next
+    /// sequence number `seq` and the server's `ack`.
+    fn crafted(self, seq: u32, ack: u32) -> Option<Segment<Buf>> {
+        let (seq, ack, bits, text) = match self {
+            Self::ChallengeRst => (seq.wrapping_add(100), 0, flags::RST, 0),
+            Self::ChallengeSyn => (seq.wrapping_sub(1), 0, flags::SYN, 0),
+            Self::OldAck => (seq, ack.wrapping_sub(1 << 30), flags::ACK, 16),
+            Self::PastWindow => (seq.wrapping_add(1 << 20), ack, flags::ACK, 16),
+            _ => return None,
+        };
+        let payload = if text == 0 {
+            Payload::empty()
+        } else {
+            Payload::one(Octets::new(Buf(Rc::new(vec![55; text]))))
+        };
+        Some(Segment {
+            seq,
+            ack,
+            flags: bits,
+            window: CAPACITY as u16,
+            urgent: 0,
+            options: Options::absent(),
+            payload,
+        })
+    }
+
+    fn challenge(self) -> bool {
+        matches!(
+            self,
+            Self::ChallengeRst | Self::ChallengeSyn | Self::OldAck | Self::PastWindow
+        )
+    }
+
     fn size(self) -> usize {
         match self {
             Self::Clean64 => 64,
@@ -100,7 +171,13 @@ impl Case {
             Self::Bulk => 1024 * 1024,
             Self::SmallWrites => 200,
             Self::Held => 8 * MSS,
-            Self::Handshake | Self::SackNew | Self::SackDuplicate => 0,
+            Self::Handshake
+            | Self::SackNew
+            | Self::SackDuplicate
+            | Self::ChallengeRst
+            | Self::ChallengeSyn
+            | Self::OldAck
+            | Self::PastWindow => 0,
         }
     }
 }
@@ -135,6 +212,24 @@ fn main() {
         let ours = trace::<Ours>("fictionet", case);
         let smol = trace::<Smol>("smoltcp", case);
         println!("trace packets: fictionet {ours}; smoltcp {smol}");
+    }
+    if let Ok(name) = std::env::var("FORK_P_PROFILE") {
+        // For a profiler: one pair refuses the row's crafted segment again
+        // and again, so nearly every sample is the timed work.
+        let case = CASES
+            .into_iter()
+            .filter(|c| c.challenge())
+            .find(|case| case.to_string() == name)
+            .expect("FORK_P_PROFILE must name a packetdrill row");
+        let side = std::env::var("FORK_P_SIDE").unwrap_or_default();
+        let rounds: usize = 200_000;
+        if side == "smoltcp" {
+            profile::<Smol>(case, rounds);
+        } else {
+            profile::<Ours>(case, rounds);
+        }
+        println!("profiled {side} {case}: {rounds} rounds");
+        return;
     }
     fictionet_bench_support::main();
     for row in ROWS.lock().unwrap().iter() {
@@ -355,6 +450,8 @@ struct Link {
     client_seq: u32,
     server_seq: u32,
     sack: Option<SackBlock>,
+    /// The server's packets in a packetdrill row: flags, SEQ and ACK.
+    answers: Vec<(u8, u32, u32)>,
 }
 impl Link {
     fn new() -> Self {
@@ -372,6 +469,7 @@ impl Link {
             client_seq: 0,
             server_seq: 0,
             sack: None,
+            answers: Vec::with_capacity(4),
         }
     }
     fn arm(&mut self, case: Case) {
@@ -381,6 +479,7 @@ impl Link {
         self.retransmissions = 0;
         self.packets = 0;
         self.probes = 0;
+        self.answers.clear();
     }
     fn push(&mut self, bytes: Packet) {
         if let Some(trace) = &mut self.trace {
@@ -415,6 +514,13 @@ impl Link {
                     _ => at += bytes[at + 1] as usize,
                 }
             }
+        }
+        if !from_client && self.case.is_some_and(Case::challenge) {
+            self.answers.push((
+                bytes[33],
+                u32::from_be_bytes(bytes[24..28].try_into().unwrap()),
+                u32::from_be_bytes(bytes[28..32].try_into().unwrap()),
+            ));
         }
         let payload = bytes.len() - 20 - ((bytes[32] >> 4) as usize * 4);
         if !from_client {
@@ -656,6 +762,9 @@ impl<const E: bool> Pair for Ours<E> {
             send_capacity: CAPACITY as u64,
             receive_capacity: CAPACITY as u64,
             ecn_enabled: false,
+            // RFC 5961 section 5.2 (RFC 9293 MAY-12), which the OldAck row
+            // times (smoltcp has no such check; that row runs on Fictionet alone).
+            ack_mitigation: true,
             ..Config::default()
         };
         Self {
@@ -945,6 +1054,25 @@ struct Input<P: Pair> {
 
 impl<P: Pair> Drop for Input<P> {
     fn drop(&mut self) {
+        let case = self.pair.link().case;
+        if let Some(case) = case.filter(|c| c.challenge()) {
+            if self.packet.is_some() || std::thread::panicking() {
+                return;
+            }
+            // After timing: exactly one ACK of RCV.NXT from SND.NXT, the
+            // crafted text not delivered, and the connection still up.
+            let link = self.pair.link();
+            let (seq, ack) = (link.server_seq, link.client_seq);
+            assert_eq!(
+                link.answers.as_slice(),
+                [(flags::ACK, seq, ack)],
+                "{case}: one ACK <SEQ=SND.NXT><ACK=RCV.NXT>"
+            );
+            self.pair.read();
+            assert!(self.pair.received().is_empty(), "{case}: no text taken");
+            assert!(self.pair.established(), "{case}: still established");
+            return;
+        }
         if self.packet.is_some()
             || !matches!(
                 self.pair.link().case,
@@ -1003,6 +1131,9 @@ fn prepare_with_trace<P: Pair>(case: Case, trace: Option<Vec<Vec<u8>>>) -> Input
         }
         p.link().sack = None;
         Some(packet)
+    } else if case.challenge() {
+        let (seq, ack) = (p.link().client_seq, p.link().server_seq);
+        Some(Rc::new(encode(case.crafted(seq, ack).unwrap(), true)))
     } else {
         None
     };
@@ -1053,6 +1184,21 @@ fn trace<P: Pair>(side: &str, case: Case) -> u64 {
     count
 }
 
+/// `FORK_P_PROFILE`: `rounds` refusals of `case`'s segment on one pair,
+/// each checked like a timed sample's teardown.
+fn profile<P: Pair>(case: Case, rounds: usize) {
+    let mut input = prepare::<P>(case);
+    let packet = input.packet.take().unwrap();
+    for _ in 0..rounds {
+        input.pair.link().answers.clear();
+        input.pair.link().ready.push_back(packet.clone());
+        input.pair.tick(1);
+        let link = input.pair.link();
+        assert_eq!(link.answers.len(), 1, "{case}: one answer per round");
+    }
+    assert!(input.pair.established());
+}
+
 #[inline(never)]
 fn exercise<P: Pair>(input: &mut Input<P>, case: Case) {
     let Input {
@@ -1066,6 +1212,10 @@ fn exercise<P: Pair>(input: &mut Input<P>, case: Case) {
             p.link().ready.push_back(packet.take().unwrap());
             p.tick(1);
             check_sack(p);
+        }
+        Case::ChallengeRst | Case::ChallengeSyn | Case::OldAck | Case::PastWindow => {
+            p.link().ready.push_back(packet.take().unwrap());
+            p.tick(1);
         }
         Case::SmallWrites => {
             for byte in bytes.chunks(1) {
@@ -1414,7 +1564,7 @@ fn fictionet(bencher: Bencher, case: Case) {
         .bench_local_refs(|input| exercise(input, case));
 }
 
-#[divan::bench(args = CASES, sample_count = 100, sample_size = 1)]
+#[divan::bench(args = SMOLTCP_CASES, sample_count = 100, sample_size = 1)]
 fn smoltcp(bencher: Bencher, case: Case) {
     record::<Smol>("smoltcp", case);
     record_allocs::<Smol>("smoltcp", case, true);
