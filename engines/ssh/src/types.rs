@@ -327,6 +327,59 @@ pub enum Msg<B, N> {
     },
 }
 
+/// One service message waiting to be sent, as the ready queue holds it: its
+/// place in the order of sending, in twelve octets.
+///
+/// A message that is only numbers is the record itself. These are the
+/// answers to the peer's requests, opens and closes, and the window
+/// adjustments and EOFs. During a key re-exchange they cannot be sent, and
+/// the peer may have any number of requests in flight (RFC 4253 section
+/// 7.1), so the queue has room for many of them (`Settings::ready_limit`).
+///
+/// A message that carries byte strings (`SshSpec.Message.held`) is kept
+/// whole in `Ssh::held`, oldest first, and `Held` marks its place here. The
+/// k-th `Held` in the queue is the k-th message of `Ssh::held`.
+#[derive(Clone, Copy)]
+pub enum Ready {
+    /// The oldest message of `Ssh::held` not marked by an earlier `Held`.
+    Held,
+    /// REQUEST_SUCCESS with no data.
+    RequestSuccess,
+    /// REQUEST_SUCCESS with the port bound for a "tcpip-forward" of port 0
+    /// (RFC 4254 section 7.1).
+    RequestBound {
+        port: u32,
+    },
+    RequestFailure,
+    /// CHANNEL_OPEN_CONFIRMATION with the configured window and maximum
+    /// packet and no type-specific data.
+    OpenConfirmation {
+        recipient: u32,
+        sender: u32,
+    },
+    /// CHANNEL_OPEN_FAILURE with an empty description and language tag.
+    OpenFailure {
+        recipient: u32,
+        reason: u32,
+    },
+    WindowAdjust {
+        recipient: u32,
+        bytes: u32,
+    },
+    Eof {
+        recipient: u32,
+    },
+    Close {
+        recipient: u32,
+    },
+    Success {
+        recipient: u32,
+    },
+    Failure {
+        recipient: u32,
+    },
+}
+
 /// RFC 4253 section 12, RFC 4252 section 6, RFC 4254 section 9: message
 /// numbers (`Ssh.msgNum`).
 pub mod number {

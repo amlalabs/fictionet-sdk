@@ -28,4 +28,12 @@ def json.Span.Insts.CoreCmpPartialEqSpan.eq
   then ok (self.end = other.end)
   else ok false
 
+/-- Trait implementation: [fictionet_proto_jose::json::{impl core::cmp::PartialEq<fictionet_proto_jose::json::Span> for fictionet_proto_jose::json::Span}]
+    Source: 'protocols/jose/src/json.rs' -/
+@[reducible]
+def json.Span.Insts.CoreCmpPartialEqSpan : core.cmp.PartialEq json.Span
+  json.Span := {
+  eq := json.Span.Insts.CoreCmpPartialEqSpan.eq
+}
+
 end fictionet_proto_jose

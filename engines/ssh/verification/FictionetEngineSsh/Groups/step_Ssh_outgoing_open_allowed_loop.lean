@@ -20,6 +20,7 @@ public import FictionetEngineSsh.Groups.connection_Ssh_channel_room
 public import FictionetEngineSsh.Groups.connection_Ssh_find_opening
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_Ssh_ready_room
+public import FictionetEngineSsh.Groups.step_Ssh_held_room
 public import FictionetEngineSsh.Groups.step_Ssh_fits
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -117,63 +118,68 @@ def step.Ssh.on_open_local
     if b
     then
       let b1 ←
-        engine.Ssh.connection_active worldBytesInst worldWorldInst
-          worldAccountsInst self
+        step.Ssh.held_room worldBytesInst worldWorldInst worldAccountsInst self
       if b1
       then
         let b2 ←
-          connection.Ssh.channel_room worldBytesInst worldWorldInst
+          engine.Ssh.connection_active worldBytesInst worldWorldInst
             worldAccountsInst self
         if b2
         then
-          let o ←
-            connection.Ssh.allocate worldBytesInst worldWorldInst
+          let b3 ←
+            connection.Ssh.channel_room worldBytesInst worldWorldInst
               worldAccountsInst self
-          match o with
-          | none => ok (step.Observation.Refused, self)
-          | some id =>
-            let b3 ←
-              step.Ssh.outgoing_open_allowed worldBytesInst worldWorldInst
-                worldAccountsInst self kind
-            if b3
-            then
+          if b3
+          then
+            let o ←
+              connection.Ssh.allocate worldBytesInst worldWorldInst
+                worldAccountsInst self
+            match o with
+            | none => ok (step.Observation.Refused, self)
+            | some id =>
               let b4 ←
-                worldWorldInst.authorize_open self.world self.auth.user kind
+                step.Ssh.outgoing_open_allowed worldBytesInst worldWorldInst
+                  worldAccountsInst self kind
               if b4
               then
                 let b5 ←
-                  step.Ssh.sendable worldBytesInst worldWorldInst
-                    worldAccountsInst self (types.Msg.ChannelOpen id
-                    self.settings.receive_window
-                    self.settings.receive_max_packet kind)
+                  worldWorldInst.authorize_open self.world self.auth.user kind
                 if b5
                 then
-                  let self1 ←
-                    connection.Ssh.spend_x11 worldBytesInst worldWorldInst
-                      worldAccountsInst self kind false
-                  let i ← lift (UScalar.cast .Usize id)
-                  let ct ←
-                    types.ChanType.Insts.CoreCloneClone.clone
-                      worldBytesInst.corecloneCloneInst kind
-                  let (_, s) ←
-                    ring.Slab.insert self1.openings i
-                      ({
-                         id,
-                         peer := none,
-                         window := self.settings.receive_window,
-                         max_packet := self.settings.receive_max_packet,
-                         kind := ct,
-                         sent := false
-                       } : engine.Opening B)
-                  let (_, r) ←
-                    ring.Ring.push self1.ready (types.Msg.ChannelOpen id
+                  let b6 ←
+                    step.Ssh.sendable worldBytesInst worldWorldInst
+                      worldAccountsInst self (types.Msg.ChannelOpen id
                       self.settings.receive_window
                       self.settings.receive_max_packet kind)
-                  ok (step.Observation.None,
-                    { self1 with ready := r, openings := s })
+                  if b6
+                  then
+                    let self1 ←
+                      connection.Ssh.spend_x11 worldBytesInst worldWorldInst
+                        worldAccountsInst self kind false
+                    let i ← lift (UScalar.cast .Usize id)
+                    let ct ←
+                      types.ChanType.Insts.CoreCloneClone.clone
+                        worldBytesInst.corecloneCloneInst kind
+                    let (_, s) ←
+                      ring.Slab.insert self1.openings i
+                        ({
+                           id,
+                           peer := none,
+                           window := self.settings.receive_window,
+                           max_packet := self.settings.receive_max_packet,
+                           kind := ct,
+                           sent := false
+                         } : engine.Opening B)
+                    let self2 ←
+                      engine.Ssh.hold worldBytesInst worldWorldInst
+                        worldAccountsInst { self1 with openings := s }
+                        (types.Msg.ChannelOpen id self.settings.receive_window
+                        self.settings.receive_max_packet kind)
+                    ok (step.Observation.None, self2)
+                  else ok (step.Observation.Refused, self)
                 else ok (step.Observation.Refused, self)
               else ok (step.Observation.Refused, self)
-            else ok (step.Observation.Refused, self)
+          else ok (step.Observation.Refused, self)
         else ok (step.Observation.Refused, self)
       else ok (step.Observation.Refused, self)
     else ok (step.Observation.Refused, self)

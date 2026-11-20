@@ -77,6 +77,7 @@ package httpThreeSpec where
     `Http3EngineSpec.ReceivingInitial, `Http3EngineSpec.ReceivingRequests,
     `Http3EngineSpec.ReceivingInitialRefinement,
     `Http3EngineSpec.ControlRefinement, `Http3EngineSpec.SettingsRefinement,
+    `Http3EngineSpec.RecommendationRefinement,
     `Http3EngineSpec.ResourceRefinement, `Http3EngineSpec.MalformedRefinement,
     `Http3EngineSpec.FieldFailureRefinement, `Http3EngineSpec.ReceivingFinish,
     `Http3EngineSpec.ControlSettings, `Http3EngineSpec.ReceivingHeadersRefinement,

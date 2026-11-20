@@ -388,23 +388,33 @@ fn raw_request_and_confirmation() {
 
 /// libmodbus reports every exception code from 01 to 0B as the server's
 /// exception, 07 Negative Acknowledge included, and tokio-modbus 0.17 any
-/// code at all. [TCP 4.4.1.3]: "If the function code is a MODBUS
-/// exception code (Function code + 80H), the MODBUS exception response is
-/// given to the user application as a Positive Confirmation." Nothing in
-/// [APP 7] lets a client refuse a code it does not know, or 08 after a
-/// function other than 20 and 21: the exception PDU is two bytes, the
-/// function code plus 80H and a code, and its format is right whatever the
-/// code. Code 00, which no table gives, is read like every other code.
+/// code at all. [APP 4.1] defines the exception PDU's second byte as a
+/// "MODBUS Exception Code Defined in table "MODBUS Exception Codes" (see
+/// section 7)", and [TCP 4.4.1.3] gives a response of incorrect format a
+/// negative confirmation. So a read of holding registers takes the codes
+/// of its Error row ([APP 6.3]: 01 to 04), Server Device Busy
+/// ([TCP 4.4.2.2]) and the gateway codes 0A and 0B ([APP 7]). It refuses
+/// 05 (programming commands), 08 (functions 20 and 21) and every value the
+/// table does not define, 00 and 07 among them. The two references are
+/// wider than the documents here.
 #[test]
-fn every_exception_code_is_a_positive_confirmation() {
+fn exception_codes_follow_the_table_and_the_error_row() {
     let request = ReadRange::new(REGISTERS_ADDRESS, 1);
     for code in 0..=u8::MAX {
-        assert!(
-            matches!(
-                read_response(ReadFunction::HoldingRegisters, request, &[0x83, code]),
-                Ok(ReadResponse::Exception { function: 0x83, code: found }) if found == code
-            ),
-            "exception code {code:#04X}"
-        );
+        let reply = read_response(ReadFunction::HoldingRegisters, request, &[0x83, code]);
+        if matches!(code, 1..=4 | 6 | 0x0A | 0x0B) {
+            assert!(
+                matches!(
+                    reply,
+                    Ok(ReadResponse::Exception { function: 0x83, code: found }) if found == code
+                ),
+                "exception code {code:#04X}"
+            );
+        } else {
+            assert!(
+                matches!(reply, Err(ResponseError::BadExceptionCode)),
+                "exception code {code:#04X}"
+            );
+        }
     }
 }

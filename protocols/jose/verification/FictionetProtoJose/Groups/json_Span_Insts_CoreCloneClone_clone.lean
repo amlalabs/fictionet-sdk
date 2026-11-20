@@ -26,4 +26,18 @@ def json.Span.Insts.CoreCloneClone.clone
   (self : json.Span) : Result json.Span := do
   ok self
 
+/-- Trait implementation: [fictionet_proto_jose::json::{impl core::clone::Clone for fictionet_proto_jose::json::Span}]
+    Source: 'protocols/jose/src/json.rs' -/
+@[reducible]
+def json.Span.Insts.CoreCloneClone : core.clone.Clone json.Span := {
+  clone := json.Span.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_jose::json::{impl core::marker::Copy for fictionet_proto_jose::json::Span}]
+    Source: 'protocols/jose/src/json.rs' -/
+@[reducible]
+def json.Span.Insts.CoreMarkerCopy : core.marker.Copy json.Span := {
+  cloneInst := json.Span.Insts.CoreCloneClone
+}
+
 end fictionet_proto_jose

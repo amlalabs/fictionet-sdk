@@ -112,13 +112,42 @@ theorem identified_reachable (c : Config) (valid : c.Valid) :
     Relation.ReflTransGen.single ⟨_, _, Transition.step _ _ _ valid first⟩
   exact start.tail ⟨_, _, Transition.step _ _ _ valid second⟩
 
+/-- Every packet of the flood is `unknown`. -/
+theorem flood_inbox (c : Config) (n : Nat) : ∀ p ∈ (flood c n).inbox, p.packet = unknown := by
+  induction n with
+  | zero => simp [flood, identified, initial]
+  | succ n ih =>
+    obtain ⟨hs, _, hm, hx⟩ := flood_quiet c n
+    rw [flood, receive_quiet c _ _ hs hx (by simp [receiveMessage, unknown, hm])]
+    intro p hp
+    simp [receiveMessage, unknown] at hp
+    rcases hp with hp | rfl
+    · exact ih p hp
+    · rfl
+
+/-- An unrecognized packet is kept whole (`Message.kept`), so every packet of
+the flood counts against `Config.keptLimit` and none against
+`Config.inboxPayloadLimit`. -/
+theorem flood_kept (c : Config) (n : Nat) :
+    ((flood c n).inbox.filter (fun p => Message.kept p.packet.message)).length = n ∧
+      recordPayload (flood c n) = 0 := by
+  constructor
+  · rw [List.filter_eq_self.mpr (fun p hp => by rw [flood_inbox c n p hp]; rfl)]
+    exact (flood_fields c n).2.2.2.2
+  · unfold recordPayload
+    rw [List.filter_eq_nil_iff.mpr (fun p hp => by rw [flood_inbox c n p hp]; decide)]
+    rfl
+
 theorem admitted_flood_step (c : Config) (valid : c.Valid) (n : Nat)
-    (room : n < c.inboxLimit) :
+    (room : n < c.inboxLimit) (keptRoom : n < c.keptLimit) :
     Transition c (flood c n) (.receive unknown) .none (flood c (n + 1)) := by
   have h := flood_fields c n
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, positive, _⟩ := id valid
+  have kept := flood_kept c n
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, positive, _, _, _, _, _, payload, _⟩ :=
+    id valid
   exact .step _ _ _ valid (.receive _ unknown h.1 (by simp [h.2.1]) h.2.2.1
-    ⟨by rw [h.2.2.2.2]; exact room, by rw [flood_notices]; exact positive⟩)
+    ⟨by rw [h.2.2.2.2]; exact room, by rw [kept.1]; exact keptRoom,
+      by rw [kept.2]; exact payload, by rw [flood_notices]; exact positive⟩)
 
 /-- A full inbox does not consume or reject the next peer packet. -/
 theorem full_not_enabled (c : Config) (s : State)
@@ -135,11 +164,13 @@ theorem full_not_enabled (c : Config) (s : State)
 
 /-- All admitted prefixes of the old flood remain legal. -/
 theorem flood_prefix (c : Config) (valid : c.Valid) (n : Nat)
-    (within : n ≤ c.inboxLimit) : Steps c (initial c) (flood c n) := by
+    (within : n ≤ c.inboxLimit) (keptWithin : n ≤ c.keptLimit) :
+    Steps c (initial c) (flood c n) := by
   induction n with
   | zero => exact identified_reachable c valid
   | succ n ih =>
-    exact (ih (by omega)).tail ⟨_, _, admitted_flood_step c valid n (by omega)⟩
+    exact (ih (by omega) (by omega)).tail
+      ⟨_, _, admitted_flood_step c valid n (by omega) (by omega)⟩
 
 theorem former_flood_rejected (c : Config) :
     ¬ ∃ o t, Transition c (flood c c.inboxLimit) (.receive unknown) o t :=
@@ -511,9 +542,14 @@ theorem admitted_debug_step (c : Config) (valid : c.Valid) (n : Nat)
     (room : n < c.noticeLimit) :
     Transition c (debugFlood c n) (.receive debugPacket) .none (debugFlood c (n + 1)) := by
   have h := debugFlood_fields c n
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, positive, _⟩ := id valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, positive, _, _, _, _, _, kept, payload, _⟩ :=
+    id valid
   exact .step _ _ _ valid (.receive _ debugPacket h.1 (by simp [h.2.1]) h.2.2.1
-    ⟨by rw [h.2.2.2.2.1]; exact positive, by rw [h.2.2.2.2.2]; exact room⟩)
+    ⟨by rw [h.2.2.2.2.1]; exact positive,
+      by simp only [h.2.2.2.2.1, List.filter_nil, List.length_nil]; exact kept,
+      by simp only [recordPayload, h.2.2.2.2.1, List.filter_nil, List.map_nil, List.sum_nil]
+         exact payload,
+      by rw [h.2.2.2.2.2]; exact room⟩)
 
 /-- All admitted prefixes of the DEBUG flood remain legal. -/
 theorem debug_flood_prefix (c : Config) (valid : c.Valid) (n : Nat)
@@ -550,7 +586,8 @@ theorem drain_resume (c : Config) (valid : c.Valid) :
     EngineStep c s .drainNotice d ∧
     EngineStep c d (.receive debugPacket) (SshSpec.receive c d debugPacket) ∧
     d.receiveSequence = s.receiveSequence := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, positiveInbox, positive, _⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, positiveInbox, positive, _, _, _, _, kept,
+    payload, _⟩ := valid
   have h := debugFlood_fields c c.noticeLimit
   dsimp only
   obtain ⟨first, rest, split⟩ : ∃ first rest,
@@ -565,7 +602,10 @@ theorem drain_resume (c : Config) (valid : c.Valid) :
     · exact h.1
     · simp [h.2.1]
     · exact h.2.2.1
-    · refine ⟨by simp only [h.2.2.2.2.1, List.length_nil]; exact positiveInbox, ?_⟩
+    · refine ⟨by simp only [h.2.2.2.2.1, List.length_nil]; exact positiveInbox,
+        by simp only [h.2.2.2.2.1, List.filter_nil, List.length_nil]; exact kept,
+        by simp only [recordPayload, h.2.2.2.2.1, List.filter_nil, List.map_nil, List.sum_nil]
+           exact payload, ?_⟩
       simp only [List.length_tail, h.2.2.2.2.2]
       omega
 

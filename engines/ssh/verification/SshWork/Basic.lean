@@ -315,13 +315,49 @@ def kexinitNames (k : KexInit) : Nat :=
   names k.kexAlgs + names k.hostKeyAlgs + names k.encC2S + names k.encS2C +
     names k.macC2S + names k.macS2C + names k.compC2S + names k.compS2C
 
-/-- Counted `negotiate`: the two filters and the eight matches. All eight
-are charged even when an earlier category already failed. -/
+theorem mem_names_le {a : Bytes} {l : List Bytes} (h : a ∈ l) : a.length + 1 ≤ names l := by
+  induction l with
+  | nil => cases h
+  | cons x xs ih =>
+    simp only [names, List.map_cons, List.sum_cons] at ih ⊢
+    rcases List.mem_cons.mp h with rfl | h
+    · omega
+    · have := ih h
+      omega
+
+/-- Counted test that the chosen key exchange name is a DH method
+(`(firstCommon ..).filter`): one `dhGroupW` of the chosen name. -/
+def chosenDhW (o : Option Bytes) : Option Bytes × Nat :=
+  match o with
+  | some a => (if (dhGroupW a).1 then some a else none, (dhGroupW a).2)
+  | none => (none, 0)
+
+theorem chosenDhW_value (o : Option Bytes) :
+    (chosenDhW o).1 = o.filter (fun a => (Ssh.dhGroupOf a).isSome) := by
+  cases o with
+  | none => rfl
+  | some a => simp [chosenDhW, dhGroupW_value, Option.filter]
+
+theorem chosenDhW_work (client server : List Bytes) :
+    (chosenDhW (firstCommonW client server).1).2 ≤ 4 * names client + 1 := by
+  rw [firstCommonW_value]
+  cases hf : firstCommon client server with
+  | none => simp [chosenDhW]
+  | some a =>
+    have found : client.find? (server.contains ·) = some a := hf
+    have := mem_names_le (List.mem_of_find?_eq_some found)
+    have := dhGroupW_work a
+    simp only [chosenDhW]
+    omega
+
+/-- Counted `negotiate`: the host key filter, the eight matches and the test
+of the chosen key exchange name. All are charged even when an earlier
+category already failed. -/
 def negotiateW (c s : KexInit) : Option Negotiated × Nat :=
   let hosts := filterW (fun a => memW a Ssh.signingKeyAlgs) c.hostKeyAlgs
-  let kexes := filterW dhGroupW c.kexAlgs
+  let common := firstCommonW c.kexAlgs s.kexAlgs
   let host := firstCommonW hosts.1 s.hostKeyAlgs
-  let kex := firstCommonW kexes.1 s.kexAlgs
+  let kex := chosenDhW common.1
   let ec := firstCommonW c.encC2S s.encC2S
   let es := firstCommonW c.encS2C s.encS2C
   let mc := firstCommonW c.macC2S s.macC2S
@@ -338,10 +374,10 @@ def negotiateW (c s : KexInit) : Option Negotiated × Nat :=
       let cc ← cc.1
       let cs ← cs.1
       return ⟨kex, host, ec, es, mc, ms, cc, cs⟩),
-    hosts.2 + kexes.2 + host.2 + kex.2 + ec.2 + es.2 + mc.2 + ms.2 + cc.2 + cs.2)
+    hosts.2 + kex.2 + host.2 + common.2 + ec.2 + es.2 + mc.2 + ms.2 + cc.2 + cs.2)
 
 theorem negotiateW_value (c s : KexInit) : (negotiateW c s).1 = negotiate c s := by
-  simp only [negotiateW, firstCommonW_value, filterW_value, memW_value, dhGroupW_value, negotiate]
+  simp only [negotiateW, firstCommonW_value, filterW_value, memW_value, chosenDhW_value, negotiate]
 
 theorem hosts_work (l : List Bytes) :
     (filterW (fun a => memW a Ssh.signingKeyAlgs) l).2 ≤ 16 * names l + 1 := by
@@ -356,15 +392,6 @@ theorem hosts_work (l : List Bytes) :
   unfold names at this ⊢
   omega
 
-theorem kexes_work (l : List Bytes) : (filterW dhGroupW l).2 ≤ 4 * names l + 1 := by
-  rw [filterW_work]
-  unfold walk
-  have summed := sum_le_mul l (fun a => (dhGroupW a).2) (fun a => a.length + 1) 3
-    (fun a _ => dhGroupW_work a)
-  have := length_le_names l
-  unfold names at this ⊢
-  omega
-
 /-- RFC 4253 section 7.1 negotiation reads each client name-list once per
 server name of its category: for a fixed local offer, linear in the bytes
 of the received name-lists. -/
@@ -372,13 +399,12 @@ theorem negotiateW_work (c s : KexInit) :
     (negotiateW c s).2 ≤ 2 * (offerWidth s + 11) * (kexinitNames c + 1) := by
   simp only [negotiateW]
   have h1 := hosts_work c.hostKeyAlgs
-  have h2 := kexes_work c.kexAlgs
+  have h2 := chosenDhW_work c.kexAlgs s.kexAlgs
   have f1 := names_filter_le (fun a => (memW a Ssh.signingKeyAlgs).1) c.hostKeyAlgs
-  have f2 := names_filter_le (fun a => (dhGroupW a).1) c.kexAlgs
-  rw [← filterW_value] at f1 f2
+  rw [← filterW_value] at f1
   have m1 := firstCommonW_work (filterW (fun a => memW a Ssh.signingKeyAlgs) c.hostKeyAlgs).1
     s.hostKeyAlgs
-  have m2 := firstCommonW_work (filterW dhGroupW c.kexAlgs).1 s.kexAlgs
+  have m2 := firstCommonW_work c.kexAlgs s.kexAlgs
   have m3 := firstCommonW_work c.encC2S s.encC2S
   have m4 := firstCommonW_work c.encS2C s.encS2C
   have m5 := firstCommonW_work c.macC2S s.macC2S
@@ -390,8 +416,8 @@ theorem negotiateW_work (c s : KexInit) :
     Nat.mul_le_mul_right m (Nat.mul_le_mul_left 2 (Nat.add_le_add_right le 3))
   have e1 := Nat.le_trans (Nat.mul_le_mul_left _ f1)
     (w s.hostKeyAlgs.length (names c.hostKeyAlgs) (by unfold offerWidth; omega))
-  have e2 := Nat.le_trans (Nat.mul_le_mul_left _ f2)
-    (w s.kexAlgs.length (names c.kexAlgs) (by unfold offerWidth; omega))
+  have e2 := w s.kexAlgs.length (names c.kexAlgs) (by unfold offerWidth; omega)
+
   have e3 := w s.encC2S.length (names c.encC2S) (by unfold offerWidth; omega)
   have e4 := w s.encS2C.length (names c.encS2C) (by unfold offerWidth; omega)
   have e5 := w s.macC2S.length (names c.macC2S) (by unfold offerWidth; omega)

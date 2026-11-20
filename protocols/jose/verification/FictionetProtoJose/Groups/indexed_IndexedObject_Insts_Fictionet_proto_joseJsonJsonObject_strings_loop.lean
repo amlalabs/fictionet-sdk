@@ -6,7 +6,6 @@ public import FictionetProtoJson.Groups.Node_first_child
 public import FictionetProtoJson.Groups.Node_impl_kind
 public import FictionetProtoJson.Groups.Node_next_sibling
 public import FictionetProtoJose.Groups.indexed_IndexedObject
-public import FictionetProtoJose.Groups.indexed_IndexedObject_node
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

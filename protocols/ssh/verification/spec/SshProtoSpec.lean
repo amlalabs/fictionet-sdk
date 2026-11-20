@@ -40,7 +40,13 @@ endpoint predicates; the existing scope discussion below excludes them.
 | 4253 6.4 | MAC states and selection are independent in each direction | `negotiate`, `dirAlgNames`, `DirectionWire` |
 | 4253 6.4 | Send MAC unencrypted at packet end | `DirectionWire`, `wireOf` |
 | 4253 6.4 | Support hmac-sha1 | `CapabilitiesOk` |
-| 4253 6.5, 8.1, 8.2 | Support both group1-sha1 and group14-sha1 | `CapabilitiesOk` |
+| 4253 6.5, 8.1, 8.2; 9142 4 | group1-sha1 and group14-sha1 are defined; RFC 9142 section 4 (updating RFC 4253) makes them SHOULD NOT and MAY, so neither is required | `dhGroupOf` |
+| 4251 4.1 | A host with keys has a key of the required algorithm, ssh-dss | `HostKeysHeldOk` |
+| 4251 9.3.3 | Rekey before a sequence number repeats under one set of keys | `SeqNoWrapOk` |
+| 8332 3 | A signer sends the RSA SHA-2 signature at the length of the modulus | `SignatureSendValid` |
+| 8308 2 (companion `SshExtInfo`) | Extension negotiation: indicators, SSH_MSG_EXT_INFO, its places | `ExtInfoSendOk`, `IndicatorRoleOk`, `extInfoRecvAt`, `negotiate` |
+| strict KEX 3 (companion `SshStrictKex`) | Strict key exchange when both first KEXINITs carry the markers | `strictAt`, `StrictViolation`, `StrictSendOk`, `seqAt`, `strictKexObligation` |
+
 | 9142 3.2.2, 4; 8268 3 | Support group14-sha256: group 14 with SHA-256 for H and the keys | `CapabilitiesOk`, `dhGroupOf`, `HashAlg`, `kexHashOf` |
 | 8332 3; 8709 4, 6 | rsa-sha2-256 and rsa-sha2-512 sign with the ssh-rsa key; ssh-ed25519 key and signature formats | `signingKeyAlgs`, `PublicKeyBlobOk`, `SignatureVerifies` |
 | 4253 6.6 | Support ssh-dss; key type is explicitly known | `CapabilitiesOk`, `PublicKeyBlobOk`, `SignatureVerifies` |
@@ -1632,6 +1638,18 @@ def AuthSigVerifies (P : Prims) (alg key sig data : Bytes) : Prop :=
   if alg ∈ signingKeyAlgs then SignatureVerifies P alg key sig data
   else P.otherSigVerify alg key sig data = true
 
+/-- RFC 8332 §3, the signer's rule: "The value for 'rsa_signature_blob' is
+encoded as a string that contains an octet string S (which is the output of
+RSASSA-PKCS1-v1_5) and that has the same length (in octets) as the RSA
+modulus." A signer sends S at the full length of the modulus n. The next
+sentence, "A verifier MAY accept shorter encodings of S with one or more
+leading zeros omitted", is for verifiers only (`SignatureVerifies` takes the
+value of S at any length). -/
+def SignatureSendValid (alg kS sig : Bytes) : Prop :=
+  (alg = nm "rsa-sha2-256" ∨ alg = nm "rsa-sha2-512") →
+    ∀ e n s, decodeHostKey kS = .ok (some (HostKey.rsa e n)) → decodeSignature sig = .ok s →
+      s.blob.length = (bitLen n.toNat + 7) / 8
+
 /-! ## RFC 4253 §4.2, §5.1 version exchange -/
 
 /-- An identification line `SSH-protoversion-softwareversion SP comments`. -/
@@ -2049,6 +2067,7 @@ def ServerKexdhReplyOk (P : Prims) (G : DhGroup) (vC vS : Ident) (iC iS : Bytes)
     (hostKeyAlg ownHostKey : Bytes) (e : Int) (y : Nat) : Msg → Prop
   | .kexdhReply kS f sig =>
     kS = ownHostKey ∧
+    SignatureSendValid hostKeyAlg kS sig ∧
     ∃ K, ServerDhOk G y e f K ∧
       SignatureVerifies P hostKeyAlg kS sig (exchangeHash (G.hash.run P) vC vS iC iS kS e f K)
   | _ => False

@@ -27,7 +27,10 @@ The protocol table gives each underlying wire requirement in detail.
 | 4253 6.3 | Support 3des-cbc and use outer chaining | `Algorithms.Valid`, `Ssh.CipherAlg.cipher`, `Ssh.des3Enc` |
 | 4253 6.4 | MAC state and selection are independent per direction; transmit MAC unencrypted at packet end | `negotiate`, `deriveMaterial`, `Ssh.DirectionWire`, `Ssh.wireOf` |
 | 4253 6.4 | Support hmac-sha1 | `Algorithms.Valid` |
-| 4253 6.5, 8.1, 8.2 | Support group1-sha1 and group14-sha1 | `Algorithms.Valid`, `groupPrime` |
+| 4253 6.5, 8.1, 8.2; 9142 4 | Run group1-sha1 and group14-sha1 when offered; neither is required (RFC 9142 section 4: SHOULD NOT, MAY) | `kexOf`, `groupPrime` |
+| 4251 4.1 | A host with keys has an ssh-dss key | `offerValid` |
+| 8332 3 | Sign RSA SHA-2 at the length of the modulus | `Interface.ServiceObligations.sign`, `Ssh.SignatureSendValid` |
+| 8308 2.1, 2.2 | Offer "ext-info-s" only as a marker; a marker chosen as the method fails the exchange | `serverMarkers`, `offerValid`, `negotiate` |
 | 9142 3.2.2, 4; 8268 3 | Support group14-sha256: group 14 with SHA-256 for H and the keys | `Algorithms.Valid`, `kexOf`, `Kex.hash`, `groupPrime`, `receiveDh` |
 | 8332 3; 8709 | Admit rsa-sha2-256, rsa-sha2-512 and ssh-ed25519 host keys | `negotiate`, `Ssh.signingKeyAlgs` |
 | 4253 6.6 | Support ssh-dss; know key type and use the matching signature identifier | `Algorithms.Valid`, `Config.hostKey`, `Crypto.sign`, `Ssh.SignatureVerifies` |
@@ -40,7 +43,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4253 7.1 | first_kex_packet_follows states whether a guessed packet follows | `freshOffer`, `wrongGuess`, `receiveKexinit` |
 | 4253 7.1 | From own KEXINIT to NEWKEYS send only allowed transport, negotiation and exchange messages | `duringKex`, `transportSendAllowed`, `EngineStep.flushTransport`, `maySendService` |
 | 4253 7.1 | Do not send service request/accept or another KEXINIT in that interval | `duringKex`, `transportSendAllowed` |
-| 4253 7.1 | Continue receiving in-flight service messages before the peer KEXINIT during rekey | `mayReceiveService`, `receive`, `process` |
+| 4253 7.1 | Continue receiving in-flight service messages before the peer KEXINIT during rekey, up to the engine's limits (see "Deviation from RFC 4253 section 7.1") | `mayReceiveService`, `receive`, `process`, `Config.readyLimit`, `Message.held`, `readyBatchRoom`, `Config.inboxLimit`, `Config.keptLimit`, `Config.inboxPayloadLimit`, `Message.kept`, `receiveRoom` |
 | 4253 7.2 | Use the exchange hash for the specified K/H/letter/session-id key derivation | `Crypto.hash`, `Kex.hash`, `deriveKey`, `deriveMaterial` |
 | 4253 7.2 | Take key bytes from hash beginning; extend long keys | `deriveKey`, `extendKey` |
 | 4253 7.3 | Switch send keys after sending NEWKEYS, receive keys after receiving it | `emit`, `sentEffects`, `receiveNewkeys` |
@@ -50,7 +53,9 @@ The protocol table gives each underlying wire requirement in detail.
 | 4251 9.3.2 | Rekey after 2^28 packets at the very most (SHOULD, kept as the engine's rule) | `rekeyPackets`, `rekeyDue` |
 | 4344 3.1, 4251 9.3.3 | Rekey after receiving more than 2^31 packets under one set of keys | `rekeyReceived`, `rekeyDue`, `receive`, `receiveNewkeys` |
 | 8308 2.2, 2.4, 2.5 | Having offered ext-info-s, accept the client's EXT_INFO right after its first NEWKEYS; ignore unrecognized extensions | `firstKexinit`, `extInfoAtNewkeys`, `placeOf`, `receiveMessage`, `process` |
-| strict KEX 3.1-3.3 (companion `SshStrictKex`) | With both markers, the KEXINIT is the first packet, only exchange messages until the first NEWKEYS, sequences restart at every NEWKEYS | `firstKexinitRefused`, `strictRefuses`, `receiveNewkeys`, `sentEffects` |
+| strict KEX 3.1-3.3 (companion `SshStrictKex`) | With both markers, the KEXINIT is the first packet, only KEXINIT, KEXDH_INIT, NEWKEYS and a guessed method packet until the first NEWKEYS, each once, sequences restart at every NEWKEYS | `serverMarkers`, `offerValid`, `firstKexinitRefused`, `strictRefuses`, `receiveNewkeys`, `sentEffects`, `Interface.SentWire` |
+| 4251 9.3.3 (receiving) | Take no packet that would repeat a sequence number under one set of receive keys | `State.receivedUnderKeys`, `receivePacket`, `receiveNewkeys` |
+
 | 4251 9.3.3 | Rekey before the sequence numbers wrap; never repeat a sequence number under one set of keys | `packetLimit`, `keysSpent`, `emit`, `disconnect`, `EngineStep.transportKeysSpent`, `EngineStep.serviceKeysSpent`; `SshSequences`: `run_stamps_distinct` |
 | 4253 10 | Reject unsupported/forbidden services by disconnecting; otherwise send SERVICE_ACCEPT | `process`, `flushService`, `ConformingRun` |
 | 4253 11.1 | Process DISCONNECT and accept/send no further protocol data | `receive`, `stop`, `disconnect`, `EngineStep` |
@@ -98,6 +103,98 @@ and ownership of private naming domains are outside endpoint behavior.
 Cryptographic randomness and standards conformance of `Crypto`/`Codec`,
 account normalization and policy checks are external service duties as
 described in the existing interface; `Config.Valid` alone does not prove them.
+
+## Deviation from RFC 4253 section 7.1
+
+This engine does not meet one MUST of RFC 4253 as written. Section 7.1 says:
+"during a key re-exchange, after sending a SSH_MSG_KEXINIT message, each
+party MUST be prepared to process an arbitrary number of messages that may
+be in-flight before receiving a SSH_MSG_KEXINIT message from the other
+party."
+
+The engine processes a bounded number, not an arbitrary one. The peer's
+in-flight messages wait in one of two places, and each has its bound: the
+answers they are owed wait in `State.ready`, and while processing waits for
+an authentication reply to be sent, the packets themselves wait in
+`State.inbox`.
+
+### The answers
+
+The bound is `Config.readyLimit`, 65536 by default and at most 1048576
+(`Config.TableBounds`).
+
+Why there is a bound. From our KEXINIT until our NEWKEYS no service message
+may be sent (`maySendService`, the same section 7.1). The peer's in-flight
+messages are still processed in that interval, and each answer they are owed
+(CHANNEL_SUCCESS, CHANNEL_FAILURE, REQUEST_SUCCESS, REQUEST_FAILURE,
+CHANNEL_OPEN_CONFIRMATION, CHANNEL_OPEN_FAILURE, CHANNEL_CLOSE) waits in
+`State.ready`. An unbounded number of in-flight messages would need unbounded
+memory for those answers.
+
+What happens at the bound. `process` needs room for the answers one packet
+can add (`readyBatchRoom`: `requestLimit + 1` entries). Without that room it
+waits, the inbox fills (`receiveRoom`), and no further packet is pulled from
+the stream. If the peer's KEXINIT is behind those packets, the exchange
+cannot finish and nothing waiting can be sent: the connection makes no
+progress until it is closed (`EngineStep.disconnect`, `transportLost`, or
+the peer's timeout). No packet is dropped, answered out of order or refused
+with an error at the bound.
+
+Why a peer that follows the RFCs does not reach it. A waiting answer is a
+few numbers, so the engine keeps it as a record of twelve octets
+(`Message.held` is false for it) and 65536 of them take under a megabyte.
+Each answer needs a packet of its own from the peer, and RFC 4253 section 6
+makes a packet at least 16 octets, so the bound is reached only with more
+than a megabyte of requests in flight ahead of the peer's KEXINIT.
+The messages the application queues that carry byte strings (data, its own
+requests and opens) are kept whole and counted separately
+(`Config.heldLimit`), so they never take room from these answers.
+
+The same bound applies outside a key exchange, where it is not a deviation:
+answers leave as fast as the stream takes them.
+
+### The packets, during authentication
+
+The bound is `Config.inboxLimit` packets, 65536 by default and at most
+1048576 (`Config.TableBounds`). Of these, at most `Config.keptLimit` (32 by
+default) are kept whole (`Message.kept`), and the payload of the others is
+at most `Config.inboxPayloadLimit` octets, 1048576 by default and at most
+2^32 - 1 (`recordPayload`).
+
+Why there is a bound. After a USERAUTH_REQUEST the server processes no
+further packet until its reply has been sent (RFC 4252 section 5.1,
+`processEnabled`, `State.auth.busy`). From our KEXINIT until our NEWKEYS
+that reply cannot be sent (`maySendService`), so the peer's packets in
+flight wait in `State.inbox`, unprocessed. They hold the peer's bytes, and
+an unbounded number of them would need unbounded memory.
+
+What happens at the bound. `receiveRoom` is false, and no further packet is
+pulled from the stream. If the peer's KEXINIT is behind the waiting packets,
+the exchange cannot finish, the reply cannot be sent and processing cannot
+resume: the connection makes no progress until it is closed
+(`EngineStep.disconnect`, `transportLost`, or the peer's timeout). No packet
+is dropped, processed out of order or refused with an error at the bound.
+
+Which peers reach it. A client waiting for an authentication reply may send
+more requests: "The client MAY send several authentication requests without
+waiting for responses from previous requests" (RFC 4252 section 5.1).
+Processing reads nothing of a USERAUTH_REQUEST but the request, so the
+engine keeps each as a record of 24 octets (`Message.kept` is false for it),
+and 65536 of them take 1.5 MiB. For these requests the bound is reached only
+with 65536 of them, or more than a megabyte of their payload, in flight ahead
+of the peer's KEXINIT. Every other packet is kept whole with its payload,
+since processing may hand the payload to the application
+(`Notice.serviceMessage`) or keep its byte strings. In this interval a client
+sends such packets only after the request that ends authentication: "Any
+non-authentication messages sent by the client after the request that
+resulted in SSH_MSG_USERAUTH_SUCCESS being sent MUST be passed to the
+service being run on top of this protocol" (RFC 4252 section 5.1). A client
+that sends more than `keptLimit` of them before it reads the reply, while we
+rekey, reaches the bound.
+
+The same bounds apply outside a key exchange, where they are not a
+deviation: the reply leaves as soon as the stream takes it, and processing
+resumes.
 -/
 
 namespace SshSpec
@@ -217,11 +314,11 @@ structure Algorithms where
   deriving Repr
 
 /-- RFC 4253 required and recommended capabilities, with RFC 9142 section 4's required
-diffie-hellman-group14-sha256; SHOULD is required here. Offers may omit
-disabled algorithms: section 7.1 lists supported (allowed). -/
+diffie-hellman-group14-sha256; SHOULD is required here. RFC 9142 section 4 (updating
+RFC 4253) makes diffie-hellman-group1-sha1 SHOULD NOT and diffie-hellman-group14-sha1
+MAY, so neither is required. Offers may omit disabled algorithms: section 7.1 lists
+supported (allowed). -/
 def Algorithms.Valid (a : Algorithms) : Prop :=
-  «name» "diffie-hellman-group1-sha1" ∈ a.kex ∧
-  «name» "diffie-hellman-group14-sha1" ∈ a.kex ∧
   «name» "diffie-hellman-group14-sha256" ∈ a.kex ∧
   «name» "ssh-dss" ∈ a.host ∧ «name» "ssh-rsa" ∈ a.host ∧
   «name» "3des-cbc" ∈ a.cipher ∧ «name» "aes128-cbc" ∈ a.cipher ∧
@@ -237,12 +334,18 @@ def firstCommon (client server : List Bytes) : Option Bytes :=
   Ssh.chooseFirst client server
 
 /-- RFC 4253 section 7.1: fail if any category lacks a common permitted algorithm. Language
-lists are preferences that either side may ignore. Only the DH methods of section 8
-and RFC 9142 section 3.2.2 (`Ssh.dhGroupOf`) run here; every host-key algorithm of
+lists are preferences that either side may ignore. The key exchange method is the
+client's first name the server lists ("Iterate over client's kex algorithms, one at a
+time. Choose the first algorithm that ... the server also supports"). Only the DH
+methods of section 8 and RFC 9142 section 3.2.2 (`Ssh.dhGroupOf`) run here, so any
+other name chosen there fails the exchange: RFC 8308 section 2.2, "If "ext-info-c" or
+"ext-info-s" ends up being negotiated as a key exchange method, the parties MUST
+disconnect"; a strict KEX marker is no method either. Every host-key algorithm of
 `Ssh.signingKeyAlgs` can sign. -/
 def negotiate (c s : KexInit) : Option Negotiated := do
   let host ← firstCommon (c.hostKeyAlgs.filter (· ∈ Ssh.signingKeyAlgs)) s.hostKeyAlgs
-  let kex ← firstCommon (c.kexAlgs.filter (fun a => (Ssh.dhGroupOf a).isSome)) s.kexAlgs
+  let kex ← (firstCommon c.kexAlgs s.kexAlgs).filter (fun a => (Ssh.dhGroupOf a).isSome)
+
   let ec ← firstCommon c.encC2S s.encC2S
   let es ← firstCommon c.encS2C s.encS2C
   let mc ← firstCommon c.macC2S s.macC2S
@@ -501,8 +604,29 @@ structure Config where
   /-- RFC 4253 sections 4, 6 and 11.4: pending service packets. The
   previous receive rule admitted an arbitrarily long finite prefix without
   processing any packet. Stop pulling the byte stream when this queue is
-  full; do not reject a valid packet or advance its sequence number. -/
-  inboxLimit : Nat := 32
+  full; do not reject a valid packet or advance its sequence number.
+
+  DEVIATION from RFC 4253 section 7.1 ("after sending a SSH_MSG_KEXINIT
+  message, each party MUST be prepared to process an arbitrary number of
+  messages that may be in-flight before receiving a SSH_MSG_KEXINIT message
+  from the other party"): while an authentication reply waits to be sent,
+  processing waits (RFC 4252 section 5.1, `processEnabled`), and during the
+  exchange that reply cannot be sent (`maySendService`), so the peer's
+  in-flight packets wait here. This, with `keptLimit` and
+  `inboxPayloadLimit`, is the engine's limit on their number. A
+  USERAUTH_REQUEST is kept as a record of 24 octets (`Message.kept` is false
+  for it), and 65536 records take 1.5 MiB. The file's header, "Deviation
+  from RFC 4253 section 7.1", says what happens at the limit. -/
+  inboxLimit : Nat := 65536
+  /-- Of the pending service packets, those kept whole with their payload
+  (`Message.kept`): every message but a USERAUTH_REQUEST. Stop pulling the
+  byte stream while this many wait. -/
+  keptLimit : Nat := 32
+  /-- The payload octets of the pending service packets that are not kept
+  whole (`recordPayload`). Such a packet's record keeps parts of the packet,
+  so this bounds the peer's bytes the records hold. Stop pulling the byte
+  stream once they reach it. At most 2^32 - 1 (`Config.TableBounds`). -/
+  inboxPayloadLimit : Nat := 1048576
   /-- RFC 4253 section 11.3: notices for the application, among them every
   DEBUG message with always_display set, which "SHOULD be displayed". Such
   a message is consumed by `receive` itself and never enters the inbox, so
@@ -518,8 +642,28 @@ structure Config where
   failure may additionally retain one farewell packet and one close. -/
   outputLimit : Nat := 32
   /-- Service messages awaiting transport. Processing or closing a channel
-  reserves a reply for every pending request and its final CLOSE. -/
-  readyLimit : Nat := 64
+  reserves a reply for every pending request and its final CLOSE.
+
+  DEVIATION from RFC 4253 section 7.1 ("after sending a SSH_MSG_KEXINIT
+  message, each party MUST be prepared to process an arbitrary number of
+  messages that may be in-flight before receiving a SSH_MSG_KEXINIT message
+  from the other party"): this is the engine's limit on that number. The
+  answers to those messages cannot be sent until the exchange ends
+  (`maySendService`), so they wait here, and `process` stops when fewer than
+  `requestLimit + 1` entries are free (`readyBatchRoom`). An answer is a few
+  numbers (`Message.held` is false for it), so the engine keeps it as a
+  record of twelve octets and the default queue takes under a megabyte. The
+  file's header, "Deviation from RFC 4253 section 7.1", says what happens at
+  the limit. -/
+  readyLimit : Nat := 65536
+  /-- Of the service messages awaiting transport, those that carry byte
+  strings and are kept whole (`Message.held`): the application's data,
+  requests and opens, and the replies of the authentication protocol. The
+  API is busy at this bound, and `process` waits there before a
+  SERVICE_REQUEST or USERAUTH_REQUEST (`heldFull`). No answer to a
+  connection-protocol message counts against it, so a full bound never stops
+  the processing of RFC 4253 section 7.1's in-flight messages. -/
+  heldLimit : Nat := 64
   /-- RFC 4254 section 4 and engine policy: pending global decisions and
   our own global calls. Our API is busy at its bound.
   At capacity processing waits for the application's oldest decision
@@ -542,31 +686,47 @@ structure Config where
   packet is data for a channel holding this many; reading frees them. -/
   bufferLimit : Nat := 32
 
+/-- RFC 8308 section 2.1 and strict KEX section 3.1: the names a server lists in
+kex_algorithms that are not key exchange methods: its extension indicator "ext-info-s",
+and its strict KEX markers "kex-strict-s" and the pre-standard
+"kex-strict-s-v00@openssh.com". RFC 8308 section 2.2: "Implementations MUST NOT send an
+incorrect indicator name for their role", so the client's names are not among them. -/
+def serverMarkers : List Bytes := [Ssh.extInfoServer, Ssh.strictServer, Ssh.strictServerV00]
+
 /-- RFC 4253 sections 6.2-6.6, 7.1, 8 and RFC 4252 sections 4, 7-8. Fresh random cookies are
 16 bytes; random y is in (0,q). The SHA-1 output length is fixed. The source of entropy
 must provide independent unpredictable draws. This length/range contract does not
-purport to prove randomness. -/
+purport to prove randomness. A kex_algorithms name is a DH method this server runs or one
+of its markers (`serverMarkers`: RFC 8308 section 2.1 "MUST add ... "ext-info-s"" to
+implement extension negotiation; strict KEX section 3.1 "SHOULD offer both the standard and
+pre-standard names"). RFC 4251 section 4.1: "If a host has keys at all, it MUST have at
+least one key that uses each REQUIRED public key algorithm (DSS [FIPS-186-2])"; a valid
+offer names a host key, so the host has an "ssh-dss" key in every epoch. -/
 def offerValid (c : Config) (epoch : Nat) : Prop :=
   let k := c.offer epoch
   k.kexAlgs ≠ [] ∧ k.hostKeyAlgs ≠ [] ∧
   k.encC2S ≠ [] ∧ k.encS2C ≠ [] ∧
   k.macC2S ≠ [] ∧ k.macS2C ≠ [] ∧
   k.compC2S ≠ [] ∧ k.compS2C ≠ [] ∧
-  (∀ a ∈ k.kexAlgs, a ∈ c.algorithms.kex ∧ (Ssh.dhGroupOf a).isSome = true) ∧
+  (∀ a ∈ k.kexAlgs, a ∈ c.algorithms.kex ∧
+    ((Ssh.dhGroupOf a).isSome = true ∨ a ∈ serverMarkers)) ∧
   (∀ a ∈ k.hostKeyAlgs, a ∈ c.algorithms.host ∧ a ∈ Ssh.signingKeyAlgs ∧ c.hostKey epoch a ≠ []) ∧
   (∀ a ∈ k.encC2S ++ k.encS2C, a ∈ c.algorithms.cipher ∧ (Ssh.cipherAlgOf a).isSome = true) ∧
   (∀ a ∈ k.macC2S ++ k.macS2C, a ∈ c.algorithms.mac ∧ (Ssh.macAlgOf a).isSome = true) ∧
-  (∀ a ∈ k.compC2S ++ k.compS2C, a ∈ c.algorithms.compression ∧ (a = «name» "none" ∨ a = «name» "zlib"))
+  (∀ a ∈ k.compC2S ++ k.compS2C, a ∈ c.algorithms.compression ∧ (a = «name» "none" ∨ a = «name» "zlib")) ∧
+  c.hostKey epoch («name» "ssh-dss") ≠ []
 
 /-- The documented maximum of every table limit, 2^20 entries. Each limit
 sizes a table the engine lays out once, one slot per entry, so a limit
 the machine cannot address is not a configuration. Trusted growth the
 spec does not bound (a channel's requests awaiting the peer's reply, the
-forwardings) has no such limit. -/
+forwardings) has no such limit. The engine counts a waiting record's
+payload in 32 bits, so `inboxPayloadLimit` is at most 2^32 - 1. -/
 def Config.TableBounds (c : Config) : Prop :=
   c.inboxLimit ≤ 1048576 ∧ c.noticeLimit ≤ 1048576 ∧ c.transportLimit ≤ 1048576 ∧
   c.outputLimit ≤ 1048576 ∧ c.readyLimit ≤ 1048576 ∧ c.globalLimit ≤ 1048576 ∧
-  c.requestLimit ≤ 1048576 ∧ c.channelLimit ≤ 1048576 ∧ c.bufferLimit ≤ 1048576
+  c.requestLimit ≤ 1048576 ∧ c.channelLimit ≤ 1048576 ∧ c.bufferLimit ≤ 1048576 ∧
+  c.heldLimit ≤ 1048576 ∧ c.keptLimit ≤ 1048576 ∧ c.inboxPayloadLimit ≤ 4294967295
 
 /-- RFC 4254 section 5.2: a data message, ordinary (`none`) or extended with its code. -/
 def dataMsg (peer : UInt32) (kind : Option UInt32) (bytes : Bytes) : Message :=
@@ -600,7 +760,10 @@ advertisements remain valid for live channels. The normalization functions imple
 the storage boundary. RFC 4254 sections 5.1, 5.2 and 6.6: room for at least one channel and
 one received segment, so a local open and a data packet can each be taken. RFC 4254 section
 5.2: data encodes in at most its length plus 13 octets (`Config.DataBounds`), so the
-`splitCut` prefix of data fits every payload limit. -/
+`splitCut` prefix of data fits every payload limit. Room for at least one message kept
+whole (`Config.heldLimit`), so SERVICE_ACCEPT and an authentication reply can be queued.
+Room for at least one received packet kept whole and some records' payload
+(`Config.keptLimit`, `Config.inboxPayloadLimit`), so a packet can be received. -/
 def Config.Valid (c : Config) : Prop :=
   c.algorithms.Valid ∧ c.codec.identificationValid c.identification = true ∧
   c.identification.proto = «name» "2.0" ∧ (∀ epoch, offerValid c epoch) ∧
@@ -619,7 +782,7 @@ def Config.Valid (c : Config) : Prop :=
     ∀ m ∈ plan, m = «name» "publickey" ∨ m = «name» "password" ∨
       (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
   0 < c.inboxLimit ∧ 0 < c.noticeLimit ∧ 0 < c.transportLimit ∧ 0 < c.outputLimit ∧
-  c.requestLimit + 1 ≤ c.readyLimit ∧
+  c.requestLimit + 1 ≤ c.readyLimit ∧ 0 < c.heldLimit ∧ 0 < c.keptLimit ∧ 0 < c.inboxPayloadLimit ∧
   0 < c.channelLimit ∧ 0 < c.bufferLimit ∧ c.TableBounds ∧ c.DataBounds
 
 /-- Owner decision 7: under a valid configuration the `splitCut` prefix of any data fits
@@ -628,7 +791,7 @@ theorem Config.Valid.split_fits {c : Config} (valid : c.Valid) (material : Optio
     (peer : UInt32) (kind : Option UInt32) (bytes : Bytes) :
     c.codec.sendFits material (dataMsg peer kind (bytes.take (splitCut c material))) = true ∧
       32755 ≤ splitCut c material := by
-  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
   have l := limit material
   have e := size.1 peer kind (bytes.take (splitCut c material))
   have t : (bytes.take (splitCut c material)).length ≤ splitCut c material := by simp
@@ -643,7 +806,7 @@ theorem Config.Valid.cut_lt {c : Config} (valid : c.Valid) (material : Option Ma
     (peer : UInt32) (kind : Option UInt32) (bytes : Bytes)
     (nofit : c.codec.sendFits material (dataMsg peer kind bytes) = false) :
     splitCut c material < bytes.length := by
-  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
   have l := limit material
   have e := size.1 peer kind bytes
   unfold Codec.sendFits at nofit
@@ -658,7 +821,7 @@ theorem Config.Valid.cut_valid {c : Config} (valid : c.Valid) {peer : UInt32}
     (pos : 0 < n) (inside : n < bytes.length) :
     c.codec.messageSendValid (dataMsg peer kind (bytes.take n)) = true ∧
       c.codec.messageSendValid (dataMsg peer kind (bytes.drop n)) = true := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
   exact size.2 peer kind bytes ok n pos inside
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
@@ -866,6 +1029,8 @@ structure State where
   current receive keys; `receiveSequence - receiveKeysAt` packets were received under
   them. -/
   receiveKeysAt : UInt32 := 0
+  /-- RFC 4251 section 9.3.3: packets taken under the current receive keys. -/
+  receivedUnderKeys : Nat := 0
   /-- Strict KEX (`SshStrictKex`), fixed by the first KEXINITs. -/
   strict : Ssh.Strict := .off
   /-- RFC 8308 section 2.4: where the client's EXT_INFO may arrive. -/
@@ -1209,6 +1374,7 @@ def receiveNewkeys (s : State) : State :=
           receiveEpoch := s.receiveEpoch + 1,
           receiveSequence := sequence,
           receiveKeysAt := sequence,
+          receivedUnderKeys := 0,
           extInfo := extInfoAtNewkeys s.extInfo,
           receiveMaterial := some keys,
           exchange := some { x with receivedNewkeys := true }
@@ -1231,13 +1397,29 @@ def receiveMessage (c : Config) (s : State) (p : Received) (seq : UInt32) (e : E
   | .newkeys => receiveNewkeys s
   | _ => { s with inbox := s.inbox ++ [⟨p, seq, mayReceiveService s, placeOf e p.message.number⟩] }
 
+/-- RFC 4253 section 7.1: the next received packet is the discarded wrong
+guess. -/
+def skipping (s : State) : Bool :=
+  match s.exchange with
+  | some x => x.skipNext
+  | none => false
+
 /-- Strict KEX section 3.2: "implementations MUST terminate the connection if they receive
 a non-KEX message during the initial key exchange", which ends at the first NEWKEYS
-received. -/
+received. "Permitted messages include only SSH_MSG_KEXINIT, SSH_MSG_NEWKEYS and the
+messages specific to each KEX algorithm: SSH_MSG_KEXDH_INIT and SSH_MSG_KEXDH_REPLY for
+the modp-DH diffie-hellman-* algorithms". This server runs only DH methods, so from the
+client it takes KEXINIT, NEWKEYS and KEXDH_INIT (`Ssh.initialKexMessage`); the packet
+after a wrong guess is a message of the guessed method, numbered 30 to 49 (RFC 4253
+sections 7.1 and 12). "Any message permitted during KEX only be accepted the expected
+number of times": a second KEXINIT, KEXDH_INIT or an early NEWKEYS disconnects in
+`receiveKexinit`, `receiveDh` and `receiveNewkeys`. So at most four packets are taken
+before the first NEWKEYS, and the sequence number cannot wrap there. -/
 def strictRefuses (s : State) (n : Nat) : Bool :=
   match s.strict with
   | .off => false
-  | .on => s.receiveMaterial.isNone && !Ssh.initialKexMessage n
+  | .on => s.receiveMaterial.isNone &&
+      !(if skipping s then Ssh.isKexMethodSpecific n else Ssh.initialKexMessage .client n)
 
 /-- RFC 4253 sections 6.4, 7.1, 11: every integrity-checked packet advances the sequence.
 Wrong guesses precede decoding/dispatch and are silent. The adapter supplies a
@@ -1246,8 +1428,13 @@ payload is never interpreted. Strict KEX section 3.2: a message outside the exch
 before the first NEWKEYS ends the connection (`strictRefuses`). RFC 8308 section 2.4: the
 packet takes the place it came in (`extInfoAfter`). -/
 def receivePacket (c : Config) (s : State) (p : Received) : State :=
+  -- RFC 4251 section 9.3.3: "peers MUST rekey before a wrap of the sequence numbers".
+  -- 2^32 packets were taken under the current receive keys, so this one would repeat a
+  -- sequence number under them: the peer did not rekey in time, and it is not taken.
+  if packetLimit ≤ s.receivedUnderKeys then disconnect s 2 else
   let seq := s.receiveSequence
-  let s := { s with receiveSequence := s.receiveSequence + 1 }
+  let s := { s with receiveSequence := s.receiveSequence + 1,
+                    receivedUnderKeys := s.receivedUnderKeys + 1 }
   if strictRefuses s p.message.number then disconnect s 2 else
   let e := s.extInfo
   let s := { s with extInfo := extInfoAfter e }
@@ -1336,28 +1523,38 @@ current keys among the reasons), without waiting for a send or a tick. -/
 def receive (c : Config) (s : State) (p : Received) : State :=
   rekeyOnReceipt c (receivePacket c s p)
 
-/-- The three outcomes of `receivePacket`: the strict KEX refusal, the skipped guess, and the
-dispatch of the message on the state with the sequence advanced and the place taken. -/
+/-- The four outcomes of `receivePacket`: the receive keys are spent (RFC 4251 section
+9.3.3), the strict KEX refusal, the skipped guess, and the dispatch of the message on the
+state with the sequence and the count under the keys advanced and the place taken. -/
 theorem receivePacket_cases (c : Config) (s : State) (p : Received) (P : State → Prop)
-    (refused : P (disconnect { s with receiveSequence := s.receiveSequence + 1 } 2))
+    (spent : P (disconnect s 2))
+    (refused : P (disconnect { s with receiveSequence := s.receiveSequence + 1,
+                                      receivedUnderKeys := s.receivedUnderKeys + 1 } 2))
     (skipped : ∀ x, s.exchange = some x → x.skipNext = true →
-      P { s with receiveSequence := s.receiveSequence + 1, extInfo := extInfoAfter s.extInfo,
+      P { s with receiveSequence := s.receiveSequence + 1,
+                 receivedUnderKeys := s.receivedUnderKeys + 1,
+                 extInfo := extInfoAfter s.extInfo,
                  exchange := some { x with skipNext := false } })
     (taken : P (receiveMessage c
-      { s with receiveSequence := s.receiveSequence + 1, extInfo := extInfoAfter s.extInfo }
+      { s with receiveSequence := s.receiveSequence + 1,
+               receivedUnderKeys := s.receivedUnderKeys + 1,
+               extInfo := extInfoAfter s.extInfo }
       p s.receiveSequence s.extInfo)) :
     P (receivePacket c s p) := by
   unfold receivePacket
   dsimp only
   split
-  · exact refused
-  · cases hx : s.exchange with
-    | none => rw [hx] at taken; exact taken
-    | some x =>
-      dsimp only
-      cases hs : x.skipNext
-      · simp only [Bool.false_eq_true, ↓reduceIte]; rw [hx] at taken; exact taken
-      · simp only [↓reduceIte]; exact skipped x hx hs
+  · exact spent
+  · split
+    · exact refused
+    · cases hx : s.exchange with
+      | none => rw [hx] at taken; exact taken
+      | some x =>
+        dsimp only
+        cases hs : x.skipNext
+        · simp only [Bool.false_eq_true, ↓reduceIte]; rw [hx] at taken; exact taken
+        · simp only [↓reduceIte]; exact skipped x hx hs
+
 
 /-- RFC 4252 sections 5, 7-9: the exact method name, independent of variants. -/
 def methodName : AuthMethod → Bytes := Ssh.methodName
@@ -2205,15 +2402,39 @@ def requestFull (c : Config) (s : State) : Bool :=
     | _ => false
   | [] => false
 
+/-- Whether the engine keeps a received service packet whole, with its
+payload. `process` reads nothing of a USERAUTH_REQUEST but the request
+(never its payload), so the engine keeps one as a small record instead.
+Every other packet is kept whole, since `process` may hand its payload to
+the application (`Notice.serviceMessage`) or keep its byte strings;
+`Config.keptLimit` bounds how many wait. -/
+def Message.kept : Message → Bool
+  | .userauthRequest .. => false
+  | _ => true
+
+/-- The payload octets of the waiting packets that are not kept whole
+(`Config.inboxPayloadLimit`). -/
+def recordPayload (s : State) : Nat :=
+  ((s.inbox.filter (fun p => !Message.kept p.packet.message)).map (·.packet.payload.length)).sum
+
 /-- RFC 4253 sections 4, 6, 11.3 and 11.4: admission happens before the next
 packet is pulled from the ordered stream. The packet may be a DEBUG message
 whose notice `receive` adds at once, so admission needs room for one notice
-as well as one inbox entry. Full storage leaves that packet with the
-provider. This is backpressure, not a protocol refusal. Transport flow
-control belongs to the provider. Packet processing and output and notice
-draining remain available. Other retained resources need their own admission rules. -/
+as well as one inbox entry, and for one packet kept whole
+(`Config.keptLimit`), with the records' payload under its limit
+(`Config.inboxPayloadLimit`): which packet comes next is not known before it
+is pulled. Full storage leaves that packet with the provider. This is
+backpressure, not a protocol refusal. Transport flow control belongs to the
+provider. Packet processing and output and notice draining remain available.
+Other retained resources need their own admission rules.
+
+DEVIATION from RFC 4253 section 7.1: these limits bound the peer's in-flight
+messages that wait while processing waits for an authentication reply (see
+"Deviation from RFC 4253 section 7.1" in the file's header). -/
 def receiveRoom (c : Config) (s : State) : Prop :=
-  s.inbox.length < c.inboxLimit ∧ s.notices.length < c.noticeLimit
+  s.inbox.length < c.inboxLimit ∧
+    (s.inbox.filter (fun p => Message.kept p.packet.message)).length < c.keptLimit ∧
+    recordPayload s < c.inboxPayloadLimit ∧ s.notices.length < c.noticeLimit
 
 /-- Reserve one transport reply before processing a packet or accepting a
 local generic message. Exchange packets do not need this reservation. -/
@@ -2231,9 +2452,49 @@ theorem initial_output_room (c : Config) (valid : c.Valid) : outputRoom c (initi
 def readyRoom (c : Config) (s : State) : Prop := s.ready.length < c.readyLimit
 
 /-- A peer CLOSE can discharge every pending reply for its channel in
-one operation. Reserve that whole batch before processing any packet. -/
+one operation. Reserve that whole batch before processing any packet.
+
+DEVIATION from RFC 4253 section 7.1: during a key re-exchange this is where
+the "arbitrary number of messages that may be in-flight" becomes a bounded
+number. Nothing in `ready` can be sent until our NEWKEYS (`maySendService`),
+so once `readyLimit - requestLimit` answers wait, `process` waits too. -/
 def readyBatchRoom (c : Config) (s : State) : Prop :=
   s.ready.length + (c.requestLimit + 1) ≤ c.readyLimit
+
+/-- Whether the engine keeps a waiting service message whole. A message that
+is only numbers is kept as a small record instead: the answers to the peer's
+requests, opens and closes (REQUEST_SUCCESS, whose only data is a bound port,
+REQUEST_FAILURE, CHANNEL_OPEN_CONFIRMATION, CHANNEL_OPEN_FAILURE,
+CHANNEL_SUCCESS, CHANNEL_FAILURE, CHANNEL_CLOSE) and CHANNEL_WINDOW_ADJUST
+and CHANNEL_EOF. The engine sends CHANNEL_OPEN_CONFIRMATION with no
+type-specific data and CHANNEL_OPEN_FAILURE with an empty description and
+language tag (`answerOpen`, `receiveOpen`). Every other message carries byte
+strings and is kept whole; `Config.heldLimit` bounds how many wait. -/
+def Message.held : Message → Bool
+  | .requestSuccess _ | .requestFailure | .channelOpenConfirmation .. |
+    .channelOpenFailure .. | .channelWindowAdjust .. | .channelEof _ |
+    .channelClose _ | .channelSuccess _ | .channelFailure _ => false
+  | _ => true
+
+/-- Room for one more waiting message that is kept whole
+(`Config.heldLimit`). The application's commands that queue one need it;
+the API is busy without it. -/
+def heldRoom (c : Config) (s : State) : Prop :=
+  (s.ready.filter Message.held).length < c.heldLimit
+
+/-- The oldest packet is one `process` answers with a message kept whole
+(a SERVICE_REQUEST, answered by SERVICE_ACCEPT, or a USERAUTH_REQUEST,
+answered by a message of the authentication protocol) while `heldLimit` such
+messages wait. Processing waits until one is sent. `process` answers every
+other packet with records only, so this never holds for a message of the
+connection protocol, and a full `heldLimit` does not stop the in-flight
+messages of RFC 4253 section 7.1. -/
+def heldFull (c : Config) (s : State) : Bool :=
+  match s.inbox with
+  | p :: _ => (match p.packet.message with
+      | .serviceRequest _ | .userauthRequest .. => true
+      | _ => false) && decide (c.heldLimit ≤ (s.ready.filter Message.held).length)
+  | [] => false
 
 /-- Ordinary work reserves notice space before it starts. One additional
 entry covers a two-notice process result, and one terminal entry remains
@@ -2294,7 +2555,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | process (s) (live : s.closed = false) (enabled : processEnabled s = true)
       (room : transportRoom c s) (serviceRoom : readyBatchRoom c s)
       (notices : noticeRoom c s) (buffers : bufferFull c s = false)
-      (requests : requestFull c s = false) :
+      (requests : requestFull c s = false) (held : heldFull c s = false) :
       EngineStep c s .process (process c s)
   | rekey (s) (live : s.closed = false) (ours : s.identificationSent = true)
       (idle : s.exchange = none) :
@@ -2335,7 +2596,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       EngineStep c s (.transmitted epoch bytes) (transmitted c s epoch bytes)
   | tick (s elapsed) (live : s.closed = false) :
       EngineStep c s (.tick elapsed) (tick c s elapsed)
-  | banner (s text language) (live : s.closed = false) (serviceRoom : readyRoom c s)
+  | banner (s text language) (live : s.closed = false) (serviceRoom : readyRoom c s) (held : heldRoom c s)
       (started : s.service = some («name» "ssh-userauth")) (before : s.auth.accepted = false)
       (noSuccess : Ssh.Msg.userauthSuccess ∉ s.ready)
       (valid : c.codec.messageSendValid (.userauthBanner text language) = true)
@@ -2356,7 +2617,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | answerRequest (s ch accepted) (live : s.closed = false) (serviceRoom : readyRoom c s) (notices : noticeRoom c s) (known : channel s ch.localId = some ch)
       (notClosing : ch.closing = false) (pending : s.requestsIn ch.localId ≠ []) :
       EngineStep c s (.answerRequest ch.localId accepted) (answerRequest c s ch accepted)
-  | openLocal (s kind id) (live : s.closed = false) (serviceRoom : readyRoom c s) (service : connectionActive s = true)
+  | openLocal (s kind id) (live : s.closed = false) (serviceRoom : readyRoom c s) (held : heldRoom c s) (service : connectionActive s = true)
       (channels : channelRoom c s)
       (number : allocate s = some id)
       (permitted : outgoingOpenAllowed c s kind = true)
@@ -2364,13 +2625,13 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (valid : c.codec.messageSendValid (.channelOpen id c.receiveWindow c.receiveMaxPacket kind) = true)
       (fits : c.codec.sendFits s.sendMaterial (.channelOpen id c.receiveWindow c.receiveMaxPacket kind) = true) :
       EngineStep c s (.openLocal kind) (openLocal c s id kind)
-  | globalRequest (s reply request) (live : s.closed = false) (serviceRoom : readyRoom c s) (service : connectionActive s = true)
+  | globalRequest (s reply request) (live : s.closed = false) (serviceRoom : readyRoom c s) (held : heldRoom c s) (service : connectionActive s = true)
       (replyRoom : pendingGlobalReplies s < c.globalLimit)
       (valid : c.codec.messageSendValid (.globalRequest reply request) = true)
       (fits : c.codec.sendFits s.sendMaterial (.globalRequest reply request) = true) :
       EngineStep c s (.globalRequest reply request)
         { s with ready := s.ready ++ [.globalRequest reply request] }
-  | channelRequest (s ch reply request) (live : s.closed = false) (serviceRoom : readyRoom c s)
+  | channelRequest (s ch reply request) (live : s.closed = false) (serviceRoom : readyRoom c s) (held : heldRoom c s)
       (notices : noticeRoom c s) (known : channel s ch.localId = some ch) (allowed : outgoingRequestAllowed ch request = true)
       (confirmed : ch.confirmed = true)
       (noReply : isNotice request = true → reply = false)
@@ -2379,7 +2640,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (fits : c.codec.sendFits s.sendMaterial (.channelRequest ch.peer reply (localRequestValue c s request)) = true) :
       EngineStep c s (.channelRequest ch.localId reply request)
         (localRequest c s ch reply request)
-  | sendData (s ch kind bytes) (live : s.closed = false) (serviceRoom : readyRoom c s) (known : channel s ch.localId = some ch)
+  | sendData (s ch kind bytes) (live : s.closed = false) (serviceRoom : readyRoom c s) (held : heldRoom c s) (known : channel s ch.localId = some ch)
       (confirmed : ch.confirmed = true)
       (notClosing : ch.closing = false ∧ ch.receivedClose = false ∧ ch.sentEof = false)
       (window : bytes.length ≤ ch.sendWindow) (packet : bytes.length ≤ ch.peerMax.toNat)
@@ -2408,7 +2669,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (eof : ch.receivedEof = true) (once : ch.eofDelivered = false) (empty : ch.buffered = []) :
       EngineStep c s (.deliverEof ch.localId)
         { putChannel s { ch with eofDelivered := true } with notices := s.notices ++ [.eof ch.localId] }
-  | programExit (s ch r) (live : s.closed = false) (serviceRoom : readyRoom c s) (known : channel s ch.localId = some ch)
+  | programExit (s ch r) (live : s.closed = false) (serviceRoom : readyRoom c s) (held : heldRoom c s) (known : channel s ch.localId = some ch)
       (execution : ch.kind = .session ∧ ch.localSession = false)
       (notClosing : ch.closing = false) (once : ch.exitReported = false)
       (kind : (∃ n, r = .exitStatus n) ∨ (∃ n d m l, r = .exitSignal n d m l))
@@ -2778,7 +3039,9 @@ structure ServiceObligations (P : Ssh.Prims) (c : Config) : Prop where
   /-- RFC 4253 sections 6.6, 8: the host signs H with the private key of each
   configured host key, in that key algorithm's signature format. -/
   sign : ∀ epoch alg h, alg ∈ Ssh.signingKeyAlgs → c.hostKey epoch alg ≠ [] →
-    Ssh.SignatureVerifies P alg (c.hostKey epoch alg) (c.crypto.sign alg (c.hostKey epoch alg) h) h
+    Ssh.SignatureVerifies P alg (c.hostKey epoch alg) (c.crypto.sign alg (c.hostKey epoch alg) h) h ∧
+    -- RFC 8332 section 3: an RSA SHA-2 signature is sent at the length of the modulus.
+    Ssh.SignatureSendValid alg (c.hostKey epoch alg) (c.crypto.sign alg (c.hostKey epoch alg) h)
   /-- RFC 4252 sections 7, 9: an authentication signature verifies exactly
   when `AuthSigVerifies` holds over the signed fields' encoding. -/
   verify : ∀ alg key fs sig, c.crypto.verify alg key fs sig = true ↔
@@ -2950,13 +3213,6 @@ def IdentInput (mode : Ssh.IdentMode) (bytes : Bytes) : Option (Input × Bytes) 
     | .error .incomplete => False
     | .error _ => i = .invalidIdentification
 
-/-- RFC 4253 section 7.1: the next received packet is the discarded wrong
-guess. -/
-def skipping (s : State) : Bool :=
-  match s.exchange with
-  | some x => x.skipNext
-  | none => false
-
 /-- RFC 4251 section 7, RFC 4253 section 12, RFC 4252 section 6, RFC 4254
 section 5.4: the context a received payload decodes in at engine state `s`.
 Numbers 30-49 are those of the exchange's negotiated method; a client
@@ -2977,13 +3233,16 @@ def recvCtx (s : State) (payload : Bytes) : Ssh.Ctx where
 /-- RFC 4253 sections 6.4, 7.1, 11, RFC 4251 sections 5-7: the engine input
 for one received payload (decrypted, MAC checked, decompressed) at engine
 state `s`. The payload is kept as received. The discarded wrong guess is
-delivered with any message, since the engine does not interpret it. Any
-other payload is the message it decodes to, or, when it does not decode or
-breaks a sender rule the receiver chooses to enforce (`RecvAllowed`), a
+not decoded (RFC 4253 section 7.1: "silently ignored"): it is delivered as
+its number and the bytes after it, the form the protocol relation gives it
+(`Ssh.RecvMatches`), so strict KEX can judge its number (`strictRefuses`).
+Any other payload is the message it decodes to, or, when it does not decode
+or breaks a sender rule the receiver chooses to enforce (`RecvAllowed`), a
 protocol error. -/
 def PayloadInput (s : State) (payload : Bytes) : Input → Prop
   | .receive p => p.payload = payload ∧
-      (skipping s = true ∨ Ssh.RecvAllowed (recvCtx s payload) payload (.accept p.message))
+      ((skipping s = true ∧ p.message = .unrecognized (payload.headD 0) payload.tail) ∨
+        (skipping s = false ∧ Ssh.RecvAllowed (recvCtx s payload) payload (.accept p.message)))
   | .transportError r => skipping s = false ∧ r = Ssh.SSH_DISCONNECT_PROTOCOL_ERROR ∧
       ((∃ e, Ssh.RecvAllowed (recvCtx s payload) payload (.reject e)) ∨
         ∃ m, Ssh.RecvAllowed (recvCtx s payload) payload (.rejectContent m))
@@ -2993,9 +3252,9 @@ def PayloadInput (s : State) (payload : Bytes) : Input → Prop
 theorem payloadInput_total (s : State) (payload : Bytes) : ∃ i, PayloadInput s payload i := by
   cases hs : skipping s
   · cases hd : Ssh.decodeMsg (recvCtx s payload) payload with
-    | ok m => exact ⟨.receive ⟨m, payload⟩, rfl, Or.inr hd⟩
+    | ok m => exact ⟨.receive ⟨m, payload⟩, rfl, Or.inr ⟨hs, hd⟩⟩
     | error e => exact ⟨.transportError Ssh.SSH_DISCONNECT_PROTOCOL_ERROR, hs, rfl, Or.inl ⟨e, hd⟩⟩
-  · exact ⟨.receive ⟨.ignore [], payload⟩, rfl, Or.inl hs⟩
+  · exact ⟨.receive ⟨.unrecognized (payload.headD 0) payload.tail, payload⟩, rfl, Or.inl ⟨hs, rfl⟩⟩
 
 /-- Every stream prefix has an identification result, so
 `Obligations.identify` can be met. -/
@@ -3015,10 +3274,13 @@ theorem identInput_total (mode : Ssh.IdentMode) (bytes : Bytes) :
 /-- RFC 4253 sections 6-6.4, 7.3: the server-to-client packet bytes for the
 engine's stamped packets, from the first packet of the connection. Each
 packet's material is the protocol's epoch for some key exchange outputs,
-its sequence number is its position mod 2^32, its epoch is the number of
-NEWKEYS packets before it, and the bytes are a sending direction for the
-encoded messages (`Ssh.SendDirectionOk`): compressed, padded, MACed with
-the stamp's keys and encrypted as one stream per epoch.
+its sequence number is the protocol's (`Ssh.seqAt`): its position mod 2^32,
+or, on a connection with strict KEX, its position since the last NEWKEYS
+(strict KEX section 3.3; the engine restarts its stamps there, `sentEffects`).
+Its epoch is the number of NEWKEYS packets before it, and the bytes are a
+sending direction for the encoded messages (`Ssh.SendDirectionOk`):
+compressed, padded, MACed with the stamp's keys and sequence number, and
+encrypted as one stream per epoch.
 
 RFC 4253 section 7.3: NEWKEYS "is sent with the old keys and algorithms.
 All messages sent after this message MUST use the new keys and
@@ -3029,10 +3291,12 @@ whose stamps disagree with the NEWKEYS count counted as transmittable, and
 no `write` could serve both them and their extensions
 (`SshSatisfiable.Conflict`). -/
 def SentWire (P : Ssh.Prims) (peer : Ssh.Limits) (pkts : List Packet) (wire : Bytes) : Prop :=
-  ∃ kexes : List Ssh.KexOutput,
+  ∃ (strict : Ssh.Strict) (kexes : List Ssh.KexOutput),
     (∀ p ∈ pkts, epochOf p.material .s2c = Ssh.epochAt P .s2c kexes p.epoch) ∧
-    (∀ i p, pkts[i]? = some p → p.sequence.toNat = Ssh.seqNo i) ∧
-    Ssh.SendDirectionOk P .s2c kexes peer (pkts.map (fun p => Ssh.encodeMsg p.message)) wire ∧
+    (∀ i p, pkts[i]? = some p →
+      p.sequence.toNat = Ssh.seqAt strict [] (pkts.map (fun p => Ssh.encodeMsg p.message)) i) ∧
+    Ssh.SendDirectionOk P .s2c kexes peer (pkts.map (fun p => Ssh.encodeMsg p.message)) wire
+      strict ∧
     (∀ i p, pkts[i]? = some p →
       p.epoch = Ssh.epochIdx (pkts.map (fun p => Ssh.encodeMsg p.message)) i)
 
@@ -3063,9 +3327,10 @@ engine with its transport adapter. `step` takes one input and returns the
 observation, or `none` when the input is not enabled (a refused application
 command is an observation, `.refused`). The adapter calls: `identify` reads
 the client's line from the front of the stream; `payloads` gives the
-payloads read from the packet bytes after it, for the receive materials of
-epochs 1, 2, ... and the positions of discarded guesses, which the engine
-knows; `deliver` turns one payload into an input at the engine state it
+payloads read from the packet bytes after it, for the connection's strict
+KEX mode, the receive materials of epochs 1, 2, ... and the positions of
+discarded guesses, which the engine knows; `deliver` turns one payload into
+an input at the engine state it
 arrives at; `write` gives the bytes for the transport outputs drained so
 far, from the start of the connection. -/
 structure Engine (σ : Type) where
@@ -3073,7 +3338,7 @@ structure Engine (σ : Type) where
   step : σ → Input → Option (Observation × σ)
   view : σ → State
   identify : Bytes → Option (Input × Bytes)
-  payloads : List Material → List Nat → Bytes → List Bytes
+  payloads : Ssh.Strict → List Material → List Nat → Bytes → List Bytes
   deliver : State → Bytes → Input
   write : List TransportOutput → Bytes
 
@@ -3118,7 +3383,8 @@ example : (recvCtx { accounts := fun _ => none, channels := [sessionChannel] }
 example : PayloadInput { accounts := fun _ => none, channels := [sessionChannel] }
       (Ssh.encodeMsg (.channelRequest 4 true .shell))
       (.receive ⟨.channelRequest 4 true .shell, Ssh.encodeMsg (.channelRequest 4 true .shell)⟩) :=
-  ⟨rfl, Or.inr rfl⟩
+  ⟨rfl, Or.inr ⟨rfl, rfl⟩⟩
+
 
 /-! ### Obligations -/
 
@@ -3145,17 +3411,21 @@ structure Obligations {σ : Type} (P : Ssh.Prims) (mode : Ssh.IdentMode) (own pe
   identify : ∀ b, IdentInput mode b (impl.identify b)
   /-- Each received payload becomes its input. -/
   deliver : ∀ s b, PayloadInput s b (impl.deliver s b)
-  /-- RFC 4253 sections 6-6.4, 7.3: only payloads of packets a receiver may
-  accept are read, under the epochs of the receive materials. -/
-  readSound : ∀ mats kexes ignored wire, MaterialsAt P .c2s mats kexes →
-    Ssh.RecvDirectionSound P .c2s kexes own wire (impl.payloads mats ignored wire) ignored
+  /-- RFC 4253 sections 6-6.4, 7.3, strict KEX section 3.3: only payloads of
+  packets a receiver may accept are read, under the epochs of the receive
+  materials and the sequence numbers of the connection's strict KEX mode. -/
+  readSound : ∀ strict mats kexes ignored wire, MaterialsAt P .c2s mats kexes →
+    Ssh.RecvDirectionSound P .c2s kexes own wire (impl.payloads strict mats ignored wire)
+      ignored strict
   /-- RFC 4253 section 6.1: every payload a conforming client sends within
   the limits is read. -/
-  readComplete : ∀ mats kexes ignored wire, MaterialsAt P .c2s mats kexes →
-    Ssh.RecvDirectionComplete P .c2s kexes own wire (impl.payloads mats ignored wire) ignored
+  readComplete : ∀ strict mats kexes ignored wire, MaterialsAt P .c2s mats kexes →
+    Ssh.RecvDirectionComplete P .c2s kexes own wire (impl.payloads strict mats ignored wire)
+      ignored strict
   /-- More bytes only append payloads. -/
-  readPrefix : ∀ mats ignored wire more,
-    impl.payloads mats ignored wire <+: impl.payloads mats ignored (wire ++ more)
+  readPrefix : ∀ strict mats ignored wire more,
+    impl.payloads strict mats ignored wire <+: impl.payloads strict mats ignored (wire ++ more)
+
   /-- RFC 4253 sections 4.2, 6: outputs that some bytes carry are written as
   such bytes. -/
   write : ∀ outs, (∃ wire, Transmits P peer outs wire) → Transmits P peer outs (impl.write outs)

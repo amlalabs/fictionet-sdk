@@ -547,7 +547,8 @@ decode integers up to and including 62 bits long", so every value below 2^62
 is accepted, and so is its shortest encoding, which takes at most nine
 continuation octets for every prefix size QPACK uses (2^62 - 1 minus at most
 255 still needs 56 or more bits, and 63 bits fill nine octets). Section 7.4
-puts no floor on string length (its "large enough" is a SHOULD). -/
+puts no floor on string length (its "large enough" is a SHOULD, stated by
+`Limits.CoversField`). -/
 structure Limits where
   maxValue : IntUse → Nat
   maxOctets : IntUse → Nat
@@ -568,6 +569,29 @@ def Limits.withStringBudget (limits : Limits) (budget : Nat) : Limits where
 
 theorem Limits.string_budget (limits : Limits) (budget : Nat) :
     budget ≤ (limits.withStringBudget budget).maxStringLength := Nat.le_max_right _ _
+
+/-- Section 7.4, on the limits for integers and string literals: "These limits
+SHOULD be large enough to process the largest individual field the HTTP
+implementation can be configured to accept." `largest` is the length in octets
+of the longest string literal such a field can carry on the wire. `Limits`
+holds the MUST floors; this is the recommended one, stated apart from them. -/
+def Limits.CoversField (limits : Limits) (largest : Nat) : Prop :=
+  largest ≤ limits.maxStringLength
+
+theorem Limits.string_budget_covers (limits : Limits) (budget : Nat) :
+    (limits.withStringBudget budget).CoversField budget := limits.string_budget budget
+
+/-- Section 2.1.3: "an encoder SHOULD NOT write an instruction unless sufficient
+stream and connection flow-control credit is available for the entire
+instruction." The credits are the transport's (RFC 9000 section 4), in octets. -/
+def EncoderCreditSufficient (instructionLength streamCredit connectionCredit : Nat) : Prop :=
+  instructionLength ≤ streamCredit ∧ instructionLength ≤ connectionCredit
+
+/-- Section 2.2.1: "While blocked, encoded field section data SHOULD remain in the
+blocked stream's flow-control window." `released` says the decoder returned the
+flow-control credit for that data to the peer. -/
+def BlockedSectionHeld (blocked released : Bool) : Prop :=
+  blocked = true → released = false
 
 theorem Limits.huffman_budget (limits : Limits) {capacity : Nat} {bytes : Bytes}
     (fits : bytes.length ≤ capacity) :

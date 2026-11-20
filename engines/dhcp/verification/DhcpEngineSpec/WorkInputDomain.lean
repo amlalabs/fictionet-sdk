@@ -35,13 +35,13 @@ def retained (n : Nat) : ClientState := collectOffer config selecting (offer n)
 /-- The offer is one SELECTING takes, whatever its parameter count: its
 'yiaddr' 192.0.2.10 is a host address (RFC 1122 section 3.2.1.3). -/
 theorem offer_actionable (n : Nat) : actionable config selecting (offer n) = true := by
-  have hh : hostAddress 0xc000020a = true := by decide +kernel
+  have hh : Dhcp.hostAddress 0xc000020a = true := by decide +kernel
   have hr : replyMatches config selecting (offer n) = true := rfl
   have hp : (selecting.phase == .selecting) = true := rfl
   unfold actionable
   rw [hr, hp, ite_eq_left rfl]
   show (true && ((offer n).msgType == .offer && (offer n).serverId.isSome &&
-    hostAddress 0xc000020a)) = true
+    Dhcp.hostAddress 0xc000020a)) = true
   rw [hh]
   rfl
 

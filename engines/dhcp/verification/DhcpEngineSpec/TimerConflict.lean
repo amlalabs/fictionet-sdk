@@ -172,6 +172,8 @@ def view (s : ClientState) : Dhcp.ClientState where
   lastDst := s.discoverDestination
   broadcastTried := true
   clientId := config.clientId
+  htype := config.htype
+  hw := config.hwAddr
   -- No state viewed below has seen a DHCPNAK: no address is rejected.
   noReuse := []
 

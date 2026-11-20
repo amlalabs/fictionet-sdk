@@ -128,7 +128,7 @@ theorem relayInform_full_reply (db : Dhcp.ServerDb) :
       decide
     · change ackPayload.length + 28 ≤ 576
       decide
-  refine ⟨⟨fun _ => none, ?_, hc, ack_must, ?_, ?_, hb, ?_⟩,
+  refine ⟨⟨fun _ => none, ?_, hc, ack_must, ?_, ?_, hb, ?_, trivial⟩,
     ?_, Dhcp.Interface.datagramSize_of_conforms ackDest rfl hc, ?_, ?_, ?_⟩
   · simp [Dhcp.ServerConfig.SelectOk, Dhcp.ServerConfig.choices, Dhcp.ServerConfig.hostReq,
       Dhcp.ServerConfig.later, ServerRunSemantics.config]
@@ -137,7 +137,7 @@ theorem relayInform_full_reply (db : Dhcp.ServerDb) :
   · exact ServerRunSemantics.no_selected_parameters (by rfl)
   · intro l h
     cases h
-  · exact ⟨rfl, rfl, rfl⟩
+  · exact ⟨by decide +kernel, rfl, rfl, rfl⟩
   · change ackPayload.length + 20 + 8 ≤ 576
     decide
   · exact ⟨0xc0000201, rfl, rfl⟩

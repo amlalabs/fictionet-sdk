@@ -140,7 +140,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     pub(crate) fn auth_reply(&mut self, m: Msg<B, W::Num>, continuation: bool) {
         self.auth.busy = true;
         self.auth.continuation = continuation;
-        let _ = self.ready.push(m);
+        self.hold(m);
     }
 
     /// RFC 4252 sections 5.1, 7-9 (`SshSpec.authResult`). `method` is the
@@ -392,9 +392,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         } else if self.world.transport_service_permitted(&label) {
             let userauth = names::is_userauth(label.as_ref());
             self.service = Some(label.clone());
-            let _ = self.ready.push(Msg::ServiceAccept {
+            self.hold(Msg::ServiceAccept {
                 label: label.clone(),
             });
+
             if !userauth {
                 let _ = self.notices.push(Notice::ServiceStarted { service: label });
             }
@@ -414,9 +415,22 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4253 sections 10-11, RFC 4252 sections 5-6 (`SshSpec.process`):
     /// process the oldest received service packet.
     pub(crate) fn process(&mut self) {
+        if !self.oldest_is_kept() {
+            let Some(a) = self.take_arrival() else {
+                return;
+            };
+            // Message number 50: the check for numbers from 80 on never
+            // applies.
+            if self.auth.accepted {
+                return;
+            }
+            self.userauth_request(*a.request, a.service_allowed);
+            return;
+        }
         let Some(p) = self.inbox.pop() else {
             return;
         };
+        self.kept_taken();
         let number = p.message.number();
         if number >= 80 && self.active_is_none() {
             self.disconnect(PROTOCOL_ERROR);
@@ -426,6 +440,16 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return;
         }
         self.process_message(p, number);
+    }
+
+    /// RFC 4252 section 5 (`SshSpec.process`): a USERAUTH_REQUEST, which
+    /// needs service traffic and the "ssh-userauth" service.
+    fn userauth_request(&mut self, request: AuthRequest<B>, service_allowed: bool) {
+        if !service_allowed || !self.userauth_started() {
+            self.disconnect(PROTOCOL_ERROR);
+        } else {
+            self.authenticate(request);
+        }
     }
 
     fn process_message(&mut self, p: Inbound<B, W::Num>, number: u8) {
@@ -452,13 +476,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
                 }
             }
             Msg::ServiceRequest { label } => self.service_request(label, service_allowed),
-            Msg::UserauthRequest(request) => {
-                if !service_allowed || !self.userauth_started() {
-                    self.disconnect(PROTOCOL_ERROR);
-                } else {
-                    self.authenticate(*request);
-                }
-            }
+            Msg::UserauthRequest(request) => self.userauth_request(*request, service_allowed),
             Msg::UserauthFailure { .. }
             | Msg::UserauthFailureMethods { .. }
             | Msg::UserauthSuccess

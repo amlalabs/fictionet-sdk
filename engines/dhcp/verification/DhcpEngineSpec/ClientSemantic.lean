@@ -62,7 +62,7 @@ theorem former_overflow_rejected (htype : UInt8) (hw : Dhcp.Bytes)
     ¬ Dhcp.ClientStepOk htype hw known s e t
       [(.requestRenewing addr server, m, b, d)] := by
   intro ok
-  have elapsed := (ok.2.2.2 (.requestRenewing addr server, m, b, d)
+  have elapsed := (ok.2.2.2.2 (.requestRenewing addr server, m, b, d)
     (List.mem_singleton_self _)).2.2.2.2.2.2
   simp only [clock, time, seconds, Nat.sub_zero] at elapsed
   change (65535 : UInt16) = 0 ∨ 65535 = 65536 at elapsed

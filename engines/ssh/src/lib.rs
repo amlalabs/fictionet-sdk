@@ -30,8 +30,8 @@ mod types;
 mod world;
 
 pub use engine::{
-    Authentication, Channel, Exchange, ExtInfo, Inbound, Opening, PendingGlobal, PendingRequest,
-    Segment, Settings, Spare, Ssh, Strict,
+    Arrival, Authentication, Channel, Exchange, ExtInfo, Inbound, Opening, PendingGlobal,
+    PendingRequest, Segment, Settings, Spare, Ssh, Strict,
 };
 pub use ring::{Ordered, Ring, Slab};
 pub use step::{Input, Observation, preamble_ok, reason_sendable};

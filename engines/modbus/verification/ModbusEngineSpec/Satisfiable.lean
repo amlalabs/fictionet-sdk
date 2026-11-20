@@ -1044,6 +1044,18 @@ def cfgTransport : TransportRequirements :=
     servicePort := 502
     listens := by decide
     portRange := by decide
+    portsInRange := by decide
+    management := .automatic
+    policy :=
+      { securityMode := false
+        permission := fun _ => none
+        marked := fun _ => false
+        priorityCapacity := 0
+        ordinaryCapacity := 2
+        priorityPeerLimit := fun _ => 0
+        prioritySlots := []
+        clientCapacity := 2 }
+    policyOk := by simp [Modbus.ConnectionPolicy.WellFormed]
     defaultCorrect := rfl
     noDelay := true
     reuseAddress := true
@@ -1056,8 +1068,7 @@ def cfgTransport : TransportRequirements :=
     localAddress := 167772161
     subnetMask := 4294967040
     defaultGateway := 167772414
-    gatewayNonzero := by decide
-    gatewayOnLink := Or.inl (by decide) }
+    ip := by unfold Modbus.IpConfigurationOk; decide }
 
 /-- Two client and two server transactions, four output places, a one second
 response timeout and one retry; every function code is offered. -/

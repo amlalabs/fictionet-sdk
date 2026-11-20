@@ -1670,7 +1670,7 @@ theorem svDone_room (d : Option Bytes) (reply : Message) : ServerRoom exampleSer
 theorem releaseServer_allowed (d : Option Bytes) (reply : Message) :
     ServerTransition exampleServer exampleEntropy (svDone d reply) (.receive releaseReceived)
       .consumed (svReleased d reply) :=
-  .receive (.release _ _ 0xc0000201 rfl rfl (by decide)) rfl (svDone_room d reply)
+  .receive (.release _ _ rfl) rfl (svDone_room d reply)
 
 theorem server_release (d : Option Bytes) (reply : Message) :
     serverStep exampleServer exampleEntropy (svDone d reply) (.receive releaseReceived) =
@@ -1680,12 +1680,8 @@ theorem server_release (d : Option Bytes) (reply : Message) :
   cases h with
   | receive hr _ _ =>
     cases hr with
-    | release server _ hs _ =>
-      cases hs
+    | release _ =>
       exact ⟨rfl, rfl⟩
-    | notAddressed server _ hs hn =>
-      cases hs
-      exact absurd (by decide) hn
     | _ => all_goals (exfalso; simp_all +decide)
   | busyReceive _ hs => exact absurd rfl hs
   | fullReceive _ hf => exact absurd (svDone_room d reply) hf
