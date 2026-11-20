@@ -237,6 +237,7 @@ impl<
 {
     // ---- Effects of the transition under way.
 
+    #[inline(always)]
     pub(crate) fn push_fx(&mut self, fx: Fx<B>) {
         if self.fx_len < FX {
             self.fx[self.fx_len] = Some(fx);
@@ -244,10 +245,12 @@ impl<
         }
     }
 
+    #[inline(always)]
     fn emit(&mut self, segment: Segment<B>) {
         self.push_fx(Fx::Segment(segment));
     }
 
+    #[inline(always)]
     fn tell(&mut self, notice: Notice<B>) {
         self.push_fx(Fx::Notice(notice));
     }
