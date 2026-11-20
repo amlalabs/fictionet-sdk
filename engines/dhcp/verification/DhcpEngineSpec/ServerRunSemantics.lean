@@ -99,6 +99,28 @@ theorem offer_wire_must (d : Option Bytes) {w : Dhcp.Message}
     · simp only [Dhcp.ServerTimesMust, hlease, ht1, ht2]
       decide
 
+/-- The offered 'yiaddr' 192.0.2.10 is an address a host may have, under
+the unsubnetted mask the reply implies by carrying no subnet mask. -/
+theorem offer_wire_address (d : Option Bytes) {w : Dhcp.Message}
+    (hw : Interface.ReplyWire discoverWire (offerReply d) w) :
+    Dhcp.ServerAddressMust (.offer discoverWire) w := by
+  rcases hw with ⟨⟨ps, hp, hperm⟩, _⟩
+  have hempty : ps.Perm [] := hperm
+  cases ht : w.msgType with
+  | none => simp [Interface.ofWire, ht] at hp
+  | some t =>
+    simp only [Interface.ofWire, ht, Option.map_some, Option.some.injEq] at hp
+    have hy := congrArg Message.yiaddr hp
+    have hps := congrArg Message.parameters hp
+    change w.yiaddr = 0xc000020a at hy
+    change Interface.parametersOfWire w = ps at hps
+    have hmask : w.addrOpt 1 = none := by
+      rw [← Interface.subnetMask_parametersOfWire, hps, List.Perm.eq_nil hempty]
+      rfl
+    show Dhcp.usableAddress w.yiaddr (w.addrOpt 1) = true
+    rw [hy, hmask]
+    decide
+
 theorem no_selected_parameters {s : Dhcp.ServerSend} {w : Dhcp.Message}
     (hprl : s.req.prl = none) : Dhcp.ServerParamsMust self (fun _ => none) s w := by
   cases s with
@@ -125,7 +147,7 @@ theorem actual_offer_encoded (d : Option Bytes) (hd : d = some [79, 75] ∨ d = 
   subst kind
   obtain ⟨hmust, htimes⟩ := offer_wire_must d hwire
   exact ⟨out, w, hs, hdatagram, hwire.1, hc, hmust, htimes,
-    no_selected_parameters (by rfl), hb, ho⟩
+    no_selected_parameters (by rfl), hb, ho, offer_wire_address d hwire⟩
 
 theorem actual_offer_step (d : Option Bytes) (hd : d = some [79, 75] ∨ d = none) :
     ∃ out w, (server exampleServer).send discoverWire ⟨offerReply d, offerDest⟩ = some out ∧

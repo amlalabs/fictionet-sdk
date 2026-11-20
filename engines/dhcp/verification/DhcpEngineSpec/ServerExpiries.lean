@@ -246,7 +246,7 @@ theorem receive_fit {c : ServerConfig} {r : Entropy} {s t : ServerState} {x : Re
   | decline => exact ⟨⟨expiriesFit_quarantine hs, persistsFit_quarantine hs hp⟩, rfl⟩
   | release => exact ⟨⟨expiriesFit_serverRelease hs, persistsFit_serverRelease hs hp⟩, rfl⟩
   | allocationFull | administrative | unknownSubnet | discoverShortLease | requestSilent
-    | requestShortLease | notAddressed | informUnrepresentable | inconsistentInform
+    | requestShortLease | declineUnnamed | informUnrepresentable | inconsistentInform
     | serverMessage | otherServer => exact ⟨⟨hs, hp⟩, rfl⟩
   | discoverEmpty | discoverProbe | negative | inform =>
     refine ⟨⟨hs, ?_⟩, rfl⟩

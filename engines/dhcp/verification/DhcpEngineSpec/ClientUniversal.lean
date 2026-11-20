@@ -140,7 +140,7 @@ theorem model_receive_admission {c : ClientConfig} {r : Entropy} {s : ClientStat
 it cannot be represented by the blocked raw step's unchanged state. -/
 theorem accepted_offer_changes_state (s t : Dhcp.ClientState) (m : Dhcp.Message)
     (now : Nat) (phase : s.phase = .selecting) (matching : s.matches m)
-    (offer : m.msgType = some .offer)
+    (offer : Dhcp.selectableOffer m)
     (step : Dhcp.ClientStep s (.recv m false now) t []) : t ≠ s := by
   cases step with
   | collect =>
@@ -159,7 +159,7 @@ theorem blocked_receive_not_accepted_offer {c : ClientConfig} {r : Entropy}
     (raw : ClientTransition c r s (.receive input) observation t)
     (view : ClientState → Dhcp.ClientState) (m : Dhcp.Message) (now : Nat)
     (phase : (view s).phase = .selecting) (matching : (view s).matches m)
-    (offer : m.msgType = some .offer) :
+    (offer : Dhcp.selectableOffer m) :
     ¬ Dhcp.ClientStep (view s) (.recv m false now) (view t) [] := by
   obtain ⟨_, same⟩ := full_receive_blocked quiet full raw
   intro protocol
@@ -238,13 +238,14 @@ def oneSecondProtocolLease : Dhcp.Lease := {
 
 /-- The corrected contract records the same 500 ms and 875 ms defaults
 as the engine, with unchanged one-second wire duration. -/
-theorem one_second_protocol_lease (fallback : Dhcp.IPv4) :
-    Dhcp.LeaseFrom 0 fallback oneSecondWire oneSecondProtocolLease := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+theorem one_second_protocol_lease :
+    Dhcp.LeaseFrom 0 oneSecondWire oneSecondProtocolLease := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · decide +kernel
   · have server : oneSecondWire.serverId = some 0xc0000201 := by decide +kernel
     rw [server]
     rfl
+  · decide +kernel
   · have duration : oneSecondWire.durationOpt 51 = some (.seconds 1) := by decide +kernel
     rw [duration]
     rfl
@@ -260,12 +261,12 @@ theorem one_second_protocol_lease (fallback : Dhcp.IPv4) :
 
 /-- Interpreting a one-second duration as one millisecond is rejected;
 the correction changes clock precision, not any wire lease value. -/
-theorem former_expiry_rejected (fallback : Dhcp.IPv4) (l : Dhcp.Lease)
+theorem former_expiry_rejected (l : Dhcp.Lease)
     (oldExpiry : l.expiry = some 1) :
-    ¬ Dhcp.LeaseFrom 0 fallback oneSecondWire l := by
+    ¬ Dhcp.LeaseFrom 0 oneSecondWire l := by
   have duration : oneSecondWire.durationOpt 51 = some (.seconds 1) := by decide +kernel
   intro valid
-  have expiry := valid.2.2.1
+  have expiry := valid.2.2.2.1
   rw [duration] at expiry
   rw [oldExpiry] at expiry
   contradiction
@@ -300,6 +301,8 @@ def oneSecondRebooting : Dhcp.ClientState := {
   lastDst := 0xffffffff
   broadcastTried := true
   clientId := none
+  htype := 1
+  hw := [2, 0, 0, 0, 0, 1]
   noReuse := [] }
 
 def oneSecondBound : Dhcp.ClientState :=
@@ -313,15 +316,14 @@ protocol step, with the lease's timers strictly ordered below expiry. -/
 theorem one_second_protocol_receive :
     Dhcp.ClientStepOk 1 [2, 0, 0, 0, 0, 1] none oneSecondRebooting
       (.recv oneSecondWire false 0) oneSecondBound [] := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
   · refine Dhcp.ClientStep.ackBound oneSecondRebooting oneSecondWire 0
       oneSecondProtocolLease (.inr rfl) ?_ (by decide +kernel)
-      (one_second_protocol_lease 0) (by decide) ?_
+      ⟨one_second_protocol_lease, by decide +kernel⟩ (by decide) ?_
     · refine ⟨by decide +kernel, by decide +kernel, ?_⟩
-      intro id present
       have absent : oneSecondWire.opts 61 = none := by decide +kernel
-      rw [absent] at present
-      cases present
+      rw [absent]
+      exact ⟨by decide +kernel, by decide +kernel⟩
     · intro _
       exact List.not_mem_nil
   · intro l x usingAddress
@@ -379,18 +381,19 @@ theorem delayed_selection_lease (c : ClientConfig) (r : Entropy) (s : ClientStat
 
 /-- The protocol contract takes that lease for a request sent at five
 seconds: expiry is the request's moment plus the lease time. -/
-theorem delayed_selection_lease_conforms (fallback : Dhcp.IPv4) :
-    Dhcp.LeaseFrom 5000 fallback oneSecondWire {
+theorem delayed_selection_lease_conforms :
+    Dhcp.LeaseFrom 5000 oneSecondWire {
       addr := DelayedSelectionLease.configuration.address
       server := DelayedSelectionLease.server
       t1 := DelayedSelectionLease.t1
       t2 := DelayedSelectionLease.t2
       expiry := DelayedSelectionLease.expires } := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · decide +kernel
   · have server : oneSecondWire.serverId = some 0xc0000201 := by decide +kernel
     rw [server]
     rfl
+  · decide +kernel
   · have duration : oneSecondWire.durationOpt 51 = some (.seconds 1) := by decide +kernel
     rw [duration]
     rfl
@@ -407,11 +410,11 @@ theorem delayed_selection_lease_conforms (fallback : Dhcp.IPv4) :
 /-- Timing the lease from the DHCPDISCOVER instead would end it before the
 DHCPREQUEST that asked for it: the protocol contract rejects that lease
 for the same request. -/
-theorem discovery_origin_lease_rejected (fallback : Dhcp.IPv4) :
-    ¬ Dhcp.LeaseFrom 5000 fallback oneSecondWire oneSecondProtocolLease := by
+theorem discovery_origin_lease_rejected :
+    ¬ Dhcp.LeaseFrom 5000 oneSecondWire oneSecondProtocolLease := by
   have duration : oneSecondWire.durationOpt 51 = some (.seconds 1) := by decide +kernel
   intro valid
-  have expiry := valid.2.2.1
+  have expiry := valid.2.2.2.1
   rw [duration] at expiry
   change (some 1000 : Option Nat) = some 6000 at expiry
   contradiction
