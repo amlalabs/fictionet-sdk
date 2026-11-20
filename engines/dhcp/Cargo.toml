@@ -18,6 +18,7 @@ fictionet-proto-dhcp = { path = "../../protocols/dhcp" }
 dhcproto = "0.15"
 divan = "0.1"
 fictionet-bench-support = { path = "../../bench-support" }
+smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ethernet", "proto-ipv4", "socket-dhcpv4"] }
 
 [[bench]]
 name = "client"
@@ -25,4 +26,8 @@ harness = false
 
 [[bench]]
 name = "differential"
+harness = false
+
+[[bench]]
+name = "against_smoltcp"
 harness = false
