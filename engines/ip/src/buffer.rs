@@ -6,7 +6,11 @@
 /// Owned octets of the caller's type, cheap to clone (a shared handle).
 ///
 /// The supply is trusted and never fails for the sizes the engine asks for,
-/// at most 65575 octets (a reassembled IPv6 packet, RFC 8200 4.5). Its law,
+/// at most 2^32 - 1 octets: an ICMPv6 Echo Reply handed back up refused
+/// (no route) carries the whole data of its request (RFC 4443 4.2), and a
+/// request carried in a jumbogram holds up to 2^32 - 1 octets after its
+/// IPv6 header (RFC 2675). Every other draft is at most 65575 octets (a
+/// reassembled IPv6 packet, RFC 8200 4.5). Its law,
 /// assumed by the proofs (`BufferLaws`): `draft(n)` holds `n` zero octets for
 /// those sizes; `write(d, at, bytes)` sets the octets of
 /// `d` from `at` to those of `bytes` and changes no other, writing nothing

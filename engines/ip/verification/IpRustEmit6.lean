@@ -515,7 +515,7 @@ octets, with a Jumbo header past 65,535 (RFC 2675 2), fits EMTU_S
 theorem goes_whole6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
     (o : engine.IcmpOutgoing B) (sa d : U128) (hs : o.source = .V6 sa) (hd : o.destination = .V6 d)
-    (size : U64) (hsize : size.val ≤ 40 + 65535) :
+    (size : U64) (hsize : size.val ≤ 2 ^ 32 - 1) :
     send6.Ip.goes_whole6 inst s o size = ok (decide (40 + (if 65535 < size.val then 8 else 0) +
       size.val ≤ IpSpec.emtuS6 (conf s.config Q S F H) m (a16 sa) (a16 d))) := by
   obtain ⟨e, he, hev⟩ := emtu_s6_spec inst bytes s m rel sa d
@@ -551,7 +551,7 @@ theorem first_too_large6 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
   cases frag : o.fragment
   · obtain ⟨n, hn, hnv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst o.message.data
       oin.2.1
-    have ld : 8 + (held bytes o.message.data).length ≤ 40 + 65535 := oin.2.2.2.2.2
+    have ld : 8 + (held bytes o.message.data).length ≤ 2 ^ 32 - 1 := oin.2.2.2.2.2
     obtain ⟨size, hsize, -⟩ := add_ok 8#u64 n (by
       rw [show (8#u64).val = 8 from rfl, hnv]; omega)
     simp [frag, send.Ip.goes_whole, hs, hn, hsize]
@@ -607,7 +607,7 @@ theorem encode_icmp6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
               send.Head),
           body, hdr, charge, (outgoing bytes o).error6, decide (Whole6 bytes s m o sa d))) := by
   obtain ⟨n, hn, hnv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst o.message.data oin.2.1
-  have ld : 8 + (held bytes o.message.data).length ≤ 40 + 65535 := oin.2.2.2.2.2
+  have ld : 8 + (held bytes o.message.data).length ≤ 2 ^ 32 - 1 := oin.2.2.2.2.2
   obtain ⟨size, hsize, hsizev⟩ := add_ok 8#u64 n (by
     rw [show (8#u64).val = 8 from rfl, hnv]; omega)
   have sizev : size.val = 8 + (held bytes o.message.data).length := by
@@ -822,7 +822,7 @@ theorem emit_icmp_whole6 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
   set payload := octets hdr.val ++ held bytes o.message.data with hpay
   have plen : payload.length = 8 + (held bytes o.message.data).length :=
     encoded_length bytes laws o oin enc
-  have ld : 8 + (held bytes o.message.data).length ≤ 40 + 65535 := oin.2.2.2.2.2
+  have ld : 8 + (held bytes o.message.data).length ≤ 2 ^ 32 - 1 := oin.2.2.2.2.2
   set req := (outgoing bytes o).request payload with hreq
   have rproto : req.protocol = (58#u8).val := by
     simp only [hreq, IpSpec.IcmpOutgoing.request, v6, ↓reduceIte]; rfl
@@ -838,13 +838,20 @@ theorem emit_icmp_whole6 {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
     rw [rlen, rproto]
     simp only [gt_iff_lt, ne_eq]
     split <;> split <;> simp_all
+  -- The message fits EMTU_S whole, which is below 2 ^ 32 (`emtuS6_lt`): its
+  -- payload, with a Jumbo header past 65,535 octets, fits a Jumbo Payload
+  -- Length (RFC 2675).
+  have below := emtuS6_lt inst bytes s m rel sa d
+  have whole' := whole
+  unfold Whole6 at whole'
   obtain ⟨t, s', P, run, cfgEq, handles, icmpEq, ⟨d1, d2, d3, d4⟩, creditEq, emits, out⟩ :=
     transmit6_icmp_spec bytes inst laws s m rel o xs holds
       { source := o.source, destination := o.destination, protocol := 58#u8, tos := o.tos,
         hop_limit := o.hop_limit, dont_fragment := true, id := 0#u16, draws := 0#u32,
         options := a, options_len := len,
         ext6 := (if 65535 < 8 + (held bytes o.message.data).length then .Jumbo else .None) }
-      body hbin hdr sa d hs hd req vs vd rfl rproto rfl hext (by rw [hbv]; rfl) (by rw [spl]; split <;> omega)
+      body hbin hdr sa d hs hd req vs vd rfl rproto rfl hext (by rw [hbv]; rfl)
+      (by rw [spl]; split <;> split at whole' <;> omega)
       (fun _ p0 => by rw [rproto] at p0; cases p0) charge chargev
   have fitsE : P.length ≤ IpSpec.emtuS6 (conf s.config Q S F H) m (outgoing bytes o).source
       (outgoing bytes o).destination := by

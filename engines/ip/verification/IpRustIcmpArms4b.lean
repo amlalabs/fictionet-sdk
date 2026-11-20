@@ -570,7 +570,7 @@ the budget is spent). -/
 theorem outgoing_end_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
     (o : engine.IcmpOutgoing B) (oin : OutgoingIn bytes o)
-    (small : (outgoing bytes o).storage < 2 ^ 32) :
+    (small : (outgoing bytes o).storage < 2 ^ 63) :
     ∃ r s', receive.Ip.outgoing inst s o types.END = ok (r, s') ∧ s'.config = s.config ∧
       HandlesStep s s' ∧
       if r = true then
@@ -1085,7 +1085,8 @@ theorem dispatch4_echo4 {Draft : Type} {draft : Draft → List U8} {Q S F H : Us
       (by have := (valid (some (a4 dst))).2.1; exact this)
       (by have := inp.small; show (held bytes payload).length < 2 ^ 17; omega) opts
     rw [view] at oview
-    obtain ⟨r, s', run, cfg', hs, out⟩ := outgoing_end_spec bytes inst s m rel o oin osmall
+    obtain ⟨r, s', run, cfg', hs, out⟩ := outgoing_end_spec bytes inst s m rel o oin
+      (by omega)
     have runS : receive.Ip.dispatch4 inst s src dst proto header payload invoking rep fragmented
         types.END = ok (r, s') := by
       rw [toEcho, runE]

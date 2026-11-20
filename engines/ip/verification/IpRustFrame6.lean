@@ -248,7 +248,7 @@ theorem prefixed_frame6_spec {Draft : Type} (inst : buffer.Buffer B Draft)
     (hext : first.ext6 = .Fragment id) (k f : Nat) (pk : plan.«prefix».val = k)
     (pf : plan.field.val = f) (kf : f + 8 ≤ k) (le : start.val ≤ en.val)
     (inside : k + en.val ≤ (held bytes body).length) (hlen : (held bytes body).length ≤ 65535)
-    (small : 48 + k + (en.val - start.val) ≤ maxDraft) :
+    (small : 48 + k + (en.val - start.val) ≤ 40 + 65535) :
     ∃ fr, send6.prefixed_frame6 inst first src dst next body plan start en offset = ok fr ∧
       FrameIn bytes fr ∧ fr.next_hop = next ∧
       frameBytes bytes fr =
@@ -260,7 +260,6 @@ theorem prefixed_frame6_spec {Draft : Type} (inst : buffer.Buffer B Draft)
         ([UInt8.ofNat (byteAt (held bytes body) f), 0] ++ natBytes 2 offset.val ++
           natBytes 4 id.val) ++
         slice (held bytes body) (k + start.val) (en.val - start.val) := by
-  unfold maxDraft at small
   obtain ⟨sl, hsl, slv⟩ := held_bytes bytes laws body hb
   have sll : sl.length = (held bytes body).length := by
     rw [← slv, octets_length]
@@ -492,7 +491,7 @@ theorem fragment_frame6_spec {Draft : Type} (inst : buffer.Buffer B Draft)
     have kf' : f + 8 ≤ k := by omega
     obtain ⟨fr, run, fin, nx, octs⟩ := prefixed_frame6_spec bytes inst laws first src dst next
       body hb plan a b ((UScalar.cast .U16 a &&& 65528#u16) ||| fl) id hext k f pk pf kf' (by omega) (by rw [bv]; omega) hlen
-      (by unfold maxDraft; rw [av, bv]; omega)
+      (by rw [av, bv]; omega)
     refine ⟨fr, run, fin, nx, ?_⟩
     rw [octs, av, bv, nb2_word, offv]
     unfold fragment6Packet

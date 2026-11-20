@@ -347,7 +347,7 @@ theorem icmp_header_ok {Draft : Type} {draft : Draft → List U8} {inst : buffer
           UInt8.ofNat (v.val % 256)] ++ FictionetSpec.Ip.natBytes 4 o.message.rest.val := by
   obtain ⟨-, hdata, -, -, fam, small⟩ := inside
   obtain ⟨n, hn, hnv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst o.message.data hdata
-  have nsmall : n.val + 8 ≤ 65575 := by simp only [maxDraft] at small; omega
+  have nsmall : n.val + 8 ≤ 2 ^ 32 - 1 := by simp only [maxDraft] at small; omega
   obtain ⟨size, hs, hsv⟩ := ok_of_spec (UScalar.add_spec (x := 8#u64) (y := n) (by scalar_tac))
   have sizev : size.val = 8 + (held bytes o.message.data).length := by
     simp at hsv; omega

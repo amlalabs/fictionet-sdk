@@ -10,8 +10,8 @@ import IpRustReport6
   (`echo6NoDestination`), and only there.
 * `echo6_out`: the Echo Reply `echo6` builds reads as the spec's.
 * `dispatch6_echo6`: `dispatch6` on an Echo Request, with fewer than two
-  completed reassemblies on the way and no Jumbo Payload, is a
-  `Dispatched6` step.
+  completed reassemblies on the way, a request carried in a jumbogram
+  (RFC 2675) included, is a `Dispatched6` step.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -144,12 +144,12 @@ theorem echo6_out {Draft : Type} {draft : Draft → List U8}
     (m : IpSpec.Machine) (hop : U8) (hopv : m.hopLimit = hop.val)
     (c : engine.Control B) (cin : ControlIn bytes c) (x sender : U128)
     (hsrc : c.source = .V6 sender) (long8 : 8 ≤ (held bytes c.bytes).length)
-    (short : (held bytes c.bytes).length ≤ 65535 + 40) :
+    (short : (held bytes c.bytes).length ≤ 2 ^ 32 - 1) :
     ∃ sl idSeq t i, types.Held.bytes inst.coreconvertAsRefSelfSliceU8Inst c.bytes = ok sl ∧
       wire.be32 sl 4#usize = ok idSeq ∧ inst.corecloneCloneInst.clone c.bytes.buf = ok t ∧
       c.bytes.span.start + 8#usize = ok i ∧
       OutgoingIn bytes (echo6Reply c x sender hop idSeq t i) ∧
-      (outgoing bytes (echo6Reply c x sender hop idSeq t i)).storage < 2 ^ 32 ∧
+      (outgoing bytes (echo6Reply c x sender hop idSeq t i)).storage < 2 ^ 63 ∧
       outgoing bytes (echo6Reply c x sender hop idSeq t i) =
         echoOut6 m (control bytes c) (a16 x) := by
   obtain ⟨sl, hsl, slv⟩ := held_bytes bytes laws c.bytes cin.2
@@ -240,8 +240,9 @@ number and whole data, from the address it went to, or for a multicast or
 anycast destination from the first own unicast address that can be a
 source, to its sender, queued when it fits; from an unspecified or loopback
 sender it is discarded. With fewer than two completed reassemblies on the
-way, and no Jumbo Payload (`short`: the reply's data fits the engine's
-drafts, `maxDraft`). -/
+way. A request carried in a jumbogram (RFC 2675) is answered the same way:
+its message is at most 2 ^ 32 - 1 octets (`Input6.bounded`), so the reply's
+fits the engine's drafts (`maxDraft`). -/
 theorem dispatch6_echo6 {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
@@ -252,8 +253,7 @@ theorem dispatch6_echo6 {Draft : Type} {draft : Draft → List U8} {Q S F H : Us
     (valid : ∀ spec, IpSpec.ValidIcmp (IpSpec.control6 (octets (bytes packet)) at_.limit.val
       position.val at_.fragmented spec))
     (kind : byteAt (FictionetSpec.Ip.slice (octets (bytes packet)) position.val
-        (at_.limit.val - position.val)) 0 = 128)
-    (short : at_.limit.val ≤ 40 + 65535) :
+        (at_.limit.val - position.val)) 0 = 128) :
     ∃ r s', receive6.Ip.dispatch6 inst s packet at_ protocol position released = ok (r, s') ∧
       Dispatched6 bytes s m1 (octets (bytes packet)) at_.limit.val protocol.val position.val
         at_.fragmented at_.group r s' := by
@@ -356,7 +356,9 @@ theorem dispatch6_echo6 {Draft : Type} {draft : Draft → List U8} {Q S F H : Us
     have := (valid (optAddr spec)).2.1
     rw [c6bytes] at this
     exact this
-  have short' : (held bytes c.bytes).length ≤ 65535 + 40 := by
+  have short' : (held bytes c.bytes).length ≤ 2 ^ 32 - 1 := by
+    have bounded := inp.bounded
+    have header := inp.header
     rw [cb]
     simp only [FictionetSpec.Ip.slice, List.length_take, List.length_drop]
     omega
