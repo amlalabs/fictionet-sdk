@@ -107,7 +107,7 @@ def rustFrame (f : Http2.Frame) : Result (Option (http2.Frame × Bytes)) := do
     let p := f.payload
     let s ← mkSpan 0 p.length
     let n ← usize ps.length
-    ok (some (⟨stream, flags, .Settings ⟨s, n, ()⟩⟩, p))
+    ok (some (⟨stream, flags, .Settings ⟨s, n⟩⟩, p))
   | .goaway last e dbg =>
     let s ← mkSpan 0 dbg.length
     let l ← UScalar.tryMk .U32 last
