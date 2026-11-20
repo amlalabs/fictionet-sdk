@@ -14,19 +14,21 @@ https://www.modbus.org/file/secure/messagingimplementationguide.pdf
 These are Modbus Organization documents, not RFCs. The table includes
 mandatory field tables and diagrams as well as MUST/MUST NOT prose.
 Names are in `Spec`; wire predicates named `Modbus` belong to the imported
-protocol specification. The lower-layer behavioral duties explicitly
-listed as comments in `TransportRequirements` remain prose obligations;
-this table does not claim that those comments are proved predicates.
+protocol specification. The connection rules of the layer below (access
+control, the two pools, eviction, closing) are the predicate `Managed`,
+stated with the protocol's `Modbus.AcceptConnection`,
+`Modbus.OpenClientConnection`, `Modbus.ConnectionClose` and
+`Modbus.ClientConnectionLifetime`.
 
 | Source section | Mandatory requirement | Definition stating it |
 | --- | --- | --- |
 | APP 4.1-4.2, TCP 3.1.2-3.1.3 | Wire size, byte order, MBAP length/protocol, complete stream frames | `Modbus.decodeRequest`, `Modbus.decodeResponse`, `Modbus.decodeFrame`, `Modbus.encodeAdu`; protocol boundary below |
 | APP 4.3-4.4 | Device-mapped data, address bounds, aliases and confined effects | `DataModel.WellFormed`, `AddressOk`, `Confined`, `Written`, `Executes` |
-| APP 4.5, 7 | Function support, parameter/address checks and actual execution determine replies | `Supported`, `FunctionAllowed`, `SyntaxRefusal`, `Transition.unsupported`, `Transition.rejected`, `Transition.addressError`, `Transition.valueError`, `Transition.success`, `Transition.failure` |
-| APP 5, Annex A | Only assigned/public or external user-defined services; no public override | `Supported`, `Capabilities.extension`, `Executes`, `FailureEffect` |
+| APP 4.1, 4.5, 7; TCP 4.4.2.2 | An invalid function code gets 01; function support, then data value (03), then data address (02), then actual execution determine replies | `Indication.invalidFunction`, `Transition.invalidFunction`, `Supported`, `FunctionAllowed`, `SyntaxRefusal`, `Transition.unsupported`, `Transition.rejected`, `Transition.addressError`, `Transition.valueError`, `Transition.success`, `Transition.failure`; `Interface.RefusalRefines`, `Interface.IndicationAnswered` |
+| APP 5, Annex A | Only assigned public or external user-defined services; no public override; reserved and unassigned codes get 01 | `Supported`, `Capabilities.extension`, `Executes`, `FailureEffect`, `SyntaxRefusal` |
 | APP 6.1-6.4 | Read permitted quantities and exact mapped bit/register values | `Request.FieldsValid`, `AddressOk`, `Executes`, `ResponseMatches` |
 | APP 6.5-6.6 | Write single coil/register then echo address and value | `Request.Valid`, `Written`, `Executes`, `ResponseMatches` |
-| APP 6.7-6.10, 6.13 | Serial-only operations have no direct TCP service | `FunctionAllowed`, `Transition.serialOnly`, `Transition.invalid`, `Supported` |
+| APP 6.7-6.10, 6.13 | Engine limit, not a rule of the documents: the functions marked "(Serial Line only)" are neither served nor sent; a request for one is an unsupported function and gets 01 [APP 7; TCP 4.4.2.2] | `FunctionAllowed`, `Transition.serialOnly`, `Transition.invalid`, `Supported` |
 | APP 6.11-6.12 | Bounded multiple writes and echoed start/quantity | `Request.FieldsValid`, `Written`, `Executes`, `ResponseMatches` |
 | APP 6.14-6.15 | Reference type 6, sequential file groups, bounded PDUs, matched read groups and complete write echo | `Request.FieldsValid`, `Request.staticAddressOk`, `FileAddressOk`, `Executes`, `ResponseMatches`; byte counts in `Modbus.decodeRequest` and `Modbus.decodeResponse` |
 | APP 6.16 | Mask-write formula and mask/address echo | `Executes`, `ResponseMatches` |
@@ -37,25 +39,25 @@ this table does not claim that those comments are proved predicates.
 | APP 6.21 | Stream starts at zero; subsequent requests use previous Next Object Id | `StreamSession`, `Transition.startStream`, `Transition.continueStream`, `acceptResponse` |
 | APP 6.21 | A page repeats no object of its stream, continues at an object not yet returned, and a complete stream holds the mandatory objects | `StreamSession.after`, `PageOk`, `StreamOk`, `Transition.response`, `Transition.badResponse` |
 | APP 6.21 | Unknown stream object restarts; unknown individual object gets 02; final/individual Next Object Id zero | `streamObjects`, `AddressOk`, `DevIdExecutes` |
-| APP 7, TCP 4.4.2.5 | Exceptions reflect actual service failure; acknowledge/busy programming cases are restricted | `Transition.failure`, `Transition.memoryParity`, `Transition.programming`, `GoodResponse` |
+| APP 4.1, 7; TCP 4.4.2.5 | Exceptions reflect actual service failure; 05 and 06 for programming commands, which only a user-defined function can be; 08 for the file functions; a client reads the codes of the table that a server may give for its request | `Transition.failure`, `Transition.memoryParity`, `Transition.programming`, `GoodResponse`, `Modbus.Request.raises` |
 | TCP 3.1.3 | Response echoes transaction and unit identifiers, protocol zero | `responseOutput`, `Slot`, `Modbus.ResponseAdu` |
 | TCP 4.1, 4.2.1.2 | Always listen on 502 alongside configured service port | `TransportRequirements.listens`, `TransportRequirements.defaultCorrect` |
-| TCP 4.1, 4.2.3 | Optional security mode forbids unauthorized hosts | `TransportRequirements` behavioral duty; formal admission is `Modbus.ConnectionAuthorized`, `Modbus.AcceptConnection` |
-| TCP 4.2.1.1, rule 2 | Accept peer close and retire affected transactions | `Transition.close`, `close`; connection lifetime policy in `TransportRequirements` |
+| TCP 4.1, 4.2.3 | Optional security mode forbids unauthorized hosts | `TransportRequirements.policy`, `ManagedStep`, `Managed`; `Modbus.ConnectionAuthorized` |
+| TCP 4.2.1.1, rule 2 | Accept peer close and retire affected transactions | `Transition.close`, `close`, `Closer`, `ManagedStep` |
 | TCP 4.2.1.1, rule 4; 4.4.1.2 | Outstanding identifiers unique on each connection, independent across connections | `FreeTid`, `Matches`, `Transition.submit`, `Transition.retry` |
-| TCP 4.2.1.1, rules 5-6 | Separate roles and one transmitted ADU per TCP PDU | `Connection.role`, `Open`, `TcpOutput`, `TransportRequirements` behavioral duty; `Modbus.SeparateFlows`, `Modbus.OneAduPerSegment` |
-| TCP 4.2.1.1 | Handle resource exhaustion, protected priority pool, configured IP slots/per-peer maxima, admission and ordinary eviction | `TransportRequirements` behavioral duty; formal rules in `Modbus.ConnectionPolicy.WellFormed`, `Modbus.AcceptConnection`, `Modbus.OpenClientConnection` |
+| TCP 4.2.1.1, rules 5-6 | Separate roles and one transmitted ADU per TCP PDU | `Connection.role`, `Open`, `TcpOutput`, `Interface.OutboundBytes`; `Modbus.SeparateFlows`, `Modbus.OneAduPerSegment` |
+| TCP 4.2.1.1 | Handle resource exhaustion, protected priority pool, configured IP slots/per-peer maxima, admission and eviction of the oldest ordinary connection | `TransportRequirements.management`, `TransportRequirements.policy`, `TransportRequirements.policyOk`, `Connection.managed`, `RoomMade`, `ManagedStep`, `Managed`; `Modbus.AcceptConnection`, `Modbus.OpenClientConnection`, `Modbus.ConnectionClose` |
 | TCP 4.2.1.1 | Reserve a configured engine connection row before reporting accepted opens | `TransportRequirements.connectionLimit`, `ConnectionRoom`, `Transition.opened`, `Capacity.connections_bounded` |
-| TCP 4.2.1.2 | Client remote service port, distinct local ports above 1024, fresh handles | `Transition.opened`; connection establishment/lifetime in `TransportRequirements` |
+| TCP 4.2.1.2 | Client remote service port, distinct local ports above 1024, fresh handles; a connection stays open during its communications and the client closes it when they end | `Transition.opened`, `ManagedStep`, `Managed`; `Modbus.ClientConnectionLifetime` |
 | TCP 4.3.2 | Socket buffers below driver resources | `TransportRequirements.flowControl` |
 | TCP 4.1, 4.3.2; APP 7; TCP 4.4.2.5 | Stop consuming TCP input when output is full; admitted work holds the output place its reply, retry or continuation needs; retain every required reply | `Config.tcpLimit`, `held`, `TcpRoom`, `Interface.ReadRoom`, `Interface.Engine.FeedRoom`, `Interface.Engine.Read`, `Interface.RecvBuffer.Incomplete`, `Interface.Engine.Driver` |
-| TCP 4.3.3.1 | Configure address, subnet and nonzero on-link gateway or local/loopback fallback | `TransportRequirements.localAddress`, `TransportRequirements.subnetMask`, `TransportRequirements.gatewayNonzero`, `TransportRequirements.gatewayOnLink`; class/mask validation in `Modbus.IpConfigurationOk` |
+| TCP 4.3.3.1 | Configure address, class-consistent subnet mask and nonzero on-link gateway or local/loopback fallback | `TransportRequirements.localAddress`, `TransportRequirements.subnetMask`, `TransportRequirements.defaultGateway`, `TransportRequirements.ip`; `Modbus.IpConfigurationOk` |
 | TCP 4.4.1.1-4.4.1.2 | Destination/context retained; client capacity declared and bounded; reject demands when full | `Pending`, `requestOutput`, `Config.limits`, `Transition.full` |
 | TCP 4.4.1.2 | Direct unit FF or zero; valid gateway serial unit | `UnitIdOk`, `Transition.submit` |
 | TCP 4.4.1.3 | Unmatched responses discarded on the receiving connection | `Matches`, `Transition.unmatched` |
-| TCP 4.4.1.3 | Matched responses checked for protocol, function and format; normal and exception replies positive; direct unit discarded | `GoodResponse`, `ResponseMatches`, `UnitEchoed`, `Confirms`, `Transition.responseProtocol`, `Transition.response`, `Transition.badResponse`, `Transition.codecResponseError`, `acceptResponse` |
+| TCP 4.4.1.3; APP 4.1 | Matched responses checked for protocol, function and format, the exception code included; normal and exception replies positive; direct unit discarded | `GoodResponse`, `ResponseMatches`, `UnitEchoed`, `Confirms`, `Transition.responseProtocol`, `Transition.response`, `Transition.badResponse`, `Transition.codecResponseError`, `acceptResponse` |
 | TCP 4.4.1.4 | Timeout includes transport/device delay; retry timeout exceeds reasonable response time | `Config.reasonableResponseMs`, `Config.retryDelay`, `Transition.sendOk`, `expireOne`, `tick` |
-| TCP 4.4.2.1-4.4.2.2 | Declared server capacity; full server answers 06 before service checks; bad protocol discarded | `Config.limits`, `Transition.busyDecoded`, `Transition.busyRejected`, `Transition.wrongProtocol` |
+| TCP 4.4.2.1-4.4.2.2 | Declared server capacity; full server answers 06 before service checks; bad protocol and bad MBAP discarded | `Config.limits`, `Transition.busyDecoded`, `Transition.busyRejected`, `Transition.busySerial`, `Transition.busyInvalid`, `Transition.wrongProtocol`, `Transition.unusableDiscard` |
 | TCP 4.4.2.3-4.4.2.4 | Backend implements actual application service/data effects | `Invocation`, `Waiting`, `Executes`, `Transition.success`, `Transition.application` |
 | TCP 4.4.2.5 | Reply on saved connection with saved unit/TID; context freed when sent | `Slot`, `responseOutput`, `Transition.queueResponse`, `drainTcp` |
 | TCP 4.4 diagrams | Every queued service/response progresses when consumers progress | `Run`, `Progress`, `ConsumersFair`, `Conforms` |
@@ -120,8 +122,8 @@ not coalesce multiple ADUs into one TCP PDU [TCP 4.2.1.1 rules 4-6]. Receiving
 still handles splitting and coalescing by a peer. TCP retransmission, keepalive,
 socket configuration and IP configuration belong to that component, not to a
 Modbus response timer. Port and connection obligations are not waived by this
-boundary. Pools/access control apply when automatic management is selected;
-they are described in `TransportRequirements`, not silently replaced by close.
+boundary. Access control, and under automatic management the two pools and
+their eviction rule, are the predicate `Managed`.
 The provider reserves an engine row before reporting `.opened`
 (`ConnectionRoom`). Its configured `connectionLimit` bounds live rows;
 configuration itself has no upper bound. An automatic eviction reports the
@@ -147,8 +149,9 @@ All public TCP functions defined in [APP] are covered: 1-6, 15, 16, 20-24,
 and 43/14. Serial-only 7, 8, 11, 12, 17 have no TCP service [APP 6.7-6.10,
 6.13]; an `other` request for them gets 01. Serial framing/CRC, broadcast
 execution on a serial bus, and gateway forwarding are jobs of other endpoints.
-A client can address a gateway and receives all exception bytes, including
-0A/0B; this direct server never fabricates gateway exceptions. CiA semantics of
+A client can address a gateway and receives the exception codes a server may
+give its request, a gateway's 0A/0B among them (`GoodResponse`); this direct
+server never fabricates gateway exceptions. CiA semantics of
 43/13 and private function semantics are defined outside these documents
 [APP 5, 6.19-6.20, Annex B]; their execution is an explicit application-supplied
 relation confined to those constructors. Their standard Modbus transaction,
@@ -163,14 +166,18 @@ whether to send another demand belongs to the application [TCP 4.4.2.5].
 There is no replay cache: receiving a repeated request is another transaction,
 so retrying a write need not provide exactly-once execution.
 
-Data/address error precedence follows the alternatives in [APP 4.5 figure 9]
-and the per-function diagrams. A syntax/value error may get 02 only when a
-complete parsed address operand actually fails against the device; otherwise
-03. Function support and resource checks precede service processing. Undefined
-PDUs (no function, invalid request function, impossible framing/oversize) have
-no specified exchange: the codec can report `unusable`, allowing discard or
-connection close. A parseable rejected request can instead receive the stated
-exception. Nothing turns a malformed frame into a successful request.
+Data/address error precedence follows the per-function diagrams, as the
+protocol's `Modbus.RaisesFor` and `Modbus.RequestStep` do: a value, quantity,
+byte count or length error is 03 before any address check, a static address
+error is 02 [APP figures 11-16, 21-22, 24-27]. Function support and resource
+checks precede service processing. An invalid function code (0 or 128-255)
+and a reserved or unassigned one get 01 [APP 4.1, 5; TCP 4.4.2.2]. Every PDU
+of a well-formed ADU is answered (`Interface.IndicationAnswered`). Only a
+frame the stream reader refused is `unusable`, and it is discarded
+[TCP figure 16]. Nothing turns a malformed frame into a successful request.
+This engine's client offers none of the "(Serial Line only)" functions, also
+not to a gateway target: an engine limit, which no sentence of the documents
+forbids.
 
 Device identification objects have a configured order, since [APP 6.21] does
 not prescribe increasing identifiers. Segments are nonempty prefixes containing
@@ -268,8 +275,9 @@ structure Capabilities where
   supportsIdentification : Bool
   overlay : Item → Item → Prop
   extension : DataModel → Request → DataModel → NormalResponse → Prop
-  /-- Device-defined programming services [APP 7, codes 05 and 06].
-  This predicate does not alter any public function's semantics. -/
+  /-- Device-defined programming commands [APP 7, codes 05 and 06]. Only a
+  user-defined function can be one: no Error row of [APP 6] lists 05
+  (`Modbus.Request.raises`). -/
   programming : Request → Bool
 
 /-- Actual support, including the fixed serial-only exclusions [APP 6.7-6.10,
@@ -408,9 +416,7 @@ def Executes (c : Capabilities) (m : DataModel) (q : Request)
 /-- TCP subset of protocol `Modbus.RequestError`. Byte/length errors have
 already been detected by the codec [APP 4.1, 6, 7]. -/
 inductive RequestError where
-  | invalidFunctionCode (fc : Nat)
-  | pduTooLong
-  | unassignedFunctionCode | addressOutOfRange
+  | unassignedFunctionCode | reservedFunctionCode | addressOutOfRange
   | lengthMismatch | quantityOutOfRange | byteCountMismatch | byteCountOutOfRange
   | illegalCoilValue | reservedMeiType | illegalReadDevIdCode | devIdLengthMismatch
   | responseTooLong
@@ -434,27 +440,38 @@ def ProbeOk (m : DataModel) : AddressProbe → Prop
   | .file ref f a n => FileAddressOk m ref f a n
   | .individualObject oid => (m.deviceObjects oid).isSome
 
-/-- The three classes of indication supplied by the codec [APP 4.1, 7].
-`unusable` represents framing/no-function/undefined PDU cases with no specified
-reply. A malformed but answerable PDU is `rejected`, not `unusable`. -/
+/-- The classes of indication supplied by the codec [APP 4.1, 7;
+TCP 4.4.2.2]. Every PDU of a well-formed ADU is answerable. `unusable` is
+only the header of a frame the stream reader refused [TCP figure 16], or a
+PDU of no ADU (empty, or over 253 bytes). -/
 inductive Indication where
   | decoded (q : Request)
   | rejected (fc : Fin 128) (reason : RequestError) (probes : List AddressProbe)
   /-- Projection of the protocol's serial-only request constructors
   [APP 6.7-6.10, 6.13]. No serial service is executed on TCP. -/
   | serialOnly (fc : Nat)
+  /-- A function byte no request carries: 0 or 128-255 [APP 4.1]. "The
+  function code is first controlled : in case of invalidity a MODBUS
+  exception response is built (Exception code 1 : Invalid function)"
+  [TCP 4.4.2.2]. -/
+  | invalidFunction (fcb : Byte)
   | unusable
 
 /-- Mandatory syntax refusal unless the function is unsupported, which is
-checked first [APP 4.5, figures 11-30; TCP 4.4.2.2]. Generic figure 9 allows
-address-before-value; malformed requests with no failing parsed operand
-cannot get a fabricated address error. -/
+checked first [APP 4.5; TCP 4.4.2.2]. The per-function diagrams check the
+data value (03) before the data address (02) [APP figures 11-16, 21-22,
+24-27], as `Modbus.RaisesFor` does, so a value, quantity, byte count or
+length error is 03 whatever its address operand. A static address error is
+02. No diagram names the exception for a Read File Record whose expected
+response is too long [APP 6.14]: `Modbus.RaisesFor` allows 02 and 03, and
+this engine sends 02 only when a parsed operand fails on the device. -/
 def SyntaxRefusal (m : DataModel) (reason : RequestError)
     (probes : List AddressProbe) (code : Byte) : Prop :=
   match reason with
-  | .reservedMeiType | .invalidFunctionCode _ | .unassignedFunctionCode => code = 1
+  | .reservedMeiType | .unassignedFunctionCode | .reservedFunctionCode => code = 1
   | .addressOutOfRange => code = 2 ∧ ∃ p ∈ probes, ¬ProbeOk m p
-  | _ => code = 3 ∨ (code = 2 ∧ ∃ p ∈ probes, ¬ProbeOk m p)
+  | .responseTooLong => code = 3 ∨ (code = 2 ∧ ∃ p ∈ probes, ¬ProbeOk m p)
+  | _ => code = 3
 
 /-- A rejected response, corresponding to any `Modbus.ResponseError`.
 The codec distinguishes the detailed causes; all terminate the matched
@@ -513,10 +530,16 @@ structure Connection where
   role : Role
   isOpen : Bool
 
+/-- Who manages the TCP connections: the TCP connection management module,
+with its two pools, or the user application [TCP 4.2.1.1]. -/
+inductive ConnectionManagement where
+  | automatic | explicit
+  deriving DecidableEq
+
 /-- Binding contract for the separate TCP/IP management component.
 Socket flags and IP fields are requirements, not tunable engine bypasses.
-The optional automatic manager additionally implements the pools described
-below [TCP 4.1, 4.2.1, 4.3.2-3]. -/
+Its behavior on connection requests and closes is `Managed`
+[TCP 4.1, 4.2.1, 4.2.3, 4.3.2-3]. -/
 structure TransportRequirements where
   /-- Configured provider capacity for live connection rows. The provider
   reserves one row before reporting an open; an eviction reports the old
@@ -528,11 +551,22 @@ structure TransportRequirements where
   servicePort : Nat
   listens : 502 ∈ listeningPorts ∧ servicePort ∈ listeningPorts
   portRange : 1 ≤ servicePort ∧ servicePort < 65536
+  /-- Every listening port is a TCP port (`Modbus.ListeningPortsOk`). -/
+  portsInRange : ∀ p ∈ listeningPorts, 1 ≤ p ∧ p < 65536
   /-- Parameterizable service port, default 502 [TCP 4.1]. -/
   defaultPort : Nat := 502
   defaultCorrect : defaultPort = 502
-  /-- Nagle disabled, address reuse and keepalive enabled on both roles
-  [TCP 4.3.2 recommendations treated as required]. -/
+  /-- "Without explicit user requirement, it is recommended to implement
+  the automatic TCP connection management" [TCP 4.2.1.1 rule 1]. -/
+  management : ConnectionManagement
+  /-- Access control (security mode and its address list), the marked
+  devices of the priority pool with their slots and per-device maxima, and
+  the pool sizes [TCP 4.2.1.1, 4.2.3]. Under explicit management only its
+  access control applies. -/
+  policy : Modbus.ConnectionPolicy
+  policyOk : policy.WellFormed
+  /-- An engine choice: the three socket options [TCP 4.3.2] recommends
+  (TCP-NODELAY, SO-REUSEADDR, KEEPALIVE) are required of the transport. -/
   noDelay : Bool
   reuseAddress : Bool
   keepalive : Bool
@@ -541,28 +575,30 @@ structure TransportRequirements where
   sendBuffer : Nat
   driverResources : Nat
   flowControl : receiveBuffer < driverResources ∧ sendBuffer < driverResources
-  /-- IP configuration [TCP 4.3.3]. Addresses are IPv4 integers here;
-  actual IP transport and mask validation belong to the IP layer. -/
+  /-- IP configuration [TCP 4.3.3.1]: IPv4 addresses as integers. "The
+  Subnet Mask has to be consistent with the IP address class"; the default
+  gateway "has to be on the same subnet", "The value 0.0.0.0 is forbidden",
+  and with no gateway it is 127.0.0.1 or the local address
+  (`Modbus.IpConfigurationOk`). -/
   localAddress : Fin 4294967296
   subnetMask : Fin 4294967296
   defaultGateway : Fin 4294967296
-  gatewayNonzero : defaultGateway.val ≠ 0
-  gatewayOnLink : (defaultGateway.val &&& subnetMask.val) = (localAddress.val &&& subnetMask.val) ∨
-    defaultGateway.val = 2130706433 ∨ defaultGateway = localAddress
-  /- The integrator must also implement these behavioral requirements:
-  default automatic management unless explicitly requested otherwise; reuse
-  open connections and minimize connections to each remote; unique local
-  client ports above 1024; accept peer closes; close at communication end;
-  preserve each connection throughout its transactions; enable TCP's stated
-  loss-recovery algorithms and adapt establishment/keepalive timing to the
-  deployment [TCP 4.2.1.1-2, 4.3.2].
-  Automatic mode has configured limits, priority IPs and per-IP maxima.
-  Priority connections are never evicted locally. Authorized marked-device
-  requests within those maxima use the priority pool. Full non-priority
-  pools evict the oldest connection, preferring unused connections. Access
-  control, when enabled, refuses unauthorized peers [TCP 4.2.1.1-2, 4.2.3].
-  This component reports TCP errors (including keepalive/retransmit failures)
-  to `close`; it never turns a TCP retransmit into a new Modbus request. -/
+  ip : Modbus.IpConfigurationOk (UInt32.ofNat localAddress.val) (UInt32.ofNat subnetMask.val)
+    (UInt32.ofNat defaultGateway.val)
+  /- The connection rules of [TCP 4.2.1.1-2, 4.2.3] (access control, the
+  two pools, eviction, the closes a device may make, the client's duty to
+  close) are `Managed` below. The recommendations of [TCP 4.2.1.1] rules
+  1-3 are `Modbus.AutomaticManagementByDefault`,
+  `Modbus.ClientConnectionLifetime` and `Modbus.ClientConnectionsMinimal`.
+  This component also enables TCP's loss-recovery algorithms, adapts
+  establishment and keepalive timing to the deployment [TCP 4.3.2], and
+  reports TCP errors (keepalive and retransmission failures included) as a
+  `close`; it never turns a TCP retransmission into a new Modbus request. -/
+
+/-- The listening ports as the protocol states them [TCP 4.1]. -/
+theorem TransportRequirements.listeningPortsOk (t : TransportRequirements) :
+    Modbus.ListeningPortsOk t.servicePort t.listeningPorts :=
+  ⟨t.listens.2, t.listens.1, t.portsInRange⟩
 
 /-! ## State, timers and output queues [TCP 4.4] -/
 
@@ -915,12 +951,16 @@ def FunctionAllowed (c : Config) (s : State) (fc : Nat) (reason : RequestError) 
     | .illegalReadDevIdCode | .devIdLengthMismatch => c.caps.supportsIdentification = true
     | _ => True)
 
-/-- A fully processed response that can be positively confirmed. Exception
-codes are not restricted to the server's implemented exception set
-[TCP 4.4.1.3]. -/
+/-- A fully processed response that can be positively confirmed
+[TCP 4.4.1.3]. An exception response carries a code of the [APP 7] table
+that a server may give for the request [APP 4.1; `Modbus.Request.raises`,
+as `Modbus.decodeResponse` reads it]; any other is a response of incorrect
+format. The codes are not restricted to those this engine's own server
+sends: a gateway's 0A and 0B are among them. -/
 def GoodResponse (q : Request) : Response → Prop
   | .normal r => ResponseMatches q r
-  | .exception fc _ => fc = q.functionCode + 128
+  | .exception fc code => fc = q.functionCode + 128 ∧
+      ∃ x, Modbus.ExceptionCode.ofByte? code = some x ∧ q.toWire.raises x = true
 
 /-- A page continues its stream operation [APP 6.21;
 `Modbus.Client.receive`]: no object is returned twice, a continuation
@@ -1090,12 +1130,10 @@ inductive Transition (c : Config) : State → Input → Observation → State �
       Transition c s (.indication conn a) .none s
   | closedIndication (s conn a) (closed : ¬Open s conn .server) (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn a) .none s
-  /-- Unspecified undefined/framing cases may be discarded or closed;
-  neither is a successful Modbus exchange [APP 4.1; TCP 3.1.2]. -/
+  /-- "[Error on MBAP]" leads to "MB Indication discarded" [TCP figure 16]:
+  no reply, no transaction, nothing else. -/
   | unusableDiscard (s conn tid unit) (live : Open s conn .server) (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn ⟨tid, 0, unit, .unusable⟩) .none s
-  | unusableClose (s conn tid unit) (live : Open s conn .server) (outputRoom : TcpRoom c s) :
-      Transition c s (.indication conn ⟨tid, 0, unit, .unusable⟩) .none (close s conn)
   /-- Full server resources always give 06 before PDU service checks,
   on the original connection and with the original unit [APP 7;
   TCP 4.4.2.2]. Until output has room, the ADU stays at TCP [TCP 4.3.2]. -/
@@ -1112,6 +1150,22 @@ inductive Transition (c : Config) : State → Input → Observation → State �
       (outputRoom : TcpRoom c s) :
       Transition c s (.indication conn ⟨tid, 0, unit, .serialOnly fc⟩) .none
         { s with tcp := s.tcp ++ [responseOutput none conn tid unit (.exception (fc + 128) 6)] }
+  /-- An invalid function code is answered like any other request PDU: 06
+  when no transaction is free, else 01 [TCP 4.4.2.2]. The response function
+  code is the request byte with its most significant bit set, which a byte
+  of 128-255 has already [APP 4.1, 7; `Modbus.exceptionFcByte`]:
+  `fcb.val % 128 + 128`. -/
+  | busyInvalid (s conn tid unit fcb) (live : Open s conn .server)
+      (invalid : fcb.val = 0 ∨ 128 ≤ fcb.val) (full : c.serverLimit ≤ s.slots.length)
+      (outputRoom : TcpRoom c s) :
+      Transition c s (.indication conn ⟨tid, 0, unit, .invalidFunction fcb⟩) .none
+        { s with tcp := s.tcp ++
+            [responseOutput none conn tid unit (.exception (fcb.val % 128 + 128) 6)] }
+  | invalidFunction (s conn tid unit fcb) (live : Open s conn .server)
+      (invalid : fcb.val = 0 ∨ 128 ≤ fcb.val) (room : s.slots.length < c.serverLimit)
+      (outputRoom : TcpRoom c s) :
+      Transition c s (.indication conn ⟨tid, 0, unit, .invalidFunction fcb⟩) .none
+        (refuse s conn tid unit (fcb.val % 128) 1)
   | serialOnly (s conn tid unit fc) (live : Open s conn .server)
       (serial : fc ∈ [7, 8, 11, 12, 17]) (room : s.slots.length < c.serverLimit)
       (outputRoom : TcpRoom c s) :
@@ -1147,9 +1201,10 @@ inductive Transition (c : Config) : State → Input → Observation → State �
           slots := s.slots ++ [⟨s.nextKey, conn, tid, unit, .executing q⟩]
           backend := s.backend ++ [⟨s.nextKey, conn, q⟩] }
   /-- Address and stateful value errors require actual failing checks.
-  When both fail, figure 9 and the per-function diagrams permit either;
-  FIFO and identification figure 30 check addresses first [APP 4.5,
-  6.18, 6.21]. -/
+  The two stateful value checks follow the address check: the FIFO count
+  is read at the pointer address, and figure 30 checks the Object Id
+  before the Read Device ID code [APP 6.18, 6.21; `Modbus.RequestStep`].
+  So 02 is sent when the address fails, and 03 only when it holds. -/
   | addressError (s slot q) (waiting : Waiting s slot q) (bad : ¬AddressOk s.data q)
       (stateOk : s.wrongStateFor q.functionCode = false) :
       Transition c s (.processError slot.key 2) .none
@@ -1189,9 +1244,11 @@ inductive Transition (c : Config) : State → Input → Observation → State �
         (finish s slot s.data (.exception (q.functionCode + 128) 8))
   /-- Programming acknowledgement/busy is available only for actual
   device-defined programming commands, not as a substitute for processing
-  ordinary public requests [APP 7 codes 05-06; TCP 4.4.2.5]. -/
+  ordinary public requests [APP 7 codes 05-06; TCP 4.4.2.5]. Such a
+  command is a user-defined function: the Error rows of the public
+  functions, function 43 included, list 01-04 [APP 6.1-6.21]. -/
   | programming (s slot q code) (waiting : Waiting s slot q)
-      (extension : (∃ f d, q = .other f d) ∨ (∃ d, q = .canopenGeneralReference d))
+      (extension : ∃ f d, q = .other f d)
       (program : c.caps.programming q = true) (codeOk : code = 5 ∨ code = 6)
       (stateOk : s.wrongStateFor q.functionCode = false) :
       Transition c s (.programming slot.key code) .none
@@ -1231,8 +1288,8 @@ inductive Transition (c : Config) : State → Input → Observation → State �
   | responseProtocol (s conn a p) (live : Open s conn .client)
       (member : p ∈ s.pending) (matched : Matches p conn a.transactionId) (bad : a.protocolId ≠ 0) :
       Transition c s (.response conn a) .none (failPending s p .badProtocolId)
-  /-- Valid normal AND exception replies are positive confirmations;
-  exception code bytes are handed up unchanged. A direct unit is ignored;
+  /-- Valid normal AND exception replies are positive confirmations; the
+  exception code byte is handed up unchanged. A direct unit is ignored;
   a gateway unit is the serial device addressed, returned by the server
   [TCP 3.1.3, 4.4.1.3]. A stream page also continues its stream
   [APP 6.21]. -/
@@ -1308,6 +1365,116 @@ def Conforms (c : Config) (states : Nat → State) (inputs : Nat → Input)
 timestamp is accepted from a send or response [TCP 4.4.1.4]. -/
 def ClockFair (states : Nat → State) : Prop :=
   ∀ bound n, ∃ m, n ≤ m ∧ bound < (states m).now
+
+/-! ## TCP management [TCP 4.1, 4.2.1, 4.2.3]
+
+TCP management decides which connections exist. Its rules are the
+protocol's: `Modbus.ConnectionAuthorized`, `Modbus.AcceptConnection`,
+`Modbus.OpenClientConnection`, `Modbus.ConnectionClose` and
+`Modbus.ClientConnectionLifetime`, over its record of the engine's live
+connections. The engine sees the outcome as `opened` and `close` inputs.
+`Managed` says which of them a run may have. A refused connection request
+gives the engine no input.
+-/
+
+/-- TCP management's record of a live connection [TCP 4.2.1]. The remote is
+its IPv4 address, the key of access control and of the priority pool
+[TCP 4.2.1.1, 4.2.3]. Handles only increase (`Transition.opened`), so the
+handle orders the connections by establishment. A connection is unused
+when no client transaction, stream operation or server transaction holds
+it. -/
+def Connection.managed (x : Connection) (s : State) : Modbus.TcpConnection :=
+  { id := x.id
+    peer := UInt32.ofNat x.remote
+    localPort := x.localPort.val
+    remotePort := x.remotePort.val
+    role := match x.role with
+      | .client => .client
+      | .server => .server
+    openedAt := x.id
+    unused := !(s.pending.any (fun p => p.connection == x.id) ||
+      s.streams.any (fun st => st.connection == x.id) ||
+      s.slots.any (fun slot => slot.connection == x.id)) }
+
+/-- The live connections as TCP management records them. -/
+def State.managed (s : State) : List Modbus.TcpConnection :=
+  s.connections.map (fun x => x.managed s)
+
+/-- Who ended a connection: the network (a close request from the remote
+or a TCP error [TCP 4.2.1.1 rule 2, 4.2.2]), or this device. -/
+inductive Closer where
+  | network | device
+  deriving DecidableEq
+
+/-- `rule before after` holds from the state at step `n`, or from the state
+before the close this device made in the step just before to make room: the
+oldest connection of a full non-priority pool, or an unused client
+connection [TCP 4.2.1.1]. The engine takes that eviction as a `close`
+followed by the `opened`. -/
+def RoomMade (states : Nat → State) (inputs : Nat → Input) (closer : Nat → Closer) (n : Nat)
+    (rule : List Modbus.TcpConnection → List Modbus.TcpConnection → Prop) : Prop :=
+  rule (states n).managed (states (n + 1)).managed ∨
+  ∃ m victim, n = m + 1 ∧ inputs m = .close victim ∧ closer m = .device ∧
+    rule (states m).managed (states (n + 1)).managed
+
+/-- The connection inputs TCP management may give at step `n`
+[TCP 4.2.1.1-2, 4.2.3]. `closer n` is who ended the connection that a
+`close` at step `n` reports.
+* A server connection is reported open only for an authorized peer: "a
+  connection coming from an unknown IP address is closed" in security mode
+  [TCP 4.2.3]. Under automatic management `Modbus.AcceptConnection` accepts
+  it: a marked device within its maximum takes a connection of the priority
+  pool, and an unmarked device takes one of the other pool, whose oldest
+  connection is closed first when none is free [TCP 4.2.1.1].
+* A client connection is reported open as `Modbus.OpenClientConnection`
+  opens it: within the configured number, or in place of an unused one
+  [TCP 4.2.1.1-2].
+* A close is one `Modbus.ConnectionClose` allows: this device never closes
+  a connection of the priority pool. A client connection that this device
+  closes has no communication in progress: "The connection has to maintain
+  open during all the MODBUS communications" [TCP 4.2.1.2;
+  `Modbus.ClientConnectionLifetime`]. -/
+def ManagedStep (c : Config) (states : Nat → State) (inputs : Nat → Input)
+    (closer : Nat → Closer) (n : Nat) : Prop :=
+  let policy := c.transport.policy
+  let ports := c.transport.listeningPorts
+  match inputs n with
+  | .opened conn remote lp rp .server =>
+      let x : Modbus.TcpConnection :=
+        ⟨conn, UInt32.ofNat remote, lp.val, rp.val, .server, conn, true⟩
+      remote < 4294967296 ∧
+      Modbus.ConnectionAuthorized policy.securityMode policy.permission x.peer ∧
+      (c.transport.management = .automatic →
+        RoomMade states inputs closer n fun before after =>
+          Modbus.AcceptConnection policy ports before x after true)
+  | .opened conn remote lp rp .client =>
+      let x : Modbus.TcpConnection :=
+        ⟨conn, UInt32.ofNat remote, lp.val, rp.val, .client, conn, true⟩
+      remote < 4294967296 ∧
+      (c.transport.management = .automatic →
+        RoomMade states inputs closer n fun before after =>
+          Modbus.OpenClientConnection policy ports before x after true)
+  | .close conn =>
+      ∃ victim ∈ (states n).managed, victim.id = conn ∧
+        (c.transport.management = .automatic →
+          Modbus.ConnectionClose policy (closer n == .network) (states n).managed victim
+            (states (n + 1)).managed) ∧
+        (victim.role = .client →
+          Modbus.ClientConnectionLifetime victim.unused (closer n == .network) true)
+  | _ => True
+
+/-- TCP management's part of a run [TCP 4.2.1.1-2, 4.2.3]. Every connection
+input follows `ManagedStep`. "When the MODBUS communications are ended
+between a Client and a Server, the client has to initiate a connection
+closing of the connection used for these communications" [TCP 4.2.1.2]:
+`ended n conn` is the user application's word that its communications on
+client connection `conn` are ended at step `n`, and such a connection is
+then closed. -/
+def Managed (c : Config) (states : Nat → State) (inputs : Nat → Input)
+    (closer : Nat → Closer) (ended : Nat → Nat → Bool) : Prop :=
+  (∀ n, ManagedStep c states inputs closer n) ∧
+  ∀ n x, x ∈ (states n).connections → x.role = .client → ended n x.id = true →
+    ∃ m, n ≤ m ∧ inputs m = .close x.id
 
 /-! ## Source examples as engine checks
 
@@ -1432,6 +1599,26 @@ example (c : Config) : (exampleQueued c).tcp =
 example (c : Config) : (exampleFinished c).pending = [] ∧
     (exampleFinished c).confirmations = [] := by constructor <;> rfl
 
+-- TCP 4.2.1.1-2: the named run is one TCP management allows. Its one
+-- connection input opens a client connection from port 1025 to port 502
+-- within the configured number; no communication is declared ended.
+example (c : Config) (room : 0 < c.transport.policy.clientCapacity) :
+    Managed c (exampleStates c) exampleInputs (fun _ => .network) (fun _ _ => false) := by
+  refine ⟨fun n => ?_, fun n x _ _ ended => by cases ended⟩
+  match n with
+  | 0 =>
+    have ports : Modbus.ListeningPortsOk Modbus.defaultServerPort c.transport.listeningPorts :=
+      ⟨c.transport.listens.1, c.transport.listens.1, c.transport.portsInRange⟩
+    refine ⟨by decide, fun _ => Or.inl ?_⟩
+    show Modbus.OpenClientConnection c.transport.policy c.transport.listeningPorts []
+      ⟨1, UInt32.ofNat 1, 1025, 502, .client, 1, true⟩
+      [⟨1, UInt32.ofNat 1, 1025, 502, .client, 1, true⟩] true
+    simp [Modbus.OpenClientConnection, Modbus.TcpConnectionsOk, Modbus.PoolsOk,
+      Modbus.poolConnections, ports, c.transport.policyOk, room]
+    omega
+  | 1 | 2 | 3 | 4 | 5 => exact trivial
+  | n + 6 => exact trivial
+
 -- A named bad run attempts to report a different application value than received.
 private def exampleBadObservations (c : Config) (n : Nat) : Observation :=
   if n = 5 then
@@ -1448,9 +1635,18 @@ example : GoodResponse (.writeSingleRegister 1 3) (.normal (.writeSingleRegister
   exact ⟨rfl, rfl⟩
 example : ¬ GoodResponse (.writeSingleRegister 1 3) (.normal (.writeSingleRegister 1 4)) := by
   simp [GoodResponse, ResponseMatches]
-example : GoodResponse (.readCoils 0x04A1 1) (.exception 0x81 2) := by rfl
+example : GoodResponse (.readCoils 0x04A1 1) (.exception 0x81 2) :=
+  ⟨rfl, .illegalDataAddress, rfl, rfl⟩
 example : ¬ GoodResponse (.readCoils 0x04A1 1) (.exception 0x82 2) := by
   simp [GoodResponse, Request.functionCode]
+-- APP 4.1, 7: code 07 is not in the table, and 08 goes with the file functions.
+example : ¬ GoodResponse (.readCoils 0x04A1 1) (.exception 0x81 7) := by
+  rintro ⟨-, x, hx, -⟩
+  cases hx
+example : ¬ GoodResponse (.readCoils 0x04A1 1) (.exception 0x81 8) := by
+  rintro ⟨-, x, hx, hr⟩
+  cases hx
+  cases hr
 -- Identifiers are local to a connection and cannot be reused while pending.
 example (c : Config) : ¬ FreeTid (exampleAwaiting c) 1 0x1501 := by
   simp [FreeTid, exampleAwaiting, examplePending]
@@ -1504,13 +1700,16 @@ open Modbus.Interface (Codec CodecObligations exceptionPdu Header readStream)
 /-! ### Reading requests -/
 
 /-- The engine's error for a protocol request error ([APP] 4.1, 7).
-`empty` has none (no function code). The two Diagnostics errors have
-none: they belong to function 08, which is serial-only on TCP. -/
+`empty` and `pduTooLong` have none: no ADU carries such a PDU
+([TCP] 3.1.3). An invalid function code has its own indication,
+`invalidFunction`. The two Diagnostics errors have none: they belong to
+function 08, which is serial-only on TCP. -/
 def requestErrorOf : Modbus.RequestError → Option RequestError
   | .empty => none
-  | .pduTooLong => some .pduTooLong
-  | .invalidFunctionCode fc => some (.invalidFunctionCode fc)
+  | .pduTooLong => none
+  | .invalidFunctionCode _ => none
   | .unassignedFunctionCode => some .unassignedFunctionCode
+  | .reservedFunctionCode => some .reservedFunctionCode
   | .lengthMismatch => some .lengthMismatch
   | .quantityOutOfRange => some .quantityOutOfRange
   | .addressOutOfRange => some .addressOutOfRange
@@ -1575,11 +1774,12 @@ the engine consumes ([APP] 4.1, 4.5, 7; [TCP] 4.4.2.2).
 * A decoded request in the engine's domain is `decoded`.
 * A decoded serial-line request (07, 08, 11, 12, 17) is `serialOnly`, as
   is a Diagnostics request with a reserved sub-function or bad data.
+* An invalid function code, 0 or 128-255, is `invalidFunction` with the
+  function byte: it is answered 01 ([TCP] 4.4.2.2).
 * Any other decode error with a function code below 128 is `rejected`,
   with the engine's error and the operands of `probesOf`.
-* An error with no specified reply (`Modbus.RequestError.unanswered`: no
-  function code, over 253 bytes, invalid function code) may be `unusable`
-  instead. The engine may then discard it or close the connection. -/
+* A PDU no ADU carries (`Modbus.RequestError.unanswered`: no function
+  code, or over 253 bytes) is `unusable`. -/
 inductive IndicationOf (pdu : Bytes) : Indication → Prop where
   | decoded {w : Modbus.Request} {q : Request} (h : Modbus.decodeRequest pdu = .ok w)
       (hq : Request.ofWire? w = some q) : IndicationOf pdu (.decoded q)
@@ -1588,6 +1788,9 @@ inductive IndicationOf (pdu : Bytes) : Indication → Prop where
   | serialRejected {e : Modbus.RequestError} (h : Modbus.decodeRequest pdu = .error e)
       (he : e = .reservedSubfunction ∨ ∃ sub, e = .illegalDiagnosticData sub) :
       IndicationOf pdu (.serialOnly 8)
+  | invalid {fcb : Byte} {d : Bytes} (hp : pdu = fcb :: d)
+      (h : Modbus.decodeRequest pdu = .error (.invalidFunctionCode fcb.val)) :
+      IndicationOf pdu (.invalidFunction fcb)
   | rejected {fcb : Byte} {d : Bytes} {e : Modbus.RequestError} {e' : RequestError}
       (hp : pdu = fcb :: d) (hfc : fcb.val < 128) (h : Modbus.decodeRequest pdu = .error e)
       (he : requestErrorOf e = some e') : IndicationOf pdu (.rejected ⟨fcb.val, hfc⟩ e' (probesOf pdu))
@@ -1602,44 +1805,61 @@ theorem IndicationOf.serialOnly_listed {pdu : Bytes} {fc : Nat}
   | serialOnly _ hq => simpa [Modbus.serialLineOnlyCodes] using Request.ofWire?_eq_none hq
   | serialRejected => simp
 
+/-- An invalid-function indication carries a byte no request has, the
+condition of `Transition.invalidFunction` and `Transition.busyInvalid`
+([APP] 4.1). -/
+theorem IndicationOf.invalid_code {pdu : Bytes} {fcb : Byte}
+    (h : IndicationOf pdu (.invalidFunction fcb)) : fcb.val = 0 ∨ 128 ≤ fcb.val := by
+  cases h with
+  | invalid hp hd =>
+    obtain ⟨fcb', d', hp', -, hv⟩ := Modbus.Interface.decodeRequest_error_invalid hd
+    rw [hp] at hp'
+    cases hp'
+    exact hv
+
 /-- One deterministic classification, the one a codec adapter can use. -/
 def indicationOf (pdu : Bytes) : Indication :=
-  match Modbus.decodeRequest pdu with
-  | .ok w => (Request.ofWire? w).elim (.serialOnly w.functionCode) .decoded
-  | .error e =>
-    if e.unanswered then .unusable
-    else match pdu, requestErrorOf e with
-      | fcb :: _, some e' =>
-          if h : fcb.val < 128 then .rejected ⟨fcb.val, h⟩ e' (probesOf pdu) else .unusable
-      | _, _ => .serialOnly 8
+  match pdu, Modbus.decodeRequest pdu with
+  | _, .ok w => (Request.ofWire? w).elim (.serialOnly w.functionCode) .decoded
+  | [], .error _ => .unusable
+  | fcb :: _, .error (.invalidFunctionCode _) => .invalidFunction fcb
+  | fcb :: _, .error e =>
+    match requestErrorOf e with
+    | some e' =>
+        if h : fcb.val < 128 then .rejected ⟨fcb.val, h⟩ e' (probesOf pdu) else .unusable
+    | none => if e.unanswered then .unusable else .serialOnly 8
 
 theorem indicationOf_sound (pdu : Bytes) : IndicationOf pdu (indicationOf pdu) := by
-  unfold indicationOf
-  split
-  · next w h =>
-    cases hq : Request.ofWire? w with
-    | none => exact .serialOnly h hq
-    | some q => exact .decoded h hq
-  · next e h =>
-    by_cases hu : e.unanswered = true
-    · simp only [hu, ite_true]; exact .unusable h hu
-    · have hu' : e.unanswered = false := by simpa using hu
-      simp only [hu', Bool.false_eq_true, ite_false]
-      cases pdu with
-      | nil =>
-        have : Modbus.decodeRequest [] = .error .empty := rfl
-        rw [this] at h; cases h; simp [Modbus.RequestError.unanswered] at hu
-      | cons fcb d =>
-        cases hr : requestErrorOf e with
-        | some e' =>
-          by_cases hfc : fcb.val < 128
-          · simp only [hfc, dite_true]; exact .rejected rfl hfc h hr
-          · exfalso
-            rcases Modbus.Interface.decodeRequest_error_highBit (by omega) h with rfl | rfl <;>
-              simp [Modbus.RequestError.unanswered] at hu
-        | none =>
-          apply IndicationOf.serialRejected h
-          cases e <;> simp_all [requestErrorOf, Modbus.RequestError.unanswered]
+  cases pdu with
+  | nil =>
+    have h : Modbus.decodeRequest [] = .error .empty := rfl
+    simp only [indicationOf, h]
+    exact .unusable h rfl
+  | cons fcb d =>
+    cases h : Modbus.decodeRequest (fcb :: d) with
+    | ok w =>
+      simp only [indicationOf, h]
+      cases hq : Request.ofWire? w with
+      | none => exact .serialOnly h hq
+      | some q => exact .decoded h hq
+    | error e =>
+      cases e
+      all_goals simp only [indicationOf, h, requestErrorOf, Modbus.RequestError.unanswered,
+        ite_true, ite_false, Bool.false_eq_true]
+      all_goals first
+        | exact .unusable h rfl
+        | exact .serialRejected h (Or.inl rfl)
+        | exact .serialRejected h (Or.inr ⟨_, rfl⟩)
+        | (obtain ⟨fcb', d', hp, hn, -⟩ := Modbus.Interface.decodeRequest_error_invalid h
+           cases hp
+           subst hn
+           exact .invalid rfl h)
+        | (by_cases hfc : fcb.val < 128
+           · simp only [hfc, dite_true]
+             exact .rejected rfl hfc h rfl
+           · exfalso
+             rcases Modbus.Interface.decodeRequest_error_highBit (by omega) h with he | he <;>
+               cases he)
 
 /-- The envelope of an ADU's header around a payload ([TCP] 3.1.3). -/
 def EnvelopeOf {α : Type} (a : Modbus.Adu) (x : α) (env : Envelope α) : Prop :=
@@ -1802,7 +2022,7 @@ theorem encodeWith_complete {c : Codec} (h : CodecObligations c) {out : TcpOutpu
       obtain ⟨b0, hb0⟩ := Option.isSome_iff_exists.mp
         (h.encodeNormalComplete _ (hb.1.elim fun q hq => ⟨q, b, hq⟩))
       obtain ⟨q, hq⟩ := (h.encodeNormalSound _ _ hb0).1
-      have hl := Modbus.Interface.decodeResponse_length hq.1
+      have hl := Modbus.Interface.decodeResponse_length hq
       simp only [hr, Response.toWire, hb0, Option.bind_some]
       exact adu b0 hl.1 hl.2
     | exception fc code =>
@@ -1883,6 +2103,7 @@ theorem indication_enabled (c : Config) (s : State) (conn : Nat) (env : Envelope
     (outputRoom : TcpRoom c s)
     (hv : ∀ q, env.pdu = .decoded q → q.Valid)
     (hs : ∀ fc, env.pdu = .serialOnly fc → fc ∈ [7, 8, 11, 12, 17])
+    (hi : ∀ fcb, env.pdu = .invalidFunction fcb → fcb.val = 0 ∨ 128 ≤ fcb.val)
     (hp : ∀ fc probes, env.pdu = .rejected fc .addressOutOfRange probes →
       ∃ p ∈ probes, ¬ProbeOk s.data p) :
     Enabled c s (.indication conn env) := by
@@ -1896,6 +2117,8 @@ theorem indication_enabled (c : Config) (s : State) (conn : Nat) (env : Envelope
         | rejected fc reason probes =>
           exact ⟨_, _, .busyRejected s conn tid unit fc reason probes live full outputRoom⟩
         | serialOnly fc => exact ⟨_, _, .busySerial s conn tid unit fc live (hs fc rfl) full outputRoom⟩
+        | invalidFunction fcb =>
+          exact ⟨_, _, .busyInvalid s conn tid unit fcb live (hi fcb rfl) full outputRoom⟩
         | unusable => exact ⟨_, _, .unusableDiscard s conn tid unit live outputRoom⟩
       · have room : s.slots.length < c.serverLimit := by omega
         cases ind with
@@ -1915,13 +2138,16 @@ theorem indication_enabled (c : Config) (s : State) (conn : Nat) (env : Envelope
                 obtain ⟨p, hp1, hp2⟩ := hp fc probes rfl
                 exact ⟨2, rfl, p, hp1, hp2⟩
               | reservedMeiType => exact ⟨1, rfl⟩
-              | invalidFunctionCode _ => exact ⟨1, rfl⟩
               | unassignedFunctionCode => exact ⟨1, rfl⟩
-              | _ => exact ⟨3, Or.inl rfl⟩
+              | reservedFunctionCode => exact ⟨1, rfl⟩
+              | responseTooLong => exact ⟨3, Or.inl rfl⟩
+              | _ => exact ⟨3, rfl⟩
             obtain ⟨code, hcode⟩ := this
             exact ⟨_, _, .rejected s conn tid unit fc reason probes code live room allowed hcode outputRoom⟩
           · exact ⟨_, _, .rejectedUnsupported s conn tid unit fc reason probes live room allowed outputRoom⟩
         | serialOnly fc => exact ⟨_, _, .serialOnly s conn tid unit fc live (hs fc rfl) room outputRoom⟩
+        | invalidFunction fcb =>
+          exact ⟨_, _, .invalidFunction s conn tid unit fcb live (hi fcb rfl) room outputRoom⟩
         | unusable => exact ⟨_, _, .unusableDiscard s conn tid unit live outputRoom⟩
     · exact ⟨_, _, .wrongProtocol s conn ⟨tid, pid, unit, ind⟩ live hpid outputRoom⟩
   · exact ⟨_, _, .closedIndication s conn ⟨tid, pid, unit, ind⟩ live outputRoom⟩
@@ -1935,9 +2161,66 @@ theorem ServerInbound.enabled (c : Config) (s : State) (conn : Nat) {a : Modbus.
       ∃ p ∈ probes, ¬ProbeOk s.data p) :
     Enabled c s (.indication conn env) := by
   obtain ⟨ind, hind, -, -, -, hpdu⟩ := h
-  refine indication_enabled c s conn env outputRoom (fun q hq => ?_) (fun fc hf => ?_) hp
+  refine indication_enabled c s conn env outputRoom (fun q hq => ?_) (fun fc hf => ?_)
+    (fun fcb hf => ?_) hp
   · rw [hpdu] at hq; subst hq; exact hind.decoded_valid
   · rw [hpdu] at hf; subst hf; exact hind.serialOnly_listed
+  · rw [hpdu] at hf; subst hf; exact hind.invalid_code
+
+/-! ### The engine's server refines the protocol's
+
+Stated properties, for the proofs to meet. The protocol's server is
+`Modbus.ServerStep`: after the MBAP check, 06 when no transaction is free,
+else `Modbus.RegularStep` ([TCP] 4.4.2.2). -/
+
+/-- A protocol server that shows the engine's function support, device
+state and transactions in use. The engine is no gateway, serves no
+serial-line function, and is never in Listen Only Mode, a serial-line
+state ([APP] 6.8.1). -/
+def ServerView (c : Config) (s : State) (ps : Modbus.Server) : Prop :=
+  (∀ fc, ps.caps.supportsFunction fc =
+    (c.caps.supportsFunction fc && decide (fc ∉ [7, 8, 11, 12, 17]))) ∧
+  ps.caps.supportsMei 0x0D = c.caps.supportsCanopen ∧
+  ps.caps.supportsMei 0x0E = c.caps.supportsIdentification ∧
+  ps.caps.isGateway = false ∧ ps.caps.maxServerTransactions = c.serverLimit ∧
+  ps.openTransactions = s.slots.length ∧ ps.wrongStateFor = s.wrongStateFor ∧
+  ps.comm.listenOnly = false
+
+/-- The step answered the indication with the exception `fc`, `code`: a
+busy reply in the output queue, or a refused transaction ready to send
+([TCP] 4.4.2.2, 4.4.2.5). -/
+def RepliedException (s t : State) (conn : Nat) (env : Envelope Indication)
+    (fc : Nat) (code : Byte) : Prop :=
+  t.tcp = s.tcp ++
+    [responseOutput none conn env.transactionId env.unitId (.exception fc code)] ∨
+  ∃ key, t.slots = s.slots ++
+    [⟨key, conn, env.transactionId, env.unitId, .ready (.exception fc code)⟩]
+
+/-- Every exception the engine gives a request ADU at once is the
+protocol server's: 06 exactly when no transaction is free, else the code
+of `Modbus.RegularStep` (01 for an invalid, unassigned, reserved or
+unsupported function code, then 03, then 02), with the request's function
+byte and its most significant bit set ([APP] 4.1, 4.5, 7; [TCP] 4.4.2.2). -/
+def RefusalRefines (c : Config) : Prop :=
+  ∀ (s t : State) (ps : Modbus.Server) (conn : Nat) (a : Modbus.Adu)
+    (env : Envelope Indication) (fc : Nat) (code : Byte),
+    a.WellFormed → ServerInbound a env → ServerView c s ps →
+    Transition c s (.indication conn env) .none t →
+    RepliedException s t conn env fc code →
+    ∃ fcb d x, a.pdu = fcb :: d ∧ fc = (Modbus.exceptionFcByte fcb).val ∧ code = x.toByte ∧
+      if c.serverLimit ≤ s.slots.length then x = Modbus.ExceptionCode.serverDeviceBusy
+      else Modbus.RegularStep ps a.pdu ps (.exception x)
+
+/-- No request ADU with the MODBUS protocol identifier is dropped: on an
+open server connection it gets an exception at once or its service is
+invoked ([TCP] 4.4.2.2: only a wrong Protocol Identifier or an MBAP error
+discards an indication). -/
+def IndicationAnswered (c : Config) : Prop :=
+  ∀ (s t : State) (conn : Nat) (a : Modbus.Adu) (env : Envelope Indication),
+    a.WellFormed → a.protocolId = 0 → ServerInbound a env → Open s conn .server →
+    Transition c s (.indication conn env) .none t →
+    (∃ fc code, RepliedException s t conn env fc code) ∨
+    ∃ key q, t.backend = s.backend ++ [⟨key, conn, q⟩]
 
 /-- A response is always taken: discarded, confirmed or failed
 ([TCP] 4.4.1.3). -/
@@ -2028,17 +2311,16 @@ since the Length field is the stream's only message boundary. -/
 
 /-- The `indication` for a header the stream reader refused: its fields
 around `unusable` ([TCP] 4.4.2.2 figure 16, "Error on MBAP" then "MB
-Indication discarded"; the engine discards it or closes the connection,
-`Transition.unusableDiscard`, `Transition.unusableClose`). -/
+Indication discarded"; the engine discards it, `Transition.unusableDiscard`). -/
 def unusableEnvelope (h : Header) : Envelope Indication :=
   ⟨field16 h.transactionId, field16 h.protocolId, h.unitId, .unusable⟩
 
 /-- What a connection's driver may feed after a frame error. On a server
-connection, the `unusable` indication of the refused header. On a client
-connection there is no response to feed: neither document defines one,
-and the prose INTERFACE allows discard or close ("impossible
-framing/oversize have no specified exchange"), so the driver closes the
-connection or feeds nothing. -/
+connection, the `unusable` indication of the refused header, which the
+engine discards ([TCP] figure 16). On a client connection there is no
+response to feed, and neither document defines one: the driver feeds
+nothing, or reports the connection closed. No later byte of either
+connection can be framed, so its driver reads nothing more. -/
 inductive FrameErrorInput (conn : Nat) (h : Header) : Role → Option Input → Prop where
   | serverUnusable : FrameErrorInput conn h .server (some (.indication conn (unusableEnvelope h)))
   | clientClose : FrameErrorInput conn h .client (some (.close conn))
@@ -2366,7 +2648,7 @@ theorem FrameErrorInput.enabled {conn : Nat} {hd : Header} {role : Role} {i : Op
   | serverUnusable =>
     cases hx
     exact indication_enabled c s conn _ room (by simp [unusableEnvelope])
-      (by simp [unusableEnvelope]) (by simp [unusableEnvelope])
+      (by simp [unusableEnvelope]) (by simp [unusableEnvelope]) (by simp [unusableEnvelope])
   | clientClose => cases hx; exact ⟨_, _, .close s conn⟩
   | clientDiscard => cases hx
 
@@ -2438,8 +2720,12 @@ example : indicationOf [0x05, 0x00, 0xAC, 0x12, 0x34] =
     .rejected ⟨5, by decide⟩ .illegalCoilValue [.coils 172 1] := by rfl
 -- [APP] 6.7: Read Exception Status is serial-only on TCP.
 example : indicationOf [0x07] = .serialOnly 7 := by rfl
--- [APP] 4.1: a function byte with the high bit set has no specified reply.
-example : indicationOf [0x81, 0x00] = .unusable := by rfl
+-- [APP] 4.1, [TCP] 4.4.2.2: a function byte of 0 or 128-255 is invalid and
+-- answered 01; so is a reserved function code ([APP] 5, Annex A).
+example : indicationOf [0x81, 0x00] = .invalidFunction 0x81 := by rfl
+example : indicationOf [0x00] = .invalidFunction 0x00 := by rfl
+example : indicationOf [0x5A, 0x00] =
+    .rejected ⟨0x5A, by decide⟩ .reservedFunctionCode [] := by rfl
 -- [APP] 4.4: a span past address 65535 carries an operand that fails on
 -- every device, so the engine can answer 02.
 example : indicationOf [1, 0xFF, 0xFF, 0, 2] =
