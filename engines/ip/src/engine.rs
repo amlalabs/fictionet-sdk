@@ -1086,6 +1086,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// Takes one message. Returns whether it was taken: when it was not, the
     /// engine is as it was (busy, or an input the engine does not take).
+    /// Only the dispatch, inlined into the caller (the layer's conversion
+    /// from its link and request types, or a driver): the message's fields
+    /// then reach their handler in registers, not through a copy of the
+    /// message. The handlers stay out of line.
+    #[inline(always)]
     pub fn step(&mut self, message: Message<B>) -> bool {
         match message {
             // Every delivery takes a serial (`Handle`); with none left, a
