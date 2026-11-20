@@ -91,7 +91,8 @@ def byteDeclaration : Declared :=
   { path := 0, dsn := 1, ssn := 1, dataLevelLength := 1,
     dataFin := false, checksum := none, wide := true }
 
-theorem byte_declaration : declaration receiveState peerByte peerMapping false = byteDeclaration := by
+theorem byte_declaration :
+    declaration receiveState peerByte peerMapping false = some byteDeclaration := by
   decide +kernel
 
 theorem receive_state_fields : receiveState.mappings = [] ∧ receiveState.delivered = 1 ∧
@@ -99,9 +100,7 @@ theorem receive_state_fields : receiveState.mappings = [] ∧ receiveState.deliv
     getPath receiveState 0 = some receivePath := by
   decide +kernel
 
-theorem byte_mapping_valid : mappingValid receiveState peerByte
-    (declaration receiveState peerByte peerMapping false) := by
-  rw [byte_declaration]
+theorem byte_mapping_valid : mappingValid receiveState peerByte byteDeclaration := by
   obtain ⟨hm, hd, hf, hr, hp⟩ := receive_state_fields
   simp [mappingValid, hm, hd, hf, hr, byteDeclaration, peerByte, mappingFits,
     Declared.dataLength, hp, receivePath]

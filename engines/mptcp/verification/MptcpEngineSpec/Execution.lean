@@ -14,13 +14,10 @@ noncomputable def afterByte : State :=
 
 theorem byte_mapping_result : receiveMapping receiveState peerByte peerMapping false =
     commitMapping { receiveState with mappings := [byteDeclaration] } byteDeclaration := by
-  classical
-  change (if mappingValid receiveState peerByte (declaration receiveState peerByte peerMapping false)
-    then commitMapping { receiveState with mappings := receiveState.mappings ++
-      [declaration receiveState peerByte peerMapping false] }
-      (declaration receiveState peerByte peerMapping false)
-    else receiveState) = _
-  rw [ite_eq_left byte_mapping_valid, byte_declaration, receive_state_fields.1]
+  rw [receiveMapping_valid receiveState peerByte peerMapping false byteDeclaration
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) byte_declaration byte_mapping_valid]
+  unfold recordMapping
+  rw [receive_state_fields.1]
   rfl
 
 theorem complete_byte (s : State) (ready : ByteReady s) :
@@ -118,7 +115,8 @@ def finDeclaration : Declared :=
   { path := 0, dsn := 2, ssn := 0, dataLevelLength := 1,
     dataFin := true, checksum := none, wide := true }
 
-theorem fin_declaration : declaration finReceiveState peerFin finMapping true = finDeclaration := by
+theorem fin_declaration :
+    declaration finReceiveState peerFin finMapping true = some finDeclaration := by
   decide +kernel
 
 theorem fin_receive_fields : finReceiveState.mappings = [byteDeclaration] ∧
@@ -126,9 +124,7 @@ theorem fin_receive_fields : finReceiveState.mappings = [byteDeclaration] ∧
     finReceiveState.rcvNxt = 2 ∧ getPath finReceiveState 0 = some finPath := by
   decide +kernel
 
-theorem fin_mapping_valid : mappingValid finReceiveState peerFin
-    (declaration finReceiveState peerFin finMapping true) := by
-  rw [fin_declaration]
+theorem fin_mapping_valid : mappingValid finReceiveState peerFin finDeclaration := by
   obtain ⟨hm, hd, hf, hr, hp⟩ := fin_receive_fields
   simp [mappingValid, hm, hd, hf, hr, finDeclaration, peerFin, mappingFits,
     Declared.dataLength, hp, finPath, receivePath, Compatible,
@@ -137,13 +133,10 @@ theorem fin_mapping_valid : mappingValid finReceiveState peerFin
 theorem fin_mapping_result : receiveMapping finReceiveState peerFin finMapping true =
     commitMapping { finReceiveState with mappings := [byteDeclaration, finDeclaration] }
       finDeclaration := by
-  classical
-  change (if mappingValid finReceiveState peerFin (declaration finReceiveState peerFin finMapping true)
-    then commitMapping { finReceiveState with mappings := finReceiveState.mappings ++
-      [declaration finReceiveState peerFin finMapping true] }
-      (declaration finReceiveState peerFin finMapping true)
-    else finReceiveState) = _
-  rw [ite_eq_left fin_mapping_valid, fin_declaration, fin_receive_fields.1]
+  rw [receiveMapping_valid finReceiveState peerFin finMapping true finDeclaration
+    (by decide +kernel) (by decide +kernel) (by decide +kernel) fin_declaration fin_mapping_valid]
+  unfold recordMapping
+  rw [fin_receive_fields.1]
   rfl
 
 structure FinReady (s : State) : Prop where
