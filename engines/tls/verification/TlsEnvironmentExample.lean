@@ -49,7 +49,9 @@ theorem exampleHashFns_valid (h : Tls.HashAlg) : (exampleHashFns h).Valid h :=
 
 /-- Certificate facts for a peer that holds no local chains and decodes no
 Key Usage or Extended Key Usage extension (RFC 8446 sections 4.2.5 and
-4.4.2.2). Syntax is the protocol's DER grammar. -/
+4.4.2.2). Syntax is the protocol's DER grammar, and a key is compatible with
+a scheme exactly when it is a key of the scheme's kind (section 4.2.3,
+`Tls.SchemeKey`). -/
 def exampleFacts : Tls.CertFacts where
   x509v3 := Tls.DerX509v3
   subjectPublicKeyInfo := Tls.DerSubjectPublicKeyInfo
@@ -61,7 +63,8 @@ def exampleFacts : Tls.CertFacts where
   signerKeyParameters _ := none
   usesSha1 _ := False
   beginsPath _ := True
-  keyCompatible _ _ := True
+  keyCompatible cert scheme := ∃ key, Tls.EntryKey cert key ∧ Tls.SchemeKey scheme key
+  keyCompatibleKey _ _ compatible := compatible
   signingAllowed _ _ := True
   oidRecognized _ := False
   matchesFilter _ _ := False
