@@ -16,6 +16,7 @@ package modbusEngineSpec where
     `ModbusEngineSpec.Bounds, `ModbusEngineSpec.Deadlock, `ModbusEngineSpec.Agreement,
     `ModbusEngineSpec.PeerMemory,
     `ModbusEngineSpec.Adapters,
+    `ModbusEngineSpec.Raises,
     `ModbusEngineSpec.Work,
     `ModbusEngineSpec.Satisfiable,
     `ModbusEngineSpec.Outbound]

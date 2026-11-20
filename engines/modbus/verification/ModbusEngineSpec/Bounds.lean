@@ -308,7 +308,7 @@ theorem served_step {i : Input} {o : Observation} (ht : Transition c s i o t)
     (inv : Inv c s) (h : Served s) : Served t := by
   cases ht
   case close => exact served_close h _
-  case unusableClose => exact served_close h _
+  case invalidFunction => exact served_refuse h _ _ _ _ _
   case serialOnly => exact served_refuse h _ _ _ _ _
   case unsupported => exact served_refuse h _ _ _ _ _
   case rejectedUnsupported => exact served_refuse h _ _ _ _ _
@@ -548,7 +548,6 @@ theorem streamed_step {i : Input} {o : Observation} (ht : Transition c s i o t)
     (inv : Inv c s) (h : Streamed s) : Streamed t := by
   cases ht with
   | close conn => exact streamed_close h conn
-  | unusableClose conn => exact streamed_close h conn
   | submit =>
     exact h.remap rfl (fun x hx => ⟨x, List.mem_append_left _ hx, rfl, rfl⟩)
   | startStream d conn tid unit target code =>
@@ -826,7 +825,6 @@ theorem owed_step {i : Input} {o : Observation} (ht : Transition c s i o t) (inv
     owed t ≤ owed s + cost i := by
   cases ht with
   | close conn => exact owed_close s conn
-  | unusableClose conn => exact owed_close s conn
   | sendFailed p member => exact owed_fail p _ ⟨p, member, rfl⟩
   | tick delta => exact owed_tick inv delta
   | responseProtocol _ _ p _ member => exact owed_fail p _ ⟨p, member, rfl⟩
