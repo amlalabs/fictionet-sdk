@@ -50,7 +50,6 @@ theorem connection_rows {c : Config} {s t : State} {i : Input} {o : Observation}
   cases h
   all_goals try exact Or.inr (List.Sublist.refl _)
   case close => exact Or.inr (List.filter_sublist)
-  case unusableClose => exact Or.inr (List.filter_sublist)
   case opened reserved => exact Or.inl ⟨_, rfl, rfl, reserved⟩
   case tick delta =>
     unfold tick

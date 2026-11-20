@@ -29,6 +29,7 @@ inductive modbus.ResponseError where
 | LengthMismatch : modbus.ResponseError
 | ByteCountMismatch : modbus.ResponseError
 | PaddingNotZero : modbus.ResponseError
+| BadExceptionCode : modbus.ResponseError
 
 /-- [fictionet_proto_modbus::modbus::{impl core::clone::Clone for fictionet_proto_modbus::modbus::ResponseError}::clone]:
     Source: 'protocols/modbus/src/modbus.rs'
