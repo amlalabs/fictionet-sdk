@@ -54,6 +54,7 @@ layout_record header : modbus.Header reads headerReads {
 }
 
 local notation "HW" => modbus.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8TupleFlawSeenPartsPairU16PairU16PairU16PairU8Tuple
+local notation "HWFromValues" => modbus.Header.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BePairIntU16BePairU8TupleFlawSeenPartsPairU16PairU16PairU16PairU8Tuple.from_values
 
 local notation "HeaderEmpty" =>
   modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.EMPTY
@@ -94,8 +95,8 @@ theorem header_read_some (bytes : Slice U8) (h : 7 ≤ bytes.val.length) :
     tuple_read_some bytes a3
   rcases w with ⟨⟨v0, v1, v2, v3, ⟨⟩⟩, e⟩
   rw [ModbusRecordRead.pair_read_proj, hw, bind_ok]
-  change GivesSome (Std.bind (HW.from_values (v0, v1, v2, v3, ())) (fun h => ok (some (h, e))))
-  rw [show HW.from_values (v0, v1, v2, v3, ()) = ok (⟨v0, v1, v2, v3⟩ : modbus.Header) from rfl, bind_ok]
+  change GivesSome (Std.bind (HWFromValues (v0, v1, v2, v3, ())) (fun h => ok (some (h, e))))
+  rw [show HWFromValues (v0, v1, v2, v3, ()) = ok (⟨v0, v1, v2, v3⟩ : modbus.Header) from rfl, bind_ok]
   exact ⟨_, rfl⟩
 
 /-- On seven bytes or more, the slice read gives the header the parser
