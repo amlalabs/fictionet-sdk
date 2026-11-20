@@ -810,8 +810,8 @@ def Dispatched6 {Q S F H : Usize} (s : engine.Ip B Q S F H) (m1 : IpSpec.Machine
           lm m1 mid ∧ IpSpec.IcmpDrain (conf s.config Q S F H) mid after ∧
         after.Fits (conf s.config Q S F H)
 
-/-- With fewer than two released rows nothing is set aside or settled, and the
-innermost row is the one `Frees` names for `m1`. -/
+/-- With fewer than two released rows nothing is set aside or settled, and
+the row the action frees is the one `Frees` names for `m1`. -/
 theorem released_small {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
     (released : receive6.Released S) (rs : Released6 s m released m1)
@@ -819,7 +819,7 @@ theorem released_small {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     receive6.Ip.lend inst s released = ok (0#u64, s) ∧
       (∀ (t : engine.Ip B Q S F H) (taken : Bool) (lent : U64),
         receive6.Ip.settle inst t taken lent released = ok t) ∧
-      ∃ row, receive6.Released.innermost released = ok row ∧ Frees s m row m1 := by
+      ∃ row, receive6.Released.alone released = ok row ∧ Frees s m row m1 := by
   have lt : released.count < 2#usize := by simpa using small
   refine ⟨by simp [receive6.Ip.lend, lt],
     fun t taken lent => by simp [receive6.Ip.settle, lt], ?_⟩
@@ -827,7 +827,7 @@ theorem released_small {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
   by_cases zero : released.count = 0#usize
   · have rows : releasedRows released = [] := by simp [releasedRows, zero]
     rw [rows] at all
-    exact ⟨types.END, by simp [receive6.Released.innermost, zero], .inl ⟨rfl, all⟩⟩
+    exact ⟨types.END, by simp [receive6.Released.alone, zero], .inl ⟨rfl, all⟩⟩
   · have one : released.count.val = 1 := by
       have nz : released.count.val ≠ 0 := fun h => zero (UScalar.eq_of_val_eq h)
       omega
@@ -843,18 +843,12 @@ theorem released_small {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     obtain ⟨s1, freed, -⟩ := frees_rel bytes inst s m rel row mid fr
     have same : m1 = mid := rest s1 freed
     refine ⟨row, ?_, by simpa [same] using fr⟩
-    unfold receive6.Released.innermost
-    have within : ¬ released.count > S := by
-      intro h
-      have := rs.1
-      change S.val < released.count.val at h
+    unfold receive6.Released.alone
+    have isOne : released.count = 1#usize := UScalar.eq_of_val_eq one
+    have nonzero : S ≠ 0#usize := fun h => by
+      have : S.val = 0 := by rw [h]; rfl
       omega
-    have sub : released.count - 1#usize = ok 0#usize := by
-      obtain ⟨n, hn, hv⟩ := ok_of_spec
-        (Usize.sub_spec (x := released.count) (y := 1#usize) (by scalar_tac))
-      have nzero : n = 0#usize := UScalar.eq_of_val_eq (by simpa [one] using hv.1)
-      simpa [nzero] using hn
-    simp [zero, within, sub, hrow]
+    simp [isOne, nonzero, hrow]
 
 /-- Every allowed IPv6 specific destination has the same storage. -/
 theorem specDest6_storage {cfg : IpSpec.Config} (valid : cfg.Valid) {d : List UInt8}
@@ -1619,6 +1613,36 @@ with the released rows freed, and raises a Parameter Problem of `code` at
 Either the engine is related to a fitting drain of `m1` with the report
 raised (or with nothing raised, when none is allowed), or it is unchanged,
 that machine has a drain and none fits (the spec's congested case). -/
+abbrev Reported6 {Q S F H : Usize} (s : engine.Ip B Q S F H) (m1 : IpSpec.Machine) (packet : B)
+    (at_ : receive6.Walking) (code : U8) (pointer : Usize) (exempt : Bool) (r : Bool)
+    (s' : engine.Ip B Q S F H) : Prop :=
+  s'.config = s.config ∧ HandlesStep s s' ∧
+    ((r = true ∧ ∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
+        (m1.report (IpSpec.mayReport6 (conf s.config Q S F H) (octets (bytes packet))
+          at_.limit.val at_.group exempt)
+          (IpSpec.problem6 (octets (bytes packet)) at_.limit.val code.val pointer.val)) after ∧
+        after.Fits (conf s.config Q S F H) ∧ Rel bytes s' after) ∨
+     (r = false ∧ s' = s ∧
+      (∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
+        (m1.report (IpSpec.mayReport6 (conf s.config Q S F H) (octets (bytes packet))
+          at_.limit.val at_.group exempt)
+          (IpSpec.problem6 (octets (bytes packet)) at_.limit.val code.val pointer.val)) after) ∧
+      ¬ ∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
+        (m1.report (IpSpec.mayReport6 (conf s.config Q S F H) (octets (bytes packet))
+          at_.limit.val at_.group exempt)
+          (IpSpec.problem6 (octets (bytes packet)) at_.limit.val code.val pointer.val)) after ∧
+        after.Fits (conf s.config Q S F H)))
+
+/-- What `problem6` gives at a point of the walk, for every code, pointer
+and exemption: the run and `Reported6`. -/
+def Problem6Goes {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (m1 : IpSpec.Machine) (packet : B) (at_ : receive6.Walking)
+    (released : receive6.Released S) : Prop :=
+  ∀ (code : U8) (pointer : Usize) (exempt : Bool), 40 ≤ at_.limit.val →
+    at_.limit.val ≤ (bytes packet).length →
+    ∃ r s', receive6.Ip.problem6 inst s packet at_ code pointer exempt released = ok (r, s') ∧
+      Reported6 bytes s m1 packet at_ code pointer exempt r s'
+
 theorem problem6_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
@@ -1627,22 +1651,8 @@ theorem problem6_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
     (small : released.count.val < 2)
     (header : 40 ≤ at_.limit.val) (inside : at_.limit.val ≤ (bytes packet).length) :
     ∃ r s', receive6.Ip.problem6 inst s packet at_ code pointer exempt released = ok (r, s') ∧
-      s'.config = s.config ∧ HandlesStep s s' ∧
-      ((∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
-          (m1.report (IpSpec.mayReport6 (conf s.config Q S F H) (octets (bytes packet))
-            at_.limit.val at_.group exempt)
-            (IpSpec.problem6 (octets (bytes packet)) at_.limit.val code.val pointer.val)) after ∧
-          after.Fits (conf s.config Q S F H) ∧ Rel bytes s' after) ∨
-       (s' = s ∧
-        (∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
-          (m1.report (IpSpec.mayReport6 (conf s.config Q S F H) (octets (bytes packet))
-            at_.limit.val at_.group exempt)
-            (IpSpec.problem6 (octets (bytes packet)) at_.limit.val code.val pointer.val)) after) ∧
-        ¬ ∃ after, IpSpec.IcmpDrain (conf s.config Q S F H)
-          (m1.report (IpSpec.mayReport6 (conf s.config Q S F H) (octets (bytes packet))
-            at_.limit.val at_.group exempt)
-            (IpSpec.problem6 (octets (bytes packet)) at_.limit.val code.val pointer.val)) after ∧
-          after.Fits (conf s.config Q S F H))) := by
+      Reported6 bytes s m1 packet at_ code pointer exempt r s' := by
+  unfold Reported6
   obtain ⟨sl, hsl, slv⟩ := laws.read packet
   have long : 40 ≤ sl.val.length := by rw [slv]; omega
   obtain ⟨lim, hlim, limv⟩ := error_limit6_spec sl at_.limit
@@ -1668,7 +1678,7 @@ theorem problem6_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
     simp only [Bool.false_eq_true, ↓reduceIte]
     obtain ⟨s', hfree, rel', freed⟩ := free_released_spec bytes inst s m rel released rs.1 m1
       (rs.frees bytes inst rel)
-    refine ⟨true, s', by simp [hfree], freed.config, freed.handles, .inl ⟨m1, ?_,
+    refine ⟨true, s', by simp [hfree], freed.config, freed.handles, .inl ⟨rfl, m1, ?_,
       by simpa [freed.config] using rel'.fits, rel'⟩⟩
     simp only [IpSpec.Machine.report, Bool.false_eq_true, ↓reduceIte]
     exact .done m1 rel'.controls rel'.errors
@@ -1719,9 +1729,9 @@ theorem problem6_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
       cases b
       · simp only [Bool.false_eq_true, ↓reduceIte] at cases ⊢
         obtain ⟨-, enabled, none⟩ := cases
-        exact .inr ⟨by trivial, enabled, none⟩
+        exact .inr ⟨trivial, by trivial, enabled, none⟩
       · simp only [↓reduceIte] at cases ⊢
-        exact .inl cases
+        exact .inl ⟨trivial, cases⟩
 
 
 /-! ## The arms `dispatch6` is given, and the walk's upper and problem ends -/
@@ -1843,10 +1853,13 @@ theorem step6_upper {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     (p0 : List UInt8) (lm : Bool) (packet : B) (at_ : receive6.Walking)
     (released : receive6.Released S)
     (w : Walk6 (conf s.config Q S F H) m p0 lm m1 (octets (bytes packet)) at_)
-    (rs : Released6 s m released m1) (small : released.count.val < 2) (protocol fp : Nat)
+    (protocol fp : Nat)
     (walked : IpSpec.walkFrom (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
       at_.nh.val at_.position.val at_.field.val (firstOf at_.order) = .upper protocol fp)
-    (arms : Dispatch6Arms bytes inst s m) :
+    (go : ∀ (pr : U8) (pos : Usize), Input6 bytes packet at_ pos →
+      ∃ r s', receive6.Ip.dispatch6 inst s packet at_ pr pos released = ok (r, s') ∧
+        Dispatched6 bytes s m1 (octets (bytes packet)) at_.limit.val pr.val pos.val
+          at_.fragmented at_.group r s') :
     ∃ s', receive6.Ip.step6 inst s packet at_ released = ok (.Done, s') ∧
       LowerStep bytes s m (.packet6 p0 lm) s' := by
   obtain ⟨sl, hsl, slv⟩ := laws.read packet
@@ -1865,7 +1878,7 @@ theorem step6_upper {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
       rw [w.limit]
       have := payloadLength6_lt (octets (bytes packet))
       omega
-    obtain ⟨r, s', run, cfg', hs, out⟩ := arms m1 released rs small packet at_ pr pos inp
+    obtain ⟨r, s', run, cfg', hs, out⟩ := go pr pos inp
     refine ⟨s', ?_, cfg', hs, ?_⟩
     · unfold receive6.Ip.step6
       simp [hsl, hwk, run]
@@ -1903,7 +1916,7 @@ theorem step6_problem {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
     (p0 : List UInt8) (lm : Bool) (packet : B) (at_ : receive6.Walking)
     (released : receive6.Released S)
     (w : Walk6 (conf s.config Q S F H) m p0 lm m1 (octets (bytes packet)) at_)
-    (rs : Released6 s m released m1) (small : released.count.val < 2)
+    (reports : Problem6Goes bytes inst s m1 packet at_ released)
     (code pointer : Nat) (exempt : Bool)
     (walked : IpSpec.walkFrom (conf s.config Q S F H) (octets (bytes packet)) at_.limit.val
       at_.nh.val at_.position.val at_.field.val (firstOf at_.order) = .problem code pointer exempt) :
@@ -1919,8 +1932,8 @@ theorem step6_problem {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
     obtain ⟨cv, ptv, exv⟩ := wkv
     have inside := w.inside
     rw [octets_length] at inside
-    obtain ⟨r, s', run, cfg', hs, out⟩ := problem6_spec bytes laws s m m1 rel packet at_ c pt ex
-      released rs small (by have := w.header; have := w.bounded; omega) inside
+    obtain ⟨r, s', run, cfg', hs, out⟩ := reports c pt ex
+      (by have := w.header; have := w.bounded; omega) inside
     refine ⟨s', ?_, cfg', hs, ?_⟩
     · unfold receive6.Ip.step6
       simp [hsl, hwk, run]
@@ -1931,7 +1944,7 @@ theorem step6_problem {Draft : Type} {draft : Draft → List U8} {Q S F H : Usiz
           ReceiveAt (conf s.config Q S F H) m1 (octets (bytes packet)) at_ mid := by
         rintro mid rfl
         exact .problem _ _ _ _ _ _ _ _ _ _ _ _ walked
-      rcases out with ⟨after, drain, fits, rel'⟩ | ⟨hss, ⟨after, drain⟩, none⟩
+      rcases out with ⟨-, after, drain, fits, rel'⟩ | ⟨-, hss, ⟨after, drain⟩, none⟩
       · exact ⟨after, .accept (.packet6 m _ after p0 lm w.wf w.addressed
           (w.into _ (here _ rfl)) drain) (cfg' ▸ fits), rel'⟩
       · refine ⟨m, .congested trivial ⟨after, .packet6 m _ after p0 lm w.wf w.addressed

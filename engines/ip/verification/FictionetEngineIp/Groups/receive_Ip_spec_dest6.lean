@@ -11,8 +11,9 @@ public import FictionetEngineIp.Groups.engine_multicast6
 public import FictionetEngineIp.Groups.wire_be128
 public import FictionetEngineIp.Groups.receive6_Released
 public import FictionetEngineIp.Groups.walk6_error_limit6
-public import FictionetEngineIp.Groups.receive6_Ip_settle_loop
-public import FictionetEngineIp.Groups.receive6_Released_innermost
+public import FictionetEngineIp.Groups.receive6_Ip_settle
+public import FictionetEngineIp.Groups.receive6_Ip_released_charge_loop
+public import FictionetEngineIp.Groups.receive6_Released_alone
 public import FictionetEngineIp.Groups.receive_icmp_checksum_ok_loop
 public import FictionetEngineIp.Groups.receive6_Walking
 public import FictionetEngineIp.Groups.types_Links_is_full
@@ -108,7 +109,7 @@ def receive6.Ip.dispatch6
         }) released
     else
       let (lent, self1) ← receive6.Ip.lend bufferBufferInst self released
-      let i1 ← receive6.Released.innermost released
+      let i1 ← receive6.Released.alone released
       let (taken, self2) ←
         receive.Ip.deliver bufferBufferInst self1
           {

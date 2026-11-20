@@ -21,8 +21,9 @@ public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.wire_be128
 public import FictionetEngineIp.Groups.receive6_Released
 public import FictionetEngineIp.Groups.walk6_error_limit6
-public import FictionetEngineIp.Groups.receive6_Ip_settle_loop
-public import FictionetEngineIp.Groups.receive6_Released_innermost
+public import FictionetEngineIp.Groups.receive6_Ip_settle
+public import FictionetEngineIp.Groups.receive6_Ip_released_charge_loop
+public import FictionetEngineIp.Groups.receive6_Released_alone
 public import FictionetEngineIp.Groups.receive6_Walking
 public import FictionetEngineIp.Groups.receive_Ip_may_report6
 public import FictionetEngineIp.Groups.engine_quote_length
@@ -333,7 +334,7 @@ def receive6.Ip.problem6
   then
     let i ← lift (UScalar.cast .U32 pointer)
     let (lent, self1) ← receive6.Ip.lend bufferBufferInst self released
-    let i1 ← receive6.Released.innermost released
+    let i1 ← receive6.Released.alone released
     let (taken, self2) ←
       receive.Ip.report bufferBufferInst self1
         {

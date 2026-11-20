@@ -49,15 +49,17 @@ impl<const S: usize> Released<S> {
         count: 0,
     };
 
-    /// The row completed last, or `END`.
-    pub(crate) fn innermost(&self) -> usize {
-        if self.count == 0 {
+    /// The row the packet's last action frees itself: the completed
+    /// reassembly when it is the only one, else `END` (with several, `lend`
+    /// sets them all aside and `settle` frees them).
+    pub(crate) fn alone(&self) -> usize {
+        if self.count != 1 {
             return END;
         }
-        if self.count > S {
+        if S == 0 {
             return END;
         }
-        self.rows[self.count - 1]
+        self.rows[0]
     }
 
     /// Whether `row` is one of them.
@@ -240,7 +242,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             },
         };
         let lent = self.lend(released);
-        let taken = self.report(r, released.innermost());
+        let taken = self.report(r, released.alone());
         self.settle(taken, lent, released);
         taken
     }
@@ -306,7 +308,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             return self.emit_released(Output::Ipsec(d), released);
         }
         let lent = self.lend(released);
-        let taken = self.deliver(d, released.innermost());
+        let taken = self.deliver(d, released.alone());
         self.settle(taken, lent, released);
         taken
     }
@@ -354,9 +356,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             // RFC 8201 4: a Packet Too Big with discovery on, after the
             // checks above (`reportReceived`).
             let taken = if (kind == 2) & self.config.discover6 {
-                self.too_big6(c, released.innermost())
+                self.too_big6(c, released.alone())
             } else {
-                self.transport_error(c, true, released.innermost())
+                self.transport_error(c, true, released.alone())
             };
             self.settle(taken, lent, released);
             return taken;
@@ -420,7 +422,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             fragment: true,
         };
         let lent = self.lend(released);
-        let taken = self.outgoing(o, released.innermost());
+        let taken = self.outgoing(o, released.alone());
         self.settle(taken, lent, released);
         taken
     }
@@ -429,7 +431,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// removed, when that fits.
     fn emit_released(&mut self, o: Output<B>, released: &Released<S>) -> bool {
         let lent = self.lend(released);
-        let taken = self.emit_freeing(o, released.innermost());
+        let taken = self.emit_freeing(o, released.alone());
         self.settle(taken, lent, released);
         taken
     }
@@ -458,36 +460,35 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         charge
     }
 
-    /// Before an action that frees the innermost completed reassembly
-    /// itself: the storage of the others is counted as freed already, so
-    /// the action's room check sees the engine the spec sees. Returns the
-    /// octets set aside.
+    /// Before the packet's last action, with two or more completed
+    /// reassemblies (the action then frees no row, `alone`): their storage
+    /// is counted as freed already, so the action's room check sees the
+    /// engine the spec sees. Returns the octets set aside.
     fn lend(&mut self, released: &Released<S>) -> u64 {
         if released.count < 2 {
             return 0;
         }
-        let inner = self.slot_charge(released.innermost());
-        let outer = self.released_charge(released) - inner;
-        self.storage -= outer;
-        outer
+        let all = self.released_charge(released);
+        self.storage -= all;
+        all
     }
 
-    /// After that action: the storage set aside is counted again, and when
-    /// the action was taken the other completed reassemblies go.
+    /// After that action. Refused: the storage set aside is counted again.
+    /// Taken: the completed reassemblies go, in the order `free_released`
+    /// frees them, and the storage stays as the action left it, which
+    /// counts them freed already (`free_released` runs on exactly the
+    /// octets set aside, so nothing is added past the budget on the way).
     fn settle(&mut self, taken: bool, lent: u64, released: &Released<S>) {
         if released.count < 2 {
             return;
         }
-        self.storage += lent;
         if !taken {
+            self.storage += lent;
             return;
         }
-        let mut i = 0;
-        while i + 1 < released.count {
-            if i < S {
-                self.free_slot(released.rows[i]);
-            }
-            i += 1;
-        }
+        let counted = self.storage;
+        self.storage = lent;
+        self.free_released(released);
+        self.storage = counted;
     }
 }
