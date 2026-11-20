@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.view_Name
 public import FictionetProtoHttp3.Groups.http3_Setting
-public import FictionetProtoHttp3.Groups.http3_pair_size
+public import FictionetProtoHttp3.Groups.http3_span_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -25,17 +25,16 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_http3
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_http3::http3::Setting, fictionet_proto_http3::http3::Error, fictionet_proto_http3::http3::ReadPair<fictionet_proto_http3::http3::Setting>, fictionet_codec::parse::Seq<fictionet_proto_quic::quic::varint::PutInteger, fictionet_proto_quic::quic::varint::PutInteger>, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::Setting}::show]:
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Setting}::show]:
     Source: 'protocols/http3/src/http3.rs'
     Visibility: public -/
-def
-  http3.Setting.Insts.Fictionet_codecLayoutLayoutASettingErrorReadPairSettingSeqPutIntegerPutIntegerError.show
+def http3.Setting.show
   {V : Type _} (fictionet_codecviewViewInst : fictionet_codec.view.View V)
   (value : http3.Setting) («name» : fictionet_codec.view.Name)
-  («at» : Std.Usize) (bytes : Slice Std.U8) (view : V) :
+  («at» : Std.Usize) (view : V) :
   Result V
   := do
   http3.show_pair http3.Setting.Insts.Fictionet_proto_http3Http3Pair
-    fictionet_codecviewViewInst value «name» «at» bytes view
+    fictionet_codecviewViewInst value «name» «at» view
 
 end fictionet_proto_http3

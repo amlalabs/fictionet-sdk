@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Seq_new
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
-public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw_emitter
+public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_Pair
 @[expose] public section
@@ -44,22 +44,16 @@ def http3.pair_emitter
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue _ =>
-      let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-      let r2 ←
-        fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-          first s
+      let r2 ← fictionet_proto_quic.quic.varint.VarInt.emitter first
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue val =>
-        let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-        let r3 ←
-          fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
-            second s1
+        let r3 ← fictionet_proto_quic.quic.varint.VarInt.emitter second
         let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
         match cf3 with
         | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let s2 ← fictionet_codec.parse.Seq.new val val1
-          ok (core.result.Result.Ok s2)
+          let s ← fictionet_codec.parse.Seq.new val val1
+          ok (core.result.Result.Ok s)
         | core.ops.control_flow.ControlFlow.Break residual =>
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             (fictionet_codec.parse.Seq

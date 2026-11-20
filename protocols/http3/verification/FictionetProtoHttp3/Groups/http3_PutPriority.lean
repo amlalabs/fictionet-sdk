@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetCodec.Groups.emit_PutBytes
+public import FictionetProtoHttp3.Groups.http3_Error
+public import FictionetProtoHttp3.Groups.http3_Priority
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,5 +60,91 @@ def http3.PutPriority.Insts.Fictionet_codecEmitEmit : fictionet_codec.emit.Emit
   http3.PutPriority := {
   emit := http3.PutPriority.Insts.Fictionet_codecEmitEmit.emit
 }
+
+/-- [fictionet_proto_http3::http3::{fictionet_proto_http3::http3::Priority}::emitter]:
+    Source: 'protocols/http3/src/http3.rs'
+    Visibility: public -/
+def http3.Priority.emitter
+  (value : http3.Priority) :
+  Result (core.result.Result http3.PutPriority http3.Error)
+  := do
+  match value.urgency with
+  | none =>
+    match value.incremental with
+    | none =>
+      let bytes := Array.repeat 9#usize 0#u8
+      ok (core.result.Result.Ok { bytes, len := 0#usize, «at» := 0#usize })
+    | some b =>
+      if b
+      then
+        ok (core.result.Result.Ok
+          {
+            bytes :=
+              (Array.make 9#usize [
+                105#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8
+                ]),
+            len := 1#usize,
+            «at» := 0#usize
+          })
+      else
+        ok (core.result.Result.Ok
+          {
+            bytes :=
+              (Array.make 9#usize [
+                105#u8, 61#u8, 63#u8, 48#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8
+                ]),
+            len := 4#usize,
+            «at» := 0#usize
+          })
+  | some u =>
+    if 0#u8 <= u
+    then
+      if u <= 7#u8
+      then
+        let o ← lift (U8.checked_add 48#u8 u)
+        let r ← core.option.Option.ok_or o http3.Error.Priority
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue val =>
+          match value.incremental with
+          | none =>
+            ok (core.result.Result.Ok
+              {
+                bytes :=
+                  (Array.make 9#usize [
+                    117#u8, 61#u8, val, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8, 0#u8
+                    ]),
+                len := 3#usize,
+                «at» := 0#usize
+              })
+          | some b =>
+            if b
+            then
+              ok (core.result.Result.Ok
+                {
+                  bytes :=
+                    (Array.make 9#usize [
+                      117#u8, 61#u8, val, 44#u8, 32#u8, 105#u8, 0#u8, 0#u8,
+                      0#u8
+                      ]),
+                  len := 6#usize,
+                  «at» := 0#usize
+                })
+            else
+              ok (core.result.Result.Ok
+                {
+                  bytes :=
+                    (Array.make 9#usize [
+                      117#u8, 61#u8, val, 44#u8, 32#u8, 105#u8, 61#u8, 63#u8,
+                      48#u8
+                      ]),
+                  len := 9#usize,
+                  «at» := 0#usize
+                })
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            http3.PutPriority (core.convert.FromSame http3.Error) residual
+      else ok (core.result.Result.Err http3.Error.Priority)
+    else ok (core.result.Result.Err http3.Error.Priority)
 
 end fictionet_proto_http3
