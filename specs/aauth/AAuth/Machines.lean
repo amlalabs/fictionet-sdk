@@ -310,7 +310,7 @@ def consumeScanning [Monad m] [MonadExceptOf Error m] [Scan m]
   | .expired => throw .gone
   | .completed used original _ retention result =>
     letI := api.joseEq
-    if p.retry ≠ .retainedResult ∨ key ≠ used ∨ envelope ≠ original ∨
+    if key ≠ used ∨ envelope ≠ original ∨
         retention.toNat < s.now.toNat then
       throw .gone
     else return (r, .result (.retained result))
@@ -467,6 +467,8 @@ def checkAgentCredential (p : Profile) (api : Interface f) (now : Time)
   let .agent a := token.claims | throw .invalidJwt
   validateJwt api now .agent .agent token
   if a.common.iss ≠ p.agentProvider then throw .unsupportedIssuer
+  -- §5.2: `sub` is an agent identifier `aauth:local@domain` in the AP's domain.
+  if !(api.agentOK a.common.iss a.sub).decide then throw .invalidJwt
   if let some person := a.ps then
     if !(api.issuerOK person).decide then throw .invalidJwt
   validateHttp p api now req a.key [] bodyCoverage

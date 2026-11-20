@@ -80,7 +80,7 @@ theorem retained_result_iff_same_token (p : Profile) (api : Interface f) (r : Re
     (key : TokenRef) (original : f.Jose) (exp retention : Time) (cached : Name)
     (completed : job.status = .completed key original exp retention cached) :
     consume p api r s a envelope job retry = .ok (r, .result (.retained cached)) ↔
-      p.retry = .retainedResult ∧ a.common.ref = key ∧ envelope = original ∧
+      a.common.ref = key ∧ envelope = original ∧
         s.now.toNat ≤ retention.toNat := by
   simp only [consume, consumeScanning, completed]
   split
@@ -88,8 +88,8 @@ theorem retained_result_iff_same_token (p : Profile) (api : Interface f) (r : Re
     constructor
     · intro returned
       contradiction
-    · rintro ⟨policy, sameKey, sameEnvelope, time⟩
-      simp [policy, sameKey, sameEnvelope, Nat.not_lt.mpr time] at invalid
+    · rintro ⟨sameKey, sameEnvelope, time⟩
+      simp [sameKey, sameEnvelope, Nat.not_lt.mpr time] at invalid
   · simp_all [pure, Except.pure, not_or, Nat.not_lt]
 
 theorem execution_is_atomic (p : Profile) (api : Interface f) (r : Resource f p)
