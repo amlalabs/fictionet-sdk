@@ -2,7 +2,6 @@
 //! spans; the caller retains all variable-length bytes.
 
 use fictionet_codec::emit::{PutArray, PutBytes, room};
-use fictionet_codec::layout::{List, span_at};
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Span, rest};
 use fictionet_codec::view::{Name, Place, Value, View};
@@ -314,6 +313,32 @@ impl Setting {
         }
     }
 }
+/// The span of `size` octets from position `at`.
+const fn span_at(at: usize, size: usize) -> Span {
+    Span {
+        start: at,
+        end: at.saturating_add(size),
+    }
+}
+/// The settings of a SETTINGS frame: where their octets are, six for each
+/// setting in wire order, and how many settings they hold. Each setting is
+/// read from its six octets with [`Setting::parse`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SettingList {
+    /// The octets of every setting, counted from the first octet of the
+    /// frame.
+    pub span: Span,
+    /// The count of settings.
+    pub count: usize,
+}
+impl SettingList {
+    /// The list of `count` settings whose octets are at `span`.
+    #[inline]
+    #[must_use]
+    pub const fn new(span: Span, count: usize) -> Self {
+        Self { span, count }
+    }
+}
 /// Checks that `entries` are exactly `count` settings, each allowed.
 fn check_settings(entries: &[u8], count: usize) -> Result<(), Error> {
     let mut left = entries;
@@ -333,7 +358,7 @@ fn check_settings(entries: &[u8], count: usize) -> Result<(), Error> {
 }
 /// The settings at `list`, a group with each one inside it, named by its
 /// place.
-fn show_settings<V: View>(list: List<Setting>, at: usize, bytes: &[u8], view: &mut V) {
+fn show_settings<V: View>(list: SettingList, at: usize, bytes: &[u8], view: &mut V) {
     view.open(Name::Is("settings"), span_at(at, list.span.len()));
     let mut left = list.span.of(bytes).unwrap_or(&[]);
     let mut at = at;
@@ -540,7 +565,7 @@ pub enum Payload {
     /// The error code of a stream reset.
     Reset(u32),
     /// The settings carried by the frame in wire order.
-    Settings(List<Setting>),
+    Settings(SettingList),
     /// Promised stream and the first fragment of its request field block.
     PushPromise {
         /// Identifier of the promised stream.
@@ -678,7 +703,7 @@ impl FrameParser {
             },
             2 => Payload::Priority(dependency(self.fields)),
             3 => Payload::Reset(self.fields as u32),
-            4 => Payload::Settings(List::new(content, self.left / 6)),
+            4 => Payload::Settings(SettingList::new(content, self.left / 6)),
             5 => {
                 let promised = self.fields as u32 & MAX_WINDOW;
                 if promised == 0 {

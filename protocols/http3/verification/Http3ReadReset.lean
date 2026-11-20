@@ -26,9 +26,9 @@ theorem settings_reset_is_parser (s : http3.ReadSettings) :
     http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.reset s =
       (do
         let p ←
-          http3.Settings.Insts.Fictionet_codecLayoutLayoutASettingsErrorReadSettingsPutBytesError.parser
+          http3.Settings.parser
         ok { p with ids := s.ids }) := by
-  unfold http3.Settings.Insts.Fictionet_codecLayoutLayoutASettingsErrorReadSettingsPutBytesError.parser
+  unfold http3.Settings.parser
     http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.reset
   simp
 
@@ -38,9 +38,9 @@ theorem reset_is_parser (s : http3.ReadFrame) :
     http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.reset s =
       (do
         let p ←
-          http3.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError.parser
+          http3.Frame.parser
         ok { p with settings := { p.settings with ids := s.settings.ids } }) := by
-  unfold http3.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError.parser
+  unfold http3.Frame.parser
     http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.reset
   rw [settings_reset_is_parser]
   simp
