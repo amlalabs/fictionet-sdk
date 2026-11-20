@@ -1670,6 +1670,8 @@ theorem request_pseudo_spec (o : Slice U8) (l : Slice fictionet_engine_http2.Fie
               rw [all_authorityOk]
               have h23 : (HttpSemantics.Version.http2 != HttpSemantics.Version.http3) = true := by
                 decide
+              have he : ∀ l : List HttpSemantics.Bytes, decide (l = []) = l.isEmpty := fun l => by
+                cases l <;> rfl
               cases hH : HttpSemantics.httpScheme (seg o s0.val s1.val) <;>
                 cases hA : (HttpSemantics.evaluatedValues (sems o l)
                   (HttpSemantics.ascii ":authority")).all HttpSemantics.authority <;>
@@ -1677,6 +1679,7 @@ theorem request_pseudo_spec (o : Slice U8) (l : Slice fictionet_engine_http2.Fie
                   (HttpSemantics.ascii ":authority")).all (fun a => !a.contains (Wire.byte 64) &&
                     (HttpSemantics.hostPort a).any (fun hp => !hp.1.isEmpty)) <;>
                 simp [HttpSemantics.authorityMandatory, hH, h23]
+              all_goals simp only [he]
             · simp only [Bool.not_eq_true] at hpath
               simp [hpath]
           · simp only [Bool.not_eq_true] at hms

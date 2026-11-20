@@ -97,8 +97,8 @@ theorem huffman_copy_spec (block : Slice U8) (start stop : Usize) («to» : Slic
     rw [hpo]; exact (decode_obligation _ s).mpr ((huffmanDecode_iff _ s).mp hd)
   obtain ⟨⟨res, to'⟩, hr, hcases⟩ := decode_into_decodeWith part «to»
   obtain ⟨r', hr', hnr⟩ := decode_into_room part «to» s hw (by simp at hl; omega)
-  rw [hr] at hr'
-  cases hr'
+  rw [hr, ok.injEq] at hr'
+  subst hr'
   unfold decoder.huffman_copy
   rw [hp, bind_ok, hr, bind_ok]
   rcases hcases with hroom | ⟨n, w, _, hn, hto, hdw⟩ | ⟨e, _, hdw⟩
