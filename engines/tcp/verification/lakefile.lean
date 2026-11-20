@@ -14,8 +14,14 @@ require byteStreamSpec from "../../../core/verification/byte-stream-spec"
 package tcpSpec where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
 
+-- The engine spec: its choices, limits and interface over the protocol spec.
 @[default_target] lean_lib TcpEngineSpec where
-  roots := #[`TcpEngineSpec, `TcpEngineSpec.Agreement, `TcpEngineSpec.Capacity,
+  roots := #[`TcpEngineSpec]
+
+-- Proofs about the engine machine the spec used to restate. That machine is
+-- deleted (one copy of the rules, 2026-11-20); these no longer build.
+@[default_target] lean_lib TcpEngineSpecProofs where
+  roots := #[`TcpEngineSpec.Agreement, `TcpEngineSpec.Capacity,
     `TcpEngineSpec.Refinement, `TcpEngineSpec.Interfaces, `TcpEngineSpec.ReceiveMemory,
     `TcpEngineSpec.Progress, `TcpEngineSpec.Clock, `TcpEngineSpec.Extension,
     `TcpEngineSpec.ByteStream, `TcpEngineSpec.OwnedReceive, `TcpEngineSpec.Timers,
