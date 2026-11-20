@@ -1,41 +1,33 @@
-import CodecMeaning.Read
-import CodecMeaning.Pull
+import ModbusHeader
 
 /-! # A big-endian `u16` read straight from the slice
 
 The FIFO and diagnostic requests read their first word with
-`Int::<u16, Be>::read`. -/
+`fictionet_pz::split::<2>` and `U16::get`. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_codec CodecInputProofs Wire CodecMeaning
+open fictionet_proto_modbus Wire CodecMeaning
 
 namespace ModbusRecordRead
 
-/-- `Int::<u16, Be>::read`, called directly: the number of the first two
-bytes when there are two, and nothing otherwise. -/
-theorem u16_be_read_eq (s : Slice U8) :
-    layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
-      parse.Be.Insts.Fictionet_codecParseEndian s =
-      ok (if 2 ≤ s.val.length then some (uintOf .U16 (beNat (s.val.take 2)), 2#usize)
-        else none) := by
-  have he : layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
-      parse.Be.Insts.Fictionet_codecParseEndian s = _ :=
-    uint_read_eq 2#usize _ _ be_number u16_number s
-  rw [he]
-  by_cases h : 2 ≤ s.val.length
-  · have hb : beNat (s.val.take 2) ≤ 65535 := by
-      have hn := beNat_lt (s.val.take 2)
-      have h2 : (s.val.take 2).length ≤ 2 := by simp
-      have : 256 ^ (s.val.take 2).length ≤ 256 ^ 2 := Nat.pow_le_pow_right (by omega) h2
-      omega
-    rw [ite_eq_left_of_eq_true _ _ (eq_true (show (2#usize).val ≠ 0 ∧ (2#usize).val ≤ 8 ∧
-      (2#usize).val ≤ s.val.length ∧ beNat (s.val.take (2#usize).val) ≤ 65535 from
-      ⟨by decide, by decide, h, hb⟩)), ite_eq_left_of_eq_true _ _ (eq_true h)]
-    all_goals rfl
-  · rw [ite_eq_right_of_eq_false _ _ (eq_false (show ¬((2#usize).val ≠ 0 ∧ (2#usize).val ≤ 8 ∧
-      (2#usize).val ≤ s.val.length ∧ beNat (s.val.take (2#usize).val) ≤ 65535) from
-      fun hc => h hc.2.2.1)), ite_eq_right_of_eq_false _ _ (eq_false h)]
+/-- `split::<2>` on a slice of at least two octets: its first two octets
+as a 16-bit field, and the rest. -/
+theorem split2_eq (s : Slice U8) (h : 2 ≤ s.val.length) :
+    fictionet_pz.split 2#usize s = ok (some (ModbusHeader.arr2 s.val 0, s.drop 2#usize)) := by
+  have hn : ¬ s.length < (2#usize).val := by simp [Slice.length]; omega
+  have ha : Pz.headOf 2#usize s hn = ModbusHeader.arr2 s.val 0 := by
+    apply Std.Array.ext
+    rw [Pz.headOf_val, ModbusHeader.arr2_val s.val 0 (by omega)]
+    simp
+  rw [Pz.split_eq, dite_eq_right_of_eq_false (eq_false hn), ha]
 
-#print axioms u16_be_read_eq
+/-- What `U16::get` gives for the field at octet 0: the number `field16`
+gives. -/
+theorem from_be_arr2 (l : List U8) (h : 2 ≤ l.length) :
+    core.num.U16.from_be_bytes (ModbusHeader.arr2 l 0) = ModbusHeader.field16 l 0 :=
+  ModbusHeader.word_arr2 l 0 (by omega)
+
+#print axioms split2_eq
+#print axioms from_be_arr2
 
 end ModbusRecordRead
