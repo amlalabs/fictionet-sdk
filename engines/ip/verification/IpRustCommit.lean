@@ -116,7 +116,7 @@ theorem room_for_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
         (takes = true → m.recent.length < min H.val 65536) ∧
         (adds = true → m.routes.length < H.val))) := by
   obtain ⟨txs, htx, hmtx, -⟩ := rel.transmitted
-  obtain ⟨rxs, hrx, hmr, -, -⟩ := rel.recent
+  obtain ⟨rxs, ⟨hrx, -⟩, hmr, -, -⟩ := rel.recent
   obtain ⟨xs, hxs, hmxs⟩ := rel.routes
   obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec s.transmitted txs htx
   have nQ : n.val ≤ Q.val := by rw [hnv]; exact htx.2.1
@@ -160,29 +160,35 @@ theorem add_route_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     exact ⟨r1, by simp [send.Ip.add_route, hr1], by simpa using h1⟩
 
 /-- `take_id`: an Identification taken is the last row of the history,
-taken now, and the stream moves on by the draws it took; none taken
-changes nothing. -/
+taken now, and stamped in `id_stamps`; the stream moves on by the draws it
+took; none taken changes nothing. -/
 theorem take_id_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (xs : List engine.Recent) (h : DequeProofs.Holds s.recent xs)
+    (hc : IdsStamped s.id_stamps xs)
     (k : Option engine.Key) (draws : U32)
     (room : k.isSome = true → xs.length < H.val)
     (inv : EntropyProofs.Inv EntropySpec.Generator.chacha20 () s.ids)
     (stream : k.isSome = true →
       (EntropyProofs.view s.ids).pos + 4 * draws.val ≤ EntropySpec.keystreamLength) :
-    ∃ rc ids, send.Ip.take_id inst s k draws = ok { s with recent := rc, ids := ids } ∧
-      DequeProofs.Holds rc (xs ++ (k.map (fun k => ({ key := k, «at» := s.now } : engine.Recent))).toList) ∧
+    ∃ rc u ids, send.Ip.take_id inst s k draws = ok { s with recent := rc, id_stamps := u, ids := ids } ∧
+      (DequeProofs.Holds rc (xs ++ (k.map (fun k => ({ key := k, «at» := s.now } : engine.Recent))).toList) ∧
+        IdsStamped u (xs ++ (k.map (fun k => ({ key := k, «at» := s.now } : engine.Recent))).toList)) ∧
       EntropyProofs.Inv EntropySpec.Generator.chacha20 () ids ∧
       EntropyProofs.view ids =
         (if k.isSome then (EntropyProofs.view s.ids).skip (4 * draws.val) else EntropyProofs.view s.ids) := by
   rcases k with _ | k
-  · exact ⟨s.recent, s.ids, rfl, by simpa using h, inv, rfl⟩
+  · exact ⟨s.recent, s.id_stamps, s.ids, rfl, ⟨by simpa using h, by simpa using hc⟩, inv, rfl⟩
   · obtain ⟨r, d, hd, cases⟩ := DequeProofs.push_back_spec s.recent xs h
       ({ key := k, «at» := s.now } : engine.Recent)
     rcases cases with ⟨_, rfl, hh⟩ | ⟨ge, -, -⟩
     swap; · have := room rfl; omega
-    obtain ⟨ids', hs, hi, hv⟩ := skip_ids_spec inst { s with recent := d } draws inv (stream rfl)
-    refine ⟨d, ids', ?_, by simpa using hh, hi, by simpa using hv⟩
-    simp [send.Ip.take_id, hd, hs]
+    obtain ⟨u, hu, hcu⟩ := stamp_id_spec inst { s with recent := d } xs
+      ({ key := k, «at» := s.now } : engine.Recent) (by have := room rfl; omega) hc
+    obtain ⟨ids', hs, hi, hv⟩ := skip_ids_spec inst { s with recent := d, id_stamps := u } draws inv
+      (stream rfl)
+    refine ⟨d, u, ids', ?_, ⟨by simpa using hh, by simpa using hcu⟩, hi, by simpa using hv⟩
+    simp only [send.Ip.take_id, hd, bind_ok, core.result.Result.is_ok]
+    simp [hu, hs]
 
 theorem keep_sent_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     (inst : buffer.Buffer B Draft) (laws : BufferLaws bytes inst draft)
@@ -228,14 +234,14 @@ every other field is as it was. -/
 theorem sent_rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine)
     (rel : Rel bytes s m) (ipv6 : Bool) (fr : IpSpec.Frame) (R : List (IpSpec.Key × Nat))
     (rs : List IpSpec.Route) (rts : types.Rows engine.Route H)
-    (rc : fictionet_core.deque.Deque engine.Recent H)
+    (rc : fictionet_core.deque.Deque engine.Recent H) (u : engine.IdStamps H)
     (ids : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
     (snt : fictionet_core.deque.Deque (engine.Sent B) H)
     (tx : fictionet_core.queue.Queue (engine.Frame B) Q) (v : U64)
     (hr : ∃ xs, RowsHolds rts xs ∧ rs = xs.map route)
     (oneRoute : (rs.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup)
     (routeFamily : ∀ r ∈ rs, r.gateway.length = if r.ipv6 then 16 else 4)
-    (hrec : ∃ xs, DequeProofs.Holds rc xs ∧ R = xs.map (recentRow (conf s.config Q S F H).mdl) ∧
+    (hrec : ∃ xs, (DequeProofs.Holds rc xs ∧ IdsStamped u xs) ∧ R = xs.map (recentRow (conf s.config Q S F H).mdl) ∧
       xs.Pairwise (fun a b => a.at.val ≤ b.at.val) ∧ ∀ e ∈ xs, e.at.val ≤ s.now.val)
     (hids : EntropyProofs.Inv EntropySpec.Generator.chacha20 () ids ∧
       (EntropyProofs.view ids).seed = EntropyProofs.seedOf s.config.id_seed)
@@ -249,7 +255,7 @@ theorem sent_rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine
     (hv : (sentOne (conf s.config Q S F H) m ipv6 fr R rs).storage = v.val)
     (fit : (sentOne (conf s.config Q S F H) m ipv6 fr R rs).Fits (conf s.config Q S F H)) :
     Rel bytes
-      { s with routes := rts, recent := rc, ids := ids, sent := snt, transmitted := tx,
+      { s with routes := rts, recent := rc, id_stamps := u, ids := ids, sent := snt, transmitted := tx,
                storage := v }
       (sentOne (conf s.config Q S F H) m ipv6 fr R rs) :=
   { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
@@ -276,7 +282,7 @@ theorem taken_rows {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machi
       (fun a b => a.at.val ≤ b.at.val) ∧
     ∀ e ∈ xs ++ (k.map (fun k => ({ key := k, «at» := s.now } : engine.Recent))).toList,
       e.at.val ≤ s.now.val := by
-  obtain ⟨ys, hy, hm, ordered, before⟩ := rel.recent
+  obtain ⟨ys, ⟨hy, -⟩, hm, ordered, before⟩ := rel.recent
   have same := DequeProofs.holds_unique s.recent xs ys hx hy
   subst same
   refine ⟨?_, ?_, ?_⟩

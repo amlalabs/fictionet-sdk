@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.engine_Route
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Rows_push
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

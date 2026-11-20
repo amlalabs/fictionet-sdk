@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.engine_multicast6
 public import FictionetEngineIp.Groups.engine_Config_anycast6

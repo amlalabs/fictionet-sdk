@@ -20,6 +20,7 @@ public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Address_octets
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_Config_same_net4
@@ -61,14 +62,16 @@ def send.Ip.redirect_freeing_loop
   (i : Std.Usize) :
   Result (Std.U64 × Std.U64 × Std.U8 × Std.U8 ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × Std.U64
-    × Std.U64 × (fictionet_core.queue.Queue (engine.Output B) Q) ×
+    × Std.U64 × (fictionet_core.queue.Queue engine.Pending Q) ×
+    (fictionet_core.queue.Queue (engine.Output B) Q) ×
     (fictionet_core.queue.Queue (engine.Frame B) Q) ×
     (fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q) × (types.Links
-    (engine.Delivery B) Q) × types.Chain × (Array Std.U64 Q) × Std.U64 ×
-    (types.Links (engine.Reassembly B) S) × types.Chain × (types.Links
+    (engine.Delivery B) Q) × types.Chain × (Array Std.U64 Q) × (Array
+    Std.U64 Q) × Std.U64 × Std.U64 × (Array (Option (engine.Delivery B)) Q)
+    × (types.Links (engine.Reassembly B) S) × types.Chain × (types.Links
     (engine.Fragment B) F) × (fictionet_core.deque.Deque engine.Recent H) ×
-    (fictionet_core.deque.Deque (engine.Sent B) H) × (types.Rows
-    engine.PathMtu H) × (types.Rows engine.Route H) × (types.Rows
+    (engine.IdStamps H) × (fictionet_core.deque.Deque (engine.Sent B) H) ×
+    (types.Rows engine.PathMtu H) × (types.Rows engine.Route H) × (types.Rows
     types.Address H) × config.Config)
   := do
   let i1 ← types.Rows.impl.len self.routes
@@ -86,11 +89,11 @@ def send.Ip.redirect_freeing_loop
       gateway i2
   else
     ok (self.now, self.storage, self.ttl, self.hop_limit, self.ids,
-      self.error_credit, self.error_send_credit, self.received,
+      self.error_credit, self.error_send_credit, self.received, self.outputs,
       self.transmitted, self.icmp, self.delivered, self.delivered_chain,
-      self.serials, self.next_serial, self.slots, self.slot_chain,
-      self.fragments, self.recent, self.sent, self.paths, self.routes,
-      self.failed, self.config)
+      self.serials, self.charges, self.next_serial, self.handed, self.parked,
+      self.slots, self.slot_chain, self.fragments, self.recent, self.id_stamps,
+      self.sent, self.paths, self.routes, self.failed, self.config)
 partial_fixpoint
 
 /-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::redirect_freeing]:
@@ -143,8 +146,8 @@ def send.Ip.redirect_freeing
           then
             let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
             let self2 ← engine.Ip.unfail bufferBufferInst self1 sender
-            let (i5, i6, i7, i8, s, i9, i10, q, q1, d, l, c, a, i11, l1, c1,
-              l2, d1, d2, r, r1, r2, c2) ←
+            let (i5, i6, i7, i8, s, i9, i10, q, q1, q2, d, l, c, a, a1, i11,
+              i12, a2, l1, c1, l2, d1, is, d2, r, r1, r2, c2) ←
               send.Ip.redirect_freeing_loop bufferBufferInst self2 sender
                 destination tos gateway 0#usize
             ok (true,
@@ -157,16 +160,21 @@ def send.Ip.redirect_freeing
                 error_credit := i9,
                 error_send_credit := i10,
                 received := q,
-                transmitted := q1,
+                outputs := q1,
+                transmitted := q2,
                 icmp := d,
                 delivered := l,
                 delivered_chain := c,
                 serials := a,
+                charges := a1,
                 next_serial := i11,
+                handed := i12,
+                parked := a2,
                 slots := l1,
                 slot_chain := c1,
                 fragments := l2,
                 recent := d1,
+                id_stamps := is,
                 sent := d2,
                 paths := r,
                 routes := r1,

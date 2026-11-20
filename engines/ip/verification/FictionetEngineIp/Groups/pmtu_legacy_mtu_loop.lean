@@ -3,16 +3,16 @@ module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.queue_Queue_impl_len
-public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_Handle
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Address_octets
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.engine_slot_storage
+public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.types_Rows_remove_loop
 public import FictionetEngineIp.Groups.types_Rows_push
 public import FictionetEngineIp.Groups.wire_be32
@@ -205,12 +205,12 @@ def pmtu.Ip.too_big4
                     with
                     mtu := i4, last_error := (some self.now), probe_mtu := none
                 }
-            let q1 ←
+            let self3 ←
               if reduced < old
               then
                 do
-                let (_, q2) ←
-                  fictionet_core.queue.Queue.push self2.received
+                let (_, self4) ←
+                  engine.Ip.hand_up bufferBufferInst { self2 with paths := r }
                     (engine.Output.PathMtuChanged
                     {
                       source := entry.source,
@@ -218,18 +218,17 @@ def pmtu.Ip.too_big4
                       tos := entry.tos,
                       mtu := i4
                     })
-                ok q2
-              else ok self2.received
-            let q2 ←
+                ok self4
+              else ok { self2 with paths := r }
+            let self4 ←
               match error with
-              | none => ok q1
+              | none => ok self3
               | some e =>
                 do
-                let (_, q3) ← fictionet_core.queue.Queue.push q1 e
-                ok q3
-            let i12 ← self2.storage + charge
-            ok (true,
-              { self2 with storage := i12, received := q2, paths := r })
+                let (_, self5) ← engine.Ip.hand_up bufferBufferInst self3 e
+                ok self5
+            let i12 ← self4.storage + charge
+            ok (true, { self4 with storage := i12 })
           else ok (false, self)
 
 /-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::icmp4]:

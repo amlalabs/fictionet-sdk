@@ -285,7 +285,7 @@ theorem commit_fragments6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.B
     rw [costSum] at chargev
     omega
   obtain ⟨txs, htx, hmtx, txin⟩ := rel.transmitted
-  obtain ⟨rxs, hrx, hmr, -, -⟩ := rel.recent
+  obtain ⟨rxs, ⟨hrx, hcx⟩, hmr, -, -⟩ := rel.recent
   obtain ⟨xs, hxs, hmxs⟩ := rel.routes
   -- The engine checks exactly the storage and rows of this successor.
   have fitsIff : (sentFragments6 (conf s.config Q S F H) m req id.val packets
@@ -347,8 +347,8 @@ theorem commit_fragments6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.B
         ok true := by
       rw [hroom]; exact congrArg ok (decide_eq_true ⟨r1, r2, r3, r4⟩)
     obtain ⟨rts, hadd, hrts⟩ := add_route_spec inst s xs hxs hp.added r4
-    obtain ⟨rcq, ids', htake, hrcq, hinv, hview⟩ := take_id_spec inst
-      { s with routes := rts } rxs hrx (some (.V6 src dst id)) draws
+    obtain ⟨rcq, uq, ids', htake, hrcq, hinv, hview⟩ := take_id_spec inst
+      { s with routes := rts } rxs hrx hcx (some (.V6 src dst id)) draws
       (fun _ => by have := r3 rfl; omega) rel.ids.1 (fun _ => by
         change (EntropyProofs.view s.ids).pos + 4 * draws.val ≤ EntropySpec.keystreamLength
         omega)
@@ -358,7 +358,7 @@ theorem commit_fragments6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.B
       h.dont_fragment h.id h.draws h.options h.options_len id frs
       (fun jj hj => (hfrs jj.val (by rw [← pn]; exact hj)).1 jj rfl)
       (fun j hj => (hfrs j (by rw [← pn]; exact hj)).2.1)
-      { s with routes := rts, recent := rcq, ids := ids' } txs ys htx r2 hys
+      { s with routes := rts, recent := rcq, id_stamps := uq, ids := ids' } txs ys htx r2 hys
     simp only [pn] at hq bps
     have psRows : ps.map (sentRow bytes (2 * (conf s.config Q S F H).mdl)) =
         (ps.map (sentBytes bytes)).map (fun bs =>
@@ -435,10 +435,10 @@ theorem commit_fragments6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.B
       · exact ytime p hp'
       · rw [(inps p hp').2.1]
     obtain ⟨v, hv, vv⟩ := account_spec inst
-      { s with routes := rts, recent := rcq, ids := ids', transmitted := q, sent := D }
+      { s with routes := rts, recent := rcq, id_stamps := uq, ids := ids', transmitted := q, sent := D }
       released charge releasedle r1
     refine ⟨true, { s with
-      storage := v, routes := rts, recent := rcq, ids := ids', transmitted := q, sent := D },
+      storage := v, routes := rts, recent := rcq, id_stamps := uq, ids := ids', transmitted := q, sent := D },
       ?_, rfl, HandlesStep.of_same rfl rfl rfl rfl, ?_⟩
     · unfold send6.Ip.commit_fragments6
       simp only [hdropped, bind_ok]
@@ -447,7 +447,7 @@ theorem commit_fragments6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.B
       refine ⟨id.val, packets, addr hp.next, routes, frag6, planned, nh, fitS, ?_⟩
       have taken := taken_rows bytes s m rel rxs hrx (some (.V6 src dst id))
       apply sentFragments6_rel bytes s m rel req id.val packets (addr hp.next) routes
-        rts rcq ids' D q v
+        rts rcq uq ids' D q v
         ⟨xs ++ hp.added.toList, hrts, by
           dsimp only [routes]
           rw [hmxs, List.map_append]; rcases hp.added <;> rfl⟩

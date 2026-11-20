@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.engine_passed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

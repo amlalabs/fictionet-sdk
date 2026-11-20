@@ -1417,7 +1417,7 @@ theorem dispatch6_upper {Draft : Type} {draft : Draft → List U8} {Q S F H : Us
   obtain ⟨l, ch, f, v, eq⟩ := Freed.of_freedAt freed
   have fcfg := (Freed.of_freedAt freed).config
   have serial1 : s1.next_serial.val + 1 < 2 ^ 64 := by rw [eq]; exact serial
-  obtain ⟨r, t, run, cfg, hs, out⟩ := deliver_spec bytes laws s1 m1 rel1
+  obtain ⟨r, t, run, cfg, hs, out⟩ := deliver_spec bytes inst s1 m1 rel1
     (builtDelivery6 packet cloned at_ protocol position src dst spec rep) hin bound serial1
   have comm := deliver_freed bytes inst s s1 m m1 rel rel1 row freed
     (builtDelivery6 packet cloned at_ protocol position src dst spec rep)

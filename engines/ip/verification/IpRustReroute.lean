@@ -118,14 +118,14 @@ def moveCharge (n : types.Address) (r : engine.Route) : Nat :=
 voids the pending probes of the route's paths. -/
 theorem move_route_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (self : engine.Ip B Q S F H) {rs : List engine.Route} (hr : RowsHolds self.routes rs)
-    {ys : List (engine.Output B)} (hq : QueueProofs.Holds self.received ys)
+    {ys : List (engine.Output B)} (hq : Upper bytes self ys)
     (room : ys.length < Q.val) {ps : List engine.PathMtu} (hp : RowsHolds self.paths ps)
     (at_ : Usize) (hat : at_.val < rs.length) (r : engine.Route) (gw : types.Address)
     (small : self.storage.val + moveCharge gw r < 2 ^ 64) :
-    ∃ r' q' p' st, engine.Ip.move_route inst self at_ r gw =
-        ok { self with routes := r', received := q', paths := p', storage := st } ∧
+    ∃ r' q' o' p' st, engine.Ip.move_route inst self at_ r gw =
+        ok { self with routes := r', received := q', outputs := o', paths := p', storage := st } ∧
       RowsHolds r' (rs.set at_.val { r with gateway := gw }) ∧
-      QueueProofs.Holds q' (ys ++ [.RouteChanged r.destination r.tos gw]) ∧
+      Upper bytes { self with received := q', outputs := o' } (ys ++ [.RouteChanged r.destination r.tos gw]) ∧
       RowsHolds p' (ps.map (clearedBy r)) ∧
       st.val = self.storage.val + moveCharge gw r := by
   obtain ⟨r1, hr1, h1⟩ := rows_set_spec hr at_ hat { r with gateway := gw }
@@ -138,18 +138,18 @@ theorem move_route_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B
     simp only [engine.output_storage]; exact hc
   obtain ⟨c1, hc1, hc1v⟩ := ok_of_spec (UScalar.add_spec (x := 1#u64) (y := c) (by
     rw [hcv, dl, gl]; split <;> split <;> scalar_tac))
-  obtain ⟨res, q, push, cases⟩ := QueueProofs.push_spec self.received ys hq
+  obtain ⟨res, t, hu, cases⟩ := hand_up_spec bytes inst { self with routes := r1 } ys hq
     (.RouteChanged r.destination r.tos gw)
-  rcases cases with ⟨_, rfl, hq'⟩ | ⟨long, -, -⟩
+  rcases cases with ⟨_, rfl, ⟨q, q', rfl⟩, hq'⟩ | ⟨long, -, -⟩
   · have c1v : c1.val = moveCharge gw r := by
       simp at hc1v; simp only [moveCharge]; omega
     obtain ⟨st, hst, hstv⟩ := ok_of_spec (UScalar.add_spec (x := self.storage) (y := c1) (by
       rw [c1v]; scalar_tac))
     obtain ⟨p', hp', holds⟩ := clear_probes_spec inst
-      { self with storage := st, received := q, routes := r1 } hp r
-    refine ⟨r1, q, p', st, ?_, h1, hq', holds, by rw [hstv, c1v]⟩
+      { self with routes := r1, received := q, outputs := q', storage := st } hp r
+    refine ⟨r1, q, q', p', st, ?_, h1, hq', holds, by rw [hstv, c1v]⟩
     unfold engine.Ip.move_route
-    simp [hr1, charge, hc1, push, core.result.Result.is_ok, hst, hp']
+    simp [hr1, charge, hc1, hu, hst, hp']
   · omega
 
 /-! ## Every move (`reroute`) -/
@@ -203,14 +203,14 @@ theorem reroute_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
     (small : st0 + ((xs.filter (through g)).map (moveCharge n)).sum < 2 ^ 64) :
     ∀ k (self : engine.Ip B Q S F H) (j : Usize),
       RowsHolds self.routes ((xs.take j.val).map (moveTo g n) ++ xs.drop j.val) →
-      QueueProofs.Holds self.received (ys ++ notices n ((xs.take j.val).filter (through g))) →
+      Upper bytes self (ys ++ notices n ((xs.take j.val).filter (through g))) →
       RowsHolds self.paths (ps.map (clearAll ((xs.take j.val).filter (through g)))) →
       self.storage.val = st0 + (((xs.take j.val).filter (through g)).map (moveCharge n)).sum →
       xs.length - j.val = k → j.val ≤ xs.length →
-      ∃ r' q' p' st, engine.Ip.reroute_loop inst self g n j =
-          ok (fieldsOf { self with routes := r', received := q', paths := p', storage := st }) ∧
+      ∃ r' q' o' p' st, engine.Ip.reroute_loop inst self g n j =
+          ok (fieldsOf { self with routes := r', received := q', outputs := o', paths := p', storage := st }) ∧
         RowsHolds r' (xs.map (moveTo g n)) ∧
-        QueueProofs.Holds q' (ys ++ notices n (xs.filter (through g))) ∧
+        Upper bytes { self with received := q', outputs := o' } (ys ++ notices n (xs.filter (through g))) ∧
         RowsHolds p' (ps.map (clearAll (xs.filter (through g)))) ∧
         st.val = st0 + ((xs.filter (through g)).map (moveCharge n)).sum
   | k, self, j, hr, hq, hp, hs, hk, hj => by
@@ -242,9 +242,9 @@ theorem reroute_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
           rw [gw]; simp [Ne.symm ne]
         simp only [hit, ↓reduceIte, List.length_append, List.length_singleton, List.map_append,
           List.map_cons, List.map_nil, List.sum_append, List.sum_cons, List.sum_nil] at bounds
-        have hql := hq.1
+        have hql := Upper.len bytes hq
         simp only [notices, List.length_append, List.length_map] at hql
-        obtain ⟨r4, q4, p4, st4, mv, h4, hq4, hp4, hs4⟩ := move_route_spec inst self h0 hq
+        obtain ⟨r4, q4, o4, p4, st4, mv, h4, hq4, hp4, hs4⟩ := move_route_spec bytes inst self h0 hq
           (by simp only [notices, List.length_append, List.length_map]; omega) hp j
           (by simp; omega) xs[j.val] n (by rw [hs]; omega)
         have hmove : moveTo g n xs[j.val] = { xs[j.val] with gateway := n } := by
@@ -255,10 +255,16 @@ theorem reroute_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
         rw [sm, ← hmove, ← next] at h4
         have tf := take_filter_succ (through g) xs j.val lt'
         simp only [hit, ↓reduceIte] at tf
-        obtain ⟨r', q', p', st, run, hr', hq', hp', hst⟩ := reroute_loop_spec inst g n ne st0 room
-          small (k - 1) { self with routes := r4, received := q4, paths := p4, storage := st4 } j2
+        obtain ⟨r', q', o', p', st, run, hr', hq', hp', hst⟩ := reroute_loop_spec inst g n ne st0
+          room
+          small (k - 1)
+          { self with routes := r4, received := q4, outputs := o4, paths := p4, storage := st4 } j2
           (by rw [hv]; exact h4)
-          (by rw [hv, tf]; simpa [notices] using hq4)
+          (by
+            rw [hv, tf]
+            simpa [notices] using Upper.of_fields bytes
+              { self with routes := r4, received := q4, outputs := o4, paths := p4, storage := st4 }
+              hq4 rfl rfl rfl rfl rfl rfl rfl rfl rfl)
           (by
             rw [hv, tf]
             rw [List.map_map] at hp4
@@ -272,7 +278,7 @@ theorem reroute_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
             simp [List.sum_append, moveCharge]
             omega)
           (by omega) (by omega)
-        refine ⟨r', q', p', st, ?_, hr', hq', hp', hst⟩
+        refine ⟨r', q', o', p', st, ?_, hr', hq', hp', hst⟩
         have ne' : addr g ≠ addr n := Ne.symm ne
         simp [same_spec, gw, ne', mv, hj2, run]
       · have hf : through g xs[j.val] = false := by simpa using hit
@@ -281,11 +287,12 @@ theorem reroute_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
         rw [← hmove, ← next] at h5
         have tf := take_filter_succ (through g) xs j.val lt'
         simp only [hf, Bool.false_eq_true, ↓reduceIte, List.append_nil] at tf
-        obtain ⟨r', q', p', st, run, hr', hq', hp', hst⟩ := reroute_loop_spec inst g n ne st0 room
+        obtain ⟨r', q', o', p', st, run, hr', hq', hp', hst⟩ := reroute_loop_spec inst g n ne st0
+          room
           small (k - 1) { self with routes := self.routes } j2
           (by rw [hv]; exact h5) (by rw [hv, tf]; exact hq) (by rw [hv, tf]; exact hp)
           (by rw [hv, tf]; exact hs) (by omega) (by omega)
-        refine ⟨r', q', p', st, ?_, hr', hq', hp', hst⟩
+        refine ⟨r', q', o', p', st, ?_, hr', hq', hp', hst⟩
         have hf' : (isV6 xs[j.val].gateway == isV6 g && addr xs[j.val].gateway == addr g) =
             false := hf
         have hn' : ¬ (isV6 xs[j.val].gateway = isV6 g ∧ addr xs[j.val].gateway = addr g) := by
@@ -298,7 +305,7 @@ theorem reroute_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
         omega
       rw [List.take_of_length_le ge] at hr hq hp hs
       rw [List.drop_eq_nil_of_le ge, List.append_nil] at hr
-      refine ⟨self.routes, self.received, self.paths, self.storage, ?_, hr, hq, hp, hs⟩
+      refine ⟨self.routes, self.received, self.outputs, self.paths, self.storage, ?_, hr, hq, hp, hs⟩
       simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte]
       rfl
   termination_by k => k
@@ -309,18 +316,18 @@ notice per moved route in row order, and voids the probes of their paths. -/
 theorem reroute_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (self : engine.Ip B Q S F H) (g n : types.Address) (ne : addr n ≠ addr g)
     {xs : List engine.Route} (hr : RowsHolds self.routes xs)
-    {ys : List (engine.Output B)} (hq : QueueProofs.Holds self.received ys)
+    {ys : List (engine.Output B)} (hq : Upper bytes self ys)
     {ps : List engine.PathMtu} (hp : RowsHolds self.paths ps)
     (room : ys.length + (xs.filter (through g)).length ≤ Q.val)
     (small : self.storage.val + ((xs.filter (through g)).map (moveCharge n)).sum < 2 ^ 64) :
-    ∃ r' q' p' st, engine.Ip.reroute inst self g n =
-        ok { self with routes := r', received := q', paths := p', storage := st } ∧
+    ∃ r' q' o' p' st, engine.Ip.reroute inst self g n =
+        ok { self with routes := r', received := q', outputs := o', paths := p', storage := st } ∧
       RowsHolds r' (xs.map (moveTo g n)) ∧
-      QueueProofs.Holds q' (ys ++ notices n (xs.filter (through g))) ∧
+      Upper bytes { self with received := q', outputs := o' } (ys ++ notices n (xs.filter (through g))) ∧
       RowsHolds p' (ps.map (clearAll (xs.filter (through g)))) ∧
       st.val = self.storage.val + ((xs.filter (through g)).map (moveCharge n)).sum := by
   have none_ : (xs.take 0).filter (through g) = [] := by simp
-  obtain ⟨r', q', p', st, run, hr', hq', hp', hst⟩ := reroute_loop_spec inst g n ne
+  obtain ⟨r', q', o', p', st, run, hr', hq', hp', hst⟩ := reroute_loop_spec bytes inst g n ne
     self.storage.val room small _ self 0#usize (by simpa using hr)
     (by simpa [notices] using hq)
     (by
@@ -332,7 +339,7 @@ theorem reroute_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
         simp [clearAll]
       rw [this]; exact hp)
     (by simp) rfl (by simp)
-  refine ⟨r', q', p', st, ?_, hr', hq', hp', hst⟩
+  refine ⟨r', q', o', p', st, ?_, hr', hq', hp', hst⟩
   unfold engine.Ip.reroute
   rw [run]
   simp [fieldsOf]
@@ -464,7 +471,7 @@ theorem reroute_rel {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dra
   have rows := fit.2.1
   simp only [IpSpec.Machine.movedTo, List.length_append, List.length_map] at rows
   rw [← flt, List.length_map, hmq, List.length_map] at rows
-  obtain ⟨r', q', p', st, run, hr', hq', hp', hst⟩ := reroute_spec inst s g n ne hr hq hp
+  obtain ⟨r', q', o', p', st, run, hr', hq', hp', hst⟩ := reroute_spec bytes inst s g n ne hr hq hp
     (by simpa [conf] using rows)
     (by rw [charges]; rw [bv] at budget; simp at bb; omega)
   refine ⟨_, run, rfl, rfl, rfl, rfl, rfl, ?_⟩
@@ -626,7 +633,7 @@ theorem gateway_failed_taken {Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
   rw [c4, List.length_append, List.length_singleton, hv] at failRows
   have markFit := markFailed_fits hg moved rel.fits fits
   obtain ⟨xs, held, hm, -, -⟩ := rel.received
-  obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec s.received xs held
+  obtain ⟨n, hn, hnv⟩ := Upper.len_spec bytes s xs held
   have rows : m.received.length ≤ Q.val := rel.fits.2.1
   have nv : n.val = m.received.length := by rw [hnv, hm, List.length_map]
   obtain ⟨c, hc, cv, cle⟩ := marks_spec bytes inst s m rel g
