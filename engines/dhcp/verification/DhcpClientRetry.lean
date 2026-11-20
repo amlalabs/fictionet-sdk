@@ -48,9 +48,13 @@ def retryXid (c : DhcpEngineSpec.ClientConfig) (r : DhcpEngineSpec.Entropy)
   | .random => r s.entropyIndex
   | .sequential => s.xid + 1
 
-/-- When a retransmission's request counts from. -/
-def retryRequestAt (c : DhcpEngineSpec.ClientConfig) (s : DhcpEngineSpec.ClientState) : Nat :=
-  if c.retransmissionIdentifiers == .reuse then s.requestAt else s.now
+/-- When a retransmission's request counts from: the first DHCPREQUEST in
+REQUESTING and REBOOTING; in RENEWING and REBINDING, now when the
+identifier changes. -/
+def retryRequestAt (c : DhcpEngineSpec.ClientConfig) (r : DhcpEngineSpec.Entropy)
+    (s : DhcpEngineSpec.ClientState) : Nat :=
+  if (s.phase == .renewing || s.phase == .rebinding) && retryXid c r s != s.xid
+  then s.now else s.requestAt
 
 /-- The entropy draws a retransmission's identifier takes. -/
 def retryUsed (c : DhcpEngineSpec.ClientConfig) : Nat :=
@@ -64,7 +68,7 @@ def retryHead (c : DhcpEngineSpec.ClientConfig) (r : DhcpEngineSpec.Entropy)
     lastXid := some (retryXid c r s)
     tries := s.tries + 1
     knownTried := true
-    requestAt := retryRequestAt c s
+    requestAt := retryRequestAt c r s
     entropyIndex := s.entropyIndex + retryUsed c }
 
 theorem retryClient_eq (c : DhcpEngineSpec.ClientConfig) (r : DhcpEngineSpec.Entropy)
@@ -228,12 +232,21 @@ theorem retry_spec (he : EntropyRel einst e r) {s : Client B OFFERS OUT}
     unfold Client.retransmission_draws retryUsed
     cases hp : s.config.retransmission_identifiers <;> rw [hp] at hpol <;>
       exact ⟨_, rfl, by simp [hpol, policy]⟩
+  have hne : (xid != s.xid) = (retryXid c r (view msg s xs) != (view msg s xs).xid) := by
+    rw [← hxid, Bool.eq_iff_iff, bne_iff_ne, bne_iff_ne, ne_eq, ne_eq]
+    exact not_congr (w32_eq_iff xid s.xid).symm
   obtain ⟨ra, hra, hrav⟩ : ∃ ra, Client.retry_request_at inst cl
-      { s with xid := xid, last_xid := some xid, tries := i, known_tried := true } = ok ra ∧
-      ra.val = retryRequestAt c (view msg s xs) := by
-    unfold Client.retry_request_at retryRequestAt
-    cases hp : s.config.retransmission_identifiers <;> rw [hp] at hpol <;>
-      exact ⟨_, rfl, by simp [hpol, policy, view]⟩
+      { s with xid := xid, last_xid := some xid, tries := i, known_tried := true } s.xid =
+        ok ra ∧
+      ra.val = retryRequestAt c r (view msg s xs) := by
+    unfold Client.retry_request_at Client.renewal_origin retryRequestAt
+    rw [← hne]
+    cases hp : s.phase <;> simp only [view, phase, hp] <;>
+      first
+      | exact ⟨_, rfl, by simp⟩
+      | (by_cases hx : xid = s.xid
+         · exact ⟨s.request_at, by simp [hx], by simp [hx]⟩
+         · exact ⟨s.now, by simp [hx], by simp [hx]⟩)
   have hu1 : retryUsed c ≤ 1 := by unfold retryUsed; split <;> omega
   obtain ⟨i2, hi2, hi2v⟩ := ok_of_spec (U64.add_spec (x := s.entropy_index) (y := used)
     (by unfold limit at hidx0; scalar_tac))

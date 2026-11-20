@@ -67,6 +67,8 @@ replaces the old ban on repeated options. Sender deviations remain distinct from
 | 2131 §4.4.3 | INFORM targets server UDP port | `ClientDestOk`, `serverPort` |
 | 2131 §4.4.5 | T1 precedes T2, which precedes expiry | `LeaseTimesOk`, `ServerTimesMust` |
 | 2131 §4.4.5 | Expiry immediately stops address use; a new address cannot retain use of the old one | `ClientExpiryMust`, `ClientStep.expire` |
+| 1122 §3.2.1.3, 3021 §2.1 | The address a server offers or assigns, and the address a client requests or binds, is one a host may have | `hostAddress`, `usableAddress`, `ServerAddressMust`, `ClientStep.select`, `LeaseFrom` |
+| 1122 §3.2.1.3 (a) | No reply is sent to address 0 | `ReplyDestOk` |
 | 2132 §2 | Strip trailing NULs; accept text without a trailing NUL | `stripTrailingNul`, `Kind.decode` |
 | 2132 §2 | Variable options carry a length octet | `scan` |
 | 2132 §3.3 | Subnet mask precedes router when both are returned | `ServerBytesMust` |
@@ -277,6 +279,24 @@ comes from. Where an update changes RFC 2131, the update wins.
   network is not 127 (loopback). Classes are those of
   RFC 1122 §3.2.1.3; class D and E addresses other than {-1, -1} are not
   legal.
+* Host addresses (RFC 1122 §3.2.1.3): RFC 2131 gives no rule on the value
+  of 'yiaddr', but the address becomes a host's own, and RFC 1122 lists
+  the addresses no host may send from: { 0, 0 }, { 0, <Host-number> },
+  { -1, -1 }, the directed broadcasts, { 127, <any> }, with class D and E
+  set apart; and "IP addresses are not permitted to have the value 0 or -1
+  for any of the <Host-number>, <Network-number>, or <Subnet-number>
+  fields". The network number is the prefix the subnet mask names
+  (RFC 4632 §3 deprecates the class A, B and C numbers), so the rule is
+  read on two fields, host number and network number; the subnet number
+  has none of its own (RFC 1812 §4.2.2.11: "meaningless in view of CIDR").
+  A 31-bit mask has two host addresses (RFC 3021 §2.1). A reply without a
+  subnet mask option is judged under the unsubnetted mask of the address
+  (RFC 1122 §3.2.2.9). `legalBroadcast` (option 28, RFC 2132 §5.3) still
+  reads the 1989 text field by field, subnet number included.
+* A DHCPINFORM with 'ciaddr' 0: §4.3.5 sends the DHCPACK "directly to the
+  address given in the 'ciaddr' field", and { 0, 0 } "MUST NOT be sent,
+  except as a source address" (RFC 1122 §3.2.1.3 (a)). No destination is
+  allowed, so the server sends nothing.
 * 'hlen' greater than 16 cannot describe an address held in the 16-octet
   'chaddr' (Figure 1), so such a datagram has no reading.
 * 'sname' and 'file' not used for options are "null terminated" strings
@@ -1013,6 +1033,69 @@ def crossDeviations (insts : List (UInt8 × Bytes)) : List Deviation :=
   | some b => if legalBroadcast (addrOf 1) b then [] else [Deviation.badValue 28]
   | none => []
 
+/-! ### Host addresses (RFC 1122 §3.2.1.3, RFC 3021 §2.1)
+
+The address a server offers or assigns in 'yiaddr' becomes a host's own
+address: the client sends from it (RFC 2131 §4.4.5), and RFC 1122
+§3.2.1.3 says "When a host sends any datagram, the IP source address MUST
+be one of its own IP addresses (but not a broadcast or multicast
+address)". -/
+
+/-- RFC 1122 §3.2.1.3: an address a host may take as its own, before any
+mask is known. "(a) { 0, 0 } This host on this network. MUST NOT be sent,
+except as a source address as part of an initialization procedure by which
+the host learns its own IP address." "(b) { 0, <Host-number> } Specified
+host on this network. It MUST NOT be sent, except as a source address as
+part of an initialization procedure by which the host learns its full IP
+address." "(c) { -1, -1 } Limited broadcast. It MUST NOT be used as a
+source address." "(g) { 127, <any> } Internal host loopback address.
+Addresses of this form MUST NOT appear outside a host." "Class D addresses
+are used for IP multicasting [IP:4], while Class E addresses are reserved
+for experimental use." So 0/8, 127/8 and 224/3 (which holds
+255.255.255.255) are not host addresses. -/
+def hostAddress (a : IPv4) : Bool :=
+  (a >>> 24) != 0 && (a >>> 24) != 127 && (a >>> 28) < 14
+
+/-- RFC 1122 §3.2.1.3: under `mask`, the host number of `a` is all ones,
+"(d) { <Network-number>, -1 } Directed broadcast to the specified network.
+It MUST NOT be used as a source address", "(e) { <Network-number>,
+<Subnet-number>, -1 } Directed broadcast to the specified subnet. It MUST
+NOT be used as a source address", or all zeros: "IP addresses are not
+permitted to have the value 0 or -1 for any of the <Host-number>,
+<Network-number>, or <Subnet-number> fields (except in the special cases
+listed above). This implies that each of these fields will be at least two
+bits long." A host number of fewer than two bits has no such values: with
+a 31-bit mask "the two addresses above MUST be interpreted as host
+addresses" (RFC 3021 §2.1). -/
+def reservedHost (a mask : IPv4) : Bool :=
+  let host := ~~~mask
+  host != 0 && (host &&& (host - 1)) != 0 && ((a &&& host) == host || (a &&& host) == 0)
+
+/-- The same sentence of RFC 1122 §3.2.1.3 on the network number: it is
+neither 0 nor -1. The mask names the network number: "the change from
+Class A/B/C network numbers to classless prefixes is to make explicit
+which bits in a 32-bit IPv4 address are interpreted as the network number
+(or prefix)" (RFC 4632 §3). The subnet number is part of that prefix and
+has no rule of its own: "In a CIDR world, the subnet number is clearly an
+extension of the network prefix and cannot be interpreted without the
+remainder of the prefix. This restriction of subnet numbers is therefore
+meaningless in view of CIDR and may be safely ignored" (RFC 1812
+§4.2.2.11). -/
+def reservedNetwork (a mask : IPv4) : Bool :=
+  (a &&& mask) == 0 || (a &&& mask) == mask
+
+/-- RFC 1122 §3.2.2.9: a host that is given no address mask will "use an
+unsubnetted mask", the mask of the address's class. Class D and E
+addresses have none; they are not host addresses. -/
+def unsubnettedMask (a : IPv4) : IPv4 := (classMask a).getD 0xFFFFFFFF
+
+/-- RFC 1122 §3.2.1.3: an address a server may give a client. `mask` is
+the subnet mask in the same message (option 1, RFC 2132 §3.3); without it
+the address is judged under its unsubnetted mask. -/
+def usableAddress (a : IPv4) (mask : Option IPv4) : Bool :=
+  let m := mask.getD (unsubnettedMask a)
+  hostAddress a && !reservedHost a m && !reservedNetwork a m
+
 /-- The reading of a datagram. -/
 structure Reading where
   msg : Message
@@ -1313,6 +1396,24 @@ def ClientSendShould (needsBroadcast : Bool) (s : ClientSend) (m : Message) : Pr
   -- §4.4.3: "The client SHOULD NOT request lease time parameters."
   (s.type = .inform → ∀ l, m.prl = some l → ¬ (51 ∈ l ∨ 58 ∈ l ∨ 59 ∈ l))
 
+/-- RFC 2131 §4.2: "The client implementation of DHCP SHOULD provide a
+mechanism for the user to select directly the 'vendor class identifier'
+values." `selected` is the user's selection; a message that may carry the
+option (Table 5: every type but DHCPDECLINE and DHCPRELEASE) carries
+exactly it. -/
+def VendorClassShould (selected : Option Bytes) (s : ClientSend) (m : Message) : Prop :=
+  s.declineOrRelease = false → m.opts 60 = selected
+
+/-- RFC 2132 §9.14 on a 'client identifier' made of a type and a value:
+"the type field SHOULD be one of the ARP hardware types defined in STD2
+[22]. A hardware type of 0 (zero) should be used when the value field
+contains an identifier other than a hardware address". `arpType` is the
+STD 2 registry; `hardware` says the value is a hardware address. -/
+def ClientIdTypeShould (arpType : UInt8 → Bool) (hardware : Bool) (id : Bytes) : Prop :=
+  match id with
+  | type :: _ => if hardware then type ≠ 0 ∧ arpType type = true else type = 0
+  | [] => True
+
 /-- Rules across all messages one client sends, in order (RFC 2131 §2,
 §3.1 step 6, §3.2 step 1, §4.2, §4.3.2): once a 'client identifier' is
 used, every later message carries the same one; once a DHCPDISCOVER
@@ -1464,6 +1565,17 @@ def ServerTimesMust (m : Message) : Prop :=
   | none =>
     ∀ a b, t1 = some a → t2 = some b → durBefore a b = true
 
+/-- RFC 1122 §3.2.1.3 on the address a server gives: 'yiaddr' of a
+DHCPOFFER ("IP address offered to client", Table 3) and of a DHCPACK to a
+DHCPREQUEST ("IP address assigned to client") is an address a host may
+have, under the subnet mask the same reply carries (`usableAddress`). A
+DHCPACK to a DHCPINFORM assigns no address (§4.3.5), and a DHCPNAK has
+'yiaddr' 0 (Table 3). -/
+def ServerAddressMust (s : ServerSend) (m : Message) : Prop :=
+  match s with
+  | .offer _ | .ackRequest _ => usableAddress m.yiaddr (m.addrOpt 1) = true
+  | .ackInform _ | .nak _ => True
+
 /-- The IPv4 header (20 octets, no IP options) and the UDP header (8
 octets) around a DHCP message. RFC 2131 §2 counts both in the "message of
 up to 576 octets, the minimum IP datagram size": 236 + 312 + 28 = 576. -/
@@ -1510,7 +1622,9 @@ is not MUST (unrequested MAY parameters, site-specific options, 'message',
 T1 and T2), the server host name and boot file name; and they may use
 'sname' and 'file' for options (option 52). Optional content never pushes
 out a requested parameter: no such alternative that still meets the
-message, encoding and size MUSTs carries more requested values. Among
+message, timer, address, encoding and size MUSTs carries more requested
+values (dropping the subnet mask can change what `ServerAddressMust` says
+of 'yiaddr', so such an alternative is no reply at all). Among
 replies carrying the same number of requested values, maximize the other
 selected values too.
 Unrequested parameters with no selected value are "All others: MAY"
@@ -1530,7 +1644,7 @@ def ServerParamsMust (self : IPv4 → Prop) (want : UInt8 → Option Bytes) (s :
       (∀ c, sel c = false → c ≠ 52 →
         m'.opts c = m.opts c ∨ (m'.opts c = none ∧ serverOptionRule s c ≠ .must)) →
       (∀ c, sel c = true → m'.opts c = want c ∨ m'.opts c = none) →
-      ServerSendMust self s m' → ServerTimesMust m' →
+      ServerSendMust self s m' → ServerTimesMust m' → ServerAddressMust s m' →
       (∃ b', Conforms b' m' ∧ ServerBytesMust s b') →
       carried want m' requested ≤ carried want m requested ∧
       (carried want m' requested = carried want m requested →
@@ -1550,6 +1664,29 @@ def ServerSendShould (s : ServerSend) (priorOffer : Option Message) (m : Message
   (match s with
    | .offer _ | .ackRequest _ => m.has 58 = true ∧ m.has 59 = true
    | _ => True)
+
+/-- The address-list options RFC 2132 asks to be "listed in order of
+preference": router (§3.5), time, name, domain name, log, cookie, LPR,
+Impress and resource location servers (§3.6 to §3.13), NIS and NTP servers
+(§8.2, §8.3), X font servers and display managers (§8.9, §8.10), NIS+
+servers (§8.12), Mobile IP home agents (§8.13), and SMTP, POP3, NNTP, WWW,
+Finger, IRC, StreetTalk and STDA servers (§8.14 to §8.21). -/
+def preferenceListed : List UInt8 :=
+  [3, 4, 5, 6, 7, 8, 9, 10, 11, 41, 42, 48, 49, 65, 68, 69, 70, 71, 72, 73, 74, 75, 76]
+
+/-- RFC 2132 §3.5 "Routers SHOULD be listed in order of preference", and
+the same sentence for each option of `preferenceListed`. `preference c` is
+the order the administrator prefers the addresses of option `c` in; the
+list a reply carries keeps that order. -/
+def PreferenceOrderShould (preference : UInt8 → List IPv4) (m : Message) : Prop :=
+  ∀ c ∈ preferenceListed, ∀ l, m.value c = some (.addrs l) → l.Sublist (preference c)
+
+/-- RFC 2132 §9.13: "Servers that respond SHOULD only use option 43 to
+return the vendor-specific information to the client." `vendorSpecific c`
+says the server uses option `c` of this reply for information specific to
+the client's vendor class. -/
+def VendorReplyShould (vendorSpecific : UInt8 → Bool) (m : Message) : Prop :=
+  ∀ c, vendorSpecific c = true → m.has c = true → c = 43
 
 /-- The requested options of a datagram, in the order they appear, are in
 the order of the client's 'parameter request list' `l` (RFC 2132 §9.8). An
@@ -1648,7 +1785,11 @@ def ReplyDestOk (canUnicast : IPv4 → Bytes → Bool)
     d.linkDst = some req.hwAddr ∧ d.dstPort = clientPort
   match s with
   | .nak _ => if req.giaddr ≠ 0 then toRelay else nakBcast
-  | .ackInform _ => toCiaddr
+  -- §4.3.5: "directly to the address given in the 'ciaddr' field". A
+  -- DHCPINFORM whose 'ciaddr' is 0 names no address: { 0, 0 } "MUST NOT be
+  -- sent, except as a source address" (RFC 1122 §3.2.1.3 (a)), so no
+  -- destination is allowed and the server stays silent (`ServerStep`).
+  | .ackInform _ => req.ciaddr ≠ 0 ∧ toCiaddr
   | _ =>
     if req.giaddr ≠ 0 then toRelay
     else if req.ciaddr ≠ 0 then toCiaddr
