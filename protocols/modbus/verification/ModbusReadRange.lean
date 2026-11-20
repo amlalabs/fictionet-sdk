@@ -281,6 +281,65 @@ theorem range_read_sound : ReadSound (RL).read (rangeReads) := by
   · rfl
   simp [readFields_nil, value, address, quantity]
 
+open ModbusRecordRead in
+/-- On four bytes or more, the slice read gives the range. -/
+theorem range_read_some (bytes : Slice U8) (h : 4 ≤ bytes.val.length) :
+    GivesSome ((RL).read bytes) := by
+  show GivesSome (modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read bytes)
+  unfold modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read
+  have hopen : modbus.ReadRange.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.OPENS = ok 0#u64 := by
+    simp [modbus.ReadRange.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.OPENS, lift, zero_shl_u32]
+  rw [hopen, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of RW RangeEmpty
+    ((RangeEmpty).start, (RangeEmpty).quantity, ()) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _) wires_unit_size))
+  rw [show modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.size
+      RangeEmpty = layout.record_size RW RangeEmpty
+      from rfl, hsz, bind_ok]
+  split
+  · rename_i hlt
+    have hv := (UScalar.lt_equiv _ _).mp hlt
+    simp only [core.num.Usize.saturating_add_val_eq] at hv
+    simp at hv
+    scalar_tac
+  have hmax : bytes.val.length ≤ Usize.max := by scalar_tac
+  obtain ⟨w, hw⟩ :=
+    pair_read_some _ _ (fun _ _ => rfl) bytes 0#usize 2#usize
+      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a0 h0 =>
+    pair_read_some _ _ (fun _ _ => rfl) bytes a0 2#usize
+      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a1 _ =>
+    tuple_read_some bytes a1
+  rcases w with ⟨⟨v0, v1, ⟨⟩⟩, e⟩
+  rw [ModbusRecordRead.pair_read_proj, hw, bind_ok]
+  change GivesSome (Std.bind (modbus.ReadRange.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.from_values (v0, v1, ())) (fun h => ok (some (h, e))))
+  rw [show modbus.ReadRange.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.from_values
+      (v0, v1, ()) = ok (⟨v0, v1⟩ : modbus.ReadRange) from rfl, bind_ok]
+  exact ⟨_, rfl⟩
+
+/-- On four bytes or more, the slice read gives the range the parser reads,
+and its four bytes. -/
+theorem range_read_eq (bytes : Slice U8) (h : 4 ≤ bytes.val.length) :
+    modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read bytes =
+      ok (some (rangeValue bytes.val, 4#usize)) := by
+  obtain ⟨v, n, hw, hd⟩ := ModbusRecordRead.read_of_some range_read_sound bytes
+    (range_read_some bytes h)
+  simp only [rangeReads, h, ↓reduceIte, Verdict.last.injEq] at hd
+  obtain ⟨rfl, hn⟩ := hd
+  rw [show n = 4#usize from UScalar.eq_of_val_eq hn.symm] at hw
+  exact hw
+
+/-- On fewer than four bytes, it gives nothing. -/
+theorem range_read_short (bytes : Slice U8) (h : bytes.val.length < 4) :
+    modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.read bytes = ok none :=
+  ModbusRecordRead.read_none range_read_sound bytes (by
+    intro v n
+    simp [rangeReads, show ¬ 4 ≤ bytes.val.length by omega])
+
+#print axioms range_read_eq
+#print axioms range_read_short
+
 theorem range_start : ∃ s, (RL).parser = ok s := by
   exact range_shape.new_total
 

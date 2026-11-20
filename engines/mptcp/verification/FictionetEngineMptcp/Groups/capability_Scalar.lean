@@ -17,14 +17,11 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_proto_modbus
-/-- [fictionet_proto_modbus::modbus::read_exception_code]:
-    Source: 'protocols/modbus/src/modbus.rs' -/
-def modbus.read_exception_code (code : Std.U8) : Result Bool := do
-  if code = 0#u8
-  then ok false
-  else if code <= 6#u8
-       then ok true
-       else ok ((code = 10#u8) || (code = 11#u8))
+namespace fictionet_engine_mptcp
+/-- [fictionet_engine_mptcp::capability::Scalar]
+    Source: 'engines/mptcp/src/capability.rs'
+    Visibility: public -/
+@[reducible]
+def capability.Scalar := Unit
 
-end fictionet_proto_modbus
+end fictionet_engine_mptcp

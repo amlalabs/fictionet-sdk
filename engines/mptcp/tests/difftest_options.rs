@@ -335,8 +335,7 @@ fn report(failures: Vec<String>) {
     );
 }
 
-/// Every subtype, low nibble, flag octet and Length, with random bodies,
-/// except the two cases kept below with their own tests.
+/// Every subtype, low nibble, flag octet and Length, with random bodies.
 #[test]
 fn every_layout_matches_the_rfc_figures() {
     let mut rng = Rng::new(8684);
@@ -347,29 +346,17 @@ fn every_layout_matches_the_rfc_figures() {
             for flags in 0..=255u8 {
                 let mut wire = vec![30, length as u8, subtype_octet, flags];
                 wire.extend(rng.bytes(length - 4));
-                if !separate_case(&wire) {
-                    check(&wire, &mut failures);
-                }
+                check(&wire, &mut failures);
             }
         }
     }
     report(failures);
 }
 
-/// The two inputs on which this codec and the RFC disagree; each has its own
-/// test below.
-fn separate_case(wire: &[u8]) -> bool {
-    let subtype = wire[2] >> 4;
-    let dss_fin_without_map = subtype == 0x2 && wire[3] & 0x14 == 0x10;
-    let v0_bit_c = subtype == 0x0 && wire[2] & 15 == 0 && wire[3] & 0x60 == 0x20;
-    dss_fin_without_map || v0_bit_c
-}
-
 /// RFC 6824 §3.1: in v0, bits "C" through "H" are the crypto algorithm
 /// bits; v0 has no "no new subflows" bit (that is RFC 8684's C). A v0
 /// MP_CAPABLE with C set proposes an algorithm.
 #[test]
-#[ignore = "difftest finding 1, see mptcp-findings.md"]
 fn v0_capable_bit_c_is_a_crypto_bit() {
     let mut rng = Rng::new(60);
     let mut failures = Vec::new();
@@ -389,7 +376,6 @@ fn v0_capable_bit_c_is_a_crypto_bit() {
 /// and ignores the DATA_FIN (packetdrill dss_fin_rcv_no_dsn.pkt); this
 /// codec's own protocol spec decodes it too.
 #[test]
-#[ignore = "difftest finding 2, see mptcp-findings.md"]
 fn dss_data_fin_without_mapping_keeps_the_data_ack() {
     // packetdrill: <dss dack4=1 nocs fin>, on the wire with an IDSN.
     let idsn: u64 = 0x1234_5678_9abc_def0;

@@ -1802,7 +1802,7 @@ theorem encodeWith_complete {c : Codec} (h : CodecObligations c) {out : TcpOutpu
       obtain ⟨b0, hb0⟩ := Option.isSome_iff_exists.mp
         (h.encodeNormalComplete _ (hb.1.elim fun q hq => ⟨q, b, hq⟩))
       obtain ⟨q, hq⟩ := (h.encodeNormalSound _ _ hb0).1
-      have hl := Modbus.Interface.decodeResponse_length hq
+      have hl := Modbus.Interface.decodeResponse_length hq.1
       simp only [hr, Response.toWire, hb0, Option.bind_some]
       exact adu b0 hl.1 hl.2
     | exception fc code =>

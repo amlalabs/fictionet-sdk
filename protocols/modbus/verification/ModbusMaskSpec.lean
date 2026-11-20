@@ -46,7 +46,9 @@ theorem normal_decoded (a n o : Nat) (ha : a < 65536) (hn : n < 65536) (ho : o <
       (Modbus.encodeRequest (request a n o)) := by
   have hd := decoded a n o ha hn ho
   unfold Modbus.EncodesRequest at hd
-  unfold Modbus.EncodesResponse Modbus.decodeResponse
+  unfold Modbus.EncodesResponse
+  refine ⟨?_, trivial⟩
+  unfold Modbus.decodeResponse
   rw [hd]
   simp only [beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
   change (if 7 > 253 then _ else if (byte 22).val = 22 then _ else _) = _
@@ -71,7 +73,8 @@ private theorem normal_mask_only (q : Modbus.Request) (a n o : Nat) (b d : Bytes
 theorem normal_only (q : Modbus.Request) (a n o : Nat) (b : Bytes)
     (h : Modbus.EncodesResponse q (response a n o) b) :
     q = request a n o ∧ b = Modbus.encodeRequest q := by
-  unfold Modbus.EncodesResponse Modbus.decodeResponse at h
+  replace h := h.1
+  unfold Modbus.decodeResponse at h
   cases hd : Modbus.decodeRequest (Modbus.encodeRequest q) with
   | error e => simp [hd] at h
   | ok decoded =>
@@ -101,7 +104,8 @@ theorem normal_bounds (q : Modbus.Request) (a n o : Nat) (b : Bytes)
     (h : Modbus.EncodesResponse q (response a n o) b) :
     a < 65536 ∧ n < 65536 ∧ o < 65536 := by
   obtain ⟨rfl, _⟩ := normal_only q a n o b h
-  unfold Modbus.EncodesResponse Modbus.decodeResponse at h
+  replace h := h.1
+  unfold Modbus.decodeResponse at h
   cases hd : Modbus.decodeRequest (Modbus.encodeRequest (request a n o)) with
   | error e => simp [hd] at h
   | ok decoded =>

@@ -97,40 +97,91 @@ impl State {
     }
 }
 
-#[inline]
-fn padded_key(key: u64) -> [u32; 64] {
-    // SHA-256 parses the 8-octet key as two network-order words.
+/// SHA-256 over a message of one block (RFC 6234 §6.2): the hash value
+/// after processing `block` from the initial value H(0). A key is one block
+/// once padded, so this is all MP_CAPABLE needs.
+///
+/// [`Scalar`] is the portable instance the proofs cover. A world may pass
+/// another, such as one that uses the CPU's SHA instructions, which need
+/// `unsafe` code this crate does not have.
+pub trait Sha256 {
+    /// The eight words H(1)0 to H(1)7 after the 64-octet block `block`.
+    fn first_block(block: &[u8; 64]) -> [u32; 8];
+}
+
+/// SHA-256 in portable Rust.
+pub struct Scalar;
+
+/// RFC 6234 §6.2 step 1: the first 16 schedule words are the block's
+/// octets read four at a time in network order.
+fn message_words(block: &[u8; 64]) -> [u32; 64] {
     let mut words = [0; 64];
-    words[0] = (key >> 32u32) as u32;
-    words[1] = key as u32;
-    words[2] = 0x80000000;
-    words[15] = 64;
+    let mut index = 0;
+    while index < 16 {
+        let at = 4 * index;
+        words[index] = ((u32::from(block[at]) * 256 + u32::from(block[at + 1])) * 256
+            + u32::from(block[at + 2]))
+            * 256
+            + u32::from(block[at + 3]);
+        index += 1;
+    }
     words
 }
 
+impl Sha256 for Scalar {
+    fn first_block(block: &[u8; 64]) -> [u32; 8] {
+        let mut words = message_words(block);
+        extend(&mut words);
+        let hashed = INITIAL.rounds(&words);
+        [
+            INITIAL.a.wrapping_add(hashed.a),
+            INITIAL.b.wrapping_add(hashed.b),
+            INITIAL.c.wrapping_add(hashed.c),
+            INITIAL.d.wrapping_add(hashed.d),
+            INITIAL.e.wrapping_add(hashed.e),
+            INITIAL.f.wrapping_add(hashed.f),
+            INITIAL.g.wrapping_add(hashed.g),
+            INITIAL.h.wrapping_add(hashed.h),
+        ]
+    }
+}
+
+/// RFC 6234 §4.1: the 8-octet key in network byte order, the octet 0x80,
+/// zeros, and the message length in bits (64) in the last eight octets.
+fn padded_key(key: u64) -> [u8; 64] {
+    let mut block = [0; 64];
+    block[0] = (key >> 56u32) as u8;
+    block[1] = (key >> 48u32) as u8;
+    block[2] = (key >> 40u32) as u8;
+    block[3] = (key >> 32u32) as u8;
+    block[4] = (key >> 24u32) as u8;
+    block[5] = (key >> 16u32) as u8;
+    block[6] = (key >> 8u32) as u8;
+    block[7] = key as u8;
+    block[8] = 0x80;
+    block[63] = 64;
+    block
+}
+
 /// Hash a key in network byte order once to derive both MP_CAPABLE fields.
-pub fn key_identity(key: u64) -> KeyIdentity {
-    let mut words = padded_key(key);
-    extend(&mut words);
-    let hashed = INITIAL.rounds(&words);
-    let hi = INITIAL.g.wrapping_add(hashed.g);
-    let lo = INITIAL.h.wrapping_add(hashed.h);
+pub fn key_identity<H: Sha256>(key: u64) -> KeyIdentity {
+    let hashed = H::first_block(&padded_key(key));
     KeyIdentity {
-        token: INITIAL.a.wrapping_add(hashed.a),
-        idsn: (u64::from(hi) << 32u32) | u64::from(lo),
+        token: hashed[0],
+        idsn: (u64::from(hashed[6]) << 32u32) | u64::from(hashed[7]),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::key_identity;
+    use super::{Scalar, key_identity};
 
     #[test]
     fn hashes_the_network_order_key() {
-        let first = key_identity(0);
+        let first = key_identity::<Scalar>(0);
         assert_eq!(first.token, 0xaf5570f5);
         assert_eq!(first.idsn, 0xe5b2_328d_e0e8_3dfc);
-        let second = key_identity(0x0123456789abcdef);
+        let second = key_identity::<Scalar>(0x0123456789abcdef);
         assert_eq!(second.token, 0x55c53f5d);
         assert_eq!(second.idsn, 0x5707_62cd_38be_9818);
     }

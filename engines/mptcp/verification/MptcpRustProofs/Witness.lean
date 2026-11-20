@@ -55,6 +55,33 @@ theorem decode_capable_syn_ack :
       (.Capable ⟨1#u8, true, false, false, 1#u8, .Sender 0x0123456789abcdef#u64⟩)))) := by
   cbv
 
+/-- A v0 MP_CAPABLE SYN with only bit C set. RFC 6824 §3.1: in v0, C to H
+are all crypto algorithm bits, so C alone proposes an algorithm; v0 has no
+"no new subflows" bit (that is RFC 8684's C). -/
+def capableV0BitC : List U8 :=
+  [30#u8, 12#u8, 0#u8, 0x20#u8, 0x01#u8, 0x23#u8, 0x45#u8, 0x67#u8,
+    0x89#u8, 0xab#u8, 0xcd#u8, 0xef#u8]
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 1000000 in
+theorem decode_capable_v0_bit_c :
+    decodeOption capableV0BitC = ok (some (.Ok (.Last
+      (.Capable ⟨0#u8, false, false, false, 0x20#u8, .Sender 0x0123456789abcdef#u64⟩)))) := by
+  cbv
+
+/-- A DSS with F, a 4-octet Data ACK and no mapping (packetdrill
+dss_fin_rcv_no_dsn.pkt). RFC 8684 §3.3 Figure 9: the Data ACK's presence and
+width follow from A and a alone, so it is read; no mapping is invented. -/
+def dssFinWithoutMapping : List U8 :=
+  [30#u8, 8#u8, 0x20#u8, 0x11#u8, 0x9a#u8, 0xbc#u8, 0xde#u8, 0xf1#u8]
+
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 1000000 in
+theorem decode_dss_fin_without_mapping :
+    decodeOption dssFinWithoutMapping = ok (some (.Ok (.Last
+      (.Dss ⟨some (.Short 0x9abcdef1#u32), none, true⟩)))) := by
+  cbv
+
 private noncomputable def decode := decodeOption optionBytes
 
 set_option maxRecDepth 16384 in

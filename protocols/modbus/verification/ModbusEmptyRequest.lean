@@ -38,14 +38,8 @@ theorem read_empty_request_reads (request : modbus.EmptyRequest) (data : Slice U
   · have hn : ¬Slice.len data > 252#usize := hl
     simp only [hl, hn, ↓reduceIte]
     by_cases hz : data.val = []
-    · have hzero : Slice.len data = 0#usize := UScalar.eq_of_val_eq (by simp [hz])
-      simp [hz, hzero]
-    · have hnonzero : Slice.len data ≠ 0#usize := by
-        intro h
-        have hv := congrArg UScalar.val h
-        have : data.val.length = 0 := by simpa using hv
-        exact hz (List.length_eq_zero_iff.mp this)
-      simp [hz, hnonzero]
+    · simp [hz]
+    · simp [hz]
 
 theorem read_empty_request_spec (request : modbus.EmptyRequest) (data : Slice U8) :
     ∃ r, modbus.read_empty_request request data = ok r ∧

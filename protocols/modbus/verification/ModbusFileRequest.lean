@@ -7,7 +7,6 @@ open fictionet_codec fictionet_proto_modbus CodecMeaning CodecInputProofs Wire
 namespace ModbusFileRequest
 
 local notation "FL" => modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw
-local notation "BI" => modbus.FileReadScan.Insts.Fictionet_codecParseBytewise
 
 /-- Numeric fields of the complete records in the returned input range.
 The projection performs no protocol validation. -/
@@ -77,39 +76,22 @@ theorem read_file_request_spec (sl : Slice U8) :
       by_cases hdiv : bc.val % 7 = 0
       · have hz : rem = 0#u8 := UScalar.eq_of_val_eq (by rw [hremval, hdiv]; rfl)
         simp only [hz, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
-        have hp : modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.parser =
-            ok ModbusFileLayout.start := ModbusFileLayout.parser_start
-        rw [hp, bind_ok]
-        obtain ⟨bytes, hrest, hbytes⟩ := rest_spec sl 1#usize
-        have hbytes' : bytes.val = body := by
-          simpa only [hs, show (1#usize).val = 1 from rfl,
-            List.drop_succ_cons, List.drop_zero] using hbytes
-        rw [hrest, bind_ok]
-        have hpiece := piece_new parse.Borrowed.Insts.CoreConvertAsRefSliceU8
-          bytes bytes (borrowed_as_ref bytes)
-        rw [hpiece, bind_ok]
-        let start : modbus.FileReadScan :=
-          ⟨ModbusFileLayout.start, UScalar.cast .Usize bc, 245#u16, false, true, true⟩
-        have hi : ModbusFileRead.Inv start :=
-          ⟨[], by simp, ModbusFileRead.partAt_nil.symm⟩
-        obtain ⟨tick, t, input, hpull, _, hf⟩ := ModbusFileRead.pull_spec start hi bytes
         have hdiv' : body.length % 7 = 0 := by rw [hbody]; exact hdiv
         obtain ⟨subs, hparse⟩ := ModbusFileSpec.parse_exists body hdiv'
-        obtain ⟨final, hfeed, _, _, hlayout, hbudget, haddress⟩ :=
-          ModbusFileRead.feed_subs body subs hparse start 0 rfl
-            (by dsimp only [start]; rw [ModbusMultipleWrite.cast_usize, hbody])
-            ⟨rfl, by intro _; rfl⟩
-        rw [hbytes'] at hf
-        have he : t = final := (congrArg Prod.fst (hf.symm.trans hfeed))
-        subst t
-        rw [hpull, bind_ok]
-        simp only [uncurry_apply_pair]
-        have hlay : final.layout_ok = true := hlayout
+        obtain ⟨final, hloop, hbudget, haddress⟩ :=
+          ModbusFileRead.loop_subs sl body subs hparse ⟨245#u16, false, true⟩ 1#usize 0
+            (by simp [hs]) ⟨rfl, by intro _; rfl⟩
+        rw [hloop, bind_ok]
+        change ∃ out, (if final.response_too_long then
+            ok (core.result.Result.Err modbus.FileReadError.ResponseTooLong)
+          else if final.address_ok then
+            ok (core.result.Result.Ok ({ start := 1#usize, «end» := total } : parse.Span))
+          else ok (core.result.Result.Err modbus.FileReadError.AddressOutOfRange)) = ok out ∧ _
         have hlong : final.response_too_long = decide (245 < ModbusFileSpec.charge subs) :=
           by simpa only [Nat.zero_add] using hbudget.1
         have hadr : final.address_ok = (Modbus.Request.readFileRecord subs).staticAddressOk :=
-          by simpa only [start, Bool.true_and] using haddress
-        simp only [hlay, hlong, hadr, ↓reduceIte, decide_eq_true_eq]
+          by simpa only [Bool.true_and] using haddress
+        simp only [hlong, hadr, decide_eq_true_eq]
         have hspec : ModbusFileSpec.read (bc :: body) =
             (if 245 < ModbusFileSpec.charge subs then .error .responseTooLong
               else if (Modbus.Request.readFileRecord subs).staticAddressOk then

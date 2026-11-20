@@ -401,7 +401,7 @@ theorem decodeResponse_canonical {q : Request} {b : Bytes} {w : NormalResponse}
       | (obtain ⟨w', hw', he⟩ := Except.map_eq_ok.mp h
          cases he
          exact decodeNormal_canonical q fcb d w (by assumption) hw' hw)
-      | (split at h <;> (try split_ifs at h) <;> simp at h)
+      | (split at h <;> simp at h)
 
 /-! ## Writing a reply that decodes -/
 
@@ -617,7 +617,7 @@ the request ([APP] 4.1, 6). -/
 theorem encodes_normal (q : Spec.Request) (hq : q.Valid) (r : Spec.NormalResponse)
     (hr : WireReply q r) :
     EncodesResponse q.toWire (.normal r.toWire) (encodeNormal r.toWire) := by
-  unfold EncodesResponse
+  rw [EncodesResponse.normal_iff]
   have hv := hq.1
   cases q <;> cases r <;> simp only [WireReply] at hr
   case readCoils.readCoils a n bs =>
@@ -821,7 +821,7 @@ theorem canonical_answers (q : Spec.Request) (hq : q.Valid) (r : Spec.NormalResp
     ∀ q', (∃ b', EncodesResponse q' (.normal r.toWire) b') →
       EncodesResponse q' (.normal r.toWire) (encodeNormal r.toWire) := by
   refine ⟨⟨q.toWire, encodes_normal q hq r hr⟩, fun q' ⟨b', hb'⟩ => ?_⟩
-  have := decodeResponse_canonical hb' ⟨r, rfl⟩
+  have := decodeResponse_canonical hb'.1 ⟨r, rfl⟩
   rw [← this]
   exact hb'
 
@@ -836,8 +836,8 @@ theorem other_252 (fc : Nat) (x d : Bytes) (hq : (Spec.Request.other fc x).Valid
 theorem other_253 (fc : Nat) (d : Bytes) (hd : d.length = 253) (q : Request) (b : Bytes) :
     ¬EncodesResponse q (.normal (.other fc d)) b := by
   intro h
-  have hl := (Interface.decodeResponse_length h).2
-  have := decodeResponse_canonical h ⟨.other fc d, rfl⟩
+  have hl := (Interface.decodeResponse_length h.1).2
+  have := decodeResponse_canonical h.1 ⟨.other fc d, rfl⟩
   subst this
   simp only [encodeNormal, List.length_cons, hd, maxPduLength] at hl
   omega
