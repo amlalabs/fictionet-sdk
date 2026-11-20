@@ -1,5 +1,6 @@
 import UdpRefines
 import Queue
+import PortHash
 
 /-! # The engine's state as the spec's state
 
@@ -1231,14 +1232,117 @@ theorem full_iff (bytes : B → List UdpSpec.Octet) (s : Udp P B N M) (a : UdpSp
 
 /-! ### The answer to a bind -/
 
+/-- The engine's port key and `next_ephemeral` are not part of the spec
+state: a related state stays related whatever `next_ephemeral` holds. -/
+theorem Rel.next (bytes : B → List UdpSpec.Octet) {s : Udp P B N M} {a : UdpSpec.State}
+    (h : Rel bytes s a) (n : U32) : Rel bytes { s with next_ephemeral := n } a := by
+  obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, ha, hip, hd, hrc, hrw⟩ := h
+  exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, ha, hip, hd, hrc, hrw⟩
+
+/-- RFC 6056 Algorithm 3 run for `c` steps from `next` with `offset`, where
+the 32-bit counter never wraps: when it finds no port, none of the `c` ports
+it looked at is suitable. -/
+theorem alg3_none_visited (r : EntropySpec.PortRange) (q : Nat → Bool) (offset : Nat) :
+    ∀ c next after, next + offset + c ≤ 2 ^ 32 →
+      EntropySpec.alg3 r q offset c next = (none, after) →
+      ∀ i, i < c → q (r.low + (next + offset + i) % r.count) = false := by
+  intro c
+  induction c with
+  | zero => intro next after _ _ i hi; omega
+  | succ c ih =>
+    intro next after hn he i hi
+    have hw : next + offset < 2 ^ 32 := by omega
+    simp only [EntropySpec.alg3, Nat.mod_eq_of_lt hw] at he
+    cases hq : q (r.low + (next + offset) % r.count) with
+    | true => simp [hq] at he
+    | false =>
+      simp only [hq, Bool.false_eq_true, ↓reduceIte] at he
+      cases i with
+      | zero => simpa using hq
+      | succ i =>
+        have hw1 : next + 1 < 2 ^ 32 := by omega
+        rw [Nat.mod_eq_of_lt hw1] at he
+        have := ih (next + 1) after (by omega) he i (by omega)
+        rwa [show next + 1 + offset + i = next + offset + (i + 1) by omega] at this
+
+/-- `count` steps from any start look at every port of the range. -/
+theorem visits_every_port (r : EntropySpec.PortRange) (s p : Nat) (hlo : r.low ≤ p)
+    (hhi : p ≤ r.high) : ∃ i, i < r.count ∧ r.low + (s + i) % r.count = p := by
+  have hc := r.count_pos
+  have hd : p - r.low < r.count := by unfold EntropySpec.PortRange.count; omega
+  have hs : s % r.count < r.count := Nat.mod_lt _ hc
+  refine ⟨(p - r.low + (r.count - s % r.count)) % r.count, Nat.mod_lt _ hc, ?_⟩
+  rw [Nat.add_mod_mod, Nat.add_mod, Nat.add_mod_mod,
+    show s % r.count + (p - r.low + (r.count - s % r.count)) = (p - r.low) + r.count by omega,
+    Nat.add_mod_right, Nat.mod_eq_of_lt hd]
+  omega
+
+/-- The search a port-0 bind makes: its offset (`F()` reduced modulo the
+range's size) and its start (`next_ephemeral` reduced the same way), both
+below the size. -/
+theorem bind_result_eq (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8))
+    (s : Udp P B N M) (address : Option Address) (p : U16) (fr : Bool)
+    (hfr : Udp.foreign ipI asRef s address = ok fr)
+    (hrange : s.config.ephemeral_low.val ≤ s.config.ephemeral_high.val) :
+    ∃ off next : U32,
+      (p = 0#u16 → off.val < s.config.ephemeral_high.val + 1 - s.config.ephemeral_low.val ∧
+        next.val < s.config.ephemeral_high.val + 1 - s.config.ephemeral_low.val) ∧
+      Udp.bind_result ipI asRef s address p =
+        (do
+          let (result, after) ← Endpoints.bind_result s.bindings address p fr
+            ⟨s.config.ephemeral_low, s.config.ephemeral_high⟩ off next
+          ok (result, { s with next_ephemeral := after })) := by
+  unfold Udp.bind_result
+  simp only [hfr, Udp.ephemeral_ports, bind_ok]
+  by_cases hp : p = 0#u16
+  · subst hp
+    simp only [↓reduceIte]
+    obtain ⟨d, hd, vd⟩ := TableProofs.ok_of_spec (U16.sub_spec
+      (x := s.config.ephemeral_high) (y := s.config.ephemeral_low) hrange)
+    have hcast : (core.convert.num.FromU32U16.from d).val = d.val :=
+      core.convert.num.FromU32U16.from_val_eq _
+    obtain ⟨count, hcount, vcount⟩ := TableProofs.ok_of_spec (U32.add_spec
+      (x := core.convert.num.FromU32U16.from d) (y := 1#u32) (by scalar_tac))
+    have hcv : count.val = s.config.ephemeral_high.val + 1 - s.config.ephemeral_low.val := by
+      rw [vcount, hcast]; simp only [show (1#u32).val = 1 from rfl]; omega
+    have hpos : 0 < count.val := by omega
+    have hcz : count.val ≠ 0 := by omega
+    have key : ∀ loc rem : Address, ∃ hash i2 i3 : U32,
+        fictionet_core.endpoints.port_hash fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+          () s.port_key loc rem 0#u16 = ok hash ∧ hash % count = ok i2 ∧
+        s.next_ephemeral % count = ok i3 ∧
+        i2.val < s.config.ephemeral_high.val + 1 - s.config.ephemeral_low.val ∧
+        i3.val < s.config.ephemeral_high.val + 1 - s.config.ephemeral_low.val := by
+      intro loc rem
+      obtain ⟨hash, hh⟩ := UdpPortHash.port_hash_ok s.port_key loc rem 0#u16
+      obtain ⟨i2, h2, v2⟩ := TableProofs.ok_of_spec (U32.rem_spec hash (y := count) hcz)
+      obtain ⟨i3, h3, v3⟩ := TableProofs.ok_of_spec (U32.rem_spec s.next_ephemeral (y := count) hcz)
+      refine ⟨hash, i2, i3, hh, h2, h3, ?_, ?_⟩
+      · rw [← hcv, v2]; exact Nat.mod_lt _ hpos
+      · rw [← hcv, v3]; exact Nat.mod_lt _ hpos
+    cases address with
+    | none =>
+      obtain ⟨hash, i2, i3, h1, h2, h3, l2, l3⟩ := key (.V4 0#u32) (.V4 0#u32)
+      exact ⟨i2, i3, fun _ => ⟨l2, l3⟩, by simp [hd, lift, hcount, h1, h2, h3]⟩
+    | some x =>
+      cases x with
+      | V4 y =>
+        obtain ⟨hash, i2, i3, h1, h2, h3, l2, l3⟩ := key (.V4 y) (.V4 0#u32)
+        exact ⟨i2, i3, fun _ => ⟨l2, l3⟩, by simp [hd, lift, hcount, h1, h2, h3]⟩
+      | V6 y =>
+        obtain ⟨hash, i2, i3, h1, h2, h3, l2, l3⟩ := key (.V6 y) (.V6 0#u128)
+        exact ⟨i2, i3, fun _ => ⟨l2, l3⟩, by simp [hd, lift, hcount, h1, h2, h3]⟩
+  · exact ⟨0#u32, s.next_ephemeral, fun h => absurd h hp, by simp [hp]⟩
+
 /-- What `bind_result` decides, before the table is asked for a row: a
 foreign address is refused, a named port is granted exactly when free, and
-port 0 gets a free port of the configured range, or none when all conflict. -/
+port 0 gets a free port of the configured range, or none when all conflict.
+Only `next_ephemeral` changes. -/
 theorem bind_result_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M) (a : UdpSpec.State)
     (h : Rel bytes s a) (hip : IpLaw ipI s.ip a.addresses a.ip) (address : Option Address)
     (p : U16) :
-    ∃ r, Udp.bind_result ipI asRef s address p = ok r ∧
+    ∃ r n, Udp.bind_result ipI asRef s address p = ok (r, { s with next_ephemeral := n }) ∧
       (UdpSpec.foreign a (address.map addr) = true → r = .Err .AddressNotLocal) ∧
       (UdpSpec.foreign a (address.map addr) = false → p.val ≠ 0 →
         r = if UdpSpec.conflicts a (binding ⟨address, p⟩) then .Err .InUse else .Ok ⟨address, p⟩) ∧
@@ -1253,13 +1357,13 @@ theorem bind_result_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     | none => exact ⟨false, rfl, rfl⟩
     | some x => exact ⟨!decide (addr x ∈ a.addresses), by simp [Udp.foreign, hip.is_local x],
         by simp [UdpSpec.foreign]⟩
-  unfold Udp.bind_result
-  simp only [hfr, Udp.ephemeral_ports, bind_ok]
   have hrange : s.config.ephemeral_low.val ≤ s.config.ephemeral_high.val := by
     rw [← h.low, ← h.high]; exact a.ephemeralPorts.ordered
+  obtain ⟨off, next, hsmall, heq⟩ := bind_result_eq ipI asRef s address p fr hfr hrange
+  rw [heq]
   cases fr with
   | true =>
-    refine ⟨_, by simp [EndpointsProofs.bind_result_foreign_spec], fun _ => rfl, ?_, ?_⟩
+    refine ⟨_, next, by simp [EndpointsProofs.bind_result_foreign_spec], fun _ => rfl, ?_, ?_⟩
     · intro hf; rw [← hfrv] at hf; cases hf
     · intro hf; rw [← hfrv] at hf; cases hf
   | false =>
@@ -1267,44 +1371,51 @@ theorem bind_result_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         UdpSpec.conflicts a (binding ⟨address, q⟩) := by
       simpa only [ok.injEq] using ((EndpointsProofs.conflicts_spec _ _).symm.trans
         (conflicts_spec ipI asRef s a h.bound ⟨address, q⟩))
+    have hnf : UdpSpec.foreign a (address.map addr) = true → False := by
+      intro hf; rw [← hfrv] at hf; cases hf
     by_cases hp : p = 0#u16
     · let range : PortRange := ⟨s.config.ephemeral_low, s.config.ephemeral_high⟩
-      obtain ⟨r, after, hr, -, -, hs⟩ := EndpointsProofs.bind_result_zero_spec
-        s.bindings address range hrange 0#u32 0#u32
+      obtain ⟨ho, hn⟩ := hsmall hp
+      obtain ⟨r, after, hr, hv1, hv2, hs⟩ := EndpointsProofs.bind_result_zero_spec
+        s.bindings address range hrange off next
       rw [hp, hr]
       simp only [bind_ok]
-      have hnf : UdpSpec.foreign a (address.map addr) = true → False := by
-        intro hf; rw [← hfrv] at hf; cases hf
       cases r with
       | some q =>
         obtain ⟨q3, q1, q2⟩ := hs q rfl
         rw [hc] at q3
-        exact ⟨_, rfl, fun hf => (hnf hf).elim, fun _ h0 => (h0 rfl).elim, fun _ _ =>
+        exact ⟨_, _, rfl, fun hf => (hnf hf).elim, fun _ h0 => (h0 rfl).elim, fun _ _ =>
           Or.inl ⟨q, rfl, ⟨by rw [h.low]; exact q1, by rw [h.high]; exact q2⟩, q3⟩⟩
       | none =>
-        obtain ⟨⟨found, next⟩, hsel, -, -⟩ := EndpointsProofs.select_port_spec _ s.bindings address _
-          (EndpointsProofs.suitable_pure s.bindings address) range hrange 0#u32 0#u32
-        have hn : found = none := by
-          unfold Endpoints.bind_result at hr
-          simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hsel, bind_ok] at hr
-          cases he : found with
-          | none => rfl
-          | some q => simp [he] at hr
-        have hall := EndpointsProofs.select_port_exhausted s.bindings address range hrange next
-          (by simpa only [hn] using hsel)
-        exact ⟨_, rfl, fun hf => (hnf hf).elim, fun _ h0 => (h0 rfl).elim, fun _ _ =>
-          Or.inr ⟨rfl, fun q ⟨hq1, hq2⟩ => by
-            rw [← hc]; exact hall q (by rw [← h.low]; exact hq1)
-              (by rw [← h.high]; exact hq2)⟩⟩
+        set er := EndpointsProofs.range range hrange with her
+        have hcount : er.count = s.config.ephemeral_high.val + 1 - s.config.ephemeral_low.val := by
+          simp [her, EndpointsProofs.range, EntropySpec.PortRange.count, range]
+        have hex : EntropySpec.alg3 er (EndpointsProofs.suitable s.bindings address) off.val
+            er.count next.val = (none, after.val) := by
+          apply Prod.ext
+          · simpa using hv1.symm
+          · exact hv2.symm
+        have hhigh : s.config.ephemeral_high.val < 65536 := s.config.ephemeral_high.hmax
+        have hall := alg3_none_visited er (EndpointsProofs.suitable s.bindings address) off.val
+          er.count next.val after.val (by rw [hcount]; omega) hex
+        refine ⟨_, _, rfl, fun hf => (hnf hf).elim, fun _ h0 => (h0 rfl).elim, fun _ _ =>
+          Or.inr ⟨rfl, fun w ⟨hw1, hw2⟩ => ?_⟩⟩
+        have hlo : er.low ≤ w.val := by
+          simp [her, EndpointsProofs.range, range]; rw [← h.low]; exact hw1
+        have hhi : w.val ≤ er.high := by
+          simp [her, EndpointsProofs.range, range]; rw [← h.high]; exact hw2
+        obtain ⟨i, hi, hpi⟩ := visits_every_port er (next.val + off.val) w.val hlo hhi
+        have hq := hall i hi
+        rw [hpi, EndpointsProofs.suitable_port] at hq
+        rw [← hc]
+        simpa using hq
     · have hpv : p.val ≠ 0 := fun e => hp (UScalar.eq_of_val_eq (by rw [e]; rfl))
       rw [EndpointsProofs.bind_result_named_spec _ _ _ hp, hc]
       simp only [bind_ok]
-      have hnf : UdpSpec.foreign a (address.map addr) = true → False := by
-        intro hf; rw [← hfrv] at hf; cases hf
       cases hc : UdpSpec.conflicts a (binding ⟨address, p⟩) with
-      | true => exact ⟨.Err .InUse, by simp, fun hf => (hnf hf).elim, fun _ _ => by simp,
+      | true => exact ⟨.Err .InUse, next, by simp, fun hf => (hnf hf).elim, fun _ _ => by simp,
           fun _ h0 => absurd h0 hpv⟩
-      | false => exact ⟨.Ok ⟨address, p⟩, by simp, fun hf => (hnf hf).elim, fun _ _ => by simp,
+      | false => exact ⟨.Ok ⟨address, p⟩, next, by simp, fun hf => (hnf hf).elim, fun _ _ => by simp,
           fun _ h0 => absurd h0 hpv⟩
 
 /-! ### Admitting an endpoint -/
@@ -1410,18 +1521,21 @@ theorem bind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     ∃ s' result, Udp.bind ipI asRef s address p = ok s' ∧
       UdpSpec.BindResult a (address.map addr) (port p) result ∧
       Rel bytes s' (UdpSpec.bind a (address.map addr) (port p) result) ∧ s'.ip = s.ip := by
-  obtain ⟨r, hr, hA, hB, hC⟩ := bind_result_spec bytes ipI asRef s a h hip address p
-  have hfull := full_iff bytes s a h
+  obtain ⟨r, n, hr, hA, hB, hC⟩ := bind_result_spec bytes ipI asRef s a h hip address p
+  have h1 : Rel bytes { s with next_ephemeral := n } a := h.next bytes n
+  generalize hs1 : ({ s with next_ephemeral := n } : Udp P B N M) = s1 at hr h1
+  have hip1 : s1.ip = s.ip := by rw [← hs1]
+  have hfull := full_iff bytes s1 a h1
   have hpz : (port p).val = p.val := rfl
   -- The answer alone changes, with an error the spec allows.
   have err : ∀ e : BindError,
       UdpSpec.BindResult a (address.map addr) (port p) (.error (bindError e)) →
-      ∃ s' result, (ok { s with answer := some (.Bound address p (.Err e)) } : Result (Udp P B N M)) =
+      ∃ s' result, (ok { s1 with answer := some (.Bound address p (.Err e)) } : Result (Udp P B N M)) =
           ok s' ∧ UdpSpec.BindResult a (address.map addr) (port p) result ∧
         Rel bytes s' (UdpSpec.bind a (address.map addr) (port p) result) ∧ s'.ip = s.ip :=
-    fun e he => ⟨_, .error (bindError e), rfl, he, h.answer_only bytes (.Bound address p (.Err e)), rfl⟩
+    fun e he => ⟨_, .error (bindError e), rfl, he, h1.answer_only bytes (.Bound address p (.Err e)), hip1⟩
   unfold Udp.bind
-  simp only [hr, bind_ok]
+  simp only [hr, bind_ok, uncurry_apply_pair]
   cases hfo : UdpSpec.foreign a (address.map addr) with
   | true =>
     rw [hA hfo]
@@ -1431,15 +1545,15 @@ theorem bind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   | false =>
     by_cases hp0 : p.val = 0
     · rcases hC hfo hp0 with ⟨q', rfl, heph, hfree⟩ | ⟨rfl, hall⟩
-      · obtain ⟨res, t, hins, hcase⟩ := EndpointsProofs.insert_spec s.bindings ⟨address, q'⟩
+      · obtain ⟨res, t, hins, hcase⟩ := EndpointsProofs.insert_spec s1.bindings ⟨address, q'⟩
           { used := 0#usize, reports := 0#usize }
         simp only [bind_ok, hins]
-        cases hv : s.bindings.table.rows.val.findIdx? Option.isNone with
+        cases hv : s1.bindings.table.rows.val.findIdx? Option.isNone with
         | none =>
           rw [hv] at hcase
           obtain ⟨rfl, rfl⟩ := hcase
           have hf' := hfull.mp hv
-          refine ⟨_, .error .noRoom, by simp, ?_, h.answer_only bytes (.Bound address p (.Err .NoRoom)), rfl⟩
+          refine ⟨_, .error .noRoom, by simp, ?_, h1.answer_only bytes (.Bound address p (.Err .NoRoom)), hip1⟩
           unfold UdpSpec.BindResult
           simp only [hfo, Bool.false_eq_true, ↓reduceIte, hpz, hp0, ne_eq, not_true_eq_false]
           exact Or.inl ⟨port q', heph, hfree, by simp [hf']⟩
@@ -1448,13 +1562,13 @@ theorem bind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
           obtain ⟨i, hiv, rfl, ht⟩ := hcase
           have hf' : ¬ a.socketCapacity ≤ a.bound.length := fun h' => by
             rw [← hfull] at h'; rw [hv] at h'; cases h'
-          refine ⟨{ s with bindings := t, answer := some (.Bound address p (.Ok ⟨address, q'⟩)) },
-            .ok (binding ⟨address, q'⟩), by simp, ?_, ?_, rfl⟩
+          refine ⟨{ s1 with bindings := t, answer := some (.Bound address p (.Ok ⟨address, q'⟩)) },
+            .ok (binding ⟨address, q'⟩), by simp, ?_, ?_, hip1⟩
           · unfold UdpSpec.BindResult
             simp only [hfo, Bool.false_eq_true, ↓reduceIte, hpz, hp0, ne_eq, not_true_eq_false]
             exact Or.inl ⟨port q', heph, hfree, by simp [hf']; rfl⟩
           · simpa [UdpSpec.bind, answerOf] using
-              (h.insert bytes ⟨address, q'⟩ hfree jj hv t ht
+              (h1.insert bytes ⟨address, q'⟩ hfree jj hv t ht
                 (.Bound address p (.Ok ⟨address, q'⟩))).ordered bytes
       · apply err
         unfold UdpSpec.BindResult
@@ -1473,15 +1587,15 @@ theorem bind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         simp [hcf, bindError]
       | false =>
         rw [hcf] at hB'; simp only [Bool.false_eq_true, ↓reduceIte] at hB'; rw [hB']
-        obtain ⟨res, t, hins, hcase⟩ := EndpointsProofs.insert_spec s.bindings ⟨address, p⟩
+        obtain ⟨res, t, hins, hcase⟩ := EndpointsProofs.insert_spec s1.bindings ⟨address, p⟩
           { used := 0#usize, reports := 0#usize }
         simp only [bind_ok, hins]
-        cases hv : s.bindings.table.rows.val.findIdx? Option.isNone with
+        cases hv : s1.bindings.table.rows.val.findIdx? Option.isNone with
         | none =>
           rw [hv] at hcase
           obtain ⟨rfl, rfl⟩ := hcase
           have hf' := hfull.mp hv
-          refine ⟨_, .error .noRoom, by simp, ?_, h.answer_only bytes (.Bound address p (.Err .NoRoom)), rfl⟩
+          refine ⟨_, .error .noRoom, by simp, ?_, h1.answer_only bytes (.Bound address p (.Err .NoRoom)), hip1⟩
           unfold UdpSpec.BindResult
           simp only [hfo, Bool.false_eq_true, ↓reduceIte, hpz, hp0, ne_eq, not_false_eq_true]
           simp [binding] at hcf ⊢
@@ -1491,12 +1605,12 @@ theorem bind_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
           obtain ⟨i, hiv, rfl, ht⟩ := hcase
           have hf' : ¬ a.socketCapacity ≤ a.bound.length := fun h' => by
             rw [← hfull] at h'; rw [hv] at h'; cases h'
-          refine ⟨{ s with bindings := t, answer := some (.Bound address p (.Ok ⟨address, p⟩)) },
+          refine ⟨{ s1 with bindings := t, answer := some (.Bound address p (.Ok ⟨address, p⟩)) },
             .ok (binding ⟨address, p⟩), by simp, ?_,
-            ?_, rfl⟩
+            ?_, hip1⟩
           swap
           · simpa [UdpSpec.bind, answerOf] using
-              (h.insert bytes ⟨address, p⟩ hcf jj hv t ht
+              (h1.insert bytes ⟨address, p⟩ hcf jj hv t ht
                 (.Bound address p (.Ok ⟨address, p⟩))).ordered bytes
           unfold UdpSpec.BindResult
           simp only [hfo, Bool.false_eq_true, ↓reduceIte, hpz, hp0, ne_eq, not_false_eq_true]
@@ -1732,10 +1846,11 @@ theorem set_ip_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (h : Rel bytes s a) (p : P) (v : UdpSpec.HostView)
     (hip : IpLaw ipI p v.addresses v.services) :
     ∃ s', Udp.set_ip ipI asRef s p = ok s' ∧ Rel bytes s' (UdpSpec.setHost a v) ∧ s'.ip = p := by
-  rcases s with ⟨ip0, config, bindings, inboxes, answer, pending, vd, turn, row, drops⟩
+  rcases s with ⟨ip0, config, bindings, key, nextp, inboxes, answer, pending, vd, turn, row, drops⟩
   have hv := h.view bytes p v
   let kept : Udp P B N M :=
-    { ip := p, config, bindings, inboxes, answer, pending, verdict := vd, verdict_turn := turn,
+    { ip := p, config, bindings, port_key := key, next_ephemeral := nextp, inboxes, answer,
+      pending, verdict := vd, verdict_turn := turn,
       next_row := row, drops }
   have hpend : pending.map (request bytes) = a.pending := h.ip.1
   have same : ∀ x, a.pending = x → (∀ r, x = some r → r.withdrawn v = false) →
@@ -1776,7 +1891,8 @@ theorem set_ip_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
           rfl
         rw [hgo]
         let gone : Udp P B N M :=
-          { ip := p, config, bindings, inboxes, answer, pending := none, verdict := vd,
+          { ip := p, config, bindings, port_key := key, next_ephemeral := nextp, inboxes, answer,
+            pending := none, verdict := vd,
             verdict_turn := turn, next_row := row, drops }
         have hrel : Rel bytes gone
             { a with addresses := v.addresses, ip := v.services, pending := none } := by

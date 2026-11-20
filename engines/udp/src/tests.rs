@@ -24,16 +24,20 @@ impl Ip for Host {
 
 type Engine = Udp<Host, Vec<u8>, 2, 5>;
 
-fn engine() -> Engine {
-    let config = Config {
+/// The settings `engine` builds with.
+const fn config() -> Config {
+    Config {
         receive_buffer: 32,
         report_capacity: 1,
         ephemeral_low: 49152,
         ephemeral_high: 65535,
         report_unreachable: true,
         require_checksum: false,
-    };
-    Udp::new(config, Host).expect("valid settings")
+    }
+}
+
+fn engine() -> Engine {
+    Udp::new(config(), Host, &mut Stream::new([1; 32])).expect("valid settings")
 }
 
 fn command(udp: &mut Engine, c: Command<Vec<u8>>) -> Option<Answer> {
@@ -310,6 +314,46 @@ fn an_icmp_error_is_kept_when_the_data_queue_is_full_and_source_quench_is_not() 
     assert!(b.read(&to).is_none());
 }
 
+/// What a test sees of a delivery: a datagram's ports and data, or an ICMP
+/// report's type and local port.
+fn seen(d: &Delivery<Vec<u8>>) -> (u8, u16, Vec<u8>) {
+    match d {
+        Delivery::Datagram(r) => (0, r.source_port, r.bytes[r.data.start..r.data.end].to_vec()),
+        Delivery::IcmpError(r) => (r.error.kind, r.local_port, Vec::new()),
+    }
+}
+
+/// `read_with` sees, in order, what `read` hands out, frees the same room,
+/// and leaves nothing once the deliveries are gone.
+#[test]
+fn reading_in_place_sees_what_read_hands_out() {
+    let mut a = engine();
+    let mut one = engine();
+    let mut two = engine();
+    let from = bind(&mut a, 7).expect("a free port");
+    let to = bind(&mut one, 9).expect("a free port");
+    assert_eq!(bind(&mut two, 9), Ok(to));
+    for round in 0..3u8 {
+        for data in [&[round; 5][..], &[round, 1][..]] {
+            assert!(matches!(
+                command(&mut a, send(from, THERE, 9, data)),
+                Some(Answer::Sent(Ok(_)))
+            ));
+            let (source, destination, bytes) = wire(&mut a);
+            let first = arrive(&mut one, source, destination, bytes.clone());
+            let second = arrive(&mut two, source, destination, bytes);
+            assert_eq!(released(&first), released(&second));
+        }
+        icmp(&mut one, 3, 9);
+        icmp(&mut two, 3, 9);
+        assert_eq!(one.drops(DropReason::Full), two.drops(DropReason::Full));
+        for _ in 0..4 {
+            let taken = one.read(&to).map(|d| seen(&d));
+            assert_eq!(two.read_with(&to, seen), taken);
+        }
+    }
+}
+
 #[test]
 fn unbinding_empties_its_row_in_place_and_leaves_the_others() {
     let mut a = engine();
@@ -358,15 +402,8 @@ impl Ip for Lease {
 #[test]
 fn a_withdrawn_address_sends_nothing_more_and_a_new_one_is_used() {
     let next = Address::V4(0xc000_0202);
-    let config = Config {
-        receive_buffer: 32,
-        report_capacity: 1,
-        ephemeral_low: 49152,
-        ephemeral_high: 65535,
-        report_unreachable: true,
-        require_checksum: false,
-    };
-    let mut udp: Udp<Lease, Vec<u8>, 2, 5> = Udp::new(config, Lease(HERE)).expect("valid");
+    let mut udp: Udp<Lease, Vec<u8>, 2, 5> =
+        Udp::new(config(), Lease(HERE), &mut Stream::new([1; 32])).expect("valid");
     let call = |udp: &mut Udp<Lease, Vec<u8>, 2, 5>, c: Command<Vec<u8>>| {
         let mut one = fictionet_core::FromIter(std::iter::once(Down(c)));
         SM::<Down<Command<Vec<u8>>>>::step(udp, Time(0), &mut one);
@@ -478,7 +515,8 @@ fn the_receive_budget_counts_the_udp_length_and_the_block_moves_whole() {
         report_unreachable: false,
         require_checksum: false,
     };
-    let mut udp: Udp<Host, Block, 2, 16> = Udp::new(config, Host).expect("valid");
+    let mut udp: Udp<Host, Block, 2, 16> =
+        Udp::new(config, Host, &mut Stream::new([1; 32])).expect("valid");
     let mut one = fictionet_core::FromIter(std::iter::once(Down(Command::Bind {
         address: None,
         port: 9,

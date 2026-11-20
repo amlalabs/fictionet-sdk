@@ -176,6 +176,19 @@ pub enum Error {
     Reserved,
     Span,
     Receiver,
+    /// A sent Prefix Length above 128 (RFC 4861 section 4.6.2).
+    PrefixLength,
+    /// A sent prefix with a bit set after its Prefix Length (RFC 4861
+    /// section 4.6.2: "MUST be initialized to zero by the sender").
+    PrefixBits,
+    /// A sent Preferred Lifetime above the Valid Lifetime (RFC 4861
+    /// section 6.2.1 AdvPreferredLifetime; RFC 4862 section 5.5.3 c).
+    PreferredLifetime,
+    /// A sent Reachable Time above 3,600,000 ms (RFC 4861 section 6.2.1).
+    ReachableTime,
+    /// A sent Router Lifetime of 1 to 3 s, which no MaxRtrAdvInterval
+    /// allows (RFC 4861 section 6.2.1, RFC 8319 section 4).
+    RouterLifetime,
 }
 
 impl core::fmt::Display for Error {
@@ -798,6 +811,31 @@ fn validate_header(header: Header, envelope: Envelope) -> Result<(), Error> {
     Ok(())
 }
 
+/// The bounds RFC 4861 section 6.2.1 puts on what a router sends in a
+/// Router Advertisement, as far as the message alone shows them:
+/// AdvReachableTime "MUST be no greater than 3,600,000 milliseconds", and
+/// AdvDefaultLifetime "MUST be either zero or between MaxRtrAdvInterval and"
+/// 65535 seconds (RFC 8319 section 4), where MaxRtrAdvInterval is at least
+/// 4 seconds. Comparing the lifetime with the router's own
+/// MaxRtrAdvInterval is the advertising router's duty. A receiver takes
+/// any value (section 6.1.2 sets no bound).
+fn sent_header(header: Header) -> Result<(), Error> {
+    if let Header::RouterAdvertisement {
+        router_lifetime,
+        reachable_time,
+        ..
+    } = header
+    {
+        if reachable_time > 3_600_000 {
+            return Err(Error::ReachableTime);
+        }
+        if (router_lifetime >= 1) & (router_lifetime <= 3) {
+            return Err(Error::RouterLifetime);
+        }
+    }
+    Ok(())
+}
+
 type OptionHead = <option_fixed::OptionHeader as Layout<'static>>::Emitter;
 type LinkEmitter = <option_fixed::LinkBody as Layout<'static>>::Emitter;
 type MtuEmitter = <option_fixed::MtuBody as Layout<'static>>::Emitter;
@@ -942,6 +980,7 @@ pub struct PutMessage<'a> {
 impl<'a> PutMessage<'a> {
     pub fn new(envelope: Envelope, header: Header, options: &'a [u8]) -> Result<Self, Error> {
         validate_header(header, envelope)?;
+        sent_header(header)?;
         if envelope.source == 0 {
             if let Header::NeighborSolicitation { target } = header {
                 let wanted = 0xff02_0000_0000_0000_0000_0001_ff00_0000 | (target & 0xff_ffff);
@@ -1003,6 +1042,30 @@ mod tests {
     use super::*;
     use crate::drive::{emit_in, run, same_however_cut};
     use std::vec::Vec;
+
+    /// A message as a peer that breaks RFC 4861's sender rules may write it,
+    /// for the receive tests: `header` as `PutMessage` writes it, then
+    /// `options` octet for octet, under a correct checksum (RFC 4443
+    /// section 2.3, with no extension headers).
+    fn peer_message(envelope: Envelope, header: Header, options: &[u8]) -> Result<Vec<u8>, Error> {
+        let mut bytes = emit_in(PutMessage::new(envelope, header, &[])?, 1);
+        bytes.extend_from_slice(options);
+        bytes[2] = 0;
+        bytes[3] = 0;
+        let mut sum = fictionet_codec::checksum::Internet::new();
+        sum.run(&envelope.source.to_be_bytes());
+        sum.run(&envelope.destination.to_be_bytes());
+        sum.run(
+            &u32::try_from(bytes.len())
+                .map_err(|_| Error::Length)?
+                .to_be_bytes(),
+        );
+        sum.run(&[0, 0, 0, 58]);
+        sum.run(&bytes);
+        bytes[2..4].copy_from_slice(&sum.value().to_be_bytes());
+        Ok(bytes)
+    }
+
     fn envelope() -> Envelope {
         Envelope {
             source: 0xfe80_0000_0000_0000_0000_0000_0000_0001,
@@ -1071,7 +1134,7 @@ mod tests {
                 managed: high,
                 other: !high,
                 router_lifetime: if high { u16::MAX } else { 0 },
-                reachable_time: if high { u32::MAX } else { 0 },
+                reachable_time: if high { 3_600_000 } else { 0 },
                 retrans_timer: 1000,
             });
             let target = if high {
@@ -1109,12 +1172,12 @@ mod tests {
                 prefix: 0x2001_0db8_0001_0000_0000_0000_0000_0000,
             }),
             NdOption::PrefixInformation(PrefixInformation {
-                prefix_len: 255,
+                prefix_len: 128,
                 on_link: false,
                 autonomous: false,
                 valid_lifetime: 0,
-                preferred_lifetime: u32::MAX,
-                prefix: 0,
+                preferred_lifetime: 0,
+                prefix: u128::MAX,
             }),
             NdOption::Mtu(1280),
             NdOption::Mtu(u32::MAX),
@@ -1129,6 +1192,72 @@ mod tests {
                 data: Span { start: 0, end: 14 },
             },
         ]
+    }
+
+    fn advertisement(router_lifetime: u16, reachable_time: u32) -> Header {
+        Header::RouterAdvertisement {
+            cur_hop_limit: 64,
+            managed: false,
+            other: false,
+            router_lifetime,
+            reachable_time,
+            retrans_timer: 1000,
+        }
+    }
+
+    /// RFC 4861 sections 4.6.2 and 6.2.1 bind the sender: the values the
+    /// options above held before they moved into range are refused, each
+    /// with its own error, and the bounds themselves are sent.
+    #[test]
+    fn values_a_sender_must_not_send_are_refused() -> Result<(), Error> {
+        let prefix = |prefix_len, valid_lifetime, preferred_lifetime, prefix| {
+            NdOption::PrefixInformation(PrefixInformation {
+                prefix_len,
+                on_link: true,
+                autonomous: true,
+                valid_lifetime,
+                preferred_lifetime,
+                prefix,
+            })
+        };
+        let refused = [
+            (prefix(255, 0, 0, 0), Error::PrefixLength),
+            (prefix(129, 0, 0, 0), Error::PrefixLength),
+            (prefix(128, 0, u32::MAX, 0), Error::PreferredLifetime),
+            (prefix(64, u32::MAX, 600, 1), Error::PrefixBits),
+            (prefix(0, 0, 0, 1 << 127), Error::PrefixBits),
+        ];
+        for (option, error) in refused {
+            let bytes = emit_in(PutOption::new(option, &[])?, 1);
+            assert_eq!(
+                PutMessage::new(envelope(), advertisement(0, 0), &bytes).err(),
+                Some(error)
+            );
+        }
+        let kept = [
+            prefix(128, u32::MAX, u32::MAX, u128::MAX),
+            prefix(64, 600, 600, 0x2001_0db8_0001_0000_0000_0000_0000_0000),
+            prefix(0, 0, 0, 0),
+        ];
+        for option in kept {
+            let bytes = emit_in(PutOption::new(option, &[])?, 1);
+            assert!(PutMessage::new(envelope(), advertisement(0, 0), &bytes).is_ok());
+        }
+        for (lifetime, reachable, error) in [
+            (0, u32::MAX, Some(Error::ReachableTime)),
+            (0, 3_600_001, Some(Error::ReachableTime)),
+            (0, 3_600_000, None),
+            (1, 0, Some(Error::RouterLifetime)),
+            (3, 0, Some(Error::RouterLifetime)),
+            (4, 0, None),
+            (u16::MAX, 0, None),
+        ] {
+            assert_eq!(
+                PutMessage::new(envelope(), advertisement(lifetime, reachable), &[]).err(),
+                error
+            );
+        }
+        Ok(())
     }
 
     #[test]
@@ -1384,7 +1513,7 @@ mod tests {
                 prefix: u128::MAX,
             };
             let options = emit_in(PutOption::new(NdOption::PrefixInformation(prefix), &[])?, 1);
-            let bytes = emit_in(PutMessage::new(envelope(), header, &options)?, 1);
+            let bytes = peer_message(envelope(), header, &options)?;
             let found = run(
                 Message::receiving(envelope(), receiver(Role::Host))?,
                 &[&bytes],
@@ -1426,7 +1555,7 @@ mod tests {
                 prefix: 0,
             });
             let options = emit_in(PutOption::new(prefix, &[])?, 1);
-            let bytes = emit_in(PutMessage::new(envelope(), advertisement, &options)?, 1);
+            let bytes = peer_message(envelope(), advertisement, &options)?;
             assert_eq!(
                 run(
                     Message::receiving(envelope(), receiver(Role::Host))?,
@@ -1434,10 +1563,7 @@ mod tests {
                 ),
                 Err(Error::OptionLength)
             );
-            let bytes = emit_in(
-                PutMessage::new(envelope(), Header::RouterSolicitation, &options)?,
-                1,
-            );
+            let bytes = peer_message(envelope(), Header::RouterSolicitation, &options)?;
             let found = run(
                 Message::receiving(envelope(), receiver(Role::Router))?,
                 &[&bytes],

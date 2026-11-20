@@ -1127,10 +1127,14 @@ dependencies = [
 name = "fictionet-engine-udp"
 version = "0.1.0"
 dependencies = [
+ "divan",
  "etherparse",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-proto-ip",
  "fictionet-proto-udp",
+ "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
 ]
 
 [[package]]

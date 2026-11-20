@@ -7,6 +7,7 @@
 )]
 
 use fictionet_codec::Fed;
+use fictionet_codec::parse::Bytewise;
 use fictionet_proto_link::ndp::{
     Envelope, Error, Event, HOP_LIMIT, Header, Message, NdOption, PutMessage, PutOption,
     ReceiverView, Role,
@@ -124,6 +125,29 @@ pub fn options(list: &[NdOption], backing: &[u8]) -> Vec<u8> {
 pub fn message(envelope: Envelope, header: Header, options: &[u8]) -> Result<Vec<u8>, Error> {
     let put = PutMessage::new(envelope, header, options)?;
     Ok(drive::emit_in(put, 5))
+}
+
+/// A message as a peer that breaks RFC 4861's sender rules may write it,
+/// for receive tests: `header` as `PutMessage` writes it, then `options`
+/// octet for octet, under a correct checksum (RFC 4443 section 2.3, with no
+/// extension headers).
+pub fn peer_message(envelope: Envelope, header: Header, options: &[u8]) -> Result<Vec<u8>, Error> {
+    let mut bytes = message(envelope, header, &[])?;
+    bytes.extend_from_slice(options);
+    bytes[2] = 0;
+    bytes[3] = 0;
+    let mut sum = fictionet_codec::checksum::Internet::new();
+    sum.run(&envelope.source.to_be_bytes());
+    sum.run(&envelope.destination.to_be_bytes());
+    sum.run(
+        &u32::try_from(bytes.len())
+            .map_err(|_| Error::Length)?
+            .to_be_bytes(),
+    );
+    sum.run(&[0, 0, 0, 58]);
+    sum.run(&bytes);
+    bytes[2..4].copy_from_slice(&sum.value().to_be_bytes());
+    Ok(bytes)
 }
 
 pub const fn ip6(words: [u16; 8]) -> u128 {
