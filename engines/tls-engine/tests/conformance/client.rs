@@ -458,7 +458,7 @@ impl Client<'_> {
             };
             let chosen = parse::<SelectedPsk>(data).map_err(|_| 50u8)?;
             // Section 4.2.11: an index the client offered, for the PSK's hash.
-            if chosen.identity != 0 || offer.hash != selected.hash {
+            if chosen.identity.get() != 0 || offer.hash != selected.hash {
                 return Err(47);
             }
             self.psk = Some(offer.psk.clone());
@@ -512,7 +512,8 @@ impl Client<'_> {
             Some(data) => Some(
                 parse::<RetryKeyShare>(data)
                     .map_err(|_| 50u8)?
-                    .selected_group,
+                    .selected_group
+                    .get(),
             ),
             None => None,
         };

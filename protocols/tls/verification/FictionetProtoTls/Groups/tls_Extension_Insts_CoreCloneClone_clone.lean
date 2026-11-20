@@ -18,26 +18,23 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::Extension}::clone]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Source: 'protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.Extension.Insts.CoreCloneClone.clone
   (self : tls.Extension) : Result tls.Extension := do
   ok self
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::Extension}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
+    Source: 'protocols/tls/src/tls.rs' -/
 @[reducible]
 def tls.Extension.Insts.CoreCloneClone : core.clone.Clone tls.Extension := {
   clone := tls.Extension.Insts.CoreCloneClone.clone
 }
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::Extension}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
+    Source: 'protocols/tls/src/tls.rs' -/
 @[reducible]
 def tls.Extension.Insts.CoreMarkerCopy : core.marker.Copy tls.Extension := {
   cloneInst := tls.Extension.Insts.CoreCloneClone

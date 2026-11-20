@@ -33,8 +33,10 @@ def quic.Error.Insts.CoreCmpPartialEqError.eq
   if self1 = other1
   then
     match self with
+    | quic.Error.Cut => ok true
     | quic.Error.Shape __self_0 =>
       match other with
+      | quic.Error.Cut => ok true
       | quic.Error.Shape __arg1_0 =>
         fictionet_codec.error.Flaw.Insts.CoreCmpPartialEqFlaw.eq __self_0
           __arg1_0

@@ -5,8 +5,6 @@
 mod aead;
 #[path = "../benches/support/mod.rs"]
 mod crypto;
-#[path = "../../../codec/tests/drive/mod.rs"]
-mod drive;
 mod live_support;
 
 use fictionet_core::{Piece, Source};

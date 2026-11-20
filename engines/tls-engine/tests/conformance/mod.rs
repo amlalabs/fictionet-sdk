@@ -15,42 +15,15 @@ pub mod link;
 pub mod server;
 pub mod wire;
 
-use fictionet_codec::layout::Layout;
-use fictionet_codec::{Fed, Parse as _};
-use fictionet_core::{Piece, SM as _, Source as _, Time};
+use fictionet_proto_tls::tls::{Error, Wire, read};
 
-/// Decode exactly one `L` from `bytes`. `Err(Some(_))` is the layout's own
-/// refusal; `Err(None)` is a truncated value or bytes after it. Peer input
-/// never panics here.
-pub fn parse<L: Layout<'static>>(bytes: &[u8]) -> Result<L::Value, Option<L::Error>> {
-    let mut parser = L::parser();
-    let mut input = Piece::new(bytes);
-    loop {
-        let before = input.len();
-        let progress = parser.step(Time(0), &mut input);
-        if let Some(part) = parser.next() {
-            match part {
-                Ok(Fed::Last(value)) => {
-                    return if input.is_empty() {
-                        Ok(value)
-                    } else {
-                        Err(None)
-                    };
-                }
-                Ok(_) => continue,
-                Err(error) => return Err(Some(error.into())),
-            }
-        }
-        if input.is_empty() || (progress.is_none() && input.len() == before) {
-            break;
-        }
-    }
-    if let Err(error) = parser.end() {
-        return Err(Some(error.into()));
-    }
-    match parser.next() {
-        Some(Ok(Fed::Last(value))) => Ok(value),
-        Some(Err(error)) => Err(Some(error.into())),
-        _ => Err(None),
+/// Decode exactly one `T` from `bytes`. `Err(Some(_))` is the structure's
+/// own refusal; `Err(None)` is a truncated value or bytes after it. Peer
+/// input never panics here.
+pub fn parse<T: Wire>(bytes: &[u8]) -> Result<T, Option<Error>> {
+    match read::<T>(bytes) {
+        Ok((value, used)) if used == bytes.len() => Ok(value),
+        Ok(_) | Err(Error::Cut) => Err(None),
+        Err(error) => Err(Some(error)),
     }
 }
