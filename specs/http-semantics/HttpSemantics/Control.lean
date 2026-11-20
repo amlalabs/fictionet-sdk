@@ -308,12 +308,11 @@ def requestPseudo (v : Version) (otherMandatory : Bytes → Bool) (fs : List Fie
       auths.all authority &&
       (!httpScheme s || auths.all (fun a => !a.contains (Wire.byte 64) &&
         (hostPort a).any (fun hp => !hp.1.isEmpty))) &&
-      (v != .http3 ||
-        (if authorityMandatory otherMandatory s then
+      (if authorityMandatory otherMandatory s then
           (!auths.isEmpty || !hosts.isEmpty) && auths.all (fun a => !a.isEmpty) &&
           hosts.all (fun h => !h.isEmpty) &&
-          (auths.isEmpty || hosts.all (fun h => auths.all (fun a => a == h)))
-        else true))
+          (v != .http3 || auths.isEmpty || hosts.all (fun h => auths.all (fun a => a == h)))
+        else true)
     | _, _ => false
   | _ => false
 /-- RFC 9113 section 8.3.2; RFC 9114 sections 4.3.2 and 4.5: one valid

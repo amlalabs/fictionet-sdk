@@ -4,11 +4,8 @@ public import Aeneas
 public import FictionetProtoHpack.Groups.hpack_Indexing
 public import FictionetProtoHpack.Groups.hpack_Literal
 public import FictionetProtoHpack.Groups.hpack_Name
-public import FictionetProtoHuffman.Groups.huffman_Decode
-public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_codecParseBytewise_byte
-public import FictionetProtoHuffman.Groups.huffman_Decode_Insts_Fictionet_coreSourceResultU8Error_next
-public import FictionetProtoHuffman.Groups.huffman_Decode_end
-public import FictionetProtoHuffman.Groups.huffman_Decode_new
+public import FictionetProtoHuffman.Groups.huffman_Refusal
+public import FictionetProtoHuffman.Groups.huffman_decode_into_loop
 public import FictionetEngineHttp2.Groups.hpack_DecodeError
 public import FictionetEngineHttp2.Groups.hpack_Table
 public import FictionetEngineHttp2.Groups.hpack_FieldRow
@@ -31,83 +28,31 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_http2
-/-- [fictionet_engine_http2::hpack::take_symbols]: loop 0:
-    Source: 'engines/http2/src/hpack.rs' -/
-@[rust_loop]
-def hpack.take_symbols_loop
-  (decode : fictionet_proto_huffman.huffman.Decode) (out : hpack.Fields)
-  (taken : Std.I32) :
-  Result ((core.result.Result Unit hpack.DecodeError) ×
-    fictionet_proto_huffman.huffman.Decode × hpack.Fields)
-  := do
-  if taken < 2#i32
-  then
-    let (o, decode1) ←
-      fictionet_proto_huffman.huffman.Decode.Insts.Fictionet_coreSourceResultU8Error.next
-        decode
-    match o with
-    | none => ok (core.result.Result.Ok (), decode1, out)
-    | some r =>
-      match r with
-      | core.result.Result.Ok symbol =>
-        let (r1, out1) ← hpack.Fields.push out symbol
-        match r1 with
-        | core.result.Result.Ok _ =>
-          let taken1 ← taken + 1#i32
-          hpack.take_symbols_loop decode1 out1 taken1
-        | core.result.Result.Err _ => ok (r1, decode1, out1)
-      | core.result.Result.Err _ =>
-        ok (core.result.Result.Err hpack.DecodeError.Compression, decode1, out)
-  else ok (core.result.Result.Ok (), decode, out)
-partial_fixpoint
-
-/-- [fictionet_engine_http2::hpack::take_symbols]:
-    Source: 'engines/http2/src/hpack.rs' -/
-@[reducible]
-def hpack.take_symbols
-  (decode : fictionet_proto_huffman.huffman.Decode) (out : hpack.Fields) :
-  Result ((core.result.Result Unit hpack.DecodeError) ×
-    fictionet_proto_huffman.huffman.Decode × hpack.Fields)
-  := do
-  hpack.take_symbols_loop decode out 0#i32
-
-/-- [fictionet_engine_http2::hpack::put_huffman]: loop 0:
-    Source: 'engines/http2/src/hpack.rs' -/
-@[rust_loop]
-def hpack.put_huffman_loop
-  (coded : Slice Std.U8) (out : hpack.Fields)
-  (decode : fictionet_proto_huffman.huffman.Decode) («at» : Std.Usize) :
-  Result ((core.result.Result Unit hpack.DecodeError) × hpack.Fields)
-  := do
-  let i := Slice.len coded
-  if «at» < i
-  then
-    let i1 ← Slice.index_usize coded «at»
-    let decode1 ←
-      fictionet_proto_huffman.huffman.Decode.Insts.Fictionet_codecParseBytewise.byte
-        decode i1
-    let (r, decode2, out1) ← hpack.take_symbols decode1 out
-    match r with
-    | core.result.Result.Ok _ =>
-      let at1 ← «at» + 1#usize
-      hpack.put_huffman_loop coded out1 decode2 at1
-    | core.result.Result.Err _ => ok (r, out1)
-  else
-    let (r, _) ← fictionet_proto_huffman.huffman.Decode.end decode
-    match r with
-    | core.result.Result.Ok _ => ok (core.result.Result.Ok (), out)
-    | core.result.Result.Err _ =>
-      ok (core.result.Result.Err hpack.DecodeError.Compression, out)
-partial_fixpoint
-
 /-- [fictionet_engine_http2::hpack::put_huffman]:
     Source: 'engines/http2/src/hpack.rs' -/
 def hpack.put_huffman
   (coded : Slice Std.U8) (out : hpack.Fields) :
   Result ((core.result.Result Unit hpack.DecodeError) × hpack.Fields)
   := do
-  let decode ← fictionet_proto_huffman.huffman.Decode.new
-  hpack.put_huffman_loop coded out decode 0#usize
+  let (free, index_mut_back) ←
+    alloc.vec.Vec.index_mut (core.slice.index.SliceIndexRangeFromUsizeSlice
+      Std.U8) out.octets { start := out.used }
+  let (r, free1) ← fictionet_proto_huffman.huffman.decode_into coded free
+  match r with
+  | core.result.Result.Ok written =>
+    let i ← out.used + written
+    let v := index_mut_back free1
+    ok (core.result.Result.Ok (), { out with octets := v, used := i })
+  | core.result.Result.Err r1 =>
+    match r1 with
+    | fictionet_proto_huffman.huffman.Refusal.Coding _ =>
+      let v := index_mut_back free1
+      ok (core.result.Result.Err hpack.DecodeError.Compression,
+        { out with octets := v })
+    | fictionet_proto_huffman.huffman.Refusal.Room =>
+      let v := index_mut_back free1
+      ok (core.result.Result.Err hpack.DecodeError.TooLarge,
+        { out with octets := v })
 
 /-- [fictionet_engine_http2::hpack::put_literal]:
     Source: 'engines/http2/src/hpack.rs' -/

@@ -6,3 +6,4 @@ public import HuffmanRefines.Derived
 public import HuffmanRefines.Length
 public import HuffmanRefines.Obligations
 public import HuffmanRefines.Work
+public import HuffmanRefines.Slice

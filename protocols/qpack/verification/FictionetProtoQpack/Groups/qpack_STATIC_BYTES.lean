@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHpack.Groups.table_Row
-public import FictionetProtoQpack.Groups.decoder_drain_into_loop
+public import FictionetProtoQpack.Groups.decoder_huffman_copy
 public import FictionetProtoQpack.Groups.decoder_Piece
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

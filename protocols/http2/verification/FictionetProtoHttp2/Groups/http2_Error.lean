@@ -34,6 +34,7 @@ inductive http2.Error where
 | Priority : http2.Error
 | Flags : http2.Error
 | Setting : http2.Error
+| SettingWindow : http2.Error
 | Window : http2.Error
 | Kind : http2.Error
 | Shape : fictionet_codec.error.Flaw → http2.Error
@@ -85,6 +86,7 @@ def http2.Error.Insts.CoreCmpPartialEqError.eq
     | http2.Error.Priority => ok true
     | http2.Error.Flags => ok true
     | http2.Error.Setting => ok true
+    | http2.Error.SettingWindow => ok true
     | http2.Error.Window => ok true
     | http2.Error.Kind => ok true
     | http2.Error.Shape __self_0 =>
@@ -98,6 +100,7 @@ def http2.Error.Insts.CoreCmpPartialEqError.eq
       | http2.Error.Priority => ok true
       | http2.Error.Flags => ok true
       | http2.Error.Setting => ok true
+      | http2.Error.SettingWindow => ok true
       | http2.Error.Window => ok true
       | http2.Error.Kind => ok true
       | http2.Error.Shape __arg1_0 =>

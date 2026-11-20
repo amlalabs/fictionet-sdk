@@ -33,8 +33,8 @@ public import FictionetProtoQpack.Groups.decoder_Name
 public import FictionetProtoQpack.Groups.decoder_Feedback
 public import FictionetProtoQpack.Groups.decoder_read_int_loop
 public import FictionetProtoQpack.Groups.decoder_huffman_flag
-public import FictionetProtoQpack.Groups.decoder_drain_count_loop
-public import FictionetProtoQpack.Groups.decoder_drain_into_loop
+public import FictionetProtoQpack.Groups.decoder_huffman_length
+public import FictionetProtoQpack.Groups.decoder_huffman_copy
 public import FictionetProtoQpack.Groups.decoder_read_str8
 public import FictionetProtoQpack.Groups.decoder_read_post_base_indexed
 public import FictionetProtoQpack.Groups.decoder_read_literal

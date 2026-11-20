@@ -88,10 +88,13 @@ def fields.member_loop2
   (value : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize) :
   Result Std.Usize
   := do
-  let i ← «end» - 1#usize
-  let b ← fields.blank value i
-  if (start < «end») && b
-  then fields.member_loop2 value start i
+  if start < «end»
+  then
+    let i ← «end» - 1#usize
+    let b ← fields.blank value i
+    if b
+    then fields.member_loop2 value start i
+    else ok «end»
   else ok «end»
 partial_fixpoint
 

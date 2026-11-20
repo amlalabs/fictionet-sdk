@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetProtoQpack.Groups.decoder_Fail
 public import FictionetProtoQpack.Groups.decoder_Limits
 public import FictionetProtoQpack.Groups.decoder_Name
-public import FictionetProtoQpack.Groups.decoder_drain_count_loop
+public import FictionetProtoQpack.Groups.decoder_huffman_length
 public import FictionetProtoQpack.Groups.decoder_read_str8
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

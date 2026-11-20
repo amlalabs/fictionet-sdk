@@ -11,3 +11,5 @@ package protoHttp3 where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoHttp3
+
+@[default_target] lean_lib Http3ReadReset
