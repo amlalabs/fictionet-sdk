@@ -519,8 +519,18 @@ theorem port_unreachable4_refines {Draft : Type} {draft : Draft → List U8} {Q 
       (by simp at bound; omega)
     obtain ⟨freed, hfr, hfrv⟩ := add_ok 1#u64 c (by simp at bound ⊢; omega)
     have charge : engine.Ip.delivered_charge inst s row = ok freed := by
-      unfold engine.Ip.delivered_charge engine.delivered_storage
-      simp [get, hc, hfr]
+      -- The row keeps the charge its delivery was made with.
+      obtain ⟨-, ⟨-, -, -, -, -, -, -, hch, -⟩, -, -, -⟩ := rel.received
+      obtain ⟨cg, hcg, hcgv⟩ := IpRust.index_ok s.charges row rq
+      have cgv : cg.val = freed.val := by
+        have := hch row.val names'.1 e item
+        simp only [List.getD_eq_getElem?_getD, hcgv, Option.getD_some] at this
+        rw [this, hfrv, hcv]
+        simp
+      have same : cg = freed := UScalar.eq_of_val_eq cgv
+      subst same
+      unfold engine.Ip.delivered_charge
+      simp [get, hcg]
     have le : freed.val ≤ s.storage.val := by rw [hfrv, hcv]; simp; omega
     have fa := fits_after_spec inst s L freed le rel.room
     have fa' : (s.storage.val - freed.val + L.val ≤ s.config.state_budget.val) ↔

@@ -7,7 +7,7 @@ public import FictionetEngineIp.Groups.engine_Fragment
 public import FictionetEngineIp.Groups.engine_Zero
 public import FictionetEngineIp.Groups.types_Chain
 public import FictionetEngineIp.Groups.types_Links
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Held_len
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_END

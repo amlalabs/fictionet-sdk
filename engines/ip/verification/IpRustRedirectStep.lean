@@ -227,15 +227,16 @@ theorem redirect_moves_rel {Q S F H : Usize} (s1 : engine.Ip B Q S F H) (m : IpS
     {ys : List (engine.Output B)} (hmq : m.received = ys.map (output bytes))
     (hin : ∀ x ∈ ys, OutputIn bytes x) (hfresh : ∀ x ∈ ys, HandleFresh bytes s1 x)
     {ps : List engine.PathMtu} (hmp : m.pathMtu = ps.map path)
-    (r' : types.Rows engine.Route H) (q' : fictionet_core.queue.Queue (engine.Output B) Q)
+    (r' : types.Rows engine.Route H) (q' : fictionet_core.queue.Queue engine.Pending Q)
+    (o' : fictionet_core.queue.Queue (engine.Output B) Q)
     (p' : types.Rows engine.PathMtu H) (st : U64)
     (hr' : RowsHolds r' (xs.map (redirTo sender destination tos gateway)))
-    (hq' : QueueProofs.Holds q' (ys ++ notices gateway
+    (hq' : Upper bytes { s1 with received := q', outputs := o' } (ys ++ notices gateway
       (xs.filter (changes sender destination tos gateway))))
     (hp' : RowsHolds p' (ps.map (clearAll (xs.filter (changes sender destination tos gateway)))))
     (hst : st.val = s1.storage.val + ((xs.filter (changes sender destination tos gateway)).map
       (moveCharge gateway)).sum) :
-    Rel bytes { s1 with routes := r', received := q', paths := p', storage := st }
+    Rel bytes { s1 with routes := r', received := q', outputs := o', paths := p', storage := st }
       (m.redirect (isV6 destination) (addr sender) (addr destination) (tos.map (·.val))
         (addr gateway)) := by
   have one : (m.routes.map (fun r => (r.ipv6, r.destination, r.tos))).Nodup := rel1.oneRoute
@@ -572,7 +573,7 @@ theorem redirect_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
     · exact ⟨0#u64, by simp [gt], by simp; omega⟩
   -- The rows check.
   obtain ⟨ys, hq, hmq, hin, hfresh⟩ := rel.received
-  obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec s.received ys hq
+  obtain ⟨n, hn, hnv⟩ := Upper.len_spec bytes s ys hq
   have nv : n.val = m.received.length := by rw [hnv, hmq, List.length_map]
   have qrows : m.received.length ≤ Q.val := rel.fits.2.1
   obtain ⟨q2, hq2, hq2v⟩ := ok_of_spec (Usize.sub_spec (x := Q) (y := n) (by omega))
@@ -647,7 +648,8 @@ theorem redirect_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
     rw [← markMk, ← st]
     simp only [IpSpec.Machine.storage] at this ⊢
     omega
-  obtain ⟨r', q', p', st', run, hr', hq', hp', hst'⟩ := redirect_loop_spec inst sender destination
+  obtain ⟨r', q', o', p', st', run, hr', hq', hp', hst'⟩ := redirect_loop_spec bytes inst sender
+    destination
     tos gateway (ys := ys) (ps := ps) st1.val
     (by
       rw [← hbv]
@@ -662,7 +664,8 @@ theorem redirect_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
       simp at this
       omega)
     _ { s with failed := rf1, storage := st1 } 0#usize (by simpa using hr)
-    (by simpa [notices] using hq)
+    (by simpa [notices] using Upper.of_fields bytes { s with failed := rf1, storage := st1 } hq
+          rfl rfl rfl rfl rfl rfl rfl rfl rfl)
     (by
       have : ps.map (clearAll ((xs.take (0#usize).val).filter
           (changes sender destination tos gateway))) = ps := by
@@ -674,10 +677,10 @@ theorem redirect_refines {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
       rw [this]; exact hp)
     (by simp) rfl (by simp)
   have relM := redirect_moves_rel bytes { s with failed := rf1, storage := st1 } m sender
-    destination gateway tos rel1 hf mfit hm hmq hin (fun x hx => hfresh x hx) hmp r' q' p' st'
+    destination gateway tos rel1 hf mfit hm hmq hin (fun x hx => hfresh x hx) hmp r' q' o' p' st'
     hr' hq' hp' hst'
   refine ⟨true, { ({ s with failed := rf1, storage := st1 } : engine.Ip B Q S F H) with
-    routes := r', received := q', paths := p', storage := st' }, ?_, rfl,
+    routes := r', received := q', outputs := o', paths := p', storage := st' }, ?_, rfl,
     HandlesStep.of_same rfl rfl rfl rfl, ?_⟩
   · unfold send.Ip.redirect send.Ip.redirect_freeing
     simp [is_v6_spec, hf, hrr, ha0, hb2, lift, hn, hq2, r1, am, rok, hcm, hmk, had, slot0,

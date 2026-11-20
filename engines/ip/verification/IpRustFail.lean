@@ -336,16 +336,18 @@ theorem routes_through_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buff
 whole state return. -/
 def fieldsOf {Q S F H : Usize} (s : engine.Ip B Q S F H) :
     U64 × U64 × U8 × U8 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 ×
-      U64 × U64 × fictionet_core.queue.Queue (engine.Output B) Q ×
+      U64 × U64 × fictionet_core.queue.Queue engine.Pending Q ×
+      fictionet_core.queue.Queue (engine.Output B) Q ×
       fictionet_core.queue.Queue (engine.Frame B) Q × fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q ×
-      types.Links (engine.Delivery B) Q × types.Chain × Array U64 Q × U64 ×
+      types.Links (engine.Delivery B) Q × types.Chain × Array U64 Q × Array U64 Q × U64 × U64 ×
+      Array (Option (engine.Delivery B)) Q ×
       types.Links (engine.Reassembly B) S × types.Chain × types.Links (engine.Fragment B) F ×
-      fictionet_core.deque.Deque engine.Recent H × fictionet_core.deque.Deque (engine.Sent B) H × types.Rows engine.PathMtu H ×
+      fictionet_core.deque.Deque engine.Recent H × engine.IdStamps H × fictionet_core.deque.Deque (engine.Sent B) H × types.Rows engine.PathMtu H ×
       types.Rows engine.Route H × types.Rows types.Address H × config.Config :=
   (s.now, s.storage, s.ttl, s.hop_limit, s.ids, s.error_credit, s.error_send_credit,
-    s.received, s.transmitted, s.icmp, s.delivered, s.delivered_chain, s.serials,
-    s.next_serial, s.slots, s.slot_chain, s.fragments, s.recent, s.sent, s.paths, s.routes,
-    s.failed, s.config)
+    s.received, s.outputs, s.transmitted, s.icmp, s.delivered, s.delivered_chain, s.serials,
+    s.charges, s.next_serial, s.handed, s.parked, s.slots, s.slot_chain, s.fragments, s.recent, s.id_stamps,
+    s.sent, s.paths, s.routes, s.failed, s.config)
 
 theorem failed_at_is_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) {xs : List types.Address} (h : RowsHolds s.failed xs)
@@ -614,7 +616,7 @@ theorem gateway_failed_refused {Draft : Type} {Q S F H : Usize} (inst : buffer.B
       by rw [c7]; exact d, by rw [c8]; exact sl, by rw [c9]; exact rc,
       by rw [c3, voidedLen]; exact p, by rw [c2]; exact r, by rw [c4, List.length_append, List.length_singleton]; exact fl⟩
   obtain ⟨xs, held, hm, -, -⟩ := rel.received
-  obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec s.received xs held
+  obtain ⟨n, hn, hnv⟩ := Upper.len_spec bytes s xs held
   have rows : m.received.length ≤ Q.val := mf.2.1
   have nv : n.val = m.received.length := by rw [hnv, hm, List.length_map]
   obtain ⟨c, hc, cv, cle⟩ := marks_spec bytes inst s m rel g

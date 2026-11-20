@@ -241,8 +241,8 @@ theorem other_gateway_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.
     ∀ k (i : Usize), (gatewayList s.config v).length - i.val = k →
       i.val ≤ (gatewayList s.config v).length →
       engine.Ip.other_gateway_loop inst s.now s.storage s.ttl s.hop_limit s.ids s.error_credit
-          s.error_send_credit s.received s.transmitted s.icmp s.delivered s.delivered_chain
-          s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.error_send_credit s.received s.outputs s.transmitted s.icmp s.delivered s.delivered_chain
+          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.id_stamps s.sent s.paths
           s.routes s.failed s.config v g working nn i =
         ok (((gatewayList s.config v).drop i.val).find? (otherOk m g working))
   | k, i, hk, hi => by
@@ -290,8 +290,8 @@ theorem others_failed_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.
     ∀ k (i : Usize), (gatewayList s.config v).length - i.val = k →
       i.val ≤ (gatewayList s.config v).length →
       engine.Ip.others_failed_loop inst s.now s.storage s.ttl s.hop_limit s.ids s.error_credit
-          s.error_send_credit s.received s.transmitted s.icmp s.delivered s.delivered_chain
-          s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.error_send_credit s.received s.outputs s.transmitted s.icmp s.delivered s.delivered_chain
+          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.id_stamps s.sent s.paths
           s.routes s.failed s.config v g nn i =
         ok (((gatewayList s.config v).drop i.val).all (otherDown m g))
   | k, i, hk, hi => by

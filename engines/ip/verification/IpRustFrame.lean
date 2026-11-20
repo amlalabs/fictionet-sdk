@@ -46,7 +46,7 @@ structure Rep {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   errorCredit : m.errorCredit = s.error_credit.val
   errorSendCredit : m.errorSendCredit = s.error_send_credit.val
   sizes : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
-  received : ∃ xs, QueueProofs.Holds s.received xs ∧ m.received = xs.map (output bytes) ∧
+  received : ∃ xs, Upper bytes s xs ∧ m.received = xs.map (output bytes) ∧
     (∀ o ∈ xs, OutputIn bytes o) ∧ ∀ o ∈ xs, HandleFresh bytes s o
   transmitted : ∃ xs, QueueProofs.Holds s.transmitted xs ∧
     m.transmitted = xs.map (frame bytes) ∧ ∀ f ∈ xs, FrameIn bytes f
@@ -61,7 +61,7 @@ structure Rep {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
       List.Forall₂ (fun r e => ∃ fs, ChainHolds s.fragments r.fragments fs ∧
         Arranged bytes r fs e ∧ ∀ f ∈ fs, FragmentIn bytes f) xs m.slots ∧
       ∀ r ∈ xs, ReassemblyIn bytes r
-  recent : ∃ xs, DequeProofs.Holds s.recent xs ∧
+  recent : ∃ xs, RecentHolds s xs ∧
     m.recent = xs.map (recentRow (conf s.config Q S F H).mdl) ∧
     xs.Pairwise (fun a b => a.at.val ≤ b.at.val) ∧ ∀ e ∈ xs, e.at.val ≤ s.now.val
   sent : ∃ xs, DequeProofs.Holds s.sent xs ∧

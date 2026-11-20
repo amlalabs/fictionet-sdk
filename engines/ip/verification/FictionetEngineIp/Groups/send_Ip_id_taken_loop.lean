@@ -6,7 +6,9 @@ public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.engine_Recent
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
+public import FictionetEngineIp.Groups.engine_id_row
+public import FictionetEngineIp.Groups.engine_id_lane
 public import FictionetEngineIp.Groups.engine_passed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -76,5 +78,34 @@ def send.Ip.id_taken
   let life ← config.Config.mdl self.config
   send.Ip.id_taken_loop self.now self.recent source destination protocol id
     life 0#usize
+
+/-- [fictionet_engine_ip::send::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::id_free]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.Ip.id_free
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (source : Std.U32) (destination : Std.U32)
+  (protocol : Std.U8) (id : Std.U16) :
+  Result Bool
+  := do
+  if H > 0#usize
+  then
+    let held ← fictionet_core.deque.Deque.impl.len self.recent
+    let row ← engine.id_row H id
+    let lane ← engine.id_lane H id
+    let a ← Array.index_usize self.id_stamps.last row
+    let i ← Array.index_usize a lane
+    let i1 ← lift (core.num.U16.wrapping_sub self.id_stamps.next i)
+    let back ← lift (UScalar.cast .Usize i1)
+    if (held < 65536#usize) && ((back = 0#usize) || (back > held))
+    then ok true
+    else
+      let b ←
+        send.Ip.id_taken bufferBufferInst self source destination protocol id
+      ok (¬ b)
+  else
+    let b ←
+      send.Ip.id_taken bufferBufferInst self source destination protocol id
+    ok (¬ b)
 
 end fictionet_engine_ip

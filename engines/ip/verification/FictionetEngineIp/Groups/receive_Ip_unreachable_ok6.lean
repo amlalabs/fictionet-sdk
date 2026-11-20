@@ -3,13 +3,16 @@ module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_Handle
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.types_Links_get
+public import FictionetEngineIp.Groups.engine_Ip_delivered_at
 public import FictionetEngineIp.Groups.wire_be128
 public import FictionetEngineIp.Groups.walk6_be32_before_loop
 public import FictionetEngineIp.Groups.receive_Ip_addressed6
+public import FictionetEngineIp.Groups.engine_Ip_delivered_charge
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -73,5 +76,19 @@ def receive.Ip.row_unreachable_ok6
   match o with
   | none => ok false
   | some d => receive.Ip.unreachable_ok6 bufferBufferInst self d
+
+/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::port_unreachable6]:
+    Source: 'engines/ip/src/receive.rs' -/
+def receive.Ip.port_unreachable6
+  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
+  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
+  (self : engine.Ip B Q S F H) (handle : engine.Handle) (group : Bool) :
+  Result (Bool × (engine.Ip B Q S F H))
+  := do
+  let row ← engine.Ip.delivered_at bufferBufferInst self handle
+  let b ← receive.Ip.row_unreachable_ok6 bufferBufferInst self row
+  if b
+  then receive.Ip.port_unreachable bufferBufferInst self row true
+  else ok (false, self)
 
 end fictionet_engine_ip

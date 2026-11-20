@@ -232,7 +232,8 @@ set_option maxHeartbeats 1000000 in
 /-- The moving scan of a Redirect, from row `j`, with the
 rows before `j` moved, their notices queued and charged, and their paths'
 probes voided. -/
-theorem redirect_loop_spec {B Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+theorem redirect_loop_spec {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
+    (inst : buffer.Buffer B Draft)
     (sender destination : types.Address) (tos : Option U8) (gateway : types.Address)
     {xs : List engine.Route}
     {ys : List (engine.Output B)} {ps : List engine.PathMtu} (st0 : Nat)
@@ -242,17 +243,18 @@ theorem redirect_loop_spec {B Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
     ∀ k (self : engine.Ip B Q S F H) (j : Usize),
       RowsHolds self.routes ((xs.take j.val).map (redirTo sender destination tos gateway) ++
         xs.drop j.val) →
-      QueueProofs.Holds self.received (ys ++ notices gateway
+      Upper bytes self (ys ++ notices gateway
         ((xs.take j.val).filter (changes sender destination tos gateway))) →
       RowsHolds self.paths (ps.map (clearAll
         ((xs.take j.val).filter (changes sender destination tos gateway)))) →
       self.storage.val = st0 + (((xs.take j.val).filter
         (changes sender destination tos gateway)).map (moveCharge gateway)).sum →
       xs.length - j.val = k → j.val ≤ xs.length →
-      ∃ r' q' p' st, send.Ip.redirect_freeing_loop inst self sender destination tos gateway j =
-          ok (fieldsOf { self with routes := r', received := q', paths := p', storage := st }) ∧
+      ∃ r' q' o' p' st, send.Ip.redirect_freeing_loop inst self sender destination tos gateway j =
+          ok (fieldsOf
+            { self with routes := r', received := q', outputs := o', paths := p', storage := st }) ∧
         RowsHolds r' (xs.map (redirTo sender destination tos gateway)) ∧
-        QueueProofs.Holds q' (ys ++ notices gateway
+        Upper bytes { self with received := q', outputs := o' } (ys ++ notices gateway
           (xs.filter (changes sender destination tos gateway))) ∧
         RowsHolds p' (ps.map (clearAll (xs.filter (changes sender destination tos gateway)))) ∧
         st.val = st0 + ((xs.filter (changes sender destination tos gateway)).map
@@ -285,9 +287,9 @@ theorem redirect_loop_spec {B Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
       by_cases hit : changes sender destination tos gateway xs[j.val] = true
       · simp only [hit, ↓reduceIte, List.length_append, List.length_singleton, List.map_append,
           List.map_cons, List.map_nil, List.sum_append, List.sum_cons, List.sum_nil] at bounds
-        have hql := hq.1
+        have hql := Upper.len bytes hq
         simp only [notices, List.length_append, List.length_map] at hql
-        obtain ⟨r4, q4, p4, st4, mv, h4, hq4, hp4, hs4⟩ := move_route_spec inst self h0 hq
+        obtain ⟨r4, q4, o4, p4, st4, mv, h4, hq4, hp4, hs4⟩ := move_route_spec bytes inst self h0 hq
           (by simp only [notices, List.length_append, List.length_map]; omega) hp j
           (by simp; omega) xs[j.val] gateway (by rw [hs]; omega)
         have hmove : redirTo sender destination tos gateway xs[j.val] =
@@ -298,11 +300,15 @@ theorem redirect_loop_spec {B Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
         rw [len] at sm
         rw [sm, ← hmove, ← next] at h4
         simp only [hit, ↓reduceIte] at tf
-        obtain ⟨r', q', p', st, run, hr', hq', hp', hst⟩ := redirect_loop_spec inst sender
+        obtain ⟨r', q', o', p', st, run, hr', hq', hp', hst⟩ := redirect_loop_spec bytes inst sender
           destination tos gateway st0 room small (k - 1)
-          { self with routes := r4, received := q4, paths := p4, storage := st4 } j2
+          { self with routes := r4, received := q4, outputs := o4, paths := p4, storage := st4 } j2
           (by rw [hv]; exact h4)
-          (by rw [hv, tf]; simpa [notices] using hq4)
+          (by
+            rw [hv, tf]
+            simpa [notices] using Upper.of_fields bytes
+              { self with routes := r4, received := q4, outputs := o4, paths := p4, storage := st4 }
+              hq4 rfl rfl rfl rfl rfl rfl rfl rfl rfl)
           (by
             rw [hv, tf]
             rw [List.map_map] at hp4
@@ -318,7 +324,7 @@ theorem redirect_loop_spec {B Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
             simp [List.sum_append, moveCharge]
             omega)
           (by omega) (by omega)
-        refine ⟨r', q', p', st, ?_, hr', hq', hp', hst⟩
+        refine ⟨r', q', o', p', st, ?_, hr', hq', hp', hst⟩
         have hit' : redir sender destination tos xs[j.val] = true ∧
             ¬ (isV6 xs[j.val].gateway = isV6 gateway ∧
               addr xs[j.val].gateway = addr gateway) := by
@@ -336,11 +342,11 @@ theorem redirect_loop_spec {B Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
         have h5 := h0
         rw [← hmove, ← next] at h5
         simp only [hf, Bool.false_eq_true, ↓reduceIte, List.append_nil] at tf
-        obtain ⟨r', q', p', st, run, hr', hq', hp', hst⟩ := redirect_loop_spec inst sender
+        obtain ⟨r', q', o', p', st, run, hr', hq', hp', hst⟩ := redirect_loop_spec bytes inst sender
           destination tos gateway st0 room small (k - 1) { self with routes := self.routes } j2
           (by rw [hv]; exact h5) (by rw [hv, tf]; exact hq) (by rw [hv, tf]; exact hp)
           (by rw [hv, tf]; exact hs) (by omega) (by omega)
-        refine ⟨r', q', p', st, ?_, hr', hq', hp', hst⟩
+        refine ⟨r', q', o', p', st, ?_, hr', hq', hp', hst⟩
         have hf' : ¬ (redir sender destination tos xs[j.val] = true ∧
             ¬ (isV6 xs[j.val].gateway = isV6 gateway ∧
               addr xs[j.val].gateway = addr gateway)) := by
@@ -358,7 +364,7 @@ theorem redirect_loop_spec {B Draft : Type} {Q S F H : Usize} (inst : buffer.Buf
         omega
       rw [List.take_of_length_le ge] at hr hq hp hs
       rw [List.drop_eq_nil_of_le ge, List.append_nil] at hr
-      refine ⟨self.routes, self.received, self.paths, self.storage, ?_, hr, hq, hp, hs⟩
+      refine ⟨self.routes, self.received, self.outputs, self.paths, self.storage, ?_, hr, hq, hp, hs⟩
       simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte]
       rfl
   termination_by k => k

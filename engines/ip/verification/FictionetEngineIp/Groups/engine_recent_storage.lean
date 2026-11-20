@@ -5,7 +5,7 @@ public import FictionetCore.Groups.deque_Deque
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.engine_Recent
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.engine_Ip_recent_expired
 @[expose] public section

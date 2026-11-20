@@ -7,7 +7,7 @@ public import FictionetEngineIp.Groups.engine_Report
 public import FictionetEngineIp.Groups.engine_Quote
 public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.types_Chain
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Links_get
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.engine_Ip_error_source

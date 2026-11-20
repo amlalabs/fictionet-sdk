@@ -9,9 +9,9 @@ public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.engine_Send
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_Key
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Held_len
-public import FictionetEngineIp.Groups.engine_slot_storage
+public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.engine_copy_route
 public import FictionetEngineIp.Groups.send_beyond
 public import FictionetEngineIp.Groups.wire_put16
@@ -21,7 +21,7 @@ public import FictionetEngineIp.Groups.send_key_charge
 public import FictionetEngineIp.Groups.send_route_charge
 public import FictionetEngineIp.Groups.send_Ip_account
 public import FictionetEngineIp.Groups.send_sent_prefix
-public import FictionetEngineIp.Groups.send_Ip_skip_ids_loop
+public import FictionetEngineIp.Groups.engine_Ip_stamp_id
 public import FictionetEngineIp.Groups.send_Ip_add_route
 public import FictionetEngineIp.Groups.send_Ip_recent_full
 public import FictionetEngineIp.Groups.send_options_of_loop

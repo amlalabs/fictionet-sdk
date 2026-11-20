@@ -367,10 +367,22 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
   obtain ⟨credit, hc, hcv⟩ := ok_of_spec
     (UScalar.mul_spec (x := b) (y := 1000#u64) (by simp [hbv]; scalar_tac))
   rw [hc, bind_ok]
-  obtain ⟨q, hq, qh⟩ := QueueProofs.new_spec (engine.Output B) Q
+  obtain ⟨q, hq, qh⟩ := QueueProofs.new_spec engine.Pending Q
+  obtain ⟨q0, hq0, q0h⟩ := QueueProofs.new_spec (engine.Output B) Q
   obtain ⟨q1, hq1, q1h⟩ := QueueProofs.new_spec (engine.Frame B) Q
   obtain ⟨f, hf, fh⟩ := DequeProofs.new_spec (engine.IcmpOutgoing B) Q
   obtain ⟨l, hl, -, lok, lh⟩ := links_new (engine.Delivery B) Q small.1
+  have hp := core.array.from_fn.spec Q
+    (engine.Ip.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionDelivery Q S F H inst) ()
+    (fun _ _ => True) (fun _ (_ : Option (engine.Delivery B)) => True) trivial
+    (fun i g _ _ => by
+      simp [engine.Ip.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionDelivery.call_mut])
+  obtain ⟨p, hpk, -⟩ := ok_of_spec hp
+  -- The delivery chain is empty: no row is outstanding.
+  have norows : rowsOf l types.Chain.EMPTY = [] := by
+    have e := lh.length
+    simp only [rowsOf] at e ⊢
+    simp [e, chainRows]
   obtain ⟨l1, hl1, -, l1ok, l1h⟩ := links_new (engine.Reassembly B) S small.2.1
   obtain ⟨l2, hl2, l2ok, -, -⟩ := links_new (engine.Fragment B) F small.2.2
   obtain ⟨f1, hf1, f1h⟩ := DequeProofs.new_spec engine.Recent H
@@ -380,7 +392,8 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
   obtain ⟨r4, hr4, r4h⟩ := rows_new types.Address H
   obtain ⟨st, hst, sinv, sview⟩ := EntropyProofs.with_generator_spec _ _ _ EntropyProofs.chacha20_computes
     c.id_seed
-  simp only [EntropyProofs.new_spec, hst, hq, hq1, hf, hl, hl1, hl2, hf1, hf2, hr2, hr3, hr4, bind_ok]
+  simp only [EntropyProofs.new_spec, hst, hq, hq0, hq1, hf, hl, hpk, hl1, hl2, hf1, hf2, hr2, hr3, hr4,
+    bind_ok]
   refine ⟨_, rfl, rfl, ?_⟩
   have cv : credit.val = c.error_burst.val * 1000 := by simpa [hbv] using hcv
   exact
@@ -388,11 +401,13 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
       errorCredit := by simp [IpSpec.Interface.start, conf, cv]
       errorSendCredit := by simp [IpSpec.Interface.start, conf, cv]
       sizes := small
-      received := ⟨[], qh, rfl, by simp, by simp⟩, transmitted := ⟨[], q1h, rfl, by simp⟩
+      received := ⟨[], ⟨[], [], qh, q0h, .nil, by simp, by simp [tagSerials],
+          by simp [norows], by simp [norows]⟩, rfl, by simp, by simp⟩
+      transmitted := ⟨[], q1h, rfl, by simp⟩
       icmp := ⟨[], fh, rfl, by simp⟩
       delivered := ⟨lok, [], lh, rfl, by simp⟩
       slots := ⟨l1ok, [], l1h, l2ok, .nil, by simp⟩
-      recent := ⟨[], f1h, rfl, .nil, by simp⟩
+      recent := ⟨[], ⟨f1h, idsStamped_nil _⟩, rfl, .nil, by simp⟩
       sent := ⟨[], f2h, rfl, .nil, by simp, by simp⟩, paths := ⟨[], r2h, rfl⟩, routes := ⟨[], r3h, rfl⟩
       failed := ⟨[], r4h, rfl⟩, controls := rfl, errors := rfl
       storage := IpSpec.Interface.start_storage _ _

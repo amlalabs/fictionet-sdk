@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_LinkCast
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.engine_multicast4
 public import FictionetEngineIp.Groups.engine_Config_broadcast_to4
