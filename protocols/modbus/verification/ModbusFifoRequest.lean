@@ -7,9 +7,6 @@ open fictionet_codec fictionet_proto_modbus CodecMeaning CodecInputProofs Wire
 
 namespace ModbusFifoRequest
 
-local notation "UL" => layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-  parse.Be.Insts.Fictionet_codecParseEndian
-
 def view : core.result.Result U16 modbus.FifoRequestError →
     Except Modbus.RequestError Modbus.Request
   | .Ok pointer => .ok (.readFifoQueue pointer.val)
@@ -41,8 +38,10 @@ theorem read_fifo_request_reads (data : Slice U8) :
       have hc : Slice.len data = 2#usize := UScalar.eq_of_val_eq h2
       have hcheck : (Slice.len data != 2#usize) = false := by simp [hc]
       simp only [htwo, hcheck, Bool.false_eq_true, ↓reduceIte]
-      rw [ModbusRecordRead.u16_be_read_eq data, ite_eq_left_of_eq_true _ _ (eq_true (show 2 ≤ data.val.length by omega)), bind_ok]
-      simp [ModbusHeader.field16]
+      rw [ModbusRecordRead.split2_eq data (by omega), bind_ok]
+      simp only [Pz.u16_get, bind_ok]
+      exact congrArg (fun x => ok (core.result.Result.Ok x))
+        (ModbusRecordRead.from_be_arr2 data.val (by omega))
 
 theorem read_fifo_request_spec (data : Slice U8) :
     ∃ r, modbus.read_fifo_request data = ok r ∧
