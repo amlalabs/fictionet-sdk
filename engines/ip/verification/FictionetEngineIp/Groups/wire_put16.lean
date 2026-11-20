@@ -40,12 +40,24 @@ def wire.put32
   (out : Array Std.U8 72#usize) («at» : Std.Usize) (value : Std.U32) :
   Result (Array Std.U8 72#usize)
   := do
-  let i ← value >>> 16#i32
-  let i1 ← lift (UScalar.cast .U16 i)
-  let out1 ← wire.put16 out «at» i1
-  let i2 ← «at» + 2#usize
-  let i3 ← lift (UScalar.cast .U16 value)
-  wire.put16 out1 i2 i3
+  if «at» <= 68#usize
+  then
+    let i ← «at» + 4#usize
+    let (s, index_mut_back) ←
+      core.array.Array.index_mut (core.ops.index.IndexMutSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) out
+        { start := «at», «end» := i }
+    let a ← lift (core.num.U32.to_be_bytes value)
+    let s1 ← lift (Array.to_slice a)
+    let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+    ok (index_mut_back s2)
+  else
+    let i ← value >>> 16#i32
+    let i1 ← lift (UScalar.cast .U16 i)
+    let out1 ← wire.put16 out «at» i1
+    let i2 ← «at» + 2#usize
+    let i3 ← lift (UScalar.cast .U16 value)
+    wire.put16 out1 i2 i3
 
 /-- [fictionet_engine_ip::wire::put128]:
     Source: 'engines/ip/src/wire.rs' -/
@@ -53,19 +65,31 @@ def wire.put128
   (out : Array Std.U8 72#usize) («at» : Std.Usize) (value : Std.U128) :
   Result (Array Std.U8 72#usize)
   := do
-  let i ← value >>> 96#i32
-  let i1 ← lift (UScalar.cast .U32 i)
-  let out1 ← wire.put32 out «at» i1
-  let i2 ← «at» + 4#usize
-  let i3 ← value >>> 64#i32
-  let i4 ← lift (UScalar.cast .U32 i3)
-  let out2 ← wire.put32 out1 i2 i4
-  let i5 ← «at» + 8#usize
-  let i6 ← value >>> 32#i32
-  let i7 ← lift (UScalar.cast .U32 i6)
-  let out3 ← wire.put32 out2 i5 i7
-  let i8 ← «at» + 12#usize
-  let i9 ← lift (UScalar.cast .U32 value)
-  wire.put32 out3 i8 i9
+  if «at» <= 56#usize
+  then
+    let i ← «at» + 16#usize
+    let (s, index_mut_back) ←
+      core.array.Array.index_mut (core.ops.index.IndexMutSlice
+        (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)) out
+        { start := «at», «end» := i }
+    let a ← lift (core.num.U128.to_be_bytes value)
+    let s1 ← lift (Array.to_slice a)
+    let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
+    ok (index_mut_back s2)
+  else
+    let i ← value >>> 96#i32
+    let i1 ← lift (UScalar.cast .U32 i)
+    let out1 ← wire.put32 out «at» i1
+    let i2 ← «at» + 4#usize
+    let i3 ← value >>> 64#i32
+    let i4 ← lift (UScalar.cast .U32 i3)
+    let out2 ← wire.put32 out1 i2 i4
+    let i5 ← «at» + 8#usize
+    let i6 ← value >>> 32#i32
+    let i7 ← lift (UScalar.cast .U32 i6)
+    let out3 ← wire.put32 out2 i5 i7
+    let i8 ← «at» + 12#usize
+    let i9 ← lift (UScalar.cast .U32 value)
+    wire.put32 out3 i8 i9
 
 end fictionet_engine_ip

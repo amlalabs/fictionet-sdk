@@ -174,6 +174,34 @@ pub(crate) fn uncountable<B: AsRef<[u8]>>(r: &Send<B>) -> bool {
 /// error send credit, and whether it goes whole (else in IPv4 fragments).
 type Encoded<B> = (Head, Held<B>, [u8; 8], u64, bool, bool);
 
+/// The first sixteen octets of an IPv4 header without options (RFC 791
+/// 3.1) as one number, its checksum zero: IHL 5, the type of service,
+/// `total`, the Identification, DF as asked with MF and the offset zero,
+/// the TTL, the protocol and `source`, most significant first.
+#[inline]
+fn fixed4_word(h: &Head, total: u16, source: u32) -> u128 {
+    let flags: u64 = if h.dont_fragment { 0x40 } else { 0 };
+    // The fields do not overlap, so the sums are the octets side by side.
+    let w0: u64 = 0x4500_0000_0000_0000
+        + u64::from(h.tos) * 0x0001_0000_0000_0000
+        + u64::from(total) * 0x0001_0000_0000
+        + u64::from(h.id) * 0x0001_0000
+        + flags * 0x0100;
+    let w1: u64 = u64::from(h.hop_limit) * 0x0100_0000_0000_0000
+        + u64::from(h.protocol) * 0x0001_0000_0000_0000
+        + u64::from(source);
+    u128::from(w0) * 0x0001_0000_0000_0000_0000 + u128::from(w1)
+}
+
+/// The first sixteen octets of an IPv4 header without options, its
+/// checksum zero (`fixed4_word`), written at once. One store, so the
+/// checksum that reads them back right after does not wait on sixteen
+/// small ones.
+#[inline]
+fn put_fixed4(out: &mut [u8; 72], h: &Head, total: u16, source: u32) {
+    put128(out, 0, fixed4_word(h, total, source));
+}
+
 /// Writes the IPv4 header with its options and checksum (`IpSpec.Emits4`:
 /// the options padded to IHL and stamped at `now`, `wireOptions4`) or the
 /// IPv6 header (`IpSpec.Emits6`) for `body` octets after it, and returns its
@@ -182,6 +210,13 @@ fn write_head(out: &mut [u8; 72], h: &Head, body: usize, now: u64) -> usize {
     match (h.source, h.destination) {
         (Address::V4(source), Address::V4(destination)) => {
             let end = put_options4(out, &h.options[..h.options_len], now, source);
+            if end == 20 {
+                put_fixed4(out, h, (end + body) as u16, source);
+                put32(out, 16, destination);
+                let sum = checksum::internet(&out[..end]);
+                put16(out, 10, sum);
+                return end;
+            }
             out[0] = 0x40 | (end / 4) as u8;
             out[1] = h.tos;
             put16(out, 2, (end + body) as u16);

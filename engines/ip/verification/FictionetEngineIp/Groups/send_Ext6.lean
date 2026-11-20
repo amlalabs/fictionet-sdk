@@ -92,4 +92,44 @@ def send6.write_head6
     let out13 ← wire.put32 out12 44#usize id
     ok (48#usize, out13)
 
+/-- [fictionet_engine_ip::send::fixed4_word]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.fixed4_word
+  (h : send.Head) (total : Std.U16) (source : Std.U32) : Result Std.U128 := do
+  let flags ← if h.dont_fragment
+                then ok 64#u64
+                else ok 0#u64
+  let i ← lift (core.convert.num.FromU64U8.from h.tos)
+  let i1 ← i * 281474976710656#u64
+  let i2 ← 4971973988617027584#u64 + i1
+  let i3 ← lift (core.convert.num.FromU64U16.from total)
+  let i4 ← i3 * 4294967296#u64
+  let i5 ← i2 + i4
+  let i6 ← lift (core.convert.num.FromU64U16.from h.id)
+  let i7 ← i6 * 65536#u64
+  let i8 ← i5 + i7
+  let i9 ← flags * 256#u64
+  let w0 ← i8 + i9
+  let i10 ← lift (core.convert.num.FromU64U8.from h.hop_limit)
+  let i11 ← i10 * 72057594037927936#u64
+  let i12 ← lift (core.convert.num.FromU64U8.from h.protocol)
+  let i13 ← i12 * 281474976710656#u64
+  let i14 ← i11 + i13
+  let i15 ← lift (core.convert.num.FromU64U32.from source)
+  let w1 ← i14 + i15
+  let i16 ← lift (core.convert.num.FromU128U64.from w0)
+  let i17 ← i16 * 18446744073709551616#u128
+  let i18 ← lift (core.convert.num.FromU128U64.from w1)
+  i17 + i18
+
+/-- [fictionet_engine_ip::send::put_fixed4]:
+    Source: 'engines/ip/src/send.rs' -/
+def send.put_fixed4
+  (out : Array Std.U8 72#usize) (h : send.Head) (total : Std.U16)
+  (source : Std.U32) :
+  Result (Array Std.U8 72#usize)
+  := do
+  let i ← send.fixed4_word h total source
+  wire.put128 out 0#usize i
+
 end fictionet_engine_ip
