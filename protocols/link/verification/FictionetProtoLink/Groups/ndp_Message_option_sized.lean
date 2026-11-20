@@ -3,8 +3,8 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoLink.Groups.ndp_Error
-public import FictionetProtoLink.Groups.ndp_option_fixed_RedirectBody
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
 public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_option_shape
 public import FictionetProtoLink.Groups.ndp_Message
@@ -173,30 +173,30 @@ def ndp.Message.option_length
   (byte : Std.U8) :
   Result ((core.result.Result Unit ndp.Error) × (ndp.Message R))
   := do
-  let (r, f) ← ndp.option_fixed.Fields.header self.option_fields byte
+  let r ← ndp.option_fixed.Fields.header self.option_fields byte
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
+    let (kind, units) := val
     let r1 ←
-      ndp.Message.option_sized ReceiverViewInst
-        { self with option_fields := f } self.option self.option_start 
-        val.kind val.units
+      ndp.Message.option_sized ReceiverViewInst self self.option
+        self.option_start kind units
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
       let (option, size) := val1
-      let f1 ← ndp.option_fixed.Fields.body option
+      let f ← ndp.option_fixed.Fields.body option
       ok (core.result.Result.Ok (),
-        { self with option, option_size := size, option_fields := f1 })
+        { self with option, option_size := size, option_fields := f })
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r2 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit (core.convert.FromSame ndp.Error) residual
-      ok (r2, { self with option_fields := f })
+      ok (r2, self)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame ndp.Error) residual
-    ok (r1, { self with option_fields := f })
+    ok (r1, self)
 
 end fictionet_proto_link

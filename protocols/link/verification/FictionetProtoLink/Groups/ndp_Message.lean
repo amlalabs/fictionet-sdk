@@ -6,8 +6,8 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetProtoLink.Groups.ndp_fixed_Redirect
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetProtoLink.Groups.ndp_option_fixed_RedirectBody
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
 public import FictionetProtoLink.Groups.ndp_HOP_LIMIT
 public import FictionetProtoLink.Groups.ndp_Envelope
 public import FictionetProtoLink.Groups.ndp_Role

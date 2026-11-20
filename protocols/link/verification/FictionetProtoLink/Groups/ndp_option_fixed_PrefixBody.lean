@@ -180,6 +180,114 @@ def ndp.option_fixed.PrefixBody.Insts.CoreCmpEq : core.cmp.Eq
     ndp.option_fixed.PrefixBody.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ndp::option_fixed::PrefixBody, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ndp::option_fixed::PrefixBody, fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutArray<16usize>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::EMPTY]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.EMPTY
+  : ndp.option_fixed.PrefixBody :=
+  {
+    prefix_len :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    flags :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    valid_lifetime :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    preferred_lifetime :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    reserved :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    «prefix» :=
+      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
+        16#usize)
+  }
+
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Parts, (u8, (u8, (u32, (u32, (u32, ([u8; 16usize], ()))))))> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::NAMES]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple.NAMES
+  : Slice Str :=
+  Array.to_slice
+    (Array.make 6#usize [
+      toStr "prefix_len", toStr "flags", toStr "valid_lifetime", toStr
+      "preferred_lifetime", toStr "reserved", toStr "prefix"
+      ])
+
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Parts, (u8, (u8, (u32, (u32, (u32, ([u8; 16usize], ()))))))> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::NAME]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple.NAME
+  : Str :=
+  toStr "PrefixBody"
+
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Parts, (u8, (u8, (u32, (u32, (u32, ([u8; 16usize], ()))))))> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::OPENS]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple.OPENS
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  let i5 ← lift (i2 ||| i4)
+  let i6 ← lift (IScalar.hcast .U32 2#isize)
+  let i7 ← 0#u64 <<< i6
+  let i8 ← lift (i5 ||| i7)
+  let i9 ← lift (IScalar.hcast .U32 3#isize)
+  let i10 ← 0#u64 <<< i9
+  let i11 ← lift (i8 ||| i10)
+  let i12 ← lift (IScalar.hcast .U32 4#isize)
+  let i13 ← 0#u64 <<< i12
+  let i14 ← lift (i11 ||| i13)
+  let i15 ← lift (IScalar.hcast .U32 5#isize)
+  let i16 ← 0#u64 <<< i15
+  ok (i14 ||| i16)
+
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Parts, (u8, (u8, (u32, (u32, (u32, ([u8; 16usize], ()))))))> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::values]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+def
+  ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple.values
+  (value : ndp.option_fixed.PrefixBody) :
+  Result (Std.U8 × (Std.U8 × (Std.U32 × (Std.U32 × (Std.U32 × ((Array
+    Std.U8 16#usize) × Unit))))))
+  := do
+  ok (value.prefix_len, (value.flags, (value.valid_lifetime,
+    (value.preferred_lifetime, (value.reserved, (value.prefix, ()))))))
+
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Parts, (u8, (u8, (u32, (u32, (u32, ([u8; 16usize], ()))))))> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::from_values]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+def
+  ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple.from_values
+  (values : (Std.U8 × (Std.U8 × (Std.U32 × (Std.U32 × (Std.U32 × ((Array
+  Std.U8 16#usize) × Unit))))))) :
+  Result ndp.option_fixed.PrefixBody
+  := do
+  let (prefix_len, (flags, (valid_lifetime, (preferred_lifetime, (reserved,
+    («prefix», _)))))) :=
+    values
+  ok
+    {
+      prefix_len,
+      flags,
+      valid_lifetime,
+      preferred_lifetime,
+      reserved,
+      «prefix»
+    }
+
 /-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Parts> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::NOTHING]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
     Visibility: public -/
@@ -760,114 +868,6 @@ def ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
   value :=
     ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
 }
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ndp::option_fixed::PrefixBody, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ndp::option_fixed::PrefixBody, fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>, fictionet_codec::emit::PutArray<16usize>>>>>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::EMPTY]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.EMPTY
-  : ndp.option_fixed.PrefixBody :=
-  {
-    prefix_len :=
-      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
-    flags :=
-      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
-    valid_lifetime :=
-      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    preferred_lifetime :=
-      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    reserved :=
-      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    «prefix» :=
-      (fictionet_codec.ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.EMPTY
-        16#usize)
-  }
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Parts, (u8, (u8, (u32, (u32, (u32, ([u8; 16usize], ()))))))> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::NAMES]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple.NAMES
-  : Slice Str :=
-  Array.to_slice
-    (Array.make 6#usize [
-      toStr "prefix_len", toStr "flags", toStr "valid_lifetime", toStr
-      "preferred_lifetime", toStr "reserved", toStr "prefix"
-      ])
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Parts, (u8, (u8, (u32, (u32, (u32, ([u8; 16usize], ()))))))> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::NAME]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple.NAME
-  : Str :=
-  toStr "PrefixBody"
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Parts, (u8, (u8, (u32, (u32, (u32, ([u8; 16usize], ()))))))> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::OPENS]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple.OPENS
-  : Result Std.U64 := do
-  let i ← lift (IScalar.hcast .U32 0#isize)
-  let i1 ← 0#u64 <<< i
-  let i2 ← lift (0#u64 ||| i1)
-  let i3 ← lift (IScalar.hcast .U32 1#isize)
-  let i4 ← 0#u64 <<< i3
-  let i5 ← lift (i2 ||| i4)
-  let i6 ← lift (IScalar.hcast .U32 2#isize)
-  let i7 ← 0#u64 <<< i6
-  let i8 ← lift (i5 ||| i7)
-  let i9 ← lift (IScalar.hcast .U32 3#isize)
-  let i10 ← 0#u64 <<< i9
-  let i11 ← lift (i8 ||| i10)
-  let i12 ← lift (IScalar.hcast .U32 4#isize)
-  let i13 ← 0#u64 <<< i12
-  let i14 ← lift (i11 ||| i13)
-  let i15 ← lift (IScalar.hcast .U32 5#isize)
-  let i16 ← 0#u64 <<< i15
-  ok (i14 ||| i16)
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Parts, (u8, (u8, (u32, (u32, (u32, ([u8; 16usize], ()))))))> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::values]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-def
-  ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple.values
-  (value : ndp.option_fixed.PrefixBody) :
-  Result (Std.U8 × (Std.U8 × (Std.U32 × (Std.U32 × (Std.U32 × ((Array
-    Std.U8 16#usize) × Unit))))))
-  := do
-  ok (value.prefix_len, (value.flags, (value.valid_lifetime,
-    (value.preferred_lifetime, (value.reserved, (value.prefix, ()))))))
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Parts, (u8, (u8, (u32, (u32, (u32, ([u8; 16usize], ()))))))> for fictionet_proto_link::ndp::option_fixed::PrefixBody}::from_values]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-def
-  ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple.from_values
-  (values : (Std.U8 × (Std.U8 × (Std.U32 × (Std.U32 × (Std.U32 × ((Array
-  Std.U8 16#usize) × Unit))))))) :
-  Result ndp.option_fixed.PrefixBody
-  := do
-  let (prefix_len, (flags, (valid_lifetime, (preferred_lifetime, (reserved,
-    («prefix», _)))))) :=
-    values
-  ok
-    {
-      prefix_len,
-      flags,
-      valid_lifetime,
-      preferred_lifetime,
-      reserved,
-      «prefix»
-    }
 
 /-- Trait implementation: [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (u8, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ([u8; 16usize], ())))))), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::PrefixBody}::CODEC::Parts, (u8, (u8, (u32, (u32, (u32, ([u8; 16usize], ()))))))> for fictionet_proto_link::ndp::option_fixed::PrefixBody}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs' -/

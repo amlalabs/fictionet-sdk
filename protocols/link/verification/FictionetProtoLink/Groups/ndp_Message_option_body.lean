@@ -30,7 +30,8 @@ def ndp.Message.option_body
   Result ((core.result.Result Unit ndp.Error) × (ndp.Message R))
   := do
   let (r, f) ←
-    ndp.option_fixed.Fields.byte self.option_fields byte self.sending
+    ndp.option_fixed.Fields.byte self.option_fields self.option byte
+      self.sending
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>

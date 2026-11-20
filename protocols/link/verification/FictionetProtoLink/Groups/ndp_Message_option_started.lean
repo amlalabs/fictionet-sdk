@@ -4,8 +4,8 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetProtoLink.Groups.ndp_option_fixed_RedirectBody
 public import FictionetProtoLink.Groups.ndp_PrefixInformation
+public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
 public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_Message
 @[expose] public section
@@ -74,41 +74,29 @@ def ndp.Message.option_kind
   (byte : Std.U8) :
   Result ((core.result.Result Unit ndp.Error) × (ndp.Message R))
   := do
-  let r ← ndp.option_fixed.Fields.start byte
+  let f ← ndp.option_fixed.Fields.start byte
+  let o ← lift (Usize.checked_sub self.total 1#usize)
+  let r ← core.option.Option.ok_or o ndp.Error.Length
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    let o ← lift (Usize.checked_sub self.total 1#usize)
-    let r1 ← core.option.Option.ok_or o ndp.Error.Length
+    let r1 ←
+      ndp.Message.option_started ReceiverViewInst
+        { self with option_start := val, option_fields := f } byte
     let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let r2 ←
-        ndp.Message.option_started ReceiverViewInst
-          { self with option_start := val1, option_fields := val } byte
-      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue val2 =>
-        ok (core.result.Result.Ok (),
-          {
-            self
-              with
-              option := val2, option_start := val1, option_fields := val
-          })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r3 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            Unit (core.convert.FromSame ndp.Error) residual
-        ok (r3, { self with option_start := val1, option_fields := val })
+      ok (core.result.Result.Ok (),
+        { self with option := val1, option_start := val, option_fields := f })
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r2 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Unit (core.convert.FromSame ndp.Error) residual
-      ok (r2, { self with option_fields := val })
+      ok (r2, { self with option_start := val, option_fields := f })
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame ndp.Error) residual
-    ok (r1, self)
+    ok (r1, { self with option_fields := f })
 
 end fictionet_proto_link

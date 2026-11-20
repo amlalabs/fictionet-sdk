@@ -542,16 +542,15 @@ impl<R: ReceiverView> Message<R> {
     }
     /// The option's first byte: its type.
     fn option_kind(&mut self, byte: u8) -> Result<(), Error> {
-        self.option_fields = option_fixed::Fields::start(byte)?;
+        self.option_fields = option_fixed::Fields::start(byte);
         self.option_start = self.total.checked_sub(1).ok_or(Error::Length)?;
         self.option = self.option_started(byte)?;
         Ok(())
     }
     /// The option's second byte: its length in units of 8 octets.
     fn option_length(&mut self, byte: u8) -> Result<(), Error> {
-        let header = self.option_fields.header(byte)?;
-        let (option, size) =
-            self.option_sized(self.option, self.option_start, header.kind, header.units)?;
+        let (kind, units) = self.option_fields.header(byte)?;
+        let (option, size) = self.option_sized(self.option, self.option_start, kind, units)?;
         self.option = option;
         self.option_fields = option_fixed::Fields::body(option);
         self.option_size = size;
@@ -614,7 +613,10 @@ impl<R: ReceiverView> Message<R> {
         let Some(body) = whole.get(2..) else {
             return None;
         };
-        let Some(Ok(found)) = option_fixed::whole(sized, body, self.sending) else {
+        let Some(fields) = body.get(..option_fixed::fixed_len(sized)) else {
+            return None;
+        };
+        let Some(Ok(found)) = option_fixed::whole(sized, fields, self.sending) else {
             return None;
         };
         let Ok((option, deliver)) = self.delivered(found) else {
@@ -634,7 +636,7 @@ impl<R: ReceiverView> Message<R> {
     }
     /// The option's later bytes.
     fn option_body(&mut self, byte: u8) -> Result<(), Error> {
-        if let Some(option) = self.option_fields.byte(byte, self.sending)? {
+        if let Some(option) = self.option_fields.byte(self.option, byte, self.sending)? {
             self.option = option;
         }
         Ok(())

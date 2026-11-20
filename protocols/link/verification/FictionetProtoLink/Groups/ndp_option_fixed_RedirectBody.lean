@@ -31,11 +31,6 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Uint
 public import FictionetCodec.Groups.parse_narrow
 public import FictionetCodec.Groups.view_Name
-public import FictionetProtoLink.Groups.ndp_Error
-public import FictionetProtoLink.Groups.ndp_option_fixed_OptionHeader
-public import FictionetProtoLink.Groups.ndp_option_fixed_LinkBody
-public import FictionetProtoLink.Groups.ndp_option_fixed_PrefixBody
-public import FictionetProtoLink.Groups.ndp_option_fixed_MtuBody
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -153,6 +148,76 @@ def ndp.option_fixed.RedirectBody.Insts.CoreCmpEq : core.cmp.Eq
   assert_fields_are_eq :=
     ndp.option_fixed.RedirectBody.Insts.CoreCmpEq.assert_fields_are_eq
 }
+
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ndp::option_fixed::RedirectBody, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ndp::option_fixed::RedirectBody, fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ndp::option_fixed::RedirectBody}::EMPTY]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.EMPTY
+  : ndp.option_fixed.RedirectBody :=
+  {
+    reserved :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    reserved_more :=
+      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
+
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_link::ndp::option_fixed::RedirectBody}::NAMES]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.NAMES
+  : Slice Str :=
+  Array.to_slice
+    (Array.make 2#usize [ toStr "reserved", toStr "reserved_more" ])
+
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_link::ndp::option_fixed::RedirectBody}::NAME]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.NAME
+  : Str :=
+  toStr "RedirectBody"
+
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_link::ndp::option_fixed::RedirectBody}::OPENS]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.OPENS
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  ok (i2 ||| i4)
+
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_link::ndp::option_fixed::RedirectBody}::values]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+def
+  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.values
+  (value : ndp.option_fixed.RedirectBody) :
+  Result (Std.U16 × (Std.U32 × Unit))
+  := do
+  ok (value.reserved, (value.reserved_more, ()))
+
+/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_link::ndp::option_fixed::RedirectBody}::from_values]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
+    Visibility: public -/
+def
+  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.from_values
+  (values : (Std.U16 × (Std.U32 × Unit))) :
+  Result ndp.option_fixed.RedirectBody
+  := do
+  let (reserved, (reserved_more, _)) := values
+  ok { reserved, reserved_more }
 
 /-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Parts> for fictionet_proto_link::ndp::option_fixed::RedirectBody}::NOTHING]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
@@ -468,76 +533,6 @@ def
     ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
 }
 
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_link::ndp::option_fixed::RedirectBody, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_link::ndp::option_fixed::RedirectBody, fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 4usize>>, fictionet_codec::error::Flaw> for fictionet_proto_link::ndp::option_fixed::RedirectBody}::EMPTY]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.EMPTY
-  : ndp.option_fixed.RedirectBody :=
-  {
-    reserved :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    reserved_more :=
-      (fictionet_codec.layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-  }
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_link::ndp::option_fixed::RedirectBody}::NAMES]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.NAMES
-  : Slice Str :=
-  Array.to_slice
-    (Array.make 2#usize [ toStr "reserved", toStr "reserved_more" ])
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_link::ndp::option_fixed::RedirectBody}::NAME]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.NAME
-  : Str :=
-  toStr "RedirectBody"
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_link::ndp::option_fixed::RedirectBody}::OPENS]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.OPENS
-  : Result Std.U64 := do
-  let i ← lift (IScalar.hcast .U32 0#isize)
-  let i1 ← 0#u64 <<< i
-  let i2 ← lift (0#u64 ||| i1)
-  let i3 ← lift (IScalar.hcast .U32 1#isize)
-  let i4 ← 0#u64 <<< i3
-  ok (i2 ||| i4)
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_link::ndp::option_fixed::RedirectBody}::values]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-def
-  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.values
-  (value : ndp.option_fixed.RedirectBody) :
-  Result (Std.U16 × (Std.U32 × Unit))
-  := do
-  ok (value.reserved, (value.reserved_more, ()))
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_link::ndp::option_fixed::RedirectBody}::from_values]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs'
-    Visibility: public -/
-def
-  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.from_values
-  (values : (Std.U16 × (Std.U32 × Unit))) :
-  Result ndp.option_fixed.RedirectBody
-  := do
-  let (reserved, (reserved_more, _)) := values
-  ok { reserved, reserved_more }
-
 /-- Trait implementation: [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::{impl fictionet_codec::layout::Writes<(fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u32, fictionet_codec::parse::Be>, ())), fictionet_codec::error::Flaw, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Seen, fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::RedirectBody}::CODEC::Parts, (u16, (u32, ()))> for fictionet_proto_link::ndp::option_fixed::RedirectBody}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs' -/
 @[reducible]
@@ -733,106 +728,5 @@ def
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/link/src/ndp/option_fixed.rs' -/
 @[global_simps, irreducible]
 def ndp.option_fixed.RedirectBody.CODEC : Unit := ()
-
-/-- [fictionet_proto_link::ndp::option_fixed::Fields]
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
-@[discriminant isize]
-inductive ndp.option_fixed.Fields where
-| Ignore : ndp.option_fixed.Fields
-| Header :
-  fictionet_codec.layout.Record ndp.option_fixed.OptionHeader
-    fictionet_codec.error.Flaw ndp.option_fixed.OptionHeader.CODEC.Seen
-    ndp.option_fixed.OptionHeader.CODEC.Parts →
-  ndp.option_fixed.Fields
-| Link :
-  Bool →
-  fictionet_codec.layout.Record ndp.option_fixed.LinkBody
-    fictionet_codec.error.Flaw ndp.option_fixed.LinkBody.CODEC.Seen
-    ndp.option_fixed.LinkBody.CODEC.Parts →
-  ndp.option_fixed.Fields
-| Prefix :
-  fictionet_codec.layout.Record ndp.option_fixed.PrefixBody
-    fictionet_codec.error.Flaw ndp.option_fixed.PrefixBody.CODEC.Seen
-    ndp.option_fixed.PrefixBody.CODEC.Parts →
-  ndp.option_fixed.Fields
-| Mtu :
-  fictionet_codec.layout.Record ndp.option_fixed.MtuBody
-    fictionet_codec.error.Flaw ndp.option_fixed.MtuBody.CODEC.Seen
-    ndp.option_fixed.MtuBody.CODEC.Parts →
-  ndp.option_fixed.Fields
-| Redirect :
-  fictionet_codec.layout.Record ndp.option_fixed.RedirectBody
-    fictionet_codec.error.Flaw ndp.option_fixed.RedirectBody.CODEC.Seen
-    ndp.option_fixed.RedirectBody.CODEC.Parts →
-  ndp.option_fixed.Fields
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::Fields}::start]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
-def ndp.option_fixed.Fields.start
-  (byte : Std.U8) :
-  Result (core.result.Result ndp.option_fixed.Fields ndp.Error)
-  := do
-  let parser ←
-    ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutLayoutAOptionHeaderFlawRecordOptionHeaderFlawSeenPartsSeqPutUintBe1PutUintBe1Flaw.parser
-  let (r, parser1) ←
-    ndp.fixed.read
-      (fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse
-      ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple)
-      (fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise
-      ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutFieldsFlawSeenParts)
-      parser byte
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    match val with
-    | none =>
-      ok (core.result.Result.Ok (ndp.option_fixed.Fields.Header parser1))
-    | some _ => ok (core.result.Result.Err ndp.Error.Cut)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-      ndp.option_fixed.Fields (core.convert.FromSame ndp.Error) residual
-
-/-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::Fields}::header]:
-    Source: 'protocols/link/src/ndp/option_fixed.rs' -/
-def ndp.option_fixed.Fields.header
-  (self : ndp.option_fixed.Fields) (byte : Std.U8) :
-  Result ((core.result.Result ndp.option_fixed.OptionHeader ndp.Error) ×
-    ndp.option_fixed.Fields)
-  := do
-  match self with
-  | ndp.option_fixed.Fields.Ignore =>
-    ok (core.result.Result.Err ndp.Error.Cut, ndp.option_fixed.Fields.Ignore)
-  | ndp.option_fixed.Fields.Header parser =>
-    let (r, parser1) ←
-      ndp.fixed.read
-        (fictionet_codec.layout.Record.Insts.Fictionet_codecParseParse
-        ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutWritesPairU8PairU8TupleFlawSeenPartsPairU8PairU8Tuple)
-        (fictionet_codec.layout.Record.Insts.Fictionet_codecParseBytewise
-        ndp.option_fixed.OptionHeader.Insts.Fictionet_codecLayoutFieldsFlawSeenParts)
-        parser byte
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      match val with
-      | none =>
-        ok (core.result.Result.Err ndp.Error.Cut,
-          ndp.option_fixed.Fields.Header parser1)
-      | some header =>
-        ok (core.result.Result.Ok header, ndp.option_fixed.Fields.Header
-          parser1)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          ndp.option_fixed.OptionHeader (core.convert.FromSame ndp.Error)
-          residual
-      ok (r1, ndp.option_fixed.Fields.Header parser1)
-  | ndp.option_fixed.Fields.Link _ _ =>
-    ok (core.result.Result.Err ndp.Error.Cut, self)
-  | ndp.option_fixed.Fields.Prefix _ =>
-    ok (core.result.Result.Err ndp.Error.Cut, self)
-  | ndp.option_fixed.Fields.Mtu _ =>
-    ok (core.result.Result.Err ndp.Error.Cut, self)
-  | ndp.option_fixed.Fields.Redirect _ =>
-    ok (core.result.Result.Err ndp.Error.Cut, self)
 
 end fictionet_proto_link
