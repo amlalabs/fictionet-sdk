@@ -97,12 +97,12 @@ abbrev Same (X Y : Type) := stack.Convert X X Y Y
 /-- Its translated instance, from the standard `From` of a type to itself. -/
 abbrev same (X Y : Type) : stack.Adapter (Same X Y) X X Y Y :=
   stack.Convert.Insts.Fictionet_coreStackAdapter (core.convert.FromSame X)
-    (core.convert.FromSame Y)
+    (core.convert.FromSame Y) (stack.Part.Blanket (stack.Up X)) (stack.Part.Blanket (stack.Down Y))
 
 /-- The identity join is the identity both ways. This input is discharged
 here, for every boundary of the tower. -/
 theorem same_refines (X Y : Type) : AdapterRefines (same X Y) id id :=
-  convert_refines (convert_same X) (convert_same Y)
+  convert_refines (convert_same X) (convert_same Y) (part_same _) (part_same _)
 
 #print axioms same_refines
 
