@@ -34,7 +34,7 @@ theorem controls : Controls history := by
   change List.Sublist _ schedule
   repeat first | exact List.Sublist.slnil | apply List.Sublist.cons_cons | apply List.Sublist.cons
 
-/-- The UDP protocol relation on the observations of all seventeen Rust calls.
+/-- The UDP protocol relation on the observations of all twenty Rust calls.
 The IP provider supplies the source choice. Each input gets its specific
 destination from the converted delivery on this same trace. -/
 theorem udp_wire : ∀ o ∈ (udpCalls history).map Prod.snd,

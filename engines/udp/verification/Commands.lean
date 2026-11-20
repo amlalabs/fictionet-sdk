@@ -52,19 +52,19 @@ without asking its input source for a command. -/
 theorem user_step_busy (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M)
     (a : UdpSpec.State) (h : Rel bytes s a) (busy : UdpSpec.userRoom a = false)
-    {I : Type} (src : fictionet_core.Source I (Command B)) (now : fictionet_core.Time) (i : I) :
-    Udp.Insts.Fictionet_coreSMCommand.step ipI asRef src s now i = ok (none, s, i) := by
-  simp [Udp.Insts.Fictionet_coreSMCommand.step, user_room_refines bytes ipI asRef s a h, busy]
+    {I : Type} (src : fictionet_core.Source I (fictionet_core.stack.Down (Command B))) (now : fictionet_core.Time) (i : I) :
+    Udp.Insts.Fictionet_coreSMDownCommand.step ipI asRef src s now i = ok (none, s, i) := by
+  simp [Udp.Insts.Fictionet_coreSMDownCommand.step, user_room_refines bytes ipI asRef s a h, busy]
 
 /-- A ready user step with no input preserves the engine and returns no
 progress tick. The source may change its own bookkeeping. -/
 theorem user_step_empty (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M)
     (a : UdpSpec.State) (h : Rel bytes s a) (room : UdpSpec.userRoom a = true)
-    {I : Type} (src : fictionet_core.Source I (Command B)) (now : fictionet_core.Time) (i i' : I)
+    {I : Type} (src : fictionet_core.Source I (fictionet_core.stack.Down (Command B))) (now : fictionet_core.Time) (i i' : I)
     (hn : src.next i = ok (none, i')) :
-    Udp.Insts.Fictionet_coreSMCommand.step ipI asRef src s now i = ok (none, s, i') := by
-  simp [Udp.Insts.Fictionet_coreSMCommand.step, user_room_refines bytes ipI asRef s a h, room, hn]
+    Udp.Insts.Fictionet_coreSMDownCommand.step ipI asRef src s now i = ok (none, s, i') := by
+  simp [Udp.Insts.Fictionet_coreSMDownCommand.step, user_room_refines bytes ipI asRef s a h, room, hn]
 
 #print axioms send_refused_refines
 #print axioms user_step_busy

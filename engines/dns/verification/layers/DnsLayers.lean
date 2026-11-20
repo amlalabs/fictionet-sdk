@@ -462,7 +462,7 @@ def witnessUdp : UdpSpec.State where
   requireChecksum := false
   answer := none
   pending := none
-  report := none
+  verdict := none
   ipTurn := .send
   drops := fun _ => 0
 

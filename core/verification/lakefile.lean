@@ -57,6 +57,8 @@ package coreProofs where
 
 @[default_target] lean_lib Stack
 
+@[default_target] lean_lib Fork
+
 @[default_target] lean_lib ExampleSpec
 
 @[default_target] lean_lib Example
@@ -120,3 +122,11 @@ package coreProofs where
 @[default_target] lean_lib PipeStep
 
 @[default_target] lean_lib PipeDrain
+
+@[default_target] lean_lib Answers
+
+@[default_target] lean_lib AnswersWorked
+
+@[default_target] lean_lib AnswersFork
+
+@[default_target] lean_lib Kept

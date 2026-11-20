@@ -30,8 +30,10 @@ def http1.lines.Scanner.start_length
     | http1.lines.Phase.Control => ok false
     | http1.lines.Phase.Cr => ok true
     | http1.lines.Phase.Bare => ok false
-  if b && (¬ self.bare)
-  then ok self.first_cr
+  if b
+  then
+    let i ← lift (core.num.Usize.wrapping_sub self.at self.line)
+    ok (core.num.Usize.wrapping_sub i 1#usize)
   else ok (core.num.Usize.wrapping_sub self.at self.line)
 
 end fictionet_proto_http1

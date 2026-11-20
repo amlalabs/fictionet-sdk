@@ -288,7 +288,7 @@ impl Scanner {
         let mut size = end.wrapping_sub(self.section);
         if !bounds.counts_end {
             if let Phase::Cr = self.phase {
-                if self.line.wrapping_add(1) == end {
+                if (self.line.wrapping_add(1) == end) & !self.bare {
                     size = size.wrapping_sub(1);
                 }
             }
@@ -299,8 +299,8 @@ impl Scanner {
     /// The length of the unfinished start-line: all of it, but for a last
     /// CR that can still become its CRLF.
     fn start_length(&self) -> usize {
-        if matches!(self.phase, Phase::Cr) & !self.bare {
-            return self.first_cr;
+        if matches!(self.phase, Phase::Cr) {
+            return self.at.wrapping_sub(self.line).wrapping_sub(1);
         }
         self.at.wrapping_sub(self.line)
     }
@@ -392,7 +392,8 @@ impl Scanner {
     /// a trailer section within its limit.
     fn may_end(&self, bounds: &Bounds) -> bool {
         if !self.started {
-            return !self.bare;
+            // A head counted whole is past its limit at this CR already.
+            return !self.bare & !bounds.whole;
         }
         if bounds.counts_end {
             return false;
