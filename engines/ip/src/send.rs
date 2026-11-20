@@ -392,8 +392,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         emtu: u64,
     ) -> bool {
         let first = byte_at(r.payload.bytes(), 0);
-        let solicit = r.initializing & (source == 0) & (r.protocol == 58) & (first == 135);
-        if !(self.config.own6(source) | solicit) {
+        // RFC 4291 2.5.2: the unspecified address is the source "of any
+        // IPv6 packets sent by an initializing host before it has learned
+        // its own address".
+        let unspecified = r.initializing & (source == 0);
+        if !(self.config.own6(source) | unspecified) {
             return false;
         }
         if multicast6(source) {

@@ -141,7 +141,9 @@ fn packet_too_big_is_reported_with_discovery_on_or_off() {
         c.discover6 = discovery;
         let mut e = engine(c);
         let destination = Address::V6(PEER6);
-        let sent = sent_packet(&mut e, destination, 0, 1400);
+        // RFC 8201 1: without discovery no packet passes 1280 octets.
+        let size = if discovery { 1400 } else { 1200 };
+        let sent = sent_packet(&mut e, destination, 0, size);
         mtu_report(&mut e, &sent[..48], 1300);
         let mut transport = false;
         for o in outputs(&mut e) {
@@ -177,7 +179,7 @@ fn packet_too_big_is_reported_with_discovery_on_or_off() {
 fn truncated_error_quotes_are_bounded_and_do_not_panic() {
     for length in [0, 1, 6, 7, 39, 40, 41, 47, 48] {
         let mut e = engine(config());
-        let sent = sent_packet(&mut e, Address::V6(PEER6), 0, 1400);
+        let sent = sent_packet(&mut e, Address::V6(PEER6), 0, 1200);
         let message = icmp6(PEER6, HOST6, 2, 0, 1300, &sent[..length]);
         receive6(&mut e, packet6(58, &message), false);
         for o in outputs(&mut e) {
