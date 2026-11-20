@@ -121,6 +121,16 @@ not a claim that an implementation has proved it.
 | 4443 3.4 | Discard packets with header problems; Parameter Problem has the correct code/pointer and notifies the upper layer | `Ipv6Error.report`, `Icmp6ErrorFor`, `Icmp6AllowedAction` |
 | 4443 3.1, 3.3, 4.1, 4.2 | Initialize unused/reserved fields and Echo code to zero; ignore received reserved fields | `Icmp6Encodes`, `icmp6Meaning`, `Icmp6HasError` |
 | 4443 4.1, 4.2 | Implement Echo responder; preserve identifier, sequence and all data even across fragmentation; select a unicast reply source; pass replies to originator | `Icmp6EchoReplyFor`, `Icmp6AllowedAction` |
+| 1122 3.3.2 | The reassembly timeout is a fixed value, recommended between 60 and 120 seconds (SHOULD) | `Ipv4ReassemblyTimeoutRecommended`; the engine requires it (`IpSpec.Config.Valid.timeout4`) |
+| 8200 4.2 | Pad more than one octet with PadN, not several Pad1 options (SHOULD, sender) | `Ipv6PaddingPreferred`, `Ipv6PacketPaddingPreferred` |
+| 8200 4.5, erratum 5945 | Fragment Offset counts from the first octet after the Per-Fragment headers: the Extension and Upper-Layer headers are part of the Fragmentable Part | `Ipv6Fragmentation`, `Ipv6Reassembly`, `walkChain` |
+| 8200 8.1 | Zero-checksum mode is an exception enabled per port for UDP tunnel protocols, for sending and/or receiving; everything else keeps the default | `Ipv6UdpZeroChecksum`, `Ipv6UdpReceiveChecksum`, `Ipv6UdpSendChecksum`, `ipv6UdpReceiveChecksum_default`, `ipv6UdpSendChecksum_default` |
+| 8021 4; 8201 4; 8200 Appendix B | Ignore a Packet Too Big reporting less than 1280 octets; no rule makes a source generate atomic fragments (RFC 8200 removed the RFC 2460 section 5 one) | `Icmp6AllowedAction` (`tooBigRefused`), `Ipv6Fragmentation` (at least two fragment packets), `IpSpec.receivedPmtu` |
+| 4884 3, 4, 4.6 | An extension structure goes only on ICMPv4 Destination Unreachable, Time Exceeded and Parameter Problem and on ICMPv6 Destination Unreachable and Time Exceeded; with it the length attribute is set, and the original datagram is at least 128 octets, zero padded to a 32-bit (ICMPv4) or 64-bit (ICMPv6) boundary | `icmp4Extensible`, `icmp6Extensible`, `icmpPaddedOriginal`, `Icmp4ExtendedEncodes`, `Icmp6ExtendedEncodes` |
+| 4884 5.4, 5.5, 9 | A zero length attribute means no extensions; a receiver checks the length attribute and the structure's syntax and verifies its checksum | `icmpMultipart`, `icmpExtensionMeaning`, `icmpExtensionObjects` |
+| 4884 7, 8 | The structure is one header (version 2, reserved zero, checksum or zero) and one or more objects of whole 32-bit words; the whole message stays within the minimum reassembly buffer size | `IcmpExtension`, `IcmpExtensionObject`, `IcmpExtensionEncodes`, `Icmp4ExtendedEncodes`, `Icmp6ExtendedEncodes` |
+| 6040 4.1 | A tunnel ingress forwards the inner ECN field unchanged and, in normal mode, copies it to the outer header; compatibility mode clears the outer field | `TunnelIngressMode`, `tunnelIngressEcn`, `TunnelIngress` |
+| 6040 4.2 | A tunnel egress sets the outgoing ECN field from the arriving inner and outer fields (Figure 4), never propagating a mark onto a Not-ECT inner packet and dropping CE over Not-ECT | `tunnelEgressEcn`, `tunnelEgress`, `withEcn`, `IpSpec.IpsecOpenResult` |
 
 This file states the Internet Protocol layer as the RFCs define it, in Lean,
 without reference to any implementation. It is written to judge code: a parser,
@@ -163,6 +173,15 @@ Sources (text checked against https://www.rfc-editor.org/rfc/rfcNNNN.txt):
 * RFC 3168 section 5.3: ECN during fragment reassembly, as cited by RFC 8200
   section 4.5; RFC 9293 3.1, RFC 768 Format and RFC 4303 2 for the header
   lengths needed to enforce the first-fragment rule.
+* RFC 4884 (Updates: 792, 4443): the length attribute of the "original
+  datagram" field and the ICMP Extension Structure.
+* RFC 6040 (Updates: 3168, 4301, 4774) sections 4.1 and 4.2: the ECN field at
+  a tunnel ingress and egress.
+* RFC 8021 section 4 (Informational): its two recommendations. RFC 8201
+  section 4 makes the first a rule, and RFC 8200 dropped the RFC 2460 section 5
+  rule that made hosts generate atomic fragments.
+* RFC Editor erratum 5945 on RFC 8200 section 4.5 (Verified): the Extension
+  and Upper-Layer headers belong to the Fragmentable Part.
 
 ## How the rules are stated
 
@@ -222,10 +241,15 @@ every ICMP and ICMPv6 message type defined in RFC 792 and RFC 4443.
 * Neighbor Discovery and MLD messages (ICMPv6 types 130-137, 143) and IGMP:
   separate protocols (RFC 4861, RFC 3810, RFC 3376). Their ICMPv6 types are
   passed to those specs through the `recognizesType` input of `Icmp6AllowedAction`.
-* ICMP Address Mask Request/Reply (types 17, 18, RFC 950) and the RFC 4884
-  extension structure: not in this list. Types 17 and 18 decode as unknown
-  types; the RFC 4884 length octet sits in bytes RFC 792 calls unused, which a
-  receiver ignores.
+* ICMP Address Mask Request/Reply (types 17, 18, RFC 950): not in this list.
+  Types 17 and 18 decode as unknown types.
+* The contents of RFC 4884 extension objects: RFC 4884 "does not define any
+  ICMP extension objects", only the structure, which is covered below
+  ("Multi-part ICMP messages").
+* RFC 6936, the requirements on a node that enables UDP zero-checksum mode
+  (RFC 8200 8.1 cites it): not in this list. The mode's place in the IPv6
+  rules is covered (`Ipv6UdpZeroChecksum`); a node that turns it on for a
+  port owes RFC 6936 as well.
 * DSCP-specific forwarding policy: RFC 791's precedence/D/T/R layout was
   replaced by DSCP and ECN (RFC 2474, RFC 3168). The octet is carried intact;
   ECN reassembly is covered because RFC 8200 4.5 expressly requires it.
@@ -1389,6 +1413,89 @@ def EcnReassembly (codes : List Nat) (result : Nat) : Prop :=
   (3 ∈ codes → 0 ∉ codes ∧ result = 3) ∧
   ∀ code ∈ codes, (∀ c ∈ codes, c = code) → result = code
 
+/-! ## ECN at a tunnel endpoint (RFC 6040 4.1, 4.2)
+
+The two-bit ECN field is the low two bits of the IPv4 TOS octet and of the
+IPv6 Traffic Class (RFC 3168 5): 0 Not-ECT, 1 ECT(1), 2 ECT(0), 3 CE. These
+rules are for "any IP packet (v4 or v6) with any Diffserv codepoint" carried
+in an IP-in-IP tunnel, IPsec tunnel mode included (RFC 6040 updates RFC
+4301). -/
+
+/-- The ECN field of an IPv4 or IPv6 header. The IPv6 Traffic Class is the low
+half of octet 0 and the high half of octet 1 (RFC 8200 3), so its low two
+bits are bits 5 and 4 of octet 1. -/
+def ecnField (ipv6 : Bool) (b : Bytes) : Nat :=
+  if ipv6 then byteAt b 1 / 16 % 4 else v4Tos b % 4
+
+/-- `b` with its ECN field set to `code`. Nothing else changes, except that
+"the IPv4 header checksum also changes whenever the ECN field is changed"
+(RFC 6040 4.1): it is the one a sender writes over the new header. -/
+def withEcn (ipv6 : Bool) (b : Bytes) (code : Nat) : Bytes :=
+  if ipv6 then
+    overwrite b 1 [UInt8.ofNat (byteAt b 1 / 64 * 64 + code % 4 * 16 + byteAt b 1 % 16)]
+  else
+    let marked := overwrite b 1 [UInt8.ofNat (byteAt b 1 / 4 * 4 + code % 4)]
+    withChecksum (marked.take (v4HeaderLen marked)) 10 ++ marked.drop (v4HeaderLen marked)
+
+/-- RFC 6040 4.1: "Two modes of encapsulation are defined here; a REQUIRED
+'normal mode' and a 'compatibility mode', which is for backward compatibility
+with tunnel decapsulators that do not understand ECN." -/
+inductive TunnelIngressMode where
+  | normal
+  | compatibility
+  deriving DecidableEq, Repr
+
+/-- RFC 6040 4.1, Figure 3, the departing outer header's ECN field: "In normal
+mode, an encapsulator compliant with this specification MUST construct the
+outer encapsulating IP header by copying the two-bit ECN field of the incoming
+IP header. In compatibility mode, it clears the ECN field in the outer header
+to the Not-ECT codepoint". -/
+def tunnelIngressEcn (mode : TunnelIngressMode) (incoming : Nat) : Nat :=
+  match mode with
+  | .normal => incoming
+  | .compatibility => 0
+
+/-- RFC 6040 4.1 at an ingress: `inner` is the packet that goes into the
+tunnel and `outer` the header built around it. "Whatever the mode, an
+encapsulator forwards the inner header without changing the ECN field", and
+the outer field is `tunnelIngressEcn`'s. Section 4.3: "a tunnel ingress MUST
+at least implement normal mode", and an IPsec tunnel ingress "only needs to
+implement the required normal mode". -/
+def TunnelIngress (mode : TunnelIngressMode) (innerV6 outerV6 : Bool)
+    (incoming inner outer : Bytes) : Prop :=
+  ecnField innerV6 inner = ecnField innerV6 incoming ∧
+  ecnField outerV6 outer = tunnelIngressEcn mode (ecnField innerV6 incoming)
+
+/-- RFC 6040 4.2, Figure 4, the outgoing ECN field for an arriving inner and
+outer field, `none` where the figure says drop. "If the inner ECN field is
+Not-ECT, the decapsulator MUST NOT propagate any other ECN codepoint onwards":
+with a CE outer "the decapsulator MUST drop the packet", and otherwise it
+"MUST forward the outgoing packet with the ECN field cleared to Not-ECT". "In
+all other cases where the inner supports ECN, the decapsulator MUST set the
+outgoing ECN field to the more severe marking of the outer and inner ECN
+fields, where the ranking of severity from highest to lowest is CE, ECT(1),
+ECT(0), Not-ECT." -/
+def tunnelEgressEcn (inner outer : Nat) : Option Nat :=
+  if inner % 4 = 0 then (if outer % 4 = 3 then none else some 0)
+  else if inner % 4 = 3 ∨ outer % 4 = 3 then some 3
+  else if inner % 4 = 1 ∨ outer % 4 = 1 then some 1
+  else some 2
+
+/-- RFC 6040 4.2 at an egress: the packet that leaves the tunnel is the inner
+packet with its ECN field set from Figure 4, or nothing when the figure says
+drop. `outerEcn` is the ECN field of the arriving outer header. -/
+def tunnelEgress (innerV6 : Bool) (outerEcn : Nat) (inner : Bytes) : Option Bytes :=
+  (tunnelEgressEcn (ecnField innerV6 inner) outerEcn).map (withEcn innerV6 inner)
+
+/-- Figure 4 of RFC 6040, cell by cell: rows are the inner field, columns the
+outer field, in the figure's order Not-ECT, ECT(0), ECT(1), CE. -/
+example :
+    [0, 2, 1, 3].map (fun inner => [0, 2, 1, 3].map (tunnelEgressEcn inner)) =
+      [[some 0, some 0, some 0, none],
+       [some 2, some 2, some 1, some 3],
+       [some 1, some 1, some 1, some 3],
+       [some 3, some 3, some 3, some 3]] := by decide
+
 /-- `r` is an allowed reassembly of `fs`. RFC 791's procedure: all share the key;
 the total data length comes from a last fragment ("IF MF = 0 THEN TDL <-
 TL-(IHL*4)+(FO*8)"); every octet below it has arrived ("all RCVBT bits from 0 to
@@ -1437,11 +1544,22 @@ fixed value. The following predicate describes that fixed-timeout profile;
 `Ipv4TimedReassemblyContract` also permits dynamic finite deadlines. A datagram can be reassembled
 only from fragments that all arrived before the timeout, counted from the
 earliest of them, expired. `fs` lists (arrival time in seconds, fragment);
-`timeout` is the implementation's timeout in seconds. The value itself is the
-implementation's choice (the range is a SHOULD); in this profile it is a fixed
-positive number. -/
+`timeout` is the implementation's timeout in seconds. In this profile it is a
+fixed positive number; the recommended range is
+`Ipv4ReassemblyTimeoutRecommended`. -/
 def Ipv4WithinTimeout (timeout : Nat) (fs : List (Nat × Ipv4Datagram)) : Prop :=
   ∀ a ∈ fs, ∀ c ∈ fs, c.1 < a.1 + timeout
+
+/-- RFC 1122 3.3.2: "The reassembly timeout value SHOULD be a fixed value, not
+set from the remaining TTL. It is recommended that the value lie between 60
+seconds and 120 seconds." `timeout` is the fixed value in seconds. The
+DISCUSSION gives both ends: "A realistic minimum reassembly timeout would be
+60 seconds", and the 2-minute MSL "sets an upper limit on a reasonable
+reassembly timeout value". A SHOULD, so `Ipv4ReassemblyContract` holds for
+any positive timeout; a host that follows the recommendation meets this
+too. -/
+def Ipv4ReassemblyTimeoutRecommended (timeout : Nat) : Prop :=
+  60 ≤ timeout ∧ timeout ≤ 120
 
 /-- A reassembler `reasm` with reassembly timeout `timeout` meets the contract.
 Its input is the fragments of one key that it holds, in arrival order, with
@@ -3328,6 +3446,20 @@ def Ipv6Encodes (cfg : Ipv6Config) (p : Ipv6Packet) (b : Bytes) : Prop :=
   ∀ e ∈ p.exts, ∀ o m i, e.ext = .fragment o m i →
     byteAt b (e.pos + 1) = 0 ∧ (be16 b (e.pos + 2) / 2) % 4 = 0
 
+/-- RFC 8200 4.2: "The Pad1 option is used to insert 1 octet of padding into
+the Options area of a header. If more than one octet of padding is required,
+the PadN option, described next, should be used, rather than multiple Pad1
+options." So in an options area a sender writes, no Pad1 follows a Pad1. A
+SHOULD on the sender: a receiver accepts any run of Pad1 (`walkOptions`). -/
+def Ipv6PaddingPreferred (options : List Ipv6Option) : Prop :=
+  ∀ i : Nat, options[i]? = some .pad1 → options[i + 1]? ≠ some .pad1
+
+/-- `Ipv6PaddingPreferred` in every options header of a packet. -/
+def Ipv6PacketPaddingPreferred (p : Ipv6Packet) : Prop :=
+  ∀ e ∈ p.exts, match e.ext with
+    | .hopByHop opts | .destination opts => Ipv6PaddingPreferred opts
+    | _ => True
+
 /-- The encoder must produce a permitted wire representation of every
 representable packet, and may reject only unrepresentable input (RFC 8200
 sections 3 and 4). This rules out an encoder that always returns none. -/
@@ -3446,7 +3578,14 @@ Extension and Upper-Layer headers. So the data of fragment packet `i` is
 `extAndUpper.length + before` for `i > 0`, every start is a multiple of 8, and
 every data length except the last is a multiple of 8. `Ipv6Reassembly`, the
 `fragmentTooLong` check in `walkChain` and this relation all use this
-reading. -/
+reading.
+
+RFC Editor erratum 5945 on this section (Verified) settles it the same way.
+Its corrected text divides the original packet into two parts, not three: the
+Per-Fragment headers and the Fragmentable Part, which "consists of the rest of
+the packet", so the Extension and Upper-Layer headers are the start of the
+Fragmentable Part and Fragment Offset counts them. The erratum keeps the
+PL.orig formula as it is. -/
 def Ipv6Fragmentation (mtu : Nat) (ident : BitVec 32) (parts : Ipv6Parts) (pkts : List Bytes) : Prop :=
   let firstNh := byteAt parts.perFragment parts.nhField
   ∃ pieces : List Bytes,
@@ -3813,8 +3952,7 @@ def ipv6ReceivedPseudoHeader (p : Ipv6Packet) : Option Bytes :=
 
 /-- Default IPv6 UDP receive rule (RFC 8200 8.1): a zero checksum is discarded,
 and the nonzero checksum covers the UDP length, not trailing IP padding. The
-optional tunnel-only zero-checksum mode has additional requirements in RFC 6936
-and is a separate profile, not a Boolean override of this default rule. -/
+tunnel-only zero-checksum exception is `Ipv6UdpReceiveChecksum`. -/
 def Ipv6UdpDefaultChecksum (p : Ipv6Packet) : Prop :=
   ∃ off ph, p.tail = .upper 17 off ∧ ipv6ReceivedPseudoHeader p = some ph ∧
     be16 p.body 6 ≠ 0 ∧ ChecksumVerifies
@@ -3827,6 +3965,52 @@ def Ipv6UdpDefaultSendChecksum (p : Ipv6Packet) : Prop :=
     be16 p.body 4 = (if p.body.length > 65535 then 0 else p.body.length) ∧
     let sum := Wire.internetChecksum (toWire (ph ++ overwrite p.body 6 [0, 0]))
     be16 p.body 6 = (if sum = 0 then 65535 else sum)
+
+/-- RFC 8200 8.1: "As an exception to the default behavior, protocols that use
+UDP as a tunnel encapsulation may enable zero-checksum mode for a specific
+port (or set of ports) for sending and/or receiving." The two sets are the
+UDP destination ports the mode is enabled for, one for each direction. "Any
+node implementing zero-checksum mode must follow the requirements specified
+in" RFC 6936, which is outside this file's list. -/
+structure Ipv6UdpZeroChecksum where
+  receive : Nat → Bool
+  send : Nat → Bool
+
+/-- The default: the mode is enabled for no port. -/
+def Ipv6UdpZeroChecksum.off : Ipv6UdpZeroChecksum :=
+  { receive := fun _ => false, send := fun _ => false }
+
+/-- A well-formed UDP datagram whose checksum field is zero, to destination
+port `port` (RFC 768: the Destination Port is the second 16-bit field). -/
+def Ipv6UdpZeroChecksumTo (p : Ipv6Packet) (port : Nat) : Prop :=
+  ∃ off ph, p.tail = .upper 17 off ∧ ipv6ReceivedPseudoHeader p = some ph ∧
+    be16 p.body 6 = 0 ∧ be16 p.body 2 = port
+
+/-- The IPv6 UDP receive rule with the exception (RFC 8200 8.1): the default
+rule, or a zero checksum on a port zero-checksum mode is enabled for
+receiving on. "IPv6 receivers must discard UDP packets containing a zero
+checksum" everywhere else. -/
+def Ipv6UdpReceiveChecksum (mode : Ipv6UdpZeroChecksum) (p : Ipv6Packet) : Prop :=
+  Ipv6UdpDefaultChecksum p ∨
+    ∃ port, mode.receive port = true ∧ Ipv6UdpZeroChecksumTo p port
+
+/-- The IPv6 UDP send rule with the exception (RFC 8200 8.1): the default
+checksum, or a zero checksum to a port zero-checksum mode is enabled for
+sending on. -/
+def Ipv6UdpSendChecksum (mode : Ipv6UdpZeroChecksum) (p : Ipv6Packet) : Prop :=
+  Ipv6UdpDefaultSendChecksum p ∨
+    ∃ port, mode.send port = true ∧ Ipv6UdpZeroChecksumTo p port ∧
+      be16 p.body 4 = (if p.body.length > 65535 then 0 else p.body.length)
+
+/-- With the mode off, the receive rule is the default rule. -/
+theorem ipv6UdpReceiveChecksum_default (p : Ipv6Packet) :
+    Ipv6UdpReceiveChecksum .off p ↔ Ipv6UdpDefaultChecksum p := by
+  simp [Ipv6UdpReceiveChecksum, Ipv6UdpZeroChecksum.off]
+
+/-- With the mode off, the send rule is the default rule. -/
+theorem ipv6UdpSendChecksum_default (p : Ipv6Packet) :
+    Ipv6UdpSendChecksum .off p ↔ Ipv6UdpDefaultSendChecksum p := by
+  simp [Ipv6UdpSendChecksum, Ipv6UdpZeroChecksum.off]
 
 /-- RFC 2675 section 5.1: advertise 65535 when the directly attached MTU
 minus the ordinary IPv6/TCP headers reaches that value. -/
@@ -4378,6 +4562,202 @@ example (c : BitVec 8) (q m : Bytes) : ¬ Icmp4Encodes (.sourceQuench c q) m := 
 error packet's MTU budget while satisfying the quotation obligation. -/
 example (q inv : Bytes) : ¬ Icmp6Quote 1233 inv q := by
   simp [Icmp6Quote, ipv6MinMtu]
+
+/-! ## Multi-part ICMP messages (RFC 4884)
+
+RFC 4884 3: "An ICMP Extension Structure MAY be appended to ICMPv4 Destination
+Unreachable, Time Exceeded, and Parameter Problem messages", and "to ICMPv6
+Destination Unreachable, and Time Exceeded messages". These messages get "a
+length attribute for the 'original datagram' field", taken "from reserved
+octets, whose value was previously required to be zero". A message without the
+structure is the one RFC 792 and RFC 4443 define (`Icmp4Encodes`,
+`Icmp6Encodes`): its length attribute is zero, and 5.4 has a compliant
+receiver read that as no extensions. "Any ICMP implementation can send a
+message that does not include extensions" (section 5). -/
+
+/-- RFC 4884 8: an extension object, "an object header and payload". The
+header's Length is "measured in octets, including the object header and object
+payload", then Class-Num and C-Type. "Each extension object contains one or
+more 32-bit words". RFC 4884 "does not define any ICMP extension objects", so
+the payload is opaque here. -/
+structure IcmpExtensionObject where
+  classNum : BitVec 8
+  cType : BitVec 8
+  payload : Bytes
+  deriving DecidableEq, Repr
+
+/-- The object on the wire: Length (16 bits), Class-Num, C-Type, payload. -/
+def IcmpExtensionObject.bytes (o : IcmpExtensionObject) : Bytes :=
+  natBytes 2 (4 + o.payload.length) ++
+    [UInt8.ofNat o.classNum.toNat, UInt8.ofNat o.cType.toNat] ++ o.payload
+
+/-- RFC 4884 7: "The Extension Structure contains exactly one Extension Header
+followed by one or more objects." -/
+structure IcmpExtension where
+  objects : List IcmpExtensionObject
+  deriving DecidableEq, Repr
+
+/-- The structure with its checksum field zero: "Version: 4 bits ... This is
+version 2", "Reserved: 12 bits Must be set to 0", Checksum, then the objects
+in order. -/
+def IcmpExtension.body (x : IcmpExtension) : Bytes :=
+  [32, 0, 0, 0] ++ x.objects.foldr (fun o rest => o.bytes ++ rest) []
+
+/-- `e` is what a sender appends for the structure `x`. It has at least one
+object, each a whole number of 32-bit words whose length fits the 16-bit
+field. The checksum is "The one's complement of the one's complement sum of
+the data structure, with the checksum field replaced by zero for the purpose
+of computing the checksum. An all-zero value means that no checksum was
+transmitted", so the field holds that sum or zero. -/
+def IcmpExtensionEncodes (x : IcmpExtension) (e : Bytes) : Prop :=
+  x.objects ≠ [] ∧
+  (∀ o ∈ x.objects, o.payload.length % 4 = 0 ∧ 4 + o.payload.length ≤ 65535) ∧
+  (e = withChecksum x.body 2 ∨ e = x.body)
+
+/-- The objects in the octets `l` after the Extension Header, each taken by
+its Length. `none` when a Length is below the 4-octet object header, is not a
+whole number of 32-bit words, or runs past the end (RFC 4884 9: "Improperly
+specified length attributes and other syntax problems may result in buffer
+overruns"). Every object is at least 4 octets, so `l.length` steps reach the
+end. -/
+def icmpExtensionObjects : Nat → Bytes → Option (List IcmpExtensionObject)
+  | 0, l => if l.length = 0 then some [] else none
+  | fuel + 1, l =>
+    if l.length = 0 then some []
+    else
+      let n := be16 l 0
+      if n < 4 ∨ n % 4 ≠ 0 ∨ l.length < n then none
+      else
+        (icmpExtensionObjects fuel (l.drop n)).map (fun rest =>
+          ⟨BitVec.ofNat 8 (byteAt l 2), BitVec.ofNat 8 (byteAt l 3), slice l 4 (n - 4)⟩ :: rest)
+
+/-- What a receiver reads from the octets `e` after the "original datagram"
+field. RFC 4884 9: "Upon receipt of an ICMP message, application software
+must check it for syntactic correctness. The extension checksum must be
+verified." So: an Extension Header and at least one object header are there
+(5.2 counts "4 octets for the ICMP Extension Header, and 4 octets for a single
+ICMP Object header"), the version is 2, a transmitted (nonzero) checksum
+verifies, and the objects parse. The Reserved bits bind the sender ("Must be
+set to 0") and are not read. "The presence of an unrecognized object does not
+imply that an ICMP message is malformed", so every Class-Num and C-Type is
+kept. -/
+def icmpExtensionMeaning (e : Bytes) : Option IcmpExtension :=
+  if e.length < 8 then none
+  else if byteAt e 0 / 16 ≠ 2 then none
+  else if be16 e 2 ≠ 0 ∧ Wire.onesSum (toWire e) ≠ 65535 then none
+  else (icmpExtensionObjects e.length (e.drop 4)).map (fun objects => ⟨objects⟩)
+
+/-- RFC 4884 4.6: the ICMPv4 types the structure may be appended to:
+Destination Unreachable, Time Exceeded, Parameter Problem. "The ICMP Extension
+Structure MUST NOT be appended to any of the other ICMP messages mentioned in
+Section 4." -/
+def icmp4Extensible (type : Nat) : Bool := type = 3 ∨ type = 11 ∨ type = 12
+
+/-- RFC 4884 4.6: the ICMPv6 types: Destination Unreachable and Time Exceeded.
+"Extensions were not defined for the ICMPv6 'Packet Too Big' and 'Parameter
+Problem' messages because these messages lack space for a length attribute." -/
+def icmp6Extensible (type : Nat) : Bool := type = 1 ∨ type = 3
+
+/-- The octet that holds the length attribute (RFC 4884 4): "the sixth octet
+of each of the impacted ICMPv4 messages", "the fifth octet of each of the
+impacted ICMPv6 messages". -/
+def icmpLengthOctet (ipv6 : Bool) : Nat := if ipv6 then 4 else 5
+
+/-- The length attribute's unit in octets (RFC 4884 4): "For ICMPv4 messages,
+the length attribute represents 32-bit words", "For ICMPv6 messages, the
+length attribute represents 64-bit words". -/
+def icmpLengthUnit (ipv6 : Bool) : Nat := if ipv6 then 8 else 4
+
+/-- The "original datagram" field as it is sent with an extension structure
+(RFC 4884 4): "the 'original datagram' field MUST contain at least 128 octets.
+If the original datagram did not contain 128 octets, the 'original datagram'
+field MUST be zero padded to 128 octets", and it "MUST be zero padded to the
+nearest 32-bit boundary" (ICMPv4) or "64-bit boundary" (ICMPv6). `q` is the
+field without an extension. -/
+def icmpPaddedOriginal (ipv6 : Bool) (q : Bytes) : Bytes :=
+  let unit := icmpLengthUnit ipv6
+  q ++ List.replicate (max 128 ((q.length + unit - 1) / unit * unit) - q.length) 0
+
+/-- An error message as a compliant receiver divides it: the "original
+datagram" field, and the octets of the extension structure when there is
+one. -/
+structure IcmpParts where
+  original : Bytes
+  extension : Option Bytes
+  deriving DecidableEq, Repr
+
+/-- How a compliant receiver divides the ICMP or ICMPv6 message `m` (RFC 4884
+5.4, 5.5): it "examines the length attribute that is associated with the
+'original datagram' field. If the length attribute is zero, the compliant
+application MUST determine that the message contains no extensions." A type
+outside 4.6 has no length attribute and no extensions. Otherwise the field is
+the attribute's count of words after the 8-octet header and the structure is
+what follows; nothing following means no structure was appended. `none` when
+the attribute runs past the message, an improperly specified length attribute
+(section 9). -/
+def icmpMultipart (ipv6 : Bool) (m : Bytes) : Option IcmpParts :=
+  let extensible := if ipv6 then icmp6Extensible (icmpType m) else icmp4Extensible (icmpType m)
+  let n := byteAt m (icmpLengthOctet ipv6) * icmpLengthUnit ipv6
+  if extensible = false ∨ byteAt m (icmpLengthOctet ipv6) = 0 then some ⟨m.drop 8, none⟩
+  else if m.length < 8 + n then none
+  else if m.length = 8 + n then some ⟨m.drop 8, none⟩
+  else some ⟨slice m 8 n, some (m.drop (8 + n))⟩
+
+/-- `m` is what a sender emits for the ICMPv4 message `x` with the extension
+structure `ext` appended (RFC 4884 3, 4, 4.1-4.3, 4.6, 7). `base` is the
+message without it (`Icmp4Encodes`), of a type that takes extensions. `m` is
+`base`'s 8-octet header with the length attribute written in its sixth octet,
+the padded "original datagram" field, and the structure; "The syntax and
+semantics of all fields are unchanged from RFC 792", so nothing else differs
+and the ICMP checksum covers the whole message. "The total length of the ICMP
+message, including extensions, MUST NOT exceed the minimum reassembly buffer
+size", 576 octets for ICMPv4 (5.3). -/
+def Icmp4ExtendedEncodes (x : Icmp4Message) (ext : IcmpExtension) (m : Bytes) : Prop :=
+  ∃ base e, Icmp4Encodes x base ∧ icmp4Extensible (icmpType base) = true ∧
+    IcmpExtensionEncodes ext e ∧
+    let padded := icmpPaddedOriginal false (base.drop 8)
+    padded.length / 4 ≤ 255 ∧
+    m = withChecksum
+      (overwrite (base.take 8) 5 [UInt8.ofNat (padded.length / 4)] ++ padded ++ e) 2 ∧
+    m.length ≤ 576
+
+/-- `m` is what an originator sends from `src` to `dst` for the ICMPv6 message
+`x` with the extension structure `ext` appended (RFC 4884 3, 4, 4.4, 4.5, 4.6,
+7): as `Icmp4ExtendedEncodes`, with the length attribute in the fifth octet
+counting 64-bit words, the ICMPv6 pseudo-header checksum, and 1280 octets as
+the minimum reassembly buffer size (5.3). -/
+def Icmp6ExtendedEncodes (src dst : BitVec 128) (x : Icmp6Message) (ext : IcmpExtension)
+    (m : Bytes) : Prop :=
+  ∃ base e, Icmp6Encodes src dst x base ∧ icmp6Extensible (icmpType base) = true ∧
+    IcmpExtensionEncodes ext e ∧
+    let padded := icmpPaddedOriginal true (base.drop 8)
+    let body := overwrite (base.take 8) 4 [UInt8.ofNat (padded.length / 8)] ++ padded ++ e
+    padded.length / 8 ≤ 255 ∧
+    pseudoHeader6 src dst body.length nhIcmpv6 ++ m =
+      withChecksum (pseudoHeader6 src dst body.length nhIcmpv6 ++ body) 42 ∧
+    m.length ≤ 1280
+
+/-- A 28-octet quote (a 20-octet header and 8 data octets) is padded to 128
+octets, 32 words of 32 bits or 16 of 64; a 131-octet one to 132 for ICMPv4 and
+136 for ICMPv6. -/
+example :
+    (icmpPaddedOriginal false (List.replicate 28 7)).length = 128 ∧
+    (icmpPaddedOriginal true (List.replicate 28 7)).length = 128 ∧
+    (icmpPaddedOriginal false (List.replicate 131 7)).length = 132 ∧
+    (icmpPaddedOriginal true (List.replicate 131 7)).length = 136 := by decide +kernel
+
+/-- A Time Exceeded with a zero length attribute has no extensions, whatever
+its length (RFC 4884 5.4). With the attribute 32 and one four-octet object
+after 128 octets of original datagram, a receiver finds that object. -/
+example :
+    icmpMultipart false ([11, 0, 0, 0, 0, 0, 0, 0] ++ List.replicate 200 9) =
+      some ⟨List.replicate 200 9, none⟩ ∧
+    (icmpMultipart false ([11, 0, 0, 0, 0, 32, 0, 0] ++ List.replicate 128 9 ++
+        [32, 0, 0, 0, 0, 4, 1, 1])).bind (fun parts => parts.extension.bind icmpExtensionMeaning) =
+      some ⟨[⟨1, 1, []⟩]⟩ ∧
+    icmpMultipart false ([11, 0, 0, 0, 0, 33, 0, 0] ++ List.replicate 128 9) = none ∧
+    icmpMultipart true ([2, 0, 0, 0, 16, 0, 0, 0] ++ List.replicate 200 9) =
+      some ⟨List.replicate 200 9, none⟩ := by decide +kernel
 
 /-! ## RFC examples and rejection checks
 
