@@ -23,7 +23,7 @@ module `Http2EngineSpec.Hpack`; their `Hpack` names are preserved below.
 | 7541 §3.2 | Literal fields append the field; incremental indexing also inserts it at the front and evicts as needed. | `step`, `insertEntry`, `evictTo`, `run` |
 | 7541 §4.2 | The chosen capacity does not exceed the protocol maximum. | `step`, `EncoderAllowed` |
 | 7541 §4.2 | A changed capacity is signaled at the start of the next block. | `UpdatesFirst`, `PendingMet`, `EncoderAllowed` |
-| 7541 §4.2 | The smallest intervening maximum is signaled before the final maximum. | `Ctx.setLimit`, `PendingMet`, `EncoderAllowed` |
+| 7541 §4.2 | The smallest intervening maximum is signaled before the final maximum, in at most two size updates. | `Ctx.setLimit`, `PendingMet`, `EncoderAllowed` |
 | 7541 §5.1 | Reject integers beyond the value limit. | `Limits.policy`, `IntIn`, `DecoderAllowed` |
 | 7541 §5.1 | Reject integers beyond the encoded length limit. | `Limits.policy`, `IntIn`, `DecoderAllowed` |
 | 7541 §5.2 | Reject Huffman padding longer than seven bits. | `HuffDecodes`, `StrWire`, `DecoderAllowed` |

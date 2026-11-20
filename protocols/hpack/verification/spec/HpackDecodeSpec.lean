@@ -275,8 +275,12 @@ reach).
 * §4.2: any size updates come first. When a reduction is pending, the first
   is no larger than the smallest limit in the interval (`PendingMet`). Every
   size update is at most the protocol limit (§4.2, §6.3; checked by `run`).
-  The encoder may change its own maximum with further updates; the last one
-  is the final maximum.
+  "The final maximum size is always signaled, resulting in at most two
+  dynamic table size updates": a block has at most two size updates, the
+  smallest maximum of the interval and then the final maximum. The maximum
+  the context holds after the block is the last one signaled (`step`), so
+  the final maximum is the one both ends then use. A decoder is not told to
+  reject a block with more (`DecoderAllowed`).
 * §2.1: then one field representation per header field, in list order, each
   decoding to exactly that field.
 * §6.2.3, §7.1.3: a field marked never-indexed uses the never-indexed literal.
@@ -286,6 +290,7 @@ reach).
 def EncoderAllowed (c : Ctx) (hs : List Input) (bs : Bytes) (c' : Ctx) :
     Prop :=
   ∃ rs, BlockWire anyInt rs bs ∧ UpdatesFirst rs ∧ PendingMet c rs ∧
+    (rs.filter Rep.isSizeUpdate).length ≤ 2 ∧
     ∃ out c₁, run c rs = some (out, c₁) ∧ c' = c₁.endBlock ∧
       out.length = hs.length ∧
       ∀ p ∈ out.zip hs,
