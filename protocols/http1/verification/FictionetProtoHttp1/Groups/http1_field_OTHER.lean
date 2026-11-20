@@ -14,10 +14,8 @@ public import FictionetProtoHttp1.Groups.http1_lines_Row
 public import FictionetProtoHttp1.Groups.http1_start_Form
 public import FictionetProtoHttp1.Groups.http1_head_Limits
 public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
-public import FictionetProtoHttp1.Groups.http1_lines_set_row
 public import FictionetProtoHttp1.Groups.http1_start_http_version
 public import FictionetProtoHttp1.Groups.http1_lines_Scanner_impl_started
-public import FictionetProtoHttp1.Groups.http1_lines_row
 public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_field_UPGRADE
 public import FictionetProtoHttp1.Groups.http1_field_EXPECT
@@ -193,49 +191,49 @@ def http1.head.field_section_loop
   := do
   if i < count
   then
-    let line ← http1.lines.row rows i
-    let (shape, line1) ← http1.field.field_line «section» line
+    let (o, get_mut_back) ←
+      core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice
+        http1.lines.Row) rows i
+    let (rows1, out1, shape, known) ←
+      match o with
+      | none =>
+        let rows2 := get_mut_back none
+        ok (rows2, out, http1.field.Shape.Bad, 0#u8)
+      | some line =>
+        do
+        let (shape1, line1) ← http1.field.field_line «section» line
+        let rows2 := get_mut_back (some line1)
+        ok (rows2, { out with bare_cr := (out.bare_cr || line1.bare_cr) },
+          shape1, line1.known)
     let i1 ← lift (core.num.Usize.wrapping_add i 1#usize)
     let number ← lift (UScalar.cast .U32 i1)
-    let (rows1, out1) ←
+    let (rows2, out2) ←
       match shape with
       | http1.field.Shape.Field =>
         do
-        let i2 ← lift (UScalar.cast .Usize line1.known)
-        let (out2, rows2) ←
-          http1.head.link
-            { out with bare_cr := (out.bare_cr || line1.bare_cr) } rows i2
-            number
-        ok (rows2, out2)
+        let i2 ← lift (UScalar.cast .Usize known)
+        let (out3, rows3) ← http1.head.link out1 rows1 i2 number
+        ok (rows3, out3)
       | http1.field.Shape.WsBeforeColon =>
-        ok (rows,
-          {
-            out
-              with
-              ws_colon := true, bare_cr := (out.bare_cr || line1.bare_cr)
-          })
+        ok (rows1, { out1 with ws_colon := true })
       | http1.field.Shape.Continuation =>
-        ok (rows,
+        ok (rows1,
           {
-            out
+            out1
               with
               continuation := true,
-              leading := (out.leading || (i = 0#usize)),
-              fold := (out.fold || after_field),
-              bare_cr := (out.bare_cr || line1.bare_cr)
+              leading := (out1.leading || (i = 0#usize)),
+              fold := (out1.fold || after_field)
           })
-      | http1.field.Shape.Bad =>
-        ok (rows,
-          { out with bad := true, bare_cr := (out.bare_cr || line1.bare_cr) })
+      | http1.field.Shape.Bad => ok (rows1, { out1 with bad := true })
     let b ←
       match shape with
       | http1.field.Shape.Field => ok false
       | http1.field.Shape.WsBeforeColon => ok false
       | http1.field.Shape.Continuation => ok true
       | http1.field.Shape.Bad => ok false
-    let rows2 ← http1.lines.set_row rows1 i line1
     let i2 ← lift (UScalar.cast .Usize number)
-    http1.head.field_section_loop «section» rows2 count out1 (¬ b) i2
+    http1.head.field_section_loop «section» rows2 count out2 (¬ b) i2
   else ok (out, rows)
 partial_fixpoint
 
