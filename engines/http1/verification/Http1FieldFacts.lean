@@ -111,7 +111,7 @@ theorem member_loop0_spec (value : Slice U8) (i : Usize) (quoting : fields.Quoti
         intro q g'
         obtain ⟨j, g, hr, ge, le, gj⟩ := ih s q g' (by scalar_tac) (by scalar_tac)
         exact ⟨j, g, hr, by scalar_tac, le, Or.inr (Or.inr (by scalar_tac))⟩
-      simp only [lt, decide_true, Bool.and_self, ↓reduceIte, hx, bind_ok, lift]
+      simp only [lt, decide_true, Bool.and_self, ↓reduceIte, hx, bind_ok]
       -- Every arm of the quoting match is `ok` of the next state; the loop
       -- then goes on from `s`.
       cases quoting <;> (repeat' split) <;> simp only [bind_ok, hs] <;> exact step _ _
