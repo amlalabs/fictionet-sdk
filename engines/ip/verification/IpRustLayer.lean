@@ -787,7 +787,7 @@ theorem ip_refines {draft : Draft → List U8} (laws : BufferLaws bytes inst dra
     · change decide (s.ip.received.len ≠ 0#usize) = true ↔ a.1.machine.received ≠ []
       rw [decide_eq_true_iff, queue]
       simp only [ne_eq, List.map_eq_nil_iff]
-      have len := held.1
+      have len := Upper.len bytes held
       constructor
       · intro h empty
         apply h

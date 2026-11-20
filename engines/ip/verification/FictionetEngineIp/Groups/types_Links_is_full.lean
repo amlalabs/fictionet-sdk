@@ -5,7 +5,6 @@ public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Address
-public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
@@ -65,18 +64,16 @@ def receive.Ip.deliver
         if b1
         then
           let self1 ← reassembly.Ip.free_slot bufferBufferInst self release
-          let kept ←
-            engine.Delivery.Insts.CoreCloneClone.clone
-              bufferBufferInst.corecloneCloneInst d
           let (pushed, l, chain) ←
-            types.Links.push_back self1.delivered self1.delivered_chain kept
+            types.Links.push_back self1.delivered self1.delivered_chain d
           match pushed with
           | core.result.Result.Ok row =>
             let a ← Array.update self1.serials row self1.next_serial
+            let a1 ← Array.update self1.charges row one
             let i4 ← self1.next_serial + 1#u64
             let (_, q) ←
               fictionet_core.queue.Queue.push self1.received
-                (engine.Output.Deliver d { row, serial := self1.next_serial })
+                (engine.Pending.Deliver { row, serial := self1.next_serial })
             let i5 ← self1.storage + i2
             ok (true,
               {
@@ -87,6 +84,7 @@ def receive.Ip.deliver
                   delivered := l,
                   delivered_chain := chain,
                   serials := a,
+                  charges := a1,
                   next_serial := i4
               })
           | core.result.Result.Err _ =>

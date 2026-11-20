@@ -6,8 +6,6 @@ public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.types_Links_get
-public import FictionetEngineIp.Groups.engine_delivered_storage
-public import FictionetEngineIp.Groups.receive_Ip_unreachable_ok6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,19 +43,5 @@ def engine.Ip.delivered_at
       then ok types.END
       else ok handle.row
     else ok types.END
-
-/-- [fictionet_engine_ip::receive::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::port_unreachable6]:
-    Source: 'engines/ip/src/receive.rs' -/
-def receive.Ip.port_unreachable6
-  {B : Type _} {Clause0_Draft : Type _} {Q : Std.Usize} {S : Std.Usize} {F :
-  Std.Usize} {H : Std.Usize} (bufferBufferInst : buffer.Buffer B Clause0_Draft)
-  (self : engine.Ip B Q S F H) (handle : engine.Handle) (group : Bool) :
-  Result (Bool × (engine.Ip B Q S F H))
-  := do
-  let row ← engine.Ip.delivered_at bufferBufferInst self handle
-  let b ← receive.Ip.row_unreachable_ok6 bufferBufferInst self row
-  if b
-  then receive.Ip.port_unreachable bufferBufferInst self row true
-  else ok (false, self)
 
 end fictionet_engine_ip

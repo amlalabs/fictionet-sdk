@@ -46,7 +46,7 @@ structure Rep {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   errorCredit : m.errorCredit = s.error_credit.val
   errorSendCredit : m.errorSendCredit = s.error_send_credit.val
   sizes : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
-  received : ∃ xs, QueueProofs.Holds s.received xs ∧ m.received = xs.map (output bytes) ∧
+  received : ∃ xs, Upper bytes s xs ∧ m.received = xs.map (output bytes) ∧
     (∀ o ∈ xs, OutputIn bytes o) ∧ ∀ o ∈ xs, HandleFresh bytes s o
   transmitted : ∃ xs, QueueProofs.Holds s.transmitted xs ∧
     m.transmitted = xs.map (frame bytes) ∧ ∀ f ∈ xs, FrameIn bytes f

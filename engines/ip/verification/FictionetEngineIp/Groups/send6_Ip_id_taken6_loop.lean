@@ -87,11 +87,13 @@ def send6.first_free6_loop
   (i : Std.U64) (i1 : Std.U64) (i2 : Std.U8) (i3 : Std.U8)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (i4 : Std.U64) (i5 : Std.U64)
-  (q : fictionet_core.queue.Queue (engine.Output B) Q)
-  (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
+  (q : fictionet_core.queue.Queue engine.Pending Q)
+  (q1 : fictionet_core.queue.Queue (engine.Output B) Q)
+  (q2 : fictionet_core.queue.Queue (engine.Frame B) Q)
   (d : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q)
   (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
-  (a : Array Std.U64 Q) (i6 : Std.U64)
+  (a : Array Std.U64 Q) (a1 : Array Std.U64 Q) (i6 : Std.U64) (i7 : Std.U64)
+  (a2 : Array (Option (engine.Delivery B)) Q)
   (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
   (l2 : types.Links (engine.Fragment B) F)
   (d1 : fictionet_core.deque.Deque engine.Recent H)
@@ -103,8 +105,8 @@ def send6.first_free6_loop
   := do
   if step <= bound
   then
-    let i7 ← lift (UScalar.cast .U32 step)
-    let next ← lift (core.num.U32.wrapping_add id i7)
+    let i8 ← lift (UScalar.cast .U32 step)
+    let next ← lift (core.num.U32.wrapping_add id i8)
     let b ←
       send6.Ip.id_taken6
         {
@@ -116,12 +118,16 @@ def send6.first_free6_loop
           error_credit := i4,
           error_send_credit := i5,
           received := q,
-          transmitted := q1,
+          outputs := q1,
+          transmitted := q2,
           icmp := d,
           delivered := l,
           delivered_chain := c,
           serials := a,
+          charges := a1,
           next_serial := i6,
+          handed := i7,
+          parked := a2,
           slots := l1,
           slot_chain := c1,
           fragments := l2,
@@ -135,8 +141,8 @@ def send6.first_free6_loop
     if b
     then
       let step1 ← step + 1#u64
-      send6.first_free6_loop i i1 i2 i3 s i4 i5 q q1 d l c a i6 l1 c1 l2 d1 d2
-        r r1 r2 c2 source destination id step1 bound
+      send6.first_free6_loop i i1 i2 i3 s i4 i5 q q1 q2 d l c a a1 i6 i7 a2 l1
+        c1 l2 d1 d2 r r1 r2 c2 source destination id step1 bound
     else ok (some next)
   else ok none
 partial_fixpoint
@@ -153,9 +159,9 @@ def send6.first_free6
   let i1 ← lift (UScalar.cast .U64 i)
   let bound ← i1 + 1#u64
   send6.first_free6_loop e.now e.storage e.ttl e.hop_limit e.ids e.error_credit
-    e.error_send_credit e.received e.transmitted e.icmp e.delivered
-    e.delivered_chain e.serials e.next_serial e.slots e.slot_chain e.fragments
-    e.recent e.sent e.paths e.routes e.failed e.config source destination id
-    1#u64 bound
+    e.error_send_credit e.received e.outputs e.transmitted e.icmp e.delivered
+    e.delivered_chain e.serials e.charges e.next_serial e.handed e.parked
+    e.slots e.slot_chain e.fragments e.recent e.sent e.paths e.routes 
+    e.failed e.config source destination id 1#u64 bound
 
 end fictionet_engine_ip

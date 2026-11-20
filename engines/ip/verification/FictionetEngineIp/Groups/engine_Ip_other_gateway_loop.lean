@@ -62,23 +62,25 @@ def engine.Ip.other_gateway_loop
   (i : Std.U64) (i1 : Std.U64) (i2 : Std.U8) (i3 : Std.U8)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (i4 : Std.U64) (i5 : Std.U64)
-  (q : fictionet_core.queue.Queue (engine.Output B) Q)
-  (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
+  (q : fictionet_core.queue.Queue engine.Pending Q)
+  (q1 : fictionet_core.queue.Queue (engine.Output B) Q)
+  (q2 : fictionet_core.queue.Queue (engine.Frame B) Q)
   (d : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q)
   (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
-  (a : Array Std.U64 Q) (i6 : Std.U64)
+  (a : Array Std.U64 Q) (a1 : Array Std.U64 Q) (i6 : Std.U64) (i7 : Std.U64)
+  (a2 : Array (Option (engine.Delivery B)) Q)
   (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
   (l2 : types.Links (engine.Fragment B) F)
   (d1 : fictionet_core.deque.Deque engine.Recent H)
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
   (r2 : types.Rows types.Address H) (c2 : config.Config) (ipv6 : Bool)
-  (g : types.Address) (working : Bool) (n : Std.Usize) (i7 : Std.Usize) :
+  (g : types.Address) (working : Bool) (n : Std.Usize) (i8 : Std.Usize) :
   Result (Option types.Address)
   := do
-  if i7 < n
+  if i8 < n
   then
-    let c3 ← engine.Config.gateway c2 ipv6 i7
+    let c3 ← engine.Config.gateway c2 ipv6 i8
     let b ← types.Address.same c3 g
     let b1 ←
       engine.Ip.failed_gateway bufferBufferInst
@@ -91,12 +93,16 @@ def engine.Ip.other_gateway_loop
           error_credit := i4,
           error_send_credit := i5,
           received := q,
-          transmitted := q1,
+          outputs := q1,
+          transmitted := q2,
           icmp := d,
           delivered := l,
           delivered_chain := c,
           serials := a,
+          charges := a1,
           next_serial := i6,
+          handed := i7,
+          parked := a2,
           slots := l1,
           slot_chain := c1,
           fragments := l2,
@@ -110,9 +116,9 @@ def engine.Ip.other_gateway_loop
     if (¬ b) && ((¬ working) || (¬ b1))
     then ok (some c3)
     else
-      let i8 ← i7 + 1#usize
-      engine.Ip.other_gateway_loop bufferBufferInst i i1 i2 i3 s i4 i5 q q1 d l
-        c a i6 l1 c1 l2 d1 d2 r r1 r2 c2 ipv6 g working n i8
+      let i9 ← i8 + 1#usize
+      engine.Ip.other_gateway_loop bufferBufferInst i i1 i2 i3 s i4 i5 q q1 q2
+        d l c a a1 i6 i7 a2 l1 c1 l2 d1 d2 r r1 r2 c2 ipv6 g working n i9
   else ok none
 partial_fixpoint
 
@@ -128,10 +134,11 @@ def engine.Ip.other_gateway
   let n ← engine.Config.gateway_count self.config ipv6
   engine.Ip.other_gateway_loop bufferBufferInst self.now self.storage 
     self.ttl self.hop_limit self.ids self.error_credit self.error_send_credit
-    self.received self.transmitted self.icmp self.delivered
-    self.delivered_chain self.serials self.next_serial self.slots
-    self.slot_chain self.fragments self.recent self.sent self.paths self.routes
-    self.failed self.config ipv6 g working n 0#usize
+    self.received self.outputs self.transmitted self.icmp self.delivered
+    self.delivered_chain self.serials self.charges self.next_serial self.handed
+    self.parked self.slots self.slot_chain self.fragments self.recent 
+    self.sent self.paths self.routes self.failed self.config ipv6 g working n
+    0#usize
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::replacement]:
     Source: 'engines/ip/src/engine.rs' -/

@@ -58,12 +58,12 @@ theorem first_free6_loop_frame {Q S F H : Usize} (s : engine.Ip B Q S F H)
     (id : U32) (bound : U64) (hb : bound.val < 2 ^ 32) :
     ∀ n (step : U64), bound.val + 1 - step.val = n →
       send6.first_free6_loop s.now Y s.ttl s.hop_limit s.ids s.error_credit
-          s.error_send_credit s.received s.transmitted X s.delivered s.delivered_chain
-          s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.error_send_credit s.received s.outputs s.transmitted X s.delivered s.delivered_chain
+          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.sent s.paths
           s.routes s.failed s.config src dst id step bound =
         send6.first_free6_loop s.now s.storage s.ttl s.hop_limit s.ids s.error_credit
-          s.error_send_credit s.received s.transmitted s.icmp s.delivered s.delivered_chain
-          s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.error_send_credit s.received s.outputs s.transmitted s.icmp s.delivered s.delivered_chain
+          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.sent s.paths
           s.routes s.failed s.config src dst id step bound
   | n, step, hn => by
     conv_lhs => rw [send6.first_free6_loop]
@@ -99,12 +99,12 @@ theorem fresh_id6_loop_frame {Q S F H : Usize} (s : engine.Ip B Q S F H)
     ∀ n (draws id : U32) (ids : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20),
       8 - draws.val = n →
       send6.Ip.fresh_id6_loop s.now Y s.ttl s.hop_limit s.ids s.error_credit
-          s.error_send_credit s.received s.transmitted X s.delivered s.delivered_chain
-          s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.error_send_credit s.received s.outputs s.transmitted X s.delivered s.delivered_chain
+          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.sent s.paths
           s.routes s.failed s.config src dst ids draws id =
         send6.Ip.fresh_id6_loop s.now s.storage s.ttl s.hop_limit s.ids s.error_credit
-          s.error_send_credit s.received s.transmitted s.icmp s.delivered s.delivered_chain
-          s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.error_send_credit s.received s.outputs s.transmitted s.icmp s.delivered s.delivered_chain
+          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.sent s.paths
           s.routes s.failed s.config src dst ids draws id
   | n, draws, id, ids, hn => by
     conv_lhs => rw [send6.Ip.fresh_id6_loop]

@@ -260,11 +260,12 @@ theorem probe_allowed_loop_spec {Draft : Type} {Q S F H : Usize}
     (i i1 : U64) (i2 i3 : U8)
     (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
     (i4 i5 : U64)
-    (q : fictionet_core.queue.Queue (engine.Output B) Q)
+    (q : fictionet_core.queue.Queue engine.Pending Q)
+    (qo : fictionet_core.queue.Queue (engine.Output B) Q)
     (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
     (f : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q)
     (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
-    (a : Array U64 Q) (i6 : U64)
+    (a ac : Array U64 Q) (i6 ih : U64) (ap : Array (Option (engine.Delivery B)) Q)
     (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
     (l2 : types.Links (engine.Fragment B) F) (f1 : fictionet_core.deque.Deque engine.Recent H)
     (f2 : fictionet_core.deque.Deque (engine.Sent B) H) (r : types.Rows engine.PathMtu H)
@@ -279,7 +280,7 @@ theorem probe_allowed_loop_spec {Draft : Type} {Q S F H : Usize}
     {xs : List engine.PathMtu} (h : RowsHolds r xs)
     (fam : ∀ e ∈ xs, isV6 e.source = isV6 e.destination) :
     ∀ n (j : Usize), xs.length - j.val = n → j.val ≤ xs.length →
-      engine.Ip.probe_allowed_loop inst i i1 i2 i3 s i4 i5 q q1 f l c a i6 l1 c1 l2 f1 f2 r r1
+      engine.Ip.probe_allowed_loop inst i i1 i2 i3 s i4 i5 q qo q1 f l c a ac i6 ih ap l1 c1 l2 f1 f2 r r1
         r2 l3 l4 l5 l6 l7 l8 l9 l10 l11 s1 s2 s3 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16 i17 i18
         b b1 b2 o i19 a1 source destination tos cleared j =
         ok (((xs.drop j.val).map path).all (fun p => !blocked i18.val i.val (isV6 destination)
@@ -295,7 +296,7 @@ theorem probe_allowed_loop_spec {Draft : Type} {Q S F H : Usize}
         List.drop_eq_getElem_cons lt'
       obtain ⟨j2, hj2, hv⟩ := ok_of_spec (Usize.add_spec (x := j) (y := 1#usize) (by scalar_tac))
       simp at hv
-      have rest := probe_allowed_loop_spec inst i i1 i2 i3 s i4 i5 q q1 f l c a i6 l1 c1 l2 f1
+      have rest := probe_allowed_loop_spec inst i i1 i2 i3 s i4 i5 q qo q1 f l c a ac i6 ih ap l1 c1 l2 f1
         f2 r r1 r2 l3 l4 l5 l6 l7 l8 l9 l10 l11 s1 s2 s3 i7 i8 i9 i10 i11 i12 i13 i14 i15 i16
         i17 i18 b b1 b2 o i19 a1 source destination tos cleared h fam (n - 1) j2
         (by omega) (by omega)
@@ -343,8 +344,8 @@ theorem probe_allowed_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffe
     rw [rel.now]
     rfl
   have loop := probe_allowed_loop_spec inst s.now s.storage s.ttl s.hop_limit s.ids
-    s.error_credit s.error_send_credit s.received s.transmitted s.icmp s.delivered
-    s.delivered_chain s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent
+    s.error_credit s.error_send_credit s.received s.outputs s.transmitted s.icmp s.delivered
+    s.delivered_chain s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.sent
     s.paths s.routes s.failed s.config.local4 s.config.broadcast4 s.config.groups4
     s.config.own6 s.config.anycast6 s.config.groups6 s.config.on_link6 s.config.gateways4
     s.config.gateways6 s.config.upper4 s.config.upper6 s.config.known_option6 s.config.mtu4
@@ -537,11 +538,12 @@ theorem raise_paths_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Bu
     (now : U64) (i : U64) (i1 i2 : U8)
     (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
     (i3 i4 : U64)
-    (q : fictionet_core.queue.Queue (engine.Output B) Q)
+    (q : fictionet_core.queue.Queue engine.Pending Q)
+    (qo : fictionet_core.queue.Queue (engine.Output B) Q)
     (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
     (f : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q)
     (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
-    (a : Array U64 Q) (i5 : U64)
+    (a ac : Array U64 Q) (i5 ih : U64) (ap : Array (Option (engine.Delivery B)) Q)
     (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
     (l2 : types.Links (engine.Fragment B) F) (f1 : fictionet_core.deque.Deque engine.Recent H)
     (f2 : fictionet_core.deque.Deque (engine.Sent B) H)
@@ -553,7 +555,7 @@ theorem raise_paths_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Bu
       RowsHolds r ((xs.take j.val).map (raised now1 source destination tos mtu) ++
         xs.drop j.val) →
       xs.length - j.val = n → j.val ≤ xs.length →
-      ∃ r', engine.Ip.raise_paths_loop inst now i i1 i2 s i3 i4 q q1 f l c a i5 l1 c1 l2 f1 f2
+      ∃ r', engine.Ip.raise_paths_loop inst now i i1 i2 s i3 i4 q qo q1 f l c a ac i5 ih ap l1 c1 l2 f1 f2
           r r1 r2 c2 source destination tos mtu now1 j = ok r' ∧
         RowsHolds r' (xs.map (raised now1 source destination tos mtu))
   | n, j, r, h, hn, hj => by
@@ -574,8 +576,10 @@ theorem raise_paths_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Bu
         simp [Nat.min_eq_left lt'.le]
       have pa := path_at_spec inst
         { now, storage := i, ttl := i1, hop_limit := i2, ids := s, error_credit := i3,
-          error_send_credit := i4, received := q, transmitted := q1, icmp := f, delivered := l,
-          delivered_chain := c, serials := a, next_serial := i5, slots := l1, slot_chain := c1,
+          error_send_credit := i4, received := q, outputs := qo, transmitted := q1, icmp := f,
+          delivered := l,
+          delivered_chain := c, serials := a, charges := ac, next_serial := i5, handed := ih,
+          parked := ap, slots := l1, slot_chain := c1,
           fragments := l2, recent := f1, sent := f2, paths := r, routes := r1, failed := r2,
           config := c2 } h0 j (by simp; omega)
       rw [at_] at pa
@@ -595,8 +599,8 @@ theorem raise_paths_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Bu
           { xs[j.val] with mtu, last_increase := some now1, probe_mtu := none }
         rw [len] at sm
         rw [sm, ← hraise, ← next] at h4
-        obtain ⟨r', run, holds⟩ := raise_paths_loop_spec inst now i i1 i2 s i3 i4 q q1 f l c a
-          i5 l1 c1 l2 f1 f2 r1 r2 c2 source destination tos mtu now1 fam (n - 1) j2 r4
+        obtain ⟨r', run, holds⟩ := raise_paths_loop_spec inst now i i1 i2 s i3 i4 q qo q1 f l c a ac
+          i5 ih ap l1 c1 l2 f1 f2 r1 r2 c2 source destination tos mtu now1 fam (n - 1) j2 r4
           (by rw [hv]; exact h4) (by omega) (by omega)
         refine ⟨r', ?_, holds⟩
         simpa [path_on_spec _ fe, on, hr4, hj2] using run
@@ -604,8 +608,8 @@ theorem raise_paths_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Bu
           simp [raised, on]
         have h5 := h0
         rw [← hraise, ← next] at h5
-        obtain ⟨r', run, holds⟩ := raise_paths_loop_spec inst now i i1 i2 s i3 i4 q q1 f l c a
-          i5 l1 c1 l2 f1 f2 r1 r2 c2 source destination tos mtu now1 fam (n - 1) j2 r
+        obtain ⟨r', run, holds⟩ := raise_paths_loop_spec inst now i i1 i2 s i3 i4 q qo q1 f l c a ac
+          i5 ih ap l1 c1 l2 f1 f2 r1 r2 c2 source destination tos mtu now1 fam (n - 1) j2 r
           (by rw [hv]; exact h5) (by omega) (by omega)
         refine ⟨r', ?_, holds⟩
         simpa [path_on_spec _ fe, on, hj2] using run
@@ -626,8 +630,8 @@ theorem raise_paths_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
     ∃ r', engine.Ip.raise_paths inst s src dst tos mtu = ok { s with paths := r' } ∧
       RowsHolds r' (xs.map (raised s.now src dst tos mtu)) := by
   obtain ⟨r', run, holds⟩ := raise_paths_loop_spec inst s.now s.storage s.ttl s.hop_limit s.ids
-    s.error_credit s.error_send_credit s.received s.transmitted s.icmp s.delivered
-    s.delivered_chain s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent
+    s.error_credit s.error_send_credit s.received s.outputs s.transmitted s.icmp s.delivered
+    s.delivered_chain s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.sent
     s.routes s.failed s.config src dst tos mtu s.now fam _ 0#usize s.paths
     (by simpa using h) rfl (by simp)
   refine ⟨r', ?_, holds⟩

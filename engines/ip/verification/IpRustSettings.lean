@@ -74,7 +74,7 @@ theorem emit_spec {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
     ok_of_spec (UScalar.add_spec (x := 1#u64) (y := c) (by scalar_tac))
   simp only [hc, bind_ok]
   have hcv' : total1.val = 1 + c.val := by simpa using hcv
-  obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec s.received xs held
+  obtain ⟨n, hn, hnv⟩ := Upper.len_spec bytes s xs held
   rw [hn, bind_ok]
   by_cases full : n ≥ Q
   · simp only [full, ↓reduceIte]
@@ -108,18 +108,18 @@ theorem emit_spec {B Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
   by_cases fits : total1 ≤ left
   · have fitsv : total1.val ≤ left.val := (UScalar.le_equiv _ _).mp fits
     simp only [fits, decide_true, ↓reduceIte, free_slot_end bytes inst s m rel, bind_ok]
-    obtain ⟨r, q', push, cases⟩ := QueueProofs.push_spec s.received xs held o
-    rw [push, bind_ok]
-    rcases cases with ⟨_, rfl, held'⟩ | ⟨long, -, -⟩
+    obtain ⟨r, s2, hu, cases⟩ := hand_up_spec bytes inst s xs held o
+    rw [hu, bind_ok]
+    rcases cases with ⟨_, rfl, ⟨q, q', rfl⟩, held'⟩ | ⟨long, -, -⟩
     · obtain ⟨total, ht, htv⟩ := ok_of_spec
         (UScalar.add_spec (x := s.storage) (y := total1) (by scalar_tac))
-      simp only [ht, bind_ok]
-      refine ⟨true, _, rfl, rfl, HandlesStep.of_same rfl rfl rfl rfl, ?_⟩
+      refine ⟨true, { s with received := q, outputs := q', storage := total }, by simp [ht], rfl,
+        HandlesStep.of_same rfl rfl rfl rfl, ?_⟩
       have storage : (m.emit (output bytes o)).storage = total.val := by
         rw [storage_emit, rel.storage, htv, hcv', cv]
       simp only [↓reduceIte]
       have row : m.received.length + 1 ≤ (conf s.config Q S F H).receivedRows := by
-        have := held'.2.1
+        have := Upper.length_le bytes held'
         simp only [List.length_append, List.length_singleton] at this
         simp only [hm, List.length_map, conf]
         omega

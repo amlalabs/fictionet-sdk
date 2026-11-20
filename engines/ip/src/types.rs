@@ -416,6 +416,27 @@ impl<T, const N: usize> Links<T, N> {
         }
     }
 
+    /// Drops the item in row `row` where it lies, takes the row out of
+    /// `chain` and frees it, as `remove` does without moving the item out.
+    /// Returns whether the row held an item.
+    pub fn delete(&mut self, chain: &mut Chain, row: usize) -> bool {
+        if row >= N {
+            return false;
+        }
+        let slot = &mut self.items[row];
+        if slot.is_none() {
+            return false;
+        }
+        *slot = None;
+        self.unlink(chain, row);
+        self.next[row] = self.free;
+        self.free = row;
+        if self.len > 0 {
+            self.len -= 1;
+        }
+        true
+    }
+
     /// Moves row `row` of `chain` after all the others.
     pub fn move_to_back(&mut self, chain: &mut Chain, row: usize) -> bool {
         if row >= N {

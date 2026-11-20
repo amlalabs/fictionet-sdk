@@ -134,12 +134,12 @@ theorem id_taken6_spec (bytes : B → List U8) {Q S F H : Usize} (s t : engine.I
 /-- `id_taken6_spec` on the engine a loop rebuilds from its fields. -/
 theorem id_taken6_mk (bytes : B → List U8) {Q S F H : Usize} (s : engine.Ip B Q S F H)
     (m : IpSpec.Machine) (rel : Rel bytes s m) a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14
-    a15 a16 a17 a18 a19 a20 a21 a22 a23 (h1 : a1 = s.now) (h18 : a18 = s.recent)
-    (h23 : a23 = s.config) (source destination : U128) (id : U32) :
+    a15 a16 a17 a18 a19 a20 a21 a22 a23 a24 a25 a26 a27 (h1 : a1 = s.now) (h22 : a22 = s.recent)
+    (h27 : a27 = s.config) (source destination : U128) (id : U32) :
     send6.Ip.id_taken6 (@engine.Ip.mk B Q S F H a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17
-      a18 a19 a20 a21 a22 a23) source destination id =
+      a18 a19 a20 a21 a22 a23 a24 a25 a26 a27) source destination id =
       ok (Taken6 m (IpRust.a16 source) (IpRust.a16 destination) id.val) :=
-  id_taken6_spec bytes s _ m rel h1 h18 h23 source destination id
+  id_taken6_spec bytes s _ m rel h1 h22 h27 source destination id
 
 /-- Among `L.length + 1` consecutive 32-bit values after `id`, one is hit by
 no entry of `L` when each entry hits at most one value. -/
@@ -183,8 +183,8 @@ theorem first_free6_loop_spec (bytes : B → List U8) {Q S F H : Usize}
       (∃ j, step.val ≤ j ∧ j ≤ bound.val ∧
         Taken6 m (a16 source) (a16 destination) ((id.val + j) % 2 ^ 32) = false) →
       ∃ v : U32, send6.first_free6_loop t.now t.storage t.ttl t.hop_limit t.ids t.error_credit
-          t.error_send_credit t.received t.transmitted t.icmp t.delivered t.delivered_chain
-          t.serials t.next_serial t.slots t.slot_chain t.fragments t.recent t.sent t.paths
+          t.error_send_credit t.received t.outputs t.transmitted t.icmp t.delivered t.delivered_chain
+          t.serials t.charges t.next_serial t.handed t.parked t.slots t.slot_chain t.fragments t.recent t.sent t.paths
           t.routes t.failed t.config source destination id step bound = ok (some v) ∧
         Taken6 m (a16 source) (a16 destination) v.val = false
   | n, step, hn, ⟨j, jlo, jhi, jfree⟩ => by
@@ -201,9 +201,10 @@ theorem first_free6_loop_spec (bytes : B → List U8) {Q S F H : Usize}
     have tk := id_taken6_spec bytes s
       { now := t.now, storage := t.storage, ttl := t.ttl, hop_limit := t.hop_limit,
         ids := t.ids, error_credit := t.error_credit, error_send_credit := t.error_send_credit,
-        received := t.received, transmitted := t.transmitted, icmp := t.icmp,
+        received := t.received, outputs := t.outputs, transmitted := t.transmitted, icmp := t.icmp,
         delivered := t.delivered, delivered_chain := t.delivered_chain, serials := t.serials,
-        next_serial := t.next_serial, slots := t.slots, slot_chain := t.slot_chain,
+        charges := t.charges, next_serial := t.next_serial, handed := t.handed, parked := t.parked,
+        slots := t.slots, slot_chain := t.slot_chain,
         fragments := t.fragments, recent := t.recent, sent := t.sent, paths := t.paths,
         routes := t.routes, failed := t.failed, config := t.config }
       m rel tnow trecent tconfig source destination
@@ -275,8 +276,8 @@ theorem fresh_id6_loop_spec (bytes : B → List U8) {Q S F H : Usize}
       EntropyProofs.Inv EntropySpec.Generator.chacha20 () ids →
       EntropyProofs.view ids = base.skip (4 * draws.val) →
       ∃ v k : U32, send6.Ip.fresh_id6_loop s.now s.storage s.ttl s.hop_limit s.ids
-          s.error_credit s.error_send_credit s.received s.transmitted s.icmp s.delivered
-          s.delivered_chain s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent
+          s.error_credit s.error_send_credit s.received s.outputs s.transmitted s.icmp s.delivered
+          s.delivered_chain s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent
           s.sent s.paths s.routes s.failed s.config source destination ids draws id =
           ok (some (v, k)) ∧
         Taken6 m (a16 source) (a16 destination) v.val = false ∧ k.val ≤ 8

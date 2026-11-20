@@ -53,13 +53,17 @@ structure engine.Ip (B : Type _) (Q : Std.Usize) (S : Std.Usize) (F :
   ids : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20
   error_credit : Std.U64
   error_send_credit : Std.U64
-  received : fictionet_core.queue.Queue (engine.Output B) Q
+  received : fictionet_core.queue.Queue engine.Pending Q
+  outputs : fictionet_core.queue.Queue (engine.Output B) Q
   transmitted : fictionet_core.queue.Queue (engine.Frame B) Q
   icmp : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q
   delivered : types.Links (engine.Delivery B) Q
   delivered_chain : types.Chain
   serials : Array Std.U64 Q
+  charges : Array Std.U64 Q
   next_serial : Std.U64
+  handed : Std.U64
+  parked : Array (Option (engine.Delivery B)) Q
   slots : types.Links (engine.Reassembly B) S
   slot_chain : types.Chain
   fragments : types.Links (engine.Fragment B) F

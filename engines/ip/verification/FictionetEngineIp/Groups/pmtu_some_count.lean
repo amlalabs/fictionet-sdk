@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_impl_len
-public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_PathMtu
@@ -10,6 +9,7 @@ public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Address_octets
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.engine_slot_storage
+public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.types_Rows_remove_loop
 public import FictionetEngineIp.Groups.types_Rows_push
 public import FictionetEngineIp.Groups.types_Rows_is_full
@@ -95,12 +95,12 @@ def pmtu.Ip.put_estimate
             ok { self1 with paths := r }
           else ok self1
         let (_, r) ← types.Rows.push self2.paths updated
-        let q ←
+        let self3 ←
           if noticed
           then
             do
-            let (_, q1) ←
-              fictionet_core.queue.Queue.push self2.received
+            let (_, self4) ←
+              engine.Ip.hand_up bufferBufferInst { self2 with paths := r }
                 (engine.Output.PathMtuChanged
                 {
                   source := updated.source,
@@ -108,17 +108,17 @@ def pmtu.Ip.put_estimate
                   tos := updated.tos,
                   mtu := updated.mtu
                 })
-            ok q1
-          else ok self2.received
-        let q1 ←
+            ok self4
+          else ok { self2 with paths := r }
+        let self4 ←
           match error with
-          | none => ok q
+          | none => ok self3
           | some e =>
             do
-            let (_, q2) ← fictionet_core.queue.Queue.push q e
-            ok q2
-        let i7 ← self2.storage + charge
-        ok (true, { self2 with storage := i7, received := q1, paths := r })
+            let (_, self5) ← engine.Ip.hand_up bufferBufferInst self3 e
+            ok self5
+        let i7 ← self4.storage + charge
+        ok (true, { self4 with storage := i7 })
       else ok (false, self)
 
 end fictionet_engine_ip

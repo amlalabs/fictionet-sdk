@@ -12,7 +12,8 @@ use etherparse::{
 
 use crate::config::MIN_STATE_BUDGET;
 use crate::engine::{
-    delivered_storage, frame_storage, outgoing_storage, output_storage, slot_storage,
+    Pending, delivered_storage, frame_storage, outgoing_storage, output_storage, parking,
+    slot_storage,
 };
 use crate::send::{beyond, sent_storage, uncountable};
 use crate::{
@@ -184,7 +185,9 @@ fn chain_rows<T, const N: usize>(links: &Links<T, N>, chain: Chain) -> Vec<usize
 fn recount(e: &mut Engine) -> u64 {
     let mut total = 0;
     for row in chain_rows(&e.delivered, e.delivered_chain) {
-        total += delivered_storage(e.delivered.get(row).unwrap());
+        let charge = delivered_storage(e.delivered.get(row).unwrap());
+        assert_eq!(e.charges[row], charge, "the kept charge of row {row}");
+        total += charge;
     }
     assert_eq!(e.delivered.len(), e.delivered_chain.len);
     let mut fragments = 0;
@@ -229,15 +232,31 @@ fn recount(e: &mut Engine) -> u64 {
     for i in 0..e.failed.len() {
         total += 1 + e.failed.get(i).unwrap().octets();
     }
-    // The two queues without a peek: take every item and put it back.
-    let mut outputs = Vec::new();
-    while let Some(o) = e.received.pop() {
-        total += 1 + output_storage(&o);
-        outputs.push(o);
+    // The upper queue: a delivery is kept once, in its row or parked, and
+    // counts once more for its place in the queue; the deliveries waiting
+    // there are the serials from `handed` on, one after another.
+    let mut outs = 0;
+    let mut serial = e.handed;
+    for i in 0..e.received.len() {
+        match e.received.get(i).unwrap() {
+            Pending::Out => {
+                total += 1 + output_storage(e.outputs.get(outs).unwrap());
+                outs += 1;
+            }
+            Pending::Deliver(h) => {
+                assert_eq!(h.serial, serial, "waiting deliveries in serial order");
+                serial += 1;
+                let row = e.delivered_at(*h);
+                total += if row < 64 {
+                    delivered_storage(e.delivered.get(row).unwrap())
+                } else {
+                    delivered_storage(e.parked[parking(h.serial, 64)].as_ref().unwrap())
+                };
+            }
+        }
     }
-    for o in outputs {
-        assert!(e.received.push(o).is_ok());
-    }
+    assert_eq!(serial, e.next_serial, "every delivery after `handed` waits");
+    assert_eq!(outs, e.outputs.len());
     let mut frames = Vec::new();
     while let Some(f) = e.transmitted.pop() {
         total += 1 + frame_storage(&f);
@@ -293,6 +312,64 @@ fn frame_bytes(f: &crate::Frame<Buf>) -> Vec<u8> {
     let mut out = f.head[..f.head_len as usize].to_vec();
     out.extend_from_slice(f.body.bytes());
     out
+}
+
+/// A transport may release a delivery by its handle before it takes the
+/// delivery from the upper queue (`IpSpec.Machine.release` does not look at
+/// the queue). The delivery still goes up, whole, in its place in the queue,
+/// and its handle names nothing once taken. Rounds of many deliveries, some
+/// released early and in any order, wrap the serials past the parking slots
+/// many times.
+#[test]
+fn a_delivery_released_before_it_is_taken_still_goes_up() {
+    let mut rng = Rng(0x0e1e_a5ed_0000_0001);
+    let mut e = engine();
+    for _ in 0..40 {
+        let count = 1 + rng.below(64) as usize;
+        let mut sent = Vec::new();
+        for _ in 0..count {
+            let payload = rng.sized(0, 600);
+            let source = remote4(&mut rng);
+            let packet = ipv4_datagram(&mut rng, source, IpNumber::UDP, &payload);
+            assert!(e.step(Message::Packet4(buf(packet), LinkCast::Unicast)));
+            sent.push(payload);
+        }
+        assert_eq!(recount(&mut e), e.storage());
+        // The handles the queued deliveries carry, as the transport could
+        // name them before taking them: row and serial.
+        let mut early = Vec::new();
+        for i in 0..e.received.len() {
+            if let Some(Pending::Deliver(h)) = e.received.get(i) {
+                if rng.below(2) == 0 {
+                    early.push(*h);
+                }
+            }
+        }
+        while !early.is_empty() {
+            let h = early.swap_remove(rng.below(early.len() as u64) as usize);
+            assert!(e.step(Message::ReleaseDelivery(h)));
+            assert_eq!(e.delivered_at(h), END);
+            assert_eq!(recount(&mut e), e.storage());
+        }
+        for payload in &sent {
+            match e.take_received() {
+                Some(Output::Deliver(d, handle)) => {
+                    assert_eq!(d.payload.bytes(), &payload[..]);
+                    if e.delivered_at(handle) < 64 {
+                        assert!(e.step(Message::ReleaseDelivery(handle)));
+                    } else {
+                        // Released early: a second release finds nothing.
+                        assert!(!e.step(Message::ReleaseDelivery(handle)));
+                    }
+                    assert_eq!(e.delivered_at(handle), END);
+                }
+                _ => panic!("a delivery released early did not go up"),
+            }
+            assert_eq!(recount(&mut e), e.storage());
+        }
+        assert!(e.take_received().is_none());
+        assert_eq!(e.storage(), 0);
+    }
 }
 
 #[test]
@@ -865,7 +942,7 @@ fn an_echo_request_larger_than_the_path_is_answered_whole_in_fragments() {
             _ => panic!("not an echo reply"),
         }
         assert_eq!(icmp.payload(), &data[..]);
-        assert!(e.icmp.len() == 0);
+        assert!(e.icmp.is_empty());
         assert_eq!(recount(&mut e), e.storage());
     }
 }
@@ -1818,7 +1895,7 @@ fn a_large_error_goes_in_fragments() {
         assert!(sums_to_ones(&[&message]));
         assert_eq!((message[0], message[1]), (3, 2));
         assert_eq!(&message[8..], &packet[..message.len() - 8]);
-        assert!(e.icmp.len() == 0);
+        assert!(e.icmp.is_empty());
         assert_eq!(recount(&mut e), e.storage());
     }
 }
@@ -1938,13 +2015,13 @@ fn an_encoded_icmp_message_needs_room_only_for_its_successor() {
             assert_eq!(e.emit_icmp(), goes);
             if goes {
                 assert_eq!(e.storage(), after);
-                assert!(e.icmp.len() == 0);
+                assert!(e.icmp.is_empty());
                 assert_eq!(e.transmitted.len(), 1);
             } else {
                 assert_eq!(e.storage(), waiting);
                 assert_eq!(e.icmp.len(), 1);
                 assert!(e.transmitted.is_empty());
-                assert!(e.recent.len() == 0);
+                assert!(e.recent.is_empty());
             }
             assert_eq!(recount(&mut e), e.storage());
         }
@@ -2392,7 +2469,7 @@ fn aging_tick(paths: u8, due_slot: bool, below: u64) -> (Engine, u64) {
         assert_eq!(e.paths.len(), paths as usize);
         // The rows of those sends expire; no path is due yet.
         assert!(e.step(Message::Tick(300000)));
-        assert!(e.sent.len() == 0);
+        assert!(e.sent.is_empty());
         assert!(e.take_received().is_none());
         assert!(e.step(Message::Send(send([192, 0, 2, 100], 1))));
         assert!(e.take_transmitted().is_some());
@@ -2419,9 +2496,9 @@ fn aging_tick(paths: u8, due_slot: bool, below: u64) -> (Engine, u64) {
     assert_eq!(e.storage(), before);
     assert!(e.step(Message::Tick(600000)));
     assert_eq!(e.now(), 600000);
-    assert!(e.sent.len() == 0);
+    assert!(e.sent.is_empty());
     assert_eq!(e.slots.len(), 2);
-    assert!(e.icmp.len() == 0);
+    assert!(e.icmp.is_empty());
     assert_eq!(recount(&mut e), e.storage());
     (e, before)
 }

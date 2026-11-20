@@ -41,12 +41,12 @@ theorem working_gateway_loop_frame {Draft : Type} {Q S F H : Usize}
     (v : Bool) (bound : Usize) :
     ∀ n (i : Usize), bound.val - i.val = n →
       send.Ip.working_gateway_loop inst s.now Y s.ttl s.hop_limit s.ids s.error_credit
-          s.error_send_credit s.received s.transmitted X s.delivered s.delivered_chain
-          s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.error_send_credit s.received s.outputs s.transmitted X s.delivered s.delivered_chain
+          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.sent s.paths
           s.routes s.failed s.config v bound i =
         send.Ip.working_gateway_loop inst s.now s.storage s.ttl s.hop_limit s.ids s.error_credit
-          s.error_send_credit s.received s.transmitted s.icmp s.delivered s.delivered_chain
-          s.serials s.next_serial s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.error_send_credit s.received s.outputs s.transmitted s.icmp s.delivered s.delivered_chain
+          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.sent s.paths
           s.routes s.failed s.config v bound i
   | n, i, hn => by
     conv_lhs => rw [send.Ip.working_gateway_loop]

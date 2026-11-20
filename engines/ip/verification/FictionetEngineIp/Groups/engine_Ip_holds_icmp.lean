@@ -30,7 +30,7 @@ def engine.Ip.holds_icmp
   (self : engine.Ip B Q S F H) :
   Result Bool
   := do
-  let i ← fictionet_core.deque.Deque.impl.len self.icmp
-  ok (i != 0#usize)
+  let b ← fictionet_core.deque.Deque.is_empty self.icmp
+  ok (¬ b)
 
 end fictionet_engine_ip

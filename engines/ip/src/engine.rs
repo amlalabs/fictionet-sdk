@@ -160,6 +160,16 @@ pub struct Handle {
     pub(crate) serial: u64,
 }
 
+/// An item of the upper queue. A delivery is kept once: in the delivery
+/// table, in the row its handle names, or, once the transport has released
+/// it before taking it, among the parked deliveries. Any other output is
+/// the oldest of `outputs`.
+#[derive(Clone, Copy)]
+pub(crate) enum Pending {
+    Deliver(Handle),
+    Out,
+}
+
 /// What the engine hands up (`IpSpec.Output`).
 pub enum Output<B> {
     Ipsec(Delivery<B>),
@@ -429,7 +439,10 @@ pub struct Ip<B, const Q: usize, const S: usize, const F: usize, const H: usize>
     pub(crate) ids: Stream,
     pub(crate) error_credit: u64,
     pub(crate) error_send_credit: u64,
-    pub(crate) received: Queue<Output<B>, Q>,
+    /// The upper queue (`IpSpec.Machine.received`), oldest first.
+    pub(crate) received: Queue<Pending, Q>,
+    /// The outputs other than deliveries, in the order of their `Out` items.
+    pub(crate) outputs: Queue<Output<B>, Q>,
     pub(crate) transmitted: Queue<Frame<B>, Q>,
     pub(crate) icmp: Deque<IcmpOutgoing<B>, Q>,
     /// Outstanding deliveries, oldest first along `delivered_chain`. A
@@ -438,9 +451,21 @@ pub struct Ip<B, const Q: usize, const S: usize, const F: usize, const H: usize>
     pub(crate) delivered_chain: Chain,
     /// The serial of the delivery each row of `delivered` holds or last held.
     pub(crate) serials: [u64; Q],
-    /// The serial the next delivery gets: the count handed up so far. At
+    /// The storage of the delivery each row of `delivered` holds
+    /// (`delivered_storage`), kept when it is made.
+    pub(crate) charges: [u64; Q],
+    /// The serial the next delivery gets: the count made so far. At
     /// `u64::MAX` no delivery is made (the engine's machine limit).
     pub(crate) next_serial: u64,
+    /// The count of deliveries taken from the upper queue. Deliveries go
+    /// into the queue in the order of their serials and come out in that
+    /// order, so the ones waiting there are those from serial `handed` up
+    /// to `next_serial`: at most `Q`, one after another.
+    pub(crate) handed: u64,
+    /// Deliveries the transport released while they waited in the upper
+    /// queue, each at its serial modulo `Q`. Waiting serials are fewer than
+    /// `Q` apart, so no two share a slot.
+    pub(crate) parked: [Option<Delivery<B>>; Q],
     /// Reassemblies, in the spec's order along `slot_chain`.
     pub(crate) slots: Links<Reassembly<B>, S>,
     pub(crate) slot_chain: Chain,
@@ -869,12 +894,16 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             error_credit: credit,
             error_send_credit: credit,
             received: Queue::new(),
+            outputs: Queue::new(),
             transmitted: Queue::new(),
             icmp: Deque::new(),
             delivered: Links::new(),
             delivered_chain: Chain::EMPTY,
             serials: [0; Q],
+            charges: [0; Q],
             next_serial: 0,
+            handed: 0,
+            parked: core::array::from_fn(|_| None),
             slots: Links::new(),
             slot_chain: Chain::EMPTY,
             fragments: Links::new(),
@@ -909,7 +938,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// Whether an ICMP message waits for the encoder.
     pub fn holds_icmp(&self) -> bool {
-        self.icmp.len() != 0
+        !self.icmp.is_empty()
     }
 
     /// Whether `delta` more octets and records fit the storage budget.
@@ -922,11 +951,38 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// Hands up the oldest output (`takeReceived`).
     pub fn take_received(&mut self) -> Option<Output<B>> {
-        match self.received.pop() {
-            Some(o) => {
-                let charge = 1 + output_storage(&o);
+        let handle = match self.received.pop() {
+            Some(Pending::Deliver(handle)) => handle,
+            Some(Pending::Out) => {
+                return match self.outputs.pop() {
+                    Some(o) => {
+                        let charge = 1 + output_storage(&o);
+                        self.release_storage(charge);
+                        Some(o)
+                    }
+                    None => None,
+                };
+            }
+            None => return None,
+        };
+        self.handed = handle.serial + 1;
+        let row = self.delivered_at(handle);
+        if row < Q {
+            // Still outstanding: the table keeps it and hands up a clone.
+            let d = match self.delivered.get(row) {
+                Some(d) => d.clone(),
+                None => return None,
+            };
+            let charge = self.charges[row];
+            self.release_storage(charge);
+            return Some(Output::Deliver(d, handle));
+        }
+        // Released before it was taken: it goes up from its parking slot.
+        match self.parked[parking(handle.serial, Q)].take() {
+            Some(d) => {
+                let charge = delivered_storage(&d);
                 self.release_storage(charge);
-                Some(o)
+                Some(Output::Deliver(d, handle))
             }
             None => None,
         }
@@ -962,13 +1018,26 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             return false;
         }
         self.free_slot(release);
-        match self.received.push(o) {
-            Ok(()) => {
-                self.storage += charge;
-                true
-            }
-            Err(_) => false,
+        if self.hand_up(o) {
+            self.storage += charge;
+            true
+        } else {
+            false
         }
+    }
+
+    /// Puts an output other than a delivery last in the upper queue.
+    /// Returns whether it went: not when the queue is full.
+    pub(crate) fn hand_up(&mut self, o: Output<B>) -> bool {
+        if self.received.len() >= Q {
+            return false;
+        }
+        match self.outputs.push(o) {
+            Ok(()) => {}
+            Err(_) => return false,
+        }
+        let _ = self.received.push(Pending::Out);
+        true
     }
 
     /// Takes one message. Returns whether it was taken: when it was not, the
@@ -1227,7 +1296,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// The storage of the held delivery in row `row`.
     pub(crate) fn delivered_charge(&self, row: usize) -> u64 {
         match self.delivered.get(row) {
-            Some(d) => delivered_storage(d),
+            Some(_) => self.charges[row],
             None => 0,
         }
     }
@@ -1256,11 +1325,22 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    /// Forgets the held delivery in row `row` and frees its storage.
+    /// Forgets the held delivery in row `row` and frees its storage. One
+    /// still waiting in the upper queue (its serial not yet handed up) is
+    /// parked there until it is taken.
     pub(crate) fn forget(&mut self, row: usize) {
+        if row >= Q {
+            return;
+        }
         let charge = self.delivered_charge(row);
+        let serial = self.serials[row];
         let mut chain = self.delivered_chain;
-        let _ = self.delivered.remove(&mut chain, row);
+        if serial >= self.handed {
+            let kept = self.delivered.remove(&mut chain, row);
+            self.parked[parking(serial, Q)] = kept;
+        } else {
+            let _ = self.delivered.delete(&mut chain, row);
+        }
         self.delivered_chain = chain;
         self.release_storage(charge);
     }
@@ -1464,7 +1544,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             gateway,
         };
         let charge = 1 + output_storage(&notice);
-        if self.received.push(notice).is_ok() {
+        if self.hand_up(notice) {
             self.storage += charge;
         }
         self.clear_probes(&r);
@@ -1709,7 +1789,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
                     mtu: e.mtu,
                 });
                 let charge = 1 + output_storage(&notice);
-                if self.received.push(notice).is_ok() {
+                if self.hand_up(notice) {
                     self.storage += charge;
                 }
             }
@@ -2160,6 +2240,14 @@ fn error_message<B>(ipv6: bool, kind: u8, code: u8, pointer: u32, data: Held<B>)
 /// The storage of a held delivery: its record and its octets.
 pub(crate) fn delivered_storage<B: AsRef<[u8]>>(d: &Delivery<B>) -> u64 {
     1 + delivery_storage(d)
+}
+
+/// The parking slot of the delivery with serial `serial`, of `rows` slots.
+pub(crate) fn parking(serial: u64, rows: usize) -> usize {
+    if rows == 0 {
+        return 0;
+    }
+    (serial % rows as u64) as usize
 }
 
 /// The storage of a reassembly: its record, key and fragments.

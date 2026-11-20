@@ -8,6 +8,7 @@ public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.wire_byte_at
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.engine_slot_storage
+public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.receive_quoted_upper_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

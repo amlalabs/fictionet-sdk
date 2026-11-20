@@ -105,11 +105,13 @@ def engine.Ip.probe_allowed_loop
   (i : Std.U64) (i1 : Std.U64) (i2 : Std.U8) (i3 : Std.U8)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (i4 : Std.U64) (i5 : Std.U64)
-  (q : fictionet_core.queue.Queue (engine.Output B) Q)
-  (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
+  (q : fictionet_core.queue.Queue engine.Pending Q)
+  (q1 : fictionet_core.queue.Queue (engine.Output B) Q)
+  (q2 : fictionet_core.queue.Queue (engine.Frame B) Q)
   (d : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q)
   (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
-  (a : Array Std.U64 Q) (i6 : Std.U64)
+  (a : Array Std.U64 Q) (a1 : Array Std.U64 Q) (i6 : Std.U64) (i7 : Std.U64)
+  (a2 : Array (Option (engine.Delivery B)) Q)
   (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
   (l2 : types.Links (engine.Fragment B) F)
   (d1 : fictionet_core.deque.Deque engine.Recent H)
@@ -120,19 +122,19 @@ def engine.Ip.probe_allowed_loop
   (l6 : config.List Std.U128) (l7 : config.List Std.U128)
   (l8 : config.List Std.U128) (l9 : config.List config.Prefix6)
   (l10 : config.List Std.U32) (l11 : config.List Std.U128) (s1 : config.Set256)
-  (s2 : config.Set256) (s3 : config.Set256) (i7 : Std.U32) (i8 : Std.U32)
-  (i9 : Std.U32) (i10 : Std.U32) (i11 : Std.U32) (i12 : Std.U32)
-  (i13 : Std.U32) (i14 : Std.U8) (i15 : Std.U8) (i16 : Std.U32) (i17 : Std.U32)
-  (i18 : Std.U32) (b : Bool) (b1 : Bool) (b2 : Bool) (o : Option Std.U32)
-  (i19 : Std.U64) (a1 : Array Std.U8 32#usize) (source : types.Address)
+  (s2 : config.Set256) (s3 : config.Set256) (i8 : Std.U32) (i9 : Std.U32)
+  (i10 : Std.U32) (i11 : Std.U32) (i12 : Std.U32) (i13 : Std.U32)
+  (i14 : Std.U32) (i15 : Std.U8) (i16 : Std.U8) (i17 : Std.U32) (i18 : Std.U32)
+  (i19 : Std.U32) (b : Bool) (b1 : Bool) (b2 : Bool) (o : Option Std.U32)
+  (i20 : Std.U64) (a3 : Array Std.U8 32#usize) (source : types.Address)
   (destination : types.Address) (tos : Std.U8) (cleared : Bool)
-  (i20 : Std.Usize) :
+  (i21 : Std.Usize) :
   Result Bool
   := do
-  let i21 ← types.Rows.impl.len r
-  if i20 < i21
+  let i22 ← types.Rows.impl.len r
+  if i21 < i22
   then
-    let o1 ← types.Rows.get r i20
+    let o1 ← types.Rows.get r i21
     let blocked ←
       match o1 with
       | none => ok false
@@ -147,12 +149,16 @@ def engine.Ip.probe_allowed_loop
             error_credit := i4,
             error_send_credit := i5,
             received := q,
-            transmitted := q1,
+            outputs := q1,
+            transmitted := q2,
             icmp := d,
             delivered := l,
             delivered_chain := c,
             serials := a,
+            charges := a1,
             next_serial := i6,
+            handed := i7,
+            parked := a2,
             slots := l1,
             slot_chain := c1,
             fragments := l2,
@@ -175,34 +181,34 @@ def engine.Ip.probe_allowed_loop
                 upper4 := s1,
                 upper6 := s2,
                 known_option6 := s3,
-                mtu4 := i7,
-                mtu6 := i8,
-                emtu4 := i9,
-                emtu6 := i10,
-                timeout4 := i11,
-                slots := i12,
-                mdl_beyond_minute := i13,
-                default_ttl := i14,
-                default_hop_limit := i15,
-                error_rate := i16,
-                error_burst := i17,
-                probe_interval := i18,
+                mtu4 := i8,
+                mtu6 := i9,
+                emtu4 := i10,
+                emtu6 := i11,
+                timeout4 := i12,
+                slots := i13,
+                mdl_beyond_minute := i14,
+                default_ttl := i15,
+                default_hop_limit := i16,
+                error_rate := i17,
+                error_burst := i18,
+                probe_interval := i19,
                 unreachable6 := b,
                 discover4 := b1,
                 discover6 := b2,
                 pmtu_age := o,
-                state_budget := i19,
-                id_seed := a1
+                state_budget := i20,
+                id_seed := a3
               }
           } e source destination tos cleared
     if blocked
     then ok false
     else
-      let i22 ← i20 + 1#usize
-      engine.Ip.probe_allowed_loop bufferBufferInst i i1 i2 i3 s i4 i5 q q1 d l
-        c a i6 l1 c1 l2 d1 d2 r r1 r2 l3 l4 l5 l6 l7 l8 l9 l10 l11 s1 s2 s3 i7
-        i8 i9 i10 i11 i12 i13 i14 i15 i16 i17 i18 b b1 b2 o i19 a1 source
-        destination tos cleared i22
+      let i23 ← i21 + 1#usize
+      engine.Ip.probe_allowed_loop bufferBufferInst i i1 i2 i3 s i4 i5 q q1 q2
+        d l c a a1 i6 i7 a2 l1 c1 l2 d1 d2 r r1 r2 l3 l4 l5 l6 l7 l8 l9 l10 l11
+        s1 s2 s3 i8 i9 i10 i11 i12 i13 i14 i15 i16 i17 i18 i19 b b1 b2 o i20 a3
+        source destination tos cleared i23
   else ok true
 partial_fixpoint
 
@@ -224,18 +230,18 @@ def engine.Ip.probe_allowed
   then
     engine.Ip.probe_allowed_loop bufferBufferInst self.now self.storage
       self.ttl self.hop_limit self.ids self.error_credit self.error_send_credit
-      self.received self.transmitted self.icmp self.delivered
-      self.delivered_chain self.serials self.next_serial self.slots
-      self.slot_chain self.fragments self.recent self.sent self.paths
-      self.routes self.failed self.config.local4 self.config.broadcast4
-      self.config.groups4 self.config.own6 self.config.anycast6
-      self.config.groups6 self.config.on_link6 self.config.gateways4
-      self.config.gateways6 self.config.upper4 self.config.upper6
-      self.config.known_option6 self.config.mtu4 self.config.mtu6
-      self.config.emtu4 self.config.emtu6 self.config.timeout4
-      self.config.slots self.config.mdl_beyond_minute self.config.default_ttl
-      self.config.default_hop_limit self.config.error_rate
-      self.config.error_burst self.config.probe_interval
+      self.received self.outputs self.transmitted self.icmp self.delivered
+      self.delivered_chain self.serials self.charges self.next_serial
+      self.handed self.parked self.slots self.slot_chain self.fragments
+      self.recent self.sent self.paths self.routes self.failed
+      self.config.local4 self.config.broadcast4 self.config.groups4
+      self.config.own6 self.config.anycast6 self.config.groups6
+      self.config.on_link6 self.config.gateways4 self.config.gateways6
+      self.config.upper4 self.config.upper6 self.config.known_option6
+      self.config.mtu4 self.config.mtu6 self.config.emtu4 self.config.emtu6
+      self.config.timeout4 self.config.slots self.config.mdl_beyond_minute
+      self.config.default_ttl self.config.default_hop_limit
+      self.config.error_rate self.config.error_burst self.config.probe_interval
       self.config.unreachable6 self.config.discover4 self.config.discover6
       self.config.pmtu_age self.config.state_budget self.config.id_seed source
       destination tos cleared 0#usize

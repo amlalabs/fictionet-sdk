@@ -312,10 +312,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         let _ = self.paths.push(updated);
         if noticed {
-            let _ = self.received.push(Output::PathMtuChanged(notice));
+            let _ = self.hand_up(Output::PathMtuChanged(notice));
         }
         if let Some(e) = error {
-            let _ = self.received.push(e);
+            let _ = self.hand_up(e);
         }
         self.storage += charge;
         true
@@ -570,10 +570,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         let _ = self.paths.push(updated);
         if noticed {
-            let _ = self.received.push(Output::PathMtuChanged(notice));
+            let _ = self.hand_up(Output::PathMtuChanged(notice));
         }
         if let Some(e) = error {
-            let _ = self.received.push(e);
+            let _ = self.hand_up(e);
         }
         self.storage += charge;
         true

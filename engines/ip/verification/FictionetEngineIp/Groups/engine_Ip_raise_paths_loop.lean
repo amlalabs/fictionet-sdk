@@ -22,7 +22,7 @@ public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_route_tos
 public import FictionetEngineIp.Groups.types_Address_same
-public import FictionetEngineIp.Groups.engine_slot_storage
+public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.types_Rows_impl_len
 public import FictionetEngineIp.Groups.types_Rows_set
 public import FictionetEngineIp.Groups.engine_copy_path
@@ -53,11 +53,13 @@ def engine.Ip.raise_paths_loop
   (now : Std.U64) (i : Std.U64) (i1 : Std.U8) (i2 : Std.U8)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (i3 : Std.U64) (i4 : Std.U64)
-  (q : fictionet_core.queue.Queue (engine.Output B) Q)
-  (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
+  (q : fictionet_core.queue.Queue engine.Pending Q)
+  (q1 : fictionet_core.queue.Queue (engine.Output B) Q)
+  (q2 : fictionet_core.queue.Queue (engine.Frame B) Q)
   (d : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q)
   (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
-  (a : Array Std.U64 Q) (i5 : Std.U64)
+  (a : Array Std.U64 Q) (a1 : Array Std.U64 Q) (i5 : Std.U64) (i6 : Std.U64)
+  (a2 : Array (Option (engine.Delivery B)) Q)
   (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
   (l2 : types.Links (engine.Fragment B) F)
   (d1 : fictionet_core.deque.Deque engine.Recent H)
@@ -65,11 +67,11 @@ def engine.Ip.raise_paths_loop
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
   (r2 : types.Rows types.Address H) (c2 : config.Config)
   (source : types.Address) (destination : types.Address) (tos : Std.U8)
-  (mtu : Std.U32) (now1 : Std.U64) (i6 : Std.Usize) :
+  (mtu : Std.U32) (now1 : Std.U64) (i7 : Std.Usize) :
   Result (types.Rows engine.PathMtu H)
   := do
-  let i7 ← types.Rows.impl.len r
-  if i6 < i7
+  let i8 ← types.Rows.impl.len r
+  if i7 < i8
   then
     let (present, e) ←
       engine.Ip.path_at bufferBufferInst
@@ -82,12 +84,16 @@ def engine.Ip.raise_paths_loop
           error_credit := i3,
           error_send_credit := i4,
           received := q,
-          transmitted := q1,
+          outputs := q1,
+          transmitted := q2,
           icmp := d,
           delivered := l,
           delivered_chain := c,
           serials := a,
+          charges := a1,
           next_serial := i5,
+          handed := i6,
+          parked := a2,
           slots := l1,
           slot_chain := c1,
           fragments := l2,
@@ -97,20 +103,21 @@ def engine.Ip.raise_paths_loop
           routes := r1,
           failed := r2,
           config := c2
-        } i6
+        } i7
     let b ← engine.path_on e source destination tos
     let r3 ←
       if present && b
       then
         do
         let (_, r4) ←
-          types.Rows.set r i6
+          types.Rows.set r i7
             { e with mtu, last_increase := (some now1), probe_mtu := none }
         ok r4
       else ok r
-    let i8 ← i6 + 1#usize
-    engine.Ip.raise_paths_loop bufferBufferInst now i i1 i2 s i3 i4 q q1 d l c
-      a i5 l1 c1 l2 d1 d2 r3 r1 r2 c2 source destination tos mtu now1 i8
+    let i9 ← i7 + 1#usize
+    engine.Ip.raise_paths_loop bufferBufferInst now i i1 i2 s i3 i4 q q1 q2 d l
+      c a a1 i5 i6 a2 l1 c1 l2 d1 d2 r3 r1 r2 c2 source destination tos mtu
+      now1 i9
   else ok r
 partial_fixpoint
 
@@ -126,11 +133,11 @@ def engine.Ip.raise_paths
   let r ←
     engine.Ip.raise_paths_loop bufferBufferInst self.now self.storage 
       self.ttl self.hop_limit self.ids self.error_credit self.error_send_credit
-      self.received self.transmitted self.icmp self.delivered
-      self.delivered_chain self.serials self.next_serial self.slots
-      self.slot_chain self.fragments self.recent self.sent self.paths
-      self.routes self.failed self.config source destination tos mtu 
-      self.now 0#usize
+      self.received self.outputs self.transmitted self.icmp self.delivered
+      self.delivered_chain self.serials self.charges self.next_serial
+      self.handed self.parked self.slots self.slot_chain self.fragments
+      self.recent self.sent self.paths self.routes self.failed self.config
+      source destination tos mtu self.now 0#usize
   ok { self with paths := r }
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::probe_succeeded]:

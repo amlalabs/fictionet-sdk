@@ -22,8 +22,8 @@ public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
-public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.types_Links_get
+public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.engine_Ip_error_source
 public import FictionetEngineIp.Groups.types_Links_impl_next
@@ -119,13 +119,15 @@ def engine.Ip.due_reports_loop
   (i : Std.U64) (i1 : Std.U64) (i2 : Std.U8) (i3 : Std.U8)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (i4 : Std.U64) (i5 : Std.U64)
-  (q : fictionet_core.queue.Queue (engine.Output B) Q)
-  (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
+  (q : fictionet_core.queue.Queue engine.Pending Q)
+  (q1 : fictionet_core.queue.Queue (engine.Output B) Q)
+  (q2 : fictionet_core.queue.Queue (engine.Frame B) Q)
   (d : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q)
   (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
-  (a : Array Std.U64 Q) (i6 : Std.U64)
-  (l1 : types.Links (engine.Reassembly B) S) (row : Std.Usize) (i7 : Std.Usize)
-  (i8 : Std.Usize) (l2 : types.Links (engine.Fragment B) F)
+  (a : Array Std.U64 Q) (a1 : Array Std.U64 Q) (i6 : Std.U64) (i7 : Std.U64)
+  (a2 : Array (Option (engine.Delivery B)) Q)
+  (l1 : types.Links (engine.Reassembly B) S) (row : Std.Usize) (i8 : Std.Usize)
+  (i9 : Std.Usize) (l2 : types.Links (engine.Fragment B) F)
   (d1 : fictionet_core.deque.Deque engine.Recent H)
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
@@ -134,7 +136,7 @@ def engine.Ip.due_reports_loop
   (freed : Std.U64) (credit : Std.U64) (row1 : Std.Usize) (k : Std.Usize) :
   Result (Std.Usize × Std.U64 × Std.U64)
   := do
-  if k < i8
+  if k < i9
   then
     let e ←
       engine.Ip.expiry_at bufferBufferInst
@@ -147,14 +149,18 @@ def engine.Ip.due_reports_loop
           error_credit := i4,
           error_send_credit := i5,
           received := q,
-          transmitted := q1,
+          outputs := q1,
+          transmitted := q2,
           icmp := d,
           delivered := l,
           delivered_chain := c,
           serials := a,
+          charges := a1,
           next_serial := i6,
+          handed := i7,
+          parked := a2,
           slots := l1,
-          slot_chain := { head := row, tail := i7, len := i8 },
+          slot_chain := { head := row, tail := i8, len := i9 },
           fragments := l2,
           recent := d1,
           sent := d2,
@@ -168,24 +174,24 @@ def engine.Ip.due_reports_loop
       then
         do
         let freed2 ← freed + e.size
-        let (i9, i10, i11) ←
+        let (i10, i11, i12) ←
           if e.goes
           then
             do
             let reports2 ← reports + 1#usize
             let added2 ← added + e.octets
-            let i12 ← if e.ipv6
+            let i13 ← if e.ipv6
                         then credit - 1000#u64
                         else ok credit
-            ok (reports2, added2, i12)
+            ok (reports2, added2, i13)
           else ok (reports, added, credit)
-        ok (i9, i10, freed2, i11)
+        ok (i10, i11, freed2, i12)
       else ok (reports, added, freed, credit)
     let row2 ← types.Links.impl.next l1 row1
     let k1 ← k + 1#usize
-    engine.Ip.due_reports_loop bufferBufferInst i i1 i2 i3 s i4 i5 q q1 d l c a
-      i6 l1 row i7 i8 l2 d1 d2 r r1 r2 c1 now quote reports1 added1 freed1
-      credit1 row2 k1
+    engine.Ip.due_reports_loop bufferBufferInst i i1 i2 i3 s i4 i5 q q1 q2 d l
+      c a a1 i6 i7 a2 l1 row i8 i9 l2 d1 d2 r r1 r2 c1 now quote reports1
+      added1 freed1 credit1 row2 k1
   else ok (reports, added, freed)
 partial_fixpoint
 
@@ -202,12 +208,12 @@ def engine.Ip.due_reports
   let (reports, added, freed) ←
     engine.Ip.due_reports_loop bufferBufferInst self.now self.storage 
       self.ttl self.hop_limit self.ids self.error_credit self.error_send_credit
-      self.received self.transmitted self.icmp self.delivered
-      self.delivered_chain self.serials self.next_serial self.slots
-      self.slot_chain.head self.slot_chain.tail self.slot_chain.len
-      self.fragments self.recent self.sent self.paths self.routes self.failed
-      self.config now quote 0#usize 0#u64 0#u64 credit self.slot_chain.head
-      0#usize
+      self.received self.outputs self.transmitted self.icmp self.delivered
+      self.delivered_chain self.serials self.charges self.next_serial
+      self.handed self.parked self.slots self.slot_chain.head
+      self.slot_chain.tail self.slot_chain.len self.fragments self.recent
+      self.sent self.paths self.routes self.failed self.config now quote
+      0#usize 0#u64 0#u64 credit self.slot_chain.head 0#usize
   ok { reports, added, freed }
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::tick_reports]:

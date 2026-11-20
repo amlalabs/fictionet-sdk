@@ -138,12 +138,13 @@ def Moves {B : Type} {Q S F H : Usize} (a b : Nat) (s s' : engine.Ip B Q S F H) 
     (EntropyProofs.view s'.ids).pos ≤ (EntropyProofs.view s.ids).pos + b
 
 /-- `Moves` for a loop that hands back the engine's fields as a tuple: the
-fifth is the stream, the fourteenth the delivery serial. -/
-def MovesT {B : Type} {Q S F H : Usize} {α1 α2 α3 α4 α6 α7 α8 α9 α10 α11 α12 α13 ρ : Type}
+fifth is the stream, the sixteenth the delivery serial. -/
+def MovesT {B : Type} {Q S F H : Usize}
+    {α1 α2 α3 α4 α6 α7 α8 α9 α10 α11 α12 α13 α14 α15 ρ : Type}
     (a b : Nat) (s : engine.Ip B Q S F H)
     (t : α1 × α2 × α3 × α4 × fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20 ×
-      α6 × α7 × α8 × α9 × α10 × α11 × α12 × α13 × U64 × ρ) : Prop :=
-  t.2.2.2.2.2.2.2.2.2.2.2.2.2.1.val ≤ s.next_serial.val + a ∧
+      α6 × α7 × α8 × α9 × α10 × α11 × α12 × α13 × α14 × α15 × U64 × ρ) : Prop :=
+  t.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.val ≤ s.next_serial.val + a ∧
     (EntropyProofs.view t.2.2.2.2.1).pos ≤ (EntropyProofs.view s.ids).pos + b
 
 /-- `ID_DRAWS`, the draws `fresh_id` and `fresh_id6` make before they search. -/
@@ -364,6 +365,12 @@ theorem pc.HAdd.hAdd {ty : UScalarTy} (x y : UScalar ty) :
 
 variable {B Draft : Type} {Q S F H : Usize}
 
+theorem pc.engine.Ip.hand_up (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (o : engine.Output B) :
+    OkThen (fictionet_engine_ip.engine.Ip.hand_up bufferBufferInst self o) (fun r => Moves 0 0 self r.2) := by
+  unfold fictionet_engine_ip.engine.Ip.hand_up
+  pc_go
+
+
 /-! ## The stream
 
 A draw moves a ChaCha20 stream on by at most its length. `next_byte` moves
@@ -411,9 +418,9 @@ theorem pc.send.Ip.fresh_id (bufferBufferInst : buffer.Buffer B Draft) (self : e
   unfold fictionet_engine_ip.send.Ip.fresh_id
   pc_go
 
-theorem pc.send6.Ip.fresh_id6_loop (i : U64) (i1 : U64) (i2 : U8) (i3 : U8) (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (i4 : U64) (i5 : U64) (q : fictionet_core.queue.Queue (engine.Output B) Q) (q1 : fictionet_core.queue.Queue (engine.Frame B) Q) (d : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q) (l : types.Links (engine.Delivery B) Q) (c : types.Chain) (a : Array U64 Q) (i6 : U64) (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain) (l2 : types.Links (engine.Fragment B) F) (d1 : fictionet_core.deque.Deque engine.Recent H) (d2 : fictionet_core.deque.Deque (engine.Sent B) H) (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H) (r2 : types.Rows types.Address H) (c2 : config.Config) (source : U128) (destination : U128) :
+theorem pc.send6.Ip.fresh_id6_loop (i : U64) (i1 : U64) (i2 : U8) (i3 : U8) (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (i4 : U64) (i5 : U64) (q : fictionet_core.queue.Queue engine.Pending Q) (qo : fictionet_core.queue.Queue (engine.Output B) Q) (q1 : fictionet_core.queue.Queue (engine.Frame B) Q) (d : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q) (l : types.Links (engine.Delivery B) Q) (c : types.Chain) (a : Array U64 Q) (ac : Array U64 Q) (i6 : U64) (ih0 : U64) (ap : Array (Option (engine.Delivery B)) Q) (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain) (l2 : types.Links (engine.Fragment B) F) (d1 : fictionet_core.deque.Deque engine.Recent H) (d2 : fictionet_core.deque.Deque (engine.Sent B) H) (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H) (r2 : types.Rows types.Address H) (c2 : config.Config) (source : U128) (destination : U128) :
     ∀ (ids : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) (draws : U32) (id : U32),
-      OkThen (fictionet_engine_ip.send6.Ip.fresh_id6_loop i i1 i2 i3 s i4 i5 q q1 d l c a i6 l1 c1 l2 d1 d2 r r1 r2 c2 source destination ids draws id) (fun o => (o.map fun p => p.2.val).getD 0 ≤ max 8 draws.val) := by
+      OkThen (fictionet_engine_ip.send6.Ip.fresh_id6_loop i i1 i2 i3 s i4 i5 q qo q1 d l c a ac i6 ih0 ap l1 c1 l2 d1 d2 r r1 r2 c2 source destination ids draws id) (fun o => (o.map fun p => p.2.val).getD 0 ≤ max 8 draws.val) := by
   dspec_induction fictionet_engine_ip.send6.Ip.fresh_id6_loop
   intro f ih ids draws id
   simp only
@@ -645,6 +652,7 @@ theorem pc.receive.Ip.transport_error (bufferBufferInst : buffer.Buffer B Draft)
   unfold fictionet_engine_ip.receive.Ip.transport_error
   pc_go
 
+set_option maxHeartbeats 4000000 in
 theorem pc.pmtu.Ip.too_big4 (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) (c : engine.Control B) (release : Usize) :
     OkThen (fictionet_engine_ip.pmtu.Ip.too_big4 bufferBufferInst self c release) (fun r => Moves 0 0 self r.2) := by
   unfold fictionet_engine_ip.pmtu.Ip.too_big4
@@ -963,7 +971,7 @@ theorem pc.engine.Ip.step (bufferBufferInst : buffer.Buffer B Draft) (self : eng
 
 theorem pc.engine.Ip.take_received (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) :
     OkThen (fictionet_engine_ip.engine.Ip.take_received bufferBufferInst self) (fun r => Moves 0 0 self r.2) := by
-  unfold fictionet_engine_ip.engine.Ip.take_received
+  unfold fictionet_engine_ip.engine.Ip.take_received core.option.Option.take
   pc_go
 
 theorem pc.engine.Ip.take_transmitted (bufferBufferInst : buffer.Buffer B Draft) (self : engine.Ip B Q S F H) :

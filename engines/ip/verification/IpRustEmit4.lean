@@ -489,7 +489,7 @@ theorem refuse_first_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
   have small : (addr o.source).length + (addr o.destination).length +
       (held bytes o.options).length + (held bytes o.message.data).length < 2 ^ 64 := by
     omega
-  obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec s.received rxs rheld
+  obtain ⟨n, hn, hnv⟩ := Upper.len_spec bytes s rxs rheld
   have rowsM : m.received.length = rxs.length := by rw [hm, List.length_map]
   have emitRows : (m0.emit (.refused ((outgoing bytes o).request payload))).received.length =
       rxs.length + 1 := by
@@ -540,9 +540,9 @@ theorem refuse_first_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
       if b then
         let (_, d) ← fictionet_core.deque.Deque.pop_front s.icmp
         let self1 ← engine.Ip.release_storage inst { s with icmp := d } freed
-        let (_, q) ← fictionet_core.queue.Queue.push self1.received (engine.Output.Refused r)
-        let i2 ← self1.storage + charge
-        ok (true, { self1 with storage := i2, received := q })
+        let (_, self2) ← engine.Ip.hand_up inst self1 (engine.Output.Refused r)
+        let i2 ← self2.storage + charge
+        ok (true, { self2 with storage := i2 })
       else ok (false, s)) := by
     unfold send.Ip.refuse_first
     simp only [hn, bind_ok, full, ↓reduceIte, firstReq, firstCharge, hi1, hch]
@@ -557,14 +557,15 @@ theorem refuse_first_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
     obtain ⟨d', hpop, hd'⟩ := DequeProofs.pop_front_spec s.icmp (o :: xs) holds
     obtain ⟨v, hv, hvv⟩ := release_spec inst { s with icmp := d' } freed freedLe
     replace hvv : v.val = s.storage.val - freed.val := hvv
-    obtain ⟨res, q', push, cases⟩ := QueueProofs.push_spec s.received rxs rheld (.Refused r)
-    rcases cases with ⟨_, rfl, held'⟩ | ⟨long, -, -⟩
+    obtain ⟨res, s2, push, cases⟩ :=
+      hand_up_spec bytes inst { s with icmp := d', storage := v } rxs rheld (.Refused r)
+    rcases cases with ⟨_, rfl, ⟨q', q'', rfl⟩, held'⟩ | ⟨long, -, -⟩
     swap; · omega
     obtain ⟨total, ht, htv⟩ := add_ok v charge (by
       have hb : s.config.state_budget.val < 2 ^ 64 := by scalar_tac
       rw [hvv]; omega)
-    refine ⟨true, { s with icmp := d', storage := total, received := q' }, payload, ?_, rfl,
-      HandlesStep.of_same rfl rfl rfl rfl, enc, ?_⟩
+    refine ⟨true, { s with icmp := d', storage := total, received := q', outputs := q'' }, payload,
+      ?_, rfl, HandlesStep.of_same rfl rfl rfl rfl, enc, ?_⟩
     · simp [hpop, hv, push, ht]
     simp only [↓reduceIte]
     have storageEq : (m0.emit (.refused ((outgoing bytes o).request payload))).storage =
@@ -583,7 +584,8 @@ theorem refuse_first_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
       { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
         errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
         sizes := rel.sizes
-        received := ⟨rxs ++ [.Refused r], held', by
+        received := ⟨rxs ++ [.Refused r],
+            Upper.of_fields bytes _ held' rfl rfl rfl rfl rfl rfl rfl rfl rfl, by
             simp [IpSpec.Machine.emit, hm0, hm, outR], by
             intro x hx
             rcases List.mem_append.mp hx with hx | hx
