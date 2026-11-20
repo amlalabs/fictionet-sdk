@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
-public import FictionetProtoHttp1.Groups.http1_class_BLOCK
+public import FictionetProtoHttp1.Groups.http1_class_scan_loop
 public import FictionetProtoHttp1.Groups.http1_uri_pct_encoded
 public import FictionetProtoHttp1.Groups.http1_uri_NameByte
 @[expose] public section
