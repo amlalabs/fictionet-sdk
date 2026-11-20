@@ -10,7 +10,7 @@
 //! on receipt and emitted as zero. IPv6 framing and neighbor state belong
 //! to the caller.
 
-use fictionet_codec::parse::{Borrowed, Bytewise, Seq};
+use fictionet_codec::parse::{Bytewise, Seq};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::emit::{PutBytes, room};
@@ -199,9 +199,8 @@ impl core::fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
+#[inline]
 fn checksum(envelope: Envelope) -> fictionet_codec::checksum::Internet {
-    let mut sum = fictionet_codec::checksum::Internet::new();
-    sum.step(Time(0), &mut Piece::new(envelope.source.to_be_bytes()));
     let destination = if envelope.extension_length == 0 {
         envelope.destination
     } else {
@@ -210,24 +209,28 @@ fn checksum(envelope: Envelope) -> fictionet_codec::checksum::Internet {
             None => envelope.destination,
         }
     };
-    sum.step(Time(0), &mut Piece::new(destination.to_be_bytes()));
-    sum.step(Time(0), &mut Piece::new([0, 58]));
+    let mut sum = fictionet_codec::checksum::Internet::new();
+    sum.run(&envelope.source.to_be_bytes());
+    sum.run(&destination.to_be_bytes());
+    sum.run(&[0, 58]);
     sum
 }
 
+#[inline]
 fn checksum_value(
     mut sum: fictionet_codec::checksum::Internet,
     length: usize,
 ) -> Result<u16, Error> {
     let word = length as u32;
     if length % 2 != 0 {
-        sum.step(Time(0), &mut Piece::new([0]));
+        sum.run(&[0]);
     }
-    sum.step(Time(0), &mut Piece::new(word.to_be_bytes()));
+    sum.run(&word.to_be_bytes());
     Ok(sum.value())
 }
 
 /// The option types used by each message, from RFC 4861 sections 4 and 9.
+#[inline]
 fn uses_option(header: Header, kind: u8) -> bool {
     match header {
         Header::RouterSolicitation | Header::NeighborSolicitation { .. } => kind == 1,
@@ -249,6 +252,7 @@ fn option_type(option: NdOption) -> u8 {
 }
 
 /// Whether the option's fixed format has the advertised number of units.
+#[inline]
 fn option_shape(kind: u8, units: u8) -> bool {
     match kind {
         option::SOURCE_LINK_LAYER | option::TARGET_LINK_LAYER | option::MTU => units == 1,
@@ -259,6 +263,7 @@ fn option_shape(kind: u8, units: u8) -> bool {
 
 /// A zero length always discards the message. A malformed option used by
 /// this kind also discards it; an unused one retains only its raw span.
+#[inline]
 fn receive_option(header: Header, kind: u8, units: u8) -> Result<bool, Error> {
     if units == 0 {
         return Err(Error::OptionLength);
@@ -272,6 +277,7 @@ fn receive_option(header: Header, kind: u8, units: u8) -> Result<bool, Error> {
     Ok(false)
 }
 
+#[inline]
 fn deliver_option(
     header: Header,
     option: NdOption,
@@ -305,6 +311,7 @@ fn deliver_option(
 
 /// RFC 4861 section 4.6.2 limits Prefix Length to 128 and ignores the
 /// reserved trailing prefix bits. Malformed used options discard the message.
+#[inline]
 fn received_option(header: Header, option: NdOption) -> Result<NdOption, Error> {
     match option {
         NdOption::PrefixInformation(mut prefix) => {
@@ -321,6 +328,102 @@ fn received_option(header: Header, option: NdOption) -> Result<NdOption, Error> 
         }
         other => Ok(other),
     }
+}
+
+/// A whole option as the receiver takes it: the checks of
+/// `received_option`, then whether this message delivers it.
+#[inline]
+fn delivered<R: ReceiverView>(
+    receiver: &Option<R>,
+    header: Header,
+    option: NdOption,
+) -> Result<(NdOption, bool), Error> {
+    match receiver {
+        Some(receiver) => {
+            let option = received_option(header, option)?;
+            let deliver =
+                deliver_option(header, option, receiver.role(), receiver.configured_mtu());
+            Ok((option, deliver))
+        }
+        None => Ok((option, true)),
+    }
+}
+
+/// The option a type starts, before its length and body, in a message
+/// from `source` with fixed header `header`.
+#[inline]
+fn option_started(source: u128, header: Header, byte: u8) -> Result<NdOption, Error> {
+    Ok(match byte {
+        option::SOURCE_LINK_LAYER => {
+            if (source == 0)
+                & matches!(
+                    header,
+                    Header::RouterSolicitation | Header::NeighborSolicitation { .. }
+                )
+            {
+                return Err(Error::SourceLinkLayer);
+            }
+            NdOption::SourceLinkLayer([0; 6])
+        }
+        option::TARGET_LINK_LAYER => NdOption::TargetLinkLayer([0; 6]),
+        option::PREFIX_INFORMATION => NdOption::PrefixInformation(PrefixInformation {
+            prefix_len: 0,
+            on_link: false,
+            autonomous: false,
+            valid_lifetime: 0,
+            preferred_lifetime: 0,
+            prefix: 0,
+        }),
+        option::REDIRECTED_HEADER => NdOption::RedirectedHeader(Span::EMPTY),
+        option::MTU => NdOption::Mtu(0),
+        kind => NdOption::Unknown {
+            kind,
+            data: Span::EMPTY,
+        },
+    })
+}
+
+/// The option its type and length give, from its first byte at `start`,
+/// and its size in octets: the length checks and the data spans.
+#[inline]
+fn option_sized(
+    sending: bool,
+    header: Header,
+    option: NdOption,
+    start: usize,
+    kind: u8,
+    units: u8,
+) -> Result<(NdOption, usize), Error> {
+    if sending {
+        if !option_shape(kind, units) {
+            return Err(Error::OptionLength);
+        }
+    }
+    let mut option = option;
+    if !receive_option(header, kind, units)? {
+        option = NdOption::Unknown {
+            kind,
+            data: Span::EMPTY,
+        };
+    }
+    let size = usize::from(units).checked_mul(8).ok_or(Error::Length)?;
+    let end = start.checked_add(size).ok_or(Error::Length)?;
+    match &mut option {
+        NdOption::RedirectedHeader(span) => {
+            *span = Span {
+                start: start.checked_add(8).ok_or(Error::Length)?,
+                end,
+            }
+        }
+        NdOption::Unknown { data, .. } => {
+            *data = Span {
+                start: start.checked_add(2).ok_or(Error::Length)?,
+                end,
+            }
+        }
+        _ => {}
+    }
+    Ok((option, size))
 }
 
 pub struct Message<R: ReceiverView> {
@@ -374,35 +477,48 @@ impl<R: ReceiverView> Message<R> {
     }
     fn header_byte(&mut self, byte: u8) -> Result<(), Error> {
         if let Some(header) = self.fixed.byte(byte)? {
-            validate_header(header, self.envelope)?;
-            if let Some(receiver) = &self.receiver {
-                match header {
-                    Header::RouterSolicitation if receiver.role() == Role::Host => {
+            self.accept_header(header)?;
+        }
+        Ok(())
+    }
+    /// A whole fixed header: the checks of RFC 4861 sections 6.1 and 7.1
+    /// and the receiver's, then the header event. The finished header
+    /// parser is dropped.
+    fn accept_header(&mut self, header: Header) -> Result<(), Error> {
+        self.check_header(header)?;
+        self.header = header;
+        self.header_done = true;
+        self.fixed = fixed::Fixed::Start;
+        self.out = Some(Ok(Fed::More(Event::Header(header))));
+        Ok(())
+    }
+    #[inline]
+    fn check_header(&self, header: Header) -> Result<(), Error> {
+        validate_header(header, self.envelope)?;
+        if let Some(receiver) = &self.receiver {
+            match header {
+                Header::RouterSolicitation if receiver.role() == Role::Host => {
+                    return Err(Error::Receiver);
+                }
+                Header::NeighborSolicitation { target } => {
+                    if !(receiver.valid(target)
+                        | receiver.proxied(target)
+                        | receiver.tentative(target))
+                    {
                         return Err(Error::Receiver);
                     }
-                    Header::NeighborSolicitation { target } => {
-                        if !(receiver.valid(target)
-                            | receiver.proxied(target)
-                            | receiver.tentative(target))
-                        {
-                            return Err(Error::Receiver);
-                        }
-                    }
-                    Header::Redirect { destination, .. } => {
-                        if receiver.role() == Role::Router {
-                            return Err(Error::Receiver);
-                        }
-                        match receiver.first_hop(destination) {
-                            Some(first_hop) if first_hop == self.envelope.source => {}
-                            _ => return Err(Error::Receiver),
-                        }
-                    }
-                    _ => {}
                 }
+                Header::Redirect { destination, .. } => {
+                    if receiver.role() == Role::Router {
+                        return Err(Error::Receiver);
+                    }
+                    match receiver.first_hop(destination) {
+                        Some(first_hop) if first_hop == self.envelope.source => {}
+                        _ => return Err(Error::Receiver),
+                    }
+                }
+                _ => {}
             }
-            self.header = header;
-            self.header_done = true;
-            self.out = Some(Ok(Fed::More(Event::Header(header))));
         }
         Ok(())
     }
@@ -414,99 +530,142 @@ impl<R: ReceiverView> Message<R> {
         }
         self.option_have = self.option_have.checked_add(1).ok_or(Error::Length)?;
         if (self.option_have >= 2) & (self.option_have == self.option_size) {
-            self.option_have = 0;
-            let mut deliver = true;
-            if let Some(receiver) = &self.receiver {
-                self.option = received_option(self.header, self.option)?;
-                deliver = deliver_option(
-                    self.header,
-                    self.option,
-                    receiver.role(),
-                    receiver.configured_mtu(),
-                );
-            }
-            if deliver {
-                self.out = Some(Ok(Fed::More(Event::Option(self.option))));
-            }
+            self.finish_option(self.option)?;
         }
         Ok(())
     }
+    /// A whole option: the receiver's checks, then its event if this
+    /// message delivers it. The finished body parser is dropped.
+    fn finish_option(&mut self, option: NdOption) -> Result<(), Error> {
+        let (option, deliver) = self.delivered(option)?;
+        self.option = option;
+        self.option_have = 0;
+        self.option_fields = option_fixed::Fields::Ignore;
+        if deliver {
+            self.out = Some(Ok(Fed::More(Event::Option(option))));
+        }
+        Ok(())
+    }
+    #[inline]
+    fn delivered(&self, option: NdOption) -> Result<(NdOption, bool), Error> {
+        delivered(&self.receiver, self.header, option)
+    }
+    #[inline]
+    fn option_started(&self, byte: u8) -> Result<NdOption, Error> {
+        option_started(self.envelope.source, self.header, byte)
+    }
+    #[inline]
+    fn option_sized(
+        &self,
+        option: NdOption,
+        start: usize,
+        kind: u8,
+        units: u8,
+    ) -> Result<(NdOption, usize), Error> {
+        option_sized(self.sending, self.header, option, start, kind, units)
+    }
     /// The option's first byte: its type.
     fn option_kind(&mut self, byte: u8) -> Result<(), Error> {
-        self.option_fields = option_fixed::Fields::start(byte)?;
+        self.option_fields = option_fixed::Fields::start(byte);
         self.option_start = self.total.checked_sub(1).ok_or(Error::Length)?;
-        self.option = match byte {
-            option::SOURCE_LINK_LAYER => {
-                if (self.envelope.source == 0)
-                    & matches!(
-                        self.header,
-                        Header::RouterSolicitation | Header::NeighborSolicitation { .. }
-                    )
-                {
-                    return Err(Error::SourceLinkLayer);
-                }
-                NdOption::SourceLinkLayer([0; 6])
-            }
-            option::TARGET_LINK_LAYER => NdOption::TargetLinkLayer([0; 6]),
-            option::PREFIX_INFORMATION => NdOption::PrefixInformation(PrefixInformation {
-                prefix_len: 0,
-                on_link: false,
-                autonomous: false,
-                valid_lifetime: 0,
-                preferred_lifetime: 0,
-                prefix: 0,
-            }),
-            option::REDIRECTED_HEADER => NdOption::RedirectedHeader(Span::EMPTY),
-            option::MTU => NdOption::Mtu(0),
-            kind => NdOption::Unknown {
-                kind,
-                data: Span::EMPTY,
-            },
-        };
+        self.option = self.option_started(byte)?;
         Ok(())
     }
     /// The option's second byte: its length in units of 8 octets.
     fn option_length(&mut self, byte: u8) -> Result<(), Error> {
-        let header = self.option_fields.header(byte)?;
-        let kind = header.kind;
-        let units = header.units;
-        if self.sending {
-            if !option_shape(kind, units) {
-                return Err(Error::OptionLength);
-            }
-        }
-        if !receive_option(self.header, kind, units)? {
-            self.option = NdOption::Unknown {
-                kind,
-                data: Span::EMPTY,
-            };
-        }
-        self.option_fields = option_fixed::Fields::body(self.option);
-        self.option_size = usize::from(units).checked_mul(8).ok_or(Error::Length)?;
-        let end = self
-            .option_start
-            .checked_add(self.option_size)
-            .ok_or(Error::Length)?;
-        match &mut self.option {
-            NdOption::RedirectedHeader(span) => {
-                *span = Span {
-                    start: self.option_start.checked_add(8).ok_or(Error::Length)?,
-                    end,
-                }
-            }
-            NdOption::Unknown { data, .. } => {
-                *data = Span {
-                    start: self.option_start.checked_add(2).ok_or(Error::Length)?,
-                    end,
-                }
-            }
-            _ => {}
-        }
+        let (kind, units) = self.option_fields.header(byte)?;
+        let (option, size) = self.option_sized(self.option, self.option_start, kind, units)?;
+        self.option = option;
+        self.option_fields = option_fixed::Fields::body(option);
+        self.option_size = size;
         Ok(())
+    }
+    /// The whole fixed header at the start of `bytes`, read from the slice,
+    /// and the count of bytes it takes. `None`, with nothing changed, when
+    /// `bytes` stop inside it or the bytes would be refused: the byte path
+    /// then takes them and says why.
+    #[inline]
+    fn run_header(&mut self, bytes: &[u8]) -> Option<usize> {
+        let Some((Ok(Some(header)), size)) = fixed::whole(bytes) else {
+            return None;
+        };
+        let Ok(()) = self.check_header(header) else {
+            return None;
+        };
+        let Some(total) = self.total.checked_add(size) else {
+            return None;
+        };
+        if total > MAX_MESSAGE {
+            return None;
+        }
+        let Some(whole) = bytes.get(..size) else {
+            return None;
+        };
+        self.sum.run(whole);
+        self.total = total;
+        self.header = header;
+        self.header_done = true;
+        self.fixed = fixed::Fixed::Start;
+        self.out = Some(Ok(Fed::More(Event::Header(header))));
+        Some(size)
+    }
+    /// One whole option at the start of `bytes`, read from the slice, and
+    /// the count of bytes it takes, on the same terms as `run_header`.
+    #[inline]
+    fn run_option(&mut self, bytes: &[u8]) -> Option<usize> {
+        if bytes.len() < 2 {
+            return None;
+        }
+        let kind = bytes[0];
+        let units = bytes[1];
+        let start = self.total;
+        let Ok(started) = self.option_started(kind) else {
+            return None;
+        };
+        let Ok((sized, size)) = self.option_sized(started, start, kind, units) else {
+            return None;
+        };
+        // A length of at least one unit: an option ends after its body,
+        // never at its length octet.
+        if size < 8 {
+            return None;
+        }
+        let Some(total) = start.checked_add(size) else {
+            return None;
+        };
+        if total > MAX_MESSAGE {
+            return None;
+        }
+        let Some(whole) = bytes.get(..size) else {
+            return None;
+        };
+        let Some(body) = whole.get(2..) else {
+            return None;
+        };
+        let Some(fields) = body.get(..option_fixed::fixed_len(sized)) else {
+            return None;
+        };
+        let Some(Ok(found)) = option_fixed::whole(sized, fields, self.sending) else {
+            return None;
+        };
+        let Ok((option, deliver)) = self.delivered(found) else {
+            return None;
+        };
+        self.sum.run(whole);
+        self.total = total;
+        self.option_start = start;
+        self.option_size = size;
+        self.option = option;
+        self.option_have = 0;
+        self.option_fields = option_fixed::Fields::Ignore;
+        if deliver {
+            self.out = Some(Ok(Fed::More(Event::Option(option))));
+        }
+        Some(size)
     }
     /// The option's later bytes.
     fn option_body(&mut self, byte: u8) -> Result<(), Error> {
-        if let Some(option) = self.option_fields.byte(byte, self.sending)? {
+        if let Some(option) = self.option_fields.byte(self.option, byte, self.sending)? {
             self.option = option;
         }
         Ok(())
@@ -543,6 +702,35 @@ impl<R: ReceiverView> Bytewise for Message<R> {
             self.done = true;
             self.out = Some(Err(error));
         }
+    }
+
+    /// Takes the fixed header, then whole options, each read from the
+    /// slice with one checksum run over its bytes, until an event waits.
+    /// A header or option that `bytes` cut, one met partway through, and
+    /// one the byte path would refuse are left to the byte path.
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        let mut taken = 0;
+        while !self.full() {
+            let Some(rest) = bytes.get(taken..) else {
+                return taken;
+            };
+            let step = if !self.header_done {
+                if self.fixed.is_start() {
+                    self.run_header(rest)
+                } else {
+                    None
+                }
+            } else if self.option_have == 0 {
+                self.run_option(rest)
+            } else {
+                None
+            };
+            match step {
+                Some(size) => taken += size,
+                None => return taken,
+            }
+        }
+        taken
     }
 }
 impl<R: ReceiverView> SM<u8> for Message<R> {
@@ -765,6 +953,7 @@ impl<R: ReceiverView> Parse for Message<R> {
         }
     }
 }
+#[inline]
 fn validate_header(header: Header, envelope: Envelope) -> Result<(), Error> {
     match header {
         Header::RouterSolicitation => {}
@@ -999,10 +1188,7 @@ impl<'a> PutMessage<'a> {
         }
         let total = length.checked_add(options.len()).ok_or(Error::Length)?;
         let mut sum = checksum(envelope);
-        sum.step(
-            Time(0),
-            &mut Piece::new(Borrowed(b.get(..length).ok_or(Error::Length)?)),
-        );
+        sum.run(b.get(..length).ok_or(Error::Length)?);
         let mut parser = Message::raw(envelope)?;
         parser.header = header;
         parser.header_done = true;

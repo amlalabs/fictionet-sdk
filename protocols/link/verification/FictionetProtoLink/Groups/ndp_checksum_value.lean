@@ -2,9 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
-public import FictionetCodec.Groups.checksum_Internet_Insts_Fictionet_coreSMU8_step
-public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_next
-public import FictionetCore.Groups.piece_Piece_new
 public import FictionetProtoLink.Groups.ndp_Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -35,23 +32,17 @@ def ndp.checksum_value
     if i != 0#usize
     then
       do
-      let p ←
-        fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice
-          Std.U8 1#usize) (Array.make 1#usize [ 0#u8 ])
-      let (_, sum2, _) ←
-        fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
-          (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-          (Array.Insts.CoreConvertAsRefSlice Std.U8 1#usize)) sum 0#u64 p
+      let s ← lift (Array.to_slice (Array.make 1#usize [ 0#u8 ]))
+      let (_, sum2) ←
+        fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+          sum s
       ok sum2
     else ok sum
   let a ← lift (core.num.U32.to_be_bytes word)
-  let p ←
-    fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
-      4#usize) a
-  let (_, sum2, _) ←
-    fictionet_codec.checksum.Internet.Insts.Fictionet_coreSMU8.step
-      (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-      (Array.Insts.CoreConvertAsRefSlice Std.U8 4#usize)) sum1 0#u64 p
+  let s ← lift (Array.to_slice a)
+  let (_, sum2) ←
+    fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+      sum1 s
   let i1 ← fictionet_codec.checksum.Internet.value sum2
   ok (core.result.Result.Ok i1)
 

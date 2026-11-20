@@ -1,6 +1,6 @@
 //! Fixed option fields from RFC 4861 section 4.6 and RFC 2464 section 6.
 
-use super::{Error, NdOption, PrefixInformation, fixed};
+use super::{Error, NdOption, PrefixInformation};
 use fictionet_codec::error::Flaw;
 use fictionet_codec::{Layout, layout};
 
@@ -42,101 +42,164 @@ layout! {
     }
 }
 
+/// The longest fixed part of an option body: Prefix Information's 30
+/// octets after the type and length.
+pub(super) const FIXED_MAX: usize = 30;
+
+/// The octets of an option's fixed fields after its type and length
+/// (RFC 4861 section 4.6, RFC 2464 section 6): the rest of a body is data.
+#[inline]
+pub(super) fn fixed_len(option: NdOption) -> usize {
+    match option {
+        NdOption::SourceLinkLayer(_)
+        | NdOption::TargetLinkLayer(_)
+        | NdOption::Mtu(_)
+        | NdOption::RedirectedHeader(_) => 6,
+        NdOption::PrefixInformation(_) => FIXED_MAX,
+        NdOption::Unknown { .. } => 0,
+    }
+}
+
+/// Where the byte path is inside an option: after its type, or gathering
+/// its fixed fields, which `whole` then reads as the slice path does.
 pub(super) enum Fields {
     Ignore,
-    Header(<OptionHeader as Layout<'static>>::Parser),
-    Link {
-        source: bool,
-        parser: <LinkBody as Layout<'static>>::Parser,
-    },
-    Prefix(<PrefixBody as Layout<'static>>::Parser),
-    Mtu(<MtuBody as Layout<'static>>::Parser),
-    Redirect(<RedirectBody as Layout<'static>>::Parser),
+    Kind(u8),
+    Body { have: usize, bytes: [u8; FIXED_MAX] },
 }
 
 impl Fields {
-    pub(super) fn start(byte: u8) -> Result<Self, Error> {
-        let mut parser = OptionHeader::parser();
-        match fixed::read(&mut parser, byte)? {
-            None => Ok(Self::Header(parser)),
-            Some(_) => Err(Error::Cut),
-        }
+    pub(super) fn start(byte: u8) -> Self {
+        Self::Kind(byte)
     }
 
-    pub(super) fn header(&mut self, byte: u8) -> Result<OptionHeader, Error> {
+    /// The option's type and length, at its second octet.
+    pub(super) fn header(&self, byte: u8) -> Result<(u8, u8), Error> {
         match self {
-            Self::Header(parser) => match fixed::read(parser, byte)? {
-                Some(header) => Ok(header),
-                None => Err(Error::Cut),
-            },
+            Self::Kind(kind) => Ok((*kind, byte)),
             _ => Err(Error::Cut),
         }
     }
 
-    pub(super) fn body(value: NdOption) -> Self {
-        match value {
-            NdOption::SourceLinkLayer(_) => Self::Link {
-                source: true,
-                parser: LinkBody::parser(),
-            },
-            NdOption::TargetLinkLayer(_) => Self::Link {
-                source: false,
-                parser: LinkBody::parser(),
-            },
-            NdOption::PrefixInformation(_) => Self::Prefix(PrefixBody::parser()),
-            NdOption::Mtu(_) => Self::Mtu(MtuBody::parser()),
-            NdOption::RedirectedHeader(_) => Self::Redirect(RedirectBody::parser()),
-            NdOption::Unknown { .. } => Self::Ignore,
+    pub(super) fn body(option: NdOption) -> Self {
+        if fixed_len(option) == 0 {
+            Self::Ignore
+        } else {
+            Self::Body {
+                have: 0,
+                bytes: [0; FIXED_MAX],
+            }
         }
     }
 
-    pub(super) fn byte(&mut self, byte: u8, sending: bool) -> Result<Option<NdOption>, Error> {
+    /// One octet of the body of `option`: the option its fixed fields give
+    /// once they are all in.
+    pub(super) fn byte(
+        &mut self,
+        option: NdOption,
+        byte: u8,
+        sending: bool,
+    ) -> Result<Option<NdOption>, Error> {
         match self {
             Self::Ignore => Ok(None),
-            Self::Header(_) => Err(Error::Cut),
-            Self::Link { source, parser } => match fixed::read(parser, byte)? {
-                None => Ok(None),
-                Some(wire) => Ok(Some(if *source {
-                    NdOption::SourceLinkLayer(wire.address)
-                } else {
-                    NdOption::TargetLinkLayer(wire.address)
-                })),
-            },
-            Self::Prefix(parser) => match fixed::read(parser, byte)? {
-                None => Ok(None),
-                Some(wire) => {
-                    if sending {
-                        sent_prefix(&wire)?;
-                    }
-                    Ok(Some(NdOption::PrefixInformation(PrefixInformation {
-                        prefix_len: wire.prefix_len,
-                        on_link: wire.flags & 0x80 != 0,
-                        autonomous: wire.flags & 0x40 != 0,
-                        valid_lifetime: wire.valid_lifetime,
-                        preferred_lifetime: wire.preferred_lifetime,
-                        prefix: u128::from_be_bytes(wire.prefix),
-                    })))
+            Self::Kind(_) => Err(Error::Cut),
+            Self::Body { have, bytes } => {
+                let at = *have;
+                if at >= FIXED_MAX {
+                    return Err(Error::Cut);
                 }
-            },
-            Self::Mtu(parser) => match fixed::read(parser, byte)? {
-                None => Ok(None),
-                Some(wire) => {
-                    if sending && wire.reserved != 0 {
-                        return Err(Error::Reserved);
-                    }
-                    Ok(Some(NdOption::Mtu(wire.mtu)))
+                bytes[at] = byte;
+                let count = at + 1;
+                *have = count;
+                if count < fixed_len(option) {
+                    return Ok(None);
                 }
-            },
-            Self::Redirect(parser) => {
-                if let Some(wire) = fixed::read(parser, byte)? {
-                    if sending && ((wire.reserved != 0) || wire.reserved_more != 0) {
-                        return Err(Error::Reserved);
-                    }
-                    *self = Self::Ignore;
+                let found = whole(option, &bytes[..count], sending);
+                *self = Self::Ignore;
+                match found {
+                    Some(Ok(option)) => Ok(Some(option)),
+                    Some(Err(error)) => Err(error),
+                    None => Err(Error::Cut),
                 }
-                Ok(None)
             }
         }
+    }
+}
+
+#[inline]
+fn link(source: bool, wire: &LinkBody) -> NdOption {
+    if source {
+        NdOption::SourceLinkLayer(wire.address)
+    } else {
+        NdOption::TargetLinkLayer(wire.address)
+    }
+}
+
+#[inline]
+fn prefix(wire: &PrefixBody, sending: bool) -> Result<NdOption, Error> {
+    if sending {
+        sent_prefix(wire)?;
+    }
+    Ok(NdOption::PrefixInformation(PrefixInformation {
+        prefix_len: wire.prefix_len,
+        on_link: wire.flags & 0x80 != 0,
+        autonomous: wire.flags & 0x40 != 0,
+        valid_lifetime: wire.valid_lifetime,
+        preferred_lifetime: wire.preferred_lifetime,
+        prefix: u128::from_be_bytes(wire.prefix),
+    }))
+}
+
+#[inline]
+fn mtu(wire: &MtuBody, sending: bool) -> Result<NdOption, Error> {
+    if sending && wire.reserved != 0 {
+        return Err(Error::Reserved);
+    }
+    Ok(NdOption::Mtu(wire.mtu))
+}
+
+#[inline]
+fn redirect(wire: &RedirectBody, sending: bool) -> Result<(), Error> {
+    if sending && ((wire.reserved != 0) || wire.reserved_more != 0) {
+        return Err(Error::Reserved);
+    }
+    Ok(())
+}
+
+/// The option after its whole body, read straight from `body` (the bytes
+/// after the type and length): what `Fields::body(option)` gives, byte by
+/// byte, at the option's last byte. `None` when `body` stops inside the
+/// fixed fields.
+#[inline]
+pub(super) fn whole(
+    option: NdOption,
+    body: &[u8],
+    sending: bool,
+) -> Option<Result<NdOption, Error>> {
+    match option {
+        NdOption::SourceLinkLayer(_) | NdOption::TargetLinkLayer(_) => match LinkBody::read(body) {
+            Some((wire, _)) => Some(Ok(link(
+                matches!(option, NdOption::SourceLinkLayer(_)),
+                &wire,
+            ))),
+            None => None,
+        },
+        NdOption::PrefixInformation(_) => match PrefixBody::read(body) {
+            Some((wire, _)) => Some(prefix(&wire, sending)),
+            None => None,
+        },
+        NdOption::Mtu(_) => match MtuBody::read(body) {
+            Some((wire, _)) => Some(mtu(&wire, sending)),
+            None => None,
+        },
+        NdOption::RedirectedHeader(_) => match RedirectBody::read(body) {
+            Some((wire, _)) => Some(match redirect(&wire, sending) {
+                Ok(()) => Ok(option),
+                Err(error) => Err(error),
+            }),
+            None => None,
+        },
+        NdOption::Unknown { .. } => Some(Ok(option)),
     }
 }
 
