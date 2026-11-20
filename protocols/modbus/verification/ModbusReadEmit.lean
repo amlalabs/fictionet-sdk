@@ -5,16 +5,13 @@ open fictionet_codec fictionet_proto_modbus CodecMeaning Wire
 
 namespace ModbusReadEmit
 
-local notation "RL" => modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw
+open ModbusHeader (word)
 
-abbrev ReadEmitter := parse.Seq (emit.PutUint parse.Be 1#usize)
-  (parse.Seq (emit.PutUint parse.Be 2#usize) (emit.PutUint parse.Be 2#usize))
-def emitter : emit.Emit ReadEmitter := parse.Seq.Insts.Fictionet_codecEmitEmit
-  (emit.PutUint.Insts.Fictionet_codecEmitEmit 1#usize parse.Be.Insts.Fictionet_codecParseEndian)
-  (RL).emitEmitInst
+abbrev ReadEmitter := emit.PutArray 5#usize
+def emitter : emit.Emit ReadEmitter := emit.PutArray.Insts.Fictionet_codecEmitEmit 5#usize
 
 def request (f : modbus.ReadFunction) (r : modbus.ReadRange) : Modbus.Request :=
-  ModbusReadSpec.request (ModbusRead.functionCode f) r.start.val r.quantity.val
+  ModbusReadSpec.request (ModbusRead.functionCode f) (word r.start).val (word r.quantity).val
 
 theorem codes (f : modbus.ReadFunction) : ModbusRead.functionCode f = 1 ∨
     ModbusRead.functionCode f = 2 ∨ ModbusRead.functionCode f = 3 ∨ ModbusRead.functionCode f = 4 := by
@@ -42,32 +39,28 @@ theorem encode_read_refines (f : modbus.ReadFunction) (range : modbus.ReadRange)
       rw [hc] at hv
       cases error <;> cases hv
   | Ok found =>
-      have hfields : ModbusReadSpec.fields (ModbusRead.functionCode f) range.start.val range.quantity.val =
+      have hfields : ModbusReadSpec.fields (ModbusRead.functionCode f) (word range.start).val (word range.quantity).val =
           .ok (request f found) := hv.symm
       have heq : request f found = request f range := ModbusReadSpec.fields_result hfields
-      simp only [read_code_spec, lift, bind_ok]
-      obtain ⟨head, hhead, hhw⟩ := u8_emitter (Wire.byte (ModbusRead.functionCode f))
-        (Array.to_slice (Std.Array.empty U8))
-      have hhead' : U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.emitter
-          (Wire.byte (ModbusRead.functionCode f)) (Array.to_slice (Std.Array.empty U8)) = ok (.Ok head) := hhead
-      simp only [hhead', bind_ok]
-      obtain ⟨body, hbody, hbw⟩ := ModbusReadRange.range_emitter found (Array.to_slice (Std.Array.empty U8))
-      have hbody' : modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.emitter
-          found (Array.to_slice (Std.Array.empty U8)) = ok (.Ok body) := hbody
-      simp only [hbody', bind_ok]
-      obtain ⟨e, he⟩ : ∃ e, parse.Seq.new head body = ok e := ⟨_, seq_new head body⟩
-      simp only [he, bind_ok]
-      refine ⟨some e, rfl, ?_, ?_⟩
-      · have hw := seq_writes _ _ hhw hbw e he
-        have hbyte : beBytes 1 (Wire.byte (ModbusRead.functionCode f)).val =
-            [Wire.byte (ModbusRead.functionCode f)] := by simp [beBytes, byte_val_self]
-        rw [hbyte] at hw
-        have hwire := ModbusReadSpec.canonical (ModbusRead.functionCode f) found.start.val found.quantity.val (codes f)
-        rw [←heq]
-        simpa only [emitter, request, hwire, List.singleton_append] using hw
+      simp only [read_code_spec, modbus.ReadRange.pz_write_eq, bind_ok]
+      obtain ⟨s1, s0, hs⟩ := ModbusHeader.two found.start
+      obtain ⟨q1, q0, hq⟩ := ModbusHeader.two found.quantity
+      have hb : (modbus.ReadRange.toBytes found).val = [s1, s0, q1, q0] := by
+        simp [modbus.ReadRange.bytes, hs, hq]
+      simp only [Pz.arr_index _ _ (by decide : (0#usize).val < (4#usize).val),
+        Pz.arr_index _ _ (by decide : (1#usize).val < (4#usize).val),
+        Pz.arr_index _ _ (by decide : (2#usize).val < (4#usize).val),
+        Pz.arr_index _ _ (by decide : (3#usize).val < (4#usize).val), hb, bind_ok]
+      simp only [emit.PutArray.new, bind_ok]
+      refine ⟨some _, rfl, ?_, ?_⟩
+      · rw [←heq]
+        apply ModbusHeader.put_writes
+        simp only [request, ModbusReadSpec.canonical _ _ _ (codes f), ← ModbusHeader.field_bytes,
+          hs, hq]
+        simp [Std.Array.make]
       · unfold Modbus.EncodesRequest request
         rw [ModbusReadSpec.decode_encoded _ _ _ (codes f)
-          (by have := range.start.hmax; scalar_tac) (by have := range.quantity.hmax; scalar_tac)]
+          (by have := (word range.start).hmax; scalar_tac) (by have := (word range.quantity).hmax; scalar_tac)]
         rw [heq] at hfields
         exact hfields
 
@@ -95,7 +88,7 @@ theorem read_wire (f : modbus.ReadFunction) (range : modbus.ReadRange) (e : Read
       Writes emitter e (Wire.byte (ModbusRead.functionCode f) :: body.val) ∧
       modbus.read_request f body = ok read ∧ ModbusRead.view f read = .ok (request f range) := by
   have hs := encodeRequestSound f range e he
-  let data := beBytes 2 range.start.val ++ beBytes 2 range.quantity.val
+  let data := beBytes 2 (word range.start).val ++ beBytes 2 (word range.quantity).val
   have hsize : data.length ≤ Usize.max := by
     simp only [data, List.length_append, length_beBytes]
     scalar_tac
@@ -126,9 +119,10 @@ theorem encodeRequestComplete_spec (fc a q : Nat) (hfc : fc = 1 ∨ fc = 2 ∨ f
     · exact ⟨.DiscreteInputs, rfl⟩
     · exact ⟨.HoldingRegisters, rfl⟩
     · exact ⟨.InputRegisters, rfl⟩
-  let range : modbus.ReadRange := ⟨uintOf .U16 a, uintOf .U16 q⟩
+  let range : modbus.ReadRange :=
+    ⟨core.num.U16.to_be_bytes (uintOf .U16 a), core.num.U16.to_be_bytes (uintOf .U16 q)⟩
   have hr : request f range = ModbusReadSpec.request fc a q := by
-    simp only [request, range, hf, uintOf_val]
+    simp only [request, range, hf, word, Pz.be16_from_to, uintOf_val]
     rw [Nat.mod_eq_of_lt (by simpa using ha), Nat.mod_eq_of_lt (by simpa using hq)]
   obtain ⟨e, he⟩ := encodeRequestComplete f range (by simpa only [hr] using h)
   have hw := (encodeRequestSound f range e he).1
@@ -137,7 +131,7 @@ theorem encodeRequestComplete_spec (fc a q : Nat) (hfc : fc = 1 ∨ fc = 2 ∨ f
 theorem encodeRequestPadding (f : modbus.ReadFunction) (range : modbus.ReadRange) :
     Modbus.RequestPaddingZero (Modbus.encodeRequest (request f range)) := by
   rw [show Modbus.encodeRequest (request f range) = Wire.byte (ModbusRead.functionCode f) ::
-      (beBytes 2 range.start.val ++ beBytes 2 range.quantity.val) from
+      (beBytes 2 (word range.start).val ++ beBytes 2 (word range.quantity).val) from
     ModbusReadSpec.canonical _ _ _ (codes f)]
   cases f <;> simp [Modbus.RequestPaddingZero, ModbusRead.functionCode, beBytes]
 

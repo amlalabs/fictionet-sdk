@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_byte_at
+public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetProtoModbus.Groups.modbus_MAX_PDU
 public import FictionetProtoModbus.Groups.modbus_ReadFunction
 public import FictionetProtoModbus.Groups.modbus_ReadRange
@@ -109,7 +110,9 @@ def modbus.read_response
       else
         let expected ← modbus.read_code function
         if code = expected
-        then modbus.read_normal function request.quantity bytes
+        then
+          let i1 ← fictionet_pz.byteorder.U16.get request.quantity
+          modbus.read_normal function i1 bytes
         else
           let i1 ← expected + 128#u8
           if code != i1

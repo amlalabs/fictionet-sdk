@@ -594,10 +594,7 @@ fn single_write(bencher: Bencher, case: &Case<SingleWriteFunction>) {
     ));
 }
 
-const ONE: ReadRange = ReadRange {
-    start: 0,
-    quantity: 1,
-};
+const ONE: ReadRange = ReadRange::new(0, 1);
 
 const RESPONSES: &[Case<ReadFunction>] = &[
     Case {
@@ -769,49 +766,25 @@ fn exception(bencher: Bencher, case: &Case<(u8, u8)>) {
 const READ_EMITS: &[Case<(ReadFunction, ReadRange)>] = &[
     Case {
         name: "emit read holding registers",
-        param: (
-            ReadFunction::HoldingRegisters,
-            ReadRange {
-                start: 4,
-                quantity: 1,
-            },
-        ),
+        param: (ReadFunction::HoldingRegisters, ReadRange::new(4, 1)),
         input: Vec::new,
         ok: true,
     },
     Case {
         name: "emit maximum coil read",
-        param: (
-            ReadFunction::Coils,
-            ReadRange {
-                start: 63536,
-                quantity: 2000,
-            },
-        ),
+        param: (ReadFunction::Coils, ReadRange::new(63536, 2000)),
         input: Vec::new,
         ok: true,
     },
     Case {
         name: "refuse read quantity",
-        param: (
-            ReadFunction::HoldingRegisters,
-            ReadRange {
-                start: 0,
-                quantity: u16::MAX,
-            },
-        ),
+        param: (ReadFunction::HoldingRegisters, ReadRange::new(0, u16::MAX)),
         input: Vec::new,
         ok: false,
     },
     Case {
         name: "refuse read address span",
-        param: (
-            ReadFunction::Coils,
-            ReadRange {
-                start: u16::MAX,
-                quantity: 2,
-            },
-        ),
+        param: (ReadFunction::Coils, ReadRange::new(u16::MAX, 2)),
         input: Vec::new,
         ok: false,
     },
@@ -827,11 +800,7 @@ fn read_emit(bencher: Bencher, case: &Case<(ReadFunction, ReadRange)>) {
 
 const MASK_EMITS: &[Case<MaskWrite>] = &[Case {
     name: "emit mask write",
-    param: MaskWrite {
-        address: 4,
-        and_mask: 0xF2,
-        or_mask: 0x25,
-    },
+    param: MaskWrite::new(4, 0xF2, 0x25),
     input: Vec::new,
     ok: true,
 }];
@@ -872,7 +841,7 @@ fn confirm(adu: &[u8], request: ReadRange, out: &mut [u16; 125]) -> Option<usize
     let Frame::Adu { header, pdu, .. } = frame(adu) else {
         return None;
     };
-    if header.transaction != TID || header.protocol != 0 {
+    if header.transaction.get() != TID || header.protocol.get() != 0 {
         return None;
     }
     let pdu = pdu.of(adu)?;
@@ -894,10 +863,7 @@ const CONFIRMATIONS: &[u16] = &[1, 125];
 #[divan::bench(args = CONFIRMATIONS)]
 fn confirmation(bencher: Bencher, quantity: u16) {
     let adu = holding_reply(quantity);
-    let request = ReadRange {
-        start: 0x0100,
-        quantity,
-    };
+    let request = ReadRange::new(0x0100, quantity);
     let mut out = [0u16; 125];
     let expected = usize::from(quantity);
     assert_eq!(confirm(&adu, request, &mut out), Some(expected));
@@ -970,7 +936,7 @@ fn serve_write(adu: &[u8], out: &mut [u16; 123]) -> Option<u64> {
     let Frame::Adu { header, pdu, .. } = frame(adu) else {
         return None;
     };
-    if header.protocol != 0 {
+    if header.protocol.get() != 0 {
         return None;
     }
     let pdu = pdu.of(adu)?;

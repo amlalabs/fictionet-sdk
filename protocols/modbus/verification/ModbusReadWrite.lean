@@ -13,8 +13,8 @@ from the returned span of the data. -/
 def view (data : Bytes) :
     core.result.Result modbus.ReadWriteRegisters modbus.ReadWriteError →
     Except Modbus.RequestError Modbus.Request
-  | .Ok w => .ok (.readWriteMultipleRegisters w.read.start.val w.read.quantity.val
-      w.write.start.val
+  | .Ok w => .ok (.readWriteMultipleRegisters (ModbusHeader.word w.read.start).val (ModbusHeader.word w.read.quantity).val
+      (ModbusHeader.word w.write.start).val
       (Wire.words16 ((data.drop w.values.start.val).take (w.values.end.val - w.values.start.val))))
   | .Err .PduTooLong => .error .pduTooLong
   | .Err .LengthMismatch => .error .lengthMismatch
@@ -68,17 +68,17 @@ theorem read_read_write_spec (sl : Slice U8) :
   have hout' : out.val = w1 :: w0 :: wq1 :: wq0 :: bc :: vals := by
     rw [hout, he]; rfl
   have h4' : 4 ≤ out.val.length := by rw [hout']; simp
-  simp only [h4', ↓reduceIte]
-  have hrs : (ModbusReadRange.rangeValue sl.val).start.val = Modbus.be16 r1 r0 := by
-    simp [ModbusReadRange.rangeValue, ModbusHeader.field16_val, he]
-  have hrq : (ModbusReadRange.rangeValue sl.val).quantity.val = Modbus.be16 rq1 rq0 := by
-    simp [ModbusReadRange.rangeValue, ModbusHeader.field16_val, he]
-  have hws : (ModbusReadRange.rangeValue out.val).start.val = Modbus.be16 w1 w0 := by
-    simp [ModbusReadRange.rangeValue, ModbusHeader.field16_val, hout']
-  have hwq : (ModbusReadRange.rangeValue out.val).quantity.val = Modbus.be16 wq1 wq0 := by
-    simp [ModbusReadRange.rangeValue, ModbusHeader.field16_val, hout']
-  generalize ModbusReadRange.rangeValue sl.val = rd at hrs hrq
-  generalize ModbusReadRange.rangeValue out.val = wr at hws hwq
+  simp only [h4', ↓reduceIte, bind_ok, ModbusHeader.get_eq]
+  have hrs : (ModbusHeader.word (ModbusReadRange.rangeValue sl.val).start).val = Modbus.be16 r1 r0 := by
+    rw [ModbusReadRange.start_val _ (by simp [he]), he]; rfl
+  have hrq : (ModbusHeader.word (ModbusReadRange.rangeValue sl.val).quantity).val = Modbus.be16 rq1 rq0 := by
+    rw [ModbusReadRange.quantity_val _ (by simp [he]), he]; rfl
+  have hws : (ModbusHeader.word (ModbusReadRange.rangeValue out.val).start).val = Modbus.be16 w1 w0 := by
+    rw [ModbusReadRange.start_val _ (by simp [hout']), hout']; rfl
+  have hwq : (ModbusHeader.word (ModbusReadRange.rangeValue out.val).quantity).val = Modbus.be16 wq1 wq0 := by
+    rw [ModbusReadRange.quantity_val _ (by simp [hout']), hout']; rfl
+  generalize ModbusReadRange.rangeValue sl.val = rd at hrs hrq ⊢
+  generalize ModbusReadRange.rangeValue out.val = wr at hws hwq ⊢
   have hlen : sl.val.length = vals.length + 9 := by rw [he]; simp
   have hspec : ModbusMultipleSpec.readWrite sl.val =
       (let rs := Modbus.be16 r1 r0
@@ -100,44 +100,44 @@ theorem read_read_write_spec (sl : Slice U8) :
   dsimp only
   -- read quantity
   by_cases hr0 : Modbus.be16 rq1 rq0 = 0
-  · have hz : rd.quantity = 0#u16 := UScalar.eq_of_val_eq (by rw [hrq, hr0]; rfl)
+  · have hz : (ModbusHeader.word rd.quantity) = 0#u16 := UScalar.eq_of_val_eq (by rw [hrq, hr0]; rfl)
     exact ⟨.Err .QuantityOutOfRange, by simp [hz], by simp [view, hr0]⟩
-  have hz : rd.quantity ≠ 0#u16 := by
+  have hz : (ModbusHeader.word rd.quantity) ≠ 0#u16 := by
     intro h; exact hr0 (by rw [← hrq, h]; rfl)
   simp only [hz, ↓reduceIte, hr0]
   by_cases hr : Modbus.be16 rq1 rq0 > 125
-  · have hgt : rd.quantity > 125#u16 := by
-      show (125#u16).val < rd.quantity.val
+  · have hgt : (ModbusHeader.word rd.quantity) > 125#u16 := by
+      show (125#u16).val < (ModbusHeader.word rd.quantity).val
       rw [hrq]; exact hr
     exact ⟨.Err .QuantityOutOfRange, by simp [hgt], by simp [view, hr]⟩
-  have hgt : ¬rd.quantity > 125#u16 := by
-    show ¬(125#u16).val < rd.quantity.val
+  have hgt : ¬(ModbusHeader.word rd.quantity) > 125#u16 := by
+    show ¬(125#u16).val < (ModbusHeader.word rd.quantity).val
     rw [hrq]; exact hr
   simp only [hgt, ↓reduceIte, hr]
   -- write quantity
   by_cases hw0 : Modbus.be16 wq1 wq0 = 0
-  · have hz : wr.quantity = 0#u16 := UScalar.eq_of_val_eq (by rw [hwq, hw0]; rfl)
+  · have hz : (ModbusHeader.word wr.quantity) = 0#u16 := UScalar.eq_of_val_eq (by rw [hwq, hw0]; rfl)
     exact ⟨.Err .QuantityOutOfRange, by simp [hz], by simp [view, hw0]⟩
-  have hwz : wr.quantity ≠ 0#u16 := by
+  have hwz : (ModbusHeader.word wr.quantity) ≠ 0#u16 := by
     intro h; exact hw0 (by rw [← hwq, h]; rfl)
   simp only [hwz, ↓reduceIte, hw0]
   by_cases hw : Modbus.be16 wq1 wq0 > 121
-  · have hgt : wr.quantity > 121#u16 := by
-      show (121#u16).val < wr.quantity.val
+  · have hgt : (ModbusHeader.word wr.quantity) > 121#u16 := by
+      show (121#u16).val < (ModbusHeader.word wr.quantity).val
       rw [hwq]; exact hw
     exact ⟨.Err .QuantityOutOfRange, by simp [hgt], by simp [view, hw]⟩
-  have hwgt : ¬wr.quantity > 121#u16 := by
-    show ¬(121#u16).val < wr.quantity.val
+  have hwgt : ¬(ModbusHeader.word wr.quantity) > 121#u16 := by
+    show ¬(121#u16).val < (ModbusHeader.word wr.quantity).val
     rw [hwq]; exact hw
   simp only [hwgt, ↓reduceIte, hw, lift, bind_ok]
   -- byte count
-  have hcq : (UScalar.cast .Usize wr.quantity).val = wr.quantity.val := by
+  have hcq : (UScalar.cast .Usize (ModbusHeader.word wr.quantity)).val = (ModbusHeader.word wr.quantity).val := by
     rw [UScalar.cast_val_mod_pow_of_inBounds_eq]
-    have := wr.quantity.hmax
+    have := (ModbusHeader.word wr.quantity).hmax
     scalar_tac
   obtain ⟨expected, hex, hexv⟩ := Library.ok_of_spec (Usize.mul_spec
-    (x := UScalar.cast .Usize wr.quantity) (y := 2#usize)
-    (by rw [hcq]; have := wr.quantity.hmax; scalar_tac))
+    (x := UScalar.cast .Usize (ModbusHeader.word wr.quantity)) (y := 2#usize)
+    (by rw [hcq]; have := (ModbusHeader.word wr.quantity).hmax; scalar_tac))
   rw [hex, bind_ok]
   have hexv' : expected.val = 2 * Modbus.be16 wq1 wq0 := by
     rw [hexv, hcq, hwq]; simp only [UScalar.ofNatCore_val_eq]; omega
@@ -175,9 +175,9 @@ theorem read_read_write_spec (sl : Slice U8) :
   simp only [hlne, Bool.false_eq_true, ↓reduceIte, hn9]
   -- read span
   obtain ⟨sum, hsum, hsumv⟩ := Library.ok_of_spec (U32.add_spec
-    (x := UScalar.cast .U32 rd.start) (y := UScalar.cast .U32 rd.quantity)
+    (x := UScalar.cast .U32 (ModbusHeader.word rd.start)) (y := UScalar.cast .U32 (ModbusHeader.word rd.quantity))
     (by rw [ModbusMultipleWrite.cast_u32, ModbusMultipleWrite.cast_u32]
-        have := rd.start.hmax; have := rd.quantity.hmax; scalar_tac))
+        have := (ModbusHeader.word rd.start).hmax; have := (ModbusHeader.word rd.quantity).hmax; scalar_tac))
   rw [hsum, bind_ok]
   have hsumv' : sum.val = Modbus.be16 r1 r0 + Modbus.be16 rq1 rq0 := by
     rw [hsumv, ModbusMultipleWrite.cast_u32, ModbusMultipleWrite.cast_u32, hrs, hrq]
@@ -192,9 +192,9 @@ theorem read_read_write_spec (sl : Slice U8) :
   simp only [hgt, ↓reduceIte, hra]
   -- write span
   obtain ⟨wsum, hwsum, hwsumv⟩ := Library.ok_of_spec (U32.add_spec
-    (x := UScalar.cast .U32 wr.start) (y := UScalar.cast .U32 wr.quantity)
+    (x := UScalar.cast .U32 (ModbusHeader.word wr.start)) (y := UScalar.cast .U32 (ModbusHeader.word wr.quantity))
     (by rw [ModbusMultipleWrite.cast_u32, ModbusMultipleWrite.cast_u32]
-        have := wr.start.hmax; have := wr.quantity.hmax; scalar_tac))
+        have := (ModbusHeader.word wr.start).hmax; have := (ModbusHeader.word wr.quantity).hmax; scalar_tac))
   rw [hwsum, bind_ok]
   have hwsumv' : wsum.val = Modbus.be16 w1 w0 + Modbus.be16 wq1 wq0 := by
     rw [hwsumv, ModbusMultipleWrite.cast_u32, ModbusMultipleWrite.cast_u32, hws, hwq]

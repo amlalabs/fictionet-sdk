@@ -37,7 +37,7 @@ fn read_example(function: ReadFunction, request: &[u8]) -> ReadRange {
 #[test]
 fn read_coils_20_to_38() {
     let request = read_example(ReadFunction::Coils, &[0x01, 0x00, 0x13, 0x00, 0x13]);
-    assert_eq!((request.start, request.quantity), (0x13, 19));
+    assert_eq!((request.start.get(), request.quantity.get()), (0x13, 19));
     let data = read_data(
         ReadFunction::Coils,
         request,
@@ -60,7 +60,7 @@ fn read_discrete_inputs_197_to_218() {
         ReadFunction::DiscreteInputs,
         &[0x02, 0x00, 0xC4, 0x00, 0x16],
     );
-    assert_eq!((request.start, request.quantity), (0xC4, 22));
+    assert_eq!((request.start.get(), request.quantity.get()), (0xC4, 22));
     let data = read_data(
         ReadFunction::DiscreteInputs,
         request,
@@ -205,17 +205,15 @@ fn mask_write_register_5() {
         panic!("a Mask Write Register request");
     };
     assert_eq!(
-        (write.address, write.and_mask, write.or_mask),
+        (
+            write.address.get(),
+            write.and_mask.get(),
+            write.or_mask.get()
+        ),
         (4, 0xF2, 0x25)
     );
-    let echo = drive::same_in_any_room(|| {
-        encode_mask_write(MaskWrite {
-            address: 4,
-            and_mask: 0xF2,
-            or_mask: 0x25,
-        })
-        .unwrap()
-    });
+    let echo =
+        drive::same_in_any_room(|| encode_mask_write(MaskWrite::new(4, 0xF2, 0x25)).unwrap());
     assert_eq!(echo, pdu);
 }
 
@@ -229,8 +227,14 @@ fn read_write_multiple_registers() {
     let Ok(Request::ReadWrite(request)) = decode(&pdu) else {
         panic!("a Read/Write Multiple Registers request");
     };
-    assert_eq!((request.read.start, request.read.quantity), (3, 6));
-    assert_eq!((request.write.start, request.write.quantity), (0x0E, 3));
+    assert_eq!(
+        (request.read.start.get(), request.read.quantity.get()),
+        (3, 6)
+    );
+    assert_eq!(
+        (request.write.start.get(), request.write.quantity.get()),
+        (0x0E, 3)
+    );
     assert_eq!(words(request.values.of(&pdu[1..]).unwrap()), [0xFF; 3]);
 }
 
@@ -285,9 +289,9 @@ fn tcp_request_adu_example() {
     let (header, framed_pdu, end) = framed(&wire);
     assert_eq!(
         (
-            header.transaction,
-            header.protocol,
-            header.length,
+            header.transaction.get(),
+            header.protocol.get(),
+            header.length.get(),
             header.unit
         ),
         (0x1501, 0, 6, 0xFF)

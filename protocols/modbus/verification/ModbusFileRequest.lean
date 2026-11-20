@@ -6,7 +6,6 @@ open fictionet_codec fictionet_proto_modbus CodecMeaning CodecInputProofs Wire
 
 namespace ModbusFileRequest
 
-local notation "FL" => modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw
 
 /-- Numeric fields of the complete records in the returned input range.
 The projection performs no protocol validation. -/
