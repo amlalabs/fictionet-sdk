@@ -166,6 +166,7 @@ theorem choose_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
       phase := Phase.Requesting
       xid := o'.message.reading.header.xid
       tries := 1#u64
+      request_at := s.now
       chosen := some o' }
   have h1 : Related msg c s1
       { view msg s xs with
@@ -173,7 +174,8 @@ theorem choose_spec (he : EntropyRel einst e r) (hf : Faithful cl msg)
         chosen := some (msg o.message)
         xid := (msg o.message).xid
         tries := 1
-        chooseAt := none } := by
+        chooseAt := none
+        requestAt := (view msg s xs).now } := by
     refine ⟨h.fixed, h.rows, xs, hq, ?_⟩
     simp only [s1, view, phase, Option.map_some, hm, hfact.xid, hrd]
     rfl

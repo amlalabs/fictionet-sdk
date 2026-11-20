@@ -108,7 +108,8 @@ def rejected : ClientState := nakClient entropy rebooting
 def selecting : ClientState := startClient config entropy { rejected with now := 1000 }
 def collected : ClientState := collectOffer config selecting offer
 def requesting : ClientState := chooseOffer config entropy { collected with now := 1001 } offer
-def raw : Lease := { old with origin := 1000 }
+-- The lease counts from the DHCPREQUEST sent at 1001 (RFC 2131 section 4.4.1).
+def raw : Lease := { old with origin := 1001 }
 def fresh : Lease := { raw with configuration := configured config ack }
 def checking : ClientState := acceptAck config entropy requesting ack raw
 def granted : ClientState := bindClient config checking fresh

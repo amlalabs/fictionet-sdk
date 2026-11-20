@@ -10,8 +10,8 @@ public import FictionetEngineDhcp.Groups.Client
 public import FictionetEngineDhcp.Groups.values_be16
 public import FictionetEngineDhcp.Groups.Client_identified
 public import FictionetEngineDhcp.Groups.Client_acceptable_loop
-public import FictionetEngineDhcp.Groups.Client_facts
-public import FictionetEngineDhcp.Groups.Client_times
+public import FictionetEngineDhcp.Groups.Client_received_mask
+public import FictionetEngineDhcp.Groups.host_address
 public import FictionetEngineDhcp.Groups.is
 public import FictionetEngineDhcp.Groups.Client_awaits_check
 public import FictionetEngineDhcp.Groups.Client_inform_ack
@@ -107,9 +107,9 @@ def Client.input
         match message.reading.kind with
         | fictionet_proto_dhcp.dhcp.MessageType.Discover => ok self1
         | fictionet_proto_dhcp.dhcp.MessageType.Offer =>
-          if message.reading.header.yiaddr = 0#u32
-          then ok self1
-          else
+          let b1 ← host_address message.reading.header.yiaddr
+          if b1
+          then
             let (o, self2) ←
               Client.word coreconvertAsRefBSliceU8Inst corecloneCloneInst self1
                 message 54#u8
@@ -124,6 +124,7 @@ def Client.input
                   corecloneCloneInst self3 message s1 lease
               Client.collect coreconvertAsRefBSliceU8Inst corecloneCloneInst
                 self4 message s1 acceptable
+          else ok self1
         | fictionet_proto_dhcp.dhcp.MessageType.Request => ok self1
         | fictionet_proto_dhcp.dhcp.MessageType.Decline => ok self1
         | fictionet_proto_dhcp.dhcp.MessageType.Ack => ok self1

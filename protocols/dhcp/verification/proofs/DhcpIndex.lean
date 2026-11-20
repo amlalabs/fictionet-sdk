@@ -371,4 +371,33 @@ theorem locate_spec (sl : Slice U8) (ov : dhcp.Overload) (idx : dhcp.Index) (cod
 
 #print axioms locate_spec
 
+/-- `has` reads the code's count: whether the index holds an instance. -/
+theorem has_spec (idx : dhcp.Index) (code : U8) :
+    dhcp.Index.has idx code = ok (idx.count.val[code.val]! != 0#u8) := by
+  have hc := u8_lt code
+  have hi : (UScalar.cast .Usize code : Usize).val = code.val := cast_val code
+  unfold dhcp.Index.has
+  simp only [lift, bind_ok]
+  rw [index_get idx.count _ (by rw [hi, len256]; exact hc)]
+  simp only [bind_ok, hi]
+
+/-- Through an index of the payload, a code `has` finds no instance of has
+no joined value (`collect`, RFC 3396 §7): `locate` would find it absent. -/
+theorem has_false (sl : Slice U8) (ov : dhcp.Overload) (idx : dhcp.Index) (code : U8)
+    (h : Indexes idx sl.val (instsR (wire sl) (ovOf ov)))
+    (hz : dhcp.Index.has idx code = ok false) :
+    Dhcp.collect (instsR (wire sl) (ovOf ov)) (ofW code) = none := by
+  rw [has_spec] at hz
+  have z : idx.count.val[code.val]! = 0#u8 := by
+    simpa using hz
+  have hcount := (h code).count
+  rw [z] at hcount
+  apply collect_none
+  cases hoc : ofCode (instsR (wire sl) (ovOf ov)) code with
+  | nil => rfl
+  | cons x r => rw [hoc] at hcount; simp at hcount
+
+#print axioms has_spec
+#print axioms has_false
+
 end DhcpIndex

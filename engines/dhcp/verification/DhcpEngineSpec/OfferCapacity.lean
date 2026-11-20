@@ -70,6 +70,7 @@ theorem reply_allowed (s : ServerState) (id : UInt8) (word : UInt32)
     have empty : other.parameters = [] := sub.of_nil
     simp [empty]
   · simp [leaseFrom, reply, replyBase, config, packet, relativeTimer, deadline, Dhcp.ltT]
+    decide
 
 /-- The former admission predicate reserved output space only. -/
 def FormerRoom (s : ServerState) : Prop :=

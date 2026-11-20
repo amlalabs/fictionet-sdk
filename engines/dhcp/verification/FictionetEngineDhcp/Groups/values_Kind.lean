@@ -262,28 +262,32 @@ def parameter_in
   let b ← values.configuration_code code
   if b
   then
-    let bytes ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
-    let (l, scratch1) ←
-      fictionet_proto_dhcp.dhcp.locate bytes message.reading.overload index
-        code scratch
-    match l with
-    | fictionet_proto_dhcp.dhcp.Located.Absent => ok (false, scratch1)
-    | fictionet_proto_dhcp.dhcp.Located.At «at» n =>
-      let i ← «at» + n
-      let s ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
-          { start := «at», «end» := i }
-      let b1 ← values.valid code s
-      ok (b1, scratch1)
-    | fictionet_proto_dhcp.dhcp.Located.Held n =>
-      let s ←
-        core.slice.index.Slice.index
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) scratch1
-          { «end» := n }
-      let b1 ← values.valid code s
-      ok (b1, scratch1)
-    | fictionet_proto_dhcp.dhcp.Located.NoRoom => ok (false, scratch1)
+    let b1 ← fictionet_proto_dhcp.dhcp.Index.has index code
+    if b1
+    then
+      let bytes ← coreconvertAsRefBSliceU8Inst.as_ref message.payload
+      let (l, scratch1) ←
+        fictionet_proto_dhcp.dhcp.locate bytes message.reading.overload index
+          code scratch
+      match l with
+      | fictionet_proto_dhcp.dhcp.Located.Absent => ok (false, scratch1)
+      | fictionet_proto_dhcp.dhcp.Located.At «at» n =>
+        let i ← «at» + n
+        let s ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
+            { start := «at», «end» := i }
+        let b2 ← values.valid code s
+        ok (b2, scratch1)
+      | fictionet_proto_dhcp.dhcp.Located.Held n =>
+        let s ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) scratch1
+            { «end» := n }
+        let b2 ← values.valid code s
+        ok (b2, scratch1)
+      | fictionet_proto_dhcp.dhcp.Located.NoRoom => ok (false, scratch1)
+    else ok (false, scratch)
   else ok (false, scratch)
 
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::parameter]:
