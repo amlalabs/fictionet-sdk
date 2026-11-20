@@ -409,10 +409,8 @@ fn check_v4_options(bytes: &[u8]) -> Result<(), Error> {
                         state = 3;
                     }
                 }
-                2 => {
-                    if byte != 0 {
-                        state = 3;
-                    }
+                2 if byte != 0 => {
+                    state = 3;
                 }
                 _ => {}
             }
@@ -800,7 +798,6 @@ impl Parse for ReadExtension {
                 let span = place.span(options);
                 view.field(Name::Is("options"), span, place.bytes(span));
                 view.close();
-                return;
             }
             Extension::Routing {
                 routing_type,
@@ -821,7 +818,6 @@ impl Parse for ReadExtension {
                 let span = place.span(data);
                 view.field(Name::Is("data"), span, place.bytes(span));
                 view.close();
-                return;
             }
             Extension::Fragment {
                 offset,
@@ -845,7 +841,6 @@ impl Parse for ReadExtension {
                     ViewValue::Number(u128::from(identification)),
                 );
                 view.close();
-                return;
             }
             Extension::Authentication {
                 spi, sequence, icv, ..
@@ -863,7 +858,6 @@ impl Parse for ReadExtension {
                 let span = place.span(icv);
                 view.field(Name::Is("icv"), span, place.bytes(span));
                 view.close();
-                return;
             }
         }
     }
