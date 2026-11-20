@@ -1,0 +1,28 @@
+# One struct per thing the fictionet-pz derives can do, translated and proved
+# like a protocol crate: bit fields with setters, nested structs, arrays over
+# eight octets, checked reads with several checks, and a variable-size record
+# read with `take`. The differential test against zerocopy and the benches
+# use these structs.
+[package]
+name = "fictionet-pz-check"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Structs that exercise every fictionet-pz derive feature, with their proofs."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-pz = { path = ".." }
+
+[dev-dependencies]
+divan = "0.1"
+etherparse = "0.21"
+zerocopy = { version = "=0.8.63", features = ["derive"] }
+
+[[bench]]
+name = "against"
+harness = false
