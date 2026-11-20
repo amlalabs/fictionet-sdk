@@ -249,7 +249,7 @@ theorem fixed_advertisement_branch
     cases value with
     | none => simp [ndp.fixed.Fixed.byte, h, advertisementResult]
     | some wire =>
-      simp [ndp.fixed.Fixed.byte, h, advertisementResult, finish_spec, lift]
+      simp [ndp.fixed.Fixed.byte, ndp.fixed.advertisement, h, advertisementResult, finish_spec, lift]
   | Err error =>
     simp [ndp.fixed.Fixed.byte, h, advertisementResult]
 
@@ -289,7 +289,7 @@ theorem fixed_neighbor_branch
     cases value with
     | none => simp [ndp.fixed.Fixed.byte, h, neighborResult]
     | some wire =>
-      simp [ndp.fixed.Fixed.byte, h, neighborResult, lift]
+      simp [ndp.fixed.Fixed.byte, ndp.fixed.neighbor, h, neighborResult, lift]
   | Err error =>
     simp [ndp.fixed.Fixed.byte, h, neighborResult]
 
@@ -321,7 +321,7 @@ theorem fixed_redirect_branch
     cases value with
     | none => simp [ndp.fixed.Fixed.byte, h, redirectResult]
     | some wire =>
-      simp [ndp.fixed.Fixed.byte, h, redirectResult, lift]
+      simp [ndp.fixed.Fixed.byte, ndp.fixed.redirect, h, redirectResult, lift]
   | Err error =>
     simp [ndp.fixed.Fixed.byte, h, redirectResult]
 
@@ -406,7 +406,7 @@ theorem fixed_scan_nonstart (self : ndp.fixed.Fixed) (byte : U8)
     obtain ⟨r, next⟩ := x
     cases r with
     | Ok value =>
-      cases value <;> simp [advertisementResult, finish_spec, lift]
+      cases value <;> simp [ndp.fixed.advertisement, advertisementResult, finish_spec, lift]
     | Err error =>
       simp [advertisementResult]
   | Neighbor parser =>
@@ -420,7 +420,7 @@ theorem fixed_scan_nonstart (self : ndp.fixed.Fixed) (byte : U8)
     obtain ⟨r, next⟩ := x
     cases r with
     | Ok value =>
-      cases value <;> simp [neighborResult, lift]
+      cases value <;> simp [ndp.fixed.neighbor, neighborResult, lift]
     | Err error =>
       simp [neighborResult]
   | Redirect parser =>
@@ -434,7 +434,7 @@ theorem fixed_scan_nonstart (self : ndp.fixed.Fixed) (byte : U8)
     obtain ⟨r, next⟩ := x
     cases r with
     | Ok value =>
-      cases value <;> simp [redirectResult, lift]
+      cases value <;> simp [ndp.fixed.redirect, redirectResult, lift]
     | Err error =>
       simp [redirectResult]
 

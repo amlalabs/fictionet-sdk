@@ -2,9 +2,10 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
+public import FictionetProtoLink.Groups.ndp_fixed_Redirect
 public import FictionetProtoLink.Groups.ndp_Error
 public import FictionetProtoLink.Groups.ndp_Header
-public import FictionetProtoLink.Groups.ndp_kind_NEIGHBOR_SOLICITATION
+public import FictionetProtoLink.Groups.ndp_fixed_Fixed_byte
 public import FictionetProtoLink.Groups.ndp_Envelope
 public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_Event
@@ -77,6 +78,86 @@ def ndp.validate_header
         then ok (core.result.Result.Err ndp.Error.Target)
         else ok (core.result.Result.Ok ())
 
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<R>}::check_header]:
+    Source: 'protocols/link/src/ndp.rs' -/
+def ndp.Message.check_header
+  {R : Type _} (ReceiverViewInst : ndp.ReceiverView R) (self : ndp.Message R)
+  (header : ndp.Header) :
+  Result (core.result.Result Unit ndp.Error)
+  := do
+  let r ← ndp.validate_header header self.envelope
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    match self.receiver with
+    | none => ok (core.result.Result.Ok ())
+    | some receiver =>
+      match header with
+      | ndp.Header.RouterSolicitation =>
+        let r1 ← ReceiverViewInst.role receiver
+        let b ← ndp.Role.Insts.CoreCmpPartialEqRole.eq r1 ndp.Role.Host
+        if b
+        then ok (core.result.Result.Err ndp.Error.Receiver)
+        else ok (core.result.Result.Ok ())
+      | ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
+        ok (core.result.Result.Ok ())
+      | ndp.Header.NeighborSolicitation target =>
+        let b ← ReceiverViewInst.valid receiver target
+        let b1 ← ReceiverViewInst.proxied receiver target
+        let b2 ← ReceiverViewInst.tentative receiver target
+        if (b || b1) || b2
+        then ok (core.result.Result.Ok ())
+        else ok (core.result.Result.Err ndp.Error.Receiver)
+      | ndp.Header.NeighborAdvertisement _ _ _ _ =>
+        ok (core.result.Result.Ok ())
+      | ndp.Header.Redirect _ destination =>
+        let r1 ← ReceiverViewInst.role receiver
+        let b ← ndp.Role.Insts.CoreCmpPartialEqRole.eq r1 ndp.Role.Router
+        if b
+        then ok (core.result.Result.Err ndp.Error.Receiver)
+        else
+          let o ← ReceiverViewInst.first_hop receiver destination
+          match o with
+          | none => ok (core.result.Result.Err ndp.Error.Receiver)
+          | some first_hop =>
+            if first_hop = self.envelope.source
+            then ok (core.result.Result.Ok ())
+            else ok (core.result.Result.Err ndp.Error.Receiver)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      Unit (core.convert.FromSame ndp.Error) residual
+
+/-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<R>}::accept_header]:
+    Source: 'protocols/link/src/ndp.rs' -/
+def ndp.Message.accept_header
+  {R : Type _} (ReceiverViewInst : ndp.ReceiverView R) (self : ndp.Message R)
+  (header : ndp.Header) :
+  Result ((core.result.Result Unit ndp.Error) × (ndp.Message R))
+  := do
+  let r ← ndp.Message.check_header ReceiverViewInst self header
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    ok (core.result.Result.Ok (),
+      {
+        self
+          with
+          header,
+          fixed := ndp.fixed.Fixed.Start,
+          header_done := true,
+          out :=
+            (some
+              (core.result.Result.Ok
+              (fictionet_codec.parse.Fed.More
+              (ndp.Event.Header
+              header))))
+      })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame ndp.Error) residual
+    ok (r1, self)
+
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<R>}::header_byte]:
     Source: 'protocols/link/src/ndp.rs' -/
 def ndp.Message.header_byte
@@ -91,141 +172,18 @@ def ndp.Message.header_byte
     match val with
     | none => ok (core.result.Result.Ok (), { self with fixed := f })
     | some header =>
-      let r1 ← ndp.validate_header header self.envelope
+      let (r1, self1) ←
+        ndp.Message.accept_header ReceiverViewInst { self with fixed := f }
+          header
       let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
       match cf1 with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        match self.receiver with
-        | none =>
-          ok (core.result.Result.Ok (),
-            {
-              self
-                with
-                header,
-                fixed := f,
-                header_done := true,
-                out :=
-                  (some
-                    (core.result.Result.Ok
-                    (fictionet_codec.parse.Fed.More
-                    (ndp.Event.Header
-                    header))))
-            })
-        | some receiver =>
-          match header with
-          | ndp.Header.RouterSolicitation =>
-            let r2 ← ReceiverViewInst.role receiver
-            let b ← ndp.Role.Insts.CoreCmpPartialEqRole.eq r2 ndp.Role.Host
-            if b
-            then
-              ok (core.result.Result.Err ndp.Error.Receiver,
-                { self with fixed := f })
-            else
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    header := ndp.Header.RouterSolicitation,
-                    fixed := f,
-                    header_done := true,
-                    out :=
-                      (some
-                        (core.result.Result.Ok
-                        (fictionet_codec.parse.Fed.More
-                        (ndp.Event.Header
-                        ndp.Header.RouterSolicitation))))
-                })
-          | ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  header,
-                  fixed := f,
-                  header_done := true,
-                  out :=
-                    (some
-                      (core.result.Result.Ok
-                      (fictionet_codec.parse.Fed.More
-                      (ndp.Event.Header
-                      header))))
-              })
-          | ndp.Header.NeighborSolicitation target =>
-            let b ← ReceiverViewInst.valid receiver target
-            let b1 ← ReceiverViewInst.proxied receiver target
-            let b2 ← ReceiverViewInst.tentative receiver target
-            if (b || b1) || b2
-            then
-              ok (core.result.Result.Ok (),
-                {
-                  self
-                    with
-                    header,
-                    fixed := f,
-                    header_done := true,
-                    out :=
-                      (some
-                        (core.result.Result.Ok
-                        (fictionet_codec.parse.Fed.More
-                        (ndp.Event.Header
-                        header))))
-                })
-            else
-              ok (core.result.Result.Err ndp.Error.Receiver,
-                { self with fixed := f })
-          | ndp.Header.NeighborAdvertisement _ _ _ _ =>
-            ok (core.result.Result.Ok (),
-              {
-                self
-                  with
-                  header,
-                  fixed := f,
-                  header_done := true,
-                  out :=
-                    (some
-                      (core.result.Result.Ok
-                      (fictionet_codec.parse.Fed.More
-                      (ndp.Event.Header
-                      header))))
-              })
-          | ndp.Header.Redirect _ destination =>
-            let r2 ← ReceiverViewInst.role receiver
-            let b ← ndp.Role.Insts.CoreCmpPartialEqRole.eq r2 ndp.Role.Router
-            if b
-            then
-              ok (core.result.Result.Err ndp.Error.Receiver,
-                { self with fixed := f })
-            else
-              let o ← ReceiverViewInst.first_hop receiver destination
-              match o with
-              | none =>
-                ok (core.result.Result.Err ndp.Error.Receiver,
-                  { self with fixed := f })
-              | some first_hop =>
-                if first_hop = self.envelope.source
-                then
-                  ok (core.result.Result.Ok (),
-                    {
-                      self
-                        with
-                        header,
-                        fixed := f,
-                        header_done := true,
-                        out :=
-                          (some
-                            (core.result.Result.Ok
-                            (fictionet_codec.parse.Fed.More
-                            (ndp.Event.Header
-                            header))))
-                    })
-                else
-                  ok (core.result.Result.Err ndp.Error.Receiver,
-                    { self with fixed := f })
+        ok (core.result.Result.Ok (), self1)
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r2 ←
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             Unit (core.convert.FromSame ndp.Error) residual
-        ok (r2, { self with fixed := f })
+        ok (r2, self1)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
