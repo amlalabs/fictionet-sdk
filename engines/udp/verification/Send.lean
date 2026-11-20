@@ -88,30 +88,15 @@ theorem header_for_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         simp [hz']
   obtain ⟨field, hf, hfv⟩ := hfield
   have hfl : field.val < 65536 := field.hmax
-  -- The emitter.
-  have hem := UdpHeader.header_emitter
-    { source := c.binding.port, destination := c.destination_port, length, checksum := field }
-    (Array.to_slice (Std.Array.empty Std.U8))
-  simp only [hlv, show 8 ≤ (bytes c.payload).length + 8 by omega, ↓reduceIte] at hem
-  obtain ⟨e, he, hw⟩ := hem
-  generalize hW : beBytes 2 c.binding.port.val ++ (beBytes 2 c.destination_port.val ++
-    (beBytes 2 ((bytes c.payload).length + 8) ++ beBytes 2 field.val)) = W at hw
-  have hWl : W.length = 8 := by rw [← hW]; simp [beBytes]
-  obtain ⟨n, done, e', out', hemit, hn, hout, -, -⟩ :=
-    hw 1 (Array.to_slice (Array.repeat 8#usize 0#u8))
-  have hrep : (Array.to_slice (Array.repeat 8#usize 0#u8)).val.length = 8 := by
-    simp [Array.to_slice, Array.repeat_val]
-  rw [hrep, hWl, Nat.min_self] at hn
-  have hout8 : out'.val = W := by
-    rw [hout, List.take_of_length_le (by omega), List.drop_eq_nil_of_le (by omega),
-      List.append_nil]
-  refine ⟨Array.from_slice (Array.repeat 8#usize 0#u8) out', ?_, ?_⟩
-  · have hemit2 : fictionet_codec.emit.PutArray.Insts.Fictionet_codecEmitEmit.emit e
-        (Array.repeat 8#usize 0#u8).to_slice = ok ((n, done), e', out') := hemit
-    unfold Udp.header_for
-    simp only [hsl, bind_ok, hi1, lift, hlen16, hf, he]
-    simp [Array.to_slice_mut, hemit2]
-  · rw [Array.from_slice_val _ _ (by rw [hout8, hWl]; rfl), hout8, ← hW]
+  -- The header: `Header::new` then `pz_write`.
+  refine ⟨fictionet_proto_udp.udp.Header.toBytes ⟨core.num.U16.to_be_bytes c.binding.port,
+    core.num.U16.to_be_bytes c.destination_port, core.num.U16.to_be_bytes length,
+    core.num.U16.to_be_bytes field⟩, ?_, ?_⟩
+  · unfold Udp.header_for
+    simp only [hsl, bind_ok, hi1, lift, hlen16, hf, UdpHeader.new_eq,
+      fictionet_proto_udp.udp.Header.pz_write_eq]
+  · simp only [fictionet_proto_udp.udp.Header.toBytes_val, fictionet_proto_udp.udp.Header.bytes,
+      UdpHeader.to_be_bytes_val, hlv]
     simp only [UdpSpec.datagramFor, sendOf, List.map_append, List.append_assoc]
     rw [hfv, octets_eq, octets_eq, octets_eq, octets_eq, port_mod, port_mod]
     rfl

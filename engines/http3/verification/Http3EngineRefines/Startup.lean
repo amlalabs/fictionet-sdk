@@ -38,6 +38,19 @@ theorem slot_eq_iff (o : Option U64) (x : Option Nat) (h : x = o.map (·.val)) (
     (match o with | some v => decide (v = w) | none => false) = true ↔ x = some w.val := by
   subst h; cases o <;> simp [u64_eq]
 
+/-- `Deque::is_empty` is the negation of `len() > 0`. -/
+theorem deque_is_empty_of_len {T : Type} {N : Usize} (d : fictionet_core.deque.Deque T N) (n : Usize)
+    (hn : fictionet_core.deque.Deque.impl.len d = ok n) :
+    fictionet_core.deque.Deque.is_empty d = ok (!decide (n > 0#usize)) := by
+  have hlen : d.len = n := by simpa [fictionet_core.deque.Deque.impl.len] using hn
+  have hz : n = 0#usize ↔ ¬ n > 0#usize := by
+    constructor
+    · rintro rfl e; have := (UScalar.lt_equiv _ _).mp e; simp at this
+    · intro e; apply UScalar.eq_of_val_eq; by_contra hne
+      exact e ((UScalar.lt_equiv _ _).mpr (by simp at hne ⊢; omega))
+  unfold fictionet_core.deque.Deque.is_empty
+  rw [hlen]; simp [hz]
+
 /-- No queued barrier outside a restart. -/
 theorem no_barriers (h : Core c s a) (hn : a.restartPending = none) :
     a.lower.filter Http3Engine.Lower.epochBarrier = [] ∧
@@ -65,7 +78,7 @@ theorem next_critical_spec (h : Core c s a) :
   obtain ⟨n, hn, hnv⟩ := DequeProofs.len_spec s.feedback ids hids
   have hq := h.unfilled.qpack
   unfold Http3.next_critical Http3Engine.nextCritical
-  simp only [holds_some_spec, bind_ok, hn]
+  simp only [holds_some_spec, bind_ok, deque_is_empty_of_len s.feedback n hn]
   have hlc := slot_iff _ _ h.localControl
   have hld := slot_iff _ _ h.localDecoder
   have hins : ¬ a.qpack.reportedReceived < a.qpack.decoding.insertCount := by rw [hq]; simp

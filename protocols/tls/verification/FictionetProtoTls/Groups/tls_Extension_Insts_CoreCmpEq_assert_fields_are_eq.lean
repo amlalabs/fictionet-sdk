@@ -19,19 +19,16 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Extension}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs'
+    Source: 'protocols/tls/src/tls.rs'
     Visibility: public -/
 def tls.Extension.Insts.CoreCmpEq.assert_fields_are_eq
   (self : tls.Extension) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Extension}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/tls/src/tls.rs' -/
+    Source: 'protocols/tls/src/tls.rs' -/
 @[reducible]
 def tls.Extension.Insts.CoreCmpEq : core.cmp.Eq tls.Extension := {
   partialEqInst := tls.Extension.Insts.CoreCmpPartialEqExtension

@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
+public import FictionetCodec.Groups.parse_Span
+public import FictionetProtoTls.Groups.tls_wire_Reader
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -18,15 +20,13 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::Error]
     Source: 'protocols/tls/src/tls.rs'
     Visibility: public -/
 @[discriminant isize]
 inductive tls.Error where
+| Cut : tls.Error
 | Length : tls.Error
 | Value : tls.Error
 | Version : tls.Error
@@ -35,99 +35,25 @@ inductive tls.Error where
 | DuplicateExtension : tls.Error
 | Shape : fictionet_codec.error.Flaw → tls.Error
 
-/-- [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::Error}::clone]:
-    Source: 'protocols/tls/src/tls.rs'
+/-- [fictionet_proto_tls::tls::wire::{fictionet_proto_tls::tls::wire::Reader<'a>}::over]:
+    Source: 'protocols/tls/src/tls/wire.rs'
     Visibility: public -/
-def tls.Error.Insts.CoreCloneClone.clone
-  (self : tls.Error) : Result tls.Error := do
-  ok self
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::clone::Clone for fictionet_proto_tls::tls::Error}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Error.Insts.CoreCloneClone : core.clone.Clone tls.Error := {
-  clone := tls.Error.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::Copy for fictionet_proto_tls::tls::Error}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Error.Insts.CoreMarkerCopy : core.marker.Copy tls.Error := {
-  cloneInst := tls.Error.Insts.CoreCloneClone
-}
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::marker::StructuralPartialEq for fictionet_proto_tls::tls::Error}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Error.Insts.CoreMarkerStructuralPartialEq :
-  core.marker.StructuralPartialEq tls.Error := {
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::Error}::eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Error.Insts.CoreCmpPartialEqError.eq
-  (self : tls.Error) (other : tls.Error) : Result Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
+def tls.wire.Reader.over
+  (bytes : Slice Std.U8) (span : fictionet_codec.parse.Span) :
+  Result (core.result.Result tls.wire.Reader tls.Error)
+  := do
+  if span.start > span.end
   then
-    match self with
-    | tls.Error.Length => ok true
-    | tls.Error.Value => ok true
-    | tls.Error.Version => ok true
-    | tls.Error.Compression => ok true
-    | tls.Error.Count => ok true
-    | tls.Error.DuplicateExtension => ok true
-    | tls.Error.Shape __self_0 =>
-      match other with
-      | tls.Error.Length => ok true
-      | tls.Error.Value => ok true
-      | tls.Error.Version => ok true
-      | tls.Error.Compression => ok true
-      | tls.Error.Count => ok true
-      | tls.Error.DuplicateExtension => ok true
-      | tls.Error.Shape __arg1_0 =>
-        fictionet_codec.error.Flaw.Insts.CoreCmpPartialEqFlaw.eq __self_0
-          __arg1_0
-  else ok false
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::PartialEq<fictionet_proto_tls::tls::Error> for fictionet_proto_tls::tls::Error}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq tls.Error
-  tls.Error := {
-  eq := tls.Error.Insts.CoreCmpPartialEqError.eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Error}::assert_fields_are_eq]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Error.Insts.CoreCmpEq.assert_fields_are_eq
-  (self : tls.Error) : Result Unit := do
-  ok ()
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::cmp::Eq for fictionet_proto_tls::tls::Error}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Error.Insts.CoreCmpEq : core.cmp.Eq tls.Error := {
-  partialEqInst := tls.Error.Insts.CoreCmpPartialEqError
-  assert_fields_are_eq := tls.Error.Insts.CoreCmpEq.assert_fields_are_eq
-}
-
-/-- [fictionet_proto_tls::tls::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::Error}::from]:
-    Source: 'protocols/tls/src/tls.rs'
-    Visibility: public -/
-def tls.Error.Insts.CoreConvertFromFlaw.from
-  (value : fictionet_codec.error.Flaw) : Result tls.Error := do
-  ok (tls.Error.Shape value)
-
-/-- Trait implementation: [fictionet_proto_tls::tls::{impl core::convert::From<fictionet_codec::error::Flaw> for fictionet_proto_tls::tls::Error}]
-    Source: 'protocols/tls/src/tls.rs' -/
-@[reducible]
-def tls.Error.Insts.CoreConvertFromFlaw : core.convert.From tls.Error
-  fictionet_codec.error.Flaw := {
-  «from» := tls.Error.Insts.CoreConvertFromFlaw.from
-}
+    ok (core.result.Result.Err (tls.Error.Shape
+      fictionet_codec.error.Flaw.Span))
+  else
+    let i := Slice.len bytes
+    if span.end > i
+    then
+      ok (core.result.Result.Err (tls.Error.Shape
+        fictionet_codec.error.Flaw.Span))
+    else
+      ok (core.result.Result.Ok
+        { bytes, «at» := span.start, «end» := span.end })
 
 end fictionet_proto_tls

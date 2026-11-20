@@ -97,18 +97,21 @@ def Tcp.dispatch_count
   Result (Std.U64 × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
     DEFER))
   := do
-  let idle ← control.sub0 self.tcb.now self.tcb.last_sent_at
-  let rto ← control.Tcb.rto self.tcb
-  let c ← control.idle_restart self.tcb.congestion self.choice idle rto
-  let i ← control.Tcb.usable_right { self.tcb with congestion := c }
-  let room ← control.sub0 i self.tcb.snd_next
-  let i1 ←
-    rules.Tcp.payload_limit coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-      { self with tcb := { self.tcb with congestion := c } }
-  let i2 ← control.min64 self.unsent i1
-  let count ← control.min64 room i2
-  ok (count, self)
+  if self.unsent = 0#u64
+  then ok (0#u64, self)
+  else
+    let idle ← control.sub0 self.tcb.now self.tcb.last_sent_at
+    let rto ← control.Tcb.rto self.tcb
+    let c ← control.idle_restart self.tcb.congestion self.choice idle rto
+    let i ← control.Tcb.usable_right { self.tcb with congestion := c }
+    let room ← control.sub0 i self.tcb.snd_next
+    let i1 ←
+      rules.Tcp.payload_limit coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+        { self with tcb := { self.tcb with congestion := c } }
+    let i2 ← control.min64 self.unsent i1
+    let count ← control.min64 room i2
+    ok (count, self)
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::may_dispatch]:
     Source: 'engines/tcp/src/rules.rs' -/
@@ -297,14 +300,17 @@ def Tcp.dispatch_would
   if b
   then ok (true, self)
   else
-    let idle ← control.sub0 self.tcb.now self.tcb.last_sent_at
-    let rto ← control.Tcb.rto self.tcb
-    let c ← control.idle_restart self.tcb.congestion self.choice idle rto
-    let b1 ← control.Tcb.sending { self.tcb with congestion := c }
-    let b2 ←
-      rules.Tcp.may_dispatch coreconvertAsRefBSliceU8Inst
-        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
-        { self with tcb := { self.tcb with congestion := c } } count
-    ok (b1 && b2, self)
+    if count = 0#u64
+    then ok (false, self)
+    else
+      let idle ← control.sub0 self.tcb.now self.tcb.last_sent_at
+      let rto ← control.Tcb.rto self.tcb
+      let c ← control.idle_restart self.tcb.congestion self.choice idle rto
+      let b1 ← control.Tcb.sending { self.tcb with congestion := c }
+      let b2 ←
+        rules.Tcp.may_dispatch coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          { self with tcb := { self.tcb with congestion := c } } count
+      ok (b1 && b2, self)
 
 end fictionet_engine_tcp

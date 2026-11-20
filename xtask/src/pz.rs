@@ -1,0 +1,193 @@
+//! The Lean theorems about a crate's `fictionet-pz` structs, written next to
+//! its translation. The crate's sources are read from `src/lib.rs` along its
+//! `mod` items; every struct that derives `FromBytes` gets the block
+//! `fictionet-pz-layout` writes for it, from the same field list the derive
+//! used for the Rust.
+use std::fs;
+use std::io::{self, Error};
+use std::path::{Path, PathBuf};
+
+use fictionet_pz_layout::{Layout, lean};
+use syn::{Attribute, Data, DataStruct, DeriveInput, Item};
+
+/// Whether `attrs` hold `#[cfg(test)]`: such modules are not translated.
+fn is_test(attrs: &[Attribute]) -> bool {
+    attrs.iter().any(|a| {
+        a.path().is_ident("cfg")
+            && a.meta
+                .require_list()
+                .is_ok_and(|l| l.tokens.to_string() == "test")
+    })
+}
+
+/// Whether the struct derives `FromBytes`.
+fn derives_from_bytes(attrs: &[Attribute]) -> bool {
+    attrs.iter().any(|a| {
+        a.path().is_ident("derive")
+            && a.meta.require_list().is_ok_and(|l| {
+                l.tokens
+                    .to_string()
+                    .split(',')
+                    .any(|t| t.trim().rsplit(':').next() == Some("FromBytes"))
+            })
+    })
+}
+
+/// The `#[path = ".."]` of a `mod` item, if it has one.
+fn path_attr(attrs: &[Attribute]) -> Option<String> {
+    attrs.iter().find_map(|a| {
+        let syn::Meta::NameValue(nv) = &a.meta else {
+            return None;
+        };
+        if !nv.path.is_ident("path") {
+            return None;
+        }
+        match &nv.value {
+            syn::Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(s),
+                ..
+            }) => Some(s.value()),
+            _ => None,
+        }
+    })
+}
+
+/// The derived structs among `items`, with their module's Lean name.
+/// `dir` is where the files of `items`' child modules are.
+fn walk(
+    items: &[Item],
+    module: &str,
+    dir: &Path,
+    file: &Path,
+    out: &mut Vec<(String, Layout)>,
+) -> io::Result<()> {
+    for item in items {
+        match item {
+            Item::Struct(s) if derives_from_bytes(&s.attrs) => {
+                let input = DeriveInput {
+                    attrs: s.attrs.clone(),
+                    vis: s.vis.clone(),
+                    ident: s.ident.clone(),
+                    generics: s.generics.clone(),
+                    data: Data::Struct(DataStruct {
+                        struct_token: s.struct_token,
+                        fields: s.fields.clone(),
+                        semi_token: s.semi_token,
+                    }),
+                };
+                let layout = Layout::of(&input)
+                    .map_err(|e| Error::other(format!("{}: {}: {e}", file.display(), s.ident)))?;
+                out.push((module.to_owned(), layout));
+            }
+            Item::Mod(m) if !is_test(&m.attrs) => {
+                let name = m.ident.to_string();
+                let child = format!("{module}.{name}");
+                if let Some((_, inner)) = &m.content {
+                    walk(inner, &child, &dir.join(&name), file, out)?;
+                } else {
+                    let path = match path_attr(&m.attrs) {
+                        Some(p) => dir.join(p),
+                        None if dir.join(format!("{name}.rs")).is_file() => {
+                            dir.join(format!("{name}.rs"))
+                        }
+                        None => dir.join(&name).join("mod.rs"),
+                    };
+                    let child_dir = if path.file_name().is_some_and(|f| f == "mod.rs") {
+                        path.parent().map(Path::to_path_buf).unwrap_or_default()
+                    } else {
+                        dir.join(&name)
+                    };
+                    read(&path, &child, &child_dir, out)?;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn read(path: &Path, module: &str, dir: &Path, out: &mut Vec<(String, Layout)>) -> io::Result<()> {
+    let text =
+        fs::read_to_string(path).map_err(|e| Error::other(format!("{}: {e}", path.display())))?;
+    let parsed =
+        syn::parse_file(&text).map_err(|e| Error::other(format!("{}: {e}", path.display())))?;
+    walk(&parsed.items, module, dir, path, out)
+}
+
+/// The derived structs of the crate in `folder`, whose Lean namespace is
+/// `krate` (`fictionet_proto_udp`). A crate with no `src/lib.rs` (a test
+/// fixture of the translation driver) has none; the count against the
+/// translation still runs.
+fn layouts(folder: &Path, krate: &str) -> io::Result<Vec<(String, Layout)>> {
+    let mut out = Vec::new();
+    let src = folder.join("src");
+    if src.join("lib.rs").is_file() {
+        read(&src.join("lib.rs"), krate, &src, &mut out)?;
+    }
+    Ok(out)
+}
+
+/// The generated file's path for a crate whose translation module is
+/// `module` (`FictionetProtoUdp`): `<folder>/verification/FictionetProtoUdpPz.lean`.
+pub fn lean_path(folder: &Path, module: &str) -> PathBuf {
+    folder.join("verification").join(format!("{module}Pz.lean"))
+}
+
+/// Writes (or with `check`, compares) the crate's generated Lean, or removes
+/// a stale one when the crate has no derived structs. `translation` is the
+/// crate's raw Aeneas module: the number of `pz_read` definitions in it must
+/// be the number of blocks written, so no struct goes without its theorems.
+/// Returns the file written, if any.
+pub fn deliver(
+    folder: &Path,
+    krate: &str,
+    module: &str,
+    translation: &str,
+    check: bool,
+) -> io::Result<Option<PathBuf>> {
+    let found = layouts(folder, krate)?;
+    let defs = translation
+        .lines()
+        .filter(|l| {
+            l.starts_with("def ")
+                && l.split_whitespace()
+                    .nth(1)
+                    .is_some_and(|n| n.ends_with(".pz_read"))
+        })
+        .count();
+    if defs != found.len() {
+        return Err(Error::other(format!(
+            "{krate}: {defs} pz_read in the translation, {} derived structs found in the sources",
+            found.len()
+        )));
+    }
+    let path = lean_path(folder, module);
+    let old = match fs::read(&path) {
+        Ok(old) => Some(old),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e),
+    };
+    if found.is_empty() {
+        if old.is_some() {
+            if check {
+                return Err(Error::other(format!(
+                    "{} is stale; run cargo xtask aeneas",
+                    path.display()
+                )));
+            }
+            fs::remove_file(&path)?;
+        }
+        return Ok(None);
+    }
+    let text = lean::file(module, &found);
+    if old.as_deref() != Some(text.as_bytes()) {
+        if check {
+            return Err(Error::other(format!(
+                "{} differs; run cargo xtask aeneas",
+                path.display()
+            )));
+        }
+        fs::write(&path, &text)?;
+    }
+    Ok(Some(path))
+}

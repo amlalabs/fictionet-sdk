@@ -89,13 +89,13 @@ theorem finish_effects_loop0_spec (W : World B S) (t : control.Tcb) (i : U64)
     (sb : send.Scoreboard SACK_WORDS) (q : queue.Queue (types.IpOutput B) IPQ)
     (q1 : queue.Queue (types.Notice B) USERQ) (a : Array (Option (rules.Fx B)) 24#usize)
     (i1 : Usize) (a1 : Array (Option (types.Segment B)) DEFER) (i2 i3 : Usize)
-    (o : Option (types.Segment B)) (t1 : S) (c : control.Choice) (i4 : Usize) (b : Bool)
+    (o : Option (types.Segment B)) (t1 : S) (c : control.Choice) (i4 : Usize) (b b1 : Bool)
     (le : i1.val ≤ 24)
     (exact : ∀ k p, k < i1.val → a.val[k]? = some (some (.Segment p)) →
       PayloadExact W.view p.payload) :
     ∀ (d : Nat) (pg : Bool) (i5 : Usize), i1.val - i5.val = d → i5.val ≤ i1.val →
       rules.Tcp.finish_effects_loop0 W.asRef W.asMut W.clone W.services t i sr r w sb q q1 a i1
-          a1 i2 i3 o t1 c i4 b pg i5 =
+          a1 i2 i3 o t1 c i4 b b1 pg i5 =
         ok (pg || (((a.val.take i1.val).drop i5.val).filterMap id).any
           (fun f => carriesMore (effect W.view f))) := by
   intro d
@@ -123,7 +123,8 @@ theorem finish_effects_loop0_spec (W : World B S) (t : control.Tcb) (i : U64)
     have carry := carries_more_spec W
       { tcb := t, unsent := i, sent := sr, ranges := r, window := w, peer := sb, ip := q,
         user := q1, fx := a, fx_len := i1, deferred := a1, deferred_len := i2, releasing := i3,
-        retained_syn := o, services := t1, choice := c, batch_reserve := i4, owed := b }
+        retained_syn := o, services := t1, choice := c, batch_reserve := i4, owed := b,
+        spent_cached := b1 }
       i5 x hget (fun p hp => exact i5.val p (by omega) (by rw [hget, hp]))
     have h6 : i6.val = i5.val + 1 := by rw [hi6v]; simp
     simp only [hlt, ↓reduceIte, carry, bind_ok, hi6]

@@ -7,6 +7,7 @@ public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
 public import FictionetCodec.Groups.view_Value
 public import FictionetProtoIp.Groups.ip_Ipv4
+public import FictionetProtoIp.Groups.ip_ReadIpv4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

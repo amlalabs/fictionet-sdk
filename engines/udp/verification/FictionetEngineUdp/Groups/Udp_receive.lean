@@ -5,6 +5,7 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetCore.Groups.table_Table
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
+public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetEngineUdp.Groups.Delivery
 public import FictionetEngineUdp.Groups.Datagram
 public import FictionetEngineUdp.Groups.Verdict
@@ -44,34 +45,38 @@ def Udp.receive
       self p
   match r with
   | core.result.Result.Ok found =>
+    let i ← fictionet_pz.byteorder.U16.get found.destination
     let o ←
       fictionet_core.endpoints.Endpoints.lookup self.bindings
-        p.specific_destination found.destination
+        p.specific_destination i
     match o with
     | none =>
       Udp.unreachable fictionet_coreendpointsIpInst
         coreconvertAsRefBSliceU8Inst self p
     | some «at» =>
-      let length ← lift (core.convert.num.FromUsizeU16.from found.length)
+      let i1 ← fictionet_pz.byteorder.U16.get found.length
+      let length ← lift (core.convert.num.FromUsizeU16.from i1)
       let o1 ← fictionet_core.endpoints.Endpoints.get self.bindings «at»
       match o1 with
       | none => ok (Verdict.Release, self)
       | some counts =>
-        let i ← self.config.receive_buffer - counts.used
-        if i < length
+        let i2 ← self.config.receive_buffer - counts.used
+        if i2 < length
         then
           Udp.release fictionet_coreendpointsIpInst
             coreconvertAsRefBSliceU8Inst self DropReason.Full
         else
+          let i3 ← fictionet_pz.byteorder.U16.get found.source
+          let i4 ← fictionet_pz.byteorder.U16.get found.checksum
           let (q, index_mut_back) ← Array.index_mut_usize self.inboxes «at»
           let (r1, q1) ←
             fictionet_core.queue.Queue.push q (Delivery.Datagram
               {
                 source := p.source,
-                source_port := found.source,
+                source_port := i3,
                 destination := p.destination,
                 specific_destination := p.specific_destination,
-                destination_port := found.destination,
+                destination_port := i,
                 bytes := p.bytes,
                 data :=
                   {
@@ -80,7 +85,7 @@ def Udp.receive
                   },
                 options := p.options,
                 tos := p.tos,
-                checksummed := (found.checksum != 0#u16)
+                checksummed := (i4 != 0#u16)
               })
           match r1 with
           | core.result.Result.Ok _ =>
@@ -92,8 +97,8 @@ def Udp.receive
               let a := index_mut_back q1
               ok (Verdict.Release, { self with bindings := e, inboxes := a })
             | some counts1 =>
-              let i1 ← counts1.used + length
-              let e := get_mut_back (some { counts1 with used := i1 })
+              let i5 ← counts1.used + length
+              let e := get_mut_back (some { counts1 with used := i5 })
               let a := index_mut_back q1
               ok (Verdict.Release, { self with bindings := e, inboxes := a })
           | core.result.Result.Err _ =>

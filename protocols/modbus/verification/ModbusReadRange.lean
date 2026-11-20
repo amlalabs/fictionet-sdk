@@ -26,6 +26,7 @@ layout_record range : modbus.ReadRange reads rangeReads {
 }
 
 local notation "RW" => modbus.ReadRange.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple
+local notation "RWFromValues" => modbus.ReadRange.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU16BeTupleFlawSeenPartsPairU16PairU16Tuple.from_values
 
 local notation "RangeEmpty" =>
   modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.EMPTY
@@ -60,8 +61,8 @@ theorem range_read_some (bytes : Slice U8) (h : 4 ≤ bytes.val.length) :
     tuple_read_some bytes a1
   rcases w with ⟨⟨v0, v1, ⟨⟩⟩, e⟩
   rw [ModbusRecordRead.pair_read_proj, hw, bind_ok]
-  change GivesSome (Std.bind (RW.from_values (v0, v1, ())) (fun h => ok (some (h, e))))
-  rw [show RW.from_values (v0, v1, ()) = ok (⟨v0, v1⟩ : modbus.ReadRange) from rfl, bind_ok]
+  change GivesSome (Std.bind (RWFromValues (v0, v1, ())) (fun h => ok (some (h, e))))
+  rw [show RWFromValues (v0, v1, ()) = ok (⟨v0, v1⟩ : modbus.ReadRange) from rfl, bind_ok]
   exact ⟨_, rfl⟩
 
 /-- On four bytes or more, the slice read gives the range the parser reads,

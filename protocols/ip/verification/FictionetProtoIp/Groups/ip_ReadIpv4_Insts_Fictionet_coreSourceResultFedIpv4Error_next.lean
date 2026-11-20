@@ -7,6 +7,7 @@ public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoIp.Groups.ip_Error
 public import FictionetProtoIp.Groups.ip_Ipv4
+public import FictionetProtoIp.Groups.ip_ReadIpv4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,7 +34,16 @@ def ip.ReadIpv4.Insts.Fictionet_coreSourceResultFedIpv4Error.next
     ip.Error)) × ip.ReadIpv4)
   := do
   let (o, o1) := core.option.Option.take self.out
-  ok (o, { self with out := o1 })
+  match o with
+  | none => ok (none, { self with out := o1 })
+  | some r =>
+    match r with
+    | core.result.Result.Ok _ =>
+      let i ← ip.ReadIpv4.impl.header { self with out := o1 }
+      ok (some (core.result.Result.Ok (fictionet_codec.parse.Fed.Last i)),
+        { self with out := o1 })
+    | core.result.Result.Err error =>
+      ok (some (core.result.Result.Err error), { self with out := o1 })
 
 /-- Trait implementation: [fictionet_proto_ip::ip::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_ip::ip::Ipv4>, fictionet_proto_ip::ip::Error>> for fictionet_proto_ip::ip::ReadIpv4}]
     Source: 'protocols/ip/src/ip.rs' -/

@@ -17,7 +17,7 @@ public import FictionetEngineIp.Groups.engine_Config_own6
 public import FictionetEngineIp.Groups.engine_Config_anycast6
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.engine_slot_storage
-public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.wire_be128
 public import FictionetEngineIp.Groups.receive6_Released
 public import FictionetEngineIp.Groups.walk6_error_limit6

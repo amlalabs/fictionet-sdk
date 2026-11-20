@@ -43,7 +43,7 @@ theorem up_rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
     ⟨rel.outlets.ip, xs.tail, held', ?_⟩,
     ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv,
       f.deferFits⟩, rel.idle, rel.owed,
-    rel.stale, rel.positions⟩
+    rel.stale, rel.positions, ⟨rel.cached.spent⟩⟩
   show a.engine.userQueue.drop 1 = xs.tail.map (notice W.view)
   rw [queue]; cases xs <;> rfl
 
@@ -69,7 +69,7 @@ theorem down_rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WO
     ⟨⟨xs.tail, held', ?_⟩, rel.outlets.user⟩,
     ⟨f.pair, f.ipCapacity, f.userCapacity, f.batchReserve, f.choice, f.serves, f.recv,
       f.deferFits⟩, rel.idle, rel.owed,
-    rel.stale, rel.positions⟩
+    rel.stale, rel.positions, ⟨rel.cached.spent⟩⟩
   show a.engine.ipQueue.drop 1 = xs.tail.map (ipOutput W.view W.pair)
   rw [queue]; cases xs <;> rfl
 

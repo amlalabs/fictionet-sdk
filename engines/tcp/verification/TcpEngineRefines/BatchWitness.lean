@@ -270,7 +270,11 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
       positions := by
         refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
           simp [shellB, tcbOf, baseB, base, tcbB, tcb, rposOf, TcpSpec.honoredWindow,
-            TcpSpec.largestWindow] }
+            TcpSpec.largestWindow]
+      cached := ⟨by
+        show false = true ↔ _
+        simp [TcpSpec.Engine.Spent, shellB, tcbOf, baseB, base, tcbB, tcb, cong, cong0, sentSpecB,
+          sentSpec, rposOf, TcpSpec.horizon]⟩ }
   -- The part of `Inv` that holds between two inputs.
   have keys : (heldList w3).map Prod.fst = [4, 5] := by
     simp only [heldList, start3, ready3, held3]

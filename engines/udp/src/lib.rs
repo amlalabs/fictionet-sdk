@@ -21,13 +21,11 @@
 extern crate std;
 
 use fictionet_codec::checksum::Internet;
-use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::{Bytewise, Span};
-use fictionet_codec::{Fed, Layout};
 pub use fictionet_core::endpoints::{Advice, BindError, Binding, Ip};
 use fictionet_core::endpoints::{Endpoints, PortRange, port_hash};
 pub use fictionet_core::net::Address;
-use fictionet_core::{ChaCha20, Piece, Queue, SM, Source, Stream, Time};
+use fictionet_core::{ChaCha20, Queue, Stream};
 use fictionet_proto_udp::udp::{self, HEADER_LEN};
 
 mod layer;
@@ -257,6 +255,7 @@ pub struct IcmpReport<B> {
 }
 
 /// One datagram or ICMP error queued for a bound endpoint.
+#[repr(C, u128)]
 pub enum Delivery<B> {
     /// A validated UDP datagram.
     Datagram(Received<B>),
@@ -483,25 +482,13 @@ fn clear<T, const M: usize>(queue: &mut Queue<T, M>) {
     }
 }
 
-/// The header of a datagram of at least 8 octets, read straight from the
-/// slice by `Layout::read`, or by the UDP protocol parser when that reads
-/// nothing. A Length below 8 is refused by the parser.
+/// The header of a datagram: `Short` below 8 octets, `BadLength` for a
+/// Length below 8 (RFC 768 Fields).
 fn header(bytes: &[u8]) -> Result<udp::Header, DropReason> {
-    if bytes.len() < HEADER_LEN {
-        return Err(DropReason::Short);
-    }
-    if let Some((found, _)) = udp::Header::read(bytes) {
-        return Ok(found);
-    }
-    let first = [
-        bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
-    ];
-    let mut parser = udp::Header::parser();
-    parser.step(Time(0), &mut Piece::new(first));
-    match parser.next() {
-        Some(Ok(Fed::Last(found))) => Ok(found),
-        Some(Err(_)) => Err(DropReason::BadLength),
-        Some(Ok(Fed::More(_))) | None => Err(DropReason::Short),
+    match udp::Header::parse(bytes) {
+        Ok((found, _)) => Ok(found),
+        Err(udp::Error::Short) => Err(DropReason::Short),
+        Err(udp::Error::Length) => Err(DropReason::BadLength),
     }
 }
 
@@ -614,11 +601,11 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         }
         let bytes = p.bytes.as_ref();
         let found = header(bytes)?;
-        let length = usize::from(found.length);
+        let length = usize::from(found.length.get());
         if bytes.len() < length {
             return Err(DropReason::BadLength);
         }
-        if found.checksum == 0 {
+        if found.checksum.get() == 0 {
             if !p.source.is_v4() {
                 return Err(DropReason::Ipv6ZeroChecksum);
             }
@@ -628,13 +615,13 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             return Ok(found);
         }
         let data = &bytes[HEADER_LEN..length];
-        let ports = (found.source, found.destination);
+        let ports = (found.source.get(), found.destination.get());
         if checksum(
             &p.source,
             &p.destination,
             ports,
-            found.length,
-            found.checksum,
+            found.length.get(),
+            found.checksum.get(),
             data,
         ) == 0
         {
@@ -673,11 +660,11 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         };
         let Some(at) = self
             .bindings
-            .lookup(&p.specific_destination, found.destination)
+            .lookup(&p.specific_destination, found.destination.get())
         else {
             return self.unreachable(p);
         };
-        let length = usize::from(found.length);
+        let length = usize::from(found.length.get());
         let receive_buffer = self.config.receive_buffer;
         let Some(counts) = self.bindings.get(at) else {
             return Verdict::Release;
@@ -688,10 +675,10 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         }
         let received = Received {
             source: p.source,
-            source_port: found.source,
+            source_port: found.source.get(),
             destination: p.destination,
             specific_destination: p.specific_destination,
-            destination_port: found.destination,
+            destination_port: found.destination.get(),
             bytes: p.bytes,
             data: Span {
                 start: HEADER_LEN,
@@ -699,7 +686,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             },
             options: p.options,
             tos: p.tos,
-            checksummed: found.checksum != 0,
+            checksummed: found.checksum.get() != 0,
         };
         match self.inboxes[at].push(Delivery::Datagram(received)) {
             Ok(()) => {
@@ -940,17 +927,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         } else {
             0
         };
-        let found = udp::Header {
-            source: c.binding.port,
-            destination: c.destination_port,
-            length,
-            checksum: field,
-        };
-        let mut out = [0; HEADER_LEN];
-        if let Ok(mut emitter) = udp::Header::emitter(&found, &[]) {
-            let _ = emitter.emit(&mut out);
-        }
-        out
+        udp::Header::new(c.binding.port, c.destination_port, length, field).pz_write()
     }
 
     fn send(&mut self, c: Send<B>) {

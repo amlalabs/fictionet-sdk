@@ -2,12 +2,14 @@
 //! spans; the caller retains all variable-length bytes.
 
 use fictionet_codec::emit::{PutArray, PutBytes, room};
-use fictionet_codec::layout::{Layout, List, ListOf};
+use fictionet_codec::layout::{List, span_at};
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Span, rest};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
+use fictionet_codec::{Emit, Fed, Flaw, Parse};
 use fictionet_core::{SM, Source, Time};
+use fictionet_pz::network_endian::{U16, U32};
+use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 /// Literal client connection preface from RFC 9113 §3.4.
 pub const PREFACE: &[u8; 24] = b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n";
@@ -141,29 +143,97 @@ impl core::fmt::Display for Error {
 }
 impl core::error::Error for Error {}
 
-layout! {
-    /// The literal 24-octet client connection preface.
-    pub struct Preface else Error {
-        /// Preface bytes, which must match `PREFACE`.
-        magic: [u8; 24] where { magic == *PREFACE, else Error::Preface },
+/// The literal 24-octet client connection preface (RFC 9113 section 3.4).
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Preface {
+    /// Preface bytes, which must match `PREFACE`.
+    pub magic: [u8; 24],
+}
+impl Preface {
+    /// The preface at the front of `source`, and the octets after it.
+    ///
+    /// # Errors
+    ///
+    /// `Cut` when `source` is shorter than 24 octets, and `Preface` when
+    /// they are not `PREFACE`.
+    #[inline]
+    pub fn parse(source: &[u8]) -> Result<(Self, &[u8]), Error> {
+        match fictionet_pz::split::<24>(source) {
+            Some((a, after)) => {
+                let preface = Self::pz_read(a);
+                if preface.magic == *PREFACE {
+                    Ok((preface, after))
+                } else {
+                    Err(Error::Preface)
+                }
+            }
+            None => Err(Error::Cut),
+        }
     }
 }
-layout! {
-    /// The bit field at the start of a priority dependency.
-    pub struct DependencyWord: u32 be {
-        /// Whether the dependency is exclusive.
-        exclusive: 1,
-        /// Stream identifier that this stream depends on.
-        stream: 31,
-    }
+/// Priority dependency followed by the encoded weight (RFC 9113 section
+/// 6.3): the exclusive bit and the 31-bit stream identifier in one word.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Dependency {
+    /// Exclusive bit (1 bit) and the stream this stream depends on (31).
+    #[pz(bits(exclusive: 1, stream: 31))]
+    pub node: U32,
+    /// Encoded weight, one less than the weight from 1 through 256.
+    pub weight: u8,
 }
-layout! {
-    /// Priority dependency followed by the encoded weight.
-    pub struct Dependency {
-        /// Parent stream and exclusivity bit.
-        node: DependencyWord,
-        /// Encoded weight, one less than the weight from 1 through 256.
-        weight: u8,
+impl Dependency {
+    /// The dependency on `stream` with weight octet `weight`, exclusive when
+    /// `exclusive` is 1. Bits of `stream` above the 31st are dropped.
+    #[inline]
+    #[must_use]
+    pub const fn new(exclusive: u8, stream: u32, weight: u8) -> Self {
+        let mut dependency = Self {
+            node: U32::new(0),
+            weight,
+        };
+        dependency.set_exclusive(exclusive);
+        dependency.set_stream(stream);
+        dependency
+    }
+    /// A group over the five octets: the word's two bit fields, then the
+    /// weight.
+    fn show<V: View>(self, name: Name, at: usize, view: &mut V) {
+        view.open(name, span_at(at, 5));
+        let word = span_at(at, 4);
+        view.open(Name::Is("node"), word);
+        view.field(
+            Name::Is("exclusive"),
+            word,
+            Value::Bits {
+                value: u64::from(self.exclusive()),
+                below: 31,
+                width: 1,
+            },
+        );
+        view.field(
+            Name::Is("stream"),
+            word,
+            Value::Bits {
+                value: u64::from(self.stream()),
+                below: 0,
+                width: 31,
+            },
+        );
+        view.close();
+        show_number(
+            "weight",
+            u32::from(self.weight),
+            at.saturating_add(4),
+            1,
+            view,
+        );
+        view.close();
     }
 }
 /// The refusal of a setting's value, or `None` when the value is allowed
@@ -187,17 +257,98 @@ const fn setting_refusal(id: u16, value: u32) -> Error {
         None => Error::Setting,
     }
 }
-layout! {
-    /// A setting identifier and its validated value.
-    pub struct Setting else Error {
-        /// Registered or unrecognized setting identifier.
-        id: u16 be,
-        /// Value interpreted according to the identifier.
-        value: u32 be where {
-            setting_fault(id, value).is_none(),
-            else setting_refusal(id, value)
-        },
+/// A setting identifier and its value (RFC 9113 section 6.5.1).
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Setting {
+    /// Registered or unrecognized setting identifier.
+    pub id: U16,
+    /// Value interpreted according to the identifier.
+    pub value: U32,
+}
+impl Setting {
+    /// The setting `id` with `value`.
+    #[inline]
+    #[must_use]
+    pub const fn new(id: u16, value: u32) -> Self {
+        Self {
+            id: U16::new(id),
+            value: U32::new(value),
+        }
     }
+    /// Whether the value is allowed for its identifier.
+    ///
+    /// # Errors
+    ///
+    /// The refusal [`setting_fault`] gives.
+    #[inline]
+    pub const fn validate(&self) -> Result<(), Error> {
+        let id = self.id.get();
+        let value = self.value.get();
+        if setting_fault(id, value).is_none() {
+            Ok(())
+        } else {
+            Err(setting_refusal(id, value))
+        }
+    }
+    /// The setting at the front of `source`, if its value is allowed, and
+    /// the octets after it.
+    ///
+    /// # Errors
+    ///
+    /// `Cut` when `source` is shorter than six octets, else the refusal of
+    /// the value.
+    #[inline]
+    pub fn parse(source: &[u8]) -> Result<(Self, &[u8]), Error> {
+        match fictionet_pz::split::<6>(source) {
+            Some((a, after)) => {
+                let setting = Self::pz_read(a);
+                match setting.validate() {
+                    Ok(()) => Ok((setting, after)),
+                    Err(e) => Err(e),
+                }
+            }
+            None => Err(Error::Cut),
+        }
+    }
+}
+/// Checks that `entries` are exactly `count` settings, each allowed.
+fn check_settings(entries: &[u8], count: usize) -> Result<(), Error> {
+    let mut left = entries;
+    let mut found = 0usize;
+    while !left.is_empty() {
+        match Setting::parse(left) {
+            Ok((_, after)) => left = after,
+            Err(e) => return Err(e),
+        }
+        found = found.saturating_add(1);
+    }
+    if found == count {
+        Ok(())
+    } else {
+        Err(Error::Shape(Flaw::Size))
+    }
+}
+/// The settings at `list`, a group with each one inside it, named by its
+/// place.
+fn show_settings<V: View>(list: List<Setting>, at: usize, bytes: &[u8], view: &mut V) {
+    view.open(Name::Is("settings"), span_at(at, list.span.len()));
+    let mut left = list.span.of(bytes).unwrap_or(&[]);
+    let mut at = at;
+    let mut nth = 0usize;
+    while let Some((a, after)) = fictionet_pz::split::<6>(left) {
+        let setting = Setting::pz_read(a);
+        view.open(Name::Nth(nth), span_at(at, 6));
+        show_number("id", u32::from(setting.id.get()), at, 2, view);
+        show_number("value", setting.value.get(), at.saturating_add(2), 4, view);
+        view.close();
+        left = after;
+        at = at.saturating_add(6);
+        nth = nth.saturating_add(1);
+    }
+    view.close();
 }
 
 /// Decoded nine-octet frame header.
@@ -484,13 +635,10 @@ impl Frame {
         }
     }
 }
+/// The dependency the low five octets of `value` hold, in wire order.
 const fn dependency(value: u64) -> Dependency {
-    let word = (value >> 8) as u32;
     Dependency {
-        node: DependencyWord {
-            stream: word & MAX_WINDOW,
-            exclusive: word >> 31,
-        },
+        node: U32::new((value >> 8) as u32),
         weight: value as u8,
     }
 }
@@ -866,7 +1014,7 @@ fn show_payload<V: View>(
             padding,
         } => {
             if let Some(priority) = priority {
-                Dependency::show(&priority, Name::Is("priority"), at, bytes, view);
+                priority.show(Name::Is("priority"), at, view);
             }
             show_bytes("fragment", fragment, bytes, fed, view);
             padding
@@ -881,7 +1029,7 @@ fn show_payload<V: View>(
             padding
         }
         Payload::Priority(p) => {
-            Dependency::show(&p, Name::Is("priority"), at, bytes, view);
+            p.show(Name::Is("priority"), at, view);
             None
         }
         Payload::Reset(code) => {
@@ -889,7 +1037,7 @@ fn show_payload<V: View>(
             None
         }
         Payload::Settings(list) => {
-            ListOf::<Setting>::show(&list, Name::Is("settings"), at, bytes, view);
+            show_settings(list, at, bytes, view);
             None
         }
         Payload::Ping(opaque) => {
@@ -967,13 +1115,7 @@ fn put_dependency(
     len: &mut usize,
     dependency: Dependency,
 ) -> Result<(), Error> {
-    let _ = Dependency::emitter(&dependency, &[])?;
-    put_fields(
-        fields,
-        len,
-        &(dependency.node.stream | dependency.node.exclusive << 31).to_be_bytes(),
-    )?;
-    put_fields(fields, len, &[dependency.weight])
+    put_fields(fields, len, &dependency.pz_write())
 }
 impl Frame {
     /// Prepares the frame header and borrowed payload for incremental emission.
@@ -1058,7 +1200,10 @@ impl Frame {
                 (3, None)
             }
             Payload::Settings(entries) => {
-                let _ = ListOf::<Setting>::emitter(&entries, storage)?;
+                check_settings(
+                    entries.span.of(storage).ok_or(Error::Shape(Flaw::Span))?,
+                    entries.count,
+                )?;
                 (4, Some(entries.span))
             }
             Payload::PushPromise {

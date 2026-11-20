@@ -11,7 +11,7 @@ public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_route_tos
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.types_Rows_get
-public import FictionetEngineIp.Groups.wire_be32
+public import FictionetEngineIp.Groups.wire_field
 public import FictionetEngineIp.Groups.pmtu_Ip_path_index_loop
 public import FictionetEngineIp.Groups.wire_be128
 public import FictionetEngineIp.Groups.receive6_Released

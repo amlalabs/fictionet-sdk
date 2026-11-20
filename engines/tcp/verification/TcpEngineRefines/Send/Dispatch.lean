@@ -618,9 +618,18 @@ theorem count_read (W : World B S) :
     obtain ⟨-, -, -, -, h, -⟩ := body.send
     exact h
   have nxt : (s.tcb.snd_next.val : Int) = a.engine.tcb.sndNext := r.sndNext
+  by_cases hz : s.unsent = 0#u64
+  · refine ⟨0#u64, ?_, ?_⟩
+    · unfold Tcp.dispatch_count
+      simp only [hz, ↓reduceIte]
+    · have hl : a.engine.tcb.unsent.length = 0 := by rw [← hU, hz]; rfl
+      have eu : (TcpSpec.restarted a.engine.tcb a.choice).unsent = a.engine.tcb.unsent := rfl
+      rw [show (0#u64 : U64).val = 0 from rfl]
+      unfold TcpSpec.ownCount
+      simp [eu, hl]
   refine ⟨cnt, ?_, ?_⟩
   · unfold Tcp.dispatch_count
-    simp only [hidle, hrto, hx, hR, hroom, hlim, hu, hc, bind_ok]
+    simp only [hz, ↓reduceIte, hidle, hrto, hx, hR, hroom, hlim, hu, hc, bind_ok]
   · rw [hcv, hroomv, huv, hlimv, hU]
     have en : (TcpSpec.restarted a.engine.tcb a.choice).sndNext = a.engine.tcb.sndNext := rfl
     have eu : (TcpSpec.restarted a.engine.tcb a.choice).unsent = a.engine.tcb.unsent := rfl

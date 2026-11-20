@@ -18,9 +18,6 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
-
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::tls::mark_extension]:
     Source: 'protocols/tls/src/tls.rs' -/
@@ -31,27 +28,14 @@ def tls.mark_extension
   let i ← kind / 64#u16
   let index ← lift (core.convert.num.FromUsizeU16.from i)
   let i1 ← kind % 64#u16
-  let i2 ← lift (core.convert.num.FromU32U16.from i1)
-  let bit ← 1#u64 <<< i2
-  let s ← lift (Array.to_slice seen)
-  let o ←
-    core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U64) s
-      index
-  let r ← core.option.Option.ok_or o tls.Error.Value
-  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let i3 ← lift (val &&& bit)
-    if i3 != 0#u64
-    then ok (core.result.Result.Err tls.Error.DuplicateExtension, seen)
-    else
-      let i4 ← lift (val ||| bit)
-      let seen1 ← Array.update seen index i4
-      ok (core.result.Result.Ok (), seen1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        Unit (core.convert.FromSame tls.Error) residual
-    ok (r1, seen)
+  let bit ← 1#u64 <<< i1
+  let word ← Array.index_usize seen index
+  let i2 ← lift (word &&& bit)
+  if i2 != 0#u64
+  then ok (core.result.Result.Err tls.Error.DuplicateExtension, seen)
+  else
+    let i3 ← lift (word ||| bit)
+    let seen1 ← Array.update seen index i3
+    ok (core.result.Result.Ok (), seen1)
 
 end fictionet_proto_tls

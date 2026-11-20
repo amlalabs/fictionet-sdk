@@ -1,0 +1,20 @@
+# Wire structs read and written at fixed offsets in safe Rust, written as
+# with zerocopy. Aeneas translates every body, and the derives' Lean
+# theorems are about that translation, the hot path included.
+[package]
+name = "fictionet-pz"
+version.workspace = true
+edition = "2024"
+rust-version.workspace = true
+description = "Provable zerocopy: fixed-offset wire structs in safe Rust, with Lean proofs."
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fictionet-pz-derive = { path = "derive" }
+
+[dev-dependencies]
+zerocopy = { version = "=0.8.63", features = ["derive"] }
