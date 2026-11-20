@@ -38,8 +38,7 @@ def host.Tcp.impl.drops
   DEFER) (reason : host.DropReason) :
   Result Std.U64
   := do
-  let reason1 := read_discriminant reason
-  let i ← lift (IScalar.hcast .Usize reason1)
+  let i ← host.DropReason.index reason
   Array.index_usize self.drops i
 
 end fictionet_engine_tcp
