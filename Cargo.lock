@@ -1409,9 +1409,9 @@ dependencies = [
 name = "fictionet-proto-udp"
 version = "0.1.0"
 dependencies = [
+ "divan",
  "etherparse",
- "fictionet-codec",
- "fictionet-core",
+ "fictionet-pz",
 ]
 
 [[package]]
@@ -1424,6 +1424,43 @@ dependencies = [
  "fictionet-proto-asn1",
  "octets",
  "x509-parser",
+]
+
+[[package]]
+name = "fictionet-pz"
+version = "0.1.0"
+dependencies = [
+ "fictionet-pz-derive",
+ "zerocopy",
+]
+
+[[package]]
+name = "fictionet-pz-check"
+version = "0.1.0"
+dependencies = [
+ "divan",
+ "etherparse",
+ "fictionet-pz",
+ "zerocopy",
+]
+
+[[package]]
+name = "fictionet-pz-derive"
+version = "0.1.0"
+dependencies = [
+ "fictionet-pz-layout",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "fictionet-pz-layout"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -3739,8 +3776,10 @@ dependencies = [
 name = "xtask"
 version = "0.1.0"
 dependencies = [
+ "fictionet-pz-layout",
  "serde",
  "serde_json",
+ "syn 2.0.119",
 ]
 
 [[package]]

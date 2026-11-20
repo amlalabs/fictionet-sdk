@@ -8,6 +8,8 @@ publish = false
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+fictionet-pz-layout = { path = "../pz/layout" }
+syn = { version = "2", features = ["full", "extra-traits"] }
 
 [lints]
 workspace = true

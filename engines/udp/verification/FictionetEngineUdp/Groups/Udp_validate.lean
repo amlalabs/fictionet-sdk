@@ -5,6 +5,7 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetProtoUdp.Groups.udp_Header
+public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetEngineUdp.Groups.Datagram
 public import FictionetEngineUdp.Groups.Udp
 public import FictionetEngineUdp.Groups.DropReason
@@ -49,12 +50,14 @@ def Udp.validate
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
       | core.ops.control_flow.ControlFlow.Continue val =>
-        let length ← lift (core.convert.num.FromUsizeU16.from val.length)
-        let i := Slice.len bytes
-        if i < length
+        let i ← fictionet_pz.byteorder.U16.get val.length
+        let length ← lift (core.convert.num.FromUsizeU16.from i)
+        let i1 := Slice.len bytes
+        if i1 < length
         then ok (core.result.Result.Err DropReason.BadLength)
         else
-          if val.checksum = 0#u16
+          let i2 ← fictionet_pz.byteorder.U16.get val.checksum
+          if i2 = 0#u16
           then
             let b2 ← fictionet_core.endpoints.Address.is_v4 p.source
             if b2
@@ -71,10 +74,10 @@ def Udp.validate
                   start := fictionet_proto_udp.udp.HEADER_LEN,
                   «end» := length
                 }
-            let i1 ←
-              checksum p.source p.destination (val.source, val.destination)
-                val.length val.checksum data
-            if i1 = 0#u16
+            let i3 ← fictionet_pz.byteorder.U16.get val.source
+            let i4 ← fictionet_pz.byteorder.U16.get val.destination
+            let i5 ← checksum p.source p.destination (i3, i4) i i2 data
+            if i5 = 0#u16
             then ok (core.result.Result.Ok val)
             else ok (core.result.Result.Err DropReason.BadChecksum)
       | core.ops.control_flow.ControlFlow.Break residual =>
