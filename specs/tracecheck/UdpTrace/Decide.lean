@@ -47,12 +47,14 @@ instance : DecidableEq IpAddrs
   | .v6 .., .v4 .. => isFalse (fun e => by cases e)
 
 instance (ports : TunnelPorts) (port : Nat) : Decidable (TunnelEnabled ports port) :=
-  if h : port < 65536 then
-    decidable_of_iff ((ports ⟨port, h⟩).isSome = true) ⟨fun hs => ⟨h, hs⟩, fun ⟨_, hs⟩ => hs⟩
-  else isFalse (fun ⟨h', _⟩ => h h')
+  inferInstanceAs (Decidable ((ports.modeAt port).isSome = true))
 
 instance (ctx : RecvCtx) (dstPort : Nat) : Decidable (ZeroChecksumPermitted ctx dstPort) :=
   inferInstanceAs (Decidable (ctx.addrs.isV6 = false ∨ TunnelEnabled ctx.tunnelPorts dstPort))
+
+instance (ctx : RecvCtx) (dstPort : Nat) : Decidable (ZeroChecksumAddressesValid ctx dstPort) :=
+  inferInstanceAs (Decidable (ctx.addrs.isV6 = false ∨
+    ((ctx.tunnelPorts.modeAt dstPort).any (fun m => m.addressesValid ctx.addrs)) = true))
 
 instance (b : Bytes) (h : Header) : Decidable (LengthOk b h) :=
   inferInstanceAs (Decidable (headerLen ≤ h.length ∧ h.length ≤ b.length))
@@ -66,7 +68,8 @@ instance (ctx : RecvCtx) : Decidable (SpecificDestinationValid ctx) := by
 instance (ctx : RecvCtx) (b : Bytes) (d : Delivered) : Decidable (AcceptAllowed ctx b d) :=
   inferInstanceAs (Decidable (∃ h, parseHeader b = some h ∧ LengthOk b h ∧ ctx.sourceInvalid = false ∧
     ((h.checksum ≠ noChecksum ∧ ChecksumMatches ctx b h ∧ d.checksummed = true) ∨
-     (h.checksum = noChecksum ∧ ZeroChecksumPermitted ctx h.dstPort ∧ RefusesNoChecksum ctx = false ∧
+     (h.checksum = noChecksum ∧ ZeroChecksumPermitted ctx h.dstPort ∧
+       ZeroChecksumAddressesValid ctx h.dstPort ∧ RefusesNoChecksum ctx = false ∧
        d.checksummed = false)) ∧
     d.srcPort = replyPort h.srcPort ∧ d.dstPort = h.dstPort ∧ d.data = datagramData b h ∧
     d.addrs = ctx.addrs ∧ d.specificDestination = ctx.specificDestination ∧
@@ -84,24 +87,28 @@ instance (ctx : RecvCtx) (b : Bytes) : (e : RecvError) → Decidable (RejectAllo
   | .zeroChecksumIPv6 =>
     inferInstanceAs (Decidable (∃ h, parseHeader b = some h ∧ h.checksum = noChecksum ∧
       ¬ ZeroChecksumPermitted ctx h.dstPort))
+  | .zeroChecksumAddresses =>
+    inferInstanceAs (Decidable (∃ h, parseHeader b = some h ∧ h.checksum = noChecksum ∧
+      ZeroChecksumPermitted ctx h.dstPort ∧ ¬ ZeroChecksumAddressesValid ctx h.dstPort))
   | .noChecksumRefused =>
     inferInstanceAs (Decidable (∃ h, parseHeader b = some h ∧ h.checksum = noChecksum ∧
       ZeroChecksumPermitted ctx h.dstPort ∧ RefusesNoChecksum ctx = true))
   | .invalidSource => inferInstanceAs (Decidable (ctx.sourceInvalid = true))
 
-instance (ctx : SendCtx) (srcPort : Nat) : Decidable (MayOmitChecksum ctx srcPort) :=
+instance (ctx : SendCtx) (srcPort dstPort : Nat) : Decidable (MayOmitChecksum ctx srcPort dstPort) :=
   inferInstanceAs (Decidable (ctx.requireChecksum = false ∧
     ((ctx.addrs.isV6 = false ∧ ctx.checksumOff = true) ∨
-     (ctx.addrs.isV6 = true ∧ TunnelEnabled ctx.tunnelPorts srcPort))))
+     (ctx.addrs.isV6 = true ∧ TunnelEnabled ctx.tunnelPorts srcPort ∧
+       TunnelEnabled ctx.receiverTunnelPorts dstPort))))
 
 /-- The Checksum field of an encoding is one of two values, so the
 existential of `Encodes` is a disjunction. -/
 theorem encodesField_iff (ctx : SendCtx) (d : Datagram) (out : Bytes) :
     (∃ x, out = layout d x ∧
       (x = transmittedChecksum (computedChecksum ctx.checksumAddrs (layout d 0)) ∨
-       (x = noChecksum ∧ MayOmitChecksum ctx d.srcPort))) ↔
+       (x = noChecksum ∧ MayOmitChecksum ctx d.srcPort d.dstPort))) ↔
     (out = layout d (transmittedChecksum (computedChecksum ctx.checksumAddrs (layout d 0))) ∨
-     (out = layout d noChecksum ∧ MayOmitChecksum ctx d.srcPort)) := by
+     (out = layout d noChecksum ∧ MayOmitChecksum ctx d.srcPort d.dstPort)) := by
   constructor
   · rintro ⟨x, rfl, rfl | ⟨rfl, hm⟩⟩
     · exact Or.inl rfl
@@ -113,7 +120,7 @@ theorem encodesField_iff (ctx : SendCtx) (d : Datagram) (out : Bytes) :
 instance (ctx : SendCtx) (d : Datagram) (out : Bytes) : Decidable (Encodes ctx d out) :=
   decidable_of_iff (d.srcPort < 65536 ∧ d.dstPort < 65536 ∧ headerLen + d.data.length ≤ maxLength ∧
       (out = layout d (transmittedChecksum (computedChecksum ctx.checksumAddrs (layout d 0))) ∨
-       (out = layout d noChecksum ∧ MayOmitChecksum ctx d.srcPort)))
+       (out = layout d noChecksum ∧ MayOmitChecksum ctx d.srcPort d.dstPort)))
     (by unfold Encodes; rw [encodesField_iff])
 
 end UdpTrace
