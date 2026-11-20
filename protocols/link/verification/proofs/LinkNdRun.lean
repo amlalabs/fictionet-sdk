@@ -1,6 +1,8 @@
 import LinkNdHeader
 import LinkNdChecksum
 import LinkNdOptions
+import LinkNdPrefix
+import LinkNdSender
 
 /-! # Reading a whole header or option from the slice
 
@@ -1094,6 +1096,278 @@ theorem feed_option (s : ndp.Message R) (k u last : U8) (init : List U8)
   simp [afterLength, afterKind, counted, List.foldl_append]
 
 #print axioms feed_option
+
+/-- What `deliver_option` needs from the receiver: its role and MTU
+answer. -/
+def Answers (receiver : Option R) : Prop :=
+  ∀ v, receiver = some v → (∃ r, inst.role v = ok r) ∧ ∃ m, inst.configured_mtu v = ok m
+
+theorem deliver_option_total (header : ndp.Header) (option : ndp.NdOption) (role : ndp.Role)
+    (mtu : Option U32) : ∃ b, ndp.deliver_option header option role mtu = ok b := by
+  obtain ⟨t, ht, -⟩ := LinkNdOptions.option_type_spec option
+  unfold ndp.deliver_option
+  rw [ht, bind_ok, LinkNdOptions.uses_option_spec, bind_ok]
+  split
+  · cases option with
+    | PrefixInformation info =>
+      obtain ⟨e, he⟩ := LinkNdDerived.role_eq role .Host |>.imp fun _ h => h.1
+      obtain ⟨v, hv, -⟩ := Library.ok_of_spec (U128.ShiftRight_IScalar_spec info.prefix
+        (118#i32 : I32) (by decide) (by decide))
+      simp only [he, hv, bind_ok]
+      split <;> exact ⟨_, rfl⟩
+    | Mtu m =>
+      obtain ⟨e, he⟩ := LinkNdDerived.role_eq role .Host |>.imp fun _ h => h.1
+      simp only [he, bind_ok]
+      split
+      · exact ⟨_, rfl⟩
+      · cases mtu with
+        | none => exact ⟨_, rfl⟩
+        | some limit => simp only; split <;> exact ⟨_, rfl⟩
+    | _ => exact ⟨_, rfl⟩
+  · exact ⟨_, rfl⟩
+
+theorem delivered_total (receiver : Option R) (hans : Answers inst receiver)
+    (header : ndp.Header) (o : ndp.NdOption) :
+    ∃ r, ndp.delivered inst receiver header o = ok r := by
+  unfold ndp.delivered
+  cases hr : receiver with
+  | none => exact ⟨_, rfl⟩
+  | some v =>
+    obtain ⟨⟨role, hrole⟩, ⟨m, hm⟩⟩ := hans v hr
+    obtain ⟨res, hres⟩ := LinkNdPrefix.received_option_total header o
+    simp only [hres, bind_ok]
+    cases res with
+    | Err e => exact ⟨.Err e, by simp⟩
+    | Ok o1 =>
+      obtain ⟨b, hb⟩ := deliver_option_total header o1 role m
+      exact ⟨.Ok (o1, b), by simp [hrole, hm, hb]⟩
+
+#print axioms delivered_total
+
+theorem option_started_total (src : U128) (h : ndp.Header) (k : U8) :
+    ∃ r, ndp.option_started src h k = ok r := by
+  unfold ndp.option_started
+  split
+  · cases h <;> simp only [bind_ok] <;> split <;> exact ⟨_, rfl⟩
+  all_goals exact ⟨_, rfl⟩
+
+set_option linter.unusedSimpArgs false in
+theorem option_sized_total (snd : Bool) (h : ndp.Header) (o : ndp.NdOption) (start : Usize)
+    (k u : U8) : ∃ r, ndp.option_sized snd h o start k u = ok r := by
+  unfold ndp.option_sized
+  cases hm : Usize.checked_mul (core.convert.num.FromUsizeU8.from u) 8#usize with
+  | none =>
+    cases snd <;> simp [hm, LinkNdOptions.option_shape_spec, LinkNdOptions.receive_option_spec,
+      lift, core.option.Option.ok_or] <;> split_ifs <;> simp
+  | some m =>
+    cases ha : Usize.checked_add start m <;>
+    cases ha8 : Usize.checked_add start 8#usize <;>
+    cases ha2 : Usize.checked_add start 2#usize <;>
+    cases snd <;> cases o <;>
+    simp [hm, ha, ha8, ha2, LinkNdOptions.option_shape_spec, LinkNdOptions.receive_option_spec,
+      lift, core.option.Option.ok_or] <;> split_ifs <;> simp
+
+#print axioms option_sized_total
+
+/-! ### The fixed-field reads of the option bodies return -/
+
+local notation "LinkRead" =>
+  ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw
+local notation "LinkWires" =>
+  ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple
+local notation "PrefixRead" =>
+  ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw
+local notation "PrefixWires" =>
+  ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple
+local notation "MtuRead" =>
+  ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw
+local notation "MtuWires" =>
+  ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple
+local notation "RedirectRead" =>
+  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw
+local notation "RedirectWires" =>
+  ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple
+
+theorem link_read_returns (bytes : Slice U8) : ∃ o, ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.read bytes = ok o := by
+  have hg : Gives (ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.read bytes) (fun _ => True) := by
+    show Gives (ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.read bytes) _
+    unfold ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.read
+    have hopens : ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple.OPENS = ok 0#u64 := by
+      simp [ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple.OPENS,
+        lift, zero_shl_u32]
+    rw [hopens, bind_ok]
+    simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    have hsz := record_size_of LinkWires ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.EMPTY (ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.EMPTY.address, ()) _ rfl
+      (wires_pair_size _ _ _ _ _ _ (array_size ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.EMPTY.address).1 wires_unit_size)
+    rw [show ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.size ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.EMPTY = layout.record_size LinkWires ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.EMPTY
+      from rfl, hsz, bind_ok]
+    split
+    · exact gives_none _
+    refine gives_bind
+      (pair_read_gives _ _ (array_read_sound 6#usize) (fun _ _ => rfl) bytes 0#usize _ fun n1 =>
+        tuple_read_gives bytes n1)
+      (gives_none _) ?_
+    rintro ⟨⟨v0, ⟨⟩⟩, e⟩ -
+    change Gives (Std.bind (ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple.from_values (v0, ())) fun _ => _) _
+    rw [show ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutWritesPairArrayU86TupleFlawSeenPartsPairArrayU86Tuple.from_values (v0, ()) = ok ({ address := v0 } : ndp.option_fixed.LinkBody) from rfl, bind_ok]
+    exact ⟨_, rfl, fun _ _ => trivial⟩
+  obtain ⟨o, ho, -⟩ := hg
+  exact ⟨o, ho⟩
+
+theorem prefix_read_returns (bytes : Slice U8) : ∃ o, ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.read bytes = ok o := by
+  have hg : Gives (ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.read bytes) (fun _ => True) := by
+    show Gives (ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.read bytes) _
+    unfold ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.read
+    have hopens : ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple.OPENS = ok 0#u64 := by
+      simp [ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple.OPENS,
+        lift, zero_shl_u32]
+    rw [hopens, bind_ok]
+    simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    have hsz := record_size_of PrefixWires ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.EMPTY
+      (ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.EMPTY.prefix_len, (ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.EMPTY.flags,
+        (ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.EMPTY.valid_lifetime, (ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.EMPTY.preferred_lifetime,
+          (ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.EMPTY.reserved, (ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.EMPTY.prefix, ())))))) _ rfl
+      (wires_pair_size _ _ _ _ _ _ (u8_size ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.EMPTY.prefix_len).1
+        (wires_pair_size _ _ _ _ _ _ (u8_size ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.EMPTY.flags).1
+          (wires_pair_size _ _ _ _ _ _ (int32_size _ _)
+            (wires_pair_size _ _ _ _ _ _ (int32_size _ _)
+              (wires_pair_size _ _ _ _ _ _ (int32_size _ _)
+                (wires_pair_size _ _ _ _ _ _ (array_size ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.EMPTY.prefix).1
+                  wires_unit_size))))))
+    rw [show ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.size ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.EMPTY = layout.record_size PrefixWires ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.EMPTY
+      from rfl, hsz, bind_ok]
+    split
+    · exact gives_none _
+    refine gives_bind
+      (pair_read_gives _ _ u8_read_sound (fun _ _ => rfl) bytes 0#usize _ fun n1 =>
+        pair_read_gives _ _ u8_read_sound (fun _ _ => rfl) bytes n1 _ fun n2 =>
+        pair_read_gives _ _ u32_be_read_sound (fun _ _ => rfl) bytes n2 _ fun n3 =>
+        pair_read_gives _ _ u32_be_read_sound (fun _ _ => rfl) bytes n3 _ fun n4 =>
+        pair_read_gives _ _ u32_be_read_sound (fun _ _ => rfl) bytes n4 _ fun n5 =>
+        pair_read_gives _ _ (array_read_sound 16#usize) (fun _ _ => rfl) bytes n5 _ fun n6 =>
+          tuple_read_gives bytes n6)
+      (gives_none _) ?_
+    rintro ⟨⟨v0, v1, v2, v3, v4, v5, ⟨⟩⟩, e⟩ -
+    change Gives (Std.bind (ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple.from_values (v0, (v1, (v2, (v3, (v4, (v5, ()))))))) fun _ => _) _
+    rw [show ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutWritesPairU8PairU8PairIntU32BePairIntU32BePairIntU32BePairArrayU816TupleFlawSeenPartsPairU8PairU8PairU32PairU32PairU32PairArrayU816Tuple.from_values (v0, (v1, (v2, (v3, (v4, (v5, ())))))) = ok ({ prefix_len := v0, flags := v1, valid_lifetime := v2, preferred_lifetime := v3, reserved := v4, «prefix» := v5 } : ndp.option_fixed.PrefixBody) from rfl, bind_ok]
+    exact ⟨_, rfl, fun _ _ => trivial⟩
+  obtain ⟨o, ho, -⟩ := hg
+  exact ⟨o, ho⟩
+
+theorem mtu_read_returns (bytes : Slice U8) : ∃ o, ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.read bytes = ok o := by
+  have hg : Gives (ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.read bytes) (fun _ => True) := by
+    show Gives (ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.read bytes) _
+    unfold ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.read
+    have hopens : ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.OPENS = ok 0#u64 := by
+      simp [ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.OPENS,
+        lift, zero_shl_u32]
+    rw [hopens, bind_ok]
+    simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    have hsz := record_size_of MtuWires ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.EMPTY
+      (ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.EMPTY.reserved, (ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.EMPTY.mtu, ())) _ rfl
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+        (wires_pair_size _ _ _ _ _ _ (int32_size _ _) wires_unit_size))
+    rw [show ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.size ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.EMPTY = layout.record_size MtuWires ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.EMPTY
+      from rfl, hsz, bind_ok]
+    split
+    · exact gives_none _
+    refine gives_bind
+      (pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes 0#usize _ fun n1 =>
+        pair_read_gives _ _ u32_be_read_sound (fun _ _ => rfl) bytes n1 _ fun n2 =>
+          tuple_read_gives bytes n2)
+      (gives_none _) ?_
+    rintro ⟨⟨v0, v1, ⟨⟩⟩, e⟩ -
+    change Gives (Std.bind (ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.from_values (v0, (v1, ()))) fun _ => _) _
+    rw [show ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.from_values (v0, (v1, ())) = ok ({ reserved := v0, mtu := v1 } : ndp.option_fixed.MtuBody) from rfl, bind_ok]
+    exact ⟨_, rfl, fun _ _ => trivial⟩
+  obtain ⟨o, ho, -⟩ := hg
+  exact ⟨o, ho⟩
+
+theorem redirect_read_returns (bytes : Slice U8) : ∃ o, ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.read bytes = ok o := by
+  have hg : Gives (ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.read bytes) (fun _ => True) := by
+    show Gives (ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.read bytes) _
+    unfold ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.read
+    have hopens : ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.OPENS = ok 0#u64 := by
+      simp [ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.OPENS,
+        lift, zero_shl_u32]
+    rw [hopens, bind_ok]
+    simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+    have hsz := record_size_of RedirectWires ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.EMPTY
+      (ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.EMPTY.reserved, (ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.EMPTY.reserved_more, ())) _ rfl
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+        (wires_pair_size _ _ _ _ _ _ (int32_size _ _) wires_unit_size))
+    rw [show ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.size ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.EMPTY = layout.record_size RedirectWires
+      ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.EMPTY from rfl, hsz, bind_ok]
+    split
+    · exact gives_none _
+    refine gives_bind
+      (pair_read_gives _ _ u16_be_read_sound (fun _ _ => rfl) bytes 0#usize _ fun n1 =>
+        pair_read_gives _ _ u32_be_read_sound (fun _ _ => rfl) bytes n1 _ fun n2 =>
+          tuple_read_gives bytes n2)
+      (gives_none _) ?_
+    rintro ⟨⟨v0, v1, ⟨⟩⟩, e⟩ -
+    change Gives (Std.bind (ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.from_values (v0, (v1, ()))) fun _ => _) _
+    rw [show ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutWritesPairIntU16BePairIntU32BeTupleFlawSeenPartsPairU16PairU32Tuple.from_values (v0, (v1, ())) = ok ({ reserved := v0, reserved_more := v1 } : ndp.option_fixed.RedirectBody) from rfl, bind_ok]
+    exact ⟨_, rfl, fun _ _ => trivial⟩
+  obtain ⟨o, ho, -⟩ := hg
+  exact ⟨o, ho⟩
+
+theorem sent_prefix_total (wire : ndp.option_fixed.PrefixBody) :
+    ∃ r, ndp.option_fixed.sent_prefix wire = ok r := by
+  unfold ndp.option_fixed.sent_prefix
+  simp only [lift, bind_ok]
+  by_cases h4 : wire.prefix_len < 128#u8
+  · obtain ⟨v, hv, -⟩ := LinkNdSender.host_bits_spec wire h4
+    simp only [h4, ↓reduceIte, hv, bind_ok]
+    split_ifs <;> exact ⟨_, rfl⟩
+  · simp only [h4, ↓reduceIte]
+    split_ifs <;> exact ⟨_, rfl⟩
+
+
+theorem prefix_total (wire : ndp.option_fixed.PrefixBody) (snd : Bool) :
+    ∃ r, ndp.option_fixed.prefix wire snd = ok r := by
+  unfold ndp.option_fixed.prefix
+  obtain ⟨r, hr⟩ := sent_prefix_total wire
+  cases snd
+  · simp [lift]
+  · cases r <;> simp [hr, lift]
+
+/-- `whole` returns on every body. -/
+theorem option_whole_returns (o : ndp.NdOption) (body : Slice U8) (snd : Bool) :
+    ∃ r, ndp.option_fixed.whole o body snd = ok r := by
+  unfold ndp.option_fixed.whole
+  cases o with
+  | SourceLinkLayer a =>
+    obtain ⟨r, hr⟩ := link_read_returns body
+    rcases r with _ | ⟨w, n⟩ <;> simp [hr, ndp.option_fixed.link]
+  | TargetLinkLayer a =>
+    obtain ⟨r, hr⟩ := link_read_returns body
+    rcases r with _ | ⟨w, n⟩ <;> simp [hr, ndp.option_fixed.link]
+  | PrefixInformation p =>
+    obtain ⟨r, hr⟩ := prefix_read_returns body
+    rcases r with _ | ⟨w, n⟩
+    · simp [hr]
+    · obtain ⟨r2, hr2⟩ := prefix_total w snd
+      simp [hr, hr2]
+  | RedirectedHeader sp =>
+    obtain ⟨r, hr⟩ := redirect_read_returns body
+    rcases r with _ | ⟨w, n⟩
+    · simp [hr]
+    · cases hred : ndp.option_fixed.redirect w snd with
+      | ret x => rcases x with _ | _ <;> simp [hr, hred]
+      | vis e k => exfalso; revert hred; unfold ndp.option_fixed.redirect; split <;> simp; split_ifs <;> simp
+      | div => exfalso; revert hred; unfold ndp.option_fixed.redirect; split <;> simp; split_ifs <;> simp
+  | Mtu m =>
+    obtain ⟨r, hr⟩ := mtu_read_returns body
+    rcases r with _ | ⟨w, n⟩
+    · simp [hr]
+    · cases hm : ndp.option_fixed.mtu w snd with
+      | ret x => simp [hr, hm]
+      | vis e k => exfalso; revert hm; unfold ndp.option_fixed.mtu; split <;> simp; split_ifs <;> simp
+      | div => exfalso; revert hm; unfold ndp.option_fixed.mtu; split <;> simp; split_ifs <;> simp
+  | Unknown k sp => exact ⟨_, rfl⟩
+
+#print axioms option_whole_returns
 
 end
 
