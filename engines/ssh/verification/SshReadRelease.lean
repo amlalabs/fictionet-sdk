@@ -167,44 +167,41 @@ theorem receiveKexinit_steady (c : Config) (s : State) (k : KexInit) (payload : 
   unfold receiveKexinit
   dsimp only
   generalize (if s.exchange.isNone then beginExchange c s else s) = u at same ⊢
-  apply Steady.after same.1 same.2
+  have second : (firstKexinitRefused u k).2.inbox = u.inbox ∧
+      (firstKexinitRefused u k).2.channels = u.channels := ⟨by simp, by simp⟩
+  generalize firstKexinitRefused u k = f at second ⊢
+  obtain ⟨r, v⟩ := f
+  apply Steady.after (second.1.trans same.1) (second.2.trans same.2)
   steady_same
 
 theorem receiveNewkeys_steady (s : State) : Steady s (receiveNewkeys s) := by
   unfold receiveNewkeys; steady_same
 
+theorem receiveMessage_steady (c : Config) (s : State) (p : Received) (seq : UInt32)
+    (e : ExtInfo) : Steady s (receiveMessage c s p seq e) := by
+  rcases p with ⟨m, payload⟩
+  cases m <;> simp only [receiveMessage]
+  all_goals first
+    | exact receiveKexinit_steady c s _ payload
+    | exact receiveDh_steady c s _
+    | exact receiveNewkeys_steady s
+    | exact Steady.closed rfl
+    | exact Steady.of_same rfl rfl
+    | (split <;> exact Steady.of_same rfl rfl)
+    | exact Or.inr ⟨⟨_, rfl⟩, Covered.refl _⟩
+
 /-- RFC 4253 sections 6-7, 11: receiving appends to the inbox or not at all. -/
 theorem receive_steady (c : Config) (s : State) (p : Received) :
     Steady s (SshSpec.receive c s p) := by
-  rcases p with ⟨m, payload⟩
-  unfold SshSpec.receive
-  dsimp only
-  have bump := fun (k : KexInit) =>
-    Steady.after rfl rfl (receiveKexinit_steady c { s with receiveSequence := s.receiveSequence + 1 } k payload)
-  have dh := fun (e : Int) =>
-    Steady.after rfl rfl (receiveDh_steady c { s with receiveSequence := s.receiveSequence + 1 } e)
-  have nk := Steady.after (s := s) rfl rfl (receiveNewkeys_steady { s with receiveSequence := s.receiveSequence + 1 })
-  split
-  · split
-    · exact Steady.of_same rfl rfl
-    · cases m <;> dsimp only
-      all_goals first
-        | exact bump _
-        | exact dh _
-        | exact nk
-        | exact Steady.closed rfl
-        | exact Steady.of_same rfl rfl
-        | (split <;> exact Steady.of_same rfl rfl)
-        | exact Or.inr ⟨⟨_, rfl⟩, Covered.refl _⟩
-  · cases m <;> dsimp only
-    all_goals first
-      | exact bump _
-      | exact dh _
-      | exact nk
-      | exact Steady.closed rfl
-      | exact Steady.of_same rfl rfl
-      | (split <;> exact Steady.of_same rfl rfl)
-      | exact Or.inr ⟨⟨_, rfl⟩, Covered.refl _⟩
+  have packet : Steady s (receivePacket c s p) := by
+    apply receivePacket_cases c s p (Steady s)
+    · exact Steady.closed (by unfold disconnect; split <;> rfl)
+    · intro _ _ _; exact Steady.of_same rfl rfl
+    · exact Steady.after rfl rfl (receiveMessage_steady _ _ _ _ _)
+  rw [SshSpec.receive]
+  rcases packet with closed | ⟨⟨more, hin⟩, cov⟩
+  · exact Steady.closed (by simpa using closed)
+  · exact Or.inr ⟨⟨more, by simpa using hin⟩, by simpa using cov⟩
 
 /-- Sending keeps the inbox; it marks channels (CLOSE sent, confirmation,
 X11 grants) without touching their buffers. -/

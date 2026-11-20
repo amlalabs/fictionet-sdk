@@ -111,7 +111,7 @@ theorem allocate_loop_spec (bi : world.Bytes B) (wi : world.World W B N M)
     ∀ (k : Nat) (n : Std.U64), count.val + 1 - n.val = k → n.val ≤ count.val + 1 →
       ∃ r, connection.Ssh.allocate_loop bi wi ai s.closed s.identification_sent s.send_sequence
           s.receive_sequence s.unaccounted s.send_epoch s.receive_epoch s.transmitted
-          s.sent_under_keys s.now s.key_since s.random_index s.output s.ready s.transport_ready
+          s.sent_under_keys s.receive_keys_at s.strict s.ext_info s.now s.key_since s.random_index s.output s.ready s.transport_ready
           s.inbox s.notices s.channels s.send_material s.receive_material s.exchange s.session_id s.peer_identification
           s.service s.auth s.openings s.local_forwards s.remote_forwards s.global_in s.global_out
           s.spare s.settings s.world s.accounts count n = ok r ∧

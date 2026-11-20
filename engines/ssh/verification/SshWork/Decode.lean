@@ -214,14 +214,18 @@ the payload, times the width of our own offer. -/
 theorem receive_kexinit_per_byte {c : Config} {s : State} {payload : Bytes} {k : KexInit}
     (decoded : Ssh.decodeMsg (Interface.recvCtx s payload) payload = .ok (.kexinit k)) :
     receiveBound c s (.kexinit k) ≤
-      4 * (offerWidth (ownOffer c s) + 8) * (payload.length + 1) + payload.length + 22 := by
+      4 * (offerWidth (ownOffer c s) + 25) * (payload.length + 1) +
+        56 * offerWidth (ownOffer c s) + payload.length + 50 := by
   have bytes := decode_kexinit_names decoded
-  have mono : negotiateBound (ownOffer c s) k ≤ 2 * (offerWidth (ownOffer c s) + 8) * (payload.length + 1) := by
+  have mono : negotiateBound (ownOffer c s) k ≤
+      2 * (offerWidth (ownOffer c s) + 11) * (payload.length + 1) := by
     unfold negotiateBound
     exact Nat.mul_le_mul_left _ (by omega)
-  show 2 * negotiateBound (ownOffer c s) k + kexinitNames k + 22 ≤ _
-  have : 2 * (2 * (offerWidth (ownOffer c s) + 8) * (payload.length + 1)) =
-      4 * (offerWidth (ownOffer c s) + 8) * (payload.length + 1) := by grind
+  show 2 * negotiateBound (ownOffer c s) k + kexinitNames k + strictBound (ownOffer c s) k + 45 ≤ _
+  unfold strictBound
+  have : 4 * (offerWidth (ownOffer c s) + 25) * (payload.length + 1) =
+      2 * (2 * (offerWidth (ownOffer c s) + 11) * (payload.length + 1)) +
+        56 * (payload.length + 1) := by grind
   omega
 
 #print axioms decode_kexinit_names

@@ -151,7 +151,7 @@ theorem full_over_window :
     lastDisconnect (process config w1) = some 2 ∧
     EngineStep config w1 .process (disconnect { w1 with inbox := [] } 2) ∧
     Capacity.Steps config (initial config) w1 := by
-  have inbox : w1.inbox = [⟨incoming (.channelData 0 big), 9, true⟩] := rfl
+  have inbox : w1.inbox = [⟨incoming (.channelData 0 big), 9, true, .other⟩] := rfl
   have window : (ch w1).receiveWindow = 65531 := by decide +kernel
   refine ⟨by decide +kernel, by decide +kernel, ?_, by decide +kernel, by decide +kernel, ?_,
     s37_reachable.tail ⟨_, _, .step _ _ _ config_valid w1_step⟩⟩

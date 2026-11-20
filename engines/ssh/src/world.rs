@@ -25,8 +25,52 @@ pub trait Bytes: Clone + AsRef<[u8]> {
 pub enum Group {
     /// "diffie-hellman-group1-sha1": Oakley group 2.
     One,
-    /// "diffie-hellman-group14-sha1": Oakley group 14.
+    /// "diffie-hellman-group14-sha1" and "diffie-hellman-group14-sha256":
+    /// Oakley group 14.
     Fourteen,
+}
+
+/// The hash a key exchange method names, for its exchange hash and its key
+/// derivation (RFC 4253 sections 7.2, 8; RFC 8268 section 3;
+/// `SshSpec.HashAlg`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum HashAlg {
+    /// SHA-1 (FIPS 180-4), 20 octets.
+    Sha1,
+    /// SHA-256 (FIPS 180-4), 32 octets.
+    Sha256,
+}
+
+/// The Diffie-Hellman key exchange methods the engine runs (RFC 4253
+/// sections 8.1, 8.2; RFC 9142 section 3.2.2; `SshSpec.Kex`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kex {
+    /// "diffie-hellman-group1-sha1".
+    Group1Sha1,
+    /// "diffie-hellman-group14-sha1".
+    Group14Sha1,
+    /// "diffie-hellman-group14-sha256".
+    Group14Sha256,
+}
+
+impl Kex {
+    /// The method's group (`SshSpec.Kex.group`).
+    pub fn group(self) -> Group {
+        match self {
+            Kex::Group1Sha1 => Group::One,
+            Kex::Group14Sha1 => Group::Fourteen,
+            Kex::Group14Sha256 => Group::Fourteen,
+        }
+    }
+
+    /// The method's hash (`SshSpec.Kex.hash`).
+    pub fn hash(self) -> HashAlg {
+        match self {
+            Kex::Group1Sha1 => HashAlg::Sha1,
+            Kex::Group14Sha1 => HashAlg::Sha1,
+            Kex::Group14Sha256 => HashAlg::Sha256,
+        }
+    }
 }
 
 /// RFC 4253 sections 7.2, 8 and RFC 4252 sections 7, 9: one typed field of
@@ -82,12 +126,20 @@ pub trait World<B> {
     fn dh_shared(&self, group: Group, draw: u64, e: &Self::Num) -> Self::Num;
     /// Whether `1 < x < p - 1` (RFC 8268 section 4, amending RFC 4253 section 8).
     fn dh_in_range(&self, group: Group, x: &Self::Num) -> bool;
-    /// `Crypto.sha1` of the fields.
-    fn hash(&self, fields: &[Field<B, Self::Num>]) -> B;
+    /// `Crypto.hash alg` of the fields.
+    fn hash(&self, alg: HashAlg, fields: &[Field<B, Self::Num>]) -> B;
     /// `Crypto.sign alg key h`.
     fn sign(&self, alg: &B, key: &B, h: &B) -> B;
-    /// `SshSpec.deriveMaterial`: the keys of RFC 4253 section 7.2.
-    fn material(&self, n: &Negotiated<B>, k: &Self::Num, h: &B, sid: &B) -> Self::Material;
+    /// `SshSpec.deriveMaterial`: the keys of RFC 4253 section 7.2, derived
+    /// with the exchange's hash `alg`.
+    fn material(
+        &self,
+        alg: HashAlg,
+        n: &Negotiated<B>,
+        k: &Self::Num,
+        h: &B,
+        sid: &B,
+    ) -> Self::Material;
     /// A copy of a number.
     fn clone_num(&self, n: &Self::Num) -> Self::Num;
     /// A second handle to a material.

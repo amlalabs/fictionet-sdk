@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
-public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.engine_Ssh_material_copy
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

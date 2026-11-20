@@ -6,13 +6,15 @@ public import FictionetEngineSsh.Groups.world_Field
 public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
-public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
 public import FictionetEngineSsh.Groups.engine_KEY_EXCHANGE_FAILED
 public import FictionetEngineSsh.Groups.engine_DhReply
-public import FictionetEngineSsh.Groups.names_is_group1
+public import FictionetEngineSsh.Groups.names_GROUP1
+public import FictionetEngineSsh.Groups.world_Kex_hash
+public import FictionetEngineSsh.Groups.world_Kex_group
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -65,43 +67,50 @@ def engine.Ssh.dh_reply
       | none => ok (core.result.Result.Err engine.PROTOCOL_ERROR)
       | some n =>
         let s ← worldBytesInst.coreconvertAsRefSelfSliceU8Inst.as_ref n.kex
-        let group ← engine.group_of s
-        let b ← worldWorldInst.dh_in_range self.world group e
-        if b
-        then
-          let f ← worldWorldInst.dh_public self.world group self.random_index
-          let b1 ← worldWorldInst.dh_in_range self.world group f
-          if b1
+        let o ← names.kex_of s
+        match o with
+        | none => ok (core.result.Result.Err engine.KEY_EXCHANGE_FAILED)
+        | some kex =>
+          let group ← world.Kex.group kex
+          let b ← worldWorldInst.dh_in_range self.world group e
+          if b
           then
-            let k ←
-              worldWorldInst.dh_shared self.world group self.random_index e
-            let host ←
-              worldWorldInst.host_key self.world self.send_epoch n.host_key
-            let t ← worldWorldInst.ident_body self.world peer_ident
-            let i ← worldWorldInst.identification self.world
-            let t1 ← worldWorldInst.ident_body self.world i
-            let t2 ← worldBytesInst.corecloneCloneInst.clone x.peer_payload
-            let t3 ← worldWorldInst.kex_payload self.world x.own
-            let t4 ← worldBytesInst.corecloneCloneInst.clone host
-            let t5 ← worldWorldInst.clone_num self.world f
-            let t6 ← worldWorldInst.clone_num self.world k
-            let s1 ←
-              lift (Array.to_slice
-                (Array.make 8#usize [
-                  world.Field.Str t, world.Field.Str t1, world.Field.Str t2,
-                  world.Field.Str t3, world.Field.Str t4, world.Field.Mpint e,
-                  world.Field.Mpint t5, world.Field.Mpint t6
-                  ]))
-            let h ← worldWorldInst.hash self.world s1
-            let sid ←
-              engine.Ssh.session_or worldBytesInst worldWorldInst
-                worldAccountsInst self h
-            let material ← worldWorldInst.material self.world n k h sid
-            let signature ← worldWorldInst.sign self.world n.host_key host h
-            ok (core.result.Result.Ok
-              { host_key := host, f, signature, session_id := sid, material })
+            let f ←
+              worldWorldInst.dh_public self.world group self.random_index
+            let b1 ← worldWorldInst.dh_in_range self.world group f
+            if b1
+            then
+              let k ←
+                worldWorldInst.dh_shared self.world group self.random_index e
+              let host ←
+                worldWorldInst.host_key self.world self.send_epoch n.host_key
+              let t ← worldWorldInst.ident_body self.world peer_ident
+              let i ← worldWorldInst.identification self.world
+              let t1 ← worldWorldInst.ident_body self.world i
+              let t2 ← worldBytesInst.corecloneCloneInst.clone x.peer_payload
+              let t3 ← worldWorldInst.kex_payload self.world x.own
+              let t4 ← worldBytesInst.corecloneCloneInst.clone host
+              let t5 ← worldWorldInst.clone_num self.world f
+              let t6 ← worldWorldInst.clone_num self.world k
+              let ha ← world.Kex.hash kex
+              let s1 ←
+                lift (Array.to_slice
+                  (Array.make 8#usize [
+                    world.Field.Str t, world.Field.Str t1, world.Field.Str t2,
+                    world.Field.Str t3, world.Field.Str t4, world.Field.Mpint
+                    e, world.Field.Mpint t5, world.Field.Mpint t6
+                    ]))
+              let h ← worldWorldInst.hash self.world ha s1
+              let sid ←
+                engine.Ssh.session_or worldBytesInst worldWorldInst
+                  worldAccountsInst self h
+              let material ← worldWorldInst.material self.world ha n k h sid
+              let signature ←
+                worldWorldInst.sign self.world n.host_key host h
+              ok (core.result.Result.Ok
+                { host_key := host, f, signature, session_id := sid, material })
+            else ok (core.result.Result.Err engine.KEY_EXCHANGE_FAILED)
           else ok (core.result.Result.Err engine.KEY_EXCHANGE_FAILED)
-        else ok (core.result.Result.Err engine.KEY_EXCHANGE_FAILED)
 
 /-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::answer_dh]:
     Source: 'engines/ssh/src/engine.rs' -/

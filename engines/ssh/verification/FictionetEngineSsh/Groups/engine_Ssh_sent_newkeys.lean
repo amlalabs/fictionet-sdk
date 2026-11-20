@@ -5,7 +5,7 @@ public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
-public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.engine_Ssh_material_copy
 public import FictionetEngineSsh.Groups.ring_Ring_pop
@@ -16,6 +16,7 @@ public import FictionetEngineSsh.Groups.engine_Ssh_channel_at
 public import FictionetEngineSsh.Groups.engine_NO_MORE_AUTH_METHODS
 public import FictionetEngineSsh.Groups.engine_Sent
 public import FictionetEngineSsh.Groups.engine_sent_of
+public import FictionetEngineSsh.Groups.engine_restart
 public import FictionetEngineSsh.Groups.engine_Ssh_session_or
 public import FictionetEngineSsh.Groups.engine_Ssh_exchange_material
 public import FictionetEngineSsh.Groups.engine_Ssh_finish_exchange
@@ -56,10 +57,12 @@ def engine.Ssh.sent_newkeys
         worldAccountsInst
         { self with exchange := (some { x with sent_newkeys := true }) }
     let i ← self.send_epoch + 1#u64
+    let i1 ← engine.restart self.strict self.send_sequence
     engine.Ssh.finish_exchange worldBytesInst worldWorldInst worldAccountsInst
       {
         self
           with
+          send_sequence := i1,
           send_epoch := i,
           transmitted := 0#u64,
           sent_under_keys := 0#u64,

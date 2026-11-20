@@ -13,7 +13,7 @@ def prims : Prims :=
   { toyPrims with randomBelow := fun c e d b => if b = 0 then 0 else (c + 2 * e + d + 1) % b }
 
 theorem services_prims : ServiceObligations prims config where
-  sha1 := services.sha1
+  hash := services.hash
   sign := services.sign
   verify := services.verify
   identificationBody := services.identificationBody
@@ -227,7 +227,7 @@ theorem host_offers : HostKeyOffersOk connection := by
   simp only [List.mem_cons, List.not_mem_nil, or_false] at offered
   rcases offered with rfl | rfl
   · refine ⟨rsaHostKey, rfl, ?_⟩
-    rw [PublicKeyBlobOk, ite_eq_right (by decide), ite_eq_left rfl]
+    rw [PublicKeyBlobOk, ite_eq_right (by decide), ite_eq_left (Or.inl rfl)]
     exact ⟨rsaE, rsaN, decode_rsaHostKey⟩
   · refine ⟨dssHostKey, rfl, ?_⟩
     rw [PublicKeyBlobOk, ite_eq_left rfl]

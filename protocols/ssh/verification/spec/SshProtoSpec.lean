@@ -41,6 +41,8 @@ endpoint predicates; the existing scope discussion below excludes them.
 | 4253 6.4 | Send MAC unencrypted at packet end | `DirectionWire`, `wireOf` |
 | 4253 6.4 | Support hmac-sha1 | `CapabilitiesOk` |
 | 4253 6.5, 8.1, 8.2 | Support both group1-sha1 and group14-sha1 | `CapabilitiesOk` |
+| 9142 3.2.2, 4; 8268 3 | Support group14-sha256: group 14 with SHA-256 for H and the keys | `CapabilitiesOk`, `dhGroupOf`, `HashAlg`, `kexHashOf` |
+| 8332 3; 8709 4, 6 | rsa-sha2-256 and rsa-sha2-512 sign with the ssh-rsa key; ssh-ed25519 key and signature formats | `signingKeyAlgs`, `PublicKeyBlobOk`, `SignatureVerifies` |
 | 4253 6.6 | Support ssh-dss; key type is explicitly known | `CapabilitiesOk`, `PublicKeyBlobOk`, `SignatureVerifies` |
 | 4253 6.6 | Default signature identifier is the public-key format identifier | `signatureFormatMatches`, `SignatureVerifies` |
 | 4253 7 | Process a correct optimistic guess as the first exchange packet | `PeerGuessOk`, `OwnGuessOk`, `HandlingOk` |
@@ -222,11 +224,15 @@ Left out, each with its reason
   names does not establish their registration or domain ownership.
 * Timeouts and attempt limits (RFC 4252 §4) and re-keying intervals (RFC 4253
   §9): SHOULD-level and time-based, not message rules.
+* Three updates to RFC 4253 are in: "diffie-hellman-group14-sha256" (RFC
+  9142 §3.2.2 and §4, from RFC 8268 §3: group 14 with SHA-256, MUST be
+  implemented; `dhGroupOf`, `HashAlg`), the RSA SHA-2 host key signatures
+  "rsa-sha2-256" and "rsa-sha2-512" (RFC 8332 §3) and "ssh-ed25519" (RFC
+  8709 §4, §6), in `signingKeyAlgs` and `SignatureVerifies`.
 * Algorithms and extensions from other RFCs that stock clients also use
   (aes*-ctr RFC 4344, hmac-sha2-* RFC 6668, curve25519-sha256 RFC 8731,
-  ssh-ed25519 RFC 8709, rsa-sha2-* RFC 8332, ext-info RFC 8308,
-  keyboard-interactive RFC 4256, OpenSSH vendor extensions): outside the
-  assigned RFC set. Interoperating with a current stock client needs these
+  ext-info RFC 8308, keyboard-interactive RFC 4256, OpenSSH vendor
+  extensions): outside the assigned RFC set. Interoperating with a current stock client needs these
   companion specs: such clients do not offer ssh-rsa (SHA-1) signatures, CBC
   ciphers or diffie-hellman-group1-sha1 by default, so no stock client
   completes a key exchange using only RFC 4253 algorithms. They pass through
@@ -829,7 +835,8 @@ authentication methods (RFC 4252 §6), so their meaning depends on the
 exchange in progress. -/
 
 inductive KexMethodCtx where
-  /-- diffie-hellman-group1-sha1 or diffie-hellman-group14-sha1 (§8). -/
+  /-- diffie-hellman-group1-sha1, diffie-hellman-group14-sha1 (§8) or
+  diffie-hellman-group14-sha256 (RFC 9142 §3.2.2): `dhGroupOf` is some. -/
   | dh
   /-- Any other key exchange method: its messages are outside this spec. -/
   | other
@@ -1454,6 +1461,9 @@ structure Prims where
   arcfourStream : (key : Bytes) → (n : Nat) → Bytes
   /-- SHA-1 (FIPS 180-2), 20-byte output. -/
   sha1 : Bytes → Bytes
+  /-- SHA-256 (FIPS 180-4), 32-byte output: the hash of
+  "diffie-hellman-group14-sha256" (RFC 9142 §3.2.2, RFC 8268 §3). -/
+  sha256 : Bytes → Bytes
   /-- MD5 (RFC 1321), 16-byte output. -/
   md5 : Bytes → Bytes
   /-- `zlibOk prevIn prevOut input out`: `out` is a valid continuation of a
@@ -1472,6 +1482,15 @@ structure Prims where
   /-- RSASSA-PKCS1-v1_5 verification with SHA-1 (RFC 3447): key e n,
   signature s, signed data. -/
   rsaVerify : (e n : Int) → (s : Nat) → (data : Bytes) → Bool
+  /-- RSASSA-PKCS1-v1_5 verification with SHA-256 (RFC 8017), for
+  "rsa-sha2-256" (RFC 8332 §3): key e n, signature s, signed data. -/
+  rsaSha256Verify : (e n : Int) → (s : Nat) → (data : Bytes) → Bool
+  /-- RSASSA-PKCS1-v1_5 verification with SHA-512 (RFC 8017), for
+  "rsa-sha2-512" (RFC 8332 §3): key e n, signature s, signed data. -/
+  rsaSha512Verify : (e n : Int) → (s : Nat) → (data : Bytes) → Bool
+  /-- Ed25519 verification (RFC 8032 §5.1.7), for "ssh-ed25519" (RFC 8709
+  §6): the 32-octet public key, the 64-octet signature, signed data. -/
+  ed25519Verify : (key sig data : Bytes) → Bool
   /-- OpenPGP verification (RFC 2440) for "pgp-sign-rsa" / "pgp-sign-dss":
   algorithm name, key blob, signature blob, signed data. -/
   pgpVerify : (alg keyBlob sigBlob data : Bytes) → Bool
@@ -1494,6 +1513,9 @@ def encRsaKey (e n : Int) : Bytes := encStr (nm "ssh-rsa") ++ encMpint e ++ encM
 inductive HostKey where
   | dss (p q g y : Int)
   | rsa (e n : Int)
+  /-- RFC 8709 §4: "string "ssh-ed25519", string key", the key being the
+  32-octet public key of RFC 8032 §5.1.5. -/
+  | ed25519 (key : Bytes)
   deriving DecidableEq, Repr
 
 def decodeHostKey (blob : Bytes) : Except DecodeError (Option HostKey) :=
@@ -1505,17 +1527,24 @@ def decodeHostKey (blob : Bytes) : Except DecodeError (Option HostKey) :=
     else if id = nm "ssh-rsa" then do
       let e ← pMpint; let n ← pMpint; pEnd
       pure (some (HostKey.rsa e n))
+    else if id = nm "ssh-ed25519" then do
+      let k ← pStr; pEnd
+      pure (some (HostKey.ed25519 k))
     else pure none : Parser (Option HostKey)).run' blob
 
 /-- RFC 4253 §6.6 defines the complete DSS and RSA public-key blobs and
-the format identifier of the OpenPGP blobs. A publickey probe still carries
-a public key in its advertised algorithm's format, even without a signature
+the format identifier of the OpenPGP blobs. RFC 8332 §3: "rsa-sha2-256" and
+"rsa-sha2-512" use the "ssh-rsa" key format. RFC 8709 §4: an "ssh-ed25519"
+key is the 32-octet key of RFC 8032. A publickey probe still carries a
+public key in its advertised algorithm's format, even without a signature
 (RFC 4252 §7). Extension key formats belong to their defining specifications. -/
 def PublicKeyBlobOk (alg blob : Bytes) : Prop :=
   if alg = nm "ssh-dss" then
     ∃ p q g y, decodeHostKey blob = .ok (some (.dss p q g y))
-  else if alg = nm "ssh-rsa" then
+  else if alg = nm "ssh-rsa" ∨ alg = nm "rsa-sha2-256" ∨ alg = nm "rsa-sha2-512" then
     ∃ e n, decodeHostKey blob = .ok (some (.rsa e n))
+  else if alg = nm "ssh-ed25519" then
+    ∃ k, decodeHostKey blob = .ok (some (.ed25519 k)) ∧ k.length = 32
   else if alg = nm "pgp-sign-rsa" ∨ alg = nm "pgp-sign-dss" then
     ∃ data, blob = encStr alg ++ data
   else True
@@ -1553,7 +1582,14 @@ algorithm `alg`, in the format that algorithm defines.
   byte[n] signature blob"; the identifier is the key format identifier
   ("MUST use the public key/certificate format identifier as the signature
   identifier"); the contents are OpenPGP.
-Other host key algorithms are outside the assigned RFCs. -/
+* "rsa-sha2-256" / "rsa-sha2-512" (RFC 8332 §3): K_S is the "ssh-rsa" key
+  encoding; the signature is string "rsa-sha2-256" (or "rsa-sha2-512"),
+  string rsa_signature_blob holding S; RSASSA-PKCS1-v1_5 with SHA-256 (or
+  SHA-512).
+* "ssh-ed25519" (RFC 8709 §6): K_S is string "ssh-ed25519", string key; the
+  signature is string "ssh-ed25519", string signature, the 64-octet
+  signature of RFC 8032 §5.1.6; verification is RFC 8032 §5.1.7.
+Other host key algorithms are outside this spec. -/
 def SignatureVerifies (P : Prims) (alg kS sig data : Bytes) : Prop :=
   if alg = nm "ssh-dss" then
     ∃ p q g y s, decodeHostKey kS = .ok (some (HostKey.dss p q g y)) ∧
@@ -1566,19 +1602,34 @@ def SignatureVerifies (P : Prims) (alg kS sig data : Bytes) : Prop :=
   else if alg = nm "pgp-sign-rsa" ∨ alg = nm "pgp-sign-dss" then
     ∃ keyData sigData, kS = encStr alg ++ keyData ∧ sig = encStr alg ++ sigData ∧
       P.pgpVerify alg kS sigData data = true
+  else if alg = nm "rsa-sha2-256" then
+    ∃ e n s, decodeHostKey kS = .ok (some (HostKey.rsa e n)) ∧
+      decodeSignature sig = .ok s ∧ s.format = alg ∧
+      P.rsaSha256Verify e n (beVal s.blob) data = true
+  else if alg = nm "rsa-sha2-512" then
+    ∃ e n s, decodeHostKey kS = .ok (some (HostKey.rsa e n)) ∧
+      decodeSignature sig = .ok s ∧ s.format = alg ∧
+      P.rsaSha512Verify e n (beVal s.blob) data = true
+  else if alg = nm "ssh-ed25519" then
+    ∃ k s, decodeHostKey kS = .ok (some (HostKey.ed25519 k)) ∧ k.length = 32 ∧
+      decodeSignature sig = .ok s ∧ signatureFormatMatches alg s ∧ s.blob.length = 64 ∧
+      P.ed25519Verify k s.blob data = true
   else False
 
-/-- The public key algorithms whose key and signature formats RFC 4253 §6.6
-defines. -/
-def rfc4253KeyAlgs : List Bytes := [nm "ssh-dss", nm "ssh-rsa", nm "pgp-sign-rsa", nm "pgp-sign-dss"]
+/-- The public key algorithms whose key and signature formats this spec
+states: those of RFC 4253 §6.6, the RSA SHA-2 signatures of RFC 8332 §3
+(which update RFC 4253) and Ed25519 of RFC 8709. -/
+def signingKeyAlgs : List Bytes :=
+  [nm "ssh-dss", nm "ssh-rsa", nm "pgp-sign-rsa", nm "pgp-sign-dss", nm "rsa-sha2-256",
+    nm "rsa-sha2-512", nm "ssh-ed25519"]
 
 /-- A signature in authentication (RFC 4252 §7 "a signature by the
 corresponding private key", §9 "a valid signature on the appropriate value by
-the given host key"): for the algorithms of RFC 4253 §6.6 it is exactly
+the given host key"): for the algorithms of `signingKeyAlgs` it is exactly
 `SignatureVerifies`; for any other algorithm, its own spec's verification
 (`Prims.otherSigVerify`). -/
 def AuthSigVerifies (P : Prims) (alg key sig data : Bytes) : Prop :=
-  if alg ∈ rfc4253KeyAlgs then SignatureVerifies P alg key sig data
+  if alg ∈ signingKeyAlgs then SignatureVerifies P alg key sig data
   else P.otherSigVerify alg key sig data = true
 
 /-! ## RFC 4253 §4.2, §5.1 version exchange -/
@@ -1915,19 +1966,39 @@ def oakleyGroup2Prime : Nat :=
 def oakleyGroup14Prime : Nat :=
   0xFFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E088A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7EDEE386BFB5A899FA5AE9F24117C4B1FE649286651ECE45B3DC2007CB8A163BF0598DA48361C55D39A69163FA8FD24CF5F83655D23DCA3AD961C62F356208552BB9ED529077096966D670C354E4ABC9804F1746C08CA18217C32905E462E36CE3BE39E772C180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF6955817183995497CEA956AE515D2261898FA051015728E5A8AACAA68FFFFFFFFFFFFFFFF
 
-/-- A DH group: prime p, generator g, subgroup order q. Both groups have
-generator 2 and p a safe prime, so q = (p-1)/2. -/
+/-- The hash a DH method names for its exchange hash H and its key
+derivation (§7.2: "The same hash algorithm MUST be used in key
+derivation"): SHA-1 for the two methods of §8.1 and §8.2, SHA-256 for
+"diffie-hellman-group14-sha256" (RFC 9142 §3.2.2, RFC 8268 §3). -/
+inductive HashAlg where
+  | sha1
+  | sha256
+  deriving DecidableEq, Repr
+
+def HashAlg.run (P : Prims) : HashAlg → Bytes → Bytes
+  | .sha1 => P.sha1
+  | .sha256 => P.sha256
+
+/-- A DH method's group: prime p, generator g, subgroup order q, with the
+hash the method names. Both groups have generator 2 and p a safe prime, so
+q = (p-1)/2. -/
 structure DhGroup where
   p : Nat
   g : Nat
   q : Nat
+  hash : HashAlg
 
-def group1 : DhGroup := ⟨oakleyGroup2Prime, 2, (oakleyGroup2Prime - 1) / 2⟩
-def group14 : DhGroup := ⟨oakleyGroup14Prime, 2, (oakleyGroup14Prime - 1) / 2⟩
+def group1 : DhGroup := ⟨oakleyGroup2Prime, 2, (oakleyGroup2Prime - 1) / 2, .sha1⟩
+def group14 : DhGroup := ⟨oakleyGroup14Prime, 2, (oakleyGroup14Prime - 1) / 2, .sha1⟩
+/-- RFC 9142 §3.2.2 (from RFC 8268 §3): Oakley group 14 with SHA-256. RFC
+9142 §4 updates RFC 4253: "diffie-hellman-group14-sha256" MUST be
+implemented. -/
+def group14Sha256 : DhGroup := ⟨oakleyGroup14Prime, 2, (oakleyGroup14Prime - 1) / 2, .sha256⟩
 
 def dhGroupOf (kex : Bytes) : Option DhGroup :=
   if kex = nm "diffie-hellman-group1-sha1" then some group1
   else if kex = nm "diffie-hellman-group14-sha1" then some group14
+  else if kex = nm "diffie-hellman-group14-sha256" then some group14Sha256
   else none
 
 /-- RFC 8268 section 4, which amends RFC 4253 section 8: "DH Public Key
@@ -1959,7 +2030,8 @@ def exchangeHashInput (vC vS iC iS kS : Bytes) (e f K : Int) : Bytes :=
   encStr vC ++ encStr vS ++ encStr iC ++ encStr iS ++ encStr kS ++
   encMpint e ++ encMpint f ++ encMpint K
 
-/-- H = HASH(...), HASH being SHA-1 for both methods (§8.1, §8.2). -/
+/-- H = HASH(...), HASH being the method's hash (`DhGroup.hash`): SHA-1 for both
+methods of §8.1 and §8.2, SHA-256 for "diffie-hellman-group14-sha256". -/
 def exchangeHash (hash : Bytes → Bytes) (vC vS : Ident) (iC iS kS : Bytes) (e f K : Int) : Bytes :=
   hash (exchangeHashInput (identBody vC) (identBody vS) iC iS kS e f K)
 
@@ -1969,7 +2041,7 @@ H with its private host key. S sends (K_S || f || s)". K_S is "S's public
 host key", here `ownHostKey`, in the format of the negotiated host key
 algorithm `hostKeyAlg`, and s is a §6.6 signature in that algorithm's format
 which verifies under K_S ("The signature algorithm MUST be applied over H,
-not the original data"). HASH is SHA-1 for both DH methods (§8.1, §8.2).
+not the original data"). HASH is the method's hash (`DhGroup.hash`).
 `iC` and `iS` are the KEXINIT payloads exactly as exchanged, message number
 byte included ("I_C, the payload of the client's SSH_MSG_KEXINIT"). `e` is
 the received value and `y` the server's secret exponent. -/
@@ -1978,7 +2050,7 @@ def ServerKexdhReplyOk (P : Prims) (G : DhGroup) (vC vS : Ident) (iC iS : Bytes)
   | .kexdhReply kS f sig =>
     kS = ownHostKey ∧
     ∃ K, ServerDhOk G y e f K ∧
-      SignatureVerifies P hostKeyAlg kS sig (exchangeHash P.sha1 vC vS iC iS kS e f K)
+      SignatureVerifies P hostKeyAlg kS sig (exchangeHash (G.hash.run P) vC vS iC iS kS e f K)
   | _ => False
 
 /-- Step 3: "C verifies that K_S really is the host key for S (e.g., using
@@ -1993,7 +2065,7 @@ def ClientAcceptsReply (P : Prims) (hostKeyTrusted : Bytes → Bool) (G : DhGrou
     (kS : Bytes) (f : Int) (sig : Bytes) : Prop :=
   dhValueOk G f ∧ hostKeyTrusted kS = true ∧
   SignatureVerifies P hostKeyAlg kS sig
-    (exchangeHash P.sha1 vC vS iC iS kS e f (ClientSharedSecret G x f))
+    (exchangeHash (G.hash.run P) vC vS iC iS kS e f (ClientSharedSecret G x f))
 
 /-! ## RFC 4253 §7.2 key derivation -/
 

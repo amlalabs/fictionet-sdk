@@ -30,8 +30,8 @@ mod types;
 mod world;
 
 pub use engine::{
-    Authentication, Channel, Exchange, Inbound, Opening, PendingGlobal, PendingRequest, Segment,
-    Settings, Spare, Ssh,
+    Authentication, Channel, Exchange, ExtInfo, Inbound, Opening, PendingGlobal, PendingRequest,
+    Segment, Settings, Spare, Ssh, Strict,
 };
 pub use ring::{Ordered, Ring, Slab};
 pub use step::{Input, Observation, preamble_ok, reason_sendable};
@@ -39,7 +39,7 @@ pub use types::{
     AuthMethod, AuthRequest, ChanReq, ChanType, Dimension, GlobalReq, Ident, KexInit, Method,
     Methods, Msg, Negotiated, Notice, Packet, TerminalMode, TransportOutput, number,
 };
-pub use world::{Accounts, Bytes, Field, Forward, Group, World};
+pub use world::{Accounts, Bytes, Field, Forward, Group, HashAlg, Kex, World};
 
 #[cfg(test)]
 mod tests;

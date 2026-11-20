@@ -293,7 +293,7 @@ def eventBound (c : Config) (s : State) : Input → Nat
   | .preamble text => 3 * text.length + 12
   | .receive p => receiveBound c s p.message
   | .process => processConfigBound c s
-  | .flushTransport | .flushService => 3 * c.channelLimit + 2976
+  | .flushTransport | .flushService => 3 * c.channelLimit + 4734
   | .banner .. => 2 * c.readyLimit + 21
   | .globalRequest .. => c.readyLimit + c.transportLimit + 15
   | .answerOpen .. => 3 * c.channelLimit + 12

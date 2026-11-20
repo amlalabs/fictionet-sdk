@@ -17,7 +17,7 @@ use crate::types::{
     AuthMethod, AuthRequest, ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated,
     Notice, TerminalMode, TransportOutput,
 };
-use crate::world::{Accounts, Bytes, Field, Forward, Group, World};
+use crate::world::{Accounts, Bytes, Field, Forward, Group, HashAlg, World};
 
 /// A shared buffer and a range of it.
 #[derive(Clone, Debug)]
@@ -177,13 +177,23 @@ impl World<Buf> for TestWorld {
     fn dh_in_range(&self, _: Group, x: &u64) -> bool {
         1 < *x && *x < P - 1
     }
-    fn hash(&self, fields: &[Field<Buf, u64>]) -> Buf {
-        digest(fields)
+    fn hash(&self, alg: HashAlg, fields: &[Field<Buf, u64>]) -> Buf {
+        // A 20-octet stand-in for SHA-1, and a 32-octet one for SHA-256:
+        // the first followed by its first 12 octets.
+        let short = digest(fields);
+        match alg {
+            HashAlg::Sha1 => short,
+            HashAlg::Sha256 => {
+                let mut wide = short.as_ref().to_vec();
+                wide.extend_from_slice(&short.as_ref()[..12]);
+                b(&wide)
+            }
+        }
     }
     fn sign(&self, _: &Buf, key: &Buf, h: &Buf) -> Buf {
         digest(&[Field::Str(key.clone()), Field::Str(h.clone())])
     }
-    fn material(&self, n: &Negotiated<Buf>, _: &u64, _: &Buf, _: &Buf) -> Material {
+    fn material(&self, _: HashAlg, n: &Negotiated<Buf>, _: &u64, _: &Buf, _: &Buf) -> Material {
         Rc::new(n.clone())
     }
     fn clone_num(&self, n: &u64) -> u64 {

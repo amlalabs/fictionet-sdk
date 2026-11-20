@@ -6,7 +6,7 @@ public import FictionetEngineSsh.Groups.world_Forward
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.ring_Ordered
-public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ordered_impl_len
 public import FictionetEngineSsh.Groups.ring_Ordered_get
 @[expose] public section

@@ -165,7 +165,7 @@ theorem step13 : impl.step (config, s12) (.receive (incoming (.serviceRequest se
     (by unfold receiveRoom; decide +kernel) (by decide +kernel)
 
 theorem step14 : impl.step (config, s13) .process = some (.none, (config, s14)) :=
-  process_plain_step _ ⟨incoming (.serviceRequest serviceUserauth), 3, true⟩ []
+  process_plain_step _ ⟨incoming (.serviceRequest serviceUserauth), 3, true, .other⟩ []
     (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
     (by decide +kernel)
 
@@ -185,7 +185,7 @@ theorem step17 : impl.step (config, s16) (.receive (incoming login)) = some (.no
     (by unfold receiveRoom; decide +kernel) (by decide +kernel)
 
 theorem step18 : impl.step (config, s17) .process = some (.none, (config, s18)) :=
-  process_plain_step _ ⟨incoming login, 4, true⟩ []
+  process_plain_step _ ⟨incoming login, 4, true, .other⟩ []
     (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
     (by decide +kernel)
 
@@ -205,7 +205,7 @@ theorem step21 : impl.step (config, s20) (.receive (incoming (.globalRequest tru
     (by unfold receiveRoom; decide +kernel) (by decide +kernel)
 
 theorem step22 : impl.step (config, s21) .process = some (.none, (config, s22)) :=
-  process_plain_step _ ⟨incoming (.globalRequest true global), 5, true⟩ []
+  process_plain_step _ ⟨incoming (.globalRequest true global), 5, true, .other⟩ []
     (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
     (by decide +kernel)
 
@@ -230,7 +230,7 @@ theorem step26 : impl.step (config, s25) (.receive (incoming (.channelOpen 7 655
     (by unfold receiveRoom; decide +kernel) (by decide +kernel)
 
 theorem step27 : impl.step (config, s26) .process = some (.none, (config, s27)) :=
-  process_plain_step _ ⟨incoming (.channelOpen 7 65536 32768 .session), 6, true⟩ []
+  process_plain_step _ ⟨incoming (.channelOpen 7 65536 32768 .session), 6, true, .other⟩ []
     (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
     (by decide +kernel)
 
@@ -270,7 +270,7 @@ theorem step31 : impl.step (config, s30) (.receive (incoming (.channelRequest 0 
     (by unfold receiveRoom; decide +kernel) (by decide +kernel)
 
 theorem step32 : impl.step (config, s31) .process = some (.none, (config, s32)) :=
-  process_plain_step _ ⟨incoming (.channelRequest 0 true .shell), 7, true⟩ []
+  process_plain_step _ ⟨incoming (.channelRequest 0 true .shell), 7, true, .other⟩ []
     (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
     (by decide +kernel)
 
@@ -367,7 +367,7 @@ theorem step37 : impl.step (config, s36) .process = some (.none, (config, s37)) 
   cases ht with
   | process => rfl
   | excessError p tail other bytes kind _ _ head _ _ known message excess =>
-    have inbox : s36.inbox = [⟨incoming (.channelData 0 data), 8, true⟩] := rfl
+    have inbox : s36.inbox = [⟨incoming (.channelData 0 data), 8, true, .other⟩] := rfl
     rw [inbox] at head
     cases head
     have eq := single_channel (s := s36) rfl known
@@ -392,7 +392,7 @@ theorem step39 : impl.step (config, s38) (.receive (incoming (.channelEof 0))) =
     (by unfold receiveRoom; decide +kernel) (by decide +kernel)
 
 theorem step40 : impl.step (config, s39) .process = some (.none, (config, s40)) :=
-  process_plain_step _ ⟨incoming (.channelEof 0), 9, true⟩ []
+  process_plain_step _ ⟨incoming (.channelEof 0), 9, true, .other⟩ []
     (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
     (by decide +kernel)
 
@@ -442,7 +442,7 @@ theorem step48 : impl.step (config, s47) (.receive (incoming (.channelClose 0)))
     (by unfold receiveRoom; decide +kernel) (by decide +kernel)
 
 theorem step49 : impl.step (config, s48) .process = some (.none, (config, s49)) :=
-  process_plain_step _ ⟨incoming (.channelClose 0), 10, true⟩ []
+  process_plain_step _ ⟨incoming (.channelClose 0), 10, true, .other⟩ []
     (by decide +kernel) (by decide +kernel) (by unfold transportRoom; decide +kernel) (by unfold readyBatchRoom; decide +kernel) (by unfold noticeRoom; decide +kernel) rfl rfl (by decide +kernel)
     (by decide +kernel)
 

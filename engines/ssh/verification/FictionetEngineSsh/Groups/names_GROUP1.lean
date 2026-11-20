@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineSsh.Groups.engine_Admit
+public import FictionetEngineSsh.Groups.world_Kex
 public import FictionetEngineSsh.Groups.names_SSH_DSS
+public import FictionetEngineSsh.Groups.names_GROUP14_SHA256
 public import FictionetEngineSsh.Groups.names_GROUP14
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,21 +33,32 @@ def names.GROUP1 : Array Std.U8 26#usize :=
     117#u8, 112#u8, 49#u8, 45#u8, 115#u8, 104#u8, 97#u8, 49#u8
     ]
 
-/-- [fictionet_engine_ssh::names::is_dh_kex]:
+/-- [fictionet_engine_ssh::names::kex_of]:
     Source: 'engines/ssh/src/names.rs'
     Visibility: public -/
-def names.is_dh_kex (label : Slice Std.U8) : Result Bool := do
+def names.kex_of (label : Slice Std.U8) : Result (Option world.Kex) := do
   let s ←
     core.array.Array.index (core.ops.index.IndexSlice
       (core.slice.index.SliceIndexRangeFullSlice Std.U8)) names.GROUP1 ()
   let b ← core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 label s
   if b
-  then ok true
+  then ok (some world.Kex.Group1Sha1)
   else
     let s1 ←
       core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeFullSlice Std.U8)) names.GROUP14 ()
-    core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 label s1
+    let b1 ← core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 label s1
+    if b1
+    then ok (some world.Kex.Group14Sha1)
+    else
+      let s2 ←
+        core.array.Array.index (core.ops.index.IndexSlice
+          (core.slice.index.SliceIndexRangeFullSlice Std.U8))
+          names.GROUP14_SHA256 ()
+      let b2 ← core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 label s2
+      if b2
+      then ok (some world.Kex.Group14Sha256)
+      else ok none
 
 /-- [fictionet_engine_ssh::engine::admits]:
     Source: 'engines/ssh/src/engine.rs' -/
@@ -53,7 +66,9 @@ def engine.admits
   (keep : engine.Admit) (label : Slice Std.U8) : Result Bool := do
   match keep with
   | engine.Admit.Any => ok true
-  | engine.Admit.HostKey => names.is_rfc4253_key label
-  | engine.Admit.Dh => names.is_dh_kex label
+  | engine.Admit.HostKey => names.is_signing_key label
+  | engine.Admit.Dh =>
+    let o ← names.kex_of label
+    ok (core.option.Option.is_some o)
 
 end fictionet_engine_ssh

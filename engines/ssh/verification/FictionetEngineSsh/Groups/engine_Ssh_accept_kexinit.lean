@@ -6,13 +6,8 @@ public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Negotiated
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
-public import FictionetEngineSsh.Groups.engine_Settings
-public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
-public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
-public import FictionetEngineSsh.Groups.engine_KEY_EXCHANGE_FAILED
-public import FictionetEngineSsh.Groups.engine_chosen
+public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.engine_same_first
-public import FictionetEngineSsh.Groups.types_KexInit_Insts_CoreCloneClone_clone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -60,48 +55,5 @@ def engine.Ssh.accept_kexinit
                   skip_next := skip
               })
       }
-
-/-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::receive_kexinit]:
-    Source: 'engines/ssh/src/engine.rs' -/
-def engine.Ssh.receive_kexinit
-  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
-  {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
-  : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
-  world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
-  (k : types.KexInit B) (payload : B) :
-  Result (engine.Ssh B W A Clause1_Num Clause1_Material)
-  := do
-  let b := core.option.Option.is_none self.exchange
-  let self1 ←
-    if b
-    then
-      engine.Ssh.begin_exchange worldBytesInst worldWorldInst worldAccountsInst
-        self
-    else ok self
-  let (o, k1, outcome) ←
-    match self1.exchange with
-    | none => ok (none, k, core.result.Result.Err engine.KEY_EXCHANGE_FAILED)
-    | some x =>
-      do
-      let b1 := core.option.Option.is_some x.peer
-      let r ←
-        if b1
-        then ok (core.result.Result.Err engine.PROTOCOL_ERROR)
-        else
-          do
-          let o1 ←
-            engine.negotiate worldBytesInst.corecloneCloneInst
-              worldBytesInst.coreconvertAsRefSelfSliceU8Inst k x.own
-          match o1 with
-          | none => ok (core.result.Result.Err engine.KEY_EXCHANGE_FAILED)
-          | some n => ok (core.result.Result.Ok n)
-      ok (self1.exchange, k, r)
-  match outcome with
-  | core.result.Result.Ok n =>
-    engine.Ssh.accept_kexinit worldBytesInst worldWorldInst worldAccountsInst
-      { self1 with exchange := o } k1 payload n
-  | core.result.Result.Err reason =>
-    engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
-      { self1 with exchange := o } reason
 
 end fictionet_engine_ssh

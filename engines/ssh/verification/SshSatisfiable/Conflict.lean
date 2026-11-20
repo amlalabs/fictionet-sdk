@@ -96,13 +96,13 @@ theorem compNone : compAlgOf (nm "none") = some .none := by decide
 /-- Stated for any primitives, so that checking it never computes a hash. -/
 theorem epoch1_none_any (P : Ssh.Prims) :
     epochOf (some (matWith P.sha1 "none" 0 0)) .s2c = Ssh.epochAt P .s2c (kexWith "none") 1 := by
-  simp [Interface.epochOf, epochAt, kexWith, epochFromKex, kexHashOf, dh14, negWith, matWith,
+  simp [Interface.epochOf, epochAt, kexWith, epochFromKex, kexHashOf, dh14, negWith, matWith, Ssh.group14, HashAlg.run,
     dirAlgNames, dirLetters, cipherNone, macNone, compNone, CipherAlg.ivLen, CipherAlg.keyLen,
     MacAlg.keyLen, ivS2C, encKeyS2C, macKeyS2C]
 
 theorem epoch1_arc_any (P : Ssh.Prims) :
     epochOf (some (matWith P.sha1 "arcfour" 0 16)) .s2c = Ssh.epochAt P .s2c (kexWith "arcfour") 1 := by
-  simp [Interface.epochOf, epochAt, kexWith, epochFromKex, kexHashOf, dh14, negWith, matWith,
+  simp [Interface.epochOf, epochAt, kexWith, epochFromKex, kexHashOf, dh14, negWith, matWith, Ssh.group14, HashAlg.run,
     dirAlgNames, dirLetters, cipherArc, macNone, compNone, CipherAlg.ivLen, CipherAlg.keyLen,
     MacAlg.keyLen, ivS2C, encKeyS2C, macKeyS2C]
 

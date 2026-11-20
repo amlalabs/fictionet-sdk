@@ -1,3 +1,4 @@
+import SshRefines.StrictKex
 import SshRefines.ConnectionMessage
 import SshRefines.Service
 
@@ -15,24 +16,6 @@ namespace SshRefines
 open RingProofs View SlabProofs
 
 variable {B N M A W : Type}
-
-/-- The number of every message is the spec's number of its view. -/
-theorem number_spec (m : Model B N M A) (x : types.Msg B N) :
-    ∃ n, types.Msg.number x = ok n ∧ n.val = SshSpec.Message.number (msg m x) := by
-  cases x <;> refine ⟨_, rfl, ?_⟩ <;>
-    simp [msg, SshSpec.Message.number, Ssh.msgNum, Ssh.encodeMsg, types.number.DISCONNECT,
-      types.number.IGNORE, types.number.UNIMPLEMENTED, types.number.DEBUG,
-      types.number.SERVICE_REQUEST, types.number.SERVICE_ACCEPT, types.number.KEXINIT,
-      types.number.NEWKEYS, types.number.KEXDH_INIT, types.number.KEXDH_REPLY,
-      types.number.USERAUTH_REQUEST, types.number.USERAUTH_FAILURE,
-      types.number.USERAUTH_SUCCESS, types.number.USERAUTH_BANNER, types.number.USERAUTH_60,
-      types.number.GLOBAL_REQUEST, types.number.REQUEST_SUCCESS, types.number.REQUEST_FAILURE,
-      types.number.CHANNEL_OPEN, types.number.CHANNEL_OPEN_CONFIRMATION,
-      types.number.CHANNEL_OPEN_FAILURE, types.number.CHANNEL_WINDOW_ADJUST,
-      types.number.CHANNEL_DATA, types.number.CHANNEL_EXTENDED_DATA, types.number.CHANNEL_EOF,
-      types.number.CHANNEL_CLOSE, types.number.CHANNEL_REQUEST, types.number.CHANNEL_SUCCESS,
-      types.number.CHANNEL_FAILURE]
-  all_goals rfl
 
 /-- `active_service` is `SshSpec.activeService` of the view. -/
 theorem active_service_spec (bi : world.Bytes B) (wi : world.World W B N M)
@@ -61,7 +44,8 @@ def processArm (c : SshSpec.Config) (s : SshSpec.State) (p : SshSpec.Inbound) : 
   let m := p.packet.message
   match m with
   | .unrecognized _ _ =>
-      if 80 ≤ m.number && SshSpec.activeService s != some (SshSpec.«name» "ssh-connection") then
+      if p.place = .extInfo then s
+      else if 80 ≤ m.number && SshSpec.activeService s != some (SshSpec.«name» "ssh-connection") then
         { s with notices := s.notices ++
           [.serviceMessage ((SshSpec.activeService s).getD []) p.packet.payload] }
       else { s with transportReady := s.transportReady ++ [.unimplemented p.sequence] }
@@ -143,13 +127,17 @@ theorem process_message_spec (bi : world.Bytes B) (wi : world.World W B N M)
   have dataRoom := room.data
   have remoteRoom := room.remote
   have authRoom := room.auth
-  obtain ⟨x, payload, seq, allowed⟩ := p
+  obtain ⟨x, payload, seq, allowed, pl⟩ := p
   simp only at hn dataRoom remoteRoom authRoom hp1 hpt vN vT
   unfold auth.Ssh.process_message processArm
   simp only [inbound]
   cases x
   case Unrecognized num body =>
     simp only [msg] at hn ⊢
+    -- RFC 8308 sections 2.2, 2.5: the client's EXT_INFO is taken and ignored.
+    cases pl
+    case ExtInfo => exact ⟨s, by simp, wf, Keeps.refl s, by simp [View.place]⟩
+    simp only [View.place, reduceCtorEq, ↓reduceIte]
     by_cases big : 80 ≤ n.val
     · cases hca : SshSpec.connectionActive (view m c s)
       · refine ⟨_, by simp [act, hca, big, ho, hp1], wfN, ⟨rfl, rfl⟩, ?_⟩

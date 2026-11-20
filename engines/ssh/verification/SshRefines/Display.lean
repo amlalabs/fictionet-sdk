@@ -9,7 +9,8 @@ control character as two (`^` and the character plus 64, caret notation).
 `caretConfig` is the example configuration with that filter. It is valid and
 inside the machine limits, its world meets `Laws` (`caret_laws`), and every
 always-display DEBUG text of at most half of memory meets `ReceiveFits` in
-every state (`caret_receiveFits`). No bound over all texts holds for it
+every state with room for a draw, which a rekey on receipt takes
+(`caret_receiveFits`). No bound over all texts holds for it
 (`caret_unbounded`): the hypotheses ask only for the text the engine filters. -/
 
 open Aeneas Aeneas.Std Result
@@ -72,7 +73,7 @@ theorem caret_laws :
 /-- Every always-display DEBUG text of at most half of memory meets the
 receive machine limits, in every spec state. -/
 theorem caret_receiveFits (a : SshSpec.State) (text lang payload : Ssh.Bytes)
-    (short : 2 * text.length ≤ Usize.max) :
+    (short : 2 * text.length ≤ Usize.max) (draw : DrawFits a) :
     ReceiveFits caretConfig a ⟨.debug true text lang, payload⟩ where
   display := fun t _ h _ => by
     cases h
@@ -80,6 +81,18 @@ theorem caret_receiveFits (a : SshSpec.State) (text lang payload : Ssh.Bytes)
   draw := fun _ h => by cases h
   answer := fun _ h => by cases h
   epoch := fun h => by cases h
+  rekey := fun _ _ _ => by
+    have same : (SshSpec.receivePacket caretConfig a ⟨.debug true text lang, payload⟩).randomIndex =
+        a.randomIndex := by
+      apply SshSpec.receivePacket_cases caretConfig a _ (fun t => t.randomIndex = a.randomIndex)
+      · unfold SshSpec.disconnect SshSpec.stop
+        split <;> rfl
+      · intro _ _ _
+        rfl
+      · rfl
+    unfold DrawFits
+    rw [same]
+    exact draw
 
 end SshRefines.Display
 

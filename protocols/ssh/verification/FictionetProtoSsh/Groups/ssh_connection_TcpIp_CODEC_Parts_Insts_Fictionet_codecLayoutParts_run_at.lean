@@ -7,7 +7,7 @@ public import FictionetCodec.Groups.Tuple_Insts_Fictionet_codecLayoutParts_full_
 public import FictionetCodec.Groups.U32_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.parse_Be
 public import FictionetCodec.Groups.parse_narrow
-public import FictionetProtoSsh.Groups.ssh_Content_Insts_CoreCmpPartialEqContent_eq
+public import FictionetProtoSsh.Groups.ssh_ReadOctets_advance_byte_closure
 public import FictionetProtoSsh.Groups.ssh_connection_TcpIp_CODEC_Parts
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

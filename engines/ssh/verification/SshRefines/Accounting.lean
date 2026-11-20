@@ -46,6 +46,31 @@ theorem rekey_due_spec (bi : world.Bytes B) (wi : world.World W B N M)
       have : ¬ SshSpec.rekeyPackets ≤ s.sent_under_keys.val := by
         intro h; exact hp ((UScalar.le_equiv _ _).mpr (by omega))
       simp only [hp, ↓reduceIte, this, decide_false, Bool.false_or]
+      -- RFC 4344 section 3.1: more than 2^31 packets received under the keys.
+      have lift_sub : lift (core.num.U32.wrapping_sub s.receive_sequence s.receive_keys_at) =
+          ok (core.num.U32.wrapping_sub s.receive_sequence s.receive_keys_at) := rfl
+      have sub : u32 s.receive_sequence - u32 s.receive_keys_at =
+          u32 (core.num.U32.wrapping_sub s.receive_sequence s.receive_keys_at) := by
+        unfold u32
+        rw [core.num.U32.wrapping_sub_bv_eq, UInt32.ofBitVec_sub]
+      have rr : engine.REKEY_RECEIVED.val = SshSpec.rekeyReceived.toNat := by
+        simp only [engine.REKEY_RECEIVED, SshSpec.rekeyReceived]; rfl
+      have recv : (core.num.U32.wrapping_sub s.receive_sequence s.receive_keys_at >
+          engine.REKEY_RECEIVED) ↔ SshSpec.rekeyReceived <
+            u32 (core.num.U32.wrapping_sub s.receive_sequence s.receive_keys_at) := by
+        rw [UInt32.lt_iff_toNat_lt]
+        have : (u32 (core.num.U32.wrapping_sub s.receive_sequence s.receive_keys_at)).toNat =
+            (core.num.U32.wrapping_sub s.receive_sequence s.receive_keys_at).val := rfl
+        rw [this, ← rr]
+        exact UScalar.lt_equiv _ _
+      simp only [lift_sub, bind_ok, sub]
+      by_cases hq : core.num.U32.wrapping_sub s.receive_sequence s.receive_keys_at >
+          engine.REKEY_RECEIVED
+      · simp [hq, recv.mp hq]
+      have hq' : ¬ SshSpec.rekeyReceived <
+          u32 (core.num.U32.wrapping_sub s.receive_sequence s.receive_keys_at) :=
+        fun h => hq (recv.mpr h)
+      simp only [hq, ↓reduceIte, hq', decide_false, Bool.false_or]
       by_cases hn : s.now >= s.key_since
       · have hle : s.key_since.val ≤ s.now.val := (UScalar.le_equiv _ _).mp hn
         obtain ⟨d, hd, hdv⟩ := ok_of_spec (U64.sub_spec (x := s.now) (y := s.key_since) hle)

@@ -9,13 +9,11 @@ open Ssh SshSpec
 theorem dh_ready (c : Config) (s : State) (e : Int) :
     (receiveDh c s e).ready.length ≤ s.ready.length := by
   unfold receiveDh
-  repeat' first | exact Nat.le_refl _ | (simp only [disconnect_ready]; exact Nat.zero_le _) | split
-  dsimp only
-  split
-  · simp
-  · split
-    · simp
-    · exact Nat.le_refl _
+  repeat' first
+    | exact Nat.le_refl _
+    | (simp only [disconnect_ready]; exact Nat.zero_le _)
+    | split
+    | dsimp only
 
 theorem kexinit_ready (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
     (receiveKexinit c s k payload).ready.length ≤ s.ready.length := by
@@ -26,7 +24,7 @@ theorem kexinit_ready (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
   generalize (if s.exchange.isNone then beginExchange c s else s) = u at same ⊢
   repeat' first
     | (simp only [disconnect_ready]; exact Nat.zero_le _)
-    | exact Nat.le_of_eq (congrArg List.length same)
+    | (apply Nat.le_of_eq; simpa using congrArg List.length same)
     | split
 
 theorem newkeys_ready (s : State) : (receiveNewkeys s).ready.length ≤ s.ready.length := by
@@ -38,29 +36,26 @@ section
 attribute [local irreducible] SshSpec.receiveKexinit SshSpec.receiveDh SshSpec.receiveNewkeys
   SshSpec.stop
 
+theorem receiveMessage_ready (c : Config) (s : State) (p : Received) (seq : UInt32)
+    (e : ExtInfo) : (receiveMessage c s p seq e).ready.length ≤ s.ready.length := by
+  rcases p with ⟨m, payload⟩
+  cases m <;> simp only [receiveMessage]
+  all_goals first
+    | exact Nat.le_refl _
+    | (rw [stop_ready]; exact Nat.zero_le _)
+    | exact kexinit_ready c _ _ _
+    | exact dh_ready c _ _
+    | exact newkeys_ready _
+    | (split <;> exact Nat.le_refl _)
+
 theorem receive_ready (c : Config) (s : State) (p : Received) :
     (SshSpec.receive c s p).ready.length ≤ s.ready.length := by
-  unfold SshSpec.receive
-  dsimp only
-  split
-  · split
-    · exact Nat.le_refl _
-    · cases p.message <;> dsimp only
-      all_goals first
-        | exact Nat.le_refl _
-        | (rw [stop_ready]; exact Nat.zero_le _)
-        | exact kexinit_ready c _ _ _
-        | exact dh_ready c _ _
-        | exact newkeys_ready _
-        | (split <;> exact Nat.le_refl _)
-  · cases p.message <;> dsimp only
-    all_goals first
-      | exact Nat.le_refl _
-      | (rw [stop_ready]; exact Nat.zero_le _)
-      | exact kexinit_ready c _ _ _
-      | exact dh_ready c _ _
-      | exact newkeys_ready _
-      | (split <;> exact Nat.le_refl _)
+  rw [SshSpec.receive, rekeyOnReceipt_ready]
+  apply receivePacket_cases c s p (fun t => t.ready.length ≤ s.ready.length)
+  · simp only [disconnect_ready]; exact Nat.zero_le _
+  · intro _ _ _; exact Nat.le_refl _
+  · exact receiveMessage_ready _ _ _ _ _
+
 
 end
 
