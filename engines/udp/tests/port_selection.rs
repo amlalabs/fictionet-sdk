@@ -4,8 +4,7 @@
 
 mod support;
 
-use fictionet_core::Source;
-use fictionet_engine_udp::{Address, Binding, Command, IpOutput};
+use fictionet_engine_udp::{Address, Binding, Command};
 use support::*;
 
 const HERE4: Address = v4(10, 0, 0, 1);
@@ -21,14 +20,7 @@ const THERE6: Address = v6([0xfd00, 0, 0, 0, 0, 0, 0, 2]);
 /// a port freed and asked for again at once is not handed out every time;
 /// under any of them, 32 cycles over a 16384-port range all landing on one
 /// port has a chance below 2^-400.
-///
-/// The engine passes `offset` 0 and `next_ephemeral` 0 to
-/// `Endpoints::bind_result` on every bind and drops the `next_ephemeral`
-/// it gets back (`engines/udp/src/lib.rs`, `bind_result`), so every port-0
-/// bind scans up from `ephemeral_low` and gets the lowest free port: the
-/// same port every cycle, and `ephemeral_low` first on every host.
 #[test]
-#[ignore = "difftest finding 1, see udp-findings.md"]
 fn a_freed_ephemeral_port_is_not_handed_out_again_every_time() {
     let mut udp = engine(Host::new(&[HERE4]));
     let mut ports = Vec::new();
@@ -91,7 +83,7 @@ fn a_wildcard_endpoint_takes_both_families() {
         assert!(r.source.same(&from) && r.specific_destination.same(&to));
         assert_eq!(data(&r), b"echo");
     }
-    assert!(Source::<IpOutput<Vec<u8>>>::next(&mut udp).is_none());
+    assert!(next_out(&mut udp).is_none());
 }
 
 /// An exact endpoint takes its address's datagrams ahead of a wildcard on

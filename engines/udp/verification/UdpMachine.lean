@@ -283,10 +283,11 @@ theorem machine_fixed_view (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
 the specification from its initial state to one fixed runtime projection. -/
 theorem new_fixed_run (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
-    (c : Config) (ip : P) (addresses : List UdpSpec.Address) (services : UdpSpec.IpServices)
-    (valid : UdpInitial.Valid c M) (hip : IpLaw ipI ip addresses services)
+    (c : Config) (ip : P) (m : UdpInitial.Stream) (addresses : List UdpSpec.Address)
+    (services : UdpSpec.IpServices) (valid : UdpInitial.Valid c M) (draws : UdpInitial.Draws m.val)
+    (hip : IpLaw ipI ip addresses services)
     (cs : List (Call P B)) (lawful : ∀ c ∈ cs, c.Lawful ipI) :
-    ∃ s s' os, Udp.new N M ipI asRef c ip = ok (some s) ∧
+    ∃ s m' s' os, Udp.new N M ipI asRef c ip m.val = ok (some s, m') ∧
       run bytes ipI asRef s cs = ok (s', os) ∧
       UdpSpec.Run (UdpSpec.initial addresses services c.receive_buffer.val c.report_capacity.val
         ⟨port c.ephemeral_low, port c.ephemeral_high, valid.1, valid.2.1⟩
@@ -294,15 +295,15 @@ theorem new_fixed_run (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         (cs.flatMap (actionsOf bytes)) os
         (fixedView bytes (viewAfter bytes ⟨addresses, services⟩ cs).addresses
           (viewAfter bytes ⟨addresses, services⟩ cs).services s') := by
-  obtain ⟨s, hs, hsip, hrel⟩ := UdpInitial.new_refines (N := N) (M := M)
-    bytes ipI asRef c ip addresses services valid
+  obtain ⟨s, m', hs, hsip, hrel⟩ := UdpInitial.new_refines (N := N) (M := M)
+    bytes ipI asRef c ip m addresses services valid draws
   have host : IpLaw ipI s.ip addresses services := by rw [hsip]; exact hip
   have empty : UdpSpec.orderedBindings ([] : List UdpSpec.Binding) = [] := by
     simp [UdpSpec.orderedBindings]
   obtain ⟨s', os, hr, hrun⟩ := machine_fixed_view bytes ipI asRef hasRef cs s _ hrel host lawful
     empty
   rw [fixedView_eq bytes s _ hrel empty] at hrun
-  exact ⟨s, s', os, hs, hr, hrun⟩
+  exact ⟨s, m', s', os, hs, hr, hrun⟩
 
 #print axioms machine_fixed_view
 #print axioms new_fixed_run

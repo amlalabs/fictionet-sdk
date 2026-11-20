@@ -42,6 +42,11 @@ inductive ndp.Error where
 | Reserved : ndp.Error
 | Span : ndp.Error
 | Receiver : ndp.Error
+| PrefixLength : ndp.Error
+| PrefixBits : ndp.Error
+| PreferredLifetime : ndp.Error
+| ReachableTime : ndp.Error
+| RouterLifetime : ndp.Error
 
 /-- [fictionet_proto_link::ndp::fixed::read]:
     Source: 'protocols/link/src/ndp/fixed.rs' -/

@@ -27,7 +27,7 @@ use fictionet_codec::checksum::Internet;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Emit, Fed, Layout};
 use fictionet_core::endpoints::One;
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_core::{Down, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_udp::{
     Address, Answer, Binding, Command, Config, Datagram, Delivery, Ip, IpInput, IpOutput, Send, Udp,
 };
@@ -192,13 +192,14 @@ fn ours() -> (Engine<'static>, Binding) {
         report_unreachable: true,
         require_checksum: false,
     };
-    let mut udp: Engine<'static> = Udp::new(config, Host).expect("valid settings");
-    let mut bind = One(Some(Command::Bind {
+    let mut udp: Engine<'static> =
+        Udp::new(config, Host, &mut Stream::new([3; 32])).expect("valid settings");
+    let mut bind = One(Some(Down(Command::Bind {
         address: None,
         port: HERE_PORT,
-    }));
-    assert!(SM::<Command<&[u8]>>::step(&mut udp, Time(0), &mut bind).is_some());
-    let Some(Answer::Bound { result: Ok(b), .. }) = Source::<Answer>::next(&mut udp) else {
+    })));
+    assert!(SM::<Down<Command<&[u8]>>>::step(&mut udp, Time(0), &mut bind).is_some());
+    let Some(Answer::Bound { result: Ok(b), .. }) = udp.answer() else {
         panic!("bound");
     };
     (udp, b)
@@ -221,8 +222,11 @@ fn ours_receive(udp: &mut Engine<'static>, b: &Binding, packet: &'static [u8]) -
         reply_allowed: true,
         directed_broadcast: false,
     };
-    let mut one = One(Some(IpInput::Datagram(d)));
-    SM::<IpInput<&[u8]>>::step(udp, Time(0), &mut one);
+    let mut one = One(Some(Up(IpInput::Datagram(d))));
+    SM::<Up<IpInput<&[u8]>>>::step(udp, Time(0), &mut one);
+    // IP takes the verdict, a release, before it gives the next datagram.
+    let verdict = Source::<Down<IpOutput<&[u8]>>>::next(udp);
+    assert!(matches!(verdict, Some(Down(IpOutput::Release))));
     match udp.read(b) {
         Some(Delivery::Datagram(r)) => {
             let data = &r.bytes[r.data.start..r.data.end];
@@ -250,16 +254,15 @@ fn ours_send(
         options: &[],
         ttl: Some(64),
         tos: None,
-        id: None,
         dont_fragment: true,
         checksum: true,
     };
-    let mut one = One(Some(Command::Send(s)));
-    SM::<Command<&[u8]>>::step(udp, Time(0), &mut one);
-    let Some(Answer::Sent(Ok(source))) = Source::<Answer>::next(udp) else {
+    let mut one = One(Some(Down(Command::Send(s))));
+    SM::<Down<Command<&[u8]>>>::step(udp, Time(0), &mut one);
+    let Some(Answer::Sent(Ok(source))) = udp.answer() else {
         panic!("sent");
     };
-    let Some(IpOutput::Send(o)) = Source::<IpOutput<&[u8]>>::next(udp) else {
+    let Some(Down(IpOutput::Send(o))) = Source::<Down<IpOutput<&[u8]>>>::next(udp) else {
         panic!("a datagram for IP");
     };
     let udp_len = 8 + o.payload.len();
@@ -272,7 +275,7 @@ fn ours_send(
     let ip = Ipv4 {
         traffic_class: o.tos.unwrap_or(0),
         payload_length: u16::try_from(udp_len).expect("a UDP length"),
-        identification: o.id.unwrap_or(0),
+        identification: 0,
         dont_fragment: o.dont_fragment,
         more_fragments: false,
         fragment_offset: 0,
@@ -511,12 +514,14 @@ fn parts() {
                 reply_allowed: true,
                 directed_broadcast: false,
             };
-            let mut one = One(Some(IpInput::Datagram(d)));
+            let mut one = One(Some(Up(IpInput::Datagram(d))));
             counter.reset();
             counter.enable();
-            SM::<IpInput<&[u8]>>::step(&mut udp, Time(0), &mut one);
+            SM::<Up<IpInput<&[u8]>>>::step(&mut udp, Time(0), &mut one);
+            let verdict = Source::<Down<IpOutput<&[u8]>>>::next(&mut udp);
             counter.disable();
             counts[1] += counter.read();
+            assert!(matches!(verdict, Some(Down(IpOutput::Release))));
             counter.reset();
             counter.enable();
             let got = std::hint::black_box(udp.read(&b));

@@ -117,7 +117,8 @@ fn engine(address: u32) -> Box<Engine> {
         report_unreachable: false,
         require_checksum: true,
     };
-    Box::new(Udp::new(config, HostIp(address)).expect("valid settings"))
+    let mut entropy = fictionet_core::Stream::new([address.to_le_bytes()[0]; 32]);
+    Box::new(Udp::new(config, HostIp(address), &mut entropy).expect("valid settings"))
 }
 
 impl UdpLayer {

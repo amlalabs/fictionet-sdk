@@ -9,10 +9,10 @@
 
 mod support;
 
-use fictionet_core::Source;
+use fictionet_core::Stream;
 use fictionet_engine_udp::{
     Address, Answer, BindError, Binding, Command, Config, Delivery, DropReason, IcmpError,
-    IpOutput, SendError, Udp,
+    SendError, Udp,
 };
 use support::*;
 
@@ -33,7 +33,7 @@ fn sends(udp: &mut Engine, b: Binding, to: Address, len: usize, options: usize) 
             true
         }
         Err(SendError::TooLong) => {
-            assert!(Source::<IpOutput<Vec<u8>>>::next(udp).is_none());
+            assert!(next_out(udp).is_none());
             false
         }
         Err(e) => panic!("unexpected {e:?}"),
@@ -169,7 +169,11 @@ fn an_ephemeral_port_never_takes_a_named_one() {
 #[test]
 fn an_inverted_or_privileged_range_is_refused() {
     for (low, high) in [(40001, 40000), (1023, 2000), (0, 65535), (65535, 1024)] {
-        let made: Option<Engine> = Udp::new(ranged(low, high), Host::new(&[HERE4]));
+        let made: Option<Engine> = Udp::new(
+            ranged(low, high),
+            Host::new(&[HERE4]),
+            &mut Stream::new([7; 32]),
+        );
         assert!(made.is_none(), "{low}..={high}");
     }
 }
@@ -217,34 +221,28 @@ fn ipv4_and_ipv6_endpoints_on_one_port_each_get_their_own() {
 
 /// `cmsg_sender.c`: TTL / hop limit, TOS / traffic class and IP options per
 /// datagram, which RFC 1122 4.1.4 has UDP pass "transparently to the IP
-/// layer"; and the identification and DF settings that ride with them.
+/// layer"; and the DF setting that rides with them. The engine passes no
+/// Identification: RFC 1122 3.4 makes passing one optional, and IP chooses it.
 #[test]
 fn per_datagram_ip_settings_go_to_ip_unchanged() {
     for (here, there) in [(HERE4, THERE4), (HERE6, THERE6)] {
         let mut udp = engine(Host::new(&[here]));
         let b = bind(&mut udp, None, 9001).expect("a free port");
-        for (ttl, tos, id, df, options) in [
-            (
-                Some(1u8),
-                Some(0xb8u8),
-                Some(1u16),
-                true,
-                vec![0x94, 4, 0, 0],
-            ),
-            (Some(255), Some(0), None, false, vec![]),
-            (None, None, Some(0xffff), false, vec![1, 1, 1, 0]),
+        for (ttl, tos, df, options) in [
+            (Some(1u8), Some(0xb8u8), true, vec![0x94, 4, 0, 0]),
+            (Some(255), Some(0), false, vec![]),
+            (None, None, false, vec![1, 1, 1, 0]),
         ] {
             let mut s = request(b, there, 9000, b"cmsg");
             s.ttl = ttl;
             s.tos = tos;
-            s.id = id;
             s.dont_fragment = df;
             s.options = options.clone();
             assert!(send(&mut udp, s).is_ok());
             let o = outgoing(&mut udp);
             assert_eq!(
-                (o.ttl, o.tos, o.id, o.dont_fragment, &o.options[..]),
-                (ttl, tos, id, df, &options[..])
+                (o.ttl, o.tos, o.dont_fragment, &o.options[..]),
+                (ttl, tos, df, &options[..])
             );
         }
     }

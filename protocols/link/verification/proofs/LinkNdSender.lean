@@ -1,0 +1,188 @@
+import FictionetProtoLink
+import Library
+
+/-! # What the ND encoder refuses to send
+
+`PutMessage::new` checks a message's fields against the rules RFC 4861
+puts on a sender before it writes a byte (`Nd.optionSenderOk` and the RA
+bounds of `Nd.Encodes` in `LinkProtoSpec.lean`), as far as the message
+alone shows them:
+
+- Prefix Information (section 4.6.2): Reserved1 and Reserved2 zero, a
+  Prefix Length of at most 128, no prefix bit set after the Prefix Length,
+  and a Preferred Lifetime no greater than the Valid Lifetime (section
+  6.2.1 AdvPreferredLifetime). `sent_prefix_accepts` and
+  `sent_prefix_refuses` say `sent_prefix` keeps exactly these.
+- Router Advertisement (section 6.2.1, RFC 8319 section 4): a Reachable
+  Time of at most 3,600,000 ms, and a Router Lifetime that is zero or at
+  least MaxRtrAdvInterval, which is at least 4 s. `sent_header_accepts`
+  says every RA a sender with a valid MaxRtrAdvInterval may send passes;
+  `sent_header_refuses` says the two bounds are enforced.
+
+The prefix bits after the Prefix Length are the low `128 - length` bits of
+the prefix read most significant octet first, so "zero" is
+`prefix % 2 ^ (128 - length) = 0`.
+-/
+
+open Aeneas Aeneas.Std Result fictionet_proto_link
+
+namespace LinkNdSender
+
+/-- `u128::MAX >> length`, for a length below 128: the low `128 - length`
+bits set. -/
+theorem max_shift (length : Nat) (h : length < 128) :
+    (2 ^ 128 - 1) >>> length = 2 ^ (128 - length) - 1 := by
+  rw [Nat.shiftRight_eq_div_pow]
+  have hpow : 2 ^ (128 - length) * 2 ^ length = 2 ^ 128 := by
+    rw [← Nat.pow_add]; congr 1; omega
+  have hb : 1 ≤ 2 ^ length := Nat.one_le_two_pow
+  have ha : 1 ≤ 2 ^ (128 - length) := Nat.one_le_two_pow
+  apply Nat.div_eq_of_lt_le
+  · rw [Nat.sub_one_mul, hpow]; omega
+  · rw [Nat.sub_add_cancel ha, hpow]; omega
+
+/-- The prefix as a number, most significant octet first. -/
+def prefixValue (wire : ndp.option_fixed.PrefixBody) : Nat :=
+  (core.num.U128.from_be_bytes wire.prefix).val
+
+/-- The bits of a prefix after its length are zero. -/
+def HostBitsClear (wire : ndp.option_fixed.PrefixBody) : Prop :=
+  wire.prefix_len.val < 128 → prefixValue wire % 2 ^ (128 - wire.prefix_len.val) = 0
+
+/-- The mask test `sent_prefix` makes, for a length below 128: it is zero
+exactly when the bits after the length are. -/
+theorem host_bits_spec (wire : ndp.option_fixed.PrefixBody) (h : wire.prefix_len < 128#u8) :
+    ∃ v : U128, core.num.U128.MAX >>> core.convert.num.FromU32U8.from wire.prefix_len = ok v ∧
+      (core.num.U128.from_be_bytes wire.prefix &&& v).val =
+        prefixValue wire % 2 ^ (128 - wire.prefix_len.val) := by
+  have hl : wire.prefix_len.val < 128 := by scalar_tac
+  have hc : (core.convert.num.FromU32U8.from wire.prefix_len).val = wire.prefix_len.val :=
+    core.convert.num.FromU32U8.from_val_eq _
+  obtain ⟨v, hv, vv⟩ := Library.ok_of_spec (U128.ShiftRight_spec core.num.U128.MAX
+    (core.convert.num.FromU32U8.from wire.prefix_len) (by rw [hc]; omega))
+  refine ⟨v, hv, ?_⟩
+  have hmax : core.num.U128.MAX.val = 2 ^ 128 - 1 := rfl
+  rw [UScalar.val_and, vv.1, hmax, hc, max_shift _ hl, Nat.and_two_pow_sub_one_eq_mod]
+  rfl
+
+/-- Every Prefix Information body that meets RFC 4861 section 4.6.2's
+sender rules passes. -/
+theorem sent_prefix_accepts (wire : ndp.option_fixed.PrefixBody)
+    (flags : wire.flags.val % 64 = 0) (reserved : wire.reserved.val = 0)
+    (length : wire.prefix_len.val ≤ 128) (bits : HostBitsClear wire)
+    (lifetimes : wire.preferred_lifetime.val ≤ wire.valid_lifetime.val) :
+    ndp.option_fixed.sent_prefix wire = ok (.Ok ()) := by
+  have hf : (wire.flags &&& 63#u8) = 0#u8 := by
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.val_and, show (63#u8).val = 2 ^ 6 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+    simpa using flags
+  have hr : wire.reserved = 0#u32 := UScalar.eq_of_val_eq (by rw [reserved]; rfl)
+  have hlen : ¬ wire.prefix_len > 128#u8 := by scalar_tac
+  have hpl : ¬ wire.preferred_lifetime > wire.valid_lifetime := by scalar_tac
+  unfold ndp.option_fixed.sent_prefix
+  simp only [lift, hf, hr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hlen, bind_ok, hpl]
+  by_cases hs : wire.prefix_len < 128#u8
+  · obtain ⟨v, hv, vv⟩ := host_bits_spec wire hs
+    have hz : (core.num.U128.from_be_bytes wire.prefix &&& v) = 0#u128 := by
+      apply UScalar.eq_of_val_eq
+      rw [vv, bits (by scalar_tac)]
+      rfl
+    simp only [hs, ↓reduceIte, hv, bind_ok, hz, bne_self_eq_false, Bool.false_eq_true]
+  · simp only [hs, ↓reduceIte]
+
+/-- A Prefix Information body is refused, each fault with its own error:
+a Prefix Length above 128, a bit set after the Prefix Length, and a
+Preferred Lifetime above the Valid Lifetime. -/
+theorem sent_prefix_refuses (wire : ndp.option_fixed.PrefixBody)
+    (flags : wire.flags.val % 64 = 0) (reserved : wire.reserved.val = 0) :
+    (128 < wire.prefix_len.val →
+      ndp.option_fixed.sent_prefix wire = ok (.Err .PrefixLength)) ∧
+    (wire.prefix_len.val < 128 → prefixValue wire % 2 ^ (128 - wire.prefix_len.val) ≠ 0 →
+      ndp.option_fixed.sent_prefix wire = ok (.Err .PrefixBits)) ∧
+    (wire.prefix_len.val ≤ 128 → HostBitsClear wire →
+      wire.valid_lifetime.val < wire.preferred_lifetime.val →
+      ndp.option_fixed.sent_prefix wire = ok (.Err .PreferredLifetime)) := by
+  have hf : (wire.flags &&& 63#u8) = 0#u8 := by
+    apply UScalar.eq_of_val_eq
+    rw [UScalar.val_and, show (63#u8).val = 2 ^ 6 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+    simpa using flags
+  have hr : wire.reserved = 0#u32 := UScalar.eq_of_val_eq (by rw [reserved]; rfl)
+  refine ⟨fun big => ?_, fun small set => ?_, fun length bits late => ?_⟩
+  · have hlen : wire.prefix_len > 128#u8 := by scalar_tac
+    unfold ndp.option_fixed.sent_prefix
+    simp only [lift, hf, hr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hlen, bind_ok]
+  · have hlen : ¬ wire.prefix_len > 128#u8 := by scalar_tac
+    have hs : wire.prefix_len < 128#u8 := by scalar_tac
+    obtain ⟨v, hv, vv⟩ := host_bits_spec wire hs
+    have hz : (core.num.U128.from_be_bytes wire.prefix &&& v) != 0#u128 := by
+      simp only [bne_iff_ne, ne_eq]
+      intro e
+      apply set
+      rw [← vv, e]
+      rfl
+    unfold ndp.option_fixed.sent_prefix
+    simp only [lift, hf, hr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hlen, bind_ok,
+      hs, hv, hz]
+  · have hlen : ¬ wire.prefix_len > 128#u8 := by scalar_tac
+    have hpl : wire.preferred_lifetime > wire.valid_lifetime := by scalar_tac
+    unfold ndp.option_fixed.sent_prefix
+    simp only [lift, hf, hr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hlen, bind_ok, hpl]
+    by_cases hs : wire.prefix_len < 128#u8
+    · obtain ⟨v, hv, vv⟩ := host_bits_spec wire hs
+      have hz : (core.num.U128.from_be_bytes wire.prefix &&& v) = 0#u128 := by
+        apply UScalar.eq_of_val_eq
+        rw [vv, bits (by scalar_tac)]
+        rfl
+      simp only [hs, ↓reduceIte, hv, bind_ok, hz, bne_self_eq_false, Bool.false_eq_true]
+    · simp only [hs, ↓reduceIte]
+
+/-- Every Router Advertisement header a sender may send passes: one whose
+MaxRtrAdvInterval `interval` is at least 4 s, with a Router Lifetime of zero
+or from `interval` to 65535 s and a Reachable Time of at most 3,600,000 ms
+(RFC 4861 section 6.2.1, RFC 8319 section 4). -/
+theorem sent_header_accepts (hop : U8) (managed other : Bool) (lifetime : U16)
+    (reachable retrans : U32) (interval : Nat) (hi : 4 ≤ interval)
+    (hl : lifetime.val = 0 ∨ (interval ≤ lifetime.val ∧ lifetime.val ≤ 65535))
+    (hr : reachable.val ≤ 3600000) :
+    ndp.sent_header (.RouterAdvertisement hop managed other lifetime reachable retrans) =
+      ok (.Ok ()) := by
+  have h1 : ¬ reachable > 3600000#u32 := by scalar_tac
+  simp [ndp.sent_header, h1]
+  intro _
+  rcases hl with hl | ⟨hl, -⟩ <;> omega
+
+/-- A Router Advertisement header with a Reachable Time above 3,600,000 ms,
+or a Router Lifetime of 1 to 3 s, is refused, each with its own error. -/
+theorem sent_header_refuses (hop : U8) (managed other : Bool) (lifetime : U16)
+    (reachable retrans : U32) :
+    (3600000 < reachable.val →
+      ndp.sent_header (.RouterAdvertisement hop managed other lifetime reachable retrans) =
+        ok (.Err .ReachableTime)) ∧
+    (reachable.val ≤ 3600000 → 1 ≤ lifetime.val → lifetime.val ≤ 3 →
+      ndp.sent_header (.RouterAdvertisement hop managed other lifetime reachable retrans) =
+        ok (.Err .RouterLifetime)) := by
+  refine ⟨fun big => ?_, fun small lo hi => ?_⟩
+  · have h1 : reachable > 3600000#u32 := by scalar_tac
+    simp [ndp.sent_header, h1]
+  · have h1 : ¬ reachable > 3600000#u32 := by scalar_tac
+    have h2 : lifetime ≥ 1#u16 := by scalar_tac
+    have h3 : lifetime ≤ 3#u16 := by scalar_tac
+    simp [ndp.sent_header, h1, h2, h3]
+
+/-- Only a Router Advertisement header has bounds of its own to check. -/
+theorem sent_header_others (header : ndp.Header)
+    (h : ∀ hop managed other lifetime reachable retrans,
+      header ≠ .RouterAdvertisement hop managed other lifetime reachable retrans) :
+    ndp.sent_header header = ok (.Ok ()) := by
+  cases header with
+  | RouterAdvertisement hop managed other lifetime reachable retrans =>
+    exact absurd rfl (h hop managed other lifetime reachable retrans)
+  | _ => rfl
+
+#print axioms sent_prefix_accepts
+#print axioms sent_prefix_refuses
+#print axioms sent_header_accepts
+#print axioms sent_header_refuses
+#print axioms sent_header_others
+
+end LinkNdSender

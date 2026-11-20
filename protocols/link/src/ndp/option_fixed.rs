@@ -105,8 +105,8 @@ impl Fields {
             Self::Prefix(parser) => match fixed::read(parser, byte)? {
                 None => Ok(None),
                 Some(wire) => {
-                    if sending && ((wire.flags & 0x3f != 0) || wire.reserved != 0) {
-                        return Err(Error::Reserved);
+                    if sending {
+                        sent_prefix(&wire)?;
                     }
                     Ok(Some(NdOption::PrefixInformation(PrefixInformation {
                         prefix_len: wire.prefix_len,
@@ -138,6 +138,29 @@ impl Fields {
             }
         }
     }
+}
+
+/// What RFC 4861 section 4.6.2 asks of a sender's Prefix Information:
+/// Reserved1 and Reserved2 zero, a Prefix Length of at most 128, every
+/// prefix bit after the Prefix Length zero, and a Preferred Lifetime no
+/// greater than the Valid Lifetime (section 6.2.1 AdvPreferredLifetime).
+fn sent_prefix(wire: &PrefixBody) -> Result<(), Error> {
+    if (wire.flags & 0x3f != 0) || wire.reserved != 0 {
+        return Err(Error::Reserved);
+    }
+    if wire.prefix_len > 128 {
+        return Err(Error::PrefixLength);
+    }
+    if wire.prefix_len < 128 {
+        let prefix = u128::from_be_bytes(wire.prefix);
+        if prefix & (u128::MAX >> u32::from(wire.prefix_len)) != 0 {
+            return Err(Error::PrefixBits);
+        }
+    }
+    if wire.preferred_lifetime > wire.valid_lifetime {
+        return Err(Error::PreferredLifetime);
+    }
+    Ok(())
 }
 
 pub(super) fn emitter<T: Layout<'static, Error = Flaw>>(

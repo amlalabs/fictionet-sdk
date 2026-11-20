@@ -608,6 +608,21 @@ noncomputable def specConfig (N M : Usize) (c : Config) : UdpSpec.Config :=
       ephemeralPorts := ⟨⟨1024, by decide⟩, ⟨1024, by decide⟩, by decide, by decide⟩,
       reportUnreachable := false, requireChecksum := false, socketCapacity := N.val }
 
+/-- A tower's configuration of UDP: the Rust `Config`, the host's `Ip` value,
+and the stream `new` draws its port key from. -/
+abbrev UdpCfg (P : Type) := Config × P × UdpInitial.Stream
+
+/-- `Udp::new` on a configuration; the stream it leaves is the caller's. -/
+def udpNew (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8)) (N M : Usize)
+    (cfg : UdpCfg P) : Result (Option (Udp P B N M)) := do
+  let (o, _) ← Udp.new N M ipI asRef cfg.1 cfg.2.1 cfg.2.2.val
+  ok o
+
+/-- The configurations `Udp::new` accepts: valid settings, and a stream with
+the 36 bytes `new` draws. -/
+def udpValid (M : Usize) (cfg : UdpCfg P) : Prop :=
+  UdpInitial.Valid cfg.1 M ∧ UdpInitial.Draws cfg.2.2.val
+
 /-- `Udp::new` starts every valid configuration, on a host whose `Ip` value
 answers as `view` says, related to the machine's start, and refuses exactly
 the others. -/
@@ -615,46 +630,39 @@ theorem udp_starts (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8))
     (view : P → List UdpSpec.Address × UdpSpec.IpServices)
     (law : ∀ p, IpLaw ipI p (view p).1 (view p).2) :
-    Machines.Starts (fun cfg : Config × P => Udp.new N M ipI asRef cfg.1 cfg.2)
-      (fun cfg => machine bytes (specConfig N M cfg.1) (view cfg.2).1 (view cfg.2).2)
-      (RelOver bytes ipI) (fun cfg => UdpInitial.Valid cfg.1 M) := by
-  rintro ⟨c, p⟩
-  obtain ⟨o, ho, hv, -⟩ := UdpInitial.new_spec (N := N) (M := M) ipI asRef c p
-  refine ⟨o, ho, ?_⟩
+    Machines.Starts (udpNew (B := B) ipI asRef N M)
+      (fun cfg => machine bytes (specConfig N M cfg.1) (view cfg.2.1).1 (view cfg.2.1).2)
+      (RelOver bytes ipI) (udpValid M) := by
+  rintro ⟨c, p, m⟩
+  obtain ⟨o, m', ho, hv, -⟩ := UdpInitial.new_spec (N := N) (M := M) (B := B) ipI asRef c p m
+  refine ⟨o, by simp [udpNew, ho], ?_⟩
   cases o with
   | none => exact fun valid => by simpa using hv.mpr valid
   | some s =>
-    have hc : UdpInitial.Valid c M := hv.mp rfl
-    obtain ⟨s', hs', hip, rel⟩ :=
-      UdpInitial.new_refines (N := N) (M := M) bytes ipI asRef c p (view p).1 (view p).2 hc
+    have hc : UdpInitial.Valid c M ∧ UdpInitial.Draws m.val := hv.mp rfl
+    obtain ⟨s', m'', hs', hip, rel⟩ :=
+      UdpInitial.new_refines (N := N) (M := M) bytes ipI asRef c p m (view p).1 (view p).2 hc.1
+        hc.2
     rw [ho] at hs'
-    simp only [ok.injEq, Option.some.injEq] at hs'
-    subst hs'
+    simp only [ok.injEq, Prod.mk.injEq, Option.some.injEq] at hs'
+    obtain ⟨rfl, -⟩ := hs'
     refine ⟨(⟨(specConfig N M c).start (view p).1 (view p).2, ⟨[], [], [], []⟩⟩, ⟨[], [], [], []⟩),
       ⟨⟨rfl, rfl⟩, rfl⟩, ?_, ?_⟩
-    · simp only [specConfig, hc, ↓reduceDIte, UdpSpec.Config.start]
+    · simp only [specConfig, hc.1, ↓reduceDIte, UdpSpec.Config.start]
       exact rel
     · show IpLaw ipI s.ip _ _
-      simp only [specConfig, hc, ↓reduceDIte, UdpSpec.Config.start, UdpSpec.initial, hip]
+      simp only [specConfig, hc.1, ↓reduceDIte, UdpSpec.Config.start, UdpSpec.initial, hip]
       exact law p
 
 /-! ## The machine as a tower takes it
 
-A tower's configuration of UDP is the Rust `Config` and the host's `Ip`
-value (`Config × P`); `view` says what each `Ip` value answers. -/
-
-/-- `Udp::new` on a configuration. -/
-def udpNew (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8)) (N M : Usize)
-    (cfg : Config × P) : Result (Option (Udp P B N M)) :=
-  Udp.new N M ipI asRef cfg.1 cfg.2
+A tower's configuration of UDP is the Rust `Config`, the host's `Ip` value
+and a stream (`UdpCfg P`); `view` says what each `Ip` value answers. -/
 
 /-- The machine for a configuration. -/
 noncomputable def udpSpec (bytes : B → List UdpSpec.Octet)
-    (view : P → List UdpSpec.Address × UdpSpec.IpServices) (N M : Usize) (cfg : Config × P) :=
-  machine bytes (specConfig N M cfg.1) (view cfg.2).1 (view cfg.2).2
-
-/-- The configurations `Udp::new` accepts. -/
-def udpValid (M : Usize) (cfg : Config × P) : Prop := UdpInitial.Valid cfg.1 M
+    (view : P → List UdpSpec.Address × UdpSpec.IpServices) (N M : Usize) (cfg : UdpCfg P) :=
+  machine bytes (specConfig N M cfg.1) (view cfg.2.1).1 (view cfg.2.1).2
 
 theorem udp_starts_cfg (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8))

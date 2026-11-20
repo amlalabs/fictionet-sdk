@@ -8,7 +8,6 @@
 
 mod support;
 
-use fictionet_core::Source;
 use fictionet_engine_udp::{Address, Command, DropReason, IpOutput};
 use smoltcp::phy::ChecksumCapabilities;
 use smoltcp::wire::{IpAddress, UdpPacket, UdpRepr};
@@ -91,10 +90,7 @@ fn ours_accepts(source: Address, destination: Address, bytes: &[u8]) -> bool {
     };
     arrive(&mut udp, datagram(source, destination, bytes.to_vec()));
     let delivered = bound.is_some_and(|b| received(&mut udp, &b).is_some());
-    let reported = matches!(
-        Source::<IpOutput<Vec<u8>>>::next(&mut udp),
-        Some(IpOutput::PortUnreachable(_))
-    );
+    let reported = matches!(next_out(&mut udp), Some(IpOutput::PortUnreachable(_)));
     let rejected = [
         DropReason::Short,
         DropReason::BadLength,
@@ -204,7 +200,7 @@ fn a_zero_checksum_over_ipv6_is_discarded_where_smoltcp_takes_it() {
     arrive(&mut udp, datagram(SRC6, DST6, bytes));
     assert!(received(&mut udp, &b).is_none());
     assert_eq!(udp.drops(DropReason::Ipv6ZeroChecksum), 1);
-    assert!(Source::<IpOutput<Vec<u8>>>::next(&mut udp).is_none());
+    assert!(next_out(&mut udp).is_none());
 }
 
 /// A mutation of a well-formed datagram.

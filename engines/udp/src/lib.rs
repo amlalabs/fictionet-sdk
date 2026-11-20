@@ -25,9 +25,9 @@ use fictionet_codec::emit::Emit;
 use fictionet_codec::parse::{Bytewise, Span};
 use fictionet_codec::{Fed, Layout};
 pub use fictionet_core::endpoints::{Advice, BindError, Binding, Ip};
-use fictionet_core::endpoints::{Endpoints, PortRange};
+use fictionet_core::endpoints::{Endpoints, PortRange, port_hash};
 pub use fictionet_core::net::Address;
-use fictionet_core::{Piece, Queue, SM, Source, Time};
+use fictionet_core::{ChaCha20, Piece, Queue, SM, Source, Stream, Time};
 use fictionet_proto_udp::udp::{self, HEADER_LEN};
 
 mod layer;
@@ -398,6 +398,11 @@ pub struct Udp<P, B, const N: usize, const M: usize> {
     ip: P,
     config: Config,
     bindings: Endpoints<Counts, N>,
+    /// The secret key of RFC 6056 section 3.3.3's `F()`, drawn once.
+    port_key: [u8; 32],
+    /// RFC 6056 section 3.3.3's `next_ephemeral`, from a random start; each
+    /// port-0 bind moves it on.
+    next_ephemeral: u32,
     /// Row `i`'s unread deliveries, oldest first. A vacant row's queue is
     /// empty.
     inboxes: [Queue<Delivery<B>, M>; N],
@@ -501,12 +506,15 @@ fn header(bytes: &[u8]) -> Result<udp::Header, DropReason> {
 }
 
 impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
-    /// An engine with no bindings, or `None` when the settings are not
-    /// valid: the ephemeral range must lie in 1024..65535 and be ordered,
-    /// a binding must hold at least one ICMP error report, and its
-    /// receive buffer and reports must fit its `M` rows (every datagram
-    /// takes at least 8 octets of the buffer).
-    pub fn new(config: Config, ip: P) -> Option<Self> {
+    /// An engine with no bindings, its port key and the start of its
+    /// ephemeral search drawn from `entropy` (RFC 6056 section 3.3.3), or
+    /// `None` when the settings are not valid: the ephemeral range must lie
+    /// in 1024..65535 and be ordered, a binding must hold at least one ICMP
+    /// error report, and its receive buffer and reports must fit its `M`
+    /// rows (every datagram takes at least 8 octets of the buffer). It is
+    /// also `None` when `entropy` has fewer than the 36 bytes the draws
+    /// take left; then nothing is drawn.
+    pub fn new(config: Config, ip: P, entropy: &mut Stream) -> Option<Self> {
         if config.ephemeral_low < 1024 {
             return None;
         }
@@ -522,10 +530,18 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         if config.receive_buffer / HEADER_LEN > M - config.report_capacity {
             return None;
         }
+        if !entropy.can_draw(36) {
+            return None;
+        }
+        let mut port_key = [0u8; 32];
+        entropy.fill(&mut port_key);
+        let next_ephemeral = entropy.random_u32();
         Some(Self {
             ip,
             config,
             bindings: Endpoints::new(),
+            port_key,
+            next_ephemeral,
             inboxes: core::array::from_fn(|_| Queue::new()),
             answer: None,
             pending: None,
@@ -762,15 +778,38 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         }
     }
 
-    /// A named port is granted exactly when free; port 0 gets the first
-    /// free ephemeral port: RFC 6056 Algorithm 3 with offset 0 from
-    /// `next_ephemeral` 0, which scans the range upward.
-    fn bind_result(&self, address: Option<Address>, port: u16) -> Result<Binding, BindError> {
+    /// A named port is granted exactly when free; port 0 gets a free
+    /// ephemeral port by RFC 6056 Algorithm 3 (section 3.3.3): the search
+    /// starts at `F(local, remote, remote port, key) + next_ephemeral`, and
+    /// `next_ephemeral` moves on past the port it gives. A bind names no
+    /// remote, so `F()` hashes the unspecified address and port 0 of the
+    /// local address's family.
+    ///
+    /// The RFC's `(next_ephemeral + offset) % num_ephemeral` is taken with
+    /// both terms first reduced modulo `num_ephemeral`, which leaves every
+    /// port it names the same. Their sum then stays far below 2^32, so the
+    /// search's `num_ephemeral` steps never wrap the 32-bit counter and
+    /// visit every port of the range once: port 0 is refused only when
+    /// every ephemeral port is taken.
+    fn bind_result(&mut self, address: Option<Address>, port: u16) -> Result<Binding, BindError> {
         let foreign = self.foreign(address);
         let range = self.ephemeral_ports();
-        let (result, _) = self
+        let (offset, next) = if port == 0 {
+            let count = u32::from(range.high - range.low) + 1;
+            let (local, remote) = match address {
+                Some(Address::V6(a)) => (Address::V6(a), Address::V6(0)),
+                Some(Address::V4(a)) => (Address::V4(a), Address::V4(0)),
+                None => (Address::V4(0), Address::V4(0)),
+            };
+            let hash = port_hash(&ChaCha20, &self.port_key, &local, &remote, 0);
+            (hash % count, self.next_ephemeral % count)
+        } else {
+            (0, self.next_ephemeral)
+        };
+        let (result, after) = self
             .bindings
-            .bind_result(address, port, foreign, range, 0, 0);
+            .bind_result(address, port, foreign, range, offset, next);
+        self.next_ephemeral = after;
         result
     }
 

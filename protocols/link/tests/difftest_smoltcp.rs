@@ -19,7 +19,7 @@ use smoltcp::wire::{
 };
 use support::{
     ALL_NODES, ALL_ROUTERS, Draws, Interface, UNSPECIFIED, drive::emit_in, envelope, ip6, message,
-    options, receive, solicited_node,
+    options, peer_message, receive, solicited_node,
 };
 
 fn v6(address: u128) -> Ipv6Address {
@@ -423,9 +423,12 @@ const PREFIX_OPT_BYTES: [u8; 32] = [
 ];
 
 fn advert_with(options: &[u8]) -> Vec<u8> {
-    // The header alone, then the options, with the checksum put right by
-    // encoding the whole message: the options here are well formed.
-    message(envelope(ADDR_1, ALL_NODES), ADVERT, options).expect("a valid RA")
+    // The header as the encoder writes it, then the options as given, with
+    // the checksum put right. smoltcp's prefix option sets bits after the
+    // prefix length and a preferred lifetime above the valid one, which our
+    // encoder refuses to send (RFC 4861 section 4.6.2), so the peer's
+    // octets are put on the wire as they are.
+    peer_message(envelope(ADDR_1, ALL_NODES), ADVERT, options).expect("a valid RA header")
 }
 
 /// RFC 4861 section 6.3.4: a host silently ignores a link-local on-link

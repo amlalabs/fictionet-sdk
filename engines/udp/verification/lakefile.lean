@@ -19,6 +19,8 @@ package udpProofs where
 
 @[default_target] lean_lib UdpRefines
 
+@[default_target] lean_lib PortHash
+
 @[default_target] lean_lib Engine
 
 @[default_target] lean_lib UdpInitial
