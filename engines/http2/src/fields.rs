@@ -877,7 +877,33 @@ fn request_pseudo(octets: &[u8], lengths: &[FieldLengths]) -> bool {
     if !request_path(octets, (p0, p1), (m0, m1), http) {
         return false;
     }
-    authorities_valid(octets, lengths, http)
+    if !authorities_valid(octets, lengths, http) {
+        return false;
+    }
+    // http and https have a mandatory authority: an ":authority" or a Host,
+    // and neither of them empty.
+    !http
+        | ((!absent(octets, lengths, Word::Authority) | !absent(octets, lengths, Word::Host))
+            & nonempty_values(octets, lengths, Word::Authority)
+            & nonempty_values(octets, lengths, Word::Host))
+}
+
+/// Every evaluated value of `word` is nonempty.
+fn nonempty_values(octets: &[u8], lengths: &[FieldLengths], word: Word) -> bool {
+    let mut start = 0;
+    let mut i = 0;
+    while i < lengths.len() {
+        let f = bounds(octets, lengths, start, i);
+        if same(octets, f.start, f.name_end, word) {
+            let (from, to) = evaluated(octets, f);
+            if from == to {
+                return false;
+            }
+        }
+        start = f.value_end;
+        i += 1;
+    }
+    true
 }
 
 /// Every ":authority" value is a CONNECT authority.

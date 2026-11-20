@@ -6,7 +6,7 @@ public import FictionetProtoQpack.Groups.decoder_Limits
 public import FictionetProtoQpack.Groups.decoder_Text
 public import FictionetProtoQpack.Groups.decoder_Reference
 public import FictionetProtoQpack.Groups.decoder_read_int_loop
-public import FictionetProtoQpack.Groups.decoder_drain_count_loop
+public import FictionetProtoQpack.Groups.decoder_huffman_length
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

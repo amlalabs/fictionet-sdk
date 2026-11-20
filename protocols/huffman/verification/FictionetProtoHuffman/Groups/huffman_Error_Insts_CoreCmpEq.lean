@@ -23,8 +23,10 @@ namespace fictionet_proto_huffman
 /-- Trait implementation: [fictionet_proto_huffman::huffman::{impl core::cmp::Eq for fictionet_proto_huffman::huffman::Error}]
     Source: 'protocols/huffman/src/huffman.rs' -/
 @[reducible]
-def huffman.Error.Insts.CoreCmpEq : core.cmp.Eq huffman.Error := {
+impl_def huffman.Error.Insts.CoreCmpEq : core.cmp.Eq huffman.Error := {
   partialEqInst := huffman.Error.Insts.CoreCmpPartialEqError
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    huffman.Error.Insts.CoreCmpEq
 }
 
 end fictionet_proto_huffman

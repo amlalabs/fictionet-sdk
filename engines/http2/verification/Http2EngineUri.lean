@@ -1556,6 +1556,43 @@ theorem all_authorityOk (http : Bool) (l : List HttpSemantics.Bytes) :
     simp only [List.all_cons, ih, authorityOk]
     cases http <;> cases HttpSemantics.authority a <;> simp [Bool.and_assoc, Bool.and_left_comm]
 
+/-- RFC 9113 section 8.3.1: `nonempty_values` tests that no evaluated value
+of the word is empty. -/
+theorem nonempty_values_spec (o : Slice U8) (l : Slice fictionet_engine_http2.FieldLengths)
+    (w : fictionet_engine_http2.fields.Word) :
+    fictionet_engine_http2.fields.nonempty_values o l w =
+      ok ((HttpSemantics.evaluatedValues (sems o l) (HttpSemantics.ascii (wordText w))).all
+        (fun a => !a.isEmpty)) := by
+  unfold fictionet_engine_http2.fields.nonempty_values
+  rw [all_evaluated, sems_eq]
+  refine all_fields_spec o l _ (fictionet_engine_http2.fields.nonempty_values_loop o l w)
+    (fun start i h => ?_) (fun start i f i1 hs hi hf hfs h1 h2 h3 hi1 => ?_) _ 0#usize 0#usize
+    le_rfl (by simp)
+  · rw [fictionet_engine_http2.fields.nonempty_values_loop]
+    have hlt : ¬ i < Slice.len l := by
+      intro hh; have := (UScalar.lt_equiv _ _).mp hh; simp at this; omega
+    simp only [hlt, ↓reduceIte]
+  · rw [fictionet_engine_http2.fields.nonempty_values_loop]
+    have hlt : i < Slice.len l := (UScalar.lt_equiv _ _).mpr (by simpa using hi)
+    have h1' : f.start.val ≤ f.name_end.val := by rw [hfs]; exact h1
+    simp only [hlt, ↓reduceIte, hf, bind_ok, same_spec o start f.name_end w h1 (by omega), hfs]
+    by_cases hb : HttpSemantics.sameName (seg o start.val f.name_end.val)
+        (HttpSemantics.ascii (wordText w)) = true
+    · obtain ⟨s, t, hst, k1, k2, k3⟩ := evaluated_spec o f h1' h2 h3
+      rw [hfs] at k3
+      simp only [hb, ↓reduceIte, hst, bind_ok, hi1, Bool.not_true, Bool.false_or, ← k3]
+      by_cases hts : s = t
+      · subst hts
+        rw [seg_nil o _ _ le_rfl]
+        simp
+      · have hlt' : s.val < t.val := by
+          have : s.val ≠ t.val := fun hh => hts (UScalar.eq_of_val_eq hh)
+          omega
+        have hne : (seg o s.val t.val).isEmpty = false := by rw [seg_cons o _ _ hlt' k2]; rfl
+        simp [hts, hne]
+    · simp only [Bool.not_eq_true] at hb
+      simp only [hb, Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_or, hi1, bind_ok]
+
 /-- The values of a name, when `evaluated_one` found more than one. -/
 theorem many_values (vs : List HttpSemantics.Bytes) (h : 2 ≤ vs.length) :
     ∃ x y r, vs = x :: y :: r := by
@@ -1625,9 +1662,21 @@ theorem request_pseudo_spec (o : Slice U8) (l : Slice fictionet_engine_http2.Fie
             by_cases hpath : HttpSemantics.requestPath .http2
                 (HttpSemantics.httpScheme (seg o s0.val s1.val)) (seg o m0.val m1.val)
                 (seg o p0.val p1.val) = true
-            · simp only [hpath, ↓reduceIte, authorities_valid_spec o l _ hroom, all_authorityOk,
-                Bool.true_and]
-              simp
+            · simp only [hpath, ↓reduceIte, authorities_valid_spec o l _ hroom, bind_ok,
+                absent_spec, nonempty_values_spec, wordText, Bool.true_and]
+              -- Past the authorities' grammar, http and https need an
+              -- ":authority" or a Host, neither empty (RFC 9113 section
+              -- 8.3.1); HTTP/2 does not compare the two here.
+              rw [all_authorityOk]
+              have h23 : (HttpSemantics.Version.http2 != HttpSemantics.Version.http3) = true := by
+                decide
+              cases hH : HttpSemantics.httpScheme (seg o s0.val s1.val) <;>
+                cases hA : (HttpSemantics.evaluatedValues (sems o l)
+                  (HttpSemantics.ascii ":authority")).all HttpSemantics.authority <;>
+                cases hB : (HttpSemantics.evaluatedValues (sems o l)
+                  (HttpSemantics.ascii ":authority")).all (fun a => !a.contains (Wire.byte 64) &&
+                    (HttpSemantics.hostPort a).any (fun hp => !hp.1.isEmpty)) <;>
+                simp [HttpSemantics.authorityMandatory, hH, h23]
             · simp only [Bool.not_eq_true] at hpath
               simp [hpath]
           · simp only [Bool.not_eq_true] at hms

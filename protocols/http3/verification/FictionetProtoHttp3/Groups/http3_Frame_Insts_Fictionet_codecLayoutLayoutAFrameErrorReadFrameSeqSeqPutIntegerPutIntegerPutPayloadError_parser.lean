@@ -56,11 +56,4 @@ def
       out := none
     }
 
-/-- [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Frame, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadFrame}::reset]:
-    Source: 'protocols/http3/src/http3.rs'
-    Visibility: public -/
-def http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.reset
-  (self : http3.ReadFrame) : Result http3.ReadFrame := do
-  http3.Frame.Insts.Fictionet_codecLayoutLayoutAFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError.parser
-
 end fictionet_proto_http3

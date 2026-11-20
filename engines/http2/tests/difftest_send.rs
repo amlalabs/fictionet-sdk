@@ -247,7 +247,6 @@ fn each_required_pseudo_header_is_required() {
 // `:method GET`, `:scheme http`, `:path /` with neither: that request is
 // malformed under this rule (a reference finding in the lane's file).
 #[test]
-#[ignore = "difftest finding H2-2, see http2-findings.md"]
 fn an_http_request_without_authority_or_host_is_refused() {
     let mut engine = client();
     let fields = list(&[

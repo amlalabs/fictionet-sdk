@@ -9,7 +9,7 @@ public import FictionetProtoHttp2.Groups.http2_HEADER_LEN
 public import FictionetProtoHttp2.Groups.http2_MAX_WINDOW
 public import FictionetProtoHttp2.Groups.http2_Error
 public import FictionetProtoHttp2.Groups.http2_DependencyWord
-public import FictionetProtoHttp2.Groups.http2_valid_setting
+public import FictionetProtoHttp2.Groups.http2_setting_fault
 public import FictionetProtoHttp2.Groups.http2_Setting
 public import FictionetProtoHttp2.Groups.http2_FrameHeader_fields
 public import FictionetProtoHttp2.Groups.http2_HeaderParser_advance_byte
@@ -510,11 +510,11 @@ def http2.FrameParser.advance_byte
           let i4 ← i2 >>> 32#i32
           let i5 ← lift (UScalar.cast .U16 i4)
           let i6 ← lift (UScalar.cast .U32 i2)
-          let b ← http2.valid_setting i5 i6
-          if b
-          then
-            let o1 ← lift (Usize.checked_sub self.left 1#usize)
-            let r1 ← core.option.Option.ok_or o1 http2.Error.Length
+          let o1 ← http2.setting_fault i5 i6
+          match o1 with
+          | none =>
+            let o2 ← lift (Usize.checked_sub self.left 1#usize)
+            let r1 ← core.option.Option.ok_or o2 http2.Error.Length
             let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
             match cf1 with
             | core.ops.control_flow.ControlFlow.Continue val1 =>
@@ -534,8 +534,8 @@ def http2.FrameParser.advance_byte
               ok (r2,
                 { self with setting := 0#u64, setting_read := 0#u8, read := val
                 })
-          else
-            ok (core.result.Result.Err http2.Error.Setting,
+          | some fault =>
+            ok (core.result.Result.Err fault,
               { self with setting := i2, setting_read := i3, read := val })
         else
           let o1 ← lift (Usize.checked_sub self.left 1#usize)

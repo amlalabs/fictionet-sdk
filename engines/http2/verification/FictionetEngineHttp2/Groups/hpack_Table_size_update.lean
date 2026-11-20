@@ -11,7 +11,7 @@ public import FictionetEngineHttp2.Groups.hpack_Table
 public import FictionetEngineHttp2.Groups.hpack_FieldRow
 public import FictionetEngineHttp2.Groups.hpack_Table_evict_oldest
 public import FictionetEngineHttp2.Groups.hpack_put_static
-public import FictionetEngineHttp2.Groups.hpack_take_symbols_loop
+public import FictionetEngineHttp2.Groups.hpack_put_huffman
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
