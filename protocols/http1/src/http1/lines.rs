@@ -137,16 +137,15 @@ pub(super) struct Tail {
     pub(super) flawed: bool,
 }
 
-/// What a scan found. An end is kept in 32 bits, as a row keeps the places
-/// of its line, so the whole fits one register.
+/// What a scan found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Found {
     /// The section is not over and no limit is passed.
     More,
     /// The section ends after this many octets, within its limits.
-    End(u32),
+    End(usize),
     /// The section ends after this many octets, and is over its limit.
-    EndOver(u32),
+    EndOver(usize),
     /// An LF with no CR before it: no line can end here, so no head can
     /// (`Lines` with `lfAlone = false`).
     BareLf,
@@ -490,9 +489,9 @@ impl Scanner {
         if empty {
             let size = if bounds.counts_end { next } else { line };
             if size.wrapping_sub(self.section) > bounds.max_section {
-                return Found::EndOver(next as u32);
+                return Found::EndOver(next);
             }
-            return Found::End(next as u32);
+            return Found::End(next);
         }
         if !found.bare_cr & (first != b' ' as u16) & (first != b'\t' as u16) {
             self.proper = true;
