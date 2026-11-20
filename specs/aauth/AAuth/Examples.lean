@@ -30,8 +30,7 @@ private def profile : Profile :=
     authorizationEndpoint := ⟨resource, 82⟩
     revokeEndpoint := ⟨resource, 83⟩
     personRevokeEndpoint := some ⟨personServer, 84⟩
-    classReference := some classRef
-    retry := .reject }
+    classReference := some classRef }
 
 -- These envelopes are transparent comparisons of finite fixture data.
 -- They provide no secrecy or resistance to forgery.
@@ -166,11 +165,28 @@ private def validDocument (d : Document fixture) : Prop :=
   | .proposal c => d.reference = callRef ∧ d.bytes = canonicalCall.bytes ∧ d.bytes = callFields c
   | .release .. => False
 
+-- The characters the fixture's interned names stand for. The three servers
+-- have §11.1.1 server identifiers and the agent's `sub` is an §5.2 agent
+-- identifier in the agent provider's domain. Every other name is no identifier.
+private def nameText (name : Name) : Text :=
+  if name = provider then "https://provider.example".toList
+  else if name = personServer then "https://ps.example".toList
+  else if name = resource then "https://resource.example".toList
+  else if name = 102 then "aauth:assistant@provider.example".toList
+  else []
+
+-- Every fixture key is an Ed25519 key whose JWK says so (RFC 8037 §2).
+private def ed25519Jwk : Jwk :=
+  ⟨some "Ed25519".toList, "OKP".toList, some "Ed25519".toList⟩
+
 private def interface : Interface fixture :=
-  { validIssuer := fun i => i = provider ∨ i = personServer ∨ i = resource
-    issuerOK := fun _ => inferInstance
-    jwkOK := fun k => k = sender ∨ k = otherSender ∨ k = serverKey ∨ k = providerKey ∨ k = resourceKey
-    keyOK := fun _ => inferInstance
+  { text := nameText
+    jwk := fun _ => ed25519Jwk
+    joseProhibited := fun _ => false
+    registeredAlgorithm := fun _ => 0
+    otherAgrees := fun _ => false
+    decodes := fun k => k = sender ∨ k = otherSender ∨ k = serverKey ∨ k = providerKey ∨ k = resourceKey
+    decodesOK := fun _ => inferInstance
     supports := fun a => a = .ed25519
     supportsAlgorithm := fun _ => inferInstance
     authenticJwt := fun j => j.jose = claimsFields j.claims
@@ -359,29 +375,33 @@ public theorem wrong_token_audience : agentStartError 10 (config sender) (person
 public theorem wrong_token_key : agentStartError 10 (config otherSender) (personToken resource) =
     .error .wrongKey := by rfl
 
-public def replay : Except Error Unit := do
+-- §6.5.1: the resource "MUST answer repeats of the same token from that result".
+-- A second presentation of the executed grant gets the retained result; the
+-- call is not executed again.
+public def replay : Except Error Result := do
   let p ← prepare .hold202
   let (completed, first) := Resource.step profile interface p.resourceState ⟨27, 0, 0, 0⟩ p.request
   let .result (.executed _) := first | throw .invalidInput
   let fresh ← signAgentRequest (config sender) 28 p.grant p.request
-  requestError completed 28 fresh
+  match (Resource.step profile interface completed ⟨28, 0, 0, 0⟩ fresh).2 with
+  | .result result => return result
+  | .failed error => throw error
+  | _ => throw .invalidInput
 
 set_option maxRecDepth 4096 in
-public theorem replayed_grant_is_gone : replay = .error .gone := by rfl
+public theorem replayed_grant_is_answered_from_retained_result :
+    replay = .ok (.retained 72) := by rfl
 
 private def retainedPresentation (delivery : Delivery)
     (selectToken : Jwt fixture → Except Error (Jwt fixture)) : Except Error Result := do
   let p ← prepare delivery
-  let draft := {profile with retry := .retainedResult}
-  let state : Resource fixture draft :=
-    ⟨p.resourceState.jobs, p.resourceState.revoked, p.resourceState.subjects⟩
-  let (completed, first) := Resource.step draft interface state ⟨27, 0, 0, 0⟩ p.request
+  let (completed, first) := Resource.step profile interface p.resourceState ⟨27, 0, 0, 0⟩ p.request
   let .result (.executed _) := first | throw .invalidInput
   let token ← selectToken p.grant
   let fresh ← signAgentRequest (config sender) 28 token p.request
-  let .auth _ ← validateResourceCredential draft interface completed 28 fresh token
+  let .auth _ ← validateResourceCredential profile interface completed 28 fresh token
     | throw .invalidJwt
-  match (Resource.step draft interface completed ⟨28, 0, 0, 0⟩ fresh).2 with
+  match (Resource.step profile interface completed ⟨28, 0, 0, 0⟩ fresh).2 with
   | .result result => return result
   | .failed error => throw error
   | _ => throw .invalidInput
@@ -411,19 +431,17 @@ public theorem distinct_token_with_same_jti_cannot_recover_result :
 
 public def replayAfterRetention : Except Error Unit := do
   let prepared ← prepare .retry401
-  let draft := {profile with retry := .retainedResult}
-  let state : Resource fixture draft :=
-    ⟨prepared.resourceState.jobs, prepared.resourceState.revoked, prepared.resourceState.subjects⟩
   let (completed, .result (.executed _)) :=
-    state.step draft interface ⟨27, 0, 0, 0⟩ prepared.request | throw .invalidInput
+    prepared.resourceState.step profile interface ⟨27, 0, 0, 0⟩ prepared.request
+    | throw .invalidInput
   let unrelated := {prepared.request with signature := none}
-  let later ← Servers.run draft interface {now := 27, resource := completed}
+  let later ← Servers.run profile interface {now := 27, resource := completed}
     [(⟨88, 0, 0, 0⟩, .tick), (⟨89, 0, 0, 0⟩, .deliver (.resource unrelated))]
   let fresh ← signAgentRequest (config sender) 90 prepared.grant prepared.request
   let token ← jwtKey fresh
-  let .auth _ ← validateResourceCredential draft interface later.resource 90 fresh token
+  let .auth _ ← validateResourceCredential profile interface later.resource 90 fresh token
     | throw .invalidJwt
-  match (later.resource.step draft interface ⟨90, 0, 0, 0⟩ fresh).2 with
+  match (later.resource.step profile interface ⟨90, 0, 0, 0⟩ fresh).2 with
   | .failed error => throw error
   | _ => pure ()
 
