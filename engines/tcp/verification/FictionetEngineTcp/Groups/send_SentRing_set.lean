@@ -21,21 +21,24 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_tcp
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::push_back]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::set]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
-def send.SentRing.push_back
-  {SENT : Std.Usize} (self : send.SentRing SENT) (entry : send.Sent) :
-  Result (Bool × (send.SentRing SENT))
+def send.SentRing.set
+  {SENT : Std.Usize} (self : send.SentRing SENT) (j : Std.Usize)
+  (entry : send.Sent) :
+  Result (send.SentRing SENT)
   := do
-  if self.len >= SENT
-  then ok (false, self)
-  else
-    let «at» ← send.SentRing.slot self self.len
-    let i ← send.texts entry
-    let i1 ← self.text + i
+  if j < self.len
+  then
+    let «at» ← send.SentRing.slot self j
+    let s ← Array.index_usize self.entries «at»
+    let i ← send.texts s
+    let i1 ← self.text - i
+    let i2 ← send.texts entry
+    let i3 ← i1 + i2
     let a ← Array.update self.entries «at» entry
-    let i2 ← self.len + 1#usize
-    ok (true, { self with entries := a, len := i2, text := i1 })
+    ok { self with entries := a, text := i3 }
+  else ok self
 
 end fictionet_engine_tcp

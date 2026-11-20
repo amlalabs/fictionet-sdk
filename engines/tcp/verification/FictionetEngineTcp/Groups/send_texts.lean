@@ -27,24 +27,21 @@ def send.texts (entry : send.Sent) : Result Std.Usize := do
   then ok 1#usize
   else ok 0#usize
 
-/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::set]:
+/-- [fictionet_engine_tcp::send::{fictionet_engine_tcp::send::SentRing<SENT>}::push_back]:
     Source: 'engines/tcp/src/send.rs'
     Visibility: public -/
-def send.SentRing.set
-  {SENT : Std.Usize} (self : send.SentRing SENT) (j : Std.Usize)
-  (entry : send.Sent) :
-  Result (send.SentRing SENT)
+def send.SentRing.push_back
+  {SENT : Std.Usize} (self : send.SentRing SENT) (entry : send.Sent) :
+  Result (Bool × (send.SentRing SENT))
   := do
-  if j < self.len
-  then
-    let «at» ← send.SentRing.slot self j
-    let s ← Array.index_usize self.entries «at»
-    let i ← send.texts s
-    let i1 ← self.text - i
-    let i2 ← send.texts entry
-    let i3 ← i1 + i2
+  if self.len >= SENT
+  then ok (false, self)
+  else
+    let «at» ← send.SentRing.slot self self.len
+    let i ← send.texts entry
+    let i1 ← self.text + i
     let a ← Array.update self.entries «at» entry
-    ok { self with entries := a, text := i3 }
-  else ok self
+    let i2 ← self.len + 1#usize
+    ok (true, { self with entries := a, len := i2, text := i1 })
 
 end fictionet_engine_tcp

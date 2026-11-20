@@ -2835,12 +2835,11 @@ impl<
             let end = lift_seq(self.tcb.snd_next, p.seq) + length;
             if self.tcb.snd_una < end {
                 if let Some(j) = self.sent.find_holding(end) {
-                    let mut entry = self.sent.get(j);
-                    entry.ts = match p.options.timestamps {
+                    let ts = match p.options.timestamps {
                         Some(ts) => Some((ts.value, self.tcb.now)),
                         None => None,
                     };
-                    self.sent.set(j, entry);
+                    self.sent.stamp(j, ts);
                 }
             }
         }
