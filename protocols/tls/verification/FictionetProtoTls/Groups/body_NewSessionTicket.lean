@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoTls.Groups.tls_Extension
+public import FictionetProtoTls.Groups.tls_wire_List
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -18,9 +18,6 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
-
-/- You can remove the following line by using the CLI option `-all-computable`: -/
-noncomputable section
 
 namespace fictionet_proto_tls
 /-- [fictionet_proto_tls::body::NewSessionTicket]

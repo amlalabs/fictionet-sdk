@@ -3,8 +3,6 @@
 #[path = "../benches/support/aead.rs"]
 #[allow(dead_code, reason = "the traces use the ring adapter")]
 mod aead;
-#[path = "../../../codec/tests/drive/mod.rs"]
-mod drive;
 #[allow(
     dead_code,
     reason = "the traces share the live record observer and codecs"
@@ -340,7 +338,7 @@ impl Replay {
         let share = &entries.iter().find(|(kind, _)| *kind == 51).unwrap().1;
         if parsed.is_retry() {
             assert_eq!(self.section, 5);
-            assert_eq!(parse::<RetryKeyShare>(share).selected_group, 23);
+            assert_eq!(parse::<RetryKeyShare>(share).selected_group.get(), 23);
             self.transcript = vec![254, 0, 0, 32];
             self.transcript.extend_from_slice(&digest(&self.hello));
             return;
@@ -351,7 +349,7 @@ impl Replay {
         );
         if self.section == 4 {
             let selected = &entries.iter().find(|(kind, _)| *kind == 41).unwrap().1;
-            assert_eq!(parse::<SelectedPsk>(selected).identity, 0);
+            assert_eq!(parse::<SelectedPsk>(selected).identity.get(), 0);
         }
         self.installed = true;
     }
