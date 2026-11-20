@@ -332,7 +332,8 @@ theorem SentHello.secondClientHelloOk {w : Codec} {k : Crypto} {cfg : Config} {c
     fact _ 47 (by simp [handshakeChecks, messageChecks, helloChecks, extChecks])
   have rr : RetryHello w k cfg ch1 hrr ch2 ∧ RetryOrder ch1 ch2 := checked _ (by
     simp only [handshakeChecks, messageChecks, first, retry]
-    exact List.mem_append_right _ (List.mem_append_left _ (List.mem_append_right _ List.mem_cons_self)))
+    exact List.mem_append_right _ (List.mem_append_left _ (List.mem_append_left _
+      (List.mem_append_right _ List.mem_cons_self))))
   have ok1' := ok1
   obtain ⟨_, syn1, _, _, _, _, nodup1, _, _, _, _, _, _, _, _, _, noCookie1, _⟩ := ok1'
   obtain ⟨random, extsOk, change, groupsNew, _, suiteSome, dec1⟩ := facts

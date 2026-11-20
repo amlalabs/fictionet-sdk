@@ -58,8 +58,6 @@ abbrev StatusSource := DateTime → DName → SubjectPublicKeyInfo → Certifica
 
 inductive RevocationProfile where
   | requireGood (status : StatusSource)
-  /-- A deployment profile which omits 6.1.3(a)(3). -/
-  | unchecked
 
 /-- The signature primitive is parameterized by the algorithm identifier,
 exact TBS octets, signature bits, and effective issuer key. The instantiation
@@ -156,7 +154,6 @@ def revocationOk (profile : RevocationProfile) (time : DateTime)
     (state : State) (cert : Parsed) : Prop :=
   match profile with
   | .requireGood status => status time state.issuer state.publicKey cert.cert = .good
-  | .unchecked => True
 
 def initialNamesAllow (cfg : Config) (cert : Parsed) : Prop :=
   let r := cfg.recognition
@@ -298,7 +295,6 @@ def revocationFailure (profile : RevocationProfile) (time : DateTime)
   | .requireGood status =>
       if status time state.issuer state.publicKey cert.cert = .revoked then .revoked
       else .revocation
-  | .unchecked => .revocation
 
 noncomputable def checkCertificate (cfg : Config) (time : DateTime) (state : State)
     (cert : Parsed) (final : Bool) (policies : PolicyLevel) : Except Failure Unit :=
