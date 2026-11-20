@@ -18,8 +18,19 @@ fictionet-proto-huffman = { path = "../../protocols/huffman" }
 
 [dev-dependencies]
 divan = "0.1"
+serde_json = "1"
 fictionet-bench-support = { path = "../../bench-support" }
+fictionet-proto-http2 = { path = "../../protocols/http2" }
+bytes = "1"
+futures-core = "0.3"
+h2 = { version = "=0.4.20", features = ["unstable"] }
+http = "1"
+tokio = { version = "1", default-features = false }
 
 [[bench]]
 name = "engine"
+harness = false
+
+[[bench]]
+name = "against"
 harness = false
