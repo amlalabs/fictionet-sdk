@@ -157,10 +157,11 @@ theorem jwk_json_grammar_equivalent {raw : Bytes} {seed : Option Bytes}
   have perm := header_json_members_equivalent same
   have preserves {a b : JoseProtoSpec.Object} (order : a.Perm b) :
       JoseProtoSpec.JwkGrammar base64url a raw seed → JoseProtoSpec.JwkGrammar base64url b raw seed := by
-    rintro ⟨unique, keyType, curve, algorithm, length, key, privateMember⟩
+    rintro ⟨unique, keyType, curve, algorithm, length, key, single, privateMember⟩
     obtain ⟨uniqueB, lookup⟩ := permuted_unique_lookups order unique
     refine ⟨uniqueB, (lookup _).symm.trans keyType, (lookup _).symm.trans curve,
-      (lookup _).symm.trans algorithm, length, (lookup _).symm.trans key, ?_⟩
+      (lookup _).symm.trans algorithm, length, (lookup _).symm.trans key,
+      single.imp (fun absent => (lookup _).symm.trans absent) (fun absent => (lookup _).symm.trans absent), ?_⟩
     cases seed <;> simpa only [lookup] using privateMember
   exact ⟨preserves perm, preserves perm.symm⟩
 

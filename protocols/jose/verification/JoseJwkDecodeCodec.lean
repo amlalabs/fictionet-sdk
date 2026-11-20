@@ -91,6 +91,26 @@ theorem translated_decode_jwk_key {B J : Type} (decoder : compact.Base64Url B)
       copyRun, decodeRun, nEq, mEq, core.result.Result.Insts.CoreOpsTry.branch]
   · rw [Array.from_slice_val keyBuffer decoded decodedSize, decodedExact]
 
+/-- The translated key-use check refuses exactly a key that has both
+`use` and `key_ops` (RFC 7517 §4.3). -/
+theorem translated_key_use {J : Type} (jsonImpl : json.JsonObject J) (doc : J) (source : Slice U8)
+    (members : Object) (value : Usize → Value)
+    (jsonAgrees : AsciiJsonAgreement jsonImpl doc source members value) :
+    jwk.key_use jsonImpl doc source =
+      ok (if lookup (utf8 "use") members = none ∨ lookup (utf8 "key_ops") members = none
+        then .Ok () else .Err .Key) := by
+  let useName := Array.to_slice (Array.make 3#usize [117#u8, 115#u8, 101#u8])
+  let operationsName := Array.to_slice
+    (Array.make 7#usize [107#u8, 101#u8, 121#u8, 95#u8, 111#u8, 112#u8, 115#u8])
+  obtain ⟨foundUse, useRun, useMeaning⟩ := jsonAgrees.member useName (IsAscii.of_all (by decide))
+  obtain ⟨foundOperations, operationsRun, operationsMeaning⟩ :=
+    jsonAgrees.member operationsName (IsAscii.of_all (by decide))
+  rw [show useName.val = utf8 "use" by decide] at useMeaning
+  rw [show operationsName.val = utf8 "key_ops" by decide] at operationsMeaning
+  dsimp only [useName, operationsName] at useRun operationsRun
+  rw [← useMeaning, ← operationsMeaning]
+  cases foundUse <;> cases foundOperations <;> simp [jwk.key_use, lift, useRun, operationsRun]
+
 /-- The translated member reader recovers the public key of an AAuth JWK. -/
 theorem translated_jwk_public_members_of_ascii_agreement {B J : Type} (decoder : compact.Base64Url B)
     (jsonImpl : json.JsonObject J) (doc : J) (source : Slice U8)
@@ -98,7 +118,9 @@ theorem translated_jwk_public_members_of_ascii_agreement {B J : Type} (decoder :
     (copies : CopiesJwkStrings jsonImpl doc source value) (reads : Decodes64 decoder base64url)
     (raw : Bytes) (seed : Option Bytes) (grammar : JwkGrammar base64url members raw seed) :
     ∃ key, jwk.public_members decoder jsonImpl doc source = ok (.Ok key) ∧ key.x.val = raw := by
-  obtain ⟨_, kty, crv, alg, size, x, _⟩ := grammar
+  obtain ⟨_, kty, crv, alg, size, x, single, _⟩ := grammar
+  have single : lookup (utf8 "use") members = none ∨ lookup (utf8 "key_ops") members = none := single
+  have useRun := translated_key_use jsonImpl doc source members value jsonAgrees
   have a : (Array.to_slice (Array.make 3#usize [97#u8, 108#u8, 103#u8])).val =
       utf8 "alg" := by decide
   have e : (Array.to_slice (Array.make 7#usize [69#u8, 100#u8, 50#u8, 53#u8, 53#u8, 49#u8, 57#u8])).val =
@@ -133,7 +155,7 @@ theorem translated_jwk_public_members_of_ascii_agreement {B J : Type} (decoder :
       translated_decode_jwk_key decoder jsonImpl doc source value copies reads handle raw size text
     refine ⟨⟨key⟩, ?_, keyBytes⟩
     dsimp only [memberName] at memberRun
-    simp [jwk.public_members, lift, ktyRun, crvRun, algRun, a, e, k, o, c,
+    simp [jwk.public_members, useRun, single, lift, ktyRun, crvRun, algRun, a, e, k, o, c,
       kty, crv, alg, memberRun, decodeRun, core.result.Result.Insts.CoreOpsTry.branch]
 
 theorem translated_jwk_public_members {B J : Type} (decoder : compact.Base64Url B)
@@ -170,7 +192,7 @@ theorem translated_decode_jwk_of_ascii_agreement (capacity : Usize)
   dsimp only [jsonImpl] at publicRun
   dsimp only [jsonImpl, memberName] at memberRun
   rw [nameBytes] at lookupMeaning
-  have privateGrammar := grammar.2.2.2.2.2.2
+  have privateGrammar := grammar.2.2.2.2.2.2.2
   cases seed with
   | none =>
     change lookup (utf8 "d") members = none at privateGrammar
