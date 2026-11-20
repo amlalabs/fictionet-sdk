@@ -1,6 +1,6 @@
 module
 
-public import Records.Parts
+public import CodecMeaning.Parts
 public import CodecMeaning.RecordRead
 public import FictionetProtoTls
 
