@@ -43,7 +43,7 @@ The protocol table gives each underlying wire requirement in detail.
 | 4253 7.1 | first_kex_packet_follows states whether a guessed packet follows | `freshOffer`, `wrongGuess`, `receiveKexinit` |
 | 4253 7.1 | From own KEXINIT to NEWKEYS send only allowed transport, negotiation and exchange messages | `duringKex`, `transportSendAllowed`, `EngineStep.flushTransport`, `maySendService` |
 | 4253 7.1 | Do not send service request/accept or another KEXINIT in that interval | `duringKex`, `transportSendAllowed` |
-| 4253 7.1 | Continue receiving in-flight service messages before the peer KEXINIT during rekey | `mayReceiveService`, `receive`, `process` |
+| 4253 7.1 | Continue receiving in-flight service messages before the peer KEXINIT during rekey, up to the engine's limit (see "Deviation from RFC 4253 section 7.1") | `mayReceiveService`, `receive`, `process`, `Config.readyLimit`, `Message.held`, `readyBatchRoom` |
 | 4253 7.2 | Use the exchange hash for the specified K/H/letter/session-id key derivation | `Crypto.hash`, `Kex.hash`, `deriveKey`, `deriveMaterial` |
 | 4253 7.2 | Take key bytes from hash beginning; extend long keys | `deriveKey`, `extendKey` |
 | 4253 7.3 | Switch send keys after sending NEWKEYS, receive keys after receiving it | `emit`, `sentEffects`, `receiveNewkeys` |
@@ -103,6 +103,48 @@ and ownership of private naming domains are outside endpoint behavior.
 Cryptographic randomness and standards conformance of `Crypto`/`Codec`,
 account normalization and policy checks are external service duties as
 described in the existing interface; `Config.Valid` alone does not prove them.
+
+## Deviation from RFC 4253 section 7.1
+
+This engine does not meet one MUST of RFC 4253 as written. Section 7.1 says:
+"during a key re-exchange, after sending a SSH_MSG_KEXINIT message, each
+party MUST be prepared to process an arbitrary number of messages that may
+be in-flight before receiving a SSH_MSG_KEXINIT message from the other
+party."
+
+The engine processes a bounded number, not an arbitrary one. The bound is
+`Config.readyLimit`, 65536 by default and at most 1048576
+(`Config.TableBounds`).
+
+Why there is a bound. From our KEXINIT until our NEWKEYS no service message
+may be sent (`maySendService`, the same section 7.1). The peer's in-flight
+messages are still processed in that interval, and each answer they are owed
+(CHANNEL_SUCCESS, CHANNEL_FAILURE, REQUEST_SUCCESS, REQUEST_FAILURE,
+CHANNEL_OPEN_CONFIRMATION, CHANNEL_OPEN_FAILURE, CHANNEL_CLOSE) waits in
+`State.ready`. An unbounded number of in-flight messages would need unbounded
+memory for those answers.
+
+What happens at the bound. `process` needs room for the answers one packet
+can add (`readyBatchRoom`: `requestLimit + 1` entries). Without that room it
+waits, the inbox fills (`receiveRoom`), and no further packet is pulled from
+the stream. If the peer's KEXINIT is behind those packets, the exchange
+cannot finish and nothing waiting can be sent: the connection makes no
+progress until it is closed (`EngineStep.disconnect`, `transportLost`, or
+the peer's timeout). No packet is dropped, answered out of order or refused
+with an error at the bound.
+
+Why a peer that follows the RFCs does not reach it. A waiting answer is a
+few numbers, so the engine keeps it as a record of twelve octets
+(`Message.held` is false for it) and 65536 of them take under a megabyte.
+Each answer needs a packet of its own from the peer, and RFC 4253 section 6
+makes a packet at least 16 octets, so the bound is reached only with more
+than a megabyte of requests in flight ahead of the peer's KEXINIT.
+The messages the application queues that carry byte strings (data, its own
+requests and opens) are kept whole and counted separately
+(`Config.heldLimit`), so they never take room from these answers.
+
+The same bound applies outside a key exchange, where it is not a deviation:
+answers leave as fast as the stream takes them.
 -/
 
 namespace SshSpec
@@ -529,8 +571,28 @@ structure Config where
   failure may additionally retain one farewell packet and one close. -/
   outputLimit : Nat := 32
   /-- Service messages awaiting transport. Processing or closing a channel
-  reserves a reply for every pending request and its final CLOSE. -/
-  readyLimit : Nat := 64
+  reserves a reply for every pending request and its final CLOSE.
+
+  DEVIATION from RFC 4253 section 7.1 ("after sending a SSH_MSG_KEXINIT
+  message, each party MUST be prepared to process an arbitrary number of
+  messages that may be in-flight before receiving a SSH_MSG_KEXINIT message
+  from the other party"): this is the engine's limit on that number. The
+  answers to those messages cannot be sent until the exchange ends
+  (`maySendService`), so they wait here, and `process` stops when fewer than
+  `requestLimit + 1` entries are free (`readyBatchRoom`). An answer is a few
+  numbers (`Message.held` is false for it), so the engine keeps it as a
+  record of twelve octets and the default queue takes under a megabyte. The
+  file's header, "Deviation from RFC 4253 section 7.1", says what happens at
+  the limit. -/
+  readyLimit : Nat := 65536
+  /-- Of the service messages awaiting transport, those that carry byte
+  strings and are kept whole (`Message.held`): the application's data,
+  requests and opens, and the replies of the authentication protocol. The
+  API is busy at this bound, and `process` waits there before a
+  SERVICE_REQUEST or USERAUTH_REQUEST (`heldFull`). No answer to a
+  connection-protocol message counts against it, so a full bound never stops
+  the processing of RFC 4253 section 7.1's in-flight messages. -/
+  heldLimit : Nat := 64
   /-- RFC 4254 section 4 and engine policy: pending global decisions and
   our own global calls. Our API is busy at its bound.
   At capacity processing waits for the application's oldest decision
@@ -591,7 +653,8 @@ forwardings) has no such limit. -/
 def Config.TableBounds (c : Config) : Prop :=
   c.inboxLimit ≤ 1048576 ∧ c.noticeLimit ≤ 1048576 ∧ c.transportLimit ≤ 1048576 ∧
   c.outputLimit ≤ 1048576 ∧ c.readyLimit ≤ 1048576 ∧ c.globalLimit ≤ 1048576 ∧
-  c.requestLimit ≤ 1048576 ∧ c.channelLimit ≤ 1048576 ∧ c.bufferLimit ≤ 1048576
+  c.requestLimit ≤ 1048576 ∧ c.channelLimit ≤ 1048576 ∧ c.bufferLimit ≤ 1048576 ∧
+  c.heldLimit ≤ 1048576
 
 /-- RFC 4254 section 5.2: a data message, ordinary (`none`) or extended with its code. -/
 def dataMsg (peer : UInt32) (kind : Option UInt32) (bytes : Bytes) : Message :=
@@ -625,7 +688,8 @@ advertisements remain valid for live channels. The normalization functions imple
 the storage boundary. RFC 4254 sections 5.1, 5.2 and 6.6: room for at least one channel and
 one received segment, so a local open and a data packet can each be taken. RFC 4254 section
 5.2: data encodes in at most its length plus 13 octets (`Config.DataBounds`), so the
-`splitCut` prefix of data fits every payload limit. -/
+`splitCut` prefix of data fits every payload limit. Room for at least one message kept
+whole (`Config.heldLimit`), so SERVICE_ACCEPT and an authentication reply can be queued. -/
 def Config.Valid (c : Config) : Prop :=
   c.algorithms.Valid ∧ c.codec.identificationValid c.identification = true ∧
   c.identification.proto = «name» "2.0" ∧ (∀ epoch, offerValid c epoch) ∧
@@ -644,7 +708,7 @@ def Config.Valid (c : Config) : Prop :=
     ∀ m ∈ plan, m = «name» "publickey" ∨ m = «name» "password" ∨
       (m = «name» "hostbased" ∧ c.hostbasedSupported = true)) ∧
   0 < c.inboxLimit ∧ 0 < c.noticeLimit ∧ 0 < c.transportLimit ∧ 0 < c.outputLimit ∧
-  c.requestLimit + 1 ≤ c.readyLimit ∧
+  c.requestLimit + 1 ≤ c.readyLimit ∧ 0 < c.heldLimit ∧
   0 < c.channelLimit ∧ 0 < c.bufferLimit ∧ c.TableBounds ∧ c.DataBounds
 
 /-- Owner decision 7: under a valid configuration the `splitCut` prefix of any data fits
@@ -653,7 +717,7 @@ theorem Config.Valid.split_fits {c : Config} (valid : c.Valid) (material : Optio
     (peer : UInt32) (kind : Option UInt32) (bytes : Bytes) :
     c.codec.sendFits material (dataMsg peer kind (bytes.take (splitCut c material))) = true ∧
       32755 ≤ splitCut c material := by
-  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
   have l := limit material
   have e := size.1 peer kind (bytes.take (splitCut c material))
   have t : (bytes.take (splitCut c material)).length ≤ splitCut c material := by simp
@@ -668,7 +732,7 @@ theorem Config.Valid.cut_lt {c : Config} (valid : c.Valid) (material : Option Ma
     (peer : UInt32) (kind : Option UInt32) (bytes : Bytes)
     (nofit : c.codec.sendFits material (dataMsg peer kind bytes) = false) :
     splitCut c material < bytes.length := by
-  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, limit, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
   have l := limit material
   have e := size.1 peer kind bytes
   unfold Codec.sendFits at nofit
@@ -683,7 +747,7 @@ theorem Config.Valid.cut_valid {c : Config} (valid : c.Valid) {peer : UInt32}
     (pos : 0 < n) (inside : n < bytes.length) :
     c.codec.messageSendValid (dataMsg peer kind (bytes.take n)) = true ∧
       c.codec.messageSendValid (dataMsg peer kind (bytes.drop n)) = true := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, size⟩ := valid
   exact size.2 peer kind bytes ok n pos inside
 
 /-- RFC 4253 sections 7.1-7.3, 8-9: one active exchange; old keys remain active until each
@@ -2290,9 +2354,49 @@ theorem initial_output_room (c : Config) (valid : c.Valid) : outputRoom c (initi
 def readyRoom (c : Config) (s : State) : Prop := s.ready.length < c.readyLimit
 
 /-- A peer CLOSE can discharge every pending reply for its channel in
-one operation. Reserve that whole batch before processing any packet. -/
+one operation. Reserve that whole batch before processing any packet.
+
+DEVIATION from RFC 4253 section 7.1: during a key re-exchange this is where
+the "arbitrary number of messages that may be in-flight" becomes a bounded
+number. Nothing in `ready` can be sent until our NEWKEYS (`maySendService`),
+so once `readyLimit - requestLimit` answers wait, `process` waits too. -/
 def readyBatchRoom (c : Config) (s : State) : Prop :=
   s.ready.length + (c.requestLimit + 1) ≤ c.readyLimit
+
+/-- Whether the engine keeps a waiting service message whole. A message that
+is only numbers is kept as a small record instead: the answers to the peer's
+requests, opens and closes (REQUEST_SUCCESS, whose only data is a bound port,
+REQUEST_FAILURE, CHANNEL_OPEN_CONFIRMATION, CHANNEL_OPEN_FAILURE,
+CHANNEL_SUCCESS, CHANNEL_FAILURE, CHANNEL_CLOSE) and CHANNEL_WINDOW_ADJUST
+and CHANNEL_EOF. The engine sends CHANNEL_OPEN_CONFIRMATION with no
+type-specific data and CHANNEL_OPEN_FAILURE with an empty description and
+language tag (`answerOpen`, `receiveOpen`). Every other message carries byte
+strings and is kept whole; `Config.heldLimit` bounds how many wait. -/
+def Message.held : Message → Bool
+  | .requestSuccess _ | .requestFailure | .channelOpenConfirmation .. |
+    .channelOpenFailure .. | .channelWindowAdjust .. | .channelEof _ |
+    .channelClose _ | .channelSuccess _ | .channelFailure _ => false
+  | _ => true
+
+/-- Room for one more waiting message that is kept whole
+(`Config.heldLimit`). The application's commands that queue one need it;
+the API is busy without it. -/
+def heldRoom (c : Config) (s : State) : Prop :=
+  (s.ready.filter Message.held).length < c.heldLimit
+
+/-- The oldest packet is one `process` answers with a message kept whole
+(a SERVICE_REQUEST, answered by SERVICE_ACCEPT, or a USERAUTH_REQUEST,
+answered by a message of the authentication protocol) while `heldLimit` such
+messages wait. Processing waits until one is sent. `process` answers every
+other packet with records only, so this never holds for a message of the
+connection protocol, and a full `heldLimit` does not stop the in-flight
+messages of RFC 4253 section 7.1. -/
+def heldFull (c : Config) (s : State) : Bool :=
+  match s.inbox with
+  | p :: _ => (match p.packet.message with
+      | .serviceRequest _ | .userauthRequest .. => true
+      | _ => false) && decide (c.heldLimit ≤ (s.ready.filter Message.held).length)
+  | [] => false
 
 /-- Ordinary work reserves notice space before it starts. One additional
 entry covers a two-notice process result, and one terminal entry remains
@@ -2353,7 +2457,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | process (s) (live : s.closed = false) (enabled : processEnabled s = true)
       (room : transportRoom c s) (serviceRoom : readyBatchRoom c s)
       (notices : noticeRoom c s) (buffers : bufferFull c s = false)
-      (requests : requestFull c s = false) :
+      (requests : requestFull c s = false) (held : heldFull c s = false) :
       EngineStep c s .process (process c s)
   | rekey (s) (live : s.closed = false) (ours : s.identificationSent = true)
       (idle : s.exchange = none) :
@@ -2394,7 +2498,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       EngineStep c s (.transmitted epoch bytes) (transmitted c s epoch bytes)
   | tick (s elapsed) (live : s.closed = false) :
       EngineStep c s (.tick elapsed) (tick c s elapsed)
-  | banner (s text language) (live : s.closed = false) (serviceRoom : readyRoom c s)
+  | banner (s text language) (live : s.closed = false) (serviceRoom : readyRoom c s) (held : heldRoom c s)
       (started : s.service = some («name» "ssh-userauth")) (before : s.auth.accepted = false)
       (noSuccess : Ssh.Msg.userauthSuccess ∉ s.ready)
       (valid : c.codec.messageSendValid (.userauthBanner text language) = true)
@@ -2415,7 +2519,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
   | answerRequest (s ch accepted) (live : s.closed = false) (serviceRoom : readyRoom c s) (notices : noticeRoom c s) (known : channel s ch.localId = some ch)
       (notClosing : ch.closing = false) (pending : s.requestsIn ch.localId ≠ []) :
       EngineStep c s (.answerRequest ch.localId accepted) (answerRequest c s ch accepted)
-  | openLocal (s kind id) (live : s.closed = false) (serviceRoom : readyRoom c s) (service : connectionActive s = true)
+  | openLocal (s kind id) (live : s.closed = false) (serviceRoom : readyRoom c s) (held : heldRoom c s) (service : connectionActive s = true)
       (channels : channelRoom c s)
       (number : allocate s = some id)
       (permitted : outgoingOpenAllowed c s kind = true)
@@ -2423,13 +2527,13 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (valid : c.codec.messageSendValid (.channelOpen id c.receiveWindow c.receiveMaxPacket kind) = true)
       (fits : c.codec.sendFits s.sendMaterial (.channelOpen id c.receiveWindow c.receiveMaxPacket kind) = true) :
       EngineStep c s (.openLocal kind) (openLocal c s id kind)
-  | globalRequest (s reply request) (live : s.closed = false) (serviceRoom : readyRoom c s) (service : connectionActive s = true)
+  | globalRequest (s reply request) (live : s.closed = false) (serviceRoom : readyRoom c s) (held : heldRoom c s) (service : connectionActive s = true)
       (replyRoom : pendingGlobalReplies s < c.globalLimit)
       (valid : c.codec.messageSendValid (.globalRequest reply request) = true)
       (fits : c.codec.sendFits s.sendMaterial (.globalRequest reply request) = true) :
       EngineStep c s (.globalRequest reply request)
         { s with ready := s.ready ++ [.globalRequest reply request] }
-  | channelRequest (s ch reply request) (live : s.closed = false) (serviceRoom : readyRoom c s)
+  | channelRequest (s ch reply request) (live : s.closed = false) (serviceRoom : readyRoom c s) (held : heldRoom c s)
       (notices : noticeRoom c s) (known : channel s ch.localId = some ch) (allowed : outgoingRequestAllowed ch request = true)
       (confirmed : ch.confirmed = true)
       (noReply : isNotice request = true → reply = false)
@@ -2438,7 +2542,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (fits : c.codec.sendFits s.sendMaterial (.channelRequest ch.peer reply (localRequestValue c s request)) = true) :
       EngineStep c s (.channelRequest ch.localId reply request)
         (localRequest c s ch reply request)
-  | sendData (s ch kind bytes) (live : s.closed = false) (serviceRoom : readyRoom c s) (known : channel s ch.localId = some ch)
+  | sendData (s ch kind bytes) (live : s.closed = false) (serviceRoom : readyRoom c s) (held : heldRoom c s) (known : channel s ch.localId = some ch)
       (confirmed : ch.confirmed = true)
       (notClosing : ch.closing = false ∧ ch.receivedClose = false ∧ ch.sentEof = false)
       (window : bytes.length ≤ ch.sendWindow) (packet : bytes.length ≤ ch.peerMax.toNat)
@@ -2467,7 +2571,7 @@ inductive EngineStep (c : Config) : State → Input → State → Prop where
       (eof : ch.receivedEof = true) (once : ch.eofDelivered = false) (empty : ch.buffered = []) :
       EngineStep c s (.deliverEof ch.localId)
         { putChannel s { ch with eofDelivered := true } with notices := s.notices ++ [.eof ch.localId] }
-  | programExit (s ch r) (live : s.closed = false) (serviceRoom : readyRoom c s) (known : channel s ch.localId = some ch)
+  | programExit (s ch r) (live : s.closed = false) (serviceRoom : readyRoom c s) (held : heldRoom c s) (known : channel s ch.localId = some ch)
       (execution : ch.kind = .session ∧ ch.localSession = false)
       (notClosing : ch.closing = false) (once : ch.exitReported = false)
       (kind : (∃ n, r = .exitStatus n) ∨ (∃ n d m l, r = .exitSignal n d m l))

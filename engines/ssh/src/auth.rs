@@ -140,7 +140,7 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     pub(crate) fn auth_reply(&mut self, m: Msg<B, W::Num>, continuation: bool) {
         self.auth.busy = true;
         self.auth.continuation = continuation;
-        let _ = self.ready.push(m);
+        self.hold(m);
     }
 
     /// RFC 4252 sections 5.1, 7-9 (`SshSpec.authResult`). `method` is the
@@ -392,9 +392,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         } else if self.world.transport_service_permitted(&label) {
             let userauth = names::is_userauth(label.as_ref());
             self.service = Some(label.clone());
-            let _ = self.ready.push(Msg::ServiceAccept {
+            self.hold(Msg::ServiceAccept {
                 label: label.clone(),
             });
+
             if !userauth {
                 let _ = self.notices.push(Notice::ServiceStarted { service: label });
             }

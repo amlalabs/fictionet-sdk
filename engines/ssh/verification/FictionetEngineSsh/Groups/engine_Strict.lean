@@ -6,6 +6,7 @@ public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.types_Packet
+public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.ring_Slab
 public import FictionetEngineSsh.Groups.ring_Ring
@@ -63,7 +64,8 @@ structure engine.Ssh (B : Type _) (W : Type _) (A : Type _) (Clause0_Num :
   key_since : Std.U64
   random_index : Std.U64
   output : ring.Ring (types.TransportOutput B Clause0_Num Clause0_Material)
-  ready : ring.Ring (types.Msg B Clause0_Num)
+  ready : ring.Ring types.Ready
+  held : ring.Ring (types.Msg B Clause0_Num)
   transport_ready : ring.Ring (types.Msg B Clause0_Num)
   inbox : ring.Ring (engine.Inbound B Clause0_Num)
   notices : ring.Ring (types.Notice B)

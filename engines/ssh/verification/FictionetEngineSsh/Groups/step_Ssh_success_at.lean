@@ -12,6 +12,7 @@ public import FictionetEngineSsh.Groups.ring_Ring_get
 public import FictionetEngineSsh.Groups.step_Observation
 public import FictionetEngineSsh.Groups.step_is_success
 public import FictionetEngineSsh.Groups.step_Ssh_ready_room
+public import FictionetEngineSsh.Groups.step_Ssh_held_room
 public import FictionetEngineSsh.Groups.step_Ssh_fits
 public import FictionetEngineSsh.Groups.step_Ssh_in_userauth
 @[expose] public section
@@ -41,7 +42,7 @@ def step.Ssh.success_at
   (k : Std.Usize) :
   Result Bool
   := do
-  let o ← ring.Ring.get self.ready k
+  let o ← ring.Ring.get self.held k
   match o with
   | none => ok false
   | some m => step.is_success m
@@ -57,7 +58,7 @@ def step.Ssh.success_waiting_loop
   (k : Std.Usize) :
   Result Bool
   := do
-  let i ← ring.Ring.impl.len self.ready
+  let i ← ring.Ring.impl.len self.held
   if k < i
   then
     let b ←
@@ -103,30 +104,36 @@ def step.Ssh.on_banner
       step.Ssh.ready_room worldBytesInst worldWorldInst worldAccountsInst self
     if b
     then
-      if self.auth.accepted
-      then ok (step.Observation.Refused, self)
-      else
-        let b1 ←
-          step.Ssh.in_userauth worldBytesInst worldWorldInst worldAccountsInst
-            self
-        if b1
-        then
+      let b1 ←
+        step.Ssh.held_room worldBytesInst worldWorldInst worldAccountsInst self
+      if b1
+      then
+        if self.auth.accepted
+        then ok (step.Observation.Refused, self)
+        else
           let b2 ←
-            step.Ssh.success_waiting worldBytesInst worldWorldInst
+            step.Ssh.in_userauth worldBytesInst worldWorldInst
               worldAccountsInst self
           if b2
-          then ok (step.Observation.Refused, self)
-          else
+          then
             let b3 ←
-              step.Ssh.sendable worldBytesInst worldWorldInst worldAccountsInst
-                self (types.Msg.UserauthBanner text lang)
+              step.Ssh.success_waiting worldBytesInst worldWorldInst
+                worldAccountsInst self
             if b3
-            then
-              let (_, r) ←
-                ring.Ring.push self.ready (types.Msg.UserauthBanner text lang)
-              ok (step.Observation.None, { self with ready := r })
-            else ok (step.Observation.Refused, self)
-        else ok (step.Observation.Refused, self)
+            then ok (step.Observation.Refused, self)
+            else
+              let b4 ←
+                step.Ssh.sendable worldBytesInst worldWorldInst
+                  worldAccountsInst self (types.Msg.UserauthBanner text lang)
+              if b4
+              then
+                let self1 ←
+                  engine.Ssh.hold worldBytesInst worldWorldInst
+                    worldAccountsInst self (types.Msg.UserauthBanner text lang)
+                ok (step.Observation.None, self1)
+              else ok (step.Observation.Refused, self)
+          else ok (step.Observation.Refused, self)
+      else ok (step.Observation.Refused, self)
     else ok (step.Observation.Refused, self)
 
 end fictionet_engine_ssh

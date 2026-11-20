@@ -398,6 +398,7 @@ pub fn settings() -> Settings {
         transport_limit: 8,
         output_limit: 8,
         ready_limit: 16,
+        held_limit: 16,
         global_limit: 4,
         request_limit: 4,
         channel_limit: 4,
