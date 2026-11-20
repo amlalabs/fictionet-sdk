@@ -43,7 +43,7 @@ package tcpSpec where
     `TcpEngineSpec.CarriedFold, `TcpEngineSpec.CarriedStep, `TcpEngineSpec.SendOutDef,
     `TcpEngineSpec.SendFacts, `TcpEngineSpec.InnerWordsCounterexample, `TcpEngineSpec.Fresh,
     `TcpEngineSpec.DuplicateAcks, `TcpEngineSpec.Words, `TcpEngineSpec.WordsCounterexample, `TcpEngineSpec.SentOrder,
-    `TcpEngineSpec.UpQueued]
+    `TcpEngineSpec.UpQueued, `TcpEngineSpec.WordsStep]
 
 -- The earlier local retain, proved equal to the shared first-copy-wins retain
 -- it now uses, and drain's stop proved to be the shared run scan. Nothing
