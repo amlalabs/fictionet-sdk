@@ -57,6 +57,8 @@ core/verification QueueProofs.new_spec
 core/verification QueueProofs.vacant_slot
 core/verification QueueProofs.push_spec
 core/verification QueueProofs.pop_spec
+core/verification QueueProofs.front_mut_spec
+core/verification QueueProofs.discard_spec
 core/verification QueueProofs.move_to_back_spec
 core/verification TimersProofs.timers_refines
 core/verification/address-spec AddressesRoutes.Satisfiable.model_satisfies
@@ -122,6 +124,7 @@ protocols/http2/verification/spec Http2.Interface.headerViolations_sub
 protocols/http3/verification/spec Http3Spec.Streaming.FrameReader.Obligations.call_bounded
 protocols/huffman/verification HuffmanRefines.decode_obligation
 protocols/huffman/verification/spec Fictionet.Spec.Huffman.Interface.Obligations.decode_encode
+protocols/ip/verification/proofs Ipv4Run.run_takes
 protocols/ip/verification/spec FictionetSpec.Ip.Interface.icmp4_roundtrip
 protocols/ip/verification/spec FictionetSpec.Ip.Interface.icmp6_roundtrip
 protocols/link/verification/proofs LinkArpEncode.encode_refines
@@ -135,6 +138,7 @@ protocols/prefix-int/verification/spec PrefixInt.decoderMust_satisfiable
 protocols/qpack/verification/spec Qpack.huffmanDecode_sound
 protocols/ssh/verification SshIdent.starts_ssh_spec
 protocols/ssh/verification/spec Ssh.Interface.sendPacket_pool
+protocols/tcp/verification/proofs TcpHeaderRun.run_takes
 protocols/tls/verification/spec Tls.StatelessCcsExample.noFault
 protocols/udp/verification UdpHeader.header_done
 protocols/udp/verification/spec Udp.obligations_satisfiable

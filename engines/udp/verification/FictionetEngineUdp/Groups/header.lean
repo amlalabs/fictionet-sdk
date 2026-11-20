@@ -9,6 +9,7 @@ public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetProtoUdp.Groups.udp_Header
 public import FictionetProtoUdp.Groups.udp_Header_Insts_Fictionet_codecLayoutFieldsErrorSeenParts
 public import FictionetProtoUdp.Groups.udp_Header_Insts_Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error_parser
+public import FictionetProtoUdp.Groups.udp_Header_Insts_Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error_read
 public import FictionetEngineUdp.Groups.DropReason
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -37,39 +38,47 @@ def header
   if i < fictionet_proto_udp.udp.HEADER_LEN
   then ok (core.result.Result.Err DropReason.Short)
   else
-    let i1 ← Slice.index_usize bytes 0#usize
-    let i2 ← Slice.index_usize bytes 1#usize
-    let i3 ← Slice.index_usize bytes 2#usize
-    let i4 ← Slice.index_usize bytes 3#usize
-    let i5 ← Slice.index_usize bytes 4#usize
-    let i6 ← Slice.index_usize bytes 5#usize
-    let i7 ← Slice.index_usize bytes 6#usize
-    let i8 ← Slice.index_usize bytes 7#usize
-    let parser ←
-      fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.parser
-    let p ←
-      fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice Std.U8
-        8#usize) (Array.make 8#usize [ i1, i2, i3, i4, i5, i6, i7, i8 ])
-    let (_, parser1, _) ←
-      fictionet_codec.layout.Record.Insts.Fictionet_coreSMU8.step
-        fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-        (Array.Insts.CoreConvertAsRefSlice Std.U8 8#usize)) parser 0#u64 p
-    let (o, _) ←
-      fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-        fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
-        parser1
+    let o ←
+      fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.read
+        bytes
     match o with
-    | none => ok (core.result.Result.Err DropReason.Short)
-    | some r =>
-      match r with
-      | core.result.Result.Ok f =>
-        match f with
-        | fictionet_codec.parse.Fed.More _ =>
-          ok (core.result.Result.Err DropReason.Short)
-        | fictionet_codec.parse.Fed.Last found =>
-          ok (core.result.Result.Ok found)
-      | core.result.Result.Err _ =>
-        ok (core.result.Result.Err DropReason.BadLength)
+    | none =>
+      let i1 ← Slice.index_usize bytes 0#usize
+      let i2 ← Slice.index_usize bytes 1#usize
+      let i3 ← Slice.index_usize bytes 2#usize
+      let i4 ← Slice.index_usize bytes 3#usize
+      let i5 ← Slice.index_usize bytes 4#usize
+      let i6 ← Slice.index_usize bytes 5#usize
+      let i7 ← Slice.index_usize bytes 6#usize
+      let i8 ← Slice.index_usize bytes 7#usize
+      let parser ←
+        fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.parser
+      let p ←
+        fictionet_core.piece.Piece.new (Array.Insts.CoreConvertAsRefSlice
+          Std.U8 8#usize)
+          (Array.make 8#usize [ i1, i2, i3, i4, i5, i6, i7, i8 ])
+      let (_, parser1, _) ←
+        fictionet_codec.layout.Record.Insts.Fictionet_coreSMU8.step
+          fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+          (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
+          (Array.Insts.CoreConvertAsRefSlice Std.U8 8#usize)) parser 0#u64 p
+      let (o1, _) ←
+        fictionet_codec.layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
+          fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutFieldsErrorSeenParts
+          parser1
+      match o1 with
+      | none => ok (core.result.Result.Err DropReason.Short)
+      | some r =>
+        match r with
+        | core.result.Result.Ok f =>
+          match f with
+          | fictionet_codec.parse.Fed.More _ =>
+            ok (core.result.Result.Err DropReason.Short)
+          | fictionet_codec.parse.Fed.Last found =>
+            ok (core.result.Result.Ok found)
+        | core.result.Result.Err _ =>
+          ok (core.result.Result.Err DropReason.BadLength)
+    | some p => let (found, _) := p
+                ok (core.result.Result.Ok found)
 
 end fictionet_engine_udp

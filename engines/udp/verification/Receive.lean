@@ -46,6 +46,27 @@ theorem header_spec (sl : Slice U8) :
   · have hn : ¬ Slice.len sl < fictionet_proto_udp.udp.HEADER_LEN := fun h' => h8 (by
       have := (UScalar.lt_equiv _ _).mp h'; rwa [Slice.len_val, header_len_val] at this)
     simp only [hn, ↓reduceIte, h8]
+    -- The header read straight from the slice gives only what the parser
+    -- reads (`header_read_sound`): with 8 octets, the header, its Length
+    -- at least 8.
+    obtain ⟨o, hread, hsound⟩ := UdpHeader.header_read_sound sl
+    rw [show (HeaderLayout).read = fictionet_proto_udp.udp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.read
+      from rfl] at hread
+    rw [hread, bind_ok]
+    rcases o with _ | ⟨v, n⟩
+    swap
+    · have hv := hsound v n rfl
+      unfold UdpHeader.headerReads at hv
+      have hge : ¬ (6 ≤ sl.val.length ∧ beNat ((sl.val.drop 4).take 2) < 8) := by
+        intro hc
+        rw [ite_eq_left hc] at hv
+        cases hv
+      rw [ite_eq_right hge,
+        ite_eq_left (show 8 ≤ sl.val.length by omega)] at hv
+      have hr : ¬ beNat ((sl.val.drop 4).take 2) < 8 := fun hc => hge ⟨by omega, hc⟩
+      simp only [Verdict.last.injEq] at hv
+      simp [hr, hv.1]
+    simp only
     obtain ⟨b0, b1, b2, b3, b4, b5, b6, b7, rest, hl⟩ :
         ∃ b0 b1 b2 b3 b4 b5 b6 b7 rest, sl.val = b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest := by
       match hm : sl.val, h8 with

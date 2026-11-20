@@ -1,4 +1,4 @@
-//! Fixed DNS, IPv4 and TCP headers, and two TCP option lists.
+//! Fixed DNS, IPv4, TCP and UDP headers, and two TCP option lists.
 //!
 //! Each parse reads every fixed field and sums the same values. Each emit
 //! preserves the supplied checksum and sums every output byte. No timed row
@@ -72,6 +72,16 @@ layout! {
         answers: u16 be,
         authorities: u16 be,
         additionals: u16 be,
+    }
+}
+
+layout! {
+    /// The UDP header, as `fictionet-proto-udp` declares it (RFC 768).
+    struct UdpHeader else Error {
+        source: u16 be,
+        destination: u16 be,
+        length: u16 be where { length >= 8, else Error::Length },
+        checksum: u16 be,
     }
 }
 
@@ -344,6 +354,62 @@ fn dns_emit_fictionet(bencher: Bencher<'_, '_>) {
         bytes_sum(&DNS),
         |output| {
             emit::<DnsHeader>(black_box(&value), output);
+            bytes_sum(output)
+        },
+    );
+}
+
+const UDP: [u8; 8] = [0x30, 0x39, 0x00, 0x35, 0x00, 0x24, 0xab, 0xcd];
+
+const fn udp_value() -> UdpHeader {
+    UdpHeader {
+        source: 12345,
+        destination: 53,
+        length: 36,
+        checksum: 0xabcd,
+    }
+}
+
+#[divan::bench]
+fn udp_emit_fictionet(bencher: Bencher<'_, '_>) {
+    let mut output = [0; 8];
+    let value = udp_value();
+    emit::<UdpHeader>(&value, &mut output);
+    assert_eq!(output, UDP);
+    measure(
+        bencher,
+        "udp_emit_fictionet",
+        output,
+        bytes_sum(&UDP),
+        |output| {
+            emit::<UdpHeader>(black_box(&value), output);
+            bytes_sum(output)
+        },
+    );
+}
+
+#[divan::bench]
+fn udp_emit_etherparse(bencher: Bencher<'_, '_>) {
+    let value = etherparse::UdpHeader {
+        source_port: 12345,
+        destination_port: 53,
+        length: 36,
+        checksum: 0xabcd,
+    };
+    let mut output = [0; 8];
+    value
+        .write(&mut output.as_mut_slice())
+        .expect("output fits");
+    assert_eq!(output, UDP);
+    measure(
+        bencher,
+        "udp_emit_etherparse",
+        output,
+        bytes_sum(&UDP),
+        |output| {
+            black_box(&value)
+                .write(&mut output.as_mut_slice())
+                .expect("output fits");
             bytes_sum(output)
         },
     );

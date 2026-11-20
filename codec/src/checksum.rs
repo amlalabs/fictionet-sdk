@@ -55,18 +55,46 @@ impl Bytewise for Internet {
         }
     }
 
-    // `first` translates to an axiom, and a joined `&& let` copies the rest of
-    // the function into each branch of the translation. Aeneas's library
-    // models `chunks_exact` but not `as_chunks`, and the `while let` keeps
-    // the chunks, whose remainder is read after the loop.
-    #[allow(
-        clippy::collapsible_if,
-        clippy::get_first,
-        clippy::chunks_exact_to_as_chunks,
-        clippy::while_let_on_iterator
-    )]
+    /// A run below `SHORT_BYTES` is summed inline, so a caller's short runs
+    /// (a pseudo-header's addresses, protocol and length) cost a few adds
+    /// each; a longer one goes out of line to the vector loop.
     #[inline]
     fn run(&mut self, bytes: &[u8]) -> usize {
+        if bytes.len() < SHORT_BYTES {
+            self.take(bytes, Run::Short)
+        } else {
+            self.take_long(bytes)
+        }
+    }
+}
+
+/// How `total_le` sums a run's whole words: in chains of adds with carry
+/// (`sum_short`), for a run below `SHORT_BYTES`, or in blocks
+/// (`total_blocks`). Either sums a run of any length; the choice is only
+/// for speed.
+#[derive(Clone, Copy)]
+enum Run {
+    /// `sum_short`.
+    Short,
+    /// `total_blocks`.
+    Blocks,
+}
+
+impl Internet {
+    /// `take` in blocks, out of line: a short run then saves no registers
+    /// for the vector loop, and `run` is small enough to inline.
+    #[inline(never)]
+    fn take_long(&mut self, bytes: &[u8]) -> usize {
+        self.take(bytes, Run::Blocks)
+    }
+
+    /// Takes every byte of `bytes`, its whole words summed as `how` says,
+    /// leaving the state that taking them one at a time leaves.
+    // `first` translates to an axiom, and a joined `&& let` copies the rest of
+    // the function into each branch of the translation.
+    #[allow(clippy::collapsible_if, clippy::get_first)]
+    #[inline]
+    fn take(&mut self, bytes: &[u8], how: Run) -> usize {
         let mut at = 0usize;
         if self.odd.is_some() {
             if let Some(&byte) = bytes.get(0) {
@@ -75,7 +103,7 @@ impl Bytewise for Internet {
             }
         }
         let rest = &bytes[at..];
-        self.sum = add(self.sum, swapped(fold_to_16(total_le(rest))));
+        self.sum = add(self.sum, swapped(fold_to_16(total_le(rest, how))));
         // `total_le` leaves out an odd last byte; it waits for its low byte.
         if let Some(&byte) = rest.get(rest.len() - rest.len() % 2) {
             self.byte(byte);
@@ -87,7 +115,7 @@ impl Bytewise for Internet {
 /// The bytes `total_le` sums at once: 2^30, so under 2^27 words.
 const BLOCK_BYTES: usize = 1_073_741_824;
 
-/// Below this many bytes `total_le` and `internet` take `sum_short`, chains
+/// Below this many bytes `run` and `internet` take `sum_short`, chains
 /// of adds with carry as Linux has them, instead of the vector loop, whose
 /// main step is 128 bytes on x86-64-v3 and 64 on aarch64. `sum_short`
 /// covers every length below 72. On the M4 the chain beat the vector loop
@@ -95,17 +123,17 @@ const BLOCK_BYTES: usize = 1_073_741_824;
 const SHORT_BYTES: usize = 72;
 
 /// The sum of the little-endian 16-bit words of `bytes`, an odd last byte
-/// left out, as a number that folds as that sum does.
+/// left out, as a number that folds as that sum does, by the way `how`
+/// names.
 ///
 /// Little-endian words give the sum of the big-endian words with its two
 /// bytes swapped (RFC 1071 section 2(B)); `swapped` puts them back after
 /// the fold.
 #[inline]
-fn total_le(bytes: &[u8]) -> u64 {
-    if bytes.len() < SHORT_BYTES {
-        sum_short(bytes)
-    } else {
-        total_blocks(bytes)
+fn total_le(bytes: &[u8], how: Run) -> u64 {
+    match how {
+        Run::Short => sum_short(bytes),
+        Run::Blocks => total_blocks(bytes),
     }
 }
 
