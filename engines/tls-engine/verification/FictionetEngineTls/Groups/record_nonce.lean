@@ -25,44 +25,44 @@ def record.nonce
   (iv : Array Std.U8 12#usize) (sequence : Std.U64) :
   Result (Array Std.U8 12#usize)
   := do
-  let i ← sequence >>> 56#i32
-  let i1 ← lift (UScalar.cast .U8 i)
-  let i2 ← Array.index_usize iv 4#usize
-  let i3 ← lift (i2 ^^^ i1)
-  let iv1 ← Array.update iv 4#usize i3
-  let i4 ← sequence >>> 48#i32
-  let i5 ← lift (UScalar.cast .U8 i4)
-  let i6 ← Array.index_usize iv1 5#usize
-  let i7 ← lift (i6 ^^^ i5)
-  let iv2 ← Array.update iv1 5#usize i7
-  let i8 ← sequence >>> 40#i32
-  let i9 ← lift (UScalar.cast .U8 i8)
-  let i10 ← Array.index_usize iv2 6#usize
-  let i11 ← lift (i10 ^^^ i9)
-  let iv3 ← Array.update iv2 6#usize i11
-  let i12 ← sequence >>> 32#i32
-  let i13 ← lift (UScalar.cast .U8 i12)
-  let i14 ← Array.index_usize iv3 7#usize
-  let i15 ← lift (i14 ^^^ i13)
-  let iv4 ← Array.update iv3 7#usize i15
-  let i16 ← sequence >>> 24#i32
-  let i17 ← lift (UScalar.cast .U8 i16)
-  let i18 ← Array.index_usize iv4 8#usize
-  let i19 ← lift (i18 ^^^ i17)
-  let iv5 ← Array.update iv4 8#usize i19
-  let i20 ← sequence >>> 16#i32
-  let i21 ← lift (UScalar.cast .U8 i20)
-  let i22 ← Array.index_usize iv5 9#usize
-  let i23 ← lift (i22 ^^^ i21)
-  let iv6 ← Array.update iv5 9#usize i23
-  let i24 ← sequence >>> 8#i32
-  let i25 ← lift (UScalar.cast .U8 i24)
-  let i26 ← Array.index_usize iv6 10#usize
-  let i27 ← lift (i26 ^^^ i25)
-  let iv7 ← Array.update iv6 10#usize i27
-  let i28 ← lift (UScalar.cast .U8 sequence)
-  let i29 ← Array.index_usize iv7 11#usize
-  let i30 ← lift (i29 ^^^ i28)
-  Array.update iv7 11#usize i30
+  let i ← Array.index_usize iv 0#usize
+  let i1 ← Array.index_usize iv 1#usize
+  let i2 ← Array.index_usize iv 2#usize
+  let i3 ← Array.index_usize iv 3#usize
+  let i4 ← Array.index_usize iv 4#usize
+  let i5 ← sequence >>> 56#i32
+  let i6 ← lift (UScalar.cast .U8 i5)
+  let i7 ← lift (i4 ^^^ i6)
+  let i8 ← Array.index_usize iv 5#usize
+  let i9 ← sequence >>> 48#i32
+  let i10 ← lift (UScalar.cast .U8 i9)
+  let i11 ← lift (i8 ^^^ i10)
+  let i12 ← Array.index_usize iv 6#usize
+  let i13 ← sequence >>> 40#i32
+  let i14 ← lift (UScalar.cast .U8 i13)
+  let i15 ← lift (i12 ^^^ i14)
+  let i16 ← Array.index_usize iv 7#usize
+  let i17 ← sequence >>> 32#i32
+  let i18 ← lift (UScalar.cast .U8 i17)
+  let i19 ← lift (i16 ^^^ i18)
+  let i20 ← Array.index_usize iv 8#usize
+  let i21 ← sequence >>> 24#i32
+  let i22 ← lift (UScalar.cast .U8 i21)
+  let i23 ← lift (i20 ^^^ i22)
+  let i24 ← Array.index_usize iv 9#usize
+  let i25 ← sequence >>> 16#i32
+  let i26 ← lift (UScalar.cast .U8 i25)
+  let i27 ← lift (i24 ^^^ i26)
+  let i28 ← Array.index_usize iv 10#usize
+  let i29 ← sequence >>> 8#i32
+  let i30 ← lift (UScalar.cast .U8 i29)
+  let i31 ← lift (i28 ^^^ i30)
+  let i32 ← Array.index_usize iv 11#usize
+  let i33 ← lift (UScalar.cast .U8 sequence)
+  let i34 ← lift (i32 ^^^ i33)
+  ok
+    (Array.make 12#usize [
+      i, i1, i2, i3, i7, i11, i15, i19, i23, i27, i31, i34
+      ])
 
 end fictionet_engine_tls

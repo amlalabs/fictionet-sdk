@@ -446,19 +446,25 @@ pub const fn seal_plaintext(
     Ok(total)
 }
 
-/// Left-pad the sequence with zeros and XOR it into the static IV.
+/// Left-pad the sequence with zeros and XOR it into the static IV. Each
+/// octet is built from the IV itself, not from a copy just written, so the
+/// XOR does not wait on a store.
 #[must_use]
 pub const fn nonce(iv: &[u8; NONCE], sequence: u64) -> [u8; NONCE] {
-    let mut out = *iv;
-    out[4] ^= (sequence >> 56) as u8;
-    out[5] ^= (sequence >> 48) as u8;
-    out[6] ^= (sequence >> 40) as u8;
-    out[7] ^= (sequence >> 32) as u8;
-    out[8] ^= (sequence >> 24) as u8;
-    out[9] ^= (sequence >> 16) as u8;
-    out[10] ^= (sequence >> 8) as u8;
-    out[11] ^= sequence as u8;
-    out
+    [
+        iv[0],
+        iv[1],
+        iv[2],
+        iv[3],
+        iv[4] ^ (sequence >> 56) as u8,
+        iv[5] ^ (sequence >> 48) as u8,
+        iv[6] ^ (sequence >> 40) as u8,
+        iv[7] ^ (sequence >> 32) as u8,
+        iv[8] ^ (sequence >> 24) as u8,
+        iv[9] ^ (sequence >> 16) as u8,
+        iv[10] ^ (sequence >> 8) as u8,
+        iv[11] ^ sequence as u8,
+    ]
 }
 
 const fn zero(wire: &mut [u8], from: usize, to: usize) {
@@ -469,8 +475,21 @@ const fn zero(wire: &mut [u8], from: usize, to: usize) {
     }
 }
 
-const fn content_end(wire: &[u8], low: usize, end: usize) -> usize {
+/// Whether the eight octets from `from` are all zero, read as one range.
+fn zero_word(wire: &[u8], from: usize) -> bool {
+    let word = &wire[from..from + 8];
+    (word[0] | word[1] | word[2] | word[3] | word[4] | word[5] | word[6] | word[7]) == 0
+}
+
+/// One past the last nonzero octet of `low..end`, or `low` when every octet
+/// there is zero: the end of the content before its padding (RFC 8446
+/// section 5.4). Zero padding is skipped a word at a time, then octet by
+/// octet. `low` is at most `end`.
+fn content_end(wire: &[u8], low: usize, end: usize) -> usize {
     let mut at = end;
+    while at - low >= 8 && zero_word(wire, at - 8) {
+        at -= 8;
+    }
     while at > low {
         if wire[at - 1] != 0 {
             return at;
@@ -495,6 +514,29 @@ mod tests {
 
         fn open(&self, _: &[u8; NONCE], _: &mut [u8], _: usize) -> bool {
             true
+        }
+    }
+
+    /// The word-at-a-time scan ends where an octet scan does, for every
+    /// content and padding length around the word edges, and reads nothing
+    /// outside `low..end`.
+    #[test]
+    fn content_end_agrees_with_an_octet_scan() {
+        for low in [0_usize, HEADER] {
+            for end in low..low + 41 {
+                for nonzero in low..=end {
+                    let mut wire = alloc::vec![0xff_u8; end + 9];
+                    wire[low..end].fill(0);
+                    if nonzero < end {
+                        wire[nonzero] = 1;
+                    }
+                    let expected = (low..end)
+                        .rev()
+                        .find(|&at| wire[at] != 0)
+                        .map_or(low, |at| at + 1);
+                    assert_eq!(super::content_end(&wire, low, end), expected);
+                }
+            }
         }
     }
 

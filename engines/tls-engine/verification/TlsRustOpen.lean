@@ -28,20 +28,95 @@ private theorem push_segment (wire : Slice U8) {lo hi : Nat}
   rw [show hi + 1 - lo = hi - lo + 1 by omega, List.take_succ_eq_append_getElem lt]
   simp only [bytes, List.getElem_drop, List.getElem_map, show lo + (hi - lo) = hi by omega]
 
-/-- Over the translated backwards scan, trimming trailing zero octets
-keeps exactly the bytes ending at the returned position. -/
-theorem content_end_agrees (wire : Slice U8) (lo hi : Usize)
+/-- The bytes of `lo..hi` are those of `lo..mid` then `mid..hi`. -/
+private theorem segment_append (wire : Slice U8) {lo mid hi : Nat}
+    (low : lo ≤ mid) (high : mid ≤ hi) :
+    segment wire lo hi = segment wire lo mid ++ segment wire mid hi := by
+  unfold segment
+  rw [show hi - lo = (mid - lo) + (hi - mid) by omega, List.take_add, List.drop_drop,
+    show lo + (mid - lo) = mid by omega]
+
+/-- Eight octets of the record, as the spec reads them. -/
+private theorem segment_eight (wire : Slice U8) (start : Nat)
+    (fits : start + 8 ≤ wire.val.length) :
+    segment wire start (start + 8) = (List.range 8).map fun k => byte wire.val[start + k]! := by
+  apply List.ext_getElem
+  · simp [segment, bytes]
+    omega
+  · intro i h1 h2
+    have hi : i < 8 := by simpa using h2
+    have hin : start + i < wire.val.length := by omega
+    simp [segment, bytes, List.getElem_take, List.getElem_drop, List.getElem_map,
+      List.getElem?_eq_getElem hin]
+
+/-- Zero octets after the content leave the trimmed content unchanged. -/
+private theorem drop_zero_suffix (xs zs : Tls.Bytes) (zero : ∀ x ∈ zs, x = 0) :
+    (xs ++ zs).reverse.dropWhile (· == 0) = xs.reverse.dropWhile (· == 0) := by
+  rw [List.reverse_append, List.dropWhile_append_of_pos]
+  intro a ha
+  simp [zero a (List.mem_reverse.mp ha)]
+
+/-- The word test reads the eight octets from `start`, as one range, and
+says whether they are all zero. -/
+private theorem zero_word_spec (wire : Slice U8) (start : Usize)
+    (fits : start.val + 8 ≤ wire.val.length) :
+    record.zero_word wire start ⦃ b =>
+      b = true → ∀ x ∈ segment wire start.val (start.val + 8), x = 0 ⦄ := by
+  unfold record.zero_word
+  step*
+  all_goals
+    intro hzero x hx
+    rw [segment_eight wire start.val fits] at hx
+    obtain ⟨k, hk, rfl⟩ := List.mem_map.mp hx
+    have hk8 : k < 8 := by simpa using hk
+    have hin : start.val + k < wire.val.length := by omega
+    rw [getElem!_pos wire.val (start.val + k) hin]
+    simp only [byte]
+    rcases (by omega : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7)
+      with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp_all
+
+/-- The word loop: whole words of zero padding at the end are skipped, and
+the trimmed content is unchanged. -/
+private theorem content_end_words (wire : Slice U8) (lo hi : Usize)
     (ordered : lo.val ≤ hi.val) (bound : hi.val ≤ wire.val.length) :
-    record.content_end wire lo hi ⦃ endPos =>
-      lo.val ≤ endPos.val ∧ endPos.val ≤ hi.val ∧
+    record.content_end_loop0 wire lo hi ⦃ at_ =>
+      lo.val ≤ at_.val ∧ at_.val ≤ hi.val ∧ at_.val ≤ wire.val.length ∧
       (segment wire lo.val hi.val).reverse.dropWhile (· == 0) =
-        (segment wire lo.val endPos.val).reverse ⦄ := by
-  unfold record.content_end
+        (segment wire lo.val at_.val).reverse.dropWhile (· == 0) ⦄ := by
   generalize eq : hi.val = n
   induction n using Nat.strong_induction_on generalizing hi with
   | _ n ih =>
     subst n
-    unfold record.content_end_loop
+    unfold record.content_end_loop0
+    step as ⟨gap, hgap⟩
+    split
+    · rename_i wide
+      have wide' : 8 ≤ hi.val - lo.val := by scalar_tac
+      step as ⟨prev, hprev⟩
+      step with zero_word_spec wire prev (by omega) as ⟨b, hb⟩
+      split
+      · rename_i zeros
+        apply WP.spec_mono (ih prev.val (by omega) prev (by omega) (by omega) rfl)
+        intro at_ ⟨low, high, inside, agrees⟩
+        refine ⟨low, by omega, inside, ?_⟩
+        rw [segment_append wire (show lo.val ≤ prev.val by omega) (show prev.val ≤ hi.val by omega),
+          show hi.val = prev.val + 8 by omega,
+          drop_zero_suffix _ _ (hb zeros), agrees]
+      · simp [WP.spec_ok, ordered, bound]
+    · simp [WP.spec_ok, ordered, bound]
+
+/-- The octet loop, from where the word loop stopped. -/
+private theorem content_end_octets (wire : Slice U8) (lo hi : Usize)
+    (ordered : lo.val ≤ hi.val) (bound : hi.val ≤ wire.val.length) :
+    record.content_end_loop1 wire lo hi ⦃ endPos =>
+      lo.val ≤ endPos.val ∧ endPos.val ≤ hi.val ∧
+      (segment wire lo.val hi.val).reverse.dropWhile (· == 0) =
+        (segment wire lo.val endPos.val).reverse ⦄ := by
+  generalize eq : hi.val = n
+  induction n using Nat.strong_induction_on generalizing hi with
+  | _ n ih =>
+    subst n
+    unfold record.content_end_loop1
     split
     · rename_i more
       have lt : lo.val < hi.val := by scalar_tac
@@ -61,6 +136,21 @@ theorem content_end_agrees (wire : Slice U8) (lo hi : Usize)
         simp [real, WP.spec_ok, ordered, extend, List.reverse_append, nz]
     · have eq : hi.val = lo.val := by scalar_tac
       simp [segment, eq]
+
+/-- Over the translated scans, word by word and then octet by octet,
+trimming trailing zero octets keeps exactly the bytes ending at the
+returned position. -/
+theorem content_end_agrees (wire : Slice U8) (lo hi : Usize)
+    (ordered : lo.val ≤ hi.val) (bound : hi.val ≤ wire.val.length) :
+    record.content_end wire lo hi ⦃ endPos =>
+      lo.val ≤ endPos.val ∧ endPos.val ≤ hi.val ∧
+      (segment wire lo.val hi.val).reverse.dropWhile (· == 0) =
+        (segment wire lo.val endPos.val).reverse ⦄ := by
+  unfold record.content_end
+  step with content_end_words wire lo hi ordered bound as ⟨at_, low, high, inside, words⟩
+  apply WP.spec_mono (content_end_octets wire lo at_ low inside)
+  intro endPos ⟨low', high', octets⟩
+  exact ⟨low', by omega, words.trans octets⟩
 
 /-- Bind a keyed implementation's in-place opening to authenticated decryption
 on the exact received header and ciphertext. A failed open may leave any
