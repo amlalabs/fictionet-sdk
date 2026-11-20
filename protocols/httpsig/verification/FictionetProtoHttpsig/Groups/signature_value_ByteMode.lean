@@ -89,10 +89,11 @@ def signature.value.write_normalized_loop
     let byte ← Slice.index_usize value index
     if byte = 13#u8
     then
+      let i1 ← signature.value.ows_start value run index
       let s ←
         core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) value
-          { start := run, «end» := index }
+          { start := run, «end» := i1 }
       let (r, out1, pos1) ← signature.append out pos s
       let cf ← core.result.Result.Insts.CoreOpsTry.branch r
       match cf with
