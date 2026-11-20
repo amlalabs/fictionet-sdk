@@ -18,6 +18,7 @@ fictionet-core = { path = "../../core" }
 dhcproto = { version = "0.15", default-features = false }
 divan = "0.1"
 fictionet-bench-support = { path = "../../bench-support" }
+fictionet-pz = { path = "../../pz" }
 octets = "0.3.7"
 
 [[bench]]
