@@ -366,11 +366,17 @@ meta def generate (N : Names) (items : List Item) : List String :=
   let totalSum := nest' ((List.range n).map (s!"n{·}.val"))
   let ruleNames (i : Nat) (it : Item) : List String :=
     (List.range it.rules.length).map (s!"r{i}_{·}")
-  let ruleGives := joinSep "\n  " ((indexed items).flatMap fun (i, it) =>
-    (ruleNames i it).map (s!"refine gives_ite (fun {·} => ?_)"))
+  let anyRule := items.any (fun it => !it.rules.isEmpty)
+  -- A rule the slice read checks is an `if` or a `match` on the values read;
+  -- each way through it ends in nothing or in the struct.
+  let ruleSplit := if anyRule then
+      "(try change Gives (Std.bind _ _) _)\n  (try change Gives (@ite _ _ _ _ _) _)\n  repeat' first | exact gives_none _ | split_ifs | simp only [bind_ok, ↓reduceIte, Bool.false_eq_true]\n  all_goals\n  "
+    else ""
+  let ind := if anyRule then "  " else ""
+  let _ := ruleNames
   let readStep (i : Nat) (it : Item) : String :=
     let hrule := if it.rules.isEmpty then "rfl"
-      else s!"(by simp [{simpFields}] <;> first | rfl | scalar_tac)"
+      else s!"(by simp [{simpFields}] <;> (try simp (disch := first | omega | scalar_tac) only [ite_of, ite_of_not]) <;> first | rfl | simp_all | scalar_tac)"
     let hp := if i == 0 then ", show (0#usize : Usize).val = 0 from rfl" else ""
     s!"refine readFields_plain_last _ _ _ _ _ _ _ _ _ rfl (fun _ _ => rfl) v{i} n{i}.val ?_ {hrule} _ _ ?_\n  · simpa only [{simpFields}{hp}, List.drop_drop, Nat.zero_add, Nat.add_assoc, List.drop_zero] using h{i}"
   let readSteps := joinSep "\n  " ((indexed items).map fun (i, it) => readStep i it)
@@ -378,7 +384,8 @@ meta def generate (N : Names) (items : List Item) : List String :=
   let toSpec := if N.spec.isSome then "rw [← reads_eq]" else s!"unfold {R}"
   let readBody :=
     if fixed then
-      s!"  refine gives_bind\n    ({givesChain})\n    (gives_none _) ?_\n  rintro ⟨{tupleP}, e⟩ ⟨{witness}, he⟩\n  simp only at he {hs}\n  {ruleGives}\n  change Gives (Std.bind ({WI}.from_values {tupleV}) fun _ => _) _\n  rw [show {WI}.from_values {tupleV} = ok (\{ {values} } : {T}) from rfl, bind_ok]\n  refine ⟨some ((\{ {values} } : {T}), e), rfl, ?_⟩\n  rintro w hw\n  simp only [Option.some.injEq] at hw\n  subst hw\n  {toSpec}\n  {posFacts}\n  have total : e.val = {totalSum} := by subst he; omega\n  {joinSep "\n  " ((List.range n).drop 1 |>.map fun i => s!"rw [p{i}] at h{i}")}\n  have hn : {totalSum} ≤ Usize.max := by rw [← total]; exact usize_le_max e\n  rw [total]\n  apply recordReads_last _ _ _ _ _ _ _ hn\n  unfold fields\n  {readSteps}\n  simp [readFields_nil, value, {simpFields}]"
+      let tail := s!"change Gives (Std.bind ({WI}.from_values {tupleV}) fun _ => _) _\n  rw [show {WI}.from_values {tupleV} = ok (\{ {values} } : {T}) from rfl, bind_ok]\n  refine ⟨some ((\{ {values} } : {T}), e), rfl, ?_⟩\n  rintro w hw\n  simp only [Option.some.injEq] at hw\n  subst hw\n  {toSpec}\n  {posFacts}\n  have total : e.val = {totalSum} := by subst he; omega\n  {joinSep "\n  " ((List.range n).drop 1 |>.map fun i => s!"rw [p{i}] at h{i}")}\n  have hn : {totalSum} ≤ Usize.max := by rw [← total]; exact usize_le_max e\n  rw [total]\n  apply recordReads_last _ _ _ _ _ _ _ hn\n  unfold fields\n  {readSteps}\n  simp [readFields_nil, value, {simpFields}]"
+      s!"  refine gives_bind\n    ({givesChain})\n    (gives_none _) ?_\n  rintro ⟨{tupleP}, e⟩ ⟨{witness}, he⟩\n  simp only at he {hs}\n  {ruleSplit}{ind}" ++ tail.replace "\n  " ("\n  " ++ ind)
     else
       s!"  refine gives_bind\n    ({givesChain})\n    (gives_none _) ?_\n  rintro _ ⟨{noneWitness}⟨⟩⟩"
   -- The emitter: each field's bytes in order, once every rule holds.
@@ -401,9 +408,11 @@ meta def generate (N : Names) (items : List Item) : List String :=
     else s!"(emits_cons ({N.FF}) ({N.conv}) ({N.hc}) _ _ v.{it.ident} _ bytes _ _ {lem}\n      {acc})") "")
   let rules := !(items.flatMap (·.rules)).isEmpty
   let hcSimp := if fixed then "\n  simp only [mapRefusal, thenOutcome] at hc" else ""
+  -- Each way through the rules: the code's checks and the statement's agree
+  -- by the facts the split gives, up to arithmetic.
+  let closeRule := "first\n        | exact hc\n        | ((simp_all [EmitsAs, CodecMeaning.uscalar_mk_val, BitVec.toNat_ofNat]) <;>\n            (simp (disch := first | omega | scalar_tac) only [ite_of, ite_of_not]) <;> exact hc)\n        | (simp_all [EmitsAs, CodecMeaning.uscalar_mk_val, BitVec.toNat_ofNat]; done)\n        | (exfalso; omega)\n        | (exfalso; scalar_tac)"
   let emitClose := if !rules then (if fixed then "simpa using hc" else "exact hc")
-    else if fixed then "split_ifs <;> simp_all [EmitsAs]"
-    else "split_ifs <;> first | exact hc | simp_all [EmitsAs]"
+    else s!"try simp only [parse.Span.is_empty, bind_ok]\n  (try change EmitsAs _ (Std.bind (@ite _ _ _ _ _) _) _)\n  (try change EmitsAs _ (@ite _ _ _ _ _) _)\n  (try change EmitsAs _ (Std.bind _ _) _)\n  first\n    | (split_ifs <;> {closeRule}) <;> done\n    | ((repeat' first\n          | (split <;> (try simp only [Prod.mk.injEq] at *) <;> (try subst_vars))\n          | simp only [bind_ok, ↓reduceIte, Bool.false_eq_true]) <;>\n        {closeRule}) <;> done"
   let specCmds :=
     match N.spec with
     | some _ => if fixed then [readsEq items R simpFields n] else []
@@ -420,7 +429,7 @@ meta def generate (N : Names) (items : List Item) : List String :=
     s!"/-- No field read: the code's `NOTHING`. -/\ndef nothing : Seen := {FI}.NOTHING",
     s!"/-- The struct the fields make. -/\ndef value (s : Seen) : {T} := \{ {joinSep ", " (names.map fun x => s!"{x} := s.{x}")} }",
     s!"theorem laws_eq (i : Nat) (f : Field {E} Seen Parts) (hf : fields[i]? = some f) :\n    f.Laws refusals := by\n  {cases}\n{joinSep "\n" (items.map lawOf)}",
-    s!"theorem settle_eq (i : Nat) (f : Field {E} Seen Parts) (hf : fields[i]? = some f)\n    (R : layout.Record {T} {E} Seen Parts) (ending : Bool) (ha : R.at.val = i) :\n    {FI}.settle_field R ending = settleAt f refusals R ending := by\n  obtain ⟨a, u, b, lf, sn, pt, o⟩ := R\n  simp only at ha\n  {cases} <;>\n    simp [{FI}.settle_field, settleAt, {simpFields}, Role.boundary, moved, lift, ha, {ats}] <;>\n    apply congrArg (Std.bind _) <;> funext x <;> obtain ⟨r, p⟩ := x <;>\n    rcases r with (_ | v) | e <;> simp [uintOf_self] <;> (try split) <;> simp_all",
+    s!"theorem settle_eq (i : Nat) (f : Field {E} Seen Parts) (hf : fields[i]? = some f)\n    (R : layout.Record {T} {E} Seen Parts) (ending : Bool) (ha : R.at.val = i) :\n    {FI}.settle_field R ending = settleAt f refusals R ending := by\n  obtain ⟨a, u, b, lf, sn, pt, o⟩ := R\n  simp only at ha\n  {cases} <;>\n    simp [{FI}.settle_field, settleAt, {simpFields}, Role.boundary, moved, lift, ha, parse.Span.is_empty, {ats}] <;>\n    apply congrArg (Std.bind _) <;> funext x <;> obtain ⟨r, p⟩ := x <;>\n    rcases r with (_ | v) | e <;> simp [uintOf_self, CodecMeaning.uscalar_mk_val, BitVec.toNat_ofNat] <;> (repeat' split) <;>\n    (try simp (disch := first | omega | scalar_tac) only [ite_of, ite_of_not]) <;> (try simp_all [CodecMeaning.uscalar_mk_val, BitVec.toNat_ofNat]) <;> (try rfl) <;> (exfalso; scalar_tac)",
     s!"theorem full_at_eq (i : Nat) (f : Field {E} Seen Parts) (hf : fields[i]? = some f)\n    (pt : Parts) (a : Usize) (ha : a.val = i) :\n    ({FI}).PartsInst.full_at pt a = f.L.parseBytewiseInst.full (f.get pt) := by\n  show {PI}.full_at pt a = _\n  unfold {PI}.full_at\n  revert a\n  {cases} <;>\n    repeat' first | exact full_at_here _ _ _ _ _ rfl | dsimp only [Pair.Insts.Fictionet_codecLayoutParts] |\n      apply full_at_there",
     s!"theorem byte_at_eq (i : Nat) (f : Field {E} Seen Parts) (hf : fields[i]? = some f)\n    (pt : Parts) (a : Usize) (x : U8) (ha : a.val = i) :\n    ({FI}).PartsInst.byte_at pt a x =\n      Std.bind (f.L.parseBytewiseInst.byte (f.get pt) x) (fun p => ok (f.put pt p)) := by\n  show {PI}.byte_at pt a x = _\n  unfold {PI}.byte_at\n  simp only [Std.bind_pure]\n  revert a\n  {cases} <;>\n    repeat' first | exact byte_at_here _ _ _ _ _ _ (fun _ => rfl) | (intro _; rfl) |\n      dsimp only [Pair.Insts.Fictionet_codecLayoutParts] | apply byte_at_there",
     s!"theorem run_at_eq (i : Nat) (f : Field {E} Seen Parts) (hf : fields[i]? = some f)\n    (pt : Parts) (a : Usize) (bytes : Slice U8) (used limit : Usize) (ha : a.val = i) :\n    ({FI}).PartsInst.run_at pt a bytes used limit =\n      Std.bind (layout.run_part f.L.parseBytewiseInst (f.get pt) bytes used limit)\n        (fun np => ok (np.1, f.put pt np.2)) := by\n  show {PI}.run_at pt a bytes used limit = _\n  unfold {PI}.run_at\n  rw [bind_pair_ok]\n  change _ = Std.bind _ (runOk _)\n  revert a\n  {cases} <;>\n    repeat' first | exact run_at_here _ _ _ _ _ _ _ _ (fun _ => rfl) | (intro _; rfl) |\n      dsimp only [Pair.Insts.Fictionet_codecLayoutParts] | apply run_at_there",
@@ -436,7 +445,7 @@ meta def generate (N : Names) (items : List Item) : List String :=
     s!"theorem {b}_opens : {WI}.OPENS = ok 0#u64 := by\n  simp [{WI}.OPENS, lift, zero_shl_u32]",
     s!"/-- `Layout::read` for the struct gives only what its parser reads. -/\ntheorem {b}_read_sound : ReadSound ({LI}).read {R} := by\n  apply Gives.sound\n  intro bytes\n  show Gives ({LI}.read bytes) _\n  unfold {LI}.read\n  rw [{b}_opens, bind_ok]\n  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]\n  have hsz := record_size_of {WI} {LI}.EMPTY {empties} _ rfl\n    {sizes}\n  rw [show {LI}.size {LI}.EMPTY = layout.record_size {WI} {LI}.EMPTY from rfl, hsz, bind_ok]\n  split\n  · exact gives_none _\n{readBody}" ]
   cmds.map fun c =>
-    s!"open Aeneas Aeneas.Std Result fictionet_codec CodecInputProofs Wire CodecMeaning CodecMeaning.Parts in\nset_option linter.unusedSimpArgs false in\nset_option linter.unnecessarySeqFocus false in\nset_option linter.unusedVariables false in\n{c}"
+    s!"open Aeneas Aeneas.Std Result fictionet_codec CodecInputProofs Wire CodecMeaning CodecMeaning.Parts in\nset_option linter.unusedSimpArgs false in\nset_option linter.unnecessarySeqFocus false in\nset_option linter.unusedVariables false in\nset_option maxHeartbeats 1000000 in\n{c}"
 
 @[command_elab layoutRecord]
 meta def elabLayoutRecord : CommandElab := fun stx => do
