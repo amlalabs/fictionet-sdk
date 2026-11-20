@@ -1369,6 +1369,192 @@ theorem option_whole_returns (o : ndp.NdOption) (body : Slice U8) (snd : Bool) :
 
 #print axioms option_whole_returns
 
+/-- What the run loop needs of the state a step leaves. -/
+def Continues (s u : ndp.Message R) : Prop :=
+  u.done = false ∧ u.receiver = s.receiver ∧
+    (u.out.isSome = true ∨
+      (u.out = none ∧ u.header_done = true ∧ u.option_have = 0#usize))
+
+set_option linter.unusedSimpArgs false in
+/-- `run_option` takes nothing, or exactly the octets of one option that the
+byte path takes to read it and that the checks accept, and leaves the same
+state. -/
+theorem run_option_spec (s : ndp.Message R) (bytes : Slice U8)
+    (hans : Answers inst s.receiver)
+    (hnf : s.done = false) (hout : s.out = none) (hhd : s.header_done = true)
+    (hhave : s.option_have = 0#usize) :
+    ∃ o u, ndp.Message.run_option inst s bytes = ok (o, u) ∧ (o = none → u = s) ∧
+      ∀ n, o = some n → 0 < n.val ∧ n.val ≤ bytes.val.length ∧
+        feed inst s (bytes.val.take n.val) = ok u ∧ Continues s u := by
+  have none_case : ndp.Message.run_option inst s bytes = ok (none, s) →
+      ∃ o u, ndp.Message.run_option inst s bytes = ok (o, u) ∧ (o = none → u = s) ∧
+      ∀ n, o = some n → 0 < n.val ∧ n.val ≤ bytes.val.length ∧
+        feed inst s (bytes.val.take n.val) = ok u ∧ Continues s u :=
+    fun h => ⟨none, s, h, fun _ => rfl, by simp⟩
+  by_cases hshort : bytes.val.length < 2
+  · apply none_case
+    have : Slice.len bytes < 2#usize := by scalar_tac
+    simp [ndp.Message.run_option, this]
+  have hlong : ¬ (Slice.len bytes < 2#usize) := by scalar_tac
+  obtain ⟨k, u, rest, hb⟩ : ∃ k u rest, bytes.val = k :: u :: rest := by
+    match h : bytes.val with
+    | [] => simp [h] at hshort
+    | [_] => simp [h] at hshort
+    | k :: u :: rest => exact ⟨k, u, rest, rfl⟩
+  have hk : Slice.index_usize bytes 0#usize = ok k := by simp [Slice.index_usize, hb]
+  have hu : Slice.index_usize bytes 1#usize = ok u := by simp [Slice.index_usize, hb]
+  obtain ⟨rs, hst⟩ := option_started_total s.envelope.source s.header k
+  rcases rs with started | e
+  swap
+  · apply none_case
+    simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst]
+  obtain ⟨rz, hsz⟩ := option_sized_total s.sending s.header started s.total k u
+  rcases rz with ⟨sized, size⟩ | e
+  swap
+  · apply none_case
+    simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
+      ndp.Message.option_sized, hsz]
+  by_cases hsmall : size.val < 8
+  · apply none_case
+    simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
+      ndp.Message.option_sized, hsz, hsmall]
+  have hbig : 8 ≤ size.val := by omega
+  cases hadd : Usize.checked_add s.total size with
+  | none =>
+    apply none_case
+    simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
+      ndp.Message.option_sized, hsz, hsmall, lift, hadd]
+  | some total =>
+  have htotal := checked_add_some _ _ _ hadd
+  have hr : U32.rMax = MAX := rfl
+  by_cases hmax : MAX < total.val
+  · apply none_case
+    simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
+      ndp.Message.option_sized, hsz, hsmall, lift, hadd, max_message, hr, hmax]
+  have hfits : total.val ≤ MAX := by omega
+  by_cases hlen : bytes.val.length < size.val
+  · apply none_case
+    have : ¬ (size ≤ bytes.length) := by scalar_tac
+    simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
+      ndp.Message.option_sized, hsz, hsmall, lift, hadd, max_message, hr, hfits,
+      core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get, this]
+  have hlen' : size.val ≤ bytes.val.length := by omega
+  obtain ⟨whole, hwv⟩ : ∃ w : Slice U8, w.val = bytes.val.take size.val :=
+    ⟨Slice.from (bytes.val.take size.val) (by have := bytes.property; simp),
+      Slice.from_val _ _⟩
+  have hget : core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice U8) bytes
+      { «end» := size } = ok (some whole) := by
+    simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get,
+      show size ≤ bytes.length by scalar_tac, ↓reduceIte]
+    congr 2
+    apply Slice.ext
+    simp [hwv, List.slice]
+  have hb2 : bytes.val.take size.val = k :: u :: (rest.take (size.val - 2)) := by
+    rw [hb]
+    obtain ⟨m, hm⟩ : ∃ m, size.val = m + 2 := ⟨size.val - 2, by omega⟩
+    rw [hm]
+    simp
+  obtain ⟨body, hbv⟩ : ∃ b : Slice U8, b.val = rest.take (size.val - 2) :=
+    ⟨Slice.from (rest.take (size.val - 2)) (by
+      have := bytes.property; simp [Slice.length, hb] at this ⊢; omega), Slice.from_val _ _⟩
+  have hbl : body.val.length = size.val - 2 := by
+    rw [hbv]
+    have : rest.length + 2 = bytes.val.length := by simp [hb]
+    simp; omega
+  have hget2 : core.slice.Slice.get (core.slice.index.SliceIndexRangeFromUsizeSlice U8) whole
+      { start := 2#usize } = ok (some body) := by
+    have h2 : (2#usize : Usize) ≤ whole.length := by
+      show 2 ≤ whole.val.length
+      rw [hwv]; simp; omega
+    simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeFromUsizeSlice.get, h2,
+      ↓reduceIte]
+    congr 2
+    apply Slice.ext
+    simp [Slice.drop, hwv, hbv, hb2]
+  obtain ⟨fl, hfl, h30, -⟩ := fixed_len_spec sized
+  by_cases hfit : size.val - 2 < fl.val
+  · apply none_case
+    have hnone : core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice U8) body
+        { «end» := fl } = ok none := by
+      have : ¬ (fl ≤ body.length) := by
+        intro h; have : fl.val ≤ body.val.length := h; omega
+      simp [core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get, this]
+    have hbigv : ¬ (size.val < 8) := by omega
+    simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
+      ndp.Message.option_sized, hsz, hbigv, lift, hadd, max_message, hr, hfits, hget, hget2,
+      hfl, hnone]
+  have hfit' : fl.val ≤ size.val - 2 := by omega
+  obtain ⟨fields, hfv⟩ : ∃ f : Slice U8, f.val = body.val.take fl.val :=
+    ⟨Slice.from (body.val.take fl.val) (by simp), Slice.from_val _ _⟩
+  have hget3 : core.slice.Slice.get (core.slice.index.SliceIndexRangeToUsizeSlice U8) body
+      { «end» := fl } = ok (some fields) := by
+    simp only [core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get,
+      show fl ≤ body.length by (show fl.val ≤ body.val.length; omega), ↓reduceIte]
+    congr 2
+    apply Slice.ext
+    simp [hfv, List.slice]
+  have hbigv : ¬ (size.val < 8) := by omega
+  obtain ⟨ow, how⟩ := option_whole_returns sized fields s.sending
+  rcases ow with _ | (found | e)
+  · apply none_case
+    simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
+      ndp.Message.option_sized, hsz, hbigv, lift, hadd, max_message, hr, hfits, hget, hget2,
+      hfl, hget3, how]
+  swap
+  · apply none_case
+    simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
+      ndp.Message.option_sized, hsz, hbigv, lift, hadd, max_message, hr, hfits, hget, hget2,
+      hfl, hget3, how]
+  obtain ⟨rd, hrd⟩ := delivered_total inst s.receiver hans s.header found
+  rcases rd with ⟨o2, deliver⟩ | e
+  swap
+  · apply none_case
+    simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
+      ndp.Message.option_sized, hsz, hbigv, lift, hadd, max_message, hr, hfits, hget, hget2,
+      hfl, hget3, how, ndp.Message.delivered, hrd]
+  obtain ⟨cnt, hrun⟩ := LinkNdChecksum.run_ok s.sum whole
+  rw [hwv] at hrun
+  let final : ndp.Message R := { s with
+    sum := (bytes.val.take size.val).foldl ibyte s.sum
+    total := total
+    option := o2
+    option_have := 0#usize
+    option_size := size
+    option_start := s.total
+    option_fields := .Ignore
+    out := if deliver then some (.Ok (.More (.Option o2))) else s.out }
+  refine ⟨some size, final, ?_, by simp, ?_⟩
+  · cases deliver <;>
+      simp [ndp.Message.run_option, hlong, hk, hu, ndp.Message.option_started, hst,
+        ndp.Message.option_sized, hsz, hbigv, lift, hadd, max_message, hr, hfits, hget, hget2,
+        hfl, hget3, how, ndp.Message.delivered, hrd, hrun, final, hout]
+  rintro n ⟨⟩
+  refine ⟨by omega, hlen', ?_, ?_⟩
+  · -- the octets of the option, as the byte path takes them
+    have h1 := take_snoc body.val (size.val - 3) (by omega)
+    rw [show size.val - 3 + 1 = size.val - 2 by omega, List.take_of_length_le (by omega)] at h1
+    have hsplit : bytes.val.take size.val =
+        k :: u :: ((body.val.take (size.val - 3)) ++ [body.val.getD (size.val - 3) 0#u8]) := by
+      rw [hb2, ← h1, hbv]
+    have hinit : (body.val.take (size.val - 3)).length + 3 = size.val := by
+      simp; omega
+    have hfields : fields.val =
+        ((body.val.take (size.val - 3)) ++ [body.val.getD (size.val - 3) 0#u8]).take fl.val := by
+      rw [← h1, hfv]
+    obtain ⟨t, ht, hfeed⟩ := feed_option inst s k u (body.val.getD (size.val - 3) 0#u8)
+      (body.val.take (size.val - 3)) started sized found o2 size fl deliver fields
+      hnf hout hhd hhave (by omega) hst hsz hbig hinit hfl (by simp; omega) hfields how hrd
+    rw [hsplit, hfeed]
+    have htt : t = total := UScalar.eq_of_val_eq (by omega)
+    subst htt
+    rw [← hsplit]
+  · refine ⟨hnf, rfl, ?_⟩
+    cases deliver
+    · exact Or.inr ⟨by simp [final, hout], by simp [final, hhd], rfl⟩
+    · exact Or.inl (by simp [final])
+
+#print axioms run_option_spec
+
 end
 
 end LinkNdRun
