@@ -33,8 +33,8 @@ namespace fictionet_proto_http1
 @[discriminant isize]
 inductive http1.lines.Found where
 | More : http1.lines.Found
-| End : Std.U32 → http1.lines.Found
-| EndOver : Std.U32 → http1.lines.Found
+| End : Std.Usize → http1.lines.Found
+| EndOver : Std.Usize → http1.lines.Found
 | BareLf : http1.lines.Found
 | Start : http1.lines.StartFlaw → http1.lines.Found
 | TooLarge : http1.lines.Found
