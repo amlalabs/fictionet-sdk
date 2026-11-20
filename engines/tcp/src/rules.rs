@@ -740,6 +740,8 @@ impl<
     }
 
     /// `TcpSpec.receiveFin`.
+    #[cold]
+    #[inline(never)]
     fn receive_fin(&mut self, p: &Segment<B>) -> AckNeed {
         let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
         let fin = has(p.flags, flags::FIN);
@@ -784,6 +786,8 @@ impl<
     }
 
     /// `TcpSpec.receiveUrgent`.
+    #[cold]
+    #[inline(never)]
     fn receive_urgent(&mut self, p: &Segment<B>) {
         if !has(p.flags, flags::URG) {
             return;
@@ -810,26 +814,45 @@ impl<
         }
     }
 
-    /// `TcpSpec.receiveData`: urgent pointer, then text, then FIN.
+    /// `TcpSpec.receiveData`: urgent pointer, then text, then FIN. Only a
+    /// segment with FIN cuts the window at its FIN first. Without URG the
+    /// urgent pointer step changes nothing, and with no FIN arriving or
+    /// held neither does the FIN step, so those are left out.
     fn receive_data(&mut self, p: &Segment<B>) -> AckNeed {
+        let fin = has(p.flags, flags::FIN);
+        if fin {
+            self.urgent_then_cut(p);
+        } else if has(p.flags, flags::URG) {
+            self.receive_urgent(p);
+        }
+        let text = self.receive_text(p);
+        if fin | self.tcb.held_fin.is_some() {
+            let ends = self.receive_fin(p);
+            join(text, ends)
+        } else {
+            text
+        }
+    }
+
+    /// `TcpSpec.receiveData` before the text, for a segment with FIN: the
+    /// urgent pointer, then the FIN's cut of the held text when the FIN
+    /// is in the window.
+    #[cold]
+    #[inline(never)]
+    fn urgent_then_cut(&mut self, p: &Segment<B>) {
         let honored = self.tcb.honored_window();
         let held_fin = self.tcb.held_fin;
         let next = self.tcb.rcv_next;
         let syn = if has(p.flags, flags::SYN) { 1 } else { 0 };
         let fin_at = self.rcv_lift(p.seq) + syn + text_length(p);
         self.receive_urgent(p);
-        let primed =
-            has(p.flags, flags::FIN) & readable(self.tcb.state) & in_window(next, honored, fin_at);
-        if primed {
+        if readable(self.tcb.state) & in_window(next, honored, fin_at) {
             self.tcb.held_fin = Some(match held_fin {
                 Some(f) => min64(fin_at, f),
                 None => fin_at,
             });
             self.window.drop_from(fin_at);
         }
-        let text = self.receive_text(p);
-        let fin = self.receive_fin(p);
-        join(text, fin)
     }
 
     /// RFC 9293 section 3.8.6.3 (`TcpSpec.acknowledge`).

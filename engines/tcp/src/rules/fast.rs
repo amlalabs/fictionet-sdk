@@ -22,10 +22,10 @@ impl<
 {
     /// Whether `a` (its payload's bounds already normalized) takes the fast
     /// path. ESTABLISHED; ACK, and PSH at most, at RCV.NXT; the last of its
-    /// batch with none pending; no quiet time, timestamps, ECN, SACK
-    /// blocks, FIN (sent or held), fast recovery or return route; a window
-    /// to take text into; an ACK the general path processes; and not a bare
-    /// ACK at SND.UNA, which may be a duplicate.
+    /// batch; no quiet time, timestamps, ECN, SACK blocks, FIN of ours,
+    /// fast recovery or return route; a window to take text into; an ACK
+    /// the general path processes; and not a bare ACK at SND.UNA, which may
+    /// be a duplicate.
     pub(crate) fn fast_guard(&self, a: &Arrival<B>) -> bool {
         let t = &self.tcb;
         let p = &a.segment;
@@ -34,15 +34,11 @@ impl<
         }
         if a.more
             | a.return_route.is_some()
-            | t.batch_pending
-            | (self.deferred_len != 0)
-            | (self.releasing != 0)
             | t.quiet_until.is_some()
             | t.timestamps_active
             | t.ecn_active
             | (p.options.sack_len != 0)
             | t.fin_seq.is_some()
-            | t.held_fin.is_some()
             | t.congestion.fast_recovery
             | (p.seq != wire(t.rcv_next))
             | (p.payload.is_empty() & (p.ack == wire(t.snd_una)))
@@ -62,19 +58,21 @@ impl<
 
     /// `segment` for an arrival the guard admits: the path MTU, the ACK
     /// (RFC 9293 section 3.10.7.4 step five, RFC 5681 section 3.1), the
-    /// text, the keep-alive restart. Returns the R2 refresh flag.
+    /// data, the keep-alive restart, the end of the batch. Returns the R2
+    /// refresh flag.
     pub(crate) fn fast_segment(&mut self, arrival: &Arrival<B>) -> bool {
         let p = &arrival.segment;
         let mtu = self.tcb.path_mtu;
         self.update_path(mtu);
         let ack = lift_seq(self.tcb.snd_una, p.ack);
         let refresh = self.fast_ack(p, ack);
-        let need = self.receive_text(p);
+        let need = self.receive_data(p);
         self.acknowledge(need);
         let now = self.tcb.now;
         self.tcb.last_received = now;
         self.tcb.keep_probes = 0;
         self.tcb.set_deadline(KEEP, None);
+        self.hold_acks(false);
         refresh
     }
 
