@@ -1062,7 +1062,7 @@ theorem step_known {s t : Machine} {event : Event} {out : List Effect}
     · intro b hb
       exact .inl (scalar_known hb)
   case flush =>
-    rename_i sending built singleResponse size to clientInitial serverInitial pathFrames
+    rename_i sending built singleResponse size to clientInitial serverInitial pathFrames closeLevels
     obtain ⟨q, member⟩ := List.exists_mem_of_ne_nil s.datagram built
     have held := known_datagram member
     rw [to q member] at held

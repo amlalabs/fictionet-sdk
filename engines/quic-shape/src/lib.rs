@@ -403,7 +403,9 @@ pub struct Recovery {
 }
 
 /// RFC 9002 sections 6.1.1 and 6.1.2: nine eighths of the larger of the
-/// latest and smoothed RTT, at least one millisecond (`LossDelay`).
+/// latest and smoothed RTT, at least one millisecond (`LossDelay`). The
+/// eighth is rounded up, so the delay in whole milliseconds is never below
+/// nine eighths of the RTT.
 pub fn rtt_loss_delay(rtt: &Rtt) -> u64 {
     let smoothed = rtt.smoothed_rtt();
     let larger = match rtt.latest_rtt() {
@@ -416,7 +418,7 @@ pub fn rtt_loss_delay(rtt: &Rtt) -> u64 {
         }
         None => smoothed,
     };
-    let delay = larger.saturating_add(larger / 8);
+    let delay = larger.saturating_add(larger.div_ceil(8));
     if delay == 0 { 1 } else { delay }
 }
 

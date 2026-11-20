@@ -33,7 +33,7 @@ def rtt_loss_delay (rtt : fictionet_core.rtt.quic.Quic) : Result Std.U64 := do
     | some latest => if latest > smoothed
                      then ok latest
                      else ok smoothed
-  let i ← larger / 8#u64
+  let i ← core.num.U64.div_ceil larger 8#u64
   let delay ← lift (core.num.U64.saturating_add larger i)
   if delay = 0#u64
   then ok 1#u64

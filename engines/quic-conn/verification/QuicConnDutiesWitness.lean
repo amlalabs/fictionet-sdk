@@ -237,7 +237,7 @@ def small : Machine := recordSend c1 .initial 0 49 (hdr 0) chCore
 
 theorem small_datagram : small.datagram =
     [{ space := .initial, number := 0, bytes := 49, eliciting := true, pathResponse := false, challenges := [],
-       destinationId := cid, address := addr }] := by
+       destinationId := cid, address := addr, close := false }] := by
   simp only [small]; wsimp
 
 /-- The one packet in `small`'s datagram is an Initial packet. -/
@@ -744,7 +744,6 @@ def r4 : Machine :=
     readKeys := setAt c3.readKeys .initial true, writeKeys := setAt c3.writeKeys .initial true,
     sealed := setAt c3.sealed .initial 0, sent := setAt c3.sent .initial (fun _ => none),
     initialSealed := setAt c3.initialSealed c3.config.startVersion 0,
-    initialFailures := setAt c3.initialFailures c3.config.startVersion 0,
     inFlight := c3.inFlight - SpaceFlight c3 .initial,
     rtt := initialRtt, ptoCount := 0, timerSet := c3.now,
     lastEliciting := setAt c3.lastEliciting .initial none,
@@ -1192,7 +1191,7 @@ theorem esendA0 : Step e1 (.send .initial 0 39 (shdr 0) (ackTo 0))
   all_goals first | (esimp; done) | (esimp; intro higher; (cases higher <;> simp); done) | (esimp; omega) | (esimp; exact ⟨1, by simp⟩) | (esimp; exact ⟨2, by simp⟩)
 
 theorem esflush0 : Step e2 (.flush 39) [.datagram 39 addr] e3 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals esimp
 
 theorem erecv1 : ∃ out, Step e3 (.packet p1) out e4 := by
@@ -1221,7 +1220,7 @@ theorem esendA1 : Step e4 (.send .initial 1 39 (shdr 1) (ackTo 1))
   all_goals first | (esimp; done) | (esimp; intro higher; (cases higher <;> simp); done) | (esimp; omega) | (esimp; exact ⟨1, by simp⟩) | (esimp; exact ⟨2, by simp⟩)
 
 theorem esflush1 : Step e5 (.flush 39) [.datagram 39 addr] e6 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals esimp
 
 theorem e6_reachable : Reachable e6 := by
