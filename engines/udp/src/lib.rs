@@ -257,7 +257,7 @@ pub struct IcmpReport<B> {
 }
 
 /// One datagram or ICMP error queued for a bound endpoint.
-#[repr(C, u64)]
+#[repr(C, u128)]
 pub enum Delivery<B> {
     /// A validated UDP datagram.
     Datagram(Received<B>),
