@@ -936,7 +936,9 @@ version = "0.1.0"
 dependencies = [
  "divan",
  "fictionet-bench-support",
+ "fictionet-codec",
  "fictionet-core",
+ "fictionet-proto-dns",
  "hickory-proto",
  "rand 0.10.3",
 ]
@@ -1158,6 +1160,8 @@ dependencies = [
 name = "fictionet-proto-dns"
 version = "0.1.0"
 dependencies = [
+ "divan",
+ "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
  "hickory-proto",
