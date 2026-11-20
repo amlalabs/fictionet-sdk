@@ -1043,11 +1043,7 @@ mod counts {
             // SAFETY: the buffer is a rusage_info_v4, the flavor asked for,
             // and lives across the call.
             let done = unsafe {
-                libc::proc_pid_rusage(
-                    libc::getpid(),
-                    libc::RUSAGE_INFO_V4,
-                    (&mut info as *mut libc::rusage_info_v4).cast(),
-                )
+                libc::proc_pid_rusage(libc::getpid(), libc::RUSAGE_INFO_V4, (&raw mut info).cast())
             };
             if done != 0 {
                 return None;
@@ -1104,7 +1100,7 @@ mod counts {
             /// The counts so far. The Mac counts no store-forwarding
             /// failures here.
             #[must_use]
-            pub fn read(&self) -> Counts {
+            pub const fn read(&self) -> Counts {
                 let (instructions, cycles) = self.total.get();
                 Counts {
                     instructions,

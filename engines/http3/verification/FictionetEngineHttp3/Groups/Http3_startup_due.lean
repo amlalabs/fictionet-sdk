@@ -47,8 +47,8 @@ def Http3.startup_due
                 let b ← holds_any_request self.opening
                 ok (self, ¬ b)
   let b ← holds_some self1.local_decoder
-  let i ← fictionet_core.deque.Deque.impl.len self1.feedback
-  ok (start || (b && (i > 0#usize)))
+  let b1 ← fictionet_core.deque.Deque.is_empty self1.feedback
+  ok (start || (b && (¬ b1)))
 
 /-- [fictionet_engine_http3::{fictionet_engine_http3::Http3<ROWS, LOWER, UPPER>}::service]:
     Source: 'engines/http3/src/lib.rs' -/
