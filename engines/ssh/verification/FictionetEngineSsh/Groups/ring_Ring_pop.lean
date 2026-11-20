@@ -7,7 +7,7 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.types_Packet
 public import FictionetEngineSsh.Groups.ring_Ring
-public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

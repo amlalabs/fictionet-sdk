@@ -36,6 +36,18 @@ variable {B N M A W : Type}
 def u32 (x : Std.U32) : UInt32 := UInt32.ofBitVec x.bv
 def u8 (x : Std.U8) : UInt8 := UInt8.ofBitVec x.bv
 
+/-- Strict KEX (`SshStrictKex`). -/
+def strict : engine.Strict → Ssh.Strict
+  | .Off => .off
+  | .On => .on
+
+/-- RFC 8308 section 2.4: where the client's EXT_INFO may arrive. -/
+def extInfo : engine.ExtInfo → SshSpec.ExtInfo
+  | .NotOffered => .notOffered
+  | .Offered => .offered
+  | .Next => .next
+  | .Past => .past
+
 /-! ## Lists held by rings and ordered lists -/
 
 def ringItem {T : Type} (r : ring.Ring T) (k : Nat) : Option T :=
@@ -305,8 +317,13 @@ def notice : types.Notice B → SshSpec.Notice
   | .Display text => .display (m.bytes text)
   | .Disconnected reason => .disconnected (u32 reason)
 
+/-- RFC 8308 section 2.4: the place a received message came in. -/
+def place : engine.Place → SshSpec.Place
+  | .ExtInfo => .extInfo
+  | .Other => .other
+
 def inbound (p : engine.Inbound B N) : SshSpec.Inbound :=
-  ⟨⟨msg m p.message, m.bytes p.payload⟩, u32 p.sequence, p.service_allowed⟩
+  ⟨⟨msg m p.message, m.bytes p.payload⟩, u32 p.sequence, p.service_allowed, place p.place⟩
 
 def exchange (x : engine.Exchange B N M) : SshSpec.Exchange where
   own := kex m x.own
@@ -400,6 +417,9 @@ def view (m : Model B N M A) (_c : SshSpec.Config) (s : engine.Ssh B W A N M) : 
   keySince := s.key_since.val
   transmitted := s.transmitted.val
   sentUnderKeys := s.sent_under_keys.val
+  receiveKeysAt := u32 s.receive_keys_at
+  strict := strict s.strict
+  extInfo := extInfo s.ext_info
   unaccounted := s.unaccounted.map (·.val)
   service := s.service.map m.bytes
   auth := authentication m s.auth

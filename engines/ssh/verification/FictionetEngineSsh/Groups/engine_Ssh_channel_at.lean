@@ -6,7 +6,7 @@ public import FictionetEngineSsh.Groups.types_ChanType
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.engine_PendingRequest
-public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.connection_Ssh_x11_grant_at
 @[expose] public section

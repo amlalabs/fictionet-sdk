@@ -85,20 +85,20 @@ theorem own_dh (c : Config) (s : State) (e : Int) : OwnStep c s (receiveDh c s e
   · rename_i x hx
     split
     · exact own_disconnect c s 2
-    · try dsimp only
-      split
+    · split
       · exact own_disconnect c s 2
       · split
         · exact own_with hx rfl rfl
         · split
           · exact own_disconnect c s 2
-          · try dsimp only
-            split
+          · split
             · exact own_disconnect c s 3
-            · try dsimp only
+            · dsimp only
               split
               · exact own_disconnect c s 3
-              · exact own_with hx rfl rfl
+              · split
+                · exact own_disconnect c s 3
+                · exact own_with hx rfl rfl
 
 theorem own_kexinit (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
     OwnStep c s (receiveKexinit c s k payload) := by
@@ -109,15 +109,21 @@ theorem own_kexinit (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
   unfold receiveKexinit
   dsimp only
   generalize (if s.exchange.isNone then beginExchange c s else s) = u at first ⊢
-  refine first.trans ?_
+  have second : OwnStep c u (firstKexinitRefused u k).2 := own_same (by simp)
+  generalize firstKexinitRefused u k = f at second ⊢
+  obtain ⟨r, v⟩ := f
+  refine first.trans (second.trans ?_)
+  dsimp only
   split
-  · exact own_disconnect c u 3
-  · rename_i x hx
-    split
-    · exact own_disconnect c u 2
-    · split
-      · exact own_disconnect c u 3
-      · exact own_with hx rfl rfl
+  · exact own_disconnect c v 2
+  · split
+    · exact own_disconnect c v 3
+    · rename_i x hx
+      split
+      · exact own_disconnect c v 2
+      · split
+        · exact own_disconnect c v 3
+        · exact own_with hx rfl rfl
 
 theorem own_newkeys (c : Config) (s : State) : OwnStep c s (receiveNewkeys s) := by
   unfold receiveNewkeys
@@ -135,32 +141,32 @@ section
 attribute [local irreducible] SshSpec.receiveKexinit SshSpec.receiveDh SshSpec.receiveNewkeys
   SshSpec.stop
 
+theorem own_receiveMessage (c : Config) (s : State) (p : Received) (seq : UInt32)
+    (e : ExtInfo) : OwnStep c s (receiveMessage c s p seq e) := by
+  rcases p with ⟨m, payload⟩
+  cases m <;> simp only [receiveMessage]
+  all_goals first
+    | exact own_svc (svc_stop _ _)
+    | exact own_kexinit c _ _ _
+    | exact own_dh c _ _
+    | exact own_newkeys c _
+    | exact OwnStep.refl c _
+    | (split <;> exact own_same rfl)
+    | exact own_same rfl
+
 theorem own_receive (c : Config) (s : State) (p : Received) : OwnStep c s (SshSpec.receive c s p) := by
-  have bump : OwnStep c s { s with receiveSequence := s.receiveSequence + 1 } := own_same rfl
-  unfold SshSpec.receive
-  dsimp only
+  have packet : OwnStep c s (receivePacket c s p) := by
+    apply receivePacket_cases c s p (fun t => OwnStep c s t)
+    · exact own_disconnect_of rfl 2
+    · intro x hx _
+      exact own_with hx rfl rfl
+    · exact (own_same rfl).trans (own_receiveMessage c _ _ _ _)
+  rw [SshSpec.receive]
+  refine packet.trans ?_
+  unfold rekeyOnReceipt
   split
-  · rename_i x hx
-    split
-    · exact own_with hx rfl rfl
-    · cases p.message <;> dsimp only
-      all_goals first
-        | exact bump.trans (own_svc (svc_stop _ _))
-        | exact bump.trans (own_kexinit c _ _ _)
-        | exact bump.trans (own_dh c _ _)
-        | exact bump.trans (own_newkeys c _)
-        | exact bump
-        | (split <;> exact own_same rfl)
-        | exact own_same rfl
-  · cases p.message <;> dsimp only
-    all_goals first
-      | exact bump.trans (own_svc (svc_stop _ _))
-      | exact bump.trans (own_kexinit c _ _ _)
-      | exact bump.trans (own_dh c _ _)
-      | exact bump.trans (own_newkeys c _)
-      | exact bump
-      | (split <;> exact own_same rfl)
-      | exact own_same rfl
+  · exact own_begin c _
+  · exact OwnStep.refl c _
 
 end
 
@@ -286,7 +292,8 @@ theorem receive_kexinit_config {c : Config} {s : State} {payload : Bytes} {k : K
     (reachable : Capacity.Steps c (initial c) s)
     (decoded : Ssh.decodeMsg (Interface.recvCtx s payload) payload = .ok (.kexinit k)) :
     ∃ e, receiveBound c s (.kexinit k) ≤
-      4 * (offerWidth (c.offer e) + 8) * (payload.length + 1) + payload.length + 22 := by
+      4 * (offerWidth (c.offer e) + 25) * (payload.length + 1) +
+        56 * offerWidth (c.offer e) + payload.length + 50 := by
   obtain ⟨e, same⟩ := ownOffer_configured reachable
   exact ⟨e, same ▸ receive_kexinit_per_byte decoded⟩
 

@@ -36,8 +36,8 @@ def sentEffectsW (c : Config) (s : State) (m : Message) : State × Nat :=
     | .channelOpenConfirmation .. => 2 * s.channels.length + 1 + s.channels.length + 1
     | _ => 0)
 
-theorem sentEffectsW_work (c : Config) (sha : ∀ f, (c.crypto.sha1 f).length = 20) (s : State)
-    (m : Message) : (sentEffectsW c s m).2 ≤ 3 * held s + 2973 := by
+theorem sentEffectsW_work (c : Config) (sha : ∀ alg f, (c.crypto.hash alg f).length = hashLength alg) (s : State)
+    (m : Message) : (sentEffectsW c s m).2 ≤ 3 * held s + 4731 := by
   have : s.channels.length ≤ held s := by unfold held; omega
   have : s.openings.length ≤ held s := by unfold held; omega
   unfold sentEffectsW
@@ -65,8 +65,8 @@ def flushServiceW (c : Config) (s : State) : State × Nat :=
     | [] => 1
     | m :: tail => 3 + (sentEffectsW c (emit { s with ready := tail } m) m).2)
 
-theorem flushTransportW_work (c : Config) (sha : ∀ f, (c.crypto.sha1 f).length = 20) (s : State) :
-    (flushTransportW c s).2 ≤ 3 * held s + 2976 := by
+theorem flushTransportW_work (c : Config) (sha : ∀ alg f, (c.crypto.hash alg f).length = hashLength alg) (s : State) :
+    (flushTransportW c s).2 ≤ 3 * held s + 4734 := by
   unfold flushTransportW
   split
   · omega
@@ -76,8 +76,8 @@ theorem flushTransportW_work (c : Config) (sha : ∀ f, (c.crypto.sha1 f).length
     simp only
     omega
 
-theorem flushServiceW_work (c : Config) (sha : ∀ f, (c.crypto.sha1 f).length = 20) (s : State) :
-    (flushServiceW c s).2 ≤ 3 * held s + 2976 := by
+theorem flushServiceW_work (c : Config) (sha : ∀ alg f, (c.crypto.hash alg f).length = hashLength alg) (s : State) :
+    (flushServiceW c s).2 ≤ 3 * held s + 4734 := by
   unfold flushServiceW
   split
   · omega

@@ -4,10 +4,11 @@ public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
-public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.engine_REKEY_BYTES
 public import FictionetEngineSsh.Groups.engine_REKEY_MILLISECONDS
 public import FictionetEngineSsh.Groups.engine_REKEY_PACKETS
+public import FictionetEngineSsh.Groups.engine_REKEY_RECEIVED
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,10 +45,16 @@ def engine.Ssh.rekey_due
       if self.sent_under_keys >= engine.REKEY_PACKETS
       then ok true
       else
-        let since ←
-          if self.now >= self.key_since
-          then self.now - self.key_since
-          else ok 0#u64
-        ok (since >= engine.REKEY_MILLISECONDS)
+        let i ←
+          lift (core.num.U32.wrapping_sub self.receive_sequence
+            self.receive_keys_at)
+        if i > engine.REKEY_RECEIVED
+        then ok true
+        else
+          let since ←
+            if self.now >= self.key_since
+            then self.now - self.key_since
+            else ok 0#u64
+          ok (since >= engine.REKEY_MILLISECONDS)
 
 end fictionet_engine_ssh

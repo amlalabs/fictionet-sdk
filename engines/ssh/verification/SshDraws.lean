@@ -180,14 +180,14 @@ theorem receiveDh_local {c : Config} {s : State} {ck ex fx}
     (agree : AgreeAt c s.randomIndex ck ex fx) (e : Int) :
     receiveDh (withDraws c ck ex fx) s e = receiveDh c s e := by
   have fields : exchangeFields (withDraws c ck ex fx) = exchangeFields c := rfl
-  have extend : ∀ k h n acc, extendKey (withDraws c ck ex fx).crypto k h n acc =
-      extendKey c.crypto k h n acc := by
-    intro k h n
+  have extend : ∀ alg k h n acc, extendKey (withDraws c ck ex fx).crypto alg k h n acc =
+      extendKey c.crypto alg k h n acc := by
+    intro alg k h n
     induction n with
     | zero => intro _; rfl
     | succ n ih => intro acc; simp only [extendKey]; exact ih _
   have derive : deriveMaterial (withDraws c ck ex fx).crypto = deriveMaterial c.crypto := by
-    funext n k h sid
+    funext alg n k h sid
     simp only [deriveMaterial, deriveKey, extend]
     rfl
   unfold receiveDh
@@ -209,11 +209,12 @@ theorem receiveDh_draw (c : Config) (s : State) (e : Int) :
     ((receiveDh c s e).randomIndex = s.randomIndex ∧ NoDraw c (fun c => receiveDh c s e)) ∨
     ((receiveDh c s e).randomIndex = s.randomIndex ∧ (receiveDh c s e).closed = true) ∨
     ((receiveDh c s e).randomIndex = s.randomIndex + 1 ∧
-      ∃ x n host signature, s.exchange = some x ∧ x.negotiated = some n ∧
+      ∃ x n m host signature, s.exchange = some x ∧ x.negotiated = some n ∧
+        kexOf n.kex = some m ∧
         (receiveDh c s e).transportReady = s.transportReady ++
           [.kexdhReply host
             (c.crypto.modPow 2 (c.crypto.exponent c.connection s.randomIndex
-              ((groupPrime n.kex - 1) / 2)) (groupPrime n.kex)) signature, .newkeys]) := by
+              ((groupPrime m - 1) / 2)) (groupPrime m)) signature, .newkeys]) := by
   rcases hx : s.exchange with _ | x
   · left
     refine ⟨?_, fun _ _ _ => ?_⟩ <;>
@@ -237,21 +238,26 @@ theorem receiveDh_draw (c : Config) (s : State) (e : Int) :
             refine ⟨?_, fun _ _ _ => ?_⟩ <;>
               simp only [receiveDh, hx, hn, h1, h2, h3, ↓reduceIte, Bool.false_eq_true,
                 disconnect_randomIndex]
-          · by_cases h4 : (e ≤ 1 || ((groupPrime n.kex : Nat) : Int) - 1 ≤ e) = true
+          · rcases hk : kexOf n.kex with _ | m
             · left
               refine ⟨?_, fun _ _ _ => ?_⟩ <;>
-                simp only [receiveDh, hx, hn, h1, h2, h3, h4, ↓reduceIte, Bool.false_eq_true,
+                simp only [receiveDh, hx, hn, h1, h2, h3, hk, ↓reduceIte, Bool.false_eq_true,
+                  disconnect_randomIndex]
+            by_cases h4 : (e ≤ 1 || ((groupPrime m : Nat) : Int) - 1 ≤ e) = true
+            · left
+              refine ⟨?_, fun _ _ _ => ?_⟩ <;>
+                simp only [receiveDh, hx, hn, h1, h2, h3, hk, h4, ↓reduceIte, Bool.false_eq_true,
                   disconnect_randomIndex]
             · by_cases h5 : (c.crypto.modPow 2 (c.crypto.exponent c.connection s.randomIndex
-                  ((groupPrime n.kex - 1) / 2)) (groupPrime n.kex) ≤ 1 ||
-                  groupPrime n.kex - 1 ≤ c.crypto.modPow 2 (c.crypto.exponent c.connection
-                    s.randomIndex ((groupPrime n.kex - 1) / 2)) (groupPrime n.kex)) = true
+                  ((groupPrime m - 1) / 2)) (groupPrime m) ≤ 1 ||
+                  groupPrime m - 1 ≤ c.crypto.modPow 2 (c.crypto.exponent c.connection
+                    s.randomIndex ((groupPrime m - 1) / 2)) (groupPrime m)) = true
               · right; left
-                simp only [receiveDh, hx, hn, h1, h2, h3, h4, h5, ↓reduceIte]
+                simp only [receiveDh, hx, hn, h1, h2, h3, hk, h4, h5, ↓reduceIte]
                 exact ⟨disconnect_randomIndex _ _, disconnect_closed _ _⟩
               · right; right
-                simp only [receiveDh, hx, hn, h1, h2, h3, h4, h5, ↓reduceIte]
-                exact ⟨rfl, x, n, _, _, rfl, hn, rfl⟩
+                simp only [receiveDh, hx, hn, h1, h2, h3, hk, h4, h5, ↓reduceIte]
+                exact ⟨rfl, x, n, m, _, _, rfl, hn, hk, rfl⟩
 
 /-- RFC 4254 section 6.3.1: a channel request other than X11 reads no draw:
 its result is the same under every draw source. -/
@@ -454,33 +460,96 @@ theorem receiveKexinit_atMostOne (c : Config) (s : State) (k : KexInit) (payload
     | (exact first.before (disconnect_randomIndex _ _))
     | exact first
     | (exact first.before rfl)
+    | (apply first.before; simp; done)
     | split
 
+/-- RFC 4253 sections 7.1, 9: a received KEXINIT either leaves an exchange running or ends
+the connection. -/
+theorem receiveKexinit_ends (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
+    (receiveKexinit c s k payload).exchange.isSome = true ∨
+      (receiveKexinit c s k payload).closed = true := by
+  unfold receiveKexinit
+  dsimp only
+  generalize (if s.exchange.isNone then beginExchange c s else s) = u
+  generalize firstKexinitRefused u k = f
+  obtain ⟨r, v⟩ := f
+  dsimp only
+  split
+  · exact .inr (disconnect_closed _ _)
+  split
+  · exact .inr (disconnect_closed _ _)
+  · split
+    · exact .inr (disconnect_closed _ _)
+    · split
+      · exact .inr (disconnect_closed _ _)
+      · exact .inl rfl
+
+/-- RFC 4253 section 8: a received KEXDH_INIT either leaves the exchange running (held or
+answered) or ends the connection. -/
+theorem receiveDh_ends (c : Config) (s : State) (e : Int) :
+    (receiveDh c s e).exchange.isSome = true ∨ (receiveDh c s e).closed = true := by
+  unfold receiveDh
+  repeat' first
+    | exact .inr (disconnect_closed _ _)
+    | exact .inl rfl
+    | (split <;> try dsimp only)
+
+/-- The dispatch of a received message draws only by a KEXINIT or KEXDH_INIT, each of which
+leaves an exchange running or ends the connection. -/
+theorem receiveMessage_after (c : Config) (s : State) (p : Received) (seq : UInt32)
+    (e : ExtInfo) :
+    (receiveMessage c s p seq e).randomIndex = s.randomIndex ∨
+      (receiveMessage c s p seq e).exchange.isSome = true ∨
+      (receiveMessage c s p seq e).closed = true := by
+  rcases p with ⟨m, payload⟩
+  cases m
+  case kexinit k => exact .inr (receiveKexinit_ends _ _ _ _)
+  case kexdhInit e => exact .inr (receiveDh_ends _ _ _)
+  case newkeys => exact .inl (receiveNewkeys_randomIndex _)
+  all_goals left
+  all_goals simp only [receiveMessage]
+  all_goals (try split) <;> rfl
+
+theorem receivePacket_after (c : Config) (s : State) (p : Received) :
+    (receivePacket c s p).randomIndex = s.randomIndex ∨
+      (receivePacket c s p).exchange.isSome = true ∨ (receivePacket c s p).closed = true := by
+  apply receivePacket_cases c s p (fun t => t.randomIndex = s.randomIndex ∨
+    t.exchange.isSome = true ∨ t.closed = true)
+  · exact .inr (.inr (disconnect_closed _ _))
+  · intro x _ _; exact .inl rfl
+  · exact receiveMessage_after _ _ _ _ _
+
+theorem receiveMessage_atMostOne (c : Config) (s : State) (p : Received) (seq : UInt32)
+    (e : ExtInfo) : AtMostOne s (receiveMessage c s p seq e) := by
+  rcases p with ⟨m, payload⟩
+  cases m
+  case kexinit k => exact receiveKexinit_atMostOne _ _ _ _
+  case kexdhInit e => exact receiveDh_atMostOne _ _ _
+  case newkeys => exact Or.inl (receiveNewkeys_randomIndex _)
+  all_goals left
+  all_goals simp only [receiveMessage]
+  all_goals (try split) <;> rfl
+
+theorem receivePacket_atMostOne (c : Config) (s : State) (p : Received) :
+    AtMostOne s (receivePacket c s p) := by
+  apply receivePacket_cases c s p (fun t => AtMostOne s t)
+  · exact Or.inl (disconnect_randomIndex _ _)
+  · intro x _ _; exact Or.inl rfl
+  · exact AtMostOne.after rfl (receiveMessage_atMostOne _ _ _ _ _)
+
+/-- RFC 4253 sections 7.1, 8, 9, RFC 4344 section 3.1: a receive draws at most once: the
+packet's KEXINIT or KEXDH_INIT leaves an exchange running or ends the connection, so the
+rekey on receipt starts one only when the packet drew nothing. -/
 theorem receive_atMostOne (c : Config) (s : State) (p : Received) :
     AtMostOne s (SshSpec.receive c s p) := by
-  rcases p with ⟨m, payload⟩
-  unfold SshSpec.receive
-  dsimp only
-  have bump : ∀ u : State, u.randomIndex = s.randomIndex → AtMostOne s u := fun _ h => Or.inl h
-  split
-  · split
-    · exact bump _ rfl
-    · cases m <;> dsimp only
-      all_goals first
-        | exact bump _ rfl
-        | exact bump _ (by simp)
-        | (split <;> exact bump _ rfl)
-        | exact AtMostOne.after rfl (receiveKexinit_atMostOne _ _ _ _)
-        | exact AtMostOne.after rfl (receiveDh_atMostOne _ _ _)
-        | exact bump _ (receiveNewkeys_randomIndex _)
-  · cases m <;> dsimp only
-    all_goals first
-      | exact bump _ rfl
-      | exact bump _ (by simp)
-      | (split <;> exact bump _ rfl)
-      | exact AtMostOne.after rfl (receiveKexinit_atMostOne _ _ _ _)
-      | exact AtMostOne.after rfl (receiveDh_atMostOne _ _ _)
-      | exact bump _ (receiveNewkeys_randomIndex _)
+  rw [SshSpec.receive]
+  rcases receivePacket_after c s p with same | busy | closed
+  · unfold rekeyOnReceipt
+    split
+    · exact Or.inr (by simp [beginExchange, same])
+    · exact Or.inl same
+  · rw [rekeyOnReceipt_busy c _ busy]; exact receivePacket_atMostOne c s p
+  · rw [rekeyOnReceipt_stopped c _ closed]; exact receivePacket_atMostOne c s p
 
 theorem sentEffects_atMostOne (c : Config) (s : State) (m : Message) :
     AtMostOne s (sentEffects c s m) := by
@@ -644,30 +713,109 @@ theorem receiveKexinit_drawsAt (c : Config) (s : State) (k : KexInit) (payload :
     all_goals simp [disconnect_randomIndex]
   · exact .none (fun _ _ _ => by simp only [receiveKexinit, h, ↓reduceIte, Bool.false_eq_true])
 
-/-- RFC 4253 sections 7.1 and 8: receiving a packet reads a draw only through
-`receiveKexinit` and `receiveDh`. -/
-theorem receive_drawsAt (c : Config) (s : State) (p : Received) :
-    DrawsAt c s.randomIndex (fun c => SshSpec.receive c s p) := by
+/-- RFC 4253 sections 7.1 and 8: the dispatch of a received message reads a draw only
+through `receiveKexinit` and `receiveDh`. -/
+theorem receiveMessage_drawsAt (c : Config) (s : State) (p : Received) (seq : UInt32)
+    (e : ExtInfo) : DrawsAt c s.randomIndex (fun c => receiveMessage c s p seq e) := by
   rcases p with ⟨m, payload⟩
   cases m
-  case kexinit k =>
-    have kex := receiveKexinit_drawsAt c { s with receiveSequence := s.receiveSequence + 1 } k
-      payload
-    rcases hx : s.exchange with _ | x
-    · exact kex.congr (fun c => by simp only [SshSpec.receive, hx])
-    · by_cases skip : x.skipNext = true
-      · exact .none (fun _ _ _ => by simp only [SshSpec.receive, hx, skip, ↓reduceIte])
-      · exact kex.congr fun c => by
-          simp only [SshSpec.receive, hx, skip, ↓reduceIte, Bool.false_eq_true]
-  case kexdhInit e =>
-    have dh := receiveDh_drawsAt c { s with receiveSequence := s.receiveSequence + 1 } e
-    rcases hx : s.exchange with _ | x
-    · exact dh.congr (fun c => by simp only [SshSpec.receive, hx])
-    · by_cases skip : x.skipNext = true
-      · exact .none (fun _ _ _ => by simp only [SshSpec.receive, hx, skip, ↓reduceIte])
-      · exact dh.congr fun c => by
-          simp only [SshSpec.receive, hx, skip, ↓reduceIte, Bool.false_eq_true]
+  case kexinit k => exact receiveKexinit_drawsAt c s k payload
+  case kexdhInit e => exact receiveDh_drawsAt c s e
   all_goals exact .none (fun _ _ _ => rfl)
+
+/-- RFC 4253 sections 7.1 and 8: taking a packet reads a draw only through
+`receiveKexinit` and `receiveDh`. -/
+theorem receivePacket_drawsAt (c : Config) (s : State) (p : Received) :
+    DrawsAt c s.randomIndex (fun c => receivePacket c s p) := by
+  by_cases hr : strictRefuses { s with receiveSequence := s.receiveSequence + 1 }
+      p.message.number = true
+  · exact .none (fun _ _ _ => by simp only [receivePacket, hr, ↓reduceIte])
+  have msg := receiveMessage_drawsAt c
+    { s with receiveSequence := s.receiveSequence + 1, extInfo := extInfoAfter s.extInfo } p
+    s.receiveSequence s.extInfo
+  have eq : ∀ c', receivePacket c' s p =
+      match s.exchange with
+      | some x =>
+        if x.skipNext then
+          { s with receiveSequence := s.receiveSequence + 1, extInfo := extInfoAfter s.extInfo,
+                   exchange := some { x with skipNext := false } }
+        else receiveMessage c'
+          { s with receiveSequence := s.receiveSequence + 1, extInfo := extInfoAfter s.extInfo }
+          p s.receiveSequence s.extInfo
+      | none => receiveMessage c'
+          { s with receiveSequence := s.receiveSequence + 1, extInfo := extInfoAfter s.extInfo }
+          p s.receiveSequence s.extInfo := by
+    intro c'
+    simp only [receivePacket, hr, Bool.false_eq_true, ↓reduceIte]
+    rfl
+  rcases hx : s.exchange with _ | x
+  · exact msg.congr (fun c => by simp only [eq, hx])
+  · by_cases skip : x.skipNext = true
+    · exact .none (fun _ _ _ => by simp only [eq, hx, skip, ↓reduceIte])
+    · exact msg.congr fun c => by
+        simp only [eq, hx, skip, Bool.false_eq_true, ↓reduceIte]
+
+/-- RFC 4253 sections 7.1, 8, 9, RFC 4344 section 3.1: receiving a packet reads a draw
+only through `receiveKexinit` and `receiveDh`, or, when the packet drew nothing and
+rekeying is now due, through the cookie of the exchange it starts. -/
+theorem receive_drawsAt (c : Config) (s : State) (p : Received) :
+    DrawsAt c s.randomIndex (fun c => SshSpec.receive c s p) := by
+  obtain ⟨loc0, outcome⟩ := receivePacket_drawsAt c s p
+  have loc : ∀ ck ex fx, AgreeAt c s.randomIndex ck ex fx →
+      receivePacket (withDraws c ck ex fx) s p = receivePacket c s p := loc0
+  have rk : ∀ c', SshSpec.receive c' s p = rekeyOnReceipt c' (receivePacket c' s p) :=
+    fun _ => rfl
+  rcases receivePacket_after c s p with same | busy | closed
+  · rcases outcome with moved | closed | nod
+    · have m : (receivePacket c s p).randomIndex = s.randomIndex + 1 := moved
+      omega
+    · refine ⟨fun ck ex fx agree => ?_, Or.inr (Or.inl ?_)⟩
+      · show SshSpec.receive (withDraws c ck ex fx) s p = SshSpec.receive c s p
+        rw [rk, rk, loc ck ex fx agree, rekeyOnReceipt_stopped _ _ closed,
+          rekeyOnReceipt_stopped _ _ closed]
+      · show (SshSpec.receive c s p).closed = true
+        rw [rk, rekeyOnReceipt_closed]; exact closed
+    · have nod' : ∀ ck ex fx, receivePacket (withDraws c ck ex fx) s p = receivePacket c s p :=
+        nod
+      by_cases go : (!(receivePacket c s p).closed && rekeyDue (receivePacket c s p) &&
+          (receivePacket c s p).exchange.isNone) = true
+      · refine ⟨fun ck ex fx agree => ?_, Or.inl ?_⟩
+        · show SshSpec.receive (withDraws c ck ex fx) s p = SshSpec.receive c s p
+          rw [rk, rk, nod' ck ex fx]
+          unfold rekeyOnReceipt
+          simp only [go, ↓reduceIte]
+          rw [← same] at agree
+          exact beginExchange_local agree
+        · show (SshSpec.receive c s p).randomIndex = s.randomIndex + 1
+          rw [rk]
+          unfold rekeyOnReceipt
+          simp only [go, ↓reduceIte, beginExchange, same]
+      · have idle : ∀ c', rekeyOnReceipt c' (receivePacket c s p) = receivePacket c s p := by
+          intro c'; unfold rekeyOnReceipt; simp only [go, Bool.false_eq_true, ↓reduceIte]
+        refine .none (fun ck ex fx => ?_)
+        show SshSpec.receive (withDraws c ck ex fx) s p = SshSpec.receive c s p
+        rw [rk, rk, nod' ck ex fx, idle, idle]
+  · refine ⟨fun ck ex fx agree => ?_, ?_⟩
+    · show SshSpec.receive (withDraws c ck ex fx) s p = SshSpec.receive c s p
+      rw [rk, rk, loc ck ex fx agree, rekeyOnReceipt_busy _ _ busy,
+        rekeyOnReceipt_busy _ _ busy]
+    · have self : SshSpec.receive c s p = receivePacket c s p := by
+        rw [rk, rekeyOnReceipt_busy _ _ busy]
+      rcases outcome with moved | closed | nod
+      · exact .inl (by show (SshSpec.receive c s p).randomIndex = _; rw [self]; exact moved)
+      · exact .inr (.inl (by show (SshSpec.receive c s p).closed = _; rw [self]; exact closed))
+      · have nod' : ∀ ck ex fx, receivePacket (withDraws c ck ex fx) s p =
+            receivePacket c s p := nod
+        refine .inr (.inr (fun ck ex fx => ?_))
+        show SshSpec.receive (withDraws c ck ex fx) s p = SshSpec.receive c s p
+        rw [rk, nod' ck ex fx, rekeyOnReceipt_busy _ _ busy, self]
+  · refine ⟨fun ck ex fx agree => ?_, ?_⟩
+    · show SshSpec.receive (withDraws c ck ex fx) s p = SshSpec.receive c s p
+      rw [rk, rk, loc ck ex fx agree, rekeyOnReceipt_stopped _ _ closed,
+        rekeyOnReceipt_stopped _ _ closed]
+    · refine .inr (.inl ?_)
+      show (SshSpec.receive c s p).closed = true
+      rw [rk, rekeyOnReceipt_closed]; exact closed
 
 /-- RFC 4253 section 8: sending our KEXINIT reads a draw only when it releases
 a held KEXDH_INIT to `receiveDh`. -/

@@ -12,13 +12,15 @@ public import FictionetEngineSsh.Groups.types_Packet
 public import FictionetEngineSsh.Groups.ring_Ordered
 public import FictionetEngineSsh.Groups.ring_Slab
 public import FictionetEngineSsh.Groups.ring_Ring
-public import FictionetEngineSsh.Groups.engine_Inbound
+public import FictionetEngineSsh.Groups.engine_Place
 public import FictionetEngineSsh.Groups.engine_Opening
 public import FictionetEngineSsh.Groups.engine_PendingRequest
 public import FictionetEngineSsh.Groups.engine_PendingGlobal
 public import FictionetEngineSsh.Groups.engine_Authentication
 public import FictionetEngineSsh.Groups.engine_Exchange
 public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.engine_ExtInfo
+public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.names_same
 public import FictionetEngineSsh.Groups.ring_Ring_pop
@@ -85,20 +87,21 @@ def connection.Ssh.drop_newest_remote_forward_loop
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (b : Bool) (b1 : Bool) (i : Std.U32) (i1 : Std.U32)
   (o : Option Std.U64) (i2 : Std.U64) (i3 : Std.U64) (i4 : Std.U64)
-  (i5 : Std.U64) (i6 : Std.U64) (i7 : Std.U64) (i8 : Std.U64)
+  (i5 : Std.U64) (i6 : Std.U32) (s : engine.Strict) (ei : engine.ExtInfo)
+  (i7 : Std.U64) (i8 : Std.U64) (i9 : Std.U64)
   (r : ring.Ring (types.TransportOutput B Clause1_Num Clause1_Material))
   (r1 : ring.Ring (types.Msg B Clause1_Num))
   (r2 : ring.Ring (types.Msg B Clause1_Num))
   (r3 : ring.Ring (engine.Inbound B Clause1_Num))
-  (r4 : ring.Ring (types.Notice B)) (s : ring.Slab (engine.Channel B))
+  (r4 : ring.Ring (types.Notice B)) (s1 : ring.Slab (engine.Channel B))
   (o1 : Option Clause1_Material) (o2 : Option Clause1_Material)
   (o3 : Option (engine.Exchange B Clause1_Num Clause1_Material))
   (o4 : Option B) (o5 : Option (types.Ident B)) (o6 : Option B)
-  (a : engine.Authentication B) (s1 : ring.Slab (engine.Opening B))
+  (a : engine.Authentication B) (s2 : ring.Slab (engine.Opening B))
   (o7 : ring.Ordered (world.Forward B)) (o8 : ring.Ordered (world.Forward B))
   (r5 : ring.Ring (engine.PendingGlobal B))
   (r6 : ring.Ring (engine.PendingGlobal B)) (r7 : ring.Ring (engine.Spare B))
-  (s2 : engine.Settings) (t : W) (t1 : A) (address : B) (port : Std.U32)
+  (s3 : engine.Settings) (t : W) (t1 : A) (address : B) (port : Std.U32)
   (pos : Std.Usize) :
   Result (ring.Ordered (world.Forward B))
   := do
@@ -118,15 +121,18 @@ def connection.Ssh.drop_newest_remote_forward_loop
           receive_epoch := i3,
           transmitted := i4,
           sent_under_keys := i5,
-          now := i6,
-          key_since := i7,
-          random_index := i8,
+          receive_keys_at := i6,
+          strict := s,
+          ext_info := ei,
+          now := i7,
+          key_since := i8,
+          random_index := i9,
           output := r,
           ready := r1,
           transport_ready := r2,
           inbox := r3,
           notices := r4,
-          channels := s,
+          channels := s1,
           send_material := o1,
           receive_material := o2,
           exchange := o3,
@@ -134,13 +140,13 @@ def connection.Ssh.drop_newest_remote_forward_loop
           peer_identification := o5,
           service := o6,
           auth := a,
-          openings := s1,
+          openings := s2,
           local_forwards := o7,
           remote_forwards := o8,
           global_in := r5,
           global_out := r6,
           spare := r7,
-          settings := s2,
+          settings := s3,
           world := t,
           accounts := t1
         } pos1 address port
@@ -149,9 +155,9 @@ def connection.Ssh.drop_newest_remote_forward_loop
          ok o9
     else
       connection.Ssh.drop_newest_remote_forward_loop worldBytesInst
-        worldWorldInst worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 i7 i8 r r1
-        r2 r3 r4 s o1 o2 o3 o4 o5 o6 a s1 o7 o8 r5 r6 r7 s2 t t1 address port
-        pos1
+        worldWorldInst worldAccountsInst b b1 i i1 o i2 i3 i4 i5 i6 s ei i7 i8
+        i9 r r1 r2 r3 r4 s1 o1 o2 o3 o4 o5 o6 a s2 o7 o8 r5 r6 r7 s3 t t1
+        address port pos1
   else ok o8
 partial_fixpoint
 
@@ -170,13 +176,14 @@ def connection.Ssh.drop_newest_remote_forward
     connection.Ssh.drop_newest_remote_forward_loop worldBytesInst
       worldWorldInst worldAccountsInst self.closed self.identification_sent
       self.send_sequence self.receive_sequence self.unaccounted self.send_epoch
-      self.receive_epoch self.transmitted self.sent_under_keys self.now
-      self.key_since self.random_index self.output self.ready
-      self.transport_ready self.inbox self.notices self.channels
-      self.send_material self.receive_material self.exchange self.session_id
-      self.peer_identification self.service self.auth self.openings
-      self.local_forwards self.remote_forwards self.global_in self.global_out
-      self.spare self.settings self.world self.accounts address port pos
+      self.receive_epoch self.transmitted self.sent_under_keys
+      self.receive_keys_at self.strict self.ext_info self.now self.key_since
+      self.random_index self.output self.ready self.transport_ready self.inbox
+      self.notices self.channels self.send_material self.receive_material
+      self.exchange self.session_id self.peer_identification self.service
+      self.auth self.openings self.local_forwards self.remote_forwards
+      self.global_in self.global_out self.spare self.settings self.world
+      self.accounts address port pos
   ok { self with remote_forwards := o }
 
 /-- [fictionet_engine_ssh::connection::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::drop_remote_forwards]: loop 0:
@@ -189,17 +196,18 @@ def connection.Ssh.drop_remote_forwards_loop
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
   (address : B) (port : Std.U32) (pos : Std.Usize) :
   Result (Bool × Bool × Std.U32 × Std.U32 × (Option Std.U64) × Std.U64 ×
-    Std.U64 × Std.U64 × Std.U64 × Std.U64 × Std.U64 × Std.U64 ×
-    (ring.Ring (types.TransportOutput B Clause1_Num Clause1_Material)) ×
-    (ring.Ring (types.Msg B Clause1_Num)) × (ring.Ring (types.Msg B
-    Clause1_Num)) × (ring.Ring (engine.Inbound B Clause1_Num)) × (ring.Ring
-    (types.Notice B)) × (ring.Slab (engine.Channel B)) × (Option
-    Clause1_Material) × (Option Clause1_Material) × (Option (engine.Exchange
-    B Clause1_Num Clause1_Material)) × (Option B) × (Option (types.Ident B))
-    × (Option B) × (engine.Authentication B) × (ring.Slab (engine.Opening
-    B)) × (ring.Ordered (world.Forward B)) × (ring.Ordered (world.Forward B))
-    × (ring.Ring (engine.PendingGlobal B)) × (ring.Ring (engine.PendingGlobal
-    B)) × (ring.Ring (engine.Spare B)) × engine.Settings × W × A)
+    Std.U64 × Std.U64 × Std.U64 × Std.U32 × engine.Strict × engine.ExtInfo
+    × Std.U64 × Std.U64 × Std.U64 × (ring.Ring (types.TransportOutput B
+    Clause1_Num Clause1_Material)) × (ring.Ring (types.Msg B Clause1_Num)) ×
+    (ring.Ring (types.Msg B Clause1_Num)) × (ring.Ring (engine.Inbound B
+    Clause1_Num)) × (ring.Ring (types.Notice B)) × (ring.Slab (engine.Channel
+    B)) × (Option Clause1_Material) × (Option Clause1_Material) × (Option
+    (engine.Exchange B Clause1_Num Clause1_Material)) × (Option B) × (Option
+    (types.Ident B)) × (Option B) × (engine.Authentication B) × (ring.Slab
+    (engine.Opening B)) × (ring.Ordered (world.Forward B)) × (ring.Ordered
+    (world.Forward B)) × (ring.Ring (engine.PendingGlobal B)) × (ring.Ring
+    (engine.PendingGlobal B)) × (ring.Ring (engine.Spare B)) ×
+    engine.Settings × W × A)
   := do
   let i ← ring.Ordered.impl.len self.remote_forwards
   if pos < i
@@ -219,7 +227,8 @@ def connection.Ssh.drop_remote_forwards_loop
   else
     ok (self.closed, self.identification_sent, self.send_sequence,
       self.receive_sequence, self.unaccounted, self.send_epoch,
-      self.receive_epoch, self.transmitted, self.sent_under_keys, self.now,
+      self.receive_epoch, self.transmitted, self.sent_under_keys,
+      self.receive_keys_at, self.strict, self.ext_info, self.now,
       self.key_since, self.random_index, self.output, self.ready,
       self.transport_ready, self.inbox, self.notices, self.channels,
       self.send_material, self.receive_material, self.exchange,
@@ -238,8 +247,8 @@ def connection.Ssh.drop_remote_forwards
   (address : B) (port : Std.U32) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
-  let (b, b1, i, i1, o, i2, i3, i4, i5, i6, i7, i8, r, r1, r2, r3, r4, s, o1,
-    o2, o3, o4, o5, o6, a, s1, o7, o8, r5, r6, r7, s2, t, t1) ←
+  let (b, b1, i, i1, o, i2, i3, i4, i5, i6, s, ei, i7, i8, i9, r, r1, r2, r3,
+    r4, s1, o1, o2, o3, o4, o5, o6, a, s2, o7, o8, r5, r6, r7, s3, t, t1) ←
     connection.Ssh.drop_remote_forwards_loop worldBytesInst worldWorldInst
       worldAccountsInst self address port 0#usize
   ok
@@ -253,15 +262,18 @@ def connection.Ssh.drop_remote_forwards
       receive_epoch := i3,
       transmitted := i4,
       sent_under_keys := i5,
-      now := i6,
-      key_since := i7,
-      random_index := i8,
+      receive_keys_at := i6,
+      strict := s,
+      ext_info := ei,
+      now := i7,
+      key_since := i8,
+      random_index := i9,
       output := r,
       ready := r1,
       transport_ready := r2,
       inbox := r3,
       notices := r4,
-      channels := s,
+      channels := s1,
       send_material := o1,
       receive_material := o2,
       exchange := o3,
@@ -269,13 +281,13 @@ def connection.Ssh.drop_remote_forwards
       peer_identification := o5,
       service := o6,
       auth := a,
-      openings := s1,
+      openings := s2,
       local_forwards := o7,
       remote_forwards := o8,
       global_in := r5,
       global_out := r6,
       spare := r7,
-      settings := s2,
+      settings := s3,
       world := t,
       accounts := t1
     }

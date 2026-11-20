@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Negotiated
 public import FictionetEngineSsh.Groups.engine_Admit
-public import FictionetEngineSsh.Groups.engine_contains_loop
+public import FictionetEngineSsh.Groups.engine_choose_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

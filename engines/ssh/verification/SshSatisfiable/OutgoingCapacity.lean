@@ -243,18 +243,10 @@ theorem process_le (c : Config) (s : State) :
     | exact disconnect_le _ _
     | simp [pendingGlobalReplies, globalRequests]
 
-theorem receive_le (c : Config) (s : State) (p : Received) :
-    pendingGlobalReplies (SshSpec.receive c s p) ≤ pendingGlobalReplies s := by
+theorem receiveMessage_le (c : Config) (s : State) (p : Received) (seq : UInt32) (e : ExtInfo) :
+    pendingGlobalReplies (receiveMessage c s p seq e) ≤ pendingGlobalReplies s := by
   rcases p with ⟨m, bytes⟩
-  unfold SshSpec.receive
-  generalize advancedEq : ({ s with receiveSequence := s.receiveSequence + 1 } : State) = advanced
-  dsimp only
-  have count : pendingGlobalReplies advanced = pendingGlobalReplies s := by rw [← advancedEq]; rfl
-  rw [← count]
-  cases hx : advanced.exchange
-  all_goals try (rename_i x; cases skip : x.skipNext)
-  all_goals cases m
-  all_goals dsimp only
+  cases m <;> simp only [receiveMessage]
   all_goals repeat' split
   all_goals first
     | exact receiveKexinit_le _ _ _ _
@@ -262,6 +254,20 @@ theorem receive_le (c : Config) (s : State) (p : Received) :
     | exact receiveNewkeys_le _
     | exact stop_le _ _
     | simp [pendingGlobalReplies]
+
+theorem receive_le (c : Config) (s : State) (p : Received) :
+    pendingGlobalReplies (SshSpec.receive c s p) ≤ pendingGlobalReplies s := by
+  have packet : pendingGlobalReplies (receivePacket c s p) ≤ pendingGlobalReplies s := by
+    apply receivePacket_cases c s p (fun t => pendingGlobalReplies t ≤ pendingGlobalReplies s)
+    · exact disconnect_le _ _
+    · intro _ _ _; exact Nat.le_refl _
+    · exact receiveMessage_le _ _ _ _ _
+  have begin : ∀ t, pendingGlobalReplies (beginExchange c t) = pendingGlobalReplies t := by
+    intro t; simp [pendingGlobalReplies, beginExchange, globalRequests]
+  unfold SshSpec.receive rekeyOnReceipt
+  split
+  · rw [begin]; exact packet
+  · exact packet
 
 theorem sentEffects_le (c : Config) (s : State) (m : Message) :
     pendingGlobalReplies (sentEffects c s m) ≤

@@ -11,7 +11,7 @@ use crate::types::{
     ChanReq, ChanType, GlobalReq, Ident, KexInit, Method, Msg, Negotiated, Notice, Packet,
     TransportOutput,
 };
-use crate::world::{Accounts, Bytes, Field, Forward, Group, World};
+use crate::world::{Accounts, Bytes, Field, Forward, World};
 
 /// RFC 4253 section 11.1 reason codes the engine uses.
 pub const PROTOCOL_ERROR: u32 = 2;
@@ -33,6 +33,35 @@ pub const REKEY_PACKETS: u64 = 268_435_456;
 /// numbers" (`SshSpec.packetLimit`). The packets one set of sending keys may
 /// stamp: the next one would repeat a sequence number under them.
 pub const PACKET_LIMIT: u64 = 4_294_967_296;
+
+/// RFC 4344 section 3.1: "rekey after receiving more than 2**31 packets"
+/// under one set of receive keys (`SshSpec.rekeyReceived`).
+pub const REKEY_RECEIVED: u32 = 2_147_483_648;
+
+/// RFC 8308 section 2.3: SSH_MSG_EXT_INFO.
+pub const EXT_INFO: u8 = 7;
+
+/// Strict key exchange (draft-miller-sshm-strict-kex-01 section 3,
+/// `SshSpec.Strict`): on when both first KEXINITs carry the markers.
+#[derive(Clone, Copy)]
+pub enum Strict {
+    Off,
+    On,
+}
+
+/// RFC 8308 sections 2.2 and 2.4 (`SshSpec.ExtInfo`): whether the client
+/// may send SSH_MSG_EXT_INFO, and whether its packet is the next one.
+#[derive(Clone, Copy)]
+pub enum ExtInfo {
+    /// Our first KEXINIT did not list "ext-info-s".
+    NotOffered,
+    /// It did; the client's first NEWKEYS is still to come.
+    Offered,
+    /// The next packet is the one after the client's first NEWKEYS.
+    Next,
+    /// That packet has arrived.
+    Past,
+}
 
 /// The engine's numeric configuration: the spec `Config`'s numbers.
 #[derive(Clone, Copy, Debug)]
@@ -180,6 +209,17 @@ pub struct Inbound<B, N> {
     pub payload: B,
     pub sequence: u32,
     pub service_allowed: bool,
+    pub place: Place,
+}
+
+/// RFC 8308 section 2.4 (`SshSpec.Place`): whether a received message came
+/// where the client's SSH_MSG_EXT_INFO may.
+#[derive(Clone, Copy)]
+pub enum Place {
+    /// Message number 7, right after the client's first NEWKEYS, with
+    /// "ext-info-s" in our first KEXINIT.
+    ExtInfo,
+    Other,
 }
 
 /// One SSH server connection (`SshSpec.State`), with the world's services
@@ -196,6 +236,14 @@ pub struct Ssh<B, W: World<B>, A> {
     /// RFC 4251 section 9.3.3: the packets stamped under the current sending
     /// keys, at most `PACKET_LIMIT`.
     pub sent_under_keys: u64,
+    /// RFC 4344 section 3.1: the receive sequence number of the first packet
+    /// under the current receive keys, so `receive_sequence` less this is
+    /// the count of packets received under them.
+    pub receive_keys_at: u32,
+    /// Strict key exchange, fixed by the first KEXINITs.
+    pub strict: Strict,
+    /// RFC 8308 section 2.4: where the client's EXT_INFO may arrive.
+    pub ext_info: ExtInfo,
     pub now: u64,
     pub key_since: u64,
     pub random_index: u64,
@@ -349,7 +397,7 @@ pub fn sent_of<B: Clone, N>(m: &Msg<B, N>) -> Sent<B> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Admit {
     Any,
-    /// `Ssh.rfc4253KeyAlgs`.
+    /// `Ssh.signingKeyAlgs`.
     HostKey,
     /// `Ssh.dhGroupOf` is some.
     Dh,
@@ -358,8 +406,8 @@ pub enum Admit {
 fn admits(keep: Admit, label: &[u8]) -> bool {
     match keep {
         Admit::Any => true,
-        Admit::HostKey => names::is_rfc4253_key(label),
-        Admit::Dh => names::is_dh_kex(label),
+        Admit::HostKey => names::is_signing_key(label),
+        Admit::Dh => names::kex_of(label).is_some(),
     }
 }
 
@@ -373,6 +421,72 @@ pub fn contains<B: AsRef<[u8]>>(list: &[B], label: &[u8]) -> bool {
         pos += 1;
     }
     false
+}
+
+/// Strict KEX section 3.1 (`SshSpec.strictOf`): on when the client lists
+/// "kex-strict-c" and the server "kex-strict-s", or the client
+/// "kex-strict-c-v00@openssh.com" and the server
+/// "kex-strict-s-v00@openssh.com"; never for one name of each kind.
+pub fn strict_of<B: AsRef<[u8]>>(client: &[B], server: &[B]) -> Strict {
+    if contains(client, &names::KEX_STRICT_C[..]) && contains(server, &names::KEX_STRICT_S[..]) {
+        return Strict::On;
+    }
+    if contains(client, &names::KEX_STRICT_C_V00[..])
+        && contains(server, &names::KEX_STRICT_S_V00[..])
+    {
+        return Strict::On;
+    }
+    Strict::Off
+}
+
+/// Strict KEX section 3.2 (`SshSpec.initialKexMessage`): the messages taken
+/// during the initial exchange: KEXINIT, NEWKEYS and the method numbers
+/// 30 to 49 (RFC 4253 section 12), and DISCONNECT, which ends the
+/// connection as the draft requires.
+pub fn initial_kex_message(number: u8) -> bool {
+    number == 1 || number == 20 || number == 21 || (30 <= number && number <= 49)
+}
+
+/// Strict KEX section 3.3 (`SshSpec.restart`): the sequence number after a
+/// NEWKEYS, which strict KEX resets to zero.
+pub fn restart(strict: Strict, sequence: u32) -> u32 {
+    match strict {
+        Strict::Off => sequence,
+        Strict::On => 0,
+    }
+}
+
+/// RFC 8308 section 2.4 (`SshSpec.extInfoAfter`): the place after a packet
+/// received at `place`.
+pub fn ext_info_after(place: ExtInfo) -> ExtInfo {
+    match place {
+        ExtInfo::Next => ExtInfo::Past,
+        other => other,
+    }
+}
+
+/// RFC 8308 section 2.4 (`SshSpec.extInfoAtNewkeys`): the client's first
+/// NEWKEYS makes its next packet the place of its EXT_INFO.
+pub fn ext_info_at_newkeys(place: ExtInfo) -> ExtInfo {
+    match place {
+        ExtInfo::Offered => ExtInfo::Next,
+        other => other,
+    }
+}
+
+/// RFC 8308 sections 2.3, 2.4 (`SshSpec.placeOf`): message number 7 at the
+/// place of the client's EXT_INFO is its EXT_INFO.
+pub fn place_of(ext_info: ExtInfo, number: u8) -> Place {
+    match ext_info {
+        ExtInfo::Next => {
+            if number == EXT_INFO {
+                Place::ExtInfo
+            } else {
+                Place::Other
+            }
+        }
+        _ => Place::Other,
+    }
 }
 
 /// The place in `client` of the first admitted name `server` lists.
@@ -464,16 +578,6 @@ fn same_first<B: AsRef<[u8]>>(a: &[B], b: &[B]) -> bool {
     }
 }
 
-/// RFC 4253 section 8 (`SshSpec.groupPrime`): group 1 for
-/// "diffie-hellman-group1-sha1", group 14 otherwise.
-fn group_of(kex: &[u8]) -> Group {
-    if names::is_group1(kex) {
-        Group::One
-    } else {
-        Group::Fourteen
-    }
-}
-
 impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     /// RFC 4253 sections 4.2, 6.4 (`SshSpec.initial`): nothing sent or
     /// received, no keys. Refuses settings the spec's `Config.Valid` rules
@@ -522,6 +626,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             receive_epoch: 0,
             transmitted: 0,
             sent_under_keys: 0,
+            receive_keys_at: 0,
+            strict: Strict::Off,
+            ext_info: ExtInfo::NotOffered,
             now: 0,
             key_since: 0,
             random_index: 0,
@@ -640,7 +747,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let _ = self.transport_ready.push(Msg::Kexinit(Box::new(sent)));
     }
 
-    /// RFC 4253 section 9, RFC 4251 section 9.3.2 (`SshSpec.rekeyDue`).
+    /// RFC 4253 section 9, RFC 4251 sections 9.3.2, 9.3.3, RFC 4344 section
+    /// 3.1 (`SshSpec.rekeyDue`).
     pub(crate) fn rekey_due(&self) -> bool {
         if self.send_material.is_none() {
             return false;
@@ -649,6 +757,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return true;
         }
         if self.sent_under_keys >= REKEY_PACKETS {
+            return true;
+        }
+        if self.receive_sequence.wrapping_sub(self.receive_keys_at) > REKEY_RECEIVED {
             return true;
         }
         let since = if self.now >= self.key_since {
@@ -687,6 +798,10 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         if self.exchange.is_none() {
             self.begin_exchange();
         }
+        if self.first_kexinit_refused(&k) {
+            self.disconnect(PROTOCOL_ERROR);
+            return;
+        }
         let outcome = match &self.exchange {
             None => Err(KEY_EXCHANGE_FAILED),
             Some(x) => {
@@ -704,6 +819,36 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Err(reason) => self.disconnect(reason),
             Ok(n) => self.accept_kexinit(k, payload, n),
         }
+    }
+
+    /// Strict KEX sections 3.1, 3.2 (`SshSpec.firstKexinitRefused`): on the
+    /// first exchange, take the markers of both KEXINITs; with strict KEX
+    /// on, the peer's KEXINIT must have been the first packet received.
+    fn first_kexinit_refused(&mut self, peer: &KexInit<B>) -> bool {
+        if self.session_id.is_some() {
+            return false;
+        }
+        self.first_kexinit(peer);
+        match self.strict {
+            Strict::Off => false,
+            Strict::On => self.receive_sequence != 1,
+        }
+    }
+
+    /// Strict KEX section 3.1, RFC 8308 section 2.1 (`SshSpec.firstKexinit`):
+    /// the markers count only in the first KEXINIT of each side.
+    fn first_kexinit(&mut self, peer: &KexInit<B>) {
+        let Some(x) = &self.exchange else {
+            return;
+        };
+        let strict = strict_of(&peer.kex, &x.own.kex);
+        let ext_info = if contains(&x.own.kex, &names::EXT_INFO_S[..]) {
+            ExtInfo::Offered
+        } else {
+            ExtInfo::NotOffered
+        };
+        self.strict = strict;
+        self.ext_info = ext_info;
     }
 
     fn accept_kexinit(&mut self, k: Box<KexInit<B>>, payload: B, n: Negotiated<B>) {
@@ -776,7 +921,12 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         let Some(n) = &x.negotiated else {
             return Err(PROTOCOL_ERROR);
         };
-        let group = group_of(n.kex.as_ref());
+        // RFC 4253 section 8, RFC 9142 section 3.2.2: the negotiated method
+        // fixes the group and the hash (`SshSpec.kexOf`).
+        let Some(kex) = names::kex_of(n.kex.as_ref()) else {
+            return Err(KEY_EXCHANGE_FAILED);
+        };
+        let group = kex.group();
         // RFC 4253 section 8: the peer's e is checked before any
         // exponentiation (`SshSpec.receiveDh`).
         if !self.world.dh_in_range(group, &e) {
@@ -798,9 +948,9 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Field::Mpint(self.world.clone_num(&f)),
             Field::Mpint(self.world.clone_num(&k)),
         ];
-        let h = self.world.hash(&fields);
+        let h = self.world.hash(kex.hash(), &fields);
         let sid = self.session_or(&h);
-        let material = self.world.material(n, &k, &h, &sid);
+        let material = self.world.material(kex.hash(), n, &k, &h, &sid);
         let signature = self.world.sign(&n.host_key, &host, &h);
         Ok(DhReply {
             host_key: host,
@@ -864,6 +1014,11 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             return;
         };
         self.receive_epoch += 1;
+        // Strict KEX section 3.3: the sequence restarts at every NEWKEYS.
+        self.receive_sequence = restart(self.strict, self.receive_sequence);
+        self.receive_keys_at = self.receive_sequence;
+        // RFC 8308 section 2.4: the client's EXT_INFO is the next packet.
+        self.ext_info = ext_info_at_newkeys(self.ext_info);
         self.receive_material = Some(keys);
         if let Some(x) = &mut self.exchange {
             x.received_newkeys = true;
@@ -871,21 +1026,54 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         self.finish_exchange();
     }
 
-    /// RFC 4253 sections 6.4, 7.1, 11 (`SshSpec.receive`): every packet
-    /// advances the receive sequence; the discarded guess does nothing more.
+    /// RFC 4253 sections 6.4, 7.1, 9, 11, RFC 4344 section 3.1
+    /// (`SshSpec.receive`): take the packet, then start an exchange if
+    /// rekeying is now due, without waiting for a send or a tick.
     pub(crate) fn receive(&mut self, message: Msg<B, W::Num>, payload: B) {
+        self.receive_packet(message, payload);
+        if !self.closed && self.rekey_due() && self.exchange.is_none() {
+            self.begin_exchange();
+        }
+    }
+
+    /// RFC 4253 sections 6.4, 7.1, 11 (`SshSpec.receivePacket`): every
+    /// packet advances the receive sequence; the discarded guess does
+    /// nothing more. Under strict KEX (section 3.2), a message outside the
+    /// exchange before the first NEWKEYS ends the connection.
+    fn receive_packet(&mut self, message: Msg<B, W::Num>, payload: B) {
         let sequence = self.receive_sequence;
         self.receive_sequence = self.receive_sequence.wrapping_add(1);
+        if self.strict_refuses(message.number()) {
+            self.disconnect(PROTOCOL_ERROR);
+            return;
+        }
+        let ext_info = self.ext_info;
+        self.ext_info = ext_info_after(ext_info);
         if let Some(x) = &mut self.exchange {
             if x.skip_next {
                 x.skip_next = false;
                 return;
             }
         }
-        self.receive_message(message, payload, sequence);
+        self.receive_message(message, payload, sequence, ext_info);
     }
 
-    fn receive_message(&mut self, message: Msg<B, W::Num>, payload: B, sequence: u32) {
+    /// Strict KEX section 3.2 (`SshSpec.strictRefuses`): a message outside
+    /// the exchange before the first NEWKEYS received.
+    fn strict_refuses(&self, number: u8) -> bool {
+        match self.strict {
+            Strict::Off => false,
+            Strict::On => self.receive_material.is_none() && !initial_kex_message(number),
+        }
+    }
+
+    fn receive_message(
+        &mut self,
+        message: Msg<B, W::Num>,
+        payload: B,
+        sequence: u32,
+        ext_info: ExtInfo,
+    ) {
         match message {
             Msg::Disconnect { reason, .. } => self.stop(reason),
             Msg::Ignore { .. } => {}
@@ -899,20 +1087,36 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             Msg::Kexinit(k) => self.receive_kexinit(k, payload),
             Msg::KexdhInit { e } => self.receive_dh(e),
             Msg::Newkeys => self.receive_newkeys(),
-            message => self.queue_inbound(message, payload, sequence),
+            message => self.receive_other(message, payload, sequence, ext_info),
         }
+    }
+
+    /// RFC 8308 sections 2.2, 2.4 (`SshSpec.receive`): a message number 7
+    /// right after the client's first NEWKEYS, when our first KEXINIT listed
+    /// "ext-info-s", is the client's EXT_INFO. Every service message,
+    /// that one included, waits in the inbox.
+    fn receive_other(
+        &mut self,
+        message: Msg<B, W::Num>,
+        payload: B,
+        sequence: u32,
+        ext_info: ExtInfo,
+    ) {
+        let place = place_of(ext_info, message.number());
+        self.queue_inbound(message, payload, sequence, place);
     }
 
     /// RFC 4253 sections 7.1, 7.3 (`SshSpec.receive`): a service message
     /// waits in the inbox, marked with whether service traffic was allowed
-    /// when it arrived.
-    fn queue_inbound(&mut self, message: Msg<B, W::Num>, payload: B, sequence: u32) {
+    /// when it arrived and whether it came as the client's EXT_INFO.
+    fn queue_inbound(&mut self, message: Msg<B, W::Num>, payload: B, sequence: u32, place: Place) {
         let service_allowed = self.may_receive_service();
         let _ = self.inbox.push(crate::engine::Inbound {
             message,
             payload,
             sequence,
             service_allowed,
+            place,
         });
     }
 
@@ -1000,6 +1204,8 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
         x.sent_newkeys = true;
         let material = self.exchange_material();
         self.send_epoch += 1;
+        // Strict KEX section 3.3: the sequence restarts at every NEWKEYS.
+        self.send_sequence = restart(self.strict, self.send_sequence);
         self.send_material = material;
         self.key_since = self.now;
         self.transmitted = 0;

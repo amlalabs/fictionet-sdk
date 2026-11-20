@@ -4,7 +4,9 @@ import SshCapacity
 
 RFC 4251 section 9.3.3: "peers MUST rekey before a wrap of the sequence
 numbers". RFC 4253 section 6.4 lets the sequence number wrap after 2^32
-packets and never resets it, so a number may come round again only under
+packets and never resets it, and strict KEX (draft-miller-sshm-strict-kex-01
+section 3.3) resets it to zero at every NEWKEYS; either way a number may come
+round again only under
 other keys. The engine counts the packets stamped under its current sending
 keys (`State.sentUnderKeys`) and stamps only while the count is below
 `packetLimit` = 2^32: the flushes stop when only the last number is left
@@ -19,7 +21,8 @@ the adapter drains carry the same epoch and sequence number
 * `Stamped s t`: from `s` to `t` the output queue gains only packets that
   `emit` stamps while the count is below the limit, or loses entries; the
   counters move only by `emit` and by our NEWKEYS (the epoch moves up by one
-  and the count restarts at zero).
+  and the count restarts at zero; under strict KEX the sequence restarts at
+  zero too).
 * `stamped_*`: every helper the engine steps use is `Stamped`, and so is every
   engine step but the drain of the output queue (`step_stamped`).
 * `Fresh H s`: the packets drained so far (`H`) and those still queued are
@@ -71,7 +74,7 @@ inductive Stamped : State → State → Prop where
       (count : t.sentUnderKeys = s.sentUnderKeys) : Stamped s t
   | emit (s : State) (m : Message) (below : s.sentUnderKeys < packetLimit) :
       Stamped s (emit s m)
-  | rekey (s t : State) (out : t.output = s.output) (seq : t.sendSequence = s.sendSequence)
+  | rekey (s t : State) (out : t.output = s.output)
       (epoch : t.sendEpoch = s.sendEpoch + 1) (count : t.sentUnderKeys = 0) : Stamped s t
   | trans (s u t : State) : Stamped s u → Stamped u t → Stamped s t
 
@@ -157,7 +160,17 @@ theorem stamped_receiveKexinit (c : Config) (s : State) (k : KexInit) (payload :
   unfold receiveKexinit
   try dsimp only
   generalize (if s.exchange.isNone then beginExchange c s else s) = u at first ⊢
-  refine first.then ?_
+  -- Strict KEX: the markers of the first KEXINITs leave the wire alone.
+  have second : Stamped u (firstKexinitRefused u k).2 := by
+    unfold firstKexinitRefused firstKexinit
+    split
+    · exact Stamped.refl _
+    · dsimp only
+      split <;> split <;> keep_wire
+  generalize firstKexinitRefused u k = f at second ⊢
+  obtain ⟨r, v⟩ := f
+  refine first.then (second.then ?_)
+  dsimp only
   repeat' stamp_step
   stamp_rest
 
@@ -181,17 +194,26 @@ macro "receive_leaf" : tactic => `(tactic| first
   | after_fields (stamped_receiveNewkeys _)
   | (split <;> keep_wire))
 
+theorem stamped_receiveMessage (c : Config) (s : State) (p : Received) (seq : UInt32)
+    (e : ExtInfo) : Stamped s (receiveMessage c s p seq e) := by
+  unfold receiveMessage
+  cases p.message <;> dsimp only
+  all_goals receive_leaf
+
+theorem stamped_rekeyOnReceipt (c : Config) (s : State) : Stamped s (rekeyOnReceipt c s) := by
+  unfold rekeyOnReceipt
+  split
+  · exact stamped_beginExchange _ _
+  · exact Stamped.refl _
+
 theorem stamped_receive (c : Config) (s : State) (p : Received) :
     Stamped s (SshSpec.receive c s p) := by
   unfold SshSpec.receive
-  dsimp only
-  split
-  · split
-    · keep_wire
-    · cases p.message <;> dsimp only
-      all_goals receive_leaf
-  · cases p.message <;> dsimp only
-    all_goals receive_leaf
+  refine Stamped.then ?_ (stamped_rekeyOnReceipt _ _)
+  apply receivePacket_cases c s p (Stamped s)
+  · exact (stamped_disconnect _ _).pre rfl rfl rfl rfl
+  · intro x _ _; keep_wire
+  · exact (stamped_receiveMessage _ _ _ _ _).pre rfl rfl rfl rfl
 
 end
 
@@ -202,7 +224,7 @@ theorem stamped_sentEffects (c : Config) (s : State) (m : Message) :
   all_goals repeat' first
     | after_fields (stamped_receiveDh _ _ _)
     | (refine Stamped.then ?_ (stamped_finishExchange _)
-       exact Stamped.rekey _ _ rfl rfl rfl rfl)
+       exact Stamped.rekey _ _ rfl rfl rfl)
     | after_fields (stamped_putChannel _ _)
     | stamp_step
   stamp_rest
@@ -474,7 +496,7 @@ theorem stamped_mono {s t : State} (h : Stamped s t) :
   induction h with
   | keep s t _ _ epoch count => exact Or.inr ⟨epoch, by omega⟩
   | emit s m _ => exact Or.inr ⟨rfl, by show s.sentUnderKeys ≤ s.sentUnderKeys + 1; omega⟩
-  | rekey s t _ _ epoch _ => exact Or.inl (by omega)
+  | rekey s t _ epoch _ => exact Or.inl (by omega)
   | trans s u t _ _ ih1 ih2 =>
     rcases ih1 with a | ⟨a, b⟩ <;> rcases ih2 with c | ⟨d, e⟩
     · exact Or.inl (by omega)
@@ -558,7 +580,7 @@ theorem stamped_fresh {s t : State} (h : Stamped s t) : ∀ H, Fresh H s → Fre
         rw [sq] at hj
         have := s.sendSequence.toNat_lt
         omega
-  | rekey s t out seq epoch count =>
+  | rekey s t out epoch count =>
     intro H f
     refine ⟨by rw [count]; exact Nat.zero_le _, ?_, by rw [out]; exact f.apart⟩
     intro p mem
