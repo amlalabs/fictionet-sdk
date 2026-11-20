@@ -24,4 +24,69 @@ namespace fictionet_proto_jose
 structure jwk.PublicJwk where
   x : Array Std.U8 32#usize
 
+/-- [fictionet_proto_jose::jwk::{impl core::clone::Clone for fictionet_proto_jose::jwk::PublicJwk}::clone]:
+    Source: 'protocols/jose/src/jwk.rs'
+    Visibility: public -/
+def jwk.PublicJwk.Insts.CoreCloneClone.clone
+  (self : jwk.PublicJwk) : Result jwk.PublicJwk := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_jose::jwk::{impl core::clone::Clone for fictionet_proto_jose::jwk::PublicJwk}]
+    Source: 'protocols/jose/src/jwk.rs' -/
+@[reducible]
+def jwk.PublicJwk.Insts.CoreCloneClone : core.clone.Clone jwk.PublicJwk := {
+  clone := jwk.PublicJwk.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_jose::jwk::{impl core::marker::Copy for fictionet_proto_jose::jwk::PublicJwk}]
+    Source: 'protocols/jose/src/jwk.rs' -/
+@[reducible]
+def jwk.PublicJwk.Insts.CoreMarkerCopy : core.marker.Copy jwk.PublicJwk := {
+  cloneInst := jwk.PublicJwk.Insts.CoreCloneClone
+}
+
+/-- [fictionet_proto_jose::jwk::{impl core::cmp::PartialEq<fictionet_proto_jose::jwk::PublicJwk> for fictionet_proto_jose::jwk::PublicJwk}::eq]:
+    Source: 'protocols/jose/src/jwk.rs'
+    Visibility: public -/
+def jwk.PublicJwk.Insts.CoreCmpPartialEqPublicJwk.eq
+  (self : jwk.PublicJwk) (other : jwk.PublicJwk) : Result Bool := do
+  core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 self.x other.x
+
+/-- Trait implementation: [fictionet_proto_jose::jwk::{impl core::cmp::PartialEq<fictionet_proto_jose::jwk::PublicJwk> for fictionet_proto_jose::jwk::PublicJwk}]
+    Source: 'protocols/jose/src/jwk.rs' -/
+@[reducible]
+def jwk.PublicJwk.Insts.CoreCmpPartialEqPublicJwk : core.cmp.PartialEq
+  jwk.PublicJwk jwk.PublicJwk := {
+  eq := jwk.PublicJwk.Insts.CoreCmpPartialEqPublicJwk.eq
+}
+
+/-- [fictionet_proto_jose::jwk::{impl core::cmp::Eq for fictionet_proto_jose::jwk::PublicJwk}::assert_fields_are_eq]:
+    Source: 'protocols/jose/src/jwk.rs'
+    Visibility: public -/
+def jwk.PublicJwk.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : jwk.PublicJwk) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_jose::jwk::{impl core::cmp::Eq for fictionet_proto_jose::jwk::PublicJwk}]
+    Source: 'protocols/jose/src/jwk.rs' -/
+@[reducible]
+def jwk.PublicJwk.Insts.CoreCmpEq : core.cmp.Eq jwk.PublicJwk := {
+  partialEqInst := jwk.PublicJwk.Insts.CoreCmpPartialEqPublicJwk
+  assert_fields_are_eq := jwk.PublicJwk.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- Trait implementation: [fictionet_proto_jose::jwk::{impl core::marker::StructuralPartialEq for fictionet_proto_jose::jwk::PublicJwk}]
+    Source: 'protocols/jose/src/jwk.rs' -/
+@[reducible]
+def jwk.PublicJwk.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq jwk.PublicJwk := {
+}
+
+/-- [fictionet_proto_jose::jwk::Jwk]
+    Source: 'protocols/jose/src/jwk.rs'
+    Visibility: public -/
+structure jwk.Jwk where
+  «public» : jwk.PublicJwk
+  d : Option (Array Std.U8 32#usize)
+
 end fictionet_proto_jose

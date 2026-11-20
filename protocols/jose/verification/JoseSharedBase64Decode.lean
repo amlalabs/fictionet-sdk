@@ -3,7 +3,7 @@ module
 public import WirePrelude
 public import JoseBase64
 public import JoseDecodeSound
-public import FictionetProtoJose.Groups.indexed_JsonBase64_Insts_Fictionet_proto_joseCompactBase64Url
+public import FictionetProtoJose.Groups.indexed_JsonBase64
 import all FictionetProtoJose.Groups.indexed_JsonBase64_Insts_Fictionet_proto_joseCompactBase64Url_decode
 public import JsonProtoSpec.Base64Refines
 import all JsonProtoSpec.Base64

@@ -5,8 +5,11 @@ public import FictionetProtoJson.Groups.Node_first_child
 public import FictionetProtoJson.Groups.Node_impl_name
 public import FictionetProtoJson.Groups.Node_next_sibling
 public import FictionetProtoJose.Groups.indexed_IndexedObject
-public import FictionetProtoJose.Groups.indexed_IndexedObject_node
-public import FictionetProtoJose.Groups.indexed_ascii_eq_loop
+public import FictionetProtoJose.Groups.json_Kind
+public import FictionetProtoJose.Groups.indexed_hex
+public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_strings_loop
+public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_span
+public import FictionetProtoJose.Groups.indexed_IndexedObject_Insts_Fictionet_proto_joseJsonJsonObject_kind
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -75,5 +78,24 @@ def indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.member
     let cursor ← fictionet_proto_json.Node.first_child root
     indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.member_loop
       cursor self source «name»
+
+/-- Trait implementation: [fictionet_proto_jose::indexed::{impl fictionet_proto_jose::json::JsonObject for fictionet_proto_jose::indexed::IndexedObject<VALUES>}]
+    Source: 'protocols/jose/src/indexed.rs' -/
+@[reducible]
+def indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject (VALUES :
+  Std.Usize) : json.JsonObject (indexed.IndexedObject VALUES) := {
+  member :=
+    indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.member
+  kind := indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.kind
+  span := indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.span
+  strings :=
+    indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.strings
+  string_eq :=
+    indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.string_eq
+  copy_string :=
+    indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.copy_string
+  has_string :=
+    indexed.IndexedObject.Insts.Fictionet_proto_joseJsonJsonObject.has_string
+}
 
 end fictionet_proto_jose

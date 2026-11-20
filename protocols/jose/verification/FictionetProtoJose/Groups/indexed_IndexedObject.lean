@@ -26,4 +26,16 @@ structure indexed.IndexedObject (VALUES : Std.Usize) where
   nodes : Array fictionet_proto_json.Node VALUES
   count : Std.Usize
 
+/-- [fictionet_proto_jose::indexed::{fictionet_proto_jose::indexed::IndexedObject<VALUES>}::node]:
+    Source: 'protocols/jose/src/indexed.rs' -/
+def indexed.IndexedObject.node
+  {VALUES : Std.Usize} (self : indexed.IndexedObject VALUES)
+  (index : Std.Usize) :
+  Result (Option fictionet_proto_json.Node)
+  := do
+  if index >= self.count
+  then ok none
+  else let n ← Array.index_usize self.nodes index
+       ok (some n)
+
 end fictionet_proto_jose
