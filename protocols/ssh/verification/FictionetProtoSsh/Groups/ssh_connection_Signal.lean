@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
+public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
+public import FictionetProtoSsh.Groups.ssh_Error
+public import FictionetProtoSsh.Groups.ssh_connection_signal_byte
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -23,15 +26,103 @@ noncomputable section
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::Signal]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 structure ssh_connection.Signal where
   «name» : fictionet_codec.parse.Span
 
-/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Signal}::CODEC::At]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[discriminant isize]
-inductive ssh_connection.Signal.CODEC.At where
-| «name» : ssh_connection.Signal.CODEC.At
+/-- [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::Signal}::clone]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.Signal.Insts.CoreCloneClone.clone
+  (self : ssh_connection.Signal) : Result ssh_connection.Signal := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::Signal}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+def ssh_connection.Signal.Insts.CoreCloneClone : core.clone.Clone
+  ssh_connection.Signal := {
+  clone := ssh_connection.Signal.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::Signal}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+def ssh_connection.Signal.Insts.CoreMarkerCopy : core.marker.Copy
+  ssh_connection.Signal := {
+  cloneInst := ssh_connection.Signal.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::Signal}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+def ssh_connection.Signal.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq ssh_connection.Signal := {
+}
+
+/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Signal> for fictionet_proto_ssh::ssh_connection::Signal}::eq]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.Signal.Insts.CoreCmpPartialEqSignal.eq
+  (self : ssh_connection.Signal) (other : ssh_connection.Signal) :
+  Result Bool
+  := do
+  fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.name other.name
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::Signal> for fictionet_proto_ssh::ssh_connection::Signal}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+impl_def ssh_connection.Signal.Insts.CoreCmpPartialEqSignal :
+  core.cmp.PartialEq ssh_connection.Signal ssh_connection.Signal := {
+  eq := ssh_connection.Signal.Insts.CoreCmpPartialEqSignal.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    ssh_connection.Signal.Insts.CoreCmpPartialEqSignal
+}
+
+/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::Signal}::assert_fields_are_eq]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.Signal.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : ssh_connection.Signal) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::Signal}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+def ssh_connection.Signal.Insts.CoreCmpEq : core.cmp.Eq ssh_connection.Signal
+  := {
+  partialEqInst := ssh_connection.Signal.Insts.CoreCmpPartialEqSignal
+  assert_fields_are_eq :=
+    ssh_connection.Signal.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Signal}::parse]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.Signal.parse
+  (source : Slice Std.U8) («at» : Std.Usize) :
+  Result (core.result.Result (ssh_connection.Signal × Std.Usize) ssh.Error)
+  := do
+  let r ← ssh_connection.signal source «at»
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let («name», at1) := val
+    ok (core.result.Result.Ok ({ «name» }, at1))
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (ssh_connection.Signal × Std.Usize) (core.convert.FromSame ssh.Error)
+      residual
+
+/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::Signal}::write]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.Signal.write
+  (self : ssh_connection.Signal) (input : Slice Std.U8) (out : Slice Std.U8)
+  («at» : Std.Usize) :
+  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
+  := do
+  ssh_connection.put_signal input self.name out «at»
 
 end fictionet_proto_ssh

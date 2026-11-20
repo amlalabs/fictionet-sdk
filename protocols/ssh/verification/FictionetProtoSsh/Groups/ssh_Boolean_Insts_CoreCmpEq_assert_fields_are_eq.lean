@@ -24,14 +24,14 @@ noncomputable section
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Boolean}::assert_fields_are_eq]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs'
+    Source: 'protocols/ssh/src/ssh.rs'
     Visibility: public -/
 def ssh.Boolean.Insts.CoreCmpEq.assert_fields_are_eq
   (self : ssh.Boolean) : Result Unit := do
   ok ()
 
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::Eq for fictionet_proto_ssh::ssh::Boolean}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
 def ssh.Boolean.Insts.CoreCmpEq : core.cmp.Eq ssh.Boolean := {
   partialEqInst := ssh.Boolean.Insts.CoreCmpPartialEqBoolean

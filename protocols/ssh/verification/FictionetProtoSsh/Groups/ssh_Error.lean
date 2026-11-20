@@ -2,11 +2,6 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
-public import FictionetCodec.Groups.layout_Tail
-public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoSsh.Groups.ssh_authentication_Request
-public import FictionetProtoSsh.Groups.ssh_Content
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,6 +28,7 @@ namespace fictionet_proto_ssh
 @[discriminant isize]
 inductive ssh.Error where
 | Shape : fictionet_codec.error.Flaw → ssh.Error
+| Room : ssh.Error
 | Length : ssh.Error
 | Padding : ssh.Error
 | Version : ssh.Error
@@ -42,40 +38,27 @@ inductive ssh.Error where
 | Mpint : ssh.Error
 | Reserved : ssh.Error
 
-/-- [fictionet_proto_ssh::ssh::ContentState]
+/-- [fictionet_proto_ssh::ssh::check_mpint]:
     Source: 'protocols/ssh/src/ssh.rs' -/
-structure ssh.ContentState where
-  result : core.result.Result Unit ssh.Error
-  kind : ssh.Content
-  count : Std.Usize
-  name_len : Std.Usize
-  «at» : Bool
-  last : Std.U8
-  first : Std.U8
-  subtag : Bool
-  part_len : Std.U8
-  continuation : Std.U8
-  low : Std.U8
-  high : Std.U8
-
-/-- [fictionet_proto_ssh::ssh::ReadOctets]
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-structure ssh.ReadOctets where
-  state : ssh.ContentState
-  length : Std.U32
-  header : Std.U8
-  limit : Std.Usize
-  done : Bool
-  out : Option (core.result.Result (fictionet_codec.parse.Fed
-    fictionet_codec.parse.Span) ssh.Error)
-
-/-- [fictionet_proto_ssh::ssh::authentication::{fictionet_proto_ssh::ssh::authentication::Request}::CODEC::Parts]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/authentication.rs'
-    Visibility: public -/
-@[reducible]
-def ssh.authentication.Request.CODEC.Parts :=
-  (ssh.ReadOctets × (ssh.ReadOctets × (ssh.ReadOctets ×
-  (fictionet_codec.layout.Tail × Unit))))
+def ssh.check_mpint
+  (data : Slice Std.U8) : Result (core.result.Result Unit ssh.Error) := do
+  let i := Slice.len data
+  if i >= 2#usize
+  then
+    let first ← Slice.index_usize data 0#usize
+    let second ← Slice.index_usize data 1#usize
+    if ((first = 0#u8) && (second < 128#u8)) || ((first = 255#u8) && (second >=
+      128#u8))
+    then ok (core.result.Result.Err ssh.Error.Mpint)
+    else ok (core.result.Result.Ok ())
+  else
+    let i1 := Slice.len data
+    if i1 = 1#usize
+    then
+      let i2 ← Slice.index_usize data 0#usize
+      if i2 = 0#u8
+      then ok (core.result.Result.Err ssh.Error.Mpint)
+      else ok (core.result.Result.Ok ())
+    else ok (core.result.Result.Ok ())
 
 end fictionet_proto_ssh

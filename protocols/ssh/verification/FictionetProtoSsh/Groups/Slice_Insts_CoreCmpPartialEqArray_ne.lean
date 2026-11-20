@@ -21,6 +21,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_ssh
+
 /-- [core::array::equality::{impl core::cmp::PartialEq<[U; N]> for [T]}::ne]:
     Source: '/rustc/library/core/src/array/equality.rs'
     Name pattern: [core::array::equality::{core::cmp::PartialEq<[@T], [@U; @N]>}::ne]

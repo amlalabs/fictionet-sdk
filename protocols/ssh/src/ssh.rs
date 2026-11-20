@@ -3,23 +3,25 @@
 //! Includes DISCONNECT, IGNORE,
 //! UNIMPLEMENTED, DEBUG, `SERVICE_REQUEST`, `SERVICE_ACCEPT`, KEXINIT and NEWKEYS.
 //! RFC 4253 sections 4 through 7, 10 and 11; its field encodings are the
-//! SSH architecture data types referenced by that specification.
+//! SSH architecture data types of RFC 4251 section 5.
 //!
-//! Layout payload spans count from the outer message's first byte. Readers
-//! retain no payload; the caller retains the input if it needs those bytes.
-//! Cookies are supplied by the caller, which is
+//! A message is read from a byte slice at an offset: fixed fields are
+//! `fictionet-pz` structs, and each string is a uint32 length and a span
+//! of content checked in one pass. Spans count from the start of the
+//! input; readers retain no payload, so the caller keeps the input if it
+//! needs those bytes. A message is written into a byte slice at an offset,
+//! its spans read from the input they count in, after the same content
+//! checks as reading. Cookies are supplied by the caller, which is
 //! responsible for randomness.
 
-use core::marker::PhantomData;
-
-use fictionet_codec::emit::{PutArray, PutBytes, PutUint, room};
-use fictionet_codec::layout::{Layout, span_at};
-use fictionet_codec::parse::Span;
-use fictionet_codec::parse::{Be, Bytewise, Uint, UintError};
-use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
-use fictionet_core::Piece;
+use fictionet_codec::emit::{PutBytes, room};
+use fictionet_codec::layout::span_at;
+use fictionet_codec::parse::{Bytewise, Span};
+use fictionet_codec::view::{Name, Place, View};
+use fictionet_codec::{Emit, Fed, Flaw, Parse};
 use fictionet_core::{SM, Source, Time};
+use fictionet_pz::network_endian::{U32, U64};
+use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
 pub mod authentication;
 pub mod exchange;
@@ -79,8 +81,12 @@ pub mod msg {
 /// Failures reading or writing SSH wire structures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
-    /// A field could not be parsed or emitted.
+    /// A field could not be parsed or emitted: `Flaw::Cut` when the input
+    /// ends inside a message, `Flaw::Tag` for a message number with no
+    /// message.
     Shape(Flaw),
+    /// The output has no room for the message.
+    Room,
     /// A packet or field has an invalid length.
     Length,
     /// The packet padding is invalid.
@@ -106,16 +112,11 @@ impl From<Flaw> for Error {
     }
 }
 
-impl From<UintError> for Error {
-    fn from(error: UintError) -> Self {
-        Self::Shape(error.into())
-    }
-}
-
 impl core::fmt::Display for Error {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(match self {
             Self::Shape(_) => "incomplete or malformed SSH field",
+            Self::Room => "no room for the SSH message",
             Self::Length => "SSH length outside its limit",
             Self::Padding => "invalid SSH padding",
             Self::Version => "invalid SSH identification",
@@ -130,708 +131,1079 @@ impl core::fmt::Display for Error {
 
 impl core::error::Error for Error {}
 
-/// The content rules of a length-prefixed SSH field.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Content {
-    Binary,
-    Utf8,
-    Name,
-    Names,
-    Language,
-    Languages,
-    Mpint,
-}
+/// The error for input that ends inside a message.
+const CUT: Error = Error::Shape(Flaw::Cut);
 
-/// Incremental content validation, including characters cut inside UTF-8.
-#[derive(Clone, Copy, Debug)]
-struct ContentState {
-    result: Result<(), Error>,
-    kind: Content,
-    count: usize,
-    name_len: usize,
-    at: bool,
-    last: u8,
-    first: u8,
-    subtag: bool,
-    part_len: u8,
-    continuation: u8,
-    low: u8,
-    high: u8,
-}
+// Readers take the whole input and the offset to read at, and give the
+// value and the offset after it. Spans count from the start of the input.
 
-impl ContentState {
-    const fn new(kind: Content) -> Self {
-        Self {
-            result: Ok(()),
-            kind,
-            count: 0,
-            name_len: 0,
-            at: false,
-            last: 0,
-            first: 0,
-            subtag: false,
-            part_len: 0,
-            continuation: 0,
-            low: 0x80,
-            high: 0xbf,
-        }
-    }
-
-    const fn finish_name(&self) -> Result<(), Error> {
-        if self.name_len == 0
-            || (matches!(self.kind, Content::Language | Content::Languages) && self.part_len == 0)
-            || (matches!(self.kind, Content::Name | Content::Names) && self.last == b'@')
-        {
-            Err(Error::Name)
-        } else {
-            Ok(())
-        }
-    }
-
-    const fn finish(&self) -> Result<(), Error> {
-        match self.kind {
-            Content::Utf8 if self.continuation != 0 => Err(Error::Utf8),
-            Content::Name => self.finish_name(),
-            Content::Names | Content::Language | Content::Languages if self.count != 0 => {
-                self.finish_name()
-            }
-            Content::Mpint if self.count == 1 && self.first == 0 => Err(Error::Mpint),
-            _ => Ok(()),
-        }
-    }
-}
-
-/// A string reader holds a length and validation state, never its content.
-#[derive(Clone, Copy, Debug)]
-pub struct ReadOctets {
-    state: ContentState,
-    length: u32,
-    header: u8,
-    limit: usize,
-    done: bool,
-    out: Option<Result<Fed<Span>, Error>>,
-}
-
-impl ReadOctets {
-    const fn new(kind: Content, limit: usize) -> Self {
-        Self {
-            state: ContentState::new(kind),
-            length: 0,
-            header: 0,
-            limit,
-            done: false,
-            out: None,
-        }
-    }
-
-    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        if self.header < 4 {
-            self.length = (self.length << 8) | u32::from(byte);
-            self.header = self.header.saturating_add(1);
-            if self.header < 4 {
-                return Ok(());
-            }
-            if usize::try_from(self.length).map_err(|_| Error::Length)? > self.limit {
-                return Err(Error::Length);
-            }
-        } else {
-            self.state.step(Time(0), &mut Piece::new([byte]));
-            self.state.result?;
-        }
-        self.finish_byte()
-    }
-
-    fn finish_byte(&mut self) -> Result<(), Error> {
-        let length = usize::try_from(self.length).map_err(|_| Error::Length)?;
-        if self.state.count == length {
-            self.state.finish()?;
-            let end = length.checked_add(4).ok_or(Error::Length)?;
-            self.done = true;
-            self.out = Some(Ok(Fed::Last(Span { start: 4, end })));
-        }
-        Ok(())
-    }
-}
-
-impl Bytewise for ReadOctets {
-    fn full(&self) -> bool {
-        self.done || self.out.is_some()
-    }
-
-    fn byte(&mut self, byte: u8) {
-        if self.full() {
-            return;
-        }
-        if let Err(error) = self.advance_byte(byte) {
-            self.done = true;
-            self.out = Some(Err(error));
-        }
-    }
-
-    /// Takes the content octets in `bytes` up to the end of the string at
-    /// once: binary content is counted, and every other kind is checked
-    /// with the rules `byte` applies, a plain run
-    /// (`ContentState::plain_run`) or an octet at a time. The last octet
-    /// goes through `byte`, which ends the string when it is the last one.
-    fn run(&mut self, bytes: &[u8]) -> usize {
-        if self.full() || self.header != 4 {
-            return 0;
-        }
-        let Ok(length) = usize::try_from(self.length) else {
-            return 0;
-        };
-        let count = bytes.len().min(length.saturating_sub(self.state.count));
-        let Some(part) = bytes.get(..count) else {
-            return 0;
-        };
-        let Some((last, before)) = part.split_last() else {
-            return 0;
-        };
-        if self.state.kind == Content::Binary {
-            self.state.count = self.state.count.saturating_add(before.len());
-        } else {
-            let mut at = 0usize;
-            while at < before.len() {
-                let Some(rest) = before.get(at..) else {
-                    break;
-                };
-                at = at.saturating_add(self.state.plain_run(rest));
-                let Some(&byte) = before.get(at) else {
-                    break;
-                };
-                at = at.saturating_add(1);
-                if let Err(error) = self.state.advance_byte(byte) {
-                    self.state.result = Err(error);
-                    self.done = true;
-                    self.out = Some(Err(error));
-                    return at;
-                }
-            }
-        }
-        self.byte(*last);
-        count
-    }
-}
-impl SM<u8> for ReadOctets {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Span>, Error>> for ReadOctets {
-    fn next(&mut self) -> Option<Result<Fed<Span>, Error>> {
-        self.out.take()
-    }
-}
-impl Parse for ReadOctets {
-    type Out = Span;
-    type Error = Error;
-    fn end(&mut self) -> Result<(), Error> {
-        if self.done || self.header == 0 {
-            Ok(())
-        } else {
-            Err(Flaw::Cut.into())
-        }
-    }
-    fn reset(&mut self) {
-        *self = Self::new(self.state.kind, self.limit);
-    }
-    fn show<V: View>(&self, found: &Span, place: Place<'_>, view: &mut V) {
-        let start = place.at.end.saturating_sub(found.end);
-        view.open(Name::Is("string"), span_at(start, found.end));
-        view.field(
-            Name::Is("length"),
-            span_at(start, 4),
-            Value::Number(found.len() as u128),
-        );
-        let data = span_at(start.saturating_add(4), found.len());
-        view.field(Name::Is("data"), data, place.bytes(data));
-        view.close();
-    }
-}
-
-/// Writes a string's derived length followed by its borrowed content.
-#[derive(Clone, Copy, Debug)]
-pub struct PutOctets<'a> {
-    length: PutArray<4>,
-    data: PutBytes<'a>,
-}
-
-impl Emit for PutOctets<'_> {
-    fn emit(&mut self, out: &mut [u8]) -> (usize, bool) {
-        let (head, done) = self.length.emit(out);
-        if !done {
-            return (head, false);
-        }
-        let (data, done) = self.data.emit(room(out, head));
-        (head.saturating_add(data), done)
-    }
-}
-
-// Each field type is a codec layout, so the message declarations below use
-// the same content rules on input and output.
-macro_rules! string_type {
-    ($description:literal, $name:ident, $kind:ident, $limit:expr) => {
-        #[doc = $description]
-        pub struct $name;
-        impl<'a> Layout<'a> for $name {
-            type Value = Span;
-            type Error = Error;
-            type Parser = ReadOctets;
-            type Emitter = PutOctets<'a>;
-            const EMPTY: Span = Span::EMPTY;
-            fn parser() -> ReadOctets {
-                ReadOctets::new(Content::$kind, $limit)
-            }
-            fn emitter(value: &Span, bytes: &'a [u8]) -> Result<PutOctets<'a>, Error> {
-                let data = value.of(bytes).ok_or(Flaw::Short)?;
-                if data.len() > $limit {
-                    return Err(Error::Length);
-                }
-                let mut state = ContentState::new(Content::$kind);
-                let mut at = 0usize;
-                while at < data.len() && state.result.is_ok() {
-                    let byte = data.get(at).copied();
-                    state.result = match byte {
-                        Some(byte) => state.advance_byte(byte),
-                        None => Err(Flaw::Short.into()),
-                    };
-                    at = at.saturating_add(1);
-                }
-                state.result?;
-                state.finish()?;
-                let length = u32::try_from(data.len()).map_err(|_| Error::Length)?;
-                Ok(PutOctets {
-                    length: PutArray::new(length.to_be_bytes()),
-                    data: PutBytes::new(data),
-                })
-            }
-            fn size(value: &Span) -> usize {
-                value.len().saturating_add(4)
-            }
-            fn shifted(value: Span, by: usize) -> Result<Span, Flaw> {
-                value.shifted(by).ok_or(Flaw::Long)
-            }
-            fn show<V: View>(value: &Span, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-                view.open(name, span_at(at, Self::size(value)));
-                view.field(
-                    Name::Is("length"),
-                    span_at(at, 4),
-                    Value::Number(value.len() as u128),
-                );
-                let span = span_at(at.saturating_add(4), value.len());
-                let place = Place {
-                    input: bytes,
-                    fed: 0,
-                    at: span,
-                };
-                view.field(Name::Is("data"), span, place.bytes(*value));
-                view.close();
-            }
-        }
-    };
-}
-
-string_type!(
-    "Length-prefixed binary string.",
-    Octets,
-    Binary,
-    MAX_PAYLOAD
-);
-string_type!("Length-prefixed UTF-8 string.", Utf8, Utf8, MAX_TEXT);
-string_type!(
-    "Length-prefixed protocol name.",
-    ServiceName,
-    Name,
-    MAX_NAME
-);
-string_type!(
-    "Length-prefixed list of comma-separated protocol names.",
-    NameList,
-    Names,
-    MAX_NAME_LIST
-);
-string_type!(
-    "Length-prefixed language tag.",
-    Language,
-    Language,
-    MAX_NAME_LIST
-);
-string_type!(
-    "Length-prefixed list of comma-separated language tags.",
-    Languages,
-    Languages,
-    MAX_NAME_LIST
-);
-string_type!(
-    "Length-prefixed signed multiple-precision integer.",
-    Mpint,
-    Mpint,
-    MAX_PAYLOAD
-);
-
-/// The KEXINIT reserved uint32 (RFC 4253 section 7.1).
+/// The octets `span` covers in `source`.
 ///
-/// The field is "0 (reserved for future extension)". A sender writes 0; a
-/// receiver takes any value and keeps it, so the parser is a plain uint32
-/// and only the emitter refuses a nonzero word.
-pub struct Reserved;
-
-impl<'a> Layout<'a> for Reserved {
-    type Value = u32;
-    type Error = Error;
-    type Parser = Uint<4, Be, u32>;
-    type Emitter = PutUint<4, Be>;
-    const EMPTY: u32 = 0;
-    fn parser() -> Self::Parser {
-        Uint::new()
+/// # Errors
+///
+/// `Shape(Span)` when `span` is reversed or runs past `source`.
+#[inline]
+pub const fn part(source: &[u8], span: Span) -> Result<&[u8], Error> {
+    if (span.start > span.end) | (span.end > source.len()) {
+        return Err(Error::Shape(Flaw::Span));
     }
-    fn emitter(value: &u32, _: &'a [u8]) -> Result<Self::Emitter, Error> {
-        if *value != 0 {
+    let (head, _) = source.split_at(span.end);
+    let (_, data) = head.split_at(span.start);
+    Ok(data)
+}
+
+/// Whether `a` and `b` hold the same octets.
+#[must_use]
+pub const fn same(a: &[u8], b: &[u8]) -> bool {
+    let mut equal = a.len() == b.len();
+    let mut at = 0usize;
+    while equal & (at < a.len()) {
+        equal = a[at] == b[at];
+        at += 1;
+    }
+    equal
+}
+
+/// The octet at `at`, and the offset after it.
+///
+/// # Errors
+///
+/// `Shape(Cut)` when `source` ends before it.
+#[inline]
+pub const fn byte(source: &[u8], at: usize) -> Result<(u8, usize), Error> {
+    if at >= source.len() {
+        return Err(CUT);
+    }
+    Ok((source[at], at + 1))
+}
+
+/// A `fictionet-pz` struct at `at`, and the offset after it.
+///
+/// # Errors
+///
+/// `Shape(Cut)` when `source` ends inside it.
+#[inline]
+pub fn fixed<T: FromBytes>(source: &[u8], at: usize) -> Result<(T, usize), Error> {
+    if at > source.len() {
+        return Err(CUT);
+    }
+    let (_, tail) = source.split_at(at);
+    match T::read_from_prefix(tail) {
+        Ok((value, _)) => Ok((value, at + T::SIZE)),
+        Err(_) => Err(CUT),
+    }
+}
+
+/// A uint32 (RFC 4251 section 5) at `at`, and the offset after it.
+///
+/// # Errors
+///
+/// `Shape(Cut)` when `source` ends inside it.
+#[inline]
+pub fn uint32(source: &[u8], at: usize) -> Result<(u32, usize), Error> {
+    let (value, at) = fixed::<Uint32>(source, at)?;
+    Ok((value.value.get(), at))
+}
+
+/// The rest of `source` from `at`, as a field that runs to the end of the
+/// message, and the end.
+#[inline]
+#[must_use]
+pub const fn to_end(source: &[u8], at: usize) -> (Span, usize) {
+    (
+        Span {
+            start: at,
+            end: source.len(),
+        },
+        source.len(),
+    )
+}
+
+/// A string (RFC 4251 section 5) at `at`: a uint32 length, then that many
+/// octets. The content's span and the offset after it.
+///
+/// # Errors
+///
+/// `Length` when the length is over `limit`; `Shape(Cut)` when `source`
+/// ends inside the string.
+#[inline]
+pub fn string(source: &[u8], at: usize, limit: usize) -> Result<(Span, usize), Error> {
+    let (length, at) = uint32(source, at)?;
+    let length = length as usize;
+    if length > limit {
+        return Err(Error::Length);
+    }
+    if source.len() - at < length {
+        return Err(CUT);
+    }
+    let end = at + length;
+    Ok((Span { start: at, end }, end))
+}
+
+/// Whether a name or tag list holds one item or a comma-separated list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Items {
+    One,
+    List,
+}
+
+/// The content rules of a string field (RFC 4251 sections 5 and 6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Content {
+    /// Any octets.
+    Binary,
+    /// UTF-8 text.
+    Utf8,
+    /// One algorithm or service name.
+    Name,
+    /// A name-list: comma-separated names, possibly none.
+    Names,
+    /// One language tag (RFC 3066), or none.
+    Language,
+    /// Comma-separated language tags, possibly none.
+    Languages,
+    /// A minimal two's-complement mpint.
+    Mpint,
+}
+
+impl Content {
+    /// The longest content of this kind.
+    #[must_use]
+    pub const fn limit(self) -> usize {
+        match self {
+            Self::Binary | Self::Mpint => MAX_PAYLOAD,
+            Self::Utf8 => MAX_TEXT,
+            Self::Name => MAX_NAME,
+            Self::Names | Self::Language | Self::Languages => MAX_NAME_LIST,
+        }
+    }
+
+    /// Checks `data` against the rules of this kind.
+    ///
+    /// # Errors
+    ///
+    /// `Utf8`, `Name` or `Mpint` for content that breaks the rules.
+    #[inline]
+    pub const fn check(self, data: &[u8]) -> Result<(), Error> {
+        match self {
+            Self::Binary => Ok(()),
+            Self::Utf8 => check_utf8(data),
+            Self::Name => check_names(data, Items::One),
+            Self::Names => check_names(data, Items::List),
+            Self::Language => check_tags(data, Items::One),
+            Self::Languages => check_tags(data, Items::List),
+            Self::Mpint => check_mpint(data),
+        }
+    }
+}
+
+/// A string field of kind `content` at `at`: the content's span and the
+/// offset after it.
+///
+/// # Errors
+///
+/// As [`string`] with the kind's limit, then as [`Content::check`].
+#[inline]
+pub fn field(source: &[u8], at: usize, content: Content) -> Result<(Span, usize), Error> {
+    let (span, at) = string(source, at, content.limit())?;
+    content.check(part(source, span)?)?;
+    Ok((span, at))
+}
+
+/// Whether the eight octets from `at` are all ASCII; `at + 8` is at most
+/// the length of `data`.
+const fn ascii8(data: &[u8], at: usize) -> bool {
+    let word = u64::from_le_bytes([
+        data[at],
+        data[at + 1],
+        data[at + 2],
+        data[at + 3],
+        data[at + 4],
+        data[at + 5],
+        data[at + 6],
+        data[at + 7],
+    ]);
+    word & 0x8080_8080_8080_8080 == 0
+}
+
+/// UTF-8 (RFC 3629 section 4): no overlong forms, surrogates or values
+/// past U+10FFFF, and no character cut at the end.
+///
+/// # Errors
+///
+/// `Utf8` for anything else.
+pub const fn check_utf8(data: &[u8]) -> Result<(), Error> {
+    // `left` continuation octets are still due, the next in `low..=high`.
+    let mut left = 0u8;
+    let mut low = 0x80u8;
+    let mut high = 0xbfu8;
+    let mut at = 0usize;
+    while at < data.len() {
+        let octet = data[at];
+        if (left == 0) && (data.len() - at >= 8) && ascii8(data, at) {
+            // Eight ASCII octets at once: each is a whole character.
+            at += 7;
+        } else if left > 0 {
+            if (octet < low) | (octet > high) {
+                return Err(Error::Utf8);
+            }
+            left -= 1;
+            low = 0x80;
+            high = 0xbf;
+        } else if octet >= 0x80 {
+            (left, low, high) = match octet {
+                0xc2..=0xdf => (1, 0x80, 0xbf),
+                0xe0 => (2, 0xa0, 0xbf),
+                0xe1..=0xec | 0xee..=0xef => (2, 0x80, 0xbf),
+                0xed => (2, 0x80, 0x9f),
+                0xf0 => (3, 0x90, 0xbf),
+                0xf1..=0xf3 => (3, 0x80, 0xbf),
+                0xf4 => (3, 0x80, 0x8f),
+                _ => return Err(Error::Utf8),
+            };
+        }
+        at += 1;
+    }
+    if left > 0 {
+        return Err(Error::Utf8);
+    }
+    Ok(())
+}
+
+/// Algorithm and service names (RFC 4251 section 6): printable US-ASCII
+/// other than comma, at most 64 octets, and at most one `@` with text on
+/// both sides. A list separates names with commas and may be empty.
+const fn check_names(data: &[u8], items: Items) -> Result<(), Error> {
+    let list = matches!(items, Items::List);
+    let mut name_len = 0usize;
+    let mut domain = false;
+    let mut previous = 0u8;
+    let mut at = 0usize;
+    while at < data.len() {
+        let octet = data[at];
+        if octet == b',' {
+            if !list | (name_len == 0) | (previous == b'@') {
+                return Err(Error::Name);
+            }
+            name_len = 0;
+            domain = false;
+        } else {
+            if (octet < 0x21) | (octet > 0x7e) {
+                return Err(Error::Name);
+            }
+            if octet == b'@' {
+                if domain | (name_len == 0) {
+                    return Err(Error::Name);
+                }
+                domain = true;
+            }
+            name_len += 1;
+            if name_len > MAX_NAME {
+                return Err(Error::Name);
+            }
+        }
+        previous = octet;
+        at += 1;
+    }
+    // An empty list has no names; anything else ends with a whole name.
+    if !(list & data.is_empty()) & ((name_len == 0) | (previous == b'@')) {
+        return Err(Error::Name);
+    }
+    Ok(())
+}
+
+/// Language tags (RFC 3066 section 2.1): subtags of one to eight
+/// characters joined by `-`, the first alphabetic and the rest
+/// alphanumeric. A list separates tags with commas; both may be empty.
+const fn check_tags(data: &[u8], items: Items) -> Result<(), Error> {
+    let list = matches!(items, Items::List);
+    let mut part_len = 0usize;
+    let mut subtag = false;
+    let mut at = 0usize;
+    while at < data.len() {
+        let octet = data[at];
+        if octet == b',' {
+            if !list | (part_len == 0) {
+                return Err(Error::Name);
+            }
+            part_len = 0;
+            subtag = false;
+        } else if octet == b'-' {
+            if part_len == 0 {
+                return Err(Error::Name);
+            }
+            part_len = 0;
+            subtag = true;
+        } else {
+            let letter = ((octet | 0x20) >= b'a') & ((octet | 0x20) <= b'z');
+            let digit = (octet >= b'0') & (octet <= b'9');
+            if !(letter | (subtag & digit)) {
+                return Err(Error::Name);
+            }
+            part_len += 1;
+            if part_len > 8 {
+                return Err(Error::Name);
+            }
+        }
+        at += 1;
+    }
+    if !data.is_empty() & (part_len == 0) {
+        return Err(Error::Name);
+    }
+    Ok(())
+}
+
+/// A minimal two's-complement mpint (RFC 4251 section 5): zero has no
+/// content, and no leading `0x00` or `0xff` octet is redundant.
+const fn check_mpint(data: &[u8]) -> Result<(), Error> {
+    if data.len() >= 2 {
+        let first = data[0];
+        let second = data[1];
+        if ((first == 0) & (second < 0x80)) | ((first == 0xff) & (second >= 0x80)) {
+            return Err(Error::Mpint);
+        }
+    } else if data.len() == 1 && data[0] == 0 {
+        return Err(Error::Mpint);
+    }
+    Ok(())
+}
+
+/// A minimal mpint with a first octet below `0x80`: positive, or zero
+/// written as `0x00` before a high octet.
+///
+/// # Errors
+///
+/// `Mpint` for anything else.
+pub const fn check_positive(data: &[u8]) -> Result<(), Error> {
+    if let Err(error) = check_mpint(data) {
+        return Err(error);
+    }
+    if data.is_empty() || data[0] >= 0x80 {
+        return Err(Error::Mpint);
+    }
+    Ok(())
+}
+
+/// Copies `data` into `out` at `at`; the offset after it.
+///
+/// # Errors
+///
+/// `Room` when `out` has fewer than `data.len()` octets from `at`.
+#[inline]
+pub fn put(out: &mut [u8], at: usize, data: &[u8]) -> Result<usize, Error> {
+    if (at > out.len()) | (out.len() - at < data.len()) {
+        return Err(Error::Room);
+    }
+    let end = at + data.len();
+    out[at..end].copy_from_slice(data);
+    Ok(end)
+}
+
+/// Writes one octet at `at`; the offset after it.
+///
+/// # Errors
+///
+/// `Room` when `at` is past the end of `out`.
+#[inline]
+pub fn put_byte(out: &mut [u8], at: usize, value: u8) -> Result<usize, Error> {
+    put(out, at, &[value])
+}
+
+/// Writes a uint32 at `at`; the offset after it.
+///
+/// # Errors
+///
+/// `Room` as [`put`].
+#[inline]
+pub fn put_uint32(out: &mut [u8], at: usize, value: u32) -> Result<usize, Error> {
+    put(out, at, &value.to_be_bytes())
+}
+
+/// Writes `data` as a string field of kind `content` at `at`: its length
+/// as a uint32, then the octets. The offset after it.
+///
+/// # Errors
+///
+/// `Length` when `data` is longer than the kind's limit, the errors of
+/// [`Content::check`], and `Room` as [`put`].
+#[inline]
+pub fn put_string(
+    out: &mut [u8],
+    at: usize,
+    data: &[u8],
+    content: Content,
+) -> Result<usize, Error> {
+    if data.len() > content.limit() {
+        return Err(Error::Length);
+    }
+    content.check(data)?;
+    let at = put_uint32(out, at, data.len() as u32)?;
+    put(out, at, data)
+}
+
+/// Writes the string field of kind `content` whose content `span` covers
+/// in `input`; the offset after it.
+///
+/// # Errors
+///
+/// `Shape(Span)` for a span outside `input`, and the errors of
+/// [`put_string`].
+#[inline]
+pub fn put_field(
+    input: &[u8],
+    span: Span,
+    out: &mut [u8],
+    at: usize,
+    content: Content,
+) -> Result<usize, Error> {
+    put_string(out, at, part(input, span)?, content)
+}
+
+/// Wire boolean retaining its original byte. SSH booleans accept every
+/// nonzero byte as true; keeping the byte keeps its original
+/// representation. One octet is read with [`byte`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Boolean {
+    /// Zero is false and any nonzero value is true.
+    pub value: u8,
+}
+
+impl Boolean {
+    /// Whether the byte is nonzero.
+    #[must_use]
+    pub const fn is_true(self) -> bool {
+        self.value != 0
+    }
+
+    /// Reads the boolean at `at`, and the offset after it.
+    ///
+    /// # Errors
+    ///
+    /// `Shape(Cut)` when `source` ends before it.
+    #[inline]
+    pub const fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        match byte(source, at) {
+            Ok((value, at)) => Ok((Self { value }, at)),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Writes the boolean's byte at `at`; the offset after it.
+    ///
+    /// # Errors
+    ///
+    /// `Room` when `at` is past the end of `out`.
+    #[inline]
+    pub fn write(self, out: &mut [u8], at: usize) -> Result<usize, Error> {
+        put_byte(out, at, self.value)
+    }
+}
+
+/// Four-byte unsigned SSH integer.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Uint32 {
+    /// The integer, in network order.
+    pub value: U32,
+}
+
+/// Eight-byte unsigned SSH integer.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Uint64 {
+    /// The integer, in network order.
+    pub value: U64,
+}
+
+/// Reason code carried by a disconnect message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DisconnectReason {
+    /// The remote host is denied access.
+    HostNotAllowedToConnect,
+    /// The peer violated the protocol.
+    ProtocolError,
+    /// Key exchange failed.
+    KeyExchangeFailed,
+    /// Message authentication failed.
+    MacError,
+    /// Decompression failed.
+    CompressionError,
+    /// The requested service is unavailable.
+    ServiceNotAvailable,
+    /// The protocol version is unsupported.
+    ProtocolVersionNotSupported,
+    /// The server host key could not be verified.
+    HostKeyNotVerifiable,
+    /// The connection was lost.
+    ConnectionLost,
+    /// The application closed the connection.
+    ByApplication,
+    /// The server cannot accept another connection.
+    TooManyConnections,
+    /// The user canceled authentication.
+    AuthCancelledByUser,
+    /// No authentication method remains available.
+    NoMoreAuthMethodsAvailable,
+    /// The server rejects the supplied user name.
+    IllegalUserName,
+    /// Any other code, kept as sent.
+    Other(u32),
+}
+
+impl DisconnectReason {
+    /// The reason a code names (RFC 4253 section 11.1).
+    #[must_use]
+    pub const fn of(code: u32) -> Self {
+        match code {
+            1 => Self::HostNotAllowedToConnect,
+            2 => Self::ProtocolError,
+            3 => Self::KeyExchangeFailed,
+            5 => Self::MacError,
+            6 => Self::CompressionError,
+            7 => Self::ServiceNotAvailable,
+            8 => Self::ProtocolVersionNotSupported,
+            9 => Self::HostKeyNotVerifiable,
+            10 => Self::ConnectionLost,
+            11 => Self::ByApplication,
+            12 => Self::TooManyConnections,
+            13 => Self::AuthCancelledByUser,
+            14 => Self::NoMoreAuthMethodsAvailable,
+            15 => Self::IllegalUserName,
+            _ => Self::Other(code),
+        }
+    }
+
+    /// The code on the wire.
+    #[must_use]
+    pub const fn code(self) -> u32 {
+        match self {
+            Self::HostNotAllowedToConnect => 1,
+            Self::ProtocolError => 2,
+            Self::KeyExchangeFailed => 3,
+            Self::MacError => 5,
+            Self::CompressionError => 6,
+            Self::ServiceNotAvailable => 7,
+            Self::ProtocolVersionNotSupported => 8,
+            Self::HostKeyNotVerifiable => 9,
+            Self::ConnectionLost => 10,
+            Self::ByApplication => 11,
+            Self::TooManyConnections => 12,
+            Self::AuthCancelledByUser => 13,
+            Self::NoMoreAuthMethodsAvailable => 14,
+            Self::IllegalUserName => 15,
+            Self::Other(code) => code,
+        }
+    }
+}
+
+/// `Ok` when `size` is at most the largest payload.
+///
+/// # Errors
+///
+/// `Length` when it is larger.
+pub const fn fits(size: usize) -> Result<(), Error> {
+    if size <= MAX_PAYLOAD {
+        Ok(())
+    } else {
+        Err(Error::Length)
+    }
+}
+
+/// Opaque body of an unrecognized message: the rest of the payload.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Unknown {
+    /// Remaining bytes after the message tag.
+    pub data: Span,
+}
+
+impl Unknown {
+    /// Reads the body: the rest of `source` from `at`.
+    ///
+    /// # Errors
+    ///
+    /// `Length` when the body and its number are longer than a payload.
+    pub const fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (data, end) = to_end(source, at);
+        let value = Self { data };
+        match value.fits() {
+            Ok(()) => Ok((value, end)),
+            Err(error) => Err(error),
+        }
+    }
+
+    const fn fits(self) -> Result<(), Error> {
+        fits(self.data.len().saturating_add(1))
+    }
+
+    /// Writes the body at `at`, its span read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        self.fits()?;
+        put(out, at, part(input, self.data)?)
+    }
+}
+
+/// Ends the connection with a reason and diagnostic text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Disconnect {
+    /// Protocol disconnect reason code.
+    pub reason: DisconnectReason,
+    /// Human-readable diagnostic text.
+    pub description: Span,
+    /// Language tag for the description.
+    pub language: Span,
+}
+
+impl Disconnect {
+    /// Reads the body at `at`, after the message number.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field, and `Length` when the message is longer
+    /// than a payload.
+    #[inline]
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (code, at) = uint32(source, at)?;
+        let (description, at) = field(source, at, Content::Utf8)?;
+        let (language, at) = field(source, at, Content::Language)?;
+        let value = Self {
+            reason: DisconnectReason::of(code),
+            description,
+            language,
+        };
+        value.fits()?;
+        Ok((value, at))
+    }
+
+    const fn fits(self) -> Result<(), Error> {
+        fits(
+            DISCONNECT_FIXED
+                .saturating_add(self.description.len())
+                .saturating_add(self.language.len()),
+        )
+    }
+
+    /// Writes the body at `at`, its spans read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        self.fits()?;
+        let at = put_uint32(out, at, self.reason.code())?;
+        let at = put_field(input, self.description, out, at, Content::Utf8)?;
+        put_field(input, self.language, out, at, Content::Language)
+    }
+}
+
+/// Message carrying bytes that the receiver discards.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ignore {
+    /// Opaque bytes to ignore.
+    pub data: Span,
+}
+
+impl Ignore {
+    /// Reads the body at `at`, after the message number.
+    ///
+    /// # Errors
+    ///
+    /// The errors of the string, and `Length` past [`MAX_DATA`].
+    #[inline]
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (data, at) = field(source, at, Content::Binary)?;
+        let value = Self { data };
+        value.fits()?;
+        Ok((value, at))
+    }
+
+    const fn fits(self) -> Result<(), Error> {
+        if self.data.len() <= MAX_DATA {
+            Ok(())
+        } else {
+            Err(Error::Length)
+        }
+    }
+
+    /// Writes the body at `at`, its span read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        self.fits()?;
+        put_field(input, self.data, out, at, Content::Binary)
+    }
+}
+
+/// Response to an unrecognized SSH message.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Unimplemented {
+    /// Sequence number of the unrecognized packet.
+    pub sequence: U32,
+}
+
+/// Diagnostic message from the peer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Debug {
+    /// Whether the recipient should display the message.
+    pub always_display: Boolean,
+    /// Diagnostic text.
+    pub message: Span,
+    /// Language tag for the message.
+    pub language: Span,
+}
+
+impl Debug {
+    /// Reads the body at `at`, after the message number.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field, and `Length` when the message is longer
+    /// than a payload.
+    #[inline]
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (always_display, at) = Boolean::parse(source, at)?;
+        let (message, at) = field(source, at, Content::Utf8)?;
+        let (language, at) = field(source, at, Content::Language)?;
+        let value = Self {
+            always_display,
+            message,
+            language,
+        };
+        value.fits()?;
+        Ok((value, at))
+    }
+
+    const fn fits(self) -> Result<(), Error> {
+        fits(
+            DEBUG_FIXED
+                .saturating_add(self.message.len())
+                .saturating_add(self.language.len()),
+        )
+    }
+
+    /// Writes the body at `at`, its spans read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        self.fits()?;
+        let at = self.always_display.write(out, at)?;
+        let at = put_field(input, self.message, out, at, Content::Utf8)?;
+        put_field(input, self.language, out, at, Content::Language)
+    }
+}
+
+/// Requests that the peer start a named service, or confirms that it can.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Service {
+    /// SSH service name.
+    pub name: Span,
+}
+
+impl Service {
+    /// Reads the body at `at`, after the message number.
+    ///
+    /// # Errors
+    ///
+    /// The errors of a [`Content::Name`] field.
+    #[inline]
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (name, at) = field(source, at, Content::Name)?;
+        Ok((Self { name }, at))
+    }
+
+    /// Writes the body at `at`, its span read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        put_field(input, self.name, out, at, Content::Name)
+    }
+}
+
+/// Requests that the peer start a named service.
+pub type ServiceRequest = Service;
+/// Confirms that the requested service can start.
+pub type ServiceAccept = Service;
+
+/// Preferences used to negotiate algorithms for a key exchange.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KexInit {
+    /// Random cookie.
+    pub cookie: [u8; 16],
+    /// Key exchange algorithms in preference order.
+    pub kex_algorithms: Span,
+    /// Server host-key algorithms in preference order.
+    pub server_host_key_algorithms: Span,
+    /// Client-to-server ciphers.
+    pub encryption_client_to_server: Span,
+    /// Server-to-client ciphers.
+    pub encryption_server_to_client: Span,
+    /// Client-to-server MAC algorithms.
+    pub mac_client_to_server: Span,
+    /// Server-to-client MAC algorithms.
+    pub mac_server_to_client: Span,
+    /// Client-to-server compression algorithms.
+    pub compression_client_to_server: Span,
+    /// Server-to-client compression algorithms.
+    pub compression_server_to_client: Span,
+    /// Client-to-server language preferences.
+    pub languages_client_to_server: Span,
+    /// Server-to-client language preferences.
+    pub languages_server_to_client: Span,
+    /// Whether the sender followed with a guessed first key exchange packet.
+    pub first_kex_packet_follows: Boolean,
+    /// Reserved word: read whatever the sender wrote, written only as zero
+    /// (RFC 4253 section 7.1: "0 (reserved for future extension)").
+    pub reserved: u32,
+}
+
+/// The 16 random octets that start a KEXINIT.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Cookie {
+    /// The octets.
+    pub octets: [u8; 16],
+}
+
+/// An algorithm name-list of KEXINIT: names, and at least one.
+fn algorithms(source: &[u8], at: usize) -> Result<(Span, usize), Error> {
+    let (names, at) = field(source, at, Content::Names)?;
+    if names.is_empty() {
+        return Err(Error::Name);
+    }
+    Ok((names, at))
+}
+
+fn put_algorithms(input: &[u8], names: Span, out: &mut [u8], at: usize) -> Result<usize, Error> {
+    if names.is_empty() {
+        return Err(Error::Name);
+    }
+    put_field(input, names, out, at, Content::Names)
+}
+
+impl KexInit {
+    /// Reads the body at `at`, after the message number.
+    ///
+    /// # Errors
+    ///
+    /// The errors of each field, `Name` for an empty algorithm list, and
+    /// `Length` when the message is longer than a payload.
+    #[inline]
+    pub fn parse(source: &[u8], at: usize) -> Result<(Self, usize), Error> {
+        let (cookie, at) = fixed::<Cookie>(source, at)?;
+        let (kex_algorithms, at) = algorithms(source, at)?;
+        let (server_host_key_algorithms, at) = algorithms(source, at)?;
+        let (encryption_client_to_server, at) = algorithms(source, at)?;
+        let (encryption_server_to_client, at) = algorithms(source, at)?;
+        let (mac_client_to_server, at) = algorithms(source, at)?;
+        let (mac_server_to_client, at) = algorithms(source, at)?;
+        let (compression_client_to_server, at) = algorithms(source, at)?;
+        let (compression_server_to_client, at) = algorithms(source, at)?;
+        let (languages_client_to_server, at) = field(source, at, Content::Languages)?;
+        let (languages_server_to_client, at) = field(source, at, Content::Languages)?;
+        let (first_kex_packet_follows, at) = Boolean::parse(source, at)?;
+        let (reserved, at) = uint32(source, at)?;
+        let value = Self {
+            cookie: cookie.octets,
+            kex_algorithms,
+            server_host_key_algorithms,
+            encryption_client_to_server,
+            encryption_server_to_client,
+            mac_client_to_server,
+            mac_server_to_client,
+            compression_client_to_server,
+            compression_server_to_client,
+            languages_client_to_server,
+            languages_server_to_client,
+            first_kex_packet_follows,
+            reserved,
+        };
+        value.fits()?;
+        Ok((value, at))
+    }
+
+    const fn fits(self) -> Result<(), Error> {
+        fits(
+            KEXINIT_FIXED
+                .saturating_add(self.kex_algorithms.len())
+                .saturating_add(self.server_host_key_algorithms.len())
+                .saturating_add(self.encryption_client_to_server.len())
+                .saturating_add(self.encryption_server_to_client.len())
+                .saturating_add(self.mac_client_to_server.len())
+                .saturating_add(self.mac_server_to_client.len())
+                .saturating_add(self.compression_client_to_server.len())
+                .saturating_add(self.compression_server_to_client.len())
+                .saturating_add(self.languages_client_to_server.len())
+                .saturating_add(self.languages_server_to_client.len()),
+        )
+    }
+
+    /// Writes the body at `at`, its spans read from `input`; the offset
+    /// after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Self::parse`], `Reserved` for a nonzero reserved
+    /// word, `Shape(Span)`, and `Room`.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        self.fits()?;
+        if self.reserved != 0 {
             return Err(Error::Reserved);
         }
-        Ok(PutUint::new(0))
+        let at = put(out, at, &self.cookie)?;
+        let at = put_algorithms(input, self.kex_algorithms, out, at)?;
+        let at = put_algorithms(input, self.server_host_key_algorithms, out, at)?;
+        let at = put_algorithms(input, self.encryption_client_to_server, out, at)?;
+        let at = put_algorithms(input, self.encryption_server_to_client, out, at)?;
+        let at = put_algorithms(input, self.mac_client_to_server, out, at)?;
+        let at = put_algorithms(input, self.mac_server_to_client, out, at)?;
+        let at = put_algorithms(input, self.compression_client_to_server, out, at)?;
+        let at = put_algorithms(input, self.compression_server_to_client, out, at)?;
+        let languages = Content::Languages;
+        let at = put_field(input, self.languages_client_to_server, out, at, languages)?;
+        let at = put_field(input, self.languages_server_to_client, out, at, languages)?;
+        let at = self.first_kex_packet_follows.write(out, at)?;
+        put_uint32(out, at, 0)
     }
-    fn size(_: &u32) -> usize {
-        4
-    }
-    fn shifted(value: u32, _: usize) -> Result<u32, Flaw> {
-        Ok(value)
-    }
-    fn show<V: View>(value: &u32, name: Name, at: usize, _: &[u8], view: &mut V) {
-        view.field(name, span_at(at, 4), Value::Number(u128::from(*value)));
-    }
+}
+
+/// Transport messages identified by their first octet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Message {
+    /// Ends the connection with a reason.
+    Disconnect(Disconnect),
+    /// Carries opaque bytes for the receiver to ignore.
+    Ignore(Ignore),
+    /// Indicates that the receiver did not implement a message.
+    Unimplemented(Unimplemented),
+    /// Carries diagnostic text.
+    Debug(Debug),
+    /// Requests a named service.
+    ServiceRequest(ServiceRequest),
+    /// Accepts a named service.
+    ServiceAccept(ServiceAccept),
+    /// Starts algorithm negotiation.
+    KexInit(KexInit),
+    /// Signals the switch to the negotiated keys.
+    NewKeys,
+    /// Any other message number, with the rest of the payload.
+    Other(u8, Unknown),
+}
+
+/// Whether `number` names one of the messages of [`Message`].
+const fn transport_number(number: u8) -> bool {
+    matches!(number, 1..=6 | 20 | 21)
+}
+
+impl Message {
+    /// Reads the message at the start of a payload; the message and the
+    /// offset after it. Its spans count from the start of `source`.
+    ///
+    /// # Errors
+    ///
+    /// `Shape(Cut)` for an empty payload, and the errors of the message's
+    /// body.
     #[inline]
-    fn read(bytes: &[u8]) -> Option<(u32, usize)> {
-        Uint::<4, Be, u32>::read(bytes)
-    }
-}
-
-layout! {
-    /// One SSH byte.
-    pub struct Byte {
-        /// Unsigned octet.
-        value: u8,
-    }
-}
-// SSH booleans accept every nonzero byte as true. Retaining the byte also
-// allows a packet view to show its original representation.
-layout! {
-    /// Wire boolean retaining its original byte.
-    pub struct Boolean {
-        /// Zero is false and any nonzero value is true.
-        value: u8,
-    }
-}
-layout! {
-    /// Four-byte unsigned SSH integer.
-    pub struct Uint32 {
-        /// Decoded integer value.
-        value: u32 be,
-    }
-}
-layout! {
-    /// Eight-byte unsigned SSH integer.
-    pub struct Uint64 {
-        /// Decoded integer value.
-        value: u64 be,
-    }
-}
-
-layout! {
-    /// Reason code carried by a disconnect message.
-    pub enum DisconnectReason: u32 be {
-        /// The remote host is denied access.
-        HostNotAllowedToConnect([u8; 0]) = 1,
-        /// The peer violated the protocol.
-        ProtocolError([u8; 0]) = 2,
-        /// Key exchange failed.
-        KeyExchangeFailed([u8; 0]) = 3,
-        /// Message authentication failed.
-        MacError([u8; 0]) = 5,
-        /// Decompression failed.
-        CompressionError([u8; 0]) = 6,
-        /// The requested service is unavailable.
-        ServiceNotAvailable([u8; 0]) = 7,
-        /// The protocol version is unsupported.
-        ProtocolVersionNotSupported([u8; 0]) = 8,
-        /// The server host key could not be verified.
-        HostKeyNotVerifiable([u8; 0]) = 9,
-        /// The connection was lost.
-        ConnectionLost([u8; 0]) = 10,
-        /// The application closed the connection.
-        ByApplication([u8; 0]) = 11,
-        /// The server cannot accept another connection.
-        TooManyConnections([u8; 0]) = 12,
-        /// The user canceled authentication.
-        AuthCancelledByUser([u8; 0]) = 13,
-        /// No authentication method remains available.
-        NoMoreAuthMethodsAvailable([u8; 0]) = 14,
-        /// The server rejects the supplied user name.
-        IllegalUserName([u8; 0]) = 15,
-        _ => Other([u8; 0]),
-    }
-}
-
-layout! {
-    /// Opaque body of an unrecognized message.
-    pub struct Unknown else Error {
-        /// Remaining bytes after the message tag.
-        data: bytes where { data.len() < MAX_PAYLOAD, else Error::Length },
-    }
-}
-layout! {
-    /// Ends the connection with a reason and diagnostic text.
-    pub struct Disconnect else Error {
-        /// Protocol disconnect reason code.
-        reason: DisconnectReason,
-        /// Human-readable diagnostic text.
-        description: Utf8,
-        /// Language tag for the description.
-        language: Language where {
-            DISCONNECT_FIXED.saturating_add(description.len()).saturating_add(language.len()) <= MAX_PAYLOAD,
-            else Error::Length
-        },
-    }
-}
-layout! {
-    /// Message carrying bytes that the receiver discards.
-    pub struct Ignore else Error {
-        /// Opaque bytes to ignore.
-        data: Octets where { data.len() <= MAX_DATA, else Error::Length },
-    }
-}
-layout! {
-    /// Response to an unrecognized SSH message.
-    pub struct Unimplemented {
-        /// Sequence number of the unrecognized packet.
-        sequence: u32 be,
-    }
-}
-layout! {
-    /// Diagnostic message from the peer.
-    pub struct Debug else Error {
-        /// Whether the recipient should display the message.
-        always_display: Boolean,
-        /// Diagnostic text.
-        message: Utf8,
-        /// Language tag for the message.
-        language: Language where {
-            DEBUG_FIXED.saturating_add(message.len()).saturating_add(language.len()) <= MAX_PAYLOAD,
-            else Error::Length
-        },
-    }
-}
-layout! {
-    /// Requests that the peer start a named service.
-    pub struct ServiceRequest else Error {
-        /// SSH service to start.
-        name: ServiceName,
-    }
-}
-layout! {
-    /// Confirms that the requested service can start.
-    pub struct ServiceAccept else Error {
-        /// Name of the accepted service.
-        name: ServiceName,
-    }
-}
-layout! {
-    /// Preferences used to negotiate algorithms for a key exchange.
-    pub struct KexInit else Error {
-        /// Random cookie.
-        cookie: [u8; 16],
-        /// Key exchange algorithms in preference order.
-        kex_algorithms: NameList where { !kex_algorithms.is_empty(), else Error::Name },
-        /// Server host-key algorithms in preference order.
-        server_host_key_algorithms: NameList where { !server_host_key_algorithms.is_empty(), else Error::Name },
-        /// Client-to-server ciphers.
-        encryption_client_to_server: NameList where { !encryption_client_to_server.is_empty(), else Error::Name },
-        /// Server-to-client ciphers.
-        encryption_server_to_client: NameList where { !encryption_server_to_client.is_empty(), else Error::Name },
-        /// Client-to-server MAC algorithms.
-        mac_client_to_server: NameList where { !mac_client_to_server.is_empty(), else Error::Name },
-        /// Server-to-client MAC algorithms.
-        mac_server_to_client: NameList where { !mac_server_to_client.is_empty(), else Error::Name },
-        /// Client-to-server compression algorithms.
-        compression_client_to_server: NameList where { !compression_client_to_server.is_empty(), else Error::Name },
-        /// Server-to-client compression algorithms.
-        compression_server_to_client: NameList where { !compression_server_to_client.is_empty(), else Error::Name },
-        /// Client-to-server language preferences.
-        languages_client_to_server: Languages,
-        /// Server-to-client language preferences.
-        languages_server_to_client: Languages,
-        /// Whether the sender followed with a guessed first key exchange packet.
-        first_kex_packet_follows: Boolean,
-        /// Reserved word: read whatever the sender wrote, written only as zero.
-        reserved: Reserved where {
-            KEXINIT_FIXED
-                .saturating_add(kex_algorithms.len())
-                .saturating_add(server_host_key_algorithms.len())
-                .saturating_add(encryption_client_to_server.len())
-                .saturating_add(encryption_server_to_client.len())
-                .saturating_add(mac_client_to_server.len())
-                .saturating_add(mac_server_to_client.len())
-                .saturating_add(compression_client_to_server.len())
-                .saturating_add(compression_server_to_client.len())
-                .saturating_add(languages_client_to_server.len())
-                .saturating_add(languages_server_to_client.len()) <= MAX_PAYLOAD,
-            else Error::Length
-        },
-    }
-}
-/// The wire type `L`, with its parser built when the parser is first used.
-/// `Message` holds a parser for each message and reads one of them, so the
-/// parsers of the others are never built.
-pub struct Later<L>(PhantomData<L>);
-
-/// The parser of [`Later`], over `L`'s parser `P`. `Waiting` stands for
-/// `P` as `Layout::parser` gives it: each method on it builds that parser
-/// and does what the built parser does.
-pub enum LaterParser<L, P> {
-    /// Not built yet.
-    Waiting(PhantomData<L>),
-    /// Built, and reading.
-    Reading(P),
-}
-
-impl<L, P> Bytewise for LaterParser<L, P>
-where
-    L: Layout<'static, Parser = P>,
-    P: Parse<Out = L::Value> + Bytewise,
-{
-    fn full(&self) -> bool {
-        match self {
-            Self::Waiting(_) => L::parser().full(),
-            Self::Reading(parser) => parser.full(),
-        }
-    }
-    fn byte(&mut self, byte: u8) {
-        match self {
-            Self::Reading(parser) => parser.byte(byte),
-            Self::Waiting(_) => {
-                let mut parser = L::parser();
-                parser.byte(byte);
-                *self = Self::Reading(parser);
+    pub fn parse(source: &[u8]) -> Result<(Self, usize), Error> {
+        let (number, at) = byte(source, 0)?;
+        match number {
+            1 => {
+                let (body, at) = Disconnect::parse(source, at)?;
+                Ok((Self::Disconnect(body), at))
+            }
+            2 => {
+                let (body, at) = Ignore::parse(source, at)?;
+                Ok((Self::Ignore(body), at))
+            }
+            3 => {
+                let (body, at) = fixed::<Unimplemented>(source, at)?;
+                Ok((Self::Unimplemented(body), at))
+            }
+            4 => {
+                let (body, at) = Debug::parse(source, at)?;
+                Ok((Self::Debug(body), at))
+            }
+            5 => {
+                let (body, at) = Service::parse(source, at)?;
+                Ok((Self::ServiceRequest(body), at))
+            }
+            6 => {
+                let (body, at) = Service::parse(source, at)?;
+                Ok((Self::ServiceAccept(body), at))
+            }
+            20 => {
+                let (body, at) = KexInit::parse(source, at)?;
+                Ok((Self::KexInit(body), at))
+            }
+            21 => Ok((Self::NewKeys, at)),
+            _ => {
+                let (body, at) = Unknown::parse(source, at)?;
+                Ok((Self::Other(number, body), at))
             }
         }
     }
-    fn run(&mut self, bytes: &[u8]) -> usize {
-        match self {
-            Self::Reading(parser) => parser.run(bytes),
-            Self::Waiting(_) => {
-                let mut parser = L::parser();
-                let taken = parser.run(bytes);
-                *self = Self::Reading(parser);
-                taken
-            }
-        }
-    }
-}
-impl<L, P> SM<u8> for LaterParser<L, P>
-where
-    L: Layout<'static, Parser = P>,
-    P: Parse<Out = L::Value> + Bytewise,
-{
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl<L, P> Source<Result<Fed<L::Value>, P::Error>> for LaterParser<L, P>
-where
-    L: Layout<'static, Parser = P>,
-    P: Parse<Out = L::Value> + Bytewise,
-{
-    fn next(&mut self) -> Option<Result<Fed<L::Value>, P::Error>> {
-        match self {
-            Self::Reading(parser) => parser.next(),
-            Self::Waiting(_) => {
-                let mut parser = L::parser();
-                let out = parser.next();
-                *self = Self::Reading(parser);
-                out
-            }
-        }
-    }
-}
-impl<L, P> Parse for LaterParser<L, P>
-where
-    L: Layout<'static, Parser = P>,
-    P: Parse<Out = L::Value> + Bytewise,
-{
-    type Out = L::Value;
-    type Error = P::Error;
-    fn end(&mut self) -> Result<(), P::Error> {
-        match self {
-            Self::Reading(parser) => parser.end(),
-            Self::Waiting(_) => {
-                let mut parser = L::parser();
-                let ended = parser.end();
-                *self = Self::Reading(parser);
-                ended
-            }
-        }
-    }
-    fn reset(&mut self) {
-        *self = Self::Waiting(PhantomData);
-    }
-    fn show<V: View>(&self, found: &L::Value, place: Place<'_>, view: &mut V) {
-        match self {
-            Self::Waiting(_) => L::parser().show(found, place, view),
-            Self::Reading(parser) => parser.show(found, place, view),
-        }
-    }
-}
 
-impl<'a, L> Layout<'a> for Later<L>
-where
-    L: Copy + for<'b> Layout<'b, Value = L, Error = Error>,
-{
-    type Value = L;
-    type Error = Error;
-    type Parser = LaterParser<L, <L as Layout<'static>>::Parser>;
-    type Emitter = <L as Layout<'a>>::Emitter;
-    const EMPTY: L = <L as Layout<'static>>::EMPTY;
-    fn parser() -> Self::Parser {
-        LaterParser::Waiting(PhantomData)
+    /// The message number.
+    #[must_use]
+    pub const fn number(self) -> u8 {
+        match self {
+            Self::Disconnect(_) => msg::DISCONNECT,
+            Self::Ignore(_) => msg::IGNORE,
+            Self::Unimplemented(_) => msg::UNIMPLEMENTED,
+            Self::Debug(_) => msg::DEBUG,
+            Self::ServiceRequest(_) => msg::SERVICE_REQUEST,
+            Self::ServiceAccept(_) => msg::SERVICE_ACCEPT,
+            Self::KexInit(_) => msg::KEXINIT,
+            Self::NewKeys => msg::NEWKEYS,
+            Self::Other(number, _) => number,
+        }
     }
-    fn emitter(value: &L, bytes: &'a [u8]) -> Result<Self::Emitter, Error> {
-        <L as Layout<'a>>::emitter(value, bytes)
-    }
-    fn size(value: &L) -> usize {
-        <L as Layout<'static>>::size(value)
-    }
-    fn shifted(value: L, by: usize) -> Result<L, Flaw> {
-        <L as Layout<'static>>::shifted(value, by)
-    }
-    fn show<V: View>(value: &L, name: Name, at: usize, bytes: &[u8], view: &mut V) {
-        <L as Layout<'static>>::show(value, name, at, bytes, view);
-    }
-    #[inline]
-    fn read(bytes: &[u8]) -> Option<(L, usize)> {
-        <L as Layout<'static>>::read(bytes)
-    }
-}
 
-layout! {
-    /// Transport messages identified by their first octet.
-    pub enum Message: u8 else Error {
-        /// Ends the connection with a reason.
-        Disconnect(Later<Disconnect>) = 1,
-        /// Carries opaque bytes for the receiver to ignore.
-        Ignore(Later<Ignore>) = 2,
-        /// Indicates that the receiver did not implement a message.
-        Unimplemented(Unimplemented) = 3,
-        /// Carries diagnostic text.
-        Debug(Later<Debug>) = 4,
-        /// Requests a named service.
-        ServiceRequest(Later<ServiceRequest>) = 5,
-        /// Accepts a named service.
-        ServiceAccept(Later<ServiceAccept>) = 6,
-        /// Starts algorithm negotiation.
-        KexInit(Later<KexInit>) = 20,
-        /// Signals the switch to the negotiated keys.
-        NewKeys([u8; 0]) = 21,
-        _ => Other(Later<Unknown>),
+    /// Writes the message, its number first, at `at`, its spans read from
+    /// `input`; the offset after it.
+    ///
+    /// # Errors
+    ///
+    /// The errors of the body's `write`, and `Shape(Tag)` for an `Other`
+    /// whose number names a message of this enum.
+    pub fn write(self, input: &[u8], out: &mut [u8], at: usize) -> Result<usize, Error> {
+        let number = self.number();
+        if matches!(self, Self::Other(..)) & transport_number(number) {
+            return Err(Error::Shape(Flaw::Tag));
+        }
+        let at = put_byte(out, at, number)?;
+        match self {
+            Self::Disconnect(body) => body.write(input, out, at),
+            Self::Ignore(body) => body.write(input, out, at),
+            Self::Unimplemented(body) => put(out, at, &body.pz_write()),
+            Self::Debug(body) => body.write(input, out, at),
+            Self::ServiceRequest(body) | Self::ServiceAccept(body) => body.write(input, out, at),
+            Self::KexInit(body) => body.write(input, out, at),
+            Self::NewKeys => Ok(at),
+            Self::Other(_, body) => body.write(input, out, at),
+        }
     }
 }
 
@@ -1231,229 +1603,14 @@ impl Emit for PutLine<'_> {
     }
 }
 
-impl ContentState {
-    /// Takes the octets at the start of `bytes` that `advance_byte` takes
-    /// without an error, for the kinds whose octets need no lookahead:
-    /// ASCII outside a UTF-8 character, and every octet of a protocol name
-    /// or name-list. It stops before an octet `advance_byte` would refuse or
-    /// that this run does not take, and leaves the state `advance_byte`
-    /// leaves after the octets it took.
-    fn plain_run(&mut self, bytes: &[u8]) -> usize {
-        let mut at = 0usize;
-        match self.kind {
-            Content::Utf8 if self.continuation == 0 => {
-                while at < bytes.len() {
-                    let Some(&byte) = bytes.get(at) else {
-                        break;
-                    };
-                    if byte >= 0x80 {
-                        break;
-                    }
-                    at = at.saturating_add(1);
-                }
-            }
-            Content::Name | Content::Names => {
-                let mut name_len = self.name_len;
-                let mut domain = self.at;
-                let mut last = self.last;
-                while at < bytes.len() {
-                    let Some(&byte) = bytes.get(at) else {
-                        break;
-                    };
-                    if byte == b',' {
-                        if self.kind != Content::Names || name_len == 0 || last == b'@' {
-                            break;
-                        }
-                        name_len = 0;
-                        domain = false;
-                    } else {
-                        if !(0x21..=0x7e).contains(&byte) || name_len >= MAX_NAME {
-                            break;
-                        }
-                        if byte == b'@' {
-                            if domain || name_len == 0 {
-                                break;
-                            }
-                            domain = true;
-                        }
-                        name_len = name_len.saturating_add(1);
-                    }
-                    last = byte;
-                    at = at.saturating_add(1);
-                }
-                self.name_len = name_len;
-                self.at = domain;
-                self.last = last;
-            }
-            _ => {}
-        }
-        match bytes.get(at.saturating_sub(1)) {
-            Some(&last) if at != 0 => {
-                self.last = last;
-                self.count = self.count.saturating_add(at);
-            }
-            _ => {}
-        }
-        at
-    }
-
-    fn utf8_byte(&mut self, byte: u8) -> Result<(), Error> {
-        if self.continuation > 0 {
-            if !(self.low..=self.high).contains(&byte) {
-                return Err(Error::Utf8);
-            }
-            self.continuation = self.continuation.saturating_sub(1);
-            self.low = 0x80;
-            self.high = 0xbf;
-        } else {
-            let (left, low, high) = match byte {
-                0..=0x7f => (0, 0x80, 0xbf),
-                0xc2..=0xdf => (1, 0x80, 0xbf),
-                0xe0 => (2, 0xa0, 0xbf),
-                0xe1..=0xec | 0xee..=0xef => (2, 0x80, 0xbf),
-                0xed => (2, 0x80, 0x9f),
-                0xf0 => (3, 0x90, 0xbf),
-                0xf1..=0xf3 => (3, 0x80, 0xbf),
-                0xf4 => (3, 0x80, 0x8f),
-                _ => return Err(Error::Utf8),
-            };
-            self.continuation = left;
-            self.low = low;
-            self.high = high;
-        }
-        Ok(())
-    }
-
-    fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
-        match self.kind {
-            Content::Binary => {}
-            Content::Utf8 => self.utf8_byte(byte)?,
-            Content::Name | Content::Names | Content::Language | Content::Languages => {
-                if byte == b',' && matches!(self.kind, Content::Names | Content::Languages) {
-                    self.finish_name()?;
-                    self.name_len = 0;
-                    self.at = false;
-                    self.subtag = false;
-                    self.part_len = 0;
-                } else {
-                    if !(0x21..=0x7e).contains(&byte) || byte == b',' {
-                        return Err(Error::Name);
-                    }
-                    if matches!(self.kind, Content::Language | Content::Languages) {
-                        if byte == b'-' {
-                            if self.part_len == 0 {
-                                return Err(Error::Name);
-                            }
-                            self.part_len = 0;
-                            self.subtag = true;
-                        } else {
-                            if !(byte.is_ascii_alphabetic()
-                                || (self.subtag && byte.is_ascii_digit()))
-                            {
-                                return Err(Error::Name);
-                            }
-                            self.part_len = self.part_len.saturating_add(1);
-                            if self.part_len > 8 {
-                                return Err(Error::Name);
-                            }
-                        }
-                    } else if byte == b'@' {
-                        if self.at || self.name_len == 0 {
-                            return Err(Error::Name);
-                        }
-                        self.at = true;
-                    }
-                    self.name_len = self.name_len.checked_add(1).ok_or(Error::Length)?;
-                    if matches!(self.kind, Content::Name | Content::Names)
-                        && self.name_len > MAX_NAME
-                    {
-                        return Err(Error::Name);
-                    }
-                }
-            }
-            Content::Mpint => {
-                if self.count == 0 {
-                    self.first = byte;
-                } else if self.count == 1
-                    && ((self.first == 0 && byte < 0x80) || (self.first == 0xff && byte >= 0x80))
-                {
-                    return Err(Error::Mpint);
-                }
-            }
-        }
-        self.finish_byte(byte)
-    }
-
-    fn finish_byte(&mut self, byte: u8) -> Result<(), Error> {
-        self.last = byte;
-        self.count = self.count.checked_add(1).ok_or(Error::Length)?;
-        Ok(())
-    }
-}
-
-impl SM<u8> for ContentState {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while self.result.is_ok() {
-            let Some(byte) = inputs.next() else {
-                break;
-            };
-            self.result = self.advance_byte(byte);
-            did = true;
-        }
-        if did { Some(now) } else { None }
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::drive::{self, Kept, Tree};
-    use fictionet_codec::layout::Layout;
+    use crate::drive::{self, Kept, Tree, read};
+    use fictionet_core::Piece;
     use std::vec::Vec;
 
-    #[test]
-    fn transport_messages_agree_with_independent_ssh_encodings() -> Result<(), Error> {
-        use ssh_packet::binrw::{BinRead, BinWrite};
-        use ssh_packet::trans;
-        use std::io::Cursor;
-        macro_rules! agreement {
-            ($ty:ty, $wire:expr, $message:expr) => {{
-                let mut input = Cursor::new(&$wire);
-                let other = <$ty>::read_be(&mut input).map_err(|_| Flaw::Tag)?;
-                assert_eq!(
-                    usize::try_from(input.position()).expect("test offset fits usize"),
-                    $wire.len(),
-                    "independent decoding consumes the message"
-                );
-                let mut output = Cursor::new(Vec::new());
-                other.write_be(&mut output).map_err(|_| Flaw::Tag)?;
-                assert_eq!(
-                    read(Message::parser(), &output.into_inner())?,
-                    $message,
-                    "independent encoding preserves application values"
-                );
-            }};
-        }
-        for (message, source) in messages() {
-            let wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
-            match message {
-                Message::Disconnect(_) => agreement!(trans::Disconnect<'_>, wire, message),
-                Message::Ignore(_) => agreement!(trans::Ignore<'_>, wire, message),
-                Message::Unimplemented(_) => agreement!(trans::Unimplemented, wire, message),
-                Message::Debug(_) => agreement!(trans::Debug<'_>, wire, message),
-                Message::ServiceRequest(_) => agreement!(trans::ServiceRequest<'_>, wire, message),
-                Message::ServiceAccept(_) => agreement!(trans::ServiceAccept<'_>, wire, message),
-                Message::KexInit(_) => agreement!(trans::KexInit<'_>, wire, message),
-                Message::NewKeys(_) => agreement!(trans::NewKeys, wire, message),
-                Message::Other(_, _) => {}
-            }
-        }
-        Ok(())
-    }
-
-    pub use crate::drive::{property, read};
-
+    /// `bytes` as an SSH string: its length as a uint32, then the bytes.
     pub fn string(bytes: &[u8]) -> Vec<u8> {
         let mut wire = (u32::try_from(bytes.len()).expect("test string length fits u32"))
             .to_be_bytes()
@@ -1461,13 +1618,56 @@ pub(crate) mod tests {
         wire.extend_from_slice(bytes);
         wire
     }
-    fn field(source: &mut Vec<u8>, gap: usize, content: &[u8]) -> Span {
-        source.resize(source.len().saturating_add(gap), 0);
+
+    /// Appends `gap` zero octets and then `content` to `source`; the span of
+    /// `content`. Sources are laid out as the wire is, so a message read
+    /// back from its writing equals the message.
+    pub fn field(source: &mut Vec<u8>, gap: usize, content: &[u8]) -> Span {
+        source.resize(source.len() + gap, 0);
         let start = source.len();
         source.extend_from_slice(content);
         Span {
             start,
             end: source.len(),
+        }
+    }
+
+    /// The octets a `write` writes, into a buffer of exactly their size;
+    /// one octet less is `Room`.
+    pub fn written(write: impl Fn(&mut [u8], usize) -> Result<usize, Error>) -> Vec<u8> {
+        let mut out = vec![0; 2 * MAX_PAYLOAD];
+        let end = write(&mut out, 0).expect("the test message is written");
+        out.truncate(end);
+        let mut exact = vec![0; end];
+        assert_eq!(write(&mut exact, 0), Ok(end));
+        assert_eq!(exact, out);
+        if let Some(short) = end.checked_sub(1) {
+            assert_eq!(write(&mut vec![0; short], 0), Err(Error::Room));
+        }
+        out
+    }
+
+    /// Reading `wire` gives `value` and ends at its end. A bounded message
+    /// is refused at every cut, and read from the front of `wire` twice it
+    /// ends where the second copy starts.
+    pub fn reads_back<T: PartialEq + core::fmt::Debug>(
+        parse: impl Fn(&[u8]) -> Result<(T, usize), Error>,
+        wire: &[u8],
+        value: &T,
+        bounded: bool,
+    ) {
+        let (found, end) = parse(wire).expect("the written message reads back");
+        assert_eq!(&found, value);
+        assert_eq!(end, wire.len());
+        if bounded {
+            for cut in 0..wire.len() {
+                assert!(parse(&wire[..cut]).is_err(), "a cut message is refused");
+            }
+            let mut twice = wire.to_vec();
+            twice.extend_from_slice(wire);
+            let (found, end) = parse(&twice).expect("the first of two messages reads");
+            assert_eq!(&found, value);
+            assert_eq!(end, wire.len(), "the second message is left");
         }
     }
 
@@ -1479,7 +1679,7 @@ pub(crate) mod tests {
             let language = field(&mut source, 4, language.as_bytes());
             all.push((
                 Message::Disconnect(Disconnect {
-                    reason: DisconnectReason::ByApplication([]),
+                    reason: DisconnectReason::ByApplication,
                     description,
                     language,
                 }),
@@ -1492,10 +1692,10 @@ pub(crate) mod tests {
             all.push((Message::Ignore(Ignore { data }), source));
         }
         for sequence in [0, 27, u32::MAX] {
-            all.push((
-                Message::Unimplemented(Unimplemented { sequence }),
-                Vec::new(),
-            ));
+            let body = Unimplemented {
+                sequence: U32::new(sequence),
+            };
+            all.push((Message::Unimplemented(body), Vec::new()));
         }
         for (flag, text, tag) in [(0, "", ""), (1, "trace", "en-US"), (1, "λ🙂", "x-private")] {
             let mut source = Vec::new();
@@ -1513,14 +1713,11 @@ pub(crate) mod tests {
         for name in ["ssh-userauth", "ssh-connection", "service@example.com"] {
             let mut source = Vec::new();
             let name = field(&mut source, 5, name.as_bytes());
-            all.push((
-                Message::ServiceRequest(ServiceRequest { name }),
-                source.clone(),
-            ));
-            all.push((Message::ServiceAccept(ServiceAccept { name }), source));
+            all.push((Message::ServiceRequest(Service { name }), source.clone()));
+            all.push((Message::ServiceAccept(Service { name }), source));
         }
         add_kex_messages(&mut all);
-        all.push((Message::NewKeys([]), Vec::new()));
+        all.push((Message::NewKeys, Vec::new()));
         for number in [0, 30, 255] {
             let mut source = Vec::new();
             let data = field(&mut source, 1, b"opaque");
@@ -1536,27 +1733,30 @@ pub(crate) mod tests {
             ([0xff; 16], "a", "x-private", 0),
         ] {
             let mut source = vec![0; 17];
-            let kex_algorithms = field(&mut source, 4, names.as_bytes());
-            let server_host_key_algorithms = field(&mut source, 4, names.as_bytes());
-            let encryption_client_to_server = field(&mut source, 4, names.as_bytes());
-            let encryption_server_to_client = field(&mut source, 4, names.as_bytes());
-            let mac_client_to_server = field(&mut source, 4, names.as_bytes());
-            let mac_server_to_client = field(&mut source, 4, names.as_bytes());
-            let compression_client_to_server = field(&mut source, 4, names.as_bytes());
-            let compression_server_to_client = field(&mut source, 4, names.as_bytes());
+            let mut list = || field(&mut source, 4, names.as_bytes());
+            let lists = [
+                list(),
+                list(),
+                list(),
+                list(),
+                list(),
+                list(),
+                list(),
+                list(),
+            ];
             let languages_client_to_server = field(&mut source, 4, languages.as_bytes());
             let languages_server_to_client = field(&mut source, 4, languages.as_bytes());
             all.push((
                 Message::KexInit(KexInit {
                     cookie,
-                    kex_algorithms,
-                    server_host_key_algorithms,
-                    encryption_client_to_server,
-                    encryption_server_to_client,
-                    mac_client_to_server,
-                    mac_server_to_client,
-                    compression_client_to_server,
-                    compression_server_to_client,
+                    kex_algorithms: lists[0],
+                    server_host_key_algorithms: lists[1],
+                    encryption_client_to_server: lists[2],
+                    encryption_server_to_client: lists[3],
+                    mac_client_to_server: lists[4],
+                    mac_server_to_client: lists[5],
+                    compression_client_to_server: lists[6],
+                    compression_server_to_client: lists[7],
                     languages_client_to_server,
                     languages_server_to_client,
                     first_kex_packet_follows: Boolean { value: follows },
@@ -1567,28 +1767,81 @@ pub(crate) mod tests {
         }
     }
 
-    fn invalid_field<'wire, L: Layout<'wire, Error = Error>>(data: &[u8], error: Error)
-    where
-        L::Value: core::fmt::Debug + PartialEq,
-    {
-        let wire = string(data);
-        for cut in 0..=wire.len() {
-            let chunks: [&[u8]; 2] = wire.split_at(cut).into();
-            assert_eq!(
-                drive::run(L::parser(), &chunks).map_err(Into::into),
-                Err::<Vec<Fed<L::Value>>, Error>(error),
-                "invalid content is rejected however it is cut"
-            );
+    #[test]
+    fn transport_messages_agree_with_independent_ssh_encodings() -> Result<(), Error> {
+        use ssh_packet::binrw::{BinRead, BinWrite};
+        use ssh_packet::trans;
+        use std::io::Cursor;
+        macro_rules! agreement {
+            ($ty:ty, $wire:expr, $message:expr) => {{
+                let mut input = Cursor::new(&$wire);
+                let other = <$ty>::read_be(&mut input).map_err(|_| Flaw::Tag)?;
+                assert_eq!(
+                    usize::try_from(input.position()).expect("test offset fits usize"),
+                    $wire.len(),
+                    "independent decoding consumes the message"
+                );
+                let mut output = Cursor::new(Vec::new());
+                other.write_be(&mut output).map_err(|_| Flaw::Tag)?;
+                let output = output.into_inner();
+                assert_eq!(
+                    Message::parse(&output)?,
+                    ($message, output.len()),
+                    "independent encoding preserves application values"
+                );
+            }};
+        }
+        for (message, source) in messages() {
+            let wire = written(|out, at| message.write(&source, out, at));
+            match message {
+                Message::Disconnect(_) => agreement!(trans::Disconnect<'_>, wire, message),
+                Message::Ignore(_) => agreement!(trans::Ignore<'_>, wire, message),
+                Message::Unimplemented(_) => agreement!(trans::Unimplemented, wire, message),
+                Message::Debug(_) => agreement!(trans::Debug<'_>, wire, message),
+                Message::ServiceRequest(_) => agreement!(trans::ServiceRequest<'_>, wire, message),
+                Message::ServiceAccept(_) => agreement!(trans::ServiceAccept<'_>, wire, message),
+                Message::KexInit(_) => agreement!(trans::KexInit<'_>, wire, message),
+                Message::NewKeys => agreement!(trans::NewKeys, wire, message),
+                Message::Other(_, _) => {}
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn messages_read_back_and_bounded_ones_refuse_every_cut() {
+        for (message, source) in messages() {
+            let wire = written(|out, at| message.write(&source, out, at));
+            let bounded = !matches!(message, Message::Other(..));
+            reads_back(Message::parse, &wire, &message, bounded);
         }
     }
 
     #[test]
-    fn messages_preserve_values_spans_and_views_across_boundaries() -> Result<(), Error> {
-        for (message, source) in messages() {
-            property::<Message>(&message, &source)?;
+    fn other_refuses_a_number_that_names_a_message() {
+        for number in [1, 2, 3, 4, 5, 6, 20, 21] {
+            let message = Message::Other(number, Unknown { data: Span::EMPTY });
+            assert_eq!(
+                message.write(&[], &mut [0; 8], 0),
+                Err(Error::Shape(Flaw::Tag))
+            );
         }
-        Ok(())
     }
+
+    fn invalid_field(content: Content, data: &[u8], error: Error) {
+        let wire = string(data);
+        assert_eq!(
+            super::field(&wire, 0, content),
+            Err(error),
+            "invalid content is refused"
+        );
+        assert_eq!(
+            put_string(&mut vec![0; wire.len()], 0, data, content),
+            Err(error),
+            "invalid content is not written"
+        );
+    }
+
     #[test]
     fn names_are_printable_nonempty_and_have_one_complete_extension_domain() {
         for data in [
@@ -1601,9 +1854,9 @@ pub(crate) mod tests {
             b"\x7f",
             b"\xff",
         ] {
-            invalid_field::<ServiceName>(data, Error::Name);
+            invalid_field(Content::Name, data, Error::Name);
         }
-        invalid_field::<ServiceName>(&[b'a'; MAX_NAME + 1], Error::Length);
+        invalid_field(Content::Name, &[b'a'; MAX_NAME + 1], Error::Length);
         for data in [
             &b",a"[..],
             b"a,",
@@ -1613,66 +1866,11 @@ pub(crate) mod tests {
             b"a,b@",
             b"a,b@c@d",
         ] {
-            invalid_field::<NameList>(data, Error::Name);
+            invalid_field(Content::Names, data, Error::Name);
         }
-        invalid_field::<NameList>(&[b'a'; MAX_NAME + 1], Error::Name);
-    }
-
-    /// `ReadOctets::run` takes a string's content in runs; fed one octet at a
-    /// time the same parser takes it through `byte`. Both give the same
-    /// result for every content kind, valid or not.
-    fn reads_alike<'wire, L: Layout<'wire, Error = Error>>(data: &[u8])
-    where
-        L::Value: core::fmt::Debug + PartialEq,
-    {
-        let wire = string(data);
-        let octets: Vec<&[u8]> = wire.chunks(1).collect();
-        assert_eq!(
-            drive::run(L::parser(), &[&wire]).map_err(Into::<Error>::into),
-            drive::run(L::parser(), &octets).map_err(Into::<Error>::into),
-            "a string reads the same whole and an octet at a time"
-        );
-    }
-
-    #[test]
-    fn strings_read_alike_whole_and_an_octet_at_a_time() {
-        let long_name = [b'a'; MAX_NAME];
-        let longer_name = [b'a'; MAX_NAME + 1];
-        let mut listed = long_name.to_vec();
-        listed.push(b',');
-        listed.extend_from_slice(&longer_name);
-        let contents: [&[u8]; 22] = [
-            b"",
-            b"plain text",
-            "caf\u{e9} \u{2603} \u{1f600}".as_bytes(),
-            b"ascii then \xc3\xa9 then ascii",
-            b"\xc3",
-            b"\xe0\x80\x80",
-            b"\xed\xa0\x80",
-            b"\xf4\x90\x80\x80",
-            b"text\x80",
-            b"a",
-            b"a,b",
-            b"a@b.example,c",
-            b"a@b@c",
-            b"a,,b",
-            b"@a",
-            b"a@",
-            b"a,",
-            b"two names",
-            b"\x7f",
-            &long_name,
-            &longer_name,
-            &listed,
-        ];
-        for data in contents {
-            reads_alike::<Octets>(data);
-            reads_alike::<Utf8>(data);
-            reads_alike::<ServiceName>(data);
-            reads_alike::<NameList>(data);
-            reads_alike::<Language>(data);
-            reads_alike::<Languages>(data);
-            reads_alike::<Mpint>(data);
+        invalid_field(Content::Names, &[b'a'; MAX_NAME + 1], Error::Name);
+        for data in [&b""[..], b"a", b"a,b", b"a@b.example,c", &[b'a'; MAX_NAME]] {
+            assert_eq!(Content::Names.check(data), Ok(()));
         }
     }
 
@@ -1688,10 +1886,20 @@ pub(crate) mod tests {
             b"abcdefghi",
             b"en-123456789",
         ] {
-            invalid_field::<Language>(data, Error::Name);
+            invalid_field(Content::Language, data, Error::Name);
         }
         for data in [&b",en"[..], b"en,", b"en,,fr", b"en,1"] {
-            invalid_field::<Languages>(data, Error::Name);
+            invalid_field(Content::Languages, data, Error::Name);
+        }
+        for data in [
+            &b""[..],
+            b"en",
+            b"en-US",
+            b"x-private",
+            b"zh-Hant",
+            b"i-1a2b3c4d",
+        ] {
+            assert_eq!(Content::Language.check(data), Ok(()));
         }
     }
 
@@ -1705,53 +1913,142 @@ pub(crate) mod tests {
             b"\xf5\x80\x80\x80",
             b"\xe2\x82",
             b"\xe0\x80\x80",
+            b"text\x80",
+            b"\xc3",
         ] {
-            invalid_field::<Utf8>(data, Error::Utf8);
+            invalid_field(Content::Utf8, data, Error::Utf8);
+        }
+    }
+
+    #[test]
+    fn utf8_agrees_with_the_standard_library() {
+        let mut data = [0u8; 4];
+        for a in 0..=255u8 {
+            for b in [0, 0x7f, 0x80, 0x8f, 0x90, 0x9f, 0xa0, 0xbf, 0xc0, 0xff] {
+                for c in [0x80, 0xbf, 0x41] {
+                    data[0] = a;
+                    data[1] = b;
+                    data[2] = c;
+                    for len in 1..=3 {
+                        let slice = &data[..len];
+                        assert_eq!(
+                            check_utf8(slice).is_ok(),
+                            core::str::from_utf8(slice).is_ok(),
+                            "{slice:x?}"
+                        );
+                    }
+                    for d in [0x80, 0xbf, 0x41] {
+                        data[3] = d;
+                        assert_eq!(
+                            check_utf8(&data).is_ok(),
+                            core::str::from_utf8(&data).is_ok(),
+                            "{data:x?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn utf8_runs_of_ascii_agree_with_the_standard_library() {
+        let text = "ascii run of eight or more, caf\u{e9} \u{2603} \u{1f600} then ascii again";
+        for start in 0..text.len() {
+            for end in start..=text.len() {
+                let slice = &text.as_bytes()[start..end];
+                assert_eq!(
+                    check_utf8(slice).is_ok(),
+                    core::str::from_utf8(slice).is_ok(),
+                    "{slice:x?}"
+                );
+            }
+        }
+        for bad in 0..24 {
+            for byte in [0x80, 0xc3, 0xff] {
+                let mut data = [b'a'; 24];
+                data[bad] = byte;
+                assert_eq!(
+                    check_utf8(&data).is_ok(),
+                    core::str::from_utf8(&data).is_ok(),
+                    "{data:x?}"
+                );
+            }
         }
     }
 
     #[test]
     fn mpints_are_minimal_twos_complement_and_zero_has_no_content() {
         for data in [&b"\0"[..], b"\0\x7f", b"\xff\x80", b"\0\0", b"\xff\xff"] {
-            invalid_field::<Mpint>(data, Error::Mpint);
+            invalid_field(Content::Mpint, data, Error::Mpint);
+        }
+        for data in [
+            &b""[..],
+            b"\x01",
+            b"\x7f",
+            b"\0\x80",
+            b"\xff",
+            b"\xff\x7f",
+            b"\x80",
+        ] {
+            assert_eq!(Content::Mpint.check(data), Ok(()));
         }
     }
 
     #[test]
-    fn key_exchange_requires_algorithms_and_sends_a_zero_reserved_word() -> Result<(), Error> {
+    fn a_string_length_past_its_limit_is_refused_before_the_content() {
+        let mut wire = (u32::try_from(MAX_NAME + 1).expect("fits"))
+            .to_be_bytes()
+            .to_vec();
+        wire.push(b'a');
+        assert_eq!(super::field(&wire, 0, Content::Name), Err(Error::Length));
+        assert_eq!(
+            super::field(&wire[..3], 0, Content::Name),
+            Err(Error::Shape(Flaw::Cut))
+        );
+        assert_eq!(
+            super::string(&u32::MAX.to_be_bytes(), 0, MAX_PAYLOAD),
+            Err(Error::Length)
+        );
+    }
+
+    #[test]
+    fn key_exchange_requires_algorithms_and_sends_a_zero_reserved_word() {
         for (message, source) in messages() {
-            if let Message::KexInit(mut value) = message {
-                let mut wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
-                if let Some(last) = wire.last_mut() {
-                    *last = 1;
-                }
-                assert!(matches!(
-                    read(Message::parser(), &wire),
-                    Ok(Message::KexInit(KexInit { reserved: 1, .. }))
-                ));
-                value.reserved = 1;
-                assert!(Message::emitter(&Message::KexInit(value), &source).is_err());
-                value.reserved = 0;
-                for list in [
-                    &mut value.kex_algorithms,
-                    &mut value.server_host_key_algorithms,
-                    &mut value.encryption_client_to_server,
-                    &mut value.encryption_server_to_client,
-                    &mut value.mac_client_to_server,
-                    &mut value.mac_server_to_client,
-                    &mut value.compression_client_to_server,
-                    &mut value.compression_server_to_client,
-                ] {
-                    *list = Span::EMPTY;
-                }
-                assert!(Message::emitter(&Message::KexInit(value), &source).is_err());
-                let mut empty = vec![msg::KEXINIT];
-                empty.extend_from_slice(&value.cookie);
-                empty.extend_from_slice(&0u32.to_be_bytes());
-                assert!(matches!(read(Message::parser(), &empty), Err(Error::Name)));
+            let Message::KexInit(mut value) = message else {
+                continue;
+            };
+            let mut wire = written(|out, at| message.write(&source, out, at));
+            if let Some(last) = wire.last_mut() {
+                *last = 1;
             }
+            assert!(matches!(
+                Message::parse(&wire),
+                Ok((Message::KexInit(KexInit { reserved: 1, .. }), _))
+            ));
+            value.reserved = 1;
+            assert_eq!(
+                value.write(&source, &mut [0; 1024], 0),
+                Err(Error::Reserved)
+            );
+            value.reserved = 0;
+            for list in [
+                &mut value.kex_algorithms,
+                &mut value.server_host_key_algorithms,
+                &mut value.encryption_client_to_server,
+                &mut value.encryption_server_to_client,
+                &mut value.mac_client_to_server,
+                &mut value.mac_server_to_client,
+                &mut value.compression_client_to_server,
+                &mut value.compression_server_to_client,
+            ] {
+                *list = Span::EMPTY;
+            }
+            assert_eq!(value.write(&source, &mut [0; 1024], 0), Err(Error::Name));
+            let mut empty = vec![msg::KEXINIT];
+            empty.extend_from_slice(&value.cookie);
+            empty.extend_from_slice(&0u32.to_be_bytes());
+            assert_eq!(Message::parse(&empty), Err(Error::Name));
         }
-        Ok(())
     }
 
     #[test]
@@ -1769,14 +2066,12 @@ pub(crate) mod tests {
                     end: extra,
                 },
             });
-            assert_eq!(Message::emitter(&value, &source).is_ok(), extra == 0);
+            let fits = value.write(&source, &mut vec![0; 2 * MAX_PAYLOAD], 0);
+            assert_eq!(fits.is_ok(), extra == 0);
             let mut wire = vec![msg::DEBUG, 0];
             wire.extend_from_slice(&string(&source));
-            wire.extend_from_slice(
-                &(u32::try_from(extra).expect("test case length fits u32")).to_be_bytes(),
-            );
-            wire.extend(source.iter().take(extra));
-            assert_eq!(read(Message::parser(), &wire).is_ok(), extra == 0);
+            wire.extend_from_slice(&string(&source[..extra]));
+            assert_eq!(Message::parse(&wire).is_ok(), extra == 0);
         }
     }
 
@@ -1863,28 +2158,5 @@ pub(crate) mod tests {
                 assert_eq!(read(Lines::new(), &wire).is_ok(), extra == 0);
             }
         }
-    }
-
-    #[test]
-    fn bounded_messages_reject_truncation_and_concatenated_messages_are_preserved()
-    -> Result<(), Error> {
-        for (message, source) in messages() {
-            if matches!(message, Message::Other(_, _)) {
-                continue;
-            }
-            let wire = drive::emit_in(Message::emitter(&message, &source)?, 7);
-            for cut in 1..wire.len() {
-                assert!(read(Message::parser(), wire.get(..cut).ok_or(Flaw::Span)?).is_err());
-            }
-            let mut joined = wire.clone();
-            joined.extend_from_slice(&wire);
-            let found = drive::run(Message::parser(), &[&joined])?;
-            assert_eq!(
-                found,
-                [Fed::Last(message), Fed::Last(message)],
-                "a completed parser leaves the next message for reset"
-            );
-        }
-        Ok(())
     }
 }

@@ -5,6 +5,7 @@ require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS
 require coreProofs from "../../../core/verification"
 require codecProofs from "../../../codec/verification"
 require protoModbus from "../../modbus/verification"
+require pzProofs from "../../../pz/verification"
 require protoSshSpec from "spec"
 
 package protoSsh where
@@ -12,6 +13,8 @@ package protoSsh where
   leanOptions := #[⟨`warningAsError, true⟩]
 
 @[default_target] lean_lib FictionetProtoSsh
+
+@[default_target] lean_lib FictionetProtoSshPz
 
 @[default_target] lean_lib SshPacketFacts
 
