@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.U16_Insts_Fictionet_codecParseNumber_narrow
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_EMPTY
 public import FictionetCodec.Groups.layout_IntU16E_Insts_Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError_parser
-public import FictionetCodec.Groups.parse_Be
+public import FictionetCodec.Groups.parse_Be_Insts_Fictionet_codecParseEndian_push
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoTls.Groups.tls_Extension
 @[expose] public section
