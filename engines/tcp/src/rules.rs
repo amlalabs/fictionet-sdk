@@ -1614,6 +1614,10 @@ impl<
     /// RFC 9293 section 3.10.4 (`TcpSpec.finReady`).
     pub(crate) fn fin_ready(&self) -> bool {
         let t = &self.tcb;
+        // With no close queued nothing else is read.
+        if !t.close_queued {
+            return false;
+        }
         let state_ok = match t.state {
             State::Established
             | State::CloseWait
