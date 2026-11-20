@@ -58,6 +58,7 @@ theorem reply_allowed (s : ServerState) (id : UInt8) (word : UInt32)
     simp [empty]
   · simp [leaseFrom, reply, replyBase, config, OfferCapacity.config,
       request, OfferCapacity.packet, relativeTimer, deadline, Dhcp.ltT]
+    decide
 
 theorem duration_allowed (s : ServerState) (id : UInt8) :
     AckDuration config s (request id).message 0 (.seconds 3) (.seconds 3) := by

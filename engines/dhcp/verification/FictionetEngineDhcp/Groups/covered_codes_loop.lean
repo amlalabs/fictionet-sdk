@@ -37,14 +37,15 @@ def covered_codes_loop
   if i < i1
   then
     let p ← Slice.index_usize fallback i
+    let b ← fictionet_proto_dhcp.dhcp.Index.has index p.code
     let (scratch1, covered1) ←
-      if (p.code != 43#u8) || vendor
+      if b && ((p.code != 43#u8) || vendor)
       then
         do
-        let (b, scratch2) ←
+        let (b1, scratch2) ←
           parameter_in coreconvertAsRefBSliceU8Inst index scratch message
             p.code
-        let c ← if b
+        let c ← if b1
                   then Codes.add covered p.code
                   else ok covered
         ok (scratch2, c)

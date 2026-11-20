@@ -464,8 +464,46 @@ def relativeTimer (lease : Duration) (explicit : Option Duration)
   | none, .seconds n => some (1000 * n * numerator / denominator)
   | none, .infinity => none
 
-/-- RFC 2131 sections 3.3, 4.4.1, 4.4.2, 4.4.5: build only coherent leases.
-`origin` is the first send of this outstanding REQUEST, not ACK receipt. -/
+/-- RFC 1122 section 3.2.1.3: an address a host may take as its own.
+"(b) { 0, <Host-number> } Specified host on this network. It MUST NOT be
+sent, except as a source address as part of an initialization procedure by
+which the host learns its full IP address." "(c) { -1, -1 } Limited
+broadcast. It MUST NOT be used as a source address." "(g) { 127, <any> }
+Internal host loopback address. Addresses of this form MUST NOT appear
+outside a host." "Class D addresses are used for IP multicasting [IP:4],
+while Class E addresses are reserved for experimental use." So 0/8, 127/8
+and 224/3 (which holds 255.255.255.255) are not host addresses. A bound
+client sends its renewals from its address (RFC 2131 section 4.4.5). -/
+def hostAddress (a : IPv4) : Bool :=
+  (a >>> 24) != 0 && (a >>> 24) != 127 && (a >>> 28) < 14
+
+/-- RFC 1122 section 3.2.1.3: under `mask`, the host part of `a` is all
+ones, "(e) { <Network-number>, <Subnet-number>, -1 } Directed broadcast to
+the specified subnet. It MUST NOT be used as a source address", or all
+zeros: "IP addresses are not permitted to have the value 0 or -1 for any of
+the <Host-number>, <Network-number>, or <Subnet-number> fields (except in
+the special cases listed above). This implies that each of these fields
+will be at least two bits long." A host part of fewer than two bits has no
+such values: on a 31-bit prefix "the two addresses above MUST be
+interpreted as host addresses" (RFC 3021 section 2.1). -/
+def reservedHost (a mask : IPv4) : Bool :=
+  let host := ~~~mask
+  host != 0 && (host &&& (host - 1)) != 0 && ((a &&& host) == host || (a &&& host) == 0)
+
+/-- RFC 2132 section 3.3: the subnet mask among a message's parameters. -/
+def subnetMask (ps : List Parameter) : Option IPv4 :=
+  match ps.find? (fun p => p.code == 1) with
+  | some ⟨_, .addr mask⟩ => some mask
+  | _ => none
+
+/-- RFC 1122 section 3.2.1.3: an address a server may lease: a host address
+whose host part, under the message's own subnet mask, is a host's. -/
+def usableAddress (a : IPv4) (ps : List Parameter) : Bool :=
+  hostAddress a && !((subnetMask ps).any (reservedHost a))
+
+/-- RFC 2131 sections 3.3, 4.4.1, 4.4.2, 4.4.5: build only coherent leases
+of an address a host may use (RFC 1122 section 3.2.1.3). `origin` is when
+the outstanding DHCPREQUEST was sent, not ACK receipt. -/
 def leaseFrom (origin : Nat) (m : Message) : Option Lease := do
   let duration ← m.leaseTime
   let server ← m.serverId
@@ -474,7 +512,7 @@ def leaseFrom (origin : Nat) (m : Message) : Option Lease := do
   let relEnd := deadline 0 duration
   let ordered := ltT rel1 rel2 && ltT rel2 relEnd
   let infinite := duration == .infinity && rel1.isNone && rel2.isNone
-  if m.yiaddr = 0 || !(ordered || infinite) then none
+  if !usableAddress m.yiaddr m.parameters || !(ordered || infinite) then none
   else return {
     configuration := ⟨m.yiaddr, m.parameters, m.siaddr, m.serverName, m.bootFile⟩
     server, origin, t1 := rel1.map (origin + ·), t2 := rel2.map (origin + ·)
@@ -733,11 +771,15 @@ def startClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientState
       scheduleRetry c r (emitClient c n .discover)
 
 /-- RFC 2131 sections 3.1 and 4.4.1: choose only an offer actually received.
-The offer-selection strategy is intentionally a MAY choice. Section 4.4.1
-records the lease origin before DISCOVER; selection retains that origin. -/
+The offer-selection strategy is intentionally a MAY choice. The DHCPREQUEST
+sent here is the request the lease is timed from: "the sum of the time at
+which the original request was sent and the duration of the lease" (section
+4.4.1), "the time at which the client sent the DHCPREQUEST message" (sections
+4.4.2 and 4.4.5). So `requestAt` is now, not the DHCPDISCOVER's moment. -/
 def chooseOffer (c : ClientConfig) (r : Entropy) (s : ClientState) (o : Message) : ClientState :=
   scheduleRetry c r (emitClient c
-    { s with phase := .requesting, chosen := some o, xid := o.xid, tries := 1, chooseAt := none } (.select o))
+    { s with phase := .requesting, chosen := some o, xid := o.xid, tries := 1, chooseAt := none,
+             requestAt := s.now } (.select o))
 
 /-- RFC 2131 sections 4.2 and 4.4.1: offer acceptance reflects concrete
 server, lease-duration and required-parameter preferences. -/
@@ -869,7 +911,7 @@ def ackFor (s : ClientState) (m : Message) : Bool :=
 can affect a transaction; BOUND ignores all three server message types. -/
 def actionable (c : ClientConfig) (s : ClientState) (m : Message) : Bool :=
   replyMatches c s m &&
-  (if s.phase == .selecting then m.msgType == .offer && m.serverId.isSome && m.yiaddr != 0
+  (if s.phase == .selecting then m.msgType == .offer && m.serverId.isSome && hostAddress m.yiaddr
    else if s.phase == .informing then m.msgType == .ack
    else if s.candidate.isSome then m.msgType == .nak
    else if s.phase == .requesting || s.phase == .rebooting ||
