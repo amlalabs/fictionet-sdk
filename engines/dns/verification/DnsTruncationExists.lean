@@ -15,17 +15,18 @@ theorem responseTo_same_shape {q old next : Dns.Message} (h : Dns.ResponseTo q o
   have hcode' := congrArg Dns.Header.rcode hheader
   dsimp only at hqr' hid' hop' hrd' hcode'
   have hrcode : next.rcode = old.rcode := by simp only [Dns.Message.rcode, hopt, hcode']
-  obtain ⟨hqr,hid,hop,hrd,hno,hedns,_,_⟩ := h
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, hsets, hsender⟩
+  obtain ⟨hqr,hid,hop,hrd,hquest,hno,hedns,_,_⟩ := h
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, hsets, hsender⟩
   · exact hqr'.trans hqr
   · exact hid'.trans hid
   · exact hop'.trans hop
   · exact hrd'.trans hrd
+  · simpa only [hquestion, hrcode] using hquest
   · intro hn
     rw [hopt]
     exact hno hn
   · intro o ho
-    simpa only [hopt, hquestion, hrcode] using hedns o ho
+    simpa only [hopt, hrcode] using hedns o ho
 
 def minimalPacket (full : Dns.Message) (tc : Bool) : Dns.Message :=
   ⟨{full.header with tc := tc}, full.question, [], [], full.opt?.toList.map .opt⟩
@@ -73,7 +74,7 @@ theorem minimalPacket_rrsets (full : Dns.Message) (tc : Bool) :
 theorem minimalPacket_response {q full : Dns.Message} (h : Dns.ResponseTo q full) (tc : Bool) :
     Dns.ResponseTo q (minimalPacket full tc) :=
   responseTo_same_shape h rfl rfl (minimalPacket_opt full tc)
-    (minimalPacket_rrsets full tc) (minimalPacket_sender h.2.2.2.2.2.2.2 tc)
+    (minimalPacket_rrsets full tc) (minimalPacket_sender h.2.2.2.2.2.2.2.2 tc)
 
 theorem minimalPacket_encodes {full : Dns.Message} (hs : Dns.SenderRules full)
     (hn : ∀q ∈ full.question, q.qname.Valid) (hqlen : full.question.length ≤ 1)
@@ -214,7 +215,7 @@ theorem requiredPart_response {q full : Dns.Message} {extras : List Dns.RR}
     (hshape : full.additional = extras.map .rr ++ full.opt?.toList.map .opt)
     (h : Dns.ResponseTo q full) : Dns.ResponseTo q (Dns.RequiredPart q full) :=
   responseTo_same_shape h rfl rfl (requiredPart_opt hshape)
-    (requiredPart_rrsets hshape h.2.2.2.2.2.2.1) (requiredPart_sender hshape h.2.2.2.2.2.2.2)
+    (requiredPart_rrsets hshape h.2.2.2.2.2.2.2.1) (requiredPart_sender hshape h.2.2.2.2.2.2.2.2)
 
 theorem requiredPart_records_iff {q full : Dns.Message} {extras : List Dns.RR}
     (hshape : full.additional = extras.map .rr ++ full.opt?.toList.map .opt) (r : Dns.RR) :
@@ -280,7 +281,7 @@ theorem truncation_required {q full : Dns.Message} {extras : List Dns.RR} {limit
     · rintro ⟨r,_,hneed,hmiss⟩
       exact False.elim (hmiss ((requiredPart_records_iff hshape r).mpr hneed))
   · intro r hrfull hmiss
-    exact Or.inl (requiredPart_whole_sets hshape hr.2.2.2.2.2.2.1 r hrfull hmiss)
+    exact Or.inl (requiredPart_whole_sets hshape hr.2.2.2.2.2.2.2.1 r hrfull hmiss)
 
 theorem truncation_minimal {q full : Dns.Message} {limit : Nat} {fb : Option Dns.Bytes}
     {rb : Dns.Bytes}
@@ -357,7 +358,7 @@ theorem truncation_exists {q full : Dns.Message} {extras : List Dns.RR} {limit :
     (hr : Dns.ResponseTo q full) (htc : full.header.tc = false) (hlimit : 282 ≤ limit) :
     ∃ fb sent rb, Dns.Truncation limit q full fb sent rb := by
   classical
-  have hsender := hr.2.2.2.2.2.2.2
+  have hsender := hr.2.2.2.2.2.2.2.2
   have htail : ∀fb, Dns.FullEncoding full fb →
       (∀ b, fb = some b → limit < b.length) → ∃sent rb, Dns.Truncation limit q full fb sent rb := by
     intro fb hf hnotfit

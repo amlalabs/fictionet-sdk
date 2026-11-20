@@ -113,6 +113,19 @@ example : (model recommended).certificateDnsName .host .dnsName (text "example.c
   exact StarExpansion.single [] (text ".example.com") (text "a")
     (by decide +kernel) (by decide +kernel)
 
+/-- RFC 1123 section 2.1: the dotted-decimal check comes before the lookup.
+An address is an address, with or without leading zeros; a string of the
+form #.#.#.# with a number above 255 is neither an address nor a name to
+look up; three or five numbers, and names with a letter, are host names. -/
+example : hostIdentity (text "192.0.2.1") = .address ∧
+    hostIdentity (text "010.0.02.1") = .address ∧
+    hostIdentity (text "256.0.0.1") = .neither ∧
+    hostIdentity (text "1.2.3") = .name ∧
+    hostIdentity (text "1.2.3.4.5") = .name ∧
+    hostIdentity (text "3com.example.") = .name ∧
+    hostIdentity (text "1.2.3.4.") = .neither ∧
+    hostIdentity (text "exa mple.com") = .neither := by decide +kernel
+
 #print axioms model_decides
 #print axioms model_refuses
 
