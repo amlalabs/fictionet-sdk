@@ -7,7 +7,7 @@ public import FictionetProtoHttp2.Groups.http2_FrameHeader
 public import FictionetProtoHttp2.Groups.http2_HeaderParser
 public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_coreSourceResultFedFrameHeaderError_next
-public import FictionetProtoHttp2.Groups.http2_show_number
+public import FictionetProtoHttp2.Groups.http2_show_header
 public import FictionetProtoHttp2.Groups.http2_HeaderParser_Insts_Fictionet_codecParseParseFrameHeaderError_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

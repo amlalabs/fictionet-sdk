@@ -5,10 +5,11 @@ public import FictionetCodec.Groups.layout_List
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_Span
+public import FictionetPz.Groups.byteorder_U32_new
 public import FictionetProtoHttp2.Groups.http2_HEADER_LEN
 public import FictionetProtoHttp2.Groups.http2_MAX_WINDOW
 public import FictionetProtoHttp2.Groups.http2_Error
-public import FictionetProtoHttp2.Groups.http2_DependencyWord
+public import FictionetProtoHttp2.Groups.http2_Dependency
 public import FictionetProtoHttp2.Groups.http2_setting_fault
 public import FictionetProtoHttp2.Groups.http2_Setting
 public import FictionetProtoHttp2.Groups.http2_FrameHeader_fields
@@ -37,11 +38,10 @@ namespace fictionet_proto_http2
     Source: 'protocols/http2/src/http2.rs' -/
 def http2.dependency (value : Std.U64) : Result http2.Dependency := do
   let i ← value >>> 8#i32
-  let word ← lift (UScalar.cast .U32 i)
-  let i1 ← lift (word &&& http2.MAX_WINDOW)
-  let i2 ← word >>> 31#i32
-  let i3 ← lift (UScalar.cast .U8 value)
-  ok { node := { exclusive := i2, stream := i1 }, weight := i3 }
+  let i1 ← lift (UScalar.cast .U32 i)
+  let u ← fictionet_pz.byteorder.U32.new i1
+  let i2 ← lift (UScalar.cast .U8 value)
+  ok { node := u, weight := i2 }
 
 /-- [fictionet_proto_http2::http2::{fictionet_proto_http2::http2::FrameParser}::begin_body]:
     Source: 'protocols/http2/src/http2.rs' -/
