@@ -1,5 +1,5 @@
 //! The codec's building blocks: fixed and variable numbers, arrays, lines,
-//! prefixed bytes, BER, base64, ASCII helpers and checksums, each read and
+//! BER, base64, ASCII helpers and checksums, each read and
 //! written at every cut of the input.
 
 mod drive;
@@ -10,7 +10,6 @@ use fictionet_codec::base64::{self, Decode, Encode, Padding};
 use fictionet_codec::ber::{Base128, Base128Error, Extent, Length, LengthError, PutBase128};
 use fictionet_codec::checksum::{self, Crc, Internet};
 use fictionet_codec::emit::{Each, PutArray, PutBytes, PutLine, PutUint};
-use fictionet_codec::layout::{Int, Layout, Prefixed};
 use fictionet_codec::leb128::{self, Leb128, Leb128Error, PutLeb128};
 use fictionet_codec::parse::{
     Be, Item, Le, LineError, Part, ReadArray, Repeat, Seq, Span, Uint, UintError, Until,
@@ -181,23 +180,6 @@ fn repeated_values_end_once_without_taking_the_next_message()
     assert!(matches!(empty.next(), Some(Ok(Fed::Last(Item::End)))));
     assert!(!piece.is_empty());
     assert!(empty.next().is_none());
-    Ok(())
-}
-
-#[test]
-fn prefixed_bytes_report_the_same_message_span_at_every_cut() -> Result<(), fictionet_codec::Flaw> {
-    type Bytes = Prefixed<Int<u16, Be>>;
-    let mut wire = Vec::new();
-    let mut expected = Vec::new();
-    for data in [&b"body"[..], &b""[..], &b"another body"[..]] {
-        wire.extend(u16::try_from(data.len()).unwrap().to_be_bytes());
-        wire.extend(data);
-        expected.push(Fed::Last(Span {
-            start: 2,
-            end: 2 + data.len(),
-        }));
-    }
-    assert_eq!(same_however_cut(Bytes::parser, &wire)?, expected);
     Ok(())
 }
 

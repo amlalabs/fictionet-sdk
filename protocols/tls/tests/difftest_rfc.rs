@@ -62,8 +62,9 @@ fn published_hellos_refuse_every_truncation() {
         assert_eq!(message.kind, kind);
         assert_eq!(message.body.len(), wire.len() - 4);
         for cut in 0..wire.len() {
-            assert!(
-                Handshake::read(&wire[..cut]).is_err(),
+            assert_eq!(
+                Handshake::read(&wire[..cut]).err(),
+                Some(Error::Cut),
                 "cut {cut} completed a truncated handshake"
             );
         }
