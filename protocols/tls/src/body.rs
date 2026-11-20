@@ -1,9 +1,7 @@
 //! TLS handshake syntax, before version, extension and negotiation checks.
 
-use fictionet_codec::layout::List;
+use crate::tls::{CertificateVerify, Extension, List};
 use fictionet_codec::parse::Span;
-
-use crate::tls::{CertificateVerify, Extension};
 
 /// Extension entries in wire order, including any repeated type.
 #[derive(Clone, Copy, Debug)]
@@ -341,6 +339,12 @@ fn decode_structured(kind: u8, bytes: &[u8]) -> Result<Body, ErrorKind> {
 
 /// Parse exactly one complete handshake body (RFC 8446 sections 4.1–4.6).
 /// The engine checks Finished's negotiated size and `KeyUpdate`'s value.
+///
+/// # Errors
+///
+/// [`ErrorKind::Malformed`] when the bytes do not follow the syntax of
+/// handshake type `kind`, and [`ErrorKind::Unknown`] for a type with no
+/// body syntax here.
 pub fn decode(kind: u8, bytes: &[u8]) -> Result<Body, ErrorKind> {
     match kind {
         5 => {

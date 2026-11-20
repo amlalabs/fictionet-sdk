@@ -1,8 +1,8 @@
 //! In-memory rustls peers and public-component record observers.
 
-use super::{aead, drive};
-use fictionet_codec::{Fed, layout::Layout};
-use fictionet_core::{Piece, SM, Source, Time, byte_stream::octets::Octets};
+use super::aead;
+
+use fictionet_core::{Piece, Source, Time, byte_stream::octets::Octets};
 use fictionet_crypto::{Hash as _, Sha256, Sha384, tls13};
 use fictionet_engine_tls::control::{Connection, HelloReply, Output, Progress, Side};
 use fictionet_engine_tls::delivery::{ContentStep, Receive, Received};
@@ -16,7 +16,7 @@ use fictionet_engine_tls::transport::{Effect, ReadState, Session, Transport};
 use fictionet_engine_tls::write::{EarlyWrite, Write};
 use fictionet_proto_tls::body::{Body, ExtensionBlock};
 use fictionet_proto_tls::tls::{
-    EarlyDataLimit, Extension, OfferedPsks, SelectedPsk, ServerHello13,
+    EarlyDataLimit, Extension, OfferedPsks, SelectedPsk, ServerHello13, Wire, read,
 };
 use rustls::crypto::ring::{cipher_suite, kx_group};
 use rustls::pki_types::{PrivatePkcs8KeyDer, ServerName};
@@ -992,7 +992,8 @@ impl Observed {
                 extensions(ticket.extensions, &message.wire[4..])
                     .into_iter()
                     .find_map(|(kind, data)| {
-                        (kind == 42).then(|| parse::<EarlyDataLimit>(&data).max_early_data_size)
+                        (kind == 42)
+                            .then(|| parse::<EarlyDataLimit>(&data).max_early_data_size.get())
                     })
             })
             .expect("ticket early data allowance")
@@ -1021,27 +1022,15 @@ impl Observed {
         let entries = extensions(hello.extensions.unwrap(), &server.wire[4..]);
         let selected =
             parse::<SelectedPsk>(&entries.iter().find(|(kind, _)| *kind == 41).unwrap().1);
-        assert!(usize::from(selected.identity) < offered.identities.count);
-        assert_eq!(selected.identity, 0);
+        assert!(usize::from(selected.identity.get()) < offered.identities.count);
+        assert_eq!(selected.identity.get(), 0);
     }
 }
 
-pub fn parse<L: Layout<'static>>(bytes: &[u8]) -> L::Value
-where
-    L::Error: Debug,
-{
-    let parts = drive::run(L::parser(), &[bytes])
-        .map_err(Into::<L::Error>::into)
-        .unwrap();
-    let mut values = parts.into_iter().filter_map(|part| {
-        if let Fed::Last(value) = part {
-            Some(value)
-        } else {
-            None
-        }
-    });
-    let value = values.next().expect("decoded structure");
-    assert!(values.next().is_none());
+/// The one structure that takes all of `bytes`.
+pub fn parse<T: Wire>(bytes: &[u8]) -> T {
+    let (value, used) = read::<T>(bytes).expect("decoded structure");
+    assert_eq!(used, bytes.len());
     value
 }
 
@@ -1050,18 +1039,9 @@ pub fn extensions(block: ExtensionBlock, bytes: &[u8]) -> Vec<(u16, Vec<u8>)> {
     let mut result = Vec::new();
     for _ in 0..block.entries.count {
         // The public codec determines the extent; no test-side extension decoder.
-        let mut parser = Extension::parser();
-        let mut input = Piece::new(remaining);
-        loop {
-            parser.step(Time(0), &mut input);
-            if let Some(part) = parser.next()
-                && let Fed::Last(entry) = part.unwrap()
-            {
-                result.push((entry.kind, entry.data.of(remaining).unwrap().to_vec()));
-                remaining = &remaining[remaining.len() - input.len()..];
-                break;
-            }
-        }
+        let (entry, used) = read::<Extension>(remaining).unwrap();
+        result.push((entry.kind, entry.data.of(remaining).unwrap().to_vec()));
+        remaining = &remaining[used..];
     }
     assert_eq!(remaining, []);
     result
