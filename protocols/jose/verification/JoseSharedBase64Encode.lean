@@ -7,7 +7,7 @@ public import JsonProtoSpec.Base64EncodeEntry
 public import FictionetProtoJose.Groups.indexed_JsonBase64
 import all JsonProtoSpec.Base64
 import all FictionetProtoJson.Groups.base64_encode_loop
-import all FictionetProtoJose.Groups.indexed_JsonBase64_Insts_Fictionet_proto_joseCompactBase64Url_encode
+import all FictionetProtoJose.Groups.indexed_JsonBase64
 
 public section
 
