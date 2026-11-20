@@ -263,7 +263,7 @@ theorem stepA5 : demo.take (a5, none) (inputsA 5) = some ((a6, none), .silent) :
     obtain ⟨e, _, _, rfl⟩ := move_processed hm
     rfl
   have hmove : Move demoCfg demoFacts a5 (inputsA 5) a6 :=
-    Move.processed a5 e5 rfl (by rw [a5_pending]; simp) rfl
+    Move.processed a5 e5 rfl (by rw [a5_pending]; simp) rfl rfl
   refine engine_step (fun o' t' h => ?_) (.move _ _ _ rfl hmove) ?_
   · obtain ⟨ho, _, hm⟩ := transition_move h (by decide) (by decide)
     exact ⟨ho, hmv t' hm⟩
