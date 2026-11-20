@@ -241,7 +241,7 @@ public import FictionetEngineTcp.Groups.rules_AckAction
 public import FictionetEngineTcp.Groups.rules_TcpConnection_syn_awaited
 public import FictionetEngineTcp.Groups.rules_AckBefore
 public import FictionetEngineTcp.Groups.rules_TcpConnection_offered_window
-public import FictionetEngineTcp.Groups.rules_TcpConnection_react_ecn
+public import FictionetEngineTcp.Groups.rules_TcpConnection_ecn_wait
 public import FictionetEngineTcp.Groups.send_Scoreboard_walk_loop
 public import FictionetEngineTcp.Groups.send_Ranges_release_ranges_loop
 public import FictionetEngineTcp.Groups.send_Scoreboard_covers

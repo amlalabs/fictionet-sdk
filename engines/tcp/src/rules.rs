@@ -1131,23 +1131,32 @@ impl<
         }
         let mut c = self.tcb.congestion;
         c.cwnd = min64(before.cwnd, c.cwnd);
+        let small = c.cwnd <= c.mss;
         if before.snd_una < before.congestion_end {
             self.tcb.congestion = c;
-            return;
+        } else {
+            let threshold = max64(2 * c.mss, sub0(before.snd_next, before.snd_una) / 2);
+            let mut reduced = c;
+            reduced.cwnd = max64(c.mss, c.cwnd / 2);
+            reduced.ssthresh = threshold;
+            self.tcb.congestion = reduced;
+            self.tcb.congestion_end = before.snd_next;
+            self.tcb.cwr_pending = true;
         }
-        let threshold = max64(2 * c.mss, sub0(before.snd_next, before.snd_una) / 2);
-        let small = c.cwnd <= c.mss;
-        let mut reduced = c;
-        reduced.cwnd = max64(c.mss, c.cwnd / 2);
-        reduced.ssthresh = threshold;
-        self.tcb.congestion = reduced;
-        self.tcb.congestion_end = before.snd_next;
-        self.tcb.cwr_pending = true;
         if small {
-            let at = later(before.now, before.rto);
-            self.tcb.ecn_blocked_until = Some(at);
-            self.tcb.set_deadline(RETRANSMIT, Some(at));
+            self.ecn_wait(before);
         }
+    }
+
+    /// RFC 3168 section 6.1.2: "the sending TCP MUST reset the retransmit
+    /// timer on receiving the ECN-Echo packet when the congestion window is
+    /// one", and sends a new packet only when that timer expires. Every ECE
+    /// ACK at a one-segment window comes here, one in a window already
+    /// reduced included.
+    fn ecn_wait(&mut self, before: &AckBefore) {
+        let at = later(before.now, before.rto);
+        self.tcb.ecn_blocked_until = Some(at);
+        self.tcb.set_deadline(RETRANSMIT, Some(at));
     }
 
     /// `TcpSpec.ackWindow`.
@@ -1416,8 +1425,12 @@ impl<
             return false;
         }
         let acceptable = self.acceptable(p);
+        // RFC 9293 section 3.10.7.4: with RCV.WND = 0, a segment without
+        // SYN that begins at RCV.NXT has its ACK and URG processed.
         let allowance = (t.rcv_window == 0)
-            & (((position == t.rcv_next) & has(p.flags, flags::ACK)) | has(p.flags, flags::URG));
+            & (position == t.rcv_next)
+            & !syn
+            & (has(p.flags, flags::ACK) | has(p.flags, flags::URG));
         if !acceptable & !allowance {
             self.emit_acknowledgment();
             return false;
@@ -1738,7 +1751,7 @@ impl<
         let right = t.snd_una + t.snd_window;
         let room = sub0(right, s.start);
         let ordinary =
-            !t.scaling | (s.transmissions == 1) | (sub0(s.end(), right) < (1u64 << t.send_scale));
+            (s.transmissions == 1) | (sub0(s.end(), right) < (1u64 << t.send_scale));
         let budget = if s.syn {
             s.length()
         } else if t.snd_window == 0 {
