@@ -448,7 +448,11 @@ impl Class for QueryByte {
 #[test]
 fn the_query_table_is_a_path_octet_or_a_question_mark() {
     for byte in 0..=255u8 {
-        assert_eq!(QueryByte::has(byte), is_path_byte_listed(byte) | (byte == b'?'), "{byte}");
+        assert_eq!(
+            QueryByte::has(byte),
+            is_path_byte_listed(byte) | (byte == b'?'),
+            "{byte}"
+        );
     }
 }
 
