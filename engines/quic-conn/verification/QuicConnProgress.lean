@@ -422,7 +422,7 @@ theorem packet_total (s : Machine) (p : Packet) (retained : s.phase ≠ .closed)
           cases value : p.authenticated with
           | false => rfl
           | true => exact absurd value authentic
-        by_cases exceeded : AuthenticationLimit s p
+        by_cases exceeded : AuthenticationLimit s
         · exact ⟨_, _, .integrityLimit (period := 3 * s.pto) live routable failed exceeded
             (Nat.le_refl _)⟩
         · exact ⟨_, _, .forged live routable failed exceeded⟩

@@ -5,6 +5,7 @@ require protoQuicSpec from "../../../protocols/quic/verification/spec"
 require protoTlsSpec from "../../../protocols/tls/verification/spec"
 require tlsSpec from "../../tls/verification"
 require sharedRttSpec from "../../../core/verification/rtt-spec"
+require cryptoSpec from "../../../core/verification/crypto-spec"
 
 package quicConnectionProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
@@ -27,6 +28,15 @@ package quicConnectionProofs where
 -- RFC 9001 section 5: packet protection as named contracts, composed with
 -- packet number encoding and core's serial decoder.
 @[default_target] lean_lib QuicProtection
+
+-- RFC 9001 sections 5.1, 5.2 and 6.1: which keys the packet rules' key
+-- parameters are, by the shared crypto specification's QUIC derivations.
+@[default_target] lean_lib QuicKeySchedule
+
+-- Engine refines protocol: the connection engine's rules against the packet
+-- spec's state rules (integrity and confidentiality limits, the failure
+-- count, Version Negotiation, one packet per level, one PATH_CHALLENGE).
+@[default_target] lean_lib QuicConnPacketRules
 
 -- RFC 9002: the sent history the timed recovery theorems build on.
 @[default_target] lean_lib QuicRecoveryLiveness

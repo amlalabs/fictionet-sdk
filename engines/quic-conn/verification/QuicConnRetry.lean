@@ -305,7 +305,6 @@ def retried (s : Machine) (peer token : List UInt8) : Machine :=
     readKeys := setAt s.readKeys .initial true, writeKeys := setAt s.writeKeys .initial true,
     sealed := setAt s.sealed .initial 0, sent := setAt s.sent .initial (fun _ => none),
     initialSealed := setAt s.initialSealed s.config.startVersion 0,
-    initialFailures := setAt s.initialFailures s.config.startVersion 0,
     inFlight := s.inFlight - SpaceFlight s .initial,
     rtt := initialRtt, ptoCount := 0, timerSet := s.now,
     lastEliciting := setAt s.lastEliciting .initial none,
@@ -415,7 +414,7 @@ theorem send7 : Step f7 (.send .initial 2 1200 (retryHdr 2) againFrames)
   all_goals first | (rrsimp; done) | (rrsimp; intro higher; cases higher <;> simp) | rrsimp
 
 theorem flush8 : Step f8 (.flush 1200) [.datagram 1200 addr] f9 := by
-  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  refine .flush ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   all_goals rrsimp
 
 theorem f9_reachable : Reachable f9 :=
