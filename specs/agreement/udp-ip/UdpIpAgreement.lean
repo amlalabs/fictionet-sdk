@@ -250,10 +250,29 @@ theorem datagramOf_some (cfg : Config) (d : Delivery) (udp : d.protocol = 17)
 
 /-! ## What IP has decided of a delivery it holds -/
 
-/-- RFC 1122 3.2.1.3: IP chose the delivery's specific destination by its
-rule for the header's destination (`IpSpec.SpecDest`). -/
+/-- IP's test of a delivery's source address: RFC 1122 3.2.1.3 for IPv4
+(`IpSpec.validSource4`: not a broadcast, multicast, loopback or Class E
+address), RFC 4291 2.5.3 and 2.7 for IPv6 (not multicast, not loopback), as
+`IpSpec.Addressed4` and `IpSpec.Addressed6` apply them to every packet IP
+accepts. -/
+def SourceValid (cfg : Config) (d : Delivery) : Prop :=
+  if d.ipv6 then IpSpec.multicast6 d.source = false ∧ IpSpec.loopback6 d.source = false
+  else IpSpec.validSource4 cfg d.source = true
+
+/-- IP's classification of a source address as invalid, as UDP's interface
+takes it (`UdpSpec.FromIp`): the negation of `SourceValid` on the address's
+octets. -/
+def sourceInvalid (cfg : Config) (a : UdpSpec.Address) : Bool :=
+  if a.isV4 then !IpSpec.validSource4 cfg (bytesOf a)
+  else IpSpec.multicast6 (bytesOf a) || IpSpec.loopback6 (bytesOf a)
+
+/-- IP gave the delivery by its rules. RFC 1122 3.2.1.3: it chose the
+specific destination by its rule for the header's destination
+(`IpSpec.SpecDest`), and the source is not one it must discard
+(`SourceValid`; RFC 1122 4.1.3.6: "must be discarded by UDP or by the IP
+layer"). -/
 def Gave (cfg : Config) (d : Delivery) : Prop :=
-  IpSpec.SpecDest cfg d.ipv6 d.destination d.specDest
+  IpSpec.SpecDest cfg d.ipv6 d.destination d.specDest ∧ SourceValid cfg d
 
 /-- Every delivery IP holds outstanding is one it gave by its rules. -/
 def Outstanding (cfg : Config) (s : Machine) : Prop := ∀ d ∈ s.delivered, Gave cfg d
@@ -917,19 +936,28 @@ theorem view_exists (cfg : Config) : ∃ addresses ip, View cfg addresses ip := 
 
 /-- `passed_fromIp`: a delivery IP gave by its rules (`Gave`; every
 outstanding delivery, by `ip_gave`) becomes a datagram that meets what UDP
-assumes of IP (`UdpSpec.FromIp`, RFC 1122 3.2.1.3): to an IPv4 broadcast or
+assumes of IP (`UdpSpec.FromIp`). RFC 1122 4.1.3.6: its source is not one IP
+finds invalid (`sourceInvalid`). RFC 1122 3.2.1.3: to an IPv4 broadcast or
 multicast destination, its specific destination is one of the host's IPv4
 addresses; otherwise it is the header's destination. -/
 theorem passed_fromIp {cfg : Config} {addresses : List UdpSpec.Address}
     {ip : UdpSpec.IpServices} {d : Delivery} {p : UdpSpec.Datagram}
     (v : View cfg addresses ip) (gave : Gave cfg d) (h : datagramOf cfg d = some p) :
-    UdpSpec.FromIp addresses p := by
-  obtain ⟨-, -, hd, ⟨sb, he, hp⟩, -, -, -, -, hc⟩ := datagramOf_eq h
+    UdpSpec.FromIp addresses (sourceInvalid cfg) p := by
+  obtain ⟨-, hs, hd, ⟨sb, he, hp⟩, -, -, -, -, hc⟩ := datagramOf_eq h
   have dv := (address_bytes hd).2
   have db := (address_bytes hd).1
   have sv := (address_bytes hp).2
   have sbytes := (address_bytes hp).1
+  have valid : sourceInvalid cfg p.source = false := by
+    have g := gave.2
+    unfold SourceValid at g
+    unfold sourceInvalid
+    rw [(address_bytes hs).2, (address_bytes hs).1]
+    cases v6 : d.ipv6 <;> simp only [v6, Bool.false_eq_true, ↓reduceIte] at g <;> simp [g]
+  have gave := gave.1
   unfold UdpSpec.FromIp
+  refine ⟨valid, ?_⟩
   cases v6 : d.ipv6 with
   | true =>
     split
@@ -947,7 +975,6 @@ theorem passed_fromIp {cfg : Config} {addresses : List UdpSpec.Address}
     have sv' : p.specificDestination.isV4 = true := sv
     have gave' : IpSpec.SpecDest cfg false d.destination d.specDest := by
       have g := gave
-      unfold Gave at g
       rw [v6] at g
       exact g
     unfold specific at he
@@ -1001,7 +1028,7 @@ theorem taken_fromIp {cfg : Config} {addresses : List UdpSpec.Address}
     {ip : UdpSpec.IpServices} {before after : Machine} {d : Delivery} {p : UdpSpec.Datagram}
     (v : View cfg addresses ip) (queued : Queued cfg before)
     (taken : IpSpec.Interface.ProducesUpper before (.deliver d) after)
-    (h : datagramOf cfg d = some p) : UdpSpec.FromIp addresses p :=
+    (h : datagramOf cfg d = some p) : UdpSpec.FromIp addresses (sourceInvalid cfg) p :=
   passed_fromIp v (given_gave queued taken) h
 
 /-! ## Port Unreachable down -/
@@ -1150,7 +1177,8 @@ The seam gives UDP `upOf` of it. UDP assumes `UdpTakes` of everything it
 takes. The trace forms over `Machines.Spec` are these, for every item. -/
 
 /-- What IP guarantees of an output it gives up, and the seam assumes: a
-delivery carries the specific destination IP names by its rule. -/
+delivery carries the specific destination IP names by its rule, and a source
+IP does not find invalid (`Gave`). -/
 def IpGives (cfg : Config) (o : IpSpec.Output) : Prop :=
   ∀ d, o = .deliver d → Gave cfg d
 
@@ -1165,15 +1193,16 @@ def upOf (cfg : Config) (addresses : List UdpSpec.Address) :
 /-- What UDP assumes of an input from IP: IP's facts about it
 (`UdpSpec.IpInput.FromIp`) and a size IP can carry
 (`UdpSpec.Action.Carries`, `UdpSpec.ipOctets`). -/
-def UdpTakes (addresses : List UdpSpec.Address) (i : UdpSpec.IpInput) : Prop :=
-  UdpSpec.IpInput.FromIp addresses i ∧
+def UdpTakes (addresses : List UdpSpec.Address) (invalid : UdpSpec.Address → Bool)
+    (i : UdpSpec.IpInput) : Prop :=
+  UdpSpec.IpInput.FromIp addresses invalid i ∧
     (UdpSpec.Action.ipStep (some i)).Carries UdpSpec.ipOctets
 
 /-- `up_fit`: what IP guarantees upward is, through the seam, what UDP
 assumes from below. -/
 theorem up_fit {cfg : Config} {addresses : List UdpSpec.Address} {ip : UdpSpec.IpServices}
     (v : View cfg addresses ip) {o : IpSpec.Output} {i : UdpSpec.IpInput}
-    (gives : IpGives cfg o) (h : upOf cfg addresses o = some i) : UdpTakes addresses i := by
+    (gives : IpGives cfg o) (h : upOf cfg addresses o = some i) : UdpTakes addresses (sourceInvalid cfg) i := by
   cases o with
   | deliver d =>
     have h' : (datagramOf cfg d).map UdpSpec.IpInput.datagram = some i := h
@@ -1202,7 +1231,7 @@ inputs the UDP face makes of them meet UDP's assumption. -/
 theorem up_fit_trace {cfg : Config} {addresses : List UdpSpec.Address}
     {ip : UdpSpec.IpServices} (v : View cfg addresses ip) {tr : List IpSpec.Output}
     (gives : ∀ o ∈ tr, IpGives cfg o) :
-    ∀ i ∈ tr.filterMap (upOf cfg addresses), UdpTakes addresses i := by
+    ∀ i ∈ tr.filterMap (upOf cfg addresses), UdpTakes addresses (sourceInvalid cfg) i := by
   intro i mem
   obtain ⟨o, om, h⟩ := List.mem_filterMap.mp mem
   exact up_fit v (gives o om) h
