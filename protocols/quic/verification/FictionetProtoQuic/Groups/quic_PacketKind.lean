@@ -33,7 +33,6 @@ inductive quic.PacketKind where
 | Retry : quic.PacketKind
 | Negotiation : quic.PacketKind
 | Other : quic.PacketKind
-| Short : quic.PacketKind
 
 /-- [fictionet_proto_quic::quic::{impl core::clone::Clone for fictionet_proto_quic::quic::PacketKind}::clone]:
     Source: 'protocols/quic/src/quic.rs'
@@ -155,7 +154,6 @@ def quic.first_long
     | quic.PacketKind.Negotiation =>
       ok (core.result.Result.Err quic.Error.Version)
     | quic.PacketKind.Other => ok (core.result.Result.Err quic.Error.Version)
-    | quic.PacketKind.Short => ok (core.result.Result.Err quic.Error.Version)
   | 1798521807#uscalar =>
     match kind with
     | quic.PacketKind.Initial =>
@@ -181,7 +179,6 @@ def quic.first_long
     | quic.PacketKind.Negotiation =>
       ok (core.result.Result.Err quic.Error.Version)
     | quic.PacketKind.Other => ok (core.result.Result.Err quic.Error.Version)
-    | quic.PacketKind.Short => ok (core.result.Result.Err quic.Error.Version)
   | _ => ok (core.result.Result.Err quic.Error.Version)
 
 end fictionet_proto_quic

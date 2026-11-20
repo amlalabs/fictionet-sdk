@@ -1051,6 +1051,7 @@ dependencies = [
  "divan",
  "fictionet-bench-support",
  "fictionet-codec",
+ "fictionet-core",
  "fictionet-proto-mptcp",
  "fictionet-proto-tcp",
  "internet-checksum",
@@ -1371,6 +1372,7 @@ version = "0.1.0"
 dependencies = [
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-pz",
  "octets",
  "quiche",
 ]
@@ -1402,7 +1404,7 @@ name = "fictionet-proto-tls"
 version = "0.1.0"
 dependencies = [
  "fictionet-codec",
- "fictionet-core",
+ "fictionet-pz",
  "tls-parser",
 ]
 
