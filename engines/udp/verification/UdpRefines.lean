@@ -217,7 +217,7 @@ theorem user_room_spec {P B : Type} {N M : Usize} (ip : Ip P)
 
 theorem ip_room_spec {P B : Type} {N M : Usize} (ip : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (s : Udp P B N M) :
-    Udp.ip_room ip asRef s = ok s.verdict.isNone := by
+    Udp.ip_room ip asRef s = ok (s.verdict.isNone && decide (s.full = 0#usize)) := by
   unfold Udp.ip_room
   cases s.verdict <;> rfl
 
@@ -246,7 +246,7 @@ theorem ip_next_refines {P B : Type} {N M : Usize} (ip : Ip P)
       s' = { s with pending := s'.pending, verdict := s'.verdict,
                     verdict_turn := s'.verdict_turn } := by
   obtain ⟨hp, hr, ht⟩ := h
-  rcases s with ⟨ipv, config, bindings, key, nextp, inboxes, answer, pending, v, turn, row, drops⟩
+  rcases s with ⟨ipv, config, bindings, key, nextp, inboxes, full, answer, pending, v, turn, row, drops⟩
   simp only at hp hr ht
   rcases a with ⟨addresses, ips, bound, cap, inbox, rb, rcap, eph, ru, rc, ans, apending, averdict,
     aturn, adrops⟩

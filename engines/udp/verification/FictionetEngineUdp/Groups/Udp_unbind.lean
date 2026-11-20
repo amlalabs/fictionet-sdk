@@ -5,6 +5,7 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.table_Table
 public import FictionetEngineUdp.Groups.Udp
+public import FictionetEngineUdp.Groups.Udp_row_full
 public import FictionetEngineUdp.Groups.clear_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -36,11 +37,20 @@ def Udp.unbind
   match o with
   | none => ok self
   | some «at» =>
+    let was_full ←
+      Udp.row_full fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+        self «at»
     let (_, e) ←
       fictionet_core.endpoints.Endpoints.remove self.bindings «at»
     let (q, index_mut_back) ← Array.index_mut_usize self.inboxes «at»
     let q1 ← clear q
-    let a := index_mut_back q1
-    ok { self with bindings := e, inboxes := a }
+    if was_full
+    then
+      let i ← self.full - 1#usize
+      let a := index_mut_back q1
+      ok { self with bindings := e, inboxes := a, full := i }
+    else
+      let a := index_mut_back q1
+      ok { self with bindings := e, inboxes := a }
 
 end fictionet_engine_udp

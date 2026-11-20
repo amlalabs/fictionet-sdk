@@ -65,15 +65,17 @@ theorem conflicts_work (_ip : Ip P) (_buf : core.convert.AsRef B (Slice U8))
 
 /-- A trace of the translated IP loop: each constructor but `busy` is one
 source poll, and each nonempty poll performs precisely one translated
-ip_input. The loop polls only while no verdict waits. -/
+ip_input. The loop polls only while it has room: no verdict waits and no
+binding's reports are full. -/
 inductive IpTrace (ip : Ip P) (buf : core.convert.AsRef B (Slice U8))
     (src : fictionet_core.Source I (fictionet_core.stack.Up (IpInput B))) :
     I → Udp P B N M → Bool → Udp P B N M → I → Bool → Nat → Prop where
-  | busy {i s took} (full : s.verdict.isNone = false) :
+  | busy {i s took} (full : (s.verdict.isNone && decide (s.full = 0#usize)) = false) :
       IpTrace ip buf src i s took s i took 0
-  | empty {i j s took} (room : s.verdict.isNone = true) (poll : src.next i = ok (none, j)) :
+  | empty {i j s took} (room : (s.verdict.isNone && decide (s.full = 0#usize)) = true)
+      (poll : src.next i = ok (none, j)) :
       IpTrace ip buf src i s took s j took 1
-  | input {i j k s u t took result x n} (room : s.verdict.isNone = true)
+  | input {i j k s u t took result x n} (room : (s.verdict.isNone && decide (s.full = 0#usize)) = true)
       (poll : src.next i = ok (some x, j)) (call : Udp.ip_input ip buf s x = ok u)
       (tail : IpTrace ip buf src j u true t k result n) :
       IpTrace ip buf src i s took t k result (n + 1)
@@ -85,16 +87,17 @@ theorem IpTrace.exec {ip : Ip P} {buf : core.convert.AsRef B (Slice U8)}
     Udp.Insts.Fictionet_coreSMUpIpInput.step_loop ip buf src s i took = ok (t, j, result) := by
   induction h with
   | busy full =>
-    rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop]; simp [ip_room_spec, full]
+    rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop, ip_room_spec, full]; simp
   | empty room poll =>
-    rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop]; simp [ip_room_spec, room, poll]
+    rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop, ip_room_spec, room]; simp [poll]
   | input room poll call _ ih =>
-    rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop]
-    simpa [ip_room_spec, room, poll, call] using ih
+    rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop, ip_room_spec, room]
+    simpa [poll, call] using ih
 
 /-- At most one source poll per input taken, plus one: no rescans, a poll
-for the next input only while no verdict waits, and a final poll that
-finds the source empty unless a verdict stopped the loop first. -/
+for the next input only while there is room, and a final poll that
+finds the source empty unless a waiting verdict or full reports stopped the
+loop first. -/
 theorem ip_loop_work (bytes : B → List UdpSpec.Octet) (ip : Ip P)
     (buf : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw buf bytes)
     (src : fictionet_core.Source I (fictionet_core.stack.Up (IpInput B))) (held : I → List (IpInput B))
@@ -109,7 +112,7 @@ theorem ip_loop_work (bytes : B → List UdpSpec.Octet) (ip : Ip P)
   induction xs with
   | nil =>
     intro s a rel i hi hx took
-    cases hroom : s.verdict.isNone with
+    cases hroom : (s.verdict.isNone && decide (s.full = 0#usize)) with
     | false => exact ⟨s, a, i, 0, 0, le_refl _, by omega, by simpa using IpTrace.busy hroom,
         rel, .nil _⟩
     | true =>
@@ -119,7 +122,7 @@ theorem ip_loop_work (bytes : B → List UdpSpec.Octet) (ip : Ip P)
         rel, .nil _⟩
   | cons x xs ih =>
     intro s a rel i hi hx took
-    cases hroom : s.verdict.isNone with
+    cases hroom : (s.verdict.isNone && decide (s.full = 0#usize)) with
     | false =>
       have busy : UdpSpec.ipRoom a = false := by
         rw [← UdpIpSteps.ip_room_rel bytes s a rel, hroom]
@@ -131,7 +134,8 @@ theorem ip_loop_work (bytes : B → List UdpSpec.Octet) (ip : Ip P)
         rw [← UdpIpSteps.ip_room_rel bytes s a rel, hroom]
       obtain ⟨j, hj, poll, rest⟩ := ordered i hi
       rw [hx] at poll rest
-      obtain ⟨u, call, rel', -⟩ := UdpIpSteps.ip_input_refines bytes ip buf hasRef s a rel x
+      obtain ⟨u, call, rel', -⟩ := UdpIpSteps.ip_input_refines bytes ip buf hasRef s a rel
+        (UdpIpSteps.reports_room a room) x
       obtain ⟨t, b, k, m, n, hm, hn, trace, rel'', run⟩ := ih u _ rel' j hj rest true
       refine ⟨t, b, k, m + 1, n + 1, by simp; omega, by omega, ?_, rel'', ?_⟩
       · simpa using IpTrace.input hroom poll call trace

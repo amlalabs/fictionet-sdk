@@ -90,6 +90,7 @@ def Udp.new
                   port_key := port_key1,
                   next_ephemeral,
                   inboxes := a,
+                  full := 0#usize,
                   answer := none,
                   pending := none,
                   verdict := none,

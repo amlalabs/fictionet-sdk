@@ -62,9 +62,9 @@ def RelOver (bytes : B → List UdpSpec.Octet) (ipI : Ip P) (s : Udp P B N M) (a
   Rel bytes s a.1.state ∧ IpLaw ipI s.ip a.1.state.addresses a.1.state.ip
 
 theorem machine_laws (bytes : B → List UdpSpec.Octet) (c : UdpSpec.Config)
-    (addresses : List UdpSpec.Address) (ip : UdpSpec.IpServices) :
+    (addresses : List UdpSpec.Address) (ip : UdpSpec.IpServices) (valid : c.Valid) :
     (machine bytes c addresses ip).Laws :=
-  Machines.Spec.over_laws (UdpSpec.machine_laws c addresses ip) _ _ _ _
+  Machines.Spec.over_laws (UdpSpec.machine_laws c addresses ip valid) _ _ _ _
 
 theorem machine_progress (bytes : B → List UdpSpec.Octet) (c : UdpSpec.Config)
     (addresses : List UdpSpec.Address) (ip : UdpSpec.IpServices) :
@@ -335,8 +335,8 @@ theorem holds_up_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
 /-- Where the upward search starts is not part of the spec state. -/
 theorem rel_next_row {bytes : B → List UdpSpec.Octet} {s : Udp P B N M} {a : UdpSpec.State}
     (h : Rel bytes s a) (x : Usize) : Rel bytes { s with next_row := x } a := by
-  obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans, hip, hd, hrc, hrw⟩ := h
-  exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans, hip, hd, hrc, hrw⟩
+  obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans, hip, hd, hrc, hrw, hpos, hfu⟩ := h
+  exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans, hip, hd, hrc, hrw, hpos, hfu⟩
 
 /-- A related state with no answer waiting is its own `answerOutput`. -/
 theorem answerOutput_none {a : UdpSpec.State} (h : a.answer = none) :
@@ -449,14 +449,14 @@ theorem below_loop_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   induction ((InvImage.wf O.measure O.rank.wf).apply b) with
   | intro b _ ih =>
   intro i s a took rel rs
-  cases hroom : s.verdict.isNone with
+  cases hroom : (s.verdict.isNone && decide (s.full = 0#usize)) with
   | false =>
     have busy : UdpSpec.ipRoom a = false := by
       rw [← UdpIpSteps.ip_room_rel bytes s a rel, hroom]
     refine ⟨s, i, took, [], b, ?_, .nil b, rs, rel, trivial, rfl, by simp,
       fun r => absurd r (by simp [busy])⟩
-    rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop]
-    simp [ip_room_spec, hroom]
+    rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop, ip_room_spec, hroom]
+    simp
   | true =>
   have room : UdpSpec.ipRoom a = true := by
     rw [← UdpIpSteps.ip_room_rel bytes s a rel, hroom]
@@ -466,16 +466,17 @@ theorem below_loop_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     have nh := O.none_same give
     refine ⟨s, i1, took, [], b1, ?_, .none give (.nil b1), rs1, rel, trivial, rfl, by simp,
       fun _ h => absurd h nh.1⟩
-    rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop]
-    simp [ip_room_spec, hroom, hnext]
+    rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop, ip_room_spec, hroom]
+    simp [hnext]
   | some x =>
-    obtain ⟨s1, hs1, rel1, hip1⟩ := UdpIpSteps.ip_input_refines bytes ipI asRef hasRef s a rel x
+    obtain ⟨s1, hs1, rel1, hip1⟩ := UdpIpSteps.ip_input_refines bytes ipI asRef hasRef s a rel
+      (UdpIpSteps.reports_room a room) x
     obtain ⟨s', i', took', xs, b', hl, gives, rs', rel', roomy, hip', htook, -⟩ :=
       ih b1 (O.some_lt give) i1 s1 _ true rel1 rs1
     refine ⟨s', i', took', x :: xs, b', ?_, .some give gives, rs', by simpa using rel',
       ⟨room, roomy⟩, hip'.trans hip1, by simp [htook], fun _ _ => by simp⟩
-    rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop]
-    simp [ip_room_spec, hroom, hnext, hs1, hl]
+    rw [Udp.Insts.Fictionet_coreSMUpIpInput.step_loop, ip_room_spec, hroom]
+    simp [hnext, hs1, hl]
 
 theorem below_spec (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
@@ -682,7 +683,9 @@ theorem udp_refines_cfg (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
 theorem udp_laws_cfg (bytes : B → List UdpSpec.Octet)
     (view : P → List UdpSpec.Address × UdpSpec.IpServices) :
     ∀ cfg, udpValid M cfg → (udpSpec bytes view N M cfg).Laws :=
-  fun _ _ => machine_laws bytes _ _ _
+  fun _ valid => machine_laws bytes _ _ _ (by
+    simp only [specConfig, valid.1, ↓reduceDIte, UdpSpec.Config.Valid]
+    exact valid.1.2.2.1)
 
 theorem udp_progress_cfg (bytes : B → List UdpSpec.Octet)
     (view : P → List UdpSpec.Address × UdpSpec.IpServices) :

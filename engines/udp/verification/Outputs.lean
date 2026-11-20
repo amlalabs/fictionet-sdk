@@ -43,8 +43,8 @@ theorem answer_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
       o.map answerOf = (UdpSpec.answerOutput a).1 ∧
       Rel bytes s' (UdpSpec.answerOutput a).2 ∧ s'.ip = s.ip := by
   refine ⟨s.answer, { s with answer := none }, answer_next_spec ipI asRef s, h.answer, ?_, rfl⟩
-  obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, _, hip, hd, hrc, hrw⟩ := h
-  exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, rfl, hip, hd, hrc, hrw⟩
+  obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, _, hip, hd, hrc, hrw, hpos, hfu⟩ := h
+  exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, rfl, hip, hd, hrc, hrw, hpos, hfu⟩
 
 /-- Draining IP preserves the binding queues, settings and counters as
 well as the waiting outputs and their turn. -/
@@ -64,9 +64,9 @@ theorem ip_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     cases hp : a.pending <;> cases hr : a.verdict <;> cases ht : a.ipTurn <;>
       simp [UdpSpec.ipOutput, hp, hr, ht]
     all_goals rw [← hp, ← hr, ← ht]
-  obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans, _, hd, hrc, hrw⟩ := h
+  obtain ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans, _, hd, hrc, hrw, hpos, hfu⟩ := h
   rw [he, ha]
-  exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans, hip, hd, hrc, hrw⟩
+  exact ⟨hb, hn, hr, hu, hc, hbuf, hf, hw, hlo, hhi, hrep, hch, hans, hip, hd, hrc, hrw, hpos, hfu⟩
 
 /-- A datagram for no binding: an allowed Port Unreachable request for it is
 the verdict, or the drop is counted and the verdict is a release.

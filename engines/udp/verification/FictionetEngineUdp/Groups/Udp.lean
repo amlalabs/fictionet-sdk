@@ -36,6 +36,7 @@ structure Udp (P : Type _) (B : Type _) (N : Std.Usize) (M : Std.Usize) where
   port_key : Array Std.U8 32#usize
   next_ephemeral : Std.U32
   inboxes : Array (fictionet_core.queue.Queue (Delivery B) M) N
+  full : Std.Usize
   answer : Option Answer
   pending : Option (Request B)
   verdict : Option (Verdict B)
