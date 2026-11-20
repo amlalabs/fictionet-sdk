@@ -2489,6 +2489,15 @@ fn copy_part(bytes: &[u8], at: usize, out: &mut [u8], written: usize) -> (usize,
     (take, end >= bytes.len())
 }
 
+// The octets from `start` to `end` as a piece, none when there are none.
+const fn nonempty(start: usize, end: usize) -> Option<Piece> {
+    if start < end {
+        Some(Piece::Bytes(Span { start, end }))
+    } else {
+        None
+    }
+}
+
 // Where the writer is in the current question or record.
 #[derive(Clone, Copy)]
 enum Part {
@@ -2626,10 +2635,7 @@ impl Pieces {
                 } else {
                     Part::Names
                 };
-                Ok(Some(Piece::Bytes(Span {
-                    start: self.record.data.start,
-                    end: self.names_at,
-                })))
+                Ok(nonempty(self.record.data.start, self.names_at))
             }
             Part::Names => {
                 let piece = self.name(bytes, chains, Part::Names)?;
@@ -2645,10 +2651,7 @@ impl Pieces {
             }
             Part::Tail => {
                 self.finished();
-                Ok(Some(Piece::Bytes(Span {
-                    start: self.cursor.end,
-                    end: self.record.data.end,
-                })))
+                Ok(nonempty(self.cursor.end, self.record.data.end))
             }
         }
     }
