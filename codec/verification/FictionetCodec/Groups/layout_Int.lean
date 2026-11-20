@@ -25,29 +25,4 @@ namespace fictionet_codec
 @[reducible]
 def layout.Int (T : Type _) (E : Type _) := core.marker.PhantomData (T × E)
 
-/-- [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::Int<T, E>}::clone]:
-    Source: 'codec/src/layout.rs'
-    Visibility: public -/
-def layout.Int.Insts.CoreCloneClone.clone
-  {T : Type _} {E : Type _} (self : layout.Int T E) :
-  Result (layout.Int T E)
-  := do
-  ok self
-
-/-- Trait implementation: [fictionet_codec::layout::{impl core::clone::Clone for fictionet_codec::layout::Int<T, E>}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-def layout.Int.Insts.CoreCloneClone (T : Type _) (E : Type _) :
-  core.clone.Clone (layout.Int T E) := {
-  clone := layout.Int.Insts.CoreCloneClone.clone
-}
-
-/-- Trait implementation: [fictionet_codec::layout::{impl core::marker::Copy for fictionet_codec::layout::Int<T, E>}]
-    Source: 'codec/src/layout.rs' -/
-@[reducible]
-def layout.Int.Insts.CoreMarkerCopy (T : Type _) (E : Type _) :
-  core.marker.Copy (layout.Int T E) := {
-  cloneInst := layout.Int.Insts.CoreCloneClone T E
-}
-
 end fictionet_codec
