@@ -106,7 +106,7 @@ meta def kindOf (stx : Syntax) : CommandElabM Kind := do
   | `(layoutWire| $a:ident $[$o:ident]?) =>
     match a.getId.toString, o.map (·.getId.toString) with
     | "u8", none =>
-      return uintKind "u8Field" "u8_laws" "u8_read_sound" "(u8_size _).1"
+      return uintKind "u8Field" "u8_laws" "u8_read_sound" "(u8_size #).1"
         "U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser"
         "CodecMeaning.Parts.uintStart U8 1#usize" 1
     | "u16", some "be" =>
@@ -122,7 +122,7 @@ meta def kindOf (stx : Syntax) : CommandElabM Kind := do
     unless a.getId == `u8 do throwErrorAt stx "layout_record: arrays are of u8"
     let n := n.getNat
     return { builder := s!"arrayField {n}#usize", laws := "array_laws",
-             readSound := s!"(array_read_sound {n}#usize)", size := "(array_size _).1",
+             readSound := s!"(array_read_sound {n}#usize)", size := "(array_size #).1",
              parser := "ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser",
              start := s!"CodecMeaning.Parts.arrayStart {n}#usize",
              startDef := "CodecMeaning.Parts.arrayStart",
@@ -241,7 +241,7 @@ meta def generate (N : Names) (items : List Item) : List String :=
   let starts := nest (items.map (·.kind.start))
   let parsers := joinSep ", " (items.map (·.kind.parser)).eraseDups
   let empties := nest (names.map fun x => s!"({LI}.EMPTY).{x}")
-  let sizes := (items.map (·.kind.size)).foldr
+  let sizes := (items.map fun it => it.kind.size.replace "#" s!"({LI}.EMPTY).{it.ident}").foldr
     (fun s acc => s!"(wires_pair_size _ _ _ _ _ _ {s} {acc})") "wires_unit_size"
   let vnames := (List.range n).map (s!"v{·}")
   let tupleV := nest vnames
@@ -282,7 +282,7 @@ meta def generate (N : Names) (items : List Item) : List String :=
   let close (cs : List String) (short : Bool) : String :=
     let cs := joinSep "" (cs.map (s!", {·}"))
     let hlen := if short then "(have hlen : l.length ≤ Usize.max := by omega\n     " else "("
-    s!"{hlen}simp [fields, readFields_nil, readFields_plain, Field.settle_plain, Role.covered, {simpFields}, uintReads, arrayReads, after, capped, endWith, endRest, uintFlaw, value, refusals, uintOf_val, hm, he{if short then ", hlen" else ""}{cs}{ms}{shifts}] <;>\n       (try split_ifs) <;> (try simp_all) <;> first | rfl | omega)"
+    s!"{hlen}simp [fields, readFields_nil, readFields_plain, Field.settle_plain, Role.covered, {simpFields}, uintReads, arrayReads, after, capped, endWith, endRest, uintFlaw, value, refusals, uintOf_val, -List.drop_one, hm, he{if short then ", hlen" else ""}{cs}{ms}{shifts}] <;>\n       (try split_ifs) <;> (try simp_all [-List.drop_one]) <;> first | rfl | omega)"
   let cname (k : Nat) := s!"c{k}"
   let splits := joinSep "\n  " ((indexed ends).map fun (k, e) =>
     s!"by_cases c{k} : {e} ≤ l.length\n  swap\n  · {close ((List.range (k+1)).map cname) true}")
@@ -324,7 +324,7 @@ meta def generate (N : Names) (items : List Item) : List String :=
     s!"theorem {b}_parts : ({FI}).parts = ok ({starts} : Parts) := by\n  simp [{FI}.parts, {parsers}, parse.Uint.new, parse.ReadArray.new, CodecMeaning.Parts.uintStart, CodecMeaning.Parts.arrayStart]",
     s!"theorem first_nothing (f : Field {E} Seen Parts) (hf : fields[0]? = some f) (p2 p3 : f.P)\n    (hs : f.parser.stop f.start = ok (.Ok (), p2)) (hn : f.parser.next p2 = ok (none, p3)) :\n    ∃ p4, f.parser.next p3 = ok (none, p4) := by\n  simp [fields] at hf\n  subst hf\n  simp [Field.parser, layoutParser, field.{firstIdent}, {builders}, {firstStart}, {firstStop}] at hs\n  obtain ⟨_, hp⟩ := Prod.mk.inj hs\n  subst hp\n  simp [Field.parser, layoutParser, field.{firstIdent}, {builders}, {firstNext}, core.option.Option.take] at hn ⊢\n  obtain ⟨_, hp⟩ := Prod.mk.inj hn\n  subst hp\n  simp",
     s!"/-- The struct's `Shape`: its field list and the code `layout!` wrote for it. -/\ntheorem {b}_shape : Shape {WI} fields value refusals nothing where\n  fields := laws_eq\n  nonempty := by simp [fields]\n  first_plain := fun f hf => by simp [fields] at hf; subst hf; rfl\n  first_nothing := first_nothing\n  done := ⟨{n}#usize, {b}_done, rfl⟩\n  covered := ⟨0#u64, {b}_covered, covered_none (fun i f hf => by\n    {cases} <;> rfl)⟩\n  nothing := rfl\n  parts := ⟨_, {b}_parts, fun i f hf => by\n    {cases} <;> rfl⟩\n  later := later_eq\n  full_at := full_at_eq\n  byte_at := byte_at_eq\n  run_at := run_at_eq\n  settle := settle_eq\n  value := fun _ => rfl\n  long := rfl",
-    s!"theorem reads_eq (l : Bytes) : recordReads value refusals fields nothing l = {R} l := by\n  have hT : {total} ≤ Usize.max := by scalar_tac\n  have hm : ∀ k, k ≤ {total} → k ≤ Usize.max := fun _ _ => by omega\n  {bounds}\n  by_cases he : l = []\n  · subst he\n    simp [{R}, recordReads, fields, readFields_plain, Role.covered, {simpFields}, uintReads, arrayReads, capped, endWith, endRest]\n  unfold recordReads {R}\n  {splits}\n  {close ((List.range n).map cname) false}",
+    s!"theorem reads_eq (l : Bytes) : recordReads value refusals fields nothing l = {R} l := by\n  have hT : {total} ≤ Usize.max := by scalar_tac\n  have hm : ∀ k, k ≤ {total} → k ≤ Usize.max := fun _ _ => by omega\n  {bounds}\n  by_cases he : l = []\n  · subst he\n    simp [{R}, recordReads, fields, readFields_plain, Role.covered, {simpFields}, uintReads, arrayReads, capped, endWith, endRest, -List.drop_one]\n  unfold recordReads {R}\n  {splits}\n  {close ((List.range n).map cname) false}",
     s!"/-- From its parser's start, the struct reads `{R}`, on every input. -/\ntheorem {b}_reads (s : layout.Record {T} {E} Seen Parts)\n    (hs : ({LI}).parser = ok s) :\n    (layoutParser {LI}).ReadsFrom s {R} := by\n  have h := record_reads {WI} fields value refusals nothing {b}_shape s hs\n  rw [show recordReads value refusals fields nothing = {R} from funext reads_eq] at h\n  exact h",
     s!"/-- What `Layout::emitter` gives: every field's bytes in order once every rule\nholds, else the first rule's refusal. -/\ntheorem {b}_emits (v : {T}) (bytes : Slice U8) :\n    EmitsAs ({LI}).emitEmitInst ({LI}.emitter v bytes) ({vbinds} {outcome}) := by\n  have hc := {chain}\n  simp only [mapRefusal, thenOutcome] at hc\n  show EmitsAs _ ({LI}.emitter v bytes) _\n  unfold {LI}.emitter\n  simp only [{WI}.values, bind_ok]\n  {emitClose}",
     s!"theorem {b}_opens : {WI}.OPENS = ok 0#u64 := by\n  simp [{WI}.OPENS, lift, zero_shl_u32]",
