@@ -1142,7 +1142,7 @@ theorem transmit4_icmp_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buff
     omega
   -- The room the engine checks is the room the successor needs.
   obtain ⟨txs, htx, hmtx, txin⟩ := rel.transmitted
-  obtain ⟨rxs, hrx, hmr, -, -⟩ := rel.recent
+  obtain ⟨rxs, ⟨hrx, hcx⟩, hmr, -, -⟩ := rel.recent
   obtain ⟨rows, hrows, hmrows⟩ := rel.routes
   have recLen : (IpSpec.remember (conf s.config Q S F H) m0 req P).length =
       m0.recent.length + 1 := by
@@ -1201,8 +1201,8 @@ theorem transmit4_icmp_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buff
       rw [hroom]; exact congrArg ok (decide_eq_true ⟨r1, r2, r3, r4⟩)
     obtain ⟨rts, hadd, hrts⟩ := add_route_spec inst s rows hrows added (fun sm => by
       have := r4 sm; rw [hmrows, List.length_map] at this; exact this)
-    obtain ⟨rcq, ids', htake, hrcq, hinv, hview⟩ := take_id_spec inst
-      { s with routes := rts } rxs hrx kk h.draws
+    obtain ⟨rcq, uq, ids', htake, hrcq, hinv, hview⟩ := take_id_spec inst
+      { s with routes := rts } rxs hrx hcx kk h.draws
       (fun sm => by have := r3 sm; rw [hmr, List.length_map] at this; omega) rel.ids.1
       (fun _ => fresh.2)
     obtain ⟨r0, qq, hpush, cases⟩ := QueueProofs.push_spec s.transmitted txs htx fr
@@ -1210,17 +1210,17 @@ theorem transmit4_icmp_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buff
     swap; · rw [hmtx, List.length_map] at r2; simp at r2; omega
     have le0 : rel0.val ≤ s.storage.val := by rw [rel0v, hfreed, ← mst, st0]; omega
     obtain ⟨v, hv, hvv⟩ := account_spec inst
-      { s with routes := rts, recent := rcq, ids := ids', sent := D, transmitted := qq } rel0 charge
+      { s with routes := rts, recent := rcq, id_stamps := uq, ids := ids', sent := D, transmitted := qq } rel0 charge
       le0 r1
     replace hvv : v.val = s.storage.val - rel0.val + charge.val := hvv
-    refine ⟨true, { s with routes := rts, recent := rcq, ids := ids', sent := D,
+    refine ⟨true, { s with routes := rts, recent := rcq, id_stamps := uq, ids := ids', sent := D,
                            transmitted := qq, storage := v },
       P, ?_, rfl, HandlesStep.of_same rfl rfl rfl rfl, rfl, ⟨rfl, rfl, rfl, rfl⟩, emits, ident,
       ?_⟩
     · unfold send.Ip.transmit
       simp only [ho, bind_ok, is_v6_spec, v6, hfr, hkey, Bool.false_eq_true, ↓reduceIte, hk, hi5,
         hevc, hn6, hi2, hi3, hrc, hi4, hkc, hch, hrel0, is_some_eq, hroom, hadd, htake,
-        hist { s with routes := rts, recent := rcq, ids := ids' } rfl rfl, hpush]
+        hist { s with routes := rts, recent := rcq, id_stamps := uq, ids := ids' } rfl rfl, hpush]
       simp [hv]
     · simp only [↓reduceIte]
       refine ⟨addr next, m.routes ++ (added.map route).toList, nh, fitS, ?_, ?_⟩
@@ -1232,7 +1232,7 @@ theorem transmit4_icmp_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buff
         have tr := taken_rows bytes s m rel rxs hrx kk
         refine sent_rel bytes { s with icmp := q, storage := w } m0 rel0' false (frame bytes fr)
           (IpSpec.remember (conf s.config Q S F H) m0 req P) (m.routes ++ (added.map route).toList)
-          rts rcq ids' D qq v
+          rts rcq uq ids' D qq v
           ⟨rows ++ added.toList, hrts, by rw [hmrows, List.map_append]; rcases added <;> rfl⟩
           (nh.routes_nodup rel.oneRoute) (nh.routes_family rel.routeFamily defaults)
           ⟨_, hrcq, by rw [remembered]; exact tr.1, tr.2.1, tr.2.2⟩

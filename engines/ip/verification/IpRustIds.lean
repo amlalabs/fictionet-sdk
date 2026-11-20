@@ -436,7 +436,7 @@ theorem id_taken_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
     (hs : req.source = a4 source) (hd : req.destination = a4 destination)
     (hp : req.protocol = protocol.val) (id : U16) :
     send.Ip.id_taken inst s source destination protocol id = ok (IpSpec.IdTaken m req id.val) := by
-  obtain ⟨xs, hf, hm, -, -⟩ := rel.recent
+  obtain ⟨xs, ⟨hf, -⟩, hm, -, -⟩ := rel.recent
   obtain ⟨L, hL, hLv⟩ := recent_life_spec s.config Q S F H
   have tk := idTaken_eq hm rel.now source destination protocol req hs hd hp id.val
   have loop := id_taken_loop_spec s.now hf source destination protocol id L xs.length 0#usize
@@ -453,7 +453,7 @@ theorem taken_ids_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     (hp : req.protocol = protocol.val) :
     ∃ taken, send.Ip.taken_ids inst s source destination protocol = ok taken ∧
       ∀ id, id < 65536 → bitAt taken id = IpSpec.IdTaken m req id := by
-  obtain ⟨xs, hf, hm, -, -⟩ := rel.recent
+  obtain ⟨xs, ⟨hf, -⟩, hm, -, -⟩ := rel.recent
   obtain ⟨L, hL, hLv⟩ := recent_life_spec s.config Q S F H
   have tk := idTaken_eq hm rel.now source destination protocol req hs hd hp
   obtain ⟨t, ht, bits⟩ := taken_ids_loop_spec s.now hf source destination protocol L xs.length
@@ -463,6 +463,258 @@ theorem taken_ids_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     simp only [hL, bind_ok, ht]
   · rw [bits id lt, show (0#usize : Usize).val = 0 from rfl, List.drop_zero, bitAt_zero,
       Bool.false_or, hLv, tk]
+
+
+/-! ## Where each bucket of Identifications was last taken (`id_stamps`)
+
+`stamp_id` gives the row the history takes the next serial and makes it
+the newest of its bucket (`IdsStamped`); a row leaving the history changes
+nothing (`stamped_pop`). `id_free` answers in one look when the newest stamp
+of the value's bucket is not among the rows held, so no row holds the
+value, and otherwise scans as `id_taken` does, so it is `!IdTaken`. -/
+
+theorem cast16_usize (id : U16) : (UScalar.cast .Usize id).val = id.val := by
+  have b := id.hBounds
+  have bits : 32 ≤ UScalarTy.Usize.numBits := by
+    simp only [UScalarTy.numBits]
+    cases System.Platform.numBits_eq <;> simp_all
+  have : 2 ^ 16 ≤ 2 ^ UScalarTy.Usize.numBits := Nat.pow_le_pow_right (by omega) (by omega)
+  rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by simp at b; omega)]
+
+theorem id_lt (id : U16) : id.val < 65536 := by
+  have b := id.hBounds
+  simp at b
+  omega
+
+theorem u16_size : UScalar.size .U16 = 65536 := by
+  rw [UScalar.size_UScalarTyU16, U16.size_def, U16.numBits_def]
+  rfl
+
+theorem id_lanes_val : engine.ID_LANES.val = 16 := by
+  unfold engine.ID_LANES
+  rfl
+
+theorem stampAt_lt {H : Usize} (st : engine.IdStamps H) (r l : Nat) : stampAt st r l < 65536 := by
+  unfold stampAt
+  split
+  · exact id_lt _
+  · omega
+
+/-- Among the rows of `xs` that `P` holds for, from row `i` on, there is a
+newest. -/
+theorem newest_exists {α : Type} (xs : List α) (P : α → Prop) (i : Nat) (hi : i < xs.length)
+    (hp : P xs[i]) :
+    ∃ j, ∃ hj : j < xs.length, i ≤ j ∧ P xs[j] ∧ ∀ k (hk : k < xs.length), j < k → ¬ P xs[k] := by
+  classical
+  by_cases h : ∃ k, ∃ hk : k < xs.length, i < k ∧ P xs[k]
+  · obtain ⟨k, hk, ik, pk⟩ := h
+    obtain ⟨j, hj, kj, pj, last⟩ := newest_exists xs P k hk pk
+    exact ⟨j, hj, by omega, pj, last⟩
+  · exact ⟨i, hi, Nat.le_refl i, hp, fun k hk ik pk => h ⟨k, hk, ik, pk⟩⟩
+termination_by xs.length - i
+
+/-- A row taken at the back: the next serial moves on by one and the row's
+bucket gets the old one. -/
+theorem stamped_snoc {H : Usize} (st st' : engine.IdStamps H) (xs : List engine.Recent)
+    (e : engine.Recent) (h : IdsStamped st xs)
+    (next' : st'.next.val = (st.next.val + 1) % 65536)
+    (stamps' : ∀ r l, stampAt st' r l =
+      if v4Bucket H.val e.key = some (r, l) then st.next.val else stampAt st r l) :
+    IdsStamped st' (xs ++ [e]) := by
+  intro j hj r l hb hnew
+  have nb := id_lt st.next
+  have sb := stampAt_lt st r l
+  simp only [List.length_append, List.length_singleton] at hj ⊢
+  by_cases hlt : j < xs.length
+  · rw [List.getElem_append_left hlt] at hb
+    have ne : ¬ v4Bucket H.val e.key = some (r, l) := by
+      have := hnew xs.length (by simp) hlt
+      simpa using this
+    have old := h j hlt r l hb (fun k hk jk => by
+      have := hnew k (by simp; omega) jk
+      rwa [List.getElem_append_left hk] at this)
+    rw [stamps' r l, next']
+    simp only [ne, ↓reduceIte]
+    omega
+  · have je : j = xs.length := by omega
+    subst je
+    have eb : v4Bucket H.val e.key = some (r, l) := by simpa using hb
+    rw [stamps' r l, next']
+    simp only [eb, ↓reduceIte]
+    omega
+
+/-- The oldest row going out of the history changes no stamp. -/
+theorem stamped_pop {H : Usize} (st : engine.IdStamps H) (x : engine.Recent)
+    (rest : List engine.Recent) (h : IdsStamped st (x :: rest)) : IdsStamped st rest := by
+  intro j hj r l hb hnew
+  have := h (j + 1) (by simp; omega) r l (by simpa using hb) (fun k hk jk => by
+    obtain ⟨k', rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
+    have := hnew k' (by simp at hk; omega) (by omega)
+    simpa using this)
+  simpa using this
+
+/-- `id_row`: the row of `id`'s bucket, `id % H`. -/
+theorem id_row_spec (H : Usize) (hH : 0 < H.val) (id : U16) :
+    ∃ r, engine.id_row H id = ok r ∧ r.val = id.val % H.val := by
+  unfold engine.id_row
+  obtain ⟨r, hr, hrv⟩ := ok_of_spec (UScalar.rem_spec (UScalar.cast .Usize id) (y := H)
+    (by omega))
+  refine ⟨r, by simp [lift, hr], ?_⟩
+  rw [hrv, cast16_usize]
+
+/-- `id_lane`: the lane of `id`'s bucket, `(id / H) % 16`. -/
+theorem id_lane_spec (H : Usize) (hH : 0 < H.val) (id : U16) :
+    ∃ l, engine.id_lane H id = ok l ∧ l.val = (id.val / H.val) % 16 := by
+  unfold engine.id_lane
+  obtain ⟨q, hq, hqv⟩ := UScalar.div_spec (UScalar.cast .Usize id) (y := H) (by omega)
+  obtain ⟨l, hl, hlv⟩ := ok_of_spec (UScalar.rem_spec q (y := engine.ID_LANES)
+    (by rw [id_lanes_val]; omega))
+  refine ⟨l, by simp [lift, hq, hl], ?_⟩
+  rw [hlv, hqv, cast16_usize, id_lanes_val]
+
+/-- The stamp of each bucket after bucket `(r, l)` of row `a` is set to `v`. -/
+theorem stampAt_set {H : Usize} (st : engine.IdStamps H) (r : Usize) (a : Std.Array U16 16#usize)
+    (hav : st.last.val[r.val]? = some a) (l : Usize) (hl : l.val < 16) (v n : U16) (r' l' : Nat) :
+    stampAt ({ last := Aeneas.Std.Array.set st.last r (Aeneas.Std.Array.set a l v), next := n } :
+        engine.IdStamps H) r' l' =
+      if r' = r.val ∧ l' = l.val then v.val else stampAt st r' l' := by
+  have hr : r.val < st.last.val.length := (List.getElem?_eq_some_iff.mp hav).1
+  have la : a.val.length = 16 := by simp
+  unfold stampAt
+  by_cases er : r' = r.val
+  · subst er
+    have row : (Aeneas.Std.Array.set st.last r (Aeneas.Std.Array.set a l v)).val[r.val]? =
+        some (Aeneas.Std.Array.set a l v) := by
+      rw [Aeneas.Std.Array.set_val_eq]
+      exact List.getElem?_set_self hr
+    rw [row, hav]
+    by_cases el : l' = l.val
+    · subst el
+      simp [Aeneas.Std.Array.set_val_eq, List.getD_eq_getElem?_getD, la, hl]
+    · simp [Aeneas.Std.Array.set_val_eq, List.getD_eq_getElem?_getD,
+        List.getElem?_set_ne (Ne.symm el), el]
+  · have row : (Aeneas.Std.Array.set st.last r (Aeneas.Std.Array.set a l v)).val[r']? =
+        st.last.val[r']? := by
+      simp [Aeneas.Std.Array.set_val_eq, List.getElem?_set_ne (Ne.symm er)]
+    rw [row]
+    simp [er]
+
+/-- `stamp_id`: the history with `e` taken last is stamped. -/
+theorem stamp_id_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (xs : List engine.Recent) (e : engine.Recent) (hH : 0 < H.val)
+    (h : IdsStamped s.id_stamps xs) :
+    ∃ st, engine.Ip.stamp_id inst s e.key = ok { s with id_stamps := st } ∧
+      IdsStamped st (xs ++ [e]) := by
+  have hH' : H > 0#usize := (UScalar.lt_equiv _ _).mpr (by simpa using hH)
+  have next' : (core.num.U16.wrapping_add s.id_stamps.next 1#u16).val =
+      (s.id_stamps.next.val + 1) % 65536 := by
+    rw [core.num.U16.wrapping_add_val_eq, u16_size]
+    rfl
+  rcases hk : e.key with ⟨src, dst, p, id⟩ | ⟨src, dst, id⟩
+  · obtain ⟨r, hb, hr⟩ := id_row_spec H hH id
+    obtain ⟨l, hb2, hl⟩ := id_lane_spec H hH id
+    have rH : r.val < H.val := by rw [hr]; exact Nat.mod_lt _ hH
+    have l16 : l.val < 16 := by rw [hl]; omega
+    obtain ⟨a, ha, hav⟩ := IpRust.index_mut_ok s.id_stamps.last r rH
+    refine ⟨{ last := Aeneas.Std.Array.set s.id_stamps.last r
+                (Aeneas.Std.Array.set a l s.id_stamps.next),
+              next := core.num.U16.wrapping_add s.id_stamps.next 1#u16 }, ?_, ?_⟩
+    · unfold engine.Ip.stamp_id
+      simp only [hH', ↓reduceIte, hb, hb2, bind_ok, lift]
+      simp [ha, update_ok a l s.id_stamps.next (by simpa using l16)]
+    · refine stamped_snoc s.id_stamps _ xs e h next' (fun r' l' => ?_)
+      rw [stampAt_set s.id_stamps r a hav l l16 s.id_stamps.next _ r' l', hk]
+      simp only [v4Bucket, ← hr, ← hl, Option.some.injEq, Prod.mk.injEq]
+      split_ifs <;> first | rfl | (exfalso; omega)
+  · refine ⟨{ s.id_stamps with next := core.num.U16.wrapping_add s.id_stamps.next 1#u16 }, ?_, ?_⟩
+    · unfold engine.Ip.stamp_id
+      simp only [bind_ok, lift]
+    · refine stamped_snoc s.id_stamps _ xs e h next' (fun r' l' => ?_)
+      rw [hk]
+      simp only [v4Bucket, reduceCtorEq, ↓reduceIte]
+      rfl
+
+/-- `id_free` is `!IdTaken`: in one look when the newest stamp of the
+value's bucket is not among the rows held, by the scan otherwise. -/
+theorem id_free_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (source destination : U32) (protocol : U8) (req : IpSpec.Send)
+    (hs : req.source = a4 source) (hd : req.destination = a4 destination)
+    (hp : req.protocol = protocol.val) (id : U16) :
+    send.Ip.id_free inst s source destination protocol id =
+      ok (!IpSpec.IdTaken m req id.val) := by
+  have tk := id_taken_spec inst bytes s m rel source destination protocol req hs hd hp id
+  obtain ⟨xs, ⟨hq, hst⟩, hm, -, -⟩ := rel.recent
+  unfold send.Ip.id_free
+  by_cases hH : 0 < H.val
+  · have hH' : H > 0#usize := (UScalar.lt_equiv _ _).mpr (by simpa using hH)
+    obtain ⟨r, hb, hr⟩ := id_row_spec H hH id
+    obtain ⟨l, hb2, hl⟩ := id_lane_spec H hH id
+    have rH : r.val < H.val := by rw [hr]; exact Nat.mod_lt _ hH
+    obtain ⟨a, ha, hav⟩ := IpRust.index_ok s.id_stamps.last r rH
+    obtain ⟨i, hi, hiv⟩ := IpRust.index_ok a l (by rw [hl]; simp; omega)
+    have sat : stampAt s.id_stamps r.val l.val = i.val := by
+      unfold stampAt
+      rw [hav]
+      simp [List.getD_eq_getElem?_getD, hiv]
+    have back : (UScalar.cast .Usize (core.num.U16.wrapping_sub s.id_stamps.next i)).val =
+        (s.id_stamps.next.val + 65536 - i.val) % 65536 := by
+      rw [cast16_usize, core.num.U16.wrapping_sub_val_eq, u16_size]
+      have := id_lt i
+      congr 1
+      omega
+    have held : s.recent.len.val = xs.length := hq.1
+    simp only [hH', ↓reduceIte, fictionet_core.deque.Deque.impl.len, bind_ok, hb, hb2, ha, hi, lift]
+    split
+    · rename_i c
+      simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at c
+      obtain ⟨small, far⟩ := c
+      have small' : xs.length < 65536 := by
+        have := (UScalar.lt_equiv _ _).mp small
+        rw [held] at this
+        simpa using this
+      have far' : (s.id_stamps.next.val + 65536 - i.val) % 65536 = 0 ∨
+          xs.length < (s.id_stamps.next.val + 65536 - i.val) % 65536 := by
+        rcases far with z | g
+        · left
+          rw [← back, z]
+          rfl
+        · right
+          have := (UScalar.lt_equiv _ _).mp g
+          rw [back, held] at this
+          exact this
+      -- No row holds the value: its bucket's newest stamp is not among the rows.
+      have none : ∀ e ∈ xs, v4Id e.key ≠ some id.val := by
+        intro e mem eq
+        obtain ⟨p, hp', rfl⟩ := List.getElem_of_mem mem
+        have bucketP : v4Bucket H.val xs[p].key = some (r.val, l.val) := by
+          revert eq
+          cases xs[p].key with
+          | V4 s0 d0 p0 i0 =>
+            intro eq
+            simp only [v4Id, Option.some.injEq] at eq
+            simp [v4Bucket, hr, hl, eq]
+          | V6 s0 d0 i0 => intro eq; simp [v4Id] at eq
+        obtain ⟨j, hj, -, bj, last⟩ := newest_exists xs
+          (fun e => v4Bucket H.val e.key = some (r.val, l.val)) p hp' bucketP
+        have st := hst j hj r.val l.val bj last
+        rw [sat] at st
+        omega
+      have free : IpSpec.IdTaken m req id.val = false := by
+        rw [idTaken_eq hm rel.now source destination protocol req hs hd hp id.val]
+        simp only [List.any_eq_false]
+        intro e mem
+        have ne := none e mem
+        unfold liveHit
+        split
+        · rename_i s0 d0 p0 i0 hk
+          have : i0.val ≠ id.val := fun eq => ne (by simp [v4Id, hk, eq])
+          simp [this]
+        · simp
+      simp [free]
+    · simp [tk]
+  · have hH' : ¬ H > 0#usize := fun g => hH (by have := (UScalar.lt_equiv _ _).mp g; simpa using this)
+    simp [hH', tk]
 
 /-! ## `fresh_id` -/
 
@@ -478,7 +730,7 @@ theorem fresh_id_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
     ∃ o, send.Ip.fresh_id inst s source destination protocol = ok o ∧
       o.map (fun r => (r.1.val, r.2.val)) =
         IpSpec.idChoice .chacha20 (EntropyProofs.view s.ids) (IpSpec.IdTaken m req) := by
-  have tk := id_taken_spec inst bytes s m rel source destination protocol req hs hd hp
+  have tk := id_free_spec inst bytes s m rel source destination protocol req hs hd hp
   obtain ⟨tm, htm, tbits⟩ := taken_ids_spec inst bytes s m rel source destination protocol req
     hs hd hp
   have hm0 := rel.ids.1
@@ -486,8 +738,8 @@ theorem fresh_id_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
   generalize hids : EntropyProofs.view s.ids = ids at room ⊢
   obtain ⟨first, m1, hr1, hfv, hm1, at1⟩ := draw16_spec ids 0 s.ids hm0
     (by rw [hids, Nat.mul_zero, skip_zero]) (by omega)
-  have taken1 := tk (UScalar.cast .U16 first)
-  rw [hfv] at taken1
+  have free1 := tk (UScalar.cast .U16 first)
+  rw [hfv] at free1
   unfold send.Ip.fresh_id
   simp only [id_octets_spec, EntropyProofs.can_draw_spec, hids, id_octets_val,
     decide_eq_true room, bind_ok, ↓reduceIte, EntropyProofs.clone_spec, hr1]
@@ -507,7 +759,7 @@ theorem fresh_id_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
       obtain ⟨o1, o2, o3⟩ := out
       simp only at o1 o2 o3
       refine ⟨some (rid, rdraws), ?_, ?_⟩
-      · simp [hit, lift, taken1, htm, red, o3]
+      · simp [hit, lift, free1, htm, red, o3]
       · simp [hit, e, o1, o2]
     · rename_i e
       obtain ⟨o1, o2, o3⟩ := out
@@ -517,13 +769,13 @@ theorem fresh_id_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
       rw [o1, show 65536 - (1#u32 : U32).val = 65535 from rfl,
         show (1#u32 : U32).val = 1 from rfl] at oout
       refine ⟨o.map (fun v => (v, rdraws)), ?_, ?_⟩
-      · cases o <;> simp [hit, lift, taken1, htm, red, o3,
+      · cases o <;> simp [hit, lift, free1, htm, red, o3,
           send.first_free_after, ho]
       · simp only [hit, ↓reduceIte, e, ← oout]
         cases o <;> simp [o2]
   · simp only [Bool.not_eq_true] at hit
     refine ⟨some (UScalar.cast .U16 first, 1#u32), ?_, ?_⟩
-    · simp [hit, lift, taken1]
+    · simp [hit, lift, free1]
     · simp [hit, hfv]
 
 /-- A non-atomic datagram carrying the Identification `fresh_id` chose meets

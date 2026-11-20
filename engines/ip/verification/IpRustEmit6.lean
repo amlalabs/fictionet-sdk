@@ -339,7 +339,7 @@ theorem transmit6_icmp_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buff
       have rel0' := pop_rel bytes rel holds q hq w (by rw [hwv.1, hfreed])
       rw [sentWhole6_sentOne, ← fview]
       refine sent_rel bytes { s with icmp := q, storage := w } m0 rel0' true (frame bytes fr)
-        m0.recent (m.routes ++ (added.map route).toList) rts s.recent s.ids D qq v
+        m0.recent (m.routes ++ (added.map route).toList) rts s.recent s.id_stamps s.ids D qq v
         ⟨rows ++ added.toList, hrts, by rw [hmrows, List.map_append]; rcases added <;> rfl⟩
         (nh.routes_nodup rel.oneRoute)
         (nh.routes_family rel.routeFamily (fun g mem => by simpa using defaults g mem))

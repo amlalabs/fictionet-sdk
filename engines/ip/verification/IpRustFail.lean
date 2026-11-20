@@ -342,11 +342,11 @@ def fieldsOf {Q S F H : Usize} (s : engine.Ip B Q S F H) :
       types.Links (engine.Delivery B) Q × types.Chain × Array U64 Q × Array U64 Q × U64 × U64 ×
       Array (Option (engine.Delivery B)) Q ×
       types.Links (engine.Reassembly B) S × types.Chain × types.Links (engine.Fragment B) F ×
-      fictionet_core.deque.Deque engine.Recent H × fictionet_core.deque.Deque (engine.Sent B) H × types.Rows engine.PathMtu H ×
+      fictionet_core.deque.Deque engine.Recent H × engine.IdStamps H × fictionet_core.deque.Deque (engine.Sent B) H × types.Rows engine.PathMtu H ×
       types.Rows engine.Route H × types.Rows types.Address H × config.Config :=
   (s.now, s.storage, s.ttl, s.hop_limit, s.ids, s.error_credit, s.error_send_credit,
     s.received, s.outputs, s.transmitted, s.icmp, s.delivered, s.delivered_chain, s.serials,
-    s.charges, s.next_serial, s.handed, s.parked, s.slots, s.slot_chain, s.fragments, s.recent,
+    s.charges, s.next_serial, s.handed, s.parked, s.slots, s.slot_chain, s.fragments, s.recent, s.id_stamps,
     s.sent, s.paths, s.routes, s.failed, s.config)
 
 theorem failed_at_is_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)

@@ -407,7 +407,7 @@ theorem new_related {B Draft : Type} (bytes : B → List U8) (inst : buffer.Buff
       icmp := ⟨[], fh, rfl, by simp⟩
       delivered := ⟨lok, [], lh, rfl, by simp⟩
       slots := ⟨l1ok, [], l1h, l2ok, .nil, by simp⟩
-      recent := ⟨[], f1h, rfl, .nil, by simp⟩
+      recent := ⟨[], ⟨f1h, idsStamped_nil _⟩, rfl, .nil, by simp⟩
       sent := ⟨[], f2h, rfl, .nil, by simp, by simp⟩, paths := ⟨[], r2h, rfl⟩, routes := ⟨[], r3h, rfl⟩
       failed := ⟨[], r4h, rfl⟩, controls := rfl, errors := rfl
       storage := IpSpec.Interface.start_storage _ _

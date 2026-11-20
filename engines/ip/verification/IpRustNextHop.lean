@@ -104,7 +104,7 @@ theorem working_gateway_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffe
       i.val ≤ (gatewayList s.config v).length →
       send.Ip.working_gateway_loop inst s.now s.storage s.ttl s.hop_limit s.ids s.error_credit
           s.error_send_credit s.received s.outputs s.transmitted s.icmp s.delivered s.delivered_chain
-          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.sent s.paths
+          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain s.fragments s.recent s.id_stamps s.sent s.paths
           s.routes s.failed s.config v nn i =
         ok (((gatewayList s.config v).drop i.val).find?
           (fun a => !m.failedGateway (isV6 a) (addr a)))

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.engine_Key
 public import FictionetEngineIp.Groups.types_Chain
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.engine_reassembly_storage
 public import FictionetEngineIp.Groups.types_Links_get
 public import FictionetEngineIp.Groups.engine_Ip_release_storage

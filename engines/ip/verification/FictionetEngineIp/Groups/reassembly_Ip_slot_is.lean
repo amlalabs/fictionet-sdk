@@ -20,6 +20,7 @@ public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
 public import FictionetEngineIp.Groups.types_Links
 public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.types_Links_get
 public import FictionetEngineIp.Groups.receive6_Released
@@ -73,7 +74,7 @@ def reassembly.Ip.slot_of_loop
   (a2 : Array (Option (engine.Delivery B)) Q)
   (l1 : types.Links (engine.Reassembly B) S) (row : Std.Usize) (i8 : Std.Usize)
   (i9 : Std.Usize) (l2 : types.Links (engine.Fragment B) F)
-  (d1 : fictionet_core.deque.Deque engine.Recent H)
+  (d1 : fictionet_core.deque.Deque engine.Recent H) (is : engine.IdStamps H)
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
   (r2 : types.Rows types.Address H) (c1 : config.Config) (key : engine.Key)
@@ -107,6 +108,7 @@ def reassembly.Ip.slot_of_loop
           slot_chain := { head := row, tail := i8, len := i9 },
           fragments := l2,
           recent := d1,
+          id_stamps := is,
           sent := d2,
           paths := r,
           routes := r1,
@@ -119,7 +121,7 @@ def reassembly.Ip.slot_of_loop
       let row2 ← types.Links.impl.next l1 row1
       let k1 ← k + 1#usize
       reassembly.Ip.slot_of_loop bufferBufferInst i i1 i2 i3 s i4 i5 q q1 q2 d
-        l c a a1 i6 i7 a2 l1 row i8 i9 l2 d1 d2 r r1 r2 c1 key row2 k1
+        l c a a1 i6 i7 a2 l1 row i8 i9 l2 d1 is d2 r r1 r2 c1 key row2 k1
   else ok types.END
 partial_fixpoint
 
@@ -137,8 +139,9 @@ def reassembly.Ip.slot_of
     self.received self.outputs self.transmitted self.icmp self.delivered
     self.delivered_chain self.serials self.charges self.next_serial self.handed
     self.parked self.slots self.slot_chain.head self.slot_chain.tail
-    self.slot_chain.len self.fragments self.recent self.sent self.paths
-    self.routes self.failed self.config key self.slot_chain.head 0#usize
+    self.slot_chain.len self.fragments self.recent self.id_stamps self.sent
+    self.paths self.routes self.failed self.config key self.slot_chain.head
+    0#usize
 
 /-- [fictionet_engine_ip::reassembly6::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::live_slot]:
     Source: 'engines/ip/src/reassembly6.rs' -/

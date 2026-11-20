@@ -17,7 +17,7 @@ public import FictionetEngineIp.Groups.engine_Fragment
 public import FictionetEngineIp.Groups.types_Chain
 public import FictionetEngineIp.Groups.engine_Sent
 public import FictionetEngineIp.Groups.engine_Recent
-public import FictionetEngineIp.Groups.types_Rows
+public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.types_Rows_new_closure
 @[expose] public section
@@ -138,6 +138,8 @@ def engine.Ip.new
           let l1 ← types.Links.new (engine.Reassembly B) S
           let l2 ← types.Links.new (engine.Fragment B) F
           let d1 ← fictionet_core.deque.Deque.new engine.Recent H
+          let a3 := Array.repeat 16#usize 0#u16
+          let a4 := Array.repeat H a3
           let d2 ← fictionet_core.deque.Deque.new (engine.Sent B) H
           let r ← types.Rows.new engine.PathMtu H
           let r1 ← types.Rows.new engine.Route H
@@ -166,6 +168,7 @@ def engine.Ip.new
               slot_chain := types.Chain.EMPTY,
               fragments := l2,
               recent := d1,
+              id_stamps := { last := a4, next := 0#u16 },
               sent := d2,
               paths := r,
               routes := r1,
