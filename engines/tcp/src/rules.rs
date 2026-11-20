@@ -2744,7 +2744,8 @@ impl<
         let cwr = if syn {
             !ack & self.tcb.ecn_enabled
         } else {
-            self.tcb.ecn_active & self.tcb.cwr_pending & self.new_data(before, p)
+            // `new_data` scans the queue: read only when ECN is active.
+            (self.tcb.ecn_active & self.tcb.cwr_pending) && self.new_data(before, p)
         };
         let up = if syn | rst {
             None
@@ -2827,7 +2828,8 @@ impl<
         // No borrow of the TCB is kept across the branches: Aeneas would
         // copy every TCB field through each join.
         let limit = self.path_limit(segment.seq);
-        let ecn = if self.tcb.ecn_active & self.new_data(before, &segment) {
+        // `new_data` scans the queue: read only when ECN is active.
+        let ecn = if self.tcb.ecn_active && self.new_data(before, &segment) {
             2
         } else {
             0
