@@ -6,8 +6,8 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.table_Table
 public import FictionetEngineUdp.Groups.Udp
-public import FictionetEngineUdp.Groups.Udp_foreign
 public import FictionetEngineUdp.Groups.Udp_ephemeral_ports
+public import FictionetEngineUdp.Groups.Udp_foreign
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

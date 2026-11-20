@@ -4,9 +4,10 @@ public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineUdp.Groups.Datagram
-public import FictionetEngineUdp.Groups.DropReason
+public import FictionetEngineUdp.Groups.Verdict
 public import FictionetEngineUdp.Groups.Udp
-public import FictionetEngineUdp.Groups.Udp_drop
+public import FictionetEngineUdp.Groups.DropReason
+public import FictionetEngineUdp.Groups.Udp_release
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,7 +32,7 @@ def Udp.unreachable
   (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (self : Udp P B N M) (p : Datagram B) :
-  Result (Udp P B N M)
+  Result ((Verdict B) × (Udp P B N M))
   := do
   if self.config.report_unreachable
   then
@@ -40,25 +41,19 @@ def Udp.unreachable
       let b ← fictionet_core.endpoints.Address.is_group p.destination
       if b
       then
-        Udp.drop fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+        Udp.release fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
           self DropReason.NoPort
       else
         if p.directed_broadcast
         then
-          Udp.drop fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-            self DropReason.NoPort
-        else
-          let b1 := core.option.Option.is_some self.report
-          if b1
-          then
-            Udp.drop fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
-              self DropReason.ReportWaiting
-          else ok { self with report := (some p) }
+          Udp.release fictionet_coreendpointsIpInst
+            coreconvertAsRefBSliceU8Inst self DropReason.NoPort
+        else ok (Verdict.PortUnreachable p, self)
     else
-      Udp.drop fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst self
-        DropReason.NoPort
+      Udp.release fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+        self DropReason.NoPort
   else
-    Udp.drop fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst self
+    Udp.release fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst self
       DropReason.NoPort
 
 end fictionet_engine_udp
