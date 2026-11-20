@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoQpack.Groups.qpack_Error
@@ -45,6 +48,12 @@ def qpack.Table.Insts.Fictionet_coreSourceResultTupleError :
   ready := fictionet_core.Source.ready.default (core.result.Result Unit
     qpack.Error)
   skip := fictionet_core.Source.skip.default (core.result.Result Unit
+    qpack.Error)
+  front := fictionet_core.Source.front.default (core.result.Result Unit
+    qpack.Error)
+  discard := fictionet_core.Source.discard.default (core.result.Result Unit
+    qpack.Error)
+  octets := fictionet_core.Source.octets.default (core.result.Result Unit
     qpack.Error)
 }
 

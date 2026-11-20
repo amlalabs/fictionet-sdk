@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.endpoints_Ip
@@ -39,6 +42,12 @@ def Udp.Insts.Fictionet_coreSourceUpHostUp {P : Type _} {B : Type _} (N :
   ready := fictionet_core.Source.ready.default (fictionet_core.stack.Up
     (layer.HostUp B))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Up
+    (layer.HostUp B))
+  front := fictionet_core.Source.front.default (fictionet_core.stack.Up
+    (layer.HostUp B))
+  discard := fictionet_core.Source.discard.default (fictionet_core.stack.Up
+    (layer.HostUp B))
+  octets := fictionet_core.Source.octets.default (fictionet_core.stack.Up
     (layer.HostUp B))
 }
 

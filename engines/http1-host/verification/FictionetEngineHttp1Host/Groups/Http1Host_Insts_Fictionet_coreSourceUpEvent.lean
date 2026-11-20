@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.stack_Up
@@ -53,6 +56,12 @@ def Http1Host.Insts.Fictionet_coreSourceUpEvent {B : Type _} {H : Type _} {K :
     B))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Up (Event
     B))
+  front := fictionet_core.Source.front.default (fictionet_core.stack.Up (Event
+    B))
+  discard := fictionet_core.Source.discard.default (fictionet_core.stack.Up
+    (Event B))
+  octets := fictionet_core.Source.octets.default (fictionet_core.stack.Up
+    (Event B))
 }
 
 end fictionet_engine_http1_host

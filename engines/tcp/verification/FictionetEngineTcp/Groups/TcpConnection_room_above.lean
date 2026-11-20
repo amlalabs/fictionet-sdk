@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.endpoints_One
+public import FictionetCore.Groups.endpoints_One_Insts_Fictionet_coreSource_next
 public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.table_Table
 public import FictionetEngineTcp.Groups.host_World

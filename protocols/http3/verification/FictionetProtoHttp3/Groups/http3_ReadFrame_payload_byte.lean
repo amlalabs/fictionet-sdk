@@ -5,6 +5,7 @@ public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_pull_loop
 public import FictionetCodec.Groups.parse_rest
+public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Time
 public import FictionetProtoQuic.Groups.quic_varint_Integer

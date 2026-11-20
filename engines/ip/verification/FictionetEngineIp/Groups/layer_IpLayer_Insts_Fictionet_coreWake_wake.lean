@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Wake
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.layer_IpLayer
 public import FictionetEngineIp.Groups.layer_IpLayer_wake_at

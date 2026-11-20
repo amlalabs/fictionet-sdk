@@ -14,7 +14,7 @@ public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.stack_Adapter
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsDown_holds
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsUp_holds
-public import FictionetCore.Groups.stack_due
+public import FictionetCore.Groups.stack_moves
 public import FictionetCore.Groups.stack_SourceSideDown_next_closure
 public import FictionetCore.Groups.stack_SourceSideUp_next_closure
 public import FictionetCore.Groups.stack_fork_Trunk_Insts_Fictionet_coreHoldsUp_holds

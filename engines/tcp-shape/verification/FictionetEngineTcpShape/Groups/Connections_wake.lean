@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Wake
 public import FictionetCore.Groups.table_Table
 public import FictionetEngineTcpShape.Groups.Connections
 @[expose] public section

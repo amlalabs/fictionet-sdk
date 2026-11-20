@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
@@ -129,6 +132,12 @@ def Http1.Insts.Fictionet_coreSourceDownCommand {B : Type _} {H : Type _} {K :
   ready := fictionet_core.Source.ready.default (fictionet_core.stack.Down
     (fictionet_core.byte_stream.service.Command B))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Down
+    (fictionet_core.byte_stream.service.Command B))
+  front := fictionet_core.Source.front.default (fictionet_core.stack.Down
+    (fictionet_core.byte_stream.service.Command B))
+  discard := fictionet_core.Source.discard.default (fictionet_core.stack.Down
+    (fictionet_core.byte_stream.service.Command B))
+  octets := fictionet_core.Source.octets.default (fictionet_core.stack.Down
     (fictionet_core.byte_stream.service.Command B))
 }
 
