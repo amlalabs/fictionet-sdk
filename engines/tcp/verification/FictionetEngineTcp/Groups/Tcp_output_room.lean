@@ -14,7 +14,6 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.host_due
 public import FictionetEngineTcp.Groups.USER_RESERVE
 public import FictionetEngineTcp.Groups.IP_RESERVE
-public import FictionetEngineTcp.Groups.send_SentRing_front
 public import FictionetEngineTcp.Groups.Tcp_free
 public import FictionetEngineTcp.Groups.host_TcpHost_release
 public import FictionetEngineTcp.Groups.host_TcpHost_wake_of
@@ -69,12 +68,9 @@ def Tcp.room_below
   Result Bool
   := do
   let b ←
-    Tcp.spent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self
-  let b1 ←
     Tcp.output_room coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst typesServicesInst self
-  ok ((¬ b) && b1)
+  ok ((¬ self.spent_cached) && b)
 
 /-- [fictionet_engine_tcp::{impl fictionet_core::SM<fictionet_core::stack::Up<fictionet_engine_tcp::types::Below<B>>> for fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::step]: loop 0:
     Source: 'engines/tcp/src/lib.rs'

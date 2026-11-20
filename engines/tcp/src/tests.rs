@@ -1458,12 +1458,16 @@ fn a_head_sent_near_the_limit_stops_the_engine() {
     let mut head = a.tcp.sent.pop_front().expect("the SYN is outstanding");
     head.transmissions = near - 1;
     assert!(a.tcp.sent.push_front(head));
+    // The words were set by hand, not by an event: read them as an event
+    // ends.
+    a.tcp.refresh_cached();
     assert!(!a.tcp.tcb.spent());
     assert!(room_below(&a.tcp), "short of the limit input is taken");
     assert!(Wake::wake(&*a.tcp).is_some(), "the retransmission is due");
     let mut head = a.tcp.sent.pop_front().expect("the SYN is outstanding");
     head.transmissions = near;
     assert!(a.tcp.sent.push_front(head));
+    a.tcp.refresh_cached();
     assert!(!a.tcp.tcb.spent(), "no word of the TCB is near its limit");
     assert!(!room_below(&a.tcp), "at the limit no input is taken");
     assert_eq!(Wake::wake(&*a.tcp), None, "and no work of its own runs");
@@ -1481,9 +1485,11 @@ fn work_stops_where_input_stops() {
     a.command(1_000, Command::SetUserTimeout(0));
     a.drain_notices();
     a.tcp.tcb.delivered = near - 1;
+    a.tcp.refresh_cached();
     assert!(room_below(&a.tcp), "short of the limit input is taken");
     assert_eq!(Wake::wake(&*a.tcp), Some(Time(0)), "the due timer wakes");
     a.tcp.tcb.delivered = near;
+    a.tcp.refresh_cached();
     assert!(a.tcp.tcb.spent());
     assert!(!room_below(&a.tcp), "at the limit no input is taken");
     assert_eq!(Wake::wake(&*a.tcp), None, "and no work of its own runs");

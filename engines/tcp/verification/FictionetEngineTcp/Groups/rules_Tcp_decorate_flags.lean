@@ -52,12 +52,12 @@ def rules.Tcp.decorate_flags
     if syn
     then ok ((¬ ack) && self.tcb.ecn_enabled)
     else
-      do
-      let b ←
+      if self.tcb.ecn_active && self.tcb.cwr_pending
+      then
         rules.Tcp.new_data coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self before p
-      ok ((self.tcb.ecn_active && self.tcb.cwr_pending) && b)
+      else ok false
   let up ←
     if syn || rst
     then ok none

@@ -400,12 +400,12 @@ theorem locate_spec (h : TcpSpec.Host) (m : Map)
   have hf := hashed_find rel.shape s.index m rel.index pair
   let cache := match m.row pair with
     | none => s.located
-    | some r => some (pair, r)
+    | some r => some r
   have miss : (do
       let found ← host.index.Hashed.find s.index pair
       match found with
       | none => ok (none, s)
-      | some r => ok (found, { s with located := some (pair, r) })) =
+      | some _ => ok (found, { s with located := found })) =
       ok (m.row pair, { s with located := cache }) := by
     rw [hf]
     cases hm : m.row pair <;> simp [hm, cache]
@@ -413,23 +413,21 @@ theorem locate_spec (h : TcpSpec.Host) (m : Map)
   cases hc : s.located with
   | none =>
     exact ⟨cache, miss, rel.cache s h m cache⟩
-  | some entry =>
-    obtain ⟨last, index⟩ := entry
-    simp only [Aeneas.Std.uncurry, socket_pair_same_spec, bind_ok]
-    by_cases same : last = pair
-    · simp only [same, decide_true, ↓reduceIte, TableProofs.key_spec, bind_ok]
-      cases hk : (s.connections.rows.val[index.val]?).bind TableProofs.keyOf with
-      | none => exact ⟨cache, miss, rel.cache s h m cache⟩
-      | some key =>
-        by_cases eq : key = pair
-        · subst key
-          have hm := (rel.keys pair index).mpr hk
-          refine ⟨s.located, ?_, rel.cache s h m s.located⟩
-          simp only [decide_true, ↓reduceIte, hm]
-        · simp only [eq, decide_false, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨cache, miss, rel.cache s h m cache⟩
-    · simp only [same, decide_false, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨cache, miss, rel.cache s h m cache⟩
+  | some index =>
+    simp only [TableProofs.key_spec, bind_ok]
+    cases hk : (s.connections.rows.val[index.val]?).bind TableProofs.keyOf with
+    | none => exact ⟨cache, miss, rel.cache s h m cache⟩
+    | some key =>
+      simp only [socket_pair_same_spec, bind_ok]
+      by_cases eq : key = pair
+      · subst key
+        have hm := (rel.keys pair index).mpr hk
+        refine ⟨s.located, ?_, rel.cache s h m s.located⟩
+        simp only [decide_true, ↓reduceIte, hm, hc]
+        have hs : { s with located := some index } = s := by rw [← hc]
+        rw [hs]
+      · simp only [eq, decide_false, Bool.false_eq_true, ↓reduceIte]
+        exact ⟨cache, miss, rel.cache s h m cache⟩
 
 theorem keyAt_has_value (r : Usize) (p : host.SocketPair) (hk : keyAt s r = some p) :
     ∃ row, rowAt s r = some row := by
@@ -615,6 +613,16 @@ theorem envelope_spec {S : Type} (env : TcpEngineRefines.World B S) (i : host.In
       ok (TcpSpec.validEnvelope (incomingOf env.view (normalized i)).arrival) :=
   TcpEngineRefines.valid_envelope_spec env (normalized i).arrival
 
+/-- The arrival `receive` passes on: the broadcast flag set for a group
+destination, which is `normalized`'s arrival. -/
+theorem group_arrival {B : Type} (i : host.Incoming B) :
+    (if EndpointsProofs.isGroup i.destination = true then
+        ok { i.arrival with broadcast_destination := true }
+      else ok i.arrival) = ok (normalized i).arrival := by
+  cases h : EndpointsProofs.isGroup i.destination
+  · simp only [Bool.false_eq_true, ↓reduceIte, normalized, h, Bool.or_false]
+  · simp only [↓reduceIte, normalized, h, Bool.or_true]
+
 /-- An invalid local envelope changes only its drop counter, unless the host is quiet. -/
 theorem receive_invalid {S : Type} (env : TcpEngineRefines.World B S) (h : HostView)
     (rel : Rel ip E issSource env.view s h) (now : Time) (i : host.Incoming B)
@@ -629,7 +637,7 @@ theorem receive_invalid {S : Type} (env : TcpEngineRefines.World B S) (h : HostV
   simp only [bind_ok]
   split
   · rfl
-  · simp only [isLocal, bind_ok, ↓reduceIte, EndpointsProofs.is_group_spec]
+  · simp only [isLocal, bind_ok, ↓reduceIte, EndpointsProofs.is_group_spec, group_arrival]
     change (do
       let b ← rules.valid_envelope (normalized i).arrival
       if b then _ else host.TcpHost.drop ip asRef asMut clone world s .Invalid) = _
@@ -640,7 +648,7 @@ theorem receive_inventory_route {S : Type} (env : TcpEngineRefines.World B S) (h
     (rel : Rel ip E issSource env.view s h) (now : Time) (i : host.Incoming B)
     (isLocal : ip.is_local s.ip i.destination = ok true)
     (valid : TcpSpec.validEnvelope (incomingOf env.view (normalized i)).arrival = true) :
-    ∃ (m : Map) (cache : Option (host.SocketPair × Usize)) (listener : Option Usize),
+    ∃ (m : Map) (cache : Option Usize) (listener : Option Usize),
       ConnRel s h.protocol m ∧
       (listener.bind (listenerKey s)).map bindingOf =
         (h.protocol.listenerFor (incomingOf env.view i)).map (·.binding) ∧
@@ -674,7 +682,7 @@ theorem receive_inventory_route {S : Type} (env : TcpEngineRefines.World B S) (h
   simp only [bind_ok]
   split
   · rfl
-  · simp only [isLocal, bind_ok, ↓reduceIte, EndpointsProofs.is_group_spec]
+  · simp only [isLocal, bind_ok, ↓reduceIte, EndpointsProofs.is_group_spec, group_arrival]
     change (do
       let valid ← rules.valid_envelope (normalized i).arrival
       if valid then do
@@ -706,7 +714,7 @@ theorem receive_route {S : Type} (env : TcpEngineRefines.World B S) (h : HostVie
     (rel : Rel ip E issSource env.view s h) (now : Time) (i : host.Incoming B)
     (clock : now.val = h.engine.host.now) (localDestination : Bool)
     (isLocal : ip.is_local s.ip i.destination = ok localDestination) :
-    ∃ (m : Map) (cache : Option (host.SocketPair × Usize)) (listener : Option Usize),
+    ∃ (m : Map) (cache : Option Usize) (listener : Option Usize),
       ConnRel s h.engine.host m ∧
       (∀ r, liveRow s m ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩ = some r ↔
         ∃ c row, h.engine.host.connectionFor (incomingOf env.view i) = some c ∧
@@ -768,7 +776,7 @@ theorem receive_route {S : Type} (env : TcpEngineRefines.World B S) (h : HostVie
       cases localDestination with
       | false => rfl
       | true =>
-        simp only [↓reduceIte, EndpointsProofs.is_group_spec, bind_ok]
+        simp only [↓reduceIte, EndpointsProofs.is_group_spec, group_arrival, bind_ok]
         change (do
           let valid ← rules.valid_envelope (normalized i).arrival
           if valid then do
