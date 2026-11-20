@@ -1436,12 +1436,12 @@ fn pulled(h: &mut Host) -> (Vec<Seen>, Vec<Sent>) {
 
 /// Everything for IP, read where it lies and then dropped there; what
 /// crosses to the other host is a copy of what was read.
-fn lent(h: &mut Host) -> (Vec<Seen>, Vec<Sent>) {
+fn in_place(h: &mut Host) -> (Vec<Seen>, Vec<Sent>) {
     let mut seen = Vec::new();
     let mut out = Vec::new();
     while let Some(o) = h.front() {
         match o {
-            Lent::Send {
+            Front::Send {
                 pair,
                 request,
                 diffserv,
@@ -1453,7 +1453,7 @@ fn lent(h: &mut Host) -> (Vec<Seen>, Vec<Sent>) {
                     output: request.clone(),
                 });
             }
-            Lent::Advise(a) => seen.push(Seen::Advise(a)),
+            Front::Advise(a) => seen.push(Seen::Advise(a)),
         }
         h.discard();
     }
@@ -1529,7 +1529,7 @@ fn reading_in_place_hands_off_what_a_pull_does() {
             (log, texts)
         };
         let (moved, moved_texts) = script(pulled);
-        let (read, read_texts) = script(lent);
+        let (read, read_texts) = script(in_place);
         assert!(moved.iter().any(|(a, b)| !a.is_empty() & !b.is_empty()));
         let advised = |s: &Seen| matches!(s, Seen::Advise(_));
         let reset = |s: &Seen| matches!(s, Seen::Send { segment: Some((_, _, bits, _)), .. } if bits & flags::RST != 0);

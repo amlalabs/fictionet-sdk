@@ -11,7 +11,7 @@ Two theorems over the Aeneas translation of `engines/tcp/src/host/mod.rs`:
 
 - `discard_next`: `discard` leaves the host exactly as `next` does.
 - `front_next`: when `next` gives an item, `front` gives the same item,
-  seen in place (`lentOf`).
+  seen in place (`frontOf`).
 
 Both hold for every host whose connections' IP queues each hold a list
 (`Queues`); `Rel.queues` derives that from the host relation. `front_next`
@@ -49,12 +49,12 @@ def rowsView (t : Conns B Wt M SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ D
     List (Option (host.SocketPair × Conn B Wt SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)) :=
   t.rows.val.map (Option.map fun p => (p.1, p.2.engine))
 
-/-- An item of `next`, seen in place: `host.lent` as a function. -/
-def lentOf : host.IpOutput B → host.Lent B
+/-- An item of `next`, seen in place: `host.front_of` as a function. -/
+def frontOf : host.IpOutput B → host.Front B
   | .Send pair request diffserv receiverLimit => .Send pair request diffserv receiverLimit
   | .Advise a => .Advise a
 
-theorem lent_spec (o : host.IpOutput B) : host.lent o = ok (lentOf o) := by
+theorem front_of_spec (o : host.IpOutput B) : host.front_of o = ok (frontOf o) := by
   cases o <;> rfl
 
 theorem bind_ok_inv {α β : Type} {m : Result α} {f : α → Result β} {b : β}
@@ -466,7 +466,7 @@ theorem front_rows_hand (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_
       i.val + left.val = ys.length → left.val = n →
       Queues u.connections → rowsView u.connections = rowsView s.connections →
       ∀ r, host.TcpHost.hand_rows_loop ip asRef asMut clone world u .Move none left = ok r →
-        host.TcpHost.front_rows_loop ip asRef asMut clone world s i = ok (r.2.map lentOf) := by
+        host.TcpHost.front_rows_loop ip asRef asMut clone world s i = ok (r.2.map frontOf) := by
   induction n with
   | zero =>
     intro i left u report hq sum hl _ _ r run
@@ -487,7 +487,7 @@ theorem front_rows_hand (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_
     | some out =>
       simp [hr, core.option.Option.is_some, core.option.Option.take] at run
       subst run
-      simp [lent_spec]
+      simp [front_of_spec]
   | succ n ih =>
     intro i left u report hq sum hl qt tv r run
     obtain ⟨hp, l1, hl1, vl1⟩ := pred_usize left n hl
@@ -567,7 +567,7 @@ theorem front_rows_hand (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_
             obtain ⟨s2, -, run⟩ := bind_ok_inv run
             simp only [ok.injEq] at run
             subst run
-            simp [lentOf]
+            simp [frontOf]
 
 /-- When `next` gives an item, `front` gives the same item, read where it
 lies. -/
@@ -577,14 +577,14 @@ theorem front_next (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS
       State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (pulled : host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next ip asRef asMut clone world s =
       ok r) :
-    host.TcpHost.front ip asRef asMut clone world s = ok (r.1.map lentOf) := by
+    host.TcpHost.front ip asRef asMut clone world s = ok (r.1.map frontOf) := by
   unfold host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next host.TcpHost.hand at pulled
   unfold host.TcpHost.front
   cases hp : s.pending with
   | some a =>
     simp [hp, core.option.Option.take] at pulled
     subst pulled
-    simp [lentOf]
+    simp [frontOf]
   | none =>
     simp only [hp, core.option.Option.take, QueueProofs.is_empty_spec s.sending ys hs,
       bind_ok] at pulled ⊢
@@ -599,7 +599,7 @@ theorem front_next (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS
       | some out =>
         rw [hr] at pulled
         subst pulled
-        simp [lent_spec]
+        simp [front_of_spec]
     · rename_i first
       simp only [first, ↓reduceIte]
       unfold host.TcpHost.hand_rows at pulled

@@ -358,7 +358,7 @@ pub enum IpOutput<B> {
 
 /// What goes to IP next, read where it lies (`TcpHost::front`): the item
 /// `Source<IpOutput>` gives next, with the request left in its queue.
-pub enum Lent<'a, B> {
+pub enum Front<'a, B> {
     /// As `IpOutput::Send`.
     Send {
         /// The connection's socket pair.
@@ -375,20 +375,20 @@ pub enum Lent<'a, B> {
 }
 
 /// `output` read in place.
-const fn lent<B>(output: &IpOutput<B>) -> Lent<'_, B> {
+const fn front_of<B>(output: &IpOutput<B>) -> Front<'_, B> {
     match output {
         IpOutput::Send {
             pair,
             request,
             diffserv,
             receiver_limit,
-        } => Lent::Send {
+        } => Front::Send {
             pair: *pair,
             request,
             diffserv: *diffserv,
             receiver_limit: *receiver_limit,
         },
-        IpOutput::Advise(advice) => Lent::Advise(*advice),
+        IpOutput::Advise(advice) => Front::Advise(*advice),
     }
 }
 
@@ -1148,9 +1148,9 @@ impl<
     /// that only reads the item reads it here and then calls `discard`;
     /// the two together leave the host as that pull does, and nothing is
     /// moved.
-    pub fn front(&self) -> Option<Lent<'_, B>> {
+    pub fn front(&self) -> Option<Front<'_, B>> {
         if let Some(a) = self.pending {
-            return Some(Lent::Advise(a));
+            return Some(Front::Advise(a));
         }
         let report_first = self.report_turn | self.sending.is_empty();
         if report_first & self.report.is_some() {
@@ -1162,7 +1162,7 @@ impl<
     /// As `hand_rows`, read in place: the first row queued for IP in turn
     /// that holds a request, else the reset for a closed port, if one
     /// waits.
-    fn front_rows(&self) -> Option<Lent<'_, B>> {
+    fn front_rows(&self) -> Option<Front<'_, B>> {
         let mut i = 0;
         while i < self.sending.len() {
             if let Some(at) = self.sending.get(i) {
@@ -1170,7 +1170,7 @@ impl<
                     let (diffserv, receiver_limit) = self.leaving(*at);
                     if let Some(row) = self.connections.get(*at) {
                         if let Some(request) = row.engine.ip_front() {
-                            return Some(Lent::Send {
+                            return Some(Front::Send {
                                 pair: *pair,
                                 request,
                                 diffserv,
@@ -1186,9 +1186,9 @@ impl<
     }
 
     /// The reset for a closed port, read in place, if one waits.
-    fn front_report(&self) -> Option<Lent<'_, B>> {
+    fn front_report(&self) -> Option<Front<'_, B>> {
         match &self.report {
-            Some(r) => Some(lent(r)),
+            Some(r) => Some(front_of(r)),
             None => None,
         }
     }

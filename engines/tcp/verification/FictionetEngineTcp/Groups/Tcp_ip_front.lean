@@ -59,7 +59,7 @@ def host.TcpHost.front_rows_loop
   B) (WorldInst : host.World W B)
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) (i : Std.Usize) :
-  Result (Option (host.Lent B))
+  Result (Option (host.Front B))
   := do
   let i1 ← fictionet_core.queue.Queue.impl.len self.sending
   if i < i1
@@ -104,7 +104,7 @@ def host.TcpHost.front_rows_loop
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
               corecloneCloneInst WorldInst self i2
           | some request =>
-            ok (some (host.Lent.Send pair request diffserv receiver_limit))
+            ok (some (host.Front.Send pair request diffserv receiver_limit))
   else
     host.TcpHost.front_report fictionet_coreendpointsIpInst
       coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -125,7 +125,7 @@ def host.TcpHost.front_rows
   B) (WorldInst : host.World W B)
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) :
-  Result (Option (host.Lent B))
+  Result (Option (host.Front B))
   := do
   host.TcpHost.front_rows_loop fictionet_coreendpointsIpInst
     coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -145,7 +145,7 @@ def host.TcpHost.front
   B) (WorldInst : host.World W B)
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) :
-  Result (Option (host.Lent B))
+  Result (Option (host.Front B))
   := do
   match self.pending with
   | none =>
@@ -160,6 +160,6 @@ def host.TcpHost.front
       host.TcpHost.front_rows fictionet_coreendpointsIpInst
         coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
         corecloneCloneInst WorldInst self
-  | some a => ok (some (host.Lent.Advise a))
+  | some a => ok (some (host.Front.Advise a))
 
 end fictionet_engine_tcp
