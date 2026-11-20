@@ -51,9 +51,9 @@ def types.Action.trusted
     | types.Action.Drain => ok false
   ok (¬ b)
 
-/-- [fictionet_engine_link::engine::{fictionet_engine_link::engine::Link<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::step_sampled]:
+/-- [fictionet_engine_link::engine::{fictionet_engine_link::engine::Link<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::admit]:
     Source: 'engines/link/src/engine.rs' -/
-def engine.Link.step_sampled
+def engine.Link.admit
   {B : Type _} {T13 : Type _} {A : Std.Usize} {P : Std.Usize} {H : Std.Usize}
   {N : Std.Usize} {Q : Std.Usize} {D : Std.Usize} {R : Std.Usize} {X :
   Std.Usize} {L : Std.Usize} {Y : Std.Usize} {Z : Std.Usize} {O : Std.Usize}
@@ -61,8 +61,8 @@ def engine.Link.step_sampled
   (corecloneCloneInst : core.clone.Clone B) (drawDrawsInst : draw.Draws T13)
   (self : engine.Link B A P H N Q D R X L Y Z O) (a : types.Action B) 
   (c : T13) :
-  Result ((Option (types.Output B)) × (engine.Link B A P H N Q D R X L Y Z O)
-    × T13)
+  Result ((core.result.Result (Option (types.Output B)) (types.Output B)) ×
+    (engine.Link B A P H N Q D R X L Y Z O) × T13)
   := do
   let next ←
     engine.Link.snapshot coreconvertAsRefBSliceU8Inst corecloneCloneInst self
@@ -99,31 +99,52 @@ def engine.Link.step_sampled
   if b
   then
     let (v, _) := core.mem.swap next1.config.ipv4 self.config.ipv4
-    ok (output, { next1 with config := { next1.config with ipv4 := v } }, c1)
+    ok (core.result.Result.Ok output,
+      { next1 with config := { next1.config with ipv4 := v } }, c1)
   else
     if i <= i1
     then
       if i3 <= i4
       then
         let (v, _) := core.mem.swap next1.config.ipv4 self.config.ipv4
-        ok (output, { next1 with config := { next1.config with ipv4 := v } },
-          c1)
+        ok (core.result.Result.Ok output,
+          { next1 with config := { next1.config with ipv4 := v } }, c1)
       else
         let b1 ← types.Action.trusted a
         if b1
-        then ok (some types.Output.Busy, self, c1)
+        then ok (core.result.Result.Err types.Output.Busy, self, c1)
         else
           if i3 <= i4
-          then ok (some types.Output.Full, self, c1)
-          else ok (some types.Output.Blocked, self, c1)
+          then ok (core.result.Result.Err types.Output.Full, self, c1)
+          else ok (core.result.Result.Err types.Output.Blocked, self, c1)
     else
       let b1 ← types.Action.trusted a
       if b1
-      then ok (some types.Output.Busy, self, c1)
+      then ok (core.result.Result.Err types.Output.Busy, self, c1)
       else
         if i3 <= i4
-        then ok (some types.Output.Full, self, c1)
-        else ok (some types.Output.Blocked, self, c1)
+        then ok (core.result.Result.Err types.Output.Full, self, c1)
+        else ok (core.result.Result.Err types.Output.Blocked, self, c1)
+
+/-- [fictionet_engine_link::engine::{fictionet_engine_link::engine::Link<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::step_sampled]:
+    Source: 'engines/link/src/engine.rs' -/
+def engine.Link.step_sampled
+  {B : Type _} {T13 : Type _} {A : Std.Usize} {P : Std.Usize} {H : Std.Usize}
+  {N : Std.Usize} {Q : Std.Usize} {D : Std.Usize} {R : Std.Usize} {X :
+  Std.Usize} {L : Std.Usize} {Y : Std.Usize} {Z : Std.Usize} {O : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B) (drawDrawsInst : draw.Draws T13)
+  (self : engine.Link B A P H N Q D R X L Y Z O) (a : types.Action B) 
+  (c : T13) :
+  Result ((Option (types.Output B)) × (engine.Link B A P H N Q D R X L Y Z O)
+    × T13)
+  := do
+  let (r, self1, c1) ←
+    engine.Link.admit coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      drawDrawsInst self a c
+  match r with
+  | core.result.Result.Ok output => ok (output, self1, c1)
+  | core.result.Result.Err refusal => ok (some refusal, self1, c1)
 
 /-- [fictionet_engine_link::engine::{fictionet_engine_link::engine::Link<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::step_with]:
     Source: 'engines/link/src/engine.rs'
@@ -141,6 +162,26 @@ def engine.Link.step_with
   := do
   engine.Link.step_sampled coreconvertAsRefBSliceU8Inst corecloneCloneInst
     drawDrawsInst self a c
+
+/-- [fictionet_engine_link::engine::{fictionet_engine_link::engine::Link<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::offer]:
+    Source: 'engines/link/src/engine.rs' -/
+def engine.Link.offer
+  {B : Type _} {A : Std.Usize} {P : Std.Usize} {H : Std.Usize} {N : Std.Usize}
+  {Q : Std.Usize} {D : Std.Usize} {R : Std.Usize} {X : Std.Usize} {L :
+  Std.Usize} {Y : Std.Usize} {Z : Std.Usize} {O : Std.Usize}
+  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+  (corecloneCloneInst : core.clone.Clone B)
+  (self : engine.Link B A P H N Q D R X L Y Z O) (a : types.Action B) :
+  Result ((Option (types.Action B)) × (engine.Link B A P H N Q D R X L Y Z O))
+  := do
+  let (c, s) ← draw.Keyed.draw self.entropy
+  let (r, self1, _) ←
+    engine.Link.admit coreconvertAsRefBSliceU8Inst corecloneCloneInst
+      draw.Keyed.Insts.Fictionet_engine_linkDrawDraws
+      { self with entropy := s } a c
+  match r with
+  | core.result.Result.Ok _ => ok (none, self1)
+  | core.result.Result.Err _ => ok (some a, self1)
 
 /-- [fictionet_engine_link::engine::{fictionet_engine_link::engine::Link<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::step]:
     Source: 'engines/link/src/engine.rs'

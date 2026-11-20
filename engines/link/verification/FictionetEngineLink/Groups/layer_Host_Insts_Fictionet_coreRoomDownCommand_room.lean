@@ -34,7 +34,7 @@ def layer.Host.Insts.Fictionet_coreRoomDownCommand.room
   (self : layer.Host B A P H N Q D R X L Y Z O) :
   Result Bool
   := do
-  layer.Host.room coreconvertAsRefBSliceU8Inst corecloneCloneInst self
+  layer.Host.space coreconvertAsRefBSliceU8Inst corecloneCloneInst self
 
 /-- Trait implementation: [fictionet_engine_link::layer::{impl fictionet_core::Room<fictionet_core::stack::Down<fictionet_engine_link::layer::Command<B>>> for fictionet_engine_link::layer::Host<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}]
     Source: 'engines/link/src/layer.rs' -/

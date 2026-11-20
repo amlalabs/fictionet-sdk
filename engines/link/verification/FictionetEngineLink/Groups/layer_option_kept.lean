@@ -30,15 +30,12 @@ def layer.option_kept
   | types.NdOption.TargetLinkAddr _ => ok true
   | types.NdOption.PrefixInfo «prefix» =>
     let b ←
-      if «prefix».on_link
+      if «prefix».prefix_length >= 10#u64
       then
-        if «prefix».prefix_length >= 10#u64
-        then
-          do
-          let i ← lift (core.num.U128.from_be_bytes «prefix».prefix_addr)
-          let i1 ← i >>> 118#i32
-          ok (i1 = 1018#u128)
-        else ok false
+        do
+        let i ← lift (core.num.U128.from_be_bytes «prefix».prefix_addr)
+        let i1 ← i >>> 118#i32
+        ok (i1 = 1018#u128)
       else ok false
     ok (¬ b)
   | types.NdOption.Mtu mtu =>
