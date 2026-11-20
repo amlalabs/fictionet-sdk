@@ -246,7 +246,7 @@ theorem ip_next_refines {P B : Type} {N M : Usize} (ip : Ip P)
       s' = { s with pending := s'.pending, verdict := s'.verdict,
                     verdict_turn := s'.verdict_turn } := by
   obtain ⟨hp, hr, ht⟩ := h
-  rcases s with ⟨ipv, config, bindings, inboxes, answer, pending, v, turn, row, drops⟩
+  rcases s with ⟨ipv, config, bindings, key, nextp, inboxes, answer, pending, v, turn, row, drops⟩
   simp only at hp hr ht
   rcases a with ⟨addresses, ips, bound, cap, inbox, rb, rcap, eph, ru, rc, ans, apending, averdict,
     aturn, adrops⟩

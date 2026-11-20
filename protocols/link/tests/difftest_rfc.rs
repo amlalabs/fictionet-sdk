@@ -373,7 +373,6 @@ fn sent_prefix(bytes: &[u8]) -> u128 {
 /// length are reserved and MUST be initialized to zero by the sender."
 /// The encoder must refuse such a prefix or clear those bits.
 #[test]
-#[ignore = "the encoder sends the bits after the prefix length as given (RFC 4861 4.6.2)"]
 fn prefix_bits_after_the_length_are_never_sent() {
     for (prefix_len, prefix) in [
         (64, ip6([0xfe80, 0, 0, 0, 0, 0, 0, 1])),
@@ -401,7 +400,6 @@ fn prefix_bits_after_the_length_are_never_sent() {
 /// RFC 4861 section 4.6.2: "Prefix Length ... The value ranges from 0 to
 /// 128." A sender never puts a larger one on the wire.
 #[test]
-#[ignore = "the encoder sends a Prefix Length above 128 (RFC 4861 4.6.2)"]
 fn prefix_lengths_above_128_are_never_sent() {
     for prefix_len in [129, 200, 255] {
         let info = PrefixInformation { prefix_len, ..GOOD };
@@ -415,7 +413,6 @@ fn prefix_lengths_above_128_are_never_sent() {
 /// above the valid one (a receiver ignores such an option, RFC 4862
 /// section 5.5.3 c).
 #[test]
-#[ignore = "the encoder sends a Preferred Lifetime above the Valid Lifetime (RFC 4862 2, 5.5.3 c)"]
 fn preferred_lifetimes_above_valid_are_never_sent() {
     for (valid, preferred) in [(0, 1), (600, 601), (7200, u32::MAX)] {
         let info = PrefixInformation {
@@ -433,7 +430,6 @@ fn preferred_lifetimes_above_valid_are_never_sent() {
 /// raises the ceiling to 65535), where MaxRtrAdvInterval is at least 4
 /// seconds. An RA never carries values outside those ranges.
 #[test]
-#[ignore = "the encoder sends RA Reachable Time above 3600000 ms and Router Lifetime 1 to 3 s (RFC 4861 6.2.1)"]
 fn router_advertisement_field_limits_hold_on_send() {
     let at = envelope(ROUTER, ALL_NODES);
     assert!(PutMessage::new(at, advert(0, 3_600_000), &[]).is_ok());

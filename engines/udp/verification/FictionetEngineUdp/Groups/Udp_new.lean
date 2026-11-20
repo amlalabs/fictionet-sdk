@@ -2,6 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.entropy_ChaCha20
+public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
+public import FictionetCore.Groups.entropy_Stream
+public import FictionetCore.Groups.entropy_Stream_position
 public import FictionetCore.Groups.table_Table
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetEngineUdp.Groups.Counts
@@ -32,45 +36,67 @@ def Udp.new
   {P : Type _} {B : Type _} (N : Std.Usize) (M : Std.Usize)
   (fictionet_coreendpointsIpInst : fictionet_core.endpoints.Ip P)
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (config : Config) (ip : P) :
-  Result (Option (Udp P B N M))
+  (config : Config) (ip : P)
+  (entropy : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) :
+  Result ((Option (Udp P B N M)) × (fictionet_core.entropy.Stream
+    fictionet_core.entropy.ChaCha20))
   := do
   if config.ephemeral_low < 1024#u16
-  then ok none
+  then ok (none, entropy)
   else
     if config.ephemeral_low > config.ephemeral_high
-    then ok none
+    then ok (none, entropy)
     else
       if config.report_capacity = 0#usize
-      then ok none
+      then ok (none, entropy)
       else
         if config.report_capacity > M
-        then ok none
+        then ok (none, entropy)
         else
           let i ← config.receive_buffer / fictionet_proto_udp.udp.HEADER_LEN
           let i1 ← M - config.report_capacity
           if i > i1
-          then ok none
+          then ok (none, entropy)
           else
-            let e ← fictionet_core.endpoints.Endpoints.new Counts N
-            let a ←
-              core.array.from_fn N
-                (Udp.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeQueueDeliveryM
-                N M fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst)
-                ()
-            let a1 := Array.repeat 13#usize 0#u64
-            ok (some
-              {
-                ip,
-                config,
-                bindings := e,
-                inboxes := a,
-                answer := none,
-                pending := none,
-                verdict := none,
-                verdict_turn := false,
-                next_row := 0#usize,
-                drops := a1
-              })
+            let b ←
+              fictionet_core.entropy.Stream.can_draw
+                fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+                entropy 36#u64
+            if b
+            then
+              let port_key := Array.repeat 32#usize 0#u8
+              let (s, to_slice_mut_back) ← lift (Array.to_slice_mut port_key)
+              let (entropy1, s1) ←
+                fictionet_core.entropy.Stream.fill
+                  fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+                  entropy s
+              let (next_ephemeral, entropy2) ←
+                fictionet_core.entropy.Stream.random_u32
+                  fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+                  entropy1
+              let e ← fictionet_core.endpoints.Endpoints.new Counts N
+              let port_key1 := to_slice_mut_back s1
+              let a ←
+                core.array.from_fn N
+                  (Udp.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeQueueDeliveryM
+                  N M fictionet_coreendpointsIpInst
+                  coreconvertAsRefBSliceU8Inst) ()
+              let a1 := Array.repeat 13#usize 0#u64
+              ok (some
+                {
+                  ip,
+                  config,
+                  bindings := e,
+                  port_key := port_key1,
+                  next_ephemeral,
+                  inboxes := a,
+                  answer := none,
+                  pending := none,
+                  verdict := none,
+                  verdict_turn := false,
+                  next_row := 0#usize,
+                  drops := a1
+                }, entropy2)
+            else ok (none, entropy)
 
 end fictionet_engine_udp

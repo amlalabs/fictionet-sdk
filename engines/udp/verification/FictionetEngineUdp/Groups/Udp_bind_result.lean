@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_BindError
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.endpoints_first_word
+public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
 public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.table_Table
 public import FictionetEngineUdp.Groups.Udp
@@ -33,8 +35,8 @@ def Udp.bind_result
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (self : Udp P B N M) (address : Option fictionet_core.net.header.Address)
   (port : Std.U16) :
-  Result (core.result.Result fictionet_core.endpoints.Binding
-    fictionet_core.endpoints.BindError)
+  Result ((core.result.Result fictionet_core.endpoints.Binding
+    fictionet_core.endpoints.BindError) × (Udp P B N M))
   := do
   let foreign ←
     Udp.foreign fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst self
@@ -42,9 +44,38 @@ def Udp.bind_result
   let range ←
     Udp.ephemeral_ports fictionet_coreendpointsIpInst
       coreconvertAsRefBSliceU8Inst self
-  let (result, _) ←
-    fictionet_core.endpoints.Endpoints.bind_result self.bindings address port
-      foreign range 0#u32 0#u32
-  ok result
+  let (address1, range1, offset, next) ←
+    if port = 0#u16
+    then
+      do
+      let i ← range.high - range.low
+      let i1 ← lift (core.convert.num.FromU32U16.from i)
+      let count ← i1 + 1#u32
+      let (address2, «local», remote) ←
+        match address with
+        | none =>
+          ok (none, fictionet_core.net.header.Address.V4 0#u32,
+            fictionet_core.net.header.Address.V4 0#u32)
+        | some a =>
+          do
+          let a1 ←
+            match a with
+            | fictionet_core.net.header.Address.V4 _ =>
+              ok (fictionet_core.net.header.Address.V4 0#u32)
+            | fictionet_core.net.header.Address.V6 _ =>
+              ok (fictionet_core.net.header.Address.V6 0#u128)
+          ok (address, a, a1)
+      let hash ←
+        fictionet_core.endpoints.port_hash
+          fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator
+          () self.port_key «local» remote 0#u16
+      let i2 ← hash % count
+      let i3 ← self.next_ephemeral % count
+      ok (address2, range, i2, i3)
+    else ok (address, range, 0#u32, self.next_ephemeral)
+  let (result, after) ←
+    fictionet_core.endpoints.Endpoints.bind_result self.bindings address1 port
+      foreign range1 offset next
+  ok (result, { self with next_ephemeral := after })
 
 end fictionet_engine_udp
