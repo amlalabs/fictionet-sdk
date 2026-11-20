@@ -94,6 +94,41 @@ impl<T, const N: usize> Queue<T, N> {
         item
     }
 
+    /// The oldest item, in place. A caller reads it, or changes it, where
+    /// it lies and then calls `discard`, so the item is never moved out.
+    #[must_use]
+    pub const fn front_mut(&mut self) -> Option<&mut T> {
+        if self.len == 0 {
+            return None;
+        }
+        if self.head >= N {
+            return None;
+        }
+        // `Option::as_mut` has no model in Aeneas's library; it would translate to
+        // an axiom.
+        match &mut self.slots[self.head] {
+            Some(item) => Some(item),
+            None => None,
+        }
+    }
+
+    /// Drops the oldest item where it lies, without moving it out, as
+    /// `pop` takes it out; on an empty queue, does nothing.
+    pub fn discard(&mut self) {
+        if self.len == 0 {
+            return;
+        }
+        if self.head >= N {
+            return;
+        }
+        self.slots[self.head] = None;
+        self.head += 1;
+        if self.head >= N {
+            self.head = 0;
+        }
+        self.len -= 1;
+    }
+
     /// Move the first matching item to the back and discard later matches.
     /// When no item matches, the queue keeps the same logical order.
     pub fn move_to_back(&mut self, target: &T)
@@ -151,5 +186,31 @@ mod tests {
         let mut none: Queue<u8, 0> = Queue::new();
         assert_eq!(none.push(1), Err(1));
         assert_eq!(none.pop(), None);
+    }
+
+    #[test]
+    fn front_then_discard_takes_what_pop_takes() {
+        let mut queue: Queue<u8, 3> = Queue::new();
+        let mut popped: Queue<u8, 3> = Queue::new();
+        for round in 0..5u8 {
+            for item in [round, round + 10] {
+                assert_eq!(queue.push(item), Ok(()));
+                assert_eq!(popped.push(item), Ok(()));
+            }
+            while let Some(front) = queue.front_mut() {
+                *front += 1;
+                let seen = *front;
+                queue.discard();
+                assert_eq!(popped.pop().map(|item| item + 1), Some(seen));
+                assert_eq!(queue.len(), popped.len());
+            }
+            assert!(popped.is_empty());
+        }
+        queue.discard();
+        assert!(queue.is_empty());
+        let mut none: Queue<u8, 0> = Queue::new();
+        assert_eq!(none.front_mut(), None);
+        none.discard();
+        assert!(none.is_empty());
     }
 }

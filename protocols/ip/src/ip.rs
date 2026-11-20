@@ -105,6 +105,7 @@ impl ReadIpv4 {
             out: None,
         }
     }
+    #[inline]
     fn advance_byte(&mut self, byte: u8) -> Result<(), Error> {
         let Some(slot) = self.header.get_mut(self.at) else {
             return Err(Error::Length);
@@ -199,6 +200,71 @@ impl ReadIpv4 {
         Ok(())
     }
 }
+impl ReadIpv4 {
+    /// The fixed header's first nineteen bytes, taken from the start of
+    /// `bytes` at once, leaving the state that taking them one at a time
+    /// leaves. Gives 19, or 0 to leave the bytes to `byte`: when the parser
+    /// is full or not at its start, `bytes` are fewer than nineteen, or
+    /// `byte` would refuse one of them (the version, the header length,
+    /// the reserved flag).
+    ///
+    /// Each field is computed by the expression `header_byte` builds it
+    /// with, byte after byte (the compiler folds the shifts into one
+    /// load), so the two paths agree field for field.
+    fn fixed_run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        if self.at != 0 {
+            return 0;
+        }
+        let Some(head) = bytes.get(..FIXED_RUN) else {
+            return 0;
+        };
+        let first = head[0];
+        if first >> 4 != 4 {
+            return 0;
+        }
+        let Some(length) = usize::from(first & 15).checked_mul(4) else {
+            return 0;
+        };
+        if length < 20 {
+            return 0;
+        }
+        let flags = head[6];
+        if flags & 0x80 != 0 {
+            return 0;
+        }
+        let Some(fixed) = self.header.get_mut(..FIXED_RUN) else {
+            return 0;
+        };
+        fixed.copy_from_slice(head);
+        self.length = length;
+        self.value.options.end = length;
+        self.value.traffic_class = head[1];
+        self.total = (((self.total << 8) | u16::from(head[2])) << 8) | u16::from(head[3]);
+        self.value.identification =
+            (((self.value.identification << 8) | u16::from(head[4])) << 8) | u16::from(head[5]);
+        self.value.dont_fragment = flags & 0x40 != 0;
+        self.value.more_fragments = flags & 0x20 != 0;
+        self.value.fragment_offset = (u16::from(flags & 31) << 8) | u16::from(head[7]);
+        self.value.ttl = head[8];
+        self.value.protocol = head[9];
+        self.value.source[0] = head[12];
+        self.value.source[1] = head[13];
+        self.value.source[2] = head[14];
+        self.value.source[3] = head[15];
+        self.value.destination[0] = head[16];
+        self.value.destination[1] = head[17];
+        self.value.destination[2] = head[18];
+        self.at = FIXED_RUN;
+        FIXED_RUN
+    }
+}
+
+/// The bytes `fixed_run` takes: all of the fixed header but its last,
+/// which ends the header when there are no options.
+const FIXED_RUN: usize = 19;
 impl Default for ReadIpv4 {
     fn default() -> Self {
         Self::new()
@@ -209,6 +275,7 @@ impl Bytewise for ReadIpv4 {
         self.done || self.out.is_some()
     }
 
+    #[inline]
     fn byte(&mut self, byte: u8) {
         if self.full() {
             return;
@@ -217,6 +284,12 @@ impl Bytewise for ReadIpv4 {
             self.done = true;
             self.out = Some(Err(error));
         }
+    }
+
+    /// The fixed header's first nineteen bytes at once when they are all
+    /// there (`fixed_run`). The bytes after them go to `byte`.
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        self.fixed_run(bytes)
     }
 }
 impl SM<u8> for ReadIpv4 {

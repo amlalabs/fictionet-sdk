@@ -478,11 +478,15 @@ fn clear<T, const M: usize>(queue: &mut Queue<T, M>) {
     }
 }
 
-/// The header of a datagram of at least 8 octets, read by the UDP
-/// protocol parser. A Length below 8 is refused by the parser.
+/// The header of a datagram of at least 8 octets, read straight from the
+/// slice by `Layout::read`, or by the UDP protocol parser when that reads
+/// nothing. A Length below 8 is refused by the parser.
 fn header(bytes: &[u8]) -> Result<udp::Header, DropReason> {
     if bytes.len() < HEADER_LEN {
         return Err(DropReason::Short);
+    }
+    if let Some((found, _)) = udp::Header::read(bytes) {
+        return Ok(found);
     }
     let first = [
         bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
