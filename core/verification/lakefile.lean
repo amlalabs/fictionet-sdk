@@ -59,6 +59,12 @@ package coreProofs where
 
 @[default_target] lean_lib Fork
 
+@[default_target] lean_lib Liveness
+
+@[default_target] lean_lib LivenessRefines
+
+@[default_target] lean_lib LivenessExample
+
 @[default_target] lean_lib ExampleSpec
 
 @[default_target] lean_lib Example
