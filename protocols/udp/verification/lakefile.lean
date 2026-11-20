@@ -12,3 +12,5 @@ package protoUdp where
 @[default_target] lean_lib FictionetProtoUdp
 
 @[default_target] lean_lib FictionetProtoUdpPz
+
+@[default_target] lean_lib UdpHeader
