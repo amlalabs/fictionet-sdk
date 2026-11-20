@@ -80,7 +80,7 @@ public import FictionetEngineDhcp.Groups.Client_retransmission_xid
 public import FictionetEngineDhcp.Groups.Client_retransmission_draws
 public import FictionetEngineDhcp.Groups.Client_prepare_discover
 public import FictionetEngineDhcp.Groups.Client_resend
-public import FictionetEngineDhcp.Groups.Client_retry_request_at
+public import FictionetEngineDhcp.Groups.Client_renewal_origin
 public import FictionetEngineDhcp.Groups.Client_fail
 public import FictionetEngineDhcp.Groups.Client_remembered_copy
 public import FictionetEngineDhcp.Groups.Client_may_fall_back
@@ -101,9 +101,11 @@ public import FictionetEngineDhcp.Groups.Client_server_acceptable
 public import FictionetEngineDhcp.Groups.Client_lease_acceptable
 public import FictionetEngineDhcp.Groups.Client_acceptable_loop
 public import FictionetEngineDhcp.Groups.Client_received_mask
+public import FictionetEngineDhcp.Groups.unsubnetted_mask
+public import FictionetEngineDhcp.Groups.reserved_network
 public import FictionetEngineDhcp.Groups.reserved_host
 public import FictionetEngineDhcp.Groups.host_address
-public import FictionetEngineDhcp.Groups.is
+public import FictionetEngineDhcp.Groups.Client_ack_for
 public import FictionetEngineDhcp.Groups.covered_codes_loop
 public import FictionetEngineDhcp.Groups.Client_mask
 public import FictionetEngineDhcp.Groups.Client_vendor_notices

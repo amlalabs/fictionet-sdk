@@ -20,20 +20,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_dhcp
-/-- [fictionet_engine_dhcp::is]:
-    Source: 'engines/dhcp/src/lib.rs' -/
-def is (a : Option Std.U32) (x : Std.U32) : Result Bool := do
-  match a with
-  | none => ok false
-  | some y => ok (y = x)
-
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::ack_for]:
     Source: 'engines/dhcp/src/lib.rs' -/
 def Client.ack_for
   {B : Type _} {OFFERS : Std.Usize} {OUT : Std.Usize}
   (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
   (corecloneCloneInst : core.clone.Clone B) (self : Client B OFFERS OUT)
-  (yiaddr : Std.U32) (server_id : Option Std.U32) :
+  (yiaddr : Std.U32) :
   Result Bool
   := do
   match self.phase with
@@ -43,16 +36,12 @@ def Client.ack_for
   | Phase.Requesting =>
     match self.chosen with
     | none => ok false
-    | some o =>
-      let b ← is server_id o.server
-      ok (b && (o.message.reading.header.yiaddr = yiaddr))
+    | some o => ok (o.message.reading.header.yiaddr = yiaddr)
   | Phase.Bound => ok false
   | Phase.Renewing =>
     match self.lease with
     | none => ok false
-    | some l =>
-      let b ← is server_id l.server
-      ok (b && (l.configuration.address = yiaddr))
+    | some l => ok (l.configuration.address = yiaddr)
   | Phase.Rebinding =>
     match self.lease with
     | none => ok false

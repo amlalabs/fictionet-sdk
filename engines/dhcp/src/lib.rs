@@ -1545,18 +1545,33 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         self.last_xid = Some(xid);
         self.tries += 1;
         self.known_tried = true;
-        self.request_at = self.retry_request_at();
+        self.request_at = self.retry_request_at(old_xid);
         self.entropy_index += used;
         self.retry_send(entropy, old_xid);
     }
 
-    /// When a retransmission's request counts from: the original request
-    /// when the identifier is reused, else now.
-    fn retry_request_at(&self) -> u64 {
-        match self.config.retransmission_identifiers {
-            XidPolicy::Reuse => self.request_at,
-            XidPolicy::Random => self.now,
-            XidPolicy::Sequential => self.now,
+    /// When a retransmission's request counts from, `old_xid` being the
+    /// identifier before it. In REQUESTING and REBOOTING the origin stays
+    /// the first DHCPREQUEST's: "the time at which the original request was
+    /// sent" (RFC 2131 section 4.4.1). In RENEWING and REBINDING it is "the
+    /// time at which the client sent the DHCPREQUEST message" (section
+    /// 4.4.5), so it moves when the identifier changes.
+    fn retry_request_at(&self, old_xid: u32) -> u64 {
+        match self.phase {
+            Phase::Renewing => self.renewal_origin(old_xid),
+            Phase::Rebinding => self.renewal_origin(old_xid),
+            _ => self.request_at,
+        }
+    }
+
+    /// The origin of a retransmitted renewal: now when its identifier is
+    /// new (a DHCPACK with it answers this retransmission), else the
+    /// origin it had.
+    fn renewal_origin(&self, old_xid: u32) -> u64 {
+        if self.xid != old_xid {
+            self.now
+        } else {
+            self.request_at
         }
     }
 
@@ -2024,11 +2039,14 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
         })
     }
 
-    /// `ackFor`, given the message is a DHCPACK.
-    fn ack_for(&self, yiaddr: u32, server_id: Option<u32>) -> bool {
+    /// `ackFor`, given the message is a DHCPACK: it gives the address the
+    /// outstanding request named. The server identifier is not compared: a
+    /// server "MAY use any of its network addresses in outgoing DHCP
+    /// messages" (RFC 2131 section 4.1).
+    fn ack_for(&self, yiaddr: u32) -> bool {
         match self.phase {
             Phase::Requesting => match &self.chosen {
-                Some(o) => is(server_id, o.server) & (o.message.reading.header.yiaddr == yiaddr),
+                Some(o) => o.message.reading.header.yiaddr == yiaddr,
                 None => false,
             },
             Phase::Rebooting => match &self.remembered {
@@ -2036,7 +2054,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
                 None => false,
             },
             Phase::Renewing => match &self.lease {
-                Some(l) => is(server_id, l.server) & (l.configuration.address == yiaddr),
+                Some(l) => l.configuration.address == yiaddr,
                 None => false,
             },
             Phase::Rebinding => match &self.lease {
@@ -2319,7 +2337,7 @@ impl<B: AsRef<[u8]> + Clone, const OFFERS: usize, const OUT: usize> Client<B, OF
                 }
                 let facts = self.facts(&message);
                 let yiaddr = message.reading.header.yiaddr;
-                if !self.ack_for(yiaddr, facts.server_id) {
+                if !self.ack_for(yiaddr) {
                     return;
                 }
                 match self.times(yiaddr, facts) {
@@ -2690,9 +2708,11 @@ fn host_address(a: u32) -> bool {
 }
 
 /// Whether the host part of `a` under `mask` is one no host may have
-/// (`reservedHost`), RFC 1122 section 3.2.1.3: "(e) { <Network-number>,
-/// <Subnet-number>, -1 } Directed broadcast to the specified subnet. It
-/// MUST NOT be used as a source address", and "IP addresses are not
+/// (`reservedHost`), RFC 1122 section 3.2.1.3: "(d) { <Network-number>, -1 }
+/// Directed broadcast to the specified network. It MUST NOT be used as a
+/// source address", "(e) { <Network-number>, <Subnet-number>, -1 }
+/// Directed broadcast to the specified subnet. It MUST NOT be used as a
+/// source address", and "IP addresses are not
 /// permitted to have the value 0 or -1 for any of the <Host-number>,
 /// <Network-number>, or <Subnet-number> fields (except in the special
 /// cases listed above). This implies that each of these fields will be at
@@ -2707,25 +2727,47 @@ fn reserved_host(a: u32, mask: u32) -> bool {
     ((host & (host - 1)) != 0) & ((part == host) | (part == 0))
 }
 
+/// Whether the network number of `a` under `mask` is 0 or -1
+/// (`reservedNetwork`), the same sentence of RFC 1122 section 3.2.1.3 on
+/// the <Network-number> field. The mask names the network number: "which
+/// bits in a 32-bit IPv4 address are interpreted as the network number (or
+/// prefix)" (RFC 4632 section 3).
+fn reserved_network(a: u32, mask: u32) -> bool {
+    let network = a & mask;
+    (network == 0) | (network == mask)
+}
+
+/// The mask of the address's class (`unsubnettedMask`): a host given no
+/// address mask will "use an unsubnetted mask" (RFC 1122 section 3.2.2.9).
+/// Class D and E addresses have none; they are not host addresses.
+fn unsubnetted_mask(a: u32) -> u32 {
+    if a < 0x8000_0000 {
+        0xFF00_0000
+    } else if a < 0xC000_0000 {
+        0xFFFF_0000
+    } else if a < 0xE000_0000 {
+        0xFFFF_FF00
+    } else {
+        0xFFFF_FFFF
+    }
+}
+
 /// Whether a server may lease `a` to the client (`usableAddress`): a host
-/// address whose host part, under the message's own subnet mask when it
-/// has one, is neither all zeros nor all ones.
+/// address whose host number and network number, under the message's own
+/// subnet mask or else its unsubnetted mask, are neither all zeros nor all
+/// ones.
 fn usable(a: u32, mask: Option<u32>) -> bool {
     if !host_address(a) {
         return false;
     }
-    match mask {
-        Some(m) => !reserved_host(a, m),
-        None => true,
+    let m = match mask {
+        Some(m) => m,
+        None => unsubnetted_mask(a),
+    };
+    if reserved_host(a, m) {
+        return false;
     }
-}
-
-/// Whether `a` is `Some(x)`.
-fn is(a: Option<u32>, x: u32) -> bool {
-    match a {
-        Some(y) => y == x,
-        None => false,
-    }
+    !reserved_network(a, m)
 }
 
 /// A moment on the client's clock as a wake, `None` being never.
