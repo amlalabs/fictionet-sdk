@@ -140,7 +140,7 @@ theorem walk6_start {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Mach
     WalkInv bytes s m (octets (bytes packet)) group packet (startAt limit nh group)
       (receive6.Released.NONE S) := by
   refine ⟨m, ⟨wf, addressed, ?_, limitv, by simp [startAt], by simp [startAt],
-    ?_, ?_, ?_⟩, Released6.start s m, by simp [receive6.Released.NONE]⟩
+    ?_, ?_, ?_, by simp [startAt]⟩, Released6.start s m, by simp [receive6.Released.NONE]⟩
   · simp only [startAt]; have := wf.2.2; omega
   · simp only [startAt]; have : (40#usize).val = 40 := rfl; omega
   · intro mid h

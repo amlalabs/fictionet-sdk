@@ -80,6 +80,8 @@ structure Walk6 (cfg : IpSpec.Config) (m : IpSpec.Machine) (p0 : List UInt8) (lm
   bounded : at_.position.val ≤ at_.limit.val
   into : ∀ mid, ReceiveAt cfg m1 p at_ mid → TopReceive cfg m p0 lm mid
   back : ∀ mid, TopReceive cfg m p0 lm mid → ReceiveAt cfg m1 p at_ mid
+  /-- The octet that named the header walked from is octet 6 or later. -/
+  six : 6 ≤ at_.field.val
 
 /-- The rows a `Released` records, completed first to last. -/
 def releasedRows {S : Usize} (r : receive6.Released S) : List Usize :=
@@ -482,7 +484,7 @@ theorem fragment6_atomic {Draft : Type} {draft : Draft → List U8} {Q S F H : U
       ite_eq_left whole.1, ite_eq_right (by simp [whole])]
   · refine ⟨w.wf, w.addressed, w.inside, w.limit, by simp only [afterFragment]; omega,
       by simp only [afterFragment]; omega, by simp only [afterFragment]; omega,
-      fun mid h => w.into mid ?_, fun mid top => ?_⟩
+      fun mid h => w.into mid ?_, fun mid top => ?_, by simp only [afterFragment]; omega⟩
     · unfold ReceiveAt afterFragment at h
       simp only [firstOf] at h
       rw [nhv, eightv] at h
