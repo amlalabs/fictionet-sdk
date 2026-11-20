@@ -1268,6 +1268,7 @@ dependencies = [
  "etherparse",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-pz",
  "octets",
  "pnet_packet",
 ]
