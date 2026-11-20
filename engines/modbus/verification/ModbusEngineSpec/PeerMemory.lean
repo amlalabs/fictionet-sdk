@@ -148,7 +148,6 @@ theorem load_nonresponse {i : Input} {o : Observation} (ht : Transition c s i o 
     (other : ∀ conn env, i ≠ .response conn env) : load t ≤ load s := by
   cases ht
   case close => exact (load_close _ _).le
-  case unusableClose => exact (load_close _ _).le
   case sendFailed p member sending => exact load_fail member _
   case tick => exact load_tick inv _
   case drainTcp => exact (load_drainTcp _).le
