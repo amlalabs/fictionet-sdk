@@ -92,6 +92,43 @@ theorem slice_len_le (l : List U8) (a b : Nat) (h : l.length ≤ Usize.max) :
   simp only [List.slice, List.length_take, List.length_drop]
   omega
 
+/-- The engine's test for a whole header with a zero Checksum field is the
+spec's `zeroChecksumField`. -/
+theorem zero_checksum_field_spec (sl : Slice U8) :
+    zero_checksum_field sl = ok (UdpSpec.zeroChecksumField (sl.val.map octet)) := by
+  unfold zero_checksum_field UdpSpec.zeroChecksumField
+  by_cases h8 : sl.val.length < 8
+  · have hlt : Slice.len sl < fictionet_proto_udp.udp.HEADER_LEN :=
+      (UScalar.lt_equiv _ _).mpr (by rw [Slice.len_val, header_len_val]; exact h8)
+    simp [hlt, spec_header_short _ h8]
+  · have hlt : ¬ Slice.len sl < fictionet_proto_udp.udp.HEADER_LEN := fun h' =>
+      h8 (by have := (UScalar.lt_equiv _ _).mp h'; rwa [Slice.len_val, header_len_val] at this)
+    obtain ⟨b0, b1, b2, b3, b4, b5, b6, b7, rest, hl⟩ := eight sl.val (by omega)
+    have i6 : Slice.index_usize sl 6#usize = ok b6 := by
+      rw [slice_index sl 6#usize (by simp; omega)]; simp [hl]
+    have i7 : Slice.index_usize sl 7#usize = ok b7 := by
+      rw [slice_index sl 7#usize (by simp; omega)]; simp [hl]
+    obtain ⟨w, hw, hwv⟩ := word_spec b6 b7
+    have hc : (hdr (UdpHeader.headerValue sl.val)).checksum = w.val := by
+      simp only [hdr, UdpHeader.checksum_num]
+      rw [UdpHeader.field16_val _ 6 (by omega), hwv, hl]
+      simp [beNat_two]
+    rw [spec_header _ (by omega)]
+    simp only [hlt, ↓reduceIte, i6, i7, hw, bind_ok, hc]
+    by_cases hz : w = 0#u16
+    · simp [hz]
+    · have hz' : w.val ≠ 0 := fun h0 => hz (UScalar.eq_of_val_eq h0)
+      simp [hz, hz']
+
+/-- RFC 8200 8.1: the engine's test for an IPv6 datagram with a zero Checksum
+field is the spec's. -/
+theorem ipv6_zero_checksum_spec (src : Address) (sl : Slice U8) :
+    ipv6_zero_checksum src sl =
+      ok (decide ((addr src).isV4 = false ∧ UdpSpec.zeroChecksumField (sl.val.map octet) = true)) := by
+  unfold ipv6_zero_checksum
+  simp only [is_v4_spec, bind_ok, zero_checksum_field_spec]
+  cases (addr src).isV4 <;> simp
+
 /-- Validation, as the spec's `validate`, on every datagram. -/
 theorem validate_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
@@ -104,10 +141,13 @@ theorem validate_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   rw [hdb]
   simp only [same_family_spec, bind_ok, datagram, UdpSpec.invalidSource]
   by_cases hf : UdpSpec.sameFamily (addr p.source) (addr p.destination) = true
-  · simp only [hf, ↓reduceIte, not_true_eq_false, is_group_spec, bind_ok]
+  · simp only [hf, ↓reduceIte, not_true_eq_false, hsl, bind_ok, ipv6_zero_checksum_spec]
+    by_cases hz6 : (addr p.source).isV4 = false ∧ UdpSpec.zeroChecksumField (sl.val.map octet) = true
+    · exact ⟨.Err .Ipv6ZeroChecksum, by simp [hz6], by simp [hz6, valRes, reason]⟩
+    simp only [hz6, decide_false, Bool.false_eq_true, ↓reduceIte, is_group_spec, bind_ok]
     by_cases hg : UdpSpec.groupDestination (addr p.source) = true
     · exact ⟨.Err .InvalidSource, by simp [hg], by simp [hg, valRes, reason]⟩
-    · simp only [hg, Bool.false_eq_true, ↓reduceIte, hsl, bind_ok, UdpReceive.header_spec]
+    · simp only [hg, Bool.false_eq_true, ↓reduceIte, bind_ok, UdpReceive.header_spec]
       by_cases h8 : sl.val.length < 8
       · refine ⟨.Err .Short, ?_, ?_⟩
         · simp [h8, core.result.Result.Insts.CoreOpsTry.branch,
@@ -145,12 +185,10 @@ theorem validate_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
             simp only [hlt, ↓reduceIte, hcond]
             by_cases hz : (num v.checksum) = 0#u16
             · have hz' : (hdr v).checksum = 0 := by simp [hdr, hz]
-              simp only [hz, ↓reduceIte, hz', is_v4_spec, bind_ok]
-              by_cases hv4 : (addr p.source).isV4 = true
-              · by_cases hc : s.config.require_checksum = true
-                · exact ⟨.Err .NoChecksum, by simp [hv4, hc], by simp [hv4, hc, valRes, reason]⟩
-                · exact ⟨.Ok v, by simp [hv4, hc], by simp [hv4, hc, valRes]⟩
-              · exact ⟨.Err .Ipv6ZeroChecksum, by simp [hv4], by simp [hv4, valRes, reason]⟩
+              simp only [hz, ↓reduceIte, hz']
+              by_cases hc : s.config.require_checksum = true
+              · exact ⟨.Err .NoChecksum, by simp [hc], by simp [hc, valRes, reason]⟩
+              · exact ⟨.Ok v, by simp [hc], by simp [hc, valRes]⟩
             · have hz' : (hdr v).checksum ≠ 0 := by
                 simp only [hdr]; intro h0; exact hz (UScalar.eq_of_val_eq h0)
               simp only [hz, ↓reduceIte, hz']
@@ -337,36 +375,43 @@ theorem receive_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
                 · exact hd d hx
                 · simp at hx; subst hx; exact hdok⟩
             (by rw [hused']; omega)
-            (by rw [hreports']; exact h.reportsWithin _ hkb)
+            (by rw [hreports']; exact h.reportsWithin _ hkb) s.full
+            (by rw [h.full, fullCount_setInbox_same a _ _ h.nodup hkb hreports'])
 
 /-- Protocol and engine joined, for receiving: on every datagram from IP,
-the engine's validation takes an outcome the UDP protocol spec allows
-(`Udp.Receive`, RFC 768, RFC 8200 8.1, RFC 1122 4.1.3.4 to 4.1.3.6). A
-datagram it accepts is accepted there with the meaning the engine delivers;
-one it discards may be discarded there. `ha` says the IP header's addresses
-are of one family; `hsd` is IP's fact about the specific destination at a
-host with addresses `addresses`, which `UdpBridge.fromIp_valid` gives from
-the interface's `UdpSpec.FromIp`. -/
+the engine's validation takes the outcome the UDP protocol spec recommends
+(`Udp.ReceiveRecommended`, RFC 768, RFC 8200 8.1, RFC 1122 4.1.3.4 to
+4.1.3.6). A datagram it accepts is accepted there with the meaning the engine
+delivers; one it discards may be discarded there, logged as the engine counts
+it (an IPv6 zero checksum under its own count). `ha` says the IP header's
+addresses are of one family; `invalid` is IP's classification of invalid
+sources, and `hip` says IP handed up none (RFC 1122 4.1.3.6); `hsd` is IP's
+fact about the specific destination at a host with addresses `addresses`,
+which `UdpBridge.fromIp_valid` gives from the interface's `UdpSpec.FromIp`. -/
 theorem validate_wire (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
     (asRef : core.convert.AsRef B (Slice U8)) (hasRef : AsRefLaw asRef bytes)
     (s : Udp P B N M) (p : Datagram B) (addrs : Udp.IpAddrs) (addresses : List UdpSpec.Address)
+    (invalid : UdpSpec.Address → Bool)
     (ha : UdpBridge.addrsOf (addr p.source) (addr p.destination) = some addrs)
+    (hip : invalid (addr p.source) = false)
     (hsd : Udp.SpecificDestinationValid
-      (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs addresses)) :
+      (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs addresses invalid)) :
     ∃ r, Udp.validate ipI asRef s p = ok r ∧
       match r with
-      | .Ok v => Udp.Receive
-          (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs addresses)
+      | .Ok v => Udp.ReceiveRecommended
+          (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs addresses invalid)
           ((bytes p.bytes).map UdpSpec.toU)
           (.accept (UdpBridge.delivered (datagram bytes p) (hdr v) addrs))
-      | .Err _ => ∃ re, Udp.Receive
-          (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs addresses)
-          ((bytes p.bytes).map UdpSpec.toU) (.reject re false false) := by
+      | .Err e => ∃ re, Udp.ReceiveRecommended
+          (UdpBridge.recvCtx (datagram bytes p) s.config.require_checksum addrs addresses invalid)
+          ((bytes p.bytes).map UdpSpec.toU)
+          (.reject re (UdpBridge.logged (reason e)) (UdpBridge.zeroLogged (reason e))) := by
   obtain ⟨r, hr, hrv⟩ := validate_refines bytes ipI asRef hasRef s p
   refine ⟨r, hr, ?_⟩
   cases r with
   | Ok v =>
-    exact UdpBridge.validate_accepts _ (datagram bytes p) (hdr v) hrv.symm addrs ha hsd
+    exact Udp.acceptRecommended
+      (UdpBridge.validate_accepts _ (datagram bytes p) (hdr v) hrv.symm addrs ha hip hsd)
   | Err e =>
     exact UdpBridge.validate_rejects _ (datagram bytes p) (reason e) hrv.symm addrs ha
 

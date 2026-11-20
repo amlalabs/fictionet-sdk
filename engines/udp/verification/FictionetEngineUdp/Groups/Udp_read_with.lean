@@ -6,9 +6,10 @@ public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue_discard
 public import FictionetCore.Groups.queue_Queue_front_mut
 public import FictionetCore.Groups.table_Table
-public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetEngineUdp.Groups.Delivery
 public import FictionetEngineUdp.Groups.Udp
+public import FictionetEngineUdp.Groups.Udp_refund
+public import FictionetEngineUdp.Groups.charge
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,35 +51,17 @@ def Udp.read_with
       let a := index_mut_back q1
       ok (none, { self with inboxes := a })
     | some delivery =>
-      let (delivery1, octets, reports) ←
-        match delivery with
-        | Delivery.Datagram r =>
-          do
-          let i ← r.data.end - r.data.start
-          let i1 ← i + fictionet_proto_udp.udp.HEADER_LEN
-          ok (delivery, i1, 0#usize)
-        | Delivery.IcmpError _ => ok (delivery, 0#usize, 1#usize)
+      let charge1 ← charge delivery
       let value ←
-        coreopsfunctionFnOnceFTupleShared0DeliveryRInst.call_once f delivery1
-      let (o2, get_mut_back) ←
-        fictionet_core.endpoints.Endpoints.get_mut self.bindings «at»
-      let (e, q1) ←
-        match o2 with
-        | none =>
-          let e1 := get_mut_back none
-          let q2 := front_mut_back (some delivery1)
-          ok (e1, q2)
-        | some counts =>
-          do
-          let i ← counts.used - octets
-          let i1 ← counts.reports - reports
-          let e1 := get_mut_back (some { used := i, reports := i1 })
-          let q2 := front_mut_back (some delivery1)
-          ok (e1, q2)
+        coreopsfunctionFnOnceFTupleShared0DeliveryRInst.call_once f delivery
+      let q1 := front_mut_back o1
       let a := index_mut_back q1
-      let (q2, index_mut_back1) ← Array.index_mut_usize a «at»
+      let self1 ←
+        Udp.refund fictionet_coreendpointsIpInst coreconvertAsRefBSliceU8Inst
+          { self with inboxes := a } «at» charge1
+      let (q2, index_mut_back1) ← Array.index_mut_usize self1.inboxes «at»
       let q3 ← fictionet_core.queue.Queue.discard q2
       let a1 := index_mut_back1 q3
-      ok (some value, { self with bindings := e, inboxes := a1 })
+      ok (some value, { self1 with inboxes := a1 })
 
 end fictionet_engine_udp

@@ -271,7 +271,8 @@ fn a_full_binding_drops_and_a_full_table_refuses() {
     assert!(b.read(&to).is_some() && b.read(&to).is_some() && b.read(&to).is_none());
 }
 
-fn icmp(udp: &mut Engine, kind: u8, port: u16) {
+/// Offers IP's ICMP error to `udp`; whether the step took it.
+fn icmp(udp: &mut Engine, kind: u8, port: u16) -> bool {
     let [p0, p1] = port.to_be_bytes();
     let error = IcmpError {
         sender: THERE,
@@ -286,7 +287,7 @@ fn icmp(udp: &mut Engine, kind: u8, port: u16) {
         quoted: [p0, p1, 0, 53, 0, 8, 0, 0].to_vec(),
     };
     let mut one = fictionet_core::FromIter(std::iter::once(Up(IpInput::Icmp(error))));
-    SM::<Up<IpInput<Vec<u8>>>>::step(udp, Time(0), &mut one);
+    SM::<Up<IpInput<Vec<u8>>>>::step(udp, Time(0), &mut one).is_some()
 }
 
 #[test]
@@ -303,15 +304,47 @@ fn an_icmp_error_is_kept_when_the_data_queue_is_full_and_source_quench_is_not() 
         let (source, destination, bytes) = wire(&mut a);
         assert!(released(&arrive(&mut b, source, destination, bytes)));
     }
-    icmp(&mut b, 4, 9);
+    assert!(icmp(&mut b, 4, 9));
     assert_eq!(b.drops(DropReason::SourceQuench), 1);
-    icmp(&mut b, 3, 9);
-    icmp(&mut b, 3, 9);
-    assert_eq!(b.drops(DropReason::Full), 1);
+    assert!(icmp(&mut b, 3, 9));
+    // The binding's one report slot is full: the next error stays with IP,
+    // and nothing is discarded (RFC 1122 4.1.3.3).
+    assert!(!Room::<Up<IpInput<Vec<u8>>>>::room(&b));
+    assert!(!icmp(&mut b, 3, 9));
+    assert_eq!(b.drops(DropReason::Full), 0);
     assert!(matches!(b.read(&to), Some(Delivery::Datagram(_))));
     assert!(matches!(b.read(&to), Some(Delivery::Datagram(_))));
+    assert!(!Room::<Up<IpInput<Vec<u8>>>>::room(&b));
     assert!(matches!(b.read(&to), Some(Delivery::IcmpError(r)) if r.local_port == 9));
     assert!(b.read(&to).is_none());
+    // Reading the report frees the room, and the next error is taken.
+    assert!(Room::<Up<IpInput<Vec<u8>>>>::room(&b));
+    assert!(icmp(&mut b, 3, 9));
+    assert!(matches!(b.read(&to), Some(Delivery::IcmpError(r)) if r.local_port == 9));
+}
+
+#[test]
+fn unbinding_a_full_binding_gives_the_room_back() {
+    let mut b = engine();
+    let to = bind(&mut b, 9).expect("a free port");
+    assert!(icmp(&mut b, 3, 9));
+    assert!(!Room::<Up<IpInput<Vec<u8>>>>::room(&b));
+    assert!(command(&mut b, Command::Unbind(to)).is_none());
+    assert!(Room::<Up<IpInput<Vec<u8>>>>::room(&b));
+}
+
+/// RFC 8200 8.1: an IPv6 datagram with a zero Checksum field is counted as
+/// that, even when its Length is also wrong.
+#[test]
+fn an_ipv6_zero_checksum_is_counted_whatever_else_is_wrong() {
+    let mut b = engine();
+    let here = Address::V6(1);
+    let there = Address::V6(2);
+    // Length 4, below the minimum of eight, and a zero checksum.
+    let bytes = [0, 7, 0, 9, 0, 4, 0, 0].to_vec();
+    assert!(released(&arrive(&mut b, there, here, bytes)));
+    assert_eq!(b.drops(DropReason::Ipv6ZeroChecksum), 1);
+    assert_eq!(b.drops(DropReason::BadLength), 0);
 }
 
 /// What a test sees of a delivery: a datagram's ports and data, or an ICMP
@@ -344,8 +377,8 @@ fn reading_in_place_sees_what_read_hands_out() {
             let second = arrive(&mut two, source, destination, bytes);
             assert_eq!(released(&first), released(&second));
         }
-        icmp(&mut one, 3, 9);
-        icmp(&mut two, 3, 9);
+        assert!(icmp(&mut one, 3, 9));
+        assert!(icmp(&mut two, 3, 9));
         assert_eq!(one.drops(DropReason::Full), two.drops(DropReason::Full));
         for _ in 0..4 {
             let taken = one.read(&to).map(|d| seen(&d));

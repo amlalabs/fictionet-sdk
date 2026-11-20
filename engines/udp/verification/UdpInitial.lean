@@ -37,7 +37,7 @@ theorem new_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8))
         (∀ (j : Nat) (q : fictionet_core.queue.Queue (Delivery B) M), s.inboxes.val[j]? = some q →
           QueueProofs.Holds q []) ∧
         s.answer = none ∧ s.pending = none ∧ s.verdict = none ∧
-        s.verdict_turn = false ∧ s.drops.val = List.replicate 13 0#u64 := by
+        s.verdict_turn = false ∧ s.drops.val = List.replicate 13 0#u64 ∧ s.full = 0#usize := by
   obtain ⟨m, hm⟩ := m
   unfold Udp.new
   by_cases hlo : c.ephemeral_low < 1024#u16
@@ -122,7 +122,7 @@ theorem new_spec (ipI : Ip P) (asRef : core.convert.AsRef B (Slice U8))
               · exact ⟨fun _ => ⟨⟨hv, hh, hzv, hr⟩, hd⟩, fun _ => rfl⟩
               · intro s hs
                 cases hs
-                refine ⟨rfl, rfl, htv, fun j q hq => ?_, rfl, rfl, rfl, rfl, rfl⟩
+                refine ⟨rfl, rfl, htv, fun j q hq => ?_, rfl, rfl, rfl, rfl, rfl, rfl⟩
                 obtain ⟨hj, hjq⟩ := List.getElem?_eq_some_iff.mp hq
                 rw [← hjq]
                 exact harrv j hj
@@ -144,7 +144,7 @@ theorem new_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
   cases o with
   | none => cases hon
   | some s =>
-    obtain ⟨hip, hcfg, ht, hboxes, ha, hp, hr, hturn, hd⟩ := hs s rfl
+    obtain ⟨hip, hcfg, ht, hboxes, ha, hp, hr, hturn, hd, hfull⟩ := hs s rfl
     refine ⟨s, m', ho, hip, ?_⟩
     have hrows : ∀ x ∈ s.bindings.table.rows.val, x = none := by simp [ht]
     have hb : BoundRel s.bindings.table [] := by
@@ -157,7 +157,7 @@ theorem new_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
         rw [hrows _ (List.getElem_mem hi)] at hk
         cases hk
     refine ⟨hb, by simp [UdpSpec.initial], ?_, ?_, rfl, ?_, hc.2.2.2, ?_,
-      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro j o q h1 h2
       rw [hrows o (List.mem_of_getElem? h1)]
       exact hboxes j q h2
@@ -174,6 +174,8 @@ theorem new_refines (bytes : B → List UdpSpec.Octet) (ipI : Ip P)
       cases r <;> simp [hd, UdpSpec.initial, slot]
     · simp [UdpSpec.initial, hcfg]
     · simp [UdpSpec.initial]
+    · simpa [UdpSpec.initial] using hc.2.2.1
+    · simp [hfull, fullCount, UdpSpec.initial]
 
 #print axioms new_spec
 #print axioms new_refines
