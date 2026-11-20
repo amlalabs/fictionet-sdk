@@ -18,7 +18,7 @@ use super::send::{
     self, ClientSendCtx, Headers, Kept, Knowledge, Names, SendContext, ServerSendCtx, header_only,
 };
 use super::start::{RequestLine, Version, request_line, status_line};
-use fictionet_codec::ascii::{Token, leading_short};
+use fictionet_codec::ascii::Token;
 
 /// Why the encoder wrote nothing.
 #[derive(Clone, Copy, Debug)]
@@ -354,7 +354,7 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
         if !(trailer | matches!(self.state, Sending::Head)) {
             return Err(self.refuse(Refused::Invalid));
         }
-        let token = (!name.is_empty()) & (leading_short::<Token>(name) == name.len());
+        let token = (!name.is_empty()) & all::<Token>(name);
         let clean = all::<FieldByte>(value);
         let first = at(value, 0);
         let last = at(value, value.len().wrapping_sub(1));
