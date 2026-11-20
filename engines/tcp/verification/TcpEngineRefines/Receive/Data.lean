@@ -101,6 +101,27 @@ theorem cut_heldWf (t : TcpSpec.Tcb) (q : Option Int) (P : Int) (wf : t.HeldWf) 
       simp only [Option.getD_some]
       omega
 
+/-- `receive_urgent` of a segment without URG leaves the engine as it is,
+so `receive_data` calls it only with URG. -/
+theorem receive_urgent_plain (W : World B S)
+    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (p : types.Segment B)
+    (h : p.flags.val.testBit 5 = false) :
+    rules.Tcp.receive_urgent W.asRef W.asMut W.clone W.services s p = ok s := by
+  unfold rules.Tcp.receive_urgent
+  rw [has_urg]
+  simp [h]
+
+/-- RFC 9293 section 3.10.7.4, eighth step: a segment without FIN, with no
+FIN held, changes nothing and needs no ACK, so `receive_data` runs the FIN
+step only for a FIN arriving or held. -/
+theorem receiveFin_quiet (t : TcpSpec.Tcb) (p : TcpSpec.Segment) (hf : p.fin = false)
+    (hh : t.heldFin = none) : TcpSpec.receiveFin t p = (t, [], .none) := by
+  unfold TcpSpec.receiveFin
+  simp [hf, hh]
+
+theorem join_none (x : TcpSpec.AckNeed) : x.join .none = x := by
+  cases x <;> rfl
+
 /-- RFC 9293 section 3.10.7.4, sixth to eighth steps
 (`TcpSpec.receiveData`), both sides: `receive_data` returns normally, its
 ACK need is the spec's, and the engine after it is the spec TCB after it,
@@ -336,38 +357,86 @@ theorem receive_data_room (W : World B S)
       simp only [List.length_append] at room ⊢
       omega)
   obtain ⟨need, hj, hjv⟩ := join_spec need1 need2
-  refine ⟨need, s3, ?_, ?_, ?_⟩
-  · unfold rules.Tcp.receive_data
-    simp only [hw, has_syn, bit_ok, hi, hf, hn, hp, h1, has_fin, readable_state, bind_ok,
-      in_window_ok s.tcb.rcv_next honored finPos (by omega), hcond]
-    cases hc : cut
-    · obtain ⟨ho, hw'⟩ := hkeep hc
-      subst ho hw'
-      simp only [Bool.false_eq_true, ↓reduceIte]
-      rw [bind_pair_ok rfl]
-      rw [bind_pair_ok h2]
-      rw [bind_pair_ok h3]
-      rw [hj, bind_ok]
-    · obtain ⟨i3, ho, hd, hnone, hsome⟩ := hcutR hc
-      subst ho
-      simp only [↓reduceIte]
-      cases he : s.tcb.held_fin with
-      | none =>
-        rw [hnone he] at h2
-        simp only [hd]
-        rw [bind_ok, bind_ok, bind_pair_ok rfl]
-        rw [bind_pair_ok h2]
+  have hheld := fin_option_view m2.body.tcb.heldFin
+  cases hfb : p.flags.val.testBit 0
+  · -- No FIN: no cut, the urgent step only with URG, and the FIN step only
+    -- with a FIN held.
+    have hc : cut = false := by
+      rw [hcut, hfin, hfb, Bool.false_and, Bool.false_and]
+    obtain ⟨ho, hw'⟩ := hkeep hc
+    subst ho hw'
+    have hU : (if p.flags.val.testBit 5 = true then
+        rules.Tcp.receive_urgent W.asRef W.asMut W.clone W.services s p else ok s) = ok s1 := by
+      cases hu : p.flags.val.testBit 5
+      · rw [receive_urgent_plain W s p hu] at h1
+        simpa using h1
+      · simpa using h1
+    cases hhf : s2.tcb.held_fin with
+    | some f =>
+      refine ⟨need, s3, ?_, ?_, ?_⟩
+      · unfold rules.Tcp.receive_data
+        simp only [has_fin, has_urg, hfb, bind_ok, Bool.false_eq_true, ↓reduceIte]
+        rw [hU, bind_ok, bind_pair_ok h2]
+        simp only [hhf, core.option.Option.is_some, Bool.false_or, Option.isSome_some,
+          ↓reduceIte]
+        rw [bind_pair_ok h3, hj, bind_ok]
+      · rw [hD, hjv, hn1, hn2]
+      · rw [hD, ← List.append_assoc]
+        exact m3
+    | none =>
+      have hq : (TcpSpec.receiveText primed seg).1.heldFin = none := by
+        rw [hheld, hhf]; rfl
+      have hq2 := receiveFin_quiet _ seg (by rw [hfin, hfb]) hq
+      refine ⟨need1, s2, ?_, ?_, ?_⟩
+      · unfold rules.Tcp.receive_data
+        simp only [has_fin, has_urg, hfb, bind_ok, Bool.false_eq_true, ↓reduceIte]
+        rw [hU, bind_ok, bind_pair_ok h2]
+        simp only [hhf, core.option.Option.is_some, Bool.false_or, Option.isSome_none,
+          Bool.false_eq_true, ↓reduceIte]
+      · rw [hD, hq2, hn1]
+        exact (join_none _).symm
+      · rw [hD, hq2, List.append_nil]
+        exact m2
+  · -- A FIN: the urgent step and the cut (`urgent_then_cut`), the text,
+    -- then the FIN step.
+    have hcond' : (TcpSpec.readable (state s1.tcb.state) &&
+        decide (s.tcb.rcv_next.val ≤ finPos.val ∧
+          finPos.val < s.tcb.rcv_next.val + honored.val)) = cut := by
+      rw [← hcond, hfb, Bool.true_and]
+    refine ⟨need, s3, ?_, ?_, ?_⟩
+    · unfold rules.Tcp.receive_data rules.Tcp.urgent_then_cut
+      simp only [has_fin, hfb, ↓reduceIte, hw, has_syn, bit_ok, hi, hf, hn, hp, h1,
+        readable_state, bind_ok, in_window_ok s.tcb.rcv_next honored finPos (by omega), hcond',
+        Bool.true_or]
+      cases hc : cut
+      · obtain ⟨ho, hw'⟩ := hkeep hc
+        subst ho hw'
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        have h2s : rules.Tcp.receive_text W.asRef W.asMut W.clone W.services s1 p =
+            ok (need1, s2) := h2
+        rw [bind_ok, bind_pair_ok h2s]
         rw [bind_pair_ok h3]
         rw [hj, bind_ok]
-      | some f =>
-        simp only [hsome f he, hd]
-        rw [bind_ok, bind_ok, bind_pair_ok rfl]
-        rw [bind_pair_ok h2]
-        rw [bind_pair_ok h3]
-        rw [hj, bind_ok]
-  · rw [hD, hjv, hn1, hn2]
-  · rw [hD, ← List.append_assoc]
-    exact m3
+      · obtain ⟨i3, ho, hd, hnone, hsome⟩ := hcutR hc
+        subst ho
+        simp only [↓reduceIte]
+        cases he : s.tcb.held_fin with
+        | none =>
+          rw [hnone he] at h2
+          simp only [hd]
+          rw [bind_ok, bind_ok, bind_ok]
+          rw [bind_pair_ok h2]
+          rw [bind_pair_ok h3]
+          rw [hj, bind_ok]
+        | some f =>
+          simp only [hsome f he, hd]
+          rw [bind_ok, bind_ok, bind_ok]
+          rw [bind_pair_ok h2]
+          rw [bind_pair_ok h3]
+          rw [hj, bind_ok]
+    · rw [hD, hjv, hn1, hn2]
+    · rw [hD, ← List.append_assoc]
+      exact m3
 
 /-- `receive_data_room` with room for two staged notices. -/
 theorem receive_data_mid (W : World B S)
