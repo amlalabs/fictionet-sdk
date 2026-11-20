@@ -34,15 +34,14 @@ inductive byte_stream.service.Command (B : Type _) where
 | Close : byte_stream.service.Command B
 | Abort : byte_stream.service.Command B
 
-/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Pipe<B, N>}::take]:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-def byte_stream.pipe.Pipe.take
+/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Ends<B, N>}::take]:
+    Source: 'core/src/byte_stream/pipe.rs' -/
+def byte_stream.pipe.Ends.take
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Pipe B N)
+  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Ends B N)
   («end» : Bool) (c : byte_stream.service.Command B) :
   Result ((core.result.Result Unit (byte_stream.service.Command B)) ×
-    (byte_stream.pipe.Pipe B N))
+    (byte_stream.pipe.Ends B N))
   := do
   let out ← lift (core.convert.num.FromUsizeBool.from «end»)
   let inn ← 1#usize - out
@@ -52,7 +51,7 @@ def byte_stream.pipe.Pipe.take
     if b
     then
       let self1 ←
-        byte_stream.pipe.Pipe.fail coreconvertAsRefBSliceU8Inst self
+        byte_stream.pipe.Ends.fail coreconvertAsRefBSliceU8Inst self
           { code := 1#u64 }
       ok (core.result.Result.Err c, self1)
     else
@@ -89,7 +88,7 @@ def byte_stream.pipe.Pipe.take
     else
       let a ← Array.update self.closing out true
       let self1 ←
-        byte_stream.pipe.Pipe.fail coreconvertAsRefBSliceU8Inst
+        byte_stream.pipe.Ends.fail coreconvertAsRefBSliceU8Inst
           { self with closing := a } { code := 2#u64 }
       let a1 ← Array.update self1.failures out none
       ok (core.result.Result.Ok (), { self1 with failures := a1 })

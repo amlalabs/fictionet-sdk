@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short
 public import FictionetCore.Groups.byte_stream_buffers_Buffers_impl_charged
-public import FictionetCore.Groups.byte_stream_buffers_Buffers_segment_limit
 public import FictionetCore.Groups.byte_stream_pipe_Way
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -31,10 +30,43 @@ namespace fictionet_core
 structure byte_stream.service.Failure where
   code : Std.U64
 
-/-- [fictionet_core::byte_stream::pipe::Pipe]
+/-- [fictionet_core::byte_stream::pipe::Give]
+    Source: 'core/src/byte_stream/pipe.rs' -/
+@[discriminant isize]
+inductive byte_stream.pipe.Give where
+| Nothing : byte_stream.pipe.Give
+| Failure : byte_stream.service.Failure → byte_stream.pipe.Give
+| Finish : byte_stream.pipe.Give
+| Close : byte_stream.pipe.Give
+| Data : byte_stream.pipe.Give
+| End : byte_stream.pipe.Give
+
+/-- [fictionet_core::byte_stream::pipe::{impl core::clone::Clone for fictionet_core::byte_stream::pipe::Give}::clone]:
     Source: 'core/src/byte_stream/pipe.rs'
     Visibility: public -/
-structure byte_stream.pipe.Pipe (B : Type _) (N : Std.Usize) where
+def byte_stream.pipe.Give.Insts.CoreCloneClone.clone
+  (self : byte_stream.pipe.Give) : Result byte_stream.pipe.Give := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::byte_stream::pipe::{impl core::clone::Clone for fictionet_core::byte_stream::pipe::Give}]
+    Source: 'core/src/byte_stream/pipe.rs' -/
+@[reducible]
+def byte_stream.pipe.Give.Insts.CoreCloneClone : core.clone.Clone
+  byte_stream.pipe.Give := {
+  clone := byte_stream.pipe.Give.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_core::byte_stream::pipe::{impl core::marker::Copy for fictionet_core::byte_stream::pipe::Give}]
+    Source: 'core/src/byte_stream/pipe.rs' -/
+@[reducible]
+def byte_stream.pipe.Give.Insts.CoreMarkerCopy : core.marker.Copy
+  byte_stream.pipe.Give := {
+  cloneInst := byte_stream.pipe.Give.Insts.CoreCloneClone
+}
+
+/-- [fictionet_core::byte_stream::pipe::Ends]
+    Source: 'core/src/byte_stream/pipe.rs' -/
+structure byte_stream.pipe.Ends (B : Type _) (N : Std.Usize) where
   ways : Array (byte_stream.pipe.Way B N) 2#usize
   failed : Bool
   failures : Array (Option byte_stream.service.Failure) 2#usize
@@ -42,14 +74,13 @@ structure byte_stream.pipe.Pipe (B : Type _) (N : Std.Usize) where
   closed : Array Bool 2#usize
   invalid_input : Bool
 
-/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Pipe<B, N>}::new]:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-def byte_stream.pipe.Pipe.new
+/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Ends<B, N>}::new]:
+    Source: 'core/src/byte_stream/pipe.rs' -/
+def byte_stream.pipe.Ends.new
   {B : Type _} (N : Std.Usize) (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (capacity : Std.Usize)
   (segment : Std.Usize) (backing : Std.Usize) :
-  Result (Option (byte_stream.pipe.Pipe B N))
+  Result (Option (byte_stream.pipe.Ends B N))
   := do
   if ((capacity = 0#usize) || (segment = 0#usize)) || (N = 0#usize)
   then ok none
@@ -75,12 +106,11 @@ def byte_stream.pipe.Pipe.new
             invalid_input := false
           })
 
-/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Pipe<B, N>}::charged]:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-def byte_stream.pipe.Pipe.charged
+/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Ends<B, N>}::charged]:
+    Source: 'core/src/byte_stream/pipe.rs' -/
+def byte_stream.pipe.Ends.charged
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Pipe B N)
+  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Ends B N)
   («end» : Bool) :
   Result Std.Usize
   := do
@@ -89,12 +119,11 @@ def byte_stream.pipe.Pipe.charged
   byte_stream.buffers.Buffers.impl.charged coreconvertAsRefBSliceU8Inst
     w.writes
 
-/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Pipe<B, N>}::room]:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-def byte_stream.pipe.Pipe.room
+/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Ends<B, N>}::room]:
+    Source: 'core/src/byte_stream/pipe.rs' -/
+def byte_stream.pipe.Ends.room
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Pipe B N)
+  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Ends B N)
   («end» : Bool) :
   Result Bool
   := do
@@ -104,51 +133,27 @@ def byte_stream.pipe.Pipe.room
     byte_stream.buffers.Buffers.room coreconvertAsRefBSliceU8Inst w.writes
   ok (((¬ self.failed) && (¬ w.sealed)) && b)
 
-/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Pipe<B, N>}::command_room]:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-def byte_stream.pipe.Pipe.command_room
+/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Ends<B, N>}::command_room]:
+    Source: 'core/src/byte_stream/pipe.rs' -/
+def byte_stream.pipe.Ends.command_room
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Pipe B N)
+  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Ends B N)
   («end» : Bool) :
   Result Bool
   := do
   let i ← lift (core.convert.num.FromUsizeBool.from «end»)
   let w ← Array.index_usize self.ways i
   let b ←
-    byte_stream.pipe.Pipe.room coreconvertAsRefBSliceU8Inst self «end»
+    byte_stream.pipe.Ends.room coreconvertAsRefBSliceU8Inst self «end»
   ok ((self.failed || w.sealed) || b)
 
-/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Pipe<B, N>}::invalid_input]:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-def byte_stream.pipe.Pipe.impl.invalid_input
+/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Ends<B, N>}::fail]:
+    Source: 'core/src/byte_stream/pipe.rs' -/
+def byte_stream.pipe.Ends.fail
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Pipe B N) :
-  Result Bool
-  := do
-  ok self.invalid_input
-
-/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Pipe<B, N>}::segment_limit]:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-def byte_stream.pipe.Pipe.segment_limit
-  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Pipe B N) :
-  Result Std.Usize
-  := do
-  let w ← Array.index_usize self.ways 0#usize
-  byte_stream.buffers.Buffers.segment_limit coreconvertAsRefBSliceU8Inst
-    w.writes
-
-/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Pipe<B, N>}::fail]:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-def byte_stream.pipe.Pipe.fail
-  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Pipe B N)
+  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Ends B N)
   (cause : byte_stream.service.Failure) :
-  Result (byte_stream.pipe.Pipe B N)
+  Result (byte_stream.pipe.Ends B N)
   := do
   if self.failed
   then ok self

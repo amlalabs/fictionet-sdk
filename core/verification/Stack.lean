@@ -228,6 +228,15 @@ theorem convert_refines {LG UT UG LT : Type} {up : core.convert.From UT LG}
     AdapterRefines (stack.Convert.Insts.Fictionet_coreStackAdapter up down pu pd) f g :=
   ⟨hu, hd, hpu, hpd⟩
 
+/-- No octets: the two empty pieces. -/
+def noOctets : Slice U8 × Slice U8 :=
+  (Array.to_slice (Std.Array.empty U8), Array.to_slice (Std.Array.empty U8))
+
+/-- A source that keeps no octets shows none beside its items. -/
+theorem octets_default {S : Type} (T : Type) (s : S) :
+    Source.octets.default T s = ok noOctets := by
+  simp [Source.octets.default, noOctets, lift]
+
 section Side
 
 variable {M Ad X X' Y' Y B : Type} {ad : stack.Adapter Ad X X' Y' Y} {R : M → B → Prop}

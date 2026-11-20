@@ -9,6 +9,7 @@ public import FictionetCore.Groups.stack_example_Evens
 public import FictionetCore.Groups.stack_example_Slot
 public import FictionetCore.Groups.stack_example_Clear
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_next
+public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_octets
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_discard
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_front
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_skip
@@ -53,6 +54,7 @@ def stack.Stack.Insts.Fictionet_coreSourceDown {O : Type _} {L : Type _} (U :
   skip := stack.Stack.Insts.Fictionet_coreSourceDown.skip SourceLDownInst
   front := stack.Stack.Insts.Fictionet_coreSourceDown.front SourceLDownInst
   discard := stack.Stack.Insts.Fictionet_coreSourceDown.discard SourceLDownInst
+  octets := stack.Stack.Insts.Fictionet_coreSourceDown.octets SourceLDownInst
 }
 
 /-- [fictionet_core::stack::example::down]:

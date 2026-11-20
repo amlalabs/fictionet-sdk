@@ -2,10 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.Source_discard_default
-public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_octets_default
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.net_Delivery
 public import FictionetCore.Groups.net_Network
 public import FictionetCore.Groups.net_Network_deliver
@@ -48,6 +49,7 @@ def net.Network.Insts.Fictionet_coreSourceDelivery (P : Type _) : Source
   skip := Source.skip.default (net.Delivery P)
   front := Source.front.default (net.Delivery P)
   discard := Source.discard.default (net.Delivery P)
+  octets := Source.octets.default (net.Delivery P)
 }
 
 end fictionet_core

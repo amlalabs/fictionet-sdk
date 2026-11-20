@@ -2,10 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
-public import FictionetCore.Groups.Source_discard_default
-public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_octets_default
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,6 +56,7 @@ def FromIter.Insts.Fictionet_coreSource {I : Type _} {Clause0_Item : Type _}
   skip := Source.skip.default Clause0_Item
   front := Source.front.default Clause0_Item
   discard := Source.discard.default Clause0_Item
+  octets := Source.octets.default Clause0_Item
 }
 
 end fictionet_core

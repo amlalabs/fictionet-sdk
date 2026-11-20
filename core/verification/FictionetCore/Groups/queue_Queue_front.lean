@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
+public import FictionetCore.Groups.byte_stream_octets_Short
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,5 +40,16 @@ def queue.Queue.front
       match o with
       | none => ok none
       | some _ => ok o
+
+/-- [fictionet_core::byte_stream::buffers::{fictionet_core::byte_stream::buffers::Buffers<B, SLOTS>}::front]:
+    Source: 'core/src/byte_stream/buffers.rs'
+    Visibility: public -/
+def byte_stream.buffers.Buffers.front
+  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8))
+  (self : byte_stream.buffers.Buffers B SLOTS) :
+  Result (Option (byte_stream.octets.Octets B))
+  := do
+  queue.Queue.front self.queue
 
 end fictionet_core

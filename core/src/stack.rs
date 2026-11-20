@@ -117,6 +117,10 @@ where
     fn discard(&mut self) {
         self.machine.discard();
     }
+
+    fn octets(&self) -> (&[u8], &[u8]) {
+        self.machine.octets()
+    }
 }
 
 impl<M, A> Source<Down<A::LowerTakes>> for Side<M, A>
@@ -137,6 +141,10 @@ where
 
     fn discard(&mut self) {
         self.machine.discard();
+    }
+
+    fn octets(&self) -> (&[u8], &[u8]) {
+        self.machine.octets()
     }
 }
 
@@ -294,6 +302,10 @@ where
     fn discard(&mut self) {
         self.upper.machine.discard();
     }
+
+    fn octets(&self) -> (&[u8], &[u8]) {
+        self.upper.machine.octets()
+    }
 }
 
 /// Downward: what the lower machine gives down.
@@ -319,6 +331,10 @@ where
 
     fn discard(&mut self) {
         self.lower.machine.discard();
+    }
+
+    fn octets(&self) -> (&[u8], &[u8]) {
+        self.lower.machine.octets()
     }
 }
 

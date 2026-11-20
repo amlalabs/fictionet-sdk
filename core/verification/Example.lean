@@ -615,6 +615,7 @@ def disagree : Source Bool U8 where
   skip s n := ok (s && decide (n.val = 0))
   front _ := ok none
   discard s := ok s
+  octets s := Source.octets.default U8 s
 
 /-- Each pull it makes is one the outlet allows. -/
 theorem disagree_pulls_allowed (s b : Bool) (r : s = b) :

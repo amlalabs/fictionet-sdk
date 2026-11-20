@@ -2,10 +2,11 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.stack_fork_Trunk
-public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Down
-public import FictionetCore.Groups.Room
+public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Up
+public import FictionetCore.Groups.Wake
+public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.Holds
 public import FictionetCore.Groups.stack_Adapter
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsUp_holds

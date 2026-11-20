@@ -33,12 +33,26 @@ impl<B: AsRef<[u8]>, const N: usize> Way<B, N> {
     }
 }
 
-/// Two byte-stream endpoints joined in memory.
-///
-/// The endpoint `false` is `First` and the endpoint `true` is `Second`. What
-/// one writes, the other receives as `Event::Data`. Each direction queues at
-/// most `N` ranges.
-pub struct Pipe<B, const N: usize> {
+/// Which event an endpoint gets next, before anything changes.
+#[derive(Clone, Copy)]
+enum Give {
+    /// No event.
+    Nothing,
+    /// `Event::Failed` with this cause.
+    Failure(Failure),
+    /// `Event::WriteFinished`.
+    Finish,
+    /// `Event::Closed`.
+    Close,
+    /// `Event::Data` with the oldest range the other end wrote.
+    Data,
+    /// `Event::Ended(ReceiveEnd::Normal)`.
+    End,
+}
+
+/// The state of both endpoints. Every rule of the pipe is here; `Pipe`
+/// adds the next event of each end, kept where `front` can show it.
+struct Ends<B, const N: usize> {
     ways: [Way<B, N>; 2],
     failed: bool,
     failures: [Option<Failure>; 2],
@@ -47,13 +61,8 @@ pub struct Pipe<B, const N: usize> {
     invalid_input: bool,
 }
 
-impl<B: AsRef<[u8]>, const N: usize> Pipe<B, N> {
-    /// An open pipe. Each direction holds up to `capacity` visible octets,
-    /// takes ranges of at most `segment` octets, and takes a range only if
-    /// its backing buffer is at most `backing` bytes. `None` when `capacity`,
-    /// `segment` or `N` is zero, or `segment` is larger than `capacity`.
-    #[must_use]
-    pub fn new(capacity: usize, segment: usize, backing: usize) -> Option<Self> {
+impl<B: AsRef<[u8]>, const N: usize> Ends<B, N> {
+    fn new(capacity: usize, segment: usize, backing: usize) -> Option<Self> {
         if (capacity == 0) | (segment == 0) | (N == 0) {
             return None;
         }
@@ -73,37 +82,20 @@ impl<B: AsRef<[u8]>, const N: usize> Pipe<B, N> {
         })
     }
 
-    /// Visible bytes still owned by the pipe in this sending direction.
-    pub fn charged(&self, end: bool) -> usize {
+    fn charged(&self, end: bool) -> usize {
         self.ways[usize::from(end)].writes.charged()
     }
 
-    /// Capacity for any valid next data command, before pulling it.
-    pub fn room(&self, end: bool) -> bool {
+    fn room(&self, end: bool) -> bool {
         let w = &self.ways[usize::from(end)];
         !self.failed & !w.sealed & w.writes.room()
     }
 
-    /// A terminal sender can still take controls and report late writes
-    /// as failures. Data capacity matters only while the send half is open.
-    pub fn command_room(&self, end: bool) -> bool {
+    fn command_room(&self, end: bool) -> bool {
         self.failed | self.ways[usize::from(end)].sealed | self.room(end)
     }
 
-    /// Whether a stepped producer violated the shared input contract.
-    pub const fn invalid_input(&self) -> bool {
-        self.invalid_input
-    }
-
-    /// The largest segment accepted by this pipe.
-    pub const fn segment_limit(&self) -> usize {
-        self.ways[0].writes.segment_limit()
-    }
-
-    /// Fails both directions: drops every queued range and gives each end
-    /// that has not closed `Event::Failed(cause)`. Does nothing if the pipe
-    /// has already failed.
-    pub fn fail(&mut self, cause: Failure) {
+    fn fail(&mut self, cause: Failure) {
         if !self.failed {
             self.failed = true;
             self.ways[0].clear();
@@ -113,17 +105,7 @@ impl<B: AsRef<[u8]>, const N: usize> Pipe<B, N> {
         }
     }
 
-    /// Applies a command from endpoint `end`.
-    ///
-    /// A refused write returns its owner; no accepted bytes are lost.
-    ///
-    /// # Errors
-    ///
-    /// Only a `Command::Write` is refused, and it comes back unchanged when
-    /// the other end has closed (this also fails the pipe with code 1), when
-    /// the pipe has failed or `end` has finished writing, or when the queue
-    /// refuses the range (see `Buffers::push`).
-    pub fn take(&mut self, end: bool, c: Command<B>) -> Result<(), Command<B>> {
+    fn take(&mut self, end: bool, c: Command<B>) -> Result<(), Command<B>> {
         let out = usize::from(end);
         let inn = 1 - out;
         match c {
@@ -162,9 +144,7 @@ impl<B: AsRef<[u8]>, const N: usize> Pipe<B, N> {
         }
     }
 
-    /// Controls use no data slot. Finish orders after accepted writes;
-    /// bytes still held by a producer are outside that barrier.
-    pub fn control(&mut self, end: bool, c: Control) {
+    fn control(&mut self, end: bool, c: Control) {
         let command = match c {
             Control::FinishWrite => Command::FinishWrite,
             Control::Close => Command::Close,
@@ -173,8 +153,7 @@ impl<B: AsRef<[u8]>, const N: usize> Pipe<B, N> {
         let _ = self.take(end, command);
     }
 
-    /// Whether `give(end)` has an event for endpoint `end`.
-    pub fn holds(&self, end: bool) -> bool {
+    fn holds(&self, end: bool) -> bool {
         let out = usize::from(end);
         let inn = 1 - out;
         if self.closed[out] {
@@ -190,87 +169,86 @@ impl<B: AsRef<[u8]>, const N: usize> Pipe<B, N> {
             | (self.closing[out] & !self.closed[out] & self.ways[out].writes.is_empty())
     }
 
-    /// The next event for endpoint `end`, or `None` when there is none or
-    /// `end` has closed. A failure comes first. Then a closing end, once its
-    /// writes are taken, gets `WriteFinished` (unless the pipe failed) and
-    /// then `Closed`. Otherwise a
-    /// finished send half gets `WriteFinished`, and the other end's writes
-    /// arrive in order, followed by `Ended` once that end finished writing.
-    pub fn give(&mut self, end: bool) -> Option<Event<B>> {
+    /// The event `give(end)` makes, chosen without changing anything. A
+    /// failure comes first. Then a closing end, once its writes are taken,
+    /// gets `WriteFinished` (unless the pipe failed) and then `Closed`.
+    /// Otherwise a finished send half gets `WriteFinished`, and the other
+    /// end's writes arrive in order, followed by `Ended` once that end
+    /// finished writing.
+    fn choose(&self, end: bool) -> Give {
         let out = usize::from(end);
         let inn = 1 - out;
         if self.closed[out] {
-            return None;
+            return Give::Nothing;
         }
-        if let Some(f) = self.failures[out].take() {
-            return Some(Event::Failed(f));
+        let failure = self.failures[out];
+        if let Some(f) = failure {
+            return Give::Failure(f);
         }
-        // Graceful disposal waits for every accepted outgoing byte. If
-        // receive data is then abandoned, tell its sender explicitly.
+        // Graceful disposal waits for every accepted outgoing byte.
         if self.closing[out] & self.ways[out].writes.is_empty() {
             if !self.failed & !self.ways[out].finished {
-                self.ways[out].finished = true;
-                return Some(Event::WriteFinished);
+                return Give::Finish;
             }
-            self.closed[out] = true;
-            if !self.ways[inn].writes.is_empty() {
-                self.fail(Failure { code: 1 });
-            }
-            return Some(Event::Closed);
+            return Give::Close;
         }
         if !self.failed {
-            let own = &mut self.ways[out];
+            let own = &self.ways[out];
             if own.sealed & !own.finished & own.writes.is_empty() {
-                own.finished = true;
-                return Some(Event::WriteFinished);
+                return Give::Finish;
             }
-            let w = &mut self.ways[inn];
-            if let Some(span) = w.writes.pop() {
-                return Some(Event::Data { span });
+            let w = &self.ways[inn];
+            if !w.writes.is_empty() {
+                return Give::Data;
             }
             if w.sealed & !w.ended {
-                w.ended = true;
-                return Some(Event::Ended(ReceiveEnd::Normal));
+                return Give::End;
             }
         }
-        None
+        Give::Nothing
     }
-}
 
-/// Items for the first endpoint.
-pub struct First<T>(pub T);
-/// Items for the second endpoint.
-pub struct Second<T>(pub T);
+    /// Makes the event `g` names for endpoint `end` and records that it
+    /// was given.
+    fn apply(&mut self, end: bool, g: Give) -> Option<Event<B>> {
+        let out = usize::from(end);
+        let inn = 1 - out;
+        match g {
+            Give::Nothing => None,
+            Give::Failure(f) => {
+                self.failures[out] = None;
+                Some(Event::Failed(f))
+            }
+            Give::Finish => {
+                self.ways[out].finished = true;
+                Some(Event::WriteFinished)
+            }
+            Give::Close => {
+                self.closed[out] = true;
+                // Receive data abandoned at disposal: tell its sender.
+                if !self.ways[inn].writes.is_empty() {
+                    self.fail(Failure { code: 1 });
+                }
+                Some(Event::Closed)
+            }
+            Give::Data => match self.ways[inn].writes.pop() {
+                Some(span) => Some(Event::Data { span }),
+                None => None,
+            },
+            Give::End => {
+                self.ways[inn].ended = true;
+                Some(Event::Ended(ReceiveEnd::Normal))
+            }
+        }
+    }
 
-impl<B: AsRef<[u8]>, const N: usize> Wake for Pipe<B, N> {
-    fn wake(&self) -> Option<Time> {
-        None
+    fn give(&mut self, end: bool) -> Option<Event<B>> {
+        let g = self.choose(end);
+        self.apply(end, g)
     }
-}
 
-impl<B: AsRef<[u8]>, const N: usize> Room<Down<First<Command<B>>>> for Pipe<B, N> {
-    fn room(&self) -> bool {
-        self.command_room(false)
-    }
-}
-impl<B: AsRef<[u8]>, const N: usize> Room<Down<Second<Command<B>>>> for Pipe<B, N> {
-    fn room(&self) -> bool {
-        self.command_room(true)
-    }
-}
-impl<B: AsRef<[u8]>, const N: usize> Room<Down<First<Control>>> for Pipe<B, N> {
-    fn room(&self) -> bool {
-        true
-    }
-}
-impl<B: AsRef<[u8]>, const N: usize> Room<Down<Second<Control>>> for Pipe<B, N> {
-    fn room(&self) -> bool {
-        true
-    }
-}
-
-impl<B: AsRef<[u8]>, const N: usize> SM<Down<First<Command<B>>>> for Pipe<B, N> {
-    fn step<I: Source<Down<First<Command<B>>>>>(
+    /// One batch of commands from the first endpoint.
+    fn command_first<I: Source<Down<First<Command<B>>>>>(
         &mut self,
         now: Time,
         input: &mut I,
@@ -294,9 +272,9 @@ impl<B: AsRef<[u8]>, const N: usize> SM<Down<First<Command<B>>>> for Pipe<B, N> 
         }
         if did { Some(now) } else { None }
     }
-}
-impl<B: AsRef<[u8]>, const N: usize> SM<Down<Second<Command<B>>>> for Pipe<B, N> {
-    fn step<I: Source<Down<Second<Command<B>>>>>(
+
+    /// One batch of commands from the second endpoint.
+    fn command_second<I: Source<Down<Second<Command<B>>>>>(
         &mut self,
         now: Time,
         input: &mut I,
@@ -317,7 +295,201 @@ impl<B: AsRef<[u8]>, const N: usize> SM<Down<Second<Command<B>>>> for Pipe<B, N>
         if did { Some(now) } else { None }
     }
 }
-impl<B: AsRef<[u8]>, const N: usize> SM<Down<First<Control>>> for Pipe<B, N> {
+
+impl<B: AsRef<[u8]> + Clone, const N: usize> Ends<B, N> {
+    /// The event `give(end)` would make, made without changing anything:
+    /// a data event holds a second owner of the oldest range.
+    fn shown(&self, end: bool) -> Option<Event<B>> {
+        let inn = 1 - usize::from(end);
+        match self.choose(end) {
+            Give::Nothing => None,
+            Give::Failure(f) => Some(Event::Failed(f)),
+            Give::Finish => Some(Event::WriteFinished),
+            Give::Close => Some(Event::Closed),
+            Give::Data => match self.ways[inn].writes.front() {
+                Some(span) => Some(Event::Data { span: span.clone() }),
+                None => None,
+            },
+            Give::End => Some(Event::Ended(ReceiveEnd::Normal)),
+        }
+    }
+}
+
+/// Two byte-stream endpoints joined in memory.
+///
+/// The endpoint `false` is `First` and the endpoint `true` is `Second`. What
+/// one writes, the other receives as `Event::Data`. Each direction queues at
+/// most `N` ranges.
+///
+/// The pipe keeps the next event of each endpoint, made again after every
+/// change, so `front` shows it where it sits and `discard` drops it.
+pub struct Pipe<B, const N: usize> {
+    ends: Ends<B, N>,
+    first: Option<Up<First<Event<B>>>>,
+    second: Option<Up<Second<Event<B>>>>,
+}
+
+impl<B: AsRef<[u8]> + Clone, const N: usize> Pipe<B, N> {
+    /// An open pipe. Each direction holds up to `capacity` visible octets,
+    /// takes ranges of at most `segment` octets, and takes a range only if
+    /// its backing buffer is at most `backing` bytes. `None` when `capacity`,
+    /// `segment` or `N` is zero, or `segment` is larger than `capacity`.
+    #[must_use]
+    pub fn new(capacity: usize, segment: usize, backing: usize) -> Option<Self> {
+        let Some(ends) = Ends::new(capacity, segment, backing) else {
+            return None;
+        };
+        let mut pipe = Self {
+            ends,
+            first: None,
+            second: None,
+        };
+        pipe.refresh();
+        Some(pipe)
+    }
+
+    /// Makes each endpoint's next event again after a change.
+    fn refresh(&mut self) {
+        self.first = match self.ends.shown(false) {
+            Some(e) => Some(Up(First(e))),
+            None => None,
+        };
+        self.second = match self.ends.shown(true) {
+            Some(e) => Some(Up(Second(e))),
+            None => None,
+        };
+    }
+
+    /// Visible bytes still owned by the pipe in this sending direction.
+    pub fn charged(&self, end: bool) -> usize {
+        self.ends.charged(end)
+    }
+
+    /// Capacity for any valid next data command, before pulling it.
+    pub fn room(&self, end: bool) -> bool {
+        self.ends.room(end)
+    }
+
+    /// A terminal sender can still take controls and report late writes
+    /// as failures. Data capacity matters only while the send half is open.
+    pub fn command_room(&self, end: bool) -> bool {
+        self.ends.command_room(end)
+    }
+
+    /// Whether a stepped producer violated the shared input contract.
+    pub const fn invalid_input(&self) -> bool {
+        self.ends.invalid_input
+    }
+
+    /// The largest segment accepted by this pipe.
+    pub const fn segment_limit(&self) -> usize {
+        self.ends.ways[0].writes.segment_limit()
+    }
+
+    /// Fails both directions: drops every queued range and gives each end
+    /// that has not closed `Event::Failed(cause)`. Does nothing if the pipe
+    /// has already failed.
+    pub fn fail(&mut self, cause: Failure) {
+        self.ends.fail(cause);
+        self.refresh();
+    }
+
+    /// Applies a command from endpoint `end`.
+    ///
+    /// A refused write returns its owner; no accepted bytes are lost.
+    ///
+    /// # Errors
+    ///
+    /// Only a `Command::Write` is refused, and it comes back unchanged when
+    /// the other end has closed (this also fails the pipe with code 1), when
+    /// the pipe has failed or `end` has finished writing, or when the queue
+    /// refuses the range (see `Buffers::push`).
+    pub fn take(&mut self, end: bool, c: Command<B>) -> Result<(), Command<B>> {
+        let result = self.ends.take(end, c);
+        self.refresh();
+        result
+    }
+
+    /// Controls use no data slot. Finish orders after accepted writes;
+    /// bytes still held by a producer are outside that barrier.
+    pub fn control(&mut self, end: bool, c: Control) {
+        self.ends.control(end, c);
+        self.refresh();
+    }
+
+    /// Whether `give(end)` has an event for endpoint `end`.
+    pub fn holds(&self, end: bool) -> bool {
+        self.ends.holds(end)
+    }
+
+    /// The next event for endpoint `end`, or `None` when there is none or
+    /// `end` has closed. A failure comes first. Then a closing end, once its
+    /// writes are taken, gets `WriteFinished` (unless the pipe failed) and
+    /// then `Closed`. Otherwise a
+    /// finished send half gets `WriteFinished`, and the other end's writes
+    /// arrive in order, followed by `Ended` once that end finished writing.
+    pub fn give(&mut self, end: bool) -> Option<Event<B>> {
+        let event = self.ends.give(end);
+        self.refresh();
+        event
+    }
+}
+
+/// Items for the first endpoint.
+pub struct First<T>(pub T);
+/// Items for the second endpoint.
+pub struct Second<T>(pub T);
+
+impl<B: AsRef<[u8]> + Clone, const N: usize> Wake for Pipe<B, N> {
+    fn wake(&self) -> Option<Time> {
+        None
+    }
+}
+
+impl<B: AsRef<[u8]> + Clone, const N: usize> Room<Down<First<Command<B>>>> for Pipe<B, N> {
+    fn room(&self) -> bool {
+        self.command_room(false)
+    }
+}
+impl<B: AsRef<[u8]> + Clone, const N: usize> Room<Down<Second<Command<B>>>> for Pipe<B, N> {
+    fn room(&self) -> bool {
+        self.command_room(true)
+    }
+}
+impl<B: AsRef<[u8]> + Clone, const N: usize> Room<Down<First<Control>>> for Pipe<B, N> {
+    fn room(&self) -> bool {
+        true
+    }
+}
+impl<B: AsRef<[u8]> + Clone, const N: usize> Room<Down<Second<Control>>> for Pipe<B, N> {
+    fn room(&self) -> bool {
+        true
+    }
+}
+
+impl<B: AsRef<[u8]> + Clone, const N: usize> SM<Down<First<Command<B>>>> for Pipe<B, N> {
+    fn step<I: Source<Down<First<Command<B>>>>>(
+        &mut self,
+        now: Time,
+        input: &mut I,
+    ) -> Option<Time> {
+        let woke = self.ends.command_first(now, input);
+        self.refresh();
+        woke
+    }
+}
+impl<B: AsRef<[u8]> + Clone, const N: usize> SM<Down<Second<Command<B>>>> for Pipe<B, N> {
+    fn step<I: Source<Down<Second<Command<B>>>>>(
+        &mut self,
+        now: Time,
+        input: &mut I,
+    ) -> Option<Time> {
+        let woke = self.ends.command_second(now, input);
+        self.refresh();
+        woke
+    }
+}
+impl<B: AsRef<[u8]> + Clone, const N: usize> SM<Down<First<Control>>> for Pipe<B, N> {
     fn step<I: Source<Down<First<Control>>>>(&mut self, now: Time, input: &mut I) -> Option<Time> {
         if let Some(Down(First(control))) = input.next() {
             self.control(false, control);
@@ -327,7 +499,7 @@ impl<B: AsRef<[u8]>, const N: usize> SM<Down<First<Control>>> for Pipe<B, N> {
         }
     }
 }
-impl<B: AsRef<[u8]>, const N: usize> SM<Down<Second<Control>>> for Pipe<B, N> {
+impl<B: AsRef<[u8]> + Clone, const N: usize> SM<Down<Second<Control>>> for Pipe<B, N> {
     fn step<I: Source<Down<Second<Control>>>>(&mut self, now: Time, input: &mut I) -> Option<Time> {
         if let Some(Down(Second(control))) = input.next() {
             self.control(true, control);
@@ -337,22 +509,60 @@ impl<B: AsRef<[u8]>, const N: usize> SM<Down<Second<Control>>> for Pipe<B, N> {
         }
     }
 }
-impl<B: AsRef<[u8]>, const N: usize> Source<Up<First<Event<B>>>> for Pipe<B, N> {
+impl<B: AsRef<[u8]> + Clone, const N: usize> Source<Up<First<Event<B>>>> for Pipe<B, N> {
     fn next(&mut self) -> Option<Up<First<Event<B>>>> {
         self.give(false).map(|e| Up(First(e)))
     }
+
+    fn front(&self) -> Option<&Up<First<Event<B>>>> {
+        match &self.first {
+            Some(event) => Some(event),
+            None => None,
+        }
+    }
+
+    fn discard(&mut self) {
+        let _ = self.give(false);
+    }
+
+    /// The octets of a data event, from the range it holds.
+    fn octets(&self) -> (&[u8], &[u8]) {
+        match &self.first {
+            Some(Up(First(Event::Data { span }))) => (span.bytes(), &[]),
+            _ => (&[], &[]),
+        }
+    }
 }
-impl<B: AsRef<[u8]>, const N: usize> Source<Up<Second<Event<B>>>> for Pipe<B, N> {
+impl<B: AsRef<[u8]> + Clone, const N: usize> Source<Up<Second<Event<B>>>> for Pipe<B, N> {
     fn next(&mut self) -> Option<Up<Second<Event<B>>>> {
         self.give(true).map(|e| Up(Second(e)))
     }
+
+    fn front(&self) -> Option<&Up<Second<Event<B>>>> {
+        match &self.second {
+            Some(event) => Some(event),
+            None => None,
+        }
+    }
+
+    fn discard(&mut self) {
+        let _ = self.give(true);
+    }
+
+    /// The octets of a data event, from the range it holds.
+    fn octets(&self) -> (&[u8], &[u8]) {
+        match &self.second {
+            Some(Up(Second(Event::Data { span }))) => (span.bytes(), &[]),
+            _ => (&[], &[]),
+        }
+    }
 }
-impl<B: AsRef<[u8]>, const N: usize> Holds<Up<First<Event<B>>>> for Pipe<B, N> {
+impl<B: AsRef<[u8]> + Clone, const N: usize> Holds<Up<First<Event<B>>>> for Pipe<B, N> {
     fn holds(&self) -> bool {
         self.holds(false)
     }
 }
-impl<B: AsRef<[u8]>, const N: usize> Holds<Up<Second<Event<B>>>> for Pipe<B, N> {
+impl<B: AsRef<[u8]> + Clone, const N: usize> Holds<Up<Second<Event<B>>>> for Pipe<B, N> {
     fn holds(&self) -> bool {
         self.holds(true)
     }
@@ -715,5 +925,36 @@ mod tests {
             assert_eq!(ended, [true; 2]);
             assert_eq!(finished, [true; 2]);
         }
+    }
+
+    type ToSecond = Up<Second<Event<Rc<[u8]>>>>;
+    type ToFirst = Up<First<Event<Rc<[u8]>>>>;
+
+    #[test]
+    fn front_shows_the_event_next_gives_and_its_octets() {
+        let mut p = Pipe::new(8, 4, 8).unwrap();
+        write(&mut p, false, &[1, 2, 3]);
+        assert!(p.take(false, Command::FinishWrite).is_ok());
+        assert!(Source::<ToFirst>::front(&p).is_none());
+        assert!(matches!(
+            Source::<ToSecond>::front(&p),
+            Some(Up(Second(Event::Data { .. })))
+        ));
+        assert_eq!(Source::<ToSecond>::octets(&p), (&[1, 2, 3][..], &[][..]));
+        Source::<ToSecond>::discard(&mut p);
+        assert!(matches!(
+            Source::<ToSecond>::front(&p),
+            Some(Up(Second(Event::Ended(ReceiveEnd::Normal))))
+        ));
+        assert_eq!(Source::<ToSecond>::octets(&p), (&[][..], &[][..]));
+        assert!(matches!(
+            Source::<ToFirst>::front(&p),
+            Some(Up(First(Event::WriteFinished)))
+        ));
+        let Some(Up(First(Event::WriteFinished))) = Source::<ToFirst>::next(&mut p) else {
+            panic!("the event front showed")
+        };
+        assert!(Source::<ToFirst>::front(&p).is_none());
+        assert_eq!(p.charged(false), 0);
     }
 }
