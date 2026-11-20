@@ -4,7 +4,9 @@ public import Aeneas
 public import FictionetProtoJose.Groups.Error
 public import FictionetProtoJose.Groups.json_Span
 public import FictionetProtoJose.Groups.json_Kind
-public import FictionetProtoJose.Groups.json_JsonObject
+public import FictionetProtoJose.Groups.jwt_RegisteredClaims
+public import FictionetProtoJose.Groups.jwt_optional_string
+public import FictionetProtoJose.Groups.jwt_optional_date
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -49,5 +51,88 @@ def jwt.audience
         ok (core.result.Result.Ok (some s1))
       else ok (core.result.Result.Err Error.Json)
     | json.Kind.Other => ok (core.result.Result.Err Error.Json)
+
+/-- [fictionet_proto_jose::jwt::parse_claims]:
+    Source: 'protocols/jose/src/jwt.rs'
+    Visibility: public -/
+def jwt.parse_claims
+  {J : Type _} (jsonJsonObjectInst : json.JsonObject J) (doc : J)
+  (source : Slice Std.U8) :
+  Result (core.result.Result jwt.RegisteredClaims Error)
+  := do
+  let s ←
+    lift (Array.to_slice (Array.make 3#usize [ 105#u8, 115#u8, 115#u8 ]))
+  let r ← jwt.optional_string jsonJsonObjectInst doc source s
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let s1 ←
+      lift (Array.to_slice (Array.make 3#usize [ 115#u8, 117#u8, 98#u8 ]))
+    let r1 ← jwt.optional_string jsonJsonObjectInst doc source s1
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let r2 ← jwt.audience jsonJsonObjectInst doc source
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val2 =>
+        let s2 ←
+          lift (Array.to_slice (Array.make 3#usize [ 101#u8, 120#u8, 112#u8 ]))
+        let r3 ← jwt.optional_date jsonJsonObjectInst doc source s2
+        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf3 with
+        | core.ops.control_flow.ControlFlow.Continue val3 =>
+          let s3 ←
+            lift (Array.to_slice
+              (Array.make 3#usize [ 110#u8, 98#u8, 102#u8 ]))
+          let r4 ← jwt.optional_date jsonJsonObjectInst doc source s3
+          let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+          match cf4 with
+          | core.ops.control_flow.ControlFlow.Continue val4 =>
+            let s4 ←
+              lift (Array.to_slice
+                (Array.make 3#usize [ 105#u8, 97#u8, 116#u8 ]))
+            let r5 ← jwt.optional_date jsonJsonObjectInst doc source s4
+            let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+            match cf5 with
+            | core.ops.control_flow.ControlFlow.Continue val5 =>
+              let s5 ←
+                lift (Array.to_slice
+                  (Array.make 3#usize [ 106#u8, 116#u8, 105#u8 ]))
+              let r6 ← jwt.optional_string jsonJsonObjectInst doc source s5
+              let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
+              match cf6 with
+              | core.ops.control_flow.ControlFlow.Continue val6 =>
+                ok (core.result.Result.Ok
+                  {
+                    iss := val,
+                    sub := val1,
+                    aud := val2,
+                    exp := val3,
+                    nbf := val4,
+                    iat := val5,
+                    jti := val6
+                  })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  jwt.RegisteredClaims (core.convert.FromSame Error) residual
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                jwt.RegisteredClaims (core.convert.FromSame Error) residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              jwt.RegisteredClaims (core.convert.FromSame Error) residual
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            jwt.RegisteredClaims (core.convert.FromSame Error) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          jwt.RegisteredClaims (core.convert.FromSame Error) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        jwt.RegisteredClaims (core.convert.FromSame Error) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      jwt.RegisteredClaims (core.convert.FromSame Error) residual
 
 end fictionet_proto_jose

@@ -1,7 +1,7 @@
 module
 
-public import FictionetProtoJose.Groups.jwk_thumbprint_input
-public import FictionetProtoJose.Groups.compact_encode_jws
+public import FictionetProtoJose.Groups.jwk_write_key_members
+public import FictionetProtoJose.Groups.compact_add_delimiter
 public import JoseProtoFacts
 import all FictionetProtoJose.Groups.jwk_PREFIX
 

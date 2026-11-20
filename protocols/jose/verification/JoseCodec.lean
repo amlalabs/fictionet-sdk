@@ -1,6 +1,6 @@
 module
 
-public import FictionetProtoJose.Groups.compact_Compact_split
+public import FictionetProtoJose.Groups.compact_find_dot_loop
 public import JoseProtoFacts
 import all Aeneas.Std.Scalar.Ops.Add
 

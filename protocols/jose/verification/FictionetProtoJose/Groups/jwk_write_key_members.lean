@@ -2,10 +2,11 @@
 module
 public import Aeneas
 public import FictionetProtoJose.Groups.Error
-public import FictionetProtoJose.Groups.compact_Base64Url
 public import FictionetProtoJose.Groups.jwk_ENCODED_KEY_BYTES
 public import FictionetProtoJose.Groups.jwk_PREFIX
+public import FictionetProtoJose.Groups.jwk_JWK_SUFFIX
 public import FictionetProtoJose.Groups.jwk_PublicJwk
+public import FictionetProtoJose.Groups.jwk_Sha256
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -59,5 +60,99 @@ def jwk.write_key_members
         Unit (core.convert.FromSame Error) residual
     let output2 := index_mut_back1 s5
     ok (r1, output2)
+
+/-- [fictionet_proto_jose::jwk::encode_public_jwk]:
+    Source: 'protocols/jose/src/jwk.rs'
+    Visibility: public -/
+def jwk.encode_public_jwk
+  {B : Type _} (compactBase64UrlInst : compact.Base64Url B)
+  (key : jwk.PublicJwk) (output : Array Std.U8 95#usize) :
+  Result ((core.result.Result Unit Error) × (Array Std.U8 95#usize))
+  := do
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut output)
+  let (r, s1) ← jwk.write_key_members compactBase64UrlInst key s
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let output1 := to_slice_mut_back s1
+    let (s2, index_mut_back) ←
+      core.array.Array.index_mut (core.ops.index.IndexMutSlice
+        (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8)) output1
+        { start := 77#usize }
+    let s3 ← lift (Array.to_slice jwk.JWK_SUFFIX)
+    let s4 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s2 s3
+    let output2 := index_mut_back s4
+    ok (core.result.Result.Ok (), output2)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame Error) residual
+    let output1 := to_slice_mut_back s1
+    ok (r1, output1)
+
+/-- [fictionet_proto_jose::jwk::thumbprint_input]:
+    Source: 'protocols/jose/src/jwk.rs'
+    Visibility: public -/
+def jwk.thumbprint_input
+  {B : Type _} (compactBase64UrlInst : compact.Base64Url B)
+  (key : jwk.PublicJwk) (output : Array Std.U8 79#usize) :
+  Result ((core.result.Result Unit Error) × (Array Std.U8 79#usize))
+  := do
+  let (s, to_slice_mut_back) ← lift (Array.to_slice_mut output)
+  let (r, s1) ← jwk.write_key_members compactBase64UrlInst key s
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let output1 := to_slice_mut_back s1
+    let output2 ← Array.update output1 77#usize 34#u8
+    let output3 ← Array.update output2 78#usize 125#u8
+    ok (core.result.Result.Ok (), output3)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame Error) residual
+    let output1 := to_slice_mut_back s1
+    ok (r1, output1)
+
+/-- [fictionet_proto_jose::jwk::thumbprint]:
+    Source: 'protocols/jose/src/jwk.rs'
+    Visibility: public -/
+def jwk.thumbprint
+  {B : Type _} {H : Type _} (compactBase64UrlInst : compact.Base64Url B)
+  (Sha256Inst : jwk.Sha256 H) (key : jwk.PublicJwk)
+  (output : Array Std.U8 43#usize) :
+  Result ((core.result.Result Unit Error) × (Array Std.U8 43#usize))
+  := do
+  let input := Array.repeat 79#usize 0#u8
+  let (r, input1) ← jwk.thumbprint_input compactBase64UrlInst key input
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let s ← lift (Array.to_slice input1)
+    let digest ← Sha256Inst.digest s
+    let s1 ← lift (Array.to_slice digest)
+    let (s2, to_slice_mut_back) ← lift (Array.to_slice_mut output)
+    let (r1, s3) ← compactBase64UrlInst.encode s1 s2
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      if val != jwk.ENCODED_KEY_BYTES
+      then
+        let output1 := to_slice_mut_back s3
+        ok (core.result.Result.Err Error.Key, output1)
+      else
+        let output1 := to_slice_mut_back s3
+        ok (core.result.Result.Ok (), output1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Unit (core.convert.FromSame Error) residual
+      let output1 := to_slice_mut_back s3
+      ok (r2, output1)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Unit (core.convert.FromSame Error) residual
+    ok (r1, output)
 
 end fictionet_proto_jose
