@@ -28,7 +28,7 @@ identifier uniqueness is an external population obligation, stated by
 | 2131 §3.2 step 3, §4.3.2 | Direct NAK broadcasts; relayed NAK goes to relay | `serverDestination`, `ReplyRoute` |
 | 2131 §3.4 | INFORM does not check existing leases | `ServerReceive.inform`, `InformReply`, `selectParameters` |
 | 2131 §3.5, §4.3.2, §4.4.1 | Subsequent permitted messages retain the configured request list | `ClientConfig.prl`, `clientMessage`, `emitClient`, `ClientState.discoverSent`; the protocol rule is `Dhcp.ClientSessionMust` |
-| 2131 §4.1 | Accept all own server identifiers | `selectedOther`, `mayAcknowledge`, `ServerReceive.decline`, `ServerReceive.release` |
+| 2131 §4.1 | Accept all own server identifiers | `selectedOther`, `mayAcknowledge` |
 | 2131 §4.1 | Select a known-reachable own server identifier | `ServerConfig.Sound`, `serverIdentifiers`, `LeaseReply`, `InformReply` |
 | 2131 §4.1 | Unicast client requests target the server identifier | `clientDestination`, `beginRenewal` |
 | 2131 §4.1 | Randomized exponential retransmission backoff | `BackoffSound`, `scheduleRetry`, `ClientTimer.retry` |
@@ -50,7 +50,9 @@ identifier uniqueness is an external population obligation, stated by
 | 2131 §4.3.2 | Relayed INIT-REBOOT NAK sets broadcast flag | `nakMessage` |
 | 2131 §4.3.2, Table 4, §4.4.5 | RENEWING and REBINDING use current ciaddr, no requested address or server identifier | `clientMessage`, `requestKind` |
 | 2131 §4.3.2 | REBINDING REQUEST broadcasts to the limited address | `clientDestination`, `beginRenewal` |
-| 2131 §4.3.3 | DECLINE marks the address unavailable | `ServerReceive.decline`, `quarantine` |
+| 2131 §4.3.3 | Every received DECLINE marks its address unavailable | `ServerReceive.decline`, `quarantine` |
+| 2131 §4.3.4 | Every received RELEASE ends the client's matching lease | `ServerReceive.release`, `serverRelease` |
+| 1122 §3.2.1.3, 3021 §2.1 | Only an address a host may have is offered, requested, leased or bound | `Dhcp.hostAddress`, `usableAddress`, `actionable`, `leaseFrom`, `LeaseReply` |
 | 2131 §4.3.5 | INFORM ACK excludes lease expiration | `InformReply` |
 | 2131 §4.4.1, Table 5 | Client supplies hardware address for reply delivery | `clientMessage` |
 | 2131 Table 5 | INFORM excludes requested address and lease time | `clientMessage` |
@@ -158,7 +160,7 @@ Permitted MAY choices are relation constructors with concrete premises.
 /-! Octets, addresses, durations (RFC 2131 section 3.3, ordered by `durLe`),
 NetBIOS node types, message types and strict deadline order (`ltT`) are
 the protocol's. -/
-open Dhcp (Bytes IPv4 Duration NodeType MessageType durLe ltT)
+open Dhcp (Bytes IPv4 Duration NodeType MessageType durLe ltT hostAddress)
 
 /-- RFC 2131 section 3.3 and RFC 2132 section 9.2: finite wire durations
 fit below the four-octet infinity sentinel, which has its own constructor. -/
@@ -464,42 +466,17 @@ def relativeTimer (lease : Duration) (explicit : Option Duration)
   | none, .seconds n => some (1000 * n * numerator / denominator)
   | none, .infinity => none
 
-/-- RFC 1122 section 3.2.1.3: an address a host may take as its own.
-"(b) { 0, <Host-number> } Specified host on this network. It MUST NOT be
-sent, except as a source address as part of an initialization procedure by
-which the host learns its full IP address." "(c) { -1, -1 } Limited
-broadcast. It MUST NOT be used as a source address." "(g) { 127, <any> }
-Internal host loopback address. Addresses of this form MUST NOT appear
-outside a host." "Class D addresses are used for IP multicasting [IP:4],
-while Class E addresses are reserved for experimental use." So 0/8, 127/8
-and 224/3 (which holds 255.255.255.255) are not host addresses. A bound
-client sends its renewals from its address (RFC 2131 section 4.4.5). -/
-def hostAddress (a : IPv4) : Bool :=
-  (a >>> 24) != 0 && (a >>> 24) != 127 && (a >>> 28) < 14
-
-/-- RFC 1122 section 3.2.1.3: under `mask`, the host part of `a` is all
-ones, "(e) { <Network-number>, <Subnet-number>, -1 } Directed broadcast to
-the specified subnet. It MUST NOT be used as a source address", or all
-zeros: "IP addresses are not permitted to have the value 0 or -1 for any of
-the <Host-number>, <Network-number>, or <Subnet-number> fields (except in
-the special cases listed above). This implies that each of these fields
-will be at least two bits long." A host part of fewer than two bits has no
-such values: on a 31-bit prefix "the two addresses above MUST be
-interpreted as host addresses" (RFC 3021 section 2.1). -/
-def reservedHost (a mask : IPv4) : Bool :=
-  let host := ~~~mask
-  host != 0 && (host &&& (host - 1)) != 0 && ((a &&& host) == host || (a &&& host) == 0)
-
 /-- RFC 2132 section 3.3: the subnet mask among a message's parameters. -/
 def subnetMask (ps : List Parameter) : Option IPv4 :=
   match ps.find? (fun p => p.code == 1) with
   | some ⟨_, .addr mask⟩ => some mask
   | _ => none
 
-/-- RFC 1122 section 3.2.1.3: an address a server may lease: a host address
-whose host part, under the message's own subnet mask, is a host's. -/
+/-- RFC 1122 section 3.2.1.3: an address a server may lease, by the
+protocol's rule (`Dhcp.usableAddress`) under the message's own subnet
+mask. -/
 def usableAddress (a : IPv4) (ps : List Parameter) : Bool :=
-  hostAddress a && !((subnetMask ps).any (reservedHost a))
+  Dhcp.usableAddress a (subnetMask ps)
 
 /-- RFC 2131 sections 3.3, 4.4.1, 4.4.2, 4.4.5: build only coherent leases
 of an address a host may use (RFC 1122 section 3.2.1.3). `origin` is when
@@ -801,8 +778,15 @@ def beginRenewal (c : ClientConfig) (r : Entropy) (s : ClientState)
   scheduleRenewal (emitClient c n (if rebinding then .rebind l else .renew l))
     (if rebinding then l.expires else l.t2)
 
-/-- RFC 2131 sections 4.1, 4.4.4 and 4.4.5: retry preserves request origin,
-identity and selection. A changed DISCOVER updates its matching xid/seconds. -/
+/-- RFC 2131 sections 4.1, 4.4.4 and 4.4.5: retry preserves identity and
+selection. A changed DISCOVER updates its matching xid/seconds. The lease
+origin: in REQUESTING and REBOOTING it stays the first DHCPREQUEST's,
+whatever identifier the retransmission carries, "the time at which the
+original request was sent" (section 4.4.1). In RENEWING and REBINDING it
+is "the time at which the client sent the DHCPREQUEST message" (section
+4.4.5): a DHCPACK with a new identifier answers the retransmission, so the
+origin moves to it; with the identifier kept the DHCPACK may answer the
+first, so the origin stays. -/
 def retryClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientState :=
   let xid := match c.retransmissionIdentifiers with
     | .reuse => s.xid
@@ -810,7 +794,8 @@ def retryClient (c : ClientConfig) (r : Entropy) (s : ClientState) : ClientState
     | .sequential => s.xid + 1
   let n := { s with
     xid, lastXid := some xid, tries := s.tries + 1, knownTried := true
-    requestAt := if c.retransmissionIdentifiers == .reuse then s.requestAt else s.now
+    requestAt := if (s.phase == .renewing || s.phase == .rebinding) && xid != s.xid
+      then s.now else s.requestAt
     entropyIndex := s.entropyIndex + if c.retransmissionIdentifiers == .random then 1 else 0 }
   match s.phase, s.chosen, s.remembered, s.lease, s.informAddress with
   | .selecting, _, _, _, _ =>
@@ -896,14 +881,19 @@ inductive ClientAdvance (c : ClientConfig) (r : Entropy) : Nat → ClientState �
   | current {ms : Nat} {s t : ClientState} : ClientPump c r { s with now := s.now + ms } t →
       ClientAdvance c r ms s t
 
-/-- RFC 2131 sections 3.1, 3.2 and 4.4.5: validate an ACK against the
-outstanding operation; REQUESTING cannot silently accept a different offer. -/
+/-- RFC 2131 sections 3.1, 3.2 and 4.4.5: a DHCPACK answers the outstanding
+DHCPREQUEST when it gives the address the request named (section 3.1 step
+4: "The 'yiaddr' field in the DHCPACK messages is filled in with the
+selected network address"). Its server identifier is not compared with
+the offer's or the lease's: "A server with multiple network address (e.g.,
+a multi-homed host) MAY use any of its network addresses in outgoing DHCP
+messages" (section 4.1). The protocol's rule is `Dhcp.ClientState.LeaseOf`. -/
 def ackFor (s : ClientState) (m : Message) : Bool :=
   m.msgType == .ack &&
   (match s.phase with
-   | .requesting => s.chosen.any (fun o => o.serverId == m.serverId && o.yiaddr == m.yiaddr)
+   | .requesting => s.chosen.any (fun o => o.yiaddr == m.yiaddr)
    | .rebooting => s.remembered.any (fun l => l.configuration.address == m.yiaddr)
-   | .renewing => s.lease.any (fun l => l.server == m.serverId && l.configuration.address == m.yiaddr)
+   | .renewing => s.lease.any (fun l => l.configuration.address == m.yiaddr)
    | .rebinding => s.lease.any (fun l => l.configuration.address == m.yiaddr)
    | _ => false)
 
@@ -1958,16 +1948,29 @@ inductive ServerReceive (c : ServerConfig) (entropy : Entropy) : ServerState →
       requestKind r.message = some (.extending b.address) → pool ∉ c.renewalAuthority →
       bindingFor s (clientKey r.message) = some b → remaining s.now b.expires = .seconds 0 →
       ServerReceive c entropy s r s
-  | decline (s : ServerState) (r : Received) (a server : IPv4) :
-      r.message.msgType = .decline → r.message.serverId = some server → server ∈ c.addresses →
-      r.message.requestedIp = some a →
+  /-- RFC 2131 section 4.3.3: "If the server receives a DHCPDECLINE
+  message, the client has discovered through some other means that the
+  suggested network address is already in use. The server MUST mark the
+  network address as not available". The rule has no condition on the
+  'server identifier': "the client broadcasts DHCPDECLINE messages"
+  (section 4.4.4), every server on the subnet receives one, and each marks
+  the address. -/
+  | decline (s : ServerState) (r : Received) (a : IPv4) :
+      r.message.msgType = .decline → r.message.requestedIp = some a →
       ServerReceive c entropy s r (quarantine s a (c.pools.flatMap (·.addresses)) (some (clientKey r.message)))
-  | release (s : ServerState) (r : Received) (server : IPv4) :
-      r.message.msgType = .release → r.message.serverId = some server → server ∈ c.addresses →
+  /-- A DHCPDECLINE that names no address (Table 5: 'requested IP address'
+  MUST) gives nothing to mark. -/
+  | declineUnnamed (s : ServerState) (r : Received) :
+      r.message.msgType = .decline → r.message.requestedIp = none →
+      ServerReceive c entropy s r s
+  /-- RFC 2131 section 4.3.4: "Upon receipt of a DHCPRELEASE message, the
+  server marks the network address as not allocated", again with no
+  condition on the 'server identifier'. The lease is the client's own
+  binding of 'ciaddr' (section 3.1 step 6), so a message that matches no
+  binding here changes none. -/
+  | release (s : ServerState) (r : Received) :
+      r.message.msgType = .release →
       ServerReceive c entropy s r (serverRelease s r.message)
-  | notAddressed (s : ServerState) (r : Received) (server : IPv4) :
-      (r.message.msgType = .decline ∨ r.message.msgType = .release) →
-      r.message.serverId = some server → server ∉ c.addresses → ServerReceive c entropy s r s
   | inform (s : ServerState) (r : Received) (pool : Nat) (p : Pool) (reply : Message) (dest : Dest) :
       r.message.msgType = .inform → receivePool c r = some pool → c.pools[pool]? = some p →
       r.message.ciaddr ≠ 0 → onSubnet p r.message.ciaddr = true →
@@ -2226,7 +2229,7 @@ example : ServerRun server entropy 0 [] [] conflictActions conflictObservations
     .nil serverSound (by simp [DatabaseSound])
   have received : ServerTransition server entropy {} (.receive decline) .consumed quarantined := by
     apply ServerTransition.receive
-    · exact ServerReceive.decline {} decline 0xc000020a 0xc0000201 rfl rfl (by decide) rfl
+    · exact ServerReceive.decline {} decline 0xc000020a rfl rfl
     · rfl
     · decide
   have drained : ServerTransition server entropy quarantined .drain
@@ -2403,6 +2406,59 @@ theorem parametersOfWire_valid {m : Dhcp.Message} {p : Parameter}
         refine ⟨k, payload, kind, ?_⟩
         simpa only [bytes, kind, inverse] using decoded
   · cases projected
+
+/-- An address option's value is its address. -/
+theorem value_addr (w : Dhcp.Message) (c : UInt8) (hk : Dhcp.kindOf c = some .addr) :
+    w.value c = (w.addrOpt c).map Dhcp.Value.addr := by
+  unfold Dhcp.Message.addrOpt Dhcp.Message.value
+  cases ho : w.opts c with
+  | none => simp
+  | some v =>
+    simp only [hk, Dhcp.Kind.decode, Dhcp.Kind.lengthOk]
+    by_cases h4 : v.length = 4 <;> simp [h4]
+
+/-- The subnet mask parameter of a message: the one row with code 1. -/
+theorem parametersOfWire_find_mask (w : Dhcp.Message) :
+    (parametersOfWire w).find? (fun p => p.code == 1) =
+      (w.addrOpt 1).map (fun x => ⟨1, .addr x⟩) := by
+  unfold parametersOfWire
+  rw [List.range_eq_range', List.range'_succ, List.range'_succ]
+  have h0 : configurationCode (UInt8.ofNat 0) = false := by decide
+  have h1 : configurationCode (UInt8.ofNat 1) = true := by decide
+  have hrest : ∀ x ∈ (List.range' 2 254).filterMap (fun n =>
+      let c := UInt8.ofNat n
+      if configurationCode c = true then
+        ((w.value c).bind valueOfWire).map (Parameter.mk c)
+      else none), ¬ (x.code == 1) = true := by
+    intro x hx
+    obtain ⟨n, hn, hf⟩ := List.mem_filterMap.mp hx
+    rw [List.mem_range'_1] at hn
+    simp only at hf
+    split at hf
+    · obtain ⟨v, -, rfl⟩ := Option.map_eq_some_iff.mp hf
+      simp only [beq_iff_eq]
+      intro e
+      have := congrArg UInt8.toNat e
+      simp [UInt8.toNat_ofNat] at this
+      omega
+    · cases hf
+  simp only [List.filterMap_cons, Nat.reduceAdd, h0, Bool.false_eq_true, ↓reduceIte, h1]
+  have hv1 : w.value (UInt8.ofNat 1) = (w.addrOpt 1).map Dhcp.Value.addr := value_addr w 1 (by decide)
+  rw [hv1]
+  cases hm : w.addrOpt 1 with
+  | none =>
+    simp only [Option.map_none, Option.bind_none]
+    exact List.find?_eq_none.mpr hrest
+  | some x =>
+    simp [valueOfWire]
+
+/-- The subnet mask among a message's parameters (`subnetMask`) is its
+option 1 when that is an address. -/
+theorem subnetMask_parametersOfWire (w : Dhcp.Message) :
+    subnetMask (parametersOfWire w) = w.addrOpt 1 := by
+  unfold subnetMask
+  rw [parametersOfWire_find_mask]
+  cases w.addrOpt 1 <;> rfl
 
 /-- RFC 2131 Table 1: 'sname' and 'file' text, already cut at its NUL by
 the protocol; empty when the field holds options (RFC 2132 §9.3). -/

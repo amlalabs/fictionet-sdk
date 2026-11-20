@@ -8,6 +8,8 @@ public import FictionetEngineDhcp.Groups.after
 public import FictionetEngineDhcp.Groups.Facts
 public import FictionetEngineDhcp.Groups.Times
 public import FictionetEngineDhcp.Groups.Client
+public import FictionetEngineDhcp.Groups.unsubnetted_mask
+public import FictionetEngineDhcp.Groups.reserved_network
 public import FictionetEngineDhcp.Groups.reserved_host
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,10 +41,14 @@ def usable (a : Std.U32) (mask : Option Std.U32) : Result Bool := do
   let b ← host_address a
   if b
   then
-    match mask with
-    | none => ok true
-    | some m => let b1 ← reserved_host a m
-                ok (¬ b1)
+    let m ← match mask with
+              | none => unsubnetted_mask a
+              | some m1 => ok m1
+    let b1 ← reserved_host a m
+    if b1
+    then ok false
+    else let b2 ← reserved_network a m
+         ok (¬ b2)
   else ok false
 
 /-- [fictionet_engine_dhcp::{fictionet_engine_dhcp::Client<B, OFFERS, OUT>}::times]:
