@@ -629,7 +629,7 @@ const fn compare_significands(bytes: &[u8], mantissa: &Mantissa, limit: &[u8]) -
 
 /// Writes the decimal digits of `rest` at the end of `digits` and returns
 /// the position of the most significant one.
-fn write_digits(mut rest: u64, digits: &mut [u8; 20]) -> usize {
+const fn write_digits(mut rest: u64, digits: &mut [u8; 20]) -> usize {
     let mut at = 20;
     while rest > 0 {
         at -= 1;
@@ -640,7 +640,7 @@ fn write_digits(mut rest: u64, digits: &mut [u8; 20]) -> usize {
 }
 
 /// The position after the last nonzero digit.
-fn significant_end(digits: &[u8; 20]) -> usize {
+const fn significant_end(digits: &[u8; 20]) -> usize {
     let mut end = 20;
     while end > 0 {
         if digits[end - 1] != b'0' {
