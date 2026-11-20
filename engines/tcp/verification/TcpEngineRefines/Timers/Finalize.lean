@@ -292,9 +292,16 @@ theorem override_deadline_spec (W : World B S)
     show b.snd_next.val < s.tcb.snd_next.val ↔ _
     omega
   unfold rules.Tcp.override_deadline overrideRow
-  simp only [sending_spec r, hi, hu, bind_ok, unsent_zero body, hz, hle, decide_not,
-    Bool.decide_eq_true]
-  cases hst : (t.unsent.isEmpty || !TcpSpec.sending t || decide (TcpSpec.payloadLimit t = 0) ||
+  by_cases hz0 : s.unsent = 0#u64
+  · have he : t.unsent.isEmpty = true := by rw [← unsent_zero body]; simp [hz0]
+    simp only [hz0, ↓reduceIte]
+    simp only [he, Bool.true_or, ↓reduceIte]
+    exact ⟨none, rfl, rfl⟩
+  have he : t.unsent.isEmpty = false := by rw [← unsent_zero body]; simp [hz0]
+  simp only [hz0, ↓reduceIte]
+  simp only [sending_spec r, hi, hu, bind_ok, hz, hle, decide_not, Bool.decide_eq_true, he,
+    Bool.false_or]
+  cases hst : (!TcpSpec.sending t || decide (TcpSpec.payloadLimit t = 0) ||
       decide (t.sndUna +
         (min t.sndWindow (t.congestion.cwnd + TcpSpec.limitedTransmit t.congestion) : Nat) ≤
           t.sndNext))

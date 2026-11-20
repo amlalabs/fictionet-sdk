@@ -230,6 +230,10 @@ pub struct Tcp<
     /// The last settle stopped for room with work left: a send or a
     /// delivery is waiting for the outputs to be pulled.
     owed: bool,
+    /// `spent()` as of the end of the last event (`refresh_cached`). Only
+    /// an event moves the words and the head entry `spent` reads, so
+    /// between events this is `spent()`, and the room checks read it here.
+    spent_cached: bool,
 }
 
 /// The engine's storage, as its const parameters give it, and the octets
@@ -529,6 +533,8 @@ impl<
             };
         let c = &config;
         let tcb = initial_tcb(c, rtt_config);
+        // The retransmission queue starts empty, so `spent()` is the TCB's.
+        let spent_cached = tcb.spent();
         let mut window = Window::new();
         window.reset(RECEIVE_BASE);
         Some(Self {
@@ -559,6 +565,7 @@ impl<
             },
             batch_reserve: c.batch_reserve,
             owed: false,
+            spent_cached,
         })
     }
 
@@ -722,11 +729,17 @@ impl<
         self.tcb.spent() | head
     }
 
+    /// The end of an event: `spent()` read once into `spent_cached`, where
+    /// the room checks between events find it.
+    pub(crate) fn refresh_cached(&mut self) {
+        self.spent_cached = self.spent();
+    }
+
     /// Whether the engine's own work (a poll, a send or a delivery) may run:
     /// room for its one result, and the connection not spent
     /// (`TcpSpec.Engine.WorkRoom`).
     fn work_room(&self) -> bool {
-        !self.spent() & self.free(IP_WORK, USER_WORK)
+        !self.spent_cached & self.free(IP_WORK, USER_WORK)
     }
 
     /// Whether an input is admitted: room for a step's polls, then for the
@@ -736,11 +749,11 @@ impl<
     }
 
     fn room_below(&self) -> bool {
-        !self.spent() & self.output_room()
+        !self.spent_cached & self.output_room()
     }
 
     fn room_above(&self) -> bool {
-        !self.spent() & !self.tcb.batch_pending & self.output_room()
+        !self.spent_cached & !self.tcb.batch_pending & self.output_room()
     }
 
     // ---- One `EngineStep` each.
@@ -850,6 +863,10 @@ impl<
         if self.fin_ready() {
             return true;
         }
+        // `may_dispatch` refuses a count of zero, so nothing else is read.
+        if count == 0 {
+            return false;
+        }
         let saved = self.tcb.congestion;
         let idle = control::sub0(self.tcb.now, self.tcb.last_sent_at);
         let rto = self.tcb.rto();
@@ -862,6 +879,10 @@ impl<
     /// The count the engine dispatches: as much as both windows and one
     /// segment allow.
     fn dispatch_count(&mut self) -> u64 {
+        // With nothing unsent the count is zero whatever the windows allow.
+        if self.unsent == 0 {
+            return 0;
+        }
         let saved = self.tcb.congestion;
         let idle = control::sub0(self.tcb.now, self.tcb.last_sent_at);
         let rto = self.tcb.rto();

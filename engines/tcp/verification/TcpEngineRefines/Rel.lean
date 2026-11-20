@@ -219,6 +219,16 @@ structure Outlets (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_W
   ip : ∃ xs, QueueProofs.Holds s.ip xs ∧ a.engine.ipQueue = xs.map (ipOutput W.view W.pair)
   user : ∃ xs, QueueProofs.Holds s.user xs ∧ a.engine.userQueue = xs.map (notice W.view)
 
+/-- What the engine keeps between events instead of reading it again: the
+value `Tcp::refresh_cached` stored at the end of the last event is the
+machine's, as of now. Only an event moves what each value reads, so the
+values stay right between events: a pull from an outlet and the clock's
+move leave them. -/
+structure Cached (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (a : TcpSpec.Shell) : Prop where
+  /-- `spent_cached` answers `Engine.Spent`, which the room checks read. -/
+  spent : s.spent_cached = true ↔ a.engine.Spent
+
 /-- The engine is the machine state `a`, between steps. -/
 structure Rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a : TcpSpec.Shell) : Prop where
@@ -236,6 +246,8 @@ structure Rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS
     a.engine.tcb.sndUna = a.engine.tcb.sndNext
   /-- Between steps the positions are inside the engine's 64-bit words. -/
   positions : Positions a.engine.tcb
+  /-- Between steps the values the engine keeps are the machine's. -/
+  cached : Cached s a
 
 /-- The deferred segments `hold_acks(false)` has released, as spec effects
 (their ACK and window already rewritten). -/

@@ -571,7 +571,8 @@ def loopFrom (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS 
     s.tcb.local_mss s.tcb.mms_r s.tcb.send_fraction s.tcb.receive_fraction s.tcb.timer_slack
     s.tcb.initial_rto s.tcb.path_mtu s.tcb.ts_offset s.tcb.keep_idle s.tcb.keep_interval
     s.tcb.keep_limit s.unsent s.sent s.ranges s.window s.peer s.ip s.user a1 s.fx_len a2 d
-    s.releasing s.retained_syn s.services s.choice s.batch_reserve s.owed bare kept j
+    s.releasing s.retained_syn s.services s.choice s.batch_reserve s.owed s.spent_cached bare kept
+    j
 
 /-- One step of the loop of `hold_acks(true)`, as the translation runs it. -/
 theorem loopFrom_step (W : World B S)

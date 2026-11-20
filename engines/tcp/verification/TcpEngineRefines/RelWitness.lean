@@ -145,7 +145,7 @@ def engine (tab : timers.TimerTable 8#usize 8#usize) (w : receive.Window 64#usiz
     peer := board1, ip := ip, user := user, fx := Array.repeat 24#usize none, fx_len := 0#usize,
     deferred := Array.repeat 32#usize none, deferred_len := 0#usize, releasing := 0#usize,
     retained_syn := none, services := (), choice := choice0, batch_reserve := 0#usize,
-    owed := false }
+    owed := false, spent_cached := false }
 
 def shell {B S : Type} (W : World B S) (tab : timers.TimerTable 8#usize 8#usize)
     (w : receive.Window 64#usize 1#usize) : TcpSpec.Shell :=
@@ -470,7 +470,11 @@ theorem established_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
         simp [shell, tcbOf, tcb] at le
       positions := by
         refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-          simp [shell, tcbOf, base, tcb, rposOf, TcpSpec.honoredWindow, TcpSpec.largestWindow] }
+          simp [shell, tcbOf, base, tcb, rposOf, TcpSpec.honoredWindow, TcpSpec.largestWindow]
+      cached := ⟨by
+        show false = true ↔ _
+        simp [TcpSpec.Engine.Spent, shell, tcbOf, base, tcb, cong, cong0, sentSpec, rposOf,
+          TcpSpec.horizon]⟩ }
   have keys : (heldList w3).map Prod.fst = [4, 5] := by
     simp only [heldList, start3, ready3, held3]
     show (heldFrom 64 [48#u64] w3.bytes.val 4294967298 62).map Prod.fst = _

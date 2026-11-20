@@ -39,7 +39,7 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
   receive : ∀ {S : Type} (env : TcpEngineRefines.World B S), Rel ip E issSource env.view s h →
     ∀ now i, ip.is_local s.ip i.destination = ok true →
     TcpSpec.validEnvelope (incomingOf env.view (normalized i)).arrival = true →
-    ∃ (m : Map) (cache : Option (host.SocketPair × Usize)) (listener : Option Usize),
+    ∃ (m : Map) (cache : Option Usize) (listener : Option Usize),
       ConnRel s h.protocol m ∧
       (listener.bind (listenerKey s)).map bindingOf =
         (h.protocol.listenerFor (incomingOf env.view i)).map (·.binding) ∧
