@@ -63,7 +63,9 @@ fn mixed(seed: u64) -> Engine {
     let mut cfg = config();
     cfg.discover4 = true;
     cfg.mdl_beyond_minute = rng.below(100_000) as u32;
-    cfg.timeout4 = 1 + rng.below(cfg.mdl()) as u32;
+    // RFC 1122 3.3.2: from 60 to 120 seconds, and no more than the MDL.
+    let longest = cfg.mdl().min(120_000);
+    cfg.timeout4 = 60_000 + rng.below(longest - 60_000 + 1) as u32;
     cfg.pmtu_age = if rng.below(4) == 0 {
         None
     } else {

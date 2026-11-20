@@ -146,7 +146,7 @@ fn config(mtu4: u32) -> Config {
         mtu6: 9000,
         emtu4: 65535,
         emtu6: 65535,
-        timeout4: 30000,
+        timeout4: 60000,
         slots: 8,
         mdl_beyond_minute: 0,
         default_ttl: 64,
@@ -676,12 +676,10 @@ fn tick(bencher: Bencher, case: &str) {
             });
         }
         "live" => {
-            // Lifetimes of about 49 days, so every row stays live while the
-            // clock moves by one on each call.
-            let mut c = tick_config();
-            c.mdl_beyond_minute = u32::MAX - 60000;
-            c.timeout4 = u32::MAX;
-            let mut e = filled(c);
+            // The clock moves by one on each call until just before the
+            // reassembly timeout (one minute, the shortest lifetime here),
+            // then stays, so every row stays live.
+            let mut e = filled(tick_config());
             let before = e.storage();
             let mut now = 0u64;
             Bench::new(bencher)
@@ -689,7 +687,9 @@ fn tick(bencher: Bencher, case: &str) {
                 .case(case)
                 .items(8 + 2 * 256)
                 .run(|| {
-                    now += 1;
+                    if now < 59_000 {
+                        now += 1;
+                    }
                     assert!(black_box(&mut *e).step(Message::Tick(now)));
                 });
             assert_eq!(e.storage(), before, "nothing due");
