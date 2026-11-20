@@ -93,33 +93,47 @@ def send.write_head
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) h.options
           { «end» := h.options_len }
       let («end», out1) ← options.put_options4 out s now source
-      let i ← «end» / 4#usize
-      let i1 ← lift (UScalar.cast .U8 i)
-      let i2 ← lift (64#u8 ||| i1)
-      let out2 ← Array.update out1 0#usize i2
-      let out3 ← Array.update out2 1#usize h.tos
-      let i3 ← «end» + body
-      let i4 ← lift (UScalar.cast .U16 i3)
-      let out4 ← wire.put16 out3 2#usize i4
-      let out5 ← wire.put16 out4 4#usize h.id
-      let i5 ← if h.dont_fragment
-                 then ok 64#u8
-                 else ok 0#u8
-      let out6 ← Array.update out5 6#usize i5
-      let out7 ← Array.update out6 7#usize 0#u8
-      let out8 ← Array.update out7 8#usize h.hop_limit
-      let out9 ← Array.update out8 9#usize h.protocol
-      let out10 ← Array.update out9 10#usize 0#u8
-      let out11 ← Array.update out10 11#usize 0#u8
-      let out12 ← wire.put32 out11 12#usize source
-      let out13 ← wire.put32 out12 16#usize destination
-      let s1 ←
-        core.array.Array.index (core.ops.index.IndexSlice
-          (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) out13
-          { «end» }
-      let sum ← fictionet_codec.checksum.internet s1
-      let out14 ← wire.put16 out13 10#usize sum
-      ok («end», out14)
+      if «end» = 20#usize
+      then
+        let i ← «end» + body
+        let i1 ← lift (UScalar.cast .U16 i)
+        let out2 ← send.put_fixed4 out1 h i1 source
+        let out3 ← wire.put32 out2 16#usize destination
+        let s1 ←
+          core.array.Array.index (core.ops.index.IndexSlice
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) out3
+            { «end» }
+        let sum ← fictionet_codec.checksum.internet s1
+        let out4 ← wire.put16 out3 10#usize sum
+        ok («end», out4)
+      else
+        let i ← «end» / 4#usize
+        let i1 ← lift (UScalar.cast .U8 i)
+        let i2 ← lift (64#u8 ||| i1)
+        let out2 ← Array.update out1 0#usize i2
+        let out3 ← Array.update out2 1#usize h.tos
+        let i3 ← «end» + body
+        let i4 ← lift (UScalar.cast .U16 i3)
+        let out4 ← wire.put16 out3 2#usize i4
+        let out5 ← wire.put16 out4 4#usize h.id
+        let i5 ← if h.dont_fragment
+                   then ok 64#u8
+                   else ok 0#u8
+        let out6 ← Array.update out5 6#usize i5
+        let out7 ← Array.update out6 7#usize 0#u8
+        let out8 ← Array.update out7 8#usize h.hop_limit
+        let out9 ← Array.update out8 9#usize h.protocol
+        let out10 ← Array.update out9 10#usize 0#u8
+        let out11 ← Array.update out10 11#usize 0#u8
+        let out12 ← wire.put32 out11 12#usize source
+        let out13 ← wire.put32 out12 16#usize destination
+        let s1 ←
+          core.array.Array.index (core.ops.index.IndexSlice
+            (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)) out13
+            { «end» }
+        let sum ← fictionet_codec.checksum.internet s1
+        let out14 ← wire.put16 out13 10#usize sum
+        ok («end», out14)
     | types.Address.V6 _ => ok (0#usize, out)
   | types.Address.V6 source =>
     match h.destination with

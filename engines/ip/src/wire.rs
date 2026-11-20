@@ -70,12 +70,20 @@ pub(crate) fn put16(out: &mut [u8; 72], at: usize, value: u16) {
 
 #[inline]
 pub(crate) fn put32(out: &mut [u8; 72], at: usize, value: u32) {
+    if at <= 68 {
+        out[at..at + 4].copy_from_slice(&value.to_be_bytes());
+        return;
+    }
     put16(out, at, (value >> 16) as u16);
     put16(out, at + 2, value as u16);
 }
 
 #[inline]
 pub(crate) fn put128(out: &mut [u8; 72], at: usize, value: u128) {
+    if at <= 56 {
+        out[at..at + 16].copy_from_slice(&value.to_be_bytes());
+        return;
+    }
     put32(out, at, (value >> 96) as u32);
     put32(out, at + 4, (value >> 64) as u32);
     put32(out, at + 8, (value >> 32) as u32);
