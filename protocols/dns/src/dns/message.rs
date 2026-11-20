@@ -2064,8 +2064,7 @@ impl ReadMessage {
                 class: u16::from_be_bytes([c0, c1]),
             }));
         }
-        let Some((&[k0, k1, c0, c1, t0, t1, t2, t3, l0, l1], _)) =
-            fictionet_pz::split::<10>(fixed)
+        let Some((&[k0, k1, c0, c1, t0, t1, t2, t3, l0, l1], _)) = fictionet_pz::split::<10>(fixed)
         else {
             return Err(Flaw::Cut.into());
         };
