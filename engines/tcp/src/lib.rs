@@ -931,8 +931,8 @@ impl<
             }
         }
         // What is left is read only without room.
-        self.owed = !self.work_room()
-            && ((self.unsent > 0) | self.fin_ready() | self.deliverable());
+        self.owed =
+            !self.work_room() && ((self.unsent > 0) | self.fin_ready() | self.deliverable());
     }
 
     /// The end of a step that may have done something: a step that polled
