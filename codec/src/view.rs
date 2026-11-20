@@ -1,6 +1,5 @@
 //! Packet views borrow the bytes from their owner.
 
-use crate::layout::Layout;
 use crate::parse::{Borrowed, Parse, Span, rest};
 use fictionet_core::{Piece, Time};
 
@@ -192,14 +191,3 @@ pub fn read<P: Parse, V: View>(
     result
 }
 
-/// Shows `value`, a value of the layout `L`, as the field `name`. Its first
-/// byte is at `place.fed`, and its spans are counted in the bytes of
-/// `place.input` from there.
-pub fn laid_out<'a, L: Layout<'a>, V: View>(
-    value: &L::Value,
-    name: Name,
-    place: Place<'_>,
-    output: &mut V,
-) {
-    L::show(value, name, place.fed, rest(place.input, place.fed), output);
-}
