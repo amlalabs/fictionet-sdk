@@ -110,7 +110,6 @@ fn local_rekey(e: &mut Engine, client: KexInit<Buf>) {
 /// first step, section 2.2) ends the connection once the KEXINIT shows both
 /// sides offer strict KEX.
 #[test]
-#[ignore = "difftest finding 1, see board"]
 fn strict_kex_refuses_a_packet_before_the_first_kexinit() {
     let mut e = strict_server();
     receive(&mut e, Msg::Ignore { data: b(b"") });
@@ -122,7 +121,6 @@ fn strict_kex_refuses_a_packet_before_the_first_kexinit() {
 /// Strict KEX section 3.2; russh `ignore_during_initial_strict_kex_is_rejected`:
 /// during the initial exchange only key exchange messages are allowed.
 #[test]
-#[ignore = "difftest finding 1, see board"]
 fn strict_kex_refuses_other_messages_during_the_initial_exchange() {
     let others: [fn() -> Msg<Buf, u64>; 4] = [
         || Msg::Ignore { data: b(b"") },
@@ -152,7 +150,6 @@ fn strict_kex_refuses_other_messages_during_the_initial_exchange() {
 /// Strict KEX section 3.3: the send sequence is zero right after each NEWKEYS
 /// sent.
 #[test]
-#[ignore = "difftest finding 1, see board"]
 fn strict_kex_resets_the_send_sequence_after_newkeys() {
     let mut e = strict_server();
     let out = exchange(&mut e, strict_client_offer());
@@ -167,7 +164,6 @@ fn strict_kex_resets_the_send_sequence_after_newkeys() {
 /// Strict KEX section 3.3: the receive sequence is zero right after each
 /// NEWKEYS received.
 #[test]
-#[ignore = "difftest finding 1, see board"]
 fn strict_kex_resets_the_receive_sequence_after_newkeys() {
     let mut e = strict_server();
     exchange(&mut e, strict_client_offer());
@@ -178,7 +174,6 @@ fn strict_kex_resets_the_receive_sequence_after_newkeys() {
 /// happens after every later exchange too, whichever side starts it, and the
 /// markers need not be repeated (section 3.1).
 #[test]
-#[ignore = "difftest finding 1, see board"]
 fn strict_kex_resets_sequences_after_every_rekey() {
     let mut e = strict_server();
     exchange(&mut e, strict_client_offer());
@@ -384,7 +379,6 @@ fn ext_info_without_the_server_marker_is_unimplemented() {
 /// UNIMPLEMENTED or a disconnect, and ignoring the unknown extensions in it
 /// (section 2.5).
 #[test]
-#[ignore = "difftest finding 2, see board"]
 fn ext_info_is_accepted_after_the_server_offers_its_marker() {
     let mut server = offer();
     server.kex = with(server.kex, &[b"ext-info-s"]);
@@ -421,7 +415,6 @@ fn group14_sha256_offer() -> KexInit<Buf> {
 /// KexAlgorithms=diffie-hellman-group14-sha256` does, completes the exchange
 /// with a server that offers it.
 #[test]
-#[ignore = "difftest finding 3, see board"]
 fn group14_sha256_exchange_completes() {
     let mut e = identified_offering(group14_sha256_offer());
     let mut client = offer();
@@ -442,7 +435,6 @@ fn group14_sha256_exchange_completes() {
 /// supports. When both prefer diffie-hellman-group14-sha256, it is the method,
 /// not the group14-sha1 both also list.
 #[test]
-#[ignore = "difftest finding 3, see board"]
 fn the_method_both_sides_prefer_is_used() {
     let mut e = identified_offering(group14_sha256_offer());
     receive(&mut e, Msg::Kexinit(Box::new(group14_sha256_offer())));
@@ -464,7 +456,6 @@ fn the_method_both_sides_prefer_is_used() {
 /// guessed KEXDH_INIT belongs to that method; the exchange may not run it as
 /// group14-sha1, whose exchange hash differs.
 #[test]
-#[ignore = "difftest finding 3, see board"]
 fn a_right_guess_runs_under_the_guessed_method() {
     let mut e = identified_offering(group14_sha256_offer());
     let mut client = group14_sha256_offer();
@@ -591,7 +582,6 @@ fn modern_server_offer() -> KexInit<Buf> {
 /// options completes the key exchange with a server that offers these.
 /// OpenSSH's own sshd and russh both negotiate here.
 #[test]
-#[ignore = "difftest findings 3 and 4, see board"]
 fn openssh_default_client_completes_the_exchange() {
     let mut e = identified_offering(modern_server_offer());
     receive(&mut e, Msg::Kexinit(Box::new(openssh_client_offer())));
@@ -612,7 +602,6 @@ fn openssh_default_client_completes_the_exchange() {
 /// method here is one the engine runs, so only the host key algorithm can
 /// fail.
 #[test]
-#[ignore = "difftest finding 4, see board"]
 fn rsa_sha2_host_key_algorithm_is_negotiated() {
     let mut server = offer();
     server.host_key = bs(&[b"rsa-sha2-512", b"rsa-sha2-256", b"ssh-rsa"]);
@@ -686,7 +675,6 @@ fn dh_init_before_the_client_kexinit_gets_no_reply() {
 /// for those packets: the receive sequence moves as if they had arrived,
 /// and nothing the server sends counts towards its own limit.
 #[test]
-#[ignore = "difftest finding 5, see board"]
 fn receiving_two_to_the_31_packets_starts_a_rekey() {
     let mut e = connected();
     e.receive_sequence = e.receive_sequence.wrapping_add(1 << 31);

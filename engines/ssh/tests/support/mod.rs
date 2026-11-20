@@ -7,7 +7,7 @@
 
 pub use fictionet_engine_ssh::{
     Accounts, AuthMethod, AuthRequest, Bytes, ChanReq, ChanType, Field, Forward, GlobalReq, Group,
-    Ident, Input, KexInit, Method, Msg, Negotiated, Notice, Observation, Settings, Ssh,
+    HashAlg, Ident, Input, KexInit, Method, Msg, Negotiated, Notice, Observation, Settings, Ssh,
     TerminalMode, TransportOutput, World, number,
 };
 use std::cell::Cell;
@@ -96,6 +96,20 @@ pub fn digest(fields: &[Field<Buf, u64>]) -> Buf {
     b(&out)
 }
 
+/// The toy stand-in for `Crypto.hash alg`: 20 octets for SHA-1, 32 for
+/// SHA-256 (the SHA-1 stand-in followed by its first 12 octets).
+pub fn hashed(alg: HashAlg, fields: &[Field<Buf, u64>]) -> Buf {
+    let short = digest(fields);
+    match alg {
+        HashAlg::Sha1 => short,
+        HashAlg::Sha256 => {
+            let mut wide = short.as_ref().to_vec();
+            wide.extend_from_slice(&short.as_ref()[..12]);
+            b(&wide)
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct TestWorld {
     pub plans: Vec<Vec<Method>>,
@@ -179,13 +193,13 @@ impl World<Buf> for TestWorld {
     fn dh_in_range(&self, _: Group, x: &u64) -> bool {
         1 < *x && *x < P - 1
     }
-    fn hash(&self, fields: &[Field<Buf, u64>]) -> Buf {
-        digest(fields)
+    fn hash(&self, alg: HashAlg, fields: &[Field<Buf, u64>]) -> Buf {
+        hashed(alg, fields)
     }
     fn sign(&self, _: &Buf, key: &Buf, h: &Buf) -> Buf {
         digest(&[Field::Str(key.clone()), Field::Str(h.clone())])
     }
-    fn material(&self, n: &Negotiated<Buf>, _: &u64, _: &Buf, _: &Buf) -> Material {
+    fn material(&self, _: HashAlg, n: &Negotiated<Buf>, _: &u64, _: &Buf, _: &Buf) -> Material {
         Rc::new(n.clone())
     }
     fn clone_num(&self, n: &u64) -> u64 {

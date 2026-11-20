@@ -160,10 +160,10 @@ noncomputable def worldOf (c : SshSpec.Config) : world.World Unit Octets Int Ssh
   dh_public := fun _ g draw => ok (c.crypto.modPow 2 (exponent c g draw) (groupPrime g))
   dh_shared := fun _ g draw e => ok (c.crypto.modPow e.toNat (exponent c g draw) (groupPrime g))
   dh_in_range := fun _ g x => ok (decide (1 < x ∧ x < (groupPrime g : Int) - 1))
-  hash := fun _ fs => ok (.of (c.crypto.sha1 (fs.val.map (field (modelOf c)))))
+  hash := fun _ alg fs => ok (.of (c.crypto.hash (hashAlg alg) (fs.val.map (field (modelOf c)))))
   sign := fun _ alg key h => ok (.of (c.crypto.sign alg.val key.val h.val))
-  material := fun _ n k h sid =>
-    ok (SshSpec.deriveMaterial c.crypto (negotiated (modelOf c) n) k h.val sid.val)
+  material := fun _ alg n k h sid =>
+    ok (SshSpec.deriveMaterial c.crypto (hashAlg alg) (negotiated (modelOf c) n) k h.val sid.val)
   clone_num := fun _ n => ok n
   clone_material := fun _ x => ok x
   negotiated := fun _ x => ok (negotiatedOf x.negotiated)
@@ -275,12 +275,12 @@ theorem laws_worldOf (c : SshSpec.Config) (valid : c.Valid) (supported : Support
   dhPublic := fun _ _ => ⟨_, rfl, rfl⟩
   dhShared := fun _ _ _ => ⟨_, rfl, rfl⟩
   dhInRange := fun _ _ => rfl
-  hash := fun _ => ⟨_, rfl, Octets.of_val (by
-    have : (20 : Nat) ≤ Usize.max := by scalar_tac
+  hash := fun alg _ => ⟨_, rfl, Octets.of_val (by
+    have : (32 : Nat) ≤ Usize.max := by scalar_tac
     rw [valid.2.2.2.2.2.2.1]
-    exact this)⟩
+    cases hashAlg alg <;> simp only [SshSpec.hashLength] <;> omega)⟩
   sign := fun _ _ _ fits => ⟨_, rfl, Octets.of_val fits⟩
-  material := fun _ _ _ _ => ⟨_, rfl, rfl⟩
+  material := fun _ _ _ _ _ => ⟨_, rfl, rfl⟩
   cloneNum := fun _ => rfl
   negotiated := fun x fits => ⟨_, rfl, by
     obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8⟩ := fits

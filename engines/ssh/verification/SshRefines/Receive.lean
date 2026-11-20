@@ -1,5 +1,6 @@
 import SshRefines.Flush
 import SshRefines.Negotiate
+import SshRefines.StrictKex
 
 /-! # Receiving a transport message (RFC 4253 sections 6.4, 7.1, 7.3, 11)
 
@@ -63,33 +64,51 @@ theorem receive_kexinit_spec (bi : world.Bytes B) (wi : world.World W B N M)
       exact ⟨s1, by simpa [core.option.Option.is_none] using h, w, kk, by simp [view, hx] at v ⊢; exact v⟩
     | some x =>
       exact ⟨s, by simp [core.option.Option.is_none], wf, Keeps.refl s, by simp [view, hx]⟩
-  have room1 : (ringList s1.output).length = (ringList s.output).length ∧
-      s1.output.slots.val.length = s.output.slots.val.length ∧
-      (ringList s1.notices).length = (ringList s.notices).length ∧
-      s1.notices.slots.val.length = s.notices.slots.val.length := by
-    refine room_carries (m := m) (c := c) wf w1 k1 ?_ ?_ <;> rw [v1] <;> split <;> rfl
-  obtain ⟨ro1, so1, rn1, sn1⟩ := room1
   have laws1 : Laws bi wi ai m c s1.world := k1.world ▸ laws
-  have eta : ∀ o, s1.exchange = o → { s1 with exchange := o } = s1 := by
-    intro o ho; cases s1; simp_all
-  have dis : ∀ reason, ∃ s', engine.Ssh.disconnect bi wi ai s1 reason = ok s' ∧ Wf s' ∧
-      Keeps s s' ∧ view m c s' = SshSpec.disconnect (view m c s1) (u32 reason) := by
+  -- Strict KEX sections 3.1, 3.2: the markers of the first KEXINITs.
+  obtain ⟨b, st, ei, hf, hfv⟩ := first_kexinit_refused_spec bi wi ai m c s1 laws1 k
+  set s2 : engine.Ssh B W A N M := { s1 with strict := st, ext_info := ei } with hs2
+  have w2 : Wf s2 := { w1 with caps := w1.caps.keep rfl rfl rfl rfl rfl rfl rfl rfl }
+  have k2 : Keeps s s2 := k1.trans ⟨rfl, rfl⟩
+  have room2 : (ringList s2.output).length = (ringList s.output).length ∧
+      s2.output.slots.val.length = s.output.slots.val.length ∧
+      (ringList s2.notices).length = (ringList s.notices).length ∧
+      s2.notices.slots.val.length = s.notices.slots.val.length := by
+    refine room_carries (m := m) (c := c) wf w2 k2 ?_ ?_
+    · exact (show (view m c s2).output = (view m c s1).output from rfl).trans
+        (by rw [v1]; split <;> rfl)
+    · exact (show (view m c s2).notices = (view m c s1).notices from rfl).trans
+        (by rw [v1]; split <;> rfl)
+  obtain ⟨ro1, so1, rn1, sn1⟩ := room2
+  have laws2 : Laws bi wi ai m c s2.world := k2.world ▸ laws
+  have eta : ∀ o, s2.exchange = o → { s2 with exchange := o } = s2 := by
+    intro o ho; subst ho; rfl
+  have dis : ∀ reason, ∃ s', engine.Ssh.disconnect bi wi ai s2 reason = ok s' ∧ Wf s' ∧
+      Keeps s s' ∧ view m c s' = SshSpec.disconnect (view m c s2) (u32 reason) := by
     intro reason
-    obtain ⟨s', h, w, kk, v⟩ := disconnect_spec bi wi ai m c s1 w1 laws1 (by omega) (by omega)
+    obtain ⟨s', h, w, kk, v⟩ := disconnect_spec bi wi ai m c s2 w2 laws2 (by omega) (by omega)
       reason
-    exact ⟨s', h, w, k1.trans kk, v⟩
+    exact ⟨s', h, w, k2.trans kk, v⟩
   unfold engine.Ssh.receive_kexinit SshSpec.receiveKexinit
-  simp only [h1, bind_ok]
-  rw [← v1]
-  cases hx : s1.exchange with
+  simp only [h1, bind_ok, hf]
+  rw [← v1, ← hfv]
+  cases b with
+  | true =>
+    obtain ⟨s', h, w, kk, v⟩ := dis engine.PROTOCOL_ERROR
+    refine ⟨s', by simpa using h, w, kk, ?_⟩
+    rw [v, protocol_error]
+    rfl
+  | false =>
+  simp only [Bool.false_eq_true, ↓reduceIte]
+  cases hx : s2.exchange with
   | none =>
     obtain ⟨s', h, w, kk, v⟩ := dis engine.KEY_EXCHANGE_FAILED
     refine ⟨s', ?_, w, kk, ?_⟩
-    · simpa [eta none hx] using h
+    · simpa [hx, eta none hx] using h
     · rw [v, key_exchange_failed]
       simp [view, hx]
   | some x =>
-    have vx : (view m c s1).exchange = some (exchange m x) := by simp [view, hx]
+    have vx : (view m c s2).exchange = some (exchange m x) := by simp [view, hx]
     simp only [vx]
     cases hp : x.peer with
     | some p =>
@@ -99,7 +118,7 @@ theorem receive_kexinit_spec (bi : world.Bytes B) (wi : world.World W B N M)
       · rw [v, protocol_error]
         simp [exchange, hp]
     | none =>
-      obtain ⟨r, hr, hrv⟩ := negotiate_spec laws1 k x.own
+      obtain ⟨r, hr, hrv⟩ := negotiate_spec laws2 k x.own
       have peerNone : (exchange m x).peer.isSome = false := by simp [exchange, hp]
       simp only [peerNone, Bool.false_eq_true, ↓reduceIte]
       have own : (exchange m x).own = kex m x.own := rfl
@@ -114,12 +133,12 @@ theorem receive_kexinit_spec (bi : world.Bytes B) (wi : world.World W B N M)
       | some n =>
         have hn : SshSpec.negotiate (kex m k) (kex m x.own) = some (negotiated m n) := by
           rw [← hrv]; rfl
-        have wg := wrong_guess_spec laws1 k x.own n hn
-        refine ⟨{ s1 with exchange := some (acceptedExchange x k payload n (SshSpec.wrongGuess (kex m k) (kex m x.own))) },
-          ?_, { w1 with caps := w1.caps.keep rfl rfl rfl rfl rfl rfl rfl rfl }, k1.trans ⟨rfl, rfl⟩,
+        have wg := wrong_guess_spec laws2 k x.own n hn
+        refine ⟨{ s2 with exchange := some (acceptedExchange x k payload n (SshSpec.wrongGuess (kex m k) (kex m x.own))) },
+          ?_, { w2 with caps := w2.caps.keep rfl rfl rfl rfl rfl rfl rfl rfl }, k2.trans ⟨rfl, rfl⟩,
           ?_⟩
-        · simp [core.option.Option.is_some, hr, engine.Ssh.accept_kexinit, wg,
-            acceptedExchange]
+        · simp [core.option.Option.is_some, hp, hr, engine.Ssh.accept_kexinit, wg,
+            acceptedExchange, hx]
         · simp [view, exchange, hx, acceptedExchange]
 
 /-- RFC 4253 section 7.3: the peer's NEWKEYS switches the receive keys, once
@@ -185,16 +204,19 @@ theorem receive_newkeys_spec (bi : world.Bytes B) (wi : world.World W B N M)
             have e := epoch (exchange m x) (m.material y) (by simp [view, hx]) (by simp [exchange, hm])
               (by simp [exchange, hr]) (by simp [exchange, hs])
             simp [view] at e; scalar_tac))
+        obtain ⟨sq, hsq, hsqv⟩ := restart_spec s.strict s.receive_sequence
+        obtain ⟨ei, hei, heiv⟩ := ext_info_at_newkeys_spec s.ext_info
         let t : engine.Ssh B W A N M :=
-          { s with receive_epoch := i, receive_material := some z',
+          { s with receive_sequence := sq, receive_epoch := i, receive_keys_at := sq,
+                   ext_info := ei, receive_material := some z',
                    exchange := some { x with received_newkeys := true } }
         have wt : Wf t := { wf with caps := wf.caps.keep rfl rfl rfl rfl rfl rfl rfl rfl }
         obtain ⟨s', h, w', k', v⟩ := finish_exchange_spec bi wi ai m c t wt
         refine ⟨s', ?_, w', Keeps.trans (⟨rfl, rfl⟩ : Keeps s t) k', ?_⟩
-        · simpa [hr, hs, hz, hi, t] using h
+        · simpa [hr, hs, hz, hi, hsq, hei, t] using h
         · rw [v]
           have one : (1#u64).val = 1 := rfl
-          simp only [view, t, hiv, one, Option.map_some, exchange] at hzv ⊢
+          simp only [view, t, hiv, one, Option.map_some, exchange, hsqv, heiv] at hzv ⊢
           simp [hm, hr, hs, hzv]
 
 end SshRefines

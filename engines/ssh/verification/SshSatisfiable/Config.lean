@@ -81,6 +81,7 @@ def signWith (alg : Bytes) (h : Bytes) : Bytes :=
 
 def group1 : Bytes := nm "diffie-hellman-group1-sha1"
 def group14 : Bytes := nm "diffie-hellman-group14-sha1"
+def group14Sha256 : Bytes := nm "diffie-hellman-group14-sha256"
 
 /-- The offer of every key exchange. -/
 def offer : KexInit :=
@@ -103,7 +104,7 @@ noncomputable def cdecide (p : Prop) : Bool := @decide p (Classical.propDecidabl
 theorem cdecide_iff {p : Prop} : cdecide p = true ↔ p := @decide_eq_true_iff p (Classical.propDecidable p)
 
 noncomputable def crypto : Crypto where
-  sha1 fs := toyPrims.sha1 (encodeFields fs)
+  hash alg fs := alg.run toyPrims (encodeFields fs)
   sign alg _ h := signWith alg h
   verify alg key fs sig := cdecide (AuthSigVerifies toyPrims alg key sig (encodeFields fs))
   cookie k i := toyHash 16 (UInt8.ofNat i :: UInt8.ofNat (i / 256) :: List.replicate k 0)
@@ -160,7 +161,7 @@ noncomputable def codec : Codec where
   filterDisplay b := b
 
 def algorithms : Algorithms :=
-  ⟨[group1, group14], [nm "ssh-dss", nm "ssh-rsa"],
+  ⟨[group1, group14, group14Sha256], [nm "ssh-dss", nm "ssh-rsa"],
     [nm "3des-cbc", nm "aes128-cbc", nm "arcfour", nm "none"],
     [nm "hmac-sha1", nm "hmac-sha1-96", nm "none"], [nm "none", nm "zlib"]⟩
 
@@ -212,7 +213,7 @@ noncomputable def config : Config where
 
 /-! ## Services -/
 
-theorem sign_ok (alg h : Bytes) (halg : alg ∈ rfc4253KeyAlgs) (hk : hostKeyOf alg ≠ []) :
+theorem sign_ok (alg h : Bytes) (halg : alg ∈ signingKeyAlgs) (hk : hostKeyOf alg ≠ []) :
     SignatureVerifies toyPrims alg (hostKeyOf alg) (signWith alg h) h := by
   by_cases hr : alg = nm "ssh-rsa"
   · subst hr
@@ -254,7 +255,7 @@ theorem parseU32_encU32 (p : UInt32) : parseU32 (encU32 p) = some p := by
   omega
 
 theorem services : ServiceObligations toyPrims config where
-  sha1 _ := rfl
+  hash _ _ := rfl
   sign epoch alg h halg hk := sign_ok alg h halg hk
   verify alg key fs sig := by
     show cdecide _ = true ↔ _
@@ -320,7 +321,7 @@ theorem config_valid : config.Valid := by
     simp only [config, crypto]
     have := Nat.mod_lt i (show 0 < q - 1 by omega)
     omega
-  · intro fs; simp [config, crypto, toyPrims]
+  · intro alg fs; cases alg <;> simp [config, crypto, toyPrims, HashAlg.run, hashLength]
   · intro _; simp [config, codec]
   · intro epoch i
     exact cdecide_iff.mpr (offer_kexinit_valid _ (by simp [config, crypto]))

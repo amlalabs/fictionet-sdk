@@ -7,9 +7,9 @@ public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
-public import FictionetEngineSsh.Groups.engine_Inbound
+public import FictionetEngineSsh.Groups.engine_Place
 public import FictionetEngineSsh.Groups.engine_Opening
-public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.names_same
 public import FictionetEngineSsh.Groups.ring_Ring_pop
@@ -961,30 +961,33 @@ def auth.Ssh.process_message
       engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
         self engine.PROTOCOL_ERROR
   | types.Msg.Unrecognized _ _ =>
-    if number >= 80#u8
-    then
-      let b ←
-        engine.Ssh.connection_active worldBytesInst worldWorldInst
-          worldAccountsInst self
-      if b
+    match p.place with
+    | engine.Place.ExtInfo => ok self
+    | engine.Place.Other =>
+      if number >= 80#u8
       then
+        let b ←
+          engine.Ssh.connection_active worldBytesInst worldWorldInst
+            worldAccountsInst self
+        if b
+        then
+          let (_, r) ←
+            ring.Ring.push self.transport_ready (types.Msg.Unimplemented
+              p.sequence)
+          ok { self with transport_ready := r }
+        else
+          let service ←
+            engine.Ssh.active_service worldBytesInst worldWorldInst
+              worldAccountsInst self
+          let (_, r) ←
+            ring.Ring.push self.notices (types.Notice.ServiceMessage service
+              p.payload)
+          ok { self with notices := r }
+      else
         let (_, r) ←
           ring.Ring.push self.transport_ready (types.Msg.Unimplemented
             p.sequence)
         ok { self with transport_ready := r }
-      else
-        let service ←
-          engine.Ssh.active_service worldBytesInst worldWorldInst
-            worldAccountsInst self
-        let (_, r) ←
-          ring.Ring.push self.notices (types.Notice.ServiceMessage service
-            p.payload)
-        ok { self with notices := r }
-    else
-      let (_, r) ←
-        ring.Ring.push self.transport_ready (types.Msg.Unimplemented
-          p.sequence)
-      ok { self with transport_ready := r }
 
 /-- [fictionet_engine_ssh::auth::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::process]:
     Source: 'engines/ssh/src/auth.rs' -/

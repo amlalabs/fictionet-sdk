@@ -9,7 +9,8 @@ properties those obligations use of the real ones, and nothing more:
   encryption) and keep its length;
 * the ARCFOUR key stream of `n` bytes has `n` bytes, and a shorter stream is
   a prefix of a longer one;
-* the hashes have fixed output lengths (20 bytes for SHA-1, 16 for MD5);
+* the hashes have fixed output lengths (20 bytes for SHA-1, 32 for SHA-256,
+  16 for MD5);
 * zlib decompression is a function of the compressed bytes;
 * a signature verifies only against the data it was made for.
 None of them is constant, so no rule that depends on them is vacuous. They
@@ -40,10 +41,14 @@ def toyPrims : Prims where
   blockDec := fun _ => toyBlock
   arcfourStream := toyStream
   sha1 := toyHash 20
+  sha256 := toyHash 32
   md5 := toyHash 16
   zlibOk := fun _ _ i o => o = 0 :: i
   dssVerify := fun _ _ _ y r _ data => r == beVal (toyHash 20 (encMpint y ++ data))
   rsaVerify := fun _ n s data => s == beVal (toyHash 20 (encMpint n ++ data))
+  rsaSha256Verify := fun _ n s data => s == beVal (toyHash 32 (encMpint n ++ data))
+  rsaSha512Verify := fun _ n s data => s == beVal (toyHash 64 (encMpint n ++ data))
+  ed25519Verify := fun key sig data => sig == toyHash 64 (key ++ data)
   pgpVerify := fun _ key sig data => sig == toyHash 20 (key ++ data)
   otherSigVerify := fun _ key sig data => sig == toyHash 20 (key ++ data)
 
@@ -167,9 +172,10 @@ theorem epochFromKex_iv {sid : Bytes} {dir : Dir} {k : KexOutput} {s : EpochStat
       intro b
       unfold kexHashOf at hh
       split at hh
-      · simp only [Option.some.injEq] at hh
+      · rename_i G _
+        simp only [Option.some.injEq] at hh
         subst hh
-        simp [toyPrims]
+        cases G.hash <;> simp [HashAlg.run, toyPrims]
       · simp at hh
     rcases hd : dirAlgNames k.neg dir with ⟨cn, mn, zn⟩
     rcases hl : dirLetters dir with ⟨li, lk, lm⟩

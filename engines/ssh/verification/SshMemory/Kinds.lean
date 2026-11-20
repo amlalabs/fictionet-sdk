@@ -54,6 +54,7 @@ theorem kinds_receiveKexinit {c : Config} {s : State} (h : KindsOk s) (k : KexIn
   all_goals first
     | exact kinds_disconnect _ _
     | exact kinds_same rfl started
+    | (refine kinds_same ?_ started; simp)
 
 /-- RFC 4253 section 8: the answer queues the reply and NEWKEYS. -/
 theorem kinds_receiveDh {c : Config} {s : State} (h : KindsOk s) (e : Int) :
@@ -81,38 +82,31 @@ section
 attribute [local irreducible] SshSpec.receiveKexinit SshSpec.receiveDh SshSpec.receiveNewkeys
   SshSpec.stop
 
+theorem kinds_receiveMessage {c : Config} {s : State} (h : KindsOk s) (p : Received)
+    (seq : UInt32) (e : ExtInfo) : KindsOk (receiveMessage c s p seq e) := by
+  rcases p with ⟨m, payload⟩
+  cases m
+  all_goals simp only [receiveMessage]
+  all_goals first
+    | exact h
+    | exact kinds_stop _ _
+    | exact kinds_receiveKexinit h _ _
+    | exact kinds_receiveDh h _
+    | exact kinds_receiveNewkeys h
+    | exact kinds_same rfl h
+    | (split <;> first | exact h | exact kinds_same rfl h)
+
 theorem kinds_receive {c : Config} {s : State} (h : KindsOk s) (p : Received) :
     KindsOk (SshSpec.receive c s p) := by
-  have h' : KindsOk { s with receiveSequence := s.receiveSequence + 1 } := kinds_same rfl h
-  revert h'
-  unfold SshSpec.receive
-  generalize ({ s with receiveSequence := s.receiveSequence + 1 } : State) = u
-  intro h'
-  rcases p with ⟨m, payload⟩
-  dsimp only
+  have packet : KindsOk (receivePacket c s p) := by
+    apply receivePacket_cases c s p KindsOk
+    · exact kinds_disconnect _ _
+    · intro _ _ _; exact kinds_same rfl h
+    · exact kinds_receiveMessage (s := { s with receiveSequence := s.receiveSequence + 1, extInfo := extInfoAfter s.extInfo }) (kinds_same rfl h) _ _ _
+  unfold SshSpec.receive rekeyOnReceipt
   split
-  · split
-    · exact kinds_same rfl h'
-    · cases m
-      all_goals dsimp only
-      all_goals first
-        | exact h'
-        | exact kinds_stop _ _
-        | exact kinds_receiveKexinit h' _ _
-        | exact kinds_receiveDh h' _
-        | exact kinds_receiveNewkeys h'
-        | exact kinds_same rfl h'
-        | (split <;> first | exact h' | exact kinds_same rfl h')
-  · cases m
-    all_goals dsimp only
-    all_goals first
-      | exact h'
-      | exact kinds_stop _ _
-      | exact kinds_receiveKexinit h' _ _
-      | exact kinds_receiveDh h' _
-      | exact kinds_receiveNewkeys h'
-      | exact kinds_same rfl h'
-      | (split <;> first | exact h' | exact kinds_same rfl h')
+  · exact kinds_begin packet
+  · exact packet
 
 end
 

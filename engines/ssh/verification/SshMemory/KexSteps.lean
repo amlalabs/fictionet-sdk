@@ -17,42 +17,42 @@ section
 attribute [local irreducible] SshSpec.receiveKexinit SshSpec.receiveDh SshSpec.receiveNewkeys
   SshSpec.stop
 
+theorem kex_receiveMessage {c : Config} {s : State} (h : KexOk s) (p : Received) (seq : UInt32)
+    (e : ExtInfo) : KexOk (receiveMessage c s p seq e) := by
+  rcases p with ⟨m, payload⟩
+  cases m
+  all_goals simp only [receiveMessage]
+  all_goals first
+    | exact h
+    | exact kex_stop h _
+    | exact kex_receiveKexinit h _ _
+    | exact kex_receiveDh h _
+    | exact kex_receiveNewkeys h
+    | exact (svc_same rfl rfl rfl).kex h
+    | (split <;> first | exact h | exact (svc_same rfl rfl rfl).kex h)
+
 theorem kex_receive {c : Config} {s : State} (h : KexOk s) (p : Received) :
     KexOk (SshSpec.receive c s p) := by
-  have h' : KexOk { s with receiveSequence := s.receiveSequence + 1 } :=
+  have h1 : KexOk { s with receiveSequence := s.receiveSequence + 1 } :=
     (svc_same rfl rfl rfl).kex h
-  revert h'
-  unfold SshSpec.receive
-  generalize ({ s with receiveSequence := s.receiveSequence + 1 } : State) = u
-  intro h'
-  rcases p with ⟨m, payload⟩
-  dsimp only
+  have h2 : KexOk { s with receiveSequence := s.receiveSequence + 1, extInfo := extInfoAfter s.extInfo } :=
+    (svc_same rfl rfl rfl).kex h
+  have packet : KexOk (receivePacket c s p) := by
+    apply receivePacket_cases c s p KexOk
+    · exact kex_disconnect h1 _
+    · intro x hx _
+      unfold KexOk at h ⊢
+      rw [hx] at h
+      exact h.flags rfl rfl rfl rfl rfl
+    · exact kex_receiveMessage h2 _ _ _
+  show KexOk (rekeyOnReceipt c (receivePacket c s p))
+  unfold rekeyOnReceipt
   split
-  · rename_i x hx
-    split
-    · unfold KexOk at h' ⊢
-      rw [hx] at h'
-      exact h'.flags rfl rfl rfl rfl rfl
-    · cases m
-      all_goals dsimp only
-      all_goals first
-        | exact h'
-        | exact kex_stop h' _
-        | exact kex_receiveKexinit h' _ _
-        | exact kex_receiveDh h' _
-        | exact kex_receiveNewkeys h'
-        | exact (svc_same rfl rfl rfl).kex h'
-        | (split <;> first | exact h' | exact (svc_same rfl rfl rfl).kex h')
-  · cases m
-    all_goals dsimp only
-    all_goals first
-      | exact h'
-      | exact kex_stop h' _
-      | exact kex_receiveKexinit h' _ _
-      | exact kex_receiveDh h' _
-      | exact kex_receiveNewkeys h'
-      | exact (svc_same rfl rfl rfl).kex h'
-      | (split <;> first | exact h' | exact (svc_same rfl rfl rfl).kex h')
+  · rename_i go
+    simp only [Bool.and_eq_true, Bool.not_eq_eq_eq_not, Bool.not_true,
+      Option.isNone_iff_eq_none] at go
+    exact kex_begin packet go.2
+  · exact packet
 
 end
 

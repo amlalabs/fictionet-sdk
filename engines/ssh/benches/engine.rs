@@ -28,9 +28,9 @@ use std::hint::black_box;
 use std::rc::Rc;
 
 use fictionet_engine_ssh::{
-    Accounts, AuthMethod, AuthRequest, Bytes, ChanReq, ChanType, Field, Forward, Group, Ident,
-    Input, KexInit, Method, Msg, Negotiated, Notice, Observation, Settings, Ssh, TerminalMode,
-    TransportOutput, World,
+    Accounts, AuthMethod, AuthRequest, Bytes, ChanReq, ChanType, Field, Forward, Group, HashAlg,
+    Ident, Input, KexInit, Method, Msg, Negotiated, Notice, Observation, Settings, Ssh,
+    TerminalMode, TransportOutput, World,
 };
 
 #[derive(Clone)]
@@ -130,13 +130,23 @@ impl World<Buf> for Stand {
     fn dh_in_range(&self, _: Group, x: &u64) -> bool {
         *x > 1
     }
-    fn hash(&self, _: &[Field<Buf, u64>]) -> Buf {
-        b(&[1; 20])
+    fn hash(&self, alg: HashAlg, _: &[Field<Buf, u64>]) -> Buf {
+        match alg {
+            HashAlg::Sha1 => b(&[1; 20]),
+            HashAlg::Sha256 => b(&[1; 32]),
+        }
     }
     fn sign(&self, _: &Buf, _: &Buf, h: &Buf) -> Buf {
         h.clone()
     }
-    fn material(&self, n: &Negotiated<Buf>, _: &u64, _: &Buf, _: &Buf) -> Rc<Negotiated<Buf>> {
+    fn material(
+        &self,
+        _: HashAlg,
+        n: &Negotiated<Buf>,
+        _: &u64,
+        _: &Buf,
+        _: &Buf,
+    ) -> Rc<Negotiated<Buf>> {
         Rc::new(n.clone())
     }
     fn clone_num(&self, n: &u64) -> u64 {

@@ -1,4 +1,5 @@
 import SshEngineSpec.Connection
+import SshStrictKex
 import ByteStream.Credit
 import Admission.Erase
 import Admission.Ids
@@ -27,6 +28,8 @@ The protocol table gives each underlying wire requirement in detail.
 | 4253 6.4 | MAC state and selection are independent per direction; transmit MAC unencrypted at packet end | `negotiate`, `deriveMaterial`, `Ssh.DirectionWire`, `Ssh.wireOf` |
 | 4253 6.4 | Support hmac-sha1 | `Algorithms.Valid` |
 | 4253 6.5, 8.1, 8.2 | Support group1-sha1 and group14-sha1 | `Algorithms.Valid`, `groupPrime` |
+| 9142 3.2.2, 4; 8268 3 | Support group14-sha256: group 14 with SHA-256 for H and the keys | `Algorithms.Valid`, `kexOf`, `Kex.hash`, `groupPrime`, `receiveDh` |
+| 8332 3; 8709 | Admit rsa-sha2-256, rsa-sha2-512 and ssh-ed25519 host keys | `negotiate`, `Ssh.signingKeyAlgs` |
 | 4253 6.6 | Support ssh-dss; know key type and use the matching signature identifier | `Algorithms.Valid`, `Config.hostKey`, `Crypto.sign`, `Ssh.SignatureVerifies` |
 | 4253 7, 7.1 | Process the correct optimistic guess; silently discard exactly the next packet for a wrong guess | `wrongGuess`, `receiveKexinit`, `receive` |
 | 4253 7, 7.1 | Run the correct exchange after a discarded guess | `receiveDh`, `EngineStep.flushTransport`, `ConformingRun` |
@@ -38,13 +41,16 @@ The protocol table gives each underlying wire requirement in detail.
 | 4253 7.1 | From own KEXINIT to NEWKEYS send only allowed transport, negotiation and exchange messages | `duringKex`, `transportSendAllowed`, `EngineStep.flushTransport`, `maySendService` |
 | 4253 7.1 | Do not send service request/accept or another KEXINIT in that interval | `duringKex`, `transportSendAllowed` |
 | 4253 7.1 | Continue receiving in-flight service messages before the peer KEXINIT during rekey | `mayReceiveService`, `receive`, `process` |
-| 4253 7.2 | Use the exchange hash for the specified K/H/letter/session-id key derivation | `Crypto.sha1`, `deriveKey`, `deriveMaterial` |
+| 4253 7.2 | Use the exchange hash for the specified K/H/letter/session-id key derivation | `Crypto.hash`, `Kex.hash`, `deriveKey`, `deriveMaterial` |
 | 4253 7.2 | Take key bytes from hash beginning; extend long keys | `deriveKey`, `extendKey` |
 | 4253 7.3 | Switch send keys after sending NEWKEYS, receive keys after receiving it | `emit`, `sentEffects`, `receiveNewkeys` |
 | 4253 8 | Do not send or accept DH values outside 1 through p-1 | `receiveDh`, `Crypto.exponent`, `Crypto.modPow`, `Config.Valid` |
 | 4253 8 | Apply the signature to H, not its unhashed input | `receiveDh`, `exchangeFields`, `Crypto.sign` |
 | 4253 9 | Respond to a new KEXINIT, preserve the server role | `receiveKexinit`, `beginExchange`, `ConformingRun` |
 | 4251 9.3.2 | Rekey after 2^28 packets at the very most (SHOULD, kept as the engine's rule) | `rekeyPackets`, `rekeyDue` |
+| 4344 3.1, 4251 9.3.3 | Rekey after receiving more than 2^31 packets under one set of keys | `rekeyReceived`, `rekeyDue`, `receive`, `receiveNewkeys` |
+| 8308 2.2, 2.4, 2.5 | Having offered ext-info-s, accept the client's EXT_INFO right after its first NEWKEYS; ignore unrecognized extensions | `firstKexinit`, `extInfoAtNewkeys`, `placeOf`, `receiveMessage`, `process` |
+| strict KEX 3.1-3.3 (companion `SshStrictKex`) | With both markers, the KEXINIT is the first packet, only exchange messages until the first NEWKEYS, sequences restart at every NEWKEYS | `firstKexinitRefused`, `strictRefuses`, `receiveNewkeys`, `sentEffects` |
 | 4251 9.3.3 | Rekey before the sequence numbers wrap; never repeat a sequence number under one set of keys | `packetLimit`, `keysSpent`, `emit`, `disconnect`, `EngineStep.transportKeysSpent`, `EngineStep.serviceKeysSpent`; `SshSequences`: `run_stamps_distinct` |
 | 4253 10 | Reject unsupported/forbidden services by disconnecting; otherwise send SERVICE_ACCEPT | `process`, `flushService`, `ConformingRun` |
 | 4253 11.1 | Process DISCONNECT and accept/send no further protocol data | `receive`, `stop`, `disconnect`, `EngineStep` |
@@ -210,11 +216,13 @@ structure Algorithms where
   compression : List Bytes
   deriving Repr
 
-/-- RFC 4253 required and recommended capabilities; SHOULD is required here. Offers may omit
+/-- RFC 4253 required and recommended capabilities, with RFC 9142 section 4's required
+diffie-hellman-group14-sha256; SHOULD is required here. Offers may omit
 disabled algorithms: section 7.1 lists supported (allowed). -/
 def Algorithms.Valid (a : Algorithms) : Prop :=
   «name» "diffie-hellman-group1-sha1" ∈ a.kex ∧
   «name» "diffie-hellman-group14-sha1" ∈ a.kex ∧
+  «name» "diffie-hellman-group14-sha256" ∈ a.kex ∧
   «name» "ssh-dss" ∈ a.host ∧ «name» "ssh-rsa" ∈ a.host ∧
   «name» "3des-cbc" ∈ a.cipher ∧ «name» "aes128-cbc" ∈ a.cipher ∧
   «name» "hmac-sha1" ∈ a.mac ∧ «name» "hmac-sha1-96" ∈ a.mac ∧
@@ -230,9 +238,10 @@ def firstCommon (client server : List Bytes) : Option Bytes :=
 
 /-- RFC 4253 section 7.1: fail if any category lacks a common permitted algorithm. Language
 lists are preferences that either side may ignore. Only the DH methods of section 8
-(`Ssh.dhGroupOf`) run here; all host-key algorithms of section 6.6 can sign. -/
+and RFC 9142 section 3.2.2 (`Ssh.dhGroupOf`) run here; every host-key algorithm of
+`Ssh.signingKeyAlgs` can sign. -/
 def negotiate (c s : KexInit) : Option Negotiated := do
-  let host ← firstCommon (c.hostKeyAlgs.filter (· ∈ Ssh.rfc4253KeyAlgs)) s.hostKeyAlgs
+  let host ← firstCommon (c.hostKeyAlgs.filter (· ∈ Ssh.signingKeyAlgs)) s.hostKeyAlgs
   let kex ← firstCommon (c.kexAlgs.filter (fun a => (Ssh.dhGroupOf a).isSome)) s.kexAlgs
   let ec ← firstCommon c.encC2S s.encC2S
   let es ← firstCommon c.encS2C s.encS2C
@@ -252,12 +261,79 @@ def wrongGuess (c s : KexInit) : Bool :=
     | none => true
     | some _ => c.kexAlgs.head? != s.kexAlgs.head? || c.hostKeyAlgs.head? != s.hostKeyAlgs.head?
 
+/-- RFC 4253 sections 8.1-8.2 and RFC 9142 section 3.2.2: the Diffie-Hellman methods the
+server runs, each with its group and hash. -/
+inductive Kex where
+  | group1Sha1
+  | group14Sha1
+  | group14Sha256
+  deriving DecidableEq, Repr
+
+/-- The method a negotiated key exchange name names: exactly the names `Ssh.dhGroupOf`
+knows (`kexOf_isSome`). -/
+def kexOf (method : Bytes) : Option Kex :=
+  if method = «name» "diffie-hellman-group1-sha1" then some .group1Sha1
+  else if method = «name» "diffie-hellman-group14-sha1" then some .group14Sha1
+  else if method = «name» "diffie-hellman-group14-sha256" then some .group14Sha256
+  else none
+
+/-- RFC 4253 sections 7.2, 8 and RFC 8268 section 3: the hash of the exchange hash H and of
+the key derivation. -/
+def Kex.hash : Kex → Ssh.HashAlg
+  | .group1Sha1 => .sha1
+  | .group14Sha1 => .sha1
+  | .group14Sha256 => .sha256
+
 /-- RFC 4253 sections 8.1-8.2: the actual fixed groups, not caller-chosen primes. Group one
-is Oakley group two despite its SSH name. -/
-def groupPrime (method : Bytes) : Nat :=
-  if method = «name» "diffie-hellman-group1-sha1" then
-    Ssh.oakleyGroup2Prime
-  else Ssh.oakleyGroup14Prime
+is Oakley group two despite its SSH name; both group 14 methods use Oakley group 14. -/
+def groupPrime : Kex → Nat
+  | .group1Sha1 => Ssh.oakleyGroup2Prime
+  | .group14Sha1 => Ssh.oakleyGroup14Prime
+  | .group14Sha256 => Ssh.oakleyGroup14Prime
+
+/-- The output length of a hash: 20 octets for SHA-1, 32 for SHA-256 (FIPS 180-4). -/
+def hashLength : Ssh.HashAlg → Nat
+  | .sha1 => 20
+  | .sha256 => 32
+
+theorem name_group1 :
+    «name» "diffie-hellman-group1-sha1" = Ssh.nm "diffie-hellman-group1-sha1" := by decide
+
+theorem name_group14 :
+    «name» "diffie-hellman-group14-sha1" = Ssh.nm "diffie-hellman-group14-sha1" := by decide
+
+theorem name_group14_sha256 :
+    «name» "diffie-hellman-group14-sha256" = Ssh.nm "diffie-hellman-group14-sha256" := by decide
+
+theorem kexOf_isSome (method : Bytes) : (kexOf method).isSome = (Ssh.dhGroupOf method).isSome := by
+  unfold kexOf Ssh.dhGroupOf
+  rw [name_group1, name_group14, name_group14_sha256]
+  by_cases h1 : method = Ssh.nm "diffie-hellman-group1-sha1"
+  · rw [ite_eq_left h1, ite_eq_left h1]; rfl
+  rw [ite_eq_right h1, ite_eq_right h1]
+  by_cases h2 : method = Ssh.nm "diffie-hellman-group14-sha1"
+  · rw [ite_eq_left h2, ite_eq_left h2]; rfl
+  rw [ite_eq_right h2, ite_eq_right h2]
+  by_cases h3 : method = Ssh.nm "diffie-hellman-group14-sha256"
+  · rw [ite_eq_left h3, ite_eq_left h3]; rfl
+  rw [ite_eq_right h3, ite_eq_right h3]; rfl
+
+/-- The method's group is the protocol's group for its name, with the method's hash. -/
+theorem kexOf_group {method : Bytes} {m : Kex} (h : kexOf method = some m) :
+    ∃ G, Ssh.dhGroupOf method = some G ∧ G.p = groupPrime m ∧ G.g = 2 ∧
+      G.q = (groupPrime m - 1) / 2 ∧ G.hash = m.hash := by
+  unfold kexOf at h
+  unfold Ssh.dhGroupOf
+  rw [name_group1, name_group14, name_group14_sha256] at h
+  by_cases h1 : method = Ssh.nm "diffie-hellman-group1-sha1"
+  · rw [ite_eq_left h1] at h; cases h; rw [ite_eq_left h1]; exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
+  rw [ite_eq_right h1] at h; rw [ite_eq_right h1]
+  by_cases h2 : method = Ssh.nm "diffie-hellman-group14-sha1"
+  · rw [ite_eq_left h2] at h; cases h; rw [ite_eq_left h2]; exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
+  rw [ite_eq_right h2] at h; rw [ite_eq_right h2]
+  by_cases h3 : method = Ssh.nm "diffie-hellman-group14-sha256"
+  · rw [ite_eq_left h3] at h; cases h; rw [ite_eq_left h3]; exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
+  rw [ite_eq_right h3] at h; cases h
 
 /-- RFC 4253 sections 7.2, 8 and RFC 4252 sections 7, 9: concatenated fields are serialized
 by their protocol types before hashing/signing. -/
@@ -285,9 +361,10 @@ structure Material where
 
 /-- RFC 4253 sections 6.6, 7.2, 8; RFC 4252 sections 7-9. External primitives are fixed
 implementations of cryptographic standards, not unconstrained success inputs. The DH
-hash is SHA-1 in both assigned methods. -/
+hash is the method's (`Kex.hash`): SHA-1 in both methods of RFC 4253 section 8, SHA-256 in
+diffie-hellman-group14-sha256 (RFC 9142 section 3.2.2). -/
 structure Crypto where
-  sha1 : List Field → Bytes
+  hash : Ssh.HashAlg → List Field → Bytes
   sign : Bytes → Bytes → Bytes → Bytes
   verify : Bytes → Bytes → List Field → Bytes → Bool
   /-- RFC 4253 section 7.1: the cookie of draw `index` of connection `connection`.
@@ -340,27 +417,31 @@ def Codec.channelAdvertisementFits (c : Codec) (maxPacket : UInt32) : Bool :=
   maxPacket.toNat ≤ c.receiveDataLimit
 
 /-- RFC 4253 section 7.2: append HASH(K || H || all key bytes so far). -/
-def extendKey (crypto : Crypto) (k : Int) (h : Bytes) : Nat → Bytes → Bytes
+def extendKey (crypto : Crypto) (alg : Ssh.HashAlg) (k : Int) (h : Bytes) : Nat → Bytes → Bytes
   | 0, acc => acc
-  | n + 1, acc => extendKey crypto k h n
-      (acc ++ crypto.sha1 [.mpint k, .raw h, .raw acc])
+  | n + 1, acc => extendKey crypto alg k h n
+      (acc ++ crypto.hash alg [.mpint k, .raw h, .raw acc])
 
 /-- RFC 4253 section 7.2: start with HASH(K || H || X || session_id), take the required
-prefix, extending with the same SHA-1 used for the exchange. -/
-def deriveKey (crypto : Crypto) (k : Int) (h sid : Bytes) (letter : UInt8) (n : Nat) : Bytes :=
-  (extendKey crypto k h n (crypto.sha1 [.mpint k, .raw h, .byte letter, .raw sid])).take n
+prefix, extending with the same hash used for the exchange ("The same hash algorithm MUST
+be used in key derivation"). -/
+def deriveKey (crypto : Crypto) (alg : Ssh.HashAlg) (k : Int) (h sid : Bytes) (letter : UInt8)
+    (n : Nat) : Bytes :=
+  (extendKey crypto alg k h n (crypto.hash alg [.mpint k, .raw h, .byte letter, .raw sid])).take n
 
-/-- RFC 4253 section 7.2: A/C/E client to server; B/D/F server to client. IV and key
-lengths are those of RFC 4253 sections 6.3-6.4; truncated MACs keep their full key length.
-`offerValid` admits only algorithms whose lengths are known. -/
-def deriveMaterial (c : Crypto) (n : Negotiated) (k : Int) (h sid : Bytes) : Material :=
+/-- RFC 4253 section 7.2: A/C/E client to server; B/D/F server to client, with the
+exchange's hash `alg`. IV and key lengths are those of RFC 4253 sections 6.3-6.4;
+truncated MACs keep their full key length. `offerValid` admits only algorithms whose
+lengths are known. -/
+def deriveMaterial (c : Crypto) (alg : Ssh.HashAlg) (n : Negotiated) (k : Int) (h sid : Bytes) :
+    Material :=
   let iv a := ((Ssh.cipherAlgOf a).map Ssh.CipherAlg.ivLen).getD 0
   let key a := ((Ssh.cipherAlgOf a).map Ssh.CipherAlg.keyLen).getD 0
   let mac a := ((Ssh.macAlgOf a).map Ssh.MacAlg.keyLen).getD 0
-  ⟨n, ⟨deriveKey c k h sid 65 (iv n.encC2S), deriveKey c k h sid 67 (key n.encC2S),
-      deriveKey c k h sid 69 (mac n.macC2S)⟩,
-    ⟨deriveKey c k h sid 66 (iv n.encS2C), deriveKey c k h sid 68 (key n.encS2C),
-      deriveKey c k h sid 70 (mac n.macS2C)⟩⟩
+  ⟨n, ⟨deriveKey c alg k h sid 65 (iv n.encC2S), deriveKey c alg k h sid 67 (key n.encC2S),
+      deriveKey c alg k h sid 69 (mac n.macC2S)⟩,
+    ⟨deriveKey c alg k h sid 66 (iv n.encS2C), deriveKey c alg k h sid 68 (key n.encS2C),
+      deriveKey c alg k h sid 70 (mac n.macS2C)⟩⟩
 
 /-- RFC 4252 sections 5, 7-9. Account facts are application storage, not peer claims.
 Passwords here are mathematical normalized records, not a required plaintext storage
@@ -472,7 +553,7 @@ def offerValid (c : Config) (epoch : Nat) : Prop :=
   k.macC2S ≠ [] ∧ k.macS2C ≠ [] ∧
   k.compC2S ≠ [] ∧ k.compS2C ≠ [] ∧
   (∀ a ∈ k.kexAlgs, a ∈ c.algorithms.kex ∧ (Ssh.dhGroupOf a).isSome = true) ∧
-  (∀ a ∈ k.hostKeyAlgs, a ∈ c.algorithms.host ∧ a ∈ Ssh.rfc4253KeyAlgs ∧ c.hostKey epoch a ≠ []) ∧
+  (∀ a ∈ k.hostKeyAlgs, a ∈ c.algorithms.host ∧ a ∈ Ssh.signingKeyAlgs ∧ c.hostKey epoch a ≠ []) ∧
   (∀ a ∈ k.encC2S ++ k.encS2C, a ∈ c.algorithms.cipher ∧ (Ssh.cipherAlgOf a).isSome = true) ∧
   (∀ a ∈ k.macC2S ++ k.macS2C, a ∈ c.algorithms.mac ∧ (Ssh.macAlgOf a).isSome = true) ∧
   (∀ a ∈ k.compC2S ++ k.compS2C, a ∈ c.algorithms.compression ∧ (a = «name» "none" ∨ a = «name» "zlib"))
@@ -525,7 +606,7 @@ def Config.Valid (c : Config) : Prop :=
   c.identification.proto = «name» "2.0" ∧ (∀ epoch, offerValid c epoch) ∧
   (∀ i, (c.crypto.cookie c.connection i).length = 16) ∧
   (∀ i q, 1 < q → 0 < c.crypto.exponent c.connection i q ∧ c.crypto.exponent c.connection i q < q) ∧
-  (∀ fields, (c.crypto.sha1 fields).length = 20) ∧
+  (∀ alg fields, (c.crypto.hash alg fields).length = hashLength alg) ∧
   (∀ material, 32768 ≤ c.codec.sendPayloadLimit material) ∧
   (∀ epoch i, c.codec.messageSendValid (.kexinit
     { c.offer epoch with cookie := c.crypto.cookie c.connection i, firstKexFollows := false, reserved := 0 }) = true) ∧
@@ -710,12 +791,54 @@ structure Received where
   payload : Bytes
   deriving Repr
 
+/-- RFC 8308 sections 2.2 and 2.4: whether the client may send SSH_MSG_EXT_INFO, and
+whether the next packet is the one where it may. "If a client sends SSH_MSG_EXT_INFO, it
+MUST send it as the next packet following the client's first SSH_MSG_NEWKEYS message to
+the server." -/
+inductive ExtInfo where
+  /-- Our first KEXINIT did not list "ext-info-s". -/
+  | notOffered
+  /-- It did; the client's first NEWKEYS is still to come. -/
+  | offered
+  /-- The next packet is the one after the client's first NEWKEYS. -/
+  | next
+  /-- That packet has arrived. -/
+  | past
+  deriving DecidableEq, Repr
+
+/-- RFC 8308 section 2.4: the place after a packet received at `e`. -/
+def extInfoAfter : ExtInfo → ExtInfo
+  | .next => .past
+  | e => e
+
+/-- RFC 8308 section 2.4: the client's first NEWKEYS makes its next packet the place of its
+EXT_INFO. -/
+def extInfoAtNewkeys : ExtInfo → ExtInfo
+  | .offered => .next
+  | e => e
+
+/-- RFC 8308 section 2.4: whether a received message came where the client's EXT_INFO
+may. -/
+inductive Place where
+  | extInfo
+  | other
+  deriving DecidableEq, Repr
+
+/-- RFC 8308 sections 2.3, 2.4: message number 7 at the place of the client's EXT_INFO is
+its EXT_INFO. -/
+def placeOf (e : ExtInfo) (n : Nat) : Place :=
+  match e with
+  | .next => if n = 7 then .extInfo else .other
+  | _ => .other
+
 /-- RFC 4253 sections 7.1, 7.3: remember whether service traffic was legal when received;
-buffering during a local rekey cannot turn it into an error. -/
+buffering during a local rekey cannot turn it into an error. RFC 8308 section 2.4: and
+whether it came as the client's EXT_INFO. -/
 structure Inbound where
   packet : Received
   sequence : UInt32
   serviceAllowed : Bool
+  place : Place
   deriving Repr
 
 /-- RFC 4253 sections 4, 6-11; RFC 4252 sections 4-9; RFC 4254 sections 4-8. Ready messages
@@ -739,6 +862,14 @@ structure State where
   transmitted : Nat := 0
   /-- RFC 4251 section 9.3.3: packets stamped under the current sending keys. -/
   sentUnderKeys : Nat := 0
+  /-- RFC 4344 section 3.1: the receive sequence number of the first packet under the
+  current receive keys; `receiveSequence - receiveKeysAt` packets were received under
+  them. -/
+  receiveKeysAt : UInt32 := 0
+  /-- Strict KEX (`SshStrictKex`), fixed by the first KEXINITs. -/
+  strict : Ssh.Strict := .off
+  /-- RFC 8308 section 2.4: where the client's EXT_INFO may arrive. -/
+  extInfo : ExtInfo := .notOffered
   unaccounted : Option Nat := none
   service : Option Bytes := none
   auth : Authentication := {}
@@ -784,12 +915,18 @@ them, since the sequence wraps after 2^32 packets and rekeying never resets it (
 section 6.4). -/
 def packetLimit : Nat := 2 ^ 32
 
-/-- RFC 4253 section 9, RFC 4251 section 9.3.2: after a gigabyte, an hour or 2^28 packets,
-initiate as soon as there is no active exchange. Rekeying does not clear channels or
-authentication. -/
+/-- RFC 4344 section 3.1: "the preferred way to do this is to rekey after receiving more
+than 2**31 packets since the last rekey operation"; RFC 4251 section 9.3.3: "peers MUST
+rekey before a wrap of the sequence numbers". -/
+def rekeyReceived : UInt32 := 2147483648
+
+/-- RFC 4253 section 9, RFC 4251 sections 9.3.2, 9.3.3, RFC 4344 section 3.1: after a
+gigabyte, an hour or 2^28 packets sent, or more than 2^31 packets received, under one set
+of keys, initiate as soon as there is no active exchange. Rekeying does not clear channels
+or authentication. -/
 def rekeyDue (s : State) : Bool :=
   s.sendMaterial.isSome && (1073741824 ≤ s.transmitted || rekeyPackets ≤ s.sentUnderKeys ||
-    3600000 ≤ s.now - s.keySince)
+    rekeyReceived < s.receiveSequence - s.receiveKeysAt || 3600000 ≤ s.now - s.keySince)
 
 /-- RFC 4251 section 9.3.3: only the last sequence number under the current sending keys is
 left. It is kept for the DISCONNECT that ends a connection whose peer did not complete the
@@ -849,10 +986,156 @@ def disconnect (s : State) (reason : UInt32) : State :=
   stop (if s.identificationSent && decide (s.sentUnderKeys < packetLimit) then
     emit s (.disconnect reason [] []) else s) reason
 
+/-- Strict KEX section 3.1 and RFC 8308 section 2.1: the markers count only in the first
+KEXINIT of each side. On the first exchange (no session identifier yet), strict KEX is on
+by `Ssh.strictOf` of the peer's and our kex_algorithms, and the client's EXT_INFO may come
+if our KEXINIT listed "ext-info-s". -/
+def firstKexinit (s : State) (peer : KexInit) : State :=
+  match s.exchange with
+  | none => s
+  | some x =>
+    { s with
+      strict := Ssh.strictOf peer.kexAlgs x.own.kexAlgs,
+      extInfo := if x.own.kexAlgs.contains («name» "ext-info-s") then .offered else .notOffered }
+
+/-- Strict KEX sections 3.1, 3.2: on the first exchange, take the markers
+(`firstKexinit`); with strict KEX on, the peer's KEXINIT must have been the first packet
+received ("implementations MUST verify that the SSH_MSG_KEXINIT was the first message
+received from the peer"). The result says whether the KEXINIT is refused. -/
+def firstKexinitRefused (s : State) (peer : KexInit) : Bool × State :=
+  if s.sessionId.isSome then (false, s) else
+  let s := firstKexinit s peer
+  match s.strict with
+  | .off => (false, s)
+  | .on => (s.receiveSequence != 1, s)
+
+/-- The markers of the first KEXINITs change only the strict flag and the place of the
+client's EXT_INFO. -/
+theorem firstKexinitRefused_state (s : State) (peer : KexInit) :
+    ∃ st e, (firstKexinitRefused s peer).2 = { s with strict := st, extInfo := e } := by
+  have first : ∃ st e, firstKexinit s peer = { s with strict := st, extInfo := e } := by
+    unfold firstKexinit
+    split
+    · exact ⟨s.strict, s.extInfo, rfl⟩
+    · exact ⟨_, _, rfl⟩
+  obtain ⟨st, e, h⟩ := first
+  unfold firstKexinitRefused
+  split
+  · exact ⟨s.strict, s.extInfo, rfl⟩
+  · dsimp only
+    rw [h]
+    exact ⟨st, e, by cases st <;> rfl⟩
+
+section FirstKexinit
+variable (s : State) (peer : KexInit)
+@[simp] theorem firstKexinitRefused_exchange :
+    (firstKexinitRefused s peer).2.exchange = s.exchange := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_closed :
+    (firstKexinitRefused s peer).2.closed = s.closed := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_inbox :
+    (firstKexinitRefused s peer).2.inbox = s.inbox := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_notices :
+    (firstKexinitRefused s peer).2.notices = s.notices := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_output :
+    (firstKexinitRefused s peer).2.output = s.output := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_transportReady :
+    (firstKexinitRefused s peer).2.transportReady = s.transportReady := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_ready :
+    (firstKexinitRefused s peer).2.ready = s.ready := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_randomIndex :
+    (firstKexinitRefused s peer).2.randomIndex = s.randomIndex := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_receiveEpoch :
+    (firstKexinitRefused s peer).2.receiveEpoch = s.receiveEpoch := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_receiveMaterial :
+    (firstKexinitRefused s peer).2.receiveMaterial = s.receiveMaterial := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_sendMaterial :
+    (firstKexinitRefused s peer).2.sendMaterial = s.sendMaterial := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_sendSequence :
+    (firstKexinitRefused s peer).2.sendSequence = s.sendSequence := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_sendEpoch :
+    (firstKexinitRefused s peer).2.sendEpoch = s.sendEpoch := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_sentUnderKeys :
+    (firstKexinitRefused s peer).2.sentUnderKeys = s.sentUnderKeys := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_globalIn :
+    (firstKexinitRefused s peer).2.globalIn = s.globalIn := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_channels :
+    (firstKexinitRefused s peer).2.channels = s.channels := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_openings :
+    (firstKexinitRefused s peer).2.openings = s.openings := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_receiveSequence :
+    (firstKexinitRefused s peer).2.receiveSequence = s.receiveSequence := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_sessionId :
+    (firstKexinitRefused s peer).2.sessionId = s.sessionId := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_peerIdentification :
+    (firstKexinitRefused s peer).2.peerIdentification = s.peerIdentification := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_identificationSent :
+    (firstKexinitRefused s peer).2.identificationSent = s.identificationSent := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_auth :
+    (firstKexinitRefused s peer).2.auth = s.auth := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_service :
+    (firstKexinitRefused s peer).2.service = s.service := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_unaccounted :
+    (firstKexinitRefused s peer).2.unaccounted = s.unaccounted := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_globalOut :
+    (firstKexinitRefused s peer).2.globalOut = s.globalOut := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_localForwards :
+    (firstKexinitRefused s peer).2.localForwards = s.localForwards := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_remoteForwards :
+    (firstKexinitRefused s peer).2.remoteForwards = s.remoteForwards := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_requestsIn :
+    (firstKexinitRefused s peer).2.requestsIn = s.requestsIn := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_requestsOut :
+    (firstKexinitRefused s peer).2.requestsOut = s.requestsOut := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_now :
+    (firstKexinitRefused s peer).2.now = s.now := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_keySince :
+    (firstKexinitRefused s peer).2.keySince = s.keySince := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_transmitted :
+    (firstKexinitRefused s peer).2.transmitted = s.transmitted := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+@[simp] theorem firstKexinitRefused_receiveKeysAt :
+    (firstKexinitRefused s peer).2.receiveKeysAt = s.receiveKeysAt := by
+  obtain ⟨_, _, h⟩ := firstKexinitRefused_state s peer; rw [h]
+end FirstKexinit
+
 /-- RFC 4253 sections 7.1, 9: preserve our outstanding offer on crossed KEXINIT; send a
 reply only if we have not already started this exchange. -/
 def receiveKexinit (c : Config) (s : State) (k : KexInit) (payload : Bytes) : State :=
   let s := if s.exchange.isNone then beginExchange c s else s
+  let r := firstKexinitRefused s k
+  let s := r.2
+  if r.1 then disconnect s 2 else
   match s.exchange with
   | none => disconnect s 3
   | some x =>
@@ -881,8 +1164,10 @@ def receiveDh (c : Config) (s : State) (e : Int) : State :=
       if x.material.isSome || x.peer.isNone || x.pendingDh.isSome then disconnect s 2
       else if !x.ownSent then { s with exchange := some { x with pendingDh := some e } }
       else if s.peerIdentification.isNone then disconnect s 2
-      else
-        let p := groupPrime n.kex
+      else match kexOf n.kex with
+      | none => disconnect s 3
+      | some m =>
+        let p := groupPrime m
         -- RFC 8268 section 4 (updating RFC 4253 section 8): 1 < e < p-1 and 1 < f < p-1.
         -- The peer's e is checked before any exponentiation.
         if e ≤ 1 || (p : Int) - 1 ≤ e then disconnect s 3
@@ -894,9 +1179,9 @@ def receiveDh (c : Config) (s : State) (e : Int) : State :=
           else
             let k := c.crypto.modPow e.toNat y p
             let host := c.hostKey s.sendEpoch n.hostKey
-            let h := c.crypto.sha1 (exchangeFields c s x host e f k)
+            let h := c.crypto.hash m.hash (exchangeFields c s x host e f k)
             let sid := s.sessionId.getD h
-            { s with sessionId := some sid, randomIndex := s.randomIndex + 1, exchange := some { x with material := some (deriveMaterial c.crypto n k h sid) }, transportReady := s.transportReady ++
+            { s with sessionId := some sid, randomIndex := s.randomIndex + 1, exchange := some { x with material := some (deriveMaterial c.crypto m.hash n k h sid) }, transportReady := s.transportReady ++
                 [.kexdhReply host f (c.crypto.sign n.hostKey host h), .newkeys] }
 
 /-- RFC 4253 sections 7.3, 9: end bookkeeping only after both independent switches.
@@ -907,7 +1192,10 @@ def finishExchange (s : State) : State :=
   | none => s
 
 /-- RFC 4253 section 7.3: the received NEWKEYS uses the old receive epoch; subsequent
-packets use the new one even while our NEWKEYS is unsent. -/
+packets use the new one even while our NEWKEYS is unsent. Strict KEX section 3.3: the
+receive sequence restarts at zero (`Ssh.restart`). RFC 4344 section 3.1: the count of
+packets under the new keys starts here. RFC 8308 section 2.4: the client's first NEWKEYS
+makes its next packet the place of its EXT_INFO. -/
 def receiveNewkeys (s : State) : State :=
   match s.exchange with
   | none => disconnect s 2
@@ -915,42 +1203,161 @@ def receiveNewkeys (s : State) : State :=
     | none => disconnect s 2
     | some keys =>
       if x.receivedNewkeys || !x.replySent then disconnect s 2
-      else finishExchange { s with
-        receiveEpoch := s.receiveEpoch + 1,
-        receiveMaterial := some keys,
-        exchange := some { x with receivedNewkeys := true }
-      }
+      else
+        let sequence := Ssh.restart s.strict s.receiveSequence
+        finishExchange { s with
+          receiveEpoch := s.receiveEpoch + 1,
+          receiveSequence := sequence,
+          receiveKeysAt := sequence,
+          extInfo := extInfoAtNewkeys s.extInfo,
+          receiveMaterial := some keys,
+          exchange := some { x with receivedNewkeys := true }
+        }
+
+/-- RFC 4253 sections 7.1, 11: the handling of a received packet that is not a discarded
+guess. A service message waits in the inbox with its sequence number, whether service
+traffic was allowed, and whether it came as the client's EXT_INFO (RFC 8308 section 2.4,
+`placeOf`). -/
+def receiveMessage (c : Config) (s : State) (p : Received) (seq : UInt32) (e : ExtInfo) :
+    State :=
+  match p.message with
+  | .disconnect reason _ _ => stop s reason
+  | .ignore _ | .unimplemented _ => s
+  | .debug always text _ =>
+      if always then { s with notices := s.notices ++ [.display (c.codec.filterDisplay text)] }
+      else s
+  | .kexinit k => receiveKexinit c s k p.payload
+  | .kexdhInit e => receiveDh c s e
+  | .newkeys => receiveNewkeys s
+  | _ => { s with inbox := s.inbox ++ [⟨p, seq, mayReceiveService s, placeOf e p.message.number⟩] }
+
+/-- Strict KEX section 3.2: "implementations MUST terminate the connection if they receive
+a non-KEX message during the initial key exchange", which ends at the first NEWKEYS
+received. -/
+def strictRefuses (s : State) (n : Nat) : Bool :=
+  match s.strict with
+  | .off => false
+  | .on => s.receiveMaterial.isNone && !Ssh.initialKexMessage n
 
 /-- RFC 4253 sections 6.4, 7.1, 11: every integrity-checked packet advances the sequence.
 Wrong guesses precede decoding/dispatch and are silent. The adapter supplies a
 placeholder unrecognized message if that payload has no decode; the guessed packet's
-payload is never interpreted. -/
-def receive (c : Config) (s : State) (p : Received) : State :=
+payload is never interpreted. Strict KEX section 3.2: a message outside the exchange
+before the first NEWKEYS ends the connection (`strictRefuses`). RFC 8308 section 2.4: the
+packet takes the place it came in (`extInfoAfter`). -/
+def receivePacket (c : Config) (s : State) (p : Received) : State :=
   let seq := s.receiveSequence
   let s := { s with receiveSequence := s.receiveSequence + 1 }
+  if strictRefuses s p.message.number then disconnect s 2 else
+  let e := s.extInfo
+  let s := { s with extInfo := extInfoAfter e }
   match s.exchange with
   | some x =>
     if x.skipNext then { s with exchange := some { x with skipNext := false } }
-    else match p.message with
-      | .disconnect reason _ _ => stop s reason
-      | .ignore _ | .unimplemented _ => s
-      | .debug always text _ =>
-          if always then { s with notices := s.notices ++ [.display (c.codec.filterDisplay text)] }
-          else s
-      | .kexinit k => receiveKexinit c s k p.payload
-      | .kexdhInit e => receiveDh c s e
-      | .newkeys => receiveNewkeys s
-      | _ => { s with inbox := s.inbox ++ [⟨p, seq, mayReceiveService s⟩] }
-  | none => match p.message with
-    | .disconnect reason _ _ => stop s reason
-    | .ignore _ | .unimplemented _ => s
-    | .debug always text _ =>
-        if always then { s with notices := s.notices ++ [.display (c.codec.filterDisplay text)] }
-        else s
-    | .kexinit k => receiveKexinit c s k p.payload
-    | .kexdhInit e => receiveDh c s e
-    | .newkeys => receiveNewkeys s
-    | _ => { s with inbox := s.inbox ++ [⟨p, seq, mayReceiveService s⟩] }
+    else receiveMessage c s p seq e
+  | none => receiveMessage c s p seq e
+
+/-- RFC 4253 section 9, RFC 4344 section 3.1: after a received packet, an exchange starts if
+the connection is live, rekeying is due and none is running. It changes only the exchange,
+the draw counter and the transport queue (`beginExchange`). -/
+def rekeyOnReceipt (c : Config) (s : State) : State :=
+  if !s.closed && rekeyDue s && s.exchange.isNone then beginExchange c s else s
+
+section RekeyOnReceipt
+variable (c : Config) (s : State)
+@[simp] theorem rekeyOnReceipt_closed : (rekeyOnReceipt c s).closed = s.closed := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_inbox : (rekeyOnReceipt c s).inbox = s.inbox := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_notices : (rekeyOnReceipt c s).notices = s.notices := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_output : (rekeyOnReceipt c s).output = s.output := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_ready : (rekeyOnReceipt c s).ready = s.ready := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_channels : (rekeyOnReceipt c s).channels = s.channels := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_openings : (rekeyOnReceipt c s).openings = s.openings := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_peerIdentification :
+    (rekeyOnReceipt c s).peerIdentification = s.peerIdentification := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_identificationSent :
+    (rekeyOnReceipt c s).identificationSent = s.identificationSent := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_sendSequence :
+    (rekeyOnReceipt c s).sendSequence = s.sendSequence := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_sendEpoch : (rekeyOnReceipt c s).sendEpoch = s.sendEpoch := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_sentUnderKeys :
+    (rekeyOnReceipt c s).sentUnderKeys = s.sentUnderKeys := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_sendMaterial :
+    (rekeyOnReceipt c s).sendMaterial = s.sendMaterial := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_receiveMaterial :
+    (rekeyOnReceipt c s).receiveMaterial = s.receiveMaterial := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_receiveEpoch :
+    (rekeyOnReceipt c s).receiveEpoch = s.receiveEpoch := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_receiveSequence :
+    (rekeyOnReceipt c s).receiveSequence = s.receiveSequence := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_auth : (rekeyOnReceipt c s).auth = s.auth := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_service : (rekeyOnReceipt c s).service = s.service := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_sessionId : (rekeyOnReceipt c s).sessionId = s.sessionId := by
+  unfold rekeyOnReceipt; split <;> rfl
+@[simp] theorem rekeyOnReceipt_unaccounted :
+    (rekeyOnReceipt c s).unaccounted = s.unaccounted := by
+  unfold rekeyOnReceipt; split <;> rfl
+
+/-- With no keys to send under, no rekey is due. -/
+theorem rekeyOnReceipt_unkeyed (h : s.sendMaterial = none) : rekeyOnReceipt c s = s := by
+  simp [rekeyOnReceipt, rekeyDue, h]
+
+/-- With an exchange running, no new one starts. -/
+theorem rekeyOnReceipt_busy (h : s.exchange.isSome) : rekeyOnReceipt c s = s := by
+  cases hx : s.exchange with
+  | none => simp [hx] at h
+  | some _ => simp [rekeyOnReceipt, hx]
+
+/-- A closed connection starts nothing. -/
+theorem rekeyOnReceipt_stopped (h : s.closed = true) : rekeyOnReceipt c s = s := by
+  simp [rekeyOnReceipt, h]
+end RekeyOnReceipt
+
+/-- RFC 4253 sections 6.4, 7.1, 9, 11 and RFC 4344 section 3.1: take the packet, then
+start an exchange if rekeying is now due (more than 2^31 packets received under the
+current keys among the reasons), without waiting for a send or a tick. -/
+def receive (c : Config) (s : State) (p : Received) : State :=
+  rekeyOnReceipt c (receivePacket c s p)
+
+/-- The three outcomes of `receivePacket`: the strict KEX refusal, the skipped guess, and the
+dispatch of the message on the state with the sequence advanced and the place taken. -/
+theorem receivePacket_cases (c : Config) (s : State) (p : Received) (P : State → Prop)
+    (refused : P (disconnect { s with receiveSequence := s.receiveSequence + 1 } 2))
+    (skipped : ∀ x, s.exchange = some x → x.skipNext = true →
+      P { s with receiveSequence := s.receiveSequence + 1, extInfo := extInfoAfter s.extInfo,
+                 exchange := some { x with skipNext := false } })
+    (taken : P (receiveMessage c
+      { s with receiveSequence := s.receiveSequence + 1, extInfo := extInfoAfter s.extInfo }
+      p s.receiveSequence s.extInfo)) :
+    P (receivePacket c s p) := by
+  unfold receivePacket
+  dsimp only
+  split
+  · exact refused
+  · cases hx : s.exchange with
+    | none => rw [hx] at taken; exact taken
+    | some x =>
+      dsimp only
+      cases hs : x.skipNext
+      · simp only [Bool.false_eq_true, ↓reduceIte]; rw [hx] at taken; exact taken
+      · simp only [↓reduceIte]; exact skipped x hx hs
 
 /-- RFC 4252 sections 5, 7-9: the exact method name, independent of variants. -/
 def methodName : AuthMethod → Bytes := Ssh.methodName
@@ -1457,7 +1864,11 @@ def process (c : Config) (s : State) : State :=
     else if s.auth.accepted && 50 ≤ m.number && m.number ≤ 79 then s
     else match m with
     | .unrecognized _ _ =>
-        if 80 ≤ m.number && activeService s != some («name» "ssh-connection") then
+        -- RFC 8308 sections 2.2, 2.5: the client's EXT_INFO is taken. This server
+        -- implements no extension, so every name in it is unrecognized and ignored with
+        -- its value.
+        if p.place = .extInfo then s
+        else if 80 ≤ m.number && activeService s != some («name» "ssh-connection") then
           { s with notices := s.notices ++ [.serviceMessage ((activeService s).getD []) p.packet.payload] }
         else { s with transportReady := s.transportReady ++ [.unimplemented p.sequence] }
     | .serviceRequest n =>
@@ -1498,6 +1909,8 @@ def sentEffects (c : Config) (s : State) (m : Message) : State :=
     | none => s
     | some x => finishExchange { s with
       sendEpoch := s.sendEpoch + 1,
+      -- Strict KEX section 3.3: the send sequence restarts at zero.
+      sendSequence := Ssh.restart s.strict s.sendSequence,
       sendMaterial := x.material,
       keySince := s.now,
       transmitted := 0,
@@ -2359,11 +2772,12 @@ package's function for its standard. Randomness of cookies, exponents and
 fake X11 cookies is a property of the source, not of one value, and is not
 stated here (protocol spec, `Prims`). -/
 structure ServiceObligations (P : Ssh.Prims) (c : Config) : Prop where
-  /-- RFC 4253 sections 7.2, 8: SHA-1 of the fields' encoding. -/
-  sha1 : ∀ fs, c.crypto.sha1 fs = P.sha1 (encodeFields fs)
+  /-- RFC 4253 sections 7.2, 8, RFC 8268 section 3: the named hash (SHA-1 or SHA-256) of
+  the fields' encoding. -/
+  hash : ∀ alg fs, c.crypto.hash alg fs = alg.run P (encodeFields fs)
   /-- RFC 4253 sections 6.6, 8: the host signs H with the private key of each
   configured host key, in that key algorithm's signature format. -/
-  sign : ∀ epoch alg h, alg ∈ Ssh.rfc4253KeyAlgs → c.hostKey epoch alg ≠ [] →
+  sign : ∀ epoch alg h, alg ∈ Ssh.signingKeyAlgs → c.hostKey epoch alg ≠ [] →
     Ssh.SignatureVerifies P alg (c.hostKey epoch alg) (c.crypto.sign alg (c.hostKey epoch alg) h) h
   /-- RFC 4252 sections 7, 9: an authentication signature verifies exactly
   when `AuthSigVerifies` holds over the signed fields' encoding. -/
@@ -2386,14 +2800,15 @@ structure ServiceObligations (P : Ssh.Prims) (c : Config) : Prop where
 
 /-- RFC 4253 section 8: the engine's exchange hash is the protocol's, with
 V_C the peer's identification, V_S the configured one, I_C the peer's
-KEXINIT payload as received and I_S the encoding of the engine's offer. -/
+KEXINIT payload as received and I_S the encoding of the engine's offer, under
+the method's hash `alg`. -/
 theorem exchangeFields_hash {P : Ssh.Prims} {c : Config} (h : ServiceObligations P c)
-    {s : State} {x : Exchange} {vC : Identification} (hv : s.peerIdentification = some vC)
-    (host : Bytes) (e f k : Int) :
-    c.crypto.sha1 (exchangeFields c s x host e f k) =
-      Ssh.exchangeHash P.sha1 vC c.identification x.peerPayload
+    (alg : Ssh.HashAlg) {s : State} {x : Exchange} {vC : Identification}
+    (hv : s.peerIdentification = some vC) (host : Bytes) (e f k : Int) :
+    c.crypto.hash alg (exchangeFields c s x host e f k) =
+      Ssh.exchangeHash (alg.run P) vC c.identification x.peerPayload
         (Ssh.encodeMsg (.kexinit x.own)) host e f k := by
-  simp [exchangeFields, hv, h.sha1, h.identificationBody, h.kexPayload, encodeFields,
+  simp [exchangeFields, hv, h.hash, h.identificationBody, h.kexPayload, encodeFields,
     fieldBytes, Ssh.exchangeHash, Ssh.exchangeHashInput, List.append_assoc]
 
 /-- RFC 4252 section 7: the engine's publickey fields encode to the
@@ -2432,32 +2847,34 @@ def epochOf : Option Material → Ssh.Dir → Option Ssh.EpochState
       let z ← Ssh.compAlgOf zn
       pure ⟨c, a, z, keys.iv, keys.encryption, keys.integrity⟩
 
-theorem extendKey_prefix (cr : Crypto) (k : Int) (h : Bytes) :
-    ∀ n acc, acc <+: extendKey cr k h n acc
+theorem extendKey_prefix (cr : Crypto) (alg : Ssh.HashAlg) (k : Int) (h : Bytes) :
+    ∀ n acc, acc <+: extendKey cr alg k h n acc
   | 0, _ => List.prefix_refl _
-  | n + 1, acc => (List.prefix_append acc _).trans (extendKey_prefix cr k h n _)
+  | n + 1, acc => (List.prefix_append acc _).trans (extendKey_prefix cr alg k h n _)
 
-/-- With the protocol's SHA-1, the protocol's extension, which stops once
+/-- With the protocol's hash, the protocol's extension, which stops once
 it has enough bytes, is a prefix of the engine's, which runs its full
 count. -/
-theorem extendKey_agrees {P : Ssh.Prims} {cr : Crypto}
-    (hsha : ∀ fs, cr.sha1 fs = P.sha1 (encodeFields fs)) (k : Int) (h : Bytes) (need : Nat) :
-    ∀ fuel n acc, fuel ≤ n → Ssh.extendKey P.sha1 k h need fuel acc <+: extendKey cr k h n acc
-  | 0, n, acc, _ => by simpa [Ssh.extendKey] using extendKey_prefix cr k h n acc
+theorem extendKey_agrees {P : Ssh.Prims} {cr : Crypto} {alg : Ssh.HashAlg}
+    (hsha : ∀ fs, cr.hash alg fs = alg.run P (encodeFields fs)) (k : Int) (h : Bytes)
+    (need : Nat) :
+    ∀ fuel n acc, fuel ≤ n →
+      Ssh.extendKey (alg.run P) k h need fuel acc <+: extendKey cr alg k h n acc
+  | 0, n, acc, _ => by simpa [Ssh.extendKey] using extendKey_prefix cr alg k h n acc
   | fuel + 1, 0, _, hle => absurd hle (by omega)
   | fuel + 1, n + 1, acc, hle => by
     simp only [Ssh.extendKey, extendKey]
     split
-    · exact (List.prefix_append acc _).trans (extendKey_prefix cr k h n _)
+    · exact (List.prefix_append acc _).trans (extendKey_prefix cr alg k h n _)
     · have := extendKey_agrees hsha k h need fuel n
-        (acc ++ P.sha1 (Ssh.encMpint k ++ h ++ acc)) (by omega)
+        (acc ++ alg.run P (Ssh.encMpint k ++ h ++ acc)) (by omega)
       simpa [hsha, encodeFields, fieldBytes, List.append_assoc] using this
 
 /-- The protocol's extension yields at least `need` bytes when every hash
 output is nonempty. -/
-theorem extendKey_length {P : Ssh.Prims} (hlen : ∀ b, 0 < (P.sha1 b).length) (k : Int)
-    (h : Bytes) (need : Nat) :
-    ∀ fuel acc, need ≤ acc.length + fuel → need ≤ (Ssh.extendKey P.sha1 k h need fuel acc).length
+theorem extendKey_length {hash : Ssh.Bytes → Ssh.Bytes} (hlen : ∀ b, 0 < (hash b).length)
+    (k : Int) (h : Bytes) (need : Nat) :
+    ∀ fuel acc, need ≤ acc.length + fuel → need ≤ (Ssh.extendKey hash k h need fuel acc).length
   | 0, acc, hn => by simpa [Ssh.extendKey] using hn
   | fuel + 1, acc, hn => by
     simp only [Ssh.extendKey]
@@ -2468,40 +2885,46 @@ theorem extendKey_length {P : Ssh.Prims} (hlen : ∀ b, 0 < (P.sha1 b).length) (
       simp only [List.length_append]
       omega
 
-/-- RFC 4253 section 7.2: the engine's key derivation is the protocol's. -/
-theorem deriveKey_agrees {P : Ssh.Prims} {cr : Crypto}
-    (hsha : ∀ fs, cr.sha1 fs = P.sha1 (encodeFields fs)) (hlen : ∀ b, 0 < (P.sha1 b).length)
+/-- RFC 4253 section 7.2: the engine's key derivation is the protocol's, with the same
+hash. -/
+theorem deriveKey_agrees {P : Ssh.Prims} {cr : Crypto} {alg : Ssh.HashAlg}
+    (hsha : ∀ fs, cr.hash alg fs = alg.run P (encodeFields fs))
+    (hlen : ∀ b, 0 < (alg.run P b).length)
     (k : Int) (h sid : Bytes) (letter : UInt8) (n : Nat) :
-    deriveKey cr k h sid letter n = Ssh.deriveKey P.sha1 k h letter sid n := by
-  have hfirst : cr.sha1 [.mpint k, .raw h, .byte letter, .raw sid] =
-      P.sha1 (Ssh.encMpint k ++ h ++ [letter] ++ sid) := by
+    deriveKey cr alg k h sid letter n = Ssh.deriveKey (alg.run P) k h letter sid n := by
+  have hfirst : cr.hash alg [.mpint k, .raw h, .byte letter, .raw sid] =
+      alg.run P (Ssh.encMpint k ++ h ++ [letter] ++ sid) := by
     simp [hsha, encodeFields, fieldBytes, List.append_assoc]
   unfold deriveKey Ssh.deriveKey
   rw [hfirst]
   obtain ⟨t, ht⟩ := extendKey_agrees hsha k h n n n
-    (P.sha1 (Ssh.encMpint k ++ h ++ [letter] ++ sid)) (Nat.le_refl n)
-  have hl := extendKey_length hlen k h n n (P.sha1 (Ssh.encMpint k ++ h ++ [letter] ++ sid))
+    (alg.run P (Ssh.encMpint k ++ h ++ [letter] ++ sid)) (Nat.le_refl n)
+  have hl := extendKey_length hlen k h n n (alg.run P (Ssh.encMpint k ++ h ++ [letter] ++ sid))
     (by omega)
   rw [← ht, List.take_append_of_le_length hl]
 
 /-- RFC 4253 sections 7.2, 7.3: the material the engine derives in an
-exchange with a DH method of section 8 is, in each direction, the epoch
-the protocol derives from that exchange's K and H (`Ssh.epochFromKex`). So
-the adapter's obligations below, stated over the protocol's key epochs,
-can be met with the engine's own materials. -/
+exchange with a DH method of section 8 or RFC 9142 section 3.2.2, under that
+method's hash, is, in each direction, the epoch the protocol derives from
+that exchange's K and H (`Ssh.epochFromKex`). So the adapter's obligations
+below, stated over the protocol's key epochs, can be met with the engine's
+own materials. -/
 theorem deriveMaterial_epoch {P : Ssh.Prims} {cr : Crypto}
-    (hsha : ∀ fs, cr.sha1 fs = P.sha1 (encodeFields fs)) (hlen : ∀ b, 0 < (P.sha1 b).length)
-    {n : Negotiated} (hk : (Ssh.dhGroupOf n.kex).isSome = true) (k : Int) (h sid : Bytes)
+    (hsha : ∀ alg fs, cr.hash alg fs = alg.run P (encodeFields fs))
+    (hlen : ∀ (alg : Ssh.HashAlg) b, 0 < (alg.run P b).length)
+    {n : Negotiated} {m : Kex} (hk : kexOf n.kex = some m) (k : Int) (h sid : Bytes)
     (d : Ssh.Dir) :
-    epochOf (some (deriveMaterial cr n k h sid)) d = Ssh.epochFromKex P sid d ⟨n, k, h⟩ := by
-  obtain ⟨G, hG⟩ := Option.isSome_iff_exists.mp hk
-  have hhash : Ssh.kexHashOf P n.kex = some P.sha1 := by simp [Ssh.kexHashOf, hG]
+    epochOf (some (deriveMaterial cr m.hash n k h sid)) d =
+      Ssh.epochFromKex P sid d ⟨n, k, h⟩ := by
+  obtain ⟨G, hG, _, _, _, hGh⟩ := kexOf_group hk
+  have hhash : Ssh.kexHashOf P n.kex = some (m.hash.run P) := by
+    simp [Ssh.kexHashOf, hG, hGh]
   cases d <;>
   · simp only [epochOf, Ssh.epochFromKex, hhash, deriveMaterial, Ssh.dirAlgNames,
       Ssh.dirLetters]
     cases Ssh.cipherAlgOf _ <;> cases Ssh.macAlgOf _ <;> cases Ssh.compAlgOf _ <;>
-      simp [deriveKey_agrees hsha hlen, Ssh.ivC2S, Ssh.ivS2C, Ssh.encKeyC2S,
-        Ssh.encKeyS2C, Ssh.macKeyC2S, Ssh.macKeyS2C]
+      simp [deriveKey_agrees (hsha m.hash) (hlen m.hash), Ssh.ivC2S, Ssh.ivS2C,
+        Ssh.encKeyC2S, Ssh.encKeyS2C, Ssh.macKeyC2S, Ssh.macKeyS2C]
 
 /-- The materials of a direction's epochs 1, 2, ... are the protocol's
 epochs for the key exchange outputs `kexes`. -/

@@ -31,7 +31,8 @@ variable {B N M A W : Type}
 /-- The engine state as the tuple the translated loops return. -/
 def stateTuple (s : engine.Ssh B W A N M) :=
   (s.closed, s.identification_sent, s.send_sequence, s.receive_sequence, s.unaccounted,
-    s.send_epoch, s.receive_epoch, s.transmitted, s.sent_under_keys, s.now, s.key_since,
+    s.send_epoch, s.receive_epoch, s.transmitted, s.sent_under_keys, s.receive_keys_at, s.strict,
+    s.ext_info, s.now, s.key_since,
     s.random_index, s.output,
     s.ready, s.transport_ready, s.inbox, s.notices, s.channels, s.send_material,
     s.receive_material, s.exchange, s.session_id, s.peer_identification, s.service, s.auth,
@@ -162,7 +163,7 @@ theorem drop_newest_loop_spec (bi : world.Bytes B) (wi : world.World W B N M)
       (∀ k (hk : k < fs.length), n ≤ k → forward m fs[k] ≠ target m addr port) →
       ∃ o' xs, connection.Ssh.drop_newest_remote_forward_loop bi wi ai s.closed
           s.identification_sent s.send_sequence s.receive_sequence s.unaccounted s.send_epoch
-          s.receive_epoch s.transmitted s.sent_under_keys s.now s.key_since s.random_index
+          s.receive_epoch s.transmitted s.sent_under_keys s.receive_keys_at s.strict s.ext_info s.now s.key_since s.random_index
           s.output s.ready s.transport_ready s.inbox s.notices s.channels s.send_material
           s.receive_material s.exchange s.session_id s.peer_identification s.service s.auth
           s.openings s.local_forwards s.remote_forwards s.global_in s.global_out s.spare
@@ -198,7 +199,8 @@ theorem drop_newest_loop_spec (bi : world.Bytes B) (wi : world.World W B N M)
           send_sequence := s.send_sequence, receive_sequence := s.receive_sequence,
           unaccounted := s.unaccounted, send_epoch := s.send_epoch,
           receive_epoch := s.receive_epoch, transmitted := s.transmitted,
-          sent_under_keys := s.sent_under_keys, now := s.now, key_since := s.key_since,
+          sent_under_keys := s.sent_under_keys, receive_keys_at := s.receive_keys_at,
+          strict := s.strict, ext_info := s.ext_info, now := s.now, key_since := s.key_since,
           random_index := s.random_index, output := s.output, ready := s.ready,
           transport_ready := s.transport_ready, inbox := s.inbox, notices := s.notices,
           channels := s.channels, send_material := s.send_material,

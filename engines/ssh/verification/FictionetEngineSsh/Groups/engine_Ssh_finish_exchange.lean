@@ -4,10 +4,12 @@ public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
-public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.engine_Ssh_material_copy
 public import FictionetEngineSsh.Groups.engine_PACKET_LIMIT
 public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
+public import FictionetEngineSsh.Groups.engine_restart
+public import FictionetEngineSsh.Groups.engine_ext_info_at_newkeys
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -77,12 +79,22 @@ def engine.Ssh.receive_newkeys
       { self with exchange := o } engine.PROTOCOL_ERROR
   | some _ =>
     let i ← self.receive_epoch + 1#u64
+    let i1 ← engine.restart self.strict self.receive_sequence
+    let ei ← engine.ext_info_at_newkeys self.ext_info
     let o1 ←
       match o with
       | none => ok none
       | some x => ok (some { x with received_newkeys := true })
     engine.Ssh.finish_exchange worldBytesInst worldWorldInst worldAccountsInst
-      { self with receive_epoch := i, receive_material := keys, exchange := o1
+      {
+        self
+          with
+          receive_sequence := i1,
+          receive_epoch := i,
+          receive_keys_at := i1,
+          ext_info := ei,
+          receive_material := keys,
+          exchange := o1
       }
 
 end fictionet_engine_ssh

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetEngineSsh.Groups.types_Method
 public import FictionetEngineSsh.Groups.world_Forward
 public import FictionetEngineSsh.Groups.world_Field
+public import FictionetEngineSsh.Groups.world_HashAlg
 public import FictionetEngineSsh.Groups.world_Group
 public import FictionetEngineSsh.Groups.types_TerminalMode
 public import FictionetEngineSsh.Groups.types_ChanReq
@@ -50,10 +51,10 @@ structure world.World (Self : Type _) (B : Type _) (Self_Num : Type _)
   dh_public : Self → world.Group → Std.U64 → Result Self_Num
   dh_shared : Self → world.Group → Std.U64 → Self_Num → Result Self_Num
   dh_in_range : Self → world.Group → Self_Num → Result Bool
-  hash : Self → Slice (world.Field B Self_Num) → Result B
+  hash : Self → world.HashAlg → Slice (world.Field B Self_Num) → Result B
   sign : Self → B → B → B → Result B
-  material : Self → types.Negotiated B → Self_Num → B → B → Result
-    Self_Material
+  material : Self → world.HashAlg → types.Negotiated B → Self_Num → B
+    → B → Result Self_Material
   clone_num : Self → Self_Num → Result Self_Num
   clone_material : Self → Self_Material → Result Self_Material
   negotiated : Self → Self_Material → Result (types.Negotiated B)

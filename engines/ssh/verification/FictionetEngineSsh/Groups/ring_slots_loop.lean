@@ -8,7 +8,7 @@ public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_Opening
 public import FictionetEngineSsh.Groups.engine_Segment
 public import FictionetEngineSsh.Groups.engine_PendingRequest
-public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_pop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

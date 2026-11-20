@@ -19,22 +19,11 @@ theorem begin_nonKex (c : Config) (s : State) :
 theorem dh_nonKex (c : Config) (s : State) (e : Int) :
     (receiveDh c s e).transportReady.countP nonKex ≤ s.transportReady.countP nonKex := by
   unfold receiveDh
-  split
-  · simp
-  · split
-    · simp
-    · split
-      · simp
-      · split
-        · exact Nat.le_refl _
-        · split
-          · simp
-          · dsimp only
-            split
-            · simp
-            · split
-              · simp
-              · simp [List.countP_append, nonKex, isKex, isReply, isNewkeys]
+  repeat' first
+    | (simp; done)
+    | (simp [List.countP_append, nonKex, isKex, isReply, isNewkeys]; done)
+    | split
+    | dsimp only
 
 theorem kexinit_nonKex (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
     (receiveKexinit c s k payload).transportReady.countP nonKex ≤ s.transportReady.countP nonKex := by
@@ -46,13 +35,10 @@ theorem kexinit_nonKex (c : Config) (s : State) (k : KexInit) (payload : Bytes) 
   unfold receiveKexinit
   dsimp only
   generalize (if s.exchange.isNone then beginExchange c s else s) = u at base ⊢
-  split
-  · simp
-  · split
-    · simp
-    · split
-      · simp
-      · exact Nat.le_of_eq base
+  repeat' first
+    | (simp; done)
+    | (apply Nat.le_of_eq; simpa using base)
+    | split
 
 theorem newkeys_nonKex (s : State) :
     (receiveNewkeys s).transportReady.countP nonKex ≤ s.transportReady.countP nonKex := by
@@ -64,29 +50,35 @@ section
 attribute [local irreducible] SshSpec.receiveKexinit SshSpec.receiveDh SshSpec.receiveNewkeys
   SshSpec.stop
 
+theorem receiveMessage_nonKex (c : Config) (s : State) (p : Received) (seq : UInt32)
+    (e : ExtInfo) :
+    (receiveMessage c s p seq e).transportReady.countP nonKex ≤ s.transportReady.countP nonKex := by
+  rcases p with ⟨m, payload⟩
+  cases m <;> simp only [receiveMessage]
+  all_goals first
+    | exact Nat.le_refl _
+    | (rw [stop_transportReady]; exact Nat.zero_le _)
+    | exact kexinit_nonKex c _ _ _
+    | exact dh_nonKex c _ _
+    | exact newkeys_nonKex _
+    | (split <;> exact Nat.le_refl _)
+
+/-- RFC 4253 section 9, RFC 4344 section 3.1: a rekey on receipt adds only its KEXINIT, an
+exchange packet. -/
 theorem receive_nonKex (c : Config) (s : State) (p : Received) :
     (SshSpec.receive c s p).transportReady.countP nonKex ≤ s.transportReady.countP nonKex := by
-  unfold SshSpec.receive
-  dsimp only
+  have packet : (receivePacket c s p).transportReady.countP nonKex ≤
+      s.transportReady.countP nonKex := by
+    apply receivePacket_cases c s p
+      (fun t => t.transportReady.countP nonKex ≤ s.transportReady.countP nonKex)
+    · simp only [disconnect_transportReady]; exact Nat.zero_le _
+    · intro _ _ _; exact Nat.le_refl _
+    · exact receiveMessage_nonKex _ _ _ _ _
+  rw [SshSpec.receive]
+  unfold rekeyOnReceipt
   split
-  · split
-    · exact Nat.le_refl _
-    · cases p.message <;> dsimp only
-      all_goals first
-        | exact Nat.le_refl _
-        | (rw [stop_transportReady]; exact Nat.zero_le _)
-        | exact kexinit_nonKex c _ _ _
-        | exact dh_nonKex c _ _
-        | exact newkeys_nonKex _
-        | (split <;> exact Nat.le_refl _)
-  · cases p.message <;> dsimp only
-    all_goals first
-      | exact Nat.le_refl _
-      | (rw [stop_transportReady]; exact Nat.zero_le _)
-      | exact kexinit_nonKex c _ _ _
-      | exact dh_nonKex c _ _
-      | exact newkeys_nonKex _
-      | (split <;> exact Nat.le_refl _)
+  · rw [begin_nonKex]; exact packet
+  · exact packet
 
 end
 
@@ -252,15 +244,20 @@ structure FloodFields (c : Config) (s : State) (n : Nat) : Prop where
   notices : s.notices = []
   ready : s.ready = []
   length : s.transportReady.length = n
+  quiet : s.strict = .off
+  unkeyed : s.sendMaterial = none
+  place : s.extInfo = .notOffered
 
 theorem flood_fields (c : Config) (n : Nat) : FloodFields c (replyFlood c n) n := by
   induction n with
-  | zero => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  | zero => exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | succ n ih =>
-    obtain ⟨live, peer, ours, idle, auth, busy, inbox, notices, ready, length⟩ := ih
+    obtain ⟨live, peer, ours, idle, auth, busy, inbox, notices, ready, length, quiet, unkeyed,
+      place⟩ := ih
     constructor <;> simp [replyFlood, SshSpec.receive, process, unknown, idle,
       auth, inbox, Message.number, Ssh.msgNum, Ssh.encodeMsg, live, peer, ours,
-      busy, notices, ready, length]
+      busy, notices, ready, length, quiet, unkeyed, place, rekeyOnReceipt, rekeyDue, receivePacket,
+      strictRefuses, receiveMessage, extInfoAfter, placeOf]
 
 /-- The old processing rule, paired with the current bounded receive rule.
 Thus bounding only the inbox does not fix this execution. -/
@@ -280,17 +277,20 @@ theorem receive_enabled (c : Config) (valid : c.Valid) (n : Nat) :
 theorem pending_live (c : Config) (n : Nat) :
     (SshSpec.receive c (replyFlood c n) unknown).closed = false := by
   have h := flood_fields c n
-  simp [SshSpec.receive, unknown, h.idle, h.live]
+  simp [SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+    receiveMessage, extInfoAfter, placeOf, unknown, h.idle, h.quiet, h.unkeyed, h.place, h.live]
 
 theorem pending_enabled (c : Config) (n : Nat) :
     processEnabled (SshSpec.receive c (replyFlood c n) unknown) = true := by
   have h := flood_fields c n
-  simp [SshSpec.receive, unknown, h.idle, h.inbox, h.busy, processEnabled]
+  simp [SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+    receiveMessage, extInfoAfter, placeOf, unknown, h.idle, h.quiet, h.unkeyed, h.place, h.inbox, h.busy, processEnabled]
 
 theorem pending_length (c : Config) (n : Nat) :
     (SshSpec.receive c (replyFlood c n) unknown).transportReady.length = n := by
   have h := flood_fields c n
-  simp [SshSpec.receive, unknown, h.idle, h.length]
+  simp [SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+    receiveMessage, extInfoAfter, placeOf, unknown, h.idle, h.quiet, h.unkeyed, h.place, h.length]
 
 theorem legacy_flood (c : Config) (valid : c.Valid) (n : Nat) :
     Relation.ReflTransGen (LegacyRound c) (identified c) (replyFlood c n) := by
@@ -317,16 +317,21 @@ theorem admitted_prefix (c : Config) (valid : c.Valid) (n : Nat)
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, notices, _, _, batch, _⟩ := id valid
     exact received.tail ⟨_, _, Transition.step _ _ _ valid (.process _ (pending_live c n)
       (pending_enabled c n) (by unfold transportRoom; rw [pending_length]; omega)
-      (by simpa [readyBatchRoom, SshSpec.receive, unknown, h.idle, h.ready] using batch)
-      (by simpa [noticeRoom, SshSpec.receive, unknown, h.idle, h.notices] using notices)
-      (by simp [bufferFull, SshSpec.receive, unknown, h.idle, h.inbox])
-      (by simp [requestFull, SshSpec.receive, unknown, h.idle, h.inbox]))⟩
+      (by simpa [readyBatchRoom, SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+    receiveMessage, extInfoAfter, placeOf, unknown, h.idle, h.quiet, h.unkeyed, h.place, h.ready] using batch)
+      (by simpa [noticeRoom, SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+    receiveMessage, extInfoAfter, placeOf, unknown, h.idle, h.quiet, h.unkeyed, h.place, h.notices] using notices)
+      (by simp [bufferFull, SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+    receiveMessage, extInfoAfter, placeOf, unknown, h.idle, h.quiet, h.unkeyed, h.place, h.inbox])
+      (by simp [requestFull, SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+    receiveMessage, extInfoAfter, placeOf, unknown, h.idle, h.quiet, h.unkeyed, h.place, h.inbox]))⟩
 
 theorem pending_message (c : Config) (n : Nat) :
     (SshSpec.receive c (replyFlood c n) unknown).inbox =
-      [⟨unknown, (replyFlood c n).receiveSequence, mayReceiveService (replyFlood c n)⟩] := by
+      [⟨unknown, (replyFlood c n).receiveSequence, mayReceiveService (replyFlood c n), .other⟩] := by
   have h := flood_fields c n
-  simp [SshSpec.receive, unknown, h.idle, h.inbox, mayReceiveService]
+  simp [SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+    receiveMessage, extInfoAfter, placeOf, unknown, h.idle, h.quiet, h.unkeyed, h.place, h.inbox, mayReceiveService]
 
 /-- At capacity the next unknown message stays pending. The excess-data
 error alternative cannot consume it, and process is not a refused API call. -/

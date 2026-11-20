@@ -23,6 +23,17 @@ def groupPrime : world.Group → Nat
   | .One => Ssh.oakleyGroup2Prime
   | .Fourteen => Ssh.oakleyGroup14Prime
 
+/-- RFC 4253 sections 7.2, 8, RFC 8268 section 3: the hash a method names. -/
+def hashAlg : world.HashAlg → Ssh.HashAlg
+  | .Sha1 => .sha1
+  | .Sha256 => .sha256
+
+/-- The method of the translation as the spec's. -/
+def kexMethod : world.Kex → SshSpec.Kex
+  | .Group1Sha1 => .group1Sha1
+  | .Group14Sha1 => .group14Sha1
+  | .Group14Sha256 => .group14Sha256
+
 /-- RFC 4253 section 8: the private exponent `y` of draw `draw` of this
 connection, for the group order q = (p - 1) / 2. -/
 def exponent (c : SshSpec.Config) (g : world.Group) (draw : Std.U64) : Nat :=
@@ -85,11 +96,13 @@ structure Laws (bi : world.Bytes B) (wi : world.World W B N M) (ai : world.Accou
   -- RFC 8268 section 4.
   dhInRange : ∀ g x, wi.dh_in_range w g x =
     ok (decide (1 < m.num x ∧ m.num x < (groupPrime g : Int) - 1))
-  hash : ∀ fs, ∃ b, wi.hash w fs = ok b ∧ m.bytes b = c.crypto.sha1 (fs.val.map (field m))
+  hash : ∀ alg fs, ∃ b, wi.hash w alg fs = ok b ∧
+    m.bytes b = c.crypto.hash (hashAlg alg) (fs.val.map (field m))
   sign : ∀ alg key h, Fits (c.crypto.sign (m.bytes alg) (m.bytes key) (m.bytes h)) → ∃ b,
     wi.sign w alg key h = ok b ∧ m.bytes b = c.crypto.sign (m.bytes alg) (m.bytes key) (m.bytes h)
-  material : ∀ n k h sid, ∃ x, wi.material w n k h sid = ok x ∧
-    m.material x = SshSpec.deriveMaterial c.crypto (negotiated m n) (m.num k) (m.bytes h)
+  material : ∀ alg n k h sid, ∃ x, wi.material w alg n k h sid = ok x ∧
+    m.material x = SshSpec.deriveMaterial c.crypto (hashAlg alg) (negotiated m n) (m.num k)
+      (m.bytes h)
       (m.bytes sid)
   cloneNum : ∀ x, wi.clone_num w x = ok x
   cloneMaterial : ∀ x, wi.clone_material w x = ok x

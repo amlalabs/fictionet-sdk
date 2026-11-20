@@ -192,9 +192,9 @@ noncomputable def check (s : State) : Input → Bool
       decide (readyBatchRoom config s) && decide (noticeRoom config s)
   | .rekey => !s.closed && s.identificationSent && s.exchange.isNone
   | .flushTransport => !s.closed && decide (outputRoom config s) && decide (noticeRoom config s) &&
-      s.unaccounted.isNone && flushable s s.transportReady (transportSendAllowed s)
+      s.unaccounted.isNone && !keysSpent s && flushable s s.transportReady (transportSendAllowed s)
   | .flushService => !s.closed && decide (outputRoom config s) && decide (noticeRoom config s) &&
-      s.unaccounted.isNone && maySendService s && flushable s s.ready (fun _ => true)
+      s.unaccounted.isNone && !keysSpent s && maySendService s && flushable s s.ready (fun _ => true)
   | .transmitted e _ => !s.closed && s.unaccounted == some e
   | .answerOpen id _ reason => match s.openings.find? (fun o => o.localId == id) with
     | some o => !s.closed && decide (readyRoom config s) && o.peer.isSome &&
@@ -270,12 +270,14 @@ theorem check_sound {s : State} {i : Input} (h : check s i = true) :
     simp only [check, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq,
       Option.isNone_iff_eq_none] at h
     obtain ⟨m, tail, head, allowed, valid, fits⟩ := flushable_sound h.2
-    exact .flushTransport s m tail h.1.1.1.1 h.1.1.1.2 h.1.1.2 h.1.2 head allowed valid fits
+    exact .flushTransport s m tail h.1.1.1.1.1 h.1.1.1.1.2 h.1.1.1.2 h.1.1.2 head h.1.2 allowed valid
+      fits
   | flushService =>
     simp only [check, Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq,
       Option.isNone_iff_eq_none] at h
     obtain ⟨m, tail, head, _, valid, fits⟩ := flushable_sound h.2
-    exact .flushService s m tail h.1.1.1.1.1 h.1.1.1.1.2 h.1.1.1.2 h.1.1.2 head h.1.2 valid fits
+    exact .flushService s m tail h.1.1.1.1.1.1 h.1.1.1.1.1.2 h.1.1.1.1.2 h.1.1.1.2 head h.1.1.2
+      h.1.2 valid fits
   | transmitted e b =>
     simp only [check, Bool.and_eq_true, Bool.not_eq_true', beq_iff_eq] at h
     exact .transmitted s e b h.1 h.2

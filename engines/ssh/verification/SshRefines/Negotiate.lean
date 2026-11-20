@@ -4,9 +4,9 @@ import SshRefines.Names
 
 `contains_spec`: whether a name list holds a name. `choose_spec` and
 `chosen_spec`: the client's first admitted name that the server also lists,
-as `Ssh.chooseFirst` of the admitted client names. `is_dh_kex_spec` and
-`is_rfc4253_key_spec`: the two admission tests (`Ssh.dhGroupOf`,
-`Ssh.rfc4253KeyAlgs`). `negotiate_spec`: `engine.negotiate` is
+as `Ssh.chooseFirst` of the admitted client names. `kex_of_spec` and
+`is_signing_key_spec`: the two admission tests (`Ssh.dhGroupOf`,
+`Ssh.signingKeyAlgs`). `negotiate_spec`: `engine.negotiate` is
 `SshSpec.negotiate` of the views, both ways. `wrong_guess_spec`: the guess
 test of a negotiated exchange is `SshSpec.wrongGuess`. -/
 
@@ -94,6 +94,17 @@ theorem pgp_rsa_bytes : sliceBytes names.PGP_SIGN_RSA.to_slice = SshSpec.«name�
 theorem pgp_dss_bytes : sliceBytes names.PGP_SIGN_DSS.to_slice = SshSpec.«name» "pgp-sign-dss" := by
   unfold names.PGP_SIGN_DSS; decide
 
+theorem rsa_sha2_256_bytes :
+    sliceBytes names.RSA_SHA2_256.to_slice = SshSpec.«name» "rsa-sha2-256" := by
+  unfold names.RSA_SHA2_256; decide
+
+theorem rsa_sha2_512_bytes :
+    sliceBytes names.RSA_SHA2_512.to_slice = SshSpec.«name» "rsa-sha2-512" := by
+  unfold names.RSA_SHA2_512; decide
+
+theorem ed25519_bytes : sliceBytes names.SSH_ED25519.to_slice = SshSpec.«name» "ssh-ed25519" := by
+  unfold names.SSH_ED25519; decide
+
 theorem group1_name : sliceBytes names.GROUP1.to_slice = SshSpec.«name» "diffie-hellman-group1-sha1" := by
   unfold names.GROUP1; decide
 
@@ -101,53 +112,88 @@ theorem group14_name :
     sliceBytes names.GROUP14.to_slice = SshSpec.«name» "diffie-hellman-group14-sha1" := by
   unfold names.GROUP14; decide
 
-/-- RFC 4253 section 6.6: the four host key algorithms the RFC defines. -/
-theorem is_rfc4253_key_spec (sl : Slice Std.U8) :
-    names.is_rfc4253_key sl = ok (decide (sliceBytes sl ∈ Ssh.rfc4253KeyAlgs)) := by
-  simp only [names.is_rfc4253_key, index_full, bind_ok, slice_eq_spec, dss_bytes, rsa_bytes,
-    pgp_rsa_bytes, pgp_dss_bytes]
+theorem group14_sha256_name :
+    sliceBytes names.GROUP14_SHA256.to_slice = SshSpec.«name» "diffie-hellman-group14-sha256" := by
+  unfold names.GROUP14_SHA256; decide
+
+/-- RFC 4253 section 6.6, RFC 8332 section 3, RFC 8709: the seven host key algorithms whose
+formats the protocol spec states (`Ssh.signingKeyAlgs`). -/
+theorem is_signing_key_spec (sl : Slice Std.U8) :
+    names.is_signing_key sl = ok (decide (sliceBytes sl ∈ Ssh.signingKeyAlgs)) := by
+  simp only [names.is_signing_key, index_full, bind_ok, slice_eq_spec, dss_bytes, rsa_bytes,
+    pgp_rsa_bytes, pgp_dss_bytes, rsa_sha2_256_bytes, rsa_sha2_512_bytes, ed25519_bytes]
   by_cases h1 : sliceBytes sl = SshSpec.«name» "ssh-dss"
-  · simp [h1, Ssh.rfc4253KeyAlgs]; decide
+  · simp [h1, Ssh.signingKeyAlgs]; decide
   by_cases h2 : sliceBytes sl = SshSpec.«name» "ssh-rsa"
-  · simp [h2, Ssh.rfc4253KeyAlgs]; decide
+  · simp [h2, Ssh.signingKeyAlgs]; decide
   by_cases h3 : sliceBytes sl = SshSpec.«name» "pgp-sign-rsa"
-  · simp [h3, Ssh.rfc4253KeyAlgs]; decide
-  simp only [h1, h2, h3, decide_false, Bool.false_eq_true, ↓reduceIte]
-  simp only [Ssh.rfc4253KeyAlgs, List.mem_cons, List.not_mem_nil, or_false]
+  · simp [h3, Ssh.signingKeyAlgs]; decide
+  by_cases h4 : sliceBytes sl = SshSpec.«name» "pgp-sign-dss"
+  · simp [h4, Ssh.signingKeyAlgs]; decide
+  by_cases h5 : sliceBytes sl = SshSpec.«name» "rsa-sha2-256"
+  · simp [h5, Ssh.signingKeyAlgs]; decide
+  by_cases h6 : sliceBytes sl = SshSpec.«name» "rsa-sha2-512"
+  · simp [h6, Ssh.signingKeyAlgs]; decide
+  simp only [h1, h2, h3, h4, h5, h6, decide_false, Bool.false_eq_true, ↓reduceIte]
+  simp only [Ssh.signingKeyAlgs, List.mem_cons, List.not_mem_nil, or_false]
   congr 1
   apply decide_eq_decide.mpr
   constructor
-  · intro h; exact .inr (.inr (.inr h))
-  · rintro (h | h | h | h)
+  · intro h; exact .inr (.inr (.inr (.inr (.inr (.inr h)))))
+  · rintro (h | h | h | h | h | h | h)
     · exact absurd h h1
     · exact absurd h h2
     · exact absurd h h3
+    · exact absurd h h4
+    · exact absurd h h5
+    · exact absurd h h6
     · exact h
 
-/-- RFC 4253 section 8: the two DH methods the engine runs. -/
-theorem is_dh_kex_spec (sl : Slice Std.U8) :
-    names.is_dh_kex sl = ok (decide ((Ssh.dhGroupOf (sliceBytes sl)).isSome)) := by
-  simp only [names.is_dh_kex, index_full, bind_ok, slice_eq_spec, group1_name, group14_name]
+/-- RFC 4253 section 8, RFC 9142 section 3.2.2: the three DH methods the engine runs, as
+the spec names them (`SshSpec.kexOf`). -/
+theorem kex_of_spec (sl : Slice Std.U8) :
+    ∃ o, names.kex_of sl = ok o ∧ o.map kexMethod = SshSpec.kexOf (sliceBytes sl) := by
+  simp only [names.kex_of, index_full, bind_ok, slice_eq_spec, group1_name, group14_name,
+    group14_sha256_name, SshSpec.kexOf]
   by_cases h1 : sliceBytes sl = SshSpec.«name» "diffie-hellman-group1-sha1"
-  · simp [h1, Ssh.dhGroupOf]; decide
+  · refine ⟨some .Group1Sha1, ?_, ?_⟩
+    · rw [decide_eq_true h1]; rfl
+    · rw [ite_eq_left h1]; rfl
+  rw [decide_eq_false h1, ite_eq_right h1]
   by_cases h2 : sliceBytes sl = SshSpec.«name» "diffie-hellman-group14-sha1"
-  · simp [h2, Ssh.dhGroupOf]; decide
-  have g1 : ¬ sliceBytes sl = Ssh.nm "diffie-hellman-group1-sha1" := h1
-  have g2 : ¬ sliceBytes sl = Ssh.nm "diffie-hellman-group14-sha1" := h2
-  simp [h1, h2, Ssh.dhGroupOf, g1, g2]
+  · refine ⟨some .Group14Sha1, ?_, ?_⟩
+    · rw [decide_eq_true h2]; rfl
+    · rw [ite_eq_left h2]; rfl
+  rw [decide_eq_false h2, ite_eq_right h2]
+  by_cases h3 : sliceBytes sl = SshSpec.«name» "diffie-hellman-group14-sha256"
+  · refine ⟨some .Group14Sha256, ?_, ?_⟩
+    · rw [decide_eq_true h3]; rfl
+    · rw [ite_eq_left h3]; rfl
+  rw [decide_eq_false h3, ite_eq_right h3]
+  exact ⟨none, rfl, rfl⟩
+
+/-- The engine's DH admission is `Ssh.dhGroupOf` being some. -/
+theorem kex_of_is_some (sl : Slice Std.U8) :
+    ∃ o, names.kex_of sl = ok o ∧ o.isSome = (Ssh.dhGroupOf (sliceBytes sl)).isSome := by
+  obtain ⟨o, h, hv⟩ := kex_of_spec sl
+  refine ⟨o, h, ?_⟩
+  rw [← SshSpec.kexOf_isSome, ← hv]
+  cases o <;> rfl
 
 /-- The spec's admission test of a category. -/
 def admitted : engine.Admit → Ssh.Bytes → Bool
   | .Any => fun _ => true
-  | .HostKey => fun a => decide (a ∈ Ssh.rfc4253KeyAlgs)
+  | .HostKey => fun a => decide (a ∈ Ssh.signingKeyAlgs)
   | .Dh => fun a => (Ssh.dhGroupOf a).isSome
 
 theorem admits_spec (keep : engine.Admit) (sl : Slice Std.U8) :
     engine.admits keep sl = ok (admitted keep (sliceBytes sl)) := by
   cases keep
   · rfl
-  · simp [engine.admits, is_rfc4253_key_spec, admitted]
-  · simp [engine.admits, is_dh_kex_spec, admitted]
+  · simp [engine.admits, is_signing_key_spec, admitted]
+  · obtain ⟨o, h, hv⟩ := kex_of_is_some sl
+    simp only [engine.admits, h, bind_ok, admitted, ← hv]
+    rfl
 
 /-- The first element with a property is the one at the first index with it. -/
 theorem find_findIdx {α : Type} (l : List α) (p : α → Bool) :
@@ -301,7 +347,7 @@ theorem negotiate_spec (laws : Laws bi wi ai m c w) (k o : types.KexInit B) :
   simp only [hc, hh, xc, xh, e1c, e1h, e2c, e2h, m1c, m1h, m2c, m2h, c1c, c1h, c2c, c2h, bind_ok]
   unfold SshSpec.negotiate SshSpec.firstCommon
   simp only [kex]
-  have hostF : (k.host_key.val.map m.bytes).filter (· ∈ Ssh.rfc4253KeyAlgs) =
+  have hostF : (k.host_key.val.map m.bytes).filter (· ∈ Ssh.signingKeyAlgs) =
       (k.host_key.val.map m.bytes).filter (admitted .HostKey) := rfl
   have kexF : (k.kex.val.map m.bytes).filter (fun a => (Ssh.dhGroupOf a).isSome) =
       (k.kex.val.map m.bytes).filter (admitted .Dh) := rfl

@@ -12,3 +12,7 @@ package protoSshSpec where
 /-- Named departures of deployed servers (`OBSERVED.md`). Nothing in the
 protocol spec, the engine spec or the engine imports it. -/
 @[default_target] lean_lib SshObserved
+
+/-- Strict key exchange (draft-miller-sshm-strict-kex-01), a companion the
+engine spec imports and the RFC relation does not. -/
+@[default_target] lean_lib SshStrictKex

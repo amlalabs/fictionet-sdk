@@ -5,7 +5,7 @@
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
-use crate::engine::{Inbound, PROTOCOL_ERROR, SERVICE_NOT_AVAILABLE, Ssh};
+use crate::engine::{Inbound, PROTOCOL_ERROR, Place, SERVICE_NOT_AVAILABLE, Ssh};
 use crate::names;
 use crate::types::{AuthMethod, AuthRequest, Method, Methods, Msg, Notice};
 use crate::world::{Accounts, Bytes, Field, World};
@@ -435,10 +435,15 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
             payload,
             sequence,
             service_allowed,
+            place,
         } = p;
         match message {
             Msg::Unrecognized { .. } => {
-                if number >= 80 && !self.connection_active() {
+                if let Place::ExtInfo = place {
+                    // RFC 8308 sections 2.2, 2.5: the client's EXT_INFO is
+                    // taken. This server implements no extension, so every
+                    // name in it is unrecognized and ignored with its value.
+                } else if number >= 80 && !self.connection_active() {
                     let service = self.active_service();
                     let _ = self
                         .notices

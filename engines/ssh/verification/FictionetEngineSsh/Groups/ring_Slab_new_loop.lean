@@ -10,11 +10,13 @@ public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
 public import FictionetEngineSsh.Groups.types_Packet
 public import FictionetEngineSsh.Groups.ring_Slab
-public import FictionetEngineSsh.Groups.engine_Inbound
+public import FictionetEngineSsh.Groups.engine_Place
 public import FictionetEngineSsh.Groups.engine_Opening
 public import FictionetEngineSsh.Groups.engine_PendingRequest
 public import FictionetEngineSsh.Groups.engine_PendingGlobal
 public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.engine_ExtInfo
+public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_slots_loop
 public import FictionetEngineSsh.Groups.engine_LIMIT_MAX
 public import FictionetEngineSsh.Groups.ring_Ordered_new
@@ -137,6 +139,9 @@ def engine.Ssh.new
                       receive_epoch := 0#u64,
                       transmitted := 0#u64,
                       sent_under_keys := 0#u64,
+                      receive_keys_at := 0#u32,
+                      strict := engine.Strict.Off,
+                      ext_info := engine.ExtInfo.NotOffered,
                       now := 0#u64,
                       key_since := 0#u64,
                       random_index := 0#u64,

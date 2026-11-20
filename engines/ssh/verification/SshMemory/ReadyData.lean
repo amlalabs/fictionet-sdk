@@ -62,6 +62,7 @@ theorem data_receiveKexinit {c : Config} {s : State} (h : DataOk c s) (k : KexIn
   all_goals first
     | exact data_disconnect _ _ _
     | exact data_same rfl started
+    | (refine data_same ?_ started; simp)
 
 theorem data_receiveDh {c : Config} {s : State} (h : DataOk c s) (e : Int) :
     DataOk c (receiveDh c s e) := by
@@ -89,38 +90,31 @@ section
 attribute [local irreducible] SshSpec.receiveKexinit SshSpec.receiveDh SshSpec.receiveNewkeys
   SshSpec.stop
 
+theorem data_receiveMessage {c : Config} {s : State} (h : DataOk c s) (p : Received)
+    (seq : UInt32) (e : ExtInfo) : DataOk c (receiveMessage c s p seq e) := by
+  rcases p with ⟨m, payload⟩
+  cases m
+  all_goals simp only [receiveMessage]
+  all_goals first
+    | exact h
+    | exact data_stop _ _ _
+    | exact data_receiveKexinit h _ _
+    | exact data_receiveDh h _
+    | exact data_receiveNewkeys h
+    | exact data_same rfl h
+    | (split <;> first | exact h | exact data_same rfl h)
+
 theorem data_receive {c : Config} {s : State} (h : DataOk c s) (p : Received) :
     DataOk c (SshSpec.receive c s p) := by
-  have h' : DataOk c { s with receiveSequence := s.receiveSequence + 1 } := data_same rfl h
-  revert h'
-  unfold SshSpec.receive
-  generalize ({ s with receiveSequence := s.receiveSequence + 1 } : State) = u
-  intro h'
-  rcases p with ⟨m, payload⟩
-  dsimp only
+  have packet : DataOk c (receivePacket c s p) := by
+    apply receivePacket_cases c s p (DataOk c)
+    · exact data_disconnect _ _ _
+    · intro _ _ _; exact data_same rfl h
+    · exact data_receiveMessage (s := { s with receiveSequence := s.receiveSequence + 1, extInfo := extInfoAfter s.extInfo }) (data_same rfl h) _ _ _
+  unfold SshSpec.receive rekeyOnReceipt
   split
-  · split
-    · exact data_same rfl h'
-    · cases m
-      all_goals dsimp only
-      all_goals first
-        | exact h'
-        | exact data_stop _ _ _
-        | exact data_receiveKexinit h' _ _
-        | exact data_receiveDh h' _
-        | exact data_receiveNewkeys h'
-        | exact data_same rfl h'
-        | (split <;> first | exact h' | exact data_same rfl h')
-  · cases m
-    all_goals dsimp only
-    all_goals first
-      | exact h'
-      | exact data_stop _ _ _
-      | exact data_receiveKexinit h' _ _
-      | exact data_receiveDh h' _
-      | exact data_receiveNewkeys h'
-      | exact data_same rfl h'
-      | (split <;> first | exact h' | exact data_same rfl h')
+  · exact data_same rfl packet
+  · exact packet
 
 end
 

@@ -110,8 +110,8 @@ instance (ctx : Ctx) (k : KexInit) (side : Side) : Decidable (MaySendIn ctx side
 private theorem rsaBlob_iff (key : Bytes) :
     PublicKeyBlobOk (nm "ssh-rsa") key ↔
       (match decodeHostKey key with | .ok (some (.rsa ..)) => True | _ => False) := by
-  simp only [PublicKeyBlobOk, show nm "ssh-rsa" ≠ nm "ssh-dss" by decide +kernel, ite_false,
-    ite_true]
+  rw [PublicKeyBlobOk, ite_eq_right (show nm "ssh-rsa" ≠ nm "ssh-dss" by decide +kernel),
+    ite_eq_left (Or.inl rfl)]
   cases decodeHostKey key with
   | error _ => simp
   | ok result =>
@@ -120,6 +120,7 @@ private theorem rsaBlob_iff (key : Bytes) :
     | some key =>
       cases key with
       | dss => simp
+      | ed25519 => simp
       | rsa e n => exact ⟨fun _ => trivial, fun _ => ⟨e, n, rfl⟩⟩
 
 private instance (key : Bytes) : Decidable (PublicKeyBlobOk (nm "ssh-rsa") key) :=

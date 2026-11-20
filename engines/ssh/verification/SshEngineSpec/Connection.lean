@@ -177,15 +177,15 @@ structure AlgCaps where
   hostKeyEnc : Bytes → Bool
   hostKeySig : Bytes → Bool
 
-/-- The capabilities of the names defined in RFC 4253 §6.5, §6.6: both DH
-methods need a signature-capable host key; ssh-dss, ssh-rsa, pgp-sign-rsa
-and pgp-sign-dss sign. -/
+/-- The capabilities of the names defined in RFC 4253 §6.5, §6.6, RFC 9142
+§3.2.2, RFC 8332 §3 and RFC 8709 §4: the three DH methods (`dhGroupOf`) need
+a signature-capable host key; ssh-dss, ssh-rsa, pgp-sign-rsa, pgp-sign-dss,
+rsa-sha2-256, rsa-sha2-512 and ssh-ed25519 (`signingKeyAlgs`) sign. -/
 def rfcCaps : AlgCaps where
   kexNeedsEnc := fun _ => false
-  kexNeedsSig := fun n => n = nm "diffie-hellman-group1-sha1" || n = nm "diffie-hellman-group14-sha1"
+  kexNeedsSig := fun n => (dhGroupOf n).isSome
   hostKeyEnc := fun _ => false
-  hostKeySig := fun n =>
-    n = nm "ssh-dss" || n = nm "ssh-rsa" || n = nm "pgp-sign-rsa" || n = nm "pgp-sign-dss"
+  hostKeySig := fun n => decide (n ∈ signingKeyAlgs)
 
 /-- "Iterate over client's kex algorithms, one at a time. Choose the first
 algorithm that satisfies the following conditions: the server also supports
@@ -338,11 +338,12 @@ structure KexOutput where
   H : Bytes
 
 /-- §7.2 "Each key exchange method specifies a hash function ... The same hash
-algorithm MUST be used in key derivation": SHA-1 for both DH methods (§8.1,
-§8.2). -/
+algorithm MUST be used in key derivation": the DH method's hash
+(`DhGroup.hash`), SHA-1 for both methods of §8.1 and §8.2 and SHA-256 for
+"diffie-hellman-group14-sha256" (RFC 9142 §3.2.2, RFC 8268 §3). -/
 def kexHashOf (P : Prims) (kex : Bytes) : Option (Bytes → Bytes) :=
   match dhGroupOf kex with
-  | some _ => some P.sha1
+  | some G => some (G.hash.run P)
   | none => none
 
 /-- The algorithms and keys a direction uses in one key epoch. -/
@@ -1712,7 +1713,7 @@ def Conn.kexOutputAt (P : Prims) (c : Conn) (k : Nat) : Option KexOutput := do
   let x ← c.secrets[k]?
   let (e, kS, f, _) ← dhValuesAt c.side c.trace k
   let K : Int := if c.side = .client then ClientSharedSecret G x f else ((e.toNat ^ x % G.p : Nat) : Int)
-  pure ⟨neg, K, exchangeHash P.sha1 c.vC c.vS iC iS kS e f K⟩
+  pure ⟨neg, K, exchangeHash (G.hash.run P) c.vC c.vS iC iS kS e f K⟩
 
 def takeSomes {α : Type} : List (Option α) → List α
   | some a :: r => a :: takeSomes r
@@ -2126,12 +2127,14 @@ structure Capabilities where
   compression : Bytes → Bool
   authMethod : Bytes → Bool
 
-/-- RFC 4253 §6.2-§6.6 and §8 require these algorithms; RFC 4252 §7
+/-- RFC 4253 §6.2-§6.6 and §8 require these algorithms, and RFC 9142 §4
+(updating RFC 4253) "diffie-hellman-group14-sha256"; RFC 4252 §7
 requires publickey authentication. Every advertised algorithm is actually
 implemented. These predicates describe the implementation, not wire data. -/
 def CapabilitiesOk (a : Capabilities) (t : Trace) : Prop :=
   a.kex (nm "diffie-hellman-group1-sha1") = true ∧
   a.kex (nm "diffie-hellman-group14-sha1") = true ∧
+  a.kex (nm "diffie-hellman-group14-sha256") = true ∧
   a.publicKey (nm "ssh-dss") = true ∧ a.cipher (nm "3des-cbc") = true ∧
   a.mac (nm "hmac-sha1") = true ∧ a.compression (nm "none") = true ∧
   a.authMethod (nm "publickey") = true ∧
