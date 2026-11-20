@@ -53,6 +53,15 @@ and every Lean package that requires it.
   machines (`fork_refines_calm`). `fork_step_first` and the theorems after
   it: the functions of the Rust `Fork` are the two layers' functions. No
   machine in the tree has two faces yet, so `Faces` has no instance here.
+  A third upper machine on the lower machine's third face
+  (`Stack::new(Fork::new(..), third)` in Rust): the fork seen from that
+  face is `Spec.aside` taken twice (`Spec.forkBase`, `fork_base_refines`),
+  and two asides of one pair are two faces (`Spec.aside_faces_aside`).
+  `three_refines` is `fork_refines`, then `stack_refines` once and
+  `aside_refines` twice; `three_refines_calm`, `three_progress` and
+  `three_progress_room` are its calm and no deadlock forms.
+  `three_step_first` and the theorems after it: the stack's `step_first`,
+  `step_second`, `next_first` and `next_second` are the layers' functions.
 - `ExampleSpec.lean`, `Example.lean`: `stack_refines` applied twice, to a
   stack of three layers of small machines translated from
   `core/src/stack/example.rs`. `three_layers_hold_evens` and
