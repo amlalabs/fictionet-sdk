@@ -7,7 +7,8 @@ use quote::format_ident;
 use syn::{DeriveInput, parse_macro_input};
 
 fn layout(input: TokenStream) -> Result<(DeriveInput, Layout), TokenStream> {
-    let input: DeriveInput = syn::parse(input).map_err(|e| TokenStream::from(e.to_compile_error()))?;
+    let input: DeriveInput =
+        syn::parse(input).map_err(|e| TokenStream::from(e.to_compile_error()))?;
     let layout = Layout::of(&input).map_err(|e| TokenStream::from(e.to_compile_error()))?;
     Ok((input, layout))
 }

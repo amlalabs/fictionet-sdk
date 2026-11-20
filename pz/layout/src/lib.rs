@@ -163,17 +163,24 @@ fn int_width(ty: &Type) -> Option<usize> {
 fn kind_of(ty: &Type, size: Option<usize>) -> syn::Result<Kind> {
     match ty {
         Type::Path(p) if p.qself.is_none() => {
-            let last = p.path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default();
+            let last = p
+                .path
+                .segments
+                .last()
+                .map(|s| s.ident.to_string())
+                .unwrap_or_default();
             if let Some(n) = size {
                 return Ok(Kind::Nested(n, p.path.clone()));
             }
             match last.as_str() {
                 "u8" => Ok(Kind::Byte),
                 _ if int_width(ty).is_some() => Ok(Kind::Int(int_width(ty).unwrap_or(0))),
-                "u16" | "u32" | "u64" | "u128" | "i8" | "i16" | "i32" | "i64" | "i128" => Err(error(
-                    ty.span(),
-                    "native integers have no byte order; use network_endian::U16, U32 or U64",
-                )),
+                "u16" | "u32" | "u64" | "u128" | "i8" | "i16" | "i32" | "i64" | "i128" => {
+                    Err(error(
+                        ty.span(),
+                        "native integers have no byte order; use network_endian::U16, U32 or U64",
+                    ))
+                }
                 _ => Err(error(
                     ty.span(),
                     "a field of a derived struct type needs #[pz(size = N)], its octet count",
@@ -209,7 +216,10 @@ impl Parse for BitSpec {
         let name: Ident = input.parse()?;
         input.parse::<Token![:]>()?;
         let width: LitInt = input.parse()?;
-        Ok(Self { name, width: width.base10_parse()? })
+        Ok(Self {
+            name,
+            width: width.base10_parse()?,
+        })
     }
 }
 
@@ -226,13 +236,22 @@ impl Parse for CheckSpec {
             BinOp::Lt(_) => Cmp::Lt,
             BinOp::Eq(_) => Cmp::Eq,
             BinOp::Ne(_) => Cmp::Ne,
-            _ => return Err(error(op.span(), "a check compares with >=, <=, >, <, == or !=")),
+            _ => {
+                return Err(error(
+                    op.span(),
+                    "a check compares with >=, <=, >, <, == or !=",
+                ));
+            }
         };
         let bound: LitInt = input.parse()?;
         input.parse::<Token![,]>()?;
         input.parse::<Token![else]>()?;
         let error: Path = input.parse()?;
-        Ok(Self(Check { holds, bound: bound.base10_parse()?, error }))
+        Ok(Self(Check {
+            holds,
+            bound: bound.base10_parse()?,
+            error,
+        }))
     }
 }
 
@@ -293,7 +312,10 @@ fn struct_attrs(input: &DeriveInput) -> syn::Result<Option<Checked>> {
     match (error_ty, short) {
         (Some(error), Some(short)) => Ok(Some(Checked { error, short })),
         (None, None) => Ok(None),
-        _ => Err(error(input.ident.span(), "#[pz(error = ..)] and #[pz(short = ..)] go together")),
+        _ => Err(error(
+            input.ident.span(),
+            "#[pz(error = ..)] and #[pz(short = ..)] go together",
+        )),
     }
 }
 
@@ -306,7 +328,10 @@ fn bits_of(attrs: &FieldAttrs, kind: &Kind, span: Span) -> syn::Result<Vec<Bits>
     };
     let total = n * 8;
     if attrs.bits.iter().map(|b| b.1).sum::<usize>() != total {
-        return Err(error(attrs.bits[0].2, "bit widths must add up to the field's width"));
+        return Err(error(
+            attrs.bits[0].2,
+            "bit widths must add up to the field's width",
+        ));
     }
     let mut out = Vec::new();
     let mut at = 0;
@@ -314,7 +339,11 @@ fn bits_of(attrs: &FieldAttrs, kind: &Kind, span: Span) -> syn::Result<Vec<Bits>
         if *width == 0 {
             return Err(error(*s, "a bit field is at least one bit wide"));
         }
-        out.push(Bits { name: name.clone(), width: *width, shift: total - at - width });
+        out.push(Bits {
+            name: name.clone(),
+            width: *width,
+            shift: total - at - width,
+        });
         at += width;
     }
     Ok(out)
@@ -329,7 +358,10 @@ impl Layout {
     /// A message at the offending tokens for anything else.
     pub fn of(input: &DeriveInput) -> syn::Result<Self> {
         if !input.generics.params.is_empty() {
-            return Err(error(input.generics.span(), "generic structs are not supported"));
+            return Err(error(
+                input.generics.span(),
+                "generic structs are not supported",
+            ));
         }
         let Data::Struct(s) = &input.data else {
             return Err(error(input.ident.span(), "only structs"));
@@ -355,13 +387,22 @@ impl Layout {
             let bits = bits_of(&attrs, &kind, f.span())?;
             if !attrs.checks.is_empty() {
                 if !matches!(kind, Kind::Byte | Kind::Int(_)) {
-                    return Err(error(f.span(), "check(..) needs a u8, U16, U32 or U64 field"));
+                    return Err(error(
+                        f.span(),
+                        "check(..) needs a u8, U16, U32 or U64 field",
+                    ));
                 }
                 if checked.is_none() {
-                    return Err(error(f.span(), "check(..) needs #[pz(error = .., short = ..)] on the struct"));
+                    return Err(error(
+                        f.span(),
+                        "check(..) needs #[pz(error = .., short = ..)] on the struct",
+                    ));
                 }
             }
-            let name = f.ident.clone().ok_or_else(|| error(f.span(), "only named fields"))?;
+            let name = f
+                .ident
+                .clone()
+                .ok_or_else(|| error(f.span(), "only named fields"))?;
             let field = Self::field(name, f.ty.clone(), kind, offset, bits, attrs.checks);
             offset += field.width();
             fields.push(field);
@@ -369,11 +410,29 @@ impl Layout {
         if fields.is_empty() {
             return Err(error(input.ident.span(), "a struct with no fields"));
         }
-        Ok(Self { name: input.ident.clone(), fields, checked })
+        Ok(Self {
+            name: input.ident.clone(),
+            fields,
+            checked,
+        })
     }
 
-    const fn field(name: Ident, ty: Type, kind: Kind, offset: usize, bits: Vec<Bits>, checks: Vec<Check>) -> Field {
-        Field { name, ty, kind, offset, bits, checks }
+    const fn field(
+        name: Ident,
+        ty: Type,
+        kind: Kind,
+        offset: usize,
+        bits: Vec<Bits>,
+        checks: Vec<Check>,
+    ) -> Field {
+        Field {
+            name,
+            ty,
+            kind,
+            offset,
+            bits,
+            checks,
+        }
     }
 
     /// Octets the struct takes.
@@ -437,28 +496,33 @@ impl Layout {
             return quote! {};
         };
         let size = self.size();
-        let tests = self.fields.iter().filter(|f| !f.checks.is_empty()).map(|f| {
-            let name = &f.name;
-            let local = format_ident!("pz_{}", f.name);
-            let value = match f.kind {
-                Kind::Int(_) => quote! { self.#name.get() },
-                _ => quote! { self.#name },
-            };
-            let ifs = f.checks.iter().map(|c| {
-                let op: TokenStream = c.holds.negated().rust().parse().unwrap_or_default();
-                let bound = int_lit(c.bound, &f.kind);
-                let e = &c.error;
-                quote! {
-                    if #local #op #bound {
-                        return ::core::result::Result::Err(#e);
+        let tests = self
+            .fields
+            .iter()
+            .filter(|f| !f.checks.is_empty())
+            .map(|f| {
+                let name = &f.name;
+                let local = format_ident!("pz_{}", f.name);
+                let value = if matches!(f.kind, Kind::Int(_)) {
+                    quote! { self.#name.get() }
+                } else {
+                    quote! { self.#name }
+                };
+                let ifs = f.checks.iter().map(|c| {
+                    let op: TokenStream = c.holds.negated().rust().parse().unwrap_or_default();
+                    let bound = int_lit(c.bound, &f.kind);
+                    let e = &c.error;
+                    quote! {
+                        if #local #op #bound {
+                            return ::core::result::Result::Err(#e);
+                        }
                     }
+                });
+                quote! {
+                    let #local = #value;
+                    #(#ifs)*
                 }
             });
-            quote! {
-                let #local = #value;
-                #(#ifs)*
-            }
-        });
         quote! {
             /// The struct's checks, in field order: the first that fails,
             /// or `Ok`.
@@ -553,7 +617,9 @@ fn int_lit(bound: u128, kind: &Kind) -> TokenStream {
 
 /// The expression that reads field `f` from the array `a`.
 fn read_expr(f: &Field) -> TokenStream {
-    let idx: Vec<TokenStream> = (f.offset..f.offset + f.width()).map(|i| quote! { a[#i] }).collect();
+    let idx: Vec<TokenStream> = (f.offset..f.offset + f.width())
+        .map(|i| quote! { a[#i] })
+        .collect();
     let ty = &f.ty;
     match f.kind {
         Kind::Byte => {
@@ -585,7 +651,9 @@ fn uint(bits: usize) -> Ident {
 
 /// The mask of the low `width` bits, as a literal of `ty`.
 fn mask(width: usize, ty: &Ident) -> TokenStream {
-    format!("{:#x}{ty}", (1u128 << width) - 1).parse().unwrap_or_default()
+    format!("{:#x}{ty}", (1u128 << width) - 1)
+        .parse()
+        .unwrap_or_default()
 }
 
 /// Getter and setter for each bit field.
@@ -597,19 +665,22 @@ fn bit_accessors(f: &Field) -> TokenStream {
         let get = &b.name;
         let set = format_ident!("set_{}", b.name);
         let ty = uint(b.width);
-        let shift = b.shift;
+        let shift = u32::try_from(b.shift).unwrap_or(0);
         let mask_lit = mask(b.width, &wty);
         let doc = format!(
             "Bits {}..{} of `{}`, counted from the most significant bit.",
-            wbits - shift - b.width,
-            wbits - shift,
+            wbits - b.shift - b.width,
+            wbits - b.shift,
             word
         );
         let sdoc = "Sets those bits from the low bits of `v`; higher bits of `v` are dropped.";
         let (widen, narrow) = if ty == wty {
-            (quote! { v }, quote! { ((self.#word.get() >> #shift) & #mask_lit) })
+            (quote! { v }, quote! { self.#word.bits(#shift, #mask_lit) })
         } else {
-            (quote! { v as #wty }, quote! { ((self.#word.get() >> #shift) & #mask_lit) as #ty })
+            (
+                quote! { v as #wty },
+                quote! { self.#word.bits(#shift, #mask_lit) as #ty },
+            )
         };
         quote! {
             #[doc = #doc]
@@ -621,8 +692,7 @@ fn bit_accessors(f: &Field) -> TokenStream {
             #[doc = #sdoc]
             #[inline(always)]
             pub const fn #set(&mut self, v: #ty) {
-                let w = (self.#word.get() & !(#mask_lit << #shift)) | ((#widen & #mask_lit) << #shift);
-                self.#word.set(w);
+                self.#word.set_bits(#shift, #mask_lit, #widen);
             }
         }
     });

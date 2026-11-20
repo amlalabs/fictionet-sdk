@@ -193,7 +193,7 @@ macro "pz_parse " r:ident c:ident s:ident n:num : tactic => `(tactic| (
 /-- `validate` against the struct's `check`: the same comparisons in the
 same order. -/
 macro "pz_check" : tactic => `(tactic| (
-  simp only [Pz.u16_get, Pz.u32_get, Pz.u64_get, bind_ok]
+  try simp only [Pz.u16_get, Pz.u32_get, Pz.u64_get, bind_ok]
   first | rfl | (split_ifs <;> rfl)))
 
 set_option hygiene false in

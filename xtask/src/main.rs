@@ -681,7 +681,9 @@ fn dependencies(manifest: &str) -> Vec<String> {
 /// Core, codec, SIMD and every crate under `protocols/` and `engines/`, each with
 /// the crates it uses, read from the manifests.
 fn translations(root: &Path) -> io::Result<Vec<Translation>> {
-    let mut folders = ["core", "codec", "simd", "pz"].map(PathBuf::from).to_vec();
+    let mut folders = ["core", "codec", "simd", "pz", "pz/check"]
+        .map(PathBuf::from)
+        .to_vec();
     for parent in ["protocols", "engines"] {
         let mut children = Vec::new();
         for entry in fs::read_dir(root.join(parent))? {

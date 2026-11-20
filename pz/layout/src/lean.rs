@@ -77,7 +77,7 @@ fn checked_value(f: &Field) -> String {
     }
 }
 
-fn lean_cmp(c: Cmp) -> &'static str {
+const fn lean_cmp(c: Cmp) -> &'static str {
     match c {
         Cmp::Ne => "≠",
         Cmp::Eq => "=",
@@ -130,7 +130,11 @@ fn bytes_inj(layout: &Layout, module: &str, full: &str) -> String {
         w.join(", ")
     );
     for i in 0..fs.len().saturating_sub(1) {
-        let next = if i + 2 == fs.len() { format!("h{}", i + 1) } else { "h".to_owned() };
+        let next = if i + 2 == fs.len() {
+            format!("h{}", i + 1)
+        } else {
+            "h".to_owned()
+        };
         writeln!(s, "  obtain ⟨h{i}, {next}⟩ := List.append_inj h (by simp)").unwrap_or(());
     }
     if fs.len() == 1 {
@@ -162,21 +166,24 @@ fn bits_theorem(s: &mut String, full: &str, word: &Field, b: &Bits) {
         "/-- `{g}` is bits {from}..{to} of `{w}`, counted from the most significant bit. -/\n\
          theorem {g}_eq (v : {full}) :\n    \
          {full}.{g} v ⦃ x => x.val = (core.num.U{wbits}.from_be_bytes v.{wf}).val / 2 ^ {shift} % 2 ^ {width} ⦄ := by\n  \
-         unfold {full}.{g}; pz_bits\n\n\
+         unfold {full}.{g}; pz_bits {width}\n\n\
          /-- `set_{g}` writes the low {width} bits of `x` into bits {from}..{to} of `{w}`: `{g}` reads them back,\n\
          and every other bit of the word, so every other bit field, is unchanged. -/\n\
          theorem set_{g}_spec (v : {full}) (x : Std.U{xbits}) :\n    \
-         {full}.set_{g} v x ⦃ v' => (core.num.U{wbits}.from_be_bytes v'.{wf}).val =\n      \
-         Pz.setBits (core.num.U{wbits}.from_be_bytes v.{wf}).val {shift} {width} x.val ∧\n      \
+         {full}.set_{g} v x ⦃ v' =>\n      \
          (core.num.U{wbits}.from_be_bytes v'.{wf}).val / 2 ^ {shift} % 2 ^ {width} = x.val % 2 ^ {width} ∧\n      \
+         (∀ t u, (t + u ≤ {shift} ∨ {end} ≤ t) →\n        \
+         (core.num.U{wbits}.from_be_bytes v'.{wf}).val / 2 ^ t % 2 ^ u =\n          \
+         (core.num.U{wbits}.from_be_bytes v.{wf}).val / 2 ^ t % 2 ^ u) ∧\n      \
          v' = {{ v with {wf} := v'.{wf} }} ⦄ := by\n  \
-         unfold {full}.set_{g}; pz_set_bits {wbits} {shift} {width}\n",
+         unfold {full}.set_{g}; pz_set_bits {width}\n",
         g = b.name,
         from = wbits - b.shift - b.width,
         to = wbits - b.shift,
         w = word.name,
         wf = field(word),
         shift = b.shift,
+        end = b.shift + b.width,
         width = b.width,
         xbits = b.width.next_power_of_two().max(8),
     )
@@ -216,15 +223,11 @@ pub fn theorem_names(layout: &Layout) -> Vec<String> {
     v
 }
 
-/// The Lean block for one struct in module `module` (Lean's dotted name,
-/// `fictionet_proto_udp.udp`), to go inside `namespace <module>.<Name>`.
-#[must_use]
-pub fn emit(layout: &Layout, module: &str) -> String {
+/// `ofBytes`, `bytes`, `toBytes` and the read and write theorems.
+fn core_block(layout: &Layout, module: &str) -> String {
     let name = layout.name.to_string();
     let full = format!("{module}.{name}");
     let n = layout.size();
-    let from_bytes = format!("{full}.Insts.Fictionet_pzFromBytes");
-    let into_bytes = format!("{full}.Insts.Fictionet_pzIntoBytesArrayU8{n}");
     let from_wire = format!("{full}.Insts.Fictionet_pzFromWire{n}");
     let into_wire = format!("{full}.Insts.Fictionet_pzIntoWire{n}");
     let mut s = String::new();
@@ -234,7 +237,11 @@ pub fn emit(layout: &Layout, module: &str) -> String {
         .iter()
         .map(|f| format!("{} := {}", field(f), of_bytes_field(f, module)))
         .collect();
-    let mut parts: Vec<String> = layout.fields.iter().map(|f| bytes_field(f, module)).collect();
+    let mut parts: Vec<String> = layout
+        .fields
+        .iter()
+        .map(|f| bytes_field(f, module))
+        .collect();
     let mut bytes = parts.pop().unwrap_or_default();
     while let Some(p) = parts.pop() {
         bytes = format!("{p} ++ ({bytes})");
@@ -247,7 +254,11 @@ pub fn emit(layout: &Layout, module: &str) -> String {
             _ => None,
         })
         .collect();
-    let nested_rw = if nested_rw.is_empty() { String::new() } else { format!(", {}", nested_rw.join(", ")) };
+    let nested_rw = if nested_rw.is_empty() {
+        String::new()
+    } else {
+        format!(", {}", nested_rw.join(", "))
+    };
     writeln!(
         s,
         "/-- The `{name}` that a block of {n} octets gives, field by field. -/\n\
@@ -273,7 +284,14 @@ pub fn emit(layout: &Layout, module: &str) -> String {
         inits = inits.join(",\n    "),
     )
     .unwrap_or(());
-    s.push_str(&bytes_inj(layout, module, &full));
+    s
+}
+
+/// The theorems about the trait methods, from the core ones.
+fn prefix_block(full: &str, n: usize) -> String {
+    let from_bytes = format!("{full}.Insts.Fictionet_pzFromBytes");
+    let into_bytes = format!("{full}.Insts.Fictionet_pzIntoBytesArrayU8{n}");
+    let mut s = String::new();
     writeln!(
         s,
         "/-- Reading what `pz_write` wrote gives the struct back. -/\n\
@@ -294,6 +312,18 @@ pub fn emit(layout: &Layout, module: &str) -> String {
          unfold {into_bytes}.as_bytes; exact pz_write_eq v\n"
     )
     .unwrap_or(());
+    s
+}
+
+/// The Lean block for one struct in module `module` (Lean's dotted name,
+/// `fictionet_proto_udp.udp`), to go inside `namespace <module>.<Name>`.
+#[must_use]
+pub fn emit(layout: &Layout, module: &str) -> String {
+    let full = format!("{module}.{}", layout.name);
+    let n = layout.size();
+    let mut s = core_block(layout, module);
+    s.push_str(&bytes_inj(layout, module, &full));
+    s.push_str(&prefix_block(&full, n));
 
     for f in &layout.fields {
         for b in &f.bits {
@@ -328,20 +358,32 @@ pub fn file(import_module: &str, blocks: &[(String, Layout)]) -> String {
     let mut out = String::from(
         "module\n\n-- GENERATED by `cargo xtask aeneas` from the fictionet-pz derives. Do not edit.\n\n",
     );
-    writeln!(out, "public import {import_module}\npublic import PzProofs\n").unwrap_or(());
+    writeln!(out, "public import {import_module}\npublic import PzBits\n").unwrap_or(());
     out.push_str(
         "@[expose] public section\n\n\
          set_option linter.unusedSimpArgs false\n\
-         set_option linter.unusedTactic false\n\n\
+         set_option linter.unusedTactic false\n\
+         set_option maxRecDepth 16384\n\
+         set_option maxHeartbeats 4000000\n\n\
          open Aeneas Aeneas.Std Result\n\n",
     );
     for (module, l) in blocks {
-        writeln!(out, "#check @{module}.{}.pz_read\n#check @{module}.{}.pz_write", l.name, l.name).unwrap_or(());
+        writeln!(
+            out,
+            "#check @{module}.{}.pz_read\n#check @{module}.{}.pz_write",
+            l.name, l.name
+        )
+        .unwrap_or(());
     }
     out.push('\n');
     for (module, l) in blocks {
         let ns = format!("{module}.{}", l.name);
-        writeln!(out, "namespace {ns}\nopen Pz\n\n{}end {ns}\n", emit(l, module)).unwrap_or(());
+        writeln!(
+            out,
+            "namespace {ns}\nopen Pz\n\n{}end {ns}\n",
+            emit(l, module)
+        )
+        .unwrap_or(());
     }
     for (module, l) in blocks {
         for t in theorem_names(l) {

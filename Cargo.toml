@@ -9,6 +9,7 @@ members = [
     "pz",
     "pz/derive",
     "pz/layout",
+    "pz/check",
     "simd",
     "protocols/*",
     "crypto",

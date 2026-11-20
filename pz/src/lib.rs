@@ -23,6 +23,14 @@
 //!   order).
 #![no_std]
 #![forbid(unsafe_code)]
+#![allow(
+    clippy::inline_always,
+    reason = "the reads and writes must inline into the caller as zerocopy's do: the benches compare them"
+)]
+#![allow(
+    clippy::type_complexity,
+    reason = "zerocopy's signature for ref_from_prefix, kept so callers read the same"
+)]
 
 pub use fictionet_pz_derive::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
@@ -50,14 +58,16 @@ pub fn split<const N: usize>(source: &[u8]) -> Option<(&[u8; N], &[u8])> {
 /// a length read before it, or the data after a header.
 #[inline(always)]
 #[must_use]
-pub fn take(source: &[u8], count: usize) -> Option<(&[u8], &[u8])> {
+pub const fn take(source: &[u8], count: usize) -> Option<(&[u8], &[u8])> {
     if source.len() < count {
         return None;
     }
     Some(source.split_at(count))
 }
 
-/// A value read from exactly `N` octets. The derives use it for every field
+/// A value read from exactly `N` octets.
+///
+/// The derives use it for every field
 /// that is not a `u8` or a `[u8; K]`, so a field's type must be one whose
 /// octet count is `N`: a type that only shares a name with `U16` does not
 /// compile.
@@ -228,6 +238,51 @@ pub mod byteorder {
         }
     }
 
+    impl U16 {
+        /// Bits `shift..shift + w` of the number, counted from the least
+        /// significant bit, where `mask` is `2^w - 1`.
+        #[inline(always)]
+        #[must_use]
+        pub const fn bits(self, shift: u32, mask: u16) -> u16 {
+            (self.get() >> shift) & mask
+        }
+        /// Sets bits `shift..shift + w` from the low `w` bits of `v`, where
+        /// `mask` is `2^w - 1`; every other bit stays.
+        #[inline(always)]
+        pub const fn set_bits(&mut self, shift: u32, mask: u16, v: u16) {
+            self.set((self.get() & !(mask << shift)) | ((v & mask) << shift));
+        }
+    }
+    impl U32 {
+        /// Bits `shift..shift + w` of the number, counted from the least
+        /// significant bit, where `mask` is `2^w - 1`.
+        #[inline(always)]
+        #[must_use]
+        pub const fn bits(self, shift: u32, mask: u32) -> u32 {
+            (self.get() >> shift) & mask
+        }
+        /// Sets bits `shift..shift + w` from the low `w` bits of `v`, where
+        /// `mask` is `2^w - 1`; every other bit stays.
+        #[inline(always)]
+        pub const fn set_bits(&mut self, shift: u32, mask: u32, v: u32) {
+            self.set((self.get() & !(mask << shift)) | ((v & mask) << shift));
+        }
+    }
+    impl U64 {
+        /// Bits `shift..shift + w` of the number, counted from the least
+        /// significant bit, where `mask` is `2^w - 1`.
+        #[inline(always)]
+        #[must_use]
+        pub const fn bits(self, shift: u32, mask: u64) -> u64 {
+            (self.get() >> shift) & mask
+        }
+        /// Sets bits `shift..shift + w` from the low `w` bits of `v`, where
+        /// `mask` is `2^w - 1`; every other bit stays.
+        #[inline(always)]
+        pub const fn set_bits(&mut self, shift: u32, mask: u64, v: u64) {
+            self.set((self.get() & !(mask << shift)) | ((v & mask) << shift));
+        }
+    }
     impl FromWire<2> for U16 {
         #[inline(always)]
         fn from_wire(octets: [u8; 2]) -> Self {

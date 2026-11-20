@@ -75,9 +75,8 @@ fn walk(
                         semi_token: s.semi_token,
                     }),
                 };
-                let layout = Layout::of(&input).map_err(|e| {
-                    Error::other(format!("{}: {}: {e}", file.display(), s.ident))
-                })?;
+                let layout = Layout::of(&input)
+                    .map_err(|e| Error::other(format!("{}: {}: {e}", file.display(), s.ident)))?;
                 out.push((module.to_owned(), layout));
             }
             Item::Mod(m) if !is_test(&m.attrs) => {
@@ -108,19 +107,23 @@ fn walk(
 }
 
 fn read(path: &Path, module: &str, dir: &Path, out: &mut Vec<(String, Layout)>) -> io::Result<()> {
-    let text = fs::read_to_string(path)
-        .map_err(|e| Error::other(format!("{}: {e}", path.display())))?;
-    let parsed = syn::parse_file(&text)
-        .map_err(|e| Error::other(format!("{}: {e}", path.display())))?;
+    let text =
+        fs::read_to_string(path).map_err(|e| Error::other(format!("{}: {e}", path.display())))?;
+    let parsed =
+        syn::parse_file(&text).map_err(|e| Error::other(format!("{}: {e}", path.display())))?;
     walk(&parsed.items, module, dir, path, out)
 }
 
 /// The derived structs of the crate in `folder`, whose Lean namespace is
-/// `krate` (`fictionet_proto_udp`).
+/// `krate` (`fictionet_proto_udp`). A crate with no `src/lib.rs` (a test
+/// fixture of the translation driver) has none; the count against the
+/// translation still runs.
 fn layouts(folder: &Path, krate: &str) -> io::Result<Vec<(String, Layout)>> {
     let mut out = Vec::new();
     let src = folder.join("src");
-    read(&src.join("lib.rs"), krate, &src, &mut out)?;
+    if src.join("lib.rs").is_file() {
+        read(&src.join("lib.rs"), krate, &src, &mut out)?;
+    }
     Ok(out)
 }
 

@@ -18,7 +18,9 @@ pub enum Error {
 
 /// The four 16-bit fields of the header, in network order (RFC 768
 /// Format). Length counts the header and the data.
-#[derive(FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
 #[repr(C)]
 #[pz(error = Error, short = Error::Short)]
 pub struct Header {
@@ -35,7 +37,7 @@ pub struct Header {
 
 impl Header {
     /// The header of the four fields.
-    #[inline(always)]
+    #[inline]
     #[must_use]
     pub const fn new(source: u16, destination: u16, length: u16, checksum: u16) -> Self {
         Self {
