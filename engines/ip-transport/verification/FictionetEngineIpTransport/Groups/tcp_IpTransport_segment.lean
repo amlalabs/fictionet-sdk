@@ -14,8 +14,8 @@ public import FictionetEngineIpTransport.Groups.DropReason
 public import FictionetEngineIpTransport.Groups.IpTransport
 public import FictionetEngineIpTransport.Groups.core_address
 public import FictionetEngineIpTransport.Groups.IpTransport_drop_for
-public import FictionetEngineIpTransport.Groups.wire_congestion
-public import FictionetEngineIpTransport.Groups.wire_decode
+public import FictionetEngineIpTransport.Groups.tcp_segment_decode
+public import FictionetEngineIpTransport.Groups.octets_congestion
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,7 +50,7 @@ def tcp.IpTransport.segment
     fictionet_engine_ip.types.Held.bytes
       fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
       d.payload
-  let r ← wire.decode source destination bytes
+  let r ← tcp_segment.decode source destination bytes
   match r with
   | core.result.Result.Ok decoded =>
     let start ← d.payload.span.start + decoded.data
@@ -77,7 +77,7 @@ def tcp.IpTransport.segment
       fictionet_engine_ip.types.Held.bytes
         fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
         d.header
-    let b1 ← wire.congestion b s
+    let b1 ← octets.congestion b s
     ok (some
       {
         source,

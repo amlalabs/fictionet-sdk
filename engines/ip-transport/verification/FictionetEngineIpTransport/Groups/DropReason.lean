@@ -18,7 +18,6 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_engine_ip_transport
-
 /-- [fictionet_engine_ip_transport::DropReason]
     Source: 'engines/ip-transport/src/lib.rs'
     Visibility: public -/

@@ -2,31 +2,15 @@
 //! UDP's requests (the seam spec's `deliver` for protocol 17, `udpIcmp` and
 //! `fromUdp`, over `UdpIpBoundary.receive` and `send`).
 
-use fictionet_core::Piece;
 use fictionet_core::endpoints::Ip;
 use fictionet_core::net::Address;
+use fictionet_core::{Down, Piece};
 use fictionet_engine_ip as ip;
 use fictionet_engine_ip::{Buffer, LinkCast};
 use fictionet_engine_udp::{Datagram, IcmpError, IpInput, IpOutput, Outgoing};
 
-use crate::{DropReason, IpTransport, Waiting, core_address, ip_address, piece, wire};
-
-/// The octets of IP's fixed header: the options follow it (RFC 791 3.1,
-/// RFC 8200 3).
-const fn fixed(ipv6: bool) -> usize {
-    if ipv6 { 40 } else { 20 }
-}
-
-/// RFC 2474 and RFC 8200 7: the type of service IP received, from its
-/// header. IPv4: octet 1. IPv6: the Traffic Class, the low four bits of
-/// octet 0 and the high four of octet 1.
-fn received_tos(ipv6: bool, header: &[u8]) -> u8 {
-    if ipv6 {
-        ((wire::byte_at(header, 0) & 15) << 4) | (wire::byte_at(header, 1) >> 4)
-    } else {
-        wire::byte_at(header, 1)
-    }
-}
+use crate::octets::{byte_at, fixed_header, traffic_class};
+use crate::{DropReason, IpTransport, Take, UDP, Waiting, core_address, icmp, ip_address, piece};
 
 impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
     /// RFC 768 IP Interface and RFC 1122 4.1.3.2 to 4.1.3.5
@@ -49,8 +33,8 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
             destination,
             specific_destination: core_address(&specific),
             bytes: piece(&d.payload, 0),
-            options: piece(&d.header, fixed(ipv6)),
-            tos: received_tos(ipv6, d.header.bytes()),
+            options: piece(&d.header, fixed_header(ipv6)),
+            tos: traffic_class(ipv6, d.header.bytes()),
             reply_allowed: d.reportable,
             directed_broadcast: broadcast,
         };
@@ -65,11 +49,8 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
     pub(crate) fn udp_report(&mut self, e: &ip::TransportError<B>) {
         let c = &e.control;
         let ipv6 = c.source.is_v6();
-        let original = e.original_header.bytes();
-        let (from, to) = if ipv6 { (8, 24) } else { (12, 16) };
-        let local = wire::address_at(ipv6, original, from);
-        let remote = wire::address_at(ipv6, original, to);
-        let (Some(local_address), Some(remote)) = (local, remote) else {
+        let Some((local_address, remote)) = icmp::quoted_addresses(ipv6, e.original_header.bytes())
+        else {
             self.drop_for(DropReason::UnreadableReport);
             return;
         };
@@ -77,14 +58,14 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
         self.udp_up = Some(IpInput::Icmp(IcmpError {
             sender: core_address(&c.source),
             destination: core_address(&c.destination),
-            options: piece(&c.header, fixed(ipv6)),
-            kind: wire::byte_at(message, 0),
-            code: wire::byte_at(message, 1),
+            options: piece(&c.header, fixed_header(ipv6)),
+            kind: byte_at(message, 0),
+            code: byte_at(message, 1),
             rest: [
-                wire::byte_at(message, 4),
-                wire::byte_at(message, 5),
-                wire::byte_at(message, 6),
-                wire::byte_at(message, 7),
+                byte_at(message, 4),
+                byte_at(message, 5),
+                byte_at(message, 6),
+                byte_at(message, 7),
             ],
             original_header: piece(&e.original_header, 0),
             local_address,
@@ -114,7 +95,7 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
         ip::Send {
             source: ip_address(&o.source),
             destination: ip_address(&o.destination),
-            protocol: wire::UDP,
+            protocol: UDP,
             tos,
             hop_limit: o.ttl,
             dont_fragment: o.dont_fragment,
@@ -124,11 +105,15 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
             initializing: matches!(o.source, Address::V4(0)),
         }
     }
+}
 
-    /// One of UDP's requests (the spec's `fromUdp`). A verdict frees the
-    /// oldest held delivery: UDP gives its verdicts in the order it took the
-    /// datagrams.
-    pub(crate) fn udp_request(&mut self, output: IpOutput<Piece<B>>) {
+/// From above, the UDP face: one of UDP's requests (the spec's `fromUdp`).
+/// A verdict frees the oldest held delivery: UDP gives its verdicts in the
+/// order it took the datagrams.
+impl<B: Buffer, V: Ip, const P: usize, const H: usize> Take<Down<IpOutput<Piece<B>>>>
+    for IpTransport<B, V, P, H>
+{
+    fn take(&mut self, Down(output): Down<IpOutput<Piece<B>>>) {
         match output {
             IpOutput::Send(o) => self.down = Some(ip::Message::Send(Self::datagram_send(&o))),
             IpOutput::Advise(advice) => self.down = Some(crate::advise(&advice)),

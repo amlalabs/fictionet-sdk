@@ -7,14 +7,14 @@ public import FictionetEngineIp.Groups.engine_TransportError
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineUdp.Groups.IpInput
+public import FictionetEngineIpTransport.Groups.octets_byte_at
+public import FictionetEngineIpTransport.Groups.icmp_quoted_addresses
 public import FictionetEngineIpTransport.Groups.DropReason
 public import FictionetEngineIpTransport.Groups.IpTransport
 public import FictionetEngineIpTransport.Groups.core_address
 public import FictionetEngineIpTransport.Groups.piece
 public import FictionetEngineIpTransport.Groups.IpTransport_drop_for
-public import FictionetEngineIpTransport.Groups.wire_byte_at
-public import FictionetEngineIpTransport.Groups.wire_address_at
-public import FictionetEngineIpTransport.Groups.udp_fixed
+public import FictionetEngineIpTransport.Groups.octets_fixed_header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,73 +44,60 @@ def udp.IpTransport.udp_report
   Result (IpTransport B V P H)
   := do
   let ipv6 ← fictionet_engine_ip.types.Address.is_v6 e.control.source
-  let original ←
+  let s ←
     fictionet_engine_ip.types.Held.bytes
       fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
       e.original_header
-  let («from», «to») ←
-    if ipv6
-    then ok (8#usize, 24#usize)
-    else ok (12#usize, 16#usize)
-  let «local» ← wire.address_at ipv6 original «from»
-  let remote ← wire.address_at ipv6 original «to»
-  match «local» with
+  let o ← icmp.quoted_addresses ipv6 s
+  match o with
   | none =>
     IpTransport.drop_for fictionet_engine_ipbufferBufferInst
       fictionet_coreendpointsIpInst self DropReason.UnreadableReport
-  | some local_address =>
-    match remote with
-    | none =>
-      IpTransport.drop_for fictionet_engine_ipbufferBufferInst
-        fictionet_coreendpointsIpInst self DropReason.UnreadableReport
-    | some remote1 =>
-      let message ←
-        fictionet_engine_ip.types.Held.bytes
-          fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-          e.control.bytes
-      let a ← core_address e.control.source
-      let a1 ← core_address e.control.destination
-      let i ← udp.fixed ipv6
-      let p ←
-        piece
-          fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-          fictionet_engine_ipbufferBufferInst.corecloneCloneInst
-          e.control.header i
-      let i1 ← wire.byte_at message 0#usize
-      let i2 ← wire.byte_at message 1#usize
-      let i3 ← wire.byte_at message 4#usize
-      let i4 ← wire.byte_at message 5#usize
-      let i5 ← wire.byte_at message 6#usize
-      let i6 ← wire.byte_at message 7#usize
-      let p1 ←
-        piece
-          fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-          fictionet_engine_ipbufferBufferInst.corecloneCloneInst
-          e.original_header 0#usize
-      let p2 ←
-        piece
-          fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-          fictionet_engine_ipbufferBufferInst.corecloneCloneInst e.quoted
-          0#usize
-      ok
-        {
-          self
-            with
-            udp_up :=
-              (some
-                (fictionet_engine_udp.IpInput.Icmp
-                {
-                  sender := a,
-                  destination := a1,
-                  options := p,
-                  kind := i1,
-                  code := i2,
-                  rest := (Array.make 4#usize [ i3, i4, i5, i6 ]),
-                  original_header := p1,
-                  local_address,
-                  remote := remote1,
-                  quoted := p2
-                }))
-        }
+  | some p =>
+    let (local_address, remote) := p
+    let message ←
+      fictionet_engine_ip.types.Held.bytes
+        fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+        e.control.bytes
+    let a ← core_address e.control.source
+    let a1 ← core_address e.control.destination
+    let i ← octets.fixed_header ipv6
+    let p1 ←
+      piece fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+        fictionet_engine_ipbufferBufferInst.corecloneCloneInst e.control.header
+        i
+    let i1 ← octets.byte_at message 0#usize
+    let i2 ← octets.byte_at message 1#usize
+    let i3 ← octets.byte_at message 4#usize
+    let i4 ← octets.byte_at message 5#usize
+    let i5 ← octets.byte_at message 6#usize
+    let i6 ← octets.byte_at message 7#usize
+    let p2 ←
+      piece fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+        fictionet_engine_ipbufferBufferInst.corecloneCloneInst
+        e.original_header 0#usize
+    let p3 ←
+      piece fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
+        fictionet_engine_ipbufferBufferInst.corecloneCloneInst e.quoted 0#usize
+    ok
+      {
+        self
+          with
+          udp_up :=
+            (some
+              (fictionet_engine_udp.IpInput.Icmp
+              {
+                sender := a,
+                destination := a1,
+                options := p1,
+                kind := i1,
+                code := i2,
+                rest := (Array.make 4#usize [ i3, i4, i5, i6 ]),
+                original_header := p2,
+                local_address,
+                remote,
+                quoted := p3
+              }))
+      }
 
 end fictionet_engine_ip_transport
