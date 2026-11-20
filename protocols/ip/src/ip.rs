@@ -274,10 +274,17 @@ impl ReadIpv4 {
         if internet(head) != 0 {
             return 0;
         }
-        let Some(fixed) = self.header.get_mut(..WHOLE_RUN) else {
+        // Two sixteen-octet copies, the second over octets 4 to 19, so that
+        // each field `header` reads lies inside one of them and its load
+        // forwards from that store.
+        let Some(front) = self.header.get_mut(..16) else {
             return 0;
         };
-        fixed.copy_from_slice(head);
+        front.copy_from_slice(&head[..16]);
+        let Some(back) = self.header.get_mut(4..WHOLE_RUN) else {
+            return 0;
+        };
+        back.copy_from_slice(&head[4..]);
         self.length = WHOLE_RUN;
         self.payload_length = payload_length as u16;
         self.at = WHOLE_RUN;
