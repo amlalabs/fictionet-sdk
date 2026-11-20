@@ -962,17 +962,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fictionet-engine-http1-host"
-version = "0.1.0"
-dependencies = [
- "fictionet-codec",
- "fictionet-core",
- "fictionet-engine-http1",
- "fictionet-engine-tcp",
- "fictionet-proto-http1",
-]
-
-[[package]]
 name = "fictionet-engine-http2"
 version = "0.1.0"
 dependencies = [
