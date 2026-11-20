@@ -30,11 +30,11 @@ noncomputable def identifyOf (b : Bytes) : Option (Input × Bytes) :=
   | .error .incomplete => none
   | .error _ => some (.invalidIdentification, [])
 
-/-- One received payload: the discarded wrong guess as IGNORE (the engine
-does not interpret it), any other payload as the message it decodes to in
-the engine's context, or a protocol error. -/
+/-- One received payload: the discarded wrong guess as its number and the
+bytes after it (the engine does not interpret it), any other payload as the
+message it decodes to in the engine's context, or a protocol error. -/
 def deliverOf (s : State) (b : Bytes) : Input :=
-  if skipping s then .receive ⟨.ignore [], b⟩
+  if skipping s then .receive ⟨.unrecognized (b.headD 0) b.tail, b⟩
   else match decodeMsg (recvCtx s b) b with
     | .ok m => .receive ⟨m, b⟩
     | .error _ => .transportError SSH_DISCONNECT_PROTOCOL_ERROR
@@ -96,10 +96,10 @@ theorem deliverOf_ok (s : State) (b : Bytes) : PayloadInput s b (deliverOf s b) 
   cases hs : skipping s
   · simp only [Bool.false_eq_true, ite_false]
     cases hd : decodeMsg (recvCtx s b) b with
-    | ok m => exact ⟨rfl, Or.inr hd⟩
+    | ok m => exact ⟨rfl, Or.inr ⟨hs, hd⟩⟩
     | error e => exact ⟨hs, rfl, Or.inl ⟨e, hd⟩⟩
   · simp only [ite_true]
-    exact ⟨rfl, Or.inl hs⟩
+    exact ⟨rfl, Or.inl ⟨hs, rfl⟩⟩
 
 /-- Every field of the engine interface obligations, for the example configuration. -/
 theorem obligations :
@@ -118,8 +118,8 @@ theorem obligations :
   limits := ⟨le_refl _, le_refl _⟩
   identify := identifyOf_ok
   deliver := deliverOf_ok
-  readSound mats kexes ig wire h := readSound mats kexes ig wire h
-  readComplete mats kexes ig wire h := readComplete mats kexes ig wire h
+  readSound := readSound
+  readComplete := readComplete
   readPrefix := readPrefix
   write outs h := write_ok defaultPeerLimits outs h
   writePrefix := writePrefix

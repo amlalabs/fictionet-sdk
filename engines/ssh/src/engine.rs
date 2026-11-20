@@ -399,15 +399,12 @@ pub enum Admit {
     Any,
     /// `Ssh.signingKeyAlgs`.
     HostKey,
-    /// `Ssh.dhGroupOf` is some.
-    Dh,
 }
 
 fn admits(keep: Admit, label: &[u8]) -> bool {
     match keep {
         Admit::Any => true,
         Admit::HostKey => names::is_signing_key(label),
-        Admit::Dh => names::kex_of(label).is_some(),
     }
 }
 
@@ -439,12 +436,18 @@ pub fn strict_of<B: AsRef<[u8]>>(client: &[B], server: &[B]) -> Strict {
     Strict::Off
 }
 
-/// Strict KEX section 3.2 (`SshSpec.initialKexMessage`): the messages taken
-/// during the initial exchange: KEXINIT, NEWKEYS and the method numbers
-/// 30 to 49 (RFC 4253 section 12), and DISCONNECT, which ends the
-/// connection as the draft requires.
+/// Strict KEX section 3.2 (`Ssh.initialKexMessage` for a client's packets):
+/// the messages a server takes from the client during the initial exchange
+/// of a DH method: KEXINIT, NEWKEYS and KEXDH_INIT (30), and DISCONNECT,
+/// which ends the connection as the draft requires.
 pub fn initial_kex_message(number: u8) -> bool {
-    number == 1 || number == 20 || number == 21 || (30 <= number && number <= 49)
+    number == 1 || number == 20 || number == 21 || number == 30
+}
+
+/// RFC 4253 section 12 (`Ssh.isKexMethodSpecific`): the numbers of key
+/// exchange method messages, which a guessed packet carries.
+pub fn kex_method_message(number: u8) -> bool {
+    30 <= number && number <= 49
 }
 
 /// Strict KEX section 3.3 (`SshSpec.restart`): the sequence number after a
@@ -516,6 +519,10 @@ fn chosen<B: Clone>(list: &[B], pos: Option<usize>) -> Option<B> {
 
 /// RFC 4253 section 7.1 (`SshSpec.negotiate`): the client's first choice in
 /// each category that the server also offers; none if a category has none.
+/// The key exchange method is the client's first name the server lists. If
+/// that name is not a DH method this server runs, there is no exchange to
+/// run: an extension indicator chosen there MUST disconnect (RFC 8308
+/// section 2.2), and so does a strict KEX marker or any other name.
 pub fn negotiate<B: Clone + AsRef<[u8]>>(c: &KexInit<B>, s: &KexInit<B>) -> Option<Negotiated<B>> {
     let Some(host_key) = chosen(
         &c.host_key,
@@ -523,9 +530,13 @@ pub fn negotiate<B: Clone + AsRef<[u8]>>(c: &KexInit<B>, s: &KexInit<B>) -> Opti
     ) else {
         return None;
     };
-    let Some(kex) = chosen(&c.kex, choose(&c.kex, &s.kex, Admit::Dh)) else {
+    let Some(kex) = chosen(&c.kex, choose(&c.kex, &s.kex, Admit::Any)) else {
         return None;
     };
+    if names::kex_of(kex.as_ref()).is_none() {
+        return None;
+    }
+
     let Some(enc_c2s) = chosen(&c.enc_c2s, choose(&c.enc_c2s, &s.enc_c2s, Admit::Any)) else {
         return None;
     };
@@ -1059,13 +1070,32 @@ impl<B: Bytes, W: World<B>, A: Accounts<B>> Ssh<B, W, A> {
     }
 
     /// Strict KEX section 3.2 (`SshSpec.strictRefuses`): a message outside
-    /// the exchange before the first NEWKEYS received.
+    /// the exchange before the first NEWKEYS received. The packet after a
+    /// wrong guess is a message of the guessed method (30 to 49); any other
+    /// packet is one of the exchange the server runs.
     fn strict_refuses(&self, number: u8) -> bool {
         match self.strict {
             Strict::Off => false,
-            Strict::On => self.receive_material.is_none() && !initial_kex_message(number),
+            Strict::On => {
+                let permitted = if self.skipping() {
+                    kex_method_message(number)
+                } else {
+                    initial_kex_message(number)
+                };
+                self.receive_material.is_none() && !permitted
+            }
         }
     }
+
+    /// RFC 4253 section 7.1 (`SshSpec.skipping`): the next received packet
+    /// is the discarded wrong guess.
+    fn skipping(&self) -> bool {
+        match &self.exchange {
+            Some(x) => x.skip_next,
+            None => false,
+        }
+    }
+
 
     fn receive_message(
         &mut self,
