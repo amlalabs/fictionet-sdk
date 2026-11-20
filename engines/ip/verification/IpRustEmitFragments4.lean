@@ -182,7 +182,7 @@ theorem encode_icmp4_frag {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
             options := a, options_len := len, ext6 := .None } : send.Head),
           body, hdr, charge, false, false)) := by
   obtain ⟨n, hn, hnv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst o.message.data oin.2.1
-  have ld : 8 + (held bytes o.message.data).length ≤ 40 + 65535 := oin.2.2.2.2.2
+  have ld : 8 + (held bytes o.message.data).length ≤ 2 ^ 32 - 1 := oin.2.2.2.2.2
   obtain ⟨size, hsize, hsizev⟩ := add_ok 8#u64 n (by
     rw [show (8#u64).val = 8 from rfl, hnv]; omega)
   have sizev : size.val = 8 + (held bytes o.message.data).length := by

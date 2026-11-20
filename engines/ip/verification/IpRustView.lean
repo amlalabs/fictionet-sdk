@@ -341,12 +341,18 @@ def OutputIn : engine.Output B → Prop
 
 def FrameIn (f : engine.Frame B) : Prop := f.head_len.val ≤ 72 ∧ HeldIn bytes f.body
 
-/-- The largest draft the engine asks for: a reassembled IPv6 packet, its
-40-octet header and at most 65535 octets after it (RFC 8200 4.5). Every
-other draft is at most this: a reassembled IPv4 datagram (at most 65535), a
-refused ICMP message (its 8-octet header and its data, `OutgoingIn`), a
-kept sent prefix (at most 1232), a stamped header (at most 60). -/
-def maxDraft : Nat := 40 + 65535
+/-- The largest draft the engine asks for: a refused ICMP message (its
+8-octet header and its data, `OutgoingIn`). An ICMPv6 Echo Reply keeps the
+whole data of its request (RFC 4443 4.2), and a request carried in a
+jumbogram holds up to 2 ^ 32 - 1 octets after its IPv6 header (RFC 2675,
+the 32-bit Jumbo Payload Length), so the reply's message is at most that.
+The reply goes out on the link only when it fits EMTU_S, at most the
+configured link MTU (`emitIcmp6`); with no route it goes back up refused,
+whole (`emitIcmpNoRoute`), and that refusal is the draft. Every other draft
+is smaller: a reassembled IPv6 packet (40 + 65535, RFC 8200 4.5), a
+reassembled IPv4 datagram (at most 65535), a kept sent prefix (at most
+1232), a stamped header (at most 60). -/
+def maxDraft : Nat := 2 ^ 32 - 1
 
 /-- The ICMP types the engine queues: for IPv4 Echo Reply (0), Destination
 Unreachable (3), Time Exceeded (11) and Parameter Problem (12) (RFC 792,

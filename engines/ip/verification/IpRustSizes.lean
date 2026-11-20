@@ -543,6 +543,28 @@ theorem emtu_s6_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
     cases (s.config.discover6 || IpSpec.onLinkTo6 (conf s.config Q S F H) (a16 dst)) <;>
       exact ⟨_, rfl, by simp [conf]⟩
 
+/-- EMTU_S for IPv6 is below 2 ^ 32: a Path MTU estimate the engine keeps
+(32 bits), the configured link MTU (32 bits) or 1280. So an IPv6 packet
+that fits it has a payload a Jumbo Payload Length can carry (RFC 2675). -/
+theorem emtuS6_lt {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (bytes : B → List U8) (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (src dst : U128) :
+    IpSpec.emtuS6 (conf s.config Q S F H) m (a16 src) (a16 dst) < 2 ^ 32 := by
+  obtain ⟨o, -, out⟩ := known_mtu_spec inst bytes s m rel (.V6 src) (.V6 dst) 0#u8
+  simp only [IpSpec.emtuS6]
+  change o.map (·.val) = m.knownMtu true (a16 src) (a16 dst) 0 at out
+  rw [← out]
+  cases o with
+  | some v =>
+    simp only [Option.map_some]
+    scalar_tac
+  | none =>
+    simp only [Option.map_none]
+    split
+    · simp only [conf]
+      scalar_tac
+    · omega
+
 theorem max_message6_spec (b : U64) :
     ∃ r, engine.max_message6 b = ok r ∧ r.val = IpSpec.maxMessage6 b.val := by
   unfold engine.max_message6 IpSpec.maxMessage6

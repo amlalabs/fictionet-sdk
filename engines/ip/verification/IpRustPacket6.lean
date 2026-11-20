@@ -499,37 +499,16 @@ theorem step6_goes {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
 
 /-! ## The Echo Request arm -/
 
-/-- The Echo Request arm for a packet with a Jumbo Payload (RFC 2675), past
-40 + 65,535 octets: open. The reply's data would not fit the engine's
-drafts (`OutgoingIn`, `maxDraft`), and the spec keeps it whole; it waits on
-I0's ruling (ledger, 12:05). -/
-def Echo6Jumbo {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) : Prop :=
-  ∀ m1 (released : receive6.Released S), Released6 s m released m1 →
-    released.count.val < 2 →
-    ∀ (packet : B) (at_ : receive6.Walking) (protocol : U8) (position : Usize),
-    Input6 bytes packet at_ position → protocol.val = 58 →
-    (∀ spec, IpSpec.ValidIcmp (IpSpec.control6 (octets (bytes packet)) at_.limit.val
-      position.val at_.fragmented spec)) →
-    byteAt (FictionetSpec.Ip.slice (octets (bytes packet)) position.val
-      (at_.limit.val - position.val)) 0 = 128 →
-    40 + 65535 < at_.limit.val →
-    ∃ r s', receive6.Ip.dispatch6 inst s packet at_ protocol position released = ok (r, s') ∧
-      Dispatched6 bytes s m1 (octets (bytes packet)) at_.limit.val protocol.val position.val
-        at_.fragmented at_.group r s'
-
-/-- The Echo Request arm (`dispatch6_echo6`), with the jumbogram case open
-(`Echo6Jumbo`). -/
+/-- The Echo Request arm (`dispatch6_echo6`), a request carried in a
+jumbogram (RFC 2675) included: its reply keeps the whole data (RFC 4443
+4.2). -/
 theorem echo6_arm {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
-    (jumbo : Echo6Jumbo bytes inst s m) :
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) :
     Icmp6Arm bytes inst s m (fun b => byteAt b 0 = 128) := by
   intro m1 released rs small packet at_ protocol position inp icmp valid kind
-  by_cases long : 40 + 65535 < at_.limit.val
-  · exact jumbo m1 released rs small packet at_ protocol position inp icmp valid kind long
-  · exact dispatch6_echo6 bytes laws s m m1 rel packet at_ protocol position released rs small
-      inp icmp valid kind (by omega)
+  exact dispatch6_echo6 bytes laws s m m1 rel packet at_ protocol position released rs small
+    inp icmp valid kind
 
 /-! ## The step theorem, over the open rows -/
 
@@ -543,18 +522,15 @@ def TooBig6Arm {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft) :
     Icmp6Arm bytes inst t mt (fun b => byteAt b 0 = 2 ∧
       (conf t.config Q S F H).discover6 = true)
 
-/-- `packet6` takes every IPv6 packet and is a spec step, with the Echo
-Request to a jumbogram (`Echo6Jumbo`), the Packet Too Big arm
-(`TooBig6Arm`) and the open row of a Fragment header (`Fragment6Open`)
-taken as given. Two or more completed reassemblies on the way are
-`IpRustNested6`'s. -/
+/-- `packet6` takes every IPv6 packet and is a spec step, with the Packet
+Too Big arm (`TooBig6Arm`) and the open row of a Fragment header
+(`Fragment6Open`) taken as given. Two or more completed reassemblies on the
+way are `IpRustNested6`'s. -/
 theorem packet6_refines_of_open {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
     (kept : IpSpec.Kept (conf s.config Q S F H) m) (b : B) (group : Bool)
     (serial : s.next_serial.val + 1 < 2 ^ 64)
-    (jumbo6 : ∀ (t : engine.Ip B Q S F H) (mt : IpSpec.Machine), Rel bytes t mt →
-      Echo6Jumbo bytes inst t mt)
     (tooBig6 : TooBig6Arm bytes (Q := Q) (S := S) (F := F) (H := H) inst)
     (rows : Fragment6Open bytes inst s m) :
     ∃ s', receive6.Ip.packet6 inst s b group = ok (true, s') ∧
@@ -563,7 +539,7 @@ theorem packet6_refines_of_open {Draft : Type} {draft : Draft → List U8} {Q S 
     (step6_goes bytes laws s m rel kept
       (fun t mt relt hserial hpath hsent => dispatch6_arms bytes laws t mt relt
         (by rw [hserial]; exact serial) (by rw [hpath]; exact kept.pathNormal)
-        (echo6_arm bytes laws t mt relt (jumbo6 t mt relt))
+        (echo6_arm bytes laws t mt relt)
         (tooBig6 t mt relt (by rw [hsent]; exact kept.sentLength)
           (by rw [hpath]; exact kept.pathNormal))) rows)
     b group

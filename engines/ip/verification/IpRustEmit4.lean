@@ -466,7 +466,7 @@ theorem refuse_first_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
   have plen := encoded_length bytes laws o oin enc
   have la : (addr o.source).length ≤ 16 := by rw [length_addr]; split <;> omega
   have lb : (addr o.destination).length ≤ 16 := by rw [length_addr]; split <;> omega
-  have ld : 8 + (held bytes o.message.data).length ≤ 40 + 65535 := oin.2.2.2.2.2
+  have ld : 8 + (held bytes o.message.data).length ≤ 2 ^ 32 - 1 := oin.2.2.2.2.2
   -- The storage of the successor.
   have hm' : m.icmpTransmitted = outgoing bytes o :: xs.map (outgoing bytes) := by
     rw [him, List.map_cons]
@@ -1409,7 +1409,7 @@ theorem goes_whole4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer 
     (o : engine.IcmpOutgoing B) (oin : OutgoingIn bytes o)
     (o40 : (held bytes o.options).length ≤ 40)
     (sa d : U32) (hs : o.source = .V4 sa) (hd : o.destination = .V4 d)
-    (size : U64) (hsize : size.val ≤ 40 + 65535) :
+    (size : U64) (hsize : size.val ≤ 2 ^ 32 - 1) :
     send.Ip.goes_whole inst s o size = ok (decide (20 + 4 * (((held bytes o.options).length + 3) / 4) +
       size.val ≤ IpSpec.emtuS4 (conf s.config Q S F H) m (a4 sa) (a4 d) o.tos.val)) := by
   obtain ⟨i, hi, hiv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst o.options oin.1
@@ -1454,7 +1454,7 @@ theorem first_too_large4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Bu
   | false =>
     obtain ⟨n, hn, hnv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst o.message.data
       oin.2.1
-    have ld : 8 + (held bytes o.message.data).length ≤ 40 + 65535 := oin.2.2.2.2.2
+    have ld : 8 + (held bytes o.message.data).length ≤ 2 ^ 32 - 1 := oin.2.2.2.2.2
     obtain ⟨size, hsize, hsizev⟩ := add_ok 8#u64 n (by
       rw [show (8#u64).val = 8 from rfl, hnv]; omega)
     have sizev : size.val = 8 + (held bytes o.message.data).length := by
@@ -1493,7 +1493,7 @@ theorem encode_icmp4_whole {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffe
             options := a, options_len := len, ext6 := .None } : send.Head),
           body, hdr, charge, false, true))) := by
   obtain ⟨n, hn, hnv⟩ := held_len bytes inst.coreconvertAsRefSelfSliceU8Inst o.message.data oin.2.1
-  have ld : 8 + (held bytes o.message.data).length ≤ 40 + 65535 := oin.2.2.2.2.2
+  have ld : 8 + (held bytes o.message.data).length ≤ 2 ^ 32 - 1 := oin.2.2.2.2.2
   obtain ⟨size, hsize, hsizev⟩ := add_ok 8#u64 n (by
     rw [show (8#u64).val = 8 from rfl, hnv]; omega)
   have sizev : size.val = 8 + (held bytes o.message.data).length := by
