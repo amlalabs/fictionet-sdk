@@ -6,6 +6,9 @@
 // Aeneas leaves integer TryFrom opaque. Priority urgency is narrowed only
 // after matching the nonnegative values zero through seven.
 #![allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+// Option::map_or and Result::unwrap_or are axioms in Aeneas's library: the
+// readers keep explicit matches.
+#![allow(clippy::option_if_let_else)]
 
 #[cfg(test)]
 #[macro_use]

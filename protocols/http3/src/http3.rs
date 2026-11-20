@@ -161,7 +161,7 @@ const fn known_kind(kind: u64) -> bool {
 /// Whether a frame of type `kind` can have a payload of `length` octets on
 /// the wire (RFC 9114 7.1, 7.2): any length a variable-length integer holds,
 /// except that a payload of exactly one variable-length integer
-/// (CANCEL_PUSH, GOAWAY, MAX_PUSH_ID) takes one to eight octets. Limits on
+/// (`CANCEL_PUSH`, `GOAWAY`, `MAX_PUSH_ID`) takes one to eight octets. Limits on
 /// what a reader keeps are the reader's, not the header's: see
 /// [`local_limit`].
 const fn allowed_length(kind: u64, length: u64) -> bool {
@@ -169,8 +169,8 @@ const fn allowed_length(kind: u64, length: u64) -> bool {
 }
 
 /// The largest payload this crate's frame reader takes of a type whose
-/// payload it reads into a value (SETTINGS, PRIORITY_UPDATE), or `None` for
-/// a type whose payload it only spans or skips (DATA, HEADERS, PUSH_PROMISE
+/// payload it reads into a value (`SETTINGS`, `PRIORITY_UPDATE`), or `None` for
+/// a type whose payload it only spans or skips (`DATA`, `HEADERS`, `PUSH_PROMISE`
 /// field sections, unknown types), which may be as long as the wire allows.
 const fn local_limit(kind: u64) -> Option<u64> {
     match kind {
@@ -298,8 +298,16 @@ impl Parse for ReadSettings {
         })));
         Ok(())
     }
+    /// `Settings::parser()`, but for the identifiers past the count: the
+    /// reader reads `ids[..count]` only, and a fresh count is zero, so
+    /// those are never read before they are written again.
     fn reset(&mut self) {
-        *self = Settings::parser();
+        self.entry = Setting::parser();
+        self.count = 0;
+        self.used = 0;
+        self.boundary = 0;
+        self.done = false;
+        self.out = None;
     }
     fn show<V: View>(&self, found: &Settings, place: Place<'_>, view: &mut V) {
         Settings::show_fields(
@@ -524,7 +532,124 @@ impl ReadFrame {
     }
 }
 
+/// The QUIC variable-length integer at the start of `bytes` and its width,
+/// when all of its octets are there (RFC 9000 section 16): the width is in
+/// the first two bits.
+fn varint_at(bytes: &[u8]) -> Option<VarInt> {
+    let first = bytes.first()?;
+    let width = 1usize << (first >> 6);
+    let octets = bytes.get(..width)?;
+    let mut value = u64::from(first & 0x3f);
+    let mut i = 1;
+    while i < octets.len() {
+        value = value << 8 | u64::from(octets[i]);
+        i += 1;
+    }
+    Some(VarInt {
+        value,
+        width: width as u8,
+    })
+}
+
 impl ReadFrame {
+    /// The frame header has been read, ending at `used`: the payload's
+    /// reader and, for an empty payload, the frame.
+    fn begin(&mut self, header: FrameHeader) -> Result<Option<Frame>, Error> {
+        self.header = header;
+        if let Some(limit) = local_limit(header.kind.value)
+            && header.length.value > limit
+        {
+            return Err(Error::Limit);
+        }
+        self.left = header.length.value;
+        self.body = self.used;
+        self.start = self.used;
+        self.at = match header.kind.value {
+            3 | 5 | 7 | 0x0d | 0x0f_0700 | 0x0f_0701 => FrameAt::Id,
+            4 => FrameAt::Settings,
+            _ => FrameAt::Bytes,
+        };
+        if self.left == 0 {
+            if self.at == FrameAt::Id {
+                return Err(Error::Length);
+            }
+            return match self.finish() {
+                Ok(value) => Ok(Some(value)),
+                Err(error) => Err(error),
+            };
+        }
+        Ok(None)
+    }
+
+    /// What `byte` does with the outcome of one octet.
+    const fn settle(&mut self, outcome: Result<Option<Frame>, Error>) {
+        match outcome {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.at = FrameAt::Done;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.at = FrameAt::Done;
+                self.out = Some(Err(error));
+            }
+        }
+    }
+
+    /// The frame header read straight from the start of `bytes`, before any
+    /// octet of it went to the header parser, when both of its integers are
+    /// there and the header's rules pass: the octets taken, with the outcome
+    /// the header parser would reach on them. A header refused, or cut,
+    /// is left to the octet path (0 taken).
+    fn read_header(&mut self, bytes: &[u8]) -> usize {
+        let Some(kind) = varint_at(bytes) else {
+            return 0;
+        };
+        let after = usize::from(kind.width);
+        let Some(length) = varint_at(fictionet_codec::parse::rest(bytes, after)) else {
+            return 0;
+        };
+        if !allowed_kind(kind.value) || !allowed_length(kind.value, length.value) {
+            return 0;
+        }
+        let used = after + usize::from(length.width);
+        self.used = used;
+        let outcome = self.begin(FrameHeader { kind, length });
+        self.settle(outcome);
+        used
+    }
+
+    /// The payload octets of a `DATA`, `HEADERS`, `PUSH_PROMISE` field section or
+    /// unknown frame taken from `bytes` in one go.
+    fn skip_payload(&mut self, bytes: &[u8]) -> usize {
+        if self.full()
+            || self.at != FrameAt::Bytes
+            || matches!(self.header.kind.value, 0x0f_0700 | 0x0f_0701)
+        {
+            return 0;
+        }
+        // At most the payload left, which may be more than a `usize` holds.
+        let left = match usize::try_from(self.left) {
+            Ok(left) => left,
+            Err(_) => usize::MAX,
+        };
+        let count = bytes
+            .len()
+            .min(left)
+            .min(usize::MAX.saturating_sub(self.used));
+        let Some(part) = bytes.get(..count) else {
+            return 0;
+        };
+        let Some((last, before)) = part.split_last() else {
+            return 0;
+        };
+        let skipped = before.len();
+        self.used = self.used.saturating_add(skipped);
+        self.left = self.left.saturating_sub(skipped as u64);
+        self.byte(*last);
+        count
+    }
+
     fn advance_byte(&mut self, byte: u8) -> Result<Option<Frame>, Error> {
         self.used = self.used.checked_add(1).ok_or(Error::Limit)?;
         if self.at == FrameAt::Header {
@@ -533,29 +658,7 @@ impl ReadFrame {
                 parser.byte(byte);
                 parser.next().transpose()?.map(Fed::found)
             } {
-                self.header = header;
-                if let Some(limit) = local_limit(header.kind.value)
-                    && header.length.value > limit
-                {
-                    return Err(Error::Limit);
-                }
-                self.left = header.length.value;
-                self.body = self.used;
-                self.start = self.used;
-                self.at = match header.kind.value {
-                    3 | 5 | 7 | 0x0d | 0x0f_0700 | 0x0f_0701 => FrameAt::Id,
-                    4 => FrameAt::Settings,
-                    _ => FrameAt::Bytes,
-                };
-                if self.left == 0 {
-                    if self.at == FrameAt::Id {
-                        return Err(Error::Length);
-                    }
-                    return match self.finish() {
-                        Ok(value) => Ok(Some(value)),
-                        Err(error) => Err(error),
-                    };
-                }
+                return self.begin(header);
             }
             return Ok(None);
         }
@@ -631,46 +734,19 @@ impl Bytewise for ReadFrame {
             return;
         }
 
-        match self.advance_byte(byte) {
-            Ok(None) => {}
-            Ok(Some(value)) => {
-                self.at = FrameAt::Done;
-                self.out = Some(Ok(Fed::Last(value)));
-            }
-            Err(error) => {
-                self.at = FrameAt::Done;
-                self.out = Some(Err(error));
-            }
-        }
+        let outcome = self.advance_byte(byte);
+        self.settle(outcome);
     }
 
+    /// The header from the slice when the reader is at its start, then the
+    /// payload it only spans or skips.
     fn run(&mut self, bytes: &[u8]) -> usize {
-        if self.full()
-            || self.at != FrameAt::Bytes
-            || matches!(self.header.kind.value, 0x0f_0700 | 0x0f_0701)
-        {
-            return 0;
-        }
-        // At most the payload left, which may be more than a `usize` holds.
-        let left = match usize::try_from(self.left) {
-            Ok(left) => left,
-            Err(_) => usize::MAX,
+        let taken = if !self.full() && self.at == FrameAt::Header && self.used == 0 {
+            self.read_header(bytes)
+        } else {
+            0
         };
-        let count = bytes
-            .len()
-            .min(left)
-            .min(usize::MAX.saturating_sub(self.used));
-        let Some(part) = bytes.get(..count) else {
-            return 0;
-        };
-        let Some((last, before)) = part.split_last() else {
-            return 0;
-        };
-        let skipped = before.len();
-        self.used = self.used.saturating_add(skipped);
-        self.left = self.left.saturating_sub(skipped as u64);
-        self.byte(*last);
-        count
+        taken + self.skip_payload(fictionet_codec::parse::rest(bytes, taken))
     }
 }
 impl SM<u8> for ReadFrame {
@@ -693,8 +769,21 @@ impl Parse for ReadFrame {
             Err(Flaw::Cut.into())
         }
     }
+    /// `Frame::parser()`, but for the settings' identifiers past their
+    /// count, which are never read (see [`ReadSettings`]'s `reset`): it
+    /// leaves the 1 KiB of identifiers as they are.
     fn reset(&mut self) {
-        *self = Frame::parser();
+        self.head = FrameHeader::parser();
+        self.header = FrameHeader::EMPTY;
+        self.integer = Integer::default();
+        self.id = VarInt::EMPTY;
+        self.settings.reset();
+        self.out = None;
+        self.at = FrameAt::Header;
+        self.used = 0;
+        self.body = 0;
+        self.start = 0;
+        self.left = 0;
     }
     fn show<V: View>(&self, found: &Frame, place: Place<'_>, view: &mut V) {
         Frame::show_fields(
@@ -2093,7 +2182,7 @@ mod tests {
 
     /// RFC 9114 7.1 and 9: DATA and unknown frames longer than any local
     /// limit are read, in bounded pieces, to the exact payload length; the
-    /// reader keeps no payload, only counts. SETTINGS and PRIORITY_UPDATE,
+    /// reader keeps no payload, only counts. `SETTINGS` and `PRIORITY_UPDATE`,
     /// which it reads into values, stop at its limits, refused at the
     /// header.
     #[test]
@@ -2143,5 +2232,99 @@ mod tests {
             assert_eq!(over(kind, MAX_PRIORITY_BYTES + 9)?, Err(Error::Limit));
         }
         Ok(())
+    }
+
+    /// `value` as a variable-length integer of `width` octets, if it fits.
+    fn wide(value: u64, width: usize) -> Option<Vec<u8>> {
+        if width < 8 && value >> (8 * width - 2) != 0 {
+            return None;
+        }
+        let tag = match width {
+            1 => 0x00,
+            2 => 0x40,
+            4 => 0x80,
+            _ => 0xc0,
+        };
+        let mut octets = value.to_be_bytes()[8 - width..].to_vec();
+        octets[0] |= tag;
+        Some(octets)
+    }
+
+    /// What one reader does with `wire`: the outcome and the octets taken,
+    /// given the whole slice (`run` reads what it can from it) or one octet
+    /// at a time (`byte` only).
+    fn outcome(
+        parser: &mut ReadFrame,
+        wire: &[u8],
+        whole: bool,
+    ) -> (Option<Result<Fed<Frame>, Error>>, usize) {
+        if whole {
+            let mut piece = Piece::new(wire);
+            parser.step(Time(0), &mut piece);
+            return (parser.next(), wire.len() - piece.len());
+        }
+        let mut taken = 0;
+        for &octet in wire {
+            if parser.full() {
+                break;
+            }
+            parser.byte(octet);
+            taken += 1;
+        }
+        (parser.next(), taken)
+    }
+
+    /// The slice path (the header read from the slice, then the payload
+    /// spanned in one go) ends where the octet path ends, with the same
+    /// frame or refusal: for every frame type, every width of either
+    /// integer, refused headers and payloads, cut frames, and a reader
+    /// reused after `reset` (whose settings' identifiers are left).
+    #[test]
+    fn the_slice_path_reads_what_the_octet_path_reads() {
+        let payloads: [(u64, &[u8]); 17] = [
+            (0, b"data"),
+            (1, b"fields"),
+            (3, &[7]),
+            (3, &[]),
+            (3, &[0x40, 1, 2]),
+            (7, &[0x40, 9]),
+            (0x0d, &[1]),
+            (4, &[6, 0x44, 0, 1, 0x21, 0]),
+            (4, &[6, 1, 6, 2]),
+            (4, &[2, 0]),
+            (4, &[8, 2]),
+            (5, &[2, 1, 2]),
+            (0x0f_0700, b"\x04u=1"),
+            (0x0f_0700, b"\x03u=1"),
+            (0x0f_0701, b"\x01u=\x02"),
+            (33, b""),
+            (2, b"x"),
+        ];
+        let mut reused = Frame::parser();
+        let mut cases = 0;
+        for (kind, payload) in payloads {
+            for kind_width in [1, 2, 4, 8] {
+                for length_width in [1, 2, 4, 8] {
+                    let (Some(mut wire), Some(length)) = (
+                        wide(kind, kind_width),
+                        wide(payload.len() as u64, length_width),
+                    ) else {
+                        continue;
+                    };
+                    wire.extend(length);
+                    wire.extend_from_slice(payload);
+                    wire.extend_from_slice(b"next");
+                    for end in 0..=wire.len() {
+                        let part = &wire[..end];
+                        let octets = outcome(&mut Frame::parser(), part, false);
+                        assert_eq!(outcome(&mut Frame::parser(), part, true), octets);
+                        reused.reset();
+                        assert_eq!(outcome(&mut reused, part, true), octets);
+                        cases += 1;
+                    }
+                }
+            }
+        }
+        assert!(cases > 1000, "{cases} cases");
     }
 }

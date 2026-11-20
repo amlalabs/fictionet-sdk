@@ -473,20 +473,22 @@ fn h2spec_6_5_length_not_a_multiple_of_six() {
 // section 3: ENABLE_CONNECT_PROTOCOL other than 0 or 1.
 #[test]
 fn h2spec_6_5_2_setting_values() {
-    for (id, value) in [
-        (2u16, 2u32),
-        (4, 0x8000_0000),
-        (4, u32::MAX),
-        (5, 16383),
-        (5, 0x0100_0000),
-        (5, 0),
-        (8, 2),
+    // INITIAL_WINDOW_SIZE has its own refusal (FLOW_CONTROL_ERROR); see
+    // h2spec_6_5_2_window_size_refusal_is_told_apart.
+    for (id, value, refusal) in [
+        (2u16, 2u32, Error::Setting),
+        (4, 0x8000_0000, Error::SettingWindow),
+        (4, u32::MAX, Error::SettingWindow),
+        (5, 16383, Error::Setting),
+        (5, 0x0100_0000, Error::Setting),
+        (5, 0, Error::Setting),
+        (8, 2, Error::Setting),
     ] {
         let mut body = id.to_be_bytes().to_vec();
         body.extend_from_slice(&value.to_be_bytes());
         assert_eq!(
             refused(&frame(4, 0, 0, &body)),
-            Error::Setting,
+            refusal,
             "setting {id} = {value}"
         );
     }
@@ -515,7 +517,6 @@ fn h2spec_6_5_2_setting_values() {
 // PROTOCOL_ERROR. All three come in a SETTINGS frame on stream 0, so the
 // frame header cannot tell them apart; the refusal has to.
 #[test]
-#[ignore = "difftest finding H2-1, see http2-findings.md"]
 fn h2spec_6_5_2_window_size_refusal_is_told_apart() {
     let setting = |id: u16, value: u32| {
         let mut body = id.to_be_bytes().to_vec();

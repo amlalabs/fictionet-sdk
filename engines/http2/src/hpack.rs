@@ -18,7 +18,7 @@ use fictionet_codec::parse::{Bytewise, rest};
 use fictionet_core::Source;
 use fictionet_proto_hpack::hpack::{ENTRY_OVERHEAD, static_entry};
 use fictionet_proto_hpack::hpack::{Indexing, Literal, Name, Representation, Representations};
-use fictionet_proto_huffman::huffman::Decode;
+use fictionet_proto_huffman::huffman::{Refusal, decode_into};
 
 /// The static table's last index (RFC 7541 Appendix A).
 const STATIC_LAST: u64 = 61;
@@ -138,16 +138,6 @@ impl Fields {
         self.used = 0;
         self.count = 0;
         self.charged = 0;
-    }
-
-    /// Appends one octet of the field being written.
-    fn push(&mut self, byte: u8) -> Result<(), DecodeError> {
-        if self.used >= self.octets.len() {
-            return Err(DecodeError::TooLarge);
-        }
-        self.octets[self.used] = byte;
-        self.used += 1;
-        Ok(())
     }
 
     /// Appends octets of the field being written.
@@ -581,36 +571,16 @@ fn put_literal(literal: Literal, block: &[u8], out: &mut Fields) -> Result<usize
 }
 
 /// RFC 7541 section 5.2: Huffman text, its padding checked at the end.
+/// The text is decoded straight into the arena's free octets; a symbol past
+/// them is `TooLarge`, as the arena makes any octet past its room.
 fn put_huffman(coded: &[u8], out: &mut Fields) -> Result<(), DecodeError> {
-    let mut decode = Decode::new();
-    let mut at = 0;
-    while at < coded.len() {
-        decode.byte(coded[at]);
-        match take_symbols(&mut decode, out) {
-            Ok(()) => {}
-            Err(error) => return Err(error),
+    let free = &mut out.octets[out.used..];
+    match decode_into(coded, free) {
+        Ok(written) => {
+            out.used += written;
+            Ok(())
         }
-        at += 1;
+        Err(Refusal::Room) => Err(DecodeError::TooLarge),
+        Err(Refusal::Coding(_)) => Err(DecodeError::Compression),
     }
-    match decode.end() {
-        Ok(()) => Ok(()),
-        Err(_) => Err(DecodeError::Compression),
-    }
-}
-
-/// Moves the symbols the Huffman decoder holds (at most two) into `out`.
-fn take_symbols(decode: &mut Decode, out: &mut Fields) -> Result<(), DecodeError> {
-    let mut taken = 0;
-    while taken < 2 {
-        match decode.next() {
-            Some(Ok(symbol)) => match out.push(symbol) {
-                Ok(()) => {}
-                Err(error) => return Err(error),
-            },
-            Some(Err(_)) => return Err(DecodeError::Compression),
-            None => return Ok(()),
-        }
-        taken += 1;
-    }
-    Ok(())
 }

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoHttp2.Groups.http2_MAX_FRAME_SIZE
 public import FictionetProtoHttp2.Groups.http2_DEFAULT_FRAME_SIZE
 public import FictionetProtoHttp2.Groups.http2_MAX_WINDOW
+public import FictionetProtoHttp2.Groups.http2_Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -21,20 +22,41 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_proto_http2
-/-- [fictionet_proto_http2::http2::valid_setting]:
+/-- [fictionet_proto_http2::http2::setting_fault]:
     Source: 'protocols/http2/src/http2.rs' -/
-def http2.valid_setting (id : Std.U16) (value : Std.U32) : Result Bool := do
+def http2.setting_fault
+  (id : Std.U16) (value : Std.U32) : Result (Option http2.Error) := do
   match id with
-  | 2#uscalar => ok (value <= 1#u32)
-  | 8#uscalar => ok (value <= 1#u32)
-  | 4#uscalar => ok (value <= http2.MAX_WINDOW)
+  | 2#uscalar =>
+    if value > 1#u32
+    then ok (some http2.Error.Setting)
+    else ok none
+  | 8#uscalar =>
+    if value > 1#u32
+    then ok (some http2.Error.Setting)
+    else ok none
+  | 4#uscalar =>
+    if value > http2.MAX_WINDOW
+    then ok (some http2.Error.SettingWindow)
+    else ok none
   | 5#uscalar =>
     let i ← lift (UScalar.cast .U32 http2.DEFAULT_FRAME_SIZE)
-    if value >= i
-    then
+    if value < i
+    then ok (some http2.Error.Setting)
+    else
       let i1 ← lift (UScalar.cast .U32 http2.MAX_FRAME_SIZE)
-      ok (value <= i1)
-    else ok false
-  | _ => ok true
+      if value > i1
+      then ok (some http2.Error.Setting)
+      else ok none
+  | _ => ok none
+
+/-- [fictionet_proto_http2::http2::setting_refusal]:
+    Source: 'protocols/http2/src/http2.rs' -/
+def http2.setting_refusal
+  (id : Std.U16) (value : Std.U32) : Result http2.Error := do
+  let o ← http2.setting_fault id value
+  match o with
+  | none => ok http2.Error.Setting
+  | some fault => ok fault
 
 end fictionet_proto_http2

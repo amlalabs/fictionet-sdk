@@ -24,6 +24,15 @@ pub enum Error {
     Padding,
 }
 
+/// What stops [`decode_into`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The octets are not a Huffman-coded string.
+    Coding(Error),
+    /// A symbol came when the room given for the string was full.
+    Room,
+}
+
 /// The row of a nibble that completed EOS.
 const FAIL: u16 = 0xffff;
 
@@ -204,6 +213,82 @@ impl Source<Result<u8, Error>> for Decode {
         }
         None
     }
+}
+
+/// Decodes the Huffman-coded octets `coded` into the front of `to` and gives
+/// the count of symbols written: what [`Decode`] gives on the octets one at a
+/// time, then its end, without holding symbols between octets. The machine's
+/// errors are `Coding` (EOS in the octets, or padding of more than seven bits
+/// or of bits that are not ones: RFC 7541 section 5.2); `Room` when a symbol
+/// comes and `to` is full. A string of `n` octets decodes to at most
+/// `n * 8 / 5` symbols, since every code has at least five bits.
+pub fn decode_into(coded: &[u8], to: &mut [u8]) -> Result<usize, Refusal> {
+    let mut state = 0u8;
+    let mut put = 0usize;
+    let mut at = 0usize;
+    while at < coded.len() {
+        let octet = coded[at];
+        let middle = match put_nibble(state, octet >> 4, to, &mut put) {
+            Ok(reached) => reached,
+            Err(refusal) => return Err(refusal),
+        };
+        state = match put_nibble(middle, octet & 15, to, &mut put) {
+            Ok(reached) => reached,
+            Err(refusal) => return Err(refusal),
+        };
+        at += 1;
+    }
+    if !padded(state) {
+        return Err(Refusal::Coding(Error::Padding));
+    }
+    Ok(put)
+}
+
+/// The count of symbols the Huffman-coded octets `coded` decode to, with the
+/// table steps of [`decode_into`] and nothing written: what [`Decode`] counts
+/// on the octets, then its end. `Code` when the octets hold EOS, `Padding`
+/// when they end in more than seven bits or in bits that are not ones (RFC
+/// 7541 section 5.2).
+pub fn decoded_len(coded: &[u8]) -> Result<usize, Error> {
+    let mut state = 0u8;
+    let mut count = 0usize;
+    let mut at = 0usize;
+    while at < coded.len() {
+        let octet = coded[at];
+        let high = row(state, octet >> 4);
+        if high == FAIL {
+            return Err(Error::Code);
+        }
+        let low = row(high as u8, octet & 15);
+        if low == FAIL {
+            return Err(Error::Code);
+        }
+        count += emits(high) + emits(low);
+        state = low as u8;
+        at += 1;
+    }
+    if !padded(state) {
+        return Err(Error::Padding);
+    }
+    Ok(count)
+}
+
+/// One nibble of [`decode_into`] from `state`, with `put` symbols written:
+/// the state reached, `put` counting the symbol it completed, if any.
+#[inline(always)]
+fn put_nibble(state: u8, nibble: u8, to: &mut [u8], put: &mut usize) -> Result<u8, Refusal> {
+    let reached = row(state, nibble);
+    if reached == FAIL {
+        return Err(Refusal::Coding(Error::Code));
+    }
+    if emits(reached) != 0 {
+        if *put >= to.len() {
+            return Err(Refusal::Room);
+        }
+        to[*put] = (reached >> 8) as u8;
+        *put += 1;
+    }
+    Ok(reached as u8)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -793,5 +878,66 @@ mod tests {
         assert!(bytewise(&[255]) == Err(Error::Padding));
         assert!(bytewise(&[0]) == Err(Error::Padding));
         assert!(bytewise(&[]) == Ok(Vec::new()));
+    }
+
+    /// `decode_into` with `room` octets of room: `Room` exactly when the
+    /// machine's symbols, up to its first error, are more than the room;
+    /// otherwise the machine's answer, its symbols at the front of `to` and
+    /// the octets after them untouched.
+    fn check_slice(coded: &[u8]) {
+        let machine = bytewise(coded);
+        assert_eq!(
+            decoded_len(coded),
+            machine.as_ref().map(Vec::len).map_err(|error| *error),
+            "{coded:?}"
+        );
+        let mut decoder = Decode::new();
+        let mut before_error = 0;
+        'octets: for &byte in coded {
+            decoder.byte(byte);
+            while let Some(symbol) = decoder.next() {
+                if symbol.is_err() {
+                    break 'octets;
+                }
+                before_error += 1;
+            }
+        }
+        for room in 0..=before_error + 2 {
+            let mut to = vec![0xa5u8; room];
+            let found = decode_into(coded, &mut to);
+            if before_error > room {
+                assert_eq!(found, Err(Refusal::Room), "{coded:?} in {room}");
+                continue;
+            }
+            match &machine {
+                Ok(plain) => {
+                    assert_eq!(found, Ok(plain.len()), "{coded:?} in {room}");
+                    assert_eq!(&to[..plain.len()], &plain[..]);
+                    assert!(to[plain.len()..].iter().all(|&octet| octet == 0xa5));
+                }
+                Err(error) => {
+                    assert_eq!(found, Err(Refusal::Coding(*error)), "{coded:?} in {room}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_slice_decoder_is_the_machine() {
+        for first in 0..=255u8 {
+            check_slice(&[first]);
+            for second in 0..=255u8 {
+                check_slice(&[first, second]);
+            }
+        }
+        let plain: Vec<u8> = (0..=255).chain((0..=255).rev()).collect();
+        let wire = encode(&plain, 16);
+        check_slice(&wire);
+        for cut in 0..wire.len() {
+            check_slice(&wire[..cut]);
+            let mut bent = wire.clone();
+            bent[cut] ^= 0x10;
+            check_slice(&bent);
+        }
     }
 }
