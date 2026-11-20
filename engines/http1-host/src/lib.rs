@@ -778,7 +778,9 @@ impl<
             }
             Answer::Connected(result) => self.connected(result),
             Answer::Called { pair, result } => match result {
-                Ok(()) => {}
+                // Not a call is never answered here: this host gives only
+                // WRITE, CLOSE and ABORT (`call_of`), calls on a connection.
+                Ok(()) | Err(CallError::NotACall) => {}
                 Err(CallError::Nonexistent) => {
                     if let Some(at) = self.rows.find(&Is(pair)) {
                         if let Some(row) = self.rows.get_mut(at) {
@@ -788,6 +790,20 @@ impl<
                             at,
                             event: StreamEvent::Failed(Failure {
                                 code: failure_code(TcpError::Nonexistent),
+                            }),
+                        });
+                    }
+                }
+                // The TCP host still holds the row's last call and refused
+                // this one, so the stream lost it: the row fails with
+                // "insufficient resources" (RFC 9293 3.10.2, SEND), and the
+                // connection stays as it is.
+                Err(CallError::Busy) => {
+                    if let Some(at) = self.rows.find(&Is(pair)) {
+                        self.parked = Some(Parked::Row {
+                            at,
+                            event: StreamEvent::Failed(Failure {
+                                code: failure_code(TcpError::Resources),
                             }),
                         });
                     }

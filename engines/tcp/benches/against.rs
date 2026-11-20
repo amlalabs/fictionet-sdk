@@ -143,7 +143,7 @@ impl Case {
         let payload = if text == 0 {
             Payload::empty()
         } else {
-            Payload::one(Octets::new(Buf(Rc::new(vec![55; text]))))
+            Payload::one(Octets::new(Buf(Pooled::copy_of(&vec![55; text]))))
         };
         Some(Segment {
             seq,
@@ -1133,7 +1133,7 @@ fn prepare_with_trace<P: Pair>(case: Case, trace: Option<Vec<Vec<u8>>>) -> Input
         Some(packet)
     } else if case.challenge() {
         let (seq, ack) = (p.link().client_seq, p.link().server_seq);
-        Some(Rc::new(encode(case.crafted(seq, ack).unwrap(), true)))
+        Some(encode(case.crafted(seq, ack).unwrap(), true))
     } else {
         None
     };

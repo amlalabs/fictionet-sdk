@@ -72,7 +72,7 @@ fn parts() {
         counter.enable();
         f();
         counter.disable();
-        counter.read()
+        counter.read().instructions
     };
     println!();
     println!("Our side by part, instructions per call ({N} fresh clients):");

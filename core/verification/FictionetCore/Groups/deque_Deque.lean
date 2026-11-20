@@ -113,6 +113,13 @@ def deque.Deque.impl.len
   := do
   ok self.len
 
+/-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::is_empty]:
+    Source: 'core/src/deque.rs'
+    Visibility: public -/
+def deque.Deque.is_empty
+  {T : Type _} {N : Std.Usize} (self : deque.Deque T N) : Result Bool := do
+  ok (self.len = 0#usize)
+
 /-- [fictionet_core::deque::{fictionet_core::deque::Deque<T, N>}::slot]:
     Source: 'core/src/deque.rs' -/
 def deque.Deque.slot

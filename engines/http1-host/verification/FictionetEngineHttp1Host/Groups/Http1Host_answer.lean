@@ -80,32 +80,55 @@ def Http1Host.answer
   | fictionet_engine_tcp.host.Answer.Called pair result =>
     match result with
     | core.result.Result.Ok _ => ok self
-    | core.result.Result.Err _ =>
-      let o ←
-        fictionet_core.table.Table.find
-          Is.Insts.Fictionet_coreTableMatchesSocketPair self.rows pair
-      match o with
-      | none => ok self
-      | some «at» =>
-        let (o1, get_mut_back) ←
-          fictionet_core.table.Table.get_mut self.rows «at»
-        let t ←
-          match o1 with
-          | none => ok (get_mut_back none)
-          | some row => ok (get_mut_back (some { row with link := Link.Gone }))
-        let i ← failure_code fictionet_engine_tcp.types.Error.Nonexistent
-        ok
-          {
-            self
-              with
-              rows := t,
-              parked :=
-                (some
-                  (Parked.Row
-                  «at»
-                  (fictionet_core.byte_stream.service.Event.Failed
-                  { code := i })))
-          }
+    | core.result.Result.Err ce =>
+      match ce with
+      | fictionet_engine_tcp.host.CallError.Nonexistent =>
+        let o ←
+          fictionet_core.table.Table.find
+            Is.Insts.Fictionet_coreTableMatchesSocketPair self.rows pair
+        match o with
+        | none => ok self
+        | some «at» =>
+          let (o1, get_mut_back) ←
+            fictionet_core.table.Table.get_mut self.rows «at»
+          let t ←
+            match o1 with
+            | none => ok (get_mut_back none)
+            | some row =>
+              ok (get_mut_back (some { row with link := Link.Gone }))
+          let i ← failure_code fictionet_engine_tcp.types.Error.Nonexistent
+          ok
+            {
+              self
+                with
+                rows := t,
+                parked :=
+                  (some
+                    (Parked.Row
+                    «at»
+                    (fictionet_core.byte_stream.service.Event.Failed
+                    { code := i })))
+            }
+      | fictionet_engine_tcp.host.CallError.NotACall => ok self
+      | fictionet_engine_tcp.host.CallError.Busy =>
+        let o ←
+          fictionet_core.table.Table.find
+            Is.Insts.Fictionet_coreTableMatchesSocketPair self.rows pair
+        match o with
+        | none => ok self
+        | some «at» =>
+          let i ← failure_code fictionet_engine_tcp.types.Error.Resources
+          ok
+            {
+              self
+                with
+                parked :=
+                  (some
+                    (Parked.Row
+                    «at»
+                    (fictionet_core.byte_stream.service.Event.Failed
+                    { code := i })))
+            }
   | fictionet_engine_tcp.host.Answer.Source _ _ _ =>
     Http1Host.drop coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
       corecloneCloneInst fictionet_engine_http1fieldsHeadInst
