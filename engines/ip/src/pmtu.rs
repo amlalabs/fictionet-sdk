@@ -197,6 +197,15 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         found
     }
 
+    /// The destination and TOS of the path a quoted IPv4 header `q` names:
+    /// those of the kept sent packet it names, else the quoted ones.
+    fn quoted_path4(&self, q: &[u8]) -> (Address, u8) {
+        match self.sent.get(self.sent_named4(q)) {
+            Some(p) => (Address::V4(sent_be32(p, 16)), sent_at(p, 1)),
+            None => (Address::V4(be32(q, 16)), byte_at(q, 1)),
+        }
+    }
+
     /// The index of the path entry for the triple, or `H` when there is none.
     pub(crate) fn path_index(&self, source: &Address, destination: &Address, tos: u8) -> usize {
         let mut i = 0;
@@ -260,12 +269,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         if !quoted_header4(q) {
             return self.transport_error(c, false, release);
         }
-        let named = self.sent_named4(q);
         let source = Address::V4(be32(q, 12));
-        let (destination, tos) = match self.sent.get(named) {
-            Some(p) => (Address::V4(sent_be32(p, 16)), sent_at(p, 1)),
-            None => (Address::V4(be32(q, 16)), byte_at(q, 1)),
-        };
+        let (destination, tos) = self.quoted_path4(q);
         let at = self.path_index(&source, &destination, tos);
         let entry = self.path_entry(at, source, destination, tos);
         let reported = be16(bytes, 6) as u64;
