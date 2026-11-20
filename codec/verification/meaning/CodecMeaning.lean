@@ -236,4 +236,17 @@ theorem bind_eq_ok {α β : Type} {x : Result α} {f : α → Result β} {t : β
   | vis i k => simp [vis_not_ok] at h
   | div => simp at h
 
+/-- `usize` addition that fits gives the sum. -/
+theorem checked_add_ok (a b : Usize) (h : a.val + b.val ≤ Usize.max) :
+    ∃ c, Usize.checked_add a b = some c ∧ c.val = a.val + b.val := by
+  have hc := Usize.checked_add_bv_spec a b
+  cases hca : Usize.checked_add a b with
+  | none =>
+    rw [hca] at hc
+    simp at hc
+    scalar_tac
+  | some c =>
+    rw [hca] at hc
+    exact ⟨c, rfl, by simpa using hc.2.1⟩
+
 end CodecMeaning

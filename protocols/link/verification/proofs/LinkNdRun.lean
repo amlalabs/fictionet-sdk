@@ -3,7 +3,8 @@ import LinkNdChecksum
 import LinkNdOptions
 import LinkNdPrefix
 import LinkNdSender
-import CodecMeaning.RecordRead
+import CodecMeaning.Read
+import CodecMeaning.Pull
 
 /-! # Reading a whole header or option from the slice
 
