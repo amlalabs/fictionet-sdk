@@ -24,7 +24,7 @@ namespace fictionet_engine_udp
 /-- [fictionet_engine_udp::Delivery]
     Source: 'engines/udp/src/lib.rs'
     Visibility: public -/
-@[discriminant u64]
+@[discriminant u128]
 inductive Delivery (B : Type _) where
 | Datagram : Received B → Delivery B
 | IcmpError : IcmpReport B → Delivery B
