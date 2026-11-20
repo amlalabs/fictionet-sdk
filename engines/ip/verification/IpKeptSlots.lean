@@ -363,7 +363,7 @@ theorem receive6_slotsOk {cfg : Config} {s s' : Machine} {p : List UInt8}
           (queueable_zero_small queueable))
         (queueable_finish queueable) (fun r found => (clean r found).2.2)
   | finish s s' p limit nh position field first lm fragmented fp f n z out code walked queueable
-      fits room clean done sized reassembled ecn rest ih =>
+      fits room clean done sized reassembled ecn chosen rest ih =>
       obtain ⟨after, before, inside⟩ :=
         Reassembly6.walk_fragment cfg p limit _ _ _ _ _ _ fld walked
       have whole := zeroOk_accumulate ok (key6 p fp) (piece6 p limit fp)

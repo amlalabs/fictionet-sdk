@@ -180,7 +180,7 @@ theorem receive6_whole {cfg : Config} {s s' : Machine} {p : List UInt8}
     exact ih ok (by omega) (by omega) lim (fun h => by cases h)
       (fun _ => whole_of_walk reached lim top inner) held
   | finish s s' p limit nh position field first lm fragmented fp f n z out code walked queueable
-      fits room clean done sized reassembled ecn rest ih =>
+      fits room clean done sized reassembled ecn chosen rest ih =>
     obtain ⟨after, before, inside⟩ :=
       Reassembly6.walk_fragment cfg p limit _ _ _ _ _ _ fld walked
     have slot := zeroOk_accumulate ok (key6 p fp) (piece6 p limit fp)

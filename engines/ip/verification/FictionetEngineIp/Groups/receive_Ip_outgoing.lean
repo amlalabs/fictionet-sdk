@@ -16,8 +16,9 @@ public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.engine_slot_storage
 public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.receive6_Released
-public import FictionetEngineIp.Groups.receive6_Ip_settle_loop
-public import FictionetEngineIp.Groups.receive6_Released_innermost
+public import FictionetEngineIp.Groups.receive6_Ip_settle
+public import FictionetEngineIp.Groups.receive6_Ip_released_charge_loop
+public import FictionetEngineIp.Groups.receive6_Released_alone
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -103,7 +104,7 @@ def receive6.Ip.echo6
         let t ← bufferBufferInst.corecloneCloneInst.clone c.bytes.buf
         let i ← c.bytes.span.start + 8#usize
         let (lent, self1) ← receive6.Ip.lend bufferBufferInst self released
-        let i1 ← receive6.Released.innermost released
+        let i1 ← receive6.Released.alone released
         let (taken, self2) ←
           receive.Ip.outgoing bufferBufferInst self1
             {
@@ -135,7 +136,7 @@ def receive6.Ip.echo6
       let t ← bufferBufferInst.corecloneCloneInst.clone c.bytes.buf
       let i ← c.bytes.span.start + 8#usize
       let (lent, self1) ← receive6.Ip.lend bufferBufferInst self released
-      let i1 ← receive6.Released.innermost released
+      let i1 ← receive6.Released.alone released
       let (taken, self2) ←
         receive.Ip.outgoing bufferBufferInst self1
           {

@@ -176,7 +176,7 @@ theorem receive6_preserves {cfg : Config} {s after : Machine} {p : Bytes}
     have accumulated := (context.fragment walked).accumulated saved lm queueable
     exact ⟨slotPrefixes6_put_some _ _ saved (fun _=>accumulated),reports⟩
   | finish s after p limit nh position field first lm fragmented fp f n z out code walked queueable fits room clean
-      done sized reassembled ecn rest ih =>
+      done sized reassembled ecn chosen rest ih =>
     intro context saved reports
     have zeroSaved := (context.fragment walked).accumulated saved lm queueable z done.2.2
     have rebuilt := savedPrefix6_rebuilt_context zeroSaved out code (by rw [reassembled.1]; exact sized.1)

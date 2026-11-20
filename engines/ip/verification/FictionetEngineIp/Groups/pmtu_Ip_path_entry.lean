@@ -15,8 +15,9 @@ public import FictionetEngineIp.Groups.wire_be32
 public import FictionetEngineIp.Groups.pmtu_Ip_path_index_loop
 public import FictionetEngineIp.Groups.wire_be128
 public import FictionetEngineIp.Groups.receive6_Released
-public import FictionetEngineIp.Groups.receive6_Ip_settle_loop
-public import FictionetEngineIp.Groups.receive6_Released_innermost
+public import FictionetEngineIp.Groups.receive6_Ip_settle
+public import FictionetEngineIp.Groups.receive6_Ip_released_charge_loop
+public import FictionetEngineIp.Groups.receive6_Released_alone
 public import FictionetEngineIp.Groups.receive_Ip_outgoing
 public import FictionetEngineIp.Groups.receive_Ip_transport_error_of
 public import FictionetEngineIp.Groups.pmtu_some_count
@@ -161,12 +162,12 @@ def receive6.Ip.icmp6
           if (kind = 2#u8) && self1.config.discover6
           then
             do
-            let i ← receive6.Released.innermost released
+            let i ← receive6.Released.alone released
             let (taken1, self3) ← pmtu.Ip.too_big6 bufferBufferInst self1 c i
             ok (self3, taken1)
           else
             do
-            let i ← receive6.Released.innermost released
+            let i ← receive6.Released.alone released
             let (taken1, self3) ←
               receive.Ip.transport_error bufferBufferInst self1 c true i
             ok (self3, taken1)
