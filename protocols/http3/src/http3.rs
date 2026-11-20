@@ -22,12 +22,8 @@ use fictionet_proto_quic::quic::{Integer, PutInteger, VarInt};
 
 /// Largest QUIC variable-length integer.
 pub const MAX_VARINT: u64 = fictionet_proto_quic::quic::MAX_VARINT;
-/// Largest frame payload this reader accepts, in octets.
-pub const MAX_FRAME_PAYLOAD: usize = 1 << 20;
 /// Largest frame header, in octets.
 pub const MAX_FRAME_HEADER: usize = 16;
-/// Largest frame including its header, in octets.
-pub const MAX_FRAME: usize = MAX_FRAME_HEADER + MAX_FRAME_PAYLOAD;
 /// Maximum number of entries in a SETTINGS frame.
 pub const MAX_SETTINGS: usize = 128;
 /// Maximum encoded SETTINGS payload, in octets.
@@ -162,13 +158,26 @@ const fn known_kind(kind: u64) -> bool {
     matches!(kind, 0..=9 | 0x0d | 0x0f_0700 | 0x0f_0701)
 }
 
+/// Whether a frame of type `kind` can have a payload of `length` octets on
+/// the wire (RFC 9114 7.1, 7.2): any length a variable-length integer holds,
+/// except that a payload of exactly one variable-length integer
+/// (CANCEL_PUSH, GOAWAY, MAX_PUSH_ID) takes one to eight octets. Limits on
+/// what a reader keeps are the reader's, not the header's: see
+/// [`local_limit`].
 const fn allowed_length(kind: u64, length: u64) -> bool {
-    let limit = match kind {
-        4 => MAX_SETTINGS_BYTES,
-        0x0f_0700 | 0x0f_0701 => MAX_PRIORITY_BYTES + 8,
-        _ => MAX_FRAME_PAYLOAD,
-    };
-    length <= limit as u64 && (!matches!(kind, 3 | 7 | 0x0d) || matches!(length, 1..=8))
+    !matches!(kind, 3 | 7 | 0x0d) || matches!(length, 1..=8)
+}
+
+/// The largest payload this crate's frame reader takes of a type whose
+/// payload it reads into a value (SETTINGS, PRIORITY_UPDATE), or `None` for
+/// a type whose payload it only spans or skips (DATA, HEADERS, PUSH_PROMISE
+/// field sections, unknown types), which may be as long as the wire allows.
+const fn local_limit(kind: u64) -> Option<u64> {
+    match kind {
+        4 => Some(MAX_SETTINGS_BYTES as u64),
+        0x0f_0700 | 0x0f_0701 => Some(MAX_PRIORITY_BYTES as u64 + 8),
+        _ => None,
+    }
 }
 
 layout! {
@@ -462,7 +471,9 @@ pub struct ReadFrame {
     used: usize,
     body: usize,
     start: usize,
-    left: usize,
+    /// Payload octets still to come: up to the largest variable-length
+    /// integer, whatever the platform's `usize`.
+    left: u64,
     out: Option<Result<Fed<Frame>, Error>>,
 }
 impl ReadFrame {
@@ -523,7 +534,12 @@ impl ReadFrame {
                 parser.next().transpose()?.map(Fed::found)
             } {
                 self.header = header;
-                self.left = usize::try_from(header.length.value).map_err(|_| Error::Limit)?;
+                if let Some(limit) = local_limit(header.kind.value)
+                    && header.length.value > limit
+                {
+                    return Err(Error::Limit);
+                }
+                self.left = header.length.value;
                 self.body = self.used;
                 self.start = self.used;
                 self.at = match header.kind.value {
@@ -565,7 +581,7 @@ impl ReadFrame {
                         return Err(Error::Id);
                     }
                     if matches!(self.header.kind.value, 0x0f_0700 | 0x0f_0701)
-                        && self.left > MAX_PRIORITY_BYTES
+                        && self.left > MAX_PRIORITY_BYTES as u64
                     {
                         return Err(Error::Limit);
                     }
@@ -635,9 +651,14 @@ impl Bytewise for ReadFrame {
         {
             return 0;
         }
+        // At most the payload left, which may be more than a `usize` holds.
+        let left = match usize::try_from(self.left) {
+            Ok(left) => left,
+            Err(_) => usize::MAX,
+        };
         let count = bytes
             .len()
-            .min(self.left)
+            .min(left)
             .min(usize::MAX.saturating_sub(self.used));
         let Some(part) = bytes.get(..count) else {
             return 0;
@@ -647,7 +668,7 @@ impl Bytewise for ReadFrame {
         };
         let skipped = before.len();
         self.used = self.used.saturating_add(skipped);
-        self.left = self.left.saturating_sub(skipped);
+        self.left = self.left.saturating_sub(skipped as u64);
         self.byte(*last);
         count
     }
@@ -1850,17 +1871,30 @@ mod tests {
                 .is_err()
             );
         }
-        for kind in [0, 1, 33, 4, 0x0f_0700] {
-            assert!(
-                FrameHeader::emitter(
-                    &FrameHeader {
-                        kind: integer(kind),
-                        length: integer(MAX_FRAME_PAYLOAD as u64 + 1)
-                    },
-                    &[]
-                )
-                .is_err()
-            );
+        // RFC 9114 7.1: the length is any variable-length integer; only a
+        // payload of one integer is one to eight octets.
+        for kind in [0, 1, 5, 33, 4, 0x0f_0700, 0x0f_0701] {
+            for length in [0, (1 << 20) + 1, MAX_VARINT] {
+                let header = FrameHeader {
+                    kind: integer(kind),
+                    length: integer(length),
+                };
+                let wire = drive::emit_in(FrameHeader::emitter(&header, &[])?, 3);
+                assert_eq!(
+                    read(FrameHeader::parser(), &wire, 1)?,
+                    Some(header),
+                    "{kind} {length}"
+                );
+            }
+        }
+        for kind in [3, 7, 0x0d] {
+            for length in [0, 9, MAX_VARINT] {
+                let header = FrameHeader {
+                    kind: integer(kind),
+                    length: integer(length),
+                };
+                assert!(FrameHeader::emitter(&header, &[]).is_err());
+            }
         }
         let value = frame(0, Payload::Headers(Span::EMPTY));
         assert!(Frame::emitter(&value, &[]).is_err());
@@ -2055,5 +2089,59 @@ mod tests {
         assert!(priority(source.as_bytes()).is_ok());
         let source = format!("x=({})", vec!["1"; MAX_PRIORITY_ITEMS + 1].join(" "));
         assert!(priority(source.as_bytes()).is_err());
+    }
+
+    /// RFC 9114 7.1 and 9: DATA and unknown frames longer than any local
+    /// limit are read, in bounded pieces, to the exact payload length; the
+    /// reader keeps no payload, only counts. SETTINGS and PRIORITY_UPDATE,
+    /// which it reads into values, stop at its limits, refused at the
+    /// header.
+    #[test]
+    fn long_frames_are_read_in_pieces_and_local_limits_are_the_reader_s() -> Result<(), Error> {
+        let length = (1 << 20) + 5;
+        let body: Vec<u8> = (0..length).map(|i| (i % 251) as u8).collect();
+        for kind in [0, 33] {
+            let mut wire = raw_frame(kind, &body)?;
+            let frame_end = wire.len();
+            wire.extend_from_slice(b"next frame");
+            let mut parser = Frame::parser();
+            let mut pieces = 0;
+            let mut consumed = 0;
+            let mut found = None;
+            for chunk in wire.chunks(4096) {
+                let mut piece = Piece::new(chunk);
+                parser.step(Time(0), &mut piece);
+                pieces += 1;
+                consumed += chunk.len() - piece.len();
+                if let Some(output) = parser.next() {
+                    found = Some(output?.found());
+                    break;
+                }
+            }
+            // The frame ends at its length: the octets after it stay.
+            assert_eq!(consumed, frame_end);
+            let frame = found.ok_or(Flaw::Short)?;
+            assert_eq!(frame.header.length.value, length as u64);
+            let span = match frame.payload {
+                Payload::Data(span) if kind == 0 => span,
+                Payload::Unknown(span) if kind == 33 => span,
+                _ => return Err(Error::Kind),
+            };
+            assert_eq!(span.of(&wire), Some(&body[..]));
+            assert!(pieces > 256, "read in {pieces} pieces");
+        }
+        let over = |kind: u64, length: usize| -> Result<Result<Option<Frame>, Error>, Error> {
+            let mut wire = drive::emit_in(VarInt::emitter(&integer(kind), &[])?, 3);
+            wire.extend(drive::emit_in(
+                VarInt::emitter(&integer(length as u64), &[])?,
+                3,
+            ));
+            Ok(read(Frame::parser(), &wire, 1))
+        };
+        assert_eq!(over(4, MAX_SETTINGS_BYTES + 1)?, Err(Error::Limit));
+        for kind in [0x0f_0700, 0x0f_0701] {
+            assert_eq!(over(kind, MAX_PRIORITY_BYTES + 9)?, Err(Error::Limit));
+        }
+        Ok(())
     }
 }

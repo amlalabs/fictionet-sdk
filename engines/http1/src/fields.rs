@@ -127,7 +127,10 @@ pub fn member(value: &[u8], from: usize) -> Member {
         start += 1;
     }
     let mut end = stop;
-    while (start < end) & blank(value, end - 1) {
+    // `&&`: the octet before `end` is looked at only when there is one, so
+    // an empty member at the start of the value (`end` zero) is no
+    // underflow.
+    while (start < end) && blank(value, end - 1) {
         end -= 1;
     }
     Member {

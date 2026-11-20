@@ -52,7 +52,7 @@ def
       used := 0#usize,
       body := 0#usize,
       start := 0#usize,
-      left := 0#usize,
+      left := 0#u64,
       out := none
     }
 

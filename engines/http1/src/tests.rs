@@ -1044,6 +1044,91 @@ fn a_body_that_runs_to_the_close_ends_with_the_stream() {
     assert!(!pair.client.engine.live() & !pair.server.engine.live());
 }
 
+/// RFC 9110 5.6.1.2: a recipient accepts and ignores empty list members,
+/// the first included. An empty member at the very start of a value is
+/// trimmed to nothing, and the member after it is still found.
+#[test]
+fn an_empty_first_list_member_is_skipped() {
+    use crate::fields::{has_member, member};
+    for value in [&b""[..], b",", b",close", b", close"] {
+        let first = member(value, 0);
+        assert_eq!((first.start, first.end), (0, 0), "{value:?}");
+    }
+    let first = member(b",close", 0);
+    assert_eq!(first.next, 1);
+    let second = member(b",close", first.next);
+    assert_eq!((second.start, second.end, second.next), (1, 6, 7));
+    assert!(has_member(b",close", b"close"));
+    assert!(has_member(b", ,close ,", b"close"));
+    assert!(!has_member(b",", b"close"));
+}
+
+/// A server fed `octets` that answers each complete request 200 with an
+/// empty body, until nothing moves: what it saw and what it sent.
+fn answer_each_raw(octets: &[u8]) -> (End, Raw) {
+    let mut server = End::new(config(), true);
+    let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
+    let mut raw = Raw::new(vec![octets.to_vec()], false);
+    let mut answered = 0;
+    let mut rounds = 0;
+    loop {
+        let mut moved = raw.round(&mut pipe);
+        moved |= server.round(&mut pipe, true, Time(0));
+        let complete = server
+            .seen
+            .iter()
+            .filter(|seen| matches!(seen, Seen::End { .. }))
+            .count();
+        while answered < complete {
+            answered += 1;
+            let body = Body::Fixed(Vec::new());
+            let kind = body.kind();
+            server
+                .commands
+                .0
+                .push_back(response(200, &Vec::new(), &body, kind));
+            body.commands(&mut server.commands.0);
+            moved = true;
+        }
+        if !moved {
+            break;
+        }
+        rounds += 1;
+        assert!(rounds < 100_000);
+    }
+    assert!(!pipe.invalid_input());
+    (server, raw)
+}
+
+/// RFC 9112 9.6 through RFC 9110 5.6.1.2: a request whose Connection field
+/// starts with an empty member still asks to close. A sender may not write
+/// one, so the requests come as raw octets: the server answers the first,
+/// says close, ends its side, and does not answer the request pipelined
+/// after it. With no close member both are answered.
+#[test]
+fn a_close_after_an_empty_member_closes_the_connection() {
+    let answers = |got: &[u8]| got.windows(15).filter(|w| *w == b"HTTP/1.1 200 OK").count();
+    let next = "GET /b HTTP/1.1\r\nHost: h\r\n\r\n";
+    for value in ["close", ",close", ", close", ",,close", ", ,close"] {
+        let requests =
+            std::format!("GET /a HTTP/1.1\r\nHost: h\r\nConnection: {value}\r\n\r\n{next}");
+        let (_, raw) = answer_each_raw(requests.as_bytes());
+        assert_eq!(status_of(&raw.got), b"200", "{value}");
+        assert!(has_close(&raw.got), "{value}");
+        assert!(raw.ended, "{value}");
+        assert_eq!(answers(&raw.got), 1, "{value}");
+    }
+    for value in [",", ", keep-alive", ",,"] {
+        let requests =
+            std::format!("GET /a HTTP/1.1\r\nHost: h\r\nConnection: {value}\r\n\r\n{next}");
+        let (server, raw) = answer_each_raw(requests.as_bytes());
+        assert!(!has_close(&raw.got), "{value}");
+        assert!(!raw.ended, "{value}");
+        assert!(server.engine.live(), "{value}");
+        assert_eq!(answers(&raw.got), 2, "{value}");
+    }
+}
+
 /// RFC 9112 9.6: a client that closes between requests ends the
 /// connection on both sides once the server has nothing left to answer.
 #[test]

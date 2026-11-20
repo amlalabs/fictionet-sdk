@@ -20,7 +20,6 @@ public import FictionetProtoHttp3.Groups.core_option_IntoIter_Insts_CoreIterTrai
 public import FictionetProtoHttp3.Groups.core_slice_Slice_split_last
 public import FictionetProtoHttp3.Groups.P_Insts_CoreOpsFunctionFnOnceTupleFedT_call_once
 public import FictionetProtoHttp3.Groups.http3_MAX_VARINT
-public import FictionetProtoHttp3.Groups.http3_MAX_FRAME_PAYLOAD
 public import FictionetProtoHttp3.Groups.http3_MAX_FRAME_HEADER
 public import FictionetProtoHttp3.Groups.http3_MAX_SETTINGS
 public import FictionetProtoHttp3.Groups.http3_MAX_STREAM_HEADER
@@ -65,6 +64,7 @@ public import FictionetProtoHttp3.Groups.http3_is_reserved
 public import FictionetProtoHttp3.Groups.http3_allowed_kind
 public import FictionetProtoHttp3.Groups.http3_known_kind
 public import FictionetProtoHttp3.Groups.http3_allowed_length
+public import FictionetProtoHttp3.Groups.http3_local_limit
 public import FictionetProtoHttp3.Groups.http3_FrameHeader
 public import FictionetProtoHttp3.Groups.http3_Setting
 public import FictionetProtoHttp3.Groups.http3_PushPromise
