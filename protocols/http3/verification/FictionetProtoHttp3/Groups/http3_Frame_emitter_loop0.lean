@@ -7,7 +7,7 @@ public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Seq_new
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
-public import FictionetProtoQuic.Groups.quic_varint_VarInt
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_emitter
 public import FictionetProtoHttp3.Groups.U64_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
 public import FictionetProtoHttp3.Groups.http3_MAX_PRIORITY_BYTES
 public import FictionetProtoHttp3.Groups.http3_Error

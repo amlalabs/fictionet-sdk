@@ -6,6 +6,7 @@ public import FictionetCodec.Groups.parse_Span_len
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_size
 public import FictionetProtoHttp3.Groups.http3_span_at
 public import FictionetProtoHttp3.Groups.http3_PushPromise
 @[expose] public section

@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetCodec.Groups.parse_Seq_new
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
-public import FictionetProtoQuic.Groups.quic_varint_VarInt
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_emitter
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_Pair
 @[expose] public section

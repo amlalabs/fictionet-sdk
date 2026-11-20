@@ -9,6 +9,7 @@ public import FictionetCodec.Groups.parse_Span_len
 public import FictionetProtoQuic.Groups.quic_varint_PutInteger
 public import FictionetProtoQuic.Groups.quic_varint_VarInt
 public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_CoreCmpPartialEqVarInt_eq
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_size
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_known_kind
 public import FictionetProtoHttp3.Groups.http3_FrameHeader

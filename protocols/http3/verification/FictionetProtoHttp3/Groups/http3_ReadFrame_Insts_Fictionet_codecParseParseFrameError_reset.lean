@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoQuic.Groups.quic_varint_Integer
-public import FictionetProtoQuic.Groups.quic_varint_VarInt
+public import FictionetProtoQuic.Groups.quic_varint_VarInt_EMPTY
 public import FictionetProtoHttp3.Groups.http3_FrameHeader_EMPTY
 public import FictionetProtoHttp3.Groups.http3_FrameHeader_parser
 public import FictionetProtoHttp3.Groups.http3_ReadSettings_Insts_Fictionet_codecParseParseSettingsError_reset
