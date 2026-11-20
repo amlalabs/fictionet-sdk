@@ -187,13 +187,18 @@ theorem finalize_plain_spec (W : World B S)
     m2.frame.serves before r.2.2 (fx ++ adviceFx t0 r.1) above fitsW
   have resentEq : TcpSpec.resent t0 (advised t0 r.1) = TcpSpec.resent t0 r.1 := rfl
   rw [resentEq, carriesAck_plain _ _ plainAll] at htim
-  refine ⟨{ s3 with tcb := tc }, ?_, ?_⟩
+  have body : Body W { s3 with tcb := tc } e'.tcb := by
+    rw [tcbEq, hstep]; exact b4
+  -- `refresh_cached`: the step's `Engine.Spent`, read once.
+  obtain ⟨sp, hsp, hspv⟩ := refresh_cached_spec W { s3 with tcb := tc } e' body
+  refine ⟨{ { s3 with tcb := tc } with spent_cached := sp }, ?_, ?_⟩
   · unfold rules.Tcp.finalize
     simp only [hadv, bind_ok, uncurry, hfin]
-    exact htim
-  · have body : Body W { s3 with tcb := tc } e'.tcb := by
-      rw [tcbEq, hstep]; exact b4
-    have f := m2.frame
+    refine (congrArg (fun x => x >>= fun self3 =>
+      Tcp.refresh_cached W.asRef W.asMut W.clone W.services self3) htim).trans ?_
+    simp only [bind_ok]
+    exact hsp
+  · have f := m2.frame
     exact
       { body := body
         outlets := ⟨⟨_, hip', ipView.symm⟩, ⟨_, huser', userView.symm⟩⟩
@@ -203,7 +208,8 @@ theorem finalize_plain_spec (W : World B S)
         idle := ⟨rfl, quiet2⟩
         owed := m2.owed
         stale := TcpSpec.Stamps.Stamped.stale stamped.1.1
-        positions := pos'.1 }
+        positions := pos'.1
+        cached := ⟨hspv⟩ }
 
 #print axioms finalize_plain_spec
 
@@ -460,12 +466,23 @@ theorem finalize_facts_spec (W : World B S)
   have ackedEq : fe.2.any (TcpSpec.carriesAck fe.1.rcvNext) =
       fe.2.any (TcpSpec.carriesAck st.rcvNext) := by rw [k'.rcvNext]
   rw [resentEq, ackedEq] at htim
-  refine ⟨{ { s2 with
+  have body : Body W { { s2 with
       tcb := tc, sent := sr, ip := ip', user := user', fx := fx', fx_len := 0#usize,
-      deferred := dfr, deferred_len := dlen, releasing := 0#usize } with tcb := tc2 }, ?_, ?_⟩
+      deferred := dfr, deferred_len := dlen, releasing := 0#usize } with tcb := tc2 }
+      e'.tcb := by
+    rw [tcbEq]; exact b4
+  -- `refresh_cached`: the step's `Engine.Spent`, read once.
+  obtain ⟨sp, hsp, hspv⟩ := refresh_cached_spec W _ e' body
+  refine ⟨{ { { s2 with
+      tcb := tc, sent := sr, ip := ip', user := user', fx := fx', fx_len := 0#usize,
+      deferred := dfr, deferred_len := dlen, releasing := 0#usize } with tcb := tc2 } with
+      spent_cached := sp }, ?_, ?_⟩
   · unfold rules.Tcp.finalize
     simp only [hadv, bind_ok, uncurry, hfin]
-    exact htim
+    refine (congrArg (fun x => x >>= fun self3 =>
+      Tcp.refresh_cached W.asRef W.asMut W.clone W.services self3) htim).trans ?_
+    simp only [bind_ok]
+    exact hsp
   · have kS : FoldKeeps st (TcpSpec.step a.engine.tcb a.choice time ev).1 := by
       rw [hstep]; exact k'.rest t0 a.choice r.2.2 fe.2
     have ipEq : ∀ e, ipOf W.pair t0 st e =
@@ -480,7 +497,7 @@ theorem finalize_facts_spec (W : World B S)
     have f := m2.frame
     have hpos := g'.positions posSt
     exact
-      { body := by rw [tcbEq]; exact b4
+      { body := body
         outlets := ⟨⟨xs', hip', by
             rw [qIp, qxs, out'.ip]
             congr 2
@@ -496,7 +513,8 @@ theorem finalize_facts_spec (W : World B S)
         positions := by
           rw [tcbEq]
           exact ⟨hpos.base, hpos.rcvHigh, hpos.window, hpos.scale, hpos.sendCapacity,
-            hpos.sendEnd, hpos.sendWindow, hpos.peerWindow⟩ }
+            hpos.sendEnd, hpos.sendWindow, hpos.peerWindow⟩
+        cached := ⟨hspv⟩ }
 #print axioms finalize_facts_spec
 
 /-! # `finalize`, the contract

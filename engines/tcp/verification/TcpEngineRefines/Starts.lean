@@ -1,4 +1,5 @@
 import TcpEngineRefines.Allowed
+import TcpEngineRefines.Reads
 import TcpEngineRefines.WindowOps
 import TcpEngineRefines.View.TcbOf
 
@@ -313,6 +314,9 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
     have cap : ∀ x, c.ceiling = some x → 60000 ≤ x.val := fun x h => (retries.2.2.2.2.2.2 x h).1
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, fs1, fs2, fr1, fr2⟩ := settings
     obtain ⟨t, ht, trel⟩ := initial_tcb_rel W SENT c rc cfg valid cap (by omega) (by omega)
+    -- The cached `spent()`: the TCB's words; the retransmission queue is empty.
+    obtain ⟨sc, hsc, hscv⟩ := TableProofs.ok_of_spec
+      (spent_spec t (startOf W IPQ USERQ SENT c).engine trel)
     obtain ⟨sl, se, rw, rr, rs, -, scmax, sack, rcap, rcap32, -, -, -, defer⟩ := storage
     simp only [st, sizes] at sl se rw rr rs sack rcap defer
     obtain ⟨rb, hrb, hrbv⟩ := TableProofs.ok_of_spec receive_base_spec
@@ -340,7 +344,8 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
       (fun _ _ => True) (fun _ _ => True) trivial
       (fun i g _ _ => by
         simp [Tcp.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment.call_mut]))
-    simp only [bind_ok, ↓reduceIte, hrc, ht, hw, hrb, hw', hq, hr, hbd, hipq, huserq, hfx, hdf]
+    simp only [bind_ok, ↓reduceIte, hrc, ht, hsc, hw, hrb, hw', hq, hr, hbd, hipq, huserq, hfx,
+      hdf]
     refine ⟨_, rfl, ⟨⟨trel, wview,
       ⟨0, [], rview, qview, rfl, rfl, by simp [startOf, TcpSpec.initial],
         ⟨by intro h; simp [startOf, TcpSpec.initial, TcpSpec.holdsSequence] at h, trivial,
@@ -352,7 +357,7 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
       by simpa [startOf, TcpSpec.initial, specConfig] using rcap,
       by simpa [startOf, TcpSpec.initial, specConfig] using sack⟩,
       ⟨⟨[], ipv, rfl⟩, ⟨[], userv, rfl⟩⟩,
-      ⟨rfl, rfl, rfl, rfl, choice_new c, serves, rs, defer⟩, ⟨rfl, rfl⟩, rfl, ?_, ?_⟩, ?_⟩
+      ⟨rfl, rfl, rfl, rfl, choice_new c, serves, rs, defer⟩, ⟨rfl, rfl⟩, rfl, ?_, ?_, ?_⟩, ?_⟩
     · rw [rlen, hcast]
       rfl
     · intro h hh
@@ -370,6 +375,12 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
         split <;> omega
       · simp only [startOf, TcpSpec.initial, specConfig]
         omega
+    · refine ⟨?_⟩
+      show sc = true ↔ _
+      rw [TcpSpec.Engine.spent_iff, hscv]
+      have head : ¬ (startOf W IPQ USERQ SENT c).engine.HeadSpent := by
+        simp [TcpSpec.Engine.HeadSpent, startOf, TcpSpec.initial]
+      exact ⟨Or.inl, fun h => h.resolve_right head⟩
     · obtain ⟨vc, al, sz, sizes⟩ := a
       exact ⟨rfl, ⟨_, _, rfl⟩, vc, al, rfl, sz, rfl, rfl, rfl, rfl, rfl,
         by simpa [startOf, TcpSpec.initial, specConfig] using sizes.send.1,

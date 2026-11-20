@@ -9,7 +9,7 @@ public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Below
 public import FictionetEngineTcp.Groups.rules_FX
-public import FictionetEngineTcp.Groups.rules_Tcp_finish_effects_loop0
+public import FictionetEngineTcp.Groups.Tcp_spent
 public import FictionetEngineTcp.Groups.rules_Tcp_before
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP

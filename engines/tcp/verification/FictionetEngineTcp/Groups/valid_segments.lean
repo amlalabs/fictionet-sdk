@@ -5,6 +5,7 @@ public import FictionetCore.Groups.endpoints_Ip
 public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetCore.Groups.rtt_TcpConfig
 public import FictionetEngineTcp.Groups.control_RECEIVE_BASE
+public import FictionetEngineTcp.Groups.types_Route
 public import FictionetEngineTcp.Groups.host_World
 public import FictionetEngineTcp.Groups.host_Keyed
 public import FictionetEngineTcp.Groups.types_Services
@@ -112,6 +113,7 @@ def Tcp.new
     | none => ok none
     | some rtt_config =>
       let tcb ← initial_tcb config rtt_config
+      let spent_cached ← control.Tcb.spent tcb
       let window ← receive.Window.new RECV RECV_WORDS
       let i2 ← control.RECEIVE_BASE
       let window1 ← receive.Window.reset window i2
@@ -164,7 +166,8 @@ def Tcp.new
               close_ok := false
             },
           batch_reserve := config.batch_reserve,
-          owed := false
+          owed := false,
+          spent_cached
         })
   else ok none
 

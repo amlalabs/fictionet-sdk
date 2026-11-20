@@ -614,7 +614,7 @@ theorem probe_path_loop_spec (mtu next : U64) :
       ∃ q', rules.Tcp.probe_path_loop x mtu next j =
           ok (x.tcb, x.unsent, q', x.ranges, x.window, x.peer, x.ip, x.user, x.fx, x.fx_len,
             x.deferred, x.deferred_len, x.releasing, x.retained_syn, x.services, x.choice,
-            x.batch_reserve, x.owed) ∧
+            x.batch_reserve, x.owed, x.spent_cached) ∧
         q'.head = x.sent.head ∧ q'.len = x.sent.len ∧ q'.text.val = textCount (ringEntries q') ∧
         ringEntries q' = P ++ R.map (probeMark mtu next) := by
   intro R
@@ -890,7 +890,8 @@ theorem probe_path_of (W : World B S)
           peer := s2.peer, ip := s2.ip, user := s2.user, fx := s2.fx, fx_len := s2.fx_len,
           deferred := s2.deferred, deferred_len := s2.deferred_len, releasing := s2.releasing,
           retained_syn := s2.retained_syn, services := s2.services, choice := s2.choice,
-          batch_reserve := s2.batch_reserve, owed := s2.owed } :
+          batch_reserve := s2.batch_reserve, owed := s2.owed,
+          spent_cached := s2.spent_cached } :
         Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)) = _
   rw [hi5, bind_tc_ok]
 
