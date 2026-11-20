@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Time
+public import FictionetCore.Groups.Wake
 public import FictionetEngineTcp.Groups.receive_Window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

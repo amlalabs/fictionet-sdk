@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCodec.Groups.ber_Extent
@@ -45,6 +48,12 @@ def ber.Length.Insts.Fictionet_coreSourceResultFedExtentLengthError :
   ready := fictionet_core.Source.ready.default (core.result.Result (parse.Fed
     ber.Extent) ber.LengthError)
   skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed
+    ber.Extent) ber.LengthError)
+  front := fictionet_core.Source.front.default (core.result.Result (parse.Fed
+    ber.Extent) ber.LengthError)
+  discard := fictionet_core.Source.discard.default (core.result.Result
+    (parse.Fed ber.Extent) ber.LengthError)
+  octets := fictionet_core.Source.octets.default (core.result.Result (parse.Fed
     ber.Extent) ber.LengthError)
 }
 

@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.stack_Up
@@ -35,6 +38,12 @@ def IpTransport.Insts.Fictionet_coreSourceUpIpInput (B : Type _) (V : Type _)
   ready := fictionet_core.Source.ready.default (fictionet_core.stack.Up
     (fictionet_engine_tcp.host.IpInput B))
   skip := fictionet_core.Source.skip.default (fictionet_core.stack.Up
+    (fictionet_engine_tcp.host.IpInput B))
+  front := fictionet_core.Source.front.default (fictionet_core.stack.Up
+    (fictionet_engine_tcp.host.IpInput B))
+  discard := fictionet_core.Source.discard.default (fictionet_core.stack.Up
+    (fictionet_engine_tcp.host.IpInput B))
+  octets := fictionet_core.Source.octets.default (fictionet_core.stack.Up
     (fictionet_engine_tcp.host.IpInput B))
 }
 

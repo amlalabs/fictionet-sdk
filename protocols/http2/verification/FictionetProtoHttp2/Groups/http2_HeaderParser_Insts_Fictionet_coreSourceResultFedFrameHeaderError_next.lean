@@ -3,6 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoHttp2.Groups.http2_Error
@@ -47,6 +50,12 @@ def http2.HeaderParser.Insts.Fictionet_coreSourceResultFedFrameHeaderError :
   ready := fictionet_core.Source.ready.default (core.result.Result
     (fictionet_codec.parse.Fed http2.FrameHeader) http2.Error)
   skip := fictionet_core.Source.skip.default (core.result.Result
+    (fictionet_codec.parse.Fed http2.FrameHeader) http2.Error)
+  front := fictionet_core.Source.front.default (core.result.Result
+    (fictionet_codec.parse.Fed http2.FrameHeader) http2.Error)
+  discard := fictionet_core.Source.discard.default (core.result.Result
+    (fictionet_codec.parse.Fed http2.FrameHeader) http2.Error)
+  octets := fictionet_core.Source.octets.default (core.result.Result
     (fictionet_codec.parse.Fed http2.FrameHeader) http2.Error)
 }
 

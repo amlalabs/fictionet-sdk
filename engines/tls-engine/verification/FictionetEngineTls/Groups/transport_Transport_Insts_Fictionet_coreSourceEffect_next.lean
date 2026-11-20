@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.queue_Queue_pop
@@ -44,6 +47,9 @@ def transport.Transport.Insts.Fictionet_coreSourceEffect (S : Type _) (E :
   next := transport.Transport.Insts.Fictionet_coreSourceEffect.next
   ready := fictionet_core.Source.ready.default (transport.Effect E)
   skip := fictionet_core.Source.skip.default (transport.Effect E)
+  front := fictionet_core.Source.front.default (transport.Effect E)
+  discard := fictionet_core.Source.discard.default (transport.Effect E)
+  octets := fictionet_core.Source.octets.default (transport.Effect E)
 }
 
 end fictionet_engine_tls

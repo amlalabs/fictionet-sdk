@@ -3,6 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoAsn1.Groups.asn1_Error
@@ -39,6 +42,12 @@ def asn1.Value.Insts.Fictionet_coreSourceResultFedEventError (U : Std.U32) (O :
   ready := fictionet_core.Source.ready.default (core.result.Result
     (fictionet_codec.parse.Fed asn1.Event) asn1.Error)
   skip := fictionet_core.Source.skip.default (core.result.Result
+    (fictionet_codec.parse.Fed asn1.Event) asn1.Error)
+  front := fictionet_core.Source.front.default (core.result.Result
+    (fictionet_codec.parse.Fed asn1.Event) asn1.Error)
+  discard := fictionet_core.Source.discard.default (core.result.Result
+    (fictionet_codec.parse.Fed asn1.Event) asn1.Error)
+  octets := fictionet_core.Source.octets.default (core.result.Result
     (fictionet_codec.parse.Fed asn1.Event) asn1.Error)
 }
 

@@ -3,6 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoQuic.Groups.quic_route_Route
@@ -49,6 +52,12 @@ def quic.route.ReadRoute.Insts.Fictionet_coreSourceResultFedRouteError :
   ready := fictionet_core.Source.ready.default (core.result.Result
     (fictionet_codec.parse.Fed quic.route.Route) quic.Error)
   skip := fictionet_core.Source.skip.default (core.result.Result
+    (fictionet_codec.parse.Fed quic.route.Route) quic.Error)
+  front := fictionet_core.Source.front.default (core.result.Result
+    (fictionet_codec.parse.Fed quic.route.Route) quic.Error)
+  discard := fictionet_core.Source.discard.default (core.result.Result
+    (fictionet_codec.parse.Fed quic.route.Route) quic.Error)
+  octets := fictionet_core.Source.octets.default (core.result.Result
     (fictionet_codec.parse.Fed quic.route.Route) quic.Error)
 }
 

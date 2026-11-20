@@ -3,6 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.emit_Emit
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetEngineLink.Groups.types_Datagram
@@ -97,6 +100,9 @@ def layer.Wire.Insts.Fictionet_coreSourceU8 {B : Type _}
     coreconvertAsRefBSliceU8Inst
   ready := fictionet_core.Source.ready.default Std.U8
   skip := fictionet_core.Source.skip.default Std.U8
+  front := fictionet_core.Source.front.default Std.U8
+  discard := fictionet_core.Source.discard.default Std.U8
+  octets := fictionet_core.Source.octets.default Std.U8
 }
 
 /-- [fictionet_engine_link::layer::{impl fictionet_codec::emit::Emit for fictionet_engine_link::layer::Wire<B>}::emit]: loop 0:

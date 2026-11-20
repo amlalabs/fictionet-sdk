@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetEngineTcp.Groups.host_CallError
@@ -51,6 +54,9 @@ def host.Tcp.Insts.Fictionet_coreSourceAnswer (P : Type _) (B : Type _) (W :
   next := host.Tcp.Insts.Fictionet_coreSourceAnswer.next
   ready := fictionet_core.Source.ready.default host.Answer
   skip := fictionet_core.Source.skip.default host.Answer
+  front := fictionet_core.Source.front.default host.Answer
+  discard := fictionet_core.Source.discard.default host.Answer
+  octets := fictionet_core.Source.octets.default host.Answer
 }
 
 end fictionet_engine_tcp

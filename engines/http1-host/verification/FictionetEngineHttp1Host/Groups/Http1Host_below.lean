@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.byte_stream_service_ReceiveEnd
-public import FictionetCore.Groups.endpoints_One
+public import FictionetCore.Groups.endpoints_One_Insts_Fictionet_coreSource_next
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.table_Table
 public import FictionetEngineHttp1.Groups.Clock

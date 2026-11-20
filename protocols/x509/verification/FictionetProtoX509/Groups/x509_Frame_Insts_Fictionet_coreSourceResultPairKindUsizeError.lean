@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetProtoX509.Groups.x509_Error
@@ -39,6 +42,12 @@ def x509.Frame.Insts.Fictionet_coreSourceResultPairKindUsizeError :
     × Std.Usize) x509.Error)
   skip := fictionet_core.Source.skip.default (core.result.Result (x509.Kind ×
     Std.Usize) x509.Error)
+  front := fictionet_core.Source.front.default (core.result.Result (x509.Kind
+    × Std.Usize) x509.Error)
+  discard := fictionet_core.Source.discard.default (core.result.Result
+    (x509.Kind × Std.Usize) x509.Error)
+  octets := fictionet_core.Source.octets.default (core.result.Result (x509.Kind
+    × Std.Usize) x509.Error)
 }
 
 end fictionet_proto_x509

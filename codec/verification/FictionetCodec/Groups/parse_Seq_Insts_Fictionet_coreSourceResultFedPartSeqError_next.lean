@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCodec.Groups.parse_Fed
@@ -133,6 +136,15 @@ def parse.Seq.Insts.Fictionet_coreSourceResultFedPartSeqError {A : Type _} {B :
     (parse.Part Clause0_Out Clause1_Out)) (parse.SeqError Clause0_Error
     Clause1_Error))
   skip := fictionet_core.Source.skip.default (core.result.Result (parse.Fed
+    (parse.Part Clause0_Out Clause1_Out)) (parse.SeqError Clause0_Error
+    Clause1_Error))
+  front := fictionet_core.Source.front.default (core.result.Result (parse.Fed
+    (parse.Part Clause0_Out Clause1_Out)) (parse.SeqError Clause0_Error
+    Clause1_Error))
+  discard := fictionet_core.Source.discard.default (core.result.Result
+    (parse.Fed (parse.Part Clause0_Out Clause1_Out)) (parse.SeqError
+    Clause0_Error Clause1_Error))
+  octets := fictionet_core.Source.octets.default (core.result.Result (parse.Fed
     (parse.Part Clause0_Out Clause1_Out)) (parse.SeqError Clause0_Error
     Clause1_Error))
 }

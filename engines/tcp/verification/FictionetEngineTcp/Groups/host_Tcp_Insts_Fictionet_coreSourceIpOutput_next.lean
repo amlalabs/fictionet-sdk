@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.endpoints_Ip
@@ -68,6 +71,9 @@ def host.Tcp.Insts.Fictionet_coreSourceIpOutput {P : Type _} {B : Type _} {W :
     coreconvertAsMutBSliceU8Inst corecloneCloneInst WorldInst
   ready := fictionet_core.Source.ready.default (host.IpOutput B)
   skip := fictionet_core.Source.skip.default (host.IpOutput B)
+  front := fictionet_core.Source.front.default (host.IpOutput B)
+  discard := fictionet_core.Source.discard.default (host.IpOutput B)
+  octets := fictionet_core.Source.octets.default (host.IpOutput B)
 }
 
 end fictionet_engine_tcp
