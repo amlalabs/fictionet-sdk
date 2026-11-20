@@ -11,7 +11,7 @@ public import FictionetEngineDhcp.Groups.Client_reboot_address
 public import FictionetEngineDhcp.Groups.Client_choose
 public import FictionetEngineDhcp.Groups.Client_first_acceptable_loop
 public import FictionetEngineDhcp.Groups.Client_begin_renewal
-public import FictionetEngineDhcp.Groups.Client_retry_request_at
+public import FictionetEngineDhcp.Groups.Client_renewal_origin
 public import FictionetEngineDhcp.Groups.Client_inform_or_zero
 public import FictionetEngineDhcp.Groups.Client_retry_or_give_up
 @[expose] public section

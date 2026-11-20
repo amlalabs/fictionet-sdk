@@ -355,11 +355,12 @@ theorem mask_spec {c : DhcpEngineSpec.ClientConfig} (hb : AsBytes inst bytes)
         | some ⟨_, .addr x⟩ => some x
         | some _ => none
         | none => fallbackMask c.fallback := by
-  rw [msgOf_parameters hd, parametersOfWire_find_mask]
+  rw [msgOf_parameters hd, DhcpEngineSpec.Interface.parametersOfWire_find_mask]
   obtain ⟨sc1, hp, hl1⟩ := client_parameter_spec (cl := cl) hb s hf.scratch m 1#u8 hr
   have hany : (DhcpEngineSpec.Interface.parametersOfWire (wireOf bytes m)).any
       (fun p => p.code == w8 1#u8) = ((wireOf bytes m).addrOpt 1).isSome := by
-    have := congrArg Option.isSome (parametersOfWire_find_mask (wireOf bytes m))
+    have := congrArg Option.isSome
+      (DhcpEngineSpec.Interface.parametersOfWire_find_mask (wireOf bytes m))
     rw [Option.isSome_map] at this
     rw [← this, show w8 1#u8 = 1 from rfl, Bool.eq_iff_iff, List.find?_isSome, List.any_eq_true]
   unfold Client.mask
