@@ -6,7 +6,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_Pair
 public import FictionetProtoHttp3.Groups.http3_ReadPair
-public import FictionetProtoHttp3.Groups.http3_pair_size
+public import FictionetProtoHttp3.Groups.http3_span_at
 public import FictionetProtoHttp3.Groups.http3_ReadPair_Insts_Fictionet_codecParseParseTError_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

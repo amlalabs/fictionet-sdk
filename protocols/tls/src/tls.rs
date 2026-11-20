@@ -27,15 +27,14 @@
 //! hashes, signature verification, encryption and reassembly belong to the
 //! engine.
 
-use fictionet_codec::emit::{PutBytes, PutUint};
-use fictionet_codec::layout::{Layout, List, ListOf, span_at};
-use fictionet_codec::parse::Bytewise;
-use fictionet_codec::parse::{Be, Fed, Parse, Seq, Span, Uint};
-use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Flaw, layout};
-use fictionet_core::{SM, Source, Time};
-use fictionet_pz::network_endian::{U16, U24};
-use fictionet_pz::{Choice, FromBytes, IntoBytes};
+use fictionet_codec::Flaw;
+use fictionet_codec::parse::Span;
+use fictionet_pz::network_endian::{U16, U24, U32};
+use fictionet_pz::{Choice, FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
+
+pub mod wire;
+
+pub use self::wire::{Items, List, Reader, Wire, Writer, read, write};
 
 /// A violation of a TLS wire structure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -249,193 +248,8 @@ impl Wire for RecordHeader {
     }
 }
 
-/// A plaintext record. Its version field is read but not checked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PlaintextRecord {
-    /// Record content type as carried on the wire.
-    pub content_type: u8,
-    /// Legacy version field from the wire, ignored on receipt (RFC 8446 section 5.1).
-    pub legacy_version: u16,
-    /// Span of the plaintext record fragment.
-    pub fragment: Span,
-}
-
-impl PlaintextRecord {
-    const fn check(content_type: u8, length: usize) -> Result<(), Error> {
-        if content_type < 20 || content_type > 24 {
-            return Err(Error::Value);
-        }
-        if length > 16384 || length == 0 && content_type != 23 {
-            return Err(Error::Length);
-        }
-        Ok(())
-    }
-}
-
-impl Wire for PlaintextRecord {
-    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
-        let header = reader.read::<RecordHeader>()?;
-        let length = usize::from(header.length.get());
-        Self::check(header.content_type, length)?;
-        let fragment = reader.span(length)?;
-        Ok(Self {
-            content_type: header.content_type,
-            legacy_version: header.legacy_version.get(),
-            fragment,
-        })
-    }
-    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
-        Self::check(self.content_type, self.fragment.len())?;
-        writer.byte(self.content_type)?;
-        writer.number(u64::from(self.legacy_version), 2)?;
-        writer.vector(bytes, self.fragment, 2)
-    }
-    fn size(&self) -> usize {
-        3 + vector_size(self.fragment, 2)
-    }
-}
-
-/// A TLS 1.3 protected record, including its authentication tag.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Ciphertext13 {
-    /// Outer content type of a protected TLS 1.3 record.
-    pub opaque_type: u8,
-    /// Legacy version field from the wire.
-    pub legacy_version: u16,
-    /// Span of the protected record, including its authentication tag.
-    pub encrypted_record: Span,
-}
-
-impl Ciphertext13 {
-    const fn check(opaque_type: u8, legacy_version: u16, length: usize) -> Result<(), Error> {
-        if opaque_type != 23 {
-            return Err(Error::Value);
-        }
-        if legacy_version != 0x0303 {
-            return Err(Error::Version);
-        }
-        within(length, 1, 16640)
-    }
-}
-
-impl Wire for Ciphertext13 {
-    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
-        let header = reader.read::<RecordHeader>()?;
-        let length = usize::from(header.length.get());
-        Self::check(header.content_type, header.legacy_version.get(), length)?;
-        let encrypted_record = reader.span(length)?;
-        Ok(Self {
-            opaque_type: header.content_type,
-            legacy_version: header.legacy_version.get(),
-            encrypted_record,
-        })
-    }
-    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
-        Self::check(
-            self.opaque_type,
-            self.legacy_version,
-            self.encrypted_record.len(),
-        )?;
-        writer.byte(self.opaque_type)?;
-        writer.number(u64::from(self.legacy_version), 2)?;
-        writer.vector(bytes, self.encrypted_record, 2)
-    }
-    fn size(&self) -> usize {
-        3 + vector_size(self.encrypted_record, 2)
-    }
-}
-
-/// A handshake envelope. Its body is read with the corresponding
-/// message structure and negotiated TLS version, independently of records.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Handshake {
-    /// Handshake message type.
-    pub kind: u8,
-    /// Span of the complete handshake message body.
-    pub body: Span,
-}
-
-impl Wire for Handshake {
-    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
-        let kind = reader.byte()?;
-        let body = reader.vector(3)?;
-        Ok(Self { kind, body })
-    }
-    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
-        writer.byte(self.kind)?;
-        writer.vector(bytes, self.body, 3)
-    }
-    fn size(&self) -> usize {
-        1 + vector_size(self.body, 3)
-    }
-}
-
-/// A handshake header for a caller that streams its body separately.
-#[derive(
-    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
-)]
-#[repr(C)]
-pub struct HandshakeHeader {
-    /// Handshake message type.
-    pub kind: u8,
-    /// Length of the handshake message body in bytes, big-endian.
-    pub length: [u8; 3],
-}
-
-impl HandshakeHeader {
-    /// The header of a body of `length` octets, which must fit in 24 bits.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Length`] when `length` exceeds `0xff_ffff`.
-    pub const fn new(kind: u8, length: u32) -> Result<Self, Error> {
-        if length > 0xff_ffff {
-            return Err(Error::Length);
-        }
-        let [_, high, middle, low] = length.to_be_bytes();
-        Ok(Self {
-            kind,
-            length: [high, middle, low],
-        })
-    }
-
-    /// The length of the body in bytes.
-    #[must_use]
-    pub const fn length(&self) -> u32 {
-        let [high, middle, low] = self.length;
-        u32::from_be_bytes([0, high, middle, low])
-    }
-}
-
-impl Wire for HandshakeHeader {
-    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
-        reader.read::<Self>()
-    }
-    fn write_to(&self, _: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
-        writer.put(self)
-    }
-    fn size(&self) -> usize {
-        Self::SIZE
-    }
-}
-
-/// An alert. Unknown description codes remain visible to packet views.
-#[derive(
-    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
-)]
-#[repr(C)]
-#[pz(error = Error, short = Error::Cut)]
-pub struct Alert {
-    /// Alert severity: 1 warning, 2 fatal.
-    #[pz(check(>= 1, else Error::Value))]
-    #[pz(check(<= 2, else Error::Value))]
-    pub level: u8,
-    /// Alert description code.
-    pub description: u8,
-}
-
 /// The input ends inside a record or a handshake message.
-const CUT: Error = Error::Shape(Flaw::Cut);
+const CUT: Error = Error::Cut;
 
 /// The five octets before a plaintext record's fragment (RFC 8446 section 5.1).
 #[derive(FromBytes, IntoBytes, Clone, Copy, Debug, PartialEq, Eq)]
@@ -521,27 +335,62 @@ impl PlaintextRecord<'_> {
         }
         .pz_write())
     }
-    Ok(code)
 }
 
-layout! {
-    /// A TLS 1.3 protected record, including its authentication tag.
-    pub struct Ciphertext13 else Error {
-        /// Outer content type of a protected TLS 1.3 record.
-        opaque_type: u8 where (23, else Error::Value),
-        /// Legacy version field from the wire.
-        legacy_version: u16 be where (0x0303, else Error::Version),
-        /// Declared byte length of the following data.
-        length: u16 be where (1..=16640, else Error::Length) covers {
-            /// Span of the protected record, including its authentication tag.
-            encrypted_record: bytes,
-        },
+/// A TLS 1.3 protected record, including its authentication tag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ciphertext13 {
+    /// Outer content type of a protected TLS 1.3 record.
+    pub opaque_type: u8,
+    /// Legacy version field from the wire.
+    pub legacy_version: u16,
+    /// Span of the protected record, including its authentication tag.
+    pub encrypted_record: Span,
+}
+
+impl Ciphertext13 {
+    const fn check(opaque_type: u8, legacy_version: u16, length: usize) -> Result<(), Error> {
+        if opaque_type != 23 {
+            return Err(Error::Value);
+        }
+        if legacy_version != 0x0303 {
+            return Err(Error::Version);
+        }
+        within(length, 1, 16640)
     }
 }
 
-/// A handshake message (RFC 8446 section 4): its type and its body, which
-/// stays in the caller's octets. The body is read with the layout for its
-/// type and the negotiated version, independently of records.
+impl Wire for Ciphertext13 {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        let header = reader.read::<RecordHeader>()?;
+        let length = usize::from(header.length.get());
+        Self::check(header.content_type, header.legacy_version.get(), length)?;
+        let encrypted_record = reader.span(length)?;
+        Ok(Self {
+            opaque_type: header.content_type,
+            legacy_version: header.legacy_version.get(),
+            encrypted_record,
+        })
+    }
+    fn write_to(&self, bytes: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        Self::check(
+            self.opaque_type,
+            self.legacy_version,
+            self.encrypted_record.len(),
+        )?;
+        writer.byte(self.opaque_type)?;
+        writer.number(u64::from(self.legacy_version), 2)?;
+        writer.vector(bytes, self.encrypted_record, 2)
+    }
+    fn size(&self) -> usize {
+        3 + vector_size(self.encrypted_record, 2)
+    }
+}
+
+/// A handshake message (RFC 8446 section 4): its type and its body.
+///
+/// The body stays in the caller's octets. It is read with the structure for
+/// its type and the negotiated version, independently of records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Handshake<'a> {
     /// Handshake message type.
@@ -618,23 +467,83 @@ pub enum EntryStatus<'a> {
     Ocsp(StapledOcsp<'a>),
 }
 
-layout! {
-    /// A handshake header for a caller that streams its body separately.
-    pub struct HandshakeHeader {
-        /// Handshake message type.
-        kind: u8,
-        /// Length of the handshake message body in bytes.
-        length: Uint24,
+/// A handshake header for a caller that streams its body separately.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct HandshakeHeader {
+    /// Handshake message type.
+    pub kind: u8,
+    /// Length of the handshake message body in bytes, big-endian.
+    pub length: [u8; 3],
+}
+
+impl HandshakeHeader {
+    /// The header of a body of `length` octets, which must fit in 24 bits.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Length`] when `length` exceeds `0xff_ffff`.
+    pub const fn new(kind: u8, length: u32) -> Result<Self, Error> {
+        if length > 0xff_ffff {
+            return Err(Error::Length);
+        }
+        let [_, high, middle, low] = length.to_be_bytes();
+        Ok(Self {
+            kind,
+            length: [high, middle, low],
+        })
+    }
+
+    /// The length of the body in bytes.
+    #[must_use]
+    pub const fn length(&self) -> u32 {
+        let [high, middle, low] = self.length;
+        u32::from_be_bytes([0, high, middle, low])
     }
 }
 
-layout! {
-    /// An alert. Unknown description codes remain visible to packet views.
-    pub struct Alert else Error {
-        /// Alert severity.
-        level: u8 where (1 | 2, else Error::Value),
-        /// Alert description code.
-        description: u8,
+impl Wire for HandshakeHeader {
+    fn read_from(reader: &mut Reader<'_>) -> Result<Self, Error> {
+        reader.read::<Self>()
+    }
+    fn write_to(&self, _: &[u8], writer: &mut Writer<'_>) -> Result<(), Error> {
+        writer.put(self)
+    }
+    fn size(&self) -> usize {
+        Self::SIZE
+    }
+}
+
+/// An alert. Unknown description codes remain visible to packet views.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+#[pz(error = Error, short = Error::Cut)]
+pub struct Alert {
+    /// Alert severity: 1 warning, 2 fatal.
+    #[pz(check(>= 1, else Error::Value))]
+    #[pz(check(<= 2, else Error::Value))]
+    pub level: u8,
+    /// Alert description code.
+    pub description: u8,
+}
+
+/// One octet within `min..=max`, else [`Error::Value`].
+fn read_code(reader: &mut Reader<'_>, min: u8, max: u8) -> Result<u8, Error> {
+    let code = reader.byte()?;
+    if code < min || code > max {
+        return Err(Error::Value);
+    }
+    Ok(code)
+}
+
+/// Writes one octet within `min..=max`, else [`Error::Value`].
+fn write_code(writer: &mut Writer<'_>, code: u8, min: u8, max: u8) -> Result<(), Error> {
+    if code < min || code > max {
+        return Err(Error::Value);
     }
     writer.byte(code)
 }
@@ -3502,8 +3411,8 @@ mod tests {
         let message = Handshake { kind, body };
         let mut wire = message.header()?.to_vec();
         wire.extend_from_slice(body);
-        let (read, rest) = <Handshake<'_> as fictionet_pz::Read>::read(&wire)?;
-        assert_eq!(read, message);
+        let (found, rest) = <Handshake<'_> as fictionet_pz::Read>::read(&wire)?;
+        assert_eq!(found, message);
         assert_eq!(rest, [0u8; 0]);
         Ok(wire)
     }
@@ -3595,12 +3504,9 @@ mod tests {
             };
             let mut bytes = record.header()?.to_vec();
             bytes.extend_from_slice(&source);
-            let (read, rest) = <PlaintextRecord<'_> as fictionet_pz::Read>::read(&bytes)?;
-            assert_eq!(read, record);
+            let (found, rest) = <PlaintextRecord<'_> as fictionet_pz::Read>::read(&bytes)?;
+            assert_eq!(found, record);
             assert_eq!(rest, [0u8; 0]);
-            for cut in 0..bytes.len() {
-                assert!(<PlaintextRecord<'_> as fictionet_pz::Read>::read(&bytes[..cut]).is_err());
-            }
             assert_eq!(number(&bytes[3..5])?, source.len());
             let header = one::<RecordHeader>(&bytes[..5])?;
             let (_, independent) =
@@ -3610,7 +3516,13 @@ mod tests {
             assert_eq!(header.content_type, independent.record_type.0);
             let (_, independent) =
                 tls_parser::parse_tls_raw_record(&bytes).map_err(|_| Error::Value)?;
-            assert_eq!(read.fragment, independent.data);
+            assert_eq!(found.fragment, independent.data);
+            for cut in 0..bytes.len() {
+                assert_eq!(
+                    <PlaintextRecord<'_> as fictionet_pz::Read>::read(&bytes[..cut]).err(),
+                    Some(Error::Cut)
+                );
+            }
         }
         for length in [1, 17, 16640] {
             let source = vec![0xa5; length];
@@ -3632,7 +3544,12 @@ mod tests {
         use fictionet_pz::Read;
         let wire = [1, 0, 0, 2, 0x30, 0, 9];
         let (status, rest) = EntryStatus::read(&wire).unwrap();
-        assert_eq!(status, EntryStatus::Ocsp(StapledOcsp { response: &wire[4..6] }));
+        assert_eq!(
+            status,
+            EntryStatus::Ocsp(StapledOcsp {
+                response: &wire[4..6]
+            })
+        );
         assert_eq!(status.tag(), 1);
         assert_eq!(rest, &[9]);
         let (_, independent) =
@@ -5156,8 +5073,8 @@ mod tests {
         )?;
         for cut in 0..handshake.len() {
             assert_eq!(
-                <Handshake<'_> as fictionet_pz::Read>::read(&handshake[..cut]),
-                Err(CUT)
+                <Handshake<'_> as fictionet_pz::Read>::read(&handshake[..cut]).err(),
+                Some(Error::Cut)
             );
         }
         for cut in 0..extension.len() {
@@ -5208,34 +5125,16 @@ mod tests {
                 end: usize::MAX,
             },
         ] {
-            assert!(
-                Extension::emitter(
-                    &Extension {
-                        kind: 43,
-                        data: payload
-                    },
-                    &[]
-                )
-                .is_err()
-            );
-            assert!(
-                Certificate12::emitter(
-                    &Certificate12 {
-                        certificates: List::new(payload, 1)
-                    },
-                    &[]
-                )
-                .is_err()
-            );
-            assert!(
-                Extensions::emitter(
-                    &Extensions {
-                        entries: List::new(payload, 1)
-                    },
-                    &[]
-                )
-                .is_err()
-            );
+            assert!(refused(&Extension {
+                kind: 43,
+                data: payload
+            }));
+            assert!(refused(&Certificate12 {
+                certificates: List::new(payload, 1)
+            }));
+            assert!(refused(&Extensions {
+                entries: List::new(payload, 1)
+            }));
         }
         assert_eq!(
             emit(
@@ -5271,6 +5170,10 @@ mod tests {
             assert_eq!(
                 <PlaintextRecord<'_> as fictionet_pz::Read>::read(&[content_type, 3, 3, 0, 0])
                     .is_ok(),
+                content_type == 23
+            );
+            assert_eq!(
+                one::<RecordHeader>(&[content_type, 3, 3, 0, 0]).is_ok(),
                 content_type == 23
             );
         }
@@ -5360,7 +5263,10 @@ mod tests {
     #[test]
     fn plaintext_receivers_ignore_the_legacy_record_version() -> Result<(), Error> {
         let wire = [22, 0x7f, 0xff, 0, 1, 1];
-        assert_eq!(one::<RecordHeader>(&wire[..5])?.legacy_version, 0x7fff);
+        assert_eq!(
+            one::<RecordHeader>(&wire[..5])?.legacy_version.get(),
+            0x7fff
+        );
         let (record, _) = <PlaintextRecord<'_> as fictionet_pz::Read>::read(&wire)?;
         assert_eq!(record.legacy_version, 0x7fff);
         Ok(())

@@ -18,7 +18,6 @@
 //! bytes with the codec's incremental Internet checksum.
 
 use fictionet_codec::emit::{PutArray, PutBytes};
-use fictionet_codec::layout::span_at;
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
@@ -29,6 +28,14 @@ use fictionet_core::{Piece, SM, Source, Time};
 pub const HEADER_LEN: usize = 20;
 /// The most option bytes in a header.
 pub const MAX_OPTIONS: usize = 40;
+
+/// The `size` bytes starting at `at`, for showing a field.
+const fn span_at(at: usize, size: usize) -> Span {
+    Span {
+        start: at,
+        end: at.saturating_add(size),
+    }
+}
 
 /// TCP control bits in the order specified by the header.
 pub mod flags {
