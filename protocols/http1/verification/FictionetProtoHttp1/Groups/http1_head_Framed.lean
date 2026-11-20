@@ -99,7 +99,9 @@ def http1.head.exact_error
         ok (some (http1.head.RequestError.Framing
           http1.head.FramingError.InvalidContentLength))
       | http1.head.FramingError.BothClTe => ok none
-      | http1.head.FramingError.RepeatedCl => ok none
+      | http1.head.FramingError.RepeatedCl =>
+        ok (some (http1.head.RequestError.Framing
+          http1.head.FramingError.RepeatedCl))
       | http1.head.FramingError.InvalidTransferEncoding =>
         ok (some (http1.head.RequestError.Framing
           http1.head.FramingError.InvalidTransferEncoding))

@@ -200,6 +200,13 @@ and coding always closes the connection after its response. -/
 def RequestMustClose (input : Http1FramingInput) : Bool :=
   (match input.kind with | .request _ => true | _ => false) &&
   input.transfer != .absent && input.length != .absent
+/-- RFC 9112 section 6.1: "A server or client that receives an HTTP/1.0 message
+containing a Transfer-Encoding header field MUST treat the message as if the
+framing is faulty, even if a Content-Length is present, and close the connection
+after processing the message." `http10` is the version of the received message,
+a request or a response. -/
+def OldTransferMustClose (http10 : Bool) (input : Http1FramingInput) : Bool :=
+  http10 && input.transfer != .absent
 /-- RFC 9112 section 6.3 items 4 and 5: error duties of each recipient role. -/
 inductive Recipient where
   | server | userAgent | proxy
