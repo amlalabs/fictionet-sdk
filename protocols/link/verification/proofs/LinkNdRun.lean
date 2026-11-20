@@ -979,6 +979,122 @@ theorem fields_whole (snd : Bool) (sized found : ndp.NdOption) (fl : Usize)
 
 #print axioms fields_whole
 
+/-- Body octets before the last: counted, summed, and through the fixed
+fields as `frun` takes them. -/
+theorem feed_mid (l : List U8) : ∀ (v : ndp.Message R) (f1 : ndp.option_fixed.Fields)
+    (o1 : ndp.NdOption),
+    v.done = false → v.out = none → v.header_done = true → 2 ≤ v.option_have.val →
+    v.option_have.val + l.length < v.option_size.val → v.total.val + l.length ≤ MAX →
+    frun v.sending v.option_fields v.option l = ok (.Ok (f1, o1)) →
+    ∃ t c : Usize, t.val = v.total.val + l.length ∧ c.val = v.option_have.val + l.length ∧
+      feed inst v l = ok { v with
+        sum := l.foldl ibyte v.sum
+        total := t
+        option_have := c
+        option := o1
+        option_fields := f1 } := by
+  induction l with
+  | nil =>
+    intro v f1 o1 _ _ _ _ _ _ hrun
+    simp only [frun, ok.injEq, core.result.Result.Ok.injEq, Prod.mk.injEq] at hrun
+    obtain ⟨rfl, rfl⟩ := hrun
+    exact ⟨v.total, v.option_have, by simp, by simp, rfl⟩
+  | cons b l ih =>
+    intro v f1 o1 hnf hout hhd hh2 hlt hroom hrun
+    simp only [frun] at hrun
+    cases hb : ndp.option_fixed.Fields.byte v.option_fields v.option b v.sending with
+    | ret pair =>
+      obtain ⟨r, f⟩ := pair
+      rw [hb, bind_ok] at hrun
+      cases r with
+      | Err e => simp at hrun
+      | Ok r1 =>
+        obtain ⟨t, c, ht, hc, hbyte⟩ := byte_body_mid inst v b r1 f hnf hout hhd hh2
+          (by simp at hlt; omega) (by simp at hroom; omega) hb
+        obtain ⟨t2, c2, ht2, hc2, hfeed⟩ := ih (afterBody v b t c (r1.getD v.option) f) f1 o1
+          hnf hout hhd (by simp [afterBody, counted]; omega)
+          (by simp [afterBody, counted] at *; omega) (by simp [afterBody, counted] at *; omega)
+          hrun
+        refine ⟨t2, c2, by simp [afterBody, counted] at ht2; simp; omega,
+          by simp [afterBody, counted] at hc2; simp; omega, ?_⟩
+        rw [feed_cons, hbyte, bind_ok, hfeed]
+        rfl
+    | vis e k => rw [hb] at hrun; simp at hrun
+    | div => rw [hb] at hrun; simp at hrun
+
+#print axioms feed_mid
+
+theorem body_spec (o : ndp.NdOption) : ∃ f, ndp.option_fixed.Fields.body o = ok f := by
+  obtain ⟨fl, hfl, -, -⟩ := fixed_len_spec o
+  unfold ndp.option_fixed.Fields.body
+  rw [hfl, bind_ok]
+  split <;> exact ⟨_, rfl⟩
+
+/-- A whole option through the byte path, when its octets are all there and
+the checks take it: the state `run_option` leaves. -/
+theorem feed_option (s : ndp.Message R) (k u last : U8) (init : List U8)
+    (started sized found o2 : ndp.NdOption) (size fl : Usize) (deliver : Bool)
+    (fields : Slice U8)
+    (hnf : s.done = false) (hout : s.out = none) (hhd : s.header_done = true)
+    (hhave : s.option_have = 0#usize) (hroom : s.total.val + size.val ≤ MAX)
+    (hstart : ndp.option_started s.envelope.source s.header k = ok (.Ok started))
+    (hsized : ndp.option_sized s.sending s.header started s.total k u = ok (.Ok (sized, size)))
+    (hbig : 8 ≤ size.val) (hlen : init.length + 3 = size.val)
+    (hfl : ndp.option_fixed.fixed_len sized = ok fl) (hle : fl.val ≤ init.length + 1)
+    (hfields : fields.val = (init ++ [last]).take fl.val)
+    (hwhole : ndp.option_fixed.whole sized fields s.sending = ok (some (.Ok found)))
+    (hdel : ndp.delivered inst s.receiver s.header found = ok (.Ok (o2, deliver))) :
+    ∃ t : Usize, t.val = s.total.val + size.val ∧
+      feed inst s (k :: u :: (init ++ [last])) = ok { s with
+        sum := (k :: u :: (init ++ [last])).foldl ibyte s.sum
+        total := t
+        option := o2
+        option_have := 0#usize
+        option_size := size
+        option_start := s.total
+        option_fields := .Ignore
+        out := if deliver then some (.Ok (.More (.Option o2))) else s.out } := by
+  obtain ⟨fl2, hfl2, h30, -⟩ := fixed_len_spec sized
+  rw [hfl] at hfl2
+  simp only [ok.injEq] at hfl2
+  subst hfl2
+  have two : (2#usize : Usize).val = 2 := rfl
+  obtain ⟨t1, ht1, hk⟩ := byte_kind inst s k started hnf hout hhd hhave (by omega) hstart
+  obtain ⟨f0, hbody⟩ := body_spec sized
+  obtain ⟨t2, ht2, hu⟩ := byte_length inst (afterKind s k t1 started) u k sized size f0
+    hnf hout hhd rfl rfl (by show t1.val < MAX; omega)
+    (by simpa [afterKind, counted] using hsized) hbig hbody
+  have e2 : t2.val = t1.val + 1 := ht2
+  obtain ⟨f1, o1, r, f2, hrun, hlastb, hr⟩ :=
+    fields_whole s.sending sized found fl f0 init last hfl h30 hbody hle fields hfields hwhole
+  obtain ⟨t3, c3, ht3, hc3, hmid⟩ := feed_mid inst init
+    (afterLength (afterKind s k t1 started) u t2 sized size f0) f1 o1 hnf hout hhd
+    (by show 2 ≤ (2#usize : Usize).val; omega)
+    (by show (2#usize : Usize).val + init.length < size.val; omega)
+    (by show t2.val + init.length ≤ MAX; omega)
+    (by simpa [afterLength, afterKind, counted] using hrun)
+  have e3 : t3.val = t2.val + init.length := ht3
+  have f3 : c3.val = 2 + init.length := by rw [hc3]; rfl
+  obtain ⟨t4, ht4, hl⟩ := byte_body_last inst
+    { afterLength (afterKind s k t1 started) u t2 sized size f0 with
+      sum := init.foldl ibyte (afterLength (afterKind s k t1 started) u t2 sized size f0).sum
+      total := t3
+      option_have := c3
+      option := o1
+      option_fields := f1 }
+    last r f2 o2 deliver hnf hout hhd
+    (by show 2 ≤ c3.val; omega) (by show c3.val + 1 = size.val; omega)
+    (by show t3.val < MAX; omega)
+    (by simpa [afterLength, afterKind, counted] using hlastb)
+    (by simpa [afterLength, afterKind, counted, hr] using hdel)
+  have e4 : t4.val = t3.val + 1 := ht4
+  refine ⟨t4, by omega, ?_⟩
+  rw [feed_cons, hk, bind_ok, feed_cons, hu, bind_ok, feed_append, hmid, bind_ok, feed_cons,
+    hl, bind_ok, feed_nil]
+  simp [afterLength, afterKind, counted, List.foldl_append]
+
+#print axioms feed_option
+
 end
 
 end LinkNdRun
