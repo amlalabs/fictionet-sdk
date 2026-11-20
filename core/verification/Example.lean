@@ -262,6 +262,114 @@ theorem slot_refines : Refines slot slotSpec slotR where
   holdsDown s a r := ⟨_, rfl, by rw [is_some_spec, r.2]; rfl⟩
   wake _ _ _ := rfl
 
+/-! ## `Clear` -/
+
+/-- The translated `Clear` as a two-way machine. -/
+abbrev clearing : Layer stack.example.Clear U8 U8 U8 U8 where
+  below := stack.example.Clear.Insts.Fictionet_coreSMUpU8
+  above := stack.example.Clear.Insts.Fictionet_coreSMDownU8
+  up := stack.example.Clear.Insts.Fictionet_coreSourceUpU8
+  down := stack.example.Clear.Insts.Fictionet_coreSourceDownU8
+  roomBelow := stack.example.Clear.Insts.Fictionet_coreRoomUpU8
+  roomAbove := stack.example.Clear.Insts.Fictionet_coreRoomDownU8
+  holdsUp := stack.example.Clear.Insts.Fictionet_coreHoldsUpU8
+  holdsDown := stack.example.Clear.Insts.Fictionet_coreHoldsDownU8
+  wake := stack.example.Clear.Insts.Fictionet_coreWake
+
+/-- A `Clear` against its spec state: the same two places. -/
+def clearR (s : stack.example.Clear) (a : Held) : Prop := s.up = a.up ∧ s.down = a.down
+
+theorem clear_below_spec :
+    StepRefines clearing.below clearSpec.takeBelow clearSpec.roomBelow clearSpec.wake
+      clearSpec.Inv clearR := by
+  intro I B src O Rs hs now s a i b r _ hi
+  cases e : s.up with
+  | some x =>
+    refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r,
+      fun room => ?_, fun _ => rfl⟩
+    · simp [stack.example.Clear.Insts.Fictionet_coreSMUpU8.step, e]
+    · have full : a.up = some x := r.1 ▸ e
+      cases full.symm.trans room
+  | none =>
+    obtain ⟨o, i', b', eo, ed, g, hi'⟩ := hs.shows hi
+    cases o with
+    | none =>
+      refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi,
+        Or.inl ⟨rfl, by simp, rfl⟩, r, fun _ holds => absurd holds (O.none_same g).1,
+        fun _ => rfl⟩
+      simp [stack.example.Clear.Insts.Fictionet_coreSMUpU8.step, e, eo]
+    | some x =>
+      have ha : a.up = none := by rw [← r.1]; exact e
+      refine ⟨some now, { s with up := some (clear x) }, i', [x], _, b', ?_,
+        Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩, ⟨rfl, r.2⟩,
+        fun _ _ => by simp, fun ne => absurd rfl ne⟩
+      simp [stack.example.Clear.Insts.Fictionet_coreSMUpU8.step, e, eo, ed, lift, clear]
+
+theorem clear_above_spec :
+    StepRefines clearing.above clearSpec.takeAbove clearSpec.roomAbove clearSpec.wake
+      clearSpec.Inv clearR := by
+  intro I B src O Rs hs now s a i b r _ hi
+  cases e : s.down with
+  | some x =>
+    refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi, Or.inl ⟨rfl, by simp, rfl⟩, r,
+      fun room => ?_, fun _ => rfl⟩
+    · simp [stack.example.Clear.Insts.Fictionet_coreSMDownU8.step, e]
+    · have full : a.down = some x := r.2 ▸ e
+      cases full.symm.trans room
+  | none =>
+    obtain ⟨o, i', b', eo, ed, g, hi'⟩ := hs.shows hi
+    cases o with
+    | none =>
+      refine ⟨none, s, i, [], a, b, ?_, Gives.nil _, hi,
+        Or.inl ⟨rfl, by simp, rfl⟩, r, fun _ holds => absurd holds (O.none_same g).1,
+        fun _ => rfl⟩
+      simp [stack.example.Clear.Insts.Fictionet_coreSMDownU8.step, e, eo]
+    | some x =>
+      have ha : a.down = none := by rw [← r.2]; exact e
+      refine ⟨some now, { s with down := some (clear x) }, i', [x], _, b', ?_,
+        Gives.some g (Gives.nil _), hi', Or.inr ⟨x, rfl, by simp, ha, rfl⟩, ⟨r.1, rfl⟩,
+        fun _ _ => by simp, fun ne => absurd rfl ne⟩
+      simp [stack.example.Clear.Insts.Fictionet_coreSMDownU8.step, e, eo, ed, lift, clear]
+
+/-- `front` shows the byte `next` gives, and `discard` empties the place as
+`next` does. -/
+theorem clear_up_in_place : InPlace clearing.up := by
+  intro s
+  refine ⟨s.up, { s with up := none }, ?_, rfl, rfl⟩
+  show stack.example.Clear.Insts.Fictionet_coreSourceUpU8.front s = ok s.up
+  unfold stack.example.Clear.Insts.Fictionet_coreSourceUpU8.front
+  cases s.up <;> rfl
+
+theorem clear_up_spec : SourceRefines clearing.up clearSpec.up clearR := by
+  refine ⟨?_, ready_default rfl rfl, clear_up_in_place.front _⟩
+  intro s a r
+  exact ⟨s.up, { s with up := none }, _, rfl, ⟨r.1, rfl⟩, rfl, r.2⟩
+
+/-- `front` shows the byte `next` gives, and `discard` empties the place as
+`next` does. -/
+theorem clear_down_in_place : InPlace clearing.down := by
+  intro s
+  refine ⟨s.down, { s with down := none }, ?_, rfl, rfl⟩
+  show stack.example.Clear.Insts.Fictionet_coreSourceDownU8.front s = ok s.down
+  unfold stack.example.Clear.Insts.Fictionet_coreSourceDownU8.front
+  cases s.down <;> rfl
+
+theorem clear_down_spec : SourceRefines clearing.down clearSpec.down clearR := by
+  refine ⟨?_, ready_default rfl rfl, clear_down_in_place.front _⟩
+  intro s a r
+  exact ⟨s.down, { s with down := none }, _, rfl, ⟨r.2, rfl⟩, r.1, rfl⟩
+
+theorem clear_refines : Refines clearing clearSpec clearR where
+  below := clear_below_spec
+  above := clear_above_spec
+  up := clear_up_spec
+  down := clear_down_spec
+  roomBelow s a r := ⟨_, rfl, by rw [is_none_spec, r.1]; rfl⟩
+  roomAbove s a r := ⟨_, rfl, by rw [is_none_spec, r.2]; rfl⟩
+  holdsUp s a r := ⟨_, rfl, by rw [is_some_spec, r.1]; rfl⟩
+  holdsDown s a r := ⟨_, rfl, by rw [is_some_spec, r.2]; rfl⟩
+  wake _ _ _ := rfl
+
 /-! ## The two adapters -/
 
 abbrev sameAdapter :=
@@ -269,7 +377,6 @@ abbrev sameAdapter :=
     (core.convert.FromSame U8) (stack.Part.Blanket (stack.Up U8))
     (stack.Part.Blanket (stack.Down U8))
 
-abbrev directAdapter := stack.example.Direct.Insts.Fictionet_coreStackAdapterU8U8U8U8
 
 abbrev innerAdapter := stack.example.Inner.Insts.Fictionet_coreStackAdapterTaggedU8U8U8
 
@@ -277,10 +384,6 @@ abbrev innerAdapter := stack.example.Inner.Insts.Fictionet_coreStackAdapterTagge
 place. -/
 theorem same_refines : AdapterRefines sameAdapter id id :=
   convert_refines (convert_same U8) (convert_same U8) (part_same _) (part_same _)
-
-/-- `Direct` changes nothing, moved out or read in place. -/
-theorem direct_refines : AdapterRefines directAdapter id id :=
-  ⟨fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 /-- `Inner` gives the byte inside the item going up: moved out or read in
 place, it is the same byte. -/
@@ -290,18 +393,13 @@ theorem inner_refines : AdapterRefines innerAdapter (fun item => item.byte_up) i
 /-! ## Two layers, then three -/
 
 abbrev Two := stack.Stack stack.example.Evens stack.example.Slot (stack.Convert U8 U8 U8 U8)
-abbrev Three := stack.Stack Two stack.example.Slot stack.example.Direct
+abbrev Three := stack.Stack Two stack.example.Clear (stack.Convert U8 U8 U8 U8)
 
-/-- `Evens` under a `Slot`, joined by `From`. -/
+/-- `Evens` under a `Slot`, joined by `Convert`. -/
 abbrev two : Layer Two U8 U8 U8 U8 := evens.stack slot sameAdapter
 
-/-- `two` under another `Slot`, joined by `Direct`. -/
-abbrev three : Layer Three U8 U8 U8 U8 := two.stack slot directAdapter
-
-/-- The spec of the three layers as the translation joins them: the pair
-under another `Slot`, each byte crossing as it is. -/
-noncomputable def threeDirectSpec : Spec ((Held × Held) × Held) U8 U8 U8 U8 :=
-  Spec.stack (twoCalm.joint id id slotCalm)
+/-- `two` under a `Clear`, joined by `Convert`. -/
+abbrev three : Layer Three U8 U8 U8 U8 := two.stack clearing sameAdapter
 
 /-- `Evens` under a `Slot` refines the pair's spec. -/
 theorem two_refines : Refines two twoSpec (stackR evensR slotR) :=
@@ -310,10 +408,9 @@ theorem two_refines : Refines two twoSpec (stackR evensR slotR) :=
 
 /-- The stack of three refines its spec: `stack_refines` again, with the
 pair as the lower machine. -/
-theorem three_refines :
-    Refines three threeDirectSpec (stackR (stackR evensR slotR) slotR) :=
-  stack_refines two_refines slot_refines direct_refines two_laws slot_laws two_progress
-    slot_progress _
+theorem three_refines : Refines three threeSpec (stackR (stackR evensR slotR) clearR) :=
+  stack_refines two_refines clear_refines same_refines two_laws clear_laws two_progress
+    clear_progress _
 
 /-! ## The translated uses of the stack -/
 
@@ -342,21 +439,21 @@ theorem down_discard_spec (s : Three) :
 four sources inside it that a neighbor reads across a join. -/
 
 /-- Going up, the stack of three shows the byte its top layer holds. -/
-theorem three_up_in_place : InPlace three.up := slot_up_in_place.stack_up
+theorem three_up_in_place : InPlace three.up := clear_up_in_place.stack_up
 
 /-- Going down, it shows the byte its bottom layer holds, two stacks in. -/
 theorem three_down_in_place : InPlace three.down :=
   evens_down_in_place.stack_down.stack_down
 
-/-- What the top `Slot` reads from the pair below it, through `Direct`. -/
+/-- What the top `Clear` reads from the pair below it, through `Convert`. -/
 theorem three_join_up_in_place :
-    InPlace (stack.Side.Insts.Fictionet_coreSourceUp directAdapter two.up) :=
-  (slot_up_in_place.stack_up).side_up direct_refines.up direct_refines.up_ref
+    InPlace (stack.Side.Insts.Fictionet_coreSourceUp sameAdapter two.up) :=
+  (slot_up_in_place.stack_up).side_up same_refines.up same_refines.up_ref
 
-/-- What the pair reads from the top `Slot`, through `Direct`. -/
+/-- What the pair reads from the top `Clear`, through `Convert`. -/
 theorem three_join_down_in_place :
-    InPlace (stack.Side.Insts.Fictionet_coreSourceDown directAdapter slot.down) :=
-  slot_down_in_place.side_down direct_refines.down direct_refines.down_ref
+    InPlace (stack.Side.Insts.Fictionet_coreSourceDown sameAdapter clearing.down) :=
+  clear_down_in_place.side_down same_refines.down same_refines.down_ref
 
 /-- What the middle `Slot` reads from `Evens`, through `Convert`. -/
 theorem two_join_up_in_place :
@@ -388,11 +485,13 @@ theorem evens_new_spec : stack.example.Evens.new = ok ⟨none, none⟩ := rfl
 
 theorem slot_new_spec : stack.example.Slot.new = ok ⟨none, none⟩ := rfl
 
+theorem clear_new_spec : stack.example.Clear.new = ok ⟨none, none⟩ := rfl
+
 /-- `three` builds the stack with every place empty. -/
 theorem three_spec : ∃ s, stack.example.three = ok s ∧
-    stackR (stackR evensR slotR) slotR s ((empty, empty), empty) := by
-  simp [stack.example.three, evens_new_spec, slot_new_spec, stack.StackLUConvert.new,
-    stack.Stack.with_adapter, stackR, evensR, slotR, empty]
+    stackR (stackR evensR slotR) clearR s ((empty, empty), empty) := by
+  simp [stack.example.three, evens_new_spec, slot_new_spec, clear_new_spec,
+    stack.StackLUConvert.new, stack.Stack.with_adapter, stackR, evensR, slotR, clearR, empty]
 
 /-- The translated constructor inhabits the same relation used by the
 three-layer refinement proof. Wrapping its infallible result in `some`
@@ -400,8 +499,8 @@ only converts the constructor's return type. -/
 theorem three_starts :
     Starts (fun _ : Unit => do
       let s ← stack.example.three
-      ok (some s)) (fun _ => threeDirectSpec)
-      (stackR (stackR evensR slotR) slotR) (fun _ => True) := by
+      ok (some s)) (fun _ => threeSpec)
+      (stackR (stackR evensR slotR) clearR) (fun _ => True) := by
   intro _
   obtain ⟨s, e, related⟩ := three_spec
   exact ⟨some s, by simp [e], ((empty, empty), empty), ⟨⟨rfl, rfl⟩, rfl⟩, related⟩
@@ -429,6 +528,50 @@ theorem two_starts (adapter : stack.Convert U8 U8 U8 U8) :
     Starts (stackNew evensNew slotNew adapter) (fun _ => twoSpec) (stackR evensR slotR)
       (fun _ => True ∧ True) :=
   stack_starts evens_starts slot_starts adapter (fun _ => evensCalm.joint id id slotCalm)
+
+/-- End to end, on the translated stack of three layers. Start from `three`
+and let a world step it from below and from above, on any sources, and pull
+its outputs, in any order and any number of times. Then each byte the middle
+layer holds, going up or going down, is even, and so is the byte the top
+layer holds going up. Going up, that is because `Evens` below gives only even
+bytes; going down, and into the top layer, because the machine `Clear` clears
+the lowest bit of every byte it takes. -/
+theorem three_layers_hold_evens {s₀ s : Three} (h₀ : stack.example.three = ok s₀)
+    (run : Reach three s₀ s) :
+    (∀ x, s.lower.machine.upper.machine.up = some x → even x) ∧
+    (∀ x, s.lower.machine.upper.machine.down = some x → even x) ∧
+    (∀ x, s.upper.machine.up = some x → even x) := by
+  obtain ⟨s₁, e, r⟩ := three_spec
+  rw [h₀] at e
+  simp only [ok.injEq] at e
+  subst e
+  have init : threeSpec.init ((empty, empty), empty) := ⟨⟨rfl, rfl⟩, rfl⟩
+  obtain ⟨a, ⟨⟨-, mid⟩, top⟩, inv⟩ :=
+    three_refines.reach three_laws r (three_laws.inv_init init) run
+  obtain ⟨midUp, midDown, topUp⟩ := three_holds_evens inv
+  exact ⟨fun x hx => midUp x (mid.1 ▸ hx), fun x hx => midDown x (mid.2 ▸ hx),
+    fun x hx => topUp x (top.1 ▸ hx)⟩
+
+/-- On the translated stack of three layers: a step that answers anything
+but `now` answers the spec's wake, and no work was left waiting at `now`. A
+stack cannot say it did nothing while a byte can cross between its layers. -/
+theorem three_idle_step_rests {S B : Type} (src : Source S (stack.Up U8)) (O : Outlet B U8)
+    (Rs : S → B → Prop) (hs : SourceRefines src O Rs) (now : Time) (s s' : Three)
+    (a : (Held × Held) × Held) (i i' : S) (b : B) (w : Option Time)
+    (r : stackR (stackR evensR slotR) clearR s a) (inv : threeSpec.Inv a) (hi : Rs i b)
+    (step : stack.example.below src s now i = ok (w, s', i')) (quiet : w ≠ some now) :
+    ∃ a', stackR (stackR evensR slotR) clearR s' a' ∧ w = threeSpec.wake a' ∧
+      ¬ Due (threeSpec.wake a') now := by
+  obtain ⟨w', s'', i'', xs, a', b', e, -, -, tk, r', -, wake⟩ :=
+    three_refines.below src O Rs hs now s a i b r inv hi
+  rw [below_spec, e] at step
+  simp only [ok.injEq, Prod.mk.injEq] at step
+  obtain ⟨rfl, rfl, rfl⟩ := step
+  have idle : threeSpec.takeBelow a now xs false a' := by simpa [quiet] using tk
+  refine ⟨a', r', wake quiet, fun due => ?_⟩
+  have same := (three_progress.quietBelow idle).2
+  rw [← same.wake] at due
+  cases three_progress.worksBelow inv due idle
 
 /-! ## A source whose batch disagrees with its pulls
 
@@ -530,9 +673,12 @@ theorem disagree_fails : ¬ SourceRefines disagree eitherOut (fun s b => s = b) 
 #print axioms disagree_disagrees
 #print axioms disagree_fails
 
+#print axioms clear_refines
 #print axioms three_refines
 #print axioms three_starts
 #print axioms two_starts
+#print axioms three_layers_hold_evens
+#print axioms three_idle_step_rests
 #print axioms three_up_in_place
 #print axioms three_down_in_place
 #print axioms three_join_up_in_place

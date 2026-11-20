@@ -462,6 +462,96 @@ theorem commit_spec (q : queue.Queue T N) :
     have hnl : ¬ q.len < N := fun h => full ((UScalar.lt_equiv _ _).mp h)
     simp [hnl]
 
+/-- Writing a value through an optional write is setting it. -/
+theorem set_opt_some {α : Type} (l : List α) (i : Nat) (v : α) :
+    l.set_opt i (some v) = l.set i v := by
+  induction l generalizing i with
+  | nil => simp
+  | cons hd tl ih =>
+    cases i with
+    | zero => simp
+    | succ j => simp [ih]
+
+/-- `back`, then writing `Some(item)` into the slot it gives, then `commit`,
+is `push`. With room, `back` gives the empty slot after the newest, and the
+queue that results is the very queue `push` leaves. On a full queue `back`
+gives no slot and `push` refuses the item. -/
+theorem back_commit_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) (item : T) :
+    ∃ o back, queue.Queue.back q = ok (o, back) ∧
+      ((xs.length < N.val ∧ o = some none ∧ ∃ q', queue.Queue.push q item = ok (.Ok (), q') ∧
+          queue.Queue.commit (back (some (some item))) = ok q') ∨
+       (N.val ≤ xs.length ∧ o = none ∧ queue.Queue.push q item = ok (.Err item, q))) := by
+  obtain ⟨hl, hle, ⟨hhead, vacant⟩, hslots⟩ := h
+  by_cases hfull : N.val ≤ xs.length
+  · have hge : q.len ≥ N := (UScalar.le_equiv _ _).mpr (by omega)
+    refine ⟨none, fun _ => q, ?_, Or.inr ⟨hfull, rfl, ?_⟩⟩
+    · unfold queue.Queue.back
+      simp only [hge, ↓reduceIte]
+    · unfold queue.Queue.push
+      simp only [hge, ↓reduceIte]
+  · have hlt : xs.length < N.val := by omega
+    have hng : ¬ q.len ≥ N := by intro hg; have := (UScalar.le_equiv _ _).mp hg; omega
+    have hN : 0 < N.val := by omega
+    have hh := hhead hN
+    obtain ⟨room, hroom, hroomv⟩ := ok_of_spec (Usize.sub_spec (x := N) (y := q.head) (by omega))
+    -- The slot after the newest, which `back` and `push` both find.
+    have hat : ∃ slot : Usize, (if q.len < room then q.head + q.len else q.len - room) = ok slot ∧
+        slot.val = pos N.val q.head.val xs.length := by
+      by_cases hr : q.len < room
+      · have hrv : q.len.val < room.val := (UScalar.lt_equiv _ _).mp hr
+        obtain ⟨s, hs, hsv⟩ := ok_of_spec (Usize.add_spec (x := q.head) (y := q.len) (by scalar_tac))
+        refine ⟨s, by simp [hr, hs], ?_⟩
+        rw [hsv]; unfold pos; split <;> omega
+      · have hrv : ¬ q.len.val < room.val := fun h' => hr ((UScalar.lt_equiv _ _).mpr h')
+        obtain ⟨s, hs, hsv⟩ := ok_of_spec (Usize.sub_spec (x := q.len) (y := room) (by omega))
+        refine ⟨s, by simp [hr, hs], ?_⟩
+        rw [hsv.1]; unfold pos; split <;> omega
+    obtain ⟨slot, hat, hatv⟩ := hat
+    have hatN : slot.val < N.val := by rw [hatv, pos]; split <;> omega
+    have hatN' : slot < N := (UScalar.lt_equiv _ _).mpr hatN
+    have hatl : slot.val < q.slots.val.length := by rw [slots_length]; exact hatN
+    have hempty : q.slots.val[slot.val]? = some none := by
+      rw [hatv]
+      exact vacant _ (Nat.le_refl _) (by omega)
+    obtain ⟨i, hi, hiv⟩ := ok_of_spec (Usize.add_spec (x := q.len) (y := 1#usize) (by scalar_tac))
+    have hidx : Array.index_usize q.slots slot = ok q.slots.val[slot.val] := by
+      simp [Array.index_usize, List.getElem?_eq_getElem hatl]
+    have hupd0 : ∀ a : Array (Option T) N, slot.val < a.val.length →
+        Array.update a slot (some item) = ok (a.set slot (some item)) := by
+      intro a ha
+      simp [Array.update, List.getElem?_eq_getElem ha]
+      rfl
+    have hupd : Array.update (q.slots.set slot q.slots.val[slot.val]) slot (some item) =
+        ok (q.slots.set slot (some item)) := by
+      rw [hupd0 _ (by simpa using hatl)]
+      congr 1
+      simp only [Array.eq_iff, Array.set_val_eq, List.set_set]
+    have hpush : queue.Queue.push q item =
+        ok (.Ok (), { q with slots := q.slots.set slot (some item), len := i }) := by
+      unfold queue.Queue.push
+      simp only [hng, ↓reduceIte, hroom, bind_ok, hat, massert, hatN', Array.index_mut_usize,
+        hidx, bind_tc_ok]
+      simp [hupd, hi]
+    have hset : Array.from_slice q.slots ((Array.to_slice q.slots).set_opt slot (some (some item))) =
+        q.slots.set slot (some item) := by
+      simp only [Array.eq_iff, Array.set_val_eq]
+      rw [Array.from_slice_val _ _ (by simp [Slice.set_opt_val_eq, Array.to_slice])]
+      simpa [Slice.set_opt_val_eq, Array.to_slice] using
+        set_opt_some q.slots.val slot.val (some item)
+    refine ⟨some none,
+      fun o => { q with slots := Array.from_slice q.slots ((Array.to_slice q.slots).set_opt slot o) },
+      ?_, Or.inl ⟨hlt, rfl, _, hpush, ?_⟩⟩
+    · unfold queue.Queue.back
+      simp only [hng, ↓reduceIte, hroom, bind_ok, hat]
+      simp [lift, Array.to_slice_mut, core.slice.Slice.get_mut, hempty]
+    · have hroomlen : q.len.val < N.val := by omega
+      obtain ⟨n, hnv, hcommit⟩ := (commit_spec { q with slots := q.slots.set slot (some item) }).1
+        hroomlen
+      dsimp only
+      rw [hset, hcommit]
+      have hn : n = i := by scalar_tac
+      rw [hn]
+
 /-- A queue holds one list. -/
 theorem holds_unique (q : queue.Queue T N) (xs ys : List T) (hx : Holds q xs) (hy : Holds q ys) :
     xs = ys := by
@@ -605,6 +695,7 @@ theorem move_to_back_spec (inst : core.cmp.PartialEq T T) (target : T)
 #print axioms front_discard_spec
 #print axioms source_front_discard_spec
 #print axioms commit_spec
+#print axioms back_commit_spec
 #print axioms get_spec
 
 end QueueProofs

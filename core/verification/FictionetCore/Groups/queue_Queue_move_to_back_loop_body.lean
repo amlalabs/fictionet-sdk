@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue
-public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_push
+public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_pop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

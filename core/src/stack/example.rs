@@ -1,4 +1,4 @@
-//! Two small two-way machines and two adapters, translated with the crate,
+//! Three small two-way machines and an adapter, translated with the crate,
 //! as a stack of three layers. Each machine reads the item its neighbor
 //! shows where that item sits, and then has the neighbor drop it: nothing
 //! is moved out of a source.
@@ -231,30 +231,115 @@ impl Wake for Slot {
     }
 }
 
-/// An adapter of the example's own: the upper machine takes the very byte
-/// the lower gives, and the lower the very byte the upper gives.
-pub(super) struct Direct;
+/// Holds at most one byte going each way, and clears the lowest bit of
+/// every byte it takes, from below or from above. An adapter reads an item
+/// where it sits and cannot make a new one, so the conversion is a machine.
+pub(super) struct Clear {
+    up: Option<Up<u8>>,
+    down: Option<Down<u8>>,
+}
 
-impl Adapter for Direct {
-    type LowerGives = u8;
-    type UpperTakes = u8;
-    type UpperGives = u8;
-    type LowerTakes = u8;
+impl Clear {
+    const fn new() -> Self {
+        Self {
+            up: None,
+            down: None,
+        }
+    }
+}
 
-    fn up(item: u8) -> u8 {
-        item
+impl SM<Up<u8>> for Clear {
+    fn step<I: Source<Up<u8>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.up.is_some() {
+            return None;
+        }
+        let byte = match inputs.front() {
+            Some(item) => item.0,
+            None => return None,
+        };
+        inputs.discard();
+        self.up = Some(Up(byte & 0xfe));
+        Some(now)
+    }
+}
+
+impl SM<Down<u8>> for Clear {
+    fn step<I: Source<Down<u8>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.down.is_some() {
+            return None;
+        }
+        let byte = match inputs.front() {
+            Some(item) => item.0,
+            None => return None,
+        };
+        inputs.discard();
+        self.down = Some(Down(byte & 0xfe));
+        Some(now)
+    }
+}
+
+impl Source<Up<u8>> for Clear {
+    fn next(&mut self) -> Option<Up<u8>> {
+        self.up.take()
     }
 
-    fn down(item: u8) -> u8 {
-        item
+    fn front(&self) -> Option<&Up<u8>> {
+        match &self.up {
+            Some(item) => Some(item),
+            None => None,
+        }
     }
 
-    fn up_ref(item: &Up<u8>) -> &Up<u8> {
-        item
+    fn discard(&mut self) {
+        self.up = None;
+    }
+}
+
+impl Source<Down<u8>> for Clear {
+    fn next(&mut self) -> Option<Down<u8>> {
+        self.down.take()
     }
 
-    fn down_ref(item: &Down<u8>) -> &Down<u8> {
-        item
+    fn front(&self) -> Option<&Down<u8>> {
+        match &self.down {
+            Some(item) => Some(item),
+            None => None,
+        }
+    }
+
+    fn discard(&mut self) {
+        self.down = None;
+    }
+}
+
+impl Room<Up<u8>> for Clear {
+    fn room(&self) -> bool {
+        self.up.is_none()
+    }
+}
+
+impl Room<Down<u8>> for Clear {
+    fn room(&self) -> bool {
+        self.down.is_none()
+    }
+}
+
+impl Holds<Up<u8>> for Clear {
+    fn holds(&self) -> bool {
+        self.up.is_some()
+    }
+}
+
+impl Holds<Down<u8>> for Clear {
+    fn holds(&self) -> bool {
+        self.down.is_some()
+    }
+}
+
+/// It has no timers.
+impl Wake for Clear {
+    fn wake(&self) -> Option<Time> {
+        None
     }
 }
 
@@ -297,11 +382,11 @@ impl Adapter for Inner {
 /// `Evens` under a `Slot`, joined by `Convert`.
 pub(super) type Two = Stack<Evens, Slot, Convert<u8, u8, u8, u8>>;
 
-/// `Two` under another `Slot`, joined by `Direct`.
-pub(super) type Three = Stack<Two, Slot, Direct>;
+/// `Two` under a `Clear`, joined by `Convert`.
+pub(super) type Three = Stack<Two, Clear, Convert<u8, u8, u8, u8>>;
 
 const fn three() -> Three {
-    Stack::with_adapter(Stack::new(Evens::new(), Slot::new()), Slot::new(), &Direct)
+    Stack::new(Stack::new(Evens::new(), Slot::new()), Clear::new())
 }
 
 /// The ways a world uses the stack, so the translation holds each trait
@@ -399,14 +484,14 @@ mod tests {
     }
 
     #[test]
-    fn bytes_go_down_three_layers_read_in_place() {
+    fn bytes_go_down_three_layers_read_in_place_with_the_lowest_bit_cleared() {
         let mut inputs: Queue<Down<u8>, 4> = Queue::new();
         for byte in [5, 6, 9] {
             assert!(inputs.push(Down(byte)).is_ok());
         }
         let mut layers = three();
         let now = Time(1);
-        for byte in [5, 6, 9] {
+        for byte in [4, 6, 8] {
             assert_eq!(above(&mut layers, now, &mut inputs), Some(now));
             assert_eq!(down_front(&layers).map(|item| item.0), Some(byte));
             down_discard(&mut layers);

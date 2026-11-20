@@ -28,7 +28,7 @@ theorem three_calls : Nonempty (three.Calls threeNew ()) := by
 its spec, moment for moment, and at every moment the bytes the middle layer
 holds, and the byte the top layer holds going up, are even. -/
 theorem three_course_evens (calls : three.Calls threeNew ()) :
-    ∃ c : threeSpec.Course, (∀ n, stackR (stackR evensR slotR) slotR (calls.state n) (c.state n)) ∧
+    ∃ c : threeSpec.Course, (∀ n, stackR (stackR evensR slotR) clearR (calls.state n) (c.state n)) ∧
       c.Matches calls ∧ ∀ n,
         (∀ x, (calls.state n).lower.machine.upper.machine.up = some x → even x) ∧
         (∀ x, (calls.state n).lower.machine.upper.machine.down = some x → even x) ∧
