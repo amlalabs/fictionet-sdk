@@ -502,11 +502,16 @@ impl Cursor {
         if self.done {
             return Ok(None);
         }
-        self.jump(bytes, chains)?;
+        if let Some(&tag) = bytes.get(self.at)
+            && tag & 0xc0 == 0xc0
+        {
+            self.jump(bytes, chains)?;
+        }
         self.literal(bytes)
     }
 
     // Moves past a pointer at `at` to the labels it stands for.
+    #[inline(never)]
     fn jump(&mut self, bytes: &[u8], chains: &Chains) -> Result<(), Error> {
         let Some(target) = pointer(bytes, self.at) else {
             return Ok(());
@@ -1078,15 +1083,13 @@ fn check_record(
 // every label in line.
 fn expand_field(name: Name, bytes: &[u8], chains: &mut Chains) -> Result<usize, Error> {
     let target = name_field(name, bytes)?;
-    chains.extend(bytes, target.saturating_add(1));
-    let (size, _) = name_size(bytes, chains, name.wire.start, name.wire.end)?;
+    let (size, _) = sized(bytes, chains, name.wire.start, name.wire.end, target)?;
     Ok(size)
 }
 
 // The name field at `start`, its in-line octets inside `[start, limit)`,
 // expanded: its length with every label in line, and where its in-line
-// octets end. The chain table first reaches the offset its pointer names;
-// every pointer the field leads to after that one names an earlier offset.
+// octets end.
 fn expand(
     bytes: &[u8],
     chains: &mut Chains,
@@ -1094,6 +1097,42 @@ fn expand(
     limit: usize,
 ) -> Result<(usize, usize), Error> {
     let (_, target) = field_end(bytes, start, limit)?;
+    sized(bytes, chains, start, limit, target)
+}
+
+// `name_size` over a chain table that reaches `target`, the offset the
+// field's pointer names; every pointer the field leads to after that one
+// names an earlier offset. A pass reads the table only where a pointer
+// leads to a pointer, and an entry the table does not reach yet reads as a
+// broken run, at once. Entries are fixed once written, so a pass over the
+// table as it is that ends any other way ends as it would over the longer
+// table; only a pointer error before the table reaches `target` is passed
+// again, over the extended table.
+fn sized(
+    bytes: &[u8],
+    chains: &mut Chains,
+    start: usize,
+    limit: usize,
+    target: usize,
+) -> Result<(usize, usize), Error> {
+    match name_size(bytes, chains, start, limit) {
+        Err(Error::Pointer) if chains.stop <= target => {
+            extended(bytes, chains, start, limit, target)
+        }
+        sized => sized,
+    }
+}
+
+// The pass again once the table reaches `target`: a run of pointers met.
+#[cold]
+#[inline(never)]
+fn extended(
+    bytes: &[u8],
+    chains: &mut Chains,
+    start: usize,
+    limit: usize,
+    target: usize,
+) -> Result<(usize, usize), Error> {
     chains.extend(bytes, target.saturating_add(1));
     name_size(bytes, chains, start, limit)
 }
