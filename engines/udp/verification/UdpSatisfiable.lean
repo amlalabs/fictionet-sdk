@@ -452,9 +452,7 @@ theorem ipInput_fixed (s : State) (i : IpInput) :
     split
     · exact ⟨rfl, rfl, rfl⟩
     · split
-      · split
-        · split <;> exact ⟨rfl, rfl, rfl⟩
-        · exact ⟨rfl, rfl, rfl⟩
+      · split <;> exact ⟨rfl, rfl, rfl⟩
       · exact ⟨rfl, rfl, rfl⟩
 
 /-- Whether an action is a new view. -/
@@ -616,14 +614,14 @@ theorem engine_sends_encode (c : Config) (addresses : List Address) (ip : IpServ
 /-- Every datagram the engine queues for an application, from a datagram IP
 handed up as the interface states (`FromIp`), is an acceptance the protocol
 spec allows, with the meaning delivered (RFC 768, RFC 8200 8.1, RFC 1122
-4.1.3.4 to 4.1.3.6). -/
+4.1.3.4 to 4.1.3.6). `invalid` is IP's classification of invalid sources. -/
 theorem engine_delivers_accepted (st : State) (p : Datagram) (b : Binding) (r : Received)
-    (hf : FromIp st.addresses p)
+    (invalid : Address → Bool) (hf : FromIp st.addresses invalid p)
     (queued : (engine.step st (.ipStep (some (.datagram p)))).2.inbox b =
       st.inbox b ++ [.datagram r]) :
     ∃ addrs, UdpBridge.addrsOf p.source p.destination = some addrs ∧
-      Udp.Receive (UdpBridge.recvCtx p st.requireChecksum addrs st.addresses) (p.bytes.map toU)
-        (.accept (UdpBridge.deliveredOf r addrs)) := by
+      Udp.ReceiveRecommended (UdpBridge.recvCtx p st.requireChecksum addrs st.addresses invalid)
+        (p.bytes.map toU) (.accept (UdpBridge.deliveredOf r addrs)) := by
   simp only [engine, step, ipInput] at queued
   replace queued : (UdpSpec.receive st p).inbox b = st.inbox b ++ [.datagram r] := by
     split at queued
@@ -638,7 +636,7 @@ theorem engine_delivers_accepted (st : State) (p : Datagram) (b : Binding) (r : 
     have e := List.append_cancel_left queued
     simp only [List.cons.injEq, Delivery.datagram.injEq, and_true] at e
     subst e
-    exact UdpBridge.accepts_allowed st.addresses st.requireChecksum p r' hacc hf
+    exact UdpBridge.accepts_allowed st.addresses invalid st.requireChecksum p r' hacc hf
 
 /-- Both UDP specs can be met at once: the codec meets the protocol spec's
 obligations and its logging SHOULD, the engine meets the engine spec's, and
@@ -650,11 +648,11 @@ theorem udp_satisfiable :
     (∀ c addresses ip, SourceSound ip addresses → ∀ st, engine.start c addresses ip = some st →
       ∀ acts, (∀ v, Action.setHost v ∈ acts → SourceSound v.services v.addresses) →
       ∀ o, Observation.ip (some (.send o)) ∈ (engine.run st acts).1 → OnWire o) ∧
-    (∀ st p b r, FromIp st.addresses p →
+    (∀ st p b r invalid, FromIp st.addresses invalid p →
       (engine.step st (.ipStep (some (.datagram p)))).2.inbox b = st.inbox b ++ [.datagram r] →
       ∃ addrs, UdpBridge.addrsOf p.source p.destination = some addrs ∧
-        Udp.Receive (UdpBridge.recvCtx p st.requireChecksum addrs st.addresses) (p.bytes.map toU)
-          (.accept (UdpBridge.deliveredOf r addrs))) :=
+        Udp.ReceiveRecommended (UdpBridge.recvCtx p st.requireChecksum addrs st.addresses invalid)
+          (p.bytes.map toU) (.accept (UdpBridge.deliveredOf r addrs))) :=
   ⟨codec_obligations, receive_recommended, engine_obligations,
     fun c addresses ip sound st hs acts views o shown =>
       engine_sends_encode c addresses ip sound st hs acts views o shown,
@@ -781,16 +779,17 @@ def st1 : State := (engine.run st0 [.userStep (some (.bind none 1234)), .drainAn
 /-- Delivery, the receive buffer, and ICMP errors (RFC 768, RFC 1122 4.1.3.3):
 the reply is delivered and released; a second copy does not fit the 16-octet
 buffer, is dropped as `full` and released; an ICMP error is still queued
-behind the full buffer (`icmp_not_blocked_by_data`); a second one exceeds the
-report bound and is dropped as `full`. Reading the binding gives the
-datagram, then the report, then nothing. -/
+behind the full buffer (`icmp_passed_up`); with the binding's one report
+held, a second error is not taken and stays with IP
+(`full_reports_hold_input`), so none is discarded. Reading the binding gives
+the datagram, then the report, then nothing. -/
 theorem run_receive :
     (engine.run st1 [.ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp,
       .ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp,
       .ipStep (some (.icmp unreachableError)), .ipStep (some (.icmp unreachableError)),
       .drainUser k, .drainUser k, .drainUser k]).1 =
     [.stepped true, .ip (some .release), .stepped true, .ip (some .release),
-     .stepped true, .stepped true,
+     .stepped true, .stepped false,
      .delivery k (some (.datagram replyReceived)),
      .delivery k (some (.icmpError unreachableReport)),
      .delivery k none] := by
@@ -800,7 +799,7 @@ theorem run_receive_drops :
     (engine.run st1 [.ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp,
       .ipStep (some (.datagram (reply 1234 [0x4A, 0x37]))), .drainIp,
       .ipStep (some (.icmp unreachableError)), .ipStep (some (.icmp unreachableError))]).2.drops
-      .full = 2 := by
+      .full = 1 := by
   decide +kernel
 
 /-- A corrupted datagram is silently discarded (RFC 1122 4.1.3.4): nothing is
