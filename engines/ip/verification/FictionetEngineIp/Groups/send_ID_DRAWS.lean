@@ -58,11 +58,13 @@ def send6.Ip.fresh_id6_loop
   (i : Std.U64) (i1 : Std.U64) (i2 : Std.U8) (i3 : Std.U8)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (i4 : Std.U64) (i5 : Std.U64)
-  (q : fictionet_core.queue.Queue (engine.Output B) Q)
-  (q1 : fictionet_core.queue.Queue (engine.Frame B) Q)
+  (q : fictionet_core.queue.Queue engine.Pending Q)
+  (q1 : fictionet_core.queue.Queue (engine.Output B) Q)
+  (q2 : fictionet_core.queue.Queue (engine.Frame B) Q)
   (d : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q)
   (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
-  (a : Array Std.U64 Q) (i6 : Std.U64)
+  (a : Array Std.U64 Q) (a1 : Array Std.U64 Q) (i6 : Std.U64) (i7 : Std.U64)
+  (a2 : Array (Option (engine.Delivery B)) Q)
   (l1 : types.Links (engine.Reassembly B) S) (c1 : types.Chain)
   (l2 : types.Links (engine.Fragment B) F)
   (d1 : fictionet_core.deque.Deque engine.Recent H)
@@ -92,12 +94,16 @@ def send6.Ip.fresh_id6_loop
           error_credit := i4,
           error_send_credit := i5,
           received := q,
-          transmitted := q1,
+          outputs := q1,
+          transmitted := q2,
           icmp := d,
           delivered := l,
           delivered_chain := c,
           serials := a,
+          charges := a1,
           next_serial := i6,
+          handed := i7,
+          parked := a2,
           slots := l1,
           slot_chain := c1,
           fragments := l2,
@@ -110,8 +116,8 @@ def send6.Ip.fresh_id6_loop
         } source destination id1
     if b
     then
-      send6.Ip.fresh_id6_loop i i1 i2 i3 s i4 i5 q q1 d l c a i6 l1 c1 l2 d1 d2
-        r r1 r2 c2 source destination ids1 draws1 id1
+      send6.Ip.fresh_id6_loop i i1 i2 i3 s i4 i5 q q1 q2 d l c a a1 i6 i7 a2 l1
+        c1 l2 d1 d2 r r1 r2 c2 source destination ids1 draws1 id1
     else ok (some (id1, draws1))
   else
     let o ←
@@ -125,12 +131,16 @@ def send6.Ip.fresh_id6_loop
           error_credit := i4,
           error_send_credit := i5,
           received := q,
-          transmitted := q1,
+          outputs := q1,
+          transmitted := q2,
           icmp := d,
           delivered := l,
           delivered_chain := c,
           serials := a,
+          charges := a1,
           next_serial := i6,
+          handed := i7,
+          parked := a2,
           slots := l1,
           slot_chain := c1,
           fragments := l2,
@@ -166,8 +176,9 @@ def send6.Ip.fresh_id6
         self.ids
     send6.Ip.fresh_id6_loop self.now self.storage self.ttl self.hop_limit
       self.ids self.error_credit self.error_send_credit self.received
-      self.transmitted self.icmp self.delivered self.delivered_chain
-      self.serials self.next_serial self.slots self.slot_chain self.fragments
+      self.outputs self.transmitted self.icmp self.delivered
+      self.delivered_chain self.serials self.charges self.next_serial
+      self.handed self.parked self.slots self.slot_chain self.fragments
       self.recent self.sent self.paths self.routes self.failed self.config
       source destination ids 0#u32 0#u32
   else ok none

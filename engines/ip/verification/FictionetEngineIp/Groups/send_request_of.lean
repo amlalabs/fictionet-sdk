@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.queue_Queue_impl_len
-public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.engine_Send
@@ -14,6 +13,7 @@ public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_Ip_release_storage
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
+public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.send_icmp_header
 public import FictionetEngineIp.Groups.send_Ip_first_charge
 @[expose] public section
@@ -115,11 +115,11 @@ def send.Ip.refuse_first
         let self1 ←
           engine.Ip.release_storage bufferBufferInst { self with icmp := d }
             freed
-        let (_, q) ←
-          fictionet_core.queue.Queue.push self1.received (engine.Output.Refused
+        let (_, self2) ←
+          engine.Ip.hand_up bufferBufferInst self1 (engine.Output.Refused
             request)
-        let i2 ← self1.storage + charge
-        ok (true, { self1 with storage := i2, received := q })
+        let i2 ← self2.storage + charge
+        ok (true, { self2 with storage := i2 })
       else ok (false, self)
 
 end fictionet_engine_ip

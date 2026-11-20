@@ -3,11 +3,16 @@ module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetEngineIp.Groups.buffer_Buffer
+public import FictionetEngineIp.Groups.types_Held_Insts_CoreCloneClone_clone
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_Frame
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_frame_storage
+public import FictionetEngineIp.Groups.types_Links_get
+public import FictionetEngineIp.Groups.engine_parking
+public import FictionetEngineIp.Groups.engine_delivered_storage
+public import FictionetEngineIp.Groups.engine_Ip_delivered_at
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,14 +55,57 @@ def engine.Ip.take_received
   let (o, q) ← fictionet_core.queue.Queue.pop self.received
   match o with
   | none => ok (none, { self with received := q })
-  | some o1 =>
-    let i ←
-      engine.output_storage bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o1
-    let charge ← 1#u64 + i
-    let self1 ←
-      engine.Ip.release_storage bufferBufferInst { self with received := q }
-        charge
-    ok (o, self1)
+  | some p =>
+    match p with
+    | engine.Pending.Deliver handle =>
+      let i ← handle.serial + 1#u64
+      let row ←
+        engine.Ip.delivered_at bufferBufferInst
+          { self with received := q, handed := i } handle
+      if row < Q
+      then
+        let o1 ← types.Links.get self.delivered row
+        match o1 with
+        | none => ok (none, { self with received := q, handed := i })
+        | some d =>
+          let d1 ←
+            engine.Delivery.Insts.CoreCloneClone.clone
+              bufferBufferInst.corecloneCloneInst d
+          let charge ← Array.index_usize self.charges row
+          let self1 ←
+            engine.Ip.release_storage bufferBufferInst
+              { self with received := q, handed := i } charge
+          ok (some (engine.Output.Deliver d1 handle), self1)
+      else
+        let i1 ← engine.parking handle.serial Q
+        let (o1, index_mut_back) ← Array.index_mut_usize self.parked i1
+        let (o2, o3) := core.option.Option.take o1
+        match o2 with
+        | none =>
+          let a := index_mut_back o3
+          ok (none, { self with received := q, handed := i, parked := a })
+        | some d =>
+          let charge ←
+            engine.delivered_storage
+              bufferBufferInst.coreconvertAsRefSelfSliceU8Inst d
+          let a := index_mut_back o3
+          let self1 ←
+            engine.Ip.release_storage bufferBufferInst
+              { self with received := q, handed := i, parked := a } charge
+          ok (some (engine.Output.Deliver d handle), self1)
+    | engine.Pending.Out =>
+      let (o1, q1) ← fictionet_core.queue.Queue.pop self.outputs
+      match o1 with
+      | none => ok (none, { self with received := q, outputs := q1 })
+      | some o2 =>
+        let i ←
+          engine.output_storage
+            bufferBufferInst.coreconvertAsRefSelfSliceU8Inst o2
+        let charge ← 1#u64 + i
+        let self1 ←
+          engine.Ip.release_storage bufferBufferInst
+            { self with received := q, outputs := q1 } charge
+        ok (o1, self1)
 
 /-- [fictionet_engine_ip::engine::{fictionet_engine_ip::engine::Ip<B, Q, S, F, H>}::take_transmitted]:
     Source: 'engines/ip/src/engine.rs'

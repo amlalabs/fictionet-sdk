@@ -352,9 +352,10 @@ theorem links_next_spec {T : Type} {N : Usize} (l : types.Links T N) (row : Usiz
 theorem ip_eta {Q S F H : Usize} (s : engine.Ip B Q S F H) :
     ({ now := s.now, storage := s.storage, ttl := s.ttl, hop_limit := s.hop_limit, ids := s.ids,
        error_credit := s.error_credit, error_send_credit := s.error_send_credit,
-       received := s.received, transmitted := s.transmitted, icmp := s.icmp,
+       received := s.received, outputs := s.outputs, transmitted := s.transmitted, icmp := s.icmp,
        delivered := s.delivered, delivered_chain := s.delivered_chain, serials := s.serials,
-       next_serial := s.next_serial, slots := s.slots,
+       charges := s.charges, next_serial := s.next_serial, handed := s.handed, parked := s.parked,
+       slots := s.slots,
        slot_chain := { head := s.slot_chain.head, tail := s.slot_chain.tail, len := s.slot_chain.len },
        fragments := s.fragments, recent := s.recent, sent := s.sent, paths := s.paths,
        routes := s.routes, failed := s.failed, config := s.config } : engine.Ip B Q S F H) = s := rfl
@@ -384,8 +385,8 @@ theorem due_reports_loop_spec {Draft : Type} {draft : Draft → List U8} {Q S F 
         < 2 ^ 64 →
       ∃ res : Usize × U64 × U64,
         engine.Ip.due_reports_loop inst s.now s.storage s.ttl s.hop_limit s.ids s.error_credit
-          s.error_send_credit s.received s.transmitted s.icmp s.delivered s.delivered_chain
-          s.serials s.next_serial s.slots s.slot_chain.head s.slot_chain.tail s.slot_chain.len
+          s.error_send_credit s.received s.outputs s.transmitted s.icmp s.delivered s.delivered_chain
+          s.serials s.charges s.next_serial s.handed s.parked s.slots s.slot_chain.head s.slot_chain.tail s.slot_chain.len
           s.fragments s.recent s.sent s.paths s.routes s.failed s.config now quote reports added
           freed credit row k = ok res ∧
         res.1.val = reports.val + (IpSpec.raised (conf s.config Q S F H) (quoteRule quote) s.ttl.val

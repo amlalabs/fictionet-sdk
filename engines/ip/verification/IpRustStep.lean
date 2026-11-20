@@ -75,75 +75,6 @@ theorem release_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Dr
 
 /-! ## The drains -/
 
-/-- `takeReceived`, two-sided (`UpperStep`): the engine hands up the head of
-the upper queue, which is the spec's head, and the spec takes it to a related
-state; from an empty queue the engine hands up nothing, changes nothing, and
-the spec has no step. A delivery is handed up with a fresh handle: its serial
-is below the next one, and the row it names, if any, holds that delivery. -/
-theorem take_received_refines {Draft : Type} {Q S F H : Usize} {draft : Draft → List U8}
-    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) :
-    ∃ r s', engine.Ip.take_received inst s = ok (r, s') ∧
-      UpperStep bytes s m .takeReceived r.isSome s' ∧
-      ∀ o, r = some o → m.received.head? = some (output bytes o) ∧ HandleFresh bytes s o := by
-  obtain ⟨xs, held, hm, hin, hfresh⟩ := rel.received
-  cases xs with
-  | nil =>
-    have hz : s.received.len = 0#usize := by have := held.1; scalar_tac
-    refine ⟨none, s, ?_, ⟨rfl, HandlesStep.refl s, ?_⟩, by simp⟩
-    · unfold engine.Ip.take_received fictionet_core.queue.Queue.pop
-      simp [hz]
-    · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, true_and]
-      rintro ⟨m', h⟩
-      cases h with
-      | accept t _ =>
-        cases t with
-        | receive o rest head => simp [hm] at head
-      | congested lower => exact lower
-  | cons x rest =>
-    obtain ⟨q', hpop, held'⟩ := QueueProofs.pop_spec s.received (x :: rest) held
-    have split := storage_received m (output bytes x) (rest.map (output bytes)) (by simp [hm])
-    have total := rel.storage
-    have bound := s.storage.hBounds
-    obtain ⟨c, hc, hcv⟩ := output_charge bytes laws x (hin x (by simp))
-      (by simp at bound; omega)
-    obtain ⟨charge, hch, hchv⟩ := add_ok 1#u64 c (by simp at bound ⊢; omega)
-    have le : charge.val ≤ s.storage.val := by
-      simp only [hchv, hcv]; simp; omega
-    obtain ⟨v, hv, hvv⟩ := release_spec inst { s with received := q' } charge le
-    have run : engine.Ip.take_received inst s =
-        ok (some x, { s with received := q', storage := v }) := by
-      unfold engine.Ip.take_received
-      simp [hpop, hc, hch, hv]
-    let m' : IpSpec.Machine := { m with received := rest.map (output bytes) }
-    have storage' : m'.storage = v.val := by
-      simp only [m']
-      simp only [hvv, hchv, hcv]; simp; omega
-    have fits' : m'.Fits (conf s.config Q S F H) := by
-      have f := rel.fits
-      unfold IpSpec.Machine.Fits at f ⊢
-      simp only [m', hm, List.length_map, List.length_cons] at f ⊢
-      omega
-    refine ⟨some x, _, run, ⟨rfl, HandlesStep.of_same rfl rfl rfl rfl, ?_⟩, ?_⟩
-    · simp only [Option.isSome_some, ↓reduceIte]
-      refine ⟨m', .accept (.receive m (output bytes x) (rest.map (output bytes)) (by simp [hm]))
-        fits', ?_⟩
-      exact
-        { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
-          errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
-          sizes := rel.sizes
-          received := ⟨rest, held', rfl, fun o ho => hin o (by simp [ho]),
-            fun o ho => hfresh o (by simp [ho])⟩
-          transmitted := rel.transmitted, icmp := rel.icmp, delivered := rel.delivered
-          slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
-          routes := rel.routes, failed := rel.failed, controls := rel.controls
-          errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
-          oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, routeFamily := rel.routeFamily, oneFailed := rel.oneFailed,
-          freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid
-          ids := rel.ids, issued := rel.issued }
-    · rintro o ⟨⟩
-      exact ⟨by simp [hm], hfresh x (by simp)⟩
-
 /-- `takeTransmitted`, two-sided (`UpperStep`): the engine hands the link the
 head of the link queue, which is the spec's head, and the spec takes it to a
 related state; from an empty queue the engine hands out nothing, changes
@@ -295,6 +226,250 @@ theorem delivered_at_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer
       apply UScalar.eq_of_val_eq
       rw [← serialv, ← e, ue]
 
+
+/-- `parking`: the parking slot of a serial (`slotOf`). -/
+theorem parking_spec (serial : U64) (rows : Usize) (r0 : 0 < rows.val) :
+    ∃ i : Usize, engine.parking serial rows = ok i ∧ i.val = slotOf serial.val rows.val := by
+  have ne : ¬ rows = 0#usize := by
+    intro e
+    have : rows.val = 0 := by rw [e]; rfl
+    omega
+  have bits : UScalarTy.Usize.numBits ≤ 64 := by
+    simp only [UScalarTy.numBits]
+    cases System.Platform.numBits_eq <;> simp_all
+  have power : 2 ^ UScalarTy.Usize.numBits ≤ 2 ^ 64 := Nat.pow_le_pow_right (by omega) bits
+  have rb0 := rows.hBounds
+  have cv : (UScalar.cast .U64 rows).val = rows.val := by
+    rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by simp only [UScalarTy.U64_numBits_eq]; omega)]
+  obtain ⟨z, hz, hzv⟩ := ok_of_spec (UScalar.rem_spec serial (y := UScalar.cast .U64 rows)
+    (by rw [cv]; omega))
+  have zl : z.val < rows.val := by rw [hzv, cv]; exact Nat.mod_lt _ r0
+  have rb : rows.val < 2 ^ UScalarTy.Usize.numBits := rows.hBounds
+  refine ⟨UScalar.cast .Usize z, ?_, ?_⟩
+  · unfold engine.parking
+    simp [ne, lift, hz]
+  · simp only [UScalar.cast_val_eq, slotOf, show rows.val ≠ 0 by omega, ↓reduceIte]
+    rw [Nat.mod_eq_of_lt (by omega), hzv, cv]
+
+/-- At most as many serials as items. -/
+theorem tagSerials_length (ts : List engine.Pending) : (tagSerials ts).length ≤ ts.length := by
+  induction ts with
+  | nil => simp [tagSerials]
+  | cons t ts ih => cases t <;> simp [tagSerials] <;> omega
+
+/-- `takeReceived`, two-sided (`UpperStep`): the engine hands up the head of
+the upper queue, which is the spec's head, and the spec takes it to a related
+state; from an empty queue the engine hands up nothing, changes nothing, and
+the spec has no step. A delivery is handed up with a fresh handle: its serial
+is below the next one, and the row it names, if any, holds that delivery.
+The engine keeps the delivery and hands up a clone of it, or, when the
+transport released it before taking it, hands up the one it parked. -/
+theorem take_received_refines {Draft : Type} {Q S F H : Usize} {draft : Draft → List U8}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) :
+    ∃ r s', engine.Ip.take_received inst s = ok (r, s') ∧
+      UpperStep bytes s m .takeReceived r.isSome s' ∧
+      ∀ o, r = some o → m.received.head? = some (output bytes o) ∧ HandleFresh bytes s o := by
+  obtain ⟨xs, ⟨ts, os, hts, hos, res, hhanded, hser, hch, hdis⟩, hm, hin, hfresh⟩ := rel.received
+  have total := rel.storage
+  have bound := s.storage.hBounds
+  -- Taking the head `x` to a state that keeps everything a step reads but
+  -- the two queues, the counter of deliveries taken, the parking slots and
+  -- the storage, which loses the head's charge.
+  have close : ∀ (x : engine.Output B) (rest : List (engine.Output B))
+      (q : fictionet_core.queue.Queue engine.Pending Q)
+      (q1 : fictionet_core.queue.Queue (engine.Output B) Q) (i : U64)
+      (a : Aeneas.Std.Array (Option (engine.Delivery B)) Q) (v : U64),
+      xs = x :: rest →
+      Upper bytes { s with received := q, outputs := q1, handed := i, parked := a } rest →
+      v.val = s.storage.val - (1 + (output bytes x).storage) →
+      UpperStep bytes s m .takeReceived true
+        { s with received := q, outputs := q1, handed := i, parked := a, storage := v } := by
+    intro x rest q q1 i a v hx up hv
+    subst hx
+    have split := storage_received m (output bytes x) (rest.map (output bytes)) (by simp [hm])
+    let m' : IpSpec.Machine := { m with received := rest.map (output bytes) }
+    have storage' : m'.storage = v.val := by
+      simp only [m']
+      omega
+    have fits' : m'.Fits (conf s.config Q S F H) := by
+      have f := rel.fits
+      unfold IpSpec.Machine.Fits at f ⊢
+      simp only [m', hm, List.length_map, List.length_cons] at f ⊢
+      omega
+    refine ⟨rfl, HandlesStep.of_same rfl rfl rfl rfl, ?_⟩
+    simp only [↓reduceIte]
+    refine ⟨m', .accept (.receive m (output bytes x) (rest.map (output bytes)) (by simp [hm]))
+      fits', ?_⟩
+    exact
+      { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
+        errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
+        sizes := rel.sizes
+        received := ⟨rest, up, rfl, fun o ho => hin o (by simp [ho]),
+          fun o ho => hfresh o (by simp [ho])⟩
+        transmitted := rel.transmitted, icmp := rel.icmp, delivered := rel.delivered
+        slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
+        routes := rel.routes, failed := rel.failed, controls := rel.controls
+        errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
+        oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily
+        routeFamily := rel.routeFamily, oneFailed := rel.oneFailed
+        freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders, valid := rel.valid
+        ids := rel.ids, issued := rel.issued }
+  -- The head's charge fits the storage.
+  have headCharge : ∀ x rest, xs = x :: rest →
+      1 + (output bytes x).storage ≤ s.storage.val := by
+    intro x rest hx
+    have split := storage_received m (output bytes x) (rest.map (output bytes))
+      (by simp [hm, hx])
+    omega
+  cases res with
+  | nil =>
+    have hz : s.received.len = 0#usize := by have := hts.1; simp at this; scalar_tac
+    refine ⟨none, s, ?_, ⟨rfl, HandlesStep.refl s, ?_⟩, by simp⟩
+    · unfold engine.Ip.take_received fictionet_core.queue.Queue.pop
+      simp [hz]
+    · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, true_and]
+      rintro ⟨m', h⟩
+      cases h with
+      | accept t _ =>
+        cases t with
+        | receive o rest head => simp [hm] at head
+      | congested lower => exact lower
+  | @out ts' os' xs' o res' =>
+    obtain ⟨q, hpop, hts'⟩ := QueueProofs.pop_spec s.received _ hts
+    obtain ⟨q1, hpop1, hos'⟩ := QueueProofs.pop_spec s.outputs _ hos
+    have le0 := headCharge o xs' rfl
+    obtain ⟨c, hc, hcv⟩ := output_charge bytes laws o (hin o (by simp)) (by simp at bound; omega)
+    obtain ⟨charge, hch1, hchv⟩ := add_ok 1#u64 c (by simp at bound ⊢; omega)
+    have le : charge.val ≤ s.storage.val := by
+      simp only [hchv, hcv]; simp; omega
+    obtain ⟨v, hv, hvv⟩ := release_spec inst { s with received := q, outputs := q1 } charge le
+    have run : engine.Ip.take_received inst s =
+        ok (some o, { s with received := q, outputs := q1, storage := v }) := by
+      unfold engine.Ip.take_received
+      simp [hpop, hpop1, hc, hch1, hv]
+    refine ⟨some o, _, run, ?_, ?_⟩
+    · simp only [Option.isSome_some]
+      exact close o xs' q q1 s.handed s.parked v rfl
+        ⟨ts', os', hts', hos', res', hhanded, by simpa [tagSerials] using hser, hch, hdis⟩
+        (by rw [hvv, hchv, hcv]; simp)
+    · rintro o' ⟨⟩
+      exact ⟨by simp [hm], hfresh o (by simp)⟩
+  | @deliver ts' os' xs' h d rd res' =>
+    obtain ⟨q, hpop, hts'⟩ := QueueProofs.pop_spec s.received _ hts
+    -- The serial is the oldest waiting one, `handed`.
+    have hh : h.serial.val = s.handed.val ∧ s.handed.val < s.next_serial.val ∧
+        tagSerials ts' = List.range' (s.handed.val + 1) (s.next_serial.val - (s.handed.val + 1)) := by
+      simp only [tagSerials] at hser
+      rcases hn : s.next_serial.val - s.handed.val with _ | k
+      · rw [hn] at hser; simp at hser
+      · rw [hn, List.range'_succ] at hser
+        simp only [List.cons.injEq] at hser
+        refine ⟨hser.1, by omega, ?_⟩
+        rw [hser.2]
+        congr 1
+        omega
+    have nb : s.next_serial.val < 2 ^ 64 := s.next_serial.hBounds
+    obtain ⟨i, hi, hiv⟩ := ok_of_spec (UScalar.add_spec (x := h.serial) (y := 1#u64)
+      (by scalar_tac))
+    have hiv' : i.val = s.handed.val + 1 := by simp at hiv; omega
+    have win : s.next_serial.val - s.handed.val ≤ Q.val := by
+      have l1 := tagSerials_length (.Deliver h :: ts')
+      rw [hser, List.length_range'] at l1
+      have l2 := hts.2.1
+      omega
+    have le0 := headCharge (.Deliver d h) xs' rfl
+    have din : DeliveryIn bytes d := hin (.Deliver d h) (by simp)
+    -- The rest of the queue, after the head goes and with parking slots `a`.
+    have upRest : ∀ (a : Aeneas.Std.Array (Option (engine.Delivery B)) Q),
+        Resolves s.delivered s.delivered_chain s.serials a ts' os xs' →
+        Upper bytes { s with received := q, outputs := s.outputs, handed := i, parked := a } xs' :=
+      fun a r => ⟨ts', os, hts', hos, r, show i.val ≤ s.next_serial.val by omega,
+        show tagSerials ts' = List.range' i.val (s.next_serial.val - i.val) by rw [hiv', hh.2.2], hch, hdis⟩
+    have same_at : engine.Ip.delivered_at inst { s with received := q, handed := i } h =
+        engine.Ip.delivered_at inst s h := rfl
+    obtain ⟨row, hrow, out⟩ := delivered_at_spec bytes inst s m rel h
+    rcases rd with ⟨names, item⟩ | ⟨none_, slot⟩
+    · -- Still outstanding: a clone of the row's delivery goes up.
+      have rq : row.val < Q.val := by
+        by_contra big
+        rw [ite_no big] at out
+        exact out _ names
+      rw [ite_yes rq] at out
+      have rowe : row.val = h.row.val := out.2.1
+      have item' : s.delivered.items.val[row.val]? = some (some d) := by rw [rowe]; exact item
+      have hget := links_get_some s.delivered row rq d item'
+      obtain ⟨d1, hk, same, -⟩ := delivery_clone_spec bytes laws d din
+      obtain ⟨c, hc, hcv⟩ := IpRust.index_ok s.charges row rq
+      have cget : s.charges.val.getD row.val 0#u64 = c := by
+        simp [List.getD_eq_getElem?_getD, hcv]
+      have cval : c.val = 1 + (delivery bytes d).storage := by
+        have := hch row.val out.1 d item'
+        rw [cget] at this
+        exact this
+      have le : c.val ≤ s.storage.val := by
+        rw [cval]; simp only [output, IpSpec.Output.storage] at le0; omega
+      obtain ⟨v, hv, hvv⟩ := release_spec inst { s with received := q, handed := i } c le
+      have run : engine.Ip.take_received inst s =
+          ok (some (.Deliver d1 h), { s with received := q, handed := i, storage := v }) := by
+        unfold engine.Ip.take_received
+        simp [hpop, hi, same_at, hrow, rq, hget, hk, hc, hv]
+      refine ⟨some (.Deliver d1 h), _, run, ?_, ?_⟩
+      · simp only [Option.isSome_some]
+        exact close (.Deliver d h) xs' q s.outputs i s.parked v rfl (upRest s.parked res')
+          (by rw [hvv, cval]; simp [output, IpSpec.Output.storage])
+      · rintro o' ⟨⟩
+        refine ⟨by simp [hm, output, same], ?_⟩
+        obtain ⟨hlt, holds⟩ := hfresh (.Deliver d h) (by simp)
+        refine ⟨hlt, fun r0 n0 => ?_⟩
+        obtain ⟨d', e', b'⟩ := holds r0 n0
+        exact ⟨d', e', b'.trans same.symm⟩
+    · -- Released before it was taken: the parked delivery goes up.
+      have big : ¬ row.val < Q.val := fun rq => by
+        rw [ite_yes rq] at out
+        exact none_ _ out.1 out.2.2
+      rw [ite_no big] at out
+      have q0 : 0 < Q.val := by have := hts.2.1; simp at this; omega
+      obtain ⟨p, hp, hpv⟩ := parking_spec h.serial Q q0
+      have pq : p.val < Q.val := by rw [hpv]; exact slotOf_lt q0
+      obtain ⟨o0, hmut, ho0⟩ := index_mut_ok s.parked p pq
+      rw [hpv, slot] at ho0
+      cases ho0
+      obtain ⟨n, hn, hnv⟩ := delivery_charge bytes inst.coreconvertAsRefSelfSliceU8Inst d din
+        (by simp at bound; simp only [output, IpSpec.Output.storage] at le0; omega)
+      obtain ⟨c, hc, hcv⟩ := add_ok 1#u64 n (by simp at bound ⊢; simp only [output, IpSpec.Output.storage] at le0; omega)
+      have hds : engine.delivered_storage inst.coreconvertAsRefSelfSliceU8Inst d = ok c := by
+        unfold engine.delivered_storage
+        simp [hn, hc]
+      have cval : c.val = 1 + (delivery bytes d).storage := by rw [hcv, hnv]; simp
+      have le : c.val ≤ s.storage.val := by
+        rw [cval]; simp only [output, IpSpec.Output.storage] at le0; omega
+      let a := Aeneas.Std.Array.set s.parked p none
+      obtain ⟨v, hv, hvv⟩ := release_spec inst { s with received := q, handed := i, parked := a } c le
+      have run : engine.Ip.take_received inst s =
+          ok (some (.Deliver d h), { s with received := q, handed := i, parked := a, storage := v }) := by
+        unfold engine.Ip.take_received
+        simp [hpop, hi, same_at, hrow, big, hp, hmut, core.option.Option.take, hds, hv, a]
+      -- The other waiting deliveries have other parking slots.
+      have moved : Resolves s.delivered s.delivered_chain s.serials a ts' os xs' := by
+        refine res'.transfer fun σ hσ g e hg rd' => ?_
+        rcases rd' with k | ⟨none', slot'⟩
+        · exact .inl k
+        · refine .inr ⟨none', ?_⟩
+          rw [hh.2.2, List.mem_range'_1] at hσ
+          have ne : slotOf g.serial.val Q.val ≠ p.val := by
+            rw [hpv, hh.1]
+            exact (slotOf_ne (by omega) (by omega)).symm
+          have pl : p.val < s.parked.val.length := by rw [s.parked.property]; exact pq
+          simp only [a, Aeneas.Std.Array.set_val_eq]
+          rw [List.getElem?_set_ne (Ne.symm ne)]
+          exact slot'
+      refine ⟨some (.Deliver d h), _, run, ?_, ?_⟩
+      · simp only [Option.isSome_some]
+        exact close (.Deliver d h) xs' q s.outputs i a v rfl (upRest a moved)
+          (by rw [hvv, cval]; simp [output, IpSpec.Output.storage])
+      · rintro o' ⟨⟩
+        exact ⟨by simp [hm], hfresh (.Deliver d h) (by simp)⟩
 theorem storage_forget (m : IpSpec.Machine) (k : Nat) (hk : k < m.delivered.length) :
     m.storage = (m.forgetDelivery k).storage + (1 + (m.delivered[k]).storage) := by
   have e := storageList_eraseIdx IpSpec.Delivery.storage m.delivered k hk
@@ -415,7 +590,7 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
   have names := out
   obtain ⟨mem, rowe, -⟩ := out
   obtain ⟨okL, xs, holds, hm, hin⟩ := rel.delivered
-  obtain ⟨xr, heldr, hmr, hinr, hfresh⟩ := rel.received
+  obtain ⟨xr, ⟨ts, os, hts, hos, res, hhanded, hser, hch, hdis⟩, hmr, hinr, hfresh⟩ := rel.received
   obtain ⟨k, hk, hkv⟩ := List.getElem_of_mem mem
   have hk' : k < xs.length := by
     rw [rowsOf, chainRows_length, holds.length] at hk; exact hk
@@ -424,38 +599,94 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
   obtain ⟨row', hr', item⟩ := holds.items k hk'
   rw [hrow'] at hr'
   cases hr'
-  have din := hin xs[k] (List.getElem_mem hk')
-  -- The charge.
+  -- The charge, kept with the row when the delivery was made.
   have mk : m.delivered[k]? = some (delivery bytes xs[k]) := by simp [hm, hk']
   have mk' : k < m.delivered.length := by simp [hm, hk']
   have split := storage_forget m k mk'
   have mdk : m.delivered[k] = delivery bytes xs[k] := by simp [hm]
   rw [mdk] at split
   have total := rel.storage
-  have bound := s.storage.hBounds
-  obtain ⟨c, hc, hcv⟩ := delivery_charge bytes inst.coreconvertAsRefSelfSliceU8Inst xs[k] din
-    (by simp at bound; omega)
-  obtain ⟨charge, hch, hchv⟩ := add_ok 1#u64 c (by simp at bound ⊢; omega)
-  -- The table after the removal.
+  obtain ⟨charge, hcidx, hcv⟩ := IpRust.index_ok s.charges row rq
+  have chargev : charge.val = 1 + (delivery bytes xs[k]).storage := by
+    have := hch row.val mem xs[k] item
+    simp only [List.getD_eq_getElem?_getD, hcv, Option.getD_some] at this
+    exact this
+  have hdc : engine.Ip.delivered_charge inst s row = ok charge := by
+    unfold engine.Ip.delivered_charge
+    simp [links_get_some s.delivered row rq xs[k] item, hcidx]
+  -- The serial of the row, the handle's.
+  obtain ⟨σ, hsidx, hsv⟩ := IpRust.index_ok s.serials row rq
+  have σv : σ.val = serialOf s row.val := by
+    unfold serialOf; simp [List.getD_eq_getElem?_getD, hsv]
+  have σh : σ.val = handle.serial.val := σv.trans names.2.2
+  -- The window of waiting serials.
+  have win : s.next_serial.val - s.handed.val ≤ Q.val := by
+    have l1 := tagSerials_length ts
+    rw [hser, List.length_range'] at l1
+    have l2 := hts.2.1
+    omega
+  have σnext : σ.val < s.next_serial.val := by rw [σv]; exact rel.issued row.val mem
+  -- The table after the removal: the row goes; a delivery still waiting in
+  -- the upper queue is parked at its serial's slot.
   have clen : 0 < s.delivered_chain.len.val := by rw [holds.length]; omega
   have llen : 0 < s.delivered.len.val := by have := okL.count; simp at this; omega
-  obtain ⟨l', c', hrem, removed, hhead, htail, hclen⟩ :=
-    remove_spec s.delivered s.delivered_chain row xs[k] rq item clen llen
+  have notQ : ¬ row ≥ Q := big
+  have core : ∃ (l' : types.Links (engine.Delivery B) Q) (c' : types.Chain)
+      (P : Aeneas.Std.Array (Option (engine.Delivery B)) Q),
+      engine.Ip.forget inst s row = engine.Ip.release_storage inst
+        { s with delivered := l', delivered_chain := c', parked := P } charge ∧
+      Removed s.delivered l' row.val (prevOf s.delivered row.val) (nextOf s.delivered row.val) ∧
+      c'.head.val = (if prevOf s.delivered row.val < Q.val then s.delivered_chain.head.val
+        else nextOf s.delivered row.val) ∧
+      c'.tail.val = (if nextOf s.delivered row.val < Q.val then s.delivered_chain.tail.val
+        else prevOf s.delivered row.val) ∧
+      c'.len.val = s.delivered_chain.len.val - 1 ∧
+      (∀ j, (s.handed.val ≤ σ.val → j ≠ slotOf σ.val Q.val) → P.val[j]? = s.parked.val[j]?) ∧
+      (s.handed.val ≤ σ.val → P.val[slotOf σ.val Q.val]? = some (some xs[k])) := by
+    by_cases w : σ ≥ s.handed
+    · have wv : s.handed.val ≤ σ.val := (UScalar.le_equiv _ _).mp w
+      obtain ⟨l', c', hrem, removed, hhead, htail, hclen⟩ :=
+        remove_spec s.delivered s.delivered_chain row xs[k] rq item clen llen
+      have q0 : 0 < Q.val := by omega
+      obtain ⟨i, hi, hiv⟩ := parking_spec σ Q q0
+      have iv : i.val < Q.val := by rw [hiv]; exact slotOf_lt q0
+      have iq : i < Q := (UScalar.lt_equiv _ _).mpr iv
+      obtain ⟨o, hmut, ho⟩ := index_mut_ok s.parked i iv
+      have upd := update_ok (Aeneas.Std.Array.set s.parked i o) i (some xs[k]) iv
+      have plen : s.parked.val.length = Q.val := s.parked.property
+      refine ⟨l', c', Aeneas.Std.Array.set (Aeneas.Std.Array.set s.parked i o) i (some xs[k]),
+        ?_, removed, hhead, htail, hclen, ?_, ?_⟩
+      · unfold engine.Ip.forget
+        simp [notQ, hdc, hsidx, wv, hrem, hi, iv, massert, hmut, upd]
+      · intro j hj
+        have ne : i.val ≠ j := by rw [hiv]; exact (hj wv).symm
+        simp only [Aeneas.Std.Array.set_val_eq]
+        rw [List.getElem?_set_ne ne, List.getElem?_set_ne ne]
+      · intro _
+        rw [← hiv]
+        simp only [Aeneas.Std.Array.set_val_eq]
+        rw [List.getElem?_set_self (by rw [List.length_set, plen]; exact iv)]
+    · have wv : ¬ s.handed.val ≤ σ.val := fun h => w ((UScalar.le_equiv _ _).mpr h)
+      obtain ⟨l', c', hdel, removed, hhead, htail, hclen⟩ :=
+        delete_spec s.delivered s.delivered_chain row xs[k] rq item clen llen
+      refine ⟨l', c', s.parked, ?_, removed, hhead, htail, hclen, fun _ _ => rfl,
+        fun h => absurd h wv⟩
+      unfold engine.Ip.forget
+      simp [notQ, hdc, hsidx, wv, hdel]
+  obtain ⟨l', c', P, hforget, removed, hhead, htail, hclen, hP, hPσ⟩ := core
   obtain ⟨okL', holds', rows'⟩ := remove_chain s.delivered l' s.delivered_chain c' xs k okL holds hk'
     row.val hrow' removed hhead htail hclen
-  have le : charge.val ≤ s.storage.val := by rw [hchv, hcv]; simp; omega
+  have le : charge.val ≤ s.storage.val := by rw [chargev]; omega
   obtain ⟨v, hv, hvv⟩ := release_spec inst
-    { s with delivered := l', delivered_chain := c' } charge le
-  have notN : ¬ row ≥ Q := big
-  obtain ⟨o, ho, hov⟩ := IpRust.index_ok s.delivered.items row rq
-  rw [item] at hov
-  cases hov
+    { s with delivered := l', delivered_chain := c', parked := P } charge le
   have run : engine.Ip.release inst s handle =
-      ok (true, { s with delivered := l', delivered_chain := c', storage := v }) := by
-    unfold engine.Ip.release engine.Ip.forget engine.Ip.delivered_charge engine.delivered_storage
-      types.Links.get
-    simp [hrow, ho, hc, hch, hrem, hv, show ¬ (Q.val ≤ row.val) by omega]
-  let s' : engine.Ip B Q S F H := { s with delivered := l', delivered_chain := c', storage := v }
+      ok (true, { s with delivered := l', delivered_chain := c', parked := P, storage := v }) := by
+    unfold engine.Ip.release
+    rw [hrow, bind_ok]
+    simp only [big, ↓reduceIte]
+    rw [hforget, hv, bind_ok]
+  let s' : engine.Ip B Q S F H :=
+    { s with delivered := l', delivered_chain := c', parked := P, storage := v }
   have after := names_after_remove (s := s) (s' := s') okL okL' removed rfl
   have kept : HandlesKept s s' := by
     refine ⟨le_refl _, fun h r0 _ n => ⟨(after h r0 n).2.1, (after h r0 n).2.2⟩,
@@ -464,23 +695,27 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
     · exact .inl n'
     · refine .inr fun r1 n1 => (after h r1 n1).1 ?_
       rw [n1.2.1, ← n.2.1, same]
+  have nd : (rowsOf s.delivered s.delivered_chain).Nodup := by simpa using okL.disjoint
+  have newOld : ∀ y ∈ rowsOf s'.delivered s'.delivered_chain,
+      y ∈ rowsOf s.delivered s.delivered_chain ∧ y ≠ row.val := by
+    intro y hy
+    change y ∈ rowsOf l' c' at hy
+    have hy' := hy
+    rw [rows', List.mem_eraseIdx_iff_getElem?] at hy'
+    obtain ⟨i, ne, hi⟩ := hy'
+    exact ⟨List.mem_of_getElem? hi, fun e => ne (nodup_get nd (e ▸ hi) hrow')⟩
   have step : HandlesStep s s' := by
     refine ⟨kept, fun h r0 n => ?_, .inr ⟨k, hk, rows'⟩, fun y _ hy => ?_⟩
     · rcases names_kept_remove (s := s) (s' := s') okL okL' removed rfl h r0 n with n' | ⟨-, e⟩
       · exact .inl n'
       · exact .inr e
-    · have nd : (rowsOf s.delivered s.delivered_chain).Nodup := by simpa using okL.disjoint
-      change y ∈ rowsOf l' c' at hy
-      rw [rows', List.mem_eraseIdx_iff_getElem?] at hy
-      obtain ⟨i, ne, hi⟩ := hy
-      have yr : y ≠ row.val := fun e => ne (nodup_get nd (e ▸ hi) hrow')
-      change l'.items.val[y]? = _
-      rw [removed.items y, ite_no yr]
+    · change l'.items.val[y]? = _
+      rw [removed.items y, ite_no (newOld y hy).2]
   refine ⟨true, s', run, rfl, step, ?_⟩
   simp only [↓reduceIte]
   let m' := m.forgetDelivery k
   have storage' : m'.storage = v.val := by
-    simp only [m', hvv, hchv, hcv]; simp; omega
+    simp only [m', hvv, chargev]; omega
   have fits' : m'.Fits (conf s.config Q S F H) := by
     obtain ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10⟩ := rel.fits
     have st : m'.storage ≤ m.storage := by simp only [m']; omega
@@ -498,12 +733,70 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
       unfold HoldsAs; rw [e]
       exact holdsd row n0
     | _ => trivial
+  -- The upper queue after: every waiting delivery keeps its reading. The
+  -- released one, if it waits, now reads from its parking slot.
+  have moved : Resolves l' c' s.serials P ts os xr := by
+    refine res.transfer fun τ hτ g e hg rd => ?_
+    have τw : s.handed.val ≤ τ ∧ τ < s.next_serial.val := by
+      rw [hser, List.mem_range'_1] at hτ
+      omega
+    rcases rd with ⟨n, it⟩ | ⟨none, slot⟩
+    · by_cases gr : g.row.val = row.val
+      · -- The released delivery: its serial is the row's, and it waits.
+        have sg : g.serial.val = σ.val := by
+          rw [← n.2.2, σv]
+          unfold serialOf
+          rw [gr]
+        have ed : e = xs[k] := by
+          rw [gr, item] at it
+          simpa using it.symm
+        subst ed
+        refine .inr ⟨fun y hy => ?_, ?_⟩
+        · obtain ⟨mo, ne⟩ := newOld y hy
+          intro same
+          apply ne
+          have inj := List.inj_on_of_nodup_map hdis mo mem
+          exact inj (show (s.serials.val.getD y 0#u64).val = (s.serials.val.getD row.val 0#u64).val by
+            rw [same, sg, σv]; rfl)
+        · rw [sg]
+          exact hPσ (by omega)
+      · refine .inl ⟨?_, ?_⟩
+        · rcases names_kept_remove (s := s) (s' := s') okL okL' removed rfl g g.row.val n with
+            n' | ⟨same, -⟩
+          · exact n'
+          · exact absurd same gr
+        · rw [removed.items, ite_no gr]
+          exact it
+    · refine .inr ⟨fun y hy => none y (newOld y hy).1, ?_⟩
+      rw [hP]
+      · exact slot
+      · intro wv
+        have ne : g.serial.val ≠ σ.val := fun same => none row.val mem (by
+          have e := σv
+          unfold serialOf at e
+          rw [← e]
+          exact same.symm)
+        rcases Nat.lt_or_gt_of_ne ne with lt | gt
+        · exact slotOf_ne lt (by omega)
+        · exact (slotOf_ne gt (by omega)).symm
+  have upper' : Upper bytes s' xr := by
+    refine ⟨ts, os, hts, hos, moved, hhanded, hser, ?_, ?_⟩
+    · intro y hy d hd
+      obtain ⟨mo, ne⟩ := newOld y hy
+      have hd0 : s.delivered.items.val[y]? = some (some d) := by
+        change l'.items.val[y]? = _ at hd
+        rw [removed.items, ite_no ne] at hd
+        exact hd
+      exact hch y mo d hd0
+    · change ((rowsOf l' c').map (fun row => (s.serials.val.getD row 0#u64).val)).Nodup
+      rw [rows']
+      exact (List.eraseIdx_sublist _ k).map _ |>.nodup hdis
   refine ⟨k, row.val, xs[k], hrow', names, item, mk,
     .accept (.releaseDelivery m (delivery bytes xs[k]) k mk) fits', ?_, ?_⟩
   · exact
       { now := rel.now, ttl := rel.ttl, hopLimit := rel.hopLimit
         errorCredit := rel.errorCredit, errorSendCredit := rel.errorSendCredit
-        sizes := rel.sizes, received := ⟨xr, heldr, hmr, hinr, fresh'⟩
+        sizes := rel.sizes, received := ⟨xr, upper', hmr, hinr, fresh'⟩
         transmitted := rel.transmitted, icmp := rel.icmp
         delivered := ⟨okL', xs.eraseIdx k, holds', by
             simp [IpSpec.Machine.forgetDelivery, hm, map_eraseIdx], fun d hd =>
@@ -511,7 +804,8 @@ theorem release_refines {Draft : Type} {Q S F H : Usize}
         slots := rel.slots, recent := rel.recent, sent := rel.sent, paths := rel.paths
         routes := rel.routes, failed := rel.failed, controls := rel.controls
         errors := rel.errors, storage := storage', fits := fits', distinct := rel.distinct
-        oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily, routeFamily := rel.routeFamily, oneFailed := rel.oneFailed,
+        oneRoute := rel.oneRoute, onePath := rel.onePath, pathFamily := rel.pathFamily
+        routeFamily := rel.routeFamily, oneFailed := rel.oneFailed
         freshSlots := rel.freshSlots, zeroHeaders := rel.zeroHeaders
         valid := rel.valid
         ids := rel.ids

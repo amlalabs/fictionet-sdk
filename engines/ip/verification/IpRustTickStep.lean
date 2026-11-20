@@ -177,8 +177,8 @@ theorem tick_reports_spec {Draft : Type} {draft : Draft → List U8} {Q S F H : 
   -- The engine side.
   obtain ⟨dl, hdl, dl1, dl2, dl3⟩ := due_reports_spec bytes laws s m rel xs holds sok now later .Longest
   obtain ⟨ds, hds, ds1, ds2, ds3⟩ := due_reports_spec bytes laws s m rel xs holds sok now later .Shortest
-  obtain ⟨nr, hnr, hnrv⟩ := QueueProofs.len_spec s.received rxs hrx
-  have rxQ : rxs.length ≤ Q.val := hrx.2.1
+  obtain ⟨nr, hnr, hnrv⟩ := Upper.len_spec bytes s rxs hrx
+  have rxQ : rxs.length ≤ Q.val := Upper.length_le bytes hrx
   have icQ : ics.length ≤ Q.val := hic.2.1
   obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Usize.sub_spec (x := Q) (y := nr) (by omega))
   obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (Usize.sub_spec (x := Q) (y := s.icmp.len) (by have := hic.1; omega))
@@ -391,7 +391,8 @@ theorem tick_rel_send {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Ma
     (sc : U64) (hsc : sc.val = (m.tick (conf s.config Q S F H) now.val).errorSendCredit)
     (l : types.Links (engine.Reassembly B) S) (ch : types.Chain)
     (f : types.Links (engine.Fragment B) F) (q : fictionet_core.deque.Deque (engine.IcmpOutgoing B) Q)
-    (rq : fictionet_core.queue.Queue (engine.Output B) Q)
+    (rq : fictionet_core.queue.Queue engine.Pending Q)
+    (ro : fictionet_core.queue.Queue (engine.Output B) Q)
     (v c : U64) (kept : List (engine.Reassembly B))
     (okS : LinksOk l [ch]) (holdS : ChainHolds l ch kept)
     (okF : LinksOk f (kept.map (fun r => r.fragments)))
@@ -402,7 +403,8 @@ theorem tick_rel_send {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Ma
     (ps : List engine.PathMtu) (hpm : m.pathMtu = ps.map path)
     (rxs : List (engine.Output B)) (hrxm : m.received = rxs.map (output bytes))
     (inRx : ∀ o ∈ rxs, OutputIn bytes o) (freshRx : ∀ o ∈ rxs, HandleFresh bytes s o)
-    (hrq : QueueProofs.Holds rq (rxs ++ (agingDue (conf s.config Q S F H) m now.val ps).map agingNotice))
+    (hrq : Upper bytes { s with received := rq, outputs := ro }
+      (rxs ++ (agingDue (conf s.config Q S F H) m now.val ps).map agingNotice))
     (icmp0 os : List (engine.IcmpOutgoing B)) (ring0 : m.icmpTransmitted = icmp0.map (outgoing bytes))
     (inIcmp : ∀ o ∈ icmp0, OutgoingIn bytes o) (ring : DequeProofs.Holds q (icmp0 ++ os))
     (hos : os.map (outgoing bytes) = (IpSpec.raised (conf s.config Q S F H) qr m.ttl m.hopLimit
@@ -415,7 +417,8 @@ theorem tick_rel_send {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Ma
     (trans : IpSpec.Transition (conf s.config Q S F H) m (.tick now.val)
       (IpSpec.tickWith (conf s.config Q S F H) qr m now.val picks)) :
     Rel bytes { s with now := now, error_credit := c, error_send_credit := sc, slots := l,
-                       slot_chain := ch, fragments := f, icmp := q, received := rq, storage := v }
+                       slot_chain := ch, fragments := f, icmp := q, received := rq, outputs := ro,
+                       storage := v }
       (IpSpec.tickWith (conf s.config Q S F H) qr m now.val picks) := by
   have tw : IpSpec.tickWith (conf s.config Q S F H) qr m now.val picks =
       IpSpec.raiseAll (conf s.config Q S F H) qr { m.tick (conf s.config Q S F H) now.val with errors := [] }
@@ -688,7 +691,7 @@ theorem tick_refines {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize
           now.val (ps.drop (0#usize : Usize).val)) ≤ U64.max := by
         rw [ps0]
         omega
-      obtain ⟨rq, v', hann, hrq, hv'⟩ := announce_aging_loop_spec inst (ys := ps) s2.now now
+      obtain ⟨rq, ro, v', hann, hrq, hv'⟩ := announce_aging_loop_spec bytes inst (ys := ps) s2.now now
         (keptHistories m now.val) rel2.now ps.length
         { s2 with now := now, error_credit := c, error_send_credit := sc, slots := l, slot_chain := ch,
                   fragments := f, icmp := q, storage := v }
@@ -698,7 +701,7 @@ theorem tick_refines {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize
           { s2 with now := now, error_credit := c, error_send_credit := sc, slots := l, slot_chain := ch,
                     fragments := f, icmp := q, storage := v } s2.now now =
           ok { s2 with now := now, error_credit := c, error_send_credit := sc, slots := l, slot_chain := ch,
-                       fragments := f, icmp := q, received := rq, storage := v' } := by
+                       fragments := f, icmp := q, received := rq, outputs := ro, storage := v' } := by
         unfold engine.Ip.announce_aging
         rw [hann]
         simp [fieldsOf]
@@ -706,7 +709,7 @@ theorem tick_refines {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize
       have trans2 := IpSpec.tickWith_step (quoteRule_ok quote) (keptHistories m now.val) now.val
         (by rw [rel2.now]; exact later2) rel2.controls _ pick hl
       have relT := tick_rel_send bytes s2 _ rel2 now later2 liveR liveS (quoteRule quote)
-        (duePicks bytes inst s2 now.val xs) sc sct l ch f q rq v' c _ okL holdL okF' inF' rin' ps hpm
+        (duePicks bytes inst s2 now.val xs) sc sct l ch f q rq ro v' c _ okL holdL okF' inF' rin' ps hpm
         rxs hrxm inRx freshRx hrq icmp0 os ring0 inIcmp hq hos inOs hc
         (by
           rw [hv']

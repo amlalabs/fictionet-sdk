@@ -834,7 +834,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
         let _ = self.icmp.pop_front();
         self.release_storage(freed);
-        let _ = self.received.push(refused);
+        let _ = self.hand_up(refused);
         self.storage += charge;
         true
     }

@@ -6,6 +6,7 @@ public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_Rows
 public import FictionetEngineIp.Groups.types_END
 public import FictionetEngineIp.Groups.engine_slot_storage
+public import FictionetEngineIp.Groups.engine_Ip_hand_up
 public import FictionetEngineIp.Groups.receive6_Released
 public import FictionetEngineIp.Groups.receive6_Ip_settle_loop
 public import FictionetEngineIp.Groups.receive6_Ip_released_charge_loop

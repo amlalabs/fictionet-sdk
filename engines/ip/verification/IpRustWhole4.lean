@@ -309,7 +309,7 @@ theorem dispatch4_upper {Draft : Type} {draft : Draft → List U8} {Q S F H : Us
     dispatch4_front bytes laws s m rel inp
   obtain ⟨inside, bound⟩ := delivery_bound4 bytes inp spec v4 rep hin' hl'
   have view := delivery_view4 bytes m inp spec rep hv'
-  obtain ⟨r, s', run, cfg', hs, out⟩ := deliver_spec bytes laws s m rel
+  obtain ⟨r, s', run, cfg', hs, out⟩ := deliver_spec bytes inst s m rel
     (built4 src dst proto spec rep h' payload invoking) inside (by omega) serial
   have p50 : ¬ (proto = 50#u8 ∨ proto = 51#u8) := by
     rintro (e | e) <;> (subst e; simp at np)

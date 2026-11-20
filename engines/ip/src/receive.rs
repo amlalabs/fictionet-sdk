@@ -6,7 +6,7 @@ use fictionet_codec::parse::{Bytewise, Span};
 
 use crate::buffer::Buffer;
 use crate::engine::{
-    Control, Delivery, Handle, IcmpOut, IcmpOutgoing, Ip, Key, Output, Quote, Report,
+    Control, Delivery, Handle, IcmpOut, IcmpOutgoing, Ip, Key, Output, Pending, Quote, Report,
     TransportError, delivery_storage, multicast4, multicast6, outgoing_storage,
 };
 use crate::options::{echo_options4, options_fault4, route_open4, stamp4, stamps4};
@@ -510,9 +510,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
             return false;
         }
         self.free_slot(release);
-        let kept = d.clone();
         let mut chain = self.delivered_chain;
-        let pushed = self.delivered.push_back(&mut chain, kept);
+        let pushed = self.delivered.push_back(&mut chain, d);
         self.delivered_chain = chain;
         let row = match pushed {
             Ok(row) => row,
@@ -520,10 +519,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         };
         let serial = self.next_serial;
         self.serials[row] = serial;
+        self.charges[row] = one;
         self.next_serial = serial + 1;
-        let _ = self
-            .received
-            .push(Output::Deliver(d, Handle { row, serial }));
+        let _ = self.received.push(Pending::Deliver(Handle { row, serial }));
         self.storage += 2 * one;
         true
     }

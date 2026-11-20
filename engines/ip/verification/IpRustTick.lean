@@ -574,18 +574,19 @@ theorem output_agingNotice (bytes : B → List U8) (e : engine.PathMtu) :
 
 /-- `announce_aging`'s loop from row `j`: it queues the notice of every entry
 from `j` on that is due from `old` to `now`, in row order, and charges each. -/
-theorem announce_aging_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+theorem announce_aging_loop_spec {Draft : Type} {Q S F H : Usize} (bytes : B → List U8)
+    (inst : buffer.Buffer B Draft)
     {ys : List engine.PathMtu} (old now : U64) (m : IpSpec.Machine) (hm : m.now = old.val) :
     ∀ n (self : engine.Ip B Q S F H) (j : Usize) (xs : List (engine.Output B)),
-      RowsHolds self.paths ys → QueueProofs.Holds self.received xs →
+      RowsHolds self.paths ys → Upper bytes self xs →
       ys.length - j.val = n → j.val ≤ ys.length →
       xs.length + (agingDue (conf self.config Q S F H) m now.val (ys.drop j.val)).length ≤ Q.val →
       self.storage.val + pathCharges (agingDue (conf self.config Q S F H) m now.val (ys.drop j.val)) ≤
         U64.max →
-      ∃ q v, engine.Ip.announce_aging_loop inst self old now j =
-          ok (fieldsOf { self with received := q, storage := v }) ∧
-        QueueProofs.Holds q (xs ++ (agingDue (conf self.config Q S F H) m now.val (ys.drop j.val)).map
-          agingNotice) ∧
+      ∃ q o v, engine.Ip.announce_aging_loop inst self old now j =
+          ok (fieldsOf { self with received := q, outputs := o, storage := v }) ∧
+        Upper bytes { self with received := q, outputs := o, storage := v }
+          (xs ++ (agingDue (conf self.config Q S F H) m now.val (ys.drop j.val)).map agingNotice) ∧
         v.val = self.storage.val +
           pathCharges (agingDue (conf self.config Q S F H) m now.val (ys.drop j.val))
   | n, self, j, xs, h, hq, hn, hj, room, small => by
@@ -623,35 +624,40 @@ theorem announce_aging_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer
           rw [hc1v, hcv]; simp [pathCharges, IpSpec.storageList, Admission.charge, path]
         rw [chg] at small ⊢
         simp only [List.length_cons] at room
-        obtain ⟨res, q, push, cases⟩ := QueueProofs.push_spec self.received xs hq (agingNotice ys[j.val])
-        rcases cases with ⟨_, rfl, hq'⟩ | ⟨long, -, -⟩
+        obtain ⟨res, t, hu, cases⟩ := hand_up_spec bytes inst self xs hq (agingNotice ys[j.val])
+        rcases cases with ⟨_, rfl, ⟨q, q', rfl⟩, hq'⟩ | ⟨long, -, -⟩
         · obtain ⟨st, hst, hstv⟩ := add_ok self.storage c1 (by omega)
-          obtain ⟨q2, v2, run, hq2, hv2⟩ := announce_aging_loop_spec inst old now m hm (n - 1)
-            { self with storage := st, received := q } j2 (xs ++ [agingNotice ys[j.val]]) h hq'
+          obtain ⟨q2, o2, v2, run, hq2, hv2⟩ := announce_aging_loop_spec bytes inst old now m hm
+            (n - 1) { self with received := q, outputs := q', storage := st } j2
+            (xs ++ [agingNotice ys[j.val]]) h hq'
             (by omega) (by omega) (by rw [hj2v]; simp; omega) (by rw [hj2v]; simp only; omega)
           rw [hj2v] at hq2 hv2
           simp only at hv2
-          refine ⟨q2, v2, ?_, by simpa using hq2, by rw [hv2, hstv]; omega⟩
+          refine ⟨q2, o2, v2, ?_, by simpa using hq2, by rw [hv2, hstv]; omega⟩
           have run' := run
-          simp only [agingNotice] at charge push run'
-          simp [age, d, charge, hc1, push, core.result.Result.is_ok, hst, hj2, run']
+          simp only [agingNotice] at charge hu run'
+          simp [age, d, charge, hc1, hu, hst, hj2, run']
         · omega
       · have cons : agingDue (conf self.config Q S F H) m now.val (ys[j.val] :: ys.drop (j.val + 1)) =
             agingDue (conf self.config Q S F H) m now.val (ys.drop (j.val + 1)) := by
           unfold agingDue; rw [List.filter_cons]; simp only [d, ↓reduceIte, Bool.false_eq_true]
         rw [cons] at room small ⊢
-        obtain ⟨q2, v2, run, hq2, hv2⟩ := announce_aging_loop_spec inst old now m hm (n - 1)
-          { self with storage := self.storage, received := self.received } j2 xs h hq
+        obtain ⟨q2, o2, v2, run, hq2, hv2⟩ := announce_aging_loop_spec bytes inst old now m hm
+          (n - 1) { self with storage := self.storage, received := self.received } j2 xs h hq
           (by omega) (by omega) (by rw [hj2v]; exact room) (by rw [hj2v]; exact small)
-        refine ⟨q2, v2, ?_, by rw [← hj2v]; exact hq2, by rw [hv2, hj2v]⟩
+        refine ⟨q2, o2, v2, ?_, by rw [← hj2v]; exact hq2, by rw [hv2, hj2v]⟩
         simp [age, d, hj2]
         exact run
     · have ge : ys.length ≤ j.val := by
         have := Nat.le_of_not_lt (fun h' => lt ((UScalar.lt_equiv _ _).mpr (by omega))); omega
       have nil : ys.drop j.val = [] := List.drop_eq_nil_of_le ge
       simp only [types.Rows.impl.len, bind_ok, lt, ↓reduceIte, nil]
-      exact ⟨self.received, self.storage, rfl, by simpa [agingDue] using hq,
+      refine ⟨self.received, self.outputs, self.storage, rfl, ?_,
         by simp [agingDue, pathCharges, IpSpec.storageList]⟩
+      have e : xs ++ (agingDue (conf self.config Q S F H) m now.val []).map agingNotice = xs := by
+        simp [agingDue]
+      rw [e]
+      exact hq
 
 
 /-! ## Due reassemblies -/

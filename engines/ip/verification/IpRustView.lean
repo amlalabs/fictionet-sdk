@@ -406,8 +406,8 @@ def Names {Q S F H : Usize} (s : engine.Ip B Q S F H) (h : engine.Handle) (row :
 
 /-- The row `row` of the delivery table holds a delivery that reads as `d`:
 the same addresses, protocol and verdict, and ranges holding the same
-octets. The engine keeps a clone of what it hands up (`receive.rs`,
-`deliver`), and a clone of a buffer is a buffer with the same octets
+octets. The engine keeps each delivery and hands up a clone of it (`engine.rs`,
+`take_received`), and a clone of a buffer is a buffer with the same octets
 (`BufferLaws.clone`), not the same value. -/
 def HoldsAs {Q S F H : Usize} (s : engine.Ip B Q S F H) (row : Nat) (d : engine.Delivery B) :
     Prop :=
@@ -429,6 +429,74 @@ the queued output then names nothing. -/
 def HandleIssued {Q S F H : Usize} (s : engine.Ip B Q S F H) : engine.Output B → Prop
   | .Deliver d h => HandleFresh bytes s (.Deliver d h) ∧ Names s h h.row.val
   | _ => True
+
+/-! ### The upper queue
+
+The engine keeps each delivery once (`receive.rs`, `deliver`). The upper
+queue holds small items (`engine.Pending`): a delivery's handle, or `Out`
+for the next of the other outputs, which wait in `outputs`. A delivery waits
+in the row of the delivery table its handle names; once the transport
+releases it (it may do so before it takes it), the row goes and the
+delivery waits in the parking slot of its serial (`engine.parking`) until
+it is taken. Deliveries enter and leave the queue in the order of their
+serials, so the waiting ones are the serials from `handed` up to
+`next_serial`, one after another: fewer than `Q`, so no two share a slot. -/
+
+/-- `Names` over the delivery table's fields. -/
+def NamesIn {Q : Usize} (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
+    (serials : Array U64 Q) (h : engine.Handle) (row : Nat) : Prop :=
+  row ∈ rowsOf l c ∧ row = h.row.val ∧ (serials.val.getD row 0#u64).val = h.serial.val
+
+theorem names_iff {Q S F H : Usize} (s : engine.Ip B Q S F H) (h : engine.Handle) (row : Nat) :
+    Names s h row ↔ NamesIn s.delivered s.delivered_chain s.serials h row := Iff.rfl
+
+/-- The parking slot of a serial among `rows` slots (`engine.parking`). -/
+def slotOf (serial rows : Nat) : Nat := if rows = 0 then 0 else serial % rows
+
+/-- A handle reads as the delivery `d`, in a table `l` with chain `c`,
+serials `serials` and parking slots `parked`: `d` is in the row the handle
+names, or, when no row of the chain carries the handle's serial (it was
+released), in the parking slot of its serial. -/
+def HandleReads {Q : Usize} (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
+    (serials : Array U64 Q) (parked : Array (Option (engine.Delivery B)) Q) (h : engine.Handle)
+    (d : engine.Delivery B) : Prop :=
+  (NamesIn l c serials h h.row.val ∧ l.items.val[h.row.val]? = some (some d)) ∨
+    ((∀ row ∈ rowsOf l c, (serials.val.getD row 0#u64).val ≠ h.serial.val) ∧
+      parked.val[slotOf h.serial.val Q.val]? = some (some d))
+
+/-- The queue items `ts` and the other outputs `os` read as the outputs `xs`,
+oldest first: `Out` is the next of `os`; a handle is the delivery it reads
+as (`HandleReads`). -/
+inductive Resolves {Q : Usize} (l : types.Links (engine.Delivery B) Q) (c : types.Chain)
+    (serials : Array U64 Q) (parked : Array (Option (engine.Delivery B)) Q) :
+    List engine.Pending → List (engine.Output B) → List (engine.Output B) → Prop
+  | nil : Resolves l c serials parked [] [] []
+  | out {ts os xs} (o : engine.Output B) : Resolves l c serials parked ts os xs →
+      Resolves l c serials parked (.Out :: ts) (o :: os) (o :: xs)
+  | deliver {ts os xs} (h : engine.Handle) (d : engine.Delivery B) :
+      HandleReads l c serials parked h d → Resolves l c serials parked ts os xs →
+      Resolves l c serials parked (.Deliver h :: ts) os (.Deliver d h :: xs)
+
+/-- The serials of the deliveries among queue items, in order. -/
+def tagSerials : List engine.Pending → List Nat
+  | [] => []
+  | .Deliver h :: ts => h.serial.val :: tagSerials ts
+  | .Out :: ts => tagSerials ts
+
+/-- The upper queue reads as the outputs `xs`, oldest first (`Resolves`);
+the deliveries waiting in it are the serials from `handed` to
+`next_serial`, in order; each outstanding delivery's row keeps its storage
+(`charges`, what a take or a release frees); and no two outstanding
+deliveries carry one serial. -/
+def Upper {Q S F H : Usize} (s : engine.Ip B Q S F H) (xs : List (engine.Output B)) : Prop :=
+  ∃ ts os, QueueProofs.Holds s.received ts ∧ QueueProofs.Holds s.outputs os ∧
+    Resolves s.delivered s.delivered_chain s.serials s.parked ts os xs ∧
+    s.handed.val ≤ s.next_serial.val ∧
+    tagSerials ts = List.range' s.handed.val (s.next_serial.val - s.handed.val) ∧
+    (∀ row ∈ rowsOf s.delivered s.delivered_chain, ∀ d,
+      s.delivered.items.val[row]? = some (some d) →
+        (s.charges.val.getD row 0#u64).val = 1 + (delivery bytes d).storage) ∧
+    ((rowsOf s.delivered s.delivered_chain).map (fun row => (s.serials.val.getD row 0#u64).val)).Nodup
 
 /-- A step from `s` to `s'` keeps every handle issued before it, in both
 directions. The next serial never goes down. A handle with an earlier serial
@@ -567,7 +635,7 @@ structure Rel {Q S F H : Usize} (s : engine.Ip B Q S F H) (m : IpSpec.Machine) :
   errorSendCredit : m.errorSendCredit = s.error_send_credit.val
   /-- Every row number fits a handle and lies below `END`. -/
   sizes : Q.val ≤ endRow ∧ S.val ≤ endRow ∧ F.val ≤ endRow
-  received : ∃ xs, QueueProofs.Holds s.received xs ∧ m.received = xs.map (output bytes) ∧
+  received : ∃ xs, Upper bytes s xs ∧ m.received = xs.map (output bytes) ∧
     (∀ o ∈ xs, OutputIn bytes o) ∧ ∀ o ∈ xs, HandleFresh bytes s o
   transmitted : ∃ xs, QueueProofs.Holds s.transmitted xs ∧
     m.transmitted = xs.map (frame bytes) ∧ ∀ f ∈ xs, FrameIn bytes f
@@ -780,5 +848,156 @@ theorem Rel.room {Q S F H : Usize} {s : engine.Ip B Q S F H} {m : IpSpec.Machine
   exact h
 
 end State
+
+/-! ## The upper queue's items
+
+What `Upper` gives the steps: the queue's length is the outputs' count, an
+output other than a delivery goes last through `hand_up`, and the readings
+of the items carry over a change of the delivery table that keeps the rows
+they name. -/
+
+section Upper
+
+variable {B : Type} (bytes : B → List U8)
+
+theorem Resolves.length {Q : Usize} {l : types.Links (engine.Delivery B) Q} {c : types.Chain}
+    {sr : Array U64 Q} {p : Array (Option (engine.Delivery B)) Q} {ts os xs}
+    (r : Resolves l c sr p ts os xs) : ts.length = xs.length := by
+  induction r with
+  | nil => rfl
+  | out _ _ ih => simp [ih]
+  | deliver _ _ _ _ ih => simp [ih]
+
+theorem Resolves.outs_le {Q : Usize} {l : types.Links (engine.Delivery B) Q} {c : types.Chain}
+    {sr : Array U64 Q} {p : Array (Option (engine.Delivery B)) Q} {ts os xs}
+    (r : Resolves l c sr p ts os xs) : os.length ≤ ts.length := by
+  induction r with
+  | nil => simp
+  | out _ _ ih => simp; omega
+  | deliver _ _ _ _ ih => simp; omega
+
+/-- An `Out` item and its output, last. -/
+theorem Resolves.snoc_out {Q : Usize} {l : types.Links (engine.Delivery B) Q} {c : types.Chain}
+    {sr : Array U64 Q} {p : Array (Option (engine.Delivery B)) Q} {ts os xs}
+    (r : Resolves l c sr p ts os xs) (o : engine.Output B) :
+    Resolves l c sr p (ts ++ [.Out]) (os ++ [o]) (xs ++ [o]) := by
+  induction r with
+  | nil => exact .out o .nil
+  | out o' _ ih => exact .out o' ih
+  | deliver h d rd _ ih => exact .deliver h d rd ih
+
+/-- A delivery item last. -/
+theorem Resolves.snoc_deliver {Q : Usize} {l : types.Links (engine.Delivery B) Q}
+    {c : types.Chain} {sr : Array U64 Q} {p : Array (Option (engine.Delivery B)) Q} {ts os xs}
+    (r : Resolves l c sr p ts os xs) (h : engine.Handle) (d : engine.Delivery B)
+    (rd : HandleReads l c sr p h d) :
+    Resolves l c sr p (ts ++ [.Deliver h]) os (xs ++ [.Deliver d h]) := by
+  induction r with
+  | nil => exact .deliver h d rd .nil
+  | out o' _ ih => exact .out o' ih
+  | deliver h' d' rd' _ ih => exact .deliver h' d' rd' ih
+
+/-- The readings carry over to another table, chain, serials and parking
+slots when every handle among the items keeps the delivery it reads as. -/
+theorem Resolves.transfer {Q : Usize} {l l' : types.Links (engine.Delivery B) Q}
+    {c c' : types.Chain} {sr sr' : Array U64 Q} {p p' : Array (Option (engine.Delivery B)) Q}
+    {ts os xs} (r : Resolves l c sr p ts os xs)
+    (keep : ∀ σ ∈ tagSerials ts, ∀ (g : engine.Handle) d, g.serial.val = σ →
+      HandleReads l c sr p g d → HandleReads l' c' sr' p' g d) :
+    Resolves l' c' sr' p' ts os xs := by
+  induction r with
+  | nil => exact .nil
+  | out o _ ih => exact .out o (ih fun σ hm g d e => keep σ (by simpa [tagSerials] using hm) g d e)
+  | deliver h d rd _ ih =>
+    refine .deliver h d (keep h.serial.val (by simp [tagSerials]) h d rfl rd)
+      (ih fun σ hm g d' e => ?_)
+    exact keep σ (by simp [tagSerials, hm]) g d' e
+
+/-- Two serials fewer than `q` apart have different parking slots. -/
+theorem slotOf_ne {a b q : Nat} (lt : a < b) (win : b < a + q) : slotOf a q ≠ slotOf b q := by
+  intro e
+  have q0 : q ≠ 0 := by omega
+  simp only [slotOf, q0, ↓reduceIte] at e
+  have z := Nat.sub_mod_eq_zero_of_mod_eq e.symm
+  have := Nat.le_of_dvd (by omega) (Nat.dvd_of_mod_eq_zero z)
+  omega
+
+theorem slotOf_lt {a q : Nat} (q0 : 0 < q) : slotOf a q < q := by
+  simp only [slotOf, show q ≠ 0 by omega, ↓reduceIte]
+  exact Nat.mod_lt a q0
+
+theorem tagSerials_append (ts us : List engine.Pending) :
+    tagSerials (ts ++ us) = tagSerials ts ++ tagSerials us := by
+  induction ts with
+  | nil => rfl
+  | cons t ts ih => cases t <;> simp [tagSerials, ih]
+
+/-- The upper queue holds as many items as there are outputs. -/
+theorem Upper.len {Q S F H : Usize} {s : engine.Ip B Q S F H} {xs : List (engine.Output B)}
+    (up : Upper bytes s xs) : s.received.len.val = xs.length := by
+  obtain ⟨ts, os, ht, -, res, -⟩ := up
+  rw [ht.1, res.length]
+
+theorem Upper.length_le {Q S F H : Usize} {s : engine.Ip B Q S F H} {xs : List (engine.Output B)}
+    (up : Upper bytes s xs) : xs.length ≤ Q.val := by
+  obtain ⟨ts, os, ht, -, res, -⟩ := up
+  rw [← res.length]
+  exact ht.2.1
+
+/-- `Upper` reads only the two queues, the delivery table and the delivery
+counters: a state that keeps those reads as the other does. -/
+theorem Upper.of_fields {Q S F H : Usize} {s : engine.Ip B Q S F H} (s' : engine.Ip B Q S F H)
+    {xs : List (engine.Output B)} (up : Upper bytes s xs)
+    (h1 : s'.received = s.received) (h2 : s'.outputs = s.outputs)
+    (h3 : s'.delivered = s.delivered) (h4 : s'.delivered_chain = s.delivered_chain)
+    (h5 : s'.serials = s.serials) (h6 : s'.parked = s.parked) (h7 : s'.handed = s.handed)
+    (h8 : s'.next_serial = s.next_serial) (h9 : s'.charges = s.charges) :
+    Upper bytes s' xs := by
+  unfold Upper at up ⊢
+  rw [h1, h2, h3, h4, h5, h6, h7, h8, h9]
+  exact up
+
+/-- `Queue::len` of the upper queue: the count of outputs. -/
+theorem Upper.len_spec {Q S F H : Usize} (s : engine.Ip B Q S F H) (xs : List (engine.Output B))
+    (up : Upper bytes s xs) :
+    ∃ n, fictionet_core.queue.Queue.impl.len s.received = ok n ∧ n.val = xs.length :=
+  ⟨s.received.len, rfl, Upper.len bytes up⟩
+
+/-- `hand_up`: with a row free, the output goes last and nothing but the two
+queues changes; with the queue full, nothing changes. -/
+theorem hand_up_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
+    (s : engine.Ip B Q S F H) (xs : List (engine.Output B)) (up : Upper bytes s xs)
+    (o : engine.Output B) :
+    ∃ r s', engine.Ip.hand_up inst s o = ok (r, s') ∧
+      ((xs.length < Q.val ∧ r = true ∧
+          (∃ q q', s' = { s with received := q, outputs := q' }) ∧ Upper bytes s' (xs ++ [o])) ∨
+        (Q.val ≤ xs.length ∧ r = false ∧ s' = s)) := by
+  obtain ⟨ts, os, ht, ho, res, hle, ser, ch, nd⟩ := up
+  have tl := res.length
+  have ol := res.outs_le
+  unfold engine.Ip.hand_up
+  obtain ⟨n, hn, hnv⟩ := QueueProofs.len_spec s.received ts ht
+  rw [hn, bind_ok]
+  by_cases full : n ≥ Q
+  · simp only [full, ↓reduceIte]
+    have := (UScalar.le_equiv _ _).mp full
+    exact ⟨false, s, rfl, .inr ⟨by omega, rfl, rfl⟩⟩
+  have lt : ts.length < Q.val := by
+    have : ¬ Q.val ≤ n.val := fun h => full ((UScalar.le_equiv _ _).mpr h)
+    omega
+  simp only [full, ↓reduceIte]
+  obtain ⟨r1, q1, hp1, c1⟩ := QueueProofs.push_spec s.outputs os ho o
+  rcases c1 with ⟨_, rfl, ho'⟩ | ⟨bad, -, -⟩
+  · obtain ⟨r2, q2, hp2, c2⟩ := QueueProofs.push_spec s.received ts ht .Out
+    rcases c2 with ⟨_, rfl, ht'⟩ | ⟨bad, -, -⟩
+    · simp only [hp1, hp2, bind_ok]
+      refine ⟨true, _, rfl, .inl ⟨by omega, rfl, ⟨_, _, rfl⟩, ?_⟩⟩
+      refine ⟨ts ++ [.Out], os ++ [o], ht', ho', res.snoc_out o, hle, ?_, ch, nd⟩
+      rw [tagSerials_append]
+      simpa [tagSerials] using ser
+    · omega
+  · omega
+
+end Upper
 
 end IpRust
