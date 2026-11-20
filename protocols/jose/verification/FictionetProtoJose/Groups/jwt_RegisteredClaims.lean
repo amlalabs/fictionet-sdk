@@ -31,4 +31,27 @@ structure jwt.RegisteredClaims where
   iat : Option json.Span
   jti : Option json.Span
 
+/-- [fictionet_proto_jose::jwt::{impl core::clone::Clone for fictionet_proto_jose::jwt::RegisteredClaims}::clone]:
+    Source: 'protocols/jose/src/jwt.rs'
+    Visibility: public -/
+def jwt.RegisteredClaims.Insts.CoreCloneClone.clone
+  (self : jwt.RegisteredClaims) : Result jwt.RegisteredClaims := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::clone::Clone for fictionet_proto_jose::jwt::RegisteredClaims}]
+    Source: 'protocols/jose/src/jwt.rs' -/
+@[reducible]
+def jwt.RegisteredClaims.Insts.CoreCloneClone : core.clone.Clone
+  jwt.RegisteredClaims := {
+  clone := jwt.RegisteredClaims.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_jose::jwt::{impl core::marker::Copy for fictionet_proto_jose::jwt::RegisteredClaims}]
+    Source: 'protocols/jose/src/jwt.rs' -/
+@[reducible]
+def jwt.RegisteredClaims.Insts.CoreMarkerCopy : core.marker.Copy
+  jwt.RegisteredClaims := {
+  cloneInst := jwt.RegisteredClaims.Insts.CoreCloneClone
+}
+
 end fictionet_proto_jose
