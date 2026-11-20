@@ -138,6 +138,31 @@ fn structured_binary_and_request_context() {
     );
 }
 
+/// RFC 9421 §2.1: an obsolete fold (`OWS CRLF RWS`, RFC 9112 §5.2) becomes one
+/// SP, in plain and in `bs` values. The first field is the RFC's own example.
+#[test]
+fn obsolete_folds_become_one_space() {
+    let mut fixture = Fixture::default();
+    fixture.field(b"X-Obs-Fold-Header", b"Obsolete\r\n    line folding.", None);
+    fixture.field(b"Before", b"a \t\r\n b", None);
+    fixture.field(b"Twice", b"a\r\n \r\n\tb", None);
+    let request = fixture.request();
+    let mut out = [0; 256];
+    assert_eq!(
+        base(
+            b"sig=(\"x-obs-fold-header\" \"before\" \"before\";bs \"twice\")",
+            fixture.context(Message::Request(request)),
+            &mut out
+        ),
+        Ok(b"\"x-obs-fold-header\": Obsolete line folding.\n\
+           \"before\": a b\n\
+           \"before\";bs: :YSBi:\n\
+           \"twice\": a  b\n\
+           \"@signature-params\": (\"x-obs-fold-header\" \"before\" \"before\";bs \"twice\")"
+            .as_slice())
+    );
+}
+
 #[test]
 fn query_values_and_duplicate_names() {
     let mut fixture = Fixture::default();
@@ -200,7 +225,10 @@ fn signature_codec_pairs_values_by_label() {
     let len = write_signature(b"sig", &[0, 1], &mut out).unwrap();
     assert_eq!(&out[..len], b"sig=:AAE=:");
     assert!(parse_signature(b"sig=:AQID:, sig=://4=:", &mut nodes).is_err());
-    assert!(parse_signature(b"sig=:AQID:;tag=\"x\"", &mut nodes).is_err());
+    let extended = parse_signature(b"sig=:AQID:;tag=\"x\"", &mut nodes).unwrap();
+    let len = extended.get(b"sig", &mut out).unwrap();
+    assert_eq!(&out[..len], &[1, 2, 3]);
+    assert!(parse_signature(b"sig=\"AQID\"", &mut nodes).is_err());
     assert_eq!(
         write_signature(b"Sig", &[0, 1], &mut out),
         Err(Error::Invalid)

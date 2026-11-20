@@ -239,6 +239,34 @@ fn jwk_requires_ed25519_algorithm() {
 }
 
 #[test]
+fn jwk_with_both_use_and_key_ops_is_refused() {
+    let jwk = str::from_utf8(JWK).unwrap();
+    let only_use = jwk.replace(r#""kid":"key-one""#, r#""use":"sig""#);
+    let only_operations = jwk.replace(r#""kid":"key-one""#, r#""key_ops":["verify"]"#);
+    let both = jwk.replace(r#""kid":"key-one""#, r#""use":"enc","key_ops":["verify"]"#);
+    let agreeing = jwk.replace(r#""kid":"key-one""#, r#""use":"sig","key_ops":["verify"]"#);
+    let key = decode_public_jwk::<16>(JWK, LIMITS).unwrap();
+    assert_eq!(
+        decode_public_jwk::<16>(only_use.as_bytes(), LIMITS),
+        Ok(key)
+    );
+    assert_eq!(
+        decode_public_jwk::<16>(only_operations.as_bytes(), LIMITS),
+        Ok(key)
+    );
+    for refused in [both, agreeing] {
+        assert_eq!(
+            decode_public_jwk::<16>(refused.as_bytes(), LIMITS),
+            Err(Error::Key)
+        );
+        assert!(matches!(
+            decode_jwk::<16>(refused.as_bytes(), LIMITS),
+            Err(Error::Key)
+        ));
+    }
+}
+
+#[test]
 fn capacity_and_base64_tail_are_bounded() {
     let wire = wire();
     assert_eq!(

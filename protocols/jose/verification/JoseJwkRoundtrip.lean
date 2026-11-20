@@ -861,7 +861,7 @@ private theorem decode_emitted_jwk {source : Slice U8} {key : jwk.PublicJwk}
   have grammar : JwkGrammar base64url members key.x.val none := by
     rw [interpreted]
     have certain : key.x.val.length = 32 := by simp
-    refine ⟨?_, rfl, rfl, rfl, certain, rfl, rfl⟩
+    refine ⟨?_, rfl, rfl, rfl, certain, rfl, Or.inl rfl, rfl⟩
     change [utf8 "alg", utf8 "crv", utf8 "kty", utf8 "x"].Nodup
     decide
   have agreement := snapshot_ascii_agreement parsed rootFound rfl first chain ancestry distinct
@@ -870,7 +870,7 @@ private theorem decode_emitted_jwk {source : Slice U8} {key : jwk.PublicJwk}
     members _ agreement copies shared_decodes64 key.x.val none grammar
   let seedField := Array.to_slice (Aeneas.Std.Array.make 1#usize [100#u8])
   obtain ⟨seed, checkSeed, meaning⟩ := agreement.member seedField (IsAscii.of_all (by decide))
-  have noSeed : lookup (utf8 "d") members = none := grammar.2.2.2.2.2.2
+  have noSeed : lookup (utf8 "d") members = none := grammar.2.2.2.2.2.2.2
   have spelling : seedField.val = utf8 "d" := by decide
   rw [spelling, show children.map (fun entry => (spanText source entry.2.name, headerValue doc source entry.1)) = members from rfl,
     noSeed] at meaning

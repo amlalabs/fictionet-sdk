@@ -27,10 +27,37 @@ def signature.value.ows (value : Std.U8) : Result Bool := do
   | 9#uscalar => ok true
   | _ => ok false
 
+/-- [fictionet_proto_httpsig::signature::value::ows_start]: loop 0:
+    Source: 'protocols/httpsig/src/signature/value.rs' -/
+@[rust_loop]
+def signature.value.ows_start_loop
+  (value : Slice Std.U8) (left : Std.Usize) (right : Std.Usize) :
+  Result Std.Usize
+  := do
+  if left < right
+  then
+    let i ← right - 1#usize
+    let i1 ← Slice.index_usize value i
+    let b ← signature.value.ows i1
+    if b
+    then signature.value.ows_start_loop value left i
+    else ok right
+  else ok right
+partial_fixpoint
+
+/-- [fictionet_proto_httpsig::signature::value::ows_start]:
+    Source: 'protocols/httpsig/src/signature/value.rs' -/
+@[reducible]
+def signature.value.ows_start
+  (value : Slice Std.U8) (left : Std.Usize) (right : Std.Usize) :
+  Result Std.Usize
+  := do
+  signature.value.ows_start_loop value left right
+
 /-- [fictionet_proto_httpsig::signature::value::trim]: loop 0:
     Source: 'protocols/httpsig/src/signature/value.rs' -/
 @[rust_loop]
-def signature.value.trim_loop0
+def signature.value.trim_loop
   (value : Slice Std.U8) (left : Std.Usize) (right : Std.Usize) :
   Result Std.Usize
   := do
@@ -41,37 +68,19 @@ def signature.value.trim_loop0
     if b
     then
       let left1 ← left + 1#usize
-      signature.value.trim_loop0 value left1 right
+      signature.value.trim_loop value left1 right
     else ok left
   else ok left
-partial_fixpoint
-
-/-- [fictionet_proto_httpsig::signature::value::trim]: loop 1:
-    Source: 'protocols/httpsig/src/signature/value.rs' -/
-@[rust_loop]
-def signature.value.trim_loop1
-  (value : Slice Std.U8) (left : Std.Usize) (right : Std.Usize) :
-  Result Std.Usize
-  := do
-  if left < right
-  then
-    let i ← right - 1#usize
-    let i1 ← Slice.index_usize value i
-    let b ← signature.value.ows i1
-    if b
-    then signature.value.trim_loop1 value left i
-    else ok right
-  else ok right
 partial_fixpoint
 
 /-- [fictionet_proto_httpsig::signature::value::trim]:
     Source: 'protocols/httpsig/src/signature/value.rs' -/
 def signature.value.trim (value : Slice Std.U8) : Result (Slice Std.U8) := do
   let right := Slice.len value
-  let left ← signature.value.trim_loop0 value 0#usize right
-  let right1 ← signature.value.trim_loop1 value left right
+  let left ← signature.value.trim_loop value 0#usize right
+  let i ← signature.value.ows_start value left right
   core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
-    Std.U8) value { start := left, «end» := right1 }
+    Std.U8) value { start := left, «end» := i }
 
 /-- [fictionet_proto_httpsig::signature::value::obs_fold_end]: loop 0:
     Source: 'protocols/httpsig/src/signature/value.rs' -/

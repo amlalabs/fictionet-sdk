@@ -49,10 +49,7 @@ def signature.validate_signatures_loop
         | sf.Bare.Date _ => ok false
         | sf.Bare.Display _ => ok false
     if b
-    then
-      if entry.params != sf.NONE
-      then ok (core.result.Result.Err signature.Error.Invalid)
-      else signature.validate_signatures_loop nodes entry.next
+    then signature.validate_signatures_loop nodes entry.next
     else ok (core.result.Result.Err signature.Error.Invalid)
 partial_fixpoint
 
