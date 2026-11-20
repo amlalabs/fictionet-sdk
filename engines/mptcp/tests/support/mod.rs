@@ -5,8 +5,8 @@
 //! RFC text rather than from the engine.
 
 use fictionet_codec::Emit;
-use fictionet_codec::layout::Source;
 use fictionet_codec::parse::{Bytewise, Fed, Parse};
+use fictionet_core::Source;
 use fictionet_proto_mptcp::mptcp::{Error, MptcpOption};
 use fictionet_proto_tcp::tcp::{self, Header, OptionEvent, Options, TcpOption};
 
