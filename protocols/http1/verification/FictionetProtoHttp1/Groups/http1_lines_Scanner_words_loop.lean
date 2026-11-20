@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_part
-public import FictionetProtoHttp1.Groups.http1_class_scan_by_loop
+public import FictionetProtoHttp1.Groups.http1_class_in_lanes_loop
 public import FictionetProtoHttp1.Groups.http1_class_NotSp
 public import FictionetProtoHttp1.Groups.http1_lines_Phase
 public import FictionetProtoHttp1.Groups.http1_lines_Row
