@@ -225,20 +225,28 @@ impl Wake for Delay {
     }
 }
 
-/// Adds one to everything going up.
-struct AddOne;
+/// An adapter written by hand: it passes every item on as it is.
+struct Plain;
 
-impl Adapter for AddOne {
+impl Adapter for Plain {
     type LowerGives = u32;
     type UpperTakes = u32;
     type UpperGives = u32;
     type LowerTakes = u32;
 
     fn up(item: u32) -> u32 {
-        item + 1
+        item
     }
 
     fn down(item: u32) -> u32 {
+        item
+    }
+
+    fn up_ref(item: &Up<u32>) -> &Up<u32> {
+        item
+    }
+
+    fn down_ref(item: &Down<u32>) -> &Down<u32> {
         item
     }
 }
@@ -251,7 +259,7 @@ const fn nothing() -> FromIter<core::iter::Empty<Up<u32>>> {
 fn items_cross_three_layers_both_ways_in_one_step() {
     // No annotation: `new` finds the item types from the machines.
     let relays = Stack::new(Relay::default(), Relay::default());
-    let mut stack = Stack::with_adapter(relays, Echo::default(), &AddOne);
+    let mut stack = Stack::with_adapter(relays, Echo::default(), &Plain);
     let mut wire = FromIter([Up(7u32)].into_iter());
 
     let now = Time(3);
@@ -261,10 +269,7 @@ fn items_cross_three_layers_both_ways_in_one_step() {
     let Some(Down(back)) = Source::<Down<u32>>::next(&mut stack) else {
         panic!("the echo's answer reached the bottom of the stack");
     };
-    assert_eq!(
-        back, 8,
-        "the item went up through AddOne and came back down"
-    );
+    assert_eq!(back, 7, "the item went up and came back down");
     assert_eq!(
         stack.lower().lower().passed,
         2,

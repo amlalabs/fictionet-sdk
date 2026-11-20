@@ -3,8 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Down
+public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.stack_Up
+public import FictionetCore.Groups.Source_skip_default
+public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Holds
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,8 +32,8 @@ namespace fictionet_core
 /-- [fictionet_core::stack::example::Evens]
     Source: 'core/src/stack/example.rs' -/
 structure stack.example.Evens where
-  up : Option Std.U8
-  down : Option Std.U8
+  up : Option (stack.Up Std.U8)
+  down : Option (stack.Down Std.U8)
 
 /-- [fictionet_core::stack::example::{fictionet_core::stack::example::Evens}::new]:
     Source: 'core/src/stack/example.rs' -/
@@ -48,13 +52,14 @@ def stack.example.Evens.Insts.Fictionet_coreSMUpU8.step
   if b
   then ok (none, self, inputs)
   else
-    let (o, inputs1) ← SourceIUpU8Inst.next inputs
+    let o ← SourceIUpU8Inst.front inputs
     match o with
-    | none => ok (none, self, inputs1)
-    | some u =>
-      let i ← lift (u &&& 1#u8)
+    | none => ok (none, self, inputs)
+    | some item =>
+      let inputs1 ← SourceIUpU8Inst.discard inputs
+      let i ← lift (item &&& 1#u8)
       if i = 0#u8
-      then ok (some now, { self with up := (some u) }, inputs1)
+      then ok (some now, { self with up := (some item) }, inputs1)
       else ok (some now, self, inputs1)
 
 /-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::SM<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}]
@@ -78,10 +83,12 @@ def stack.example.Evens.Insts.Fictionet_coreSMDownU8.step
   if b
   then ok (none, self, inputs)
   else
-    let (o, inputs1) ← SourceIDownU8Inst.next inputs
+    let o ← SourceIDownU8Inst.front inputs
     match o with
-    | none => ok (none, self, inputs1)
-    | some d => ok (some now, { self with down := (some d) }, inputs1)
+    | none => ok (none, self, inputs)
+    | some item =>
+      let inputs1 ← SourceIDownU8Inst.discard inputs
+      ok (some now, { self with down := (some item) }, inputs1)
 
 /-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::SM<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}]
     Source: 'core/src/stack/example.rs' -/
@@ -90,6 +97,157 @@ def stack.example.Evens.Insts.Fictionet_coreSMDownU8 : SM stack.example.Evens
   (stack.Down Std.U8) := {
   step := fun {I : Type} (SourcePDownU8Inst : Source I (stack.Down Std.U8)) =>
     stack.example.Evens.Insts.Fictionet_coreSMDownU8.step SourcePDownU8Inst
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}::discard]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Evens.Insts.Fictionet_coreSourceUpU8.discard
+  (self : stack.example.Evens) : Result stack.example.Evens := do
+  ok { self with up := none }
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}::front]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Evens.Insts.Fictionet_coreSourceUpU8.front
+  (self : stack.example.Evens) : Result (Option (stack.Up Std.U8)) := do
+  match self.up with
+  | none => ok none
+  | some _ => ok self.up
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}::next]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Evens.Insts.Fictionet_coreSourceUpU8.next
+  (self : stack.example.Evens) :
+  Result ((Option (stack.Up Std.U8)) × stack.example.Evens)
+  := do
+  let (o, o1) := core.option.Option.take self.up
+  ok (o, { self with up := o1 })
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Evens.Insts.Fictionet_coreSourceUpU8 : Source
+  stack.example.Evens (stack.Up Std.U8) := {
+  next := stack.example.Evens.Insts.Fictionet_coreSourceUpU8.next
+  ready := Source.ready.default (stack.Up Std.U8)
+  skip := Source.skip.default (stack.Up Std.U8)
+  front := stack.example.Evens.Insts.Fictionet_coreSourceUpU8.front
+  discard := stack.example.Evens.Insts.Fictionet_coreSourceUpU8.discard
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}::discard]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Evens.Insts.Fictionet_coreSourceDownU8.discard
+  (self : stack.example.Evens) : Result stack.example.Evens := do
+  ok { self with down := none }
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}::front]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Evens.Insts.Fictionet_coreSourceDownU8.front
+  (self : stack.example.Evens) : Result (Option (stack.Down Std.U8)) := do
+  match self.down with
+  | none => ok none
+  | some _ => ok self.down
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}::next]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Evens.Insts.Fictionet_coreSourceDownU8.next
+  (self : stack.example.Evens) :
+  Result ((Option (stack.Down Std.U8)) × stack.example.Evens)
+  := do
+  let (o, o1) := core.option.Option.take self.down
+  ok (o, { self with down := o1 })
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Evens.Insts.Fictionet_coreSourceDownU8 : Source
+  stack.example.Evens (stack.Down Std.U8) := {
+  next := stack.example.Evens.Insts.Fictionet_coreSourceDownU8.next
+  ready := Source.ready.default (stack.Down Std.U8)
+  skip := Source.skip.default (stack.Down Std.U8)
+  front := stack.example.Evens.Insts.Fictionet_coreSourceDownU8.front
+  discard := stack.example.Evens.Insts.Fictionet_coreSourceDownU8.discard
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}::room]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Evens.Insts.Fictionet_coreRoomUpU8.room
+  (self : stack.example.Evens) : Result Bool := do
+  ok (core.option.Option.is_none self.up)
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Evens.Insts.Fictionet_coreRoomUpU8 : Room stack.example.Evens
+  (stack.Up Std.U8) := {
+  room := stack.example.Evens.Insts.Fictionet_coreRoomUpU8.room
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}::room]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Evens.Insts.Fictionet_coreRoomDownU8.room
+  (self : stack.example.Evens) : Result Bool := do
+  ok (core.option.Option.is_none self.down)
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Evens.Insts.Fictionet_coreRoomDownU8 : Room
+  stack.example.Evens (stack.Down Std.U8) := {
+  room := stack.example.Evens.Insts.Fictionet_coreRoomDownU8.room
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Holds<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}::holds]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Evens.Insts.Fictionet_coreHoldsUpU8.holds
+  (self : stack.example.Evens) : Result Bool := do
+  ok (core.option.Option.is_some self.up)
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Holds<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Evens}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Evens.Insts.Fictionet_coreHoldsUpU8 : Holds
+  stack.example.Evens (stack.Up Std.U8) := {
+  holds := stack.example.Evens.Insts.Fictionet_coreHoldsUpU8.holds
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Holds<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}::holds]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Evens.Insts.Fictionet_coreHoldsDownU8.holds
+  (self : stack.example.Evens) : Result Bool := do
+  ok (core.option.Option.is_some self.down)
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Holds<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Evens.Insts.Fictionet_coreHoldsDownU8 : Holds
+  stack.example.Evens (stack.Down Std.U8) := {
+  holds := stack.example.Evens.Insts.Fictionet_coreHoldsDownU8.holds
+}
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Wake for fictionet_core::stack::example::Evens}::wake]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Evens.Insts.Fictionet_coreWake.wake
+  (self : stack.example.Evens) : Result (Option Time) := do
+  ok none
+
+/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Wake for fictionet_core::stack::example::Evens}]
+    Source: 'core/src/stack/example.rs' -/
+@[reducible]
+def stack.example.Evens.Insts.Fictionet_coreWake : Wake stack.example.Evens
+  := {
+  wake := stack.example.Evens.Insts.Fictionet_coreWake.wake
 }
 
 end fictionet_core

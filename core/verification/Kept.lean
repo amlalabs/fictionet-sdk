@@ -136,6 +136,7 @@ theorem SourceRefines.inv {T : Type} {src : Source S T} {O : Outlet A T} {Inv : 
     obtain ⟨o, s', a', e, g, r'⟩ := h.next s a r
     exact ⟨o, s', a', e, g, r', keep i g⟩
   ready s a r := h.ready s a r.1
+  front s a r := h.front s a r.1
 
 /-- A translated source that meets an outlet meets the kept outlet, when
 the relation holds `Inv`. -/
@@ -146,6 +147,7 @@ theorem SourceRefines.kept {T : Type} {src : Source S T} {O : Outlet A T} {Inv :
     obtain ⟨o, s', a', e, g, r'⟩ := h.next s a r
     exact ⟨o, s', a', e, ⟨inv r, g⟩, r'⟩
   ready := h.ready
+  front := h.front
 
 /-- A translated step that meets a spec's step meets it over the relation
 that also holds the invariant, when the step keeps it. -/

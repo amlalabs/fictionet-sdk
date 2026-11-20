@@ -6,6 +6,8 @@ public import FictionetCore.Groups.byte_stream_service_ReceiveEnd
 public import FictionetCore.Groups.byte_stream_pipe_Second
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.stack_Up
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
 @[expose] public section
@@ -91,6 +93,10 @@ def byte_stream.pipe.Pipe.Insts.Fictionet_coreSourceUpSecondEvent {B : Type _}
   ready := Source.ready.default (stack.Up (byte_stream.pipe.Second
     (byte_stream.service.Event B)))
   skip := Source.skip.default (stack.Up (byte_stream.pipe.Second
+    (byte_stream.service.Event B)))
+  front := Source.front.default (stack.Up (byte_stream.pipe.Second
+    (byte_stream.service.Event B)))
+  discard := Source.discard.default (stack.Up (byte_stream.pipe.Second
     (byte_stream.service.Event B)))
 }
 

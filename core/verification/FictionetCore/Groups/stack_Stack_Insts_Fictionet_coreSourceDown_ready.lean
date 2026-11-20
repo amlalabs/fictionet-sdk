@@ -4,12 +4,13 @@ public import Aeneas
 public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.stack_example_Evens
-public import FictionetCore.Groups.stack_Down_constructor
 public import FictionetCore.Groups.stack_example_Slot
-public import FictionetCore.Groups.stack_example_Clear
+public import FictionetCore.Groups.stack_example_Direct
 public import FictionetCore.Groups.stack_Side
 public import FictionetCore.Groups.stack_Convert
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_next
+public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_discard
+public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_front
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_skip
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -50,6 +51,8 @@ def stack.Stack.Insts.Fictionet_coreSourceDown {O : Type _} {L : Type _} (U :
   next := stack.Stack.Insts.Fictionet_coreSourceDown.next SourceLDownInst
   ready := stack.Stack.Insts.Fictionet_coreSourceDown.ready SourceLDownInst
   skip := stack.Stack.Insts.Fictionet_coreSourceDown.skip SourceLDownInst
+  front := stack.Stack.Insts.Fictionet_coreSourceDown.front SourceLDownInst
+  discard := stack.Stack.Insts.Fictionet_coreSourceDown.discard SourceLDownInst
 }
 
 /-- [fictionet_core::stack::example::down]:
@@ -57,10 +60,10 @@ def stack.Stack.Insts.Fictionet_coreSourceDown {O : Type _} {L : Type _} (U :
 def stack.example.down
   (layers : stack.Stack (stack.Stack stack.example.Evens stack.example.Slot
   (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)) stack.example.Slot
-  stack.example.Clear) :
+  stack.example.Direct) :
   Result ((Option (stack.Down Std.U8)) × (stack.Stack (stack.Stack
     stack.example.Evens stack.example.Slot (stack.Convert Std.U8 Std.U8 Std.U8
-    Std.U8)) stack.example.Slot stack.example.Clear))
+    Std.U8)) stack.example.Slot stack.example.Direct))
   := do
   stack.Stack.Insts.Fictionet_coreSourceDown.next
     (stack.Stack.Insts.Fictionet_coreSourceDown stack.example.Slot

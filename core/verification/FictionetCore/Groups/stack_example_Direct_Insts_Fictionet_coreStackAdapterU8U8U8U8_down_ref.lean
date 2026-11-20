@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.stack_Down
-public import FictionetCore.Groups.Holds
-public import FictionetCore.Groups.stack_example_Evens
+public import FictionetCore.Groups.stack_example_Direct
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,19 +23,11 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
-/-- [fictionet_core::stack::example::{impl fictionet_core::Holds<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}::holds]:
+/-- [fictionet_core::stack::example::{impl fictionet_core::stack::Adapter<u8, u8, u8, u8> for fictionet_core::stack::example::Direct}::down_ref]:
     Source: 'core/src/stack/example.rs'
     Visibility: public -/
-def stack.example.Evens.Insts.Fictionet_coreHoldsDownU8.holds
-  (self : stack.example.Evens) : Result Bool := do
-  ok (core.option.Option.is_some self.down)
-
-/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Holds<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}]
-    Source: 'core/src/stack/example.rs' -/
-@[reducible]
-def stack.example.Evens.Insts.Fictionet_coreHoldsDownU8 : Holds
-  stack.example.Evens (stack.Down Std.U8) := {
-  holds := stack.example.Evens.Insts.Fictionet_coreHoldsDownU8.holds
-}
+def stack.example.Direct.Insts.Fictionet_coreStackAdapterU8U8U8U8.down_ref
+  (item : stack.Down Std.U8) : Result (stack.Down Std.U8) := do
+  ok item
 
 end fictionet_core

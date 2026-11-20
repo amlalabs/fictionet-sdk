@@ -15,6 +15,8 @@ public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsDown_hold
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsUp_holds
 public import FictionetCore.Groups.stack_due
 public import FictionetCore.Groups.stack_SourceSideDown_next_closure
+public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreSourceUp_discard
+public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreSourceUp_front
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -108,6 +110,10 @@ def stack.Side.Insts.Fictionet_coreSourceUp {M : Type _} {A : Type _}
     SourceMUpInst
   ready := Source.ready.default (stack.Up Clause0_UpperTakes)
   skip := Source.skip.default (stack.Up Clause0_UpperTakes)
+  front := stack.Side.Insts.Fictionet_coreSourceUp.front AdapterInst
+    SourceMUpInst
+  discard := stack.Side.Insts.Fictionet_coreSourceUp.discard AdapterInst
+    SourceMUpInst
 }
 
 /-- [fictionet_core::stack::{impl fictionet_core::SM<fictionet_core::stack::Down<I>> for fictionet_core::stack::Stack<L, U, A>}::step]:

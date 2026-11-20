@@ -32,17 +32,42 @@ pub trait Adapter {
     fn up(item: Self::LowerGives) -> Self::UpperTakes;
     /// Turns an item the upper gives into one the lower takes.
     fn down(item: Self::UpperGives) -> Self::LowerTakes;
+
+    /// The item the upper takes, read inside the item the lower gives,
+    /// where that one sits. It is the item `up` would make.
+    fn up_ref(item: &Up<Self::LowerGives>) -> &Up<Self::UpperTakes>;
+    /// The item the lower takes, read inside the item the upper gives,
+    /// where that one sits. It is the item `down` would make.
+    fn down_ref(item: &Down<Self::UpperGives>) -> &Down<Self::LowerTakes>;
 }
 
-/// The adapter `Stack::new` uses: it converts with `From`. `LG` is what the
-/// lower gives, `UT` what the upper takes, `UG` what the upper gives, and
-/// `LT` what the lower takes.
+/// A `T` held inside a value, read where it sits. Every value holds
+/// itself.
+pub trait Part<T> {
+    /// The `T` inside `self`.
+    fn part(&self) -> &T;
+}
+
+impl<T> Part<T> for T {
+    fn part(&self) -> &T {
+        self
+    }
+}
+
+/// The adapter `Stack::new` uses.
+///
+/// It converts with `From` when an item is moved out, and reads with `Part`
+/// when an item is read in place. `LG` is what the lower gives, `UT` what
+/// the upper takes, `UG` what the upper gives, and `LT` what the lower
+/// takes.
 pub struct Convert<LG, UT, UG, LT>(PhantomData<(LG, UT, UG, LT)>);
 
 impl<LG, UT, UG, LT> Adapter for Convert<LG, UT, UG, LT>
 where
     UT: From<LG>,
     LT: From<UG>,
+    Up<LG>: Part<Up<UT>>,
+    Down<UG>: Part<Down<LT>>,
 {
     type LowerGives = LG;
     type UpperTakes = UT;
@@ -55,6 +80,14 @@ where
 
     fn down(item: UG) -> LT {
         LT::from(item)
+    }
+
+    fn up_ref(item: &Up<LG>) -> &Up<UT> {
+        item.part()
+    }
+
+    fn down_ref(item: &Down<UG>) -> &Down<LT> {
+        item.part()
     }
 }
 
@@ -72,6 +105,18 @@ where
     fn next(&mut self) -> Option<Up<A::UpperTakes>> {
         self.machine.next().map(|Up(item)| Up(A::up(item)))
     }
+
+    fn front(&self) -> Option<&Up<A::UpperTakes>> {
+        // `Option::map` whose closure returns a borrow stops Aeneas.
+        match self.machine.front() {
+            Some(item) => Some(A::up_ref(item)),
+            None => None,
+        }
+    }
+
+    fn discard(&mut self) {
+        self.machine.discard();
+    }
 }
 
 impl<M, A> Source<Down<A::LowerTakes>> for Side<M, A>
@@ -81,6 +126,17 @@ where
 {
     fn next(&mut self) -> Option<Down<A::LowerTakes>> {
         self.machine.next().map(|Down(item)| Down(A::down(item)))
+    }
+
+    fn front(&self) -> Option<&Down<A::LowerTakes>> {
+        match self.machine.front() {
+            Some(item) => Some(A::down_ref(item)),
+            None => None,
+        }
+    }
+
+    fn discard(&mut self) {
+        self.machine.discard();
     }
 }
 
@@ -230,6 +286,14 @@ where
     fn skip(&mut self, n: usize) {
         self.upper.machine.skip(n);
     }
+
+    fn front(&self) -> Option<&Up<O>> {
+        self.upper.machine.front()
+    }
+
+    fn discard(&mut self) {
+        self.upper.machine.discard();
+    }
 }
 
 /// Downward: what the lower machine gives down.
@@ -247,6 +311,14 @@ where
 
     fn skip(&mut self, n: usize) {
         self.lower.machine.skip(n);
+    }
+
+    fn front(&self) -> Option<&Down<O>> {
+        self.lower.machine.front()
+    }
+
+    fn discard(&mut self) {
+        self.lower.machine.discard();
     }
 }
 

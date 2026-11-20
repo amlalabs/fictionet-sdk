@@ -57,6 +57,8 @@ package coreProofs where
 
 @[default_target] lean_lib Stack
 
+@[default_target] lean_lib InPlace
+
 @[default_target] lean_lib Fork
 
 @[default_target] lean_lib Liveness

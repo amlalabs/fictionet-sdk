@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
 @[expose] public section
@@ -51,6 +53,8 @@ def FromIter.Insts.Fictionet_coreSource {I : Type _} {Clause0_Item : Type _}
     coreitertraitsiteratorIteratorInst
   ready := Source.ready.default Clause0_Item
   skip := Source.skip.default Clause0_Item
+  front := Source.front.default Clause0_Item
+  discard := Source.discard.default Clause0_Item
 }
 
 end fictionet_core
