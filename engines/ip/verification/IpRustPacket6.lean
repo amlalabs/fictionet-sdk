@@ -436,6 +436,13 @@ theorem fragment6_goes {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
     · exact .inl (fragment6_inconsistentDrop bytes laws call kept queueable fits r found live
         (fun old mem => (apart old mem).1) ends)
 
+/-- The spec state the walk stands in keeps the sent history. -/
+theorem released6_sent {Q S F H : Usize} {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine}
+    {released : receive6.Released S} (rs : Released6 s m released m1) :
+    m1.sent = m.sent := by
+  obtain ⟨-, -, ks, -, rfl⟩ := rs
+  rw [fold_put_none]
+
 /-! ## Every turn of the walk -/
 
 /-- One turn of the walk of an IPv6 packet: `step6` reads the next header
@@ -446,7 +453,8 @@ theorem step6_goes {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
     (kept : IpSpec.Kept (conf s.config Q S F H) m)
     (arms : ∀ (t : engine.Ip B Q S F H) (mt : IpSpec.Machine), Rel bytes t mt →
-      t.next_serial = s.next_serial → mt.pathMtu = m.pathMtu → Dispatch6Arms bytes inst t mt)
+      t.next_serial = s.next_serial → mt.pathMtu = m.pathMtu → mt.sent = m.sent →
+        Dispatch6Arms bytes inst t mt)
     (rows : Fragment6Open bytes inst s m) :
     Step6Goes bytes inst s m := by
   intro p0 lm packet at_ released ⟨m1, w, rs, fewer⟩
@@ -459,10 +467,11 @@ theorem step6_goes {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     refine .inl (step6_upper bytes laws s m m1 rel p0 lm packet at_ released w _ _ wkv.symm
       fun pr pos inp => ?_)
     rcases Nat.lt_or_ge released.count.val 2 with small | many
-    · exact arms s m rel rfl rfl m1 released rs small packet at_ pr pos inp
+    · exact arms s m rel rfl rfl rfl m1 released rs small packet at_ pr pos inp
     · exact dispatch6_many bytes inst s m m1 rel released rs many packet at_ pr pos inp
         fun t relt freed => arms t m1 relt
           (by obtain ⟨l, ch, f, v, rfl⟩ := freed; rfl) (released6_pathMtu rs)
+          (released6_sent rs)
   | NoNext =>
     exact .inl (step6_quiet bytes laws s m m1 rel p0 lm packet at_ released w rs
       (.inl wkv.symm))
@@ -524,10 +533,21 @@ theorem echo6_arm {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
 
 /-! ## The step theorem, over the open rows -/
 
+/-- The Packet Too Big arm with discovery on, at any engine related to a
+spec state whose kept sent packets fit the history's room (`Kept.sentLength`)
+and whose Path MTU rows are normalized (`Kept.pathNormal`). -/
+def TooBig6Arm {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft) : Prop :=
+  ∀ (t : engine.Ip B Q S F H) (mt : IpSpec.Machine), Rel bytes t mt →
+    (∀ p ∈ mt.sent, p.bytes.length ≤ IpSpec.quoteRoom p.ipv6) →
+    (∀ e ∈ mt.pathMtu, IpSpec.routeTos e.ipv6 e.tos = e.tos) →
+    Icmp6Arm bytes inst t mt (fun b => byteAt b 0 = 2 ∧
+      (conf t.config Q S F H).discover6 = true)
+
 /-- `packet6` takes every IPv6 packet and is a spec step, with the Echo
-Request to a jumbogram (`Echo6Jumbo`), the Packet Too Big arm (`Icmp6Arm`)
-and the open row of a Fragment header (`Fragment6Open`) taken as given. Two
-or more completed reassemblies on the way are `IpRustNested6`'s. -/
+Request to a jumbogram (`Echo6Jumbo`), the Packet Too Big arm
+(`TooBig6Arm`) and the open row of a Fragment header (`Fragment6Open`)
+taken as given. Two or more completed reassemblies on the way are
+`IpRustNested6`'s. -/
 theorem packet6_refines_of_open {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
@@ -535,17 +555,17 @@ theorem packet6_refines_of_open {Draft : Type} {draft : Draft → List U8} {Q S 
     (serial : s.next_serial.val + 1 < 2 ^ 64)
     (jumbo6 : ∀ (t : engine.Ip B Q S F H) (mt : IpSpec.Machine), Rel bytes t mt →
       Echo6Jumbo bytes inst t mt)
-    (tooBig6 : ∀ (t : engine.Ip B Q S F H) (mt : IpSpec.Machine), Rel bytes t mt →
-      Icmp6Arm bytes inst t mt (fun b => byteAt b 0 = 2 ∧
-        (conf t.config Q S F H).discover6 = true))
+    (tooBig6 : TooBig6Arm bytes (Q := Q) (S := S) (F := F) (H := H) inst)
     (rows : Fragment6Open bytes inst s m) :
     ∃ s', receive6.Ip.packet6 inst s b group = ok (true, s') ∧
       LowerStep bytes s m (.packet6 (octets (bytes b)) group) s' :=
   packet6_of_steps bytes laws s m rel
     (step6_goes bytes laws s m rel kept
-      (fun t mt relt hserial hpath => dispatch6_arms bytes laws t mt relt
+      (fun t mt relt hserial hpath hsent => dispatch6_arms bytes laws t mt relt
         (by rw [hserial]; exact serial) (by rw [hpath]; exact kept.pathNormal)
-        (echo6_arm bytes laws t mt relt (jumbo6 t mt relt)) (tooBig6 t mt relt)) rows)
+        (echo6_arm bytes laws t mt relt (jumbo6 t mt relt))
+        (tooBig6 t mt relt (by rw [hsent]; exact kept.sentLength)
+          (by rw [hpath]; exact kept.pathNormal))) rows)
     b group
 
 end Packet6
@@ -562,3 +582,4 @@ end IpRust
 #print axioms IpRust.step6_goes
 #print axioms IpRust.echo6_arm
 #print axioms IpRust.packet6_refines_of_open
+#print axioms IpRust.released6_sent
