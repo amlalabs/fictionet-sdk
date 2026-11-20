@@ -46,19 +46,57 @@ private theorem next_at_header (s : ip.ReadIpv4) (last : s.at.val + 1 = s.length
     apply UScalar.eq_of_val_eq
     simpa [last] using checked.2.1
 
+private theorem shl8 (x : U16) : x <<< 8#i32 = ok ⟨x.bv.shiftLeft 8⟩ := by
+  show UScalar.shiftLeft_IScalar x 8#i32 = _
+  rfl
+
+/-- The Total Length field of the header the parser keeps: octets 2 and 3,
+high first. -/
+def totalLength (s : ip.ReadIpv4) : Nat :=
+  s.header.val[2]!.val * 256 + s.header.val[3]!.val
+
+/-- A 16-bit field from its two octets, high first, as `finish_byte` builds
+it: the high octet shifted up eight, the low octet or-ed in. -/
+theorem be16_val (a b : U8) :
+    ((⟨(core.convert.num.FromU16U8.from a).bv.shiftLeft 8⟩ : U16) |||
+      core.convert.num.FromU16U8.from b).val = a.val * 256 + b.val := by
+  have ha' : a.bv.toNat < 256 := Nat.lt_of_lt_of_le a.bv.isLt (by norm_num)
+  have hb' : b.bv.toNat < 256 := Nat.lt_of_lt_of_le b.bv.isLt (by norm_num)
+  show ((a.bv.setWidth 16 <<< 8) ||| b.bv.setWidth 16).toNat = a.bv.toNat * 256 + b.bv.toNat
+  rw [BitVec.toNat_or, BitVec.toNat_shiftLeft, BitVec.toNat_setWidth, BitVec.toNat_setWidth,
+    Nat.mod_eq_of_lt (by omega : a.bv.toNat < 2 ^ 16),
+    Nat.mod_eq_of_lt (by omega : b.bv.toNat < 2 ^ 16),
+    Nat.mod_eq_of_lt (by rw [Nat.shiftLeft_eq]; omega : a.bv.toNat <<< 8 < 2 ^ 16),
+    ← Nat.shiftLeft_add_eq_or_of_lt (by omega : b.bv.toNat < 2 ^ 8), Nat.shiftLeft_eq]
+
+/-- An octet of the header the parser keeps, at a place inside it. -/
+theorem header_at (s : ip.ReadIpv4) (i : Usize) (h : i.val < 60) :
+    Array.index_usize s.header i = ok s.header.val[i.val]! := by
+  have hl : i.val < s.header.val.length := by simp; omega
+  simp only [Array.index_usize, Array.getElem?_Usize_eq, List.getElem?_eq_getElem hl,
+    getElem!_pos s.header.val i.val hl]
+
 /-- With a complete, framed header, the translated finish operation accepts
 exactly when the IPv4 wire checksum verifies over those header bytes. -/
 theorem ipv4_finish_checksum (s : ip.ReadIpv4) (last : s.at.val + 1 = s.length.val)
-    (fits : s.length.val ≤ 60) (total : s.length.val ≤ s.total.val)
+    (fits : s.length.val ≤ 60) (total : s.length.val ≤ totalLength s)
     (optionsDone : s.option_length = false) (optionBytes : s.option_left = 0#usize) :
     ip.ReadIpv4.finish_byte s ⦃ result =>
       (result.1 = .Ok () ↔ FictionetSpec.Ip.ChecksumVerifies
         (octets (s.header.val.take s.length.val))) ∧
       (result.1 = .Ok () → result.2.at = s.length ∧ result.2.done = true ∧
-        result.2.value.payload_length.val = s.total.val - s.length.val) ⦄ := by
+        result.2.payload_length.val = totalLength s - s.length.val) ⦄ := by
   have add := next_at_header s last
-  let wide := core.convert.num.FromUsizeU16.from s.total
-  have wideVal : wide.val = s.total.val := core.convert.num.FromUsizeU16.from_val_eq _
+  have i2 : Array.index_usize s.header 2#usize = ok s.header.val[2]! :=
+    header_at s 2#usize (by simp)
+  have i3 : Array.index_usize s.header 3#usize = ok s.header.val[3]! :=
+    header_at s 3#usize (by simp)
+  let field : U16 := (⟨(core.convert.num.FromU16U8.from s.header.val[2]!).bv.shiftLeft 8⟩ : U16) |||
+    core.convert.num.FromU16U8.from s.header.val[3]!
+  have fieldVal : field.val = totalLength s := be16_val _ _
+  let wide := core.convert.num.FromUsizeU16.from field
+  have wideVal : wide.val = totalLength s := by
+    rw [core.convert.num.FromUsizeU16.from_val_eq]; exact fieldVal
   have checked := Usize.checked_sub_bv_spec wide s.length
   cases subtract : Usize.checked_sub wide s.length with
   | none =>
@@ -69,8 +107,8 @@ theorem ipv4_finish_checksum (s : ip.ReadIpv4) (last : s.at.val + 1 = s.length.v
     unfold ip.ReadIpv4.finish_byte
     simp only [lift, add, bind_ok, core.option.Option.ok_or_some,
       core.result.Result.Insts.CoreOpsTry.branch, bne_self_eq_false, Bool.false_eq_true,
-      ite_false, optionsDone, optionBytes]
-    dsimp only [wide] at subtract
+      ite_false, optionsDone, optionBytes, i2, i3, shl8]
+    dsimp only [wide, field] at subtract
     simp only [subtract, core.option.Option.ok_or_some, bind_ok]
     have headerFits : s.length ≤ (Array.to_slice s.header).length := by
       have h := s.header.property
@@ -80,10 +118,10 @@ theorem ipv4_finish_checksum (s : ip.ReadIpv4) (last : s.at.val + 1 = s.length.v
     apply WP.spec_bind (checksum_verifies _)
     intro sum verified
     simp only [List.slice, Nat.sub_zero, List.drop_zero, Slice.from_val, Array.to_slice] at verified
-    have lengthEq : (UScalar.cast .U16 payload).val = s.total.val - s.length.val := by
+    have lengthEq : (UScalar.cast .U16 payload).val = totalLength s - s.length.val := by
       rw [UScalar.cast_val_eq, checked.2.1, wideVal]
       apply Nat.mod_eq_of_lt
-      have bound := s.total.hBounds
+      have bound : totalLength s < 65536 := by rw [← fieldVal]; exact field.hBounds
       scalar_tac
     split
     · rename_i bad
