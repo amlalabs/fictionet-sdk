@@ -85,7 +85,7 @@ theorem checksum_valid_spec (dsn : U64) (ssn : U32) (length : U16)
       ok (decide (MptcpSpec.dssChecksumValid ⟨dsn.bv⟩ ⟨ssn.bv⟩ ⟨length.bv⟩
         (payload.val.map fun b => ⟨b.bv⟩) ⟨value.bv⟩)) := by
   rw [Checksum.checksum_valid_words]
-  congr 1
+  apply congrArg ok
   rw [Bool.eq_iff_iff, decide_eq_true_iff, Checksum.accepts_iff]
   unfold MptcpSpec.dssChecksumValid
   have even : (Checksum.header dsn.val ssn.val length.val).length % 2 = 0 := by
