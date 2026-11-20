@@ -23,7 +23,7 @@ noncomputable section
 
 namespace fictionet_proto_ssh
 /-- Trait implementation: [fictionet_proto_ssh::ssh::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh::Boolean> for fictionet_proto_ssh::ssh::Boolean}]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh.rs' -/
+    Source: 'protocols/ssh/src/ssh.rs' -/
 @[reducible]
 impl_def ssh.Boolean.Insts.CoreCmpPartialEqBoolean : core.cmp.PartialEq
   ssh.Boolean ssh.Boolean := {

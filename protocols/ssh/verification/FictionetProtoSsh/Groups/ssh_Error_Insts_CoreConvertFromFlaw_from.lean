@@ -38,22 +38,4 @@ def ssh.Error.Insts.CoreConvertFromFlaw : core.convert.From ssh.Error
   «from» := ssh.Error.Insts.CoreConvertFromFlaw.from
 }
 
-/-- [fictionet_proto_ssh::ssh::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Span, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::ReadOctets}::end]:
-    Source: 'protocols/ssh/src/ssh.rs'
-    Visibility: public -/
-def ssh.ReadOctets.Insts.Fictionet_codecParseParseSpanError.end
-  (self : ssh.ReadOctets) :
-  Result ((core.result.Result Unit ssh.Error) × ssh.ReadOctets)
-  := do
-  if self.done
-  then ok (core.result.Result.Ok (), self)
-  else
-    if self.header = 0#u8
-    then ok (core.result.Result.Ok (), self)
-    else
-      let e ←
-        core.convert.IntoFrom.into ssh.Error.Insts.CoreConvertFromFlaw
-          fictionet_codec.error.Flaw.Cut
-      ok (core.result.Result.Err e, self)
-
 end fictionet_proto_ssh

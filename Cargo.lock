@@ -1389,6 +1389,7 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-pz",
  "octets",
  "ssh-encoding",
  "ssh-packet",

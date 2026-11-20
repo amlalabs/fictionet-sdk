@@ -38,6 +38,7 @@ def ssh.Error.Insts.CoreCmpPartialEqError.eq
       | ssh.Error.Shape __arg1_0 =>
         fictionet_codec.error.Flaw.Insts.CoreCmpPartialEqFlaw.eq __self_0
           __arg1_0
+      | ssh.Error.Room => ok true
       | ssh.Error.Length => ok true
       | ssh.Error.Padding => ok true
       | ssh.Error.Version => ok true
@@ -46,6 +47,7 @@ def ssh.Error.Insts.CoreCmpPartialEqError.eq
       | ssh.Error.Name => ok true
       | ssh.Error.Mpint => ok true
       | ssh.Error.Reserved => ok true
+    | ssh.Error.Room => ok true
     | ssh.Error.Length => ok true
     | ssh.Error.Padding => ok true
     | ssh.Error.Version => ok true
