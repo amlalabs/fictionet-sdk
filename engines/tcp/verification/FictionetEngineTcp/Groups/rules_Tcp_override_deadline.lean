@@ -38,21 +38,23 @@ def rules.Tcp.override_deadline
   (before : rules.Before) :
   Result (Option Std.U64)
   := do
-  let b ← control.Tcb.sending self.tcb
-  let i ←
-    rules.Tcp.payload_limit coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
-  let i1 ← control.Tcb.usable_right self.tcb
-  if (((self.unsent = 0#u64) || (¬ b)) || (i = 0#u64)) || (i1 <=
-    self.tcb.snd_next)
+  if self.unsent = 0#u64
   then ok none
   else
-    let current ← control.Tcb.deadline self.tcb control.OVERRIDE
-    let b1 := core.option.Option.is_none current
-    if b1 || (before.snd_next < self.tcb.snd_next)
-    then
-      let i2 ← control.later self.tcb.now self.tcb.override_timeout
-      ok (some i2)
-    else ok current
+    let b ← control.Tcb.sending self.tcb
+    let i ←
+      rules.Tcp.payload_limit coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+    let i1 ← control.Tcb.usable_right self.tcb
+    if ((¬ b) || (i = 0#u64)) || (i1 <= self.tcb.snd_next)
+    then ok none
+    else
+      let current ← control.Tcb.deadline self.tcb control.OVERRIDE
+      let b1 := core.option.Option.is_none current
+      if b1 || (before.snd_next < self.tcb.snd_next)
+      then
+        let i2 ← control.later self.tcb.now self.tcb.override_timeout
+        ok (some i2)
+      else ok current
 
 end fictionet_engine_tcp

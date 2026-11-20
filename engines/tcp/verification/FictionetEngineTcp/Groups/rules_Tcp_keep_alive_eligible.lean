@@ -36,22 +36,25 @@ def rules.Tcp.keep_alive_eligible
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
   Result Bool
   := do
-  let state_ok ←
-    match self.tcb.state with
-    | types.State.Closed => ok false
-    | types.State.Pending => ok false
-    | types.State.Listen => ok false
-    | types.State.SynSent => ok false
-    | types.State.SynReceived => ok false
-    | types.State.Established => ok true
-    | types.State.FinWaitOne => ok false
-    | types.State.FinWaitTwo => ok true
-    | types.State.CloseWait => ok true
-    | types.State.Closing => ok false
-    | types.State.LastAck => ok false
-    | types.State.TimeWait => ok false
-  ok (((self.tcb.keep_alive && (self.unsent = 0#u64)) && (self.tcb.snd_una =
-    self.tcb.snd_next)) && state_ok)
+  if self.tcb.keep_alive
+  then
+    let state_ok ←
+      match self.tcb.state with
+      | types.State.Closed => ok false
+      | types.State.Pending => ok false
+      | types.State.Listen => ok false
+      | types.State.SynSent => ok false
+      | types.State.SynReceived => ok false
+      | types.State.Established => ok true
+      | types.State.FinWaitOne => ok false
+      | types.State.FinWaitTwo => ok true
+      | types.State.CloseWait => ok true
+      | types.State.Closing => ok false
+      | types.State.LastAck => ok false
+      | types.State.TimeWait => ok false
+    ok (((self.unsent = 0#u64) && (self.tcb.snd_una = self.tcb.snd_next)) &&
+      state_ok)
+  else ok false
 
 /-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::keep_deadline]:
     Source: 'engines/tcp/src/rules.rs' -/

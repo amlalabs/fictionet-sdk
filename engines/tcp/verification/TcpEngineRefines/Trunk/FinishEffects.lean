@@ -503,7 +503,7 @@ theorem finish_effects_loop2_spec (W : World B S)
         rules.Tcp.finish_effects_loop2 W.asRef W.asMut W.clone W.services s b pg acked j =
           ok (tc, s.unsent, sr, s.ranges, s.window, s.peer, ip', user', fx', s.deferred,
             s.deferred_len, s.releasing, s.retained_syn, s.services, s.choice, s.batch_reserve,
-            s.owed, ((kept W.view pg rest).foldl (TcpSpec.finishStep t0) (u, acc)).2.any
+            s.owed, s.spent_cached, ((kept W.view pg rest).foldl (TcpSpec.finishStep t0) (u, acc)).2.any
               (TcpSpec.carriesAck st.rcvNext)) ∧
         Going W st { s with tcb := tc, sent := sr, ip := ip', user := user', fx := fx' }
           ((kept W.view pg rest).foldl (TcpSpec.finishStep t0) (u, acc)).1 ∧
@@ -847,7 +847,7 @@ theorem finish_effects_loop1_spec (W : World B S)
         rules.Tcp.finish_effects_loop1 W.asRef W.asMut W.clone W.services s b acked k =
           ok (tc, s.unsent, sr, s.ranges, s.window, s.peer, ip', s.user, s.fx, s.fx_len, dfr,
             s.deferred_len, s.releasing, s.retained_syn, s.services, s.choice, s.batch_reserve,
-            s.owed, ((ps.map (fun p => TcpSpec.Effect.segment (segment W.view p))).foldl
+            s.owed, s.spent_cached, ((ps.map (fun p => TcpSpec.Effect.segment (segment W.view p))).foldl
               (TcpSpec.finishStep t0) (u, acc)).2.any (TcpSpec.carriesAck st.rcvNext)) ∧
         Going W st { s with tcb := tc, sent := sr, ip := ip', deferred := dfr }
           ((ps.map (fun p => TcpSpec.Effect.segment (segment W.view p))).foldl
@@ -1117,7 +1117,7 @@ theorem finish_effects_spec (W : World B S)
     exact (segs p (List.mem_filterMap.mpr ⟨_, hin, rfl⟩)).exact
   have h0 := finish_effects_loop0_spec W s.tcb s.unsent s.sent s.ranges s.window s.peer s.ip
     s.user s.fx s.fx_len s.deferred s.deferred_len s.releasing s.retained_syn s.services
-    s.choice s.batch_reserve s.owed le exact s.fx_len.val
+    s.choice s.batch_reserve s.owed s.spent_cached le exact s.fx_len.val
   have scan : (decide (s.releasing > 0#usize) ||
       (((s.fx.val.take s.fx_len.val).drop (0#usize : Usize).val).filterMap id).any
         (fun f => carriesMore (effect W.view f))) = pg := by

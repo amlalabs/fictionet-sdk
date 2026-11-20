@@ -1808,21 +1808,30 @@ impl<
         self.emit(segment);
     }
 
-    /// RFC 9293 section 3.8.6.1 (`TcpSpec.persisting`).
+    /// RFC 9293 section 3.8.6.1 (`TcpSpec.persisting`). An open send
+    /// window decides it alone, so the rest is read only with the window
+    /// closed.
     pub(crate) fn persisting(&self) -> bool {
         let t = &self.tcb;
+        if t.snd_window != 0 {
+            return false;
+        }
         let waiting = (self.unsent > 0) | (t.close_queued & t.fin_seq.is_none());
-        t.sending() & (t.snd_window == 0) & (t.snd_una == t.snd_next) & waiting
+        t.sending() & (t.snd_una == t.snd_next) & waiting
     }
 
-    /// RFC 9293 section 3.8.4 (`TcpSpec.keepAliveEligible`).
+    /// RFC 9293 section 3.8.4 (`TcpSpec.keepAliveEligible`). With
+    /// keep-alives off nothing else is read.
     pub(crate) fn keep_alive_eligible(&self) -> bool {
         let t = &self.tcb;
+        if !t.keep_alive {
+            return false;
+        }
         let state_ok = match t.state {
             State::Established | State::CloseWait | State::FinWaitTwo => true,
             _ => false,
         };
-        t.keep_alive & (self.unsent == 0) & (t.snd_una == t.snd_next) & state_ok
+        (self.unsent == 0) & (t.snd_una == t.snd_next) & state_ok
     }
 
     /// RFC 9293 section 3.8.4 (`TcpSpec.sendKeepAlive`).
@@ -2934,6 +2943,7 @@ impl<
         let resent = self.advise(before);
         let acked = self.finish_effects(before);
         self.timers(before, refresh, resent, acked);
+        self.refresh_cached();
     }
 
     /// RFC 6298 section 5 and RFC 9293 section 3.8.3 (`TcpSpec.resent`):
@@ -3114,10 +3124,13 @@ impl<
     }
 
     /// RFC 9293 section 3.8.6.2.1: the override deadline, armed while text
-    /// waits and the window is open, restarted when SND.NXT moved.
+    /// waits and the window is open, restarted when SND.NXT moved. With no
+    /// text waiting nothing else is read.
     fn override_deadline(&self, before: &Before) -> Option<u64> {
-        let stalled = (self.unsent == 0)
-            | !self.tcb.sending()
+        if self.unsent == 0 {
+            return None;
+        }
+        let stalled = !self.tcb.sending()
             | (self.payload_limit() == 0)
             | (self.tcb.usable_right() <= self.tcb.snd_next);
         if stalled {
