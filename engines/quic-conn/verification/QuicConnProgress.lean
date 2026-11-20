@@ -195,13 +195,14 @@ theorem rtt_update_total (rtt : Rtt) (space : Space) (sample delay maxAckDelay :
   | true => exact ⟨_, .later (ignoreInitial := false) sampled (by simp) rfl⟩
 
 /-- RFC 9002 Appendix A.7: every ACK frame has a sender state after it. -/
-theorem ack_recovery_total (s : Machine) (space : Space) (ranges : List (Nat × Nat)) (delay : Nat) :
-    ∃ rtt count armed, AckRecovery s space ranges delay rtt count armed := by
+theorem ack_recovery_total (s : Machine) (space : Space) (ranges : List (Nat × Nat))
+    (ackTime delay : Nat) :
+    ∃ rtt count armed, AckRecovery s space ranges ackTime delay rtt count armed := by
   classical
-  have estimate : ∃ rtt, (∃ sample, RttSample s space ranges sample ∧
+  have estimate : ∃ rtt, (∃ sample, RttSample s space ranges ackTime sample ∧
         RttUpdate s.rtt space sample delay (peerMaxAckDelay s) (decide (s.phase = .confirmed)) rtt) ∨
-      ((¬ ∃ sample, RttSample s space ranges sample) ∧ rtt = s.rtt) := by
-    by_cases h : ∃ sample, RttSample s space ranges sample
+      ((¬ ∃ sample, RttSample s space ranges ackTime sample) ∧ rtt = s.rtt) := by
+    by_cases h : ∃ sample, RttSample s space ranges ackTime sample
     · obtain ⟨sample, hs⟩ := h
       obtain ⟨next, up⟩ := rtt_update_total s.rtt space sample delay (peerMaxAckDelay s)
         (decide (s.phase = .confirmed))
@@ -236,7 +237,7 @@ theorem frame_total (s : Machine) (p : Packet) (f : Frame) (live : Live s.phase)
     obtain ⟨-, -, valid, -⟩ := encoded
     by_cases sent : ∀ n, Covers (AckIntervals largest first ranges) n → n < s.next p.space
     · obtain ⟨rtt, count, armed, recovery⟩ := ack_recovery_total s p.space
-        (AckIntervals largest first ranges)
+        (AckIntervals largest first ranges) (AckTime s p)
         (delay * 2^((s.parameters.map (·.ackDelayExponent)).getD 3) / 1000)
       exact .inl ⟨_, _, .ack rfl valid sent recovery⟩
     · refine .inr ⟨_, .ackUnsent rfl valid ?_⟩

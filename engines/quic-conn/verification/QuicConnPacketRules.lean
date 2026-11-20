@@ -1,4 +1,5 @@
 import QuicConnProtocol
+import QuicConnProgress
 import QuicPacketEngineSpec
 
 /-! # The connection engine against the protocol's state rules
