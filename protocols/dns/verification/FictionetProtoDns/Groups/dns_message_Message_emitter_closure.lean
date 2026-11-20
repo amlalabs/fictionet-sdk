@@ -10,7 +10,7 @@ public import FictionetProtoDns.Groups.dns_message_Section
 public import FictionetProtoDns.Groups.dns_message_Message
 public import FictionetProtoDns.Groups.dns_message_Piece
 public import FictionetProtoDns.Groups.dns_message_Pieces_new
-public import FictionetProtoDns.Groups.dns_message_expand_field
+public import FictionetProtoDns.Groups.dns_message_extended
 public import FictionetProtoDns.Groups.dns_message_check_questions_closure
 public import FictionetProtoDns.Groups.dns_message_Message_emitter_closure_3
 public import FictionetProtoDns.Groups.dns_message_Message_emitter_closure_2
