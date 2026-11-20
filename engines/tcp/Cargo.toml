@@ -19,7 +19,11 @@ divan = "0.1"
 fictionet-bench-support = { path = "../../bench-support" }
 fictionet-codec = { path = "../../codec" }
 fictionet-proto-ip = { path = "../../protocols/ip" }
-smoltcp = { version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp"] }
+# The reference with the features its TCP users build it with. Build these
+# benches by package (`cargo bench -p fictionet-engine-tcp`): one workspace
+# build unifies smoltcp's features with the DHCP, link and UDP difftests'
+# (Ethernet, IPv6, their sockets), and the reference runs about 13% slower.
+smoltcp ={ version = "=0.14.0", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp"] }
 
 [[bench]]
 name = "engine"
