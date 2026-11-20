@@ -50,12 +50,11 @@ theorem multiple_bytes_spec (function : modbus.MultipleWriteFunction) (q : U16) 
     scalar_tac
   have hq := q.hmax
   cases function <;> unfold modbus.multiple_bytes <;> simp only [lift, bind_ok]
-  · obtain ⟨s, hs, hsv⟩ := Library.ok_of_spec (Usize.add_spec
-      (x := UScalar.cast .Usize q) (y := 7#usize) (by rw [hc]; scalar_tac))
-    obtain ⟨n, hn, hnv⟩ := Library.ok_of_spec (Usize.div_spec s (y := 8#usize) (by decide))
-    refine ⟨n, by rw [hs, bind_ok, hn], ?_⟩
+  · obtain ⟨n, hn, hnv⟩ := Library.ok_of_spec (core.num.Usize.div_ceil.spec
+      (UScalar.cast .Usize q) 8#usize (by decide))
+    refine ⟨n, hn, ?_⟩
     simp only [ModbusMultipleSpec.count, functionCode, ↓reduceIte, Modbus.ceil8]
-    rw [hnv, hsv, hc]
+    rw [hnv, hc, Nat.ceilDiv_eq_add_pred_div]
     rfl
   · obtain ⟨n, hn, hnv⟩ := Library.ok_of_spec (Usize.mul_spec
       (x := UScalar.cast .Usize q) (y := 2#usize) (by rw [hc]; scalar_tac))
@@ -71,39 +70,12 @@ theorem read_range_spec (sl : Slice U8) :
     modbus.read_range sl = ok (if 4 ≤ sl.val.length
       then some (ModbusReadRange.rangeValue sl.val) else none) := by
   unfold modbus.read_range
-  obtain ⟨s, hs⟩ := ModbusReadRange.range_start
-  have hs' : modbus.ReadRange.Insts.Fictionet_codecLayoutLayoutAReadRangeFlawRecordReadRangeFlawSeenPartsSeqPutUintBe2PutUintBe2Flaw.parser = ok s := hs
-  have hp : fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8 sl =
-      ok ⟨sl, 0#usize, Slice.len sl⟩ := piece_new _ sl sl (borrowed_as_ref sl)
-  have hr := ModbusReadRange.range_reads s hs
-  have hfifo := piece_fifo (fun s : Slice U8 => s)
-    parse.Borrowed.Insts.CoreConvertAsRefSliceU8 (fun s => borrowed_as_ref s)
-  obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser RL).pull_from hr.lawful
-    .start _ _ _ hfifo (0#u64) ⟨sl, 0#usize, Slice.len sl⟩ ⟨by simp, by simp⟩
-  have hstep : layout.Record.Insts.Fictionet_coreSMU8.step RF
-      (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-        parse.Borrowed.Insts.CoreConvertAsRefSliceU8) s 0#u64
-        ⟨sl, 0#usize, Slice.len sl⟩ = ok (tick, s1, i1) := hpull
-  have hheld : pieceHeld (fun s : Slice U8 => s) ⟨sl, 0#usize, Slice.len sl⟩ = sl.val := by
-    simp [pieceHeld, List.slice]
-  rw [hheld] at hfeed
-  have hm := hr.meets sl.val
-  simp only [hs', hp, hstep, bind_ok, uncurry_apply_pair]
   by_cases h4 : 4 ≤ sl.val.length
-  · simp only [ModbusReadRange.rangeReads, h4, ↓reduceIte] at hm
-    obtain ⟨-, s1', s2, hf', -, hnext⟩ := hm
-    have he : s1 = s1' := (Prod.mk.inj (hfeed.symm.trans hf')).1
-    subst he
-    have hnext' : layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next RF s1 =
-        ok (some (.Ok (.Last (ModbusReadRange.rangeValue sl.val))), s2) := hnext
-    simp only [hnext', bind_ok, uncurry_apply_pair, h4, ↓reduceIte]
-  · simp only [ModbusReadRange.rangeReads, h4, ↓reduceIte] at hm
-    obtain ⟨s1', hf', -, hnext, -⟩ := hm
-    have he : s1 = s1' := (Prod.mk.inj (hfeed.symm.trans hf')).1
-    subst he
-    have hnext' : layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next RF s1 =
-        ok (none, s1) := hnext
-    simp only [hnext', bind_ok, uncurry_apply_pair, h4, ↓reduceIte]
+  · rw [ModbusReadRange.range_read_eq sl h4, bind_ok]
+    simp [core.option.Option.map, h4,
+      modbus.read_range.closure.Insts.CoreOpsFunctionFnOnceTuplePairReadRangeUsizeReadRange.call_once]
+  · rw [ModbusReadRange.range_read_short sl (by omega), bind_ok]
+    simp [core.option.Option.map, h4]
 
 theorem cast_usize (b : U8) : (UScalar.cast .Usize b).val = b.val := by
   rw [UScalar.cast_val_mod_pow_of_inBounds_eq]

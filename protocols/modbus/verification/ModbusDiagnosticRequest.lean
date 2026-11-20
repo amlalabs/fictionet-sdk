@@ -155,19 +155,16 @@ theorem diagnostic_data_spec (sub : modbus.DiagnosticSubfunction)
       | .Ok (.ReturnQueryData span) => span.start = 2#usize ∧ span.end = finish
       | .Ok _ => True) := by
   cases sub
-  · obtain ⟨rem, hr, hval⟩ := Library.ok_of_spec (Usize.rem_spec (Slice.len data)
-      (y := 2#usize) (by decide))
-    have hv : rem.val = data.val.length % 2 := by simpa using hval
-    by_cases hz : rem = 0#usize
-    · have hv0 : data.val.length % 2 = 0 := by simpa [hv] using congrArg UScalar.val hz
-      refine ⟨.Ok (.ReturnQueryData { start := 2#usize, «end» := finish }), ?_, ?_, by simp⟩
-      · simp [modbus.diagnostic_data, hr, hz]
+  · have hm : core.num.Usize.is_multiple_of (Slice.len data) 2#usize =
+        ok (data.val.length % 2 == 0) := by
+      simp [core.num.Usize.is_multiple_of, UScalar.is_multiple_of]
+    by_cases hv0 : data.val.length % 2 = 0
+    · refine ⟨.Ok (.ReturnQueryData { start := 2#usize, «end» := finish }), ?_, ?_, by simp⟩
+      · simp [modbus.diagnostic_data, hm, hv0]
       · simp [dataView, requestView, dataSpec, subView,
           Modbus.decodeDiagData, hv0]
-    · have hv0 : data.val.length % 2 ≠ 0 := by
-        intro h; exact hz (UScalar.eq_of_val_eq (by simpa [hv] using h))
-      refine ⟨.Err (.IllegalDiagnosticData .ReturnQueryData), ?_, ?_, rfl⟩
-      · simp [modbus.diagnostic_data, hr, hz]
+    · refine ⟨.Err (.IllegalDiagnosticData .ReturnQueryData), ?_, ?_, rfl⟩
+      · simp [modbus.diagnostic_data, hm, hv0]
       · simp [dataView, dataSpec, subView, Modbus.decodeDiagData, hv0]
   all_goals
     match he : data.val with
@@ -214,61 +211,7 @@ theorem read_diagnostic_request_spec (data : Slice U8) :
     · have hn2 : ¬Slice.len data < 2#usize := hs
       have hlen : 2 ≤ data.val.length := by omega
       simp only [hn2, ↓reduceIte]
-      have hp : layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
-          parse.Be.Insts.Fictionet_codecParseEndian = ok ModbusHeader.wordStart :=
-        int16_be_parser
-      rw [hp, bind_ok]
-      have hpiece : fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8 data =
-          ok ⟨data, 0#usize, Slice.len data⟩ := piece_new _ data data (borrowed_as_ref data)
-      rw [hpiece, bind_ok]
-      have hr := u16_be_reads ModbusHeader.wordStart int16_be_parser
-      have hfifo := piece_fifo (fun s : Slice U8 => s)
-        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 (fun s => borrowed_as_ref s)
-      obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser UL).pull_from hr.lawful
-        .start _ _ _ hfifo (0#u64) ⟨data, 0#usize, Slice.len data⟩ ⟨by simp, by simp⟩
-      have hstep : parse.Uint.Insts.Fictionet_coreSMU8.step
-          parse.Be.Insts.Fictionet_codecParseEndian
-          U16.Insts.Fictionet_codecParseNumber
-          (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-            parse.Borrowed.Insts.CoreConvertAsRefSliceU8)
-          ModbusHeader.wordStart 0#u64 ⟨data, 0#usize, Slice.len data⟩ =
-          ok (tick, s1, i1) := hpull
-      rw [hstep, bind_ok]
-      have hheld : pieceHeld (fun s : Slice U8 => s) ⟨data, 0#usize, Slice.len data⟩ = data.val := by
-        simp [pieceHeld, List.slice]
-      rw [hheld] at hfeed
-      have hm := hr.meets data.val
-      have hnum : beNat (data.val.take 2) ≤ 65535 := by
-        simpa only [List.drop_zero] using ModbusHeader.beNat2 data.val 0
-      simp only [uintReads, show (2#usize).val = 2 by rfl,
-        show ¬(2 = 0 ∨ 8 < 2) by omega, hlen, hnum, ↓reduceIte] at hm
-      obtain ⟨-, s1', s2, hf', -, hnext⟩ := hm
-      have he : s1 = s1' := (Prod.mk.inj (hfeed.symm.trans hf')).1
-      subst he
-      have hnext' : parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next s1 =
-          ok (some (.Ok (.Last (ModbusHeader.field16 data.val 0))), s2) := by
-        dsimp only [layoutParser] at hnext
-        simpa only [ModbusHeader.field16, List.drop_zero] using hnext
-      change ∃ result, (do
-        let (o, _) ← parse.Uint.Insts.Fictionet_coreSourceResultFedUintError.next s1
-        match o with
-        | none => ok (core.result.Result.Err modbus.DiagnosticRequestError.LengthMismatch)
-        | some r =>
-            match r with
-            | .Ok f =>
-                match f with
-                | .More _ => ok (core.result.Result.Err modbus.DiagnosticRequestError.LengthMismatch)
-                | .Last code => do
-                    let o1 ← modbus.diagnostic_subfunction code
-                    match o1 with
-                    | none => ok (core.result.Result.Err modbus.DiagnosticRequestError.ReservedSubfunction)
-                    | some sub => do
-                        let s ← parse.rest data 2#usize
-                        modbus.diagnostic_data sub s (Slice.len data)
-            | .Err _ =>
-                ok (core.result.Result.Err modbus.DiagnosticRequestError.LengthMismatch)) = ok result ∧
-        view data result = ModbusReadSpec.diagnostic data.val
-      rw [hnext', bind_ok]
+      rw [ModbusRecordRead.u16_be_read_eq data, ite_eq_left_of_eq_true _ _ (eq_true hlen), bind_ok]
       change ∃ result, (do
         let o1 ← modbus.diagnostic_subfunction (ModbusHeader.field16 data.val 0)
         match o1 with

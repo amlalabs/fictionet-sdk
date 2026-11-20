@@ -634,4 +634,62 @@ theorem eq_spec (v w : modbus.FileReadSub) :
 #print axioms eq_spec
 #print axioms show_total
 
+open ModbusRecordRead in
+/-- On seven bytes or more, the slice read gives a sub-request. -/
+theorem file_read_sub_read_some (bytes : Slice U8) (h : 7 ≤ bytes.val.length) :
+    GivesSome ((FL).read bytes) := by
+  show GivesSome (modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.read bytes)
+  unfold modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.read
+  have hopen : modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.OPENS = ok 0#u64 := by
+    simp [modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.OPENS, lift, zero_shl_u32]
+  rw [hopen, bind_ok]
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  have hsz := record_size_of FW FileEmpty
+    ((FileEmpty).reference, (FileEmpty).file, (FileEmpty).record, (FileEmpty).quantity, ()) _ rfl
+    (wires_pair_size _ _ _ _ _ _ (u8_size (FileEmpty).reference).1
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _)
+      (wires_pair_size _ _ _ _ _ _ (int16_size _ _) wires_unit_size))))
+  rw [show modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.size
+      FileEmpty = layout.record_size FW FileEmpty
+      from rfl, hsz, bind_ok]
+  split
+  · rename_i hlt
+    have hv := (UScalar.lt_equiv _ _).mp hlt
+    simp only [core.num.Usize.saturating_add_val_eq] at hv
+    simp at hv
+    scalar_tac
+  have hmax : bytes.val.length ≤ Usize.max := by scalar_tac
+  obtain ⟨w, hw⟩ :=
+    pair_read_some _ _ (fun _ _ => rfl) bytes 0#usize 1#usize
+      (fun s hs => u8_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a0 h0 =>
+    pair_read_some _ _ (fun _ _ => rfl) bytes a0 2#usize
+      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a1 h1 =>
+    pair_read_some _ _ (fun _ _ => rfl) bytes a1 2#usize
+      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a2 h2 =>
+    pair_read_some _ _ (fun _ _ => rfl) bytes a2 2#usize
+      (fun s hs => u16_be_read_some s (by rw [hs, List.length_drop]; scalar_tac)) (by scalar_tac) fun a3 _ =>
+    tuple_read_some bytes a3
+  rcases w with ⟨⟨v0, v1, v2, v3, ⟨⟩⟩, e⟩
+  rw [ModbusRecordRead.pair_read_proj, hw, bind_ok]
+  change GivesSome (Std.bind (modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.from_values (v0, v1, v2, v3, ())) (fun h => ok (some (h, e))))
+  rw [show modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.from_values
+      (v0, v1, v2, v3, ()) = ok (⟨v0, v1, v2, v3⟩ : modbus.FileReadSub) from rfl, bind_ok]
+  exact ⟨_, rfl⟩
+
+/-- On seven bytes or more, the slice read gives the sub-request the parser
+reads, and its seven bytes. -/
+theorem file_read_sub_read_eq (bytes : Slice U8) (h : 7 ≤ bytes.val.length) :
+    modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.read bytes =
+      ok (some (parsed bytes.val, 7#usize)) := by
+  obtain ⟨v, n, hw, hd⟩ := ModbusRecordRead.read_of_some file_read_sub_read_sound bytes
+    (file_read_sub_read_some bytes h)
+  rw [reads_eq] at hd
+  simp only [reads, h, ↓reduceIte, Verdict.last.injEq] at hd
+  obtain ⟨rfl, hn⟩ := hd
+  rw [show n = 7#usize from UScalar.eq_of_val_eq hn.symm] at hw
+  exact hw
+
+#print axioms file_read_sub_read_eq
+
 end ModbusFileLayout

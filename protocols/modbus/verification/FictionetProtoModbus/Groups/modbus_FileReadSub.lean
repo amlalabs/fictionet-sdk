@@ -155,6 +155,89 @@ def modbus.FileReadSub.Insts.CoreCmpEq : core.cmp.Eq modbus.FileReadSub := {
     modbus.FileReadSub.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::FileReadSub}::EMPTY]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.EMPTY
+  : modbus.FileReadSub :=
+  {
+    reference :=
+      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
+    file :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    record :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
+    quantity :=
+      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
+        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+  }
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts, (u8, (u16, (u16, (u16, ()))))> for fictionet_proto_modbus::modbus::FileReadSub}::NAMES]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.NAMES
+  : Slice Str :=
+  Array.to_slice
+    (Array.make 4#usize [
+      toStr "reference", toStr "file", toStr "record", toStr "quantity"
+      ])
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts, (u8, (u16, (u16, (u16, ()))))> for fictionet_proto_modbus::modbus::FileReadSub}::NAME]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.NAME
+  : Str :=
+  toStr "FileReadSub"
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts, (u8, (u16, (u16, (u16, ()))))> for fictionet_proto_modbus::modbus::FileReadSub}::OPENS]
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def
+  modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.OPENS
+  : Result Std.U64 := do
+  let i ← lift (IScalar.hcast .U32 0#isize)
+  let i1 ← 0#u64 <<< i
+  let i2 ← lift (0#u64 ||| i1)
+  let i3 ← lift (IScalar.hcast .U32 1#isize)
+  let i4 ← 0#u64 <<< i3
+  let i5 ← lift (i2 ||| i4)
+  let i6 ← lift (IScalar.hcast .U32 2#isize)
+  let i7 ← 0#u64 <<< i6
+  let i8 ← lift (i5 ||| i7)
+  let i9 ← lift (IScalar.hcast .U32 3#isize)
+  let i10 ← 0#u64 <<< i9
+  ok (i8 ||| i10)
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts, (u8, (u16, (u16, (u16, ()))))> for fictionet_proto_modbus::modbus::FileReadSub}::values]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def
+  modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.values
+  (value : modbus.FileReadSub) :
+  Result (Std.U8 × (Std.U16 × (Std.U16 × (Std.U16 × Unit))))
+  := do
+  ok (value.reference, (value.file, (value.record, (value.quantity, ()))))
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts, (u8, (u16, (u16, (u16, ()))))> for fictionet_proto_modbus::modbus::FileReadSub}::from_values]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def
+  modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.from_values
+  (values : (Std.U8 × (Std.U16 × (Std.U16 × (Std.U16 × Unit))))) :
+  Result modbus.FileReadSub
+  := do
+  let (reference, (file, (record, (quantity, _)))) := values
+  ok { reference, file, record, quantity }
+
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Fields<fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts> for fictionet_proto_modbus::modbus::FileReadSub}::NOTHING]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
@@ -591,89 +674,6 @@ def modbus.FileReadSub.Insts.Fictionet_codecLayoutFieldsFlawSeenParts :
     modbus.FileReadSub.Insts.Fictionet_codecLayoutFieldsFlawSeenParts.value
 }
 
-/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::FileReadSub}::EMPTY]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.EMPTY
-  : modbus.FileReadSub :=
-  {
-    reference :=
-      fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.EMPTY,
-    file :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    record :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian),
-    quantity :=
-      (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.EMPTY
-        fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-  }
-
-/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts, (u8, (u16, (u16, (u16, ()))))> for fictionet_proto_modbus::modbus::FileReadSub}::OPENS]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.OPENS
-  : Result Std.U64 := do
-  let i ← lift (IScalar.hcast .U32 0#isize)
-  let i1 ← 0#u64 <<< i
-  let i2 ← lift (0#u64 ||| i1)
-  let i3 ← lift (IScalar.hcast .U32 1#isize)
-  let i4 ← 0#u64 <<< i3
-  let i5 ← lift (i2 ||| i4)
-  let i6 ← lift (IScalar.hcast .U32 2#isize)
-  let i7 ← 0#u64 <<< i6
-  let i8 ← lift (i5 ||| i7)
-  let i9 ← lift (IScalar.hcast .U32 3#isize)
-  let i10 ← 0#u64 <<< i9
-  ok (i8 ||| i10)
-
-/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts, (u8, (u16, (u16, (u16, ()))))> for fictionet_proto_modbus::modbus::FileReadSub}::from_values]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def
-  modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.from_values
-  (values : (Std.U8 × (Std.U16 × (Std.U16 × (Std.U16 × Unit))))) :
-  Result modbus.FileReadSub
-  := do
-  let (reference, (file, (record, (quantity, _)))) := values
-  ok { reference, file, record, quantity }
-
-/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts, (u8, (u16, (u16, (u16, ()))))> for fictionet_proto_modbus::modbus::FileReadSub}::NAMES]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.NAMES
-  : Slice Str :=
-  Array.to_slice
-    (Array.make 4#usize [
-      toStr "reference", toStr "file", toStr "record", toStr "quantity"
-      ])
-
-/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts, (u8, (u16, (u16, (u16, ()))))> for fictionet_proto_modbus::modbus::FileReadSub}::NAME]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def
-  modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.NAME
-  : Str :=
-  toStr "FileReadSub"
-
-/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts, (u8, (u16, (u16, (u16, ()))))> for fictionet_proto_modbus::modbus::FileReadSub}::values]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def
-  modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.values
-  (value : modbus.FileReadSub) :
-  Result (Std.U8 × (Std.U16 × (Std.U16 × (Std.U16 × Unit))))
-  := do
-  ok (value.reference, (value.file, (value.record, (value.quantity, ()))))
-
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Writes<(u8, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, (fictionet_codec::layout::Int<u16, fictionet_codec::parse::Be>, ())))), fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts, (u8, (u16, (u16, (u16, ()))))> for fictionet_proto_modbus::modbus::FileReadSub}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/
 @[reducible]
@@ -712,59 +712,6 @@ def
     modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.values
 }
 
-/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::FileReadSub}::size]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def
-  modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.size
-  (value : modbus.FileReadSub) : Result Std.Usize := do
-  fictionet_codec.layout.record_size
-    modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple
-    value
-
-/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::FileReadSub}::read]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
-    Visibility: public -/
-def
-  modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.read
-  (bytes : Slice Std.U8) :
-  Result (Option (modbus.FileReadSub × Std.Usize))
-  := do
-  let i ←
-    modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.OPENS
-  if i != 0#u64
-  then ok none
-  else
-    let i1 := Slice.len bytes
-    let i2 ←
-      modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.size
-        modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.EMPTY
-    if i1 < i2
-    then ok none
-    else
-      let o ←
-        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
-          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
-          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
-          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
-          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
-          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
-          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
-          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple))) bytes
-          0#usize
-      match o with
-      | none => ok none
-      | some p =>
-        let ((reference, (file, (record, (quantity, _)))), «end») := p
-        let frs ←
-          modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.from_values
-            (reference, (file, (record, (quantity, ()))))
-        ok (some (frs, «end»))
-
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::FileReadSub}::show]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
     Visibility: public -/
@@ -790,6 +737,16 @@ def
   fictionet_codec.layout.record_shifted
     modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple
     value «by»
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::FileReadSub}::size]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def
+  modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.size
+  (value : modbus.FileReadSub) : Result Std.Usize := do
+  fictionet_codec.layout.record_size
+    modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple
+    value
 
 /-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::FileReadSub}::emitter]:
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
@@ -837,6 +794,49 @@ def
   := do
   fictionet_codec.layout.Record.new
     modbus.FileReadSub.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
+
+/-- [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::FileReadSub}::read]:
+    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs'
+    Visibility: public -/
+def
+  modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.read
+  (bytes : Slice Std.U8) :
+  Result (Option (modbus.FileReadSub × Std.Usize))
+  := do
+  let i ←
+    modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.OPENS
+  if i != 0#u64
+  then ok none
+  else
+    let i1 := Slice.len bytes
+    let i2 ←
+      modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.size
+        modbus.FileReadSub.Insts.Fictionet_codecLayoutLayoutAFileReadSubFlawRecordFileReadSubFlawSeenPartsSeqPutUintBe1SeqPutUintBe2SeqPutUintBe2PutUintBe2Flaw.EMPTY
+    if i1 < i2
+    then ok none
+    else
+      let o ←
+        fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair.read
+          fictionet_codec.U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          (fictionet_codec.Pair.Insts.Fictionet_codecLayoutWiresPair
+          (fictionet_codec.layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError
+          fictionet_codec.parse.Be.Insts.Fictionet_codecParseEndian)
+          fictionet_codec.Tuple.Insts.Fictionet_codecLayoutWiresTuple))) bytes
+          0#usize
+      match o with
+      | none => ok none
+      | some p =>
+        let ((reference, (file, (record, (quantity, _)))), «end») := p
+        let frs ←
+          modbus.FileReadSub.Insts.Fictionet_codecLayoutWritesPairU8PairIntU16BePairIntU16BePairIntU16BeTupleFlawSeenPartsPairU8PairU16PairU16PairU16Tuple.from_values
+            (reference, (file, (record, (quantity, ()))))
+        ok (some (frs, «end»))
 
 /-- Trait implementation: [fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::{impl fictionet_codec::layout::Layout<'a, fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_codec::layout::Record<fictionet_proto_modbus::modbus::FileReadSub, fictionet_codec::error::Flaw, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Seen, fictionet_proto_modbus::modbus::{fictionet_proto_modbus::modbus::FileReadSub}::CODEC::Parts>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 1usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::parse::Seq<fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>, fictionet_codec::emit::PutUint<fictionet_codec::parse::Be, 2usize>>>>, fictionet_codec::error::Flaw> for fictionet_proto_modbus::modbus::FileReadSub}]
     Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/modbus/src/modbus.rs' -/

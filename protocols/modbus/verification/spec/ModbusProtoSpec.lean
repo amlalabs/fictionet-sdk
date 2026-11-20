@@ -90,9 +90,11 @@ Sources (cited as [APP] and [TCP] below):
    answers (byte counts, echoes and sub-response counts depend on the
    request). It also decides exception responses.
 3. `EncodesRequest` and `EncodesResponse` are what a sender may emit: any
-   byte string that decodes to exactly the intended message. The only
-   freedom left is where the documents leave one (padding bits of a Write
-   Multiple Coils request, which "should" be zero: `RequestPaddingZero`).
+   byte string that decodes to exactly the intended message, and for an
+   exception response only a code a sender may use (`Response.SenderOk`).
+   The only freedom left is where the documents leave one (padding bits of
+   a Write Multiple Coils request, which "should" be zero:
+   `RequestPaddingZero`).
 4. `ServerStep` is the server: for a server state and a request PDU it
    relates the next state and the outcome (normal response, exception
    response with its code, or no response). It encodes the check order of
@@ -1051,8 +1053,9 @@ inductive NormalResponse where
 inductive Response where
   | normal (r : NormalResponse)
   /-- "exception-function_code = MODBUS function code + 0x80", then a one
-  byte exception code defined in section 7 ([APP] 4.1). The client hands a
-  well-formed exception response to the user application ([TCP] 4.4.1.3). -/
+  byte exception code ([APP] 4.1). A sender uses a code of section 7
+  (`Response.SenderOk`); the client hands every two-byte exception response
+  to the user application ([TCP] 4.4.1.3). -/
   | exception (fc : Nat) (code : Byte)
   deriving DecidableEq, Repr
 
@@ -1115,9 +1118,6 @@ inductive ResponseError where
   /-- A gateway response identifies the same serial device as the request
   ([TCP] 4.4.1.3). -/
   | badUnitId
-  /-- The exception code is one of the codes defined in [APP] section 7,
-  as required by the exception PDU definition in [APP] 4.1. -/
-  | badExceptionCode
   deriving DecidableEq, Repr
 
 def statusBusy (s1 s0 : Byte) : Option Bool :=
@@ -1346,18 +1346,34 @@ def decodeResponse (req : Request) (pdu : Bytes) : Except ResponseError Response
     if pdu.length > maxPduLength then .error .pduTooLong
     else if fcb.val = req.functionCode then (decodeNormal req pdu d).map .normal
     else if fcb.val = exceptionFunctionCode req.functionCode then
+      -- [TCP] 4.4.1.3: "If the function code is a MODBUS exception code
+      -- (Function code + 80H), the MODBUS exception response is given to the
+      -- user application as a Positive Confirmation." No sentence of [APP] 7
+      -- or [TCP] 4.4.1.3 lets a client refuse the code, so every octet is read.
       match d with
-      | [code] =>
-          if (ExceptionCode.ofByte? code).isSome ∧
-              (code ≠ 0x08 ∨ req.usesFileExceptions) then .ok (.exception fcb.val code)
-          else .error .badExceptionCode
+      | [code] => .ok (.exception fcb.val code)
       | _ => .error .lengthMismatch
     else .error .unexpectedFunctionCode
 
+/-- What a sender may put in a response to `req`: an exception code from the
+[APP] section 7 table, and Memory Parity Error (08) only after a file
+function. A normal response has no such field. -/
+def Response.SenderOk (req : Request) : Response → Prop
+  | .normal _ => True
+  | .exception _ code =>
+      (ExceptionCode.ofByte? code).isSome ∧ (code ≠ 0x08 ∨ req.usesFileExceptions)
+
 /-- What a server may send in answer to `req`: any PDU that decodes to
-exactly that response. -/
+exactly that response, whose exception code, if it has one, is a code a
+sender may use. The reader is wider than the sender: a client takes every
+exception code ([TCP] 4.4.1.3). -/
 def EncodesResponse (req : Request) (rsp : Response) (pdu : Bytes) : Prop :=
-  decodeResponse req pdu = .ok rsp
+  decodeResponse req pdu = .ok rsp ∧ rsp.SenderOk req
+
+/-- For a normal response, the sender clause says nothing. -/
+theorem EncodesResponse.normal_iff {req : Request} {r : NormalResponse} {pdu : Bytes} :
+    EncodesResponse req (.normal r) pdu ↔ decodeResponse req pdu = .ok (.normal r) :=
+  ⟨fun h => h.1, fun h => ⟨h, trivial⟩⟩
 
 /-- [TCP] 4.4.1.3: a well-formed normal or exception response is a positive
 confirmation; an unexpected function code or a bad format is a negative
@@ -1605,9 +1621,18 @@ example : decodeFrame [0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0xFF] = .error (.leng
   rfl
 -- [APP] 7: exception response to a read coils request
 example : decodeResponse (.readCoils 0x04A1 1) [0x81, 0x02] = .ok (.exception 0x81 0x02) := by rfl
--- Exception PDUs use the codes defined by the protocol.
-example : decodeResponse (.readCoils 0 1) [0x81, 0x00] = .error .badExceptionCode := by rfl
-example : decodeResponse (.readCoils 0 1) [0x81, 0x08] = .error .badExceptionCode := by rfl
+-- [TCP] 4.4.1.3: a client gives every exception code to the user
+-- application, 00 and codes outside the [APP] 7 table included.
+example : decodeResponse (.readCoils 0 1) [0x81, 0x00] = .ok (.exception 0x81 0x00) := by rfl
+example : decodeResponse (.readCoils 0 1) [0x81, 0x08] = .ok (.exception 0x81 0x08) := by rfl
+example : decodeResponse (.readCoils 0 1) [0x81, 0x0C] = .ok (.exception 0x81 0x0C) := by rfl
+-- A sender uses only the table's codes, and 08 only after a file function.
+example : ¬EncodesResponse (.readCoils 0 1) (.exception 0x81 0x08) [0x81, 0x08] :=
+  fun h => absurd h.2.2 (by decide)
+example : ¬EncodesResponse (.readCoils 0 1) (.exception 0x81 0x0C) [0x81, 0x0C] :=
+  fun h => absurd h.2.1 (by decide)
+example : EncodesResponse (.readCoils 0 1) (.exception 0x81 0x02) [0x81, 0x02] :=
+  ⟨rfl, by decide, by decide⟩
 -- Report Server ID includes the Server ID before the Run Indicator Status.
 example : decodeResponse .reportServerId [0x11, 0x01, 0x00] = .error .noRunIndicator := by rfl
 -- An individual extended object cannot claim basic conformity.

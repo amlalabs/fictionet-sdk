@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_byte_at
 public import FictionetCodec.Groups.parse_rest
 public import FictionetProtoModbus.Groups.modbus_MAX_PDU
-public import FictionetProtoModbus.Groups.modbus_read_range
+public import FictionetProtoModbus.Groups.modbus_read_range_closure
 public import FictionetProtoModbus.Groups.modbus_ReadWriteRegisters
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

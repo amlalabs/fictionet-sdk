@@ -13,6 +13,8 @@ package protoModbus where
 
 @[default_target] lean_lib FictionetProtoModbus
 
+@[default_target] lean_lib ModbusRecordRead
+
 @[default_target] lean_lib ModbusHeader
 
 @[default_target] lean_lib ModbusFrame

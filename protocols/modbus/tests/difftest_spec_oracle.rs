@@ -143,7 +143,7 @@ fn diagnostics(data: &[u8]) -> Answer {
     let zero = field == [0, 0];
     match be(data, 0) {
         0 => {
-            if field.len() % 2 == 0 {
+            if field.len().is_multiple_of(2) {
                 Answer::Serve
             } else {
                 Answer::Value
