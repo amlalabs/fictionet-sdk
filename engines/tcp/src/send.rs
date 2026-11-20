@@ -506,6 +506,15 @@ impl<const SENT: usize> SentRing<SENT> {
         }
     }
 
+    /// Entry `j`'s stamp set to `ts` where it lies: `set` of entry `j` with that
+    /// stamp, the entry not copied out and back.
+    pub fn stamp(&mut self, j: usize, ts: Option<(u32, u64)>) {
+        if j < self.len {
+            let at = self.slot(j);
+            self.entries[at].ts = ts;
+        }
+    }
+
     pub fn front(&self) -> Option<Sent> {
         if self.len > 0 {
             Some(self.entries[self.head])
