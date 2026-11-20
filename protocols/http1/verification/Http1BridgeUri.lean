@@ -119,7 +119,7 @@ theorem run_loop_spec {C : Type} (CI : ascii.Class C) (p : Http1Spec.Byte → Bo
     intro e hk
     have hmax : bytes.val.length ≤ Usize.max := by scalar_tac
     have hemax : e.val ≤ Usize.max := by scalar_tac
-    obtain ⟨c, hc, hcv⟩ := scan_spec CI (fun b => p (specByte b)) hC bytes e
+    obtain ⟨c, hc, hcv⟩ := scan_listed_spec CI (fun b => p (specByte b)) hC bytes e
     have hd : bytes.val.drop e.val = [] := List.drop_eq_nil_of_le (by omega)
     rw [hd, cnt_nil] at hcv
     have he1 : core.num.Usize.wrapping_add e c = e := by
@@ -136,7 +136,7 @@ theorem run_loop_spec {C : Type} (CI : ascii.Class C) (p : Http1Spec.Byte → Bo
     intro e hk
     have hmax : bytes.val.length ≤ Usize.max := by scalar_tac
     have hemax : e.val ≤ Usize.max := by scalar_tac
-    obtain ⟨c, hc, hcv⟩ := scan_spec CI (fun b => p (specByte b)) hC bytes e
+    obtain ⟨c, hc, hcv⟩ := scan_listed_spec CI (fun b => p (specByte b)) hC bytes e
     have hcle : c.val ≤ (bytes.val.drop e.val).length := by
       rw [hcv]
       exact cnt_le _ _

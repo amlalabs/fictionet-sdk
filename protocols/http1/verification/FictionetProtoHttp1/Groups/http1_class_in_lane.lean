@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
 public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_class_LANE
+public import FictionetProtoHttp1.Groups.http1_class_Lanes
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -39,7 +40,26 @@ def http1.class.in_lane
 /-- [fictionet_proto_http1::http1::class::lane]: loop 0:
     Source: 'protocols/http1/src/http1/class.rs' -/
 @[rust_loop]
-def http1.class.lane_loop
+def http1.class.lane_loop0
+  {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
+  (window : Array Std.U8 16#usize) (ins : Std.U32) (i : Std.Usize) :
+  Result Std.U32
+  := do
+  if i < http1.class.LANE
+  then
+    let b ← http1.class.in_lane fictionet_codecasciiClassInst window i
+    let i1 ← lift (core.convert.num.FromU32Bool.from b)
+    let i2 ← i1 <<< i
+    let ins1 ← lift (ins ||| i2)
+    let i3 ← lift (core.num.Usize.wrapping_add i 1#usize)
+    http1.class.lane_loop0 fictionet_codecasciiClassInst window ins1 i3
+  else ok ins
+partial_fixpoint
+
+/-- [fictionet_proto_http1::http1::class::lane]: loop 1:
+    Source: 'protocols/http1/src/http1/class.rs' -/
+@[rust_loop]
+def http1.class.lane_loop1
   {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
   (window : Array Std.U8 16#usize) (i : Std.Usize) :
   Result Std.Usize
@@ -48,7 +68,7 @@ def http1.class.lane_loop
   if b
   then
     let i1 ← lift (core.num.Usize.wrapping_add i 1#usize)
-    http1.class.lane_loop fictionet_codecasciiClassInst window i1
+    http1.class.lane_loop1 fictionet_codecasciiClassInst window i1
   else ok i
 partial_fixpoint
 
@@ -56,7 +76,7 @@ partial_fixpoint
     Source: 'protocols/http1/src/http1/class.rs' -/
 def http1.class.lane
   {C : Type _} (fictionet_codecasciiClassInst : fictionet_codec.ascii.Class C)
-  (bytes : Slice Std.U8) («from» : Std.Usize) :
+  (bytes : Slice Std.U8) («from» : Std.Usize) (lanes : http1.class.Lanes) :
   Result Std.Usize
   := do
   let window := Array.repeat 16#usize 0#u8
@@ -64,7 +84,20 @@ def http1.class.lane
   let i ← lift (core.num.Usize.wrapping_add «from» http1.class.LANE)
   let s1 ← http1.class.part bytes «from» i
   let s2 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s s1
-  let window1 := to_slice_mut_back s2
-  http1.class.lane_loop fictionet_codecasciiClassInst window1 0#usize
+  match lanes with
+  | http1.class.Lanes.Masked =>
+    let window1 := to_slice_mut_back s2
+    let ins ←
+      http1.class.lane_loop0 fictionet_codecasciiClassInst window1 0#u32
+        0#usize
+    let i1 ← lift (core.num.U32.wrapping_add ins 1#u32)
+    let i2 ← lift (~~~ i1)
+    let below ← lift (ins &&& i2)
+    let i3 ← lift (core.num.U32.leading_zeros below)
+    let i4 ← 32#u32 - i3
+    ok (UScalar.cast .Usize i4)
+  | http1.class.Lanes.Listed =>
+    let window1 := to_slice_mut_back s2
+    http1.class.lane_loop1 fictionet_codecasciiClassInst window1 0#usize
 
 end fictionet_proto_http1
