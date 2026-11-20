@@ -49,6 +49,30 @@ unexpected_cfgs = { level = "deny", check-cfg = ["cfg(fuzzing)"] }
 all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
 nursery = { level = "deny", priority = -1 }
+# Lints whose suggested fix Aeneas cannot translate: the fix becomes an axiom in
+# Aeneas's Lean library, so nothing can be proved about any caller, or it fails
+# to translate. Exempt for the whole workspace (owner, 2026-11-20: "exempt the
+# clippy lints that break aeneas"). Each was checked against the pinned Charon
+# and Aeneas; the table with the reasons is in CONTRIBUTING.md, "Lints".
+question_mark = "allow"            # `?` on an Option: the Try axioms
+option_if_let_else = "allow"       # Option::map_or / map_or_else: axioms
+map_unwrap_or = "allow"            # Option::map_or / map_or_else: axioms
+manual_unwrap_or_default = "allow" # Option::unwrap_or_default: an axiom
+manual_unwrap_or = "allow"         # Option::unwrap_or: an axiom
+manual_ok_err = "allow"            # Result::ok: an axiom
+manual_range_contains = "allow"    # RangeInclusive::contains: an axiom
+manual_abs_diff = "allow"          # abs_diff: an axiom
+manual_bit_width = "allow"         # bit_width: an axiom
+checked_conversions = "allow"      # TryFrom between integers: an axiom
+cast_possible_truncation = "allow" # TryFrom between integers: an axiom
+cast_possible_wrap = "allow"       # TryFrom between integers: an axiom
+cast_sign_loss = "allow"           # TryFrom between integers: an axiom
+tuple_array_conversions = "allow"  # <[T; 2]>::from((a, b)): an axiom
+equatable_if_let = "allow"         # == on an Option: an axiom
+redundant_closure = "allow"        # a function item as FnOnce: unimplemented
+redundant_closure_for_method_calls = "allow" # same
+manual_map = "allow"               # Option::map returning a borrow, copied, clone: fails or axioms
+needless_bitwise_bool = "allow"    # && and || before an early return: the rest of the function is copied per operand
 
 [workspace.package]
 version = "0.1.0"

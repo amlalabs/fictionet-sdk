@@ -22,12 +22,11 @@ progress. It keeps its own `[lints.rust]` table until its top theorem is
 proved, because splitting a function changes its translation and breaks
 the proofs about it.
 
-A crate that Aeneas translates may allow, in one block at the top of its
-`lib.rs`, a lint whose fix Aeneas cannot translate (`?` on an `Option`, say,
-which becomes an axiom). Each one says which Aeneas limit it works around.
-Allow only the ones the crate needs. Its tests and benchmarks are not
-translated, so they fix every lint. These were each checked by translating
-the fix with the pinned Charon and Aeneas:
+The workspace lints allow, for every crate, each lint whose fix Aeneas cannot
+translate (`?` on an `Option`, say, which becomes an axiom); the list is in
+`[workspace.lints.clippy]` in `Cargo.toml`. Never apply these fixes in
+translated code, whatever clippy suggests. These were each checked by
+translating the fix with the pinned Charon and Aeneas:
 
 | Lint | The fix it asks for | What Aeneas does with it |
 |---|---|---|
