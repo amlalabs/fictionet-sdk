@@ -374,7 +374,10 @@ fn strict_kex_takes_only_a_method_message_as_the_wrong_guess() {
     flush(&mut e);
     receive(&mut e, Msg::Ignore { data: b(b"") });
     flush(&mut e);
-    assert!(e.closed, "an IGNORE in the guess's place is not a KEX message");
+    assert!(
+        e.closed,
+        "an IGNORE in the guess's place is not a KEX message"
+    );
 }
 
 /// RFC 8308 section 2.2: "If "ext-info-c" or "ext-info-s" ends up being
@@ -401,7 +404,6 @@ fn a_marker_chosen_as_the_method_ends_the_connection() {
 
 /// RFC 4253 section 11.2; russh
 /// `ignore_during_initial_kex_is_allowed_without_strict_kex`: without strict
-
 /// KEX an IGNORE is legal anywhere, before the KEXINIT too, and counts in the
 /// receive sequence (section 6.4). This is the precondition of the Terrapin
 /// attack (strict KEX section 2.2).
