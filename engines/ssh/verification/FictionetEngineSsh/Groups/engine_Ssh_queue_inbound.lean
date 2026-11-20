@@ -17,6 +17,7 @@ public import FictionetEngineSsh.Groups.engine_Ssh_may_receive_service
 public import FictionetEngineSsh.Groups.names_EXT_INFO_S
 public import FictionetEngineSsh.Groups.engine_Ssh_session_or
 public import FictionetEngineSsh.Groups.engine_Ssh_finish_exchange
+public import FictionetEngineSsh.Groups.engine_Ssh_queue_request
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -111,9 +112,9 @@ def engine.Ssh.receive_message
   | types.Msg.KexdhReply _ _ _ =>
     engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
       self message payload sequence ext_info
-  | types.Msg.UserauthRequest _ =>
-    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence ext_info
+  | types.Msg.UserauthRequest request =>
+    engine.Ssh.queue_request worldBytesInst worldWorldInst worldAccountsInst
+      self request payload sequence
   | types.Msg.UserauthFailure _ _ =>
     engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
       self message payload sequence ext_info

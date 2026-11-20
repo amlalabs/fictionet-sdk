@@ -12,7 +12,7 @@ public import FictionetEngineSsh.Groups.engine_PROTOCOL_ERROR
 public import FictionetEngineSsh.Groups.ring_Slab_get_mut
 public import FictionetEngineSsh.Groups.connection_is_session
 public import FictionetEngineSsh.Groups.connection_request_reply
-public import FictionetEngineSsh.Groups.ring_Ring_front
+public import FictionetEngineSsh.Groups.connection_Ssh_receive_request_reply
 public import FictionetEngineSsh.Groups.connection_owed_to
 public import FictionetEngineSsh.Groups.connection_Ssh_receive_data
 public import FictionetEngineSsh.Groups.connection_is_notice

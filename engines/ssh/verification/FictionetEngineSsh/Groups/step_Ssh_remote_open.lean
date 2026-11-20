@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
-public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
+public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Slab_get
@@ -98,26 +98,21 @@ def step.Ssh.on_answer_open
                       worldAccountsInst { self with openings := s } o2 peer
                       o2.window o2.max_packet
                   let (_, s1) ← ring.Slab.insert self1.channels key ch
-                  let t ← worldBytesInst.empty
                   let (_, r) ←
-                    ring.Ring.push self1.ready
-                      (types.Msg.ChannelOpenConfirmation peer id
-                      self1.settings.receive_window
-                      self1.settings.receive_max_packet t)
+                    ring.Ring.push self1.ready (types.Ready.OpenConfirmation
+                      peer id)
                   ok (step.Observation.None,
                     { self1 with ready := r, channels := s1 })
                 else
-                  let t ← worldBytesInst.empty
                   let (_, r) ←
-                    ring.Ring.push self.ready (types.Msg.ChannelOpenFailure
-                      peer reason t t)
+                    ring.Ring.push self.ready (types.Ready.OpenFailure peer
+                      reason)
                   ok (step.Observation.None,
                     { self with ready := r, openings := s })
               else
-                let t ← worldBytesInst.empty
                 let (_, r) ←
-                  ring.Ring.push self.ready (types.Msg.ChannelOpenFailure peer
-                    reason t t)
+                  ring.Ring.push self.ready (types.Ready.OpenFailure peer
+                    reason)
                 ok (step.Observation.None,
                   { self with ready := r, openings := s })
       else ok (step.Observation.Refused, self)
