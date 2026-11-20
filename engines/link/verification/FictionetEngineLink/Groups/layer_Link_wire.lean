@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_PutBytes
-public import FictionetCodec.Groups.parse_Be
+public import FictionetCodec.Groups.parse_Be_Insts_Fictionet_codecParseEndian_push
 public import FictionetCodec.Groups.parse_Endian
 public import FictionetCodec.Groups.parse_Seq
 public import FictionetProtoLink.Groups.arp_Request
