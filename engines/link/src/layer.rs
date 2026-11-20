@@ -585,9 +585,9 @@ fn decode_arp(bytes: &[u8]) -> Option<ArpPacket> {
     spa.copy_from_slice(&bytes[decoded.sender_protocol.start..decoded.sender_protocol.end]);
     tpa.copy_from_slice(&bytes[decoded.target_protocol.start..decoded.target_protocol.end]);
     Some(ArpPacket {
-        hrd: decoded.header.hardware,
-        pro: decoded.header.protocol,
-        op: decoded.header.operation,
+        hrd: decoded.header.hardware.get(),
+        pro: decoded.header.protocol.get(),
+        op: decoded.header.operation.get(),
         sha,
         spa,
         tha,
@@ -1601,9 +1601,9 @@ mod tests {
         assert_eq!(frame.source, host.link.config.mac);
         let data = client(&bytes, 0x0806);
         let packet = arp::decode(data).expect("ARP request");
-        assert_eq!(packet.header.operation, 1);
-        assert_eq!(packet.header.hardware, 1);
-        assert_eq!(packet.header.protocol, 0x0800);
+        assert_eq!(packet.header.operation.get(), 1);
+        assert_eq!(packet.header.hardware.get(), 1);
+        assert_eq!(packet.header.protocol.get(), 0x0800);
         assert_eq!(
             packet.sender_hardware.of(data),
             Some(host.link.config.mac.as_slice())
@@ -1655,7 +1655,7 @@ mod tests {
         assert_eq!(envelope.destination, PEER_MAC);
         let data = client(&bytes, 0x0806);
         let decoded = arp::decode(data).expect("ARP reply");
-        assert_eq!(decoded.header.operation, 2);
+        assert_eq!(decoded.header.operation.get(), 2);
         assert_eq!(
             decoded.sender_hardware.of(data),
             Some(host.link.config.mac.as_slice())

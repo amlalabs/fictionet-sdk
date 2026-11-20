@@ -1,62 +1,24 @@
 import LinkArpHeader
-import LinkWire
-import CodecMeaning.Pull
+import Library
 
 open Aeneas Aeneas.Std Result
-open fictionet_codec fictionet_proto_link CodecInputProofs Wire CodecMeaning
+open fictionet_proto_link Wire LinkPz
 
 namespace LinkArpDecode
-
-local notation "HeaderLayout" =>
-  arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw
 
 theorem header_spec (sl : Slice U8) :
     arp.header sl = ok (if sl.val.length < 8 then .Err .Truncated
       else .Ok (LinkArpHeader.headerValue sl.val)) := by
   unfold arp.header
-  by_cases h8 : sl.val.length < 8
-  · have hlt : Slice.len sl < 8#usize := h8
-    simp [hlt, h8]
-  · have hn : ¬ Slice.len sl < 8#usize := h8
-    simp only [hn, ↓reduceIte, h8]
-    obtain ⟨s, hs⟩ : ∃ s, (HeaderLayout).parser = ok s := by
-      exact LinkArpHeader.header_shape.new_total
-    have hs' : arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.parser = ok s := hs
-    rw [hs', bind_ok]
-    have hp : fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8 sl =
-        ok ⟨sl, 0#usize, Slice.len sl⟩ := by
-      exact piece_new _ sl sl (borrowed_as_ref sl)
-    rw [hp, bind_ok]
-    have hr := LinkArpHeader.header_reads s hs
-    have hfifo := piece_fifo (fun s : Slice U8 => s)
-      parse.Borrowed.Insts.CoreConvertAsRefSliceU8 borrowed_as_ref
-    obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser HeaderLayout).pull_from hr.lawful
-      .start _ _ _ hfifo (0#u64) ⟨sl, 0#usize, Slice.len sl⟩ ⟨by simp, by simp⟩
-    have hstep : layout.Record.Insts.Fictionet_coreSMU8.step
-        arp.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts
-        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-          parse.Borrowed.Insts.CoreConvertAsRefSliceU8) s 0#u64 ⟨sl, 0#usize, Slice.len sl⟩ =
-        ok (tick, s1, i1) := hpull
-    rw [hstep, bind_ok]
-    have hheld : pieceHeld (fun s : Slice U8 => s) ⟨sl, 0#usize, Slice.len sl⟩ = sl.val := by
-      simp [pieceHeld, List.slice]
-    rw [hheld] at hfeed
-    have hm := hr.meets sl.val
-    simp only [LinkArpHeader.headerReads, show 8 ≤ sl.val.length by omega, ↓reduceIte] at hm
-    obtain ⟨-, s1', s2, hf', -, hnext⟩ := hm
-    have he : s1 = s1' := (Prod.mk.inj (hfeed.symm.trans hf')).1
-    subst he
-    have hnext' : layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next
-        arp.Header.Insts.Fictionet_codecLayoutFieldsFlawSeenParts s1 =
-        ok (some (.Ok (.Last (LinkArpHeader.headerValue sl.val))), s2) := hnext
-    simp [hnext']
+  rw [LinkArpHeader.read_spec]
+  by_cases h8 : sl.val.length < 8 <;> simp [h8]
 
 #print axioms header_spec
 
 def packetOf (bytes : Bytes) (p : arp.Decoded) : Link.Arp.Packet :=
-  { hrd := p.header.hardware.val
-    pro := p.header.protocol.val
-    op := p.header.operation.val
+  { hrd := (num16 p.header.hardware).val
+    pro := (num16 p.header.protocol).val
+    op := (num16 p.header.operation).val
     sha := ((bytes.drop p.sender_hardware.start.val).take
       (p.sender_hardware.end.val - p.sender_hardware.start.val)).map Link.ofWire
     spa := ((bytes.drop p.sender_protocol.start.val).take
@@ -76,7 +38,7 @@ theorem decode_after_header (sl : Slice U8) (h : arp.Header)
       if sl.val.length < 8 + 2 * h.hardware_len.val + 2 * h.protocol_len.val then
         .error .truncated
       else .ok {
-        hrd := h.hardware.val, pro := h.protocol.val, op := h.operation.val,
+        hrd := (num16 h.hardware).val, pro := (num16 h.protocol).val, op := (num16 h.operation).val,
         sha := (sl.val.drop 8 |>.take h.hardware_len.val).map Link.ofWire,
         spa := (sl.val.drop (8 + h.hardware_len.val) |>.take h.protocol_len.val).map Link.ofWire,
         tha := (sl.val.drop (8 + h.hardware_len.val + h.protocol_len.val) |>.take h.hardware_len.val).map Link.ofWire,
@@ -112,26 +74,16 @@ theorem decode_after_header (sl : Slice U8) (h : arp.Header)
 
 #print axioms decode_after_header
 
-theorem header_meaning (l : Bytes) (h8 : 8 ≤ l.length) :
-    (LinkArpHeader.headerValue l).hardware.val = Link.be16At (l.map Link.ofWire) 0 ∧
-    (LinkArpHeader.headerValue l).protocol.val = Link.be16At (l.map Link.ofWire) 2 ∧
-    (LinkArpHeader.headerValue l).operation.val = Link.be16At (l.map Link.ofWire) 6 ∧
+theorem header_meaning (l : Bytes) :
+    (num16 (LinkArpHeader.headerValue l).hardware).val = Link.be16At (l.map Link.ofWire) 0 ∧
+    (num16 (LinkArpHeader.headerValue l).protocol).val = Link.be16At (l.map Link.ofWire) 2 ∧
+    (num16 (LinkArpHeader.headerValue l).operation).val = Link.be16At (l.map Link.ofWire) 6 ∧
     (LinkArpHeader.headerValue l).hardware_len.val = Link.byteAt (l.map Link.ofWire) 4 ∧
     (LinkArpHeader.headerValue l).protocol_len.val = Link.byteAt (l.map Link.ofWire) 5 := by
-  obtain ⟨b0, b1, b2, b3, b4, b5, b6, b7, rest, rfl⟩ :
-      ∃ b0 b1 b2 b3 b4 b5 b6 b7 rest,
-        l = b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest := by
-    match l, h8 with
-    | b0 :: b1 :: b2 :: b3 :: b4 :: b5 :: b6 :: b7 :: rest, _ =>
-      exact ⟨_, _, _, _, _, _, _, _, _, rfl⟩
-  have hn : ∀ x y : U8, x.val * 256 + y.val < 65536 := by
-    intro x y
-    have := val_lt x
-    have := val_lt y
-    omega
-  simp [LinkArpHeader.headerValue, LinkArpHeader.num, beNat, uintOf_val,
-    UScalarTy.numBits, Link.be16At, Link.byteAt, LinkWire.ofWire_nat,
-    Nat.mod_eq_of_lt (val_lt _), Nat.mod_eq_of_lt (hn _ _)]
+  have h0 := be16_at l 0
+  have h2 := be16_at l 2
+  have h6 := be16_at l 6
+  exact ⟨h0, h2, h6, getElem!_val l 4, getElem!_val l 5⟩
 
 /-- The complete ARP decoder, including all refusals, against RFC 826's
 generic wire format. The abstraction only reads the returned spans. -/
@@ -148,7 +100,7 @@ theorem arpDecode (sl : Slice U8) :
     obtain ⟨out, ho, hm⟩ := decode_after_header sl _ hh
     refine ⟨out, ho, ?_⟩
     rw [hm]
-    obtain ⟨hw, pr, op, hl, pl⟩ := header_meaning sl.val (by omega)
+    obtain ⟨hw, pr, op, hl, pl⟩ := header_meaning sl.val
     simp only [hw, pr, op, hl, pl, Link.Arp.decode, List.length_map, h8, ↓reduceIte]
     simp [Link.slice, List.map_drop, List.map_take]
 
