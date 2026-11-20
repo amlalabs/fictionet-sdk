@@ -5,7 +5,7 @@ public import Stack
 /-! The inputs of the full-stack theorem (HTTP/1.1 on TCP on IP), by name.
 
 The tower is four translated machines, bottom to top: `Ip`, the TCP/IP seam,
-`TcpHost` and `Http1Host`. Each is written in its neighbor's vocabulary, so
+`Tcp` and `Http1Host`. Each is written in its neighbor's vocabulary, so
 every join is the identity (`same`). `stack_refines` is applied three times.
 
 Nothing here names a machine. A `Machine` is the five things a lane hands

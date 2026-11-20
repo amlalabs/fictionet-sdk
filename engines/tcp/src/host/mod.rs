@@ -12,7 +12,7 @@
 //! State is fixed by the types: at most `N` listeners and `M` connections.
 //! A listener is a row of the shared endpoint table, as a UDP binding is.
 //! A connection is a row of a table keyed by its socket pair, whose value
-//! is the connection's own engine (`crate::Tcp`), found through a keyed
+//! is the connection's own engine (`crate::TcpConnection`), found through a keyed
 //! hash index of `H` slots (`index::Hashed`). Bytes stay in the caller's
 //! buffers `B`. Which connection's output goes to IP next is decided here
 //! (`sending`: round robin, one request each), the place for priorities
@@ -40,7 +40,7 @@ use fictionet_core::{ChaCha20, Down, Holds, Queue, SM, Source, Stream, Table, Ti
 use crate::rules::{reset_reply, valid_envelope};
 use crate::{
     Arrival, Below, Command as Call, IcmpError, IpOutput as Request, Notice, Outgoing, Route,
-    Services, State, Tcp, flags,
+    Services, State, TcpConnection, flags,
 };
 
 use index::Hashed;
@@ -356,7 +356,7 @@ pub enum IpOutput<B> {
     Advise(Advice),
 }
 
-/// What goes to IP next, read where it lies (`TcpHost::front`): the item
+/// What goes to IP next, read where it lies (`Tcp::front`): the item
 /// `Source<IpOutput>` gives next, with the request left in its queue.
 pub enum Front<'a, B> {
     /// As `IpOutput::Send`.
@@ -494,7 +494,7 @@ struct Row<E, C> {
 /// The TCP host: `N` listeners and `M` connections (UDP: `N` bindings,
 /// each with `M` deliveries), found through an index of `H` slots; the
 /// world `W` and the connection engine's sizes.
-pub struct TcpHost<
+pub struct Tcp<
     P,
     B,
     const N: usize,
@@ -517,7 +517,18 @@ pub struct TcpHost<
     connections: Table<
         SocketPair,
         Row<
-            Tcp<B, Keyed<W>, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>,
+            TcpConnection<
+                B,
+                Keyed<W>,
+                SLOTS,
+                SENT,
+                SACK_WORDS,
+                RECV,
+                RECV_WORDS,
+                IPQ,
+                USERQ,
+                DEFER,
+            >,
             Call<B>,
         >,
         M,
@@ -665,13 +676,13 @@ impl<
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> TcpHost<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Tcp<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     /// A host with no listeners or connections, its secret keys drawn from
     /// `entropy` (RFC 6528 section 3, RFC 6056 section 3.3.3), or `None`
     /// when the settings are not valid: the ephemeral range must lie in
     /// 1024..65535 and be ordered, the connection settings must be ones
-    /// every connection engine takes whatever its path (`Tcp::admits`),
+    /// every connection engine takes whatever its path (`TcpConnection::admits`),
     /// `entropy` must have the keys' octets left, and the index must hold
     /// `M` rows. Nothing is drawn from `entropy` unless all of it can be.
     pub fn new(config: Config, ip: P, settings: Settings<W>, entropy: &mut Stream) -> Option<Self> {
@@ -681,9 +692,19 @@ impl<
         if config.ephemeral_low > config.ephemeral_high {
             return None;
         }
-        if !Tcp::<B, Keyed<W>, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>::admits(
-            &settings.config,
-        ) {
+        if !TcpConnection::<
+            B,
+            Keyed<W>,
+            SLOTS,
+            SENT,
+            SACK_WORDS,
+            RECV,
+            RECV_WORDS,
+            IPQ,
+            USERQ,
+            DEFER,
+        >::admits(&settings.config)
+        {
             return None;
         }
         if !entropy.can_draw(KEY_OCTETS) {
@@ -921,8 +942,9 @@ impl<
         &self,
         path: &Path,
         iss_offset: u32,
-    ) -> Option<Tcp<B, Keyed<W>, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>>
-    {
+    ) -> Option<
+        TcpConnection<B, Keyed<W>, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>,
+    > {
         let mut config = self.settings.config;
         if path.mms_r < 21 {
             return None;
@@ -937,7 +959,7 @@ impl<
             world: self.settings.world.clone(),
             offset: iss_offset,
         };
-        Tcp::new(config, services)
+        TcpConnection::new(config, services)
     }
 
     // ---- After a connection moved.
@@ -1719,7 +1741,7 @@ impl<
 
     /// Whether `call` is a write the connection in row `at` refuses now for
     /// send-buffer room alone, and takes once acknowledgments free it
-    /// (`Tcp::write_waits`).
+    /// (`TcpConnection::write_waits`).
     fn write_waits(&self, at: usize, call: &Call<B>) -> bool {
         match call {
             Call::Write { data, .. } => match self.connections.get(at) {
@@ -1873,7 +1895,7 @@ impl<
     const USERQ: usize,
     const DEFER: usize,
 > Suitable<Outbound>
-    for TcpHost<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+    for Tcp<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn suitable(&self, key: &Outbound, port: u16) -> bool {
         let pair = SocketPair {
@@ -1909,7 +1931,7 @@ impl<
     const USERQ: usize,
     const DEFER: usize,
 > SM<IpInput<B>>
-    for TcpHost<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+    for Tcp<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn step<I: Source<IpInput<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let now = self.advance(now);
@@ -1951,7 +1973,7 @@ impl<
     const USERQ: usize,
     const DEFER: usize,
 > SM<Command<B>>
-    for TcpHost<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+    for Tcp<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn step<I: Source<Command<B>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let now = self.advance(now);
@@ -1992,7 +2014,7 @@ impl<
     const USERQ: usize,
     const DEFER: usize,
 > Source<Answer>
-    for TcpHost<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+    for Tcp<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn next(&mut self) -> Option<Answer> {
         self.answer.take()
@@ -2019,7 +2041,7 @@ impl<
     const USERQ: usize,
     const DEFER: usize,
 > Source<IpOutput<B>>
-    for TcpHost<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+    for Tcp<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn next(&mut self) -> Option<IpOutput<B>> {
         let mut out = None;
@@ -2044,7 +2066,7 @@ impl<
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Wake for TcpHost<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Wake for Tcp<P, B, N, M, W, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn wake(&self) -> Option<Time> {
         self.earliest

@@ -100,7 +100,7 @@ theorem Keeps.body {t t' : TcpSpec.Tcb} (k : Keeps t t') : KeepsBody t t' :=
 related to a spec TCB `t'` that keeps what the rest of `Body` reads
 (`KeepsBody`), given that the send side's shape keeps. -/
 theorem mid_body {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t t' : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} {tc : control.Tcb}
     (mid : Mid W s a t rel fx) (r : TcbRel tc t') (k : KeepsBody t t')
     (cur : ∀ base text, SendShape base text t → SendShape base text t') :
@@ -141,7 +141,7 @@ theorem mid_body {W : World B S}
 /-- `mid_body` for an edit that keeps every field of `Keeps`
 (`SendShape.keep` for most edits). -/
 theorem mid_tcb {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t t' : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} {tc : control.Tcb}
     (mid : Mid W s a t rel fx) (r : TcbRel tc t') (k : Keeps t t')
     (cur : ∀ base text, SendShape base text t → SendShape base text t') :

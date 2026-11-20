@@ -3,7 +3,7 @@ import TcpEngineRefines.Timers.Rto
 import TcpEngineRefines.ReportCount
 import TcpEngineRefines.Events.TimeWait
 
-/-! # The timers of `finalize` (`Tcp::timers`)
+/-! # The timers of `finalize` (`TcpConnection::timers`)
 
 Step 5 of the TCP completion plan: `timers_spec`, the last part of
 `finalize`. From the relation in the middle of an event, at the TCB that
@@ -165,15 +165,15 @@ theorem otherRest_steps (before t : TcpSpec.Tcb) (acked : Bool) :
 /-- RFC 9293 section 3.8.6.1: the persist deadline `finalizeRest` keeps or
 starts, as stored, with the RTO getter's value `x`. -/
 theorem persist_deadline_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (body : Body W s t) (x : U64) (hx : x.val = min t.rtt.rto far) :
-    ∃ p, rules.Tcp.persist_deadline W.asRef W.asMut W.clone W.services s x = ok p ∧
+    ∃ p, rules.TcpConnection.persist_deadline W.asRef W.asMut W.clone W.services s x = ok p ∧
       stored p (if TcpSpec.persisting t then t.probeAt.or (some (t.now + t.rtt.rto))
         else none) := by
   have r := body.tcb
   have f63 : far = 2 ^ 63 := rfl
   have hnow : s.tcb.now.val = t.now := r.now
-  unfold rules.Tcp.persist_deadline
+  unfold rules.TcpConnection.persist_deadline
   rw [persisting_spec W s t body, bind_ok]
   cases hp : TcpSpec.persisting t
   · exact ⟨none, by simp, rfl⟩
@@ -205,13 +205,13 @@ theorem persist_deadline_spec (W : World B S)
 /-- RFC 9293 section 3.8.4: the keep-alive deadline `finalizeRest` keeps
 or starts, as stored. -/
 theorem keep_deadline_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (body : Body W s t) :
-    ∃ k, rules.Tcp.keep_deadline W.asRef W.asMut W.clone W.services s = ok k ∧
+    ∃ k, rules.TcpConnection.keep_deadline W.asRef W.asMut W.clone W.services s = ok k ∧
       stored k (if TcpSpec.keepAliveEligible t then
         t.keepAt.or (some (t.lastReceived + t.keepIdle)) else none) := by
   have r := body.tcb
-  unfold rules.Tcp.keep_deadline
+  unfold rules.TcpConnection.keep_deadline
   rw [keep_alive_eligible_spec W s t body, bind_ok]
   cases hk : TcpSpec.keepAliveEligible t
   · exact ⟨none, by simp, rfl⟩
@@ -241,7 +241,7 @@ theorem keep_deadline_spec (W : World B S)
 
 /-- The send buffer is empty exactly when the engine's count is zero. -/
 theorem unsent_zero {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (body : Body W s t) : decide (s.unsent = 0#u64) = t.unsent.isEmpty := by
   obtain ⟨-, -, -, -, hlen, -⟩ := body.send
   cases h : t.unsent with
@@ -261,11 +261,11 @@ premises are those of the reads: the held text lies above RCV.NXT
 (`payload_limit_spec`) and SND.UNA plus SND.WND fits a word
 (`Positions.sendWindow`). -/
 theorem override_deadline_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t t0 : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t t0 : TcpSpec.Tcb}
     (body : Body W s t) (serves : W.Serves s.services) {base : Int} {text : List UInt8}
     {b : rules.Before} (before : BeforeRel base text b t0)
     (above : ∀ e ∈ t.held, t.rcvNext < e.1) (fits : t.sndUna + (t.sndWindow : Int) < 2 ^ 64) :
-    ∃ o, rules.Tcp.override_deadline W.asRef W.asMut W.clone W.services s b = ok o ∧
+    ∃ o, rules.TcpConnection.override_deadline W.asRef W.asMut W.clone W.services s b = ok o ∧
       stored o (overrideRow t0 t) := by
   have r := body.tcb
   have f63 : far = 2 ^ 63 := rfl
@@ -291,7 +291,7 @@ theorem override_deadline_spec (W : World B S)
     rw [← bnxt, ← nxt]
     show b.snd_next.val < s.tcb.snd_next.val ↔ _
     omega
-  unfold rules.Tcp.override_deadline overrideRow
+  unfold rules.TcpConnection.override_deadline overrideRow
   by_cases hz0 : s.unsent = 0#u64
   · have he : t.unsent.isEmpty = true := by rw [← unsent_zero body]; simp [hz0]
     simp only [hz0, ↓reduceIte]
@@ -332,7 +332,7 @@ theorem override_deadline_spec (W : World B S)
 keeps what the rest of `Body` reads (`Keeps`), given that the send side's
 shape keeps: `mid_tcb` without the queues. -/
 theorem body_tcb {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER}
     {t t' : TcpSpec.Tcb} {tc : control.Tcb} (b : Body W s t) (r : TcbRel tc t') (k : Keeps t t')
     (cur : ∀ base text, SendShape base text t → SendShape base text t') :
     Body W { s with tcb := tc } t' := by
@@ -362,7 +362,7 @@ theorem body_tcb {W : World B S}
 same machine state: the queues, the staged effects, the deferred slots and
 the frame are as they were. -/
 theorem mid_of_body {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t t' : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} {tc : control.Tcb}
     (mid : Mid W s a t rel fx) (b : Body W { s with tcb := tc } t') :
     Mid W { s with tcb := tc } a t' rel fx :=
@@ -382,12 +382,12 @@ theorem mid_of_body {W : World B S}
 keep-alive, override and delayed-ACK rows, as `finalizeRest` sets them,
 each stored; only the TCB changes. -/
 theorem other_timers_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER}
     {t t0 : TcpSpec.Tcb} (body : Body W s t) (serves : W.Serves s.services)
     {base : Int} {text : List UInt8} {b : rules.Before} (before : BeforeRel base text b t0)
     (acked : Bool) (above : ∀ e ∈ t.held, t.rcvNext < e.1)
     (fits : t.sndUna + (t.sndWindow : Int) < 2 ^ 64) :
-    ∃ tc, rules.Tcp.other_timers W.asRef W.asMut W.clone W.services s b acked =
+    ∃ tc, rules.TcpConnection.other_timers W.asRef W.asMut W.clone W.services s b acked =
         ok { s with tcb := tc } ∧
       Body W { s with tcb := tc } (otherRest t0 t acked) := by
   have r := body.tcb
@@ -402,9 +402,9 @@ theorem other_timers_spec (W : World B S)
     cases h1' : b.probe_at <;> cases h2' : t0.probeAt <;> rw [h1', h2'] at h <;>
       first | rfl | cases h
   obtain ⟨iv, hivr, hiv⟩ : ∃ iv,
-      rules.Tcp.persist_interval W.asRef W.asMut W.clone W.services s b x = ok iv ∧
+      rules.TcpConnection.persist_interval W.asRef W.asMut W.clone W.services s b x = ok iv ∧
       iv.val = min (if t0.probeAt.isNone then t.rtt.rto else t.probeInterval) far := by
-    unfold rules.Tcp.persist_interval
+    unfold rules.TcpConnection.persist_interval
     rw [hn]
     cases t0.probeAt.isNone
     · exact ⟨_, rfl, r.probeInterval⟩
@@ -467,7 +467,7 @@ theorem other_timers_spec (W : World B S)
   cases acked
   · -- No ACK of RCV.NXT went out: the delayed ACK stays.
     refine ⟨_, ?_, body3⟩
-    unfold rules.Tcp.other_timers
+    unfold rules.TcpConnection.other_timers
     simp only [hx, hp, hivr, h1, bind_ok]
     simp only [hk, h2, ho, h3, bind_ok, Bool.false_eq_true, ↓reduceIte]
   · -- RFC 9293 section 3.8.6.3: an ACK of RCV.NXT settles the delayed ACK.
@@ -492,7 +492,7 @@ theorem other_timers_spec (W : World B S)
         (ackStep true (overrideStep t0 (keepStep (probeStep t0 t)))) := by constructor <;> rfl
     have m4 := body_tcb body3 rel4 k4 (SendShape.keep k4 rfl)
     refine ⟨_, ?_, m4⟩
-    unfold rules.Tcp.other_timers
+    unfold rules.TcpConnection.other_timers
     simp only [hx, hp, hivr, h1, bind_ok]
     simp only [hk, h2, ho, h3, h4, bind_ok, ↓reduceIte]
 
@@ -504,12 +504,12 @@ nothing but the TCB. `resent` and `acked` are the spec's (the caller's
 `above` and `fits` are the reads' premises, `Tcb.HeldWf` and
 `Positions.sendWindow` of `t` (`finalize` keeps both from the step's). -/
 theorem timers_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t t0 : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t t0 : TcpSpec.Tcb}
     {base : Int} {text : List UInt8} {b : rules.Before} (c : TcpSpec.Choice)
     (hc : choice s.choice = c) (body : Body W s t) (serves : W.Serves s.services)
     (before : BeforeRel base text b t0) (refresh : Bool) (effects : List TcpSpec.Effect)
     (above : ∀ e ∈ t.held, t.rcvNext < e.1) (fits : t.sndUna + (t.sndWindow : Int) < 2 ^ 64) :
-    ∃ tc, rules.Tcp.timers W.asRef W.asMut W.clone W.services s b refresh (TcpSpec.resent t0 t)
+    ∃ tc, rules.TcpConnection.timers W.asRef W.asMut W.clone W.services s b refresh (TcpSpec.resent t0 t)
         (effects.any (TcpSpec.carriesAck t.rcvNext)) = ok { s with tcb := tc } ∧
       Body W { s with tcb := tc } (finalizeRest t0 c refresh (t, effects)).1 := by
   rw [finalizeRest_rows]
@@ -522,7 +522,7 @@ theorem timers_spec (W : World B S)
     rw [← buna, ← una]
     show b.snd_una.val < s.tcb.snd_una.val ↔ _
     omega
-  unfold rules.Tcp.timers
+  unfold rules.TcpConnection.timers
   simp only [live_spec r, holds_sequence_spec, before.state, bind_ok, hlt, decide_not,
     Bool.decide_eq_true]
   cases hrun : TcpSpec.live t
@@ -591,13 +591,13 @@ theorem timers_spec (W : World B S)
 /-- `timers_spec` in the middle of an event: everything but the TCB is as
 it was, so `Mid` against the same machine state holds after `timers`. -/
 theorem timers_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t t0 : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} {base : Int} {text : List UInt8}
     {b : rules.Before} (c : TcpSpec.Choice) (hc : choice s.choice = c)
     (mid : Mid W s a t rel fx) (before : BeforeRel base text b t0) (refresh : Bool)
     (effects : List TcpSpec.Effect) (above : ∀ e ∈ t.held, t.rcvNext < e.1)
     (fits : t.sndUna + (t.sndWindow : Int) < 2 ^ 64) :
-    ∃ tc, rules.Tcp.timers W.asRef W.asMut W.clone W.services s b refresh (TcpSpec.resent t0 t)
+    ∃ tc, rules.TcpConnection.timers W.asRef W.asMut W.clone W.services s b refresh (TcpSpec.resent t0 t)
         (effects.any (TcpSpec.carriesAck t.rcvNext)) = ok { s with tcb := tc } ∧
       Mid W { s with tcb := tc } a (finalizeRest t0 c refresh (t, effects)).1 rel fx := by
   obtain ⟨tc, h, bd⟩ := timers_spec W c hc mid.body mid.frame.serves before refresh effects

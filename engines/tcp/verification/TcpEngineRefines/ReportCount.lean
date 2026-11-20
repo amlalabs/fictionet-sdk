@@ -279,22 +279,22 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-- `ip_option_bytes` is `TcpSpec.Tcb.ipOptionBytes` (RFC 9293 section 3.7.1). -/
 theorem ip_option_bytes_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (body : Body W s t) (serves : W.Serves s.services) :
-    ∃ r, rules.Tcp.ip_option_bytes W.asRef W.asMut W.clone W.services s = ok r ∧
+    ∃ r, rules.TcpConnection.ip_option_bytes W.asRef W.asMut W.clone W.services s = ok r ∧
       r.val = t.ipOptionBytes := by
   obtain ⟨n, hn, hv⟩ := W.options s.services s.tcb.source_route serves
   refine ⟨UScalar.cast .U64 n, ?_, ?_⟩
-  · unfold rules.Tcp.ip_option_bytes
+  · unfold rules.TcpConnection.ip_option_bytes
     rw [hn, bind_ok]
   · rw [UScalar.cast_val_eq, Nat.mod_eq_of_lt (by have := n.hBounds; simp only [UScalarTy.numBits] at *; omega),
       hv, TcpSpec.Tcb.ipOptionBytes, body.options, body.tcb.sourceRoute]
 
 /-- `report_budget` is `TcpSpec.reportBlocks`' `count`. -/
 theorem report_budget_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (body : Body W s t) (serves : W.Serves s.services) (wd : Bool) :
-    ∃ r, rules.Tcp.report_budget W.asRef W.asMut W.clone W.services s wd = ok r ∧
+    ∃ r, rules.TcpConnection.report_budget W.asRef W.asMut W.clone W.services s wd = ok r ∧
       r.val = blockBudget t wd := by
   have r := body.tcb
   obtain ⟨o, ho, hov⟩ := ip_option_bytes_spec W body serves
@@ -312,7 +312,7 @@ theorem report_budget_spec (W : World B S)
   obtain ⟨c, hc, hcv⟩ := TableProofs.ok_of_spec
     (min64_spec q (if s.tcb.timestamps_active then 3#u64 else 4#u64))
   refine ⟨c, ?_, ?_⟩
-  · unfold rules.Tcp.report_budget
+  · unfold rules.TcpConnection.report_budget
     have e1 : (if s.tcb.ipv6 then ok 60#u64 else ok 40#u64 : Result U64) =
         ok (if s.tcb.ipv6 then 60#u64 else 40#u64) := by split <;> rfl
     have e2 : (if s.tcb.timestamps_active then ok 12#u64 else ok 0#u64 : Result U64) =
@@ -345,10 +345,10 @@ theorem report_budget_spec (W : World B S)
 /-- RFC 2018 section 4: `report_count` is the length of the spec's
 `reportBlocks`. -/
 theorem report_count_read (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (body : Body W s t) (serves : W.Serves s.services)
     (above : ∀ e ∈ t.held, t.rcvNext < e.1) (wd : Bool) :
-    ∃ r, rules.Tcp.report_count W.asRef W.asMut W.clone W.services s wd = ok r ∧
+    ∃ r, rules.TcpConnection.report_count W.asRef W.asMut W.clone W.services s wd = ok r ∧
       r.val = (TcpSpec.reportBlocks t wd).length := by
   obtain ⟨b, hb, hbv⟩ := report_budget_spec W body serves wd
   obtain ⟨r, hr, hrv⟩ := report_count_spec W.asRef W.asMut W.clone W.services s wd b hb
@@ -358,10 +358,10 @@ theorem report_count_read (W : World B S)
 
 /-- RFC 9293 section 3.7.1: `payload_limit` is `TcpSpec.payloadLimit`. -/
 theorem payload_limit_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (body : Body W s t) (serves : W.Serves s.services)
     (above : ∀ e ∈ t.held, t.rcvNext < e.1) :
-    ∃ r, rules.Tcp.payload_limit W.asRef W.asMut W.clone W.services s = ok r ∧
+    ∃ r, rules.TcpConnection.payload_limit W.asRef W.asMut W.clone W.services s = ok r ∧
       r.val = TcpSpec.payloadLimit t := by
   obtain ⟨n, hn, hnv⟩ := report_count_read W body serves above true
   have four : (TcpSpec.reportBlocks t true).length ≤ 4 := by
@@ -375,7 +375,7 @@ theorem payload_limit_spec (W : World B S)
   by_cases h0 : n = 0#u64
   · obtain ⟨x, hx, hxv⟩ := TableProofs.ok_of_spec (sub0_spec s.tcb.congestion.mss 0#u64)
     refine ⟨x, ?_, ?_⟩
-    · unfold rules.Tcp.payload_limit
+    · unfold rules.TcpConnection.payload_limit
       simp only [hn, bind_ok, h0, ↓reduceIte, hx]
     · have : (TcpSpec.reportBlocks t true).length = 0 := by rw [← hnv, h0]; rfl
       show _ = t.congestion.mss - (if (TcpSpec.reportBlocks t true).isEmpty then 0
@@ -389,7 +389,7 @@ theorem payload_limit_spec (W : World B S)
       (by simp only [U64.max_eq]; scalar_tac))
     obtain ⟨x, hx, hxv⟩ := TableProofs.ok_of_spec (sub0_spec s.tcb.congestion.mss a)
     refine ⟨x, ?_, ?_⟩
-    · unfold rules.Tcp.payload_limit
+    · unfold rules.TcpConnection.payload_limit
       simp only [hn, bind_ok, h0, ↓reduceIte, hm, ha, hx]
     · have ne : (TcpSpec.reportBlocks t true).isEmpty = false := by
         rw [List.isEmpty_eq_false_iff_exists_mem]

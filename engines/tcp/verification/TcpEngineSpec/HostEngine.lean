@@ -264,7 +264,7 @@ inductive HostEngineStep (src : IssSource) : HostEngine → HostEngine → Prop 
   connection-list order, take their ABORT; the others had no room for it
   yet, so the endpoint stays bound and the unbind is offered again on a
   later step, where `unbind` or `unbindParked` ends it (the Rust
-  `TcpHost::unbinding`, T0 04:52). -/
+  `Tcp::unbinding`, T0 04:52). -/
   | unbindWaiting (e : HostEngine) (b : Binding) (cs : List Connection) (choice : Choice)
       (bound : e.host.listens b ∨ ∃ p ∈ e.parked, p.binding = b)
       (children : cs.Sublist (e.host.connections.filter (fun c =>

@@ -8,7 +8,7 @@ import Stack
 under a relation refines `streamShell` under the same relation. The steps,
 outlets, room and wake are the same; `StepRefines` takes the spec's
 invariant as a hypothesis, and `streamShell`'s only says more. So the TCP
-lane's `Refines` for the translated `Tcp` gives the refinement of the spec
+lane's `Refines` for the translated `TcpConnection` gives the refinement of the spec
 whose `GuaranteesUp` holds the byte-stream promise, with no new proof over
 the translation.
 -/

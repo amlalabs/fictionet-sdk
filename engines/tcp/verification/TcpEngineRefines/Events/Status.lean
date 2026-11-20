@@ -21,9 +21,9 @@ namespace TcpEngineRefines
 variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
 
 theorem status_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] []) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s .Status =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s .Status =
         ok ((TcpSpec.stepCore t c .status).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c .status).1 (TcpSpec.releasedBy t c .status)
         (TcpSpec.stepCore t c .status).2.1 := by
@@ -32,8 +32,8 @@ theorem status_core (W : World B S)
   by_cases closed : t.state = .closed
   · obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Nonexistent)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.command_core, rules.Tcp.status, hst, state, closed,
-        decide_true, ↓reduceIte, bind_ok, rules.Tcp.fail, rules.Tcp.tell, hp, TcpSpec.stepCore]
+    · simp only [rules.TcpConnection.command_core, rules.TcpConnection.status, hst, state, closed,
+        decide_true, ↓reduceIte, bind_ok, rules.TcpConnection.fail, rules.TcpConnection.tell, hp, TcpSpec.stepCore]
     · simpa only [TcpSpec.stepCore, closed, ↓reduceIte, TcpSpec.releasedBy,
         List.nil_append, effect, notice, error] using m
   · have ready : s.window.ready.val = t.ready.length := by
@@ -42,16 +42,16 @@ theorem status_core (W : World B S)
     obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid
       (.Notice (.Status s.tcb.state s.unsent s.window.ready)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.command_core, rules.Tcp.status, hst, state, closed,
+    · simp only [rules.TcpConnection.command_core, rules.TcpConnection.status, hst, state, closed,
         decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok, receive.Window.impl.ready,
-        rules.Tcp.tell, hp, TcpSpec.stepCore]
+        rules.TcpConnection.tell, hp, TcpSpec.stepCore]
     · simpa only [TcpSpec.stepCore, closed, ↓reduceIte, TcpSpec.releasedBy,
         List.nil_append, effect, notice, r.state, unsent, ready] using m
 
 theorem urgent_status_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] []) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s .UrgentStatus =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s .UrgentStatus =
         ok ((TcpSpec.stepCore t c .urgentStatus).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c .urgentStatus).1 (TcpSpec.releasedBy t c .urgentStatus)
         (TcpSpec.stepCore t c .urgentStatus).2.1 := by
@@ -68,13 +68,13 @@ theorem urgent_status_core (W : World B S)
         cases hx
     obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Urgent 0#u64)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.command_core, rules.Tcp.urgent_status, hu, bind_ok]
+    · simp only [rules.TcpConnection.command_core, rules.TcpConnection.urgent_status, hu, bind_ok]
       change (do
-        let s1 ← rules.Tcp.tell W.asRef W.asMut W.clone W.services
+        let s1 ← rules.TcpConnection.tell W.asRef W.asMut W.clone W.services
           { s with tcb := { s.tcb with rcv_up := none } } (.Urgent 0#u64)
         ok (false, s1)) = _
       have same : { s with tcb := { s.tcb with rcv_up := none } } = s := by rw [← hu]
-      simp only [same, rules.Tcp.tell, hp, TcpSpec.stepCore, absent,
+      simp only [same, rules.TcpConnection.tell, hp, TcpSpec.stepCore, absent,
         Option.map_none, Option.getD_none, bind_tc_ok]
     · simpa [TcpSpec.stepCore, absent,
         TcpSpec.releasedBy, List.nil_append, effect, notice] using m
@@ -110,16 +110,16 @@ theorem urgent_status_core (W : World B S)
       split at h1 <;> simp_all <;> omega
     obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Urgent left)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.command_core, rules.Tcp.urgent_status, hu]
+    · simp only [rules.TcpConnection.command_core, rules.TcpConnection.urgent_status, hu]
       have hfin : (if s.tcb.peer_fin then ok (1#u64) else ok (0#u64)) = ok fin := by
         cases h : s.tcb.peer_fin <;> simp only [fin, h, Bool.false_eq_true, ↓reduceIte]
       simp only [hfin, bind_ok, hi, receive.Window.impl.ready, hc, hl]
       change (do
-        let s1 ← rules.Tcp.tell W.asRef W.asMut W.clone W.services
+        let s1 ← rules.TcpConnection.tell W.asRef W.asMut W.clone W.services
           { s with tcb := { s.tcb with rcv_up := some up } } (.Urgent left)
         ok (false, s1)) = _
       have same : { s with tcb := { s.tcb with rcv_up := some up } } = s := by rw [← hu]
-      simp only [same, rules.Tcp.tell, hp, TcpSpec.stepCore, bind_tc_ok]
+      simp only [same, rules.TcpConnection.tell, hp, TcpSpec.stepCore, bind_tc_ok]
     · simpa only [TcpSpec.stepCore, pointer, Option.map_some, Option.getD_some,
         TcpSpec.releasedBy, List.nil_append, effect, notice, count] using m
 

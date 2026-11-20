@@ -7,7 +7,7 @@
 //! `segment`: one 64-octet segment end to end on one of N established
 //! connections, round robin: the sender's write, the segment to the
 //! receiver, its delivery, and the acknowledgment back. Fictionet runs two
-//! `TcpHost`s, one for each end, handing each other decoded segments.
+//! `Tcp`s, one for each end, handing each other decoded segments.
 //! smoltcp runs one `Interface` over a loopback device (MTU 65535,
 //! checksums off, as smoltcp's own `Loopback`) with N client and N server
 //! sockets in one `SocketSet`, polled until it has nothing left to do.
@@ -21,7 +21,7 @@
 //! has checksums on and MTU 1500.
 //!
 //! `wire_in_place`: as `wire`, with Fictionet's packets written from each
-//! request where it lies in its connection's queue (`TcpHost::front`, then
+//! request where it lies in its connection's queue (`Tcp::front`, then
 //! `discard`), as smoltcp's are written from its socket buffers. `wire`
 //! pulls each request out by value first.
 //!
@@ -44,7 +44,7 @@ use fictionet_core::{Matches, Piece, SM, Source, Stream, Table, Time};
 use fictionet_engine_tcp::host::index::Hashed;
 use fictionet_engine_tcp::host::{
     Answer, Command, Config, Front, Incoming, Ip, IpInput, IpOutput as Output, Settings, Socket,
-    SocketPair, TcpHost, World,
+    SocketPair, Tcp, World,
 };
 use fictionet_engine_tcp::{
     Arrival, Command as Call, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
@@ -196,7 +196,7 @@ impl Ip for Net {
 }
 
 type Host<const M: usize, const H: usize> =
-    TcpHost<Net, Buf, 1, M, Recycling, H, 4, 16, 65, 4096, 64, 48, 32, 48>;
+    Tcp<Net, Buf, 1, M, Recycling, H, 4, 16, 65, 4096, 64, 48, 32, 48>;
 
 /// How a segment crosses from one host to the other.
 trait Wire {
@@ -232,7 +232,7 @@ impl Wire for Decoded {
         item
     }
     /// Each request read where it lies in its connection's queue
-    /// (`TcpHost::front`, then `discard`), not pulled out by value.
+    /// (`Tcp::front`, then `discard`), not pulled out by value.
     fn drain<const M: usize, const H: usize>(
         host: &mut Host<M, H>,
         wire: &mut VecDeque<IpInput<Buf>>,
@@ -285,7 +285,7 @@ impl Wire for Encoded {
 }
 
 /// As `Encoded`, with each packet written from the request where it lies
-/// in its connection's queue (`TcpHost::front`, then `discard`), as a
+/// in its connection's queue (`Tcp::front`, then `discard`), as a
 /// reader that only writes the packet takes it.
 struct EncodedInPlace;
 
@@ -349,7 +349,7 @@ fn host<const M: usize, const H: usize>(address: Address, seed: u8) -> Box<Host<
         ttl: 64,
     };
     let mut entropy = Stream::new([seed; 32]);
-    Box::new(TcpHost::new(config, Net(address), settings, &mut entropy).expect("valid"))
+    Box::new(Tcp::new(config, Net(address), settings, &mut entropy).expect("valid"))
 }
 
 fn command<const M: usize, const H: usize>(

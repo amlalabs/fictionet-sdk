@@ -18,7 +18,7 @@ public import FictionetEngineTcp.Groups.receive_Window_bit_before
 public import FictionetEngineTcp.Groups.rules_AckNeed
 public import FictionetEngineTcp.Groups.receive_Window_set_bits_loop0_loop0
 public import FictionetEngineTcp.Groups.receive_Window_append
-public import FictionetEngineTcp.Groups.rules_Tcp_text_bounds
+public import FictionetEngineTcp.Groups.rules_TcpConnection_text_bounds
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -122,19 +122,19 @@ def receive.Window.drain
     ok (taken, { self1 with runs := i3 })
   else ok (taken, self1)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_text]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_text]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.receive_text
+def rules.TcpConnection.receive_text
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (p : types.Segment B) :
-  Result (rules.AckNeed × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
-    USERQ DEFER))
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (p : types.Segment B) :
+  Result (rules.AckNeed × (TcpConnection B S SLOTS SENT SACK_WORDS RECV
+    RECV_WORDS IPQ USERQ DEFER))
   := do
   let b ← control.readable self.tcb.state
   let b1 ← types.Payload.is_empty coreconvertAsRefBSliceU8Inst p.payload
@@ -147,7 +147,7 @@ def rules.Tcp.receive_text
     else
       let i1 ← receive.Window.impl.held self.window
       let (first, low, high, budget) ←
-        rules.Tcp.text_bounds coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.text_bounds coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self p
       let (self1, drained) ←
@@ -155,14 +155,14 @@ def rules.Tcp.receive_text
         then
           do
           let (drained1, self2) ←
-            rules.Tcp.append_text coreconvertAsRefBSliceU8Inst
+            rules.TcpConnection.append_text coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
               self p first low high budget
           ok (self2, drained1)
         else
           do
           let self2 ←
-            rules.Tcp.retain_text coreconvertAsRefBSliceU8Inst
+            rules.TcpConnection.retain_text coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
               self p first low high budget
           let held ← receive.Window.impl.held self2.window

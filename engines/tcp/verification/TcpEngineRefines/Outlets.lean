@@ -27,10 +27,10 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-- One pull of the application's notices is `EngineStep.drainUser`. -/
 theorem drainUser_refines (src : TcpSpec.IssSource)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (e : TcpSpec.Engine) (m : types.Notice B → TcpSpec.Effect) (xs : List (types.Notice B))
     (held : QueueProofs.Holds s.user xs) (related : e.userQueue = xs.map m) :
-    ∃ o s', Tcp.Insts.Fictionet_coreSourceUpNotice.next asRef asMut clone services s = ok (o, s') ∧
+    ∃ o s', TcpConnection.Insts.Fictionet_coreSourceUpNotice.next asRef asMut clone services s = ok (o, s') ∧
       o = xs.head? ∧ s' = { s with user := s'.user } ∧ QueueProofs.Holds s'.user xs.tail ∧
       TcpSpec.EngineStep src e .drainUser (.user (o.map m)) { e with userQueue := xs.tail.map m } ∧
       ({ e with userQueue := xs.tail.map m } : TcpSpec.Engine).userQueue = e.userQueue.drop 1 := by
@@ -40,17 +40,17 @@ theorem drainUser_refines (src : TcpSpec.IssSource)
   have step := TcpSpec.EngineStep.drainUser (src := src) e
   rw [related, head, drop] at step
   refine ⟨xs.head?, { s with user := q' }, ?_, rfl, rfl, held', step, ?_⟩
-  · unfold Tcp.Insts.Fictionet_coreSourceUpNotice.next
+  · unfold TcpConnection.Insts.Fictionet_coreSourceUpNotice.next
     rw [popped]
     cases xs <;> simp
   · rw [related, drop]
 
 /-- One pull of the requests for IP is `EngineStep.drainIp`. -/
 theorem drainIp_refines (src : TcpSpec.IssSource)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (e : TcpSpec.Engine) (m : types.IpOutput B → TcpSpec.IpOutput) (xs : List (types.IpOutput B))
     (held : QueueProofs.Holds s.ip xs) (related : e.ipQueue = xs.map m) :
-    ∃ o s', Tcp.Insts.Fictionet_coreSourceDownIpOutput.next asRef asMut clone services s = ok (o, s') ∧
+    ∃ o s', TcpConnection.Insts.Fictionet_coreSourceDownIpOutput.next asRef asMut clone services s = ok (o, s') ∧
       o = xs.head? ∧ s' = { s with ip := s'.ip } ∧ QueueProofs.Holds s'.ip xs.tail ∧
       TcpSpec.EngineStep src e .drainIp (.ip (o.map m)) { e with ipQueue := xs.tail.map m } ∧
       ({ e with ipQueue := xs.tail.map m } : TcpSpec.Engine).ipQueue = e.ipQueue.drop 1 := by
@@ -60,33 +60,33 @@ theorem drainIp_refines (src : TcpSpec.IssSource)
   have step := TcpSpec.EngineStep.drainIp (src := src) e
   rw [related, head, drop] at step
   refine ⟨xs.head?, { s with ip := q' }, ?_, rfl, rfl, held', step, ?_⟩
-  · unfold Tcp.Insts.Fictionet_coreSourceDownIpOutput.next
+  · unfold TcpConnection.Insts.Fictionet_coreSourceDownIpOutput.next
     rw [popped]
     cases xs <;> simp
   · rw [related, drop]
 
 /-- The notices outlet holds an item exactly when the spec's user queue
 is nonempty. -/
-theorem holds_user_spec (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+theorem holds_user_spec (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (e : TcpSpec.Engine) (m : types.Notice B → TcpSpec.Effect) (xs : List (types.Notice B))
     (held : QueueProofs.Holds s.user xs) (related : e.userQueue = xs.map m) :
-    ∃ r, Tcp.Insts.Fictionet_coreHoldsUpNotice.holds asRef asMut clone services s = ok r ∧
+    ∃ r, TcpConnection.Insts.Fictionet_coreHoldsUpNotice.holds asRef asMut clone services s = ok r ∧
       (r = true ↔ e.userQueue ≠ []) := by
   refine ⟨!decide (xs = []), ?_, ?_⟩
-  · unfold Tcp.Insts.Fictionet_coreHoldsUpNotice.holds
+  · unfold TcpConnection.Insts.Fictionet_coreHoldsUpNotice.holds
     rw [QueueProofs.is_empty_spec s.user xs held]
     cases xs <;> simp
   · rw [related]; cases xs <;> simp
 
 /-- The IP outlet holds an item exactly when the spec's IP queue is
 nonempty. -/
-theorem holds_ip_spec (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+theorem holds_ip_spec (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (e : TcpSpec.Engine) (m : types.IpOutput B → TcpSpec.IpOutput) (xs : List (types.IpOutput B))
     (held : QueueProofs.Holds s.ip xs) (related : e.ipQueue = xs.map m) :
-    ∃ r, Tcp.Insts.Fictionet_coreHoldsDownIpOutput.holds asRef asMut clone services s = ok r ∧
+    ∃ r, TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput.holds asRef asMut clone services s = ok r ∧
       (r = true ↔ e.ipQueue ≠ []) := by
   refine ⟨!decide (xs = []), ?_, ?_⟩
-  · unfold Tcp.Insts.Fictionet_coreHoldsDownIpOutput.holds
+  · unfold TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput.holds
     rw [QueueProofs.is_empty_spec s.ip xs held]
     cases xs <;> simp
   · rw [related]; cases xs <;> simp

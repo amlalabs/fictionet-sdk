@@ -3,7 +3,7 @@ import TcpEngineRefines.Wake
 /-! # The shell: the clock part of a step (`time_spec`)
 
 Step 7 of the TCP completion plan, its first statement (Astra TCP-S2):
-the translated `Tcp::time` (lib.rs) is the machine's clock part,
+the translated `TcpConnection::time` (lib.rs) is the machine's clock part,
 `TcpSpec.Clock engineReserve c POLLS`, at the machine's `target` (decision
 1: never behind the clock, never past `horizon - 1`, the Rust
 `control::LAST`).
@@ -69,7 +69,7 @@ theorem next_none (t : TcpSpec.Tcb) (h : TcpSpec.nextDeadline t = none) :
 moved engine is related to the moved machine while the target is inside
 the domain. -/
 theorem advance_rel (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (rel : Rel W s a) (target : U64) (inside : target.val < TcpSpec.horizon) :
     ∃ t', control.Tcb.advance s.tcb target = ok t' ∧
       Rel W { s with tcb := t' }
@@ -126,12 +126,12 @@ engine's own work, `poll_event` at a target from the clock to inside the
 domain returns, related to the spec's `poll` at that target. -/
 def PollEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
     Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+  ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (target : U64) (P : TcpSpec.SocketPair) (L : UInt64),
     Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear → TcpSpec.EStamp a.engine →
     a.choice.reopenTimeWait = false → a.engine.WorkRoom TcpSpec.engineReserve →
     a.engine.tcb.now ≤ target.val → target.val < TcpSpec.horizon →
-    ∃ s', Tcp.poll_event W.asRef W.asMut W.clone W.services s target = ok s' ∧
+    ∃ s', TcpConnection.poll_event W.asRef W.asMut W.clone W.services s target = ok s' ∧
       Rel W s' { a with
                  engine := TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice target.val .poll) }
 
@@ -142,12 +142,12 @@ theorem polls_val : POLLS.val = TcpSpec.engineReserve.polls := by
 `n` polls, and keeps the relation. -/
 theorem time_loop_spec (W : World B S) (poll : PollEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (P : TcpSpec.SocketPair) (L : UInt64) (target : U64) (inside : target.val < TcpSpec.horizon) :
-    ∀ (n : Nat) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    ∀ (n : Nat) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
       (a : TcpSpec.Shell) (did : Bool) (polls : Usize),
       polls.val + n = POLLS.val → Rel W s a → TcpSpec.Mid P L a.choice a.engine →
       a.engine.tcb.Clear → TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
       a.engine.tcb.now ≤ target.val →
-      ∃ flag s' e', Tcp.time_loop W.asRef W.asMut W.clone W.services s target did polls =
+      ∃ flag s' e', TcpConnection.time_loop W.asRef W.asMut W.clone W.services s target did polls =
           ok (did || flag, s') ∧
         TcpSpec.Clock TcpSpec.engineReserve a.choice n a.engine target.val flag e' ∧
         Rel W s' { a with engine := e' } := by
@@ -156,7 +156,7 @@ theorem time_loop_spec (W : World B S) (poll : PollEvent W SLOTS SENT SACK_WORDS
   | zero =>
     intro s a did polls hp rel _ _ _ _ _
     refine ⟨false, s, a.engine, ?_, .out, rel⟩
-    unfold Tcp.time_loop
+    unfold TcpConnection.time_loop
     have : ¬ polls < POLLS := by
       have : polls.val = POLLS.val := by omega
       scalar_tac
@@ -178,7 +178,7 @@ theorem time_loop_spec (W : World B S) (poll : PollEvent W SLOTS SENT SACK_WORDS
           Rel W { s with tcb := t' }
             { a with engine := { a.engine with tcb := TcpSpec.advance a.engine.tcb target.val } } :=
       fun _ => advance_rel W s a rel target inside
-    unfold Tcp.time_loop
+    unfold TcpConnection.time_loop
     simp only [lt, ↓reduceIte, hp1, hr, bind_ok]
     cases hn : TcpSpec.nextDeadline a.engine.tcb with
     | none =>
@@ -245,11 +245,11 @@ theorem last_spec : control.LAST ⦃ l => l.val = TcpSpec.horizon - 1 ⦄ := by
 between-parts invariant and E10 hold in with a clear batch. -/
 theorem time_spec (W : World B S) (poll : PollEvent W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (P : TcpSpec.SocketPair) (L : UInt64)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (rel : Rel W s a) (mid : TcpSpec.Mid P L a.choice a.engine) (clear : a.engine.tcb.Clear)
     (st : TcpSpec.EStamp a.engine)
     (off : a.choice.reopenTimeWait = false) (now : U64) :
-    ∃ flag s' e', Tcp.time W.asRef W.asMut W.clone W.services s now = ok (flag, s') ∧
+    ∃ flag s' e', TcpConnection.time W.asRef W.asMut W.clone W.services s now = ok (flag, s') ∧
       TcpSpec.Clock TcpSpec.engineReserve a.choice TcpSpec.engineReserve.polls a.engine
         (TcpSpec.target a.engine.tcb.now now.val) flag e' ∧
       Rel W s' { a with engine := e' } := by
@@ -268,7 +268,7 @@ theorem time_spec (W : World B S) (poll : PollEvent W SLOTS SENT SACK_WORDS RECV
     time_loop_spec W poll P L g inside TcpSpec.engineReserve.polls s a false 0#usize
       (by rw [polls_val]; rfl) rel mid clear st off le
   refine ⟨flag, s', e', ?_, by rw [← gt]; exact hc, rel'⟩
-  unfold Tcp.time
+  unfold TcpConnection.time
   simp only [hm, hl, hg, bind_ok, hloop, Bool.false_or]
 
 #print axioms advance_rel

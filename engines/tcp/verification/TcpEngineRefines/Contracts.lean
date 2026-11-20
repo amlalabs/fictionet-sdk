@@ -111,7 +111,7 @@ section
 
 variable (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
 
-local notation "Eng" => Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+local notation "Eng" => TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
 
 /-! ## Rendering (unit T5) -/
 
@@ -135,7 +135,7 @@ def RenderContract : Prop :=
     (base : Int) (text : List UInt8) (e : send.Sent) (sp : TcpSpec.Sent),
     Mid W s a t [] fx → Inside a.choice n t →
     RangesView W s.ranges base text → SentRel base text e sp → sentEnd e < 2 ^ 64 →
-    ∃ seg s', rules.Tcp.render W.asRef W.asMut W.clone W.services s e = ok (seg, s') ∧
+    ∃ seg s', rules.TcpConnection.render W.asRef W.asMut W.clone W.services s e = ok (seg, s') ∧
       segment W.view seg = TcpSpec.render t sp ∧
       PayloadExact W.view seg.payload ∧ Raw seg ∧ Mid W s' a t [] fx
 
@@ -147,7 +147,7 @@ def MayDispatchContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
     (count : U64),
     Mid W s a t [] fx → Inside a.choice n t →
-    ∃ b, rules.Tcp.may_dispatch W.asRef W.asMut W.clone W.services s count = ok b ∧
+    ∃ b, rules.TcpConnection.may_dispatch W.asRef W.asMut W.clone W.services s count = ok b ∧
       (b = true ↔ TcpSpec.mayDispatch t count.val)
 
 /-- `dispatch` is `TcpSpec.dispatch` (RFC 9293 sections 3.8.6.2.1 and
@@ -158,7 +158,7 @@ def DispatchContract : Prop :=
     Mid W s a t [] fx → Inside a.choice n t → n + 1 ≤ TcpSpec.innerSlack →
     t.WordsFit →
     fx.length + (TcpSpec.dispatch t a.choice count.val).2.length ≤ 24 →
-    ∃ s', rules.Tcp.dispatch W.asRef W.asMut W.clone W.services s count = ok s' ∧
+    ∃ s', rules.TcpConnection.dispatch W.asRef W.asMut W.clone W.services s count = ok s' ∧
       Mid W s' a (TcpSpec.dispatch t a.choice count.val).1 []
         (fx ++ (TcpSpec.dispatch t a.choice count.val).2)
 
@@ -169,7 +169,7 @@ def RetransmitHeadContract : Prop :=
     Mid W s a t [] fx → Inside a.choice n t →
     t.WordsFit →
     fx.length + (TcpSpec.retransmitHead t).2.length ≤ 24 →
-    ∃ s', rules.Tcp.retransmit_head W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.retransmit_head W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.retransmitHead t).1 [] (fx ++ (TcpSpec.retransmitHead t).2)
 
 /-- `timeout` is the retransmission arm of `TcpSpec.poll` (RFC 6298 rules
@@ -185,7 +185,7 @@ def TimeoutContract : Prop :=
     ¬ (t.state = .timeWait ∧ TcpSpec.due t.now t.timeWaitUntil = true) →
     (TcpSpec.due t.now t.retransmitAt = true ∧ t.sndUna < t.sndNext) →
     fx.length + (TcpSpec.poll t a.choice).2.length ≤ 24 →
-    ∃ s', rules.Tcp.timeout W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.timeout W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.poll t a.choice).1 [] (fx ++ (TcpSpec.poll t a.choice).2)
 
 /-! ## The acknowledgment (unit T9) -/
@@ -198,7 +198,7 @@ def AckAdvanceContract : Prop :=
     Mid W s a t [] fx → Inside a.choice n t → PayloadExact W.view p.payload →
     t.WordsFit →
     Fresh t → TcpSpec.holdsSequence t.state = true →
-    ∃ s', rules.Tcp.ack_advance W.asRef W.asMut W.clone W.services s p ack = ok s' ∧
+    ∃ s', rules.TcpConnection.ack_advance W.asRef W.asMut W.clone W.services s p ack = ok s' ∧
       Mid W s' a (TcpSpec.ackAdvance t a.choice (segment W.view p) ack.val) [] fx
 
 /-- `receive_ack` is `TcpSpec.receiveAck` (RFC 9293 section 3.10.7.4, step
@@ -211,7 +211,7 @@ def ReceiveAckContract : Prop :=
     PayloadExact W.view p.payload → Fresh t →
     TcpSpec.holdsSequence t.state = true → t.state ≠ .synSent →
     fx.length + (TcpSpec.receiveAck t a.choice (segment W.view p) ack.val).2.length ≤ 24 →
-    ∃ s', rules.Tcp.receive_ack W.asRef W.asMut W.clone W.services s p ack = ok s' ∧
+    ∃ s', rules.TcpConnection.receive_ack W.asRef W.asMut W.clone W.services s p ack = ok s' ∧
       Mid W s' a (TcpSpec.receiveAck t a.choice (segment W.view p) ack.val).1 []
         (fx ++ (TcpSpec.receiveAck t a.choice (segment W.view p) ack.val).2)
 
@@ -224,7 +224,7 @@ def ReceiveWindowContract : Prop :=
     (ready : U64) (rest : List UInt8),
     Mid W s a t [] fx → Inside a.choice n t →
     ready.val = rest.length → rest.length ≤ t.ready.length →
-    ∃ w, rules.Tcp.receive_window W.asRef W.asMut W.clone W.services s ready = ok w ∧
+    ∃ w, rules.TcpConnection.receive_window W.asRef W.asMut W.clone W.services s ready = ok w ∧
       w.val = TcpSpec.receiveWindow { t with ready := rest }
 
 /-- `deliver` is `TcpSpec.deliver` (RFC 9293 sections 3.8.6.2.2, 3.8.5 and
@@ -234,7 +234,7 @@ def DeliverContract : Prop :=
     Mid W s a t [] fx → Inside a.choice n t →
     t.WordsFit →
     fx.length + (TcpSpec.deliver t).2.length ≤ 24 →
-    ∃ s', rules.Tcp.deliver W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.deliver W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.deliver t).1 [] (fx ++ (TcpSpec.deliver t).2)
 
 /-- `hold_window` is `stepCore`'s `.holdWindow` (RFC 9293 section
@@ -242,7 +242,7 @@ def DeliverContract : Prop :=
 def HoldWindowContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (on : Bool),
     Mid W s a t [] [] → Inside a.choice n t →
-    ∃ s', rules.Tcp.hold_window W.asRef W.asMut W.clone W.services s on =
+    ∃ s', rules.TcpConnection.hold_window W.asRef W.asMut W.clone W.services s on =
         ok ((TcpSpec.stepCore t a.choice (.holdWindow on)).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t a.choice (.holdWindow on)).1 []
         (TcpSpec.stepCore t a.choice (.holdWindow on)).2.1
@@ -257,7 +257,7 @@ def ReceiveDataContract : Prop :=
     Mid W s a t [] fx → Inside a.choice n t → n + 1 ≤ TcpSpec.innerSlack →
     Clipped W.view p →
     fx.length + (TcpSpec.receiveData t (segment W.view p)).2.1.length ≤ 24 →
-    ∃ need s', rules.Tcp.receive_data W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
+    ∃ need s', rules.TcpConnection.receive_data W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
       ackNeed need = (TcpSpec.receiveData t (segment W.view p)).2.2 ∧
       Mid W s' a (TcpSpec.receiveData t (segment W.view p)).1 []
         (fx ++ (TcpSpec.receiveData t (segment W.view p)).2.1)
@@ -271,7 +271,7 @@ def HoldAcksMoreContract : Prop :=
     (refresh : Bool),
     Mid W s a t [] fx → Inside a.choice n t →
     (TcpSpec.holdAcks true (t, fx, refresh)).1.deferredSegments.length ≤ DEFER.val →
-    ∃ s', rules.Tcp.hold_acks W.asRef W.asMut W.clone W.services s true = ok s' ∧
+    ∃ s', rules.TcpConnection.hold_acks W.asRef W.asMut W.clone W.services s true = ok s' ∧
       Mid W s' a (TcpSpec.holdAcks true (t, fx, refresh)).1 []
         (TcpSpec.holdAcks true (t, fx, refresh)).2.1
 
@@ -293,7 +293,7 @@ def NegotiateContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect)
     (p : types.Segment B),
     Mid W s a t [] fx → Inside a.choice n t →
-    ∃ s', rules.Tcp.negotiate W.asRef W.asMut W.clone W.services s p = ok s' ∧
+    ∃ s', rules.TcpConnection.negotiate W.asRef W.asMut W.clone W.services s p = ok s' ∧
       Mid W s' a (TcpSpec.negotiate t a.choice (segment W.view p)) [] fx
 
 /-- The TCB after a SYN is taken: the fields the LISTEN and SYN-SENT arms
@@ -309,7 +309,7 @@ def TakeSynContract : Prop :=
     (p : types.Segment B),
     Mid W s a t [] fx → Inside a.choice n t → (t.state = .listen ∨ t.state = .synSent) →
     Clipped W.view p →
-    ∃ s', rules.Tcp.take_syn W.asRef W.asMut W.clone W.services s p = ok s' ∧
+    ∃ s', rules.TcpConnection.take_syn W.asRef W.asMut W.clone W.services s p = ok s' ∧
       Mid W s' a (synTaken t a.choice (segment W.view p)) [] fx
 
 /-- `start_syn` is `TcpSpec.startSyn` (RFC 9293 sections 3.10.1 and
@@ -323,7 +323,7 @@ def StartSynContract : Prop :=
     n + 1 ≤ TcpSpec.innerSlack →
     2 ^ 32 ≤ iss.val → iss.val < 2 ^ 33 →
     fx.length + (TcpSpec.startSyn t iss.val passive).2.length ≤ 24 →
-    ∃ s', rules.Tcp.start_syn W.asRef W.asMut W.clone W.services s iss passive = ok s' ∧
+    ∃ s', rules.TcpConnection.start_syn W.asRef W.asMut W.clone W.services s iss passive = ok s' ∧
       Mid W s' a (TcpSpec.startSyn t iss.val passive).1 []
         (fx ++ (TcpSpec.startSyn t iss.val passive).2)
 
@@ -339,8 +339,8 @@ def ListenSynContract : Prop :=
     2 ^ 32 ≤ iss.val → iss.val < 2 ^ 33 →
     fx.length +
       (TcpSpec.startSyn (synTaken t a.choice (segment W.view p)) iss.val true).2.length ≤ 24 →
-    ∃ s1 s', rules.Tcp.take_syn W.asRef W.asMut W.clone W.services s p = ok s1 ∧
-      rules.Tcp.start_syn W.asRef W.asMut W.clone W.services s1 iss true = ok s' ∧
+    ∃ s1 s', rules.TcpConnection.take_syn W.asRef W.asMut W.clone W.services s p = ok s1 ∧
+      rules.TcpConnection.start_syn W.asRef W.asMut W.clone W.services s1 iss true = ok s' ∧
       Mid W s' a (TcpSpec.startSyn (synTaken t a.choice (segment W.view p)) iss.val true).1 []
         (fx ++ (TcpSpec.startSyn (synTaken t a.choice (segment W.view p)) iss.val true).2)
 
@@ -349,7 +349,7 @@ def ListenSynContract : Prop :=
 def ActiveOpenContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (broadcast : Bool),
     Mid W s a t [] [] → Inside a.choice n t → n + 1 ≤ TcpSpec.innerSlack →
-    ∃ s', rules.Tcp.active_open W.asRef W.asMut W.clone W.services s broadcast =
+    ∃ s', rules.TcpConnection.active_open W.asRef W.asMut W.clone W.services s broadcast =
         ok ((TcpSpec.guardedCore t a.choice (.activeOpen (drawnIss W t) broadcast)).2.2, s') ∧
       Mid W s' a (TcpSpec.guardedCore t a.choice (.activeOpen (drawnIss W t) broadcast)).1 []
         (TcpSpec.guardedCore t a.choice (.activeOpen (drawnIss W t) broadcast)).2.1
@@ -361,7 +361,7 @@ def ActiveOpenContract : Prop :=
 def ReturnToListenContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect),
     Mid W s a t [] fx → Inside a.choice n t → t.state = .synReceived →
-    ∃ s', rules.Tcp.return_to_listen W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.return_to_listen W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.returnToListen t) [] fx
 
 /-- `receive_reset` is `TcpSpec.receiveReset` (RFC 9293 sections 3.5.3 and
@@ -371,7 +371,7 @@ def ReceiveResetContract : Prop :=
     Mid W s a t [] fx → Inside a.choice n t →
     TcpSpec.holdsSequence t.state = true → t.state ≠ .synSent →
     fx.length + (TcpSpec.receiveReset t).2.length ≤ 24 →
-    ∃ s', rules.Tcp.receive_reset W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.receive_reset W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.receiveReset t).1 [] (fx ++ (TcpSpec.receiveReset t).2)
 
 /-- `finish_handshake` is `TcpSpec.finishHandshake` (RFC 6298 rule 5.7, RFC
@@ -379,14 +379,14 @@ def ReceiveResetContract : Prop :=
 def FinishHandshakeContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect),
     Mid W s a t [] fx → Inside a.choice n t →
-    ∃ s', rules.Tcp.finish_handshake W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.finish_handshake W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.finishHandshake t a.choice) [] fx
 
 /-- `syn_awaited` is `TcpSpec.synAwaited` (RFC 9293 section 3.10.7.4). -/
 def SynAwaitedContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect),
     Mid W s a t [] fx → Inside a.choice n t →
-    ∃ b, rules.Tcp.syn_awaited W.asRef W.asMut W.clone W.services s = ok b ∧
+    ∃ b, rules.TcpConnection.syn_awaited W.asRef W.asMut W.clone W.services s = ok b ∧
       (b = true ↔ TcpSpec.synAwaited t)
 
 /-- `complete_ack` is `TcpSpec.completeAck` (RFC 9293 section 3.10.7.4,
@@ -401,7 +401,7 @@ def CompleteAckContract : Prop :=
     TcpSpec.holdsSequence t.state = true → t.state ≠ .synSent → Clipped W.view p →
     Fresh t →
     fx.length + (TcpSpec.completeAck t a.choice (segment W.view p) ack.val).2.1.length ≤ 24 →
-    ∃ s', rules.Tcp.complete_ack W.asRef W.asMut W.clone W.services s p ack =
+    ∃ s', rules.TcpConnection.complete_ack W.asRef W.asMut W.clone W.services s p ack =
         ok ((TcpSpec.completeAck t a.choice (segment W.view p) ack.val).2.2, s') ∧
       Mid W s' a (TcpSpec.completeAck t a.choice (segment W.view p) ack.val).1 []
         (fx ++ (TcpSpec.completeAck t a.choice (segment W.view p) ack.val).2.1)
@@ -416,7 +416,7 @@ def ReceiveAcceptedContract : Prop :=
     TcpSpec.holdsSequence t.state = true → t.state ≠ .synSent → Clipped W.view p →
     Fresh t →
     fx.length + (TcpSpec.receiveAccepted t a.choice (segment W.view p)).2.1.length ≤ 24 →
-    ∃ s', rules.Tcp.receive_accepted W.asRef W.asMut W.clone W.services s p =
+    ∃ s', rules.TcpConnection.receive_accepted W.asRef W.asMut W.clone W.services s p =
         ok ((TcpSpec.receiveAccepted t a.choice (segment W.view p)).2.2, s') ∧
       Mid W s' a (TcpSpec.receiveAccepted t a.choice (segment W.view p)).1 []
         (fx ++ (TcpSpec.receiveAccepted t a.choice (segment W.view p)).2.1)
@@ -431,7 +431,7 @@ def ReceiveSynchronizedContract : Prop :=
     TcpSpec.holdsSequence t.state = true → t.state ≠ .synSent → Clipped W.view p →
     Fresh t →
     fx.length + (TcpSpec.receiveSynchronized t a.choice (segment W.view p) ce).2.1.length ≤ 24 →
-    ∃ s', rules.Tcp.receive_synchronized W.asRef W.asMut W.clone W.services s p ce =
+    ∃ s', rules.TcpConnection.receive_synchronized W.asRef W.asMut W.clone W.services s p ce =
         ok ((TcpSpec.receiveSynchronized t a.choice (segment W.view p) ce).2.2, s') ∧
       Mid W s' a (TcpSpec.receiveSynchronized t a.choice (segment W.view p) ce).1 []
         (fx ++ (TcpSpec.receiveSynchronized t a.choice (segment W.view p) ce).2.1)
@@ -447,7 +447,7 @@ def ReceiveSynSentContract : Prop :=
     t.WordsNear →
     t.state = .synSent → Clipped W.view p → Fresh t →
     fx.length + (TcpSpec.receiveSegment t a.choice (segment W.view p) iss ce).2.1.length ≤ 24 →
-    ∃ s', rules.Tcp.receive_syn_sent W.asRef W.asMut W.clone W.services s p =
+    ∃ s', rules.TcpConnection.receive_syn_sent W.asRef W.asMut W.clone W.services s p =
         ok ((TcpSpec.receiveSegment t a.choice (segment W.view p) iss ce).2.2, s') ∧
       Mid W s' a (TcpSpec.receiveSegment t a.choice (segment W.view p) iss ce).1 []
         (fx ++ (TcpSpec.receiveSegment t a.choice (segment W.view p) iss ce).2.1)
@@ -463,7 +463,7 @@ def ReceiveSegmentContract : Prop :=
     Clipped W.view p → Fresh t →
     fx.length +
       (TcpSpec.receiveSegment t a.choice (segment W.view p) (drawnIss W t) ce).2.1.length ≤ 24 →
-    ∃ s', rules.Tcp.receive_segment W.asRef W.asMut W.clone W.services s p ce =
+    ∃ s', rules.TcpConnection.receive_segment W.asRef W.asMut W.clone W.services s p ce =
         ok ((TcpSpec.receiveSegment t a.choice (segment W.view p) (drawnIss W t) ce).2.2, s') ∧
       Mid W s' a (TcpSpec.receiveSegment t a.choice (segment W.view p) (drawnIss W t) ce).1 []
         (fx ++ (TcpSpec.receiveSegment t a.choice (segment W.view p) (drawnIss W t) ce).2.1)
@@ -477,7 +477,7 @@ def SegmentContract : Prop :=
     Clipped W.view x.segment → Fresh t →
     (TcpSpec.guardedCore t a.choice
       (.segment (arrival W.view x) (drawnIss W t))).1.deferredSegments.length ≤ DEFER.val →
-    ∃ s' fx, rules.Tcp.segment W.asRef W.asMut W.clone W.services s x =
+    ∃ s' fx, rules.TcpConnection.segment W.asRef W.asMut W.clone W.services s x =
         ok ((TcpSpec.guardedCore t a.choice
           (.segment (arrival W.view x) (drawnIss W t))).2.2, s') ∧
       (TcpSpec.guardedCore t a.choice (.segment (arrival W.view x) (drawnIss W t))).2.1 =
@@ -492,7 +492,7 @@ def AcceptContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb),
     Mid W s a t [] [] → Inside a.choice n t → n + 4 ≤ TcpSpec.innerSlack →
     Fresh t →
-    ∃ s', rules.Tcp.accept W.asRef W.asMut W.clone W.services s =
+    ∃ s', rules.TcpConnection.accept W.asRef W.asMut W.clone W.services s =
         ok ((TcpSpec.guardedCore t a.choice (.accept (drawnIss W t))).2.2, s') ∧
       Mid W s' a (TcpSpec.guardedCore t a.choice (.accept (drawnIss W t))).1 []
         (TcpSpec.guardedCore t a.choice (.accept (drawnIss W t))).2.1
@@ -506,7 +506,7 @@ def ZeroWindowProbeContract : Prop :=
     Mid W s a t [] fx → Inside a.choice n t → n + 1 ≤ TcpSpec.innerSlack →
     TcpSpec.persisting t = true →
     fx.length + (TcpSpec.zeroWindowProbe t).2.length ≤ 24 →
-    ∃ s', rules.Tcp.zero_window_probe W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.zero_window_probe W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.zeroWindowProbe t).1 [] (fx ++ (TcpSpec.zeroWindowProbe t).2)
 
 /-- `poll` is `TcpSpec.poll` (RFC 9293 sections 3.8.3 and 3.10.8, RFC 6298
@@ -515,7 +515,7 @@ def PollContract : Prop :=
   ∀ (s : Eng) (a : TcpSpec.Shell) (n : Nat) (t : TcpSpec.Tcb),
     Mid W s a t [] [] → Inside a.choice n t → n + 1 ≤ TcpSpec.innerSlack →
     t.WordsNear →
-    ∃ s', rules.Tcp.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.poll t a.choice).1 [] (TcpSpec.poll t a.choice).2
 
 /-- `probe_path` is `stepCore`'s `.probePath` (RFC 4821, RFC 8899: a probe
@@ -525,7 +525,7 @@ def ProbePathContract : Prop :=
     Mid W s a t [] [] → Inside a.choice n t → n + 1 ≤ TcpSpec.innerSlack →
     t.WordsNear →
     mtu.val < 2 ^ 32 →
-    ∃ s', rules.Tcp.probe_path W.asRef W.asMut W.clone W.services s mtu = ok s' ∧
+    ∃ s', rules.TcpConnection.probe_path W.asRef W.asMut W.clone W.services s mtu = ok s' ∧
       Mid W s' a (TcpSpec.stepCore t a.choice (.probePath mtu.val)).1 []
         (TcpSpec.stepCore t a.choice (.probePath mtu.val)).2.1
 
@@ -557,7 +557,7 @@ def FinalizeContract : Prop :=
       (TcpSpec.guardedRelease (TcpSpec.advance a.engine.tcb time) a.choice ev) fx →
     Settled
       (TcpSpec.guardedCore (TcpSpec.advance a.engine.tcb time) a.choice ev).1 →
-    ∃ s', rules.Tcp.finalize W.asRef W.asMut W.clone W.services s1 b
+    ∃ s', rules.TcpConnection.finalize W.asRef W.asMut W.clone W.services s1 b
         (TcpSpec.guardedCore (TcpSpec.advance a.engine.tcb time) a.choice ev).2.2 = ok s' ∧
       Rel W s' { a with
         engine := TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice time ev) }

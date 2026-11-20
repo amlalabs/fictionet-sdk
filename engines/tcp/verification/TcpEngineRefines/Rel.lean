@@ -5,7 +5,7 @@ import TcpEngineSpec.Positions
 
 /-! # The relation between the engine and the machine spec
 
-`Rel W s a` says the translated engine `s` (`Tcp`) is the spec machine
+`Rel W s a` says the translated engine `s` (`TcpConnection`) is the spec machine
 state `a` (`TcpSpec.Shell`, `TcpEngineSpec/Shell.lean`) in the world `W`.
 It is the one relation every step theorem of the engine keeps
 (`Machines.Refines`). It is built from the views:
@@ -146,7 +146,7 @@ def Built (view : B → Slice U8) (p : types.Segment B) : Prop :=
   PayloadExact view p.payload ∧ Raw p
 
 /-- The engine's connection state, less its outputs, is the spec TCB `t`. -/
-structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+structure Body (W : World B S) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (t : TcpSpec.Tcb) : Prop where
   tcb : TcbRel s.tcb t
   window : WindowView s.window t
@@ -190,7 +190,7 @@ structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
   place (`shell_bounded`). The wake reads it: a deadline stored as
   `min d 2^63` is due exactly when the spec's is (`stored_due`). -/
   clock : t.now < TcpSpec.horizon
-  /-- `Tcp::new`'s storage check (`StorageOk`): the receive buffer fits the
+  /-- `TcpConnection::new`'s storage check (`StorageOk`): the receive buffer fits the
   window's slots, so text the spec takes has a slot (Astra 21:07 must-fix 4). -/
   recvFits : t.receiveCapacity ≤ RECV.val
   /-- The same check: the scoreboard covers the send buffer and a SYN and a
@@ -199,7 +199,7 @@ structure Body (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
 
 /-- What does not change within a step: the pair, capacities, choices and
 the world's services. -/
-structure Frame (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+structure Frame (W : World B S) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a : TcpSpec.Shell) : Prop where
   pair : a.engine.pair = W.pair
   ipCapacity : a.engine.ipCapacity = IPQ.val
@@ -207,30 +207,30 @@ structure Frame (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WOR
   batchReserve : a.engine.batchReserve = s.batch_reserve.val
   choice : choice s.choice = a.choice
   serves : W.Serves s.services
-  /-- The receive window's size, checked by `Tcp::new` (`StorageOk`). -/
+  /-- The receive window's size, checked by `TcpConnection::new` (`StorageOk`). -/
   recv : RECV.val < 2 ^ 32
   /-- The same check: every IP place has a deferred slot, so a batch's
   deferred segments fit (Astra 21:07 must-fix 4). -/
   deferFits : IPQ.val ≤ DEFER.val
 
 /-- The two output queues hold the spec's, oldest first. -/
-structure Outlets (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+structure Outlets (W : World B S) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a : TcpSpec.Shell) : Prop where
   ip : ∃ xs, QueueProofs.Holds s.ip xs ∧ a.engine.ipQueue = xs.map (ipOutput W.view W.pair)
   user : ∃ xs, QueueProofs.Holds s.user xs ∧ a.engine.userQueue = xs.map (notice W.view)
 
 /-- What the engine keeps between events instead of reading it again: the
-value `Tcp::refresh_cached` stored at the end of the last event is the
+value `TcpConnection::refresh_cached` stored at the end of the last event is the
 machine's, as of now. Only an event moves what each value reads, so the
 values stay right between events: a pull from an outlet and the clock's
 move leave them. -/
-structure Cached (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+structure Cached (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a : TcpSpec.Shell) : Prop where
   /-- `spent_cached` answers `Engine.Spent`, which the room checks read. -/
   spent : s.spent_cached = true ↔ a.engine.Spent
 
 /-- The engine is the machine state `a`, between steps. -/
-structure Rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+structure Rel (W : World B S) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a : TcpSpec.Shell) : Prop where
   body : Body W s a.engine.tcb
   outlets : Outlets W s a
@@ -251,7 +251,7 @@ structure Rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS
 
 /-- The deferred segments `hold_acks(false)` has released, as spec effects
 (their ACK and window already rewritten). -/
-def releasedFx (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+def releasedFx (W : World B S) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     List TcpSpec.Effect :=
   (taken s.deferred s.releasing).map (fun x => .segment (segment W.view x))
 
@@ -261,7 +261,7 @@ def releasedFx (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
 (`TcpSpec.holdAcks false`, the first `releasing` deferred slots, which
 `finish_effects` queues first), `fx` the effects staged in `fx` after
 them. The queues are still `a`'s; the effects reach them at `enqueue`. -/
-structure Mid (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+structure Mid (W : World B S) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a : TcpSpec.Shell) (t : TcpSpec.Tcb) (rel fx : List TcpSpec.Effect) : Prop where
   body : Body W s t
   outlets : Outlets W s a
@@ -278,7 +278,7 @@ structure Mid (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS
 
 /-- Between steps the spec's deferred segments are the engine's. -/
 theorem Rel.deferred {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     (rel : Rel W s a) :
     a.engine.tcb.deferredSegments = (taken s.deferred s.deferred_len).map (segment W.view) := by
   have h := rel.body.deferred
@@ -293,7 +293,7 @@ noncomputable def machine (W : World B S) (start : TcpSpec.Shell) :=
     (below W.view) (notice W.view) (command W.view) (ipOutput W.view W.pair)
 
 /-- The relation over `machine`'s states (the spec state and its trace). -/
-def RelOver (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+def RelOver (W : World B S) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a : TcpSpec.Shell × Machines.Trace (types.Below B) (types.Notice B) (types.Command B)
       (types.IpOutput B)) : Prop :=
   Rel W s a.1
@@ -321,7 +321,7 @@ def specConfig (W : World B S) (sent : Nat) (c : Config) : TcpSpec.Tcb :=
     reportErrors := c.report_errors, keepAlive := c.keep_alive, keepIdle := c.keep_idle.val,
     keepInterval := c.keep_interval.val, keepLimit := c.keep_limit.val }
 
-/-- The engine's choices for a configuration (`Tcp::new`): the ACK delay
+/-- The engine's choices for a configuration (`TcpConnection::new`): the ACK delay
 it was given, every other choice at the bound RFC 5681 allows. -/
 def configChoice (c : Config) : TcpSpec.Choice :=
   { ackDelay := c.ack_delay.map (·.val) }

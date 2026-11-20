@@ -82,14 +82,14 @@ by every step: `run_wf`); the readable states before the peer's FIN
 ACK byte count and the MSS (from `TcpSpec.Ready.counts`); and the segment's slices
 formed (decision 7). -/
 theorem receive_text_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (pos : Positions t) (wf : t.WindowWf)
     (opened : TcpSpec.readable t.state = true → t.peerFin = false)
     (counts : t.unackedBytes < 2 ^ 62 ∧ t.localMss < 2 ^ 62)
     (p : types.Segment B) (f : Formed W.view (payloadOctets p.payload))
     (exact : PayloadExact W.view p.payload) :
-    ∃ need s', rules.Tcp.receive_text W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
+    ∃ need s', rules.TcpConnection.receive_text W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
       ackNeed need = (TcpSpec.receiveText t (segment W.view p)).2 ∧
       Mid W s' a (TcpSpec.receiveText t (segment W.view p)).1 rel fx := by
   have b := mid.body
@@ -97,7 +97,7 @@ theorem receive_text_mid (W : World B S)
   have wv := b.window
   set seg := segment W.view p with hseg
   have hdata : seg.data = payload W.view p.payload := rfl
-  unfold rules.Tcp.receive_text
+  unfold rules.TcpConnection.receive_text
   rw [readable_state, r.state, payload_empty_spec W p.payload exact]
   simp only [bind_ok]
   cases hrd : TcpSpec.readable t.state

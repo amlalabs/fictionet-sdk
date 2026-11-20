@@ -94,13 +94,13 @@ theorem octet_getD (l : List U8) (i : Nat) : octet (l.getD i 0#u8) = (l.map octe
 It sets exactly the bits `NewPos` names for `[low, high)` and `budget`,
 writes the text's octet at `q - first` at each, and changes nothing else. -/
 theorem retain_text_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (p : types.Segment B)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (p : types.Segment B)
     (f : Formed W.view (payloadOctets p.payload))
     (sh : Shape s.window) (re : RunsExact s.window) (first low high budget : U64)
     (hfl : first.val ≤ low.val) (h1 : s.window.start.val + s.window.ready.val ≤ low.val)
     (h3 : high.val ≤ s.window.start.val + RECV.val)
     (h5 : high.val ≤ first.val + (payload W.view p.payload).length) :
-    ∃ w', rules.Tcp.retain_text W.asRef W.asMut W.clone W.services s p first low high budget =
+    ∃ w', rules.TcpConnection.retain_text W.asRef W.asMut W.clone W.services s p first low high budget =
         ok { s with window := w' } ∧ Shape w' ∧ RunsExact w' ∧
       w'.start = s.window.start ∧ w'.ready = s.window.ready ∧
       (∀ q, s.window.start.val ≤ q → q < s.window.start.val + RECV.val →
@@ -135,7 +135,7 @@ theorem retain_text_spec (W : World B S)
     intro h
     refine ⟨w, rfl, sh, re, rfl, rfl, fun q _ _ => ?_, fun q _ _ => ?_⟩ <;>
       simp [none_new h q]
-  unfold rules.Tcp.retain_text
+  unfold rules.TcpConnection.retain_text
   by_cases hlh : low ≥ high
   · simp only [hlh, ↓reduceIte]
     exact keep (Or.inl hlh)

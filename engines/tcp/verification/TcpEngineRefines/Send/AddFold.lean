@@ -52,7 +52,7 @@ theorem add_loop_spec {Wd : Usize} (hW : 0 < Wd.val) (blocks : Array (U64 × U64
       (∀ b ∈ L, u.sndUna ≤ b.1 ∧ b.1 < b.2 ∧ b.2 ≤ u.sndNext) →
       BoardView sb u → (∀ x ∈ u.peerSacks, x.2 ≤ u.sndNext) →
       u.sndNext - u.sndUna < 2 ^ 63 →
-      ∃ sb', rules.Tcp.ack_advance_loop sb blocks count i = ok sb' ∧
+      ∃ sb', rules.TcpConnection.ack_advance_loop sb blocks count i = ok sb' ∧
         BoardView sb' { u with peerSacks := (L.drop i.val).foldl addStep u.peerSacks } := by
   have hlen : L.length = count.val := by
     rw [← hL]; simp; omega
@@ -62,7 +62,7 @@ theorem add_loop_spec {Wd : Usize} (hW : 0 < Wd.val) (blocks : Array (U64 × U64
     intro i sb u hd hle inside bv ends flight
     have e : i.val = count.val := by omega
     refine ⟨sb, ?_, ?_⟩
-    · unfold rules.Tcp.ack_advance_loop
+    · unfold rules.TcpConnection.ack_advance_loop
       have : ¬ i < count := by intro c; have : i.val < count.val := c; omega
       simp only [this, ↓reduceIte]
     · rw [e, ← hlen, List.drop_length, List.foldl_nil]
@@ -88,10 +88,10 @@ theorem add_loop_spec {Wd : Usize} (hW : 0 < Wd.val) (blocks : Array (U64 × U64
     obtain ⟨sb', run, bv'⟩ := ih i1 sb1 u1 (by omega) (by omega) inside bv1
       (addBlock_ends _ u.sndNext b3 u.peerSacks ends) flight
     refine ⟨sb', ?_, ?_⟩
-    · unfold rules.Tcp.ack_advance_loop
+    · unfold rules.TcpConnection.ack_advance_loop
       have go : i < count := hi
       simp only [go, ↓reduceIte, hx, hi1, bind_ok]
-      show (do let s1 ← sb.add x.1 x.2; rules.Tcp.ack_advance_loop s1 blocks count i1) = ok sb'
+      show (do let s1 ← sb.add x.1 x.2; rules.TcpConnection.ack_advance_loop s1 blocks count i1) = ok sb'
       simp only [hsb1, bind_ok]
       exact run
     · have hd : L.drop i.val = blockVal x :: L.drop (i.val + 1) := by
@@ -108,7 +108,7 @@ theorem add_blocks_spec {Wd : Usize} (hW : 0 < Wd.val) {sb : send.Scoreboard Wd}
     (hL : (blocks.val.take count.val).map blockVal = L)
     (inside : ∀ b ∈ L, t.sndUna ≤ b.1 ∧ b.1 < b.2 ∧ b.2 ≤ t.sndNext)
     (flight : t.sndNext - t.sndUna < 2 ^ 63) :
-    ∃ sb', rules.Tcp.ack_advance_loop sb blocks count 0#usize = ok sb' ∧
+    ∃ sb', rules.TcpConnection.ack_advance_loop sb blocks count 0#usize = ok sb' ∧
       BoardView sb' { t with peerSacks := TcpSpec.recordSacks (TcpSpec.currentBoard t) L } := by
   obtain ⟨bv0, ends⟩ := boardView_current bv
   obtain ⟨sb', run, bv'⟩ := add_loop_spec hW blocks count hc L hL _ 0#usize sb

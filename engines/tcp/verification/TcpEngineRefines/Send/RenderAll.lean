@@ -4,7 +4,7 @@ import TcpEngineRefines.Contracts
 
 /-! # Reading an entry's text and rendering any entry
 
-The Send fork's `Ranges::span` against `RangesView`, and `Tcp::render`
+The Send fork's `Ranges::span` against `RangesView`, and `TcpConnection::render`
 for every queue entry, with or without text (RFC 9293 sections 3.8 and
 3.10.7.4).
 
@@ -1094,14 +1094,14 @@ theorem message_shape (inst : core.convert.AsRef B (Slice U8)) (sq : U32) (ack :
 /-- The segment `render` builds carries the payload `span` read, and no
 SACK option (`Options::absent`, with MSS and Window Scale on a SYN). -/
 theorem render_shape (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (e : send.Sent)
-    {seg : types.Segment B} {s' : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER}
-    (h : rules.Tcp.render W.asRef W.asMut W.clone W.services s e = ok (seg, s'))
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (e : send.Sent)
+    {seg : types.Segment B} {s' : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER}
+    (h : rules.TcpConnection.render W.asRef W.asMut W.clone W.services s e = ok (seg, s'))
     {i : U64} (hi : send.Sent.text_start e = ok i) {pl : types.Payload B} {svc : S}
     (hspan : send.Ranges.span W.asRef W.asMut W.clone W.services s.ranges i e.len s.services =
       ok (pl, svc)) :
     seg.payload = pl ∧ Raw seg := by
-  unfold rules.Tcp.render at h
+  unfold rules.TcpConnection.render at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
@@ -1146,12 +1146,12 @@ theorem render_shape (W : World B S)
 `usize`: the spec's `render t sp`, an exact payload, no SACK option, and
 `Mid` with only the world's services moved. -/
 theorem render_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (scale : t.receiveScale ≤ 14) {base : Int} {text : List UInt8}
     (view : RangesView W s.ranges base text) {e : send.Sent} {sp : TcpSpec.Sent}
     (erel : SentRel base text e sp) (fits : sentEnd e ≤ U64.max) (room : e.len.val ≤ Usize.max) :
-    ∃ seg svc, rules.Tcp.render W.asRef W.asMut W.clone W.services s e =
+    ∃ seg svc, rules.TcpConnection.render W.asRef W.asMut W.clone W.services s e =
         ok (seg, { s with services := svc }) ∧
       segment W.view seg = TcpSpec.render t sp ∧ PayloadExact W.view seg.payload ∧ Raw seg ∧
       Mid W { s with services := svc } a t rel fx := by
@@ -1193,7 +1193,7 @@ theorem dataCells_length : ∀ l : List TcpSpec.Sent,
 unsent octets, at most the send buffer (`SendReach.Side`), and the send
 buffer is the gather ring's length (`Body.gather`), a `Vec`'s. -/
 theorem text_le_usize (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (b : Body W s t) {SS Y D : Nat} (side : TcpSpec.SendReach.Side SS Y D t) {base : Int}
     {text : List UInt8} (view : RangesView W s.ranges base text) : text.length ≤ Usize.max := by
   obtain ⟨base', text', view', -, -, -, htext', -⟩ := b.send

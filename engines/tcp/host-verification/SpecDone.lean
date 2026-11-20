@@ -29,11 +29,11 @@ Each new theorem prints its axioms in its defining module.
 OPEN:
 
 * Host window 2 (TR, T0 05:12, F0 07:25): a call a row holds (`Row::held`:
-  a write refused for send-buffer room alone, `Tcp::write_waits`, or any
+  a write refused for send-buffer room alone, `TcpConnection::write_waits`, or any
   call the row had no result room for), its retry in row order while no
   answer waits (`retry`, `again`), the busy and not-a-call refusals
   (`CallError::Busy`, `CallError::NotACall`), `serve` before routing an
-  input, `Tcp::admits` and the entropy test in `new`: equations and
+  input, `TcpConnection::admits` and the entropy test in `new`: equations and
   relation steps are not stated yet. `retry_idle`, `command_step_busy` and
   `command_step_take` cover the arm with no row holding a call.
 

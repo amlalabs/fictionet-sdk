@@ -16,7 +16,7 @@ public import FictionetEngineTcp.Groups.send_copy_into
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.send_Ranges_slot
 public import FictionetEngineTcp.Groups.send_ring_index
-public import FictionetEngineTcp.Groups.rules_Tcp_fail
+public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -94,18 +94,19 @@ def send.Ranges.push
         ok (core.result.Result.Ok (),
           { self with bytes := i8, gather := v1, gathered := i6 })
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::write]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::write]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.write
+def rules.TcpConnection.write
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (data : fictionet_core.byte_stream.octets.Octets B) (urgent : Bool) :
-  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (data : fictionet_core.byte_stream.octets.Octets B) (urgent : Bool) :
+  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER)
   := do
   let b ←
     types.State.Insts.CoreCmpPartialEqState.eq self.tcb.state
@@ -115,8 +116,9 @@ def rules.Tcp.write
       types.State.Pending
   if b || b1
   then
-    rules.Tcp.fail coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self types.Error.Unspecified
+    rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+      types.Error.Unspecified
   else
     let b2 ← control.writable self.tcb.state
     if b2 && (¬ self.tcb.close_queued)
@@ -129,11 +131,11 @@ def rules.Tcp.write
       then
         if urgent
         then
-          rules.Tcp.fail coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             self types.Error.Invalid
         else
-          rules.Tcp.tell coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             self types.Notice.Ok
       else
@@ -142,7 +144,7 @@ def rules.Tcp.write
         let i2 ← control.sub0 self.tcb.send_capacity i1
         if length > i2
         then
-          rules.Tcp.fail coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             self types.Error.Resources
         else
@@ -169,7 +171,7 @@ def rules.Tcp.write
                   ranges := r1
               }
           | core.result.Result.Err _ =>
-            rules.Tcp.fail coreconvertAsRefBSliceU8Inst
+            rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
               { self with ranges := r1 } types.Error.Resources
     else
@@ -180,7 +182,8 @@ def rules.Tcp.write
         if b3
         then ok types.Error.Nonexistent
         else ok types.Error.Closing
-      rules.Tcp.fail coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst typesServicesInst self error
+      rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+        error
 
 end fictionet_engine_tcp

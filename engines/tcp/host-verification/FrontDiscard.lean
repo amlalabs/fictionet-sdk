@@ -5,7 +5,7 @@ import Engine
 The host hands what goes to IP to its caller in one of two ways. A pull
 (`Source<IpOutput>::next`) moves the item out. `front` reads the same item
 where it lies, and `discard` then drops it there. Both are one function
-over the translation, `TcpHost::hand`, with `Hand::Move` or `Hand::Drop`.
+over the translation, `Tcp::hand`, with `Hand::Move` or `Hand::Drop`.
 
 Two theorems over the Aeneas translation of `engines/tcp/src/host/mod.rs`:
 
@@ -31,7 +31,7 @@ variable (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice U8))
 
 /-- A connection's engine. -/
 abbrev Conn (B Wt : Type) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :=
-  Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+  TcpConnection B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
 
 /-- The host's table of connections. -/
 abbrev Conns (B Wt : Type) (M SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :=
@@ -84,31 +84,31 @@ variable (services : types.Services (host.Keyed Wt) B)
 
 theorem engine_holds (e : Conn B Wt SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (xs : List (types.IpOutput B)) (h : QueueProofs.Holds e.ip xs) :
-    Tcp.Insts.Fictionet_coreHoldsDownIpOutput.holds asRef asMut clone services e =
+    TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput.holds asRef asMut clone services e =
       ok (!decide (xs = [])) := by
-  simp [Tcp.Insts.Fictionet_coreHoldsDownIpOutput.holds, QueueProofs.is_empty_spec e.ip xs h]
+  simp [TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput.holds, QueueProofs.is_empty_spec e.ip xs h]
 
 theorem engine_next_nil (e : Conn B Wt SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : QueueProofs.Holds e.ip []) :
-    Tcp.Insts.Fictionet_coreSourceDownIpOutput.next asRef asMut clone services e = ok (none, e) := by
+    TcpConnection.Insts.Fictionet_coreSourceDownIpOutput.next asRef asMut clone services e = ok (none, e) := by
   have hz : e.ip.len = 0#usize := by have := h.1; simp at this; scalar_tac
-  simp [Tcp.Insts.Fictionet_coreSourceDownIpOutput.next, queue.Queue.pop, hz]
+  simp [TcpConnection.Insts.Fictionet_coreSourceDownIpOutput.next, queue.Queue.pop, hz]
 
 theorem engine_next_cons (e : Conn B Wt SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (x : types.IpOutput B) (xs : List (types.IpOutput B)) (h : QueueProofs.Holds e.ip (x :: xs)) :
-    ∃ q, Tcp.Insts.Fictionet_coreSourceDownIpOutput.next asRef asMut clone services e =
+    ∃ q, TcpConnection.Insts.Fictionet_coreSourceDownIpOutput.next asRef asMut clone services e =
         ok (some x, { e with ip := q }) ∧
-      Tcp.ip_discard asRef asMut clone services e = ok { e with ip := q } ∧
+      TcpConnection.ip_discard asRef asMut clone services e = ok { e with ip := q } ∧
       QueueProofs.Holds q xs := by
   obtain ⟨q, hpop, held⟩ := QueueProofs.pop_spec e.ip (x :: xs) h
   refine ⟨q, ?_, ?_, by simpa using held⟩
-  · simp [Tcp.Insts.Fictionet_coreSourceDownIpOutput.next, hpop]
-  · simp [Tcp.ip_discard, QueueProofs.discard_eq_pop, hpop]
+  · simp [TcpConnection.Insts.Fictionet_coreSourceDownIpOutput.next, hpop]
+  · simp [TcpConnection.ip_discard, QueueProofs.discard_eq_pop, hpop]
 
 theorem engine_front (e : Conn B Wt SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (xs : List (types.IpOutput B)) (h : QueueProofs.Holds e.ip xs) :
-    Tcp.ip_front asRef asMut clone services e = ok xs.head? := by
-  simp [Tcp.ip_front, QueueProofs.get_spec e.ip xs h, List.head?_eq_getElem?]
+    TcpConnection.ip_front asRef asMut clone services e = ok xs.head? := by
+  simp [TcpConnection.ip_front, QueueProofs.get_spec e.ip xs h, List.head?_eq_getElem?]
 
 end EngineQueue
 
@@ -236,9 +236,9 @@ section Hand
 /-- `pair_at` is the row's key. -/
 theorem pair_at_spec (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (at_ : Usize) :
-    host.TcpHost.pair_at ip asRef asMut clone world s at_ =
+    host.Tcp.pair_at ip asRef asMut clone world s at_ =
       ok ((s.connections.rows.val[at_.val]?).bind TableProofs.keyOf) := by
-  unfold host.TcpHost.pair_at
+  unfold host.Tcp.pair_at
   rw [TableProofs.key_spec]
   simp only [bind_ok]
   cases (s.connections.rows.val[at_.val]?).bind TableProofs.keyOf <;> rfl
@@ -246,10 +246,10 @@ theorem pair_at_spec (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WOR
 /-- `leaving` reads only the row's engine. -/
 theorem leaving_view (s u : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (same : rowsView s.connections = rowsView u.connections) (at_ : Usize) :
-    host.TcpHost.leaving ip asRef asMut clone world s at_ =
-      host.TcpHost.leaving ip asRef asMut clone world u at_ := by
+    host.Tcp.leaving ip asRef asMut clone world s at_ =
+      host.Tcp.leaving ip asRef asMut clone world u at_ := by
   have engines := view_engine same at_
-  unfold host.TcpHost.leaving
+  unfold host.Tcp.leaving
   rw [TableProofs.get_spec, TableProofs.get_spec]
   simp only [bind_ok]
   cases a : (s.connections.rows.val[at_.val]?).bind TableProofs.valueOf <;>
@@ -265,19 +265,19 @@ theorem hand_request_none (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV REC
     (out : Option (host.IpOutput B))
     (empty : ∀ row, (s.connections.rows.val[at_.val]?).bind TableProofs.valueOf = some row →
       QueueProofs.Holds row.engine.ip []) :
-    ∃ t, (∀ how, host.TcpHost.hand_request ip asRef asMut clone world s at_ how pair ds lim out =
+    ∃ t, (∀ how, host.Tcp.hand_request ip asRef asMut clone world s at_ how pair ds lim out =
         ok (false, { s with connections := t }, out)) ∧
       rowsView t = rowsView s.connections ∧ (Queues s.connections → Queues t) := by
   obtain ⟨back, hgm, rows⟩ := TableProofs.get_mut_spec s.connections at_
   cases hv : (s.connections.rows.val[at_.val]?).bind TableProofs.valueOf with
   | none =>
     refine ⟨s.connections, fun how => ?_, rfl, id⟩
-    simp [host.TcpHost.hand_request, hgm, hv, back_none s.connections at_ back rows]
+    simp [host.Tcp.hand_request, hgm, hv, back_none s.connections at_ back rows]
   | some row =>
     have held := empty row hv
     refine ⟨back (some { row with sending := false }), fun how => ?_,
       view_put s.connections at_ back rows row _ hv rfl, fun qs => ?_⟩
-    · cases how <;> simp [host.TcpHost.hand_request, hgm, hv,
+    · cases how <;> simp [host.Tcp.hand_request, hgm, hv,
         engine_next_nil asRef asMut clone _ row.engine held,
         engine_holds asRef asMut clone _ row.engine [] held]
     · exact queues_put s.connections qs at_ back rows _ [] held
@@ -291,9 +291,9 @@ theorem hand_request_cons (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV REC
     (value : (s.connections.rows.val[at_.val]?).bind TableProofs.valueOf = some row)
     (x : types.IpOutput B) (xs : List (types.IpOutput B)) (held : QueueProofs.Holds row.engine.ip (x :: xs)) :
     ∃ m : Result (State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER),
-      host.TcpHost.hand_request ip asRef asMut clone world s at_ .Move pair ds lim out =
+      host.Tcp.hand_request ip asRef asMut clone world s at_ .Move pair ds lim out =
         (do let s' ← m; ok (true, s', some (.Send pair x ds lim))) ∧
-      host.TcpHost.hand_request ip asRef asMut clone world s at_ .Drop pair ds lim out =
+      host.Tcp.hand_request ip asRef asMut clone world s at_ .Drop pair ds lim out =
         (do let s' ← m; ok (true, s', out)) := by
   obtain ⟨back, hgm, rows⟩ := TableProofs.get_mut_spec s.connections at_
   obtain ⟨iq, hnext, hdis, hiq⟩ := engine_next_cons asRef asMut clone
@@ -305,16 +305,16 @@ theorem hand_request_cons (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV REC
   by_cases hx : xs = []
   · let t := back (some { row with engine := { row.engine with ip := iq }, sending := false })
     refine ⟨ok { s with connections := t }, ?_, ?_⟩
-    · simp [host.TcpHost.hand_request, hgm, value, hnext, more, hx, t]
-    · simp [host.TcpHost.hand_request, hgm, value, first, hdis, more, hx, t]
+    · simp [host.Tcp.hand_request, hgm, value, hnext, more, hx, t]
+    · simp [host.Tcp.hand_request, hgm, value, first, hdis, more, hx, t]
   · let t := back (some { row with engine := { row.engine with ip := iq }, sending := true })
     refine ⟨do let (_, q') ← queue.Queue.push s.sending at_; ok { s with connections := t, sending := q' },
       ?_, ?_⟩
-    · simp [host.TcpHost.hand_request, hgm, value, hnext, more, hx, t]
+    · simp [host.Tcp.hand_request, hgm, value, hnext, more, hx, t]
       apply bind_congr_fun
       rintro ⟨_, q⟩
       simp
-    · simp [host.TcpHost.hand_request, hgm, value, first, hdis, more, hx, t]
+    · simp [host.Tcp.hand_request, hgm, value, first, hdis, more, hx, t]
       apply bind_congr_fun
       rintro ⟨_, q⟩
       simp
@@ -362,30 +362,30 @@ host as a move does. -/
 theorem hand_last_report_drop
     (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (out : Option (host.IpOutput B)) :
-    host.TcpHost.hand_last_report ip asRef asMut clone world s .Drop out =
-      (do let r ← host.TcpHost.hand_last_report ip asRef asMut clone world s .Move out;
+    host.Tcp.hand_last_report ip asRef asMut clone world s .Drop out =
+      (do let r ← host.Tcp.hand_last_report ip asRef asMut clone world s .Move out;
           ok (r.1, out)) := by
-  unfold host.TcpHost.hand_last_report host.TcpHost.hand_report
+  unfold host.Tcp.hand_last_report host.Tcp.hand_report
   cases s.report <;> simp [core.option.Option.take, core.option.Option.is_some]
 
 /-- The rows in turn: a drop leaves the host as a move does, from any count. -/
 theorem hand_rows_loop_drop (n : Nat) :
     ∀ (left : Usize) (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
       (out : Option (host.IpOutput B)), left.val = n → Queues s.connections →
-      host.TcpHost.hand_rows_loop ip asRef asMut clone world s .Drop out left =
-        (do let r ← host.TcpHost.hand_rows_loop ip asRef asMut clone world s .Move out left;
+      host.Tcp.hand_rows_loop ip asRef asMut clone world s .Drop out left =
+        (do let r ← host.Tcp.hand_rows_loop ip asRef asMut clone world s .Move out left;
             ok (r.1, out)) := by
   induction n with
   | zero =>
     intro left s out h _
     have hz : ¬ left > 0#usize := by scalar_tac
-    rw [host.TcpHost.hand_rows_loop, host.TcpHost.hand_rows_loop]
+    rw [host.Tcp.hand_rows_loop, host.Tcp.hand_rows_loop]
     simp only [hz, ↓reduceIte]
     exact hand_last_report_drop ip asRef asMut clone world s out
   | succ n ih =>
     intro left s out h qs
     obtain ⟨hp, l1, hl1, vl1⟩ := pred_usize left n h
-    rw [host.TcpHost.hand_rows_loop, host.TcpHost.hand_rows_loop]
+    rw [host.Tcp.hand_rows_loop, host.Tcp.hand_rows_loop]
     simp only [hp, ↓reduceIte, hl1, bind_ok, Std.bind_assoc]
     apply bind_congr_fun
     rintro ⟨o, q⟩
@@ -426,9 +426,9 @@ theorem hand_rows_loop_drop (n : Nat) :
 /-- A drop leaves the host as a move does. -/
 theorem hand_drop (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (qs : Queues s.connections) (out : Option (host.IpOutput B)) :
-    host.TcpHost.hand ip asRef asMut clone world s .Drop out =
-      (do let r ← host.TcpHost.hand ip asRef asMut clone world s .Move out; ok (r.1, out)) := by
-  unfold host.TcpHost.hand
+    host.Tcp.hand ip asRef asMut clone world s .Drop out =
+      (do let r ← host.Tcp.hand ip asRef asMut clone world s .Move out; ok (r.1, out)) := by
+  unfold host.Tcp.hand
   cases s.pending with
   | some a => simp [core.option.Option.take]
   | none =>
@@ -436,19 +436,19 @@ theorem hand_drop (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS 
     apply bind_congr_fun
     intro empty
     split
-    · unfold host.TcpHost.hand_report
+    · unfold host.Tcp.hand_report
       simp [core.option.Option.take]
-    · unfold host.TcpHost.hand_rows
+    · unfold host.Tcp.hand_rows
       simp only [queue.Queue.impl.len, bind_ok]
       exact hand_rows_loop_drop ip asRef asMut clone world _ _ _ out rfl qs
 
 /-- `discard` leaves the host exactly as `next` does. -/
 theorem discard_next (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (qs : Queues s.connections) :
-    host.TcpHost.discard ip asRef asMut clone world s =
-      (do let r ← host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next ip asRef asMut clone world s;
+    host.Tcp.discard ip asRef asMut clone world s =
+      (do let r ← host.Tcp.Insts.Fictionet_coreSourceIpOutput.next ip asRef asMut clone world s;
           ok r.2) := by
-  unfold host.TcpHost.discard host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next
+  unfold host.Tcp.discard host.Tcp.Insts.Fictionet_coreSourceIpOutput.next
   rw [hand_drop ip asRef asMut clone world s qs none]
   simp only [Std.bind_assoc, bind_ok]
   apply bind_congr_fun
@@ -465,19 +465,19 @@ theorem front_rows_hand (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_
       u.report = s.report → QueueProofs.Holds u.sending (ys.drop i.val) →
       i.val + left.val = ys.length → left.val = n →
       Queues u.connections → rowsView u.connections = rowsView s.connections →
-      ∀ r, host.TcpHost.hand_rows_loop ip asRef asMut clone world u .Move none left = ok r →
-        host.TcpHost.front_rows_loop ip asRef asMut clone world s i = ok (r.2.map frontOf) := by
+      ∀ r, host.Tcp.hand_rows_loop ip asRef asMut clone world u .Move none left = ok r →
+        host.Tcp.front_rows_loop ip asRef asMut clone world s i = ok (r.2.map frontOf) := by
   induction n with
   | zero =>
     intro i left u report hq sum hl _ _ r run
     have hz : ¬ left > 0#usize := by scalar_tac
     have hi : ¬ i < s.sending.len := by have := hs.1; scalar_tac
-    rw [host.TcpHost.hand_rows_loop] at run
+    rw [host.Tcp.hand_rows_loop] at run
     simp only [hz, ↓reduceIte] at run
-    rw [host.TcpHost.front_rows_loop]
+    rw [host.Tcp.front_rows_loop]
     simp only [queue.Queue.impl.len, bind_ok, hi, ↓reduceIte]
-    unfold host.TcpHost.hand_last_report host.TcpHost.hand_report at run
-    unfold host.TcpHost.front_report
+    unfold host.Tcp.hand_last_report host.Tcp.hand_report at run
+    unfold host.Tcp.front_report
     rw [report] at run
     cases hr : s.report with
     | none =>
@@ -502,9 +502,9 @@ theorem front_rows_hand (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_
     rw [head] at hpop
     rw [tail] at hq1
     have sum1 : i2.val + l1.val = ys.length := by omega
-    rw [host.TcpHost.hand_rows_loop] at run
+    rw [host.Tcp.hand_rows_loop] at run
     simp [hp, hl1, hpop, pair_at_spec] at run
-    rw [host.TcpHost.front_rows_loop]
+    rw [host.Tcp.front_rows_loop]
     simp only [queue.Queue.impl.len, bind_ok, hi, ↓reduceIte, QueueProofs.get_spec s.sending ys hs i,
       List.getElem?_eq_getElem hiv, TableProofs.key_spec]
     rw [view_key tv ys[i.val]] at run
@@ -575,11 +575,11 @@ theorem front_next (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS
     (qs : Queues s.connections) (ys : List Usize) (hs : QueueProofs.Holds s.sending ys)
     (r : Option (host.IpOutput B) ×
       State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (pulled : host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next ip asRef asMut clone world s =
+    (pulled : host.Tcp.Insts.Fictionet_coreSourceIpOutput.next ip asRef asMut clone world s =
       ok r) :
-    host.TcpHost.front ip asRef asMut clone world s = ok (r.1.map frontOf) := by
-  unfold host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next host.TcpHost.hand at pulled
-  unfold host.TcpHost.front
+    host.Tcp.front ip asRef asMut clone world s = ok (r.1.map frontOf) := by
+  unfold host.Tcp.Insts.Fictionet_coreSourceIpOutput.next host.Tcp.hand at pulled
+  unfold host.Tcp.front
   cases hp : s.pending with
   | some a =>
     simp [hp, core.option.Option.take] at pulled
@@ -591,8 +591,8 @@ theorem front_next (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS
     split at pulled
     · rename_i first
       simp only [first, ↓reduceIte]
-      unfold host.TcpHost.hand_report at pulled
-      unfold host.TcpHost.front_report
+      unfold host.Tcp.hand_report at pulled
+      unfold host.Tcp.front_report
       simp [core.option.Option.take] at pulled
       cases hr : s.report with
       | none => simp [hr, core.option.Option.is_some] at first
@@ -602,7 +602,7 @@ theorem front_next (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS
         simp [front_of_spec]
     · rename_i first
       simp only [first, ↓reduceIte]
-      unfold host.TcpHost.hand_rows at pulled
+      unfold host.Tcp.hand_rows at pulled
       simp [core.option.Option.take, queue.Queue.impl.len] at pulled
       obtain ⟨r', run, done⟩ := bind_ok_inv pulled
       obtain ⟨s1, o⟩ := r'

@@ -111,7 +111,7 @@ theorem duplicate_ack_wide (c : control.Congestion) (ch : control.Choice) (fligh
 /-- The relation in the middle of an event moves to a scoreboard `sb` that
 views the spec TCB with reported ranges `x`. -/
 theorem mid_peer {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (x : List (Int × Int)) {sb : send.Scoreboard SACK_WORDS}
     (bv : BoardView sb { t with peerSacks := x }) :
@@ -165,14 +165,14 @@ theorem sack_len_ne (x : U8) : (x != 0#u8) = decide (x.val ≠ 0) := by
 6675 section 3: `ack_advance` is `ackAdvance`, from a TCB that holds
 sequence space. -/
 theorem ack_advance_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {n : Nat} {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
     (ins : Inside a.choice n t) (p : types.Segment B) (ack : U64)
     (exact : PayloadExact W.view p.payload)
     (holds : TcpSpec.holdsSequence t.state = true)
     (stale : ∀ h ∈ t.tsHistory, h.2.2 ≤ t.sndUna → t.sndUna = t.sndNext)
     (sep : TcpSpec.Scoreboard.Sep t.peerSacks) (fits : CongestionFits t.congestion) :
-    ∃ s', rules.Tcp.ack_advance W.asRef W.asMut W.clone W.services s p ack = ok s' ∧
+    ∃ s', rules.TcpConnection.ack_advance W.asRef W.asMut W.clone W.services s p ack = ok s' ∧
       Mid W s' a (TcpSpec.ackAdvance t a.choice (segment W.view p) ack.val) [] fx := by
   have r := mid.body.tcb
   have bv := mid.body.board
@@ -232,12 +232,12 @@ theorem ack_advance_mid (W : World B S)
       (new_ack_wide s.tcb.congestion s.choice s.tcb.byte_counting i fmss fcwnd facked ibound)
     obtain ⟨s2, h2, mid2⟩ := take_ack_mid W mid1 chain holds
       (show t.sndNext < 2 ^ 64 by omega) stale p ack adv.1 adv.2
-    have h2' : rules.Tcp.take_ack W.asRef W.asMut W.clone W.services { s with peer := sb' } p
+    have h2' : rules.TcpConnection.take_ack W.asRef W.asMut W.clone W.services { s with peer := sb' } p
         s.tcb.snd_una ack = ok s2 := h2
     let tc' : control.Tcb := { s2.tcb with
       congestion := c, sack_reported := (s.tcb.sack_reported || (p.options.sack_len != 0#u8)) }
     refine ⟨{ s2 with tcb := tc' }, ?_, ?_⟩
-    · unfold rules.Tcp.ack_advance
+    · unfold rules.TcpConnection.ack_advance
       simp [hsb]
       rw [hdup]
       simp only [adv'.1, adv'.2, and_self, ↓reduceIte, hi, hcn, hloop, h2', bind_ok]
@@ -304,7 +304,7 @@ theorem ack_advance_mid (W : World B S)
     let tc' : control.Tcb := { s.tcb with
       congestion := c, sack_reported := (s.tcb.sack_reported || (p.options.sack_len != 0#u8)) }
     refine ⟨{ s with tcb := tc', peer := sb' }, ?_, ?_⟩
-    · unfold rules.Tcp.ack_advance
+    · unfold rules.TcpConnection.ack_advance
       simp [hsb]
       rw [hdup]
       simp only [adv', ↓reduceIte, bind_ok]
@@ -477,7 +477,7 @@ facts `ReceiveAckContract`'s premises lack (T9's ledger lines of 03:00 to
 theorem receive_ack_mid (W : World B S)
     (retransmitHead_of : RetransmitHeadContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (dispatch_of : DispatchContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {n : Nat} {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
     (ins : Inside a.choice n t) (slack : n + 2 ≤ TcpSpec.innerSlack)
     (p : types.Segment B) (ack : U64) (exact : PayloadExact W.view p.payload)
@@ -486,7 +486,7 @@ theorem receive_ack_mid (W : World B S)
     (stale : ∀ h ∈ t.tsHistory, h.2.2 ≤ t.sndUna → t.sndUna = t.sndNext)
     (sep : TcpSpec.Scoreboard.Sep t.peerSacks) (near : t.WordsNear)
     (order : t.outstanding.Pairwise (fun a b => b.transmissions ≤ a.transmissions)) :
-    ∃ s', rules.Tcp.receive_ack W.asRef W.asMut W.clone W.services s p ack = ok s' ∧
+    ∃ s', rules.TcpConnection.receive_ack W.asRef W.asMut W.clone W.services s p ack = ok s' ∧
       Mid W s' a (TcpSpec.receiveAck t a.choice (segment W.view p) ack.val).1 []
         (fx ++ (TcpSpec.receiveAck t a.choice (segment W.view p) ack.val).2) := by
   have r := mid.body.tcb
@@ -560,7 +560,7 @@ theorem receive_ack_mid (W : World B S)
     mid4.body.tcb.state
   obtain ⟨s6, h6, tcb6, mid6⟩ : ∃ s6,
       (if decide ((ackDone t a.choice (segment W.view p) ack.val).state = state types.State.Closed) = true
-        then rules.Tcp.tell W.asRef W.asMut W.clone W.services s5 types.Notice.Closed
+        then rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s5 types.Notice.Closed
         else ok s5) = ok s6 ∧ s6.tcb = s4.tcb ∧
       Mid W s6 a (ackDone t a.choice (segment W.view p) ack.val) []
         (fx ++ ackEffects t a.choice (segment W.view p) ack.val) := by
@@ -612,7 +612,7 @@ theorem receive_ack_mid (W : World B S)
       (if decide (TcpSpec.isDuplicateAck t (segment W.view p) ack.val ∧
           (TcpSpec.reactEcn t (TcpSpec.ackAdvance t a.choice (segment W.view p) ack.val)
             (segment W.view p)).congestion.duplicateAcks = 3 ∧ ¬t.congestion.fastRecovery) = true
-        then rules.Tcp.retransmit_head W.asRef W.asMut W.clone W.services s6
+        then rules.TcpConnection.retransmit_head W.asRef W.asMut W.clone W.services s6
         else ok s6) = ok s7 ∧
       Mid W s7 a (ackResult t a.choice (segment W.view p) ack.val).1 []
         (fx ++ (ackResult t a.choice (segment W.view p) ack.val).2) ∧
@@ -642,17 +642,17 @@ theorem receive_ack_mid (W : World B S)
     unfold ackSends
     rw [u64_dec_le, u64_dec_lt, hd2, hla2, hla, hfr]
     rfl
-  have run : ∀ x, rules.Tcp.receive_ack W.asRef W.asMut W.clone W.services s p ack = x ↔
+  have run : ∀ x, rules.TcpConnection.receive_ack W.asRef W.asMut W.clone W.services s p ack = x ↔
       (if ackSends t a.choice (segment W.view p) ack.val = true then do
           let i1 ← control.Tcb.usable_right s7.tcb
           let room ← control.sub0 i1 s7.tcb.snd_next
-          let i2 ← rules.Tcp.payload_limit W.asRef W.asMut W.clone W.services s7
+          let i2 ← rules.TcpConnection.payload_limit W.asRef W.asMut W.clone W.services s7
           let i3 ← control.min64 s7.unsent i2
           let count ← control.min64 room i3
-          rules.Tcp.dispatch W.asRef W.asMut W.clone W.services s7 count
+          rules.TcpConnection.dispatch W.asRef W.asMut W.clone W.services s7 count
         else ok s7) = x := by
     intro x
-    unfold rules.Tcp.receive_ack
+    unfold rules.TcpConnection.receive_ack
     simp only [hbe, hdup, h1, h2, h3, h4, hw, h5, bind_ok]
     rw [tcb5, state_is st4]
     simp only [bind_ok]

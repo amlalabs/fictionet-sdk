@@ -147,10 +147,10 @@ translated `decorate_ack` is `TcpSpec.decorateAck` of the spec TCB with the
 timestamp state the engine passes, on a raw segment. The sequence number,
 flags, urgent pointer, text and SACK fields stay. -/
 theorem decorate_ack_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (scale : t.receiveScale ≤ 14) (clock : t.now < TcpSpec.horizon)
     (stamps : Bool) (recent : Option (U32 × U64)) (p : types.Segment B) (raw : Raw p) :
-    ∃ p', rules.Tcp.decorate_ack W.asRef W.asMut W.clone W.services s stamps recent p = ok p' ∧
+    ∃ p', rules.TcpConnection.decorate_ack W.asRef W.asMut W.clone W.services s stamps recent p = ok p' ∧
       segment W.view p' = TcpSpec.decorateAck (wireTcb t stamps recent) (segment W.view p) ∧
       p'.seq = p.seq ∧ p'.flags = p.flags ∧ p'.urgent = p.urgent ∧ p'.payload = p.payload ∧
       p'.options.sack_permitted = p.options.sack_permitted ∧
@@ -167,7 +167,7 @@ theorem decorate_ack_spec (W : World B S)
   have hadv : TcpSpec.advertised (wireTcb t stamps recent) = av.val := havv.symm
   have hopt := options_stamp p.options raw
   have z : seq 0#u32 = 0 := rfl
-  unfold rules.Tcp.decorate_ack
+  unfold rules.TcpConnection.decorate_ack
   simp only [has_syn, has_rst, has_ack, bind_ok, hw, hsw, hav]
   unfold TcpSpec.decorateAck TcpSpec.decorateStamp TcpSpec.decorateHeader
   have sa := segment_ack W.view p

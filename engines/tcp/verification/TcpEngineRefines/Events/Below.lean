@@ -25,30 +25,30 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-- RFC 9293 section 3.10.2: refusing a pending request. -/
 theorem reject_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s .Reject =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s .Reject =
         ok ((TcpSpec.stepCore t c .reject).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c .reject).1 (TcpSpec.releasedBy t c .reject)
         (TcpSpec.stepCore t c .reject).2.1 := by
   have pending := state_is (y := types.State.Pending) mid.body.tcb.state
   by_cases h : t.state = .pending
   · obtain ⟨s', hs, hm⟩ := reject_mid W mid rcvBound
-    exact ⟨s', by simp [rules.Tcp.command_core, rules.Tcp.reject_request, pending, state,
+    exact ⟨s', by simp [rules.TcpConnection.command_core, rules.TcpConnection.reject_request, pending, state,
       h, hs, TcpSpec.stepCore, TcpSpec.quiet], by
       simpa [TcpSpec.stepCore, h, TcpSpec.quiet, TcpSpec.releasedBy] using hm⟩
   · obtain ⟨s', hs, -, hm⟩ := fail_mid W mid .Invalid (by simp)
-    exact ⟨s', by simp [rules.Tcp.command_core, rules.Tcp.reject_request, pending, state,
+    exact ⟨s', by simp [rules.TcpConnection.command_core, rules.TcpConnection.reject_request, pending, state,
       h, hs, TcpSpec.stepCore], by
       simpa [TcpSpec.stepCore, h, TcpSpec.releasedBy, error] using hm⟩
 
 /-- RFC 9293 section 3.9.2.2 and RFC 1122 section 4.2.3.9: ICMP errors. -/
 theorem icmp_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) (e : types.IcmpError) :
-    ∃ s', rules.Tcp.below_core W.asRef W.asMut W.clone W.services s (.Icmp e) =
+    ∃ s', rules.TcpConnection.below_core W.asRef W.asMut W.clone W.services s (.Icmp e) =
         ok ((TcpSpec.stepCore t c (.icmp (icmp e))).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.icmp (icmp e))).1
         (TcpSpec.releasedBy t c (.icmp (icmp e)))
@@ -64,7 +64,7 @@ theorem icmp_core (W : World B S)
       (if b then ok x else ok y) = (ok (if b then x else y) : Result α) := by
     cases b <;> rfl
   have report : ∃ s', (if s.tcb.report_errors then
-        rules.Tcp.tell W.asRef W.asMut W.clone W.services s (.IcmpReport e)
+        rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s (.IcmpReport e)
       else ok s) = ok s' ∧
       Mid W s' a t [] (if t.reportErrors then [.icmpReport (icmp e)] else []) := by
     cases hr : s.tcb.report_errors
@@ -72,12 +72,12 @@ theorem icmp_core (W : World B S)
     · obtain ⟨s', hs, -, hm⟩ := tell_mid W mid (.IcmpReport e) (by simp)
       exact ⟨s', hs, by simpa [← mid.body.tcb.reportErrors, hr, notice] using hm⟩
   have hard : ∃ s', (do
-        let s1 ← rules.Tcp.flush W.asRef W.asMut W.clone W.services s .Closed
+        let s1 ← rules.TcpConnection.flush W.asRef W.asMut W.clone W.services s .Closed
         let s2 ← if s.tcb.report_errors then
-          rules.Tcp.tell W.asRef W.asMut W.clone W.services s1 (.IcmpReport e)
+          rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s1 (.IcmpReport e)
           else ok s1
-        let s3 ← rules.Tcp.fail W.asRef W.asMut W.clone W.services s2 .Refused
-        rules.Tcp.tell W.asRef W.asMut W.clone W.services s3 .Reset) = ok s' ∧
+        let s3 ← rules.TcpConnection.fail W.asRef W.asMut W.clone W.services s2 .Refused
+        rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s3 .Reset) = ok s' ∧
       Mid W s' a (TcpSpec.flush t) []
         ((if t.reportErrors then [.icmpReport (icmp e)] else []) ++ [.error .refused, .reset]) := by
     obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound
@@ -94,16 +94,16 @@ theorem icmp_core (W : World B S)
   obtain ⟨sr, hsr, mr⟩ := report
   have tooBig : ∃ s', (do
         let s1 ← if s.tcb.report_errors then
-          rules.Tcp.tell W.asRef W.asMut W.clone W.services s (.IcmpReport e) else ok s
-        rules.Tcp.push_fx W.asRef W.asMut W.clone W.services s1 .PathDiscovery) = ok s' ∧
+          rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s (.IcmpReport e) else ok s
+        rules.TcpConnection.push_fx W.asRef W.asMut W.clone W.services s1 .PathDiscovery) = ok s' ∧
       Mid W s' a t []
         ((if t.reportErrors then [.icmpReport (icmp e)] else []) ++ [.pathDiscovery]) := by
     obtain ⟨s', hs, -, hm⟩ := push_fx_mid W mr .PathDiscovery
       (by cases t.reportErrors <;> simp) (by intro p h; cases h)
     exact ⟨s', by simp [hsr, hs], by simpa [effect] using hm⟩
-  cases hi : e.ipv6 <;> simp only [rules.Tcp.below_core, TcpSpec.stepCore, TcpSpec.quiet,
+  cases hi : e.ipv6 <;> simp only [rules.TcpConnection.below_core, TcpSpec.stepCore, TcpSpec.quiet,
     TcpSpec.releasedBy]
-  all_goals unfold rules.Tcp.receive_icmp TcpSpec.receiveIcmp
+  all_goals unfold rules.TcpConnection.receive_icmp TcpSpec.receiveIcmp
   all_goals dsimp +instances only [icmp]
   all_goals simp only [ite_ok, closed, state, bind_ok, heq, hle, hnot]
   all_goals dsimp +instances only [state, icmp]
@@ -153,10 +153,10 @@ theorem effective_mss_value (peer : Option U16) (ipv6 : Bool) (mtu opts stamps :
 
 /-- RFC 9293 section 3.7.1 and RFC 5681 section 3.1: a path update. -/
 theorem update_path_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (mtu : U64) :
-    ∃ s', rules.Tcp.update_path W.asRef W.asMut W.clone W.services s mtu = ok s' ∧
+    ∃ s', rules.TcpConnection.update_path W.asRef W.asMut W.clone W.services s mtu = ok s' ∧
       Mid W s' a (TcpSpec.updatePath t mtu.val) rel fx := by
   have r := mid.body.tcb
   obtain ⟨opts, hopts, hvopts⟩ := ip_option_bytes_spec W mid.body mid.frame.serves
@@ -171,7 +171,7 @@ theorem update_path_mid (W : World B S)
     rw [hmv, r.peerMss, r.ipv6, hvopts, stampv]
   have keep : Keeps t (TcpSpec.updatePath t mtu.val) := by
     constructor <;> rfl
-  unfold rules.Tcp.update_path
+  unfold rules.TcpConnection.update_path
   simp only [hopts, bind_ok]
   have stamps_eq : (if s.tcb.timestamps_active then ok 12#u64 else ok 0#u64) =
       (ok stamps : Result U64) := by
@@ -261,9 +261,9 @@ theorem update_path_mid (W : World B S)
 
 /-- RFC 1191 and RFC 8201: validate and install the path MTU. -/
 theorem path_mtu_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] []) (mtu : U32) :
-    ∃ s', rules.Tcp.below_core W.asRef W.asMut W.clone W.services s (.PathMtu mtu) =
+    ∃ s', rules.TcpConnection.below_core W.asRef W.asMut W.clone W.services s (.PathMtu mtu) =
         ok ((TcpSpec.stepCore t c (.pathMtu mtu.val)).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.pathMtu mtu.val)).1
         (TcpSpec.releasedBy t c (.pathMtu mtu.val))
@@ -275,35 +275,35 @@ theorem path_mtu_core (W : World B S)
     have := mtu.hBounds
     simp only [UScalarTy.numBits] at this
     omega
-  have valid : rules.Tcp.mtu_valid W.asRef W.asMut W.clone W.services s m =
+  have valid : rules.TcpConnection.mtu_valid W.asRef W.asMut W.clone W.services s m =
       ok (decide ((if t.ipv6 then 1280 else 68) ≤ mtu.val ∧
         mtu.val ≤ (if t.ipv6 then 65575 else 65535))) := by
-    unfold rules.Tcp.mtu_valid
+    unfold rules.TcpConnection.mtu_valid
     rw [mid.body.tcb.ipv6]
     cases t.ipv6 <;> congr 1
   by_cases hv : (if t.ipv6 then 1280 else 68) ≤ mtu.val ∧
       mtu.val ≤ (if t.ipv6 then 65575 else 65535)
   · obtain ⟨s', hs, hm⟩ := update_path_mid W mid m
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.below_core, lift, bind_ok]
-      change (do let b ← rules.Tcp.mtu_valid W.asRef W.asMut W.clone W.services s m
+    · simp only [rules.TcpConnection.below_core, lift, bind_ok]
+      change (do let b ← rules.TcpConnection.mtu_valid W.asRef W.asMut W.clone W.services s m
                  if b then do
-                   let s' ← rules.Tcp.update_path W.asRef W.asMut W.clone W.services s m
+                   let s' ← rules.TcpConnection.update_path W.asRef W.asMut W.clone W.services s m
                    ok (false, s')
                  else do
-                   let s' ← rules.Tcp.fail W.asRef W.asMut W.clone W.services s .Invalid
+                   let s' ← rules.TcpConnection.fail W.asRef W.asMut W.clone W.services s .Invalid
                    ok (false, s')) = _
       simp [valid, hv, hs, TcpSpec.stepCore]
     · simpa [TcpSpec.stepCore, hv, TcpSpec.releasedBy, mv] using hm
   · obtain ⟨s', hs, -, hm⟩ := fail_mid W mid .Invalid (by simp)
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.below_core, lift, bind_ok]
-      change (do let b ← rules.Tcp.mtu_valid W.asRef W.asMut W.clone W.services s m
+    · simp only [rules.TcpConnection.below_core, lift, bind_ok]
+      change (do let b ← rules.TcpConnection.mtu_valid W.asRef W.asMut W.clone W.services s m
                  if b then do
-                   let s' ← rules.Tcp.update_path W.asRef W.asMut W.clone W.services s m
+                   let s' ← rules.TcpConnection.update_path W.asRef W.asMut W.clone W.services s m
                    ok (false, s')
                  else do
-                   let s' ← rules.Tcp.fail W.asRef W.asMut W.clone W.services s .Invalid
+                   let s' ← rules.TcpConnection.fail W.asRef W.asMut W.clone W.services s .Invalid
                    ok (false, s')) = _
       simp [valid, hv, hs, TcpSpec.stepCore]
     · simpa [TcpSpec.stepCore, hv, TcpSpec.releasedBy, error] using hm

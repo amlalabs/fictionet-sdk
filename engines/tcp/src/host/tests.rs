@@ -72,7 +72,7 @@ impl Ip for Net {
     }
 }
 
-type Host = TcpHost<Net, Buf, 8, 128, Heap, 256, 8, 32, 129, 8192, 128, 48, 32, 48>;
+type Host = Tcp<Net, Buf, 8, 128, Heap, 256, 8, 32, 129, 8192, 128, 48, 32, 48>;
 
 const A: Address = Address::V4(0x0a00_0001);
 const B: Address = Address::V4(0x0a00_0002);
@@ -897,7 +897,7 @@ fn a_call_without_room_stays_with_the_host_until_taken() {
     });
 }
 
-type Small = TcpHost<Net, Buf, 8, 2, Heap, 4, 8, 32, 129, 8192, 128, 48, 32, 48>;
+type Small = Tcp<Net, Buf, 8, 2, Heap, 4, 8, 32, 129, 8192, 128, 48, 32, 48>;
 
 #[test]
 fn a_syn_without_a_free_row_is_dropped_not_reset() {
@@ -1366,7 +1366,7 @@ fn an_abort_replaces_a_held_write() {
     });
 }
 
-/// `TcpHost::new` refuses connection settings every connection engine
+/// `Tcp::new` refuses connection settings every connection engine
 /// would refuse, so the host never stands with no connection it can make.
 #[test]
 fn the_host_refuses_settings_its_connections_refuse() {

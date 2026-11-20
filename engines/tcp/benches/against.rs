@@ -53,7 +53,7 @@ use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
     Arrival, Below, Command, Config, IpOutput, Notice, Options, Payload, Route, SackBlock, Segment,
-    Services, State, Tcp, flags, piece_of,
+    Services, State, TcpConnection, flags, piece_of,
 };
 use fictionet_proto_ip::ip::{Ipv4, PutIpv4, ReadIpv4};
 use fictionet_proto_tcp::tcp::Header;
@@ -272,7 +272,7 @@ impl Services<Buf> for World {
         0
     }
 }
-type Engine = Tcp<Buf, World, 64, 256, 1040, 65536, 1024, 128, 64, 128>;
+type Engine = TcpConnection<Buf, World, 64, 256, 1040, 65536, 1024, 128, 64, 128>;
 struct Feed<T>(Option<T>);
 impl<T> Source<T> for Feed<T> {
     fn next(&mut self) -> Option<T> {

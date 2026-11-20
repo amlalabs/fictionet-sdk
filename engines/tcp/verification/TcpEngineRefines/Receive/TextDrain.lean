@@ -123,7 +123,7 @@ theorem fast_count (lowv highv cap len : Nat) (rn st R : Int) (fin : Option Int)
 and the text bounds starting at RCV.NXT, `append_text` leaves the window
 the spec's after `receiveText`'s retain and drain. -/
 theorem text_fast (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (b : Body W s t) (pf : t.peerFin = false) (p : types.Segment B)
     (f : Formed W.view (payloadOctets p.payload))
     (first low high budget : U64)
@@ -133,7 +133,7 @@ theorem text_fast (W : World B S)
     (hbv : budget.val = t.receiveCapacity - t.ready.length - t.held.length)
     (h0 : s.window.held_count.val = 0) (hl : low.val = s.tcb.rcv_next.val) :
     ∃ (c : U64) (w' : receive.Window RECV RECV_WORDS),
-      rules.Tcp.append_text W.asRef W.asMut W.clone W.services s p first low high budget =
+      rules.TcpConnection.append_text W.asRef W.asMut W.clone W.services s p first low high budget =
         ok (c, { s with window := w' }) ∧ TextAfter w' t (segment W.view p) c := by
   have wv := b.window
   have sh := wv.shape
@@ -235,7 +235,7 @@ over the text bounds, then `Window::drain` with the fuel the held FIN (or
 the held count) allows, leave the window the spec's after `receiveText`'s
 retain and drain. -/
 theorem text_general (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (b : Body W s t) (pos : Positions t) (wf : t.WindowWf) (pf : t.peerFin = false)
     (p : types.Segment B)
     (f : Formed W.view (payloadOctets p.payload))
@@ -246,7 +246,7 @@ theorem text_general (W : World B S)
     (hbv : budget.val = t.receiveCapacity - t.ready.length - t.held.length) :
     ∃ (c : U64) (w' : receive.Window RECV RECV_WORDS),
       (do
-        let self2 ← rules.Tcp.retain_text W.asRef W.asMut W.clone W.services s p first low high budget
+        let self2 ← rules.TcpConnection.retain_text W.asRef W.asMut W.clone W.services s p first low high budget
         let held ← receive.Window.impl.held self2.window
         let (o, fin_at) ←
           match self2.tcb.held_fin with

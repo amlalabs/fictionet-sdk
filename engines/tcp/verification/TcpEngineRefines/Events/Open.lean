@@ -22,9 +22,9 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-- RFC 9293 section 3.10.1, OPEN with no remote socket. -/
 theorem passive_open_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] []) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s .PassiveOpen =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s .PassiveOpen =
         ok ((TcpSpec.stepCore t c .passiveOpen).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c .passiveOpen).1 (TcpSpec.releasedBy t c .passiveOpen)
         (TcpSpec.stepCore t c .passiveOpen).2.1 := by
@@ -39,14 +39,14 @@ theorem passive_open_core (W : World B S)
       constructor <;> rfl
     obtain ⟨s', hp, -, m⟩ := push_fx_mid W (mid_tcb mid r' k (SendShape.keep k (by simp [TcpSpec.holdsSequence, h]))) (.Notice .Ok) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.command_core, rules.Tcp.passive_open, hst, h,
-        decide_true, bind_ok, ↓reduceIte, rules.Tcp.tell, hp, TcpSpec.stepCore]
+    · simp only [rules.TcpConnection.command_core, rules.TcpConnection.passive_open, hst, h,
+        decide_true, bind_ok, ↓reduceIte, rules.TcpConnection.tell, hp, TcpSpec.stepCore]
     · simp only [TcpSpec.stepCore, h, ↓reduceIte, TcpSpec.releasedBy]
       exact m
   · obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Exists)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.command_core, rules.Tcp.passive_open, hst, h,
-        decide_false, bind_ok, Bool.false_eq_true, ↓reduceIte, rules.Tcp.fail, rules.Tcp.tell,
+    · simp only [rules.TcpConnection.command_core, rules.TcpConnection.passive_open, hst, h,
+        decide_false, bind_ok, Bool.false_eq_true, ↓reduceIte, rules.TcpConnection.fail, rules.TcpConnection.tell,
         hp, TcpSpec.stepCore]
     · simp only [TcpSpec.stepCore, h, ↓reduceIte, TcpSpec.releasedBy]
       exact m

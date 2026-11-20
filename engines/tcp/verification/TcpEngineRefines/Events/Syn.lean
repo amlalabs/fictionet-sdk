@@ -144,10 +144,10 @@ section 6.1.1, RFC 2018 section 2 and RFC 5681 section 3.1: `negotiate`
 is `TcpSpec.negotiate` with the shell's choices, in the middle of an
 event. It writes only the TCB. -/
 theorem negotiate_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (p : types.Segment B) :
-    ∃ s', rules.Tcp.negotiate W.asRef W.asMut W.clone W.services s p = ok s' ∧
+    ∃ s', rules.TcpConnection.negotiate W.asRef W.asMut W.clone W.services s p = ok s' ∧
       Mid W s' a (TcpSpec.negotiate t a.choice (segment W.view p)) rel fx := by
   have r := mid.body.tcb
   obtain ⟨opts, hopts, hvopts⟩ := ip_option_bytes_spec W mid.body mid.frame.serves
@@ -182,7 +182,7 @@ theorem negotiate_mid (W : World B S)
   obtain ⟨sw, hsw, hswv⟩ := shift_window rs rsle
   obtain ⟨win, hwin, hwinv⟩ := TableProofs.ok_of_spec (min64_spec s.tcb.receive_capacity sw)
   refine ⟨{ s with tcb := negotiated s.tcb p om os mss iw win }, ?_, ?_⟩
-  · unfold rules.Tcp.negotiate
+  · unfold rules.TcpConnection.negotiate
     simp only [hopts, hom, hos, bind_ok, has_ece, has_cwr, has_ack, ite_ok]
     rw [hmss, bind_ok, hiw0, bind_ok, hiw, bind_ok]
     have hrs : (if (s.tcb.scale_enabled && core.option.Option.is_some os) = true then
@@ -274,11 +274,11 @@ the middle of an event. The receive window restarts after the SYN; no
 text was ready or held and the peer's FIN not taken (`Tcb.PhaseWf` before
 ESTABLISHED, `Tcb.Opened`). -/
 theorem take_syn_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (p : types.Segment B) (clip : Clipped W.view p)
     (noFin : t.peerFin = false) (phase : t.ready = [] ∧ t.held = []) :
-    ∃ s', rules.Tcp.take_syn W.asRef W.asMut W.clone W.services s p = ok s' ∧
+    ∃ s', rules.TcpConnection.take_syn W.asRef W.asMut W.clone W.services s p = ok s' ∧
       Mid W s' a (synTaken t a.choice (segment W.view p)) rel fx := by
   obtain ⟨s1, h1, m1⟩ := negotiate_mid W mid p
   have r1 := m1.body.tcb
@@ -303,7 +303,7 @@ theorem take_syn_mid (W : World B S)
     rcv_next := nx, snd_window := UScalar.cast .U64 p.window, snd_wl1 := i2,
     max_window := UScalar.cast .U64 p.window }
   refine ⟨{ s1 with tcb := tc, window := wn', retained_syn := some p' }, ?_, ?_⟩
-  · unfold rules.Tcp.take_syn
+  · unfold rules.TcpConnection.take_syn
     simp only [h1, bind_ok, lift, hb, hi2, hnx, hwn, hp']
     rfl
   · have seqv : ((segment W.view p).seq.toNat : Int) = p.seq.val := by
@@ -627,7 +627,7 @@ send buffer (`Side.room`, `Positions.sendCapacity`), a send urgent pointer
 inside the queued text, and a receive shift of at most 14
 (`Positions.scale`). -/
 theorem start_syn_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (room : fx.length + 2 ≤ 24) (iss : U64) (cycle : iss.val < 2 ^ 33) (passive : Bool)
     (opening : TcpSpec.holdsSequence t.state = false) (noFin : t.peerFin = false)
@@ -635,7 +635,7 @@ theorem start_syn_mid (W : World B S)
     (small : t.unsent.length < 2 ^ 40)
     (up : ∀ u, t.sndUp = some u → t.sndNext ≤ u ∧ u ≤ t.sndNext + (t.unsent.length : Int))
     (scale : t.receiveScale ≤ 14) :
-    ∃ s', rules.Tcp.start_syn W.asRef W.asMut W.clone W.services s iss passive = ok s' ∧
+    ∃ s', rules.TcpConnection.start_syn W.asRef W.asMut W.clone W.services s iss passive = ok s' ∧
       Mid W s' a (TcpSpec.startSyn t iss.val passive).1 rel
         (fx ++ (TcpSpec.startSyn t iss.val passive).2) := by
   have b := mid.body
@@ -746,17 +746,17 @@ theorem start_syn_mid (W : World B S)
   obtain ⟨s3, hs3, -, m3⟩ := emit_mid W m2 seg (by simp; omega)
     (render_empty_built W s2 r2 scaleU hrel hsyn (fun _ => fitsE) hseg)
   refine ⟨s3, ?_, ?_⟩
-  · unfold rules.Tcp.start_syn
+  · unfold rules.TcpConnection.start_syn
     rw [h1, bind_ok, h2, bind_ok, hwn, bind_ok, hpb, bind_ok, hnx, bind_ok, hrg, bind_ok, hq1,
       bind_ok]
     rw [pushedT] at hq2
     simp only [synEntry] at hq2
     simp only [hq2, bind_ok]
     show (do
-        let self1 ← rules.Tcp.push_fx W.asRef W.asMut W.clone W.services s1 rules.Fx.PathDiscovery
-        let (segment, self2) ← rules.Tcp.render W.asRef W.asMut W.clone W.services self1
+        let self1 ← rules.TcpConnection.push_fx W.asRef W.asMut W.clone W.services s1 rules.Fx.PathDiscovery
+        let (segment, self2) ← rules.TcpConnection.render W.asRef W.asMut W.clone W.services self1
           (synEntry iss s.tcb.now)
-        rules.Tcp.emit W.asRef W.asMut W.clone W.services self2 segment) = ok s3
+        rules.TcpConnection.emit W.asRef W.asMut W.clone W.services self2 segment) = ok s3
     rw [hs2, bind_ok, hseg, bind_ok]
     exact hs3
   · have hfx : fx ++ (TcpSpec.startSyn t iss.val passive).2 =
@@ -771,7 +771,7 @@ theorem start_syn_mid (W : World B S)
 /-- The relation in the middle of an event moves to services that still
 draw from the world's source. -/
 theorem services_mid {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) (st : S)
     (serves : W.Serves st) :
     Mid W { s with services := st } a t rel fx :=
@@ -818,13 +818,13 @@ Beyond `Ready`, the core reads two invariants of the machine:
 `Tcb.UpQueued` (before ESTABLISHED a send urgent pointer lies in the
 queued text, kept in `Tcb.SendFacts`). -/
 theorem active_open_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] []) (ready : TcpSpec.Ready a.choice t)
     (opened : t.Opened) (up : t.UpQueued) (b : Bool) :
     let x : types.Command B := .ActiveOpen b
     ∃ iss, ((command W.view x).event iss).freshIss (W.source.forPair a.engine.pair) t.now ∧
       ((command W.view x).event iss).IssInCycle ∧
-      ∃ s' fx, rules.Tcp.command_core W.asRef W.asMut W.clone W.services s x =
+      ∃ s' fx, rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s x =
           ok ((TcpSpec.guardedCore t a.choice ((command W.view x).event iss)).2.2, s') ∧
         (TcpSpec.guardedCore t a.choice ((command W.view x).event iss)).2.1 =
           TcpSpec.guardedRelease t a.choice ((command W.view x).event iss) ++ fx ∧
@@ -834,7 +834,7 @@ theorem active_open_core (W : World B S)
   have r := mid.body.tcb
   have clock := mid.body.clock
   simp only [x, command, TcpSpec.Command.event, TcpSpec.guardedCore, TcpSpec.guardedRelease,
-    TcpSpec.quietBlocked, rules.Tcp.command_core, rules.Tcp.active_open]
+    TcpSpec.quietBlocked, rules.TcpConnection.command_core, rules.TcpConnection.active_open]
   rw [quiet_spec W s r clock, bind_ok]
   by_cases blocked : t.quietUntil.any (fun d => decide (t.now < d)) = true
   · obtain ⟨iss, hf, hc⟩ := fresh_iss (W.source.forPair a.engine.pair) t.now b
@@ -860,9 +860,9 @@ theorem active_open_core (W : World B S)
         (y := UScalar.cast .U64 rv) (by rw [hcyc.2, U32.cast_U64_val_eq]; scalar_tac))
       have issv : iss.val = 2 ^ 32 + rv.val := by
         rw [hissv', hcyc.2, U32.cast_U64_val_eq]
-      have hdraw : rules.Tcp.draw_iss W.asRef W.asMut W.clone W.services s =
+      have hdraw : rules.TcpConnection.draw_iss W.asRef W.asMut W.clone W.services s =
           ok (iss, { s with services := st' }) := by
-        unfold rules.Tcp.draw_iss
+        unfold rules.TcpConnection.draw_iss
         simp only [hiss, bind_ok, lift, hcyc.1]
         show (do
             let i3 ← cyc + UScalar.cast UScalarTy.U64 rv
@@ -892,7 +892,7 @@ theorem active_open_core (W : World B S)
       · simp only [TcpSpec.Event.IssInCycle, issv]; omega
       · rw [hdraw, bind_ok]
         show (do
-            let self2 ← rules.Tcp.start_syn W.asRef W.asMut W.clone W.services
+            let self2 ← rules.TcpConnection.start_syn W.asRef W.asMut W.clone W.services
               { s with services := st' } iss false
             ok (false, self2)) = _
         rw [hs2]; simp only [bind_tc_ok]
@@ -985,7 +985,7 @@ theorem active_open_of (W : World B S) :
   intro s a n t b mid ins _
   have r := mid.body.tcb
   have clock := mid.body.clock
-  simp only [TcpSpec.guardedCore, TcpSpec.quietBlocked, rules.Tcp.active_open]
+  simp only [TcpSpec.guardedCore, TcpSpec.quietBlocked, rules.TcpConnection.active_open]
   rw [quiet_spec W s r clock, bind_ok]
   by_cases blocked : t.quietUntil.any (fun d => decide (t.now < d)) = true
   · simp only [blocked, ↓reduceIte]
@@ -1016,9 +1016,9 @@ theorem active_open_of (W : World B S) :
         rw [drawnIss, issv, ← h]
         push_cast
         omega
-      have hdraw : rules.Tcp.draw_iss W.asRef W.asMut W.clone W.services s =
+      have hdraw : rules.TcpConnection.draw_iss W.asRef W.asMut W.clone W.services s =
           ok (iss, { s with services := st' }) := by
-        unfold rules.Tcp.draw_iss
+        unfold rules.TcpConnection.draw_iss
         simp only [hiss, bind_ok, lift, hcyc.1]
         show (do
             let i3 ← cyc + UScalar.cast UScalarTy.U64 rv
@@ -1032,7 +1032,7 @@ theorem active_open_of (W : World B S) :
       refine ⟨s2, ?_, by simpa [TcpSpec.quiet] using m2⟩
       rw [hdraw, bind_ok]
       show (do
-          let self2 ← rules.Tcp.start_syn W.asRef W.asMut W.clone W.services
+          let self2 ← rules.TcpConnection.start_syn W.asRef W.asMut W.clone W.services
             { s with services := st' } iss false
           ok (false, self2)) = _
       rw [hs2]; simp only [bind_tc_ok]

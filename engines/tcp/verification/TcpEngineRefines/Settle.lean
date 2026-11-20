@@ -28,7 +28,7 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-- A new `owed` on both sides keeps the relation. -/
 theorem Rel.with_owed {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     (rel : Rel W s a) (o : Bool) : Rel W { s with owed := o } { a with owed := o } :=
   have b := rel.body
   have w := b.window
@@ -72,14 +72,14 @@ noncomputable def ended (a : TcpSpec.Shell) : TcpSpec.Engine :=
 /-- RFC 9293 sections 3.10.3 and 3.10.7.4: `deliverable` is the spec's
 `Deliverable`. -/
 theorem deliverable_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (rel : Rel W s a) :
-    ∃ b, Tcp.deliverable W.asRef W.asMut W.clone W.services s = ok b ∧
+    ∃ b, TcpConnection.deliverable W.asRef W.asMut W.clone W.services s = ok b ∧
       (b = true ↔ TcpSpec.Deliverable a.engine.tcb) := by
   have r := rel.body.tcb
   have hready : a.engine.tcb.ready.length = s.window.ready.val := by
     rw [← rel.body.window.ready, readyList, List.length_map, List.length_range]
-  unfold Tcp.deliverable receive.Window.impl.ready
+  unfold TcpConnection.deliverable receive.Window.impl.ready
   simp only [bind_ok]
   refine ⟨_, rfl, ?_⟩
   unfold TcpSpec.Deliverable
@@ -106,9 +106,9 @@ theorem deliverable_spec (W : World B S)
 
 /-- The send loop, not running, returns the engine as it is. -/
 theorem settle_loop0_false (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-    Tcp.settle_loop0 W.asRef W.asMut W.clone W.services s false = ok s := by
-  unfold Tcp.settle_loop0
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    TcpConnection.settle_loop0 W.asRef W.asMut W.clone W.services s false = ok s := by
+  unfold TcpConnection.settle_loop0
   simp
 
 /-- `dispatch` moves neither the clock nor the quiet deadline. -/
@@ -160,11 +160,11 @@ SND.NXT grew. -/
 theorem sends_loop_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (P : TcpSpec.SocketPair) (L : UInt64) (c : TcpSpec.Choice) {e e' : TcpSpec.Engine}
     (sends : TcpSpec.Sends TcpSpec.engineReserve c e e') :
-    ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell),
+    ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell),
       a.engine = e → a.choice = c → Rel W s a → TcpSpec.Mid P L c e → e.tcb.Clear →
       TcpSpec.EStamp e → c.reopenTimeWait = false →
       e.tcb.quietUntil.any (fun d => decide (e.tcb.now < d)) = false →
-      ∃ s', Tcp.settle_loop0 W.asRef W.asMut W.clone W.services s true = ok s' ∧
+      ∃ s', TcpConnection.settle_loop0 W.asRef W.asMut W.clone W.services s true = ok s' ∧
         Rel W s' { a with engine := e' } := by
   induction sends with
   | @stop e idle =>
@@ -172,7 +172,7 @@ theorem sends_loop_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS REC
     subst he hc
     obtain ⟨b, hb, hbiff⟩ := work_room_spec W s a rel
     refine ⟨s, ?_, rel⟩
-    unfold Tcp.settle_loop0
+    unfold TcpConnection.settle_loop0
     simp only [↓reduceIte, hb, bind_ok]
     by_cases room : a.engine.WorkRoom TcpSpec.engineReserve
     · have bt : b = true := hbiff.mpr room
@@ -214,7 +214,7 @@ theorem sends_loop_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS REC
       a.trace⟩ rfl rfl rel3 mid3 clear3 st3 off
       (dispatch_keeps_loud a.choice _ 0 mid.clear loud)
     refine ⟨s', ?_, rel'⟩
-    unfold Tcp.settle_loop0
+    unfold TcpConnection.settle_loop0
     simp only [↓reduceIte, hb, bind_ok, bt, hcount, uncurry]
     simp only [hw, bind_ok, uncurry, wt, ↓reduceIte, hs3, up, decide_true]
     exact hs'
@@ -238,7 +238,7 @@ theorem sends_loop_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS REC
       rw [h3, h0] at this
       exact flat this
     refine ⟨s3, ?_, rel3⟩
-    unfold Tcp.settle_loop0
+    unfold TcpConnection.settle_loop0
     simp only [↓reduceIte, hb, bind_ok, bt, hcount, uncurry]
     simp only [hw, bind_ok, uncurry, wt, ↓reduceIte, hs3, down, decide_false]
     exact settle_loop0_false W s3
@@ -250,10 +250,10 @@ theorem delivers_loop_spec (W : World B S)
     (ev : Events W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (P : TcpSpec.SocketPair) (L : UInt64) (c : TcpSpec.Choice) {e e' : TcpSpec.Engine}
     (delivers : TcpSpec.Delivers TcpSpec.engineReserve c e e') :
-    ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell),
+    ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell),
       a.engine = e → a.choice = c → Rel W s a → TcpSpec.Mid P L c e → e.tcb.Clear →
       TcpSpec.EStamp e → c.reopenTimeWait = false →
-      ∃ s', Tcp.settle_loop1 W.asRef W.asMut W.clone W.services s true = ok s' ∧
+      ∃ s', TcpConnection.settle_loop1 W.asRef W.asMut W.clone W.services s true = ok s' ∧
         Rel W s' { a with engine := e' } := by
   induction delivers with
   | @stop e idle =>
@@ -264,9 +264,9 @@ theorem delivers_loop_spec (W : World B S)
     have no : (b && r) = false := by
       cases b <;> cases r <;> simp_all
     refine ⟨s, ?_, rel⟩
-    unfold Tcp.settle_loop1
+    unfold TcpConnection.settle_loop1
     simp only [↓reduceIte, hb, hr, bind_ok, no, Bool.false_eq_true]
-    unfold Tcp.settle_loop1
+    unfold TcpConnection.settle_loop1
     simp
   | @deliver e e₂ ready room more ih =>
     intro s a he hc rel mid clear st off
@@ -281,7 +281,7 @@ theorem delivers_loop_spec (W : World B S)
       a.engine.tcb.now .deliver), a.choice, a.owed, a.trace⟩ rfl rfl rel3 mid3 clear3
       (st.queue mid3.fits) off
     refine ⟨s', ?_, rel'⟩
-    unfold Tcp.settle_loop1
+    unfold TcpConnection.settle_loop1
     simp only [↓reduceIte, hb, hr, bind_ok, yes, hs3]
     exact hs'
 
@@ -291,14 +291,14 @@ theorem delivers_loop_spec (W : World B S)
 the between-parts invariant and E10. -/
 theorem settle_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (P : TcpSpec.SocketPair) (L : UInt64)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (rel : Rel W s a) (mid : TcpSpec.Mid P L a.choice a.engine) (st : TcpSpec.EStamp a.engine)
     (off : a.choice.reopenTimeWait = false) :
-    ∃ s' a', Tcp.settle W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s' a', TcpConnection.settle W.asRef W.asMut W.clone W.services s = ok s' ∧
       TcpSpec.Settle TcpSpec.engineReserve a a' ∧ Rel W s' a' := by
   -- The batch.
   have first : ∃ s1, (if s.tcb.batch_pending then
-        Tcp.finish_batch_event W.asRef W.asMut W.clone W.services s else ok s) = ok s1 ∧
+        TcpConnection.finish_batch_event W.asRef W.asMut W.clone W.services s else ok s) = ok s1 ∧
       Rel W s1 { a with engine := ended a } := by
     have bp := rel.body.tcb.batchPending
     unfold ended
@@ -350,14 +350,14 @@ theorem settle_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS RECV RE
       · intro h; exact Nat.lt_of_lt_of_le h (Nat.min_le_left _ _)
   have same : ∀ o, s1.tcb.quiet_until = o →
       ({ s1 with tcb := { s1.tcb with quiet_until := o } } :
-        Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) = s1 := by
+        TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) = s1 := by
     intro o h
     subst h
     rfl
   -- The send loop.
   have second : ∃ e₂ s2, (if e₁.tcb.quietUntil.any (fun d => decide (e₁.tcb.now < d)) then
         e₂ = e₁ else TcpSpec.Sends TcpSpec.engineReserve a.choice e₁ e₂) ∧
-      Tcp.settle_loop0 W.asRef W.asMut W.clone W.services s1
+      TcpConnection.settle_loop0 W.asRef W.asMut W.clone W.services s1
         (!e₁.tcb.quietUntil.any (fun d => decide (e₁.tcb.now < d))) = ok s2 ∧
       Rel W s2 { a with engine := e₂ } := by
     cases hq' : e₁.tcb.quietUntil.any (fun d => decide (e₁.tcb.now < d))
@@ -391,14 +391,14 @@ theorem settle_spec (W : World B S) (ev : Events W SLOTS SENT SACK_WORDS RECV RE
     show (0 : Nat) < s3.unsent.val ↔ _
     omega
   let o := (!w) && ((decide (s3.unsent > 0#u64) || TcpSpec.finReady e₃.tcb) || d)
-  have key : ∀ (X : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (q : Bool),
+  have key : ∀ (X : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (q : Bool),
       X = s1 → q = (!e₁.tcb.quietUntil.any (fun d => decide (e₁.tcb.now < d))) →
-      Tcp.settle_loop0 W.asRef W.asMut W.clone W.services X q = ok s2 := by
+      TcpConnection.settle_loop0 W.asRef W.asMut W.clone W.services X q = ok s2 := by
     intro X q hX hq'
     rw [hX, hq']
     exact hs2
   refine ⟨{ s3 with owed := o }, { a with engine := e₃, owed := o }, ?_, ?_, ?_⟩
-  · unfold Tcp.settle
+  · unfold TcpConnection.settle
     simp only [hs1, bind_ok]
     split
     · rename_i h
@@ -435,10 +435,10 @@ that it did something, exactly when a poll ran or an input was taken
 theorem finish_step_spec (W : World B S)
     (ev : Events W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (P : TcpSpec.SocketPair) (L : UInt64)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (rel : Rel W s a) (mid : TcpSpec.Mid P L a.choice a.engine) (st : TcpSpec.EStamp a.engine)
     (off : a.choice.reopenTimeWait = false) (did : Bool) :
-    ∃ r s' a', Tcp.finish_step W.asRef W.asMut W.clone W.services s did = ok (r, s') ∧
+    ∃ r s' a', TcpConnection.finish_step W.asRef W.asMut W.clone W.services s did = ok (r, s') ∧
       Rel W s' a' ∧
       ((did = true ∨ (a.owed = true ∧ a.engine.WorkRoom TcpSpec.engineReserve)) →
         r = true ∧ TcpSpec.Settle TcpSpec.engineReserve a a') ∧
@@ -454,7 +454,7 @@ theorem finish_step_spec (W : World B S)
       · simp [h]
       · simp [h1, hbiff.mpr h2]
     refine ⟨true, s', a', ?_, rel', fun _ => ⟨rfl, settle⟩, fun no => absurd ran no⟩
-    unfold Tcp.finish_step
+    unfold TcpConnection.finish_step
     simp only [hb, bind_ok, hs']
     revert go; cases did <;> cases s.owed <;> cases b <;> simp
   · have stop : (did || (s.owed && b)) = false := by
@@ -468,7 +468,7 @@ theorem finish_step_spec (W : World B S)
           simp [bf]
       · exact absurd hd ran.1
     refine ⟨false, s, a, ?_, rel, fun h => absurd h ran, fun _ => ⟨rfl, rfl, rfl⟩⟩
-    unfold Tcp.finish_step
+    unfold TcpConnection.finish_step
     simp only [hb, bind_ok]
     revert stop; cases did <;> cases s.owed <;> cases b <;> simp
 

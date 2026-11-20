@@ -60,7 +60,7 @@ theorem command_event_plain (W : World B S)
   obtain ⟨s', hfin, rel'⟩ := finalize_plain_spec W ((command W.view x).event iss) rel inv
     near cycle after stamped before none split mid1 plain
   refine ⟨s', _, ?_, take, rel'⟩
-  unfold Tcp.command_event
+  unfold TcpConnection.command_event
   simp only [hb, bind_ok, hcore, uncurry]
   exact hfin
 

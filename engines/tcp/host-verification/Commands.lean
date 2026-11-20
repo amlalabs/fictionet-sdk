@@ -118,7 +118,7 @@ noncomputable def outboundSuitable
 theorem suitable_spec (h : TcpSpec.Host) (m : Map) (rel : ConnRel s h m)
     (key : host.Outbound) :
     EndpointsProofs.PureSuitable
-      (host.TcpHost.Insts.Fictionet_coreEndpointsSuitableOutbound N M H SLOTS SENT SACK_WORDS
+      (host.Tcp.Insts.Fictionet_coreEndpointsSuitableOutbound N M H SLOTS SENT SACK_WORDS
         RECV RECV_WORDS IPQ USERQ DEFER ip asRef asMut clone world)
       s key (outboundSuitable s m key) := by
   intro port
@@ -130,7 +130,7 @@ theorem suitable_spec (h : TcpSpec.Host) (m : Map) (rel : ConnRel s h m)
     · intro found p eq
       have same : p = port := UScalar.eq_of_val_eq eq
       simpa only [same] using found
-  simp only [host.TcpHost.Insts.Fictionet_coreEndpointsSuitableOutbound.suitable,
+  simp only [host.Tcp.Insts.Fictionet_coreEndpointsSuitableOutbound.suitable,
     hashed_find rel.shape s.index m rel.index, bind_ok, host.local_binding,
     EndpointsProofs.conflicts_spec, outboundSuitable,
     EndpointsProofs.suitable_port, decide_eq_decide.mpr rows]
@@ -142,7 +142,7 @@ theorem connect_port_spec (h : TcpSpec.Host) (m : Map) (rel : ConnRel s h m)
     (key : host.Outbound) (range : endpoints.PortRange)
     (ordered : range.low.val ≤ range.high.val) (offset next : U32) :
     ∃ p, endpoints.select_port
-        (host.TcpHost.Insts.Fictionet_coreEndpointsSuitableOutbound N M H SLOTS SENT SACK_WORDS
+        (host.Tcp.Insts.Fictionet_coreEndpointsSuitableOutbound N M H SLOTS SENT SACK_WORDS
           RECV RECV_WORDS IPQ USERQ DEFER ip asRef asMut clone world)
         range offset next s key = ok p ∧
       p.1.map (·.val) = (EntropySpec.alg3 (EndpointsProofs.range range ordered)
@@ -174,14 +174,14 @@ theorem local_for_named_spec (h : TcpSpec.Host) (m : Map) (rel : ConnRel s h m)
     (named : port ≠ 0#u16)
     (select : ip.source s.ip remote.address 0#u8 = ok source)
     (broadcast : ip.directed_broadcast s.ip remote.address = ok directed) :
-    host.TcpHost.local_for ip asRef asMut clone world s address port remote =
+    host.Tcp.local_for ip asRef asMut clone world s address port remote =
       ok (namedLocalResult s m isLocal source directed address port remote, s) := by
   have suitable (a : net.header.Address) :
-      host.TcpHost.Insts.Fictionet_coreEndpointsSuitableOutbound.suitable
+      host.Tcp.Insts.Fictionet_coreEndpointsSuitableOutbound.suitable
         ip asRef asMut clone world s ⟨a, remote⟩ port =
         ok (outboundSuitable s m ⟨a, remote⟩ port.val) :=
     suitable_spec ip asRef asMut clone world s h m rel ⟨a, remote⟩ port
-  simp only [host.TcpHost.local_for, EndpointsProofs.is_group_spec, broadcast, bind_ok,
+  simp only [host.Tcp.local_for, EndpointsProofs.is_group_spec, broadcast, bind_ok,
     select, EndpointsProofs.is_v4_spec, law, suitable]
   unfold namedLocalResult
   cases address <;> cases source <;> simp_all [Option.or]
@@ -192,7 +192,7 @@ theorem bind_spec (isLocal : net.header.Address → Bool)
     (law : ∀ a, ip.is_local s.ip a = ok (isLocal a))
     (address : Option net.header.Address) (port backlog : U16) :
     ∃ chosen result listeners,
-      host.TcpHost.bind ip asRef asMut clone world s address port backlog =
+      host.Tcp.bind ip asRef asMut clone world s address port backlog =
         ok { s with listeners, answer := some (.Bound address port result) } ∧
       BindAllocation s.listeners address port (address.any (fun a => !(isLocal a)))
         ⟨s.config.ephemeral_low, s.config.ephemeral_high⟩ chosen ∧
@@ -205,8 +205,8 @@ theorem bind_spec (isLocal : net.header.Address → Bool)
             s.listeners.table.rows.val.set n (some (b, ⟨backlog, 0#u16⟩)) := by
   let range : endpoints.PortRange := ⟨s.config.ephemeral_low, s.config.ephemeral_high⟩
   let foreign := address.any (fun a => !(isLocal a))
-  have hf : host.TcpHost.foreign ip asRef asMut clone world s address = ok foreign := by
-    cases address <;> simp [host.TcpHost.foreign, foreign, law]
+  have hf : host.Tcp.foreign ip asRef asMut clone world s address = ok foreign := by
+    cases address <;> simp [host.Tcp.foreign, foreign, law]
   have allocation := EndpointsProofs.bind_result_spec s.listeners address port foreign range 0#u32 0#u32
   obtain ⟨chosen, after, call, decision⟩ := allocation
   dsimp only [range] at call
@@ -231,7 +231,7 @@ theorem bind_spec (isLocal : net.header.Address → Bool)
   cases chosen with
   | Err e =>
     refine ⟨.Err e, .Err e, s.listeners, ?_, alloc, rfl, rfl⟩
-    simp only [host.TcpHost.bind, hf, host.TcpHost.ephemeral_ports, bind_ok,
+    simp only [host.Tcp.bind, hf, host.Tcp.ephemeral_ports, bind_ok,
       Aeneas.Std.uncurry, call]
   | Ok b =>
     obtain ⟨inserted, listeners, hi, rows⟩ := EndpointsProofs.insert_spec s.listeners b
@@ -241,20 +241,20 @@ theorem bind_spec (isLocal : net.header.Address → Bool)
       rw [vacancy] at rows
       obtain ⟨rfl, rfl⟩ := rows
       refine ⟨.Ok b, .Err .NoRoom, s.listeners, ?_, alloc, rfl, rfl⟩
-      simp only [host.TcpHost.bind, hf, host.TcpHost.ephemeral_ports, bind_ok,
+      simp only [host.Tcp.bind, hf, host.Tcp.ephemeral_ports, bind_ok,
         Aeneas.Std.uncurry, call, hi]
     | some n =>
       rw [vacancy] at rows
       obtain ⟨index, _, rfl, rows⟩ := rows
       refine ⟨.Ok b, .Ok b, listeners, ?_, alloc, rfl, rows⟩
-      simp only [host.TcpHost.bind, hf, host.TcpHost.ephemeral_ports, bind_ok,
+      simp only [host.Tcp.bind, hf, host.Tcp.ephemeral_ports, bind_ok,
         Aeneas.Std.uncurry, call, hi]
 
 /-- Every bind outcome preserves the RFC host's non-overlapping listeners. -/
 theorem bind_listeners_ok (h : HostView) (rel : ListenRel s h)
     (isLocal : net.header.Address → Bool) (law : ∀ a, ip.is_local s.ip a = ok (isLocal a))
     (address : Option net.header.Address) (port backlog : U16) :
-    ∃ s', host.TcpHost.bind ip asRef asMut clone world s address port backlog = ok s' ∧
+    ∃ s', host.Tcp.bind ip asRef asMut clone world s address port backlog = ok s' ∧
       ∀ listeners : List TcpSpec.Listener,
         (listenerRows s').map (fun r => bindingOf r.1) = listeners.map (·.binding) →
         TcpHostSpec.ListenersOk listeners := by
@@ -286,22 +286,22 @@ theorem bind_listeners_ok (h : HostView) (rel : ListenRel s h)
 /-- A row is a listener's embryonic child exactly when the listener on `b`
 made it and it is still in SYN-RECEIVED. -/
 theorem embryonic_spec (r : Usize) (b : endpoints.Binding) :
-    host.TcpHost.embryonic ip asRef asMut clone world s r b =
+    host.Tcp.embryonic ip asRef asMut clone world s r b =
       ok (match rowAt s r with
         | none => false
         | some row => decide (row.origin = some b) &&
             (row.engine.tcb.state matches .SynReceived)) := by
-  unfold host.TcpHost.embryonic rowAt
+  unfold host.Tcp.embryonic rowAt
   rw [TableProofs.get_spec, bind_ok]
   cases (s.connections.rows.val[r.val]?).bind TableProofs.valueOf with
   | none => rfl
   | some row =>
     cases o : row.origin with
     | none =>
-      simp only [o, bind_ok, reduceCtorEq, decide_false, Bool.false_and, Tcp.state]
+      simp only [o, bind_ok, reduceCtorEq, decide_false, Bool.false_and, TcpConnection.state]
       cases row.engine.tcb.state <;> simp
     | some origin =>
-      simp only [o, EndpointsProofs.binding_same_spec, bind_ok, Option.some.injEq, Tcp.state]
+      simp only [o, EndpointsProofs.binding_same_spec, bind_ok, Option.some.injEq, TcpConnection.state]
       cases row.engine.tcb.state <;> simp
 
 /-- Unbind (RFC 9293 section 3.10.4, CLOSE in LISTEN, as ruled for the
@@ -313,28 +313,28 @@ theorem unbind_spec (now : Time) (binding : endpoints.Binding) :
       found.map (·.val) = s.listeners.table.rows.val.findIdx?
         (TableProofs.hit (fun k => decide (k = binding))) ∧
       match found with
-      | none => host.TcpHost.unbind ip asRef asMut clone world s now binding = ok (true, s)
+      | none => host.Tcp.unbind ip asRef asMut clone world s now binding = ok (true, s)
       | some r =>
-          host.TcpHost.unbind ip asRef asMut clone world s now binding =
-            (host.TcpHost.unbind_loop ip asRef asMut clone world s now binding true 0#usize >>=
+          host.Tcp.unbind ip asRef asMut clone world s now binding =
+            (host.Tcp.unbind_loop ip asRef asMut clone world s now binding true 0#usize >>=
               fun p => if p.2 then
                 endpoints.Endpoints.remove p.1.listeners r >>=
                   fun q => ok (p.2, { p.1 with listeners := q.2 })
               else ok (p.2, p.1)) ∧
           ∀ s₁ done,
-            host.TcpHost.unbind_loop ip asRef asMut clone world s now binding true 0#usize =
+            host.Tcp.unbind_loop ip asRef asMut clone world s now binding true 0#usize =
               ok (s₁, done) →
             ∃ listeners : endpoints.Endpoints host.Listener N,
               listeners.table.rows.val = s₁.listeners.table.rows.val.set r.val none ∧
-              host.TcpHost.unbind ip asRef asMut clone world s now binding =
+              host.Tcp.unbind ip asRef asMut clone world s now binding =
                 ok (done, if done then { s₁ with listeners } else s₁) := by
   obtain ⟨found, call, rows⟩ := EndpointsProofs.find_spec s.listeners binding
   refine ⟨found, rows, ?_⟩
   cases found with
-  | none => simp [host.TcpHost.unbind, call]
+  | none => simp [host.Tcp.unbind, call]
   | some r =>
     refine ⟨?_, ?_⟩
-    · simp only [host.TcpHost.unbind, call, bind_ok]
+    · simp only [host.Tcp.unbind, call, bind_ok]
       apply congrArg
       funext p
       obtain ⟨s₁, done⟩ := p
@@ -346,18 +346,18 @@ theorem unbind_spec (now : Time) (binding : endpoints.Binding) :
     intro s₁ done loop
     obtain ⟨listeners, remove, after⟩ := EndpointsProofs.remove_spec s₁.listeners r
     refine ⟨listeners, after, ?_⟩
-    cases done <;> simp [host.TcpHost.unbind, call, loop, remove]
+    cases done <;> simp [host.Tcp.unbind, call, loop, remove]
 
 /-- Source selection is IP's answer, with the requested destination and TOS. -/
 theorem source_address_spec (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h)
     (now : Time) (remote : net.header.Address) (tos : U8) (result : Option net.header.Address)
     (source : ip.source s.ip remote tos = ok result) :
-    host.TcpHost.command ip asRef asMut clone world s now (.SourceAddress remote tos) =
+    host.Tcp.command ip asRef asMut clone world s now (.SourceAddress remote tos) =
       ok { s with answer := some (.Source remote tos result) } ∧
     Rel ip E issSource view { s with answer := some (.Source remote tos result) }
       { h with answer := some (.source (addressOf remote) tos.val (result.map addressOf)) } := by
   refine ⟨?_, ?_⟩
-  · simp only [host.TcpHost.command, source, bind_ok]
+  · simp only [host.Tcp.command, source, bind_ok]
   have hr := rel.slots view s h (some (.Source remote tos result)) s.pending
   simpa only [Option.map_some, answerOf, rel.pending] using hr
 
@@ -365,20 +365,20 @@ theorem source_address_spec (view : B → Slice U8) (h : HostView) (rel : Rel ip
 theorem max_sizes_spec (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h)
     (now : Time) (localAddress remote : net.header.Address) (tos : U8) (receive send : Usize)
     (sizes : ip.max_sizes s.ip localAddress remote tos = ok (receive, send)) :
-    host.TcpHost.command ip asRef asMut clone world s now (.MaxSizes localAddress remote tos) =
+    host.Tcp.command ip asRef asMut clone world s now (.MaxSizes localAddress remote tos) =
       ok { s with answer := some (.MaxSizes localAddress remote tos receive send) } ∧
     Rel ip E issSource view { s with answer := some (.MaxSizes localAddress remote tos receive send) }
       { h with answer := some (.maxSizes (addressOf localAddress) (addressOf remote)
         tos.val receive.val send.val) } := by
   refine ⟨?_, ?_⟩
-  · simp only [host.TcpHost.command, host.TcpHost.max_sizes, sizes, bind_ok, Aeneas.Std.uncurry]
+  · simp only [host.Tcp.command, host.Tcp.max_sizes, sizes, bind_ok, Aeneas.Std.uncurry]
   have hr := rel.slots view s h (some (.MaxSizes localAddress remote tos receive send)) s.pending
   simpa only [Option.map_some, answerOf, rel.pending] using hr
 
 /-- Advice occupies the pending IP slot and is acknowledged with the same value. -/
 theorem advise_spec (view : B → Slice U8) (h : HostView) (rel : Rel ip E issSource view s h)
     (now : Time) (a : endpoints.Advice) :
-    host.TcpHost.command ip asRef asMut clone world s now (.Advise a) =
+    host.Tcp.command ip asRef asMut clone world s now (.Advise a) =
       ok { s with pending := some a, answer := some (.Advised a) } ∧
     Rel ip E issSource view { s with pending := some a, answer := some (.Advised a) }
       { h with pending := some (adviceOf a), answer := some (.advised (adviceOf a)) } := by
@@ -400,7 +400,7 @@ theorem iss_spec (services : host.Keyed W) (now : U64) :
 
 /-- The keyed offset is the shared hash on the actual pair, in wire order. -/
 theorem iss_offset_spec (pair : host.SocketPair) :
-    host.TcpHost.iss_offset ip asRef asMut clone world s pair =
+    host.Tcp.iss_offset ip asRef asMut clone world s pair =
       endpoints.isn_hash entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator ()
         s.isn_key pair.local.address pair.local.port pair.remote.address pair.remote.port := rfl
 
@@ -422,7 +422,7 @@ theorem iss_source_spec (keyed : Nat → Nat → U32) (key : Nat) (pair : TcpSpe
 /-- The actual shared hash followed by the opened connection's clock has the specified ISS value. -/
 theorem iss_hash_spec (pair : host.SocketPair) (value : W) (now : U64) :
     (do
-      let offset ← host.TcpHost.iss_offset ip asRef asMut clone world s pair
+      let offset ← host.Tcp.iss_offset ip asRef asMut clone world s pair
       let (iss, _) ← host.Keyed.Insts.Fictionet_engine_tcpTypesServices.iss world
         (⟨value, offset⟩ : host.Keyed W) now
       ok iss.val) =

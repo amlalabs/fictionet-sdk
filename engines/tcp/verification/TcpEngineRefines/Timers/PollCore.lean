@@ -153,12 +153,12 @@ theorem zero_window_probe_of (W : World B S)
     obtain ⟨s', hemit, -, m'⟩ := emit_mid W m1 seg room1
       (keep_probe_built W { s with tcb := { s.tcb with timers := tt, probe_interval := iv } } seg hseg)
     refine ⟨s', ?_, ?_⟩
-    · unfold rules.Tcp.zero_window_probe
+    · unfold rules.TcpConnection.zero_window_probe
       simp only [hi, hb, bind_ok, hz, hp]
       rw [ite_eq_left (by simpa using idle)]
       simp only [hiv1, hat, hset, bind_ok, lift]
       have emitted := congrArg (fun result => Aeneas.Std.bind result
-        (fun probe => rules.Tcp.emit W.asRef W.asMut W.clone W.services
+        (fun probe => rules.TcpConnection.emit W.asRef W.asMut W.clone W.services
           { s with tcb := { s.tcb with timers := tt, probe_interval := iv } } probe)) hseg
       simpa only [Aeneas.Std.bind_assoc, bind_ok, hemit] using emitted
     · have spec : TcpSpec.zeroWindowProbe t = (t', [.segment (TcpSpec.message
@@ -352,7 +352,7 @@ theorem zero_window_probe_of (W : World B S)
       endLt
     obtain ⟨s3, hemit, -, m3⟩ := emit_mid W m2 seg room1 ⟨hexact, hraw⟩
     refine ⟨s3, ?_, ?_⟩
-    · unfold rules.Tcp.zero_window_probe
+    · unfold rules.TcpConnection.zero_window_probe
       simp only [hi, hb, bind_ok, hz, hp]
       rw [ite_eq_right (by simpa using idle)]
       simp only [hi1, hi2, hset, bind_ok]
@@ -371,7 +371,7 @@ theorem zero_window_probe_of (W : World B S)
 segment allow, `dispatch` (T6's contract), and the override timer stops. -/
 theorem override_arm (W : World B S)
     (disp : DispatchContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {n : Nat} {t : TcpSpec.Tcb} (mid : Mid W s a t [] []) (ins : Inside a.choice n t)
     (slack : n + 1 ≤ TcpSpec.innerSlack) (words : t.WordsFit) :
     ∃ idle x c i room i1 i2 count s1 tt,
@@ -381,12 +381,12 @@ theorem override_arm (W : World B S)
       control.Tcb.usable_right
         { s.tcb with congestion := c, user_deadline := s.tcb.user_deadline } = ok i ∧
       control.sub0 i s.tcb.snd_next = ok room ∧
-      rules.Tcp.payload_limit W.asRef W.asMut W.clone W.services
+      rules.TcpConnection.payload_limit W.asRef W.asMut W.clone W.services
         { s with tcb := { s.tcb with congestion := c, user_deadline := s.tcb.user_deadline } } =
           ok i1 ∧
       control.min64 s.unsent i1 = ok i2 ∧
       control.min64 room i2 = ok count ∧
-      rules.Tcp.dispatch W.asRef W.asMut W.clone W.services
+      rules.TcpConnection.dispatch W.asRef W.asMut W.clone W.services
         { s with tcb := { s.tcb with congestion := c, user_deadline := s.tcb.user_deadline } }
           count = ok s1 ∧
       control.Tcb.set_deadline s1.tcb control.OVERRIDE none = ok { s1.tcb with timers := tt } ∧
@@ -537,7 +537,7 @@ theorem poll_of (W : World B S)
         override, Bool.false_eq_true, ↓reduceIte]
       rfl
     refine ⟨{ s1 with tcb := { s1.tcb with timers := tt } }, ?_, by rw [spec]; exact m⟩
-    unfold rules.Tcp.poll
+    unfold rules.TcpConnection.poll
     split
     case h_1 hu =>
       rw [bind_pair_ok rfl, poll_self hu]
@@ -606,12 +606,12 @@ theorem set_after {α : Type} (P R : List α) (e m : α) :
 
 /-- `probe_path`'s loop marks every entry from place `j` on. -/
 theorem probe_path_loop_spec (mtu next : U64) :
-    ∀ (R P : List send.Sent) (x : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    ∀ (R P : List send.Sent) (x : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
       (j : Usize),
       x.sent.head.val < SENT.val → x.sent.len.val ≤ SENT.val →
       x.sent.text.val = textCount (ringEntries x.sent) →
       ringEntries x.sent = P ++ R → j.val = P.length →
-      ∃ q', rules.Tcp.probe_path_loop x mtu next j =
+      ∃ q', rules.TcpConnection.probe_path_loop x mtu next j =
           ok (x.tcb, x.unsent, q', x.ranges, x.window, x.peer, x.ip, x.user, x.fx, x.fx_len,
             x.deferred, x.deferred_len, x.releasing, x.retained_syn, x.services, x.choice,
             x.batch_reserve, x.owed, x.spent_cached) ∧
@@ -624,7 +624,7 @@ theorem probe_path_loop_spec (mtu next : U64) :
     have len := ringEntries_length x.sent hl
     rw [he, List.append_nil] at len
     refine ⟨x.sent, ?_, rfl, rfl, ht, by rw [he]; simp⟩
-    unfold rules.Tcp.probe_path_loop send.SentRing.impl.len
+    unfold rules.TcpConnection.probe_path_loop send.SentRing.impl.len
     have : ¬ j < x.sent.len := by
       intro h; have : j.val < x.sent.len.val := h; omega
     simp only [bind_ok, this, ↓reduceIte]
@@ -645,7 +645,7 @@ theorem probe_path_loop_spec (mtu next : U64) :
       (Usize.add_spec (x := j) (y := 1#usize) (usize_add_le _ _ SENT (by simp; omega)))
     have j1v : j1.val = (P ++ [e']).length := by
       rw [hj1v]; simp [hj]
-    unfold rules.Tcp.probe_path_loop send.SentRing.impl.len
+    unfold rules.TcpConnection.probe_path_loop send.SentRing.impl.len
     simp only [bind_ok, hlt, ↓reduceIte, hget]
     by_cases hc : ((e'.start = next) && (e'.len > 0#u64)) = true
     · obtain ⟨q1, hset, hh1, hl1, hring, ht1⟩ := sent_set_ring x.sent hh hl ht j
@@ -773,10 +773,10 @@ theorem probe_path_of (W : World B S)
     ProbePathContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER := by
   intro s a n t mtu mid ins slack words small
   have r := mid.body.tcb
-  have valid : rules.Tcp.mtu_valid W.asRef W.asMut W.clone W.services s mtu =
+  have valid : rules.TcpConnection.mtu_valid W.asRef W.asMut W.clone W.services s mtu =
       ok (decide ((if t.ipv6 then 1280 else 68) ≤ mtu.val ∧
         mtu.val ≤ (if t.ipv6 then 65575 else 65535))) := by
-    unfold rules.Tcp.mtu_valid
+    unfold rules.TcpConnection.mtu_valid
     rw [r.ipv6]
     cases t.ipv6 <;> congr 1
   by_cases hv : (if t.ipv6 then 1280 else 68) ≤ mtu.val ∧
@@ -784,7 +784,7 @@ theorem probe_path_of (W : World B S)
   swap
   · obtain ⟨s', hs, -, hm⟩ := fail_mid W mid .Invalid (by simp)
     refine ⟨s', ?_, ?_⟩
-    · unfold rules.Tcp.probe_path
+    · unfold rules.TcpConnection.probe_path
       simp only [valid, hv, decide_false, Bool.false_eq_true, ↓reduceIte, bind_ok]
       exact hs
     · simpa [TcpSpec.stepCore, hv, error] using hm
@@ -879,7 +879,7 @@ theorem probe_path_of (W : World B S)
         congestion := { s2.tcb.congestion with cwnd := i5, mss := s.tcb.congestion.mss },
         path_mtu := s.tcb.path_mtu },
       sent := q' }, ?_, by rw [hspec]; exact mV⟩
-  unfold rules.Tcp.probe_path
+  unfold rules.TcpConnection.probe_path
   simp only [valid, hv, and_self, decide_true, ↓reduceIte, hs1, hlim, hs2, hloop, bind_ok]
   change (do
     let i5 ← control.min64 s.tcb.congestion.cwnd s2.tcb.congestion.cwnd
@@ -892,7 +892,7 @@ theorem probe_path_of (W : World B S)
           retained_syn := s2.retained_syn, services := s2.services, choice := s2.choice,
           batch_reserve := s2.batch_reserve, owed := s2.owed,
           spent_cached := s2.spent_cached } :
-        Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)) = _
+        TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)) = _
   rw [hi5, bind_tc_ok]
 
 #print axioms probe_path_loop_spec

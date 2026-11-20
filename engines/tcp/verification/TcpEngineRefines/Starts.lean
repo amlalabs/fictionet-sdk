@@ -3,9 +3,9 @@ import TcpEngineRefines.Reads
 import TcpEngineRefines.WindowOps
 import TcpEngineRefines.View.TcbOf
 
-/-! # The engine's start: `Tcp::new` against the machine's `init`
+/-! # The engine's start: `TcpConnection::new` against the machine's `init`
 
-Fable's round-12 finding 3. `Tcp::new` (lib.rs) refuses a configuration
+Fable's round-12 finding 3. `TcpConnection::new` (lib.rs) refuses a configuration
 in two places: `valid` answers false, or `TcpConfig::new` (core's RTT
 settings) refuses the configured granularity, initial RTO and ceiling.
 `starts` states both sides over the translation:
@@ -265,7 +265,7 @@ def Accepts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEF
     (startOf W IPQ USERQ SENT c).engine.Sized TcpSpec.engineReserve ∧
     Sized c (sizes 0#u64 SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
 
-/-- `Tcp::new`, both ways. A configuration `Accepts` takes gives an engine
+/-- `TcpConnection::new`, both ways. A configuration `Accepts` takes gives an engine
 related by `Rel` to the machine's start `startOf`, and that start meets
 the machine's `init` (RFC 9293 section 3.3.2: CLOSED, with the configured
 settings, nothing queued). Any other configuration gives `none`: `new`
@@ -273,13 +273,13 @@ refuses exactly what the spec and the engine's storage do not allow. -/
 theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
     (c : Config) (sv : S) (serves : W.Serves sv) :
     (Accepts W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER c →
-      ∃ s, Tcp.new SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER W.asRef W.asMut W.clone
+      ∃ s, TcpConnection.new SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER W.asRef W.asMut W.clone
           W.services c sv = ok (some s) ∧
         Rel W s (startOf W IPQ USERQ SENT c) ∧
         (TcpSpec.shell W.source TcpSpec.engineReserve (startOf W IPQ USERQ SENT c)).init
           (startOf W IPQ USERQ SENT c)) ∧
     (¬ Accepts W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER c →
-      Tcp.new SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER W.asRef W.asMut W.clone
+      TcpConnection.new SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER W.asRef W.asMut W.clone
         W.services c sv = ok none) := by
   obtain ⟨n, hn, hnv⟩ := W.options sv c.source_route serves
   let o : U64 := UScalar.cast .U64 n
@@ -293,7 +293,7 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
   have hb' : valid c (sizes (UScalar.cast .U64 n) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
       DEFER) = ok b := hb
   simp only [sizes] at hb'
-  unfold Tcp.new
+  unfold TcpConnection.new
   simp only [hn, lift, bind_ok, hb']
   cases b with
   | false =>
@@ -333,17 +333,17 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
     obtain ⟨ipq, hipq, ipv⟩ := QueueProofs.new_spec (types.IpOutput B) IPQ
     obtain ⟨userq, huserq, userv⟩ := QueueProofs.new_spec (types.Notice B) USERQ
     obtain ⟨fx, hfx, -⟩ := TableProofs.ok_of_spec (core.array.from_fn.spec 24#usize
-      (Tcp.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx SLOTS SENT SACK_WORDS RECV
+      (TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx SLOTS SENT SACK_WORDS RECV
         RECV_WORDS IPQ USERQ DEFER W.asRef W.asMut W.clone W.services) ()
       (fun _ _ => True) (fun _ _ => True) trivial
       (fun i g _ _ => by
-        simp [Tcp.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx.call_mut]))
+        simp [TcpConnection.new.closure.Insts.CoreOpsFunctionFnMutTupleUsizeOptionFx.call_mut]))
     obtain ⟨df, hdf, -⟩ := TableProofs.ok_of_spec (core.array.from_fn.spec DEFER
-      (Tcp.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment SLOTS SENT SACK_WORDS
+      (TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment SLOTS SENT SACK_WORDS
         RECV RECV_WORDS IPQ USERQ DEFER W.asRef W.asMut W.clone W.services) ()
       (fun _ _ => True) (fun _ _ => True) trivial
       (fun i g _ _ => by
-        simp [Tcp.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment.call_mut]))
+        simp [TcpConnection.new.closure_1.Insts.CoreOpsFunctionFnMutTupleUsizeOptionSegment.call_mut]))
     simp only [bind_ok, ↓reduceIte, hrc, ht, hsc, hw, hrb, hw', hq, hr, hbd, hipq, huserq, hfx,
       hdf]
     refine ⟨_, rfl, ⟨⟨trel, wview,
@@ -389,7 +389,7 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
 #print axioms starts
 
 /-- `starts` in core's form (`Machines.Starts`, the constructor part of a
-machine's refinement): for every configuration, `Tcp::new` with the world's
+machine's refinement): for every configuration, `TcpConnection::new` with the world's
 services value returns; an engine it builds is related by `RelOver` to a
 state of `machine W (startOf ..)` that meets the machine's `init` (the
 configured start with an empty trace); and a refusal means the
@@ -398,7 +398,7 @@ theorem starts_machine (W : World B S)
     (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) (sv : S)
     (serves : W.Serves sv) :
     Machines.Starts
-      (fun c => Tcp.new SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER W.asRef W.asMut
+      (fun c => TcpConnection.new SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER W.asRef W.asMut
         W.clone W.services c sv)
       (fun c => machine W (startOf W IPQ USERQ SENT c)) (RelOver W)
       (Accepts W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) := by

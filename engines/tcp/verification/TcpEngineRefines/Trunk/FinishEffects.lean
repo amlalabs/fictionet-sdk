@@ -216,7 +216,7 @@ for word: on a raw segment the translated `finish_segment` is one step of
 the fold, both sides. -/
 def FinishSegmentSpec (W : World B S)
     (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) : Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t before : TcpSpec.Tcb),
+  ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t before : TcpSpec.Tcb),
     Body W s t → W.Serves s.services → Positions t →
     (∀ e ∈ t.held, t.rcvNext < e.1) → (∀ h ∈ t.sackHistory, h.1 < h.2) →
     ∀ (lo hi : Int), TcpSpec.SendReach.Chain lo hi t.outstanding → t.sndUna ≤ lo →
@@ -226,7 +226,7 @@ def FinishSegmentSpec (W : World B S)
     (segment W.view p).data.length < 2 ^ 33 →
     ((segment W.view p).rst = false → 0 < TcpSpec.segmentLength (segment W.view p) →
       2 ^ 32 ≤ t.sndNext) →
-    ∃ tc sr p', rules.Tcp.finish_segment W.asRef W.asMut W.clone W.services s b p =
+    ∃ tc sr p', rules.TcpConnection.finish_segment W.asRef W.asMut W.clone W.services s b p =
         ok ({ s with tcb := tc, sent := sr }, p') ∧
       p'.payload = p.payload ∧
       (∀ fx, TcpSpec.finishStep before (t, fx) (.segment (segment W.view p)) =
@@ -270,7 +270,7 @@ structure Start (st : TcpSpec.Tcb) : Prop where
 /-- The engine in the middle of the loops: related to the TCB `u` the fold
 has reached from `st`. -/
 structure Going (W : World B S) (st : TcpSpec.Tcb)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (u : TcpSpec.Tcb) : Prop where
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (u : TcpSpec.Tcb) : Prop where
   body : Body W s u
   serves : W.Serves s.services
   keeps : FoldKeeps st u
@@ -278,7 +278,7 @@ structure Going (W : World B S) (st : TcpSpec.Tcb)
   hist : u.HistOk
 
 theorem Going.positions {W : World B S} {st u : TcpSpec.Tcb}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} (g : Going W st s u)
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} (g : Going W st s u)
     (p : Positions st) : Positions u := by
   have k := g.keeps
   have hw := p.window
@@ -290,7 +290,7 @@ theorem Going.positions {W : World B S} {st u : TcpSpec.Tcb}
 
 /-- `Body` reads neither output queue nor the staged effects. -/
 theorem Body.outputs {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (b : Body W s t) (q : queue.Queue (types.IpOutput B) IPQ)
     (q1 : queue.Queue (types.Notice B) USERQ) (a : Array (Option (rules.Fx B)) 24#usize)
     (l : Usize) :
@@ -314,19 +314,19 @@ theorem Body.outputs {W : World B S}
   sackFits := b.sackFits
 
 theorem Body.outlets {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (b : Body W s t) (q : queue.Queue (types.IpOutput B) IPQ)
     (q1 : queue.Queue (types.Notice B) USERQ) (a : Array (Option (rules.Fx B)) 24#usize) :
     Body W { s with ip := q, user := q1, fx := a } t :=
   b.outputs q q1 a s.fx_len
 
 theorem Going.fxLen {W : World B S} {st u : TcpSpec.Tcb}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} (g : Going W st s u)
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} (g : Going W st s u)
     (l : Usize) : Going W st { s with fx_len := l } u :=
   ⟨g.body.outputs s.ip s.user s.fx l, g.serves, g.keeps, g.honored, g.hist⟩
 
 theorem Going.outlets {W : World B S} {st u : TcpSpec.Tcb}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} (g : Going W st s u)
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} (g : Going W st s u)
     (q : queue.Queue (types.IpOutput B) IPQ) (q1 : queue.Queue (types.Notice B) USERQ)
     (a : Array (Option (rules.Fx B)) 24#usize) :
     Going W st { s with ip := q, user := q1, fx := a } u :=
@@ -361,14 +361,14 @@ request, and the ACK test is `carriesAck` of the decorated segment. -/
 theorem segment_step (W : World B S)
     {st t0 : TcpSpec.Tcb} (start : Start st) {base0 : Int} {text0 : List UInt8} {b : rules.Before}
     (br : BeforeRel base0 text0 b t0)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {u : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {u : TcpSpec.Tcb}
     (g : Going W st s u) {xs : List (types.IpOutput B)} (hip : QueueProofs.Holds s.ip xs)
     (room : xs.length < IPQ.val) (acc : List TcpSpec.Effect)
     (p : types.Segment B) (ok' : SegOk W st p) :
     ∃ tc sr p' q o,
-      rules.Tcp.finish_segment W.asRef W.asMut W.clone W.services s b p =
+      rules.TcpConnection.finish_segment W.asRef W.asMut W.clone W.services s b p =
         ok ({ s with tcb := tc, sent := sr }, p') ∧
-      rules.Tcp.queue_segment W.asRef W.asMut W.clone W.services { s with tcb := tc, sent := sr }
+      rules.TcpConnection.queue_segment W.asRef W.asMut W.clone W.services { s with tcb := tc, sent := sr }
         b p' = ok { { s with tcb := tc, sent := sr } with ip := q } ∧
       (p'.flags.val.testBit 4 && !p'.flags.val.testBit 2) =
         TcpSpec.carriesAck st.rcvNext (.segment (segment W.view p')) ∧
@@ -489,7 +489,7 @@ theorem finish_effects_loop2_spec (W : World B S)
     {st t0 : TcpSpec.Tcb} (start : Start st) {base0 : Int} {text0 : List UInt8} {b : rules.Before}
     (br : BeforeRel base0 text0 b t0) (pg : Bool) (ip0 : List TcpSpec.IpOutput)
     (user0 : List TcpSpec.Effect) :
-    ∀ (d : Nat) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (j : Usize)
+    ∀ (d : Nat) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (j : Usize)
       (rest : List (rules.Fx B)) (u : TcpSpec.Tcb) (xs : List (types.IpOutput B))
       (ys : List (types.Notice B)) (acc : List TcpSpec.Effect) (acked : Bool),
       s.fx_len.val - j.val = d → j.val ≤ s.fx_len.val → s.fx_len.val ≤ 24 →
@@ -500,7 +500,7 @@ theorem finish_effects_loop2_spec (W : World B S)
       xs.length + ((kept W.view pg rest).flatMap (ipOf W.pair t0 st)).length ≤ IPQ.val →
       ys.length + ((kept W.view pg rest).flatMap TcpSpec.plainUser).length ≤ USERQ.val →
       ∃ tc sr ip' user' fx' xs' ys',
-        rules.Tcp.finish_effects_loop2 W.asRef W.asMut W.clone W.services s b pg acked j =
+        rules.TcpConnection.finish_effects_loop2 W.asRef W.asMut W.clone W.services s b pg acked j =
           ok (tc, s.unsent, sr, s.ranges, s.window, s.peer, ip', user', fx', s.deferred,
             s.deferred_len, s.releasing, s.retained_syn, s.services, s.choice, s.batch_reserve,
             s.owed, s.spent_cached, ((kept W.view pg rest).foldl (TcpSpec.finishStep t0) (u, acc)).2.any
@@ -520,7 +520,7 @@ theorem finish_effects_loop2_spec (W : World B S)
     subst this
     have ha := out.acked
     refine ⟨s.tcb, s.sent, s.ip, s.user, s.fx, xs, ys, ?_, g, hip, huser, ?_⟩
-    · unfold rules.Tcp.finish_effects_loop2
+    · unfold rules.TcpConnection.finish_effects_loop2
       have : ¬ j < s.fx_len := by intro h; have : j.val < s.fx_len.val := h; omega
       simp only [this, ↓reduceIte, kept, List.map_nil, List.filter_nil, List.foldl_nil, ha]
     · simp only [kept, List.map_nil, List.filter_nil, List.foldl_nil]
@@ -549,14 +549,14 @@ theorem finish_effects_loop2_spec (W : World B S)
     obtain ⟨j1, hj1, hj1v⟩ := TableProofs.ok_of_spec (Usize.add_spec (x := j) (y := 1#usize)
       (by scalar_tac))
     have j1v : j1.val = j.val + 1 := by rw [hj1v]; rfl
-    have keep : ∀ (s1 : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER),
+    have keep : ∀ (s1 : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER),
         s1.fx = back none → s1.fx_len = s.fx_len →
         (s1.fx.val.drop j1.val).take (s1.fx_len.val - j1.val) = rest'.map some := by
       intro s1 h1 h2
       rw [h1, h2, hb, Array.set_val_eq, j1v, List.drop_set_of_lt (show j.val < j.val + 1 by omega)]
       rw [show s.fx_len.val - (j.val + 1) = d by omega]
       exact items'
-    have hd' : ∀ (s1 : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER),
+    have hd' : ∀ (s1 : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER),
         s1.fx_len = s.fx_len → s1.fx_len.val - j1.val = d ∧ j1.val ≤ s1.fx_len.val ∧
           s1.fx_len.val ≤ 24 := by
       intro s1 h; rw [h, j1v]; exact ⟨by omega, by omega, hl⟩
@@ -575,22 +575,22 @@ theorem finish_effects_loop2_spec (W : World B S)
           ih s1 j1 rest' u xs ys acc acked h1 h2 h3 (keep s1 rfl rfl) segs'
             (g.outlets s.ip s.user (back none)) hip huser out rip ruser
         refine ⟨tc, sr, ip', user', fx', xs', ys', ?_, g', hip', huser', out'⟩
-        unfold rules.Tcp.finish_effects_loop2
+        unfold rules.TcpConnection.finish_effects_loop2
         simp only [hlt, ↓reduceIte, hm, bind_ok, hof, core.option.Option.take]
         show (do
             let (self1, acked1) ← (do
               let b_1 ← rules.bare_ack W.asRef p
               if (pg && b_1) = true then ok ({ s with fx := back none }, acked)
               else do
-                let (self2, p1) ← rules.Tcp.finish_segment W.asRef W.asMut W.clone W.services
+                let (self2, p1) ← rules.TcpConnection.finish_segment W.asRef W.asMut W.clone W.services
                   { s with fx := back none } b p
                 let b1 ← rules.has p1.flags fictionet_proto_tcp.tcp.flags.ACK
                 let b2 ← rules.has p1.flags fictionet_proto_tcp.tcp.flags.RST
                 let acked2 ← (if b1 && (¬ b2) then ok true else ok acked)
-                let self3 ← rules.Tcp.queue_segment W.asRef W.asMut W.clone W.services self2 b p1
+                let self3 ← rules.TcpConnection.queue_segment W.asRef W.asMut W.clone W.services self2 b p1
                 ok (self3, acked2))
             let j1 ← j + 1#usize
-            rules.Tcp.finish_effects_loop2 W.asRef W.asMut W.clone W.services self1 b pg acked1
+            rules.TcpConnection.finish_effects_loop2 W.asRef W.asMut W.clone W.services self1 b pg acked1
               j1) = _
         simp only [hbare, skip, ↓reduceIte, bind_tc_ok, hj1]
         exact hl'
@@ -618,7 +618,7 @@ theorem finish_effects_loop2_spec (W : World B S)
             (by simp only [List.length_append, List.length_singleton]; omega) ruser
         rw [List.foldl_cons, hstep]
         refine ⟨tc', sr', ip', user', fx', xs', ys', ?_, g', hip', huser', out'⟩
-        unfold rules.Tcp.finish_effects_loop2
+        unfold rules.TcpConnection.finish_effects_loop2
         have skip' : (pg && TcpSpec.bareAck (.segment (segment W.view p))) = false := by
           exact Bool.eq_false_iff.mpr skip
         simp only [hlt, ↓reduceIte, hm, bind_ok, hof, core.option.Option.take]
@@ -627,15 +627,15 @@ theorem finish_effects_loop2_spec (W : World B S)
               let b_1 ← rules.bare_ack W.asRef p
               if (pg && b_1) = true then ok ({ s with fx := back none }, acked)
               else do
-                let (self2, p1) ← rules.Tcp.finish_segment W.asRef W.asMut W.clone W.services
+                let (self2, p1) ← rules.TcpConnection.finish_segment W.asRef W.asMut W.clone W.services
                   { s with fx := back none } b p
                 let b1 ← rules.has p1.flags fictionet_proto_tcp.tcp.flags.ACK
                 let b2 ← rules.has p1.flags fictionet_proto_tcp.tcp.flags.RST
                 let acked2 ← (if b1 && (¬ b2) then ok true else ok acked)
-                let self3 ← rules.Tcp.queue_segment W.asRef W.asMut W.clone W.services self2 b p1
+                let self3 ← rules.TcpConnection.queue_segment W.asRef W.asMut W.clone W.services self2 b p1
                 ok (self3, acked2))
             let j1 ← j + 1#usize
-            rules.Tcp.finish_effects_loop2 W.asRef W.asMut W.clone W.services self1 b pg acked1
+            rules.TcpConnection.finish_effects_loop2 W.asRef W.asMut W.clone W.services self1 b pg acked1
               j1) = _
         simp only [hbare, skip', Bool.false_eq_true, ↓reduceIte, bind_tc_ok]
         rw [hfin]
@@ -667,14 +667,14 @@ theorem finish_effects_loop2_spec (W : World B S)
             (by simpa [fxIp, fxUser] using out.plain (.Notice n) pf)
             (by simpa [fxIp] using rip) (by simp [fxUser] at ruser ⊢; omega)
         refine ⟨tc, sr, ip', user', fx', xs', ys', ?_, g', hip', huser', out'⟩
-        unfold rules.Tcp.finish_effects_loop2
+        unfold rules.TcpConnection.finish_effects_loop2
         simp only [hlt, ↓reduceIte, hm, bind_ok, hof, core.option.Option.take]
         show (do
             let (self1, acked1) ← (do
               let (_, q) ← fictionet_core.queue.Queue.push s.user n
               ok ({ s with user := q, fx := back none }, acked))
             let j1 ← j + 1#usize
-            rules.Tcp.finish_effects_loop2 W.asRef W.asMut W.clone W.services self1 b pg acked1
+            rules.TcpConnection.finish_effects_loop2 W.asRef W.asMut W.clone W.services self1 b pg acked1
               j1) = _
         simp only [hpush, bind_tc_ok, hj1]
         exact hl'
@@ -698,14 +698,14 @@ theorem finish_effects_loop2_spec (W : World B S)
             (by simpa [fxIp, fxUser] using out.plain .NegativeAdvice pf)
             (by simp [fxIp] at rip ⊢; omega) (by simpa [fxUser] using ruser)
         refine ⟨tc, sr, ip', user', fx', xs', ys', ?_, g', hip', huser', out'⟩
-        unfold rules.Tcp.finish_effects_loop2
+        unfold rules.TcpConnection.finish_effects_loop2
         simp only [hlt, ↓reduceIte, hm, bind_ok, hof, core.option.Option.take]
         show (do
             let (self1, acked1) ← (do
               let (_, q) ← fictionet_core.queue.Queue.push s.ip types.IpOutput.NegativeAdvice
               ok ({ s with ip := q, fx := back none }, acked))
             let j1 ← j + 1#usize
-            rules.Tcp.finish_effects_loop2 W.asRef W.asMut W.clone W.services self1 b pg acked1
+            rules.TcpConnection.finish_effects_loop2 W.asRef W.asMut W.clone W.services self1 b pg acked1
               j1) = _
         simp only [hpush, bind_tc_ok, hj1]
         exact hl'
@@ -729,14 +729,14 @@ theorem finish_effects_loop2_spec (W : World B S)
             (by simpa [fxIp, fxUser] using out.plain .PathDiscovery pf)
             (by simp [fxIp] at rip ⊢; omega) (by simpa [fxUser] using ruser)
         refine ⟨tc, sr, ip', user', fx', xs', ys', ?_, g', hip', huser', out'⟩
-        unfold rules.Tcp.finish_effects_loop2
+        unfold rules.TcpConnection.finish_effects_loop2
         simp only [hlt, ↓reduceIte, hm, bind_ok, hof, core.option.Option.take]
         show (do
             let (self1, acked1) ← (do
               let (_, q) ← fictionet_core.queue.Queue.push s.ip types.IpOutput.DiscoverPath
               ok ({ s with ip := q, fx := back none }, acked))
             let j1 ← j + 1#usize
-            rules.Tcp.finish_effects_loop2 W.asRef W.asMut W.clone W.services self1 b pg acked1
+            rules.TcpConnection.finish_effects_loop2 W.asRef W.asMut W.clone W.services self1 b pg acked1
               j1) = _
         simp only [hpush, bind_tc_ok, hj1]
         exact hl'
@@ -760,14 +760,14 @@ theorem finish_effects_loop2_spec (W : World B S)
             (by simpa [fxIp, fxUser] using out.plain (.PathAck ack) pf)
             (by simp [fxIp] at rip ⊢; omega) (by simpa [fxUser] using ruser)
         refine ⟨tc, sr, ip', user', fx', xs', ys', ?_, g', hip', huser', out'⟩
-        unfold rules.Tcp.finish_effects_loop2
+        unfold rules.TcpConnection.finish_effects_loop2
         simp only [hlt, ↓reduceIte, hm, bind_ok, hof, core.option.Option.take]
         show (do
             let (self1, acked1) ← (do
               let (_, q) ← fictionet_core.queue.Queue.push s.ip (types.IpOutput.PathAck ack)
               ok ({ s with ip := q, fx := back none }, acked))
             let j1 ← j + 1#usize
-            rules.Tcp.finish_effects_loop2 W.asRef W.asMut W.clone W.services self1 b pg acked1
+            rules.TcpConnection.finish_effects_loop2 W.asRef W.asMut W.clone W.services self1 b pg acked1
               j1) = _
         simp only [hpush, bind_tc_ok, hj1]
         exact hl'
@@ -799,7 +799,7 @@ theorem filterMap_take_set_none {α : Type} (l : List (Option α)) (k n : Nat) (
 deferred slot it has emptied: the spec's deferred list is empty, and the
 slots need be full only between steps. -/
 theorem Body.release {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (b : Body W s t) (h : s.releasing.val ≠ 0) (k : Usize) :
     Body W { s with deferred := s.deferred.set k none } t where
   tcb := b.tcb
@@ -834,7 +834,7 @@ theorem finish_effects_loop1_spec (W : World B S)
     {st t0 : TcpSpec.Tcb} (start : Start st) {base0 : Int} {text0 : List UInt8} {b : rules.Before}
     (br : BeforeRel base0 text0 b t0) (ip0 : List TcpSpec.IpOutput) (user0 : List TcpSpec.Effect)
     (ys : List (types.Notice B)) :
-    ∀ (d : Nat) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (k : Usize)
+    ∀ (d : Nat) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (k : Usize)
       (ps : List (types.Segment B)) (u : TcpSpec.Tcb) (xs : List (types.IpOutput B))
       (acc : List TcpSpec.Effect) (acked : Bool),
       s.releasing.val - k.val = d → k.val ≤ s.releasing.val → s.releasing.val ≤ DEFER.val →
@@ -844,7 +844,7 @@ theorem finish_effects_loop1_spec (W : World B S)
       Out W t0 st ip0 user0 xs ys acc acked →
       xs.length + ps.length ≤ IPQ.val →
       ∃ tc sr ip' dfr xs',
-        rules.Tcp.finish_effects_loop1 W.asRef W.asMut W.clone W.services s b acked k =
+        rules.TcpConnection.finish_effects_loop1 W.asRef W.asMut W.clone W.services s b acked k =
           ok (tc, s.unsent, sr, s.ranges, s.window, s.peer, ip', s.user, s.fx, s.fx_len, dfr,
             s.deferred_len, s.releasing, s.retained_syn, s.services, s.choice, s.batch_reserve,
             s.owed, s.spent_cached, ((ps.map (fun p => TcpSpec.Effect.segment (segment W.view p))).foldl
@@ -866,7 +866,7 @@ theorem finish_effects_loop1_spec (W : World B S)
     subst this
     have ha := out.acked
     refine ⟨s.tcb, s.sent, s.ip, s.deferred, xs, ?_, g, hip, ?_⟩
-    · unfold rules.Tcp.finish_effects_loop1
+    · unfold rules.TcpConnection.finish_effects_loop1
       have : ¬ k < s.releasing := by intro h; have : k.val < s.releasing.val := h; omega
       simp only [this, ↓reduceIte, List.map_nil, List.foldl_nil, ha]
     · simp only [List.map_nil, List.foldl_nil]
@@ -897,7 +897,7 @@ theorem finish_effects_loop1_spec (W : World B S)
     have k1v : k1.val = k.val + 1 := by rw [hk1v]; rfl
     have hbn : back none = s.deferred.set k none := by rw [hb]
     -- The released slots from `k + 1` are unchanged.
-    have keep : ∀ (s1 : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER),
+    have keep : ∀ (s1 : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER),
         s1.deferred = back none → s1.releasing = s.releasing →
         (s1.deferred.val.drop k1.val).take (s1.releasing.val - k1.val) = ps'.map some := by
       intro s1 h1 h2
@@ -924,19 +924,19 @@ theorem finish_effects_loop1_spec (W : World B S)
         out2 (by simp only [List.length_append, List.length_singleton]; omega)
     rw [List.map_cons, List.foldl_cons, hstep]
     refine ⟨tc', sr', ip', dfr, xs', ?_, g', hip', out'⟩
-    unfold rules.Tcp.finish_effects_loop1
+    unfold rules.TcpConnection.finish_effects_loop1
     simp only [hlt, ↓reduceIte, hm, bind_ok, hop, core.option.Option.take]
     show (do
         let (self1, acked1) ← (do
-          let (self2, p1) ← rules.Tcp.finish_segment W.asRef W.asMut W.clone W.services
+          let (self2, p1) ← rules.TcpConnection.finish_segment W.asRef W.asMut W.clone W.services
             { s with deferred := back none } b p
           let b1 ← rules.has p1.flags fictionet_proto_tcp.tcp.flags.ACK
           let b2 ← rules.has p1.flags fictionet_proto_tcp.tcp.flags.RST
           let acked2 ← (if b1 && (¬ b2) then ok true else ok acked)
-          let self3 ← rules.Tcp.queue_segment W.asRef W.asMut W.clone W.services self2 b p1
+          let self3 ← rules.TcpConnection.queue_segment W.asRef W.asMut W.clone W.services self2 b p1
           ok (self3, acked2))
         let k1 ← k + 1#usize
-        rules.Tcp.finish_effects_loop1 W.asRef W.asMut W.clone W.services self1 b acked1 k1) = _
+        rules.TcpConnection.finish_effects_loop1 W.asRef W.asMut W.clone W.services self1 b acked1 k1) = _
     rw [hfin]
     simp only [bind_tc_ok, has_ack, has_rst]
     have hac : (if (p'.flags.val.testBit 4 && decide ¬ (p'.flags.val.testBit 2 = true)) = true
@@ -1021,7 +1021,7 @@ theorem finishInput_split (relEs fxEs : List TcpSpec.Effect)
 /-- After the release loop the engine clears `deferred_len` and `releasing`;
 the spec's deferred list is already empty. -/
 theorem Body.clear_release {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (b : Body W s t) (h : s.releasing.val ≠ 0) :
     Body W { s with deferred_len := 0#usize, releasing := 0#usize } t where
   tcb := b.tcb
@@ -1048,7 +1048,7 @@ theorem Body.clear_release {W : World B S}
 
 /-- The effects `finish_effects` folds: the released deferred segments, then
 the staged effects. -/
-def finishFx (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+def finishFx (W : World B S) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
     List TcpSpec.Effect :=
   releasedFx W s ++ (taken s.fx s.fx_len).map (effect W.view)
 
@@ -1063,7 +1063,7 @@ or released; IP's and the application's queues hold what they held, then
 theorem finish_effects_spec (W : World B S)
     {st t0 : TcpSpec.Tcb} (start : Start st) {base0 : Int} {text0 : List UInt8} {b : rules.Before}
     (br : BeforeRel base0 text0 b t0)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (g : Going W st s st)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (g : Going W st s st)
     (rlx : s.releasing.val = 0 ∨ (s.releasing.val = s.deferred_len.val ∧
       ∀ o ∈ s.deferred.val.take s.deferred_len.val, o.isSome))
     (dle : s.deferred_len.val ≤ DEFER.val)
@@ -1078,7 +1078,7 @@ theorem finish_effects_spec (W : World B S)
     (ruser : ys.length + ((TcpSpec.finishInput (finishFx W s)).flatMap TcpSpec.plainUser).length ≤
       USERQ.val) :
     ∃ tc sr ip' user' fx' dfr dlen xs' ys',
-      rules.Tcp.finish_effects W.asRef W.asMut W.clone W.services s b =
+      rules.TcpConnection.finish_effects W.asRef W.asMut W.clone W.services s b =
         ok ((TcpSpec.finishEffects t0 st (finishFx W s)).2.any (TcpSpec.carriesAck st.rcvNext),
           { s with
             tcb := tc, sent := sr, ip := ip', user := user', fx := fx', fx_len := 0#usize,
@@ -1163,7 +1163,7 @@ theorem finish_effects_spec (W : World B S)
     rw [hfe]
     refine ⟨tc, sr, ip', user', fx', s.deferred, s.deferred_len, xs', ys', ?_, ?_, hip2,
       huser2, out2⟩
-    · unfold rules.Tcp.finish_effects
+    · unfold rules.TcpConnection.finish_effects
       have q0 : ¬ s.releasing > 0#usize := by
         intro h; have : (0#usize : Usize).val < s.releasing.val := h; simp at this; omega
       rw [hscan, bind_ok, finish_effects_loop1_quiet W s b hz, bind_ok]
@@ -1226,7 +1226,7 @@ theorem finish_effects_spec (W : World B S)
         items segs g2 hip1 huser out1 (by rw [lx]; omega) (by omega)
     rw [hfe]
     refine ⟨tc, sr, ip', user', fx', dfr, 0#usize, xs', ys', ?_, g3.fxLen 0#usize, hip2, huser2, out2⟩
-    unfold rules.Tcp.finish_effects
+    unfold rules.TcpConnection.finish_effects
     have q1 : s.releasing > 0#usize := by
       show (0#usize : Usize).val < s.releasing.val; simp; omega
     rw [hscan, bind_ok, hl1, bind_ok]

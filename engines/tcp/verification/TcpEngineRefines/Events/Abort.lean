@@ -26,28 +26,28 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-- One notice, staged. -/
 theorem tell_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (n : types.Notice B) (room : fx.length < 24) :
-    ∃ s', rules.Tcp.tell W.asRef W.asMut W.clone W.services s n = ok s' ∧
+    ∃ s', rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s n = ok s' ∧
       s'.tcb = s.tcb ∧ Mid W s' a t rel (fx ++ [notice W.view n]) :=
   push_fx_mid W mid (.Notice n) room (by intro p h; cases h)
 
 /-- One error, staged. -/
 theorem fail_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (e : types.Error) (room : fx.length < 24) :
-    ∃ s', rules.Tcp.fail W.asRef W.asMut W.clone W.services s e = ok s' ∧
+    ∃ s', rules.TcpConnection.fail W.asRef W.asMut W.clone W.services s e = ok s' ∧
       s'.tcb = s.tcb ∧ Mid W s' a t rel (fx ++ [.error (error e)]) :=
   push_fx_mid W mid (.Notice (.Error e)) room (by intro p h; cases h)
 
 /-- One segment, staged. -/
 theorem emit_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (g : types.Segment B) (room : fx.length < 24) (built : Built W.view g) :
-    ∃ s', rules.Tcp.emit W.asRef W.asMut W.clone W.services s g = ok s' ∧
+    ∃ s', rules.TcpConnection.emit W.asRef W.asMut W.clone W.services s g = ok s' ∧
       s'.tcb = s.tcb ∧ Mid W s' a t rel (fx ++ [.segment (segment W.view g)]) :=
   push_fx_mid W mid (.Segment g) room (by intro p h; cases h; exact built)
 
@@ -81,17 +81,17 @@ theorem rst_segment_view (W : World B S) (i : U32) :
 
 /-- `reject` with no SYN retained: flush, then "refused" and the reset. -/
 theorem reject_none_eq (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (hs : s.retained_syn = none) :
-    rules.Tcp.reject W.asRef W.asMut W.clone W.services s = (do
-      let s1 ← rules.Tcp.flush W.asRef W.asMut W.clone W.services
+    rules.TcpConnection.reject W.asRef W.asMut W.clone W.services s = (do
+      let s1 ← rules.TcpConnection.flush W.asRef W.asMut W.clone W.services
         { s with retained_syn := none } .Closed
       let s2 ← match (none : Option (types.Segment B)) with
         | none => ok s1
-        | some g => rules.Tcp.emit W.asRef W.asMut W.clone W.services s1 g
-      let s3 ← rules.Tcp.fail W.asRef W.asMut W.clone W.services s2 .Refused
-      rules.Tcp.tell W.asRef W.asMut W.clone W.services s3 .Reset) := by
-  unfold rules.Tcp.reject
+        | some g => rules.TcpConnection.emit W.asRef W.asMut W.clone W.services s1 g
+      let s3 ← rules.TcpConnection.fail W.asRef W.asMut W.clone W.services s2 .Refused
+      rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s3 .Reset) := by
+  unfold rules.TcpConnection.reject
   rw [hs]
   conv_lhs => simp only [bind_ok]
   rfl
@@ -99,18 +99,18 @@ theorem reject_none_eq (W : World B S)
 /-- `reject` with a SYN retained: its reset reply, flush, the reply if
 any, then "refused" and the reset. -/
 theorem reject_some_eq (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (syn : types.Segment B)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (syn : types.Segment B)
     (hs : s.retained_syn = some syn) (o : Option (types.Segment B))
     (ho : rules.reset_reply W.asRef syn = ok o) :
-    rules.Tcp.reject W.asRef W.asMut W.clone W.services s = (do
-      let s1 ← rules.Tcp.flush W.asRef W.asMut W.clone W.services
+    rules.TcpConnection.reject W.asRef W.asMut W.clone W.services s = (do
+      let s1 ← rules.TcpConnection.flush W.asRef W.asMut W.clone W.services
         { s with retained_syn := some syn } .Closed
       let s2 ← match o with
         | none => ok s1
-        | some g => rules.Tcp.emit W.asRef W.asMut W.clone W.services s1 g
-      let s3 ← rules.Tcp.fail W.asRef W.asMut W.clone W.services s2 .Refused
-      rules.Tcp.tell W.asRef W.asMut W.clone W.services s3 .Reset) := by
-  unfold rules.Tcp.reject
+        | some g => rules.TcpConnection.emit W.asRef W.asMut W.clone W.services s1 g
+      let s3 ← rules.TcpConnection.fail W.asRef W.asMut W.clone W.services s2 .Refused
+      rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s3 .Reset) := by
+  unfold rules.TcpConnection.reject
   rw [hs]
   simp only [ho, bind_ok]
   rfl
@@ -120,10 +120,10 @@ theorem reject_some_eq (W : World B S)
 reset, the connection is flushed to CLOSED, and the application hears
 "refused" and the reset. -/
 theorem reject_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) :
-    ∃ s', rules.Tcp.reject W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.reject W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.reject t).1 [] (TcpSpec.reject t).2 := by
   have hret := mid.body.retained
   unfold TcpSpec.reject
@@ -165,13 +165,13 @@ theorem reject_mid (W : World B S)
 
 /-- Flush to CLOSED, then stage two effects. -/
 theorem flush_then_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) (x y : types.Notice B) :
     ∃ s', (do
-        let s1 ← rules.Tcp.flush W.asRef W.asMut W.clone W.services s .Closed
-        let s2 ← rules.Tcp.tell W.asRef W.asMut W.clone W.services s1 x
-        rules.Tcp.tell W.asRef W.asMut W.clone W.services s2 y) = ok s' ∧
+        let s1 ← rules.TcpConnection.flush W.asRef W.asMut W.clone W.services s .Closed
+        let s2 ← rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s1 x
+        rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s2 y) = ok s' ∧
       Mid W s' a (TcpSpec.flush t) [] [notice W.view x, notice W.view y] := by
   obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound
   obtain ⟨s2, h2, -, m2⟩ := tell_mid W m1 x (by simp)
@@ -180,10 +180,10 @@ theorem flush_then_mid (W : World B S)
 
 /-- RFC 9293 section 3.10.5 (`TcpSpec.abort`). -/
 theorem abort_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) :
-    ∃ s', rules.Tcp.abort W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.abort W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.abort t).1 [] (TcpSpec.abort t).2 := by
   have r := mid.body.tcb
   have hst := r.state
@@ -194,10 +194,10 @@ theorem abort_mid (W : World B S)
         let o ← types.Options.absent
         let p ← types.Payload.empty W.asRef
         let rst ← rules.message W.asRef i none fictionet_proto_tcp.tcp.flags.RST none 0#u64 o p
-        let s1 ← rules.Tcp.flush W.asRef W.asMut W.clone W.services s .Closed
-        let s2 ← rules.Tcp.emit W.asRef W.asMut W.clone W.services s1 rst
-        let s3 ← rules.Tcp.fail W.asRef W.asMut W.clone W.services s2 .Reset
-        rules.Tcp.tell W.asRef W.asMut W.clone W.services s3 .Reset) = ok s' ∧
+        let s1 ← rules.TcpConnection.flush W.asRef W.asMut W.clone W.services s .Closed
+        let s2 ← rules.TcpConnection.emit W.asRef W.asMut W.clone W.services s1 rst
+        let s3 ← rules.TcpConnection.fail W.asRef W.asMut W.clone W.services s2 .Reset
+        rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s3 .Reset) = ok s' ∧
       Mid W s' a (TcpSpec.flush t) []
         [.segment (TcpSpec.message (seq := TcpSpec.wireSeq t.sndNext) (rst := true)),
           .error .reset, .reset] := by
@@ -209,16 +209,16 @@ theorem abort_mid (W : World B S)
     · simp only [hi, absent_eq, empty_eq, rst_message, h1, h2, h3, h4, bind_ok]
     · rw [rst_segment_view, hiv] at m4
       simpa [error, notice] using m4
-  unfold rules.Tcp.abort TcpSpec.abort
+  unfold rules.TcpConnection.abort TcpSpec.abort
   cases hs : s.tcb.state <;> rw [hs] at hst <;> simp only [state] at hst <;> rw [← hst] <;>
     simp only []
   · obtain ⟨s1, h1, -, m1⟩ := fail_mid W mid .Nonexistent (by simp)
     exact ⟨s1, h1, by simpa [error] using m1⟩
   · exact reject_mid W mid rcvBound
   · obtain ⟨s', h, m⟩ := flush_then_mid W mid rcvBound (.Error .Reset) .Reset
-    exact ⟨s', by simpa [rules.Tcp.fail] using h, by simpa [notice, error] using m⟩
+    exact ⟨s', by simpa [rules.TcpConnection.fail] using h, by simpa [notice, error] using m⟩
   · obtain ⟨s', h, m⟩ := flush_then_mid W mid rcvBound (.Error .Reset) .Reset
-    exact ⟨s', by simpa [rules.Tcp.fail] using h, by simpa [notice, error] using m⟩
+    exact ⟨s', by simpa [rules.TcpConnection.fail] using h, by simpa [notice, error] using m⟩
   all_goals first
     | exact sync
     | (obtain ⟨s', h, m⟩ := flush_then_mid W mid rcvBound .Ok .Closed
@@ -227,16 +227,16 @@ theorem abort_mid (W : World B S)
 /-- The `.reset` command (ABORT, RFC 9293 section 3.10.5), Mid -> Mid
 against `TcpSpec.stepCore`. -/
 theorem abort_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s .Abort =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s .Abort =
         ok ((TcpSpec.stepCore t c .reset).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c .reset).1 (TcpSpec.releasedBy t c .reset)
         (TcpSpec.stepCore t c .reset).2.1 := by
   obtain ⟨s', h, m⟩ := abort_mid W mid rcvBound
   refine ⟨s', ?_, ?_⟩
-  · simp only [rules.Tcp.command_core, h, bind_ok, TcpSpec.stepCore, TcpSpec.quiet]
+  · simp only [rules.TcpConnection.command_core, h, bind_ok, TcpSpec.stepCore, TcpSpec.quiet]
   · simp only [TcpSpec.stepCore, TcpSpec.quiet, TcpSpec.releasedBy]
     exact m
 

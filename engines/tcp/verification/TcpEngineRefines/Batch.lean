@@ -64,7 +64,7 @@ to `i` and leaves every other slot. -/
 theorem hold_acks_loop1_spec (i : Usize) (ack : U32) (sw w : U64) (hi : i.val ≤ DEFER.val) :
     ∀ (d : Nat) (a : Array (Option (types.Segment B)) DEFER) (i1 : Usize),
       i.val - i1.val = d → i1.val ≤ i.val →
-      ∃ a', rules.Tcp.hold_acks_loop1 a i ack sw w i1 = ok a' ∧
+      ∃ a', rules.TcpConnection.hold_acks_loop1 a i ack sw w i1 = ok a' ∧
         ∀ j, a'.val[j]? =
           if i1.val ≤ j ∧ j < i.val then (a.val[j]?).map (Option.map (relabel ack sw w))
           else a.val[j]? := by
@@ -72,7 +72,7 @@ theorem hold_acks_loop1_spec (i : Usize) (ack : U32) (sw w : U64) (hi : i.val �
   induction d with
   | zero =>
     intro a i1 hd hle
-    unfold rules.Tcp.hold_acks_loop1
+    unfold rules.TcpConnection.hold_acks_loop1
     have : ¬ i1 < i := by intro h; have : i1.val < i.val := h; omega
     simp only [this, ↓reduceIte]
     refine ⟨a, rfl, fun j => ?_⟩
@@ -80,7 +80,7 @@ theorem hold_acks_loop1_spec (i : Usize) (ack : U32) (sw w : U64) (hi : i.val �
     simp only [this, ↓reduceIte]
   | succ d ih =>
     intro a i1 hd hle
-    unfold rules.Tcp.hold_acks_loop1
+    unfold rules.TcpConnection.hold_acks_loop1
     have hlt : i1 < i := by show i1.val < i.val; omega
     have len : a.val.length = DEFER.val := a.property
     obtain ⟨p, hm, ho, hb⟩ := TableProofs.ok_of_spec
@@ -101,7 +101,7 @@ theorem hold_acks_loop1_spec (i : Usize) (ack : U32) (sw w : U64) (hi : i.val �
               let b ← rules.has s.flags fictionet_proto_tcp.tcp.flags.SYN
               let i2 ← if b then ok (UScalar.cast .U16 sw) else ok (UScalar.cast .U16 w)
               ok (some { s with ack, window := i2 }))
-          rules.Tcp.hold_acks_loop1 (back o1) i ack sw w i2) = _
+          rules.TcpConnection.hold_acks_loop1 (back o1) i ack sw w i2) = _
       cases o with
       | none => simp
       | some s =>
@@ -187,10 +187,10 @@ On the engine side, the released slots are the deferred ones, each
 rewritten by `relabel` with the wire form of RCV.NXT, RCV.WND up to 65535
 and the advertised window. -/
 theorem hold_release_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
     (quiet : s.releasing.val = 0) (scale : t.receiveScale ≤ 14) :
-    ∃ s', rules.Tcp.hold_acks W.asRef W.asMut W.clone W.services s false = ok s' ∧
+    ∃ s', rules.TcpConnection.hold_acks W.asRef W.asMut W.clone W.services s false = ok s' ∧
       Mid W s' a { t with batchPending := false, deferredSegments := [] } (TcpSpec.released t) fx ∧
       ∃ ack sw w, seq ack = TcpSpec.wireSeq t.rcvNext ∧ sw.val = min 65535 t.rcvWindow ∧
         w.val = TcpSpec.advertised t ∧
@@ -225,7 +225,7 @@ theorem hold_release_mid (W : World B S)
     cases o0 <;> simp_all
   refine ⟨{ s with tcb := { s.tcb with batch_pending := false }, deferred := a', releasing := s.deferred_len },
       ?_, ?_, ack, sw, w, hseq, hsw2, hwv, htaken⟩
-  · unfold rules.Tcp.hold_acks
+  · unfold rules.TcpConnection.hold_acks
     simp only [Bool.false_eq_true, ↓reduceIte, hack, bind_ok, hsw, hw, ha']
   have w0 := b.window
   have q := b.board
@@ -279,10 +279,10 @@ relation with the spec's TCB after the event, its released segments
 released slots are its deferred ones rewritten by `relabel`, as in
 `hold_release_mid`. -/
 theorem finish_batch_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (quiet : s.releasing.val = 0) (scale : t.receiveScale ≤ 14) :
-    ∃ s', rules.Tcp.finish_batch W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.finish_batch W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.stepCore t c .finishBatch).1 (TcpSpec.releasedBy t c .finishBatch) [] ∧
       (TcpSpec.stepCore t c .finishBatch).2.1 = TcpSpec.releasedBy t c .finishBatch ++ [] ∧
       (TcpSpec.stepCore t c .finishBatch).2.2 = false ∧
@@ -290,7 +290,7 @@ theorem finish_batch_core (W : World B S)
         w.val = TcpSpec.advertised t ∧
         taken s'.deferred s'.releasing = (taken s.deferred s.deferred_len).map (relabel ack sw w) := by
   obtain ⟨s', h, m, rest⟩ := hold_release_mid W mid quiet scale
-  exact ⟨s', by unfold rules.Tcp.finish_batch; exact h, m, by simp [TcpSpec.stepCore,
+  exact ⟨s', by unfold rules.TcpConnection.finish_batch; exact h, m, by simp [TcpSpec.stepCore,
     TcpSpec.releasedBy, TcpSpec.holdAcks_false], rfl, rest⟩
 
 #print axioms hold_acks_loop1_spec

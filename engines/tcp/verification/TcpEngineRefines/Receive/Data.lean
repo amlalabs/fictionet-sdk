@@ -104,10 +104,10 @@ theorem cut_heldWf (t : TcpSpec.Tcb) (q : Option Int) (P : Int) (wf : t.HeldWf) 
 /-- `receive_urgent` of a segment without URG leaves the engine as it is,
 so `receive_data` calls it only with URG. -/
 theorem receive_urgent_plain (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (p : types.Segment B)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (p : types.Segment B)
     (h : p.flags.val.testBit 5 = false) :
-    rules.Tcp.receive_urgent W.asRef W.asMut W.clone W.services s p = ok s := by
-  unfold rules.Tcp.receive_urgent
+    rules.TcpConnection.receive_urgent W.asRef W.asMut W.clone W.services s p = ok s := by
+  unfold rules.TcpConnection.receive_urgent
   rw [has_urg]
   simp [h]
 
@@ -135,7 +135,7 @@ it); the receive window well formed; the readable states before the
 peer's FIN; the delayed-ACK counts inside the word; the segment's slices
 formed with their lengths exact; and room for the notices it stages. -/
 theorem receive_data_room (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (pos : Positions t) (slack : t.rcvNext + 2 ^ 33 < 2 ^ 63) (wf : t.WindowWf)
     (opened : TcpSpec.readable t.state = true → t.peerFin = false)
@@ -143,7 +143,7 @@ theorem receive_data_room (W : World B S)
     (p : types.Segment B) (f : Formed W.view (payloadOctets p.payload))
     (exact : PayloadExact W.view p.payload)
     (room : (fx ++ (TcpSpec.receiveData t (segment W.view p)).2.1).length ≤ 24) :
-    ∃ need s', rules.Tcp.receive_data W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
+    ∃ need s', rules.TcpConnection.receive_data W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
       ackNeed need = (TcpSpec.receiveData t (segment W.view p)).2.2 ∧
       Mid W s' a (TcpSpec.receiveData t (segment W.view p)).1 rel
         (fx ++ (TcpSpec.receiveData t (segment W.view p)).2.1) := by
@@ -366,7 +366,7 @@ theorem receive_data_room (W : World B S)
     obtain ⟨ho, hw'⟩ := hkeep hc
     subst ho hw'
     have hU : (if p.flags.val.testBit 5 = true then
-        rules.Tcp.receive_urgent W.asRef W.asMut W.clone W.services s p else ok s) = ok s1 := by
+        rules.TcpConnection.receive_urgent W.asRef W.asMut W.clone W.services s p else ok s) = ok s1 := by
       cases hu : p.flags.val.testBit 5
       · rw [receive_urgent_plain W s p hu] at h1
         simpa using h1
@@ -374,7 +374,7 @@ theorem receive_data_room (W : World B S)
     cases hhf : s2.tcb.held_fin with
     | some f =>
       refine ⟨need, s3, ?_, ?_, ?_⟩
-      · unfold rules.Tcp.receive_data
+      · unfold rules.TcpConnection.receive_data
         simp only [has_fin, has_urg, hfb, bind_ok, Bool.false_eq_true, ↓reduceIte]
         rw [hU, bind_ok, bind_pair_ok h2]
         simp only [hhf, core.option.Option.is_some, Bool.false_or, Option.isSome_some,
@@ -388,7 +388,7 @@ theorem receive_data_room (W : World B S)
         rw [hheld, hhf]; rfl
       have hq2 := receiveFin_quiet _ seg (by rw [hfin, hfb]) hq
       refine ⟨need1, s2, ?_, ?_, ?_⟩
-      · unfold rules.Tcp.receive_data
+      · unfold rules.TcpConnection.receive_data
         simp only [has_fin, has_urg, hfb, bind_ok, Bool.false_eq_true, ↓reduceIte]
         rw [hU, bind_ok, bind_pair_ok h2]
         simp only [hhf, core.option.Option.is_some, Bool.false_or, Option.isSome_none,
@@ -404,7 +404,7 @@ theorem receive_data_room (W : World B S)
           finPos.val < s.tcb.rcv_next.val + honored.val)) = cut := by
       rw [← hcond, hfb, Bool.true_and]
     refine ⟨need, s3, ?_, ?_, ?_⟩
-    · unfold rules.Tcp.receive_data rules.Tcp.urgent_then_cut
+    · unfold rules.TcpConnection.receive_data rules.TcpConnection.urgent_then_cut
       simp only [has_fin, hfb, ↓reduceIte, hw, has_syn, bit_ok, hi, hf, hn, hp, h1,
         readable_state, bind_ok, in_window_ok s.tcb.rcv_next honored finPos (by omega), hcond',
         Bool.true_or]
@@ -412,7 +412,7 @@ theorem receive_data_room (W : World B S)
       · obtain ⟨ho, hw'⟩ := hkeep hc
         subst ho hw'
         simp only [Bool.false_eq_true, ↓reduceIte]
-        have h2s : rules.Tcp.receive_text W.asRef W.asMut W.clone W.services s1 p =
+        have h2s : rules.TcpConnection.receive_text W.asRef W.asMut W.clone W.services s1 p =
             ok (need1, s2) := h2
         rw [bind_ok, bind_pair_ok h2s]
         rw [bind_pair_ok h3]
@@ -440,14 +440,14 @@ theorem receive_data_room (W : World B S)
 
 /-- `receive_data_room` with room for two staged notices. -/
 theorem receive_data_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (pos : Positions t) (slack : t.rcvNext + 2 ^ 33 < 2 ^ 63) (wf : t.WindowWf)
     (opened : TcpSpec.readable t.state = true → t.peerFin = false)
     (counts : t.unackedBytes < 2 ^ 62 ∧ t.localMss < 2 ^ 62) (room : fx.length + 2 ≤ 24)
     (p : types.Segment B) (f : Formed W.view (payloadOctets p.payload))
     (exact : PayloadExact W.view p.payload) :
-    ∃ need s', rules.Tcp.receive_data W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
+    ∃ need s', rules.TcpConnection.receive_data W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
       ackNeed need = (TcpSpec.receiveData t (segment W.view p)).2.2 ∧
       Mid W s' a (TcpSpec.receiveData t (segment W.view p)).1 rel
         (fx ++ (TcpSpec.receiveData t (segment W.view p)).2.1) :=
@@ -554,10 +554,10 @@ theorem bare_ne_defer : (rules.HOLD_DEFER = rules.HOLD_BARE) = False := by
 
 /-- One staged effect's class is `heldCode` of its view. -/
 theorem held_class_spec (W : World B S)
-    (X : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (i : Usize) (x : rules.Fx B)
+    (X : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (i : Usize) (x : rules.Fx B)
     (hi : X.fx.val[i.val]? = some (some x))
     (exact : ∀ p, x = .Segment p → PayloadExact W.view p.payload) :
-    rules.Tcp.held_class W.asRef W.asMut W.clone W.services X i = ok (heldCode (effect W.view x)) := by
+    rules.TcpConnection.held_class W.asRef W.asMut W.clone W.services X i = ok (heldCode (effect W.view x)) := by
   have lt : i.val < X.fx.val.length := by
     by_contra h
     rw [List.getElem?_eq_none (by omega)] at hi
@@ -567,7 +567,7 @@ theorem held_class_spec (W : World B S)
     rw [List.getElem?_eq_getElem lt] at hi
     rw [hyv]; exact Option.some.inj hi
   subst hyx
-  unfold rules.Tcp.held_class
+  unfold rules.TcpConnection.held_class
   simp only [hy, bind_ok]
   cases x with
   | Segment p =>
@@ -613,12 +613,12 @@ theorem filterMap_take_le {α β : Type} (f : α → Option β) (L : List α) (m
 
 /-- The loop of `hold_acks(true)` on the engine `s`, with the staged slots
 `a1`, the deferred slots `a2` and their count `d` as they stand. -/
-def loopFrom (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+def loopFrom (W : World B S) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a1 : Array (Option (rules.Fx B)) 24#usize) (a2 : Array (Option (types.Segment B)) DEFER)
     (d : Usize) (bare : Bool) (kept j : Usize) :
     Result (Array (Option (rules.Fx B)) 24#usize × Array (Option (types.Segment B)) DEFER × Usize ×
       Bool × Usize) :=
-  rules.Tcp.hold_acks_loop0 W.asRef W.asMut W.clone W.services
+  rules.TcpConnection.hold_acks_loop0 W.asRef W.asMut W.clone W.services
     s.tcb.snd_una s.tcb.snd_next s.tcb.rcv_next s.tcb.now s.tcb.snd_window s.tcb.rcv_window
     s.tcb.max_rcv_right s.tcb.last_ack_sent s.tcb.snd_wl1 s.tcb.snd_wl2 s.tcb.congestion
     s.tcb.state s.tcb.passive s.tcb.scaling s.tcb.timestamps_active s.tcb.sack_peer
@@ -645,11 +645,11 @@ def loopFrom (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS 
 
 /-- One step of the loop of `hold_acks(true)`, as the translation runs it. -/
 theorem loopFrom_step (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a1 : Array (Option (rules.Fx B)) 24#usize) (a2 : Array (Option (types.Segment B)) DEFER)
     (d : Usize) (bare : Bool) (kept j : Usize) (hlt : j < s.fx_len) :
     loopFrom W s a1 a2 d bare kept j = (do
-      let c ← rules.Tcp.held_class W.asRef W.asMut W.clone W.services
+      let c ← rules.TcpConnection.held_class W.asRef W.asMut W.clone W.services
         { s with
           tcb := { s.tcb with batch_pending := true }
           fx := a1
@@ -690,18 +690,18 @@ theorem loopFrom_step (W : World B S)
           ok (p.2 r5.2.2.2, r5.1, r5.2.1, r5.2.2.1, kept)
       let i54 ← j + 1#usize
       loopFrom W s r.1 r.2.1 r.2.2.1 r.2.2.2.1 r.2.2.2.2 i54) := by
-  conv_lhs => unfold loopFrom; rw [rules.Tcp.hold_acks_loop0]
+  conv_lhs => unfold loopFrom; rw [rules.TcpConnection.hold_acks_loop0]
   simp only [hlt, ↓reduceIte]
   rfl
 
 /-- The loop of `hold_acks(true)` at its end. -/
 theorem loopFrom_done (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a1 : Array (Option (rules.Fx B)) 24#usize) (a2 : Array (Option (types.Segment B)) DEFER)
     (d : Usize) (bare : Bool) (kept j : Usize) (hge : ¬ j < s.fx_len) :
     loopFrom W s a1 a2 d bare kept j = ok (a1, a2, d, bare, kept) := by
   unfold loopFrom
-  rw [rules.Tcp.hold_acks_loop0]
+  rw [rules.TcpConnection.hold_acks_loop0]
   simp only [hge, ↓reduceIte]
 
 /-- The loop of `hold_acks(true)` over the staged effects from `j` on:
@@ -710,7 +710,7 @@ the batch, and a deferred segment goes to the next deferred slot. The
 staged effects are `L`, the deferred segments before the batch `D0`, and
 the deferred slots have room for every segment the batch defers. -/
 theorem loopFrom_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (L : List (rules.Fx B))
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (L : List (rules.Fx B))
     (hL : s.fx.val.take s.fx_len.val = L.map some) (hlen : s.fx_len.val ≤ 24)
     (exact : ∀ x ∈ L, ∀ p, x = .Segment p → PayloadExact W.view p.payload)
     (D0 : List (types.Segment B))
@@ -914,8 +914,8 @@ theorem loopFrom_spec (W : World B S)
 /-- `hold_acks(true)` as the translation runs it: the loop from the first
 staged effect, then the batch mark and, after a bare ACK, ACK_DUE now. -/
 theorem hold_acks_more_eq (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-    rules.Tcp.hold_acks W.asRef W.asMut W.clone W.services s true = (do
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    rules.TcpConnection.hold_acks W.asRef W.asMut W.clone W.services s true = (do
       let r ← loopFrom W s s.fx s.deferred s.deferred_len false 0#usize 0#usize
       if r.2.2.2.1 then do
         let tc ← control.Tcb.set_deadline { s.tcb with batch_pending := true } control.ACK_DUE
@@ -933,7 +933,7 @@ theorem hold_acks_more_eq (W : World B S)
           fx_len := r.2.2.2.2
           deferred := r.2.1
           deferred_len := r.2.2.1 }) := by
-  unfold rules.Tcp.hold_acks loopFrom
+  unfold rules.TcpConnection.hold_acks loopFrom
   rfl
 
 /-- A deferred segment comes from a staged segment. -/
@@ -971,11 +971,11 @@ length), and room in the deferred slots for every segment the spec has
 deferred after the step (`room`). Nothing is released yet in the event
 (`Mid.releasing_zero`). -/
 theorem hold_more_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
     (exactFx : ∀ x ∈ taken s.fx s.fx_len, ∀ p, x = .Segment p → PayloadExact W.view p.payload)
     (b : Bool) (room : (TcpSpec.holdAcks true (t, fx, b)).1.deferredSegments.length ≤ DEFER.val) :
-    ∃ s', rules.Tcp.hold_acks W.asRef W.asMut W.clone W.services s true = ok s' ∧
+    ∃ s', rules.TcpConnection.hold_acks W.asRef W.asMut W.clone W.services s true = ok s' ∧
       Mid W s' a (TcpSpec.holdAcks true (t, fx, b)).1 [] (TcpSpec.holdAcks true (t, fx, b)).2.1 := by
   have bd := mid.body
   have quiet := mid.releasing_zero

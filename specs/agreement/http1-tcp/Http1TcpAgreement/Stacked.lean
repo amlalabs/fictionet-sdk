@@ -9,7 +9,7 @@ byte-stream promise in its spec. The steps, room, wake and outlets are
 `Lives` of what was given. It has `Laws` and `Progress`
 (`streamShell_laws`, `streamShell_progress`), and every machine that
 refines `shell` refines it under the same relation (`streamShell_refines`,
-`streamShell_starts`), so the TCP lane's refinement of the translated `Tcp`
+`streamShell_starts`), so the TCP lane's refinement of the translated `TcpConnection`
 carries over with no new proof.
 
 `stacked_legal`: what the agreement means once a machine is stacked on a
@@ -22,7 +22,7 @@ through `eventOf`, is legal. `stacked_lives` needs no promise from the
 upper machine.
 
 These are the row-level forms of the plan's items 3 and 5 for the boundary
-between `TcpHost` and `Http1Host`: a host that holds `streamShell` rows
+between `Tcp` and `Http1Host`: a host that holds `streamShell` rows
 keeps `Alive` and `Provides` row by row, and `Http1Host`'s
 `GuaranteesDown` (a pair's calls are runs of `callOf`, `orderly_runs`)
 gives the hypothesis of `stacked_legal`.

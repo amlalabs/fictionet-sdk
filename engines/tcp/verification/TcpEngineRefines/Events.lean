@@ -39,12 +39,12 @@ spec's `TakeBelow` (a pending batch ended first unless it is a segment,
 then the input's event at the clock with the ISS the world draws). -/
 def BelowEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
     Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+  ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (x : types.Below B) (P : TcpSpec.SocketPair) (L : UInt64),
     Rel W s a → a.engine.tcb.Within 1 → TcpSpec.Mid P L a.choice a.engine →
     TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
     a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user →
-    ∃ s' e', Tcp.below_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
+    ∃ s' e', TcpConnection.below_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
       TcpSpec.TakeBelow W.source a.choice a.engine (below W.view x) e' ∧
       Rel W s' { a with engine := e' }
 
@@ -64,13 +64,13 @@ one cycle from the margin (`Within 1`), so the machine's invariants give
 `TcpSpec.Inner` at 1, as they give `BelowCore` its `Inner`. -/
 def CommandCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
     (x : types.Command B) : Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+  ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (t : TcpSpec.Tcb),
     Mid W s a t [] [] → s.releasing.val = 0 → TcpSpec.Ready a.choice t →
     TcpSpec.Inner a.choice 1 t →
     ∃ iss, ((command W.view x).event iss).freshIss (W.source.forPair a.engine.pair) t.now ∧
       ((command W.view x).event iss).IssInCycle ∧
-      ∃ s' fx, rules.Tcp.command_core W.asRef W.asMut W.clone W.services s x =
+      ∃ s' fx, rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s x =
           ok ((TcpSpec.guardedCore t a.choice ((command W.view x).event iss)).2.2, s') ∧
         (TcpSpec.guardedCore t a.choice ((command W.view x).event iss)).2.1 =
           TcpSpec.guardedRelease t a.choice ((command W.view x).event iss) ++ fx ∧
@@ -98,7 +98,7 @@ only with `Engine.Free` room, which counts the deferred segments;
 that has none). -/
 def BelowCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
     (x : types.Below B) : Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+  ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (t : TcpSpec.Tcb),
     Mid W s a t [] [] → s.releasing.val = 0 → TcpSpec.Ready a.choice t →
     TcpSpec.Inner a.choice 2 t → t.WordsNear →
@@ -106,7 +106,7 @@ def BelowCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ D
       ((below W.view x).event iss)).1.deferredSegments.length ≤ a.engine.ipCapacity) →
     ∃ iss, ((below W.view x).event iss).freshIss (W.source.forPair a.engine.pair) t.now ∧
       ((below W.view x).event iss).IssInCycle ∧
-      ∃ s' fx, rules.Tcp.below_core W.asRef W.asMut W.clone W.services s x =
+      ∃ s' fx, rules.TcpConnection.below_core W.asRef W.asMut W.clone W.services s x =
           ok ((TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).2.2, s') ∧
         (TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).2.1 =
           TcpSpec.guardedRelease t a.choice ((below W.view x).event iss) ++ fx ∧
@@ -117,12 +117,12 @@ def BelowCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ D
 by the machine between events. -/
 def CommandEventAt (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
     (x : types.Command B) : Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+  ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (P : TcpSpec.SocketPair) (L : UInt64),
     Rel W s a → a.engine.tcb.Within 1 → TcpSpec.Mid P L a.choice a.engine →
     a.engine.tcb.Clear → TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
     a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user →
-    ∃ s' e', Tcp.command_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
+    ∃ s' e', TcpConnection.command_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
       TcpSpec.TakeAbove W.source a.choice a.engine (command W.view x) e' ∧
       Rel W s' { a with engine := e' }
 
@@ -136,11 +136,11 @@ def CommandEvent (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USER
 section 4.2.3.2), as the settle runs it while a batch is pending. -/
 def FinishBatchEvent (W : World B S)
     (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) : Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+  ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (P : TcpSpec.SocketPair) (L : UInt64),
     Rel W s a → TcpSpec.Mid P L a.choice a.engine → TcpSpec.EStamp a.engine →
     a.choice.reopenTimeWait = false → a.engine.tcb.batchPending = true →
-    ∃ s', Tcp.finish_batch_event W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', TcpConnection.finish_batch_event W.asRef W.asMut W.clone W.services s = ok s' ∧
       Rel W s' { a with
         engine := TcpSpec.enqueue a.engine
           (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now .finishBatch) }
@@ -152,14 +152,14 @@ over (RFC 9293 section 3.4.3: the settle sends only then, and `rules::dispatch`
 does not test it). -/
 def DispatchEvent (W : World B S)
     (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) : Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+  ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (count : U64) (P : TcpSpec.SocketPair) (L : UInt64),
     Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear →
     TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
     a.engine.WorkRoom TcpSpec.engineReserve →
     count.val = TcpSpec.ownCount a.engine.tcb a.choice → TcpSpec.ownWould a.engine.tcb a.choice →
     TcpSpec.quietBlocked a.engine.tcb (.dispatch count.val) = false →
-    ∃ s', Tcp.dispatch_event W.asRef W.asMut W.clone W.services s count = ok s' ∧
+    ∃ s', TcpConnection.dispatch_event W.asRef W.asMut W.clone W.services s count = ok s' ∧
       Rel W s' { a with
         engine := TcpSpec.enqueue a.engine
           (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now (.dispatch count.val)) }
@@ -169,12 +169,12 @@ def DispatchEvent (W : World B S)
 something deliverable. -/
 def DeliverEvent (W : World B S)
     (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) : Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+  ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (P : TcpSpec.SocketPair) (L : UInt64),
     Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear →
     TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
     a.engine.WorkRoom TcpSpec.engineReserve → TcpSpec.Deliverable a.engine.tcb →
-    ∃ s', Tcp.deliver_event W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', TcpConnection.deliver_event W.asRef W.asMut W.clone W.services s = ok s' ∧
       Rel W s' { a with
         engine := TcpSpec.enqueue a.engine
           (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now .deliver) }
@@ -183,10 +183,10 @@ def DeliverEvent (W : World B S)
 was (it restores the congestion state it restarts). -/
 def CountRead (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
     Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+  ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (P : TcpSpec.SocketPair) (L : UInt64),
     Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear →
-    ∃ count, Tcp.dispatch_count W.asRef W.asMut W.clone W.services s = ok (count, s) ∧
+    ∃ count, TcpConnection.dispatch_count W.asRef W.asMut W.clone W.services s = ok (count, s) ∧
       count.val = TcpSpec.ownCount a.engine.tcb a.choice
 
 /-- `dispatch_would` of the engine's count is the spec's `ownWould` and
@@ -194,21 +194,21 @@ leaves the engine as it was. The settle reads it with E10 and room for the
 engine's own work, which `may_dispatch` on the restarted TCB needs. -/
 def WouldRead (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
     Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+  ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (count : U64) (P : TcpSpec.SocketPair) (L : UInt64),
     Rel W s a → TcpSpec.Mid P L a.choice a.engine → a.engine.tcb.Clear →
     TcpSpec.EStamp a.engine → a.engine.WorkRoom TcpSpec.engineReserve →
     count.val = TcpSpec.ownCount a.engine.tcb a.choice →
-    ∃ b, Tcp.dispatch_would W.asRef W.asMut W.clone W.services s count = ok (b, s) ∧
+    ∃ b, TcpConnection.dispatch_would W.asRef W.asMut W.clone W.services s count = ok (b, s) ∧
       (b = true ↔ TcpSpec.ownWould a.engine.tcb a.choice)
 
 /-- `fin_ready` is the spec's `finReady` (RFC 9293 section 3.10.4). -/
 def FinReadyRead (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :
     Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+  ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (P : TcpSpec.SocketPair) (L : UInt64),
     Rel W s a → TcpSpec.Mid P L a.choice a.engine →
-    rules.Tcp.fin_ready W.asRef W.asMut W.clone W.services s = ok (TcpSpec.finReady a.engine.tcb)
+    rules.TcpConnection.fin_ready W.asRef W.asMut W.clone W.services s = ok (TcpSpec.finReady a.engine.tcb)
 
 /-- The engine's own events and reads, each as the trunk proves it. -/
 structure Events (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :

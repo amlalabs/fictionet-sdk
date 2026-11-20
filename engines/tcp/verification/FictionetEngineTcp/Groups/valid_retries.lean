@@ -98,10 +98,10 @@ def valid_retries (c : Config) : Result Bool := do
               else ok false
           else ok false
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::admits]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::admits]:
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
-def Tcp.admits
+def TcpConnection.admits
   {B : Type _} {S : Type _} (SLOTS : Std.Usize) (SENT : Std.Usize) (SACK_WORDS
   : Std.Usize) (RECV : Std.Usize) (RECV_WORDS : Std.Usize) (IPQ : Std.Usize)
   (USERQ : Std.Usize) (DEFER : Std.Usize) (coreconvertAsRefBSliceU8Inst :
@@ -131,10 +131,10 @@ def Tcp.admits
   let b3 := core.option.Option.is_some estimator
   ok (((b && b1) && b2) && b3)
 
-/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new]:
+/-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::Tcp<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::new]:
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
-def host.TcpHost.new
+def host.Tcp.new
   {P : Type _} {B : Type _} {W : Type _} (N : Std.Usize) (M : Std.Usize) (H :
   Std.Usize) (SLOTS : Std.Usize) (SENT : Std.Usize) (SACK_WORDS : Std.Usize)
   (RECV : Std.Usize) (RECV_WORDS : Std.Usize) (IPQ : Std.Usize) (USERQ :
@@ -145,8 +145,8 @@ def host.TcpHost.new
   B) (WorldInst : host.World W B) (config : host.Config) (ip : P)
   (settings : host.Settings W)
   (entropy : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) :
-  Result ((Option (host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV
-    RECV_WORDS IPQ USERQ DEFER)) × (fictionet_core.entropy.Stream
+  Result ((Option (host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS
+    IPQ USERQ DEFER)) × (fictionet_core.entropy.Stream
     fictionet_core.entropy.ChaCha20))
   := do
   if config.ephemeral_low < 1024#u16
@@ -156,8 +156,8 @@ def host.TcpHost.new
     then ok (none, entropy)
     else
       let b ←
-        Tcp.admits SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
-          coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+        TcpConnection.admits SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+          DEFER coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
           corecloneCloneInst
           (host.Keyed.Insts.Fictionet_engine_tcpTypesServices WorldInst)
           settings.config
@@ -200,9 +200,9 @@ def host.TcpHost.new
                 entropy4
             let e ← fictionet_core.endpoints.Endpoints.new host.Listener N
             let t ←
-              fictionet_core.table.Table.new host.SocketPair (host.Row (Tcp B
-                (host.Keyed W) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-                DEFER) (types.Command B)) M
+              fictionet_core.table.Table.new host.SocketPair (host.Row
+                (TcpConnection B (host.Keyed W) SLOTS SENT SACK_WORDS RECV
+                RECV_WORDS IPQ USERQ DEFER) (types.Command B)) M
             let isn_key1 := to_slice_mut_back s1
             let port_key1 := to_slice_mut_back1 s3
             let q ← fictionet_core.queue.Queue.new Std.Usize M

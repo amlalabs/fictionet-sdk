@@ -18,8 +18,8 @@ use fictionet_core::net::Address;
 use fictionet_core::{Down, Holds, Piece, SM, Source, Stream, Time, Up};
 use fictionet_engine_ip::{Config as IpConfig, LinkCast, List, Local4, Set256};
 use fictionet_engine_tcp::host::{
-    Answer, Command, Config, Ip as IpView, IpInput, IpOutput, Settings, Socket, SocketPair,
-    TcpHost, World,
+    Answer, Command, Config, Ip as IpView, IpInput, IpOutput, Settings, Socket, SocketPair, Tcp,
+    World,
 };
 use fictionet_engine_tcp::{
     Command as Call, IpOutput as Request, MAX_SACK, Notice, Options, Outgoing, Payload, Route,
@@ -590,7 +590,7 @@ impl IpView for Net {
     }
 }
 
-type Host = TcpHost<Net, Buf, 4, 8, Heap, 16, 8, 32, 129, 8192, 128, 48, 32, 48>;
+type Host = Tcp<Net, Buf, 4, 8, Heap, 16, 8, 32, 129, 8192, 128, 48, 32, 48>;
 
 fn ip_config(address: u32) -> IpConfig {
     let mut local4 = List::<Local4>::EMPTY;

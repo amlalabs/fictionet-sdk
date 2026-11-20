@@ -3,7 +3,7 @@ import TcpEngineRefines.WindowOps
 
 /-! # A window the translated code builds, with two held runs, then drained
 
-`Window::new` with 64 slots, `reset` to `RECEIVE_BASE` (2^32, as `Tcp::new`
+`Window::new` with 64 slots, `reset` to `RECEIVE_BASE` (2^32, as `TcpConnection::new`
 does), `retain` of positions `[2^32, 2^32 + 2)` and of `[2^32 + 4, 2^32 +
 6)`, then `drain` with fuel 10, each step through its theorem (`new_spec`,
 `reset_spec`, `retain_spec`, `drain_spec`): the window holds two runs and

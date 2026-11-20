@@ -56,7 +56,7 @@ and need no time either, so they are tested too (T0 07:44, ruling 5 (a)).
 So are the threshold and the octets sent by limited transmit: no bound on
 them is kept by every step from a state with `Tcb.Wf` and `Tcb.Carried`
 (`WordsCounterexample.lean`), so the machine tests them the same way
-(ruling 5 (b)). The Rust `Tcp::spent`: `Tcb::spent` (the TCB's words,
+(ruling 5 (b)). The Rust `TcpConnection::spent`: `Tcb::spent` (the TCB's words,
 `Engine.WordsSpent`) or the head of the retransmission queue
 (`Engine.HeadSpent`). -/
 def Engine.Spent (e : Engine) : Prop :=

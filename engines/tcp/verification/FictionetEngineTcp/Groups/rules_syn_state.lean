@@ -16,15 +16,15 @@ public import FictionetEngineTcp.Groups.send_Sent_EMPTY
 public import FictionetEngineTcp.Groups.receive_Window_clear_held_loop
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_Tcp_emit
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.send_texts
 public import FictionetEngineTcp.Groups.send_Ranges_locate_loop
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.send_SentRing_clear
-public import FictionetEngineTcp.Groups.rules_Tcp_draw_iss
+public import FictionetEngineTcp.Groups.rules_TcpConnection_draw_iss
 public import FictionetEngineTcp.Groups.rules_syn_mss
 public import FictionetEngineTcp.Groups.rules_reset_reply
-public import FictionetEngineTcp.Groups.rules_Tcp_challenge
+public import FictionetEngineTcp.Groups.rules_TcpConnection_challenge
 public import FictionetEngineTcp.Groups.send_Ranges_rebase
 public import FictionetEngineTcp.Groups.rules_syn_sequence
 @[expose] public section
@@ -107,18 +107,19 @@ def rules.syn_state
         sack_history_len := 0#usize
     }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::start_syn]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::start_syn]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.start_syn
+def rules.TcpConnection.start_syn
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (iss : Std.U64) (passive : Bool) :
-  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (iss : Std.U64) (passive : Bool) :
+  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER)
   := do
   let t ← rules.syn_state self.tcb passive
   let t1 ← rules.syn_sequence t iss self.tcb.now
@@ -145,13 +146,13 @@ def rules.Tcp.start_syn
           sent_at := self.tcb.now
       }
   let self1 ←
-    rules.Tcp.push_fx coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst
+    rules.TcpConnection.push_fx coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       { self with tcb := t1, sent := sr1, ranges := r, window := w, peer := s }
       rules.Fx.PathDiscovery
   let (segment, self2) ←
-    rules.Tcp.render coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self1
+    rules.TcpConnection.render coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self1
       {
         send.Sent.EMPTY
           with
@@ -160,22 +161,23 @@ def rules.Tcp.start_syn
           first_sent_at := self.tcb.now,
           sent_at := self.tcb.now
       }
-  rules.Tcp.emit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst self2 segment
+  rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self2
+    segment
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_segment]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_segment]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.receive_segment
+def rules.TcpConnection.receive_segment
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (p : types.Segment B) (ce : Bool) :
-  Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER))
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (p : types.Segment B) (ce : Bool) :
+  Result (Bool × (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
+    USERQ DEFER))
   := do
   match self.tcb.state with
   | types.State.Closed =>
@@ -184,7 +186,7 @@ def rules.Tcp.receive_segment
     | none => ok (false, self)
     | some reply =>
       let self1 ←
-        rules.Tcp.emit coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self reply
       ok (false, self1)
@@ -202,7 +204,7 @@ def rules.Tcp.receive_segment
         | none => ok (false, self)
         | some reply =>
           let self1 ←
-            rules.Tcp.emit coreconvertAsRefBSliceU8Inst
+            rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
               self reply
           ok (false, self1)
@@ -211,52 +213,52 @@ def rules.Tcp.receive_segment
         if b2
         then
           let (iss, self1) ←
-            rules.Tcp.draw_iss coreconvertAsRefBSliceU8Inst
+            rules.TcpConnection.draw_iss coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
               self
           let self2 ←
-            rules.Tcp.take_syn coreconvertAsRefBSliceU8Inst
+            rules.TcpConnection.take_syn coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
               self1 p
           let self3 ←
-            rules.Tcp.start_syn coreconvertAsRefBSliceU8Inst
+            rules.TcpConnection.start_syn coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
               self2 iss true
           ok (false, self3)
         else ok (false, self)
   | types.State.SynSent =>
-    rules.Tcp.receive_syn_sent coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.receive_syn_sent coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
   | types.State.SynReceived =>
-    rules.Tcp.receive_synchronized coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.receive_synchronized coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
       ce
   | types.State.Established =>
-    rules.Tcp.receive_synchronized coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.receive_synchronized coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
       ce
   | types.State.FinWaitOne =>
-    rules.Tcp.receive_synchronized coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.receive_synchronized coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
       ce
   | types.State.FinWaitTwo =>
-    rules.Tcp.receive_synchronized coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.receive_synchronized coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
       ce
   | types.State.CloseWait =>
-    rules.Tcp.receive_synchronized coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.receive_synchronized coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
       ce
   | types.State.Closing =>
-    rules.Tcp.receive_synchronized coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.receive_synchronized coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
       ce
   | types.State.LastAck =>
-    rules.Tcp.receive_synchronized coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.receive_synchronized coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
       ce
   | types.State.TimeWait =>
-    rules.Tcp.receive_synchronized coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.receive_synchronized coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
       ce
 

@@ -133,13 +133,13 @@ theorem drop_tail {α : Type} (l : List α) (k u : Nat) (h : k + u ≤ l.length)
 cumulative ACK, is `takeAck`: the sample, SND.UNA, the scoreboard, the
 retransmission queue, the send buffer and the urgent pointer. -/
 theorem take_ack_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (chain : TcpSpec.SendReach.Chain t.sndUna t.sndNext t.outstanding)
     (holds : TcpSpec.holdsSequence t.state = true) (hnext : t.sndNext < 2 ^ 64)
     (stale : ∀ h ∈ t.tsHistory, h.2.2 ≤ t.sndUna → t.sndUna = t.sndNext)
     (p : types.Segment B) (ack : U64) (lo : t.sndUna < ack.val) (hi : (ack.val : Int) ≤ t.sndNext) :
-    ∃ s', rules.Tcp.take_ack W.asRef W.asMut W.clone W.services s p s.tcb.snd_una ack = ok s' ∧
+    ∃ s', rules.TcpConnection.take_ack W.asRef W.asMut W.clone W.services s p s.tcb.snd_una ack = ok s' ∧
       Mid W s' a (takeAck t (segment W.view p) ack.val) rel fx := by
   have una0 : (s.tcb.snd_una.val : Int) = t.sndUna := mid.body.tcb.sndUna
   obtain ⟨s1, h1, mid1⟩ := take_timestamp_sample_mid W mid chain hnext stale p ack hi
@@ -185,11 +185,11 @@ theorem take_ack_mid (W : World B S)
     | none => none
     | some up => if ack < up then some up else none
   let tc' : control.Tcb := { s1.tcb with snd_una := ack, snd_up := up' }
-  let s' : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
+  let s' : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
     { s1 with tcb := tc', sent := q', ranges := r', peer := pb }
-  have hrun : rules.Tcp.take_ack W.asRef W.asMut W.clone W.services s p s.tcb.snd_una ack =
+  have hrun : rules.TcpConnection.take_ack W.asRef W.asMut W.clone W.services s p s.tcb.snd_una ack =
       ok s' := by
-    unfold rules.Tcp.take_ack
+    unfold rules.TcpConnection.take_ack
     simp only [h1, hpb, hq', hr', bind_ok]
     cases hup : s1.tcb.snd_up with
     | none => simp [s', tc', up', hup]
@@ -344,9 +344,9 @@ theorem u64_dec_le (x y : U64) : decide (x ≤ y) = decide (x.val ≤ y.val) := 
 /-- RFC 9293 section 3.2.1 and RFC 7323 section 2.3: `offered_window` is
 `offeredWindow` with the TCB's send scale. -/
 theorem offered_window_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (p : types.Segment B) :
-    ∃ n, rules.Tcp.offered_window W.asRef W.asMut W.clone W.services s p = ok n ∧
+    ∃ n, rules.TcpConnection.offered_window W.asRef W.asMut W.clone W.services s p = ok n ∧
       n.val = TcpSpec.offeredWindow t (segment W.view p) := by
   have hw : p.window.val < 2 ^ 16 := by
     have := p.window.hBounds; simpa [UScalarTy.numBits] using this
@@ -370,7 +370,7 @@ theorem offered_window_spec (W : World B S)
     (U64.ShiftLeft_spec (UScalar.cast .U64 p.window) sh (by omega))
   have hp : 2 ^ sh.val ≤ 2 ^ 14 := Nat.pow_le_pow_right (by decide) hshl
   refine ⟨z, ?_, ?_⟩
-  · unfold rules.Tcp.offered_window
+  · unfold rules.TcpConnection.offered_window
     have e : (if p.flags.val.testBit 1 then ok 0#u8
         else if s.tcb.send_scale < 14#u8 then ok s.tcb.send_scale else ok 14#u8 : Result U8) =
         ok sh := by
@@ -405,10 +405,10 @@ theorem any_text_iff {base : Int} {text : List UInt8} :
 /-- RFC 5681 section 2: `is_duplicate_ack` is `isDuplicateAck` of the TCB
 before the acknowledgment. -/
 theorem is_duplicate_ack_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (p : types.Segment B) (exact : PayloadExact W.view p.payload) (ack : U64) :
-    rules.Tcp.is_duplicate_ack W.asRef W.asMut W.clone W.services s p ack =
+    rules.TcpConnection.is_duplicate_ack W.asRef W.asMut W.clone W.services s p ack =
       ok (TcpSpec.isDuplicateAck t (segment W.view p) ack.val) := by
   have r := mid.body.tcb
   obtain ⟨base, text, -, sv, -⟩ := mid.body.send
@@ -416,7 +416,7 @@ theorem is_duplicate_ack_spec (W : World B S)
   have he : types.Payload.is_empty W.asRef p.payload = ok (segment W.view p).data.isEmpty :=
     payload_empty_spec W p.payload exact
   have ht : send.SentRing.any_text s.sent = ok (decide (s.sent.text > 0#usize)) := rfl
-  unfold rules.Tcp.is_duplicate_ack
+  unfold rules.TcpConnection.is_duplicate_ack
   simp only [he, has_syn, has_fin, hw, ht, bind_ok]
   congr 1
   have hA : decide (s.sent.text > 0#usize) = t.outstanding.any (fun o => !o.data.isEmpty) := by
@@ -445,9 +445,9 @@ theorem is_duplicate_ack_spec (W : World B S)
 /-- RFC 9293 section 3.10.7.4, fifth step: `acked_text` is `ackedText`, the
 text octets (not SYN or FIN) an ACK newly acknowledges. -/
 theorem acked_text_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (iss : t.iss + 1 < 2 ^ 64) (ack : U64) :
-    ∃ n, rules.Tcp.acked_text W.asRef W.asMut W.clone W.services s ack = ok n ∧
+    ∃ n, rules.TcpConnection.acked_text W.asRef W.asMut W.clone W.services s ack = ok n ∧
       n.val = TcpSpec.ackedText t ack.val := by
   have hi : (s.tcb.iss.val : Int) = t.iss := r.iss
   have hu : (s.tcb.snd_una.val : Int) = t.sndUna := r.sndUna
@@ -456,7 +456,7 @@ theorem acked_text_spec (W : World B S)
     rw [e]; omega)
   obtain ⟨m, hm, hmv⟩ := TableProofs.ok_of_spec (max64_spec s.tcb.snd_una i)
   have e1 : (1#u64 : U64).val = 1 := rfl
-  unfold rules.Tcp.acked_text TcpSpec.ackedText
+  unfold rules.TcpConnection.acked_text TcpSpec.ackedText
   cases hf : s.tcb.fin_seq with
   | none =>
     have tf : t.finSeq = none := by
@@ -505,11 +505,11 @@ structure AckBeforeRel (b : rules.AckBefore) (t : TcpSpec.Tcb) : Prop where
 
 /-- `ack_before` reads the TCB `t`. -/
 theorem ack_before_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) :
-    ∃ b, rules.Tcp.ack_before W.asRef W.asMut W.clone W.services s = ok b ∧ AckBeforeRel b t := by
+    ∃ b, rules.TcpConnection.ack_before W.asRef W.asMut W.clone W.services s = ok b ∧ AckBeforeRel b t := by
   obtain ⟨x, hx, hxv⟩ := rto_spec r
-  refine ⟨_, by unfold rules.Tcp.ack_before; rw [hx, bind_ok], ?_⟩
+  refine ⟨_, by unfold rules.TcpConnection.ack_before; rw [hx, bind_ok], ?_⟩
   exact
     { state := r.state, sndUna := r.sndUna, sndNext := r.sndNext, sndWl1 := r.sndWl1,
       sndWl2 := r.sndWl2, rcvNext := r.rcvNext, maxWindow := r.maxWindow, finSeq := r.finSeq,
@@ -524,11 +524,11 @@ theorem ack_before_spec (W : World B S)
 /-- RFC 9293 section 3.10.7.4, fifth step: `ack_window` is `ackWindow`. The
 send scale is the one before the ACK (no step between changes it). -/
 theorem ack_window_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t u : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a u rel fx)
     {b : rules.AckBefore} (hb : AckBeforeRel b t) (pos : 0 ≤ t.rcvNext ∧ t.rcvNext + 2 ^ 32 < 2 ^ 63)
     (scale : u.sendScale = t.sendScale) (p : types.Segment B) (ack : U64) :
-    ∃ s', rules.Tcp.ack_window W.asRef W.asMut W.clone W.services s p ack b = ok s' ∧
+    ∃ s', rules.TcpConnection.ack_window W.asRef W.asMut W.clone W.services s p ack b = ok s' ∧
       Mid W s' a (TcpSpec.ackWindow t (segment W.view p) ack.val u) rel fx := by
   have r := mid.body.tcb
   have hrn : (b.rcv_next.val : Int) = t.rcvNext + 2 ^ 32 := hb.rcvNext
@@ -561,7 +561,7 @@ theorem ack_window_mid (W : World B S)
       rw [Bool.eq_iff_iff]
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       omega
-  unfold rules.Tcp.ack_window TcpSpec.ackWindow
+  unfold rules.TcpConnection.ack_window TcpSpec.ackWindow
   simp only [hx, bind_ok, hfresh]
   by_cases go : t.sndUna ≤ ack.val ∧ ack.val ≤ t.sndNext ∧
       TcpSpec.freshWindow t (TcpSpec.liftSeq t.rcvNext (segment W.view p).seq) ack.val
@@ -613,16 +613,16 @@ theorem cong_cwnd_ssthresh (c : control.Congestion) (x y : U64) :
 `ackAdvance` and the TCB `u` after it. `ackAdvance` keeps the ECN block
 (`blocked`). -/
 theorem react_ecn_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t u : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a u rel fx)
     {b : rules.AckBefore} (hb : AckBeforeRel b t) (blocked : u.ecnBlockedUntil = t.ecnBlockedUntil)
     (mss : u.congestion.mss < 2 ^ 62) (p : types.Segment B) :
-    ∃ s', rules.Tcp.react_ecn W.asRef W.asMut W.clone W.services s p b = ok s' ∧
+    ∃ s', rules.TcpConnection.react_ecn W.asRef W.asMut W.clone W.services s p b = ok s' ∧
       Mid W s' a (TcpSpec.reactEcn t u (segment W.view p)) rel fx := by
   have r := mid.body.tcb
   have hc := r.congestion
   have hece : (segment W.view p).header.flags.ece = p.flags.val.testBit 6 := rfl
-  unfold rules.Tcp.react_ecn TcpSpec.reactEcn
+  unfold rules.TcpConnection.react_ecn TcpSpec.reactEcn
   rw [has_ece, bind_ok, hece, ← hb.ecnActive]
   by_cases on : b.ecn_active = true ∧ p.flags.val.testBit 6 = true
   · obtain ⟨h1, h2⟩ := on
@@ -796,15 +796,15 @@ theorem react_ecn_mid (W : World B S)
 FIN is acknowledged, FIN-WAIT-1 goes to FIN-WAIT-2, CLOSING to TIME-WAIT
 and LAST-ACK to CLOSED. The steps between keep the state (`st`). -/
 theorem ack_fin_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t u : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a u [] fx)
     {b : rules.AckBefore} (hb : AckBeforeRel b t) (st : u.state = t.state)
     (rcvBound : u.rcvNext + 2 ^ 32 < 2 ^ 63) (ack : U64) :
-    ∃ s', rules.Tcp.ack_fin W.asRef W.asMut W.clone W.services s ack b = ok s' ∧
+    ∃ s', rules.TcpConnection.ack_fin W.asRef W.asMut W.clone W.services s ack b = ok s' ∧
       Mid W s' a (TcpSpec.ackFin t ack.val u) [] fx := by
   have r := mid.body.tcb
   have hs := hb.state
-  unfold rules.Tcp.ack_fin TcpSpec.ackFin
+  unfold rules.TcpConnection.ack_fin TcpSpec.ackFin
   cases hf : b.fin_seq with
   | none =>
     have tf : t.finSeq = none := by

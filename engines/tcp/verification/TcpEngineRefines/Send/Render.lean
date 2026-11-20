@@ -4,7 +4,7 @@ import TcpEngineRefines.Events.Keeps
 
 /-! # Rendering a queue entry (RFC 9293 sections 3.8 and 3.10.7.4)
 
-The Send fork's `Tcp::render` against `TcpSpec.render`.
+The Send fork's `TcpConnection::render` against `TcpSpec.render`.
 
 - `render_of_span`: given the text `Ranges::span` reads for an entry (the
   entry's own text, `SentRel.data`), the translated `render` builds the
@@ -76,7 +76,7 @@ spec entry `sp`, given the text `span` reads for it, is `TcpSpec.render`.
 The engine reads the state before nothing else changes: only the
 services `span` used move. -/
 theorem render_of_span (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (scale : t.receiveScale ≤ 14)
     {base : Int} {text : List UInt8} {e : send.Sent} {sp : TcpSpec.Sent}
     (rel : SentRel base text e sp) {i : U64} (hi : send.Sent.text_start e = ok i)
@@ -84,7 +84,7 @@ theorem render_of_span (W : World B S)
     (span : send.Ranges.span W.asRef W.asMut W.clone W.services s.ranges i e.len s.services =
       ok (pl, svc))
     (data : payload W.view pl = sp.data) :
-    ∃ seg, rules.Tcp.render W.asRef W.asMut W.clone W.services s e =
+    ∃ seg, rules.TcpConnection.render W.asRef W.asMut W.clone W.services s e =
         ok (seg, { s with services := svc }) ∧
       segment W.view seg = TcpSpec.render t sp := by
   obtain ⟨sq, hsq, hsqv⟩ := wire_spos _ _ rel.start
@@ -105,7 +105,7 @@ theorem render_of_span (W : World B S)
   have hscale : byte s.tcb.offered_scale = UInt8.ofNat t.offeredScale := by
     unfold byte; rw [r.offeredScale]
   have hA : decide (t.state = state types.State.SynSent) = decide (t.state = .synSent) := rfl
-  unfold rules.Tcp.render
+  unfold rules.TcpConnection.render
   simp only [hb, hsq, hi, span, bind_ok, hA, types.Options.absent, r.scaleEnabled, r.scaling]
   have z : seq 0#u32 = 0 := rfl
   have h0 : half 0#u16 = 0 := rfl
@@ -128,12 +128,12 @@ theorem render_of_span (W : World B S)
 a FIN sent after the text) reads nothing from `span`, so the engine is
 unchanged; the segment is the spec's `render t sp`. -/
 theorem render_empty_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (scale : t.receiveScale ≤ 14)
     {base : Int} {text : List UInt8} {e : send.Sent} {sp : TcpSpec.Sent}
     (rel : SentRel base text e sp) (empty : e.len.val = 0)
     (fits : e.syn = true → e.start.val + 1 < 2 ^ 64) :
-    ∃ seg, rules.Tcp.render W.asRef W.asMut W.clone W.services s e = ok (seg, s) ∧
+    ∃ seg, rules.TcpConnection.render W.asRef W.asMut W.clone W.services s e = ok (seg, s) ∧
       segment W.view seg = TcpSpec.render t sp := by
   have hts : ∃ i, send.Sent.text_start e = ok i := by
     unfold send.Sent.text_start
@@ -158,13 +158,13 @@ theorem render_empty_spec (W : World B S)
 
 /-- Rendering an empty entry builds an exact payload without SACK options. -/
 theorem render_empty_built (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (scale : t.receiveScale ≤ 14)
     {base : Int} {text : List UInt8} {e : send.Sent} {sp : TcpSpec.Sent}
     (rel : SentRel base text e sp) (empty : e.len.val = 0)
     (fits : e.syn = true → e.start.val + 1 < 2 ^ 64)
     {seg : types.Segment B}
-    (rendered : rules.Tcp.render W.asRef W.asMut W.clone W.services s e = ok (seg, s)) :
+    (rendered : rules.TcpConnection.render W.asRef W.asMut W.clone W.services s e = ok (seg, s)) :
     Built W.view seg := by
   obtain ⟨sq, hsq, -⟩ := wire_spos _ _ rel.start
   obtain ⟨rn, hrn, -⟩ := wire_rpos _ _ r.rcvNext
@@ -184,7 +184,7 @@ theorem render_empty_built (W : World B S)
   have ite_ok {α : Type} (b : Bool) (x y : α) :
       (if b then ok x else ok y : Result α) = ok (if b then x else y) := by
     cases b <;> rfl
-  unfold rules.Tcp.render at rendered
+  unfold rules.TcpConnection.render at rendered
   simp only [hb, hsq, hi, zero, send.Ranges.span, types.Payload.empty,
     bind_ok, types.Options.absent, ite_ok] at rendered
   cases hs : e.syn <;>
@@ -202,12 +202,12 @@ theorem render_empty_built (W : World B S)
 `render t sp`, with MSS (MUST-14) and Window Scale when offered (RFC 7323
 sections 2.2 and 2.3), and the engine is unchanged. -/
 theorem render_syn_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (scale : t.receiveScale ≤ 14)
     {base : Int} {text : List UInt8} {e : send.Sent} {sp : TcpSpec.Sent}
     (rel : SentRel base text e sp) (empty : e.len.val = 0)
     (fits : e.start.val + 1 < 2 ^ 64) :
-    ∃ seg, rules.Tcp.render W.asRef W.asMut W.clone W.services s e = ok (seg, s) ∧
+    ∃ seg, rules.TcpConnection.render W.asRef W.asMut W.clone W.services s e = ok (seg, s) ∧
       segment W.view seg = TcpSpec.render t sp :=
   render_empty_spec W s r scale rel empty fun _ => fits
 

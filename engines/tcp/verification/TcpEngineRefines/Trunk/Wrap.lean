@@ -59,12 +59,12 @@ theorem finishBatch_core (t : TcpSpec.Tcb) (c : TcpSpec.Choice) :
 /-- The public step theorem of one input `x` from IP: `BelowEvent` at `x`. -/
 def BelowEventAt (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
     (x : types.Below B) : Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+  ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (P : TcpSpec.SocketPair) (L : UInt64),
     Rel W s a → a.engine.tcb.Within 1 → TcpSpec.Mid P L a.choice a.engine →
     TcpSpec.EStamp a.engine → a.choice.reopenTimeWait = false →
     a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user →
-    ∃ s' e', Tcp.below_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
+    ∃ s' e', TcpConnection.below_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
       TcpSpec.TakeBelow W.source a.choice a.engine (below W.view x) e' ∧
       Rel W s' { a with engine := e' }
 
@@ -77,15 +77,15 @@ theorem belowEvent_iff (W : World B S) :
 /-- `below_event` ends a pending batch first for anything but a segment
 (lib.rs `below_event`). -/
 theorem below_event_unfold (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (x : types.Below B) :
-    Tcp.below_event W.asRef W.asMut W.clone W.services s x =
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (x : types.Below B) :
+    TcpConnection.below_event W.asRef W.asMut W.clone W.services s x =
       (do
         let s1 ← if s.tcb.batch_pending && !(below W.view x).isSegment
-          then Tcp.finish_batch_event W.asRef W.asMut W.clone W.services s else ok s
-        let before ← rules.Tcp.before W.asRef W.asMut W.clone W.services s1
-        let (refresh, s2) ← rules.Tcp.below_core W.asRef W.asMut W.clone W.services s1 x
-        rules.Tcp.finalize W.asRef W.asMut W.clone W.services s2 before refresh) := by
-  unfold Tcp.below_event
+          then TcpConnection.finish_batch_event W.asRef W.asMut W.clone W.services s else ok s
+        let before ← rules.TcpConnection.before W.asRef W.asMut W.clone W.services s1
+        let (refresh, s2) ← rules.TcpConnection.below_core W.asRef W.asMut W.clone W.services s1 x
+        rules.TcpConnection.finalize W.asRef W.asMut W.clone W.services s2 before refresh) := by
+  unfold TcpConnection.below_event
   cases x <;> simp [below, TcpSpec.Below.isSegment]
 
 /-! ## Cores proved against `stepCore`
@@ -99,9 +99,9 @@ theorem command_core_of (W : World B S) (x : types.Command B) (ev : TcpSpec.Even
     (hev : ∀ iss, (command W.view x).event iss = ev) (blk : TcpSpec.blockable ev = false)
     (fresh : ∀ src now, ev.freshIss src now) (cycle : ev.IssInCycle)
     (released : ∀ t c, TcpSpec.releasedBy t c ev = [])
-    (h : ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (h : ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
       (t : TcpSpec.Tcb), Mid W s a t [] [] → TcpSpec.Ready a.choice t →
-      ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s x =
+      ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s x =
           ok ((TcpSpec.stepCore t a.choice ev).2.2, s') ∧
         Mid W s' a (TcpSpec.stepCore t a.choice ev).1 (TcpSpec.releasedBy t a.choice ev)
           (TcpSpec.stepCore t a.choice ev).2.1) :
@@ -118,9 +118,9 @@ theorem below_core_of (W : World B S) (x : types.Below B) (ev : TcpSpec.Event)
     (hev : ∀ iss, (below W.view x).event iss = ev) (blk : TcpSpec.blockable ev = false)
     (fresh : ∀ src now, ev.freshIss src now) (cycle : ev.IssInCycle)
     (released : ∀ t c, TcpSpec.releasedBy t c ev = [])
-    (h : ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (h : ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
       (t : TcpSpec.Tcb), Mid W s a t [] [] → TcpSpec.Ready a.choice t →
-      ∃ s', rules.Tcp.below_core W.asRef W.asMut W.clone W.services s x =
+      ∃ s', rules.TcpConnection.below_core W.asRef W.asMut W.clone W.services s x =
           ok ((TcpSpec.stepCore t a.choice ev).2.2, s') ∧
         Mid W s' a (TcpSpec.stepCore t a.choice ev).1 (TcpSpec.releasedBy t a.choice ev)
           (TcpSpec.stepCore t a.choice ev).2.1) :
@@ -158,7 +158,7 @@ machine's invariants before and after the step, the engine is related to
 the spec's step queued by `enqueue`. -/
 theorem finalize_core (W : World B S)
     (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    {s s1 : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s s1 : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {P : TcpSpec.SocketPair} {L : UInt64} {n : Nat} {ev : TcpSpec.Event}
     {fx : List TcpSpec.Effect} {b : rules.Before} {base : Int} {text : List UInt8}
     (rel : Rel W s a) (inv : TcpSpec.Mid P L a.choice a.engine) (stamp : TcpSpec.EStamp a.engine)
@@ -173,7 +173,7 @@ theorem finalize_core (W : World B S)
       TcpSpec.guardedRelease a.engine.tcb a.choice ev ++ fx)
     (mid : Mid W s1 a (TcpSpec.guardedCore a.engine.tcb a.choice ev).1
       (TcpSpec.guardedRelease a.engine.tcb a.choice ev) fx) :
-    ∃ s', rules.Tcp.finalize W.asRef W.asMut W.clone W.services s1 b
+    ∃ s', rules.TcpConnection.finalize W.asRef W.asMut W.clone W.services s1 b
         (TcpSpec.guardedCore a.engine.tcb a.choice ev).2.2 = ok s' ∧
       Rel W s' { a with
         engine := TcpSpec.enqueue a.engine
@@ -211,7 +211,7 @@ theorem command_event_of_core (W : World B S) (x : types.Command B)
   obtain ⟨s', hfin, rel'⟩ := finalize_core W fin rel inv stamp near
     (by simp [TcpSpec.innerSlack]) cycle off after stamped before split mid1
   refine ⟨s', _, ?_, take, rel'⟩
-  unfold Tcp.command_event
+  unfold TcpConnection.command_event
   simp only [hb, bind_ok, hcore, uncurry]
   exact hfin
 
@@ -222,12 +222,12 @@ The end of a batch moves no position, so the core's TCB keeps the margin
 the event starts with. -/
 theorem finish_batch_within (W : World B S)
     (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {P : TcpSpec.SocketPair} {L : UInt64} {n : Nat}
     (rel : Rel W s a) (inv : TcpSpec.Mid P L a.choice a.engine) (stamp : TcpSpec.EStamp a.engine)
     (off : a.choice.reopenTimeWait = false) (near : a.engine.tcb.Within n)
     (few : n ≤ TcpSpec.innerSlack) :
-    ∃ s', Tcp.finish_batch_event W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', TcpConnection.finish_batch_event W.asRef W.asMut W.clone W.services s = ok s' ∧
       Rel W s' { a with
         engine := TcpSpec.enqueue a.engine
           (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now .finishBatch) } := by
@@ -274,7 +274,7 @@ theorem finish_batch_within (W : World B S)
     (by rw [core, release, List.append_nil]) (by rw [core, release]; exact mid1) settled
   refine ⟨s', ?_, rel'⟩
   rw [core] at hfin
-  unfold Tcp.finish_batch_event rules.Tcp.finish_batch
+  unfold TcpConnection.finish_batch_event rules.TcpConnection.finish_batch
   simp only [hb, bind_ok, hhold]
   exact hfin
 
@@ -293,7 +293,7 @@ theorem finish_batch_of (W : World B S)
 theorem below_rest (W : World B S) (x : types.Below B)
     (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (core : BelowCore W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {P : TcpSpec.SocketPair} {L : UInt64}
     (rel : Rel W s a) (near : a.engine.tcb.Within 2) (inv : TcpSpec.Mid P L a.choice a.engine)
     (stamp : TcpSpec.EStamp a.engine) (off : a.choice.reopenTimeWait = false)
@@ -301,10 +301,10 @@ theorem below_rest (W : World B S) (x : types.Below B)
     (nb : (a.engine.tcb.batchPending && !(below W.view x).isSegment) = false) :
     ∃ iss, ((below W.view x).event iss).freshIss (W.source.forPair a.engine.pair)
         a.engine.tcb.now ∧ ((below W.view x).event iss).IssInCycle ∧
-      ∃ b, rules.Tcp.before W.asRef W.asMut W.clone W.services s = ok b ∧
-      ∃ refresh s2, rules.Tcp.below_core W.asRef W.asMut W.clone W.services s x =
+      ∃ b, rules.TcpConnection.before W.asRef W.asMut W.clone W.services s = ok b ∧
+      ∃ refresh s2, rules.TcpConnection.below_core W.asRef W.asMut W.clone W.services s x =
           ok (refresh, s2) ∧
-      ∃ s', rules.Tcp.finalize W.asRef W.asMut W.clone W.services s2 b refresh = ok s' ∧
+      ∃ s', rules.TcpConnection.finalize W.asRef W.asMut W.clone W.services s2 b refresh = ok s' ∧
         Rel W s' { a with
           engine := TcpSpec.enqueue a.engine
             (TcpSpec.step a.engine.tcb a.choice a.engine.tcb.now ((below W.view x).event iss)) } := by

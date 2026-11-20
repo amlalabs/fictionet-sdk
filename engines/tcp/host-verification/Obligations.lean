@@ -18,11 +18,11 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : HostView) : Prop where
   locate : ∀ m, ConnRel s h.protocol m → ∀ pair,
-    ∃ cache, host.TcpHost.locate ip asRef asMut clone world s pair =
+    ∃ cache, host.Tcp.locate ip asRef asMut clone world s pair =
       ok (m.row pair, { s with located := cache }) ∧
       ConnRel { s with located := cache } h.protocol m
   find : ∀ m, ConnRel s h.protocol m → ∀ pair,
-    ∃ cache, host.TcpHost.find ip asRef asMut clone world s pair =
+    ∃ cache, host.Tcp.find ip asRef asMut clone world s pair =
       ok (liveRow s m pair, { s with located := cache }) ∧
       ConnRel { s with located := cache } h.protocol m ∧
       ∀ i : TcpSpec.Incoming, i.pair = pairOf pair →
@@ -31,7 +31,7 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
     ∃ found, endpoints.Endpoints.lookup s.listeners i.destination i.destination_port = ok found ∧
       (found.bind (listenerKey s)).map bindingOf =
         (h.protocol.listenerFor (incomingOf view i)).map (·.binding) ∧
-      host.TcpHost.listener_for ip asRef asMut clone world s i.destination i.destination_port =
+      host.Tcp.listener_for ip asRef asMut clone world s i.destination i.destination_port =
         ok (found.filter (fun r => (listenerValue s r).any
           (fun l => decide (l.half_open.val < l.backlog.val)))) ∧
       ∀ r, found = some r → ∃ key l,
@@ -43,34 +43,34 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
       ConnRel s h.protocol m ∧
       (listener.bind (listenerKey s)).map bindingOf =
         (h.protocol.listenerFor (incomingOf env.view i)).map (·.binding) ∧
-      host.TcpHost.receive ip asRef asMut clone world s now i =
+      host.Tcp.receive ip asRef asMut clone world s now i =
         if h.protocol.quietUntil.any (fun deadline => decide (now.val < deadline)) then ok s else
         match liveRow s m ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩ with
         | some r => do
-          let (accepted, s') ← host.TcpHost.below ip asRef asMut clone world
+          let (accepted, s') ← host.Tcp.below ip asRef asMut clone world
             { s with located := cache } r now (.Segment (normalized i).arrival)
-          if accepted then ok s' else host.TcpHost.drop ip asRef asMut clone world s' .Full
+          if accepted then ok s' else host.Tcp.drop ip asRef asMut clone world s' .Full
         | none =>
           match listener.filter (fun r => (listenerValue s r).any
             (fun l => decide (l.half_open.val < l.backlog.val))) with
-          | some r => host.TcpHost.listen_segment ip asRef asMut clone world
+          | some r => host.Tcp.listen_segment ip asRef asMut clone world
               { s with located := cache } now r (normalized i)
-          | none => host.TcpHost.closed ip asRef asMut clone world
+          | none => host.Tcp.closed ip asRef asMut clone world
               { s with located := cache } (normalized i)
   nonlocal : ∀ now i, ip.is_local s.ip i.destination = ok false →
-    host.TcpHost.receive ip asRef asMut clone world s now i =
+    host.Tcp.receive ip asRef asMut clone world s now i =
       if h.protocol.quietUntil.any (fun deadline => decide (now.val < deadline)) then ok s
-      else host.TcpHost.drop ip asRef asMut clone world s .NotLocal
+      else host.Tcp.drop ip asRef asMut clone world s .NotLocal
   invalid : ∀ {S : Type} (env : TcpEngineRefines.World B S), Rel ip E issSource env.view s h →
     ∀ now i, ip.is_local s.ip i.destination = ok true →
     TcpSpec.validEnvelope (incomingOf env.view (normalized i)).arrival = false →
-    host.TcpHost.receive ip asRef asMut clone world s now i =
+    host.Tcp.receive ip asRef asMut clone world s now i =
       if h.protocol.quietUntil.any (fun deadline => decide (now.val < deadline)) then ok s
-      else host.TcpHost.drop ip asRef asMut clone world s .Invalid
+      else host.Tcp.drop ip asRef asMut clone world s .Invalid
   closed : ∀ {S : Type} (env : TcpEngineRefines.World B S) (i : host.Incoming B),
     TcpEngineRefines.PayloadExact env.view i.arrival.segment.payload →
     (∀ l r t, ∃ receive send, ip.max_sizes s.ip l r t = ok (receive, send)) →
-    ∀ s', host.TcpHost.closed ip env.asRef asMut clone world s i = ok s' →
+    ∀ s', host.Tcp.closed ip env.asRef asMut clone world s i = ok s' →
       s'.report = s.report ∨ ∃ out,
         s'.report = some (.Send
           ⟨⟨i.destination, i.destination_port⟩, ⟨i.source, i.source_port⟩⟩ (.Send out)
@@ -80,29 +80,29 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
   reset : ∀ {S : Type} (env : TcpEngineRefines.World B S) (i : host.Incoming B),
     TcpEngineRefines.PayloadExact env.view i.arrival.segment.payload →
     i.arrival.segment.flags.val.testBit 2 = true →
-    host.TcpHost.closed ip env.asRef asMut clone world s i = ok s
+    host.Tcp.closed ip env.asRef asMut clone world s i = ok s
   listenControl : ∀ (now : Time) (r : Usize) (i : host.Incoming B),
     (i.arrival.segment.flags.val.testBit 2 = true →
-      host.TcpHost.listen_segment ip asRef asMut clone world s now r i =
-        host.TcpHost.drop ip asRef asMut clone world s .Ignored) ∧
+      host.Tcp.listen_segment ip asRef asMut clone world s now r i =
+        host.Tcp.drop ip asRef asMut clone world s .Ignored) ∧
     (i.arrival.segment.flags.val.testBit 2 = false →
       i.arrival.segment.flags.val.testBit 4 = true →
-      host.TcpHost.listen_segment ip asRef asMut clone world s now r i =
-        host.TcpHost.closed ip asRef asMut clone world s i) ∧
+      host.Tcp.listen_segment ip asRef asMut clone world s now r i =
+        host.Tcp.closed ip asRef asMut clone world s i) ∧
     (i.arrival.segment.flags.val.testBit 2 = false →
       i.arrival.segment.flags.val.testBit 4 = false →
       i.arrival.segment.flags.val.testBit 1 = false →
-      host.TcpHost.listen_segment ip asRef asMut clone world s now r i =
-        host.TcpHost.drop ip asRef asMut clone world s .Ignored)
+      host.Tcp.listen_segment ip asRef asMut clone world s now r i =
+        host.Tcp.drop ip asRef asMut clone world s .Ignored)
   drop : ∀ r,
-    host.TcpHost.drop ip asRef asMut clone world s r = ok
+    host.Tcp.drop ip asRef asMut clone world s r = ok
       { s with drops := (s.drops.set (dropIndex r)
         (core.num.U64.wrapping_add
           (s.drops.val[(dropIndex r).val]'(by simpa using dropIndex_bound r)) 1#u64)) }
   bind : ∀ (isLocal : net.header.Address → Bool),
     (∀ a, ip.is_local s.ip a = ok (isLocal a)) → ∀ address port backlog,
     ∃ chosen result listeners,
-      host.TcpHost.bind ip asRef asMut clone world s address port backlog =
+      host.Tcp.bind ip asRef asMut clone world s address port backlog =
         ok { s with listeners, answer := some (.Bound address port result) } ∧
       BindAllocation s.listeners address port (address.any (fun a => !(isLocal a)))
         ⟨s.config.ephemeral_low, s.config.ephemeral_high⟩ chosen ∧
@@ -115,7 +115,7 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
             s.listeners.table.rows.val.set n (some (b, ⟨backlog, 0#u16⟩))
   bindSafe : ∀ (isLocal : net.header.Address → Bool),
     (∀ a, ip.is_local s.ip a = ok (isLocal a)) → ∀ address port backlog,
-    ∃ s', host.TcpHost.bind ip asRef asMut clone world s address port backlog = ok s' ∧
+    ∃ s', host.Tcp.bind ip asRef asMut clone world s address port backlog = ok s' ∧
       ∀ listeners : List TcpSpec.Listener,
         (listenerRows s').map (fun r => bindingOf r.1) = listeners.map (·.binding) →
         TcpHostSpec.ListenersOk listeners
@@ -124,22 +124,22 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
       found.map (·.val) = s.listeners.table.rows.val.findIdx?
         (TableProofs.hit (fun k => decide (k = binding))) ∧
       match found with
-      | none => host.TcpHost.unbind ip asRef asMut clone world s now binding = ok (true, s)
+      | none => host.Tcp.unbind ip asRef asMut clone world s now binding = ok (true, s)
       | some r =>
-          host.TcpHost.unbind ip asRef asMut clone world s now binding =
-            (host.TcpHost.unbind_loop ip asRef asMut clone world s now binding true 0#usize >>=
+          host.Tcp.unbind ip asRef asMut clone world s now binding =
+            (host.Tcp.unbind_loop ip asRef asMut clone world s now binding true 0#usize >>=
               fun p => if p.2 then
                 endpoints.Endpoints.remove p.1.listeners r >>=
                   fun q => ok (p.2, { p.1 with listeners := q.2 })
               else ok (p.2, p.1)) ∧
           ∀ s₁ done,
-            host.TcpHost.unbind_loop ip asRef asMut clone world s now binding true 0#usize =
+            host.Tcp.unbind_loop ip asRef asMut clone world s now binding true 0#usize =
               ok (s₁, done) →
             ∃ listeners : endpoints.Endpoints host.Listener N,
               listeners.table.rows.val = s₁.listeners.table.rows.val.set r.val none ∧
-              host.TcpHost.unbind ip asRef asMut clone world s now binding =
+              host.Tcp.unbind ip asRef asMut clone world s now binding =
                 ok (done, if done then { s₁ with listeners } else s₁)
-  embryonic : ∀ r b, host.TcpHost.embryonic ip asRef asMut clone world s r b =
+  embryonic : ∀ r b, host.Tcp.embryonic ip asRef asMut clone world s r b =
     ok (match rowAt s r with
       | none => false
       | some row => decide (row.origin = some b) &&
@@ -147,7 +147,7 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
   connectPort : ∀ m, ConnRel s h.protocol m → ∀ key range
       (ordered : range.low.val ≤ range.high.val) offset next,
     ∃ p, endpoints.select_port
-        (host.TcpHost.Insts.Fictionet_coreEndpointsSuitableOutbound N M H SLOTS SENT SACK_WORDS
+        (host.Tcp.Insts.Fictionet_coreEndpointsSuitableOutbound N M H SLOTS SENT SACK_WORDS
           RECV RECV_WORDS IPQ USERQ DEFER ip asRef asMut clone world)
         range offset next s key = ok p ∧
       p.1.map (·.val) = (EntropySpec.alg3 (EndpointsProofs.range range ordered)
@@ -158,23 +158,23 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
     (∀ a, ip.is_local s.ip a = ok (isLocal a)) → ∀ source directed address port remote,
     port ≠ 0#u16 → ip.source s.ip remote.address 0#u8 = ok source →
     ip.directed_broadcast s.ip remote.address = ok directed →
-    host.TcpHost.local_for ip asRef asMut clone world s address port remote =
+    host.Tcp.local_for ip asRef asMut clone world s address port remote =
       ok (namedLocalResult s m isLocal source directed address port remote, s)
   source : ∀ now remote tos result,
     ip.source s.ip remote tos = ok result →
-    host.TcpHost.command ip asRef asMut clone world s now (.SourceAddress remote tos) =
+    host.Tcp.command ip asRef asMut clone world s now (.SourceAddress remote tos) =
       ok { s with answer := some (.Source remote tos result) } ∧
     Rel ip E issSource view { s with answer := some (.Source remote tos result) }
       { h with answer := some (.source (addressOf remote) tos.val (result.map addressOf)) }
   maxSizes : ∀ now localAddress remote tos receive send,
     ip.max_sizes s.ip localAddress remote tos = ok (receive, send) →
-    host.TcpHost.command ip asRef asMut clone world s now (.MaxSizes localAddress remote tos) =
+    host.Tcp.command ip asRef asMut clone world s now (.MaxSizes localAddress remote tos) =
       ok { s with answer := some (.MaxSizes localAddress remote tos receive send) } ∧
     Rel ip E issSource view { s with answer := some (.MaxSizes localAddress remote tos receive send) }
       { h with answer := some (.maxSizes (addressOf localAddress) (addressOf remote)
         tos.val receive.val send.val) }
   advise : ∀ now a,
-    host.TcpHost.command ip asRef asMut clone world s now (.Advise a) =
+    host.Tcp.command ip asRef asMut clone world s now (.Advise a) =
       ok { s with pending := some a, answer := some (.Advised a) } ∧
     Rel ip E issSource view { s with pending := some a, answer := some (.Advised a) }
       { h with pending := some (adviceOf a), answer := some (.advised (adviceOf a)) }
@@ -183,7 +183,7 @@ structure Obligations (ip : endpoints.Ip P) (asRef : core.convert.AsRef B (Slice
       ok (iss, services) ∧ iss.val = (now.val * 250 + services.offset.val) % 2 ^ 32
   hashedIss : ∀ pair value now,
     (do
-      let offset ← host.TcpHost.iss_offset ip asRef asMut clone world s pair
+      let offset ← host.Tcp.iss_offset ip asRef asMut clone world s pair
       let (iss, _) ← host.Keyed.Insts.Fictionet_engine_tcpTypesServices.iss world
         (⟨value, offset⟩ : host.Keyed W) now
       ok iss.val) =

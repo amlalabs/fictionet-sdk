@@ -52,7 +52,7 @@ impl Services<Buf> for World {
     }
 }
 
-type EngineOf<const N: usize> = Tcp<Buf, World, 8, N, 1040, 65536, 1024, 64, 64, 64>;
+type EngineOf<const N: usize> = TcpConnection<Buf, World, 8, N, 1040, 65536, 1024, 64, 64, 64>;
 type Engine = EngineOf<160>;
 
 fn engine<const N: usize>(config: Config, iss: u32) -> Box<EngineOf<N>> {
@@ -906,10 +906,10 @@ fn invalid_settings_are_refused() {
     };
     assert!(Engine::new(edge, World { iss: 1 }).is_some());
     // The notice queue holds the room for input.
-    type Short = Tcp<Buf, World, 8, 160, 1040, 65536, 1024, 64, { USER_ROOM - 1 }, 64>;
+    type Short = TcpConnection<Buf, World, 8, 160, 1040, 65536, 1024, 64, { USER_ROOM - 1 }, 64>;
     assert!(Short::new(plain(), World { iss: 1 }).is_none());
     // A window of 2^32 octets is refused before anything is allocated.
-    type Huge = Tcp<Buf, World, 8, 160, 1040, 4_294_967_296, 67_108_864, 64, 64, 64>;
+    type Huge = TcpConnection<Buf, World, 8, 160, 1040, 4_294_967_296, 67_108_864, 64, 64, 64>;
     assert!(Huge::new(plain(), World { iss: 1 }).is_none());
     // The scoreboard holds every position in flight, and one word less does not.
     let fits = Config {
@@ -1584,12 +1584,12 @@ fn trailing_zeros_counts_low_clear_bits() {
 #[test]
 fn engine_and_items_are_small() {
     use core::mem::size_of;
-    type Small = Tcp<Buf, World, 8, 160, 1, 64, 1, 64, 64, 64>;
+    type Small = TcpConnection<Buf, World, 8, 160, 1, 64, 1, 64, 64, 64>;
     let engine = size_of::<Engine>();
     let segment = size_of::<Segment<Buf>>();
     let output = size_of::<IpOutput<Buf>>();
     let fx = size_of::<rules::Fx<Buf>>();
-    std::println!("Tcp {engine}, Segment {segment}, IpOutput {output}, Fx {fx}");
+    std::println!("TcpConnection {engine}, Segment {segment}, IpOutput {output}, Fx {fx}");
     assert_eq!(engine, size_of::<Small>());
     assert!(segment <= 256);
     assert!(output <= segment + 64);

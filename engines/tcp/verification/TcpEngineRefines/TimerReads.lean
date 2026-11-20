@@ -112,15 +112,15 @@ theorem usable_right_spec {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel tc t)
 /-- RFC 9293 section 3.8.6.1: a zero send window with text or a FIN waiting,
 nothing in flight (`TcpSpec.persisting`). -/
 theorem persisting_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
     (body : Body W s t) :
-    rules.Tcp.persisting W.asRef W.asMut W.clone W.services s = ok (TcpSpec.persisting t) := by
+    rules.TcpConnection.persisting W.asRef W.asMut W.clone W.services s = ok (TcpSpec.persisting t) := by
   have r := body.tcb
   obtain ⟨-, -, -, -, hlen, -⟩ := body.send
   have una : (s.tcb.snd_una.val : Int) = t.sndUna := r.sndUna
   have nxt : (s.tcb.snd_next.val : Int) = t.sndNext := r.sndNext
   have wnd : s.tcb.snd_window.val = t.sndWindow := r.sndWindow
-  unfold rules.Tcp.persisting TcpSpec.persisting
+  unfold rules.TcpConnection.persisting TcpSpec.persisting
   rw [sending_spec r, bind_ok, fin_none_spec r, r.closeQueued]
   have hu : decide (s.tcb.snd_una = s.tcb.snd_next) = decide (t.sndUna = t.sndNext) := by
     apply decide_eq_decide.mpr; rw [← una, ← nxt]
@@ -149,9 +149,9 @@ theorem persisting_spec (W : World B S)
 /-- RFC 9293 section 3.8.4: keep-alives only when nothing is queued or in
 flight in ESTABLISHED, CLOSE-WAIT or FIN-WAIT-2 (`TcpSpec.keepAliveEligible`). -/
 theorem keep_alive_eligible_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
     (body : Body W s t) :
-    rules.Tcp.keep_alive_eligible W.asRef W.asMut W.clone W.services s =
+    rules.TcpConnection.keep_alive_eligible W.asRef W.asMut W.clone W.services s =
       ok (TcpSpec.keepAliveEligible t) := by
   have r := body.tcb
   obtain ⟨-, -, -, -, hlen, -⟩ := body.send
@@ -174,20 +174,20 @@ theorem keep_alive_eligible_spec (W : World B S)
       intro h0
       have : s.unsent.val = 0 := by rw [h0]; rfl
       rw [hlen, h] at this; simp at this
-  unfold rules.Tcp.keep_alive_eligible TcpSpec.keepAliveEligible
+  unfold rules.TcpConnection.keep_alive_eligible TcpSpec.keepAliveEligible
   rw [← r.state, ← r.keepAlive]
   cases s.tcb.state <;> cases s.tcb.keep_alive <;> simp [state, hu, hn]
 
 /-- RFC 9293 section 3.8.3 (MUST-23): R2 for the head entry, the SYN's R2
 while the head is a SYN (`TcpSpec.r2For`). -/
 theorem r2_for_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
     (body : Body W s t) :
-    ∃ o, rules.Tcp.r2_for W.asRef W.asMut W.clone W.services s = ok o ∧
+    ∃ o, rules.TcpConnection.r2_for W.asRef W.asMut W.clone W.services s = ok o ∧
       o.map (·.val) = TcpSpec.r2For t := by
   have r := body.tcb
   obtain ⟨base, text, -, view, -⟩ := body.send
-  unfold rules.Tcp.r2_for TcpSpec.r2For
+  unfold rules.TcpConnection.r2_for TcpSpec.r2For
   rw [front_spec s.sent view.head, bind_ok]
   have entries := view.entries
   generalize t.outstanding = out at entries ⊢

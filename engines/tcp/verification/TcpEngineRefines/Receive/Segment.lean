@@ -42,7 +42,7 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-- The services value after a draw keeps the relation. -/
 theorem segment_mid_services {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (st : S) (h : W.Serves st) :
     Mid W { s with services := st } a t rel fx :=
@@ -57,9 +57,9 @@ theorem choice_reopen (c : control.Choice) : (choice c).reopenTimeWait = false :
 /-- RFC 9293 section 3.4.1: `draw_iss` is the world's number at the clock,
 placed at `2^32` (`drawnIss`). -/
 theorem draw_iss_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (serves : W.Serves s.services) :
-    ∃ iss st', rules.Tcp.draw_iss W.asRef W.asMut W.clone W.services s =
+    ∃ iss st', rules.TcpConnection.draw_iss W.asRef W.asMut W.clone W.services s =
         ok (iss, { s with services := st' }) ∧
       (iss.val : Int) = drawnIss W t ∧ 2 ^ 32 ≤ iss.val ∧ iss.val < 2 ^ 33 ∧ W.Serves st' := by
   obtain ⟨r0, st', hiss, hseq, hst⟩ := W.iss s.services s.tcb.now serves
@@ -76,7 +76,7 @@ theorem draw_iss_spec (W : World B S)
     rfl
   obtain ⟨z, hz, hzv⟩ := add_ok 4294967296#u64 (UScalar.cast .U64 r0) (by rw [hc]; simp; omega)
   refine ⟨z, st', ?_, ?_, ?_, ?_, hst⟩
-  · unfold rules.Tcp.draw_iss
+  · unfold rules.TcpConnection.draw_iss
     simp only [hiss, lift, hcyc, bind_ok]
     show (do
       let i3 ← 4294967296#u64 + UScalar.cast .U64 r0
@@ -108,7 +108,7 @@ theorem receiveSegment_synchronized (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : 
 
 /-- The reset reply, staged when there is one. -/
 theorem reset_reply_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
     (p : types.Segment B) (exact : PayloadExact W.view p.payload)
     (room : fx.length + (TcpSpec.resetReply (segment W.view p)).length ≤ 24) :
@@ -117,7 +117,7 @@ theorem reset_reply_mid (W : World B S)
         match o with
         | none => ok (false, s)
         | some reply => do
-          let s1 ← rules.Tcp.emit W.asRef W.asMut W.clone W.services s reply
+          let s1 ← rules.TcpConnection.emit W.asRef W.asMut W.clone W.services s reply
           ok (false, s1)) = ok (false, s') ∧
       Mid W s' a t [] (fx ++ TcpSpec.resetReply (segment W.view p)) := by
   obtain ⟨o, ho, hov⟩ := reset_reply_spec W p exact
@@ -148,19 +148,19 @@ theorem receive_segment_of (W : World B S)
       simp [TcpSpec.receiveSegment, ← hst, state, off, TcpSpec.quiet]
     rw [e] at room ⊢
     obtain ⟨s', h', m'⟩ := reset_reply_mid W mid p clip.2 room
-    exact ⟨s', by simp only [rules.Tcp.receive_segment, hs]; exact h', m'⟩
+    exact ⟨s', by simp only [rules.TcpConnection.receive_segment, hs]; exact h', m'⟩
   case Pending =>
     rw [hs] at hst
     have e : TcpSpec.receiveSegment t a.choice (segment W.view p) (drawnIss W t) ce =
         (t, [], false) := by
       simp [TcpSpec.receiveSegment, ← hst, state, off]
     rw [e]
-    exact ⟨s, by simp only [rules.Tcp.receive_segment, hs], by simpa using mid⟩
+    exact ⟨s, by simp only [rules.TcpConnection.receive_segment, hs], by simpa using mid⟩
   case SynSent =>
     rw [hs] at hst
     obtain ⟨s', h', m'⟩ := synSent s a n t fx p (drawnIss W t) ce mid ins (by omega) near
       (by rw [← hst]; rfl) clip fresh room
-    exact ⟨s', by simp only [rules.Tcp.receive_segment, hs]; exact h', m'⟩
+    exact ⟨s', by simp only [rules.TcpConnection.receive_segment, hs]; exact h', m'⟩
   case Listen =>
     rw [hs] at hst
     have lst : t.state = .listen := by rw [← hst]; rfl
@@ -173,7 +173,7 @@ theorem receive_segment_of (W : World B S)
       simp only [TcpSpec.receiveSegment, lst, off, Bool.false_eq_true, and_false, ↓reduceIte,
         reduceCtorEq]
       rfl
-    have rust : rules.Tcp.receive_segment W.asRef W.asMut W.clone W.services s p ce = (do
+    have rust : rules.TcpConnection.receive_segment W.asRef W.asMut W.clone W.services s p ce = (do
         let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.RST
         if b then ok (false, s)
         else
@@ -183,17 +183,17 @@ theorem receive_segment_of (W : World B S)
             match o with
             | none => ok (false, s)
             | some reply => do
-              let s1 ← rules.Tcp.emit W.asRef W.asMut W.clone W.services s reply
+              let s1 ← rules.TcpConnection.emit W.asRef W.asMut W.clone W.services s reply
               ok (false, s1)
           else
             let b2 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
             if b2 then do
-              let (iss, s1) ← rules.Tcp.draw_iss W.asRef W.asMut W.clone W.services s
-              let s2 ← rules.Tcp.take_syn W.asRef W.asMut W.clone W.services s1 p
-              let s3 ← rules.Tcp.start_syn W.asRef W.asMut W.clone W.services s2 iss true
+              let (iss, s1) ← rules.TcpConnection.draw_iss W.asRef W.asMut W.clone W.services s
+              let s2 ← rules.TcpConnection.take_syn W.asRef W.asMut W.clone W.services s1 p
+              let s3 ← rules.TcpConnection.start_syn W.asRef W.asMut W.clone W.services s2 iss true
               ok (false, s3)
             else ok (false, s)) := by
-      simp only [rules.Tcp.receive_segment, hs]
+      simp only [rules.TcpConnection.receive_segment, hs]
       try rfl
     rw [base] at room ⊢
     rw [rust, has_rst, bind_ok]
@@ -220,8 +220,8 @@ theorem receive_segment_of (W : World B S)
       refine ⟨s3, ?_, m3⟩
       simp only [hd, bind_ok]
       show (do
-        let s2 ← rules.Tcp.take_syn W.asRef W.asMut W.clone W.services { s with services := st' } p
-        let s3 ← rules.Tcp.start_syn W.asRef W.asMut W.clone W.services s2 iss true
+        let s2 ← rules.TcpConnection.take_syn W.asRef W.asMut W.clone W.services { s with services := st' } p
+        let s3 ← rules.TcpConnection.start_syn W.asRef W.asMut W.clone W.services s2 iss true
         ok (false, s3)) = _
       simp [h2, h3]
     · have sy : (segment W.view p).syn = false := by rw [segment_syn]; simpa using hy
@@ -235,7 +235,7 @@ theorem receive_segment_of (W : World B S)
     rw [receiveSegment_synchronized t a.choice _ _ ce off both.1 both.2] at room ⊢
     obtain ⟨s', h', m'⟩ := sync s a n t fx p ce mid ins (by omega) near both.1 both.2 clip fresh
       room
-    exact ⟨s', by simp only [rules.Tcp.receive_segment, hs]; exact h', m'⟩
+    exact ⟨s', by simp only [rules.TcpConnection.receive_segment, hs]; exact h', m'⟩
 
 /-! ## `segment` -/
 
@@ -284,7 +284,7 @@ theorem drawnIss_cycle (W : World B S) (t : TcpSpec.Tcb) :
 
 /-- The source route an arrival leaves (`stepCore`'s `.segment`). -/
 theorem route_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (o : Option types.Route) :
     Mid W { s with tcb := { s.tcb with source_route := o } } a
@@ -295,7 +295,7 @@ theorem route_mid (W : World B S)
 /-- RFC 9293 section 3.8.4 (`stepCore`'s `.segment`): an arrival restarts the
 keep-alive count and clock. -/
 theorem keep_reset_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {u : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a u rel fx)
     (v : Nat) (hv : u.now = v) :
     ∃ tc, control.Tcb.set_deadline
@@ -357,12 +357,12 @@ theorem keep_reset_mid (W : World B S)
 (`TcpSpec.holdAcks`). -/
 theorem hold_finish (W : World B S)
     (hold : HoldAcksMoreContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {n : Nat} {u : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a u [] fx)
     (ins : Inside a.choice n u) (refresh more : Bool)
     (defer : (TcpSpec.holdAcks more (u, fx, refresh)).1.deferredSegments.length ≤ DEFER.val) :
     ∃ s' fx', (do
-        let s4 ← rules.Tcp.hold_acks W.asRef W.asMut W.clone W.services s more
+        let s4 ← rules.TcpConnection.hold_acks W.asRef W.asMut W.clone W.services s more
         ok (refresh, s4)) = ok ((TcpSpec.holdAcks more (u, fx, refresh)).2.2, s') ∧
       (TcpSpec.holdAcks more (u, fx, refresh)).2.1 =
         (if more then [] else TcpSpec.released u) ++ fx' ∧
@@ -379,14 +379,14 @@ theorem hold_finish (W : World B S)
       by simpa [TcpSpec.holdAcks_false] using m'⟩
 
 /-- The engine's test for taking the arrival's return route. -/
-def routeCond (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+def routeCond (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (x : types.Arrival B) : Bool :=
   (decide ¬s.tcb.route_from_user = true &&
     (core.option.Option.is_some x.return_route ||
       decide (state s.tcb.state = state types.State.Listen)))
 
 /-- The source route the engine keeps after an arrival. -/
-def routeOf (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+def routeOf (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (x : types.Arrival B) : Option types.Route :=
   if routeCond s x = true then x.return_route else s.tcb.source_route
 
@@ -409,7 +409,7 @@ def scaleLog (a : TcpSpec.Arrival) : List TcpSpec.Effect :=
     [TcpSpec.Effect.scaleClamped (a.segment.windowScale.getD 0)] else []
 
 theorem routeCond_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (x : types.Arrival B) :
     routeCond s x = (!t.routeFromUser &&
       ((arrival W.view x).returnRoute.isSome || t.state == .listen)) := by
@@ -438,37 +438,37 @@ theorem arrivalHold_valid (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (a : TcpSpec.Ar
   rfl
 
 /-- The scale notice `segment` stages (RFC 7323 section 2.3). -/
-def scaleStep (W : World B S) (s1 : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (o1 : Option U8) : Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :=
+def scaleStep (W : World B S) (s1 : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (o1 : Option U8) : Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :=
   match o1 with
   | none => ok s1
   | some shift =>
     if shift > 14#u8 then
-      rules.Tcp.tell W.asRef W.asMut W.clone W.services s1 (types.Notice.ScaleClamped shift)
+      rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s1 (types.Notice.ScaleClamped shift)
     else ok s1
 
 /-- The end of `segment`: the keep-alive reset, then the batch. -/
 def segTail (W : World B S) (x : types.Arrival B)
-    (rs : Bool × Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-    Result (Bool × Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) := do
+    (rs : Bool × TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    Result (Bool × TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) := do
   let tc ← control.Tcb.set_deadline
     { rs.2.tcb with keep_probes := 0#u64, last_received := rs.2.tcb.now } control.KEEP none
-  let s4 ← rules.Tcp.hold_acks W.asRef W.asMut W.clone W.services { rs.2 with tcb := tc } x.more
+  let s4 ← rules.TcpConnection.hold_acks W.asRef W.asMut W.clone W.services { rs.2 with tcb := tc } x.more
   ok (rs.1, s4)
 
 /-- `segment` past its quiet and envelope tests. -/
 theorem segment_valid_eq (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (x : types.Arrival B)
-    (hq : rules.Tcp.quiet W.asRef W.asMut W.clone W.services s = ok false)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (x : types.Arrival B)
+    (hq : rules.TcpConnection.quiet W.asRef W.asMut W.clone W.services s = ok false)
     (hv : TcpSpec.validEnvelope (arrival W.view x) = true) :
-    rules.Tcp.segment W.asRef W.asMut W.clone W.services s x = (do
-      let s1 ← rules.Tcp.update_path W.asRef W.asMut W.clone W.services
+    rules.TcpConnection.segment W.asRef W.asMut W.clone W.services s x = (do
+      let s1 ← rules.TcpConnection.update_path W.asRef W.asMut W.clone W.services
         { s with tcb := { s.tcb with source_route := routeOf s x } } s.tcb.path_mtu
       let o1 ← rules.syn_scale x.segment
       let s2 ← scaleStep W s1 o1
-      let rs ← rules.Tcp.receive_segment W.asRef W.asMut W.clone W.services s2 x.segment x.ce
+      let rs ← rules.TcpConnection.receive_segment W.asRef W.asMut W.clone W.services s2 x.segment x.ce
       segTail W x rs) := by
-  simp only [rules.Tcp.segment, hq, valid_envelope_spec W x, hv, bind_ok, Bool.false_eq_true,
+  simp only [rules.TcpConnection.segment, hq, valid_envelope_spec W x, hv, bind_ok, Bool.false_eq_true,
     ↓reduceIte, state_eq_spec]
   unfold routeOf routeCond
   split <;> simp_all <;> rfl
@@ -476,7 +476,7 @@ theorem segment_valid_eq (W : World B S)
 /-- The scale log: `syn_scale` and a notice past shift 14. -/
 theorem scale_mid (W : World B S)
     (scale : SynScaleContract W)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] []) (x : types.Arrival B) :
     ∃ o1 s2, rules.syn_scale x.segment = ok o1 ∧
       scaleStep W s o1 = ok s2 ∧
@@ -517,9 +517,9 @@ theorem segment_of (W : World B S)
         [] := by
       simp [TcpSpec.guardedRelease, TcpSpec.quietBlocked, hb]
     rw [hg, hr]
-    exact ⟨s, [], by simp [rules.Tcp.segment, hq, hb], rfl, mid⟩
+    exact ⟨s, [], by simp [rules.TcpConnection.segment, hq, hb], rfl, mid⟩
   have hb' : t.quietUntil.any (fun d => decide (t.now < d)) = false := by simpa using hb
-  have hq' : rules.Tcp.quiet W.asRef W.asMut W.clone W.services s = ok false := by rw [hq, hb']
+  have hq' : rules.TcpConnection.quiet W.asRef W.asMut W.clone W.services s = ok false := by rw [hq, hb']
   have hg : TcpSpec.guardedCore t a.choice (.segment (arrival W.view x) (drawnIss W t)) =
       TcpSpec.holdAcks x.more
         (TcpSpec.arrivalHold t a.choice (arrival W.view x) (drawnIss W t)) := by
@@ -541,7 +541,7 @@ theorem segment_of (W : World B S)
     obtain ⟨s', fx', h', e', m'⟩ := hold_finish W hold mid ins false x.more defer
     refine ⟨s', fx', ?_, e', m'⟩
     have hv' : TcpSpec.validEnvelope (arrival W.view x) = false := by simpa using hv
-    simp only [rules.Tcp.segment, hq', valid_envelope_spec W x, hv', bind_ok, Bool.false_eq_true,
+    simp only [rules.TcpConnection.segment, hq', valid_envelope_spec W x, hv', bind_ok, Bool.false_eq_true,
       ↓reduceIte]
     exact h'
   -- The route.
@@ -627,15 +627,15 @@ theorem drawnIss_fresh (W : World B S) (t : TcpSpec.Tcb) :
 
 /-- An input from IP whose core quiet time never blocks. -/
 theorem below_unblocked (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (x : types.Below B) (ev : TcpSpec.Event)
     (blk : TcpSpec.blockable ev = false)
-    (core : ∃ s', rules.Tcp.below_core W.asRef W.asMut W.clone W.services s x =
+    (core : ∃ s', rules.TcpConnection.below_core W.asRef W.asMut W.clone W.services s x =
         ok ((TcpSpec.stepCore t a.choice ev).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t a.choice ev).1 (TcpSpec.releasedBy t a.choice ev)
         (TcpSpec.stepCore t a.choice ev).2.1)
     (hr : TcpSpec.releasedBy t a.choice ev = []) :
-    ∃ s' fx, rules.Tcp.below_core W.asRef W.asMut W.clone W.services s x =
+    ∃ s' fx, rules.TcpConnection.below_core W.asRef W.asMut W.clone W.services s x =
         ok ((TcpSpec.guardedCore t a.choice ev).2.2, s') ∧
       (TcpSpec.guardedCore t a.choice ev).2.1 = TcpSpec.guardedRelease t a.choice ev ++ fx ∧
       Mid W s' a (TcpSpec.guardedCore t a.choice ev).1 (TcpSpec.guardedRelease t a.choice ev) fx := by
@@ -690,7 +690,7 @@ theorem below_core_all (W : World B S)
         exact defer'.trans mid.frame.deferFits)
     rw [harr] at h' e' m'
     refine ⟨s', fx, ?_, e', m'⟩
-    simp only [rules.Tcp.below_core, hp, bind_ok]
+    simp only [rules.TcpConnection.below_core, hp, bind_ok]
     exact h'
   | Icmp e =>
     exact below_unblocked W _ _ rfl (icmp_core W a.choice mid rcv e) rfl
@@ -708,7 +708,7 @@ theorem below_core_all (W : World B S)
       simp only [TcpSpec.stepCore]
       split_ifs <;> rfl
     refine below_unblocked W (.ProbePath m) (.probePath m.val) rfl ⟨s', ?_, ?_⟩ rfl
-    · simp only [rules.Tcp.below_core, lift, bind_ok]
+    · simp only [rules.TcpConnection.below_core, lift, bind_ok]
       rw [show (UScalar.cast .U64 m : U64) = i from rfl, h', hf]
       simp only [bind_ok]
     · exact m'
@@ -720,7 +720,7 @@ theorem below_core_all (W : World B S)
 /-- RFC 9293 section 3.10.7.3: a SYN without an ACK in SYN-SENT moves to
 SYN-RECEIVED, as an active open. -/
 theorem syn_received_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {u : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a u rel fx)
     (sent : u.state = .synSent) :
     Mid W { s with tcb := { s.tcb with state := .SynReceived, passive := false } } a
@@ -740,7 +740,7 @@ SND.NXT is SND.UNA + 1 and the ACK reaches it), and the state is
 ESTABLISHED, or FIN-WAIT-1 with a CLOSE queued. The queue's entries carry
 no text (`nodata`), so the retained text stays. -/
 theorem handshake_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {v : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a v [] fx)
     (sent : v.state = .synSent)
     (chain : TcpSpec.SendReach.Chain v.sndUna v.sndNext v.outstanding) (hhi : v.sndNext < 2 ^ 64)
@@ -1097,7 +1097,7 @@ theorem receive_syn_sent_text (W : World B S)
     (retx : RetransmitHeadContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (fin : FinishHandshakeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (data : ReceiveDataContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (n : Nat) (t : TcpSpec.Tcb) (fx : List TcpSpec.Effect) (p : types.Segment B) (iss : Int)
     (ce : Bool) (text : t.SynText)
     (mid : Mid W s a t [] fx) (ins : Inside a.choice n t) (few : n + 1 ≤ TcpSpec.innerSlack)
@@ -1105,7 +1105,7 @@ theorem receive_syn_sent_text (W : World B S)
     (sent : t.state = .synSent) (clip : Clipped W.view p) (fresh : Fresh t)
     (room : fx.length + (TcpSpec.receiveSegment t a.choice (segment W.view p) iss ce).2.1.length
       ≤ 24) :
-    ∃ s', rules.Tcp.receive_syn_sent W.asRef W.asMut W.clone W.services s p =
+    ∃ s', rules.TcpConnection.receive_syn_sent W.asRef W.asMut W.clone W.services s p =
         ok ((TcpSpec.receiveSegment t a.choice (segment W.view p) iss ce).2.2, s') ∧
       Mid W s' a (TcpSpec.receiveSegment t a.choice (segment W.view p) iss ce).1 []
         (fx ++ (TcpSpec.receiveSegment t a.choice (segment W.view p) iss ce).2.1) := by
@@ -1130,7 +1130,7 @@ theorem receive_syn_sent_text (W : World B S)
       if p.flags.val.testBit 4 = true then some (seq p.ack) else none := by
     by_cases h : p.flags.val.testBit 4 = true <;> simp [TcpSpec.Segment.ack, segment, flags, h]
   rw [hAck] at room ⊢
-  unfold rules.Tcp.receive_syn_sent
+  unfold rules.TcpConnection.receive_syn_sent
   simp only [has_ack, hack, bind_ok]
   by_cases hb : p.flags.val.testBit 4 = true
   swap
@@ -1320,7 +1320,7 @@ theorem stepCore_accept (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (iss : Int) (P : 
 
 /-- `accept` moves the engine to LISTEN with the SYN taken out. -/
 theorem accept_listen_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] []) (pend : t.state = .pending) :
     ∃ tt, control.Tcb.set_deadline { s.tcb with state := .Listen, passive := true }
         control.PENDING none = ok { s.tcb with state := .Listen, passive := true, timers := tt } ∧
@@ -1386,15 +1386,15 @@ theorem accept_listen_mid (W : World B S)
 
 /-- `receive_segment` in LISTEN on a SYN with no RST and no ACK. -/
 theorem receive_segment_listen_syn (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (p : types.Segment B)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (p : types.Segment B)
     (ce : Bool) (hs : s.tcb.state = .Listen) (hr : p.flags.val.testBit 2 = false)
     (ha : p.flags.val.testBit 4 = false) (hy : p.flags.val.testBit 1 = true) :
-    rules.Tcp.receive_segment W.asRef W.asMut W.clone W.services s p ce = (do
-      let (iss, s1) ← rules.Tcp.draw_iss W.asRef W.asMut W.clone W.services s
-      let s2 ← rules.Tcp.take_syn W.asRef W.asMut W.clone W.services s1 p
-      let s3 ← rules.Tcp.start_syn W.asRef W.asMut W.clone W.services s2 iss true
+    rules.TcpConnection.receive_segment W.asRef W.asMut W.clone W.services s p ce = (do
+      let (iss, s1) ← rules.TcpConnection.draw_iss W.asRef W.asMut W.clone W.services s
+      let s2 ← rules.TcpConnection.take_syn W.asRef W.asMut W.clone W.services s1 p
+      let s3 ← rules.TcpConnection.start_syn W.asRef W.asMut W.clone W.services s2 iss true
       ok (false, s3)) := by
-  simp only [rules.Tcp.receive_segment, hs, has_rst, has_ack, has_syn, hr, ha, hy, bind_ok,
+  simp only [rules.TcpConnection.receive_segment, hs, has_rst, has_ack, has_syn, hr, ha, hy, bind_ok,
     Bool.false_eq_true, ↓reduceIte]
 
 /-- RFC 9293 section 3.10.1 (`accept`), for a TCB whose PENDING SYN is a
@@ -1404,10 +1404,10 @@ PENDING connection with no SYN closes; otherwise the SYN is processed as
 in LISTEN with the drawn ISS (`ListenSynContract`). -/
 theorem accept_pending (W : World B S)
     (listenSyn : ListenSynContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (n : Nat) (t : TcpSpec.Tcb) (shape : t.PendingSyn)
     (mid : Mid W s a t [] []) (ins : Inside a.choice n t) (few : n + 4 ≤ TcpSpec.innerSlack) :
-    ∃ s', rules.Tcp.accept W.asRef W.asMut W.clone W.services s =
+    ∃ s', rules.TcpConnection.accept W.asRef W.asMut W.clone W.services s =
         ok ((TcpSpec.guardedCore t a.choice (.accept (drawnIss W t))).2.2, s') ∧
       Mid W s' a (TcpSpec.guardedCore t a.choice (.accept (drawnIss W t))).1 []
         (TcpSpec.guardedCore t a.choice (.accept (drawnIss W t))).2.1 := by
@@ -1417,7 +1417,7 @@ theorem accept_pending (W : World B S)
   · have hg : TcpSpec.guardedCore t a.choice (.accept (drawnIss W t)) = (t, [], false) := by
       simp [TcpSpec.guardedCore, TcpSpec.quietBlocked, hb]
     rw [hg]
-    exact ⟨s, by simp [rules.Tcp.accept, hq, hb], mid⟩
+    exact ⟨s, by simp [rules.TcpConnection.accept, hq, hb], mid⟩
   have hb' : t.quietUntil.any (fun d => decide (t.now < d)) = false := by simpa using hb
   have hg : TcpSpec.guardedCore t a.choice (.accept (drawnIss W t)) =
       TcpSpec.stepCore t a.choice (.accept (drawnIss W t)) := by
@@ -1438,7 +1438,7 @@ theorem accept_pending (W : World B S)
     obtain ⟨s', hs, -, hm⟩ := fail_mid W mid .Invalid (by simp)
     have hneT : core.cmp.PartialEq.ne.trait_default types.State.Insts.CoreCmpPartialEqState
         s.tcb.state types.State.Pending = ok true := by rw [hne]; simp [pend]
-    exact ⟨s', by simp [rules.Tcp.accept, hq, hb', hneT, hs], by simpa [error] using hm⟩
+    exact ⟨s', by simp [rules.TcpConnection.accept, hq, hb', hneT, hs], by simpa [error] using hm⟩
   have hneF : core.cmp.PartialEq.ne.trait_default types.State.Insts.CoreCmpPartialEqState
       s.tcb.state types.State.Pending = ok false := by rw [hne, pend]; rfl
   have hret0 := mid.body.retained
@@ -1450,13 +1450,13 @@ theorem accept_pending (W : World B S)
       simp [TcpSpec.stepCore, pend, hret0]
     rw [e]
     have hs0 : ({ s with retained_syn := none } :
-        Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) = s := by
+        TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) = s := by
       rw [← hso]
     obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound
     obtain ⟨s2, h2, -, m2⟩ := fail_mid W m1 .Invalid (by simp)
     obtain ⟨s3, h3, -, m3⟩ := tell_mid W m2 .Reset (by simp)
     refine ⟨s3, ?_, by simpa [error, notice] using m3⟩
-    simp only [rules.Tcp.accept, hq, hb', hneF, hso, core.option.Option.take,
+    simp only [rules.TcpConnection.accept, hq, hb', hneF, hso, core.option.Option.take,
       Aeneas.Std.uncurry, bind_ok, Bool.false_eq_true, ↓reduceIte]
     rw [hs0]
     simp only [h1, h2, h3, bind_ok]
@@ -1485,16 +1485,16 @@ theorem accept_pending (W : World B S)
       rw [hak] at this
       simpa using this.symm
     have fy : syn.flags.val.testBit 1 = true := by rw [← segment_syn W.view syn]; exact hsy
-    simp only [rules.Tcp.accept, hq, hb', hneF, hso, core.option.Option.take,
+    simp only [rules.TcpConnection.accept, hq, hb', hneF, hso, core.option.Option.take,
       Aeneas.Std.uncurry, bind_ok, Bool.false_eq_true, ↓reduceIte, h1]
     rw [receive_segment_listen_syn W _ syn false rfl fr fa fy]
     simp only [hd, bind_ok]
     show (do
-      let s2 ← rules.Tcp.take_syn W.asRef W.asMut W.clone W.services
+      let s2 ← rules.TcpConnection.take_syn W.asRef W.asMut W.clone W.services
         { { s with
               tcb := { s.tcb with state := .Listen, passive := true, timers := tt }
               retained_syn := none } with services := st' } syn
-      let s3 ← rules.Tcp.start_syn W.asRef W.asMut W.clone W.services s2 iss true
+      let s3 ← rules.TcpConnection.start_syn W.asRef W.asMut W.clone W.services s2 iss true
       ok (false, s3)) = _
     simp [h4, h5]
 

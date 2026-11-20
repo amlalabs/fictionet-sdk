@@ -51,7 +51,7 @@ theorem fin_option_at {o : Option U64} {q : Option Int} (next : U64) (n : Int)
     · intro h; apply UScalar.eq_of_val_eq; omega
 
 theorem fin_held_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (o : Option U64) (q : Option Int)
     (h : ∀ z, q = some z ↔ ∃ x, o = some x ∧ rpos x z) :
@@ -62,7 +62,7 @@ theorem fin_held_mid (W : World B S)
   exact mid_tcb mid r k (SendShape.keep k rfl)
 
 theorem fin_end_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) :
     Mid W { s with tcb := { s.tcb with end_sent := true } } a { t with endSent := true } rel fx := by
   have r : TcbRel { s.tcb with end_sent := true } { t with endSent := true } :=
@@ -75,12 +75,12 @@ sides: `receive_fin` returns normally, its ACK need is the spec's, and the
 engine after it is the spec TCB after it, with the end-of-stream notice
 staged when the spec emits it, for every segment. -/
 theorem receive_fin_room (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (pos : Positions t) (p : types.Segment B)
     (exact : PayloadExact W.view p.payload)
     (room : (fx ++ (TcpSpec.receiveFin t (segment W.view p)).2.1).length ≤ 24) :
-    ∃ need s', rules.Tcp.receive_fin W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
+    ∃ need s', rules.TcpConnection.receive_fin W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
       ackNeed need = (TcpSpec.receiveFin t (segment W.view p)).2.2 ∧
       Mid W s' a (TcpSpec.receiveFin t (segment W.view p)).1 rel
         (fx ++ (TcpSpec.receiveFin t (segment W.view p)).2.1) := by
@@ -190,7 +190,7 @@ theorem receive_fin_room (W : World B S)
     constructor
     · intro h; rw [h]; rfl
     · intro h; apply UScalar.eq_of_val_eq; exact h
-  unfold rules.Tcp.receive_fin
+  unfold rules.TcpConnection.receive_fin
   simp only [has_syn, has_fin, bind_ok, bit_ok, hi, hf, hn, hp, hw, readable_state,
     r.state, in_window_ok s.tcb.rcv_next honored position (by omega), hcond]
   conv in (if fresh = true then _ else _) =>
@@ -280,11 +280,11 @@ theorem receiveFin_effects (t : TcpSpec.Tcb) (p : TcpSpec.Segment) :
 
 /-- `receive_fin_room` with room for one staged effect. -/
 theorem receive_fin_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (pos : Positions t) (room : fx.length < 24) (p : types.Segment B)
     (exact : PayloadExact W.view p.payload) :
-    ∃ need s', rules.Tcp.receive_fin W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
+    ∃ need s', rules.TcpConnection.receive_fin W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
       ackNeed need = (TcpSpec.receiveFin t (segment W.view p)).2.2 ∧
       Mid W s' a (TcpSpec.receiveFin t (segment W.view p)).1 rel
         (fx ++ (TcpSpec.receiveFin t (segment W.view p)).2.1) :=

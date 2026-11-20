@@ -33,15 +33,15 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 /-- RFC 9293 section 3.4.3: the engine's quiet test is the spec's, below the
 horizon (a stored deadline stops at `far`, beyond every clock value). -/
 theorem quiet_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (clock : t.now < TcpSpec.horizon) :
-    rules.Tcp.quiet W.asRef W.asMut W.clone W.services s =
+    rules.TcpConnection.quiet W.asRef W.asMut W.clone W.services s =
       ok (t.quietUntil.any (fun d => decide (t.now < d))) := by
   have hq := r.quietUntil
   have now : s.tcb.now.val = t.now := r.now
   have big : TcpSpec.horizon < far := by unfold TcpSpec.horizon far; decide
   unfold stored at hq
-  unfold rules.Tcp.quiet
+  unfold rules.TcpConnection.quiet
   cases hs : s.tcb.quiet_until <;> cases ht : t.quietUntil <;> rw [hs, ht] at hq <;>
     simp only [Option.map_none, Option.map_some, reduceCtorEq, Option.some.injEq] at hq
   · rfl
@@ -67,7 +67,7 @@ theorem valid_envelope_spec (W : World B S) (a : types.Arrival B) :
 
 /-- The relation in the middle of an event moves to a new retained SYN. -/
 theorem retain_mid {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (x : Option (types.Segment B)) (exact : ∀ y, x = some y → PayloadExact W.view y.payload)
     (formed : ∀ y, x = some y → Formed W.view (payloadOctets y.payload)) :
@@ -99,7 +99,7 @@ def pendingTcb (t : TcpSpec.Tcb) (syn : TcpSpec.Segment) (wait : Nat) : TcpSpec.
 /-- A request taken in CLOSED: PENDING, the deadline at now + wait, the SYN
 kept, "request" told. -/
 theorem request_taken_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] []) (closed : t.state = .closed)
     (syn : types.Arrival B) (wait : U64)
     (exact : PayloadExact W.view syn.segment.payload)
@@ -108,7 +108,7 @@ theorem request_taken_mid (W : World B S)
         let «at» ← control.later s.tcb.now wait
         let tc ← control.Tcb.set_deadline { s.tcb with state := types.State.Pending }
           control.PENDING (some «at»)
-        let self1 ← rules.Tcp.tell W.asRef W.asMut W.clone W.services
+        let self1 ← rules.TcpConnection.tell W.asRef W.asMut W.clone W.services
           { s with tcb := tc, retained_syn := some syn.segment } types.Notice.Request
         ok (false, self1)) = ok (false, s') ∧
       Mid W s' a (pendingTcb t (segment W.view syn.segment) wait.val) [] [.request] := by
@@ -179,20 +179,20 @@ theorem request_taken_mid (W : World B S)
 quiet time: `request` on the SYN as the engine holds it after the clip,
 Mid -> Mid against the guarded core. -/
 theorem request_arm (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (syn : types.Arrival B) (wait : U64)
     (exact : PayloadExact W.view syn.segment.payload)
     (formed : Formed W.view (payloadOctets syn.segment.payload)) :
     let e := TcpSpec.Event.request (arrival W.view syn) wait.val
-    ∃ s', rules.Tcp.request W.asRef W.asMut W.clone W.services s syn wait =
+    ∃ s', rules.TcpConnection.request W.asRef W.asMut W.clone W.services s syn wait =
         ok ((TcpSpec.guardedCore t c e).2.2, s') ∧
       Mid W s' a (TcpSpec.guardedCore t c e).1 (TcpSpec.guardedRelease t c e)
         (TcpSpec.guardedCore t c e).2.1 := by
   intro e
   have r := mid.body.tcb
   have clock := mid.body.clock
-  unfold rules.Tcp.request
+  unfold rules.TcpConnection.request
   rw [quiet_spec W s r clock, bind_ok]
   simp only [e, TcpSpec.guardedCore, TcpSpec.guardedRelease, TcpSpec.quietBlocked]
   by_cases blocked : t.quietUntil.any (fun d => decide (t.now < d)) = true
@@ -240,12 +240,12 @@ quiet time: the `.request` command, Mid -> Mid against the guarded core.
 `command_core` clips the SYN's payload first (`payload_normalize_exact`),
 which keeps its octets, so the arrival means the same. -/
 theorem request_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (syn : types.Arrival B) (wait : U64)
     (_exact : PayloadExact W.view syn.segment.payload) :
     let e := TcpSpec.Event.request (arrival W.view syn) wait.val
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.Request syn wait) =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.Request syn wait) =
         ok ((TcpSpec.guardedCore t c e).2.2, s') ∧
       Mid W s' a (TcpSpec.guardedCore t c e).1 (TcpSpec.guardedRelease t c e)
         (TcpSpec.guardedCore t c e).2.1 := by
@@ -257,7 +257,7 @@ theorem request_core (W : World B S)
   have h0 := request_arm W c mid { syn with segment := { syn.segment with payload := p } } wait hx
     hf
   simp only [ha] at h0
-  simp only [e, rules.Tcp.command_core, hp, bind_ok]
+  simp only [e, rules.TcpConnection.command_core, hp, bind_ok]
   exact h0
 
 #print axioms quiet_spec

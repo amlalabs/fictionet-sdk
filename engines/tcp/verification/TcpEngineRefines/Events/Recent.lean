@@ -21,15 +21,15 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-- `rcv_lift` is the spec's `liftSeq` around RCV.NXT, as a receive position. -/
 theorem rcv_lift_rpos_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (rcvBound : 0 ≤ t.rcvNext ∧ t.rcvNext + 2 ^ 32 < 2 ^ 63) (w : U32) :
-    ∃ x, rules.Tcp.rcv_lift W.asRef W.asMut W.clone W.services s w = ok x ∧
+    ∃ x, rules.TcpConnection.rcv_lift W.asRef W.asMut W.clone W.services s w = ok x ∧
       rpos x (TcpSpec.liftSeq t.rcvNext (seq w)) := by
   have hr := r.rcvNext
   unfold rpos at hr
   obtain ⟨x, hx, hxv⟩ := TableProofs.ok_of_spec
     (lift_seq_spec s.tcb.rcv_next w (by omega) (by omega))
-  refine ⟨x, by unfold rules.Tcp.rcv_lift; exact hx, ?_⟩
+  refine ⟨x, by unfold rules.TcpConnection.rcv_lift; exact hx, ?_⟩
   unfold rpos
   rw [hxv, hr]
   have h := liftSeq_shift t.rcvNext (seq w)

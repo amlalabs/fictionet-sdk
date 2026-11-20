@@ -36,7 +36,7 @@ theorem flatMap_data_length (l : List TcpSpec.Sent) :
 
 /-- The ranges retain at most the unsent octets and the octets in flight. -/
 theorem retained_le (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
     (body : Body W s t)
     (chain : TcpSpec.SendReach.Chain t.sndUna t.sndNext t.outstanding) :
     s.ranges.gathered.val ≤ s.ranges.bytes.val ∧
@@ -55,7 +55,7 @@ theorem retained_le (W : World B S)
 /-- Under the spec's SEND guard, `Ranges::push` takes the write, and the
 retained count plus the write fits a `u64`. -/
 theorem write_fits (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
     (body : Body W s t)
     (chain : TcpSpec.SendReach.Chain t.sndUna t.sndNext t.outstanding) (size : Nat)
     (guard : t.unsent.length + (t.sndNext - t.sndUna).toNat + size ≤ t.sendCapacity) :

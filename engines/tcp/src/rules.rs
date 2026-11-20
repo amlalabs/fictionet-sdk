@@ -7,7 +7,7 @@
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::rtt::{Tcp as Estimator, TcpSample};
 
-use crate::Tcp;
+use crate::TcpConnection;
 use crate::control::{
     ACK_DUE, APPLICATION, CYCLE, HALF, KEEP, LARGEST_WINDOW, OVERRIDE, PENDING, PROBE,
     RECEIVE_BASE, RETRANSMIT, TIME_WAIT, Tcb, at_or_after, chosen_threshold, congestion_timeout,
@@ -233,7 +233,7 @@ impl<
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     // ---- Effects of the transition under way.
 

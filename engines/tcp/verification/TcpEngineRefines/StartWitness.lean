@@ -6,7 +6,7 @@ import TcpEngineRefines.WorldWitness
 `Config::default()` (the spec's default settings, lib.rs) with the sizes the
 Rust tests use (8 write ranges, 160 queue entries, 1040 SACK words, a 65536
 octet window, 64 places in each output queue and 64 deferred segments) is
-one `valid` accepts. By `starts`, the translated `Tcp::new` then returns an
+one `valid` accepts. By `starts`, the translated `TcpConnection::new` then returns an
 engine related by `Rel` to the machine's start, and that start meets
 `init`: `Rel` holds at the state every run of the machine begins from, in
 the world of any ISS source and pair (`start_rel`).
@@ -66,11 +66,11 @@ theorem default_accepts (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
   (config_iff (plainWorld src pair) 64#usize 64#usize 160#usize defaultConfig testSizes rfl rfl rfl
     rfl).mp default_accepted
 
-/-- `Rel` holds at the machine's start: the translated `Tcp::new` of the
+/-- `Rel` holds at the machine's start: the translated `TcpConnection::new` of the
 default configuration returns an engine related to `startOf` of it, and
 that start meets the machine's `init`, for any ISS source and pair. -/
 theorem start_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
-    ∃ s, Tcp.new 8#usize 160#usize 1040#usize 65536#usize 1024#usize 64#usize 64#usize 64#usize
+    ∃ s, TcpConnection.new 8#usize 160#usize 1040#usize 65536#usize 1024#usize 64#usize 64#usize 64#usize
         sliceRef sliceMut sliceClone (plainServices src pair) defaultConfig () = ok (some s) ∧
       Rel (plainWorld src pair) s
         (startOf (plainWorld src pair) 64#usize 64#usize 160#usize defaultConfig) ∧

@@ -20,7 +20,7 @@ Premises beyond `Mid`: the spec's send-side invariant `SendReach.Side`
 (no FIN is outstanding before ours, the flight and the reported ranges are
 bounded), SND.UNA + SND.WND below 2^64 and the window shift at most 14
 (`Positions`), and the scoreboard's size covering the largest flight
-(`Body.sackFits`, which `Tcp::new` checks).
+(`Body.sackFits`, which `TcpConnection::new` checks).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -64,12 +64,12 @@ theorem fin_state_spec (x : types.State) :
 /-- RFC 9293 sections 3.6 and 3.10.4: `send_fin` is `TcpSpec.sendFin`, in
 the middle of an event. -/
 theorem send_fin_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     {SS Y D : Nat} (side : TcpSpec.SendReach.Side SS Y D t)
     (fits : t.sndUna + (t.sndWindow : Int) < 2 ^ 64) (scale : t.receiveScale ≤ 14)
     (room : fx.length < 24) :
-    ∃ s', rules.Tcp.send_fin W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.send_fin W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.sendFin t).1 rel (fx ++ (TcpSpec.sendFin t).2) := by
   have b := mid.body
   have sackFits := b.sackFits
@@ -77,7 +77,7 @@ theorem send_fin_mid (W : World B S)
   have hready := fin_ready_spec W s t b fits
   cases hf : TcpSpec.finReady t
   · refine ⟨s, ?_, ?_⟩
-    · unfold rules.Tcp.send_fin; simp only [hready, hf, bind_ok, Bool.false_eq_true, ↓reduceIte]
+    · unfold rules.TcpConnection.send_fin; simp only [hready, hf, bind_ok, Bool.false_eq_true, ↓reduceIte]
     · simp only [TcpSpec.sendFin, hf, Bool.false_eq_true, ↓reduceIte, List.append_nil]
       exact mid
   have holds := finReady_holds hf
@@ -229,7 +229,7 @@ theorem send_fin_mid (W : World B S)
     have hseg' := hseg
     have hemit' := hemit
     simp only [e, tc] at hpush' hseg' hemit'
-    unfold rules.Tcp.send_fin
+    unfold rules.TcpConnection.send_fin
     simp only [hready, hf, bind_ok, ↓reduceIte, hi]
     split <;> rename_i heq <;> simp only [heq, ok.injEq] at hst <;> subst hst <;>
       simp [hpush', hseg', hemit']

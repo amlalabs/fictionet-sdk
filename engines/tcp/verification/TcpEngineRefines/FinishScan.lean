@@ -51,10 +51,10 @@ theorem bare_ack_spec (W : World B S) (p : types.Segment B) (exact : PayloadExac
 
 /-- One staged effect's piggyback test is `carriesMore` of its view. -/
 theorem carries_more_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (i : Usize) (o : Option (rules.Fx B))
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (i : Usize) (o : Option (rules.Fx B))
     (hi : s.fx.val[i.val]? = some o)
     (exact : ∀ p, o = some (.Segment p) → PayloadExact W.view p.payload) :
-    rules.Tcp.carries_more W.asRef W.asMut W.clone W.services s i =
+    rules.TcpConnection.carries_more W.asRef W.asMut W.clone W.services s i =
       ok ((o.map (fun f => carriesMore (effect W.view f))).getD false) := by
   have len : s.fx.val.length = 24 := by simp [s.fx.property]
   have lt : i.val < s.fx.val.length := by
@@ -68,7 +68,7 @@ theorem carries_more_spec (W : World B S)
     rw [hxv]
     exact Option.some.inj hi
   subst hxo
-  unfold rules.Tcp.carries_more
+  unfold rules.TcpConnection.carries_more
   simp only [hx, bind_ok]
   cases x with
   | none => rfl
@@ -94,7 +94,7 @@ theorem finish_effects_loop0_spec (W : World B S) (t : control.Tcb) (i : U64)
     (exact : ∀ k p, k < i1.val → a.val[k]? = some (some (.Segment p)) →
       PayloadExact W.view p.payload) :
     ∀ (d : Nat) (pg : Bool) (i5 : Usize), i1.val - i5.val = d → i5.val ≤ i1.val →
-      rules.Tcp.finish_effects_loop0 W.asRef W.asMut W.clone W.services t i sr r w sb q q1 a i1
+      rules.TcpConnection.finish_effects_loop0 W.asRef W.asMut W.clone W.services t i sr r w sb q q1 a i1
           a1 i2 i3 o t1 c i4 b b1 pg i5 =
         ok (pg || (((a.val.take i1.val).drop i5.val).filterMap id).any
           (fun f => carriesMore (effect W.view f))) := by
@@ -102,7 +102,7 @@ theorem finish_effects_loop0_spec (W : World B S) (t : control.Tcb) (i : U64)
   induction d with
   | zero =>
     intro pg i5 hd hle
-    unfold rules.Tcp.finish_effects_loop0
+    unfold rules.TcpConnection.finish_effects_loop0
     have : ¬ i5 < i1 := by intro h; have : i5.val < i1.val := h; omega
     simp only [this, ↓reduceIte]
     have none : (a.val.take i1.val).drop i5.val = [] := by
@@ -112,7 +112,7 @@ theorem finish_effects_loop0_spec (W : World B S) (t : control.Tcb) (i : U64)
     simp [none]
   | succ d ih =>
     intro pg i5 hd hle
-    unfold rules.Tcp.finish_effects_loop0
+    unfold rules.TcpConnection.finish_effects_loop0
     have hlt : i5 < i1 := by show i5.val < i1.val; omega
     have len : a.val.length = 24 := by simp [a.property]
     have lt : i5.val < a.val.length := by rw [len]; omega

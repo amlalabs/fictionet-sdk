@@ -24,10 +24,10 @@
 )]
 //! HTTP/1.1 above one TCP host (RFC 9112 over RFC 9293), with no I/O.
 //!
-//! The TCP host (`fictionet_engine_tcp::host::TcpHost`) carries many
+//! The TCP host (`fictionet_engine_tcp::host::Tcp`) carries many
 //! connections; one `Http1` is one connection. This host holds an `Http1`
 //! for each TCP connection that carries HTTP, as a row of a table keyed by
-//! the connection's socket pair, as the TCP host holds a `Tcp` for each.
+//! the connection's socket pair, as the TCP host holds a `TcpConnection` for each.
 //! Which row's output goes on next, up or down, is decided here (round
 //! robin, one item each), the place for priorities.
 //!

@@ -4,7 +4,7 @@ import TcpEngineRefines.StartWitness
 /-! # A run of two commands from the machine's start
 
 `CommandEventAt` takes the relation and the machine's invariants. This file shows
-they hold together: at the start `Tcp::new` reaches (`start_rel`, the
+they hold together: at the start `TcpConnection::new` reaches (`start_rel`, the
 default configuration at the test sizes, any ISS source and pair) every
 premise holds; `passive_open_event` (RFC 9293 section 3.10.1) then takes
 the passive OPEN; the premises hold again; `set_nagle_event` (section
@@ -74,9 +74,9 @@ structure CommandReady (P : TcpSpec.SocketPair) (L : UInt64) (k : Nat) (a : TcpS
 /-- A command's public step theorem applies wherever `CommandReady` holds. -/
 theorem CommandReady.event {W : World B S} {x : types.Command B}
     (thm : CommandEventAt W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER x)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {P : TcpSpec.SocketPair} {L : UInt64} {k : Nat} (h : CommandReady P L k a) (rel : Rel W s a) :
-    ∃ s' e', Tcp.command_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
+    ∃ s' e', TcpConnection.command_event W.asRef W.asMut W.clone W.services s x = ok s' ∧
       TcpSpec.TakeAbove W.source a.choice a.engine (command W.view x) e' ∧
       Rel W s' { a with engine := e' } :=
   thm s a P L rel h.near h.mid h.clear h.stamp h.off
@@ -131,19 +131,19 @@ theorem start_ready (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair)
     TcpSpec.Engine.wordsWithin_of_live live mid.carried⟩
   · exact room.mono (by simp [TcpSpec.engineReserve]) (by simp [TcpSpec.engineReserve])
 
-/-- From the state `Tcp::new` returns for the default
+/-- From the state `TcpConnection::new` returns for the default
 configuration, the passive OPEN and then Nagle off each run by their public
 step theorems, every premise of both discharged from the machine, and the
 state after both meets the premises again. -/
 theorem passive_open_then_nagle (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
     ∃ s0 s1 s2 e1 e2,
-      Tcp.new 8#usize 160#usize 1040#usize 65536#usize 1024#usize 64#usize 64#usize 64#usize
+      TcpConnection.new 8#usize 160#usize 1040#usize 65536#usize 1024#usize 64#usize 64#usize 64#usize
         sliceRef sliceMut sliceClone (plainServices src pair) defaultConfig () = ok (some s0) ∧
-      Tcp.command_event sliceRef sliceMut sliceClone (plainServices src pair) s0 .PassiveOpen =
+      TcpConnection.command_event sliceRef sliceMut sliceClone (plainServices src pair) s0 .PassiveOpen =
         ok s1 ∧
       TcpSpec.TakeAbove src (defaultStart src pair).choice (defaultStart src pair).engine
         .passiveOpen e1 ∧
-      Tcp.command_event sliceRef sliceMut sliceClone (plainServices src pair) s1
+      TcpConnection.command_event sliceRef sliceMut sliceClone (plainServices src pair) s1
         (.SetNagle false) = ok s2 ∧
       TcpSpec.TakeAbove src (defaultStart src pair).choice e1 (.setNagle false) e2 ∧
       Rel (plainWorld src pair) s2 { defaultStart src pair with engine := e2 } ∧

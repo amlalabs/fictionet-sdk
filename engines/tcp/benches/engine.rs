@@ -32,7 +32,8 @@ use fictionet_bench_support::{Bench, Counter};
 use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
-    Arrival, Below, Command, Config, IpOutput, Notice, Route, Segment, Services, State, Tcp,
+    Arrival, Below, Command, Config, IpOutput, Notice, Route, Segment, Services, State,
+    TcpConnection,
 };
 
 fn main() {
@@ -121,7 +122,7 @@ impl Services<Buf> for World {
     }
 }
 
-type Engine = Tcp<Buf, World, 64, 256, 1040, 65536, 1024, 128, 64, 128>;
+type Engine = TcpConnection<Buf, World, 64, 256, 1040, 65536, 1024, 128, 64, 128>;
 
 struct Feed<T>(VecDeque<T>);
 

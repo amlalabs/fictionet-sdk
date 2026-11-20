@@ -26,8 +26,8 @@ public import FictionetEngineTcp.Groups.send_Ranges
 public import FictionetEngineTcp.Groups.rules_Fx
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.Tcp_spent
-public import FictionetEngineTcp.Groups.rules_Tcp_before
+public import FictionetEngineTcp.Groups.TcpConnection_spent
+public import FictionetEngineTcp.Groups.rules_TcpConnection_before
 public import FictionetEngineTcp.Groups.rules_HOLD_DEFER
 public import FictionetEngineTcp.Groups.rules_HOLD_BARE
 @[expose] public section
@@ -51,17 +51,17 @@ namespace fictionet_engine_tcp
     Source: 'engines/tcp/src/rules.rs' -/
 @[global_simps, irreducible] def rules.HOLD_KEEP : Std.U8 := 0#u8
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::held_class]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::held_class]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.held_class
+def rules.TcpConnection.held_class
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (i : Std.Usize) :
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (i : Std.Usize) :
   Result Std.U8
   := do
   let o ← Array.index_usize self.fx i
@@ -84,10 +84,10 @@ def rules.Tcp.held_class
     | rules.Fx.PathDiscovery => ok rules.HOLD_KEEP
     | rules.Fx.PathAck _ => ok rules.HOLD_KEEP
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::hold_acks]: loop 0:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::hold_acks]: loop 0:
     Source: 'engines/tcp/src/rules.rs' -/
 @[rust_loop]
-def rules.Tcp.hold_acks_loop0
+def rules.TcpConnection.hold_acks_loop0
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
@@ -133,7 +133,7 @@ def rules.Tcp.hold_acks_loop0
   if i52 < i48
   then
     let «class» ←
-      rules.Tcp.held_class coreconvertAsRefBSliceU8Inst
+      rules.TcpConnection.held_class coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         {
           tcb :=
@@ -302,7 +302,7 @@ def rules.Tcp.hold_acks_loop0
         let a6 := index_mut_back o18
         ok (a6, a5, i54, b27, kept)
     let i54 ← i52 + 1#usize
-    rules.Tcp.hold_acks_loop0 coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.hold_acks_loop0 coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst i i1 i2
       i3 i4 i5 i6 i7 i8 i9 c s b b1 b2 b3 b4 b5 b6 b7 b8 b9 i10 i11 i12 i13 o
       o1 o2 o3 o4 i14 i15 o5 tt i16 i17 i18 o6 i19 i20 t tc o7 o8 o9 i21 i22
@@ -313,10 +313,10 @@ def rules.Tcp.hold_acks_loop0
   else ok (a1, a2, i49, bare, kept)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::hold_acks]: loop 1:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::hold_acks]: loop 1:
     Source: 'engines/tcp/src/rules.rs' -/
 @[rust_loop]
-def rules.Tcp.hold_acks_loop1
+def rules.TcpConnection.hold_acks_loop1
   {B : Type _} {DEFER : Std.Usize} (a : Array (Option (types.Segment B)) DEFER)
   (i : Std.Usize) (ack : Std.U32) (syn_window : Std.U64) (window : Std.U64)
   (i1 : Std.Usize) :
@@ -338,27 +338,28 @@ def rules.Tcp.hold_acks_loop1
         ok (some { s with ack, window := i2 })
     let i2 ← i1 + 1#usize
     let a1 := index_mut_back o1
-    rules.Tcp.hold_acks_loop1 a1 i ack syn_window window i2
+    rules.TcpConnection.hold_acks_loop1 a1 i ack syn_window window i2
   else ok a
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::hold_acks]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::hold_acks]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.hold_acks
+def rules.TcpConnection.hold_acks
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (more : Bool) :
-  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (more : Bool) :
+  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER)
   := do
   if more
   then
     let (a, a1, i, bare, kept) ←
-      rules.Tcp.hold_acks_loop0 coreconvertAsRefBSliceU8Inst
+      rules.TcpConnection.hold_acks_loop0 coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         self.tcb.snd_una self.tcb.snd_next self.tcb.rcv_next self.tcb.now
         self.tcb.snd_window self.tcb.rcv_window self.tcb.max_rcv_right
@@ -427,8 +428,8 @@ def rules.Tcp.hold_acks
     let syn_window ← control.min64 65535#u64 self.tcb.rcv_window
     let window ← control.Tcb.advertised self.tcb
     let a ←
-      rules.Tcp.hold_acks_loop1 self.deferred self.deferred_len ack syn_window
-        window 0#usize
+      rules.TcpConnection.hold_acks_loop1 self.deferred self.deferred_len ack
+        syn_window window 0#usize
     ok
       {
         self
@@ -438,40 +439,46 @@ def rules.Tcp.hold_acks
           releasing := self.deferred_len
       }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::finish_batch]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::finish_batch]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.finish_batch
+def rules.TcpConnection.finish_batch
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) :
+  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER)
   := do
-  rules.Tcp.hold_acks coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst self false
+  rules.TcpConnection.hold_acks coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+    false
 
-/-- [fictionet_engine_tcp::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::finish_batch_event]:
+/-- [fictionet_engine_tcp::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::finish_batch_event]:
     Source: 'engines/tcp/src/lib.rs' -/
-def Tcp.finish_batch_event
+def TcpConnection.finish_batch_event
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) :
+  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER)
   := do
   let before ←
-    rules.Tcp.before coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self
-  let self1 ←
-    rules.Tcp.finish_batch coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.before coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
-  rules.Tcp.finalize coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst self1 before false
+  let self1 ←
+    rules.TcpConnection.finish_batch coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+  rules.TcpConnection.finalize coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self1
+    before false
 
 end fictionet_engine_tcp

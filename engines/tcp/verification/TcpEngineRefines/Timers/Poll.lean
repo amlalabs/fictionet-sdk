@@ -42,7 +42,7 @@ theorem user_due_spec {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel tc t)
   cases tc.user_deadline <;> rfl
 
 /-- The engine `poll` passes on after the pair bind is unchanged. -/
-theorem poll_self {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER}
+theorem poll_self {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER}
     {o : Option U64} (h : s.tcb.user_deadline = o) :
     { s with tcb := { s.tcb with user_deadline := o } } = s := by
   rw [← h]
@@ -64,7 +64,7 @@ set_option hygiene false in
 engine itself on. With no user deadline the test is `false` and `hD` says
 the spec's is too; with one, the engine's test is rewritten to the spec's. -/
 macro "poll_head" : tactic =>
-  `(tactic| (unfold rules.Tcp.poll
+  `(tactic| (unfold rules.TcpConnection.poll
              split
              case' h_1 hu =>
                rw [bind_pair_ok rfl, poll_self hu]
@@ -78,11 +78,11 @@ macro "poll_head" : tactic =>
 
 /-- RFC 9293 section 3.8.1: the PENDING state's limit passes. -/
 theorem poll_pending_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63)
     (fires : t.state = .pending ∧ TcpSpec.due t.now t.pendingUntil = true) :
-    ∃ s', rules.Tcp.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.poll t c).1 [] (TcpSpec.poll t c).2 := by
   have r := mid.body.tcb
   have clock := mid.body.clock
@@ -92,18 +92,18 @@ theorem poll_pending_mid (W : World B S)
     all_goals
       simp only [state_is r.state, due_spec W s r clock _ r.pending, bind_ok, fires,
         decide_true, Bool.and_true, ↓reduceIte, state]
-      simpa [rules.Tcp.fail] using h
+      simpa [rules.TcpConnection.fail] using h
   · simp only [TcpSpec.poll, fires, and_self, ↓reduceIte]
     simpa [notice, error] using m
 
 /-- The application's deadline passes. -/
 theorem poll_application_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63)
     (pending : ¬ (t.state = .pending ∧ TcpSpec.due t.now t.pendingUntil = true))
     (fires : TcpSpec.due t.now t.applicationDeadline = true) :
-    ∃ s', rules.Tcp.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.poll t c).1 [] (TcpSpec.poll t c).2 := by
   have r := mid.body.tcb
   have clock := mid.body.clock
@@ -114,20 +114,20 @@ theorem poll_application_mid (W : World B S)
       simp only [state_is r.state, due_spec W s r clock _ r.pending,
         due_spec W s r clock _ r.application, bind_ok, fires, state, Bool.and_eq_true,
         decide_eq_true_eq, ↓reduceIte]
-      simpa [rules.Tcp.fail] using h
+      simpa [rules.TcpConnection.fail] using h
   · simp only [TcpSpec.poll, pending, fires, ↓reduceIte]
     simpa [notice, error] using m
 
 /-- RFC 9293 section 3.8.3: the user timeout passes once a segment has gone
 out that many times (`failureReady`). -/
 theorem poll_user_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63)
     (pending : ¬ (t.state = .pending ∧ TcpSpec.due t.now t.pendingUntil = true))
     (application : TcpSpec.due t.now t.applicationDeadline = false)
     (fires : TcpSpec.failureReady t = true ∧ TcpSpec.due t.now t.userDeadline = true) :
-    ∃ s', rules.Tcp.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.poll t c).1 [] (TcpSpec.poll t c).2 := by
   have r := mid.body.tcb
   have clock := mid.body.clock
@@ -140,20 +140,20 @@ theorem poll_user_mid (W : World B S)
            due_spec W s r clock _ r.application, failure_ready_body W s t mid.body, bind_ok,
            fires, application, state, Bool.and_eq_true, decide_eq_true_eq,
            Bool.false_eq_true, ↓reduceIte]
-         simpa [rules.Tcp.fail] using h)
+         simpa [rules.TcpConnection.fail] using h)
   · simp only [TcpSpec.poll, pending, application, fires, and_self, Bool.false_eq_true,
       ↓reduceIte]
     simpa [notice, error] using m
 
 /-- RFC 9293 section 3.10.8: TIME-WAIT's 2 MSL passes. -/
 theorem poll_time_wait_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63)
     (application : TcpSpec.due t.now t.applicationDeadline = false)
     (user : ¬ (TcpSpec.failureReady t = true ∧ TcpSpec.due t.now t.userDeadline = true))
     (fires : t.state = .timeWait ∧ TcpSpec.due t.now t.timeWaitUntil = true) :
-    ∃ s', rules.Tcp.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.poll t c).1 [] (TcpSpec.poll t c).2 := by
   have r := mid.body.tcb
   have clock := mid.body.clock
@@ -174,7 +174,7 @@ theorem poll_time_wait_mid (W : World B S)
 /-- RFC 9293 section 3.8.6.3: the delayed ACK falls due, with no
 retransmission due. -/
 theorem poll_ack_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (scale : t.receiveScale ≤ 14)
     (pending : ¬ (t.state = .pending ∧ TcpSpec.due t.now t.pendingUntil = true))
@@ -183,7 +183,7 @@ theorem poll_ack_mid (W : World B S)
     (timeWait : ¬ (t.state = .timeWait ∧ TcpSpec.due t.now t.timeWaitUntil = true))
     (retransmit : ¬ (TcpSpec.due t.now t.retransmitAt = true ∧ t.sndUna < t.sndNext))
     (fires : TcpSpec.due t.now t.ackDue = true) :
-    ∃ s', rules.Tcp.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.poll t c).1 [] (TcpSpec.poll t c).2 := by
   have r := mid.body.tcb
   have clock := mid.body.clock

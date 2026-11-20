@@ -46,11 +46,11 @@ theorem segment_urgent (view : B → Slice U8) (p : types.Segment B) :
 `receive_urgent` returns normally, and the engine after it is
 `TcpSpec.receiveUrgent` of the spec TCB, with its notice staged. -/
 theorem receive_urgent_room (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (pos : Positions t) (p : types.Segment B)
     (room : (fx ++ (TcpSpec.receiveUrgent t (segment W.view p)).2).length ≤ 24) :
-    ∃ s', rules.Tcp.receive_urgent W.asRef W.asMut W.clone W.services s p = ok s' ∧
+    ∃ s', rules.TcpConnection.receive_urgent W.asRef W.asMut W.clone W.services s p = ok s' ∧
       Mid W s' a (TcpSpec.receiveUrgent t (segment W.view p)).1 rel
         (fx ++ (TcpSpec.receiveUrgent t (segment W.view p)).2) := by
   have b := mid.body
@@ -68,7 +68,7 @@ theorem receive_urgent_room (W : World B S)
     have k : Keeps t { t with rcvUp := some q } :=
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     exact mid_tcb mid rt k (fun base text c => SendShape.keep k rfl base text c)
-  unfold rules.Tcp.receive_urgent
+  unfold rules.TcpConnection.receive_urgent
   rw [has_urg]
   simp only [bind_ok]
   cases hu : p.flags.val.testBit 5
@@ -137,7 +137,7 @@ theorem receive_urgent_room (W : World B S)
       ∃ s',
       (if s.tcb.report_errors then do
           let i3 ← ptr - cons
-          rules.Tcp.tell W.asRef W.asMut W.clone W.services
+          rules.TcpConnection.tell W.asRef W.asMut W.clone W.services
             { s with tcb := { s.tcb with rcv_up := some ptr } } (types.Notice.Urgent i3)
         else ok { s with tcb := { s.tcb with rcv_up := some ptr } }) = ok s' ∧
       Mid W s' a { t with rcvUp := some P } rel
@@ -158,7 +158,7 @@ theorem receive_urgent_room (W : World B S)
       obtain ⟨s', hp, -, m'⟩ := push_fx_mid W m (.Notice (.Urgent i3))
         (by rw [this] at hroom; simp at hroom; omega)
         (by intro p h; cases h)
-      refine ⟨s', by simp only [hi3, bind_ok, rules.Tcp.tell]; exact hp, ?_⟩
+      refine ⟨s', by simp only [hi3, bind_ok, rules.TcpConnection.tell]; exact hp, ?_⟩
       have : (P - C).toNat = i3.val := by rw [hi3v.1]; omega
       rw [this]
       simpa [effect, notice] using m'
@@ -218,10 +218,10 @@ theorem receive_urgent_room (W : World B S)
 #print axioms has_urg
 /-- `receive_urgent_room` with room for one staged effect. -/
 theorem receive_urgent_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (pos : Positions t) (room : fx.length < 24) (p : types.Segment B) :
-    ∃ s', rules.Tcp.receive_urgent W.asRef W.asMut W.clone W.services s p = ok s' ∧
+    ∃ s', rules.TcpConnection.receive_urgent W.asRef W.asMut W.clone W.services s p = ok s' ∧
       Mid W s' a (TcpSpec.receiveUrgent t (segment W.view p)).1 rel
         (fx ++ (TcpSpec.receiveUrgent t (segment W.view p)).2) :=
   receive_urgent_room W mid pos p (by

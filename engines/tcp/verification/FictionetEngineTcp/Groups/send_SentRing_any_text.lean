@@ -9,7 +9,7 @@ public import FictionetEngineTcp.Groups.send_Sent
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.types_Payload_len
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_Tcp_offered_window
+public import FictionetEngineTcp.Groups.rules_TcpConnection_offered_window
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,24 +34,24 @@ def send.SentRing.any_text
   {SENT : Std.Usize} (self : send.SentRing SENT) : Result Bool := do
   ok (self.text > 0#usize)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::is_duplicate_ack]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::is_duplicate_ack]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.is_duplicate_ack
+def rules.TcpConnection.is_duplicate_ack
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (p : types.Segment B) (ack : Std.U64) :
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (p : types.Segment B) (ack : Std.U64) :
   Result Bool
   := do
   let b ← types.Payload.is_empty coreconvertAsRefBSliceU8Inst p.payload
   let b1 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
   let b2 ← rules.has p.flags fictionet_proto_tcp.tcp.flags.FIN
   let i ←
-    rules.Tcp.offered_window coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.offered_window coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
   let b3 ← send.SentRing.any_text self.sent
   ok ((((((b && (¬ b1)) && (¬ b2)) && (self.tcb.snd_una < self.tcb.snd_next))

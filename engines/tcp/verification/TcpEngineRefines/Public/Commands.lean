@@ -75,9 +75,9 @@ theorem write_contract (W : World B S) (data : byte_stream.octets.Octets B) (urg
         ready.positions.sendCapacity ready.positions.sendEnd
       rw [hr] at h m
       refine ⟨s', ?_, m⟩
-      have same : rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.Write data urgent) =
-          rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.Write d urgent) := by
-        simp only [rules.Tcp.command_core, hd, octets_normalize_formed W d formed, bind_ok]
+      have same : rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.Write data urgent) =
+          rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.Write d urgent) := by
+        simp only [rules.TcpConnection.command_core, hd, octets_normalize_formed W d formed, bind_ok]
       rw [same]
       exact h)
 
@@ -106,7 +106,7 @@ theorem request_contract (W : World B S) (syn : types.Arrival B) (wait : U64) :
     { syn with segment := { syn.segment with payload := p } } wait hx hf
   simp only [ha] at h m
   refine ⟨s', _, ?_, by rw [none, List.nil_append], m⟩
-  simp only [rules.Tcp.command_core, hp, bind_ok]
+  simp only [rules.TcpConnection.command_core, hp, bind_ok]
   exact h
 
 /-! ## `.holdWindow` -/
