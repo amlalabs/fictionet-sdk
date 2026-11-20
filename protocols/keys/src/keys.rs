@@ -589,17 +589,18 @@ impl Get {
         })
     }
     fn take_event(&mut self) -> Option<Result<Fed<asn1::Event>, Error>> {
-        if self.out.is_none() && !self.done {
-            if let Some(event) = self.der.next() {
-                let out = match event {
-                    Ok(event) => self.event(event, None),
-                    Err(error) => Err(error.into()),
-                };
-                if out.is_err() {
-                    self.done = true;
-                }
-                self.out = Some(out);
+        if self.out.is_none()
+            && !self.done
+            && let Some(event) = self.der.next()
+        {
+            let out = match event {
+                Ok(event) => self.event(event, None),
+                Err(error) => Err(error.into()),
+            };
+            if out.is_err() {
+                self.done = true;
             }
+            self.out = Some(out);
         }
         self.out.take()
     }
@@ -754,17 +755,14 @@ fn show_event<V: View>(event: Event, place: Place<'_>, view: &mut V) {
             let bytes = place.bytes(at);
             view.open(Name::Is(name), whole);
             view.field(Name::Is("header"), at, bytes);
-            return;
         }
         Event::Contents { span, .. } => {
             let at = place.span(span);
             let bytes = place.bytes(at);
             view.field(Name::Is("contents"), at, bytes);
-            return;
         }
         Event::Close { .. } => {
             view.close();
-            return;
         }
     }
 }

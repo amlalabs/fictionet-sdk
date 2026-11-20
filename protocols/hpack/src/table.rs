@@ -40,6 +40,7 @@ pub struct Table {
 
 impl Table {
     /// An empty table whose size will never exceed `room` octets.
+    #[must_use]
     pub fn new(room: usize) -> Self {
         Self {
             octets: vec![0; room],
@@ -58,27 +59,31 @@ impl Table {
     }
 
     /// The largest size the table may have.
-    pub fn room(&self) -> usize {
+    #[must_use]
+    pub const fn room(&self) -> usize {
         self.octets.len()
     }
 
     /// The number of entries.
-    pub fn len(&self) -> usize {
+    #[must_use]
+    pub const fn len(&self) -> usize {
         self.count
     }
 
     /// Whether the table has no entries.
-    pub fn is_empty(&self) -> bool {
+    #[must_use]
+    pub const fn is_empty(&self) -> bool {
         self.count == 0
     }
 
     /// The table size (RFC 7541 section 4.1, RFC 9204 section 3.2.1).
-    pub fn size(&self) -> usize {
+    #[must_use]
+    pub const fn size(&self) -> usize {
         self.size
     }
 
     /// The row ring position of the entry `newer` places after the oldest.
-    fn slot(&self, newer: usize) -> usize {
+    const fn slot(&self, newer: usize) -> usize {
         let room = self.rows.len() - self.oldest;
         if newer < room {
             self.oldest + newer
@@ -88,6 +93,7 @@ impl Table {
     }
 
     /// The `index`th newest entry, 0 the newest, if there is one.
+    #[must_use]
     pub fn row(&self, index: usize) -> Option<Row> {
         if index >= self.count {
             return None;
@@ -96,7 +102,7 @@ impl Table {
     }
 
     /// The octet ring position `offset` octets after `start`.
-    fn wrap(&self, start: usize, offset: usize) -> usize {
+    const fn wrap(&self, start: usize, offset: usize) -> usize {
         let room = self.octets.len() - start;
         if offset < room {
             start + offset
@@ -191,6 +197,7 @@ impl Table {
     }
 
     /// The octet ring position of `row`'s value.
+    #[must_use]
     pub fn value_start(&self, row: Row) -> usize {
         self.wrap(row.start, row.name)
     }

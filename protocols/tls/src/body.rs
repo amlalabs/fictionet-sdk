@@ -12,7 +12,7 @@ pub struct ExtensionBlock {
     pub entries: List<Extension>,
 }
 
-/// A ClientHello body (RFC 8446 section 4.1.2).
+/// A `ClientHello` body (RFC 8446 section 4.1.2).
 #[derive(Clone, Copy, Debug)]
 pub struct ClientHello {
     /// The `legacy_version` field, as sent.
@@ -30,7 +30,7 @@ pub struct ClientHello {
     pub extensions: Option<ExtensionBlock>,
 }
 
-/// A ServerHello body, including a HelloRetryRequest (RFC 8446 section 4.1.3).
+/// A `ServerHello` body, including a `HelloRetryRequest` (RFC 8446 section 4.1.3).
 #[derive(Clone, Copy, Debug)]
 pub struct ServerHello {
     /// The `legacy_version` field, as sent.
@@ -48,7 +48,7 @@ pub struct ServerHello {
     pub extensions: Option<ExtensionBlock>,
 }
 
-/// A CertificateRequest body (RFC 8446 section 4.3.2).
+/// A `CertificateRequest` body (RFC 8446 section 4.3.2).
 #[derive(Clone, Copy, Debug)]
 pub struct CertificateRequest {
     /// The certificate request context.
@@ -68,7 +68,7 @@ pub struct Certificate {
     pub count: usize,
 }
 
-/// A NewSessionTicket body (RFC 8446 section 4.6.1).
+/// A `NewSessionTicket` body (RFC 8446 section 4.6.1).
 #[derive(Clone, Copy, Debug)]
 pub struct NewSessionTicket {
     /// The ticket lifetime in seconds.
@@ -123,7 +123,7 @@ struct Cursor {
 
 impl Cursor {
     #[inline]
-    fn take(&mut self, count: usize, limit: usize) -> Result<Span, ErrorKind> {
+    const fn take(&mut self, count: usize, limit: usize) -> Result<Span, ErrorKind> {
         if self.at > limit {
             return Err(ErrorKind::Malformed);
         }
@@ -144,7 +144,7 @@ impl Cursor {
         let mut at = range.start;
         let mut value = 0;
         while at < range.end {
-            value = (value << 8) | bytes[at] as u32;
+            value = (value << 8) | u32::from(bytes[at]);
             at += 1;
         }
         Ok(value)
@@ -340,7 +340,7 @@ fn decode_structured(kind: u8, bytes: &[u8]) -> Result<Body, ErrorKind> {
 }
 
 /// Parse exactly one complete handshake body (RFC 8446 sections 4.1–4.6).
-/// The engine checks Finished's negotiated size and KeyUpdate's value.
+/// The engine checks Finished's negotiated size and `KeyUpdate`'s value.
 pub fn decode(kind: u8, bytes: &[u8]) -> Result<Body, ErrorKind> {
     match kind {
         5 => {

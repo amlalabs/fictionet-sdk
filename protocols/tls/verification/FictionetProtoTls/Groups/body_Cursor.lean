@@ -63,7 +63,7 @@ def body.Cursor.integer_loop
   then
     let i1 ← value <<< 8#i32
     let i2 ← Slice.index_usize bytes «at»
-    let i3 ← lift (UScalar.cast .U32 i2)
+    let i3 ← lift (core.convert.num.FromU32U8.from i2)
     let value1 ← lift (i1 ||| i3)
     let at1 ← «at» + 1#usize
     body.Cursor.integer_loop bytes i at1 value1
