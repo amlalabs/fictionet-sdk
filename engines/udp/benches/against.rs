@@ -491,7 +491,7 @@ fn parts() {
             counter.enable();
             counter.disable();
         }
-        counter.read()
+        counter.read().instructions
     };
     println!("receive parts, instructions per call (ipv4 parse, engine step, engine read):");
     for size in SIZES {
@@ -504,7 +504,7 @@ fn parts() {
             counter.enable();
             let ip = std::hint::black_box(read_ipv4(std::hint::black_box(packet))).expect("valid");
             counter.disable();
-            counts[0] += counter.read();
+            counts[0] += counter.read().instructions;
             let destination = address(ip.destination);
             let d = Datagram {
                 source: address(ip.source),
@@ -522,7 +522,7 @@ fn parts() {
             SM::<Up<IpInput<&[u8]>>>::step(&mut udp, Time(0), &mut one);
             let verdict = Source::<Down<IpOutput<&[u8]>>>::next(&mut udp);
             counter.disable();
-            counts[1] += counter.read();
+            counts[1] += counter.read().instructions;
             assert!(matches!(verdict, Some(Down(IpOutput::Release))));
             counter.reset();
             counter.enable();
@@ -531,7 +531,7 @@ fn parts() {
                 Delivery::IcmpError(_) => None,
             }));
             counter.disable();
-            counts[2] += counter.read();
+            counts[2] += counter.read().instructions;
             assert_eq!(got, Some(Some(size)));
         }
         let per = |c: u64| (c.saturating_sub(empty)) / CALLS;
