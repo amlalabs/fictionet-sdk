@@ -7,9 +7,10 @@ public import FictionetCore.Groups.entropy_ChaCha20_Insts_Fictionet_coreEntropyG
 public import FictionetCore.Groups.entropy_Stream
 public import FictionetCore.Groups.entropy_Stream_Insts_CoreCloneClone_clone
 public import FictionetCore.Groups.entropy_Stream_position
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue
 public import FictionetEngineIp.Groups.config_Set256
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
@@ -71,8 +72,8 @@ def send6.Ip.fresh_id6_loop
   (d1 : fictionet_core.deque.Deque engine.Recent H) (is : engine.IdStamps H)
   (d2 : fictionet_core.deque.Deque (engine.Sent B) H)
   (r : types.Rows engine.PathMtu H) (r1 : types.Rows engine.Route H)
-  (r2 : types.Rows types.Address H) (c2 : config.Config) (source : Std.U128)
-  (destination : Std.U128)
+  (r2 : types.Rows fictionet_core.net.header.Address H) (c2 : config.Config)
+  (source : Std.U128) (destination : Std.U128)
   (ids : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (draws : Std.U32) (id : Std.U32) :
   Result (Option (Std.U32 × Std.U32))

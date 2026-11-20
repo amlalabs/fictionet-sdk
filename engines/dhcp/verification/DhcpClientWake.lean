@@ -108,22 +108,27 @@ theorem due_iff (c : DhcpEngineSpec.ClientConfig) (s : DhcpEngineSpec.ClientStat
   cases wakeOf s <;> simp [DhcpEngineSpec.reached]
 
 theorem earliest_spec (x y : Option U64) :
-    ∃ z, earliest x y = ok z ∧ z.map (·.val) = soonest (x.map (·.val)) (y.map (·.val)) := by
+    ∃ z, fictionet_core.Time.earliest x y = ok z ∧
+      z.map (·.val) = soonest (x.map (·.val)) (y.map (·.val)) := by
   cases x with
   | none => exact ⟨_, rfl, by simp [soonest]⟩
   | some a =>
     cases y with
     | none => exact ⟨_, rfl, by simp [soonest]⟩
     | some b =>
-      by_cases hba : b < a
-      · refine ⟨some b, by simp [earliest, hba], ?_⟩
+      by_cases hab : a ≤ b
+      · refine ⟨some a, by simp [fictionet_core.Time.earliest, hab], ?_⟩
         simp only [Option.map_some, soonest, Option.some.injEq]
-        have : b.val < a.val := hba
+        have : a.val ≤ b.val := hab
         omega
-      · refine ⟨some a, by simp [earliest, hba], ?_⟩
+      · refine ⟨some b, by simp [fictionet_core.Time.earliest, hab], ?_⟩
         simp only [Option.map_some, soonest, Option.some.injEq]
-        have : ¬ b.val < a.val := hba
+        have : ¬ a.val ≤ b.val := hab
         omega
+
+/-- A moment on the clock is the same value as a wake. -/
+theorem moment_spec (x : Option U64) : moment x = ok x := by
+  cases x <;> rfl
 
 section Client
 
@@ -134,6 +139,7 @@ variable {B : Type} {OFFERS OUT : Usize} {inst : core.convert.AsRef B (Slice U8)
 theorem lease_wake_spec {s : Client B OFFERS OUT} {xs : List (Output B)} :
     ∃ w, Client.lease_wake inst cl s = ok w ∧ w.map (·.val) = leaseWake (view msg s xs) := by
   unfold Client.lease_wake leaseWake
+  simp only [moment_spec, bind_ok]
   cases hl : s.lease with
   | none => exact ⟨_, rfl, by simp [view, hl]⟩
   | some l =>
@@ -163,6 +169,7 @@ theorem idle_wake_spec {s : Client B OFFERS OUT} {xs : List (Output B)} (rows : 
     rw [List.isEmpty_map, ← hlen]
     cases offers s <;> simp
   unfold Client.idle_wake idleWake
+  simp only [moment_spec, bind_ok]
   cases hp : s.phase <;> simp only [view, hp, phase]
   case Selecting =>
     by_cases hz : s.offer_count.val = 0
@@ -184,17 +191,17 @@ theorem wake_spec {s : Client B OFFERS OUT} {a : DhcpEngineSpec.ClientState}
     hstart
   obtain ⟨w, hw, hwv⟩ := earliest_spec o o1
   unfold Client.wake wakeOf
-  simp only [ho, ho1, hw, bind_ok]
+  simp only [ho, ho1, hw, moment_spec, bind_ok]
   cases hc : s.candidate with
   | none =>
     obtain ⟨o2, ho2, ho2v⟩ := idle_wake_spec (inst := inst) (cl := cl) (msg := msg) (xs := xs)
       h.rows
     obtain ⟨z, hz, hzv⟩ := earliest_spec w o2
-    refine ⟨z, by simp [ho2, hz], ?_⟩
+    refine ⟨z, by cases z <;> simp [ho2, hz], ?_⟩
     simp only [hzv, hwv, hov, ho1v, ho2v, view, hc, Option.map_none]
   | some k =>
     obtain ⟨z, hz, hzv⟩ := earliest_spec w k.expires
-    refine ⟨z, hz, ?_⟩
+    refine ⟨z, by cases z <;> simp [hz], ?_⟩
     simp only [hzv, hwv, hov, ho1v, view, hc, Option.map_some, lease]
 
 /-- With `wake_spec`: a timer is due exactly when the clock has reached the

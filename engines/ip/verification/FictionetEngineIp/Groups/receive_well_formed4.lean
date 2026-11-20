@@ -2,13 +2,13 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
+public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineIp.Groups.buffer_Buffer
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.types_LinkCast
 public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.types_Links_get
 public import FictionetEngineIp.Groups.engine_Ip_delivered_at
 public import FictionetEngineIp.Groups.wire_field
@@ -78,7 +78,7 @@ def receive.Ip.unreachable_ok4
   :
   Result Bool
   := do
-  let b ← types.Address.is_v6 d.source
+  let b ← fictionet_core.endpoints.Address.is_v6 d.source
   if b
   then ok false
   else

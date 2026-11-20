@@ -5,9 +5,9 @@
 use crate::buffer::Buffer;
 use crate::engine::{Control, Ip, Output, PathMtu, PathNotice, Sent, output_storage, route_tos};
 use crate::receive::quoted_upper;
-use crate::types::Address;
 use crate::walk6::payload_length6;
 use crate::wire::{be16, be32, be128, byte_at};
+use fictionet_core::net::Address;
 
 /// The octets of an IPv4 packet a quote can cover and the history keeps
 /// (`IpSpec.quoteRoom false`, RFC 1812 4.3.2.3: 576 less two headers).

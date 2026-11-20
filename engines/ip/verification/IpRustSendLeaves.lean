@@ -146,7 +146,7 @@ theorem head_of4_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B D
     simp only [octets, List.map_take]
   unfold send.Ip.head_of
   rw [hd]
-  simp only [types.Address.is_v6, bind_ok, hsl, ha, Bool.false_or]
+  simp only [fictionet_core.endpoints.Address.is_v6, bind_ok, hsl, ha, Bool.false_or]
   cases r.hop_limit with
   | none =>
     refine ⟨⟨r.source, .V4 dst, r.protocol, r.tos, s.ttl, r.dont_fragment,

@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetCore.Groups.net_header_Address
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.engine_TransportError
-public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineUdp.Groups.IpInput
 public import FictionetEngineIpTransport.Groups.octets_byte_at
@@ -43,7 +43,7 @@ def udp.IpTransport.udp_report
   (e : fictionet_engine_ip.engine.TransportError B) :
   Result (IpTransport B V P H)
   := do
-  let ipv6 ← fictionet_engine_ip.types.Address.is_v6 e.control.source
+  let ipv6 ← fictionet_core.endpoints.Address.is_v6 e.control.source
   let s ←
     fictionet_engine_ip.types.Held.bytes
       fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst

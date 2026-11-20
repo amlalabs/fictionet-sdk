@@ -3,11 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
 public import FictionetCore.Groups.entropy_Stream
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue_new_closure
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.config_Set256
 public import FictionetEngineIp.Groups.config_MIN_STATE_BUDGET
-public import FictionetEngineIp.Groups.types_Address
+public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_Handle
 public import FictionetEngineIp.Groups.engine_IcmpOut
 public import FictionetEngineIp.Groups.engine_Frame
@@ -143,7 +144,7 @@ def engine.Ip.new
           let d2 ← fictionet_core.deque.Deque.new (engine.Sent B) H
           let r ← types.Rows.new engine.PathMtu H
           let r1 ← types.Rows.new engine.Route H
-          let r2 ← types.Rows.new types.Address H
+          let r2 ← types.Rows.new fictionet_core.net.header.Address H
           ok (some
             {
               now,

@@ -2,12 +2,12 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.deque_Deque
+public import FictionetCore.Groups.net_header_Address
 public import FictionetCore.Groups.queue_Queue_impl_len
 public import FictionetCore.Groups.queue_Queue_push
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.engine_IdStamps
-public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.engine_frame_storage
 public import FictionetEngineIp.Groups.reassembly_Ip_fits_after
 public import FictionetEngineIp.Groups.engine_copy_route
@@ -91,7 +91,7 @@ def send.Ip.transmit
   match o with
   | none => ok (false, self)
   | some hop =>
-    let ipv6 ← types.Address.is_v6 head.destination
+    let ipv6 ← fictionet_core.endpoints.Address.is_v6 head.destination
     let frame ←
       send.frame_of bufferBufferInst.coreconvertAsRefSelfSliceU8Inst 
         hop.next head body icmp self.now

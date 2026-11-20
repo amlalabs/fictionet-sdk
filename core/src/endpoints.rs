@@ -9,8 +9,9 @@ use crate::entropy::Generator;
 use crate::net::Address;
 use crate::table::{Matches, Table};
 
-/// What a transport reads of an address. Written here, after the rest of
-/// the crate, so the translation of everything before keeps its groups.
+/// What a transport or the IP layer reads of an address. Written here,
+/// after the rest of the crate, so the translation of everything before
+/// keeps its groups.
 impl Address {
     /// Whether this address belongs to IPv4.
     #[must_use]
@@ -18,6 +19,25 @@ impl Address {
         match self {
             Self::V4(_) => true,
             Self::V6(_) => false,
+        }
+    }
+
+    /// Whether this address belongs to IPv6.
+    #[must_use]
+    pub const fn is_v6(&self) -> bool {
+        match self {
+            Self::V4(_) => false,
+            Self::V6(_) => true,
+        }
+    }
+
+    /// The number of octets the address takes in an IP header: 4 for IPv4,
+    /// 16 for IPv6.
+    #[must_use]
+    pub const fn octets(&self) -> u64 {
+        match self {
+            Self::V4(_) => 4,
+            Self::V6(_) => 16,
         }
     }
 

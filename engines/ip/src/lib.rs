@@ -56,7 +56,7 @@ pub use engine::{
     TransportError, Zero,
 };
 pub use layer::{IpLayer, Link, Request};
-pub use types::{Address, Chain, END, Held, LinkCast, Links, Rows};
+pub use types::{Chain, END, Held, LinkCast, Links, Rows};
 
 #[cfg(test)]
 mod tests;

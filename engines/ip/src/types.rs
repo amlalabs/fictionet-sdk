@@ -3,42 +3,6 @@
 
 use fictionet_codec::parse::Span;
 
-/// An IPv4 address (32 bits) or an IPv6 address (128 bits), most significant
-/// bit first: the octets on the wire, read big-endian.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Address {
-    V4(u32),
-    V6(u128),
-}
-
-impl Address {
-    pub fn is_v6(&self) -> bool {
-        match self {
-            Address::V4(_) => false,
-            Address::V6(_) => true,
-        }
-    }
-
-    /// The same family and value. Written out so that it translates without
-    /// the standard library's derived comparison.
-    pub fn same(&self, other: &Address) -> bool {
-        match (self, other) {
-            (Address::V4(a), Address::V4(b)) => *a == *b,
-            (Address::V6(a), Address::V6(b)) => *a == *b,
-            (Address::V4(_), Address::V6(_)) => false,
-            (Address::V6(_), Address::V4(_)) => false,
-        }
-    }
-
-    /// The octets the address takes in a header.
-    pub fn octets(&self) -> u64 {
-        match self {
-            Address::V4(_) => 4,
-            Address::V6(_) => 16,
-        }
-    }
-}
-
 /// How a frame was addressed at the link layer (RFC 1812 3.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkCast {

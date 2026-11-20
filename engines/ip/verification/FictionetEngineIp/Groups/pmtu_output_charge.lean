@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetEngineIp.Groups.engine_Handle
-public import FictionetEngineIp.Groups.types_Address_is_v6
+public import FictionetEngineIp.Groups.types_Held_bytes
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

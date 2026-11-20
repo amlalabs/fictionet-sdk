@@ -26,7 +26,7 @@ variable {B : Type} (bytes : B → List U8)
 /-! ## The default gateways of a family -/
 
 /-- The configured default gateways of a family, as addresses. -/
-def gatewayList (c : config.Config) (v : Bool) : List types.Address :=
+def gatewayList (c : config.Config) (v : Bool) : List fictionet_core.net.header.Address :=
   if v then (listed c.gateways6).map .V6 else (listed c.gateways4).map .V4
 
 theorem gatewayList_addr (c : config.Config) (Q S F H : Usize) (v : Bool) :
@@ -62,22 +62,22 @@ theorem gateway_spec (c : config.Config) (v : Bool) (i : Usize)
     obtain ⟨x, hx, hxv⟩ := index_ok c.gateways4.items i (by simp; omega)
     simp only [engine.Config.gateway, Bool.false_eq_true, ↓reduceIte, hx, bind_ok]
     simp only [gatewayList, Bool.false_eq_true, ↓reduceIte, listed_eq, List.getElem_map,
-      List.getElem_take, ok.injEq, types.Address.V4.injEq]
+      List.getElem_take, ok.injEq, fictionet_core.net.header.Address.V4.injEq]
     exact (List.getElem?_eq_some_iff.mp hxv).2.symm
   · have hl := items_length c.gateways6
     simp only [gatewayList, ↓reduceIte, List.length_map, listed_eq, List.length_take] at h
     obtain ⟨x, hx, hxv⟩ := index_ok c.gateways6.items i (by simp; omega)
     simp only [engine.Config.gateway, ↓reduceIte, hx, bind_ok]
     simp only [gatewayList, ↓reduceIte, listed_eq, List.getElem_map, List.getElem_take, ok.injEq,
-      types.Address.V6.injEq]
+      fictionet_core.net.header.Address.V6.injEq]
     exact (List.getElem?_eq_some_iff.mp hxv).2.symm
 
 /-! ## Failed marks -/
 
 /-- The engine's address equality (`same_spec`, `same_eq`). -/
-def sameAs (g a : types.Address) : Bool := isV6 a == isV6 g && addr a == addr g
+def sameAs (g a : fictionet_core.net.header.Address) : Bool := isV6 a == isV6 g && addr a == addr g
 
-theorem sameAs_iff (g a : types.Address) : sameAs g a = true ↔ a = g := by
+theorem sameAs_iff (g a : fictionet_core.net.header.Address) : sameAs g a = true ↔ a = g := by
   constructor
   · intro h
     simp only [sameAs, Bool.and_eq_true, beq_iff_eq] at h
@@ -88,7 +88,7 @@ theorem sameAs_iff (g a : types.Address) : sameAs g a = true ↔ a = g := by
     simp [sameAs]
 
 theorem failed_gateway_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
-    {xs : List types.Address} (h : RowsHolds s.failed xs) (g : types.Address) :
+    {xs : List fictionet_core.net.header.Address} (h : RowsHolds s.failed xs) (g : fictionet_core.net.header.Address) :
     ∀ n (i : Usize), xs.length - i.val = n → i.val ≤ xs.length →
       engine.Ip.failed_gateway_loop s g i = ok ((xs.drop i.val).any (sameAs g))
   | n, i, hn, hi => by
@@ -125,7 +125,7 @@ theorem failed_gateway_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
 /-- Under `Rel`, `failed_gateway` is the spec's `failedGateway` for the
 gateway's own family. -/
 theorem failed_gateway_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : types.Address) :
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.net.header.Address) :
     engine.Ip.failed_gateway inst s g = ok (m.failedGateway (isV6 g) (addr g)) := by
   obtain ⟨xs, h, hm⟩ := rel.failed
   rw [engine.Ip.failed_gateway, failed_gateway_loop_spec s h g _ 0#usize rfl (by simp)]
@@ -143,7 +143,7 @@ theorem failed_gateway_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buff
     simp [sameAs, e.1, e.2]
 
 theorem marks_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
-    {xs : List types.Address} (h : RowsHolds s.failed xs) (g : types.Address) :
+    {xs : List fictionet_core.net.header.Address} (h : RowsHolds s.failed xs) (g : fictionet_core.net.header.Address) :
     ∀ k (n i : Usize), xs.length - i.val = k → i.val ≤ xs.length →
       n.val + ((xs.drop i.val).filter (sameAs g)).length ≤ xs.length →
       ∃ c, engine.Ip.marks_loop s g n i = ok c ∧
@@ -192,7 +192,7 @@ theorem marks_loop_spec {Q S F H : Usize} (s : engine.Ip B Q S F H)
 /-- Under `Rel` a gateway has at most one failed mark, and `marks` counts
 it: 0 or 1, as the spec's failed list holds `g`'s pair or not. -/
 theorem marks_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : types.Address) :
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.net.header.Address) :
     ∃ c, engine.Ip.marks inst s g = ok c ∧
       c.val = (m.failed.filter (· == (isV6 g, addr g))).length ∧ c.val ≤ 1 := by
   obtain ⟨xs, h, hm⟩ := rel.failed
@@ -225,18 +225,18 @@ theorem marks_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draf
 
 /-- The test `other_gateway` makes of a default `c`: not `g`, and, when only
 working gateways are wanted, not judged failed. -/
-def otherOk (m : IpSpec.Machine) (g : types.Address) (working : Bool) (c : types.Address) :
+def otherOk (m : IpSpec.Machine) (g : fictionet_core.net.header.Address) (working : Bool) (c : fictionet_core.net.header.Address) :
     Bool :=
   !sameAs g c && (!working || !m.failedGateway (isV6 c) (addr c))
 
 /-- The test `others_failed` makes of a default `c`: it is `g` or judged
 failed. -/
-def otherDown (m : IpSpec.Machine) (g : types.Address) (c : types.Address) : Bool :=
+def otherDown (m : IpSpec.Machine) (g : fictionet_core.net.header.Address) (c : fictionet_core.net.header.Address) : Bool :=
   sameAs g c || m.failedGateway (isV6 c) (addr c)
 
 theorem other_gateway_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (v : Bool)
-    (g : types.Address) (working : Bool) (nn : Usize)
+    (g : fictionet_core.net.header.Address) (working : Bool) (nn : Usize)
     (hn : nn.val = (gatewayList s.config v).length) :
     ∀ k (i : Usize), (gatewayList s.config v).length - i.val = k →
       i.val ≤ (gatewayList s.config v).length →
@@ -275,7 +275,7 @@ theorem other_gateway_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.
 
 theorem other_gateway_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (v : Bool)
-    (g : types.Address) (working : Bool) :
+    (g : fictionet_core.net.header.Address) (working : Bool) :
     engine.Ip.other_gateway inst s v g working =
       ok ((gatewayList s.config v).find? (otherOk m g working)) := by
   obtain ⟨n, hn, hv⟩ := gateway_count_spec s.config v
@@ -286,7 +286,7 @@ theorem other_gateway_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffe
 
 theorem others_failed_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (v : Bool)
-    (g : types.Address) (nn : Usize) (hn : nn.val = (gatewayList s.config v).length) :
+    (g : fictionet_core.net.header.Address) (nn : Usize) (hn : nn.val = (gatewayList s.config v).length) :
     ∀ k (i : Usize), (gatewayList s.config v).length - i.val = k →
       i.val ≤ (gatewayList s.config v).length →
       engine.Ip.others_failed_loop inst s.now s.storage s.ttl s.hop_limit s.ids s.error_credit
@@ -336,7 +336,7 @@ theorem others_failed_loop_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.
 
 theorem others_failed_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (v : Bool)
-    (g : types.Address) :
+    (g : fictionet_core.net.header.Address) :
     engine.Ip.others_failed inst s v g = ok ((gatewayList s.config v).all (otherDown m g)) := by
   obtain ⟨n, hn, hv⟩ := gateway_count_spec s.config v
   unfold engine.Ip.others_failed
@@ -345,13 +345,13 @@ theorem others_failed_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffe
 
 
 /-- A default of `g`'s family is `g` (by `same`) exactly when its octets are. -/
-theorem sameAs_family {c g : types.Address} (hc : isV6 c = isV6 g) :
+theorem sameAs_family {c g : fictionet_core.net.header.Address} (hc : isV6 c = isV6 g) :
     sameAs g c = true ↔ addr c = addr g := by
   simp [sameAs, hc]
 
 /-- A default of `g`'s family is not `g` (by `same`) exactly when its octets
 differ. -/
-theorem sameAs_false {c g : types.Address} (hc : isV6 c = isV6 g) :
+theorem sameAs_false {c g : fictionet_core.net.header.Address} (hc : isV6 c = isV6 g) :
     sameAs g c = false ↔ addr c ≠ addr g := by
   simp [sameAs, hc]
 
@@ -370,7 +370,7 @@ theorem markFailed_failedGateway (m : IpSpec.Machine) (v : Bool) (g a : List UIn
 default of `g`'s family, `Usable` once `g` is marked failed; and it picks
 one exactly when another default is known (RFC 1122 3.3.1.5). -/
 theorem replacement_spec {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
-    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : types.Address) :
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m) (g : fictionet_core.net.header.Address) :
     ∃ o, engine.Ip.replacement inst s (isV6 g) g = ok o ∧
       (o.isSome ↔ ∃ g' ∈ IpSpec.gateways (conf s.config Q S F H) (isV6 g), g' ≠ addr g) ∧
       ∀ n, o = some n → addr n ≠ addr g ∧

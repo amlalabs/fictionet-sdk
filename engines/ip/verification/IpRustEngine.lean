@@ -384,7 +384,7 @@ structure Steps : Prop where
   probe : ∀ (r : engine.Send B) (mtu : U32),
     Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Probe r mtu)
       (.probe (IpRust.send bytes r) mtu.val)
-  redirect : ∀ (sender destination : types.Address) (tos : Option U8) (gateway : types.Address),
+  redirect : ∀ (sender destination : fictionet_core.net.header.Address) (tos : Option U8) (gateway : fictionet_core.net.header.Address),
     Refines bytes inst (Q := Q) (S := S) (F := F) (H := H)
       (.Redirect sender destination tos gateway)
       (.redirect (isV6 destination) (addr sender) (addr destination) (tos.map (·.val))
@@ -399,7 +399,7 @@ structure Steps : Prop where
     ∀ (src dst : U128) (tos : U8),
       Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.MaxSizes6 src dst tos)
         (.maxSizes (a16 src) (a16 dst) tos.val true)
-  probeSucceeded : ∀ (src dst : types.Address) (tos : U8) (mtu : U32),
+  probeSucceeded : ∀ (src dst : fictionet_core.net.header.Address) (tos : U8) (mtu : U32),
     Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.ProbeSucceeded src dst tos mtu)
       (.probeSucceeded (isV6 dst) (addr src) (addr dst) tos.val mtu.val)
   sourceFor : (∀ (remote : U32) (tos : U8),
@@ -408,7 +408,7 @@ structure Steps : Prop where
     ∀ (remote : U128) (tos : U8),
       Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.SourceFor6 remote tos)
         (.sourceFor (a16 remote) tos.val true)
-  advise : ∀ (positive : Bool) (loc remote : types.Address) (tos : U8),
+  advise : ∀ (positive : Bool) (loc remote : fictionet_core.net.header.Address) (tos : U8),
     Refines bytes inst (Q := Q) (S := S) (F := F) (H := H) (.Advise positive loc remote tos)
       (.advise (isV6 remote) positive (addr loc) (addr remote) tos.val)
   /-- The statement of `release_refines`. -/

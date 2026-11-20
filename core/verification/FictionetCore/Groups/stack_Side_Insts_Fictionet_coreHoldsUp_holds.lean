@@ -6,9 +6,9 @@ public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.Holds
+public import FictionetCore.Groups.Time_earliest
 public import FictionetCore.Groups.stack_Adapter
 public import FictionetCore.Groups.stack_Side
-public import FictionetCore.Groups.stack_earliest
 public import FictionetCore.Groups.stack_offers
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsDown_holds
 @[expose] public section
@@ -85,7 +85,7 @@ def stack.Stack.Insts.Fictionet_coreWake.wake
     else
       let o ← WakeInst.wake self.lower.machine
       let o1 ← WakeInst1.wake self.upper.machine
-      stack.earliest o o1
+      Time.earliest o o1
 
 /-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::Wake for fictionet_core::stack::Stack<L, U, A>}]
     Source: 'core/src/stack.rs' -/

@@ -15,8 +15,9 @@ use crate::engine::{
 };
 use crate::options::{pad_options4, put_options4, sendable_options4, strict_route4};
 use crate::send6::{jumbo_inserted, send_payload_length6, write_head6};
-use crate::types::{Address, END, Held};
+use crate::types::{END, Held};
 use crate::wire::{byte_at, put16, put32, put128};
+use fictionet_core::net::Address;
 
 /// Where a datagram goes next, and the route the choice adds, if any.
 pub(crate) struct Hop {

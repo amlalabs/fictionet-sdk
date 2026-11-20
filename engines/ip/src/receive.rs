@@ -17,9 +17,10 @@ use crate::engine::{
     TransportError, delivery_storage, multicast4, multicast6, outgoing_storage,
 };
 use crate::options::{echo_options4, options_fault4, route_open4, stamp4, stamps4};
-use crate::types::{Address, END, Held, LinkCast};
+use crate::types::{END, Held, LinkCast};
 use crate::walk6::payload_length6;
 use crate::wire::{be16, be32, be128, byte_at};
+use fictionet_core::net::Address;
 
 /// The checks after which an IPv4 datagram is silently discarded
 /// (`IpSpec.WellFormed4`): length, version, header length, total length and
