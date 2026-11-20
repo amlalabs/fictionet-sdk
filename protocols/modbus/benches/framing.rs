@@ -6,7 +6,7 @@ use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::emit::Emit;
 use fictionet_proto_modbus::modbus::{
-    EmptyRequest, Frame, MaskWrite, MultipleWriteFunction, ReadFunction, ReadRange,
+    EmptyRequest, Frame, MaskWrite, MultipleWriteFunction, ReadFunction, ReadRange, ReadResponse,
     SingleWriteFunction, encode_adu, encode_exception, encode_mask_write, encode_read, frame,
     read_diagnostic_request, read_empty_request, read_fifo_request, read_file_request,
     read_mask_write, read_mei_request, read_multiple_write, read_read_write, read_request,
@@ -839,4 +839,212 @@ fn mask_emit(bencher: Bencher, case: &Case<MaskWrite>) {
     emits!(bencher, case, [0; 7], |_: &[u8]| 7, |write, _: &[u8]| {
         encode_mask_write(write)
     });
+}
+
+/// The transaction and unit of the paired client benchmarks.
+const TID: u16 = 0x1501;
+
+/// The normal reply ADU to a read of `quantity` holding registers from
+/// 0x0100: register `i` holds 0x1000 + `i`.
+fn holding_reply(quantity: u16) -> Vec<u8> {
+    let mut adu = TID.to_be_bytes().to_vec();
+    adu.extend_from_slice(&[0, 0]);
+    adu.extend_from_slice(&(3 + 2 * quantity).to_be_bytes());
+    adu.extend_from_slice(&[255, 3, (2 * quantity) as u8]);
+    for i in 0..quantity {
+        adu.extend_from_slice(&(0x1000 + i).to_be_bytes());
+    }
+    adu
+}
+
+/// The sum of the registers in `holding_reply(quantity)`, to check each
+/// side's decoded values.
+fn holding_sum(quantity: u16) -> u64 {
+    (0..quantity).map(|i| u64::from(0x1000 + i)).sum()
+}
+
+/// A client's work on a read reply: frame it, check that it answers the
+/// pending transaction under protocol 0 [TCP 4.4.1.3], check it against
+/// the request, and decode its registers. Gives the number decoded.
+fn confirm(adu: &[u8], request: ReadRange, out: &mut [u16; 125]) -> Option<usize> {
+    let Frame::Adu { header, pdu, .. } = frame(adu) else {
+        return None;
+    };
+    if header.transaction != TID || header.protocol != 0 {
+        return None;
+    }
+    let pdu = pdu.of(adu)?;
+    let Ok(ReadResponse::Normal(values)) =
+        read_response(ReadFunction::HoldingRegisters, request, pdu)
+    else {
+        return None;
+    };
+    let values = values.of(pdu)?;
+    for (slot, word) in out.iter_mut().zip(values.as_chunks::<2>().0) {
+        *slot = u16::from_be_bytes(*word);
+    }
+    Some(values.len() / 2)
+}
+
+/// A reply to a read of one register and to the largest read, 125.
+const CONFIRMATIONS: &[u16] = &[1, 125];
+
+#[divan::bench(args = CONFIRMATIONS)]
+fn confirmation(bencher: Bencher, quantity: u16) {
+    let adu = holding_reply(quantity);
+    let request = ReadRange {
+        start: 0x0100,
+        quantity,
+    };
+    let mut out = [0u16; 125];
+    let expected = usize::from(quantity);
+    assert_eq!(confirm(&adu, request, &mut out), Some(expected));
+    let sum = |out: &[u16; 125]| out[..expected].iter().map(|&v| u64::from(v)).sum::<u64>();
+    assert_eq!(sum(&out), holding_sum(quantity));
+    let mut decoded = 0usize;
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(quantity)
+        .bytes(adu.len())
+        .run(|| {
+            if let Some(n) = confirm(black_box(&adu), black_box(request), black_box(&mut out)) {
+                decoded += n;
+            }
+        });
+    assert_eq!(decoded, calls as usize * expected, "every reply decoded");
+    assert_eq!(sum(&out), holding_sum(quantity));
+}
+
+/// rmodbus 0.13's client on the same replies: `parse_u16` checks the
+/// transaction, protocol, unit and function and decodes the registers
+/// into a vector kept across calls.
+#[divan::bench(args = CONFIRMATIONS)]
+fn confirmation_rmodbus(bencher: Bencher, quantity: u16) {
+    let adu = holding_reply(quantity);
+    let mut request = rmodbus::client::ModbusRequest::new_tcp_udp(255, TID);
+    let mut wire = Vec::new();
+    request
+        .generate_get_holdings(0x0100, quantity, &mut wire)
+        .unwrap();
+    let mut out: Vec<u16> = Vec::with_capacity(125);
+    request.parse_u16(&adu, &mut out).unwrap();
+    assert_eq!(out.len(), usize::from(quantity));
+    assert_eq!(
+        out.iter().map(|&v| u64::from(v)).sum::<u64>(),
+        holding_sum(quantity)
+    );
+    let mut decoded = 0usize;
+    let calls = Bench::new(bencher).case(quantity).bytes(adu.len()).run(|| {
+        out.clear();
+        if black_box(&request)
+            .parse_u16(black_box(&adu), black_box(&mut out))
+            .is_ok()
+        {
+            decoded += out.len();
+        }
+    });
+    assert_eq!(decoded, calls as usize * usize::from(quantity));
+}
+
+/// A Write Multiple Registers request ADU of `quantity` registers from
+/// 0x0100. rmodbus frames MBAP lengths up to 250 only, so the paired
+/// case is 120 registers (length 247), not the protocol's 123.
+fn register_write(quantity: u16) -> Vec<u8> {
+    let mut adu = TID.to_be_bytes().to_vec();
+    adu.extend_from_slice(&[0, 0]);
+    adu.extend_from_slice(&(7 + 2 * quantity).to_be_bytes());
+    adu.extend_from_slice(&[255, 16, 1, 0]);
+    adu.extend_from_slice(&quantity.to_be_bytes());
+    adu.push((2 * quantity) as u8);
+    for i in 0..quantity {
+        adu.extend_from_slice(&(0x1000 + i).to_be_bytes());
+    }
+    adu
+}
+
+/// A server's work on a register write: frame it, check protocol 0,
+/// read the request, and decode the values it writes. Gives their sum.
+fn serve_write(adu: &[u8], out: &mut [u16; 123]) -> Option<u64> {
+    let Frame::Adu { header, pdu, .. } = frame(adu) else {
+        return None;
+    };
+    if header.protocol != 0 {
+        return None;
+    }
+    let pdu = pdu.of(adu)?;
+    let (&16, data) = pdu.split_first()? else {
+        return None;
+    };
+    let write = read_multiple_write(MultipleWriteFunction::Registers, data).ok()?;
+    let values = write.values.of(data)?;
+    let mut sum = 0u64;
+    for (slot, word) in out.iter_mut().zip(values.as_chunks::<2>().0) {
+        *slot = u16::from_be_bytes(*word);
+        sum += u64::from(*slot);
+    }
+    Some(sum)
+}
+
+const WRITES: &[u16] = &[2, 120];
+
+#[divan::bench(args = WRITES)]
+fn register_write_request(bencher: Bencher, quantity: u16) {
+    let adu = register_write(quantity);
+    let mut out = [0u16; 123];
+    let expected = holding_sum(quantity);
+    assert_eq!(serve_write(&adu, &mut out), Some(expected));
+    let mut agreed = 0u64;
+    let calls = Bench::new(bencher)
+        .steady_state()
+        .case(quantity)
+        .bytes(adu.len())
+        .run(|| {
+            if serve_write(black_box(&adu), black_box(&mut out)) == Some(expected) {
+                agreed += 1;
+            }
+        });
+    assert_eq!(agreed, calls, "every call decoded the same values");
+}
+
+/// rmodbus 0.13's server on the same writes. `parse` reads the request;
+/// `process_write` stores the values in a register context, which is
+/// how rmodbus hands them to the application.
+#[divan::bench(args = WRITES)]
+fn register_write_request_rmodbus(bencher: Bencher, quantity: u16) {
+    use rmodbus::server::context::ModbusContext;
+    use rmodbus::server::storage::ModbusStorageSmall;
+    let adu = register_write(quantity);
+    let mut context = ModbusStorageSmall::new();
+    let mut response = Vec::<u8>::with_capacity(260);
+    let expected = holding_sum(quantity);
+    let serve = |context: &mut ModbusStorageSmall, response: &mut Vec<u8>| {
+        response.clear();
+        let mut frame = rmodbus::server::ModbusFrame::new(
+            255,
+            black_box(&adu),
+            rmodbus::ModbusProto::TcpUdp,
+            response,
+        );
+        frame.parse().ok()?;
+        if frame.error.is_some() {
+            return None;
+        }
+        frame.process_write(context).ok()?;
+        Some(())
+    };
+    let stored = |context: &ModbusStorageSmall| {
+        (0..quantity)
+            .map(|i| u64::from(context.get_holding(0x0100 + i).unwrap()))
+            .sum::<u64>()
+    };
+    assert_eq!(serve(&mut context, &mut response), Some(()));
+    assert_eq!(stored(&context), expected);
+    let mut served = 0u64;
+    let calls = Bench::new(bencher).case(quantity).bytes(adu.len()).run(|| {
+        if serve(black_box(&mut context), &mut response).is_some() {
+            served += 1;
+        }
+    });
+    assert_eq!(served, calls, "every write was served");
+    assert_eq!(stored(&context), expected);
 }
