@@ -4,7 +4,7 @@
 //! Every class is written with `|` and `&` on compares, so a scan over it
 //! compiles to vector code (see `fictionet_codec::ascii::leading`).
 
-use fictionet_codec::ascii::{Class, leading};
+use fictionet_codec::ascii::{Class, leading, leading_short};
 
 /// The byte at `at`, or 256 when there is none: a value no byte has, so one
 /// compare tells a wanted byte from both another byte and the end.
@@ -81,6 +81,45 @@ pub(super) fn keep(room: &mut [u8], to: usize, bytes: &[u8]) {
     }
 }
 
+/// Whether every byte of `bytes` is in `C`. Every byte is looked at, with
+/// no early stop, so the check compiles to vector code.
+#[inline]
+pub(super) fn all<C: Class>(bytes: &[u8]) -> bool {
+    let mut ok = true;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        ok = ok & (at(bytes, i) < 256) & C::has(at(bytes, i) as u8);
+        i = i.wrapping_add(1);
+    }
+    ok
+}
+
+/// How many octets a short scan looks at together.
+const LANE: usize = 16;
+
+/// The count of leading bytes in `C` among the `LANE` bytes of `bytes` from
+/// `from`, which are there. They are copied to an array of that size, so
+/// the compiler may read all of them at once.
+#[inline]
+fn lane<C: Class>(bytes: &[u8], from: usize) -> usize {
+    let mut window = [0u8; LANE];
+    window.copy_from_slice(part(bytes, from, from.wrapping_add(LANE)));
+    let mut i = 0usize;
+    while in_lane::<C>(&window, i) {
+        i = i.wrapping_add(1);
+    }
+    i
+}
+
+/// Whether `window` has a byte at `at` and it is in `C`.
+#[inline]
+fn in_lane<C: Class>(window: &[u8; LANE], at: usize) -> bool {
+    match window.get(at) {
+        Some(byte) => C::has(*byte),
+        None => false,
+    }
+}
+
 /// How many octets `leading` looks at together.
 const BLOCK: usize = 64;
 
@@ -106,13 +145,21 @@ pub(super) fn scan<C: Class>(bytes: &[u8], from: usize) -> usize {
         }
         return 0;
     }
-    let mut block = [0u8; BLOCK];
-    keep(&mut block, 0, rest);
-    let count = leading::<C>(&block);
-    if count < rest.len() {
-        return count;
+    if rest.len() < LANE {
+        return leading_short::<C>(rest);
     }
-    rest.len()
+    // Lanes read in place, then the last lane of the rest, which overlaps
+    // octets already found in `C`.
+    let last = rest.len().wrapping_sub(LANE);
+    let mut n = 0usize;
+    while n < last {
+        let count = lane::<C>(rest, n);
+        if count < LANE {
+            return n.wrapping_add(count);
+        }
+        n = n.wrapping_add(LANE);
+    }
+    last.wrapping_add(lane::<C>(rest, last))
 }
 
 /// DIGIT (`isDigit`).
