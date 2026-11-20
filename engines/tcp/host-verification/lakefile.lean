@@ -32,4 +32,4 @@ package tcpHostProofs where
 
 @[default_target] lean_lib Steps
 
-@[default_target] lean_lib Lending
+@[default_target] lean_lib FrontDiscard

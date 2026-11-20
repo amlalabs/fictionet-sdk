@@ -20,7 +20,7 @@
 //! both checksums, and reads and checks them on arrival. smoltcp's device
 //! has checksums on and MTU 1500.
 //!
-//! `wire_lent`: as `wire`, with Fictionet's packets written from each
+//! `wire_in_place`: as `wire`, with Fictionet's packets written from each
 //! request where it lies in its connection's queue (`TcpHost::front`, then
 //! `discard`), as smoltcp's are written from its socket buffers. `wire`
 //! pulls each request out by value first.
@@ -43,7 +43,7 @@ use fictionet_core::net::Address;
 use fictionet_core::{Matches, Piece, SM, Source, Stream, Table, Time};
 use fictionet_engine_tcp::host::index::Hashed;
 use fictionet_engine_tcp::host::{
-    Answer, Command, Config, Incoming, Ip, IpInput, IpOutput as Output, Lent, Settings, Socket,
+    Answer, Command, Config, Front, Incoming, Ip, IpInput, IpOutput as Output, Settings, Socket,
     SocketPair, TcpHost, World,
 };
 use fictionet_engine_tcp::{
@@ -238,15 +238,15 @@ impl Wire for Decoded {
         wire: &mut VecDeque<IpInput<Buf>>,
     ) {
         while let Some(s) = host.front() {
-            wire.extend(wire_lent(s));
+            wire.extend(wire_in_place(s));
             host.discard();
         }
     }
 }
 
-/// What the other host is given for a lent request: its segment, decoded.
-fn wire_lent(sent: Lent<'_, Buf>) -> Option<IpInput<Buf>> {
-    let Lent::Send {
+/// What the other host is given for a request read in place: its segment, decoded.
+fn wire_in_place(sent: Front<'_, Buf>) -> Option<IpInput<Buf>> {
+    let Front::Send {
         pair,
         request: IpOutput::Send(out),
         ..
@@ -287,10 +287,10 @@ impl Wire for Encoded {
 /// As `Encoded`, with each packet written from the request where it lies
 /// in its connection's queue (`TcpHost::front`, then `discard`), as a
 /// reader that only writes the packet takes it.
-struct EncodedLent;
+struct EncodedInPlace;
 
-impl Wire for EncodedLent {
-    const NAME: &'static str = "fictionet wire lent";
+impl Wire for EncodedInPlace {
+    const NAME: &'static str = "fictionet wire in place";
     type Item = Packet;
     fn send(sent: Output<Buf>) -> Option<Packet> {
         encode(sent)
@@ -300,7 +300,7 @@ impl Wire for EncodedLent {
     }
     fn drain<const M: usize, const H: usize>(host: &mut Host<M, H>, wire: &mut VecDeque<Packet>) {
         while let Some(s) = host.front() {
-            wire.extend(encode_lent(s));
+            wire.extend(encode_in_place(s));
             host.discard();
         }
     }
@@ -540,8 +540,8 @@ fn encode(sent: Output<Buf>) -> Option<Packet> {
 
 /// As `encode`, from the request where it lies: nothing is moved.
 #[inline(never)]
-fn encode_lent(sent: Lent<'_, Buf>) -> Option<Packet> {
-    let Lent::Send {
+fn encode_in_place(sent: Front<'_, Buf>) -> Option<Packet> {
+    let Front::Send {
         pair,
         request: IpOutput::Send(out),
         ..
@@ -958,18 +958,18 @@ fn wire_ours_512(bencher: Bencher<'_, '_>) {
 }
 
 #[divan::bench]
-fn wire_lent_1(bencher: Bencher<'_, '_>) {
-    ours::<1, 2, EncodedLent>(bencher);
+fn wire_in_place_1(bencher: Bencher<'_, '_>) {
+    ours::<1, 2, EncodedInPlace>(bencher);
 }
 
 #[divan::bench]
-fn wire_lent_64(bencher: Bencher<'_, '_>) {
-    ours::<64, 128, EncodedLent>(bencher);
+fn wire_in_place_64(bencher: Bencher<'_, '_>) {
+    ours::<64, 128, EncodedInPlace>(bencher);
 }
 
 #[divan::bench]
-fn wire_lent_512(bencher: Bencher<'_, '_>) {
-    ours::<512, 1024, EncodedLent>(bencher);
+fn wire_in_place_512(bencher: Bencher<'_, '_>) {
+    ours::<512, 1024, EncodedInPlace>(bencher);
 }
 
 #[divan::bench(args = [1, 64, 512])]

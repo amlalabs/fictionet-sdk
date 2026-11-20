@@ -35,11 +35,11 @@ def host.TcpHost.front_report
   B) (WorldInst : host.World W B)
   (self : host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
   USERQ DEFER) :
-  Result (Option (host.Lent B))
+  Result (Option (host.Front B))
   := do
   match self.report with
   | none => ok none
-  | some r => let l ← host.lent r
-              ok (some l)
+  | some r => let f ← host.front_of r
+              ok (some f)
 
 end fictionet_engine_tcp
