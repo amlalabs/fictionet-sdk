@@ -589,15 +589,16 @@ pub fn leading<C: Class>(bytes: &[u8]) -> usize {
 #[inline]
 #[must_use]
 pub fn leading_short<C: Class>(bytes: &[u8]) -> usize {
-    let mut n = 0usize;
+    // The count goes up on every pass and the loop ends on a branch, so
+    // the next byte's address never waits for this byte's class: one less
+    // than the passes is the count.
+    let mut passed = 0usize;
     let mut going = true;
     while going {
-        going = in_class::<C>(bytes.get(n));
-        if going {
-            n = n.wrapping_add(1);
-        }
+        going = in_class::<C>(bytes.get(passed));
+        passed = passed.wrapping_add(1);
     }
-    n
+    passed.wrapping_sub(1)
 }
 
 /// HTTP token characters (RFC 9110 section 5.6.2).

@@ -4,7 +4,7 @@
 //! Every class is written with `|` and `&` on compares, so a scan over it
 //! compiles to vector code (see `fictionet_codec::ascii::leading`).
 
-use fictionet_codec::ascii::{Class, leading};
+use fictionet_codec::ascii::{Class, leading, leading_short};
 
 /// The byte at `at`, or 256 when there is none: a value no byte has, so one
 /// compare tells a wanted byte from both another byte and the end.
@@ -81,6 +81,45 @@ pub(super) fn keep(room: &mut [u8], to: usize, bytes: &[u8]) {
     }
 }
 
+/// Whether every byte of `bytes` is in `C`. Every byte is looked at, with
+/// no early stop, so the check compiles to vector code.
+#[inline]
+pub(super) fn all<C: Class>(bytes: &[u8]) -> bool {
+    let mut ok = true;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        ok = ok & (at(bytes, i) < 256) & C::has(at(bytes, i) as u8);
+        i = i.wrapping_add(1);
+    }
+    ok
+}
+
+/// How many octets a short scan looks at together.
+const LANE: usize = 16;
+
+/// The count of leading bytes in `C` among the `LANE` bytes of `bytes` from
+/// `from`, which are there. They are copied to an array of that size, so
+/// the compiler may read all of them at once.
+#[inline]
+fn lane<C: Class>(bytes: &[u8], from: usize) -> usize {
+    let mut window = [0u8; LANE];
+    window.copy_from_slice(part(bytes, from, from.wrapping_add(LANE)));
+    let mut i = 0usize;
+    while in_lane::<C>(&window, i) {
+        i = i.wrapping_add(1);
+    }
+    i
+}
+
+/// Whether `window` has a byte at `at` and it is in `C`.
+#[inline]
+fn in_lane<C: Class>(window: &[u8; LANE], at: usize) -> bool {
+    match window.get(at) {
+        Some(byte) => C::has(*byte),
+        None => false,
+    }
+}
+
 /// How many octets `leading` looks at together.
 const BLOCK: usize = 64;
 
@@ -106,13 +145,21 @@ pub(super) fn scan<C: Class>(bytes: &[u8], from: usize) -> usize {
         }
         return 0;
     }
-    let mut block = [0u8; BLOCK];
-    keep(&mut block, 0, rest);
-    let count = leading::<C>(&block);
-    if count < rest.len() {
-        return count;
+    if rest.len() < LANE {
+        return leading_short::<C>(rest);
     }
-    rest.len()
+    // Lanes read in place, then the last lane of the rest, which overlaps
+    // octets already found in `C`.
+    let last = rest.len().wrapping_sub(LANE);
+    let mut n = 0usize;
+    while n < last {
+        let count = lane::<C>(rest, n);
+        if count < LANE {
+            return n.wrapping_add(count);
+        }
+        n = n.wrapping_add(LANE);
+    }
+    last.wrapping_add(lane::<C>(rest, last))
 }
 
 /// DIGIT (`isDigit`).
@@ -201,10 +248,56 @@ impl Class for NotSp {
     }
 }
 
+/// unreserved / sub-delims (RFC 3986 2.2, 2.3), by octet value: the
+/// letters, the digits, and ``!$&'()*+,-.;=_~``. Each row holds eight
+/// octets and starts at the value in its comment.
+#[rustfmt::skip]
+const NAME: [bool; 256] = [
+    false, false, false, false, false, false, false, false, // 0x00
+    false, false, false, false, false, false, false, false, // 0x08
+    false, false, false, false, false, false, false, false, // 0x10
+    false, false, false, false, false, false, false, false, // 0x18
+    false, true,  false, false, true,  false, true,  true,  // 0x20
+    true,  true,  true,  true,  true,  true,  true,  false, // 0x28
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x30
+    true,  true,  false, true,  false, true,  false, false, // 0x38
+    false, true,  true,  true,  true,  true,  true,  true,  // 0x40
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x48
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x50
+    true,  true,  true,  false, false, false, false, true,  // 0x58
+    false, true,  true,  true,  true,  true,  true,  true,  // 0x60
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x68
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x70
+    true,  true,  true,  false, false, false, true,  false, // 0x78
+    false, false, false, false, false, false, false, false, // 0x80
+    false, false, false, false, false, false, false, false, // 0x88
+    false, false, false, false, false, false, false, false, // 0x90
+    false, false, false, false, false, false, false, false, // 0x98
+    false, false, false, false, false, false, false, false, // 0xA0
+    false, false, false, false, false, false, false, false, // 0xA8
+    false, false, false, false, false, false, false, false, // 0xB0
+    false, false, false, false, false, false, false, false, // 0xB8
+    false, false, false, false, false, false, false, false, // 0xC0
+    false, false, false, false, false, false, false, false, // 0xC8
+    false, false, false, false, false, false, false, false, // 0xD0
+    false, false, false, false, false, false, false, false, // 0xD8
+    false, false, false, false, false, false, false, false, // 0xE0
+    false, false, false, false, false, false, false, false, // 0xE8
+    false, false, false, false, false, false, false, false, // 0xF0
+    false, false, false, false, false, false, false, false, // 0xF8
+];
+
 /// unreserved / sub-delims (RFC 3986 2.2, 2.3): the single octets of
-/// reg-name (`isUnreserved x || isSubDelim x`).
+/// reg-name (`isUnreserved x || isSubDelim x`). One lookup: the list of
+/// ranges and octets compiles to a dozen compares per octet.
 #[inline]
 pub(super) fn is_name_byte(byte: u8) -> bool {
+    NAME[byte as usize]
+}
+
+/// `is_name_byte` as RFC 3986 lists it.
+#[cfg(test)]
+fn is_name_byte_listed(byte: u8) -> bool {
     // "&'()*+,-." are %x26-2E; ";" and "=" stand alone.
     is_alpha(byte)
         | is_digit(byte)
@@ -217,10 +310,63 @@ pub(super) fn is_name_byte(byte: u8) -> bool {
         | (byte == b'~')
 }
 
+#[cfg(test)]
+#[test]
+fn the_name_table_is_the_listed_class() {
+    for byte in 0..=255u8 {
+        assert_eq!(is_name_byte(byte), is_name_byte_listed(byte), "{byte}");
+    }
+}
+
+/// The single octets of pchar (unreserved / sub-delims / ":" / "@") and
+/// "/", by octet value: those of `NAME`, and ``/:@``. Each row holds eight
+/// octets and starts at the value in its comment.
+#[rustfmt::skip]
+const PATH: [bool; 256] = [
+    false, false, false, false, false, false, false, false, // 0x00
+    false, false, false, false, false, false, false, false, // 0x08
+    false, false, false, false, false, false, false, false, // 0x10
+    false, false, false, false, false, false, false, false, // 0x18
+    false, true,  false, false, true,  false, true,  true,  // 0x20
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x28
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x30
+    true,  true,  true,  true,  false, true,  false, false, // 0x38
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x40
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x48
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x50
+    true,  true,  true,  false, false, false, false, true,  // 0x58
+    false, true,  true,  true,  true,  true,  true,  true,  // 0x60
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x68
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x70
+    true,  true,  true,  false, false, false, true,  false, // 0x78
+    false, false, false, false, false, false, false, false, // 0x80
+    false, false, false, false, false, false, false, false, // 0x88
+    false, false, false, false, false, false, false, false, // 0x90
+    false, false, false, false, false, false, false, false, // 0x98
+    false, false, false, false, false, false, false, false, // 0xA0
+    false, false, false, false, false, false, false, false, // 0xA8
+    false, false, false, false, false, false, false, false, // 0xB0
+    false, false, false, false, false, false, false, false, // 0xB8
+    false, false, false, false, false, false, false, false, // 0xC0
+    false, false, false, false, false, false, false, false, // 0xC8
+    false, false, false, false, false, false, false, false, // 0xD0
+    false, false, false, false, false, false, false, false, // 0xD8
+    false, false, false, false, false, false, false, false, // 0xE0
+    false, false, false, false, false, false, false, false, // 0xE8
+    false, false, false, false, false, false, false, false, // 0xF0
+    false, false, false, false, false, false, false, false, // 0xF8
+];
+
 /// The single octets of pchar (unreserved / sub-delims / ":" / "@") and "/":
-/// what a path holds besides pct-encoded (RFC 3986 3.3).
+/// what a path holds besides pct-encoded (RFC 3986 3.3). One lookup.
 #[inline]
 pub(super) fn is_path_byte(byte: u8) -> bool {
+    PATH[byte as usize]
+}
+
+/// `is_path_byte` as RFC 3986 lists it.
+#[cfg(test)]
+fn is_path_byte_listed(byte: u8) -> bool {
     // %x26-3B is "&'()*+,-./", the digits, ":" and ";".
     is_alpha(byte)
         | (byte.wrapping_sub(0x26) < 22)
@@ -230,6 +376,14 @@ pub(super) fn is_path_byte(byte: u8) -> bool {
         | (byte == b'@')
         | (byte == b'_')
         | (byte == b'~')
+}
+
+#[cfg(test)]
+#[test]
+fn the_path_table_is_the_listed_class() {
+    for byte in 0..=255u8 {
+        assert_eq!(is_path_byte(byte), is_path_byte_listed(byte), "{byte}");
+    }
 }
 
 /// The single octets of a path.

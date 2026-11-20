@@ -20,7 +20,7 @@ open Http1Spec Http1Spec.Ref
 
 namespace Http1Bridge.Encoder
 
-open Http1Bridge (overwrite part_spec range scan_spec FieldByte_has fieldByte)
+open Http1Bridge (overwrite part_spec range all_spec FieldByte_has fieldByte)
 open CodecInputProofs (cnt cnt_cons)
 
 variable {K : Type} {LINES : Usize}
@@ -117,28 +117,18 @@ theorem cnt_eq_length_iff (pc : U8 → Bool) :
 
 /-- The clean flag `status_line` passes: every octet of the line is a reason
 octet, as the reader's `clean` argument asks. -/
-theorem clean_flag (line : Slice U8) (n : Usize)
-    (hn : n.val = cnt (fun b => fieldByte (specByte b)) (line.val.drop 0)) :
-    decide (n = Slice.len line) = (specBytes line.val).all isReasonOctet := by
-  rw [Bool.eq_iff_iff, decide_eq_true_iff]
-  have hlen : (Slice.len line).val = line.val.length := Slice.len_val line
+theorem clean_flag (line : Slice U8) :
+    decide (cnt (fun b => fieldByte (specByte b)) line.val = line.val.length) =
+      (specBytes line.val).all isReasonOctet := by
+  rw [Bool.eq_iff_iff, decide_eq_true_iff, cnt_eq_length_iff]
+  simp only [specBytes, List.all_map]
+  simp only [List.all_eq_true]
   constructor
-  · intro h
-    have hc : cnt (fun b => fieldByte (specByte b)) line.val = line.val.length := by
-      rw [← hlen, ← h, hn, List.drop_zero]
-    rw [cnt_eq_length_iff] at hc
-    simp only [specBytes, List.all_map]
-    rw [List.all_eq_true] at hc ⊢
-    intro x hx
-    have := hc x hx
+  · intro h x hx
+    have := h x hx
     simp only [Function.comp_apply, ← fieldByte_eq_reason]
     exact this
-  · intro h
-    apply UScalar.eq_of_val_eq
-    rw [hn, hlen, List.drop_zero, cnt_eq_length_iff]
-    simp only [specBytes, List.all_map] at h
-    rw [List.all_eq_true] at h ⊢
-    intro x hx
+  · intro h x hx
     have := h x hx
     simp only [Function.comp_apply, ← fieldByte_eq_reason] at this
     exact this
@@ -327,9 +317,9 @@ theorem status_line_spec (inst : http1.send.Knowledge K) (e : http1.encoder.Enco
     rw [if_t ⟨Nat.zero_le _, by rw [overwrite_length]; exact h3⟩,
       overwrite_fit _ _ _ (by simpa using h3)]
     simp
-  obtain ⟨i10, hscan, hi10⟩ :=
-    scan_spec http1.class.FieldByte.Insts.Fictionet_codecAsciiClass _ FieldByte_has line 0#usize
-  have hclean := clean_flag line i10 hi10
+  have hscan :=
+    all_spec http1.class.FieldByte.Insts.Fictionet_codecAsciiClass _ FieldByte_has line
+  have hclean := clean_flag line
   obtain ⟨rd, hrd, hrdv⟩ := Http1Bridge.status_line_spec line _ hclean
   rw [hlineL, hparse] at hrdv
   by_cases hcl : (specBytes reason.val).all isReasonOctet = true

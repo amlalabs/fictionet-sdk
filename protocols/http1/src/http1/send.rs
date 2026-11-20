@@ -418,6 +418,14 @@ fn name_hash(name: &[u8]) -> u32 {
         .wrapping_add(last)
 }
 
+/// The bucket of `name` among `count`, which is below 2^32: the hash mixed
+/// once more and scaled to `count` by a multiply and a shift, where a
+/// remainder would take a division.
+fn bucket_of(name: &[u8], count: usize) -> usize {
+    let mixed = name_hash(name).wrapping_mul(0x85eb_ca6b) as u64;
+    (mixed.wrapping_mul(count as u64) >> 32) as usize
+}
+
 /// The entry at `i`, or zero.
 fn entry(entries: &[u32], i: usize) -> usize {
     match entries.get(i) {
@@ -460,7 +468,7 @@ impl<const LINES: usize> Names<LINES> {
         let mut i = 0;
         while i < h.count {
             let name = h.name(i);
-            let bucket = (name_hash(name) as usize) % h.count;
+            let bucket = bucket_of(name, h.count);
             let head = entry(&self.buckets, bucket);
             // The earlier lines of the bucket: one with this name is a
             // repeat, and so is this line.
@@ -506,7 +514,7 @@ impl<const LINES: usize> Names<LINES> {
         if self.count == 0 {
             return false;
         }
-        let bucket = (name_hash(name) as usize) % self.count;
+        let bucket = bucket_of(name, self.count);
         let mut next = entry(&self.buckets, bucket);
         let mut found = false;
         while (next != 0) & !found {

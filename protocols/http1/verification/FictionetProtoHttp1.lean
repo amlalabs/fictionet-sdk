@@ -31,7 +31,11 @@ public import FictionetProtoHttp1.Groups.http1_class_set_word
 public import FictionetProtoHttp1.Groups.http1_class_tail
 public import FictionetProtoHttp1.Groups.http1_class_part
 public import FictionetProtoHttp1.Groups.http1_class_keep
+public import FictionetProtoHttp1.Groups.http1_class_all_loop
+public import FictionetProtoHttp1.Groups.http1_class_LANE
+public import FictionetProtoHttp1.Groups.http1_class_in_lane
 public import FictionetProtoHttp1.Groups.http1_class_BLOCK
+public import FictionetProtoHttp1.Groups.http1_class_scan_loop
 public import FictionetProtoHttp1.Groups.http1_class_is_digit
 public import FictionetProtoHttp1.Groups.http1_class_is_alpha
 public import FictionetProtoHttp1.Groups.http1_class_is_hex
