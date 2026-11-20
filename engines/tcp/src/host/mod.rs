@@ -1222,6 +1222,7 @@ impl<
     /// Steps the connection in row `at` from below with `input`, its
     /// timers serviced first (`serve`); answers whether the input was
     /// taken.
+    #[inline(always)]
     fn below(&mut self, at: usize, now: Time, input: Below<B>) -> bool {
         self.serve(at, now);
         let mut one = One(Some(Up(input)));
@@ -1393,6 +1394,7 @@ impl<
 
     /// RFC 9293 sections 3.9.1.1 and 3.10.7 (`TcpSpec.Host.receive`): the
     /// connection with the segment's pair, else a listener, else CLOSED.
+    #[inline(always)]
     fn receive(&mut self, now: Time, mut incoming: Incoming<B>) {
         if self.quiet(now) {
             return;
@@ -1417,6 +1419,7 @@ impl<
         }
     }
 
+    #[inline(always)]
     fn ip_input(&mut self, now: Time, input: IpInput<B>) {
         match input {
             IpInput::Segment(incoming) => self.receive(now, incoming),
