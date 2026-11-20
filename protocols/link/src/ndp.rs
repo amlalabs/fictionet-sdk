@@ -330,6 +330,106 @@ fn received_option(header: Header, option: NdOption) -> Result<NdOption, Error> 
     }
 }
 
+/// A whole option as the receiver takes it: the checks of
+/// `received_option`, then whether this message delivers it.
+#[inline]
+fn delivered<R: ReceiverView>(
+    receiver: &Option<R>,
+    header: Header,
+    option: NdOption,
+) -> Result<(NdOption, bool), Error> {
+    match receiver {
+        Some(receiver) => {
+            let option = received_option(header, option)?;
+            let deliver = deliver_option(
+                header,
+                option,
+                receiver.role(),
+                receiver.configured_mtu(),
+            );
+            Ok((option, deliver))
+        }
+        None => Ok((option, true)),
+    }
+}
+
+/// The option a type starts, before its length and body, in a message
+/// from `source` with fixed header `header`.
+#[inline]
+fn option_started(source: u128, header: Header, byte: u8) -> Result<NdOption, Error> {
+    Ok(match byte {
+        option::SOURCE_LINK_LAYER => {
+            if (source == 0)
+                & matches!(
+                    header,
+                    Header::RouterSolicitation | Header::NeighborSolicitation { .. }
+                )
+            {
+                return Err(Error::SourceLinkLayer);
+            }
+            NdOption::SourceLinkLayer([0; 6])
+        }
+        option::TARGET_LINK_LAYER => NdOption::TargetLinkLayer([0; 6]),
+        option::PREFIX_INFORMATION => NdOption::PrefixInformation(PrefixInformation {
+            prefix_len: 0,
+            on_link: false,
+            autonomous: false,
+            valid_lifetime: 0,
+            preferred_lifetime: 0,
+            prefix: 0,
+        }),
+        option::REDIRECTED_HEADER => NdOption::RedirectedHeader(Span::EMPTY),
+        option::MTU => NdOption::Mtu(0),
+        kind => NdOption::Unknown {
+            kind,
+            data: Span::EMPTY,
+        },
+    })
+}
+
+/// The option its type and length give, from its first byte at `start`,
+/// and its size in octets: the length checks and the data spans.
+#[inline]
+fn option_sized(
+    sending: bool,
+    header: Header,
+    option: NdOption,
+    start: usize,
+    kind: u8,
+    units: u8,
+) -> Result<(NdOption, usize), Error> {
+    if sending {
+        if !option_shape(kind, units) {
+            return Err(Error::OptionLength);
+        }
+    }
+    let mut option = option;
+    if !receive_option(header, kind, units)? {
+        option = NdOption::Unknown {
+            kind,
+            data: Span::EMPTY,
+        };
+    }
+    let size = usize::from(units).checked_mul(8).ok_or(Error::Length)?;
+    let end = start.checked_add(size).ok_or(Error::Length)?;
+    match &mut option {
+        NdOption::RedirectedHeader(span) => {
+            *span = Span {
+                start: start.checked_add(8).ok_or(Error::Length)?,
+                end,
+            }
+        }
+        NdOption::Unknown { data, .. } => {
+            *data = Span {
+                start: start.checked_add(2).ok_or(Error::Length)?,
+                end,
+            }
+        }
+        _ => {}
+    }
+    Ok((option, size))
+}
+
 pub struct Message<R: ReceiverView> {
     envelope: Envelope,
     receiver: Option<R>,
@@ -452,55 +552,12 @@ impl<R: ReceiverView> Message<R> {
     }
     #[inline]
     fn delivered(&self, option: NdOption) -> Result<(NdOption, bool), Error> {
-        match &self.receiver {
-            Some(receiver) => {
-                let option = received_option(self.header, option)?;
-                let deliver = deliver_option(
-                    self.header,
-                    option,
-                    receiver.role(),
-                    receiver.configured_mtu(),
-                );
-                Ok((option, deliver))
-            }
-            None => Ok((option, true)),
-        }
+        delivered(&self.receiver, self.header, option)
     }
-    /// The option a type starts, before its length and body.
     #[inline]
     fn option_started(&self, byte: u8) -> Result<NdOption, Error> {
-        Ok(match byte {
-            option::SOURCE_LINK_LAYER => {
-                if (self.envelope.source == 0)
-                    & matches!(
-                        self.header,
-                        Header::RouterSolicitation | Header::NeighborSolicitation { .. }
-                    )
-                {
-                    return Err(Error::SourceLinkLayer);
-                }
-                NdOption::SourceLinkLayer([0; 6])
-            }
-            option::TARGET_LINK_LAYER => NdOption::TargetLinkLayer([0; 6]),
-            option::PREFIX_INFORMATION => NdOption::PrefixInformation(PrefixInformation {
-                prefix_len: 0,
-                on_link: false,
-                autonomous: false,
-                valid_lifetime: 0,
-                preferred_lifetime: 0,
-                prefix: 0,
-            }),
-            option::REDIRECTED_HEADER => NdOption::RedirectedHeader(Span::EMPTY),
-            option::MTU => NdOption::Mtu(0),
-            kind => NdOption::Unknown {
-                kind,
-                data: Span::EMPTY,
-            },
-        })
+        option_started(self.envelope.source, self.header, byte)
     }
-    /// The option its type and length give, from its first byte at
-    /// `start`, and its size in octets: the length checks and the data
-    /// spans.
     #[inline]
     fn option_sized(
         &self,
@@ -509,36 +566,7 @@ impl<R: ReceiverView> Message<R> {
         kind: u8,
         units: u8,
     ) -> Result<(NdOption, usize), Error> {
-        if self.sending {
-            if !option_shape(kind, units) {
-                return Err(Error::OptionLength);
-            }
-        }
-        let mut option = option;
-        if !receive_option(self.header, kind, units)? {
-            option = NdOption::Unknown {
-                kind,
-                data: Span::EMPTY,
-            };
-        }
-        let size = usize::from(units).checked_mul(8).ok_or(Error::Length)?;
-        let end = start.checked_add(size).ok_or(Error::Length)?;
-        match &mut option {
-            NdOption::RedirectedHeader(span) => {
-                *span = Span {
-                    start: start.checked_add(8).ok_or(Error::Length)?,
-                    end,
-                }
-            }
-            NdOption::Unknown { data, .. } => {
-                *data = Span {
-                    start: start.checked_add(2).ok_or(Error::Length)?,
-                    end,
-                }
-            }
-            _ => {}
-        }
-        Ok((option, size))
+        option_sized(self.sending, self.header, option, start, kind, units)
     }
     /// The option's first byte: its type.
     fn option_kind(&mut self, byte: u8) -> Result<(), Error> {
@@ -601,6 +629,11 @@ impl<R: ReceiverView> Message<R> {
         let Ok((sized, size)) = self.option_sized(started, start, kind, units) else {
             return None;
         };
+        // A length of at least one unit: an option ends after its body,
+        // never at its length octet.
+        if size < 8 {
+            return None;
+        }
         let Some(total) = start.checked_add(size) else {
             return None;
         };

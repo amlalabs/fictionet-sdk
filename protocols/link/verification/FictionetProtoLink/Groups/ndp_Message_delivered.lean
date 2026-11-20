@@ -7,7 +7,6 @@ public import FictionetProtoLink.Groups.ndp_PrefixInformation
 public import FictionetProtoLink.Groups.ndp_option_fixed_Fields
 public import FictionetProtoLink.Groups.ndp_Role
 public import FictionetProtoLink.Groups.ndp_Event
-public import FictionetProtoLink.Groups.ndp_deliver_option
 public import FictionetProtoLink.Groups.ndp_received_option
 public import FictionetProtoLink.Groups.ndp_Message
 public import FictionetProtoLink.Groups.ndp_Message_option_body
@@ -37,20 +36,7 @@ def ndp.Message.delivered
   (option : ndp.NdOption) :
   Result (core.result.Result (ndp.NdOption × Bool) ndp.Error)
   := do
-  match self.receiver with
-  | none => ok (core.result.Result.Ok (option, true))
-  | some receiver =>
-    let r ← ndp.received_option self.header option
-    let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let r1 ← ReceiverViewInst.role receiver
-      let o ← ReceiverViewInst.configured_mtu receiver
-      let deliver ← ndp.deliver_option self.header val r1 o
-      ok (core.result.Result.Ok (val, deliver))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-        (ndp.NdOption × Bool) (core.convert.FromSame ndp.Error) residual
+  ndp.delivered ReceiverViewInst self.receiver self.header option
 
 /-- [fictionet_proto_link::ndp::{fictionet_proto_link::ndp::Message<R>}::finish_option]:
     Source: 'protocols/link/src/ndp.rs' -/
