@@ -65,7 +65,7 @@ def queue6Rest {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
   | some n =>
     if n.val ≤ sc.reach.val ∧ hasZero = true then
       do
-        let ecn ← if sc.seen &&& 8#u8 != 0#u8 then ok 3#u8 else ok sc.first_code
+        let ecn ← if sc.seen &&& 8#u8 != 0#u8 then ok 3#u8 else ok piece.ecn
         reassembly6.Ip.finish6 inst s found piece zero n ecn released
     else do
       let s1 ← reassembly6.Ip.keep6 inst s found k piece zero (some n) sc.after released

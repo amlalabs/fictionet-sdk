@@ -1275,7 +1275,7 @@ theorem step : Admitted RfcExamples.config before (.packet6 packet false) after 
     · decide +kernel
     · exact reassembled
     · unfold ReassemblyEcn FictionetSpec.Ip.EcnReassembly; decide +kernel
-    · unfold FirstEcn; decide +kernel
+    · unfold LastEcn; decide +kernel
     · exact rest
   · exact IcmpDrain.done _ rfl rfl
   · decide +kernel

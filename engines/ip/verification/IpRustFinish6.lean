@@ -288,7 +288,7 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
     (if start = 0#u32 then
       some (newZero6 t fp at_.limit (UScalar.cast .U32 field) nh
         (IpSpec.mayReport6 cfg p at_.limit.val at_.group false) at_.group)
-    else none), nn, if sc.seen &&& 8#u8 != 0#u8 then 3#u8 else sc.first_code, zr, ?_, nnv,
+    else none), nn, if sc.seen &&& 8#u8 != 0#u8 then 3#u8 else (i13 &&& 3#u8), zr, ?_, nnv,
     nSmall, rk, notRel, hzr, zin, z40, which⟩
   rw [eq]
   simp only [hnn]
