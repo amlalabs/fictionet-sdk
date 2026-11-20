@@ -95,6 +95,14 @@ where
     fn skip(&mut self, n: usize) {
         self.0.lower.machine.skip(n);
     }
+
+    fn front(&self) -> Option<&Up<O>> {
+        self.0.lower.machine.front()
+    }
+
+    fn discard(&mut self) {
+        self.0.lower.machine.discard();
+    }
 }
 
 impl<O, L, P, A> Source<Down<O>> for Trunk<L, P, A>
@@ -111,6 +119,14 @@ where
 
     fn skip(&mut self, n: usize) {
         self.0.lower.machine.skip(n);
+    }
+
+    fn front(&self) -> Option<&Down<O>> {
+        self.0.lower.machine.front()
+    }
+
+    fn discard(&mut self) {
+        self.0.lower.machine.discard();
     }
 }
 
@@ -321,6 +337,14 @@ where
     fn skip(&mut self, n: usize) {
         self.0.lower.machine.0.lower.machine.skip(n);
     }
+
+    fn front(&self) -> Option<&Down<O>> {
+        self.0.lower.machine.0.lower.machine.front()
+    }
+
+    fn discard(&mut self) {
+        self.0.lower.machine.0.lower.machine.discard();
+    }
 }
 
 impl<O, L, P, Q, A, C> Holds<Down<O>> for Fork<L, P, Q, A, C>
@@ -415,6 +439,14 @@ where
 
     fn skip(&mut self, n: usize) {
         self.0.lower.machine.skip(n);
+    }
+
+    fn front(&self) -> Option<&Up<O>> {
+        self.0.lower.machine.front()
+    }
+
+    fn discard(&mut self) {
+        self.0.lower.machine.discard();
     }
 }
 

@@ -2,8 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.stack_Down
-public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.stack_example_Evens
+public import FictionetCore.Groups.stack_example_Slot
+public import FictionetCore.Groups.stack_example_Direct
+public import FictionetCore.Groups.stack_Side
+public import FictionetCore.Groups.stack_Convert
+public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_front
+public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceDown_ready
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,19 +29,17 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
-/-- [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}::room]:
-    Source: 'core/src/stack/example.rs'
-    Visibility: public -/
-def stack.example.Evens.Insts.Fictionet_coreRoomDownU8.room
-  (self : stack.example.Evens) : Result Bool := do
-  ok (core.option.Option.is_none self.down)
-
-/-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Evens}]
+/-- [fictionet_core::stack::example::down_front]:
     Source: 'core/src/stack/example.rs' -/
-@[reducible]
-def stack.example.Evens.Insts.Fictionet_coreRoomDownU8 : Room
-  stack.example.Evens (stack.Down Std.U8) := {
-  room := stack.example.Evens.Insts.Fictionet_coreRoomDownU8.room
-}
+def stack.example.down_front
+  (layers : stack.Stack (stack.Stack stack.example.Evens stack.example.Slot
+  (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)) stack.example.Slot
+  stack.example.Direct) :
+  Result (Option (stack.Down Std.U8))
+  := do
+  stack.Stack.Insts.Fictionet_coreSourceDown.front
+    (stack.Stack.Insts.Fictionet_coreSourceDown stack.example.Slot
+    (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)
+    stack.example.Evens.Insts.Fictionet_coreSourceDownU8) layers
 
 end fictionet_core

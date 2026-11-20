@@ -6,14 +6,10 @@ public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.stack_example_Evens
-public import FictionetCore.Groups.stack_Up_constructor
-public import FictionetCore.Groups.stack_example_Evens_Insts_Fictionet_coreRoomDownU8_room
-public import FictionetCore.Groups.stack_example_Evens_Insts_Fictionet_coreHoldsUpU8_holds
-public import FictionetCore.Groups.stack_example_Evens_Insts_Fictionet_coreWake_wake
 public import FictionetCore.Groups.stack_example_Slot
-public import FictionetCore.Groups.stack_example_Clear
+public import FictionetCore.Groups.stack_example_Direct
 public import FictionetCore.Groups.stack_Adapter
-public import FictionetCore.Groups.stack_example_Clear_Insts_Fictionet_coreStackAdapterU8U8U8U8_up
+public import FictionetCore.Groups.stack_example_Direct_Insts_Fictionet_coreStackAdapterU8U8U8U8_up
 public import FictionetCore.Groups.stack_Side
 public import FictionetCore.Groups.stack_Convert
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsUp_holds
@@ -21,7 +17,6 @@ public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreHoldsUp_holds
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceUp_next
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreRoomDown_room
 public import FictionetCore.Groups.stack_SourceSideUp_next_closure
-public import FictionetCore.Groups.stack_Convert_Insts_Fictionet_coreStackAdapter_down
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,13 +37,56 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
+/-- Trait declaration: [fictionet_core::stack::Part]
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+structure stack.Part (Self : Type _) (T : Type _) where
+  part : Self → Result T
+
+/-- [fictionet_core::stack::{impl fictionet_core::stack::Adapter<LG, UT, UG, LT> for fictionet_core::stack::Convert<LG, UT, UG, LT>}::down_ref]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Convert.Insts.Fictionet_coreStackAdapter.down_ref
+  {LG : Type _} {UT : Type _} {UG : Type _} {LT : Type _} (coreconvertFromInst
+  : core.convert.From UT LG) (coreconvertFromInst1 : core.convert.From LT UG)
+  (PartUpUpInst : stack.Part (stack.Up LG) (stack.Up UT)) (PartDownDownInst :
+  stack.Part (stack.Down UG) (stack.Down LT)) (item : stack.Down UG) :
+  Result (stack.Down LT)
+  := do
+  PartDownDownInst.part item
+
+/-- [fictionet_core::stack::{impl fictionet_core::stack::Adapter<LG, UT, UG, LT> for fictionet_core::stack::Convert<LG, UT, UG, LT>}::up_ref]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Convert.Insts.Fictionet_coreStackAdapter.up_ref
+  {LG : Type _} {UT : Type _} {UG : Type _} {LT : Type _} (coreconvertFromInst
+  : core.convert.From UT LG) (coreconvertFromInst1 : core.convert.From LT UG)
+  (PartUpUpInst : stack.Part (stack.Up LG) (stack.Up UT)) (PartDownDownInst :
+  stack.Part (stack.Down UG) (stack.Down LT)) (item : stack.Up LG) :
+  Result (stack.Up UT)
+  := do
+  PartUpUpInst.part item
+
+/-- [fictionet_core::stack::{impl fictionet_core::stack::Adapter<LG, UT, UG, LT> for fictionet_core::stack::Convert<LG, UT, UG, LT>}::down]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Convert.Insts.Fictionet_coreStackAdapter.down
+  {LG : Type _} {UT : Type _} {UG : Type _} {LT : Type _} (coreconvertFromInst
+  : core.convert.From UT LG) (coreconvertFromInst1 : core.convert.From LT UG)
+  (PartUpUpInst : stack.Part (stack.Up LG) (stack.Up UT)) (PartDownDownInst :
+  stack.Part (stack.Down UG) (stack.Down LT)) (item : UG) :
+  Result LT
+  := do
+  coreconvertFromInst1.«from» item
+
 /-- [fictionet_core::stack::{impl fictionet_core::stack::Adapter<LG, UT, UG, LT> for fictionet_core::stack::Convert<LG, UT, UG, LT>}::up]:
     Source: 'core/src/stack.rs'
     Visibility: public -/
 def stack.Convert.Insts.Fictionet_coreStackAdapter.up
   {LG : Type _} {UT : Type _} {UG : Type _} {LT : Type _} (coreconvertFromInst
   : core.convert.From UT LG) (coreconvertFromInst1 : core.convert.From LT UG)
-  (item : LG) :
+  (PartUpUpInst : stack.Part (stack.Up LG) (stack.Up UT)) (PartDownDownInst :
+  stack.Part (stack.Down UG) (stack.Down LT)) (item : LG) :
   Result UT
   := do
   coreconvertFromInst.«from» item
@@ -58,12 +96,30 @@ def stack.Convert.Insts.Fictionet_coreStackAdapter.up
 @[reducible]
 def stack.Convert.Insts.Fictionet_coreStackAdapter {LG : Type _} {UT : Type _}
   {UG : Type _} {LT : Type _} (coreconvertFromInst : core.convert.From UT LG)
-  (coreconvertFromInst1 : core.convert.From LT UG) : stack.Adapter
-  (stack.Convert LG UT UG LT) LG UT UG LT := {
+  (coreconvertFromInst1 : core.convert.From LT UG) (PartUpUpInst : stack.Part
+  (stack.Up LG) (stack.Up UT)) (PartDownDownInst : stack.Part (stack.Down UG)
+  (stack.Down LT)) : stack.Adapter (stack.Convert LG UT UG LT) LG UT UG LT := {
   up := stack.Convert.Insts.Fictionet_coreStackAdapter.up coreconvertFromInst
-    coreconvertFromInst1
+    coreconvertFromInst1 PartUpUpInst PartDownDownInst
   down := stack.Convert.Insts.Fictionet_coreStackAdapter.down
-    coreconvertFromInst coreconvertFromInst1
+    coreconvertFromInst coreconvertFromInst1 PartUpUpInst PartDownDownInst
+  up_ref := stack.Convert.Insts.Fictionet_coreStackAdapter.up_ref
+    coreconvertFromInst coreconvertFromInst1 PartUpUpInst PartDownDownInst
+  down_ref := stack.Convert.Insts.Fictionet_coreStackAdapter.down_ref
+    coreconvertFromInst coreconvertFromInst1 PartUpUpInst PartDownDownInst
+}
+
+/-- [fictionet_core::stack::{impl fictionet_core::stack::Part<T> for T}::part]:
+    Source: 'core/src/stack.rs'
+    Visibility: public -/
+def stack.Part.Blanket.part {T : Type _} (self : T) : Result T := do
+  ok self
+
+/-- Trait implementation: [fictionet_core::stack::{impl fictionet_core::stack::Part<T> for T}]
+    Source: 'core/src/stack.rs' -/
+@[reducible]
+def stack.Part.Blanket (T : Type _) : stack.Part T T := {
+  part := stack.Part.Blanket.part
 }
 
 /-- [fictionet_core::stack::example::below]:
@@ -72,16 +128,17 @@ def stack.example.below
   {S : Type _} (SourceSUpU8Inst : Source S (stack.Up Std.U8))
   (layers : stack.Stack (stack.Stack stack.example.Evens stack.example.Slot
   (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)) stack.example.Slot
-  stack.example.Clear) (now : Time) (inputs : S) :
+  stack.example.Direct) (now : Time) (inputs : S) :
   Result ((Option Time) × (stack.Stack (stack.Stack stack.example.Evens
     stack.example.Slot (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8))
-    stack.example.Slot stack.example.Clear) × S)
+    stack.example.Slot stack.example.Direct) × S)
   := do
   stack.Stack.Insts.Fictionet_coreSMUp.step
-    stack.example.Clear.Insts.Fictionet_coreStackAdapterU8U8U8U8
+    stack.example.Direct.Insts.Fictionet_coreStackAdapterU8U8U8U8
     (stack.Stack.Insts.Fictionet_coreSMUp
     (stack.Convert.Insts.Fictionet_coreStackAdapter (core.convert.FromSame
-    Std.U8) (core.convert.FromSame Std.U8))
+    Std.U8) (core.convert.FromSame Std.U8) (stack.Part.Blanket (stack.Up
+    Std.U8)) (stack.Part.Blanket (stack.Down Std.U8)))
     stack.example.Evens.Insts.Fictionet_coreSMUpU8
     stack.example.Evens.Insts.Fictionet_coreSourceUpU8
     stack.example.Evens.Insts.Fictionet_coreHoldsUpU8
@@ -101,7 +158,8 @@ def stack.example.below
     stack.example.Slot.Insts.Fictionet_coreHoldsUpU8)
     (stack.Stack.Insts.Fictionet_coreSMDown
     (stack.Convert.Insts.Fictionet_coreStackAdapter (core.convert.FromSame
-    Std.U8) (core.convert.FromSame Std.U8))
+    Std.U8) (core.convert.FromSame Std.U8) (stack.Part.Blanket (stack.Up
+    Std.U8)) (stack.Part.Blanket (stack.Down Std.U8)))
     stack.example.Slot.Insts.Fictionet_coreSMDownU8
     stack.example.Slot.Insts.Fictionet_coreSourceDownU8
     stack.example.Slot.Insts.Fictionet_coreHoldsDownU8
@@ -118,7 +176,8 @@ def stack.example.below
     stack.example.Slot.Insts.Fictionet_coreRoomDownU8)
     (stack.Stack.Insts.Fictionet_coreWake
     (stack.Convert.Insts.Fictionet_coreStackAdapter (core.convert.FromSame
-    Std.U8) (core.convert.FromSame Std.U8))
+    Std.U8) (core.convert.FromSame Std.U8) (stack.Part.Blanket (stack.Up
+    Std.U8)) (stack.Part.Blanket (stack.Down Std.U8)))
     stack.example.Evens.Insts.Fictionet_coreHoldsUpU8
     stack.example.Evens.Insts.Fictionet_coreRoomDownU8
     stack.example.Evens.Insts.Fictionet_coreWake
@@ -138,13 +197,13 @@ def stack.example.above
   {S : Type _} (SourceSDownU8Inst : Source S (stack.Down Std.U8))
   (layers : stack.Stack (stack.Stack stack.example.Evens stack.example.Slot
   (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)) stack.example.Slot
-  stack.example.Clear) (now : Time) (inputs : S) :
+  stack.example.Direct) (now : Time) (inputs : S) :
   Result ((Option Time) × (stack.Stack (stack.Stack stack.example.Evens
     stack.example.Slot (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8))
-    stack.example.Slot stack.example.Clear) × S)
+    stack.example.Slot stack.example.Direct) × S)
   := do
   stack.Stack.Insts.Fictionet_coreSMDown.step
-    stack.example.Clear.Insts.Fictionet_coreStackAdapterU8U8U8U8
+    stack.example.Direct.Insts.Fictionet_coreStackAdapterU8U8U8U8
     stack.example.Slot.Insts.Fictionet_coreSMDownU8
     stack.example.Slot.Insts.Fictionet_coreSourceDownU8
     stack.example.Slot.Insts.Fictionet_coreHoldsDownU8
@@ -153,7 +212,8 @@ def stack.example.above
     stack.example.Slot.Insts.Fictionet_coreWake
     (stack.Stack.Insts.Fictionet_coreSMDown
     (stack.Convert.Insts.Fictionet_coreStackAdapter (core.convert.FromSame
-    Std.U8) (core.convert.FromSame Std.U8))
+    Std.U8) (core.convert.FromSame Std.U8) (stack.Part.Blanket (stack.Up
+    Std.U8)) (stack.Part.Blanket (stack.Down Std.U8)))
     stack.example.Slot.Insts.Fictionet_coreSMDownU8
     stack.example.Slot.Insts.Fictionet_coreSourceDownU8
     stack.example.Slot.Insts.Fictionet_coreHoldsDownU8
@@ -176,7 +236,8 @@ def stack.example.above
     stack.example.Slot.Insts.Fictionet_coreHoldsUpU8)
     (stack.Stack.Insts.Fictionet_coreWake
     (stack.Convert.Insts.Fictionet_coreStackAdapter (core.convert.FromSame
-    Std.U8) (core.convert.FromSame Std.U8))
+    Std.U8) (core.convert.FromSame Std.U8) (stack.Part.Blanket (stack.Up
+    Std.U8)) (stack.Part.Blanket (stack.Down Std.U8)))
     stack.example.Evens.Insts.Fictionet_coreHoldsUpU8
     stack.example.Evens.Insts.Fictionet_coreRoomDownU8
     stack.example.Evens.Insts.Fictionet_coreWake

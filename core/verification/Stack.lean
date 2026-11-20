@@ -28,13 +28,29 @@ For every prefix `ready` shows, that many `next` calls from the same state
 give exactly its items, and `skip` ends at the very state they end at. So a
 taker sees the same items, and leaves the same source, whether it reads a
 batch or pulls one item at a time. The outlet's choice stays free until an
-item is shown. -/
+item is shown. `front` shows, where it sits, the very item `next` would
+give, and `discard` ends at the very state `next` ends at: a taker that
+reads its item in place and has it dropped sees and leaves what a taker
+that moves the item out does. -/
 structure SourceRefines {S B T : Type} (src : Source S T) (O : Outlet B T)
     (R : S → B → Prop) : Prop where
   next : ∀ s b, R s b → ∃ o s' b', src.next s = ok (o, s') ∧ O.give b o b' ∧ R s' b'
   ready : ∀ s b, R s b → ∃ sl, src.ready s = ok sl ∧
     ∀ n : Usize, n.val ≤ sl.val.length → ∃ s', src.skip s n = ok s' ∧
       Pulls src s (sl.val.take n.val) s'
+  front : ∀ s b, R s b → ∃ o s',
+    src.front s = ok o ∧ src.discard s = ok s' ∧ src.next s = ok (o, s')
+
+/-- Reading an item in place and dropping it is a pull the outlet allows. -/
+theorem SourceRefines.shows {S B T : Type} {src : Source S T} {O : Outlet B T}
+    {R : S → B → Prop} (h : SourceRefines src O R) {s : S} {b : B} (r : R s b) :
+    ∃ o s' b', src.front s = ok o ∧ src.discard s = ok s' ∧ O.give b o b' ∧ R s' b' := by
+  obtain ⟨o, s', ef, ed, en⟩ := h.front s b r
+  obtain ⟨o', s'', b', en', g, r'⟩ := h.next s b r
+  rw [en] at en'
+  simp only [ok.injEq, Prod.mk.injEq] at en'
+  obtain ⟨rfl, rfl⟩ := en'
+  exact ⟨o, s', b', ef, ed, g, r'⟩
 
 /-- Translated pulls from a source that meets an outlet are pulls the
 outlet allows. -/
@@ -116,11 +132,14 @@ structure Refines {S A B U W D : Type} (m : Layer S B U W D) (Sp : Spec A B U W 
   holdsDown : HoldsRefines m.holdsDown Sp.down R
   wake : WakeRefines m.wake Sp.wake R
 
-/-- A translated adapter is the two functions `f` and `g`. -/
+/-- A translated adapter is the two functions `f` and `g`, whether it
+moves an item out or reads it where it sits. -/
 structure AdapterRefines {Ad X X' Y' Y : Type} (ad : stack.Adapter Ad X X' Y' Y)
     (f : X → X') (g : Y' → Y) : Prop where
   up : ∀ x, ad.up x = ok (f x)
   down : ∀ y, ad.down y = ok (g y)
+  up_ref : ∀ x, ad.up_ref x = ok (f x)
+  down_ref : ∀ y, ad.down_ref y = ok (g y)
 
 /-! ## The translated functions -/
 
@@ -195,12 +214,19 @@ end Reads
 /-- The standard `From` of a type to itself is the identity. -/
 theorem convert_same (T : Type) (x : T) : (core.convert.FromSame T).«from» x = ok x := rfl
 
-/-- `Convert` is the two `From` instances it is built from. -/
+/-- Every value holds itself: the `Part` of a type in itself is the
+identity. -/
+theorem part_same (T : Type) (x : T) : (stack.Part.Blanket T).part x = ok x := rfl
+
+/-- `Convert` is the two `From` instances it is built from, when the two
+`Part` instances it reads in place with show the same items. -/
 theorem convert_refines {LG UT UG LT : Type} {up : core.convert.From UT LG}
-    {down : core.convert.From LT UG} {f : LG → UT} {g : UG → LT}
-    (hu : ∀ x, up.«from» x = ok (f x)) (hd : ∀ y, down.«from» y = ok (g y)) :
-    AdapterRefines (stack.Convert.Insts.Fictionet_coreStackAdapter up down) f g :=
-  ⟨hu, hd⟩
+    {down : core.convert.From LT UG} {pu : stack.Part (stack.Up LG) (stack.Up UT)}
+    {pd : stack.Part (stack.Down UG) (stack.Down LT)} {f : LG → UT} {g : UG → LT}
+    (hu : ∀ x, up.«from» x = ok (f x)) (hd : ∀ y, down.«from» y = ok (g y))
+    (hpu : ∀ x, pu.part x = ok (f x)) (hpd : ∀ y, pd.part y = ok (g y)) :
+    AdapterRefines (stack.Convert.Insts.Fictionet_coreStackAdapter up down pu pd) f g :=
+  ⟨hu, hd, hpu, hpd⟩
 
 section Side
 
@@ -221,10 +247,26 @@ theorem ready_default {S T : Type} {src : Source S T} {Rs : S → B → Prop}
 /-- One machine of a stack, pulled from upward: what it gives up, through
 the adapter's `up`. -/
 theorem side_up_refines {src : Source M (stack.Up X)} {O : Outlet B X} {f : X → X'}
-    (hs : SourceRefines src O R) (hu : ∀ x, ad.up x = ok (f x)) :
+    (hs : SourceRefines src O R) (hu : ∀ x, ad.up x = ok (f x))
+    (hr : ∀ x, ad.up_ref x = ok (f x)) :
     SourceRefines (stack.Side.Insts.Fictionet_coreSourceUp ad src) (O.map f)
       (fun (v : stack.Side M Ad) a => R v.machine a) := by
-  refine ⟨?_, ready_default rfl rfl⟩
+  refine ⟨?_, ready_default rfl rfl, ?_⟩
+  rotate_left
+  · intro s b r
+    obtain ⟨o, m', ef, ed, en⟩ := hs.front s.machine b r
+    cases o with
+    | none =>
+      exact ⟨none, { s with machine := m' },
+        by simp [stack.Side.Insts.Fictionet_coreSourceUp.front, ef],
+        by simp [stack.Side.Insts.Fictionet_coreSourceUp.discard, ed],
+        by simp [stack.Side.Insts.Fictionet_coreSourceUp.next, en]⟩
+    | some x =>
+      exact ⟨some (f x), { s with machine := m' },
+        by simp [stack.Side.Insts.Fictionet_coreSourceUp.front, ef, hr x],
+        by simp [stack.Side.Insts.Fictionet_coreSourceUp.discard, ed],
+        by simp [stack.Side.Insts.Fictionet_coreSourceUp.next, en, hu x,
+          stack.SourceSideUp.next.closure.Insts.CoreOpsFunctionFnOnceTupleUpUp.call_once]⟩
   intro s b r
   obtain ⟨o, m', b', e, g, r'⟩ := hs.next s.machine b r
   cases o with
@@ -240,10 +282,26 @@ theorem side_up_refines {src : Source M (stack.Up X)} {O : Outlet B X} {f : X �
 /-- One machine of a stack, pulled from downward: what it gives down,
 through the adapter's `down`. -/
 theorem side_down_refines {src : Source M (stack.Down Y')} {O : Outlet B Y'} {g : Y' → Y}
-    (hs : SourceRefines src O R) (hd : ∀ y, ad.down y = ok (g y)) :
+    (hs : SourceRefines src O R) (hd : ∀ y, ad.down y = ok (g y))
+    (hr : ∀ y, ad.down_ref y = ok (g y)) :
     SourceRefines (stack.Side.Insts.Fictionet_coreSourceDown ad src) (O.map g)
       (fun (v : stack.Side M Ad) a => R v.machine a) := by
-  refine ⟨?_, ready_default rfl rfl⟩
+  refine ⟨?_, ready_default rfl rfl, ?_⟩
+  rotate_left
+  · intro s b r
+    obtain ⟨o, m', ef, ed, en⟩ := hs.front s.machine b r
+    cases o with
+    | none =>
+      exact ⟨none, { s with machine := m' },
+        by simp [stack.Side.Insts.Fictionet_coreSourceDown.front, ef],
+        by simp [stack.Side.Insts.Fictionet_coreSourceDown.discard, ed],
+        by simp [stack.Side.Insts.Fictionet_coreSourceDown.next, en]⟩
+    | some y =>
+      exact ⟨some (g y), { s with machine := m' },
+        by simp [stack.Side.Insts.Fictionet_coreSourceDown.front, ef, hr y],
+        by simp [stack.Side.Insts.Fictionet_coreSourceDown.discard, ed],
+        by simp [stack.Side.Insts.Fictionet_coreSourceDown.next, en, hd y,
+          stack.SourceSideDown.next.closure.Insts.CoreOpsFunctionFnOnceTupleDownDown.call_once]⟩
   intro s b r
   obtain ⟨o, m', b', e, k, r'⟩ := hs.next s.machine b r
   cases o with
@@ -631,12 +689,12 @@ theorem talk_up_refines (h₁ : Refines l Sp₁ R₁) (h₂ : Refines u Sp₂ R�
   back := h₁.above
   backRoom := h₁.roomAbove
   firstWake := h₁.wake
-  give := side_up_refines h₁.up ha.up
+  give := side_up_refines h₁.up ha.up ha.up_ref
   gives := side_holds_up h₁.holdsUp
   hear := h₂.below
   hearRoom := h₂.roomBelow
   secondWake := h₂.wake
-  reply := side_down_refines h₂.down ha.down
+  reply := side_down_refines h₂.down ha.down ha.down_ref
   replies := side_holds_down h₂.holdsDown
 
 /-- From above, the same with the upper machine first. -/
@@ -653,12 +711,12 @@ theorem talk_down_refines (h₁ : Refines l Sp₁ R₁) (h₂ : Refines u Sp₂ 
   back := h₂.below
   backRoom := h₂.roomBelow
   firstWake := h₂.wake
-  give := side_down_refines h₂.down ha.down
+  give := side_down_refines h₂.down ha.down ha.down_ref
   gives := side_holds_down h₂.holdsDown
   hear := h₁.above
   hearRoom := h₁.roomAbove
   secondWake := h₁.wake
-  reply := side_up_refines h₁.up ha.up
+  reply := side_up_refines h₁.up ha.up ha.up_ref
   replies := side_holds_up h₁.holdsUp
 
 section Steps
@@ -746,7 +804,14 @@ theorem pulls_stack_down {m m' : L} {xs : List (stack.Down D)} (p : Pulls l.down
 /-- The stack's upward outputs are the pair's: the upper machine's. -/
 theorem up_refines (h₂ : SourceRefines u.up Sp₂.up R₂) (J : Joint Sp₁ Sp₂ f g) :
     SourceRefines (l.stack u ad).up (Spec.stack J).up (stackR (Ad := Ad) R₁ R₂) := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
+  rotate_left 2
+  · rintro s ⟨a₁, a₂⟩ ⟨r₁, r₂⟩
+    obtain ⟨o, m', ef, ed, en⟩ := h₂.front s.upper.machine a₂ r₂
+    exact ⟨o, { s with upper := { s.upper with machine := m' } },
+      by simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSourceUp.front, ef],
+      by simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSourceUp.discard, ed],
+      by simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSourceUp.next, en]⟩
   · rintro s ⟨a₁, a₂⟩ ⟨r₁, r₂⟩
     obtain ⟨o, m', a₂', e, k, r₂'⟩ := h₂.next s.upper.machine a₂ r₂
     exact ⟨o, { s with upper := { s.upper with machine := m' } }, (a₁, a₂'),
@@ -763,7 +828,14 @@ theorem up_refines (h₂ : SourceRefines u.up Sp₂.up R₂) (J : Joint Sp₁ Sp
 /-- The stack's downward outputs are the pair's: the lower machine's. -/
 theorem down_refines (h₁ : SourceRefines l.down Sp₁.down R₁) (J : Joint Sp₁ Sp₂ f g) :
     SourceRefines (l.stack u ad).down (Spec.stack J).down (stackR (Ad := Ad) R₁ R₂) := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
+  rotate_left 2
+  · rintro s ⟨a₁, a₂⟩ ⟨r₁, r₂⟩
+    obtain ⟨o, m', ef, ed, en⟩ := h₁.front s.lower.machine a₁ r₁
+    exact ⟨o, { s with lower := { s.lower with machine := m' } },
+      by simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSourceDown.front, ef],
+      by simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSourceDown.discard, ed],
+      by simp [Layer.stack, stack.Stack.Insts.Fictionet_coreSourceDown.next, en]⟩
   · rintro s ⟨a₁, a₂⟩ ⟨r₁, r₂⟩
     obtain ⟨o, m', a₁', e, k, r₁'⟩ := h₁.next s.lower.machine a₁ r₁
     exact ⟨o, { s with lower := { s.lower with machine := m' } }, (a₁', a₂),
@@ -873,7 +945,8 @@ What a world can do to a machine, and that every state it reaches is one
 the spec reaches. -/
 
 /-- The states a machine reaches from `s` by steps from below and from above
-on sources that meet an outlet, and by pulls and skips of its outputs. -/
+on sources that meet an outlet, and by pulls, skips and discards of its
+outputs. -/
 inductive Reach {S B U W D : Type} (m : Layer S B U W D) : S → S → Prop
   | start (s : S) : Reach m s s
   | fromBelow {s s₁ s₂ : S} {I Bs : Type} {now : Time} {w : Option Time} {i i' : I}
@@ -894,6 +967,10 @@ inductive Reach {S B U W D : Type} (m : Layer S B U W D) : S → S → Prop
   | skipDown {s s₁ s₂ : S} {sl : Slice (stack.Down D)} {n : Usize} :
       Reach m s s₁ → m.down.ready s₁ = ok sl → n.val ≤ sl.val.length →
       m.down.skip s₁ n = ok s₂ → Reach m s s₂
+  | discardUp {s s₁ s₂ : S} :
+      Reach m s s₁ → m.up.discard s₁ = ok s₂ → Reach m s s₂
+  | discardDown {s s₁ s₂ : S} :
+      Reach m s s₁ → m.down.discard s₁ = ok s₂ → Reach m s s₂
 
 /-- Every state a refining machine reaches is related to a spec state in
 which the spec's invariant holds. -/
@@ -955,5 +1032,19 @@ theorem Refines.reach {S A B U W D : Type} {m : Layer S B U W D}
     simp only [ok.injEq] at ek'
     subst ek'
     exact ⟨a', r', (L.givesDown gv).2 i₁⟩
+  | discardUp _ e ih =>
+    obtain ⟨a₁, r₁, i₁⟩ := ih
+    obtain ⟨o, s', a', -, e', gv, r'⟩ := h.up.shows r₁
+    rw [e] at e'
+    simp only [ok.injEq] at e'
+    subst e'
+    exact ⟨a', r', L.inv_giveUp i₁ gv⟩
+  | discardDown _ e ih =>
+    obtain ⟨a₁, r₁, i₁⟩ := ih
+    obtain ⟨o, s', a', -, e', gv, r'⟩ := h.down.shows r₁
+    rw [e] at e'
+    simp only [ok.injEq] at e'
+    subst e'
+    exact ⟨a', r', L.inv_giveDown i₁ gv⟩
 
 end Machines

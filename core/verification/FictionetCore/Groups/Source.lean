@@ -35,6 +35,8 @@ structure Source (Self : Type _) (T : Type _) where
   next : Self → Result ((Option T) × Self)
   ready : Self → Result (Slice T)
   skip : Self → Std.Usize → Result Self
+  front : Self → Result (Option T)
+  discard : Self → Result Self
 
 /-- Trait declaration: [fictionet_core::SM]
     Source: 'core/src/lib.rs'

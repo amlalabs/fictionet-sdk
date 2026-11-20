@@ -823,6 +823,7 @@ theorem SourceRefines.weaken {S B T : Type} {src : Source S T} {O O' : Outlet B 
     obtain ⟨o, s', b', e, k, r'⟩ := h.next s b r
     exact ⟨o, s', b', e, hg k, r'⟩
   ready := h.ready
+  front := h.front
 
 /-- A step that is another's on every call refines what the other does. -/
 theorem StepRefines.of_eq {S A In : Type} {sm sm' : SM S In}
@@ -937,7 +938,14 @@ gives there. -/
 theorem aside_up_refines (ho : SourceRefines lo.up So.up R₁) :
     SourceRefines (stack.fork.Trunk.Insts.Fictionet_coreSourceUp U Ad lo.up)
       (So.up.first (A₂ := A₂)) (stackR (Ad := Ad) R₁ R₂) := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
+  rotate_left 2
+  · rintro s ⟨a₁, a₂⟩ ⟨r₁, r₂⟩
+    obtain ⟨o, m', ef, ed, en⟩ := ho.front s.lower.machine a₁ r₁
+    exact ⟨o, { s with lower := { s.lower with machine := m' } },
+      by simp [stack.fork.Trunk.Insts.Fictionet_coreSourceUp.front, ef],
+      by simp [stack.fork.Trunk.Insts.Fictionet_coreSourceUp.discard, ed],
+      by simp [stack.fork.Trunk.Insts.Fictionet_coreSourceUp.next, en]⟩
   · rintro s ⟨a₁, a₂⟩ ⟨r₁, r₂⟩
     obtain ⟨o, m', a₁', e, k, r₁'⟩ := ho.next s.lower.machine a₁ r₁
     exact ⟨o, { s with lower := { s.lower with machine := m' } }, (a₁', a₂),
@@ -1537,8 +1545,12 @@ theorem Pulls.of_eq {S T : Type} {src src' : Source S T} (he : ∀ s, src'.next 
 /-- A source whose functions are another's refines what the other does. -/
 theorem SourceRefines.of_eq {S B T : Type} {src src' : Source S T} {O : Outlet B T}
     {R : S → B → Prop} (h : SourceRefines src O R) (hn : ∀ s, src'.next s = src.next s)
-    (hr : ∀ s, src'.ready s = src.ready s) (hs : ∀ s n, src'.skip s n = src.skip s n) :
+    (hr : ∀ s, src'.ready s = src.ready s) (hs : ∀ s n, src'.skip s n = src.skip s n)
+    (hf : ∀ s, src'.front s = src.front s) (hd : ∀ s, src'.discard s = src.discard s) :
     SourceRefines src' O R where
+  front s b r := by
+    rw [hf, hd, hn]
+    exact h.front s b r
   next s b r := by
     rw [hn]
     exact h.next s b r
@@ -1558,9 +1570,13 @@ theorem Refines.of_eq {S A B U W D : Type} {m m' : Layer S B U W D} {Sp : Spec A
       m'.above.step src s now i = m.above.step src s now i)
     (upNext : ∀ s, m'.up.next s = m.up.next s) (upReady : ∀ s, m'.up.ready s = m.up.ready s)
     (upSkip : ∀ s n, m'.up.skip s n = m.up.skip s n)
+    (upFront : ∀ s, m'.up.front s = m.up.front s)
+    (upDiscard : ∀ s, m'.up.discard s = m.up.discard s)
     (downNext : ∀ s, m'.down.next s = m.down.next s)
     (downReady : ∀ s, m'.down.ready s = m.down.ready s)
     (downSkip : ∀ s n, m'.down.skip s n = m.down.skip s n)
+    (downFront : ∀ s, m'.down.front s = m.down.front s)
+    (downDiscard : ∀ s, m'.down.discard s = m.down.discard s)
     (roomBelow : ∀ s, m'.roomBelow.room s = m.roomBelow.room s)
     (roomAbove : ∀ s, m'.roomAbove.room s = m.roomAbove.room s)
     (holdsUp : ∀ s, m'.holdsUp.holds s = m.holdsUp.holds s)
@@ -1568,8 +1584,8 @@ theorem Refines.of_eq {S A B U W D : Type} {m m' : Layer S B U W D} {Sp : Spec A
     (wake : ∀ s, m'.wake.wake s = m.wake.wake s) : Refines m' Sp R where
   below := StepRefines.of_eq h.below below
   above := StepRefines.of_eq h.above above
-  up := h.up.of_eq upNext upReady upSkip
-  down := h.down.of_eq downNext downReady downSkip
+  up := h.up.of_eq upNext upReady upSkip upFront upDiscard
+  down := h.down.of_eq downNext downReady downSkip downFront downDiscard
   roomBelow s a r := by rw [roomBelow]; exact h.roomBelow s a r
   roomAbove s a r := by rw [roomAbove]; exact h.roomAbove s a r
   holdsUp s a r := by rw [holdsUp]; exact h.holdsUp s a r
@@ -1664,8 +1680,9 @@ theorem fork_base_refines (h₁ : Refines l₁ Sp₁ R) (h₂ : Refines l₂ Sp�
     LQ (Spec.aside_laws L₁ LP L₃ Fc₁₃ fitUp₁ fitDown₁) (Spec.aside_progress P₁ PP P₂ Fc₁₂) PQ
     (Spec.trunk_faces Fc₁₂ Fc₁₃ Fc₂₃) J₂
   refine Refines.of_eq base (fun _ _ _ _ => rfl) (fun _ _ _ _ => rfl) (fun _ => rfl) (fun _ => rfl)
-    (fun _ _ => rfl) (fun s => ?_) (fun _ => rfl) (fun s n => ?_) (fun _ => rfl) (fun _ => rfl)
-    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+    (fun _ _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun s => ?_) (fun _ => rfl) (fun s n => ?_)
+    (fun _ => rfl) (fun s => ?_) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+    (fun _ => rfl)
   · simp only [Layer.forkBase, Layer.aside, stack.fork.Fork.Insts.Fictionet_coreSourceDown,
       stack.fork.Fork.Insts.Fictionet_coreSourceDown.next, stack.fork.Trunk.Insts.Fictionet_coreSourceDown,
       stack.fork.Trunk.Insts.Fictionet_coreSourceDown.next, Aeneas.Std.bind_assoc]
@@ -1675,6 +1692,12 @@ theorem fork_base_refines (h₁ : Refines l₁ Sp₁ R) (h₂ : Refines l₂ Sp�
   · simp only [Layer.forkBase, Layer.aside, stack.fork.Fork.Insts.Fictionet_coreSourceDown,
       stack.fork.Fork.Insts.Fictionet_coreSourceDown.skip, stack.fork.Trunk.Insts.Fictionet_coreSourceDown,
       stack.fork.Trunk.Insts.Fictionet_coreSourceDown.skip, Aeneas.Std.bind_assoc]
+    refine congrArg (Aeneas.Std.bind _) (funext fun t => ?_)
+    simp
+  · simp only [Layer.forkBase, Layer.aside, stack.fork.Fork.Insts.Fictionet_coreSourceDown,
+      stack.fork.Fork.Insts.Fictionet_coreSourceDown.discard,
+      stack.fork.Trunk.Insts.Fictionet_coreSourceDown,
+      stack.fork.Trunk.Insts.Fictionet_coreSourceDown.discard, Aeneas.Std.bind_assoc]
     refine congrArg (Aeneas.Std.bind _) (funext fun t => ?_)
     simp
 

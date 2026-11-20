@@ -49,7 +49,7 @@ pub use deque::Deque;
 pub use entropy::{ChaCha20, Generator, Stream};
 pub use piece::{Piece, take};
 pub use queue::Queue;
-pub use stack::{Adapter, Convert, Down, Fork, Stack, Up};
+pub use stack::{Adapter, Convert, Down, Fork, Part, Stack, Up};
 pub use table::{Matches, Table};
 pub use timers::{TimerArmError, TimerTable};
 
@@ -73,6 +73,17 @@ pub trait Source<T> {
     fn skip(&mut self, n: usize) {
         let _ = n;
     }
+
+    /// The item `next` would give, read where it sits. The default shows
+    /// nothing: a source shows its items in place only when it defines
+    /// `front` and `discard` together.
+    fn front(&self) -> Option<&T> {
+        None
+    }
+
+    /// Drops the item `front` shows, leaving the source exactly as `next`
+    /// would. With nothing shown, it does nothing.
+    fn discard(&mut self) {}
 }
 
 /// Something that takes `T`s.

@@ -9,8 +9,6 @@ public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Holds
-public import FictionetCore.Groups.stack_Up_constructor
-public import FictionetCore.Groups.stack_Down_constructor
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,8 +32,8 @@ namespace fictionet_core
 /-- [fictionet_core::stack::example::Slot]
     Source: 'core/src/stack/example.rs' -/
 structure stack.example.Slot where
-  up : Option Std.U8
-  down : Option Std.U8
+  up : Option (stack.Up Std.U8)
+  down : Option (stack.Down Std.U8)
 
 /-- [fictionet_core::stack::example::{fictionet_core::stack::example::Slot}::new]:
     Source: 'core/src/stack/example.rs' -/
@@ -54,10 +52,12 @@ def stack.example.Slot.Insts.Fictionet_coreSMUpU8.step
   if b
   then ok (none, self, inputs)
   else
-    let (o, inputs1) ← SourceIUpU8Inst.next inputs
+    let o ← SourceIUpU8Inst.front inputs
     match o with
-    | none => ok (none, self, inputs1)
-    | some u => ok (some now, { self with up := (some u) }, inputs1)
+    | none => ok (none, self, inputs)
+    | some item =>
+      let inputs1 ← SourceIUpU8Inst.discard inputs
+      ok (some now, { self with up := (some item) }, inputs1)
 
 /-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::SM<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}]
     Source: 'core/src/stack/example.rs' -/
@@ -80,10 +80,12 @@ def stack.example.Slot.Insts.Fictionet_coreSMDownU8.step
   if b
   then ok (none, self, inputs)
   else
-    let (o, inputs1) ← SourceIDownU8Inst.next inputs
+    let o ← SourceIDownU8Inst.front inputs
     match o with
-    | none => ok (none, self, inputs1)
-    | some d => ok (some now, { self with down := (some d) }, inputs1)
+    | none => ok (none, self, inputs)
+    | some item =>
+      let inputs1 ← SourceIDownU8Inst.discard inputs
+      ok (some now, { self with down := (some item) }, inputs1)
 
 /-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::SM<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Slot}]
     Source: 'core/src/stack/example.rs' -/
@@ -94,6 +96,22 @@ def stack.example.Slot.Insts.Fictionet_coreSMDownU8 : SM stack.example.Slot
     stack.example.Slot.Insts.Fictionet_coreSMDownU8.step SourcePDownU8Inst
 }
 
+/-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}::discard]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Slot.Insts.Fictionet_coreSourceUpU8.discard
+  (self : stack.example.Slot) : Result stack.example.Slot := do
+  ok { self with up := none }
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}::front]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Slot.Insts.Fictionet_coreSourceUpU8.front
+  (self : stack.example.Slot) : Result (Option (stack.Up Std.U8)) := do
+  match self.up with
+  | none => ok none
+  | some _ => ok self.up
+
 /-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}::next]:
     Source: 'core/src/stack/example.rs'
     Visibility: public -/
@@ -101,10 +119,8 @@ def stack.example.Slot.Insts.Fictionet_coreSourceUpU8.next
   (self : stack.example.Slot) :
   Result ((Option (stack.Up Std.U8)) × stack.example.Slot)
   := do
-  let o ←
-    core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleTUp Std.U8)
-      self.up (stack.Up.constructor)
-  ok (o, { self with up := none })
+  let (o, o1) := core.option.Option.take self.up
+  ok (o, { self with up := o1 })
 
 /-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}]
     Source: 'core/src/stack/example.rs' -/
@@ -114,7 +130,25 @@ def stack.example.Slot.Insts.Fictionet_coreSourceUpU8 : Source
   next := stack.example.Slot.Insts.Fictionet_coreSourceUpU8.next
   ready := Source.ready.default (stack.Up Std.U8)
   skip := Source.skip.default (stack.Up Std.U8)
+  front := stack.example.Slot.Insts.Fictionet_coreSourceUpU8.front
+  discard := stack.example.Slot.Insts.Fictionet_coreSourceUpU8.discard
 }
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Slot}::discard]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Slot.Insts.Fictionet_coreSourceDownU8.discard
+  (self : stack.example.Slot) : Result stack.example.Slot := do
+  ok { self with down := none }
+
+/-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Slot}::front]:
+    Source: 'core/src/stack/example.rs'
+    Visibility: public -/
+def stack.example.Slot.Insts.Fictionet_coreSourceDownU8.front
+  (self : stack.example.Slot) : Result (Option (stack.Down Std.U8)) := do
+  match self.down with
+  | none => ok none
+  | some _ => ok self.down
 
 /-- [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Slot}::next]:
     Source: 'core/src/stack/example.rs'
@@ -123,10 +157,8 @@ def stack.example.Slot.Insts.Fictionet_coreSourceDownU8.next
   (self : stack.example.Slot) :
   Result ((Option (stack.Down Std.U8)) × stack.example.Slot)
   := do
-  let o ←
-    core.option.Option.map (P.Insts.CoreOpsFunctionFnOnceTupleTDown Std.U8)
-      self.down (stack.Down.constructor)
-  ok (o, { self with down := none })
+  let (o, o1) := core.option.Option.take self.down
+  ok (o, { self with down := o1 })
 
 /-- Trait implementation: [fictionet_core::stack::example::{impl fictionet_core::Source<fictionet_core::stack::Down<u8>> for fictionet_core::stack::example::Slot}]
     Source: 'core/src/stack/example.rs' -/
@@ -136,6 +168,8 @@ def stack.example.Slot.Insts.Fictionet_coreSourceDownU8 : Source
   next := stack.example.Slot.Insts.Fictionet_coreSourceDownU8.next
   ready := Source.ready.default (stack.Down Std.U8)
   skip := Source.skip.default (stack.Down Std.U8)
+  front := stack.example.Slot.Insts.Fictionet_coreSourceDownU8.front
+  discard := stack.example.Slot.Insts.Fictionet_coreSourceDownU8.discard
 }
 
 /-- [fictionet_core::stack::example::{impl fictionet_core::Room<fictionet_core::stack::Up<u8>> for fictionet_core::stack::example::Slot}::room]:

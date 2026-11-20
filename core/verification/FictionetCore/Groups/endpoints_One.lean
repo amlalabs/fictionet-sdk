@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_discard_default
+public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
 @[expose] public section
@@ -48,6 +50,8 @@ def endpoints.One.Insts.Fictionet_coreSource (T : Type _) : Source
   next := endpoints.One.Insts.Fictionet_coreSource.next
   ready := Source.ready.default T
   skip := Source.skip.default T
+  front := Source.front.default T
+  discard := Source.discard.default T
 }
 
 end fictionet_core

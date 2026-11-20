@@ -179,6 +179,27 @@ def stack.fork.Trunk.Insts.Fictionet_coreRoomDown {I : Type _} {L : Type _} (P
   room := stack.fork.Trunk.Insts.Fictionet_coreRoomDown.room RoomLDownInst
 }
 
+/-- [fictionet_core::stack::fork::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::fork::Trunk<L, P, A>}::discard]:
+    Source: 'core/src/stack/fork.rs'
+    Visibility: public -/
+def stack.fork.Trunk.Insts.Fictionet_coreSourceUp.discard
+  {O : Type _} {L : Type _} {P : Type _} {A : Type _} (SourceLUpInst : Source L
+  (stack.Up O)) (self : stack.fork.Trunk L P A) :
+  Result (stack.fork.Trunk L P A)
+  := do
+  let t ← SourceLUpInst.discard self.lower.machine
+  ok { self with lower := { self.lower with machine := t } }
+
+/-- [fictionet_core::stack::fork::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::fork::Trunk<L, P, A>}::front]:
+    Source: 'core/src/stack/fork.rs'
+    Visibility: public -/
+def stack.fork.Trunk.Insts.Fictionet_coreSourceUp.front
+  {O : Type _} {L : Type _} {P : Type _} {A : Type _} (SourceLUpInst : Source L
+  (stack.Up O)) (self : stack.fork.Trunk L P A) :
+  Result (Option (stack.Up O))
+  := do
+  SourceLUpInst.front self.lower.machine
+
 /-- [fictionet_core::stack::fork::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::fork::Trunk<L, P, A>}::skip]:
     Source: 'core/src/stack/fork.rs'
     Visibility: public -/
@@ -220,7 +241,31 @@ def stack.fork.Trunk.Insts.Fictionet_coreSourceUp {O : Type _} {L : Type _} (P
   next := stack.fork.Trunk.Insts.Fictionet_coreSourceUp.next SourceLUpInst
   ready := stack.fork.Trunk.Insts.Fictionet_coreSourceUp.ready SourceLUpInst
   skip := stack.fork.Trunk.Insts.Fictionet_coreSourceUp.skip SourceLUpInst
+  front := stack.fork.Trunk.Insts.Fictionet_coreSourceUp.front SourceLUpInst
+  discard := stack.fork.Trunk.Insts.Fictionet_coreSourceUp.discard
+    SourceLUpInst
 }
+
+/-- [fictionet_core::stack::fork::{impl fictionet_core::Source<fictionet_core::stack::Down<O>> for fictionet_core::stack::fork::Trunk<L, P, A>}::discard]:
+    Source: 'core/src/stack/fork.rs'
+    Visibility: public -/
+def stack.fork.Trunk.Insts.Fictionet_coreSourceDown.discard
+  {O : Type _} {L : Type _} {P : Type _} {A : Type _} (SourceLDownInst : Source
+  L (stack.Down O)) (self : stack.fork.Trunk L P A) :
+  Result (stack.fork.Trunk L P A)
+  := do
+  let t ← SourceLDownInst.discard self.lower.machine
+  ok { self with lower := { self.lower with machine := t } }
+
+/-- [fictionet_core::stack::fork::{impl fictionet_core::Source<fictionet_core::stack::Down<O>> for fictionet_core::stack::fork::Trunk<L, P, A>}::front]:
+    Source: 'core/src/stack/fork.rs'
+    Visibility: public -/
+def stack.fork.Trunk.Insts.Fictionet_coreSourceDown.front
+  {O : Type _} {L : Type _} {P : Type _} {A : Type _} (SourceLDownInst : Source
+  L (stack.Down O)) (self : stack.fork.Trunk L P A) :
+  Result (Option (stack.Down O))
+  := do
+  SourceLDownInst.front self.lower.machine
 
 /-- [fictionet_core::stack::fork::{impl fictionet_core::Source<fictionet_core::stack::Down<O>> for fictionet_core::stack::fork::Trunk<L, P, A>}::skip]:
     Source: 'core/src/stack/fork.rs'
@@ -264,6 +309,10 @@ def stack.fork.Trunk.Insts.Fictionet_coreSourceDown {O : Type _} {L : Type _}
   ready := stack.fork.Trunk.Insts.Fictionet_coreSourceDown.ready
     SourceLDownInst
   skip := stack.fork.Trunk.Insts.Fictionet_coreSourceDown.skip SourceLDownInst
+  front := stack.fork.Trunk.Insts.Fictionet_coreSourceDown.front
+    SourceLDownInst
+  discard := stack.fork.Trunk.Insts.Fictionet_coreSourceDown.discard
+    SourceLDownInst
 }
 
 /-- [fictionet_core::stack::fork::{impl fictionet_core::Holds<fictionet_core::stack::Up<O>> for fictionet_core::stack::fork::Trunk<L, P, A>}::holds]:
@@ -631,6 +680,41 @@ def stack.fork.Fork.Insts.Fictionet_coreRoomUp {I : Type _} {L : Type _} (P :
   room := stack.fork.Fork.Insts.Fictionet_coreRoomUp.room RoomLUpInst
 }
 
+/-- [fictionet_core::stack::fork::{impl fictionet_core::Source<fictionet_core::stack::Down<O>> for fictionet_core::stack::fork::Fork<L, P, Q, A, C>}::discard]:
+    Source: 'core/src/stack/fork.rs'
+    Visibility: public -/
+def stack.fork.Fork.Insts.Fictionet_coreSourceDown.discard
+  {O : Type _} {L : Type _} {P : Type _} {Q : Type _} {A : Type _} {C : Type _}
+  (SourceLDownInst : Source L (stack.Down O))
+  (self : stack.fork.Fork L P Q A C) :
+  Result (stack.fork.Fork L P Q A C)
+  := do
+  let s := self.lower.machine
+  let t ← SourceLDownInst.discard s.lower.machine
+  ok
+    {
+      self
+        with
+        lower :=
+          {
+            self.lower
+              with
+              machine := { s with lower := { s.lower with machine := t } }
+          }
+    }
+
+/-- [fictionet_core::stack::fork::{impl fictionet_core::Source<fictionet_core::stack::Down<O>> for fictionet_core::stack::fork::Fork<L, P, Q, A, C>}::front]:
+    Source: 'core/src/stack/fork.rs'
+    Visibility: public -/
+def stack.fork.Fork.Insts.Fictionet_coreSourceDown.front
+  {O : Type _} {L : Type _} {P : Type _} {Q : Type _} {A : Type _} {C : Type _}
+  (SourceLDownInst : Source L (stack.Down O))
+  (self : stack.fork.Fork L P Q A C) :
+  Result (Option (stack.Down O))
+  := do
+  let s := self.lower.machine
+  SourceLDownInst.front s.lower.machine
+
 /-- [fictionet_core::stack::fork::{impl fictionet_core::Source<fictionet_core::stack::Down<O>> for fictionet_core::stack::fork::Fork<L, P, Q, A, C>}::skip]:
     Source: 'core/src/stack/fork.rs'
     Visibility: public -/
@@ -698,6 +782,9 @@ def stack.fork.Fork.Insts.Fictionet_coreSourceDown {O : Type _} {L : Type _} (P
   next := stack.fork.Fork.Insts.Fictionet_coreSourceDown.next SourceLDownInst
   ready := stack.fork.Fork.Insts.Fictionet_coreSourceDown.ready SourceLDownInst
   skip := stack.fork.Fork.Insts.Fictionet_coreSourceDown.skip SourceLDownInst
+  front := stack.fork.Fork.Insts.Fictionet_coreSourceDown.front SourceLDownInst
+  discard := stack.fork.Fork.Insts.Fictionet_coreSourceDown.discard
+    SourceLDownInst
 }
 
 /-- [fictionet_core::stack::fork::{impl fictionet_core::Holds<fictionet_core::stack::Down<O>> for fictionet_core::stack::fork::Fork<L, P, Q, A, C>}::holds]:
@@ -881,6 +968,30 @@ def stack.fork.Fork.Insts.Fictionet_coreRoomDown {I : Type _} {L : Type _} (P :
   room := stack.fork.Fork.Insts.Fictionet_coreRoomDown.room RoomLDownInst
 }
 
+/-- [fictionet_core::stack::fork::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::fork::Fork<L, P, Q, A, C>}::discard]:
+    Source: 'core/src/stack/fork.rs'
+    Visibility: public -/
+def stack.fork.Fork.Insts.Fictionet_coreSourceUp.discard
+  {O : Type _} {L : Type _} {P : Type _} {Q : Type _} {A : Type _} {C : Type _}
+  (SourceLUpInst : Source L (stack.Up O)) (self : stack.fork.Fork L P Q A C) :
+  Result (stack.fork.Fork L P Q A C)
+  := do
+  let t ←
+    stack.fork.Trunk.Insts.Fictionet_coreSourceUp.discard SourceLUpInst
+      self.lower.machine
+  ok { self with lower := { self.lower with machine := t } }
+
+/-- [fictionet_core::stack::fork::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::fork::Fork<L, P, Q, A, C>}::front]:
+    Source: 'core/src/stack/fork.rs'
+    Visibility: public -/
+def stack.fork.Fork.Insts.Fictionet_coreSourceUp.front
+  {O : Type _} {L : Type _} {P : Type _} {Q : Type _} {A : Type _} {C : Type _}
+  (SourceLUpInst : Source L (stack.Up O)) (self : stack.fork.Fork L P Q A C) :
+  Result (Option (stack.Up O))
+  := do
+  stack.fork.Trunk.Insts.Fictionet_coreSourceUp.front SourceLUpInst
+    self.lower.machine
+
 /-- [fictionet_core::stack::fork::{impl fictionet_core::Source<fictionet_core::stack::Up<O>> for fictionet_core::stack::fork::Fork<L, P, Q, A, C>}::skip]:
     Source: 'core/src/stack/fork.rs'
     Visibility: public -/
@@ -928,6 +1039,8 @@ def stack.fork.Fork.Insts.Fictionet_coreSourceUp {O : Type _} {L : Type _} (P :
   next := stack.fork.Fork.Insts.Fictionet_coreSourceUp.next SourceLUpInst
   ready := stack.fork.Fork.Insts.Fictionet_coreSourceUp.ready SourceLUpInst
   skip := stack.fork.Fork.Insts.Fictionet_coreSourceUp.skip SourceLUpInst
+  front := stack.fork.Fork.Insts.Fictionet_coreSourceUp.front SourceLUpInst
+  discard := stack.fork.Fork.Insts.Fictionet_coreSourceUp.discard SourceLUpInst
 }
 
 /-- [fictionet_core::stack::fork::{impl fictionet_core::Holds<fictionet_core::stack::Up<O>> for fictionet_core::stack::fork::Fork<L, P, Q, A, C>}::holds]:

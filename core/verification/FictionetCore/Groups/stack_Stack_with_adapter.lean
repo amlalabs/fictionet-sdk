@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.stack_example_Evens
 public import FictionetCore.Groups.stack_example_Slot
-public import FictionetCore.Groups.stack_example_Clear
+public import FictionetCore.Groups.stack_example_Direct
 public import FictionetCore.Groups.stack_Side
 public import FictionetCore.Groups.stack_Convert
 @[expose] public section
@@ -56,7 +56,7 @@ def stack.example.three
   :
   Result (stack.Stack (stack.Stack stack.example.Evens stack.example.Slot
     (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)) stack.example.Slot
-    stack.example.Clear)
+    stack.example.Direct)
   := do
   let e ← stack.example.Evens.new
   let s ← stack.example.Slot.new

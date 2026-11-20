@@ -77,6 +77,48 @@ impl<T, const N: usize> Queue<T, N> {
         Ok(())
     }
 
+    /// The slot after the newest, for the caller to write its item into
+    /// where it will sit, or `None` when the queue is full. The slot holds
+    /// `None`. The caller writes `Some(item)` and then calls `commit`.
+    pub fn back(&mut self) -> Option<&mut Option<T>> {
+        if self.len >= N {
+            return None;
+        }
+        // The same slot `push` writes.
+        let room = N - self.head;
+        let at = if self.len < room {
+            self.head + self.len
+        } else {
+            self.len - room
+        };
+        self.slots.get_mut(at)
+    }
+
+    /// Counts the slot `back` gave as the newest item. The caller has
+    /// written `Some(item)` into it.
+    pub const fn commit(&mut self) {
+        if self.len < N {
+            self.len += 1;
+        }
+    }
+
+    /// The oldest item, read where it sits. `discard` then drops it, so the
+    /// item is never moved out.
+    #[must_use]
+    pub const fn front(&self) -> Option<&T> {
+        if self.len == 0 {
+            return None;
+        }
+        if self.head >= N {
+            return None;
+        }
+        // `Option::as_ref` is an axiom in Aeneas's library.
+        match &self.slots[self.head] {
+            Some(item) => Some(item),
+            None => None,
+        }
+    }
+
     /// Takes the oldest item out.
     pub const fn pop(&mut self) -> Option<T> {
         if self.len == 0 {
@@ -155,9 +197,73 @@ impl<T, const N: usize> Queue<T, N> {
     }
 }
 
+/// A queue gives its items oldest first, moved out by `next` or read where
+/// they sit by `front` and dropped by `discard`.
+impl<T, const N: usize> crate::Source<T> for Queue<T, N> {
+    fn next(&mut self) -> Option<T> {
+        self.pop()
+    }
+
+    fn front(&self) -> Option<&T> {
+        Self::front(self)
+    }
+
+    fn discard(&mut self) {
+        Self::discard(self);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn front_shows_the_item_pop_takes() {
+        let mut queue: Queue<u8, 3> = Queue::new();
+        let mut popped: Queue<u8, 3> = Queue::new();
+        for round in 0..5u8 {
+            for item in [round, round + 10] {
+                assert_eq!(queue.push(item), Ok(()));
+                assert_eq!(popped.push(item), Ok(()));
+            }
+            while let Some(front) = queue.front() {
+                let seen = *front;
+                queue.discard();
+                assert_eq!(popped.pop(), Some(seen));
+                assert_eq!(queue.len(), popped.len());
+            }
+            assert!(popped.is_empty());
+        }
+        let none: Queue<u8, 0> = Queue::new();
+        assert_eq!(none.front(), None);
+    }
+
+    #[test]
+    fn an_item_written_in_its_slot_is_the_item_pushed() {
+        let mut written: Queue<u8, 3> = Queue::new();
+        let mut pushed: Queue<u8, 3> = Queue::new();
+        for round in 0..7u8 {
+            for item in [round, round + 10, round + 20, round + 30] {
+                let wrote = match written.back() {
+                    Some(slot) => {
+                        assert!(slot.is_none(), "the slot `back` gives is empty");
+                        *slot = Some(item);
+                        written.commit();
+                        true
+                    }
+                    None => false,
+                };
+                assert_eq!(pushed.push(item).is_ok(), wrote);
+                assert_eq!(written.len(), pushed.len());
+            }
+            assert_eq!(written.pop(), pushed.pop());
+            assert_eq!(written.pop(), pushed.pop());
+            written.discard();
+            assert_eq!(pushed.pop().is_some(), written.len() == pushed.len());
+        }
+        let mut none: Queue<u8, 0> = Queue::new();
+        assert!(none.back().is_none());
+    }
 
     #[test]
     fn items_come_out_in_order_across_the_wrap() {

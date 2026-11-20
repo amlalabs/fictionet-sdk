@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.stack_example_Evens
 public import FictionetCore.Groups.stack_example_Slot
-public import FictionetCore.Groups.stack_example_Clear
+public import FictionetCore.Groups.stack_example_Direct
 public import FictionetCore.Groups.stack_Side
 public import FictionetCore.Groups.stack_Convert
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceUp_next
@@ -33,10 +33,10 @@ namespace fictionet_core
 def stack.example.up
   (layers : stack.Stack (stack.Stack stack.example.Evens stack.example.Slot
   (stack.Convert Std.U8 Std.U8 Std.U8 Std.U8)) stack.example.Slot
-  stack.example.Clear) :
+  stack.example.Direct) :
   Result ((Option (stack.Up Std.U8)) × (stack.Stack (stack.Stack
     stack.example.Evens stack.example.Slot (stack.Convert Std.U8 Std.U8 Std.U8
-    Std.U8)) stack.example.Slot stack.example.Clear))
+    Std.U8)) stack.example.Slot stack.example.Direct))
   := do
   stack.Stack.Insts.Fictionet_coreSourceUp.next
     stack.example.Slot.Insts.Fictionet_coreSourceUpU8 layers

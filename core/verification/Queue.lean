@@ -357,6 +357,111 @@ theorem discard_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
   obtain ⟨q', hpop, held⟩ := pop_spec q xs h
   exact ⟨q', by rw [discard_eq_pop, hpop, bind_ok], held⟩
 
+/-- `front` shows the item `pop` takes out, for every queue, whatever its
+slots hold. -/
+theorem front_eq_pop (q : queue.Queue T N) :
+    queue.Queue.front q = (do let r ← queue.Queue.pop q; ok r.1) := by
+  unfold queue.Queue.front queue.Queue.pop
+  by_cases h0 : q.len = 0#usize
+  · simp [h0]
+  · by_cases hg : q.head ≥ N
+    · simp [h0, hg]
+    · have hlt : q.head.val < N.val := by
+        have := (UScalar.le_equiv _ _).not.mp hg
+        omega
+      have hhl : q.head.val < q.slots.val.length := by rw [slots_length]; exact hlt
+      have hidx : Array.index_usize q.slots q.head = ok q.slots.val[q.head.val] := by
+        simp [Array.index_usize, List.getElem?_eq_getElem hhl]
+      have hlen : 0 < q.len.val := by
+        rcases Nat.eq_zero_or_pos q.len.val with z | p
+        · exact absurd (by scalar_tac : q.len = 0#usize) h0
+        · exact p
+      obtain ⟨i, hi, -⟩ :=
+        ok_of_spec (Usize.add_spec (x := q.head) (y := 1#usize) (by scalar_tac))
+      obtain ⟨d, hd, -⟩ :=
+        ok_of_spec (Usize.sub_spec (x := q.len) (y := 1#usize) (by scalar_tac))
+      simp only [h0, hg, ↓reduceIte, Array.index_mut_usize, hidx, bind_tc_ok, bind_ok,
+        core.option.Option.take, hi, hd]
+      by_cases hw : i ≥ N <;> cases q.slots.val[q.head.val] <;> simp [hw]
+
+/-- `pop` never fails, whatever the queue's slots hold. -/
+theorem pop_total (q : queue.Queue T N) : ∃ o q', queue.Queue.pop q = ok (o, q') := by
+  unfold queue.Queue.pop
+  by_cases h0 : q.len = 0#usize
+  · exact ⟨none, q, by simp [h0]⟩
+  · by_cases hg : q.head ≥ N
+    · exact ⟨none, q, by simp [h0, hg]⟩
+    · have hlt : q.head.val < N.val := by
+        have := (UScalar.le_equiv _ _).not.mp hg
+        omega
+      have hhl : q.head.val < q.slots.val.length := by rw [slots_length]; exact hlt
+      have hidx : Array.index_usize q.slots q.head = ok q.slots.val[q.head.val] := by
+        simp [Array.index_usize, List.getElem?_eq_getElem hhl]
+      have hlen : 0 < q.len.val := by
+        rcases Nat.eq_zero_or_pos q.len.val with z | p
+        · exact absurd (by scalar_tac : q.len = 0#usize) h0
+        · exact p
+      obtain ⟨i, hi, -⟩ :=
+        ok_of_spec (Usize.add_spec (x := q.head) (y := 1#usize) (by scalar_tac))
+      obtain ⟨d, hd, -⟩ :=
+        ok_of_spec (Usize.sub_spec (x := q.len) (y := 1#usize) (by scalar_tac))
+      simp only [h0, hg, ↓reduceIte, Array.index_mut_usize, hidx, bind_tc_ok, bind_ok,
+        core.option.Option.take, hi, hd]
+      by_cases hw : i ≥ N <;> simp [hw]
+
+/-- Reading the oldest item where it sits and then dropping it is taking it
+out: `front` shows the item `pop` gives, and `discard` leaves the queue
+`pop` leaves. For every queue, whatever its slots hold. -/
+theorem front_discard_eq_pop (q : queue.Queue T N) :
+    ∃ o q', queue.Queue.pop q = ok (o, q') ∧ queue.Queue.front q = ok o ∧
+      queue.Queue.discard q = ok q' := by
+  obtain ⟨o, q', hpop⟩ := pop_total q
+  exact ⟨o, q', hpop, by rw [front_eq_pop, hpop, bind_ok], by rw [discard_eq_pop, hpop, bind_ok]⟩
+
+/-- The queue as a source is in place: from every state, `front` then
+`discard` is `next`. -/
+theorem source_front_discard_eq_next (q : queue.Queue T N) :
+    ∃ o q', (queue.Queue.Insts.Fictionet_coreSource T N).front q = ok o ∧
+      (queue.Queue.Insts.Fictionet_coreSource T N).discard q = ok q' ∧
+      (queue.Queue.Insts.Fictionet_coreSource T N).next q = ok (o, q') := by
+  obtain ⟨o, q', hpop, hfront, hdiscard⟩ := front_discard_eq_pop q
+  exact ⟨o, q', hfront, hdiscard, hpop⟩
+
+/-- The same on a queue that holds `xs`: `front` shows the oldest item,
+`discard` leaves the rest, and they are the item and the queue `pop` gives. -/
+theorem front_discard_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
+    ∃ q', queue.Queue.front q = ok xs.head? ∧ queue.Queue.discard q = ok q' ∧
+      queue.Queue.pop q = ok (xs.head?, q') ∧ Holds q' xs.tail := by
+  obtain ⟨q', hpop, held⟩ := pop_spec q xs h
+  exact ⟨q', by rw [front_eq_pop, hpop, bind_ok], by rw [discard_eq_pop, hpop, bind_ok], hpop,
+    held⟩
+
+/-- The queue as a source: on a queue that holds `xs`, `front` then
+`discard` gives the item and leaves the queue that `next` does. -/
+theorem source_front_discard_spec (q : queue.Queue T N) (xs : List T) (h : Holds q xs) :
+    ∃ q', (queue.Queue.Insts.Fictionet_coreSource T N).front q = ok xs.head? ∧
+      (queue.Queue.Insts.Fictionet_coreSource T N).discard q = ok q' ∧
+      (queue.Queue.Insts.Fictionet_coreSource T N).next q = ok (xs.head?, q') ∧
+      Holds q' xs.tail :=
+  front_discard_spec q xs h
+
+/-- `commit` counts the slot after the newest as an item, when there is
+room; on a full queue it does nothing. -/
+theorem commit_spec (q : queue.Queue T N) :
+    (q.len.val < N.val → ∃ n : Usize, n.val = q.len.val + 1 ∧
+      queue.Queue.commit q = ok { q with len := n }) ∧
+    (¬ q.len.val < N.val → queue.Queue.commit q = ok q) := by
+  unfold queue.Queue.commit
+  constructor
+  · intro room
+    have hlt : q.len < N := (UScalar.lt_equiv _ _).mpr room
+    obtain ⟨n, hn, hnv⟩ :=
+      ok_of_spec (Usize.add_spec (x := q.len) (y := 1#usize) (by scalar_tac))
+    exact ⟨n, hnv, by simp [hlt, hn]⟩
+  · intro full
+    have hnl : ¬ q.len < N := fun h => full ((UScalar.lt_equiv _ _).mp h)
+    simp [hnl]
+
 /-- A queue holds one list. -/
 theorem holds_unique (q : queue.Queue T N) (xs ys : List T) (hx : Holds q xs) (hy : Holds q ys) :
     xs = ys := by
@@ -493,6 +598,13 @@ theorem move_to_back_spec (inst : core.cmp.PartialEq T T) (target : T)
 #print axioms pop_spec
 #print axioms front_mut_spec
 #print axioms discard_spec
+#print axioms front_eq_pop
+#print axioms pop_total
+#print axioms front_discard_eq_pop
+#print axioms source_front_discard_eq_next
+#print axioms front_discard_spec
+#print axioms source_front_discard_spec
+#print axioms commit_spec
 #print axioms get_spec
 
 end QueueProofs
