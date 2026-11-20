@@ -137,7 +137,7 @@ theorem fixed_run_takes (s : ip.ReadIpv4) (r : Slice U8) (hs : full s = false) :
     simp [hr, List.slice]
   rw [hget, bind_ok] at hrun
   simp only [Slice.index_usize, Slice.getElem?_Usize_eq, Slice.from_val, List.getElem?_cons_succ,
-    List.getElem?_cons_zero, UScalar.ofNatCore_val_eq, shr4_u8, shl8_u16, bind_ok, lift] at hrun
+    List.getElem?_cons_zero, UScalar.ofNatCore_val_eq, shr4_u8, bind_ok, lift] at hrun
   split at hrun
   · exact zero hrun
   rename_i hver
@@ -158,11 +158,9 @@ theorem fixed_run_takes (s : ip.ReadIpv4) (r : Slice U8) (hs : full s = false) :
     have := congrArg List.length hh
     simp at this
     omega
-  obtain ⟨a0, a1, a2, a3, ha⟩ := four s.value.source.val (by simp)
-  obtain ⟨d0, d1, d2, d3, hd⟩ := four s.value.destination.val (by simp)
   simp [Array.to_slice_mut, Array.to_slice, Array.from_slice, core.slice.Slice.get_mut,
     core.slice.index.SliceIndexRangeToUsizeSlice.get_mut, core.slice.Slice.copy_from_slice,
-    Array.update, Array.getElem?_Usize_eq, ip.FIXED_RUN, List.slice, List.setSlice!, hh, ha, hd,
+    ip.FIXED_RUN, List.slice, List.setSlice!, hh,
     hrest_len, Slice.len] at hrun
   subst hrun
   refine ⟨_, _, rfl, by simp [hr], ?_⟩
@@ -173,10 +171,10 @@ theorem fixed_run_takes (s : ip.ReadIpv4) (r : Slice U8) (hs : full s = false) :
     ip.ReadIpv4.Insts.Fictionet_codecParseBytewise.byte,
     ip.ReadIpv4.Insts.Fictionet_codecParseBytewise.full, ip.ReadIpv4.advance_byte,
     ip.ReadIpv4.header_byte, ip.ReadIpv4.finish_byte, hdone, hout, hat', hl20, checked_add_one,
-    checked_sub_le, usize_ne, hne, hmul, hver, hflags,
+    usize_ne, hne, hmul, hver, hflags,
     Array.to_slice_mut, Array.to_slice, Array.from_slice, core.slice.Slice.get_mut,
     core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, set_opt_some,
-    Slice.set_opt, core.option.Option.is_some, hh, ha, hd, hrest_len, lift, shl8_u16, shr4_u8]
+    Slice.set_opt, core.option.Option.is_some, hh, hrest_len, lift, shl8_u16, shr4_u8]
 
 /-! ## The whole header -/
 
@@ -318,10 +316,11 @@ theorem whole_run_takes (s : ip.ReadIpv4) (r : Slice U8) (hs : full s = false) :
     · exact ⟨h19, hrest', rfl⟩
   subst hh'
   have hrest_len' : hrest'.length = 40 := by simpa using hrest_len
-  obtain ⟨a0, a1, a2, a3, ha⟩ := four s.value.source.val (by simp)
-  obtain ⟨d0, d1, d2, d3, hd⟩ := four s.value.destination.val (by simp)
   simp [Array.to_slice_mut, Array.to_slice, Array.from_slice, core.slice.Slice.get_mut,
     core.slice.index.SliceIndexRangeToUsizeSlice.get_mut, core.slice.Slice.copy_from_slice,
+    core.slice.index.SliceIndexRangeUsizeSlice.get_mut, core.slice.index.Slice.index,
+    core.slice.index.SliceIndexRangeToUsizeSlice.index,
+    core.slice.index.SliceIndexRangeFromUsizeSlice.index,
     ip.WHOLE_RUN, List.slice, List.setSlice!, hh,
     hrest_len', Slice.len] at hrun
   subst hrun
@@ -335,11 +334,12 @@ theorem whole_run_takes (s : ip.ReadIpv4) (r : Slice U8) (hs : full s = false) :
     ip.ReadIpv4.Insts.Fictionet_codecParseBytewise.byte,
     ip.ReadIpv4.Insts.Fictionet_codecParseBytewise.full, ip.ReadIpv4.advance_byte,
     ip.ReadIpv4.header_byte, ip.ReadIpv4.finish_byte, hdone, hout, hat', hol, hleft',
-    checked_add_one, checked_sub_le, usize_ne, hne, length_45, hflags, hpl, hc, Array.make,
-    core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get,
+    checked_add_one, usize_ne, hne, length_45, hflags, hpl, hc,
+    core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get, Array.index_usize,
+    Array.getElem?_Usize_eq,
     Array.to_slice_mut, Array.to_slice, Array.from_slice, core.slice.Slice.get_mut,
     core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, set_opt_some,
-    Slice.set_opt, core.option.Option.is_some, hh, ha, hd, hrest_len', lift, shl8_u16, version_45]
+    Slice.set_opt, core.option.Option.is_some, hh, hrest_len', lift, shl8_u16, version_45]
 
 /-- The parser's `run` takes a prefix of what it is given and leaves the
 state its `byte` leaves taking that prefix one byte at a time. -/
