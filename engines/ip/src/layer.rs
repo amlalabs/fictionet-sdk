@@ -580,7 +580,7 @@ mod tests {
             mtu6: 1500,
             emtu4: 65535,
             emtu6: 65535,
-            timeout4: 30000,
+            timeout4: 60000,
             slots: 8,
             mdl_beyond_minute: 60000,
             default_ttl: 64,

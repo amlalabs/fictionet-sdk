@@ -1202,12 +1202,14 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         }
     }
 
-    /// EMTU_S for IPv6 (`IpSpec.emtuS6`).
+    /// EMTU_S for IPv6 (`IpSpec.emtuS6`). RFC 8201 1: "Nodes not
+    /// implementing Path MTU Discovery must use the IPv6 minimum link MTU
+    /// ... as the maximum packet size", whatever the destination.
     pub(crate) fn emtu_s6(&self, source: u128, destination: u128) -> u64 {
         match self.known_mtu(&Address::V6(source), &Address::V6(destination), 0) {
             Some(v) => v as u64,
             None => {
-                if self.config.discover6 | self.config.on_link_to6(destination) {
+                if self.config.discover6 {
                     self.config.mtu6 as u64
                 } else {
                     1280
