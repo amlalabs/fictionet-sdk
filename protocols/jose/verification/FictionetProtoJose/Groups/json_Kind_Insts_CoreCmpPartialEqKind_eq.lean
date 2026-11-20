@@ -28,4 +28,21 @@ def json.Kind.Insts.CoreCmpPartialEqKind.eq
   let other1 := read_discriminant other
   ok (self1 = other1)
 
+/-- Trait implementation: [fictionet_proto_jose::json::{impl core::cmp::PartialEq<fictionet_proto_jose::json::Kind> for fictionet_proto_jose::json::Kind}]
+    Source: 'protocols/jose/src/json.rs' -/
+@[reducible]
+def json.Kind.Insts.CoreCmpPartialEqKind : core.cmp.PartialEq json.Kind
+  json.Kind := {
+  eq := json.Kind.Insts.CoreCmpPartialEqKind.eq
+}
+
+/-- Trait implementation: [fictionet_proto_jose::json::{impl core::cmp::Eq for fictionet_proto_jose::json::Kind}]
+    Source: 'protocols/jose/src/json.rs' -/
+@[reducible]
+impl_def json.Kind.Insts.CoreCmpEq : core.cmp.Eq json.Kind := {
+  partialEqInst := json.Kind.Insts.CoreCmpPartialEqKind
+  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
+    json.Kind.Insts.CoreCmpEq
+}
+
 end fictionet_proto_jose

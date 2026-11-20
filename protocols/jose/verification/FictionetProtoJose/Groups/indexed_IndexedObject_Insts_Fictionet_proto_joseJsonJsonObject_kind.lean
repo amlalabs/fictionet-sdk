@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetProtoJson.Groups.Kind
 public import FictionetProtoJson.Groups.Node_impl_kind
 public import FictionetProtoJose.Groups.indexed_IndexedObject
-public import FictionetProtoJose.Groups.indexed_IndexedObject_node
 public import FictionetProtoJose.Groups.json_Kind
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
