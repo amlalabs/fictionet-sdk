@@ -88,17 +88,22 @@ structure Kept (cfg : Config) (m : Machine) : Prop where
     v4Ihl p.bytes * 4 ≤ p.bytes.length ∧
     (∀ e, ¬ FictionetSpec.Ip.Ipv4OptionsError ((header4 p.bytes).drop 20) e true) ∧
     IpSpec.SecurityOk ((header4 p.bytes).drop 20)
+  /-- No two kept fragments of an IPv6 packet overlap: an overlapping one
+  gives the packet up (RFC 5722 4, `Receive6.overlap`), so a completed IPv6
+  packet has one reassembly (`Reassembles`). -/
+  apart6 : ∀ e ∈ m.slots, ∀ a b c, e.1 = .v6 a b c →
+    e.2.fragments.Pairwise (fun x y => ¬ Overlap x y)
 
 theorem Kept.start (cfg : Config) (now : Nat) : Kept cfg (start cfg now) :=
   ⟨by simp [Interface.start], by simp [Interface.start], by simp [Interface.start],
     by simp [Interface.start], by simp [Interface.start], by simp [Interface.start],
     by simp [Interface.start], by simp [Interface.start], icmpOptions4_start cfg now,
-    sentLength_start cfg now, sentOptions4_start cfg now⟩
+    sentLength_start cfg now, sentOptions4_start cfg now, by simp [Interface.start]⟩
 
 theorem slotsOk_of {cfg : Config} {m : Machine} (headers : ∀ e ∈ m.slots, ZeroHasHeader e)
     (k : Kept cfg m) : SlotsOk m := by
   intro e mem
-  refine ⟨?_, k.ecn e mem, k.fragmentEnd e mem, k.ends e mem⟩
+  refine ⟨?_, k.ecn e mem, k.fragmentEnd e mem, k.ends e mem, k.apart6 e mem⟩
   intro z stored
   obtain ⟨header, named, v4⟩ := k.zeroStored e mem z stored
   exact ⟨header, named, v4, headers e mem z stored, k.zero4 e mem z stored,
@@ -112,8 +117,8 @@ theorem slotsOk_kept {cfg : Config} {m : Machine} (ok : SlotsOk m)
     ⟨?_, fun e mem => (ok e mem).2.1, delivered, normal,
       fun e mem z stored => ((ok e mem).1 z stored).2.2.2.2.1,
       fun e mem z stored => ((ok e mem).1 z stored).2.2.2.2.2,
-      fun e mem => (ok e mem).2.2.2, fun e mem => (ok e mem).2.2.1, icmp, sentLength,
-      sentOptions4⟩⟩
+      fun e mem => (ok e mem).2.2.2.1, fun e mem => (ok e mem).2.2.1, icmp, sentLength,
+      sentOptions4, fun e mem => (ok e mem).2.2.2.2⟩⟩
   intro e mem z stored
   obtain ⟨header, named, v4, _⟩ := (ok e mem).1 z stored
   exact ⟨header, named, v4⟩
