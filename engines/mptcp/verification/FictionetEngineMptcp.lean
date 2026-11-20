@@ -18,7 +18,6 @@ public import FictionetEngineMptcp.Groups.capability_key_identity
 public import FictionetEngineMptcp.Groups.dss_relative
 public import FictionetEngineMptcp.Groups.dss_resolve_width
 public import FictionetEngineMptcp.Groups.dss_resolve_checked
-public import FictionetEngineMptcp.Groups.dss_resolve
 public import FictionetEngineMptcp.Groups.dss_add_word
 public import FictionetEngineMptcp.Groups.dss_checksum
 public import FictionetEngineMptcp.Groups.dss_checksum_valid

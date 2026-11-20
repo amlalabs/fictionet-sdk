@@ -103,66 +103,41 @@ private theorem key_fold {α β : Type} (f : State → α → State) (xs : List 
     reservedKey (receiveInfinite s r m) = reservedKey s := by
   unfold receiveInfinite
   dsimp only
-  by_cases valid : (onePath s r.path &&
-      (m.checksum == (if s.checksums then some 0 else none))) = true
-  · rw [ite_eq_left valid]
-    split
-    · rfl
-    · split
-      · rfl
-      · change reservedKey (emit _ _) = _
-        rw [emit_reserved]
-        rfl
-  · rw [ite_eq_right valid]
-    split
-    · exact reset_reserved _ _ _ _
-    · rfl
+  repeat' first
+    | rfl
+    | exact reset_reserved _ _ _ _
+    | (change reservedKey (emit _ _) = _; rw [emit_reserved]; rfl)
+    | split
 
 @[simp] private theorem receiveMapping_reserved (s : State) (r : Segment) (m : Mapping)
     (fin : Bool) : reservedKey (receiveMapping s r m fin) = reservedKey s := by
   unfold receiveMapping
   dsimp only
-  split
-  · exact receiveInfinite_reserved _ _ _
-  · split
-    · rfl
-    · split
-      · split <;> first | rfl | exact reset_reserved _ _ _ _
-      · split
-        · rw [commitMapping_reserved]
-          unfold recordMapping
-          split <;> rfl
-        · rfl
+  repeat' first
+    | rfl
+    | exact receiveInfinite_reserved _ _ _
+    | exact reset_reserved _ _ _ _
+    | (rw [commitMapping_reserved]; unfold recordMapping; split <;> rfl)
+    | split
 
 @[simp] private theorem receiveAck_reserved (s : State) (r : Segment) (a : SeqField) :
     reservedKey (receiveAck s r a) = reservedKey s := by
   unfold receiveAck
   dsimp only
-  split
-  · rfl
-  · split
-    · rfl
-    · unfold release
-      split <;> rfl
+  repeat' first
+    | rfl
+    | (unfold release; split <;> rfl)
+    | split
 
 @[simp] private theorem receiveFail_reserved (s : State) (r : Segment) (seq : UInt64) :
     reservedKey (receiveFail s r seq) = reservedKey s := by
   unfold receiveFail
   dsimp only
-  split
-  · rfl
-  · split
-    · rfl
-    · split
-      · split
-        · rfl
-        · change reservedKey (emit _ _) = _
-          rw [emit_reserved]
-          split <;> first | rfl | exact emit_reserved _ _
-      · split
-        · split <;> rfl
-        · rw [reset_reserved]
-          split <;> rfl
+  repeat' first
+    | rfl
+    | (change reservedKey (emit _ _) = _; rw [emit_reserved])
+    | rw [reset_reserved]
+    | split
 
 private theorem receiveFastClose_retains (s : State) (r : Segment) (k : UInt64) :
     RetainsKey s (receiveFastClose s r k) := by
