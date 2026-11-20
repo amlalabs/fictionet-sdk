@@ -366,7 +366,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
     /// response head.
     fn response_done(&mut self, rest: &[u8], found: Found, out: &mut Step) {
         let length = match found {
-            Found::End(length) => length,
+            Found::End(length) => length as usize,
             _ => {
                 self.stop(out, Event::RejectedResponse(None), After::Close);
                 return;
@@ -521,7 +521,7 @@ impl<const HEAD: usize, const LINES: usize> Decoder<HEAD, LINES> {
             return false;
         }
         let length = match found {
-            Found::End(length) => length,
+            Found::End(length) => length as usize,
             Found::More => return false,
             _ => {
                 // Over `max_trailer`, or a line over `max_field_line`.
