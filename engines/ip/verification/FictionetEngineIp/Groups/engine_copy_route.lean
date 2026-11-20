@@ -131,8 +131,7 @@ def send.Ip.sendable6
     types.Held.bytes bufferBufferInst.coreconvertAsRefSelfSliceU8Inst r.payload
   let first ← wire.byte_at s 0#usize
   let b ← engine.Config.own6 self.config source
-  if b || (((r.initializing && (source = 0#u128)) && (r.protocol = 58#u8)) &&
-    (first = 135#u8))
+  if b || (r.initializing && (source = 0#u128))
   then
     let b1 ← engine.multicast6 source
     if b1

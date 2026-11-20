@@ -12,6 +12,8 @@ public import FictionetEngineIp.Groups.config_own6_valid_loop
 public import FictionetEngineIp.Groups.config_usable_source6
 public import FictionetEngineIp.Groups.config_age_valid
 public import FictionetEngineIp.Groups.config_MIN_FRAGMENT_ROWS
+public import FictionetEngineIp.Groups.config_MIN_TIMEOUT4
+public import FictionetEngineIp.Groups.config_MAX_TIMEOUT4
 public import FictionetEngineIp.Groups.config_MIN_STATE_BUDGET
 public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.types_Address
@@ -252,6 +254,7 @@ public import FictionetEngineIp.Groups.pmtu_sent_be32
 public import FictionetEngineIp.Groups.pmtu_QUOTE_ROOM4
 public import FictionetEngineIp.Groups.pmtu_quote_matches4_loop0
 public import FictionetEngineIp.Groups.pmtu_legacy_mtu_loop
+public import FictionetEngineIp.Groups.pmtu_quoted_header4
 public import FictionetEngineIp.Groups.options_write_octet
 public import FictionetEngineIp.Groups.options_stamped_here
 public import FictionetEngineIp.Groups.receive_Ip_spec_dest4

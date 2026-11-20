@@ -6,7 +6,6 @@ public import FictionetEngineIp.Groups.types_Held
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.engine_IdStamps
 public import FictionetEngineIp.Groups.types_Held_bytes
-public import FictionetEngineIp.Groups.engine_Config_on_link6_loop
 public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.types_Rows_get
 public import FictionetEngineIp.Groups.types_Rows_impl_len
@@ -84,8 +83,7 @@ def engine.Ip.emtu_s6
       (types.Address.V6 destination) 0#u8
   match o with
   | none =>
-    let b ← engine.Config.on_link_to6 self.config destination
-    if self.config.discover6 || b
+    if self.config.discover6
     then ok (UScalar.cast .U64 self.config.mtu6)
     else ok 1280#u64
   | some v => ok (UScalar.cast .U64 v)

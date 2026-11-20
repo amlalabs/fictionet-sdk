@@ -7,6 +7,8 @@ public import FictionetEngineIp.Groups.config_own6_valid_loop
 public import FictionetEngineIp.Groups.config_usable_source6
 public import FictionetEngineIp.Groups.config_age_valid
 public import FictionetEngineIp.Groups.config_MIN_FRAGMENT_ROWS
+public import FictionetEngineIp.Groups.config_MIN_TIMEOUT4
+public import FictionetEngineIp.Groups.config_MAX_TIMEOUT4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -47,8 +49,9 @@ def config.valid
   let tables ← config.tables_valid rows fragments history
   ok ((((((((((((host.mtu4 >= 68#u32) && (host.mtu6 >= 1280#u32)) &&
     (host.emtu4 >= 576#u32)) && (host.emtu4 >= host.mtu4)) && (host.emtu6 >=
-    1500#u32)) && (host.emtu6 >= host.mtu6)) && (((((((((host.timeout4 !=
-    0#u32) && (host.slots != 0#u32)) && (capacity != 0#usize)) && (i <= i1)) &&
+    1500#u32)) && (host.emtu6 >= host.mtu6)) && ((((((((((host.timeout4 >=
+    config.MIN_TIMEOUT4) && (host.timeout4 <= config.MAX_TIMEOUT4)) &&
+    (host.slots != 0#u32)) && (capacity != 0#usize)) && (i <= i1)) &&
     (host.default_ttl != 0#u8)) && (host.error_rate != 0#u32)) &&
     (host.error_burst != 0#u32)) && (host.probe_interval >= 60000#u32)) &&
     (host.state_budget >= config.MIN_STATE_BUDGET))) && age) && locals) &&
