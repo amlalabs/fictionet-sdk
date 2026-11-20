@@ -426,6 +426,229 @@ fn down_discard(layers: &mut Three) {
     Source::<Down<u8>>::discard(layers);
 }
 
+/// How many bytes a `Line` keeps before it gives them up.
+const LINE: usize = 4;
+
+/// Keeps the bytes it takes from below until it holds `LINE` of them, then
+/// gives them up as one item: their count. The bytes stay where `Line`
+/// keeps them, and the machine above reads them there through `octets`.
+/// Going down, it holds at most one byte.
+pub(super) struct Line {
+    bytes: [u8; LINE],
+    len: usize,
+    full: Option<Up<usize>>,
+    down: Option<Down<u8>>,
+}
+
+impl Line {
+    const fn new() -> Self {
+        Self {
+            bytes: [0; LINE],
+            len: 0,
+            full: None,
+            down: None,
+        }
+    }
+}
+
+impl SM<Up<u8>> for Line {
+    fn step<I: Source<Up<u8>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.full.is_some() {
+            return None;
+        }
+        let byte = match inputs.front() {
+            Some(item) => item.0,
+            None => return None,
+        };
+        inputs.discard();
+        if let Some(place) = self.bytes.get_mut(self.len) {
+            *place = byte;
+            self.len += 1;
+        }
+        if self.len >= LINE {
+            self.full = Some(Up(self.len));
+        }
+        Some(now)
+    }
+}
+
+impl SM<Down<u8>> for Line {
+    fn step<I: Source<Down<u8>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.down.is_some() {
+            return None;
+        }
+        let byte = match inputs.front() {
+            Some(item) => item.0,
+            None => return None,
+        };
+        inputs.discard();
+        self.down = Some(Down(byte));
+        Some(now)
+    }
+}
+
+impl Source<Up<usize>> for Line {
+    fn next(&mut self) -> Option<Up<usize>> {
+        let item = self.full.take();
+        if item.is_some() {
+            self.len = 0;
+        }
+        item
+    }
+
+    fn front(&self) -> Option<&Up<usize>> {
+        match &self.full {
+            Some(item) => Some(item),
+            None => None,
+        }
+    }
+
+    fn discard(&mut self) {
+        if self.full.is_some() {
+            self.full = None;
+            self.len = 0;
+        }
+    }
+
+    fn octets(&self) -> (&[u8], &[u8]) {
+        if self.full.is_none() {
+            return (&[], &[]);
+        }
+        match self.bytes.get(..self.len) {
+            Some(bytes) => (bytes, &[]),
+            None => (&[], &[]),
+        }
+    }
+}
+
+impl Source<Down<u8>> for Line {
+    fn next(&mut self) -> Option<Down<u8>> {
+        self.down.take()
+    }
+
+    fn front(&self) -> Option<&Down<u8>> {
+        match &self.down {
+            Some(item) => Some(item),
+            None => None,
+        }
+    }
+
+    fn discard(&mut self) {
+        self.down = None;
+    }
+}
+
+impl Room<Up<u8>> for Line {
+    fn room(&self) -> bool {
+        self.full.is_none()
+    }
+}
+
+impl Room<Down<u8>> for Line {
+    fn room(&self) -> bool {
+        self.down.is_none()
+    }
+}
+
+impl Holds<Up<usize>> for Line {
+    fn holds(&self) -> bool {
+        self.full.is_some()
+    }
+}
+
+impl Holds<Down<u8>> for Line {
+    fn holds(&self) -> bool {
+        self.down.is_some()
+    }
+}
+
+/// It has no timers.
+impl Wake for Line {
+    fn wake(&self) -> Option<Time> {
+        None
+    }
+}
+
+/// Keeps the bytes of the last item it took from below, copied into its
+/// own bytes: what a layer that keeps bytes past a step does. It gives
+/// nothing down.
+pub(super) struct Keep {
+    bytes: [u8; LINE],
+    len: usize,
+}
+
+impl Keep {
+    const fn new() -> Self {
+        Self {
+            bytes: [0; LINE],
+            len: 0,
+        }
+    }
+
+    /// Copies `piece` after the bytes kept so far, as far as there is room.
+    fn copy(&mut self, piece: &[u8]) {
+        let mut i = 0;
+        while i < piece.len() {
+            if let Some(place) = self.bytes.get_mut(self.len) {
+                *place = piece[i];
+                self.len += 1;
+            }
+            i += 1;
+        }
+    }
+}
+
+impl SM<Up<usize>> for Keep {
+    fn step<I: Source<Up<usize>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if inputs.front().is_none() {
+            return None;
+        }
+        let (head, tail) = inputs.octets();
+        self.len = 0;
+        self.copy(head);
+        self.copy(tail);
+        inputs.discard();
+        Some(now)
+    }
+}
+
+impl Source<Down<u8>> for Keep {
+    fn next(&mut self) -> Option<Down<u8>> {
+        None
+    }
+}
+
+impl Room<Up<usize>> for Keep {
+    fn room(&self) -> bool {
+        true
+    }
+}
+
+impl Holds<Down<u8>> for Keep {
+    fn holds(&self) -> bool {
+        false
+    }
+}
+
+/// It has no timers.
+impl Wake for Keep {
+    fn wake(&self) -> Option<Time> {
+        None
+    }
+}
+
+/// `Line` under a `Keep`: the upper machine reads the lower machine's bytes
+/// through the stack, where the lower one keeps them.
+pub(super) type Lines = Stack<Line, Keep, Convert<usize, usize, u8, u8>>;
+
+const fn lines() -> Lines {
+    Stack::new(Line::new(), Keep::new())
+}
+
+fn lines_below<S: Source<Up<u8>>>(layers: &mut Lines, now: Time, inputs: &mut S) -> Option<Time> {
+    layers.step(now, inputs)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -498,6 +721,27 @@ mod tests {
             assert!(down_front(&layers).is_none());
         }
         assert!(inputs.is_empty());
+    }
+
+    #[test]
+    fn the_upper_machine_copies_the_bytes_the_lower_one_keeps() {
+        let mut inputs: Queue<Up<u8>, 8> = Queue::new();
+        for byte in [1, 2, 3, 4, 5] {
+            assert!(inputs.push(Up(byte)).is_ok());
+        }
+        let mut layers = lines();
+        let now = Time(1);
+        while lines_below(&mut layers, now, &mut inputs) == Some(now) {}
+        assert!(inputs.is_empty());
+        assert_eq!(layers.upper().bytes, [1, 2, 3, 4]);
+        assert_eq!(layers.upper().len, LINE);
+        assert_eq!(layers.lower().len, 1);
+        assert_eq!(layers.lower().bytes[0], 5);
+        assert!(Source::<Up<usize>>::front(layers.lower()).is_none());
+        assert_eq!(
+            Source::<Up<usize>>::octets(layers.lower()),
+            (&[][..], &[][..])
+        );
     }
 
     #[test]

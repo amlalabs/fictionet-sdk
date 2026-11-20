@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.stack_fork_Trunk
 public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.stack_fork_Fork_Insts_Fictionet_coreSourceDown_octets
 public import FictionetCore.Groups.stack_fork_Fork_Insts_Fictionet_coreSourceDown_discard
 public import FictionetCore.Groups.stack_fork_Fork_Insts_Fictionet_coreSourceDown_front
 public import FictionetCore.Groups.stack_fork_Fork_Insts_Fictionet_coreSourceDown_skip
@@ -62,6 +63,8 @@ def stack.fork.Fork.Insts.Fictionet_coreSourceDown {O : Type _} {L : Type _} (P
   skip := stack.fork.Fork.Insts.Fictionet_coreSourceDown.skip SourceLDownInst
   front := stack.fork.Fork.Insts.Fictionet_coreSourceDown.front SourceLDownInst
   discard := stack.fork.Fork.Insts.Fictionet_coreSourceDown.discard
+    SourceLDownInst
+  octets := stack.fork.Fork.Insts.Fictionet_coreSourceDown.octets
     SourceLDownInst
 }
 

@@ -32,14 +32,13 @@ inductive byte_stream.service.Control where
 | Close : byte_stream.service.Control
 | Abort : byte_stream.service.Control
 
-/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Pipe<B, N>}::control]:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-def byte_stream.pipe.Pipe.control
+/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Ends<B, N>}::control]:
+    Source: 'core/src/byte_stream/pipe.rs' -/
+def byte_stream.pipe.Ends.control
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Pipe B N)
+  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Ends B N)
   («end» : Bool) (c : byte_stream.service.Control) :
-  Result (byte_stream.pipe.Pipe B N)
+  Result (byte_stream.pipe.Ends B N)
   := do
   let command ←
     match c with
@@ -48,7 +47,7 @@ def byte_stream.pipe.Pipe.control
     | byte_stream.service.Control.Close => ok byte_stream.service.Command.Close
     | byte_stream.service.Control.Abort => ok byte_stream.service.Command.Abort
   let (_, self1) ←
-    byte_stream.pipe.Pipe.take coreconvertAsRefBSliceU8Inst self «end»
+    byte_stream.pipe.Ends.take coreconvertAsRefBSliceU8Inst self «end»
       command
   ok self1
 

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short
-public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
+public import FictionetCore.Groups.byte_stream_buffers_Buffers_pop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -23,12 +23,11 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_core
-/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Pipe<B, N>}::holds]:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-def byte_stream.pipe.Pipe.holds
+/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Ends<B, N>}::holds]:
+    Source: 'core/src/byte_stream/pipe.rs' -/
+def byte_stream.pipe.Ends.holds
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Pipe B N)
+  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Ends B N)
   («end» : Bool) :
   Result Bool
   := do

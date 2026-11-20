@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.stack_Side
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.stack_Up
+public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceUp_octets
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceUp_discard
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceUp_front
 public import FictionetCore.Groups.stack_Stack_Insts_Fictionet_coreSourceUp_skip
@@ -50,6 +51,7 @@ def stack.Stack.Insts.Fictionet_coreSourceUp {O : Type _} (L : Type _) {U :
   skip := stack.Stack.Insts.Fictionet_coreSourceUp.skip SourceUUpInst
   front := stack.Stack.Insts.Fictionet_coreSourceUp.front SourceUUpInst
   discard := stack.Stack.Insts.Fictionet_coreSourceUp.discard SourceUUpInst
+  octets := stack.Stack.Insts.Fictionet_coreSourceUp.octets SourceUUpInst
 }
 
 end fictionet_core

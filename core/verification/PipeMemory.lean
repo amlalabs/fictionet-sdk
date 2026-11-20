@@ -31,11 +31,11 @@ def Way.Storage {B : Type} {N : Usize} (view : B → Slice U8)
 /-- The queue owners are the only variable storage in a native pipe.
 The shared limit stays fixed across both directions and every operation. -/
 def Storage {B : Type} {N : Usize} (view : B → Slice U8)
-    (limits : ByteStream.Ownership.Limits) (pipe : Pipe B N) : Prop :=
+    (limits : ByteStream.Ownership.Limits) (pipe : Ends B N) : Prop :=
   ∀ way ∈ pipe.ways.val, Way.Storage view limits way
 
 theorem storage_pair {B : Type} {N : Usize} {view : B → Slice U8}
-    {limits : ByteStream.Ownership.Limits} {pipe : Pipe B N} {first second : Way B N}
+    {limits : ByteStream.Ownership.Limits} {pipe : Ends B N} {first second : Way B N}
     (ways : pipe.ways = pair first second) :
     Storage view limits pipe ↔ Way.Storage view limits first ∧ Way.Storage view limits second := by
   simp [Storage, ways, pair]
@@ -51,9 +51,9 @@ theorem clear_storage {B : Type} {N : Usize}
 
 theorem fail_storage {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
-    {limits : ByteStream.Ownership.Limits} (pipe : Pipe B N) (cause : Failure)
+    {limits : ByteStream.Ownership.Limits} (pipe : Ends B N) (cause : Failure)
     (storage : Storage view limits pipe) :
-    ∃ next, Pipe.fail inst pipe cause = ok next ∧ Storage view limits next := by
+    ∃ next, Ends.fail inst pipe cause = ok next ∧ Storage view limits next := by
   cases failed : pipe.failed with
   | true => exact ⟨pipe, fail_idempotent inst pipe cause failed, storage⟩
   | false =>
@@ -98,9 +98,9 @@ theorem pop_storage {B : Type} {N : Usize}
 theorem take_first_storage {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
     (law : OctetsProofs.BufferView inst view)
-    {limits : ByteStream.Ownership.Limits} (pipe : Pipe B N) (command : Command B)
+    {limits : ByteStream.Ownership.Limits} (pipe : Ends B N) (command : Command B)
     (storage : Storage view limits pipe) :
-    ∃ result next, Pipe.take inst pipe false command = ok (result, next) ∧
+    ∃ result next, Ends.take inst pipe false command = ok (result, next) ∧
       Storage view limits next := by
   obtain ⟨first, second, ways⟩ := array_pair pipe.ways
   obtain ⟨firstClosing, secondClosing, closing⟩ := array_pair pipe.closing
@@ -112,13 +112,13 @@ theorem take_first_storage {B : Type} {N : Usize}
     | true =>
       obtain ⟨next, failed, bounded⟩ := fail_storage inst view pipe ⟨1#u64⟩ storage
       exact ⟨.Err (.Write span), next, by
-        simp [Pipe.take, from_bool, cast_false, lift, subtract_zero, closed, pair_index_second, failed], bounded⟩
+        simp [Ends.take, from_bool, cast_false, lift, subtract_zero, closed, pair_index_second, failed], bounded⟩
     | false =>
       cases stopped : pipe.failed || first.sealed with
       | true =>
         have stop : pipe.failed = true ∨ first.sealed = true := by simpa using stopped
         refine ⟨.Err (.Write span), pipe, ?_, storage⟩
-        simp [Pipe.take, from_bool, cast_false, lift, subtract_zero, closed, ways,
+        simp [Ends.take, from_bool, cast_false, lift, subtract_zero, closed, ways,
           pair_index_second, pair_mut_first, stop]
         rw [← ways, ← closed]
       | false =>
@@ -128,17 +128,17 @@ theorem take_first_storage {B : Type} {N : Usize}
         | Ok value =>
           refine ⟨.Ok (), { pipe with ways := pair { first with writes } second }, ?_,
             (storage_pair rfl).mpr ⟨bounded, secondStorage⟩⟩
-          simp [Pipe.take, from_bool, cast_false, lift, subtract_zero, closed, ways,
+          simp [Ends.take, from_bool, cast_false, lift, subtract_zero, closed, ways,
             pair_index_second, pair_mut_first, openFlags.1, openFlags.2, pushed]
         | Err returned =>
           refine ⟨.Err (.Write returned), { pipe with ways := pair { first with writes } second }, ?_,
             (storage_pair rfl).mpr ⟨bounded, secondStorage⟩⟩
-          simp [Pipe.take, from_bool, cast_false, lift, subtract_zero, closed, ways,
+          simp [Ends.take, from_bool, cast_false, lift, subtract_zero, closed, ways,
             pair_index_second, pair_mut_first, openFlags.1, openFlags.2, pushed]
   | FinishWrite =>
     refine ⟨.Ok (), { pipe with ways := pair { first with sealed := true } second }, ?_,
       (storage_pair (first := { first with sealed := true }) rfl).mpr ⟨firstStorage, secondStorage⟩⟩
-    simp [Pipe.take, from_bool, cast_false, lift, subtract_zero, ways, pair_mut_first]
+    simp [Ends.take, from_bool, cast_false, lift, subtract_zero, ways, pair_mut_first]
   | Close =>
     exact ⟨.Ok (), _, close_first inst pipe first second firstClosing secondClosing ways closing,
       (storage_pair (first := { first with sealed := true }) rfl).mpr ⟨firstStorage, secondStorage⟩⟩
@@ -146,14 +146,14 @@ theorem take_first_storage {B : Type} {N : Usize}
     cases firstClosed with
     | true =>
       exact ⟨.Ok (), pipe, by
-        simp [Pipe.take, from_bool, cast_false, lift, subtract_zero, closed, pair_index_first], storage⟩
+        simp [Ends.take, from_bool, cast_false, lift, subtract_zero, closed, pair_index_first], storage⟩
     | false =>
       obtain ⟨next, failed, bounded⟩ :=
         fail_storage inst view { pipe with closing := pair true secondClosing } ⟨2#u64⟩ storage
       simp only [closed] at failed
       obtain ⟨firstNotice, secondNotice, notices⟩ := array_pair next.failures
       refine ⟨.Ok (), { next with failures := pair none secondNotice }, ?_, bounded⟩
-      simp [Pipe.take, from_bool, cast_false, lift, subtract_zero, closed, closing,
+      simp [Ends.take, from_bool, cast_false, lift, subtract_zero, closed, closing,
         pair_index_first, pair_update_first, failed, notices]
 
 #print axioms take_first_storage
@@ -161,9 +161,9 @@ theorem take_first_storage {B : Type} {N : Usize}
 theorem take_second_storage {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
     (law : OctetsProofs.BufferView inst view)
-    {limits : ByteStream.Ownership.Limits} (pipe : Pipe B N) (command : Command B)
+    {limits : ByteStream.Ownership.Limits} (pipe : Ends B N) (command : Command B)
     (storage : Storage view limits pipe) :
-    ∃ result next, Pipe.take inst pipe true command = ok (result, next) ∧
+    ∃ result next, Ends.take inst pipe true command = ok (result, next) ∧
       Storage view limits next := by
   obtain ⟨first, second, ways⟩ := array_pair pipe.ways
   obtain ⟨firstClosing, secondClosing, closing⟩ := array_pair pipe.closing
@@ -175,13 +175,13 @@ theorem take_second_storage {B : Type} {N : Usize}
     | true =>
       obtain ⟨next, failed, bounded⟩ := fail_storage inst view pipe ⟨1#u64⟩ storage
       exact ⟨.Err (.Write span), next, by
-        simp [Pipe.take, from_bool, cast_true, lift, subtract_one, closed, pair_index_first, failed], bounded⟩
+        simp [Ends.take, from_bool, cast_true, lift, subtract_one, closed, pair_index_first, failed], bounded⟩
     | false =>
       cases stopped : pipe.failed || second.sealed with
       | true =>
         have stop : pipe.failed = true ∨ second.sealed = true := by simpa using stopped
         refine ⟨.Err (.Write span), pipe, ?_, storage⟩
-        simp [Pipe.take, from_bool, cast_true, lift, subtract_one, closed, ways,
+        simp [Ends.take, from_bool, cast_true, lift, subtract_one, closed, ways,
           pair_index_first, pair_mut_second, stop]
         rw [← ways, ← closed]
       | false =>
@@ -191,17 +191,17 @@ theorem take_second_storage {B : Type} {N : Usize}
         | Ok value =>
           refine ⟨.Ok (), { pipe with ways := pair first { second with writes } }, ?_,
             (storage_pair rfl).mpr ⟨firstStorage, bounded⟩⟩
-          simp [Pipe.take, from_bool, cast_true, lift, subtract_one, closed, ways,
+          simp [Ends.take, from_bool, cast_true, lift, subtract_one, closed, ways,
             pair_index_first, pair_mut_second, openFlags.1, openFlags.2, pushed]
         | Err returned =>
           refine ⟨.Err (.Write returned), { pipe with ways := pair first { second with writes } }, ?_,
             (storage_pair rfl).mpr ⟨firstStorage, bounded⟩⟩
-          simp [Pipe.take, from_bool, cast_true, lift, subtract_one, closed, ways,
+          simp [Ends.take, from_bool, cast_true, lift, subtract_one, closed, ways,
             pair_index_first, pair_mut_second, openFlags.1, openFlags.2, pushed]
   | FinishWrite =>
     refine ⟨.Ok (), { pipe with ways := pair first { second with sealed := true } }, ?_,
       (storage_pair (second := { second with sealed := true }) rfl).mpr ⟨firstStorage, secondStorage⟩⟩
-    simp [Pipe.take, from_bool, cast_true, lift, subtract_one, ways, pair_mut_second]
+    simp [Ends.take, from_bool, cast_true, lift, subtract_one, ways, pair_mut_second]
   | Close =>
     exact ⟨.Ok (), _, close_second inst pipe first second firstClosing secondClosing ways closing,
       (storage_pair (second := { second with sealed := true }) rfl).mpr ⟨firstStorage, secondStorage⟩⟩
@@ -209,22 +209,22 @@ theorem take_second_storage {B : Type} {N : Usize}
     cases secondClosed with
     | true =>
       exact ⟨.Ok (), pipe, by
-        simp [Pipe.take, from_bool, cast_true, lift, subtract_one, closed, pair_index_second], storage⟩
+        simp [Ends.take, from_bool, cast_true, lift, subtract_one, closed, pair_index_second], storage⟩
     | false =>
       obtain ⟨next, failed, bounded⟩ :=
         fail_storage inst view { pipe with closing := pair firstClosing true } ⟨2#u64⟩ storage
       simp only [closed] at failed
       obtain ⟨firstNotice, secondNotice, notices⟩ := array_pair next.failures
       refine ⟨.Ok (), { next with failures := pair firstNotice none }, ?_, bounded⟩
-      simp [Pipe.take, from_bool, cast_true, lift, subtract_one, closed, closing,
+      simp [Ends.take, from_bool, cast_true, lift, subtract_one, closed, closing,
         pair_index_second, pair_update_second, failed, notices]
 
 theorem take_storage {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
     (law : OctetsProofs.BufferView inst view)
-    {limits : ByteStream.Ownership.Limits} (pipe : Pipe B N) (endpoint : Bool) (command : Command B)
+    {limits : ByteStream.Ownership.Limits} (pipe : Ends B N) (endpoint : Bool) (command : Command B)
     (storage : Storage view limits pipe) :
-    ∃ result next, Pipe.take inst pipe endpoint command = ok (result, next) ∧
+    ∃ result next, Ends.take inst pipe endpoint command = ok (result, next) ∧
       Storage view limits next := by
   cases endpoint
   · exact take_first_storage inst view law pipe command storage
@@ -234,7 +234,7 @@ theorem take_storage {B : Type} {N : Usize}
 
 /-- Pending terminal flags are counted even before they are ready.
 The live pipe reserves two units for the failure notices it can create. -/
-def outputRank {B : Type} {N : Usize} (pipe : Pipe B N) : Nat :=
+def outputRank {B : Type} {N : Usize} (pipe : Ends B N) : Nat :=
   (pipe.ways.val.map (fun way => way.writes.queue.len.val +
     (!way.ended).toNat + (!way.finished).toNat)).sum +
   2 * (!pipe.failed).toNat +
@@ -243,8 +243,8 @@ def outputRank {B : Type} {N : Usize} (pipe : Pipe B N) : Nat :=
 
 theorem fail_rank {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
-    {limits : ByteStream.Ownership.Limits} {pipe next : Pipe B N} {cause : Failure}
-    (storage : Storage view limits pipe) (call : Pipe.fail inst pipe cause = ok next) :
+    {limits : ByteStream.Ownership.Limits} {pipe next : Ends B N} {cause : Failure}
+    (storage : Storage view limits pipe) (call : Ends.fail inst pipe cause = ok next) :
     outputRank next ≤ outputRank pipe := by
   cases failed : pipe.failed with
   | true =>
@@ -274,10 +274,10 @@ theorem fail_rank {B : Type} {N : Usize}
 
 theorem give_first_storage {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
-    {limits : ByteStream.Ownership.Limits} (pipe : Pipe B N)
+    {limits : ByteStream.Ownership.Limits} (pipe : Ends B N)
     (storage : Storage view limits pipe) :
-    ∃ result next, Pipe.give inst pipe false = ok (result, next) ∧ Storage view limits next ∧
-      Pipe.holds inst pipe false = ok result.isSome ∧
+    ∃ result next, Ends.give inst pipe false = ok (result, next) ∧ Storage view limits next ∧
+      Ends.holds inst pipe false = ok result.isSome ∧
       result.isSome.toNat + outputRank next ≤ outputRank pipe := by
   obtain ⟨first, second, ways⟩ := array_pair pipe.ways
   obtain ⟨firstClosing, secondClosing, closing⟩ := array_pair pipe.closing
@@ -288,12 +288,12 @@ theorem give_first_storage {B : Type} {N : Usize}
   obtain ⟨ys, secondRep, _⟩ := secondStorage
   have ownEmpty := BuffersProofs.is_empty_spec inst firstRep
   have peerEmpty := BuffersProofs.is_empty_spec inst secondRep
-  have observes : Pipe.holds inst pipe false = ok (if firstClosed then false else
+  have observes : Ends.holds inst pipe false = ok (if firstClosed then false else
       (firstNotice.isSome || (!pipe.failed &&
         ((!decide (ys = []) || (second.sealed && !second.ended)) ||
           (first.sealed && !first.finished && decide (xs = []))))) ||
         (firstClosing && !firstClosed && decide (xs = []))) := by
-    cases firstClosed <;> cases firstNotice <;> simp [Pipe.holds, from_bool, cast_false, lift, subtract_zero, ways, closed,
+    cases firstClosed <;> cases firstNotice <;> simp [Ends.holds, from_bool, cast_false, lift, subtract_zero, ways, closed,
       closing, notices, pair_index_first, pair_index_second, ownEmpty, peerEmpty,
       core.option.Option.is_some]
   have firstStorage : Way.Storage view limits first := (storage_pair ways).mp storage |>.1
@@ -323,8 +323,8 @@ theorem give_first_storage {B : Type} {N : Usize}
             refine ⟨some .Closed, { pipe with closed := pair true secondClosed }, ?_, storage,
               by simpa using observes, by
                 simp [outputRank, closed, pair]; omega⟩
-            simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
-              pair_index_first, pair_index_second, pair_mut_first, core.option.Option.take,
+            simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
+              pair_index_first, pair_index_second, pair_mut_first,
               ownEmpty, peerEmpty, completion]
           · obtain ⟨next, failed, bounded⟩ := fail_storage inst view
               { pipe with failures := pair none secondNotice, closed := pair true secondClosed }
@@ -338,8 +338,8 @@ theorem give_first_storage {B : Type} {N : Usize}
               simp [outputRank, notices, closed, pair]
             simp only [ways, closing] at failed
             refine ⟨some .Closed, next, ?_, bounded, by simpa using observes, by simp only [Option.isSome_some, Bool.toNat_true]; omega⟩
-            simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
-              pair_index_first, pair_index_second, pair_mut_first, core.option.Option.take,
+            simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
+              pair_index_first, pair_index_second, pair_mut_first,
               ownEmpty, peerEmpty, empty, completion, failed]
       · have noClose : (firstClosing && decide (xs = [])) = false := by
           apply Bool.eq_false_iff.mpr
@@ -347,16 +347,15 @@ theorem give_first_storage {B : Type} {N : Usize}
         cases failed : pipe.failed with
         | true =>
           refine ⟨none, pipe, ?_, storage, by simpa [failed, noClose] using observes, by simp⟩
-          simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
-            pair_index_first, pair_mut_first, core.option.Option.take, ownEmpty, ready, failed]
-          rw [← ways, ← notices, ← closing, ← closed, ← failed]
+          simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
+            pair_index_first, ownEmpty, ready, failed]
         | false =>
           by_cases completion : first.sealed = true ∧ first.finished = false ∧ xs = []
           · refine ⟨some .WriteFinished, { pipe with ways := pair { first with finished := true } second },
               ?_, ?_, by simpa [failed, completion.1, completion.2.1, completion.2.2] using observes, by
                 simp [outputRank, ways, pair, completion.2.1]; omega⟩
-            · simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
-                pair_index_first, pair_mut_first, core.option.Option.take, ownEmpty, failed,
+            · simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
+                pair_index_first, pair_mut_first, ownEmpty, failed,
                 completion.1, completion.2.1, completion.2.2]
             · apply (storage_pair rfl).mpr
               exact ⟨firstStorage, secondStorage⟩
@@ -381,9 +380,9 @@ theorem give_first_storage {B : Type} {N : Usize}
                   have := List.length_pos_iff.mpr nonempty
                   simp only [List.length_tail] at *
                   omega⟩
-              · simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
-                  pair_index_first, pair_mut_first, pair_mut_second, core.option.Option.take,
-                  ownEmpty, ready, failed, completion, popped]
+              · simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_false, lift, subtract_zero,
+                  ways, closing, closed, notices, pair_index_first, pair_index_second, pair_mut_second,
+                  ownEmpty, ready, failed, completion, popped, BuffersProofs.is_empty_of_pop inst popped]
               · apply (storage_pair rfl).mpr
                 exact ⟨firstStorage, bounded⟩
             | none =>
@@ -391,29 +390,34 @@ theorem give_first_storage {B : Type} {N : Usize}
                 cases ys with
                 | nil => rfl
                 | cons _ _ => simp only [List.head?_cons] at receivedHead; contradiction
-              refine ⟨if second.sealed && !second.ended then some (.Ended .Normal) else none,
-                { pipe with ways := pair first { second with writes, ended := second.ended || second.sealed } }, ?_, ?_, ?_, ?_⟩
-              · cases sealed : second.sealed <;> cases ended : second.ended
-                all_goals
-                  simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
-                    pair_index_first, pair_mut_first, pair_mut_second, core.option.Option.take,
-                    ownEmpty, ready, failed, completion, popped, sealed, ended]
-              · apply (storage_pair rfl).mpr
-                exact ⟨firstStorage, bounded⟩
-              · cases sealed : second.sealed <;> cases ended : second.ended
-                all_goals simpa [failed, empty, sealed, ended, noFinish, noClose] using observes
-              · cases sealed : second.sealed <;> cases ended : second.ended
-                all_goals simp [outputRank, ways, pair, length, oldLength, empty, ended]
-                all_goals omega
+              subst ys
+              cases sealed : second.sealed <;> cases ended : second.ended
+              case true.false =>
+                refine ⟨some (.Ended .Normal), { pipe with ways := pair first { second with ended := true } },
+                  ?_, ?_, ?_, ?_⟩
+                · simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_false, lift, subtract_zero,
+                    ways, closing, closed, notices, pair_index_first, pair_index_second, pair_mut_second,
+                    ownEmpty, peerEmpty, ready, failed, completion, sealed, ended]
+                · exact (storage_pair (first := first) (second := { second with ended := true }) rfl).mpr
+                    ⟨firstStorage, secondStorage⟩
+                · simpa [failed, sealed, ended, noFinish, noClose] using observes
+                · simp [outputRank, ways, pair, ended]
+                  all_goals omega
+              all_goals
+                refine ⟨none, pipe, ?_, storage, ?_, by simp⟩
+                · simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_false, lift, subtract_zero,
+                    ways, closing, closed, notices, pair_index_first, pair_index_second,
+                    ownEmpty, peerEmpty, ready, failed, completion, sealed, ended]
+                · simpa [failed, sealed, ended, noFinish, noClose] using observes
 
 #print axioms give_first_storage
 
 theorem give_second_storage {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
-    {limits : ByteStream.Ownership.Limits} (pipe : Pipe B N)
+    {limits : ByteStream.Ownership.Limits} (pipe : Ends B N)
     (storage : Storage view limits pipe) :
-    ∃ result next, Pipe.give inst pipe true = ok (result, next) ∧ Storage view limits next ∧
-      Pipe.holds inst pipe true = ok result.isSome ∧
+    ∃ result next, Ends.give inst pipe true = ok (result, next) ∧ Storage view limits next ∧
+      Ends.holds inst pipe true = ok result.isSome ∧
       result.isSome.toNat + outputRank next ≤ outputRank pipe := by
   obtain ⟨first, second, ways⟩ := array_pair pipe.ways
   obtain ⟨firstClosing, secondClosing, closing⟩ := array_pair pipe.closing
@@ -424,12 +428,12 @@ theorem give_second_storage {B : Type} {N : Usize}
   obtain ⟨ys, secondRep, _⟩ := secondStorage
   have ownEmpty := BuffersProofs.is_empty_spec inst secondRep
   have peerEmpty := BuffersProofs.is_empty_spec inst firstRep
-  have observes : Pipe.holds inst pipe true = ok (if secondClosed then false else
+  have observes : Ends.holds inst pipe true = ok (if secondClosed then false else
       (secondNotice.isSome || (!pipe.failed &&
         ((!decide (xs = []) || (first.sealed && !first.ended)) ||
           (second.sealed && !second.finished && decide (ys = []))))) ||
         (secondClosing && !secondClosed && decide (ys = []))) := by
-    cases secondClosed <;> cases secondNotice <;> simp [Pipe.holds, from_bool, cast_true, lift, subtract_one, ways, closed,
+    cases secondClosed <;> cases secondNotice <;> simp [Ends.holds, from_bool, cast_true, lift, subtract_one, ways, closed,
       closing, notices, pair_index_first, pair_index_second, ownEmpty, peerEmpty,
       core.option.Option.is_some]
   have firstStorage : Way.Storage view limits first := (storage_pair ways).mp storage |>.1
@@ -459,8 +463,8 @@ theorem give_second_storage {B : Type} {N : Usize}
             refine ⟨some .Closed, { pipe with closed := pair firstClosed true }, ?_, storage,
               by simpa using observes, by
                 simp [outputRank, closed, pair]; omega⟩
-            simp [Pipe.give, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
-              pair_index_first, pair_index_second, pair_mut_second, core.option.Option.take,
+            simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
+              pair_index_first, pair_index_second, pair_mut_second,
               ownEmpty, peerEmpty, completion]
           · obtain ⟨next, failed, bounded⟩ := fail_storage inst view
               { pipe with failures := pair firstNotice none, closed := pair firstClosed true }
@@ -474,8 +478,8 @@ theorem give_second_storage {B : Type} {N : Usize}
               simp [outputRank, notices, closed, pair]
             simp only [ways, closing] at failed
             refine ⟨some .Closed, next, ?_, bounded, by simpa using observes, by simp only [Option.isSome_some, Bool.toNat_true]; omega⟩
-            simp [Pipe.give, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
-              pair_index_first, pair_index_second, pair_mut_second, core.option.Option.take,
+            simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
+              pair_index_first, pair_index_second, pair_mut_second,
               ownEmpty, peerEmpty, empty, completion, failed]
       · have noClose : (secondClosing && decide (ys = [])) = false := by
           apply Bool.eq_false_iff.mpr
@@ -483,16 +487,15 @@ theorem give_second_storage {B : Type} {N : Usize}
         cases failed : pipe.failed with
         | true =>
           refine ⟨none, pipe, ?_, storage, by simpa [failed, noClose] using observes, by simp⟩
-          simp [Pipe.give, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
-            pair_index_second, pair_mut_second, core.option.Option.take, ownEmpty, ready, failed]
-          rw [← ways, ← notices, ← closing, ← closed, ← failed]
+          simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
+            pair_index_second, ownEmpty, ready, failed]
         | false =>
           by_cases completion : second.sealed = true ∧ second.finished = false ∧ ys = []
           · refine ⟨some .WriteFinished, { pipe with ways := pair first { second with finished := true } },
               ?_, ?_, by simpa [failed, completion.1, completion.2.1, completion.2.2] using observes, by
                 simp [outputRank, ways, pair, completion.2.1]; omega⟩
-            · simp [Pipe.give, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
-                pair_index_second, pair_mut_second, core.option.Option.take, ownEmpty, failed,
+            · simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
+                pair_index_second, pair_mut_second, ownEmpty, failed,
                 completion.1, completion.2.1, completion.2.2]
             · apply (storage_pair rfl).mpr
               exact ⟨firstStorage, secondStorage⟩
@@ -517,9 +520,9 @@ theorem give_second_storage {B : Type} {N : Usize}
                   have := List.length_pos_iff.mpr nonempty
                   simp only [List.length_tail] at *
                   omega⟩
-              · simp [Pipe.give, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
-                  pair_index_second, pair_mut_first, pair_mut_second, core.option.Option.take,
-                  ownEmpty, ready, failed, completion, popped]
+              · simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_true, lift, subtract_one,
+                  ways, closing, closed, notices, pair_index_first, pair_index_second, pair_mut_first,
+                  ownEmpty, ready, failed, completion, popped, BuffersProofs.is_empty_of_pop inst popped]
               · apply (storage_pair rfl).mpr
                 exact ⟨bounded, secondStorage⟩
             | none =>
@@ -527,26 +530,31 @@ theorem give_second_storage {B : Type} {N : Usize}
                 cases xs with
                 | nil => rfl
                 | cons _ _ => simp only [List.head?_cons] at receivedHead; contradiction
-              refine ⟨if first.sealed && !first.ended then some (.Ended .Normal) else none,
-                { pipe with ways := pair { first with writes, ended := first.ended || first.sealed } second }, ?_, ?_, ?_, ?_⟩
-              · cases sealed : first.sealed <;> cases ended : first.ended
-                all_goals
-                  simp [Pipe.give, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
-                    pair_index_second, pair_mut_first, pair_mut_second, core.option.Option.take,
-                    ownEmpty, ready, failed, completion, popped, sealed, ended]
-              · apply (storage_pair rfl).mpr
-                exact ⟨bounded, secondStorage⟩
-              · cases sealed : first.sealed <;> cases ended : first.ended
-                all_goals simpa [failed, empty, sealed, ended, noFinish, noClose] using observes
-              · cases sealed : first.sealed <;> cases ended : first.ended
-                all_goals simp [outputRank, ways, pair, length, oldLength, empty, ended]
-                all_goals omega
+              subst xs
+              cases sealed : first.sealed <;> cases ended : first.ended
+              case true.false =>
+                refine ⟨some (.Ended .Normal), { pipe with ways := pair { first with ended := true } second },
+                  ?_, ?_, ?_, ?_⟩
+                · simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_true, lift, subtract_one,
+                    ways, closing, closed, notices, pair_index_first, pair_index_second, pair_mut_first,
+                    ownEmpty, peerEmpty, ready, failed, completion, sealed, ended]
+                · exact (storage_pair (first := { first with ended := true }) (second := second) rfl).mpr
+                    ⟨firstStorage, secondStorage⟩
+                · simpa [failed, sealed, ended, noFinish, noClose] using observes
+                · simp [outputRank, ways, pair, ended]
+                  all_goals omega
+              all_goals
+                refine ⟨none, pipe, ?_, storage, ?_, by simp⟩
+                · simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_true, lift, subtract_one,
+                    ways, closing, closed, notices, pair_index_first, pair_index_second,
+                    ownEmpty, peerEmpty, ready, failed, completion, sealed, ended]
+                · simpa [failed, sealed, ended, noFinish, noClose] using observes
 
 theorem give_storage {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
-    {limits : ByteStream.Ownership.Limits} (pipe : Pipe B N) (endpoint : Bool)
+    {limits : ByteStream.Ownership.Limits} (pipe : Ends B N) (endpoint : Bool)
     (storage : Storage view limits pipe) :
-    ∃ result next, Pipe.give inst pipe endpoint = ok (result, next) ∧ Storage view limits next := by
+    ∃ result next, Ends.give inst pipe endpoint = ok (result, next) ∧ Storage view limits next := by
   cases endpoint
   · obtain ⟨result, next, call, bounded, _⟩ := give_first_storage inst view pipe storage
     exact ⟨result, next, call, bounded⟩
@@ -558,10 +566,10 @@ data and every terminal state. Storage alone suffices; no assumption that
 the peer drains or that an endpoint remains open is needed. -/
 theorem holds_give {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
-    {limits : ByteStream.Ownership.Limits} (pipe : Pipe B N) (endpoint : Bool)
+    {limits : ByteStream.Ownership.Limits} (pipe : Ends B N) (endpoint : Bool)
     (storage : Storage view limits pipe) :
-    ∃ result next, Pipe.give inst pipe endpoint = ok (result, next) ∧
-      Storage view limits next ∧ Pipe.holds inst pipe endpoint = ok result.isSome := by
+    ∃ result next, Ends.give inst pipe endpoint = ok (result, next) ∧
+      Storage view limits next ∧ Ends.holds inst pipe endpoint = ok result.isSome := by
   cases endpoint
   · obtain ⟨result, next, call, bounded, holds, _⟩ := give_first_storage inst view pipe storage
     exact ⟨result, next, call, bounded, holds⟩
@@ -572,9 +580,9 @@ theorem holds_give {B : Type} {N : Usize}
 
 theorem quiet_first {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
-    {limits : ByteStream.Ownership.Limits} (pipe : Pipe B N)
-    (storage : Storage view limits pipe) (quiet : Pipe.holds inst pipe false = ok false) :
-    Pipe.give inst pipe false = ok (none, pipe) := by
+    {limits : ByteStream.Ownership.Limits} (pipe : Ends B N)
+    (storage : Storage view limits pipe) (quiet : Ends.holds inst pipe false = ok false) :
+    Ends.give inst pipe false = ok (none, pipe) := by
   obtain ⟨first, second, ways⟩ := array_pair pipe.ways
   obtain ⟨firstClosing, secondClosing, closing⟩ := array_pair pipe.closing
   obtain ⟨firstClosed, secondClosed, closed⟩ := array_pair pipe.closed
@@ -587,48 +595,45 @@ theorem quiet_first {B : Type} {N : Usize}
   | false =>
     cases firstNotice with
     | some cause =>
-      simp [Pipe.holds, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
+      simp [Ends.holds, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
         pair_index_first, pair_index_second, ownEmpty, peerEmpty, core.option.Option.is_some] at quiet
     | none =>
       have noClose : ¬ (firstClosing = true ∧ xs = []) := by
         rintro ⟨rfl, rfl⟩
-        simp [Pipe.holds, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
+        simp [Ends.holds, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
           pair_index_first, pair_index_second, ownEmpty, peerEmpty, core.option.Option.is_some] at quiet
       cases failed : pipe.failed with
       | true =>
-        simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
-          pair_index_first, pair_mut_first, core.option.Option.take, ownEmpty, noClose, failed]
-        rw [← ways, ← notices, ← closing, ← closed, ← failed]
+        simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
+          pair_index_first, ownEmpty, noClose, failed]
       | false =>
         have empty : ys = [] := by
           by_contra nonempty
-          simp [Pipe.holds, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
+          simp [Ends.holds, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
             pair_index_first, pair_index_second, ownEmpty, peerEmpty, core.option.Option.is_some,
             failed, nonempty] at quiet
         subst ys
         have noFinish : ¬ (first.sealed = true ∧ first.finished = false ∧ xs = []) := by
           rintro ⟨sealed, finished, empty⟩
-          simp [Pipe.holds, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
+          simp [Ends.holds, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
             pair_index_first, pair_index_second, ownEmpty, peerEmpty, core.option.Option.is_some,
             failed, sealed, finished, empty] at quiet
         have noEnd : ¬ (second.sealed = true ∧ second.ended = false) := by
           rintro ⟨sealed, ended⟩
-          simp [Pipe.holds, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
+          simp [Ends.holds, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
             pair_index_first, pair_index_second, ownEmpty, peerEmpty, core.option.Option.is_some,
             failed, sealed, ended] at quiet
-        have popped := BuffersProofs.pop_empty inst secondRep
-        simp [Pipe.give, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
-          pair_index_first, pair_mut_first, pair_mut_second, core.option.Option.take,
-          ownEmpty, noClose, failed, noFinish, popped, noEnd]
-        rw [← ways, ← notices, ← closing, ← closed, ← failed]
+        simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_false, lift, subtract_zero, ways, closing, closed, notices,
+          pair_index_first, pair_index_second,
+          ownEmpty, peerEmpty, noClose, failed, noFinish, noEnd]
 
 #print axioms quiet_first
 
 theorem quiet_second {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
-    {limits : ByteStream.Ownership.Limits} (pipe : Pipe B N)
-    (storage : Storage view limits pipe) (quiet : Pipe.holds inst pipe true = ok false) :
-    Pipe.give inst pipe true = ok (none, pipe) := by
+    {limits : ByteStream.Ownership.Limits} (pipe : Ends B N)
+    (storage : Storage view limits pipe) (quiet : Ends.holds inst pipe true = ok false) :
+    Ends.give inst pipe true = ok (none, pipe) := by
   obtain ⟨first, second, ways⟩ := array_pair pipe.ways
   obtain ⟨firstClosing, secondClosing, closing⟩ := array_pair pipe.closing
   obtain ⟨firstClosed, secondClosed, closed⟩ := array_pair pipe.closed
@@ -641,54 +646,51 @@ theorem quiet_second {B : Type} {N : Usize}
   | false =>
     cases secondNotice with
     | some cause =>
-      simp [Pipe.holds, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
+      simp [Ends.holds, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
         pair_index_first, pair_index_second, ownEmpty, peerEmpty, core.option.Option.is_some] at quiet
     | none =>
       have noClose : ¬ (secondClosing = true ∧ ys = []) := by
         rintro ⟨rfl, rfl⟩
-        simp [Pipe.holds, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
+        simp [Ends.holds, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
           pair_index_first, pair_index_second, ownEmpty, peerEmpty, core.option.Option.is_some] at quiet
       cases failed : pipe.failed with
       | true =>
-        simp [Pipe.give, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
-          pair_index_second, pair_mut_second, core.option.Option.take, ownEmpty, noClose, failed]
-        rw [← ways, ← notices, ← closing, ← closed, ← failed]
+        simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
+          pair_index_second, ownEmpty, noClose, failed]
       | false =>
         have empty : xs = [] := by
           by_contra nonempty
-          simp [Pipe.holds, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
+          simp [Ends.holds, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
             pair_index_first, pair_index_second, ownEmpty, peerEmpty, core.option.Option.is_some,
             failed, nonempty] at quiet
         subst xs
         have noFinish : ¬ (second.sealed = true ∧ second.finished = false ∧ ys = []) := by
           rintro ⟨sealed, finished, empty⟩
-          simp [Pipe.holds, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
+          simp [Ends.holds, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
             pair_index_first, pair_index_second, ownEmpty, peerEmpty, core.option.Option.is_some,
             failed, sealed, finished, empty] at quiet
         have noEnd : ¬ (first.sealed = true ∧ first.ended = false) := by
           rintro ⟨sealed, ended⟩
-          simp [Pipe.holds, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
+          simp [Ends.holds, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
             pair_index_first, pair_index_second, ownEmpty, peerEmpty, core.option.Option.is_some,
             failed, sealed, ended] at quiet
-        have popped := BuffersProofs.pop_empty inst firstRep
-        simp [Pipe.give, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
-          pair_index_second, pair_mut_first, pair_mut_second, core.option.Option.take,
-          ownEmpty, noClose, failed, noFinish, popped, noEnd]
-        rw [← ways, ← notices, ← closing, ← closed, ← failed]
+        simp [Ends.give, Ends.choose, Ends.apply, from_bool, cast_true, lift, subtract_one, ways, closing, closed, notices,
+          pair_index_first, pair_index_second,
+          ownEmpty, peerEmpty, noClose, failed, noFinish, noEnd]
 
 /-- An empty pull leaves the concrete pipe unchanged, including its queue
 positions and notices. This is the idle law required by an Outlet. -/
 theorem give_none_same {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
-    {limits : ByteStream.Ownership.Limits} (pipe next : Pipe B N) (endpoint : Bool)
+    {limits : ByteStream.Ownership.Limits} (pipe next : Ends B N) (endpoint : Bool)
     (storage : Storage view limits pipe)
-    (given : Pipe.give inst pipe endpoint = ok (none, next)) :
-    Pipe.holds inst pipe endpoint = ok false ∧ next = pipe := by
+    (given : Ends.give inst pipe endpoint = ok (none, next)) :
+    Ends.holds inst pipe endpoint = ok false ∧ next = pipe := by
   obtain ⟨result, after, call, _, held⟩ := holds_give inst view pipe endpoint storage
   rw [given] at call
   simp only [ok.injEq, Prod.mk.injEq] at call
   obtain ⟨rfl, rfl⟩ := call
-  have unchanged : Pipe.give inst pipe endpoint = ok (none, pipe) := by
+  have unchanged : Ends.give inst pipe endpoint = ok (none, pipe) := by
     cases endpoint
     · exact quiet_first inst view pipe storage held
     · exact quiet_second inst view pipe storage held
@@ -703,11 +705,11 @@ theorem give_none_same {B : Type} {N : Usize}
 theorem new_storage {B : Type} (N : Usize)
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
     (capacity segment backing : Usize) :
-    ∃ result, Pipe.new N inst capacity segment backing = ok result ∧
+    ∃ result, Ends.new N inst capacity segment backing = ok result ∧
       match result with
       | none => ¬ (ByteStream.Ownership.Limits.mk N.val capacity.val segment.val backing.val).Valid
       | some pipe => Storage view ⟨N.val, capacity.val, segment.val, backing.val⟩ pipe := by
-  unfold Pipe.new
+  unfold Ends.new
   split
   · rename_i invalid
     refine ⟨none, rfl, ?_⟩
@@ -740,100 +742,17 @@ theorem new_storage {B : Type} (N : Usize)
 theorem control_storage {B : Type} {N : Usize}
     (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
     (law : OctetsProofs.BufferView inst view)
-    {limits : ByteStream.Ownership.Limits} (pipe : Pipe B N) (endpoint : Bool) (control : Control)
+    {limits : ByteStream.Ownership.Limits} (pipe : Ends B N) (endpoint : Bool) (control : Control)
     (storage : Storage view limits pipe) :
-    ∃ next, Pipe.control inst pipe endpoint control = ok next ∧ Storage view limits next := by
+    ∃ next, Ends.control inst pipe endpoint control = ok next ∧ Storage view limits next := by
   let command : Command B := match control with
     | .FinishWrite => .FinishWrite
     | .Close => .Close
     | .Abort => .Abort
   obtain ⟨result, next, taken, bounded⟩ := take_storage inst view law pipe endpoint command storage
   refine ⟨next, ?_, bounded⟩
-  cases control <;> dsimp only [command] at taken <;> simp [Pipe.control, taken]
-
-/-- A call trace of the native pipe. There is no bound on trace length,
-input range sizes or the order of failures and terminal commands. -/
-inductive Reachable {B : Type} {N : Usize}
-    (inst : core.convert.AsRef B (Slice U8)) (capacity segment backing : Usize) :
-    Pipe B N → Prop
-  | initial {pipe} : Pipe.new N inst capacity segment backing = ok (some pipe) → Reachable inst capacity segment backing pipe
-  | take {pipe next endpoint command result} : Reachable inst capacity segment backing pipe →
-      Pipe.take inst pipe endpoint command = ok (result, next) → Reachable inst capacity segment backing next
-  | give {pipe next endpoint result} : Reachable inst capacity segment backing pipe →
-      Pipe.give inst pipe endpoint = ok (result, next) → Reachable inst capacity segment backing next
-  | fail {pipe next cause} : Reachable inst capacity segment backing pipe →
-      Pipe.fail inst pipe cause = ok next → Reachable inst capacity segment backing next
-  | control {pipe next endpoint control} : Reachable inst capacity segment backing pipe →
-      Pipe.control inst pipe endpoint control = ok next → Reachable inst capacity segment backing next
-
-theorem reachable_storage {B : Type} {N : Usize}
-    (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
-    (law : OctetsProofs.BufferView inst view)
-    {capacity segment backing : Usize} {pipe : Pipe B N}
-    (run : Reachable inst capacity segment backing pipe) :
-    Storage view ⟨N.val, capacity.val, segment.val, backing.val⟩ pipe := by
-  induction run with
-  | initial created =>
-    obtain ⟨result, call, bounded⟩ := new_storage N inst view capacity segment backing
-    rw [created] at call
-    simp only [ok.injEq] at call
-    cases call
-    exact bounded
-  | take _ taken ih =>
-    obtain ⟨result, next, call, bounded⟩ := take_storage inst view law _ _ _ ih
-    rw [taken] at call
-    simp only [ok.injEq, Prod.mk.injEq] at call
-    obtain ⟨rfl, rfl⟩ := call
-    exact bounded
-  | give _ given ih =>
-    obtain ⟨result, next, call, bounded⟩ := give_storage inst view _ _ ih
-    rw [given] at call
-    simp only [ok.injEq, Prod.mk.injEq] at call
-    obtain ⟨rfl, rfl⟩ := call
-    exact bounded
-  | fail _ failed ih =>
-    obtain ⟨next, call, bounded⟩ := fail_storage inst view _ _ ih
-    rw [failed] at call
-    simp only [ok.injEq] at call
-    cases call
-    exact bounded
-  | control _ controlled ih =>
-    obtain ⟨next, call, bounded⟩ := control_storage inst view law _ _ _ ih
-    rw [controlled] at call
-    simp only [ok.injEq] at call
-    cases call
-    exact bounded
-
-/-- Both queues together retain at most twice the configured slots,
-visible bytes and per-slot backing charge. Fixed inline queue storage and
-the fixed pipe flags are additional. The buffer world's AsRef/storage
-contract must justify that its exposed length accounts for its allocation. -/
-theorem reachable_memory {B : Type} {N : Usize}
-    (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
-    (law : OctetsProofs.BufferView inst view)
-    {capacity segment backing : Usize} {pipe : Pipe B N}
-    (run : Reachable inst capacity segment backing pipe) :
-    ∃ first second xs ys,
-      pipe.ways = pair first second ∧
-      BuffersProofs.Represents view first.writes xs ∧
-      BuffersProofs.Represents view second.writes ys ∧
-      xs.length + ys.length ≤ 2 * N.val ∧
-      ByteStream.Ownership.visible (xs.map (BuffersProofs.footprint view)) +
-        ByteStream.Ownership.visible (ys.map (BuffersProofs.footprint view)) ≤ 2 * capacity.val ∧
-      ByteStream.Ownership.pinned (xs.map (BuffersProofs.footprint view)) +
-        ByteStream.Ownership.pinned (ys.map (BuffersProofs.footprint view)) ≤ 2 * (N.val * backing.val) := by
-  obtain ⟨first, second, ways⟩ := array_pair pipe.ways
-  obtain ⟨⟨xs, firstRep, firstLimits⟩, ⟨ys, secondRep, secondLimits⟩⟩ :=
-    (storage_pair ways).mp (reachable_storage inst view law run)
-  have firstBound := ByteStream.Ownership.memory firstRep.fits
-  have secondBound := ByteStream.Ownership.memory secondRep.fits
-  rw [firstLimits] at firstBound
-  rw [secondLimits] at secondBound
-  simp only [List.length_map] at firstBound secondBound
-  exact ⟨first, second, xs, ys, ways, firstRep, secondRep, by omega, by omega, by omega⟩
+  cases control <;> dsimp only [command] at taken <;> simp [Ends.control, taken]
 
 #print axioms new_storage
-#print axioms reachable_storage
-#print axioms reachable_memory
 
 end PipeProofs

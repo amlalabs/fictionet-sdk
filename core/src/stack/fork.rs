@@ -103,6 +103,10 @@ where
     fn discard(&mut self) {
         self.0.lower.machine.discard();
     }
+
+    fn octets(&self) -> (&[u8], &[u8]) {
+        self.0.lower.machine.octets()
+    }
 }
 
 impl<O, L, P, A> Source<Down<O>> for Trunk<L, P, A>
@@ -127,6 +131,10 @@ where
 
     fn discard(&mut self) {
         self.0.lower.machine.discard();
+    }
+
+    fn octets(&self) -> (&[u8], &[u8]) {
+        self.0.lower.machine.octets()
     }
 }
 
@@ -345,6 +353,10 @@ where
     fn discard(&mut self) {
         self.0.lower.machine.0.lower.machine.discard();
     }
+
+    fn octets(&self) -> (&[u8], &[u8]) {
+        self.0.lower.machine.0.lower.machine.octets()
+    }
 }
 
 impl<O, L, P, Q, A, C> Holds<Down<O>> for Fork<L, P, Q, A, C>
@@ -447,6 +459,10 @@ where
 
     fn discard(&mut self) {
         self.0.lower.machine.discard();
+    }
+
+    fn octets(&self) -> (&[u8], &[u8]) {
+        self.0.lower.machine.octets()
     }
 }
 

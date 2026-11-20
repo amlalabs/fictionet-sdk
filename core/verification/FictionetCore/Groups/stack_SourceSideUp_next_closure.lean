@@ -2,11 +2,13 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.stack_Side
-public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Down
-public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Up
+public import FictionetCore.Groups.Wake
+public import FictionetCore.Groups.Room
+public import FictionetCore.Groups.SM
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Holds
@@ -15,6 +17,7 @@ public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsDown_hold
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreHoldsUp_holds
 public import FictionetCore.Groups.stack_due
 public import FictionetCore.Groups.stack_SourceSideDown_next_closure
+public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreSourceUp_octets
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreSourceUp_discard
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreSourceUp_front
 @[expose] public section
@@ -113,6 +116,8 @@ def stack.Side.Insts.Fictionet_coreSourceUp {M : Type _} {A : Type _}
   front := stack.Side.Insts.Fictionet_coreSourceUp.front AdapterInst
     SourceMUpInst
   discard := stack.Side.Insts.Fictionet_coreSourceUp.discard AdapterInst
+    SourceMUpInst
+  octets := stack.Side.Insts.Fictionet_coreSourceUp.octets AdapterInst
     SourceMUpInst
 }
 

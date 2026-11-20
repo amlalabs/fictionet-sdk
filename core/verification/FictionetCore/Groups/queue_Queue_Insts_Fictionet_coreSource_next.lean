@@ -6,6 +6,7 @@ public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.queue_Queue_Insts_Fictionet_coreSource_discard
 public import FictionetCore.Groups.queue_Queue_Insts_Fictionet_coreSource_front
 @[expose] public section
@@ -47,6 +48,7 @@ def queue.Queue.Insts.Fictionet_coreSource (T : Type _) (N : Std.Usize) :
   skip := Source.skip.default T
   front := queue.Queue.Insts.Fictionet_coreSource.front
   discard := queue.Queue.Insts.Fictionet_coreSource.discard
+  octets := Source.octets.default T
 }
 
 end fictionet_core

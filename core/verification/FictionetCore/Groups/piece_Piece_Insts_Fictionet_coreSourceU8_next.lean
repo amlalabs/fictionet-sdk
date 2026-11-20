@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.piece_Piece
 public import FictionetCore.Groups.piece_Piece_Insts_Fictionet_coreSourceU8_skip
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Source_octets_default
 public import FictionetCore.Groups.Source_discard_default
 public import FictionetCore.Groups.Source_front_default
 public import FictionetCore.Groups.piece_Piece_is_empty
@@ -66,6 +67,7 @@ def piece.Piece.Insts.Fictionet_coreSourceU8 {B : Type _}
     coreconvertAsRefBSliceU8Inst
   front := Source.front.default Std.U8
   discard := Source.discard.default Std.U8
+  octets := Source.octets.default Std.U8
 }
 
 end fictionet_core

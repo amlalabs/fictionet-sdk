@@ -85,6 +85,14 @@ pub trait Source<T> {
     /// Drops the item `front` shows, leaving the source exactly as `next`
     /// would. With nothing shown, it does nothing.
     fn discard(&mut self) {}
+
+    /// The octets that go with the item `front` shows, read where they
+    /// sit. They come in two pieces because a ring of octets can wrap; the
+    /// second piece is empty when they lie in one run. The default shows
+    /// none.
+    fn octets(&self) -> (&[u8], &[u8]) {
+        (&[], &[])
+    }
 }
 
 /// Something that takes `T`s.

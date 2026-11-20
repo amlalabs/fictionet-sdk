@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.stack_Side
-public import FictionetCore.Groups.Room
 public import FictionetCore.Groups.stack_Up
+public import FictionetCore.Groups.Room
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

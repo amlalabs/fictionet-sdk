@@ -89,6 +89,11 @@ impl<B: AsRef<[u8]>, const SLOTS: usize> Buffers<B, SLOTS> {
         }
     }
 
+    /// The oldest range, read where it sits; `pop` would give it.
+    pub const fn front(&self) -> Option<&Octets<B>> {
+        self.queue.front()
+    }
+
     /// Moves the oldest range to its next owner, without copying its bytes.
     /// That owner is responsible for charging the retained backing storage.
     pub fn pop(&mut self) -> Option<Octets<B>> {

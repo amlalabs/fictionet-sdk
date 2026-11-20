@@ -2,7 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.queue_Queue_push
-public import FictionetCore.Groups.queue_Queue_pop
 public import FictionetCore.Groups.byte_stream_octets_Short
 public import FictionetCore.Groups.piece_Piece_buffer
 public import FictionetCore.Groups.piece_Piece_len
@@ -72,23 +71,5 @@ def byte_stream.buffers.Buffers.push
       let i2 ← self.charged + size
       ok (core.result.Result.Ok (), { self with queue := q, charged := i2 })
     | core.result.Result.Err _ => ok (r, { self with queue := q })
-
-/-- [fictionet_core::byte_stream::buffers::{fictionet_core::byte_stream::buffers::Buffers<B, SLOTS>}::pop]:
-    Source: 'core/src/byte_stream/buffers.rs'
-    Visibility: public -/
-def byte_stream.buffers.Buffers.pop
-  {B : Type _} {SLOTS : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8))
-  (self : byte_stream.buffers.Buffers B SLOTS) :
-  Result ((Option (byte_stream.octets.Octets B)) ×
-    (byte_stream.buffers.Buffers B SLOTS))
-  := do
-  let (o, q) ← queue.Queue.pop self.queue
-  match o with
-  | none => ok (none, { self with queue := q })
-  | some span =>
-    let i ← byte_stream.octets.Octets.len coreconvertAsRefBSliceU8Inst span
-    let i1 ← self.charged - i
-    ok (o, { self with queue := q, charged := i1 })
 
 end fictionet_core

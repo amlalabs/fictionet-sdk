@@ -7,6 +7,7 @@ public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_skip_default
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.stack_Adapter
+public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreSourceDown_octets
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreSourceDown_discard
 public import FictionetCore.Groups.stack_Side_Insts_Fictionet_coreSourceDown_front
 @[expose] public section
@@ -106,6 +107,8 @@ def stack.Side.Insts.Fictionet_coreSourceDown {M : Type _} {A : Type _}
   front := stack.Side.Insts.Fictionet_coreSourceDown.front AdapterInst
     SourceMDownInst
   discard := stack.Side.Insts.Fictionet_coreSourceDown.discard AdapterInst
+    SourceMDownInst
+  octets := stack.Side.Insts.Fictionet_coreSourceDown.octets AdapterInst
     SourceMDownInst
 }
 

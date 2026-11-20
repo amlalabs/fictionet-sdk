@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.stack_Side
 public import FictionetCore.Groups.stack_Convert
-public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Down
 public import FictionetCore.Groups.Source
+public import FictionetCore.Groups.Time
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.stack_example_Evens
 public import FictionetCore.Groups.stack_example_Slot

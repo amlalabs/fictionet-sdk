@@ -5,6 +5,7 @@ public import FictionetCore.Groups.stack_fork_Trunk
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.stack_Up
 public import FictionetCore.Groups.stack_fork_Trunk_Insts_Fictionet_coreSourceUp_next
+public import FictionetCore.Groups.stack_fork_Fork_Insts_Fictionet_coreSourceUp_octets
 public import FictionetCore.Groups.stack_fork_Fork_Insts_Fictionet_coreSourceUp_discard
 public import FictionetCore.Groups.stack_fork_Fork_Insts_Fictionet_coreSourceUp_front
 public import FictionetCore.Groups.stack_fork_Fork_Insts_Fictionet_coreSourceUp_skip
@@ -53,6 +54,7 @@ def stack.fork.Fork.Insts.Fictionet_coreSourceUp {O : Type _} {L : Type _} (P :
   skip := stack.fork.Fork.Insts.Fictionet_coreSourceUp.skip SourceLUpInst
   front := stack.fork.Fork.Insts.Fictionet_coreSourceUp.front SourceLUpInst
   discard := stack.fork.Fork.Insts.Fictionet_coreSourceUp.discard SourceLUpInst
+  octets := stack.fork.Fork.Insts.Fictionet_coreSourceUp.octets SourceLUpInst
 }
 
 end fictionet_core

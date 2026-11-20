@@ -119,6 +119,21 @@ theorem pop_spec (inst : core.convert.AsRef B (Slice U8)) {view : B → Slice U8
     · simp only [List.tail_cons]; omega
     · exact Ownership.tail_fits h.fits
 
+/-- A queue that gives a range is not empty. -/
+theorem is_empty_of_pop (inst : core.convert.AsRef B (Slice U8)) {b b' : Buffers B N}
+    {s : Octets B} (h : Buffers.pop inst b = ok (some s, b')) :
+    Buffers.is_empty inst b = ok false := by
+  by_cases zero : b.queue.len = 0#usize
+  · simp [Buffers.pop, queue.Queue.pop, zero] at h
+  · simp [Buffers.is_empty, queue.Queue.is_empty, zero]
+
+/-- `front` shows the range `pop` takes, where it sits. -/
+theorem front_spec (inst : core.convert.AsRef B (Slice U8)) {view : B → Slice U8}
+    {b : Buffers B N} {xs : List (Octets B)} (h : Represents view b xs) :
+    Buffers.front inst b = ok xs.head? := by
+  obtain ⟨_, shown, _, _, _⟩ := QueueProofs.front_discard_spec b.queue xs h.queue
+  simp [Buffers.front, shown]
+
 theorem push_spec (inst : core.convert.AsRef B (Slice U8)) (view : B → Slice U8)
     (law : OctetsProofs.BufferView inst view)
     {b : Buffers B N} {xs : List (Octets B)} (h : Represents view b xs) (s : Octets B) :

@@ -3,8 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.byte_stream_octets_Short
 public import FictionetCore.Groups.queue_Queue_is_empty
-public import FictionetCore.Groups.byte_stream_octets_Short_impl_len
+public import FictionetCore.Groups.byte_stream_buffers_Buffers_pop
 public import FictionetCore.Groups.byte_stream_service_Failure
+public import FictionetCore.Groups.byte_stream_pipe_Ends_choose
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,102 +47,70 @@ inductive byte_stream.service.Event (B : Type _) where
 | WriteFinished : byte_stream.service.Event B
 | Closed : byte_stream.service.Event B
 
-/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Pipe<B, N>}::give]:
-    Source: 'core/src/byte_stream/pipe.rs'
-    Visibility: public -/
-def byte_stream.pipe.Pipe.give
+/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Ends<B, N>}::apply]:
+    Source: 'core/src/byte_stream/pipe.rs' -/
+def byte_stream.pipe.Ends.apply
   {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
-  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Pipe B N)
-  («end» : Bool) :
-  Result ((Option (byte_stream.service.Event B)) × (byte_stream.pipe.Pipe B
+  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Ends B N)
+  («end» : Bool) (g : byte_stream.pipe.Give) :
+  Result ((Option (byte_stream.service.Event B)) × (byte_stream.pipe.Ends B
     N))
   := do
   let out ← lift (core.convert.num.FromUsizeBool.from «end»)
   let inn ← 1#usize - out
-  let b ← Array.index_usize self.closed out
-  if b
-  then ok (none, self)
-  else
-    let (o, index_mut_back) ← Array.index_mut_usize self.failures out
-    let (o1, o2) := core.option.Option.take o
-    match o1 with
+  match g with
+  | byte_stream.pipe.Give.Nothing => ok (none, self)
+  | byte_stream.pipe.Give.Failure f =>
+    let a ← Array.update self.failures out none
+    ok (some (byte_stream.service.Event.Failed f), { self with failures := a })
+  | byte_stream.pipe.Give.Finish =>
+    let (w, index_mut_back) ← Array.index_mut_usize self.ways out
+    let a := index_mut_back { w with finished := true }
+    ok (some byte_stream.service.Event.WriteFinished, { self with ways := a })
+  | byte_stream.pipe.Give.Close =>
+    let (_, index_mut_back) ← Array.index_mut_usize self.closed out
+    let w ← Array.index_usize self.ways inn
+    let b ←
+      byte_stream.buffers.Buffers.is_empty coreconvertAsRefBSliceU8Inst
+        w.writes
+    if b
+    then
+      let a := index_mut_back true
+      ok (some byte_stream.service.Event.Closed, { self with closed := a })
+    else
+      let a := index_mut_back true
+      let self1 ←
+        byte_stream.pipe.Ends.fail coreconvertAsRefBSliceU8Inst
+          { self with closed := a } { code := 1#u64 }
+      ok (some byte_stream.service.Event.Closed, self1)
+  | byte_stream.pipe.Give.Data =>
+    let (w, index_mut_back) ← Array.index_mut_usize self.ways inn
+    let (o, b) ←
+      byte_stream.buffers.Buffers.pop coreconvertAsRefBSliceU8Inst w.writes
+    match o with
     | none =>
-      let b1 ← Array.index_usize self.closing out
-      let w ← Array.index_usize self.ways out
-      let b2 ←
-        byte_stream.buffers.Buffers.is_empty coreconvertAsRefBSliceU8Inst
-          w.writes
-      if b1 && b2
-      then
-        if (¬ self.failed) && (¬ w.finished)
-        then
-          let (w1, index_mut_back1) ← Array.index_mut_usize self.ways out
-          let a := index_mut_back1 { w1 with finished := true }
-          let a1 := index_mut_back o2
-          ok (some byte_stream.service.Event.WriteFinished,
-            { self with ways := a, failures := a1 })
-        else
-          let (_, index_mut_back1) ← Array.index_mut_usize self.closed out
-          let w1 ← Array.index_usize self.ways inn
-          let b3 ←
-            byte_stream.buffers.Buffers.is_empty coreconvertAsRefBSliceU8Inst
-              w1.writes
-          if b3
-          then
-            let a := index_mut_back o2
-            let a1 := index_mut_back1 true
-            ok (some byte_stream.service.Event.Closed,
-              { self with failures := a, closed := a1 })
-          else
-            let a := index_mut_back o2
-            let a1 := index_mut_back1 true
-            let self1 ←
-              byte_stream.pipe.Pipe.fail coreconvertAsRefBSliceU8Inst
-                { self with failures := a, closed := a1 } { code := 1#u64 }
-            ok (some byte_stream.service.Event.Closed, self1)
-      else
-        if self.failed
-        then let a := index_mut_back o2
-             ok (none, { self with failures := a })
-        else
-          let (own, index_mut_back1) ← Array.index_mut_usize self.ways out
-          let b3 ←
-            byte_stream.buffers.Buffers.is_empty coreconvertAsRefBSliceU8Inst
-              own.writes
-          if (own.sealed && (¬ own.finished)) && b3
-          then
-            let a := index_mut_back1 { own with finished := true }
-            let a1 := index_mut_back o2
-            ok (some byte_stream.service.Event.WriteFinished,
-              { self with ways := a, failures := a1 })
-          else
-            let a := index_mut_back1 own
-            let (w1, index_mut_back2) ← Array.index_mut_usize a inn
-            let (o3, b4) ←
-              byte_stream.buffers.Buffers.pop coreconvertAsRefBSliceU8Inst
-                w1.writes
-            match o3 with
-            | none =>
-              if w1.sealed && (¬ w1.ended)
-              then
-                let a1 :=
-                  index_mut_back2 { w1 with writes := b4, ended := true }
-                let a2 := index_mut_back o2
-                ok (some (byte_stream.service.Event.Ended
-                  byte_stream.service.ReceiveEnd.Normal),
-                  { self with ways := a1, failures := a2 })
-              else
-                let a1 := index_mut_back2 { w1 with writes := b4 }
-                let a2 := index_mut_back o2
-                ok (none, { self with ways := a1, failures := a2 })
-            | some span =>
-              let a1 := index_mut_back2 { w1 with writes := b4 }
-              let a2 := index_mut_back o2
-              ok (some (byte_stream.service.Event.Data span),
-                { self with ways := a1, failures := a2 })
-    | some f =>
-      let a := index_mut_back o2
-      ok (some (byte_stream.service.Event.Failed f),
-        { self with failures := a })
+      let a := index_mut_back { w with writes := b }
+      ok (none, { self with ways := a })
+    | some span =>
+      let a := index_mut_back { w with writes := b }
+      ok (some (byte_stream.service.Event.Data span), { self with ways := a })
+  | byte_stream.pipe.Give.End =>
+    let (w, index_mut_back) ← Array.index_mut_usize self.ways inn
+    let a := index_mut_back { w with ended := true }
+    ok (some (byte_stream.service.Event.Ended
+      byte_stream.service.ReceiveEnd.Normal), { self with ways := a })
+
+/-- [fictionet_core::byte_stream::pipe::{fictionet_core::byte_stream::pipe::Ends<B, N>}::give]:
+    Source: 'core/src/byte_stream/pipe.rs' -/
+def byte_stream.pipe.Ends.give
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : byte_stream.pipe.Ends B N)
+  («end» : Bool) :
+  Result ((Option (byte_stream.service.Event B)) × (byte_stream.pipe.Ends B
+    N))
+  := do
+  let g ←
+    byte_stream.pipe.Ends.choose coreconvertAsRefBSliceU8Inst self «end»
+  byte_stream.pipe.Ends.apply coreconvertAsRefBSliceU8Inst self «end» g
 
 end fictionet_core

@@ -97,4 +97,38 @@ theorem InPlace.stack_down {O L U A : Type} {src : Source L (stack.Down O)} (h :
 #print axioms InPlace.stack_up
 #print axioms InPlace.stack_down
 
+
+/-! ## Octets beside the front item
+
+The octets a source shows beside its front item go with that item through
+a stack unchanged: one machine of a stack shows the octets of the machine
+it holds, whatever the adapter does to the item, and a stack shows the
+octets of the machine that gives the output. So the octets a neighbor reads
+through a stack of any depth are the ones the giving machine keeps. -/
+
+section Octets
+
+variable {M Ad X X' Y' Y : Type} {ad : stack.Adapter Ad X X' Y' Y}
+
+theorem side_up_octets (src : Source M (stack.Up X)) (s : stack.Side M Ad) :
+    (stack.Side.Insts.Fictionet_coreSourceUp ad src).octets s = src.octets s.machine := rfl
+
+theorem side_down_octets (src : Source M (stack.Down Y')) (s : stack.Side M Ad) :
+    (stack.Side.Insts.Fictionet_coreSourceDown ad src).octets s = src.octets s.machine := rfl
+
+end Octets
+
+theorem stack_up_octets {O L U A : Type} (src : Source U (stack.Up O)) (s : stack.Stack L U A) :
+    (stack.Stack.Insts.Fictionet_coreSourceUp L A src).octets s = src.octets s.upper.machine :=
+  rfl
+
+theorem stack_down_octets {O L U A : Type} (src : Source L (stack.Down O))
+    (s : stack.Stack L U A) :
+    (stack.Stack.Insts.Fictionet_coreSourceDown U A src).octets s =
+      src.octets s.lower.machine :=
+  rfl
+
+#print axioms side_up_octets
+#print axioms stack_up_octets
+
 end Machines
