@@ -8,7 +8,7 @@
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name as ViewName, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Layout, Parse};
+use fictionet_codec::{Emit, Fed, Flaw, Parse};
 use fictionet_core::{SM, Source, Time};
 use fictionet_pz::network_endian::U16;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
@@ -2055,7 +2055,7 @@ impl ReadMessage {
             return Ok(());
         }
         if matches!(self.stage, Stage::Question) {
-            let Some(([k0, k1, c0, c1], _)) = <[u8; 4] as Layout<'_>>::read(fixed) else {
+            let Some((&[k0, k1, c0, c1], _)) = fictionet_pz::split::<4>(fixed) else {
                 return Err(Flaw::Cut.into());
             };
             return self.complete(Event::Question(Question {
@@ -2064,8 +2064,8 @@ impl ReadMessage {
                 class: u16::from_be_bytes([c0, c1]),
             }));
         }
-        let Some(([k0, k1, c0, c1, t0, t1, t2, t3, l0, l1], _)) =
-            <[u8; 10] as Layout<'_>>::read(fixed)
+        let Some((&[k0, k1, c0, c1, t0, t1, t2, t3, l0, l1], _)) =
+            fictionet_pz::split::<10>(fixed)
         else {
             return Err(Flaw::Cut.into());
         };
