@@ -2733,7 +2733,8 @@ fn rdata_walk(record: Record, bytes: &[u8], chains: &Chains) -> Result<Walk, Err
         walk.take_name(size, after);
     }
     walk.octets(bytes, end)?;
-    walk.done(end)
+    walk.done(end)?;
+    Ok(walk)
 }
 
 /// The same pass when the emitter checks its inputs: the chain table is
@@ -2751,7 +2752,8 @@ fn rdata_check(record: Record, bytes: &[u8], chains: &mut Chains) -> Result<Walk
         walk.take_name(size, after);
     }
     walk.octets(bytes, end)?;
-    walk.done(end)
+    walk.done(end)?;
+    Ok(walk)
 }
 
 impl Walk {
@@ -2772,12 +2774,12 @@ impl Walk {
     }
 
     // The pass ended at the end of RDATA, and the rule accepts it there.
-    fn done(self, end: usize) -> Result<Self, Error> {
+    fn done(&self, end: usize) -> Result<(), Error> {
         if self.at != end {
             return Err(Error::Rdata);
         }
         self.rule.finish()?;
-        Ok(self)
+        Ok(())
     }
 
     // The octets up to the next name field or the end of RDATA, each run
