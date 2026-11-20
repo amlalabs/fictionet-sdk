@@ -265,6 +265,84 @@ impl ReadIpv4 {
 /// The bytes `fixed_run` takes: all of the fixed header but its last,
 /// which ends the header when there are no options.
 const FIXED_RUN: usize = 19;
+
+impl ReadIpv4 {
+    /// A whole header without options, taken from the start of `bytes` at
+    /// once and read in place, leaving the state that taking its twenty
+    /// bytes one at a time leaves: the parser finished, the header given.
+    /// Gives 20, or 0 to leave the bytes to `fixed_run`: when the parser is
+    /// full or not at its start, `bytes` are fewer than twenty, or `byte`
+    /// would not finish with the header they start (a version other than
+    /// 4, options, the reserved flag, a Total Length below the header, a
+    /// checksum that fails, or an option still open).
+    ///
+    /// The checksum is taken over `bytes`, not over the copy in `header`,
+    /// and the header given is built from `bytes`, so nothing just written
+    /// is read back.
+    fn whole_run(&mut self, bytes: &[u8]) -> usize {
+        if self.full() {
+            return 0;
+        }
+        if self.at != 0 {
+            return 0;
+        }
+        if self.option_length {
+            return 0;
+        }
+        if self.option_left != 0 {
+            return 0;
+        }
+        let Some(head) = bytes.get(..WHOLE_RUN) else {
+            return 0;
+        };
+        if head[0] != 0x45 {
+            return 0;
+        }
+        let flags = head[6];
+        if flags & 0x80 != 0 {
+            return 0;
+        }
+        let total = (((self.total << 8) | u16::from(head[2])) << 8) | u16::from(head[3]);
+        let Some(payload_length) = usize::from(total).checked_sub(WHOLE_RUN) else {
+            return 0;
+        };
+        if internet(head) != 0 {
+            return 0;
+        }
+        let Some(fixed) = self.header.get_mut(..WHOLE_RUN) else {
+            return 0;
+        };
+        fixed.copy_from_slice(head);
+        let identification =
+            (((self.value.identification << 8) | u16::from(head[4])) << 8) | u16::from(head[5]);
+        let value = Ipv4 {
+            traffic_class: head[1],
+            payload_length: payload_length as u16,
+            identification,
+            dont_fragment: flags & 0x40 != 0,
+            more_fragments: flags & 0x20 != 0,
+            fragment_offset: (u16::from(flags & 31) << 8) | u16::from(head[7]),
+            ttl: head[8],
+            protocol: head[9],
+            source: [head[12], head[13], head[14], head[15]],
+            destination: [head[16], head[17], head[18], head[19]],
+            options: Span {
+                start: self.value.options.start,
+                end: WHOLE_RUN,
+            },
+        };
+        self.length = WHOLE_RUN;
+        self.total = total;
+        self.value = value;
+        self.at = WHOLE_RUN;
+        self.done = true;
+        self.out = Some(Ok(Fed::Last(value)));
+        WHOLE_RUN
+    }
+}
+
+/// The bytes `whole_run` takes: a header without options.
+const WHOLE_RUN: usize = 20;
 impl Default for ReadIpv4 {
     fn default() -> Self {
         Self::new()
@@ -286,9 +364,14 @@ impl Bytewise for ReadIpv4 {
         }
     }
 
-    /// The fixed header's first nineteen bytes at once when they are all
-    /// there (`fixed_run`). The bytes after them go to `byte`.
+    /// A whole header without options at once when it is all there
+    /// (`whole_run`), else the fixed header's first nineteen bytes at once
+    /// (`fixed_run`). The bytes after them go to `byte`.
     fn run(&mut self, bytes: &[u8]) -> usize {
+        let whole = self.whole_run(bytes);
+        if whole != 0 {
+            return whole;
+        }
         self.fixed_run(bytes)
     }
 }
