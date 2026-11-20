@@ -2,7 +2,15 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Span
+public import FictionetCodec.Groups.parse_Span_Insts_CoreCmpPartialEqSpan_eq
+public import FictionetProtoSsh.Groups.ssh_Error
+public import FictionetProtoSsh.Groups.ssh_Content
+public import FictionetProtoSsh.Groups.ssh_part
+public import FictionetProtoSsh.Groups.ssh_put
 public import FictionetProtoSsh.Groups.ssh_Boolean
+public import FictionetProtoSsh.Groups.ssh_byte
+public import FictionetProtoSsh.Groups.ssh_put_byte
+public import FictionetProtoSsh.Groups.ssh_connection_signal_byte
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -24,7 +32,7 @@ noncomputable section
 
 namespace fictionet_proto_ssh
 /-- [fictionet_proto_ssh::ssh_connection::ExitSignal]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs'
+    Source: 'protocols/ssh/src/ssh/connection.rs'
     Visibility: public -/
 structure ssh_connection.ExitSignal where
   signal : fictionet_codec.parse.Span
@@ -32,13 +40,174 @@ structure ssh_connection.ExitSignal where
   message : fictionet_codec.parse.Span
   language : fictionet_codec.parse.Span
 
-/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExitSignal}::CODEC::At]
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/ssh/src/ssh/connection.rs' -/
-@[discriminant isize]
-inductive ssh_connection.ExitSignal.CODEC.At where
-| signal : ssh_connection.ExitSignal.CODEC.At
-| core_dumped : ssh_connection.ExitSignal.CODEC.At
-| message : ssh_connection.ExitSignal.CODEC.At
-| language : ssh_connection.ExitSignal.CODEC.At
+/-- [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::ExitSignal}::clone]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.ExitSignal.Insts.CoreCloneClone.clone
+  (self : ssh_connection.ExitSignal) : Result ssh_connection.ExitSignal := do
+  ok self
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::clone::Clone for fictionet_proto_ssh::ssh_connection::ExitSignal}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+def ssh_connection.ExitSignal.Insts.CoreCloneClone : core.clone.Clone
+  ssh_connection.ExitSignal := {
+  clone := ssh_connection.ExitSignal.Insts.CoreCloneClone.clone
+}
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::Copy for fictionet_proto_ssh::ssh_connection::ExitSignal}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+def ssh_connection.ExitSignal.Insts.CoreMarkerCopy : core.marker.Copy
+  ssh_connection.ExitSignal := {
+  cloneInst := ssh_connection.ExitSignal.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::marker::StructuralPartialEq for fictionet_proto_ssh::ssh_connection::ExitSignal}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+def ssh_connection.ExitSignal.Insts.CoreMarkerStructuralPartialEq :
+  core.marker.StructuralPartialEq ssh_connection.ExitSignal := {
+}
+
+/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::ExitSignal> for fictionet_proto_ssh::ssh_connection::ExitSignal}::eq]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.ExitSignal.Insts.CoreCmpPartialEqExitSignal.eq
+  (self : ssh_connection.ExitSignal) (other : ssh_connection.ExitSignal) :
+  Result Bool
+  := do
+  let b ←
+    fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.signal
+      other.signal
+  if b
+  then
+    let b1 ←
+      ssh.Boolean.Insts.CoreCmpPartialEqBoolean.eq self.core_dumped
+        other.core_dumped
+    if b1
+    then
+      let b2 ←
+        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.message
+          other.message
+      if b2
+      then
+        fictionet_codec.parse.Span.Insts.CoreCmpPartialEqSpan.eq self.language
+          other.language
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::PartialEq<fictionet_proto_ssh::ssh_connection::ExitSignal> for fictionet_proto_ssh::ssh_connection::ExitSignal}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+impl_def ssh_connection.ExitSignal.Insts.CoreCmpPartialEqExitSignal :
+  core.cmp.PartialEq ssh_connection.ExitSignal ssh_connection.ExitSignal := {
+  eq := ssh_connection.ExitSignal.Insts.CoreCmpPartialEqExitSignal.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    ssh_connection.ExitSignal.Insts.CoreCmpPartialEqExitSignal
+}
+
+/-- [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::ExitSignal}::assert_fields_are_eq]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.ExitSignal.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : ssh_connection.ExitSignal) : Result Unit := do
+  ok ()
+
+/-- Trait implementation: [fictionet_proto_ssh::ssh_connection::{impl core::cmp::Eq for fictionet_proto_ssh::ssh_connection::ExitSignal}]
+    Source: 'protocols/ssh/src/ssh/connection.rs' -/
+@[reducible]
+def ssh_connection.ExitSignal.Insts.CoreCmpEq : core.cmp.Eq
+  ssh_connection.ExitSignal := {
+  partialEqInst := ssh_connection.ExitSignal.Insts.CoreCmpPartialEqExitSignal
+  assert_fields_are_eq :=
+    ssh_connection.ExitSignal.Insts.CoreCmpEq.assert_fields_are_eq
+}
+
+/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExitSignal}::parse]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.ExitSignal.parse
+  (source : Slice Std.U8) («at» : Std.Usize) :
+  Result (core.result.Result (ssh_connection.ExitSignal × Std.Usize)
+    ssh.Error)
+  := do
+  let r ← ssh_connection.signal source «at»
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (signal, at1) := val
+    let r1 ← ssh.Boolean.parse source at1
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let (core_dumped, at2) := val1
+      let r2 ← ssh.field source at2 ssh.Content.Utf8
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val2 =>
+        let (message, at3) := val2
+        let r3 ← ssh.field source at3 ssh.Content.Language
+        let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+        match cf3 with
+        | core.ops.control_flow.ControlFlow.Continue val3 =>
+          let (language, at4) := val3
+          ok (core.result.Result.Ok
+            ({ signal, core_dumped, message, language }, at4))
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            (ssh_connection.ExitSignal × Std.Usize) (core.convert.FromSame
+            ssh.Error) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          (ssh_connection.ExitSignal × Std.Usize) (core.convert.FromSame
+          ssh.Error) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        (ssh_connection.ExitSignal × Std.Usize) (core.convert.FromSame
+        ssh.Error) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+      (ssh_connection.ExitSignal × Std.Usize) (core.convert.FromSame
+      ssh.Error) residual
+
+/-- [fictionet_proto_ssh::ssh_connection::{fictionet_proto_ssh::ssh_connection::ExitSignal}::write]:
+    Source: 'protocols/ssh/src/ssh/connection.rs'
+    Visibility: public -/
+def ssh_connection.ExitSignal.write
+  (self : ssh_connection.ExitSignal) (input : Slice Std.U8)
+  (out : Slice Std.U8) («at» : Std.Usize) :
+  Result ((core.result.Result Std.Usize ssh.Error) × (Slice Std.U8))
+  := do
+  let (r, out1) ← ssh_connection.put_signal input self.signal out «at»
+  let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (r1, out2) ← ssh.Boolean.write self.core_dumped out1 val
+    let cf1 ← core.result.Result.Insts.CoreOpsTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let (r2, out3) ←
+        ssh.put_field input self.message out2 val1 ssh.Content.Utf8
+      let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue val2 =>
+        ssh.put_field input self.language out3 val2 ssh.Content.Language
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r3 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            Std.Usize (core.convert.FromSame ssh.Error) residual
+        ok (r3, out3)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+          Std.Usize (core.convert.FromSame ssh.Error) residual
+      ok (r2, out2)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+        Std.Usize (core.convert.FromSame ssh.Error) residual
+    ok (r1, out1)
 
 end fictionet_proto_ssh
