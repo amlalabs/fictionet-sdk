@@ -70,9 +70,11 @@
 #[cfg(test)]
 extern crate std;
 
+mod icmp;
+mod octets;
 mod tcp;
+mod tcp_segment;
 mod udp;
-mod wire;
 
 #[cfg(test)]
 mod tests;
@@ -86,10 +88,16 @@ use fictionet_engine_ip::{Buffer, Held};
 use fictionet_engine_tcp::host as tcp_host;
 use fictionet_engine_udp as udp_engine;
 
+/// TCP's protocol number: IP's Protocol and Next Header, and the PTCL of
+/// TCP's pseudo-header (RFC 9293 3.1).
+const TCP: u8 = 6;
+/// UDP's protocol number (RFC 768).
+const UDP: u8 = 17;
+
 /// Why the seam discarded something.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DropReason {
-    /// A delivery to TCP that is not a valid segment (`wire::decode`).
+    /// A delivery to TCP that is not a valid segment (`tcp_segment::decode`).
     Undecodable,
     /// A segment from the host that has no encoding: its options pass forty
     /// octets, or it passes what IP carries.
@@ -217,15 +225,27 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
     pub const fn room_above(&self) -> bool {
         self.down.is_none()
     }
+}
 
-    /// One of IP's outputs (the spec's `fromBelow`).
-    fn below(&mut self, output: ip::Output<B>) {
+/// One kind of item the seam takes from a neighbor: what taking one does.
+/// The seam takes one while its `Room` for the kind says so; its one `step`
+/// for every kind is written over this.
+pub trait Take<T>: Room<T> {
+    /// Takes `item`, handing what it makes to the neighbors it is for.
+    fn take(&mut self, item: T);
+}
+
+/// From below: one of IP's outputs (the spec's `fromBelow`).
+impl<B: Buffer, V: Ip, const P: usize, const H: usize> Take<Up<ip::Output<B>>>
+    for IpTransport<B, V, P, H>
+{
+    fn take(&mut self, Up(output): Up<ip::Output<B>>) {
         match output {
             ip::Output::Deliver(d, handle) => {
-                let kept = if d.protocol == wire::UDP {
+                let kept = if d.protocol == UDP {
                     self.udp_deliver(&d, handle)
                 } else {
-                    if d.protocol == wire::TCP {
+                    if d.protocol == TCP {
                         self.tcp_deliver(&d);
                     }
                     false
@@ -235,9 +255,9 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
                 }
             }
             ip::Output::TransportError(e) => {
-                if e.protocol == wire::TCP {
+                if e.protocol == TCP {
                     self.tcp_report(&e);
-                } else if e.protocol == wire::UDP {
+                } else if e.protocol == UDP {
                     self.udp_report(&e);
                 }
             }
@@ -247,70 +267,22 @@ impl<B: Buffer, V: Ip, const P: usize, const H: usize> IpTransport<B, V, P, H> {
     }
 }
 
-/// From below: IP's outputs, one while nothing is held.
-impl<B: Buffer, V: Ip, const P: usize, const H: usize> SM<Up<ip::Output<B>>>
-    for IpTransport<B, V, P, H>
+/// Takes items of any kind it has a `Take` for, one at a time while it has
+/// room: IP's outputs from below, the TCP host's and UDP's requests from
+/// above.
+impl<T, B, V, const P: usize, const H: usize> SM<T> for IpTransport<B, V, P, H>
+where
+    Self: Take<T>,
 {
-    fn step<I: Source<Up<ip::Output<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+    fn step<I: Source<T>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
         let mut did = false;
-        let mut going = self.room_below();
+        let mut going = Room::<T>::room(self);
         while going {
             match inputs.next() {
-                Some(Up(output)) => {
-                    self.below(output);
+                Some(item) => {
+                    self.take(item);
                     did = true;
-                    going = self.room_below();
-                }
-                None => going = false,
-            }
-        }
-        if did { Some(now) } else { None }
-    }
-}
-
-/// From above, the TCP face: the host's requests, while nothing is held for
-/// IP.
-impl<B: Buffer, V: Ip, const P: usize, const H: usize> SM<Down<tcp_host::IpOutput<B>>>
-    for IpTransport<B, V, P, H>
-{
-    fn step<I: Source<Down<tcp_host::IpOutput<B>>>>(
-        &mut self,
-        now: Time,
-        inputs: &mut I,
-    ) -> Option<Time> {
-        let mut did = false;
-        let mut going = self.room_above();
-        while going {
-            match inputs.next() {
-                Some(Down(output)) => {
-                    self.tcp_request(output);
-                    did = true;
-                    going = self.room_above();
-                }
-                None => going = false,
-            }
-        }
-        if did { Some(now) } else { None }
-    }
-}
-
-/// From above, the UDP face: UDP's requests, while nothing is held for IP.
-impl<B: Buffer, V: Ip, const P: usize, const H: usize> SM<Down<udp_engine::IpOutput<Piece<B>>>>
-    for IpTransport<B, V, P, H>
-{
-    fn step<I: Source<Down<udp_engine::IpOutput<Piece<B>>>>>(
-        &mut self,
-        now: Time,
-        inputs: &mut I,
-    ) -> Option<Time> {
-        let mut did = false;
-        let mut going = self.room_above();
-        while going {
-            match inputs.next() {
-                Some(Down(output)) => {
-                    self.udp_request(output);
-                    did = true;
-                    going = self.room_above();
+                    going = Room::<T>::room(self);
                 }
                 None => going = false,
             }

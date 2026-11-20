@@ -14,8 +14,8 @@ public import FictionetEngineIpTransport.Groups.IpTransport
 public import FictionetEngineIpTransport.Groups.core_address
 public import FictionetEngineIpTransport.Groups.held
 public import FictionetEngineIpTransport.Groups.piece
-public import FictionetEngineIpTransport.Groups.udp_fixed
-public import FictionetEngineIpTransport.Groups.udp_received_tos
+public import FictionetEngineIpTransport.Groups.octets_fixed_header
+public import FictionetEngineIpTransport.Groups.octets_traffic_class
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -64,7 +64,7 @@ def udp.IpTransport.udp_deliver
       piece fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
         fictionet_engine_ipbufferBufferInst.corecloneCloneInst d.payload
         0#usize
-    let i ← udp.fixed ipv6
+    let i ← octets.fixed_header ipv6
     let p1 ←
       piece fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
         fictionet_engine_ipbufferBufferInst.corecloneCloneInst d.header i
@@ -72,7 +72,7 @@ def udp.IpTransport.udp_deliver
       fictionet_engine_ip.types.Held.bytes
         fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
         d.header
-    let i1 ← udp.received_tos ipv6 s
+    let i1 ← octets.traffic_class ipv6 s
     let (_, q) ←
       fictionet_core.queue.Queue.push self1.held ({ handle, ipv6 } : Waiting)
     ok (true,

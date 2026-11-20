@@ -7,12 +7,12 @@ public import FictionetEngineIp.Groups.engine_TransportError
 public import FictionetEngineIp.Groups.types_Address_is_v6
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineTcp.Groups.types_IcmpError
+public import FictionetEngineIpTransport.Groups.icmp_tcp_error
+public import FictionetEngineIpTransport.Groups.icmp_quoted_pair
 public import FictionetEngineIpTransport.Groups.DropReason
 public import FictionetEngineIpTransport.Groups.IpTransport
 public import FictionetEngineIpTransport.Groups.IpTransport_drop_for
 public import FictionetEngineIpTransport.Groups.tcp_IpTransport_give_tcp
-public import FictionetEngineIpTransport.Groups.wire_quoted_pair
-public import FictionetEngineIpTransport.Groups.wire_icmp_error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -50,12 +50,12 @@ def tcp.IpTransport.tcp_report
     fictionet_engine_ip.types.Held.bytes
       fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
       e.quoted
-  let pair ← wire.quoted_pair ipv6 s s1
+  let pair ← icmp.quoted_pair ipv6 s s1
   let s2 ←
     fictionet_engine_ip.types.Held.bytes
       fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
       e.control.bytes
-  let error ← wire.icmp_error ipv6 s2
+  let error ← icmp.tcp_error ipv6 s2
   match pair with
   | none =>
     IpTransport.drop_for fictionet_engine_ipbufferBufferInst
