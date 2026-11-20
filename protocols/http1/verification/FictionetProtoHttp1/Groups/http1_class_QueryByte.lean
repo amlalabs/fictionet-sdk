@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
-public import FictionetProtoHttp1.Groups.http1_class_PATH
+public import FictionetProtoHttp1.Groups.http1_class_QUERY
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -30,8 +30,8 @@ def http1.class.QueryByte := Unit
     Visibility: public -/
 def http1.class.QueryByte.Insts.Fictionet_codecAsciiClass.has
   (byte : Std.U8) : Result Bool := do
-  let b ← http1.class.is_path_byte byte
-  ok (b || (byte = 63#u8))
+  let i ← lift (UScalar.cast .Usize byte)
+  Array.index_usize http1.class.QUERY i
 
 /-- Trait implementation: [fictionet_proto_http1::http1::class::{impl fictionet_codec::ascii::Class for fictionet_proto_http1::http1::class::QueryByte}]
     Source: 'protocols/http1/src/http1/class.rs' -/

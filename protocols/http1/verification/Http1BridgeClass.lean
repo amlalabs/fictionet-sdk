@@ -205,15 +205,18 @@ theorem PathByte_has (b : U8) :
     http1.class.PathByte.Insts.Fictionet_codecAsciiClass.has b = ok (pathByte (specByte b)) :=
   is_path_byte_spec b
 
+/-- The query table holds `queryByte` at each of the 256 octets. -/
+theorem query_table : ∀ n : Fin 256,
+    http1.class.QUERY.val[n.val]? = some (queryByte (specByte ⟨BitVec.ofNat 8 n.val⟩)) := by
+  decide +kernel
+
 theorem QueryByte_has (b : U8) :
     http1.class.QueryByte.Insts.Fictionet_codecAsciiClass.has b = ok (queryByte (specByte b)) := by
-  unfold http1.class.QueryByte.Insts.Fictionet_codecAsciiClass.has
-  rw [is_path_byte_spec]
-  simp only [bind_ok]
-  congr 1
-  unfold queryByte
-  congr 1
-  exact by_octet (fun b => decide (b = 63#u8)) (fun x => x == Http1Spec.bQuestion) (by decide) b
+  have hb : b.val < 256 := by scalar_tac
+  have ht := query_table ⟨b.val, hb⟩
+  simp only [u8_of_val] at ht
+  simp only [http1.class.QueryByte.Insts.Fictionet_codecAsciiClass.has, lift, bind_ok,
+    Array.index_usize, Array.getElem?_Usize_eq, u8_cast_usize, ht]
 
 theorem NotCrLf_has (b : U8) :
     http1.class.NotCrLf.Insts.Fictionet_codecAsciiClass.has b =
