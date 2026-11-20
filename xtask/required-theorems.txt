@@ -49,7 +49,6 @@ codec/verification/meaning CodecMeaning.ChecksumSimd.internet_simd_spec
 codec/verification/meaning CodecMeaning.ChecksumSimd.work_partition
 codec/verification/meaning CodecMeaning.Work.chunk_refines
 codec/verification/prelude Wire.beNat_append
-codec/verification/records CodecMeaning.Ethernet.header_round_trip
 core/verification CryptoProofs.translatedSchedule_obligations
 core/verification CryptoProofs.translated_obligations
 core/verification EntropyProofs.stream_obligations
