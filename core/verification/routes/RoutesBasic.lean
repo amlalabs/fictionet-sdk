@@ -163,6 +163,9 @@ def listSource {α β : Type} (f : α → β) : Source (List α) β where
   next l := ok (l.head?.map f, l.tail)
   ready := Source.ready.default β
   skip := Source.skip.default β
+  front l := ok (l.head?.map f)
+  discard l := ok l.tail
+  octets := Source.octets.default β
 
 theorem listSource_lawful {α β : Type} (f : α → β) : Lawful (listSource f) (List.map f) := by
   intro l
