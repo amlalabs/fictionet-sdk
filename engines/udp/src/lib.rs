@@ -350,8 +350,10 @@ pub struct Config {
     /// Octets of unread datagrams a binding holds, headers included.
     pub receive_buffer: usize,
     /// Unread ICMP error reports a binding holds, apart from its
-    /// datagrams, so a full data queue never blocks a report (RFC 1122
-    /// 4.1.3.3). At least one.
+    /// datagrams, so a full data queue never blocks a report. While any
+    /// binding holds this many, the engine takes no input from IP, so no
+    /// report is discarded for want of room (RFC 1122 4.1.3.3). At least
+    /// one.
     pub report_capacity: usize,
     /// Where port 0 binds pick from, inside 1024..65535 (RFC 6056 3.2).
     pub ephemeral_low: u16,
@@ -361,6 +363,22 @@ pub struct Config {
     pub report_unreachable: bool,
     /// Discard IPv4 datagrams without a checksum (RFC 1122 4.1.3.4, a MAY).
     pub require_checksum: bool,
+}
+
+/// What a queued delivery takes of its row: a datagram its octets with the
+/// header, against the receive buffer; an ICMP error report one report.
+#[derive(Clone, Copy)]
+enum Charge {
+    Octets(usize),
+    Report,
+}
+
+/// What `d` takes of its row.
+const fn charge<B>(d: &Delivery<B>) -> Charge {
+    match d {
+        Delivery::Datagram(r) => Charge::Octets(r.data.end - r.data.start + HEADER_LEN),
+        Delivery::IcmpError(_) => Charge::Report,
+    }
 }
 
 /// What one binding's row counts: the octets its unread datagrams take and
@@ -385,6 +403,9 @@ pub struct Udp<P, B, const N: usize, const M: usize> {
     /// Row `i`'s unread deliveries, oldest first. A vacant row's queue is
     /// empty.
     inboxes: [Queue<Delivery<B>, M>; N],
+    /// How many bound rows hold `report_capacity` unread reports. While
+    /// any does, no input is taken from IP.
+    full: usize,
     answer: Option<Answer>,
     pending: Option<Request<B>>,
     /// The verdict on the datagram taken last, until IP takes it.
@@ -463,6 +484,26 @@ fn clear<T, const M: usize>(queue: &mut Queue<T, M>) {
     }
 }
 
+/// A whole header is present and its Checksum field is zero, whatever its
+/// Length says (RFC 768 Fields: "An all zero transmitted checksum value
+/// means that the transmitter generated no checksum").
+fn zero_checksum_field(bytes: &[u8]) -> bool {
+    if bytes.len() < HEADER_LEN {
+        return false;
+    }
+    word(bytes[6], bytes[7]) == 0
+}
+
+/// A datagram from `source` that RFC 8200 8.1 has discarded and logged as
+/// an IPv6 zero checksum: over IPv6, with a whole header whose Checksum
+/// field is zero.
+fn ipv6_zero_checksum(source: &Address, bytes: &[u8]) -> bool {
+    if source.is_v4() {
+        return false;
+    }
+    zero_checksum_field(bytes)
+}
+
 /// The header of a datagram: `Short` below 8 octets, `BadLength` for a
 /// Length below 8 (RFC 768 Fields).
 fn header(bytes: &[u8]) -> Result<udp::Header, DropReason> {
@@ -511,6 +552,7 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
             port_key,
             next_ephemeral,
             inboxes: core::array::from_fn(|_| Queue::new()),
+            full: 0,
             answer: None,
             pending: None,
             verdict: None,
@@ -568,29 +610,38 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         self.answer.is_none()
     }
 
-    /// Whether an input from IP can be taken: no verdict waits.
+    /// Whether an input from IP can be taken: no verdict waits, and no
+    /// binding holds `report_capacity` unread reports (RFC 1122 4.1.3.3:
+    /// an ICMP error is taken only when it can be passed up).
     const fn ip_room(&self) -> bool {
-        self.verdict.is_none()
+        if self.verdict.is_some() {
+            return false;
+        }
+        self.full == 0
     }
 
     /// Validation of a datagram from IP, with the first failing reason.
+    /// RFC 8200 8.1: an IPv6 datagram with a whole header and a zero
+    /// Checksum field is discarded and counted as `Ipv6ZeroChecksum`
+    /// whatever else is wrong with it, so the error is logged for every
+    /// such datagram.
     fn validate(&self, p: &Datagram<B>) -> Result<udp::Header, DropReason> {
         if !same_family(&p.source, &p.destination) {
             return Err(DropReason::FamilyMismatch);
         }
+        let bytes = p.bytes.as_ref();
+        if ipv6_zero_checksum(&p.source, bytes) {
+            return Err(DropReason::Ipv6ZeroChecksum);
+        }
         if p.source.is_group() {
             return Err(DropReason::InvalidSource);
         }
-        let bytes = p.bytes.as_ref();
         let found = header(bytes)?;
         let length = usize::from(found.length.get());
         if bytes.len() < length {
             return Err(DropReason::BadLength);
         }
         if found.checksum.get() == 0 {
-            if !p.source.is_v4() {
-                return Err(DropReason::Ipv6ZeroChecksum);
-            }
             if self.config.require_checksum {
                 return Err(DropReason::NoChecksum);
             }
@@ -683,7 +734,10 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
 
     /// RFC 1122 4.1.3.3: an ICMP error goes up to the endpoint that sent the
     /// original datagram. Reports have their own room, so unread datagrams
-    /// never block one. RFC 6633 5: Source Quench is discarded.
+    /// never block one, and the error is taken from IP only when every
+    /// binding has room for one more (`ip_room`), so none is discarded for
+    /// want of room. A binding that reaches `report_capacity` counts as
+    /// full. RFC 6633 5: Source Quench is discarded.
     fn receive_icmp(&mut self, e: IcmpError<B>) {
         if e.is_source_quench() {
             return self.drop(DropReason::SourceQuench);
@@ -697,14 +751,6 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         let Some(at) = self.bindings.lookup(&e.local_address, local_port) else {
             return self.drop(DropReason::IcmpNoPort);
         };
-        let report_capacity = self.config.report_capacity;
-        let Some(counts) = self.bindings.get(at) else {
-            return;
-        };
-        let reports = counts.reports;
-        if reports >= report_capacity {
-            return self.drop(DropReason::Full);
-        }
         let report = IcmpReport {
             error: e,
             local_port,
@@ -715,9 +761,32 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
                 if let Some(counts) = self.bindings.get_mut(at) {
                     counts.reports += 1;
                 }
+                if self.row_full(at) {
+                    self.full += 1;
+                }
             }
             Err(_) => self.drop(DropReason::Full),
         }
+    }
+
+    /// A report leaves row `at`: its count goes down, and a row that was
+    /// full no longer is.
+    const fn report_read(&mut self, at: usize) {
+        let was_full = self.row_full(at);
+        if let Some(counts) = self.bindings.get_mut(at) {
+            counts.reports -= 1;
+        }
+        if was_full {
+            self.full -= 1;
+        }
+    }
+
+    /// Whether row `at` holds `report_capacity` unread reports.
+    const fn row_full(&self, at: usize) -> bool {
+        let Some(counts) = self.bindings.get(at) else {
+            return false;
+        };
+        counts.reports == self.config.report_capacity
     }
 
     /// A datagram leaves its verdict for IP; an ICMP error leaves none.
@@ -803,11 +872,16 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         });
     }
 
-    /// Unbinding discards what the binding still holds, in place.
+    /// Unbinding discards what the binding still holds, in place; a full
+    /// row no longer counts.
     fn unbind(&mut self, b: Binding) {
         if let Some(at) = self.bindings.find(&b) {
+            let was_full = self.row_full(at);
             let _ = self.bindings.remove(at);
             clear(&mut self.inboxes[at]);
+            if was_full {
+                self.full -= 1;
+            }
         }
     }
 
@@ -994,20 +1068,11 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         let Some(at) = self.bindings.find(b) else {
             return None;
         };
-        let (octets, reports, value) = match self.inboxes[at].front_mut() {
-            Some(delivery) => {
-                let (octets, reports) = match delivery {
-                    Delivery::Datagram(r) => (r.data.end - r.data.start + HEADER_LEN, 0),
-                    Delivery::IcmpError(_) => (0, 1),
-                };
-                (octets, reports, f(delivery))
-            }
+        let (charge, value) = match self.inboxes[at].front_mut() {
+            Some(delivery) => (charge(delivery), f(delivery)),
             None => return None,
         };
-        if let Some(counts) = self.bindings.get_mut(at) {
-            counts.used -= octets;
-            counts.reports -= reports;
-        }
+        self.refund(at, charge);
         self.inboxes[at].discard();
         Some(value)
     }
@@ -1017,13 +1082,20 @@ impl<P: Ip, B: AsRef<[u8]>, const N: usize, const M: usize> Udp<P, B, N, M> {
         let Some(delivery) = self.inboxes[at].pop() else {
             return None;
         };
-        if let Some(counts) = self.bindings.get_mut(at) {
-            match &delivery {
-                Delivery::Datagram(r) => counts.used -= r.data.end - r.data.start + HEADER_LEN,
-                Delivery::IcmpError(_) => counts.reports -= 1,
-            }
-        }
+        self.refund(at, charge(&delivery));
         Some(delivery)
+    }
+
+    /// Row `at` gives back what a delivery read from it took.
+    const fn refund(&mut self, at: usize, charge: Charge) {
+        match charge {
+            Charge::Octets(octets) => {
+                if let Some(counts) = self.bindings.get_mut(at) {
+                    counts.used -= octets;
+                }
+            }
+            Charge::Report => self.report_read(at),
+        }
     }
 }
 

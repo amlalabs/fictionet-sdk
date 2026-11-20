@@ -1,7 +1,6 @@
 module
 
-public import FictionetProtoJose.Groups.jwk_decode_jwk
-public import FictionetProtoJose.Groups.jwk_decode_public_jwk
+public import FictionetProtoJose.Groups.jwk_key_use
 public import JoseBase64
 public import JoseCompactDecode
 public import JoseIndexedHeader

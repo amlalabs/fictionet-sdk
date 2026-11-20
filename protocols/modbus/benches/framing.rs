@@ -621,13 +621,11 @@ const RESPONSES: &[Case<ReadFunction>] = &[
         input: || vec![131, 6],
         ok: true,
     },
-    // [TCP] 4.4.1.3: every exception code is a positive confirmation, the
-    // file-only Memory Parity Error included.
     Case {
-        name: "read memory parity exception reply",
+        name: "refuse file-only exception reply",
         param: ReadFunction::HoldingRegisters,
         input: || vec![131, 8],
-        ok: true,
+        ok: false,
     },
     Case {
         name: "refuse empty reply",

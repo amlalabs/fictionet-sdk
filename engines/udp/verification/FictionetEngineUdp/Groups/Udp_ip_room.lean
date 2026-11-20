@@ -29,6 +29,9 @@ def Udp.ip_room
   (self : Udp P B N M) :
   Result Bool
   := do
-  ok (core.option.Option.is_none self.verdict)
+  let b := core.option.Option.is_some self.verdict
+  if b
+  then ok false
+  else ok (self.full = 0#usize)
 
 end fictionet_engine_udp

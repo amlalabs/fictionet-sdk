@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
-public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
+public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Ring_pop
@@ -107,11 +107,11 @@ def step.Ssh.on_answer_request
               if ok1
               then
                 let (_, r) ←
-                  ring.Ring.push self1.ready (types.Msg.ChannelSuccess peer)
+                  ring.Ring.push self1.ready (types.Ready.Success peer)
                 ok (step.Observation.None, { self1 with ready := r })
               else
                 let (_, r) ←
-                  ring.Ring.push self1.ready (types.Msg.ChannelFailure peer)
+                  ring.Ring.push self1.ready (types.Ready.Failure peer)
                 ok (step.Observation.None, { self1 with ready := r })
             else ok (step.Observation.None, self1)
       else ok (step.Observation.Refused, self)

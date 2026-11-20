@@ -11,6 +11,9 @@ def source (T : Type) : Source (List T) T where
     | x :: rest => ok (some x, rest)
   ready := Source.ready.default T
   skip := Source.skip.default T
+  front xs := ok xs.head?
+  discard xs := ok xs.tail
+  octets := Source.octets.default T
 
 def fifo (T : Type) : Outlet (List T) T where
   K := Nat
@@ -25,11 +28,15 @@ def fifo (T : Type) : Outlet (List T) T where
   none_same := by rintro _ _ ⟨rfl, rfl⟩; simp
 
 theorem source_fifo (T : Type) : SourceRefines (source T) (fifo T) Eq := by
-  refine ⟨?_, ready_default rfl rfl⟩
-  rintro xs _ rfl
-  cases xs with
-  | nil => exact ⟨none, [], [], rfl, ⟨rfl, rfl⟩, rfl⟩
-  | cons x xs => exact ⟨some x, xs, xs, rfl, rfl, rfl⟩
+  refine ⟨?_, ready_default rfl rfl, ?_⟩
+  · rintro xs _ rfl
+    cases xs with
+    | nil => exact ⟨none, [], [], rfl, ⟨rfl, rfl⟩, rfl⟩
+    | cons x xs => exact ⟨some x, xs, xs, rfl, rfl, rfl⟩
+  · rintro xs _ rfl
+    cases xs with
+    | nil => exact ⟨none, [], rfl, rfl, rfl⟩
+    | cons x xs => exact ⟨some x, xs, rfl, rfl, rfl⟩
 
 theorem fifo_suffix {start xs rest : List T} (h : Gives (fifo T).give start xs rest) :
     start = xs ++ rest := by

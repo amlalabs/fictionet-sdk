@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetEngineSsh.Groups.world_Accounts
-public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
+public import FictionetEngineSsh.Groups.types_Ready
 public import FictionetEngineSsh.Groups.ring_Slab
 public import FictionetEngineSsh.Groups.ring_Ring
 public import FictionetEngineSsh.Groups.engine_PendingRequest
@@ -34,11 +34,9 @@ namespace fictionet_engine_ssh
     Source: 'engines/ssh/src/connection.rs' -/
 @[rust_loop]
 def connection.Ssh.close_channel_loop
-  {B : Type _} {Clause1_Num : Type _} (r : ring.Ring (types.Msg B Clause1_Num))
-  (s : ring.Slab (engine.Channel B)) (pos : Std.Usize) (peer : Std.U32)
-  (more : Bool) :
-  Result ((ring.Ring (types.Msg B Clause1_Num)) × (ring.Slab (engine.Channel
-    B)))
+  {B : Type _} (r : ring.Ring types.Ready) (s : ring.Slab (engine.Channel B))
+  (pos : Std.Usize) (peer : Std.U32) (more : Bool) :
+  Result ((ring.Ring types.Ready) × (ring.Slab (engine.Channel B)))
   := do
   if more
   then
@@ -57,9 +55,9 @@ def connection.Ssh.close_channel_loop
     | some q =>
       if q.want_reply
       then
-        let m ← connection.request_reply B Clause1_Num peer false
-        let (_, r1) ← ring.Ring.push r m
-        connection.Ssh.close_channel_loop r1 s1 pos peer more
+        let r1 ← connection.request_reply peer false
+        let (_, r2) ← ring.Ring.push r r1
+        connection.Ssh.close_channel_loop r2 s1 pos peer more
       else connection.Ssh.close_channel_loop r s1 pos peer more
   else ok (r, s)
 partial_fixpoint
@@ -85,7 +83,7 @@ def connection.Ssh.close_channel
     if ch.closing
     then ok { self with ready := r, channels := s1 }
     else
-      let (_, r1) ← ring.Ring.push r (types.Msg.ChannelClose ch.peer)
+      let (_, r1) ← ring.Ring.push r (types.Ready.Close ch.peer)
       ok { self with ready := r1, channels := s1 }
 
 end fictionet_engine_ssh

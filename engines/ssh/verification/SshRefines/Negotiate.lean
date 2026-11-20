@@ -184,16 +184,12 @@ theorem kex_of_is_some (sl : Slice Std.U8) :
 def admitted : engine.Admit → Ssh.Bytes → Bool
   | .Any => fun _ => true
   | .HostKey => fun a => decide (a ∈ Ssh.signingKeyAlgs)
-  | .Dh => fun a => (Ssh.dhGroupOf a).isSome
 
 theorem admits_spec (keep : engine.Admit) (sl : Slice Std.U8) :
     engine.admits keep sl = ok (admitted keep (sliceBytes sl)) := by
   cases keep
   · rfl
   · simp [engine.admits, is_signing_key_spec, admitted]
-  · obtain ⟨o, h, hv⟩ := kex_of_is_some sl
-    simp only [engine.admits, h, bind_ok, admitted, ← hv]
-    rfl
 
 /-- The first element with a property is the one at the first index with it. -/
 theorem find_findIdx {α : Type} (l : List α) (p : α → Bool) :
@@ -328,32 +324,46 @@ theorem pick_spec (laws : Laws bi wi ai m c w) (client server : alloc.vec.Vec B)
 
 theorem filter_any (l : List Ssh.Bytes) : l.filter (admitted .Any) = l := List.filter_true l
 
-/-- RFC 4253 section 7.1: the engine's negotiation is the spec's, both ways:
-it fails exactly when a category has no common admitted algorithm, and
-otherwise picks the spec's algorithms. -/
+/-- RFC 4253 section 7.1, RFC 8308 section 2.2: the engine's negotiation is
+the spec's, both ways: it fails exactly when a category has no common
+admitted algorithm or the client's first common key exchange name is not a
+DH method, and otherwise picks the spec's algorithms. -/
 theorem negotiate_spec (laws : Laws bi wi ai m c w) (k o : types.KexInit B) :
     ∃ r, engine.negotiate bi.corecloneCloneInst bi.coreconvertAsRefSelfSliceU8Inst k o = ok r ∧
       r.map (negotiated m) = SshSpec.negotiate (kex m k) (kex m o) := by
   obtain ⟨_, h, hc, hh, hv⟩ := pick_spec laws k.host_key o.host_key .HostKey
-  obtain ⟨_, x, xc, xh, xv⟩ := pick_spec laws k.kex o.kex .Dh
+  obtain ⟨_, x, xc, xh, xv⟩ := pick_spec laws k.kex o.kex .Any
   obtain ⟨_, e1, e1c, e1h, e1v⟩ := pick_spec laws k.enc_c2s o.enc_c2s .Any
   obtain ⟨_, e2, e2c, e2h, e2v⟩ := pick_spec laws k.enc_s2c o.enc_s2c .Any
   obtain ⟨_, m1, m1c, m1h, m1v⟩ := pick_spec laws k.mac_c2s o.mac_c2s .Any
   obtain ⟨_, m2, m2c, m2h, m2v⟩ := pick_spec laws k.mac_s2c o.mac_s2c .Any
   obtain ⟨_, c1, c1c, c1h, c1v⟩ := pick_spec laws k.comp_c2s o.comp_c2s .Any
   obtain ⟨_, c2, c2c, c2h, c2v⟩ := pick_spec laws k.comp_s2c o.comp_s2c .Any
-  simp only [filter_any] at e1v e2v m1v m2v c1v c2v
-  unfold engine.negotiate
-  simp only [hc, hh, xc, xh, e1c, e1h, e2c, e2h, m1c, m1h, m2c, m2h, c1c, c1h, c2c, c2h, bind_ok]
-  unfold SshSpec.negotiate SshSpec.firstCommon
-  simp only [kex]
+  simp only [filter_any] at xv e1v e2v m1v m2v c1v c2v
   have hostF : (k.host_key.val.map m.bytes).filter (· ∈ Ssh.signingKeyAlgs) =
       (k.host_key.val.map m.bytes).filter (admitted .HostKey) := rfl
-  have kexF : (k.kex.val.map m.bytes).filter (fun a => (Ssh.dhGroupOf a).isSome) =
-      (k.kex.val.map m.bytes).filter (admitted .Dh) := rfl
-  rw [hostF, kexF, ← hv, ← xv, ← e1v, ← e2v, ← m1v, ← m2v, ← c1v, ← c2v]
-  cases h <;> cases x <;> cases e1 <;> cases e2 <;> cases m1 <;> cases m2 <;> cases c1 <;>
-    cases c2 <;> simp [negotiated]
+  cases x with
+  | none =>
+    unfold engine.negotiate
+    simp only [hc, hh, xc, xh, bind_ok]
+    unfold SshSpec.negotiate SshSpec.firstCommon
+    simp only [kex]
+    rw [hostF, ← hv, ← xv]
+    cases h <;> simp
+  | some kx =>
+    obtain ⟨sl, hsl, hslv⟩ := as_ref_bytes laws kx
+    obtain ⟨ko, hko, hkov⟩ := kex_of_is_some sl
+    rw [hslv] at hkov
+    unfold engine.negotiate
+    simp only [hc, hh, xc, xh, hsl, hko, e1c, e1h, e2c, e2h, m1c, m1h, m2c, m2h, c1c, c1h, c2c,
+      c2h, bind_ok]
+    unfold SshSpec.negotiate SshSpec.firstCommon
+    simp only [kex]
+    rw [hostF, ← hv, ← xv, ← e1v, ← e2v, ← m1v, ← m2v, ← c1v, ← c2v]
+    cases h <;> cases ko <;> cases e1 <;> cases e2 <;> cases m1 <;> cases m2 <;> cases c1 <;>
+      cases c2 <;>
+      simp [negotiated, Option.filter, core.option.Option.is_none, ← hkov]
+
 
 /-- Two name-lists start with the same name. -/
 theorem same_first_spec (laws : Laws bi wi ai m c w) (a b : Slice B) :

@@ -10,6 +10,7 @@ public import FictionetEngineUdp.Groups.Datagram
 public import FictionetEngineUdp.Groups.Udp
 public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.header
+public import FictionetEngineUdp.Groups.ipv6_zero_checksum
 public import FictionetEngineUdp.Groups.checksum
 public import FictionetEngineUdp.Groups.same_family
 @[expose] public section
@@ -41,49 +42,49 @@ def Udp.validate
   let b ← same_family p.source p.destination
   if b
   then
-    let b1 ← fictionet_core.endpoints.Address.is_group p.source
+    let bytes ← coreconvertAsRefBSliceU8Inst.as_ref p.bytes
+    let b1 ← ipv6_zero_checksum p.source bytes
     if b1
-    then ok (core.result.Result.Err DropReason.InvalidSource)
+    then ok (core.result.Result.Err DropReason.Ipv6ZeroChecksum)
     else
-      let bytes ← coreconvertAsRefBSliceU8Inst.as_ref p.bytes
-      let r ← header bytes
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let i ← fictionet_pz.byteorder.U16.get val.length
-        let length ← lift (core.convert.num.FromUsizeU16.from i)
-        let i1 := Slice.len bytes
-        if i1 < length
-        then ok (core.result.Result.Err DropReason.BadLength)
-        else
-          let i2 ← fictionet_pz.byteorder.U16.get val.checksum
-          if i2 = 0#u16
-          then
-            let b2 ← fictionet_core.endpoints.Address.is_v4 p.source
-            if b2
+      let b2 ← fictionet_core.endpoints.Address.is_group p.source
+      if b2
+      then ok (core.result.Result.Err DropReason.InvalidSource)
+      else
+        let r ← header bytes
+        let cf ← core.result.Result.Insts.CoreOpsTry.branch r
+        match cf with
+        | core.ops.control_flow.ControlFlow.Continue val =>
+          let i ← fictionet_pz.byteorder.U16.get val.length
+          let length ← lift (core.convert.num.FromUsizeU16.from i)
+          let i1 := Slice.len bytes
+          if i1 < length
+          then ok (core.result.Result.Err DropReason.BadLength)
+          else
+            let i2 ← fictionet_pz.byteorder.U16.get val.checksum
+            if i2 = 0#u16
             then
               if self.config.require_checksum
               then ok (core.result.Result.Err DropReason.NoChecksum)
               else ok (core.result.Result.Ok val)
-            else ok (core.result.Result.Err DropReason.Ipv6ZeroChecksum)
-          else
-            let data ←
-              core.slice.index.Slice.index
-                (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
-                {
-                  start := fictionet_proto_udp.udp.HEADER_LEN,
-                  «end» := length
-                }
-            let i3 ← fictionet_pz.byteorder.U16.get val.source
-            let i4 ← fictionet_pz.byteorder.U16.get val.destination
-            let i5 ← checksum p.source p.destination (i3, i4) i i2 data
-            if i5 = 0#u16
-            then ok (core.result.Result.Ok val)
-            else ok (core.result.Result.Err DropReason.BadChecksum)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-          fictionet_proto_udp.udp.Header (core.convert.FromSame DropReason)
-          residual
+            else
+              let data ←
+                core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
+                  {
+                    start := fictionet_proto_udp.udp.HEADER_LEN,
+                    «end» := length
+                  }
+              let i3 ← fictionet_pz.byteorder.U16.get val.source
+              let i4 ← fictionet_pz.byteorder.U16.get val.destination
+              let i5 ← checksum p.source p.destination (i3, i4) i i2 data
+              if i5 = 0#u16
+              then ok (core.result.Result.Ok val)
+              else ok (core.result.Result.Err DropReason.BadChecksum)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+            fictionet_proto_udp.udp.Header (core.convert.FromSame DropReason)
+            residual
   else ok (core.result.Result.Err DropReason.FamilyMismatch)
 
 end fictionet_engine_udp

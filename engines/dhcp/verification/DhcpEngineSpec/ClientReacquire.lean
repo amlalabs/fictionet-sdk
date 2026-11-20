@@ -27,9 +27,20 @@ theorem fresh_allocation_clears_invalidation (c : ClientConfig) (s : ClientState
     (bindClient c s l).rebootRejected = false := by
   simp only [bindClient]
 
+/-- The DHCPOFFER of 192.0.2.10 from 192.0.2.1 that the client selected. -/
+def offerPayload : Dhcp.Bytes :=
+  Satisfiable.ethernetPayload 2 false [192, 0, 2, 10]
+    [53, 1, 2, 54, 4, 192, 0, 2, 1, 51, 4, 0, 0, 0, 1, 255]
+
+def offerWire : Dhcp.Message :=
+  ((Dhcp.decode offerPayload).toOption.getD ⟨Dhcp.Examples.discoverMessage, [], []⟩).msg
+
+/-- REQUESTING the selected offer's address, which an earlier reboot NAK
+put on the no-reuse list. -/
 def protocolRequesting : Dhcp.ClientState :=
   { oneSecondRebooting with
     phase := .requesting
+    chosen := some offerWire
     noReuse := [oneSecondProtocolLease.addr] }
 
 def protocolBound : Dhcp.ClientState :=
@@ -42,15 +53,14 @@ def protocolBound : Dhcp.ClientState :=
 theorem protocol_accepts_reallocation :
     Dhcp.ClientStepOk 1 [2, 0, 0, 0, 0, 1] none protocolRequesting
       (.recv oneSecondWire false 0) protocolBound [] := by
-  refine ⟨?_, ?_, ?_, ?_⟩
+  refine ⟨?_, ⟨rfl, rfl⟩, ?_, ?_, ?_⟩
   · refine Dhcp.ClientStep.ackBound protocolRequesting oneSecondWire 0
       oneSecondProtocolLease (.inl rfl) ?_ (by decide +kernel)
-      (one_second_protocol_lease 0) (by decide) ?_
+      ⟨one_second_protocol_lease, by decide +kernel⟩ (by decide) ?_
     · refine ⟨by decide +kernel, by decide +kernel, ?_⟩
-      intro id present
       have absent : oneSecondWire.opts 61 = none := by decide +kernel
-      rw [absent] at present
-      cases present
+      rw [absent]
+      exact ⟨by decide +kernel, by decide +kernel⟩
     · intro impossible
       cases impossible
   · intro lease time usingAddress

@@ -1,6 +1,6 @@
 module
 
-public import FictionetProtoJose.Groups.jwt_parse_claims
+public import FictionetProtoJose.Groups.jwt_audience
 public import FictionetProtoJose.Groups.indexed_IndexedObject
 public import JoseHeaderCodec
 

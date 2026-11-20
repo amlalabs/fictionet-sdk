@@ -57,13 +57,15 @@ def auth.Ssh.service_request
         let s ← worldBytesInst.coreconvertAsRefSelfSliceU8Inst.as_ref label
         let userauth ← names.is_userauth s
         let t ← worldBytesInst.corecloneCloneInst.clone label
-        let (_, r) ← ring.Ring.push self.ready (types.Msg.ServiceAccept t)
+        let self1 ←
+          engine.Ssh.hold worldBytesInst worldWorldInst worldAccountsInst
+            { self with service := (some t) } (types.Msg.ServiceAccept t)
         if userauth
-        then ok { self with ready := r, service := (some t) }
+        then ok self1
         else
-          let (_, r1) ←
-            ring.Ring.push self.notices (types.Notice.ServiceStarted label)
-          ok { self with ready := r, notices := r1, service := (some t) }
+          let (_, r) ←
+            ring.Ring.push self1.notices (types.Notice.ServiceStarted label)
+          ok { self1 with notices := r }
       else
         engine.Ssh.disconnect worldBytesInst worldWorldInst worldAccountsInst
           self engine.SERVICE_NOT_AVAILABLE
