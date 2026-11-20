@@ -5,6 +5,7 @@ public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_ReadArray
 public import FictionetCodec.Groups.parse_Span_len
+public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Header
 public import FictionetProtoDns.Groups.dns_message_Section
@@ -48,28 +49,21 @@ def dns_message.ReadMessage.fixed_done
     | dns_message.Stage.Done => ok (dns_message.Stage.Done, false)
   if b
   then
-    let o ←
-      dns_message.Header.Insts.Fictionet_codecLayoutLayoutAHeaderErrorRecordHeaderErrorSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe2Error.read
-        fixed
-    match o with
-    | none =>
-      let e ←
-        core.convert.IntoFrom.into dns_message.Error.Insts.CoreConvertFromFlaw
-          fictionet_codec.error.Flaw.Cut
-      ok (core.result.Result.Err e, { self with stage := s })
-    | some p =>
+    let r ←
+      dns_message.Header.Insts.Fictionet_pzFromBytes.read_from_prefix fixed
+    match r with
+    | core.result.Result.Ok p =>
       let (header, _) := p
+      let i ← fictionet_pz.byteorder.U16.get header.questions
+      let i1 ← fictionet_pz.byteorder.U16.get header.answers
+      let i2 ← fictionet_pz.byteorder.U16.get header.authorities
+      let i3 ← fictionet_pz.byteorder.U16.get header.additionals
       let self1 ←
         dns_message.ReadMessage.advance
           {
             self
               with
-              stage := s,
-              counts :=
-                (Array.make 4#usize [
-                  header.questions, header.answers, header.authorities,
-                  header.additionals
-                  ])
+              stage := s, counts := (Array.make 4#usize [ i, i1, i2, i3 ])
           }
       let (s1, b1) ←
         match self1.stage with
@@ -106,6 +100,11 @@ def dns_message.ReadMessage.fixed_done
                   (dns_message.Event.Header
                   header))))
           })
+    | core.result.Result.Err _ =>
+      let e ←
+        core.convert.IntoFrom.into dns_message.Error.Insts.CoreConvertFromFlaw
+          fictionet_codec.error.Flaw.Cut
+      ok (core.result.Result.Err e, { self with stage := s })
   else
     let b1 ←
       match s with

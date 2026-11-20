@@ -16,3 +16,7 @@ package dnsWireProofs where
 
 -- The translated receiver reads SRV by its spec layout (RFC 2782, RFC 3597 4).
 @[default_target] lean_lib DnsSrvReceive
+
+-- The translated TCP frame and EDNS option readers against the spec (RFC 1035
+-- 4.2.2, RFC 7766 8, RFC 6891 6.1.2).
+@[default_target] lean_lib DnsFraming
