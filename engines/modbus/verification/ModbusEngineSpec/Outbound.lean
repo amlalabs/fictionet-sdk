@@ -82,7 +82,7 @@ theorem outWire_bytes {out : TcpOutput} (h : OutWire out) : ∃ w, OutboundBytes
       obtain ⟨q, hq, hw⟩ := hr
       let b := encodeNormal r.toWire
       have hc := canonical_answers q hq r hw
-      have hl := Modbus.Interface.decodeResponse_length (encodes_normal q hq r hw)
+      have hl := Modbus.Interface.decodeResponse_length (encodes_normal q hq r hw).1
       refine ⟨Modbus.encodeAdu (TcpOutput.adu (.response slot conn env) b), b, ?_,
         adu_wellFormed _ b hl.1 hl.2, rfl⟩
       simp only [OutboundPdu, hp]

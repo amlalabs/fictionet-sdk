@@ -3,9 +3,8 @@
 
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::layout::Int;
-use fictionet_codec::parse::{Be, Borrowed, Bytewise, Seq, Span, byte_at, last_byte, rest};
-use fictionet_codec::{Fed, Layout, Parse, layout};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::parse::{Be, Seq, Span, byte_at, last_byte, rest};
+use fictionet_codec::{Layout, layout};
 
 /// The mandatory Modbus TCP service port.
 pub const PORT: u16 = 502;
@@ -43,15 +42,9 @@ pub enum Frame {
 /// An impossible length is refused as soon as the seven header bytes exist.
 /// A nonzero protocol identifier does not change the stream boundary.
 pub fn frame(bytes: &[u8]) -> Frame {
-    if bytes.len() < HEADER_LEN {
-        return Frame::NeedMore;
-    }
-    let mut parser = Header::parser();
-    let mut input = Piece::new(Borrowed(bytes));
-    parser.step(Time(0), &mut input);
-    match parser.next() {
-        Some(Ok(Fed::Last(header))) => frame_header(header, bytes.len()),
-        _ => Frame::NeedMore,
+    match Header::read(bytes) {
+        Some((header, _)) => frame_header(header, bytes.len()),
+        None => Frame::NeedMore,
     }
 }
 
@@ -165,11 +158,8 @@ pub fn read_single_write(
     if data.len() != 4 {
         return Err(SingleWriteError::LengthMismatch);
     }
-    let mut parser = ReadRange::parser();
-    let mut input = Piece::new(Borrowed(data));
-    parser.step(Time(0), &mut input);
-    match parser.next() {
-        Some(Ok(Fed::Last(write))) => match function {
+    match ReadRange::read(data) {
+        Some((write, _)) => match function {
             SingleWriteFunction::Coil => {
                 if write.quantity == 0xFF00 {
                     Ok(SingleWriteRequest::Coil {
@@ -190,7 +180,7 @@ pub fn read_single_write(
                 value: write.quantity,
             }),
         },
-        _ => Err(SingleWriteError::LengthMismatch),
+        None => Err(SingleWriteError::LengthMismatch),
     }
 }
 
@@ -217,12 +207,9 @@ pub fn read_mask_write(data: &[u8]) -> Result<MaskWrite, MaskWriteError> {
     if data.len() != 6 {
         return Err(MaskWriteError::LengthMismatch);
     }
-    let mut parser = MaskWrite::parser();
-    let mut input = Piece::new(Borrowed(data));
-    parser.step(Time(0), &mut input);
-    match parser.next() {
-        Some(Ok(Fed::Last(write))) => Ok(write),
-        _ => Err(MaskWriteError::LengthMismatch),
+    match MaskWrite::read(data) {
+        Some((write, _)) => Ok(write),
+        None => Err(MaskWriteError::LengthMismatch),
     }
 }
 
@@ -262,15 +249,12 @@ pub enum FileReadError {
     AddressOutOfRange,
 }
 
-/// The shared byte driver visits each sub-request once. Address errors
-/// remain deferred until every response-size check has completed.
+/// The checks of the sub-requests, each visited once, in order. Address
+/// errors remain deferred until every response-size check has completed.
 struct FileReadScan {
-    part: <FileReadSub as Layout<'static>>::Parser,
-    left: usize,
     response_left: u16,
     response_too_long: bool,
     address_ok: bool,
-    layout_ok: bool,
 }
 
 impl FileReadScan {
@@ -286,28 +270,6 @@ impl FileReadScan {
             & (sub.file != 0)
             & (sub.record <= 9999)
             & (sub.record as u32 + sub.quantity as u32 <= 10000);
-    }
-}
-
-impl Bytewise for FileReadScan {
-    fn full(&self) -> bool {
-        self.left == 0
-    }
-
-    fn byte(&mut self, byte: u8) {
-        if self.left == 0 {
-            return;
-        }
-        self.left -= 1;
-        self.part.byte(byte);
-        match self.part.next() {
-            Some(Ok(Fed::Last(sub))) => {
-                self.account(sub);
-                self.part.reset();
-            }
-            None => {}
-            _ => self.layout_ok = false,
-        }
     }
 }
 
@@ -335,16 +297,24 @@ pub fn read_file_request(data: &[u8]) -> Result<Span, FileReadError> {
         return Err(FileReadError::ByteCountOutOfRange);
     }
     let mut scan = FileReadScan {
-        part: FileReadSub::parser(),
-        left: count as usize,
         response_left: 245,
         response_too_long: false,
         address_ok: true,
-        layout_ok: true,
     };
-    let mut input = Piece::new(Borrowed(rest(data, 1)));
-    fictionet_codec::parse::pull(&mut scan, Time(0), &mut input);
-    if !scan.layout_ok {
+    // The byte count is a multiple of seven, so each read below holds a
+    // whole sub-request.
+    let mut at = 1;
+    let mut whole = true;
+    while whole && at < data.len() {
+        match FileReadSub::read(rest(data, at)) {
+            Some((sub, size)) => {
+                scan.account(sub);
+                at += size;
+            }
+            None => whole = false,
+        }
+    }
+    if !whole {
         return Err(FileReadError::LengthMismatch);
     }
     if scan.response_too_long {
@@ -381,7 +351,7 @@ pub fn read_empty_request(
     if data.len() > MAX_PDU - 1 {
         return Err(EmptyRequestError::PduTooLong);
     }
-    if data.len() != 0 {
+    if !data.is_empty() {
         return Err(EmptyRequestError::LengthMismatch);
     }
     Ok(request)
@@ -401,12 +371,9 @@ pub fn read_fifo_request(data: &[u8]) -> Result<u16, FifoRequestError> {
     if data.len() != 2 {
         return Err(FifoRequestError::LengthMismatch);
     }
-    let mut parser = Int::<u16, Be>::parser();
-    let mut input = Piece::new(Borrowed(data));
-    parser.step(Time(0), &mut input);
-    match parser.next() {
-        Some(Ok(Fed::Last(pointer))) => Ok(pointer),
-        _ => Err(FifoRequestError::LengthMismatch),
+    match Int::<u16, Be>::read(data) {
+        Some((pointer, _)) => Ok(pointer),
+        None => Err(FifoRequestError::LengthMismatch),
     }
 }
 
@@ -560,7 +527,7 @@ fn diagnostic_data(
     end: usize,
 ) -> Result<DiagnosticRequest, DiagnosticRequestError> {
     if let DiagnosticSubfunction::ReturnQueryData = sub {
-        if data.len() % 2 == 0 {
+        if data.len().is_multiple_of(2) {
             return Ok(DiagnosticRequest::ReturnQueryData(Span { start: 2, end }));
         }
         return Err(DiagnosticRequestError::IllegalDiagnosticData(sub));
@@ -624,12 +591,9 @@ pub fn read_diagnostic_request(data: &[u8]) -> Result<DiagnosticRequest, Diagnos
     if data.len() < 2 {
         return Err(DiagnosticRequestError::LengthMismatch);
     }
-    let mut parser = Int::<u16, Be>::parser();
-    let mut input = Piece::new(Borrowed(data));
-    parser.step(Time(0), &mut input);
-    let code = match parser.next() {
-        Some(Ok(Fed::Last(code))) => code,
-        _ => return Err(DiagnosticRequestError::LengthMismatch),
+    let code = match Int::<u16, Be>::read(data) {
+        Some((code, _)) => code,
+        None => return Err(DiagnosticRequestError::LengthMismatch),
     };
     let sub = match diagnostic_subfunction(code) {
         Some(sub) => sub,
@@ -665,12 +629,9 @@ pub fn read_request(function: ReadFunction, data: &[u8]) -> Result<ReadRange, Re
     if data.len() != 4 {
         return Err(ReadError::LengthMismatch);
     }
-    let mut parser = ReadRange::parser();
-    let mut input = Piece::new(Borrowed(data));
-    parser.step(Time(0), &mut input);
-    match parser.next() {
-        Some(Ok(Fed::Last(range))) => validate_read(function, range),
-        _ => Err(ReadError::LengthMismatch),
+    match ReadRange::read(data) {
+        Some((range, _)) => validate_read(function, range),
+        None => Err(ReadError::LengthMismatch),
     }
 }
 
@@ -741,7 +702,7 @@ fn multiple_limit(function: MultipleWriteFunction) -> u16 {
 
 fn multiple_bytes(function: MultipleWriteFunction, quantity: u16) -> usize {
     match function {
-        MultipleWriteFunction::Coils => (quantity as usize + 7) / 8,
+        MultipleWriteFunction::Coils => (quantity as usize).div_ceil(8),
         MultipleWriteFunction::Registers => quantity as usize * 2,
     }
 }
@@ -792,13 +753,7 @@ pub fn read_multiple_write(
 /// The big endian address and quantity in the first four bytes of `data`;
 /// `None` when there are fewer.
 fn read_range(data: &[u8]) -> Option<ReadRange> {
-    let mut parser = ReadRange::parser();
-    let mut input = Piece::new(Borrowed(data));
-    parser.step(Time(0), &mut input);
-    match parser.next() {
-        Some(Ok(Fed::Last(range))) => Some(range),
-        _ => None,
-    }
+    ReadRange::read(data).map(|(range, _)| range)
 }
 
 /// Read/Write Multiple Registers data. `values` is the range of the
@@ -912,27 +867,15 @@ pub enum ResponseError {
     LengthMismatch,
     ByteCountMismatch,
     PaddingNotZero,
-    BadExceptionCode,
 }
 
 fn read_bytes(function: ReadFunction, quantity: u16) -> usize {
     match function {
-        ReadFunction::Coils => (quantity as usize + 7) / 8,
-        ReadFunction::DiscreteInputs => (quantity as usize + 7) / 8,
+        ReadFunction::Coils => (quantity as usize).div_ceil(8),
+        ReadFunction::DiscreteInputs => (quantity as usize).div_ceil(8),
         ReadFunction::HoldingRegisters => quantity as usize * 2,
         ReadFunction::InputRegisters => quantity as usize * 2,
     }
-}
-
-/// Read functions do not permit the file-only memory parity exception.
-fn read_exception_code(code: u8) -> bool {
-    if code == 0 {
-        return false;
-    }
-    if code <= 6 {
-        return true;
-    }
-    (code == 10) | (code == 11)
 }
 
 fn read_padding(function: ReadFunction, quantity: u16, bytes: &[u8]) -> bool {
@@ -977,15 +920,17 @@ fn read_normal(
 
 /// Decode a complete read response PDU against the request it answers.
 /// Invalid requests are rejected before inspecting a response. Exception
-/// replies must match the function, code policy and exact two-byte length.
+/// replies must match the function and be exactly two bytes. Every
+/// exception code is the server's exception ([TCP] 4.4.1.3: it "is given
+/// to the user application as a Positive Confirmation").
 pub fn read_response(
     function: ReadFunction,
     request: ReadRange,
     bytes: &[u8],
 ) -> Result<ReadResponse, ResponseError> {
-    if let Err(_) = validate_read(function, request) {
+    let Ok(_) = validate_read(function, request) else {
         return Err(ResponseError::InvalidRequest);
-    }
+    };
     let code = match byte_at(bytes, 0) {
         Some(code) => code,
         None => return Err(ResponseError::LengthMismatch),
@@ -1004,16 +949,10 @@ pub fn read_response(
         return Err(ResponseError::LengthMismatch);
     }
     match byte_at(bytes, 1) {
-        Some(exception) => {
-            if read_exception_code(exception) {
-                Ok(ReadResponse::Exception {
-                    function: code,
-                    code: exception,
-                })
-            } else {
-                Err(ResponseError::BadExceptionCode)
-            }
-        }
+        Some(exception) => Ok(ReadResponse::Exception {
+            function: code,
+            code: exception,
+        }),
         None => Err(ResponseError::LengthMismatch),
     }
 }
@@ -1338,7 +1277,7 @@ mod tests {
         ];
         for (function, max, max_bytes) in cases {
             let bytes_for = |q: u16| match function {
-                MultipleWriteFunction::Coils => (q as usize + 7) / 8,
+                MultipleWriteFunction::Coils => (q as usize).div_ceil(8),
                 MultipleWriteFunction::Registers => 2 * q as usize,
             };
             assert_eq!(bytes_for(max), max_bytes);
@@ -1543,20 +1482,18 @@ mod tests {
                 start: 0,
                 quantity: 1,
             };
+            // [TCP] 4.4.1.3: every two-byte exception reply is a positive
+            // confirmation, whatever its code.
             for exception in 0..=255 {
                 let result = read_response(function, request, &[code + 128, exception]);
-                let allowed = matches!(exception, 1..=6 | 10 | 11);
-                assert_eq!(result.is_ok(), allowed);
-                if allowed {
-                    let Ok(ReadResponse::Exception {
-                        function: f,
-                        code: c,
-                    }) = result
-                    else {
-                        panic!("an exception is distinct from a normal reply");
-                    };
-                    assert_eq!((f, c), (code + 128, exception));
-                }
+                let Ok(ReadResponse::Exception {
+                    function: f,
+                    code: c,
+                }) = result
+                else {
+                    panic!("an exception is distinct from a normal reply");
+                };
+                assert_eq!((f, c), (code + 128, exception));
             }
             assert!(matches!(
                 read_response(function, request, &[]),

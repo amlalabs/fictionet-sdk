@@ -26,7 +26,6 @@ def error : modbus.ResponseError → Modbus.ResponseError
   | .LengthMismatch => .lengthMismatch
   | .ByteCountMismatch => .byteCountMismatch
   | .PaddingNotZero => .paddingNotZero
-  | .BadExceptionCode => .badExceptionCode
 
 /-- Only field and span projections, including the packed representation
 of the values. Validation is performed by the translated decoder. -/
@@ -56,41 +55,14 @@ theorem read_bytes_spec (f : modbus.ReadFunction) (q : U16) :
   have hq := q.hmax
   cases f <;> unfold modbus.read_bytes <;> simp only [lift, bind_ok]
   all_goals first
-    | (obtain ⟨s, hs, hsv⟩ := Library.ok_of_spec (Usize.add_spec
-        (x := UScalar.cast .Usize q) (y := 7#usize) (by rw [hc]; scalar_tac))
-       obtain ⟨n, hn, hnv⟩ := Library.ok_of_spec (Usize.div_spec s (y := 8#usize) (by decide))
-       refine ⟨n, by rw [hs, bind_ok, hn], ?_⟩
-       simpa only [count, hc, UScalar.ofNatCore_val_eq, Nat.add_comm] using
-         hnv.trans (congrArg (· / 8) hsv))
+    | (obtain ⟨n, hn, hnv⟩ := Library.ok_of_spec (core.num.Usize.div_ceil.spec
+        (UScalar.cast .Usize q) 8#usize (by decide))
+       refine ⟨n, hn, ?_⟩
+       rw [hnv, hc, Nat.ceilDiv_eq_add_pred_div]
+       rfl)
     | (obtain ⟨n, hn, hnv⟩ := Library.ok_of_spec (Usize.mul_spec
         (x := UScalar.cast .Usize q) (y := 2#usize) (by rw [hc]; scalar_tac))
        exact ⟨n, hn, by simpa only [count, hc, UScalar.ofNatCore_val_eq] using hnv⟩)
-
-theorem read_exception_code_spec (code : U8) :
-    modbus.read_exception_code code = ok
-      (decide (code.val = 1 ∨ code.val = 2 ∨ code.val = 3 ∨ code.val = 4 ∨
-        code.val = 5 ∨ code.val = 6 ∨ code.val = 10 ∨ code.val = 11)) := by
-  unfold modbus.read_exception_code
-  by_cases hz : code = 0#u8
-  · simp [hz]
-  · have hzv : code.val ≠ 0 := by intro h; exact hz (UScalar.eq_of_val_eq h)
-    simp only [hz, ↓reduceIte]
-    by_cases hs : code ≤ 6#u8
-    · have hsv : code.val ≤ 6 := hs
-      simp only [hs, ↓reduceIte, ok.injEq]
-      symm
-      apply decide_eq_true
-      omega
-    · have hsv : ¬code.val ≤ 6 := hs
-      simp only [hs, ↓reduceIte, ok.injEq]
-      apply Bool.eq_iff_iff.mpr
-      simp only [Bool.or_eq_true, decide_eq_true_eq]
-      constructor
-      · rintro (h | h) <;> have := congrArg UScalar.val h <;> simp_all
-      · intro h
-        rcases h with h | h | h | h | h | h | h | h <;> try omega
-        · exact Or.inl (UScalar.eq_of_val_eq h)
-        · exact Or.inr (UScalar.eq_of_val_eq h)
 
 theorem read_padding_spec (f : modbus.ReadFunction) (q : U16) (bytes : Slice U8) :
     modbus.read_padding f q bytes = ok (padding f q.val bytes.val) := by
@@ -297,18 +269,6 @@ theorem request_valid (f : modbus.ReadFunction) (range : modbus.ReadRange) :
     simp [ModbusRead.view] at hv
     simp [← hv, heq]
 
-theorem exception_code_equiv (code : U8) :
-    decide (code.val = 1 ∨ code.val = 2 ∨ code.val = 3 ∨ code.val = 4 ∨
-      code.val = 5 ∨ code.val = 6 ∨ code.val = 10 ∨ code.val = 11) =
-      decide ((Modbus.ExceptionCode.ofByte? code).isSome ∧ code ≠ 8#u8) := by
-  have h8 : (code ≠ 8#u8) = (code.val ≠ 8) := by
-    apply propext
-    constructor
-    · intro h eq; exact h (UScalar.eq_of_val_eq eq)
-    · intro h eq; exact h (by simpa using congrArg UScalar.val eq)
-  simp [h8, Modbus.ExceptionCode.ofByte?]
-  split <;> simp_all
-
 theorem read_response_spec (f : modbus.ReadFunction) (range : modbus.ReadRange)
     (bytes : Slice U8) :
     ∃ r, modbus.read_response f range bytes = ok r ∧
@@ -423,46 +383,10 @@ theorem read_response_spec (f : modbus.ReadFunction) (range : modbus.ReadRange)
                   have hcheck : (bytes.len != 2#usize) = false := by simp [hlen2]
                   rw [hcheck, byte_at_spec]
                   have hbidx : bytes.val[(1#usize).val]? = some exception := by simp [hlist]
-                  simp only [hbidx, bind_ok, read_exception_code_spec]
-                  have hfile : (ModbusReadEmit.request f range).usesFileExceptions = false := by
-                    cases f <;> rfl
-                  by_cases hgood : decide (exception.val = 1 ∨ exception.val = 2 ∨
-                      exception.val = 3 ∨ exception.val = 4 ∨ exception.val = 5 ∨
-                      exception.val = 6 ∨ exception.val = 10 ∨ exception.val = 11) = true
-                  · simp only [hgood, ↓reduceIte]
-                    refine ⟨.Ok (.Exception code exception), rfl, ?_⟩
-                    have hbool : decide ((Modbus.ExceptionCode.ofByte? exception).isSome ∧
-                        exception ≠ 8#u8) = true := by
-                      rw [← exception_code_equiv]; exact hgood
-                    have hprop := decide_eq_true_eq.mp hbool
-                    have hgoal : (Modbus.ExceptionCode.ofByte? exception).isSome = true ∧
-                        ¬exception.val = (8#u8).val :=
-                      ⟨hprop.1, fun he => hprop.2 (UScalar.eq_of_val_eq he)⟩
-                    have hgoal' : (Modbus.ExceptionCode.ofByte? exception).isSome = true ∧
-                        ¬exception.val = 8 := by simpa using hgoal
-                    simp [view, reply, heval, hfile, Modbus.exceptionFunctionCode,
-                      Modbus.maxPduLength]
-                    exact ⟨hgoal'.1, hgoal'.2⟩
-                  · simp only [hgood]
-                    refine ⟨.Err .BadExceptionCode, rfl, ?_⟩
-                    have hprop : ¬((Modbus.ExceptionCode.ofByte? exception).isSome ∧
-                        exception ≠ 8#u8) := by
-                      intro hp
-                      have hb : decide ((Modbus.ExceptionCode.ofByte? exception).isSome ∧
-                          exception ≠ 8#u8) = true := by simp [hp]
-                      rw [← exception_code_equiv] at hb
-                      exact hgood hb
-                    have hgoal : ¬((Modbus.ExceptionCode.ofByte? exception).isSome = true ∧
-                        ¬exception.val = (8#u8).val) := by
-                      intro hp
-                      exact hprop ⟨hp.1, fun he => hp.2 (congrArg UScalar.val he)⟩
-                    have hgoal' : ¬((Modbus.ExceptionCode.ofByte? exception).isSome = true ∧
-                        ¬exception.val = 8) := by simpa using hgoal
-                    simp [view, error, heval, hfile, Modbus.exceptionFunctionCode,
-                      Modbus.maxPduLength]
-                    intro hs
-                    by_contra hn
-                    exact hgoal' ⟨hs, hn⟩
+                  simp only [hbidx, bind_ok]
+                  -- [TCP] 4.4.1.3: every code is the server's exception.
+                  refine ⟨.Ok (.Exception code exception), rfl, ?_⟩
+                  simp [view, reply, heval, Modbus.exceptionFunctionCode, Modbus.maxPduLength]
                 | cons x xs => simp at htwo
             · have hnative2 : bytes.len ≠ 2#usize := by
                 intro h
@@ -498,11 +422,9 @@ theorem error_clone (e : modbus.ResponseError) :
     modbus.ResponseError.Insts.CoreCloneClone.clone e = ok e := rfl
 
 #print axioms read_bytes_spec
-#print axioms read_exception_code_spec
 #print axioms read_padding_spec
 #print axioms read_normal_spec
 #print axioms request_valid
-#print axioms exception_code_equiv
 #print axioms read_response_spec
 
 end ModbusReadResponse

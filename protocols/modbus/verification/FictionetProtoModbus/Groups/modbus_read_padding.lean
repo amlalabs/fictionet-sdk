@@ -10,7 +10,6 @@ public import FictionetProtoModbus.Groups.modbus_read_code
 public import FictionetProtoModbus.Groups.modbus_ReadResponse
 public import FictionetProtoModbus.Groups.modbus_ResponseError
 public import FictionetProtoModbus.Groups.modbus_read_bytes
-public import FictionetProtoModbus.Groups.modbus_read_exception_code
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -128,14 +127,8 @@ def modbus.read_response
               | none =>
                 ok (core.result.Result.Err modbus.ResponseError.LengthMismatch)
               | some exception =>
-                let b ← modbus.read_exception_code exception
-                if b
-                then
-                  ok (core.result.Result.Ok (modbus.ReadResponse.Exception code
-                    exception))
-                else
-                  ok (core.result.Result.Err
-                    modbus.ResponseError.BadExceptionCode)
+                ok (core.result.Result.Ok (modbus.ReadResponse.Exception code
+                  exception))
   | core.result.Result.Err _ =>
     ok (core.result.Result.Err modbus.ResponseError.InvalidRequest)
 

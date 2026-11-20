@@ -63,9 +63,9 @@ def modbus.read_empty_request
   if i > i1
   then ok (core.result.Result.Err modbus.EmptyRequestError.PduTooLong)
   else
-    let i2 := Slice.len data
-    if i2 != 0#usize
-    then ok (core.result.Result.Err modbus.EmptyRequestError.LengthMismatch)
-    else ok (core.result.Result.Ok request)
+    let b ← core.slice.Slice.is_empty data
+    if b
+    then ok (core.result.Result.Ok request)
+    else ok (core.result.Result.Err modbus.EmptyRequestError.LengthMismatch)
 
 end fictionet_proto_modbus

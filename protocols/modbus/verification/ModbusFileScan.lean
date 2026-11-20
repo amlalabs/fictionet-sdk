@@ -16,7 +16,6 @@ state. The budget is reduced exactly when that sub-response fits; once
 overflow has been seen it remains recorded. -/
 theorem account_spec (s : modbus.FileReadScan) (sub : modbus.FileReadSub) :
     ∃ t, modbus.FileReadScan.account s sub = ok t ∧
-      t.part = s.part ∧ t.left = s.left ∧ t.layout_ok = s.layout_ok ∧
       t.response_left.val =
         (if s.response_left.val < 2 + 2 * sub.quantity.val then s.response_left.val
          else s.response_left.val - (2 + 2 * sub.quantity.val)) ∧
@@ -43,7 +42,7 @@ theorem account_spec (s : modbus.FileReadScan) (sub : modbus.FileReadSub) :
   · have hr : response > UScalar.cast .U32 s.response_left := by
       simpa only [UScalar.lt_equiv, U16.cast_U32_val_eq, hresponsev] using h
     simp only [hr, h, ↓reduceIte, bind_ok, hlast]
-    refine ⟨_, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+    refine ⟨_, rfl, rfl, rfl, ?_⟩
     simp only [UScalar.le_equiv, UScalar.ofNatCore_val_eq, hlastv]
   · have hr : ¬response > UScalar.cast .U32 s.response_left := by
       simpa only [UScalar.lt_equiv, U16.cast_U32_val_eq, hresponsev] using h
@@ -56,15 +55,10 @@ theorem account_spec (s : modbus.FileReadScan) (sub : modbus.FileReadSub) :
       (x := s.response_left) (y := UScalar.cast .U16 response)
       (by rw [hc, hresponsev]; omega))
     simp only [hr, h, ↓reduceIte, bind_ok, hleft, hlast]
-    refine ⟨_, rfl, rfl, rfl, rfl, ?_, rfl, ?_⟩
+    refine ⟨_, rfl, ?_, rfl, ?_⟩
     · simpa only [hc, hresponsev] using hleftv.1
     · simp only [UScalar.le_equiv, UScalar.ofNatCore_val_eq, hlastv]
 
-theorem full_spec (s : modbus.FileReadScan) :
-    modbus.FileReadScan.Insts.Fictionet_codecParseBytewise.full s =
-      ok (decide (s.left = 0#usize)) := rfl
-
 #print axioms account_spec
-#print axioms full_spec
 
 end ModbusFileScan

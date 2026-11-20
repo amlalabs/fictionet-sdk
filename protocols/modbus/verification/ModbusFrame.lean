@@ -59,51 +59,20 @@ theorem frame_header_spec (h : modbus.Header) (available : Usize) :
       simp only [UScalar.ofNatCore_val_eq, UScalar.lt_equiv]
       split <;> exact ⟨_, rfl, by simp [modbus.HEADER_LEN]⟩
 
-theorem header_start : ∃ s, (HL).parser = ok s := by
-  exact ModbusHeader.header_shape.new_total
-
 /-- The public reader returns, and its complete-header branch is the
-translated helper applied to the exact fields the header parser read. -/
+translated helper applied to the exact fields the header parser reads. -/
 theorem frame_reads (sl : Slice U8) :
     modbus.frame sl = if sl.val.length < 7 then ok .NeedMore
       else modbus.frame_header (ModbusHeader.headerValue sl.val) (Slice.len sl) := by
   unfold modbus.frame
-  have hlen : modbus.HEADER_LEN = 7#usize := by simp [modbus.HEADER_LEN]
   by_cases h7 : sl.val.length < 7
-  · have hlt : Slice.len sl < modbus.HEADER_LEN := by
-      rw [hlen]; exact h7
-    simp [hlt, h7]
-  · have hn : ¬Slice.len sl < modbus.HEADER_LEN := by
-      rw [hlen]; exact h7
-    simp only [hn, h7, ↓reduceIte]
-    obtain ⟨s, hs⟩ := header_start
-    have hs' : modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.parser = ok s := hs
-    rw [hs', bind_ok]
-    have hp : fictionet_core.piece.Piece.new parse.Borrowed.Insts.CoreConvertAsRefSliceU8 sl =
-        ok ⟨sl, 0#usize, Slice.len sl⟩ := by
-      exact piece_new _ sl sl (borrowed_as_ref sl)
-    rw [hp, bind_ok]
-    have hr := ModbusHeader.header_reads s hs
-    have hfifo := piece_fifo (fun s : Slice U8 => s)
-        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 (fun s => borrowed_as_ref s)
-    obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ := (layoutParser HL).pull_from hr.lawful
-      .start _ _ _ hfifo (0#u64) ⟨sl, 0#usize, Slice.len sl⟩ ⟨by simp, by simp⟩
-    have hstep : layout.Record.Insts.Fictionet_coreSMU8.step HF
-        (fictionet_core.piece.Piece.Insts.Fictionet_coreSourceU8
-          parse.Borrowed.Insts.CoreConvertAsRefSliceU8) s 0#u64
-          ⟨sl, 0#usize, Slice.len sl⟩ = ok (tick, s1, i1) := hpull
-    rw [hstep, bind_ok]
-    have hheld : pieceHeld (fun s : Slice U8 => s) ⟨sl, 0#usize, Slice.len sl⟩ = sl.val := by
-      simp [pieceHeld, List.slice]
-    rw [hheld] at hfeed
-    have hm := hr.meets sl.val
-    simp only [ModbusHeader.headerReads, show 7 ≤ sl.val.length by omega, ↓reduceIte] at hm
-    obtain ⟨-, s1', s2, hf', -, hnext⟩ := hm
-    have he : s1 = s1' := (Prod.mk.inj (hfeed.symm.trans hf')).1
-    subst he
-    have hnext' : layout.Record.Insts.Fictionet_coreSourceResultFedClause0_Error.next HF s1 =
-        ok (some (.Ok (.Last (ModbusHeader.headerValue sl.val))), s2) := hnext
-    simp [hnext']
+  · have hr : modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.read sl = ok none :=
+      ModbusHeader.header_read_short sl h7
+    simp [hr, h7]
+  · have hr : modbus.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe2PutUintBe1Flaw.read sl =
+        ok (some (ModbusHeader.headerValue sl.val, 7#usize)) :=
+      ModbusHeader.header_read_eq sl (by omega)
+    simp [hr, h7]
 
 /-- Every byte string representable as a Rust slice has exactly the
 specification's framing result, including all malformed and partial input. -/
