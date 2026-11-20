@@ -12,7 +12,6 @@ require codecMeaning from "../meaning"
 require protoDns from "../../../protocols/dns/verification"
 require protoLink from "../../../protocols/link/verification"
 require protoQuic from "../../../protocols/quic/verification"
-require protoSsh from "../../../protocols/ssh/verification"
 require protoTls from "../../../protocols/tls/verification"
 
 package codecLayouts where
