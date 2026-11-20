@@ -15,13 +15,15 @@ import IpRustProbe4
 import IpRustPacket4Step
 import IpRustSend6Within
 import IpRustEmitIcmp
+import IpRustPacket6Step
 
 /-! # The closing theorem of the translated IP engine
 
 This file proves that the translated engine, wrapped as `engineOf`, meets
 `IpSpec.Interface.Obligations` once every message has its step theorem
-(`obligations_of_steps`). It also builds `Steps` from the sixteen proved
-step theorems and the one still open, packet6 (`steps_of_open`); `send` is
+(`obligations_of_steps`). It also builds `Steps` from the nineteen step
+theorems (`steps_of_open`), all proved but one case of `packet6`: an
+Echo Request carried in a jumbogram (`Echo6Jumbo`). `send` is
 `send_refines` (`IpRustSend6Within.lean`) and `emitIcmp` is
 `emit_icmp_refines` (`IpRustEmitIcmp.lean`).
 
@@ -31,8 +33,8 @@ together, with the spec's model codec and IPsec service), `refines_of_steps`
 (the engine spec's `RequiredRefinement`), `storage_bound_of_steps` (the
 memory bound on the Rust state) and `no_deadlock_of_steps`. Every theorem of
 `IpSpecDone` and of the contract modules that takes `Obligations` applies to
-`engineOf` through them. Each holds as soon as the open step theorem
-does. -/
+`engineOf` through them. Each holds as soon as the jumbogram Echo Request
+case (`Echo6Jumbo`) does. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_engine_ip
@@ -107,21 +109,20 @@ theorem packet6_of_guard {Draft : Type} {Q S F H : Usize} {inst : buffer.Buffer 
     simp only [engine.Ip.step, last, ↓reduceIte]
     exact run
 
-/-- `Steps` from the one step theorem still open, `packet6`. The other
+/-- `Steps` with every step theorem proved; `packet6` is `packet6_refines_of_jumbo`
+(`IpRustPacket6Step.lean`), which leaves open only an Echo Request carried
+in a jumbogram (`Echo6Jumbo`, RFC 2675; it waits on the owner's ruling). The other
 eighteen fields are the proved step theorems; `send` is `send_refines`
 (`IpRustSend6Within.lean`), `emitIcmp` is `emit_icmp_refines`
 (`IpRustEmitIcmp.lean`), `probe` is `probe_refines` (`IpRustProbe4.lean`)
 and `packet4` is `packet4_refines` (`IpRustPacket4Step.lean`). -/
 theorem steps_of_open {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
-    (packet6 : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
-      IpSpec.Kept (conf s.config Q S F H) m → ∀ (b : B) (group : Bool),
-      s.next_serial.val + 1 < 2 ^ 64 →
-      ∃ s', receive6.Ip.packet6 inst s b group = ok (true, s') ∧
-        LowerStep bytes s m (.packet6 (octets (bytes b)) group) s') :
+    (jumbo6 : ∀ (t : engine.Ip B Q S F H) (mt : IpSpec.Machine), Rel bytes t mt →
+      Echo6Jumbo bytes inst t mt) :
     Steps bytes inst (Q := Q) (S := S) (F := F) (H := H) := by
   refine {
-    packet4 := packet4_of_guard bytes (packet4_refines bytes laws), packet6 := packet6_of_guard bytes packet6,
+    packet4 := packet4_of_guard bytes (packet4_refines bytes laws), packet6 := packet6_of_guard bytes (packet6_refines_of_jumbo bytes laws jumbo6),
     send := send_refines bytes inst laws, probe := probe_refines bytes inst laws,
     portUnreachable6 := port_unreachable6_refines bytes laws,
     emitIcmp := emit_icmp_refines bytes laws,
@@ -646,41 +647,35 @@ theorem faithful_single (x : engine.Message B) (msg : IpSpec.Message)
 /-- `steps_of_open` and `obligations_of_steps` together, with the spec's
 model codec and model IPsec service (`IpSatisfiable`) as the two components
 the IP engine does not contain: the translated engine meets `Obligations`
-given the one step theorem still open. The theorems that read `e.codec`
+given the jumbogram Echo Request case (`Echo6Jumbo`). The theorems that read `e.codec`
 then speak of the model codec. -/
 theorem obligations_of_open {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
-    (packet6 : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
-      IpSpec.Kept (conf s.config Q S F H) m → ∀ (b : B) (group : Bool),
-      s.next_serial.val + 1 < 2 ^ 64 →
-      ∃ s', receive6.Ip.packet6 inst s b group = ok (true, s') ∧
-        LowerStep bytes s m (.packet6 (octets (bytes b)) group) s')
+    (jumbo6 : ∀ (t : engine.Ip B Q S F H) (mt : IpSpec.Machine), Rel bytes t mt →
+      Echo6Jumbo bytes inst t mt)
     {lower : IpSpec.Message → Option (engine.Message B)} (faithful : Faithful bytes lower)
     (c : config.Config) :
     IpSpec.Interface.Obligations
       (engineOf bytes inst (Q := Q) (S := S) (F := F) (H := H) c lower IpSatisfiable.codec
         ⟨IpSatisfiable.crypto, IpSatisfiable.secInstall, IpSatisfiable.secReceive,
           IpSatisfiable.secSend⟩) :=
-  obligations_of_steps bytes (steps_of_open bytes laws packet6)
+  obligations_of_steps bytes (steps_of_open bytes laws jumbo6)
     faithful c IpSatisfiable.codec_obligations IpSatisfiable.security_contract
 
 /-- The closing theorem at the one lowering it is counted at, `lowerAll`:
 the engine built from any Rust configuration `c` meets `Obligations`, and
 its `takes` is "inside the run limits, and some Rust message reads as this
-spec message" (`lowerAll_some`). One hypothesis remains: the step theorem
-of `packet6`. -/
+spec message" (`lowerAll_some`). One hypothesis remains: the Echo Request
+carried in a jumbogram (`Echo6Jumbo`). -/
 theorem obligations {draft : Draft → List U8} (laws : BufferLaws bytes inst draft)
-    (packet6 : ∀ (s : engine.Ip B Q S F H) (m : IpSpec.Machine), Rel bytes s m →
-      IpSpec.Kept (conf s.config Q S F H) m → ∀ (b : B) (group : Bool),
-      s.next_serial.val + 1 < 2 ^ 64 →
-      ∃ s', receive6.Ip.packet6 inst s b group = ok (true, s') ∧
-        LowerStep bytes s m (.packet6 (octets (bytes b)) group) s')
+    (jumbo6 : ∀ (t : engine.Ip B Q S F H) (mt : IpSpec.Machine), Rel bytes t mt →
+      Echo6Jumbo bytes inst t mt)
     (c : config.Config) :
     IpSpec.Interface.Obligations
       (engineOf bytes inst (Q := Q) (S := S) (F := F) (H := H) c (lowerAll bytes)
         IpSatisfiable.codec
         ⟨IpSatisfiable.crypto, IpSatisfiable.secInstall, IpSatisfiable.secReceive,
           IpSatisfiable.secSend⟩) :=
-  obligations_of_open bytes laws packet6 (lowerAll_faithful bytes) c
+  obligations_of_open bytes laws jumbo6 (lowerAll_faithful bytes) c
 
 /-- Refinement. For a valid configuration whose tables' row numbers fit a
 handle, started at any 64-bit clock, the translated engine meets the engine
