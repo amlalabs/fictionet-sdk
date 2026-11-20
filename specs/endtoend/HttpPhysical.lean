@@ -4,12 +4,14 @@ namespace EndToEnd.Http.Transport
 open FictionetSpec.Ip
 
 def linkCfg (ep : Side) : LinkEngineSpec.Config :=
-  { LinkEngineSpec.Examples.config with mac := Link.Eth.macAt (mac ep) 0, ipv4 := [addrBytes ep] }
+  { LinkEngineSpec.Examples.config with
+    mac := Link.Eth.macAt (mac ep) 0, ipv4 := [addrBytes ep]
+    interfaceId := Link.Nd.interfaceIdentifier (Link.Eth.macAt (mac ep) 0) }
 
 def linkStart (ep : Side) := LinkEngineSpec.initial (linkCfg ep) LinkEngineSpec.Examples.choices
 
 theorem link_initial (ep : Side) : LinkEngineSpec.Initial (linkStart ep) := by
-  refine ⟨linkCfg ep, _, ?_, rfl⟩
+  refine ⟨linkCfg ep, _, ?_, fun _ => rfl, rfl⟩
   cases ep <;> simp [LinkEngineSpec.Config.Valid, linkCfg, LinkEngineSpec.Examples.config, mac, addrBytes, addr, Link.Eth.macAt, TcpProtoSpec.beBytes]
 
 theorem ip_initial (ep : Side) : IpSpec.Initial (ipCfg ep) IpSpec.RfcExamples.start := by

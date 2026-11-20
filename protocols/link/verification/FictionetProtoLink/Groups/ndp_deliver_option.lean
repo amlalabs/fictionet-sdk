@@ -40,8 +40,8 @@ def ndp.deliver_option
     | ndp.NdOption.PrefixInformation «prefix» =>
       let b1 ← ndp.Role.Insts.CoreCmpPartialEqRole.eq role ndp.Role.Host
       let i1 ← «prefix».prefix >>> 118#i32
-      if ((b1 && «prefix».on_link) && («prefix».prefix_len >= 10#u8)) &&
-        (i1 = 1018#u128)
+      if ((b1 && («prefix».on_link || «prefix».autonomous)) &&
+        («prefix».prefix_len >= 10#u8)) && (i1 = 1018#u128)
       then ok false
       else ok true
     | ndp.NdOption.RedirectedHeader _ => ok true

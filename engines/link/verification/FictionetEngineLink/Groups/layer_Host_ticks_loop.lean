@@ -6,6 +6,7 @@ public import FictionetEngineLink.Groups.types_ArpEntry
 public import FictionetEngineLink.Groups.types_Action
 public import FictionetEngineLink.Groups.types_Action_trusted
 public import FictionetEngineLink.Groups.layer_Host
+public import FictionetEngineLink.Groups.layer_refused_frame
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -63,6 +64,12 @@ def layer.Host.ticks
   let l ←
     layer.Host.ticks_loop coreconvertAsRefBSliceU8Inst corecloneCloneInst
       self.link now
-  ok (self.link.now < now, { self with link := l })
+  if self.link.now < now
+  then
+    let self1 ←
+      layer.Host.retry coreconvertAsRefBSliceU8Inst corecloneCloneInst
+        { self with link := l }
+    ok (self.link.now < now, self1)
+  else ok (self.link.now < now, { self with link := l })
 
 end fictionet_engine_link

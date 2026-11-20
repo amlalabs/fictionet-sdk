@@ -27,7 +27,9 @@ theorem ethernetCast_group (dst : Link.Eth.Mac) :
 /-- Preserve the decoded Ethernet client's complete bytes and actual link
 classification: the destination class for IPv4 and the group indication
 for IPv6. Type-frame padding remains with IP, whose length fields delimit
-its datagram. Unsupported EtherTypes and LLC remain outside this boundary. -/
+its datagram. An IPv4 datagram in an RFC 1042 packet is received too (RFC
+1122 section 2.3.3; `Link.Eth.snapClient`). Unsupported EtherTypes and
+other LLC data remain outside this boundary. -/
 def ethernetInput (frame : Link.Eth.Frame) : Option IpSpec.Interface.LinkInput :=
   match frame.payload with
   | .typed kind bytes =>
@@ -36,7 +38,11 @@ def ethernetInput (frame : Link.Eth.Frame) : Option IpSpec.Interface.LinkInput :
     else if kind = Link.Eth.etherTypeIPv6 then
       some (.ipv6 bytes (Link.Eth.isGroup frame.dst))
     else none
-  | .llc _ => none
+  | .llc data =>
+    match Link.Eth.snapClient data with
+    | some (kind, bytes) =>
+      if kind = Link.Eth.etherTypeIPv4 then some (.ipv4 bytes (ethernetCast frame.dst)) else none
+    | none => none
 
 theorem ethernet_ipv4 (frame : Link.Eth.Frame) (bytes : Link.Bytes)
     (payload : frame.payload = .typed Link.Eth.etherTypeIPv4 bytes) :
@@ -52,25 +58,45 @@ theorem ethernet_ipv6 (frame : Link.Eth.Frame) (bytes : Link.Bytes)
 classification; the conversion does not infer it from the IP destination. -/
 theorem ethernet_input_sound (frame : Link.Eth.Frame) (input : IpSpec.Interface.LinkInput)
     (converted : ethernetInput frame = some input) :
-    (∃ bytes, frame.payload = .typed Link.Eth.etherTypeIPv4 bytes ∧
+    (∃ bytes, frame.client = some (Link.Eth.etherTypeIPv4, bytes) ∧
       input = .ipv4 bytes (ethernetCast frame.dst)) ∨
     (∃ bytes, frame.payload = .typed Link.Eth.etherTypeIPv6 bytes ∧
       input = .ipv6 bytes (Link.Eth.isGroup frame.dst)) := by
   cases payload : frame.payload with
-  | llc bytes => simp [ethernetInput, payload] at converted
+  | llc data =>
+    simp only [ethernetInput, payload] at converted
+    cases snap : Link.Eth.snapClient data with
+    | none => simp [snap] at converted
+    | some client =>
+      obtain ⟨kind, bytes⟩ := client
+      simp only [snap] at converted
+      split at converted
+      · rename_i kind4
+        cases converted
+        subst kind
+        exact Or.inl ⟨bytes, by simp [Link.Eth.Frame.client, payload, snap], rfl⟩
+      · cases converted
   | typed kind bytes =>
     simp only [ethernetInput, payload] at converted
     split at converted
     · rename_i kind4
       cases converted
       subst kind
-      exact Or.inl ⟨bytes, rfl, rfl⟩
+      exact Or.inl ⟨bytes, by simp [Link.Eth.Frame.client, payload], rfl⟩
     · split at converted
       · rename_i kind6
         cases converted
         subst kind
         exact Or.inr ⟨bytes, rfl, rfl⟩
       · cases converted
+
+/-- RFC 1122 2.3.3: an IPv4 datagram in an RFC 1042 packet reaches IP as
+the same input an RFC 894 frame gives, with the frame's link class. -/
+theorem ethernet_ipv4_snap (frame : Link.Eth.Frame) (bytes : Link.Bytes)
+    (payload : frame.payload =
+      .llc (Link.Eth.snapHeader Link.Eth.etherTypeIPv4 ++ bytes)) :
+    ethernetInput frame = some (.ipv4 bytes (ethernetCast frame.dst)) := by
+  simp [ethernetInput, payload, Link.Eth.snapClient_ipv4]
 
 /-- RFC 1812 3.2 and 4.3.2.7: the same IPv4 octets in a frame to an
 individual address, to a multicast address and to the broadcast address

@@ -2,18 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoLink.Groups.arp_Error
-public import FictionetProtoLink.Groups.ethernet_Payload
-public import FictionetProtoLink.Groups.ethernet_payload
 public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetEngineLink.Groups.types_ArpPacket
-public import FictionetEngineLink.Groups.ordered_Rows_push
-public import FictionetEngineLink.Groups.types_Action
-public import FictionetEngineLink.Groups.types_Action_trusted
-public import FictionetEngineLink.Groups.layer_LinkCast
-public import FictionetEngineLink.Groups.layer_ethernet_cast
-public import FictionetEngineLink.Groups.layer_Host
-public import FictionetEngineLink.Groups.layer_Link_parse_nd_loop
-public import FictionetEngineLink.Groups.layer_Link_addressed_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -102,75 +92,5 @@ def layer.decode_arp
             tpa := tpa1
           })
   | core.result.Result.Err _ => ok none
-
-/-- [fictionet_engine_link::layer::{fictionet_engine_link::layer::Host<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>}::take_frame]:
-    Source: 'engines/link/src/layer.rs' -/
-def layer.Host.take_frame
-  {B : Type _} {A : Std.Usize} {P : Std.Usize} {H : Std.Usize} {N : Std.Usize}
-  {Q : Std.Usize} {D : Std.Usize} {R : Std.Usize} {X : Std.Usize} {L :
-  Std.Usize} {Y : Std.Usize} {Z : Std.Usize} {O : Std.Usize}
-  (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
-  (corecloneCloneInst : core.clone.Clone B)
-  (self : layer.Host B A P H N Q D R X L Y Z O) (bytes : B) :
-  Result (layer.Host B A P H N Q D R X L Y Z O)
-  := do
-  let s ← coreconvertAsRefBSliceU8Inst.as_ref bytes
-  let r ← fictionet_proto_link.ethernet.decode s
-  match r with
-  | core.result.Result.Ok frame =>
-    let b ←
-      layer.Link.addressed coreconvertAsRefBSliceU8Inst corecloneCloneInst
-        self.link frame.destination
-    if b
-    then
-      match frame.payload with
-      | fictionet_proto_link.ethernet.Payload.Typed kind data =>
-        let client ←
-          core.slice.index.Slice.index
-            (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s
-            { start := data.start, «end» := data.end }
-        if kind = 2054#u16
-        then
-          let o ← layer.decode_arp client
-          match o with
-          | none => ok self
-          | some packet =>
-            let (_, l) ←
-              engine.Link.step coreconvertAsRefBSliceU8Inst corecloneCloneInst
-                self.link (types.Action.Arp packet)
-            ok { self with link := l }
-        else
-          if kind = 34525#u16
-          then
-            let r1 ←
-              layer.Link.decode_nd coreconvertAsRefBSliceU8Inst
-                corecloneCloneInst self.link bytes data.start data.end
-            match r1 with
-            | core.result.Result.Ok p =>
-              let (ip, message) := p
-              let (_, l) ←
-                engine.Link.step coreconvertAsRefBSliceU8Inst
-                  corecloneCloneInst self.link (types.Action.Nd ip message
-                  false)
-              ok { self with link := l }
-            | core.result.Result.Err bytes1 =>
-              let o ← layer.ethernet_input bytes1 data kind frame.destination
-              match o with
-              | none => ok self
-              | some input =>
-                let (_, r2) ←
-                  ordered.Rows.push self.pending (layer.UpItem.Received input)
-                ok { self with pending := r2 }
-          else
-            let o ← layer.ethernet_input bytes data kind frame.destination
-            match o with
-            | none => ok self
-            | some input =>
-              let (_, r1) ←
-                ordered.Rows.push self.pending (layer.UpItem.Received input)
-              ok { self with pending := r1 }
-      | fictionet_proto_link.ethernet.Payload.Llc _ => ok self
-    else ok self
-  | core.result.Result.Err _ => ok self
 
 end fictionet_engine_link

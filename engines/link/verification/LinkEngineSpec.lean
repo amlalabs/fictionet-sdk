@@ -13,9 +13,11 @@ sender duties are indexed in the imported `LinkProtoSpec`. This instance is
 always a host: router advertisement scheduling, proxy service and router
 Redirect generation are outside its scope. IP source selection, receive
 delivery and cryptographic authentication belong to the interface described
-below. The Ethernet interface identifier is supplied in `Config.interfaceId`;
-this model combines that identifier with prefixes, rather than deriving it
-from the hardware address.
+below. The Ethernet interface identifier is `Config.interfaceId`. A
+configuration that says it is derived from the hardware address
+(`Config.hardwareDerivedId`) carries the RFC 2464 section 4 identifier of
+its built-in address (`Config.IdentifierDerived`); any other identifier is
+the integrator's and is used as given.
 
 | Standard section | MUST or MUST NOT obligation | Definition |
 | --- | --- | --- |
@@ -26,15 +28,21 @@ from the hardware address.
 | RFC 1122 2.3.2.1 | Provide stale ARP entry invalidation | `ArpAging`, `validateArpEntry`, `validateArpEntry_request`, `expireCaches`, `Action.arpFailure`, `failArp`, `step` |
 | RFC 1122 2.3.2.1 | Prevent ARP flooding, retaining per-destination history across invalidation | `Config.Valid`, `arpAllowed`, `markArp`, `serviceArp`, `validateArpEntry` |
 | RFC 2464 2 | Ignore MTUs above 1500 or a smaller configured value | `Config.Valid`, `raOption` |
-| RFC 2464 4, 5 | Ethernet SLAAC prefixes are 64 bits; form link-local using FE80::/64 and the supplied identifier | `autonomousPrefix`, `makeAddress`, `linkLocalAddress` |
+| RFC 894; RFC 1122 2.3.3 | An IPv4 datagram sent on Ethernet is at most 1500 octets, in a frame of type 0x0800 padded with octets of zero | `ipv4Mtu`, `send4`, `send4_fits`, `Interface.OutputFrame` |
+| RFC 2464 2 | An IPv6 packet sent on Ethernet is no longer than the link MTU: 1500 octets, a smaller manually configured value, or a smaller value from an MTU option | `State.linkMtu`, `send6`, `send6_fits`, `raOption` |
+| RFC 2464 4 | A hardware-derived interface identifier is the EUI-64 of the built-in address with the U/L bit complemented | `Config.IdentifierDerived`, `Initial`, `Link.Nd.interfaceIdentifier` |
+| RFC 2464 4, 5 | Ethernet SLAAC prefixes are 64 bits; form link-local using FE80::/64 and the interface identifier | `autonomousPrefix`, `makeAddress`, `linkLocalAddress`, `linkLocalAddress_eq` |
 | RFC 2464 6, 7 | Use the current Ethernet address in ND options; map IPv6 multicast to Ethernet | `currentLinkAddress`, `emit`, `Link.Nd.multicastMac` |
+| RFC 4861 4; RFC 2464 3, 6, 7 | Every Neighbor Discovery message, ARP packet and IP packet the engine queues for the wire is one the protocol lets this host send, in a frame the protocol allows | `Interface.Sendable`, `Interface.SendsConform`, `Interface.Obligations.transmitTotal` |
+| RFC 4861 7.2.2 | Address resolution is never performed on a multicast address | `routePacket` |
+| RFC 4291 2.7 | A packet whose source is a multicast address is not processed | `receiveNd` |
 | RFC 4861 6.1.1, 6.2.6 | Hosts silently discard Router Solicitations | `receiveNd` |
 | RFC 4861 6.2.4, 8.3 | Hosts never send RA or Redirect | `initial`, `step`, `serviceRs`, `receiveNs`, `serviceNeighbor`, `serviceDad`, `serviceAnnouncement` |
 | RFC 4861 5.3, 6.3.4 | RA preserves unrelated information except for permitted cache collection under storage pressure | `receiveRa`, `raOption`, `onLinkPrefix`, `autonomousPrefix` |
 | RFC 4861 6.3.4 | Unspecified RA parameter values preserve current values rather than restoring defaults | `receiveRa` |
 | RFC 4861 6.3.4 | Bounded default-router retention accommodates at least two routers | `Config.Valid`, `receiveRa` |
 | RFC 4861 6.3.4 | RA sets IsRouter even without SLLA for an existing neighbor; new or changed link addresses become STALE | `receiveRa`, `learn` |
-| RFC 4861 5.3, 6.3.4 | RA creates a neighbor entry only for a source kept in the Default Router List, so advertisements cannot add entries for routers past the list's capacity | `receiveRa` |
+| RFC 4861 6.3.4 | An RA with a source link-layer address creates the router's neighbor entry if there is none, whatever its Router Lifetime and whether or not the Default Router List keeps the source | `receiveRa`, `learn` |
 | RFC 4861 4.6.2, 6.3.4 | L clear never withdraws on-link information | `onLinkPrefix` |
 | RFC 4861 4.6.2 | L clear conveys no off-link conclusion and preserves prior on-link status | `Nd.onLinkUpdate`, `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
 | RFC 4861 6.3.4 | L clear and omitted prefix options preserve prior on-link information | `Nd.OnLinkEffects`, `Nd.ReceivesWithOnLink` |
@@ -74,6 +82,7 @@ from the hardware address.
 | RFC 4862 5.4.3 | Never answer NS for a tentative address | `receiveNs`, `dadSolicitation` |
 | RFC 4862 5.4.5 | A duplicate tentative address is never assigned | `dadSolicitation`, `duplicateAddress`, `receiveNd` |
 | RFC 4862 5.5.3 | SLAAC defaults enabled; ignore prefix when prefix length plus identifier length is not 128 | `Config.autoconfigure`, `autonomousPrefix` |
+| RFC 4862 5.5.3 b) | Ignore a Prefix Information option for the link-local prefix | `autonomousPrefix`, `Link.Nd.mustIgnore` at the input boundary described below |
 | RFC 8981 4 | Configurable global SLAAC creation limits prevent resource exhaustion while preserving updates to existing addresses | `Config.slaacCapacity`, `autonomousPrefix` |
 | RFC 4862 5.5.4 | Deprecated addresses remain usable as sources and unicast destinations; no default facility blocks their use | `assigned`, `send6`, `receiveNd`, `expireAddress`, `Output.deprecated` |
 | RFC 4862 5.5.4 | Invalid addresses cannot source outgoing packets or receive incoming unicast | `expireAddress`, `removeAddress`, `assigned`, `send6`, `receiveNd` |
@@ -107,9 +116,7 @@ and discards invalid or tentative unicast destinations; for ND, `receiveNd`
 states that rule itself. Authentication is supplied by the authenticating
 protocol; it is used only by RFC 4862's authenticated lifetime exception.
 Choices are samples in explicitly bounded integer ranges, uniformly drawn by
-the environment where the RFC calls for randomness. All SHOULDs are required,
-except that an RA creates the neighbor entry of RFC 4861 section 6.3.4 only
-for a router kept in the Default Router List (section 5.3).
+the environment where the RFC calls for randomness. All SHOULDs are required.
 Appending a transmission to the output queue is the send event at State.now;
 the adapter drains in order and preserves these emission times. Expired local
 addresses are removed from pending packets before any later send event.
@@ -436,6 +443,22 @@ def Config.Valid (c : Config) : Prop :=
   (∀ n, c.manualMtu = some n → 1280 ≤ n ∧ n ≤ 1500) ∧
   c.mac[0].toNat % 2 = 0 ∧ c.defaultHopLimit < 256 ∧ 0 < c.idleRetention
 
+/-- RFC 2464 section 4: "The Interface Identifier for an Ethernet interface
+is based on the EUI-64 identifier derived from the interface's built-in
+48-bit IEEE 802 address", formed as `Link.Nd.interfaceIdentifier` states. A
+configuration whose identifier is said to be derived from the hardware
+address carries exactly that identifier of `mac`, the address the
+interface starts with. An identifier not derived from the hardware address
+is used as given. A later change of the link address
+(`linkAddressChanged`) keeps the identifier: "A different MAC address set
+manually or by software should not be used to derive the Interface
+Identifier." -/
+def Config.IdentifierDerived (c : Config) : Prop :=
+  c.hardwareDerivedId = true → c.interfaceId = Link.Nd.interfaceIdentifier c.mac
+
+instance (c : Config) : Decidable c.IdentifierDerived := by
+  unfold Config.IdentifierDerived; exact inferInstance
+
 /-- RFC 4861 section 5.1 all five neighbor states. -/
 inductive Nud where
   | incomplete | reachable | stale | delay | probe
@@ -566,7 +589,9 @@ inductive Output where
   | unresolved4 (packet : Packet4)
   | noRoute (packet : Packet6)
   | invalidSource (packet : Packet6)
-  /-- The requested packet exceeds the untagged Ethernet envelope. -/
+  /-- The requested packet is longer than the MTU, `maximum`: 1500 octets
+  for IPv4 (RFC 894) and the link MTU for IPv6 (RFC 2464 section 2). It is
+  not sent. -/
   | packetTooLarge (ipv6 : Bool) (length maximum : Nat)
   | listen (group : Ip6)
   | join (group : Ip6)
@@ -925,11 +950,21 @@ def sendToHop (s : State) (p : Packet6) (hop : Ip6) : State :=
         else { n with lastUsed := some s.now }
       emit (putNeighbor s n) (.ipv6 m p)
 
-/-- RFC 4861 section 5.2 next-hop determination and cache insertion. -/
+/-- A next hop the link can resolve for this destination. "Address
+resolution is never performed on multicast addresses" (RFC 4861 section
+7.2.2), and the unspecified address is no neighbor's (RFC 4291 section
+2.5.2), so a packet to a unicast destination needs a unicast next hop. A
+multicast destination needs no resolution (RFC 2464 section 7). -/
+def resolvableHop (destination hop : Ip6) : Bool :=
+  isMulticast destination || !(isMulticast hop || hop == unspecified)
+
+/-- RFC 4861 section 5.2 next-hop determination and cache insertion. A
+packet whose next hop cannot be resolved has no route. -/
 def routePacket (s : State) (p : Packet6) : State :=
   match p.nextHop.orElse (fun _ => currentHop s p.destination) with
   | none => emit s (.noRoute p)
   | some hop =>
+    if !resolvableHop p.destination hop then emit s (.noRoute p) else
     let fresh := !(s.destinations.any fun d => d.address == p.destination)
     let s := { s with
       destinations :=
@@ -941,7 +976,7 @@ def routePacket (s : State) (p : Packet6) : State :=
     sendToHop s p hop
 
 theorem routePacket_uses_supplied_hop (s : State) (p : Packet6) (hop : Ip6)
-    (selected : p.nextHop = some hop) :
+    (selected : p.nextHop = some hop) (resolvable : resolvableHop p.destination hop = true) :
     routePacket s p =
       let fresh := !(s.destinations.any fun d => d.address == p.destination)
       let routed := { s with
@@ -952,21 +987,48 @@ theorem routePacket_uses_supplied_hop (s : State) (p : Packet6) (hop : Ip6)
         { routed with routerTried := routed.routerTried.filter (fun a => a != hop) ++ [hop] }
         else routed
       sendToHop routed p hop := by
-  simp only [routePacket, selected, Option.orElse_some]
+  simp only [routePacket, selected, Option.orElse_some, resolvable, Bool.not_true,
+    Bool.false_eq_true, ↓reduceIte]
 
-def maxEthernetPayload : Nat := Link.Eth.FrameLimit.envelope.withoutFcs - 14
+/-- RFC 4861 section 7.2.2: a packet to a unicast destination whose next
+hop is multicast or unspecified is not queued for resolution. -/
+theorem routePacket_unresolvable (s : State) (p : Packet6) (hop : Ip6)
+    (selected : p.nextHop = some hop) (unresolvable : resolvableHop p.destination hop = false) :
+    routePacket s p = emit s (.noRoute p) := by
+  simp only [routePacket, selected, Option.orElse_some, unresolvable, Bool.not_false, ↓reduceIte]
+
+/-- RFC 894: "the maximum length of an IP datagram sent over an Ethernet is
+1500 octets" (RFC 1122 section 2.3.3: "The MTU for an Ethernet is 1500"). -/
+def ipv4Mtu : Nat := Link.Eth.maxClientData
 
 /-- RFC 4862 sections 5.4 and 5.5.4 prohibit tentative and invalid sources,
-while accepting an application's explicitly selected deprecated source. -/
+while accepting an application's explicitly selected deprecated source.
+RFC 2464 section 2: an IPv6 packet longer than the link MTU is not sent.
+The link MTU is 1500 octets, a smaller manually configured value, or a
+smaller value from a Router Advertisement's MTU option (`raOption`). -/
 def send6 (s : State) (p : Packet6) : State :=
   if !s.ipv6Enabled then s
   else if !assigned s p.source then emit s (.invalidSource p)
   else match p.content with
     | .data bytes =>
-      if maxEthernetPayload < bytes.length then
-        emit s (.packetTooLarge true bytes.length maxEthernetPayload)
+      if s.linkMtu < bytes.length then
+        emit s (.packetTooLarge true bytes.length s.linkMtu)
       else routePacket s p
     | .nd _ => s
+
+/-- A packet that waited for address resolution is sent once the link
+address is known, when its source is still assigned (RFC 4862 section
+5.5.4). A data packet is sent only if it is still no longer than the link
+MTU, which a Router Advertisement's MTU option may have lowered while it
+waited (RFC 2464 section 2); a longer one goes back to IP as
+`packetTooLarge`. -/
+def release (s : State) (mac : Mac) (p : Packet6) : State :=
+  if !assigned s p.source then s else
+  match p.content with
+  | .data bytes =>
+    if s.linkMtu < bytes.length then emit s (.packetTooLarge true bytes.length s.linkMtu)
+    else emit s (.ipv6 mac p)
+  | .nd _ => emit s (.ipv6 mac p)
 
 /-- RFC 4861 sections 6.3.4, 7.2.3 and 8.3 learn a link address without
 claiming forward reachability; resolving INCOMPLETE also transmits its queue. -/
@@ -980,8 +1042,7 @@ def learn (s : State) (address : Ip6) (mac : Mac) (router : Option Bool) : State
     nud := if prior.isNone || changed then .stale else n.nud,
     queue := [] }
   let s := putNeighbor s n
-  (prior.map (·.queue) |>.getD []).foldl (fun acc p =>
-    if assigned acc p.source then emit acc (.ipv6 mac p) else acc) s
+  (prior.map (·.queue) |>.getD []).foldl (fun acc p => release acc mac p) s
 
 /-- RFC 4861 section 9 repeated link-address options have no specified
 precedence; choose one of the actual usable instances, never an invented MAC. -/
@@ -1018,8 +1079,7 @@ def receiveNa (s : State) (m : NdMessage) (router solicited override : Bool)
           nud := if solicited then .reachable else .stale,
           due := s.now + s.reachableTime, confirmedAt := if solicited then s.now else n.confirmedAt,
           queue := [], probes := 0 }
-        n.queue.foldl (fun acc p =>
-          if assigned acc p.source then emit acc (.ipv6 mac p) else acc) (putNeighbor s n')
+        n.queue.foldl (fun acc p => release acc mac p) (putNeighbor s n')
     else
       let changed := supplied.isSome && supplied != n.mac
       if !override && changed then
@@ -1357,10 +1417,13 @@ RS, never responds to a tentative target, and drops every packet whose IP
 destination is tentative, including an otherwise valid NS or NA. RFC 4862
 section 5.5.4: an invalid address is not recognized as a unicast destination,
 so ND unicast to any address not `assigned` is dropped; deprecated addresses
-remain `assigned` and keep receiving. -/
+remain `assigned` and keep receiving. RFC 4291 section 2.7: "Multicast
+addresses must not be used as source addresses in IPv6 packets", so a
+message from a multicast source is dropped: it names no neighbor to learn
+or to answer. -/
 def receiveNd (s : State) (ip : IpFields) (m : NdMessage) (authenticated : Bool) (c : Choices) : State :=
   if !s.ipv6Enabled || s.addresses.any (fun a => a.address == ip.dst && a.status == .tentative)
-      || (!isMulticast ip.dst && !assigned s ip.dst)
+      || (!isMulticast ip.dst && !assigned s ip.dst) || isMulticast ip.src
   then s else
   match m.body with
   | .rs => s
@@ -1529,8 +1592,8 @@ def serviceArp (s : State) (p : Packet4) : State :=
 /-- RFC 1122 section 2.3.2.2 sends immediately if resolved and otherwise
 retains the latest packet for each destination. IP supplies the IPv4 next hop. -/
 def send4 (s : State) (p : Packet4) : State :=
-  if maxEthernetPayload < p.bytes.length then
-    emit s (.packetTooLarge false p.bytes.length maxEthernetPayload)
+  if ipv4Mtu < p.bytes.length then
+    emit s (.packetTooLarge false p.bytes.length ipv4Mtu)
   else if p.destination == [255, 255, 255, 255] &&
       (s.config.ipv4.contains p.source || p.source == [0, 0, 0, 0]) then
     emit s (.ipv4 (List.replicate 6 255) p)
@@ -1544,20 +1607,86 @@ def send4 (s : State) (p : Packet4) : State :=
       s.arpPending.filter (fun old => old.destination != p.destination) ++ kept } p
 
 theorem send4_initializing_broadcast (s : State) (bytes : Bytes)
-    (fits : bytes.length ≤ maxEthernetPayload) :
+    (fits : bytes.length ≤ ipv4Mtu) :
     send4 s ⟨[0, 0, 0, 0], [255, 255, 255, 255], bytes⟩ =
       emit s (.ipv4 (List.replicate 6 255) ⟨[0, 0, 0, 0], [255, 255, 255, 255], bytes⟩) := by
   simp [send4, Nat.not_lt.mpr fits]
 
-theorem send4_oversize (s : State) (p : Packet4) (large : maxEthernetPayload < p.bytes.length) :
-    send4 s p = emit s (.packetTooLarge false p.bytes.length maxEthernetPayload) := by
+/-- RFC 894: an IPv4 datagram longer than 1500 octets is refused whole. -/
+theorem send4_oversize (s : State) (p : Packet4) (large : ipv4Mtu < p.bytes.length) :
+    send4 s p = emit s (.packetTooLarge false p.bytes.length ipv4Mtu) := by
   simp [send4, large]
 
+/-- RFC 2464 section 2: an IPv6 packet longer than the link MTU is refused
+whole. -/
 theorem send6_oversize (s : State) (p : Packet6) (bytes : Bytes)
     (enabled : s.ipv6Enabled = true) (source : assigned s p.source = true)
-    (data : p.content = .data bytes) (large : maxEthernetPayload < bytes.length) :
-    send6 s p = emit s (.packetTooLarge true bytes.length maxEthernetPayload) := by
+    (data : p.content = .data bytes) (large : s.linkMtu < bytes.length) :
+    send6 s p = emit s (.packetTooLarge true bytes.length s.linkMtu) := by
   simp [send6, enabled, source, data, large]
+
+/-- RFC 894: every IPv4 datagram `send4` queues for the wire, at once or to
+wait for address resolution, is at most 1500 octets. -/
+theorem send4_fits (s : State) (p : Packet4) :
+    (∀ dst q, Output.ipv4 dst q ∈ (send4 s p).out → Output.ipv4 dst q ∈ s.out ∨ q.bytes.length ≤ ipv4Mtu)
+    ∧ ∀ q ∈ (send4 s p).arpPending, q ∈ s.arpPending ∨ q.bytes.length ≤ ipv4Mtu := by
+  unfold send4
+  by_cases large : ipv4Mtu < p.bytes.length
+  · simp only [large, ↓reduceIte, emit]
+    exact ⟨fun dst q h => Or.inl (by simpa using h), fun q h => Or.inl h⟩
+  · have fits : p.bytes.length ≤ ipv4Mtu := Nat.le_of_not_lt large
+    simp only [large, ↓reduceIte]
+    split
+    · simp only [emit]
+      refine ⟨fun dst q h => ?_, fun q h => Or.inl h⟩
+      rcases List.mem_append.mp h with old | new
+      · exact Or.inl old
+      · simp only [List.mem_singleton, Output.ipv4.injEq] at new
+        exact Or.inr (new.2 ▸ fits)
+    · split
+      · exact ⟨fun dst q h => Or.inl h, fun q h => Or.inl h⟩
+      · split
+        · simp only [emit]
+          refine ⟨fun dst q h => ?_, fun q h => Or.inl h⟩
+          rcases List.mem_append.mp h with old | new
+          · exact Or.inl old
+          · simp only [List.mem_singleton, Output.ipv4.injEq] at new
+            exact Or.inr (new.2 ▸ fits)
+        · unfold serviceArp
+          split
+          · refine ⟨fun dst q h => Or.inl h, fun q h => ?_⟩
+            rcases List.mem_append.mp h with old | kept
+            · exact Or.inl (List.mem_filter.mp old).1
+            · rcases List.mem_append.mp (List.mem_of_mem_drop kept) with waiting | new
+              · exact Or.inl (List.mem_filter.mp waiting).1
+              · exact Or.inr (List.mem_singleton.mp new ▸ fits)
+          · simp only [emit, markArp]
+            refine ⟨fun dst q h => ?_, fun q h => ?_⟩
+            · rcases List.mem_append.mp h with old | new
+              · exact Or.inl old
+              · simp at new
+            · rcases List.mem_append.mp h with old | kept
+              · exact Or.inl (List.mem_filter.mp old).1
+              · rcases List.mem_append.mp (List.mem_of_mem_drop kept) with waiting | new
+                · exact Or.inl (List.mem_filter.mp waiting).1
+                · exact Or.inr (List.mem_singleton.mp new ▸ fits)
+
+/-- RFC 2464 section 2: `send6` hands a data packet to next-hop
+determination only when it is no longer than the link MTU. -/
+theorem send6_fits (s : State) (p : Packet6) (bytes : Bytes) (data : p.content = .data bytes) :
+    send6 s p = s ∨ send6 s p = emit s (.invalidSource p)
+    ∨ send6 s p = emit s (.packetTooLarge true bytes.length s.linkMtu)
+    ∨ (bytes.length ≤ s.linkMtu ∧ send6 s p = routePacket s p) := by
+  unfold send6
+  split
+  · exact Or.inl rfl
+  · split
+    · exact Or.inr (Or.inl rfl)
+    · simp only [data]
+      split
+      · exact Or.inr (Or.inr (Or.inl rfl))
+      · rename_i small
+        exact Or.inr (Or.inr (Or.inr ⟨Nat.le_of_not_lt small, rfl⟩))
 
 /-- RFC 826 Packet Reception: hardware and protocol checks, merge existing
 sender before testing target or opcode, add new sender only when target is
@@ -1883,6 +2012,19 @@ def tick (s : State) (c : Choices) : State :=
 def linkLocalAddress (s : State) : Ip6 :=
   makeAddress s (Vector.ofFn fun i => if i.val = 0 then 254 else if i.val = 1 then 128 else 0)
 
+/-- RFC 2464 section 5: "The IPv6 link-local address for an Ethernet
+interface is formed by appending the Interface Identifier, as defined
+above, to the prefix FE80::/64." -/
+theorem linkLocalAddress_eq (s : State) :
+    linkLocalAddress s = Link.Nd.linkLocalOf s.config.interfaceId := by
+  unfold linkLocalAddress makeAddress Link.Nd.linkLocalOf
+  apply Vector.ext
+  intro i hi
+  simp only [Vector.getElem_ofFn]
+  split
+  · simp [Fin.getElem_fin]
+  · simp
+
 /-- RFC 4861 sections 6.3.2, 6.3.3 and 6.3.7, RFC 4862 sections 5.3 and
 5.4 initial values and immediate all-nodes listening. -/
 def initial (config : Config) (c : Choices) : State :=
@@ -2061,7 +2203,7 @@ def Transition (s : State) (a : Action) (output : Option Output) (s' : State) : 
 initial states enforce positive timers and queue sizes; conformance runs start
 here, rather than from arbitrary records with disabled requirements. -/
 def Initial (s : State) : Prop :=
-  ∃ config c, config.Valid ∧ s = initial config c
+  ∃ config c, config.Valid ∧ config.IdentifierDerived ∧ s = initial config c
 
 /-- RFC 4861 sections 5 through 8 finite executions over attempted actions.
 A blocked, full or busy observation leaves its action with the caller; it is not
@@ -2075,22 +2217,51 @@ namespace Examples
 
 def choices : Choices := ⟨fun _ _ => ⟨0, by omega⟩⟩
 
-/-- RFC 2464 section 4's example supplies the identifier used in section 5.
-Identifier derivation is an input to this engine, not a function it models. -/
+/-- The identifier is RFC 2464 section 4's, derived from the station's
+address 02-00-00-00-00-01: the U/L bit complemented, FFFE in the middle. -/
 def config : Config := {
   mac := Link.Examples.xMac, ipv4 := [Link.Examples.xIp],
-  interfaceId := #v[0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE] }
+  interfaceId := Link.Nd.interfaceIdentifier Link.Examples.xMac }
+
+example : config.interfaceId = #v[0, 0, 0, 0xFF, 0xFE, 0, 0, 1] := by decide
 
 example : config.Valid := by
   simp [Config.Valid, config, Link.Examples.xMac, Link.Examples.xIp]
 
+theorem config_identifier : config.IdentifierDerived := fun _ => rfl
+
+/-- RFC 2464 section 4: a configuration that claims a hardware-derived
+identifier with any other value is not one a conformance run starts from;
+the same identifier is accepted when it is not claimed to be derived. -/
+example : ¬ ({ config with interfaceId := #v[0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE] }
+    : Config).IdentifierDerived := by decide
+example : ({ config with interfaceId := #v[0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE],
+                         hardwareDerivedId := false } : Config).IdentifierDerived := by decide
+
 def start : State := initial config choices
 
 example : Initial start := ⟨config, choices, by
-  simp [Config.Valid, config, Link.Examples.xMac, Link.Examples.xIp], rfl⟩
+  simp [Config.Valid, config, Link.Examples.xMac, Link.Examples.xIp], config_identifier, rfl⟩
 
 example : linkLocalAddress start =
-    #v[0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0x36, 0x56, 0x78, 0xFF, 0xFE, 0x9A, 0xBC, 0xDE] := by decide
+    #v[0xFE, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFE, 0, 0, 1] := by decide
+
+/-- RFC 894 and RFC 2464 section 2: a 1500-octet IPv4 datagram is taken and
+a 1501-octet one refused; an MTU option of 1280 lowers the IPv6 limit. -/
+example (bytes : Bytes) (large : bytes.length = 1501) :
+    send4 start ⟨Link.Examples.xIp, Link.Examples.yIp, bytes⟩ =
+      emit start (.packetTooLarge false 1501 1500) := by
+  have refused := send4_oversize start ⟨Link.Examples.xIp, Link.Examples.yIp, bytes⟩
+    (by show ipv4Mtu < bytes.length; rw [large]; decide)
+  rw [refused]
+  show emit start (.packetTooLarge false bytes.length ipv4Mtu) = _
+  rw [large]
+  rfl
+example (bytes : Bytes) (fits : bytes.length ≤ 1500) :
+    send4 start ⟨[0, 0, 0, 0], [255, 255, 255, 255], bytes⟩ =
+      emit start (.ipv4 (List.replicate 6 255) ⟨[0, 0, 0, 0], [255, 255, 255, 255], bytes⟩) :=
+  send4_initializing_broadcast start bytes fits
+example : (raOption start (.mtu 1280) false false choices).linkMtu = 1280 := by decide
 
 /-- RFC 826's An Example, with RFC 1122 section 2.3.2.2 retaining the
 unresolved data packet instead of discarding it. -/
@@ -2349,7 +2520,8 @@ the actual IPv6 routing and security providers (`Link.Nd.Ipv6Layer`).
   protocol lets this host accept from the frame (`NdDelivers`): the
   outcome `Link.Nd.Outcome.accept`, which keeps the fixed part and the used
   options, less those a host must ignore (RFC 4861 section 6.3.4, RFC 2464
-  section 2) and any it may ignore (RFC 4861 section 4.6.2). The receiver
+  section 2; RFC 4862 section 5.5.3 b)) and any it may ignore (RFC 4861
+  section 4.6.2). The receiver
   view comes from the state (`receiverOf`). The authenticated flag is set
   exactly when the security provider opened AH or ESP protection in that
   packet (`Opened`; RFC 4861 section 11.2). RFC 4862 section 5.5.3 lets
@@ -2365,7 +2537,9 @@ the actual IPv6 routing and security providers (`Link.Nd.Ipv6Layer`).
   (`Link.Nd.Cause`). An `Output` does not name that event, so the caller
   of `transmit` supplies it: for a solicited Neighbor Advertisement it
   keeps the Neighbor Solicitation that `receiveNs` answered. The other
-  outputs go to IP and MLD (`Output.onWire`).
+  outputs go to IP and MLD (`Output.onWire`). Every output queued for the
+  wire has such a frame (`SendsConform`), and the adapter sends each one
+  (`Obligations.transmitTotal`).
 
 `Obligations`, at the end, is what an implementation proves. -/
 
@@ -2408,14 +2582,16 @@ def receiverOf (s : State) : Receiver where
 the assigned addresses, the current MAC address (RFC 2464 section 6), the
 link MTU, the tentative addresses as those under Duplicate Address
 Detection, no proxied addresses, and advertisements disabled (RFC 4861
-section 6.2.4). MaxRtrAdvInterval is the section 6.2.1 default, 600
-seconds; only a Router Advertisement uses it, and a host sends none. -/
+section 6.2.4). MaxRtrAdvInterval and MinRtrAdvInterval are the section
+6.2.1 defaults, 600 seconds and 0.33 times that; only a Router Advertisement
+uses them, and a host sends none. -/
 def senderOf (s : State) : Sender where
   role := .host
   assigned := fun a => assigned s a = true
   mac := s.config.mac
   linkMtu := s.linkMtu
   maxRtrAdvInterval := 600
+  minRtrAdvInterval := 198
   dadInProgress := fun a => tentative s a = true
   proxied := fun _ => False
   advertisements := .disabled
@@ -2600,31 +2776,63 @@ def Output.onWire : Output → Bool
   | .arp .. | .ipv4 .. | .ipv6 .. => true
   | _ => false
 
+/-- The station's frames. Each is untagged and carries no encapsulation, so
+it is a basic frame: at most 1500 octets of client data (IEEE 802.3 clause
+3.2.7; `Link.Eth.EncodesFor`). IEEE 802.3 clause 3.2.8 leaves the pad
+octets to the sender, and RFC 894 has an IP datagram "padded (with octets of
+zero)"; the station pads every frame with zeros (`Link.Eth.ZeroPadded`). -/
+def StationFrame (r : Link.Eth.Request) (wire : Bytes) : Prop :=
+  r.tag = none ∧ Link.Eth.EncodesFor .basic r wire ∧ Link.Eth.ZeroPadded r wire
+
 /-- The frames the adapter may send for output `o` from state `s`, with the
 providers `layer` and, for an ND message, the event `cause` that caused it.
-Every frame is untagged and comes from the station's address. An ARP
+Every frame is a `StationFrame` from the station's address. An ARP
 packet is well formed and framed as RFC 826 says (`Link.Arp.EthFrameFor`).
-An IPv4 packet goes in a frame of type 0x0800 (RFC 894) and IPv6 data in
-one of type 0x86DD (RFC 2464 sections 3 and 7), to the output's address. An
-ND message is encoded with options that read back as the engine's, from
+An IPv4 datagram of at most 1500 octets goes in a zero-padded frame of type
+0x0800 (RFC 894, `Link.Eth.Ipv4Encodes`) and IPv6 data of at most 1500
+octets in one of type 0x86DD (RFC 2464 sections 2, 3 and 7,
+`Link.Nd.Ipv6Encodes`), to the output's address. `send4` and `send6` admit
+a packet only within the MTU at its send event (`send4_fits`, `send6_fits`).
+An ND message is encoded with options that read back as the engine's, from
 the packet's source to its destination (`Link.Nd.EncodesInEthernet`). -/
 def OutputFrame (s : State) (layer : Ipv6Layer) (cause : Cause) (o : Output)
     (wire : Bytes) : Prop :=
   match o with
-  | .arp dst p => ∃ r : Link.Eth.Request, r.tag = none ∧ Link.Arp.WellFormed p
-      ∧ Link.Arp.EthFrameFor s.config.mac.toList p (some dst) r ∧ Link.Eth.Encodes r wire
+  | .arp dst p => ∃ r : Link.Eth.Request, Link.Arp.WellFormed p
+      ∧ Link.Arp.EthFrameFor s.config.mac.toList p (some dst) r ∧ StationFrame r wire
   | .ipv4 dst p => ∃ r : Link.Eth.Request, r.src = s.config.mac ∧ r.dst.toList = dst
-      ∧ r.tag = none ∧ r.body = .typed Link.Eth.etherTypeIPv4 p.bytes ∧ Link.Eth.Encodes r wire
+      ∧ r.body = .typed Link.Eth.etherTypeIPv4 p.bytes
+      ∧ Link.Eth.Ipv4Encodes r.dst r.src none p.bytes wire ∧ StationFrame r wire
   | .ipv6 dst p =>
     match p.content with
     | .data bytes => ∃ r : Link.Eth.Request, r.src = s.config.mac ∧ r.dst = dst
-        ∧ r.tag = none ∧ r.body = .typed Link.Eth.etherTypeIPv6 bytes
-        ∧ Link.Nd.EthFrameOk p.destination r ∧ Link.Eth.Encodes r wire
+        ∧ Link.Nd.Ipv6Encodes Link.Nd.maxEthernetMtu p.destination bytes r wire
+        ∧ StationFrame r wire
     | .nd m => ∃ (opts : List RawOption) (ip : IpFields) (icmp : Bytes) (r : Link.Eth.Request),
         opts.map Link.Nd.interpret = m.options ∧ ip.src = p.source ∧ ip.dst = p.destination
-        ∧ r.dst = dst ∧ r.tag = none
+        ∧ r.dst = dst ∧ StationFrame r wire
         ∧ Link.Nd.EncodesInEthernet (senderOf s) cause m.body opts ip icmp r wire layer
   | _ => False
+
+/-- A frame carries output `o` from state `s`, for some event that caused
+it. -/
+def Sendable (layer : Ipv6Layer) (s : State) (o : Output) : Prop :=
+  ∃ cause wire, OutputFrame s layer cause o wire
+
+/-- The engine's sends are the protocol's. In every state a run reaches
+from a valid start, each output queued for the wire has a frame
+`OutputFrame` allows: an ARP packet RFC 826 frames, an IP packet within the
+MTU, or a Neighbor Discovery message `Link.Nd.EncodesInEthernet` lets this
+host send for the event that caused it, from the state it is sent in (RFC
+4861 section 4; RFC 2464 sections 3, 6 and 7). Outputs wait in the queue
+while the state changes; `removeAddress`, `reportAssigned`,
+`duplicateAddress`, `reinitialize` and `linkAddressChanged` withdraw or
+rewrite the queued messages a change would make unsendable. This is the
+engine's refinement of the protocol on send, for every reachable state. -/
+def SendsConform (layer : Ipv6Layer) : Prop :=
+  ∀ (s t : State) (actions : List Action) (outputs : List (Option Output)),
+    Initial s → Run s actions outputs t →
+    ∀ o ∈ t.out, Output.onWire o = true → Sendable layer t o
 
 /-- An implementation over its own state `σ`. `view` is the spec state it
 stands for. Rust: the engine's constructor and `step` over the actions,
@@ -2669,6 +2877,7 @@ spec's step from reachable states starts in a valid initial state and runs
 as the spec's `Run` over every list of actions. With `Obligations` these
 are its `start` and `refines` fields. -/
 theorem start_run {σ : Type} {impl : Engine σ} {config : Config} (hv : config.Valid)
+    (hid : config.IdentifierDerived)
     (hstart : ∀ c, impl.view (impl.start config c) = initial config c)
     (hstep : ∀ st a c, impl.Reachable config st →
       ((impl.step st a c).1, impl.view (impl.step st a c).2) = step (impl.view st) a c)
@@ -2677,7 +2886,7 @@ theorem start_run {σ : Type} {impl : Engine σ} {config : Config} (hv : config.
     ∧ Run (impl.view (impl.start config c)) (acts.map (·.1))
         (impl.run (impl.start config c) acts).1
         (impl.view (impl.run (impl.start config c) acts).2) :=
-  ⟨⟨config, c, hv, hstart c⟩, run_refines hstep (.start c) acts⟩
+  ⟨⟨config, c, hv, hid, hstart c⟩, run_refines hstep (.start c) acts⟩
 
 /-! ### Checks
 
@@ -2697,7 +2906,8 @@ example : (receiverOf Examples.start).tentative Examples.localAddress = true
 /-- What an implementation proves, with the actual IPv6 providers `layer`. -/
 structure Obligations {σ : Type} (layer : Ipv6Layer) (impl : Engine σ) : Prop where
   /-- With a valid configuration it starts in the initial state. -/
-  start : ∀ config c, config.Valid → impl.view (impl.start config c) = initial config c
+  start : ∀ config c, config.Valid → config.IdentifierDerived →
+    impl.view (impl.start config c) = initial config c
   /-- At every reachable state each action computes the spec's step, with
   the same choices. Busy, blocked and full are immediate results: the caller
   retains the request or input, and receive decoding alone consumes no frame. -/
@@ -2730,6 +2940,12 @@ structure Obligations {σ : Type} (layer : Ipv6Layer) (impl : Engine σ) : Prop 
   transmitComplete : ∀ config st cause o, impl.Reachable config st →
     (∃ wire, OutputFrame (impl.view st) layer cause o wire) →
     ∃ wire, impl.transmit st cause o = some wire
+  /-- Every output queued for the wire is sent: from a valid start, each has
+  a causing event for which the adapter gives a frame (`SendsConform`).
+  None is skipped. -/
+  transmitTotal : ∀ config st o, config.Valid → config.IdentifierDerived →
+    impl.Reachable config st → o ∈ (impl.view st).out → Output.onWire o = true →
+    ∃ cause wire, impl.transmit st cause o = some wire
 
 end Interface
 

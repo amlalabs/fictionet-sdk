@@ -159,6 +159,7 @@ impl<
         let work = u128::from(c.work_capacity);
         let growth = output_growth(L, N, Q, Y, A, P, Z);
         c.valid()
+            && c.identifier_derived()
             && RouterCursor::<R>::fits()
             && A as u128 > work
             && P as u128 > work
@@ -676,22 +677,42 @@ impl<
     }
 
     fn step_sampled(&mut self, a: Action<B>, c: &mut impl Draws) -> Option<Output<B>> {
+        match self.admit(&a, c) {
+            Ok(output) => output,
+            Err(refusal) => Some(refusal),
+        }
+    }
+
+    /// `step` on a borrowed action: its result when admitted, and when
+    /// refused the refusal, with the state as it was.
+    fn admit(&mut self, a: &Action<B>, c: &mut impl Draws) -> Result<Option<Output<B>>, Output<B>> {
         let mut next = self.snapshot();
-        let output = next.effects(&a, c, &self.config.ipv4);
+        let output = next.effects(a, c, &self.config.ipv4);
         let rows = next.work_reserve() <= u128::from(next.config.work_capacity);
         let out = next.out.len() as u128 <= u128::from(next.config.output_capacity);
         if matches!(a, Action::Drain) || rows && out {
             core::mem::swap(&mut next.config.ipv4, &mut self.config.ipv4);
             *self = next;
-            output
+            Ok(output)
         } else {
-            Some(if a.trusted() {
+            Err(if a.trusted() {
                 Output::Busy
             } else if out {
                 Output::Full
             } else {
                 Output::Blocked
             })
+        }
+    }
+
+    /// `step` for a received frame's action (`LinkMachine.Offer`): `None`
+    /// when the action was admitted, and the action itself, unconsumed,
+    /// when it was refused, so that its frame can wait and be offered again.
+    pub(crate) fn offer(&mut self, a: Action<B>) -> Option<Action<B>> {
+        let mut c = Keyed::draw(&mut self.entropy);
+        match self.admit(&a, &mut c) {
+            Ok(_) => None,
+            Err(_) => Some(a),
         }
     }
 

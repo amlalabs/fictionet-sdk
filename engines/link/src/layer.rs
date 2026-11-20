@@ -322,7 +322,7 @@ impl<B: AsRef<[u8]> + Clone> Command<B> {
         }
         let length = datagram_len(&frame.datagram);
         let next_hop = frame.next_hop;
-        length <= MAX_ETHERNET_PAYLOAD && (length < 16 || matches!(next_hop, IpAddress::V6(_)))
+        length <= ETHERNET_MTU && (length < 16 || matches!(next_hop, IpAddress::V6(_)))
     }
 }
 
@@ -357,6 +357,47 @@ fn ethernet_input<B>(bytes: B, data: Span, kind: u16, destination: Mac) -> Optio
     }
 }
 
+/// `Link.Eth.Frame.client`: the EtherType and client data of a received
+/// frame in either encapsulation. A type frame names its EtherType (RFC
+/// 894). A length frame is an RFC 1042 packet when its LLC data starts
+/// with DSAP 170, SSAP 170, Control 3, Organization Code 0 and an
+/// EtherType; a host should be able to receive these intermixed with
+/// RFC 894 packets (RFC 1122 section 2.3.3).
+fn client(bytes: &[u8], payload: ethernet::Payload) -> Option<(u16, Span)> {
+    match payload {
+        ethernet::Payload::Typed(kind, data) => Some((kind, data)),
+        ethernet::Payload::Llc(data) => {
+            if data.end > bytes.len() || data.start > data.end || data.end - data.start < 8 {
+                return None;
+            }
+            let at = data.start;
+            if bytes[at] != 170
+                || bytes[at + 1] != 170
+                || bytes[at + 2] != 3
+                || bytes[at + 3] != 0
+                || bytes[at + 4] != 0
+                || bytes[at + 5] != 0
+            {
+                return None;
+            }
+            let kind = u16::from(bytes[at + 6]) * 256 + u16::from(bytes[at + 7]);
+            Some((
+                kind,
+                Span {
+                    start: at + 8,
+                    end: data.end,
+                },
+            ))
+        }
+    }
+}
+
+/// `LinkMachine.ethernetInput` for an RFC 1042 packet: IPv4 only. IPv6 is
+/// carried in type frames (RFC 2464 section 3).
+const fn snap_delivers(kind: u16) -> bool {
+    kind == 0x0800
+}
+
 /// Whether this event goes onto Ethernet (`Interface.Output.onWire`).
 fn on_wire<B>(output: &Output<B>) -> bool {
     matches!(
@@ -365,7 +406,8 @@ fn on_wire<B>(output: &Output<B>) -> bool {
     )
 }
 
-/// State of `LinkMachine.Host`: protocol state and items waiting for IP.
+/// State of `LinkMachine.Host`: protocol state, items waiting for IP, and a
+/// received frame the engine has not yet admitted.
 pub struct Host<
     B,
     const A: usize,
@@ -384,6 +426,10 @@ pub struct Host<
     /// The protocol state (`LinkEngineSpec.State`).
     pub link: Link<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>,
     pending: Rows<UpItem<B>, O>,
+    /// `Host.held`: a received ARP or Neighbor Discovery frame whose action
+    /// the engine refused. It is offered again each time the clock moves;
+    /// until it is taken there is no room for another frame.
+    held: Option<B>,
 }
 
 impl<
@@ -408,6 +454,7 @@ impl<
         Self {
             link,
             pending: Rows::new(),
+            held: None,
         }
     }
 
@@ -419,11 +466,25 @@ impl<
             + 5
     }
 
-    /// Item-independent admission (`LinkMachine.room`).
+    /// Item-independent output admission (`LinkMachine.space`), which is
+    /// the room for a request from above (`LinkMachine.roomAbove`).
     #[must_use]
-    pub fn room(&self) -> bool {
+    pub fn space(&self) -> bool {
         self.pending.len() as u128 + self.link.out.len() as u128 + self.reserve()
             <= u128::from(self.link.config.output_capacity)
+    }
+
+    /// Room for a frame from below (`LinkMachine.room`): space, and no
+    /// frame held.
+    #[must_use]
+    pub fn room(&self) -> bool {
+        self.held.is_none() && self.space()
+    }
+
+    /// Whether a refused frame waits for the engine (`Host.held`).
+    #[must_use]
+    pub const fn holds_frame(&self) -> bool {
+        self.held.is_some()
     }
 
     /// `LinkMachine.holdsUp`: pending items or non-wire engine events.
@@ -459,7 +520,8 @@ impl<
         false
     }
 
-    /// Advance one millisecond at a time (`LinkMachine.Ticks`).
+    /// Advance one millisecond at a time (`LinkMachine.Ticks`), then offer
+    /// the held frame again when the clock moved (`LinkMachine.Clock`).
     fn ticks(&mut self, now: Time) -> bool {
         let due = self.link.now < now.0;
         while self.link.now < now.0 {
@@ -467,7 +529,23 @@ impl<
                 break;
             }
         }
+        if due {
+            self.retry();
+        }
         due
+    }
+
+    /// `LinkMachine.Retry`: with space for its outputs, the held frame is
+    /// read against the present state and offered to the engine again.
+    fn retry(&mut self) {
+        if !self.space() {
+            return;
+        }
+        let mut waiting = None;
+        core::mem::swap(&mut waiting, &mut self.held);
+        if let Some(frame) = waiting {
+            self.held = self.offer(frame);
+        }
     }
 
     /// `LinkMachine.TakeCommand`: refused requests return to their caller.
@@ -485,39 +563,61 @@ impl<
     }
 
     /// `LinkMachine.TakeFrame`, RFC 826 and RFC 4861 sections 6.1 and 7.1.
+    /// A frame the engine refuses is held, not dropped.
     fn take_frame(&mut self, bytes: B) {
+        self.held = self.offer(bytes);
+    }
+
+    /// `LinkMachine.Offer`: the frame's action on the engine, or its packet
+    /// for IP. Returns the frame when the engine refused its action.
+    fn offer(&mut self, bytes: B) -> Option<B> {
         let frame = match ethernet::decode(bytes.as_ref()) {
             Ok(frame) => frame,
-            Err(_) => return,
+            Err(_) => return None,
         };
         if !self.link.addressed(frame.destination) {
-            return;
+            return None;
         }
         let payload = frame.payload;
-        let ethernet::Payload::Typed(kind, data) = payload else {
-            return;
+        let snap = matches!(payload, ethernet::Payload::Llc(_));
+        let Some((kind, data)) = client(bytes.as_ref(), payload) else {
+            return None;
         };
-        let client = &bytes.as_ref()[data.start..data.end];
         if kind == 0x0806 {
-            if let Some(packet) = decode_arp(client) {
-                let _ = self.link.step(Action::Arp(packet));
+            let packet = decode_arp(&bytes.as_ref()[data.start..data.end]);
+            return match packet {
+                Some(packet) => match self.link.offer(Action::Arp(packet)) {
+                    Some(_) => Some(bytes),
+                    None => None,
+                },
+                None => None,
+            };
+        }
+        if snap && !snap_delivers(kind) {
+            return None;
+        }
+        let bytes = if kind == 0x86dd {
+            match self.link.decode_nd(bytes, data.start, data.end) {
+                Ok((ip, message)) => {
+                    return match self.link.offer(Action::Nd(ip, message, false)) {
+                        Some(refused) => refused_frame(refused),
+                        None => None,
+                    };
+                }
+                Err(bytes) => bytes,
             }
         } else {
-            let bytes = if kind == 0x86dd {
-                match self.link.decode_nd(bytes, data.start, data.end) {
-                    Ok((ip, message)) => {
-                        let _ = self.link.step(Action::Nd(ip, message, false));
-                        return;
-                    }
-                    Err(bytes) => bytes,
-                }
-            } else {
-                bytes
-            };
-            if let Some(input) = ethernet_input(bytes, data, kind, frame.destination) {
-                let _ = self.pending.push(UpItem::Received(input));
-            }
+            bytes
+        };
+        // `LinkMachine.delivered`: with IP operation disabled the node
+        // silently drops received IPv6 packets (RFC 4862 section 5.4.5).
+        if kind == 0x86dd && !self.link.ipv6_enabled {
+            return None;
         }
+        if let Some(input) = ethernet_input(bytes, data, kind, frame.destination) {
+            let _ = self.pending.push(UpItem::Received(input));
+        }
+        None
     }
 
     /// Pending items precede engine events (`LinkMachine.GiveUp`).
@@ -564,6 +664,18 @@ impl<
             i += 1;
         }
         None
+    }
+}
+
+/// The frame of a refused Neighbor Discovery action, which reads its
+/// options from that frame (`NdOptions::Received`).
+fn refused_frame<B>(action: Action<B>) -> Option<B> {
+    match action {
+        Action::Nd(_, message, _) => match message.options {
+            NdOptions::Received { frame, .. } => Some(frame),
+            NdOptions::Inline(_) => None,
+        },
+        _ => None,
     }
 }
 
@@ -643,7 +755,7 @@ impl<
 > SM<Down<Command<B>>> for Host<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>
 {
     fn step<I: Source<Down<Command<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut room = self.room();
+        let mut room = self.space();
         let mut did = self.ticks(now);
         while room {
             let Some(Down(command)) = inputs.next() else {
@@ -651,7 +763,7 @@ impl<
             };
             self.take_command(command);
             did = true;
-            room = self.room();
+            room = self.space();
         }
         if did { Some(now) } else { self.wake() }
     }
@@ -767,7 +879,7 @@ impl<
 > Room<Down<Command<B>>> for Host<B, A, P, H, N, Q, D, R, X, L, Y, Z, O>
 {
     fn room(&self) -> bool {
-        self.room()
+        self.space()
     }
 }
 
@@ -990,8 +1102,10 @@ pub(crate) fn next_nd_option(
 
 /// Whether a host keeps a recognized option: an MTU only from 1280 to
 /// 1500 and no larger than a configured MTU (RFC 2464 section 2; RFC 4861
-/// section 6.3.4); a prefix only if it is not an on-link link-local
-/// prefix (RFC 4861 section 6.3.4).
+/// section 6.3.4); a prefix only if it is not the link-local prefix, which
+/// a host ignores for on-link determination (RFC 4861 section 6.3.4), for
+/// address autoconfiguration (RFC 4862 section 5.5.3 b)) and otherwise
+/// (RFC 4861 section 4.6.2: "a host SHOULD ignore such a prefix option").
 fn option_kept(option: NdOption, configured_mtu: Option<u16>) -> bool {
     match option {
         NdOption::Mtu(mtu) => {
@@ -1004,8 +1118,7 @@ fn option_kept(option: NdOption, configured_mtu: Option<u16>) -> bool {
             }
         }
         NdOption::PrefixInfo(prefix) => {
-            !(prefix.on_link
-                && prefix.prefix_length >= 10
+            !(prefix.prefix_length >= 10
                 && u128::from_be_bytes(prefix.prefix_addr) >> 118 == 0x3fa)
         }
         _ => true,
@@ -1099,21 +1212,23 @@ impl<
             return None;
         }
         let payload = frame.payload;
-        match payload {
-            ethernet::Payload::Typed(0x0806, data) => {
-                match decode_arp(&wire.as_ref()[data.start..data.end]) {
-                    Some(packet) => Some(Action::Arp(packet)),
-                    None => None,
-                }
-            }
-            ethernet::Payload::Typed(0x86dd, data) => {
-                match self.decode_nd(wire, data.start, data.end) {
-                    Ok((ip, message)) => Some(Action::Nd(ip, message, false)),
-                    Err(_) => None,
-                }
-            }
-            _ => None,
+        let snap = matches!(payload, ethernet::Payload::Llc(_));
+        let Some((kind, data)) = client(wire.as_ref(), payload) else {
+            return None;
+        };
+        if kind == 0x0806 {
+            return match decode_arp(&wire.as_ref()[data.start..data.end]) {
+                Some(packet) => Some(Action::Arp(packet)),
+                None => None,
+            };
         }
+        if kind == 0x86dd && !snap {
+            return match self.decode_nd(wire, data.start, data.end) {
+                Ok((ip, message)) => Some(Action::Nd(ip, message, false)),
+                Err(_) => None,
+            };
+        }
+        None
     }
 
     /// `Interface.NdDelivers`, RFC 4861 sections 6.1 and 7.1.
@@ -1240,8 +1355,9 @@ impl<
     }
 
     fn data_wire(&self, destination: Mac, kind: u16, data: &Datagram<B>) -> Option<Wire<B>> {
-        if usize::from(data.head_len) > data.head.len() || datagram_len(data) > MAX_ETHERNET_PAYLOAD
-        {
+        // A basic frame carries at most 1500 client octets (IEEE 802.3
+        // clause 3.2.7; RFC 894; RFC 2464 section 2).
+        if usize::from(data.head_len) > data.head.len() || datagram_len(data) > ETHERNET_MTU {
             return None;
         }
         Some(self.wire(destination, kind, WireContent::data(data.clone())))
@@ -1747,6 +1863,207 @@ mod tests {
             if mac == host.link.config.mac)
         );
         assert!(!Holds::<Down<Wire<Vec<u8>>>>::holds(host));
+    }
+
+    fn arp_request_frame() -> Vec<u8> {
+        let request = arp::Request {
+            hardware: 1,
+            protocol: 0x0800,
+            operation: 1,
+            sender_hardware: &PEER_MAC,
+            sender_protocol: &PEER4,
+            target_hardware: &[0; 6],
+            target_protocol: &LOCAL4,
+        };
+        let mut encoder = arp::encode(&request).expect("valid ARP request");
+        let mut packet = [0; 28];
+        assert_eq!(encoder.emit(&mut packet), (28, true));
+        frame([255; 6], PEER_MAC, 0x0806, &packet)
+    }
+
+    fn tight_host(work: Option<u64>) -> TestHost {
+        let mut config = crate::tests::config();
+        config.ipv4 = std::vec![LOCAL4];
+        config.dup_addr_detect_transmits = 0;
+        if let Some(work) = work {
+            config.work_capacity = work;
+        }
+        let link = crate::tests::TestLink::new_with(config, &mut crate::tests::Zero)
+            .expect("valid interface");
+        let mut host = Host::new(link);
+        while Source::<Up<UpItem<Vec<u8>>>>::next(&mut host).is_some() {}
+        host
+    }
+
+    /// RFC 826 Packet Reception gives no leave to drop a request the station
+    /// cannot store: the frame waits and is answered once storage is free.
+    #[test]
+    fn a_refused_request_waits_and_is_answered() {
+        crate::tests::run(refused_request_waits);
+    }
+
+    fn refused_request_waits() {
+        let full = tight_host(None).link.work_reserve();
+        let mut host = tight_host(Some(u64::try_from(full).expect("small reserve")));
+        receive(&mut host, arp_request_frame());
+        assert!(host.holds_frame());
+        assert!(!Room::<Up<Vec<u8>>>::room(&host));
+        assert!(Room::<Down<Command<Vec<u8>>>>::room(&host));
+        assert!(host.link.arp.is_empty());
+        assert!(!Holds::<Down<Wire<Vec<u8>>>>::holds(&host));
+        // No second frame is taken while the first waits.
+        let mut second = fictionet_core::FromIter(core::iter::once(Up(arp_request_frame())));
+        let _ = SM::step(&mut host, Time(0), &mut second);
+        assert!(second.next().is_some());
+        // Withdrawing the address frees storage; the frame is offered again
+        // when the clock moves, and the request is answered.
+        let local = host.link.own_link_local();
+        let mut withdraw =
+            fictionet_core::FromIter(core::iter::once(Down(Command::Withdraw(local))));
+        let _ = SM::step(&mut host, Time(0), &mut withdraw);
+        assert!(host.holds_frame());
+        let mut none = fictionet_core::FromIter(core::iter::empty::<Up<Vec<u8>>>());
+        let _ = SM::step(&mut host, Time(1), &mut none);
+        assert!(!host.holds_frame());
+        assert!(Room::<Up<Vec<u8>>>::room(&host));
+        // The tick also sends a Router Solicitation; the reply is the ARP frame.
+        let bytes = loop {
+            let bytes = next_wire(&mut host);
+            let sent = ethernet::decode(&bytes).expect("Ethernet frame");
+            if matches!(sent.payload, ethernet::Payload::Typed(0x0806, _)) {
+                break bytes;
+            }
+        };
+        let envelope = ethernet::decode(&bytes).expect("ARP Ethernet frame");
+        assert_eq!(envelope.destination, PEER_MAC);
+        let data = client(&bytes, 0x0806);
+        let decoded = arp::decode(data).expect("ARP reply");
+        assert_eq!(decoded.header.operation.get(), 2);
+        assert_eq!(decoded.sender_protocol.of(data), Some(LOCAL4.as_slice()));
+        assert_eq!(decoded.target_protocol.of(data), Some(PEER4.as_slice()));
+    }
+
+    /// RFC 4862 section 5.4.5: with IP operation disabled the node silently
+    /// drops received IPv6 packets. IPv4 still goes up.
+    #[test]
+    fn disabled_ip_operation_drops_received_ipv6() {
+        crate::tests::run(disabled_drops_ipv6);
+    }
+
+    fn disabled_drops_ipv6() {
+        let mut host = tight_host(None);
+        let mac = host.link.config.mac;
+        let mut packet = std::vec![0; 48];
+        packet[0] = 0x60;
+        packet[5] = 8;
+        packet[6] = 17;
+        receive(&mut host, frame(mac, PEER_MAC, 0x86dd, &packet));
+        assert!(matches!(
+            Source::<Up<UpItem<Vec<u8>>>>::next(&mut host),
+            Some(Up(UpItem::Received(IpInput::Ipv6 { .. })))
+        ));
+        host.link.ipv6_enabled = false;
+        receive(&mut host, frame(mac, PEER_MAC, 0x86dd, &packet));
+        assert!(Source::<Up<UpItem<Vec<u8>>>>::next(&mut host).is_none());
+        let mut datagram = std::vec![0; 46];
+        datagram[0] = 0x45;
+        receive(&mut host, frame(mac, PEER_MAC, 0x0800, &datagram));
+        assert!(matches!(
+            Source::<Up<UpItem<Vec<u8>>>>::next(&mut host),
+            Some(Up(UpItem::Received(IpInput::Ipv4 { .. })))
+        ));
+    }
+
+    /// RFC 4861 section 6.3.4 and RFC 4862 section 5.5.3 b): a host ignores
+    /// a Prefix Information option for the link-local prefix whatever its
+    /// flags, and keeps one for another prefix.
+    #[test]
+    fn link_local_prefix_options_are_ignored() {
+        for flags in [0u8, 0x40, 0x80, 0xc0] {
+            let mut option = [0u8; 32];
+            option[0] = 3;
+            option[1] = 4;
+            option[2] = 64;
+            option[3] = flags;
+            option[16] = 0xfe;
+            option[17] = 0x80;
+            let body = NdBody::Ra {
+                hop: None,
+                managed: false,
+                other: false,
+                lifetime: 0,
+                reachable: None,
+                retrans: None,
+            };
+            let mut cursor = 0;
+            assert!(next_nd_option(&option, body, None, &mut cursor).is_none());
+            option[16] = 0x20;
+            option[17] = 0x01;
+            cursor = 0;
+            assert!(matches!(
+                next_nd_option(&option, body, None, &mut cursor),
+                Some(NdOption::PrefixInfo(_))
+            ));
+        }
+    }
+
+    /// A length frame carrying `data` behind the RFC 1042 LLC and SNAP
+    /// headers, padded to the minimum frame size.
+    fn snap_frame(destination: Mac, source: Mac, kind: u16, data: &[u8]) -> Vec<u8> {
+        let mut llc = std::vec![170, 170, 3, 0, 0, 0];
+        llc.extend_from_slice(&kind.to_be_bytes());
+        llc.extend_from_slice(data);
+        let request = ethernet::Request {
+            destination,
+            source,
+            tag: None,
+            body: ethernet::Client::Llc,
+            data: &llc,
+        };
+        let mut encoder = ethernet::encode(&request).expect("valid length frame");
+        let mut output = std::vec![0; 1996];
+        let (used, done) = encoder.emit(&mut output);
+        assert!(done);
+        output.truncate(used);
+        output
+    }
+
+    /// RFC 1122 section 2.3.3: RFC 1042 packets are received intermixed
+    /// with RFC 894 packets. An ARP request in one is answered, and an
+    /// IPv4 datagram in one goes up to IP without its pad.
+    #[test]
+    fn rfc_1042_packets_are_received() {
+        crate::tests::run(snap_received);
+    }
+
+    fn snap_received() {
+        let mut host = tight_host(None);
+        let mac = host.link.config.mac;
+        let request = arp_request_frame();
+        let packet = client(&request, 0x0806)[..28].to_vec();
+        receive(&mut host, snap_frame([255; 6], PEER_MAC, 0x0806, &packet));
+        let bytes = next_wire(&mut host);
+        let data = client(&bytes, 0x0806);
+        let decoded = arp::decode(data).expect("ARP reply");
+        assert_eq!(decoded.header.operation.get(), 2);
+        assert_eq!(decoded.target_protocol.of(data), Some(PEER4.as_slice()));
+        let mut datagram = std::vec![0; 20];
+        datagram[0] = 0x45;
+        datagram[3] = 20;
+        receive(&mut host, snap_frame(mac, PEER_MAC, 0x0800, &datagram));
+        let Some(Up(UpItem::Received(IpInput::Ipv4 { bytes, data, cast }))) =
+            Source::<Up<UpItem<Vec<u8>>>>::next(&mut host)
+        else {
+            panic!("IPv4 for IP");
+        };
+        assert_eq!(cast, LinkCast::Unicast);
+        assert_eq!(&bytes[data.start..data.end], datagram.as_slice());
+        // Another SSAP is not RFC 1042's, and IPv6 is not carried this way.
+        let mut other = snap_frame(mac, PEER_MAC, 0x0800, &datagram);
+        other[15] = 6;
+        receive(&mut host, other);
+        receive(&mut host, snap_frame(mac, PEER_MAC, 0x86dd, &[0x60; 40]));
+        assert!(Source::<Up<UpItem<Vec<u8>>>>::next(&mut host).is_none());
     }
 
     #[test]
