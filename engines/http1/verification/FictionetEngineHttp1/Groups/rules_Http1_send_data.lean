@@ -8,8 +8,8 @@ public import FictionetCore.Groups.byte_stream_octets_Short_new
 public import FictionetCore.Groups.byte_stream_octets_Short_room
 public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_content
 public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_content_end
+public import FictionetProtoHttp1.Groups.http1_send_Kept_view
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetProtoHttp1.Groups.http1_send_trailers_ok_loop
 public import FictionetEngineHttp1.Groups.fields_Head
 public import FictionetEngineHttp1.Groups.Clock
 public import FictionetEngineHttp1.Groups.SendClose

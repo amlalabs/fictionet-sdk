@@ -11,8 +11,8 @@ public import FictionetCore.Groups.table_Table
 public import FictionetProtoHttp1.Groups.http1_head_Asked
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_send_ClientSendCtx
-public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
+public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_send_ServerSendCtx
 public import FictionetProtoHttp1.Groups.http1_send_header_only
 public import FictionetProtoHttp1.Groups.http1_send_request_target

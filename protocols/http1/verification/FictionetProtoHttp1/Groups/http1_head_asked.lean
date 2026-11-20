@@ -4,13 +4,14 @@ public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_exact_loop
 public import FictionetProtoHttp1.Groups.http1_head_BodyKind
 public import FictionetProtoHttp1.Groups.http1_head_Asked
-public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_encoder_HeadFacts
-public import FictionetProtoHttp1.Groups.http1_send_Headers
+public import FictionetProtoHttp1.Groups.http1_send_Names
+public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_send_Knowledge
 public import FictionetProtoHttp1.Groups.http1_encoder_Encoder_lists
+public import FictionetProtoHttp1.Groups.http1_send_Headers
 public import FictionetProtoHttp1.Groups.http1_send_ServerSendCtx
-public import FictionetProtoHttp1.Groups.http1_send_media_type_loop
+public import FictionetProtoHttp1.Groups.http1_send_Names_impl_repeated
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -53,19 +54,17 @@ def http1.head.asked (method : Slice Std.U8) : Result http1.head.Asked := do
 def http1.encoder.Encoder.response_facts
   {K : Type _} {LINES : Std.Usize} (sendKnowledgeInst : http1.send.Knowledge K)
   (self : http1.encoder.Encoder K LINES) (h : http1.send.Headers)
-  («section» : http1.head.Section) (ctx : http1.send.ServerSendCtx)
+  (names : http1.send.Names LINES) (ctx : http1.send.ServerSendCtx)
   (kind : http1.head.BodyKind) :
   Result http1.encoder.HeadFacts
   := do
-  let s := alloc.vec.Vec.deref h.bytes
-  let s1 := alloc.vec.Vec.deref h.rows
   let a ← http1.head.asked ctx.method
   let b ←
-    http1.encoder.Encoder.response_ok sendKnowledgeInst self s s1 «section» a
-      kind
+    http1.encoder.Encoder.response_ok sendKnowledgeInst self h.bytes 
+      h.rows h.section a kind
   let b1 ←
-    http1.send.response_head sendKnowledgeInst self.knowledge ctx h
-      self.version self.status kind
+    http1.send.response_head sendKnowledgeInst self.knowledge ctx h names
+      (self.version, self.status) kind
   ok
     {
       valid := (((¬ self.request) && b) && b1),

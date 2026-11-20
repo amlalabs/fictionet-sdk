@@ -3,11 +3,6 @@ module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_at
 public import FictionetProtoHttp1.Groups.http1_class_lower
-public import FictionetProtoHttp1.Groups.http1_class_exact_loop
-public import FictionetProtoHttp1.Groups.http1_send_Headers
-public import FictionetProtoHttp1.Groups.http1_send_ServerSendCtx
-public import FictionetProtoHttp1.Groups.http1_send_Headers_value
-public import FictionetProtoHttp1.Groups.http1_send_Headers_name
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -54,86 +49,5 @@ def http1.send.same (a : Slice Std.U8) (b : Slice Std.U8) : Result Bool := do
   if i != i1
   then ok false
   else http1.send.same_loop a b 0#usize true
-
-/-- [fictionet_proto_http1::http1::send::dates_equal]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs' -/
-@[rust_loop]
-def http1.send.dates_equal_loop
-  (h : http1.send.Headers) (now : Slice Std.U8) (i : Std.Usize)
-  (correct : Bool) :
-  Result Bool
-  := do
-  if i < h.count
-  then
-    let s ← http1.send.Headers.name h i
-    let s1 ←
-      lift (Array.to_slice
-        (Array.make 4#usize [ 68#u8, 97#u8, 116#u8, 101#u8 ]))
-    let b ← http1.send.same s s1
-    let s2 ← http1.send.Headers.value h i
-    let b1 ← http1.class.exact s2 now
-    let i1 ← i + 1#usize
-    http1.send.dates_equal_loop h now i1 (correct && ((¬ b) || b1))
-  else ok correct
-partial_fixpoint
-
-/-- [fictionet_proto_http1::http1::send::dates_equal]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
-@[reducible]
-def http1.send.dates_equal
-  (h : http1.send.Headers) (now : Slice Std.U8) : Result Bool := do
-  http1.send.dates_equal_loop h now 0#usize true
-
-/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Headers}::count_of]: loop 0:
-    Source: 'protocols/http1/src/http1/send.rs'
-    Visibility: public -/
-@[rust_loop]
-def http1.send.Headers.count_of_loop
-  (self : http1.send.Headers) («name» : Slice Std.U8) (i : Std.Usize)
-  (n : Std.Usize) :
-  Result Std.Usize
-  := do
-  if i < self.count
-  then
-    let s ← http1.send.Headers.name self i
-    let b ← http1.send.same s «name»
-    let n1 ← if b
-               then ok (core.num.Usize.wrapping_add n 1#usize)
-               else ok n
-    let i1 ← i + 1#usize
-    http1.send.Headers.count_of_loop self «name» i1 n1
-  else ok n
-partial_fixpoint
-
-/-- [fictionet_proto_http1::http1::send::{fictionet_proto_http1::http1::send::Headers}::count_of]:
-    Source: 'protocols/http1/src/http1/send.rs'
-    Visibility: public -/
-@[reducible]
-def http1.send.Headers.count_of
-  (self : http1.send.Headers) («name» : Slice Std.U8) :
-  Result Std.Usize
-  := do
-  http1.send.Headers.count_of_loop self «name» 0#usize 0#usize
-
-/-- [fictionet_proto_http1::http1::send::response_dates]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
-def http1.send.response_dates
-  (ctx : http1.send.ServerSendCtx) (h : http1.send.Headers) (status : Std.U16)
-  :
-  Result Bool
-  := do
-  let s ←
-    lift (Array.to_slice (Array.make 4#usize [ 68#u8, 97#u8, 116#u8, 101#u8 ]))
-  let dates ← http1.send.Headers.count_of h s
-  if ((ctx.has_clock && (status >= 200#u16)) && (status <= 499#u16)) && (dates
-    = 0#usize)
-  then ok false
-  else
-    if (¬ ctx.has_clock) && (dates != 0#usize)
-    then ok false
-    else
-      match ctx.clock_now with
-      | none => ok true
-      | some now => http1.send.dates_equal h now
 
 end fictionet_proto_http1

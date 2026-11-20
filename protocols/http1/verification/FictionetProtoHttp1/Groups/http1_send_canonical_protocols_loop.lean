@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_part
-public import FictionetProtoHttp1.Groups.http1_send_append_loop
 public import FictionetProtoHttp1.Groups.http1_send_Range
+public import FictionetProtoHttp1.Groups.http1_send_append
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

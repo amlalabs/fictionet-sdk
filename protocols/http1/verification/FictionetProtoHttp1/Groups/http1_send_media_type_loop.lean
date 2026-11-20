@@ -2,34 +2,22 @@
 module
 public import Aeneas
 public import FictionetProtoHttp1.Groups.http1_class_at
+public import FictionetProtoHttp1.Groups.http1_class_same_loop
 public import FictionetProtoHttp1.Groups.http1_lines_Row
-public import FictionetProtoHttp1.Groups.http1_start_Version
-public import FictionetProtoHttp1.Groups.http1_head_BodyKind
-public import FictionetProtoHttp1.Groups.http1_start_Version_HTTP_11
 public import FictionetProtoHttp1.Groups.http1_uri_port_loop
-public import FictionetProtoHttp1.Groups.http1_start_Version_is_10
-public import FictionetProtoHttp1.Groups.http1_start_Version_at_least_11
+public import FictionetProtoHttp1.Groups.http1_head_Section
 public import FictionetProtoHttp1.Groups.http1_field_list_loop
 public import FictionetProtoHttp1.Groups.http1_field_TransferEncoding
 public import FictionetProtoHttp1.Groups.http1_uri_host_value
+public import FictionetProtoHttp1.Groups.http1_send_Options
 public import FictionetProtoHttp1.Groups.http1_send_Headers
-public import FictionetProtoHttp1.Groups.http1_send_Headers_new_loop
-public import FictionetProtoHttp1.Groups.http1_send_Knowledge
-public import FictionetProtoHttp1.Groups.http1_send_ServerSendCtx
-public import FictionetProtoHttp1.Groups.http1_start_Version_Insts_CoreCmpPartialEqVersion_eq
 public import FictionetProtoHttp1.Groups.http1_send_Headers_value
-public import FictionetProtoHttp1.Groups.http1_send_Headers_name
-public import FictionetProtoHttp1.Groups.http1_send_same_loop
 public import FictionetProtoHttp1.Groups.http1_send_Cursor
 public import FictionetProtoHttp1.Groups.http1_send_single_row
-public import FictionetProtoHttp1.Groups.http1_send_Headers_option_loop
-public import FictionetProtoHttp1.Groups.http1_send_response_body
-public import FictionetProtoHttp1.Groups.http1_send_response_length
 public import FictionetProtoHttp1.Groups.http1_send_Cursor_ws_loop
 public import FictionetProtoHttp1.Groups.http1_send_qvalue_loop
-public import FictionetProtoHttp1.Groups.http1_send_protocol_matches
-public import FictionetProtoHttp1.Groups.http1_send_list_based
 public import FictionetProtoHttp1.Groups.http1_send_imf_fixdate_loop0
+public import FictionetProtoHttp1.Groups.http1_send_token_list
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -91,184 +79,166 @@ def http1.send.media_type (bytes : Slice Std.U8) : Result Bool := do
     Source: 'protocols/http1/src/http1/send.rs' -/
 def http1.send.known_field
   («name» : Slice Std.U8) (value : Slice Std.U8) : Result Bool := do
-  let s ←
-    lift (Array.to_slice
-      (Array.make 4#usize [ 72#u8, 111#u8, 115#u8, 116#u8 ]))
-  let b ← http1.send.same «name» s
-  if b
-  then let i := Slice.len value
-       http1.uri.host_value value 0#usize i
-  else
-    let s1 ←
+  let i := Slice.len «name»
+  match i.val with
+  | 2 =>
+    let s ← lift (Array.to_slice (Array.make 2#usize [ 116#u8, 101#u8 ]))
+    let b ← http1.class.same «name» s
+    if b
+    then
+      let s1 ← lift (Array.to_slice (Std.Array.empty Std.U8))
+      let (b1, _, _) ← http1.send.te value false s1
+      ok b1
+    else ok true
+  | 4 =>
+    let s ←
+      lift (Array.to_slice
+        (Array.make 4#usize [ 104#u8, 111#u8, 115#u8, 116#u8 ]))
+    let b ← http1.class.same «name» s
+    if b
+    then let i1 := Slice.len value
+         http1.uri.host_value value 0#usize i1
+    else
+      let s1 ←
+        lift (Array.to_slice
+          (Array.make 4#usize [ 100#u8, 97#u8, 116#u8, 101#u8 ]))
+      let b1 ← http1.class.same «name» s1
+      if b1
+      then http1.send.imf_fixdate value
+      else ok true
+  | 5 =>
+    let s ←
+      lift (Array.to_slice
+        (Array.make 5#usize [ 99#u8, 108#u8, 111#u8, 115#u8, 101#u8 ]))
+    let b ← http1.class.same «name» s
+    ok (¬ b)
+  | 6 =>
+    let s ←
+      lift (Array.to_slice
+        (Array.make 6#usize [ 101#u8, 120#u8, 112#u8, 101#u8, 99#u8, 116#u8 ]))
+    let b ← http1.class.same «name» s
+    if b
+    then
+      let a ← http1.send.single_row value
+      let s1 ← lift (Array.to_slice a)
+      let e ← http1.field.expect value s1 1#usize true
+      ok e.valid
+    else ok true
+  | 7 =>
+    let s ←
+      lift (Array.to_slice
+        (Array.make 7#usize [
+          117#u8, 112#u8, 103#u8, 114#u8, 97#u8, 100#u8, 101#u8
+          ]))
+    let b ← http1.class.same «name» s
+    if b
+    then http1.send.token_list value true false
+    else
+      let s1 ←
+        lift (Array.to_slice
+          (Array.make 7#usize [
+            116#u8, 114#u8, 97#u8, 105#u8, 108#u8, 101#u8, 114#u8
+            ]))
+      let b1 ← http1.class.same «name» s1
+      if b1
+      then http1.send.token_list value false false
+      else ok true
+  | 10 =>
+    let s ←
+      lift (Array.to_slice
+        (Array.make 10#usize [
+          99#u8, 111#u8, 110#u8, 110#u8, 101#u8, 99#u8, 116#u8, 105#u8, 111#u8,
+          110#u8
+          ]))
+    let b ← http1.class.same «name» s
+    if b
+    then http1.send.token_list value false false
+    else ok true
+  | 12 =>
+    let s ←
       lift (Array.to_slice
         (Array.make 12#usize [
-          67#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8, 84#u8,
+          99#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8, 116#u8,
           121#u8, 112#u8, 101#u8
           ]))
-    let b1 ← http1.send.same «name» s1
-    if b1
+    let b ← http1.class.same «name» s
+    if b
     then http1.send.media_type value
-    else
-      let s2 ←
-        lift (Array.to_slice
-          (Array.make 14#usize [
-            67#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8,
-            76#u8, 101#u8, 110#u8, 103#u8, 116#u8, 104#u8
-            ]))
-      let b2 ← http1.send.same «name» s2
-      if b2
-      then
-        let b3 ← core.slice.Slice.is_empty value
-        let i ← http1.uri.port value 0#usize
-        let i1 := Slice.len value
-        ok ((¬ b3) && (i = i1))
-      else
-        let s3 ←
-          lift (Array.to_slice
-            (Array.make 17#usize [
-              84#u8, 114#u8, 97#u8, 110#u8, 115#u8, 102#u8, 101#u8, 114#u8,
-              45#u8, 69#u8, 110#u8, 99#u8, 111#u8, 100#u8, 105#u8, 110#u8,
-              103#u8
-              ]))
-        let b3 ← http1.send.same «name» s3
-        if b3
-        then
-          let a ← http1.send.single_row value
-          let s4 ← lift (Array.to_slice a)
-          let te ← http1.field.transfer_encoding value s4 1#usize true
-          ok te.valid
-        else
-          let s4 ←
-            lift (Array.to_slice
-              (Array.make 10#usize [
-                67#u8, 111#u8, 110#u8, 110#u8, 101#u8, 99#u8, 116#u8, 105#u8,
-                111#u8, 110#u8
-                ]))
-          let b4 ← http1.send.same «name» s4
-          let s5 ←
-            lift (Array.to_slice
-              (Array.make 7#usize [
-                84#u8, 114#u8, 97#u8, 105#u8, 108#u8, 101#u8, 114#u8
-                ]))
-          let b5 ← http1.send.same «name» s5
-          if b4 || b5
-          then
-            let o ← http1.send.tokens value false false
-            ok (core.option.Option.is_some o)
-          else
-            let s6 ←
-              lift (Array.to_slice (Array.make 2#usize [ 84#u8, 69#u8 ]))
-            let b6 ← http1.send.same «name» s6
-            if b6
-            then
-              let s7 ← lift (Array.to_slice (Std.Array.empty Std.U8))
-              let (b7, _, _) ← http1.send.te value false s7
-              ok b7
-            else
-              let s7 ←
-                lift (Array.to_slice
-                  (Array.make 7#usize [
-                    85#u8, 112#u8, 103#u8, 114#u8, 97#u8, 100#u8, 101#u8
-                    ]))
-              let b7 ← http1.send.same «name» s7
-              if b7
-              then
-                let o ← http1.send.tokens value true false
-                ok (core.option.Option.is_some o)
-              else
-                let s8 ←
-                  lift (Array.to_slice
-                    (Array.make 4#usize [ 68#u8, 97#u8, 116#u8, 101#u8 ]))
-                let b8 ← http1.send.same «name» s8
-                if b8
-                then http1.send.imf_fixdate value
-                else
-                  let s9 ←
-                    lift (Array.to_slice
-                      (Array.make 6#usize [
-                        69#u8, 120#u8, 112#u8, 101#u8, 99#u8, 116#u8
-                        ]))
-                  let b9 ← http1.send.same «name» s9
-                  if b9
-                  then
-                    let a ← http1.send.single_row value
-                    let s10 ← lift (Array.to_slice a)
-                    let e ← http1.field.expect value s10 1#usize true
-                    ok e.valid
-                  else
-                    let s10 ←
-                      lift (Array.to_slice
-                        (Array.make 5#usize [
-                          67#u8, 108#u8, 111#u8, 115#u8, 101#u8
-                          ]))
-                    let b10 ← http1.send.same «name» s10
-                    ok (¬ b10)
+    else ok true
+  | 14 =>
+    let s ←
+      lift (Array.to_slice
+        (Array.make 14#usize [
+          99#u8, 111#u8, 110#u8, 116#u8, 101#u8, 110#u8, 116#u8, 45#u8, 108#u8,
+          101#u8, 110#u8, 103#u8, 116#u8, 104#u8
+          ]))
+    let b ← http1.class.same «name» s
+    if b
+    then
+      let b1 ← core.slice.Slice.is_empty value
+      let i1 ← http1.uri.port value 0#usize
+      let i2 := Slice.len value
+      ok ((¬ b1) && (i1 = i2))
+    else ok true
+  | 17 =>
+    let s ←
+      lift (Array.to_slice
+        (Array.make 17#usize [
+          116#u8, 114#u8, 97#u8, 110#u8, 115#u8, 102#u8, 101#u8, 114#u8, 45#u8,
+          101#u8, 110#u8, 99#u8, 111#u8, 100#u8, 105#u8, 110#u8, 103#u8
+          ]))
+    let b ← http1.class.same «name» s
+    if b
+    then
+      let a ← http1.send.single_row value
+      let s1 ← lift (Array.to_slice a)
+      let te ← http1.field.transfer_encoding value s1 1#usize true
+      ok te.valid
+    else ok true
+  | _ => ok true
 
 /-- [fictionet_proto_http1::http1::send::fields_ok]: loop 0:
     Source: 'protocols/http1/src/http1/send.rs' -/
 @[rust_loop]
 def http1.send.fields_ok_loop
-  (h : http1.send.Headers) (i : Std.Usize) (valid : Bool) :
-  Result ((alloc.vec.Vec Std.U8) × (alloc.vec.Vec http1.lines.Row) ×
-    Std.Usize × Bool)
+  (s : Slice Std.U8) (s1 : Slice http1.lines.Row) (i : Std.Usize)
+  (s2 : http1.head.Section) (b : Bool) (o : http1.send.Options)
+  (i1 : Std.Usize) (valid : Bool) :
+  Result Bool
   := do
-  if (i < h.count) && valid
+  if (i1 < i) && valid
   then
-    let s ← http1.send.Headers.name h i
-    let s1 ← http1.send.Headers.value h i
-    let valid1 ← http1.send.known_field s s1
-    let i1 ← i + 1#usize
-    http1.send.fields_ok_loop h i1 valid1
-  else ok (h.bytes, h.rows, h.count, valid)
+    let s3 ←
+      http1.send.Headers.name
+        {
+          bytes := s,
+          rows := s1,
+          count := i,
+          «section» := s2,
+          options_valid := b,
+          options := o
+        } i1
+    let s4 ←
+      http1.send.Headers.value
+        {
+          bytes := s,
+          rows := s1,
+          count := i,
+          «section» := s2,
+          options_valid := b,
+          options := o
+        } i1
+    let valid1 ← http1.send.known_field s3 s4
+    let i2 ← i1 + 1#usize
+    http1.send.fields_ok_loop s s1 i s2 b o i2 valid1
+  else ok valid
 partial_fixpoint
 
 /-- [fictionet_proto_http1::http1::send::fields_ok]:
     Source: 'protocols/http1/src/http1/send.rs' -/
-def http1.send.fields_ok
-  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
-  (h : http1.send.Headers) :
-  Result Bool
-  := do
-  let (v, v1, i, valid) ← http1.send.fields_ok_loop h 0#usize true
-  let s ← lift (Array.to_slice (Std.Array.empty Std.U8))
-  let s1 ← lift (Array.to_slice (Std.Array.empty http1.lines.Row))
-  let empty ← http1.send.Headers.new s s1 0#usize
-  let b ←
-    http1.send.repeats KnowledgeInst k { bytes := v, rows := v1, count := i }
-      empty
-  ok (valid && b)
-
-/-- [fictionet_proto_http1::http1::send::response_head]:
-    Source: 'protocols/http1/src/http1/send.rs' -/
-def http1.send.response_head
-  {K : Type _} (KnowledgeInst : http1.send.Knowledge K) (k : K)
-  (ctx : http1.send.ServerSendCtx) (h : http1.send.Headers)
-  (version : http1.start.Version) (status : Std.U16)
-  (kind : http1.head.BodyKind) :
-  Result Bool
-  := do
-  let b ←
-    http1.start.Version.Insts.CoreCmpPartialEqVersion.eq version
-      http1.start.Version.HTTP_11
-  let b1 ← http1.start.Version.is_10 version
-  let b2 ← http1.start.Version.is_10 ctx.request_version
-  if b || (b1 && (b2 || ctx.client_needs_downgrade))
-  then
-    let b3 ← http1.send.fields_ok KnowledgeInst k h
-    if b3
-    then
-      let b4 ← http1.start.Version.at_least_11 ctx.request_version
-      if (status < 200#u16) && (¬ b4)
-      then ok false
-      else
-        let b5 ← http1.send.response_codings ctx h version status
-        let b6 ← http1.send.response_length ctx h status
-        let b7 ← http1.send.response_body ctx status kind
-        let b8 ← http1.send.response_upgrade KnowledgeInst k ctx h status
-        let b9 ← http1.send.response_connection KnowledgeInst k ctx h status
-        let b10 ← http1.send.response_dates ctx h status
-        ok (((((b5 && b6) && b7) && b8) && b9) && b10)
-    else ok false
-  else ok false
+@[reducible]
+def http1.send.fields_ok (h : http1.send.Headers) : Result Bool := do
+  http1.send.fields_ok_loop h.bytes h.rows h.count h.section h.options_valid
+    h.options 0#usize true
 
 end fictionet_proto_http1
