@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span_of
-public import FictionetProtoDns.Groups.dns_message_Error
+public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Name
 public import FictionetProtoDns.Groups.dns_message_suffix_label
 @[expose] public section
@@ -73,5 +73,123 @@ def dns_message.Name.labels
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
       dns_message.Labels dns_message.Error.Insts.CoreConvertFromFlaw residual
+
+/-- [fictionet_proto_dns::dns_message::{impl core::iter::traits::iterator::Iterator<&'a [u8]> for fictionet_proto_dns::dns_message::Labels<'a>}::next]: loop 0:
+    Source: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+@[rust_loop]
+def
+  dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next_loop
+  (s : Slice Std.U8) (i : Std.Usize) (i1 : Std.Usize) (b : Bool) (found : Bool)
+  (begin : Std.Usize) («end» : Std.Usize) :
+  Result (Std.Usize × Std.Usize × Bool × Bool × Std.Usize × Std.Usize)
+  := do
+  if b
+  then ok (i, i1, b, found, begin, «end»)
+  else
+    if found
+    then ok (i, i1, b, found, begin, «end»)
+    else
+      let o ←
+        core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) s i
+      let o1 ← lift (Usize.checked_add i 1#usize)
+      match o with
+      | none =>
+        dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next_loop
+          s i i1 true found begin «end»
+      | some tag =>
+        match o1 with
+        | none =>
+          dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next_loop
+            s i i1 true found begin «end»
+        | some next =>
+          if tag = 0#u8
+          then
+            dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next_loop
+              s i i1 true found begin «end»
+          else
+            let i2 ← lift (tag &&& 192#u8)
+            if i2 = 192#u8
+            then
+              let o2 ←
+                core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+                  Std.U8) s next
+              match o2 with
+              | none =>
+                dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next_loop
+                  s i i1 true found begin «end»
+              | some low =>
+                let i3 ← lift (tag &&& 63#u8)
+                let i4 ← lift (core.convert.num.FromU16U8.from i3)
+                let i5 ← i4 <<< 8#i32
+                let i6 ← lift (core.convert.num.FromU16U8.from low)
+                let i7 ← lift (i5 ||| i6)
+                let target ← lift (core.convert.num.FromUsizeU16.from i7)
+                if target < 12#usize
+                then
+                  dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next_loop
+                    s i i1 true found begin «end»
+                else
+                  if target >= i
+                  then
+                    dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next_loop
+                      s i i1 true found begin «end»
+                  else
+                    if target >= i1
+                    then
+                      dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next_loop
+                        s i i1 true found begin «end»
+                    else
+                      dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next_loop
+                        s target i b found begin «end»
+            else
+              let i3 ← lift (core.convert.num.FromUsizeU8.from tag)
+              let o2 ← lift (Usize.checked_add next i3)
+              match o2 with
+              | none =>
+                dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next_loop
+                  s i i1 true found begin «end»
+              | some after =>
+                let i4 ← lift (tag &&& 192#u8)
+                if i4 = 0#u8
+                then
+                  if after <= i1
+                  then
+                    dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next_loop
+                      s after i1 b true next after
+                  else
+                    dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next_loop
+                      s i i1 true found begin «end»
+                else
+                  dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next_loop
+                    s i i1 true found begin «end»
+partial_fixpoint
+
+/-- [fictionet_proto_dns::dns_message::{impl core::iter::traits::iterator::Iterator<&'a [u8]> for fictionet_proto_dns::dns_message::Labels<'a>}::next]:
+    Source: 'protocols/dns/src/dns/message.rs'
+    Visibility: public -/
+def dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next
+  (self : dns_message.Labels) :
+  Result ((Option (Slice Std.U8)) × dns_message.Labels)
+  := do
+  let (i, i1, b, found, begin, «end») ←
+    dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next_loop
+      self.bytes self.at self.limit self.done false 0#usize 0#usize
+  if found
+  then
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+        self.bytes { start := begin, «end» }
+    ok (o, { self with «at» := i, limit := i1, done := b })
+  else ok (none, { self with «at» := i, limit := i1, done := b })
+
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl core::iter::traits::iterator::Iterator<&'a [u8]> for fictionet_proto_dns::dns_message::Labels<'a>}]
+    Source: 'protocols/dns/src/dns/message.rs' -/
+@[reducible]
+def dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8 :
+  core.iter.traits.iterator.Iterator dns_message.Labels (Slice Std.U8) := {
+  next :=
+    dns_message.Labels.Insts.CoreIterTraitsIteratorIteratorSharedASliceU8.next
+}
 
 end fictionet_proto_dns

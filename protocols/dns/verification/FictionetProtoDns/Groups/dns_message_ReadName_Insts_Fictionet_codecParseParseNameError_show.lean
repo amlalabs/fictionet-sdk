@@ -5,7 +5,7 @@ public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetProtoDns.Groups.dns_message_Name
-public import FictionetProtoDns.Groups.dns_message_NameScan
+public import FictionetProtoDns.Groups.dns_message_Compressed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -26,7 +26,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_dns
-/-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_message::Name, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::ReadName}::show]:
+/-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_message::Name, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::ReadName<'_0>}::show]:
     Source: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.ReadName.Insts.Fictionet_codecParseParseNameError.show

@@ -5,9 +5,9 @@ public import FictionetCodec.Groups.parse_Fed
 public import FictionetCore.Groups.Source
 public import FictionetCore.Groups.Source_ready_default
 public import FictionetCore.Groups.Source_skip_default
-public import FictionetProtoDns.Groups.dns_message_Error
+public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Name
-public import FictionetProtoDns.Groups.dns_message_NameScan
+public import FictionetProtoDns.Groups.dns_message_Compressed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -28,7 +28,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_dns
-/-- [fictionet_proto_dns::dns_message::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_dns::dns_message::Name>, fictionet_proto_dns::dns_message::Error>> for fictionet_proto_dns::dns_message::ReadName}::next]:
+/-- [fictionet_proto_dns::dns_message::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_dns::dns_message::Name>, fictionet_proto_dns::dns_message::Error>> for fictionet_proto_dns::dns_message::ReadName<'_0>}::next]:
     Source: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.ReadName.Insts.Fictionet_coreSourceResultFedNameError.next
@@ -39,7 +39,7 @@ def dns_message.ReadName.Insts.Fictionet_coreSourceResultFedNameError.next
   let (o, o1) := core.option.Option.take self.out
   ok (o, { self with out := o1 })
 
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_dns::dns_message::Name>, fictionet_proto_dns::dns_message::Error>> for fictionet_proto_dns::dns_message::ReadName}]
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_core::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_dns::dns_message::Name>, fictionet_proto_dns::dns_message::Error>> for fictionet_proto_dns::dns_message::ReadName<'_0>}]
     Source: 'protocols/dns/src/dns/message.rs' -/
 @[reducible]
 def dns_message.ReadName.Insts.Fictionet_coreSourceResultFedNameError :

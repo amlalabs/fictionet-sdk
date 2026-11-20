@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoDns.Groups.dns_message_Error
+public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Name
-public import FictionetProtoDns.Groups.dns_message_NameScan
+public import FictionetProtoDns.Groups.dns_message_Compressed
 public import FictionetProtoDns.Groups.dns_message_ReadName_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoDns.Groups.dns_message_ReadName_Insts_Fictionet_coreSourceResultFedNameError_next
 public import FictionetProtoDns.Groups.dns_message_ReadName_Insts_Fictionet_codecParseParseNameError_show
@@ -30,7 +30,7 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_proto_dns
-/-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_message::Name, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::ReadName}::end]:
+/-- [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_message::Name, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::ReadName<'_0>}::end]:
     Source: 'protocols/dns/src/dns/message.rs'
     Visibility: public -/
 def dns_message.ReadName.Insts.Fictionet_codecParseParseNameError.end
@@ -48,7 +48,7 @@ def dns_message.ReadName.Insts.Fictionet_codecParseParseNameError.end
           fictionet_codec.error.Flaw.Cut
       ok (core.result.Result.Err e, { self with done := true })
 
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_message::Name, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::ReadName}]
+/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_message::Name, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::ReadName<'_0>}]
     Source: 'protocols/dns/src/dns/message.rs' -/
 @[reducible]
 def dns_message.ReadName.Insts.Fictionet_codecParseParseNameError :

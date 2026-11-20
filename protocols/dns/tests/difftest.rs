@@ -922,7 +922,6 @@ fn class_specific_types_in_other_classes_are_opaque() {
 }
 
 #[test]
-#[ignore = "difftest finding 1, see dns-findings.md"]
 fn pointers_to_names_in_dname_rdata_are_followed() {
     // RFC 1035 section 4.1.4: a pointer names a prior occurrence of a
     // name, and the DNAME target is one (RFC 6672 section 2.1). The SDK's
@@ -949,7 +948,6 @@ fn pointers_to_names_in_dname_rdata_are_followed() {
 }
 
 #[test]
-#[ignore = "difftest finding 2, see dns-findings.md"]
 fn pointers_to_names_in_rrsig_nsec_and_kx_rdata_are_followed() {
     // The same rule for the RRSIG signer (RFC 4034 section 3.1.7), the
     // NSEC next name (4.1.1) and the KX exchanger (RFC 2230 section 3.1),
@@ -1203,7 +1201,6 @@ fn one_opt_in_additional_is_read() {
 }
 
 #[test]
-#[ignore = "difftest finding 6, see dns-findings.md"]
 fn opt_outside_additional_is_refused() {
     // RFC 6891 section 6.1.1; hickory-proto message.rs
     // test_read_records_opt_not_additional. The spec's decodeWith refuses
@@ -1221,7 +1218,6 @@ fn opt_outside_additional_is_refused() {
 }
 
 #[test]
-#[ignore = "difftest finding 6, see dns-findings.md"]
 fn second_opt_is_refused() {
     // RFC 6891 section 6.1.1: "If a query message with more than one OPT RR
     // is received, a FORMERR (RCODE=1) MUST be returned"; hickory-proto
@@ -1233,7 +1229,6 @@ fn second_opt_is_refused() {
 }
 
 #[test]
-#[ignore = "difftest finding 6, see dns-findings.md"]
 fn opt_owner_is_the_root() {
     // RFC 6891 section 6.1.2: NAME "MUST be 0 (root domain)". The spec's
     // decodeRecord refuses any other owner (optNameNotRoot).
@@ -1242,7 +1237,6 @@ fn opt_owner_is_the_root() {
 }
 
 #[test]
-#[ignore = "difftest finding 6, see dns-findings.md"]
 fn opt_options_fill_rdata() {
     // RFC 6891 section 6.1.2 and section 7: OPTION-LENGTH counts the
     // option's octets inside RDATA. The spec's decodeOptions refuses an
@@ -1254,7 +1248,6 @@ fn opt_options_fill_rdata() {
 }
 
 #[test]
-#[ignore = "difftest finding 5, see dns-findings.md"]
 fn z_bit_is_read() {
     // RFC 1035 section 4.1.1 and RFC 6895 section 2: Z "must be zero" binds
     // senders. The spec's decodeWith reads a message with header bit 9 set
@@ -1430,7 +1423,6 @@ fn pointing_into(kind: u16, data: &[u8], name_at: usize) -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "difftest finding 1, see dns-findings.md"]
 fn malformed_dname_is_refused() {
     // RFC 6672 section 2.1: DNAME RDATA is one domain name. The spec reads
     // it as a name field filling RDLENGTH (rdataFormat 39 = .dname,
@@ -1441,7 +1433,6 @@ fn malformed_dname_is_refused() {
 }
 
 #[test]
-#[ignore = "difftest finding 2, see dns-findings.md"]
 fn names_in_tsig_and_svcb_rdata_are_prior_occurrences() {
     // RFC 8945 section 4.2 (TSIG algorithm name) and RFC 9460 section 2.2
     // (SVCB target): uncompressed names the spec's extensionLayout reads
@@ -1458,7 +1449,6 @@ fn names_in_tsig_and_svcb_rdata_are_prior_occurrences() {
 }
 
 #[test]
-#[ignore = "difftest finding 2, see dns-findings.md"]
 fn legacy_compressed_names_are_expanded() {
     // RFC 3597 section 4: a receiver SHOULD decompress SIG, NXT and NAPTR
     // names, as for SRV; the spec's decodeLenient does (RDataFormat.legacy).
@@ -1515,7 +1505,6 @@ fn legacy_name(wire: &[u8], name_at: usize) -> Labels {
 }
 
 #[test]
-#[ignore = "difftest finding 3, see dns-findings.md"]
 fn malformed_extension_rdata_is_refused() {
     // The spec's extensionLayout and decodeExtension check the fixed fields
     // of the extension formats it reads: RFC 4034 section 5.1 (DS: key tag,
