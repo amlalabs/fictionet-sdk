@@ -826,6 +826,23 @@ theorem fragment6_open {Draft : Type} {draft : Draft → List U8} {Q S F H : Usi
   · exact fewer'
   · exact walkMeasure_release cnt' (by omega)
 
+/-- `packet6` takes every IPv6 packet and is a spec step, with the row of a
+Fragment header that completes its packet proved (`fragment6_open`): the
+Echo Request to a jumbogram (`Echo6Jumbo`) and the Packet Too Big arm
+(`TooBig6Arm`) are taken as given. -/
+theorem packet6_refines_of_arms {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
+    {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
+    (s : engine.Ip B Q S F H) (m : IpSpec.Machine) (rel : Rel bytes s m)
+    (kept : IpSpec.Kept (conf s.config Q S F H) m) (b : B) (group : Bool)
+    (serial : s.next_serial.val + 1 < 2 ^ 64)
+    (jumbo6 : ∀ (t : engine.Ip B Q S F H) (mt : IpSpec.Machine), Rel bytes t mt →
+      Echo6Jumbo bytes inst t mt)
+    (tooBig6 : TooBig6Arm bytes (Q := Q) (S := S) (F := F) (H := H) inst) :
+    ∃ s', receive6.Ip.packet6 inst s b group = ok (true, s') ∧
+      LowerStep bytes s m (.packet6 (octets (bytes b)) group) s' :=
+  packet6_refines_of_open bytes laws s m rel kept b group serial jumbo6 tooBig6
+    (fragment6_open bytes laws s m kept)
+
 end Open
 
 end IpRust
@@ -837,3 +854,4 @@ end IpRust
 #print axioms IpRust.with_spec
 #print axioms IpRust.finish6_run
 #print axioms IpRust.fragment6_open
+#print axioms IpRust.packet6_refines_of_arms
