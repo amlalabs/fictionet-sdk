@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ascii_Class
-public import FictionetProtoHttp1.Groups.http1_class_scan_loop
+public import FictionetProtoHttp1.Groups.http1_class_in_lanes_loop
 public import FictionetProtoHttp1.Groups.http1_uri_pct_encoded
 public import FictionetProtoHttp1.Groups.http1_uri_NameByte
 @[expose] public section
@@ -32,7 +32,8 @@ def http1.uri.run_loop
   := do
   if going
   then
-    let i ← http1.class.scan fictionet_codecasciiClassInst bytes «end»
+    let i ←
+      http1.class.scan_listed fictionet_codecasciiClassInst bytes «end»
     let end1 ← lift (core.num.Usize.wrapping_add «end» i)
     let going1 ← http1.uri.pct_encoded bytes end1
     if going1
