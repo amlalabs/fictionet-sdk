@@ -11,9 +11,9 @@ public import FictionetProtoQuic.Groups.quic_varint_VarInt_Insts_Fictionet_codec
 public import FictionetProtoHttp3.Groups.U64_Insts_CoreConvertTryFromUsizeTryFromIntError_try_from
 public import FictionetProtoHttp3.Groups.http3_MAX_PRIORITY_BYTES
 public import FictionetProtoHttp3.Groups.http3_Error
-public import FictionetProtoHttp3.Groups.http3_FrameHeader
-public import FictionetProtoHttp3.Groups.http3_Setting
-public import FictionetProtoHttp3.Groups.http3_PushPromise
+public import FictionetProtoHttp3.Groups.http3_FrameHeader_Insts_Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError_emitter
+public import FictionetProtoHttp3.Groups.http3_Settings
+public import FictionetProtoHttp3.Groups.http3_id_then_bytes
 public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
 public import FictionetProtoHttp3.Groups.http3_PutPayload
 public import FictionetProtoHttp3.Groups.http3_LayoutAFrameFrameErrorReadFrameSeqSeqPutIntegerPutIntegerPutPayloadError_emitter_closure
@@ -102,7 +102,7 @@ def
     fictionet_proto_quic.quic.varint.PutInteger) http3.PutPayload) http3.Error)
   := do
   let r ←
-    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorRecordFrameHeaderErrorSeenPartsSeqPutIntegerPutIntegerError.emitter
+    http3.FrameHeader.Insts.Fictionet_codecLayoutLayoutAFrameHeaderErrorReadPairFrameHeaderSeqPutIntegerPutIntegerError.emitter
       value.header bytes
   let cf ← core.result.Result.Insts.CoreOpsTry.branch r
   match cf with
@@ -190,9 +190,7 @@ def
                 fictionet_proto_quic.quic.varint.PutInteger) http3.PutPayload)
                 (core.convert.FromSame http3.Error) residual
           | http3.Payload.PushPromise p =>
-            let r3 ←
-              http3.PushPromise.Insts.Fictionet_codecLayoutLayoutAPushPromiseFlawRecordPushPromiseFlawSeenPartsSeqPutIntegerPutBytesFlaw.emitter
-                p bytes
+            let r3 ← http3.PushPromise.emitter p bytes
             let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r3
             match cf2 with
             | core.ops.control_flow.ControlFlow.Continue s =>
@@ -205,7 +203,7 @@ def
                 (fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
                 fictionet_proto_quic.quic.varint.PutInteger
                 fictionet_proto_quic.quic.varint.PutInteger) http3.PutPayload)
-                http3.Error.Insts.CoreConvertFromFlaw residual
+                (core.convert.FromSame http3.Error) residual
           | http3.Payload.Goaway n =>
             let r3 ←
               fictionet_proto_quic.quic.varint.VarInt.Insts.Fictionet_codecLayoutLayoutAVarIntFlawIntegerPutIntegerFlaw.emitter
@@ -257,9 +255,7 @@ def
                     iter true
                 if valid
                 then
-                  let r4 ←
-                    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.emitter
-                      p bytes
+                  let r4 ← http3.PriorityUpdate.emitter p bytes
                   let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
                   match cf3 with
                   | core.ops.control_flow.ControlFlow.Continue s =>
@@ -272,7 +268,7 @@ def
                       (fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
                       fictionet_proto_quic.quic.varint.PutInteger
                       fictionet_proto_quic.quic.varint.PutInteger)
-                      http3.PutPayload) http3.Error.Insts.CoreConvertFromFlaw
+                      http3.PutPayload) (core.convert.FromSame http3.Error)
                       residual
                 else ok (core.result.Result.Err http3.Error.Priority)
             | core.ops.control_flow.ControlFlow.Break residual =>
@@ -300,9 +296,7 @@ def
                     iter true
                 if valid
                 then
-                  let r4 ←
-                    http3.PriorityUpdate.Insts.Fictionet_codecLayoutLayoutAPriorityUpdateFlawRecordPriorityUpdateFlawSeenPartsSeqPutIntegerPutBytesFlaw.emitter
-                      p bytes
+                  let r4 ← http3.PriorityUpdate.emitter p bytes
                   let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r4
                   match cf3 with
                   | core.ops.control_flow.ControlFlow.Continue s =>
@@ -315,7 +309,7 @@ def
                       (fictionet_codec.parse.Seq (fictionet_codec.parse.Seq
                       fictionet_proto_quic.quic.varint.PutInteger
                       fictionet_proto_quic.quic.varint.PutInteger)
-                      http3.PutPayload) http3.Error.Insts.CoreConvertFromFlaw
+                      http3.PutPayload) (core.convert.FromSame http3.Error)
                       residual
                 else ok (core.result.Result.Err http3.Error.Priority)
             | core.ops.control_flow.ControlFlow.Break residual =>

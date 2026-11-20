@@ -15,7 +15,7 @@ use fictionet_codec::layout::{Layout, List, ListOf, span_at};
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{Emit, Fed, Flaw, Parse, layout};
+use fictionet_codec::{Emit, Fed, Flaw, Parse};
 use fictionet_core::{SM, Source, Time};
 
 use fictionet_proto_quic::quic::{Integer, PutInteger, VarInt};
@@ -180,23 +180,280 @@ const fn local_limit(kind: u64) -> Option<u64> {
     }
 }
 
-layout! {
-    /// Frame type and payload length with their encoded widths.
-    pub struct FrameHeader else Error {
-        /// Wire frame type.
-        kind: VarInt where { allowed_kind(kind.value), else Error::Kind },
-        /// Length of the frame payload, in octets.
-        length: VarInt where { allowed_length(kind.value, length.value), else Error::Length },
+/// Two QUIC variable-length integers one after the other, the wire shape of
+/// a frame header and of a setting, with the rule each must pass once it is
+/// read.
+pub trait Pair: Copy {
+    /// The value's name in a view.
+    fn name() -> &'static str;
+    /// The names of the two integers in a view.
+    fn fields() -> (&'static str, &'static str);
+    /// The value of the two integers.
+    fn of(first: VarInt, second: VarInt) -> Self;
+    /// The two integers of the value.
+    fn parts(&self) -> (VarInt, VarInt);
+    /// The rule on the first integer.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of `first`.
+    fn first(first: VarInt) -> Result<(), Error>;
+    /// The rule on the second integer, which may depend on the first.
+    ///
+    /// # Errors
+    ///
+    /// The refusal of `second`.
+    fn second(first: VarInt, second: VarInt) -> Result<(), Error>;
+}
+
+/// Frame type and payload length with their encoded widths (RFC 9114 7.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FrameHeader {
+    /// Wire frame type.
+    pub kind: VarInt,
+    /// Length of the frame payload, in octets.
+    pub length: VarInt,
+}
+impl Pair for FrameHeader {
+    fn name() -> &'static str {
+        "FrameHeader"
+    }
+    fn fields() -> (&'static str, &'static str) {
+        ("kind", "length")
+    }
+    fn of(kind: VarInt, length: VarInt) -> Self {
+        Self { kind, length }
+    }
+    fn parts(&self) -> (VarInt, VarInt) {
+        (self.kind, self.length)
+    }
+    fn first(kind: VarInt) -> Result<(), Error> {
+        if allowed_kind(kind.value) {
+            Ok(())
+        } else {
+            Err(Error::Kind)
+        }
+    }
+    fn second(kind: VarInt, length: VarInt) -> Result<(), Error> {
+        if allowed_length(kind.value, length.value) {
+            Ok(())
+        } else {
+            Err(Error::Length)
+        }
     }
 }
 
-layout! {
-    /// One setting identifier and its validated value.
-    pub struct Setting else Error {
-        /// Registered or unrecognized setting identifier.
-        id: VarInt where { !matches!(id.value, 2..=5), else Error::Http2Setting(id.value) },
-        /// Value interpreted according to the identifier.
-        value: VarInt where { id.value != setting::ENABLE_CONNECT_PROTOCOL || value.value <= 1, else Error::SettingValue },
+/// One setting identifier and its value (RFC 9114 7.2.4.1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Setting {
+    /// Registered or unrecognized setting identifier.
+    pub id: VarInt,
+    /// Value interpreted according to the identifier.
+    pub value: VarInt,
+}
+impl Pair for Setting {
+    fn name() -> &'static str {
+        "Setting"
+    }
+    fn fields() -> (&'static str, &'static str) {
+        ("id", "value")
+    }
+    fn of(id: VarInt, value: VarInt) -> Self {
+        Self { id, value }
+    }
+    fn parts(&self) -> (VarInt, VarInt) {
+        (self.id, self.value)
+    }
+    /// The HTTP/2 identifiers 2 to 5 are refused (RFC 9114 7.2.4.1).
+    fn first(id: VarInt) -> Result<(), Error> {
+        if matches!(id.value, 2..=5) {
+            Err(Error::Http2Setting(id.value))
+        } else {
+            Ok(())
+        }
+    }
+    /// `ENABLE_CONNECT_PROTOCOL` is 0 or 1 (RFC 9220 3).
+    fn second(id: VarInt, value: VarInt) -> Result<(), Error> {
+        if id.value != setting::ENABLE_CONNECT_PROTOCOL || value.value <= 1 {
+            Ok(())
+        } else {
+            Err(Error::SettingValue)
+        }
+    }
+}
+
+/// Incremental reader for a [`Pair`]: each integer is checked as soon as
+/// its last octet is read.
+pub struct ReadPair<T> {
+    integer: Integer,
+    first: Option<VarInt>,
+    used: usize,
+    done: bool,
+    out: Option<Result<Fed<T>, Error>>,
+}
+impl<T: Pair> ReadPair<T> {
+    fn new() -> Self {
+        Self {
+            integer: Integer::default(),
+            first: None,
+            used: 0,
+            done: false,
+            out: None,
+        }
+    }
+    fn advance_byte(&mut self, byte: u8) -> Result<Option<T>, Error> {
+        self.used = self.used.checked_add(1).ok_or(Flaw::Long)?;
+        let Some(number) = ({
+            let parser = &mut self.integer;
+            parser.byte(byte);
+            parser.next().transpose()?.map(Fed::found)
+        }) else {
+            return Ok(None);
+        };
+        if let Some(first) = self.first {
+            T::second(first, number)?;
+            return Ok(Some(T::of(first, number)));
+        }
+        T::first(number)?;
+        self.first = Some(number);
+        self.integer.reset();
+        Ok(None)
+    }
+}
+impl<T: Pair> Bytewise for ReadPair<T> {
+    fn full(&self) -> bool {
+        self.done || self.out.is_some()
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.full() {
+            return;
+        }
+
+        match self.advance_byte(byte) {
+            Ok(None) => {}
+            Ok(Some(value)) => {
+                self.done = true;
+                self.out = Some(Ok(Fed::Last(value)));
+            }
+            Err(error) => {
+                self.done = true;
+                self.out = Some(Err(error));
+            }
+        }
+    }
+}
+impl<T: Pair> SM<u8> for ReadPair<T> {
+    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        fictionet_codec::parse::pull(self, now, inputs)
+    }
+}
+impl<T> Source<Result<Fed<T>, Error>> for ReadPair<T> {
+    fn next(&mut self) -> Option<Result<Fed<T>, Error>> {
+        self.out.take()
+    }
+}
+impl<T: Pair> Parse for ReadPair<T> {
+    type Out = T;
+    type Error = Error;
+    fn end(&mut self) -> Result<(), Error> {
+        if self.done || self.used == 0 {
+            Ok(())
+        } else {
+            Err(Flaw::Cut.into())
+        }
+    }
+    fn reset(&mut self) {
+        *self = Self::new();
+    }
+    fn show<V: View>(&self, found: &T, place: Place<'_>, view: &mut V) {
+        show_pair(
+            found,
+            Name::Is(T::name()),
+            place.fed,
+            fictionet_codec::parse::rest(place.input, place.fed),
+            view,
+        );
+    }
+}
+/// The octets of both integers of `value`.
+fn pair_size<T: Pair>(value: &T) -> usize {
+    let (first, second) = value.parts();
+    VarInt::size(&first).saturating_add(VarInt::size(&second))
+}
+/// A group over `value` with its two integers inside it.
+fn show_pair<T: Pair, V: View>(value: &T, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+    let (first, second) = value.parts();
+    let (first_name, second_name) = T::fields();
+    view.open(name, span_at(at, pair_size(value)));
+    VarInt::show(&first, Name::Is(first_name), at, bytes, view);
+    VarInt::show(
+        &second,
+        Name::Is(second_name),
+        at.saturating_add(VarInt::size(&first)),
+        bytes,
+        view,
+    );
+    view.close();
+}
+/// The emitter of `value`'s two integers, once both pass their rules.
+fn pair_emitter<T: Pair>(value: &T) -> Result<Seq<PutInteger, PutInteger>, Error> {
+    let (first, second) = value.parts();
+    T::first(first)?;
+    T::second(first, second)?;
+    Ok(Seq::new(
+        VarInt::emitter(&first, &[])?,
+        VarInt::emitter(&second, &[])?,
+    ))
+}
+impl<'a> Layout<'a> for FrameHeader {
+    type Value = Self;
+    type Error = Error;
+    type Parser = ReadPair<Self>;
+    type Emitter = Seq<PutInteger, PutInteger>;
+    const EMPTY: Self = Self {
+        kind: VarInt::EMPTY,
+        length: VarInt::EMPTY,
+    };
+    fn parser() -> ReadPair<Self> {
+        ReadPair::new()
+    }
+    fn emitter(value: &Self, _: &'a [u8]) -> Result<Self::Emitter, Error> {
+        pair_emitter(value)
+    }
+    fn size(value: &Self) -> usize {
+        pair_size(value)
+    }
+    fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
+        Ok(value)
+    }
+    fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        show_pair(value, name, at, bytes, view);
+    }
+}
+impl<'a> Layout<'a> for Setting {
+    type Value = Self;
+    type Error = Error;
+    type Parser = ReadPair<Self>;
+    type Emitter = Seq<PutInteger, PutInteger>;
+    const EMPTY: Self = Self {
+        id: VarInt::EMPTY,
+        value: VarInt::EMPTY,
+    };
+    fn parser() -> ReadPair<Self> {
+        ReadPair::new()
+    }
+    fn emitter(value: &Self, _: &'a [u8]) -> Result<Self::Emitter, Error> {
+        pair_emitter(value)
+    }
+    fn size(value: &Self) -> usize {
+        pair_size(value)
+    }
+    fn shifted(value: Self, _: usize) -> Result<Self, Flaw> {
+        Ok(value)
+    }
+    fn show<V: View>(value: &Self, name: Name, at: usize, bytes: &[u8], view: &mut V) {
+        show_pair(value, name, at, bytes, view);
     }
 }
 
@@ -375,23 +632,106 @@ impl Settings {
     }
 }
 
-layout! {
-    /// A push identifier and its request fields.
-    pub struct PushPromise {
-        /// Identifier for this server push.
-        push_id: VarInt,
-        /// Span of the QPACK-encoded request fields.
-        field_section: bytes,
+/// A push identifier and its request fields (RFC 9114 7.2.5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PushPromise {
+    /// Identifier for this server push.
+    pub push_id: VarInt,
+    /// Span of the QPACK-encoded request fields.
+    pub field_section: Span,
+}
+impl PushPromise {
+    fn size(&self) -> usize {
+        VarInt::size(&self.push_id).saturating_add(self.field_section.len())
+    }
+    fn shifted(self, by: usize) -> Result<Self, Flaw> {
+        Ok(Self {
+            push_id: self.push_id,
+            field_section: self.field_section.shifted(by).ok_or(Flaw::Long)?,
+        })
+    }
+    fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<Seq<PutInteger, PutBytes<'a>>, Error> {
+        id_then_bytes(self.push_id, self.field_section, bytes)
+    }
+    fn show<V: View>(&self, at: usize, bytes: &[u8], view: &mut V) {
+        show_id_then_bytes(
+            ("promise", "push_id", "field_section"),
+            self.push_id,
+            self.field_section,
+            at,
+            bytes,
+            view,
+        );
     }
 }
-layout! {
-    /// Element identifier and the priority field value as encoded.
-    pub struct PriorityUpdate {
-        /// Request stream or push identifier.
-        element: VarInt,
-        /// Span of the encoded structured field dictionary.
-        value: bytes,
+/// Element identifier and the priority field value as encoded (RFC 9218
+/// 7.2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PriorityUpdate {
+    /// Request stream or push identifier.
+    pub element: VarInt,
+    /// Span of the encoded structured field dictionary.
+    pub value: Span,
+}
+impl PriorityUpdate {
+    fn size(&self) -> usize {
+        VarInt::size(&self.element).saturating_add(self.value.len())
     }
+    fn shifted(self, by: usize) -> Result<Self, Flaw> {
+        Ok(Self {
+            element: self.element,
+            value: self.value.shifted(by).ok_or(Flaw::Long)?,
+        })
+    }
+    fn emitter<'a>(&self, bytes: &'a [u8]) -> Result<Seq<PutInteger, PutBytes<'a>>, Error> {
+        id_then_bytes(self.element, self.value, bytes)
+    }
+    fn show<V: View>(&self, at: usize, bytes: &[u8], view: &mut V) {
+        show_id_then_bytes(
+            ("priority update", "element", "value"),
+            self.element,
+            self.value,
+            at,
+            bytes,
+            view,
+        );
+    }
+}
+/// The emitter of an integer and then the octets at `span` of `bytes`.
+fn id_then_bytes(
+    id: VarInt,
+    span: Span,
+    bytes: &[u8],
+) -> Result<Seq<PutInteger, PutBytes<'_>>, Error> {
+    let id = VarInt::emitter(&id, bytes)?;
+    let octets = span.of(bytes).ok_or(Flaw::Span)?;
+    Ok(Seq::new(id, PutBytes::new(octets)))
+}
+/// A group named `names.0` over an integer named `names.1` and then the
+/// octets at `span`, named `names.2`.
+fn show_id_then_bytes<V: View>(
+    names: (&'static str, &'static str, &'static str),
+    id: VarInt,
+    span: Span,
+    at: usize,
+    bytes: &[u8],
+    view: &mut V,
+) {
+    let (group, id_name, bytes_name) = names;
+    let id_size = VarInt::size(&id);
+    view.open(
+        Name::Is(group),
+        span_at(at, id_size.saturating_add(span.len())),
+    );
+    VarInt::show(&id, Name::Is(id_name), at, bytes, view);
+    let field = span_at(at.saturating_add(id_size), span.len());
+    let place = Place {
+        input: bytes,
+        fed: 0,
+        at: field,
+    };
+    view.field(Name::Is(bytes_name), field, place.bytes(span));
+    view.close();
 }
 
 /// A payload's variant determines its frame type; unknown types remain
@@ -427,8 +767,8 @@ impl Payload {
             Self::Data(s) | Self::Headers(s) | Self::Unknown(s) => s.len(),
             Self::CancelPush(n) | Self::Goaway(n) | Self::MaxPushId(n) => VarInt::size(n),
             Self::Settings(s) => Settings::size(s),
-            Self::PushPromise(p) => PushPromise::size(p),
-            Self::PriorityUpdateRequest(p) | Self::PriorityUpdatePush(p) => PriorityUpdate::size(p),
+            Self::PushPromise(p) => p.size(),
+            Self::PriorityUpdateRequest(p) | Self::PriorityUpdatePush(p) => p.size(),
         }
     }
 
@@ -802,9 +1142,9 @@ pub enum PutPayload<'a> {
     /// A payload consisting of one variable-length identifier.
     Id(PutInteger),
     /// The push identifier and field section.
-    PushPromise(<PushPromise as Layout<'a>>::Emitter),
+    PushPromise(Seq<PutInteger, PutBytes<'a>>),
     /// The element identifier and priority dictionary bytes.
-    PriorityUpdate(<PriorityUpdate as Layout<'a>>::Emitter),
+    PriorityUpdate(Seq<PutInteger, PutBytes<'a>>),
 }
 
 impl Emit for PutPayload<'_> {
@@ -861,7 +1201,7 @@ impl<'a> Layout<'a> for Frame {
                 PutPayload::Id(VarInt::emitter(n, bytes)?)
             }
             Payload::Settings(s) => PutPayload::Bytes(Settings::emitter(s, bytes)?),
-            Payload::PushPromise(p) => PutPayload::PushPromise(PushPromise::emitter(p, bytes)?),
+            Payload::PushPromise(p) => PutPayload::PushPromise(p.emitter(bytes)?),
             Payload::PriorityUpdateRequest(p) | Payload::PriorityUpdatePush(p) => {
                 let text = p.value.of(bytes).ok_or(Flaw::Span)?;
                 if text.len() > MAX_PRIORITY_BYTES {
@@ -874,7 +1214,7 @@ impl<'a> Layout<'a> for Frame {
                 if !valid {
                     return Err(Error::Priority);
                 }
-                PutPayload::PriorityUpdate(PriorityUpdate::emitter(p, bytes)?)
+                PutPayload::PriorityUpdate(p.emitter(bytes)?)
             }
         };
         Ok(Seq::new(header, payload))
@@ -890,9 +1230,9 @@ impl<'a> Layout<'a> for Frame {
                 *s = s.shifted(by).ok_or(Flaw::Long)?;
             }
             Payload::Settings(s) => *s = Settings::shifted(*s, by)?,
-            Payload::PushPromise(p) => *p = PushPromise::shifted(*p, by)?,
+            Payload::PushPromise(p) => *p = p.shifted(by)?,
             Payload::PriorityUpdateRequest(p) | Payload::PriorityUpdatePush(p) => {
-                *p = PriorityUpdate::shifted(*p, by)?;
+                *p = p.shifted(by)?;
             }
             _ => {}
         }
@@ -933,11 +1273,11 @@ impl Frame {
                 view.close();
             }
             Payload::PushPromise(p) => {
-                PushPromise::show(&p, Name::Is("promise"), at, bytes, view);
+                p.show(at, bytes, view);
                 view.close();
             }
             Payload::PriorityUpdateRequest(p) | Payload::PriorityUpdatePush(p) => {
-                PriorityUpdate::show(&p, Name::Is("priority update"), at, bytes, view);
+                p.show(at, bytes, view);
                 view.close();
             }
         }
