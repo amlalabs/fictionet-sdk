@@ -248,10 +248,56 @@ impl Class for NotSp {
     }
 }
 
+/// unreserved / sub-delims (RFC 3986 2.2, 2.3), by octet value: the
+/// letters, the digits, and ``!$&'()*+,-.;=_~``. Each row holds eight
+/// octets and starts at the value in its comment.
+#[rustfmt::skip]
+const NAME: [bool; 256] = [
+    false, false, false, false, false, false, false, false, // 0x00
+    false, false, false, false, false, false, false, false, // 0x08
+    false, false, false, false, false, false, false, false, // 0x10
+    false, false, false, false, false, false, false, false, // 0x18
+    false, true,  false, false, true,  false, true,  true,  // 0x20
+    true,  true,  true,  true,  true,  true,  true,  false, // 0x28
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x30
+    true,  true,  false, true,  false, true,  false, false, // 0x38
+    false, true,  true,  true,  true,  true,  true,  true,  // 0x40
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x48
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x50
+    true,  true,  true,  false, false, false, false, true,  // 0x58
+    false, true,  true,  true,  true,  true,  true,  true,  // 0x60
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x68
+    true,  true,  true,  true,  true,  true,  true,  true,  // 0x70
+    true,  true,  true,  false, false, false, true,  false, // 0x78
+    false, false, false, false, false, false, false, false, // 0x80
+    false, false, false, false, false, false, false, false, // 0x88
+    false, false, false, false, false, false, false, false, // 0x90
+    false, false, false, false, false, false, false, false, // 0x98
+    false, false, false, false, false, false, false, false, // 0xA0
+    false, false, false, false, false, false, false, false, // 0xA8
+    false, false, false, false, false, false, false, false, // 0xB0
+    false, false, false, false, false, false, false, false, // 0xB8
+    false, false, false, false, false, false, false, false, // 0xC0
+    false, false, false, false, false, false, false, false, // 0xC8
+    false, false, false, false, false, false, false, false, // 0xD0
+    false, false, false, false, false, false, false, false, // 0xD8
+    false, false, false, false, false, false, false, false, // 0xE0
+    false, false, false, false, false, false, false, false, // 0xE8
+    false, false, false, false, false, false, false, false, // 0xF0
+    false, false, false, false, false, false, false, false, // 0xF8
+];
+
 /// unreserved / sub-delims (RFC 3986 2.2, 2.3): the single octets of
-/// reg-name (`isUnreserved x || isSubDelim x`).
+/// reg-name (`isUnreserved x || isSubDelim x`). One lookup: the list of
+/// ranges and octets compiles to a dozen compares per octet.
 #[inline]
 pub(super) fn is_name_byte(byte: u8) -> bool {
+    NAME[byte as usize]
+}
+
+/// `is_name_byte` as RFC 3986 lists it.
+#[cfg(test)]
+fn is_name_byte_listed(byte: u8) -> bool {
     // "&'()*+,-." are %x26-2E; ";" and "=" stand alone.
     is_alpha(byte)
         | is_digit(byte)
@@ -262,6 +308,14 @@ pub(super) fn is_name_byte(byte: u8) -> bool {
         | (byte == b'=')
         | (byte == b'_')
         | (byte == b'~')
+}
+
+#[cfg(test)]
+#[test]
+fn the_name_table_is_the_listed_class() {
+    for byte in 0..=255u8 {
+        assert_eq!(is_name_byte(byte), is_name_byte_listed(byte), "{byte}");
+    }
 }
 
 /// The single octets of pchar (unreserved / sub-delims / ":" / "@") and "/":
