@@ -53,9 +53,9 @@ fn decoded(wire: Vec<u8>) -> Message<Received, ROWS> {
         let last = fed.is_last();
         match fed.found() {
             Event::Header(header) => {
-                message.answers = header.answers;
-                message.authorities = header.authorities;
-                message.additionals = header.additionals;
+                message.answers = header.answers.get();
+                message.authorities = header.authorities.get();
+                message.additionals = header.additionals.get();
             }
             Event::Question(question) => {
                 if first_question {
