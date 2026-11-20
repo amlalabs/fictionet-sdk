@@ -56,26 +56,29 @@ def rules.Tcp.fin_ready
   (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
   Result Bool
   := do
-  let state_ok ←
-    match self.tcb.state with
-    | types.State.Closed => ok false
-    | types.State.Pending => ok false
-    | types.State.Listen => ok false
-    | types.State.SynSent => ok false
-    | types.State.SynReceived => ok true
-    | types.State.Established => ok true
-    | types.State.FinWaitOne => ok true
-    | types.State.FinWaitTwo => ok false
-    | types.State.CloseWait => ok true
-    | types.State.Closing => ok true
-    | types.State.LastAck => ok true
-    | types.State.TimeWait => ok false
-  let b := core.option.Option.is_none self.tcb.fin_seq
-  let i ← self.tcb.snd_una + self.tcb.snd_window
-  let b1 ←
-    rules.Tcp.sent_spare coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
-  ok (((((self.tcb.close_queued && (self.unsent = 0#u64)) && b) &&
-    (self.tcb.snd_next < i)) && state_ok) && b1)
+  if self.tcb.close_queued
+  then
+    let state_ok ←
+      match self.tcb.state with
+      | types.State.Closed => ok false
+      | types.State.Pending => ok false
+      | types.State.Listen => ok false
+      | types.State.SynSent => ok false
+      | types.State.SynReceived => ok true
+      | types.State.Established => ok true
+      | types.State.FinWaitOne => ok true
+      | types.State.FinWaitTwo => ok false
+      | types.State.CloseWait => ok true
+      | types.State.Closing => ok true
+      | types.State.LastAck => ok true
+      | types.State.TimeWait => ok false
+    let b := core.option.Option.is_none self.tcb.fin_seq
+    let i ← self.tcb.snd_una + self.tcb.snd_window
+    let b1 ←
+      rules.Tcp.sent_spare coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+    ok (((((self.tcb.close_queued && (self.unsent = 0#u64)) && b) &&
+      (self.tcb.snd_next < i)) && state_ok) && b1)
+  else ok false
 
 end fictionet_engine_tcp

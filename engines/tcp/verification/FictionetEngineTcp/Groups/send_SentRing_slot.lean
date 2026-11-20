@@ -267,13 +267,18 @@ def rules.Tcp.queue_segment
     rules.Tcp.path_limit coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
       segment.seq
-  let b ←
-    rules.Tcp.new_data coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
-      before segment
-  let ecn ← if self.tcb.ecn_active && b
-              then ok 2#u8
-              else ok 0#u8
+  let ecn ←
+    if self.tcb.ecn_active
+    then
+      do
+      let b ←
+        rules.Tcp.new_data coreconvertAsRefBSliceU8Inst
+          coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
+          self before segment
+      if b
+      then ok 2#u8
+      else ok 0#u8
+    else ok 0#u8
   let i ← lift (UScalar.cast .U32 limit)
   let (_, q) ←
     fictionet_core.queue.Queue.push self.ip (types.IpOutput.Send

@@ -255,10 +255,9 @@ def host.TcpHost.retry_loop
     M) × (host.index.Hashed H) × (Array Std.U8 32#usize) × (Array Std.U8
     32#usize) × Std.U32 × (Option host.Answer) × (Option (host.IpOutput B))
     × Bool × (Option fictionet_core.endpoints.Advice) × Std.Usize × (Option
-    fictionet_core.endpoints.Binding) × (Option (host.SocketPair ×
-    Std.Usize)) × (fictionet_core.queue.Queue Std.Usize M) × (Option
-    fictionet_core.Time) × (Option Std.U64) × Std.U64 × (Array Std.U64
-    8#usize) × Bool)
+    fictionet_core.endpoints.Binding) × (Option Std.Usize) ×
+    (fictionet_core.queue.Queue Std.Usize M) × (Option fictionet_core.Time) ×
+    (Option Std.U64) × Std.U64 × (Array Std.U64 8#usize) × Bool)
   := do
   let b := core.option.Option.is_none self.answer
   if ((self.holding > 0#usize) && b) && («at» < M)

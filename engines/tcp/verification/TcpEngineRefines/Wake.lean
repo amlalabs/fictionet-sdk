@@ -341,6 +341,7 @@ theorem work_room_spec (W : World B S)
   refine ⟨(!s.spent_cached) && f, ?_, ?_⟩
   · unfold Tcp.work_room
     simp only [hf, bind_ok]
+    cases s.spent_cached <;> rfl
   · generalize s.spent_cached = b at hiff ⊢
     rw [ip_work_val, user_work_val] at hfv
     unfold TcpSpec.Engine.WorkRoom

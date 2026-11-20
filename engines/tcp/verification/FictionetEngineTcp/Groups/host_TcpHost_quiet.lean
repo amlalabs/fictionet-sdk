@@ -80,29 +80,14 @@ def host.TcpHost.receive
     if b1
     then
       let b2 ← fictionet_core.endpoints.Address.is_group incoming.destination
-      let b3 ←
-        rules.valid_envelope
-          {
-            incoming.arrival
-              with
-              broadcast_destination :=
-                (incoming.arrival.broadcast_destination || b2)
-          }
+      let a ←
+        if b2
+        then ok { incoming.arrival with broadcast_destination := true }
+        else ok incoming.arrival
+      let b3 ← rules.valid_envelope a
       if b3
       then
-        let pair ←
-          host.Incoming.pair
-            {
-              incoming
-                with
-                arrival :=
-                  {
-                    incoming.arrival
-                      with
-                      broadcast_destination :=
-                        (incoming.arrival.broadcast_destination || b2)
-                  }
-            }
+        let pair ← host.Incoming.pair { incoming with arrival := a }
         let (o, self1) ←
           host.TcpHost.find fictionet_coreendpointsIpInst
             coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
@@ -118,45 +103,18 @@ def host.TcpHost.receive
           | none =>
             host.TcpHost.closed fictionet_coreendpointsIpInst
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-              corecloneCloneInst WorldInst self1
-              {
-                incoming
-                  with
-                  arrival :=
-                    {
-                      incoming.arrival
-                        with
-                        broadcast_destination :=
-                          (incoming.arrival.broadcast_destination || b2)
-                    }
-              }
+              corecloneCloneInst WorldInst self1 { incoming with arrival := a }
           | some «at» =>
             host.TcpHost.listen_segment fictionet_coreendpointsIpInst
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
               corecloneCloneInst WorldInst self1 now «at»
-              {
-                incoming
-                  with
-                  arrival :=
-                    {
-                      incoming.arrival
-                        with
-                        broadcast_destination :=
-                          (incoming.arrival.broadcast_destination || b2)
-                    }
-              }
+              { incoming with arrival := a }
         | some «at» =>
           let (b4, self2) ←
             host.TcpHost.below fictionet_coreendpointsIpInst
               coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
               corecloneCloneInst WorldInst self1 «at» now
-              (types.Below.Segment
-              {
-                incoming.arrival
-                  with
-                  broadcast_destination :=
-                    (incoming.arrival.broadcast_destination || b2)
-              })
+              (types.Below.Segment a)
           if b4
           then ok self2
           else

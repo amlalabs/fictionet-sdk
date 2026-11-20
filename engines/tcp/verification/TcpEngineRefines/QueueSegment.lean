@@ -122,10 +122,13 @@ theorem queue_segment_spec (W : World B S)
   refine ⟨q', _, ?_, hq', ?_⟩
   · unfold rules.Tcp.queue_segment
     simp only [hl, nd, bind_ok, lift]
-    rw [show (if (s.tcb.ecn_active && TcpSpec.newData before t (segment W.view p)) = true
-        then (ok 2#u8 : Result U8) else ok 0#u8) =
+    rw [show (if s.tcb.ecn_active = true then
+          (if TcpSpec.newData before t (segment W.view p) = true then (ok 2#u8 : Result U8)
+            else ok 0#u8)
+        else ok 0#u8) =
         ok (if s.tcb.ecn_active && TcpSpec.newData before t (segment W.view p) then 2#u8
-          else 0#u8) by split <;> rfl]
+          else 0#u8) by
+      cases s.tcb.ecn_active <;> cases TcpSpec.newData before t (segment W.view p) <;> rfl]
     simp only [bind_ok, hpush]
     rfl
   · simp only [ipOutput, packetOf]

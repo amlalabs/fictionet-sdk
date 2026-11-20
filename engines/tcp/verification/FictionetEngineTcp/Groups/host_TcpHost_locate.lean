@@ -50,33 +50,24 @@ def host.TcpHost.locate
     let found ← host.index.Hashed.find self.index pair
     match found with
     | none => ok (none, self)
-    | some «at» => ok (found, { self with located := (some (pair, «at»)) })
-  | some p =>
-    let (last, «at») := p
-    let b ← host.SocketPair.same last pair
-    if b
-    then
-      let o ← fictionet_core.table.Table.key self.connections «at»
-      match o with
-      | none =>
-        let found ← host.index.Hashed.find self.index pair
-        match found with
-        | none => ok (none, self)
-        | some at1 => ok (found, { self with located := (some (pair, at1)) })
-      | some key =>
-        let b1 ← host.SocketPair.same key pair
-        if b1
-        then ok (some «at», self)
-        else
-          let found ← host.index.Hashed.find self.index pair
-          match found with
-          | none => ok (none, self)
-          | some at1 => ok (found, { self with located := (some (pair, at1)) })
-    else
+    | some _ => ok (found, { self with located := found })
+  | some «at» =>
+    let o ← fictionet_core.table.Table.key self.connections «at»
+    match o with
+    | none =>
       let found ← host.index.Hashed.find self.index pair
       match found with
       | none => ok (none, self)
-      | some at1 => ok (found, { self with located := (some (pair, at1)) })
+      | some _ => ok (found, { self with located := found })
+    | some key =>
+      let b ← host.SocketPair.same key pair
+      if b
+      then ok (self.located, self)
+      else
+        let found ← host.index.Hashed.find self.index pair
+        match found with
+        | none => ok (none, self)
+        | some _ => ok (found, { self with located := found })
 
 /-- [fictionet_engine_tcp::host::{fictionet_engine_tcp::host::TcpHost<P, B, W, N, M, H, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::read]:
     Source: 'engines/tcp/src/host/mod.rs'
