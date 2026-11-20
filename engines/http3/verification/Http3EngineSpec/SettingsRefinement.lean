@@ -26,12 +26,21 @@ theorem early_settings_protocol (remembered fresh : List Setting) :
   cases oldFields : Http3Spec.lookupSetting remembered 6 <;>
     cases newFields : Http3Spec.lookupSetting fresh 6 <;>
     cases table : Http3Spec.lookupSetting fresh 1 <;>
-    simp [Http3Spec.SettingId.maxFieldSectionSize, oldFields, newFields] <;> omega
+    simp [Http3Spec.SettingId.maxFieldSectionSize, Http3Spec.SettingId.qpackBlockedStreams,
+      Http3Spec.SettingId.qpackMaxTableCapacity, oldFields, newFields] <;> omega
 
 /-- A remembered nonzero blocked-stream limit cannot disappear after
 0-RTT acceptance. The earlier protocol check omitted this understood limit. -/
 theorem missing_early_blocked_limit :
     Http3Spec.zeroRttSettingsViolation [⟨7, 1⟩] [] = true := by decide +kernel
+
+/-- RFC 9114 section 7.2.4.2: a reduced or omitted remembered table capacity
+is a reduced limit under HTTP/3's own rule as well as a change under RFC 9204
+section 3.2.3. -/
+theorem reduced_early_table_capacity :
+    Http3Spec.zeroRttSettingsViolation [⟨1, 64⟩] [⟨1, 32⟩] = true ∧
+      Http3Spec.zeroRttSettingsViolation [⟨1, 64⟩] [] = true ∧
+      Http3Spec.zeroRttSettingsViolation [⟨1, 64⟩] [⟨1, 64⟩] = false := by decide +kernel
 
 /-- With no retained settings, the previous understanding is the protocol
 default (unlimited field size), not permission to skip compatibility checks. -/
@@ -44,6 +53,7 @@ theorem default_early_fields_reduce :
 
 #print axioms early_settings_protocol
 #print axioms missing_early_blocked_limit
+#print axioms reduced_early_table_capacity
 #print axioms default_early_fields_reduce
 
 end Http3Engine.Refinement

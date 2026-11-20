@@ -121,6 +121,14 @@ theorem prefix_input_protocol_refines (c : Config) (state : Connection) (id kind
       PrefixProtocolRefines c state id kind stop (peerPrefix c state id kind stop) :=
   ⟨varint_input wire, peer_prefix_protocol_refines c state id kind stop source⟩
 
+/-- RFC 9114 section 6.2: when the engine aborts reading a stream of unknown
+type (`PrefixProtocolRefines.unknown` with `stop`), its code is the
+recommended H3_STREAM_CREATION_ERROR. -/
+theorem unknown_abort_code_recommended :
+    Http3Spec.UnknownStreamAbortCode Error.streamCreation.code :=
+  Or.inl (by decide)
+
+#print axioms unknown_abort_code_recommended
 #print axioms peer_prefix_protocol_refines
 #print axioms prefix_input_protocol_refines
 
