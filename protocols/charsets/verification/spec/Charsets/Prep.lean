@@ -30,16 +30,18 @@ A.1, B.2, C.3, C.4, C.5 and C.8 are those of RFC 3454, which RFC 4518 names.
 * Prohibit (2.4): `IsProhibited`.
 * Check bidi (2.5): "Bidirectional characters are ignored." Nothing to do.
 * Insignificant Character Handling (2.6): `insignificant`, for attribute
-  values and non-substring assertion values.
+  values and non-substring assertion values; `substringSpaceHandling` and
+  `prepareSubstring`, for substring assertion values.
 
-## Not stated
+## The substring example of 2.6.1
 
-The handling of substring assertion values in 2.6.1 (initial, any and final
-substrings). Its rules change only the ends of the string, while its example
-(`foo<SPACE>bar<SPACE><SPACE>` as an initial substring gives
-`<SPACE>foo<SPACE><SPACE>bar<SPACE>`) also doubles the inner space. The two
-do not agree, and no specification in this repository evaluates substring
-assertions: RFC 5280 7.1 treats attributes as stored values.
+The four rules of 2.6.1 for substring assertion values change only the ends
+of the string. Its example for an initial substring
+(`foo<SPACE>bar<SPACE><SPACE>` gives `<SPACE>foo<SPACE><SPACE>bar<SPACE>`)
+also doubles the inner space, which no rule does; its example for an any or
+final substring (`foo<SPACE>bar<SPACE>`) agrees with the rules.
+`substringSpaceHandling` states the rules, which are the normative text; the
+example is introduced with "For instance".
 -/
 
 namespace Charsets
@@ -152,6 +154,41 @@ def spaceHandling (s : List Nat) : List Nat :=
   | [] => [0x20, 0x20]
   | ws => 0x20 :: [0x20, 0x20].intercalate ws ++ [0x20]
 
+/-- Which part of a substring assertion a value is (RFC 4517 3.3.30:
+`initial`, `any` and `final`). -/
+inductive Substring where
+  | initial
+  | any
+  | final
+  deriving DecidableEq, Repr
+
+/-- 2.6.1, for substring assertion values: "If the string being prepared
+contains no non-space characters, then the output string is exactly one
+SPACE. Otherwise, the following steps are taken:
+- If the input string is an initial substring, it is modified to start with
+  exactly one SPACE character;
+- If the input string is an initial or an any substring that ends in one or
+  more space characters, it is modified to end with exactly one SPACE
+  character;
+- If the input string is an any or a final substring that starts in one or
+  more space characters, it is modified to start with exactly one SPACE
+  character; and
+- If the input string is a final substring, it is modified to end with
+  exactly one SPACE character."
+The spaces at each end are replaced; the characters between them are kept
+as they are. -/
+def substringSpaceHandling (kind : Substring) (s : List Nat) : List Nat :=
+  let marked := flagged (· == 0x20) s
+  if marked.all (·.2) then [0x20]
+  else
+    let leading := marked.takeWhile (·.2)
+    let rest := marked.dropWhile (·.2)
+    let trailing := rest.reverse.takeWhile (·.2)
+    let middle := (rest.reverse.dropWhile (·.2)).reverse.map (·.1)
+    let start := if kind = .initial || !leading.isEmpty then [0x20] else []
+    let finish := if kind = .final || !trailing.isEmpty then [0x20] else []
+    start ++ middle ++ finish
+
 /-- Step 6. 2.6.2: "All spaces are regarded as insignificant and are to be
 removed." 2.6.3: "All hyphens and spaces are considered insignificant and
 are to be removed." -/
@@ -191,6 +228,15 @@ other step can fail. -/
 def prepare (p : Profile) (s : List Nat) : Option (List Nat) :=
   if (nfkc (map p.fold s)).any fun c => decide (IsProhibited c) then none
   else some (insignificant p.handling (nfkc (map p.fold s)))
+
+/-- Steps 2 to 6 on a transcoded substring assertion value. Step 6 is the
+substring form of 2.6.1 under insignificant space handling; 2.6.2 and 2.6.3
+remove their characters from every value alike. -/
+def prepareSubstring (p : Profile) (kind : Substring) (s : List Nat) : Option (List Nat) :=
+  if (nfkc (map p.fold s)).any fun c => decide (IsProhibited c) then none
+  else some (match p.handling with
+    | .space => substringSpaceHandling kind (nfkc (map p.fold s))
+    | handling => insignificant handling (nfkc (map p.fold s)))
 
 /-- Two transcoded values match: both prepare, to the same string. -/
 def Match (p : Profile) (a b : List Nat) : Prop :=

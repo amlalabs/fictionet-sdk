@@ -61,6 +61,7 @@ theorem snapshot_rfc_json_text {capacity : Usize} {source : Slice U8}
 /-- JOSE header and JWK checks distinguish string values from all other JSON values. -/
 def headerJsonValue : JsonProtoSpec.Value → JoseProtoSpec.Value
   | .string chars => .text (JoseJsonNames.nameBytes chars)
+  | .boolean value => .bool value
   | _ => .other
 
 def projectJsonMembers (project : JsonProtoSpec.Value → JoseProtoSpec.Value)
