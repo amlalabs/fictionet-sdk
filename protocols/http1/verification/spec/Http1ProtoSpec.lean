@@ -39,6 +39,7 @@ requirements are indexed in the engine's `Http1EngineSpec.Connection` module.
 | 9112 6.3 item 5 | Such a request requires 400 and closure; a user agent closes and discards such a response. | `AnswersError`, `ClientAllowedUnder` |
 | 9112 6.3 item 6 | Short fixed-length messages are incomplete and require closure. | `ReadBody.length`, `ClientAllowedUnder` |
 | 9112 6.3 | Requests with content use valid Content-Length or chunked; chunked requires known HTTP/1.1 support. | `RequestSendOk` |
+| 9112 6, 6.2, 6.3 | A request with Transfer-Encoding ends in chunked; no empty Transfer-Encoding. | `RequestSendOk` |
 | 9112 7.1 | Parse and decode chunked; hexadecimal chunk sizes cannot overflow or lose precision. | `ChunkSizeLine`, `hexValue`, `RecvChunked`, `ReadBody.chunked` |
 | 9112 7.1.1 | Ignore unrecognized chunk extensions. | `ReadBody.chunked`, `ChunkedBody.content` |
 | 9112 7.1.2 | Retained trailers stay separate or are merged only as their field definitions explicitly permit. | `FieldsDelivered`, `TrailerPartition` |
@@ -46,8 +47,9 @@ requirements are indexed in the engine's `Http1EngineSpec.Connection` module.
 | 9112 8 | A client records premature closure or failed chunked decoding as incomplete. | `ClientAllowedUnder` |
 | 9112 6.3, 7.1, 8 | Content reported before completion or failure comes from the received body prefix, with chunk metadata removed. | `ChunkContentPrefix`, `BodyContentPrefix`, `RequestContentPrefix`, `ResponseContentPrefix`, `Interface.RequestBodyOk`, `Interface.ResponseReportOk` |
 | 9110 2.2 | Do not generate elements that violate their grammar or syntax reserved for another role. | `RequestSendOk`, `ResponseSendOk`, `KnownFieldsGrammar` |
-| 9110 2.3 | Parse and process element lengths at least as long as those generated for the same elements in other messages. | GAP: `Limits` bounds reception, but neither `RequestSendOk` nor `ResponseSendOk` relates generated lengths to those limits across messages. |
+| 9110 2.3 | Parse and process element lengths at least as long as those generated for the same elements in other messages. | `SectionWithin`, `ChunkedSend`, `ClientSendCtx.ownLimits`, `ServerSendCtx.ownLimits`, `RequestSendOk`, `ResponseSendOk`: a field line, header section or trailer section is generated only within the endpoint's own `Limits`. A server holds everything within them (`RequestErrorAt`). GAP: a client may give up on a response head within them (`ClientOutcome.abort`). |
 | 9110 4.2.1, 4.2.2 | Do not generate or accept http or https targets with empty hosts. | `AbsUri.httpHostOk`, `RequestSendOk`, `ReconstructedTarget` |
+| 9110 4.2.2 | A client secures its requests for an https resource before they are communicated, and accepts only secured responses to them. | `ClientSendCtx.secured`, `RequestSendOk` |
 | 9110 4.2.4 | Do not generate userinfo in http or https request targets. | `RequestSendOk` |
 | 9110 5.3 | Do not repeat field lines unless the field permits list recombination, with the Set-Cookie exception. | `NoForbiddenRepeats` |
 | 9110 5.3 | Do not apply a request before its complete header section. | `HeadSplit`, `RecvRequestHead`, `ServerAllowed` |
@@ -87,6 +89,13 @@ requirements are indexed in the engine's `Http1EngineSpec.Connection` module.
 | 9110 15 | Understand status classes and treat an unknown valid status as its class's x00. | `StatusTreatment` |
 | 9110 15.2.2, 15.5.22 | 101 and 426 include Upgrade. | `ResponseSendOk` |
 | 9110 15.3.6 | Do not generate content in a 205 response. | `ResponseSendOk` |
+| 9110 9.3.4 | No validator field in a successful response to PUT unless the representation was saved unchanged. | `ServerSendCtx.putSavedUnchanged`, `ResponseSendOk` |
+| 9110 15.3.7, 15.4.5 | A 206 and a 304 carry Date, Cache-Control, ETag, Expires, Content-Location and Vary when the 200 would; a 206 without If-Range carries the 200's representation header fields. | `sameAsIn200`, `representationHeaderKnown`, `ServerSendCtx.fieldsIn200`, `ResponseSendOk` |
+| 9110 15.3.7.1 | A single-part 206 carries Content-Range describing the enclosed range. | `ContentRangeValue`, `ResponseSendOk` |
+| 9110 15.3.7.2 | A multipart 206 has Content-Type multipart/byteranges with its boundary and no Content-Range in the header section; never for a single-range request. | `isMultipartByteranges`, `ServerSendCtx.boundaryParam`, `ResponseSendOk` |
+| 9110 15.5.2 | A 401 carries WWW-Authenticate with a challenge applicable to the target resource. | `ServerSendCtx.challengeApplies`, `ResponseSendOk` |
+| 9110 15.5.6 | A 405 carries Allow listing the target resource's supported methods. | `ServerSendCtx.allowedMethods`, `ResponseSendOk` |
+| 9110 10.2.1, 14.4 | Allow and Content-Range match their grammars; no invalid Content-Range. | `KnownFieldsGrammar`, `ContentRangeValue`, `ContentRange.Valid` |
 | 5322 3.3 via 9110 5.6.7 | Calendar dates, weekday and time-of-day are semantically valid. | `HttpDate.Valid` |
 
 RFC 3986 and RFC 5234 supply the grammar, rather than additional uppercase
@@ -119,8 +128,14 @@ What it states:
 * What a sender must produce (`RequestSendOk`, `ResponseSendOk`): the MUST
   and MUST NOT messaging obligations in this endpoint scope, including the Expect
   rules for clients (RFC 9110 10.1.1) and the Date rules for an origin server
-  (RFC 9110 6.6.1). `ResponseSendRecommended` adds the SHOULDs on Date and on
-  responses sent before the request content was read.
+  (RFC 9110 6.6.1). `RequestSendRecommended` and `ResponseSendRecommended` add
+  the SHOULDs: sparing whitespace and quoting (RFC 9110 5.6.3, 5.6.4), Host
+  first (7.2), "close" when the sender intends to close (RFC 9112 9.6),
+  Content-Length where the RFC prefers it (RFC 9112 6.3; RFC 9110 8.6), no
+  content in GET, HEAD and DELETE (9.3.1, 9.3.2, 9.3.5), delimited responses
+  (RFC 9112 6.3), the GET fields in a response to HEAD (9.3.2), Date from the
+  clock (6.6.1), and closure announced before the content was read (10.1.1).
+  The encoder is held to them (`Interface.CodecObligations`).
 * Expect: 100-continue on the server (RFC 9110 10.1.1): the interim 100
   (Continue) response (`ServerOutcome.continue100`), a final response sent
   before the content (`ServerOutcome.respondEarly`), the rule that an origin
@@ -2705,10 +2720,71 @@ def NoForbiddenRepeats (listBased : Bytes → Bool) (fs : List Field) : Prop :=
   ∀ f ∈ fs, countOf fs f.name ≥ 2 →
     listBased f.name = true ∨ ciEq f.name (str "Set-Cookie") = true
 
-/-- A field section a sender generates: each line matches field-line (RFC 9112 5).
-No obs-fold (5.2) or bare CR (2.2) can occur, since field-value excludes CR and
-LF. `lines` are the raw lines. -/
-def SendFields (lines : List Bytes) (fs : List Field) : Prop := Each2 FieldLine lines fs
+/-- The field line a sender SHOULD write (RFC 9112 5; RFC 9110 5.6.3). RFC 9112
+5.1: "A field line value might be preceded and/or followed by optional
+whitespace (OWS); a single SP preceding the field line value is preferred for
+consistent readability by humans." RFC 9110 5.6.3: "For protocol elements where
+optional whitespace is preferred to improve readability, a sender SHOULD
+generate the optional whitespace as a single SP; otherwise, a sender SHOULD NOT
+generate optional whitespace except as needed to overwrite invalid or unwanted
+protocol elements during in-place message filtering." So: the name, a colon,
+one SP, the value, and nothing after it. An endpoint of this spec generates its
+messages and filters none in place. -/
+def FieldLineSpare (s : Bytes) (f : Field) : Prop :=
+  s = f.name ++ [bColon, bSP] ++ f.value ∧ fieldName f.name ∧ fieldValue f.value
+
+/-- The line a sender SHOULD write is a field-line. -/
+theorem FieldLineSpare.fieldLine {s : Bytes} {f : Field} (h : FieldLineSpare s f) :
+    FieldLine s f := by
+  obtain ⟨hs, hn, hv⟩ := h
+  refine ⟨[bSP], [], ?_, hn, ⟨1, [bSP], [], rfl, ⟨bSP, rfl, rfl⟩, rfl⟩, hv, ⟨0, rfl⟩⟩
+  rw [hs]
+  simp
+
+/-- A field section a sender generates: each line matches `line`, which is
+field-line (RFC 9112 5) for the MUST-level rules and `FieldLineSpare` for the
+SHOULD-level ones. No obs-fold (5.2) or bare CR (2.2) can occur, since
+field-value excludes CR and LF. `lines` are the raw lines. -/
+def SendFields (line : Bytes → Field → Prop) (lines : List Bytes) (fs : List Field) : Prop :=
+  Each2 line lines fs
+
+/-- RFC 9110 5.6.3, 5.6.4, for a field value whose grammar this spec knows
+(`knownSyntaxField`): outside its quoted-strings every run of whitespace is one
+SP, never HTAB (5.6.3: optional whitespace is a single SP where it is preferred
+for readability and absent elsewhere; "A sender SHOULD generate RWS as a
+single SP"); inside a quoted-string a backslash is followed only by DQUOTE or
+backslash (5.6.4: "A sender SHOULD NOT generate a quoted-pair in a
+quoted-string except where necessary to quote DQUOTE and backslash octets
+occurring within that string"). In these grammars a DQUOTE outside a
+quoted-string opens one (tokens hold no DQUOTE), so the scan follows the
+quoted-strings of any value that matches its grammar. `quoted`: inside a
+quoted-string; `escaped`: right after its backslash. -/
+def spareFrom : Bool → Bool → Bytes → Bool
+  | _, _, [] => true
+  | quoted, escaped, x :: rest =>
+    if escaped then (x == bDQUOTE || x == bBackslash) && spareFrom true false rest
+    else if quoted then
+      if x == bBackslash then spareFrom true true rest
+      else spareFrom (x != bDQUOTE) false rest
+    else
+      x != bHTAB && !(x == bSP && rest.head? == some bSP) &&
+        spareFrom (x == bDQUOTE) false rest
+
+/-- A known field's value has no whitespace and no quoted-pair it could do
+without (`spareFrom`). -/
+def spareValue (v : Bytes) : Bool := spareFrom false false v
+
+/-- The fields whose value grammar this spec states (`KnownFieldsGrammar`). -/
+def knownSyntaxField (n : Bytes) : Bool :=
+  ciEq n (str "Host") || ciEq n (str "Content-Type") || ciEq n (str "Content-Length") ||
+    ciEq n (str "Transfer-Encoding") || ciEq n (str "Connection") || ciEq n (str "TE") ||
+    ciEq n (str "Upgrade") || ciEq n (str "Trailer") || ciEq n (str "Date") ||
+    ciEq n (str "Expect") || ciEq n (str "Allow") || ciEq n (str "Content-Range")
+
+/-- RFC 9110 5.6.3, 5.6.4: every known field of a message a sender generates
+is written sparingly. -/
+def SpareFields (fs : List Field) : Prop :=
+  ∀ f ∈ fs, knownSyntaxField f.name = true → spareValue f.value = true
 
 /-- Transfer-Encoding as a sender generates it: `#transfer-coding` in the sender
 list syntax, without BWS (RFC 9112 6.1, RFC 9110 5.6.1.1, 5.6.3). -/
@@ -2716,11 +2792,40 @@ def SenderTransferEncoding (s : Bytes) (tcs : List TransferCoding) : Prop :=
   ∃ raws, SenderList (fun r => ∃ tc, TransferCodingParseB (lit []) r tc) s raws ∧
     Each2 (TransferCodingParseB (lit [])) raws tcs
 
+/-- A Content-Range field value (RFC 9110 14.4). -/
+inductive ContentRange where
+  /-- range-resp = incl-range "/" ( complete-length / "*" ), with incl-range =
+  first-pos "-" last-pos, in units of `unit`; `complete` is `none` for "*" -/
+  | range (unit : Bytes) (first last : Nat) (complete : Option Nat)
+  /-- unsatisfied-range = "*/" complete-length -/
+  | unsatisfied (unit : Bytes) (complete : Nat)
+deriving DecidableEq, Repr
+
+/-- Content-Range = range-unit SP ( range-resp / unsatisfied-range ), with
+range-unit = token and first-pos, last-pos, complete-length = 1*DIGIT
+(RFC 9110 14.1, 14.4). -/
+def ContentRangeValue (s : Bytes) (cr : ContentRange) : Prop :=
+  (∃ unit first last, token unit ∧ contentLengthValue first ∧ contentLengthValue last ∧
+    ((s = unit ++ [bSP] ++ first ++ str "-" ++ last ++ [bSlash, bStar] ∧
+        cr = .range unit (decValue first) (decValue last) none) ∨
+     (∃ complete, contentLengthValue complete ∧
+        s = unit ++ [bSP] ++ first ++ str "-" ++ last ++ [bSlash] ++ complete ∧
+        cr = .range unit (decValue first) (decValue last) (some (decValue complete))))) ∨
+  (∃ unit complete, token unit ∧ contentLengthValue complete ∧
+    s = unit ++ [bSP, bStar, bSlash] ++ complete ∧ cr = .unsatisfied unit (decValue complete))
+
+/-- RFC 9110 14.4: "A Content-Range field value is invalid if it contains a
+range-resp that has a last-pos value less than its first-pos value, or a
+complete-length value less than or equal to its last-pos value." -/
+def ContentRange.Valid : ContentRange → Prop
+  | .range _ first last complete => first ≤ last ∧ ∀ n, complete = some n → last < n
+  | .unsatisfied _ _ => True
+
 /-- RFC 9110 2.2: a sender MUST NOT generate an element that does not match its
 grammar. For the fields this spec knows: Host (7.2), Content-Length (8.6),
 Transfer-Encoding (RFC 9112 6.1), Connection (7.6.1), TE (10.1.4), Upgrade (7.8),
-Date (6.6.1), Expect (10.1.1), each value in the sender list syntax where it is
-a list. -/
+Date (6.6.1), Expect (10.1.1), Allow (10.2.1), Content-Range (14.4), each value
+in the sender list syntax where it is a list. -/
 def KnownFieldsGrammar (fs : List Field) : Prop :=
   (∀ v ∈ valuesOf fs (str "Host"), hostValue v) ∧
   (∀ v ∈ valuesOf fs (str "Content-Type"), mediaType v) ∧
@@ -2737,23 +2842,57 @@ def KnownFieldsGrammar (fs : List Field) : Prop :=
   (∀ v ∈ valuesOf fs (str "Date"), ∃ d, ImfFixdate v d) ∧
   -- RFC 9110 10.1.1: Expect = #expectation
   (∀ v ∈ valuesOf fs (str "Expect"), ∃ es, SenderList expectation v es) ∧
+  -- RFC 9110 10.2.1: Allow = #method; method = token (9.1)
+  (∀ v ∈ valuesOf fs (str "Allow"), ∃ es, SenderList token v es) ∧
+  -- RFC 9110 14.4: Content-Range, and not one the section calls invalid
+  (∀ v ∈ valuesOf fs (str "Content-Range"), ∃ cr, ContentRangeValue v cr ∧ cr.Valid) ∧
   -- RFC 9112 9.6: Close is reserved as a field name
   countOf fs (str "Close") = 0
+
+/-- RFC 9110 2.3: "At a minimum, a recipient MUST be able to parse and process
+protocol element lengths that are at least as long as the values that it
+generates for those same protocol elements in other messages." The elements an
+endpoint of this spec both generates and receives are the field line, the
+header section and the trailer section; `Limits` is what its recipient holds
+of each. A field section a sender generates, `lines` making up `sect`, is
+within those limits, measured as the recipient measures them
+(`headerTooLargeAt`, `FieldLinesWithin`, `RequestError.trailerTooLarge`): the
+section in octets, each line without its CRLF. -/
+def SectionWithin (maxSection maxLine : Nat) (sect : Bytes) (lines : List Bytes) : Prop :=
+  sect.length ≤ maxSection ∧ ∀ l ∈ lines, l.length ≤ maxLine
+
+/-- The chunked body a sender generates (`ChunkedStrict`, RFC 9112 7.1), with a
+trailer section its own recipient would hold (RFC 9110 2.3, `SectionWithin`):
+the trailer section is the field lines with their CRLFs, without the empty line
+that ends the body (`ChunkedTrailerPart`). -/
+def ChunkedSend (line : Bytes → Field → Prop) (own : Limits) (s : Bytes) (cb : ChunkedBody) :
+    Prop :=
+  ∃ parts last tlines, s = concat parts ++ last ++ CRLF ++ joinLines tlines ++ CRLF ∧
+    Each2 (ChunkStrict (lit [])) parts cb.chunks ∧ LastChunkLine (lit []) last cb.lastExts ∧
+    SendFields line tlines cb.trailers ∧
+    SectionWithin own.maxTrailer own.maxFieldLine (joinLines tlines) tlines
+
+/-- A sender's chunked body is a strict chunked body. -/
+theorem ChunkedSend.strict {own : Limits} {s : Bytes} {cb : ChunkedBody}
+    (h : ChunkedSend FieldLine own s cb) : ChunkedStrict s cb := by
+  obtain ⟨parts, last, tlines, hs, hp, hl, ht, _⟩ := h
+  exact ⟨parts, last, tlines, hs, hp, hl, ht⟩
 
 /-- The body a sender generates under the framing fields of `fs`. `content` is the
 content with the codings `codings` (the Transfer-Encoding codings other than a
 final chunked) already applied. With chunked final: a chunked body carrying
 `content` (any partition into chunks, RFC 9112 7.1) with trailers `trailers`,
-chunk extensions without BWS. Otherwise the body is `content` itself, with no
+chunk extensions without BWS, and a trailer section within the sender's own
+limits `own` (RFC 9110 2.3). Otherwise the body is `content` itself, with no
 trailers. -/
-def SendBody (fs : List Field) (content : Bytes) (codings : List TransferCoding)
-    (trailers : List Field) (body : Bytes) : Prop :=
+def SendBody (line : Bytes → Field → Prop) (own : Limits) (fs : List Field) (content : Bytes)
+    (codings : List TransferCoding) (trailers : List Field) (body : Bytes) : Prop :=
   match combinedValue fs (str "Transfer-Encoding") with
   | some tv =>
     ∃ tcs, SenderTransferEncoding tv tcs ∧
       (if chunkedFinal tcs then
         codings = tcs.dropLast ∧
-        ∃ cb, ChunkedStrict body cb ∧ cb.content = content ∧ cb.trailers = trailers
+        ∃ cb, ChunkedSend line own body cb ∧ cb.content = content ∧ cb.trailers = trailers
        else codings = tcs ∧ body = content ∧ trailers = [])
   | none => codings = [] ∧ body = content ∧ trailers = []
 
@@ -2825,9 +2964,40 @@ structure ClientSendCtx where
   /-- RFC 9110 9.3.8: application-specific sensitive fields, in addition to
   credentials and cookies, that a TRACE echo could disclose. -/
   sensitiveField : Field → Bool := fun _ => false
+  /-- RFC 9110 4.2.2: the connection the request is sent on is secured for the
+  target URI's origin: TLS below, with the server authenticated as that origin
+  (4.3.4), established before any octet of the request is written. From the
+  owner of the connection. A response is read from the connection its request
+  was sent on (RFC 9112 9.3), so the responses to requests sent on a secured
+  connection are secured too. -/
+  secured : Bool := false
+  /-- RFC 9110 2.3: the size limits this client's own recipient applies to the
+  responses it reads. -/
+  ownLimits : Limits
+  /-- RFC 9112 9.6: the client intends to close the connection once this
+  request is answered. -/
+  closesAfter : Bool := false
+  /-- RFC 9112 6.3: the message body length is known in advance, when the
+  request is generated. -/
+  lengthKnown : Bool := true
+  /-- RFC 9110 8.6, 9.3: methods, beyond POST and PUT (9.3.3, 9.3.4), whose
+  definition gives enclosed content a meaning (PATCH of RFC 5789, say). -/
+  anticipatesContent : Bytes → Bool := fun _ => false
+  /-- RFC 9110 9.3.1, 9.3.2, 9.3.5: the origin server "has previously indicated,
+  in or out of band, that such a request has a purpose and will be adequately
+  supported": content in this GET, HEAD or DELETE request. -/
+  originAcceptsContent : Bool := false
 
-/-- Request a user agent generates, as bytes on the wire. -/
-def RequestSendOk (ctx : ClientSendCtx) (req : Request) (bytes : Bytes) : Prop :=
+/-- The methods whose definition gives enclosed content a meaning (RFC 9110
+8.6): POST (9.3.3) and PUT (9.3.4); others: the caller says. Method names are
+case-sensitive (9.1). -/
+def anticipatesContentKnown (other : Bytes → Bool) (m : Bytes) : Bool :=
+  m == str "POST" || m == str "PUT" || other m
+
+/-- Request a user agent generates, as bytes on the wire, with field lines
+that each match `line` (`SendFields`). -/
+def RequestSendWith (line : Bytes → Field → Prop) (ctx : ClientSendCtx) (req : Request)
+    (bytes : Bytes) : Prop :=
   let rl : RequestLine := ⟨req.method, req.target, req.version⟩
   let te := combinedValue req.headers (str "Transfer-Encoding")
   ∃ lines body,
@@ -2838,7 +3008,7 @@ def RequestSendOk (ctx : ClientSendCtx) (req : Request) (bytes : Bytes) : Prop :
     rl.Valid ∧ (req.version = http11 ∨
       (req.version = http10 ∧ ctx.serverRejectedHigherVersion = true)) ∧
     ctx.targetUri.Valid ∧ ctx.targetUri.httpHostOk ∧
-    SendFields lines req.headers ∧ KnownFieldsGrammar (req.headers ++ req.trailers) ∧
+    SendFields line lines req.headers ∧ KnownFieldsGrammar (req.headers ++ req.trailers) ∧
     NoForbiddenRepeats (listBasedKnown ctx.listBased) (req.headers ++ req.trailers) ∧
     -- RFC 9112 3.2: exactly one Host, equal to the target URI's authority without
     -- userinfo, or empty when the target URI has no authority
@@ -2872,13 +3042,18 @@ def RequestSendOk (ctx : ClientSendCtx) (req : Request) (bytes : Bytes) : Prop :
          p = (if ctx.targetUri.path = [] then [bSlash] else ctx.targetUri.path) ∧
          q = ctx.targetUri.query) ∧
     -- RFC 9112 6.1: Transfer-Encoding only to an HTTP/1.1 server; chunked at most
-    -- once; chunked final when any other coding is applied; no Content-Length with it
+    -- once; no Content-Length with it (6.2). RFC 9112 6, 6.3: "The presence of a
+    -- message body in a request is signaled by a Content-Length or
+    -- Transfer-Encoding header field", and a request with a message body "MUST
+    -- send either a valid Content-Length header field or use the chunked
+    -- transfer coding": with Content-Length barred, a request that has
+    -- Transfer-Encoding uses chunked, as the final coding (6.1; 6.3 item 4). An
+    -- empty Transfer-Encoding value names no coding and is not sent.
     (∀ tv, te = some tv →
       ctx.peerIs11 = true ∧ req.version.atLeast11 = true ∧
       countOf req.headers (str "Content-Length") = 0 ∧
       ∃ tcs, SenderTransferEncoding tv tcs ∧ (tcs.filter isChunked).length ≤ 1 ∧
-        (chunkedFinal tcs = true ∨
-          (tcs = [] ∧ req.content = [] ∧ body = []))) ∧
+        chunkedFinal tcs = true) ∧
     -- RFC 9112 6.3: a request with a body has a valid Content-Length or chunked
     (te = none →
       (req.content ≠ [] → combinedValue req.headers (str "Content-Length") ≠ none) ∧
@@ -2897,7 +3072,7 @@ def RequestSendOk (ctx : ClientSendCtx) (req : Request) (bytes : Bytes) : Prop :
       ∃ v, valuesOf req.headers (str "Content-Type") = [v] ∧ mediaType v) ∧
     -- RFC 9110 6.5.1: trailers only where the definition permits
     (∀ f ∈ req.trailers, headerOnlyField f.name = false ∧ ctx.trailerAllowed f.name = true) ∧
-    SendBody req.headers req.content req.codings req.trailers body ∧
+    SendBody line ctx.ownLimits req.headers req.content req.codings req.trailers body ∧
     -- RFC 9112 7.4: no "chunked" in TE; TE goes with the "TE" connection option
     (∀ tv ms, combinedValue req.headers (str "TE") = some tv → TEValue tv ms →
       (∀ tc w, TEMember.coding tc w ∈ ms → isChunked tc = false) ∧
@@ -2915,7 +3090,60 @@ def RequestSendOk (ctx : ClientSendCtx) (req : Request) (bytes : Bytes) : Prop :
     -- RFC 9110 10.1.1: "A client that will wait for a 100 (Continue) response
     -- before sending the request content MUST send an Expect header field
     -- containing a 100-continue expectation."
-    (ctx.waitsFor100 = true → hasExpect100 req.headers)
+    (ctx.waitsFor100 = true → hasExpect100 req.headers) ∧
+    -- RFC 9110 4.2.2: "A client MUST ensure that its HTTP requests for an "https"
+    -- resource are secured, prior to being communicated". A CONNECT request asks
+    -- a proxy for a tunnel to the authority (9.3.6); it is not a request for the
+    -- resource, and the requests for the resource then travel inside the tunnel,
+    -- on a connection of their own to which this rule applies.
+    (ciEq ctx.targetUri.scheme (str "https") = true → req.method ≠ str "CONNECT" →
+      ctx.secured = true) ∧
+    -- RFC 9110 2.3: the header section, with the empty line that ends it, and
+    -- each of its field lines are no longer than this client's own recipient
+    -- holds; the trailer section is bounded in `SendBody`
+    SectionWithin ctx.ownLimits.maxHeader ctx.ownLimits.maxFieldLine
+      (joinLines lines ++ CRLF) lines
+
+/-- Request a user agent generates, as bytes on the wire: the MUST-level rules. -/
+def RequestSendOk (ctx : ClientSendCtx) (req : Request) (bytes : Bytes) : Prop :=
+  RequestSendWith FieldLine ctx req bytes
+
+/-- The SHOULD-level request: `RequestSendOk` with every field line written as
+`FieldLineSpare` (RFC 9112 5.1; RFC 9110 5.6.3), and
+* RFC 9110 5.6.3, 5.6.4: known field values without whitespace or quoted-pairs
+  they could do without (`SpareFields`).
+* RFC 9110 7.2: "A user agent that sends Host SHOULD send it as the first field
+  in the header section of a request."
+* RFC 9112 9.6: "A sender SHOULD send a Connection header field (Section 7.6.1
+  of [HTTP]) containing the "close" connection option when it intends to close
+  a connection."
+* RFC 9112 6.3: "Unless a transfer coding other than chunked has been applied,
+  a client that sends a request containing a message body SHOULD use a valid
+  Content-Length header field if the message body length is known in advance,
+  rather than the chunked transfer coding".
+* RFC 9110 8.6: "A user agent SHOULD send Content-Length in a request when the
+  method defines a meaning for enclosed content and it is not sending
+  Transfer-Encoding. ... A user agent SHOULD NOT send a Content-Length header
+  field when the request message does not contain content and the method
+  semantics do not anticipate such data."
+* RFC 9110 9.3.1, 9.3.2, 9.3.5: "A client SHOULD NOT generate content in a GET
+  request unless it is made directly to an origin server that has previously
+  indicated, in or out of band, that such a request has a purpose and will be
+  adequately supported"; the same for HEAD and for DELETE. -/
+def RequestSendRecommended (ctx : ClientSendCtx) (req : Request) (bytes : Bytes) : Prop :=
+  let te := combinedValue req.headers (str "Transfer-Encoding")
+  RequestSendWith FieldLineSpare ctx req bytes ∧
+  SpareFields (req.headers ++ req.trailers) ∧
+  (∃ f rest, req.headers = f :: rest ∧ ciEq f.name (str "Host") = true) ∧
+  (ctx.closesAfter = true → hasConnectionOption req.headers (str "close")) ∧
+  (ctx.lengthKnown = true → ∀ tv tcs, te = some tv → SenderTransferEncoding tv tcs →
+    ∃ tc ∈ tcs, isChunked tc = false) ∧
+  (anticipatesContentKnown ctx.anticipatesContent req.method = true → te = none →
+    countOf req.headers (str "Content-Length") ≥ 1) ∧
+  (req.content = [] → anticipatesContentKnown ctx.anticipatesContent req.method = false →
+    countOf req.headers (str "Content-Length") = 0) ∧
+  (req.method = str "GET" ∨ req.method = str "HEAD" ∨ req.method = str "DELETE" →
+    req.content ≠ [] → ctx.toProxy = false ∧ ctx.originAcceptsContent = true)
 
 /-! ## Senders: what a response must look like -/
 
@@ -2961,6 +3189,45 @@ structure ServerSendCtx where
   /-- RFC 9110 7.8: the selected protocol stack can honor this request's
   semantics. Supplied by the protocol implementations, not the HTTP parser. -/
   honorsRequest : List Bytes → Bool := fun _ => false
+  /-- RFC 9110 2.3: the size limits this server's own recipient applies to the
+  requests it reads. -/
+  ownLimits : Limits
+  /-- RFC 9110 15.5.2, 11.6.1: this WWW-Authenticate field value holds at least
+  one challenge applicable to the target resource. The challenge grammar (11.3)
+  and the authentication schemes are the application's. -/
+  challengeApplies : Bytes → Bool := fun _ => false
+  /-- RFC 9110 15.5.6, 10.2.1: the target resource's currently supported
+  methods. -/
+  allowedMethods : List Bytes := []
+  /-- RFC 9110 15.3.7, 15.4.5: the names of the header fields that would have
+  been sent in a 200 (OK) response to the same request. -/
+  fieldsIn200 : List Bytes := []
+  /-- RFC 9110 15.3.7: representation header fields beyond
+  `representationHeaderKnown`. -/
+  representationHeader : Bytes → Bool := fun _ => false
+  /-- RFC 9110 15.3.7.2: a 206 response to this request transfers multiple
+  parts; otherwise a single part (15.3.7.1). From the application's range
+  handling (14.2). -/
+  multipleParts : Bool := false
+  /-- RFC 9110 15.3.7.2: the request asks for a single range (14.1.1, 14.2). -/
+  singleRangeRequest : Bool := true
+  /-- RFC 9110 14.6: this Content-Type value carries the boundary parameter
+  the "multipart/byteranges" media type requires. Media type parameters are
+  the application's; this spec knows the Content-Type grammar and the type
+  and subtype (`isMultipartByteranges`). -/
+  boundaryParam : Bytes → Bool := fun _ => false
+  /-- RFC 9110 9.3.4: the representation data of the PUT request this responds
+  to "was saved without any transformation applied to the content". -/
+  putSavedUnchanged : Bool := false
+  /-- RFC 9112 6.3: the length of the response's content is known when its head
+  is generated, so the response can be length-delimited. -/
+  lengthKnown : Bool := true
+  /-- RFC 9110 9.3.2, for a final response to HEAD: the header fields with these
+  names, in this order, are the ones the server would have sent "if the request
+  method had been GET", less any "for which a value is determined only while
+  generating the content". From the application, which knows its GET
+  response. -/
+  fieldsAsGet : List Bytes → Bool := fun _ => false
 
 /-- A transfer coding is acceptable to the client that sent the request fields
 `reqFields` (RFC 9112 7.4): chunked always ("chunked is always acceptable for
@@ -2986,9 +3253,35 @@ def ProtocolMatches (p q : Bytes) : Prop :=
     (suffix = [] ∨ ∃ v, token v ∧ suffix = bSlash :: v) ∧
     p = pn ++ suffix ∧ q = qn ++ suffix
 
-/-- Response an origin server generates, as bytes on the wire; `closes` says the
-server closes the connection right after it. -/
-def ResponseSendOk (ctx : ServerSendCtx) (resp : Response) (bytes : Bytes) (closes : Bool) : Prop :=
+/-- RFC 9110 15.3.7, 15.4.5: the header fields a 206 and a 304 response carry
+whenever the 200 (OK) response to the same request would: "Date, Cache-Control,
+ETag, Expires, Content-Location, and Vary" (15.3.7); "Content-Location, Date,
+ETag, and Vary", "Cache-Control and Expires" (15.4.5). -/
+def sameAsIn200 (n : Bytes) : Bool :=
+  ciEq n (str "Date") || ciEq n (str "Cache-Control") || ciEq n (str "ETag") ||
+    ciEq n (str "Expires") || ciEq n (str "Content-Location") || ciEq n (str "Vary")
+
+/-- Representation header fields (RFC 9110 8.3 to 8.8): Content-Type,
+Content-Encoding, Content-Language, Content-Location and the validators
+Last-Modified and ETag. Content-Length (8.6) is left out: in a 206 it is the
+length of the content sent, not the selected representation's (15.3.7), and a
+206 may be chunked. Other fields: the caller says. -/
+def representationHeaderKnown (other : Bytes → Bool) (n : Bytes) : Bool :=
+  ciEq n (str "Content-Type") || ciEq n (str "Content-Encoding") ||
+    ciEq n (str "Content-Language") || ciEq n (str "Content-Location") ||
+    ciEq n (str "Last-Modified") || ciEq n (str "ETag") || other n
+
+/-- The media type of this Content-Type value (media-type = type "/" subtype
+parameters, RFC 9110 8.3.1) is "multipart/byteranges" (14.6); type and subtype
+are case-insensitive, and the subtype ends where the tokens end. -/
+def isMultipartByteranges (v : Bytes) : Bool :=
+  ciEq (v.take 20) (str "multipart/byteranges") && !((v.drop 20).head?.any isTchar)
+
+/-- Response an origin server generates, as bytes on the wire, with field lines
+that each match `line` (`SendFields`); `closes` says the server closes the
+connection right after it. -/
+def ResponseSendWith (line : Bytes → Field → Prop) (ctx : ServerSendCtx) (resp : Response)
+    (bytes : Bytes) (closes : Bool) : Prop :=
   let sl : StatusLine := ⟨resp.version, resp.status, resp.reason⟩
   let fs := resp.headers
   let te := combinedValue fs (str "Transfer-Encoding")
@@ -3004,7 +3297,7 @@ def ResponseSendOk (ctx : ServerSendCtx) (resp : Response) (bytes : Bytes) (clos
     -- RFC 9112 2.3: HTTP/1.1, or HTTP/1.0 as an allowed downgrade
     (resp.version = http11 ∨
       (resp.version = http10 ∧ (ctx.requestVersion = http10 ∨ ctx.clientNeedsDowngrade = true))) ∧
-    SendFields lines fs ∧ KnownFieldsGrammar (fs ++ resp.trailers) ∧
+    SendFields line lines fs ∧ KnownFieldsGrammar (fs ++ resp.trailers) ∧
     NoForbiddenRepeats (listBasedKnown ctx.listBased) (fs ++ resp.trailers) ∧
     -- RFC 9110 15.2: no 1xx to an HTTP/1.0 client
     (isInformational resp.status = true → ctx.requestVersion.atLeast11 = true) ∧
@@ -3032,7 +3325,8 @@ def ResponseSendOk (ctx : ServerSendCtx) (resp : Response) (bytes : Bytes) (clos
     -- RFC 9112 6.1, 6.3: framing of a body; chunked at most once; a response whose
     -- final coding is not chunked, or with no length, ends by closing the connection
     (¬ noBody ∧ ¬ connect2xx →
-      (∃ cs, resp.codings = some cs ∧ SendBody fs resp.content cs resp.trailers body) ∧
+      (∃ cs, resp.codings = some cs ∧
+        SendBody line ctx.ownLimits fs resp.content cs resp.trailers body) ∧
       (∀ tv tcs, te = some tv → SenderTransferEncoding tv tcs →
         (tcs.filter isChunked).length ≤ 1 ∧ (chunkedFinal tcs = false → closes = true)) ∧
       (te = none ∧ ¬ hasCl → closes = true)) ∧
@@ -3074,23 +3368,114 @@ def ResponseSendOk (ctx : ServerSendCtx) (resp : Response) (bytes : Bytes) (clos
       countOf fs (str "Date") ≥ 1) ∧
     -- RFC 9110 6.6.1: "An origin server without a clock MUST NOT generate a Date
     -- header field."
-    (ctx.hasClock = false → countOf fs (str "Date") = 0 ∧ countOf resp.trailers (str "Date") = 0)
+    (ctx.hasClock = false → countOf fs (str "Date") = 0 ∧ countOf resp.trailers (str "Date") = 0) ∧
+    -- RFC 9110 2.3: the header section, with the empty line that ends it, and
+    -- each of its field lines are no longer than this server's own recipient
+    -- holds; the trailer section is bounded in `SendBody`
+    SectionWithin ctx.ownLimits.maxHeader ctx.ownLimits.maxFieldLine
+      (joinLines lines ++ CRLF) lines ∧
+    -- RFC 9110 15.5.2: "The server generating a 401 response MUST send a
+    -- WWW-Authenticate header field (Section 11.6.1) containing at least one
+    -- challenge applicable to the target resource."
+    (resp.status = 401 →
+      ∃ v ∈ valuesOf fs (str "WWW-Authenticate"), ctx.challengeApplies v = true) ∧
+    -- RFC 9110 15.5.6: "The origin server MUST generate an Allow header field in
+    -- a 405 response containing a list of the target resource's currently
+    -- supported methods."
+    (resp.status = 405 →
+      ∃ v ms, combinedValue fs (str "Allow") = some v ∧ SenderList token v ms ∧
+        (∀ m ∈ ms, m ∈ ctx.allowedMethods) ∧ (∀ m ∈ ctx.allowedMethods, m ∈ ms)) ∧
+    -- RFC 9110 15.3.7: "A server that generates a 206 response MUST generate the
+    -- following header fields ... if the field would have been sent in a 200
+    -- (OK) response to the same request"; 15.4.5: "The server generating a 304
+    -- response MUST generate any of the following header fields that would have
+    -- been sent in a 200 (OK) response to the same request"
+    (resp.status = 206 ∨ resp.status = 304 →
+      ∀ n ∈ ctx.fieldsIn200, sameAsIn200 n = true → countOf fs n ≥ 1) ∧
+    -- RFC 9110 15.3.7: for a 206 to a request without If-Range, "a sender MUST
+    -- generate all of the representation header fields that would have been
+    -- sent in a 200 (OK) response to the same request."
+    (resp.status = 206 → countOf ctx.requestFields (str "If-Range") = 0 →
+      ∀ n ∈ ctx.fieldsIn200, representationHeaderKnown ctx.representationHeader n = true →
+        countOf fs n ≥ 1) ∧
+    -- RFC 9110 15.3.7.1: "If a single part is being transferred, the server
+    -- generating the 206 response MUST generate a Content-Range header field,
+    -- describing what range of the selected representation is enclosed": a
+    -- range-resp, not an unsatisfied-range (14.4)
+    (resp.status = 206 → ctx.multipleParts = false →
+      ∃ v unit first last complete, valuesOf fs (str "Content-Range") = [v] ∧
+        ContentRangeValue v (.range unit first last complete)) ∧
+    -- RFC 9110 15.3.7.2: "If multiple parts are being transferred, the server
+    -- generating the 206 response MUST generate "multipart/byteranges" content
+    -- ... and a Content-Type header field containing the "multipart/byteranges"
+    -- media type and its required boundary parameter. ... a server MUST NOT
+    -- generate a Content-Range header field in the HTTP header section of a
+    -- multiple part response"; "A server MUST NOT generate a multipart response
+    -- to a request for a single range"
+    (resp.status = 206 → ctx.multipleParts = true →
+      ctx.singleRangeRequest = false ∧ countOf fs (str "Content-Range") = 0 ∧
+      ∃ v, valuesOf fs (str "Content-Type") = [v] ∧ isMultipartByteranges v = true ∧
+        ctx.boundaryParam v = true) ∧
+    -- RFC 9110 9.3.4: "An origin server MUST NOT send a validator field (Section
+    -- 8.8), such as an ETag or Last-Modified field, in a successful response to
+    -- PUT unless the request's representation data was saved without any
+    -- transformation applied to the content"
+    (ctx.method = str "PUT" → isSuccessful resp.status = true →
+      ctx.putSavedUnchanged = false →
+      countOf (fs ++ resp.trailers) (str "ETag") = 0 ∧
+      countOf (fs ++ resp.trailers) (str "Last-Modified") = 0)
 
-/-- The SHOULD-level response:
+/-- Response an origin server generates, as bytes on the wire: the MUST-level
+rules. -/
+def ResponseSendOk (ctx : ServerSendCtx) (resp : Response) (bytes : Bytes) (closes : Bool) : Prop :=
+  ResponseSendWith FieldLine ctx resp bytes closes
+
+/-- The SHOULD-level response: `ResponseSendOk` with every field line written
+as `FieldLineSpare` (RFC 9112 5.1; RFC 9110 5.6.3), and
 * RFC 9110 6.6.1: "A sender that generates a Date header field SHOULD generate
   its field value as the best available approximation of the date and time of
   message generation": the clock's reading.
 * RFC 9110 10.1.1: "A server that responds with a final status code before
   reading the entire request content SHOULD indicate whether it intends to close
   the connection (e.g., see Section 9.6 of [HTTP/1.1]) or continue reading the
-  request content": it sends "close" exactly when it closes. -/
+  request content": it sends "close" exactly when it closes.
+* RFC 9112 9.6: "A sender SHOULD send a Connection header field (Section 7.6.1
+  of [HTTP]) containing the "close" connection option when it intends to close
+  a connection": every final response the server closes after says "close".
+* RFC 9110 5.6.3, 5.6.4: known field values without whitespace or quoted-pairs
+  they could do without (`SpareFields`).
+* RFC 9112 6.3: "a server SHOULD generate encoding or length-delimited messages
+  whenever possible." A response with a body is delimited by a final chunked
+  coding or by Content-Length. A length is possible when the content's length
+  is known (`lengthKnown`); chunked is possible when the request and the
+  response are HTTP/1.1 (6.1). Only when neither is does the response end by
+  closing, and one that has Transfer-Encoding always ends in chunked.
+* RFC 9110 9.3.2: "The server SHOULD send the same header fields in response
+  to a HEAD request as it would have sent if the request method had been GET.
+  However, a server MAY omit header fields for which a value is determined
+  only while generating the content" (`fieldsAsGet`). -/
 def ResponseSendRecommended (ctx : ServerSendCtx) (resp : Response) (bytes : Bytes)
     (closes : Bool) : Prop :=
-  ResponseSendOk ctx resp bytes closes ∧
-  (∀ now, ctx.clockNow = some now → ∀ v ∈ valuesOf resp.headers (str "Date"),
+  let fs := resp.headers
+  let te := combinedValue fs (str "Transfer-Encoding")
+  let noBody := ctx.method = str "HEAD" ∨ isInformational resp.status = true ∨
+    resp.status = 204 ∨ resp.status = 304
+  let connect2xx := ctx.method = str "CONNECT" ∧ isSuccessful resp.status = true
+  ResponseSendWith FieldLineSpare ctx resp bytes closes ∧
+  (∀ now, ctx.clockNow = some now → ∀ v ∈ valuesOf fs (str "Date"),
     v = now.renderImf) ∧
   (ctx.beforeContentRead = true → isInformational resp.status = false →
-    closes = true → hasConnectionOption resp.headers (str "close"))
+    closes = true → hasConnectionOption fs (str "close")) ∧
+  (closes = true → isInformational resp.status = false →
+    hasConnectionOption fs (str "close")) ∧
+  SpareFields (fs ++ resp.trailers) ∧
+  (¬ noBody ∧ ¬ connect2xx →
+    (∀ tv tcs, te = some tv → SenderTransferEncoding tv tcs → chunkedFinal tcs = true) ∧
+    (te = none ∧ countOf fs (str "Content-Length") = 0 →
+      ctx.lengthKnown = false ∧
+      (ctx.requestVersion.atLeast11 = false ∨ resp.version.atLeast11 = false))) ∧
+  (ctx.method = str "HEAD" → isInformational resp.status = false →
+    ctx.fieldsAsGet (fs.map (·.name)) = true)
 
 /-! ## Checks that the definitions are not vacuous
 
@@ -3121,8 +3506,10 @@ def strictChoices : Choices :=
   ⟨false, .reject, 1, 0, false, .reject, .reject, .reject, .reject, .reject, .reject, false, false,
     65536⟩
 
-/-- RFC 9112 6.1 uses a possibly empty list, even though a request recipient
-rejects an empty Transfer-Encoding value under 6.3. -/
+/-- RFC 9112 6.1: Transfer-Encoding = #transfer-coding, so the grammar has the
+empty list. No request carries it (`RequestSendOk`: a request with
+Transfer-Encoding ends in chunked, RFC 9112 6.3), and a server answers one
+with 400 (6.3 item 4). -/
 theorem empty_transfer_encoding_sender : SenderTransferEncoding [] [] :=
   ⟨[], Or.inl ⟨rfl, rfl⟩, Each2.nil⟩
 
@@ -4105,7 +4492,8 @@ private def hostRoutingContext : ClientSendCtx :=
     persistent := true
     connectionSpecific := fun _ => false
     endToEnd := fun _ => false
-    waitsFor100 := false }
+    waitsFor100 := false
+    ownLimits := bigLimits }
 
 /-- RFC 9110 7.2: generate the example request for its stated target URI. -/
 example : RequestSendOk hostRoutingContext hostRoutingRequest
@@ -4130,7 +4518,8 @@ example : RequestSendOk hostRoutingContext hostRoutingRequest
   · simp [hostRoutingRequest, hostRoutingContext, NoForbiddenRepeats, valuesOf,
       countOf, combinedValue, SendBody, ConnectionOptionsOk, connectionSpecificKnown,
       endToEndKnown, hasExpect100, hasConnectionOption, ciEq, lowerBytes, str, chr,
-      lowerByte, AbsUri.hostInfo, Authority.withoutUserinfo, Authority.render]
+      lowerByte, AbsUri.hostInfo, Authority.withoutUserinfo, Authority.render, SectionWithin,
+      bigLimits, joinLines, CRLF]
 
 /-! ## INTERFACE
 
@@ -4603,13 +4992,14 @@ structure CodecObligations (dec : Decoder) (cfg : DecoderConfig) (server : Bool)
     (st = none ↔ headOnly kind = true)
   responseHeadOnly : ∀ ctx r kind closes h st, enc.response ctx r kind closes = some (h, st) →
     (st = none ↔ headOnly kind = true)
-  /-- Every request written is one a user agent may send. -/
+  /-- Every request written is one a user agent may send, with the SHOULD-level
+  rules (`RequestSendRecommended`). -/
   requestSound : ∀ ctx r kind pieces trailers bytes, r.content = [] → r.trailers = [] →
     (∀ p ∈ pieces, p ≠ []) →
     enc.message kind (enc.request ctx r kind) pieces trailers = some bytes →
-    RequestSendOk ctx { r with content := concat pieces, trailers } bytes
+    RequestSendRecommended ctx { r with content := concat pieces, trailers } bytes
   /-- Every response written is one an origin server may send, with the
-  SHOULD-level rules on Date and on announcing closure. -/
+  SHOULD-level rules (`ResponseSendRecommended`). -/
   responseSound : ∀ ctx r kind closes pieces trailers bytes, r.content = [] → r.trailers = [] →
     (∀ p ∈ pieces, p ≠ []) →
     enc.message kind (enc.response ctx r kind closes) pieces trailers = some bytes →
@@ -4619,7 +5009,7 @@ structure CodecObligations (dec : Decoder) (cfg : DecoderConfig) (server : Bool)
   requestComplete : ∀ ctx r kind pieces trailers bytes, r.content = [] → r.trailers = [] →
     (∀ p ∈ pieces, p ≠ []) → (headOnly kind = true → pieces = [] ∧ trailers = []) →
     Framing strictChoices ⟨true, [], 0, r.headers⟩ (.ok kind) →
-    RequestSendOk ctx { r with content := concat pieces, trailers } bytes →
+    RequestSendRecommended ctx { r with content := concat pieces, trailers } bytes →
     enc.message kind (enc.request ctx r kind) pieces trailers ≠ none
   /-- A response an origin server may send, framed as its kind says, is not
   refused. -/
