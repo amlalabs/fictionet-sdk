@@ -52,7 +52,8 @@ server with configuration `cfg` answering the ClientHello it holds in state
   (`LocalAbortAllowed` aborts with unrecognized_name only then).
 - Early data uses the PSK at index 0, with its origin as the client side
   reads it (`originAt`); the age checks are the server's check of the
-  selected resumption PSK (`ageCheck`). -/
+  selected resumption PSK (`ageCheck`).
+- The 0-RTT record is the instance's (`Config.replay`, section 8). -/
 def answerPolicy (w : Codec) (k : Crypto) (cfg : Config) (services : RecordServicesOk w k)
     (c : State) (sel : Option Nat) : Tls.ServerPolicy where
   impl := engineImpl cfg
@@ -98,6 +99,10 @@ def answerPolicy (w : Codec) (k : Crypto) (cfg : Config) (services : RecordServi
   earlyTicketSource t age suite alpn cert h := ⟨age, by simp only [h]⟩
   recognizesName n := cfg.serverName = [] ∨ n = cfg.serverName
   transport := cfg.transport
+  zeroRttAccepted := cfg.replay.accepted
+  apparentReplay ch := cfg.replay.apparent ch = true
+  replayRecorded := cfg.replay.recorded
+  replayKeyValidated ch ch' same := by rw [cfg.replay.keyValidated ch ch' same]
 
 /-- RFC 8446 section 4.2.11.2: the engine's binder for a PSK is the value
 the protocol fixes under the engine's server policy, before or after a

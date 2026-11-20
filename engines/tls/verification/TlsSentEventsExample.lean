@@ -33,7 +33,7 @@ theorem exampleFacts_signing {cfg : Config} (none_ : cfg.credentials = [])
     {env : Tls.HandshakeEnvironment} (facts : env.facts = exampleFacts) :
     SigningEnvironment crypto cfg env where
   signs cred mem := by rw [none_] at mem; cases mem
-  keyCompatible _ _ _ := by simp [facts, exampleFacts]
+  keyCompatible _ _ compatible := by simpa [facts, exampleFacts, crypto] using compatible
   chains chain mem := by simp [facts, exampleFacts] at mem
   sigScheme _ := by simp [facts, exampleFacts, crypto]
   beginsPath _ := by simp [facts, exampleFacts, crypto]
