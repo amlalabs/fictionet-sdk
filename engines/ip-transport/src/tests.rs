@@ -23,7 +23,7 @@ use fictionet_engine_tcp::host::{
 };
 use fictionet_engine_tcp::{
     Command as Call, IpOutput as Request, MAX_SACK, Notice, Options, Outgoing, Payload, Route,
-    SackBlock, Segment, State, Timestamps,
+    SackBlock, Segment, State, Timestamps, piece_of,
 };
 use fictionet_engine_udp as udp_engine;
 
@@ -147,7 +147,10 @@ fn segment(rng: &mut Rng) -> Segment<Buf> {
     options.sack_len = blocks as u8;
     let n = rng.below(200) as usize;
     let text = rng.bytes(n);
-    let cut = rng.below(text.len() as u64 + 1) as usize;
+    // The text as a range of a larger buffer, after `skip` other octets.
+    let skip = rng.below(8) as usize;
+    let mut held = rng.bytes(skip);
+    held.extend_from_slice(&text);
     Segment {
         seq: rng.next() as u32,
         ack: rng.next() as u32,
@@ -155,17 +158,12 @@ fn segment(rng: &mut Rng) -> Segment<Buf> {
         window: rng.next() as u16,
         urgent: rng.next() as u16,
         options,
-        payload: Payload {
-            first: octets(&text[..cut]),
-            second: octets(&text[cut..]),
-        },
+        payload: Payload::one(piece_of(Buf(Rc::from(&held[..])), skip, skip + n)),
     }
 }
 
 fn text(s: &Segment<Buf>) -> Vec<u8> {
-    let mut out = s.payload.first.bytes().to_vec();
-    out.extend_from_slice(s.payload.second.bytes());
-    out
+    s.payload.bytes().to_vec()
 }
 
 /// The option octets `options` take on the wire, before padding.
@@ -398,15 +396,7 @@ fn illegal_option_lengths_and_padding_do_not_decode() {
         let mut s = std::vec![0u8; 20];
         s[12] = (((20 + options.len()) / 4) as u8) << 4;
         s.extend_from_slice(options);
-        let sum = wire::checksum(
-            &Address::V4(A4),
-            &Address::V4(B4),
-            s.len(),
-            &s,
-            &[],
-            &[],
-            &[],
-        );
+        let sum = wire::checksum(&Address::V4(A4), &Address::V4(B4), s.len(), &s, &[], &[]);
         s[16..18].copy_from_slice(&sum.to_be_bytes());
         s
     };

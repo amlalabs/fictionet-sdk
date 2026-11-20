@@ -15,30 +15,31 @@ theorem segment_clone_spec (W : World B S) (p : types.Segment B) (clip : Clipped
       q.seq = p.seq ∧ q.ack = p.ack ∧ q.flags = p.flags ∧ q.window = p.window ∧
       q.urgent = p.urgent ∧ options q.options = options p.options ∧
       payload W.view q.payload = payload W.view p.payload ∧ Clipped W.view q := by
-  have clone_octets (o : byte_stream.octets.Octets B) (formed : Formed W.view o) :
-      ∃ q, byte_stream.octets.Octets.Insts.CoreCloneClone.clone W.clone o = ok q ∧
-        octets W.view q = octets W.view o ∧ OctetsProofs.length q = OctetsProofs.length o ∧
-        Formed W.view q := by
-    cases o with
-    | Range p =>
-      obtain ⟨b, hb, hv⟩ := W.cloned p.bytes
-      refine ⟨.Range { p with bytes := b }, ?_, ?_, rfl, ?_⟩
-      · simp [byte_stream.octets.Octets.Insts.CoreCloneClone.clone,
-          piece.Piece.Insts.CoreCloneClone.clone, hb, lift]
-      · simp only [octets, hv]
-      · simpa only [Formed, hv] using formed
-    | Short s =>
-      refine ⟨.Short s, ?_, rfl, rfl, formed⟩
-      simp [byte_stream.octets.Octets.Insts.CoreCloneClone.clone,
-        byte_stream.octets.Short.Insts.CoreCloneClone.clone]
-  obtain ⟨first, hf, hfv, hfl, hff⟩ := clone_octets p.payload.first clip.1
-  obtain ⟨second, hs, hsv, hsl, hsf⟩ := clone_octets p.payload.second clip.2.1
-  refine ⟨{ p with payload := { first, second } }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
+  have clone_payload (pl : types.Payload B) (formed : Formed W.view (payloadOctets pl)) :
+      ∃ q, types.Payload.Insts.CoreCloneClone.clone W.clone pl = ok q ∧
+        payload W.view q = payload W.view pl ∧
+        OctetsProofs.length (payloadOctets q) = OctetsProofs.length (payloadOctets pl) ∧
+        Formed W.view (payloadOctets q) := by
+    obtain ⟨range⟩ := pl
+    cases range with
+    | none => exact ⟨{ range := none }, rfl, rfl, rfl, formed⟩
+    | some r =>
+      obtain ⟨b, hb, hv⟩ := W.cloned r.bytes
+      refine ⟨{ range := some { r with bytes := b } }, ?_, ?_, rfl, ?_⟩
+      · simp [types.Payload.Insts.CoreCloneClone.clone, piece.Piece.Insts.CoreCloneClone.clone,
+          hb, lift]
+      · simp only [payload, payloadOctets, octets, hv]
+      · simpa only [payloadOctets, Formed, hv] using formed
+  obtain ⟨pl, hpl, hplv, hpll, hplf⟩ := clone_payload p.payload clip.1
+  refine ⟨{ p with payload := pl }, ?_, rfl, rfl, rfl, rfl, rfl, rfl, hplv, ?_⟩
   · simp [types.Segment.Insts.CoreCloneClone.clone, types.Options.Insts.CoreCloneClone.clone,
-      types.Payload.Insts.CoreCloneClone.clone, lift, hf, hs]
-  · simp only [payload, hfv, hsv]
-  · refine ⟨hff, hsf, ?_⟩
-    simpa only [PayloadExact, payload, hfl, hsl, hfv, hsv] using clip.2.2
+      lift, hpl]
+  refine ⟨hplf, ?_⟩
+  · have e : (OctetsProofs.length (payloadOctets p.payload)).val =
+        (payload W.view p.payload).length := clip.2
+    show (OctetsProofs.length (payloadOctets pl)).val = (payload W.view pl).length
+    rw [hpll, hplv]
+    exact e
 
 theorem trim_syn_spec {X : Type} (W : World B S) (t : TcpSpec.Tcb) (p : types.Segment B)
     (clip : Clipped W.view p) (position : U64)

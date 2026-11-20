@@ -73,10 +73,8 @@ def send.Ranges.gathered_span
     send.Ranges.gather_into coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst self s written start i1
   let buffer2 := as_mut_back s1
-  let o ←
-    fictionet_core.byte_stream.octets.Octets.new coreconvertAsRefBSliceU8Inst
-      buffer2
-  let p ← types.Payload.one coreconvertAsRefBSliceU8Inst o
-  ok (p, services1)
+  let p ← fictionet_core.piece.Piece.new coreconvertAsRefBSliceU8Inst buffer2
+  let p1 ← types.Payload.one coreconvertAsRefBSliceU8Inst p
+  ok (p1, services1)
 
 end fictionet_engine_tcp

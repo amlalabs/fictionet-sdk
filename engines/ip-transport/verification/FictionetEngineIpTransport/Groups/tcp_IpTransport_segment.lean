@@ -2,8 +2,6 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
-public import FictionetCore.Groups.piece_Piece_new
-public import FictionetCore.Groups.piece_Piece_truncate
 public import FictionetEngineIp.Groups.buffer_Buffer
 public import FictionetEngineIp.Groups.types_Address
 public import FictionetEngineIp.Groups.types_Address_is_v6
@@ -11,6 +9,7 @@ public import FictionetEngineIp.Groups.types_Address_same
 public import FictionetEngineIp.Groups.types_Held_bytes
 public import FictionetEngineTcp.Groups.types_Payload_one
 public import FictionetEngineTcp.Groups.types_SackBlock
+public import FictionetEngineTcp.Groups.types_piece_of
 public import FictionetEngineIpTransport.Groups.DropReason
 public import FictionetEngineIpTransport.Groups.IpTransport
 public import FictionetEngineIpTransport.Groups.core_address
@@ -58,14 +57,10 @@ def tcp.IpTransport.segment
     let t ←
       fictionet_engine_ipbufferBufferInst.corecloneCloneInst.clone
         d.payload.buf
-    let o ←
-      fictionet_core.byte_stream.octets.Octets.new
-        fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst t
     let data ←
-      fictionet_core.byte_stream.octets.Octets.part
-        fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst
-        fictionet_engine_ipbufferBufferInst.corecloneCloneInst o start
-        d.payload.span.end
+      fictionet_engine_tcp.types.piece_of
+        fictionet_engine_ipbufferBufferInst.coreconvertAsRefSelfSliceU8Inst t
+        start d.payload.span.end
     let broadcast ←
       match d.spec_dest with
       | none => ok true

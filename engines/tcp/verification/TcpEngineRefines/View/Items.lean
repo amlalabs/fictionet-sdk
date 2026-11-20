@@ -46,9 +46,42 @@ def range {B : Type} (view : B → Slice U8) (o : byte_stream.octets.Octets B) :
     ByteStream.Service.Range :=
   ⟨octets view o, OctetsProofs.backing view o⟩
 
-/-- A segment's text: the first part, then the second. -/
+/-- No octets, held in place (`Short::new`). -/
+def emptyShort : byte_stream.octets.Short :=
+  { len := 0#usize, octets := Array.repeat 64#usize 0#u8 }
+
+/-- A segment's payload as the `Octets` value it stands for: its one range,
+or no octets. Its proofs then read it as they read any `Octets` value. -/
+def payloadOctets {B : Type} (p : types.Payload B) : byte_stream.octets.Octets B :=
+  match p.range with
+  | some r => .Range r
+  | none => .Short emptyShort
+
+/-- A segment's text. -/
 def payload {B : Type} (view : B → Slice U8) (p : types.Payload B) : List UInt8 :=
-  octets view p.first ++ octets view p.second
+  octets view (payloadOctets p)
+
+/-- `Payload::len` is the length of the value it stands for. -/
+theorem payload_len_eq {B : Type} (inst : core.convert.AsRef B (Slice U8)) (p : types.Payload B) :
+    types.Payload.len inst p = ok (OctetsProofs.length (payloadOctets p)) := by
+  obtain ⟨range⟩ := p
+  cases range with
+  | none => rfl
+  | some r => exact OctetsProofs.piece_len_spec inst r
+
+/-- `Payload::wide_len` is that length, widened. -/
+theorem payload_wide_len_eq {B : Type} (inst : core.convert.AsRef B (Slice U8))
+    (p : types.Payload B) :
+    types.Payload.wide_len inst p =
+      ok (UScalar.cast .U128 (OctetsProofs.length (payloadOctets p))) := by
+  simp only [types.Payload.wide_len, payload_len_eq, bind_ok]
+
+/-- `Payload::is_empty` asks whether that length is zero. -/
+theorem payload_is_empty_eq {B : Type} (inst : core.convert.AsRef B (Slice U8))
+    (p : types.Payload B) :
+    types.Payload.is_empty inst p =
+      ok (decide (OctetsProofs.length (payloadOctets p) = 0#usize)) := by
+  simp only [types.Payload.is_empty, payload_len_eq, bind_ok]
 
 /-! ## Small values -/
 

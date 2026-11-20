@@ -87,7 +87,7 @@ theorem receive_text_mid (W : World B S)
     (pos : Positions t) (wf : t.WindowWf)
     (opened : TcpSpec.readable t.state = true → t.peerFin = false)
     (counts : t.unackedBytes < 2 ^ 62 ∧ t.localMss < 2 ^ 62)
-    (p : types.Segment B) (f1 : Formed W.view p.payload.first) (f2 : Formed W.view p.payload.second)
+    (p : types.Segment B) (f : Formed W.view (payloadOctets p.payload))
     (exact : PayloadExact W.view p.payload) :
     ∃ need s', rules.Tcp.receive_text W.asRef W.asMut W.clone W.services s p = ok (need, s') ∧
       ackNeed need = (TcpSpec.receiveText t (segment W.view p)).2 ∧
@@ -135,12 +135,12 @@ theorem receive_text_mid (W : World B S)
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
       obtain ⟨hc0, hcl⟩ := hc
       have h0 : s.window.held_count.val = 0 := by scalar_tac
-      obtain ⟨c, w', happ, after⟩ := text_fast W s b pf p f1 f2 first low high budget hfv hlv hhv hbv
+      obtain ⟨c, w', happ, after⟩ := text_fast W s b pf p f first low high budget hfv hlv hhv hbv
         h0 (by rw [hcl])
       rw [bind_pair_ok happ]
       exact ⟨_, _, rfl, w', rfl, after⟩
     · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-      obtain ⟨c, w', hgen, after⟩ := text_general W s b pos wf pf p f1 f2 first low high budget hfv
+      obtain ⟨c, w', hgen, after⟩ := text_general W s b pos wf pf p f first low high budget hfv
         hlv hhv hbv
       simp only [receive.Window.impl.held, bind_ok] at hgen
       exact ⟨_, _, hgen, w', rfl, after⟩

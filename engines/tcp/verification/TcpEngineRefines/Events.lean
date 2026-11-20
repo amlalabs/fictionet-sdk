@@ -78,10 +78,9 @@ def CommandCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
           (TcpSpec.guardedRelease t a.choice ((command W.view x).event iss)) fx
 
 /-- A segment that arrived, as the input points leave it (the core clip):
-both pieces of its payload lie inside their buffers and its lengths are
-exact. -/
+its payload's range lies inside its buffer and its length is exact. -/
 def Clipped (view : B → Slice U8) (p : types.Segment B) : Prop :=
-  Formed view p.payload.first ∧ Formed view p.payload.second ∧ PayloadExact view p.payload
+  Formed view (payloadOctets p.payload) ∧ PayloadExact view p.payload
 
 /-- An input from IP whose segment, if it is one, is clipped. -/
 def BelowClipped (view : B → Slice U8) : types.Below B → Prop

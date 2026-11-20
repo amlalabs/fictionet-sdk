@@ -1,5 +1,6 @@
 import TcpEngineRefines.RelWitness
 import TcpEngineRefines.Batch
+import TcpEngineRefines.Send.Ranges
 
 /-! # A reception batch with a deferred segment
 
@@ -45,14 +46,8 @@ namespace BatchWitness
 
 open Witness
 
-/-- Four octets of text, 9 each. -/
-def text4 : byte_stream.octets.Short :=
-  { len := 4#usize
-    octets := Array.make 64#usize (List.replicate 4 9#u8 ++ List.replicate 60 0#u8) }
-
-/-- No text. -/
-def empty : byte_stream.octets.Short :=
-  { len := 0#usize, octets := Array.repeat 64#usize 0#u8 }
+/-- Four octets of text, 9 each: the buffer the segment's range covers. -/
+def text4 : Slice U8 := Array.to_slice (Array.make 4#usize (List.replicate 4 9#u8))
 
 /-- No option: the segment as the core builds it, before `decorate`. -/
 def opts : types.Options :=
@@ -64,7 +59,7 @@ def opts : types.Options :=
 deferred. -/
 def seg : types.Segment (Slice U8) :=
   { seq := 100#u32, ack := 0#u32, flags := 24#u8, window := 64#u16, urgent := 0#u16,
-    options := opts, payload := { first := .Short text4, second := .Short empty } }
+    options := opts, payload := { range := some { bytes := text4, start := 0#usize, «end» := 4#usize } } }
 
 /-- The deferred array: the segment in slot 0. -/
 def deferred1 : Array (Option (types.Segment (Slice U8))) 32#usize :=
@@ -146,7 +141,8 @@ theorem batch_estamp {B S : Type} (W : World B S) (tab : timers.TimerTable 8#usi
       simp [TcpSpec.SendReach.view, TcpSpec.SendReach.Chain, TcpSpec.SendReach.dataCells,
         TcpSpec.SendReach.synCount, TcpSpec.SendReach.finCount, TcpSpec.holdsSequence,
         TcpSpec.SendReach.PlainSeg, shellB, tcbOf, baseB, base, tcbB, tcb, sentSpecB, sentSpec,
-        TcpSpec.Sent.length, state, segment, seg, opts, payload, text4, empty, octets, options]
+        TcpSpec.Sent.length, state, segment, seg, opts, payload, payloadOctets, text4, octets, options,
+        Array.to_slice, Array.make]
 
 end BatchWitness
 
@@ -248,7 +244,12 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
             simp only [engineB, engine, deferred1, taken] at hp
             have hp' : p = seg := by simpa using hp
             subst p
-            exact ⟨⟨rfl, rfl⟩, rfl, rfl⟩
+            have hf : Formed W.view (payloadOctets seg.payload) := by
+              show (0#usize : Usize).val ≤ (4#usize : Usize).val ∧
+                (4#usize : Usize).val ≤ (W.view text4).val.length
+              rw [hview]
+              simp [text4, Array.to_slice, Array.make]
+            exact ⟨formed_length W.view _ hf, rfl, rfl⟩
           retained := rfl
           retainedExact := fun _ h => by cases h
           retainedFormed := fun _ h => by cases h

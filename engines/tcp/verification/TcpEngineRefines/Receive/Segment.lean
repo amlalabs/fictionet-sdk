@@ -147,7 +147,7 @@ theorem receive_segment_of (W : World B S)
         (t, TcpSpec.resetReply (segment W.view p), false) := by
       simp [TcpSpec.receiveSegment, ← hst, state, off, TcpSpec.quiet]
     rw [e] at room ⊢
-    obtain ⟨s', h', m'⟩ := reset_reply_mid W mid p clip.2.2 room
+    obtain ⟨s', h', m'⟩ := reset_reply_mid W mid p clip.2 room
     exact ⟨s', by simp only [rules.Tcp.receive_segment, hs]; exact h', m'⟩
   case Pending =>
     rw [hs] at hst
@@ -206,7 +206,7 @@ theorem receive_segment_of (W : World B S)
     by_cases ha : p.flags.val.testBit 4 = true
     · have sa : (segment W.view p).ack.isSome = true := by rw [segment_ack]; exact ha
       simp only [ha, sa, ↓reduceIte, TcpSpec.quiet] at room ⊢
-      exact reset_reply_mid W mid p clip.2.2 room
+      exact reset_reply_mid W mid p clip.2 room
     have sa : (segment W.view p).ack.isSome = false := by rw [segment_ack]; simpa using ha
     simp only [ha, sa, Bool.false_eq_true, ↓reduceIte, has_syn, bind_ok] at room ⊢
     by_cases hy : p.flags.val.testBit 1 = true
@@ -673,7 +673,7 @@ theorem below_core_all (W : World B S)
   refine ⟨drawnIss W t, fresh _, cycle _, ?_⟩
   cases x with
   | Segment arr =>
-    obtain ⟨p', hp, he, f1, f2, l1, l2⟩ := payload_normalize_spec W arr.segment.payload
+    obtain ⟨p', hp, he, f1, l1⟩ := payload_normalize_spec W arr.segment.payload
     have hseg : segment W.view { arr.segment with payload := p' } = segment W.view arr.segment := by
       unfold segment
       rw [he]
@@ -681,7 +681,7 @@ theorem below_core_all (W : World B S)
         arrival W.view arr := by
       unfold arrival
       rw [hseg]
-    have clip' : Clipped W.view { arr.segment with payload := p' } := ⟨f1, f2, l1, l2⟩
+    have clip' : Clipped W.view { arr.segment with payload := p' } := ⟨f1, l1⟩
     have defer' := defer (drawnIss W t)
     rw [mid.frame.ipCapacity] at defer'
     obtain ⟨s', fx, h', e', m'⟩ := seg s a 2 t { arr with segment := { arr.segment with payload := p' } }
@@ -1173,7 +1173,7 @@ theorem receive_syn_sent_text (W : World B S)
   · have bad' : (decide ((ack.val : Int) ≤ t.iss) || decide (t.sndNext < (ack.val : Int))) = true := by
       simpa [Bool.or_eq_true, decide_eq_true_eq] using bad
     simp only [bad, bad', decide_true, ↓reduceIte, TcpSpec.quiet] at room ⊢
-    exact reset_reply_mid W mid p clip.2.2 room
+    exact reset_reply_mid W mid p clip.2 room
   have bad' : (decide ((ack.val : Int) ≤ t.iss) || decide (t.sndNext < (ack.val : Int))) = false := by
     simpa [Bool.or_eq_false_iff, decide_eq_false_iff_not] using bad
   simp only [bad, bad', decide_false, Bool.false_eq_true, ↓reduceIte, has_rst, bind_ok]
@@ -1223,7 +1223,7 @@ theorem receive_syn_sent_text (W : World B S)
     simp only [synTaken, Option.map_some, Option.some.injEq] at hret
     exact hret.symm
   have clipSyn : Clipped W.view syn :=
-    ⟨(m1.body.retainedFormed syn hs1).1, (m1.body.retainedFormed syn hs1).2,
+    ⟨m1.body.retainedFormed syn hs1,
       m1.body.retainedExact syn hs1⟩
   have m1' : Mid W { s1 with retained_syn := none } a
       { synTaken t a.choice (segment W.view p) with retainedSyn := none } [] fx :=
@@ -1468,7 +1468,7 @@ theorem accept_pending (W : World B S)
     simp only [TcpSpec.quiet]
     obtain ⟨tt, h1, m1⟩ := accept_listen_mid W mid pend
     have clipSyn : Clipped W.view syn :=
-      ⟨(mid.body.retainedFormed syn hso).1, (mid.body.retainedFormed syn hso).2,
+      ⟨mid.body.retainedFormed syn hso,
         mid.body.retainedExact syn hso⟩
     obtain ⟨iss, st', hd, hv, lo, hi, hst'⟩ := draw_iss_spec W _ m1.body.tcb m1.frame.serves
     have hiss : drawnIss W (acceptTcb t) = drawnIss W t := rfl

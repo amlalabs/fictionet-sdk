@@ -27,8 +27,7 @@ namespace fictionet_engine_ip_transport
 def wire.checksum
   (source : fictionet_core.net.header.Address)
   (destination : fictionet_core.net.header.Address) (length : Std.Usize)
-  (header : Slice Std.U8) (options : Slice Std.U8) (first : Slice Std.U8)
-  (second : Slice Std.U8) :
+  (header : Slice Std.U8) (options : Slice Std.U8) (text : Slice Std.U8) :
   Result Std.U16
   := do
   let sum ← wire.pseudo source destination length
@@ -40,10 +39,7 @@ def wire.checksum
       sum1 options
   let (_, sum3) ←
     fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-      sum2 first
-  let (_, sum4) ←
-    fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-      sum3 second
-  fictionet_codec.checksum.Internet.value sum4
+      sum2 text
+  fictionet_codec.checksum.Internet.value sum3
 
 end fictionet_engine_ip_transport

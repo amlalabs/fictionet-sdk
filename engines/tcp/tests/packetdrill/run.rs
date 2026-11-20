@@ -25,7 +25,7 @@ use fictionet_engine_tcp::{
 };
 
 use super::parse::{Call, Dir, Ecn, Kind, Opt, Packet, Stmt, When, parse};
-use crate::support::{Buf, Host, octets};
+use crate::support::{Buf, Host, octets, piece};
 
 /// The engine's ISS in every run, and the peer's ISN the scripts' zero
 /// stands for. Both far from zero, so a missed offset shows.
@@ -299,9 +299,7 @@ fn before(a: u32, b: u32) -> bool {
 }
 
 fn payload_bytes(p: &Payload<Buf>) -> Vec<u8> {
-    let mut v = Vec::from(p.first.bytes());
-    v.extend_from_slice(p.second.bytes());
-    v
+    Vec::from(p.bytes())
 }
 
 fn synchronized(s: State) -> bool {
@@ -793,7 +791,7 @@ impl Run {
             payload: if data.is_empty() {
                 Payload::empty()
             } else {
-                Payload::one(octets(&data))
+                Payload::one(piece(&data))
             },
         };
         if has(bits, flags::SYN) && !has(bits, flags::ACK) {

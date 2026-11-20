@@ -28,12 +28,12 @@ def types.Payload.normalize_bounds
   Std.U8)) (self : types.Payload B) :
   Result (types.Payload B)
   := do
-  let o ←
-    fictionet_core.byte_stream.octets.Octets.normalize_bounds
-      coreconvertAsRefBSliceU8Inst self.first
-  let o1 ←
-    fictionet_core.byte_stream.octets.Octets.normalize_bounds
-      coreconvertAsRefBSliceU8Inst self.second
-  ok { first := o, second := o1 }
+  match self.range with
+  | none => ok { range := none }
+  | some range =>
+    let range1 ←
+      fictionet_core.piece.Piece.normalize_bounds coreconvertAsRefBSliceU8Inst
+        range
+    ok { range := (some range1) }
 
 end fictionet_engine_tcp
