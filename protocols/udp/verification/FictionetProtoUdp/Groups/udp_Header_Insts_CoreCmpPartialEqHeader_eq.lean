@@ -20,7 +20,7 @@ set_option maxRecDepth 8192
 
 namespace fictionet_proto_udp
 /-- [fictionet_proto_udp::udp::{impl core::cmp::PartialEq<fictionet_proto_udp::udp::Header> for fictionet_proto_udp::udp::Header}::eq]:
-    Source: 'codec/src/layout.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
+    Source: 'codec/src/fixed.rs'; this code is generated from a macro invocation in: 'protocols/udp/src/udp.rs'
     Visibility: public -/
 def udp.Header.Insts.CoreCmpPartialEqHeader.eq
   (self : udp.Header) (other : udp.Header) : Result Bool := do
