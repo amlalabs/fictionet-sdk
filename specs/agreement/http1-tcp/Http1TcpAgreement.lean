@@ -33,7 +33,7 @@ machine provides the service, and says where the two differ.
 
 Open, and whose it is: `Calls.lean`, difference 1 (a write refused for
 send-buffer room is dropped and a write taken is not answered). The fit,
-`Free` and `Ring` of the boundary between `TcpHost` and `Http1Host` need
+`Free` and `Ring` of the boundary between `Tcp` and `Http1Host` need
 the two host specs as `Machines.Spec`; the row-level content they rest on
 is here.
 -/

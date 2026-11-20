@@ -52,15 +52,15 @@ theorem payload_empty_spec (W : World B S) (p : types.Payload B)
 before-event fields (`BeforeRel`), the queue after the event (`SentView`,
 starts rising) and a segment whose payload is exact, for every SND.NXT. -/
 theorem new_data_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     {base0 base : Int} {text0 text : List UInt8} {b : rules.Before} {before t : TcpSpec.Tcb}
     (br : BeforeRel base0 text0 b before) {live : List (UInt32 × TcpSpec.Tick × Int)}
     (v : SentView s.sent base text t.outstanding live)
     (rise : t.outstanding.Pairwise (fun a b => a.start < b.start))
     (p : types.Segment B) (exact : PayloadExact W.view p.payload) :
-    rules.Tcp.new_data W.asRef W.asMut W.clone W.services s b p =
+    rules.TcpConnection.new_data W.asRef W.asMut W.clone W.services s b p =
       ok (TcpSpec.newData before t (segment W.view p)) := by
-  unfold rules.Tcp.new_data
+  unfold rules.TcpConnection.new_data
   simp only [has_syn, has_rst, payload_empty_spec W p.payload exact, at_or_after_spec,
     probe_at_spec v rise p.seq, bind_ok]
   congr 1
@@ -312,14 +312,14 @@ TCB so far. It reads the TCB (`TcbRel`), the before-event fields
 (`BeforeRel`) and the queue (`SentView`, starts rising). It changes only
 the flags and the urgent pointer. -/
 theorem decorate_flags_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     {base0 base : Int} {text0 text : List UInt8} {b : rules.Before} {before t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (br : BeforeRel base0 text0 b before)
     {live : List (UInt32 × TcpSpec.Tick × Int)}
     (v : SentView s.sent base text t.outstanding live)
     (rise : t.outstanding.Pairwise (fun a b => a.start < b.start))
     (p : types.Segment B) (exact : PayloadExact W.view p.payload) :
-    ∃ p', rules.Tcp.decorate_flags W.asRef W.asMut W.clone W.services s b p = ok p' ∧
+    ∃ p', rules.TcpConnection.decorate_flags W.asRef W.asMut W.clone W.services s b p = ok p' ∧
       segment W.view p' = TcpSpec.decorateFlags before t (segment W.view p) ∧
       p'.seq = p.seq ∧ p'.ack = p.ack ∧ p'.window = p.window ∧ p'.options = p.options ∧
       p'.payload = p.payload := by
@@ -329,7 +329,7 @@ theorem decorate_flags_spec (W : World B S)
   have fy : (segment W.view p).header.flags.syn = p.flags.val.testBit 1 := rfl
   have fr : (segment W.view p).header.flags.rst = p.flags.val.testBit 2 := rfl
   have hq : (segment W.view p).seq = seq p.seq := rfl
-  unfold rules.Tcp.decorate_flags
+  unfold rules.TcpConnection.decorate_flags
   simp only [has_syn, has_rst, has_ack, bind_ok, ece_bit_spec s.tcb r]
   unfold TcpSpec.decorateFlags
   rw [segment_syn, segment_rst, hq, sa]

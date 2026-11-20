@@ -18,7 +18,7 @@ use fictionet_engine_http1::{
     BodyKind, Event as HttpEvent, Field, Limits, Octets, RequestContext, ResponseContext, Version,
 };
 use fictionet_engine_tcp::host::{
-    self as tcp, Answer, Incoming, IpInput, IpOutput, Settings, TcpHost, World,
+    self as tcp, Answer, Incoming, IpInput, IpOutput, Settings, World,
 };
 use fictionet_engine_tcp::{Arrival, IpOutput as Request, Route};
 use fictionet_proto_http1::http1 as proto;
@@ -192,7 +192,7 @@ const PENDING: usize = 4;
 const USER: usize = 12;
 const WIRE: usize = 6;
 
-type Tcp = TcpHost<Net, Buf, 4, 8, Heap, 16, 8, 32, 129, 8192, 128, 48, 32, 48>;
+type Tcp = tcp::Tcp<Net, Buf, 4, 8, Heap, 16, 8, 32, 129, 8192, 128, 48, 32, 48>;
 type Host<const ROWS: usize> =
     Http1Host<Buf, Parts, ROWS, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, NoDate>;
 type Cmd = Command<Buf, Parts>;

@@ -25,9 +25,9 @@ namespace TcpEngineRefines
 variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
 
 theorem set_nagle_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] []) (on : Bool) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.SetNagle on) =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.SetNagle on) =
         ok ((TcpSpec.stepCore t c (.setNagle on)).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.setNagle on)).1 (TcpSpec.releasedBy t c (.setNagle on))
         (TcpSpec.stepCore t c (.setNagle on)).2.1 := by
@@ -38,14 +38,14 @@ theorem set_nagle_core (W : World B S)
   obtain ⟨s', hp, -, m⟩ := push_fx_mid W
     (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
   refine ⟨s', ?_, ?_⟩
-  · simp only [rules.Tcp.command_core, rules.Tcp.set_nagle, rules.Tcp.tell, hp,
+  · simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_nagle, rules.TcpConnection.tell, hp,
       bind_ok, TcpSpec.stepCore]
   · simpa only [TcpSpec.stepCore, TcpSpec.releasedBy, List.nil_append, effect, notice] using m
 
 theorem set_reports_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] []) (on : Bool) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.SetReports on) =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.SetReports on) =
         ok ((TcpSpec.stepCore t c (.setReports on)).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.setReports on)).1 (TcpSpec.releasedBy t c (.setReports on))
         (TcpSpec.stepCore t c (.setReports on)).2.1 := by
@@ -56,14 +56,14 @@ theorem set_reports_core (W : World B S)
   obtain ⟨s', hp, -, m⟩ := push_fx_mid W
     (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
   refine ⟨s', ?_, ?_⟩
-  · simp only [rules.Tcp.command_core, rules.Tcp.set_reports, rules.Tcp.tell, hp,
+  · simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_reports, rules.TcpConnection.tell, hp,
       bind_ok, TcpSpec.stepCore]
   · simpa only [TcpSpec.stepCore, TcpSpec.releasedBy, List.nil_append, effect, notice] using m
 
 theorem set_diffserv_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] []) (value : U8) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.SetDiffserv value) =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.SetDiffserv value) =
         ok ((TcpSpec.stepCore t c (.setDiffserv (byte value))).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.setDiffserv (byte value))).1 (TcpSpec.releasedBy t c (.setDiffserv (byte value)))
         (TcpSpec.stepCore t c (.setDiffserv (byte value))).2.1 := by
@@ -84,7 +84,7 @@ theorem set_diffserv_core (W : World B S)
       (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
     have lt : value < 64#u8 := by rw [test]; exact six
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.command_core, rules.Tcp.set_diffserv, lt, ↓reduceIte, rules.Tcp.tell,
+    · simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_diffserv, lt, ↓reduceIte, rules.TcpConnection.tell,
         hp, bind_ok, TcpSpec.stepCore, six]
     · simpa only [TcpSpec.stepCore, six, ↓reduceIte, TcpSpec.releasedBy, List.nil_append,
         effect, notice] using m
@@ -92,15 +92,15 @@ theorem set_diffserv_core (W : World B S)
       (by intro p h; cases h)
     have nlt : ¬ value < 64#u8 := by rw [test]; exact six
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.command_core, rules.Tcp.set_diffserv, nlt, ↓reduceIte, rules.Tcp.fail,
-        rules.Tcp.tell, hp, bind_ok, TcpSpec.stepCore, six]
+    · simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_diffserv, nlt, ↓reduceIte, rules.TcpConnection.fail,
+        rules.TcpConnection.tell, hp, bind_ok, TcpSpec.stepCore, six]
     · simpa only [TcpSpec.stepCore, six, ↓reduceIte, TcpSpec.releasedBy, List.nil_append,
         effect, notice, error] using m
 
 theorem set_ttl_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] []) (value : U8) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.SetTtl value) =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.SetTtl value) =
         ok ((TcpSpec.stepCore t c (.setTtl (byte value))).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.setTtl (byte value))).1 (TcpSpec.releasedBy t c (.setTtl (byte value)))
         (TcpSpec.stepCore t c (.setTtl (byte value))).2.1 := by
@@ -116,14 +116,14 @@ theorem set_ttl_core (W : World B S)
   obtain ⟨s', hp, -, m⟩ := push_fx_mid W
     (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
   refine ⟨s', ?_, ?_⟩
-  · simp only [rules.Tcp.command_core, rules.Tcp.set_ttl, rules.Tcp.tell, hp,
+  · simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_ttl, rules.TcpConnection.tell, hp,
       bind_ok, TcpSpec.stepCore]
   · simpa only [TcpSpec.stepCore, TcpSpec.releasedBy, List.nil_append, effect, notice] using m
 
 theorem set_user_timeout_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] []) (duration : U64) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.SetUserTimeout duration) =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.SetUserTimeout duration) =
         ok ((TcpSpec.stepCore t c (.setUserTimeout duration.val)).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.setUserTimeout duration.val)).1 (TcpSpec.releasedBy t c (.setUserTimeout duration.val))
         (TcpSpec.stepCore t c (.setUserTimeout duration.val)).2.1 := by
@@ -173,15 +173,15 @@ theorem set_user_timeout_core (W : World B S)
   obtain ⟨s', hp, -, m⟩ := push_fx_mid W
     (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
   refine ⟨s', ?_, ?_⟩
-  · simp only [rules.Tcp.command_core, rules.Tcp.set_user_timeout, hat, htt,
-      bind_ok, rules.Tcp.tell, tc, hp, TcpSpec.stepCore]
+  · simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_user_timeout, hat, htt,
+      bind_ok, rules.TcpConnection.tell, tc, hp, TcpSpec.stepCore]
   · simpa only [TcpSpec.stepCore, TcpSpec.releasedBy, List.nil_append, effect, notice, t'] using m
 
 theorem set_keep_alive_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] []) (on : Bool)
     (idle interval limit : U64) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.SetKeepAlive on idle interval limit) =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.SetKeepAlive on idle interval limit) =
         ok ((TcpSpec.stepCore t c (.setKeepAlive on idle.val interval.val limit.val)).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.setKeepAlive on idle.val interval.val limit.val)).1 (TcpSpec.releasedBy t c (.setKeepAlive on idle.val interval.val limit.val))
         (TcpSpec.stepCore t c (.setKeepAlive on idle.val interval.val limit.val)).2.1 := by
@@ -254,22 +254,22 @@ theorem set_keep_alive_core (W : World B S)
       (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
     dsimp only [tc] at htt hp
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.command_core, rules.Tcp.set_keep_alive, test, valid,
-        and_self, decide_true, ↓reduceIte, htt, bind_ok, rules.Tcp.tell, hp, TcpSpec.stepCore]
+    · simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_keep_alive, test, valid,
+        and_self, decide_true, ↓reduceIte, htt, bind_ok, rules.TcpConnection.tell, hp, TcpSpec.stepCore]
     · simpa only [TcpSpec.stepCore, valid, and_self, ↓reduceIte, TcpSpec.releasedBy,
         List.nil_append, effect, notice, t'] using m
   · obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Invalid)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.command_core, rules.Tcp.set_keep_alive, test, valid,
-        decide_false, Bool.false_eq_true, ↓reduceIte, rules.Tcp.fail, rules.Tcp.tell,
+    · simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_keep_alive, test, valid,
+        decide_false, Bool.false_eq_true, ↓reduceIte, rules.TcpConnection.fail, rules.TcpConnection.tell,
         hp, bind_ok, TcpSpec.stepCore]
     · simpa only [TcpSpec.stepCore, valid, ↓reduceIte, TcpSpec.releasedBy,
         List.nil_append, effect, notice, error] using m
 
 theorem set_source_route_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] []) (r : types.Route) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.SetSourceRoute r) =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.SetSourceRoute r) =
         ok ((TcpSpec.stepCore t c (.setSourceRoute (route r))).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.setSourceRoute (route r))).1 (TcpSpec.releasedBy t c (.setSourceRoute (route r)))
         (TcpSpec.stepCore t c (.setSourceRoute (route r))).2.1 := by
@@ -287,16 +287,16 @@ theorem set_source_route_core (W : World B S)
     obtain ⟨s', hp, -, m⟩ := push_fx_mid W
       (mid_tcb mid r' k (SendShape.keep k rfl)) (.Notice .Ok) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.command_core, rules.Tcp.set_source_route, closed, listen,
+    · simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_source_route, closed, listen,
         bind_ok, Bool.or_eq_true, decide_eq_true_eq, allowed, ↓reduceIte,
-        rules.Tcp.tell, hp, TcpSpec.stepCore]
+        rules.TcpConnection.tell, hp, TcpSpec.stepCore]
     · simpa only [TcpSpec.stepCore, Bool.or_eq_true, decide_eq_true_eq, allowed,
         ↓reduceIte, TcpSpec.releasedBy, List.nil_append, effect, notice] using m
   · obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice (.Error .Invalid)) (by simp) (by intro p h; cases h)
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.command_core, rules.Tcp.set_source_route, closed, listen,
+    · simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_source_route, closed, listen,
         bind_ok, Bool.or_eq_true, decide_eq_true_eq, allowed, ↓reduceIte,
-        rules.Tcp.fail, rules.Tcp.tell, hp, TcpSpec.stepCore]
+        rules.TcpConnection.fail, rules.TcpConnection.tell, hp, TcpSpec.stepCore]
     · simpa only [TcpSpec.stepCore, Bool.or_eq_true, decide_eq_true_eq, allowed,
         ↓reduceIte, TcpSpec.releasedBy, List.nil_append, effect, notice, error] using m
 

@@ -233,10 +233,10 @@ theorem in_window_ok (next window position : U64) (h : next.val + window.val < 2
 `true` exactly when the spec's `acceptable` holds, and `false` exactly when
 it fails. -/
 theorem acceptable_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (bd : Positions t) (p : types.Segment B)
     (exact : PayloadExact W.view p.payload) :
-    ∃ b, rules.Tcp.acceptable W.asRef W.asMut W.clone W.services s p = ok b ∧
+    ∃ b, rules.TcpConnection.acceptable W.asRef W.asMut W.clone W.services s p = ok b ∧
       (b = true ↔ TcpSpec.acceptable t (segment W.view p)) := by
   have hrn := r.rcvNext
   unfold rpos at hrn
@@ -253,7 +253,7 @@ theorem acceptable_spec (W : World B S)
   rw [← hnv] at hcase
   have hseg : (segment W.view p).seq = seq p.seq := rfl
   have edge : s.tcb.rcv_next.val + w.val < 2 ^ 64 := by omega
-  unfold rules.Tcp.acceptable
+  unfold rules.TcpConnection.acceptable
   simp only [hpos, hw, hn, bind_ok]
   unfold TcpSpec.acceptable TcpSpec.inWindow
   simp only [hseg]

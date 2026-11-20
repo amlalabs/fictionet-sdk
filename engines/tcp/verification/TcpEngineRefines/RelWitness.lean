@@ -38,7 +38,7 @@ and meets the invariant `Inv` of the machine that begins at that start
 horizon, the start's pair and delivery limit). The state is still built by
 hand, not reached by a run: the timer table is empty while an entry is
 outstanding. Its receive positions are the engine's at `RECEIVE_BASE`
-(the window reset to 2^32 as `Tcp::new` does; spec RCV.NXT 2, engine
+(the window reset to 2^32 as `TcpConnection::new` does; spec RCV.NXT 2, engine
 2^32 + 2). The reachable witness is `start_rel`
 (`StartWitness.lean`); a live connection reached by a run comes with the
 event cores (HANDOFF.md, the witness runs).
@@ -136,7 +136,7 @@ def base {B S : Type} (W : World B S) (w : receive.Window 64#usize 1#usize) : Tc
     ipOptionOctets := W.optionOctets, deferredSegments := [], retainedSyn := none }
 
 abbrev Engine :=
-  Tcp (Slice U8) Unit 2#usize 1#usize 1#usize 64#usize 1#usize 32#usize 32#usize 32#usize
+  TcpConnection (Slice U8) Unit 2#usize 1#usize 1#usize 64#usize 1#usize 32#usize 32#usize 32#usize
 
 def engine (tab : timers.TimerTable 8#usize 8#usize) (w : receive.Window 64#usize 1#usize)
     (ip : queue.Queue (types.IpOutput (Slice U8)) 32#usize)

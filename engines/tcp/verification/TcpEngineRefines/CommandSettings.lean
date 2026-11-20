@@ -30,9 +30,9 @@ theorem command_event_still (W : World B S) (x : types.Command B) (e : TcpSpec.E
     (fresh : ∀ src now, e.freshIss src now) (cycle : e.IssInCycle)
     (unblocked : ∀ t, TcpSpec.quietBlocked t e = false)
     (spec : ∀ t c, TcpSpec.releasedBy t c e = [] ∧ TcpSpec.Plain (TcpSpec.stepCore t c e).2.1)
-    (core : ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) a t c,
+    (core : ∀ (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) a t c,
       Mid W s a t [] [] →
-      ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s x =
+      ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s x =
           ok ((TcpSpec.stepCore t c e).2.2, s') ∧
         Mid W s' a (TcpSpec.stepCore t c e).1 (TcpSpec.releasedBy t c e)
           (TcpSpec.stepCore t c e).2.1) :

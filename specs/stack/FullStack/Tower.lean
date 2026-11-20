@@ -2,7 +2,7 @@ module
 public import FullStack.Pair
 @[expose] public section
 
-/-! The tower: `Ip`, the TCP/IP seam, `TcpHost` and `Http1Host`, stacked
+/-! The tower: `Ip`, the TCP/IP seam, `Tcp` and `Http1Host`, stacked
 with identity joins. The three composed theorems and `tower_starts`, over
 the named inputs of `Contracts.lean`.
 

@@ -32,18 +32,18 @@ def closeSendsFin (t : TcpSpec.Tcb) : Prop :=
 /-- RFC 9293 section 3.10.4 (`TcpSpec.stepCore .close`) where CLOSE sends no
 FIN. `hc` is the step's choice (`Frame.choice`). -/
 theorem close_mid_quiet (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (hc : choice s.choice = c) (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63)
     (quiet : ¬ closeSendsFin t) :
-    ∃ s', rules.Tcp.close W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.close W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.stepCore t c .close).1 [] (TcpSpec.stepCore t c .close).2.1 := by
   have r := mid.body.tcb
   have hst := r.state
   have hq := r.closeQueued
   have hok : s.choice.close_ok = c.closeOk := by rw [← hc]; rfl
   unfold closeSendsFin at quiet
-  unfold rules.Tcp.close
+  unfold rules.TcpConnection.close
   simp only [TcpSpec.stepCore]
   cases hs : s.tcb.state <;> rw [hs] at hst <;> simp only [state] at hst <;> rw [← hst] at quiet ⊢ <;>
     simp only []
@@ -51,9 +51,9 @@ theorem close_mid_quiet (W : World B S)
     exact ⟨s1, h1, by simpa [error] using m1⟩
   · exact reject_mid W mid rcvBound
   · obtain ⟨s', h, m⟩ := flush_then_mid W mid rcvBound (.Error .Closing) .Closed
-    exact ⟨s', by simpa [rules.Tcp.fail] using h, by simpa [notice, error] using m⟩
+    exact ⟨s', by simpa [rules.TcpConnection.fail] using h, by simpa [notice, error] using m⟩
   · obtain ⟨s', h, m⟩ := flush_then_mid W mid rcvBound (.Error .Closing) .Closed
-    exact ⟨s', by simpa [rules.Tcp.fail] using h, by simpa [notice, error] using m⟩
+    exact ⟨s', by simpa [rules.TcpConnection.fail] using h, by simpa [notice, error] using m⟩
   · exact absurd (Or.inl rfl) quiet
   · exact absurd (Or.inr (Or.inl rfl)) quiet
   all_goals first
@@ -76,11 +76,11 @@ theorem close_mid_quiet (W : World B S)
 /-- The `.close` command where it sends no FIN, Mid -> Mid against
 `TcpSpec.stepCore`. -/
 theorem close_core_quiet (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (hc : choice s.choice = c) (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63)
     (quiet : ¬ closeSendsFin t) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s .Close =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s .Close =
         ok ((TcpSpec.stepCore t c .close).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c .close).1 (TcpSpec.releasedBy t c .close)
         (TcpSpec.stepCore t c .close).2.1 := by
@@ -90,7 +90,7 @@ theorem close_core_quiet (W : World B S)
       unfold closeSendsFin at quiet
       simp only [TcpSpec.stepCore]
       cases h : t.state <;> simp_all [TcpSpec.quiet]
-    simp only [rules.Tcp.command_core, h, bind_ok, hf]
+    simp only [rules.TcpConnection.command_core, h, bind_ok, hf]
   · simpa only [TcpSpec.releasedBy] using m
 
 /-- Queueing a close keeps the send side's shape: CLOSE queues one only
@@ -108,7 +108,7 @@ theorem SendShape.queueClose {t : TcpSpec.Tcb} {st : TcpSpec.State}
 /-- Queueing a close (`close_queued`, and the state `st`) in the middle of an
 event keeps the relation. -/
 theorem queue_close_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) (st : types.State)
     (holds : TcpSpec.holdsSequence t.state = true)
     (held : TcpSpec.holdsSequence (state st) = true)
@@ -131,11 +131,11 @@ theorem side_queue_close {SS Y D : Nat} {t : TcpSpec.Tcb} {st : TcpSpec.State}
 FIN. `pos` is the relation's `Positions` and `side` the spec's send-side
 invariant, both at the event's start. -/
 theorem close_mid_fin (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (pos : Positions t) {SS Y D : Nat} (side : TcpSpec.SendReach.Side SS Y D t)
     (fin : closeSendsFin t) :
-    ∃ s', rules.Tcp.close W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.close W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.stepCore t c .close).1 [] (TcpSpec.stepCore t c .close).2.1 := by
   have r := mid.body.tcb
   have hst := r.state
@@ -144,7 +144,7 @@ theorem close_mid_fin (W : World B S)
       TcpSpec.holdsSequence (state st) = TcpSpec.holdsSequence t.state →
       (state st = .synSent) = (t.state = .synSent) →
       RttRel s.tcb.rtt s.tcb.rtt_config s.tcb.ceiling t.rtt t.synRetransmitted (state st) →
-      ∃ s', rules.Tcp.send_fin W.asRef W.asMut W.clone W.services
+      ∃ s', rules.TcpConnection.send_fin W.asRef W.asMut W.clone W.services
           { s with tcb := { s.tcb with state := st, close_queued := true } } = ok s' ∧
         Mid W s' a (TcpSpec.sendFin { t with closeQueued := true, state := state st }).1 []
           (TcpSpec.sendFin { t with closeQueued := true, state := state st }).2 := by
@@ -155,7 +155,7 @@ theorem close_mid_fin (W : World B S)
     exact ⟨s', h, by simpa using m⟩
   have rt := r.rtt
   unfold closeSendsFin at fin
-  unfold rules.Tcp.close
+  unfold rules.TcpConnection.close
   simp only [TcpSpec.stepCore, TcpSpec.quiet]
   cases hs : s.tcb.state <;> rw [hs] at hst <;> simp only [state] at hst <;>
     rw [← hst] at fin rt ⊢ <;> simp only [] <;>
@@ -180,17 +180,17 @@ against `TcpSpec.stepCore`. `hc` is the step's choice (`Frame.choice`),
 `pos` the relation's `Positions` and `side` the spec's send-side invariant,
 at the event's start. -/
 theorem close_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (hc : choice s.choice = c) (mid : Mid W s a t [] [])
     (pos : Positions t) {SS Y D : Nat} (side : TcpSpec.SendReach.Side SS Y D t) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s .Close =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s .Close =
         ok ((TcpSpec.stepCore t c .close).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c .close).1 (TcpSpec.releasedBy t c .close)
         (TcpSpec.stepCore t c .close).2.1 := by
   by_cases fin : closeSendsFin t
   · obtain ⟨s', h, m⟩ := close_mid_fin W c mid pos side fin
     refine ⟨s', ?_, by simpa only [TcpSpec.releasedBy] using m⟩
-    simp only [rules.Tcp.command_core, h, bind_ok, close_refresh]
+    simp only [rules.TcpConnection.command_core, h, bind_ok, close_refresh]
   · exact close_core_quiet W c hc mid pos.rcvHigh fin
 
 #print axioms close_mid_quiet

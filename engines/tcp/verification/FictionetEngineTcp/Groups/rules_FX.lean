@@ -30,18 +30,19 @@ namespace fictionet_engine_tcp
     Visibility: public -/
 @[global_simps, irreducible] def rules.FX : Std.Usize := 24#usize
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::push_fx]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::push_fx]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.push_fx
+def rules.TcpConnection.push_fx
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (fx : rules.Fx B) :
-  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (fx : rules.Fx B) :
+  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER)
   := do
   massert ((¬ (self.fx_len < rules.FX)) || (self.fx_len < 24#usize))
   if self.fx_len < rules.FX
@@ -53,38 +54,40 @@ def rules.Tcp.push_fx
     ok { self with fx := a1, fx_len := i }
   else ok self
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::tell]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::tell]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.tell
+def rules.TcpConnection.tell
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (notice : types.Notice B) :
-  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (notice : types.Notice B) :
+  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER)
   := do
-  rules.Tcp.push_fx coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-    corecloneCloneInst typesServicesInst self (rules.Fx.Notice notice)
+  rules.TcpConnection.push_fx coreconvertAsRefBSliceU8Inst
+    coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
+    (rules.Fx.Notice notice)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::advise]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::advise]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.advise
+def rules.TcpConnection.advise
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (before : rules.Before) :
-  Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER))
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (before : rules.Before) :
+  Result (Bool × (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
+    USERQ DEFER))
   := do
   let h ←
-    rules.Tcp.head_counts coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.head_counts coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
       before
   let self1 ←
@@ -92,12 +95,12 @@ def rules.Tcp.advise
     then
       do
       let self2 ←
-        rules.Tcp.push_fx coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.push_fx coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self rules.Fx.NegativeAdvice
       if (h.old_count < self2.tcb.r1) && self2.tcb.report_delivery
       then
-        rules.Tcp.tell coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self2 types.Notice.DeliveryProblem
       else ok self2

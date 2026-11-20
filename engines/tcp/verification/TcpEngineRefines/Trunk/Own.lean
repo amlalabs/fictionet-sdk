@@ -105,7 +105,7 @@ theorem start_inside {P : TcpSpec.SocketPair} {L : UInt64} {c : TcpSpec.Choice}
 through its queues, frame and settle flag: a machine state whose TCB alone
 moved relates the same way. -/
 theorem Mid.shell {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {u t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect}
     (mid : Mid W s { a with engine := { a.engine with tcb := u } } t rel fx) :
     Mid W s a t rel fx :=
@@ -119,7 +119,7 @@ theorem Mid.shell {W : World B S}
 (`dispatch_count`, `dispatch_would`) is `TcpSpec.restarted`, and the engine
 with it is related to the restarted TCB. -/
 theorem own_restart_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) :
     ∃ idle rto c, control.sub0 s.tcb.now s.tcb.last_sent_at = ok idle ∧
       control.Tcb.rto s.tcb = ok rto ∧
@@ -158,7 +158,7 @@ theorem would_read (W : World B S)
   intro s a count P L rel m _ st room hcount
   obtain ⟨mid0, -⟩ := rel.mid
   have fr := fin_ready_spec W s a.engine.tcb rel.body rel.positions.sendWindow
-  unfold Tcp.dispatch_would
+  unfold TcpConnection.dispatch_would
   rw [fr, bind_ok]
   cases hf : TcpSpec.finReady a.engine.tcb
   · simp only [Bool.false_eq_true, ↓reduceIte]
@@ -185,7 +185,7 @@ the machine's invariant after the event and E10 come from `Mid.own` and
 `EStamp.queue` with room for the engine's own work. -/
 theorem own_finalize (W : World B S)
     (fin : FinalizeContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (s1 : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s1 : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (P : TcpSpec.SocketPair) (L : UInt64) (time : Nat) (ev : TcpSpec.Event)
     (own : ev = .poll ∨ (∃ n, ev = .dispatch n) ∨ ev = .deliver)
     (m : TcpSpec.Mid P L a.choice a.engine) (clear : a.engine.tcb.Clear)
@@ -197,7 +197,7 @@ theorem own_finalize (W : World B S)
     (core : TcpSpec.guardedCore (TcpSpec.advance a.engine.tcb time) a.choice ev = (r.1, r.2, false))
     (none : TcpSpec.guardedRelease (TcpSpec.advance a.engine.tcb time) a.choice ev = [])
     (mid1 : Mid W s1 a r.1 [] r.2) (settled : Settled r.1) :
-    ∃ s', rules.Tcp.finalize W.asRef W.asMut W.clone W.services s1 b false = ok s' ∧
+    ∃ s', rules.TcpConnection.finalize W.asRef W.asMut W.clone W.services s1 b false = ok s' ∧
       Rel W s' { a with engine := TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice time ev) } := by
   obtain ⟨after, -⟩ := m.own off clear time ev own room st
   obtain ⟨s', hf, rel'⟩ := fin s1 a P L time ev r.2 b base text m after.after (st.queue after.fits) off
@@ -235,7 +235,7 @@ theorem deliver_event_of_core (W : World B S)
     (Or.inr (Or.inr rfl)) m clear st off room b base text (by rw [advance_now]; exact before)
     (TcpSpec.deliver a.engine.tcb) core' none (by simpa only [List.nil_append] using mid1) settled
   refine ⟨s', ?_, rel'⟩
-  unfold Tcp.deliver_event
+  unfold TcpConnection.deliver_event
   rw [hb, bind_ok, hd, bind_ok]
   exact hf
 
@@ -274,7 +274,7 @@ theorem dispatch_event_of_core (W : World B S)
     (TcpSpec.dispatch a.engine.tcb a.choice count.val) core' none
     (by simpa only [List.nil_append] using mid1) settled
   refine ⟨s', ?_, rel'⟩
-  unfold Tcp.dispatch_event
+  unfold TcpConnection.dispatch_event
   rw [hb, bind_ok, hd, bind_ok]
   exact hf
 
@@ -308,7 +308,7 @@ theorem poll_event_of_core (W : World B S)
     room b base text before (TcpSpec.poll (TcpSpec.advance a.engine.tcb target.val) a.choice) core'
     none mid1 settled
   refine ⟨s', ?_, rel'⟩
-  unfold Tcp.poll_event
+  unfold TcpConnection.poll_event
   rw [ht', bind_ok, hb, bind_ok, hp, bind_ok]
   exact hf
 

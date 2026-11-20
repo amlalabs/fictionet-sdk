@@ -188,7 +188,7 @@ theorem mayDispatch_iff (t : TcpSpec.Tcb) (count : Nat) :
 /-- The part of the translated `may_dispatch` after the usable window is
 read and SND.NXT + count computed (the four copies the translation makes,
 for an ECN block or none and a timestamp guard or none, end in it). -/
-def tailRest (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+def tailRest (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (count limit right i2 : U64) : Result Bool :=
   if i2 > right
   then ok false
@@ -229,7 +229,7 @@ theorem wide_mul (x y : U64) :
 
 /-- RFC 9293 section 3.8.6.2.1: the tail of `may_dispatch` is
 `dispatchTail`. -/
-theorem tail_rest_spec {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER}
+theorem tail_rest_spec {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER}
     {t : TcpSpec.Tcb} (r : TcbRel s.tcb t) (clock : t.now < TcpSpec.horizon)
     (hU : s.unsent.val = t.unsent.length) (count limit right i2 : U64)
     (hl : limit.val = TcpSpec.payloadLimit t) (hr : (right.val : Int) = usableRight t)
@@ -378,11 +378,11 @@ lies above RCV.NXT (`payload_limit` reads the held runs), the positions
 fit the engine's words, and SND.NXT plus the payload limit fits a word
 (the engine computes that sum). -/
 theorem may_dispatch_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (body : Body W s t) (serves : W.Serves s.services)
     (above : ∀ e ∈ t.held, t.rcvNext < e.1) (pos : TcpSpec.Positions t)
     (lim : t.sndNext + (TcpSpec.payloadLimit t : Int) < 2 ^ 64) (count : U64) :
-    ∃ b, rules.Tcp.may_dispatch W.asRef W.asMut W.clone W.services s count = ok b ∧
+    ∃ b, rules.TcpConnection.may_dispatch W.asRef W.asMut W.clone W.services s count = ok b ∧
       (b = true ↔ TcpSpec.mayDispatch t count.val) := by
   rw [mayDispatch_iff]
   have r := body.tcb
@@ -392,7 +392,7 @@ theorem may_dispatch_spec (W : World B S)
     obtain ⟨-, -, -, -, h, -⟩ := body.send
     exact h
   have nxt : (s.tcb.snd_next.val : Int) = t.sndNext := r.sndNext
-  unfold rules.Tcp.may_dispatch mayDispatchSteps
+  unfold rules.TcpConnection.may_dispatch mayDispatchSteps
   simp only [hL, bind_ok]
   have e1 : ((decide (count = 0#u64) || decide (count > s.unsent)) || decide (count > L)) =
       decide (count.val = 0 ∨ t.unsent.length < count.val ∨ TcpSpec.payloadLimit t < count.val) := by
@@ -583,7 +583,7 @@ theorem keeps_restarted (t : TcpSpec.Tcb) (c : TcpSpec.Choice) : Keeps t (TcpSpe
 /-- The engine with its congestion state restarted is related to
 `TcpSpec.restarted`. -/
 theorem body_restarted (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (body : Body W s t) (c : TcpSpec.Choice) (x : control.Congestion)
     (hx : cong x = (TcpSpec.restarted t c).congestion) :
     Body W { s with tcb := { s.tcb with congestion := x } } (TcpSpec.restarted t c) := by
@@ -620,7 +620,7 @@ theorem count_read (W : World B S) :
   have nxt : (s.tcb.snd_next.val : Int) = a.engine.tcb.sndNext := r.sndNext
   by_cases hz : s.unsent = 0#u64
   · refine ⟨0#u64, ?_, ?_⟩
-    · unfold Tcp.dispatch_count
+    · unfold TcpConnection.dispatch_count
       simp only [hz, ↓reduceIte]
     · have hl : a.engine.tcb.unsent.length = 0 := by rw [← hU, hz]; rfl
       have eu : (TcpSpec.restarted a.engine.tcb a.choice).unsent = a.engine.tcb.unsent := rfl
@@ -628,7 +628,7 @@ theorem count_read (W : World B S) :
       unfold TcpSpec.ownCount
       simp [eu, hl]
   refine ⟨cnt, ?_, ?_⟩
-  · unfold Tcp.dispatch_count
+  · unfold TcpConnection.dispatch_count
     simp only [hz, ↓reduceIte, hidle, hrto, hx, hR, hroom, hlim, hu, hc, bind_ok]
   · rw [hcv, hroomv, huv, hlimv, hU]
     have en : (TcpSpec.restarted a.engine.tcb a.choice).sndNext = a.engine.tcb.sndNext := rfl
@@ -654,17 +654,17 @@ theorem positions_restarted {t : TcpSpec.Tcb} (p : TcpSpec.Positions t) (c : Tcp
 /-- `send_fin_mid` with the room it uses: a FIN that is not ready stages
 nothing, so only a FIN sent needs a free place. -/
 theorem send_fin_room (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     {SS Y D : Nat} (side : TcpSpec.SendReach.Side SS Y D t)
     (fits : t.sndUna + (t.sndWindow : Int) < 2 ^ 64) (scale : t.receiveScale ≤ 14)
     (room : fx.length + (TcpSpec.sendFin t).2.length ≤ 24) :
-    ∃ s', rules.Tcp.send_fin W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.send_fin W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.sendFin t).1 rel (fx ++ (TcpSpec.sendFin t).2) := by
   have hready := fin_ready_spec W s t mid.body fits
   cases hf : TcpSpec.finReady t
   · refine ⟨s, ?_, ?_⟩
-    · unfold rules.Tcp.send_fin
+    · unfold rules.TcpConnection.send_fin
       simp only [hready, hf, bind_ok, Bool.false_eq_true, ↓reduceIte]
     · simp only [TcpSpec.sendFin, hf, Bool.false_eq_true, ↓reduceIte, List.append_nil]
       exact mid
@@ -700,7 +700,7 @@ payload limit and SND.UNA plus cwnd inside 64 bits, and the
 limited-transmit count below 2^63. -/
 theorem dispatch_mid (W : World B S)
     (render : RenderContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {n : Nat} {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect}
     (mid : Mid W s a t [] fx) (ins : Inside a.choice n t) (count : U64)
     (room : fx.length + (TcpSpec.dispatch t a.choice count.val).2.length ≤ 24)
@@ -708,7 +708,7 @@ theorem dispatch_mid (W : World B S)
     (lim : t.sndNext + (TcpSpec.payloadLimit t : Int) < 2 ^ 64)
     (cw : t.sndUna + ((TcpSpec.restarted t a.choice).congestion.cwnd : Int) < 2 ^ 64)
     (ls : (TcpSpec.restarted t a.choice).congestion.limitedSent < 2 ^ 63) :
-    ∃ s', rules.Tcp.dispatch W.asRef W.asMut W.clone W.services s count = ok s' ∧
+    ∃ s', rules.TcpConnection.dispatch W.asRef W.asMut W.clone W.services s count = ok s' ∧
       Mid W s' a (TcpSpec.dispatch t a.choice count.val).1 []
         (fx ++ (TcpSpec.dispatch t a.choice count.val).2) := by
   have b := mid.body
@@ -722,7 +722,7 @@ theorem dispatch_mid (W : World B S)
   have b' := body_restarted W b a.choice x hxv
   obtain ⟨b1, hb1, hb1v⟩ := may_dispatch_spec W b' mid.frame.serves above
     (positions_restarted pos a.choice) (by rw [payloadLimit_restarted]; exact lim) count
-  unfold rules.Tcp.dispatch
+  unfold rules.TcpConnection.dispatch
   simp only [hidle, hrto, hx, bind_ok, sending_spec b'.tcb, hb1]
   by_cases go : TcpSpec.sending (TcpSpec.restarted t a.choice) = true ∧
       TcpSpec.mayDispatch (TcpSpec.restarted t a.choice) count.val

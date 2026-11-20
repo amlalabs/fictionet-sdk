@@ -25,9 +25,9 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 /-- RFC 9293 section 3.8.3: `retries_below` is the spec's comparison of
 the retry duration under the current estimator with the bound. -/
 theorem retries_below_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (count bound : U64) :
-    rules.Tcp.retries_below W.asRef W.asMut W.clone W.services s count bound =
+    rules.TcpConnection.retries_below W.asRef W.asMut W.clone W.services s count bound =
       ok (decide (TcpSpec.retryDuration t.rtt count.val < bound.val)) := by
   have hget : fictionet_core.rtt.Tcp.impl.rto s.tcb.rtt = ok s.tcb.rtt.rto := rfl
   have hr : ({ t.rtt with rto := min (2 ^ 64) t.rtt.rto } : TcpSpec.Rtt).rto =
@@ -35,7 +35,7 @@ theorem retries_below_spec (W : World B S)
     rw [r.rtt.rto]; rfl
   have hc : ({ t.rtt with rto := min (2 ^ 64) t.rtt.rto } : TcpSpec.Rtt).ceiling =
       s.tcb.ceiling.map (·.val) := r.rtt.ceiling.symm
-  unfold rules.Tcp.retries_below
+  unfold rules.TcpConnection.retries_below
   rw [hget, bind_ok, retry_below_spec _ _ _ _ _ hr hc]
   congr 1
   exact decide_eq_decide.mpr
@@ -45,10 +45,10 @@ theorem retries_below_spec (W : World B S)
 least 100 seconds (SHLD-11) and beyond the time R1 retransmissions take;
 the R2 timer refreshes on success. -/
 theorem set_thresholds_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] []) (r1 : U64)
     (r2 : Option U64) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.SetThresholds r1 r2) =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.SetThresholds r1 r2) =
         ok ((TcpSpec.stepCore t c (.setThresholds r1.val (r2.map (·.val)))).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.setThresholds r1.val (r2.map (·.val)))).1
         (TcpSpec.releasedBy t c (.setThresholds r1.val (r2.map (·.val))))
@@ -74,16 +74,16 @@ theorem set_thresholds_core (W : World B S)
         simp only [decide_eq_true_eq]; scalar_tac
       cases r2 with
       | none =>
-        simp only [rules.Tcp.command_core, rules.Tcp.set_thresholds, bind_ok, b3,
-          Bool.and_self, ↓reduceIte, rules.Tcp.tell, hp]
+        simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_thresholds, bind_ok, b3,
+          Bool.and_self, ↓reduceIte, rules.TcpConnection.tell, hp]
       | some x =>
         simp only [Option.map_some, Option.all_some, decide_eq_true_eq] at a2
         have bx : decide (100000#u64 ≤ x) = true := by
           simp only [decide_eq_true_eq]; scalar_tac
         have bd : decide (TcpSpec.retryDuration t.rtt r1.val < x.val) = true :=
           decide_eq_true a2.2
-        simp only [rules.Tcp.command_core, rules.Tcp.set_thresholds, bind_ok, hrb, b3, bx, bd,
-          Bool.and_self, ↓reduceIte, rules.Tcp.tell, hp]
+        simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_thresholds, bind_ok, hrb, b3, bx, bd,
+          Bool.and_self, ↓reduceIte, rules.TcpConnection.tell, hp]
     · rw [hstep]
       simpa only [TcpSpec.releasedBy, List.nil_append, effect, notice] using m
   · have hstep : TcpSpec.stepCore t c (.setThresholds r1.val (r2.map (·.val))) =
@@ -98,8 +98,8 @@ theorem set_thresholds_core (W : World B S)
           simp only [decide_eq_false_iff_not]
           intro h; apply accept
           simp only [Option.map_none, Option.all_none, and_true]; scalar_tac
-        simp only [rules.Tcp.command_core, rules.Tcp.set_thresholds, bind_ok, b3,
-          Bool.false_and, Bool.false_eq_true, ↓reduceIte, rules.Tcp.fail, rules.Tcp.tell, hp]
+        simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_thresholds, bind_ok, b3,
+          Bool.false_and, Bool.false_eq_true, ↓reduceIte, rules.TcpConnection.fail, rules.TcpConnection.tell, hp]
       | some x =>
         have bf : (decide (3#u64 ≤ r1) && (decide (100000#u64 ≤ x) &&
             decide (TcpSpec.retryDuration t.rtt r1.val < x.val))) = false := by
@@ -109,18 +109,18 @@ theorem set_thresholds_core (W : World B S)
           apply accept
           simp only [Option.map_some, Option.all_some, decide_eq_true_eq]
           exact ⟨by scalar_tac, by scalar_tac, h.2.2⟩
-        simp only [rules.Tcp.command_core, rules.Tcp.set_thresholds, bind_ok, hrb]
+        simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_thresholds, bind_ok, hrb]
         rw [bf]
-        simp only [Bool.false_eq_true, ↓reduceIte, rules.Tcp.fail, rules.Tcp.tell, hp, bind_ok]
+        simp only [Bool.false_eq_true, ↓reduceIte, rules.TcpConnection.fail, rules.TcpConnection.tell, hp, bind_ok]
     · rw [hstep]
       simpa only [TcpSpec.releasedBy, List.nil_append, effect, notice, error] using m
 
 /-- RFC 9293 section 3.8.3 (MUST-23): R2 for a SYN at least 3 minutes and
 beyond the time R1 retransmissions take; the R2 timer refreshes on success. -/
 theorem set_syn_timeout_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] []) (duration : U64) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.SetSynTimeout duration) =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.SetSynTimeout duration) =
         ok ((TcpSpec.stepCore t c (.setSynTimeout duration.val)).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.setSynTimeout duration.val)).1
         (TcpSpec.releasedBy t c (.setSynTimeout duration.val))
@@ -143,8 +143,8 @@ theorem set_syn_timeout_core (W : World B S)
         simp only [decide_eq_true_eq]; scalar_tac
       have bd : decide (TcpSpec.retryDuration t.rtt t.r1 < duration.val) = true :=
         decide_eq_true accept.2
-      simp only [rules.Tcp.command_core, rules.Tcp.set_syn_timeout, hrb, bind_ok, b18, bd,
-        Bool.and_self, ↓reduceIte, rules.Tcp.tell, hp]
+      simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_syn_timeout, hrb, bind_ok, b18, bd,
+        Bool.and_self, ↓reduceIte, rules.TcpConnection.tell, hp]
     · rw [hstep]
       simpa only [TcpSpec.releasedBy, List.nil_append, effect, notice] using m
   · have hstep : TcpSpec.stepCore t c (.setSynTimeout duration.val) =
@@ -159,9 +159,9 @@ theorem set_syn_timeout_core (W : World B S)
         simp only [ne_eq, Bool.and_eq_true, decide_eq_true_eq]
         intro h
         exact accept ⟨by scalar_tac, h.2⟩
-      simp only [rules.Tcp.command_core, rules.Tcp.set_syn_timeout, hrb, bind_ok]
+      simp only [rules.TcpConnection.command_core, rules.TcpConnection.set_syn_timeout, hrb, bind_ok]
       rw [bf]
-      simp only [Bool.false_eq_true, ↓reduceIte, rules.Tcp.fail, rules.Tcp.tell, hp, bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte, rules.TcpConnection.fail, rules.TcpConnection.tell, hp, bind_ok]
     · rw [hstep]
       simpa only [TcpSpec.releasedBy, List.nil_append, effect, notice, error] using m
 

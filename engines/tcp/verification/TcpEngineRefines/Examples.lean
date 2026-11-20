@@ -24,11 +24,11 @@ giving that notice. -/
 example {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ DEFER : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (asMut : core.convert.AsMut B (Slice U8))
     (clone : core.clone.Clone B) (services : types.Services S B)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ 8#usize DEFER)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ 8#usize DEFER)
     (e : TcpSpec.Engine) (m : types.Notice B → TcpSpec.Effect) (src : TcpSpec.IssSource) :
     ∃ q, (∃ q0, fictionet_core.queue.Queue.new (types.Notice B) 8#usize = ok q0 ∧
         ∃ r, fictionet_core.queue.Queue.push q0 types.Notice.Established = ok (r, q)) ∧
-      ∃ o s', Tcp.Insts.Fictionet_coreSourceUpNotice.next asRef asMut clone services
+      ∃ o s', TcpConnection.Insts.Fictionet_coreSourceUpNotice.next asRef asMut clone services
           { s with user := q } = ok (o, s') ∧ o = some types.Notice.Established ∧
         TcpSpec.EngineStep src { e with userQueue := [m .Established] } .drainUser
           (.user (some (m .Established))) { e with userQueue := [] } := by

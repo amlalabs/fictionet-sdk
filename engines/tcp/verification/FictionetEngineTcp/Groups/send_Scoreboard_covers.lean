@@ -34,10 +34,10 @@ def send.Scoreboard.covers
   := do
   send.Scoreboard.walk self left right 0#u8
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::sack_blocks]: loop 0:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::sack_blocks]: loop 0:
     Source: 'engines/tcp/src/rules.rs' -/
 @[rust_loop]
-def rules.Tcp.sack_blocks_loop
+def rules.TcpConnection.sack_blocks_loop
   {B : Type _} {SACK_WORDS : Std.Usize} (s : send.Scoreboard SACK_WORDS)
   (p : types.Segment B) (una : Std.U64) (next : Std.U64)
   (blocks : Array (Std.U64 × Std.U64) 4#usize) (count : Std.Usize)
@@ -67,30 +67,30 @@ def rules.Tcp.sack_blocks_loop
         else ok (s, blocks, count, fresh)
       else ok (s, blocks, count, fresh)
     let i2 ← i + 1#usize
-    rules.Tcp.sack_blocks_loop s1 p una next blocks1 count1 fresh1 i2
+    rules.TcpConnection.sack_blocks_loop s1 p una next blocks1 count1 fresh1 i2
   else ok (s, blocks, count, fresh)
 partial_fixpoint
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::sack_blocks]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::sack_blocks]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.sack_blocks
+def rules.TcpConnection.sack_blocks
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (p : types.Segment B) (una : Std.U64) (next : Std.U64) :
-  Result (((Array (Std.U64 × Std.U64) 4#usize) × Std.Usize × Bool) × (Tcp B
-    S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER))
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (p : types.Segment B) (una : Std.U64) (next : Std.U64) :
+  Result (((Array (Std.U64 × Std.U64) 4#usize) × Std.Usize × Bool) ×
+    (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER))
   := do
   let blocks := Array.repeat 4#usize (0#u64, 0#u64)
   if self.tcb.sack_enabled
   then
     let (s, blocks1, count, fresh) ←
-      rules.Tcp.sack_blocks_loop self.peer p una next blocks 0#usize false
-        0#usize
+      rules.TcpConnection.sack_blocks_loop self.peer p una next blocks 0#usize
+        false 0#usize
     ok ((blocks1, count, fresh), { self with peer := s })
   else ok ((blocks, 0#usize, false), self)
 

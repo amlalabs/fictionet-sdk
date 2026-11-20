@@ -29,10 +29,10 @@ def finSpec (t : TcpSpec.Tcb) (st : TcpSpec.State) : TcpSpec.Tcb :=
 before the peer's FIN, `take_fin` returns normally and the engine after it
 is `TcpSpec.takeFin` of the spec TCB, TIME-WAIT's timers included. -/
 theorem take_fin_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (pos : Positions t) (hrd : TcpSpec.readable t.state = true) (pf : t.peerFin = false) :
-    ∃ s', rules.Tcp.take_fin W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.take_fin W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.takeFin t) rel fx := by
   have b := mid.body
   have r := b.tcb
@@ -74,7 +74,7 @@ theorem take_fin_mid (W : World B S)
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     exact mid_recv mid rt wt kt (fun base text c => SendShape.keepRecv kt hs base text c)
   have hst := r.state
-  unfold rules.Tcp.take_fin
+  unfold rules.TcpConnection.take_fin
   simp only [hi, hi1, bind_ok]
   unfold TcpSpec.takeFin TcpSpec.settleFin
   cases hs : s.tcb.state <;> rw [hs] at hst <;> simp only [state] at hst <;> rw [← hst] at hrd ⊢ <;>

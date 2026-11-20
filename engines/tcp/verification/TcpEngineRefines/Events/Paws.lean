@@ -68,22 +68,22 @@ theorem recent_valid_spec {tc : control.Tcb} {t : TcpSpec.Tcb} (r : TcbRel tc t)
 
 /-- RFC 7323 section 3.2: a missing expected timestamp. -/
 theorem missing_timestamp_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (p : types.Segment B) :
-    rules.Tcp.missing_timestamp W.asRef W.asMut W.clone W.services s p =
+    rules.TcpConnection.missing_timestamp W.asRef W.asMut W.clone W.services s p =
       ok (TcpSpec.missingTimestamp t (segment W.view p)) := by
-  unfold rules.Tcp.missing_timestamp TcpSpec.missingTimestamp
+  unfold rules.TcpConnection.missing_timestamp TcpSpec.missingTimestamp
   rw [has_rst, bind_ok, segment_rst, segment_timestamps_eq, r.timestampsActive]
   cases p.options.timestamps <;> simp [core.option.Option.is_none]
 
 /-- RFC 7323 section 5.3: PAWS. -/
 theorem paws_reject_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (p : types.Segment B) :
-    rules.Tcp.paws_reject W.asRef W.asMut W.clone W.services s p =
+    rules.TcpConnection.paws_reject W.asRef W.asMut W.clone W.services s p =
       ok (TcpSpec.pawsReject t (segment W.view p)) := by
   have hr := r.tsRecent
-  unfold rules.Tcp.paws_reject TcpSpec.pawsReject
+  unfold rules.TcpConnection.paws_reject TcpSpec.pawsReject
   rw [has_rst, bind_ok, recent_valid_spec r, bind_ok, segment_rst, segment_timestamps_eq,
     r.timestampsActive]
   have hc : (t.timestampsActive && decide ¬(p.flags.val.testBit 2 = true) && TcpSpec.recentValid t) =

@@ -33,7 +33,7 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-- Clearing the RTT timing keeps the middle of an event. -/
 theorem mid_timing_none {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) :
     Mid W { s with tcb := { s.tcb with timing := none } } a { t with timing := none } rel fx := by
   have r := mid.body.tcb
@@ -45,12 +45,12 @@ theorem mid_timing_none {W : World B S}
 /-- The settle of `take_sample` on a timed transmission `m`: a covered one
 gives `now - sentAt` to the estimator and clears the timing. -/
 theorem take_sample_settle (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (m : control.Timed) (ack : U64) :
     ∃ s', (if m.stop <= ack then do
         let sample ← control.sub0 s.tcb.now m.sent_at
-        let self1 ← rules.Tcp.sample_rtt W.asRef W.asMut W.clone W.services s sample
+        let self1 ← rules.TcpConnection.sample_rtt W.asRef W.asMut W.clone W.services s sample
         ok { self1 with tcb := { self1.tcb with timing := none } }
       else ok s) = ok s' ∧
       Mid W s' a (if (timed m).stop ≤ (ack.val : Int) then
@@ -81,16 +81,16 @@ transmission, or else the first entry sent once and covered by `ack`, gives
 a sample once `ack` covers it. The queue is a chain ending below 2^64, so
 no entry's end overflows. -/
 theorem take_sample_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     {lo hi : Int} (chain : TcpSpec.SendReach.Chain lo hi t.outstanding) (hhi : hi < 2 ^ 64)
     (ack : U64) :
-    ∃ s', rules.Tcp.take_sample W.asRef W.asMut W.clone W.services s ack = ok s' ∧
+    ∃ s', rules.TcpConnection.take_sample W.asRef W.asMut W.clone W.services s ack = ok s' ∧
       Mid W s' a (TcpSpec.takeSample t ack.val) rel fx := by
   have r := mid.body.tcb
   obtain ⟨base, text, -, sv, -⟩ := mid.body.send
   have ht := r.timing
-  unfold rules.Tcp.take_sample TcpSpec.takeSample
+  unfold rules.TcpConnection.take_sample TcpSpec.takeSample
   cases hm : s.tcb.timing with
   | some m =>
     rw [hm] at ht
@@ -166,18 +166,18 @@ start (the ACK path changes neither the history nor SND.UNA before this
 call); `within` is the ACK's acceptability (SEG.ACK =< SND.NXT, RFC 9293
 section 3.10.7.4). -/
 theorem take_timestamp_sample_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     {lo hi : Int} (chain : TcpSpec.SendReach.Chain lo hi t.outstanding) (hhi : hi < 2 ^ 64)
     (stale : ∀ h ∈ t.tsHistory, h.2.2 ≤ t.sndUna → t.sndUna = t.sndNext)
     (p : types.Segment B) (ack : U64) (within : (ack.val : Int) ≤ t.sndNext) :
-    ∃ s', rules.Tcp.take_timestamp_sample W.asRef W.asMut W.clone W.services s p ack = ok s' ∧
+    ∃ s', rules.TcpConnection.take_timestamp_sample W.asRef W.asMut W.clone W.services s p ack = ok s' ∧
       Mid W s' a (TcpSpec.takeTimestampSample t (segment W.view p) ack.val) rel fx := by
   have r := mid.body.tcb
   obtain ⟨base, text, -, sv, -⟩ := mid.body.send
   have hu := r.sndUna
   unfold spos at hu
-  unfold rules.Tcp.take_timestamp_sample TcpSpec.takeTimestampSample
+  unfold rules.TcpConnection.take_timestamp_sample TcpSpec.takeTimestampSample
   by_cases old : ack.val ≤ s.tcb.snd_una.val
   · have old' : (ack.val : Int) ≤ t.sndUna := by omega
     have hb : ack ≤ s.tcb.snd_una := old

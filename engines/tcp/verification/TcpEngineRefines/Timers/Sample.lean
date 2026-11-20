@@ -19,9 +19,9 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 /-- RFC 6298 sections 2.2 and 2.3: one RTT measurement updates the
 estimator and the RTO. -/
 theorem sample_rtt_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) (sample : U64) :
-    ∃ s', rules.Tcp.sample_rtt W.asRef W.asMut W.clone W.services s sample = ok s' ∧
+    ∃ s', rules.TcpConnection.sample_rtt W.asRef W.asMut W.clone W.services s sample = ok s' ∧
       Mid W s' a { t with rtt := TcpSpec.sampleRtt t.rtt sample.val } rel fx := by
   have r := mid.body.tcb
   obtain ⟨n, hn, -⟩ := TableProofs.ok_of_spec
@@ -33,7 +33,7 @@ theorem sample_rtt_mid (W : World B S)
     constructor <;> rfl
   refine ⟨{ s with tcb := { s.tcb with rtt := o } }, ?_,
     mid_tcb mid r' k (SendShape.keep k rfl)⟩
-  unfold rules.Tcp.sample_rtt
+  unfold rules.TcpConnection.sample_rtt
   simp [hn, ho, core.mem.replace]
 
 #print axioms sample_rtt_mid

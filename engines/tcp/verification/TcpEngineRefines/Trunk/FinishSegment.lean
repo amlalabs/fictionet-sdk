@@ -89,7 +89,7 @@ section 6.1 and RFC 9293 section 3.8.5: on a raw segment, the translated
 `TcpSpec.decorate` of the spec TCB with that timestamp state, when the
 segment is a reset or the state is the TCB's own. It keeps the text. -/
 theorem decorate_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t before : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t before : TcpSpec.Tcb}
     (body : Body W s t) (serves : W.Serves s.services) (pos : Positions t)
     (above : ∀ e ∈ t.held, t.rcvNext < e.1) (hist : ∀ h ∈ t.sackHistory, h.1 < h.2)
     {lo hi : Int} (chain : TcpSpec.SendReach.Chain lo hi t.outstanding)
@@ -97,7 +97,7 @@ theorem decorate_spec (W : World B S)
     (stamps : Bool) (recent : Option (U32 × U64))
     (p : types.Segment B) (raw : Raw p) (exact : PayloadExact W.view p.payload)
     (wire : (segment W.view p).rst = true ∨ stamps = t.timestampsActive) :
-    ∃ p', rules.Tcp.decorate W.asRef W.asMut W.clone W.services s b stamps recent p = ok p' ∧
+    ∃ p', rules.TcpConnection.decorate W.asRef W.asMut W.clone W.services s b stamps recent p = ok p' ∧
       segment W.view p' = TcpSpec.decorate before (wireTcb t stamps recent) (segment W.view p) ∧
       p'.payload = p.payload := by
   have r := body.tcb
@@ -115,7 +115,7 @@ theorem decorate_spec (W : World B S)
   obtain ⟨p3, h3, v3, -, -, -, -, d3⟩ :=
     decorate_flags_spec W s r br sv rise { p1 with options := o } exact2
   refine ⟨p3, ?_, ?_, ?_⟩
-  · unfold rules.Tcp.decorate
+  · unfold rules.TcpConnection.decorate
     rw [h1, bind_ok, h2, bind_ok, h3]
   · rw [v3, v2, v1, TcpSpec.decorate_split, decorateFlags_wire]
     congr 1
@@ -144,7 +144,7 @@ SND.UNA, SND.NXT below `2^63` and, for a segment with sequence space that is
 not a reset, at least `2^32`; the text exact and below `2^33` octets). The
 before-event snapshot `b` is related to the spec's `before` (`BeforeRel`). -/
 theorem finish_segment_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t before : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t before : TcpSpec.Tcb}
     (body : Body W s t) (serves : W.Serves s.services) (pos : Positions t)
     (above : ∀ e ∈ t.held, t.rcvNext < e.1) (hist : ∀ h ∈ t.sackHistory, h.1 < h.2)
     {lo hi : Int} (chain : TcpSpec.SendReach.Chain lo hi t.outstanding) (hlo : t.sndUna ≤ lo)
@@ -154,7 +154,7 @@ theorem finish_segment_spec (W : World B S)
     (short : (segment W.view p).data.length < 2 ^ 33)
     (sent : (segment W.view p).rst = false → 0 < TcpSpec.segmentLength (segment W.view p) →
       2 ^ 32 ≤ t.sndNext) :
-    ∃ tc sr p', rules.Tcp.finish_segment W.asRef W.asMut W.clone W.services s b p =
+    ∃ tc sr p', rules.TcpConnection.finish_segment W.asRef W.asMut W.clone W.services s b p =
         ok ({ s with tcb := tc, sent := sr }, p') ∧
       p'.payload = p.payload ∧
       (∀ fx, TcpSpec.finishStep before (t, fx) (.segment (segment W.view p)) =
@@ -191,12 +191,12 @@ theorem finish_segment_spec (W : World B S)
   obtain ⟨tc, sr, hrec, body'⟩ :=
     record_segment_spec W body pos chain hlo hhi p' exact' short' sent' high
   refine ⟨tc, sr, p', ?_, hpl, ?_, body'⟩
-  · unfold rules.Tcp.finish_segment
+  · unfold rules.TcpConnection.finish_segment
     simp only [has_rst, bind_ok, holds_sequence_spec]
     rw [hpick, bind_ok]
     show (do
-      let p1 ← rules.Tcp.decorate W.asRef W.asMut W.clone W.services s b st rc p
-      let self1 ← rules.Tcp.record_segment W.asRef W.asMut W.clone W.services s p1
+      let p1 ← rules.TcpConnection.decorate W.asRef W.asMut W.clone W.services s b st rc p
+      let self1 ← rules.TcpConnection.record_segment W.asRef W.asMut W.clone W.services s p1
       ok (self1, p1)) = _
     rw [hd, bind_tc_ok, hrec, bind_tc_ok]
   · intro fx

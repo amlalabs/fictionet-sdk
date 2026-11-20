@@ -39,14 +39,14 @@ theorem bind_pair_ok {α β γ : Type} {m : Result (α × β)} {a : α} {b : β}
 `low - first` after the ready text, moves the next position past them, and
 holds nothing. -/
 theorem append_text_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (p : types.Segment B)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (p : types.Segment B)
     (f : Formed W.view (payloadOctets p.payload))
     (sh : Shape s.window) (re : RunsExact s.window) (h0 : s.window.held_count.val = 0)
     (first low high budget : U64) (hfl : first.val ≤ low.val)
     (hh : high.val ≤ first.val + (payload W.view p.payload).length)
     (room : s.window.ready.val + min (high.val - low.val) budget.val ≤ RECV.val) :
     ∃ (c : U64) (w' : receive.Window RECV RECV_WORDS),
-      rules.Tcp.append_text W.asRef W.asMut W.clone W.services s p first low high budget =
+      rules.TcpConnection.append_text W.asRef W.asMut W.clone W.services s p first low high budget =
         ok (c, { s with window := w' }) ∧
       c.val = (if low.val < high.val then min (high.val - low.val) budget.val else 0) ∧
       Shape w' ∧ RunsExact w' ∧ w'.start = s.window.start ∧ w'.held_count = s.window.held_count ∧
@@ -54,7 +54,7 @@ theorem append_text_spec (W : World B S)
         (((payload W.view p.payload).drop (low.val - first.val)).take c.val) ∧
       nextPos w' = nextPos s.window + c.val ∧ heldList w' = [] := by
   set w := s.window with hw
-  unfold rules.Tcp.append_text
+  unfold rules.TcpConnection.append_text
   by_cases hlh : low ≥ high
   · have hlh' : ¬ low.val < high.val := by have : high.val ≤ low.val := hlh; omega
     refine ⟨0#u64, w, by simp only [hlh, ↓reduceIte]; rfl, by simp [hlh'], sh, re, rfl, rfl, by simp, by simp,

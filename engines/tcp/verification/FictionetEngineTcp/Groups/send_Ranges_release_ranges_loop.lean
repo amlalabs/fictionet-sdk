@@ -10,7 +10,7 @@ public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.send_Ranges_slot
 public import FictionetEngineTcp.Groups.send_ring_index
 public import FictionetEngineTcp.Groups.send_SentRing_acknowledge_loop
-public import FictionetEngineTcp.Groups.rules_Tcp_sample_rtt
+public import FictionetEngineTcp.Groups.rules_TcpConnection_sample_rtt
 public import FictionetEngineTcp.Groups.send_Scoreboard_walk_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -143,21 +143,22 @@ def send.Ranges.release
       { self1 with base := i7, bytes := i9, gather_head := i4, gathered := i5 }
   else ok self1
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::take_ack]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::take_ack]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.take_ack
+def rules.TcpConnection.take_ack
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (p : types.Segment B) (una : Std.U64) (ack : Std.U64) :
-  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (p : types.Segment B) (una : Std.U64) (ack : Std.U64) :
+  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER)
   := do
   let self1 ←
-    rules.Tcp.take_timestamp_sample coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.take_timestamp_sample coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
       ack
   let s ← send.Scoreboard.remove self1.peer una ack

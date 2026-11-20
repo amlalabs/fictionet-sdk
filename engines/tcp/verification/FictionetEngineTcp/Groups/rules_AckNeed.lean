@@ -16,8 +16,8 @@ public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
-public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
-public import FictionetEngineTcp.Groups.rules_Tcp_enter_time_wait
+public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
+public import FictionetEngineTcp.Groups.rules_TcpConnection_enter_time_wait
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,19 +44,19 @@ inductive rules.AckNeed where
 | Delayable : rules.AckNeed
 | Immediate : rules.AckNeed
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_fin]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_fin]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.receive_fin
+def rules.TcpConnection.receive_fin
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (p : types.Segment B) :
-  Result (rules.AckNeed × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
-    USERQ DEFER))
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (p : types.Segment B) :
+  Result (rules.AckNeed × (TcpConnection B S SLOTS SENT SACK_WORDS RECV
+    RECV_WORDS IPQ USERQ DEFER))
   := do
   let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
   let syn ← if b
@@ -64,7 +64,7 @@ def rules.Tcp.receive_fin
               else ok 0#u64
   let fin ← rules.has p.flags fictionet_proto_tcp.tcp.flags.FIN
   let i ←
-    rules.Tcp.rcv_lift coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.rcv_lift coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
       p.seq
   let i1 ← i + syn
@@ -94,13 +94,13 @@ def rules.Tcp.receive_fin
   then
     let i3 ← receive.Window.impl.ready self.window
     let self1 ←
-      rules.Tcp.take_fin coreconvertAsRefBSliceU8Inst
+      rules.TcpConnection.take_fin coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
         { self with tcb := { self.tcb with held_fin := o } }
     if (i3 = 0#u64) && (¬ self.tcb.end_sent)
     then
       let self2 ←
-        rules.Tcp.tell coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           { self1 with tcb := { self1.tcb with end_sent := true } }
           types.Notice.EndOfStream
@@ -118,7 +118,7 @@ def rules.Tcp.receive_fin
       if fin && b3
       then
         let self1 ←
-          rules.Tcp.enter_time_wait coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.enter_time_wait coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             { self with tcb := { self.tcb with held_fin := o } }
         ok (rules.AckNeed.Immediate, self1)

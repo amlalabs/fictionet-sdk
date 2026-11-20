@@ -52,9 +52,9 @@ theorem bind_two {A F : Result U64} {a f : U64} (hA : A = ok a) (hF : F = ok f) 
 deadline of a live connection (the engine's choice sets no deadline of its
 own), as stored. -/
 theorem retransmit_at_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (body : Body W s t) (restart : Bool) :
-    ∃ r, rules.Tcp.retransmit_at W.asRef W.asMut W.clone W.services s restart = ok r ∧
+    ∃ r, rules.TcpConnection.retransmit_at W.asRef W.asMut W.clone W.services s restart = ok r ∧
       r.val = min (max (TcpSpec.timerFloor t)
         (if restart || t.retransmitAt.isNone then t.now + t.rtt.rto
           else t.retransmitAt.getD (t.now + t.rtt.rto))) far := by
@@ -121,7 +121,7 @@ theorem retransmit_at_spec (W : World B S)
         rfl
   obtain ⟨m, hm, hmv⟩ := TableProofs.ok_of_spec (max64_spec fl rec)
   refine ⟨m, ?_, ?_⟩
-  · unfold rules.Tcp.retransmit_at
+  · unfold rules.TcpConnection.retransmit_at
     simp only [hrto, bind_ok, hcur]
     simp only [front_spec s.sent view.head, bind_ok]
     exact Eq.trans (bind_two hrec hfl) hm
@@ -134,11 +134,11 @@ just stored (`retransmit`, the spec's `rspec`); after an advance, or with
 none set, R2 after the head entry's first transmission; else the deadline
 before the event (`b`, the spec's `bt`). -/
 theorem user_deadline_at_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (body : Body W s t) (b : rules.Before) (bt : TcpSpec.Tcb)
     (bud : stored b.user_deadline bt.userDeadline) (refresh advanced : Bool)
     (retransmit : Option U64) (rspec : Option TcpSpec.Tick) (hr : stored retransmit rspec) :
-    ∃ o, rules.Tcp.user_deadline_at W.asRef W.asMut W.clone W.services s b refresh advanced
+    ∃ o, rules.TcpConnection.user_deadline_at W.asRef W.asMut W.clone W.services s b refresh advanced
         retransmit = ok o ∧
       stored o (if refresh then
           (TcpSpec.r2For t).map (fun d => max t.now (rspec.getD t.now) + d)
@@ -155,7 +155,7 @@ theorem user_deadline_at_spec (W : World B S)
     unfold stored at bud
     cases h1 : b.user_deadline <;> cases h2 : bt.userDeadline <;> rw [h1, h2] at bud <;>
       first | rfl | cases bud
-  unfold rules.Tcp.user_deadline_at
+  unfold rules.TcpConnection.user_deadline_at
   simp only [ho, bind_ok]
   cases refresh
   · -- No refresh.

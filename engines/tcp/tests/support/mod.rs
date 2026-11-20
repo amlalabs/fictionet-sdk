@@ -14,7 +14,7 @@ use fictionet_core::byte_stream::octets::Octets;
 use fictionet_core::{Down, Piece, SM, Source, Time, Up};
 use fictionet_engine_tcp::{
     Arrival, Below, Command, Config, IpOutput, Notice, Options, Outgoing, Payload, Route, Segment,
-    Services, State, Tcp, flags,
+    Services, State, TcpConnection, flags,
 };
 
 /// Octets the engine and the test share.
@@ -57,7 +57,7 @@ impl Services<Buf> for World {
 }
 
 /// The engine with the sizes the unit tests use.
-pub type Engine = Tcp<Buf, World, 8, 160, 1040, 65536, 1024, 64, 64, 64>;
+pub type Engine = TcpConnection<Buf, World, 8, 160, 1040, 65536, 1024, 64, 64, 64>;
 
 /// The spec's defaults with every option off: no timestamps, window
 /// scaling, SACK or ECN.

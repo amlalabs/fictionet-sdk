@@ -52,12 +52,12 @@ structure receive.Window (N : Std.Usize) (WORDS : Std.Usize) where
   start : Std.U64
   ready : Std.U64
 
-/-- [fictionet_engine_tcp::Tcp]
+/-- [fictionet_engine_tcp::TcpConnection]
     Source: 'engines/tcp/src/lib.rs'
     Visibility: public -/
-structure Tcp (B : Type _) (S : Type _) (SLOTS : Std.Usize) (SENT : Std.Usize)
-  (SACK_WORDS : Std.Usize) (RECV : Std.Usize) (RECV_WORDS : Std.Usize) (IPQ :
-  Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize) where
+structure TcpConnection (B : Type _) (S : Type _) (SLOTS : Std.Usize) (SENT :
+  Std.Usize) (SACK_WORDS : Std.Usize) (RECV : Std.Usize) (RECV_WORDS :
+  Std.Usize) (IPQ : Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize) where
   tcb : control.Tcb
   unsent : Std.U64
   sent : send.SentRing SENT
@@ -78,20 +78,20 @@ structure Tcp (B : Type _) (S : Type _) (SLOTS : Std.Usize) (SENT : Std.Usize)
   owed : Bool
   spent_cached : Bool
 
-/-- [fictionet_engine_tcp::host::TcpHost]
+/-- [fictionet_engine_tcp::host::Tcp]
     Source: 'engines/tcp/src/host/mod.rs'
     Visibility: public -/
-structure host.TcpHost (P : Type _) (B : Type _) (W : Type _) (N : Std.Usize)
-  (M : Std.Usize) (H : Std.Usize) (SLOTS : Std.Usize) (SENT : Std.Usize)
-  (SACK_WORDS : Std.Usize) (RECV : Std.Usize) (RECV_WORDS : Std.Usize) (IPQ :
-  Std.Usize) (USERQ : Std.Usize) (DEFER : Std.Usize) where
+structure host.Tcp (P : Type _) (B : Type _) (W : Type _) (N : Std.Usize) (M :
+  Std.Usize) (H : Std.Usize) (SLOTS : Std.Usize) (SENT : Std.Usize) (SACK_WORDS
+  : Std.Usize) (RECV : Std.Usize) (RECV_WORDS : Std.Usize) (IPQ : Std.Usize)
+  (USERQ : Std.Usize) (DEFER : Std.Usize) where
   ip : P
   config : host.Config
   settings : host.Settings W
   listeners : fictionet_core.endpoints.Endpoints host.Listener N
-  connections : fictionet_core.table.Table host.SocketPair (host.Row (Tcp B
-    (host.Keyed W) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (types.Command B)) M
+  connections : fictionet_core.table.Table host.SocketPair (host.Row
+    (TcpConnection B (host.Keyed W) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
+    USERQ DEFER) (types.Command B)) M
   index : host.index.Hashed H
   isn_key : Array Std.U8 32#usize
   port_key : Array Std.U8 32#usize

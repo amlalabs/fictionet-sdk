@@ -69,18 +69,18 @@ def writeTcb (t : TcpSpec.Tcb) (bytes : List UInt8) (urgent : Bool) : TcpSpec.Tc
 
 /-- An answer that changes nothing but the staged effects. -/
 theorem answer_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] []) (n : types.Notice B) :
-    ∃ s', rules.Tcp.tell W.asRef W.asMut W.clone W.services s n = ok s' ∧
+    ∃ s', rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s n = ok s' ∧
       Mid W s' a t [] [notice W.view n] := by
   obtain ⟨s', hp, -, m⟩ := push_fx_mid W mid (.Notice n) (by simp) (by simp)
-  exact ⟨s', by simp only [rules.Tcp.tell, hp], m⟩
+  exact ⟨s', by simp only [rules.TcpConnection.tell, hp], m⟩
 
 /-- A taken write: the engine with the pushed ranges, the larger unsent
 count and the urgent pointer `o` is `Mid` at the spec TCB with the text
 appended to `unsent` and urgent pointer `up`. -/
 theorem write_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (mid : Mid W s a t [] []) (base : Int) (text : List UInt8)
     (sv : SentView s.sent base text t.outstanding (liveStamps t))
     (hu : s.unsent.val = t.unsent.length)
@@ -144,12 +144,12 @@ theorem write_mid (W : World B S)
 
 /-- RFC 9293 section 3.10.2, SEND, both sides. -/
 theorem write_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (data : byte_stream.octets.Octets B) (urgent : Bool) (formed : Formed W.view data)
     {SS Y D : Nat} (side : TcpSpec.SendReach.Side SS Y D t)
     (cap : t.sendCapacity < 2 ^ 40) (pos : t.sndNext + t.sendCapacity < 2 ^ 64) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.Write data urgent) =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.Write data urgent) =
         ok ((TcpSpec.stepCore t c (.write (range W.view data) urgent)).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.write (range W.view data) urgent)).1
         (TcpSpec.releasedBy t c (.write (range W.view data) urgent))
@@ -171,15 +171,15 @@ theorem write_core (W : World B S)
     have hb : (decide (t.state = .listen) || decide (t.state = .pending)) = true := by
       simpa using h1
     refine ⟨s', ?_, ?_⟩
-    · simp only [rules.Tcp.command_core, hn, rules.Tcp.write, hL, hP, bind_ok, hb, ↓reduceIte,
-        rules.Tcp.fail, hp, TcpSpec.stepCore, h1]
+    · simp only [rules.TcpConnection.command_core, hn, rules.TcpConnection.write, hL, hP, bind_ok, hb, ↓reduceIte,
+        rules.TcpConnection.fail, hp, TcpSpec.stepCore, h1]
     · simp only [TcpSpec.stepCore, h1, ↓reduceIte, TcpSpec.releasedBy]
       exact m
   have hb : (decide (t.state = .listen) || decide (t.state = .pending)) = false := by
     simpa using h1
   have refuse : ∀ e : types.Error, (TcpSpec.writable t.state = false ∨ t.closeQueued = true) →
       e = (if t.state = .closed then .Nonexistent else .Closing) →
-      ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.Write data urgent) =
+      ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.Write data urgent) =
         ok ((TcpSpec.stepCore t c (.write (range W.view data) urgent)).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.write (range W.view data) urgent)).1
         (TcpSpec.releasedBy t c (.write (range W.view data) urgent))
@@ -193,17 +193,17 @@ theorem write_core (W : World B S)
       · by_cases hc : t.state = .closed
         · simp only [hc, ↓reduceIte] at he
           subst he
-          simp_all [rules.Tcp.command_core, rules.Tcp.write, rules.Tcp.fail, TcpSpec.stepCore]
+          simp_all [rules.TcpConnection.command_core, rules.TcpConnection.write, rules.TcpConnection.fail, TcpSpec.stepCore]
         · simp only [hc, ↓reduceIte] at he
           subst he
-          simp_all [rules.Tcp.command_core, rules.Tcp.write, rules.Tcp.fail, TcpSpec.stepCore]
+          simp_all [rules.TcpConnection.command_core, rules.TcpConnection.write, rules.TcpConnection.fail, TcpSpec.stepCore]
       · by_cases hc : t.state = .closed
         · simp only [hc, ↓reduceIte] at he
           subst he
-          simp_all [rules.Tcp.command_core, rules.Tcp.write, rules.Tcp.fail, TcpSpec.stepCore]
+          simp_all [rules.TcpConnection.command_core, rules.TcpConnection.write, rules.TcpConnection.fail, TcpSpec.stepCore]
         · simp only [hc, ↓reduceIte] at he
           subst he
-          simp_all [rules.Tcp.command_core, rules.Tcp.write, rules.Tcp.fail, TcpSpec.stepCore]
+          simp_all [rules.TcpConnection.command_core, rules.TcpConnection.write, rules.TcpConnection.fail, TcpSpec.stepCore]
     · have hst : TcpSpec.stepCore t c (.write (range W.view data) urgent) =
           (t, [.error (if t.state = .closed then .nonexistent else .closing)], false) := by
         simp only [TcpSpec.stepCore, h1, ↓reduceIte, hspec]
@@ -235,7 +235,7 @@ theorem write_core (W : World B S)
           and_false, ↓reduceIte]
       refine ⟨s', ?_, ?_⟩
       · rw [hst]
-        simp [rules.Tcp.command_core, hn, rules.Tcp.write, hL, hP, hw, hcq, hwr, hq, h1,
+        simp [rules.TcpConnection.command_core, hn, rules.TcpConnection.write, hL, hP, hw, hcq, hwr, hq, h1,
           OctetsProofs.len_spec, h0, hp, lift]
       · rw [hst]; exact m
     · obtain ⟨s', hp, m⟩ := answer_core W mid (.Error .Invalid)
@@ -244,8 +244,8 @@ theorem write_core (W : World B S)
         simp [TcpSpec.stepCore, h1, hwr, hq, hbytes, hz]
       refine ⟨s', ?_, ?_⟩
       · rw [hst]
-        simp [rules.Tcp.command_core, hn, rules.Tcp.write, hL, hP, hw, hcq, hwr, hq, h1,
-          OctetsProofs.len_spec, h0, hp, lift, rules.Tcp.fail]
+        simp [rules.TcpConnection.command_core, hn, rules.TcpConnection.write, hL, hP, hw, hcq, hwr, hq, h1,
+          OctetsProofs.len_spec, h0, hp, lift, rules.TcpConnection.fail]
       · rw [hst]; exact m
   -- A nonempty write: the guard, then the push.
   have hL0 : 0 < (octets W.view data).length := List.length_pos_iff.mpr hz
@@ -274,12 +274,12 @@ theorem write_core (W : World B S)
     show i2.val < (UScalar.cast .U64 (OctetsProofs.length data)).val ↔ _
     rw [hi2v, hcast, hlenv, hsc, hi1v, hu, hflv']
     omega
-  have hcore : ∀ (s1 : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER),
-      rules.Tcp.write W.asRef W.asMut W.clone W.services s data urgent = ok s1 →
-      rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.Write data urgent) =
+  have hcore : ∀ (s1 : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER),
+      rules.TcpConnection.write W.asRef W.asMut W.clone W.services s data urgent = ok s1 →
+      rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.Write data urgent) =
         ok (false, s1) := by
     intro s1 h
-    simp only [rules.Tcp.command_core, hn, h, bind_ok]
+    simp only [rules.TcpConnection.command_core, hn, h, bind_ok]
   have hcond : (TcpSpec.writable t.state && decide ¬ (s.tcb.close_queued = true)) = true := by
     simp [hwr, hcq, hq]
   by_cases hbig : UScalar.cast .U64 (OctetsProofs.length data) > i2
@@ -290,8 +290,8 @@ theorem write_core (W : World B S)
         hguard.mp hbig]
     refine ⟨s', ?_, ?_⟩
     · rw [hst]; apply hcore
-      simp only [rules.Tcp.write, hL, hP, bind_ok, hb, hw, hcond, Bool.false_eq_true,
-        ↓reduceIte, OctetsProofs.len_spec, lift, hne, hfl1, hi1, hi2, hbig, rules.Tcp.fail, hp]
+      simp only [rules.TcpConnection.write, hL, hP, bind_ok, hb, hw, hcond, Bool.false_eq_true,
+        ↓reduceIte, OctetsProofs.len_spec, lift, hne, hfl1, hi1, hi2, hbig, rules.TcpConnection.fail, hp]
     · rw [hst]; exact m
   -- Taken: the push succeeds (Astra 14:41 TCP-H1) and the text is queued.
   have hfits : t.unsent.length + (t.sndNext - t.sndUna).toNat + (octets W.view data).length ≤
@@ -319,7 +319,7 @@ theorem write_core (W : World B S)
       r.sndUp
     refine ⟨_, ?_, m⟩
     apply hcore
-    simp only [rules.Tcp.write, hL, hP, bind_ok, hb, hw, hcond, Bool.false_eq_true,
+    simp only [rules.TcpConnection.write, hL, hP, bind_ok, hb, hw, hcond, Bool.false_eq_true,
       ↓reduceIte, OctetsProofs.len_spec, lift, hne, hfl1, hi1, hi2, hbig, hpush, hi3]
     rfl
   · obtain ⟨x3, hx3, hx3v⟩ := TableProofs.ok_of_spec
@@ -338,7 +338,7 @@ theorem write_core (W : World B S)
     have m := write_mid W mid base text sv hu htext cur hspecw.2 r1 _ rv1 hglen i3 hi3' (some x4) _ hup
     refine ⟨_, ?_, m⟩
     apply hcore
-    simp only [rules.Tcp.write, hL, hP, bind_ok, hb, hw, hcond, Bool.false_eq_true,
+    simp only [rules.TcpConnection.write, hL, hP, bind_ok, hb, hw, hcond, Bool.false_eq_true,
       ↓reduceIte, OctetsProofs.len_spec, lift, hne, hfl1, hi1, hi2, hbig, hpush, hi3, hx3, hx4]
     rfl
 

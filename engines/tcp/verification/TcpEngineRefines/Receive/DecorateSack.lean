@@ -36,7 +36,7 @@ array take the wire form of the blocks; every other field and place stays. -/
 theorem decorate_sack_loop_spec (blocks : Array (U64 × U64) 4#usize) (len : Usize)
     (hl : len.val ≤ 4) :
     ∀ (d : Nat) (o : types.Options) (i : Usize), len.val - i.val = d → i.val ≤ len.val →
-      ∃ a, rules.Tcp.decorate_sack_loop o blocks len i = ok { o with sack := a } ∧
+      ∃ a, rules.TcpConnection.decorate_sack_loop o blocks len i = ok { o with sack := a } ∧
         (∀ k, k < i.val → a.val[k]? = o.sack.val[k]?) ∧
         ∀ k, i.val ≤ k → k < len.val → (a.val[k]?).map sackBlock = (blocks.val[k]?).map wireBlock := by
   intro d
@@ -44,7 +44,7 @@ theorem decorate_sack_loop_spec (blocks : Array (U64 × U64) 4#usize) (len : Usi
   | zero =>
     intro o i hd hi
     refine ⟨o.sack, ?_, fun _ _ => rfl, fun k h1 h2 => by omega⟩
-    unfold rules.Tcp.decorate_sack_loop
+    unfold rules.TcpConnection.decorate_sack_loop
     have hn : ¬ i < len := by
       intro c
       have : i.val < len.val := c
@@ -56,7 +56,7 @@ theorem decorate_sack_loop_spec (blocks : Array (U64 × U64) 4#usize) (len : Usi
     have hc : i < len := hlt
     have hb : i.val < blocks.val.length := by simp; omega
     have ho : i.val < o.sack.val.length := by simp; omega
-    unfold rules.Tcp.decorate_sack_loop
+    unfold rules.TcpConnection.decorate_sack_loop
     simp only [hc, ↓reduceIte]
     obtain ⟨x, hx, hxv⟩ := TableProofs.ok_of_spec (Array.index_usize_spec blocks i hb)
     simp only [hx, bind_ok]
@@ -131,15 +131,15 @@ segment, `decorate_sack` changes only the options, and the segment's view
 is the spec's: SACK-permitted on a SYN with SACK enabled, else the blocks
 `reportBlocks` lists on an ACK that is not a reset. -/
 theorem decorate_sack_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (body : Body W s t) (serves : W.Serves s.services) (above : ∀ e ∈ t.held, t.rcvNext < e.1)
     (hist : ∀ h ∈ t.sackHistory, h.1 < h.2) (p : types.Segment B) (raw : Raw p)
     (exact : PayloadExact W.view p.payload) :
-    ∃ o, rules.Tcp.decorate_sack W.asRef W.asMut W.clone W.services s p =
+    ∃ o, rules.TcpConnection.decorate_sack W.asRef W.asMut W.clone W.services s p =
         ok { p with options := o } ∧
       segment W.view { p with options := o } = TcpSpec.decorateSack t (segment W.view p) := by
   have r := body.tcb
-  unfold rules.Tcp.decorate_sack
+  unfold rules.TcpConnection.decorate_sack
   simp only [has_syn, has_rst, has_ack, bind_ok]
   rw [r.sackEnabled]
   unfold TcpSpec.decorateSack
@@ -163,7 +163,7 @@ theorem decorate_sack_spec (W : World B S)
         simp [listed, this, hl4]
       have hb : types.Payload.is_empty W.asRef p.payload = ok (segment W.view p).data.isEmpty :=
         payload_empty_spec W p.payload exact
-      have hrb' : rules.Tcp.report_blocks W.asRef W.asMut W.clone W.services s
+      have hrb' : rules.TcpConnection.report_blocks W.asRef W.asMut W.clone W.services s
           (decide ¬((segment W.view p).data.isEmpty = true)) = ok (out, len) := by
         rw [← hrb, hwd]
         congr 1

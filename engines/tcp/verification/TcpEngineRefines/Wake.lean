@@ -5,7 +5,7 @@ import TcpEngineRefines.Reads
 Round 3A of the TCP completion plan, the last read-only part of
 `Machines.Refines`.
 
-- `next_deadline_spec`: the translated `Tcp::next_deadline` (lib.rs) is
+- `next_deadline_spec`: the translated `TcpConnection::next_deadline` (lib.rs) is
   the spec's `nextDeadline` (RFC 9293 section 3.10.8, the deadlines a poll
   services), each deadline as stored (`min d 2^63`, `View/Tcb.lean`). The
   timer table's earliest row is its heap root (core's `next_deadline_spec`
@@ -197,13 +197,13 @@ theorem rows_eq (tc : control.Tcb) (t : TcpSpec.Tcb) (r : TcbRel tc t) :
 `failureReady`, read from the front of the retransmission queue. It reads
 only `Body`, so it holds in the middle of an event (`poll`). -/
 theorem failure_ready_body (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
     (body : Body W s t) :
-    rules.Tcp.failure_ready W.asRef W.asMut W.clone W.services s =
+    rules.TcpConnection.failure_ready W.asRef W.asMut W.clone W.services s =
       ok (TcpSpec.failureReady t) := by
   obtain ⟨base, text, -, view, -⟩ := body.send
   have r1 := body.tcb.r1
-  unfold rules.Tcp.failure_ready TcpSpec.failureReady
+  unfold rules.TcpConnection.failure_ready TcpSpec.failureReady
   rw [front_spec s.sent view.head, bind_ok]
   have entries := view.entries
   generalize t.outstanding = out at entries ⊢
@@ -226,9 +226,9 @@ theorem failure_ready_body (W : World B S)
 
 /-- `failure_ready_body` between steps. -/
 theorem failure_ready_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (rel : Rel W s a) :
-    rules.Tcp.failure_ready W.asRef W.asMut W.clone W.services s =
+    rules.TcpConnection.failure_ready W.asRef W.asMut W.clone W.services s =
       ok (TcpSpec.failureReady a.engine.tcb) :=
   failure_ready_body W s a.engine.tcb rel.body
 
@@ -272,9 +272,9 @@ theorem reorder {α : Type} (Q : α → Prop) (p a u w r k b o e z : α) (fr : B
 /-- RFC 9293 section 3.10.8: the translated `next_deadline` is the spec's
 `nextDeadline`, as stored (`min d 2^63`). -/
 theorem next_deadline_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (rel : Rel W s a) :
-    ∃ r, Tcp.next_deadline W.asRef W.asMut W.clone W.services s = ok r ∧
+    ∃ r, TcpConnection.next_deadline W.asRef W.asMut W.clone W.services s = ok r ∧
       r.map (·.val) = (TcpSpec.nextDeadline a.engine.tcb).map (min · far) := by
   have r := rel.body.tcb
   obtain ⟨o, ho, hup⟩ := table_up s.tcb.timers r.table
@@ -297,7 +297,7 @@ theorem next_deadline_spec (W : World B S)
     rw [ex_filterMap]
     exact reorder (fun o => ∃ x, o = some x ∧ min x far ≤ y) _ _ _ _ _ _ _ _ _ none _
       (by simp)
-  unfold Tcp.next_deadline
+  unfold TcpConnection.next_deadline
   rw [ho, bind_ok]
   cases o with
   | none =>
@@ -332,14 +332,14 @@ theorem user_work_val : USER_WORK.val = TcpSpec.engineReserve.workUser := by
 
 /-- `work_room` is room for the engine's own work (`Engine.WorkRoom`). -/
 theorem work_room_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (rel : Rel W s a) :
-    ∃ b, Tcp.work_room W.asRef W.asMut W.clone W.services s = ok b ∧
+    ∃ b, TcpConnection.work_room W.asRef W.asMut W.clone W.services s = ok b ∧
       (b = true ↔ a.engine.WorkRoom TcpSpec.engineReserve) := by
   have hiff := rel.cached.spent
   obtain ⟨f, hf, hfv⟩ := TableProofs.ok_of_spec (free_spec W s a rel IP_WORK USER_WORK)
   refine ⟨(!s.spent_cached) && f, ?_, ?_⟩
-  · unfold Tcp.work_room
+  · unfold TcpConnection.work_room
     simp only [hf, bind_ok]
     cases s.spent_cached <;> rfl
   · generalize s.spent_cached = b at hiff ⊢
@@ -353,13 +353,13 @@ without room for the engine's own work, now when a settle is owed or a
 deadline has come, the deadline below the horizon, none past it. -/
 theorem wake_spec (W : World B S) (start : TcpSpec.Shell) :
     Machines.WakeRefines
-      (Tcp.Insts.Fictionet_coreWake SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+      (TcpConnection.Insts.Fictionet_coreWake SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
         W.asRef W.asMut W.clone W.services)
       (machine W start).wake (RelOver W) := by
   intro s a rel
-  show Tcp.Insts.Fictionet_coreWake.wake W.asRef W.asMut W.clone W.services s =
+  show TcpConnection.Insts.Fictionet_coreWake.wake W.asRef W.asMut W.clone W.services s =
     ok (TcpSpec.wake TcpSpec.engineReserve a.1)
-  unfold Tcp.Insts.Fictionet_coreWake.wake Tcp.wake_at TcpSpec.wake
+  unfold TcpConnection.Insts.Fictionet_coreWake.wake TcpConnection.wake_at TcpSpec.wake
   obtain ⟨b, hb, hiff⟩ := work_room_spec W s a.1 rel
   simp only [hb, bind_ok]
   by_cases room : a.1.engine.WorkRoom TcpSpec.engineReserve

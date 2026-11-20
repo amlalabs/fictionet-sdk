@@ -33,7 +33,7 @@ theorem wire_previous (x : U64) (p : Int) (h : spos x p) :
 
 /-- Build the text-free keep-alive probe. -/
 theorem keep_probe_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (scale : t.receiveScale ≤ 14) :
     ∃ seg, (do
         let i ← control.wire (core.num.U64.wrapping_sub s.tcb.snd_next 1#u64)
@@ -70,7 +70,7 @@ theorem keep_probe_spec (W : World B S)
     simp [half]
 
 theorem keep_probe_built (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (seg : types.Segment B)
     (h : (do
       let i ← control.wire (core.num.U64.wrapping_sub s.tcb.snd_next 1#u64)
@@ -92,11 +92,11 @@ theorem keep_probe_built (W : World B S)
 /-- RFC 9293 section 3.8.4: repeated failures terminate the connection;
 otherwise increment the count, restart KEEP and send one probe. -/
 theorem send_keep_alive_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (scale : t.receiveScale ≤ 14) (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63)
     (hc : choice s.choice = c) :
-    ∃ s', rules.Tcp.send_keep_alive W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.send_keep_alive W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.sendKeepAlive t c).1 [] (TcpSpec.sendKeepAlive t c).2 := by
   have r := mid.body.tcb
   have limit : (s.tcb.keep_limit ≤ s.tcb.keep_probes) ↔ t.keepLimit ≤ t.keepProbes := by
@@ -105,7 +105,7 @@ theorem send_keep_alive_mid (W : World B S)
   by_cases full : t.keepLimit ≤ t.keepProbes
   · obtain ⟨s', h, m⟩ := flush_then_mid W mid rcvBound (.Error .Timeout) .Reset
     refine ⟨s', ?_, ?_⟩
-    · simpa only [rules.Tcp.send_keep_alive, limit, full, ↓reduceIte, rules.Tcp.fail] using h
+    · simpa only [rules.TcpConnection.send_keep_alive, limit, full, ↓reduceIte, rules.TcpConnection.fail] using h
     · simpa only [TcpSpec.sendKeepAlive, full, ↓reduceIte, notice, error] using m
   · have less : s.tcb.keep_probes.val < s.tcb.keep_limit.val := by
       rw [r.keepProbes, r.keepLimit]; omega
@@ -146,10 +146,10 @@ theorem send_keep_alive_mid (W : World B S)
     obtain ⟨s', hemit, -, m'⟩ := emit_mid W m seg (by simp)
       (keep_probe_built W { s with tcb := tc } seg hseg)
     refine ⟨s', ?_, ?_⟩
-    · unfold rules.Tcp.send_keep_alive
+    · unfold rules.TcpConnection.send_keep_alive
       simp only [limit, full, ↓reduceIte, hcount, hat, htt, bind_ok, lift]
       have emitted := congrArg (fun result => Aeneas.Std.bind result
-        (fun probe => rules.Tcp.emit W.asRef W.asMut W.clone W.services
+        (fun probe => rules.TcpConnection.emit W.asRef W.asMut W.clone W.services
           { s with tcb := tc } probe)) hseg
       simpa only [Aeneas.Std.bind_assoc, bind_ok, hemit] using emitted
     · have byte : c.keepAliveByte = none := by rw [← hc]; rfl
@@ -161,7 +161,7 @@ theorem send_keep_alive_mid (W : World B S)
 
 /-- The KEEP arm, after every earlier test of `poll` fails. -/
 theorem poll_keep_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (scale : t.receiveScale ≤ 14) (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63)
     (hc : choice s.choice = c)
@@ -174,7 +174,7 @@ theorem poll_keep_mid (W : World B S)
     (probe : ¬ (TcpSpec.persisting t = true ∧ TcpSpec.due t.now t.probeAt = true))
     (override : TcpSpec.due t.now t.overrideAt = false)
     (fires : TcpSpec.keepAliveEligible t = true ∧ TcpSpec.due t.now t.keepAt = true) :
-    ∃ s', rules.Tcp.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.poll W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.poll t c).1 [] (TcpSpec.poll t c).2 := by
   have r := mid.body.tcb
   have clock := mid.body.clock
@@ -201,7 +201,7 @@ theorem poll_keep_mid (W : World B S)
 
 /-- With no due arm, both engines keep the TCB and emit nothing. -/
 theorem poll_idle_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (pending : ¬ (t.state = .pending ∧ TcpSpec.due t.now t.pendingUntil = true))
     (application : TcpSpec.due t.now t.applicationDeadline = false)
@@ -212,7 +212,7 @@ theorem poll_idle_mid (W : World B S)
     (probe : ¬ (TcpSpec.persisting t = true ∧ TcpSpec.due t.now t.probeAt = true))
     (override : TcpSpec.due t.now t.overrideAt = false)
     (keep : ¬ (TcpSpec.keepAliveEligible t = true ∧ TcpSpec.due t.now t.keepAt = true)) :
-    rules.Tcp.poll W.asRef W.asMut W.clone W.services s = ok s ∧
+    rules.TcpConnection.poll W.asRef W.asMut W.clone W.services s = ok s ∧
       TcpSpec.poll t c = (t, []) ∧
       Mid W s a (TcpSpec.poll t c).1 [] (TcpSpec.poll t c).2 := by
   have r := mid.body.tcb

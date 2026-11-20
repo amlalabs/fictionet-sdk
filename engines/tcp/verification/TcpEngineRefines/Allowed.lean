@@ -101,7 +101,7 @@ theorem config_iff (W : World B S) (IPQ USERQ SENT : Usize) (c : Config) (st : S
 
 #print axioms config_iff
 
-/-- `Tcp::new`'s check, both ways: `valid` returns, and answers true exactly
+/-- `TcpConnection::new`'s check, both ways: `valid` returns, and answers true exactly
 when the machine's start is a configuration the spec allows, its queues
 hold the engine's reserves, and the engine's storage holds it. A refusal
 is the negation of all of that. -/

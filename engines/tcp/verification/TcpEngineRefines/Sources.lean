@@ -23,9 +23,9 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-- One pull of the application's notices is the machine's `upOut.give`
 of the spec queue's head, and keeps `Rel`. -/
-theorem up_rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+theorem up_rel (W : World B S) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a : TcpSpec.Shell) (rel : Rel W s a) :
-    ∃ o s', Tcp.Insts.Fictionet_coreSourceUpNotice.next W.asRef W.asMut W.clone W.services s =
+    ∃ o s', TcpConnection.Insts.Fictionet_coreSourceUpNotice.next W.asRef W.asMut W.clone W.services s =
         ok (o, s') ∧ o.map (notice W.view) = a.engine.userQueue.head? ∧
       ∃ a', TcpSpec.upOut.give a (o.map (notice W.view)) a' ∧ Rel W s' a' := by
   obtain ⟨xs, held, queue⟩ := rel.outlets.user
@@ -49,9 +49,9 @@ theorem up_rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORD
 
 /-- One pull of the requests for IP is the machine's `downOut.give` of the
 spec queue's head, and keeps `Rel`. -/
-theorem down_rel (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+theorem down_rel (W : World B S) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a : TcpSpec.Shell) (rel : Rel W s a) :
-    ∃ o s', Tcp.Insts.Fictionet_coreSourceDownIpOutput.next W.asRef W.asMut W.clone W.services s =
+    ∃ o s', TcpConnection.Insts.Fictionet_coreSourceDownIpOutput.next W.asRef W.asMut W.clone W.services s =
         ok (o, s') ∧ o.map (ipOutput W.view W.pair) = a.engine.ipQueue.head? ∧
       ∃ a', TcpSpec.downOut.give a (o.map (ipOutput W.view W.pair)) a' ∧ Rel W s' a' := by
   obtain ⟨xs, held, queue⟩ := rel.outlets.ip

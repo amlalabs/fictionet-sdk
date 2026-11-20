@@ -2,7 +2,7 @@ import TcpEngineRefines.Trunk
 
 /-! # A timer row falls due (RFC 9293 sections 3.8.1 and 3.10.8)
 
-`due_spec`: `Tcp::due row` is the spec's `due now d` for the deadline `d`
+`due_spec`: `TcpConnection::due row` is the spec's `due now d` for the deadline `d`
 the row stores. A stored deadline stops at `far`; below the horizon that
 changes no answer (`stored_due`). `poll` asks it of each row in order.
 -/
@@ -14,16 +14,16 @@ namespace TcpEngineRefines
 
 variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
 
-/-- `Tcp::due row` is the spec's `due` of the deadline the row stores. -/
+/-- `TcpConnection::due row` is the spec's `due` of the deadline the row stores. -/
 theorem due_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (clock : t.now < TcpSpec.horizon) (k : Usize) {d : Option TcpSpec.Tick}
     (hk : storedRow (row s.tcb k.val) d) :
-    rules.Tcp.due W.asRef W.asMut W.clone W.services s k = ok (TcpSpec.due t.now d) := by
+    rules.TcpConnection.due W.asRef W.asMut W.clone W.services s k = ok (TcpSpec.due t.now d) := by
   obtain ⟨o, ho, hov⟩ := deadline_spec s.tcb k
   unfold storedRow at hk
   rw [← stored_due t.now clock d, ← hk, ← hov]
-  unfold rules.Tcp.due
+  unfold rules.TcpConnection.due
   rw [ho, bind_ok]
   cases o with
   | none => rfl

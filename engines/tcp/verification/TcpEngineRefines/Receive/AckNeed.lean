@@ -22,10 +22,10 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 need, `acknowledge` returns normally and the engine after it is the spec
 TCB after it, with the ACK it sends staged. -/
 theorem acknowledge_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (pos : Positions t) (room : fx.length < 24) (need : rules.AckNeed) :
-    ∃ s', rules.Tcp.acknowledge W.asRef W.asMut W.clone W.services s need = ok s' ∧
+    ∃ s', rules.TcpConnection.acknowledge W.asRef W.asMut W.clone W.services s need = ok s' ∧
       Mid W s' a (TcpSpec.acknowledge t (choice s.choice) (ackNeed need)).1 rel
         (fx ++ (TcpSpec.acknowledge t (choice s.choice) (ackNeed need)).2) := by
   have r := mid.body.tcb
@@ -38,7 +38,7 @@ theorem acknowledge_mid (W : World B S)
   | Immediate =>
     exact ⟨sa, hsa, msa⟩
   | Delayable =>
-    unfold rules.Tcp.acknowledge
+    unfold rules.TcpConnection.acknowledge
     cases hd : s.choice.ack_delay with
     | none =>
       have e : (choice s.choice).ackDelay = none := by simp [choice, hd]

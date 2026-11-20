@@ -60,9 +60,9 @@ theorem deadline_spec (tc : control.Tcb) (k : Usize) :
 
 /-- The translated `before` takes the snapshot `finalize` reads. -/
 theorem before_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
     (body : Body W s t) :
-    ∃ b, rules.Tcp.before W.asRef W.asMut W.clone W.services s = ok b ∧
+    ∃ b, rules.TcpConnection.before W.asRef W.asMut W.clone W.services s = ok b ∧
       ∃ base text, RangesView W s.ranges base text ∧
         SentView s.sent base text t.outstanding (liveStamps t) ∧ BeforeRel base text b t := by
   have r := body.tcb
@@ -70,7 +70,7 @@ theorem before_spec (W : World B S)
   obtain ⟨o, ho, hov⟩ := deadline_spec s.tcb control.PROBE
   have probe := r.probe
   unfold storedRow at probe
-  unfold rules.Tcp.before
+  unfold rules.TcpConnection.before
   rw [ho, bind_ok, front_spec s.sent view.head, bind_ok]
   refine ⟨_, rfl, base, text, ranges, view, ⟨r.state, r.sndUna, r.sndNext, r.sndWindow,
     r.userDeadline, ?_, ?_,
@@ -88,7 +88,7 @@ theorem before_spec (W : World B S)
 advice and the CWR mark (`advised`, `adviceFx`), `finishEffects` of the
 result, and the timers of the rest (`finalizeRest`). `finalize_split`
 proves the spec function is exactly this composition. The Rust runs the
-same three parts (`Tcp::advise`, `finish_effects`, `timers`). -/
+same three parts (`TcpConnection::advise`, `finish_effects`, `timers`). -/
 
 /-- RFC 9293 section 3.8.3 (R1): `finalize` advises IP after a
 retransmission of the head entry once it has been sent R1 times. -/
@@ -200,7 +200,7 @@ spec TCB of the machine state, nothing released and nothing staged. The
 second part (`releasing = 0`) is the `quiet` premise of `hold_release_mid`
 and `finish_batch_core`. -/
 theorem Rel.mid {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     (rel : Rel W s a) : Mid W s a a.engine.tcb [] [] ∧ s.releasing.val = 0 := by
   have o := rel.outlets
   have f := rel.frame
@@ -240,10 +240,10 @@ theorem take_set_succ {α : Type} (l : List α) (i : Nat) (v : α) (lt : i < l.l
 
 /-- `push_fx` with room stages `x` after the effects staged so far. -/
 theorem push_fx_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (x : rules.Fx B)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (x : rules.Fx B)
     (lt : s.fx_len.val < 24) :
     ∃ l : Usize, l.val = s.fx_len.val + 1 ∧
-      rules.Tcp.push_fx W.asRef W.asMut W.clone W.services s x =
+      rules.TcpConnection.push_fx W.asRef W.asMut W.clone W.services s x =
         ok { s with fx := s.fx.set s.fx_len (some x), fx_len := l } := by
   have len : s.fx.length = 24 := by simp [s.fx.property]
   have h : s.fx_len < rules.FX := by unfold rules.FX; scalar_tac
@@ -251,7 +251,7 @@ theorem push_fx_spec (W : World B S)
   obtain ⟨l, hl, hlv⟩ := TableProofs.ok_of_spec (Usize.add_spec (x := s.fx_len) (y := 1#usize)
     (by scalar_tac))
   refine ⟨l, by rw [hlv]; rfl, ?_⟩
-  unfold rules.Tcp.push_fx
+  unfold rules.TcpConnection.push_fx
   obtain ⟨⟨o, back⟩, hm, -, hb⟩ := TableProofs.ok_of_spec
     (Array.index_mut_usize_spec s.fx s.fx_len (by rw [len]; exact lt))
   obtain ⟨a1, ha1, ha1v⟩ := TableProofs.ok_of_spec
@@ -282,10 +282,10 @@ theorem taken_set {α : Type} {N : Usize} (a : Array (Option α) N) (len l : Usi
 
 /-- The relation in the middle of an event keeps across a push with room. -/
 theorem push_fx_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) (x : rules.Fx B)
     (room : fx.length < 24) (built : ∀ p, x = rules.Fx.Segment p → Built W.view p) :
-    ∃ s', rules.Tcp.push_fx W.asRef W.asMut W.clone W.services s x = ok s' ∧
+    ∃ s', rules.TcpConnection.push_fx W.asRef W.asMut W.clone W.services s x = ok s' ∧
       s'.tcb = s.tcb ∧ Mid W s' a t rel (fx ++ [effect W.view x]) := by
   obtain ⟨le, full, hfx, exactFx⟩ := mid.staged
   have flen : fx.length = s.fx_len.val := by
@@ -314,7 +314,7 @@ theorem push_fx_mid (W : World B S)
       owed := mid.owed }
 
 
-/-! ## The advice (`Tcp::advise`) -/
+/-! ## The advice (`TcpConnection::advise`) -/
 
 theorem opt_forall₂ {α β : Type} {R : α → β → Prop} {o : Option α} {p : Option β}
     (h : List.Forall₂ R o.toList p.toList) :
@@ -329,14 +329,14 @@ def countOf (t : TcpSpec.Tcb) : Nat :=
 /-- RFC 6298 section 5: the translated `head_counts` is `TcpSpec.resent`
 and the head's retransmission counts after and before the event. -/
 theorem head_counts_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t t0 : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} {base : Int} {text : List UInt8}
     {b : rules.Before} (mid : Mid W s a t rel fx) (before : BeforeRel base text b t0) :
-    ∃ c oc : U64, rules.Tcp.head_counts W.asRef W.asMut W.clone W.services s b =
+    ∃ c oc : U64, rules.TcpConnection.head_counts W.asRef W.asMut W.clone W.services s b =
         ok ⟨TcpSpec.resent t0 t, c, oc⟩ ∧ c.val = countOf t ∧ oc.val = countOf t0 := by
   obtain ⟨base1, text1, -, view, -⟩ := mid.body.send
   have hf := front_spec s.sent view.head
-  unfold rules.Tcp.head_counts
+  unfold rules.TcpConnection.head_counts
   rw [hf, bind_ok]
   rcases opt_forall₂ (forall₂_head view.entries) with ⟨he, ht⟩ | ⟨e, x, he, ht, rx⟩ <;>
     rcases opt_forall₂ before.head with ⟨hb, ht0⟩ | ⟨e0, x0, hb, ht0, rx0⟩
@@ -373,14 +373,14 @@ theorem head_counts_spec (W : World B S)
 /-- The staged advice: with room for two effects, the translated R1 advice
 is `adviceFx`, and the TCB is unchanged. -/
 theorem advice_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t t0 : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) (c oc : U64)
     (hc : c.val = countOf t) (hoc : oc.val = countOf t0) (room : fx.length + 2 ≤ 24) :
     ∃ s1, (if TcpSpec.resent t0 t && decide (s.tcb.r1 ≤ c) then
         do
-        let s2 ← rules.Tcp.push_fx W.asRef W.asMut W.clone W.services s rules.Fx.NegativeAdvice
+        let s2 ← rules.TcpConnection.push_fx W.asRef W.asMut W.clone W.services s rules.Fx.NegativeAdvice
         if decide (oc < s2.tcb.r1) && s2.tcb.report_delivery then
-          rules.Tcp.tell W.asRef W.asMut W.clone W.services s2 types.Notice.DeliveryProblem
+          rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s2 types.Notice.DeliveryProblem
         else ok s2
       else ok s) = ok s1 ∧ s1.tcb = s.tcb ∧ Mid W s1 a t rel (fx ++ adviceFx t0 t) := by
   have r1 := mid.body.tcb.r1
@@ -407,7 +407,7 @@ theorem advice_mid (W : World B S)
       obtain ⟨s3, h3, t3, m3⟩ := push_fx_mid W m2 (rules.Fx.Notice types.Notice.DeliveryProblem)
         (by simp only [List.length_append, List.length_singleton]; omega)
         (by intro p h; cases h)
-      refine ⟨s3, by unfold rules.Tcp.tell; exact h3, by rw [t3, t2], ?_⟩
+      refine ⟨s3, by unfold rules.TcpConnection.tell; exact h3, by rw [t3, t2], ?_⟩
       have e : adviceFx t0 t = [.negativeAdvice, .deliveryProblem] := by
         unfold adviceFx adviceIp adviceUser
         simp only [ha, ↓reduceIte, Bool.true_and]
@@ -444,11 +444,11 @@ The room premise is over the staged effects only (`fx` is the `fx` array,
 number at most 14 (`TcpSpec.core_room`), so two more always fit. It is
 not `effects_bound`, which counts the deferred segments in. -/
 theorem advise_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t t0 : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} {base : Int} {text : List UInt8}
     {b : rules.Before} (mid : Mid W s a t rel fx) (before : BeforeRel base text b t0)
     (room : fx.length + 2 ≤ 24) :
-    ∃ s', rules.Tcp.advise W.asRef W.asMut W.clone W.services s b =
+    ∃ s', rules.TcpConnection.advise W.asRef W.asMut W.clone W.services s b =
         ok (TcpSpec.resent t0 t, s') ∧ Mid W s' a (advised t0 t) rel (fx ++ adviceFx t0 t) := by
   obtain ⟨c, oc, hh, hc, hoc⟩ := head_counts_spec W mid before
   obtain ⟨s1, h1, t1, m1⟩ := advice_mid W mid c oc hc hoc room
@@ -461,16 +461,16 @@ theorem advise_spec (W : World B S)
     rw [ecn, decide_eq_decide.mpr (show s1.tcb.congestion.cwnd < b.cwnd ↔
       t.congestion.cwnd < t0.congestion.cwnd by rw [← cw, ← before.cwnd]; exact Iff.rfl)]
   -- The translated `advise`, up to its last test.
-  have run : ∀ (k : Bool × Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER),
+  have run : ∀ (k : Bool × TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER),
       (if (s1.tcb.ecn_active && decide (s1.tcb.congestion.cwnd < b.cwnd)) = true then
         do
         let i ← control.max64 s1.tcb.snd_next s1.tcb.congestion_end
         ok (TcpSpec.resent t0 t,
           { s1 with tcb := { s1.tcb with cwr_pending := true, congestion_end := i } })
       else ok (TcpSpec.resent t0 t, s1)) = ok k →
-      rules.Tcp.advise W.asRef W.asMut W.clone W.services s b = ok k := by
+      rules.TcpConnection.advise W.asRef W.asMut W.clone W.services s b = ok k := by
     intro k hk
-    unfold rules.Tcp.advise
+    unfold rules.TcpConnection.advise
     simp only [hh, bind_ok]
     rw [h1, bind_ok]
     exact hk

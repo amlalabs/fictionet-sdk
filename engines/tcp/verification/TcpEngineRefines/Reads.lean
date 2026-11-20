@@ -5,7 +5,7 @@ import Stack
 
 Round 3A of the TCP completion plan (step 4). Each theorem is one field of
 core's `Machines.Refines (layer W) (machine W start) (RelOver W)`, stated
-for the translated trait instance of `Tcp` (lib.rs) and the machine
+for the translated trait instance of `TcpConnection` (lib.rs) and the machine
 `machine W start` (`TcpSpec.shell` over the Rust items), with no premise
 but the relation:
 
@@ -37,14 +37,14 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 machine holds a result for it. -/
 theorem holds_up (W : World B S) (start : TcpSpec.Shell) :
     Machines.HoldsRefines
-      (Tcp.Insts.Fictionet_coreHoldsUpNotice SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+      (TcpConnection.Insts.Fictionet_coreHoldsUpNotice SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
         DEFER W.asRef W.asMut W.clone W.services)
       (machine W start).up (RelOver W) := by
   intro s a rel
   obtain ⟨xs, held, queue⟩ := rel.outlets.user
   refine ⟨!decide (xs = []), ?_, ?_⟩
-  · show Tcp.Insts.Fictionet_coreHoldsUpNotice.holds W.asRef W.asMut W.clone W.services s = _
-    unfold Tcp.Insts.Fictionet_coreHoldsUpNotice.holds
+  · show TcpConnection.Insts.Fictionet_coreHoldsUpNotice.holds W.asRef W.asMut W.clone W.services s = _
+    unfold TcpConnection.Insts.Fictionet_coreHoldsUpNotice.holds
     rw [QueueProofs.is_empty_spec s.user xs held]
     simp only [bind_ok]; cases decide (xs = []) <;> rfl
   · show (!decide (xs = [])) = true ↔ a.1.engine.userQueue ≠ []
@@ -55,14 +55,14 @@ theorem holds_up (W : World B S) (start : TcpSpec.Shell) :
 request for IP. -/
 theorem holds_down (W : World B S) (start : TcpSpec.Shell) :
     Machines.HoldsRefines
-      (Tcp.Insts.Fictionet_coreHoldsDownIpOutput SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+      (TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
         DEFER W.asRef W.asMut W.clone W.services)
       (machine W start).down (RelOver W) := by
   intro s a rel
   obtain ⟨xs, held, queue⟩ := rel.outlets.ip
   refine ⟨!decide (xs = []), ?_, ?_⟩
-  · show Tcp.Insts.Fictionet_coreHoldsDownIpOutput.holds W.asRef W.asMut W.clone W.services s = _
-    unfold Tcp.Insts.Fictionet_coreHoldsDownIpOutput.holds
+  · show TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput.holds W.asRef W.asMut W.clone W.services s = _
+    unfold TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput.holds
     rw [QueueProofs.is_empty_spec s.ip xs held]
     simp only [bind_ok]; cases decide (xs = []) <;> rfl
   · show (!decide (xs = [])) = true ↔ a.1.engine.ipQueue ≠ []
@@ -73,7 +73,7 @@ theorem holds_down (W : World B S) (start : TcpSpec.Shell) :
 of its queue's head, and keeps `RelOver`. -/
 theorem up (W : World B S) (start : TcpSpec.Shell) :
     Machines.SourceRefines
-      (Tcp.Insts.Fictionet_coreSourceUpNotice SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+      (TcpConnection.Insts.Fictionet_coreSourceUpNotice SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
         DEFER W.asRef W.asMut W.clone W.services)
       (machine W start).up (RelOver W) := by
   refine ⟨?_, Machines.ready_default rfl rfl⟩
@@ -85,7 +85,7 @@ theorem up (W : World B S) (start : TcpSpec.Shell) :
 queue's head, and keeps `RelOver`. -/
 theorem down (W : World B S) (start : TcpSpec.Shell) :
     Machines.SourceRefines
-      (Tcp.Insts.Fictionet_coreSourceDownIpOutput SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+      (TcpConnection.Insts.Fictionet_coreSourceDownIpOutput SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
         DEFER W.asRef W.asMut W.clone W.services)
       (machine W start).down (RelOver W) := by
   refine ⟨?_, Machines.ready_default rfl rfl⟩
@@ -176,13 +176,13 @@ theorem spent_spec (t : control.Tcb) (e : TcpSpec.Engine) (r : TcbRel t e.tcb) :
   simp only [TcpSpec.Engine.WordsSpent, TcpSpec.horizon, Bool.or_eq_true, decide_eq_true_eq]
   constructor <;> intro x <;> scalar_tac
 
-/-- `Tcp::spent` is `Engine.Spent` of the related spec engine: the TCB's
+/-- `TcpConnection::spent` is `Engine.Spent` of the related spec engine: the TCB's
 words (`spent_spec`), or the head entry's transmission count, which the
 relation holds exactly (`SentRel.transmissions`). -/
 theorem tcp_spent_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (e : TcpSpec.Engine)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (e : TcpSpec.Engine)
     (body : Body W s e.tcb) :
-    ∃ b, Tcp.spent W.asRef W.asMut W.clone W.services s = ok b ∧ (b = true ↔ e.Spent) := by
+    ∃ b, TcpConnection.spent W.asRef W.asMut W.clone W.services s = ok b ∧ (b = true ↔ e.Spent) := by
   obtain ⟨w, hw, hwv⟩ := TableProofs.ok_of_spec (spent_spec s.tcb e body.tcb)
   obtain ⟨base, text, -, sv, -⟩ := body.send
   obtain ⟨h, eh, hv⟩ := TableProofs.ok_of_spec horizon_spec
@@ -190,7 +190,7 @@ theorem tcp_spent_spec (W : World B S)
   have cv : (4294967296#u64 : U64).val = 2 ^ 32 := rfl
   have hrel := sv.entries
   rw [TcpSpec.Engine.spent_iff, ← hwv]
-  unfold Tcp.spent
+  unfold TcpConnection.spent
   rw [front_spec s.sent sv.head, bind_ok]
   cases hq : ringEntries s.sent with
   | nil =>
@@ -215,17 +215,17 @@ theorem tcp_spent_spec (W : World B S)
       decide_eq_true_eq, Bool.or_eq_true]
     rw [hge]
 
-/-- `refresh_cached` stores `Tcp::spent` and changes nothing else: the
+/-- `refresh_cached` stores `TcpConnection::spent` and changes nothing else: the
 stored value answers `Engine.Spent` of any spec engine whose TCB the
 engine's state is (`tcp_spent_spec`). -/
 theorem refresh_cached_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (e : TcpSpec.Engine)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (e : TcpSpec.Engine)
     (body : Body W s e.tcb) :
-    ∃ b, Tcp.refresh_cached W.asRef W.asMut W.clone W.services s =
+    ∃ b, TcpConnection.refresh_cached W.asRef W.asMut W.clone W.services s =
         ok { s with spent_cached := b } ∧ (b = true ↔ e.Spent) := by
   obtain ⟨b, hb, hiff⟩ := tcp_spent_spec W s e body
   refine ⟨b, ?_, hiff⟩
-  unfold Tcp.refresh_cached
+  unfold TcpConnection.refresh_cached
   simp only [hb, bind_ok]
 
 /-- A `usize` has 32 or 64 bits. -/
@@ -235,9 +235,9 @@ theorem usize_lt (x : Usize) : x.val < 2 ^ 64 := by
   rcases System.Platform.numBits_eq with hn | hn <;> rw [e, hn] at h <;> omega
 
 /-- `free` is `Engine.Free` of the related machine state. -/
-theorem free_spec (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+theorem free_spec (W : World B S) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a : TcpSpec.Shell) (rel : Rel W s a) (n m : Usize) :
-    Tcp.free W.asRef W.asMut W.clone W.services s n m ⦃ r => (r = true ↔ a.engine.Free n.val m.val) ⦄ := by
+    TcpConnection.free W.asRef W.asMut W.clone W.services s n m ⦃ r => (r = true ↔ a.engine.Free n.val m.val) ⦄ := by
   obtain ⟨xs, hx, qx⟩ := rel.outlets.ip
   obtain ⟨ys, hy, qy⟩ := rel.outlets.user
   have dl := taken_length s.deferred s.deferred_len rel.body.deferredLen (rel.body.deferredFull rel.idle.2)
@@ -261,7 +261,7 @@ theorem free_spec (W : World B S) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_W
   have u4 := usize_lt n
   have u5 := usize_lt s.user.len
   have u6 := usize_lt m
-  unfold Tcp.free fictionet_core.queue.Queue.impl.len
+  unfold TcpConnection.free fictionet_core.queue.Queue.impl.len
   step*
   simp only [TcpSpec.Engine.Free, Bool.and_eq_true, decide_eq_true_eq]
   have cI := c IPQ
@@ -281,14 +281,14 @@ theorem user_room_spec : USER_ROOM ⦃ r => r.val = 24 ⦄ := by
 /-- `output_room` is room for the step's polls and its input
 (`Engine.Room engineReserve`). -/
 theorem output_room_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (rel : Rel W s a) :
-    Tcp.output_room W.asRef W.asMut W.clone W.services s ⦃ r =>
+    TcpConnection.output_room W.asRef W.asMut W.clone W.services s ⦃ r =>
       (r = true ↔ a.engine.Room TcpSpec.engineReserve) ⦄ := by
   obtain ⟨i, hi, iv⟩ := TableProofs.ok_of_spec ip_room_spec
   obtain ⟨u, hu, uv⟩ := TableProofs.ok_of_spec user_room_spec
   obtain ⟨r, hr, rv⟩ := TableProofs.ok_of_spec (free_spec W s a rel i u)
-  unfold Tcp.output_room
+  unfold TcpConnection.output_room
   simp only [hi, hu, bind_ok, hr, WP.spec_ok]
   rw [rv, iv, uv]
   rfl
@@ -297,15 +297,15 @@ theorem output_room_spec (W : World B S)
 `roomBelow`: not spent, and room for the step's polls and its input. -/
 theorem room_below_spec (W : World B S) (start : TcpSpec.Shell) :
     Machines.RoomRefines
-      (Tcp.Insts.Fictionet_coreRoomUpBelow SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+      (TcpConnection.Insts.Fictionet_coreRoomUpBelow SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
         W.asRef W.asMut W.clone W.services)
       (machine W start).roomBelow (RelOver W) := by
   intro s a rel
   have hiff := rel.cached.spent
   obtain ⟨o, ho, hov⟩ := TableProofs.ok_of_spec (output_room_spec W s a.1 rel)
   refine ⟨(!s.spent_cached) && o, ?_, ?_⟩
-  · show Tcp.room_below W.asRef W.asMut W.clone W.services s = _
-    unfold Tcp.room_below
+  · show TcpConnection.room_below W.asRef W.asMut W.clone W.services s = _
+    unfold TcpConnection.room_below
     simp only [ho, bind_ok]
     rfl
   · generalize s.spent_cached = b at hiff ⊢
@@ -317,7 +317,7 @@ theorem room_below_spec (W : World B S) (start : TcpSpec.Shell) :
 spent, no batch pending, and room for the step's polls and its input. -/
 theorem room_above_spec (W : World B S) (start : TcpSpec.Shell) :
     Machines.RoomRefines
-      (Tcp.Insts.Fictionet_coreRoomDownCommand SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+      (TcpConnection.Insts.Fictionet_coreRoomDownCommand SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
         DEFER W.asRef W.asMut W.clone W.services)
       (machine W start).roomAbove (RelOver W) := by
   intro s a rel
@@ -325,8 +325,8 @@ theorem room_above_spec (W : World B S) (start : TcpSpec.Shell) :
   obtain ⟨o, ho, hov⟩ := TableProofs.ok_of_spec (output_room_spec W s a.1 rel)
   have bp := rel.body.tcb.batchPending
   refine ⟨((!s.spent_cached) && !s.tcb.batch_pending) && o, ?_, ?_⟩
-  · show Tcp.room_above W.asRef W.asMut W.clone W.services s = _
-    unfold Tcp.room_above
+  · show TcpConnection.room_above W.asRef W.asMut W.clone W.services s = _
+    unfold TcpConnection.room_above
     simp only [ho, bind_ok]
     rfl
   · generalize s.spent_cached = b at hiff ⊢

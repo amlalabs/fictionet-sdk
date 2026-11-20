@@ -18,7 +18,7 @@ Every caller passes `State::Closed`. The event has released nothing yet
 
 Premises: the receive bound (RCV.NXT below `2^63` as a receive position,
 the bound fork B and `rcv_lift_rpos_spec` use) and `RECV < 2^32`, which
-`Tcp::new` checks (`src/lib.rs`, the storage check). Together they give
+`TcpConnection::new` checks (`src/lib.rs`, the storage check). Together they give
 the window room to restart at RCV.NXT (`Shape.room`).
 -/
 
@@ -31,17 +31,17 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-- `clear_deferred`'s loop changes only the deferred slots. -/
 theorem clear_deferred_loop_spec
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (i : Usize) :
-    ∃ d, rules.Tcp.clear_deferred_loop s i = ok { s with deferred := d } := by
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (i : Usize) :
+    ∃ d, rules.TcpConnection.clear_deferred_loop s i = ok { s with deferred := d } := by
   generalize hn : DEFER.val - i.val = n
   induction n generalizing s i with
   | zero =>
-    unfold rules.Tcp.clear_deferred_loop
+    unfold rules.TcpConnection.clear_deferred_loop
     have hi : ¬ i < DEFER := by scalar_tac
     simp only [hi, ↓reduceIte]
     exact ⟨s.deferred, rfl⟩
   | succ n ih =>
-    unfold rules.Tcp.clear_deferred_loop
+    unfold rules.TcpConnection.clear_deferred_loop
     have hi : i < DEFER := by scalar_tac
     simp only [hi, ↓reduceIte]
     have hlen : i.val < s.deferred.length := by
@@ -58,16 +58,16 @@ theorem clear_deferred_loop_spec
 /-- `clear_deferred` empties the deferred segments and changes nothing
 else. -/
 theorem clear_deferred_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-    ∃ d, rules.Tcp.clear_deferred W.asRef W.asMut W.clone W.services s =
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
+    ∃ d, rules.TcpConnection.clear_deferred W.asRef W.asMut W.clone W.services s =
       ok { s with deferred := d, deferred_len := 0#usize } := by
   obtain ⟨d, hd⟩ := clear_deferred_loop_spec s 0#usize
-  exact ⟨d, by unfold rules.Tcp.clear_deferred; rw [hd, bind_ok]⟩
+  exact ⟨d, by unfold rules.TcpConnection.clear_deferred; rw [hd, bind_ok]⟩
 
 /-- With nothing released, no deferred slot is being released: the
 released slots are full, so a positive count would release something. -/
 theorem Mid.releasing_zero {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx) :
     s.releasing.val = 0 := by
   rcases mid.releasing with h | h
@@ -84,10 +84,10 @@ theorem Mid.releasing_zero {W : World B S}
 /-- RFC 9293 sections 3.5.3, 3.10.5 and 3.10.8: `flush(State::Closed)` is
 the spec's `flush`. -/
 theorem flush_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) :
-    ∃ s', rules.Tcp.flush W.asRef W.asMut W.clone W.services s .Closed = ok s' ∧
+    ∃ s', rules.TcpConnection.flush W.asRef W.asMut W.clone W.services s .Closed = ok s' ∧
       Mid W s' a (TcpSpec.flush t) [] fx := by
   have recv := mid.frame.recv
   have idle := mid.releasing_zero
@@ -178,7 +178,7 @@ theorem flush_mid (W : World B S)
       retained_syn := none
       deferred := d
       deferred_len := 0#usize }, ?_, ?_⟩
-  · unfold rules.Tcp.flush
+  · unfold rules.TcpConnection.flush
     rw [← hx]
     have hwx : receive.Window.reset s.window x.rcv_next = ok wn := by
       rw [show x.rcv_next = s.tcb.rcv_next by rw [hx]]; exact hwn
@@ -266,10 +266,10 @@ theorem flush_mid (W : World B S)
 connection ends its incarnation and stays quiet for one MSL (two minutes,
 section 3.4.2); the user is told the connection was reset. -/
 theorem recover_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] [])
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s .Recover =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s .Recover =
         ok ((TcpSpec.stepCore t c .recover).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c .recover).1 (TcpSpec.releasedBy t c .recover)
         (TcpSpec.stepCore t c .recover).2.1 := by
@@ -286,7 +286,7 @@ theorem recover_core (W : World B S)
   obtain ⟨s2, h2, -, m2⟩ := push_fx_mid W (mid_tcb m1 r' k (SendShape.keep k rfl))
     (.Notice .Reset) (by simp) (by intro p h; cases h)
   refine ⟨s2, ?_, ?_⟩
-  · simp only [rules.Tcp.command_core, rules.Tcp.recover, h1, hu, bind_ok, rules.Tcp.tell, h2,
+  · simp only [rules.TcpConnection.command_core, rules.TcpConnection.recover, h1, hu, bind_ok, rules.TcpConnection.tell, h2,
       TcpSpec.stepCore]
   · simp only [TcpSpec.stepCore, TcpSpec.releasedBy]
     exact m2

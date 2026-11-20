@@ -55,7 +55,7 @@ theorem SendShape.keepRecv {t t' : TcpSpec.Tcb} (k : KeepsRecv t t')
 receive window related to a spec TCB that keeps the rest of `Body`, given
 that the send side's shape keeps (`SendShape.keepRecv` for most edits). -/
 theorem mid_recv {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t t' : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} {tc : control.Tcb}
     {w : receive.Window RECV RECV_WORDS}
     (mid : Mid W s a t rel fx) (r : TcbRel tc t') (wv : WindowView w t') (k : KeepsRecv t t')

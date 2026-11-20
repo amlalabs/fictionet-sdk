@@ -9,9 +9,9 @@ public import FictionetEngineTcp.Groups.types_Error
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
-public import FictionetEngineTcp.Groups.rules_Tcp_clear_deferred_loop
-public import FictionetEngineTcp.Groups.rules_Tcp_fail
-public import FictionetEngineTcp.Groups.rules_Tcp_quiet
+public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
+public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
+public import FictionetEngineTcp.Groups.rules_TcpConnection_quiet
 public import FictionetEngineTcp.Groups.rules_syn_state
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -40,22 +40,23 @@ impl_def types.State.Insts.CoreCmpPartialEqState : core.cmp.PartialEq
     types.State.Insts.CoreCmpPartialEqState
 }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::accept]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::accept]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.accept
+def rules.TcpConnection.accept
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-  Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER))
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) :
+  Result (Bool × (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
+    USERQ DEFER))
   := do
   let b ←
-    rules.Tcp.quiet coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self
+    rules.TcpConnection.quiet coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
   if b
   then ok (false, self)
   else
@@ -66,7 +67,7 @@ def rules.Tcp.accept
     if b1
     then
       let self1 ←
-        rules.Tcp.fail coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self types.Error.Invalid
       ok (false, self1)
@@ -75,15 +76,15 @@ def rules.Tcp.accept
       match o with
       | none =>
         let self1 ←
-          rules.Tcp.flush coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             { self with retained_syn := o1 } types.State.Closed
         let self2 ←
-          rules.Tcp.fail coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             self1 types.Error.Invalid
         let self3 ←
-          rules.Tcp.tell coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             self2 types.Notice.Reset
         ok (false, self3)
@@ -92,7 +93,7 @@ def rules.Tcp.accept
           control.Tcb.set_deadline
             { self.tcb with state := types.State.Listen, passive := true }
             control.PENDING none
-        rules.Tcp.receive_segment coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.receive_segment coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           { self with tcb := t, retained_syn := o1 } syn false
 

@@ -167,7 +167,7 @@ theorem batch_rel (src : TcpSpec.IssSource) (pair : TcpSpec.SocketPair) :
       TcpSpec.ValidConfig a.engine.tcb ∧
       SameSettings a.engine.tcb
         (startOf (plainWorld src pair) 32#usize 32#usize 1#usize Witness.config).engine.tcb ∧
-      ∃ s', rules.Tcp.finish_batch (plainWorld src pair).asRef (plainWorld src pair).asMut
+      ∃ s', rules.TcpConnection.finish_batch (plainWorld src pair).asRef (plainWorld src pair).asMut
           (plainWorld src pair).clone (plainWorld src pair).services s = ok s' ∧
         Mid (plainWorld src pair) s' a (TcpSpec.stepCore a.engine.tcb a.choice .finishBatch).1
           (TcpSpec.releasedBy a.engine.tcb a.choice .finishBatch) [] ∧

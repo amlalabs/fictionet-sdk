@@ -50,18 +50,18 @@ theorem cast32_val (x : U64) (h : x.val < 2 ^ 32) : (UScalar.cast .U32 x : U32).
 segment starting at `w`: the probe size of the first outstanding entry
 starting there, or else the path MTU. -/
 theorem path_limit_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) {base : Int} {text : List UInt8}
     {live : List (UInt32 × TcpSpec.Tick × Int)} (v : SentView s.sent base text t.outstanding live)
     (rise : t.outstanding.Pairwise (fun a b => a.start < b.start))
     (probes : ∀ e ∈ t.outstanding, ∀ m, e.probeMtu = some m → m < 2 ^ 32)
     (mtu : t.pathMtu < 2 ^ 32) (w : U32) :
-    ∃ limit : U64, rules.Tcp.path_limit W.asRef W.asMut W.clone W.services s w = ok limit ∧
+    ∃ limit : U64, rules.TcpConnection.path_limit W.asRef W.asMut W.clone W.services s w = ok limit ∧
       limit.val = ((t.outstanding.find? (fun s => TcpSpec.wireSeq s.start == seq w)).bind
         (fun s => s.probeMtu)).getD t.pathMtu ∧ limit.val < 2 ^ 32 := by
   have pm : s.tcb.path_mtu.val = t.pathMtu := r.pathMtu
   obtain ⟨o, ho, hmatch⟩ := find_start_entry v rise w
-  unfold rules.Tcp.path_limit
+  unfold rules.TcpConnection.path_limit
   simp only [ho, bind_ok]
   cases o with
   | none =>
@@ -93,7 +93,7 @@ queue with a free place. It reads the TCB after the event (`TcbRel`), the
 before-event fields (`BeforeRel`) and the retransmission queue (`SentView`,
 starts rising). -/
 theorem queue_segment_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     {base0 base : Int} {text0 text : List UInt8} {b : rules.Before} {before t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (br : BeforeRel base0 text0 b before)
     {live : List (UInt32 × TcpSpec.Tick × Int)}
@@ -103,7 +103,7 @@ theorem queue_segment_spec (W : World B S)
     (p : types.Segment B) (exact : PayloadExact W.view p.payload)
     (mtu : t.pathMtu < 2 ^ 32)
     (probes : ∀ e ∈ t.outstanding, ∀ m, e.probeMtu = some m → m < 2 ^ 32) :
-    ∃ q o, rules.Tcp.queue_segment W.asRef W.asMut W.clone W.services s b p =
+    ∃ q o, rules.TcpConnection.queue_segment W.asRef W.asMut W.clone W.services s b p =
         ok { s with ip := q } ∧
       QueueProofs.Holds q (xs ++ [o]) ∧
       ipOutput W.view W.pair o = packetOf W.pair before t (segment W.view p) := by
@@ -120,7 +120,7 @@ theorem queue_segment_spec (W : World B S)
   swap
   · omega
   refine ⟨q', _, ?_, hq', ?_⟩
-  · unfold rules.Tcp.queue_segment
+  · unfold rules.TcpConnection.queue_segment
     simp only [hl, nd, bind_ok, lift]
     rw [show (if s.tcb.ecn_active = true then
           (if TcpSpec.newData before t (segment W.view p) = true then (ok 2#u8 : Result U8)

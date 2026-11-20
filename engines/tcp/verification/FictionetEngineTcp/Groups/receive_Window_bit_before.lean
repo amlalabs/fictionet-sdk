@@ -13,7 +13,7 @@ public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.send_mask
 public import FictionetEngineTcp.Groups.receive_Window_next
-public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
+public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
 public import FictionetEngineTcp.Groups.send_ones
 public import FictionetEngineTcp.Groups.receive_Window_affected
 @[expose] public section
@@ -118,18 +118,19 @@ def receive.Window.drop_from
     let i3 ← i2 + after
     ok { self1 with runs := i3 }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::urgent_then_cut]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::urgent_then_cut]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.urgent_then_cut
+def rules.TcpConnection.urgent_then_cut
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (p : types.Segment B) :
-  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (p : types.Segment B) :
+  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER)
   := do
   let honored ← control.Tcb.honored_window self.tcb
   let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.SYN
@@ -137,14 +138,14 @@ def rules.Tcp.urgent_then_cut
               then ok 1#u64
               else ok 0#u64
   let i ←
-    rules.Tcp.rcv_lift coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.rcv_lift coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
       p.seq
   let i1 ← i + syn
   let i2 ← rules.text_length coreconvertAsRefBSliceU8Inst p
   let fin_at ← i1 + i2
   let self1 ←
-    rules.Tcp.receive_urgent coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.receive_urgent coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self p
   let b1 ← control.readable self1.tcb.state
   let b2 ← control.in_window self.tcb.rcv_next honored fin_at

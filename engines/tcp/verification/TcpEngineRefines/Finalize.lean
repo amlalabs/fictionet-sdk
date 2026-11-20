@@ -31,7 +31,7 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-- Nothing released: the engine's `releasing` is 0. -/
 theorem Mid.quiet {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx) : s.releasing.val = 0 := by
   rcases mid.releasing with h | h
   · exact h
@@ -86,7 +86,7 @@ formed and fitting, `TcpSpec.After`) and `stamped` (E10) are what holds of
 the state after the step, which `TakeBelow.after` (or `TakeAbove.after`) and
 `take.stamp` give. -/
 theorem finalize_plain_spec (W : World B S)
-    {s0 s1 : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s0 s1 : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {P : TcpSpec.SocketPair} {L : UInt64} (ev : TcpSpec.Event) {fx : List TcpSpec.Effect}
     {b : rules.Before} {base : Int} {text : List UInt8}
     (rel : Rel W s0 a) (inv : TcpSpec.Mid P L a.choice a.engine)
@@ -102,7 +102,7 @@ theorem finalize_plain_spec (W : World B S)
     (mid : Mid W s1 a (TcpSpec.guardedCore a.engine.tcb a.choice ev).1
       (TcpSpec.guardedRelease a.engine.tcb a.choice ev) fx)
     (plain : TcpSpec.Plain fx) :
-    ∃ s', rules.Tcp.finalize W.asRef W.asMut W.clone W.services s1 b
+    ∃ s', rules.TcpConnection.finalize W.asRef W.asMut W.clone W.services s1 b
         (TcpSpec.guardedCore a.engine.tcb a.choice ev).2.2 = ok s' ∧
       Rel W s'
         { a with
@@ -192,10 +192,10 @@ theorem finalize_plain_spec (W : World B S)
   -- `refresh_cached`: the step's `Engine.Spent`, read once.
   obtain ⟨sp, hsp, hspv⟩ := refresh_cached_spec W { s3 with tcb := tc } e' body
   refine ⟨{ { s3 with tcb := tc } with spent_cached := sp }, ?_, ?_⟩
-  · unfold rules.Tcp.finalize
+  · unfold rules.TcpConnection.finalize
     simp only [hadv, bind_ok, uncurry, hfin]
     refine (congrArg (fun x => x >>= fun self3 =>
-      Tcp.refresh_cached W.asRef W.asMut W.clone W.services self3) htim).trans ?_
+      TcpConnection.refresh_cached W.asRef W.asMut W.clone W.services self3) htim).trans ?_
     simp only [bind_tc_ok]
     exact hsp
   · have f := m2.frame
@@ -329,7 +329,7 @@ theorem adviceFx_no_segment (t0 t : TcpSpec.Tcb) (p : TcpSpec.Segment) :
 event's guarded core is the spec's step queued by `enqueue`. The spec
 facts of the fold are `FinalizeFacts`. -/
 theorem finalize_facts_spec (W : World B S)
-    {s1 : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s1 : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {P : TcpSpec.SocketPair} {L : UInt64} {time : Nat} {ev : TcpSpec.Event}
     {fx : List TcpSpec.Effect} {b : rules.Before} {base : Int} {text : List UInt8}
     (inv : TcpSpec.Mid P L a.choice a.engine)
@@ -345,7 +345,7 @@ theorem finalize_facts_spec (W : World B S)
     (settled : Settled (TcpSpec.guardedCore (TcpSpec.advance a.engine.tcb time) a.choice ev).1)
     (facts : FinalizeFacts (TcpSpec.guardedCore (TcpSpec.advance a.engine.tcb time) a.choice ev).1
       (TcpSpec.guardedRelease (TcpSpec.advance a.engine.tcb time) a.choice ev) fx) :
-    ∃ s', rules.Tcp.finalize W.asRef W.asMut W.clone W.services s1 b
+    ∃ s', rules.TcpConnection.finalize W.asRef W.asMut W.clone W.services s1 b
         (TcpSpec.guardedCore (TcpSpec.advance a.engine.tcb time) a.choice ev).2.2 = ok s' ∧
       Rel W s' { a with
         engine := TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice time ev) } := by
@@ -477,10 +477,10 @@ theorem finalize_facts_spec (W : World B S)
       tcb := tc, sent := sr, ip := ip', user := user', fx := fx', fx_len := 0#usize,
       deferred := dfr, deferred_len := dlen, releasing := 0#usize } with tcb := tc2 } with
       spent_cached := sp }, ?_, ?_⟩
-  · unfold rules.Tcp.finalize
+  · unfold rules.TcpConnection.finalize
     simp only [hadv, bind_ok, uncurry, hfin]
     refine (congrArg (fun x => x >>= fun self3 =>
-      Tcp.refresh_cached W.asRef W.asMut W.clone W.services self3) htim).trans ?_
+      TcpConnection.refresh_cached W.asRef W.asMut W.clone W.services self3) htim).trans ?_
     simp only [bind_tc_ok]
     exact hsp
   · have kS : FoldKeeps st (TcpSpec.step a.engine.tcb a.choice time ev).1 := by

@@ -16,7 +16,7 @@ public import FictionetEngineTcp.Groups.send_SentRing_front
 public import FictionetEngineTcp.Groups.send_SentRing_impl_len
 public import FictionetEngineTcp.Groups.receive_Window_impl_runs
 public import FictionetEngineTcp.Groups.send_Sent_length
-public import FictionetEngineTcp.Groups.rules_Tcp_emit
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.send_Ranges_locate_loop
 public import FictionetEngineTcp.Groups.send_Scoreboard_clear_loop
 public import FictionetEngineTcp.Groups.send_SentRing_set
@@ -63,17 +63,19 @@ def send.Sent.after (self : send.Sent) (ack : Std.U64) : Result send.Sent := do
         fin := (self.fin && (ack < «end»))
     }
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::retransmit_head]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::retransmit_head]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.retransmit_head
+def rules.TcpConnection.retransmit_head
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) :
+  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER)
   := do
   let o ← send.SentRing.front self.sent
   match o with
@@ -93,13 +95,13 @@ def rules.Tcp.retransmit_head
         else
           if ((¬ self.tcb.scaling) || (s.transmissions = 1#u64)) || (i1 < i2)
           then
-            rules.Tcp.payload_limit coreconvertAsRefBSliceU8Inst
+            rules.TcpConnection.payload_limit coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
               self
           else
             do
             let i3 ←
-              rules.Tcp.payload_limit coreconvertAsRefBSliceU8Inst
+              rules.TcpConnection.payload_limit coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
                 typesServicesInst self
             control.min64 room i3
@@ -119,7 +121,7 @@ def rules.Tcp.retransmit_head
     then ok self
     else
       let spare ←
-        rules.Tcp.sent_spare coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.sent_spare coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self
       let (i6, b, b1) ←
@@ -171,7 +173,7 @@ def rules.Tcp.retransmit_head
             else ok none
           ok (sr2, o3)
       let (segment, self1) ←
-        rules.Tcp.render coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.render coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           {
             self
@@ -188,20 +190,23 @@ def rules.Tcp.retransmit_head
               psh := (s.psh && (s.len <= budget)),
               probe_mtu := none
           }
-      rules.Tcp.emit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-        corecloneCloneInst typesServicesInst self1 segment
+      rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
+        coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self1
+        segment
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::timeout]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::timeout]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.timeout
+def rules.TcpConnection.timeout
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-  Result (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) :
+  Result (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+    DEFER)
   := do
   let head ← send.SentRing.front self.sent
   let (repeated, syn) ←
@@ -224,7 +229,7 @@ def rules.Tcp.timeout
     else control.chosen_threshold self.choice flight self.tcb.congestion.mss
   let s ← send.Scoreboard.clear self.peer
   let self1 ←
-    rules.Tcp.retransmit_head coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.retransmit_head coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
       {
         self

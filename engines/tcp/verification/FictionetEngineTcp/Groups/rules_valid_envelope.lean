@@ -13,8 +13,8 @@ public import FictionetEngineTcp.Groups.rules_FX
 public import FictionetEngineTcp.Groups.rules_has
 public import FictionetEngineTcp.Groups.types_State_Insts_CoreCmpPartialEqState_eq
 public import FictionetEngineTcp.Groups.rules_HOLD_KEEP
-public import FictionetEngineTcp.Groups.rules_Tcp_quiet
-public import FictionetEngineTcp.Groups.rules_Tcp_update_path
+public import FictionetEngineTcp.Groups.rules_TcpConnection_quiet
+public import FictionetEngineTcp.Groups.rules_TcpConnection_update_path
 public import FictionetEngineTcp.Groups.rules_syn_scale
 public import FictionetEngineTcp.Groups.rules_syn_state
 @[expose] public section
@@ -42,23 +42,23 @@ def rules.valid_envelope {B : Type _} (a : types.Arrival B) : Result Bool := do
   ok ((¬ (syn && a.broadcast_destination)) && (¬ (syn && (¬
     a.source_valid))))
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::segment]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::segment]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.segment
+def rules.TcpConnection.segment
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (arrival : types.Arrival B) :
-  Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER))
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (arrival : types.Arrival B) :
+  Result (Bool × (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
+    USERQ DEFER))
   := do
   let b ←
-    rules.Tcp.quiet coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      corecloneCloneInst typesServicesInst self
+    rules.TcpConnection.quiet coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
   if b
   then ok (false, self)
   else
@@ -74,7 +74,7 @@ def rules.Tcp.segment
         then ok arrival.return_route
         else ok self.tcb.source_route
       let self1 ←
-        rules.Tcp.update_path coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.update_path coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           { self with tcb := { self.tcb with source_route := o } }
           self.tcb.path_mtu
@@ -85,12 +85,12 @@ def rules.Tcp.segment
         | some shift =>
           if shift > 14#u8
           then
-            rules.Tcp.tell coreconvertAsRefBSliceU8Inst
+            rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
               self1 (types.Notice.ScaleClamped shift)
           else ok self1
       let (refresh, self3) ←
-        rules.Tcp.receive_segment coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.receive_segment coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self2 arrival.segment arrival.ce
       let t ←
@@ -98,13 +98,13 @@ def rules.Tcp.segment
           { self3.tcb with keep_probes := 0#u64, last_received := self3.tcb.now
           } control.KEEP none
       let self4 ←
-        rules.Tcp.hold_acks coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.hold_acks coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           { self3 with tcb := t } arrival.more
       ok (refresh, self4)
     else
       let self1 ←
-        rules.Tcp.hold_acks coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.hold_acks coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self arrival.more
       ok (false, self1)

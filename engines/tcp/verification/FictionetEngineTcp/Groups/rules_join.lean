@@ -7,7 +7,7 @@ public import FictionetEngineTcp.Groups.types_Services
 public import FictionetEngineTcp.Groups.types_SackBlock
 public import FictionetEngineTcp.Groups.receive_Window
 public import FictionetEngineTcp.Groups.rules_has
-public import FictionetEngineTcp.Groups.rules_Tcp_rcv_lift
+public import FictionetEngineTcp.Groups.rules_TcpConnection_rcv_lift
 public import FictionetEngineTcp.Groups.receive_Window_bit_before
 public import FictionetEngineTcp.Groups.rules_AckNeed
 public import FictionetEngineTcp.Groups.receive_Window_take_run_loop
@@ -42,25 +42,25 @@ def rules.join
     | rules.AckNeed.Immediate => ok rules.AckNeed.Immediate
   | rules.AckNeed.Immediate => ok rules.AckNeed.Immediate
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_data]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_data]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.receive_data
+def rules.TcpConnection.receive_data
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (p : types.Segment B) :
-  Result (rules.AckNeed × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
-    USERQ DEFER))
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (p : types.Segment B) :
+  Result (rules.AckNeed × (TcpConnection B S SLOTS SENT SACK_WORDS RECV
+    RECV_WORDS IPQ USERQ DEFER))
   := do
   let fin ← rules.has p.flags fictionet_proto_tcp.tcp.flags.FIN
   let self1 ←
     if fin
     then
-      rules.Tcp.urgent_then_cut coreconvertAsRefBSliceU8Inst
+      rules.TcpConnection.urgent_then_cut coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self
         p
     else
@@ -68,18 +68,18 @@ def rules.Tcp.receive_data
       let b ← rules.has p.flags fictionet_proto_tcp.tcp.flags.URG
       if b
       then
-        rules.Tcp.receive_urgent coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.receive_urgent coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self p
       else ok self
   let (text, self2) ←
-    rules.Tcp.receive_text coreconvertAsRefBSliceU8Inst
+    rules.TcpConnection.receive_text coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self1 p
   let b := core.option.Option.is_some self2.tcb.held_fin
   if fin || b
   then
     let (ends, self3) ←
-      rules.Tcp.receive_fin coreconvertAsRefBSliceU8Inst
+      rules.TcpConnection.receive_fin coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst self2
         p
     let text1 ← rules.join text ends

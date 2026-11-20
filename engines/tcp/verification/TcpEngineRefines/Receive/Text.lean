@@ -87,11 +87,11 @@ def textHigh (t : TcpSpec.Tcb) (p : TcpSpec.Segment) : Int :=
 /-- RFC 9293 section 3.10.7.4 and SHLD-31: `text_bounds` against the spec
 TCB, on the receive side (positions plus `2^32`). -/
 theorem text_bounds_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (b : Body W s t) (bd : Positions t) (p : types.Segment B)
     (exact : PayloadExact W.view p.payload) :
     ∃ first low high budget,
-      rules.Tcp.text_bounds W.asRef W.asMut W.clone W.services s p = ok (first, low, high, budget) ∧
+      rules.TcpConnection.text_bounds W.asRef W.asMut W.clone W.services s p = ok (first, low, high, budget) ∧
       (first.val : Int) = segStart t (segment W.view p) + 2 ^ 32 ∧
       (low.val : Int) = max (segStart t (segment W.view p)) t.rcvNext + 2 ^ 32 ∧
       (high.val : Int) = textHigh t (segment W.view p) + 2 ^ 32 ∧
@@ -139,7 +139,7 @@ theorem text_bounds_spec (W : World B S)
       | none => rfl
       | some f => obtain ⟨x, hx, -⟩ := (hfin f).mp e; rw [hhf] at hx; cases hx
     refine ⟨first, low, high, bud, ?_, hstart, ?_, ?_, ?_⟩
-    · unfold rules.Tcp.text_bounds
+    · unfold rules.TcpConnection.text_bounds
       simp only [has_syn, bind_ok, bit_ok, hpos, hf, hn, hi2, hw, hi4, hh, hhf, hl,
         receive.Window.impl.ready, receive.Window.impl.held, hcap, hbud]
     · rw [hlv]; push_cast; omega
@@ -162,7 +162,7 @@ theorem text_bounds_spec (W : World B S)
         unfold rpos at hxv
         congr 1; omega
     refine ⟨first, low, hi, bud, ?_, hstart, ?_, ?_, ?_⟩
-    · unfold rules.Tcp.text_bounds
+    · unfold rules.TcpConnection.text_bounds
       simp only [has_syn, bind_ok, bit_ok, hpos, hf, hn, hi2, hw, hi4, hh, hhf, hhi, hl,
         receive.Window.impl.ready, receive.Window.impl.held, hcap, hbud]
     · rw [hlv]; push_cast; omega

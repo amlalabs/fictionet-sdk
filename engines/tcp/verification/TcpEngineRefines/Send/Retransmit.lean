@@ -305,7 +305,7 @@ theorem SentView.relive {q : send.SentRing SENT} {base : Int} {text : List UInt8
 timing and the time of the last send, and the ring `q` holding the new queue
 `out'`, which carries the same text, packed from the same base. -/
 theorem mid_resent (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
     {base : Int} {text : List UInt8} (rv : RangesView W s.ranges base text)
     (hu : s.unsent.val = t.unsent.length)
@@ -376,7 +376,7 @@ the timed segment is kept only when the part sent misses it (RFC 6298
 section 3, Karn), and the part's segment is rendered and staged. -/
 theorem retransmit_finish (W : World B S)
     (render : RenderContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {n : Nat} {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
     {base : Int} {text : List UInt8} (rv : RangesView W s.ranges base text)
     (hu : s.unsent.val = t.unsent.length)
@@ -405,10 +405,10 @@ theorem retransmit_finish (W : World B S)
               else ok none
             ok (q, o3)
         let (segment, self1) ←
-          rules.Tcp.render W.asRef W.asMut W.clone W.services
+          rules.TcpConnection.render W.asRef W.asMut W.clone W.services
             { s with tcb := { s.tcb with last_sent_at := s.tcb.now, timing := o2 }, sent := sr3 }
             (partE e i3 bud i4)
-        rules.Tcp.emit W.asRef W.asMut W.clone W.services self1 segment) = ok s' ∧
+        rules.TcpConnection.emit W.asRef W.asMut W.clone W.services self1 segment) = ok s' ∧
       Mid W s' a (resentTcb t out' p) [] (fx ++ [.segment (TcpSpec.render (resentTcb t out' p) p)]) := by
   have r := mid.body.tcb
   have rt := r.timing
@@ -420,10 +420,10 @@ theorem retransmit_finish (W : World B S)
       o2.map timed = (resentTcb t out' p).timing →
       ∃ s', (do
           let (segment, self1) ←
-            rules.Tcp.render W.asRef W.asMut W.clone W.services
+            rules.TcpConnection.render W.asRef W.asMut W.clone W.services
               { s with tcb := { s.tcb with last_sent_at := s.tcb.now, timing := o2 }, sent := q }
               (partE e i3 bud i4)
-          rules.Tcp.emit W.asRef W.asMut W.clone W.services self1 segment) = ok s' ∧
+          rules.TcpConnection.emit W.asRef W.asMut W.clone W.services self1 segment) = ok s' ∧
         Mid W s' a (resentTcb t out' p) [] (fx ++ [.segment (TcpSpec.render (resentTcb t out' p) p)]) := by
     intro o2 htm
     have m1 := mid_resent W mid rv hu hu2 htext shape out' q view flat packed o2 _ htm
@@ -492,13 +492,13 @@ head entry's transmission count has room for one more in 64 bits (the
 engine counts in `u64`). -/
 theorem retransmit_head_mid (W : World B S)
     (render : RenderContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {n : Nat} {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect}
     (mid : Mid W s a t [] fx) (ins : Inside a.choice n t)
     (room : fx.length + (TcpSpec.retransmitHead t).2.length ≤ 24)
     (scale : t.sendScale < 64)
     (count : ∀ x, t.outstanding.head? = some x → x.transmissions + 1 < 2 ^ 64) :
-    ∃ s', rules.Tcp.retransmit_head W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.retransmit_head W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.retransmitHead t).1 [] (fx ++ (TcpSpec.retransmitHead t).2) := by
   obtain ⟨inner, SS, YY, DD, side⟩ := ins
   have b := mid.body
@@ -513,7 +513,7 @@ theorem retransmit_head_mid (W : World B S)
       rw [hout] at h
       exact List.forall₂_nil_right_iff.mp h
     refine ⟨s, ?_, ?_⟩
-    · unfold rules.Tcp.retransmit_head
+    · unfold rules.TcpConnection.retransmit_head
       simp only [hfront, hre, List.head?_nil, bind_ok]
     · rw [retransmitHead_nil t hout, List.append_nil]
       exact mid
@@ -583,9 +583,9 @@ theorem retransmit_head_mid (W : World B S)
     have hbud : ∃ bud : U64, (if e.syn then ok i4
         else if s.tcb.snd_window = 0#u64 then ok 1#u64
         else if ((¬ s.tcb.scaling) || (e.transmissions = 1#u64)) || (i1 < i2)
-          then rules.Tcp.payload_limit W.asRef W.asMut W.clone W.services s
+          then rules.TcpConnection.payload_limit W.asRef W.asMut W.clone W.services s
           else do
-            let i3 ← rules.Tcp.payload_limit W.asRef W.asMut W.clone W.services s
+            let i3 ← rules.TcpConnection.payload_limit W.asRef W.asMut W.clone W.services s
             control.min64 roomv i3) = ok bud ∧ bud.val = headBudget t sp := by
       by_cases hsyn : e.syn = true
       · have hs' : sp.syn = true := by rw [← erel.syn]; exact hsyn
@@ -669,7 +669,7 @@ theorem retransmit_head_mid (W : World B S)
       have hres : TcpSpec.retransmitHead t = (t, []) := by
         rw [hspec]; unfold rhRes; rw [ite_eq_left hz]
       refine ⟨s, ?_, ?_⟩
-      · unfold rules.Tcp.retransmit_head
+      · unfold rules.TcpConnection.retransmit_head
         simp only [hfront, hre, List.head?_cons, bind_ok, hright, hroom, hi, hi1, hi2, hbud,
           hi3, hi4, hi5, hi5z, ↓reduceIte]
       · rw [hres, List.append_nil]
@@ -739,7 +739,7 @@ theorem retransmit_head_mid (W : World B S)
       · have hd5 : decide (i5 < i4) = true := decide_eq_true (hshort.mpr hsh)
         by_cases hsp : t.outstanding.length < t.sentCapacity
         · -- A short part and a free place: the entry splits (RFC 9293 section 3.8.6).
-          have hsp1 : rules.Tcp.sent_spare W.asRef W.asMut W.clone W.services s = ok true := by
+          have hsp1 : rules.TcpConnection.sent_spare W.asRef W.asMut W.clone W.services s = ok true := by
             rw [hspare, decide_eq_true hsp]
           have plA : (headPart sp (headBudget t sp)).length = sentLength (partE e i3 bud i4) :=
             hlenP.symm
@@ -788,13 +788,13 @@ theorem retransmit_head_mid (W : World B S)
             (headPart sp (headBudget t sp)) prel pfitsE _ qR vU flatU' packU insU room1
           refine ⟨s', ?_, by rw [hres]; exact m'⟩
           simp only [rB] at hpushR
-          unfold rules.Tcp.retransmit_head
+          unfold rules.TcpConnection.retransmit_head
           simp (config := { decide := true }) only [hfront, hre, List.head?_cons, bind_ok, hright,
             hroom, hi, hi1, hi2, hbud, hi3, hi4, hi5, hi5z, ↓reduceIte, hsp1, hd5,
             uncurry_apply_pair, hpop, hiA, haft, hpushT, hi7, hpushR]
           exact heq
         · -- A short part and no free place: the entry stays whole.
-          have hsp1 : rules.Tcp.sent_spare W.asRef W.asMut W.clone W.services s = ok false := by
+          have hsp1 : rules.TcpConnection.sent_spare W.asRef W.asMut W.clone W.services s = ok false := by
             rw [hspare, decide_eq_false hsp]
           let rA : send.Sent :=
             { e with
@@ -821,7 +821,7 @@ theorem retransmit_head_mid (W : World B S)
             (headPart sp (headBudget t sp)) prel pfitsE _ qR vU flatU' packU insU room1
           refine ⟨s', ?_, by rw [hres]; exact m'⟩
           simp only [rA] at hpushR
-          unfold rules.Tcp.retransmit_head
+          unfold rules.TcpConnection.retransmit_head
           simp (config := { decide := true }) only [hfront, hre, List.head?_cons, bind_ok, hright,
             hroom, hi, hi1, hi2, hbud, hi3, hi4, hi5, hi5z, ↓reduceIte, hsp1, hd5,
             uncurry_apply_pair, hpop, hi7, hpushR]
@@ -858,7 +858,7 @@ theorem retransmit_head_mid (W : World B S)
           (headPart sp (headBudget t sp)) prel pfitsE _ qR vU flatU' packU insU room1
         refine ⟨s', ?_, by rw [hres]; exact m'⟩
         simp only [rC] at hpushR
-        unfold rules.Tcp.retransmit_head
+        unfold rules.TcpConnection.retransmit_head
         simp only [hfront, hre, List.head?_cons, bind_ok, hright, hroom, hi, hi1, hi2, hbud, hi3,
           hi4, hi5, hi5z, ↓reduceIte, hspare, hd5, Bool.false_and, Bool.false_eq_true,
           uncurry_apply_pair, hpop, hi7, hpushR]
@@ -958,7 +958,7 @@ theorem rto_of_rel {tc : control.Tcb} {a : TcpSpec.Rtt} {syn : Bool} {st : TcpSp
 
 /-- The relation after the timeout's TCB edit and the cleared scoreboard. -/
 theorem mid_backoff (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx) (c : TcpSpec.Choice)
     (tc : control.Tcb) (r' : TcbRel tc (backTcb t c)) (p : send.Scoreboard SACK_WORDS)
     (bv : BoardView p (backTcb t c)) :
@@ -999,7 +999,7 @@ theorem mid_backoff (W : World B S)
 /-- The relation after a change of the queue alone: the ring `q` holds the
 new queue `out'`, which carries the same text, packed from the same base. -/
 theorem mid_queue (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {u : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a u [] fx)
     {base : Int} {text : List UInt8} (rv : RangesView W s.ranges base text)
     (hu : s.unsent.val = u.unsent.length)
@@ -1053,7 +1053,7 @@ theorem with_outstanding_self (u : TcpSpec.Tcb) {l : List TcpSpec.Sent} (h : u.o
 the retransmission, and the head marked. -/
 theorem timeout_rest (W : World B S)
     (render : RenderContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {n : Nat} {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect}
     (mid : Mid W s a t [] fx) (ins : Inside a.choice n t)
     (room : fx.length + (TcpSpec.retransmitHead (backTcb t a.choice)).2.length ≤ 24)
@@ -1079,7 +1079,7 @@ theorem timeout_rest (W : World B S)
         else control.chosen_threshold s.choice flight s.tcb.congestion.mss
       let sb ← send.Scoreboard.clear s.peer
       let self1 ←
-        rules.Tcp.retransmit_head W.asRef W.asMut W.clone W.services
+        rules.TcpConnection.retransmit_head W.asRef W.asMut W.clone W.services
           {
             s
               with
@@ -1243,7 +1243,7 @@ Three premises beyond `TimeoutContract`, the named bounds T0 ruled on at
 which the loss window's arithmetic reads. -/
 theorem timeout_mid (W : World B S)
     (render : RenderContract W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {n : Nat} {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect}
     (mid : Mid W s a t [] fx) (ins : Inside a.choice n t)
     (h0 : ¬ (t.state = .pending ∧ TcpSpec.due t.now t.pendingUntil = true))
@@ -1255,7 +1255,7 @@ theorem timeout_mid (W : World B S)
     (scale : t.sendScale < 64)
     (count : ∀ x, t.outstanding.head? = some x → x.transmissions + 1 < 2 ^ 64)
     (mss : t.congestion.mss ≤ 65535) :
-    ∃ s', rules.Tcp.timeout W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.timeout W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.poll t a.choice).1 [] (fx ++ (TcpSpec.poll t a.choice).2) := by
   have hc : a.choice.clearRtt = false := by rw [← mid.frame.choice]; rfl
   rw [poll_timeout t a.choice h0 h1 h2 h3 h4 hc] at room ⊢
@@ -1270,7 +1270,7 @@ theorem timeout_mid (W : World B S)
     obtain ⟨s', heq, m'⟩ := timeout_rest W render mid ins room scale count mss false false
       (by rw [hout]; rfl) (by rw [hout]; rfl)
     refine ⟨s', ?_, m'⟩
-    unfold rules.Tcp.timeout
+    unfold rules.TcpConnection.timeout
     simp only [hfront, hre, List.head?_nil, bind_ok, uncurry_apply_pair]
     exact heq
   | cons sp rest =>
@@ -1280,7 +1280,7 @@ theorem timeout_mid (W : World B S)
     obtain ⟨s', heq, m'⟩ := timeout_rest W render mid ins room scale count mss e.timeout_sent e.syn
       (by rw [hout, erel.timeoutSent]; rfl) (by rw [hout, erel.syn]; rfl)
     refine ⟨s', ?_, m'⟩
-    unfold rules.Tcp.timeout
+    unfold rules.TcpConnection.timeout
     simp only [hfront, hre, List.head?_cons, bind_ok, uncurry_apply_pair]
     exact heq
 

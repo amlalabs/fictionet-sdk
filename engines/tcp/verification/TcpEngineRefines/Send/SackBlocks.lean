@@ -220,7 +220,7 @@ theorem sack_blocks_loop_spec {Wd : Usize} (sb : send.Scoreboard Wd) {t : TcpSpe
         accBlocks t.sndUna t.sndNext p.options.sack i.val →
       fresh = TcpSpec.newSackInfo (TcpSpec.currentBoard t)
         (accBlocks t.sndUna t.sndNext p.options.sack i.val) →
-      ∃ blocks' count' fresh', rules.Tcp.sack_blocks_loop sb p una next blocks count fresh i =
+      ∃ blocks' count' fresh', rules.TcpConnection.sack_blocks_loop sb p una next blocks count fresh i =
           ok (sb, blocks', count', fresh') ∧ count'.val ≤ 4 ∧
         (blocks'.val.take count'.val).map blockVal =
           accBlocks t.sndUna t.sndNext p.options.sack p.options.sack_len.val ∧
@@ -233,7 +233,7 @@ theorem sack_blocks_loop_spec {Wd : Usize} (sb : send.Scoreboard Wd) {t : TcpSpe
     intro i count blocks fresh hd hle hc hb hf
     have e : i.val = p.options.sack_len.val := by omega
     refine ⟨blocks, count, fresh, ?_, by omega, by rw [hb, e], by rw [hf, e]⟩
-    unfold rules.Tcp.sack_blocks_loop
+    unfold rules.TcpConnection.sack_blocks_loop
     have stop : ¬ i < UScalar.cast .Usize p.options.sack_len := by
       intro c; have : i.val < (UScalar.cast .Usize p.options.sack_len).val := c; omega
     simp only [lift, bind_ok, stop, ↓reduceIte]
@@ -281,7 +281,7 @@ theorem sack_blocks_loop_spec {Wd : Usize} (sb : send.Scoreboard Wd) {t : TcpSpe
             rw [i1v, acc, newSackInfo_snoc, ← hf, hcv]
             rfl)
         refine ⟨b', c', f', ?_, hc', hb', hf'⟩
-        unfold rules.Tcp.sack_blocks_loop
+        unfold rules.TcpConnection.sack_blocks_loop
         simp only [lift, bind_ok, go, h4, ↓reduceIte, hbx, hlx, hrx, fl, hcx, hax, hc1, hi1]
         cases c <;> simpa using run
       · have inf : inFlight t.sndUna t.sndNext (blockVal (left, right)) = false := by
@@ -298,7 +298,7 @@ theorem sack_blocks_loop_spec {Wd : Usize} (sb : send.Scoreboard Wd) {t : TcpSpe
         obtain ⟨b', c', f', run, hc', hb', hf'⟩ := ih i1 count blocks fresh (by omega) (by omega)
           (by omega) (by rw [i1v, acc]; exact hb) (by rw [i1v, acc]; exact hf)
         refine ⟨b', c', f', ?_, hc', hb', hf'⟩
-        unfold rules.Tcp.sack_blocks_loop
+        unfold rules.TcpConnection.sack_blocks_loop
         simp only [lift, bind_ok, go, h4, ↓reduceIte, hbx, hlx, hrx, fl, Bool.false_eq_true, hi1]
         exact run
     · have h4' : 4 ≤ i.val := by
@@ -308,7 +308,7 @@ theorem sack_blocks_loop_spec {Wd : Usize} (sb : send.Scoreboard Wd) {t : TcpSpe
       obtain ⟨b', c', f', run, hc', hb', hf'⟩ := ih i1 count blocks fresh (by omega) (by omega)
         (by omega) (by rw [i1v, acc]; exact hb) (by rw [i1v, acc]; exact hf)
       refine ⟨b', c', f', ?_, hc', hb', hf'⟩
-      unfold rules.Tcp.sack_blocks_loop
+      unfold rules.TcpConnection.sack_blocks_loop
       simp only [lift, bind_ok, go, h4, ↓reduceIte, hi1]
       exact run
 
@@ -317,11 +317,11 @@ the spec's blocks of the arrival (`peerSackBlocks`) and whether one is new
 SACK information (`newSackInfo` over `currentBoard`); the engine is
 unchanged. -/
 theorem sack_blocks_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) {t : TcpSpec.Tcb}
     (r : TcbRel s.tcb t) (bv : BoardView s.peer t) (hW : 0 < SACK_WORDS.val)
     (sep : TcpSpec.Scoreboard.Sep t.peerSacks) (low : 2 ^ 32 ≤ t.sndUna)
     (high : t.sndUna < 2 ^ 63) (p : types.Segment B) :
-    ∃ blocks count fresh, rules.Tcp.sack_blocks W.asRef W.asMut W.clone W.services s p
+    ∃ blocks count fresh, rules.TcpConnection.sack_blocks W.asRef W.asMut W.clone W.services s p
         s.tcb.snd_una s.tcb.snd_next = ok ((blocks, count, fresh), s) ∧ count.val ≤ 4 ∧
       (blocks.val.take count.val).map blockVal = TcpSpec.peerSackBlocks t (segment W.view p) ∧
       fresh = TcpSpec.newSackInfo (TcpSpec.currentBoard t)
@@ -329,7 +329,7 @@ theorem sack_blocks_spec (W : World B S)
   have hu : (s.tcb.snd_una.val : Int) = t.sndUna := r.sndUna
   have hn : (s.tcb.snd_next.val : Int) = t.sndNext := r.sndNext
   rw [peerSackBlocks_segment, ← r.sackEnabled]
-  unfold rules.Tcp.sack_blocks
+  unfold rules.TcpConnection.sack_blocks
   cases he : s.tcb.sack_enabled
   · refine ⟨Array.repeat 4#usize (0#u64, 0#u64), 0#usize, false, ?_, by simp, by simp,
       by simp [TcpSpec.newSackInfo]⟩

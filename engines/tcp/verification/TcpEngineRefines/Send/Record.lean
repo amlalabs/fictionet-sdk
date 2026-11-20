@@ -310,7 +310,7 @@ stamps the queue entry holding the segment's end with the segment's
 timestamp (or clears its stamp), keyed by the entry's end, exactly as the
 spec records it under `entryEnd`; nothing else changes. -/
 theorem stamp_entry_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     {base : Int} {text : List UInt8} (r : TcbRel s.tcb t)
     (sv : SentView s.sent base text t.outstanding (liveStamps t))
     {lo hi : Int} (chain : TcpSpec.SendReach.Chain lo hi t.outstanding) (hlo : t.sndUna ≤ lo)
@@ -319,7 +319,7 @@ theorem stamp_entry_spec (W : World B S)
     (rst : (segment W.view p).rst = false)
     (sent : 0 < TcpSpec.segmentLength (segment W.view p) → 2 ^ 32 ≤ t.sndNext)
     (high : t.sndNext < 2 ^ 63) :
-    ∃ sr, rules.Tcp.stamp_entry W.asRef W.asMut W.clone W.services s p = ok { s with sent := sr } ∧
+    ∃ sr, rules.TcpConnection.stamp_entry W.asRef W.asMut W.clone W.services s p = ok { s with sent := sr } ∧
       SentView sr base text t.outstanding
         (liveStamps (TcpSpec.recordSegment t (segment W.view p))) := by
   have hn := r.sndNext
@@ -342,7 +342,7 @@ theorem stamp_entry_spec (W : World B S)
     exact sv
   by_cases zero : n.val = 0
   · refine ⟨s.sent, ?_, same (by simp [TcpSpec.recordSegment, rst, ← hlen, zero])⟩
-    unfold rules.Tcp.stamp_entry
+    unfold rules.TcpConnection.stamp_entry
     have : ¬ n > 0#u64 := by intro h; have : 0 < n.val := h; omega
     simp only [hnx, bind_ok, this, ↓reduceIte]
   have pos' : 0 < TcpSpec.segmentLength (segment W.view p) := by omega
@@ -376,7 +376,7 @@ theorem stamp_entry_spec (W : World B S)
       intro hlt
       omega
     refine ⟨s.sent, ?_, same (by simp only [TcpSpec.recordSegment, rst, Bool.false_or, none, ite_self])⟩
-    unfold rules.Tcp.stamp_entry
+    unfold rules.TcpConnection.stamp_entry
     simp only [hnx, bind_ok, hpos, ↓reduceIte, hi, he, above]
   obtain ⟨o, ho, hov⟩ := find_holding_spec sv chain hhi e
   have hfind := List.find?_eq_bind_findIdx?_getElem? (xs := t.outstanding)
@@ -389,7 +389,7 @@ theorem stamp_entry_spec (W : World B S)
       rw [← endv, hfind, ← hov]
       rfl
     refine ⟨s.sent, ?_, same (by simp only [TcpSpec.recordSegment, rst, Bool.false_or, none, ite_self])⟩
-    unfold rules.Tcp.stamp_entry
+    unfold rules.TcpConnection.stamp_entry
     simp only [hnx, bind_ok, hpos, ↓reduceIte, hi, he, above, ho]
   | some j =>
     have hfi : t.outstanding.findIdx?
@@ -411,7 +411,7 @@ theorem stamp_entry_spec (W : World B S)
     obtain ⟨q', hset, -, -, hview⟩ := sent_stamp_spec s.sent base text t.outstanding (liveStamps t) sv
       (ends_nodup sv chain) j old hold stamp t.outstanding[j.val] hrel'
     refine ⟨q', ?_, ?_⟩
-    · unfold rules.Tcp.stamp_entry
+    · unfold rules.TcpConnection.stamp_entry
       simp only [hnx, bind_ok, hpos, ↓reduceIte, hi, he, above, ho]
       split
       · rename_i heq
@@ -548,7 +548,7 @@ segment with sequence space that is not a reset, at least `2^32` (where
 the engine's sending positions start); the segment's text exact and below
 `2^33` octets. -/
 theorem record_segment_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (body : Body W s t) (pos : Positions t)
     {lo hi : Int} (chain : TcpSpec.SendReach.Chain lo hi t.outstanding) (hlo : t.sndUna ≤ lo)
     (hhi : hi < 2 ^ 64) (p : types.Segment B) (exact : PayloadExact W.view p.payload)
@@ -556,7 +556,7 @@ theorem record_segment_spec (W : World B S)
     (sent : (segment W.view p).rst = false → 0 < TcpSpec.segmentLength (segment W.view p) →
       2 ^ 32 ≤ t.sndNext)
     (high : t.sndNext < 2 ^ 63) :
-    ∃ tc sr, rules.Tcp.record_segment W.asRef W.asMut W.clone W.services s p =
+    ∃ tc sr, rules.TcpConnection.record_segment W.asRef W.asMut W.clone W.services s p =
         ok { s with tcb := tc, sent := sr } ∧
       Body W { s with tcb := tc, sent := sr } (TcpSpec.recordSegment t (segment W.view p)) := by
   obtain ⟨base, text, rv, sv, hun, hut, htext, shape⟩ := body.send
@@ -610,7 +610,7 @@ theorem record_segment_spec (W : World B S)
   obtain ⟨tc1, h1, r1⟩ := step1
   -- Step 2: the entry's stamp.
   have step2 : ∃ sr, (if p.flags.val.testBit 2 then ok { s with tcb := tc1 } else
-      rules.Tcp.stamp_entry W.asRef W.asMut W.clone W.services { s with tcb := tc1 } p) =
+      rules.TcpConnection.stamp_entry W.asRef W.asMut W.clone W.services { s with tcb := tc1 } p) =
         ok { s with tcb := tc1, sent := sr } ∧
       SentView sr base text t.outstanding (liveStamps (TcpSpec.recordSegment t (segment W.view p))) := by
     by_cases c : p.flags.val.testBit 2 = true
@@ -679,7 +679,7 @@ theorem record_segment_spec (W : World B S)
       (TcpSpec.recordSegment t (segment W.view p)) :=
     { r3 with cwrPending := by rw [e6, r3.cwrPending]; rfl }
   refine ⟨{ tc3 with cwr_pending := tc3.cwr_pending && ¬ p.flags.val.testBit 7 }, sr, ?_, ?_⟩
-  · unfold rules.Tcp.record_segment
+  · unfold rules.TcpConnection.record_segment
     simp only [has_rst, has_syn, has_ack, has_cwr, bind_ok, h1, h2, h3, h4]
   · exact {
       tcb := rF

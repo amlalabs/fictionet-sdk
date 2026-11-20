@@ -23,7 +23,7 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-- The retransmission queue holds the spec's entries, one per engine entry. -/
 theorem outstanding_length (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {t : TcpSpec.Tcb}
     (body : Body W s t) : t.outstanding.length = s.sent.len.val := by
   obtain ⟨base, text, -, view, -⟩ := body.send
   rw [← view.entries.length_eq, ringEntries_length s.sent view.len]
@@ -31,11 +31,11 @@ theorem outstanding_length (W : World B S)
 /-- RFC 9293 sections 3.8.1 and 3.10.7.4: `sent_spare` is a free place in
 the retransmission queue. -/
 theorem sent_spare_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
     (body : Body W s t) :
-    rules.Tcp.sent_spare W.asRef W.asMut W.clone W.services s =
+    rules.TcpConnection.sent_spare W.asRef W.asMut W.clone W.services s =
       ok (decide (t.outstanding.length < t.sentCapacity)) := by
-  unfold rules.Tcp.sent_spare send.SentRing.impl.len
+  unfold rules.TcpConnection.sent_spare send.SentRing.impl.len
   simp only [bind_ok]
   rw [body.sentCapacity, outstanding_length W body]
   rfl
@@ -43,9 +43,9 @@ theorem sent_spare_spec (W : World B S)
 /-- RFC 9293 section 3.10.4: `fin_ready` is `finReady`, while SND.UNA +
 SND.WND fits in 64 bits. -/
 theorem fin_ready_spec (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (t : TcpSpec.Tcb)
     (body : Body W s t) (fits : t.sndUna + (t.sndWindow : Int) < 2 ^ 64) :
-    rules.Tcp.fin_ready W.asRef W.asMut W.clone W.services s = ok (TcpSpec.finReady t) := by
+    rules.TcpConnection.fin_ready W.asRef W.asMut W.clone W.services s = ok (TcpSpec.finReady t) := by
   have r := body.tcb
   have una : (s.tcb.snd_una.val : Int) = t.sndUna := r.sndUna
   have nxt : (s.tcb.snd_next.val : Int) = t.sndNext := r.sndNext
@@ -57,7 +57,7 @@ theorem fin_ready_spec (W : World B S)
     have : s.tcb.snd_una.val + s.tcb.snd_window.val < 2 ^ 64 := by exact_mod_cast this
     scalar_tac
   obtain ⟨i, hi, hiv⟩ := TableProofs.ok_of_spec (U64.add_spec small)
-  unfold rules.Tcp.fin_ready
+  unfold rules.TcpConnection.fin_ready
   rw [sent_spare_spec W s t body]
   have hst := r.state
   have hfin := r.finSeq

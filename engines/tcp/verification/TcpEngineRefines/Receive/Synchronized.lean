@@ -82,7 +82,7 @@ theorem syn_awaited_of (W : World B S) :
     · intro h
       have : s.tcb.snd_una.val = s.tcb.iss.val := by exact_mod_cast h
       exact UScalar.eq_of_val_eq this
-  unfold rules.Tcp.syn_awaited
+  unfold rules.TcpConnection.syn_awaited
   cases h : s.tcb.state <;> rw [h] at hst <;> simp only [state] at hst <;>
     simp [← hst, TcpSpec.synAwaited, eq]
 
@@ -92,17 +92,17 @@ theorem syn_awaited_of (W : World B S) :
 after a lost SYN, data transmission begins with an RTO of at least three
 seconds and a congestion window of one segment, and the lost-SYN flag is
 cleared; otherwise nothing changes. The engine rebuilds the estimator's
-slot with `Tcp::new` only to move the old estimator out, then runs
+slot with `TcpConnection::new` only to move the old estimator out, then runs
 `begin_data` on it (`handshake_rel`). It reads nothing of `Inside`, so
 `complete_ack` runs it on the TCB in its new state. -/
 theorem finish_handshake_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx) :
-    ∃ s', rules.Tcp.finish_handshake W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.finish_handshake W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.finishHandshake t a.choice) [] fx := by
   have r := mid.body.tcb
   have hc : choice s.choice = a.choice := mid.frame.choice
-  unfold rules.Tcp.finish_handshake TcpSpec.finishHandshake
+  unfold rules.TcpConnection.finish_handshake TcpSpec.finishHandshake
   rw [r.synRetransmitted]
   cases hs : t.synRetransmitted with
   | false =>
@@ -157,10 +157,10 @@ the application's) and negotiated options go; the queued SEND text and
 the receive and send sequence variables stay. `quiet`: the queue carries
 no text, so the retained text is the unsent text alone. -/
 theorem return_to_listen_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
     (quiet : t.outstanding.flatMap (·.data) = []) :
-    ∃ s', rules.Tcp.return_to_listen W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.return_to_listen W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.returnToListen t) [] fx := by
   have idle := mid.releasing_zero
   have b := mid.body
@@ -243,7 +243,7 @@ theorem return_to_listen_mid (W : World B S)
       retained_syn := none
       deferred := d
       deferred_len := 0#usize }, ?_, ?_⟩
-  · unfold rules.Tcp.return_to_listen
+  · unfold rules.TcpConnection.return_to_listen
     rw [← hx]
     simp only [h1, h2, h3, h4, h5, h6, h7, hq, hpb, hwn, bind_ok]
     exact hd
@@ -338,14 +338,14 @@ theorem return_to_listen_of (W : World B S) :
 
 /-- Flush to CLOSED, then stage an error and a notice. -/
 theorem flush_fail_tell_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) (e : types.Error) (nt : types.Notice B)
     (room : fx.length + 2 ≤ 24) :
     ∃ s', (do
-        let s1 ← rules.Tcp.flush W.asRef W.asMut W.clone W.services s .Closed
-        let s2 ← rules.Tcp.fail W.asRef W.asMut W.clone W.services s1 e
-        rules.Tcp.tell W.asRef W.asMut W.clone W.services s2 nt) = ok s' ∧
+        let s1 ← rules.TcpConnection.flush W.asRef W.asMut W.clone W.services s .Closed
+        let s2 ← rules.TcpConnection.fail W.asRef W.asMut W.clone W.services s1 e
+        rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s2 nt) = ok s' ∧
       Mid W s' a (TcpSpec.flush t) [] (fx ++ [.error (error e), notice W.view nt]) := by
   obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound
   obtain ⟨s2, h2, -, m2⟩ := fail_mid W m1 e (by omega)
@@ -354,13 +354,13 @@ theorem flush_fail_tell_mid (W : World B S)
 
 /-- Flush to CLOSED, then stage a notice. -/
 theorem flush_tell_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
     (rcvBound : t.rcvNext + 2 ^ 32 < 2 ^ 63) (nt : types.Notice B)
     (room : fx.length + 1 ≤ 24) :
     ∃ s', (do
-        let s1 ← rules.Tcp.flush W.asRef W.asMut W.clone W.services s .Closed
-        rules.Tcp.tell W.asRef W.asMut W.clone W.services s1 nt) = ok s' ∧
+        let s1 ← rules.TcpConnection.flush W.asRef W.asMut W.clone W.services s .Closed
+        rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s1 nt) = ok s' ∧
       Mid W s' a (TcpSpec.flush t) [] (fx ++ [notice W.view nt]) := by
   obtain ⟨s1, h1, m1⟩ := flush_mid W mid rcvBound
   obtain ⟨s2, h2, -, m2⟩ := tell_mid W m1 nt (by omega)
@@ -379,7 +379,7 @@ theorem receive_reset_of (W : World B S)
   have r := mid.body.tcb
   have hst := r.state
   have hp : s.tcb.passive = t.passive := r.passive
-  unfold rules.Tcp.receive_reset
+  unfold rules.TcpConnection.receive_reset
   cases h : s.tcb.state <;> rw [h] at hst <;> simp only [state] at hst <;>
     simp only [← hst, TcpSpec.holdsSequence] at holds notSent <;>
     simp only [TcpSpec.receiveReset, ← hst] at room ⊢
@@ -413,10 +413,10 @@ state room. A rate-limited challenge stages nothing and needs no room.
 The same proof as `challenge_mid` (`Events/Challenge.lean`), which asks a
 free place even when nothing is staged. -/
 theorem challenge_room (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (scale : t.receiveScale ≤ 14) (room : fx.length + (TcpSpec.challenge t).2.length ≤ 24) :
-    ∃ s', rules.Tcp.challenge W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.challenge W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.challenge t).1 rel (fx ++ (TcpSpec.challenge t).2) := by
   have r := mid.body.tcb
   have hs := r.challengeStart
@@ -443,7 +443,7 @@ theorem challenge_room (W : World B S)
       by_cases h1 : s.tcb.challenge_start ≤ s.tcb.now
       · exact Or.inr fun h2 => h3 ⟨h1, h2⟩
       · exact Or.inl h1
-  unfold rules.Tcp.challenge
+  unfold rules.TcpConnection.challenge
   rw [hi0, bind_ok]
   by_cases hf : t.challengeStart + t.challengeInterval ≤ t.now
   · have hf' : (decide (s.tcb.challenge_start ≤ s.tcb.now) &&
@@ -526,11 +526,11 @@ theorem challenge_room (W : World B S)
 the contracts state room. No need, or a delayed one, stages nothing and
 needs no room. -/
 theorem acknowledge_room (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (pos : Positions t) (need : rules.AckNeed)
     (room : fx.length + (TcpSpec.acknowledge t (choice s.choice) (ackNeed need)).2.length ≤ 24) :
-    ∃ s', rules.Tcp.acknowledge W.asRef W.asMut W.clone W.services s need = ok s' ∧
+    ∃ s', rules.TcpConnection.acknowledge W.asRef W.asMut W.clone W.services s need = ok s' ∧
       Mid W s' a (TcpSpec.acknowledge t (choice s.choice) (ackNeed need)).1 rel
         (fx ++ (TcpSpec.acknowledge t (choice s.choice) (ackNeed need)).2) := by
   by_cases h : fx.length < 24
@@ -544,7 +544,7 @@ theorem acknowledge_room (W : World B S)
     simp [ackNeed, TcpSpec.acknowledge] at room
     omega
   | Delayable =>
-    unfold rules.Tcp.acknowledge
+    unfold rules.TcpConnection.acknowledge
     cases hd : s.choice.ack_delay with
     | none =>
       have e : (choice s.choice).ackDelay = none := by simp [choice, hd]
@@ -782,7 +782,7 @@ theorem clear_retained_none (x : TcpSpec.Tcb) (h : x.retainedSyn = none) :
 /-- The retained SYN taken out of the engine (`Option::take`): the spec's
 is cleared with it. -/
 theorem mid_clear_retained {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) :
     Mid W { s with retained_syn := none } a { t with retainedSyn := none } rel fx := by
   have b := mid.body
@@ -822,7 +822,7 @@ theorem mid_clear_retained {W : World B S}
 ESTABLISHED, or to FIN-WAIT-1 when a CLOSE is queued. No field `Body`
 reads besides the state changes, and both states hold sequence space. -/
 theorem enter_opened_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
     (hs : t.state = .synReceived) (st : types.State)
     (hst : state st = if t.closeQueued then .finWaitOne else .established) :
@@ -844,7 +844,7 @@ handshake also sets the send window from the segment (SND.WND, SND.WL1,
 SND.WL2) and the largest window seen. No field `Body` reads besides
 `TcbRel` changes. -/
 theorem take_window_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {fx : List TcpSpec.Effect} (mid : Mid W s a t [] fx)
     (offered sq ack mw : U64) (wnd mx : Nat) (wl1 : Int)
     (ho : offered.val = wnd) (hm : mw.val = mx) (hq : rpos sq wl1) :
@@ -957,7 +957,7 @@ theorem complete_ack_of (W : World B S)
           (if s.tcb.close_queued then ok types.State.FinWaitOne else ok types.State.Established)
         else ok s.tcb.state) = ok st ∧
       ∃ s1, (if (b && decide (s.tcb.snd_una < ack)) then
-            rules.Tcp.finish_handshake W.asRef W.asMut W.clone W.services
+            rules.TcpConnection.finish_handshake W.asRef W.asMut W.clone W.services
               { s with tcb := { s.tcb with state := st } }
           else ok { s with tcb := { s.tcb with state := st } }) = ok s1 ∧
         Mid W s1 a (TcpSpec.ackStart t a.choice ack.val) [] fx := by
@@ -989,7 +989,7 @@ theorem complete_ack_of (W : World B S)
   obtain ⟨s2, hs2, m2⟩ : ∃ s2,
       (if decide (state s.tcb.state = state .SynReceived) then
           (do
-            let offered ← rules.Tcp.offered_window W.asRef W.asMut W.clone W.services s1 p
+            let offered ← rules.TcpConnection.offered_window W.asRef W.asMut W.clone W.services s1 p
             let i ← control.max64 s.tcb.max_window offered
             ok
               { s1 with
@@ -1019,7 +1019,7 @@ theorem complete_ack_of (W : World B S)
   simp only [List.length_append] at hroom
   obtain ⟨s3, hs3, m3⟩ : ∃ s3,
       (if (b && decide (s.tcb.snd_una < ack)) then
-          rules.Tcp.tell W.asRef W.asMut W.clone W.services s2 types.Notice.Established
+          rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s2 types.Notice.Established
         else ok s2) = ok s3 ∧
       Mid W s3 a (TcpSpec.Work.startedOf t a.choice (segment W.view p) ack.val) []
         (fx ++ if TcpSpec.completes t (ack.val : Int) then [TcpSpec.Effect.established] else []) := by
@@ -1104,13 +1104,13 @@ theorem complete_ack_of (W : World B S)
       · right; omega
   -- The segment's own text and the one acknowledgment, after the retained
   -- SYN's text (or nothing).
-  have tail : ∀ (s5 : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+  have tail : ∀ (s5 : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
       (nd5 : rules.AckNeed), Mid W s5 a R.1 [] (fx ++ E ++ U.2 ++ R.2.1) →
       ackNeed nd5 = R.2.2 →
       ∃ cur s6 z s7,
-        rules.Tcp.receive_data W.asRef W.asMut W.clone W.services s5 p = ok (cur, s6) ∧
+        rules.TcpConnection.receive_data W.asRef W.asMut W.clone W.services s5 p = ok (cur, s6) ∧
         rules.join nd5 cur = ok z ∧
-        rules.Tcp.acknowledge W.asRef W.asMut W.clone W.services s6 z = ok s7 ∧
+        rules.TcpConnection.acknowledge W.asRef W.asMut W.clone W.services s6 z = ok s7 ∧
         Mid W s7 a (TcpSpec.acknowledge V.1 a.choice (R.2.2.join V.2.2)).1 []
           (fx ++ (E ++ U.2 ++ R.2.1 ++ V.2.1 ++
             (TcpSpec.acknowledge V.1 a.choice (R.2.2.join V.2.2)).2)) := by
@@ -1125,7 +1125,7 @@ theorem complete_ack_of (W : World B S)
       (by rw [hch, hzr, ← hV]; simp only [List.length_append]; omega)
     rw [hch, hzr] at m7
     exact ⟨cur, s6, z, s7, h6, hz, h7, by simpa only [List.append_assoc] using m7⟩
-  unfold rules.Tcp.complete_ack
+  unfold rules.TcpConnection.complete_ack
   simp only [hb, state_eq_spec, hsq, bind_ok, hst1, hs1, hs2, hs3, hs4, hi]
   by_cases hk : TcpSpec.completes t (ack.val : Int)
   · rw [if_holds (hcomp.mpr hk)]
@@ -1168,7 +1168,7 @@ theorem complete_ack_of (W : World B S)
       conv_lhs =>
         arg 1
         change (do
-          let (retained1, self6) ← rules.Tcp.receive_data W.asRef W.asMut W.clone W.services
+          let (retained1, self6) ← rules.TcpConnection.receive_data W.asRef W.asMut W.clone W.services
             { s4 with retained_syn := none } syn
           ok (self6, retained1))
       rw [bind_pair_ok h5, bind_pair_ok rfl, bind_pair_ok h6, hz, bind_ok, h7, bind_ok, hbool]
@@ -1211,7 +1211,7 @@ theorem receive_accepted_of (W : World B S)
   have hAck : (segment W.view p).ack =
       if p.flags.val.testBit 4 = true then some (seq p.ack) else none := by
     by_cases h : p.flags.val.testBit 4 = true <;> simp [TcpSpec.Segment.ack, segment, flags, h]
-  unfold rules.Tcp.receive_accepted
+  unfold rules.TcpConnection.receive_accepted
   simp only [has_ack, bind_ok]
   unfold TcpSpec.receiveAccepted at room ⊢
   rw [hAck] at room ⊢
@@ -1308,7 +1308,7 @@ theorem receive_synchronized_of (W : World B S)
   have hR : (segment W.view p).rst = p.flags.val.testBit 2 := rfl
   have hY : (segment W.view p).syn = p.flags.val.testBit 1 := rfl
   have hF : (segment W.view p).fin = p.flags.val.testBit 0 := rfl
-  unfold rules.Tcp.receive_synchronized
+  unfold rules.TcpConnection.receive_synchronized
   unfold TcpSpec.receiveSynchronized at room ⊢
   rw [missing_timestamp_spec W s r p, bind_ok]
   by_cases hm : TcpSpec.missingTimestamp t (segment W.view p) = true
@@ -1560,7 +1560,7 @@ theorem receive_synchronized_of (W : World B S)
   · rw [if_holds hsyn]
     obtain ⟨g, hk, hg, hclip⟩ := trim_syn_spec W t p clip position hposv (by omega)
       (by rw [hY]; exact hsyn)
-      (fun g => rules.Tcp.receive_accepted W.asRef W.asMut W.clone W.services s2 g)
+      (fun g => rules.TcpConnection.receive_accepted W.asRef W.asMut W.clone W.services s2 g)
     rw [hk]
     rw [← hg] at room ⊢
     exact hRA s2 a n u fx g m2 iu' room4 nearU (by rw [huS]; exact holds) (by rw [huS]; exact notSent)

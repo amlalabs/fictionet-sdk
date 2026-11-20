@@ -3,7 +3,7 @@ import TcpEngineRefines.Refine
 
 /-! # The host's steps, over the connection engine's refinement
 
-The host steps each connection through the translated `Tcp`'s two steps and
+The host steps each connection through the translated `TcpConnection`'s two steps and
 reads it through its outputs, rooms, holds and wake. So every theorem here
 that moves a connection is stated over one hypothesis, `ConnRefines`: the
 connection engine refines the TCP machine (`TcpEngineRefines.layer`,
@@ -110,13 +110,13 @@ and keeps the relation. With room, it takes the input. -/
 theorem engine_below_spec
     (conn : ConnRefines B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (W : TcpEngineRefines.World B (host.Keyed Wt)) (start : TcpSpec.Shell)
-    (e : Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (e : TcpConnection B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a : TcpSpec.Shell × Machines.Trace (types.Below B) (types.Notice B) (types.Command B)
       (types.IpOutput B))
     (rel : TcpEngineRefines.RelOver W e a) (inv : (TcpEngineRefines.machine W start).Inv a)
     (now : Time) (input : Option (types.Below B)) :
     ∃ w e' left xs a',
-      Tcp.Insts.Fictionet_coreSMUpBelow.step W.asRef W.asMut W.clone W.services
+      TcpConnection.Insts.Fictionet_coreSMUpBelow.step W.asRef W.asMut W.clone W.services
         (endpoints.One.Insts.Fictionet_coreSource (stack.Up (types.Below B))) e now input =
         ok (w, e', left) ∧
       ((xs = [] ∧ left = input) ∨ (∃ x, input = some x ∧ xs = [x] ∧ left = none)) ∧
@@ -135,13 +135,13 @@ theorem engine_below_spec
 theorem engine_above_spec
     (conn : ConnRefines B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (W : TcpEngineRefines.World B (host.Keyed Wt)) (start : TcpSpec.Shell)
-    (e : Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (e : TcpConnection B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a : TcpSpec.Shell × Machines.Trace (types.Below B) (types.Notice B) (types.Command B)
       (types.IpOutput B))
     (rel : TcpEngineRefines.RelOver W e a) (inv : (TcpEngineRefines.machine W start).Inv a)
     (now : Time) (call : types.Command B) :
     ∃ w e' left xs a',
-      Tcp.Insts.Fictionet_coreSMDownCommand.step W.asRef W.asMut W.clone W.services
+      TcpConnection.Insts.Fictionet_coreSMDownCommand.step W.asRef W.asMut W.clone W.services
         (endpoints.One.Insts.Fictionet_coreSource (stack.Down (types.Command B))) e now
         (some call) = ok (w, e', left) ∧
       ((xs = [] ∧ left = some call) ∨ (xs = [call] ∧ left = none)) ∧
@@ -170,20 +170,20 @@ request, which is a pull the machine's downward outlet allows. -/
 theorem engine_reads
     (conn : ConnRefines B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (W : TcpEngineRefines.World B (host.Keyed Wt)) (start : TcpSpec.Shell)
-    (e : Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    (e : TcpConnection B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (a : TcpSpec.Shell × Machines.Trace (types.Below B) (types.Notice B) (types.Command B)
       (types.IpOutput B))
     (rel : TcpEngineRefines.RelOver W e a) :
-    (∃ sends, Tcp.Insts.Fictionet_coreHoldsDownIpOutput.holds W.asRef W.asMut W.clone W.services e =
+    (∃ sends, TcpConnection.Insts.Fictionet_coreHoldsDownIpOutput.holds W.asRef W.asMut W.clone W.services e =
         ok sends ∧ (sends = true ↔ (TcpEngineRefines.machine W start).down.holds a)) ∧
-    (∃ tells, Tcp.Insts.Fictionet_coreHoldsUpNotice.holds W.asRef W.asMut W.clone W.services e =
+    (∃ tells, TcpConnection.Insts.Fictionet_coreHoldsUpNotice.holds W.asRef W.asMut W.clone W.services e =
         ok tells ∧ (tells = true ↔ (TcpEngineRefines.machine W start).up.holds a)) ∧
-    Tcp.Insts.Fictionet_coreWake.wake W.asRef W.asMut W.clone W.services e =
+    TcpConnection.Insts.Fictionet_coreWake.wake W.asRef W.asMut W.clone W.services e =
       ok ((TcpEngineRefines.machine W start).wake a) ∧
-    (∃ o e' a', Tcp.Insts.Fictionet_coreSourceDownIpOutput.next W.asRef W.asMut W.clone W.services e =
+    (∃ o e' a', TcpConnection.Insts.Fictionet_coreSourceDownIpOutput.next W.asRef W.asMut W.clone W.services e =
         ok (o, e') ∧ (TcpEngineRefines.machine W start).down.give a o a' ∧
         TcpEngineRefines.RelOver W e' a') ∧
-    (∃ o e' a', Tcp.Insts.Fictionet_coreSourceUpNotice.next W.asRef W.asMut W.clone W.services e =
+    (∃ o e' a', TcpConnection.Insts.Fictionet_coreSourceUpNotice.next W.asRef W.asMut W.clone W.services e =
         ok (o, e') ∧ (TcpEngineRefines.machine W start).up.give a o a' ∧
         TcpEngineRefines.RelOver W e' a') :=
   ⟨(conn W start).holdsDown e a rel, (conn W start).holdsUp e a rel, (conn W start).wake e a rel,
@@ -202,7 +202,7 @@ empties the slot, and nothing else changes. -/
 theorem answer_next_spec (view : B → Slice U8)
     (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView)
     (rel : Rel ip E source view s h) :
-    host.TcpHost.Insts.Fictionet_coreSourceAnswer.next s = ok (s.answer, { s with answer := none }) ∧
+    host.Tcp.Insts.Fictionet_coreSourceAnswer.next s = ok (s.answer, { s with answer := none }) ∧
       s.answer.map answerOf = h.answer ∧
       Rel ip E source view { s with answer := none } { h with answer := none } := by
   refine ⟨rfl, rel.answer, ?_⟩
@@ -214,12 +214,12 @@ empties its slot. -/
 theorem advise_next_spec (view : B → Slice U8)
     (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView)
     (rel : Rel ip E source view s h) (a : endpoints.Advice) (pending : s.pending = some a) :
-    host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next ip asRef asMut clone world s =
+    host.Tcp.Insts.Fictionet_coreSourceIpOutput.next ip asRef asMut clone world s =
         ok (some (.Advise a), { s with pending := none }) ∧
       h.pending = some (adviceOf a) ∧
       Rel ip E source view { s with pending := none } { h with pending := none } := by
   refine ⟨?_, ?_, ?_⟩
-  · simp [host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next, host.TcpHost.hand, pending,
+  · simp [host.Tcp.Insts.Fictionet_coreSourceIpOutput.next, host.Tcp.hand, pending,
       core.option.Option.take]
   · rw [← rel.pending, pending]
     rfl
@@ -228,12 +228,12 @@ theorem advise_next_spec (view : B → Slice U8)
 
 /-- The host's wake is the earliest wake it has read from its connections. -/
 theorem wake_spec (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :
-    host.TcpHost.Insts.Fictionet_coreWake.wake s = ok s.earliest := rfl
+    host.Tcp.Insts.Fictionet_coreWake.wake s = ok s.earliest := rfl
 
 /-- Before its earliest wake the host services nothing. -/
 theorem service_quiet (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (now : Time) (quiet : ¬ Machines.Due s.earliest now) :
-    host.TcpHost.service ip asRef asMut clone world s now = ok (false, s) := by
+    host.Tcp.service ip asRef asMut clone world s now = ok (false, s) := by
   have due : host.due s.earliest now = ok false := by
     cases e : s.earliest with
     | none => rfl
@@ -241,7 +241,7 @@ theorem service_quiet (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WO
       rw [e] at quiet
       simp only [Machines.Due] at quiet
       simp [host.due, quiet]
-  simp only [host.TcpHost.service, due, bind_ok, Bool.false_eq_true, ↓reduceIte]
+  simp only [host.Tcp.service, due, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 /-- The host's clock after a step at `now`: it moves forward, never back. -/
 def later (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
@@ -257,9 +257,9 @@ def advanced (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ U
 caller's time, changing nothing else. -/
 theorem advance_spec (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (now : Time) :
-    host.TcpHost.advance ip asRef asMut clone world s now = ok (later s now, advanced s now) ∧
+    host.Tcp.advance ip asRef asMut clone world s now = ok (later s now, advanced s now) ∧
       advanced s now = { s with now := later s now } := by
-  unfold host.TcpHost.advance later advanced
+  unfold host.Tcp.advance later advanced
   by_cases lt : s.now < now
   · simp [lt]
   · simp [lt]
@@ -267,20 +267,20 @@ theorem advance_spec (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WOR
 /-- With no row holding a call and no unbind waiting, `retry` does nothing. -/
 theorem retry_idle (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (now : Time) (holding : s.holding = 0#usize) (unbinding : s.unbinding = none) :
-    host.TcpHost.retry ip asRef asMut clone world s now = ok (false, s) := by
+    host.Tcp.retry ip asRef asMut clone world s now = ok (false, s) := by
   have idle : ∀ (t : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER),
       t.holding = 0#usize →
-      host.TcpHost.retry_loop ip asRef asMut clone world t now false 0#usize =
+      host.Tcp.retry_loop ip asRef asMut clone world t now false 0#usize =
         ok (t.ip, t.config, t.settings, t.listeners, t.connections, t.index, t.isn_key,
           t.port_key, t.next_ephemeral, t.answer, t.report, t.report_turn, t.pending,
           t.holding, t.unbinding, t.located, t.sending, t.earliest, t.quiet_until, t.now,
           t.drops, false) := by
     intro t none
-    rw [host.TcpHost.retry_loop]
+    rw [host.Tcp.retry_loop]
     simp [none]
   have loop := idle { s with unbinding := none } holding
   cases s
-  simp_all [host.TcpHost.retry, core.option.Option.take]
+  simp_all [host.Tcp.retry, core.option.Option.take]
 
 /-- A command step while an answer or advice waits, with no call held, no
 unbind waiting and before the earliest wake: the step moves the host's clock
@@ -291,7 +291,7 @@ theorem command_step_busy {I : Type} (src : Source I (host.Command B))
     (now : Time) (i : I) (quiet : ¬ Machines.Due s.earliest (later s now))
     (holding : s.holding = 0#usize) (unbinding : s.unbinding = none)
     (busy : s.answer ≠ none ∨ s.pending ≠ none) :
-    host.TcpHost.Insts.Fictionet_coreSMCommand.step ip asRef asMut clone world src s now i =
+    host.Tcp.Insts.Fictionet_coreSMCommand.step ip asRef asMut clone world src s now i =
       ok (s.earliest, advanced s now, i) := by
   obtain ⟨adv, same⟩ := advance_spec ip asRef asMut clone world s now
   rw [same] at adv ⊢
@@ -307,7 +307,7 @@ theorem command_step_busy {I : Type} (src : Source I (host.Command B))
   have sq := service_quiet ip asRef asMut clone world t (later s now) (by rw [fe]; exact quiet)
   have rt := retry_idle ip asRef asMut clone world t (later s now) (by rw [fh]; exact holding)
     (by rw [fu]; exact unbinding)
-  simp [host.TcpHost.Insts.Fictionet_coreSMCommand.step, adv, sq, rt]
+  simp [host.Tcp.Insts.Fictionet_coreSMCommand.step, adv, sq, rt]
   intro ha hp _
   rw [fa] at ha
   rw [fp] at hp
@@ -321,10 +321,10 @@ theorem command_step_take {I : Type} (src : Source I (host.Command B))
     (now : Time) (i i' : I) (o : Option (host.Command B)) (pulled : src.next i = ok (o, i'))
     (quiet : ¬ Machines.Due s.earliest (later s now)) (holding : s.holding = 0#usize)
     (unbinding : s.unbinding = none) (answer : s.answer = none) (pending : s.pending = none) :
-    host.TcpHost.Insts.Fictionet_coreSMCommand.step ip asRef asMut clone world src s now i =
+    host.Tcp.Insts.Fictionet_coreSMCommand.step ip asRef asMut clone world src s now i =
       match o with
       | none => ok (s.earliest, advanced s now, i')
-      | some c => host.TcpHost.command ip asRef asMut clone world (advanced s now) (later s now) c
+      | some c => host.Tcp.command ip asRef asMut clone world (advanced s now) (later s now) c
           >>= fun s' => ok (some (later s now), s', i') := by
   obtain ⟨adv, same⟩ := advance_spec ip asRef asMut clone world s now
   rw [same] at adv ⊢
@@ -340,7 +340,7 @@ theorem command_step_take {I : Type} (src : Source I (host.Command B))
   have sq := service_quiet ip asRef asMut clone world t (later s now) (by rw [fe]; exact quiet)
   have rt := retry_idle ip asRef asMut clone world t (later s now) (by rw [fh]; exact holding)
     (by rw [fu]; exact unbinding)
-  cases o <;> simp [host.TcpHost.Insts.Fictionet_coreSMCommand.step, adv, sq, rt, pulled, fa, fp,
+  cases o <;> simp [host.Tcp.Insts.Fictionet_coreSMCommand.step, adv, sq, rt, pulled, fa, fp,
     fu, answer, pending, unbinding]
   rfl
 
@@ -370,13 +370,13 @@ theorem key_row_unique (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_W
 
 theorem collect_index (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : TcpSpec.Host) (m : Map) (conn : ConnRel s h m) (slot : Usize) (p : host.SocketPair)
-    (row : host.Row (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B))
+    (row : host.Row (TcpConnection B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B))
     (held : s.connections.rows.val[slot.val]? = some (some (p, row))) :
     ∃ t idx m',
-      host.TcpHost.collect ip asRef asMut clone world s slot =
+      host.Tcp.collect ip asRef asMut clone world s slot =
         (match row.origin with
           | none => ok { s with connections := t, index := idx }
-          | some b => if row.counted then host.TcpHost.release ip asRef asMut clone world
+          | some b => if row.counted then host.Tcp.release ip asRef asMut clone world
               { s with connections := t, index := idx } b
             else ok { s with connections := t, index := idx }) ∧
       t.rows.val = s.connections.rows.val.set slot.val none ∧
@@ -390,7 +390,7 @@ theorem collect_index (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WO
   have key : keyAt s slot = some p := by simp [keyAt, held, TableProofs.keyOf]
   refine ⟨t, idx, m', ?_, rows, hrel, mrow, ?_, ?_⟩
   · cases origin : row.origin <;> cases counted : row.counted <;>
-      simp [host.TcpHost.collect, removed, call, origin, counted]
+      simp [host.Tcp.collect, removed, call, origin, counted]
   · intro q r
     rw [mrow]
     have newKey : keyAt { s with connections := t, index := idx } r =
@@ -422,9 +422,9 @@ theorem collect_index (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WO
 keeps every key. -/
 theorem keyAt_put (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (t : table.Table host.SocketPair
-      (host.Row (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B)) M)
+      (host.Row (TcpConnection B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B)) M)
     (slot : Usize) (x : Option (host.Row
-      (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B)))
+      (TcpConnection B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B)))
     (rows : t.rows.val = s.connections.rows.val.modify slot.val (TableProofs.putValue x))
     (r : Usize) : keyAt { s with connections := t } r = keyAt s r := by
   simp only [keyAt, rows, List.getElem?_modify]
@@ -439,9 +439,9 @@ distinct keys of `ConnRel`, for the same map. -/
 theorem conn_put (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : TcpSpec.Host) (m : Map) (conn : ConnRel s h m)
     (t : table.Table host.SocketPair
-      (host.Row (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B)) M)
+      (host.Row (TcpConnection B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B)) M)
     (slot : Usize) (x : Option (host.Row
-      (Tcp B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B)))
+      (TcpConnection B (host.Keyed Wt) SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (types.Command B)))
     (rows : t.rows.val = s.connections.rows.val.modify slot.val (TableProofs.putValue x)) :
     HashedRel H s.index m ∧
       (∀ q r, m.row q = some r ↔ keyAt { s with connections := t } r = some q) ∧
@@ -476,7 +476,7 @@ def BelowRuns (ip : endpoints.Ip P) (E : Env B Wt) (source : TcpSpec.IssSource) 
     (input : types.Below B),
     Rel ip E source E.view s h → keyAt s r = some p → rowAt s r = some row → row.retired = false →
     now.val = h.engine.host.now →
-    ∃ taken s' h', host.TcpHost.below ip E.asRef E.asMut E.clone E.world s r now input =
+    ∃ taken s' h', host.Tcp.below ip E.asRef E.asMut E.clone E.world s r now input =
         ok (taken, s') ∧
       Rel ip E source E.view s' h' ∧ TcpSpec.HostEngineRun source h.engine h'.engine
 
@@ -488,7 +488,7 @@ def AboveRuns (ip : endpoints.Ip P) (E : Env B Wt) (source : TcpSpec.IssSource) 
     (r : Usize) (p : host.SocketPair) (row : host.Row _ _) (now : Time) (call : types.Command B),
     Rel ip E source E.view s h → keyAt s r = some p → rowAt s r = some row → row.retired = false →
     now.val = h.engine.host.now →
-    ∃ back s' h', host.TcpHost.above ip E.asRef E.asMut E.clone E.world s r now call =
+    ∃ back s' h', host.Tcp.above ip E.asRef E.asMut E.clone E.world s r now call =
         ok (back, s') ∧
       Rel ip E source E.view s' h' ∧ TcpSpec.HostEngineRun source h.engine h'.engine
 
@@ -499,7 +499,7 @@ row still holds), or nothing. -/
 def NextRuns (ip : endpoints.Ip P) (E : Env B Wt) (source : TcpSpec.IssSource) : Prop :=
   ∀ (s : State P B Wt N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (h : HostView),
     Rel ip E source E.view s h →
-    ∃ o s' h', host.TcpHost.Insts.Fictionet_coreSourceIpOutput.next ip E.asRef E.asMut E.clone
+    ∃ o s' h', host.Tcp.Insts.Fictionet_coreSourceIpOutput.next ip E.asRef E.asMut E.clone
         E.world s = ok (o, s') ∧ Rel ip E source E.view s' h' ∧
       match o with
       | none => h'.engine = h.engine

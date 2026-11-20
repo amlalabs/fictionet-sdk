@@ -17,13 +17,13 @@ public import FictionetEngineTcp.Groups.rules_LONG
 public import FictionetEngineTcp.Groups.types_Payload_empty
 public import FictionetEngineTcp.Groups.types_Options_absent
 public import FictionetEngineTcp.Groups.rules_message
-public import FictionetEngineTcp.Groups.rules_Tcp_emit
+public import FictionetEngineTcp.Groups.rules_TcpConnection_emit
 public import FictionetEngineTcp.Groups.send_Sent_after
-public import FictionetEngineTcp.Groups.rules_Tcp_clear_deferred_loop
-public import FictionetEngineTcp.Groups.rules_Tcp_fail
+public import FictionetEngineTcp.Groups.rules_TcpConnection_clear_deferred_loop
+public import FictionetEngineTcp.Groups.rules_TcpConnection_fail
 public import FictionetEngineTcp.Groups.send_SentRing_acknowledge_loop
-public import FictionetEngineTcp.Groups.rules_Tcp_finish_handshake
-public import FictionetEngineTcp.Groups.rules_Tcp_sample_rtt
+public import FictionetEngineTcp.Groups.rules_TcpConnection_finish_handshake
+public import FictionetEngineTcp.Groups.rules_TcpConnection_sample_rtt
 public import FictionetEngineTcp.Groups.rules_join
 public import FictionetEngineTcp.Groups.rules_syn_mss
 @[expose] public section
@@ -87,19 +87,19 @@ def rules.reset_reply
           fictionet_proto_tcp.tcp.flags.RST none 0#u64 options1 p1
       ok (some s)
 
-/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_syn_sent]:
+/-- [fictionet_engine_tcp::rules::{fictionet_engine_tcp::TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>}::receive_syn_sent]:
     Source: 'engines/tcp/src/rules.rs' -/
-def rules.Tcp.receive_syn_sent
+def rules.TcpConnection.receive_syn_sent
   {B : Type _} {S : Type _} {SLOTS : Std.Usize} {SENT : Std.Usize} {SACK_WORDS
   : Std.Usize} {RECV : Std.Usize} {RECV_WORDS : Std.Usize} {IPQ : Std.Usize}
   {USERQ : Std.Usize} {DEFER : Std.Usize} (coreconvertAsRefBSliceU8Inst :
   core.convert.AsRef B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst :
   core.convert.AsMut B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
   B) (typesServicesInst : types.Services S B)
-  (self : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-  (p : types.Segment B) :
-  Result (Bool × (Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
-    DEFER))
+  (self : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ
+  DEFER) (p : types.Segment B) :
+  Result (Bool × (TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ
+    USERQ DEFER))
   := do
   let has_ack ← rules.has p.flags fictionet_proto_tcp.tcp.flags.ACK
   let ack ← control.lift_seq self.tcb.snd_una p.ack
@@ -110,7 +110,7 @@ def rules.Tcp.receive_syn_sent
     | none => ok (false, self)
     | some reply =>
       let self1 ←
-        rules.Tcp.emit coreconvertAsRefBSliceU8Inst
+        rules.TcpConnection.emit coreconvertAsRefBSliceU8Inst
           coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
           self reply
       ok (false, self1)
@@ -121,15 +121,15 @@ def rules.Tcp.receive_syn_sent
       if has_ack
       then
         let self1 ←
-          rules.Tcp.flush coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.flush coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             self types.State.Closed
         let self2 ←
-          rules.Tcp.fail coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.fail coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             self1 types.Error.Reset
         let self3 ←
-          rules.Tcp.tell coreconvertAsRefBSliceU8Inst
+          rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
             self2 types.Notice.Reset
         ok (false, self3)
@@ -142,7 +142,7 @@ def rules.Tcp.receive_syn_sent
         then ok (false, self)
         else
           let self1 ←
-            rules.Tcp.take_syn coreconvertAsRefBSliceU8Inst
+            rules.TcpConnection.take_syn coreconvertAsRefBSliceU8Inst
               coreconvertAsMutBSliceU8Inst corecloneCloneInst typesServicesInst
               self p
           if has_ack
@@ -152,18 +152,19 @@ def rules.Tcp.receive_syn_sent
             | none => ok (false, { self1 with retained_syn := o1 })
             | some syn =>
               let self2 ←
-                rules.Tcp.take_timestamp_sample coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  typesServicesInst { self1 with retained_syn := o1 } syn ack
+                rules.TcpConnection.take_timestamp_sample
+                  coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+                  corecloneCloneInst typesServicesInst
+                  { self1 with retained_syn := o1 } syn ack
               let s ←
                 if self2.tcb.close_queued
                 then ok types.State.FinWaitOne
                 else ok types.State.Established
               let sr ← send.SentRing.acknowledge self2.sent ack
               let self3 ←
-                rules.Tcp.finish_handshake coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  typesServicesInst
+                rules.TcpConnection.finish_handshake
+                  coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+                  corecloneCloneInst typesServicesInst
                   {
                     self2
                       with
@@ -176,21 +177,21 @@ def rules.Tcp.receive_syn_sent
                       sent := sr
                   }
               let self4 ←
-                rules.Tcp.tell coreconvertAsRefBSliceU8Inst
+                rules.TcpConnection.tell coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   typesServicesInst self3 types.Notice.Established
               let (_, self5) ←
-                rules.Tcp.receive_data coreconvertAsRefBSliceU8Inst
+                rules.TcpConnection.receive_data coreconvertAsRefBSliceU8Inst
                   coreconvertAsMutBSliceU8Inst corecloneCloneInst
                   typesServicesInst self4 syn
               let self6 ←
-                rules.Tcp.emit_acknowledgment coreconvertAsRefBSliceU8Inst
-                  coreconvertAsMutBSliceU8Inst corecloneCloneInst
-                  typesServicesInst self5
+                rules.TcpConnection.emit_acknowledgment
+                  coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+                  corecloneCloneInst typesServicesInst self5
               ok (false, self6)
           else
             let self2 ←
-              rules.Tcp.retransmit_head coreconvertAsRefBSliceU8Inst
+              rules.TcpConnection.retransmit_head coreconvertAsRefBSliceU8Inst
                 coreconvertAsMutBSliceU8Inst corecloneCloneInst
                 typesServicesInst
                 {

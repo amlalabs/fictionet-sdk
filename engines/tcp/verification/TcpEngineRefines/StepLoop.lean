@@ -54,24 +54,24 @@ theorem InputsTaken.takes {X : Type} {T : TcpSpec.Engine → X → TcpSpec.Engin
 
 /-- The room for input from below, read inside a step (`room_below_spec`). -/
 theorem room_below_read (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (rel : Rel W s a) :
-    ∃ r, Tcp.room_below W.asRef W.asMut W.clone W.services s = ok r ∧
+    ∃ r, TcpConnection.room_below W.asRef W.asMut W.clone W.services s = ok r ∧
       (r = true ↔ ¬ a.engine.Spent ∧ a.engine.Room TcpSpec.engineReserve) :=
   room_below_spec W a (s := s) (a := (a, ⟨[], [], [], []⟩)) rel
 
 /-- The room for commands, read inside a step (`room_above_spec`). -/
 theorem room_above_read (W : World B S)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (rel : Rel W s a) :
-    ∃ r, Tcp.room_above W.asRef W.asMut W.clone W.services s = ok r ∧
+    ∃ r, TcpConnection.room_above W.asRef W.asMut W.clone W.services s = ok r ∧
       (r = true ↔ ¬ a.engine.Spent ∧ a.engine.tcb.batchPending = false ∧
         a.engine.Room TcpSpec.engineReserve) :=
   room_above_spec W a (s := s) (a := (a, ⟨[], [], [], []⟩)) rel
 
 /-- The relation does not read the ghost trace. -/
 theorem Rel.with_trace {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     (rel : Rel W s a) (tr : Machines.Trace TcpSpec.Below TcpSpec.Effect TcpSpec.Command
       TcpSpec.IpOutput) : Rel W s { a with trace := tr } :=
   { body := rel.body
@@ -96,14 +96,14 @@ theorem below_loop_spec (W : World B S)
     {I Bo : Type} (src : Source I (stack.Up (types.Below B)))
     (O : Machines.Outlet Bo (types.Below B)) (Rs : I → Bo → Prop)
     (hs : Machines.SourceRefines src O Rs) :
-    ∀ (b : Bo) (i : I) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    ∀ (b : Bo) (i : I) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
       (a : TcpSpec.Shell) (going did : Bool),
       a.choice = c → Rel W s a → TcpSpec.Mid P L c a.engine → TcpSpec.EStamp a.engine →
       (going = true → a.engine.Free TcpSpec.engineReserve.ip TcpSpec.engineReserve.user) →
       (going = true → a.engine.tcb.Within 1) → (going = true → a.engine.tcb.WordsWithin 1) →
       Rs i b →
       ∃ s' i' did' xs b' e',
-        Tcp.Insts.Fictionet_coreSMUpBelow.step_loop W.asRef W.asMut W.clone W.services src s i
+        TcpConnection.Insts.Fictionet_coreSMUpBelow.step_loop W.asRef W.asMut W.clone W.services src s i
           going did = ok (s', i', did') ∧
         Machines.Gives O.give b xs b' ∧ Rs i' b' ∧ Rel W s' { a with engine := e' } ∧
         (did' = true ↔ did = true ∨ xs ≠ []) ∧ (going = false → xs = []) ∧
@@ -118,7 +118,7 @@ theorem below_loop_spec (W : World B S)
   | false =>
     refine ⟨s, i, did, [], b, a.engine, ?_, .nil b, rs, rel, by simp, fun _ => rfl, rfl,
       fun h => by cases h⟩
-    unfold Tcp.Insts.Fictionet_coreSMUpBelow.step_loop
+    unfold TcpConnection.Insts.Fictionet_coreSMUpBelow.step_loop
     simp
   | true =>
     obtain ⟨o, i1, b1, hnext, give, rs1⟩ := hs.next i b rs
@@ -127,9 +127,9 @@ theorem below_loop_spec (W : World B S)
       have nh := O.none_same give
       refine ⟨s, i1, did, [], b1, a.engine, ?_, .none give (.nil b1), rs1, rel, (by simp),
         (fun h => by cases h), rfl, fun _ h => absurd h nh.1⟩
-      unfold Tcp.Insts.Fictionet_coreSMUpBelow.step_loop
+      unfold TcpConnection.Insts.Fictionet_coreSMUpBelow.step_loop
       simp only [↓reduceIte, hnext, bind_ok, uncurry]
-      unfold Tcp.Insts.Fictionet_coreSMUpBelow.step_loop
+      unfold TcpConnection.Insts.Fictionet_coreSMUpBelow.step_loop
       simp
     | some x =>
       have fr := free rfl
@@ -146,7 +146,7 @@ theorem below_loop_spec (W : World B S)
           rs1
       refine ⟨s', i', did', x :: xs, b', e', ?_, .some give gives, rs', rel', ?_, by simp, ?_,
         fun _ _ => by simp⟩
-      · unfold Tcp.Insts.Fictionet_coreSMUpBelow.step_loop
+      · unfold TcpConnection.Insts.Fictionet_coreSMUpBelow.step_loop
         simp only [↓reduceIte, hnext, bind_ok, uncurry, hs1, hg]
         exact hl
       · have : did' = true := hdid.mpr (Or.inl rfl)
@@ -165,7 +165,7 @@ theorem above_loop_spec (W : World B S)
     {I Bo : Type} (src : Source I (stack.Down (types.Command B)))
     (O : Machines.Outlet Bo (types.Command B)) (Rs : I → Bo → Prop)
     (hs : Machines.SourceRefines src O Rs) :
-    ∀ (b : Bo) (i : I) (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
+    ∀ (b : Bo) (i : I) (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
       (a : TcpSpec.Shell) (going did : Bool),
       a.choice = c → Rel W s a → TcpSpec.Mid P L c a.engine → a.engine.tcb.Clear →
       TcpSpec.EStamp a.engine →
@@ -173,7 +173,7 @@ theorem above_loop_spec (W : World B S)
       (going = true → a.engine.tcb.Within 1) → (going = true → a.engine.tcb.WordsWithin 1) →
       Rs i b →
       ∃ s' i' did' xs b' e',
-        Tcp.Insts.Fictionet_coreSMDownCommand.step_loop W.asRef W.asMut W.clone W.services src s
+        TcpConnection.Insts.Fictionet_coreSMDownCommand.step_loop W.asRef W.asMut W.clone W.services src s
           i going did = ok (s', i', did') ∧
         Machines.Gives O.give b xs b' ∧ Rs i' b' ∧ Rel W s' { a with engine := e' } ∧
         (did' = true ↔ did = true ∨ xs ≠ []) ∧ (going = false → xs = []) ∧
@@ -188,7 +188,7 @@ theorem above_loop_spec (W : World B S)
   | false =>
     refine ⟨s, i, did, [], b, a.engine, ?_, .nil b, rs, rel, by simp, fun _ => rfl, rfl,
       fun h => by cases h⟩
-    unfold Tcp.Insts.Fictionet_coreSMDownCommand.step_loop
+    unfold TcpConnection.Insts.Fictionet_coreSMDownCommand.step_loop
     simp
   | true =>
     obtain ⟨o, i1, b1, hnext, give, rs1⟩ := hs.next i b rs
@@ -197,9 +197,9 @@ theorem above_loop_spec (W : World B S)
       have nh := O.none_same give
       refine ⟨s, i1, did, [], b1, a.engine, ?_, .none give (.nil b1), rs1, rel, (by simp),
         (fun h => by cases h), rfl, fun _ h => absurd h nh.1⟩
-      unfold Tcp.Insts.Fictionet_coreSMDownCommand.step_loop
+      unfold TcpConnection.Insts.Fictionet_coreSMDownCommand.step_loop
       simp only [↓reduceIte, hnext, bind_ok, uncurry]
-      unfold Tcp.Insts.Fictionet_coreSMDownCommand.step_loop
+      unfold TcpConnection.Insts.Fictionet_coreSMDownCommand.step_loop
       simp
     | some x =>
       have fr := free rfl
@@ -216,7 +216,7 @@ theorem above_loop_spec (W : World B S)
           rs1
       refine ⟨s', i', did', x :: xs, b', e', ?_, .some give gives, rs', rel', ?_, by simp, ?_,
         fun _ _ => by simp⟩
-      · unfold Tcp.Insts.Fictionet_coreSMDownCommand.step_loop
+      · unfold TcpConnection.Insts.Fictionet_coreSMDownCommand.step_loop
         simp only [↓reduceIte, hnext, bind_ok, uncurry, hs1, hg]
         exact hl
       · have : did' = true := hdid.mpr (Or.inl rfl)
@@ -264,9 +264,9 @@ theorem quiet_wake_above {start s s' : TcpSpec.Shell} {src : TcpSpec.IssSource} 
 
 /-- The translated wake read inside a step (`wake_spec`). -/
 theorem wake_read (W : World B S) (start : TcpSpec.Shell)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (rel : Rel W s a) :
-    Tcp.wake_at W.asRef W.asMut W.clone W.services s = ok (TcpSpec.wake TcpSpec.engineReserve a) :=
+    TcpConnection.wake_at W.asRef W.asMut W.clone W.services s = ok (TcpSpec.wake TcpSpec.engineReserve a) :=
   wake_spec W start s (a, ⟨[], [], [], []⟩) rel
 
 /-- The translated step from below refines the machine's (`StepRefines`):
@@ -277,7 +277,7 @@ takes one; an answer other than `now` is the machine's wake. -/
 theorem below_spec (W : World B S)
     (ev : Events W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (start : TcpSpec.Shell) :
     Machines.StepRefines
-      (Tcp.Insts.Fictionet_coreSMUpBelow SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+      (TcpConnection.Insts.Fictionet_coreSMUpBelow SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
         W.asRef W.asMut W.clone W.services)
       (machine W start).takeBelow (machine W start).roomBelow (machine W start).wake
       (machine W start).Inv (RelOver W) := by
@@ -345,8 +345,8 @@ theorem below_spec (W : World B S)
   | true =>
     refine ⟨some now, s3, i', xs, a', b', ?_, gives, rs', ⟨by simpa using shellStep, rfl⟩, rel',
       roomHolds, fun ne => absurd rfl ne⟩
-    show Tcp.Insts.Fictionet_coreSMUpBelow.step W.asRef W.asMut W.clone W.services src s now i = _
-    unfold Tcp.Insts.Fictionet_coreSMUpBelow.step
+    show TcpConnection.Insts.Fictionet_coreSMUpBelow.step W.asRef W.asMut W.clone W.services src s now i = _
+    unfold TcpConnection.Insts.Fictionet_coreSMUpBelow.step
     simp only [hg, htime, bind_ok, uncurry, hloop, hfin, ↓reduceIte]
   | false =>
     have hw := wake_read W start s3 a3 rel3
@@ -355,8 +355,8 @@ theorem below_spec (W : World B S)
       decide_eq_false quiet
     refine ⟨TcpSpec.wake TcpSpec.engineReserve a3, s3, i', xs, a', b', ?_, gives, rs',
       ⟨by rw [flag']; exact shellStep, rfl⟩, rel', roomHolds, fun _ => rfl⟩
-    show Tcp.Insts.Fictionet_coreSMUpBelow.step W.asRef W.asMut W.clone W.services src s now i = _
-    unfold Tcp.Insts.Fictionet_coreSMUpBelow.step
+    show TcpConnection.Insts.Fictionet_coreSMUpBelow.step W.asRef W.asMut W.clone W.services src s now i = _
+    unfold TcpConnection.Insts.Fictionet_coreSMUpBelow.step
     simp only [hg, htime, bind_ok, uncurry, hloop, hfin, Bool.false_eq_true, ↓reduceIte, hw]
 
 /-- The translated step from above refines the machine's (`StepRefines`),
@@ -364,7 +364,7 @@ as `below_spec`; a command is taken only with no batch pending. -/
 theorem above_spec (W : World B S)
     (ev : Events W SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (start : TcpSpec.Shell) :
     Machines.StepRefines
-      (Tcp.Insts.Fictionet_coreSMDownCommand SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+      (TcpConnection.Insts.Fictionet_coreSMDownCommand SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
         W.asRef W.asMut W.clone W.services)
       (machine W start).takeAbove (machine W start).roomAbove (machine W start).wake
       (machine W start).Inv (RelOver W) := by
@@ -435,8 +435,8 @@ theorem above_spec (W : World B S)
   | true =>
     refine ⟨some now, s3, i', ws, a', b', ?_, gives, rs', ⟨by simpa using shellStep, rfl⟩, rel',
       roomHolds, fun ne => absurd rfl ne⟩
-    show Tcp.Insts.Fictionet_coreSMDownCommand.step W.asRef W.asMut W.clone W.services src s now i = _
-    unfold Tcp.Insts.Fictionet_coreSMDownCommand.step
+    show TcpConnection.Insts.Fictionet_coreSMDownCommand.step W.asRef W.asMut W.clone W.services src s now i = _
+    unfold TcpConnection.Insts.Fictionet_coreSMDownCommand.step
     simp only [hg, htime, bind_ok, uncurry, hloop, hfin, ↓reduceIte]
   | false =>
     have hw := wake_read W start s3 a3 rel3
@@ -445,8 +445,8 @@ theorem above_spec (W : World B S)
       decide_eq_false quiet
     refine ⟨TcpSpec.wake TcpSpec.engineReserve a3, s3, i', ws, a', b', ?_, gives, rs',
       ⟨by rw [flag']; exact shellStep, rfl⟩, rel', roomHolds, fun _ => rfl⟩
-    show Tcp.Insts.Fictionet_coreSMDownCommand.step W.asRef W.asMut W.clone W.services src s now i = _
-    unfold Tcp.Insts.Fictionet_coreSMDownCommand.step
+    show TcpConnection.Insts.Fictionet_coreSMDownCommand.step W.asRef W.asMut W.clone W.services src s now i = _
+    unfold TcpConnection.Insts.Fictionet_coreSMDownCommand.step
     simp only [hg, htime, bind_ok, uncurry, hloop, hfin, Bool.false_eq_true, ↓reduceIte, hw]
 
 #print axioms below_loop_spec

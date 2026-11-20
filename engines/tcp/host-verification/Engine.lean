@@ -172,7 +172,7 @@ def HostView.withReport (h : HostView) (handed : TcpSpec.Handed) : HostView :=
 variable {P B W : Type} {N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
 
 abbrev State (P B W : Type) (N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize) :=
-  host.TcpHost P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+  host.Tcp P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
 
 def listenerRows (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) :=
   s.listeners.table.rows.val.filterMap id
@@ -330,7 +330,7 @@ variable {ip : endpoints.Ip P} {E : Env B W} {source : TcpSpec.IssSource}
 theorem Rel.keyed_offset (view : B → Slice U8)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
     (h : HostView) (rel : Rel ip E source view s h) (p : host.SocketPair) :
-    ∃ offset, host.TcpHost.iss_offset ip E.asRef E.asMut E.clone E.world s p = ok offset ∧
+    ∃ offset, host.Tcp.iss_offset ip E.asRef E.asMut E.clone E.world s p = ok offset ∧
       offset.val = source.keyed source.key (pairOf p).key := by
   obtain ⟨offset, call, value⟩ := rel.sourceKey p
   exact ⟨offset, call, value.symm⟩
@@ -547,10 +547,10 @@ theorem new_index_invariant (ip : endpoints.Ip P)
     (config : host.Config) (network : P) (settings : host.Settings W)
     (entropy entropy' : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
     (s : State P B W N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER)
-    (run : host.TcpHost.new N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+    (run : host.Tcp.new N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
       ip asRef asMut clone world config network settings entropy = ok (some s, entropy')) :
     (∃ k, H.val = 2 ^ k) ∧ M.val ≤ H.val / 2 ∧ HashedRel H s.index [] := by
-  unfold host.TcpHost.new at run
+  unfold host.Tcp.new at run
   split at run
   · simp at run
   split at run
@@ -617,14 +617,14 @@ theorem new_rel (ip : endpoints.Ip P)
       endpoints.isn_hash fictionet_core.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator ()
         s.isn_key p.local.address p.local.port p.remote.address p.remote.port = ok offset ∧
       source.keyed source.key (pairOf p).key = offset.val)
-    (run : host.TcpHost.new N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
+    (run : host.Tcp.new N M H SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER
       ip asRef asMut clone world config network settings entropy = ok (some s, entropy')) :
     Rel ip E source E.view s (initialView addresses services
       (if config.recovery then some host.QUIET.val else none)
       IPQ.val USERQ.val settings.config.batch_reserve.val) := by
   have invariant := new_index_invariant ip asRef asMut clone world config network settings
     entropy entropy' s run
-  unfold host.TcpHost.new at run
+  unfold host.Tcp.new at run
   split at run
   · simp at run
   split at run

@@ -82,14 +82,14 @@ theorem recent_newer (tc : control.Tcb) {t : TcpSpec.Tcb} (r : TcbRel tc t)
 
 /-- RFC 7323 sections 4.3 and 5.3: the translated TS.Recent update. -/
 theorem update_recent_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (rcvBound : 0 ≤ t.rcvNext ∧ t.rcvNext + 2 ^ 32 < 2 ^ 63) (p : types.Segment B) :
-    ∃ s', rules.Tcp.update_recent W.asRef W.asMut W.clone W.services s p = ok s' ∧
+    ∃ s', rules.TcpConnection.update_recent W.asRef W.asMut W.clone W.services s p = ok s' ∧
       Mid W s' a (TcpSpec.updateRecent t (segment W.view p)) rel fx := by
   have r := mid.body.tcb
   have hA := r.timestampsActive
-  unfold rules.Tcp.update_recent TcpSpec.updateRecent
+  unfold rules.TcpConnection.update_recent TcpSpec.updateRecent
   rw [segment_timestamps_eq]
   cases hts : p.options.timestamps with
   | none => exact ⟨s, rfl, mid⟩
@@ -109,13 +109,13 @@ theorem update_recent_mid (W : World B S)
           (s.tcb.timestamps_active && decide ¬(p.flags.val.testBit 2 = true)) = true := by
         rw [hA]; cases h : p.flags.val.testBit 2 <;> simp_all
       simp only [live_s, ↓reduceIte, recent_valid_spec r, bind_ok, live, Bool.true_and]
-      let upd : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
+      let upd : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
         { s with
           tcb :=
             { s.tcb with
               ts_recent := some (ts.value, s.tcb.now)
               last_peer_timestamp := some ts.value } }
-      let kept : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
+      let kept : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER :=
         { s with
           tcb :=
             { s.tcb with

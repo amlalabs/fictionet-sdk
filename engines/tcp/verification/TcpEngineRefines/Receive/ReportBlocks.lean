@@ -249,7 +249,7 @@ theorem fill_loop_spec {w : receive.Window N WORDS} {t : TcpSpec.Tcb} (v : Windo
       (¬ ∃ e ∈ t.held, e.1 = (at'.val : Int) - 2 ^ 32) →
       w.start.val + w.ready.val ≤ at'.val → len.val ≤ 4 →
       (listed out len).map unpos = (P ++ pre).foldl (addBlock count.val) [] →
-      ∃ out' len', rules.Tcp.report_blocks_loop w out len count limit at' = ok (out', len') ∧
+      ∃ out' len', rules.TcpConnection.report_blocks_loop w out len count limit at' = ok (out', len') ∧
         len'.val ≤ 4 ∧
         (listed out' len').map unpos = (P ++ TcpSpec.heldBlocks t).foldl (addBlock count.val) [] := by
   have br := heldBlocks_blockRuns t
@@ -262,7 +262,7 @@ theorem fill_loop_spec {w : receive.Window N WORDS} {t : TcpSpec.Tcb} (v : Windo
   induction d using Nat.strong_induction_on with
   | _ d ih =>
   intro out len at' pre rest hd hB hpre hrest na fa hlen inv
-  unfold rules.Tcp.report_blocks_loop
+  unfold rules.TcpConnection.report_blocks_loop
   by_cases full : len < count
   · simp only [full, ↓reduceIte]
     obtain ⟨o, ho, hnone, hsome⟩ := run_from_loop_spec w v.shape limit at'
@@ -441,11 +441,11 @@ returns normally, lists at most four blocks, and they are the spec's, in
 the spec's order, for every state the relation allows whose SACK history
 holds nonempty blocks. -/
 theorem report_blocks_spec {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
-    (W : World B S) {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER}
+    (W : World B S) {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER}
     {t : TcpSpec.Tcb} (body : Body W s t) (serves : W.Serves s.services)
     (above : ∀ e ∈ t.held, t.rcvNext < e.1) (hist : ∀ h ∈ t.sackHistory, h.1 < h.2)
     (wd : Bool) :
-    ∃ out len, rules.Tcp.report_blocks W.asRef W.asMut W.clone W.services s wd = ok (out, len) ∧
+    ∃ out len, rules.TcpConnection.report_blocks W.asRef W.asMut W.clone W.services s wd = ok (out, len) ∧
       len.val ≤ 4 ∧ (listed out len).map unpos = TcpSpec.reportBlocks t wd := by
   have v := body.window
   have r := body.tcb
@@ -453,7 +453,7 @@ theorem report_blocks_spec {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS I
   have br := heldBlocks_blockRuns t
   have hH : (s.tcb.sack_history.val.take s.tcb.sack_history_len.val).map unpos = t.sackHistory :=
     forall2_unpos r.sackHistory
-  unfold rules.Tcp.report_blocks
+  unfold rules.TcpConnection.report_blocks
   rw [r.sackPeer]
   cases hsp : t.sackPeer
   · simp only [Bool.false_eq_true, ↓reduceIte]
@@ -493,9 +493,9 @@ theorem report_blocks_spec {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS I
   obtain ⟨fl, hfl, hflv⟩ := add_ok s.window.start s.window.ready (by
     have := sh.room; have := sh.ready_le; scalar_tac)
   obtain ⟨lm, hlm, hlmv⟩ : ∃ lm : U64,
-      rules.Tcp.held_limit W.asRef W.asMut W.clone W.services s = ok lm ∧
+      rules.TcpConnection.held_limit W.asRef W.asMut W.clone W.services s = ok lm ∧
         lm.val = s.window.start.val + RECV.val := by
-    unfold rules.Tcp.held_limit
+    unfold rules.TcpConnection.held_limit
     simp only [receive.Window.next, hfl, bind_ok, receive.Window.impl.ready]
     obtain ⟨d, hd, hdv, _⟩ := TableProofs.ok_of_spec
       (U64.sub_spec (x := fl) (y := s.window.ready) (by omega))

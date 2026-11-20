@@ -161,13 +161,13 @@ against the length of `TcpSpec.reportBlocks`. -/
 theorem report_count_spec {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize}
     (asRef : core.convert.AsRef B (Slice U8)) (asMut : core.convert.AsMut B (Slice U8))
     (clone : core.clone.Clone B) (services : types.Services S B)
-    (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (with_data : Bool)
+    (s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (with_data : Bool)
     (budget : U64)
-    (hb : rules.Tcp.report_budget asRef asMut clone services s with_data = ok budget)
+    (hb : rules.TcpConnection.report_budget asRef asMut clone services s with_data = ok budget)
     (re : RunsExact s.window) :
-    ∃ r, rules.Tcp.report_count asRef asMut clone services s with_data = ok r ∧
+    ∃ r, rules.TcpConnection.report_count asRef asMut clone services s with_data = ok r ∧
       r.val = if s.tcb.sack_peer then min budget.val (heldRuns s.window) else 0 := by
-  unfold rules.Tcp.report_count
+  unfold rules.TcpConnection.report_count
   simp only [receive.Window.impl.runs, bind_ok]
   by_cases hs : s.tcb.sack_peer
   · by_cases h0 : s.window.runs = 0#u64

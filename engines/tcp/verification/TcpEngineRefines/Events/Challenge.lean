@@ -22,10 +22,10 @@ variable {B S : Type} {SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : U
 
 /-- RFC 5961 section 7: the rate-limited challenge ACK. -/
 theorem challenge_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (scale : t.receiveScale ≤ 14) (room : fx.length < 24) :
-    ∃ s', rules.Tcp.challenge W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.challenge W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.challenge t).1 rel (fx ++ (TcpSpec.challenge t).2) := by
   have r := mid.body.tcb
   have hs := r.challengeStart
@@ -53,7 +53,7 @@ theorem challenge_mid (W : World B S)
       by_cases h1 : s.tcb.challenge_start ≤ s.tcb.now
       · exact Or.inr fun h2 => h3 ⟨h1, h2⟩
       · exact Or.inl h1
-  unfold rules.Tcp.challenge
+  unfold rules.TcpConnection.challenge
   rw [hi0, bind_ok]
   by_cases hf : t.challengeStart + t.challengeInterval ≤ t.now
   · have hf' : (decide (s.tcb.challenge_start ≤ s.tcb.now) &&

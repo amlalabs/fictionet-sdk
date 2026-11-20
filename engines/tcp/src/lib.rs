@@ -198,7 +198,7 @@ impl Default for Config {
 /// `RECV` octets with `RECV_WORDS = RECV / 64` bitmap words, `IPQ` queued
 /// outputs to IP, `USERQ` queued notices and `DEFER` segments deferred
 /// during a reception batch.
-pub struct Tcp<
+pub struct TcpConnection<
     B,
     S,
     const SLOTS: usize,
@@ -506,7 +506,7 @@ impl<
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     /// A closed connection with `config` (`TcpSpec.initial`), or `None`
     /// when the settings are outside the spec's ranges or do not fit the
@@ -988,7 +988,8 @@ impl<
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> SM<Up<Below<B>>> for Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> SM<Up<Below<B>>>
+    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     /// The room for the first input is read before the clock moves: the
     /// polls keep it (`IP_ROOM`), so an input offered with room is taken.
@@ -1025,7 +1026,8 @@ impl<
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> SM<Down<Command<B>>> for Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> SM<Down<Command<B>>>
+    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     /// The same order as from below: room, then the clock, then the
     /// commands, then the settle.
@@ -1063,7 +1065,7 @@ impl<
     const USERQ: usize,
     const DEFER: usize,
 > Source<Up<Notice<B>>>
-    for Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn next(&mut self) -> Option<Up<Notice<B>>> {
         match self.user.pop() {
@@ -1086,7 +1088,7 @@ impl<
     const USERQ: usize,
     const DEFER: usize,
 > Source<Down<IpOutput<B>>>
-    for Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn next(&mut self) -> Option<Down<IpOutput<B>>> {
         match self.ip.pop() {
@@ -1107,7 +1109,8 @@ impl<
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Holds<Up<Notice<B>>> for Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Holds<Up<Notice<B>>>
+    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn holds(&self) -> bool {
         !self.user.is_empty()
@@ -1126,7 +1129,7 @@ impl<
     const USERQ: usize,
     const DEFER: usize,
 > Holds<Down<IpOutput<B>>>
-    for Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn holds(&self) -> bool {
         !self.ip.is_empty()
@@ -1144,7 +1147,8 @@ impl<
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Room<Up<Below<B>>> for Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Room<Up<Below<B>>>
+    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn room(&self) -> bool {
         self.room_below()
@@ -1163,7 +1167,7 @@ impl<
     const USERQ: usize,
     const DEFER: usize,
 > Room<Down<Command<B>>>
-    for Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+    for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn room(&self) -> bool {
         self.room_above()
@@ -1181,7 +1185,7 @@ impl<
     const IPQ: usize,
     const USERQ: usize,
     const DEFER: usize,
-> Wake for Tcp<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
+> Wake for TcpConnection<B, S, SLOTS, SENT, SACK_WORDS, RECV, RECV_WORDS, IPQ, USERQ, DEFER>
 {
     fn wake(&self) -> Option<Time> {
         self.wake_at()

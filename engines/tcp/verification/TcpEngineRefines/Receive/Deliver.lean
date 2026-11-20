@@ -60,11 +60,11 @@ theorem cast128 (x : U64) : (UScalar.cast .U128 x).val = x.val := U64.cast_U128_
 octets unread (`rest`), `receive_window` is the spec's window of the TCB
 with `rest` ready. -/
 theorem receive_window_spec (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (pos : TcpSpec.Positions t) (above : ∀ e ∈ t.held, t.rcvNext < e.1)
     (ready : U64) (rest : List UInt8) (hready : ready.val = rest.length) :
-    ∃ r, rules.Tcp.receive_window W.asRef W.asMut W.clone W.services s ready = ok r ∧
+    ∃ r, rules.TcpConnection.receive_window W.asRef W.asMut W.clone W.services s ready = ok r ∧
       r.val = TcpSpec.receiveWindow { t with ready := rest } := by
   have hwin_eq : TcpSpec.receiveWindow { t with ready := rest } =
       (if !t.holdWindow && ((min (t.receiveCapacity - rest.length - t.held.length)
@@ -96,7 +96,7 @@ theorem receive_window_spec (W : World B S)
     omega
   by_cases hh : s.tcb.hold_window = true
   · refine ⟨s.tcb.rcv_window, ?_, ?_⟩
-    · unfold rules.Tcp.receive_window
+    · unfold rules.TcpConnection.receive_window
       simp only [hi, receive.Window.impl.held, hi2, hi3, hfree, bind_ok, hh, ↓reduceIte]
     · have ht : t.holdWindow = true := by rw [← r.holdWindow]; exact hh
       simp only [ht, Bool.not_true, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
@@ -151,7 +151,7 @@ theorem receive_window_spec (W : World B S)
       show i12.val ≤ i9.val ↔ _
       rw [h12v, h11v, hstep1v, hstepv, hsv, hlv, h9v]
     refine ⟨if i9 >= i12 then free else s.tcb.rcv_window, ?_, ?_⟩
-    · unfold rules.Tcp.receive_window
+    · unfold rules.TcpConnection.receive_window
       simp only [hi, receive.Window.impl.held, hi2, hi3, hfree, bind_ok, hh',
         Bool.false_eq_true, ↓reduceIte]
       rw [hrf]
@@ -187,7 +187,7 @@ theorem receive_window_spec (W : World B S)
 
 /-- A services value that still serves the world keeps the relation. -/
 theorem mid_services {W : World B S}
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx) (st : S)
     (serves : W.Serves st) : Mid W { s with services := st } a t rel fx := by
   have b := mid.body
@@ -261,7 +261,7 @@ theorem urgentFx_length (up : Option Int) (report : Bool) (passed before : Int) 
 /-- RFC 9293 section 3.10.3 (MUST-31's user signal): the urgent report,
 staged. `passed` and `before` are the receive positions, plus `2^32`. -/
 theorem urgent_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (passed before : U64) (P Bf : Int)
     (hp : (passed.val : Int) = P + 2 ^ 32) (hb : (before.val : Int) = Bf + 2 ^ 32)
@@ -275,10 +275,10 @@ theorem urgent_mid (W : World B S)
           then
             do
             let i5 ← up - passed
-            rules.Tcp.tell W.asRef W.asMut W.clone W.services s (types.Notice.Urgent i5)
+            rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s (types.Notice.Urgent i5)
           else
             if before < up
-            then rules.Tcp.tell W.asRef W.asMut W.clone W.services s (types.Notice.Urgent 0#u64)
+            then rules.TcpConnection.tell W.asRef W.asMut W.clone W.services s (types.Notice.Urgent 0#u64)
             else ok s
         else ok s) = ok s' ∧ s'.tcb = s.tcb ∧
       Mid W s' a t rel (fx ++ urgentFx t.rcvUp t.reportErrors P Bf) := by
@@ -330,12 +330,12 @@ theorem urgent_mid (W : World B S)
 /-- RFC 9293 sections 3.8.6.2.2, 3.8.5 and 3.10.3 (`TcpSpec.deliver`):
 `deliver`, Mid -> Mid. -/
 theorem deliver_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (mid : Mid W s a t rel fx)
     (pos : TcpSpec.Positions t) (above : ∀ e ∈ t.held, t.rcvNext < e.1)
     (delivered : t.delivered < 2 ^ 63)
     (room : fx.length + (TcpSpec.deliver t).2.length ≤ 24) :
-    ∃ s', rules.Tcp.deliver W.asRef W.asMut W.clone W.services s = ok s' ∧
+    ∃ s', rules.TcpConnection.deliver W.asRef W.asMut W.clone W.services s = ok s' ∧
       Mid W s' a (TcpSpec.deliver t).1 rel (fx ++ (TcpSpec.deliver t).2) := by
   have r := mid.body.tcb
   have wv := mid.body.window
@@ -370,7 +370,7 @@ theorem deliver_mid (W : World B S)
       obtain ⟨s', hp, -, m⟩ := tell_mid W (mid_tcb mid r' k (SendShape.keep k rfl)) .EndOfStream
         (by rw [hspec] at room; simp only [hb, ↓reduceIte, List.length_singleton] at room; omega)
       refine ⟨s', ?_, ?_⟩
-      · unfold rules.Tcp.deliver
+      · unfold rules.TcpConnection.deliver
         simp only [receive.Window.impl.ready, bind_ok, hcnt, hc0, ↓reduceIte]
         rw [hcond]
         simp only [hb, ↓reduceIte]
@@ -378,12 +378,12 @@ theorem deliver_mid (W : World B S)
       · simpa only [hb, ↓reduceIte, notice] using m
     · have hb' : (t.peerFin && t.ready.isEmpty && !t.endSent) = false := by simpa using hb
       refine ⟨s, ?_, ?_⟩
-      · unfold rules.Tcp.deliver
+      · unfold rules.TcpConnection.deliver
         simp only [receive.Window.impl.ready, bind_ok, hcnt, hc0, ↓reduceIte]
         rw [hcond]
         simp only [hb', Bool.false_eq_true, ↓reduceIte]
       · simpa only [hb', Bool.false_eq_true, ↓reduceIte, List.append_nil] using mid
-  · unfold rules.Tcp.deliver
+  · unfold rules.TcpConnection.deliver
     simp only [receive.Window.impl.ready, bind_ok, hcnt, hc0, ↓reduceIte, lift]
     have r := mid.body.tcb
     have wv := mid.body.window
@@ -599,11 +599,11 @@ theorem deliver_mid (W : World B S)
 Mid -> Mid. The window is recomputed under the new setting; a synchronized
 connection whose window grew sends the update. -/
 theorem hold_window_mid (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} {rel fx : List TcpSpec.Effect} (c : TcpSpec.Choice)
     (mid : Mid W s a t rel fx) (pos : TcpSpec.Positions t)
     (above : ∀ e ∈ t.held, t.rcvNext < e.1) (room : fx.length + 2 ≤ 24) (on : Bool) :
-    ∃ s', rules.Tcp.hold_window W.asRef W.asMut W.clone W.services s on =
+    ∃ s', rules.TcpConnection.hold_window W.asRef W.asMut W.clone W.services s on =
         ok ((TcpSpec.stepCore t c (.holdWindow on)).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.holdWindow on)).1 rel
         (fx ++ (TcpSpec.stepCore t c (.holdWindow on)).2.1) := by
@@ -639,7 +639,7 @@ theorem hold_window_mid (W : World B S)
       simpa only [Bool.and_eq_true, decide_eq_true_eq, hlt] using hg
     obtain ⟨s2, hs2, -, m2⟩ := emit_acknowledgment_mid W m1 pos.scale (by simp; omega)
     refine ⟨s2, ?_, ?_⟩
-    · unfold rules.Tcp.hold_window
+    · unfold rules.TcpConnection.hold_window
       simp only [receive.Window.impl.ready, bind_ok, hwin, hs1, hsync, hg', ↓reduceIte, hs2]
     · simpa only [hg, ↓reduceIte, notice, List.append_assoc] using m2
   · have hg' : (TcpSpec.synchronized t.state && decide (s.tcb.rcv_window < window)) = false := by
@@ -649,7 +649,7 @@ theorem hold_window_mid (W : World B S)
       simp only [Bool.and_eq_true, decide_eq_true_eq] at h ⊢
       exact ⟨h.1, hlt.mp h.2⟩
     refine ⟨s1, ?_, ?_⟩
-    · unfold rules.Tcp.hold_window
+    · unfold rules.TcpConnection.hold_window
       simp only [receive.Window.impl.ready, bind_ok, hwin, hs1, hsync, hg', Bool.false_eq_true,
         ↓reduceIte]
     · simpa only [hg, Bool.false_eq_true, ↓reduceIte, notice, List.append_nil] using m1
@@ -657,16 +657,16 @@ theorem hold_window_mid (W : World B S)
 /-- The `.holdWindow` command through `command_core`, in the settings'
 shape (`Events/Settings.lean`). -/
 theorem hold_window_core (W : World B S)
-    {s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
+    {s : TcpConnection B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER} {a : TcpSpec.Shell}
     {t : TcpSpec.Tcb} (c : TcpSpec.Choice) (mid : Mid W s a t [] []) (pos : TcpSpec.Positions t)
     (above : ∀ e ∈ t.held, t.rcvNext < e.1) (on : Bool) :
-    ∃ s', rules.Tcp.command_core W.asRef W.asMut W.clone W.services s (.HoldWindow on) =
+    ∃ s', rules.TcpConnection.command_core W.asRef W.asMut W.clone W.services s (.HoldWindow on) =
         ok ((TcpSpec.stepCore t c (.holdWindow on)).2.2, s') ∧
       Mid W s' a (TcpSpec.stepCore t c (.holdWindow on)).1 (TcpSpec.releasedBy t c (.holdWindow on))
         (TcpSpec.stepCore t c (.holdWindow on)).2.1 := by
   obtain ⟨s', hs', m⟩ := hold_window_mid W c mid pos above (by simp) on
   refine ⟨s', ?_, ?_⟩
-  · simp only [rules.Tcp.command_core]
+  · simp only [rules.TcpConnection.command_core]
     exact hs'
   · simpa only [TcpSpec.releasedBy, List.nil_append] using m
 
