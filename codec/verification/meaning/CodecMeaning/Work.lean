@@ -98,7 +98,7 @@ theorem leading_short_work {C : Type} (CI : ascii.Class C) (pc : U8 → Bool)
   obtain ⟨last, cost, trace⟩ := shortScan_exists pc bytes.val 0
   obtain ⟨result, translated, value⟩ := shortScan_refines CI pc classResult bytes trace 0#usize rfl
   refine ⟨result, cost, ?_, ?_, ?_⟩
-  · rw [ascii.leading_short, short_loop_agrees CI pc classResult bytes 0#usize true (by simp)]
+  · rw [short_agrees CI pc classResult bytes]
     exact translated
   · simpa only [value] using trace
   · simpa only [Nat.sub_zero] using shortScan_bound trace

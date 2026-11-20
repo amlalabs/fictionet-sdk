@@ -25,31 +25,28 @@ namespace fictionet_codec
 @[rust_loop]
 def ascii.leading_short_loop
   {C : Type _} (ClassInst : ascii.Class C) (bytes : Slice Std.U8)
-  (n : Std.Usize) (going : Bool) :
+  (passed : Std.Usize) (going : Bool) :
   Result Std.Usize
   := do
   if going
   then
     let o ←
       core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) bytes
-        n
+        passed
     let going1 ← ascii.in_class ClassInst o
-    if going1
-    then
-      let n1 ← lift (core.num.Usize.wrapping_add n 1#usize)
-      ascii.leading_short_loop ClassInst bytes n1 going1
-    else ascii.leading_short_loop ClassInst bytes n going1
-  else ok n
+    let passed1 ← lift (core.num.Usize.wrapping_add passed 1#usize)
+    ascii.leading_short_loop ClassInst bytes passed1 going1
+  else ok passed
 partial_fixpoint
 
 /-- [fictionet_codec::ascii::leading_short]:
     Source: 'codec/src/ascii.rs'
     Visibility: public -/
-@[reducible]
 def ascii.leading_short
   {C : Type _} (ClassInst : ascii.Class C) (bytes : Slice Std.U8) :
   Result Std.Usize
   := do
-  ascii.leading_short_loop ClassInst bytes 0#usize true
+  let passed ← ascii.leading_short_loop ClassInst bytes 0#usize true
+  ok (core.num.Usize.wrapping_sub passed 1#usize)
 
 end fictionet_codec

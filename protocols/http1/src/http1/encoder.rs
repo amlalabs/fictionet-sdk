@@ -6,7 +6,7 @@
 //! message. A head that is refused leaves nothing to send. Content is not
 //! copied: the encoder writes only the octets that go before and after it.
 
-use super::class::{FieldByte, at, exact, is_ws, part, same, scan, tail};
+use super::class::{FieldByte, all, at, exact, is_ws, part, same, tail};
 use super::field::{
     CONNECTION, CONTENT_LENGTH, EXPECT, HOST, TRANSFER_ENCODING, connection, expect, known_name,
 };
@@ -322,7 +322,7 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
             None => return Err(self.refuse(Refused::Room)),
         };
         let line = part(out, 0, end);
-        let clean = scan::<FieldByte>(line, 0) == line.len();
+        let clean = all::<FieldByte>(line);
         if status_line(line, clean).is_none() {
             return Err(self.refuse(Refused::Invalid));
         }
@@ -355,7 +355,7 @@ impl<K: Knowledge, const LINES: usize> Encoder<K, LINES> {
             return Err(self.refuse(Refused::Invalid));
         }
         let token = (!name.is_empty()) & (leading_short::<Token>(name) == name.len());
-        let clean = scan::<FieldByte>(value, 0) == value.len();
+        let clean = all::<FieldByte>(value);
         let first = at(value, 0);
         let last = at(value, value.len().wrapping_sub(1));
         let edged = ((first < 256) & is_ws(first as u8)) | ((last < 256) & is_ws(last as u8));
