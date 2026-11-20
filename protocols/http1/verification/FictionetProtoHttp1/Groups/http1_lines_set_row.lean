@@ -79,8 +79,7 @@ def http1.lines.Scanner.close
         let i2 ← lift (core.num.Usize.wrapping_sub size self.section)
         if i2 > bounds.max_section
         then
-          let i3 ← lift (UScalar.cast .U32 next)
-          ok (http1.lines.Found.EndOver i3,
+          ok (http1.lines.Found.EndOver next,
             {
               self
                 with
@@ -91,8 +90,7 @@ def http1.lines.Scanner.close
                 bare := false
             }, rows)
         else
-          let i3 ← lift (UScalar.cast .U32 next)
-          ok (http1.lines.Found.End i3,
+          ok (http1.lines.Found.End next,
             {
               self
                 with
