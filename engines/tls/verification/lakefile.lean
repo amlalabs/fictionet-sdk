@@ -28,6 +28,9 @@ package tlsSpec where
 
 @[default_target] lean_lib TlsRecordRefinement
 
+-- RFC 8446 sections 4.4.4 and 6: every alert goes under the key Tls.RecordKeyOk names.
+@[default_target] lean_lib TlsAlertKey
+
 @[default_target] lean_lib TlsWireCapacity
 
 @[default_target] lean_lib TlsKeyUpdateFacts

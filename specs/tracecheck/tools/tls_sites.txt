@@ -1,0 +1,42 @@
+# Public TLS 1.3 peers for tls_capture.py --sites. Format: name host [scenarios].
+# Without a scenario list: keep, hrr, resume, keyupdate, h2 (see tls_capture.py).
+google www.google.com keep,hrr,resume,keyupdate,h2,badname
+googleApex google.com keep
+youtube www.youtube.com
+facebook www.facebook.com
+wikipedia www.wikipedia.org keep,hrr,resume,keyupdate,h2,badsuite
+enWikipedia en.wikipedia.org keep
+amazon www.amazon.com
+apple www.apple.com keep,hrr,resume,keyupdate,h2,badsuite
+microsoft www.microsoft.com
+github github.com keep,hrr,resume,keyupdate,h2,badname
+cloudflare www.cloudflare.com keep,hrr,resume,keyupdate,h2,badsuite,badname
+netflix www.netflix.com
+linkedin www.linkedin.com
+reddit www.reddit.com
+instagram www.instagram.com
+bing www.bing.com
+yahoo www.yahoo.com
+duckduckgo duckduckgo.com keep,hrr,resume,keyupdate,h2,badsuite
+mozilla www.mozilla.org
+debian www.debian.org keep,hrr,resume,keyupdate,h2,badsuite,badname
+kernelOrg www.kernel.org
+python www.python.org keep,hrr,resume,keyupdate,h2,badname
+rustLang www.rust-lang.org
+cratesIo crates.io
+nytimes www.nytimes.com
+bbc www.bbc.co.uk
+stackoverflow stackoverflow.com
+fastly www.fastly.com keep,hrr,resume,keyupdate,h2,badsuite
+akamai www.akamai.com keep,hrr,resume,keyupdate,h2,badsuite
+jsdelivr cdn.jsdelivr.net
+cdnjs cdnjs.cloudflare.com
+googleapis ajax.googleapis.com
+exampleCom example.com
+nginxOrg nginx.org keep,badsuite
+openssl www.openssl.org
+letsencrypt letsencrypt.org
+gnu www.gnu.org
+ietf www.ietf.org
+httpbin httpbin.org keep,hrr,resume,keyupdate,h2,expect
+postmanEcho postman-echo.com keep,expect

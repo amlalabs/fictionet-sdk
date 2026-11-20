@@ -955,6 +955,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-http1-host"
+version = "0.1.0"
+dependencies = [
+ "fictionet-codec",
+ "fictionet-core",
+ "fictionet-engine-http1",
+ "fictionet-engine-tcp",
+ "fictionet-proto-http1",
+]
+
+[[package]]
 name = "fictionet-engine-http2"
 version = "0.1.0"
 dependencies = [
@@ -988,11 +999,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "fictionet-engine-ip-transport"
+version = "0.1.0"
+dependencies = [
+ "etherparse",
+ "fictionet-codec",
+ "fictionet-core",
+ "fictionet-engine-ip",
+ "fictionet-engine-tcp",
+ "fictionet-engine-udp",
+]
+
+[[package]]
 name = "fictionet-engine-link"
 version = "0.1.0"
 dependencies = [
  "divan",
  "fictionet-bench-support",
+ "fictionet-codec",
  "fictionet-core",
  "fictionet-proto-link",
 ]

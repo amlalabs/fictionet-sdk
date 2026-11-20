@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.endpoints_Ip
+public import FictionetEngineUdp.Groups.Udp
 public import FictionetEngineUdp.Groups.DropReason
 public import FictionetEngineUdp.Groups.DropReason_index
-public import FictionetEngineUdp.Groups.Udp
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
