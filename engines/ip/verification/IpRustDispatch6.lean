@@ -810,8 +810,8 @@ def Dispatched6 {Q S F H : Usize} (s : engine.Ip B Q S F H) (m1 : IpSpec.Machine
           lm m1 mid ∧ IpSpec.IcmpDrain (conf s.config Q S F H) mid after ∧
         after.Fits (conf s.config Q S F H)
 
-/-- With fewer than two released rows nothing is set aside or settled, and the
-innermost row is the one `Frees` names for `m1`. -/
+/-- With fewer than two released rows nothing is set aside or settled, and
+the row the action frees is the one `Frees` names for `m1`. -/
 theorem released_small {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B Draft)
     (s : engine.Ip B Q S F H) (m m1 : IpSpec.Machine) (rel : Rel bytes s m)
     (released : receive6.Released S) (rs : Released6 s m released m1)
@@ -819,7 +819,7 @@ theorem released_small {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     receive6.Ip.lend inst s released = ok (0#u64, s) ∧
       (∀ (t : engine.Ip B Q S F H) (taken : Bool) (lent : U64),
         receive6.Ip.settle inst t taken lent released = ok t) ∧
-      ∃ row, receive6.Released.innermost released = ok row ∧ Frees s m row m1 := by
+      ∃ row, receive6.Released.alone released = ok row ∧ Frees s m row m1 := by
   have lt : released.count < 2#usize := by simpa using small
   refine ⟨by simp [receive6.Ip.lend, lt],
     fun t taken lent => by simp [receive6.Ip.settle, lt], ?_⟩
@@ -827,7 +827,7 @@ theorem released_small {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
   by_cases zero : released.count = 0#usize
   · have rows : releasedRows released = [] := by simp [releasedRows, zero]
     rw [rows] at all
-    exact ⟨types.END, by simp [receive6.Released.innermost, zero], .inl ⟨rfl, all⟩⟩
+    exact ⟨types.END, by simp [receive6.Released.alone, zero], .inl ⟨rfl, all⟩⟩
   · have one : released.count.val = 1 := by
       have nz : released.count.val ≠ 0 := fun h => zero (UScalar.eq_of_val_eq h)
       omega
@@ -843,18 +843,12 @@ theorem released_small {Draft : Type} {Q S F H : Usize} (inst : buffer.Buffer B 
     obtain ⟨s1, freed, -⟩ := frees_rel bytes inst s m rel row mid fr
     have same : m1 = mid := rest s1 freed
     refine ⟨row, ?_, by simpa [same] using fr⟩
-    unfold receive6.Released.innermost
-    have within : ¬ released.count > S := by
-      intro h
-      have := rs.1
-      change S.val < released.count.val at h
+    unfold receive6.Released.alone
+    have isOne : released.count = 1#usize := UScalar.eq_of_val_eq one
+    have nonzero : S ≠ 0#usize := fun h => by
+      have : S.val = 0 := by rw [h]; rfl
       omega
-    have sub : released.count - 1#usize = ok 0#usize := by
-      obtain ⟨n, hn, hv⟩ := ok_of_spec
-        (Usize.sub_spec (x := released.count) (y := 1#usize) (by scalar_tac))
-      have nzero : n = 0#usize := UScalar.eq_of_val_eq (by simpa [one] using hv.1)
-      simpa [nzero] using hn
-    simp [zero, within, sub, hrow]
+    simp [isOne, nonzero, hrow]
 
 /-- Every allowed IPv6 specific destination has the same storage. -/
 theorem specDest6_storage {cfg : IpSpec.Config} (valid : cfg.Valid) {d : List UInt8}

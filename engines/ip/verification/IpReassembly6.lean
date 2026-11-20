@@ -617,7 +617,7 @@ theorem receive6_tracked {cfg : Config} (valid : cfg.Valid) {s s' : Machine} {p 
     exact tracked_put_some _ _ tracked (fun _ _ _ _ _ => ⟨_, held⟩)
   | ecnConflict => exact tracked_put_none _ tracked
   | finish s s' p limit nh position field first lm fragmented fp f n z out code walked queueable
-      fits room clean done sized reassembled ecn rest ih =>
+      fits room clean done sized reassembled ecn chosen rest ih =>
     obtain ⟨after, before, inside⟩ := walk_fragment cfg p limit _ _ _ _ _ _ fld walked
     obtain ⟨got, _, _, held⟩ := held_step tracked fresh ⟨s.now, p, limit, fp, f⟩ lm
       ⟨(by omega : 40 ≤ fp), before, inside, lim⟩ rfl clean

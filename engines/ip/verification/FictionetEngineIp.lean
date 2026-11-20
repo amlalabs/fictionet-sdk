@@ -179,9 +179,9 @@ public import FictionetEngineIp.Groups.walk6_OptionStep
 public import FictionetEngineIp.Groups.walk6_fragment_step
 public import FictionetEngineIp.Groups.receive6_Released
 public import FictionetEngineIp.Groups.walk6_error_limit6
-public import FictionetEngineIp.Groups.receive6_Ip_settle_loop
+public import FictionetEngineIp.Groups.receive6_Ip_settle
 public import FictionetEngineIp.Groups.receive6_Ip_released_charge_loop
-public import FictionetEngineIp.Groups.receive6_Released_innermost
+public import FictionetEngineIp.Groups.receive6_Released_alone
 public import FictionetEngineIp.Groups.receive_Ip_outgoing
 public import FictionetEngineIp.Groups.receive_Ip_transport_error_of
 public import FictionetEngineIp.Groups.pmtu_output_charge
