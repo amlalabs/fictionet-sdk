@@ -273,6 +273,88 @@ fn ssh_packet_decode(bencher: Bencher<'_, '_>, name: &str) {
     assert_eq!(wrong, 0);
 }
 
+/// One name-list the way russh 0.65 reads it (src/helpers.rs
+/// `NameList::from_encoded_string`): a UTF-8 string, cut at commas, each name
+/// non-empty and ASCII, kept as owned strings.
+fn russh_names(reader: &mut &[u8]) -> Option<Vec<String>> {
+    use ssh_encoding::Decode;
+    let list = String::decode(reader).ok()?;
+    if list.is_empty() {
+        return Some(Vec::new());
+    }
+    let list = list
+        .strip_suffix(',')
+        .filter(|l| !l.is_empty())
+        .unwrap_or(&list);
+    let mut names = Vec::new();
+    for name in list.split(',') {
+        if name.is_empty() || !name.is_ascii() {
+            return None;
+        }
+        names.push(name.to_owned());
+    }
+    Some(names)
+}
+
+/// The message `name` names read as russh 0.65 reads it, with ssh-encoding
+/// 0.3 (src/negotiation.rs for KEXINIT, src/server/encrypted.rs and
+/// src/session.rs for the transport generic messages): whether it decodes
+/// and the whole payload is used.
+fn russh_decode(name: &str, payload: &[u8]) -> bool {
+    use ssh_encoding::Decode;
+    let Some((&number, rest)) = payload.split_first() else {
+        return false;
+    };
+    let mut r = rest;
+    let read = match name {
+        "tiny" => Some(number == 21),
+        "huge opaque" => Vec::<u8>::decode(&mut r)
+            .ok()
+            .map(|d| number == 2 && !d.is_empty()),
+        "text" | "small text" => russh_debug(&mut r).map(|shown| number == 4 && shown),
+        _ => russh_kexinit(&mut r).map(|names| number == 20 && names > 0),
+    };
+    read == Some(true) && r.is_empty()
+}
+
+/// DEBUG after its number: whether it is to be shown and holds text.
+fn russh_debug(r: &mut &[u8]) -> Option<bool> {
+    use ssh_encoding::Decode;
+    let always = bool::decode(r).ok()?;
+    let text = String::decode(r).ok()?;
+    let lang = String::decode(r).ok()?;
+    Some(always && !text.is_empty() && lang.len() < 64)
+}
+
+/// KEXINIT after its number: the count of names in its eight algorithm lists.
+fn russh_kexinit(r: &mut &[u8]) -> Option<usize> {
+    use ssh_encoding::Decode;
+    <[u8; 16]>::decode(r).ok()?;
+    let mut count = 0;
+    for _ in 0..8 {
+        count += russh_names(r)?.len();
+    }
+    String::decode(r).ok()?;
+    String::decode(r).ok()?;
+    u8::decode(r).ok()?;
+    u32::decode(r).ok()?;
+    Some(count)
+}
+
+/// ssh-encoding, the codec russh uses, reading the message as russh does.
+#[divan::bench(args = MESSAGES)]
+fn russh_encoding_decode(bencher: Bencher<'_, '_>, name: &str) {
+    let payload = payload(name);
+    assert!(russh_decode(name, &payload));
+    let mut wrong = 0u64;
+    Bench::new(bencher).case(name).bytes(payload.len()).run(|| {
+        if !russh_decode(name, black_box(&payload)) {
+            wrong += 1;
+        }
+    });
+    assert_eq!(wrong, 0);
+}
+
 /// The packets: the first three messages, framed.
 const PACKETS: [&str; 3] = ["tiny", "huge opaque", "text"];
 
