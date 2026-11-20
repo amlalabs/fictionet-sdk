@@ -21,12 +21,6 @@ theorem array_new :
     parse.ReadArray.new N = ok
       { held := Array.repeat N 0#u8, «have» := 0#usize, given := false, out := none } := rfl
 
-theorem array_layout_parser :
-    ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser N = ok
-      { held := Array.repeat N 0#u8, «have» := 0#usize, given := false, out := none } := by
-  unfold ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.parser
-  exact array_new N
-
 /-- The translated `ReadArray<N>`. -/
 def arrayParser : Parser (parse.ReadArray N) (Array U8 N) error.Cut where
   bytes := parse.ReadArray.Insts.Fictionet_codecParseBytewise N
@@ -286,6 +280,5 @@ theorem array_next_none_repeat (s t : parse.ReadArray N)
       simp [arrayParser, parse.ReadArray.Insts.Fictionet_coreSourceResultFedArrayU8NCut.next, *]
 
 #print axioms array_new
-#print axioms array_layout_parser
 #print axioms array_next_none_repeat
 

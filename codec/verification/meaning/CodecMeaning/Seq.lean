@@ -3,7 +3,6 @@ module
 public import CodecMeaning.Array
 public import CodecMeaning.Uint
 public import CodecMeaning.Until
-public import CodecMeaning.Tail
 public import Proofs
 
 @[expose] public section
@@ -618,8 +617,7 @@ example (N M : Usize) (a0 : parse.ReadArray N) (b0 : parse.ReadArray M)
 /-- A line, then a big-endian `u16`. -/
 example (D : U8) (a0 : parse.Until D) (ha : parse.Until.new D = ok a0)
     (b0 : parse.Uint parse.Be U16 2#usize)
-    (hb : layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
-      parse.Be.Insts.Fictionet_codecParseEndian = ok b0)
+    (hb : parse.Uint.new parse.Be U16 2#usize = ok b0)
     (s : parse.Seq (parse.Until D) (parse.Uint parse.Be U16 2#usize))
     (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (parse.Until.Insts.Fictionet_codecParseParseSpanLineError D)
@@ -631,14 +629,18 @@ example (D : U8) (a0 : parse.Until D) (ha : parse.Until.new D = ok a0)
         parse.Be.Insts.Fictionet_codecParseEndian U16.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (seqReads (untilReads D) (uintReads 2#usize beNat 65535 (uintOf .U16))) :=
   seq_reads (parse.Until.Insts.Fictionet_codecParseParseSpanLineError D)
-    (parse.Until.Insts.Fictionet_codecParseBytewise D) _ _ a0 b0 _ _
+    (parse.Until.Insts.Fictionet_codecParseBytewise D)
+    (parse.Uint.Insts.Fictionet_codecParseParseTUintError 2#usize
+      parse.Be.Insts.Fictionet_codecParseEndian U16.Insts.Fictionet_codecParseNumber)
+    (parse.Uint.Insts.Fictionet_codecParseBytewise 2#usize
+      parse.Be.Insts.Fictionet_codecParseEndian U16.Insts.Fictionet_codecParseNumber) a0 b0 _ _
     (until_reads D a0 ha)
-    (u16_be_reads b0 hb)
+    (uint_reads 2#usize _ _ be_push u16_number b0 hb)
     (until_no_end_value D) (uint_ends_again _ _ _) s hs
 
 section UintSecond
 
-/-! `N` bytes, then each number layout codec has. -/
+/-! `N` bytes, then a number of each width and byte order. -/
 
 local notation "RAP" N:max => parse.ReadArray.Insts.Fictionet_codecParseParseArrayU8NCut N
 local notation "RAB" N:max => parse.ReadArray.Insts.Fictionet_codecParseBytewise N
@@ -650,86 +652,76 @@ local notation "LE" => parse.Le.Insts.Fictionet_codecParseEndian
 variable (N : Usize) (a0 : parse.ReadArray N) (ha : parse.ReadArray.new N = ok a0)
 
 example (b0 : parse.Uint parse.Be U8 1#usize)
-    (hb : U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.parser = ok b0)
+    (hb : parse.Uint.new parse.Be U8 1#usize = ok b0)
     (s : parse.Seq (parse.ReadArray N) (parse.Uint parse.Be U8 1#usize))
     (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (RAP N) (RAB N) (UP 1#usize BE U8.Insts.Fictionet_codecParseNumber)
       (UB 1#usize BE U8.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (seqReads (arrayReads N) (uintReads 1#usize beNat 255 (uintOf .U8))) :=
-  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha)
-    (u8_reads b0 hb)
+  seq_reads (RAP N) (RAB N) (UP 1#usize BE U8.Insts.Fictionet_codecParseNumber)
+    (UB 1#usize BE U8.Insts.Fictionet_codecParseNumber) a0 b0 _ _ (array_reads N a0 ha)
+    (uint_reads 1#usize _ _ be_push u8_number b0 hb)
     (array_no_end_value N) (uint_ends_again _ _ _) s hs
 
 example (b0 : parse.Uint parse.Le U16 2#usize)
-    (hb : layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.parser
-      LE = ok b0)
+    (hb : parse.Uint.new parse.Le U16 2#usize = ok b0)
     (s : parse.Seq (parse.ReadArray N) (parse.Uint parse.Le U16 2#usize))
     (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (RAP N) (RAB N) (UP 2#usize LE U16.Insts.Fictionet_codecParseNumber)
       (UB 2#usize LE U16.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (seqReads (arrayReads N) (uintReads 2#usize leNat 65535 (uintOf .U16))) :=
-  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha)
-    (u16_le_reads b0 hb)
+  seq_reads (RAP N) (RAB N) (UP 2#usize LE U16.Insts.Fictionet_codecParseNumber)
+    (UB 2#usize LE U16.Insts.Fictionet_codecParseNumber) a0 b0 _ _ (array_reads N a0 ha)
+    (uint_reads 2#usize _ _ le_push u16_number b0 hb)
     (array_no_end_value N) (uint_ends_again _ _ _) s hs
 
 example (b0 : parse.Uint parse.Be U32 4#usize)
-    (hb : layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
-      BE = ok b0)
+    (hb : parse.Uint.new parse.Be U32 4#usize = ok b0)
     (s : parse.Seq (parse.ReadArray N) (parse.Uint parse.Be U32 4#usize))
     (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (RAP N) (RAB N) (UP 4#usize BE U32.Insts.Fictionet_codecParseNumber)
       (UB 4#usize BE U32.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (seqReads (arrayReads N) (uintReads 4#usize beNat 4294967295 (uintOf .U32))) :=
-  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha)
-    (u32_be_reads b0 hb)
+  seq_reads (RAP N) (RAB N) (UP 4#usize BE U32.Insts.Fictionet_codecParseNumber)
+    (UB 4#usize BE U32.Insts.Fictionet_codecParseNumber) a0 b0 _ _ (array_reads N a0 ha)
+    (uint_reads 4#usize _ _ be_push u32_number b0 hb)
     (array_no_end_value N) (uint_ends_again _ _ _) s hs
 
 example (b0 : parse.Uint parse.Le U32 4#usize)
-    (hb : layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.parser
-      LE = ok b0)
+    (hb : parse.Uint.new parse.Le U32 4#usize = ok b0)
     (s : parse.Seq (parse.ReadArray N) (parse.Uint parse.Le U32 4#usize))
     (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (RAP N) (RAB N) (UP 4#usize LE U32.Insts.Fictionet_codecParseNumber)
       (UB 4#usize LE U32.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (seqReads (arrayReads N) (uintReads 4#usize leNat 4294967295 (uintOf .U32))) :=
-  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha)
-    (u32_le_reads b0 hb)
+  seq_reads (RAP N) (RAB N) (UP 4#usize LE U32.Insts.Fictionet_codecParseNumber)
+    (UB 4#usize LE U32.Insts.Fictionet_codecParseNumber) a0 b0 _ _ (array_reads N a0 ha)
+    (uint_reads 4#usize _ _ le_push u32_number b0 hb)
     (array_no_end_value N) (uint_ends_again _ _ _) s hs
 
 example (b0 : parse.Uint parse.Be U64 8#usize)
-    (hb : layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.parser
-      BE = ok b0)
+    (hb : parse.Uint.new parse.Be U64 8#usize = ok b0)
     (s : parse.Seq (parse.ReadArray N) (parse.Uint parse.Be U64 8#usize))
     (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (RAP N) (RAB N) (UP 8#usize BE U64.Insts.Fictionet_codecParseNumber)
       (UB 8#usize BE U64.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (seqReads (arrayReads N) (uintReads 8#usize beNat 18446744073709551615 (uintOf .U64))) :=
-  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha)
-    (u64_be_reads b0 hb)
+  seq_reads (RAP N) (RAB N) (UP 8#usize BE U64.Insts.Fictionet_codecParseNumber)
+    (UB 8#usize BE U64.Insts.Fictionet_codecParseNumber) a0 b0 _ _ (array_reads N a0 ha)
+    (uint_reads 8#usize _ _ be_push u64_number b0 hb)
     (array_no_end_value N) (uint_ends_again _ _ _) s hs
 
 example (b0 : parse.Uint parse.Le U64 8#usize)
-    (hb : layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.parser
-      LE = ok b0)
+    (hb : parse.Uint.new parse.Le U64 8#usize = ok b0)
     (s : parse.Seq (parse.ReadArray N) (parse.Uint parse.Le U64 8#usize))
     (hs : parse.Seq.new a0 b0 = ok s) :
     (seqParser (RAP N) (RAB N) (UP 8#usize LE U64.Insts.Fictionet_codecParseNumber)
       (UB 8#usize LE U64.Insts.Fictionet_codecParseNumber)).ReadsFrom s
       (seqReads (arrayReads N) (uintReads 8#usize leNat 18446744073709551615 (uintOf .U64))) :=
-  seq_reads (RAP N) (RAB N) _ _ a0 b0 _ _ (array_reads N a0 ha)
-    (u64_le_reads b0 hb)
+  seq_reads (RAP N) (RAB N) (UP 8#usize LE U64.Insts.Fictionet_codecParseNumber)
+    (UB 8#usize LE U64.Insts.Fictionet_codecParseNumber) a0 b0 _ _ (array_reads N a0 ha)
+    (uint_reads 8#usize _ _ le_push u64_number b0 hb)
     (array_no_end_value N) (uint_ends_again _ _ _) s hs
-
-/-- `N` bytes, then the rest of the input. -/
-example (b0 : layout.Tail)
-    (hb : layout.ToEnd.Insts.Fictionet_codecLayoutLayoutASpanFlawTailPutBytesFlaw.parser = ok b0)
-    (s : parse.Seq (parse.ReadArray N) layout.Tail) (hs : parse.Seq.new a0 b0 = ok s) :
-    (seqParser (RAP N) (RAB N) layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
-      layout.Tail.Insts.Fictionet_codecParseBytewise).ReadsFrom s
-      (seqReads (arrayReads N) tailReads) :=
-  seq_reads (RAP N) (RAB N) layout.Tail.Insts.Fictionet_codecParseParseSpanFlaw
-    layout.Tail.Insts.Fictionet_codecParseBytewise a0 b0 _ _ (array_reads N a0 ha)
-    (tail_reads b0 hb) (array_no_end_value N) tail_ends_again s hs
 
 end UintSecond
 

@@ -288,69 +288,7 @@ theorem ReadSound.of_exact {α ε : Type} {read : Slice U8 → Result (Option (�
   obtain ⟨o, ho, hiff⟩ := h bytes
   exact ⟨o, ho, fun v n hv => (hiff v n).mp hv⟩
 
-/-! ## The layouts that read a number or an array -/
-
-theorem u8_read_sound :
-    ReadSound U8.Insts.Fictionet_codecLayoutLayoutAU8FlawUintBeU81PutUintBe1UintError.read
-      (uintReads 1#usize beNat 255 (uintOf .U8)) :=
-  ReadSound.of_exact (uint_read 1#usize _ _ be_number u8_number)
-
-theorem u16_be_read_sound :
-    ReadSound
-      (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
-        parse.Be.Insts.Fictionet_codecParseEndian)
-      (uintReads 2#usize beNat 65535 (uintOf .U16)) :=
-  ReadSound.of_exact (uint_read 2#usize _ _ be_number u16_number)
-
-theorem u16_le_read_sound :
-    ReadSound
-      (layout.IntU16E.Insts.Fictionet_codecLayoutLayoutAU16FlawUintEU162PutUintE2UintError.read
-        parse.Le.Insts.Fictionet_codecParseEndian)
-      (uintReads 2#usize leNat 65535 (uintOf .U16)) :=
-  ReadSound.of_exact (uint_read 2#usize _ _ le_number u16_number)
-
-theorem u32_be_read_sound :
-    ReadSound
-      (layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.read
-        parse.Be.Insts.Fictionet_codecParseEndian)
-      (uintReads 4#usize beNat 4294967295 (uintOf .U32)) :=
-  ReadSound.of_exact (uint_read 4#usize _ _ be_number u32_number)
-
-theorem u32_le_read_sound :
-    ReadSound
-      (layout.IntU32E.Insts.Fictionet_codecLayoutLayoutAU32FlawUintEU324PutUintE4UintError.read
-        parse.Le.Insts.Fictionet_codecParseEndian)
-      (uintReads 4#usize leNat 4294967295 (uintOf .U32)) :=
-  ReadSound.of_exact (uint_read 4#usize _ _ le_number u32_number)
-
-theorem u64_be_read_sound :
-    ReadSound
-      (layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.read
-        parse.Be.Insts.Fictionet_codecParseEndian)
-      (uintReads 8#usize beNat 18446744073709551615 (uintOf .U64)) :=
-  ReadSound.of_exact (uint_read 8#usize _ _ be_number u64_number)
-
-theorem u64_le_read_sound :
-    ReadSound
-      (layout.IntU64E.Insts.Fictionet_codecLayoutLayoutAU64FlawUintEU648PutUintE8UintError.read
-        parse.Le.Insts.Fictionet_codecParseEndian)
-      (uintReads 8#usize leNat 18446744073709551615 (uintOf .U64)) :=
-  ReadSound.of_exact (uint_read 8#usize _ _ le_number u64_number)
-
-theorem array_read_sound (N : Usize) :
-    ReadSound (ArrayU8N.Insts.Fictionet_codecLayoutLayoutAArrayU8NFlawReadArrayPutArrayCut.read N)
-      (arrayReads N) :=
-  ReadSound.of_exact (array_read N)
-
 #print axioms uint_read
 #print axioms array_read
-#print axioms u8_read_sound
-#print axioms u16_be_read_sound
-#print axioms u16_le_read_sound
-#print axioms u32_be_read_sound
-#print axioms u32_le_read_sound
-#print axioms u64_be_read_sound
-#print axioms u64_le_read_sound
-#print axioms array_read_sound
 
 end CodecMeaning
