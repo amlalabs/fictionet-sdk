@@ -313,7 +313,7 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
     have cap : ∀ x, c.ceiling = some x → 60000 ≤ x.val := fun x h => (retries.2.2.2.2.2.2 x h).1
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, fs1, fs2, fr1, fr2⟩ := settings
     obtain ⟨t, ht, trel⟩ := initial_tcb_rel W SENT c rc cfg valid cap (by omega) (by omega)
-    obtain ⟨sl, se, rw, rr, rs, -, scmax, sack, rcap, -, -, -, -, defer⟩ := storage
+    obtain ⟨sl, se, rw, rr, rs, -, scmax, sack, rcap, rcap32, -, -, -, defer⟩ := storage
     simp only [st, sizes] at sl se rw rr rs sack rcap defer
     obtain ⟨rb, hrb, hrbv⟩ := TableProofs.ok_of_spec receive_base_spec
     obtain ⟨w, w', hw, hw', wview⟩ := window_new_view RECV RECV_WORDS rr rw rs
@@ -370,8 +370,10 @@ theorem starts (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ 
         split <;> omega
       · simp only [startOf, TcpSpec.initial, specConfig]
         omega
-    · obtain ⟨vc, al, sz, -⟩ := a
-      exact ⟨rfl, ⟨_, _, rfl⟩, vc, al, rfl, sz, rfl, rfl, rfl, rfl, rfl⟩
+    · obtain ⟨vc, al, sz, sizes⟩ := a
+      exact ⟨rfl, ⟨_, _, rfl⟩, vc, al, rfl, sz, rfl, rfl, rfl, rfl, rfl,
+        by simpa [startOf, TcpSpec.initial, specConfig] using sizes.send.1,
+        by simpa [startOf, TcpSpec.initial, specConfig] using rcap32⟩
 
 #print axioms starts
 

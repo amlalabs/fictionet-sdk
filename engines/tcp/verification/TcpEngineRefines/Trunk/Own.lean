@@ -192,8 +192,8 @@ theorem own_finalize (W : World B S)
     (mid1 : Mid W s1 a r.1 [] r.2) (settled : Settled r.1) :
     ∃ s', rules.Tcp.finalize W.asRef W.asMut W.clone W.services s1 b false = ok s' ∧
       Rel W s' { a with engine := TcpSpec.enqueue a.engine (TcpSpec.step a.engine.tcb a.choice time ev) } := by
-  obtain ⟨after, -⟩ := m.own off clear time ev own room
-  obtain ⟨s', hf, rel'⟩ := fin s1 a P L time ev r.2 b base text m after (st.queue after.fits) off
+  obtain ⟨after, -⟩ := m.own off clear time ev own room st
+  obtain ⟨s', hf, rel'⟩ := fin s1 a P L time ev r.2 b base text m after.after (st.queue after.fits) off
     before (by simp only [core, none, List.nil_append]) (by rw [core, none]; exact mid1)
     (by rw [core]; exact settled)
   rw [core] at hf

@@ -90,34 +90,14 @@ def BelowClipped (view : B → Slice U8) : types.Below B → Prop
 
 /-- The core of the input `x` from IP (`below_core`), the same way, for
 every input: `below_core` clips a segment's payload itself before reading
-it. One more premise, from the wrapper: the segments the core defers fit
-the IP capacity (the machine takes an input only with `Engine.Free` room,
-which counts the deferred segments; `Frame.deferFits` then gives each a
-slot, where the Rust would drop one that has none). -/
+it. Two more premises, from the wrapper: the counting words are near their
+limit (`Tcb.WordsNear`, which the machine's between-parts invariant
+carries, `TcpSpec.Mid.words`; T0 07:44 ruling 5 (d), 07:48 (B)), and the
+segments the core defers fit the IP capacity (the machine takes an input
+only with `Engine.Free` room, which counts the deferred segments;
+`Frame.deferFits` then gives each a slot, where the Rust would drop one
+that has none). -/
 def BelowCore (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
-    (x : types.Below B) : Prop :=
-  ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
-    (t : TcpSpec.Tcb),
-    Mid W s a t [] [] → s.releasing.val = 0 → TcpSpec.Ready a.choice t →
-    TcpSpec.Inner a.choice 2 t →
-    (∀ iss, (TcpSpec.guardedCore t a.choice
-      ((below W.view x).event iss)).1.deferredSegments.length ≤ a.engine.ipCapacity) →
-    ∃ iss, ((below W.view x).event iss).freshIss (W.source.forPair a.engine.pair) t.now ∧
-      ((below W.view x).event iss).IssInCycle ∧
-      ∃ s' fx, rules.Tcp.below_core W.asRef W.asMut W.clone W.services s x =
-          ok ((TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).2.2, s') ∧
-        (TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).2.1 =
-          TcpSpec.guardedRelease t a.choice ((below W.view x).event iss) ++ fx ∧
-        Mid W s' a (TcpSpec.guardedCore t a.choice ((below W.view x).event iss)).1
-          (TcpSpec.guardedRelease t a.choice ((below W.view x).event iss)) fx
-
-/-- `BelowCore` with the counting words near their limit at the input's
-start (`Tcb.WordsNear`): what the segment and probe cores give
-(`below_core_all`). The machine's between-parts invariant does not yet
-carry the words (ruling 5 (d) of 07:44 and its 07:48 correction), so
-`BelowCore` cannot take them yet; this is the contract the cores meet
-until it does. -/
-def BelowCoreNear (W : World B S) (SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER : Usize)
     (x : types.Below B) : Prop :=
   ∀ (s : Tcp B S SLOTS SENT SACK_WORDS RECV RECV_WORDS IPQ USERQ DEFER) (a : TcpSpec.Shell)
     (t : TcpSpec.Tcb),

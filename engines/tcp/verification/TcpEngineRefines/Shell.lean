@@ -205,7 +205,7 @@ theorem time_loop_spec (W : World B S) (poll : PollEvent W SLOTS SENT SACK_WORDS
             simp only [bt, ↓reduceIte]
             obtain ⟨s1, hs1, rel1⟩ := poll s a target P L rel mid clear st off room le inside
             simp only [hs1, bind_ok]
-            obtain ⟨mid1, clear1⟩ := mid.own off clear target.val .poll (Or.inl rfl) room
+            obtain ⟨mid1, clear1⟩ := mid.own off clear target.val .poll (Or.inl rfl) room st
             have le1 : (TcpSpec.enqueue a.engine
                 (TcpSpec.step a.engine.tcb a.choice target.val .poll)).tcb.now ≤ target.val := by
               rw [TcpSpec.enqueue_step_now]
