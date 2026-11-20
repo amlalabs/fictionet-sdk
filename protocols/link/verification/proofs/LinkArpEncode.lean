@@ -1,24 +1,17 @@
 import LinkArpHeader
-import LinkWire
+import CodecMeaning.Emit
+import CodecMeaning.Seq
 
 open Aeneas Aeneas.Std Result
-open fictionet_codec fictionet_proto_link CodecInputProofs Wire CodecMeaning
+open fictionet_codec fictionet_proto_link Wire CodecMeaning LinkPz
 
 namespace LinkArpEncode
 
-local notation "HeaderLayout" =>
-  arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw
-
-abbrev PutHeader := parse.Seq (emit.PutUint parse.Be 2#usize)
-  (parse.Seq (emit.PutUint parse.Be 2#usize)
-    (parse.Seq (emit.PutUint parse.Be 1#usize)
-      (parse.Seq (emit.PutUint parse.Be 1#usize) (emit.PutUint parse.Be 2#usize))))
-
-abbrev PutPacket := parse.Seq PutHeader
+abbrev PutPacket := parse.Seq (emit.PutArray 8#usize)
   (parse.Seq emit.PutBytes (parse.Seq emit.PutBytes (parse.Seq emit.PutBytes emit.PutBytes)))
 
 def packetEmitter : emit.Emit PutPacket :=
-  parse.Seq.Insts.Fictionet_codecEmitEmit (HeaderLayout).emitEmitInst
+  parse.Seq.Insts.Fictionet_codecEmitEmit (emit.PutArray.Insts.Fictionet_codecEmitEmit 8#usize)
     (parse.Seq.Insts.Fictionet_codecEmitEmit emit.PutBytes.Insts.Fictionet_codecEmitEmit
       (parse.Seq.Insts.Fictionet_codecEmitEmit emit.PutBytes.Insts.Fictionet_codecEmitEmit
         (parse.Seq.Insts.Fictionet_codecEmitEmit emit.PutBytes.Insts.Fictionet_codecEmitEmit
@@ -44,12 +37,13 @@ theorem encode_valid (r : arp.Request) (hv : Link.Arp.WellFormed (requestOf r)) 
     ∃ e, arp.encode r = ok (some e) ∧
       Writes packetEmitter e ((Link.Arp.bytes (requestOf r)).map Link.toWire) := by
   obtain ⟨hh, hp, hl, pl⟩ := (valid_lengths r).mp hv
-  let fixed : arp.Header := ⟨r.hardware, r.protocol,
-    UScalar.cast .U8 (Slice.len r.sender_hardware),
-    UScalar.cast .U8 (Slice.len r.sender_protocol), r.operation⟩
-  obtain ⟨e, he, hw⟩ := LinkArpHeader.header_emitter fixed (Array.to_slice (Aeneas.Std.Array.empty U8))
-  have he' : arp.Header.Insts.Fictionet_codecLayoutLayoutAHeaderFlawRecordHeaderFlawSeenPartsSeqPutUintBe2SeqPutUintBe2SeqPutUintBe1SeqPutUintBe1PutUintBe2Flaw.emitter fixed (Array.to_slice (Aeneas.Std.Array.empty U8)) = ok (.Ok e) := he
-  dsimp only [fixed] at he'
+  obtain ⟨fixed, hfixed⟩ : ∃ f : arp.Header, f = ⟨core.num.U16.to_be_bytes r.hardware,
+      core.num.U16.to_be_bytes r.protocol,
+      UScalar.cast .U8 (Slice.len r.sender_hardware),
+      UScalar.cast .U8 (Slice.len r.sender_protocol), core.num.U16.to_be_bytes r.operation⟩ :=
+    ⟨_, rfl⟩
+  obtain ⟨ph, hph⟩ : ∃ ph, emit.PutArray.new (arp.Header.toBytes fixed) = ok ph := ⟨_, rfl⟩
+  have hw := putArray_writes (arp.Header.toBytes fixed) ph hph
   let sh : emit.PutBytes := ⟨r.sender_hardware⟩
   let sp : emit.PutBytes := ⟨r.sender_protocol⟩
   let th : emit.PutBytes := ⟨r.target_hardware⟩
@@ -62,16 +56,17 @@ theorem encode_valid (r : arp.Request) (hv : Link.Arp.WellFormed (requestOf r)) 
   obtain ⟨middle, hmiddle⟩ : ∃ middle, parse.Seq.new sp tail = ok middle := ⟨_, seq_new _ _⟩
   obtain ⟨addresses, haddresses⟩ : ∃ addresses, parse.Seq.new sh middle = ok addresses :=
     ⟨_, seq_new _ _⟩
-  obtain ⟨all, hall⟩ : ∃ all, parse.Seq.new e addresses = ok all := ⟨_, seq_new _ _⟩
+  obtain ⟨all, hall⟩ : ∃ all, parse.Seq.new ph addresses = ok all := ⟨_, seq_new _ _⟩
   refine ⟨all, ?_, ?_⟩
-  · simp only [arp.encode, lift, bind_ok]
+  · simp only [arp.encode, lift, bind_ok, Pz.u16_new]
     have hhh : Slice.len r.target_hardware = Slice.len r.sender_hardware :=
       UScalar.eq_of_val_eq (by simpa using hh)
     have hpp : Slice.len r.target_protocol = Slice.len r.sender_protocol :=
       UScalar.eq_of_val_eq (by simpa using hp)
     have hhl : ¬ Slice.len r.sender_hardware ≥ 256#usize := by scalar_tac
     have hpl : ¬ Slice.len r.sender_protocol ≥ 256#usize := by scalar_tac
-    simp only [hhh, hpp, bne_self_eq_false, Bool.false_eq_true, hhl, hpl, ↓reduceIte, he', bind_ok,
+    simp only [hhh, hpp, bne_self_eq_false, Bool.false_eq_true, hhl, hpl, ↓reduceIte, bind_ok,
+      arp.Header.pz_write_eq, ← hfixed, hph,
       show emit.PutBytes.new r.sender_hardware = ok sh from putBytes_new _,
       show emit.PutBytes.new r.sender_protocol = ok sp from putBytes_new _,
       show emit.PutBytes.new r.target_hardware = ok th from putBytes_new _,
@@ -81,16 +76,16 @@ theorem encode_valid (r : arp.Request) (hv : Link.Arp.WellFormed (requestOf r)) 
       (seq_writes _ _ hsh (seq_writes _ _ hsp (seq_writes _ _ hth htp tail htail)
         middle hmiddle) addresses haddresses) all hall
     have hfhl : fixed.hardware_len.val = r.sender_hardware.val.length := by
-      simp [fixed, Nat.mod_eq_of_lt hl]
+      simp [hfixed, Nat.mod_eq_of_lt hl]
     have hfpl : fixed.protocol_len.val = r.sender_protocol.val.length := by
-      simp [fixed, Nat.mod_eq_of_lt pl]
-    have hbytes : LinkArpHeader.headerBytes fixed ++
+      simp [hfixed, Nat.mod_eq_of_lt pl]
+    have hbytes : (arp.Header.toBytes fixed).val ++
         (r.sender_hardware.val ++ (r.sender_protocol.val ++
           (r.target_hardware.val ++ r.target_protocol.val))) =
         (Link.Arp.bytes (requestOf r)).map Link.toWire := by
-      rw [LinkWire.arp_bytes]
-      simp [LinkArpHeader.headerBytes, requestOf, hfhl, hfpl, fixed,
-        List.map_map, Function.comp_def, List.append_assoc]
+      rw [arp.Header.toBytes_val, LinkArpHeader.bytes_eq, LinkWire.arp_bytes]
+      simp only [LinkArpHeader.headerBytes, hfhl, hfpl]
+      simp [hfixed, requestOf, List.map_map, Function.comp_def, List.append_assoc]
     rw [hbytes] at hwrites
     exact hwrites
 

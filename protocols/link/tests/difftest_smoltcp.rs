@@ -41,11 +41,11 @@ const ARP_BYTES: [u8; 28] = [
 #[test]
 fn arp_reference_packet_decodes_to_its_fields() {
     let found = arp::decode(&ARP_BYTES).expect("RFC 826 packet");
-    assert_eq!(found.header.hardware, 1);
-    assert_eq!(found.header.protocol, 0x0800);
+    assert_eq!(found.header.hardware.get(), 1);
+    assert_eq!(found.header.protocol.get(), 0x0800);
     assert_eq!(found.header.hardware_len, 6);
     assert_eq!(found.header.protocol_len, 4);
-    assert_eq!(found.header.operation, 1);
+    assert_eq!(found.header.operation.get(), 1);
     assert_eq!(
         found.sender_hardware.of(&ARP_BYTES),
         Some(&[0x11, 0x12, 0x13, 0x14, 0x15, 0x16][..])
@@ -116,7 +116,7 @@ fn arp_accepts_and_rejects_the_same_buffers() {
                     "hln {hln} pln {pln} len {len}"
                 );
                 if let (Ok(found), Ok(packet)) = (ours, theirs) {
-                    assert_eq!(found.header.operation, u16::from(packet.operation()));
+                    assert_eq!(found.header.operation.get(), u16::from(packet.operation()));
                     assert_eq!(
                         found.sender_hardware.of(&bytes),
                         Some(packet.source_hardware_addr())

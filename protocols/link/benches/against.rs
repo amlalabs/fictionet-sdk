@@ -83,8 +83,8 @@ fn ours_arp_read(bytes: &[u8]) -> u32 {
     let Ok(found) = arp::decode(bytes) else {
         return 0;
     };
-    if found.header.hardware != 1
-        || found.header.protocol != 0x0800
+    if found.header.hardware.get() != 1
+        || found.header.protocol.get() != 0x0800
         || found.header.hardware_len != 6
         || found.header.protocol_len != 4
     {
@@ -93,7 +93,7 @@ fn ours_arp_read(bytes: &[u8]) -> u32 {
     let last = |span: fictionet_codec::parse::Span| {
         span.of(bytes).and_then(|s| s.last()).copied().unwrap_or(0)
     };
-    u32::from(found.header.operation)
+    u32::from(found.header.operation.get())
         + u32::from(last(found.sender_hardware))
         + u32::from(last(found.sender_protocol))
         + u32::from(last(found.target_hardware))

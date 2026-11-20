@@ -1,38 +1,42 @@
-import CodecMeaning.Command
-import FictionetProtoLink
+import LinkPz
 
 /-! # The 802.1Q tag
 
-`layout_record` proves from `layout!`'s field list (`protocols/link/src/ethernet.rs`)
-what the parser, `Layout::read` and the emitter do: the tag control field, then the
-length/type, both big-endian. -/
+The tag is a `fictionet-pz` struct (`protocols/link/src/ethernet.rs`): the tag
+control field, then the length/type, both big-endian. -/
 
 open Aeneas Aeneas.Std Result
-open fictionet_codec fictionet_proto_link CodecInputProofs Wire CodecMeaning
+open fictionet_proto_link Wire LinkPz
 
 namespace LinkEthTag
 
+/-- The tag in the first 4 octets. -/
 def tagValue (l : Bytes) : ethernet.Tag :=
-  ⟨uintOf .U16 (beNat (l.take 2)), uintOf .U16 (beNat ((l.drop 2).take 2))⟩
+  { control := Std.Array.make 2#usize [l[0]!, l[1]!],
+    length_type := Std.Array.make 2#usize [l[2]!, l[3]!] }
 
-def tagReads (l : Bytes) : Verdict ethernet.Tag error.Flaw :=
-  if 4 ≤ l.length then .last (tagValue l) 4
-  else .short (if l = [] then .nothing else .refuse .Cut)
+theorem ofBytes_headOf (s : Slice U8) (h : ¬ s.length < (4#usize).val) :
+    ethernet.Tag.ofBytes (Pz.headOf 4#usize s h) = tagValue s.val := by
+  simp [ethernet.Tag.ofBytes, tagValue, Pz.headOf_val]
 
-layout_record tag : ethernet.Tag reads tagReads {
-  control: u16 be,
-  length_type: u16 be,
-}
+/-- `read_from_prefix` on every slice. -/
+theorem read_spec (s : Slice U8) :
+    ethernet.Tag.Insts.Fictionet_pzFromBytes.read_from_prefix s =
+      ok (if s.val.length < 4 then .Err () else .Ok (tagValue s.val, s.drop 4#usize)) := by
+  rw [ethernet.Tag.read_from_prefix_eq, LinkPz.readOf_eq]
+  by_cases h : s.val.length < 4
+  · simp [h]
+  · simp only [show ¬ s.val.length < (4#usize).val by simpa using h, ↓reduceDIte, h, ↓reduceIte,
+      ofBytes_headOf]
 
+/-- The octets a tag writes: both fields big-endian. -/
 def tagBytes (v : ethernet.Tag) : Bytes :=
-  beBytes 2 v.control.val ++ beBytes 2 v.length_type.val
+  beBytes 2 (num16 v.control).val ++ beBytes 2 (num16 v.length_type).val
 
-theorem tag_emitter (v : ethernet.Tag) (bytes : Slice U8) :
-    EmitsAs (TagLayout).emitEmitInst ((TagLayout).emitter v bytes) (.Ok (tagBytes v)) :=
-  tag_emits v bytes
+theorem bytes_eq (v : ethernet.Tag) : ethernet.Tag.bytes v = tagBytes v := by
+  simp only [ethernet.Tag.bytes, tagBytes, ← bytes16]
 
-#print axioms tag_read_sound
-#print axioms tag_reads
-#print axioms tag_emitter
+#print axioms read_spec
+#print axioms bytes_eq
 
 end LinkEthTag

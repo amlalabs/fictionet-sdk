@@ -1,4 +1,4 @@
-import FictionetProtoLink
+import LinkPz
 import Library
 
 /-! # What the ND encoder refuses to send
@@ -24,7 +24,7 @@ the prefix read most significant octet first, so "zero" is
 `prefix % 2 ^ (128 - length) = 0`.
 -/
 
-open Aeneas Aeneas.Std Result fictionet_proto_link
+open Aeneas Aeneas.Std Result fictionet_proto_link LinkPz
 
 namespace LinkNdSender
 
@@ -68,19 +68,21 @@ theorem host_bits_spec (wire : ndp.option_fixed.PrefixBody) (h : wire.prefix_len
 /-- Every Prefix Information body that meets RFC 4861 section 4.6.2's
 sender rules passes. -/
 theorem sent_prefix_accepts (wire : ndp.option_fixed.PrefixBody)
-    (flags : wire.flags.val % 64 = 0) (reserved : wire.reserved.val = 0)
+    (flags : wire.flags.val % 64 = 0) (reserved : (num32 wire.reserved).val = 0)
     (length : wire.prefix_len.val ≤ 128) (bits : HostBitsClear wire)
-    (lifetimes : wire.preferred_lifetime.val ≤ wire.valid_lifetime.val) :
+    (lifetimes : (num32 wire.preferred_lifetime).val ≤ (num32 wire.valid_lifetime).val) :
     ndp.option_fixed.sent_prefix wire = ok (.Ok ()) := by
   have hf : (wire.flags &&& 63#u8) = 0#u8 := by
     apply UScalar.eq_of_val_eq
     rw [UScalar.val_and, show (63#u8).val = 2 ^ 6 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
     simpa using flags
-  have hr : wire.reserved = 0#u32 := UScalar.eq_of_val_eq (by rw [reserved]; rfl)
+  have hr : core.num.U32.from_be_bytes wire.reserved = 0#u32 :=
+    UScalar.eq_of_val_eq (by rw [show (core.num.U32.from_be_bytes wire.reserved).val = 0 from reserved]; rfl)
   have hlen : ¬ wire.prefix_len > 128#u8 := by scalar_tac
-  have hpl : ¬ wire.preferred_lifetime > wire.valid_lifetime := by scalar_tac
+  have hpl : ¬ core.num.U32.from_be_bytes wire.preferred_lifetime >
+      core.num.U32.from_be_bytes wire.valid_lifetime := by simp only [num32] at *; scalar_tac
   unfold ndp.option_fixed.sent_prefix
-  simp only [lift, hf, hr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hlen, bind_ok, hpl]
+  simp only [lift, Pz.u32_get, hf, hr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hlen, bind_ok, hpl]
   by_cases hs : wire.prefix_len < 128#u8
   · obtain ⟨v, hv, vv⟩ := host_bits_spec wire hs
     have hz : (core.num.U128.from_be_bytes wire.prefix &&& v) = 0#u128 := by
@@ -94,23 +96,24 @@ theorem sent_prefix_accepts (wire : ndp.option_fixed.PrefixBody)
 a Prefix Length above 128, a bit set after the Prefix Length, and a
 Preferred Lifetime above the Valid Lifetime. -/
 theorem sent_prefix_refuses (wire : ndp.option_fixed.PrefixBody)
-    (flags : wire.flags.val % 64 = 0) (reserved : wire.reserved.val = 0) :
+    (flags : wire.flags.val % 64 = 0) (reserved : (num32 wire.reserved).val = 0) :
     (128 < wire.prefix_len.val →
       ndp.option_fixed.sent_prefix wire = ok (.Err .PrefixLength)) ∧
     (wire.prefix_len.val < 128 → prefixValue wire % 2 ^ (128 - wire.prefix_len.val) ≠ 0 →
       ndp.option_fixed.sent_prefix wire = ok (.Err .PrefixBits)) ∧
     (wire.prefix_len.val ≤ 128 → HostBitsClear wire →
-      wire.valid_lifetime.val < wire.preferred_lifetime.val →
+      (num32 wire.valid_lifetime).val < (num32 wire.preferred_lifetime).val →
       ndp.option_fixed.sent_prefix wire = ok (.Err .PreferredLifetime)) := by
   have hf : (wire.flags &&& 63#u8) = 0#u8 := by
     apply UScalar.eq_of_val_eq
     rw [UScalar.val_and, show (63#u8).val = 2 ^ 6 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
     simpa using flags
-  have hr : wire.reserved = 0#u32 := UScalar.eq_of_val_eq (by rw [reserved]; rfl)
+  have hr : core.num.U32.from_be_bytes wire.reserved = 0#u32 :=
+    UScalar.eq_of_val_eq (by rw [show (core.num.U32.from_be_bytes wire.reserved).val = 0 from reserved]; rfl)
   refine ⟨fun big => ?_, fun small set => ?_, fun length bits late => ?_⟩
   · have hlen : wire.prefix_len > 128#u8 := by scalar_tac
     unfold ndp.option_fixed.sent_prefix
-    simp only [lift, hf, hr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hlen, bind_ok]
+    simp only [lift, Pz.u32_get, hf, hr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hlen, bind_ok]
   · have hlen : ¬ wire.prefix_len > 128#u8 := by scalar_tac
     have hs : wire.prefix_len < 128#u8 := by scalar_tac
     obtain ⟨v, hv, vv⟩ := host_bits_spec wire hs
@@ -121,12 +124,13 @@ theorem sent_prefix_refuses (wire : ndp.option_fixed.PrefixBody)
       rw [← vv, e]
       rfl
     unfold ndp.option_fixed.sent_prefix
-    simp only [lift, hf, hr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hlen, bind_ok,
+    simp only [lift, Pz.u32_get, hf, hr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hlen, bind_ok,
       hs, hv, hz]
   · have hlen : ¬ wire.prefix_len > 128#u8 := by scalar_tac
-    have hpl : wire.preferred_lifetime > wire.valid_lifetime := by scalar_tac
+    have hpl : core.num.U32.from_be_bytes wire.preferred_lifetime >
+      core.num.U32.from_be_bytes wire.valid_lifetime := by simp only [num32] at *; scalar_tac
     unfold ndp.option_fixed.sent_prefix
-    simp only [lift, hf, hr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hlen, bind_ok, hpl]
+    simp only [lift, Pz.u32_get, hf, hr, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hlen, bind_ok, hpl]
     by_cases hs : wire.prefix_len < 128#u8
     · obtain ⟨v, hv, vv⟩ := host_bits_spec wire hs
       have hz : (core.num.U128.from_be_bytes wire.prefix &&& v) = 0#u128 := by

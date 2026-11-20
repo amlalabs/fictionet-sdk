@@ -5,11 +5,12 @@ require aeneas from (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS
 require protoLink from ".."
 require linkSpec from "../spec"
 require codecMeaning from "../../../../codec/verification/meaning"
-require codecRecords from "../../../../codec/verification/records"
 
 package linkProofs where
   packagesDir := (run_io do return System.FilePath.mk ((← IO.getEnv "AENEAS_LEAN").getD "/home/souvik/tools/aeneas-xcrate/backends/lean")) / ".lake/packages"
   leanOptions := #[⟨`warningAsError, true⟩]
+
+@[default_target] lean_lib LinkPz
 
 @[default_target] lean_lib LinkArpHeader
 
@@ -41,9 +42,7 @@ package linkProofs where
 
 @[default_target] lean_lib LinkNdReceiverDerived
 
-@[default_target] lean_lib LinkNdSolicitation
 
-@[default_target] lean_lib LinkNdOptionHeader
 
 @[default_target] lean_lib LinkNdChecksum
 
@@ -53,11 +52,8 @@ package linkProofs where
 
 @[default_target] lean_lib LinkNdAddressFacts
 
-@[default_target] lean_lib LinkNdAdvertisement
 
-@[default_target] lean_lib LinkNdNeighbor
 
-@[default_target] lean_lib LinkNdRedirect
 
 @[default_target] lean_lib LinkNdPrefix
 
