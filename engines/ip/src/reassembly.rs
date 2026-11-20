@@ -256,7 +256,9 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// Removes the reassembly in row `row`, if any, with its fragments, and
-    /// frees their storage.
+    /// frees their storage. Inlined: a whole datagram passes no row (`END`),
+    /// and the checks that find nothing to free then cost no call.
+    #[inline(always)]
     pub(crate) fn free_slot(&mut self, row: usize) {
         let charge = self.slot_charge(row);
         let mut chain = self.slot_chain;

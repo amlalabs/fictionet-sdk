@@ -988,7 +988,10 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
         delta <= self.config.state_budget - self.storage
     }
 
-    /// Hands up the oldest output (`takeReceived`).
+    /// Hands up the oldest output (`takeReceived`). Inlined into the
+    /// transport that takes it, so the output is built where the caller
+    /// keeps it rather than returned through memory its copy would wait on.
+    #[inline(always)]
     pub fn take_received(&mut self) -> Option<Output<B>> {
         let handle = match self.received.pop() {
             Some(Pending::Deliver(handle)) => handle,
@@ -1028,6 +1031,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// Hands the oldest frame to the link (`takeTransmitted`).
+    /// Inlined into the link that takes it, as `take_received` is.
+    #[inline(always)]
     pub fn take_transmitted(&mut self) -> Option<Frame<B>> {
         match self.transmitted.pop() {
             Some(f) => {
@@ -1081,6 +1086,11 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
 
     /// Takes one message. Returns whether it was taken: when it was not, the
     /// engine is as it was (busy, or an input the engine does not take).
+    /// Only the dispatch, inlined into the caller (the layer's conversion
+    /// from its link and request types, or a driver): the message's fields
+    /// then reach their handler in registers, not through a copy of the
+    /// message. The handlers stay out of line.
+    #[inline(always)]
     pub fn step(&mut self, message: Message<B>) -> bool {
         match message {
             // Every delivery takes a serial (`Handle`); with none left, a
