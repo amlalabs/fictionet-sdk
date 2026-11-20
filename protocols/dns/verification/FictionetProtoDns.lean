@@ -7,13 +7,15 @@ public import FictionetProtoDns.Groups.core_option_OptionShared0T_copied
 public import FictionetProtoDns.Groups.core_option_Option_Insts_CoreCmpPartialEqOption_eq
 public import FictionetProtoDns.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
 public import FictionetProtoDns.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
+public import FictionetProtoDns.Groups.Slice_Insts_CoreCmpPartialEqSlice
 public import FictionetProtoDns.Groups.core_slice_Slice_first
 public import FictionetProtoDns.Groups.core_slice_Slice_split_last
 public import FictionetProtoDns.Groups.core_str_error_Utf8Error
-public import FictionetProtoDns.Groups.dns_framing_Datagram
+public import FictionetProtoDns.Groups.dns_framing_StreamLength
 public import FictionetProtoDns.Groups.dns_framing_StreamMessage
 public import FictionetProtoDns.Groups.dns_message_OptFault
 public import FictionetProtoDns.Groups.dns_message_Header
+public import FictionetProtoDns.Groups.dns_message_show_u16
 public import FictionetProtoDns.Groups.dns_message_A
 public import FictionetProtoDns.Groups.dns_message_Aaaa
 public import FictionetProtoDns.Groups.dns_message_Name
@@ -114,7 +116,9 @@ public import FictionetProtoDns.Groups.dns_options_EDE
 public import FictionetProtoDns.Groups.dns_options_PADDING
 public import FictionetProtoDns.Groups.dns_options_NSID
 public import FictionetProtoDns.Groups.dns_options_Error
+public import FictionetProtoDns.Groups.dns_options_OptionHead
 public import FictionetProtoDns.Groups.dns_options_EdnsOption
+public import FictionetProtoDns.Groups.dns_options_opaque
 public import FictionetProtoDns.Groups.dns_options_Nsid
 public import FictionetProtoDns.Groups.dns_options_Padding
 public import FictionetProtoDns.Groups.dns_options_EdeCode

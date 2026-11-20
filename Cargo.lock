@@ -1187,6 +1187,7 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-pz",
  "hickory-proto",
  "octets",
 ]

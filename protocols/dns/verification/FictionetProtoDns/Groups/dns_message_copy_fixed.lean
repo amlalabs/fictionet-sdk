@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoDns.Groups.core_option_Option_Insts_CoreOpsTry_traitTry_branch
 public import FictionetProtoDns.Groups.core_option_Option_Insts_CoreOpsTry_traitFromResidualOptionNever_from_residual
+public import FictionetProtoDns.Groups.dns_message_Header
 public import FictionetProtoDns.Groups.dns_message_copy_part
 public import FictionetProtoDns.Groups.dns_message_Piece
 @[expose] public section
@@ -70,29 +71,8 @@ def dns_message.Piece.copy
   := do
   match self with
   | dns_message.Piece.Header header =>
-    let a ← lift (core.num.U16.to_be_bytes header.id)
-    let i0 ← Array.index_usize a 0#usize
-    let i1 ← Array.index_usize a 1#usize
-    let a1 ← lift (core.num.U16.to_be_bytes header.flags)
-    let f0 ← Array.index_usize a1 0#usize
-    let f1 ← Array.index_usize a1 1#usize
-    let a2 ← lift (core.num.U16.to_be_bytes header.questions)
-    let q0 ← Array.index_usize a2 0#usize
-    let q1 ← Array.index_usize a2 1#usize
-    let a3 ← lift (core.num.U16.to_be_bytes header.answers)
-    let a0 ← Array.index_usize a3 0#usize
-    let a11 ← Array.index_usize a3 1#usize
-    let a4 ← lift (core.num.U16.to_be_bytes header.authorities)
-    let n0 ← Array.index_usize a4 0#usize
-    let n1 ← Array.index_usize a4 1#usize
-    let a5 ← lift (core.num.U16.to_be_bytes header.additionals)
-    let d0 ← Array.index_usize a5 0#usize
-    let d1 ← Array.index_usize a5 1#usize
-    let (p, out1) ←
-      dns_message.copy_fixed
-        (Array.make 12#usize [
-          i0, i1, f0, f1, q0, q1, a0, a11, n0, n1, d0, d1
-          ]) «at» out written
+    let a ← dns_message.Header.pz_write header
+    let (p, out1) ← dns_message.copy_fixed a «at» out written
     ok (some p, out1)
   | dns_message.Piece.Question kind «class» =>
     let a ← lift (core.num.U16.to_be_bytes kind)
