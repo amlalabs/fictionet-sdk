@@ -2772,8 +2772,8 @@ def SynchronizedAccepts (t : TcpSpec.Tcb) (p : TcpSpec.Segment) : Prop :=
 
 /-- RFC 9293 §3.10.7, RFC 6191 §2 and RFC 5961: TCP state `t` (as
 `TcpSpec.receiveSegment` sees it, with choice `c` and the event's `iss`)
-takes segment `p` past its checks. A SYN that reopens TIME-WAIT passes when
-`TcpSpec.canReopen` allows it. A listener takes a SYN without RST or ACK
+takes segment `p` past its checks. A SYN without RST or ACK in TIME-WAIT
+passes when `TcpSpec.canReopen` allows it (RFC 6191 §2, SHLD-4). A listener takes a SYN without RST or ACK
 (§3.10.7.2). In SYN-SENT an acceptable ACK is required; then a RST with
 an ACK resets (its ACK acknowledges our SYN; RCV.NXT is not known yet, so
 its sequence number is not checked), and a SYN passes when its ACK, if any,
@@ -2783,7 +2783,7 @@ acknowledges our SYN (§3.10.7.3). A synchronized state passes what
 changes no state that holds the segment's content for any other segment. -/
 def SegmentAccepts (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSpec.Segment) (iss : Int) :
     Prop :=
-  if t.state = .timeWait ∧ p.syn = true ∧ c.reopenTimeWait = true then
+  if t.state = .timeWait ∧ p.syn = true ∧ p.rst = false ∧ p.ack.isNone = true then
     TcpSpec.canReopen t p iss = true
   else match t.state with
   | .closed | .pending => False
@@ -5432,11 +5432,11 @@ example : tcpAcceptable (Initial {} []) joinSentPath refusalRead = true := by de
 private def reusable : TcpSpec.Tcb :=
   { state := .timeWait, iss := 100, sndNext := 101, rcvNext := 1001 }
 private def reopened : TcpSpec.Tcb :=
-  (TcpSpec.receiveSegment reusable { reopenTimeWait := true } (synAt 5000) 200).1
+  (TcpSpec.receiveSegment reusable {} (synAt 5000) 200).1
 private def reopenedSub : Subflow TcpSpec.Tcb :=
   ⟨0, tuple, reusable, (irsAfter reusable (some 1000) (some (synAt 5000))).getD 0⟩
 
-example : SegmentAccepts reusable { reopenTimeWait := true } (synAt 5000) 200 := by
+example : SegmentAccepts reusable {} (synAt 5000) 200 := by
   change TcpSpec.canReopen reusable (synAt 5000) 200 = true
   decide
 example : reopened.state = .synReceived ∧ reopened.rcvNext = 5001 := by decide
