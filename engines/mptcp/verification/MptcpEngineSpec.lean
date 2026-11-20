@@ -2729,14 +2729,16 @@ a passive SYN-RECEIVED, and there only a SYN before the window, which TCP
 trims off (a SYN in the window returns TCP to LISTEN and is not taken; the
 window is `TcpSpec.honoredWindow`, RFC 7323 §2.4 rule 1). It is
 not a retransmitted FIN in TIME-WAIT, and it is in TCP's window, or the
-window is zero and it carries an ACK at `rcvNext` or an urgent pointer. -/
+window is zero and it is a segment without SYN at `rcvNext` that carries an
+ACK or an urgent pointer (RFC 9293 §3.10.7.4 MUST-66 and Table 6, as
+`TcpSpec.receiveSynchronized` reads them). -/
 def SynchronizedSeqAccepts (t : TcpSpec.Tcb) (p : TcpSpec.Segment) : Prop :=
   (p.syn = true → t.state = .synReceived ∧ t.passive = true) ∧
     ¬ (t.state = .timeWait ∧ p.fin = true ∧
       TcpSpec.liftSeq t.rcvNext p.seq + TcpSpec.segmentLength p = t.rcvNext) ∧
     (TcpSpec.acceptable t p ∨ (t.rcvWindow = 0 ∧
-      ((TcpSpec.liftSeq t.rcvNext p.seq = t.rcvNext ∧ p.ack.isSome = true) ∨
-        p.urgent.isSome = true))) ∧
+      TcpSpec.liftSeq t.rcvNext p.seq = t.rcvNext ∧ p.syn = false ∧
+        (p.ack.isSome = true ∨ p.urgent.isSome = true))) ∧
     ¬ (p.syn = true ∧
       TcpSpec.inWindow t.rcvNext (TcpSpec.honoredWindow t) (TcpSpec.liftSeq t.rcvNext p.seq))
 
@@ -2975,8 +2977,8 @@ theorem receiveSynchronized_seq (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpS
       ¬(t.state = .synReceived ∧ t.passive = true)) from fun h1 => absurd (hs h1.1) h1.2)),
     ite_eq_right_of_eq_false _ _ (eq_false htw),
     ite_eq_right_of_eq_false _ _ (eq_false (show ¬(¬TcpSpec.acceptable t p ∧ ¬(t.rcvWindow = 0 ∧
-      ((TcpSpec.liftSeq t.rcvNext p.seq = t.rcvNext ∧ p.ack.isSome = true) ∨
-        p.urgent.isSome = true))) from fun h3 => hacc.elim h3.1 h3.2)),
+      TcpSpec.liftSeq t.rcvNext p.seq = t.rcvNext ∧ p.syn = false ∧
+        (p.ack.isSome = true ∨ p.urgent.isSome = true))) from fun h3 => hacc.elim h3.1 h3.2)),
     ite_eq_right_of_eq_false _ _ (eq_false hsw)]
   exact ⟨_, refreshed_input t p _ _, rfl⟩
 
@@ -3089,7 +3091,7 @@ theorem receiveSegment_dropped (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : TcpSp
       | (right; right; right; right; rcases hr with hr | hr | hr <;> simpa [hr] using hu)
   unfold SegmentAccepts at h
   unfold TcpSpec.receiveSegment
-  by_cases hre : t.state = .timeWait ∧ p.syn = true ∧ c.reopenTimeWait = true
+  by_cases hre : t.state = .timeWait ∧ p.syn = true ∧ p.rst = false ∧ p.ack.isNone = true
   · rw [ite_eq_left hre] at h ⊢
     rw [ite_eq_right h]
     exact .inl rfl
@@ -3184,7 +3186,7 @@ theorem receiveSegment_handshakeAck (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : 
   cases hst : t.state <;> simp only [hst] at h
   · -- SYN-SENT
     obtain ⟨-, h⟩ := h
-    have hre : ¬ (t.state = .timeWait ∧ p.syn = true ∧ c.reopenTimeWait = true) := by
+    have hre : ¬ (t.state = .timeWait ∧ p.syn = true ∧ p.rst = false ∧ p.ack.isNone = true) := by
       rw [hst]; simp
     refine ⟨fun ha => ?_, .inl ?_⟩
     · unfold SegmentAccepts at ha
@@ -3197,7 +3199,7 @@ theorem receiveSegment_handshakeAck (t : TcpSpec.Tcb) (c : TcpSpec.Choice) (p : 
       rfl
   · -- SYN-RECEIVED
     obtain ⟨hm, hp, hrst, hseq, ha⟩ := h
-    have hre : ¬ (t.state = .timeWait ∧ p.syn = true ∧ c.reopenTimeWait = true) := by
+    have hre : ¬ (t.state = .timeWait ∧ p.syn = true ∧ p.rst = false ∧ p.ack.isNone = true) := by
       rw [hst]; simp
     refine ⟨fun hacc => ?_, .inr ?_⟩
     · unfold SegmentAccepts at hacc
