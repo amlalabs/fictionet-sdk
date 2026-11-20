@@ -529,6 +529,7 @@ impl Tcb {
 
     /// Sets or clears the deadline in timer row `row`. The table has a row
     /// for each timer, so arming never fails.
+    #[inline(always)]
     pub fn set_deadline(&mut self, row: usize, deadline: Option<u64>) {
         let current = self.deadline(row);
         match deadline {
