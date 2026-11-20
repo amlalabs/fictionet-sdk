@@ -60,8 +60,10 @@ theorem stopBody_now (s : State) : (stopBody s).now = s.now := by
 theorem abandonResponse_now (s : State) : (abandonResponse s).now = s.now := by
   dsimp only [abandonResponse]
   split
+  · split
+    · split <;> rfl
+    · rfl
   · rfl
-  · split <;> rfl
 
 theorem receiveResponse_now (cfg : Config) (s : State) (e : Exchange)
     (rest : List Exchange) (r : Response) (kind : BodyKind) (persist : Bool) :
