@@ -132,7 +132,7 @@ fn decode(parser: &mut ReadMessage, wire: &[u8], found: &mut Vec<Event>) -> u64 
                 let last = fed.is_last();
                 let event = fed.found();
                 sum += match event {
-                    Event::Header(header) => u64::from(header.id),
+                    Event::Header(header) => u64::from(header.id.get()),
                     Event::Question(question) => {
                         u64::from(question.kind) + question.name.wire.end as u64
                     }
@@ -183,7 +183,7 @@ fn check_decode(wire: &[u8]) {
     let mut opt = None;
     for event in &found {
         match *event {
-            Event::Header(header) => assert_eq!(header.id, theirs.metadata.id),
+            Event::Header(header) => assert_eq!(header.id.get(), theirs.metadata.id),
             Event::Question(question) => mine.push((
                 3,
                 labels(question.name, wire),
@@ -346,8 +346,8 @@ fn reencode_pair(bencher: Bencher<'_, '_>, message: &Message, ours: bool) {
     for event in &found {
         match *event {
             Event::Header(header) => {
-                id = header.id;
-                flags = header.flags;
+                id = header.id.get();
+                flags = header.flags.get();
             }
             Event::Question(question) => questions.push(question),
             Event::Record(section, record) => sections[section as usize].push(record),

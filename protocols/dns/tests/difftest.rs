@@ -18,9 +18,9 @@ mod drive;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::vec::Vec;
 
-use drive::{emit_in, run, same_however_cut};
+use drive::{emit_in, same_however_cut};
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Flaw, Layout, Parse};
+use fictionet_codec::{Flaw, Parse};
 use fictionet_core::{Piece, SM, Source, Time};
 use fictionet_proto_dns::dns_framing::StreamMessage;
 use fictionet_proto_dns::dns_message::{
@@ -169,8 +169,8 @@ fn meaning_of(events: &[Event], bytes: &[u8]) -> Result<Meaning, Error> {
     for event in events {
         match *event {
             Event::Header(header) => {
-                meaning.id = header.id;
-                meaning.flags = header.flags;
+                meaning.id = header.id.get();
+                meaning.flags = header.flags.get();
             }
             Event::Question(question) => meaning.questions.push((
                 labels_of(question.name, bytes)?,
@@ -212,8 +212,8 @@ fn rewrite_in(wire: &[u8], room: usize) -> Result<Vec<u8>, Error> {
     for event in events {
         match event {
             Event::Header(header) => {
-                id = header.id;
-                flags = header.flags;
+                id = header.id.get();
+                flags = header.flags.get();
             }
             Event::Question(question) => questions.push(question),
             Event::Record(section, record) => {
@@ -1001,19 +1001,14 @@ fn opt_is_read_as_a_record() {
 fn our_options(
     rdata: &[u8],
 ) -> Result<Vec<(u16, Vec<u8>)>, fictionet_proto_dns::dns_options::Error> {
-    let found = run(EdnsOption::parser(), &[rdata])?;
-    // Each option's spans count from where its reader started: the octet
-    // after the option before it.
-    let mut start = 0;
-    Ok(found
-        .into_iter()
-        .map(|fed| {
-            let option = fed.found();
-            let data = rdata[start + option.data.start..start + option.data.end].to_vec();
-            start += 4 + data.len();
-            (option.code, data)
-        })
-        .collect())
+    let mut found = Vec::new();
+    let mut rest = rdata;
+    while !rest.is_empty() {
+        let (option, after) = EdnsOption::parse(rest)?;
+        found.push((option.code, option.data.to_vec()));
+        rest = after;
+    }
+    Ok(found)
 }
 
 fn their_options(rdata: &[u8]) -> Result<Vec<(u16, Vec<u8>)>, String> {
@@ -1101,46 +1096,35 @@ fn stream_frames_carry_whole_messages() {
         stream.extend((message.len() as u16).to_be_bytes());
         stream.extend(message);
     }
-    let frames = same_however_cut(StreamMessage::parser, &stream).unwrap();
-    assert_eq!(frames.len(), 2);
-    // Each frame's span counts from the start of its own length field.
-    let mut start = 0;
-    for (frame, message) in frames.into_iter().zip(&messages) {
-        let found = frame.found().message;
-        let span = Span {
-            start: start + found.start,
-            end: start + found.end,
-        };
-        start = span.end;
-        let body = span.of(&stream).unwrap();
+    let mut rest = stream.as_slice();
+    for message in &messages {
+        let (frame, after) = StreamMessage::parse(rest).unwrap();
+        rest = after;
+        let body = frame.message;
         assert_eq!(body, message.as_slice());
         assert_eq!(ours(body).unwrap(), theirs(body).unwrap());
-        let written = emit_in(
-            StreamMessage::emitter(&StreamMessage { message: span }, &stream).unwrap(),
-            4096,
-        );
+        let mut written = vec![0; body.len() + 2];
+        frame.write_to_prefix(&mut written).unwrap();
         assert_eq!(&written[2..], message.as_slice());
         assert_eq!(
             usize::from(u16::from_be_bytes([written[0], written[1]])),
             message.len()
         );
     }
+    assert_eq!(rest, &[] as &[u8]);
 }
 
 #[test]
 fn frames_over_65535_octets_are_refused() {
     // RFC 1035 section 4.2.2: the length field is sixteen bits.
     let backing = vec![0; 65536];
-    let message = Span {
-        start: 0,
-        end: backing.len(),
+    let mut out = vec![0; 65538];
+    let message = StreamMessage { message: &backing };
+    assert!(message.write_to_prefix(&mut out).is_err());
+    let message = StreamMessage {
+        message: &backing[1..],
     };
-    assert!(StreamMessage::emitter(&StreamMessage { message }, &backing).is_err());
-    let message = Span {
-        start: 1,
-        end: backing.len(),
-    };
-    assert!(StreamMessage::emitter(&StreamMessage { message }, &backing).is_ok());
+    assert!(message.write_to_prefix(&mut out).is_ok());
 }
 
 // ------------------------------------------------- whole-message rules
