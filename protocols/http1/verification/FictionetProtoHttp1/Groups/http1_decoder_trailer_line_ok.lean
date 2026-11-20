@@ -234,7 +234,6 @@ def http1.decoder.Decoder.trailers
       | http1.lines.Found.More =>
         ok (false, { self2 with check := tc }, { out with consumed := i })
       | http1.lines.Found.End length =>
-        let length1 ← lift (UScalar.cast .Usize length)
         let (b2, i1, a, a1, count) ←
           if self2.server
           then
@@ -260,10 +259,10 @@ def http1.decoder.Decoder.trailers
                   do
                   let (s1, to_slice_mut_back) ←
                     lift (Array.to_slice_mut self2.buffer)
-                  let s2 ← http1.class.part rest 0#usize length1
+                  let s2 ← http1.class.part rest 0#usize length
                   let s3 ← http1.class.keep s1 0#usize s2
                   let a3 := to_slice_mut_back s3
-                  ok (true, length1, a3)
+                  ok (true, length, a3)
               let (s1, to_slice_mut_back) ← lift (Array.to_slice_mut a2)
               let (s2, to_slice_mut_back1) ←
                 lift (Array.to_slice_mut self2.rows)
