@@ -29,4 +29,14 @@ structure queue.Queue (T : Type _) (N : Std.Usize) where
   head : Std.Usize
   len : Std.Usize
 
+/-- [fictionet_core::arena::example::maker::Maker]
+    Source: 'core/src/arena/example.rs'
+    Visibility: public -/
+structure arena.example.maker.Maker (S : Type _) (Clause0_Handle : Type _)
+  (Clause0_Rows : Type _) (Clause0_Window : Type _) (Clause0_Packets : Type _)
+  (Clause0_Clause3_Draft : Type _) where
+  rows : Clause0_Rows
+  packets : Clause0_Packets
+  queue : queue.Queue Clause0_Handle 4#usize
+
 end fictionet_core

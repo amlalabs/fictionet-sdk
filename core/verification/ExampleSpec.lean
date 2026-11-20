@@ -2,12 +2,12 @@ module
 public import Machine
 @[expose] public section
 
-/-! The specs of the two small machines in `Example.lean` and of the stack
-of three layers built from them: `Evens` under a `Slot`, joined as they are,
-under another `Slot`, joined by clearing the lowest bit. `Evens` guarantees
-that every byte it gives up is even. A `Slot` assumes that every byte it
-takes, from below or from above, is even. Spec level only: nothing here reads
-a translation. -/
+/-! The specs of the three small machines in `Example.lean` and of the
+stack of three layers built from them: `Evens` under a `Slot`, under a
+`Clear`, each joined as they are. `Evens` guarantees that every byte it
+gives up is even, and `Clear` that every byte it gives either way is. A
+`Slot` assumes that every byte it takes, from below or from above, is even.
+Spec level only: nothing here reads a translation. -/
 
 open Aeneas.Std
 
@@ -19,7 +19,7 @@ def even (x : U8) : Prop := (x &&& 1#u8) = 0#u8
 
 instance : DecidablePred even := fun x => inferInstanceAs (Decidable ((x &&& 1#u8) = 0#u8))
 
-/-- What the adapter `Clear` does to a byte. -/
+/-- What the machine `Clear` does to each byte it takes. -/
 def clear (x : U8) : U8 := x &&& 254#u8
 
 theorem clear_even (x : U8) : even (clear x) := by
@@ -52,18 +52,28 @@ structure Held where
 def natRank : Rank Nat := ⟨(· < ·), Nat.lt_wfRel.wf, Nat.lt_trans⟩
 
 /-- A step from below takes one byte when the upward place is empty, and
-keeps it if `keep` says so. -/
-def takeUp (keep : U8 → Bool) (a : Held) (xs : List U8) (did : Bool) (a' : Held) : Prop :=
+puts `keep` of it there. -/
+def takeUpAs (keep : U8 → Option U8) (a : Held) (xs : List U8) (did : Bool) (a' : Held) :
+    Prop :=
   (xs = [] ∧ did = false ∧ a' = a) ∨
   ∃ x, xs = [x] ∧ did = true ∧ a.up = none ∧
-    a' = { a with trace := { a.trace with below := a.trace.below ++ [x] }
-                  up := if keep x then some x else none }
+    a' = { a with trace := { a.trace with below := a.trace.below ++ [x] }, up := keep x }
 
-/-- A step from above takes one byte when the downward place is empty. -/
-def takeDown (a : Held) (ws : List U8) (did : Bool) (a' : Held) : Prop :=
+/-- A step from below takes one byte when the upward place is empty, and
+keeps it if `keep` says so. -/
+def takeUp (keep : U8 → Bool) : Held → List U8 → Bool → Held → Prop :=
+  takeUpAs fun x => if keep x then some x else none
+
+/-- A step from above takes one byte when the downward place is empty, and
+puts `keep` of it there. -/
+def takeDownAs (keep : U8 → U8) (a : Held) (ws : List U8) (did : Bool) (a' : Held) : Prop :=
   (ws = [] ∧ did = false ∧ a' = a) ∨
   ∃ x, ws = [x] ∧ did = true ∧ a.down = none ∧
-    a' = { a with trace := { a.trace with above := a.trace.above ++ [x] }, down := some x }
+    a' = { a with trace := { a.trace with above := a.trace.above ++ [x] }, down := some (keep x) }
+
+/-- A step from above takes one byte when the downward place is empty. -/
+def takeDown : Held → List U8 → Bool → Held → Prop :=
+  takeDownAs id
 
 /-- A pull upward gives the byte in the upward place, if any, and empties it. -/
 def upOut : Outlet Held U8 where
@@ -144,6 +154,26 @@ def slotSpec : Spec Held U8 U8 U8 U8 where
   GuaranteesUp _ := True
   GuaranteesDown _ := True
 
+/-- `Clear`: it clears the lowest bit of every byte it takes, from below or
+from above, so every byte it gives either way is even. -/
+def clearSpec : Spec Held U8 U8 U8 U8 where
+  init a := a = ⟨⟨[], [], [], []⟩, none, none⟩
+  Inv a := (∀ x ∈ a.trace.up, even x) ∧ (∀ x ∈ a.trace.down, even x) ∧
+    (∀ x, a.up = some x → even x) ∧ ∀ x, a.down = some x → even x
+  takeBelow a _ := takeUpAs (fun x => some (clear x)) a
+  takeAbove a _ := takeDownAs clear a
+  roomBelow a := a.up = none
+  roomAbove a := a.down = none
+  wake _ := none
+  spent _ := False
+  up := upOut
+  down := downOut
+  trace a := a.trace
+  AssumesBelow _ := True
+  AssumesAbove _ := True
+  GuaranteesUp tr := ∀ x ∈ tr, even x
+  GuaranteesDown tr := ∀ x ∈ tr, even x
+
 theorem evens_laws : evensSpec.Laws where
   init_trace h := by subst h; rfl
   takeBelow := by
@@ -203,7 +233,7 @@ theorem slot_laws : slotSpec.Laws where
     rintro a now ws did a' ⟨hu, hd⟩ (⟨-, -, rfl⟩ | ⟨x, -, -, -, rfl⟩)
     · exact ⟨hu, hd⟩
     · refine ⟨hu, fun y hy => ?_⟩
-      simp only [Option.some.injEq] at hy
+      simp only [Option.some.injEq, id] at hy
       exact hy ▸ List.mem_append_right _ (List.mem_singleton.mpr rfl)
   inv_giveUp := by
     rintro a o a' ⟨hu, hd⟩ ⟨-, rfl⟩
@@ -212,6 +242,51 @@ theorem slot_laws : slotSpec.Laws where
     rintro a o a' ⟨hu, hd⟩ ⟨-, rfl⟩
     exact ⟨hu, fun y hy => (by cases hy)⟩
   guarantees _ := ⟨trivial, trivial⟩
+
+/-- A byte given from a place whose byte is even keeps a trace of even
+bytes. -/
+theorem gives_even {tr : List U8} {o : Option U8} (h : ∀ x ∈ tr, even x)
+    (ho : ∀ x, o = some x → even x) : ∀ x ∈ tr ++ o.toList, even x := by
+  intro y hy
+  rcases List.mem_append.mp hy with hy | hy
+  · exact h y hy
+  · cases e : o with
+    | none => simp [e] at hy
+    | some z =>
+      simp only [e, Option.toList_some, List.mem_singleton] at hy
+      exact hy ▸ ho _ e
+
+theorem clear_laws : clearSpec.Laws where
+  init_trace h := by subst h; rfl
+  takeBelow := by
+    rintro a now xs did a' (⟨rfl, -, rfl⟩ | ⟨x, rfl, -, -, rfl⟩) <;> simp [clearSpec]
+  takeAbove := by
+    rintro a now ws did a' (⟨rfl, -, rfl⟩ | ⟨x, rfl, -, -, rfl⟩) <;> simp [clearSpec]
+  giveUp := by rintro a o a' ⟨rfl, rfl⟩; rfl
+  giveDown := by rintro a o a' ⟨rfl, rfl⟩; rfl
+  inv_init h := by
+    subst h
+    exact ⟨fun _ m => (by cases m), fun _ m => (by cases m), fun _ m => (by cases m),
+      fun _ m => (by cases m)⟩
+  inv_takeBelow := by
+    rintro a now xs did a' ⟨tu, td, hu, hd⟩ (⟨-, -, rfl⟩ | ⟨x, -, -, -, rfl⟩)
+    · exact ⟨tu, td, hu, hd⟩
+    · refine ⟨tu, td, fun y hy => ?_, hd⟩
+      simp only [Option.some.injEq] at hy
+      exact hy ▸ clear_even x
+  inv_takeAbove := by
+    rintro a now ws did a' ⟨tu, td, hu, hd⟩ (⟨-, -, rfl⟩ | ⟨x, -, -, -, rfl⟩)
+    · exact ⟨tu, td, hu, hd⟩
+    · refine ⟨tu, td, hu, fun y hy => ?_⟩
+      simp only [Option.some.injEq] at hy
+      exact hy ▸ clear_even x
+  inv_giveUp := by
+    rintro a o a' ⟨tu, td, hu, hd⟩ ⟨-, rfl⟩
+    exact ⟨gives_even tu hu, td, fun y hy => (by cases hy), hd⟩
+  inv_giveDown := by
+    rintro a o a' ⟨tu, td, hu, hd⟩ ⟨-, rfl⟩
+    exact ⟨tu, gives_even td hd, hu, fun y hy => (by cases hy)⟩
+  guarantees h := ⟨h.1, h.2.1⟩
 
 /-! ## Both machines are calm
 
@@ -230,9 +305,9 @@ theorem emptied (o : Option U8) : natRank.Falls (o.isSome = true) (occupied none
   | some x => exact Rank.Falls.of_lt (show (0 : Nat) < 1 by decide)
 
 /-- A spec whose steps and pulls are the holder's is calm. -/
-def heldCalm (Sp : Spec Held U8 U8 U8 U8) (keep : U8 → Bool)
-    (hb : ∀ a now, Sp.takeBelow a now = takeUp keep a)
-    (ha : ∀ a now, Sp.takeAbove a now = takeDown a)
+def heldCalm (Sp : Spec Held U8 U8 U8 U8) (keep : U8 → Option U8) (keepDown : U8 → U8)
+    (hb : ∀ a now, Sp.takeBelow a now = takeUpAs keep a)
+    (ha : ∀ a now, Sp.takeAbove a now = takeDownAs keepDown a)
     (hu : Sp.up = upOut) (hd : Sp.down = downOut) : Calm Sp where
   Kup := Nat
   Krest := Nat
@@ -276,21 +351,25 @@ def heldCalm (Sp : Spec Held U8 U8 U8 U8) (keep : U8 → Bool)
       fun s => Rank.lex_lt_of_snd rfl (fall.2 s)⟩
 
 def evensCalm : Calm evensSpec :=
-  heldCalm evensSpec _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl
+  heldCalm evensSpec _ _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl
 
 def slotCalm : Calm slotSpec :=
-  heldCalm slotSpec _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl
+  heldCalm slotSpec _ _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl
 
-/-! ## Both machines keep the progress laws
+def clearCalm : Calm clearSpec :=
+  heldCalm clearSpec _ _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl
+
+/-! ## The machines keep the progress laws
 
 Neither has a timer. A place that is full is an output its neighbor can
 pull. -/
 
 /-- A spec whose steps, pulls and room are the holder's keeps the progress
 laws. -/
-theorem heldProgress (Sp : Spec Held U8 U8 U8 U8) (keep : U8 → Bool)
-    (hb : ∀ a now, Sp.takeBelow a now = takeUp keep a)
-    (ha : ∀ a now, Sp.takeAbove a now = takeDown a)
+theorem heldProgress (Sp : Spec Held U8 U8 U8 U8) (keep : U8 → Option U8)
+    (keepDown : U8 → U8)
+    (hb : ∀ a now, Sp.takeBelow a now = takeUpAs keep a)
+    (ha : ∀ a now, Sp.takeAbove a now = takeDownAs keepDown a)
     (hu : Sp.up = upOut) (hd : Sp.down = downOut)
     (rb : ∀ a, Sp.roomBelow a ↔ a.up = none) (ra : ∀ a, Sp.roomAbove a ↔ a.down = none)
     (hw : ∀ a, Sp.wake a = none) (hs : ∀ a, ¬ Sp.spent a) : Sp.Progress where
@@ -330,17 +409,28 @@ theorem heldProgress (Sp : Spec Held U8 U8 U8 U8) (keep : U8 → Bool)
   live _ := hs _
 
 theorem evens_progress : evensSpec.Progress :=
-  heldProgress evensSpec _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl (fun _ => Iff.rfl)
+  heldProgress evensSpec _ _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl (fun _ => Iff.rfl)
     (fun _ => Iff.rfl) (fun _ => rfl) (fun _ h => h)
 
 theorem slot_progress : slotSpec.Progress :=
-  heldProgress slotSpec _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl (fun _ => Iff.rfl)
+  heldProgress slotSpec _ _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl (fun _ => Iff.rfl)
+    (fun _ => Iff.rfl) (fun _ => rfl) (fun _ h => h)
+
+theorem clear_progress : clearSpec.Progress :=
+  heldProgress clearSpec _ _ (fun _ _ => rfl) (fun _ _ => rfl) rfl rfl (fun _ => Iff.rfl)
     (fun _ => Iff.rfl) (fun _ => rfl) (fun _ h => h)
 
 /-- A `Slot` on top never leaves the pair waiting on itself: when it has no
 room below, its upward place is full, and that is an output of the pair. -/
 theorem slot_free {A X : Type} (Sp : Spec A U8 X U8 U8) (f : X → U8) (g : U8 → U8) :
     Sp.Free slotSpec f g := by
+  intro a _ _ full _ _
+  exact Or.inl full
+
+/-- A `Clear` on top never leaves the pair waiting on itself, for the same
+reason. -/
+theorem clear_free {A X : Type} (Sp : Spec A U8 X U8 U8) (f : X → U8) (g : U8 → U8) :
+    Sp.Free clearSpec f g := by
   intro a _ _ full _ _
   exact Or.inl full
 
@@ -352,9 +442,9 @@ noncomputable def twoSpec : Spec (Held × Held) U8 U8 U8 U8 :=
 
 noncomputable def twoCalm : Calm twoSpec := evensCalm.stack id id slotCalm
 
-/-- That pair under another `Slot`, joined by `clear` both ways. -/
+/-- That pair under a `Clear`, joined as they are. -/
 noncomputable def threeSpec : Spec ((Held × Held) × Held) U8 U8 U8 U8 :=
-  Spec.stack (twoCalm.joint clear clear slotCalm)
+  Spec.stack (twoCalm.joint id id clearCalm)
 
 /-- The lower join fits: `Evens` gives only even bytes up, which is what the
 `Slot` above it assumes. -/
@@ -362,30 +452,26 @@ theorem two_laws : twoSpec.Laws :=
   Spec.stack_laws evens_laws slot_laws (fun tr h x hx => h x (by simpa using hx))
     (fun _ _ => trivial) _
 
-/-- The upper join fits: whatever crosses it has passed through `clear`. -/
+/-- The upper join fits: `Clear` assumes nothing, and every byte it gives
+down is even, which is what the middle `Slot` assumes. -/
 theorem three_laws : threeSpec.Laws :=
-  Spec.stack_laws two_laws slot_laws
-    (fun tr _ x hx => by
-      obtain ⟨y, -, rfl⟩ := List.mem_map.mp hx
-      exact clear_even y)
-    (fun tr _ x hx => by
-      obtain ⟨y, -, rfl⟩ := List.mem_map.mp hx
-      exact clear_even y) _
+  Spec.stack_laws two_laws clear_laws (fun _ _ => trivial)
+    (fun tr h x hx => h x (by simpa using hx)) _
 
 theorem two_progress : twoSpec.Progress :=
   Spec.stack_progress evens_progress slot_progress _ (slot_free evensSpec id id)
 
 theorem three_progress : threeSpec.Progress :=
-  Spec.stack_progress two_progress slot_progress _ (slot_free twoSpec clear clear)
+  Spec.stack_progress two_progress clear_progress _ (clear_free twoSpec id id)
 
 /-- In every state the stack's spec reaches, each byte the middle layer
 holds, going either way, and the byte the top layer holds going up, is even. -/
 theorem three_holds_evens {a : (Held × Held) × Held} (h : threeSpec.Inv a) :
     (∀ x, a.1.2.up = some x → even x) ∧ (∀ x, a.1.2.down = some x → even x) ∧
     (∀ x, a.2.up = some x → even x) := by
-  obtain ⟨⟨-, mid, -, -, midBelow, -⟩, top, -, -, topBelow, midAbove⟩ := h
+  obtain ⟨⟨-, mid, -, -, midBelow, -⟩, top, -, -, -, midAbove⟩ := h
   exact ⟨fun x hx => midBelow x (mid.1 x hx), fun x hx => midAbove x (mid.2 x hx),
-    fun x hx => topBelow x (top.1 x hx)⟩
+    fun x hx => top.2.2.1 x hx⟩
 
 /-! Construction has a finite witness too. Its configuration selects
 filtering; its entire stored state consists of two optional bytes. Traces

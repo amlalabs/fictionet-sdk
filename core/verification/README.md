@@ -66,6 +66,11 @@ and every Lean package that requires it.
   stack of three layers of small machines translated from
   `core/src/stack/example.rs`. `three_layers_hold_evens` and
   `three_idle_step_rests` are about that translated stack.
+- `Arena.lean`: the arena traits of `core/src/arena.rs` and the toy engines
+  of `core/src/arena/example.rs`. `stack_need`: a stack needs what its two
+  machines need. `make_spec`: the toy maker over any storage whose arenas
+  meet `ArenaLaw` and `SlotsLaw`. `stock_law`: the toy arena meets
+  `ArenaLaw`.
 - `network-spec/`: the network's spec, a package of its own and spec only.
   `NetworkSpec.lean` is the spec; its last structure, `RequiredRefinement`,
   lists what an implementation must satisfy. `NetworkRuns.lean`: what every

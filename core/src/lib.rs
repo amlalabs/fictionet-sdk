@@ -27,6 +27,7 @@
 
 extern crate alloc;
 
+pub mod arena;
 pub mod byte_stream;
 pub mod crypto;
 mod deque;

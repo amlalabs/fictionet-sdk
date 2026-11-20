@@ -1,7 +1,7 @@
 //! Machines stacked with adapters: items cross every layer in one step,
 //! and a machine is stepped only when it has work or a timer is due.
 
-use fictionet_core::{Adapter, Down, FromIter, Holds, Room, SM, Source, Stack, Time, Up, Wake};
+use fictionet_core::{Down, FromIter, Holds, Room, SM, Source, Stack, Time, Up, Wake};
 
 /// Passes one item each way. Counts what it passed and how often it was
 /// stepped.
@@ -225,29 +225,75 @@ impl Wake for Delay {
     }
 }
 
-/// An adapter written by hand: it passes every item on as it is.
-struct Plain;
+/// Adds one to everything it takes from below, and passes what it takes
+/// from above on as it is. Holds one item each way.
+#[derive(Default)]
+struct AddOne {
+    up: Option<u32>,
+    down: Option<u32>,
+}
 
-impl Adapter for Plain {
-    type LowerGives = u32;
-    type UpperTakes = u32;
-    type UpperGives = u32;
-    type LowerTakes = u32;
-
-    fn up(item: u32) -> u32 {
-        item
+impl SM<Up<u32>> for AddOne {
+    fn step<I: Source<Up<u32>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.up.is_some() {
+            return None;
+        }
+        let Up(item) = inputs.next()?;
+        self.up = Some(item + 1);
+        Some(now)
     }
+}
 
-    fn down(item: u32) -> u32 {
-        item
+impl SM<Down<u32>> for AddOne {
+    fn step<I: Source<Down<u32>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+        if self.down.is_some() {
+            return None;
+        }
+        let Down(item) = inputs.next()?;
+        self.down = Some(item);
+        Some(now)
     }
+}
 
-    fn up_ref(item: &Up<u32>) -> &Up<u32> {
-        item
+impl Source<Up<u32>> for AddOne {
+    fn next(&mut self) -> Option<Up<u32>> {
+        self.up.take().map(Up)
     }
+}
 
-    fn down_ref(item: &Down<u32>) -> &Down<u32> {
-        item
+impl Source<Down<u32>> for AddOne {
+    fn next(&mut self) -> Option<Down<u32>> {
+        self.down.take().map(Down)
+    }
+}
+
+impl Room<Up<u32>> for AddOne {
+    fn room(&self) -> bool {
+        self.up.is_none()
+    }
+}
+
+impl Room<Down<u32>> for AddOne {
+    fn room(&self) -> bool {
+        self.down.is_none()
+    }
+}
+
+impl Holds<Up<u32>> for AddOne {
+    fn holds(&self) -> bool {
+        self.up.is_some()
+    }
+}
+
+impl Holds<Down<u32>> for AddOne {
+    fn holds(&self) -> bool {
+        self.down.is_some()
+    }
+}
+
+impl Wake for AddOne {
+    fn wake(&self) -> Option<Time> {
+        None
     }
 }
 
@@ -259,7 +305,7 @@ const fn nothing() -> FromIter<core::iter::Empty<Up<u32>>> {
 fn items_cross_three_layers_both_ways_in_one_step() {
     // No annotation: `new` finds the item types from the machines.
     let relays = Stack::new(Relay::default(), Relay::default());
-    let mut stack = Stack::with_adapter(relays, Echo::default(), &Plain);
+    let mut stack = Stack::new(relays, Stack::new(AddOne::default(), Echo::default()));
     let mut wire = FromIter([Up(7u32)].into_iter());
 
     let now = Time(3);
@@ -269,7 +315,10 @@ fn items_cross_three_layers_both_ways_in_one_step() {
     let Some(Down(back)) = Source::<Down<u32>>::next(&mut stack) else {
         panic!("the echo's answer reached the bottom of the stack");
     };
-    assert_eq!(back, 7, "the item went up and came back down");
+    assert_eq!(
+        back, 8,
+        "the item went up through AddOne and came back down"
+    );
     assert_eq!(
         stack.lower().lower().passed,
         2,
