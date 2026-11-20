@@ -169,8 +169,25 @@ pub fn solicited_node(address: [u8; 16]) -> [u8; 16] {
     ]
 }
 
-/// Form the IPv6 link-local address from the interface identifier supplied
-/// by configuration (RFC 2464 sections 4 and 5).
+/// `Link.Nd.interfaceIdentifier`: the Interface Identifier of an Ethernet
+/// interface from its built-in address (RFC 2464 section 4). The first
+/// three octets, then FFFE, then the last three, with the Universal/Local
+/// bit, the next-to-lowest bit of the first octet, complemented.
+pub const fn interface_identifier(mac: [u8; 6]) -> [u8; 8] {
+    [
+        mac[0] ^ 2,
+        mac[1],
+        mac[2],
+        0xff,
+        0xfe,
+        mac[3],
+        mac[4],
+        mac[5],
+    ]
+}
+
+/// Form the IPv6 link-local address by appending the interface identifier
+/// to FE80::/64 (RFC 2464 section 5).
 pub fn link_local_address(interface_id: [u8; 8]) -> [u8; 16] {
     [
         0xfe,

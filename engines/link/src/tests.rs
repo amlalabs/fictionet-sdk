@@ -21,7 +21,7 @@ impl Draws for Zero {
 pub(crate) fn config() -> Config {
     Config {
         ipv4: vec![LOCAL4],
-        interface_id: [0x36, 0x56, 0x78, 0xff, 0xfe, 0x9a, 0xbc, 0xde],
+        interface_id: crate::interface_identifier(LOCAL_MAC),
         work_capacity: 64,
         output_capacity: 40000,
         ..Config::default()
@@ -120,7 +120,7 @@ fn initial_membership() {
     assert_eq!(
         s.own_link_local(),
         [
-            0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0x36, 0x56, 0x78, 0xff, 0xfe, 0x9a, 0xbc, 0xde
+            0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xfe, 0, 0, 1
         ]
     );
     assert!(!s.assigned(s.own_link_local()));
@@ -638,6 +638,86 @@ fn reject_unrepresentable_storage() {
     assert!(WideRouters::new_with(config(), &mut draws).is_none());
     assert!(WideRouters::new(config()).is_none());
     assert_eq!(draws.calls, 0);
+}
+
+/// RFC 2464 section 4: the identifier of the RFC's example address, and
+/// a configuration that claims a hardware-derived identifier with another
+/// value is refused.
+#[test]
+fn hardware_derived_identifier_is_the_eui64_of_the_address() {
+    run(derived_identifier);
+}
+
+fn derived_identifier() {
+    assert_eq!(
+        crate::interface_identifier([0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde]),
+        [0x36, 0x56, 0x78, 0xff, 0xfe, 0x9a, 0xbc, 0xde]
+    );
+    let mut other = config();
+    other.interface_id = [0x36, 0x56, 0x78, 0xff, 0xfe, 0x9a, 0xbc, 0xde];
+    assert!(!TestLink::fits(&other));
+    assert!(TestLink::new_with(other, &mut Zero).is_none());
+    let mut supplied = config();
+    supplied.interface_id = [0x36, 0x56, 0x78, 0xff, 0xfe, 0x9a, 0xbc, 0xde];
+    supplied.hardware_derived_id = false;
+    assert!(TestLink::fits(&supplied));
+}
+
+/// RFC 894 and RFC 2464 section 2: a datagram of the MTU is taken and a
+/// longer one refused; an MTU option lowers the IPv6 limit.
+#[test]
+fn packets_longer_than_the_mtu_are_refused() {
+    run(mtu_limits);
+}
+
+fn mtu_limits() {
+    let mut s = assigned();
+    let send4 = |s: &mut TestLink, length: usize| {
+        s.out.clear();
+        let packet = Packet4 {
+            source: LOCAL4,
+            destination: [255; 4],
+            datagram: datagram(vec![0x45; length]),
+        };
+        assert!(s.step_with(Action::Send4(packet), &mut Zero).is_none());
+    };
+    send4(&mut s, 1500);
+    assert!(matches!(s.out.get(0), Some(Output::Ipv4(..))));
+    send4(&mut s, 1501);
+    assert!(matches!(
+        s.out.get(0),
+        Some(Output::PacketTooLarge(false, 1501, 1500))
+    ));
+    let local = s.own_link_local();
+    let send6 = |s: &mut TestLink, length: usize| {
+        s.out.clear();
+        let mut group = [0; 16];
+        group[0] = 0xff;
+        group[1] = 0x02;
+        group[15] = 1;
+        let packet = Packet6 {
+            source: local,
+            destination: group,
+            content: Content::Data(datagram(vec![0x60; length])),
+            next_hop: None,
+        };
+        assert!(s.step_with(Action::Send6(packet), &mut Zero).is_none());
+    };
+    send6(&mut s, 1500);
+    assert!(matches!(s.out.get(0), Some(Output::Ipv6(..))));
+    send6(&mut s, 1501);
+    assert!(matches!(
+        s.out.get(0),
+        Some(Output::PacketTooLarge(true, 1501, 1500))
+    ));
+    s.link_mtu = 1280;
+    send6(&mut s, 1280);
+    assert!(matches!(s.out.get(0), Some(Output::Ipv6(..))));
+    send6(&mut s, 1281);
+    assert!(matches!(
+        s.out.get(0),
+        Some(Output::PacketTooLarge(true, 1281, 1280))
+    ));
 }
 
 #[test]
