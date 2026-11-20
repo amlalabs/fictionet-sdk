@@ -678,12 +678,15 @@ fn dependencies(manifest: &str) -> Vec<String> {
         .collect()
 }
 
-/// Core, codec, SIMD and every crate under `protocols/` and `engines/`, each with
-/// the crates it uses, read from the manifests.
+/// Core, codec, SIMD, fictionet-pz and its check crate, and every crate under
+/// `protocols/` and `engines/`, each with the crates it uses, read from the
+/// manifests. A fixed folder with no manifest (a test fixture) is skipped.
 fn translations(root: &Path) -> io::Result<Vec<Translation>> {
-    let mut folders = ["core", "codec", "simd", "pz", "pz/check"]
+    let mut folders: Vec<PathBuf> = ["core", "codec", "simd", "pz", "pz/check"]
         .map(PathBuf::from)
-        .to_vec();
+        .into_iter()
+        .filter(|folder| root.join(folder).join("Cargo.toml").is_file())
+        .collect();
     for parent in ["protocols", "engines"] {
         let mut children = Vec::new();
         for entry in fs::read_dir(root.join(parent))? {
