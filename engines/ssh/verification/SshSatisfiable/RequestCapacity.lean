@@ -179,16 +179,15 @@ theorem process_never_evicts_channel (c : Config) (s : State) (p : Inbound) (tai
 
 private theorem receive_requests (c : Config) (s : State) (p : Received) :
     (SshSpec.receive c s p).requestsIn = s.requestsIn := by
-  rcases p with ⟨m, payload⟩
-  cases hx : s.exchange with
-  | none =>
-    cases m <;> simp [SshSpec.receive, hx, stop]
+  have rekey : (rekeyOnReceipt c (receivePacket c s p)).requestsIn = (receivePacket c s p).requestsIn := by
+    unfold rekeyOnReceipt; split <;> rfl
+  rw [SshSpec.receive, rekey]
+  apply receivePacket_cases c s p (fun t => t.requestsIn = s.requestsIn)
+  · simp only [disconnect, stop, emit]; split <;> rfl
+  · intro _ _ _; rfl
+  · rcases p with ⟨m, payload⟩
+    cases m <;> simp [receiveMessage, stop]
     split <;> rfl
-  | some x =>
-    cases skip : x.skipNext
-    · cases m <;> simp [SshSpec.receive, hx, skip, stop]
-      split <;> rfl
-    · simp [SshSpec.receive, hx, skip]
 
 private theorem authResult_requests (c : Config) (s : State) (method : Bytes) (ok : Bool) :
     (authResult c s method ok).requestsIn = s.requestsIn := by

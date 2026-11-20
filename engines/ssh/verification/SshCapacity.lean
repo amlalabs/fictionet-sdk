@@ -28,6 +28,37 @@ def flood (c : Config) : Nat → State
   | 0 => identified c
   | n + 1 => SshSpec.receive c (flood c n) unknown
 
+/-- A receive in a state with strict KEX off, no keys to send under and no exchange: the
+sequence advances, the packet takes its place, and the message is dispatched. -/
+theorem receivePacket_quiet (c : Config) (s : State) (p : Received) (hs : s.strict = .off)
+    (hx : s.exchange = none) :
+    receivePacket c s p = receiveMessage c
+      { s with receiveSequence := s.receiveSequence + 1, extInfo := extInfoAfter s.extInfo }
+      p s.receiveSequence s.extInfo := by
+  simp [receivePacket, strictRefuses, hs, hx]
+
+/-- The same for a message whose handling keeps the state unkeyed: no rekey follows. -/
+theorem receive_quiet (c : Config) (s : State) (p : Received) (hs : s.strict = .off)
+    (hx : s.exchange = none)
+    (hm : (receiveMessage c
+      { s with receiveSequence := s.receiveSequence + 1, extInfo := extInfoAfter s.extInfo }
+      p s.receiveSequence s.extInfo).sendMaterial = none) :
+    SshSpec.receive c s p = receiveMessage c
+      { s with receiveSequence := s.receiveSequence + 1, extInfo := extInfoAfter s.extInfo }
+      p s.receiveSequence s.extInfo := by
+  rw [SshSpec.receive, receivePacket_quiet c s p hs hx, rekeyOnReceipt_unkeyed c _ hm]
+
+/-- The flood states keep strict KEX off, offer no extension, and hold no keys. -/
+theorem flood_quiet (c : Config) (n : Nat) :
+    (flood c n).strict = .off ∧ (flood c n).extInfo = .notOffered ∧
+      (flood c n).sendMaterial = none ∧ (flood c n).exchange = none := by
+  induction n with
+  | zero => simp [flood, identified, initial]
+  | succ n ih =>
+    obtain ⟨hs, he, hm, hx⟩ := ih
+    rw [flood, receive_quiet c _ _ hs hx (by simp [receiveMessage, unknown, hm])]
+    simp [receiveMessage, unknown, hs, he, hm, hx, extInfoAfter]
+
 theorem flood_fields (c : Config) (n : Nat) :
     (flood c n).closed = false ∧
     (flood c n).peerIdentification = some c.identification ∧
@@ -37,15 +68,18 @@ theorem flood_fields (c : Config) (n : Nat) :
   induction n with
   | zero => simp [flood, identified, initial]
   | succ n ih =>
-    simpa [flood, SshSpec.receive, unknown, ih.2.2.2.1] using ih
+    obtain ⟨hs, he, hm, hx⟩ := flood_quiet c n
+    rw [flood, receive_quiet c _ _ hs hx (by simp [receiveMessage, unknown, hm])]
+    simpa [receiveMessage, unknown, hx] using ih
 
 /-- Unrecognized packets enter the inbox and add no notice. -/
 theorem flood_notices (c : Config) (n : Nat) : (flood c n).notices = [] := by
   induction n with
   | zero => simp [flood, identified, initial]
   | succ n ih =>
-    have h := flood_fields c n
-    simp [flood, SshSpec.receive, unknown, h.2.2.2.1, ih]
+    obtain ⟨hs, he, hm, hx⟩ := flood_quiet c n
+    rw [flood, receive_quiet c _ _ hs hx (by simp [receiveMessage, unknown, hm])]
+    simp [receiveMessage, unknown, ih]
 
 theorem legacy_flood (c : Config) (n : Nat) :
     Relation.ReflTransGen (LegacyReceive c) (identified c) (flood c n) := by
@@ -113,7 +147,8 @@ theorem former_flood_rejected (c : Config) :
 
 theorem receiveKexinit_inbox (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
     (receiveKexinit c s k payload).inbox.length ≤ s.inbox.length := by
-  simp only [receiveKexinit, beginExchange, disconnect, stop, emit]
+  simp only [receiveKexinit, beginExchange, disconnect, stop,
+    emit]
   repeat' split
   all_goals simp
 
@@ -129,72 +164,44 @@ theorem receiveNewkeys_inbox (s : State) :
   repeat' split
   all_goals simp
 
-theorem receive_idle_inbox_bound (c : Config) (s : State) (p : Received)
-    (idle : s.exchange = none) (room : receiveRoom c s) :
-    (SshSpec.receive c s p).inbox.length ≤ c.inboxLimit := by
+theorem receiveMessage_inbox (c : Config) (s : State) (p : Received) (seq : UInt32)
+    (e : ExtInfo) : (receiveMessage c s p seq e).inbox.length ≤ s.inbox.length + 1 := by
   rcases p with ⟨m, payload⟩
-  have bound : s.inbox.length + 1 ≤ c.inboxLimit := by
-    unfold receiveRoom at room
-    omega
-  unfold SshSpec.receive
-  generalize advancedEq : ({ s with receiveSequence := s.receiveSequence + 1 } : State) = advanced
-  dsimp only
-  have keep : advanced.inbox = s.inbox := by rw [← advancedEq]
-  have idle' : advanced.exchange = none := by rw [← advancedEq]; exact idle
-  have bound' : advanced.inbox.length + 1 ≤ c.inboxLimit := by rw [keep]; exact bound
-  split
-  · rename_i current currentEq
-    simp [idle'] at currentEq
-  · cases m
-    case kexinit k =>
-      exact (receiveKexinit_inbox _ _ k _).trans (by omega)
-    case kexdhInit e =>
-      exact (receiveDh_inbox _ _ e).trans (by omega)
-    case newkeys =>
-      exact (receiveNewkeys_inbox _).trans (by omega)
-    all_goals simp only [stop, List.length_append, List.length_cons, List.length_nil]
-    all_goals repeat' split
-    all_goals try dsimp only
-    all_goals omega
+  cases m
+  case kexinit k => exact (receiveKexinit_inbox _ _ k _).trans (by omega)
+  case kexdhInit e => exact (receiveDh_inbox _ _ e).trans (by omega)
+  case newkeys => exact (receiveNewkeys_inbox _).trans (by omega)
+  all_goals simp only [receiveMessage, stop, List.length_append, List.length_cons,
+    List.length_nil]
+  all_goals repeat' split
+  all_goals try dsimp only
+  all_goals omega
 
-theorem receive_exchange_inbox_bound (c : Config) (s : State) (p : Received)
-    (x : Exchange) (exchange : s.exchange = some x) (room : receiveRoom c s) :
-    (SshSpec.receive c s p).inbox.length ≤ c.inboxLimit := by
-  rcases p with ⟨m, payload⟩
-  have bound : s.inbox.length + 1 ≤ c.inboxLimit := by
-    unfold receiveRoom at room
-    omega
-  unfold SshSpec.receive
-  generalize advancedEq : ({ s with receiveSequence := s.receiveSequence + 1 } : State) = advanced
-  dsimp only
-  have keep : advanced.inbox = s.inbox := by rw [← advancedEq]
-  have exchange' : advanced.exchange = some x := by rw [← advancedEq]; exact exchange
-  have bound' : advanced.inbox.length + 1 ≤ c.inboxLimit := by rw [keep]; exact bound
-  split
-  · split
-    · change advanced.inbox.length ≤ c.inboxLimit
-      omega
-    · cases m
-      case kexinit k =>
-        exact (receiveKexinit_inbox _ _ k _).trans (by omega)
-      case kexdhInit e =>
-        exact (receiveDh_inbox _ _ e).trans (by omega)
-      case newkeys =>
-        exact (receiveNewkeys_inbox _).trans (by omega)
-      all_goals simp only [stop, List.length_append, List.length_cons, List.length_nil]
-      all_goals repeat' split
-      all_goals try dsimp only
-      all_goals omega
-  · rename_i currentEq
-    simp [exchange'] at currentEq
+theorem receivePacket_inbox (c : Config) (s : State) (p : Received) :
+    (receivePacket c s p).inbox.length ≤ s.inbox.length + 1 := by
+  apply receivePacket_cases c s p (fun t => t.inbox.length ≤ s.inbox.length + 1)
+  · simp [disconnect, stop, emit]
+  · intro x _ _; simp
+  · exact receiveMessage_inbox _ _ _ _ _
 
 /-- One admitted packet adds at most one pending service packet. -/
 theorem receive_inbox_bound (c : Config) (s : State) (p : Received)
     (room : receiveRoom c s) :
     (SshSpec.receive c s p).inbox.length ≤ c.inboxLimit := by
-  cases exchange : s.exchange with
-  | none => exact receive_idle_inbox_bound c s p exchange room
-  | some x => exact receive_exchange_inbox_bound c s p x exchange room
+  have := receivePacket_inbox c s p
+  unfold receiveRoom at room
+  simp only [SshSpec.receive, rekeyOnReceipt_inbox]
+  omega
+
+theorem receive_idle_inbox_bound (c : Config) (s : State) (p : Received)
+    (_idle : s.exchange = none) (room : receiveRoom c s) :
+    (SshSpec.receive c s p).inbox.length ≤ c.inboxLimit :=
+  receive_inbox_bound c s p room
+
+theorem receive_exchange_inbox_bound (c : Config) (s : State) (p : Received)
+    (x : Exchange) (_exchange : s.exchange = some x) (room : receiveRoom c s) :
+    (SshSpec.receive c s p).inbox.length ≤ c.inboxLimit :=
+  receive_inbox_bound c s p room
 
 /-- The same packet becomes admissible after the queued work is processed.
 The received sequence advances only on the admitted step. -/
@@ -207,19 +214,27 @@ theorem process_resume (c : Config) (valid : c.Valid) :
   dsimp only
   constructor
   · exact .process _ rfl (by simp [processEnabled, flood, identified, initial,
-      SshSpec.receive, unknown]) (by
-        simpa [transportRoom, flood, identified, initial, SshSpec.receive, unknown] using transport)
-      (by simpa [readyBatchRoom, flood, identified, initial, SshSpec.receive, unknown] using batch)
-      (by simpa [noticeRoom, flood, identified, initial, SshSpec.receive, unknown] using positive)
-      (by simp [bufferFull, flood, identified, initial, SshSpec.receive, unknown])
-      (by simp [requestFull, flood, identified, initial, SshSpec.receive, unknown])
+      SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+        receiveMessage, extInfoAfter, placeOf, unknown]) (by
+        simpa [transportRoom, flood, identified, initial, SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+        receiveMessage, extInfoAfter, placeOf, unknown] using transport)
+      (by simpa [readyBatchRoom, flood, identified, initial, SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+        receiveMessage, extInfoAfter, placeOf, unknown] using batch)
+      (by simpa [noticeRoom, flood, identified, initial, SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+        receiveMessage, extInfoAfter, placeOf, unknown] using positive)
+      (by simp [bufferFull, flood, identified, initial, SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+        receiveMessage, extInfoAfter, placeOf, unknown])
+      (by simp [requestFull, flood, identified, initial, SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+        receiveMessage, extInfoAfter, placeOf, unknown])
   constructor
   · apply EngineStep.receive
     · rfl
-    · simp [process, flood, identified, initial, SshSpec.receive, unknown, Message.number,
+    · simp [process, flood, identified, initial, SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+        receiveMessage, extInfoAfter, placeOf, unknown, Message.number,
         Ssh.msgNum, Ssh.encodeMsg]
     · rfl
-    · simpa [receiveRoom, process, flood, identified, initial, SshSpec.receive, unknown,
+    · simpa [receiveRoom, process, flood, identified, initial, SshSpec.receive, rekeyOnReceipt, rekeyDue, receivePacket, strictRefuses,
+        receiveMessage, extInfoAfter, placeOf, unknown,
         Message.number, Ssh.msgNum, Ssh.encodeMsg]
         using And.intro positiveInbox positive
   · rfl
@@ -307,18 +322,19 @@ theorem former_global_flood_rejected (c : Config) (s : State) (reply : Bool) (re
   repeat' (split <;> try dsimp only)
   all_goals simp [beginExchange]
 
+@[simp] private theorem rekeyOnReceipt_global (c : Config) (s : State) :
+    (rekeyOnReceipt c s).globalIn = s.globalIn := by
+  unfold rekeyOnReceipt; split <;> rfl
+
 private theorem receive_global (c : Config) (s : State) (p : Received) :
     (SshSpec.receive c s p).globalIn = s.globalIn := by
-  rcases p with ⟨m, payload⟩
-  cases hx : s.exchange with
-  | none =>
-    cases m <;> simp [SshSpec.receive, hx, stop]
+  rw [SshSpec.receive, rekeyOnReceipt_global]
+  apply receivePacket_cases c s p (fun t => t.globalIn = s.globalIn)
+  · simp only [disconnect, stop, emit]; split <;> rfl
+  · intro x _ _; rfl
+  · rcases p with ⟨m, payload⟩
+    cases m <;> simp [receiveMessage, stop]
     split <;> rfl
-  | some x =>
-    cases skip : x.skipNext
-    · cases m <;> simp [SshSpec.receive, hx, skip, stop]
-      split <;> rfl
-    · simp [SshSpec.receive, hx, skip]
 
 private theorem authResult_global (c : Config) (s : State) (method : Bytes) (ok : Bool) :
     (authResult c s method ok).globalIn = s.globalIn := by
@@ -445,6 +461,16 @@ def debugFlood (c : Config) : Nat → State
   | 0 => identified c
   | n + 1 => SshSpec.receive c (debugFlood c n) debugPacket
 
+theorem debugFlood_quiet (c : Config) (n : Nat) :
+    (debugFlood c n).strict = .off ∧ (debugFlood c n).sendMaterial = none ∧
+      (debugFlood c n).exchange = none := by
+  induction n with
+  | zero => simp [debugFlood, identified, initial]
+  | succ n ih =>
+    obtain ⟨hs, hm, hx⟩ := ih
+    rw [debugFlood, receive_quiet c _ _ hs hx (by simp [receiveMessage, debugPacket, hm])]
+    simp [receiveMessage, debugPacket, hs, hm, hx]
+
 theorem debugFlood_fields (c : Config) (n : Nat) :
     (debugFlood c n).closed = false ∧
     (debugFlood c n).peerIdentification = some c.identification ∧
@@ -455,7 +481,9 @@ theorem debugFlood_fields (c : Config) (n : Nat) :
   induction n with
   | zero => simp [debugFlood, identified, initial]
   | succ n ih =>
-    simpa [debugFlood, SshSpec.receive, debugPacket, ih.2.2.2.1] using ih
+    obtain ⟨hs, hm, hx⟩ := debugFlood_quiet c n
+    rw [debugFlood, receive_quiet c _ _ hs hx (by simp [receiveMessage, debugPacket, hm])]
+    simpa [receiveMessage, debugPacket, hx] using ih
 
 theorem debugFlood_inboxOnly (c : Config) (positive : 0 < c.inboxLimit) (n : Nat) :
     Relation.ReflTransGen (InboxOnlyReceive c) (identified c) (debugFlood c n) := by
@@ -543,7 +571,8 @@ theorem drain_resume (c : Config) (valid : c.Valid) :
 
 theorem receiveKexinit_notices (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
     (receiveKexinit c s k payload).notices.length ≤ s.notices.length + 1 := by
-  simp only [receiveKexinit, beginExchange, disconnect, stop, emit]
+  simp only [receiveKexinit, beginExchange, disconnect, stop,
+    emit]
   repeat' split
   all_goals simp
 
@@ -559,48 +588,34 @@ theorem receiveNewkeys_notices (s : State) :
   repeat' split
   all_goals simp
 
+theorem receiveMessage_notices (c : Config) (s : State) (p : Received) (seq : UInt32)
+    (e : ExtInfo) : (receiveMessage c s p seq e).notices.length ≤ s.notices.length + 1 := by
+  rcases p with ⟨m, payload⟩
+  cases m
+  case kexinit k => exact receiveKexinit_notices _ _ k _
+  case kexdhInit e => exact receiveDh_notices _ _ e
+  case newkeys => exact receiveNewkeys_notices _
+  all_goals simp only [receiveMessage, stop, List.length_append, List.length_cons,
+    List.length_nil]
+  all_goals repeat' split
+  all_goals try dsimp only
+  all_goals try simp only [List.length_append, List.length_cons, List.length_nil]
+  all_goals omega
+
 /-- One admitted packet adds at most one notice: an admitted receive never
 takes the notices past the configured limit. -/
 theorem receive_notice_bound (c : Config) (s : State) (p : Received)
     (room : receiveRoom c s) :
     (SshSpec.receive c s p).notices.length ≤ c.noticeLimit := by
-  rcases p with ⟨m, payload⟩
   have bound : s.notices.length + 1 ≤ c.noticeLimit := by
     unfold receiveRoom at room
     omega
-  unfold SshSpec.receive
-  generalize advancedEq : ({ s with receiveSequence := s.receiveSequence + 1 } : State) = advanced
-  dsimp only
-  have keep : advanced.notices = s.notices := by rw [← advancedEq]
-  have bound' : advanced.notices.length + 1 ≤ c.noticeLimit := by rw [keep]; exact bound
-  split
-  · split
-    · change advanced.notices.length ≤ c.noticeLimit
-      omega
-    · cases m
-      case kexinit k =>
-        exact (receiveKexinit_notices _ _ k _).trans (by omega)
-      case kexdhInit e =>
-        exact (receiveDh_notices _ _ e).trans (by omega)
-      case newkeys =>
-        exact (receiveNewkeys_notices _).trans (by omega)
-      all_goals simp only [stop, List.length_append, List.length_cons, List.length_nil]
-      all_goals repeat' split
-      all_goals try dsimp only
-      all_goals try simp only [List.length_append, List.length_cons, List.length_nil]
-      all_goals omega
-  · cases m
-    case kexinit k =>
-      exact (receiveKexinit_notices _ _ k _).trans (by omega)
-    case kexdhInit e =>
-      exact (receiveDh_notices _ _ e).trans (by omega)
-    case newkeys =>
-      exact (receiveNewkeys_notices _).trans (by omega)
-    all_goals simp only [stop, List.length_append, List.length_cons, List.length_nil]
-    all_goals repeat' split
-    all_goals try dsimp only
-    all_goals try simp only [List.length_append, List.length_cons, List.length_nil]
-    all_goals omega
+  rw [SshSpec.receive, rekeyOnReceipt_notices]
+  apply receivePacket_cases c s p (fun t => t.notices.length ≤ c.noticeLimit)
+  · simp only [disconnect, stop, emit]
+    split <;> simp <;> omega
+  · intro x _ _; simp; omega
+  · exact (receiveMessage_notices _ _ _ _ _).trans (by simpa using bound)
 
 #print axioms debug_notices_unbounded
 #print axioms debug_flood_prefix

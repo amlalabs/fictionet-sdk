@@ -139,7 +139,7 @@ theorem receive_request_reply_spec (bi : world.Bytes B) (wi : world.World W B N 
       refine ⟨{ s2 with channels := back2 (some ch2) }, ?_, wf3, ⟨rfl, rfl⟩, ?_⟩
       · simp [SlabProofs.get_spec, hs, hfront, hget, hpop, chanReq_clone laws, hp2, hget2]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · rw [put2, view2]
         simp only [chanReq, Bool.false_eq_true, ↓reduceIte]
         rfl

@@ -40,6 +40,7 @@ import SshRefines.SentService
 import SshRefines.SentChannel
 import SshRefines.FlushService
 import SshRefines.Negotiate
+import SshRefines.StrictKex
 import SshRefines.Receive
 import SshRefines.ReceiveStep
 import SshRefines.Auth

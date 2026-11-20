@@ -38,7 +38,7 @@ The unit model, stated once for the whole `SshWork` library:
   those services. What they return and the engine then walks is counted.
 * `Message.number` reads the message's tag: one operation.
 * Matching a name against the fixed names of an RFC table (`dhGroupOf`,
-  `Ssh.rfc4253KeyAlgs`) is counted byte by byte like any comparison.
+  `Ssh.signingKeyAlgs`) is counted byte by byte like any comparison.
 
 This is a specification traversal measure: unit-cost record operations
 and arithmetic, not machine instructions or bit complexity. Decoding a
@@ -273,12 +273,13 @@ theorem firstCommonW_work (client server : List Bytes) :
   unfold names
   omega
 
-/-- Counted `(dhGroupOf a).isSome`: comparisons with the two names of RFC 4253
-sections 8.1 and 8.2. -/
+/-- Counted `(dhGroupOf a).isSome`: comparisons with the names of RFC 4253
+sections 8.1 and 8.2 and RFC 9142 section 3.2.2. -/
 def dhGroupW (a : Bytes) : Bool × Nat :=
   let one := bytesEqW a (nm "diffie-hellman-group1-sha1")
   let fourteen := bytesEqW a (nm "diffie-hellman-group14-sha1")
-  ((one.1 || fourteen.1), one.2 + fourteen.2)
+  let wide := bytesEqW a (nm "diffie-hellman-group14-sha256")
+  ((one.1 || fourteen.1 || wide.1), one.2 + fourteen.2 + wide.2)
 
 theorem dhGroupW_value (a : Bytes) : (dhGroupW a).1 = (Ssh.dhGroupOf a).isSome := by
   simp only [dhGroupW, bytesEqW_value, Ssh.dhGroupOf]
@@ -287,15 +288,19 @@ theorem dhGroupW_value (a : Bytes) : (dhGroupW a).1 = (Ssh.dhGroupOf a).isSome :
   · rw [decide_eq_false h1, ite_eq_right h1]
     by_cases h14 : a = nm "diffie-hellman-group14-sha1"
     · rw [decide_eq_true h14, ite_eq_left h14]; rfl
-    · rw [decide_eq_false h14, ite_eq_right h14]; rfl
+    · rw [decide_eq_false h14, ite_eq_right h14]
+      by_cases h256 : a = nm "diffie-hellman-group14-sha256"
+      · rw [decide_eq_true h256, ite_eq_left h256]; rfl
+      · rw [decide_eq_false h256, ite_eq_right h256]; rfl
 
-theorem dhGroupW_work (a : Bytes) : (dhGroupW a).2 ≤ 2 * (a.length + 1) := by
+theorem dhGroupW_work (a : Bytes) : (dhGroupW a).2 ≤ 3 * (a.length + 1) := by
   have := bytesEqW_le a (nm "diffie-hellman-group1-sha1")
   have := bytesEqW_le a (nm "diffie-hellman-group14-sha1")
+  have := bytesEqW_le a (nm "diffie-hellman-group14-sha256")
   simp only [dhGroupW]
   omega
 
-theorem rfc4253KeyAlgs_length : Ssh.rfc4253KeyAlgs.length = 4 := rfl
+theorem signingKeyAlgs_length : Ssh.signingKeyAlgs.length = 7 := rfl
 
 /-! ## Algorithm negotiation (RFC 4253 section 7.1) -/
 
@@ -313,7 +318,7 @@ def kexinitNames (k : KexInit) : Nat :=
 /-- Counted `negotiate`: the two filters and the eight matches. All eight
 are charged even when an earlier category already failed. -/
 def negotiateW (c s : KexInit) : Option Negotiated × Nat :=
-  let hosts := filterW (fun a => memW a Ssh.rfc4253KeyAlgs) c.hostKeyAlgs
+  let hosts := filterW (fun a => memW a Ssh.signingKeyAlgs) c.hostKeyAlgs
   let kexes := filterW dhGroupW c.kexAlgs
   let host := firstCommonW hosts.1 s.hostKeyAlgs
   let kex := firstCommonW kexes.1 s.kexAlgs
@@ -339,22 +344,22 @@ theorem negotiateW_value (c s : KexInit) : (negotiateW c s).1 = negotiate c s :=
   simp only [negotiateW, firstCommonW_value, filterW_value, memW_value, dhGroupW_value, negotiate]
 
 theorem hosts_work (l : List Bytes) :
-    (filterW (fun a => memW a Ssh.rfc4253KeyAlgs) l).2 ≤ 10 * names l + 1 := by
+    (filterW (fun a => memW a Ssh.signingKeyAlgs) l).2 ≤ 16 * names l + 1 := by
   rw [filterW_work]
   unfold walk
-  have summed := sum_le_mul l (fun a => (memW a Ssh.rfc4253KeyAlgs).2) (fun a => a.length + 1) 9
+  have summed := sum_le_mul l (fun a => (memW a Ssh.signingKeyAlgs).2) (fun a => a.length + 1) 15
     (fun a _ => by
-      have := memW_work a Ssh.rfc4253KeyAlgs
-      rw [rfc4253KeyAlgs_length] at this
+      have := memW_work a Ssh.signingKeyAlgs
+      rw [signingKeyAlgs_length] at this
       omega)
   have := length_le_names l
   unfold names at this ⊢
   omega
 
-theorem kexes_work (l : List Bytes) : (filterW dhGroupW l).2 ≤ 3 * names l + 1 := by
+theorem kexes_work (l : List Bytes) : (filterW dhGroupW l).2 ≤ 4 * names l + 1 := by
   rw [filterW_work]
   unfold walk
-  have summed := sum_le_mul l (fun a => (dhGroupW a).2) (fun a => a.length + 1) 2
+  have summed := sum_le_mul l (fun a => (dhGroupW a).2) (fun a => a.length + 1) 3
     (fun a _ => dhGroupW_work a)
   have := length_le_names l
   unfold names at this ⊢
@@ -364,14 +369,14 @@ theorem kexes_work (l : List Bytes) : (filterW dhGroupW l).2 ≤ 3 * names l + 1
 server name of its category: for a fixed local offer, linear in the bytes
 of the received name-lists. -/
 theorem negotiateW_work (c s : KexInit) :
-    (negotiateW c s).2 ≤ 2 * (offerWidth s + 8) * (kexinitNames c + 1) := by
+    (negotiateW c s).2 ≤ 2 * (offerWidth s + 11) * (kexinitNames c + 1) := by
   simp only [negotiateW]
   have h1 := hosts_work c.hostKeyAlgs
   have h2 := kexes_work c.kexAlgs
-  have f1 := names_filter_le (fun a => (memW a Ssh.rfc4253KeyAlgs).1) c.hostKeyAlgs
+  have f1 := names_filter_le (fun a => (memW a Ssh.signingKeyAlgs).1) c.hostKeyAlgs
   have f2 := names_filter_le (fun a => (dhGroupW a).1) c.kexAlgs
   rw [← filterW_value] at f1 f2
-  have m1 := firstCommonW_work (filterW (fun a => memW a Ssh.rfc4253KeyAlgs) c.hostKeyAlgs).1
+  have m1 := firstCommonW_work (filterW (fun a => memW a Ssh.signingKeyAlgs) c.hostKeyAlgs).1
     s.hostKeyAlgs
   have m2 := firstCommonW_work (filterW dhGroupW c.kexAlgs).1 s.kexAlgs
   have m3 := firstCommonW_work c.encC2S s.encC2S
@@ -380,7 +385,7 @@ theorem negotiateW_work (c s : KexInit) :
   have m6 := firstCommonW_work c.macS2C s.macS2C
   have m7 := firstCommonW_work c.compC2S s.compC2S
   have m8 := firstCommonW_work c.compS2C s.compS2C
-  -- Each category's match is at most `2 * (offerWidth s + 8)` per name read.
+  -- Each category's match is at most `2 * (offerWidth s + 11)` per name read.
   have w := fun (n m : Nat) (le : n ≤ offerWidth s) =>
     Nat.mul_le_mul_right m (Nat.mul_le_mul_left 2 (Nat.add_le_add_right le 3))
   have e1 := Nat.le_trans (Nat.mul_le_mul_left _ f1)
@@ -393,12 +398,12 @@ theorem negotiateW_work (c s : KexInit) :
   have e6 := w s.macS2C.length (names c.macS2C) (by unfold offerWidth; omega)
   have e7 := w s.compC2S.length (names c.compC2S) (by unfold offerWidth; omega)
   have e8 := w s.compS2C.length (names c.compS2C) (by unfold offerWidth; omega)
-  have total : 2 * (offerWidth s + 8) * (kexinitNames c + 1) =
+  have total : 2 * (offerWidth s + 11) * (kexinitNames c + 1) =
       2 * (offerWidth s + 3) * names c.kexAlgs + 2 * (offerWidth s + 3) * names c.hostKeyAlgs +
       2 * (offerWidth s + 3) * names c.encC2S + 2 * (offerWidth s + 3) * names c.encS2C +
       2 * (offerWidth s + 3) * names c.macC2S + 2 * (offerWidth s + 3) * names c.macS2C +
       2 * (offerWidth s + 3) * names c.compC2S + 2 * (offerWidth s + 3) * names c.compS2C +
-      10 * kexinitNames c + 2 * (offerWidth s + 8) := by
+      16 * kexinitNames c + 2 * (offerWidth s + 11) := by
     unfold kexinitNames
     grind
   have kn : names c.hostKeyAlgs + names c.kexAlgs ≤ kexinitNames c := by
@@ -406,7 +411,7 @@ theorem negotiateW_work (c s : KexInit) :
   omega
 
 /-- The negotiation bound for a received KEXINIT `k` against our offer `own`. -/
-def negotiateBound (own k : KexInit) : Nat := 2 * (offerWidth own + 8) * (kexinitNames k + 1)
+def negotiateBound (own k : KexInit) : Nat := 2 * (offerWidth own + 11) * (kexinitNames k + 1)
 
 theorem negotiateW_bound (c s : KexInit) : (negotiateW c s).2 ≤ negotiateBound s c :=
   negotiateW_work c s

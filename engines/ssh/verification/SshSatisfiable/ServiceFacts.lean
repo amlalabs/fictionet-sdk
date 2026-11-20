@@ -74,7 +74,7 @@ theorem service_trace : ServiceTraceOk environment.services events := by
     cases forbidden
 
 theorem algorithm_capabilities : CapabilitiesOk capabilities events := by
-  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+  refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
     by decide +kernel, by decide +kernel, by decide +kernel, ?_⟩
   intro ki member
   have present : ki ∈ (sentMsgs events).filterMap kexinitOf :=

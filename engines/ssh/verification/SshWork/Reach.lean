@@ -46,13 +46,7 @@ theorem key_finish (s : State) : authKey (finishExchange s) = authKey s := by
 
 theorem key_dh (c : Config) (s : State) (e : Int) : authKey (receiveDh c s e) = authKey s := by
   unfold receiveDh
-  repeat' first | exact key_disconnect _ _ | rfl | split
-  dsimp only
-  split
-  · exact key_disconnect _ _
-  · split
-    · exact key_disconnect _ _
-    · rfl
+  repeat' first | exact key_disconnect _ _ | rfl | split | dsimp only
 
 theorem key_kexinit (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
     authKey (receiveKexinit c s k payload) = authKey s := by
@@ -62,8 +56,8 @@ theorem key_kexinit (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
   dsimp only
   generalize (if s.exchange.isNone then beginExchange c s else s) = u at same ⊢
   repeat' first
-    | (rw [key_disconnect]; exact same)
-    | exact same
+    | (rw [key_disconnect]; simpa [authKey] using same)
+    | (simpa [authKey] using same)
     | split
 
 theorem key_newkeys (s : State) : authKey (receiveNewkeys s) = authKey s := by
@@ -74,29 +68,28 @@ section
 attribute [local irreducible] SshSpec.receiveKexinit SshSpec.receiveDh SshSpec.receiveNewkeys
   SshSpec.stop
 
+theorem key_receiveMessage (c : Config) (s : State) (p : Received) (seq : UInt32)
+    (e : ExtInfo) : authKey (receiveMessage c s p seq e) = authKey s := by
+  rcases p with ⟨m, payload⟩
+  cases m <;> simp only [receiveMessage]
+  all_goals first
+    | rfl
+    | exact key_stop _ _
+    | exact key_kexinit _ _ _ _
+    | exact key_dh _ _ _
+    | exact key_newkeys _
+    | (split <;> rfl)
+
 theorem key_receive (c : Config) (s : State) (p : Received) :
     authKey (SshSpec.receive c s p) = authKey s := by
-  unfold SshSpec.receive
-  dsimp only
-  split
-  · split
-    · rfl
-    · cases p.message <;> dsimp only
-      all_goals first
-        | rfl
-        | (rw [key_stop]; rfl)
-        | (rw [key_kexinit]; rfl)
-        | (rw [key_dh]; rfl)
-        | (rw [key_newkeys]; rfl)
-        | (split <;> rfl)
-  · cases p.message <;> dsimp only
-    all_goals first
-      | rfl
-      | (rw [key_stop]; rfl)
-      | (rw [key_kexinit]; rfl)
-      | (rw [key_dh]; rfl)
-      | (rw [key_newkeys]; rfl)
-      | (split <;> rfl)
+  have rekey : authKey (rekeyOnReceipt c (receivePacket c s p)) =
+      authKey (receivePacket c s p) := by
+    simp [authKey]
+  rw [SshSpec.receive, rekey]
+  apply receivePacket_cases c s p (fun t => authKey t = authKey s)
+  · exact key_disconnect _ _
+  · intro _ _ _; rfl
+  · exact key_receiveMessage _ _ _ _ _
 
 end
 

@@ -73,7 +73,8 @@ theorem held_receiveKexinit (c : Config) (s : State) (k : KexInit) (payload : By
   dsimp only
   generalize (if s.exchange.isNone then beginExchange c s else s) = u at same ⊢
   repeat' first
-    | (rw [held_disconnect]; exact same)
+    | (rw [held_disconnect]; simpa [held] using same)
+    | (simpa [held] using same)
     | exact same
     | split
 
@@ -87,28 +88,26 @@ section
 attribute [local irreducible] SshSpec.receiveKexinit SshSpec.receiveDh SshSpec.receiveNewkeys
   SshSpec.stop
 
+theorem held_receiveMessage (c : Config) (s : State) (p : Received) (seq : UInt32)
+    (e : ExtInfo) : held (receiveMessage c s p seq e) = held s := by
+  rcases p with ⟨m, payload⟩
+  cases m <;> simp only [receiveMessage]
+  all_goals first
+    | rfl
+    | exact held_stop _ _
+    | exact held_receiveKexinit _ _ _ _
+    | exact held_receiveDh _ _ _
+    | exact held_receiveNewkeys _
+    | (split <;> rfl)
+
 theorem held_receive (c : Config) (s : State) (p : Received) : held (receive c s p) = held s := by
-  unfold SshSpec.receive
-  dsimp only
-  split
-  · split
-    · rfl
-    · cases p.message <;> dsimp only
-      all_goals first
-        | rfl
-        | (rw [held_stop]; rfl)
-        | (rw [held_receiveKexinit]; rfl)
-        | (rw [held_receiveDh]; rfl)
-        | (rw [held_receiveNewkeys]; rfl)
-        | (split <;> rfl)
-  · cases p.message <;> dsimp only
-    all_goals first
-      | rfl
-      | (rw [held_stop]; rfl)
-      | (rw [held_receiveKexinit]; rfl)
-      | (rw [held_receiveDh]; rfl)
-      | (rw [held_receiveNewkeys]; rfl)
-      | (split <;> rfl)
+  have rekey : held (rekeyOnReceipt c (receivePacket c s p)) = held (receivePacket c s p) := by
+    simp [held]
+  rw [SshSpec.receive, rekey]
+  apply receivePacket_cases c s p (fun t => held t = held s)
+  · rw [held_disconnect]; rfl
+  · intro _ _ _; rfl
+  · exact held_receiveMessage _ _ _ _ _
 
 end
 
@@ -607,16 +606,13 @@ theorem inv_put {c : Config} {s : State} {ch : Channel} (h : Inv c s) (seg : Seg
 theorem receive_same (c : Config) (s : State) (p : Received) :
     (SshSpec.receive c s p).channels = s.channels ∧
       (SshSpec.receive c s p).openings = s.openings := by
-  rcases p with ⟨m, payload⟩
-  cases hx : s.exchange with
-  | none =>
-    cases m <;> simp [SshSpec.receive, hx, stop]
+  rw [SshSpec.receive, rekeyOnReceipt_channels, rekeyOnReceipt_openings]
+  apply receivePacket_cases c s p (fun t => t.channels = s.channels ∧ t.openings = s.openings)
+  · simp only [disconnect, stop, emit]; (try split) <;> simp
+  · intro _ _ _; exact ⟨rfl, rfl⟩
+  · rcases p with ⟨m, payload⟩
+    cases m <;> simp [receiveMessage, stop]
     all_goals (split <;> simp)
-  | some x =>
-    cases skip : x.skipNext
-    · cases m <;> simp [SshSpec.receive, hx, skip, stop]
-      all_goals (split <;> simp)
-    · simp [SshSpec.receive, hx, skip]
 
 theorem authResult_same (c : Config) (s : State) (method : Bytes) (ok : Bool) :
     (authResult c s method ok).channels = s.channels ∧

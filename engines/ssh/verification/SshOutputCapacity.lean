@@ -35,13 +35,7 @@ theorem quiet_stop (s : State) (reason : UInt32) : Quiet s (stop s reason) :=
 
 theorem quiet_dh (c : Config) (s : State) (e : Int) : Quiet s (receiveDh c s e) := by
   unfold receiveDh
-  repeat' first | exact quiet_disconnect _ _ | exact Or.inl rfl | split
-  dsimp only
-  split
-  · exact quiet_disconnect _ _
-  · split
-    · exact quiet_disconnect _ _
-    · exact Or.inl rfl
+  repeat' first | exact quiet_disconnect _ _ | exact Or.inl rfl | split | dsimp only
 
 theorem quiet_kexinit (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
     Quiet s (receiveKexinit c s k payload) := by
@@ -50,7 +44,10 @@ theorem quiet_kexinit (c : Config) (s : State) (k : KexInit) (payload : Bytes) :
   unfold receiveKexinit
   dsimp only
   generalize (if s.exchange.isNone then beginExchange c s else s) = u at same ⊢
-  repeat' first | exact (quiet_disconnect _ _).after same | exact Or.inl same | split
+  repeat' first
+    | (apply (quiet_disconnect _ _).after; simpa using same)
+    | (apply Or.inl; simpa using same)
+    | split
 
 theorem quiet_newkeys (s : State) : Quiet s (receiveNewkeys s) := by
   unfold receiveNewkeys
@@ -63,28 +60,29 @@ section
 attribute [local irreducible] SshSpec.receiveKexinit SshSpec.receiveDh SshSpec.receiveNewkeys
   SshSpec.stop
 
+theorem quiet_receiveMessage (c : Config) (s : State) (p : Received) (seq : UInt32)
+    (e : ExtInfo) : Quiet s (receiveMessage c s p seq e) := by
+  rcases p with ⟨m, payload⟩
+  cases m <;> simp only [receiveMessage]
+  all_goals first
+    | exact Or.inl rfl
+    | exact quiet_stop _ _
+    | exact quiet_kexinit c _ _ _
+    | exact quiet_dh c _ _
+    | exact quiet_newkeys _
+    | (split <;> exact Or.inl rfl)
+
 theorem quiet_receive (c : Config) (s : State) (p : Received) : Quiet s (SshSpec.receive c s p) := by
-  unfold SshSpec.receive
-  dsimp only
-  split
-  · split
-    · exact Or.inl rfl
-    · cases p.message <;> dsimp only
-      all_goals first
-        | exact Or.inl rfl
-        | exact quiet_stop _ _
-        | exact quiet_kexinit c _ _ _
-        | exact quiet_dh c _ _
-        | exact quiet_newkeys _
-        | (split <;> exact Or.inl rfl)
-  · cases p.message <;> dsimp only
-    all_goals first
-      | exact Or.inl rfl
-      | exact quiet_stop _ _
-      | exact quiet_kexinit c _ _ _
-      | exact quiet_dh c _ _
-      | exact quiet_newkeys _
-      | (split <;> exact Or.inl rfl)
+  have packet : Quiet s (receivePacket c s p) := by
+    apply receivePacket_cases c s p (Quiet s)
+    · exact (quiet_disconnect _ _).after rfl
+    · intro _ _ _; exact Or.inl rfl
+    · exact (quiet_receiveMessage _ _ _ _ _).after rfl
+  have rk : (rekeyOnReceipt c (receivePacket c s p)).output = (receivePacket c s p).output := by
+    simp
+  rcases packet with same | ⟨closed, bound⟩
+  · exact Or.inl (by rw [SshSpec.receive, rk, same])
+  · exact Or.inr ⟨by simp [SshSpec.receive, closed], by rw [SshSpec.receive, rk]; exact bound⟩
 
 end
 

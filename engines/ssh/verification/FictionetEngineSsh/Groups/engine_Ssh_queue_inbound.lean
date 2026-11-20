@@ -6,12 +6,15 @@ public import FictionetEngineSsh.Groups.types_KexInit
 public import FictionetEngineSsh.Groups.types_Ident
 public import FictionetEngineSsh.Groups.world_Bytes
 public import FictionetEngineSsh.Groups.types_Dimension
-public import FictionetEngineSsh.Groups.engine_Inbound
-public import FictionetEngineSsh.Groups.engine_Settings
+public import FictionetEngineSsh.Groups.engine_Place
+public import FictionetEngineSsh.Groups.engine_ExtInfo
+public import FictionetEngineSsh.Groups.engine_Strict
 public import FictionetEngineSsh.Groups.ring_Ring_push
 public import FictionetEngineSsh.Groups.ring_Ring_pop
+public import FictionetEngineSsh.Groups.types_number_DISCONNECT
+public import FictionetEngineSsh.Groups.engine_place_of
 public import FictionetEngineSsh.Groups.engine_Ssh_may_receive_service
-public import FictionetEngineSsh.Groups.engine_Ssh_accept_kexinit
+public import FictionetEngineSsh.Groups.names_EXT_INFO_S
 public import FictionetEngineSsh.Groups.engine_Ssh_session_or
 public import FictionetEngineSsh.Groups.engine_Ssh_finish_exchange
 @[expose] public section
@@ -38,16 +41,34 @@ def engine.Ssh.queue_inbound
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
-  (message : types.Msg B Clause1_Num) (payload : B) (sequence : Std.U32) :
+  (message : types.Msg B Clause1_Num) (payload : B) (sequence : Std.U32)
+  (place : engine.Place) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
   let service_allowed ←
     engine.Ssh.may_receive_service worldBytesInst worldWorldInst
       worldAccountsInst self
   let (_, r) ←
-    ring.Ring.push self.inbox ({ message, payload, sequence, service_allowed }
-      : engine.Inbound B Clause1_Num)
+    ring.Ring.push self.inbox
+      ({ message, payload, sequence, service_allowed, place } : engine.Inbound
+      B Clause1_Num)
   ok { self with inbox := r }
+
+/-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::receive_other]:
+    Source: 'engines/ssh/src/engine.rs' -/
+def engine.Ssh.receive_other
+  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
+  {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
+  : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
+  world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
+  (message : types.Msg B Clause1_Num) (payload : B) (sequence : Std.U32)
+  (ext_info : engine.ExtInfo) :
+  Result (engine.Ssh B W A Clause1_Num Clause1_Material)
+  := do
+  let i ← types.Msg.number message
+  let place ← engine.place_of ext_info i
+  engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst self
+    message payload sequence place
 
 /-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::receive_message]:
     Source: 'engines/ssh/src/engine.rs' -/
@@ -56,7 +77,8 @@ def engine.Ssh.receive_message
   {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
   : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
   world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
-  (message : types.Msg B Clause1_Num) (payload : B) (sequence : Std.U32) :
+  (message : types.Msg B Clause1_Num) (payload : B) (sequence : Std.U32)
+  (ext_info : engine.ExtInfo) :
   Result (engine.Ssh B W A Clause1_Num Clause1_Material)
   := do
   match message with
@@ -72,11 +94,11 @@ def engine.Ssh.receive_message
       ok { self with notices := r }
     else ok self
   | types.Msg.ServiceRequest _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.ServiceAccept _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.Kexinit k =>
     engine.Ssh.receive_kexinit worldBytesInst worldWorldInst worldAccountsInst
       self k payload
@@ -87,103 +109,73 @@ def engine.Ssh.receive_message
     engine.Ssh.receive_dh worldBytesInst worldWorldInst worldAccountsInst self
       e
   | types.Msg.KexdhReply _ _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.UserauthRequest _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.UserauthFailure _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.UserauthFailureMethods _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.UserauthSuccess =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self types.Msg.UserauthSuccess payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self types.Msg.UserauthSuccess payload sequence ext_info
   | types.Msg.UserauthBanner _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.UserauthPkOk _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.UserauthPasswdChangereq _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.GlobalRequest _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.RequestSuccess _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.RequestFailure =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self types.Msg.RequestFailure payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self types.Msg.RequestFailure payload sequence ext_info
   | types.Msg.ChannelOpen _ _ _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.ChannelOpenConfirmation _ _ _ _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.ChannelOpenFailure _ _ _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.ChannelWindowAdjust _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.ChannelData _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.ChannelExtendedData _ _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.ChannelEof _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.ChannelClose _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.ChannelRequest _ _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.ChannelSuccess _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.ChannelFailure _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
   | types.Msg.Unrecognized _ _ =>
-    engine.Ssh.queue_inbound worldBytesInst worldWorldInst worldAccountsInst
-      self message payload sequence
-
-/-- [fictionet_engine_ssh::engine::{fictionet_engine_ssh::engine::Ssh<B, W, A, Clause1_Num, Clause1_Material>}::receive]:
-    Source: 'engines/ssh/src/engine.rs' -/
-def engine.Ssh.receive
-  {B : Type _} {W : Type _} {A : Type _} {Clause1_Num : Type _}
-  {Clause1_Material : Type _} (worldBytesInst : world.Bytes B) (worldWorldInst
-  : world.World W B Clause1_Num Clause1_Material) (worldAccountsInst :
-  world.Accounts A B) (self : engine.Ssh B W A Clause1_Num Clause1_Material)
-  (message : types.Msg B Clause1_Num) (payload : B) :
-  Result (engine.Ssh B W A Clause1_Num Clause1_Material)
-  := do
-  let i ← lift (core.num.U32.wrapping_add self.receive_sequence 1#u32)
-  match self.exchange with
-  | none =>
-    engine.Ssh.receive_message worldBytesInst worldWorldInst worldAccountsInst
-      { self with receive_sequence := i } message payload self.receive_sequence
-  | some x =>
-    if x.skip_next
-    then
-      ok
-        {
-          self
-            with
-            receive_sequence := i,
-            exchange := (some { x with skip_next := false })
-        }
-    else
-      engine.Ssh.receive_message worldBytesInst worldWorldInst
-        worldAccountsInst { self with receive_sequence := i } message payload
-        self.receive_sequence
+    engine.Ssh.receive_other worldBytesInst worldWorldInst worldAccountsInst
+      self message payload sequence ext_info
 
 end fictionet_engine_ssh

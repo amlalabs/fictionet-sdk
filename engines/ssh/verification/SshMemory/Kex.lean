@@ -157,16 +157,28 @@ theorem kex_receiveKexinit {c : Config} {s : State} (h : KexOk s) (k : KexInit)
   unfold receiveKexinit
   dsimp only
   generalize (if s.exchange.isNone then beginExchange c s else s) = u at started ⊢
+  -- Strict KEX: the first KEXINITs' markers change no exchange bookkeeping.
+  have first : KexOk (firstKexinitRefused u k).2 := by
+    unfold firstKexinitRefused firstKexinit
+    split
+    · exact started
+    · dsimp only
+      split <;> split <;> exact started
+  generalize firstKexinitRefused u k = f at first ⊢
+  obtain ⟨refused, v⟩ := f
+  dsimp only at first ⊢
   split
-  · exact kex_disconnect started _
+  · exact kex_disconnect first _
+  split
+  · exact kex_disconnect first _
   · rename_i x hx
     split
-    · exact kex_disconnect started _
+    · exact kex_disconnect first _
     · split
-      · exact kex_disconnect started _
-      · unfold KexOk at started ⊢
-        rw [hx] at started
-        exact started.flags rfl rfl rfl rfl rfl
+      · exact kex_disconnect first _
+      · unfold KexOk at first ⊢
+        rw [hx] at first
+        exact first.flags rfl rfl rfl rfl rfl
 
 /-- RFC 4253 section 8: deriving keys queues the reply and NEWKEYS. -/
 theorem kex_receiveDh {c : Config} {s : State} (h : KexOk s) (e : Int) :
@@ -188,7 +200,9 @@ theorem kex_receiveDh {c : Config} {s : State} (h : KexOk s) (e : Int) :
         · rename_i own
           split
           · exact kex_disconnect h _
-          · dsimp only
+          · split
+            · exact kex_disconnect h _
+            dsimp only
             split
             · exact kex_disconnect h _
             split

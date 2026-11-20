@@ -1,4 +1,5 @@
 import SshRefines.Dh
+import SshRefines.StrictKex
 import SshRefines.RingFront
 import SshRefines.Sending
 import SshRefines.Data
@@ -39,10 +40,10 @@ KEXINIT is sent (owner decision 1), on the state before the send: the draw
 counter stays below 2^64 and the reply's byte strings fit in memory. -/
 def Dh.HeldFits (c : SshSpec.Config) (a : SshSpec.State) : Prop :=
   ∀ x n v e, a.exchange = some x → x.negotiated = some n → x.pendingDh = some e →
-    a.peerIdentification = some v →
+    a.peerIdentification = some v → ∀ k, SshSpec.kexOf n.kex = some k →
     DrawFits a ∧ Fits (c.codec.identificationBody v) ∧
       Fits (c.codec.identificationBody c.identification) ∧ Fits (c.codec.kexPayload x.own) ∧
-      Fits (Dh.host c a n) ∧ Fits (Dh.signature c a x n e)
+      Fits (Dh.host c a n) ∧ Fits (Dh.signature c a x n k e)
 
 /-- The spec state once our KEXINIT is marked sent and the held value taken. -/
 def kexinitSent (a : SshSpec.State) : SshSpec.State :=
@@ -88,19 +89,21 @@ theorem sent_newkeys_spec (bi : world.Bytes B) (wi : world.World W B N M)
       { s with exchange := some { x with sent_newkeys := true } } laws x.material
     obtain ⟨i, hi, hiv⟩ := ok_of_spec (U64.add_spec (x := s.send_epoch) (y := 1#u64)
       (by unfold EpochFits at fits; simp [view] at fits; scalar_tac))
+    obtain ⟨sq, hsq, hsqv⟩ := restart_spec s.strict s.send_sequence
     let t : engine.Ssh B W A N M :=
-      { s with send_epoch := i, transmitted := 0#u64, sent_under_keys := 0#u64, key_since := s.now,
+      { s with send_sequence := sq, send_epoch := i, transmitted := 0#u64, sent_under_keys := 0#u64,
+               key_since := s.now,
                send_material := y,
                exchange := some { x with sent_newkeys := true } }
     have wt : Wf t := { wf with caps := wf.caps.keep rfl rfl rfl rfl rfl rfl rfl rfl }
     obtain ⟨s', h, w', k, v⟩ := finish_exchange_spec bi wi ai m c t wt
     refine ⟨s', ?_, w', Keeps.trans (⟨rfl, rfl⟩ : Keeps s t) k, ?_⟩
-    · simp only [engine.Ssh.exchange_material, hy, bind_ok, hi]
+    · simp only [engine.Ssh.exchange_material, hy, bind_ok, hi, hsq]
       exact h
     · rw [v]
       have one : (1#u64).val = 1 := rfl
       have zero : (0#u64).val = 0 := rfl
-      simp only [SshSpec.sentEffects, view, hx, Option.map_some, t, hiv, one, zero, hyv,
+      simp only [SshSpec.sentEffects, view, hx, Option.map_some, t, hiv, one, zero, hyv, hsqv,
         exchange]
 
 theorem sent_reply_spec (bi : world.Bytes B) (wi : world.World W B N M)
@@ -275,11 +278,11 @@ theorem Dh.HeldFits.answer {c : SshSpec.Config} {a b : SshSpec.State} (h : Dh.He
     (exch : b.exchange = a.exchange) (peer : b.peerIdentification = a.peerIdentification)
     (draw : b.randomIndex = a.randomIndex) (epoch : b.sendEpoch = a.sendEpoch) :
     Dh.AnswerFits c (kexinitSent b) e := by
-  intro y n v ⟨hy, hn, _, _, _, _, hv⟩
+  intro y n v ⟨hy, hn, _, _, _, _, hv⟩ k hk
   simp only [kexinitSent, exch, hx, Option.map_some, Option.some.injEq] at hy
   subst hy
   simp only [kexinitSent, peer] at hv
-  obtain ⟨d, f1, f2, f3, f4, f5⟩ := h x n v e hx hn hd hv
+  obtain ⟨d, f1, f2, f3, f4, f5⟩ := h x n v e hx hn hd hv k hk
   refine ⟨?_, f1, f2, f3, ?_, ?_⟩
   · simpa [DrawFits, kexinitSent, draw] using d
   · simpa [Dh.host, kexinitSent, epoch] using f4
