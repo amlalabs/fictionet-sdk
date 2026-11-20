@@ -863,6 +863,10 @@ impl<
         if self.fin_ready() {
             return true;
         }
+        // `may_dispatch` refuses a count of zero, so nothing else is read.
+        if count == 0 {
+            return false;
+        }
         let saved = self.tcb.congestion;
         let idle = control::sub0(self.tcb.now, self.tcb.last_sent_at);
         let rto = self.tcb.rto();
@@ -875,6 +879,10 @@ impl<
     /// The count the engine dispatches: as much as both windows and one
     /// segment allow.
     fn dispatch_count(&mut self) -> u64 {
+        // With nothing unsent the count is zero whatever the windows allow.
+        if self.unsent == 0 {
+            return 0;
+        }
         let saved = self.tcb.congestion;
         let idle = control::sub0(self.tcb.now, self.tcb.last_sent_at);
         let rto = self.tcb.rto();
