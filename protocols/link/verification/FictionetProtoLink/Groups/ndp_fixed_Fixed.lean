@@ -17,12 +17,12 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
-namespace fictionet_engine_link
-/-- [core::marker::PhantomData]
-    Source: '/rustc/library/core/src/marker.rs'
-    Name pattern: [core::marker::PhantomData]
-    Visibility: public -/
-@[reducible, rust_type "core::marker::PhantomData"]
-def core.marker.PhantomData (T : Type _) := Unit
+namespace fictionet_proto_link
+/-- [fictionet_proto_link::ndp::fixed::Fixed]
+    Source: 'protocols/link/src/ndp/fixed.rs' -/
+@[discriminant isize]
+inductive ndp.fixed.Fixed where
+| Start : ndp.fixed.Fixed
+| Body : Std.Usize → Array Std.U8 40#usize → ndp.fixed.Fixed
 
-end fictionet_engine_link
+end fictionet_proto_link

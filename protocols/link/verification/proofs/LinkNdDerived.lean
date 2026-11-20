@@ -86,62 +86,83 @@ theorem event_eq (a b : ndp.Event) :
 
 theorem solicitation_clone (x : ndp.fixed.Solicitation) :
     ndp.fixed.Solicitation.Insts.CoreCloneClone.clone x = ok x := rfl
-theorem solicitation_seen_clone (x : ndp.fixed.Solicitation.CODEC.Seen) :
-    ndp.fixed.Solicitation.CODEC.Seen.Insts.CoreCloneClone.clone x = ok x := rfl
 theorem solicitation_assert_fields (x : ndp.fixed.Solicitation) :
     ndp.fixed.Solicitation.Insts.CoreCmpEq.assert_fields_are_eq x = ok () := rfl
 
 theorem advertisement_clone (x : ndp.fixed.Advertisement) :
     ndp.fixed.Advertisement.Insts.CoreCloneClone.clone x = ok x := rfl
-theorem advertisement_seen_clone (x : ndp.fixed.Advertisement.CODEC.Seen) :
-    ndp.fixed.Advertisement.CODEC.Seen.Insts.CoreCloneClone.clone x = ok x := rfl
 theorem advertisement_assert_fields (x : ndp.fixed.Advertisement) :
     ndp.fixed.Advertisement.Insts.CoreCmpEq.assert_fields_are_eq x = ok () := rfl
 
 theorem neighbor_clone (x : ndp.fixed.Neighbor) :
     ndp.fixed.Neighbor.Insts.CoreCloneClone.clone x = ok x := rfl
-theorem neighbor_seen_clone (x : ndp.fixed.Neighbor.CODEC.Seen) :
-    ndp.fixed.Neighbor.CODEC.Seen.Insts.CoreCloneClone.clone x = ok x := rfl
 theorem neighbor_assert_fields (x : ndp.fixed.Neighbor) :
     ndp.fixed.Neighbor.Insts.CoreCmpEq.assert_fields_are_eq x = ok () := rfl
 
 theorem redirect_clone (x : ndp.fixed.Redirect) :
     ndp.fixed.Redirect.Insts.CoreCloneClone.clone x = ok x := rfl
-theorem redirect_seen_clone (x : ndp.fixed.Redirect.CODEC.Seen) :
-    ndp.fixed.Redirect.CODEC.Seen.Insts.CoreCloneClone.clone x = ok x := rfl
 theorem redirect_assert_fields (x : ndp.fixed.Redirect) :
     ndp.fixed.Redirect.Insts.CoreCmpEq.assert_fields_are_eq x = ok () := rfl
 
+theorem u16_eq (a b : fictionet_pz.byteorder.U16) :
+    Decides (fictionet_pz.byteorder.U16.Insts.CoreCmpPartialEqU16.eq a b) (a = b) :=
+  CodecMeaning.byte_array_eq a b
+
+theorem u32_eq (a b : fictionet_pz.byteorder.U32) :
+    Decides (fictionet_pz.byteorder.U32.Insts.CoreCmpPartialEqU32.eq a b) (a = b) :=
+  CodecMeaning.byte_array_eq a b
+
 theorem solicitation_eq (a b : ndp.fixed.Solicitation) :
     Decides (ndp.fixed.Solicitation.Insts.CoreCmpPartialEqSolicitation.eq a b) (a = b) := by
+  obtain ⟨c, hc, hcv⟩ := u16_eq a.checksum b.checksum
+  obtain ⟨r, hr, hrv⟩ := u32_eq a.reserved b.reserved
   cases a
   cases b
-  simp only [Decides, ndp.fixed.Solicitation.Insts.CoreCmpPartialEqSolicitation.eq]
-  split_ifs <;> exact ⟨_, rfl, by simp_all⟩
+  simp only [Decides, ndp.fixed.Solicitation.Insts.CoreCmpPartialEqSolicitation.eq, hc, hr,
+    bind_ok]
+  split_ifs <;> cases c <;> cases r <;> refine ⟨_, rfl, ?_⟩ <;>
+    simp only [ndp.fixed.Solicitation.mk.injEq] <;>
+    (try simp only [true_iff, false_iff, Bool.false_eq_true] at *) <;> tauto
 
 theorem advertisement_eq (a b : ndp.fixed.Advertisement) :
     Decides (ndp.fixed.Advertisement.Insts.CoreCmpPartialEqAdvertisement.eq a b) (a = b) := by
+  obtain ⟨c, hc, hcv⟩ := u16_eq a.checksum b.checksum
+  obtain ⟨l, hl, hlv⟩ := u16_eq a.lifetime b.lifetime
+  obtain ⟨r, hr, hrv⟩ := u32_eq a.reachable b.reachable
+  obtain ⟨t, ht, htv⟩ := u32_eq a.retrans b.retrans
   cases a
   cases b
-  simp only [Decides, ndp.fixed.Advertisement.Insts.CoreCmpPartialEqAdvertisement.eq]
-  split_ifs <;> exact ⟨_, rfl, by simp_all⟩
+  simp only [Decides, ndp.fixed.Advertisement.Insts.CoreCmpPartialEqAdvertisement.eq, hc, hl, hr,
+    ht, bind_ok]
+  split_ifs <;> cases c <;> cases l <;> cases r <;> cases t <;> refine ⟨_, rfl, ?_⟩ <;>
+    simp only [ndp.fixed.Advertisement.mk.injEq] <;>
+    (try simp only [true_iff, false_iff, Bool.false_eq_true] at *) <;> tauto
 
 theorem neighbor_eq (a b : ndp.fixed.Neighbor) :
     Decides (ndp.fixed.Neighbor.Insts.CoreCmpPartialEqNeighbor.eq a b) (a = b) := by
+  obtain ⟨c, hc, hcv⟩ := u16_eq a.checksum b.checksum
+  obtain ⟨f, hf, hfv⟩ := u32_eq a.flags b.flags
   obtain ⟨same, heq, hsame⟩ := CodecMeaning.byte_array_eq a.target b.target
   cases a
   cases b
-  simp only [Decides, ndp.fixed.Neighbor.Insts.CoreCmpPartialEqNeighbor.eq, heq]
-  split_ifs <;> cases same <;> simp_all
+  simp only [Decides, ndp.fixed.Neighbor.Insts.CoreCmpPartialEqNeighbor.eq, hc, hf, heq, bind_ok]
+  split_ifs <;> cases c <;> cases f <;> cases same <;> refine ⟨_, rfl, ?_⟩ <;>
+    simp only [ndp.fixed.Neighbor.mk.injEq] <;>
+    (try simp only [true_iff, false_iff, Bool.false_eq_true] at *) <;> tauto
 
 theorem redirect_eq (a b : ndp.fixed.Redirect) :
     Decides (ndp.fixed.Redirect.Insts.CoreCmpPartialEqRedirect.eq a b) (a = b) := by
+  obtain ⟨c, hc, hcv⟩ := u16_eq a.checksum b.checksum
+  obtain ⟨r, hr, hrv⟩ := u32_eq a.reserved b.reserved
   obtain ⟨target, ht, htarget⟩ := CodecMeaning.byte_array_eq a.target b.target
   obtain ⟨destination, hd, hdest⟩ := CodecMeaning.byte_array_eq a.destination b.destination
   cases a
   cases b
-  simp only [Decides, ndp.fixed.Redirect.Insts.CoreCmpPartialEqRedirect.eq, ht, hd, bind_ok]
-  split_ifs <;> cases target <;> cases destination <;> simp_all
+  simp only [Decides, ndp.fixed.Redirect.Insts.CoreCmpPartialEqRedirect.eq, hc, hr, ht, hd,
+    bind_ok]
+  split_ifs <;> cases c <;> cases r <;> cases target <;> cases destination <;>
+    refine ⟨_, rfl, ?_⟩ <;> simp only [ndp.fixed.Redirect.mk.injEq] <;>
+    (try simp only [true_iff, false_iff, Bool.false_eq_true] at *) <;> tauto
 
 #print axioms error_eq
 #print axioms prefix_eq

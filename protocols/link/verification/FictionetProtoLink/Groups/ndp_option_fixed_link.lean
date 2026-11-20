@@ -47,58 +47,58 @@ def ndp.option_fixed.whole
   := do
   match option with
   | ndp.NdOption.SourceLinkLayer _ =>
-    let o ←
-      ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.read
+    let r ←
+      ndp.option_fixed.LinkBody.Insts.Fictionet_pzFromBytes.read_from_prefix
         body
-    match o with
-    | none => ok none
-    | some p =>
+    match r with
+    | core.result.Result.Ok p =>
       let (wire, _) := p
       let no ← ndp.option_fixed.link true wire
       ok (some (core.result.Result.Ok no))
+    | core.result.Result.Err _ => ok none
   | ndp.NdOption.TargetLinkLayer _ =>
-    let o ←
-      ndp.option_fixed.LinkBody.Insts.Fictionet_codecLayoutLayoutALinkBodyFlawRecordLinkBodyFlawSeenPartsPutArray6Flaw.read
+    let r ←
+      ndp.option_fixed.LinkBody.Insts.Fictionet_pzFromBytes.read_from_prefix
         body
-    match o with
-    | none => ok none
-    | some p =>
+    match r with
+    | core.result.Result.Ok p =>
       let (wire, _) := p
       let no ← ndp.option_fixed.link false wire
       ok (some (core.result.Result.Ok no))
+    | core.result.Result.Err _ => ok none
   | ndp.NdOption.PrefixInformation _ =>
-    let o ←
-      ndp.option_fixed.PrefixBody.Insts.Fictionet_codecLayoutLayoutAPrefixBodyFlawRecordPrefixBodyFlawSeenPartsSeqPutUintBe1SeqPutUintBe1SeqPutUintBe4SeqPutUintBe4SeqPutUintBe4PutArray16Flaw.read
+    let r ←
+      ndp.option_fixed.PrefixBody.Insts.Fictionet_pzFromBytes.read_from_prefix
         body
-    match o with
-    | none => ok none
-    | some p =>
+    match r with
+    | core.result.Result.Ok p =>
       let (wire, _) := p
-      let r ← ndp.option_fixed.prefix wire sending
-      ok (some r)
+      let r1 ← ndp.option_fixed.prefix wire sending
+      ok (some r1)
+    | core.result.Result.Err _ => ok none
   | ndp.NdOption.RedirectedHeader _ =>
-    let o ←
-      ndp.option_fixed.RedirectBody.Insts.Fictionet_codecLayoutLayoutARedirectBodyFlawRecordRedirectBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.read
+    let r ←
+      ndp.option_fixed.RedirectBody.Insts.Fictionet_pzFromBytes.read_from_prefix
         body
-    match o with
-    | none => ok none
-    | some p =>
+    match r with
+    | core.result.Result.Ok p =>
       let (wire, _) := p
-      let r ← ndp.option_fixed.redirect wire sending
-      match r with
+      let r1 ← ndp.option_fixed.redirect wire sending
+      match r1 with
       | core.result.Result.Ok _ => ok (some (core.result.Result.Ok option))
       | core.result.Result.Err error =>
         ok (some (core.result.Result.Err error))
+    | core.result.Result.Err _ => ok none
   | ndp.NdOption.Mtu _ =>
-    let o ←
-      ndp.option_fixed.MtuBody.Insts.Fictionet_codecLayoutLayoutAMtuBodyFlawRecordMtuBodyFlawSeenPartsSeqPutUintBe2PutUintBe4Flaw.read
+    let r ←
+      ndp.option_fixed.MtuBody.Insts.Fictionet_pzFromBytes.read_from_prefix
         body
-    match o with
-    | none => ok none
-    | some p =>
+    match r with
+    | core.result.Result.Ok p =>
       let (wire, _) := p
-      let r ← ndp.option_fixed.mtu wire sending
-      ok (some r)
+      let r1 ← ndp.option_fixed.mtu wire sending
+      ok (some r1)
+    | core.result.Result.Err _ => ok none
   | ndp.NdOption.Unknown _ _ => ok (some (core.result.Result.Ok option))
 
 /-- [fictionet_proto_link::ndp::option_fixed::{fictionet_proto_link::ndp::option_fixed::Fields}::byte]:

@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetProtoLink.Groups.arp_Error
 public import FictionetProtoLink.Groups.ethernet_Payload
 public import FictionetProtoLink.Groups.ethernet_payload
+public import FictionetPz.Groups.byteorder_U16_get
 public import FictionetEngineLink.Groups.types_ArpPacket
 public import FictionetEngineLink.Groups.ordered_Rows_push
 public import FictionetEngineLink.Groups.types_Action
@@ -83,15 +84,18 @@ def layer.decode_arp
               «end» := decoded.target_protocol.end
             }
         let s11 ← core.slice.Slice.copy_from_slice core.marker.CopyU8 s9 s10
+        let i ← fictionet_pz.byteorder.U16.get decoded.header.hardware
+        let i1 ← fictionet_pz.byteorder.U16.get decoded.header.protocol
+        let i2 ← fictionet_pz.byteorder.U16.get decoded.header.operation
         let sha1 := to_slice_mut_back s2
         let spa1 := to_slice_mut_back2 s8
         let tha1 := to_slice_mut_back1 s5
         let tpa1 := to_slice_mut_back3 s11
         ok (some
           {
-            hrd := decoded.header.hardware,
-            pro := decoded.header.protocol,
-            op := decoded.header.operation,
+            hrd := i,
+            pro := i1,
+            op := i2,
             sha := sha1,
             spa := spa1,
             tha := tha1,

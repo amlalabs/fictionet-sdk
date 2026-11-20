@@ -1,45 +1,52 @@
 //! Fixed option fields from RFC 4861 section 4.6 and RFC 2464 section 6.
 
 use super::{Error, NdOption, PrefixInformation};
-use fictionet_codec::error::Flaw;
-use fictionet_codec::{Layout, layout};
+use fictionet_codec::emit::PutArray;
+use fictionet_pz::network_endian::{U16, U32};
+use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
-layout! {
-    pub struct OptionHeader {
-        kind: u8,
-        units: u8,
-    }
+/// Source and Target Link-Layer Address bodies on Ethernet (RFC 2464
+/// section 8).
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct LinkBody {
+    pub address: [u8; 6],
 }
 
-layout! {
-    pub struct LinkBody {
-        address: [u8; 6],
-    }
+/// The Prefix Information body (RFC 4861 section 4.6.2).
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct PrefixBody {
+    pub prefix_len: u8,
+    pub flags: u8,
+    pub valid_lifetime: U32,
+    pub preferred_lifetime: U32,
+    pub reserved: U32,
+    pub prefix: [u8; 16],
 }
 
-layout! {
-    pub struct PrefixBody {
-        prefix_len: u8,
-        flags: u8,
-        valid_lifetime: u32 be,
-        preferred_lifetime: u32 be,
-        reserved: u32 be,
-        prefix: [u8; 16],
-    }
+/// The MTU body (RFC 4861 section 4.6.4).
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct MtuBody {
+    pub reserved: U16,
+    pub mtu: U32,
 }
 
-layout! {
-    pub struct MtuBody {
-        reserved: u16 be,
-        mtu: u32 be,
-    }
-}
-
-layout! {
-    pub struct RedirectBody {
-        reserved: u16 be,
-        reserved_more: u32 be,
-    }
+/// The Redirected Header body before the packet (RFC 4861 section 4.6.3).
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct RedirectBody {
+    pub reserved: U16,
+    pub reserved_more: U32,
 }
 
 /// The longest fixed part of an option body: Prefix Information's 30
@@ -144,23 +151,23 @@ fn prefix(wire: &PrefixBody, sending: bool) -> Result<NdOption, Error> {
         prefix_len: wire.prefix_len,
         on_link: wire.flags & 0x80 != 0,
         autonomous: wire.flags & 0x40 != 0,
-        valid_lifetime: wire.valid_lifetime,
-        preferred_lifetime: wire.preferred_lifetime,
+        valid_lifetime: wire.valid_lifetime.get(),
+        preferred_lifetime: wire.preferred_lifetime.get(),
         prefix: u128::from_be_bytes(wire.prefix),
     }))
 }
 
 #[inline]
 fn mtu(wire: &MtuBody, sending: bool) -> Result<NdOption, Error> {
-    if sending && wire.reserved != 0 {
+    if sending && wire.reserved.get() != 0 {
         return Err(Error::Reserved);
     }
-    Ok(NdOption::Mtu(wire.mtu))
+    Ok(NdOption::Mtu(wire.mtu.get()))
 }
 
 #[inline]
 fn redirect(wire: &RedirectBody, sending: bool) -> Result<(), Error> {
-    if sending && ((wire.reserved != 0) || wire.reserved_more != 0) {
+    if sending && ((wire.reserved.get() != 0) || wire.reserved_more.get() != 0) {
         return Err(Error::Reserved);
     }
     Ok(())
@@ -177,27 +184,29 @@ pub(super) fn whole(
     sending: bool,
 ) -> Option<Result<NdOption, Error>> {
     match option {
-        NdOption::SourceLinkLayer(_) | NdOption::TargetLinkLayer(_) => match LinkBody::read(body) {
-            Some((wire, _)) => Some(Ok(link(
-                matches!(option, NdOption::SourceLinkLayer(_)),
-                &wire,
-            ))),
-            None => None,
+        NdOption::SourceLinkLayer(_) | NdOption::TargetLinkLayer(_) => {
+            match LinkBody::read_from_prefix(body) {
+                Ok((wire, _)) => Some(Ok(link(
+                    matches!(option, NdOption::SourceLinkLayer(_)),
+                    &wire,
+                ))),
+                Err(_) => None,
+            }
+        }
+        NdOption::PrefixInformation(_) => match PrefixBody::read_from_prefix(body) {
+            Ok((wire, _)) => Some(prefix(&wire, sending)),
+            Err(_) => None,
         },
-        NdOption::PrefixInformation(_) => match PrefixBody::read(body) {
-            Some((wire, _)) => Some(prefix(&wire, sending)),
-            None => None,
+        NdOption::Mtu(_) => match MtuBody::read_from_prefix(body) {
+            Ok((wire, _)) => Some(mtu(&wire, sending)),
+            Err(_) => None,
         },
-        NdOption::Mtu(_) => match MtuBody::read(body) {
-            Some((wire, _)) => Some(mtu(&wire, sending)),
-            None => None,
-        },
-        NdOption::RedirectedHeader(_) => match RedirectBody::read(body) {
-            Some((wire, _)) => Some(match redirect(&wire, sending) {
+        NdOption::RedirectedHeader(_) => match RedirectBody::read_from_prefix(body) {
+            Ok((wire, _)) => Some(match redirect(&wire, sending) {
                 Ok(()) => Ok(option),
                 Err(error) => Err(error),
             }),
-            None => None,
+            Err(_) => None,
         },
         NdOption::Unknown { .. } => Some(Ok(option)),
     }
@@ -208,7 +217,7 @@ pub(super) fn whole(
 /// prefix bit after the Prefix Length zero, and a Preferred Lifetime no
 /// greater than the Valid Lifetime (section 6.2.1 AdvPreferredLifetime).
 fn sent_prefix(wire: &PrefixBody) -> Result<(), Error> {
-    if (wire.flags & 0x3f != 0) || wire.reserved != 0 {
+    if (wire.flags & 0x3f != 0) || wire.reserved.get() != 0 {
         return Err(Error::Reserved);
     }
     if wire.prefix_len > 128 {
@@ -220,24 +229,14 @@ fn sent_prefix(wire: &PrefixBody) -> Result<(), Error> {
             return Err(Error::PrefixBits);
         }
     }
-    if wire.preferred_lifetime > wire.valid_lifetime {
+    if wire.preferred_lifetime.get() > wire.valid_lifetime.get() {
         return Err(Error::PreferredLifetime);
     }
     Ok(())
 }
 
-pub(super) fn emitter<T: Layout<'static, Error = Flaw>>(
-    value: &T::Value,
-) -> Result<T::Emitter, Error> {
-    match T::emitter(value, &[]) {
-        Ok(emitter) => Ok(emitter),
-        Err(_) => Err(Error::Length),
-    }
-}
-
-pub(super) fn header(
-    tag: u8,
-    units: u8,
-) -> Result<<OptionHeader as Layout<'static>>::Emitter, Error> {
-    emitter::<OptionHeader>(&OptionHeader { kind: tag, units })
+/// The type and length octets that start an option.
+#[inline]
+pub(super) const fn header(kind: u8, units: u8) -> PutArray<2> {
+    PutArray::new([kind, units])
 }

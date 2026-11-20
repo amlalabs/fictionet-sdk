@@ -70,553 +70,14 @@ def ndp.PutMessage.new
           let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
           match cf2 with
           | core.ops.control_flow.ControlFlow.Continue val =>
-            let (length, done1) := val
-            if done1
-            then
-              let i := Slice.len options
-              let i1 ← ndp.MAX_MESSAGE
-              let i2 ← i1 - length
-              if i > i2
-              then ok (core.result.Result.Err ndp.Error.Length)
-              else
-                let i3 := Slice.len options
-                let o ← lift (Usize.checked_add length i3)
-                let r3 ← core.option.Option.ok_or o ndp.Error.Length
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  let sum ← ndp.checksum envelope
-                  let b1 := to_slice_mut_back s1
-                  let s2 ← lift (Array.to_slice b1)
-                  let o1 ←
-                    core.slice.Slice.get
-                      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s2
-                      { «end» := length }
-                  let r4 ← core.option.Option.ok_or o1 ndp.Error.Length
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    let (_, sum1) ←
-                      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-                        sum val2
-                    let r5 ← ndp.MessageRawReceiver.raw envelope
-                    let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                    match cf5 with
-                    | core.ops.control_flow.ControlFlow.Continue val3 =>
-                      let (r6, parser, _) ←
-                        fictionet_codec.view.read
-                          (ndp.Message.Insts.Fictionet_codecParseParseEventError
-                          ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
-                          ndp.Ignore.Insts.Fictionet_codecViewView
-                          {
-                            val3
-                              with
-                              sum := sum1,
-                              total := length,
-                              header := ndp.Header.RouterSolicitation,
-                              header_done := true,
-                              sending := true
-                          } options 0#usize ()
-                      let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                      match cf6 with
-                      | core.ops.control_flow.ControlFlow.Continue _ =>
-                        let r7 ← ndp.checksum_value parser.sum val1
-                        let cf7 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r7
-                        match cf7 with
-                        | core.ops.control_flow.ControlFlow.Continue val4 =>
-                          let (s3, to_slice_mut_back1) ←
-                            lift (Array.to_slice_mut b1)
-                          let (r8, s4) ←
-                            ndp.fixed.emit ndp.Header.RouterSolicitation val4
-                              s3
-                          let cf8 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r8
-                          match cf8 with
-                          | core.ops.control_flow.ControlFlow.Continue _ =>
-                            let b2 := to_slice_mut_back1 s4
-                            let pb ←
-                              fictionet_codec.emit.PutBytes.new options
-                            ok (core.result.Result.Ok
-                              {
-                                header := b2,
-                                length,
-                                «at» := 0#usize,
-                                options := pb
-                              })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              ndp.PutMessage (core.convert.FromSame ndp.Error)
-                              residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            ndp.PutMessage (core.convert.FromSame ndp.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          ndp.PutMessage (core.convert.FromSame ndp.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        ndp.PutMessage (core.convert.FromSame ndp.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-            else ok (core.result.Result.Err ndp.Error.Length)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-        | ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
-          let b := Array.repeat 40#usize 0#u8
-          let (s, to_slice_mut_back) ← lift (Array.to_slice_mut b)
-          let (r2, s1) ← ndp.fixed.emit header 0#u16 s
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let (length, done1) := val
-            if done1
-            then
-              let i := Slice.len options
-              let i1 ← ndp.MAX_MESSAGE
-              let i2 ← i1 - length
-              if i > i2
-              then ok (core.result.Result.Err ndp.Error.Length)
-              else
-                let i3 := Slice.len options
-                let o ← lift (Usize.checked_add length i3)
-                let r3 ← core.option.Option.ok_or o ndp.Error.Length
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  let sum ← ndp.checksum envelope
-                  let b1 := to_slice_mut_back s1
-                  let s2 ← lift (Array.to_slice b1)
-                  let o1 ←
-                    core.slice.Slice.get
-                      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s2
-                      { «end» := length }
-                  let r4 ← core.option.Option.ok_or o1 ndp.Error.Length
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    let (_, sum1) ←
-                      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-                        sum val2
-                    let r5 ← ndp.MessageRawReceiver.raw envelope
-                    let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                    match cf5 with
-                    | core.ops.control_flow.ControlFlow.Continue val3 =>
-                      let (r6, parser, _) ←
-                        fictionet_codec.view.read
-                          (ndp.Message.Insts.Fictionet_codecParseParseEventError
-                          ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
-                          ndp.Ignore.Insts.Fictionet_codecViewView
-                          {
-                            val3
-                              with
-                              sum := sum1,
-                              total := length,
-                              header,
-                              header_done := true,
-                              sending := true
-                          } options 0#usize ()
-                      let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                      match cf6 with
-                      | core.ops.control_flow.ControlFlow.Continue _ =>
-                        let r7 ← ndp.checksum_value parser.sum val1
-                        let cf7 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r7
-                        match cf7 with
-                        | core.ops.control_flow.ControlFlow.Continue val4 =>
-                          let (s3, to_slice_mut_back1) ←
-                            lift (Array.to_slice_mut b1)
-                          let (r8, s4) ← ndp.fixed.emit header val4 s3
-                          let cf8 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r8
-                          match cf8 with
-                          | core.ops.control_flow.ControlFlow.Continue _ =>
-                            let b2 := to_slice_mut_back1 s4
-                            let pb ←
-                              fictionet_codec.emit.PutBytes.new options
-                            ok (core.result.Result.Ok
-                              {
-                                header := b2,
-                                length,
-                                «at» := 0#usize,
-                                options := pb
-                              })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              ndp.PutMessage (core.convert.FromSame ndp.Error)
-                              residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            ndp.PutMessage (core.convert.FromSame ndp.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          ndp.PutMessage (core.convert.FromSame ndp.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        ndp.PutMessage (core.convert.FromSame ndp.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-            else ok (core.result.Result.Err ndp.Error.Length)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-        | ndp.Header.NeighborSolicitation target =>
-          let i ← lift (target &&& 16777215#u128)
-          let wanted ←
-            lift (338963523518870617245727861372719464448#u128 ||| i)
-          if envelope.destination != wanted
-          then ok (core.result.Result.Err ndp.Error.Destination)
-          else
-            let b := Array.repeat 40#usize 0#u8
-            let (s, to_slice_mut_back) ← lift (Array.to_slice_mut b)
-            let (r2, s1) ← ndp.fixed.emit header 0#u16 s
-            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let (length, done1) := val
-              if done1
-              then
-                let i1 := Slice.len options
-                let i2 ← ndp.MAX_MESSAGE
-                let i3 ← i2 - length
-                if i1 > i3
-                then ok (core.result.Result.Err ndp.Error.Length)
-                else
-                  let i4 := Slice.len options
-                  let o ← lift (Usize.checked_add length i4)
-                  let r3 ← core.option.Option.ok_or o ndp.Error.Length
-                  let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                  match cf3 with
-                  | core.ops.control_flow.ControlFlow.Continue val1 =>
-                    let sum ← ndp.checksum envelope
-                    let b1 := to_slice_mut_back s1
-                    let s2 ← lift (Array.to_slice b1)
-                    let o1 ←
-                      core.slice.Slice.get
-                        (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8)
-                        s2 { «end» := length }
-                    let r4 ← core.option.Option.ok_or o1 ndp.Error.Length
-                    let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                    match cf4 with
-                    | core.ops.control_flow.ControlFlow.Continue val2 =>
-                      let (_, sum1) ←
-                        fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-                          sum val2
-                      let r5 ← ndp.MessageRawReceiver.raw envelope
-                      let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                      match cf5 with
-                      | core.ops.control_flow.ControlFlow.Continue val3 =>
-                        let (r6, parser, _) ←
-                          fictionet_codec.view.read
-                            (ndp.Message.Insts.Fictionet_codecParseParseEventError
-                            ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
-                            ndp.Ignore.Insts.Fictionet_codecViewView
-                            {
-                              val3
-                                with
-                                sum := sum1,
-                                total := length,
-                                header,
-                                header_done := true,
-                                sending := true
-                            } options 0#usize ()
-                        let cf6 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r6
-                        match cf6 with
-                        | core.ops.control_flow.ControlFlow.Continue _ =>
-                          let r7 ← ndp.checksum_value parser.sum val1
-                          let cf7 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r7
-                          match cf7 with
-                          | core.ops.control_flow.ControlFlow.Continue val4 =>
-                            let (s3, to_slice_mut_back1) ←
-                              lift (Array.to_slice_mut b1)
-                            let (r8, s4) ← ndp.fixed.emit header val4 s3
-                            let cf8 ←
-                              core.result.Result.Insts.CoreOpsTry.branch r8
-                            match cf8 with
-                            | core.ops.control_flow.ControlFlow.Continue _ =>
-                              let b2 := to_slice_mut_back1 s4
-                              let pb ←
-                                fictionet_codec.emit.PutBytes.new options
-                              ok (core.result.Result.Ok
-                                {
-                                  header := b2,
-                                  length,
-                                  «at» := 0#usize,
-                                  options := pb
-                                })
-                            | core.ops.control_flow.ControlFlow.Break residual
-                              =>
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                                ndp.PutMessage (core.convert.FromSame
-                                ndp.Error) residual
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              ndp.PutMessage (core.convert.FromSame ndp.Error)
-                              residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            ndp.PutMessage (core.convert.FromSame ndp.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          ndp.PutMessage (core.convert.FromSame ndp.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        ndp.PutMessage (core.convert.FromSame ndp.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-              else ok (core.result.Result.Err ndp.Error.Length)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-        | ndp.Header.NeighborAdvertisement _ _ _ _ =>
-          let b := Array.repeat 40#usize 0#u8
-          let (s, to_slice_mut_back) ← lift (Array.to_slice_mut b)
-          let (r2, s1) ← ndp.fixed.emit header 0#u16 s
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let (length, done1) := val
-            if done1
-            then
-              let i := Slice.len options
-              let i1 ← ndp.MAX_MESSAGE
-              let i2 ← i1 - length
-              if i > i2
-              then ok (core.result.Result.Err ndp.Error.Length)
-              else
-                let i3 := Slice.len options
-                let o ← lift (Usize.checked_add length i3)
-                let r3 ← core.option.Option.ok_or o ndp.Error.Length
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  let sum ← ndp.checksum envelope
-                  let b1 := to_slice_mut_back s1
-                  let s2 ← lift (Array.to_slice b1)
-                  let o1 ←
-                    core.slice.Slice.get
-                      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s2
-                      { «end» := length }
-                  let r4 ← core.option.Option.ok_or o1 ndp.Error.Length
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    let (_, sum1) ←
-                      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-                        sum val2
-                    let r5 ← ndp.MessageRawReceiver.raw envelope
-                    let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                    match cf5 with
-                    | core.ops.control_flow.ControlFlow.Continue val3 =>
-                      let (r6, parser, _) ←
-                        fictionet_codec.view.read
-                          (ndp.Message.Insts.Fictionet_codecParseParseEventError
-                          ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
-                          ndp.Ignore.Insts.Fictionet_codecViewView
-                          {
-                            val3
-                              with
-                              sum := sum1,
-                              total := length,
-                              header,
-                              header_done := true,
-                              sending := true
-                          } options 0#usize ()
-                      let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                      match cf6 with
-                      | core.ops.control_flow.ControlFlow.Continue _ =>
-                        let r7 ← ndp.checksum_value parser.sum val1
-                        let cf7 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r7
-                        match cf7 with
-                        | core.ops.control_flow.ControlFlow.Continue val4 =>
-                          let (s3, to_slice_mut_back1) ←
-                            lift (Array.to_slice_mut b1)
-                          let (r8, s4) ← ndp.fixed.emit header val4 s3
-                          let cf8 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r8
-                          match cf8 with
-                          | core.ops.control_flow.ControlFlow.Continue _ =>
-                            let b2 := to_slice_mut_back1 s4
-                            let pb ←
-                              fictionet_codec.emit.PutBytes.new options
-                            ok (core.result.Result.Ok
-                              {
-                                header := b2,
-                                length,
-                                «at» := 0#usize,
-                                options := pb
-                              })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              ndp.PutMessage (core.convert.FromSame ndp.Error)
-                              residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            ndp.PutMessage (core.convert.FromSame ndp.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          ndp.PutMessage (core.convert.FromSame ndp.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        ndp.PutMessage (core.convert.FromSame ndp.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-            else ok (core.result.Result.Err ndp.Error.Length)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-        | ndp.Header.Redirect _ _ =>
-          let b := Array.repeat 40#usize 0#u8
-          let (s, to_slice_mut_back) ← lift (Array.to_slice_mut b)
-          let (r2, s1) ← ndp.fixed.emit header 0#u16 s
-          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-          match cf2 with
-          | core.ops.control_flow.ControlFlow.Continue val =>
-            let (length, done1) := val
-            if done1
-            then
-              let i := Slice.len options
-              let i1 ← ndp.MAX_MESSAGE
-              let i2 ← i1 - length
-              if i > i2
-              then ok (core.result.Result.Err ndp.Error.Length)
-              else
-                let i3 := Slice.len options
-                let o ← lift (Usize.checked_add length i3)
-                let r3 ← core.option.Option.ok_or o ndp.Error.Length
-                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
-                match cf3 with
-                | core.ops.control_flow.ControlFlow.Continue val1 =>
-                  let sum ← ndp.checksum envelope
-                  let b1 := to_slice_mut_back s1
-                  let s2 ← lift (Array.to_slice b1)
-                  let o1 ←
-                    core.slice.Slice.get
-                      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s2
-                      { «end» := length }
-                  let r4 ← core.option.Option.ok_or o1 ndp.Error.Length
-                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
-                  match cf4 with
-                  | core.ops.control_flow.ControlFlow.Continue val2 =>
-                    let (_, sum1) ←
-                      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
-                        sum val2
-                    let r5 ← ndp.MessageRawReceiver.raw envelope
-                    let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
-                    match cf5 with
-                    | core.ops.control_flow.ControlFlow.Continue val3 =>
-                      let (r6, parser, _) ←
-                        fictionet_codec.view.read
-                          (ndp.Message.Insts.Fictionet_codecParseParseEventError
-                          ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
-                          ndp.Ignore.Insts.Fictionet_codecViewView
-                          {
-                            val3
-                              with
-                              sum := sum1,
-                              total := length,
-                              header,
-                              header_done := true,
-                              sending := true
-                          } options 0#usize ()
-                      let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
-                      match cf6 with
-                      | core.ops.control_flow.ControlFlow.Continue _ =>
-                        let r7 ← ndp.checksum_value parser.sum val1
-                        let cf7 ←
-                          core.result.Result.Insts.CoreOpsTry.branch r7
-                        match cf7 with
-                        | core.ops.control_flow.ControlFlow.Continue val4 =>
-                          let (s3, to_slice_mut_back1) ←
-                            lift (Array.to_slice_mut b1)
-                          let (r8, s4) ← ndp.fixed.emit header val4 s3
-                          let cf8 ←
-                            core.result.Result.Insts.CoreOpsTry.branch r8
-                          match cf8 with
-                          | core.ops.control_flow.ControlFlow.Continue _ =>
-                            let b2 := to_slice_mut_back1 s4
-                            let pb ←
-                              fictionet_codec.emit.PutBytes.new options
-                            ok (core.result.Result.Ok
-                              {
-                                header := b2,
-                                length,
-                                «at» := 0#usize,
-                                options := pb
-                              })
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                              ndp.PutMessage (core.convert.FromSame ndp.Error)
-                              residual
-                        | core.ops.control_flow.ControlFlow.Break residual =>
-                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                            ndp.PutMessage (core.convert.FromSame ndp.Error)
-                            residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                          ndp.PutMessage (core.convert.FromSame ndp.Error)
-                          residual
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                        ndp.PutMessage (core.convert.FromSame ndp.Error)
-                        residual
-                  | core.ops.control_flow.ControlFlow.Break residual =>
-                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                      ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-                    ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-            else ok (core.result.Result.Err ndp.Error.Length)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-              ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-      else
-        let b := Array.repeat 40#usize 0#u8
-        let (s, to_slice_mut_back) ← lift (Array.to_slice_mut b)
-        let (r2, s1) ← ndp.fixed.emit header 0#u16 s
-        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let (length, done1) := val
-          if done1
-          then
             let i := Slice.len options
             let i1 ← ndp.MAX_MESSAGE
-            let i2 ← i1 - length
+            let i2 ← i1 - val
             if i > i2
             then ok (core.result.Result.Err ndp.Error.Length)
             else
               let i3 := Slice.len options
-              let o ← lift (Usize.checked_add length i3)
+              let o ← lift (Usize.checked_add val i3)
               let r3 ← core.option.Option.ok_or o ndp.Error.Length
               let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
               match cf3 with
@@ -627,7 +88,7 @@ def ndp.PutMessage.new
                 let o1 ←
                   core.slice.Slice.get
                     (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s2
-                    { «end» := length }
+                    { «end» := val }
                 let r4 ← core.option.Option.ok_or o1 ndp.Error.Length
                 let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
                 match cf4 with
@@ -648,8 +109,8 @@ def ndp.PutMessage.new
                           val3
                             with
                             sum := sum1,
-                            total := length,
-                            header,
+                            total := val,
+                            header := ndp.Header.RouterSolicitation,
                             header_done := true,
                             sending := true
                         } options 0#usize ()
@@ -662,7 +123,8 @@ def ndp.PutMessage.new
                       | core.ops.control_flow.ControlFlow.Continue val4 =>
                         let (s3, to_slice_mut_back1) ←
                           lift (Array.to_slice_mut b1)
-                        let (r8, s4) ← ndp.fixed.emit header val4 s3
+                        let (r8, s4) ←
+                          ndp.fixed.emit ndp.Header.RouterSolicitation val4 s3
                         let cf8 ←
                           core.result.Result.Insts.CoreOpsTry.branch r8
                         match cf8 with
@@ -672,7 +134,7 @@ def ndp.PutMessage.new
                           ok (core.result.Result.Ok
                             {
                               header := b2,
-                              length,
+                              length := val,
                               «at» := 0#usize,
                               options := pb
                             })
@@ -697,7 +159,503 @@ def ndp.PutMessage.new
               | core.ops.control_flow.ControlFlow.Break residual =>
                 core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
                   ndp.PutMessage (core.convert.FromSame ndp.Error) residual
-          else ok (core.result.Result.Err ndp.Error.Length)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+        | ndp.Header.RouterAdvertisement _ _ _ _ _ _ =>
+          let b := Array.repeat 40#usize 0#u8
+          let (s, to_slice_mut_back) ← lift (Array.to_slice_mut b)
+          let (r2, s1) ← ndp.fixed.emit header 0#u16 s
+          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            let i := Slice.len options
+            let i1 ← ndp.MAX_MESSAGE
+            let i2 ← i1 - val
+            if i > i2
+            then ok (core.result.Result.Err ndp.Error.Length)
+            else
+              let i3 := Slice.len options
+              let o ← lift (Usize.checked_add val i3)
+              let r3 ← core.option.Option.ok_or o ndp.Error.Length
+              let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+              match cf3 with
+              | core.ops.control_flow.ControlFlow.Continue val1 =>
+                let sum ← ndp.checksum envelope
+                let b1 := to_slice_mut_back s1
+                let s2 ← lift (Array.to_slice b1)
+                let o1 ←
+                  core.slice.Slice.get
+                    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s2
+                    { «end» := val }
+                let r4 ← core.option.Option.ok_or o1 ndp.Error.Length
+                let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+                match cf4 with
+                | core.ops.control_flow.ControlFlow.Continue val2 =>
+                  let (_, sum1) ←
+                    fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+                      sum val2
+                  let r5 ← ndp.MessageRawReceiver.raw envelope
+                  let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+                  match cf5 with
+                  | core.ops.control_flow.ControlFlow.Continue val3 =>
+                    let (r6, parser, _) ←
+                      fictionet_codec.view.read
+                        (ndp.Message.Insts.Fictionet_codecParseParseEventError
+                        ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
+                        ndp.Ignore.Insts.Fictionet_codecViewView
+                        {
+                          val3
+                            with
+                            sum := sum1,
+                            total := val,
+                            header,
+                            header_done := true,
+                            sending := true
+                        } options 0#usize ()
+                    let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
+                    match cf6 with
+                    | core.ops.control_flow.ControlFlow.Continue _ =>
+                      let r7 ← ndp.checksum_value parser.sum val1
+                      let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
+                      match cf7 with
+                      | core.ops.control_flow.ControlFlow.Continue val4 =>
+                        let (s3, to_slice_mut_back1) ←
+                          lift (Array.to_slice_mut b1)
+                        let (r8, s4) ← ndp.fixed.emit header val4 s3
+                        let cf8 ←
+                          core.result.Result.Insts.CoreOpsTry.branch r8
+                        match cf8 with
+                        | core.ops.control_flow.ControlFlow.Continue _ =>
+                          let b2 := to_slice_mut_back1 s4
+                          let pb ← fictionet_codec.emit.PutBytes.new options
+                          ok (core.result.Result.Ok
+                            {
+                              header := b2,
+                              length := val,
+                              «at» := 0#usize,
+                              options := pb
+                            })
+                        | core.ops.control_flow.ControlFlow.Break residual =>
+                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                            ndp.PutMessage (core.convert.FromSame ndp.Error)
+                            residual
+                      | core.ops.control_flow.ControlFlow.Break residual =>
+                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                          ndp.PutMessage (core.convert.FromSame ndp.Error)
+                          residual
+                    | core.ops.control_flow.ControlFlow.Break residual =>
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        ndp.PutMessage (core.convert.FromSame ndp.Error)
+                        residual
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+        | ndp.Header.NeighborSolicitation target =>
+          let i ← lift (target &&& 16777215#u128)
+          let wanted ←
+            lift (338963523518870617245727861372719464448#u128 ||| i)
+          if envelope.destination != wanted
+          then ok (core.result.Result.Err ndp.Error.Destination)
+          else
+            let b := Array.repeat 40#usize 0#u8
+            let (s, to_slice_mut_back) ← lift (Array.to_slice_mut b)
+            let (r2, s1) ← ndp.fixed.emit header 0#u16 s
+            let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+            match cf2 with
+            | core.ops.control_flow.ControlFlow.Continue val =>
+              let i1 := Slice.len options
+              let i2 ← ndp.MAX_MESSAGE
+              let i3 ← i2 - val
+              if i1 > i3
+              then ok (core.result.Result.Err ndp.Error.Length)
+              else
+                let i4 := Slice.len options
+                let o ← lift (Usize.checked_add val i4)
+                let r3 ← core.option.Option.ok_or o ndp.Error.Length
+                let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+                match cf3 with
+                | core.ops.control_flow.ControlFlow.Continue val1 =>
+                  let sum ← ndp.checksum envelope
+                  let b1 := to_slice_mut_back s1
+                  let s2 ← lift (Array.to_slice b1)
+                  let o1 ←
+                    core.slice.Slice.get
+                      (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s2
+                      { «end» := val }
+                  let r4 ← core.option.Option.ok_or o1 ndp.Error.Length
+                  let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+                  match cf4 with
+                  | core.ops.control_flow.ControlFlow.Continue val2 =>
+                    let (_, sum1) ←
+                      fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+                        sum val2
+                    let r5 ← ndp.MessageRawReceiver.raw envelope
+                    let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+                    match cf5 with
+                    | core.ops.control_flow.ControlFlow.Continue val3 =>
+                      let (r6, parser, _) ←
+                        fictionet_codec.view.read
+                          (ndp.Message.Insts.Fictionet_codecParseParseEventError
+                          ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
+                          ndp.Ignore.Insts.Fictionet_codecViewView
+                          {
+                            val3
+                              with
+                              sum := sum1,
+                              total := val,
+                              header,
+                              header_done := true,
+                              sending := true
+                          } options 0#usize ()
+                      let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
+                      match cf6 with
+                      | core.ops.control_flow.ControlFlow.Continue _ =>
+                        let r7 ← ndp.checksum_value parser.sum val1
+                        let cf7 ←
+                          core.result.Result.Insts.CoreOpsTry.branch r7
+                        match cf7 with
+                        | core.ops.control_flow.ControlFlow.Continue val4 =>
+                          let (s3, to_slice_mut_back1) ←
+                            lift (Array.to_slice_mut b1)
+                          let (r8, s4) ← ndp.fixed.emit header val4 s3
+                          let cf8 ←
+                            core.result.Result.Insts.CoreOpsTry.branch r8
+                          match cf8 with
+                          | core.ops.control_flow.ControlFlow.Continue _ =>
+                            let b2 := to_slice_mut_back1 s4
+                            let pb ←
+                              fictionet_codec.emit.PutBytes.new options
+                            ok (core.result.Result.Ok
+                              {
+                                header := b2,
+                                length := val,
+                                «at» := 0#usize,
+                                options := pb
+                              })
+                          | core.ops.control_flow.ControlFlow.Break residual =>
+                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                              ndp.PutMessage (core.convert.FromSame ndp.Error)
+                              residual
+                        | core.ops.control_flow.ControlFlow.Break residual =>
+                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                            ndp.PutMessage (core.convert.FromSame ndp.Error)
+                            residual
+                      | core.ops.control_flow.ControlFlow.Break residual =>
+                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                          ndp.PutMessage (core.convert.FromSame ndp.Error)
+                          residual
+                    | core.ops.control_flow.ControlFlow.Break residual =>
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        ndp.PutMessage (core.convert.FromSame ndp.Error)
+                        residual
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+        | ndp.Header.NeighborAdvertisement _ _ _ _ =>
+          let b := Array.repeat 40#usize 0#u8
+          let (s, to_slice_mut_back) ← lift (Array.to_slice_mut b)
+          let (r2, s1) ← ndp.fixed.emit header 0#u16 s
+          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            let i := Slice.len options
+            let i1 ← ndp.MAX_MESSAGE
+            let i2 ← i1 - val
+            if i > i2
+            then ok (core.result.Result.Err ndp.Error.Length)
+            else
+              let i3 := Slice.len options
+              let o ← lift (Usize.checked_add val i3)
+              let r3 ← core.option.Option.ok_or o ndp.Error.Length
+              let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+              match cf3 with
+              | core.ops.control_flow.ControlFlow.Continue val1 =>
+                let sum ← ndp.checksum envelope
+                let b1 := to_slice_mut_back s1
+                let s2 ← lift (Array.to_slice b1)
+                let o1 ←
+                  core.slice.Slice.get
+                    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s2
+                    { «end» := val }
+                let r4 ← core.option.Option.ok_or o1 ndp.Error.Length
+                let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+                match cf4 with
+                | core.ops.control_flow.ControlFlow.Continue val2 =>
+                  let (_, sum1) ←
+                    fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+                      sum val2
+                  let r5 ← ndp.MessageRawReceiver.raw envelope
+                  let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+                  match cf5 with
+                  | core.ops.control_flow.ControlFlow.Continue val3 =>
+                    let (r6, parser, _) ←
+                      fictionet_codec.view.read
+                        (ndp.Message.Insts.Fictionet_codecParseParseEventError
+                        ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
+                        ndp.Ignore.Insts.Fictionet_codecViewView
+                        {
+                          val3
+                            with
+                            sum := sum1,
+                            total := val,
+                            header,
+                            header_done := true,
+                            sending := true
+                        } options 0#usize ()
+                    let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
+                    match cf6 with
+                    | core.ops.control_flow.ControlFlow.Continue _ =>
+                      let r7 ← ndp.checksum_value parser.sum val1
+                      let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
+                      match cf7 with
+                      | core.ops.control_flow.ControlFlow.Continue val4 =>
+                        let (s3, to_slice_mut_back1) ←
+                          lift (Array.to_slice_mut b1)
+                        let (r8, s4) ← ndp.fixed.emit header val4 s3
+                        let cf8 ←
+                          core.result.Result.Insts.CoreOpsTry.branch r8
+                        match cf8 with
+                        | core.ops.control_flow.ControlFlow.Continue _ =>
+                          let b2 := to_slice_mut_back1 s4
+                          let pb ← fictionet_codec.emit.PutBytes.new options
+                          ok (core.result.Result.Ok
+                            {
+                              header := b2,
+                              length := val,
+                              «at» := 0#usize,
+                              options := pb
+                            })
+                        | core.ops.control_flow.ControlFlow.Break residual =>
+                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                            ndp.PutMessage (core.convert.FromSame ndp.Error)
+                            residual
+                      | core.ops.control_flow.ControlFlow.Break residual =>
+                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                          ndp.PutMessage (core.convert.FromSame ndp.Error)
+                          residual
+                    | core.ops.control_flow.ControlFlow.Break residual =>
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        ndp.PutMessage (core.convert.FromSame ndp.Error)
+                        residual
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+        | ndp.Header.Redirect _ _ =>
+          let b := Array.repeat 40#usize 0#u8
+          let (s, to_slice_mut_back) ← lift (Array.to_slice_mut b)
+          let (r2, s1) ← ndp.fixed.emit header 0#u16 s
+          let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+          match cf2 with
+          | core.ops.control_flow.ControlFlow.Continue val =>
+            let i := Slice.len options
+            let i1 ← ndp.MAX_MESSAGE
+            let i2 ← i1 - val
+            if i > i2
+            then ok (core.result.Result.Err ndp.Error.Length)
+            else
+              let i3 := Slice.len options
+              let o ← lift (Usize.checked_add val i3)
+              let r3 ← core.option.Option.ok_or o ndp.Error.Length
+              let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+              match cf3 with
+              | core.ops.control_flow.ControlFlow.Continue val1 =>
+                let sum ← ndp.checksum envelope
+                let b1 := to_slice_mut_back s1
+                let s2 ← lift (Array.to_slice b1)
+                let o1 ←
+                  core.slice.Slice.get
+                    (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s2
+                    { «end» := val }
+                let r4 ← core.option.Option.ok_or o1 ndp.Error.Length
+                let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+                match cf4 with
+                | core.ops.control_flow.ControlFlow.Continue val2 =>
+                  let (_, sum1) ←
+                    fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+                      sum val2
+                  let r5 ← ndp.MessageRawReceiver.raw envelope
+                  let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+                  match cf5 with
+                  | core.ops.control_flow.ControlFlow.Continue val3 =>
+                    let (r6, parser, _) ←
+                      fictionet_codec.view.read
+                        (ndp.Message.Insts.Fictionet_codecParseParseEventError
+                        ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
+                        ndp.Ignore.Insts.Fictionet_codecViewView
+                        {
+                          val3
+                            with
+                            sum := sum1,
+                            total := val,
+                            header,
+                            header_done := true,
+                            sending := true
+                        } options 0#usize ()
+                    let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
+                    match cf6 with
+                    | core.ops.control_flow.ControlFlow.Continue _ =>
+                      let r7 ← ndp.checksum_value parser.sum val1
+                      let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
+                      match cf7 with
+                      | core.ops.control_flow.ControlFlow.Continue val4 =>
+                        let (s3, to_slice_mut_back1) ←
+                          lift (Array.to_slice_mut b1)
+                        let (r8, s4) ← ndp.fixed.emit header val4 s3
+                        let cf8 ←
+                          core.result.Result.Insts.CoreOpsTry.branch r8
+                        match cf8 with
+                        | core.ops.control_flow.ControlFlow.Continue _ =>
+                          let b2 := to_slice_mut_back1 s4
+                          let pb ← fictionet_codec.emit.PutBytes.new options
+                          ok (core.result.Result.Ok
+                            {
+                              header := b2,
+                              length := val,
+                              «at» := 0#usize,
+                              options := pb
+                            })
+                        | core.ops.control_flow.ControlFlow.Break residual =>
+                          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                            ndp.PutMessage (core.convert.FromSame ndp.Error)
+                            residual
+                      | core.ops.control_flow.ControlFlow.Break residual =>
+                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                          ndp.PutMessage (core.convert.FromSame ndp.Error)
+                          residual
+                    | core.ops.control_flow.ControlFlow.Break residual =>
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        ndp.PutMessage (core.convert.FromSame ndp.Error)
+                        residual
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+              ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+      else
+        let b := Array.repeat 40#usize 0#u8
+        let (s, to_slice_mut_back) ← lift (Array.to_slice_mut b)
+        let (r2, s1) ← ndp.fixed.emit header 0#u16 s
+        let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val =>
+          let i := Slice.len options
+          let i1 ← ndp.MAX_MESSAGE
+          let i2 ← i1 - val
+          if i > i2
+          then ok (core.result.Result.Err ndp.Error.Length)
+          else
+            let i3 := Slice.len options
+            let o ← lift (Usize.checked_add val i3)
+            let r3 ← core.option.Option.ok_or o ndp.Error.Length
+            let cf3 ← core.result.Result.Insts.CoreOpsTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue val1 =>
+              let sum ← ndp.checksum envelope
+              let b1 := to_slice_mut_back s1
+              let s2 ← lift (Array.to_slice b1)
+              let o1 ←
+                core.slice.Slice.get
+                  (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) s2
+                  { «end» := val }
+              let r4 ← core.option.Option.ok_or o1 ndp.Error.Length
+              let cf4 ← core.result.Result.Insts.CoreOpsTry.branch r4
+              match cf4 with
+              | core.ops.control_flow.ControlFlow.Continue val2 =>
+                let (_, sum1) ←
+                  fictionet_codec.checksum.Internet.Insts.Fictionet_codecParseBytewise.run
+                    sum val2
+                let r5 ← ndp.MessageRawReceiver.raw envelope
+                let cf5 ← core.result.Result.Insts.CoreOpsTry.branch r5
+                match cf5 with
+                | core.ops.control_flow.ControlFlow.Continue val3 =>
+                  let (r6, parser, _) ←
+                    fictionet_codec.view.read
+                      (ndp.Message.Insts.Fictionet_codecParseParseEventError
+                      ndp.RawReceiver.Insts.Fictionet_proto_linkNdpReceiverView)
+                      ndp.Ignore.Insts.Fictionet_codecViewView
+                      {
+                        val3
+                          with
+                          sum := sum1,
+                          total := val,
+                          header,
+                          header_done := true,
+                          sending := true
+                      } options 0#usize ()
+                  let cf6 ← core.result.Result.Insts.CoreOpsTry.branch r6
+                  match cf6 with
+                  | core.ops.control_flow.ControlFlow.Continue _ =>
+                    let r7 ← ndp.checksum_value parser.sum val1
+                    let cf7 ← core.result.Result.Insts.CoreOpsTry.branch r7
+                    match cf7 with
+                    | core.ops.control_flow.ControlFlow.Continue val4 =>
+                      let (s3, to_slice_mut_back1) ←
+                        lift (Array.to_slice_mut b1)
+                      let (r8, s4) ← ndp.fixed.emit header val4 s3
+                      let cf8 ← core.result.Result.Insts.CoreOpsTry.branch r8
+                      match cf8 with
+                      | core.ops.control_flow.ControlFlow.Continue _ =>
+                        let b2 := to_slice_mut_back1 s4
+                        let pb ← fictionet_codec.emit.PutBytes.new options
+                        ok (core.result.Result.Ok
+                          {
+                            header := b2,
+                            length := val,
+                            «at» := 0#usize,
+                            options := pb
+                          })
+                      | core.ops.control_flow.ControlFlow.Break residual =>
+                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                          ndp.PutMessage (core.convert.FromSame ndp.Error)
+                          residual
+                    | core.ops.control_flow.ControlFlow.Break residual =>
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                        ndp.PutMessage (core.convert.FromSame ndp.Error)
+                        residual
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                      ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                    ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                  ndp.PutMessage (core.convert.FromSame ndp.Error) residual
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
+                ndp.PutMessage (core.convert.FromSame ndp.Error) residual
         | core.ops.control_flow.ControlFlow.Break residual =>
           core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             ndp.PutMessage (core.convert.FromSame ndp.Error) residual

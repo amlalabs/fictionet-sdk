@@ -2,21 +2,22 @@
 //! Decoding preserves the operation and returns address spans, excluding
 //! Ethernet padding. Encoding borrows the addresses and checks their lengths.
 
-use fictionet_codec::emit::{Emit, PutBytes};
-use fictionet_codec::layout;
-use fictionet_codec::parse::{Borrowed, Seq, Span};
-use fictionet_codec::{Fed, Layout};
-use fictionet_core::{Piece, SM, Source, Time};
+use fictionet_codec::emit::{Emit, PutArray, PutBytes};
+use fictionet_codec::parse::{Seq, Span};
+use fictionet_pz::network_endian::U16;
+use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
-layout! {
-    /// RFC 826's fixed fields, independent of address family and operation.
-    pub struct Header {
-        hardware: u16 be,
-        protocol: u16 be,
-        hardware_len: u8,
-        protocol_len: u8,
-        operation: u16 be,
-    }
+/// RFC 826's fixed fields, independent of address family and operation.
+#[derive(
+    FromBytes, IntoBytes, KnownLayout, Immutable, Unaligned, Clone, Copy, Debug, PartialEq, Eq,
+)]
+#[repr(C)]
+pub struct Header {
+    pub hardware: U16,
+    pub protocol: U16,
+    pub hardware_len: u8,
+    pub protocol_len: u8,
+    pub operation: U16,
 }
 
 /// Address positions in the input frame's client data. Padding after the
@@ -36,18 +37,11 @@ pub enum Error {
     Truncated,
 }
 
-/// Read the fixed fields using the shared layout driver.
+/// Read the fixed fields from the first 8 octets.
 fn header(bytes: &[u8]) -> Result<Header, Error> {
-    if bytes.len() < 8 {
-        return Err(Error::Truncated);
-    }
-    let mut parser = Header::parser();
-    parser.step(Time(0), &mut Piece::new(Borrowed(bytes)));
-    match parser.next() {
-        Some(Ok(Fed::Last(found))) => Ok(found),
-        Some(Ok(Fed::More(_))) => Err(Error::Truncated),
-        Some(Err(_)) => Err(Error::Truncated),
-        None => Err(Error::Truncated),
+    match Header::read_from_prefix(bytes) {
+        Ok((found, _)) => Ok(found),
+        Err(_) => Err(Error::Truncated),
     }
 }
 
@@ -113,18 +107,14 @@ pub fn encode<'a>(request: &Request<'a>) -> Option<impl Emit + 'a> {
         return None;
     }
     let fixed = Header {
-        hardware: request.hardware,
-        protocol: request.protocol,
+        hardware: U16::new(request.hardware),
+        protocol: U16::new(request.protocol),
         hardware_len: request.sender_hardware.len() as u8,
         protocol_len: request.sender_protocol.len() as u8,
-        operation: request.operation,
-    };
-    let emitter = match Header::emitter(&fixed, &[]) {
-        Ok(emitter) => emitter,
-        Err(_) => return None,
+        operation: U16::new(request.operation),
     };
     Some(Seq::new(
-        emitter,
+        PutArray::new(fixed.pz_write()),
         Seq::new(
             PutBytes::new(request.sender_hardware),
             Seq::new(
@@ -167,9 +157,9 @@ mod tests {
                     }
                     bytes.extend([0; 18]);
                     let found = decode(&bytes).expect("complete packet");
-                    assert_eq!(found.header.hardware, request.hardware);
-                    assert_eq!(found.header.protocol, request.protocol);
-                    assert_eq!(found.header.operation, operation);
+                    assert_eq!(found.header.hardware.get(), request.hardware);
+                    assert_eq!(found.header.protocol.get(), request.protocol);
+                    assert_eq!(found.header.operation.get(), operation);
                     assert_eq!(
                         found.sender_hardware.of(&bytes),
                         Some(request.sender_hardware)
@@ -243,7 +233,7 @@ mod tests {
                 let mut padded = bytes;
                 padded.extend([0; 16]);
                 let found = decode(&padded).expect("padding is excluded");
-                assert_eq!(found.header.operation, operation);
+                assert_eq!(found.header.operation.get(), operation);
                 assert_eq!(
                     found.sender_hardware.of(&padded),
                     Some(packet.sender_hardware)

@@ -1317,6 +1317,7 @@ dependencies = [
  "fictionet-bench-support",
  "fictionet-codec",
  "fictionet-core",
+ "fictionet-pz",
  "octets",
  "pnet_packet",
  "smoltcp 0.14.0 (registry+https://github.com/rust-lang/crates.io-index)",
