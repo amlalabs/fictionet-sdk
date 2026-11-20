@@ -76,7 +76,10 @@ its reassembly (`Finished` with the end `n` and the offset-zero record `z`):
 `finish6` on the reassembly's row, which is held and not released, with the
 end `n`, the new offset-zero record if the fragment has offset zero, and a
 record `zr` (the new one, else the one the row holds) that the spec reads as
-`z`, at least a fixed header long and at most 65,575 octets (`Kept.zero6`). -/
+`z`, at least a fixed header long and at most 65,575 octets (`Kept.zero6`),
+naming its Fragment header at octet 6 or later inside it (`Kept.field6`). The
+new row is the spec's `piece6`, and the held row's chain holds the spec's
+fragments of the key in some order. -/
 theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H : Usize}
     {inst : buffer.Buffer B Draft} (laws : BufferLaws bytes inst draft)
     {s : engine.Ip B Q S F H} {m m1 : IpSpec.Machine} {p0 : List UInt8} {lm : Bool} {packet : B}
@@ -112,7 +115,18 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
       IpSpec.ReassemblyEcn (accumulated6 (conf s.config Q S F H) m1 (octets (bytes packet))
         at_.limit.val fp.val field.val at_.group).fragments ecn.val ∧
       IpSpec.LastEcn (accumulated6 (conf s.config Q S F H) m1 (octets (bytes packet))
-        at_.limit.val fp.val field.val at_.group).fragments ecn.val := by
+        at_.limit.val fp.val field.val at_.group).fragments ecn.val ∧
+      fragment bytes piece = IpSpec.piece6 (octets (bytes packet)) at_.limit.val fp.val ∧
+      FragmentIn bytes piece ∧
+      (z.nextHeaderField < z.header.length ∧ 6 ≤ z.nextHeaderField) ∧
+      ∃ (r : engine.Reassembly B) (fs : List (engine.Fragment B)) (r0 : IpSpec.Reassembly),
+        types.Links.get s.slots found = ok (some r) ∧ ChainHolds s.fragments r.fragments fs ∧
+        (∀ f ∈ fs, FragmentIn bytes f) ∧
+        (fs.map (fragment bytes)).Perm
+          (heldFrags6 m1 (IpSpec.key6 (octets (bytes packet)) fp.val)) ∧
+        (∀ row ∈ rowsOf s.fragments r.fragments, row < F.val) ∧
+        m1.lookup (IpSpec.key6 (octets (bytes packet)) fp.val) = some r0 ∧
+        (IpSpec.key6 (octets (bytes packet)) fp.val, r0) ∈ m.slots := by
   set p := octets (bytes packet) with hp
   set cfg := conf s.config Q S F H with hcfg
   set acc := accumulated6 cfg m1 p at_.limit.val fp.val field.val at_.group with hacc
@@ -233,14 +247,43 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
   subst row'
   rw [hk] at where_
   obtain ⟨okS, -, -, -, -, -⟩ := call.rel.slots
-  rcases where_ with ⟨-, none_⟩ | ⟨rowS, notRel, r', e, item, hkey, look1, fs', -, arr, -, rin, mem⟩
+  rcases where_ with ⟨-, none_⟩ |
+    ⟨rowS, notRel, r', e, item, hkey, look1, fs', holdF', arr, inF', rin, mem⟩
   · rw [look0] at none_; cases none_
   have rowMem : found.val ∈ rowsOf s.slots s.slot_chain := by
     have := (okS.held found.val rowS).mp ⟨r', item⟩
     simpa using this
   have rk : RowKey s found (IpSpec.key6 p fp.val) := ⟨rowMem, r', item, by rw [hkey, hk]⟩
+  have er : e = r0 := by rw [look0] at look1; exact (Option.some.inj look1).symm
+  -- The held chain: its fragments are the spec's, in some order, on rows below `F`.
+  have chainFacts : (fs'.map (fragment bytes)).Perm (heldFrags6 m1 (IpSpec.key6 p fp.val)) ∧
+      ∀ row ∈ rowsOf s.fragments r'.fragments, row < F.val := by
+    obtain ⟨-, gs, gsPerm, -, -, ej⟩ := arr
+    have ef : e.fragments = gs.map (fragment bytes) := by
+      have := congrArg (fun x => x.2.fragments) ej
+      simpa [slot] using this
+    refine ⟨?_, ?_⟩
+    · have hf : heldFrags6 m1 (IpSpec.key6 p fp.val) = e.fragments := by
+        simp only [heldFrags6, look0, er, Option.map_some, Option.getD_some]
+      rw [hf, ef]
+      exact (gsPerm.map (fragment bytes)).symm
+    · obtain ⟨-, xs, holdS, okF, -, -⟩ := call.rel.slots
+      have lenR : (rowsOf s.slots s.slot_chain).length = xs.length := by
+        rw [rowsOf, chainRows_length, holdS.length]
+      obtain ⟨k, hkR, hkv⟩ := List.getElem_of_mem rowMem
+      obtain ⟨rr, hrr, itemK⟩ := holdS.items k (by rw [← lenR]; exact hkR)
+      rw [List.getElem?_eq_getElem hkR, hkv] at hrr
+      cases hrr
+      rw [item] at itemK
+      have rx : r' = xs[k]'(by rw [← lenR]; exact hkR) := by simpa using itemK
+      have memX : r' ∈ xs := by rw [rx]; exact List.getElem_mem _
+      intro row hr
+      have := okF.below row (List.mem_flatMap.mpr ⟨r'.fragments,
+        List.mem_map.mpr ⟨r', memX, rfl⟩, hr⟩)
+      have := okF.fresh
+      omega
   -- The record `zr` and where it comes from.
-  obtain ⟨zr, hzr, zin, z40, which⟩ : ∃ zr : engine.Zero B, IpRust.zero bytes zr = z ∧
+  obtain ⟨zr, hzr, zin, z40, which, zfield⟩ : ∃ zr : engine.Zero B, IpRust.zero bytes zr = z ∧
       HeldIn bytes zr.header ∧ (40 ≤ z.header.length ∧ z.header.length ≤ 40 + 65535) ∧
       ((if start = 0#u32 then
           some (newZero6 t fp at_.limit (UScalar.cast .U32 field) nh
@@ -250,13 +293,14 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
           some (newZero6 t fp at_.limit (UScalar.cast .U32 field) nh
             (IpSpec.mayReport6 cfg p at_.limit.val at_.group false) at_.group)
         else none) = none ∧ ∃ r, types.Links.get s.slots found = ok (some r) ∧
-          r.zero = some zr)) := by
+          r.zero = some zr)) ∧
+      (z.nextHeaderField < z.header.length ∧ 6 ≤ z.nextHeaderField) := by
     by_cases z0 : start = 0#u32
     · rw [zIf] at accZ
       simp only [z0, ↓reduceIte, Option.some.injEq] at accZ
       refine ⟨newZero6 t fp at_.limit (UScalar.cast .U32 field) nh
         (IpSpec.mayReport6 cfg p at_.limit.val at_.group false) at_.group, ?_, ?_, ?_,
-        .inl (by simp [z0])⟩
+        .inl (by simp [z0]), ?_⟩
       · rw [newZero6_view bytes s packet t htv fp at_.limit field nh at_.group nhv
           (by have := call.walked.bounds call.walk.before; omega) (by omega), accZ]
       · refine ⟨by simp [newZero6], ?_⟩
@@ -265,6 +309,14 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
       · have first : (IpSpec.piece6 p at_.limit.val fp.val).start = 0 := by
           rw [← startV, z0]; rfl
         have small6 := IpSpec.queueable_zero_small queueable first
+        rw [accZ]
+        simp only [IpSpec.zero6of, List.length_set, List.length_take]
+        rw [hp, octets_length]
+        constructor <;> omega
+      · have bnds := call.walked.bounds call.walk.before
+        have sixF : 6 ≤ field.val :=
+          IpSpec.Reassembly6.walk_fragment_six cfg p at_.limit.val _ _ _ _ _ _ call.walk.six
+            (by have := call.walk.header; omega) call.walked
         rw [accZ]
         simp only [IpSpec.zero6of, List.length_set, List.length_take]
         rw [hp, octets_length]
@@ -283,7 +335,8 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
         rw [rz] at ez
         simp only [Option.map_some, Option.some.injEq] at ez
         refine ⟨zr, ez.symm, (rin zr rz).1, ?_, .inr ⟨by simp [z0], r',
-          links_get_some s.slots found rowS r' item, rz⟩⟩
+          links_get_some s.slots found rowS r' item, rz⟩,
+          (kept.zeroStored _ mem z accZ.symm).2.1, kept.field6 _ mem z accZ.symm _ _ _ rfl⟩
         have low := (kept.zeroStored _ mem z accZ.symm).1
         exact ⟨by simpa [IpSpec.key6, IpSpec.headerOf] using low,
           kept.zero6 _ mem z accZ.symm _ _ _ rfl⟩
@@ -293,7 +346,9 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
       some (newZero6 t fp at_.limit (UScalar.cast .U32 field) nh
         (IpSpec.mayReport6 cfg p at_.limit.val at_.group false) at_.group)
     else none), nn, if sc.seen &&& 8#u8 != 0#u8 then 3#u8 else (i13 &&& 3#u8), zr, ?_, nnv,
-    nSmall, rk, notRel, hzr, zin, z40, which, ?_, ?_⟩
+    nSmall, rk, notRel, hzr, zin, z40, which, ?_, ?_, ?_, ?_, zfield, r', fs', r0,
+    links_get_some s.slots found rowS r' item, holdF', inF', chainFacts.1, chainFacts.2, look0,
+    by rw [← er]; exact mem⟩
   · rw [eq]
     simp only [hnn]
     simp only [queue6Rest, reached, hasZ, and_self, ↓reduceIte]
@@ -342,6 +397,14 @@ theorem queue6_finish_front {Draft : Type} {draft : Draft → List U8} {Q S F H 
       simpa using last.symm
     simp only [Classical.not_not.mp ce, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
     rw [lastP, pieceCode]
+  · have c4 : (i13 &&& 3#u8).val < 4 := by
+      rw [UScalar.val_and]; exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
+    rw [moreV]
+    exact newPiece6_view bytes packet eight at_.limit fp.val start (i13 &&& 3#u8) _ eightv startV
+      codeV c4
+  · show HeldIn bytes { buf := packet, span := { start := eight, «end» := at_.limit } }
+    have bnds := call.walked.bounds call.walk.before
+    refine ⟨?_, ?_⟩ <;> simp only <;> omega
 
 /-- `first6` hands back a copy of the header of the offset-zero record
 `zr`: the new one, or the one the reassembly in row `found` holds. -/
