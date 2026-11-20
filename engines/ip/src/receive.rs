@@ -1,5 +1,12 @@
 //! Received packets (`IpSpec.Receive4`, `IpSpec.Receive6`, `Dispatch4`,
 //! `Dispatch6`) and the ICMP they carry (`IpSpec.IcmpAction`).
+//!
+//! One receive path, laid out for the plain datagram: `whole4`, `stamped4`
+//! and `dispatch4` are inlined into it, so the held ranges reach the
+//! delivery in registers rather than through stack copies the loads must
+//! wait for. Options faults, fragments, ICMP and error reports are cold and
+//! out of line. Placement only: every function is the one the proofs are
+//! about.
 
 use fictionet_codec::checksum;
 use fictionet_codec::parse::{Bytewise, Span};
@@ -308,6 +315,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// and it fits. Taken either way; when the error does not fit, nothing
     /// changed (`Admitted.congested`).
     #[allow(clippy::too_many_arguments)]
+    #[cold]
+    #[inline(never)]
     fn refuse4(
         &mut self,
         packet: B,
@@ -343,6 +352,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// stamped now with the specific destination `spec` as its address
     /// (RFC 1122 3.2.1.8(e)). A header with nothing to stamp is the one that
     /// arrived; otherwise the engine writes a copy of its own.
+    #[inline(always)]
     fn stamped4(&self, header: Held<B>, spec: Option<Address>) -> Held<B> {
         let me = match spec {
             Some(Address::V4(a)) => Some(a),
@@ -365,6 +375,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// `Receive4.whole`: an unfragmented datagram goes to its protocol, the
     /// reassembly in row `release` (if any) going too. Returns whether its
     /// result fit; when it did not, nothing changed.
+    #[inline(always)]
     fn whole4(
         &mut self,
         packet: B,
@@ -413,6 +424,7 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// reassembly in row `release` (if any) going too. Returns whether the
     /// result fit; when it did not, nothing changed.
     #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
     pub(crate) fn dispatch4(
         &mut self,
         source: u32,
@@ -529,6 +541,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// Sends the error about `r` when it fits, the reassembly in row
     /// `release` (if any) going first: with the longest quote, else the
     /// shortest. Returns whether one fit; when none did, nothing changed.
+    #[cold]
+    #[inline(never)]
     pub(crate) fn report(&mut self, r: Report<B>, release: usize) -> bool {
         let credit = self.error_credit;
         let freed = self.slot_charge(release);
@@ -561,6 +575,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     }
 
     /// A checked ICMP message (`IpSpec.IcmpAction`, IPv4).
+    #[cold]
+    #[inline(never)]
     fn icmp4(&mut self, c: Control<B>, release: usize) -> bool {
         let bytes = c.bytes.bytes();
         let kind = byte_at(bytes, 0);

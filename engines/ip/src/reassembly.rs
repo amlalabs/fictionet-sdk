@@ -272,6 +272,8 @@ impl<B: Buffer, const Q: usize, const S: usize, const F: usize, const H: usize> 
     /// of `ihl`, already checked and addressed and its options clean. Always
     /// taken. Its data follows the header (`IpSpec.piece4`); the offset-zero
     /// fragment's whole header is kept (`IpSpec.zero4of`).
+    #[cold]
+    #[inline(never)]
     pub(crate) fn fragment4(
         &mut self,
         packet: B,
